@@ -7,7 +7,7 @@ import { commit, defaultProfile, loadRepairedProfile, newWidget, repairProfile, 
 import { applyPreset, presetById, presets } from "./onboarding/presets";
 import {
   addToPage, cellsOf, discardSession, fitsCoarse, hasOwnContent, invalidNodes, largestFree, notCoarse, placeWidget,
-  sessionChanged, straightenForCoarse,
+  sessionChanged, straightenForCoarse, swapPartner, swapPlaces,
 } from "./layoutEdit";
 import { panelTarget } from "./layoutTarget";
 import { portraitLayout } from "./portrait";
@@ -143,6 +143,29 @@ describe("placing a widget with the keyboard", () => {
     expect(down.widgets.map(({ x, y, w, h }) => ({ x, y, w, h }))).toEqual(page.map(({ x, y, w, h }) => ({ x, y, w, h })));
     expect(down.widgets.find((w) => w.id === "a")?.portrait).toEqual({ x: 0, y: 6, w: 3, h: 3 });
     expect(down.widgets.find((w) => w.id === "b")?.portrait).toEqual(before); // the other widget stays put
+  });
+});
+
+describe("changing places without dragging", () => {
+  const page = [at("clock", 0, 0, 4, 3, "a"), at("media", 4, 0, 8, 3, "b"), at("controls", 0, 3, 6, 3, "c"), at("shortcuts", 6, 3, 6, 3, "d")];
+  const places = (widgets: Widget[] | null) => widgets?.map(({ id, x, y, w, h }) => [id, x, y, w, h].join(" "));
+  it("finds the one widget in the way and swaps places and sizes, in every raster", () => {
+    expect(swapPartner(page, "a", { x: 1, y: 0, w: 4, h: 3 }, fine)?.id).toBe("b");
+    for (const raster of [fine, coarse]) expect(places(swapPlaces(page, "a", "b", raster))).toEqual(["a 4 0 8 3", "b 0 0 4 3", "c 0 3 6 3", "d 6 3 6 3"]);
+    expect(swapPlaces(swapPlaces(page, "a", "b", fine)!, "a", "b", fine)).toEqual(page);
+    const upright = swapPlaces(page, "a", "c", tall)!, [before, after] = [page, upright].map((widgets) => portraitLayout(widgets));
+    expect(places(upright)).toEqual(places(page));
+    expect([after.get("a"), after.get("c"), after.get("b"), after.get("d")]).toEqual([before.get("c"), before.get("a"), before.get("b"), before.get("d")]);
+  });
+  it("offers nothing with two widgets in the way, none, or one that would get too small", () => {
+    expect(swapPartner(page, "a", { x: 0, y: 1, w: 5, h: 3 }, fine)).toBeNull();
+    expect(swapPartner(page, "a", { x: 0, y: 0, w: 4, h: 3 }, fine)).toBeNull();
+    // The controls need three columns, the clock has two.
+    const narrow = [at("clock", 0, 0, 2, 3, "a"), at("controls", 2, 0, 6, 3, "c")];
+    expect(swapPartner(narrow, "a", { x: 1, y: 0, w: 2, h: 3 }, fine)).toBeNull();
+    expect(swapPlaces(narrow, "a", "c", fine)).toBeNull();
+    expect(swapPlaces(narrow, "a", "a", fine)).toBeNull();
+    expect(swapPlaces(narrow, "a", "gone", fine)).toBeNull();
   });
 });
 

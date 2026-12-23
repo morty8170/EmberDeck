@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { visibleMixerChannels, volumeStep } from "./mixer";
+import { leadingChannels, mixerStripCapacity, visibleMixerChannels, volumeStep } from "./mixer";
 
 type Channel = { key: string; kind: "output" | "app" | "input" };
 const output: Channel = { key: "out", kind: "output" };
@@ -8,6 +8,17 @@ const apps = (n: number): Channel[] => Array.from({ length: n }, (_, i) => ({ ke
 const keys = (list: Channel[]) => list.map((c) => c.key);
 
 describe("strips on a mixer card that cannot show every channel", () => {
+  it("uses the available space on flat desktop cards", () => {
+    const channels = [output, ...apps(5), mic];
+    const shown = (width: number, text = 1) => keys(visibleMixerChannels(channels, mixerStripCapacity(width, 8, text)));
+    expect(shown(140)).toEqual(["out"]);
+    expect(shown(206)).toEqual(["out", "mic"]);
+    expect(shown(280)).toEqual(["out", "app1", "mic"]);
+    expect(shown(660)).toEqual(keys(channels));
+    // Larger text gets wider strips, smaller text never narrower ones.
+    expect(shown(280, 1.4)).toEqual(["out", "mic"]);
+    expect(shown(280, .8)).toEqual(shown(280));
+  });
   it("keeps the output on a card with two places instead of only the microphone", () => {
     expect(keys(visibleMixerChannels([output, ...apps(3), mic], 2))).toEqual(["out"]);
   });
@@ -33,6 +44,14 @@ describe("strips on a mixer card that cannot show every channel", () => {
       expect(shown.length).toBe(capacity - 1);
       expect(shown[0].key).toBe("out");
     }
+  });
+});
+
+describe("the channels that count on a phone's or tablet's card", () => {
+  it("are exactly as many as it has places: the output, apps, from two places on the microphone last", () => {
+    const all = [output, ...apps(3), mic], lead = (places: number) => keys(leadingChannels(all, places));
+    expect([1, 2, 3, 4, 5].map(lead)).toEqual([["out"], ["out", "mic"], ["out", "app1", "mic"], ["out", "app1", "app2", "mic"], keys(all)]);
+    expect(keys(leadingChannels([output, ...apps(3)], 2))).toEqual(["out", "app1"]);
   });
 });
 

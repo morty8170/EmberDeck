@@ -2,6 +2,7 @@
 // (this is the in-app summary, written for people, not the full list). Every entry in German and English;
 // `items` returns the list in the interface language.
 import { language } from "../i18n";
+import { inSeason, packById } from "../themePacks";
 
 // `details` (from 0.20.0 on) is the full list for Hilfe & Info, grouped like the changelog: new, changed, fixed.
 export interface ReleaseDetails { added?: string[]; changed?: string[]; fixed?: string[] }
@@ -10,11 +11,158 @@ export interface ReleaseDetails { added?: string[]; changed?: string[]; fixed?: 
 // and nothing else should pop up.
 export interface Release { version: string; de: string[]; en: string[]; details?: { de: ReleaseDetails; en: ReleaseDetails };
   quiet: boolean; readonly items: string[]; readonly sections: ReleaseDetails | undefined }
+// A point about the Christmas theme is marked with `inChristmas("…")`: `items` and `sections` leave it out while that theme is not
+// there (themePacks.ts), so whoever updates later never reads of something they cannot find. The lists `de` and `en` keep it;
+// scripts/release/Prepare-Release.ps1 reads the German one from this file (every text in quotes between its brackets).
+const christmas = new Set<string>();
+const inChristmas = (text: string) => { christmas.add(text); return text; };
+const shown = (list: string[]) => inSeason(packById("xmas")) ? list : list.filter((text) => !christmas.has(text));
 const release = (version: string, de: string[], en: string[], details?: { de: ReleaseDetails; en: ReleaseDetails }, options?: { quiet?: boolean }): Release =>
-  ({ version, de, en, details, quiet: options?.quiet === true, get items() { return language() === "en" ? this.en : this.de; },
-    get sections() { return this.details && (language() === "en" ? this.details.en : this.details.de); } });
+  ({ version, de, en, details, quiet: options?.quiet === true, get items() { return shown(language() === "en" ? this.en : this.de); },
+    get sections() {
+      const all = this.details && (language() === "en" ? this.details.en : this.details.de);
+      return all?.added ? { ...all, added: shown(all.added) } : all;
+    } });
 
 export const releases: Release[] = [
+  release("0.35.0", [
+    "Zwei Designs: Classic mit ruhigen, deckenden Flächen oder Glass, durch das du den Hintergrund siehst. Dein Layout, deine Farben und dein Theme bleiben.",
+    "„Handy & Tablet“ ist ganz neu: Zieh Widgets aus dem Regal auf dein Gerät. Hoch und quer passen von selbst, und jede Änderung gilt sofort.",
+    inChristmas("Neues Theme „Weihnachtsabend“: geschmückter Baum, Kerzen und ein verschneites Dorf vor dem Fenster. Du findest es unter Einstellungen › Aussehen › Themes. Es bleibt bis zum 6. Januar."),
+    "Widgets tauschen: Zieh eins auf die Mitte eines anderen, und beide wechseln den Platz. Alle Seiten liegen jetzt im sehr feinen Raster und sehen aus wie vorher.",
+    "Widgets passen ihren Inhalt an jede Größe an. Aufgaben und Notizen fügst du mit „+“ direkt auf der Karte hinzu, auch am Handy.",
+    "EmberDeck startet bis zu zwei Sekunden schneller, und der Speedtest misst auch schnelle Leitungen wieder. Dazu der Akkustand von mehr Funkgeräten.",
+  ], [
+    "Two designs: Classic with calm, solid surfaces, or Glass, which shows the background through the cards. Your layout, colours and theme stay.",
+    "“Phone & tablet” is all new: drag widgets from the shelf onto your device. Portrait and landscape fit by themselves, and every change counts at once.",
+    inChristmas("New theme “Christmas Eve”: a decorated tree, candles and a snowed-in village outside the window. You find it under Settings › Look › Themes. It stays until 6 January."),
+    "Swap widgets: drag one onto the middle of another, and the two change places. All pages are in the extra fine grid now and look as before.",
+    "Widgets fit their content to any size. With “+” you add tasks and notes right on the card, on your phone too.",
+    "EmberDeck starts up to two seconds faster, and the speed test works on fast lines again. Plus the battery level of more wireless devices.",
+  ], {
+    de: {
+      added: [
+        inChristmas("Theme „Weihnachtsabend“: geschmückter Tannenbaum, Geschenke, Kerzenbogen und ein verschneites Dorf vor dem Fenster, hell und dunkel, in Classic und in Glass. Es ist jedes Jahr vom 1. Dezember bis zum 6. Januar da. Danach kommt dein vorheriges Design von selbst zurück."),
+        "Layout-Editor: Zieh ein Widget auf die Mitte eines anderen, und beide tauschen den Platz, auch wenn sie verschieden groß sind. Am Rand eines Widgets machen die anderen Platz. Du siehst vorher, was passiert.",
+        "Designs Classic und Glass unter Einstellungen › Aussehen › Themes, unabhängig von Theme, Hell/Dunkel, Farben und Kartenstil. Nach dem Update fragt EmberDeck einmal; ohne Wahl siehst du Classic. „Schlicht“ und „Transparenz reduzieren“ bleiben in beiden deckend.",
+        "„Handy & Tablet“ ist ganz neu: links alle Widgets, in der Mitte dein Gerät mit deinen echten Daten, rechts seine Seiten. Zieh ein Widget darauf oder tippe es an, die anderen Karten machen Platz.",
+        "Hoch- und Querformat: Du ordnest eine Ausrichtung, die andere ordnet sich von selbst. Verschiebst du dort eine Karte, ordnest du auch diese selbst.",
+        "Seiten eines Geräts: Du benennst und sortierst sie und ziehst Karten von einer auf die andere.",
+        "Eigenes Design je Gerät: Unter „Einstellungen“ → „Aussehen“ wählst du für jedes Handy oder Tablet Classic oder Glass.",
+        "Checkliste und Notizen: „+“ auf der Karte fügt eine Aufgabe oder Notiz hinzu, am PC und auf Geräten, die bedienen dürfen. Dort hakst du Aufgaben auch ab. Eine Liste ist überall dieselbe: Was du am Handy einträgst, steht gleich auch am PC.",
+        "Widget-Bibliothek: Neben den festen Größen stellst du mit „Frei wählen“ Breite und Höhe selbst ein und siehst vorher, wo die Karte auf der Seite landet.",
+        "Akkus: EmberDeck liest mehr Quellen aus Windows und Bluetooth, dazu ausgewählte Funkempfänger von Mäusen, Tastaturen, Headsets und Controllern. Geschätzte Werte tragen ein „≈“; einige Geräte melden ihren Stand weiter nur der Software des Herstellers. Empfänger fragt EmberDeck nur, wenn Windows den Wert nicht kennt; abschalten kannst du das in den Einstellungen der Akku-Karte.",
+        "Speedtest: Unter „Messdienst“ wählst du zwischen Cloudflare (Standard) und LibreSpeed in Frankfurt. Der Betreiber Clouvider sieht dabei deine IP-Adresse und die übertragene Datenmenge. EmberDeck wechselt nie von selbst.",
+        "Handy und Tablet: Die Gaming-Ansicht zeigt Hardware als Verlauf; in den Einstellungen des Geräts stellst du auf „Werte & Balken“ oder „Zahlenwerte“ um.",
+        "Neue Version der Android-App: Handy und PC sagen Bescheid, auch wenn das Handy im WLAN läuft. Zum Aktualisieren steckst du es einmal per USB-Kabel an.",
+      ],
+      changed: [
+        "Alle Seiten liegen jetzt im sehr feinen Raster (24 × 12), auch die von Handy und Tablet. Dabei hat sich nichts verschoben, du kannst nur feiner anordnen. Gröbere Raster findest du weiter unter Seiten & Profile.",
+        "Laufwerke zeigen ihre Temperatur jetzt ohne Administratorrechte, auch auf kleinen Karten mit Platz. Nur SATA-Laufwerke unter Windows 10 brauchen die Rechte weiterhin.",
+        "Meldungen von Claude und Codex räumen sich selbst auf: Erledigte Anfragen und abgelaufene Hinweise verschwinden von allein.",
+        "EmberDeck startet bis zu zwei Sekunden schneller, und auch das Bild deines Geräts in „Handy & Tablet“ erscheint früher.",
+        "Ohne eigene Wahl sind die Karten jetzt deckend (Classic). Kartenstil, eigene Farben, eigener Hintergrund und die Deckkraft der Menüleiste gelten weiter.",
+        "Ein anderes Theme lässt Hell oder Dunkel, wie du es eingestellt hast.",
+        "Handy und Tablet: Was du änderst, gilt sofort. „Bearbeiten“ und „Speichern“ gibt es nicht mehr, und beim Gestalten kannst du jeden Schritt zurücknehmen.",
+        "Einstellungen und Rechte eines Geräts stehen an einem Ort. „Was darf dieses Gerät?“ hat drei einfache Antworten; was du erlaubt hast, bleibt.",
+        "„Gerät koppeln“ fragt zuerst nach deinem Gerät und zeigt dann einen Schritt nach dem anderen, mit Bild.",
+        "Auf Handy und Tablet zeigt jede Karte ihren Inhalt ganz, in jeder Größe. Was nicht hineinpasst, öffnet ein Tipp.",
+        "Am PC enden Kalender, Fenster, Nachrichten und andere Listen unter einem ganzen Eintrag, und breite Karten zeigen mehrere Spalten.",
+        "Deine eigenen Geräteseiten bleiben, wie sie sind. Nur wo das Querformat ein Streifen winziger Karten war, ordnet es sich einmal neu. Das Hochformat bleibt gleich, und du kannst es zurücknehmen.",
+        "„Layout anpassen“ ist klarer: Die Leiste sagt, was du bearbeitest, Punkte zeigen das Raster, und am runden Griff einer Karte änderst du ihre Größe. Tippst du eine Karte an, stehen ihr Name, ihre Einstellungen und der Papierkorb daneben; ziehen kannst du sie an jeder Stelle.",
+        "Neue Android-Geräte verbinden sich über die EmberDeck-App: einmal per USB-Kabel eingerichtet, läuft sie danach auch über WLAN, ohne neues Koppeln. Im Browser geht das nicht mehr; ein dort schon gekoppeltes Gerät läuft weiter. iPhone und iPad bleiben beim WLAN.",
+        "„USB-Verbindung erlauben“ ist mit Handy & Tablet von Anfang an eingeschaltet. Hast du es ausgeschaltet, bleibt es aus. Das Android-Werkzeug von Google lädt EmberDeck weiter nur, wenn du es anforderst.",
+        "Keine Windows-Mitteilung mehr am PC, wenn du etwas am Handy antippst. Rechte und Rückfragen gelten wie bisher, und das lokale Protokoll hält jede Aktion ohne Gerätenamen fest.",
+        "Die Audio-Insel entfällt auf Handys. Am PC liegt sie nicht mehr über den Karten, sondern hat auf Start-Seiten ohne Medien-Widget eine eigene Zeile. Ausgeschaltet braucht sie keinen Platz.",
+        "Einstellungen: Die Gruppen stehen links, die Bereiche oben; auf kleinen Panels bleibt die Übersicht. Innerhalb von fünf Minuten öffnen sie sich wieder an derselben Stelle. Die Menüleiste sortierst du per Ziehen, mit den Pfeiltasten oder über die Position.",
+        "Verbindungen zeigen klarer, was läuft: Grün ist verbunden, Rot ein Fehler, neutral nicht eingerichtet. Verbundenes steht oben.",
+        "Die Discord-Ansicht zeigt den Audiomixer. Textkanäle liest du im Fenster „Server & Kanäle“.",
+        "Hardware-Details zeigen den durchschnittlichen Takt und den schnellsten Kern, Temperaturen stehen je Gerät zusammen; „Alle Sensoren zeigen“ nennt jeden Wert. Die Balken „Auslastung je Kern“ entfallen.",
+        "Bevor ein Widget vom Dashboard oder ein Shortcut verschwindet, fragt EmberDeck nach. Rückfragen lassen sich nach knapp einer halben Sekunde bestätigen statt nach fast einer.",
+      ],
+      fixed: [
+        "Der Speedtest brach auf schnellen Leitungen nach wenigen Sekunden ab. Jetzt misst er wieder, und lehnt ein Messdienst ab, nennt EmberDeck Dienst und Grund.",
+        "Mit manchen VPNs und Routern kamen Wetter, Nachrichten, Kurse und der Speedtest nicht durch. Jetzt probiert EmberDeck jede Adresse eines Dienstes.",
+        "Die Schriftgröße änderte auf vielen Karten nichts. Jetzt wirkt sie überall, und kleine Karten begrenzen sie, damit nichts abgeschnitten wird.",
+        "Spotify galt als verbunden, obwohl im Profil keine gültige Client-ID stand.",
+        "Ein Klick auf das Symbol im Infobereich blendete EmberDeck aus, wenn es hinter einem anderen Fenster lag. Jetzt kommt es nach vorn.",
+        "Discord: Die Gesprächszeit zählt ab deinem Beitritt, egal welche Ansicht offen ist.",
+        "Claude-Limits zeigen nur noch die Zeiträume, die dein Tarif hat. Die leere Zeile für 5 Stunden ist weg.",
+        "Codex-Limits konnten den Restwert eines einzelnen Modells statt des ganzen Kontos zeigen.",
+        "Beschädigte Cover im Steam-Ordner verhinderten ein besseres Bild; EmberDeck nimmt jetzt das nächste passende.",
+        "Laufwerke: Belegung und freier Platz erscheinen sofort, Details folgen mit sichtbarem Ladehinweis.",
+        "GitHub galt als angemeldet, obwohl der Schlüssel nicht mehr gültig war.",
+        "Nach dem Koppeln sagte die Einrichtung, das Gerät dürfe erst nur anzeigen. Jetzt nennt sie die Rechte, die es wirklich hat.",
+        "Auf Geräten ohne das Recht dafür sprangen die Kacheln für Mikrofon und Nicht stören kurz um. Jetzt sagen sie, wo du es erlaubst.",
+        "Startete EmberDeck nach einem Update versteckt im Infobereich, hielt der Neuheiten-Hinweis das nächste automatische Update auf.",
+        "Hilfe & Info: „Tour fortsetzen“ macht dort weiter, wo du warst, auch in einem wiederholten Kapitel. Links zu anderen Bereichen öffnen sich jetzt jedes Mal.",
+        "iPhone und iPad mit iOS 17: Die Unschärfe hinter Karten und Fenstern fehlte.",
+        "Installation: Autostart, Updates und Start konnten hinter dem Installieren-Knopf verschwinden. Jetzt ist alles sichtbar, auch auf niedrigen oder stark vergrößerten Bildschirmen.",
+        "Auf Englisch waren einige Texte noch deutsch, zum Beispiel auf kleinen Karten des KI-Centers und im Problembericht.",
+      ],
+    },
+    en: {
+      added: [
+        inChristmas("Theme “Christmas Eve”: a decorated tree, presents, a candle arch and a snowed-in village outside the window, light and dark, in Classic and in Glass. It is there from 1 December to 6 January, every year. After that your previous design comes back by itself."),
+        "Layout editor: drag a widget onto the middle of another, and the two change places, also when their sizes differ. At the edge of a widget the others make room. You see beforehand what happens.",
+        "Designs Classic and Glass under Settings › Look › Themes, independent of theme, light/dark, colours and card style. After the update EmberDeck asks once; without a choice you see Classic. “Flat dark” and “Reduce transparency” stay solid in both.",
+        "“Phone & tablet” is all new: every widget on the left, your device with your real data in the middle, its pages on the right. Drag a widget onto it or tap one, and the other cards make room.",
+        "Portrait and landscape: you arrange one orientation, and the other one arranges itself. Move a card there, and you arrange that one yourself, too.",
+        "Pages of a device: you rename and sort them, and drag cards from one to another.",
+        "A design of its own per device: under “Settings” → “Look” you choose Classic or Glass for each phone or tablet.",
+        "Checklist and notes: “+” on the card adds a task or a note, on the PC and on devices that may control it. There you tick tasks off, too. A list is the same everywhere: what you add on the phone is on the PC at once.",
+        "Widget library: besides the fixed sizes, “Custom” lets you set width and height yourself, and you see beforehand where the card lands on the page.",
+        "Batteries: EmberDeck reads more sources from Windows and Bluetooth, plus selected wireless receivers of mice, keyboards, headsets and controllers. Estimated values carry a “≈”; some devices still report their level only to their maker's software. EmberDeck asks receivers only when Windows does not know the value; you can switch that off in the settings of the battery card.",
+        "Speed test: “Test provider” lets you choose between Cloudflare (default) and LibreSpeed in Frankfurt. Its operator, Clouvider, sees your IP address and the amount of data transferred. EmberDeck never switches by itself.",
+        "Phone and tablet: the Gaming view shows the history of your hardware; in the device's settings you switch it to “Values & bars” or “Numbers”.",
+        "New version of the Android app: the phone and the PC say so, also while the phone runs over Wi-Fi. To update it, you plug it in once with a USB cable.",
+      ],
+      changed: [
+        "All pages are in the extra fine grid (24 × 12) now, those of phones and tablets too. Nothing has moved, you can only arrange more finely. The coarser grids are still under Pages & profiles.",
+        "Drives now show their temperature without administrator rights, also on small cards with room for it. Only SATA drives on Windows 10 still need those rights.",
+        "Notifications from Claude and Codex tidy themselves up: settled requests and expired notices disappear on their own.",
+        "EmberDeck starts up to two seconds faster, and the picture of your device in “Phone & tablet” appears sooner, too.",
+        "Without a choice of your own the cards are now solid (Classic). Card style, your own colours, your own background and the opacity of the menu bar still apply.",
+        "Another theme keeps light or dark the way you set it.",
+        "Phone and tablet: what you change counts at once. “Edit” and “Save” are gone, and while designing you can undo every step.",
+        "A device's settings and rights are in one place. “What may this device do?” has three simple answers; what you allowed stays.",
+        "“Pair a device” asks for your device first, then shows one step after the other, with a picture.",
+        "On phones and tablets every card shows its content whole, at any size. A tap opens what does not fit.",
+        "On the PC, the calendar, windows, news and other lists end below a whole entry, and wide cards show several columns.",
+        "Your own device pages stay as they are. Only where landscape was a strip of tiny cards does it rearrange itself once. Portrait stays the same, and you can undo it.",
+        "“Customise layout” is clearer: the bar says what you are customising, dots show the grid, and the round grip of a card changes its size. Tap a card, and its name, its settings and the bin stand beside it; you can drag it by any part of the card.",
+        "New Android devices connect with the EmberDeck app: set up once over a USB cable, it then also works over Wi-Fi, without pairing again. The browser is no longer a way to do that; a device already paired there keeps working. iPhone and iPad stay on Wi-Fi.",
+        "“Allow the USB connection” is on from the start with Phone & tablet. If you switched it off, it stays off. EmberDeck still downloads Google's Android tool only when you ask for it.",
+        "No Windows notification on the PC any more when you tap something on the phone. Rights and confirmations apply as before, and the local log keeps a line per action, without the device's name.",
+        "The audio island is gone on phones. On the PC it no longer lies over the cards but has a row of its own on Start pages without a media widget. Switched off, it takes no room.",
+        "Settings: the groups are on the left, the sections at the top; small panels keep the overview. Within five minutes they open at the same place again. You sort the menu bar by dragging, with the arrow keys or by position.",
+        "Connections say more clearly what works: green is connected, red an error, neutral not set up. Connected ones come first.",
+        "The Discord view shows the audio mixer. You read text channels in the window “Servers & channels”.",
+        "Hardware details show the average clock and the fastest core, and temperatures are grouped by device; “Show all sensors” lists every value. The “Load per core” bars are gone.",
+        "EmberDeck asks before it removes a widget from the dashboard or a shortcut. You can confirm after just under half a second instead of almost one.",
+      ],
+      fixed: [
+        "The speed test stopped after a few seconds on fast lines. Now it measures again, and if a provider refuses, EmberDeck names the provider and the reason.",
+        "With some VPNs and routers, weather, news, prices and the speed test did not get through. Now EmberDeck tries every address of a service.",
+        "The font size changed nothing on many cards. Now it works everywhere, and small cards limit it so that nothing is cut off.",
+        "Spotify counted as connected although the profile had no valid client ID.",
+        "A click on the icon in the notification area hid EmberDeck when it was behind another window. Now it comes to the front.",
+        "Discord: the call time counts from the moment you join, whichever view is open.",
+        "Claude limits show only the periods your plan has. The empty row for 5 hours is gone.",
+        "Codex limits could show what was left for a single model instead of the whole account.",
+        "Damaged covers in the Steam folder kept a better picture away; EmberDeck now takes the next one that fits.",
+        "Drives: used and free space appear at once, details follow with a visible loading note.",
+        "GitHub counted as signed in although the key was no longer valid.",
+        "After pairing, the setup said the device could only look at first. Now it names the rights the device really has.",
+        "On devices without the right, the tiles for microphone and do not disturb flipped for a moment. Now they say where you allow it.",
+        "When EmberDeck started hidden in the notification area after an update, the note about what's new held up the next automatic update.",
+        "Help & info: “Continue tour” picks up where you left off, even in a chapter you are repeating. Links to other sections now open every time.",
+        "iPhone and iPad with iOS 17: the blur behind cards and windows was missing.",
+        "Installation: autostart, updates and start could disappear behind the install button. Now everything is visible, also on low or strongly scaled screens.",
+        "In English some texts were still German, for example on small AI Center cards and in the problem report.",
+      ],
+    },
+  }),
   release("0.34.0", [
     "Die Widget-Bibliothek zeigt jedes Widget vorher live mit deinen Daten, in drei Größen. Die Uhr hat 14 Designs mit eigenen Optionen, von Flip und Wortuhr bis Tagesbogen.",
     "Ein Tipp auf die Hardware-Karte öffnet Details: letzte Stunde, jeder Kern, Programme mit der größten Last. In der Netzwerk-Ansicht misst ein Speedtest (nur auf deinen Tipp, über Cloudflare) deinen Anschluss.",
@@ -41,7 +189,7 @@ export const releases: Release[] = [
         "Standby zum Gestalten (Einstellungen › Feste Seiten › Standby): Vorlage mit Live-Vorschau wählen („Klassisch“, „Nachttisch“, „Uhr + Wetter“, „Info-Wand“, „Minimal OLED“, „Fotorahmen“), dann mit „Anpassen“ im Layout-Editor beliebige Widgets hinzufügen. „Klassisch“ ist der Standard und sieht aus wie bisher; was eine nicht eingerichtete Integration braucht, fehlt einfach.",
         "Standby-Hintergründe: „Wie Theme“, „Schwarz“, „Farbverlauf“ aus deiner Akzentfarbe oder deine „Fotos“ als Diashow (alle 30 Sekunden bis 15 Minuten; die Bilder bleiben, wo sie sind), auf Wunsch mit dem unscharfen Albumcover, solange Musik läuft.",
         "„Langsam wandern“ als freiwillige Ergänzung zur Pixelverschiebung (bei „Minimal OLED“ an); Vorlagen, die OLED-Bildschirme dunkel halten, tragen „OLED-schonend“.",
-        "Handy und Tablet: Der Bildschirmschoner „Uhr“ kann jedes Uhrendesign nutzen und darunter Datum, Wetter und den nächsten Termin aus Home Assistant zeigen (jeweils nur mit den Datenbereichen des Geräts), mit Vorschau in der Gerätezentrale.",
+        "Handy und Tablet: Der Bildschirmschoner „Uhr“ kann jedes Uhrendesign nutzen und darunter Datum, Wetter und den nächsten Termin aus Home Assistant zeigen (jeweils nur mit den Datenbereichen des Geräts), mit Vorschau in den Einstellungen des Geräts.",
         "Frühere Neuheiten-Touren: Unter Einstellungen › Hilfe & Info stehen die Touren, die du noch nicht gesehen hast (etwa nach einem Update ohne Karte), jede startbar; „Liste ausblenden“ räumt auf.",
       ],
       changed: [
@@ -68,7 +216,7 @@ export const releases: Release[] = [
         "Design your Standby (Settings › Fixed pages › Standby): choose a template with a live preview (“Classic”, “Bedside”, “Clock + weather”, “Info wall”, “Minimal OLED”, “Photo frame”), then add any widget with “Customise” in the layout editor. “Classic” is the default and looks as before; what needs an integration you have not set up is simply left out.",
         "Standby backgrounds: “Like theme”, “Black”, a “Gradient” from your accent colour or your “Photos” as a slideshow (every 30 seconds to 15 minutes; the pictures stay where they are), optionally with the blurred album cover while music plays.",
         "“Drift slowly” as an optional addition to the pixel shift (on with “Minimal OLED”); templates that keep OLED screens dark are marked “Easy on OLED”.",
-        "Phones and tablets: the “Clock” screensaver can use any clock design and show the date, the weather and the next Home Assistant appointment below it (each only with the device's data areas), with a preview in the device centre.",
+        "Phones and tablets: the “Clock” screensaver can use any clock design and show the date, the weather and the next Home Assistant appointment below it (each only with the device's data areas), with a preview in the device's settings.",
         "Earlier what's-new tours: under Settings › Help & info you find the tours you have not seen yet (for example after an update without a card), each one startable; “Hide list” tidies up.",
       ],
       changed: [
@@ -180,7 +328,7 @@ export const releases: Release[] = [
   ], {
     de: {
       changed: [
-        "Handys und Tablets: „Nacht abdunkeln“ ist jetzt standardmäßig aus, mit diesem Update einmalig auch auf schon gekoppelten Geräten (es senkte den Bildschirm jede Nacht von selbst auf 15 %). Einschalten unter Geräte & Layouts › Gerät › Standby › Nacht abdunkeln; wieder eingeschaltet bleibt es an.",
+        "Handys und Tablets: „Nacht abdunkeln“ ist jetzt standardmäßig aus, mit diesem Update einmalig auch auf schon gekoppelten Geräten (es senkte den Bildschirm jede Nacht von selbst auf 15 %). Einschalten unter Handy & Tablet › Gerät › Einstellungen › Standby › Nacht abdunkeln; wieder eingeschaltet bleibt es an.",
         "Kleine Musikkarten auf Handy und Tablet haben neben dem Titel einen sichtbaren „⋯“-Knopf, der das Blatt mit Warteschlange, Lieblingssongs und Spotify-Bibliothek öffnet (Spotify optional); ein Tipp auf den Titel geht weiter. Der einmalige Hinweis zeigt jetzt darauf. Das Panel am PC bleibt gleich.",
       ],
       fixed: [
@@ -193,7 +341,7 @@ export const releases: Release[] = [
     },
     en: {
       changed: [
-        "Phones and tablets: “Dim at night” is now off by default, with this update once also on devices already paired (it lowered the screen to 15 % every night on its own). Switch it on under Devices & layouts › device › Standby › Dim at night; once switched on again, it stays on.",
+        "Phones and tablets: “Dim at night” is now off by default, with this update once also on devices already paired (it lowered the screen to 15 % every night on its own). Switch it on under Phone & tablet › device › Settings › Standby › Dim at night; once switched on again, it stays on.",
         "Small music cards on phones and tablets have a visible “⋯” button beside the title that opens the sheet with the queue, liked songs and the Spotify library (Spotify optional); tapping the title still works. The one-time hint now points to it. The PC's panel is unchanged.",
       ],
       fixed: [
@@ -208,11 +356,11 @@ export const releases: Release[] = [
   release("0.31.0", [
     "Neu für Android: Die EmberDeck-App zeigt das Dashboard im Vollbild, ohne Browserleisten. EmberDeck installiert sie per USB-Kabel und öffnet sie gleich gekoppelt; auch Updates kommen nur per Kabel. Bisher nur im Android-Emulator getestet.",
     "Auf dem Handy ist der Inhalt der Knopf (auf Tablets wählbar unter „Bedienung“): Cover antippen spielt oder pausiert, ein Tipp auf eine Person im Discord-Gespräch (optional) schaltet sie nur für dich stumm, und „+N“ öffnet ein Blatt mit dem Rest.",
-    "Handys und Tablets dürfen jetzt standardmäßig alles – einmalig auch die schon gekoppelten. Einschränken kannst du das unter Geräte & Layouts › Gerät › Rechte. Die WLAN-Verbindung ist unverschlüsselt, nutze sie nur im eigenen Heimnetz.",
+    "Handys und Tablets dürfen jetzt standardmäßig alles – einmalig auch die schon gekoppelten. Einschränken kannst du das unter Handy & Tablet › Gerät › Einstellungen › Rechte. Die WLAN-Verbindung ist unverschlüsselt, nutze sie nur im eigenen Heimnetz.",
   ], [
     "New for Android: the EmberDeck app shows the dashboard full screen, without the browser's bars. EmberDeck installs it over the USB cable and opens it already paired; updates also come over the cable only. Tested only in the Android emulator so far.",
     "On a phone the thing itself is the button (on tablets a choice under “Controls”): tap the cover to play or pause, tap a person in a Discord call (optional) to mute them just for you, and “+N” opens a sheet with the rest.",
-    "Phones and tablets may now do everything by default – once also those already paired. Restrict it under Devices & layouts › device › Rights. The Wi-Fi connection is unencrypted, so use it only in your own home network.",
+    "Phones and tablets may now do everything by default – once also those already paired. Restrict it under Phone & tablet › device › Settings › Rights. The Wi-Fi connection is unencrypted, so use it only in your own home network.",
   ], {
     de: {
       added: [
@@ -220,7 +368,7 @@ export const releases: Release[] = [
         "„App automatisch aktualisieren“ (standardmäßig an): Hängt ein Handy mit älterer App am Kabel, installiert EmberDeck die neue Version. Installiert und aktualisiert wird nur über das USB-Kabel, nie über das WLAN; vor jeder Installation prüft EmberDeck die App-Datei gegen eine eingebaute Prüfsumme.",
         "„Es klappt nicht?“ kennt die App: „Die EmberDeck-App (Android)“ mit ihren Codes (E-APP-…) und den Schritten dazu, am Kabel drei Prüfungen. „Problem melden“ nennt Zustand und Versionen der App, nie Seriennummern, Modelle oder Namen.",
         "Direkte Bedienung auf dem Handy: Der Inhalt einer Karte ist der Knopf – den eigenen Avatar antippen schaltet das Mikrofon des PCs stumm, Cover antippen spielt oder pausiert, auf einer Lampe ziehen dimmt sie, den Ring des Timers drehen stellt die Minuten. Was nicht passt, wird zu „+N“ und öffnet ein Blatt, den einzigen Teil der Seite, der scrollt. Hinter jeder Geste bleibt ein echter Knopf für Tastatur und Screenreader, mit demselben Recht. Geprüft mit automatischen Tests und nachgestellter Berührung, noch nicht mit dem Finger auf echten Geräten.",
-        "„Bedienung“ je Gerät unter Geräte & Layouts › Anzeige: „Automatisch (nach Gerät)“ (Handys direkt, Tablets mit Knöpfen), „Direkt (für kleine Bildschirme)“ oder „Knöpfe wie am PC“. Dazu die „Audio-Insel“ je Gerät: „Wie am PC“, „An“ oder „Aus“.",
+        "„Bedienung“ je Gerät unter Handy & Tablet › Gerät › Einstellungen › Aussehen: „Automatisch“ (Handys direkt, Tablets mit Knöpfen), „Direkt“ oder „Knöpfe“. Dazu die „Audio-Insel“ je Gerät: „Wie am PC“, „An“ oder „Aus“.",
         "Discord auf dem Handy (optional, Recht „Discord bedienen“): Mikrofon und Ton des PCs schalten, das Gespräch verlassen und gespeicherten Favoriten-Kanälen beitreten. Ein Tipp auf eine Person schaltet sie nur für dich stumm (die anderen hören sie weiter); nach dem Verlassen bietet die Karte etwa eine Minute lang „Wieder beitreten“. Jede Aktion meldet sich am PC.",
         "Neue Rechte „PC-Steuerung“ (Helligkeit der Monitore, Nicht stören, Energieplan, OLED-Schutz, Küchentimer, Fenster nach vorn holen), „Discord bedienen“ und „KI-Freigaben“ (optional, Codex und Claude Code) sowie die Datenbereiche „Steam-Freunde“ und „Fenster“. Jede Änderung vom Gerät meldet sich am PC; bei gesperrtem Windows passiert nichts.",
         "Vom Handy startet jede Art von Shortcut-Kachel (Programme mit Argumenten, Tastenkombinationen, Skripte, Aktionsketten, Windows-Einstellungen) mit „Programme und Shortcuts starten“. Markierte und importierte Kacheln fragen am Gerät nach, jeder Start meldet sich vorher am PC.",
@@ -230,17 +378,17 @@ export const releases: Release[] = [
         "Rechte in Installer und Einrichtung („Was darf ein Handy oder Tablet?“, „Was darf das Gerät?“, alles angehakt) und „Standardrechte für neue Geräte“ unter Einstellungen › Handy & Tablet.",
       ],
       changed: [
-        "Handys und Tablets dürfen standardmäßig alles, auch schon gekoppelte: Beim ersten Start dieser Version bekommt jedes gekoppelte Gerät einmalig alle Rechte und Datenbereiche, und das wird der Standard für neue Geräte. Eine Mitteilung und eine Karte in Geräte & Layouts sagen es. Einschränken unter Geräte & Layouts › Gerät › Rechte, den Standard für neue Geräte unter Einstellungen › Handy & Tablet; spätere Einschränkungen bleiben. Die WLAN-Verbindung ist unverschlüsselt: Wer deinen WLAN-Verkehr mitlesen und verändern kann, könnte darüber Shortcuts, Skripte, PC-Aktionen und KI-Freigaben auslösen. Nutze sie nur im eigenen Heimnetz, schalte ab, was ein Gerät nicht braucht, oder nimm das USB-Kabel mit der App.",
-        "Eine Rechteliste überall: Kopplungsdialog, Gerätezentrale, Einstellungen, Installer, Einrichtung und USB-Assistent nutzen dieselben Rechte mit denselben Worten. Der Kopplungsdialog zeigt alle Rechte zum Abwählen vor „Zulassen“; die Rechte eines Geräts haben oben „Alles erlauben“ und „Nur ansehen“.",
+        "Handys und Tablets dürfen standardmäßig alles, auch schon gekoppelte: Beim ersten Start dieser Version bekommt jedes gekoppelte Gerät einmalig alle Rechte und Datenbereiche, und das wird der Standard für neue Geräte. Eine Mitteilung und eine Karte in „Handy & Tablet“ sagen es. Einschränken unter Handy & Tablet › Gerät › Einstellungen › Rechte, den Standard für neue Geräte unter Einstellungen › Handy & Tablet; spätere Einschränkungen bleiben. Die WLAN-Verbindung ist unverschlüsselt: Wer deinen WLAN-Verkehr mitlesen und verändern kann, könnte darüber Shortcuts, Skripte, PC-Aktionen und KI-Freigaben auslösen. Nutze sie nur im eigenen Heimnetz, schalte ab, was ein Gerät nicht braucht, oder nimm das USB-Kabel mit der App.",
+        "Eine Rechteliste überall: Kopplungsdialog, „Handy & Tablet“, Einstellungen, Installer, Einrichtung und USB-Assistent nutzen dieselben Rechte mit denselben Worten. Der Kopplungsdialog zeigt alle Rechte zum Abwählen vor „Zulassen“; die Rechte eines Geräts haben oben „Alles erlauben“ und „Nur ansehen“.",
         "Kein Widget bleibt „nur am PC“: Jedes Dashboard-Widget geht auf Handy und Tablet hinter seinem Recht oder Datenbereich. Nur das Verwalten von EmberDeck (Einstellungen, Profil, Zugangsdaten, Updates, Kopplung, Rechte) bleibt am PC.",
         "USB-Kabel im Browser: Die Adresse ist jetzt http://127.0.0.1:47823 statt http://localhost:47823. Ein Handy, das im Browser über das Kabel gekoppelt war, muss einmal neu koppeln (Einstellungen › Handy & Tablet › Per USB (Android) › „Seite am Handy öffnen und koppeln“) und das alte Gerät entfernen. Die App und das WLAN sind nicht betroffen.",
-        "„Layout anpassen“ und die Einstellungen folgen deiner Nutzung: Mit Handy & Tablet allein heißt es „Handy-Layout anpassen“ und öffnet den Editor des Geräts; Optionen nur fürs Panel werden ausgeblendet, nichts wird gelöscht.",
+        "„Layout anpassen“ und die Einstellungen folgen deiner Nutzung: Mit Handy & Tablet allein heißt es „Handy-Layout anpassen“ und öffnet die Seiten des Geräts; Optionen nur fürs Panel werden ausgeblendet, nichts wird gelöscht.",
         "Der Küchentimer läuft in EmberDeck selbst: Panel und Geräte zeigen denselben Timer, er läuft beim Neuladen weiter und klingelt am PC.",
         "Die Einstellungen öffnen wieder dort, wo du warst. Beim Bearbeiten eines Geräte-Layouts bekommt die Vorschau mehr Platz (ein aufrechtes Handy etwa doppelt so hoch).",
         "Sicherheit: Am Kabel gibt die App der Seite ihren Schlüssel erst, wenn EmberDeck sich mit dem Schlüssel des Geräts als der PC ausgewiesen hat; die USB-Weiterleitung lauscht nur noch auf dem Handy selbst (127.0.0.1); die Handy-Seite vertraut der Begrüßung des PCs nur mit einem Code aus dem Geräteschlüssel. Geräte mit „Programme und Shortcuts starten“ starten ohne die Rückfrage am PC (markierte Kacheln fragen am Gerät); das Bedrohungsmodell beschreibt das.",
       ],
       fixed: [
-        "Die Gerätezentrale ist in jedem Design lesbar: Die Szene eines Designs (etwa „Honigbär“) schien durch und machte Name und Status des Geräts schwer lesbar.",
+        "„Handy & Tablet“ ist in jedem Design lesbar: Die Szene eines Designs (etwa „Honigbär“) schien durch und machte Name und Status des Geräts schwer lesbar.",
         "Die Discord-Karte auf Handy und Tablet wird im Gespräch nicht mehr abgeschnitten: eine Kopfzeile und so viele Avatare, wie passen, der Rest hinter „+N“.",
         "Platzhalter auf Handy und Tablet zeigen so viel, wie passt; ein Tipp zeigt den ganzen Text.",
         "Die Handy- und Tablet-Seite stürzte mit einer Karte unter ihrer Mindestgröße ab („Die Oberfläche hat einen Fehler“, etwa auf einem iPad quer).",
@@ -254,7 +402,7 @@ export const releases: Release[] = [
         "“Update the app automatically” (on by default): when a phone with an older app is on the cable, EmberDeck installs the new version. The app is installed and updated only over the USB cable, never over the Wi-Fi; before every installation EmberDeck checks the app file against a checksum built into EmberDeck.",
         "“Not working?” knows the app: “The EmberDeck app (Android)” with its codes (E-APP-…) and the steps for each, and three checks on the cable. “Report a problem” lists the app's state and versions, never serial numbers, models or names.",
         "Direct controls on a phone: a card's content is the button – tap your own avatar to mute the PC's microphone, tap the cover to play or pause, drag on a lamp to dim it, turn the timer's ring to set the minutes. What does not fit becomes “+N” and opens a sheet, the only part of the page that scrolls. Every gesture keeps a real button for keyboards and screen readers, with the same right. Checked with automated tests and simulated touch, not yet with a finger on real devices.",
-        "“Controls” per device under Devices & layouts › Display: “Automatic (by device)” (phones direct, tablets with buttons), “Direct (for small screens)” or “Buttons as on the PC”. Plus the “Audio island” per device: “Same as the PC”, “On” or “Off”.",
+        "“Controls” per device under Phone & tablet › device › Settings › Look: “Automatic” (phones direct, tablets with buttons), “Direct” or “Buttons”. Plus the “Audio island” per device: “Same as the PC”, “On” or “Off”.",
         "Discord on a phone (optional, right “Control Discord”): switch the PC's microphone and sound, leave the call and join saved favourite channels. Tap a person to mute them just for you (the others still hear them); after leaving, the card offers “Rejoin” for about a minute. Every action shows a notification on the PC.",
         "New rights “PC controls” (monitor brightness, do not disturb, power plan, OLED protection, kitchen timer, bringing windows to the front), “Control Discord” and “AI approvals” (optional, Codex and Claude Code), and the data areas “Steam friends” and “Windows”. Every change from a device shows a notification on the PC; nothing happens while Windows is locked.",
         "A phone starts every kind of shortcut tile (programs with arguments, key combinations, scripts, action chains, Windows settings) with “Start programs and shortcuts”. Marked and imported tiles ask on the device first, and every start shows a notification on the PC before it runs.",
@@ -264,17 +412,17 @@ export const releases: Release[] = [
         "Rights in the installer and the setup (“What may a phone or tablet do?”, “What may the device do?”, everything ticked) and “Default rights for new devices” under Settings › Phone & tablet.",
       ],
       changed: [
-        "Phones and tablets may do everything by default, also those already paired: on the first start of this version every paired device gets every right and data area once, and that becomes the default for new devices. A notification and a card in Devices & layouts say so. Restrict a device under Devices & layouts › device › Rights and the default for new devices under Settings › Phone & tablet; restrictions you make later stay. The Wi-Fi connection is unencrypted: someone who can read and change your Wi-Fi traffic could trigger shortcuts, scripts, PC actions and AI approvals through it. Use it only in your own home network, switch off what a device does not need, or use the USB cable with the app.",
-        "One list of rights everywhere: the pairing dialog, the device centre, the settings, the installer, the setup and the USB assistant use the same rights with the same words. The pairing dialog lists every right to untick before “Allow”; a device's rights have “Allow everything” and “View only” on top.",
+        "Phones and tablets may do everything by default, also those already paired: on the first start of this version every paired device gets every right and data area once, and that becomes the default for new devices. A notification and a card in “Phone & tablet” say so. Restrict a device under Phone & tablet › device › Settings › Rights and the default for new devices under Settings › Phone & tablet; restrictions you make later stay. The Wi-Fi connection is unencrypted: someone who can read and change your Wi-Fi traffic could trigger shortcuts, scripts, PC actions and AI approvals through it. Use it only in your own home network, switch off what a device does not need, or use the USB cable with the app.",
+        "One list of rights everywhere: the pairing dialog, “Phone & tablet”, the settings, the installer, the setup and the USB assistant use the same rights with the same words. The pairing dialog lists every right to untick before “Allow”; a device's rights have “Allow everything” and “View only” on top.",
         "No widget stays “PC only”: every dashboard widget works on phones and tablets behind its right or data area. Only managing EmberDeck (settings, profile, credentials, updates, pairing, rights) stays on the PC.",
         "USB cable in the browser: the address is now http://127.0.0.1:47823 instead of http://localhost:47823. A phone paired in the browser over the cable must pair once more (Settings › Phone & tablet › Over USB (Android) › “Open the page on the phone and pair”) and the old device should be removed. The app and the Wi-Fi are not affected.",
-        "“Customise layout” and the settings follow how you use EmberDeck: with Phone & tablet alone it is called “Customise phone layout” and opens the device's editor; panel-only options are hidden, nothing is deleted.",
+        "“Customise layout” and the settings follow how you use EmberDeck: with Phone & tablet alone it is called “Customise phone layout” and opens the device's pages; panel-only options are hidden, nothing is deleted.",
         "The kitchen timer runs in EmberDeck itself: the panel and every device show the same timer, it keeps running when the page reloads, and it rings on the PC.",
         "The settings reopen where you left them. While you edit a device layout the preview gets more room (an upright phone about twice as tall).",
         "Security: on the cable the app hands the page its key only after EmberDeck proved with the device's key that it is the PC; the USB forwarding listens on the phone itself only (127.0.0.1); the phone page trusts the PC's greeting only with a code made with the device's key. Devices with “Start programs and shortcuts” start without the PC's confirmation (marked tiles ask on the device); the threat model describes this.",
       ],
       fixed: [
-        "The device centre is readable in every theme: a theme's scene (for example “Honey bear”) showed through and made the device's name and status hard to read.",
+        "“Phone & tablet” is readable in every theme: a theme's scene (for example “Honey bear”) showed through and made the device's name and status hard to read.",
         "The Discord card on phones and tablets is no longer cut off in a call: one head line and as many avatars as fit, the rest behind “+N”.",
         "Placeholders on phones and tablets show as much as fits; a tap shows the whole text.",
         "The phone and tablet page crashed with a card below its smallest size (“The interface ran into an error”, for example on an iPad turned sideways).",
@@ -337,7 +485,7 @@ export const releases: Release[] = [
     de: {
       added: [
         "Handy & Tablet: Die Einrichtung fragt zuerst „Welches Gerät?“ (Android, iPhone, iPad) und bei Android „Wie verbinden?“ (WLAN, USB-Kabel oder beides). Der USB-Assistent läuft direkt in der Einrichtung; iPhone und iPad nehmen das WLAN, weil Apple keine Kabelverbindung für diese Seite erlaubt.",
-        "„Es klappt nicht?“ unter Einstellungen › Handy & Tablet, im USB-Assistenten, beim Koppeln und in der Gerätezentrale: Du wählst, was das Handy zeigt, EmberDeck prüft Netzwerkprofil, Firewall-Regel (auch eine abgelehnte Windows-Abfrage), blockierende Regeln, Adapter, Port, Kabel und ob das Handy den PC erreicht hat, und nennt die Schritte – mit Knopf, wo EmberDeck einen Schritt selbst erledigen kann. Die Prüfungen lesen nur.",
+        "„Es klappt nicht?“ unter Einstellungen › Handy & Tablet, im USB-Assistenten, beim Koppeln und bei deinen Geräten: Du wählst, was das Handy zeigt, EmberDeck prüft Netzwerkprofil, Firewall-Regel (auch eine abgelehnte Windows-Abfrage), blockierende Regeln, Adapter, Port, Kabel und ob das Handy den PC erreicht hat, und nennt die Schritte – mit Knopf, wo EmberDeck einen Schritt selbst erledigen kann. Die Prüfungen lesen nur.",
         "Das Handy meldet einen gescheiterten Start nach der nächsten Anmeldung an den PC (nur Code, Stufe und Zeit). Die Adresse mit „#diag“ zeigt am Handy eine kleine Diagnose ohne Kopplung.",
       ],
       changed: [
@@ -358,7 +506,7 @@ export const releases: Release[] = [
     en: {
       added: [
         "Phone & tablet: the setup first asks “Which device?” (Android, iPhone, iPad) and, for Android, “How to connect?” (Wi-Fi, USB cable or both). The USB assistant runs right inside the setup; iPhone and iPad take Wi-Fi, because Apple allows no cable connection for this page.",
-        "“Not working?” under Settings › Phone & tablet, in the USB assistant, when pairing and in the device centre: you choose what the phone shows, EmberDeck checks the network profile, the firewall rule (also a declined Windows prompt), blocking rules, adapter, port, cable and whether the phone reached the PC, and lists the steps – with a button where EmberDeck can do a step itself. The checks only read.",
+        "“Not working?” under Settings › Phone & tablet, in the USB assistant, when pairing and beside your devices: you choose what the phone shows, EmberDeck checks the network profile, the firewall rule (also a declined Windows prompt), blocking rules, adapter, port, cable and whether the phone reached the PC, and lists the steps – with a button where EmberDeck can do a step itself. The checks only read.",
         "The phone reports a failed start to the PC after its next sign-in (only code, stage and time). The address with “#diag” shows a small diagnostics view on the phone without pairing.",
       ],
       changed: [
@@ -378,18 +526,18 @@ export const releases: Release[] = [
     },
   }),
   release("0.28.0", [
-    "Neu (freiwillig, standardmäßig aus): EmberDeck auf Handy oder Tablet im Heimnetz. Einmal per QR-Code koppeln, am PC in der Gerätezentrale mit Live-Vorschau einrichten; ein neues Gerät darf erst nur ansehen. Die WLAN-Verbindung ist unverschlüsselt, auf echten Geräten ist es noch nicht ausprobiert.",
+    "Neu (freiwillig, standardmäßig aus): EmberDeck auf Handy oder Tablet im Heimnetz. Einmal per QR-Code koppeln, am PC mit Live-Vorschau einrichten; ein neues Gerät darf erst nur ansehen. Die WLAN-Verbindung ist unverschlüsselt, auf echten Geräten ist es noch nicht ausprobiert.",
     "Die Einrichtung fragt zuerst, wie du EmberDeck nutzt: zweiter Bildschirm, Handy & Tablet oder beides. „Windows & Monitor“ heißt jetzt „Anzeige & Geräte“.",
     "Die Lautstärke-Kachel stellt die Lautstärke jetzt selbst ein, und das Wetter hat einen eigenen Schalter „Wetter anzeigen“.",
   ], [
-    "New (optional, off by default): EmberDeck on a phone or tablet in your home network. Pair once with a QR code and set it up on the PC in the device centre with a live preview; a new device may only look at first. The Wi-Fi connection is not encrypted, and it has not been tried on real devices yet.",
+    "New (optional, off by default): EmberDeck on a phone or tablet in your home network. Pair once with a QR code and set it up on the PC with a live preview; a new device may only look at first. The Wi-Fi connection is not encrypted, and it has not been tried on real devices yet.",
     "The setup first asks how you use EmberDeck: second screen, phone & tablet, or both. “Windows & monitor” is now called “Display & devices”.",
     "The Volume tile now sets the volume itself, and the weather has its own switch “Show weather”.",
   ], {
     de: {
       added: [
         "Handy & Tablet (freiwillig, standardmäßig aus): Ein iPhone, iPad oder Android-Gerät im Heimnetz zeigt das Dashboard, statt oder neben einem zweiten Monitor. Gekoppelt wird per QR-Code (oder kurzem Code) und einem Vergleichscode, den du am PC bestätigst. Der kleine Server läuft nur an einer privaten Adresse, solange Windows das Netz „Privat“ nennt. Noch nicht auf echten Handys und Tablets ausprobiert.",
-        "Gerätezentrale („Geräte & Layouts“) mit Live-Vorschau im gezeichneten Gerät: automatisch wie dein PC-Dashboard, mit je Gerät ausgeblendeten Widgets, oder ein eigenes Layout je Gerät, direkt in der Vorschau bearbeitet. Dazu Textgröße, Ausrichtung, Startseite und Standby je Gerät.",
+        "Ein eigenes Fenster für deine Geräte mit Live-Vorschau im gezeichneten Gerät: automatisch wie dein PC-Dashboard, mit je Gerät ausgeblendeten Widgets, oder ein eigenes Layout je Gerät, direkt in der Vorschau bearbeitet. Dazu Textgröße, Ausrichtung, Startseite und Standby je Gerät.",
         "Rechte je Gerät: Ein neues Gerät darf nur ansehen. „Bedienen“ (Musik, Lautstärke, Audiogerät, Sleep-Timer, Smart-Home-Schalter), „PC-Aktionen“ und „Programme starten“ gibst du je Gerät frei, die beiden letzten standardmäßig aus und mit Mitteilung am PC. Kalender, Notizen, Fotos, Mitteilungen und Discord bleiben aus, bis du sie erlaubst.",
         "Android per USB-Kabel (freiwillig): Ein Assistent findet „adb“ oder lädt Googles Platform-Tools (geprüft) und koppelt das Handy über das Kabel; dort bleibt der Bildschirm von selbst an.",
         "Installer und Einrichtung fragen, wie du EmberDeck nutzt. Nach dem Update erscheint die Karte „Neu: EmberDeck auf Handy oder Tablet“, bis du sie beantwortest; nichts schaltet sich von selbst ein. „Problem melden“ hat einen Abschnitt „Handy & Tablet“ ohne Adressen und Namen.",
@@ -407,7 +555,7 @@ export const releases: Release[] = [
     en: {
       added: [
         "Phone & tablet (optional, off by default): an iPhone, iPad or Android device in your home network shows the dashboard, instead of or next to a second monitor. Pairing uses a QR code (or a short code) and a comparison code that you confirm on the PC. The small server runs only on a private address while Windows calls the network Private. Not yet tried on real phones and tablets.",
-        "Device centre (“Devices & layouts”) with a live preview in a drawn device: automatic like your PC dashboard, with widgets hidden per device, or an own layout per device, edited right in the preview. Plus text size, orientation, start page and standby per device.",
+        "A window of its own for your devices, with a live preview in a drawn device: automatic like your PC dashboard, with widgets hidden per device, or an own layout per device, edited right in the preview. Plus text size, orientation, start page and standby per device.",
         "Rights per device: a new device may only look. “Control” (music, volume, audio device, sleep timer, smart home switches), “PC actions” and “Launch programs” are granted per device, the last two off by default and with a notice on the PC. Calendar, notes, photos, notifications and Discord stay off until you allow them.",
         "Android over a USB cable (optional): an assistant finds “adb” or loads Google's Platform-Tools (checked) and pairs the phone over the cable; there the screen stays on by itself.",
         "The installer and the setup ask how you use EmberDeck. After the update, the card “New: EmberDeck on a phone or tablet” appears until you answer it; nothing switches on by itself. “Report a problem” has a section “Phone & tablet” without addresses or names.",

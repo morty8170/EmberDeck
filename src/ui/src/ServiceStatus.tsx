@@ -3,13 +3,17 @@
 // up. Now a saved secret is a clear "connected" row with "Ersetzen" and "Entfernen"; the input appears only when the
 // person wants to replace it (or nothing is saved yet). The secret itself never comes back from the host.
 import { useState, type ReactNode } from "react";
-import { Check, CircleDashed, KeyRound, LoaderCircle, Pencil, Trash2, X } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, CircleDashed, KeyRound, LoaderCircle, Pencil, Trash2, X } from "lucide-react";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { t } from "./i18n";
 
-/** A short state line for a service: green check when it works, a neutral dot otherwise. */
-export function ServiceState({ ok, children }: { ok: boolean; children: ReactNode }) {
-  return <span className={`service-state ${ok ? "ok" : ""}`} role="status">{ok ? <Check size={15} aria-hidden="true" /> : <CircleDashed size={15} aria-hidden="true" />}{children}</span>;
+/** Same three states and symbols as the checks in Help. Setup and loading stay neutral. */
+export function ServiceState({ ok, failed, children }: { ok: boolean; failed?: boolean; children: ReactNode }) {
+  const state = failed ? "warn" : ok ? "ok" : "off";
+  const Icon = failed ? AlertTriangle : ok ? CheckCircle2 : CircleDashed;
+  return <span className={`service-state ${state} state-${state}`} role="status">
+    <Icon size={18} aria-hidden="true" />{children}
+  </span>;
 }
 
 /** Prominent banner at the top of a connected integration (Home Assistant, Discord, Spotify). */

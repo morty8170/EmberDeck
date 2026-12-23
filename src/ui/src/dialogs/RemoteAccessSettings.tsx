@@ -9,6 +9,7 @@
 // knows (adapter, address, rule, listener) and the diagnosis's self-test ("Verbindung prüfen"); the MagicDNS name is
 // optional. Diagnostics stay in "Es klappt nicht?".
 import "../locales/en-remote-pc";
+import "../locales/en-settings35";
 import "../locales/en-vpn34";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { Check, CircleDashed, ExternalLink, LoaderCircle, ShieldCheck, ShieldOff, Stethoscope, X } from "lucide-react";
@@ -19,6 +20,7 @@ import type { useRemoteStatus } from "../devices/useRemoteStatus";
 import { msg, t } from "../i18n";
 import { useOpenLink } from "../InfoWidgets";
 import { Toggle } from "./controls";
+import { OpenRights } from "./RemoteDeviceCards";
 import { TroubleshootButton } from "./TroubleshootButton";
 
 /** The official download pages (opened in the PC's browser through the host). */
@@ -132,7 +134,7 @@ function DnsName({ vpn, onSave }: { vpn: RemoteVpnStatus; onSave: (name: string 
     setInvalid(false);
     if (name !== vpn.name) await onSave(name);
   };
-  return <details className="mode-more remote-advanced vpn-name">
+  return <details className="mode-more vpn-name">
     <summary>{t("Erweitert: Tailscale-Name (MagicDNS)")}</summary>
     <div className="remote-port">
       <label className="field">{t("Tailscale-Name des PCs")}
@@ -150,7 +152,7 @@ function DnsName({ vpn, onSave }: { vpn: RemoteVpnStatus; onSave: (name: string 
 }
 
 /** The guide, folded: what it is and is not, the steps with the official links, the pricing line and the limits. */
-function Guide() {
+function Guide({ paired }: { paired: boolean }) {
   const open = useOpenLink();
   return <details className="mode-more vpn-guide-more">
     <summary>{t("So richtest du Tailscale ein")}</summary>
@@ -175,8 +177,9 @@ function Guide() {
       <li>{t("Am Handy muss die VPN-App verbunden bleiben. Handys erlauben nur ein VPN zur selben Zeit.")}</li>
       <li>{t("Unterwegs verbraucht EmberDeck mobile Daten, solange die Seite offen ist.")}</li>
       <li>{t("EmberDeck nutzt hier kein HTTPS. Die Verbindung verschlüsselt das VPN.")}</li>
-      <li>{t("Ein Gerät darf unterwegs genau das, was es zu Hause darf. Rechte änderst du unter Geräte & Layouts.")}</li>
+      <li>{t("Ein Gerät darf unterwegs genau das, was es zu Hause darf. Rechte änderst du unter Handy & Tablet → Gerät → Einstellungen → Rechte.")}</li>
     </ul>
+    {paired && <OpenRights />}
   </details>;
 }
 
@@ -198,7 +201,7 @@ export function RemoteAccessSettings({ status, take }: { status: RemoteStatus; t
       onChange={(enabled) => void actions.setEnabled(enabled)}
       detail={vpn?.enabled ? t("An: Gekoppelte Geräte nutzen den Weg über Tailscale von selbst – ohne neues Koppeln.")
         : t("Aus: nur im WLAN und per Kabel. Standard.")} />
-    <p id={statusId} className={`remote-status ${line.tone}`} role="status"><span className="remote-status-dot" aria-hidden="true" />{line.text}</p>
+    <p id={statusId} data-firewall-missing={vpn?.enabled && vpn.firewall === "missing" || undefined} className={`remote-status ${line.tone}`} role="status"><span className="remote-status-dot" aria-hidden="true" />{line.text}</p>
 
     {vpn?.enabled && <ul className="vpn-checks" aria-label={t("Stand für unterwegs")}>
       <Row state={vpn.adapterFound && vpn.adapterUp ? "ok" : "fail"} label={t("Tailscale-Adapter gefunden")}
@@ -232,7 +235,7 @@ export function RemoteAccessSettings({ status, take }: { status: RemoteStatus; t
         {actions.checking ? <LoaderCircle size={16} className="spin" aria-hidden="true" /> : <Stethoscope size={16} aria-hidden="true" />}{t("Verbindung prüfen")}</button>
       <TroubleshootButton via="vpn" />
     </div>}
-    <Guide />
+    <Guide paired={status.devices.length > 0} />
     {vpn && <DnsName vpn={vpn} onSave={actions.setName} />}
   </section>;
 }

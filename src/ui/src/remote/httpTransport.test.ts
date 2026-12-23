@@ -128,17 +128,19 @@ describe("http transport", () => {
   const start = (host: FakeHost, extra = {}) =>
     httpTransport(BASE, creds, { fetchImpl: host.fetch, pageVersion: "9.9.9", backoff: fixed, watchVisibility: false, ...extra });
 
-  it("helloCarriesClientInfo: in the Android app the hello says which app and WebView this is; in a browser it says nothing", async () => {
+  it("helloCarriesClientInfo: HTTP fallback keeps the preview platform, client info only in the app", async () => {
+    vi.stubGlobal("navigator", { userAgent: "Macintosh", maxTouchPoints: 5, standalone: true });
     const plain = new FakeHost();
     start(plain);
     await settle();
     expect(plain.seen[0].body).not.toHaveProperty("client");
+    expect(plain.seen[0].body).toMatchObject({ platform: "ios" });
     const info = { api: 1, version: "1.0.0", code: 1, webview: "124", via: "cable" };
     vi.stubGlobal("EmberDeckApp", { info: () => JSON.stringify(info) });
     const host = new FakeHost();
     start(host);
     await settle();
-    expect(host.seen[0].body).toMatchObject({ t: "hello", client: { app: 1, version: "1.0.0", webview: "124" } });
+    expect(host.seen[0].body).toMatchObject({ t: "hello", platform: "android", client: { app: 1, version: "1.0.0", webview: "124" } });
   });
 
   it("signs in like the socket and sends only what a script of this page can send", async () => {
@@ -706,7 +708,7 @@ describe("device transport: WebSocket with HTTP fallback", () => {
   });
 
   it("tries HTTP beside a socket whose sessions end soon after they open, twice in a row", async () => {
-    // Finding B-3: the socket opens and drops again about a second later, again and again: each open used to reset the
+    // The socket opens and drops again about a second later, again and again: each open used to reset the
     // count, so HTTP was never tried. A session shorter than SHORT_SESSION_MS counts like a failed connect.
     const host = new FakeHost();
     const t = start(host);
@@ -727,7 +729,7 @@ describe("device transport: WebSocket with HTTP fallback", () => {
   });
 
   it("drops what the bridge gave up on from the queue and never queues more than MAX_QUEUED calls", async () => {
-    // Finding B-4: calls made while no link is open wait, but not forever and not without end.
+    // Calls made while no link is open wait, but not forever and not without end.
     const host = new FakeHost();
     host.reachable = false; // the socket stays in charge
     const t = start(host);

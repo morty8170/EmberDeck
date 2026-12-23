@@ -1,0 +1,36 @@
+/* ---------- Discord text channels ---------- */
+.discord-text { display: flex; flex-direction: column; gap: 8px; min-height: 0; flex: 1; }
+.discord-text > .stat-label { min-width: 0; white-space: nowrap; overflow: hidden; }
+.discord-text > .stat-label small { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dialog .discord-text { flex: none; max-height: 52dvh; overflow: auto; }
+.discord-text .stat-label small { color: var(--muted); font-weight: 500; margin-left: 6px; }
+.discord-text-favorites { display: flex; flex-wrap: wrap; gap: 6px; }
+.discord-text-favorites button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border-radius: 22px; background: #2a252b; border: 1px solid #51464e; color: #e9dfe2; }
+.discord-text-favorites small { color: var(--muted); }
+.discord-text-favorites svg { color: var(--accent); }
+/* Server icons scroll inside the text card (many servers) and keep their compact size (the voice list's min-height
+   of 96 px made them tall tiles that pushed everything else out of the card). */
+.discord-servers.compact { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; flex: 0 1 auto; min-height: 56px; max-height: 45%; overflow-y: auto; }
+.discord-servers.compact button { width: 48px; height: 48px; min-height: 0; flex: 0 0 48px; padding: 0; display: grid; place-items: center; border-radius: 14px; background: #2a252b; border: 1px solid #51464e; }
+.discord-text > .stat-label, .discord-text > .discord-text-favorites { flex-shrink: 0; }
+.discord-servers.compact button[aria-selected=true] { border-color: var(--accent); }
+.discord-text-channels { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; min-height: 0; max-height: 260px; flex: 1 1 auto; }
+.discord-text-channel { display: flex; align-items: center; gap: 4px; }
+.discord-text-channel > button:first-child { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 10px; border-radius: 10px; background: none; border: 0; color: #e9dfe2; text-align: left; }
+.discord-text-channel > button:first-child:active { background: #ffffff0d; }
+.discord-text-channel span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.discord-messages { flex: 1; min-height: 120px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 2px; }
+.discord-message { display: flex; gap: 10px; padding: 6px 8px; border-radius: 12px; }
+.discord-message.mention { background: color-mix(in srgb, #f0b45c 14%, transparent); border-left: 3px solid #f0b45c; }
+.discord-message.fresh { animation: photo-fade .5s ease both; }
+.discord-message-avatar { width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0; overflow: hidden; display: grid; place-items: center; background: #5865f2 /* keep-color */; color: #fff /* keep-color */; font-weight: 700; }
+.discord-message-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.discord-message-body { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.discord-message-head { display: flex; align-items: baseline; gap: 8px; }
+.discord-message-head strong { font-size: max(12px, calc(13px * var(--font-scale))); }
+.discord-message-head small { font-size: max(12px, calc(12px * var(--font-scale))); color: var(--muted); }
+.discord-message-head svg { color: #f0b45c; }
+.discord-message-text { font-size: calc(14px * var(--font-scale)); color: #f3ebe7; overflow-wrap: anywhere; white-space: pre-wrap; }
+.discord-text-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.discord-text-actions > button { min-height: 48px; display: inline-flex; align-items: center; gap: 6px; }
+.discord-text.refused p { margin: 0; }

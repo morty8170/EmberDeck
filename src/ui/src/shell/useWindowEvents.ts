@@ -3,9 +3,9 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import { backgroundPreviewEvent, type BackgroundPreview } from "../dialogs";
 import { openWidgetSettingsEvent } from "../dialogs/WidgetSettings";
-import { openGuideEvent, type GuidePageTopic } from "../GuidePage";
+import { openGuideEvent, type GuidePageTopic } from "../guidePages";
 import { openSettingsEvent } from "../IntegrationGuide";
-import { particlePreviewEvent } from "../ThemeSettings";
+import { particlePreviewEvent } from "../design/interfaceDesign";
 
 /** Calls `listener` with the detail of each window event `name`; always the latest listener, registered once. */
 export function useWindowEvent<T>(name: string, listener: (detail: T) => void) {

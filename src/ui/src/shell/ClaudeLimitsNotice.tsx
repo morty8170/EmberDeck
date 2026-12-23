@@ -11,7 +11,7 @@ import type { Profile } from "../types";
 /** `free`: calm, and no other card (update, community) is shown. */
 export function useClaudeLimitsNotice(settings: Profile["settings"], free: boolean) {
   const { update, toast } = useDeckActions();
-  const signedIn = useSnapshot((s) => s.claude.auth?.loggedIn === true);
+  const signedIn = useSnapshot((s) => s.claude.auth?.loggedIn === true && !s.claude.limitsBlocked);
   const due = settings.onboarding?.claudeLimitsNotice === true;
   const auto = settings.claudeLimitsAuto === true;
   const clear = (p: Profile) => {

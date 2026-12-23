@@ -1,4 +1,4 @@
-// The status of "Handy & Tablet" for the settings and the device centre: read when shown, then kept current by the
+// The status of "Handy & Tablet" for its window and the settings: read when shown, then kept current by the
 // host's "remote" event (sent after every change, also from the notification area or a device connecting). A failed
 // read stays visible (`failed`), never replaced by a guessed state.
 import { useCallback, useEffect, useState } from "react";

@@ -9,11 +9,12 @@ import { fakeDeck } from "../test/fakeDeck";
 import { act } from "react";
 import { forgetTimers } from "../kitchenTimer";
 import { defaultProfile } from "../profile";
-import { emptySnapshot } from "../snapshotStore";
+import { emptySnapshot, normalizeSnapshot } from "../snapshotStore";
 import { cleanup, click, getByRole, queryByRole, render, settle } from "../test/dom";
 import { setTransport } from "../transport";
 import type { Monitor, Snapshot, Widget, WidgetKind } from "../types";
 import { WidgetContent } from "../widgets";
+import { MicTile } from "../widgets/Controls";
 import { clearRefused, RefusalTextContext, WidgetFrame } from "../widgetContext";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { rightFor, supportOf, widgetAvailability } from "./remoteSupport";
@@ -70,17 +71,18 @@ describe("the right “PC-Steuerung” on a device", () => {
 describe("the kitchen timer on a device", () => {
   const timer = widget("timer", { timerDnd: true }, "w-timer");
   const state = (over: Record<string, unknown> = {}) => ({ duration: 60, end: null, remaining: 60, dndSet: false, rang: null, ...over });
+  const phase = () => document.querySelector(".timer-stage")?.getAttribute("data-phase");
 
   it("shows the PC's timer and sends only its widget, the length or the minutes", async () => {
     answers["timer.read"] = () => ({ now: NOW, timers: { "w-timer": state({ duration: 300, remaining: 300 }) } });
     answers["timer.start"] = () => ({ now: NOW, timers: { "w-timer": state({ duration: 300, end: NOW + 300_000, remaining: 300 }) } });
-    await show(timer);
+    await showWith(timer, {});
     expect(document.body.textContent).toContain("5:00");
-    await click(getByRole("button", "Start"));
+    await click(getByRole("button", "Timer starten"));
     // Not the id, not "Nicht stören": the PC takes both from its own profile.
     expect(sent("timer.start")).toEqual([{ widget: "w-timer" }]);
     expect(document.body.textContent).toContain("Läuft");
-    await click(getByRole("button", "Eine Minute mehr"));
+    await click(getByRole("button", "+1 min"));
     await click(getByRole("button", "Zurücksetzen"));
     expect(sent("timer.extend")).toEqual([{ widget: "w-timer", minutes: 1 }]);
     expect(sent("timer.reset")).toEqual([{ widget: "w-timer" }]);
@@ -102,15 +104,17 @@ describe("the kitchen timer on a device", () => {
     answers["timer.read"] = () => ({ now: Date.now(), timers: { "w-timer": state({ rang: NOW + 2050 }) } });
     await advance(2100);
     await settle();
-    expect(document.querySelector(".timer-widget")?.hasAttribute("data-ringing")).toBe(true);
+    expect(phase()).toBe("ringing");
     expect(getByRole("alert").textContent).toBe("Abgelaufen");
     expect(fakeDeck.actions.toast.mock.calls.filter(([text]) => text === "Timer abgelaufen")).toHaveLength(1);
     await advance(3100);
     await settle();
     expect(fakeDeck.actions.toast.mock.calls.filter(([text]) => text === "Timer abgelaufen")).toHaveLength(1);
     // A touch ends the alarm.
-    await act(async () => { document.querySelector(".timer-widget")!.dispatchEvent(new Event("pointerdown", { bubbles: true })); });
-    expect(document.querySelector(".timer-widget")?.hasAttribute("data-ringing")).toBe(false);
+    await click(getByRole("button", "Alarm beenden"));
+    expect(phase()).toBe("ready");
+    expect(queryByRole("alert")).toBeNull();
+    expect(sent("timer.start")).toEqual([]);
   });
 
   it("rings when the PC rang while it was shown, never for an older ring", async () => {
@@ -143,7 +147,9 @@ describe("the kitchen timer on a device", () => {
     answers["timer.read"] = () => ({ now: NOW, timers: { "w-timer": state({ end: NOW + 1000 }) } });
     await show(timer);
     await advance(1500);
-    expect(document.querySelector(".timer-widget")?.hasAttribute("data-ringing")).toBe(false);
+    // At 0:00 until the PC's next answer, without an alarm.
+    expect(phase()).toBe("running");
+    expect(queryByRole("alert")).toBeNull();
     expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
   });
 });
@@ -154,7 +160,7 @@ describe("the PC controls on a device", () => {
 
   it("asks the PC for “Nicht stören” and shows it until the PC's profile answers", async () => {
     answers["dnd.set"] = () => true;
-    await show(widget("dnd", {}, "w-dnd"));
+    await showWith(widget("dnd", {}, "w-dnd"), {});
     expect(getByRole("button", /Nicht stören/).getAttribute("aria-pressed")).toBe("false");
     await click(getByRole("button", /Nicht stören/));
     expect(sent("dnd.set")).toEqual([{ widget: "w-dnd", on: true }]);
@@ -162,6 +168,46 @@ describe("the PC controls on a device", () => {
     // The PC never confirmed it (no profile came): the tile shows what the PC has again.
     await advance(8100);
     expect(getByRole("button", /Nicht stören/).getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("keeps “Nicht stören” still and names the way without the right, and in the preview sends nothing", async () => {
+    // The phone page hides the card without the right; a right taken away meanwhile meets the tile itself.
+    await showWith(widget("dnd", {}, "w-dnd"), { pcControl: false });
+    await click(getByRole("button", /Nicht stören/));
+    expect(getByRole("button", /Nicht stören/).getAttribute("aria-pressed")).toBe("false");
+    expect(fakeDeck.actions.toast).toHaveBeenCalledWith(refusalText("dnd.set"));
+    cleanup();
+    fakeDeck.actions.toast.mockClear();
+    role("preview");
+    await show(widget("dnd", {}, "w-dnd"));
+    await click(getByRole("button", /Nicht stören/));
+    expect(getByRole("button", /Nicht stören/).getAttribute("aria-pressed")).toBe("false");
+    expect(sent("dnd.set")).toEqual([]);
+    expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
+  });
+
+  it("switches the microphone only with “Bedienen”: no flip, the way to the right instead", async () => {
+    fakeDeck.reset({ snapshot: normalizeSnapshot({ audio: { devices: [{ id: "mic-1", name: "Testmikrofon", flow: "Capture", active: true, volume: 1, mute: false }], sessions: [] } } as unknown as Partial<Snapshot>) });
+    const tile = (tier: LinkState["tier"]) => <RemoteLinkContext.Provider value={link({ tier })}><RefusalTextContext.Provider value={refusalText}>
+      <MicTile /></RefusalTextContext.Provider></RemoteLinkContext.Provider>;
+    await render(tile("view"));
+    await click(getByRole("button", "Mikrofon, Offen"));
+    expect(getByRole("button", "Mikrofon, Offen").getAttribute("aria-pressed")).toBe("false");
+    expect(sent("audio.set")).toEqual([]);
+    expect(fakeDeck.actions.toast).toHaveBeenCalledWith(refusalText("audio.set"));
+    cleanup();
+    role("preview");
+    await render(tile("control"));
+    await click(getByRole("button", "Mikrofon, Offen"));
+    expect(getByRole("button", "Mikrofon, Offen").getAttribute("aria-pressed")).toBe("false");
+    expect(sent("audio.set")).toEqual([]);
+    cleanup();
+    role("remote");
+    fakeDeck.actions.run.mockImplementation(async () => true);
+    await render(tile("control"));
+    await click(getByRole("button", "Mikrofon, Offen"));
+    expect(getByRole("button", "Mikrofon, Stumm").getAttribute("aria-pressed")).toBe("true");
+    expect(sent("audio.set")).toEqual([{ deviceId: "mic-1", mute: true }]);
   });
 
   it("switches the OLED cover with the PC's own monitor and key, and shows where", async () => {
@@ -233,7 +279,7 @@ describe("the PC controls on a device", () => {
     const snapshot: Snapshot = { ...emptySnapshot, powerPlan: { active: "p1", plans: [{ id: "p1", name: "Ausbalanciert", builtIn: true }, { id: "p2", name: "Leise", builtIn: false }] } } as Snapshot;
     fakeDeck.reset({ snapshot });
     fakeDeck.actions.run.mockImplementation(async (method: string, args?: unknown) => answers[method]?.((args ?? {}) as Record<string, unknown>));
-    await show(widget("powerplan", {}, "w-plan"));
+    await showWith(widget("powerplan", {}, "w-plan"), {});
     await click(getByRole("radio", "Leise"));
     expect(sent("power.setPlan")).toEqual([{ widget: "w-plan", id: "p2" }]);
   });
@@ -246,10 +292,14 @@ describe("the window switcher on a device", () => {
     fakeDeck.actions.run.mockImplementation(async (method: string, args?: unknown) => answers[method]?.((args ?? {}) as Record<string, unknown>));
     answers["windows.list"] = () => [{ id: "hW1", title: "Bericht", process: "editor", minimized: false, icon: null }];
     answers["windows.focus"] = () => true;
-    await show(widget("windows", {}, "w-windows"));
-    await click(getByRole("button", "Bericht nach vorne holen"));
-    expect(sent("windows.focus")).toEqual([{ widget: "w-windows", id: "hW1" }]);
-    expect(fakeDeck.actions.toast).toHaveBeenCalledWith("„Bericht“ am PC nach vorne geholt.");
-    expect(queryByRole("button", /maximieren/)).toBeNull();
+    const sizes = [vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(320), vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(180)];
+    try {
+      await showWith(widget("windows", {}, "w-windows"), {});
+      await settle();
+      await click(getByRole("button", "Bericht nach vorne holen. Editor"));
+      expect(sent("windows.focus")).toEqual([{ widget: "w-windows", id: "hW1" }]);
+      expect(fakeDeck.actions.toast).toHaveBeenCalledWith("„Bericht“ am PC nach vorne geholt.");
+      expect(queryByRole("button", /maximieren/)).toBeNull();
+    } finally { for (const size of sizes) size.mockRestore(); }
   });
 });

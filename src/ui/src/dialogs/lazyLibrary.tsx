@@ -12,7 +12,7 @@ import type { WidgetLibrary } from "./WidgetLibrary";
 const LibraryClose = createContext<() => void>(() => undefined);
 function LibraryFrame({ children }: { children: ReactNode }) {
   const close = useContext(LibraryClose);
-  return <Dialog wide title={t("Dein Dashboard erweitern")} onClose={close}>{children}</Dialog>;
+  return <Dialog wide title={t("Widget hinzufügen")} onClose={close}>{children}</Dialog>;
 }
 const Part = lazyPart(notOnPhone("dialogs/WidgetLibrary.tsx", () => import("./WidgetLibrary").then((m) => m.WidgetLibrary)), {
   frame: (content, state) => (state === "waiting" ? null : <LibraryFrame>{content}</LibraryFrame>),

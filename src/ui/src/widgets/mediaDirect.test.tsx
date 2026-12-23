@@ -39,7 +39,7 @@ const link = (tier: RemoteTierName): RemoteLink => {
     tier, name: "Demo-Pixel", discordControl: false, lastConnected: null, everOpen: true, identify: null } as unknown as LinkState;
   return { transport: null as unknown as RemoteLink["transport"], get: () => state, subscribe: () => () => undefined, pair: () => undefined, forget: () => undefined };
 };
-const way = "Für dieses Gerät nicht freigegeben – am PC unter Geräte & Layouts → „Demo-Pixel“ → Rechte → Bedienen freigeben.";
+const way = "Für dieses Gerät nicht freigegeben – am PC unter Handy & Tablet → „Demo-Pixel“ → Einstellungen → Rechte → Bedienen freigeben.";
 
 /** The media card in a card of `width` × `height` px, on a device with a layout of `form` (or the panel). */
 async function card({ role, form = "phone", tier = "control", width = 320, height = 160, controlMode, media = track(), linked = role !== "panel" }:
@@ -59,7 +59,7 @@ async function card({ role, form = "phone", tier = "control", width = 320, heigh
 const cardBox = () => document.querySelector<HTMLElement>(".grid-stack-item-content")!;
 const cover = () => document.querySelector<HTMLButtonElement>(".media-direct-cover");
 const runs = () => fakeDeck.actions.run.mock.calls.filter(([method]) => method === "media.control").map(([, args]) => args);
-const hintText = "Tippe auf ⋯ für Lieblingssongs und Bibliothek, aufs Cover zum Abspielen.";
+const hintText = "Cover tippen · ⋯ für mehr. Tippe auf ⋯ für Lieblingssongs und Bibliothek, aufs Cover zum Abspielen.";
 /** The visible way to the sheet beside the title (0.31.1: the title tap alone was not discoverable). */
 const moreName = "Mehr: Warteschlange, Lieblingssongs, Bibliothek";
 /** The title button's name keeps what it shows: title and artist (fix round 1). */
@@ -84,7 +84,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); asRole("panel"); setSpotifySt
 describe("media on the PC's panel", () => {
   it("is unchanged: the normal player, nothing measured, marked or hinted", async () => {
     await card({ role: "panel" });
-    expect(document.querySelector(".media-player-small")).not.toBeNull();
+    expect(document.querySelector(".media-panel")).not.toBeNull();
     expect(document.querySelector(".media-direct")).toBeNull();
     expect(cover()).toBeNull();
     expect(cardBox().dataset.controlStyle).toBeUndefined();
@@ -99,13 +99,13 @@ describe("media with the direct controls on a phone", () => {
     await card({ role: "remote" });
     fakeDeck.actions.run.mockImplementation(async () => new Promise(() => undefined));
     expect(cardBox().dataset.controlStyle).toBe("direct");
-    expect(document.querySelector(".media-player-small")).toBeNull();
+    expect(document.querySelector(".media-panel")).toBeNull();
     // No separate play button: the cover is it.
     expect(document.querySelector(".play-button")).toBeNull();
     expect(cover()!.getAttribute("aria-label")).toBe("Pause");
     await click(cover()!);
     expect(runs()).toEqual([{ action: "toggle" }]);
-    expect(cover()!.getAttribute("aria-label")).toBe("Wiedergabe");
+    expect(cover()!.getAttribute("aria-label")).toBe("Abspielen");
   });
 
   it("changes the title with a swipe over the card, also when it starts on the cover, and never plays then", async () => {
@@ -254,10 +254,11 @@ describe("media with the direct controls on a phone", () => {
     expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
   });
 
-  it("keeps the calm card while nothing plays", async () => {
+  it("says that nothing plays, in the player's own form, without a button that could not do anything", async () => {
     await card({ role: "remote", media: { available: false } });
-    expect(document.querySelector(".media-rest")).not.toBeNull();
+    expect(document.querySelector(".media-idle .media-title strong")?.textContent).toBe("Keine Wiedergabe");
     expect(cover()).toBeNull();
+    expect(allByRole("button")).toEqual([]);
   });
 });
 
@@ -317,24 +318,31 @@ describe("media direct controls, review fix round 1", () => {
     expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
   });
 
-  it("gives previous/next a visible place on narrow cards that are tall enough (flat narrow cards: reachable, tucked away)", () => {
-    const rules = cssRules(readFileSync(join(__dirname, "mediaDirect.css"), "utf8"));
-    const narrow = (rule: { context: string[] }) => rule.context.some((c) => c.includes("max-width: 299px"));
-    // Flat narrow cards: tucked away only while nothing in them has the focus.
-    expect(rules.some((r) => narrow(r) && r.selector.includes(".media-direct-skips:not(:focus-within)"))).toBe(true);
-    // Narrow but tall enough: a row of their own under cover and title, visible.
-    const shown = rules.filter((r) => narrow(r) && r.context.some((c) => c.includes("min-height")) && r.selector.includes(".media-direct-skips"));
-    expect(shown.some((r) => r.declarations.some((d) => d.prop === "clip-path" && d.value === "none"))).toBe(true);
+  it("shows previous on every card with room for a third button; on the smallest it steps out of sight, not out of reach", async () => {
+    await card({ role: "remote", width: 145, height: 102 });
+    const previous = getByRole("button", "Vorheriger Titel");
+    expect(previous.classList.contains("tucked")).toBe(true);
+    await click(previous);
+    expect(runs()).toEqual([{ action: "previous" }]);
+    // Hidden only while it has no focus (keyboard, screen reader).
+    const hidden = cssRules(readFileSync(join(__dirname, "mediaDirect.css"), "utf8")).filter((r) => r.selector.includes(".tucked"));
+    expect(hidden.length).toBeGreaterThan(0);
+    expect(hidden.every((r) => r.selector.includes(".tucked:not(:focus-visible)"))).toBe(true);
+    for (const [width, height] of [[162, 190], [197, 102], [220, 156], [336, 156], [616, 102]]) {
+      cleanup();
+      await card({ role: "remote", width, height });
+      expect(getByRole("button", "Vorheriger Titel").classList.contains("tucked"), `${width} × ${height}`).toBe(false);
+    }
   });
 });
 
 describe("media direct controls, the visible menu button (0.31.1)", () => {
-  it("opens the same sheet from a visible button beside the title, and the title tap still works", async () => {
+  it("opens the same sheet from a visible button beside next, and the title tap still works", async () => {
     setSpotifyStatus({ connected: true, redirectUri: "", signingIn: false });
     await card({ role: "remote", media: track({ source: "Spotify.exe" }) });
     const more = getByRole("button", moreName);
     expect(more.getAttribute("aria-haspopup")).toBe("dialog");
-    expect(more.closest(".media-direct-text")).not.toBeNull();
+    expect(more.closest(".media-device-buttons")).not.toBeNull();
     await click(more);
     const sheet = getByRole("dialog", "Slow Ember");
     expect(queryByRole("button", "Spotify-Bibliothek öffnen", sheet)).not.toBeNull();
@@ -346,14 +354,99 @@ describe("media direct controls, the visible menu button (0.31.1)", () => {
     expect(queryByRole("dialog", "Slow Ember")).not.toBeNull();
   });
 
-  it("keeps the button as high and wide as a finger and lets the title end with an ellipsis beside it", () => {
+  it("keeps every button as high as a finger, and as wide except on the smallest cards; long names end with an ellipsis", () => {
     const rules = cssRules(readFileSync(join(__dirname, "mediaDirect.css"), "utf8"));
-    const decl = (selector: string, prop: string) => rules.filter((r) => r.context.length === 0 && r.selector.includes(selector))
-      .flatMap((r) => r.declarations).filter((d) => d.prop === prop).map((d) => d.value);
-    expect(decl(".media-direct-more", "min-width")).toContain("44px");
-    expect(decl(".media-direct-more", "min-height")).toContain("44px");
-    expect(decl(".media-direct-more", "flex")).toContain("0 0 auto");
-    expect(decl(".media-direct-title", "min-width")).toContain("0");
+    const values = (prop: string, selector = "") => rules.filter((r) => r.selector.includes(selector)).flatMap((r) => r.declarations.filter((d) => d.prop === prop).map((d) => ({ in: r.selector, value: d.value })));
+    expect(values("min-height", ".media-device-buttons button").map((d) => d.value)).toEqual(["44px"]);
+    const least = (value: string) => Number(/^(?:clamp\()?(\d+)px/.exec(value)?.[1]);
+    for (const size of [...values("--button"), ...values("--first")])
+      expect(least(size.value), `${size.in} ${size.value}`).toBeGreaterThanOrEqual(size.in.includes('"stack"') ? 40 : 44);
+    // Titles break between words; a word longer than the line ends with "…" instead of breaking in its middle.
+    expect(values("text-overflow", ".media-device-text :is(strong,small)").map((d) => d.value)).toEqual(["ellipsis"]);
+    expect(values("overflow-wrap", ".media-device")).toEqual([]);
+  });
+
+  it("makes the length and the title as large to hit as a finger, however small they are drawn", () => {
+    const rules = cssRules(readFileSync(join(__dirname, "mediaDirect.css"), "utf8"));
+    const value = (selector: string, prop: string) => rules.find((r) => r.selector.endsWith(selector))!.declarations.find((d) => d.prop === prop)!.value.replace(/\s+/g, " ");
+    expect(value(".time-toggle::before", "--edge")).toBe("calc(var(--media-pad, 16px) - 2px)");
+    expect(value(".time-toggle::before", "inset")).toBe("-14px calc(-1 * var(--edge)) -14px min(-8px, 100% + var(--edge) - 44px)");
+    expect(value(".media-direct-title::before", "inset")).toBe("min(-4px, (100% - 44px) / 2) 0");
+    // "3:58" is about 22 px wide, "1:02:47" 40; the card's edge is 6 to 16 px and stays clear of the area by 2 px.
+    for (const width of [18, 22, 30, 40, 60]) for (const pad of [6, 10, 16]) {
+      const right = pad - 2, left = -Math.min(-8, width + right - 44);
+      expect(left + width + right, `${width} px, edge ${pad} px`).toBeGreaterThanOrEqual(44);
+    }
+    // One line of the title and one of the artist: 34 px.
+    for (const height of [30, 34, 40, 60]) expect(height - 2 * Math.min(-4, (height - 44) / 2), `${height} px`).toBeGreaterThanOrEqual(44);
+  });
+});
+
+describe("the media card's parts on a device", () => {
+  /** The buttons that show (previous on the smallest cards is out of sight), by row. */
+  const rows = () => {
+    const shown = (box: string) => [...document.querySelectorAll(`${box} button:not(.tucked)`)].length;
+    return { main: shown(".media-device-main"), side: shown(".media-device-side"), split: !!document.querySelector("[data-split]") };
+  };
+  const sizes: [form: DeviceLayout["form"], width: number, height: number][] = [["phone", 162, 212], ["phone", 220, 156], ["phone", 278, 324], ["phone", 336, 662],
+    ["phone", 220, 662], ["phone", 616, 102], ["tablet", 382, 277], ["tablet", 382, 565], ["tablet", 511, 218], ["tablet", 618, 430], ["tablet", 776, 1142]];
+
+  it("tells the cover how many buttons share the row, so both have their room", async () => {
+    for (const spotify of [false, true]) for (const [form, width, height] of sizes) {
+      cleanup();
+      setSpotifyStatus({ connected: spotify, redirectUri: "", signingIn: false });
+      await card({ role: "remote", form, width, height, media: track(spotify ? { source: "Spotify.exe" } : {}) });
+      const { main, side, split } = rows(), style = document.querySelector<HTMLElement>(".media-device")!.style;
+      expect(`${width} × ${height}: ${style.getPropertyValue("--count")}`).toBe(`${width} × ${height}: ${split ? side : main + side}`);
+      expect(Number(style.getPropertyValue("--word"))).toBeGreaterThan(1);
+      // (Of two rows the first one's too.)
+      if (split) expect(`${width} × ${height}: ${style.getPropertyValue("--main")}`).toBe(`${width} × ${height}: ${main}`);
+    }
+  });
+
+  it("lets a file name's line end after its underscores and keeps its text", async () => {
+    const title = "Mitschnitt_2026-05-17_Probe.flac";
+    await card({ role: "remote", media: track({ title }) });
+    const shown = document.querySelector(".media-direct-title strong")!;
+    expect(shown.textContent).toBe(title);
+    expect(shown.querySelectorAll("wbr").length).toBe(2);
+  });
+
+  it("shows the timeline, shuffle and repeat only for a player that has them", async () => {
+    await card({ role: "remote", width: 336, height: 662 });
+    expect(document.querySelector(".media-device-time")).not.toBeNull();
+    for (const name of ["Shuffle umschalten", "Wiederholung umschalten"]) expect(queryByRole("button", name)).not.toBeNull();
+    cleanup();
+    // A radio station: no length, no order.
+    await card({ role: "remote", width: 336, height: 662, media: track({ duration: 0, controls: { ...all, seek: false, shuffle: false, repeat: false } }) });
+    expect(document.querySelector(".media-device-time")).toBeNull();
+    for (const name of ["Shuffle umschalten", "Wiederholung umschalten"]) expect(queryByRole("button", name)).toBeNull();
+    // One button more is no row of its own.
+    expect(rows()).toEqual({ main: 2, side: 1, split: false });
+  });
+
+  it("seeks on the timeline without changing the title", async () => {
+    await card({ role: "remote", width: 336, height: 662 });
+    const slider = document.querySelector<HTMLElement>('.media-device-time input[type="range"]')!;
+    expect(slider.getAttribute("aria-label")).toBe("Wiedergabeposition");
+    await swipe(240, 150, slider);
+    expect(runs().filter((args) => (args as { action?: string }).action !== "seek")).toEqual([]);
+  });
+
+  it("leaves „⋯“ out only where the card shows everything the sheet has", async () => {
+    const more = async (width: number, height: number, spotify: boolean) => {
+      cleanup();
+      setSpotifyStatus({ connected: spotify, redirectUri: "", signingIn: false });
+      await card({ role: "remote", form: "tablet", width, height, media: track(spotify ? { source: "Spotify.exe" } : {}) });
+      const button = queryByRole("button", moreName);
+      if (!button) for (const name of ["Shuffle umschalten", "Wiederholung umschalten", ...(spotify ? ["Zu Lieblingssongs hinzufügen", "Spotify-Bibliothek öffnen"] : [])])
+        expect(queryByRole("button", name), `${width} × ${height} ${name}`).not.toBeNull();
+      return !!button;
+    };
+    expect(await more(511, 218, false)).toBe(true);
+    expect(await more(828, 530, false)).toBe(false);
+    expect(await more(511, 218, true)).toBe(true);
+    expect(await more(828, 530, true)).toBe(false);
   });
 });
 
@@ -361,8 +454,12 @@ describe("media with the normal controls on a device", () => {
   it("keeps a tablet card with room as on the PC (automatic), and follows „Direkt“", async () => {
     await card({ role: "remote", form: "tablet", width: 400, height: 240 });
     expect(cardBox().dataset.controlStyle).toBe("normal");
+    // The same player as with the direct controls, with a play button; its cover is a picture.
+    expect(document.querySelector(".media-device:not(.media-direct)")).not.toBeNull();
     expect(cover()).toBeNull();
-    expect(document.querySelector(".media-player-small")).not.toBeNull();
+    fakeDeck.actions.run.mockImplementation(async () => true);
+    await click(getByRole("button", "Pause"));
+    expect(runs()).toEqual([{ action: "toggle" }]);
     cleanup();
     await card({ role: "remote", form: "tablet", width: 400, height: 240, controlMode: "direct" });
     expect(cover()).not.toBeNull();

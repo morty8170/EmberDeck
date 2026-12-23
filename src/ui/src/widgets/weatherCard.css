@@ -1,0 +1,72 @@
+/* The weather card (WeatherCard.tsx): only looks stand here, every size comes from weatherPlan.ts. Loaded with the card.
+   A calm card surface, no glass (DESIGN_SYSTEM.md). */
+
+/* On a phone or tablet the card says what it is by itself: no title row, and the card as a whole is the button. The media
+   card's weather side is the same card. */
+.app[data-role="device"] .widget:has(> .widget-body > :is(.wx, .media-weather > .wx)) > :is(.widget-title-bar, .device-view-heading) { display: none; }
+/* The plan knows the card's edges. (The longer ones outweigh the rules of a device's views, mobile.css, and of its flat
+   cards, remote.css.) */
+.app :is(.widget-body, .mode-card-body):has(> :is(.wx, .media-weather > .wx)),
+:root[data-device] .app[data-role="device"] .device-view .mode-card-body:has(> .wx),
+.app .grid-stack .grid-stack-item[data-widget-kind] .widget > .widget-body:has(> :is(.wx, .media-weather > .wx)) { padding: 0; }
+.app .media-weather:has(> .wx) > .media-flip { top: 0; right: 0; }
+/* The place in the dashboard's title row. */
+.wx-town { flex: none; color: var(--u-dim); font-weight: 450; white-space: nowrap; }
+
+/* A stacking context of its own: the card's button stays below the media card's. */
+.app .wx { position: relative; isolation: isolate; box-sizing: border-box; flex: 1 1 0; width: 100%; height: 100%; min-width: 0; min-height: 0; border-radius: var(--card-radius, 22px); color: var(--u-ink); font-weight: 450; font-variant-numeric: tabular-nums; }
+.wx-plan { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; }
+.wx-columns { flex: 1 1 0; min-height: 0; display: flex; align-items: stretch; }
+.wx-column { flex: none; position: relative; display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+[data-alone] > .wx-columns > .wx-column { align-items: center; }
+/* The line between two columns, in the middle of their gap. */
+.wx-column + .wx-column::before { content: ""; position: absolute; left: calc(var(--wx-between, 0px) / -2); top: 4px; bottom: 4px; width: 1px; background: var(--u-edge); }
+
+.wx :is(strong, .wx-label, .wx-range, .wx-high, .wx-low) { font-weight: 600; }
+.wx :is(.wx-place, .wx-dim, .wx-hour > span, .wx-hour-row > span, .wx-day-low, .wx-foot) { color: var(--u-dim); font-weight: 450; }
+.wx :is(span, strong, small) { white-space: nowrap; }
+
+.wx-now { position: relative; flex: none; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; }
+.wx-now[data-beside] { flex-direction: row; align-items: center; justify-content: flex-start; }
+.wx-main { flex: none; display: flex; align-items: center; }
+.wx-now[data-column] .wx-main { flex-direction: column; }
+.wx-main strong { line-height: 1; letter-spacing: -.02em; }
+.wx-main > svg { flex: none; color: #ebc08a; }
+.wx-texts { display: flex; flex-direction: column; line-height: 1.25; }
+.wx-range { display: flex; gap: .5em; }
+.wx :is(.wx-high, .wx-low, .wx-range > span) { display: flex; align-items: center; }
+.wx :is(.wx-high, .wx-low, .wx-range) svg { flex: none; width: .78em; height: .78em; margin-right: .17em; color: var(--u-dim); }
+/* A small card or a tall one holds its few things in the middle. */
+.wx-plan[data-alone] .wx-now:not([data-beside]), .wx-now[data-column], :is(.wx-plan[data-alone] .wx-now:not([data-beside]), .wx-now[data-column]) .wx-texts { align-items: center; }
+
+.wx :is(ul, li) { margin: 0; padding: 0; list-style: none; }
+.wx-hours { flex: none; position: relative; }
+.wx-hours > ul { display: flex; justify-content: space-between; height: 100%; }
+.wx-hour { flex: none; display: flex; flex-direction: column; align-items: center; line-height: 1.25; }
+.wx-hour strong { line-height: 1.2; }
+.wx-sky { display: grid; }
+.wx :is(.wx-sky, .wx-hour-row, .wx-day) > svg { color: var(--u-ink); opacity: .78; }
+.wx-curve { position: absolute; left: 0; bottom: 0; overflow: visible; }
+
+.wx-rows { flex: none; position: relative; }
+/* Hours and days as two lists: a line in the middle of their gap. */
+.wx-rows + .wx-rows::before { content: ""; position: absolute; left: 0; right: 0; top: calc(var(--wx-gap, 0px) / -2); height: 1px; background: var(--u-edge); }
+.wx :is(.wx-hour-row, .wx-day) { display: grid; align-items: center; line-height: 1.25; }
+/* The days beside each other. */
+.wx-line { flex: none; display: flex; justify-content: space-between; }
+.wx .wx-line > .wx-day { display: flex; align-items: baseline; }
+.wx-hour-row > svg { justify-self: center; }
+.wx-hour-row > strong { grid-column: -2; justify-self: end; }
+.wx-day > :is(.wx-day-low, strong) { justify-self: end; font-size: 1.02em; }
+.wx-bar { position: relative; height: max(4px, .32em); border-radius: 99px; background: var(--u-edge); }
+.wx-bar > i { position: absolute; top: 0; bottom: 0; border-radius: inherit; background: var(--accent); }
+/* Where the temperature stands now, on today's bar. */
+.wx-bar > b { position: absolute; top: 50%; width: .62em; height: .62em; border-radius: 50%; translate: -50% -50%; background: var(--u-ink); box-shadow: 0 0 0 2px var(--u-base); }
+
+.wx-last { flex: none; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; }
+.wx-plan[data-alone] > .wx-last { justify-content: center; }
+.wx-foot { flex: none; line-height: 1.25; }
+/* Weather kept from before. */
+.wx.wx :is(.wx-note, .wx-foot[data-note]) { color: #f0b45c; }
+/* A tap opens more: the arrow itself (4 of its 14 px) stands in the card's edge, beside the texts and never on them. */
+.wx .info-cue { position: absolute; right: calc(var(--wx-x) - 9.5px); top: calc(var(--wx-y) - 2px); color: var(--u-dim); }

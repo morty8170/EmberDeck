@@ -36,6 +36,8 @@ describe("remote api", () => {
     expect(last()).toEqual({ method: "remote.pair.cancel", args: {} });
     void api.setRemoteDevice({ id: "d1", name: "Testgerät", tier: "control", scopes: ["system", "media"], haScripts: true, layoutId: null });
     expect(last()).toEqual({ method: "remote.device.set", args: { id: "d1", name: "Testgerät", tier: "control", scopes: ["system", "media"], haScripts: true, layoutId: null } });
+    void api.setRemoteDevice({ id: "d1", interfaceDesign: null });
+    expect(last()).toEqual({ method: "remote.device.set", args: { id: "d1", interfaceDesign: null } });
     void api.identifyRemoteDevice("d1");
     expect(last()).toEqual({ method: "remote.device.identify", args: { id: "d1" } });
     void api.removeRemoteDevice("d1");

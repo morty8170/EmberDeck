@@ -4,7 +4,7 @@
 import type { ReactNode } from "react";
 import { ConfirmActions, Dialog } from "./dialogs";
 
-export function ConfirmDialog({ title, detail, label, danger = true, icon, onCancel, onConfirm }: {
+export function ConfirmDialog({ title, detail, label, danger = true, icon, backdropClassName, onCancel, onConfirm }: {
   /** The question, e.g. "Delete all notifications?". */
   title: string;
   /** What is lost (the dialog's description for screen readers). */
@@ -14,10 +14,12 @@ export function ConfirmDialog({ title, detail, label, danger = true, icon, onCan
   danger?: boolean;
   /** Symbol of the window (e.g. the X of "Quit EmberDeck"); without it the EmberDeck mark. */
   icon?: ReactNode;
+  /** The layer the question lies on (e.g. "setup-backdrop" over the first setup). */
+  backdropClassName?: string;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  return <Dialog icon={icon} title={title} subtitle={detail} onClose={onCancel}>
+  return <Dialog icon={icon} title={title} subtitle={detail} backdropClassName={backdropClassName} onClose={onCancel}>
     <ConfirmActions danger={danger} label={label} onCancel={onCancel} onConfirm={onConfirm} />
   </Dialog>;
 }

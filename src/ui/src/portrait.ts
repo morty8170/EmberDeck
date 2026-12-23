@@ -44,6 +44,16 @@ function preferredWidth(widget: Widget, unit: GridUnit) {
 export const portraitMinRows: Partial<Record<Widget["kind"], number>> = { agents: 4, homecontrols: 4 };
 const preferredRows = (widget: Widget, unit: GridUnit) => Math.min(unit.portraitRows, Math.max(widget.h, (portraitMinRows[widget.kind] ?? 0) * unit.factor));
 
+/** Rows (coarse, fine) these cards keep at least where their place is worked out here. By hand they may be lower since 0.35;
+ *  with those sizes a page nobody arranged in portrait would look different after the update. */
+const automaticRows: Partial<Record<Widget["kind"], readonly [number, number]>> = {
+  agents: [3, 6], batteries: [2, 4], weather: [2, 4], oled: [2, 4], photos: [2, 4], storage: [2, 4], powerplan: [2, 4],
+};
+const automaticMin = (widget: Widget, unit: GridUnit) => {
+  const min = minSize(widget, unit);
+  return { w: min.w, h: Math.max(min.h, automaticRows[widget.kind]?.[unit.fine ? 1 : 0] ?? 0) };
+};
+
 function freeSlot(taken: Placement[], want: Placement, min: { w: number; h: number }, unit: GridUnit): Placement | null {
   const sizes: { w: number; h: number }[] = [];
   for (let w = want.w; w >= min.w; w--) for (let h = want.h; h >= min.h; h--) sizes.push({ w, h });
@@ -73,24 +83,26 @@ export function portraitLayout(widgets: Widget[], unit: GridUnit = coarseUnit): 
     } else open.push(widget);
   }
   open.sort((a, b) => a.y - b.y || a.x - b.x);
-  const arrange = (width: (widget: Widget) => number) => {
+  const arrange = (width: (widget: Widget) => number, cards = open, min = automaticMin) => {
     const places = new Map<string, Placement>();
-    const used = [...taken];
-    for (const widget of open) {
+    for (const widget of cards) {
       const want = { x: 0, y: 0, w: width(widget), h: preferredRows(widget, unit) };
-      const place = freeSlot(used, want, minSize(widget, unit), unit);
-      if (place) { places.set(widget.id, place); used.push(place); }
+      const place = freeSlot([...taken, ...places.values()], want, min(widget, unit), unit);
+      if (place) places.set(widget.id, place);
     }
     return places;
   };
-  let placed = arrange((widget) => preferredWidth(widget, unit));
+  const preferred = (widget: Widget) => preferredWidth(widget, unit);
+  let placed = arrange(preferred);
   // A dense page (many small tiles): half widths use the room up in blocks of three columns before the smaller sizes
   // are tried. A second pass at the smallest widths then shows more widgets and wins; pages that fit keep the first.
   if (placed.size < open.length) {
     const dense = arrange((widget) => minSize(widget, unit).w);
     if (dense.size > placed.size) placed = dense;
   }
-  for (const [id, place] of placed) result.set(id, place);
+  for (const [id, place] of placed) { result.set(id, place); taken.push(place); }
+  // Whatever found no place: as small as it may be by hand, in the room the others leave.
+  for (const [id, place] of arrange(preferred, open.filter((widget) => !placed.has(widget.id)), minSize)) result.set(id, place);
   return result;
 }
 

@@ -10,6 +10,7 @@ import { previewAlwaysKeys, previewReads, previewScopeKeys, readScopes } from ".
 import { controlCommands, launchCommands } from "./remote/grants";
 import { remoteHaDomains } from "./remote/haDomains";
 import { commonConfig, remoteGranted, remoteKinds, remoteLaunch, remotePcControl, remoteSupport, remoteVariants } from "./remote/remoteSupport";
+import { pageReport } from "./remote/screenReport";
 
 const remoteDir = join(__dirname, "../../EmberDeck/Services/Remote");
 /** The allowlist and the field policy are a core and three parts (lanes L8a–c of the Android app plan), read as one. */
@@ -84,7 +85,7 @@ describe("phone page and the host's device rules", () => {
   });
 
   it("the preview answers exactly the host's View reads, with the same data areas where it checks them", () => {
-    // Finding C1-2: a read missing in the preview made a widget fail there that works on the device. "init" is the
+    // A read missing in the preview makes a widget fail there that works on the device. "init" is the
     // preview's own answer; news pictures never go through the frame (named exception).
     const view = [...host].filter(([, entry]) => entry.tier === "View").map(([name]) => name).sort();
     expect([...previewReads, "init", "feeds.images"].sort()).toEqual(view);
@@ -175,8 +176,8 @@ describe("phone page and the host's device rules", () => {
     const allowed = [...handler.matchAll(/case\s+([^:]+):/g)].flatMap((m) => [...m[1].matchAll(/"([a-zA-Z]+)"/g)].map((w) => w[1])).sort();
     // Lane L9d: a person's local mute ("userMute", the direct controls' tap on another person).
     expect(allowed).toEqual(["deafen", "favorites", "join", "leave", "mute", "userMute"]);
-    // The device's buttons (DiscordControls.tsx) and the direct controls (DiscordDirect.tsx, DiscordCallDirect.tsx).
-    for (const file of [join("remote", "DiscordControls.tsx"), join("widgets", "DiscordDirect.tsx"), join("widgets", "DiscordCallDirect.tsx")]) {
+    // The device's card (DiscordCard.tsx) and the controls it is made of (discordSelfMute.ts, DiscordCallDirect.tsx).
+    for (const file of [join("remote", "DiscordCard.tsx"), join("widgets", "discordSelfMute.ts"), join("widgets", "DiscordCallDirect.tsx")]) {
       const ui = stripComments(readFileSync(join(__dirname, file), "utf8"));
       const sent = new Set([...ui.matchAll(/act\("([a-zA-Z]+)"/g), ...ui.matchAll(/action: "([a-zA-Z]+)"/g)].map((m) => m[1]));
       expect([file, [...sent].filter((action) => !allowed.includes(action))]).toEqual([file, []]);
@@ -184,6 +185,21 @@ describe("phone page and the host's device rules", () => {
     }
     // Only the Discord card with the right sends it.
     expect(live.filter(({ commands }) => (commands as readonly string[]).includes("discord.action")).map(({ name }) => name)).toEqual(["discord:discordControl"]);
+  });
+
+  it("the host reads exactly the numbers a page says about its screen, and sends them on under the same names", () => {
+    const { screen } = pageReport({ innerWidth: 412, innerHeight: 915, screen: { width: 412, height: 915 } }, () => ({ top: 32, right: 0, bottom: 0, left: 0 }));
+    const source = stripComments(readFileSync(join(remoteDir, "DeviceScreen.cs"), "utf8"));
+    const frame = source.slice(source.indexOf("DeviceScreen? Read("), source.indexOf("DeviceScreen? Usable(")), edges = source.slice(source.indexOf("ScreenSide? Read("), source.indexOf("JsonObject ToJson()"));
+    const read = new Set([frame, edges].flatMap((part) => [...part.matchAll(/\["([a-z]+)"\]/g)].map((m) => m[1])));
+    expect([...read].sort()).toEqual(Object.keys(screen!).sort());
+    // commands.ts: the status names the same (the host writes its records' fields in camelCase).
+    const contract = readFileSync(join(__dirname, "commands.ts"), "utf8");
+    const fields = (text: string) => [...text.matchAll(/(\w+)\??: /g)].map((m) => m[1]).sort();
+    const side = /interface DeviceScreenSide \{([^}]*)\}/.exec(contract)![1], whole = /interface DeviceScreenInfo \{([^}]*)\}/.exec(contract)![1];
+    const record = (name: string) => [...new RegExp(`record ${name}\\(([^)]*)\\)`).exec(source)![1].matchAll(/(\w+)(?:,|$)/g)].map((m) => m[1].toLowerCase()).sort();
+    expect(fields(side)).toEqual(record("ScreenSide"));
+    expect(fields(whole)).toEqual([...record("DeviceScreen"), "landscape", "portrait"].sort());
   });
 
   it("names the right of a refused command from the host's own tiers (R43)", () => {
@@ -195,7 +211,7 @@ describe("phone page and the host's device rules", () => {
   });
 
   it("reads both host files the way they are written (the parsers themselves)", () => {
-    // Finding E-3: only the allowlist's entries count, never a name the table hands to the host itself.
+    // Only the allowlist's entries count, never a name the table hands to the host itself.
     const commands = hostEntries(`// ["shortcut.run"] = Launch(RemoteScopes.None, …) is never remote
       ["media.control"] = Control(RemoteScopes.Media, async (t, c) => await t.Host("media.control", MediaControl(c.Args))),
       ["ha.events"] = View(RemoteScopes.HomeAssistant | RemoteScopes.Calendar, async (t, c) => await t.Host("ha.events", t.CalendarArgs(c))),
@@ -227,7 +243,7 @@ describe("phone page and the host's device rules", () => {
 });
 
 describe("the live widgets' own sources", () => {
-  // Finding E-1: a link in a live widget sent "shortcut.run" from the phone; the host refused it ("Nur am PC möglich.")
+  // Before, a link in a live widget sent "shortcut.run" from the phone; the host refused it ("Nur am PC möglich.")
   // at every tap. Every command a live widget's source sends is one of its kinds' device commands (remoteSupport.ts), or
   // one of these named commands that only the PC sends, each behind a role check in that file.
   const sources: Record<string, readonly string[]> = {
@@ -244,10 +260,10 @@ describe("the live widgets' own sources", () => {
     "widgets/Controls.tsx": ["controls", "oled", "dnd", "volume", "micmute"],
     "widgets/Brightness.tsx": ["controls"],
     "SystemWidgets.tsx": ["powerplan", "storage", "batteries"],
-    // Lane L8b: the device's parts of built widgets, of the media widget (music apps) and of Discord (its buttons).
+    // Lane L8b: the device's parts of built widgets, of the media widget (music apps) and its Discord card.
     "widgets/DeviceBlocks.tsx": ["custom"],
     "widgets/DeviceMusic.tsx": ["media"],
-    "remote/DiscordControls.tsx": ["discord"],
+    "remote/DiscordCard.tsx": ["discord"],
     // Lane L8c: notifications and AI approvals (their lists come through remote/deviceInbox.ts) and Steam friends.
     "widgets/Notifications.tsx": ["notifications"],
     "remote/deviceInbox.ts": ["notifications", "agents"],
@@ -256,8 +272,12 @@ describe("the live widgets' own sources", () => {
     "widgets/Sensors.tsx": ["sensors"],
     "widgets/hardware/HardwareDetail.tsx": ["sensors"],
     "widgets/hardware/SpeedTest.tsx": ["sensors"],
+    // 0.35: new tasks and notes, ticks.
+    "NotesWidgets.tsx": ["notes", "checklist"],
+    "widgets/NotesDirect.tsx": ["notes", "checklist"],
   };
   const pcOnly: Record<string, readonly string[]> = {
+    "NotesWidgets.tsx": ["system.keyboard" /* the PC's editor and field: a device has its own, widgets/NotesDirect.tsx */],
     "InfoWidgets.tsx": ["shortcut.run" /* useOpenLink: the PC's browser; a phone opens its own */, "notification.add" /* price alerts: hostRole() === "panel" */],
     "GitHubWidget.tsx": ["github.createIssue", "github.issueUrl" /* "Neu melden": the tab only at the PC */],
     "Spotify.tsx": ["integrations.status" /* hostRole() === "panel" */],

@@ -1,7 +1,7 @@
-// The device centre's part of "Per USB (Android)" (rulings R25, R30): how the chosen device is connected ("per USB" for a
-// secure session over the cable, otherwise "WLAN (unverschlüsselt)"), and the warning beside the tier "Programme
-// starten" (DevicePanel.tsx, the USB assistant RemoteUsb.tsx; set like every tier with remote.device.set): since ruling
-// R44 it takes effect over Wi-Fi as over the cable, and over Wi-Fi the connection is unencrypted (threat model T31).
+// How a device is connected ("per USB" for a secure session over the cable, otherwise "WLAN (unverschlüsselt)"; rulings R25,
+// R30), and the warning beside the rights that act on the PC (RightsPart.tsx, the USB assistant RemoteUsb.tsx; set like every
+// tier with remote.device.set): since ruling R44 they take effect over Wi-Fi as over the cable, and over Wi-Fi the connection
+// is unencrypted (threat model T31).
 import "../locales/en-app-pc";
 import "../locales/en-remote-pc";
 import { TriangleAlert } from "lucide-react";

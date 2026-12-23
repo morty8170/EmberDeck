@@ -19,7 +19,8 @@ function fakeWindow() {
     localStorage: { setItem: vi.fn(), removeItem: vi.fn(), clear: vi.fn() } as unknown as Storage,
     addEventListener: (_name: string, fn: Listener) => { listeners.add(fn); },
     removeEventListener: (_name: string, fn: Listener) => { listeners.delete(fn); },
-    postMessage: (data: unknown) => { self.posted.push(data); },
+    // What belongs together comes as one message, a list.
+    postMessage: (data: unknown) => { self.posted.push(...[data].flat()); },
     deliver: (data: unknown, source: unknown, origin = PREVIEW_ORIGIN) => { for (const fn of [...listeners]) fn({ data, source, origin } as MessageEvent); },
   };
   self.parent = self;

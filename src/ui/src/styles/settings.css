@@ -32,7 +32,7 @@
   gap: 12px;
   padding: 12px;
   border-bottom: 1px solid #323b49;
-  font-size: calc(11px * var(--font-scale));
+  font-size: max(12px, calc(11px * var(--font-scale)));
   cursor: pointer;
   min-height: 52px;
 }
@@ -48,7 +48,7 @@
 }
 .check-row small {
   color: #9eafc6;
-  font-size: calc(10px * var(--font-scale));
+  font-size: max(12px, calc(10px * var(--font-scale)));
 }
 .check-row > span:last-child {
   color: #aebdd0;
@@ -62,7 +62,7 @@
   display: grid;
   grid-template-columns: minmax(90px, 1fr) minmax(0, 1.8fr);
   gap: 13px 15px;
-  font-size: calc(12px * var(--font-scale));
+  font-size: max(12px, calc(12px * var(--font-scale)));
   line-height: 1.5;
 }
 .diagnostic-list dt {
@@ -73,43 +73,11 @@
   color: #d7dfeb;
   overflow-wrap: anywhere;
 }
-.shortcut-settings {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-bottom: 20px;
-}
-.shortcut-settings > div {
-  display: flex;
-  align-items: center;
-  background: #252a33;
-  border: 1px solid #3a4556;
-  border-radius: 12px;
-  padding-right: 6px;
-}
-.shortcut-settings > div > button:first-child {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 5px;
-  min-width: 0;
-  padding: 13px;
-  text-align: left;
-}
-.shortcut-settings small {
-  color: #9fafc6;
-  font-size: calc(10px * var(--font-scale));
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
-  white-space: nowrap;
-}
 details {
   margin-top: 15px;
 }
 summary {
-  font-size: calc(12px * var(--font-scale));
+  font-size: max(12px, calc(12px * var(--font-scale)));
   padding: 12px 0;
   min-height: 56px;
   display: flex;
@@ -141,7 +109,7 @@ summary {
 }
 .segmented > button {
   flex: 1;
-  font-size: calc(12px * var(--font-scale));
+  font-size: max(12px, calc(12px * var(--font-scale)));
   padding: 10px 8px;
   border-radius: 8px;
   min-height: 40px;

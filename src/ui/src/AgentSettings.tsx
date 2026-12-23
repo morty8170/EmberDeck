@@ -6,8 +6,11 @@ import { useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import { useDeckActions, useProfile, useSnapshot } from "./DeckContext";
 import { Toggle } from "./dialogs/controls";
-import { claudeLimitsNote } from "./agentLimits";
+import { claudeLimitsNote, claudeProbeStatus } from "./agentLimits";
+import { useDemand } from "./featureHooks";
 import { t } from "./i18n";
+import { ServiceState } from "./ServiceStatus";
+import { codexConnected } from "./agentStatus";
 
 /** "Lokales Claude anbinden": hooks and status line in Claude's own settings, so terminal and desktop sessions show up
  * here. Removing it also removes the approval hook. */
@@ -52,16 +55,17 @@ export function ClaudeTurnNoticesToggle() {
 export function ClaudeLimitsAutoToggle() {
   const { update } = useDeckActions();
   const on = useProfile().settings.claudeLimitsAuto === true;
-  return <Toggle checked={on} onChange={(value) => update((p) => { p.settings.claudeLimitsAuto = value; })}
+  const blocked = useSnapshot((s) => !!s.claude.limitsBlocked);
+  return <Toggle checked={on && !blocked} disabled={blocked} onChange={(value) => update((p) => { p.settings.claudeLimitsAuto = value; })}
     label={t("Claude-Limits automatisch aktualisieren")}
-    detail={t("Alle 15 Minuten eine Mini-Anfrage über dein Claude-Abo (etwa 1.600 Tokens), solange ein Limits- oder Agent-Widget, die Ansicht Development oder das KI-Center offen ist. Aus: „Aktualisieren“ im KI-Center liest die Limits einmal.")} />;
+    detail={blocked ? undefined : t("Alle 15 Minuten eine Mini-Anfrage über dein Claude-Abo (etwa 1.600 Tokens), solange ein Limits- oder Agent-Widget, Development, KI-Agenten oder das KI-Center offen ist. Aus: „Aktualisieren“ im KI-Center liest die Limits einmal.")} />;
 }
 
 /** "Stand 14:05 · automatische Aktualisierung aus" while the automatic refresh of the Claude limits is off. */
 export function ClaudeLimitsStatus() {
   const auto = useProfile().settings.claudeLimitsAuto === true;
-  const limitsAt = useSnapshot((s) => s.claude.limitsAt);
-  const note = claudeLimitsNote(limitsAt, auto);
+  const state = useSnapshot((s) => s.claude);
+  const note = claudeProbeStatus(state) ?? claudeLimitsNote(state.limitsAt, auto);
   return note ? <p className="muted claude-limits-status" role="status"><small>{note}</small></p> : null;
 }
 
@@ -101,17 +105,26 @@ export function ExternalApprovalsSetting() {
 /** Settings → "KI-Agenten": the same controls as the KI-Center, so they can be found without starting a task. */
 export function AgentSettings() {
   const status = useSnapshot((s) => s.claude.status);
-  return <>
-    <h3>{t("Deine KI-Agenten")}</h3>
-    <p className="muted">{t("Codex und Claude Code sind optional. Aufgaben startest du im KI-Center; hier stehen die Einstellungen, die immer gelten. Das KI-Center zeigt dieselben Schalter.")}</p>
-    <h4 className="editor-label">Claude Code</h4>
-    <p className="muted"><small>{t("Status:")}{" "}{t(status)}</small></p>
-    <ClaudeObservation />
-    <ClaudeTurnNoticesToggle />
-    <ExternalApprovalsSetting />
-    <ClaudeLimitsStatus />
-    <ClaudeLimitsAutoToggle />
-    <h4 className="editor-label">Codex</h4>
-    <p className="muted">{t("Codex braucht hier nichts: Es nutzt deine bestehende ChatGPT-Anmeldung, Aufgaben startest du im KI-Center.")}</p>
-  </>;
+  const codex = useSnapshot((s) => s.codex.status);
+  // The app server also runs without a sign-in; tasks need the ChatGPT account (CodexAdapter), so only that counts as connected.
+  const codexAccount = useSnapshot((s) => s.codex.account?.type === "chatgpt");
+  const codexLost = useSnapshot((s) => !!s.codex.connectionId && s.codex.status === "Nicht verbunden");
+  const signedIn = useSnapshot((s) => !!s.claude.auth?.loggedIn);
+  const blocked = useSnapshot((s) => !!s.claude.limitsBlocked);
+  useDemand("agents", useProfile().settings.claudeLimitsAuto === true && !blocked);
+  return <section className="agent-preferences">
+    <p className="muted">{t("Aufgaben startest du im KI-Center. Änderungen hier gelten auch dort.")}</p>
+    <div className="agent-connection">
+      <header><h3>Codex</h3><ServiceState ok={codexConnected(codex) && codexAccount} failed={codexLost}>{codexConnected(codex) && !codexAccount ? t("Ohne ChatGPT-Anmeldung") : t(codex)}</ServiceState></header>
+      <p className="muted">{t("Codex nutzt deine bestehende ChatGPT-Anmeldung.")}</p>
+    </div>
+    <div className="agent-connection">
+      <header><h3>Claude Code</h3><ServiceState ok={signedIn || status === "Verbunden"}>{t(status)}</ServiceState></header>
+      <ClaudeObservation />
+      <ClaudeTurnNoticesToggle />
+      <ExternalApprovalsSetting />
+      <ClaudeLimitsAutoToggle />
+      <ClaudeLimitsStatus />
+    </div>
+  </section>;
 }

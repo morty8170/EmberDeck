@@ -1,0 +1,40 @@
+/* The home switches on the PC (HomePanel.tsx): one size, one text and one symbol for every tile, as evenGrid.ts chose them
+   for the card; its numbers go by the line heights here. A phone's tiles look the same (remote/deviceTiles.css). */
+:root[data-ultra] .app .home-controls[data-look] {
+  --tile-template:"i" "n" "s"/minmax(0,1fr);--tile-align:center;--tile-under:var(--tile-space);
+  box-sizing:border-box;height:100%;min-height:0;overflow:hidden;column-gap:clamp(4px,1.6cqmin,8px);align-content:stretch;
+  &:not([data-look=stack]) {--tile-align:start;--tile-under:0px}
+  &[data-look=row] {--tile-template:"i n" "i s"/auto minmax(0,var(--tile-text))}
+  &[data-look=row]:not([data-state]) {--tile-template:"i n"/auto minmax(0,var(--tile-text))}
+  &[data-look=low] {--tile-template:"i s" "n n"/auto minmax(0,1fr)}
+  & > .home-control {
+    display:grid;grid-template:var(--tile-template);place-content:center;align-items:center;justify-items:var(--tile-align);gap:0 var(--tile-space);
+    box-sizing:border-box;min-width:0;min-height:0;padding:0 var(--tile-side);border-radius:min(var(--card-radius),var(--tile-corner));text-align:var(--tile-align);
+    & > svg {grid-area:i;width:var(--tile-icon);height:var(--tile-icon);margin-bottom:var(--tile-under);stroke-width:1.8}
+    & > span {
+      grid-area:n;display:block;min-width:0;max-width:100%;margin:-.08em 0;padding:.08em 0;overflow:hidden;font-size:var(--tile-font);font-weight:620;
+      line-height:1.17;letter-spacing:-.01em;white-space:nowrap;text-overflow:ellipsis;
+    }
+    & > small {
+      grid-area:s;display:block;min-width:0;max-width:100%;margin:calc(1px - .08em) 0 -.08em;padding:.08em 0;overflow:hidden;font-size:var(--tile-small);font-weight:480;
+      line-height:1.17;letter-spacing:0;white-space:nowrap;text-overflow:ellipsis;
+      &:has(>.fit-label) {width:100%}
+    }
+    /* With no wording that fits its line stays free. */
+    & > small > .fit-label {display:block;min-height:1.17em;margin:-.08em 0;padding:.08em 0;overflow:hidden;text-overflow:ellipsis}
+  }
+  /* Two lines, broken between words only. Every tile starts at the same height, so the symbols stand on one line. */
+  &[data-lines="2"] > .home-control > span {
+    display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;margin:0;padding:0;line-height:1.25;white-space:normal;text-wrap:balance;overflow-wrap:normal;
+  }
+  &[data-lines="2"][data-look=stack] > .home-control {align-content:start;padding-top:var(--tile-top)}
+  &:not([data-state]) > .home-control > small {display:none}
+  &[data-look=low] > .home-control > small {justify-self:end;margin:-.08em 0;text-align:end}
+  &[data-look=row] > .home-control > small {width:calc(100% + var(--tile-spare));max-width:none}
+  /* "+N" as a narrow column beside the tiles, whose names need the room. */
+  &[data-slim] > .home-more {grid-area:1/-2/-1/-1;grid-template:"i" "n"/minmax(0,1fr);place-content:center;justify-items:center;padding:0 2px;
+    & > svg {width:20px;height:20px;margin-bottom:2px}
+    & > span {font-size:max(13px,min(var(--tile-font),17px))}
+    & > small {display:none}
+  }
+}

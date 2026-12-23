@@ -186,6 +186,7 @@ export interface WidgetConfig {
   friendsFilter?: "all" | "online" | "playing";
   friendFavorites?: string[];
 }
+export type InterfaceDesign = "classic" | "glass";
 /** How cards look: glass (default), solid surface, clear (only content) or a thin outline. */
 export type CardStyle = "glass" | "solid" | "clear" | "outline";
 /** A picture, video, slideshow or Wallpaper Engine item behind the dashboard instead of a drawn motif. */
@@ -217,12 +218,12 @@ export interface ThemeValues {
   decor?: Decor;
 }
 export interface Theme { id: string; name: string; values: ThemeValues }
-export const styleIds = ["ember", "bear", "cozy", "cyber", "cats", "winter", "sakura", "ocean", "space", "flat"] as const;
+export const styleIds = ["ember", "xmas", "bear", "cozy", "cyber", "cats", "winter", "sakura", "ocean", "space", "flat"] as const;
 export type StyleId = (typeof styleIds)[number];
 export type Scheme = "dark" | "light";
-export const particleIds = ["none", "embers", "pollen", "motes", "data", "paws", "snow", "petals", "bubbles", "stars", "fireflies", "hearts", "leaves"] as const;
+export const particleIds = ["none", "embers", "pollen", "motes", "data", "paws", "snow", "glitter", "petals", "bubbles", "stars", "fireflies", "hearts", "leaves"] as const;
 export type ParticleId = (typeof particleIds)[number];
-export const logoIds = ["deck", "flame", "bear", "mug", "core", "cat", "flake", "blossom", "jelly", "planet"] as const;
+export const logoIds = ["deck", "flame", "bear", "mug", "core", "cat", "flake", "bauble", "blossom", "jelly", "planet"] as const;
 export type LogoId = (typeof logoIds)[number];
 /** Personal adjustments of a theme style. Missing fields use the style's defaults. */
 export interface Decor {
@@ -270,6 +271,10 @@ export interface Page {
   widgets: Widget[];
   /** The widgets' places are in the fine raster (24 × 12, portrait 12 × 24); missing = 12 × 6 as always (gridUnit.ts). */
   fine?: true;
+  /** Own pages of a phone or tablet: the side that arranges itself from the other one (devices/layout/follow.ts). "both":
+   * nothing was placed by hand yet, the side changed next leads. Missing: both sides stay as they are, as on every page
+   * from before 0.35. Editing state of the PC, never sent to a device. */
+  follow?: "portrait" | "landscape" | "both";
 }
 export interface Shortcut {
   id: string;
@@ -290,7 +295,7 @@ export type ShortcutStep = Omit<Shortcut, "id" | "label" | "type"> & { type: Sho
  * with the direct controls, tablets with the buttons as on the PC), "direct" always uses them, "buttons" keeps the
  * buttons as long as they fit the card. The card size stays the safety net in every mode. */
 export type ControlMode = "auto" | "direct" | "buttons";
-/** "Audio-Insel" of a phone or tablet layout (deviceLayouts.ts deviceIslandOn): "auto" follows the PC's setting
+/** "Audio-Insel" on tablets (legacy phone values are ignored): "auto" follows the PC's setting
  * (settings.audioIsland), "on" and "off" are the device's own. */
 export type IslandMode = "auto" | "on" | "off";
 /** Layout of one phone or tablet layout slot (see deviceLayouts.ts). "auto" shows the start dashboard without the
@@ -306,6 +311,9 @@ export interface DeviceLayout {
   pages?: Page[];
   /** custom: new panel widgets already offered ("Neu vom PC"). */
   seenPanelWidgets?: string[];
+  /** The landscape places the update to 0.35 enlarged once, by widget id: where each card was and where it is now
+   * (oldStrips.ts), until it is put back or kept. Editing state of the PC, never sent to a device. */
+  widened?: Record<string, Record<"from" | "to", { x: number; y: number; w: number; h: number }>>;
   /** 0.7–1.4; default phone 0.9, tablet 1.0. */
   fontScale?: number;
   orientation?: Orientation;
@@ -313,6 +321,8 @@ export interface DeviceLayout {
   columns?: import("./gridUnit").Columns;
   /** Automatic views (modes) on this device; default true. */
   autoViews?: boolean;
+  /** Hardware in the fixed Gaming view. Widgets on editable pages keep their own choice. */
+  gamingHardware?: WidgetConfig["display"];
   startPage?: number;
   /** Standby on the device (remote/Standby.tsx). The clock screen saver's design (missing = the plain dim time of
    * before 0.34) and its info lines (0.34, each shown only with the device's data areas: weather, calendar). */
@@ -322,7 +332,7 @@ export interface DeviceLayout {
   };
   /** "Bedienung" (missing = "auto"). Sent to the device with its layout; no secret. */
   controlMode?: ControlMode;
-  /** "Audio-Insel" on this device (missing = "auto"). Sent to the device with its layout; no secret. */
+  /** "Audio-Insel" on tablets (missing = "auto"). Sent to the device with its layout; no secret. */
   island?: IslandMode;
 }
 export interface Profile {
@@ -399,6 +409,8 @@ export interface Profile {
     discordTextFavorites?: { id: string; name: string; guildId: string; guildName: string }[];
     /** "Claude-Limits automatisch aktualisieren": automatic limit probes (a small request on the person's Claude plan). Off by default. */
     claudeLimitsAuto?: boolean;
+    /** "Akkustand von Funkempfängern abfragen": false = no battery query is sent to receivers (missing: on). */
+    batteryReceivers?: boolean;
     /** Every finished answer of an observed Claude session becomes a notification (default: only turns of a minute or longer). */
     claudeTurnNotices?: boolean;
     /** Game library: favourites, hidden or renamed entries and games added by hand (see gameLibrary.ts). */
@@ -412,6 +424,8 @@ export interface Profile {
     /** Installed Windows font for the whole interface and for clocks; missing = Segoe UI Variable. */
     fontFamily?: string;
     clockFont?: string;
+    /** Independent of theme colours and per-card customisation. Absent until the user chooses. */
+    interfaceDesign?: InterfaceDesign;
     /** Default card look. */
     cardStyle?: CardStyle;
     /** Theme style and its personal adjustments (missing = Ember with defaults). */
@@ -424,6 +438,9 @@ export interface Profile {
     /** Own saved themes and the theme each view uses (missing = the normal settings). */
     themes?: Theme[];
     modeThemes?: Partial<Record<Mode, string>>;
+    /** What was there before a theme with a season (season.ts): the look, and for each view that uses one its theme ("" = none).
+     * It comes back by itself once the season is over, and is gone once the person chooses something else. */
+    beforeSeason?: { look?: ThemeValues; views?: Partial<Record<Mode, string>> };
     /** Global hotkeys (registered by the host only while enabled). */
     hotkeys?: import("./hotkeys").HotkeySettings;
     /** Clock with 24 hours (default) or 12 hours (AM/PM). */
@@ -468,14 +485,20 @@ export interface Profile {
 export const interests = ["gaming", "monitor", "media", "smarthome", "ai", "communication", "productivity", "info"] as const;
 export type Interest = (typeof interests)[number];
 /** Every step in the order the setup shows them; a path leaves out what does not apply (onboarding/state.ts). */
-export const setupSteps = ["welcome", "usage", "display", "device", "rights", "connect", "network", "pair", "usb", "devicelayout", "keepawake", "interests", "preset", "design", "integrations", "summary"] as const;
+export const setupSteps = ["welcome", "usage", "display", "device", "rights", "usb", "network", "pair", "devicelayout", "keepawake", "interests", "preset", "design", "integrations", "summary"] as const;
 export type SetupStep = (typeof setupSteps)[number];
+/** Steps of earlier versions a saved setup may still name ("Wie verbinden?", until 0.34); onboarding/state.ts resumeStep
+ * says where such a setup goes on. */
+export const retiredSetupSteps = ["connect"] as const;
+export type SavedSetupStep = SetupStep | (typeof retiredSetupSteps)[number];
 /** How EmberDeck is used: a panel next to the PC, phones and tablets, or both (remote.json on the PC, never the profile). */
 export const usages = ["panel", "devices", "both"] as const;
 export type Usage = (typeof usages)[number];
-/** The kind of device the setup pairs (step "Welches Gerät?") and how an Android device connects (step "Wie verbinden?"):
- * over the Wi-Fi (QR code), the USB cable (adb) or both. iPhone and iPad connect over the Wi-Fi only. */
-export const setupDeviceKinds = ["android", "iphone", "ipad"] as const;
+/** The kind of device the setup pairs (step "Welches Gerät?") and how it connects: iPhone and iPad over the Wi-Fi only;
+ * an Android device gets the app over the USB cable once and then uses the Wi-Fi ("both"), or stays on the cable ("usb":
+ * "Ich nutze nur das Kabel"). "wlan" for an Android device only in setups saved until 0.34. "android": an Android device
+ * nobody called a phone or a tablet (a setup saved until 0.34, one found on the cable). */
+export const setupDeviceKinds = ["iphone", "ipad", "android-phone", "android-tablet", "android"] as const;
 export type SetupDeviceKind = (typeof setupDeviceKinds)[number];
 export const setupVias = ["wlan", "usb", "both"] as const;
 export type SetupVia = (typeof setupVias)[number];
@@ -483,7 +506,7 @@ export interface Onboarding {
   /** Finished or skipped: the setup does not open by itself again (it can be restarted from Hilfe & Info). */
   setup?: "done" | "skipped";
   /** Step of a setup in progress (resumes here after a restart). */
-  step?: SetupStep;
+  step?: SavedSetupStep;
   /** "remote": only the phone and tablet part, run again from the update card (onboarding/remoteOffer.ts). */
   path?: "quick" | "custom" | "remote";
   /** The usage chosen in a setup in progress (preselected from the installer). Only the setup's own memory: the PC keeps
@@ -492,11 +515,15 @@ export interface Onboarding {
   /** Template chosen for phone and tablet (a preset id, applied to the Start dashboard at the end); missing = "Wie mein
    *  PC-Dashboard". Removed when the setup ends. */
   devicePreset?: string;
-  /** The kind of device chosen in the setup ("Welches Gerät?"): decides the way (cable only for Android) and, before
-   *  guessing from the name, the device's platform in the later steps. Removed when the setup ends. */
+  /** The kind of device chosen in the setup ("Welches Gerät?"): decides the way (the cable first only for Android) and, for
+   *  a device that has not said it, the platform in the later steps. Removed when the setup ends. */
   remoteDevice?: SetupDeviceKind;
-  /** How the Android device connects ("Wie verbinden?"); missing = over the Wi-Fi. Removed when the setup ends. */
+  /** How the Android device connects: missing or "both" = the cable, then the Wi-Fi; "usb" = the person stays on the cable.
+   *  Removed when the setup ends. */
   remoteVia?: SetupVia;
+  /** The device paired in this run (its id on the PC), so a setup that was interrupted still gives it its layout and
+   *  orientation; counts only while the PC knows it. Removed when the setup ends. */
+  pairedDevice?: string;
   /** Opened again from Hilfe & Info: the current profile is saved as a profile slot before anything is replaced. */
   rerun?: boolean;
   /** A re-run: the PC's usage, remote access and hidden start from before it, so "Abbrechen" gives them back – also after
@@ -507,8 +534,14 @@ export interface Onboarding {
   interests?: Interest[];
   preset?: string;
   tour?: { done: string[]; dismissed?: boolean; resume?: { chapter: string; step: number } };
+  /** The tour offered after the setup is not answered yet: a restart (an update installed while EmberDeck was hidden) brings
+   *  the card back, once (shell/useTour.ts). */
+  tourOffer?: boolean;
   /** Version whose "what's new" was shown. */
   seenVersion?: string;
+  /** The question about the design (Classic or Glass, onboarding/newsTour.ts designQuestionDue) was passed with "Weiter"
+   *  while what's new was still open: it does not come again, also after a restart. */
+  designAsked?: boolean;
   /** Versions of the what's-new tours that were offered (on the card, also when closed) or started in Hilfe & Info
    *  (onboarding/newsTour.ts). Separate from `seenVersion`: a quiet release moves that on without offering anything.
    *  Missing = every tour up to `seenVersion` (migration 9 in profile.ts writes it). */
@@ -642,10 +675,15 @@ export interface AgentState {
   telemetryAt?: string;
   auth?: { loggedIn: boolean; authMethod: string };
   account?: { type: string; email?: string; planType?: string };
-  limits?: { rateLimits?: { primary?: RateWindow; secondary?: RateWindow } };
+  limits?: { rateLimits?: { primary?: RateWindow; secondary?: RateWindow; planType?: string } };
   limitsAt?: string;
   /** Claude: a limit probe is running right now. */
   limitsProbing?: boolean;
+  limitsBlocked?: "testCopy" | "agentsOff";
+  /** Claude: the last probe was answered without limits. */
+  limitsProbeEmpty?: boolean;
+  /** Claude: the last probe got no answer in time, or Claude ended with an error. */
+  limitsProbeError?: "timeout" | "failed" | null;
   /** Claude: "Claude-Limits automatisch aktualisieren" is on. */
   limitsAuto?: boolean;
   models?: {
@@ -685,7 +723,8 @@ export interface DiscordState {
   message?: string;
   /** The signed-in user; avatarData is the profile picture as a data URI (GIF when animated), added by the host. */
   user?: {id: string; username: string; global_name?: string; avatar?: string | null; avatarData?: string | null};
-  voice?: {id: string; name: string; guild_id?: string; voice_states?: DiscordVoiceMember[]};
+  /** The call the user is in; Discord gives some no name (private ones). `since`: when they came in, noted by the host. */
+  voice?: {id: string; name?: string | null; guild_id?: string; since?: string; voice_states?: DiscordVoiceMember[]};
   audio?: {mute: boolean; deaf: boolean; input?: {volume: number}; output?: {volume: number}};
   /** Whether the signed-in account is on the EmberDeck community server (checked locally by the host); null = unknown. */
   community?: boolean | null;
@@ -864,6 +903,8 @@ export interface PendingRequest {
   payload: Record<string, unknown>;
   choices: string[];
   createdAt: string;
+  /** What became of it is unclear (the answer did not arrive, EmberDeck was restarted): listed for ten minutes, never
+   * answerable. Requests that were answered or withdrawn leave the list at once (host RequestBroker). */
   stale: boolean;
 }
 export interface Notification {

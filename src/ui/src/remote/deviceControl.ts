@@ -10,9 +10,9 @@ import { RefusalTextContext } from "../widgetContext";
 import { useLinkState } from "./useLink";
 
 /** Where to allow it (R43), in the words of every other refusal on the device: "Für dieses Gerät nicht freigegeben – am PC
- * unter Geräte & Layouts → „<Gerät>“ → Rechte → Bedienen freigeben." The phone page words it from its rights (grants.ts
- * through RefusalTextContext, so the panel never loads it); without that page (the panel, which may always change it)
- * the short refusal. */
+ * unter Handy & Tablet → „<Gerät>“ → Einstellungen → Rechte → Bedienen freigeben." The phone page words it from its rights
+ * (grants.ts through RefusalTextContext, so the panel never loads it); without that page (the panel, which may always
+ * change it) the short refusal. */
 export function useControlHint(): string {
   const refusal = useContext(RefusalTextContext);
   return refusal?.("audio.set") ?? t("Für dieses Gerät nicht freigegeben.");

@@ -2,11 +2,15 @@
 // from #pair= and removed from the address at start, pairing.ts); otherwise the short code from the PC is typed in.
 // The device's name is pre-filled ("iPhone", "iPad", "Android"); while the PC asks for confirmation both screens show the
 // same six digits. On an iPhone or iPad in Safari the page first asks to add it to the home screen: the home-screen app
-// keeps its own storage, so the pairing has to happen there (with the short code).
+// keeps its own storage, so the pairing has to happen there (with the short code). An Android device pairs only in the
+// EmberDeck app (opened by the PC over the cable, or with the short code inside the app); a browser there shows the way to
+// it instead of the form (AndroidApp.tsx).
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link2, LoaderCircle, Share, SquarePlus, TriangleAlert } from "lucide-react";
 import { BrandMark } from "../Splash";
 import { t } from "../i18n";
+import { lazyPart } from "../lazyPart";
+import { androidBrowser, appBridge } from "./appBridge";
 import { b64u } from "./protocol";
 import { defaultDeviceName, needsHomeScreen, type DeviceInfo } from "./device";
 import { OldBrowserNotice } from "./DeviceSheet";
@@ -14,6 +18,9 @@ import { decodeManualCode, formatManualCode } from "./pairing";
 import { PcHelp } from "./PcHelp";
 import type { PairReason, RemoteLink } from "./remoteLink";
 import { useLinkState } from "./useLink";
+
+/** Only a browser on Android shows it: not part of what an iPhone, an iPad or the app loads. */
+const AndroidAppPage = lazyPart(() => import("./AndroidApp").then((m) => m.AndroidAppPage));
 
 /** What went wrong with a refused pairing and what to do next (3.3); without a reason the general sentence. */
 function refusedText(reason: PairReason | null | undefined): string {
@@ -49,13 +56,19 @@ export function PairScreen({ link, secret: qrSecret, device, onSecretUsed, cable
   useEffect(() => { if (problem === "refused") setSecret(null); }, [problem]);
   // Over the cable nothing needs typing: the PC still asks for its own confirmation with the comparison code.
   const sent = useRef(false);
+  // Perhaps Android, perhaps a Linux computer with a touch screen (device.ts): the page on the app has a way out.
+  const unsure = device.maybeAndroid === true && appBridge() === null;
+  const [notAndroid, setNotAndroid] = useState(false);
+  const appOnly = androidBrowser(device) || (unsure && !notAndroid);
   useEffect(() => {
-    if (!cable || !qrSecret || sent.current) return;
+    if (appOnly || !cable || !qrSecret || sent.current) return;
     sent.current = true;
     setSecret(null);
     onSecretUsed?.();
     link.pair(qrSecret, name.trim().slice(0, NAME_MAX) || t("Mein Gerät"));
-  }, [cable, qrSecret, link, name, onSecretUsed]);
+  }, [appOnly, cable, qrSecret, link, name, onSecretUsed]);
+  if (appOnly) return <AndroidAppPage why={state?.pairReason === "handover" ? "handover" : problem ? "unpaired" : undefined}
+    onOther={unsure ? () => setNotAndroid(true) : undefined} />;
   if (needsHomeScreen(device) && !guideDone) return <HomeScreenGuide onContinue={() => setGuideDone(true)} />;
   // No endless spinner: the PC runs another version (reload first), or it did not answer an attempt (asleep, not reachable).
   const stuck = state?.pairing && !state.compare

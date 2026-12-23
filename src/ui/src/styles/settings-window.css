@@ -11,7 +11,7 @@
 .help-checks .state-off { color: #8c838a; }
 .help-checks .state-warn { color: #f0b45a; }
 .whats-new { margin: 0 0 14px; padding-left: 20px; display: grid; gap: 6px; color: #d5ccd2; line-height: 1.45; }
-.danger-zone { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+.danger-zone { margin-bottom: 14px; }
 /* From settings.css: */
 .settings-layout {
   display: grid;
@@ -35,8 +35,6 @@
 @media (max-width: 900px) {
   .settings-layout { grid-template-columns: 180px minmax(0,1fr); gap: 18px; }
 }
-/* From touch-widgets.css: */
-.dock-order { display: flex; flex-direction: column; gap: 8px; margin: 18px 0; }
 /* From editors.css: */
 .shortcut-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin-top: 12px; }
 .shortcut-card.add { border-style: dashed; color: var(--accent); }
@@ -56,7 +54,6 @@
 .mode-chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .mode-switch input::after { content: ""; position: absolute; left: 4px; top: 4px; width: 22px; height: 22px; border-radius: 50%; background: #d9dce2; transition: transform .15s; }
 .mode-switch input:checked::after { transform: translateX(22px); background: #31261b; }
-.dock-preview { display: flex; gap: 6px; padding: 8px; margin: 10px 0 4px; background: #17151a; border: 1px solid #4a4148; border-radius: 18px; overflow-x: auto; }
 /* From panels.css: */
 .settings-quick { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
 .settings-overview { display: flex; flex-direction: column; gap: 14px; }
@@ -81,7 +78,7 @@
 .settings-side .settings-actions button.wrap-label svg { flex: none; }
 .settings-side .settings-tabs { max-height: none; overflow: visible; padding-right: 0; }
 /* Group headings of the sections (side list and tile overview). */
-.settings-group-title { margin: 14px 12px 2px; font-size: max(12px, calc(12px * var(--font-scale))); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.settings-group-title { margin: 14px 12px 2px; font-size: max(13px, max(12px, calc(12px * var(--font-scale)))); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .settings-tabs > .settings-group-title:first-child { margin-top: 0; }
 .settings-group .settings-group-title { margin: 4px 4px 8px; }
 .mode-games { margin-top: 10px; }
@@ -89,16 +86,21 @@
 .app .mode-game.on { opacity: 1; background: color-mix(in srgb, var(--accent) 12%, #231f25); border-color: color-mix(in srgb, var(--accent) 60%, #4a4148); color: #fff4e6; }
 .app .mode-game .game-cover { width: 52px; height: 52px; border-radius: 12px; overflow: hidden; display: grid; place-items: center; background: #2a252b; }
 .app .mode-game .game-cover img { width: 100%; height: 100%; object-fit: cover; }
-.app .mode-game .game-initials { font-weight: 700; font-size: calc(15px * var(--font-scale)); color: #d9ccd4; }
+.app .mode-game .game-initials { font-weight: 700; font-size: max(12px, calc(15px * var(--font-scale))); color: #d9ccd4; }
 .mode-game-state { width: 30px; height: 30px; border-radius: 50%; border: 2px solid #5b5059; display: grid; place-items: center; }
 .app .mode-game.on .mode-game-state { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 /* From themes.css: */
 .hotkey-list { display: grid; gap: 6px; margin: 10px 0; }
-.hotkey-row { display: grid; grid-template-columns: minmax(140px, 1fr) minmax(150px, 220px) auto auto; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 14px; background: #ffffff06; }
+/* Fixed columns: name (its state below it), keys, removal. The place of the × stays free where nothing can be removed, so
+   the key fields stand below each other; "Strg + Alt + Umschalt + M" fits on one line. */
+.hotkey-row { display: grid; grid-template-columns: minmax(0, 1fr) calc(256px * var(--font-scale)) 46px; align-items: center; gap: 0 10px; padding: 6px 10px; border-radius: 14px; background: #ffffff06; }
 .hotkey-row.problem { box-shadow: inset 0 0 0 1px #ff9b8f80; }
-.hotkey-name { font-size: calc(15px * var(--font-scale)); }
-.hotkey-combo { min-height: 46px; padding: 6px 12px; border-radius: 12px; background: #ffffff0d; border: 1px solid #ffffff22; font-variant-numeric: tabular-nums; font-weight: 600; }
-.hotkey-state { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: calc(12px * var(--font-scale)); }
+.hotkey-name { grid-column: 1; font-size: max(12px, calc(15px * var(--font-scale))); }
+.hotkey-states { grid-area: 2 / 1; display: grid; gap: 2px; }
+.hotkey-row:has(.hotkey-states) > button { grid-row: 1 / span 2; }
+.hotkey-combo { grid-column: 2; min-height: 46px; padding: 6px 12px; border-radius: 12px; background: #ffffff0d; border: 1px solid #ffffff22; font-variant-numeric: tabular-nums; font-weight: 600; }
+.hotkey-row > .icon-button { grid-column: 3; }
+.hotkey-state { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: max(12px, calc(12px * var(--font-scale))); }
 .hotkey-row.problem .hotkey-state { color: #ff9b8f; }
 .profile-slots { display: grid; gap: 8px; margin: 8px 0; }
 .profile-slot { display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 6px 12px; border-radius: 14px; background: #ffffff07; border: 1px solid #ffffff14; }
@@ -128,7 +130,7 @@
 .remote-port { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
 .remote-port .field { flex: 1 1 160px; margin: 0; }
 .remote-port > button { min-height: 48px; }
-.remote-error { color: #f0a08f; font-size: calc(13.5px * var(--font-scale)); }
+.remote-error { color: #f0a08f; font-size: max(12px, calc(13.5px * var(--font-scale))); }
 /* "Unterwegs (über Tailscale)" in Handy & Tablet (dialogs/RemoteAccessSettings.tsx): the checklist, the folded guide and
    the limits; calm surfaces like the rest. */
 .vpn-guide-more { margin: 10px 0 4px; }

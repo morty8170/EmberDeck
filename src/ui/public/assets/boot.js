@@ -64,7 +64,7 @@
     stages: { boot: "Start", load: "Laden", init: "Erste Daten" },
     "E-BOOT-ERROR": ["EmberDeck konnte nicht starten.", "Beim Laden ist ein Fehler aufgetreten. Bitte neu laden. Hilft das nicht, EmberDeck am PC neu starten."],
     "E-BOOT-TIMEOUT": ["EmberDeck lädt nicht.", wire
-      ? "Die Seite kam an, ihre Dateien aber nicht. Bitte neu laden. Bleibt es so: Steckt das USB-Kabel noch? Ist „Per USB (Android)“ am PC an? Läuft EmberDeck am PC?"
+      ? "Die Seite kam an, ihre Dateien aber nicht. Bitte neu laden. Bleibt es so: Steckt das USB-Kabel noch? Ist „USB-Verbindung erlauben“ am PC an? Läuft EmberDeck am PC?"
       : "Die Seite kam an, ihre Dateien aber nicht. Bitte neu laden. Bleibt es so: Sind Handy und PC im selben WLAN? Läuft EmberDeck am PC?"],
     "E-BROWSER-OLD": ["Dieser Browser ist zu alt für EmberDeck.", ios
       ? "Bitte iOS bzw. iPadOS aktualisieren (mindestens Version 15.4; Safari kommt mit dem System) und die Seite neu laden."
@@ -83,7 +83,7 @@
     stages: { boot: "start", load: "loading", init: "first data" },
     "E-BOOT-ERROR": ["EmberDeck could not start.", "An error occurred while loading. Please reload. If that does not help, restart EmberDeck on the PC."],
     "E-BOOT-TIMEOUT": ["EmberDeck does not load.", wire
-      ? "The page arrived, but its files did not. Please reload. If it stays like this: is the USB cable still plugged in? Is “Per USB (Android)” on at the PC? Is EmberDeck running on the PC?"
+      ? "The page arrived, but its files did not. Please reload. If it stays like this: is the USB cable still plugged in? Is “Allow the USB connection” on at the PC? Is EmberDeck running on the PC?"
       : "The page arrived, but its files did not. Please reload. If it stays like this: are the phone and the PC on the same Wi-Fi? Is EmberDeck running on the PC?"],
     "E-BROWSER-OLD": ["This browser is too old for EmberDeck.", ios
       ? "Please update iOS or iPadOS (at least version 15.4; Safari comes with the system) and reload the page."

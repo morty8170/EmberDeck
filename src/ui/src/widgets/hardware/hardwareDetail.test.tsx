@@ -17,8 +17,8 @@ import type { Sensor, Snapshot } from "../../types";
 import { RemoteLinkContext } from "../../remote/useLink";
 import type { LinkState, RemoteLink } from "../../remote/remoteLink";
 import { SensorWidget } from "../Sensors";
-import { detailOf } from "./detailTarget";
-import { coreColumns, HardwareDetailDialog, HardwareDetailSheet } from "./HardwareDetail";
+import { closeHardwareDetail, currentHardwareDetail, detailOf } from "./detailTarget";
+import { HardwareDetailDialog, HardwareDetailSheet } from "./HardwareDetail";
 import { chartPaths, HistoryChart } from "./HistoryChart";
 import type { HardwareHistory, ProcessTop, SpeedTestState } from "./hardwareTypes";
 import { SpeedTest } from "./SpeedTest";
@@ -66,7 +66,7 @@ const link = (state: Partial<LinkState>): RemoteLink => {
 };
 
 beforeEach(() => setup("panel"));
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); sessionStorage.removeItem("emberdeck-speedtest-provider"); vi.restoreAllMocks(); });
 
 describe("which view a row opens", () => {
   it("maps processor, graphics, memory, drives, network and temperatures", () => {
@@ -78,7 +78,7 @@ describe("which view a row opens", () => {
     expect(detailOf({ id: "unavailable/gpu/load", kind: "" })).toEqual({ section: "gpu" });
     expect(detailOf({ id: "windows/ram/load", kind: "Load" })).toEqual({ section: "ram" });
     expect(detailOf({ id: "drive/C:\\", kind: "Load" })).toEqual({ section: "drives", drive: "C:\\" });
-    expect(detailOf({ id: "/nvme/0/temperature/0", kind: "Temperature" })).toEqual({ section: "temps" });
+    expect(detailOf({ id: "/nvme/0/temperature/0", kind: "Temperature" })).toEqual({ section: "temps", sensorId: "/nvme/0/temperature/0" });
     expect(detailOf({ id: "/nvme/0/load/0", kind: "Load" })).toEqual({ section: "drives" });
     expect(detailOf({ id: "windows/network/rate", kind: "Throughput" })).toEqual({ section: "network" });
     expect(detailOf({ id: "/lpc/0/fan/1", kind: "Fan" })).toBeNull();
@@ -102,7 +102,7 @@ describe("the chart of the last hour", () => {
     expect(figure.textContent).toContain("Tiefstwert10 %");
     expect(figure.textContent).toContain("Durchschnitt23.3 %");
     expect(figure.textContent).toContain("Höchstwert40 %");
-    expect(figure.querySelector(".sr-only")?.textContent).toBe("Letzte Stunde: Tiefstwert 10 %, Durchschnitt 23.3 %, Höchstwert 40 %");
+    expect(figure.querySelector(".sr-only")?.textContent).toBe("Letzte Stunde: Tiefstwert 10\u202f%, Durchschnitt 23.3\u202f%, Höchstwert 40\u202f%");
     expect(figure.querySelectorAll("path.hw-chart-line")).toHaveLength(2);
     cleanup();
     await render(<HistoryChart title="Leistung" series={undefined} times={[]} from={0} now={1} format={String} />);
@@ -119,7 +119,7 @@ describe("the detail views on the PC", () => {
     expect(dialog.textContent).toContain("Demo CPU 8000");
     expect(dialog.querySelector(".hw-big strong")?.textContent).toBe("42");
     // Two cores, the clock's average and fastest core, the package power the PC does not report.
-    expect(dialog.querySelectorAll(".hw-core-grid li")).toHaveLength(2);
+    expect(dialog.textContent).not.toContain("Auslastung je Kern");
     const fact = (label: string) => [...dialog.querySelectorAll(".hw-facts > div")].find((row) => row.querySelector("dt")?.textContent === label)?.querySelector("dd")?.textContent;
     expect(fact("Takt (Durchschnitt)")).toBe("4,50 GHz");
     expect(fact("Schnellster Kern")).toBe("4,80 GHz");
@@ -131,11 +131,11 @@ describe("the detail views on the PC", () => {
     expect(dialog.querySelectorAll("figure.hw-chart").length).toBe(4);
     const top = getByRole("heading", "Programme mit der meisten Prozessorlast", dialog).parentElement!;
     expect(top.textContent).toContain("Videoschnitt · 3 Prozesse");
-    expect(top.textContent).toContain("22 %");
-    expect(top.textContent).toContain("Editor4,2 %");
+    expect(top.textContent).toContain("22\u202f%");
+    expect(top.textContent).toContain("Editor4,2\u202f%");
   });
 
-  it("counts cores and threads of a hybrid processor and keeps 20 cores, 28 threads to a few rows", async () => {
+  it("retains hybrid core and thread counts without the per-core chart", async () => {
     // Eight cores with two threads ("CPU Core #1 Thread #1"), twelve with one ("CPU Core #9"), the total and the maximum.
     const loads: Sensor[] = [sensor("/intelcpu/0/load/0", "CPU Total", "Load", "%", 40), sensor("/intelcpu/0/load/99", "CPU Core Max", "Load", "%", 90)];
     let id = 1;
@@ -148,23 +148,56 @@ describe("the detail views on the PC", () => {
     const fact = (label: string) => [...dialog.querySelectorAll(".hw-facts > div")].find((row) => row.querySelector("dt")?.textContent === label)?.querySelector("dd")?.textContent;
     expect(fact("Kerne")).toBe("20");
     expect(fact("Threads")).toBe("28");
-    const grid = dialog.querySelector<HTMLElement>(".hw-core-grid")!;
-    // One bar per core in order (a core with two threads shows their average); even rows: 20 in one row, two of ten
-    // when narrow.
-    const columns = [...grid.querySelectorAll("li")];
-    expect(columns).toHaveLength(20);
-    expect(grid.classList.contains("many")).toBe(true);
-    expect(grid.style.getPropertyValue("--hw-cols")).toBe("20");
-    expect(grid.style.getPropertyValue("--hw-cols-narrow")).toBe("10");
-    expect(columns.map((li) => li.querySelectorAll(".hw-core-bar b").length)).toEqual(Array(20).fill(1));
-    expect(columns[0].getAttribute("aria-label")).toBe("Kern 1: 12 %");
-    expect(columns[19].getAttribute("aria-label")).toBe("Kern 20: 5 %");
-    expect(columns[0].querySelector("span")?.textContent).toBe("1");
+    expect(dialog.querySelector(".hw-core-grid")).toBeNull();
   });
 
-  it("splits many cores into even rows", () => {
-    expect([coreColumns(8, 32), coreColumns(28, 32), coreColumns(28, 16), coreColumns(64, 32), coreColumns(64, 16), coreColumns(20, 16), coreColumns(0, 16)])
-      .toEqual([8, 28, 14, 32, 16, 10, 1]);
+  it("uses Windows readings for both clocks without a driver", async () => {
+    setup("panel", { sensors: [
+      sensor("/intelcpu/0/clock/0", "Bus Speed", "Clock", "MHz", 100),
+      sensor("/intelcpu/0/clock/1", "P-Core #1", "Clock", "MHz", null),
+      sensor("windows/cpu/clock/0", "Takt (Durchschnitt)", "Clock", "MHz", 3450),
+      sensor("windows/cpu/clock/1", "Schnellster Kern", "Clock", "MHz", 4700),
+    ] });
+    await render(<HardwareDetailDialog target={{ section: "cpu" }} onClose={() => undefined} />);
+    const facts = getByRole("dialog", "Prozessor").querySelector(".hw-facts")?.textContent;
+    expect(facts).toContain("Takt (Durchschnitt)3,45 GHz");
+    expect(facts).toContain("Schnellster Kern4,70 GHz");
+  });
+
+  it("calls the clock an estimate when Windows only knows the power state", async () => {
+    setup("panel", { sensors: [sensor("windows/cpu/clock/2", "Takt (Schätzung)", "Clock", "MHz", 3600)] });
+    await render(<HardwareDetailDialog target={{ section: "cpu" }} onClose={() => undefined} />);
+    const facts = getByRole("dialog", "Prozessor").querySelector(".hw-facts")?.textContent;
+    expect(facts).toContain("Takt (Schätzung)3,60 GHz");
+    expect(facts).not.toContain("Takt (Durchschnitt)");
+  });
+
+  it("does not average Ryzen effective clocks, bus and summary clocks into the live core reading", async () => {
+    setup("panel", { sensors: [
+      sensor("/amdcpu/0/clock/1", "Core #1", "Clock", "MHz", 4500),
+      sensor("/amdcpu/0/clock/2", "Core #1 (Effective)", "Clock", "MHz", 1000),
+      sensor("/amdcpu/0/clock/3", "Cores (Average)", "Clock", "MHz", 5500),
+      sensor("/amdcpu/0/clock/4", "Bus Speed", "Clock", "MHz", 100),
+    ] });
+    await render(<HardwareDetailDialog target={{ section: "cpu" }} onClose={() => undefined} />);
+    const facts = getByRole("dialog", "Prozessor").querySelector(".hw-facts")?.textContent;
+    expect(facts).toContain("Takt (Durchschnitt)4,50 GHz");
+    expect(facts).toContain("Schnellster Kern4,50 GHz");
+  });
+
+  it("announces the drive read immediately and shows capacity while details are pending", async () => {
+    await render(<HardwareDetailDialog target={{ section: "drives" }} onClose={() => undefined} />);
+    expect(getByRole("dialog", "Laufwerke").querySelector('[role="status"]')?.textContent).toContain("Laufwerke werden gelesen");
+    cleanup();
+    setup("panel", { storage: { loading: true, at: 1, drives: [
+      { letter: "D:", label: "Projekte", total: 1000000000, free: 500000000, format: "NTFS", media: "unknown", ready: true },
+    ] } });
+    await render(<HardwareDetailDialog target={{ section: "drives" }} onClose={() => undefined} />);
+    const dialog = getByRole("dialog", "Laufwerke");
+    expect(dialog.textContent).toContain("Projekte");
+    expect(dialog.textContent).toContain("50\u202f%");
+    expect(dialog.textContent).not.toContain("Nicht verfügbar");
+    expect(dialog.querySelector('[role="status"]')?.textContent).toContain("Laufwerke werden gelesen");
   });
 
   it("switches views with the tabs, also by arrow keys", async () => {
@@ -186,7 +219,120 @@ describe("the detail views on the PC", () => {
     expect(getByRole("dialog", "Netzwerk").textContent).toContain("Messung über Cloudflare – Cloudflare sieht deine IP-Adresse und das Ergebnis.");
   });
 
-  it("lists every temperature with its lowest and highest value", async () => {
+  it("keeps the CPU package or Ryzen die, omits offsets, and retains GPU hotspot and drive temperature", async () => {
+    setup("panel", { sensors: [
+      ...sensors,
+      sensor("/intelcpu/0/temperature/1", "P-Core #1 Distance to TjMax", "Temperature", "°C", 38),
+      sensor("/intelcpu/0/temperature/2", "P-Core #1", "Temperature", "°C", 62),
+      sensor("/amdcpu/0/temperature/1", "Core (Tctl)", "Temperature", "°C", 85, "Ryzen"),
+      sensor("/amdcpu/0/temperature/2", "Core (Tdie)", "Temperature", "°C", 65, "Ryzen"),
+      sensor("/amdcpu/0/temperature/3", "CCD1", "Temperature", "°C", 71, "Ryzen"),
+      sensor("/gpu-demo/0/temperature/1", "GPU Core", "Temperature", "°C", 50, "Demo-GPU"),
+      sensor("/gpu-demo/0/temperature/2", "GPU Hot Spot", "Temperature", "°C", 68, "Demo-GPU"),
+      sensor("/nvme/0/temperature/1", "Temperature", "Temperature", "°C", 43, "SSD"),
+      sensor("/nvme/0/temperature/2", "Temperature #2", "Temperature", "°C", 56, "SSD"),
+    ] });
+    await render(<HardwareDetailDialog target={{ section: "temps" }} onClose={() => undefined} />);
+    const rows = [...getByRole("dialog", "Temperaturen").querySelectorAll("tbody tr")];
+    expect(rows.map((row) => row.querySelector("td")?.textContent)).toEqual(["55 °C", "50 °C", "68 °C", "65 °C", "43 °C"]);
+  });
+
+  const temps = (part: ParentNode = document) => [...part.querySelectorAll(".hw-temps")].map((s) => [s.getAttribute("aria-label"),
+    ...[...s.querySelectorAll("tbody tr")].map((row) => `${row.querySelector("th")!.firstChild!.textContent} ${row.querySelector("td")!.textContent}`)]);
+
+  it("shows the tapped sensor first and marked, beside the main readings", async () => {
+    setup("panel", { sensors: [
+      ...sensors.filter((s) => s.kind !== "Temperature"),
+      sensor("/nvme/0/temperature/0", "Temperature", "Temperature", "°C", 43, "SSD"),
+      sensor("/amdcpu/0/temperature/2", "Core (Tctl/Tdie)", "Temperature", "°C", 65, "Ryzen"),
+      sensor("/amdcpu/0/temperature/3", "CCD1", "Temperature", "°C", 71, "Ryzen"),
+      sensor("/amdcpu/0/temperature/4", "CCD2", "Temperature", "°C", null, "Ryzen"),
+    ] });
+    await render(<HardwareDetailDialog target={detailOf({ id: "/amdcpu/0/temperature/3", kind: "Temperature" })!} onClose={() => undefined} />);
+    expect(temps()).toEqual([["Ryzen", "CCD1 71 °C", "Core (Tctl/Tdie) 65 °C"], ["SSD", "Temperature 43 °C"]]);
+    const row = document.querySelector("tr[data-tapped]")!;
+    expect(row.textContent).toContain("CCD1Ausgewählt");
+    // Another tab and back: still there.
+    await click(getByRole("tab", "CPU"));
+    await click(getByRole("tab", "Temperaturen"));
+    expect(document.querySelectorAll("tr[data-tapped]")).toHaveLength(1);
+    cleanup();
+    // The main reading itself: no second row; one without a value says so instead of being missing.
+    await render(<HardwareDetailDialog target={{ section: "temps", sensorId: "/amdcpu/0/temperature/2" }} onClose={() => undefined} />);
+    expect(temps()[0]).toEqual(["Ryzen", "Core (Tctl/Tdie) 65 °C"]);
+    cleanup();
+    await render(<HardwareDetailDialog target={{ section: "temps", sensorId: "/amdcpu/0/temperature/4" }} onClose={() => undefined} />);
+    expect(temps()[0]).toEqual(["Ryzen", "CCD2 Nicht verfügbar", "Core (Tctl/Tdie) 65 °C"]);
+  });
+
+  it("keeps parts of the same model apart and numbers them", async () => {
+    setup("panel", { sensors: [
+      sensor("/intelcpu/0/temperature/0", "CPU Package", "Temperature", "°C", 50, "Demo-CPU"),
+      sensor("/intelcpu/1/temperature/0", "CPU Package", "Temperature", "°C", 60, "Demo-CPU"),
+      sensor("/gpu-demo/0/load/0", "GPU Core", "Load", "%", 17, "Demo-GPU"),
+      sensor("/gpu-demo/0/temperature/0", "GPU Core", "Temperature", "°C", 40, "Demo-GPU"),
+      sensor("/gpu-demo/1/load/0", "GPU Core", "Load", "%", 90, "Demo-GPU"),
+      sensor("/gpu-demo/1/temperature/0", "GPU Core", "Temperature", "°C", 70, "Demo-GPU"),
+      sensor("/nvme/0/temperature/0", "Temperature", "Temperature", "°C", 41, "Demo-SSD"),
+      sensor("/nvme/1/temperature/0", "Temperature", "Temperature", "°C", 47, "Demo-SSD"),
+      sensor("/memory/dimm/0/temperature/0", "DIMM #0", "Temperature", "°C", 38, "Demo-RAM"),
+      sensor("/memory/dimm/1/temperature/0", "DIMM #1", "Temperature", "°C", 39, "Demo-RAM"),
+      sensor("/hdd/0/temperature/0", "Temperature", "Temperature", "°C", 33, "Demo-HDD"),
+    ] });
+    await render(<HardwareDetailDialog target={{ section: "temps", sensorId: "/nvme/1/temperature/0" }} onClose={() => undefined} />);
+    expect(temps()).toEqual([
+      ["Demo-SSD (2)", "Temperature 47 °C"],
+      ["Demo-CPU (1)", "CPU Package 50 °C"], ["Demo-CPU (2)", "CPU Package 60 °C"],
+      ["Demo-GPU (1)", "GPU Core 40 °C"], ["Demo-GPU (2)", "GPU Core 70 °C"],
+      ["Demo-SSD (1)", "Temperature 41 °C"],
+      ["Demo-RAM (1)", "DIMM #0 38 °C"], ["Demo-RAM (2)", "DIMM #1 39 °C"], ["Demo-HDD", "Temperature 33 °C"],
+    ]);
+    // The graphics view: each card by its number, with its own temperature.
+    await click(getByRole("tab", "GPU"));
+    await click(getByRole("button", "Demo-GPU (2)"));
+    const facts = document.querySelector(".hw-facts")!.textContent;
+    expect(facts).toContain("Temperatur70 °C");
+    await click(getByRole("button", "Demo-GPU (1)"));
+    expect(document.querySelector(".hw-facts")!.textContent).toContain("Temperatur40 °C");
+  });
+
+  it("shows a graphics card that only reports its hotspot once, and a part without any value as unavailable", async () => {
+    setup("panel", { sensors: [
+      sensor("/gpu-demo/0/temperature/0", "GPU Core", "Temperature", "°C", null, "Demo-GPU"),
+      sensor("/gpu-demo/0/temperature/2", "GPU Hot Spot", "Temperature", "°C", 68, "Demo-GPU"),
+      sensor("/nvme/0/temperature/0", "Temperature", "Temperature", "°C", null, "Demo-SSD"),
+    ] });
+    await render(<HardwareDetailDialog target={{ section: "temps", sensorId: "/gpu-demo/0/temperature/2" }} onClose={() => undefined} />);
+    expect(temps()).toEqual([["Demo-GPU", "GPU Hot Spot 68 °C"], ["Demo-SSD", "Temperature Nicht verfügbar"]]);
+  });
+
+  it("lists every temperature on request, and offers it only where something is left out", async () => {
+    setup("panel", { sensors: [
+      sensor("/amdcpu/0/temperature/2", "Core (Tctl/Tdie)", "Temperature", "°C", 65, "Ryzen"),
+      sensor("/amdcpu/0/temperature/3", "CCD1", "Temperature", "°C", 71, "Ryzen"),
+      sensor("/amdcpu/0/temperature/5", "Core #1 Distance to TjMax", "Temperature", "°C", 30, "Ryzen"),
+    ] });
+    await render(<HardwareDetailDialog target={{ section: "temps" }} onClose={() => undefined} />);
+    expect(temps()).toEqual([["Ryzen", "Core (Tctl/Tdie) 65 °C"]]);
+    await click(getByRole("button", "Alle Sensoren zeigen"));
+    expect(temps()).toEqual([["Ryzen", "Core (Tctl/Tdie) 65 °C", "CCD1 71 °C"]]);
+    await click(getByRole("button", "Weniger Sensoren zeigen"));
+    expect(temps()).toEqual([["Ryzen", "Core (Tctl/Tdie) 65 °C"]]);
+    cleanup();
+    setup("panel", { sensors: [sensor("/nvme/0/temperature/0", "Temperature", "Temperature", "°C", 41, "Demo-SSD")] });
+    await render(<HardwareDetailDialog target={{ section: "temps" }} onClose={() => undefined} />);
+    expect(queryByRole("button", "Alle Sensoren zeigen")).toBeNull();
+  });
+
+  it("opens the temperatures at the row's own sensor", async () => {
+    setup("panel", { sensors: [...sensors, sensor("/intelcpu/0/temperature/2", "P-Core #3", "Temperature", "°C", 62)] });
+    await render(<SensorWidget widget={{ id: "w-s", kind: "sensors", x: 0, y: 0, w: 4, h: 3, config: { sensorIds: ["/intelcpu/0/temperature/2"] } }} />);
+    await click(getByRole("button", "Details zu P-Core #3"));
+    expect(currentHardwareDetail()).toEqual({ section: "temps", sensorId: "/intelcpu/0/temperature/2" });
+    closeHardwareDetail();
+  });
+
+  it("preserves each selected temperature's lowest and highest value", async () => {
     await render(<HardwareDetailDialog target={{ section: "temps" }} onClose={() => undefined} />);
     const dialog = getByRole("dialog", "Temperaturen");
     const rows = [...dialog.querySelectorAll("tbody tr")].map((row) => row.textContent);
@@ -224,6 +370,70 @@ describe("the speed test", () => {
     expect(fakeDeck.actions.run).toHaveBeenCalledWith("speedtest.cancel");
   });
 
+  it("reopens the explicitly selected service in this window without starting a measurement", async () => {
+    await render(<SpeedTest />);
+    await click(getByRole("radio", "LibreSpeed"));
+    cleanup();
+    await render(<SpeedTest />);
+    expect(getByRole("radio", "LibreSpeed").getAttribute("aria-checked")).toBe("true");
+    expect(fakeDeck.actions.run.mock.calls.every(([method]) => method === "speedtest.history")).toBe(true);
+    await click(getByRole("radio", "Cloudflare"));
+    cleanup();
+    await render(<SpeedTest />);
+    expect(getByRole("radio", "Cloudflare").getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("offers a separate test on a 403 without contacting the other provider before explicit start and confirmation", async () => {
+    setup("remote", { speedtest: state({ phase: "error", provider: "Cloudflare", error: "Cloudflare hat die Messung abgelehnt (HTTP 403). Wähle LibreSpeed für eine neue Messung." }) });
+    await render(<RemoteLinkContext.Provider value={link({ tier: "control", scopes: ["system"] })}><SpeedTest /></RemoteLinkContext.Provider>);
+    await settle();
+    expect(getByRole("status").textContent).toContain("HTTP 403");
+    const choice = getByRole("radio", "LibreSpeed");
+    expect(choice.getAttribute("aria-checked")).toBe("false");
+    await click(choice);
+    expect(getByRole("radio", "LibreSpeed").getAttribute("aria-checked")).toBe("true");
+    expect(document.body.textContent).toContain("Clouvider");
+    expect(document.body.textContent).not.toContain("HTTP 403");
+    expect(fakeDeck.actions.run.mock.calls.every(([method]) => method === "speedtest.history")).toBe(true);
+    fakeDeck.actions.run.mockImplementation(async (method: string, args?: unknown) =>
+      method === "speedtest.start" ? { started: !!(args as { confirmMetered?: boolean }).confirmMetered, metered: true } : undefined);
+    await click(getByRole("button", "Speedtest starten"));
+    expect(fakeDeck.actions.run).toHaveBeenLastCalledWith("speedtest.start", { libreSpeed: true });
+    expect(queryByRole("radio", "Cloudflare")).toBeNull();
+    await click(getByRole("button", "Trotzdem messen"));
+    expect(fakeDeck.actions.run).toHaveBeenLastCalledWith("speedtest.start", { libreSpeed: true, confirmMetered: true });
+  });
+
+  it("always says how much data a test transfers", async () => {
+    await render(<SpeedTest />);
+    expect(document.body.textContent).toContain("Eine Messung überträgt bis zu etwa 350 MB.");
+    await click(getByRole("radio", "LibreSpeed"));
+    expect(document.body.textContent).toContain("Eine Messung überträgt bis zu etwa 350 MB.");
+  });
+
+  it("shows on the PC a failed test a phone started with another provider, by name and without useless advice", async () => {
+    const blocked = "LibreSpeed hat die Messung abgelehnt (HTTP 403). Wähle Cloudflare für eine neue Messung.";
+    setup("panel", { speedtest: state({ phase: "error", provider: "LibreSpeed", source: "device", at: 5, error: blocked }) });
+    await render(<SpeedTest />);
+    expect(getByRole("radio", "Cloudflare").getAttribute("aria-checked")).toBe("true");
+    // Cloudflare is chosen already: no advice to choose it.
+    expect(getByRole("status").textContent).toBe("LibreSpeed hat die Messung abgelehnt (HTTP 403). LibreSpeed · Von einem Handy oder Tablet gestartet.");
+    cleanup();
+    setup("panel", { speedtest: state({ phase: "error", provider: "LibreSpeed", source: "device", at: 6, error: "Zeitüberschreitung: Der Messserver antwortet nicht." }) });
+    await render(<SpeedTest />);
+    expect(getByRole("status").textContent).toBe("Zeitüberschreitung: Der Messserver antwortet nicht. LibreSpeed · Von einem Handy oder Tablet gestartet.");
+  });
+
+  it("tells a device that may only look about a failure without advising a choice it does not have", async () => {
+    setup("remote", { speedtest: state({ phase: "error", provider: "Cloudflare", error: "Cloudflare hat die Messung abgelehnt (HTTP 403). Wähle LibreSpeed für eine neue Messung." }) });
+    await render(<RemoteLinkContext.Provider value={link({ tier: "view", scopes: ["system"] })}><SpeedTest /></RemoteLinkContext.Provider>);
+    expect(getByRole("status").textContent).toBe("Cloudflare hat die Messung abgelehnt (HTTP 403). Cloudflare");
+    cleanup();
+    setup("remote", { speedtest: state({ phase: "error", provider: "Cloudflare", error: "Cloudflare hat die Messung abgelehnt (HTTP 403). Wähle LibreSpeed für eine neue Messung." }) });
+    await render(<RemoteLinkContext.Provider value={link({ tier: "control", scopes: ["system"] })}><SpeedTest /></RemoteLinkContext.Provider>);
+    expect(getByRole("status").textContent).toContain("Wähle LibreSpeed für eine neue Messung.");
+  });
+
   it("shows the result, an error as the host's words, and a cancelled test", async () => {
     setup("panel", { speedtest: state({ download: 412.5, upload: 38.2, ping: 11, jitter: 1.4, loadedPing: 35, connection: "wlan", at: Date.UTC(2026, 11, 20, 9, 0) }) });
     await render(<SpeedTest />);
@@ -247,23 +457,25 @@ describe("the speed test", () => {
     expect(document.body.textContent).toContain("Gemessen wird die Leitung des PCs, nicht die dieses Geräts.");
     const start = getByRole("button", "Speedtest starten") as HTMLButtonElement;
     expect(start.disabled).toBe(true);
+    expect(queryByRole("radio", "LibreSpeed")).toBeNull();
     expect(document.body.textContent).toContain("Für dieses Gerät nicht freigegeben.");
   });
 });
 
 describe("the phone's sheet", () => {
   it("opens the tapped row's view in a sheet, and program names only with the data area windows", async () => {
-    setup("remote", { processes: programs });
+    setup("remote", { processes: programs, hardwareNames: { cpu: "Demo 8000X", memory: "DDR5-6000" } });
     await render(<div className="app"><RemoteLinkContext.Provider value={link({ tier: "control", scopes: ["system", "media"] })}>
       <SensorWidget widget={{ id: "w-s", kind: "sensors", x: 0, y: 0, w: 4, h: 3, config: {} }} />
     </RemoteLinkContext.Provider></div>);
     const rows = allByRole("button").filter((b) => b.classList.contains("sensor-open"));
-    expect(rows.map((b) => b.getAttribute("aria-label"))).toEqual(["Details zu CPU", "Details zu Demo-GPU", "Details zu RAM"]);
+    // Temperature and memory are part of the name: flat rows leave them out for the eye.
+    expect(rows.map((b) => b.getAttribute("aria-label"))).toEqual(["Details zu CPU, Demo 8000X: 55 °C", "Details zu GPU, Demo-GPU", "Details zu RAM, 32 GB DDR5-6000: 19,6 / 32 GB"]);
     await click(rows[0]);
     const sheet = getByRole("dialog", "Prozessor");
     expect(sheet.classList.contains("widget-sheet")).toBe(true);
     expect(sheet.textContent).toContain("Programmnamen sind für dieses Gerät nicht freigegeben.");
-    expect(sheet.textContent).toContain("„Testhandy“ → Datenbereiche → Fenster");
+    expect(sheet.textContent).toContain("„Testhandy“ → Einstellungen → Rechte → Fenster");
     expect(sheet.textContent).not.toContain("Videoschnitt");
   });
 

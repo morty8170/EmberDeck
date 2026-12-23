@@ -1,8 +1,8 @@
 // The volume tile and the mixer card on the PC and on a phone or tablet (first test on an iPhone: "+3" on the mixer card
-// did not open, the small volume tile "Lautstärke 100 %" did nothing). On a device "+N" and the tile's name open the
-// mixer as a sheet of rows (the PC's large mixer is a PC dialog); the tile sets the volume itself (a tap on the bar,
-// arrow keys, − and +). Changing needs the tier "Bedienen": with "Nur ansehen" the values are read-only and the page
-// says where to allow it, without sending anything. Invented devices and apps, handles like the host's.
+// did not open, the small volume tile "Lautstärke 100 %" did nothing). On a device every way opens the mixer as a sheet
+// of rows (the PC's large mixer is a PC dialog). Changing needs the tier "Bedienen": with "Nur ansehen" the values are
+// read-only and the page says where to allow it, without sending anything. Invented devices and apps, handles like the
+// host's. The cards themselves: widgets/volumeDirect.test.tsx and mixerDirect.test.tsx.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -23,7 +23,7 @@ import { createPreviewLink, type LinkState, type RemoteLink } from "./remoteLink
 import { RemoteLinkContext } from "./useLink";
 
 /** The way to "Bedienen" for this device, as every refusal on the page names it (R43, grants.ts), with its stored name. */
-const controlHint = "Für dieses Gerät nicht freigegeben – am PC unter Geräte & Layouts → „Testgerät“ → Rechte → Bedienen freigeben.";
+const controlHint = "Für dieses Gerät nicht freigegeben – am PC unter Handy & Tablet → „Testgerät“ → Einstellungen → Rechte → Bedienen freigeben.";
 
 const OUT = "hOUTPUT000000000a", MIC = "hMICROPHONE00000b";
 const snapshot = (mute = false): Snapshot => normalizeSnapshot({
@@ -61,6 +61,8 @@ const onDevice = (role: "remote" | "panel") => setTransport({ kind: role === "pa
   onMessage: () => undefined, ready: () => true, onState: (fn: (state: "open") => void) => { fn("open"); return () => undefined; } } as never, role);
 const calls = () => fakeDeck.actions.run.mock.calls.filter(([method]) => method === "audio.set").map(([, args]) => args);
 const sheet = () => queryByRole("dialog", "Dein Audiomixer");
+/** On a card that shows every channel. */
+const openSheet = async () => click(getByRole("button", "Mixer öffnen"));
 
 beforeEach(() => {
   onOpen.mockReset();
@@ -77,16 +79,15 @@ describe("the mixer card", () => {
     expect(sheet()).toBeNull();
   });
 
-  it("“+N” opens every channel of the card as a sheet on a phone, and each row sets its volume", async () => {
+  it("opens every channel of the card as a sheet on a phone, and each row sets its volume", async () => {
     onDevice("remote");
     await show("mixer", "control");
-    const more = getByRole("button", /weitere im Mixer öffnen$/);
-    await click(more);
+    await openSheet();
     expect(onOpen).not.toHaveBeenCalled();
     const dialog = sheet()!;
-    expect(dialog).not.toBeNull();
-    // Output, the four apps the card's choice shows and the microphone, each with its bar.
-    expect([...dialog.querySelectorAll(".device-mixer-row strong")].map((n) => n.textContent)).toEqual(["Ausgabe", "Testspiel", "Spotify", "Discord", "Firefox", "Mikro"]);
+    // Output, the four apps the card's choice shows and the microphone, each with its bar and the device it plays on.
+    expect([...dialog.querySelectorAll(".mix-label")].map((n) => n.textContent)).toEqual(["Ausgabe", "Testspiel", "Spotify", "Discord", "Firefox", "Mikro"]);
+    expect(dialog.querySelector(".mix-detail")?.textContent).toBe("Testgerät");
     const spotify = getByRole("slider", "Spotify Lautstärke", dialog);
     expect(spotify.getAttribute("aria-valuenow")).toBe("60");
     await key(spotify, "ArrowRight");
@@ -95,58 +96,27 @@ describe("the mixer card", () => {
       { deviceId: OUT, sessionId: "hSESSIONMUSIK0002", volume: 0.61 },
       { deviceId: OUT, sessionId: "hSESSIONMUSIK0002", volume: 0.51 },
     ]);
-    // A tap on the bar sets that level (a sideways move would follow the finger).
-    const output = getByRole("slider", "Master-Lautstärke", dialog);
-    const track = output.querySelector<HTMLElement>(".volume-slider-track")!;
-    track.getBoundingClientRect = () => ({ left: 100, width: 200, right: 300, top: 0, bottom: 6, height: 6, x: 100, y: 0, toJSON: () => ({}) });
-    await act(async () => { output.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: 250, pointerId: 1 })); });
-    await act(async () => { output.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: 250, pointerId: 1 })); });
-    // Sent once for one tap (not again when the finger lifts).
-    expect(calls().slice(2)).toEqual([{ deviceId: OUT, volume: 0.75 }]);
     await click(getByRole("button", "Firefox stummschalten", dialog));
     expect(calls().at(-1)).toEqual({ deviceId: OUT, sessionId: "hSESSIONWEB000004", mute: true });
-    // Closes with its button, the focus goes back to “+N”.
     await click(getByRole("button", "Schließen", dialog));
     expect(sheet()).toBeNull();
     expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
   });
 
-  it("counts its strips in screen pixels on a smaller level of the card's body, so every level shows the same (fit fix FF4)", async () => {
-    // remote.css draws the level z70 at zoom .7: 378 CSS px of strips are 265 px on the screen. Counted in CSS px the
-    // level had room for a strip more and stayed (phone fit bench: mixer 289 × 364 "fits only at zoom .7").
-    onDevice("remote");
-    const strips = (el: HTMLElement) => el.classList.contains("mix-strips");
-    const rect = HTMLElement.prototype.getBoundingClientRect;
-    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) { return strips(this) ? 378 : 0; });
-    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) { return strips(this) ? 378 : 0; });
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-      return strips(this) ? { x: 0, y: 0, left: 0, top: 0, width: 265, height: 200, right: 265, bottom: 200, toJSON: () => ({}) } as DOMRect : rect.call(this);
-    });
-    try {
-      await render(onPage(fakeLink("control"), <div className="widget-body" data-fit="z70"><WidgetContent widget={widget("mixer")} onOpen={onOpen} /></div>));
-      // 265 px: three places – output and microphone, the rest behind "+4" (as at the full level; CSS px gave four).
-      expect([...document.querySelectorAll(".mix-strip .mix-title")].map((n) => n.textContent)).toEqual(["Ausgabe", "Mikro"]);
-      getByRole("button", "4 weitere im Mixer öffnen");
-    } finally { vi.restoreAllMocks(); }
-  });
-
   it("with “Nur ansehen” the sheet and the card show the levels read-only and say where to allow it", async () => {
     onDevice("remote");
     await show("mixer", "view");
-    await click(getByRole("button", /weitere im Mixer öffnen$/));
+    await openSheet();
     const dialog = sheet()!;
     expect(dialog.textContent).toContain(controlHint);
-    const spotify = getByRole("slider", "Spotify Lautstärke", dialog);
-    expect(spotify.getAttribute("aria-disabled")).toBe("true");
-    await key(spotify, "ArrowRight");
+    await key(getByRole("slider", "Spotify Lautstärke", dialog), "ArrowRight");
     await click(getByRole("button", "Firefox stummschalten", dialog));
     expect(calls()).toEqual([]);
     expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith(controlHint);
-    // The card's own fader says the same.
+    expect(getByRole("slider", "Spotify Lautstärke", dialog).getAttribute("aria-valuenow")).toBe("60");
+    // The card's own channels say the same.
     await click(getByRole("button", "Schließen", dialog));
-    const fader = getByRole("slider", "Master-Lautstärke");
-    expect(fader.getAttribute("aria-disabled")).toBe("true");
-    await act(async () => { fader.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientY: 10, pointerId: 2 })); });
+    await click(getByRole("button", "Ausgabe stummschalten"));
     expect(calls()).toEqual([]);
     expect(fakeDeck.actions.toast).toHaveBeenCalledTimes(3);
   });
@@ -166,7 +136,7 @@ describe("the sheet and the connection state", () => {
     onDevice("remote");
     await show("mixer", "control");
     expect(asideFor()).toEqual([]);
-    await click(getByRole("button", /weitere im Mixer öffnen$/));
+    await openSheet();
     const open = sheet()!;
     expect(asideFor().length).toBeGreaterThan(0);
     expect(asideFor().every((selector) => open.matches(selector) || open.querySelector(selector))).toBe(true);
@@ -176,82 +146,86 @@ describe("the sheet and the connection state", () => {
 });
 
 describe("the sideways bar and scrolling (review U3, I2)", () => {
-  /** A bar of the sheet whose track spans x 100-300. */
+  /** A row of the sheet, 200 px wide: its whole surface is the bar. */
   const bar = (name: string) => {
-    const slider = getByRole("slider", name, sheet()!);
-    slider.querySelector<HTMLElement>(".volume-slider-track")!.getBoundingClientRect = () =>
-      ({ left: 100, width: 200, right: 300, top: 0, bottom: 6, height: 6, x: 100, y: 0, toJSON: () => ({}) });
-    return slider;
+    const row = getByRole("slider", name, sheet()!).closest<HTMLElement>(".mix-channel")!;
+    row.getBoundingClientRect = () => ({ left: 100, width: 200, right: 300, top: 0, bottom: 60, height: 60, x: 100, y: 0, toJSON: () => ({}) });
+    return row;
   };
-  const pointer = (target: Element, type: string, x: number, y: number) =>
-    act(async () => { target.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerId: 7 })); });
-  const openSheet = async (tier: RemoteTierName) => {
+  const level = () => getByRole("slider", "Spotify Lautstärke", sheet()!).getAttribute("aria-valuenow");
+  const pointer = (target: Element, type: string, x: number, y: number, more: PointerEventInit = {}) =>
+    act(async () => { target.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerId: 7, isPrimary: true, pointerType: "touch", ...more })); });
+  const showSheet = async (tier: RemoteTierName) => {
     onDevice("remote");
     await show("mixer", tier);
-    await click(getByRole("button", /weitere im Mixer öffnen$/));
+    await openSheet();
   };
 
   it("a scroll that starts on a bar changes nothing (the browser takes it over: pointercancel)", async () => {
-    await openSheet("control");
+    await showSheet("control");
     const spotify = bar("Spotify Lautstärke");
+    // Up and down is the browser's: the list scrolls.
+    expect(spotify.style.touchAction).toBe("pan-y");
     await pointer(spotify, "pointerdown", 290, 10);
     await pointer(spotify, "pointercancel", 290, 10);
     await pointer(spotify, "pointerdown", 290, 10);
     await pointer(spotify, "pointermove", 292, 40);
     await pointer(spotify, "pointercancel", 292, 40);
     expect(calls()).toEqual([]);
-    expect(spotify.getAttribute("aria-valuenow")).toBe("60");
+    expect(level()).toBe("60");
   });
 
-  it("a sideways drag follows the finger once it is clearly sideways; a tap sets the level when the finger lifts", async () => {
-    await openSheet("control");
+  it("a sideways drag follows the finger from where it starts once it is clearly sideways; a tap changes nothing", async () => {
+    await showSheet("control");
     const spotify = bar("Spotify Lautstärke");
     await pointer(spotify, "pointerdown", 220, 10);
     // A few pixels are no drag yet.
     await pointer(spotify, "pointermove", 223, 11);
     expect(calls()).toEqual([]);
     await pointer(spotify, "pointermove", 260, 12);
-    expect(calls()).toEqual([{ deviceId: OUT, sessionId: "hSESSIONMUSIK0002", volume: 0.8 }]);
+    expect(level()).toBe("80");
     await pointer(spotify, "pointerup", 260, 12);
-    expect(calls()).toHaveLength(1);
-    // A tap: nothing on the way down, the level once on the way up.
+    expect(calls().at(-1)).toEqual({ deviceId: OUT, sessionId: "hSESSIONMUSIK0002", volume: 0.8 });
+    const sent = calls().length;
+    // The row has a mute button: a tap beside it neither mutes nor jumps to a level.
     await pointer(spotify, "pointerdown", 150, 10);
-    expect(calls()).toHaveLength(1);
     await pointer(spotify, "pointerup", 150, 10);
-    expect(calls().at(-1)).toEqual({ deviceId: OUT, sessionId: "hSESSIONMUSIK0002", volume: 0.25 });
+    await click(spotify);
+    expect(calls()).toHaveLength(sent);
   });
 
-  it("a mouse moving without a pressed button ends the gesture: hovering never sets a level (integration item 5)", async () => {
-    await openSheet("control");
+  it("a mouse moving without a pressed button never sets a level (integration item 5)", async () => {
+    await showSheet("control");
     const spotify = bar("Spotify Lautstärke");
-    const mouse = (type: string, x: number, buttons: number) =>
-      act(async () => { spotify.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: 10, pointerId: 9, pointerType: "mouse", buttons })); });
+    const mouse = (type: string, x: number, buttons: number) => pointer(spotify, type, x, 10, { pointerId: 9, pointerType: "mouse", buttons });
     // Pressed on the bar, let go outside it (no pointerup here), then back over the bar without a button.
     await mouse("pointerdown", 220, 1);
+    await mouse("pointerout", 301, 1);
     await mouse("pointermove", 280, 0);
     await mouse("pointermove", 120, 0);
     await mouse("pointerup", 120, 0);
     expect(calls()).toEqual([]);
-    expect(spotify.getAttribute("aria-valuenow")).toBe("60");
+    expect(level()).toBe("60");
     // A drag with the button held still follows the mouse.
     await mouse("pointerdown", 220, 1);
     await mouse("pointermove", 260, 1);
-    expect(calls()).toEqual([{ deviceId: OUT, sessionId: "hSESSIONMUSIK0002", volume: 0.8 }]);
     await mouse("pointerup", 260, 0);
-    expect(calls()).toHaveLength(1);
+    expect(calls().at(-1)).toEqual({ deviceId: OUT, sessionId: "hSESSIONMUSIK0002", volume: 0.8 });
   });
 
-  it("with “Nur ansehen” a scroll over a bar says nothing; only a tap or a sideways drag gets the hint", async () => {
-    await openSheet("view");
+  it("with “Nur ansehen” a scroll over a bar says nothing; only a sideways drag gets the hint", async () => {
+    await showSheet("view");
     const spotify = bar("Spotify Lautstärke");
     await pointer(spotify, "pointerdown", 290, 10);
     await pointer(spotify, "pointermove", 291, 40);
     await pointer(spotify, "pointercancel", 291, 40);
     expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
-    await pointer(spotify, "pointerdown", 150, 10);
-    await pointer(spotify, "pointerup", 150, 10);
+    await pointer(spotify, "pointerdown", 220, 10);
+    await pointer(spotify, "pointermove", 260, 10);
+    await pointer(spotify, "pointerup", 260, 10);
     expect(fakeDeck.actions.toast).toHaveBeenCalledTimes(1);
     expect(calls()).toEqual([]);
+    expect(level()).toBe("60");
   });
 });
 
@@ -264,15 +238,27 @@ describe("the preview of a device", () => {
     setTransport(link.transport, "preview");
     for (const h of handlers) h({ origin: "https://emberdeck.local", source: parent, data: { t: "scopes", scopes: ["media"], name: "Testgerät", tier: "view", haScripts: false, pcActions: false } } as unknown as MessageEvent);
     await render(onPage(link, <WidgetContent widget={widget("volume")} onOpen={onOpen} />));
-    expect(getByRole("slider", "Lautstärke").getAttribute("aria-disabled")).toBe("true");
-    expect(document.body.textContent).toContain("Nur ansehen");
-    await click(getByRole("button", "Lautstärke erhöhen"));
+    expect(getByRole("img", "Nur ansehen")).toBeTruthy();
+    await click(getByRole("button", "Ausgabe stummschalten"));
     expect(calls()).toEqual([]);
     expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith(controlHint);
   });
 });
 
 describe("the volume tile", () => {
+  it("uses the local mixer even when Grid passed its desktop opener, and turns down a full output", async () => {
+    onDevice("remote");
+    const state = snapshot(false);
+    state.audio!.devices[0].volume = 1;
+    fakeDeck.reset({ snapshot: state });
+    await show("controls", "control");
+    await click(getByRole("button", "Lautstärke 100 %, Mixer öffnen"));
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(sheet()).toBeTruthy();
+    const slider = sheet()!.querySelector<HTMLElement>('[role="slider"][aria-valuenow="100"]')!;
+    await key(slider, "ArrowLeft");
+    expect(calls()[0]).toMatchObject({ deviceId: OUT, volume: 0.99 });
+  });
   it("sets the volume on the PC with − and + and the bar; its name still opens the mixer", async () => {
     onDevice("panel");
     await show("volume");
@@ -298,26 +284,15 @@ describe("the volume tile", () => {
     expect(calls()).toEqual([{ deviceId: OUT, volume: 0.55, mute: false }]);
   });
 
-  it("works on a phone with “Bedienen”: the bar sends audio.set with the output's handle, the name opens the mixer sheet", async () => {
+  it("works on a phone with “Bedienen”: the card sends audio.set with the output's handle, its button opens the mixer sheet", async () => {
     onDevice("remote");
     await show("volume", "control");
-    await click(getByRole("button", "Lautstärke erhöhen"));
-    expect(calls()).toEqual([{ deviceId: OUT, volume: 0.55 }]);
-    await click(getByRole("button", /^Lautstärke 55 %, Mixer öffnen$/));
+    await key(getByRole("slider", "Lautstärke"), "ArrowUp");
+    expect(calls()).toEqual([{ deviceId: OUT, volume: 0.51 }]);
+    await openSheet();
     expect(onOpen).not.toHaveBeenCalled();
     expect(sheet()).not.toBeNull();
     expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
-  });
-
-  it("with “Nur ansehen” shows the volume read-only and says where to allow it, without sending", async () => {
-    onDevice("remote");
-    await show("volume", "view");
-    expect(document.body.textContent).toContain("Nur ansehen");
-    await click(getByRole("button", "Lautstärke erhöhen"));
-    await key(getByRole("slider", "Lautstärke"), "ArrowUp");
-    expect(calls()).toEqual([]);
-    expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith(controlHint);
-    expect(getByRole("slider", "Lautstärke").getAttribute("aria-disabled")).toBe("true");
   });
 
   it("names the device and the way in English too (integration, R43)", async () => {
@@ -325,9 +300,9 @@ describe("the volume tile", () => {
     try {
       onDevice("remote");
       await show("volume", "view");
-      await click(getByRole("button", "Increase Volume"));
+      await click(getByRole("button", "Mute Output"));
       expect(calls()).toEqual([]);
-      expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith("Not shared with this device – enable it on the PC under Devices & layouts → “Testgerät” → Rights → Control.");
+      expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith("Not shared with this device – enable it on the PC under Phone & tablet → “Testgerät” → Settings → Rights → Control.");
     } finally { setLanguage("de"); }
   });
 });

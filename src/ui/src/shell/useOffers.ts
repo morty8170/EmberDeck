@@ -17,8 +17,9 @@ import type { CommunityOffer, Onboarding, Profile, RemoteOffer, Usage } from "..
  * itself). It also waits until a release is 3 hours old and, for all users, starts only while someone is at the PC; the
  * notice then says why it waits. Mode "manual" (and copies that cannot update themselves): the notice at every start;
  * "Später" hides it until the next start. Only whether someone used the PC in the last two minutes is read: the idle
- * seconds themselves would render the caller on every host update. */
-export function useUpdateOffer(settings: Profile["settings"], calm: boolean, gameRunning: boolean) {
+ * seconds themselves would render the caller on every host update. `unattended`: calm except
+ * for a card that has stepped aside for now (App.tsx, hintAside): only the automatic update does not wait for it. */
+export function useUpdateOffer(settings: Profile["settings"], calm: boolean, gameRunning: boolean, unattended = false) {
   const { run, toast } = useDeckActions();
   const updateState = useSnapshot((s) => s.update);
   const present = useSnapshot((s) => s.activity ? s.activity.idleSeconds < autoUpdatePresentSeconds : undefined);
@@ -26,7 +27,7 @@ export function useUpdateOffer(settings: Profile["settings"], calm: boolean, gam
   const [updateLater, setUpdateLater] = useState(0);
   // "Später" on the notice: the version hidden in this session (EmberDeck reminds again at the next start).
   const [hidden, setHidden] = useState<string | null>(null);
-  const autoUpdate = calm && autoUpdateReady(updateState, { mode: updateMode, game: gameRunning, laterUntil: updateLater, idleSeconds: present === undefined ? undefined : present ? 0 : autoUpdatePresentSeconds, now: Date.now() });
+  const autoUpdate = (calm || unattended) && autoUpdateReady(updateState, { mode: updateMode, game: gameRunning, laterUntil: updateLater, idleSeconds: present === undefined ? undefined : present ? 0 : autoUpdatePresentSeconds, now: Date.now() });
   const updateNotice = calm && !autoUpdate && updateAvailable(updateState)
     && (!updateState.canInstall || updateReady(updateState))
     && (updateMode === "manual" || !updateState.canInstall || !!updateState.error || updateFailed(updateState) || autoUpdateWaitingUntil(updateState, updateMode, Date.now()) !== null)
@@ -62,11 +63,11 @@ export function useRemoteOffer(profile: Profile, { active, free, start }: { acti
     return () => { live = false; stop(); };
   }, [open, run]);
   const notice = free && open && pc?.usage === "panel" && pc.enabled === false && remoteOfferDue(offer, Date.now());
-  const setOffer = (change: (offer: RemoteOffer | undefined) => RemoteOffer) =>
-    update((p) => { p.settings.onboarding = { ...p.settings.onboarding, remoteOffer: change(p.settings.onboarding?.remoteOffer) }; });
-  // Switched on elsewhere (the settings, the device centre): the card is answered for good, it never comes back.
+  const setOffer = (change: (offer: RemoteOffer | undefined) => RemoteOffer, options?: { history: boolean }) =>
+    update((p) => { p.settings.onboarding = { ...p.settings.onboarding, remoteOffer: change(p.settings.onboarding?.remoteOffer) }; }, options);
+  // Switched on elsewhere (the settings, "Handy & Tablet"): the card is answered for good, it never comes back.
   const switchedOn = open && !!pc && (pc.usage === "devices" || pc.usage === "both" || pc.enabled === true);
-  const answered = useEffectEvent(() => setOffer(remoteOfferDone));
+  const answered = useEffectEvent(() => setOffer(remoteOfferDone, { history: false }));
   useEffect(() => { if (switchedOn) answered(); }, [switchedOn]);
   return {
     notice,

@@ -13,6 +13,7 @@
 // and wrap to a second row on a narrow window.
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 import { t } from "./i18n";
+import { confirmArmMs } from "./twoStep";
 
 /** Steps of the line with reduced motion (25 s: one step every 5 s). */
 export const autoCloseSteps = 5;
@@ -26,6 +27,8 @@ function useAutoClose(ms: number, paused: boolean, stepped: boolean, onTimeout: 
   const left = useRef(ms);
   const [step, setStep] = useState(autoCloseSteps);
   const timeout = useEffectEvent(onTimeout);
+  // The time starts when it is given, also on a card that was open without one (the design question before what's new).
+  useEffect(() => { left.current = ms; setStep(autoCloseSteps); }, [ms]);
   useEffect(() => {
     if (!ms || paused) return;
     const start = Date.now();
@@ -37,7 +40,7 @@ function useAutoClose(ms: number, paused: boolean, stepped: boolean, onTimeout: 
   return step;
 }
 
-export function HintCard({ label, onDismiss, autoClose, actions, children, className = "", backdrop = false }: {
+export function HintCard({ label, onDismiss, onBeside = onDismiss, autoClose, actions, children, className = "", backdrop = false }: {
   label: string;
   onDismiss: () => void;
   /** Closes the card by itself (like `onDismiss`) after `ms`; `reducedMotion` is the app's "Bewegung reduzieren". */
@@ -48,10 +51,14 @@ export function HintCard({ label, onDismiss, autoClose, actions, children, class
   children: ReactNode;
   /** A variant of the card (the large "Neu in EmberDeck" over the deck: onboarding/NewsSpotlight.tsx). */
   className?: string;
-  /** A dimmed layer over the deck behind the card; a tap on it answers like the quiet button. Still no dialog: the
-   * card takes no focus and blocks no update or dialog above it. */
+  /** A dimmed layer over the deck behind the card; a tap on it answers like the quiet button, or as `onBeside` says. Not in
+   * the first moment (confirmArmMs, as in a dialog): a tap meant for the deck when the card appears does nothing. Still no
+   * dialog: the card takes no focus and blocks no update or dialog above it. */
   backdrop?: boolean;
+  onBeside?: () => void;
 }) {
+  const opened = useRef(0);
+  useEffect(() => { opened.current = performance.now(); }, []);
   const [hover, setHover] = useState(false);
   const [focus, setFocus] = useState(false);
   const [hidden, setHidden] = useState(() => document.visibilityState === "hidden");
@@ -59,6 +66,7 @@ export function HintCard({ label, onDismiss, autoClose, actions, children, class
   useEffect(() => {
     if (!timed) return;
     const visibility = () => setHidden(document.visibilityState === "hidden");
+    visibility();
     document.addEventListener("visibilitychange", visibility);
     return () => document.removeEventListener("visibilitychange", visibility);
   }, [timed]);
@@ -68,9 +76,9 @@ export function HintCard({ label, onDismiss, autoClose, actions, children, class
   const descriptionId = useId();
   const card = <div className={`hint-card${className ? ` ${className}` : ""}`} role="region" aria-live="polite" aria-label={label}
     aria-describedby={autoClose ? descriptionId : undefined} data-paused={autoClose && paused ? "" : undefined}
-    onPointerEnter={autoClose ? () => setHover(true) : undefined} onPointerLeave={autoClose ? () => setHover(false) : undefined}
-    onFocus={autoClose ? () => setFocus(true) : undefined}
-    onBlur={autoClose ? (event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocus(false); } : undefined}
+    onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)}
+    onFocus={() => setFocus(true)}
+    onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocus(false); }}
     onKeyDown={(event) => { if (event.key !== "Escape") return; event.stopPropagation(); onDismiss(); }}>
     <div className="hint-card-body">{children}</div>
     <div className="hint-card-actions">{actions}</div>
@@ -83,7 +91,7 @@ export function HintCard({ label, onDismiss, autoClose, actions, children, class
   </div>;
   if (!backdrop) return card;
   return <>
-    <div className="hint-backdrop" aria-hidden="true" onClick={onDismiss} />
+    <div className="hint-backdrop" aria-hidden="true" onClick={() => { if (performance.now() - opened.current >= confirmArmMs) onBeside(); }} />
     {card}
   </>;
 }

@@ -9,6 +9,7 @@ import { LayoutTargetContext, withWidgetConfig } from "./layoutTarget";
 import { createLease,onPageVisibility, pageVisibleNow, type Lease } from "./lease";
 import { useFlushOnExit } from "./exitFlush";
 import { hostRole } from "./transport";
+import { StillPreviewContext } from "./widgetContext";
 import type { Widget } from "./types";
 
 /** Whether the page is shown (false while the window is minimised or hidden, as the embedded browser reports it). */
@@ -48,32 +49,55 @@ export function useDecorAutoPause() {
 }
 
 /** Changes this widget's configuration: through the layout target the widgets are given (LayoutTargetContext, e.g. a
- * device's own pages), else in the profile wherever it is (any view, any page; also its portrait copy). A phone, a
- * tablet or the preview never changes a widget (set up at the PC, decision A6): it says so instead. */
+ * device's own pages), else in the profile wherever it is (any view, any page; also its portrait copy). The one way a card
+ * changes what is written in it (`entries`, sharedEntries.ts). A phone, a tablet or the preview never changes a widget (set
+ * up at the PC, decision A6): it says so instead. */
 export function useWidgetEdit(widgetId: string) {
   const { update, toast } = useDeckActions();
   const target = useContext(LayoutTargetContext);
   return useCallback((change: (config: Widget["config"]) => void) => {
     if (hostRole() !== "panel") { toast(t("Am PC einrichten.")); return; }
-    if (target) return target.write((pages) => withWidgetConfig(pages, widgetId, change));
-    update((p) => { for (const page of allPages(p)) for (const w of page.widgets) if (w.id === widgetId) change(w.config); });
+    if (target) return target.write((pages) => withWidgetConfig(pages, widgetId, change), { entries: true });
+    update((p) => { for (const page of allPages(p)) for (const w of page.widgets) if (w.id === widgetId) change(w.config); }, { entries: true });
   }, [update, toast, widgetId, target]);
 }
 
+/** A card's own copy of what is written in it (its notes, its lists), ahead of the profile while something is typed. What
+ * changes elsewhere – a task from a phone, "Rückgängig" – takes its place while nothing is being written here; with `busy`
+ * only that change goes into the copy (`merge`: sharedEntries.ts), so the next key does not write over it. */
+export function useOwnCopy<T>(saved: T, busy: boolean, merge: (mine: T, before: T, after: T) => T) {
+  const [copy, setCopy] = useState(saved), [known, setKnown] = useState(saved);
+  if (JSON.stringify(saved) !== JSON.stringify(known)) {
+    setKnown(saved);
+    setCopy(busy ? merge(copy, known, saved) : saved);
+  }
+  return [copy, setCopy] as const;
+}
+
 /** Width and height of an element in CSS pixels (follows resizing). */
-export function useElementSize<T extends HTMLElement>(ref: RefObject<T | null>) {
+export function useElementSize<T extends HTMLElement>(ref: RefObject<T | null>, limitToScreenHeight = false) {
   const [size, setSize] = useState({ width: 0, height: 0 });
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
-    const measure = () => setSize((old) => old.width === element.clientWidth && old.height === element.clientHeight ? old : { width: element.clientWidth, height: element.clientHeight });
+    const measure = () => {
+      const { clientWidth: width, clientHeight } = element;
+      const rendered = limitToScreenHeight ? element.getBoundingClientRect().height : 0;
+      const height = rendered > 0 ? Math.min(clientHeight, Math.floor(rendered)) : clientHeight;
+      setSize((old) => old.width === width && old.height === height ? old : { width, height });
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [ref]);
+  }, [ref, limitToScreenHeight]);
   return size;
 }
+
+/** The person's font size as far as this card grants it (--card-text, design/cardText.css: a number or min(number, limit)),
+ * for widgets that count how many rows or strips fit. */
+export const cardTextScale = (element: HTMLElement) =>
+  Math.min(...(getComputedStyle(element).getPropertyValue("--card-text").match(/[\d.]+/g) ?? ["1"]).map(Number));
 
 /** Size of the card the element sits in (the card content, the container of the size rules). It follows resizing,
  * also while a corner is dragged in edit mode, unlike the widget's stored raster size, which changes on release. */
@@ -156,12 +180,14 @@ function renewWithNewSessions() {
   renewingWithSessions = true;
   onLinkReady(() => { for (const lease of Object.values(leases)) lease.renewNow(); });
 }
-/** Keeps the host reading `topic` while the calling component is shown and `active` is true. */
+/** Keeps the host reading `topic` while the calling component is shown and `active` is true (never for the widget
+ * library's small pictures). */
 export function useDemand(topic: DemandTopic, active = true) {
+  const still = useContext(StillPreviewContext);
   useEffect(() => {
-    if (!active) return;
+    if (!active || still) return;
     renewWithNewSessions();
     leases[topic].acquire();
     return () => leases[topic].release();
-  }, [topic, active]);
+  }, [topic, active, still]);
 }

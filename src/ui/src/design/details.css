@@ -1,0 +1,186 @@
+/* fixed-colors */
+/* Both materials use the same structure. Keep saturation and depth on the outside. */
+:root[data-ultra] .app {
+  --ed-rail:color-mix(in srgb,var(--u-base),var(--u-ink) 6%);
+  --ed-soft:color-mix(in srgb,var(--u-base),var(--accent) 15%);
+  --ed-highlight:color-mix(in srgb,var(--u-ink) 24%,var(--accent));
+  --ed-field:color-mix(in srgb,var(--u-base),var(--u-ink) 5%);
+  --ed-inset:clamp(10px,calc(var(--card-radius) * .63),18px);
+  & .fit-label{font-variant-numeric:normal}
+  & .dialog:is(:has(.agent-center),:has(.notification-tools))>.surface-decor{display:none}
+  &:has(.dialog-backdrop) .fx-layer,&.is-editing .fx-layer {visibility:hidden}
+  & .dialog:is(:has(.agent-center),:has(.notification-tools)) .dialog-header{min-height:68px;padding-block:12px}
+  & .dialog:is(:has(.agent-center),:has(.notification-tools)) .dialog-header h2{font-size:clamp(20px,calc(19px * var(--font-scale)),32px)}
+  & .dialog .agent-center{gap:clamp(14px,2.4vw,36px);min-height:0}
+  & .dialog .agent-sidebar{gap:8px}
+  & .dialog .agent-sidebar .segmented{background:var(--ed-rail);padding:4px;gap:4px;border:0;border-radius:var(--ed-inset)}
+  & .dialog .agent-sidebar .segmented button{border:0;box-shadow:none;background:none;min-height:44px;border-radius:calc(var(--ed-inset) - 3px);color:var(--u-dim);font-weight:550}
+  & .dialog .agent-sidebar .segmented button.active{background:var(--accent);color:var(--accent-ink);font-weight:640}
+  & .dialog .agent-account{color:var(--u-dim);padding-left:12px;gap:8px;min-height:44px}
+  & .dialog .agent-account .status-dot{height:7px;width:7px}
+  & .dialog .agent-account .icon-button{width:44px;height:44px;min-width:44px}
+  & .dialog .agent-account .icon-button svg{width:18px;height:18px}
+  & .dialog .session-label {margin:14px 0 2px 12px;color:var(--u-dim);font-size:max(14px,calc(11px * var(--font-scale)));font-weight:600}
+  & .dialog .session-list>button, & .dialog .agent-sidebar .new-session{
+    background:none;border:0;box-shadow:none;color:var(--u-ink);padding:12px 14px;min-height:46px;border-radius:var(--ed-inset);gap:7px}
+  & .dialog .agent-sidebar .new-session{font-weight:610;background:var(--u-well)}
+  & .dialog .agent-sidebar :is(.new-session,.session-list>button).active{background:var(--ed-soft);color:var(--u-ink);box-shadow:inset 3px 0 0 var(--accent)}
+  & .dialog .agent-sidebar .new-session svg {color:var(--ed-highlight)}
+  & .dialog .agent-sidebar .session-list>button>span:not(.agent-badge),
+  & .dialog .agent-center :is(.muted,.limit-name,.limit-value small,.limit-block>small:not(.limit-forecast),.limit-forecast.ok){color:var(--u-dim)}
+  & .dialog .agent-center .agent-main>h3{margin:0 0 5px;line-height:1.2}
+  & .dialog .agent-center .agent-main>p{margin:6px 0 12px;line-height:1.42}
+  & .dialog .agent-center .agent-output,& .dialog .request-payload{background:var(--ed-field);border:none;border-radius:var(--ed-inset);color:var(--u-ink);line-height:1.45}
+  & .dialog .agent-center .account-limits{
+    margin:16px 0;padding:14px 18px;gap:8px 26px;background:var(--u-well);border:0;border-radius:var(--ed-inset)}
+  & .dialog .agent-center .account-limits h4{margin:0 0 4px;font-weight:650}
+  & .dialog .agent-center .account-limits .limit-block{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:5px 8px;min-width:0}
+  & .dialog .account-limits .limit-block>.limit-value{font-size:clamp(21px,calc(18px * var(--font-scale)),34px);line-height:1.08;letter-spacing:-.02em}
+  & .dialog .account-limits .limit-block>.limit-value small{font-size:.64em}
+  & .dialog .account-limits .limit-block>:is(.meter,small){grid-column:1/-1}
+  & .dialog .account-limits .meter{height:7px;border-radius:20px;background:var(--u-edge);margin:2px 0 3px}
+  & .dialog .account-limits .meter>span{border-radius:inherit}
+  & .dialog .account-limits>p,& .dialog .account-limits>small{margin:0;color:var(--u-dim)}
+  & .dialog .agent-center .task-compose{border:none;margin-top:12px;padding-top:0;gap:14px}
+  & .dialog .agent-center .task-compose .input-action{border:1px solid var(--u-edge);background:var(--ed-field);border-radius:var(--ed-inset);align-items:center;padding-right:3px}
+  & .dialog .agent-center .task-compose .input-action:focus-within{outline:2px solid var(--accent);outline-offset:1px}
+  & .dialog .agent-center .task-compose .input-action input{background:none;border:0;box-shadow:none;outline:0}
+  & .dialog .agent-center .task-compose textarea{background:var(--ed-field);border-color:var(--u-edge);border-radius:var(--ed-inset);min-height:92px}
+  & .dialog .agent-center .choice-chips button{border:1px solid var(--u-edge);background:transparent;color:var(--u-ink);min-height:44px}
+  & .dialog .agent-center .choice-chips button[aria-pressed=true], & .dialog .agent-center .choice-chips button.active{background:var(--ed-soft);border-color:var(--accent)}
+  & .dialog .agent-center .agent-session-header{margin-bottom:14px}
+  & .dialog .agent-center .agent-session-header h3{margin-top:0}
+  & .dialog .notification-tools{margin:12px 0 10px;display:flex;align-items:center;justify-content:space-between}
+  & .dialog .notification-tools h3{margin:0;font-size:clamp(18px,calc(15px * var(--font-scale)),28px)}
+  & .dialog .notification-tools .feed-count{margin-left:5px;font-weight:480;color:var(--u-dim)}
+  & .dialog .notification-tools .secondary-button{color:var(--u-dim);background:none;border:none;min-height:46px;padding:8px 10px;font-weight:540}
+  & .dialog .notification-stack{gap:0}
+  & .dialog .notification-stack .swipe-hint{margin-bottom:9px;color:var(--u-dim)}
+  & .dialog .notification-stack .swipe-row{border-radius:0}
+  & .dialog .notification-stack .swipe-row:first-of-type{border-radius:var(--ed-inset) var(--ed-inset) 0 0}
+  & .dialog .notification-stack .swipe-row:last-of-type{border-bottom-left-radius:var(--ed-inset);border-bottom-right-radius:var(--ed-inset)}
+  & .dialog .notification-stack .swipe-row+.swipe-row{border-top:1px solid var(--u-edge)}
+  & .dialog .notification-stack .notification-card{border:0;box-shadow:none;background:var(--ed-field);border-radius:0;gap:14px;padding:15px 10px 15px 17px}
+  & .dialog .notification-stack .notification-card.important{box-shadow:inset 3px 0 0 var(--accent)}
+  & .dialog .notification-stack .banner-text{gap:4px}
+  & .dialog .notification-stack .banner-meta{color:var(--u-dim);font-size:max(13px,calc(11px * var(--font-scale)))}
+  & .dialog .notification-stack .banner-text strong{color:var(--u-ink);line-height:1.25;font-weight:640}
+  & .dialog .notification-stack .banner-text p{color:var(--u-dim);margin:0}
+  & .dialog .notification-stack .icon-button{background:none;color:var(--u-dim)}
+  & :is(.notification-stack,.notification-banner) .banner-icon{
+    color:var(--ed-highlight);background:color-mix(in srgb,var(--accent) 14%,transparent);border-radius:50%;box-shadow:none}
+  & .notification-banner{background:var(--u-panel);color:var(--u-ink);border-color:var(--u-edge);box-shadow:var(--u-shadow)}
+  & .notification-item {background:var(--ed-field);color:var(--u-ink);border-color:var(--u-edge);border-radius:var(--ed-inset)}
+}
+@media(min-width:881px){
+ :root[data-ultra] .app .dialog .agent-sidebar{border-right:1px solid var(--u-edge);padding-right:clamp(14px,1.4vw,22px)}
+}
+@media(max-width:650px){
+ :root[data-ultra] .app .dialog .agent-center{display:flex;flex-direction:column}
+ :root[data-ultra] .app .dialog .agent-sidebar .session-list{flex-direction:row;overflow-x:auto}
+ :root[data-ultra] .app .dialog .session-list>button{max-width:85%}
+ :root[data-ultra] .app .dialog .agent-main .account-limits{gap:8px;padding:12px}
+ :root[data-ultra] .app .dialog .notification-stack .notification-card{gap:8px;padding-inline:8px}
+}
+@media(hover:hover) and (pointer:fine){
+ :root[data-ultra] .app .dialog .agent-sidebar .session-list>button:hover{background:var(--u-well)}
+ :root[data-ultra] .app .dialog .notification-stack .icon-button:hover,
+ :root[data-ultra] .app .dialog .notification-tools .secondary-button:hover{background:var(--ed-soft);color:var(--u-ink)}
+}
+@media(prefers-reduced-motion:no-preference){
+ :root[data-ultra] .app:not(.reduce-motion) .dialog .swipe-row:not(.dragging) .swipe-content{transition:transform 165ms cubic-bezier(.23,1,.32,1)}
+}
+:root[data-ultra] .app {
+  /* The theme's figures stand beside the menu bar, which leaves them the room (their drawing fills the middle half of the
+     picture, so its empty rim may reach over the window's edge). On a phone or tablet there is no bar: small, in the corners. */
+  --mascot-w:clamp(70px,7.2vw,112px);
+  & .theme-front .mascot{width:var(--mascot-w);bottom:2px}
+  & .theme-front .mascot-left{left:calc(var(--mascot-w) * -.08)}
+  & .theme-front .mascot-right{right:calc(var(--mascot-w) * -.08)}
+  &[data-role=device] .theme-front .mascot{width:clamp(32px,4.2vw,72px);opacity:.7;bottom:1px}
+  & .theme-front .particles{opacity:.52}
+  & .dialog .agent-center .task-compose .choice-chips:not(.tile-chips,.hotkey-chips)>button.active{background:var(--ed-soft);color:var(--u-ink);box-shadow:none;border:1px solid var(--u-edge)}
+  & .dialog .agent-center .task-compose .field .input-action input:not([type=checkbox],[type=range],[type=color],[type=radio]){background:transparent;box-shadow:none;border:none}
+  & .dialog .agent-center .task-compose .field textarea:not(:disabled){background:var(--ed-field);border:1px solid var(--u-edge)}
+  & .dialog .agent-center .task-compose .field textarea::placeholder{color:var(--u-dim)}
+  & .dialog .task-compose .choice-chips:has(button:only-child){padding:0;background:transparent}
+  & .dialog .agent-center .task-compose .choice-chips:not(.tile-chips,.hotkey-chips)>button.active:only-child{color:var(--u-ink);background:var(--ed-field);text-align:left;justify-content:start;padding-inline:14px}
+}
+:root[data-ultra] .app:not(.is-editing,[data-role=device]):has(>.theme-front>.mascot) .deck-dock{width:calc(100% - 2 * (var(--mascot-w) * .86 - var(--app-pad)))}
+/* Small panels: a little smaller, so the menu bar keeps its names beside them. */
+@media (max-width:930px){
+ :root[data-ultra] .app{--mascot-w:56px}
+ :root[data-ultra] .app:not(.is-editing,[data-role=device]):has(>.theme-front>.mascot) .deck-dock{
+  padding-inline:3px;
+  & .touch-action{font-size:clamp(13px,calc(13.2px * var(--font-scale)),16px);padding-inline:3px;gap:6px}
+ }
+}
+/* Katzencafé: the ears on the menu bar fit into the gap above it instead of reaching over the cards' text; paws and
+   twigs lie behind text, so they are only a hint. */
+:root[data-ultra] .app[data-style=cats] .deck-dock>.surface-decor{transform:scale(.55);transform-origin:0 100%}
+:root[data-ultra=classic] .app:is([data-style=cats],[data-style=sakura]) .widget>.surface-decor{opacity:.42}
+:root[data-ultra] {
+ & .remote-overlay, & .remote-overlay.over-dashboard, & .remote-pair {overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scroll-padding-block:16px;align-items:safe center}
+ & .remote-overlay {background:#121117; padding:max(16px,var(--safe-top,0px)) max(16px,var(--safe-right,0px)) max(16px,var(--safe-bottom,0px)) max(16px,var(--safe-left,0px))}
+ & .remote-overlay .remote-card{background:#24232e;color:#fbf9f8;border-radius:22px;border:none;box-shadow:none;padding:22px;gap:12px}
+ & .remote-overlay .remote-card strong{font-size:clamp(20px,calc(19px * var(--font-scale,1)),28px);font-weight:620;letter-spacing:-.02em}
+ & .remote-overlay .remote-card :is(p,.remote-card-hint,.remote-diag-link){color:#d7d2dd;line-height:1.35}
+ & .remote-overlay .remote-card>.primary-button{background:#ffbc91;color:#241a17;min-height:48px}
+ & .remote-pair{height:100dvh;min-height:0;justify-content:safe center;padding-block:max(20px,var(--safe-top,0px)) max(22px,var(--safe-bottom,0px));background:#131219}
+ & .remote-pair form{background:#22212b;border-radius:22px;padding:20px;gap:14px}
+ & .remote-pair form input{border-color:#ffffff21;background:#15141b;border-radius:14px}
+ & .remote-pair h1{font-size:26px;font-weight:650;letter-spacing:-.025em}
+ & .remote-pair label{font-size:15px;color:#dfdde5;font-weight:560}
+ & .remote-pair .primary-button{min-height:48px;border-radius:14px;background:#ffbc91;color:#241a17}
+ & .app .media-sheet-play{background:var(--accent);color:var(--accent-ink)}
+ & .app .media-sheet-cover{border-radius:var(--ed-inset)}
+ & .app .media-sheet-buttons .icon-button{border:0;background:var(--u-well);color:var(--u-ink)}
+ & .app .media-sheet-buttons .icon-button[aria-pressed=true]{color:var(--accent)}
+ & .app .media-sheet-buttons .icon-button[aria-disabled=true]{opacity:.55}
+ & .app .media-sheet-text strong{font-weight:650;line-height:1.18}
+ & .app .media-sheet-text small{color:var(--u-dim)}
+ & .app .workspace .widget .clock-content[data-clock-length] p{font-size:clamp(13px,min(6cqw,calc(10cqh * var(--font-scale))),44px)}
+ @container deck-widget (max-width:215px) and (min-height:110px) {
+  & .app .workspace .widget .clock-content[data-clock-length] p{font-size:clamp(13px,8.5cqw,17px);text-align:center;line-height:1.18}
+ }
+}
+/* Windows keeps the transparency of a background it recolours, and the colour of an icon: a contrast theme gets neither a
+   see-through layer nor a white symbol on its own surface. */
+@media not (forced-colors:active){
+:root[data-ultra=glass]:not(:has(.app[data-style=flat],.reduce-transparency)) .remote-overlay.over-dashboard{background:#100e18b8;backdrop-filter:blur(14px)}
+:root[data-ultra=glass]:not(:has(.app[data-style=flat],.reduce-transparency)) .remote-overlay .remote-card{background:#292735cc;box-shadow:inset 0 1px 1px #ffffff44,inset 0 0 0 1px #ffffff21,0 8px 26px #0002}
+}
+@media (max-height:510px) and (orientation:landscape){
+ :root[data-ultra] .remote-overlay{padding-block:12px}
+ :root[data-ultra] .remote-overlay .remote-card{max-width:min(94%,650px);gap:6px;padding:14px 18px}
+ :root[data-ultra] .remote-pair{gap:9px}
+}
+/* The audio island's row above the cards of a Start page: the pill plus 6 px, less the room the app's padding and the
+   grid's margin leave anyway. MediaIsland keeps it with an empty slot while nothing plays and in the editor. */
+:root[data-ultra] .app:not([data-role=device]){--island-top:4px;--island-size:48px;--app-pad:14px}
+:root[data-ultra] .app:not([data-role=device]):has(>.media-island,>.media-island-slot)>.workspace[data-view=standard]{
+ padding-block-start:max(0px,calc(var(--island-top) + var(--island-size) + 6px - var(--app-pad) - var(--card-gap,12px) / 2));
+}
+:root[data-ultra] .app:not([data-role=device]) .media-island{top:var(--island-top)}
+:root[data-ultra] .app:not([data-role=device]) .media-island .mi-pill{height:var(--island-size);min-height:44px;padding:4px 17px 4px 5px}
+:root[data-ultra] .app .media-island .mi-pill .mi-cover{width:38px;height:38px}
+/* The app's padding on small windows (styles/glass.css). */
+@media (max-width:900px){ :root[data-ultra] .app:not([data-role=device]){--app-pad:10px} }
+/* Low panels (800 × 480): the smallest row a finger still hits. */
+@media (max-height:520px){
+ :root[data-ultra] .app:not([data-role=device]){--island-top:1px;--island-size:44px}
+ :root[data-ultra] .app:not([data-role=device]) .media-island .mi-pill .mi-cover{width:34px;height:34px}
+}
+:root[data-ultra] .app .media-island .mi-bars{height:21px}
+:root[data-ultra] .app .media-island .mi-bars i{width:4px}
+@container deck-widget (min-width:226px) and (min-height:100px) and (max-height:149px){
+ :root[data-ultra] .app:not([data-role=device]) .grid-stack .widget .shortcut-grid.quick-shortcuts{
+   grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:5px;
+ }
+}
+/* Low tiles have the name beside the symbol, on a card of any size (Shortcuts.tsx decides): below it the name was cut off. */
+:root[data-ultra] .app:not([data-role=device]) .grid-stack .widget .shortcut-grid.quick-shortcuts[data-beside] .shortcut-button{
+  min-width:0;min-height:44px;flex-direction:row;gap:6px;padding:3px 4px;justify-content:center;
+  & svg{width:18px;height:18px}
+  & span{min-width:0;font-size:clamp(13px,calc(13px * var(--font-scale)),20px);color:var(--u-ink)}
+}

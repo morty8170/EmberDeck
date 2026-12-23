@@ -7,24 +7,26 @@ import { useDeckActions, useSnapshotOf } from "./DeckContext";
 import { Dialog } from "./dialogs";
 import { ChoiceChips } from "./dialogs/controls";
 import { OwnTimeButton } from "./OwnTimeButton";
+import { evenRow } from "./evenRow";
 import { useRadioGroup } from "./radioGroup";
 import { useElementSize, useStoredState } from "./featureHooks";
 import { locale, t } from "./i18n";
-import { lazyPart } from "./lazyPart";
+import { inCard, lazyPart } from "./lazyPart";
 import { MAX_RECENT, rememberOwn } from "./kitchenTimer";
 import { OWN_MAX_SLEEP_SECONDS } from "./ownLength";
 import { useControlStyle } from "./widgets/direct/controlStyle";
 
-/** What the sleep timer's normal controls need in a card on a device (the kitchen timer's value, extraWidgets.tsx
- * timerNormalSize); below it, and on a phone by default, its ring is a dial (lane L9t). */
-const sleepNormalSize = { width: 184, height: 51 } as const;
-/** The dial (widgets/TimerDirect.tsx): loaded only on a device that uses it, never on the panel. */
+/** What the sleep timer's normal controls need in a card on a device, where a person asks for them (the kitchen timer's
+ * are timerNormalSize, extraWidgets.tsx); its own view there fits every size (widgets/TimerDirect.tsx). */
+const sleepNormalSize = { width: 184, height: 51, asked: true } as const;
 /** The picker for an own length (OwnDuration.tsx): loaded when first opened. */
 const OwnDuration = lazyPart(() => import("./OwnDuration").then((m) => m.OwnDuration));
-const SleepDial = lazyPart(() => import("./widgets/TimerDirect").then((m) => m.SleepDial), { frame: () => null });
+/** The sleep timer of a phone or tablet: loaded only there, never on the panel. */
+const SleepTimerDirect = lazyPart(() => import("./widgets/TimerDirect").then((m) => m.SleepTimerDirect), inCard);
 
 const presets = [15, 30, 45, 60, 90] as const;
-const clock = (s: number) => {
+/** A length of time that runs: "4:05", from an hour on "1:04:05". */
+export const clock = (s: number) => {
   const total = Math.max(0, Math.round(s));
   const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), sec = total % 60;
   return h ? `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}` : `${m}:${String(sec).padStart(2, "0")}`;
@@ -86,8 +88,10 @@ export function SleepFade({ hint = false }: { hint?: boolean }) {
   return <div className="sleep-fade-field">
     <div className="sleep-fade" role="radiogroup" aria-label={t("Leiser werden")} title={note} onKeyDown={radios.onKeyDown}>
       <span className="sleep-fade-label" aria-hidden="true">{t("Leiser werden")}</span>
-      {FADE_CHOICES.map((seconds, index) => <button key={seconds} type="button" role="radio" aria-checked={seconds === shown} tabIndex={radios.tabIndex(index)}
-        onClick={() => setFade(seconds)}>{fadeText(seconds)}</button>)}
+      <div className="even-row" style={evenRow(FADE_CHOICES.map(fadeText))}>
+        {FADE_CHOICES.map((seconds, index) => <button key={seconds} type="button" role="radio" aria-checked={seconds === shown} tabIndex={radios.tabIndex(index)}
+          onClick={() => setFade(seconds)}>{fadeText(seconds)}</button>)}
+      </div>
     </div>
     {hint && <small className="sleep-fade-hint">{note}</small>}
   </div>;
@@ -165,8 +169,9 @@ export function SleepTimerPanel({ compact = false }: { compact?: boolean }) {
   </div>;
 }
 
-/** The timer widget in "sleep" mode. Very small cards show the time left (or one start button) and open the rest. */
-export function SleepTimerWidget() {
+/** The timer widget in "sleep" mode. Very small cards show the time left (or one start button) and open the rest. `name`: the
+ * card's own title, which a device writes into the timer. */
+export function SleepTimerWidget({ name }: { name?: string }) {
   const { run, toast } = useDeckActions();
   const left = useSleepLeft();
   const [fade] = useSleepFade();
@@ -176,7 +181,7 @@ export function SleepTimerWidget() {
   const [own, setOwn] = useState(false);
   const direct = useControlStyle("timer", root, sleepNormalSize) === "direct";
   // The same root element in every variant (one <div>), so the size above keeps following it.
-  if (direct) return <div ref={root} className="timer-direct"><SleepDial /></div>;
+  if (direct) return <div ref={root} className="timer-direct"><SleepTimerDirect name={name} /></div>;
   const tiny = size.height > 0 && (size.height < 150 || size.width < 200);
   // Below 160 px there is no room for two touch-sized buttons: one button that opens the choice.
   const single = size.width > 0 && size.width < 160;

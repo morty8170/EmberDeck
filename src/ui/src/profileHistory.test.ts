@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { commit, undo, type History } from "./profile";
-import { applyQuietly, startOver } from "./profileHistory";
+import { commit, redo, restartHistory, undo, type History } from "./profile";
+import { applyQuietly, startOver, takeOver } from "./profileHistory";
 
 type P = { widgets: string[]; since?: number };
 const check = (p: P) => p;
@@ -34,5 +34,17 @@ describe("undo history of the layout editor", () => {
     expect(startOver(h)).toEqual({ past: [], present: { widgets: ["a"] }, future: [] });
     const empty: History<P> = { past: [], present: { widgets: [] }, future: [] };
     expect(startOver(empty)).toBe(empty);
+  });
+  it("another whole profile is no step but a new beginning, also one that says the same; every step after it still tells", () => {
+    const h: History<P> = { past: [{ widgets: [] }], present: { widgets: ["a"] }, future: [{ widgets: ["b"] }] };
+    let now = takeOver(h, { widgets: ["a"] });
+    expect(now).toEqual({ past: [], present: { widgets: ["a"] }, future: [], taken: 1 });
+    const quiet = (p: P) => { p.since = 42; };
+    for (const next of [(s: History<P>) => commit(s, { widgets: ["c"] }), undo, redo, (s: History<P>) => applyQuietly(s, { ...s.present, since: 42 }, quiet, check), startOver, (s: History<P>) => commit(s, { widgets: [] }), restartHistory]) {
+      now = next(now);
+      expect(now.taken).toBe(1);
+    }
+    expect(now).toEqual({ past: [], present: { widgets: [] }, future: [], taken: 1 });
+    expect(takeOver(now, { widgets: ["d"] }).taken).toBe(2);
   });
 });

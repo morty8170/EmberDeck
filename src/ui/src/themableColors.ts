@@ -49,7 +49,17 @@ function declarationAt(css: string, index: number) {
   return [start, end] as const;
 }
 
-export function themableCss(css: string): string {
+// Palette inputs are applied on :root (shell/theme.ts). Keep the channel math in one inherited token per kind, evaluated
+// as part of the consuming relative colour. The palette inside a token is the one of the element that declares it, so an
+// element with a palette of its own (`--tc-…` set on it: class dark-island, standby/StandbySettings.tsx) declares the
+// tokens again; without that its colours would follow the document's palette.
+/** Where a palette is applied: the document root, and parts of the page with their own one. */
+export const paletteScopes = [":root", ".dark-island"];
+const channels = (kind: ColorKind) => themedExpression("#000", kind).slice("oklch(from #000 ".length, -1);
+export const channelTokens = (["neutral", "color", "shade"] as const)
+  .map((kind) => `--ed-${kind[0]}:${channels(kind)};`).join("");
+
+export function themableCss(css: string, compact = false): string {
   // Declarations that keep their colours: marked with /* keep-color */, and masks (they only use alpha).
   const kept: (readonly [number, number])[] = [];
   for (const m of css.matchAll(/\/\*\s*keep-color\s*\*\//g)) kept.push(declarationAt(css, m.index!));
@@ -66,7 +76,9 @@ export function themableCss(css: string): string {
     const color = lower === "white" ? { r: 255, g: 255, b: 255, a: 1 } : lower === "black" ? { r: 0, g: 0, b: 0, a: 1 }
       : lower.startsWith("#") ? parseHex(lower) : rgbFunction(lower);
     if (!color) { out += text; continue; }
-    out += themedExpression(lower.startsWith("#") ? lower : toHex(color), classify(color));
+    const literal = lower.startsWith("#") ? lower : toHex(color);
+    const kind = classify(color);
+    out += compact ? `oklch(from ${literal} var(--ed-${kind[0]}))` : themedExpression(literal, kind);
   }
   return out + css.slice(last);
 }
@@ -79,7 +91,8 @@ export function themableColorsPlugin() {
     transform(code: string, id: string) {
       // Theme decoration (themefx.css) sets its own colours per style and opts out with this marker.
       if (!/\.css(\?|$)/.test(id) || id.includes("node_modules") || code.startsWith("/* fixed-colors */")) return null;
-      return { code: themableCss(code), map: null };
+      const palette = /[/\\]styles[/\\]base\.css(?:\?|$)/.test(id) ? `${paletteScopes.join()}{${channelTokens}}\n` : "";
+      return { code: palette + themableCss(code, true), map: null };
     },
   };
 }

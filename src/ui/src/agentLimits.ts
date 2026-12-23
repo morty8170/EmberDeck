@@ -1,6 +1,65 @@
 // How current the account limits of an agent are, with one rule for the KI-Center and the limit widgets.
 import { locale, t } from "./i18n";
-import type { AgentSession, RateWindow, TokenBreakdown } from "./types";
+import type { AgentSession, AgentState, RateWindow, TokenBreakdown } from "./types";
+
+export function codexPlan(state: AgentState): string | undefined {
+  const raw = state.account?.planType || state.limits?.rateLimits?.planType;
+  if (!raw || raw === "unknown") return undefined;
+  return raw.slice(0, 1).toUpperCase() + raw.slice(1).replaceAll("_", " ");
+}
+
+/** The windows an agent's plan has. Plans change which ones they report: a primary window is not necessarily five hours, and
+ * Claude's highest plan has the week alone. `kind` says which column a window belongs to where several agents share them
+ * ("week" or a "short" one); a missing reading has none. */
+export function limitWindows(provider: "codex" | "claude", state: AgentState) {
+  const data = state.limits?.rateLimits;
+  const rows = [data?.primary, data?.secondary].map((window, index) => {
+    const duration = window?.windowDurationMins;
+    const key = index ? "secondary" : "primary";
+    if (duration === 10080 || (!duration && index === 1)) return { key, window, label: t("Woche"), kind: "week" as const };
+    if (duration === 300 || (!duration && provider === "claude")) return { key, window, label: t("5 Std."), kind: "short" as const };
+    if (duration && duration > 0) {
+      return { key, window, label: duration % 60 === 0 ? `${duration / 60} h` : `${duration} min`, kind: "short" as const };
+    }
+    return { key, window, label: t("Kurzzeit"), kind: "short" as const };
+  });
+  // Show only windows the service actually supplies (a known window without a value keeps its place). Missing data does
+  // not imply free or unlimited usage.
+  const reported = rows.filter(({ window }) => window && (Number.isFinite(window.usedPercent) || window.windowDurationMins));
+  return reported.length ? reported : [{ key: "missing", window: undefined, label: t("Nutzungslimits"), kind: undefined }];
+}
+
+/** Why an agent has no limits to show, in a word or two for its row, and Claude's longer reason where the PC knows one.
+ * Null as soon as one window is known, even without a value. */
+export function limitsMissing(provider: "codex" | "claude", state: AgentState): { text: string; detail: string | null } | null {
+  if (limitWindows(provider, state).some((row) => row.window)) return null;
+  const text = state.installed === false ? t("Nicht installiert")
+    : state.auth?.loggedIn === false ? t("Nicht angemeldet")
+      : state.status === "Nicht verbunden" ? t("Nicht verbunden") : t("Keine Daten");
+  return { text, detail: provider === "claude" ? claudeProbeStatus(state) : null };
+}
+
+/** The columns several agents' limits share, so the same window stands in the same place, and whether every agent names
+ * them alike (then a flat card names each once above the rings). */
+export function limitColumns(agents: { kind?: "short" | "week"; label: string }[][]) {
+  const rows = agents.flat();
+  const columns = (["short", "week"] as const).filter((kind) => rows.some((row) => row.kind === kind));
+  const names = columns.map((kind) => [...new Set(rows.filter((row) => row.kind === kind).map((row) => row.label))]);
+  return { columns, names: names.length && names.every((n) => n.length === 1) ? names.map((n) => n[0]) : null };
+}
+
+/** Why a desktop probe is unavailable or has not produced any data. Never offers a paid probe in a test copy. */
+export function claudeProbeStatus(state: AgentState) {
+  if (state.limitsBlocked === "testCopy") return t("Keine Limitabfragen in der Testkopie.");
+  if (state.limitsBlocked === "agentsOff") return t("KI-Agenten sind deaktiviert.");
+  if (state.installed === false) return t("Claude Code ist nicht installiert.");
+  if (state.auth?.loggedIn === false) return t("In Claude Code anmelden.");
+  if (state.limitsProbing) return t("Limits werden abgefragt …");
+  if (state.limitsProbeError === "timeout") return t("Claude hat nicht rechtzeitig geantwortet.");
+  if (state.limitsProbeError) return t("Die Limits ließen sich nicht abfragen.");
+  if (state.limitsProbeEmpty) return t("Claude hat keine Limitdaten geliefert.");
+  return null;
+}
 
 /** Age after which limits count as old, per provider. Codex: renewed with every agent check (once a minute while
  * shown) and pushed by Codex itself. Claude: the probe runs every 15 minutes at most (automatic only when switched on),
@@ -88,6 +147,33 @@ export function forecastText(forecast: LimitForecast | null): string | null {
     : forecast.kind === "tight" ? t("Knapp bis Reset")
       : t("Voll in {time}", { time: forecastDuration(forecast.fullInMs ?? 0) });
   return forecast.uncertain ? t("{text} (Prognose unsicher)", { text: base }) : base;
+}
+
+/** The window's reset time has passed: its old use no longer applies (Codex keeps its last numbers until it reports
+ * again, so "95 % · Reset 14:00" stayed after 14:00). Shown as reset instead of the old percentage. */
+export const resetPassed = (window: RateWindow | undefined) => !!window?.resetsAt && window.resetsAt * 1000 <= Date.now();
+/** A window the service names without saying how much of it is used. */
+export const valueKnown = (window: RateWindow | undefined) => !!window && Number.isFinite(window.usedPercent);
+
+/** What a window's gauge shows and says (the panel's rings and a device's own card): the use in percent (null: none is
+ * known), how high that is, when it starts again in short ("Fr 14:00"), the pace and where the use lands at the reset. */
+export interface GaugeWords { used: number | null; level: "" | "empty" | "high" | "critical"; when: string | null; expired: boolean; forecast: LimitForecast | null; pace: string | null; mark: number | null; name: string }
+export function gaugeWords(reported: RateWindow | undefined, label: string, at?: string): GaugeWords {
+  // A window whose reset has passed counts as no data ("Zurückgesetzt"), for both agents.
+  const expired = resetPassed(reported);
+  const window = expired || !valueKnown(reported) ? undefined : reported;
+  const used = window ? Math.max(0, Math.min(100, window.usedPercent)) : null;
+  const level = used === null ? "empty" : used >= 90 ? "critical" : used >= 70 ? "high" : "";
+  const reset = window?.resetsAt ? new Date(window.resetsAt * 1000) : null;
+  const today = reset && reset.toDateString() === new Date().toDateString();
+  const when = reset ? `${today ? "" : reset.toLocaleDateString(locale(), { weekday: "short" }).replace(".", "") + " "}${reset.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })}` : null;
+  // Pace forecast: a mark on the ring where the use lands at the reset; a short line only as a warning (tight or full),
+  // the full sentence is in the accessible name.
+  const forecast = limitForecast(window, at);
+  const pace = forecastText(forecast);
+  const mark = forecast && forecast.kind !== "full" && used !== null ? Math.max(used, Math.min(99, forecast.projected)) : null;
+  const name = `${label}: ${used === null ? (expired ? t("zurückgesetzt") : t("keine Daten")) : t("{percent} % genutzt", { percent: Math.round(used) })}${when ? t(", Reset {when}", { when }) : ""}${pace ? " · " + pace : ""}`;
+  return { used, level, when, expired, forecast, pace, mark, name };
 }
 
 /** Context use of a Codex thread: the latest model call without its reasoning output (what stays in the window), never

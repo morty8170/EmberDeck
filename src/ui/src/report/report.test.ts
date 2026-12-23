@@ -8,11 +8,10 @@ import { addBreadcrumb, breadcrumbLimit, clearBreadcrumbs, snapshot } from "./br
 import { errorKeyFor } from "./errorKey";
 import { guidePage } from "./guides";
 import { activeToasts, pushToast, type ToastItem } from "../toastQueue";
-import { searchItems } from "../search";
-import { settingIndex } from "../settingsSearch";
+import { searchSettings } from "../settingsSearch";
 import { en } from "../locales/en";
 import { enReport } from "../locales/en-report";
-import { setLanguage, t } from "../i18n";
+import { setLanguage } from "../i18n";
 
 beforeEach(() => clearBreadcrumbs());
 afterEach(() => setLanguage("de"));
@@ -114,7 +113,7 @@ describe("guides of a finding", () => {
 });
 
 describe("settings search", () => {
-  const hit = (query: string) => searchItems(settingIndex, query, (e) => `${t(e.label)} ${e.label} ${e.words ?? ""}`)[0];
+  const hit = (query: string) => searchSettings(query)[0];
   it("leads problem words to Problem melden", () => {
     for (const query of ["Problem melden", "Fehlerbericht", "Diagnose", "Bericht", "Log", "Absturz"])
       expect(hit(query)?.tab, query).toBe("report");

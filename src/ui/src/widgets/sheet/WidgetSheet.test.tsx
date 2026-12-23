@@ -58,6 +58,67 @@ describe("WidgetSheet", () => {
     expect(getByRole("button", "Schließen", dialog)).toBeTruthy();
   });
 
+  describe("with a field to type in", () => {
+    /** What an on-screen keyboard leaves of the page (iOS, Chrome for Android: the page itself keeps its height). */
+    const view = Object.assign(new EventTarget(), { height: 640, offsetTop: 0, scale: 1 });
+    const showView = (part: Partial<{ height: number; offsetTop: number; scale: number }>) => act(async () => { Object.assign(view, part); view.dispatchEvent(new Event("resize")); });
+    const backdrop = () => document.querySelector<HTMLElement>(".widget-sheet-backdrop")!;
+    const covered = () => ["--covered-top", "--covered-bottom"].map((name) => backdrop().style.getPropertyValue(name));
+    const before = window.innerHeight;
+    beforeEach(() => { Object.defineProperty(window, "innerHeight", { configurable: true, value: 640 }); Object.assign(view, { height: 640, offsetTop: 0, scale: 1 }); vi.stubGlobal("visualViewport", view); });
+    afterEach(() => { vi.unstubAllGlobals(); Object.defineProperty(window, "innerHeight", { configurable: true, value: before }); });
+    const open = () => render(<div className="app"><WidgetSheet title="Einkaufen" onClose={closed} foot={<form><input autoFocus aria-label="Neue Aufgabe" /></form>}><ul><li>Brot</li></ul></WidgetSheet></div>);
+
+    it("keeps the field below the part that scrolls, and the focus in it", async () => {
+      await open();
+      const dialog = getByRole("dialog", "Einkaufen"), foot = dialog.querySelector<HTMLElement>(".widget-sheet-foot")!;
+      expect(dialog.lastElementChild).toBe(foot);
+      expect(foot.contains(getByRole("textbox", "Neue Aufgabe"))).toBe(true);
+      expect(dialog.querySelector(".widget-sheet-body")!.contains(foot)).toBe(false);
+      expect(document.activeElement).toBe(getByRole("textbox", "Neue Aufgabe"));
+      expect(decl(".widget-sheet-foot", "flex")).toBe("none");
+    });
+
+    it("stays above the on-screen keyboard while somebody types", async () => {
+      await open();
+      expect(covered()).toEqual(["0px", "0px"]);
+      // The keyboard takes 300 px; iOS may have moved the visible part down, too.
+      await showView({ height: 340 });
+      expect(covered()).toEqual(["0px", "300px"]);
+      await showView({ height: 340, offsetTop: 120 });
+      expect(covered()).toEqual(["120px", "180px"]);
+      expect(backdrop().dataset.low).toBeUndefined();
+      // A phone held sideways: little is left, so the sheet's head gets low.
+      await showView({ height: 150, offsetTop: 0 });
+      expect(backdrop().dataset.low).toBe("");
+      await showView({ height: 640 });
+      expect(covered()).toEqual(["0px", "0px"]);
+      expect(backdrop().dataset.low).toBeUndefined();
+      expect(decl(".widget-sheet-backdrop", "inset")).toBe("var(--covered-top, 0px) 0 var(--covered-bottom, 0px)");
+    });
+
+    it("leaves messages room above its field and the keyboard", async () => {
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(58);
+      const kept = () => document.documentElement.style.getPropertyValue("--sheet-covers");
+      await open();
+      expect(kept()).toBe("58px");
+      await showView({ height: 340 });
+      expect(kept()).toBe("358px");
+      cleanup();
+      expect(kept()).toBe("");
+      expect(decl(":root:has(.widget-sheet-backdrop) .toast-stack:not(.timer-alarm-banner)", "bottom")).toContain("var(--sheet-covers, 0px)");
+    });
+
+    it("does not follow a page enlarged with two fingers, nor the browser's own bars", async () => {
+      await open();
+      await showView({ height: 320, offsetTop: 100, scale: 2 });
+      expect(covered()).toEqual(["0px", "0px"]);
+      (document.activeElement as HTMLElement).blur();
+      await showView({ height: 580, offsetTop: 0, scale: 1 });
+      expect(covered()).toEqual(["0px", "0px"]);
+    });
+  });
+
   it("closes with Escape and gives the focus back to the button that opened it", async () => {
     const { plus, sheet } = await openSheet();
     await key("Escape");

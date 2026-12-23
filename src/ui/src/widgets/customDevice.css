@@ -1,0 +1,163 @@
+/* A built widget on a phone or tablet (CustomDevice.tsx). Places and sizes come from customArrange.ts as inline sizes and
+   --font, --label, --mark …, so nothing here asks for a card's size except its margins. Values stand on the card itself;
+   only what can be pressed has a surface, the one of the other tiles (remote/deviceTiles.css). Loaded on the phone page
+   only. */
+:root[data-device][data-ultra] .app[data-role=device] {
+  & .grid-stack .grid-stack-item[data-widget-kind] .widget-body:has(> .cw-device) {padding:0}
+  & .widget:has(.cw-device:not([data-named])) > .widget-title-bar {display:none}
+  & .cw-device {
+    --cwd-pad:clamp(7px,5cqmin,18px);--cwd-round:min(var(--card-radius),calc(var(--edge,48px)*.3));
+    position:relative;box-sizing:border-box;width:100%;height:100%;min-height:0;padding:var(--cwd-pad);display:flex;flex-direction:column;justify-content:center;color:var(--u-ink);
+    &[data-named] {padding-top:0}
+    &[data-tiles] {padding:clamp(3px,3cqmin,8px)}
+    /* "+N" as a narrow column beside the rows. */
+    &[data-slim] {display:grid;grid-template:repeat(var(--rows),auto)/minmax(0,1fr) var(--slim);place-content:center stretch;& > .cwd-more {grid-area:1/2/-1/-1}}
+  }
+  & .cwd-row {flex:none;display:flex;justify-content:center;margin-right:var(--aside,0)}
+  & .cwd-cell {
+    position:relative;flex:none;box-sizing:border-box;min-width:0;min-height:0;margin:0;padding:var(--over,0) 0 var(--below,0);border:0;background:none;color:inherit;font:inherit;text-align:center;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+  }
+  /* Texts: a label, the value with its unit, and a longer text of several lines. Letters below the line (g, p) reach into
+     the padding, else the box that ends a long text would cut them. */
+  & :is(.cwd-label,.cwd-value[data-words],.cwd-name,.cwd-part,.cwd-state) {margin-block:-.1em;padding-block:.1em}
+  & .cwd-label {
+    flex:none;max-width:100%;margin-bottom:calc(var(--amid,0px) - .1em);overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--label-lines);
+    font-size:var(--label);line-height:1.25;color:var(--u-dim);text-wrap:balance;
+  }
+  & .cwd-value {
+    flex:none;max-width:100%;font-size:var(--font);font-weight:640;line-height:1.12;letter-spacing:-.01em;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--tone,inherit);
+    & > small {margin-left:.16em;font-size:var(--unit);font-weight:500;letter-spacing:0;color:var(--u-dim)}
+    & > small[data-sign] {margin-left:0}
+    &[data-under] > small {display:block;margin:0;line-height:1.15}
+    &[data-words] {overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--lines);line-height:1.25;white-space:normal;text-wrap:balance}
+  }
+  & .cwd-part {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  & :is(.cwd-label,.cwd-value[data-words],.cwd-name):has(> .cwd-part) {display:block}
+  & [data-away] > .cwd-value {color:var(--u-dim)}
+  & .cwd-cell[data-story] > .cwd-value {font-weight:480;letter-spacing:0}
+  & .cwd-cell[data-story=""][data-look=stack] {align-items:stretch;text-align:start;& > .cwd-value {text-wrap:wrap}}
+  /* Signs: the ring around its number, the bar, the line of the last values. */
+  & .cwd-dial {
+    position:relative;flex:none;width:var(--mark);height:var(--mark);
+    & > svg {display:block;width:100%;height:100%;fill:none;stroke-width:8;stroke:var(--u-edge)}
+    & .cwd-fill {stroke:var(--tone,var(--accent));stroke-linecap:round;transition:stroke-dasharray .4s ease}
+    & > .cwd-value {position:absolute;inset:12%;max-width:none;display:flex;align-items:baseline;justify-content:center;align-content:center;flex-wrap:wrap}
+    & > .cwd-value[data-under] > small {width:100%}
+    & + .cwd-label {margin-top:calc(clamp(2px,2cqh,6px) - .1em)}
+  }
+  & .cwd-bar {
+    flex:none;width:100%;height:var(--mark);margin-top:min(var(--mark)*.9,1.5px + (var(--mark) - 4px)*1.35);border-radius:99px;background:var(--u-edge);overflow:hidden;
+    & > i {display:block;height:100%;border-radius:inherit;background:var(--tone,var(--accent));transition:width .4s ease}
+  }
+  & .cwd-plot {
+    order:1;flex:1 1 0;width:100%;min-height:0;margin-top:6px;border-bottom:1px solid var(--u-edge);
+    & > svg {display:block;width:100%;height:100%}
+    & polygon {fill:color-mix(in srgb,var(--tone,var(--accent)) 20%,transparent)}
+    & polyline {fill:none;stroke:var(--tone,var(--accent));stroke-width:1.6;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+  }
+  & .cwd-cell > img {
+    position:relative;flex:none;max-width:100%;max-height:100%;border-radius:var(--cwd-round);
+    &[data-fills] {width:100%;height:100%;object-fit:cover}
+    &.cwd-behind {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;scale:1.2;filter:blur(16px);opacity:.5}
+  }
+  & .cwd-cell:has(> .cwd-behind) {overflow:hidden;border-radius:var(--cwd-round);& > img:not(.cwd-behind) {border-radius:0}}
+  & .cw-device[data-alone=image] {padding:0;--cwd-round:calc(var(--card-radius) - 1px)}
+  /* A line: the label at the left, the value at the right, a hair between two of them. */
+  & .cwd-cell[data-look=line]:not(.cwd-tile) {
+    flex-flow:row wrap;align-content:center;column-gap:10px;text-align:start;
+    & > .cwd-label {flex:1 1 0;max-width:none;text-wrap:wrap}
+    & > .cwd-value:first-child {flex:1 1 0}
+    & > .cwd-dial + .cwd-label {margin-block:-.1em}
+    & > .cwd-bar {margin-top:4px}
+    &:has(> .cwd-plot) > .cwd-label {flex:0 1 auto}
+    & > .cwd-plot {order:0;flex:1 1 0;height:70%;margin:0}
+  }
+  /* On a card that is one button: a name, a switch's with a dot that says on or off. */
+  & .cwd-cell[data-name]:not(.cwd-tile) {
+    flex-flow:row;column-gap:7px;
+    & > .cwd-value {flex:0 1 auto;min-width:0}
+    & > .cwd-dot {flex:none;width:8px;height:8px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--u-dim);&[data-on] {background:var(--tone,var(--accent));box-shadow:none}}
+    &[data-look=line] > .cwd-value {flex:1 1 0}
+  }
+  & [data-alone=ring] .cwd-cell[data-look=line] {justify-content:center;& > .cwd-label {flex:0 1 auto}}
+  & .cwd-row:has(> [data-look=line]:only-child:not(.cwd-tile)) + .cwd-row > [data-look=line]:only-child:not(.cwd-tile)::before {
+    content:"";position:absolute;inset:-1px 0 auto;border-top:1px solid var(--u-edge);
+  }
+  /* What can be pressed: buttons, switches and values with an action. */
+  & .cwd-tile {
+    padding:var(--over,0) var(--pad,6px) var(--below,0);border:1px solid var(--u-edge);border-radius:var(--cwd-round);background:var(--u-tile,var(--u-well));cursor:pointer;
+    &[data-type=button] {border-color:color-mix(in srgb,var(--tone,var(--u-edge)) 45%,var(--u-edge))}
+    &[aria-checked=true] {background:color-mix(in srgb,var(--u-base),var(--tone,var(--accent)) 23%);border-color:var(--tone,var(--accent))}
+    &[data-look=stack] {gap:var(--space)}
+    &:is([data-type=button],[data-type=toggle])[data-look=line] {flex-direction:row;gap:var(--space);text-align:start;& > .cwd-names {align-items:flex-start}}
+    &[data-type=button][data-look=line] > .cwd-names {flex:0 1 var(--wide)}
+    &[data-type=toggle][data-look=line] {flex-direction:row-reverse;justify-content:space-between}
+    &[data-away] {& > .cwd-switch {opacity:.45}&:not(:has(> .cwd-switch,.cwd-state)) .cwd-name {color:var(--u-dim)}}
+    &:active {background:color-mix(in srgb,var(--tone,var(--accent)) 24%,var(--u-tile,var(--u-well)))}
+    &:focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
+  }
+  /* Beside switches a button stands like them: its name at the left, its symbol at the right. */
+  & .cw-device:has([data-type=toggle].cwd-tile) .cwd-tile[data-type=button][data-look=line] {flex-direction:row-reverse;justify-content:space-between;& > .cwd-names {flex:0 1 auto}}
+  /* On a tile hardly higher than a finger the state stands beside the sign. */
+  & .cwd-tile[data-low] {
+    display:grid;grid-template:"i s" auto "n n" auto/auto auto;place-content:center;place-items:center;gap:var(--space) 5px;
+    & > .cwd-names {display:contents}
+    & .cwd-name {grid-area:n;min-height:var(--tall)}
+    & .cwd-state {grid-area:s}
+    &:not(:has(.cwd-state)) > :first-child,&:not(:has(> i,> svg)) .cwd-state {grid-column:1/-1}
+  }
+  & .cw-device:not(:has(.cwd-switch,.cwd-sign)) .cwd-tile[data-low] {grid-template:"n" auto "s" auto/auto}
+  /* A button or switch alone: the card is the button (as in soloTile.css), without a frame in its frame. So is one value
+     with an action, its number stays in the card's margins. */
+  & .cw-device:is([data-alone=button],[data-alone=toggle]):not([data-named]) {
+    padding:0;--cwd-round:calc(var(--card-radius) - 1px);
+    & .cwd-tile {
+      border:0;background:none;
+      &[aria-checked=true] {background:color-mix(in srgb,var(--tone,var(--accent)) 26%,transparent)}
+      &:active {background:color-mix(in srgb,var(--tone,var(--accent)) 16%,var(--u-well))}
+    }
+  }
+  & .cw-device[data-alone=value]:not([data-named]) .cwd-tile {
+    position:static;border-color:transparent;background:none;
+    &::after {content:"";position:absolute;inset:0;border-radius:calc(var(--card-radius) - 1px)}
+    &:active::after {background:color-mix(in srgb,var(--tone,var(--accent)) 12%,transparent)}
+  }
+  & .cwd-names {flex:0 1 auto;min-width:0;max-width:100%;display:flex;flex-direction:column;align-items:center}
+  & .cwd-tile[data-look=stack] > .cwd-names {min-height:var(--tall)}
+  & .cwd-name {
+    max-width:100%;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--lines);
+    font-size:var(--font);font-weight:620;line-height:1.25;letter-spacing:-.01em;text-wrap:balance;
+  }
+  & .cwd-state {max-width:100%;font-size:var(--state);font-weight:480;line-height:1.25;white-space:nowrap;color:var(--u-dim);font-variant-numeric:tabular-nums}
+  & .cwd-sign {flex:none;width:var(--mark);height:var(--mark);stroke-width:1.7;color:var(--tone,var(--u-ink))}
+  & .cwd-switch {
+    flex:none;width:calc(var(--mark)*1.75);height:var(--mark);padding:calc(var(--mark)*.1);box-sizing:border-box;border-radius:99px;background:color-mix(in srgb,var(--u-ink) 22%,transparent);transition:background .2s;
+    &::before {content:"";display:block;height:100%;aspect-ratio:1;border-radius:50%;background:#fff;transition:translate .2s}
+  }
+  & [aria-checked=true] > .cwd-switch {background:var(--tone,var(--accent));&::before {translate:calc(var(--mark)*.75) 0}}
+  /* "+N" as the last tile, and the card as one button for all of its blocks. */
+  & .cwd-more > .plus-chip {width:100%;height:100%;min-width:0;min-height:0;display:grid;place-items:center;padding:0;border:1px solid var(--u-edge);border-radius:var(--cwd-round);background:var(--u-tile,var(--u-well));color:var(--u-ink);font-size:max(15px,var(--font,15px))}
+  & .cwd-row:has(+ .cwd-open) {margin-bottom:var(--foot,0)}
+  & .cwd-open {
+    position:absolute;inset:0;border:0;border-radius:var(--card-radius);background:none;color:var(--accent);
+    & > span {position:absolute;right:calc(var(--cwd-pad) + 2px);bottom:calc(var(--cwd-pad)*.7);font-size:max(12px,calc(12px*var(--card-text)));line-height:1.2;font-weight:650}
+    &:active {background:color-mix(in srgb,var(--accent) 12%,transparent)}
+    &:focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
+  }
+  & [data-aside] > .cwd-open > span {top:50%;bottom:auto;translate:0 -50%}
+  /* The sheet: every block whole, one below the other. */
+  & .cwd-sheet {
+    --font:max(15px,calc(17px*var(--font-scale)));--unit:max(12px,calc(13px*var(--font-scale)));--label:max(14px,calc(15px*var(--font-scale)));--state:max(12px,calc(13px*var(--font-scale)));
+    --lines:99;--label-lines:99;--mark:28px;--space:12px;--wide:100%;--cwd-round:14px;--u-tile:var(--u-well);
+    display:grid;gap:8px;color:var(--u-ink);
+    & > .cwd-cell {width:100%;min-height:48px}
+    & > .cwd-tile {min-height:56px;padding:8px 14px}
+    & > [data-story]:not(.cwd-tile) {gap:2px;& > .cwd-value {line-height:1.4;overflow-wrap:anywhere;hyphens:auto}}
+    & .cwd-sign {--mark:22px}
+    & .cwd-dial {--mark:52px;& > .cwd-value {--font:15px;--unit:12px}}
+    & .cwd-bar {height:7px;margin:0 0 6px}
+    & [data-look=line] > .cwd-plot {order:1;flex:1 0 100%;height:72px}
+    & img {width:auto;max-width:100%;height:auto;max-height:46vh}
+  }
+}

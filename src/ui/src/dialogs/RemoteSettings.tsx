@@ -1,26 +1,34 @@
 // Phones and tablets as an EmberDeck screen in the settings (decisions A4): at the top of Einstellungen → Anzeige &
 // Geräte the switch "EmberDeck zeigen auf" (second screen, phone & tablet, or both; takes effect at once), and the area
-// Einstellungen → Handy & Tablet with the switch, the status and its reason, the address, pairing, the paired devices,
-// the "Standardrechte für neue Geräte" (what the pairing dialog on the PC ticks first; remote.defaults), the firewall
-// rule, "Per USB (Android)" (RemoteUsb.tsx) and port and network adapter under "Erweitert". The host keeps all of it
-// (remote.json and remote-devices.bin, never the profile); every remote.* command answers with the status after the
-// change, and the "remote" event brings changes made elsewhere (devices/useRemoteStatus.ts). Pairing and the device
-// centre open through their window events (devices/openDeviceCenter.ts).
+// Einstellungen → Handy & Tablet: on or off with what is true now, the one way into "Handy & Tablet" itself, the paired
+// devices as cards (RemoteDeviceCards.tsx) and, folded away with their state, the parts that are rarely needed – the
+// rights new devices start with (remote.defaults), "Per USB (Android)" (RemoteUsb.tsx), "Unterwegs (über Tailscale)"
+// (RemoteAccessSettings.tsx), address and encryption, the firewall rule, port and network adapter. The host keeps all of
+// it (remote.json and remote-devices.bin, never the profile); every remote.* command answers with the status after the
+// change, and the "remote" event brings changes made elsewhere (devices/useRemoteStatus.ts). What belongs to one device
+// is set in "Handy & Tablet" and opened there at its place (devices/studio/openAt.ts).
+import "../design/firewall.css";
+import "../design/remoteSettings.css";
+import "../locales/en-pair35";
 import "../locales/en-remote-pc";
+import "../locales/en-settings35";
 import "../locales/en-vpn34";
-import { useEffect, useId, useState } from "react";
-import { LayoutGrid, QrCode, ShieldCheck, ShieldOff, Smartphone, Tablet, TabletSmartphone, Trash2, Wifi } from "lucide-react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { BrickWallShield, Cable, ChevronDown, Earth, EyeOff, LockOpen, Network, QrCode, ShieldCheck, ShieldOff, TabletSmartphone, Wifi, type LucideIcon } from "lucide-react";
 import { RemoteAccessSettings } from "./RemoteAccessSettings";
 import { useDeckActions } from "../DeckContext";
 import type { DeviceDefaults, RemoteDeviceInfo, RemoteStatus, RemoteUsageName } from "../commands";
 import { openDeviceCenter, openPairing } from "../devices/openDeviceCenter";
-import { RightsList, rightsSummary, ScopesList, type RightsChange } from "../devices/RightsPart";
-import { canPair, notListeningReason, remoteStatusLine } from "../devices/statusLine";
+import { RightsChoice, rightsSummary, type RightsChange } from "../devices/RightsPart";
+import { canPair, firewallHint, notListeningReason, remoteStatusLine, switchedOff } from "../devices/statusLine";
 import { useRemoteStatus } from "../devices/useRemoteStatus";
 import { ConfirmDialog } from "../ConfirmDialog";
-import { locale, msg, t } from "../i18n";
+import { evenRow } from "../evenRow";
+import { msg, t } from "../i18n";
 import { ChoiceList, Toggle } from "./controls";
+import { OpenRights, RemoteDeviceCards } from "./RemoteDeviceCards";
 import { RemoteUsb } from "./RemoteUsb";
+import { openAround } from "./searchHit";
 import { TroubleshootButton } from "./TroubleshootButton";
 
 type Remote = ReturnType<typeof useRemoteStatus>;
@@ -28,14 +36,14 @@ type Remote = ReturnType<typeof useRemoteStatus>;
 /** The three ways to use EmberDeck: what each does (shown with the choice) and what happened (said after the switch). */
 const usageChoices: { value: RemoteUsageName; label: string; detail: string; done: string }[] = [
   { value: "panel", label: msg("Zweiter Bildschirm"),
-    detail: msg("EmberDeck läuft auf dem Monitor oder Touch-Panel neben dem PC. Handy und Tablet sind aus; gekoppelte Geräte bleiben gespeichert."),
+    detail: msg("PC-Display nutzen. Gekoppelte Geräte bleiben gespeichert und pausieren."),
     done: msg("Zweiter Bildschirm eingestellt. Gekoppelte Geräte sind pausiert und bleiben gespeichert.") },
   { value: "devices", label: msg("Handy & Tablet"),
-    detail: msg("Der lokale Server startet, das PC-Fenster wird zur Gerätezentrale. Kein zweiter Monitor nötig."),
-    done: msg("Handy & Tablet eingestellt. Der Server startet, das PC-Fenster wird zur Gerätezentrale.") },
+    detail: msg("Dein Dashboard auf Handy und Tablet. Das PC-Fenster zeigt dann „Handy & Tablet“."),
+    done: msg("Handy & Tablet eingestellt. Geräte können sich gleich verbinden, das PC-Fenster zeigt jetzt „Handy & Tablet“.") },
   { value: "both", label: msg("Beides"),
-    detail: msg("Das Panel bleibt wie bisher, zusätzlich startet der lokale Server für Handy und Tablet. Die Gerätezentrale öffnet sich als Dialog."),
-    done: msg("Beides eingestellt. Das Panel bleibt, zusätzlich startet der Server für Handy und Tablet.") },
+    detail: msg("Dashboard am PC und auf deinen Geräten. „Handy & Tablet“ öffnet sich über dem Dashboard."),
+    done: msg("Beides eingestellt. Das Dashboard am PC bleibt, Handy und Tablet können sich gleich verbinden.") },
 ];
 
 /** The actions of both places; each takes the status the host answers with. `declined`: the last "Freigeben" came back
@@ -90,11 +98,10 @@ function ReadFailed({ remote, label }: { remote: Remote; label?: string }) {
 }
 
 /** Why pairing is not possible yet, next to the disabled button (null while it is possible). The reasons and the status
- * line come from devices/statusLine.ts (shared with the device centre). */
+ * line come from devices/statusLine.ts (shared with the device centre). Switched off is none: the pairing says so and
+ * switches it on there, and the dashboard on the PC stays (devices/pair/turnOn.tsx). */
 function pairBlock(s: RemoteStatus): string | null {
-  if (canPair(s)) return null;
-  if (s.usage === "panel") return t("Erst „Handy & Tablet“ als Nutzungsart wählen.");
-  if (!s.enabled || s.reason === "off") return t("Erst Handy & Tablet einschalten.");
+  if (canPair(s) || switchedOff(s)) return null;
   if (s.reason === "noFirewallRule") return t("Erst die Firewall freigeben.");
   return notListeningReason(s) ?? t("Erst muss der Server bereit sein.");
 }
@@ -115,17 +122,17 @@ function UacDeclinedHint({ status, actions, button }: { status: RemoteStatus; ac
 }
 
 /** What stands in the way, each with what helps: a public or company network, a profile Windows does not name, a
- * missing firewall rule (where no other button for it is near) or a declined prompt for it, a changed address. Nothing
- * while EmberDeck shows on the panel only. */
-function RemoteHints({ status, actions, firewall = false }: { status: RemoteStatus; actions: Actions; firewall?: boolean }) {
+ * missing firewall rule or a declined prompt for it, a changed address. `alone`: on a page without its own "Freigeben" and
+ * "Gerät koppeln" (Anzeige & Geräte) the hints bring them. Nothing while EmberDeck shows on the panel only. */
+function RemoteHints({ status, actions, alone = false }: { status: RemoteStatus; actions: Actions; alone?: boolean }) {
   if (status.usage === "panel") return null;
   const domain = !status.listening && status.category === "domain";
   const isPublic = !status.listening && status.category === "public";
   // The host says "publicProfile" also when Windows names no profile: that one gets its own words, never "Öffentlich".
   const unknownProfile = !status.listening && status.reason === "publicProfile" && status.category !== "public" && status.category !== "domain";
-  const declined = firewall && uacDeclined(status, actions);
+  const declined = alone && uacDeclined(status, actions);
   return <>
-    {firewall && <UacDeclinedHint status={status} actions={actions} button />}
+    {alone && <UacDeclinedHint status={status} actions={actions} button />}
     {unknownProfile && <div className="info-box remote-hint" role="note">
       <strong>{t("Windows nennt kein Netzwerkprofil")}</strong>
       <p>{t("EmberDeck öffnet einen Zugang nur in einem Netzwerk, das Windows als „Privat“ führt. Windows hat für dieses Netzwerk noch kein Profil genannt, etwa weil es das Netzwerk noch erkennt. Kurz warten oder das Profil in Windows unter „Eigenschaften“ des Netzwerks auf „Privat“ stellen.")}</p>
@@ -140,20 +147,20 @@ function RemoteHints({ status, actions, firewall = false }: { status: RemoteStat
       <strong>{t("Firmennetz (Domäne)")}</strong>
       <p>{t("In Firmennetzen öffnet EmberDeck keinen Zugang. Handy und Tablet funktionieren nur im eigenen Heimnetz.")}</p>
     </div>}
-    {firewall && !declined && status.firewall === "missing" && <div className="info-box remote-hint" role="note">
+    {alone && !declined && status.firewall === "missing" && <div data-firewall-missing className="info-box remote-hint" role="note">
       <strong>{t("Firewall-Freigabe fehlt")}</strong>
-      <p>{t("Ohne sie erreicht kein Gerät den PC. Windows fragt einmal nach Administratorrechten; die Freigabe gilt nur für private Netzwerke im eigenen Subnetz.")}</p>
+      <p>{firewallHint(status, true)}</p>
       <button className="secondary-button" onClick={() => void actions.firewall("add")}><ShieldCheck size={16} aria-hidden="true" />{t("Freigeben")}</button>
     </div>}
     {!status.listening && status.reason === "addressChanged" && <div className="info-box remote-hint" role="note">
       <strong>{t("Adresse geändert")}</strong>
-      <p>{t("Der Server startet von selbst wieder, sobald eine private Adresse da ist. Gekoppelte Geräte suchen den PC dann noch unter der alten Adresse und müssen neu gekoppelt werden; dauerhaft hilft eine feste Adresse für den PC im Router.")}</p>
+      <p>{t("Der Server startet von selbst wieder, sobald eine private Adresse da ist. Ist es eine neue, koppelst du iPhone und iPad neu und steckst ein Android-Handy einmal per USB an. Dauerhaft hilft eine feste Adresse für den PC im Router.")}</p>
     </div>}
     {/* Back on another address (ruling R21): the same hint as in the device centre, until the next pairing. */}
     {status.listening && status.addressChangedAt && <div className="info-box remote-hint" role="note">
       <strong>{t("Adresse geändert")}</strong>
-      <p>{t("Die Adresse des PCs hat sich geändert. Gekoppelte Geräte finden den PC erst wieder, wenn sie neu gekoppelt werden oder den neuen QR-Code scannen.")}</p>
-      <button className="secondary-button" onClick={openPairing}><QrCode size={16} aria-hidden="true" />{t("Gerät koppeln")}</button>
+      <p>{t("Die Adresse des PCs hat sich geändert. iPhone und iPad koppelst du neu. Ein Android-Handy einmal per USB anstecken, dann kennt die App die neue Adresse.")}</p>
+      {alone && <button className="secondary-button" onClick={openPairing}><QrCode size={16} aria-hidden="true" />{t("Gerät koppeln")}</button>}
     </div>}
   </>;
 }
@@ -166,37 +173,37 @@ export function RemoteUsageSettings({ remote, onOpenRemote }: { remote: Remote; 
   if (!status) return <ReadFailed remote={remote} label={t("EmberDeck zeigen auf")} />;
   return <>
     <UsageChoice status={status} actions={actions} />
-    <RemoteHints status={status} actions={actions} firewall />
+    <RemoteHints status={status} actions={actions} alone />
     {status.usage !== "panel" && <button className="secondary-button" onClick={onOpenRemote}>
       <TabletSmartphone size={16} aria-hidden="true" />{t("Handy & Tablet einrichten")}</button>}
   </>;
 }
 
-/** One paired device: name, kind, connection and rights; removing asks first (in the area). */
-function DeviceRow({ device, paused, onRemove }: { device: RemoteDeviceInfo; paused: boolean; onRemove: () => void }) {
-  const seen = new Date(device.lastSeen);
-  const state = paused ? t("pausiert")
-    : device.connected ? t("verbunden")
-    : Number.isNaN(seen.getTime()) ? t("getrennt")
-    : t("getrennt · zuletzt gesehen {time}", { time: seen.toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) });
-  const Icon = device.form === "tablet" ? Tablet : Smartphone;
-  return <li className="remote-device">
-    <span className={`remote-device-icon ${device.connected && !paused ? "connected" : ""}`} aria-hidden="true"><Icon size={22} /></span>
-    <span className="remote-device-text">
-      <strong>{device.name}</strong>
-      <small>{[device.form === "tablet" ? t("Tablet") : t("Handy"), state, rightsSummary(device)].join(" · ")}</small>
-    </span>
-    <button className="icon-button" aria-label={t("{name} entfernen", { name: device.name })} onClick={onRemove}><Trash2 size={18} aria-hidden="true" /></button>
-  </li>;
+/** A part that is rarely needed, closed: what it is for and how it stands right now. It opens by itself when something
+ * has to be done in it (`when`), but never closes under a finger: switching Tailscale off or unplugging the phone leaves
+ * it open. */
+function Group({ icon: Symbol, title, about, state, when = false, missing = false, className = "", children }: {
+  icon: LucideIcon; title: string; about: string; state: string; when?: boolean; missing?: boolean; className?: string; children: ReactNode;
+}) {
+  const [open, setOpen] = useState(when);
+  useEffect(() => { if (when) setOpen(true); }, [when]);
+  return <details className={`pref-service remote-fold ${className}`} data-firewall-missing={missing || undefined} open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+    <summary>
+      <span className="service-icon" aria-hidden="true"><Symbol size={21} /></span>
+      <span><strong>{title}</strong>{" "}<small>{about}</small></span>{" "}
+      <small className="remote-fold-state">{state}</small>
+      <ChevronDown size={20} aria-hidden="true" />
+    </summary>
+    <div className="pref-service-inner">{children}</div>
+  </details>;
 }
 
-/** "Standardrechte für neue Geräte": the same list as a device's "Rechte" in the device centre (devices/RightsPart.tsx),
- * for what the pairing dialog on the PC ticks first. Read once from the host, each change saved there as a whole
+/** "Standardrechte für neue Geräte": the same choice as a device's "Rechte" in "Handy & Tablet" (devices/RightsPart.tsx),
+ * for what the pairing window on the PC suggests. Read once from the host, each change saved there as a whole
  * (remote.defaults set; the host keeps it normalized) – never sent to a paired device. Nothing while it is not read. */
-function DefaultsSection() {
+function DefaultsGroup({ paired }: { paired: boolean }) {
   const { run } = useDeckActions();
   const [defaults, setDefaults] = useState<DeviceDefaults | null>(null);
-  const headingId = useId();
   useEffect(() => {
     let live = true;
     void run("remote.defaults", {}).then((read) => { if (live && read) setDefaults(read); });
@@ -213,20 +220,16 @@ function DefaultsSection() {
     // the change as if it were saved (review M2).
     setDefaults((await run("remote.defaults", {})) ?? before);
   };
-  return <section className="remote-defaults" aria-labelledby={headingId}>
-    <h3 id={headingId}>{t("Standardrechte für neue Geräte")}</h3>
-    <p className="muted">{t("Das Kopplungsfenster am PC hakt diese Rechte vor; dort lässt sich vor dem Zulassen noch etwas abwählen. Gekoppelte Geräte änderst du unter Geräte & Layouts → Gerät → Rechte.")}</p>
-    <RightsList rights={defaults} title={t("Was darf ein neues Gerät?")} onChange={(change) => void save(change)} />
-    <ScopesList scopes={defaults.scopes} onChange={(scopes) => void save({ scopes })} />
-  </section>;
+  return <Group icon={ShieldCheck} title={t("Standardrechte für neue Geräte")} className="remote-defaults" about={t("Damit startet jedes Gerät, das du koppelst.")} state={rightsSummary(defaults)}>
+    <RightsChoice rights={defaults} label={t("Was darf ein neues Gerät?")} onChange={(change) => void save(change)} />
+    <p className="muted">{t("Das Kopplungsfenster am PC schlägt diese Rechte vor; vor dem Zulassen kannst du sie dort noch ändern. Gekoppelte Geräte änderst du unter Handy & Tablet → Gerät → Einstellungen → Rechte.")}</p>
+    {paired && <OpenRights />}
+  </Group>;
 }
 
 /** Port and network adapter (folded away: rarely needed). Opens by itself when the port is the reason. */
 function Advanced({ status, actions }: { status: RemoteStatus; actions: Actions }) {
   const { toast } = useDeckActions();
-  const portReason = status.reason === "portInUse" || status.reason === "portReserved";
-  const [open, setOpen] = useState(portReason);
-  useEffect(() => { if (portReason) setOpen(true); }, [portReason]);
   const [port, setPort] = useState(String(status.port));
   useEffect(() => setPort(String(status.port)), [status.port]);
   const [invalid, setInvalid] = useState(false);
@@ -242,8 +245,8 @@ function Advanced({ status, actions }: { status: RemoteStatus; actions: Actions 
   const interfaces = status.interfaces ?? [];
   const inUse = status.listening ? interfaces.find((i) => i.address === status.address) : undefined;
   const choose = async (interfaceId: string | null) => { if (await actions.configure({ interfaceId })) toast(t("Netzwerkadapter übernommen.")); };
-  return <details className="mode-more remote-advanced" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-    <summary>{t("Erweitert: Port und Netzwerkadapter")}</summary>
+  return <Group icon={Network} title={t("Erweitert: Port und Netzwerkadapter")} className="remote-advanced" about={t("Nur nötig, wenn der Port belegt ist oder der PC mehrere Netze hat.")}
+    state={t("Port {port}", { port: status.port })} when={status.reason === "portInUse" || status.reason === "portReserved"}>
     <div className="remote-port">
       <label className="field">{t("Port")}
         <input type="text" inputMode="numeric" autoComplete="off" maxLength={5} value={port} aria-invalid={invalid || undefined} aria-describedby={noteId}
@@ -257,13 +260,35 @@ function Advanced({ status, actions }: { status: RemoteStatus; actions: Actions 
       <span className="field-label">{t("Netzwerkadapter")}</span>
       <p className="muted">{inUse ? t("Zurzeit: {name} ({address}).", { name: inUse.name, address: inUse.address })
         : interfaces.length ? t("Zurzeit benutzt der Server keinen Adapter.") : t("Kein Netzwerkadapter mit privater Adresse gefunden.")}</p>
-      {interfaces.length > 0 && <div className="remote-adapters">
+      {interfaces.length > 0 && <div className="remote-adapters even-row" style={evenRow([t("Automatisch wählen"), ...interfaces.map((i) => t("{name} verwenden", { name: i.name }))])}>
         <button className="secondary-button" onClick={() => void choose(null)}>{t("Automatisch wählen")}</button>
         {interfaces.map((i) => <button key={i.id} className="secondary-button" disabled={inUse?.id === i.id} onClick={() => void choose(i.id)}>
           {t("{name} verwenden", { name: i.name })}{" "}<small>{i.address}</small></button>)}
       </div>}
     </div>
-  </details>;
+  </Group>;
+}
+
+/** The cable in a few words, and whether a phone on it still waits for something (connected over it, or paired in the
+ * browser there: done, as in RemoteUsb.tsx). "An" only when a phone plugged in now would be found. */
+function usbState({ usb, devices }: RemoteStatus, paused: boolean): { state: string; waits: boolean } {
+  if (!usb.enabled) return { state: t("Aus"), waits: false };
+  if (paused) return { state: t("Pausiert"), waits: false };
+  if (devices.some((d) => d.connected && d.secure)) return { state: t("Verbunden"), waits: false };
+  const onCable = usb.devices.filter((d) => d.state !== "wireless");
+  if (onCable.length) return { state: onCable.some((d) => d.state === "unauthorized") ? t("Am Handy erlauben") : t("Handy erkannt"), waits: true };
+  if (usb.adb === "missing") return { state: t("Noch nicht eingerichtet"), waits: false };
+  const ready = usb.listening ? usb.adb === "ok" || usb.adb === "unknown" : usb.reason === null;
+  return { state: ready ? t("An") : t("Noch nicht bereit"), waits: false };
+}
+
+/** Brings a folded part of the page into view: open, with the focus on its head. */
+function showPart(root: HTMLElement | null, selector: string) {
+  const part = root?.querySelector<HTMLElement>(selector);
+  if (!part) return;
+  openAround(part);
+  part.scrollIntoView?.({ block: "start" });
+  part.querySelector<HTMLElement>("summary")?.focus({ preventScroll: true });
 }
 
 /** Einstellungen → Handy & Tablet. */
@@ -271,79 +296,81 @@ export function RemoteSettings() {
   const remote = useRemoteStatus();
   const actions = useRemoteActions(remote.take);
   const [removing, setRemoving] = useState<RemoteDeviceInfo | "all" | null>(null);
-  const statusId = useId();
-  const blockedId = useId();
+  const root = useRef<HTMLDivElement>(null);
   const status = remote.status;
   if (!status) return <ReadFailed remote={remote} />;
-  const paused = status.usage === "panel" || !status.enabled;
+  const { devices, usb, vpn } = status;
+  const panel = status.usage === "panel", off = !panel && !status.enabled, paused = panel || off;
   const line = remoteStatusLine(status);
-  const blocked = pairBlock(status);
-  const devices = status.devices;
-  return <div className="remote-settings">
-    <h3>{t("Dein Dashboard auf Handy und Tablet")}</h3>
-    {status.usage === "panel" ? <>
+  // The rule is all that is missing: the way to it stands at the top, not only in its own part below.
+  const needsRule = !paused && !status.listening && status.reason === "noFirewallRule";
+  // The port is: its part is open further down (Advanced), the way there stands here.
+  const needsPort = !paused && (status.reason === "portInUse" || status.reason === "portReserved");
+  const cable = usb && usbState(status, paused);
+  const address = status.listening && status.address ? `${status.address}:${status.port}` : null;
+  return <div ref={root} className="remote-settings">
+    {panel ? <>
       <p className="muted">{t("Gerade zeigt EmberDeck nur auf dem zweiten Bildschirm. Für Handy und Tablet hier umstellen:")}</p>
       <UsageChoice status={status} actions={actions} />
-    </> : <Toggle label={t("Handy & Tablet")} checked={status.enabled} onChange={(enabled) => void actions.configure({ enabled })}
-      detail={status.enabled ? t("An: Geräte im Heimnetz dürfen sich verbinden.") : t("Aus: kein Zugang über das Netzwerk. Gekoppelte Geräte bleiben gespeichert.")} />}
-    <div className="remote-status-row">
-      <p id={statusId} className={`remote-status ${line.tone}`} role="status"><span className="remote-status-dot" aria-hidden="true" />{line.text}</p>
-      {status.usage !== "panel" && status.enabled && !status.listening && status.reason === "noFirewallRule" &&
-        // The firewall part below has its own "Freigeben": this one names what it allows, so the two differ for a screen reader.
-        <button className="secondary-button" aria-label={t("Firewall freigeben")} onClick={() => void actions.firewall("add")}><ShieldCheck size={16} aria-hidden="true" />{t("Freigeben")}</button>}
-    </div>
-    {status.listening && status.address && <div className="remote-address-box">
-      <small>{t("Adresse für den Browser des Geräts")}</small>
-      <p className="remote-address">{`http://${status.address}:${status.port}`}</p>
-    </div>}
-    <RemoteHints status={status} actions={actions} />
-    <p className="info-box remote-plain" role="note"><strong>{t("Unverschlüsselt im WLAN – nur im eigenen Heimnetz nutzen")}</strong>{" "}
-      <span>{t("Andere im selben Netz könnten mitlesen. Nicht in Gast-, Hotel- oder Firmennetzen einschalten.")}</span></p>
-    <div className="help-actions">
-      <button className="primary-button" disabled={!canPair(status)} aria-describedby={blocked ? blockedId : undefined} onClick={openPairing}>
-        <QrCode size={18} aria-hidden="true" />{t("Gerät koppeln")}</button>
-      {blocked && <small id={blockedId} className="remote-pair-block muted">{blocked}</small>}
-      <button className="secondary-button" onClick={openDeviceCenter}><LayoutGrid size={18} aria-hidden="true" />{t("Geräte & Layouts öffnen")}</button>
-      {status.usage !== "panel" && <TroubleshootButton />}
-    </div>
-
-    <div className="section-divider" />
-    <h3>{t("Gekoppelte Geräte")}</h3>
-    <div className="remote-devices">
-      {devices.length ? <>
-        {paused && <p className="muted">{devices.length === 1
-          ? t("1 Gerät pausiert – es verbindet sich wieder, sobald Handy & Tablet an ist.")
-          : t("{n} Geräte pausiert – sie verbinden sich wieder, sobald Handy & Tablet an ist.", { n: devices.length })}</p>}
-        <ul className="remote-device-list" aria-label={t("Gekoppelte Geräte")}>
-          {devices.map((device) => <DeviceRow key={device.id} device={device} paused={paused} onRemove={() => setRemoving(device)} />)}
-        </ul>
-        {devices.length > 1 && <button className="text-button" onClick={() => setRemoving("all")}>{t("Alle Geräte entfernen")}</button>}
-      </> : <p className="muted">{t("Noch kein Gerät gekoppelt.")}</p>}
-    </div>
-
-    {/* The same devices on the road, over Tailscale: a sub-area of its own (RemoteAccessSettings.tsx). */}
-    {status.usage !== "panel" && <><div className="section-divider" /><RemoteAccessSettings status={status} take={remote.take} /></>}
-
-    <div className="section-divider" />
-    <DefaultsSection />
-
-    <div className="section-divider" />
-    <h3>{t("Firewall-Freigabe")}</h3>
-    {status.firewall === "ok" ? <>
-      <p className="muted">{t("Angelegt: eingehende Verbindungen auf Port {port}, nur in privaten Netzwerken aus dem eigenen Subnetz.", { port: status.port })}</p>
-      <button className="text-button" onClick={() => void actions.firewall("remove")}><ShieldOff size={16} aria-hidden="true" />{t("Firewall-Freigabe entfernen")}</button>
     </> : <>
-      <p className="muted">{status.firewall === "missing"
-        ? t("Fehlt. Ohne sie erreicht kein Gerät den PC. Windows fragt einmal nach Administratorrechten; die Freigabe gilt nur für private Netzwerke im eigenen Subnetz.")
-        : t("Unbekannt: EmberDeck konnte die Regel nicht lesen.")}</p>
-      <UacDeclinedHint status={status} actions={actions} button={false} />
-      <button className="secondary-button" onClick={() => void actions.firewall("add")}><ShieldCheck size={16} aria-hidden="true" />{t("Freigeben")}</button>
+      <Toggle label={t("Handy & Tablet")} checked={status.enabled} onChange={(enabled) => void actions.configure({ enabled })} />
+      <div className="remote-status-row" data-firewall-missing={needsRule || undefined}>
+        <p className={`remote-status ${line.tone}`} role="status"><span className="remote-status-dot" aria-hidden="true" />
+          {off ? t("Aus: kein Zugang über das Netzwerk. Gekoppelte Geräte bleiben gespeichert.") : line.text}</p>
+        {/* The firewall part below has its own "Freigeben": this one names what it allows, so the two differ for a screen reader. */}
+        {needsRule && <button className="secondary-button" aria-label={t("Firewall freigeben")} onClick={() => void actions.firewall("add")}>
+          <ShieldCheck size={16} aria-hidden="true" />{t("Freigeben")}</button>}
+        {needsPort && <button className="secondary-button" onClick={() => showPart(root.current, ".remote-advanced")}>
+          <Network size={16} aria-hidden="true" />{t("Port ändern")}</button>}
+      </div>
+      {status.isolated && status.reason === "noFirewallRule" && status.firewall === "missing" && <p className="muted">{firewallHint(status, true)}</p>}
+      {needsRule && <UacDeclinedHint status={status} actions={actions} button={false} />}
+      <RemoteHints status={status} actions={actions} />
     </>}
-    {status.usage !== "panel" && <Toggle label={t("Unsichtbar im Infobereich starten")} checked={status.startHidden}
-      onChange={(startHidden) => void actions.configure({ startHidden })}
-      detail={t("Beim Start mit Windows ohne Panel öffnet sich kein Fenster: EmberDeck läuft im Infobereich, und Handy und Tablet verbinden sich trotzdem.")} />}
-    {status.usb && <><div className="section-divider" /><RemoteUsb status={status} take={remote.take} /></>}
-    <Advanced status={status} actions={actions} />
+    <div className="remote-actions">
+      <button className="primary-button" onClick={openDeviceCenter}><TabletSmartphone size={18} aria-hidden="true" />{t("Handy & Tablet öffnen")}</button>
+      {!panel && <TroubleshootButton />}
+    </div>
+
+    <RemoteDeviceCards devices={devices} paused={paused} blocked={pairBlock(status)} onRemove={setRemoving} onRemoveAll={() => setRemoving("all")} />
+
+    <h3>{t("Weitere Einstellungen")}</h3>
+    <div className="remote-groups">
+      <DefaultsGroup paired={devices.length > 0} />
+      {cable && <Group icon={Cable} title={t("Per USB (Android)")} about={t("Richtet Android-Handys per Kabel ein und verbindet sie.")} state={cable.state} when={cable.waits}>
+        <RemoteUsb status={status} take={remote.take} />
+      </Group>}
+      {!panel && <Group icon={Earth} title={t("Unterwegs (über Tailscale)")} about={t("Gekoppelte Geräte auch außerhalb deines WLANs nutzen.")}
+        state={!vpn?.enabled ? t("Aus") : paused ? t("Pausiert") : vpn.listening ? t("An") : t("Noch nicht bereit")} when={!!vpn?.enabled && !vpn.listening && status.enabled && vpn.reason !== null}>
+        <RemoteAccessSettings status={status} take={remote.take} />
+      </Group>}
+      <Group icon={LockOpen} title={t("Adresse und Verschlüsselung")} about={t("Unverschlüsselt im WLAN – nur im eigenen Heimnetz nutzen")} state={address ?? t("Keine Adresse")}>
+        <p className="remote-plain" role="note">{t("Andere im selben Netz könnten mitlesen. Nicht in Gast-, Hotel- oder Firmennetzen einschalten.")}</p>
+        {address ? <div className="remote-address-box">
+          <small>{t("Adresse für iPhone und iPad (Safari)")}</small>
+          <p className="remote-address">{`http://${address}`}</p>
+        </div> : <p className="muted">{t("Sobald Geräte sich verbinden können, steht hier die Adresse.")}</p>}
+      </Group>
+      {/* Marked once, around the whole part, and only while phones and tablets are used at all. */}
+      <Group icon={BrickWallShield} title={t("Firewall-Freigabe")} about={t("Erlaubt Geräten im Heimnetz die Verbindung zu EmberDeck.")}
+        state={status.firewall === "ok" ? t("Aktiv") : status.firewall === "missing" ? t("Fehlt") : t("Unbekannt")}
+        missing={!panel && status.firewall === "missing"} when={!panel && !needsRule && uacDeclined(status, actions)}>
+        {status.firewall === "ok" ? <>
+          <p className="muted">{t("Angelegt: eingehende Verbindungen auf Port {port}, nur in privaten Netzwerken aus dem eigenen Subnetz.", { port: status.port })}</p>
+          <button className="text-button" onClick={() => void actions.firewall("remove")}><ShieldOff size={16} aria-hidden="true" />{t("Firewall-Freigabe entfernen")}</button>
+        </> : <>
+          <p className="muted">{status.firewall === "missing" ? firewallHint(status, true) : t("Unbekannt: EmberDeck konnte die Regel nicht lesen.")}</p>
+          {!needsRule && <UacDeclinedHint status={status} actions={actions} button={false} />}
+          <button className="secondary-button" onClick={() => void actions.firewall("add")}><ShieldCheck size={16} aria-hidden="true" />{t("Freigeben")}</button>
+        </>}
+      </Group>
+      <Advanced status={status} actions={actions} />
+      {!panel && <div className="pref-service remote-start">
+        <span className="service-icon" aria-hidden="true"><EyeOff size={21} /></span>
+        <Toggle label={t("Unsichtbar im Infobereich starten")} checked={status.startHidden} onChange={(startHidden) => void actions.configure({ startHidden })}
+          detail={t("Beim Start mit Windows ohne Panel öffnet sich kein Fenster: EmberDeck läuft im Infobereich, und Handy und Tablet verbinden sich trotzdem.")} />
+      </div>}
+    </div>
 
     {removing === "all" && <ConfirmDialog title={t("Alle {n} Geräte entfernen?", { n: devices.length })} label={t("Alle entfernen")}
       detail={t("Alle Geräte werden sofort getrennt und müssen neu gekoppelt werden. Geräte-Layouts im Profil bleiben erhalten.")}

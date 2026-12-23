@@ -7,7 +7,6 @@ import { AgentCenter, AudioDialog, DiscordDialog, NotificationCenterDialog } fro
 import { useDeckActions, useProfile } from "../DeckContext";
 import { allPages } from "../deviceLayouts";
 import { LazyDeviceCenterDialog } from "../devices/lazy";
-import type { EditRequest } from "../devices/useDeviceCenter";
 import { Dialog, WidgetLibrary } from "../dialogs";
 import { t } from "../i18n";
 import { lazyPart } from "../lazyPart";
@@ -38,13 +37,12 @@ const SettingsDialog = lazyPart(notOnPhone("dialogs/SettingsDialog.tsx", () => i
 const HelpPanel = lazyPart(notOnPhone("onboarding/HelpPanel.tsx", () => import("../onboarding/HelpPanel").then((m) => m.HelpPanel)));
 /** On the panel both are fetched this long after the dialogs' layer mounts (the dashboard shows by then): not part of
  * the start, yet already there when the window is first opened, so it never opens to an empty moment. A phone or
- * tablet (their loaders refuse there) and the device centre's preview frame never fetch them. */
+ * tablet (their loaders refuse there) and the preview's frame of "Handy & Tablet" never fetch them. */
 export const settingsPreloadMs = 1500;
 
 export function PanelDialogs({
   panel, onPanel, mode, page, onSelectMode, onPage, settingsTab, onSettingsTab, onStartTour, onNewsTour, onEarlierTour, onRerunSetup,
-  onEditLayout, onQuit, audioFrom, onAudioClosed, onRequest, centerPrefer = null, centerOpenCount = 0, usage = null,
-  centerEdit = null, onCenterEditStarted,
+  onEditLayout, onQuit, audioFrom, onAudioClosed, shortcutGroup, onRequest, centerPrefer = null, centerOpenCount = 0, fromStudio = false, usage = null,
 }: {
   panel: Panel;
   onPanel: (panel: Panel) => void;
@@ -70,22 +68,23 @@ export function PanelDialogs({
   /** The mixer widget the large mixer was opened from (null: the menu bar). */
   audioFrom: string | null;
   onAudioClosed: () => void;
+  /** The group of the shortcuts card whose "Alle" opened the dialog (none: every shortcut). */
+  shortcutGroup?: string;
   /** An approval chosen in the notification centre. */
   onRequest: (key: string) => void;
-  /** The device centre's dialog: the device to choose (after pairing) and a counter of "Geräte & Layouts öffnen". */
+  /** "Handy & Tablet" as a dialog: the device to choose (after pairing) and how often it was asked for while open. */
   centerPrefer?: string | null;
   centerOpenCount?: number;
-  /** "Layout anpassen" led here: the device whose layout the centre starts editing, and the report that it did. */
-  centerEdit?: EditRequest | null;
-  onCenterEditStarted?: () => void;
+  /** A link in that dialog opened the settings: it stays below them as it was left, and is there again when they close. */
+  fromStudio?: boolean;
 }) {
   const { run } = useDeckActions();
   const profile = useProfile();
-  const close = () => onPanel(null);
+  const close = () => onPanel(null), closeSettings = () => { onPanel(fromStudio ? "devices" : null); onSettingsTab(""); };
   // "Problem melden" remembers which dialog was opened (its id).
   useEffect(() => { if (panel) addBreadcrumb("dialog", "open", panel); }, [panel]);
   useEffect(() => {
-    // The panel only: a phone never opens the settings, nor does the device centre's preview frame.
+    // The panel only: a phone never opens the settings, nor does the preview's frame of "Handy & Tablet".
     if (hostRole() !== "panel") return;
     // The widget library (dialogs/lazyLibrary.tsx) as well: opened from the layout editor, it then shows at once.
     const timer = window.setTimeout(() => { SettingsDialog.preload(); HelpPanel.preload(); WidgetLibrary.preload(); }, settingsPreloadMs);
@@ -97,18 +96,18 @@ export function PanelDialogs({
     {panel === "views" && <Dialog icon={<LayoutDashboard size={24}/>} title={t("Ansicht wählen")} subtitle={t("Deine Auswahl gilt bis sich deine Aktivität ändert.")} onClose={close}>
       <div className="view-choices">{modes.map((value) => {
         const Icon = modeIcons[value];
-        return <button key={value} className={mode === value ? "selected" : ""} onClick={() => { onSelectMode(value); close(); }}>
+        return <button key={value} className={mode === value ? "selected" : ""} aria-pressed={mode === value} onClick={() => { onSelectMode(value); close(); }}>
           <Icon size={30}/><span>{value === "standard" ? t("Start") : modeLabels[value]}</span></button>;
       })}</div>
     </Dialog>}
-    {panel === "shortcuts" && <Dialog icon={<Zap size={24}/>} title={t("Alle Shortcuts")} onClose={close}><ShortcutsWidget expanded /></Dialog>}
+    {panel === "shortcuts" && <Dialog icon={<Zap size={24}/>} title={shortcutGroup ? t("Shortcuts: {name}", { name: shortcutGroup }) : t("Alle Shortcuts")} onClose={close}><ShortcutsWidget expanded group={shortcutGroup} /></Dialog>}
     {panel === "hardware" && <HardwareDialog onClose={close} />}
     {/* A row of a hardware card or the network card's title (widgets/hardware/detailTarget.ts). */}
     <HardwareDetailHost />
     {panel === "media" && <Dialog icon={<MediaAppIcon/>} title={t("Mediensteuerung")} onClose={close}><MediaWidget expanded/></Dialog>}
-    {panel === "settings" && <SettingsClose.Provider value={() => { close(); onSettingsTab(""); }}>
-      <SettingsDialog key={settingsTab} mode={mode} initialTab={settingsTab} onClose={() => { close(); onSettingsTab(""); }}
-        help={<HelpPanel onOpenTab={(tab) => onSettingsTab(tab)} onStartTour={onStartTour} onNewsTour={onNewsTour} onEarlierTour={onEarlierTour} onRerunSetup={onRerunSetup} usage={usage} />}
+    {panel === "settings" && <SettingsClose.Provider value={closeSettings}>
+      <SettingsDialog key={settingsTab} mode={mode} initialTab={settingsTab} onClose={closeSettings}
+        help={(openSection) => <HelpPanel onOpenTab={openSection} onStartTour={onStartTour} onNewsTour={onNewsTour} onEarlierTour={onEarlierTour} onRerunSetup={onRerunSetup} usage={usage} />}
         actions={
           <div className="settings-actions">
             {/* The name follows the usage (editTarget.ts): the panel's editor, a device's editor, or the question which. */}
@@ -126,6 +125,6 @@ export function PanelDialogs({
     {panel === "discord" && <DiscordDialog onClose={close} />}
     {panel === "discord-stream" && <DiscordDialog stream onClose={close} />}
     {panel === "notifications" && <NotificationCenterDialog onClose={close} onRequest={onRequest} />}
-    {panel === "devices" && <LazyDeviceCenterDialog onClose={close} prefer={centerPrefer} openCount={centerOpenCount} edit={centerEdit} onEditStarted={onCenterEditStarted} />}
+    {(panel === "devices" || (panel === "settings" && fromStudio)) && <LazyDeviceCenterDialog onClose={close} prefer={centerPrefer} openCount={centerOpenCount} />}
   </>;
 }

@@ -48,6 +48,20 @@ describe("a card stored below its smallest size beside a neighbour", () => {
     expect(node("w-agents")!.minW).toBe(3);
   });
 
+  it("aCardMadeSmallerOnThePcWhileItsPageIsShownStaysWhereItIsPut", async () => {
+    // The page is being arranged on the PC: the same cards at new places, so the grid stays the same one. GridStack read
+    // the smallest sizes when it was made and would grow the card back over its neighbour.
+    const page = (agents: number): Page => ({ id: "p-live", name: "Live", widgets: [
+      { id: "w-agents", kind: "agents", x: 0, y: 0, w: agents, h: 4, config: {} },
+      { id: "w-discord", kind: "discord", x: agents, y: 0, w: 12 - agents, h: 4, config: {} },
+    ] });
+    await grid(page(6));
+    expect(node("w-agents")!.minW).toBe(minSize("agents", unitOf(page(6))).w);
+    await grid(page(3));
+    expect([place("w-agents"), place("w-discord")]).toEqual([{ x: 0, y: 0, w: 3, h: 4 }, { x: 3, y: 0, w: 9, h: 4 }]);
+    expect(node("w-agents")!.minW).toBe(3);
+  });
+
   it("aCardAtItsSizeKeepsItsCatalogueMinimum", async () => {
     // Nothing changes for a card at or above its smallest size (every repaired profile, the automatic layouts).
     const page: Page = { id: "p-start", name: "Start", widgets: [

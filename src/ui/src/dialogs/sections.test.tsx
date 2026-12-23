@@ -8,15 +8,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original<object>()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 
 import { fakeDeck } from "../test/fakeDeck";
-import { cleanup, click, getByRole, render, settle, type } from "../test/dom";
+import { cleanup, click, getByRole, key, render, settle, type } from "../test/dom";
 import { emptySnapshot } from "../snapshotStore";
 import { modeRules } from "../modes";
 import { dockLabels, modeLabels, type Monitor, type Place } from "../types";
 import { setLanguage } from "../i18n";
+import { confirmArmMs } from "../twoStep";
+import { Dialog } from "./Dialog";
 import { HostDiagnostics } from "./HostDiagnostics";
 import { ModeSettings } from "./ModeSettings";
 import { DockSettings, ShortcutSettings } from "./DashboardSettings";
-import { DiscordApplicationFields, IntegrationSettings, WeatherLocation } from "./ConnectionSettings";
+import { DiscordApplicationFields, WeatherLocation } from "./ConnectionSettings";
+import { IntegrationSettings } from "../OnlineServices";
 import { BackgroundSlider, backgroundPreviewEvent, type BackgroundPreview } from "./BackgroundSlider";
 
 beforeEach(() => fakeDeck.reset());
@@ -76,7 +79,7 @@ describe("automatic views (ModeSettings)", () => {
 describe("shortcuts and menu bar (DashboardSettings)", () => {
   it("shows a card per shortcut and saves a new web address from the editor", async () => {
     await render(<ShortcutSettings />);
-    expect(getByRole("heading", "Ein Tippen. Dein nächster Schritt.")).toBeTruthy();
+    expect(getByRole("heading", "Shortcuts")).toBeTruthy();
     expect(document.querySelectorAll(".shortcut-card").length).toBe(fakeDeck.profile.shortcuts.length + 1);
     await click(getByRole("button", /^Neuer Shortcut/));
     expect(getByRole("heading", "Neuer Shortcut")).toBeTruthy();
@@ -86,28 +89,150 @@ describe("shortcuts and menu bar (DashboardSettings)", () => {
     await type(getByRole("textbox", "Adresse"), "https://example.com");
     await click(getByRole("button", "Speichern"));
     expect(fakeDeck.profile.shortcuts.at(-1)).toMatchObject({ label: "Beispielseite", type: "url", target: "https://example.com" });
-    expect(getByRole("heading", "Ein Tippen. Dein nächster Schritt.")).toBeTruthy();
+    expect(getByRole("heading", "Shortcuts")).toBeTruthy();
+  });
+
+  it("keeps targets separate and preserves the hotkey confirmation preference", async () => {
+    await render(<ShortcutSettings />);
+    await click(getByRole("button", /^Neuer Shortcut/));
+    await click(getByRole("radio", "Webseite"));
+    await type(getByRole("textbox", "Adresse"), "https://example.com");
+    await click(getByRole("radio", "Tasten"));
+    const confirm = () => getByRole("switch", "Vor dem Ausführen bestätigen") as HTMLInputElement;
+    const target = () => getByRole("textbox", "Tastenkombination") as HTMLInputElement;
+    expect(target().value).toBe("");
+    expect(confirm().disabled).toBe(false);
+    await type(target(), "CTRL+SHIFT+M");
+    await click(getByRole("radio", "Skript"));
+    expect(confirm().checked).toBe(true);
+    expect(confirm().disabled).toBe(true);
+    await click(getByRole("radio", "Tasten"));
+    expect(target().value).toBe("CTRL+SHIFT+M");
+    expect(confirm().checked).toBe(false);
+    await click(getByRole("radio", "Webseite"));
+    expect((getByRole("textbox", "Adresse") as HTMLInputElement).value).toBe("https://example.com");
+  });
+
+  it("shows invalid JSON and a non-list action chain inline without saving", async () => {
+    await render(<ShortcutSettings />);
+    const initial = fakeDeck.profile.shortcuts.length;
+    await click(getByRole("button", /^Neuer Shortcut/));
+    await type(getByRole("textbox", "Name"), "Kette");
+    await click(getByRole("button", "Erweitert"));
+    const field = document.querySelector(".shortcut-advanced textarea")!;
+    await type(field, "[");
+    await click(getByRole("button", "Speichern"));
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect(document.querySelector(".shortcut-advanced [role=alert]")?.textContent).toContain("JSON");
+    await type(field, "null");
+    expect(field.getAttribute("aria-invalid")).toBe("false");
+    await click(getByRole("button", "Speichern"));
+    expect(document.querySelector(".shortcut-advanced [role=alert]")?.textContent).toContain("1 bis 12");
+    expect(fakeDeck.profile.shortcuts).toHaveLength(initial);
   });
 
   it("shows the menu bar in its order, moves an entry and keeps the settings entry", async () => {
     await render(<DockSettings />);
     expect(getByRole("heading", "Deine Menüleiste")).toBeTruthy();
     const items = fakeDeck.profile.settings.dockItems;
-    expect([...document.querySelectorAll(".dock-order strong")].map((label) => label.textContent)).toEqual(items.map((item) => dockLabels[item]));
-    await click(getByRole("button", `${dockLabels[items[0]]} weiter nach unten`));
+    expect([...document.querySelectorAll(".dock-line strong")].map((label) => label.textContent)).toEqual(items.map((item) => dockLabels[item]));
+    await key(getByRole("button", `${dockLabels[items[0]]} mit Pfeiltasten verschieben`), "ArrowDown");
     expect(fakeDeck.profile.settings.dockItems.slice(0, 2)).toEqual([items[1], items[0]]);
-    expect((getByRole("switch", dockLabels.settings) as HTMLInputElement).disabled).toBe(true);
+    expect(document.querySelector(".dock-line:has(.fixed-slot) strong")?.textContent).toBe(dockLabels.settings);
+    expect(document.querySelector(".dock-line:has(.fixed-slot) button:not(.dock-handle)")).toBeNull();
   });
 
-  it("names the order buttons in the direction of their arrows, in English too", async () => {
+  it("keeps the focus on the moved, added or removed entry", async () => {
+    await render(<DockSettings />);
+    const [first, second] = fakeDeck.profile.settings.dockItems;
+    const handle = () => getByRole("button", `${dockLabels[first]} mit Pfeiltasten verschieben`);
+    handle().focus();
+    // Always the focused element: a second key press must reach the same entry.
+    for (let i = 0; i < 2; i++) await key(document.activeElement!, "ArrowDown");
+    expect(fakeDeck.profile.settings.dockItems.indexOf(first)).toBe(2);
+    expect(document.activeElement).toBe(handle());
+    const remove = getByRole("button", `Entfernen · ${dockLabels[second]}`);
+    remove.focus();
+    await click(remove);
+    expect(document.activeElement).toBe(getByRole("button", `Hinzufügen · ${dockLabels[second]}`));
+    await click(document.activeElement!);
+    expect(document.activeElement).toBe(getByRole("button", `Entfernen · ${dockLabels[second]}`));
+  });
+
+  it("Escape while dragging in the sample bar takes back only the drag", async () => {
+    const onClose = vi.fn();
+    await render(<Dialog title="Einstellungen" onClose={onClose}><DockSettings /></Dialog>);
+    const items = fakeDeck.profile.settings.dockItems;
+    const bar = document.querySelector<HTMLElement>(".dock-sample")!;
+    bar.setPointerCapture = () => undefined;
+    bar.hasPointerCapture = () => true;
+    let under: Element = bar.children[0];
+    const original = document.elementFromPoint;
+    document.elementFromPoint = () => under;
+    const pointer = (type: string) => act(async () => { bar.dispatchEvent(new PointerEvent(type, { bubbles: true, isPrimary: true, button: 0, pointerId: 1 })); });
+    try {
+      await pointer("pointerdown");
+      under = bar.children[2];
+      await pointer("pointermove");
+      expect(document.querySelector(".dock-sample .moving")).not.toBeNull();
+      await key(document.querySelector('[role="dialog"]')!, "Escape");
+      expect(document.querySelector(".dock-sample .moving")).toBeNull();
+      expect(onClose).not.toHaveBeenCalled();
+      await pointer("pointerup");
+      expect(fakeDeck.profile.settings.dockItems).toEqual(items);
+      await key(document.querySelector('[role="dialog"]')!, "Escape");
+      expect(onClose).toHaveBeenCalledTimes(1);
+    } finally { document.elementFromPoint = original; }
+  });
+
+  it("asks with the saved name before deleting a shortcut; cancelling keeps it and the draft", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await render(<ShortcutSettings />);
+    const shortcut = fakeDeck.profile.shortcuts[0], count = fakeDeck.profile.shortcuts.length;
+    await click(document.querySelector(".shortcut-card")!);
+    await type(getByRole("textbox", "Name"), "");
+    await click(getByRole("button", "Löschen"));
+    const dialog = () => getByRole("dialog", `„${shortcut.label}“ löschen?`);
+    await click(getByRole("button", "Abbrechen", dialog()));
+    expect(fakeDeck.profile.shortcuts).toHaveLength(count);
+    expect((getByRole("textbox", "Name") as HTMLInputElement).value).toBe("");
+    await click(getByRole("button", "Löschen"));
+    await act(async () => { vi.advanceTimersByTime(confirmArmMs); });
+    await click(getByRole("button", "Löschen", dialog()));
+    expect(fakeDeck.profile.shortcuts.map((s) => s.id)).not.toContain(shortcut.id);
+    expect(fakeDeck.profile.shortcuts).toHaveLength(count - 1);
+    expect(getByRole("heading", "Shortcuts")).toBeTruthy();
+  });
+
+  it("shows the question as fixed where the PC always asks (start folder of its own, network folder)", async () => {
+    await render(<ShortcutSettings />);
+    await click(getByRole("button", /^Neuer Shortcut/));
+    const confirm = () => getByRole("switch", "Vor dem Ausführen bestätigen") as HTMLInputElement;
+    await type(document.querySelector(".input-action input")!, "C:\\Spiele\\demo\\demo.exe");
+    await click(getByRole("button", "Erweitert"));
+    const folder = getByRole("textbox", "Arbeitsverzeichnis");
+    await type(folder, "c:\\spiele\\demo\\");
+    expect(confirm().disabled).toBe(false);
+    await type(folder, "C:\\Andere");
+    expect([confirm().disabled, confirm().checked]).toEqual([true, true]);
+    await type(folder, "");
+    await click(getByRole("radio", "Ordner"));
+    await type(document.querySelector(".input-action input")!, "\\\\server.example\\daten");
+    expect([confirm().disabled, confirm().checked]).toEqual([true, true]);
+  });
+
+  it("names the reorder controls in English and supports keyboard navigation", async () => {
     const [first, second] = fakeDeck.profile.settings.dockItems;
     setLanguage("en");
     try {
       await render(<DockSettings />);
-      // The list runs top to bottom (top = left in the bar); the arrows point up and down.
-      expect(getByRole("button", `Move ${dockLabels[second]} up`)).toBeTruthy();
-      expect(getByRole("button", `Move ${dockLabels[first]} down`)).toBeTruthy();
-      expect(document.querySelector('.dock-order [aria-label*="weiter"]')).toBeNull();
+      const handle = getByRole("button", `Move ${dockLabels[second]} with the arrow keys`);
+      expect(getByRole("button", `Move ${dockLabels[first]} with the arrow keys`)).toBeTruthy();
+      await key(handle, "Home");
+      expect(fakeDeck.profile.settings.dockItems[0]).toBe(second);
+      await key(handle, "End");
+      expect(fakeDeck.profile.settings.dockItems.at(-1)).toBe(second);
+      expect(document.querySelector('.dock-line [aria-label*="verschieben"]')).toBeNull();
     } finally {
       setLanguage("de");
     }
@@ -119,8 +244,9 @@ describe("connections (ConnectionSettings)", () => {
     answer({ "settings.read": { integrations: { games: { steamGridDb: false }, discord: { configured: false, consoleFallback: false } } } });
     await render(<IntegrationSettings />);
     expect(fakeDeck.actions.run).toHaveBeenCalledWith("settings.read");
-    expect(getByRole("heading", "Spiele & Artwork")).toBeTruthy();
-    expect(getByRole("heading", "Discord-Anwendung")).toBeTruthy();
+    const summaries = [...document.querySelectorAll("details.pref-service > summary")];
+    expect(summaries.map((summary) => summary.querySelector("strong")?.textContent)).toEqual(["Spiele & Artwork", "Discord-Anwendung"]);
+    await click(summaries[1]);
     expect(text()).toContain("Noch keine Anwendung hinterlegt.");
     expect(getByRole("button", "Discord verbinden")).toBeTruthy();
   });

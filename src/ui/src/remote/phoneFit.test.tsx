@@ -1,6 +1,6 @@
 // The phone page's rule for lists (A3, E8, task 4.3): a list that scrolls on the panel shows whole entries on a phone or
-// tablet, page by page, never a scrollbar and never a cut-off entry; the shortcut tiles turn their pages with dots under
-// them. happy-dom lays nothing out, so the sizes of the list and its entries are given here. Invented shortcuts.
+// tablet, page by page, never a scrollbar and never a cut-off entry; the shortcut tiles fill their card. happy-dom lays
+// nothing out, so the sizes of the list and its entries are given here. Invented shortcuts.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,12 +9,12 @@ import { fakeDeck } from "../test/fakeDeck";
 import { act } from "react";
 import { defaultProfile } from "../profile";
 import { cssRules } from "../test/cssRules";
-import { cleanup, click, render } from "../test/dom";
+import { cleanup, render } from "../test/dom";
 import { setTransport } from "../transport";
 import type { Widget } from "../types";
 import { WidgetContent } from "../widgets";
 import { clearRefused, WidgetFrame, WidgetGateContext } from "../widgetContext";
-import { bodyLevels, clearCutEntries, controlCut, DOTS_HEIGHT, DOTS_ROOM, entryPages, fitLists, hideCutEntries, MORE_HEIGHT, MORE_ROOM, textCut, type EntryLine } from "./fitLevel";
+import { bodyLevels, clearCutEntries, controlCut, entryPages, fitLists, hideCutEntries, MORE_HEIGHT, MORE_ROOM, textCut, type EntryLine } from "./fitLevel";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { RemoteGate } from "./RemoteWidgets";
 import { RemoteLinkContext } from "./useLink";
@@ -62,6 +62,28 @@ describe("text that a line clamp ends", () => {
     expect(textCut(root)).toBe(false);
   });
 
+  it("aTightLineHeightIsNoHalfLine", () => {
+    // Two lines of a large title at a line height of 20 px, each line's own box 24 px high: the third line's box starts 2 px
+    // above the end of the clamp and shows nothing. (A long title sent its whole card to the smallest level and was hidden.)
+    vi.spyOn(Range.prototype, "getClientRects").mockImplementation(() => [rect(-2, 24), rect(18, 24), rect(38, 24)] as unknown as DOMRectList);
+    const root = document.createElement("div");
+    root.innerHTML = '<strong class="clamped" style="display:block;overflow:hidden;text-overflow:ellipsis">A long title over three lines</strong>';
+    document.body.append(root);
+    boxHeight = 40;
+    expect(textCut(root)).toBe(false);
+    // Half of the second line: cut as before.
+    boxHeight = 30;
+    expect(textCut(root)).toBe(true);
+    // The same title in parts (a file name's line may end after "_"): the part on the third line shows nothing either.
+    root.innerHTML = '<strong class="clamped" style="display:block;overflow:hidden;text-overflow:ellipsis">Recording_<wbr>2026-05-17_<wbr>take.flac</strong>';
+    let part = 0;
+    vi.spyOn(Range.prototype, "getClientRects").mockImplementation(() => [rect(-2 + 20 * (part++ % 3), 24)] as unknown as DOMRectList);
+    boxHeight = 40;
+    expect(textCut(root)).toBe(false);
+    boxHeight = 30;
+    expect(textCut(root)).toBe(true);
+  });
+
   it("aCutButtonMakesTheCardStepDown", () => {
     // A button only partly in its card (the news card's one entry, the audio devices' "+N") has no text the text check
     // could find; the card steps down a level instead (RemoteWidgets.tsx DeviceLists), as the phone fit test asks.
@@ -100,40 +122,15 @@ describe("text that a line clamp ends", () => {
 
 describe("kinds from the phone fit test's findings (task 4.3)", () => {
   const rules = () => cssRules(readFileSync(join(__dirname, "remote.css"), "utf8"));
-  const inQuery = (query: string, selector: string) => rules().find((r) => r.context.some((c) => c.includes(query)) && r.selector.includes(selector))?.declarations ?? [];
 
-  it("gameTilesKeepCoversOnFlatCards", () => {
-    // Low cards: no "last played" line, one line of the name; flat cards: covers only, the name still the tile's name.
-    expect(inQuery("max-height: 280px", ".game-tile > small")).toContainEqual({ prop: "display", value: "none", important: false });
-    expect(inQuery("max-height: 280px", ".game-tile-title")).toContainEqual({ prop: "-webkit-line-clamp", value: "1", important: false });
-    expect(inQuery("max-height: 200px", ".game-tile-title")).toEqual(expect.arrayContaining([
-      { prop: "clip-path", value: "inset(50%)", important: false }, { prop: "position", value: "absolute", important: false }]));
-  });
-
-  it("agentStatusDropsSymbolThenStatusOnLowCards", () => {
-    expect(inQuery("max-height: 170px", ".remote-agent > svg")).toContainEqual({ prop: "display", value: "none", important: false });
-    expect(inQuery("max-height: 120px", ".remote-agent > span")).toContainEqual({ prop: "display", value: "none", important: false });
-    // The counts wrap instead of running out sideways ("Warten auf dich" on a narrow card).
-    expect(rules().find((r) => r.selector === ".remote-agent dl")?.declarations).toContainEqual({ prop: "flex-wrap", value: "wrap", important: false });
-  });
-
-  it("shortcutDotsNeverReachBelowTheCard", () => {
-    // The dots' touch target grows upwards only: below the card it made the card's content larger than the card.
-    const after = rules().find((r) => r.selector === ".remote-more.dots::after")?.declarations.find((d) => d.prop === "inset")?.value ?? "";
-    expect(after.split(/\s+/)[2] ?? after.split(/\s+/)[0]).toBe("0");
-  });
-
-  it("pageButtonsHave44pxTargetsInTheirOwnRoom", () => {
-    // Review M-3: the dots' target was 36 px high, and the "+N" target reached over the list's last row. Both are 44 px
-    // high now and lie in the room the list keeps free at its end (MORE_ROOM, DOTS_ROOM), above it nothing of theirs.
-    const height = (selector: string) => parseFloat(rules().find((r) => r.selector === selector)?.declarations.find((d) => d.prop === "height")?.value ?? "0");
-    const above = (selector: string) => -parseFloat((rules().find((r) => r.selector === selector)?.declarations.find((d) => d.prop === "inset")?.value ?? "0").split(/\s+/)[0]);
-    const more = height(".remote-more") + above(".remote-more::after"), dots = height(".remote-more.dots") + above(".remote-more.dots::after");
-    expect([more, dots]).toEqual([44, 44]);
-    expect([height(".remote-more"), height(".remote-more.dots")]).toEqual([MORE_HEIGHT, DOTS_HEIGHT]);
+  it("pageButtonHasA44pxTargetInItsOwnRoom", () => {
+    // Review M-3: the "+N" target reached over the list's last row. It is 44 px high and lies in the room the list keeps
+    // free at its end (MORE_ROOM), nothing of it above, and nothing below the card, which would be larger than its box.
+    const value = (selector: string, prop: string) => rules().find((r) => r.selector === selector)?.declarations.find((d) => d.prop === prop)?.value ?? "";
+    const [above, , below] = value(".remote-more::after", "inset").split(/\s+/).map((v) => -parseFloat(v)), height = parseFloat(value(".remote-more", "height"));
+    expect([height, height + above, Math.abs(below)]).toEqual([MORE_HEIGHT, 44, 0]);
     // Drawn at the room's lower end with a 2 px gap: the target ends where the room begins.
-    expect(more + 2).toBeLessThanOrEqual(MORE_ROOM.height);
-    expect(dots + 2).toBeLessThanOrEqual(DOTS_ROOM);
+    expect(height + above + 2).toBeLessThanOrEqual(MORE_ROOM.height);
   });
 
   it("pageDotsOnADeviceHave44pxTargets", () => {
@@ -154,11 +151,11 @@ describe("page buttons on a smaller level (review K-2)", () => {
   // screen pixels, and the buttons' anchor undoes the body's zoom.
   const saved: Record<string, PropertyDescriptor | undefined> = {};
   const rect = (top: number, height: number) => ({ top, left: 0, bottom: top + height, right: 96, height, width: 96, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
-  const isGrid = (el: Element) => el.classList.contains("shortcut-grid");
+  const isList = (el: Element) => el.classList.contains("long-list");
   beforeAll(() => {
     for (const name of ["clientHeight", "offsetHeight"]) saved[name] = Object.getOwnPropertyDescriptor(HTMLElement.prototype, name);
     // The list: 250 CSS px high, drawn 200 px high on the screen (zoom .8).
-    for (const name of ["clientHeight", "offsetHeight"]) Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get(this: HTMLElement) { return isGrid(this) ? 250 : 0; } });
+    for (const name of ["clientHeight", "offsetHeight"]) Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get(this: HTMLElement) { return isList(this) ? 250 : 0; } });
   });
   afterAll(() => { for (const [name, d] of Object.entries(saved)) if (d) Object.defineProperty(HTMLElement.prototype, name, d); else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name]; });
   afterEach(() => { vi.restoreAllMocks(); document.body.innerHTML = ""; });
@@ -167,17 +164,17 @@ describe("page buttons on a smaller level (review K-2)", () => {
     // Three lines (screen px): 0–70, 80–160, 170–230. Beside a 46 px room only the first fits a 200 px page; beside the
     // room shrunk to 36.8 px the second one ran under the button's target.
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-      if (isGrid(this)) return rect(0, 200);
+      if (isList(this)) return rect(0, 200);
       const i = this.parentElement ? [...this.parentElement.children].indexOf(this) : -1;
-      return i >= 0 && isGrid(this.parentElement!) ? [rect(0, 70), rect(80, 80), rect(170, 60)][i] : rect(0, 0);
+      return i >= 0 && isList(this.parentElement!) ? [rect(0, 70), rect(80, 80), rect(170, 60)][i] : rect(0, 0);
     });
     const card = document.createElement("div");
-    card.innerHTML = `<div class="shortcut-grid">${'<button class="shortcut-button">Kachel</button>'.repeat(3)}</div>`;
+    card.innerHTML = `<ul class="long-list" style="overflow-y: auto">${"<li>Eintrag</li>".repeat(3)}</ul>`;
     document.body.append(card);
     const [found] = fitLists(card, null);
     // Page 1: the first line, two entries after it (before: two lines, one after them).
     expect([found.pages, found.more]).toEqual([2, 2]);
-    // The anchor of "+N" and the dots undoes every level's zoom: their 44 px targets stay 44 screen px.
+    // The anchor of "+N" undoes every level's zoom: its 44 px target stays 44 screen px.
     const css = cssRules(readFileSync(join(__dirname, "remote.css"), "utf8"));
     const zoom = (selector: string) => parseFloat(css.find((r) => r.selector === selector)?.declarations.find((d) => d.prop === "zoom")?.value ?? "NaN");
     for (const level of bodyLevels.slice(1)) expect([level, Math.abs(zoom(`.widget-body[data-fit="${level}"]`) * zoom(`[data-fit="${level}"] > .remote-more-anchor`) - 1) < .001]).toEqual([level, true]);
@@ -210,6 +207,59 @@ describe("a widget whose own small variants are not enough", () => {
     expect(document.querySelector<HTMLElement>(".widget-body")?.dataset.fit).toBe("z80");
     const zoom = cssRules(readFileSync(join(__dirname, "remote.css"), "utf8")).filter((r) => r.selector.includes(".widget-body[data-fit="));
     expect(zoom.map((r) => [r.selector.match(/data-fit="(\w+)"/)![1], r.declarations.find((d) => d.prop === "zoom")?.value])).toEqual([["z90", ".9"], ["z80", ".8"], ["z70", ".7"]]);
+  });
+
+  it("neverMakesAPictureSmallerThanItsCard", async () => {
+    const state = { role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null, scopes: ["photos"], secure: false, tier: "view",
+      name: "Testgerät", haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false, lastConnected: null, everOpen: true, attemptsFailed: 0, awaySince: null, identify: null } as LinkState;
+    const link: RemoteLink = { transport: null as unknown as RemoteLink["transport"], subscribe: () => () => undefined, pair: () => undefined, forget: () => undefined, get: () => state };
+    fakeDeck.actions.run.mockImplementation(async (method: string) => (method === "photos.list" ? { found: true, missing: 0, items: [{ url: "https://photos.emberdeck.local/a.jpg", name: "Hafen", date: 0 }] } : undefined));
+    const photos: Widget = { id: "w-photos", kind: "photos", x: 0, y: 0, w: 2, h: 2, config: { photoSource: { id: "p1", name: "Urlaub", kind: "folder" } } };
+    await render(<RemoteLinkContext.Provider value={link}><WidgetGateContext.Provider value={RemoteGate}>
+      <div className="widget-body"><WidgetFrame widget={photos}><WidgetContent widget={photos} /></WidgetFrame></div></WidgetGateContext.Provider></RemoteLinkContext.Provider>);
+    await vi.waitFor(async () => {
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve, 60)));
+      expect(document.querySelector(".photo-frame.show")).not.toBeNull();
+      expect(document.querySelector("[data-fit-pending]")).toBeNull();
+    }, { timeout: 4000 });
+    expect(document.querySelector<HTMLElement>(".widget-body")?.dataset.fit).toBe("full");
+  });
+});
+
+describe("a card that has just come", () => {
+  // The browser reports the size a card begins with, right after it was fitted for exactly that size: every card of a page
+  // turned to was fitted twice.
+  const reports: { body: Element; report: () => void }[] = [];
+  let width = 200;
+  beforeEach(() => {
+    fakeDeck.reset(); clearRefused(); reports.length = 0; width = 200;
+    setTransport({ kind: "socket", send: () => undefined, onMessage: () => undefined, ready: () => true, onState: (fn) => { fn("open"); return () => undefined; } }, "remote");
+    vi.stubGlobal("ResizeObserver", class { constructor(private readonly answer: () => void) {} observe(body: Element) { reports.push({ body, report: this.answer }); } unobserve() { /* never */ } disconnect() { /* never */ } });
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) { return this.classList.contains("widget-body") ? width : 0; });
+  });
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+  it("isFittedOnceForItsSizeAndAgainForAnotherOne", async () => {
+    const state = { role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null, scopes: ["system"], secure: false, tier: "view",
+      name: "Testgerät", haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false, lastConnected: null, everOpen: true, attemptsFailed: 0, awaySince: null, identify: null } as LinkState;
+    const link: RemoteLink = { transport: null as unknown as RemoteLink["transport"], subscribe: () => () => undefined, pair: () => undefined, forget: () => undefined, get: () => state };
+    const sensors: Widget = { id: "w-sensors", kind: "sensors", x: 0, y: 0, w: 3, h: 3, config: {} };
+    // Every fitting looks at all parts of the body (fitLevel.ts fitLists and titleClamped); the quick look does not.
+    let looks = 0;
+    const all = Element.prototype.querySelectorAll;
+    vi.spyOn(Element.prototype, "querySelectorAll").mockImplementation(function (this: Element, selector: string) { if (selector === "*" && this.classList.contains("widget-body")) looks++; return all.call(this, selector); } as typeof all);
+    const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 320)));
+    await render(<RemoteLinkContext.Provider value={link}><WidgetGateContext.Provider value={RemoteGate}>
+      <div className="widget-body"><WidgetFrame widget={sensors}><WidgetContent widget={sensors} /></WidgetFrame></div></WidgetGateContext.Provider></RemoteLinkContext.Provider>);
+    await settle();
+    // (The widget itself may watch its size as well.)
+    const sizeIsTold = async () => { looks = 0; act(() => { for (const { body, report } of reports) if (body.classList.contains("widget-body")) report(); }); await settle(); };
+    expect(document.querySelector<HTMLElement>(".widget-body")?.dataset.fit).toBe("full");
+    await sizeIsTold();
+    expect(looks).toBe(0);
+    width = 260;
+    await sizeIsTold();
+    expect(looks).toBeGreaterThan(0);
   });
 });
 
@@ -337,26 +387,23 @@ describe("a widget that picks its variant by its own room", () => {
   });
 });
 
-describe("shortcut tiles on a phone", () => {
-  // Layout stand-in: two tiles per row, 60 px high with 8 px between the rows, in a card 200 px high.
+describe("lists and shortcut tiles on a phone", () => {
+  // Layout stand-in: a list with two entries per row, 60 px high with 8 px between the rows, in a card 200 px high.
   const saved: Record<string, PropertyDescriptor | undefined> = {};
   const rect = (top: number, left: number, height: number, width: number) =>
     ({ top, left, bottom: top + height, right: left + width, height, width, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
   beforeAll(() => {
     for (const name of ["clientHeight", "clientWidth"]) saved[name] = Object.getOwnPropertyDescriptor(HTMLElement.prototype, name);
     saved.rect = Object.getOwnPropertyDescriptor(Element.prototype, "getBoundingClientRect");
-    Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get(this: HTMLElement) { return this.classList.contains("shortcut-grid") ? 200 : 0; } });
-    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get(this: HTMLElement) { return this.classList.contains("shortcut-grid") ? 200 : 0; } });
+    for (const name of ["clientHeight", "clientWidth"]) Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get(this: HTMLElement) { return this.matches(".long-list, .even-tiles") ? 200 : 0; } });
     Object.defineProperty(Element.prototype, "getBoundingClientRect", { configurable: true, value(this: Element) {
-      if (this.classList.contains("shortcut-grid")) return rect(0, 0, 200, 200);
-      if (this.classList.contains("shortcut-button")) {
+      if (this.classList.contains("long-list")) return rect(0, 0, 200, 200);
+      if (this.matches(".long-list > li")) {
         const i = [...this.parentElement!.children].indexOf(this);
         return rect(Math.floor(i / 2) * 68, (i % 2) * 104, 60, 96);
       }
       return rect(0, 0, 0, 0);
     } });
-    // The tile grid is clipped from the start on a device (remote.css) and pages as a known list (fitLevel.ts
-    // pagedOnDevice), not because it scrolls.
   });
   afterAll(() => {
     for (const name of ["clientHeight", "clientWidth"]) if (saved[name]) Object.defineProperty(HTMLElement.prototype, name, saved[name]!);
@@ -377,13 +424,11 @@ describe("shortcut tiles on a phone", () => {
     name: "Testgerät", haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false, lastConnected: null, everOpen: true, attemptsFailed: 0, awaySince: null, identify: null } as LinkState;
   const link: RemoteLink = { transport: null as unknown as RemoteLink["transport"], subscribe: () => () => undefined, pair: () => undefined, forget: () => undefined, get: () => state };
   const widget: Widget = { id: "w-shortcuts", kind: "shortcuts", x: 0, y: 0, w: 3, h: 3, config: {} };
-  const tiles = () => [...document.querySelectorAll<HTMLElement>(".shortcut-grid > .shortcut-button")];
-  const visible = () => tiles().filter((tile) => tile.dataset.deviceHidden === undefined && !tile.inert).map((tile) => tile.getAttribute("aria-label") ?? tile.textContent);
 
   it("everyPagedListGetsItsButton", () => {
     // Two lists in one card that both need pages: each gets its own "+N" (review minor 5; only the first had one).
     const card = document.createElement("div");
-    card.innerHTML = [0, 1].map((n) => `<div class="shortcut-grid" data-n="${n}">${'<button class="shortcut-button">Kachel</button>'.repeat(8)}</div>`).join("");
+    card.innerHTML = [0, 1].map((n) => `<ul class="long-list" style="overflow-y: auto" data-n="${n}">${"<li>Eintrag</li>".repeat(8)}</ul>`).join("");
     document.body.append(card);
     const found = fitLists(card, null);
     expect(found.map((f) => (f.list as HTMLElement).dataset.n)).toEqual(["0", "1"]);
@@ -391,31 +436,20 @@ describe("shortcut tiles on a phone", () => {
     card.remove();
   });
 
-  it("shortcutsPageInsteadOfScroll", async () => {
+  it("shortcutsFillTheCardInsteadOfScrolling", async () => {
     await render(<RemoteLinkContext.Provider value={link}><WidgetGateContext.Provider value={RemoteGate}>
       <WidgetFrame widget={widget}><WidgetContent widget={widget} /></WidgetFrame></WidgetGateContext.Provider></RemoteLinkContext.Provider>);
     // The tiles come with the widget's own first update; the lists are fitted again in the next frame.
     await act(() => new Promise((resolve) => setTimeout(resolve, 60)));
-    expect(tiles()).toHaveLength(8);
-    const grid = document.querySelector<HTMLElement>(".shortcut-grid")!;
-    // The grid is clipped instead of scrolling (remote.css), and shows whole rows only: the two rows that fit beside the
-    // dots' room (the third ends at 196 px, beyond the 154 px left above the dots' 46 px room).
-    expect(grid.dataset.deviceList).toBe("y");
-    expect(visible()).toEqual(["Kachel 1", "Kachel 2", "Kachel 3", "Kachel 4"]);
-    const dots = document.querySelector<HTMLButtonElement>(".remote-more.dots")!;
-    expect(dots.getAttribute("aria-label")).toBe("Weitere Kacheln: Seite 1 von 2");
-    expect(dots.querySelectorAll("i")).toHaveLength(2);
-    expect(dots.querySelector("i[data-on]")).toBe(dots.querySelector("i"));
-    // A tap turns the page; after the last one it starts again.
-    await click(dots);
-    expect(document.querySelector(".remote-more.dots")?.getAttribute("aria-label")).toBe("Weitere Kacheln: Seite 2 von 2");
-    expect(visible()).toEqual(["Kachel 5", "Kachel 6", "Kachel 7", "Kachel 8"]);
-    await click(document.querySelector(".remote-more.dots")!);
-    expect(visible()).toEqual(["Kachel 1", "Kachel 2", "Kachel 3", "Kachel 4"]);
+    // Four rows of two in the card's 200 px (direct/EvenTiles.tsx), each a tile with its name: no list to turn page by page.
+    const tiles = [...document.querySelectorAll<HTMLElement>(".even-tiles > .shortcut-button")];
+    expect(tiles.map((tile) => tile.textContent)).toEqual(Array.from({ length: 8 }, (_, i) => `Kachel ${i + 1}`));
+    expect(document.querySelector("[data-device-list], .remote-more, .plus-chip")).toBeNull();
     const rules = cssRules(readFileSync(join(__dirname, "remote.css"), "utf8"));
     expect(rules.find((r) => r.selector.includes("[data-device-list][data-device-list]"))?.declarations).toContainEqual({ prop: "overflow", value: "hidden", important: false });
-    // Never a scroll box, not even before the first fitting.
-    expect(rules.find((r) => r.selector.endsWith(".shortcut-grid.quick-shortcuts.fill"))?.declarations).toContainEqual({ prop: "overflow-y", value: "hidden", important: false });
+    // Never a scroll box, not even before the card is measured.
+    const own = cssRules(readFileSync(join(__dirname, "deviceTiles.css"), "utf8"));
+    expect(own.find((r) => r.selector.endsWith(".even-tiles[data-look][data-look]"))?.declarations).toContainEqual({ prop: "overflow", value: "hidden", important: false });
     // Entries of other pages are hidden whole (a text still cut at the smallest level only for the eye, above).
     expect(rules.find((r) => r.selector.endsWith("[data-device-hidden]"))?.declarations).toContainEqual({ prop: "visibility", value: "hidden", important: false });
   });

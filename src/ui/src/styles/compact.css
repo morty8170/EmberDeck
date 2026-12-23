@@ -1,6 +1,6 @@
 /* Small widgets (container queries), narrow windows (max-width 1100 px), scroll bars and the first touch sizes. */
 @container (height < 230px) {
-  .widget-drag-handle {
+  .widget-title-bar {
     height: 40px;
     padding: 0 16px;
   }
@@ -14,7 +14,7 @@
     margin-bottom: 5px;
   }
   .sensor-caption strong {
-    font-size: calc(18px * var(--font-scale));
+    font-size: max(13px, calc(18px * var(--font-scale)));
   }
   .sensor-source {
     display: none;
@@ -23,117 +23,29 @@
     min-height: 45px;
     gap: 10px;
   }
-  .album-cover {
-    height: 47px;
-    width: 47px;
-    border-radius: 10px;
-  }
   .track strong {
-    font-size: calc(14px * var(--font-scale));
+    font-size: max(13px, calc(14px * var(--font-scale)));
   }
   .track small {
-    display: none;
-  }
-  .media-progress {
-    margin-top: 0;
-  }
-  .transport {
-    margin-top: 2px;
-  }
-  .transport .icon-button {
-    height: 34px;
-    min-width: 32px;
-    width: 32px;
-  }
-  .play-button {
-    height: 35px;
-    width: 35px;
-  }
-  .media-progress .touch-slider {
-    height: 26px;
-    min-height: 26px;
-  }
-  .agent-content {
-    gap: 10px;
-  }
-  .agent-idle {
-    display: none;
-  }
-  .agent-logo {
-    width: 32px;
-    height: 32px;
-  }
-  .agent-provider {
-    gap: 8px;
-  }
-  .agent-provider strong {
-    font-size: calc(12px * var(--font-scale));
-  }
-  .agent-provider .agent-badge {
-    font-size: calc(8px * var(--font-scale));
-  }
-  .agent-limits {
-    gap: 12px;
-    margin-top: 6px;
-  }
-  .limit-row {
-    font-size: calc(9px * var(--font-scale));
-    margin-bottom: 6px;
-  }
-  .mixer-content .app-audio > .audio-row:nth-child(n + 2) {
     display: none;
   }
   .mixer-settings {
     padding: 0;
     margin-top: 2px;
     min-height: 20px;
-    font-size: calc(9px * var(--font-scale));
-  }
-  .mixer-content.expanded .app-audio > .audio-row {
-    display: block;
+    font-size: max(12px, calc(9px * var(--font-scale)));
   }
   .oled-content {
     gap: 5px;
   }
-  .oled-symbol {
-    display: none;
-  }
   .oled-content > strong {
-    font-size: calc(12px * var(--font-scale));
+    font-size: max(13px, calc(12px * var(--font-scale)));
   }
   .oled-content > button {
     min-height: 36px;
   }
   .oled-content > small {
-    font-size: calc(8px * var(--font-scale));
-  }
-  .discord-content {
-    gap: 6px;
-  }
-  .discord-content > small {
-    display: none;
-  }
-  .weather-content {
-    gap: 8px;
-  }
-  .weather-now strong {
-    font-size: calc(30px * var(--font-scale));
-  }
-  .weather-now > svg {
-    width: 31px;
-    height: 31px;
-  }
-  .daily-forecast {
-    display: none;
-  }
-  .forecast {
-    gap: 6px;
-  }
-  .forecast strong {
-    font-size: calc(13px * var(--font-scale));
-  }
-  .forecast > div {
-    gap: 3px;
+    font-size: max(12px, calc(8px * var(--font-scale)));
   }
   .notification-preview {
     gap: 8px;
@@ -147,7 +59,7 @@
   }
 }
 @container (height < 175px) {
-  .widget-drag-handle {
+  .widget-title-bar {
     height: 33px;
   }
   .widget-body {
@@ -157,20 +69,14 @@
     gap: 7px;
   }
   .sensor-caption {
-    font-size: calc(10px * var(--font-scale));
+    font-size: max(12px, calc(10px * var(--font-scale)));
     margin-bottom: 3px;
   }
   .sensor-caption strong {
-    font-size: calc(16px * var(--font-scale));
+    font-size: max(13px, calc(16px * var(--font-scale)));
   }
   .sensor-caption strong small {
-    font-size: calc(8px * var(--font-scale));
-  }
-  .agent-limits .limit-block > small {
-    display: none;
-  }
-  .agent-provider .agent-badge {
-    display: none;
+    font-size: max(12px, calc(8px * var(--font-scale)));
   }
   .empty-state {
     min-height: 50px;
@@ -182,47 +88,13 @@
     margin: 0;
   }
   .empty-state strong {
-    font-size: calc(12px * var(--font-scale));
+    font-size: max(13px, calc(12px * var(--font-scale)));
   }
   .empty-state > span {
-    font-size: calc(10px * var(--font-scale));
-  }
-  .media-progress > span {
-    display: none;
-  }
-  .media-content .track {
-    min-height: 35px;
-  }
-  .album-cover {
-    width: 35px;
-    height: 35px;
-  }
-  .media-content .track strong {
-    font-size: calc(12px * var(--font-scale));
+    font-size: max(12px, calc(10px * var(--font-scale)));
   }
   .track span {
-    font-size: calc(10px * var(--font-scale));
-  }
-  .media-progress .touch-slider {
-    height: 22px;
-    min-height: 22px;
-  }
-  .transport {
-    margin-top: 0;
-  }
-  .transport .icon-button {
-    height: 30px;
-  }
-  .transport .play-button {
-    width: 30px;
-    height: 30px;
-  }
-  .transport svg {
-    width: 17px;
-    height: 17px;
-  }
-  .mixer-content .audio-controls {
-    height: 32px;
+    font-size: max(12px, calc(10px * var(--font-scale)));
   }
   .shortcut-grid {
     gap: 6px;
@@ -231,90 +103,19 @@
     display: none;
   }
   .oled-content > strong {
-    font-size: calc(11px * var(--font-scale));
+    font-size: max(13px, calc(11px * var(--font-scale)));
   }
   .notification-preview > div:nth-child(n + 2) {
     display: none;
   }
-  .weather-now strong {
-    font-size: calc(25px * var(--font-scale));
-  }
-  .attribution {
-    display: none;
-  }
-  .claude-note {
-    font-size: calc(11px * var(--font-scale));
-  }
 }
 @media (max-width: 1100px) {
-  .rail {
-    width: 64px;
-    border-radius: 20px;
-    padding: 14px 6px 8px;
-  }
-  .brand-mark {
-    width: 38px;
-    height: 38px;
-    margin-bottom: 20px;
-    border-radius: 12px;
-  }
-  .rail-button {
-    min-height: 53px;
-    gap: 4px;
-  }
-  .rail-button > span {
-    font-size: calc(9px * var(--font-scale));
-  }
-  .rail-button svg {
-    width: 20px;
-    height: 20px;
-  }
-  .topbar {
-    height: 73px;
-    padding: 0 6px 9px;
-    gap: 8px;
-  }
-  .eyebrow {
-    font-size: calc(8px * var(--font-scale));
-    letter-spacing: 1.1px;
-  }
   h1 {
     font-size: calc(25px * var(--font-scale));
     gap: 10px;
   }
-  .mode-caption {
-    font-size: calc(9px * var(--font-scale));
-    padding: 3px 6px;
-  }
   .top-actions {
     gap: 6px;
-  }
-  .top-actions > .auto-button {
-    font-size: calc(10px * var(--font-scale));
-    padding: 4px;
-  }
-  .secondary-button.edit-button {
-    font-size: calc(11px * var(--font-scale));
-    padding: 10px 12px;
-  }
-  .window-controls {
-    display: none;
-  }
-  .toolbar-group .icon-button {
-    width: 38px;
-    min-width: 38px;
-  }
-  .statusbar {
-    font-size: calc(9px * var(--font-scale));
-    padding-right: 6px;
-    padding-left: 6px;
-  }
-  .footer-link {
-    font-size: calc(9px * var(--font-scale));
-  }
-  .footer-detail,
-  .status-divider {
-    display: none;
   }
   .agent-center {
     grid-template-columns: 220px minmax(0, 1fr);
@@ -322,33 +123,8 @@
   }
 }
 @media (max-height: 650px) {
-  .brand-mark {
-    margin-bottom: 14px;
-  }
-  .rail nav {
-    gap: 2px;
-  }
-  .rail-button {
-    min-height: 49px;
-  }
-  .rail-button > span {
-    font-size: calc(9px * var(--font-scale));
-  }
-  .rail {
-    padding-top: 12px;
-  }
-  .topbar {
-    height: 67px;
-  }
   h1 {
     font-size: calc(24px * var(--font-scale));
-  }
-  .top-actions .edit-button span {
-    display: none;
-  }
-  .top-actions .edit-button {
-    width: 44px;
-    padding: 10px;
   }
   .dialog-backdrop {
     padding: 14px;
@@ -361,52 +137,26 @@
     font-size: calc(21px * var(--font-scale));
   }
   .dialog-header p {
-    font-size: calc(11px * var(--font-scale));
+    font-size: max(12px, calc(11px * var(--font-scale)));
     margin-top: 5px;
   }
   .session-list {
     max-height: 300px;
-  }
-  .rail-button.active:before {
-    top: 15px;
-  }
-  .edit-hint {
-    font-size: calc(10px * var(--font-scale));
-    min-height: 25px;
   }
   .agent-center {
     min-height: 320px;
   }
 }
 @media (max-width: 850px) {
-  .eyebrow {
-    display: none;
-  }
-  .mode-caption {
-    display: none;
-  }
-  .topbar {
-    height: 64px;
-  }
   h1 {
     font-size: calc(23px * var(--font-scale));
-  }
-  .toolbar-group .icon-button {
-    width: 36px;
-    min-width: 36px;
   }
   .top-actions {
     gap: 5px;
   }
-  .footer-link {
-    display: none;
-  }
   .agent-center {
     grid-template-columns: 180px minmax(0, 1fr);
     gap: 16px;
-  }
-  .edit-hint span {
-    display: none;
   }
   .add-widget {
     padding: 9px;
@@ -432,25 +182,6 @@
     backdrop-filter: none;
   }
 }
-@media (forced-colors: active) {
-  .widget,
-  .glass,
-  .dialog,
-  button {
-    border: 1px solid ButtonText;
-  }
-  .meter > span,
-  .status-dot {
-    background: Highlight;
-  }
-  .primary-button {
-    background: Highlight;
-    color: HighlightText;
-  }
-  .touch-slider {
-    forced-color-adjust: auto;
-  }
-}
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
@@ -462,33 +193,11 @@
 ::-webkit-scrollbar-track {
   background: transparent;
 }
-.toolbar-group .icon-button,
-.transport .icon-button {
-  width: 44px;
-  min-width: 44px;
-  height: 44px;
-}
-.play-button,
-.transport .play-button {
+.play-button {
   width: 44px;
   height: 44px;
-}
-.statusbar {
-  height: 44px;
-}
-.page-navigation {
-  overflow-x: auto;
-  max-width: 60%;
-  scrollbar-width: none;
-}
-.page-navigation > .icon-button.small {
-  height: 44px;
-  min-width: 36px;
 }
 .save-status {
   display: inline;
   white-space: nowrap;
-}
-.agent-task {
-  display: flex;
 }

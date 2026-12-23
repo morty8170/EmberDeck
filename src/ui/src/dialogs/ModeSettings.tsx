@@ -1,4 +1,5 @@
 // Automatic views in the settings: order and rules, and the installed games that switch to Gaming.
+import "../locales/en-settings35";
 import { useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, Check, LoaderCircle } from "lucide-react";
 import { useDeckActions, useProfile, useSnapshot } from "../DeckContext";
@@ -30,7 +31,7 @@ function GamingGames({ excluded, onChange }: { excluded: string[]; onChange: (ex
   if (!games.length) return <p className="muted">{t("Keine installierten Spiele gefunden (Steam, Epic, Konsole-Bibliothek).")}</p>;
   const on = games.filter((g) => !excluded.includes(g.id)).length;
   return <div className="mode-games">
-    <p className="muted"><small>{on} {" "}{t("von")}{" "}{games.length} {" "}{t("Spielen schalten auf Gaming. Antippen zum Ändern.")}</small></p>
+    <p className="muted"><small>{t("{on} von {n} Spielen schalten auf Gaming. Antippen zum Ändern.", { on, n: games.length })}</small></p>
     <div className="mode-game-list">
       {games.map((game) => {
         const active = !excluded.includes(game.id);

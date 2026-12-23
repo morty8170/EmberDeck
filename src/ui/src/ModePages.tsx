@@ -9,6 +9,8 @@ import {
 import { useDeckActions, useInbox, useProfile, useSnapshot, useSnapshotOf } from "./DeckContext";
 import { shallowEqual } from "./snapshotStore";
 import { MediaPage } from "./NowPlaying";
+import { hostNow } from "./kitchenTimer";
+import { clock } from "./SleepTimer";
 import { GlassSurface } from "./GlassSurface";
 import { WidgetBoundary } from "./ErrorBoundary";
 import { RateGraph } from "./extraWidgets";
@@ -17,18 +19,20 @@ import { GpuIcon } from "./DeckIcons";
 import { GamesLibraryDialog, useLaunch, useLibrary } from "./GamesLibrary";
 import { sortGames } from "./gameLibrary";
 import { FriendRow, useFriends } from "./SteamFriends";
-import { DiscordTextCard } from "./DiscordText";
 import { defaultSensorIds, graphicsTemperature, processorTemperature } from "./hardware";
 import { usePingDemand } from "./pingDemand";
 import { useFpsPermit } from "./FpsPermit";
 import { useDemand, useMinuteTick } from "./featureHooks";
-import { limitsFreshness } from "./agentLimits";
+import { claudeProbeStatus, codexPlan, limitsFreshness, limitWindows } from "./agentLimits";
+import { openSettingsTab } from "./IntegrationGuide";
+import { hostRole } from "./transport";
 import {
-  AgentBadge, ClockWidget, DiscordWidget, DndTile, GameCover, GuildBadge, LimitGauge, MicTile,
+  AgentBadge, ClockWidget, DiscordWidget, DndTile, GameCover, GuildBadge, LimitGauge, MicTile, MixerWidget,
   OledWidget, readRecent, rememberRecent, stepLabel, VolumeTile, WeatherWidget, type LibraryGame, type RecentChannel,
 } from "./widgets";
 import type { GamingStat, Mode, Widget } from "./types";
 import { locale, t } from "./i18n";
+import { unitText } from "./numberFormat";
 import { heroCache } from "./artworkCache";
 /** Stats on the Gaming page unless chosen otherwise in the settings. */
 export const defaultGamingStats: GamingStat[] = ["fps", "cpu", "gpu", "ram"];
@@ -39,14 +43,16 @@ export type PanelOpener = (panel: string) => void;
 function Card({ className = "", label, children }: { className?: string; label?: string; children: ReactNode }) {
   return <GlassSurface className={`widget mode-card ${className}`} role="region" aria-label={label}><div className="widget-body mode-card-body"><WidgetBoundary>{children}</WidgetBoundary></div></GlassSurface>;
 }
-/** Narrow panels (800 px) leave out secondary cards instead of hiding them (hidden glass cards have no lens). */
-function useNarrow(limit = 900) {
-  const [narrow, setNarrow] = useState(() => window.innerWidth <= limit);
+const isNarrow = (limit: number, tall: boolean) => window.innerWidth <= limit && !(tall && window.innerHeight >= Math.max(900, window.innerWidth));
+/** Narrow panels (800 px) leave out secondary cards instead of hiding them (hidden glass cards have no lens). `tall`: a
+ * page that stacks its cards in portrait has room for them on a high screen, however narrow. */
+function useNarrow(limit = 900, tall = false) {
+  const [narrow, setNarrow] = useState(() => isNarrow(limit, tall));
   useEffect(() => {
-    const update = () => setNarrow(window.innerWidth <= limit);
+    const update = () => setNarrow(isNarrow(limit, tall));
     window.addEventListener("resize", update);
     return () => window.removeEventListener("resize", update);
-  }, [limit]);
+  }, [limit, tall]);
   return narrow;
 }
 const pseudoWidget = (kind: Widget["kind"], config: Widget["config"] = {}): Widget => ({ id: `page-${kind}`, kind, x: 0, y: 0, w: 2, h: 2, config });
@@ -86,7 +92,7 @@ function Stat({ icon, label, value, unit, detail, history, tone = "" }: {
   return <Card className={`stat-card ${tone}`} label={label}>
     {history && <StableRateGraph values={history} />}
     <span className="stat-label">{icon}{label}</span>
-    <strong className={`stat-value ${value === "—" ? "none" : ""}`}>{value}{unit && value !== "—" && <small>{unit}</small>}</strong>
+    <strong className={`stat-value ${value === "—" ? "none" : ""}`}>{value}{unit && value !== "—" && <small data-sign={unit === "%" || undefined}>{unitText(unit)}</small>}</strong>
     <span className="stat-detail">{detail ?? " "}</span>
   </Card>;
 }
@@ -126,7 +132,7 @@ function GamingPage() {
     <div className={`gaming-art ${hero ? "" : "empty"}`} style={hero ? { backgroundImage: `url("${hero}")` } : undefined} aria-hidden="true" />
     <div className="gaming-shade" aria-hidden="true" />
     <header className="gaming-head">
-      <div className="gaming-title">
+      <div className="gaming-title" title={game?.title}>
         <span className="gaming-kicker">{running ? <><span className="live-dot" aria-hidden="true" />{t("Läuft gerade")}</> : last ? t("Zuletzt gespielt{v}", { v: last.lastPlayed ? " · " + ago(last.lastPlayed) : "" }) : library ? t("Keine Spiele gefunden") : t("Spiele werden gelesen …")}</span>
         <h1>{game?.title ?? "Gaming"}</h1>
       </div>
@@ -145,7 +151,7 @@ function GamingPage() {
       {recent.length > 0 && !narrow && (options.gamingLibrary ?? true) && <Card className="gaming-library" label={t("Weitere Spiele")}>
         {/* Large covers, swiped sideways; tapping one starts the game. */}
         <div className="gaming-library-list">
-          {recent.map((g) => <button key={g.id} aria-label={t("{title} starten", { title: g.title })} onClick={() => void launch(g)}>
+          {recent.map((g) => <button key={g.id} title={g.title} aria-label={t("{title} starten", { title: g.title })} onClick={() => void launch(g)}>
             <GameCover game={g} /><span>{g.title}</span></button>)}
         </div>
       </Card>}
@@ -210,12 +216,10 @@ function DiscordPage({ onOpen }: { onOpen: PanelOpener }) {
   const profile = useProfile();
   const discord = useSnapshot((s) => s.discord);
   const inCall = !!discord?.ready && !!discord.voice?.id;
-  // Call duration from the moment EmberDeck saw this channel.
-  const [since, setSince] = useState<{ id: string; at: number } | null>(null);
+  // The host notes when the call began (DiscordConnection.NoteCall), so the time counts whatever is on screen.
+  const since = inCall ? Date.parse(discord.voice!.since ?? "") : NaN;
   const [, tick] = useState(0);
-  useEffect(() => { setSince(inCall ? { id: discord!.voice!.id, at: Date.now() } : null); }, [inCall, discord?.voice?.id]);
   useEffect(() => { if (!inCall) return; const t = window.setInterval(() => tick((n) => n + 1), 1000); return () => window.clearInterval(t); }, [inCall]);
-  const duration = since ? Math.floor((Date.now() - since.at) / 1000) : 0;
   const [recent, setRecent] = useState<RecentChannel[]>(readRecent);
   const favorites = profile.settings.discordFavorites ?? [];
   const quick = [...favorites, ...recent.filter((r) => !favorites.some((f) => f.id === r.id))].slice(0, 6);
@@ -234,8 +238,8 @@ function DiscordPage({ onOpen }: { onOpen: PanelOpener }) {
     <div className="discord-side">
       {!narrow && <Card className="discord-status-card" label={t("Gespräch")}>
         <span className="stat-label"><Radio size={18} />{t("Gespräch")}</span>
-        <strong className={`stat-value ${inCall ? "" : "none"}`}>{inCall ? `${Math.floor(duration / 60)}:${String(duration % 60).padStart(2, "0")}` : "—"}</strong>
-        <span className="stat-detail">{inCall ? t("{members} im Kanal · {name}", { members: members, name: discord?.voice?.name }) : discord?.ready ? t("Nicht in einem Sprachkanal") : t("Discord nicht verbunden")}</span>
+        <strong className={`stat-value ${inCall ? "" : "none"}`}>{Number.isNaN(since) ? "—" : clock(Math.floor((hostNow() - since) / 1000))}</strong>
+        <span className="stat-detail">{inCall ? discord?.voice?.name ? t("{members} im Kanal · {name}", { members: members, name: discord.voice.name }) : t("{length} im Sprachkanal", { length: members }) : discord?.ready ? t("Nicht in einem Sprachkanal") : t("Discord nicht verbunden")}</span>
       </Card>}
       <Card className="discord-quick-card" label={t("Schnell beitreten")}>
         <span className="stat-label"><Star size={18} />{t("Schnell beitreten")}</span>
@@ -252,8 +256,10 @@ function DiscordPage({ onOpen }: { onOpen: PanelOpener }) {
           <button className="secondary-button" onClick={() => onOpen("discord-stream")}><MonitorUp size={18} />{t("Stream aufs Panel")}</button>
         </div>
       </Card>
-      {discord?.ready && <Card className={`discord-text-card ${profile.settings.discordText ? "" : "off"}`} label={t("Textkanäle")}><DiscordTextCard /></Card>}
-      {!narrow && !profile.settings.discordText && (profile.settings.pages?.discordTiles ?? true) && <div className="discord-tiles">
+      <Card className="discord-mixer" label={t("Audiomixer")}>
+        <MixerWidget widget={pseudoWidget("mixer")} onOpen={() => onOpen("audio")} />
+      </Card>
+      {!narrow && (profile.settings.pages?.discordTiles ?? true) && <div className="discord-tiles">
         <Card className="tile-card"><VolumeTile solo onOpen={() => onOpen("audio")} /></Card>
         <Card className="tile-card"><DndTile solo /></Card>
       </div>}
@@ -270,7 +276,11 @@ function AgentCard({ provider, onOpen }: { provider: "codex" | "claude"; onOpen:
     ?? state.sessions.find((s) => s.owned || provider === "claude");
   const pending = requests.filter((r) => !r.stale && r.agent === name).length;
   const project = session?.cwd.split(/[\\/]/).filter(Boolean).at(-1);
-  const limits = state.limits?.rateLimits;
+  const limits = limitWindows(provider, state);
+  const plan = provider === "codex" ? codexPlan(state) : undefined;
+  const auto = useProfile().settings.claudeLimitsAuto === true;
+  const explainClaude = provider === "claude" && hostRole() === "panel" && !limits.some((row) => row.window);
+  const reason = explainClaude ? claudeProbeStatus(state) : null;
   // Same rule as the KI-Center and the limit widgets: old values stay, dimmed and with their time ("Stand 14:05"); the
   // minute tick lets them turn old while the host reports nothing new.
   useMinuteTick();
@@ -279,7 +289,7 @@ function AgentCard({ provider, onOpen }: { provider: "codex" | "claude"; onOpen:
   return <Card className={`agent-card ${pending ? "attention" : ""}`} label={name}>
     <div className="agent-card-head">
       <span className="agent-card-icon">{provider === "codex" ? <Bot size={22} /> : <Rocket size={22} />}</span>
-      <div><strong>{name}</strong><small>{t(state.status)}</small></div>
+      <div><strong>{name}{plan && ` · ${plan}`}</strong><small>{t(state.status)}</small></div>
       <button className="icon-button" aria-label={t("{name} öffnen", { name: name })} onClick={() => onOpen(provider === "claude" ? "claude" : "agents")}><ChevronRight size={22} /></button>
     </div>
     <div className="agent-card-task">
@@ -289,9 +299,12 @@ function AgentCard({ provider, onOpen }: { provider: "codex" | "claude"; onOpen:
     </div>
     {pending > 0 && <button className="primary-button" onClick={() => onOpen(provider === "claude" ? "claude" : "agents")}><ShieldCheck size={18} />{pending === 1 ? t("1 Freigabe offen") : t("{n} Freigaben offen", { n: pending })}</button>}
     <div className={`agent-card-limits${old ? " stale" : ""}`} title={old}>
-      <LimitGauge window={limits?.primary} at={state.limitsAt} label={t("5 Std.")} short="5 h" />
-      <LimitGauge window={limits?.secondary} at={state.limitsAt} label={t("Woche")} short="Wo." />
-      {old && <small className="limits-age">{old}</small>}
+      {explainClaude ? <div className="agent-limit-info" role="status">
+        <span>{reason || (auto ? t("Warte auf Claude-Limits …") : t("Automatische Aktualisierung aus"))}</span>
+        {!auto && !state.limitsBlocked && state.installed !== false && state.auth?.loggedIn !== false && !state.limitsProbing &&
+          <button className="secondary-button" onClick={() => openSettingsTab("agents")}>{t("Limits aktivieren")}<ChevronRight size={17} /></button>}
+      </div> : limits.map(({ key, ...row }) => <LimitGauge key={key} {...row} at={state.limitsAt} />)}
+      {old && !explainClaude && <small className="limits-age">{old}</small>}
     </div>
   </Card>;
 }
@@ -310,7 +323,7 @@ function DevelopmentPage({ onOpen }: { onOpen: PanelOpener }) {
       <span className="stat-label"><Activity size={18} />{t("Letzte Aufgaben")}</span>
       {sessions.length ? <div className="dev-session-list">{sessions.map((s) => <button key={`${s.agent}:${s.id}`} onClick={() => onOpen(s.agent === "Codex" ? "agents" : "claude")}>
         <span className={`dev-agent ${s.agent === "Codex" ? "codex" : "claude"}`}>{s.agent === "Codex" ? "Codex" : "Claude"}</span>
-        <span className="dev-session-text"><strong>{s.title || t("Ohne Titel")}</strong><small>{s.cwd.split(/[\\/]/).filter(Boolean).at(-1) ?? ""}</small></span>
+        <span className="dev-session-text" title={s.title}><strong>{s.title || t("Ohne Titel")}</strong><small>{s.cwd.split(/[\\/]/).filter(Boolean).at(-1) ?? ""}</small></span>
         <AgentBadge session={s} />
       </button>)}</div> : <p className="muted">{t("Noch keine Aufgaben. Im KI-Center eine neue starten.")}</p>}
       <button className="secondary-button dev-new" onClick={() => onOpen("agents")}><Bot size={18} />{t("KI-Center öffnen")}</button>
@@ -319,6 +332,7 @@ function DevelopmentPage({ onOpen }: { onOpen: PanelOpener }) {
 }
 
 /* ===================================== Standby ===================================== */
+const StandbyLine = ({ icon, text }: { icon: ReactNode; text: string }) => <span className="standby-line" title={text}>{icon}<span>{text}</span></span>;
 function StandbyPage() {
   const { notifications } = useInbox();
   const profile = useProfile();
@@ -327,7 +341,7 @@ function StandbyPage() {
   const media = useSnapshot((s) => s.media && { available: s.media.available, playing: s.media.playing, title: s.media.title, artist: s.media.artist }, shallowEqual);
   const unread = notifications.filter((n) => !n.read).length;
   const discord = useSnapshot((s) => s.discord);
-  const narrow = useNarrow();
+  const narrow = useNarrow(900, true);
   return <div className="mode-page standby-page">
     <Card className="standby-clock" label={t("Uhr")}><ClockWidget widget={pseudoWidget("clock", { showDate: true, showSeconds: pages.standbySeconds ?? false })} /></Card>
     <div className="standby-side">
@@ -335,10 +349,10 @@ function StandbyPage() {
       {!narrow && (pages.standbyCalendar ?? true) && <Card className="standby-calendar" label={t("Termine")}><CalendarWidget /></Card>}
       <div className="standby-row">
         {(pages.standbyStatus ?? true) && <Card className="standby-info" label={t("Status")}>
-          <span className="stat-label"><Bell size={18} />{unread ? (unread === 1 ? t("1 neue Mitteilung") : t("{n} neue Mitteilungen", { n: unread })) : t("Keine neuen Mitteilungen")}</span>
-          {media?.available && media.playing && <span className="standby-line"><Music2 size={16} />{media.title}{media.artist ? ` · ${media.artist}` : ""}</span>}
-          {discord?.voice?.id && <span className="standby-line"><Headphones size={16} />{discord.voice.name}</span>}
-          {!media?.playing && !discord?.voice?.id && <span className="standby-line"><CloudSun size={16} />{t("Alles ruhig")}</span>}
+          <span className="stat-label"><Bell size={18} />{unread ? (unread === 1 ? t("1 neue Meldung") : t("{n} neue Meldungen", { n: unread })) : t("Keine neuen Meldungen")}</span>
+          {media?.available && media.playing && <StandbyLine icon={<Music2 size={16} />} text={media.title + (media.artist ? ` · ${media.artist}` : "")} />}
+          {discord?.voice?.id && <StandbyLine icon={<Headphones size={16} />} text={discord.voice.name ?? ""} />}
+          {!media?.playing && !discord?.voice?.id && <StandbyLine icon={<CloudSun size={16} />} text={t("Alles ruhig")} />}
         </Card>}
         <Card className="tile-card" label={t("OLED-Schutz")}><OledWidget widget={pseudoWidget("oled")} compact /></Card>
       </div>

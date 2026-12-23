@@ -1,12 +1,11 @@
-// Component tests (happy-dom, no host) of the device center's live preview: the real phone page in a frame with the
-// device's real CSS viewport inside a drawn phone or tablet, scaled as a whole into the free space, inert while nothing
-// is edited. happy-dom loads no frame pages, so the frame is rendered outside the document and what is checked is what
-// gets rendered.
+// Component tests (happy-dom, no host) of the live preview of a phone or tablet: the real phone page in a frame with the
+// device's real CSS viewport inside a drawn device, scaled as a whole into the free space, always inert. happy-dom loads no
+// frame pages, so the frame is rendered outside the document and what is checked is what gets rendered.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../DeckContext", async (original) => ({ ...(await original<object>()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 // The panel's side of the preview, recorded on the way through: which safe area the page is given.
-const configs = vi.hoisted(() => [] as { insets?: unknown }[]);
+const configs = vi.hoisted(() => [] as { insets?: unknown; device?: string }[]);
 vi.mock("./previewHost", async (original) => {
   const real = await original<typeof import("./previewHost")>();
   return {
@@ -22,9 +21,7 @@ vi.mock("./previewHost", async (original) => {
 import { act } from "react";
 import { fakeDeck } from "../test/fakeDeck";
 import { cleanup, render } from "../test/dom";
-import { widgetAtPoint } from "../devices/previewPick";
 import { PREVIEW_START_MS, PreviewFrame } from "./PreviewFrame";
-import { bezelGeometry } from "./bezel";
 import { deviceSizes, fromDevice } from "./deviceSizes";
 import { defaultPreviewScopes, PREVIEW_ORIGIN } from "./previewHost";
 
@@ -131,7 +128,7 @@ describe("live preview frame", () => {
   });
 
   it("says when the page does not start and loads a fresh frame on request", async () => {
-    // Finding C1-3: a page that never starts (its file missing, a script error) left the loading surface forever.
+    // Before, a page that never started (its file missing, a script error) left the loading surface forever.
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const reported = vi.fn();
     vi.stubGlobal("reportError", reported);
@@ -158,13 +155,15 @@ describe("live preview frame", () => {
     }
   });
 
-  it("turns with the orientation and takes input only while editing", async () => {
-    const shown = await render(<PreviewFrame layoutId={null} size={deviceSizes.iphone} orientation="landscape" scopes={[]} editable />, { detached: true });
+  it("turns with the orientation and never takes input, on the studio's stage neither", async () => {
+    const shown = await render(<PreviewFrame layoutId={null} size={deviceSizes.iphone} orientation="landscape" scopes={[]} stage={1} />, { detached: true });
     const frame = shown.querySelector("iframe")!;
     expect(frame.style.width).toBe("844px");
     expect(frame.style.height).toBe("390px");
-    expect(frame.hasAttribute("inert")).toBe(false);
-    expect(shown.querySelector(".preview-device")!.hasAttribute("role")).toBe(false);
+    expect(frame.hasAttribute("inert")).toBe(true);
+    expect(frame.tabIndex).toBe(-1);
+    expect(shown.querySelector(".preview-device")!.getAttribute("role")).toBe("img");
+    expect(configs.at(-1)).toMatchObject({ stage: 1 });
     const bezel = shown.querySelector<HTMLElement>(".preview-bezel")!;
     expect(bezel.dataset.orientation).toBe("landscape");
     expect([bezel.style.width, bezel.style.height]).toEqual(["874px", "420px"]);
@@ -174,6 +173,16 @@ describe("live preview frame", () => {
     expect(px(pill.style.height)).toBeGreaterThan(px(pill.style.width));
   });
 
+  it("says whose pages it shows, so another device starts the page over in the same frame", async () => {
+    const shown = await render(<PreviewFrame device="dev-1" layoutId={null} size={deviceSizes.iphone} orientation="portrait" scopes={[]} />, { detached: true });
+    const frame = shown.querySelector("iframe");
+    expect(configs.at(-1)!.device).toBe("dev-1");
+    // Nothing but the device is another one: the same screen, the same (missing) layout.
+    await render(<PreviewFrame device="dev-2" layoutId={null} size={deviceSizes.iphone} orientation="portrait" scopes={[]} />, { detached: true });
+    expect(configs.at(-1)!.device).toBe("dev-2");
+    expect(shown.querySelector("iframe")).toBe(frame);
+  });
+
   it("gives the page the safe area of the drawn frame, also after turning", async () => {
     await render(<PreviewFrame layoutId={null} size={deviceSizes.iphone} orientation="portrait" scopes={[]} />, { detached: true });
     expect(configs[0].insets).toEqual({ top: 59, right: 0, bottom: 34, left: 0 });
@@ -181,31 +190,5 @@ describe("live preview frame", () => {
     expect(configs.at(-1)!.insets).toEqual({ top: 0, right: 59, bottom: 21, left: 59 });
     await render(<PreviewFrame layoutId={null} size={fromDevice({ w: 393, h: 852 })!} orientation="landscape" scopes={[]} />, { detached: true });
     expect(configs.at(-1)!.insets).toEqual({ top: 0, right: 0, bottom: 0, left: 0 });
-  });
-
-  it("a tap on the drawn phone still hits the widget under it (devices/previewPick.ts)", async () => {
-    const shown = await render(<PreviewFrame layoutId="dl-1" size={deviceSizes.iphone} orientation="portrait" scopes={[]} />, { detached: true });
-    const frame = shown.querySelector("iframe")!;
-    // Where a browser draws the frame: the device box at (100, 50) of the panel, the screen at its place in the drawing,
-    // everything scaled from the drawing's top left corner. Read from what was rendered, not from the geometry.
-    const bezel = shown.querySelector<HTMLElement>(".preview-bezel")!;
-    const screen = frame.parentElement!;
-    const scale = px(bezel.style.transform.slice(6));
-    const left = 100 + px(screen.style.left) * scale, top = 50 + px(screen.style.top) * scale;
-    Object.defineProperty(frame, "offsetWidth", { value: px(frame.style.width) });
-    frame.getBoundingClientRect = () => ({ left, top, width: px(frame.style.width) * scale, height: px(frame.style.height) * scale }) as DOMRect;
-    // The page: a clock card at the top below the safe area, a weather card under it (page coordinates).
-    const card = (id: string, x: number, y: number, width: number, height: number) => ({
-      getAttribute: () => id, getBoundingClientRect: () => ({ left: x, top: y, right: x + width, bottom: y + height }) });
-    Object.defineProperty(frame, "contentDocument", { value: { querySelectorAll: () => [card("w-clock", 6, 77, 378, 200), card("w-weather", 6, 289, 378, 200)] } });
-    const at = (x: number, y: number) => widgetAtPoint(frame, left + x * scale, top + y * scale);
-    expect(at(190, 170)).toBe("w-clock");
-    expect(at(190, 380)).toBe("w-weather");
-    expect(at(190, 30)).toBeNull();
-    // A tap on the rim hits no widget.
-    expect(widgetAtPoint(frame, left - 3, top + 100)).toBeNull();
-    // The screen sits inside the drawing by the rim and the buttons' room.
-    const g = bezelGeometry(deviceSizes.iphone, "portrait");
-    expect([px(screen.style.left), px(screen.style.top)]).toEqual([g.screen.x, g.screen.y]);
   });
 });

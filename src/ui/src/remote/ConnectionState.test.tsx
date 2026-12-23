@@ -92,7 +92,7 @@ describe("connection state on a phone", () => {
   });
 
   it("asks after a while whether the PC has a new address and keeps the device sheet in reach", async () => {
-    // Finding B-2: a PC on a new address is never found again by this page; the card says what to do.
+    // A PC on a new address is never found again by this page; the card says what to do.
     const hint = "Hat der PC eine neue Adresse? Dann am PC neu koppeln (Einstellungen → Handy & Tablet → Gerät koppeln).";
     const onSheet = vi.fn();
     const at = Date.now();

@@ -1,0 +1,220 @@
+/* The studio's top bar and the bar below (TopBar.tsx, BottomBar.tsx, SideSwitch.tsx, CardTools.tsx). Their heights and
+   places come from places.ts, their text size from studio.css. Choices of one rank are a row of equal columns as wide as the longest word needs, and how much
+   the bars say is measured (barRoom.tsx: data-less names what is left out). So they are right in every language and text size,
+   and nothing here is wider or narrower because another device, side or card is shown. */
+
+/* Drawn once more, unseen: how much room it needs. */
+.st-copy { position: absolute; width: 0; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
+.st-copy > * { display: block; width: max-content; }
+.st-copy > i { font-size: calc(100px * var(--font-scale)); }
+
+/* ---------- one of a few: a mark that glides to the chosen one ---------- */
+.st-glide { --gap: 4px; --in: 0px; --round: 13px; flex: none; position: relative; isolation: isolate; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--gap); padding: var(--in); }
+.st-glide::before { content: ""; position: absolute; z-index: -1; inset: var(--in) auto var(--in) var(--in); width: calc((100% - 2 * var(--in) - (var(--n) - 1) * var(--gap)) / var(--n));
+  border-radius: var(--round); background: var(--accent); translate: calc(var(--at) * (100% + var(--gap))) 0; }
+.st-glide[data-none]::before { opacity: 0; }
+.phone-studio .st-glide > .st-field { display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 0; min-height: 44px; border-radius: var(--round); color: var(--st-dim); font-weight: 620; line-height: 1.2; letter-spacing: normal; white-space: nowrap;
+  transition: color 160ms ease, background-color 160ms ease, scale .12s var(--press-ease), filter .12s ease-out; }
+.phone-studio .st-glide > .st-field[aria-checked="true"] { color: var(--accent-ink); }
+@media (hover: hover) { .phone-studio .st-glide > .st-field:not([aria-checked="true"], [aria-disabled="true"]):hover { background: var(--st-well); color: var(--st-ink); } }
+@media (prefers-reduced-motion: no-preference) { .app:not(.reduce-motion) .st-glide::before { transition: translate 240ms var(--st-ease); } }
+
+/* ---------- top ---------- */
+.st-top { grid-area: top; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 18px; padding: 0 var(--st-pad); }
+.st-devices, .st-devices-row { min-width: 0; display: flex; align-items: center; gap: 6px; }
+.st-chip { flex: none; display: flex; align-items: center; gap: 9px; box-sizing: border-box; min-height: 52px; padding: 5px 15px 5px 11px; border-radius: 16px; color: var(--st-dim); letter-spacing: normal; text-align: left; }
+.st-devices > .st-chip { flex: 0 1 auto; min-width: 0; }
+.phone-studio .st-device { color: var(--st-dim); transition: background-color 140ms ease, box-shadow 140ms ease, scale .12s var(--press-ease), filter .12s ease-out; }
+.st-chip-sign { flex: none; position: relative; display: grid; justify-items: center; }
+.st-chip-words { min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.st-chip-words strong { max-width: calc(170px * var(--font-scale)); overflow: hidden; color: var(--st-ink); font-size: max(14px, calc(13.4px * var(--font-scale))); font-weight: 640; text-overflow: ellipsis; white-space: nowrap; }
+.st-chip-words small, .st-menu .st-menu-device small { display: flex; align-items: center; gap: 6px; font-size: max(12px, calc(11.2px * var(--font-scale))); white-space: nowrap; }
+/* Connected: a full dot, else a ring. */
+:is(.st-chip-words, .st-menu-device) small::before, .st-chip > .st-chip-sign::after { content: ""; flex: none; box-sizing: border-box; width: 8px; height: 8px; border: 1.5px solid currentColor; border-radius: 50%; }
+.st-chip > .st-chip-sign::after { display: none; position: absolute; right: -4px; bottom: -3px; width: 10px; height: 10px; background: var(--st-bg); box-shadow: 0 0 0 2px var(--st-bg); }
+[data-online] .st-chip-words small::before, .st-menu-device[data-online] small::before, .st-chip[data-online] > .st-chip-sign::after { border: 0; background: #58c98b /* keep-color */; }
+/* The two to try things out are not connected with anything, and not disconnected either. */
+[data-samples] .st-chip-words small::before, .st-devices[data-samples] .st-chip > .st-chip-sign::after, .st-menu-samples small::before { display: none; }
+.phone-studio .st-device:is([aria-pressed="true"], .st-device-list) { background: var(--st-surface); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.st-device:is([aria-pressed="true"], .st-device-list) .device-sign { color: var(--accent); }
+.st-device:is([aria-pressed="true"], .st-device-list) > .st-chip-sign::after { box-shadow: 0 0 0 2px var(--st-surface); }
+@media (hover: hover) { .phone-studio .st-device[aria-pressed="false"]:hover { background: var(--st-well); } }
+/* The chosen device alone, with how many more there are: a list opens. Every name keeps its room there. */
+.st-device-list { padding-right: 9px; }
+.st-device-list > .st-chip-sign { width: 22px; }
+.st-chip-names { min-width: 0; display: grid; }
+.st-chip-names > .st-chip-words { grid-area: 1 / 1; }
+.st-chip-words[hidden] { visibility: hidden; }
+.st-chip-more { flex: none; display: flex; align-items: center; gap: 1px; margin-left: 2px; padding: 3px 4px 3px 9px; border-radius: 20px; background: var(--st-press); color: var(--st-ink); font-size: max(12.5px, calc(11.6px * var(--font-scale))); font-weight: 640; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.st-chip-more svg { transition: rotate 200ms var(--st-ease); }
+.st-device-list[aria-expanded="true"] .st-chip-more svg { rotate: 180deg; }
+.phone-studio .st-add { background: var(--st-well); }
+.phone-studio .st-pair { flex: none; margin-left: 6px; display: flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; min-width: 46px; min-height: 46px; padding: 0 18px 0 14px; border: 0; border-radius: 14px; background: var(--accent); color: var(--accent-ink); font-size: max(14px, calc(13.4px * var(--font-scale))); font-weight: 640; line-height: 1.2; letter-spacing: normal; white-space: nowrap; }
+/* Not all of them fit: the copy shows the list too. */
+.st-devices-row > .st-device-list, .st-devices-row[data-less~="row"] > .st-chip { display: none; }
+.st-devices-row[data-less~="row"] > .st-device-list { display: flex; }
+.phone-studio [data-less~="words"] > .st-pair { padding: 0; } [data-less~="words"] > .st-pair > span { display: none; }
+
+.st-halves { --in: 4px; min-width: 268px; border-radius: 17px; background: var(--st-surface); }
+.phone-studio .st-halves > .st-field { gap: 8px; padding: 0 16px; font-size: max(14px, calc(13.4px * var(--font-scale))); }
+.st-halves svg { flex: none; }
+
+.st-top-end { min-width: max(334px, 26cqw); display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.st-saved { display: grid; justify-items: end; align-items: center; margin-right: 8px; color: var(--st-dim); font-size: max(12.5px, calc(12px * var(--font-scale))); white-space: nowrap; }
+.st-saved > span { grid-area: 1 / 1; display: flex; align-items: center; gap: 6px; }
+.st-saved > span[hidden] { visibility: hidden; }
+.st-saved svg { flex: none; }
+.st-saved[data-state="saved"] svg { color: var(--st-ok); }
+.st-saved[data-state="failed"] { color: var(--danger); }
+@media (prefers-reduced-motion: no-preference) { .app:not(.reduce-motion) .st-saved[data-state="saving"] svg { animation: st-spin 900ms linear infinite; } }
+@keyframes st-spin { to { rotate: 1turn; } }
+
+/* ---------- below: the sides ---------- */
+.st-foot { grid-area: foot; min-width: 0; padding: 0 calc(var(--st-pad) + 2px) 10px; }
+.st-foot-row { --high: 62px; --air: 20px; --pic: 38px; --word: max(13.5px, calc(13px * var(--font-scale))); height: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.st-sides { flex: none; display: flex; align-items: stretch; gap: 4px; box-sizing: border-box; height: var(--high); padding: 4px; border-radius: 18px; background: var(--st-surface); }
+.st-side-switch { --round: 14px; }
+/* The chosen side: a soft field with an edge in the accent, so its small picture carries the colour. */
+.st-side-switch::before { background: var(--st-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.phone-studio .st-side-switch > .st-field { gap: 9px; padding: 0 12px 0 8px; text-align: left; }
+.phone-studio .st-side-switch > .st-field[aria-checked="true"] { color: var(--st-ink); }
+.st-side-picture { flex: none; display: grid; place-items: center; width: var(--pic); height: var(--pic); }
+.st-side-picture .st-blocks { width: var(--pic); height: calc(var(--pic) * var(--ratio)); border-radius: 5px; background: var(--st-press); box-shadow: 0 0 0 1.5px var(--st-edge); fill: currentColor; fill-opacity: .62; transition: fill 160ms ease, box-shadow 160ms ease; }
+.st-side-picture[data-side="portrait"] .st-blocks { width: calc(var(--pic) * var(--ratio)); height: var(--pic); }
+.st-field[aria-checked="true"] .st-blocks { box-shadow: 0 0 0 1.5px var(--accent); fill: var(--accent); fill-opacity: 1; }
+.st-side-words { display: grid; gap: 1px; }
+.st-side-words strong { font-size: var(--word); font-weight: 640; }
+.st-side-words small { display: grid; color: var(--st-dim); font-size: max(12px, calc(11.2px * var(--font-scale))); font-weight: 500; }
+.st-side-words small > span { grid-area: 1 / 1; }
+.st-side-words small > span[hidden] { display: block; visibility: hidden; }
+.phone-studio .st-side-more { position: relative; flex: none; display: grid; place-items: center; width: 44px; padding: 0; border: 0; border-radius: 14px; background: none; color: var(--st-dim); transition: background-color 140ms ease, scale .12s var(--press-ease), filter .12s ease-out; }
+.st-side-more::before { content: ""; position: absolute; left: -2.5px; top: 22%; bottom: 22%; width: 1px; background: var(--st-line); }
+.st-side-more svg { transition: rotate 200ms var(--st-ease); }
+.st-side-more[aria-expanded="true"] svg { rotate: 180deg; }
+@media (hover: hover) { .phone-studio .st-side-more:hover { background: var(--st-well); color: var(--st-ink); } }
+
+/* ---------- below: the chosen card ---------- */
+.st-tools { flex: 1; min-width: 0; max-width: calc(700px * var(--font-scale)); margin-left: auto; outline: none; }
+/* Its text ends as far from the edge as the words of the switch at the left begin. */
+.st-tip { padding-right: 12px; color: var(--st-dim); font-size: max(13.5px, calc(12.6px * var(--font-scale))); line-height: 1.35; text-align: right; text-wrap: balance; }
+.st-tip-short { display: none; }
+.st-card { display: flex; align-items: center; gap: 8px; box-sizing: border-box; height: var(--high); padding: 4px 7px 4px 4px; border-radius: 18px; background: var(--st-surface); }
+/* The name has the room that is left and says there what fits (barRoom.tsx); its tooltip and screen readers say all of it. */
+.st-card-name { flex: 1; align-self: stretch; min-width: 0; display: flex; align-items: center; gap: 10px; box-sizing: border-box; padding-left: 12px; font-size: max(14px, calc(13.4px * var(--font-scale))); }
+.st-card-name svg { flex: none; width: 20px; height: 20px; color: var(--accent); }
+.st-card-name strong { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-overflow: ellipsis; font-weight: 660; line-height: 1.2; }
+.st-card-name:is([data-face="name"], [data-face="line"], [data-face="none"]) svg, .st-card-name:is([data-face="sign"], [data-face="none"]) strong { display: none; }
+.st-card-name[data-face="line"] strong { display: block; white-space: nowrap; }
+.st-card > .st-card-name[data-face="sign"] { justify-content: center; padding: 0; }
+/* What the name should have at least: two lines of a long one, before there is less air or the bar says less. */
+.st-copy .st-card-name { flex: none; width: calc(12.5em + 8px); }
+.st-sizes { --in: 3px; --gap: 2px; --round: 11px; border-radius: 14px; background: var(--st-well); }
+.phone-studio .st-sizes > .st-field { padding: 0 11px; font-size: max(13.5px, calc(12.5px * var(--font-scale))); }
+.phone-studio .st-sizes > .st-field[aria-disabled="true"] { opacity: .42; cursor: default; }
+.st-size-sign { display: none; }
+.st-card-buttons { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+.phone-studio .st-card-button { display: flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; min-width: 48px; min-height: 48px; padding: 0 16px 0 13px; border: 0; border-radius: 14px; background: var(--st-well); color: var(--st-ink); font-size: max(13.5px, calc(13px * var(--font-scale))); font-weight: 620; line-height: 1.2; letter-spacing: normal; white-space: nowrap;
+  transition: background-color 140ms ease, scale .12s var(--press-ease), filter .12s ease-out; }
+.st-card-button svg { flex: none; }
+.phone-studio .st-card-button[aria-pressed="true"] { background: var(--st-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.phone-studio .st-card-button.st-danger { background: color-mix(in srgb, var(--danger) 11%, transparent); color: var(--danger); }
+.phone-studio .st-card-more { flex: none; margin-left: -2px; padding: 0; }
+@media (hover: hover) { .phone-studio .st-card-button:hover { background: var(--st-press); } .phone-studio .st-card-button.st-danger:hover { background: color-mix(in srgb, var(--danger) 20%, transparent); } }
+
+/* ---------- below, with less room ---------- */
+/* The card's buttons are their symbols (tooltips and screen readers name them). */
+[data-less~="words"] { --pic: 34px; }
+.phone-studio [data-less~="words"] .st-side-switch > .st-field { gap: 7px; padding: 0 9px 0 6px; }
+[data-less~="words"] .st-card { padding-right: 6px; } [data-less~="words"] .st-card-buttons { gap: 3px; }
+[data-less~="words"] .st-card-name { padding-left: 8px; font-size: max(13px, calc(11.6px * var(--font-scale))); }
+.phone-studio [data-less~="words"] .st-card-button { min-width: 44px; padding: 0; } [data-less~="words"] .st-card-button > span { display: none; }
+.phone-studio [data-less~="words"] .st-card-more { margin-left: -5px; }
+.phone-studio [data-less~="words"] .st-sizes > .st-field { padding: 0 6px; font-size: max(13px, calc(12px * var(--font-scale))); }
+/* Everything is still said, with less air. */
+[data-less~="snug"] { --pic: 28px; --word: max(13.5px, calc(12.2px * var(--font-scale))); gap: 8px; }
+.phone-studio [data-less~="snug"] .st-side-switch > .st-field { gap: 6px; padding: 0 7px 0 5px; }
+[data-less~="snug"] .st-side-words small { font-size: max(12px, calc(10.7px * var(--font-scale))); }
+[data-less~="snug"] .st-card { gap: 6px; } .phone-studio [data-less~="snug"] .st-card-more { margin-left: -3px; }
+.phone-studio [data-less~="snug"] .st-sizes > .st-field { padding: 0 5px; font-size: max(13px, calc(11.6px * var(--font-scale))); }
+.st-copy [data-less~="snug"] .st-card-name { width: calc(6.1em + 8px); }
+/* The picture of a side stands above its name; who arranges it is read, and said in the menu beside it. */
+[data-less~="states"] { --word: max(12.5px, calc(11.4px * var(--font-scale))); --pic: min(28px, calc(var(--high) - var(--air) - 1.15 * var(--word))); gap: 8px; }
+.phone-studio [data-less~="states"] .st-side-switch > .st-field { flex-direction: column; gap: 3px; min-width: 72px; padding: 0 6px; }
+[data-less~="states"] .st-side-words strong { line-height: 1.15; } [data-less~="states"] .st-card { gap: 6px; }
+[data-less~="states"] .st-side-words small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.st-copy [data-less~="states"] .st-card-name { width: 28px; }
+/* The sizes are signs. */
+[data-less~="sizes"] .st-tip-long { display: none; } [data-less~="sizes"] .st-tip-short { display: inline; }
+[data-less~="sizes"] .st-card { padding-right: 4px; } .phone-studio [data-less~="sizes"] .st-card-more { margin-left: -3px; }
+[data-less~="sizes"] .st-size-sign { display: block; } [data-less~="sizes"] .st-sizes > .st-field > span { display: none; }
+.phone-studio [data-less~="sizes"] .st-sizes > .st-field { width: 44px; padding: 0; }
+/* "Mehr" has the button that removes the card. */
+[data-less~="remove"] { --word: clamp(12.5px, calc(11.4px * var(--font-scale)), 14px); }
+.phone-studio [data-less~="remove"] .st-danger { display: none; }
+.st-copy [data-less~="remove"] .st-card-name { width: 0; padding: 0; }
+
+/* ---------- windows (this one's own size: as a dialog it is smaller than the screen) ---------- */
+@container studio (min-width: 1700px) { .st-top-end { min-width: 32cqw; } .st-foot-row { gap: 18px; } }
+@container studio (max-width: 1240px) {
+  .st-top { gap: 12px; } .st-top-end { min-width: 0; } .st-saved { position: relative; } .st-saved > span > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .st-halves { min-width: 0; } .st-halves svg { display: none; } .phone-studio .st-halves > .st-field { padding: 0 14px; }
+  /* The dot stands at the sign; its words are read and shown as a tooltip. */
+  .st-chip > .st-chip-sign::after { display: block; } .st-chip-words small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .st-chip:not(.st-device-list) { padding-right: 12px; } .st-chip-words strong { max-width: calc(140px * var(--font-scale)); }
+}
+@container studio (max-width: 900px) { .st-top { gap: 8px; } .st-devices, .st-devices-row { gap: 3px; } .st-chip { gap: 7px; padding: 4px 9px 4px 8px; } .st-top-end { gap: 0; } .st-saved { margin-right: 4px; } .phone-studio .st-halves > .st-field { padding: 0 9px; } }
+@container studio (max-height: 760px) { .st-foot-row { --high: 58px; } .st-chip { min-height: 48px; } }
+@container studio (max-height: 560px) {
+  .st-foot { padding-bottom: 6px; } .st-foot-row { --high: 52px; --air: 17px; } .st-sides { padding: 3px; } .st-chip { min-height: 44px; }
+  .st-side-words { gap: 0; line-height: 1.12; } .phone-studio [data-less~="states"] .st-side-switch > .st-field { gap: 2px; }
+  .st-sizes { --in: 0px; } .phone-studio .st-card-button { min-height: 44px; }
+}
+
+/* ---------- the small menus (they open over the window, outside the studio; their texts grow no more than its own) ---------- */
+.st-menu { --bar-scale: min(var(--font-scale), calc(1.12 * var(--text-user, 1))); } .st-menu > * { --font-scale: var(--bar-scale); }
+.app .studio-popover.st-menu { width: max-content; min-width: min(calc(240px * var(--bar-scale)), calc(100vw - 16px)); max-width: min(calc(304px * var(--bar-scale)), calc(100vw - 16px)); padding: 10px; }
+.st-menu :is(h3, h4, p) { margin: 0; }
+.st-menu h3 { padding: 6px 10px 8px; font-size: max(14.5px, calc(13.4px * var(--font-scale))); font-weight: 660; line-height: 1.3; }
+.st-menu h4 { padding: 12px 10px 6px; color: var(--u-dim); font-size: max(12.5px, calc(11.6px * var(--font-scale))); font-weight: 600; }
+.st-menu p { padding: 2px 10px 8px; color: var(--u-dim); font-size: max(13px, calc(12px * var(--font-scale))); line-height: 1.45; }
+.st-menu hr { height: 1px; margin: 8px 10px; border: 0; background: var(--s-line); }
+.app .st-menu :is(.st-menu-item, .st-menu-size, .st-itself, .st-menu-pages > button) { border: 0; border-radius: 12px; background: none; color: var(--u-ink); font-family: inherit; cursor: pointer; transition: background-color 140ms ease; }
+.app .st-menu :is(.st-menu-item, .st-menu-size, .st-itself) { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 5px 10px; font-size: max(14.5px, calc(13.4px * var(--font-scale))); font-weight: 560; line-height: 1.25; text-align: left; }
+.st-menu-item > svg { flex: none; color: var(--u-dim); }
+.st-menu-item > span { display: grid; gap: 2px; }
+.app .st-menu .st-danger, .st-menu .st-danger > svg { color: var(--danger); }
+.st-menu small { color: var(--u-dim); font-size: max(12.5px, calc(11.6px * var(--font-scale))); font-weight: 450; line-height: 1.3; }
+.app .st-menu button[aria-disabled="true"] { cursor: default; } .st-menu-item[aria-disabled="true"] > :is(svg, span > span) { opacity: .55; }
+@media (hover: hover) { .app .st-menu button:not([aria-disabled="true"]):hover { background: var(--s-well); } }
+/* A device of the list. */
+.st-menu-device > .st-chip-sign { width: 24px; color: var(--u-dim); } .st-menu-device > span:nth-child(2) { flex: 1; } .st-menu-device strong { font-weight: 640; overflow-wrap: anywhere; }
+.st-menu-device[aria-pressed="true"] > :is(svg, .st-chip-sign) { color: var(--accent); }
+/* A screen size: the ring of the chosen one is filled. */
+.st-menu-size > i { flex: none; box-sizing: border-box; width: 18px; height: 18px; border: 1.5px solid var(--s-edge); border-radius: 50%; }
+.st-menu-size[aria-checked="true"] > i { border: 5.5px solid var(--accent); }
+.st-menu-size > span { flex: 1; }
+.st-menu-size > small { font-variant-numeric: tabular-nums; }
+/* The switch. */
+.st-itself > span { flex: 1; }
+.st-itself > i { flex: none; position: relative; box-sizing: border-box; width: 46px; height: 28px; border: 1.5px solid var(--s-edge); border-radius: 20px; background: var(--s-press); transition: background-color 160ms ease, border-color 160ms ease; }
+.st-itself > i::after { content: ""; position: absolute; left: 3.5px; top: 3.5px; width: 18px; height: 18px; border-radius: 50%; background: var(--u-dim); }
+.st-itself[aria-checked="true"] > i { border-color: transparent; background: var(--accent); }
+.st-itself[aria-checked="true"] > i::after { translate: 18px 0; background: var(--accent-ink); }
+@media (prefers-reduced-motion: no-preference) { .app:not(.reduce-motion) .st-itself > i::after { transition: translate 200ms var(--s-ease), background-color 160ms ease; } }
+/* The other pages. */
+.st-menu-pages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.app .st-menu-pages > button { display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 96px; padding: 10px 6px 8px; font-size: max(12.5px, calc(11.6px * var(--font-scale))); font-weight: 600; line-height: 1.2; text-align: center; }
+.st-menu-pages > button > span:last-of-type { max-width: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.st-menu-page { display: grid; place-items: center; height: 58px; }
+.st-menu-page .st-blocks { border-radius: 6px; background: var(--s-press); box-shadow: 0 0 0 1.5px var(--s-line); fill: var(--u-dim); }
+.st-menu-new { box-sizing: border-box; display: grid; place-items: center; border: 1.5px dashed var(--s-edge); border-radius: 6px; color: var(--u-dim); }
+.st-menu-pages > button[aria-disabled="true"] > span { opacity: .5; }
+
+@media (prefers-reduced-motion: reduce) { .st-menu * { transition: none !important; } }
+@media (forced-colors: active) {
+  .st-glide::before { display: none; }
+  .st-itself > i { border: 2px solid ButtonText; } .st-itself > i::after { background: ButtonText; } .st-itself[aria-checked="true"] > i { background: Highlight; forced-color-adjust: none; }
+  [data-online] .st-chip-words small::before, .st-menu-device[data-online] small::before, .st-chip[data-online] > .st-chip-sign::after { background: Highlight; forced-color-adjust: none; }
+  .st-menu-size[aria-checked="true"] > i { border-color: Highlight; forced-color-adjust: none; }
+  .st-side-picture .st-blocks, .st-menu-page .st-blocks { outline: 1.5px solid ButtonText; }
+}

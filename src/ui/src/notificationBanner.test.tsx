@@ -24,9 +24,8 @@ afterEach(() => {
   container.remove();
   vi.useRealTimers();
 });
-async function show(seconds = 5) {
-  const calls = { hide: vi.fn(), del: vi.fn(), open: vi.fn() };
-  await act(async () => { root.render(<NotificationBanner item={item} seconds={seconds} onHide={calls.hide} onDelete={calls.del} onOpen={calls.open} />); });
+async function show(seconds = 5, over = false, calls = { hide: vi.fn(), del: vi.fn(), open: vi.fn() }) {
+  await act(async () => { root.render(<NotificationBanner item={item} seconds={seconds} over={over} onHide={calls.hide} onDelete={calls.del} onOpen={calls.open} />); });
   await act(async () => { vi.advanceTimersByTime(50); }); // the drop-in frame
   return calls;
 }
@@ -51,6 +50,20 @@ describe("notification banner", () => {
     const calls = await show(5);
     await advance(5300);
     expect(calls.hide).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves calmly when its occasion has passed, also while the focus holds it, but not out of a finger", async () => {
+    const calls = await show(60);
+    await act(async () => { container.querySelector<HTMLButtonElement>(".banner-close")!.focus(); });
+    await act(async () => { banner().dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1 })); });
+    await show(60, true, calls);
+    await advance(1000);
+    expect(calls.hide).not.toHaveBeenCalled();
+    await act(async () => { banner().dispatchEvent(new PointerEvent("pointercancel", { bubbles: true, pointerId: 1 })); });
+    expect(banner().className).toContain("phase-up"); // as if it was swiped up
+    await advance(300);
+    expect(calls.hide).toHaveBeenCalledTimes(1);
+    expect(calls.del).not.toHaveBeenCalled();
   });
 
   it("waits while it has the keyboard focus and goes on after the focus left", async () => {
@@ -103,7 +116,7 @@ describe("deleting from a banner", () => {
     const remove = vi.fn();
     const toast = vi.fn<(text: string, action?: ToastAction) => void>();
     deleteWithUndo(remove, toast);
-    expect(toast).toHaveBeenCalledWith("Mitteilung gelöscht.", expect.objectContaining({ label: "Rückgängig" }));
+    expect(toast).toHaveBeenCalledWith("Meldung gelöscht.", expect.objectContaining({ label: "Rückgängig" }));
     vi.advanceTimersByTime(toastDuration(toast.mock.calls[0][1]!) - 1);
     expect(remove).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);

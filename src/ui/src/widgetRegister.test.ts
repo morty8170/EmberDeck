@@ -13,7 +13,8 @@ describe("widget register", () => {
   });
 
   it("is not imported by the widgets in widgets/, so no import cycle runs through it", () => {
-    const files = readdirSync(join(__dirname, "widgets")).filter((name) => /\.tsx?$/.test(name));
+    // A test may draw its card through the register, as the pages do; the product's own files may not.
+    const files = readdirSync(join(__dirname, "widgets")).filter((name) => /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name));
     expect(files.length).toBeGreaterThan(0);
     const viaRegister = files.filter((name) => /from ["']\.\.\/widgets["']/.test(read("widgets", name)));
     expect(viaRegister).toEqual([]);

@@ -1,0 +1,12 @@
+/* What only the widget library shows (the card settings share widgetLibrary.css, which loads with the start). */
+
+/* A widget the list only draws (CatalogSketch.tsx): the same card in the list's box, its shape without values. */
+.library-sketch { position: absolute; inset: 2px 4px; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px 9px; border-radius: 14px;
+  background: var(--u-base); border: 1px solid var(--u-edge); color: var(--u-ink); }
+.library-sketch-title { flex: none; display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 12px; line-height: 1.2; overflow: hidden; white-space: nowrap; }
+.library-sketch-title svg { flex: none; width: 12px; height: 12px; color: var(--accent); }
+.library-sketch > svg { flex: 1 1 auto; min-height: 0; width: 100%; }
+
+/* "Hier hinzufügen" with what it does to the cards of the other orientation under it. */
+.library-add-button strong, .library-add-button small { display: block; }
+.library-add-button small { margin-top: 2px; font-size: max(12px, calc(12px * var(--font-scale))); font-weight: 500; line-height: 1.25; }

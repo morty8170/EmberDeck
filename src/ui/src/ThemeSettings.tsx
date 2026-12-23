@@ -1,28 +1,26 @@
 // Settings for themes, own backgrounds (picture, video, slideshow, Wallpaper Engine), fonts and card styles.
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { particlePreviewEvent } from "./design/interfaceDesign";
 import { Download, Film, FolderOpen, Image as ImageIcon, LoaderCircle, Moon, Palette, RotateCcw, Save, Sparkles, Sun, Trash2, Type, Upload, Wallpaper } from "lucide-react";
 import { BackgroundArt } from "./Backgrounds";
 import { useDeckActions, useProfile } from "./DeckContext";
+import { DesignChoice, swatchStyle } from "./DesignChoice";
 import { FontPicker } from "./FontPicker";
 import { ChoiceChips, Dialog, Toggle } from "./dialogs";
 import { uid } from "./profile";
 import { sceneCatalog } from "./Scenes";
 import { glyphNames, particleNames } from "./ThemeArt";
-import { applyScheme, applyStyle, applyTheme, cardStyleLabels, cardStyles, currentValues, findTheme, packValues, presetThemes, validTheme } from "./themes";
-import { packById, resolveDecor, themePacks, type ThemePack } from "./themePacks";
-import { modeLabels, modes, particleIds, type BackgroundMedia, type Decor, type Scheme, type Theme, type ThemeValues } from "./types";
+import { applyScheme, applyStyle, applyTheme, cardStyleLabels, cardStyles, currentValues, findTheme, packValues, presetId, presetTheme, presetThemes, validTheme } from "./themes";
+import { available, availablePacks, packById, resolveDecor, seasonal, type ThemePack } from "./themePacks";
+import { modeLabels, modes, particleIds, type BackgroundMedia, type Decor, type Mode, type Scheme, type Theme } from "./types";
+import { evenRow } from "./evenRow";
 import { labels, msg, t } from "./i18n";
+import { percent } from "./numberFormat";
 import { colorName } from "./colorName";
 import { DECOR_IDLE_MINUTES } from "./featureHooks";
 import { chooseFullGlass, glassAutoSimple, subscribeGlassQuality } from "./glass";
+import "./locales/en-settings35";
 
-/** Colours of a theme preview: the style's base colours in its scheme, with the theme's accent. */
-function swatchStyle(v: ThemeValues): React.CSSProperties {
-  const { pack, scheme } = resolveDecor(v.style, v.decor);
-  const base = pack.palettes[scheme]?.wall ?? ["#b1b8c5", "#293345", "#17202e", "#0b111c"];
-  return { "--accent": v.accent, "--sw-accent": v.accent, "--wall-a": `color-mix(in srgb, ${v.accent} ${(v.backgroundTint * 100).toFixed(0)}%, ${base[0]})`,
-    "--wall-b": `color-mix(in srgb, ${v.accent} 28%, ${base[1]})`, "--wall-c": `color-mix(in srgb, ${v.accent} 12%, ${base[2]})`, "--wall-base": base[3] } as React.CSSProperties;
-}
 function ThemeSwatch({ theme }: { theme: Theme }) {
   const v = theme.values;
   const { scheme } = resolveDecor(v.style, v.decor);
@@ -34,18 +32,22 @@ function ThemeSwatch({ theme }: { theme: Theme }) {
 }
 
 /** Lets the chosen particles fly over the settings for a moment, so a change can be seen without leaving them. */
-export const particlePreviewEvent = "emberdeck:particle-preview";
+export { particlePreviewEvent };
 const previewParticles = () => window.dispatchEvent(new Event(particlePreviewEvent));
 
-/** One card per style: its scene in the chosen brightness, name and two big buttons for light and dark. */
+/** One card per style: its scene in the chosen brightness (going through the themes never changes it), name and two big
+ * buttons for light and dark. A theme with a season says until when it is there (`data-season`: the pictures for the documentation
+ * leave it out, showcase/capture.showcase.ts). */
 function StyleCard({ pack, selected, scheme, onPick }: { pack: ThemePack; selected: boolean; scheme: Scheme; onPick: (scheme: Scheme) => void }) {
-  const shown = selected ? scheme : pack.scheme;
-  return <div className={`style-card ${selected ? "selected" : ""}`}>
-    <button className="style-main" aria-pressed={selected} aria-label={t("Theme {name}: {tagline}", { name: pack.name, tagline: pack.tagline })} onClick={() => onPick(shown)}>
-      <span className="style-preview" style={swatchStyle(packValues(pack, shown))}><BackgroundArt id={pack.scene} scheme={shown} /></span>
-      {selected && <span className="style-badge">{t("Aktiv")}</span>}
+  const until = pack.season && t("Bis 6. Januar");
+  return <div className={`style-card ${selected ? "selected" : ""}`} data-season={pack.season ? "" : undefined}>
+    <button className="style-main" aria-pressed={selected} aria-label={[t("Theme {name}: {tagline}", { name: pack.name, tagline: pack.tagline }), until].filter(Boolean).join(" ")} onClick={() => onPick(scheme)}>
+      <span className="style-preview" style={swatchStyle(packValues(pack, scheme))}><BackgroundArt id={pack.scene} scheme={scheme} />
+        {selected && <span className="style-badge">{t("Aktiv")}</span>}
+      </span>
       <strong>{pack.name}</strong>
       <small className="muted">{pack.tagline}</small>
+      {until && <small className="muted">{until}</small>}
     </button>
     <div className="style-schemes" role="group" aria-label={t("{name}: hell oder dunkel", { name: pack.name })}>
       {(["light", "dark"] as const).map((option) => <button key={option} className={selected && scheme === option ? "active" : ""} aria-pressed={selected && scheme === option}
@@ -86,8 +88,9 @@ function StyleOptions() {
     <div className="field">
       <span className="field-label">{t("Bild im Hintergrund")}</span>
       <div className="scene-picker" role="radiogroup" aria-label={t("Bild im Hintergrund")}>
-        {(Object.keys(sceneCatalog) as (keyof typeof sceneCatalog)[]).map((id) =>
+        {(Object.keys(sceneCatalog) as (keyof typeof sceneCatalog)[]).filter((id) => available({ background: id })).map((id) =>
           <button key={id} role="radio" aria-checked={!s.backgroundMedia && s.background === id} className={!s.backgroundMedia && s.background === id ? "active" : ""}
+            data-season={seasonal({ background: id }) ? "" : undefined}
             onClick={() => { update((p) => { p.settings.background = id; p.settings.backgroundMedia = null; }); }}>
             <span className="scene-thumb" style={swatchStyle(currentValues(s))}><BackgroundArt id={id} scheme={d.scheme} /></span>
             <span>{sceneCatalog[id].name}{id === d.pack.scene && <small> {" "}{t("· passt")}</small>}</span>
@@ -102,7 +105,7 @@ function StyleOptions() {
     <ChoiceChips label={t("Animationen")} value={d.motion} columns={3} options={[[1, t("Ruhig")], [2, t("Sanft")], [3, t("Lebendig")]] as const} onChange={(motion) => { set({ motion }); previewParticles(); }} />
     <ChoiceChips label={t("Tipp-Feedback")} value={d.feedback} columns={3} options={[["theme", t("Mit Theme-Symbolen")], ["ripple", t("Nur Welle")], ["off", t("Aus")]] as const}
       onChange={(feedback) => set({ feedback })} />
-    <button className="feedback-test" aria-label={t("Tipp-Feedback ausprobieren")}>
+    <button className="feedback-test">
       <span>{t("Hier tippen zum Ausprobieren")}</span>
       <small>{d.feedback === "theme" ? t("Welle mit {v}", { v: glyphNames[d.pack.glyph] }) : d.feedback === "ripple" ? t("Nur die Welle") : t("Aus: kein Feedback")}</small>
     </button>
@@ -158,23 +161,56 @@ function ColorEditor() {
       {color("particles", t("Partikelfarbe"), t("Wie Theme"), profile.settings.accent)}
       <label className="field range-field">{t("Farbton der Oberfläche")}{": "}{c?.hue === undefined ? t("Wie Theme") : `${Math.round(c.hue)}°`}
         <input type="range" min={0} max={360} value={c?.hue ?? 30} className="hue-range" onChange={(e) => set({ hue: Number(e.target.value) })} /></label>
-      <label className="field range-field">{t("Farbstärke")}{": "}{c?.chroma === undefined ? t("Wie Theme") : `${Math.round(c.chroma / .3 * 100)} %`}
+      <label className="field range-field">{t("Farbstärke")}{": "}{c?.chroma === undefined ? t("Wie Theme") : percent(c.chroma / .3 * 100, 0)}
         <input type="range" min={0} max={30} value={Math.round((c?.chroma ?? .04) * 100)} onChange={(e) => set({ chroma: Number(e.target.value) / 100 })} /></label>
       {(c?.hue !== undefined || c?.chroma !== undefined) && <button className="secondary-button" onClick={() => { clear("hue"); clear("chroma"); }}><RotateCcw size={16} />{t("Farbton wie Theme")}</button>}
     </div>}
   </>;
 }
 
+
+/** "Theme je Ansicht": one view's own theme. A built-in one comes in the brightness this row (else the whole app) has, and
+ * the two buttons change only that. */
+function ViewTheme({ mode, scheme }: { mode: Mode; scheme: Scheme }) {
+  const { update } = useDeckActions();
+  const s = useProfile().settings;
+  const id = s.modeThemes?.[mode] ?? "";
+  const theme = findTheme(s, id), style = theme?.values.style;
+  const shown = theme ? resolveDecor(style, theme.values.decor).scheme : scheme;
+  const view = mode === "standard" ? t("Start") : modeLabels[mode];
+  const set = (next: string) => update((p) => {
+    const themes = { ...(p.settings.modeThemes ?? {}) };
+    if (next) themes[mode] = next; else delete themes[mode];
+    p.settings.modeThemes = themes;
+  });
+  return <div className="mode-theme-row" role="group" aria-label={view}>
+    <span aria-hidden="true">{view}</span>
+    <select value={id} aria-label={view} onChange={(e) => set(e.target.value)}>
+      <option value="">{mode === "standard" ? t("Normale Einstellungen") : t("Wie Start")}</option>
+      {presetThemes.filter((preset) => available(preset.values)).map((preset) => <option key={preset.id} value={presetId(preset.values.style!, shown)}>{preset.name}</option>)}
+      {(s.themes ?? []).filter((own) => available(own.values)).map((own) => <option key={own.id} value={own.id}>{own.name}</option>)}
+    </select>
+    {style && presetTheme(id) && <div className="mode-theme-schemes" role="group" aria-label={t("{name}: hell oder dunkel", { name: theme.name })}>
+      {(["light", "dark"] as const).map((option) => <button key={option} className={shown === option ? "active" : ""} aria-pressed={shown === option}
+        aria-label={`${theme.name} ${option === "light" ? t("hell") : t("dunkel")}`} title={option === "light" ? t("Hell") : t("Dunkel")} onClick={() => set(presetId(style, option))}>
+        {option === "light" ? <Sun size={18} /> : <Moon size={18} />}</button>)}
+    </div>}
+  </div>;
+}
+
 /** Style gallery, adjustments, saving the current look, per-view themes, import/export and the automatic accent. */
-export function ThemeSettings({ mode }: { mode: import("./types").Mode }) {
+export function ThemeSettings({ mode }: { mode: Mode }) {
   const { update, run, toast } = useDeckActions();
   const profile = useProfile();
   const s = profile.settings;
   const [name, setName] = useState("");
   const current = JSON.stringify(currentValues(s));
   const own = s.themes ?? [];
+  // One made from a theme whose season is over waits for the next one: not shown, never deleted.
+  const there = own.filter((theme) => available(theme.values));
   const activeId = own.find((t) => JSON.stringify({ ...currentValues(s), ...t.values }) === current)?.id;
   const activeStyle = s.style ?? "ember";
+  const { scheme } = resolveDecor(s.style, s.decor);
   const save = () => {
     const title = name.trim() || t("Mein Theme {number}", { number: own.length + 1 });
     if (own.length >= 30) return toast(t("Höchstens 30 eigene Themes."));
@@ -205,18 +241,20 @@ export function ThemeSettings({ mode }: { mode: import("./types").Mode }) {
     const candidate = { ...(theme as Theme), id: uid() };
     if (!validTheme(candidate)) return toast(t("Diese Datei ist kein gültiges EmberDeck-Theme."));
     update((p) => { p.settings.themes = [...(p.settings.themes ?? []), candidate].slice(-30); });
-    toast(t("„{name}“ importiert.", { name: candidate.name }));
+    toast(available(candidate.values) ? t("„{name}“ importiert.", { name: candidate.name })
+      : t("„{name}“ ist importiert und erscheint hier ab dem 1. Dezember.", { name: candidate.name }));
   };
   const viewTheme = findTheme(s, s.modeThemes?.[mode]);
   return <>
     {viewTheme && <p className="info-box">{t("Diese Ansicht nutzt das Theme „{name}“. Änderungen unten gelten für alle Ansichten ohne eigenes Theme.", { name: viewTheme.name })}</p>}
+    <DesignChoice />
     <h3>Themes</h3>
-    <p className="muted">{t("Jedes Theme verändert das ganze Programm: Farben hell oder dunkel, Hintergrundbild, Maskottchen, Partikel, Tipp-Feedback und die Verzierung von Karten, Leiste und Fenstern.")}</p>
+    <p className="muted">{t("Jedes Theme verändert das ganze Programm: Farben, Hintergrundbild, Maskottchen, Partikel, Tipp-Feedback und die Verzierung von Karten, Leiste und Fenstern. Hell oder Dunkel bleibt dabei, wie du es gewählt hast.")}</p>
     <div className="style-gallery">
-      {themePacks.map((pack) => <StyleCard key={pack.id} pack={pack} selected={activeStyle === pack.id} scheme={resolveDecor(s.style, s.decor).scheme}
-        onPick={(scheme) => {
-          if (activeStyle === pack.id) update((p) => applyScheme(p.settings, scheme));
-          else { update((p) => applyStyle(p.settings, pack.id, scheme)); toast(t("Theme „{name}“ {v} aktiv.", { name: pack.name, v: scheme === "light" ? t("hell") : t("dunkel") })); }
+      {availablePacks().map((pack) => <StyleCard key={pack.id} pack={pack} selected={activeStyle === pack.id} scheme={scheme}
+        onPick={(picked) => {
+          if (activeStyle === pack.id) update((p) => applyScheme(p.settings, picked));
+          else update((p) => applyStyle(p.settings, pack.id, picked));
         }} />)}
     </div>
     <div className="section-divider" />
@@ -226,8 +264,8 @@ export function ThemeSettings({ mode }: { mode: import("./types").Mode }) {
     <div className="section-divider" />
     <h3>{t("Eigene Themes")}</h3>
     <p className="muted">{t("Speichert das aktuelle Theme mit allen Anpassungen (Farbe, Bild, Partikel, Schriften, Kartenstil …).")}</p>
-    {own.length > 0 && <div className="theme-gallery">
-      {own.map((theme) => <div key={theme.id} className={`theme-choice ${activeId === theme.id ? "selected" : ""}`}>
+    {there.length > 0 && <div className="theme-gallery">
+      {there.map((theme) => <div key={theme.id} className={`theme-choice ${activeId === theme.id ? "selected" : ""}`}>
         <button className="theme-apply" aria-label={t("Theme {name} anwenden", { name: theme.name })} aria-pressed={activeId === theme.id}
           onClick={() => update((p) => applyTheme(p.settings, theme.values))} style={{ display: "contents" }}>
           <ThemeSwatch theme={theme} />
@@ -249,17 +287,7 @@ export function ThemeSettings({ mode }: { mode: import("./types").Mode }) {
     <h3>{t("Theme je Ansicht")}</h3>
     <p className="muted">{t("Zum Beispiel Gaming in Neon-Horizont und Standby in Sternennacht. „Wie Start“ nutzt die normalen Einstellungen.")}</p>
     <div className="mode-theme-list">
-      {modes.map((m) => <label key={m} className="mode-theme-row">
-        <span>{m === "standard" ? t("Start") : modeLabels[m]}</span>
-        <select value={s.modeThemes?.[m] ?? ""} onChange={(e) => update((p) => {
-          const next = { ...(p.settings.modeThemes ?? {}) };
-          if (e.target.value) next[m] = e.target.value; else delete next[m];
-          p.settings.modeThemes = next;
-        })}>
-          <option value="">{m === "standard" ? t("Normale Einstellungen") : t("Wie Start")}</option>
-          {[...presetThemes, ...own].map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-        </select>
-      </label>)}
+      {modes.map((m) => <ViewTheme key={m} mode={m} scheme={scheme} />)}
     </div>
     <div className="section-divider" />
     <Toggle label={t("Akzentfarbe automatisch")} detail={t("Übernimmt die Farbe des Albumcovers, solange Musik läuft, sonst die des laufenden Spiels.")}
@@ -302,7 +330,7 @@ export function BackgroundSources() {
   const source = media?.type ?? "art";
   return <>
     <h3>{t("Quelle")}</h3>
-    <div className="media-sources">
+    <div className="media-sources even-row" style={evenRow([t("Motiv"), t("Bild / GIF"), t("Video"), t("Diashow-Ordner"), "Wallpaper Engine"], 3)}>
       <button className={source === "art" ? "primary-button" : "secondary-button"} onClick={() => set(null)}><Palette size={18} />{t("Motiv")}</button>
       <button className={source === "image" ? "primary-button" : "secondary-button"} onClick={() => void pick("image")}><ImageIcon size={18} />{t("Bild / GIF")}</button>
       <button className={source === "video" ? "primary-button" : "secondary-button"} onClick={() => void pick("video")}><Film size={18} />{t("Video")}</button>

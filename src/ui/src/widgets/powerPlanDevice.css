@@ -1,0 +1,18 @@
+/* The power plans' own card on a phone or tablet (PowerPlanDevice.tsx): equal buttons (remote/deviceTiles.css) or, on the
+   smallest cards, one (widgets/soloTile.css). Loaded only there. */
+:root[data-device][data-ultra] .app[data-role=device] {
+  & :is(.widget-body,.mode-card-body):has(.plan-card) {padding:0}
+  & .widget:has(.plan-card > .solo-tile) > .widget-title-bar {display:none}
+  /* Five plans and more take the title's place on all but high cards: it would cost a card of these sizes plans that a
+     smaller one, without a title, shows. */
+  @container deck-widget (height <= 260px) {& .widget:has(.plan-card[data-many]) > .widget-title-bar {display:none}}
+  /* The card's own gap, so it counts with the same room as they do. */
+  & .plan-card .even-tiles[data-look][data-look] {--tile-gap:var(--plan-gap)}
+  /* One column, so no plan's name is broken in the middle of a word. */
+  & .widget-sheet .plan-list {grid-template-columns:minmax(0,1fr);& button span {overflow-wrap:normal}}
+}
+.plan-card {--plan-gap:clamp(3px,3cqmin,8px);flex:1 1 0;width:100%;height:100%;min-height:0;display:flex;gap:var(--plan-gap)}
+/* The active one is told by a mark as well, not by its colour alone (its size and place: powerPlanNames.ts planMark). Only
+   it has a symbol in the accent. */
+.plan-check {position:absolute;top:var(--mark-in);right:var(--mark-in);width:var(--mark);height:var(--mark);color:var(--accent)}
+.app .plan-tile:not(.on) .deck-tile-icon {color:var(--u-ink)}

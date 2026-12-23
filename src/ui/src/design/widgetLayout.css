@@ -1,0 +1,232 @@
+/* fixed-colors */
+/* Each widget follows its own box, including previews. */
+:root[data-ultra] .app {
+  & .widget .default-sensors.graphs .sensor-row .sensor-caption > .fit-label {
+    color:var(--u-ink);font-weight:600;letter-spacing:-.012em;
+    font-size:clamp(14px, min(calc(16px * var(--font-scale)), 10cqi, 14cqh), 23px);
+  }
+  & .widget .default-sensors.graphs .sensor-row .sensor-detail:not(.sensor-range) {
+    font-size:clamp(12px,min(calc(16px * var(--font-scale)),12cqi,14cqh),22px);
+    line-height:1.16;font-variant-numeric:tabular-nums;
+  }
+  & .widget .default-sensors.graphs .sensor-row .sensor-caption strong {font-variant-numeric:tabular-nums}
+  @container sensor-row (height >= 145px) {
+    & .widget .default-sensors.graphs .sensor-row .sensor-caption > .fit-label {font-size:clamp(15px,min(calc(15px * var(--font-scale)),11cqi),24px)}
+    & .widget .default-sensors.graphs .sensor-row .sensor-type {color:var(--muted)}
+    & .widget .default-sensors.graphs .sensor-row .sensor-caption strong {font-size:max(17px,min(42cqi,clamp(25px,min(calc(46px * var(--font-scale)),28cqi,25cqh),68px)))}
+  }
+  & .hw-big.rates + .hw-facts {grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+  @media(min-width:760px){
+    & .hw-dialog .hw-big.rates + .hw-facts {grid-template-columns:minmax(0,1fr) minmax(200px,1.56fr) repeat(2,minmax(0,1fr)) minmax(0,.66fr)}
+  }
+  @media(min-width:1440px) and (min-height:820px) {
+    & .hw-dialog .hw-panel.hw-cpu {
+      grid-template-columns:minmax(0,21%) minmax(0,1fr) minmax(350px,27%);
+      & .hw-chart-plot {height:clamp(70px,9vh,110px)}
+      & > .hw-big {grid-column:1;grid-row:1; padding-inline:20px;align-content:center}
+      & > .hw-facts {grid-column:2/-1;grid-row:1}
+      & > .hw-charts {grid-column:1/3;grid-row:2;align-self:start;margin-right:22px}
+      & > .hw-programs {grid-column:3;grid-row:2;align-self:start}
+      & .hw-chart-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+    }
+  }
+  @media(max-height:600px) and (min-width:690px) {
+    & .hw-dialog .hw-panel.hw-cpu {grid-template-columns:minmax(130px,21%) minmax(0,1fr);column-gap:12px}
+    & .hw-dialog .hw-panel.hw-cpu > * {grid-column:1/-1}
+    & .hw-dialog .hw-panel.hw-cpu > .hw-big {grid-column:1;align-content:center;overflow-wrap:anywhere}
+    & .hw-dialog .hw-panel.hw-cpu > .hw-facts {grid-column:2;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+    & .hw-dialog .hw-panel.hw-cpu > .hw-facts > div {padding:5px 7px}
+  }
+  & .hw-chart-axis, & .hw-chart-stats dt {font-size:max(12px,calc(12px * var(--hw-fs)))}
+  /* Standalone switches can be a whole page. Retain tiny-card rules until both dimensions fit. */
+  @container tile (width >= 150px) and (height >= 108px) {
+    & .widget .deck-tile.solo .deck-tile-icon svg,
+    & .widget .deck-tile.oled-toggle .deck-tile-icon svg {
+      width:clamp(28px,min(27cqw,31cqh),170px);height:clamp(28px,min(27cqw,31cqh),170px)
+    }
+    & .widget .deck-tile.solo .deck-tile-text strong,
+    & .widget .deck-tile.oled-toggle .deck-tile-text strong {font-size:clamp(15px,min(11cqw,13cqh,calc(49px * var(--font-scale))),68px);letter-spacing:-.018em;padding-bottom:.1em;margin-bottom:-.1em}
+    & .widget .deck-tile.solo .deck-tile-text small,
+    & .widget .deck-tile.oled-toggle .deck-tile-text small {font-size:clamp(14px,min(8.5cqw,10cqh,calc(28px * var(--font-scale))),36px)}
+    & .widget .deck-tile.solo .deck-tile-inner {gap:clamp(6px,5cqh,28px)}
+  }
+  & .widget .oled-content > small.oled-hint {font-size:max(12px,calc(clamp(13px,min(4.5cqw,4.6cqh),22px) * var(--card-text)));line-height:1.35;text-wrap:balance;padding:0 12px clamp(12px,4cqh,26px)}
+  @container tile (width >= 170px) and (height >= 108px) {
+    & .widget .tile-grid .deck-tile .deck-tile-text strong {font-size:clamp(14px,min(13.6cqw,19cqh,calc(15px * var(--font-scale))),30px)}
+    & .widget .tile-grid .deck-tile .deck-tile-text small {font-size:clamp(13px,min(11cqw,15cqh,calc(12.5px * var(--font-scale))),24px)}
+    & .widget .tile-grid .deck-tile .deck-tile-icon svg {width:clamp(25px,min(18cqw,27cqh),72px);height:clamp(25px,min(18cqw,27cqh),72px)}
+  }
+  /* Keep each fader on its 0–100 scale. Only the name and percent switch positions at low heights. */
+  & .widget .mixer-board.fit {container:board / size}
+  & .widget .mixer-board.fit .mix-strips {gap:clamp(4px,1.3cqw,8px);padding-bottom:0;justify-content:safe center}
+  & .widget .mixer-board.fit .mix-strips > :is(.mix-strip,.mix-more) {min-width:0;max-width:clamp(88px,46cqh,142px);flex:1 1 0;padding:clamp(5px,3cqh,16px) 5px;
+    background:var(--u-well);border:1px solid transparent;border-radius:clamp(10px,6cqh,18px);gap:clamp(4px,3cqh,14px)}
+  & .widget .mixer-board.fit .mix-strips > .mix-more {max-width:124px;border-color:var(--u-edge);place-content:center}
+  & .widget .mixer-board.fit .mix-strips > .kind-output {border-color:color-mix(in srgb,var(--accent) 48%,transparent)}
+  /* The whole channel width remains draggable, even with a narrow level indicator. */
+  & .mixer-board .fader-track {width:clamp(28px,42%,48px);border-radius:11px;box-shadow:none;background:color-mix(in srgb,currentColor 12%,transparent)}
+  & .mixer-board .mix-strip:not(.muted) .fader-fill {background:var(--accent)}
+  & .mixer-board .mix-strip .fader-knob {background:var(--accent-ink);height:3px;inset-inline:16%}
+  & .mixer-board .mix-strip .mix-name {line-height:1.2}
+  & .mixer-board.fit .mix-strip .fader > output {font-size:clamp(15px,min(13cqh,calc(21px * var(--font-scale))),30px)}
+  & .mixer-board.fit .mix-name {font-size:clamp(13px,min(9cqh,calc(14px * var(--font-scale))),20px)}
+  & .widget .mixer-board.fit .mix-name {container:mix-name / inline-size}
+  & .widget .mixer-board.fit .mix-title {font-size:clamp(12px,24cqi,1em);hyphens:none}
+  & .widget .mixer-board.fit .mix-title:not(.long) {display:block;white-space:nowrap}
+  /* Never larger than the name above it, which gets smaller on a narrow strip. */
+  & .widget .mixer-board.fit .mix-name small {font-size:clamp(12px,24cqi,.86em);line-height:1.2}
+  @container board (height >= 205px) {
+    & .widget .mixer-board.fit .mix-strip {grid-template-rows:minmax(0,1fr) 44px auto}
+    & .widget .mixer-board.fit .mix-strip .mix-mute {display:inline-flex;height:44px;min-height:44px;align-items:center;justify-content:center}
+    & .widget .mixer-board.fit .mix-strip .mix-name {height:2.5em}
+    & .widget .mixer-board.fit .mix-strip .mix-name small {display:block}
+    & .widget .mixer-board.fit .mix-title.long {-webkit-line-clamp:2}
+  }
+  @container board (height < 205px) {
+    & .widget .mixer-board.fit .mix-strip {grid-template-rows:minmax(0,1fr) auto}
+    & .widget .mixer-board.fit .mix-strip .mix-mute, & .widget .mixer-board.fit .mix-strip .mix-name small {display:none}
+    & .widget .mixer-board.fit .mix-strip .mix-name {height:1.25em}
+    & .widget .mixer-board.fit .mix-strip .mix-title {display:block;white-space:nowrap}
+    & .widget .mixer-board.fit .mix-strip .fader {gap:4px}
+  }
+  @container board (height < 96px) {
+    & .widget .mixer-board.fit .mix-strips > :is(.mix-strip,.mix-more) {padding:3px 2px;gap:2px}
+    & .widget .mixer-board.fit .mix-strip .fader {position:relative;min-height:0}
+    & .widget .mixer-board.fit .mix-strip .fader > output {display:block;position:absolute;inset:auto;top:50%;transform:translateY(-50%);z-index:1;pointer-events:none;background:var(--surface);border-radius:6px;padding:2px 3px;color:var(--u-ink);font-size:max(13px,calc(14px * var(--card-text)))}
+    & .widget .mixer-board.fit .mix-strip .fader-knob {display:none}
+    & .widget .mixer-board.fit .mix-strip .fader-track {width:100%;border-radius:7px}
+    & .widget .mixer-board.fit .mix-strip .mix-name {font-size:max(12px,calc(13px * var(--card-text)))}
+    /* A single line ends in "…" inside its own box: no room needed beside it, and these strips have none. */
+    & .widget .mixer-board.fit .mix-strip :is(.mix-name,.mix-title) {margin-inline:0;padding-inline:0}
+    & .widget .mixer-board.fit .mix-strips > .mix-more {display:flex;align-items:center;justify-content:center;gap:2px}
+    & .widget .mixer-board.fit .mix-more small {display:none}
+    & .widget .mixer-board.fit .mix-more strong {font-size:max(13px,calc(18px * var(--card-text)))}
+  }
+  & .dialog .mixer-board:not(.fit) > .mix-strips > .mix-strip {flex:1 0 clamp(98px,calc(84px * var(--font-scale)),132px);max-width:146px;padding-inline:8px}
+  & .dialog .mixer-board:not(.fit) .mix-name small {white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere;line-height:1.13}
+  & .dialog .mixer-board:not(.fit) > .mix-strips {justify-content:safe center}
+}
+
+:root[data-ultra] .app {
+  &:not([data-role=device]) .game-library:not(.info-direct) .game-cover {border-radius:11px;box-shadow:none}
+  &:not([data-role=device]) .game-library:not(.info-direct) .game-grid {grid-template-columns:repeat(auto-fill,minmax(min(100%,clamp(104px,22cqw,188px)),1fr))}
+  &:not([data-role=device]) .game-library:not(.info-direct) .game-tile-title {font-size:clamp(14px,calc(15px * var(--font-scale)),23px);font-weight:620}
+  &:not([data-role=device]) .game-library:not(.info-direct) .game-tile small {font-size:max(13px,calc(12px * var(--font-scale)))}
+  /* As a list the card shows whole rows: as many as fit share its height, the next ones wait below. */
+  &:not([data-role=device]) .game-library:not(.info-direct) {container:library / size}
+  /* Covers never grow so far that a second row has no room (--two: below the heading, each with its name and the last play). */
+  @container deck-widget (height >= 461px) {
+    &:not([data-role=device]) .game-library:not(.info-direct) .game-grid {
+      --two:max(104px,calc((100cqh - 64px) / 2 - 64px * var(--font-scale)));
+      grid-template-columns:repeat(auto-fill,minmax(min(100%,clamp(104px,22cqw,188px),var(--two)),1fr));
+    }
+    &:not([data-role=device]) .game-library:not(.info-direct) .game-tile {width:100%;max-width:var(--two);justify-self:center}
+  }
+  @container deck-widget (height < 461px) {
+    &:not([data-role=device]) .game-library:not(.info-direct) .game-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:4px 12px;padding:0;
+      --rows:1;grid-auto-rows:max(44px,calc((100% - 4px * (var(--rows) - 1)) / var(--rows)));scroll-snap-type:y mandatory}
+    &:not([data-role=device]) .game-library:not(.info-direct) .game-tile {display:grid;grid-template-columns:clamp(40px,14cqh,72px) minmax(0,1fr);grid-template-rows:auto auto;scroll-snap-align:start;
+      column-gap:11px;row-gap:2px;align-content:center;align-items:center;background:var(--u-well);border-radius:12px;padding:2px 6px}
+    &:not([data-role=device]) .game-library:not(.info-direct) .game-cover {grid-row:1/3;align-self:center;width:100%;height:auto;max-height:100%}
+    &:not([data-role=device]) .game-library:not(.info-direct) .game-tile-title {align-self:end;-webkit-line-clamp:1;font-size:max(13px,min(calc(clamp(14px,4.6cqw,19px) * var(--card-text)),21px));line-height:1.2}
+    &:not([data-role=device]) .game-library:not(.info-direct) .game-tile small {align-self:start;font-size:max(12px,min(calc(clamp(12px,3.8cqw,16px) * var(--card-text)),17px));line-height:1.2}
+    /* Both lines clip for their ellipsis: room below keeps the lower parts of letters (g, p, y) without moving anything. */
+    &:not([data-role=device]) .game-library:not(.info-direct) .game-tile :is(.game-tile-title,small) {padding-bottom:.14em;margin-bottom:-.14em}
+  }
+  /* Beside the cover of a narrow list a name has two lines: "Lantern Woods" stays whole. */
+  @container library (width < 200px) and (height < 420px) {
+    &:not([data-role=device]) .game-library:not(.info-direct) .game-tile-title {-webkit-line-clamp:2;font-size:max(13px,calc(13px * var(--card-text)));line-height:1.14}
+  }
+  @container library (height >= 158px) {&:not([data-role=device]) .game-library:not(.info-direct) .game-grid {--rows:2}}
+  @container library (height >= 218px) {&:not([data-role=device]) .game-library:not(.info-direct) .game-grid {--rows:3}}
+  @container library (height >= 278px) {&:not([data-role=device]) .game-library:not(.info-direct) .game-grid {--rows:4}}
+  @container library (height >= 338px) {&:not([data-role=device]) .game-library:not(.info-direct) .game-grid {--rows:5}}
+  @container library (height >= 398px) {&:not([data-role=device]) .game-library:not(.info-direct) .game-grid {--rows:6}}
+}
+:root[data-ultra] .app {
+  & .widget .default-sensors.graphs .sensor-row .sensor-caption > .fit-label,
+  & .widget .deck-tile .deck-tile-text .fit-label {font-variant:normal}
+  & .widget .default-sensors.graphs .sensor-row .sensor-caption {gap:2px;flex-shrink:0;line-height:1.13}
+  & .widget .default-sensors.graphs .sensor-row .sensor-caption strong {line-height:1.08}
+  & .widget .default-sensors.graphs .sensor-row .sensor-caption strong small {font-size:max(12px,.55em)}
+  /* The words keep their height, the graph takes what they leave. Every size follows the height of the column, so they fit
+     at any text size; all columns have the same lines (Sensors.tsx) and therefore the same graph. */
+  & .widget .default-sensors.graphs .sensor-row .sensor-detail {flex:none}
+  & .widget .default-sensors.graphs .sensor-row .sensor-range {font-size:max(12px,min(calc(14px * var(--font-scale)),14cqi,11cqh));white-space:nowrap}
+  /* The missing temperature is one line like the others: the whole column opens the details as well. */
+  & .widget .default-sensors.graphs .sensor-row .sensor-issue {display:block;width:100%;min-height:0;padding:0;color:var(--accent);white-space:nowrap;text-overflow:ellipsis;& > span {font-size:max(12px,min(calc(16px * var(--font-scale)),7.4cqi,14cqh,22px))}}
+  /* The sensors' failure is one line above the columns, not half of the card. */
+  & .widget .default-sensors.graphs:has(> .sensor-error) {grid-template-rows:auto minmax(0,1fr)}
+  & .widget .default-sensors.graphs > .sensor-error {min-height:clamp(24px,20cqh,44px);margin:0;padding:4px 14px 0;font-size:max(12px,calc(clamp(12px,min(5cqw,9cqh),16px) * var(--card-text)));line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  & .widget .default-sensors.graphs:not(:has(.sensor-range)) .sensor-row > :is(.sparkline,.sparkline-placeholder) {flex:1 1 0;min-height:0;max-height:var(--graph,42px)}
+  /* Narrow columns leave out "Hotspot" and, below 125 px, the memory's total (additions.css): the rest fits one line. */
+  @container sensor-row (width < 146px) {
+    & .widget .default-sensors.graphs .sensor-row .sensor-detail:not(.sensor-range) {font-size:clamp(12px,min(calc(16px * var(--font-scale)),14cqi,14cqh),22px)}
+    & .widget .default-sensors.graphs .sensor-detail .detail-note {display:none}
+  }
+  @container sensor-row (width < 125px) {
+    & .widget .default-sensors.graphs .sensor-row .sensor-detail:not(.sensor-range) {font-size:clamp(12px,min(calc(16px * var(--font-scale)),18cqi,14cqh),22px)}
+  }
+  /* Its values stay in the row's name. */
+  @container sensor-row (width < 60px) {
+    & .widget .default-sensors.graphs .sensor-row .sensor-range {display:none}
+  }
+  /* Too low for a name, value, temperature and graph together: the last line belongs to the graph. The details stay in
+     the row's name and one tap away. */
+  @container sensor-row (height < 71px) {
+    & .widget .default-sensors.graphs .sensor-row .sensor-detail {display:none}
+    & .widget .default-sensors.graphs .sensor-row .sensor-caption {gap:0}
+  }
+  @container sensor-row (width < 125px) and (height < 145px) {
+    & .widget .default-sensors.graphs .sensor-row .sensor-caption strong {font-size:clamp(15px,min(calc(24px * var(--font-scale)),45cqi,32cqh),40px)}
+  }
+  @container sensor-row (width >= 125px) and (height < 145px) {
+    & .widget .default-sensors.graphs .sensor-row .sensor-caption > .fit-label {font-size:max(13px,min(17cqh,calc(clamp(15px,min(11cqi,16cqh),20px) * var(--card-text))))}
+    & .widget .default-sensors.graphs .sensor-row .sensor-caption strong {font-size:max(15px,min(32cqh,calc(clamp(22px,min(22cqi,26cqh),40px) * var(--font-scale))))}
+  }
+}
+
+:root[data-ultra] .app {
+  @container deck-widget (width < 214px) {
+    & .grid-stack [data-widget-kind=mixer] .widget-title-bar {gap:3px;padding-inline:8px}
+    & .grid-stack [data-widget-kind=mixer] .widget-heading {gap:5px;font-size:max(13px,calc(14px * var(--card-text)))}
+    & .grid-stack [data-widget-kind=mixer] .widget-heading svg {display:none}
+    & .grid-stack [data-widget-kind=mixer] .widget-open::after {font-size:max(13px,calc(19px * var(--card-text)))}
+    & .grid-stack [data-widget-kind=mixer] .widget-body {padding-inline:7px}
+  }
+  /* On a low card the gear's target ends with the title line, so it does not lie over "+N" below it. */
+  @container deck-widget (height < 150px) {
+    &:not([data-role=device]) .grid-stack [data-widget-kind=mixer] .widget-options {height:32px;min-height:32px}
+  }
+  @container board (width < 256px) {
+    & .widget .mixer-board.fit .mix-strips > .mix-more {max-width:60px}
+    & .widget .mixer-board.fit .mix-strip .mix-name {font-size:max(12px,calc(13px * var(--card-text)))}
+  }
+  @container board (height >= 96px) and (height < 205px) {
+    & .widget .mixer-board.fit .mix-strip .mix-name {height:2.5em}
+    & .widget .mixer-board.fit .mix-strip .mix-title.long {display:-webkit-box;white-space:normal;-webkit-line-clamp:2}
+    & .widget .mixer-board.fit .mix-strip .mix-name small {display:block}
+  }
+  @container board (height >= 96px) and (height < 121px) {
+    & .widget .mixer-board.fit .mix-strip .mix-name {height:1.25em}
+    & .widget .mixer-board.fit .mix-strip .mix-title.long {display:block;white-space:nowrap}
+    & .widget .mixer-board.fit .mix-strip .mix-name small {display:none}
+    /* The percentage as on lower and on higher cards. */
+    & .widget .mixer-board.fit .mix-strip .fader > output {display:block}
+  }
+}
+:root[data-ultra] .app {
+  @container sensor-row (height >= 215px) and (84px <= width < 146px){
+    & .widget .default-sensors.graphs:not(:has(.sensor-range,.sensor-issue,.sensor-symbol + .sensor-caption)) .sensor-type {display:flex;align-items:center;gap:6px;color:var(--muted);font-size:max(13px,calc(15px * var(--card-text)));font-weight:600;margin-bottom:5px}
+    & .sensor-type svg {color:var(--accent);width:18px;height:18px}
+    & .widget .default-sensors.graphs .sensor-row .sensor-caption strong {font-size:max(13px,min(42cqi,calc(clamp(23px,34cqi,40px) * var(--card-text))));margin-top:5px}
+  }
+  @container deck-widget (height >= 280px){
+    & .widget .default-sensors.graphs .sensor-row {--graph:clamp(48px,24cqh,130px)}
+    & .widget .network-widget .net-ping > span {font-size:clamp(14px,calc(14px * var(--font-scale)),22px)}
+  }
+  @container board (width < 255px) and (height >= 121px) {
+    & .widget .mixer-board.fit .mix-strips:has(.mix-more) .mix-strip .mix-name small {display:none}
+    & .widget .mixer-board.fit .mix-strips:has(.mix-more) .mix-strip .mix-name {height:1.25em}
+  }
+}

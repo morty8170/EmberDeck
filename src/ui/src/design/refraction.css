@@ -1,0 +1,68 @@
+/* fixed-colors */
+/* Optical edge, shared between dashboard, phones and tablets.
+   The outside glint and the darker inner return follow the same radius.
+   Keep the edge INSIDE the clipping area, no border-width shift on resize. */
+@media not (forced-colors:active){
+:root[data-ultra=glass] .app:not([data-style=flat],.reduce-transparency) {
+
+  --reflect:linear-gradient(var(--light-bearing,137deg),#fff 0%,#ffffff9e 9%,#ffffff17 28%,#ffffff0a 43%,#ffffff22 74%,#ffffffe3 98%);
+  --bevel-depth:0 6px 16px #0a061931,0 1px 3px #00000038,inset 0 0 0 .65px #f7fbff38,inset 0 1.5px 2px #ffffff42,inset 0 -1.5px 2px #ffffff30,inset 0 -5px 7px -4px #01041670,inset 0 4px 7px -4px #ffffff28;
+  &:is([data-cards=glass]) .widget.glass-surface:not([data-card]),& .widget.glass-surface[data-card=glass],& .deck-dock.glass-surface {
+    border:0 solid transparent;
+    box-shadow:var(--bevel-depth);
+    &::before {
+      content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;
+      opacity:1;
+      background:radial-gradient(ellipse 42% 60% at var(--light-x,17%) var(--light-y,-15%),#ffffff1d,transparent 83%);
+      box-shadow:inset 0 2px 6px -4px #f6f7ff77,inset 1px -1px 6px -4px #f8fbff8a,inset 0 0 9px 4px #0000000c;
+    }
+    &::after {
+      content:"";position:absolute;inset:0;z-index:3;pointer-events:none;border-radius:inherit;border:0;
+      padding:1.45px 1.1px;
+      background:radial-gradient(ellipse 24% 40% at var(--light-x,14%) var(--light-y,0%),#ffffff92,transparent 94%),
+        linear-gradient(19deg,#f6fcff61 0%,#ffffff01 22%,transparent 80%,#ffffff5e),
+        linear-gradient(var(--light-bearing,137deg),#fff9 0%,#ffffff45 12%,#ffffff03 36%,#ffffff0a 62%,#ffffff14 75%,#ffffffbe 99%);
+      mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;
+      opacity:.68;mix-blend-mode:screen;
+    }
+  }
+  &[data-style=cyber][data-cards=glass] :is(.widget.glass-surface:not([data-card]),.deck-dock.glass-surface){
+    box-shadow:var(--bevel-depth),0 0 14px color-mix(in srgb,var(--accent) 10%, transparent)!important;
+  }
+  &[data-scheme=light] {--bevel-depth:0 4px 14px #42152425, 0 1px 3px #12070830,inset 0 0 0 .65px #ffffff89,inset 0 1.5px 2px #ffffff88,inset 0 -1.5px 2px #ffffff5d,inset 0 -5px 7px -4px #45223147}
+
+
+}
+:root[data-ultra=glass] .app:not([data-style=flat],.reduce-transparency) .dialog.glass-surface::after{
+ padding:1.4px;inset:0;opacity:.8;background:var(--reflect);mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude
+}
+}
+/* Less transparency or more contrast asked for by the system: solid everywhere, as with the app's own switch. The shared
+   tokens cover dialogs, strips and stickies; the layers of a phone or tablet and the setup draw their own glass. */
+@media (prefers-reduced-transparency:reduce),(prefers-contrast:more){
+ :root[data-ultra=glass] .app{--u-blur:none!important;--u-panel:var(--u-base)!important;--u-well:color-mix(in srgb,var(--u-base),var(--u-ink) 7%)!important}
+ :root[data-ultra=glass] .app .glass-surface:is(.widget,.deck-dock,.dialog){backdrop-filter:none!important;background:var(--u-base)!important}
+ :root[data-ultra=glass] .app .glass-surface::after {display:none!important}
+ :root[data-ultra=glass] .app .gaming-page .gaming-stats{backdrop-filter:none!important;background:var(--u-base)!important}
+ :root[data-ultra=glass] .remote-overlay.over-dashboard{backdrop-filter:none!important;background:#121117!important}
+ :root[data-ultra=glass] .remote-overlay .remote-card{background:#24232e!important}
+ :root[data-ultra=glass] .app[data-role=device] .remote-sheet{backdrop-filter:none!important;background:var(--m-surface)!important}
+ :root[data-ultra] .app .setup{backdrop-filter:none!important;background:var(--u-base)!important}
+}
+:root[data-ultra] .app.reduce-transparency .setup{backdrop-filter:none!important;background:var(--u-base)!important}
+/* iPhone and iPad: the blur of the cards as a fixed value. Some Safari versions ignore a backdrop filter that comes from
+   a variable, and the thin fill alone would leave text on the picture (vite.config.ts adds the prefix for iOS 17). What the
+   filter cannot dim there, a denser fill covers. */
+@supports (-webkit-touch-callout:none){
+ :root[data-ultra=glass] .app{--pane-extra:var(--pane-dense,0)}
+ :root[data-ultra=glass] .app:not([data-style=flat],.reduce-transparency) :is(.widget.glass-surface[data-card=glass],.widget.glass-surface:not([data-card]):where([data-cards=glass] *)){backdrop-filter:blur(4px) saturate(1.2)}
+}
+/* No backdrop filter at all: the fill carries the text by itself. */
+@supports not (backdrop-filter:blur(1px)){
+ :root[data-ultra=glass] .app:not([data-style=flat],.reduce-transparency){--pane-fill:rgb(from var(--u-base) r g b / .94)!important;--u-panel:var(--u-base)!important}
+}
+/* Percentages in feImage resolve against its SVG viewport. A zero viewport displaces the entire backdrop. */
+:root[data-ultra=glass] .glass-surface>.glass-filter{
+ position:absolute!important;inset:0!important;width:100%!important;height:100%!important;
+ display:block;pointer-events:none;overflow:hidden;z-index:-1
+}

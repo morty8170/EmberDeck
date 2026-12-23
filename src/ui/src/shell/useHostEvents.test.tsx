@@ -10,7 +10,7 @@ import { defaultProfile } from "../profile";
 import { fakeDeck } from "../test/fakeDeck";
 import { cleanup, render } from "../test/dom";
 import type { Notification, PendingRequest, Profile } from "../types";
-import { mayPopUp, useNotificationPopup, useRequestQueue } from "./useHostEvents";
+import { mayPopUp, nextRequestMs, useNotificationPopup, useReadNotices, useRequestQueue } from "./useHostEvents";
 
 const request = (key: string, stale = false): PendingRequest =>
   ({ key, agent: "Codex", connectionId: "c", sessionId: "s", project: "demo", method: "exec", payload: {}, choices: [], createdAt: "2026-12-12T08:00:00Z", stale });
@@ -58,6 +58,46 @@ describe("useRequestQueue", () => {
     await render(<Probe requests={[]} />);
     expect(queue.requestKey).toBe("");
     expect(queue.activeRequest).toBeUndefined();
+  });
+
+  it("opens the next one only a moment later, so a tap meant for the one that just went never answers it", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await render(<Probe requests={[request("a"), request("b")]} />);
+      expect(queue.requestKey).toBe("a");
+      await render(<Probe requests={[request("b")]} />);
+      expect(queue.activeRequest).toBeUndefined();
+      expect(queue.pending).toBe(1); // meanwhile the pill at the top names it
+      await act(async () => { vi.advanceTimersByTime(nextRequestMs - 1); });
+      expect(queue.requestKey).toBe("");
+      await act(async () => { vi.advanceTimersByTime(1); });
+      expect(queue.requestKey).toBe("b");
+    } finally { vi.useRealTimers(); }
+  });
+});
+
+describe("useReadNotices", () => {
+  function Probe({ open, list }: { open: boolean; list: Notification[] }) { useReadNotices(open, list); return null; }
+  const calls = () => fakeDeck.actions.run.mock.calls.map(([method, args]) => [method, args]);
+  const read = (id: string) => ({ ...note(id), read: true });
+
+  it("counts entries as read while the list is open, also those that arrive meanwhile, and says when it closes", async () => {
+    await render(<Probe open={false} list={[note("1")]} />);
+    expect(calls()).toEqual([]);
+    await render(<Probe open list={[note("1")]} />);
+    expect(calls()).toEqual([["notifications.read", undefined]]);
+    await render(<Probe open list={[read("1")]} />);
+    await render(<Probe open list={[note("2"), read("1")]} />);
+    expect(calls()).toHaveLength(2);
+    await render(<Probe open={false} list={[read("2"), read("1")]} />);
+    expect(calls().at(-1)).toEqual(["notifications.read", { closed: true }]);
+    expect(calls()).toHaveLength(3);
+  });
+
+  it("asks for nothing when everything was read already", async () => {
+    await render(<Probe open={false} list={[read("1")]} />);
+    await render(<Probe open list={[read("1")]} />);
+    expect(calls()).toEqual([]);
   });
 });
 

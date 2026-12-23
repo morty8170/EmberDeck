@@ -1,0 +1,384 @@
+/* fixed-colors */
+/* Widget-specific adjustments of the panel. All sizes refer to the actual card,
+   including in the scaled preview. The editor keeps its own toolbar. */
+:root[data-ultra] .app:not([data-role=device]) .grid-stack .widget {
+  /* On the children: --card-text depends on the card (cardText.css). */
+  & > * {
+    --w3-body:max(13px,calc(clamp(15px,min(5cqw,6cqh),24px) * var(--card-text)));
+    --w3-note:max(12px,calc(clamp(13px,min(4cqw,5cqh),18px) * var(--card-text)));
+  }
+  & .widget-heading.widget-open {min-height:0;height:100%}
+  @container deck-widget (width < 226px) {
+    & .widget-title-bar {padding-inline:9px}
+    & .widget-heading {font-size:max(13px,calc(15px * var(--card-text)));gap:5px}
+    & .widget-body:has(>.net-view,>.game-library,>.cw,>.photo-frame.empty,>.limits-widget,>.notes-widget,>.checklist-widget,>.media-player,>.audio-devices-widget,>.discord-deck,>.calendar-widget,>.windows-widget,>.news-widget,>.markets-widget,>.github-widget,>.batteries-widget) {padding:0 7px 7px}
+  }
+  @container deck-widget (width < 151px) {
+    & .widget-heading {font-size:max(13px,calc(14px * var(--card-text)))}
+    & .widget-heading > svg {display:none}
+    & .widget-heading.widget-open {padding:0}
+  }
+  @container deck-widget (height < 141px) {
+    & .widget-title-bar:not(:has(>.widget-open)) {height:29px;min-height:0}
+    & .widget-body:has(.notes-empty,.empty-state,.photo-frame.empty,.net-view,.limits-widget,.cw) {padding-inline:6px}
+  }
+  /* A next appointment belongs only once on the card. */
+  & .agenda {gap:clamp(5px,2.4cqh,16px)}
+  & .agenda .calendar-next {display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;
+    padding:clamp(7px,3cqh,20px) clamp(9px,3cqw,23px);border:none;border-inline-start:4px solid var(--accent);
+    background:color-mix(in srgb,var(--accent) 10%,transparent);border-radius:4px 14px 14px 4px;gap:4px;flex-shrink:0}
+  & .agenda .calendar-next :is(time,small,span) {font-size:max(12px,calc(clamp(13px,min(4.5cqw,5cqh),18px) * var(--card-text)));font-variant-numeric:tabular-nums;line-height:1.28}
+  & .agenda time {grid-area:1/1;color:var(--u-ink);font-weight:600}
+  & .agenda small {grid-area:1/2;color:var(--accent)}
+  & .agenda .calendar-next :is(strong,span) {grid-column:1/-1;overflow:hidden}
+  & .agenda .calendar-next span {white-space:nowrap;text-overflow:ellipsis}
+  /* The title takes a second line where the card has the height for it (always cut with "…", the whole title in its tooltip). */
+  & .agenda .calendar-next strong {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow-wrap:anywhere}
+  @container deck-widget (height >= 200px) {
+    & .agenda .calendar-next strong {-webkit-line-clamp:2}
+  }
+  & .agenda .calendar-next strong {font-size:max(13px,calc(clamp(18px,min(7.5cqw,10cqh),36px) * var(--card-text)));line-height:1.2}
+  & .agenda .calendar-next span {color:var(--muted)}
+  & .agenda .calendar-list h4 {font-size:var(--w3-note);color:var(--muted);font-weight:500}
+  & .agenda .calendar-item {padding-block:clamp(4px,1.8cqh,14px);border-color:var(--u-edge);gap:10px}
+  & .agenda .calendar-time {font-size:var(--w3-note);flex-basis:5.7em;font-weight:600}
+  & .agenda .calendar-title strong {font-size:var(--w3-body)}
+  & .agenda .calendar-title small {font-size:var(--w3-note);color:var(--muted)}
+  /* A little less air on the usual heights: a second appointment has room below the next one. */
+  @container deck-widget (256px <= height < 420px) {
+    & .agenda .calendar-next {padding-block:clamp(6px,2cqh,8px)}
+    & .agenda .calendar-item {padding-block:clamp(3px,1.2cqh,5px)}
+  }
+  /* Lower ones have the calendar's name beside the title, so that they never show fewer appointments than a smaller card. */
+  @container deck-widget (256px <= height < 380px) and (width >= 340px) {
+    & .agenda .calendar-title {flex:1;flex-direction:row;align-items:baseline;gap:10px}
+    & .agenda .calendar-title small {flex:1 1 0;min-width:0}
+  }
+  @container deck-widget (height < 256px) {
+    & .agenda .calendar-next span, & .agenda .calendar-title small {display:none}
+    & .agenda .calendar-next {padding:6px 9px;gap:1px}
+    & .agenda .calendar-list {display:flex;gap:4px}
+    & .agenda .calendar-list h4 {margin:0}
+  }
+  /* Three columns: the time leaves the title its room, the day and the time of the next one stay on one line. */
+  @container deck-widget (width < 226px) {
+    & .agenda .calendar-item {gap:6px}
+    & .agenda .calendar-time {flex-basis:5em}
+    & .agenda .calendar-next :is(time,small) {font-size:max(12px,min(calc(13px * var(--card-text)),6.8cqw))}
+  }
+  /* The lowest card with a list has room for two entries at every width. */
+  @container deck-widget (156px <= height < 190px) {
+    & .agenda .calendar-next {padding-block:4px}
+    & .agenda .calendar-item {padding-block:2px}
+  }
+  @container deck-widget (height < 156px) {
+    & .agenda:has(.calendar-next) .calendar-list {display:none}
+    & .agenda .calendar-next {flex:1;display:flex;flex-direction:column;justify-content:center;gap:1px;min-height:0}
+    & .agenda time {order:-1}
+    & .agenda .calendar-next small {display:block;order:1}
+  }
+  @container deck-widget (height < 125px) {
+    & .agenda .calendar-next small {display:none}
+  }
+  /* A strip of one line's title and one of values: the values have it all. */
+  @container deck-widget (height < 96px) {
+    :is([data-widget-kind=limits],[data-widget-kind=network]) > & .widget-title-bar {display:none}
+    :is([data-widget-kind=limits],[data-widget-kind=network]) > & .widget-body {padding:4px 10px}
+  }
+  @container deck-widget (width < 159px) and (height < 108px) {
+    [data-widget-kind=timer] > & .widget-title-bar {display:none}
+  }
+  /* The smallest note is all text: a tap on it opens the editor, the pencil shows for the keyboard. */
+  @container deck-widget (width < 160px) and (height < 130px) {
+    & .notes-widget.small .note-edit:not(.note-plus,:focus-visible) {opacity:0;pointer-events:none}
+  }
+  /* Empty cards still expose the actions for adding content. */
+  & .notes-empty {border:0;background:var(--u-well);gap:clamp(5px,2cqh,16px);min-height:0}
+  & :is(.empty-state,.photo-frame.empty,.notes-empty) > strong {font-size:var(--w3-body);line-height:1.2}
+  & :is(.empty-state,.photo-frame.empty,.notes-empty) > span {font-size:var(--w3-note);line-height:1.3}
+  & :is(.empty-state,.photo-frame.empty,.notes-empty) > svg {width:clamp(21px,10cqh,54px);height:auto;color:var(--muted)}
+  /* The plus for the first list or note, as on a phone. */
+  & .notes-empty.notes-empty > svg {box-sizing:border-box;flex:none;width:clamp(28px,15cqh,64px);padding:clamp(5px,3cqh,14px);border-radius:50%;background:color-mix(in srgb,var(--accent) 19%,transparent);color:var(--accent)}
+  & .empty-state .setup-cta svg {color:inherit;margin:0;flex:none}
+  /* A card's one sentence (no output device, nobody online, feeds not reachable). */
+  & .widget-body p.muted {margin:0;font-size:max(12px,calc(clamp(13px,3.6cqw,17px) * var(--card-text)));line-height:1.3}
+  /* Beside a button of its own (batteries) the empty state takes the rest, not the whole card. */
+  & .empty-state:not(:last-child) {flex:1 1 auto;height:auto;min-height:0}
+  & :is(.empty-state,.photo-frame.empty) button {box-shadow:none;padding:6px 12px;min-height:46px;font-size:max(13px,calc(clamp(14px,4cqw,20px) * var(--card-text)));line-height:1.15;border-radius:12px}
+  @container deck-widget (height < 261px) {
+    & .notes-empty span, & .photo-frame.empty > :is(strong,svg,span), & .empty-state:has(.setup-cta) > :is(span,svg) {display:none}
+    & .photo-frame.empty {padding:0}
+    & .photo-frame.empty .photo-picker {margin:0;width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,124px),1fr));gap:5px}
+    & .photo-frame.empty .photo-picker button {padding:4px 6px}
+  }
+  @container deck-widget (height < 151px) {
+    & .notes-empty {padding:3px;gap:4px}
+    & .notes-empty strong {font-size:max(13px,calc(14px * var(--card-text)))}
+    & .empty-state:has(.setup-cta) > strong {display:none}
+    /* The low game card has no title bar: what is missing stands above the button. */
+    [data-widget-kind=game] > & .empty-state > strong {display:block}
+    & .empty-state .setup-cta {margin:0;padding:4px;min-width:0;max-width:100%;min-height:44px}
+    & .empty-state .setup-cta svg {display:none}
+    [data-widget-kind=photos] > & .widget-title-bar {display:none}
+    [data-widget-kind=photos] > & .widget-body {padding:7px}
+    & .photo-frame.empty .photo-picker button {padding:4px;min-height:44px;font-size:max(13px,calc(14px * var(--card-text)))}
+    & .photo-frame.empty .photo-picker button svg {flex:none}
+  }
+  /* Too low for one button under the other: side by side, their words on two lines; the narrowest card has the first. */
+  @container deck-widget (height < 107px) {
+    & .photo-frame.empty .photo-picker {grid-template-columns:1fr 1fr}
+  }
+  @container deck-widget (width < 170px) and (height < 107px) {
+    & .photo-frame.empty .photo-picker {grid-template-columns:1fr;& > button + button {display:none}}
+  }
+  @container deck-widget (height < 113px) {
+    & .empty-state {min-height:0;gap:3px}
+    & .batteries-widget {gap:0;& .empty-state > svg {display:none}}
+    :is([data-widget-kind=news],[data-widget-kind=custom],[data-widget-kind=notes],[data-widget-kind=sensors]) > & .widget-title-bar {display:none}
+    [data-widget-kind=sensors] > & .widget-body:has(.default-sensors:not(.graphs)) {padding:4px 10px}
+    :is([data-widget-kind=custom],[data-widget-kind=notes]) > & .widget-body {padding:4px 7px}
+    [data-widget-kind=news] > & .widget-body {padding:3px 8px}
+    & .ticker-item {min-height:min(44px,100cqh - 2px)}
+    & .ticker-item strong {font-size:max(13px,calc(14px * var(--card-text)));line-height:1.2}
+    & .ticker-item small {font-size:max(12px,calc(12px * var(--card-text)));line-height:1.2}
+    & .news-widget .empty-state {padding:0;height:100%;min-height:0}
+  }
+}
+:root[data-ultra] .app:not([data-role=device]) .grid-stack .widget {
+  & .audio-devices-widget .audio-devices-more {min-height:32px;height:32px;font-size:max(12px,calc(clamp(12px,3.6cqw,14px) * var(--card-text)))}
+  & .audio-devices-widget .audio-devices>button {border-color:transparent;background:var(--u-well);border-radius:11px}
+  & .audio-devices-widget .audio-devices>button.active {border-color:var(--accent);background:color-mix(in srgb,var(--accent) 15%,transparent)}
+  & .audio-devices-widget:not([data-compact]) .audio-device-name {font-size:max(13px,calc(clamp(15px,min(5cqw,6cqh),24px) * var(--card-text)));font-weight:550}
+  & .audio-devices-widget:not([data-compact]) .audio-devices>button small {font-size:max(12px,calc(clamp(13px,3.8cqw,18px) * var(--card-text)))}
+  & .window-focus {background:var(--u-well);border:none;border-radius:11px}
+  & .window-text strong {font-size:max(13px,calc(clamp(15px,min(4.5cqw / var(--across,1),5.4cqh),24px) * var(--card-text)))}
+  & .window-text small {font-size:max(12px,calc(clamp(13px,3.6cqw / var(--across,1),17px) * var(--card-text)))}
+  & .window-tile {align-items:center}
+  & .drive-meta, & .drive-free, & .friends-summary {font-variant-numeric:tabular-nums}
+  & .plan-current, & .plan-list button {background:var(--u-well);border-color:var(--u-edge);border-radius:11px}
+  & .plan-list button.active {border-color:var(--accent);background:color-mix(in srgb,var(--accent) 15%,transparent)}
+  & .plan-current strong {font-size:max(13px,calc(clamp(14px,5cqw,21px) * var(--card-text)))}
+  & .net-rate {background:var(--u-well);border-color:transparent}
+  /* Label, value and unit share the height of the box; a low one has value and unit on one line. */
+  @container deck-widget (width >= 301px) and (height >= 150px) {
+    & .net-rate strong {font-size:max(15px,calc(min(9cqw,20cqh,58px) * var(--card-text)))}
+    & .net-rate-label {font-size:max(12px,calc(clamp(13px,min(3.4cqw,7cqh),19px) * var(--card-text)))}
+    & .net-rate small {font-size:max(12px,calc(clamp(12px,min(3cqw,6cqh),18px) * var(--card-text)))}
+  }
+  @container deck-widget (width >= 301px) and (150px <= height < 236px) {
+    & .net-rate {display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;align-items:baseline;gap:0 6px;padding:6px 10px}
+    & .net-rate-label {grid-column:1/-1;align-self:start;margin:0}
+  }
+  @container deck-widget (height < 150px) {
+    & .net-rate strong {font-size:max(13px,calc(clamp(17px,8.5cqw,26px) * var(--card-text)))}
+    & .net-rate small {font-size:max(12px,calc(12px * var(--card-text)))}
+  }
+  @container deck-widget (width >= 301px) and (111px <= height < 150px) {
+    & .net-rate {display:grid;grid-template-columns:auto minmax(0,1fr);align-content:center;align-items:baseline;gap:0 6px;padding:3px 10px}
+    & .net-rate-label {grid-column:1/-1;line-height:1.2;font-size:max(12px,calc(clamp(12px,3cqw,15px) * var(--card-text)))}
+  }
+  & .tile-grid .deck-tile {min-width:0;min-height:0}
+  & .tile-grid .deck-tile:not(:disabled):active {background:color-mix(in srgb,var(--accent) 16%,var(--u-well))}
+  & .tile-grid.power-grid {gap:5px}
+  & .timer-actions button {
+    flex:none;aspect-ratio:1;border-radius:50%;padding:0;
+    width:var(--timer-button,44px);height:var(--timer-button,44px);
+    min-width:var(--timer-button,44px);min-height:var(--timer-button,44px)
+  }
+  @container deck-widget (159px <= width < 301px) and (height >= 151px) {
+    & .timer-widget .timer-face {height:min(100%,calc(100cqw - 38px));min-height:0;aspect-ratio:1}
+  }
+  @container deck-widget (height >= 310px) {
+    & .sensor-list.default-sensors:not(.graphs) .sensor-row {padding-block:clamp(3px,1.3cqh,13px)}
+    & :is(.window-focus,.audio-devices-widget:not([data-compact]) .audio-devices>button) {min-height:clamp(56px,17cqh,96px)}
+    & .friend-text strong {font-size:max(13px,calc(clamp(16px,4.7cqw,22px) * var(--card-text)))}
+    & .friend-text small {font-size:max(13px,calc(clamp(14px,3.6cqw,18px) * var(--card-text)))}
+    & .friend-row .icon-button {min-width:44px;min-height:44px}
+    & .net-rate-label {font-size:max(13px,calc(clamp(15px,4cqw,22px) * var(--card-text)))}
+    & .timer-presets button {font-size:max(13px,calc(clamp(15px,min(4cqw,5cqh),22px) * var(--card-text)))}
+    & .timer-actions {justify-content:center;gap:8px;--timer-button:clamp(44px,10cqw,72px)}
+  }
+  & .game-library-head {font-size:max(13px,calc(clamp(14px,4.6cqw,17px) * var(--card-text)))}
+  @container deck-widget (height < 146px) {
+    & .tile-grid {padding:4px;gap:5px}
+    & .tile-grid.power-grid {padding:4px;gap:4px}
+    & .power-grid .deck-tile {border-radius:9px}
+    & .tile-grid .deck-tile .deck-tile-inner {padding:0}
+    & .tile-grid .deck-tile-icon svg {width:clamp(18px,55cqh,25px);height:auto}
+    & .audio-devices-widget {gap:3px}
+    & .audio-devices-widget[data-compact] .audio-devices button.active small {display:none}
+    & .widget-body:has(.game-library,.audio-devices-widget) {padding:0 6px 3px}
+    & .game-library {gap:2px}
+    & .game-library-head {justify-content:space-between;min-height:44px}
+    & .game-library-head small {display:none}
+    & .game-library {display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:44px minmax(0,1fr)}
+    [data-widget-kind=game] > & .widget-title-bar {display:none}
+    & .game-library-head > span:first-child {display:block;font-size:max(13px,calc(14px * var(--card-text)));white-space:nowrap}
+    & .game-library-head span {display:none}
+    & .widget-body:has(.media-player) {padding:0 7px 5px}
+  }
+  @container deck-widget (width < 226px) {
+    & .net-view {gap:4px}
+    & .net-rates {gap:5px}
+    & .net-rate {padding:3px;align-items:center;justify-content:center;gap:1px}
+    & .net-rate strong {font-size:max(13px,calc(clamp(17px,15cqw,22px) * var(--card-text)))}
+    & .net-rate small {font-size:max(12px,calc(12px * var(--card-text)));line-height:1.2}
+    & .net-rate-label {justify-content:center}
+    & .net-rate-label svg {flex:none}
+  }
+  /* In the short player the body inset is 7 px rather than the regular 16 px. */
+  @container deck-widget (width < 226px) or (height < 146px) {
+    & .media-player .media-visualizer {inset-inline:-7px;bottom:-5px}
+  }
+  /* Four actions share a row with the dial when the presets do not fit. Give the
+     controls their intrinsic width (including an optional DND icon) before sizing the dial. */
+  @container deck-widget (301px <= width < 431px) and (151px <= height < 231px) {
+    [data-widget-kind=timer] > & .widget-body {padding-inline:7px}
+    & .timer-widget {grid-template-columns:minmax(0,1fr) max-content;gap:6px}
+    & .timer-face {min-width:0;width:min(100%,34cqw,calc(100cqh - 64px));justify-self:center}
+    & .timer-actions {gap:4px}
+    & .timer-actions button {width:44px;min-width:44px;min-height:44px;height:44px}
+  }
+  /* Two rows at this width would put the clock above the card. Keep the time,
+     start and own-time action side by side, with 44 px touch targets. */
+  @container deck-widget (height < 151px) {
+    [data-widget-kind=timer] > & .widget-body {padding:0}
+    & .sleep-widget.tiny {padding-inline:7px}
+    & .timer-widget {gap:4px}
+    & .timer-actions {gap:4px}
+    & .timer-actions button {width:44px;min-width:44px;min-height:44px;height:44px}
+    & .timer-face strong {font-size:max(13px,calc(clamp(16px,12cqw,24px) * var(--card-text)))}
+    & .timer-face strong[data-long] {font-size:max(12px,calc(clamp(12px,8cqw,20px) * var(--card-text)))}
+  }
+  @container deck-widget (width >= 301px) and (height < 151px) {
+    & .timer-widget {column-gap:12px}
+  }
+  @container deck-widget (width < 226px) and (height >= 151px) {
+    [data-widget-kind=timer] > & .widget-body {padding:0 7px 7px}
+  }
+  @container deck-widget (width < 159px) {
+    & .timer-widget {display:flex;flex-direction:column;justify-content:center;gap:3px}
+    & .timer-widget .timer-face {flex:none;width:100%;height:auto;aspect-ratio:auto;background:none}
+    & .timer-widget .timer-face strong {font-size:max(13px,calc(18px * var(--card-text)));line-height:1.15}
+    & .timer-widget .timer-face small {display:none}
+    & .timer-widget .timer-actions {justify-content:center;flex-wrap:wrap;gap:5px}
+    & .timer-actions button {min-height:44px;height:44px;width:44px;min-width:44px}
+  }
+  /* Too narrow for both side by side: download and upload each in a line of its own. */
+  @container deck-widget (width < 159px) or ((width < 226px) and (height < 150px)) {
+    & .net-rates {grid-template-columns:1fr;grid-template-rows:1fr 1fr;gap:3px}
+    & .net-rate {display:flex;flex-direction:row;align-items:center;gap:3px}
+    & .net-rate strong {font-size:max(13px,calc(15px * var(--card-text)))}
+    & .net-rate-label svg {width:14px}
+  }
+  /* The graph passes behind the value: a rim in the card's colour keeps its line out of the digits. */
+  & .net-rate :is(strong,small) {text-shadow:0 0 3px var(--surface),0 0 3px var(--surface),0 0 6px var(--surface)}
+  /* The ping and the loss each stay in one piece; the loss takes a line of its own where both do not fit. */
+  & .net-ping-row {flex-wrap:wrap;row-gap:0}
+  & .net-ping-row > span {white-space:nowrap}
+  @container deck-widget (width < 226px) {
+    & .net-ping-row {column-gap:6px}
+    & .net-ping-row > svg {display:none}
+    & .net-ping-row > .net-loss {margin-left:0}
+  }
+  /* Narrow and high: "Download" and "Upload" both below their symbols (beside one there is no room for the longer word). */
+  @container deck-widget (width < 301px) and (height >= 310px) {
+    & .net-rate-label {flex-direction:column;align-items:inherit;gap:2px}
+  }
+  /* Two columns wide on a small screen: value and unit below the symbol, on low cards beside it and without the graph. */
+  @container deck-widget (width < 159px) and (height >= 230px) {
+    & .net-rate {flex-direction:column;justify-content:flex-end;gap:0;padding-block:5px}
+  }
+  @container deck-widget (width < 159px) and (height < 230px) {
+    & .net-rate-label {margin-bottom:0}
+    & .net-rate .net-graph {display:none}
+  }
+  /* Lowest cards of this width: four digits and the unit beside the symbol. */
+  @container deck-widget (226px <= width < 301px) and (height < 111px) {
+    & .net-rate {gap:4px;padding-inline:4px}
+    & .net-rate strong {font-size:max(13px,calc(clamp(15px,6.6cqw,20px) * var(--card-text)))}
+    & .net-rate-label svg {width:16px}
+  }
+  /* The heading of the games in full; how many there are and the button's symbol show on wider cards. */
+  @container deck-widget (width < 226px) {& .game-library-head :is(small,svg) {display:none}}
+  @container deck-widget (width < 159px) {
+    & .power-grid.tile-grid {gap:3px;padding:2px}
+  }
+  @container deck-widget (height < 156px) {
+    & .power-grid.tile-grid {gap:3px;padding:2px}
+  }
+  & .sensor-list:not(.graphs) .sensor-open {min-height:0;height:100%}
+  /* The whole row opens the details as well: the missing temperature is a line of it, no second button height. */
+  & .sensor-list.default-sensors:not(.graphs) .sensor-row .sensor-issue {min-height:0;margin:0 0 4px;padding:0;line-height:1.2;font-size:max(12px,calc(clamp(12px,3.4cqw,15px) * var(--card-text)))}
+  /* Each row is one button: the rows share the height of the card, so a finger has as much of it as there is. */
+  & .sensor-list.default-sensors:not(.graphs) > .sensor-row {flex:1 1 auto;max-height:clamp(44px,26cqh,96px);display:flex;flex-direction:column;justify-content:center;& > :not(.sensor-open) {flex:none}}
+  /* The three rows fit at every text size, so the last one is never cut or scrolled to. */
+  @container deck-widget (height >= 200px) {
+    & .sensor-list.default-sensors:not(.graphs) {gap:clamp(4px,3cqh,18px)}
+    & .sensor-list.default-sensors:not(.graphs) .sensor-caption .fit-label {font-size:max(13px,calc(clamp(14px,min(5cqw,6cqh),28px) * var(--card-text)));font-variant:normal;line-height:1.2}
+    & .sensor-list.default-sensors:not(.graphs) .sensor-caption strong {font-size:max(13px,calc(clamp(17px,min(7.5cqw,9cqh),42px) * var(--card-text)));line-height:1.15}
+  }
+  @container deck-widget (height < 380px) {
+    & .sensor-list.default-sensors:not(.graphs):has(.sensor-issue) {gap:4px;& .sensor-row {padding-block:0}}
+  }
+  @container deck-widget (height < 250px) {
+    & .sensor-list.default-sensors:not(.graphs) .sensor-row .sensor-issue {display:none}
+  }
+  @container deck-widget (height < 200px) {
+    /* The rows keep the edges of the title above them, as on higher cards. */
+    & .widget-body:has(.default-sensors:not(.graphs)) {padding-block:0 4px}
+    & .sensor-list.default-sensors:not(.graphs) {gap:2px;justify-content:space-evenly}
+    & .sensor-list.default-sensors:not(.graphs) .sensor-row {gap:0;min-height:23px}
+    & .sensor-list.default-sensors:not(.graphs) .sensor-caption strong {font-size:max(13px,calc(16px * var(--card-text)));line-height:1.13}
+    & .sensor-list.default-sensors:not(.graphs) .sensor-caption > :not(strong) {font-size:max(12px,calc(13px * var(--card-text)));line-height:1.15}
+    & .sensor-list.default-sensors:not(.graphs) .meter {height:3px}
+  }
+  @container deck-widget (height < 200px) and (width < 226px) {
+    & .widget-body:has(.default-sensors:not(.graphs)) {padding-inline:7px}
+  }
+  /* One grid row: an empty card has room for its words or its button alone. */
+  @container deck-widget (height < 66px) {
+    & .empty-state > svg, & .battery-help-link {display:none}
+    & .widget-body:has(.empty-state) {padding:5px 6px}
+    & .empty-state {padding:0;& > strong {font-size:max(13px,calc(13px * var(--card-text)))}}
+    & .empty-state button.setup-cta {min-height:0;height:calc(100cqh - 10px);max-height:44px;padding-block:0}
+  }
+  @container deck-widget (width < 150px) {
+    & .empty-state {padding:0}
+    & .empty-state button.setup-cta {width:100%;padding-inline:4px;font-size:max(13px,calc(13px * var(--card-text)));letter-spacing:-.03em}
+  }
+  @container deck-widget (height < 52px) {
+    [data-widget-kind=news] > & .widget-body {padding:0 8px}
+  }
+  @container deck-widget (height < 86px) {
+    & .shortcut-grid.quick-shortcuts {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1fr);align-items:stretch;gap:5px;padding:3px}
+    & .shortcut-grid.quick-shortcuts button {flex:1;min-width:0;min-height:0;max-height:100%;height:100%;padding:0 4px;flex-direction:row;gap:3px;font-size:max(12px,calc(13px * var(--card-text)))}
+    & .shortcut-grid.quick-shortcuts button > svg {width:16px;height:16px}
+    & .shortcut-grid.quick-shortcuts .shortcut-button {flex-direction:column;gap:1px}
+    & .shortcut-grid.quick-shortcuts .shortcut-button span {font-size:max(12px,calc(13px * var(--card-text)));line-height:1.15}
+  }
+}
+
+:root[data-ultra] .app:not([data-role=device]) .grid-stack .widget {
+  /* A flat repository card already identifies itself by the name in the button. */
+  @container deck-widget (height < 126px) {
+    [data-widget-kind=github] > & .widget-title-bar {display:none}
+    [data-widget-kind=github] > & .widget-body {padding:4px 8px}
+  }
+  /* The first scroll position on a short panel shows one or two complete rows. */
+  @container deck-widget (height < 228px) {
+    & .window-list, & .friends-widget .friend-list {scroll-snap-type:y proximity}
+    & .windows-widget .window-tile {min-height:max(52px,calc(50% - 3px));scroll-snap-align:start}
+    & .windows-widget .window-focus {align-self:stretch}
+    & .friends-widget .friend-row {min-height:max(52px,calc(50% - 1px));scroll-snap-align:start}
+    & .news-widget.compact .news-item {padding-block:3px}
+    & .news-widget.compact .news-text {gap:1px}
+    & .news-widget.compact .news-text strong {font-size:max(12px,min(calc(13px * var(--font-scale)),max(14px,min(6.3cqw,10.5cqh))));line-height:1.2}
+  }
+  @container deck-widget (height < 165px) {
+    & .windows-widget .window-tile, & .friends-widget .friend-row {min-height:max(44px,100%);align-items:center}
+  }
+  @container deck-widget (width < 330px) {
+    [data-widget-kind=homecontrols] > & .widget-body {padding:0 7px 7px}
+  }
+}

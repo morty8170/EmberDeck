@@ -46,6 +46,17 @@ describe("usePages", () => {
     expect(pages.pages).toBe(fakeDeck.profile.layouts.gaming);
   });
 
+  it("opens the page inserted by the library in the same update", async () => {
+    await render(<Probe />);
+    await act(async () => {
+      fakeDeck.actions.update((profile: Profile) => {
+        profile.layouts.standard.push({ id: "p4", name: "Vier", widgets: [newWidget("clock")] });
+      });
+      pages.goToInsertedPage(3);
+    });
+    expect([pages.pageIndex, pages.pageSwipe, pages.page.id]).toEqual([3, "next", "p4"]);
+  });
+
   it("adds a page at the end and shows it, at most twelve", async () => {
     await render(<Probe />);
     await act(async () => pages.addPage());

@@ -37,6 +37,30 @@ describe("profiles from a newer version", () => {
     expect(repairs).toEqual(expect.arrayContaining(["setting:style", "setting:cardStyle", "setting:dockItems"]));
   });
 
+  it("lose only the look they do not know: a new theme with its scene, particles and logo, also for a view and in own themes", () => {
+    // What a profile with the theme of a newer version looks like to this one (0.35 added "xmas" with the scene "xmas", the
+    // particles "glitter" and the logo "bauble"; an older version meets those the same way).
+    const p = newer((q) => {
+      const s = q.settings;
+      Object.assign(s, { style: "carnival", background: "carnival", accent: "#f2c469", radius: 24, decor: { particles: "confetti", logo: "mask", amount: 3 } });
+      s.modeThemes = { gaming: "preset:carnival" as never, media: "preset:winter", standby: "own-new" };
+      const values = { accent: "#ffb47a", background: "dusk", backgroundBrightness: 1, backgroundTint: .5, backgroundDim: .1, transparency: .8, radius: 20, gap: 12 };
+      s.themes = [{ id: "own-new", name: "Neu", values: { ...values, style: "carnival", background: "carnival" } as never }, { id: "own-old", name: "Alt", values: values as never }];
+    });
+    const { profile, repairs } = loadRepairedProfile(p), s = profile.settings;
+    expect(s.style).toBeUndefined();
+    expect(s.background).toBe(defaultProfile().settings.background);
+    expect(s.decor?.particles).toBeUndefined();
+    expect(s.themes?.map((t) => t.id)).toEqual(["own-old"]);
+    expect(s.modeThemes).toEqual({ media: "preset:winter" });
+    // Pages, widgets and every setting it knows stay.
+    expect([s.accent, s.radius]).toEqual(["#f2c469", 24]);
+    const cards = (q: Profile) => Object.entries(q.layouts).map(([view, pages]) => [view, pages.map((page) => [page.id, page.widgets.map((w) => w.id)])]);
+    expect(cards(profile)).toEqual(cards(p));
+    expect(repairs).toEqual(expect.arrayContaining(["setting:style", "setting:background", "setting:decor", "setting:themes", "setting:modeThemes"]));
+    expect(repairs.every((what) => what.startsWith("setting:"))).toBe(true);
+  });
+
   it("use the default dock when too little known is left", () => {
     const { profile } = loadRepairedProfile(newer((q) => { q.settings.dockItems = ["teleporter" as never, "settings"]; }));
     expect(profile.settings.dockItems).toContain("settings");

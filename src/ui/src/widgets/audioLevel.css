@@ -1,0 +1,77 @@
+/* A level set on its own surface (audioLevel.tsx): the volume card and the mixer's channels on a phone or tablet. The fill
+   is the value, from below on a high surface and from the left on a wide one; everything else stands over it. The sizes
+   come from the surface itself (the container "level"), so the smallest card and the whole page look alike. Calm surfaces,
+   no glass (DESIGN_SYSTEM.md); every target is at least 44 px. Loaded with these cards only, never on the panel. */
+.app .level { --soft: color-mix(in srgb, var(--u-ink) 84%, transparent); position: relative; container: level / size; box-sizing: border-box; min-width: 0; min-height: 0; overflow: hidden; color: var(--u-ink); }
+.app .level > :is(.level-bar, .level-tap) { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0; border: 0; border-radius: inherit; background: none; }
+.app .level > .level-tap:active { background: color-mix(in srgb, var(--u-ink) 7%, transparent); }
+.app .level > :is(.level-bar, .level-tap):focus-visible { outline: 3px solid var(--accent); outline-offset: -5px; }
+/* No line at the fill's end: it would run through the number and the name. */
+.level-bar > span { position: absolute; inset: auto 0 0; height: var(--fill); background: color-mix(in srgb, var(--accent) 36%, transparent); transition: height .12s ease-out, width .12s ease-out; }
+.level[data-axis="x"] > .level-bar > span { inset: 0 auto 0 0; width: var(--fill); height: auto; }
+.level[data-dragging] > .level-bar > span { transition: none; }
+.level[data-muted] > .level-bar > span { background: color-mix(in srgb, var(--u-ink) 14%, transparent); }
+.level[data-readonly] > .level-bar > span { opacity: .55; }
+.app .level-number, .app .level-word { font-weight: 700; line-height: 1; letter-spacing: -.03em; white-space: nowrap; }
+.app .level-number { font-variant-numeric: tabular-nums; }
+.app .level-number small { color: var(--soft); font-size: max(12px, .5em); font-weight: 550; letter-spacing: 0; }
+.level-part { display: inline-block; max-width: 100%; overflow: hidden; vertical-align: top; white-space: nowrap; text-overflow: ellipsis; }
+.level-symbol { flex: none; color: var(--accent); }
+.level[data-muted] .level-symbol { color: inherit; }
+.level-lock { position: absolute; top: 9px; right: 9px; width: 14px; height: 14px; color: var(--u-dim); }
+.app .level-button { display: flex; align-items: center; justify-content: center; gap: .5em; box-sizing: border-box; width: var(--button, 44px); min-width: 44px; height: var(--button, 44px);
+  min-height: 44px; padding: 0; border: 1px solid var(--u-edge); border-radius: 99px; background: color-mix(in srgb, var(--u-ink) 9%, transparent); color: inherit; }
+.app .level-button svg { flex: none; width: calc(var(--button, 44px) * .44); height: calc(var(--button, 44px) * .44); }
+.app .level-button[aria-pressed="true"] { background: var(--u-ink); color: var(--u-base); }
+/* Out of sight, not out of reach: keyboards and screen readers still have it, and it shows while it has the focus. */
+.app .level-tucked { position: absolute; inset: auto 6px 6px auto; }
+.app .level-tucked:not(:focus-visible) { width: 1px; min-width: 0; height: 1px; min-height: 0; overflow: hidden; clip-path: inset(50%); }
+
+/* ---------- The volume card: it has no title and no margin, the surface reaches to its edges ---------- */
+.app[data-role="device"] .widget .widget-body:has(> .volume-card),
+.app[data-role="device"] .grid-stack .grid-stack-item[data-widget-kind] .widget > .widget-body:has(> .volume-card) { padding: 0; }
+.volume-card, .app .volume-level { width: 100%; height: 100%; }
+.app .volume-level { border-radius: calc(var(--card-radius) - 1px); }
+/* Symbol, number and name in the middle; the mixer's button below them or, on a wide card, at its end. */
+.volume-face { --pad: clamp(6px, 5cqmin, 20px); --button: clamp(44px, 16cqmin, 64px); --number: min(34cqh, (100cqw - 2 * var(--pad)) / 2.5, 150px);
+  position: absolute; inset: 0; box-sizing: border-box; padding: var(--pad); display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); row-gap: 8px; place-items: center; pointer-events: none; }
+.volume-level[data-axis="y"] > .volume-face:has(> .volume-mixer:not(.level-tucked)) { --number: min(29cqh, (100cqw - 2 * var(--pad)) / 2.5, 150px); }
+.volume-face button { pointer-events: auto; }
+.volume-main { grid-area: 1 / 1; display: grid; place-items: center; gap: .08em; min-width: 0; font-size: var(--number); }
+.volume-main .level-symbol { width: max(16px, .6em); height: max(16px, .6em); }
+.volume-main .level-word { font-size: .73em; line-height: 1.37; }
+/* The output's name, half as large as the number at most and as large as its room allows (--em: the width of its longest
+   word, or of all of it where it has one line). */
+.volume-under { max-width: calc(100cqw - 8px); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--soft); font-weight: 520; line-height: 1.25;
+  font-size: max(12px, min(clamp(12px, 8.4cqh, 22px) * var(--card-text), var(--number) * .5, var(--room) / var(--em))); text-align: center; text-wrap: balance; }
+.volume-face > .volume-mixer:not(.level-tucked) { grid-row: 2; }
+.app .volume-mixer:has(span) { width: auto; padding-inline: calc(var(--button) * .4); font-size: max(13px, calc(15px * var(--card-text))); font-weight: 600; }
+.level[data-axis="x"] > .volume-face { grid-template: minmax(0, 1fr) / minmax(0, 1fr) auto minmax(min-content, 1fr);
+  & > .volume-main { grid-area: 1 / 2; }
+  & > :is(.volume-mixer:not(.level-tucked), .hint-chip) { grid-area: 1 / 3; justify-self: end; }
+}
+/* A flat card: symbol and number beside each other, the name under the number or, on the flattest, after it. */
+.volume-level.row > .volume-face { --number: min(46cqh, (100cqw - 2 * var(--pad)) / 3.3, 72px);
+  & > .volume-main { grid-template-columns: auto auto; column-gap: .16em; row-gap: 0; }
+  & .level-symbol { grid-row: 1 / span 2; }
+  & .volume-main > strong:last-child { grid-row: 1 / span 2; }
+  & .volume-under { display: block; justify-self: start; white-space: nowrap; }
+}
+@container level (height < 84px) {
+  .volume-level.row > .volume-face { --number: min(52cqh, (100cqw - 2 * var(--pad)) / 3.3); }
+  .volume-level.row > .volume-face > .volume-main { grid-template-columns: auto auto auto; }
+  .volume-level.row .volume-under { grid-area: 1 / 3 / span 2; margin-left: 4px; }
+}
+/* With its buttons: a row of them under the number, beside it on a low, wide card. */
+.app .volume-level.buttons > .volume-face { --button: clamp(44px, min(25cqh, (100cqw - 2 * var(--pad) - 24px) / var(--n, 4)), 76px); --number: min(32cqh, (100cqw - 2 * var(--pad)) / 2.5, 150px);
+  grid-template: auto auto / auto; place-content: center; row-gap: clamp(6px, 5cqh, 36px);
+  & > .volume-main { grid-area: 1 / 1; }
+  & > .volume-buttons { grid-area: 2 / 1; display: flex; gap: 8px; }
+}
+@container level (height < 150px) and (width >= 400px) {
+  .app .volume-level.buttons > .volume-face { --number: min(44cqh, 60px); column-gap: 6cqw; & > .volume-buttons { grid-area: 1 / 2; } }
+}
+
+@media (prefers-reduced-motion: reduce) { .level-bar > span { transition: none; } }
+/* A contrast theme takes the fill's colour away: there it has an edge. */
+@media (forced-colors: active) { .level-bar > span { box-sizing: border-box; border: 0 solid Highlight; border-top-width: 3px; } .level[data-axis="x"] > .level-bar > span { border-width: 0 3px 0 0; } }

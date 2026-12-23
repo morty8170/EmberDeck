@@ -1,68 +1,15 @@
-// Connections in the settings: SteamGridDB and the own Discord application (its fields are also a step of the first-run
-// setup), and the weather place (also in the setup).
+// Connections the settings share with the first-run setup: the fields of the own Discord application and the weather place.
+// The settings section "Integrationen" itself is in OnlineServices.tsx.
 import { useEffect, useState } from "react";
-import { BookOpen, Gamepad2, LoaderCircle } from "lucide-react";
 import type { Place } from "../types";
 import type { CommandArgs, SettingsRead } from "../commands";
-import { useDeckActions, useProfile, useSnapshotOf } from "../DeckContext";
+import { useDeckActions, useProfile } from "../DeckContext";
 import { placeChosen } from "../profile";
-import { openGuidePage } from "../GuidePage";
-import { useDemand } from "../featureHooks";
 import { t } from "../i18n";
-import { IntegrationGuide } from "../IntegrationGuide";
-import { ConnectedBanner, SavedSecret, SecretField } from "../ServiceStatus";
-import { GamesLibraryDialog } from "../GamesLibrary";
+import { SavedSecret, ServiceState } from "../ServiceStatus";
 import { ChoiceChips, Toggle } from "./controls";
 
 type IntegrationStatus = SettingsRead["integrations"];
-export function IntegrationSettings() {
-  const { run, toast } = useDeckActions();
-  // The Discord status here stays current (the host checks Discord only while something shows it).
-  useDemand("discord");
-  const snapshot = useSnapshotOf("discord");
-  const [status, setStatus] = useState<IntegrationStatus>();
-  const [busy, setBusy] = useState(false);
-  // The game library (favourites, hidden or renamed games, games added by hand) is the same one the Gaming view opens.
-  const [library, setLibrary] = useState(false);
-  const discordUser =snapshot.discord?.ready ? (snapshot.discord.user as { global_name?: string; username?: string } | undefined) : undefined;
-  useEffect(() => {
-    void run("settings.read").then(result => setStatus(result?.integrations));
-  }, [run]);
-  async function save(args: CommandArgs<"games.configure">, done: string, apply: (value: IntegrationStatus["games"]) => void) {
-    setBusy(true);
-    try {
-      const result = await run("games.configure", args);
-      if (result !== undefined) { apply(result); toast(done); }
-    } finally { setBusy(false); }
-  }
-  return <section className="integration-settings">
-    <h3>{t("Spiele & Artwork")}</h3>
-    {!status ? <p className="muted"><LoaderCircle className="spin" size={15} /> {t("Wird geladen …")}</p> : <>
-      {status.games.steamGridDb && !status.games.invalidKey && <ConnectedBanner title={t("SteamGridDB ist eingerichtet")} detail={t("Fehlende Spielcover kommen von SteamGridDB.")} />}
-      {status.games.steamGridDb && status.games.invalidKey && <p className="info-box" role="alert">{t("SteamGridDB lehnt den gespeicherten Schlüssel ab. Bis ein neuer Schlüssel gespeichert ist, fragt EmberDeck SteamGridDB nicht mehr.")}</p>}
-      <p className="muted">{t("Steam- und Epic-Bibliotheken werden direkt gelesen, eine Console-Installation ist nicht nötig. Artwork kommt zuerst aus dem lokalen Steam-Cache, dann von Steam und nur für Spiele ohne Steam-Bild von SteamGridDB, wenn ein eigener API-Schlüssel hinterlegt ist.")}</p>
-      {!status.games.steamGridDb && <>
-        <p className="muted"><small>{t("Schlüssel unter steamgriddb.com → Profil → Preferences → API erstellen. Er wird nur in der Windows-Anmeldeinformationsverwaltung gespeichert.")}</small></p>
-        <button className="secondary-button" onClick={() => openGuidePage("steamgriddb")}><BookOpen size={16} />{t("Anleitung: Spielcover von SteamGridDB")}</button>
-      </>}
-      <SecretField label={t("SteamGridDB-API-Schlüssel")} saved={status.games.steamGridDb} busy={busy} saveLabel={t("Schlüssel speichern")}
-        onSave={(apiKey) => void save({ apiKey }, t("SteamGridDB-Schlüssel gespeichert."), games => setStatus(s => s && { ...s, games }))}
-        onRemove={() => void save({ remove: true }, t("SteamGridDB-Schlüssel entfernt."), games => setStatus(s => s && { ...s, games }))} />
-    </>}
-    <button className="secondary-button" onClick={() => setLibrary(true)}><Gamepad2 size={16} /><span>{t("Spielebibliothek öffnen")}</span></button>
-    {library && <GamesLibraryDialog onClose={() => setLibrary(false)} />}
-    <div className="section-divider" />
-    <h3>{t("Discord-Anwendung")}</h3>
-    {snapshot.discord?.ready && <ConnectedBanner title={t("Discord ist verbunden")} detail={discordUser ? t("Angemeldet als {name}", { name: discordUser.global_name ?? discordUser.username ?? "" }) : undefined} />}
-    <p className="muted">{t("Für Sprachkanäle, Stummschaltung und Kanalwechsel braucht die lokale Discord-Schnittstelle eine eigene Anwendung aus dem Discord Developer Portal (Client-ID und Client Secret).")}</p>
-    {!snapshot.discord?.ready && snapshot.discord?.message && status?.discord.configured && <p className="info-box" role="status">{t(snapshot.discord.message)}</p>}
-    {!status?.discord.configured && <>
-      <p className="muted"><small>{status?.discord.consoleFallback ? t("Derzeit wird die vorhandene Console-Anbindung mitbenutzt.") : t("Noch keine Anwendung hinterlegt.")}</small></p>
-      <IntegrationGuide topic="discord" />
-    </>}
-    <DiscordApplicationFields status={status?.discord} onStatus={discord => setStatus(s => s && { ...s, discord })} />
-  </section>;
-}
 /** Client ID and secret of the own Discord application; used in the settings and in the first-run setup. */
 export function DiscordApplicationFields({ status, onStatus }: { status?: IntegrationStatus["discord"]; onStatus?: (discord: IntegrationStatus["discord"]) => void }) {
   const { run, toast } = useDeckActions();
@@ -131,7 +78,7 @@ export function WeatherLocation() {
   const { latitude, longitude, unit } = weather.weather;
   return <section>
     <h3>{t("Dein Wetter")}</h3>
-    <Toggle label={t("Wetter anzeigen")} detail={weather.state} checked={weather.on} onChange={weather.toggle} />
+    <Toggle label={t("Wetter anzeigen")} detail={<ServiceState ok={weather.weather.enabled}>{weather.state}</ServiceState>} checked={weather.on} onChange={weather.toggle} />
     {weather.on && <>
       <PlaceSearch initial={weather.placeName} onChoose={weather.choose} />
       <ChoiceChips label={t("Einheit")} value={unit} options={[["celsius", t("Celsius")], ["fahrenheit", t("Fahrenheit")]] as const}

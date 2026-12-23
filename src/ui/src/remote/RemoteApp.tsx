@@ -1,23 +1,30 @@
 // The phone and tablet interface (remote.html, decision E13): pairing until the device holds a key, then the PC's
-// dashboard (App in the role "remote", or "preview" in the device center's frame) with the screens around it – the
+// dashboard (App in the role "remote", or "preview" in the frame of the PC's live preview) with the screens around it – the
 // connection state, standby and screen saver, "Identifizieren", the device sheet (long press on the rim, or the
 // "Dieses Gerät" button for keyboard and screen reader) and the hint to turn the device for a layout with a fixed
 // orientation (RotateHint.tsx). Standby runs on a phone from the start, also while the PC is away (with the last known
 // settings of its layout): the night dimming lies under the connection cards (readable at night), the screen saver over
 // everything.
-import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type PointerEvent } from "react";
+import { StrictMode, useCallback, useEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type PointerEvent } from "react";
 import { createRoot } from "react-dom/client";
+import { Menu } from "lucide-react";
 import App from "../App";
 import { DeckProvider, useDeckStatus, useProfile } from "../DeckContext";
 import { shownDeviceLayout } from "../deviceLayouts";
 import { RootBoundary } from "../ErrorBoundary";
-import { t } from "../i18n";
+import { setLanguage, t } from "../i18n";
+import { lazyPart } from "../lazyPart";
 import { onRim, safeAreaInsets } from "../shell/useSwipes";
 import { RefusalTextContext, WidgetGateContext } from "../widgetContext";
 import "../styles/index";
 import "./remote.css";
+import "./mobileDesign.css";
+import "../design/mobile.css";
+import "./deviceTiles.css";
+import "./systemCards.css";
 import { listenAppBack } from "./appBack";
-import { appBridge } from "./appBridge";
+import { androidBrowser, appBridge } from "./appBridge";
+import { bootGerman } from "./bootCodes";
 import { ConnectionState } from "./ConnectionState";
 import { currentDevice, viewportForm, type DeviceInfo } from "./device";
 import { DeviceSheet } from "./DeviceSheet";
@@ -26,7 +33,6 @@ import { IdentifyOverlay } from "./IdentifyOverlay";
 import { useWakeLock } from "./KeepAwakeHelp";
 import { PairScreen } from "./PairScreen";
 import { cablePage } from "./pairing";
-import type { PreviewEditing } from "./previewEdit";
 import type { RemoteLink } from "./remoteLink";
 import { AppUpdateNotice } from "./AppUpdateNotice";
 import { HandoverNotice } from "./HandoverNotice";
@@ -36,14 +42,21 @@ import { RotateHint } from "./RotateHint";
 import { cleanStandby, Standby, type StandbySettings } from "./Standby";
 import { RemoteLinkContext, useLinkState } from "./useLink";
 
-/** Mounts the interface (remoteMain.tsx, after the transport is chosen). `editing`: in the device centre's preview only,
- * its editing (loaded only there, preview-edit/). */
-export function startRemote(container: HTMLElement, link: RemoteLink, pairSecret: string | null, editing?: PreviewEditing) {
+/** For a browser on Android that was paired before the app was the way (AndroidApp.tsx); a note, so a failed load stays quiet. */
+const AndroidAppNote = lazyPart(() => import("./AndroidApp").then((m) => m.AndroidAppNote), { frame: () => null });
+
+/** Mounts the interface (remoteMain.tsx, after the transport is chosen). */
+export function startRemote(container: HTMLElement, link: RemoteLink, pairSecret: string | null) {
+  // The pairing screen comes before the PC's profile (whose language counts then, DeckContext): the language this device
+  // used last, else its own.
+  let storage: Storage | undefined;
+  try { storage = localStorage; } catch { storage = undefined; }
+  setLanguage(bootGerman(storage, navigator.language ?? "") ? "de" : "en");
   // StrictMode acts in the dev build only (as main.tsx); render errors are caught by the boundaries and logged.
-  createRoot(container).render(<StrictMode><RootBoundary><RemoteApp link={link} pairSecret={pairSecret} editing={editing} /></RootBoundary></StrictMode>);
+  createRoot(container).render(<StrictMode><RootBoundary><RemoteApp link={link} pairSecret={pairSecret} /></RootBoundary></StrictMode>);
 }
 
-export function RemoteApp({ link, pairSecret, device = currentDevice(), editing }: { link: RemoteLink; pairSecret: string | null; device?: DeviceInfo; editing?: PreviewEditing }) {
+export function RemoteApp({ link, pairSecret, device = currentDevice() }: { link: RemoteLink; pairSecret: string | null; device?: DeviceInfo }) {
   const state = useSyncExternalStore(link.subscribe, link.get);
   // The QR secret is single-use: dropped as soon as it went to the PC (a later pairing screen offers only the code).
   const [qr, setQr] = useState(pairSecret);
@@ -56,12 +69,10 @@ export function RemoteApp({ link, pairSecret, device = currentDevice(), editing 
     <RefusalTextContext.Provider value={refusal}>
       {state.role === "remote" && !state.paired
         ? <PairScreen link={link} secret={qr} device={device} onSecretUsed={() => setQr(null)} cable={cablePage(location)} />
-        : <DeckProvider><RemoteDashboard link={link} device={device} editing={editing} /></DeckProvider>}
+        : <DeckProvider><RemoteDashboard link={link} device={device} /></DeckProvider>}
     </RefusalTextContext.Provider>
   </RemoteLinkContext.Provider>;
 }
-const noEditing = () => () => undefined;
-const notEditing = () => null;
 
 const HOLD_MS = 600;
 /** A long press on the rim of the screen (inside the safe area) opens the device sheet; the tap that ends it does not
@@ -109,7 +120,7 @@ function useStandbySettings(ready: boolean, current: StandbySettings | undefined
   return ready ? cleanStandby(current) : stored;
 }
 
-function RemoteDashboard({ link, device, editing }: { link: RemoteLink; device: DeviceInfo; editing?: PreviewEditing }) {
+function RemoteDashboard({ link, device }: { link: RemoteLink; device: DeviceInfo }) {
   const state = useLinkState();
   const profile = useProfile();
   const { ready } = useDeckStatus();
@@ -133,9 +144,6 @@ function RemoteDashboard({ link, device, editing }: { link: RemoteLink; device: 
   const [covered, setCovered] = useState(false);
   // A link that was there and is being checked or rebuilt: the data shown is old (ConnectionState says "Verbinde …").
   const stale = phone && !!state?.everOpen && state.state !== "open";
-  // The device centre edits an own layout in its preview: the grid takes moves and sends them there (previewEdit.ts).
-  const edit = useSyncExternalStore(editing?.subscribe ?? noEditing, editing?.get ?? notEditing);
-  const previewEdit = useMemo(() => editing && edit ? { ...edit, send: editing.send, Bridge: editing.Bridge } : undefined, [editing, edit]);
   // A layout with a fixed orientation on a device held the other way: the hint instead of the squeezed raster (also in
   // the preview, which shows what the device shows). Gone as soon as the device is turned.
   const shape = useScreenShape();
@@ -143,17 +151,20 @@ function RemoteDashboard({ link, device, editing }: { link: RemoteLink; device: 
   const appTurns = useAppOrientation(phone ? layoutOrientation(layout) : "auto");
   const turn = ready && !appTurns ? turnTo(layoutOrientation(layout), shape) : null;
   return <WidgetGateContext.Provider value={RemoteGate}>
-    {/* No screen saver in the preview: the device center shows it live. */}
+    {/* No screen saver in the preview: the settings beside it show it live. */}
     <Standby settings={standby} enabled={phone}>
-      {phone && <button className="remote-sheet-open" onClick={openSheet}>{t("Dieses Gerät")}</button>}
-      <div className="remote-hold" data-stale={stale || undefined} inert={(phone && covered) || !!turn || undefined} {...(previewEdit?.on ? {} : hold)}>
-        <App previewEdit={previewEdit} sheet={(nav) => sheet && <DeviceSheet nav={nav} platform={device.platform} wake={wake} onClose={closeSheet}
+      {phone && <button className="remote-sheet-open" onClick={openSheet} aria-haspopup="dialog"
+        aria-expanded={sheet} aria-label={t("Dieses Gerät")} title={t("Dieses Gerät")}>
+        <Menu aria-hidden="true" size={22} />
+      </button>}
+      <div className="remote-hold" data-stale={stale || undefined} inert={(phone && covered) || !!turn || undefined} {...hold}>
+        <App deviceForm={phone ? device.form : undefined} stage={state?.stage ?? null} sheet={(nav) => sheet && <DeviceSheet nav={nav} platform={device.platform} wake={wake} onClose={closeSheet}
           onForget={phone ? () => { setSheet(false); link.forget(); } : undefined} />} />
       </div>
       {turn && <RotateHint to={turn} form={device.form} platform={device.platform} still={profile.settings.reducedMotion} />}
       {phone && <ConnectionState onSheet={openSheet} sheetOpen={sheet} onCover={setCovered} ready={ready} />}
-      {phone && <AppUpdateNotice shipped={state?.appShipped} />}
-      {phone && <HandoverNotice link={link} device={device} />}
+      {phone && <AppUpdateNotice shipped={state?.appShipped} auto={state?.appAutoUpdate} />}
+      {phone && <HandoverNotice link={link} device={device} fallback={state?.appShipped && androidBrowser(device) ? <AndroidAppNote /> : null} />}
     </Standby>
     {phone && <IdentifyOverlay />}
   </WidgetGateContext.Provider>;

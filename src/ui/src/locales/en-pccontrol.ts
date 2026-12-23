@@ -4,13 +4,16 @@ export const enPcControl: Record<string, string> = {
   // The brightness tile of the PC controls (widgets/Brightness.tsx).
   "Kein Monitor": "No monitor",
   "Nicht einstellbar": "Not adjustable",
+  "Fest": "Fixed",
   "Hauptmonitor": "Main monitor",
   "Helligkeit {state}, für jeden Monitor einstellen": "Brightness {state}, set it for each monitor",
   "Helligkeit von {name}": "Brightness of {name}",
   "Dieser Monitor lässt die Helligkeit nicht per DDC/CI einstellen.": "This monitor does not let its brightness be set over DDC/CI.",
   // OLED protection on a phone or tablet (widgets/Controls.tsx).
-  "Läuft am PC": "On at the PC",
-  "Ziel am PC wählen": "Choose the target on the PC",
+  "Läuft am PC": "Running on the PC",
+  "Läuft auf {display}": "Running on {display}",
+  "Ziel am PC wählen": "Choose target on PC",
+  "Kein Ziel": "No target",
   "OLED-Schutz am PC eingeschaltet.": "OLED protection switched on at the PC.",
   "OLED-Schutz am PC beendet.": "OLED protection ended at the PC.",
   // The window switcher on a phone or tablet (extraWidgets.tsx).

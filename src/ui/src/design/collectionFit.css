@@ -1,0 +1,161 @@
+/* Collections on the dashboard. Never change the row pitch counted by the phone's "+N" controls. */
+:root[data-ultra] .app .grid-stack .widget {
+  /* The title needs to remain readable against cover art, including in light themes. */
+  & .game-card {isolation:isolate;background:var(--u-well)}
+  & .game-card::after {pointer-events:none;background:linear-gradient(transparent, rgb(8 10 16 / .86) 78%) /* keep-color */;}
+  & .game-card:not(:has(.game-art))::after {display:none}
+  & .game-card:has(.game-art) .game-caption :is(h2,p,span) {color:#fff /* keep-color */;text-shadow:0 1px 3px #000b /* keep-color */;}
+  & .game-caption {width:100%;min-width:0;padding:clamp(8px,min(5cqw,6cqh),28px)}
+  & .game-caption h2 {margin:clamp(3px,2.4cqh,12px) 0;color:var(--u-ink);font-size:max(13px,calc(clamp(16px,min(7.5cqw,13cqh),44px) * var(--font-scale)));
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;line-height:1.32}
+  & .game-caption :is(span,p) {color:var(--u-dim);margin:0;line-height:1.2}
+  & .game-library-head {color:var(--u-ink);font-variant-numeric:tabular-nums}
+  & .game-library-head > span:first-child {min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  & .game-library-all {flex:none;font-size:max(13px,calc(14px * var(--card-text)))}
+  & .game-grid .game-tile :is(small,.game-tile-title) {min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+  & .game-tile > small {white-space:nowrap;margin:0;color:var(--u-dim)}
+  & .game-tile:is(:focus-visible,.starting) .game-cover {outline:2px solid var(--accent);outline-offset:-2px}
+  @container deck-widget (height < 172px) {
+    & .game-caption > span {display:none}
+    & .game-caption h2 {margin:0 0 3px}
+  }
+  @container deck-widget (height < 125px) {
+    & .game-caption h2 {-webkit-line-clamp:1}
+  }
+
+  /* Friends and windows: reserve the whole remainder for the changing title, after icons/actions. */
+  & .friends-widget .friend-text, & .windows-widget .window-text {flex:1;min-width:0}
+  & .friends-widget .friend-text strong, & .windows-widget .window-text strong {
+    color:var(--u-ink);font-size:max(13px,calc(clamp(14px,4.4cqw,19px) * var(--font-scale)));font-weight:620;line-height:1.18}
+  & .friends-widget .friend-row.offline {opacity:.8}
+  & .friends-widget :is(.friends-summary,.friends-note), & .windows-widget .window-text small {
+    min-width:0;max-width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-variant-numeric:tabular-nums}
+  & .friends-widget .friends-summary {font-size:max(12px,min(calc(13px * var(--font-scale)),max(13px,7.4cqw)))}
+  & .windows-widget .window-focus {gap:clamp(5px,2cqw,10px);padding-inline:clamp(6px,3cqw,12px)}
+  & .window-tile.minimized .window-text small {font-style:italic}
+  @container deck-widget (width < 290px) {
+    & .friends-widget .friend-row {gap:4px;padding-inline:0}
+    & .friends-widget .friend-avatar {width:30px;height:30px}
+    & .windows-widget .window-icon:not(:only-child) {width:24px;height:24px}
+    & .windows-widget .window-icon img {max-width:100%;max-height:100%}
+  }
+  @container deck-widget (width < 200px) {
+    & .windows-widget .window-focus:has(+.window-move) .window-icon {display:none}
+  }
+
+  /* Explicit source and priority. The preview wraps whole entries into a hidden second column. */
+  & .notification-preview {gap:clamp(6px,3.8cqh,18px)}
+  & .notification-preview strong {font-size:max(13px,calc(clamp(14px,4.2cqw,19px) * var(--font-scale)));font-weight:620;color:var(--u-ink)}
+  & .notification-preview span:not(.status-dot) {font-size:max(12px,calc(clamp(13px,3.7cqw,16px) * var(--font-scale)));color:var(--u-dim)}
+  & .notification-preview small {color:var(--u-dim);font-size:max(12px,calc(12px * var(--font-scale)));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  & .notification-preview .status-dot {flex:none}
+  & .waiting-requests {width:100%;gap:8px;padding-inline:clamp(6px,3cqw,14px);background:var(--u-well);text-align:left}
+  & .waiting-requests span {flex:1;min-width:0;overflow-wrap:anywhere}
+  & .waiting-requests svg {flex:none}
+  @container deck-widget (height >= 320px) {
+    & .notification-preview span:not(.status-dot) {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere}
+  }
+
+  /* Short repositories keep the name even when the primary metric is unavailable. */
+  & .github-widget :is(.gh-tiny,.gh-stats,.gh-repo,.gh-large) {color:var(--u-ink)}
+  & .github-widget .gh-repo {border:1px solid var(--u-edge);background:var(--u-well);border-radius:11px}
+  & .github-widget .gh-head {width:100%}
+  & .github-widget .gh-title strong {font-size:max(13px,calc(clamp(14px,4.2cqw,18px) * var(--font-scale)))}
+  & .github-widget .gh-tiny {align-items:start;gap:3px;min-width:0;padding:0;text-align:left}
+  & .github-widget .gh-tiny-name {display:block;color:var(--u-ink);font-size:max(12px,calc(clamp(13px,5cqw,18px) * var(--font-scale)));font-weight:600}
+  & .github-widget .gh-tiny :is(strong,small) {max-width:100%;font-variant-numeric:tabular-nums}
+  & .github-widget .gh-tiny svg, & .market-warning svg {flex:none}
+  & .github-widget .gh-tiny :is(strong,small) span, & .market-warning span {
+    min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+  /* Why there is no value may take a second line. */
+  & .github-widget .gh-tiny small.gh-stale span, & .market-warning span {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;white-space:normal;line-height:1.2}
+  & .github-widget .gh-footer small:not(.gh-time) {overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  & .github-widget .gh-stats {font-size:max(12px,min(calc(13px * var(--font-scale)),max(13px,4.4cqw)))}
+  & .github-widget .gh-stats span {min-width:0;overflow-wrap:anywhere}
+  /* A single repository is never higher than the card: its chart gives way. */
+  & .github-widget .gh-list > .gh-repo:only-child {max-height:100%;& > .gh-spark {min-height:0}}
+  @container deck-widget (height < 235px) {
+    & .github-widget .gh-repo {gap:4px;padding:4px 8px}
+    & .github-widget .gh-title strong {font-size:max(13px,calc(15px * var(--font-scale)))}
+    & .github-widget .gh-stats {gap:4px 10px}
+    & .github-widget .gh-tiny {gap:2px;justify-content:safe center}
+  }
+  @container deck-widget (height < 125px) and (width >= 200px) {
+    & .github-widget .gh-tiny {display:grid;grid-template-columns:1fr auto;align-content:center;align-items:center;gap:0 10px}
+    & .github-widget .gh-tiny-name {grid-column:1/3}
+    & .github-widget .gh-tiny:has(.gh-stale) .gh-stale {grid-column:1/3}
+  }
+
+  /* A narrow quote list keeps the price column. Omit only the plot where it squeezes out the symbol. */
+  & .markets-widget .market-row {gap:clamp(5px,2cqw,12px);border-color:var(--u-edge)}
+  & .market-label strong, & .market-values strong, & .market-cell strong {color:var(--u-ink)}
+  & .market-values strong {font-size:max(13px,calc(clamp(14px,4.2cqw,18px) * var(--font-scale)));white-space:nowrap}
+  /* Larger letters only as far as a low card has the height for them. */
+  & .market-strip .market-cell strong {font-size:max(13px,min(calc(clamp(14px,4.3cqw,19px) * var(--font-scale)),max(19px,17cqh)));line-height:1.32}
+  & .market-strip .market-cell small {font-size:max(12px,min(calc(13px * var(--font-scale)),max(13px,12cqh)));color:var(--u-ink)}
+  & .market-strip .market-change {font-size:max(12px,min(calc(12px * var(--font-scale)),max(12px,11cqh)))}
+  & .market-warning {display:flex;align-items:center;gap:4px;max-width:100%;min-width:0;font-size:max(12px,calc(clamp(12px,3.6cqw,16px) * var(--card-text)))}
+  & .market-warning, & .github-widget .gh-stale, & .github-widget .failed .gh-title small {color:color-mix(in srgb,var(--u-ink) 45%,#e5962d)}
+  & .market-footer {display:-webkit-box;overflow:hidden;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+  & .markets-widget.single {align-items:start;gap:3px}
+  & .markets-widget.single .market-name {display:block;max-width:100%;flex:none;font-weight:600;color:var(--u-ink);font-size:max(12px,min(calc(13px * var(--font-scale)),max(13px,8.6cqh)))}
+  & .markets-widget.single .market-change {font-size:max(12px,min(calc(12px * var(--font-scale)),max(12px,8cqh)))}
+  & .markets-widget.single .market-spark {flex:1;min-height:0;max-height:clamp(20px,18cqh,48px)}
+  & .markets-widget.single .market-price {font-size:max(13px,min(calc(clamp(15px,min(10cqw,13cqh),34px) * var(--font-scale)),max(15px,15.6cqh)));line-height:1.32}
+  @container deck-widget (height < 150px) {
+    & .markets-widget.single {gap:1px;justify-content:safe center;& .market-warning span {-webkit-line-clamp:2}}
+    & .markets-widget.single .market-spark {display:none}
+    & .markets-widget.single :is(.market-name,.market-change) {font-size:max(12px,calc(13px * var(--card-text)));line-height:1.25}
+    & .markets-widget.single .market-price {font-size:max(13px,calc(clamp(15px,min(10cqw,20cqh),34px) * var(--card-text)));line-height:1.2}
+  }
+  @container deck-widget (width < 365px) {
+    & .market-row {grid-template-columns:minmax(0,1fr) max-content}
+    & .market-row .market-spark {display:none}
+  }
+  @container deck-widget (height < 160px) {
+    & .market-cell {display:flex;gap:1px}
+    & .markets-widget .market-footer {display:none}
+  }
+
+  /* Distinguish unread titles without dimming a whole card or hiding its source. */
+  & .news-item {color:var(--u-ink);border-color:var(--u-edge)}
+  & .news-item.read {color:var(--u-dim)}
+  & .news-cards .news-item {background:var(--u-well);border-color:var(--u-edge);border-radius:12px}
+  & .news-cards .news-text, & .news-list .news-text {max-width:100%;overflow-wrap:anywhere}
+  & .news-list .news-image {width:clamp(54px,18cqw,94px);height:auto;aspect-ratio:4/3}
+  & .news-text strong {font-size:max(13px,min(calc(clamp(14px,3.55cqw,17px) * var(--font-scale)),max(15px,6.8cqw)));line-height:1.25}
+  /* Where a headline comes from and when, on one line: the source makes room for the time. */
+  & .news-text small {font-size:max(12px,min(calc(12px * var(--font-scale)),max(14px,4.4cqw)));color:var(--u-dim);gap:5px;white-space:nowrap}
+  & .news-source {min-width:0;overflow:hidden;text-overflow:ellipsis}
+  & .news-when {flex:none}
+  & .news-widget .news-categories button {background:var(--u-well);border-color:var(--u-edge);color:var(--u-ink);border-radius:10px}
+  & .news-widget .news-categories button.active {border-color:var(--accent);background:color-mix(in srgb,var(--accent) 15%,var(--u-well))}
+  @container deck-widget (width < 340px) {
+    & .news-widget .ticker-item.single {flex-direction:column;align-items:start;gap:1px;justify-content:center}
+    & .news-widget .ticker-item.single > svg {display:none}
+    & .news-widget .ticker-item.single :is(strong,small) {display:block;max-width:100%;text-overflow:ellipsis;overflow:hidden}
+  }
+  /* One title after another instead of the moving line: whole, on as many lines as it needs, where the card is high enough. */
+  @container deck-widget (height >= 113px) {
+    & .news-widget .ticker-item.single strong {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;text-align:start;line-height:1.25}
+    & .news-widget .ticker-item.single small {flex:none}
+  }
+  @container deck-widget (height >= 151px) {
+    & .news-widget .ticker-item.single strong {-webkit-line-clamp:5}
+  }
+
+  /* The home switches; their sizes: widgets/homePanel.css, on a phone or tablet remote/deviceTiles.css. */
+  & :is(.home-controls:not(.home-controls-all),.even-tiles) .home-control {
+    color:var(--u-ink);background:var(--u-well);border:1px solid var(--u-edge);
+    & > svg {color:var(--u-dim)}
+    & > small {color:var(--u-dim);font-variant-numeric:tabular-nums}
+    &.on {background:color-mix(in srgb,var(--accent) 15%,var(--u-well));border-color:color-mix(in srgb,var(--accent) 50%,var(--u-edge))}
+    &.on > svg {color:var(--accent)}
+    &.missing {opacity:.85}
+  }
+
+  /* A built widget: captions, tracks and the empty part of a ring in the card's own colours. */
+  & .cw .cw-label {color:var(--u-dim)}
+  & .cw .cw-ring-track {stroke:var(--u-edge)}
+  & .cw .cw-track {background:var(--u-edge)}
+}

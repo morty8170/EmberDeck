@@ -9,7 +9,7 @@ vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(awai
 import { fakeDeck } from "../test/fakeDeck";
 import { act } from "react";
 import { emptySnapshot } from "../snapshotStore";
-import { cleanup, render, settle } from "../test/dom";
+import { allByRole, cleanup, click, getByRole, nameOf, queryByRole, render, settle } from "../test/dom";
 import { cssRules } from "../test/cssRules";
 import { setTransport, webviewTransport } from "../transport";
 import type { Snapshot, Widget, WidgetKind } from "../types";
@@ -51,47 +51,64 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
-describe("notifications on a device (data area “Mitteilungen”)", () => {
-  it("asks the host for its list with the widget's id only and shows the newest three", async () => {
+describe("notifications on a device (data area “Meldungen”)", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("asks the host for its list with the widget's id only and shows the newest first, as many whole entries as fit", async () => {
+    // A narrow card with room for three of the four (a test page has no layout: every box measures so).
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(190);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(200);
     fakeDeck.actions.run.mockImplementation(async (method: string) => (method === "notifications.list" ? notifications : undefined));
     await onPhone(widget("notifications"), ["system", "notifications"]);
     await settle();
     expect(placeholder()).toBeNull();
     // Only the widget's id (the host checks it against the dashboard), quietly in the background.
     expect(calls("notifications.list")[0]).toEqual(["notifications.list", { widget: "w-notifications" }, { quiet: true }]);
-    const rows = [...document.querySelectorAll(".notification-preview > div")];
+    const rows = allByRole("button").filter((button) => nameOf(button).includes("ganzen Text zeigen"));
     expect(rows).toHaveLength(3);
-    expect(rows[0].textContent).toBe("Akku fast leer: MausNoch 5 %. Bald aufladen.Hardware");
-    expect(rows[0].querySelector(".status-dot.amber")).not.toBeNull();
+    // Whole: title, text and where it comes from (with how long ago).
+    expect(rows[0].textContent).toMatch(/^Akku fast leer: MausNoch 5\u202f%\. Bald aufladen\..*Hardware$/);
     // A title the host kept on the PC (it carried a path or an address) still shows that something is there.
-    expect(rows[1].textContent).toBe("Mitteilung am PC");
+    expect(rows[1].textContent).toBe("Meldung am PC");
     expect(rows[2].textContent).toBe("Aufgabe beendetCodex");
-    // Read-only: no button, nothing that deletes or marks.
-    expect(document.querySelectorAll("button")).toHaveLength(0);
+    // The important one keeps its mark, and only that one has it.
+    expect(rows.map((row) => !!row.querySelector(".status-dot.amber"))).toEqual([true, false, false]);
+    // Read-only: an entry opens its whole text, "+1" the list of all. There is no other button, and using them asks the
+    // host for nothing else: nothing here deletes or marks.
+    expect(allByRole("button")).toHaveLength(4);
+    await click(rows[0]);
+    expect(getByRole("dialog").textContent).toContain("Noch 5\u202f%. Bald aufladen.");
+    expect(allByRole("button", getByRole("dialog")).map(nameOf)).toEqual(["Schließen"]);
+    await click(getByRole("button", "Schließen"));
+    await click(getByRole("button", "1 weitere anzeigen"));
+    expect(getByRole("dialog").textContent).toContain("Vierte");
+    expect(allByRole("button", getByRole("dialog")).map(nameOf).filter((name) => !name.includes("ganzen Text zeigen"))).toEqual(["Schließen"]);
+    expect(fakeDeck.actions.run.mock.calls.filter(([method]) => method !== "notifications.list")).toEqual([]);
   });
 
   it("is calm while the list is on its way and when there is none", async () => {
     let answer: (value: unknown) => void = () => undefined;
     fakeDeck.actions.run.mockImplementation((method: string) => (method === "notifications.list" ? new Promise((resolve) => { answer = resolve; }) : Promise.resolve(undefined)));
     await onPhone(widget("notifications"), ["notifications"]);
-    expect(document.body.textContent).toContain("Mitteilungen werden geladen …");
+    expect(document.body.textContent).toContain("Meldungen werden geladen …");
     answer([]);
     await settle();
     expect(document.body.textContent).toContain("Alles entspannt");
   });
 
-  it("fits that calm line into a flat card: no fixed height, the symbol yields first (phone fit bench FF3)", () => {
-    // A phone turned in a browser has cards of about 56 px: the empty state's own 90 px pushed the sentence out.
-    const css = readFileSync(join(__dirname, "..", "styles", "notifications.css"), "utf8").replace(/\s+/g, " ");
-    const scope = String.raw`\.app\[data-role="device"\] \[data-widget-kind="notifications"\] \.empty-state`;
-    expect(css).toMatch(new RegExp(`${scope} \\{ min-height: 0; \\}`));
-    expect(css).toMatch(new RegExp(`@container deck-widget \\(max-height: 90px\\) \\{ ${scope} svg \\{ display: none; \\} \\}`));
+  it("fits that calm line into a flat card: no fixed height, the symbol beside the words (phone fit bench FF3)", () => {
+    // A phone turned in a browser has cards of about 56 px: the empty state's own 90 px pushed the sentence out. The rule
+    // is the same for every empty card of a device.
+    const css = readFileSync(join(__dirname, "remote.css"), "utf8").replace(/\s+/g, " ");
+    const scope = String.raw`\.app\[data-role="device"\] \.grid-stack \.empty-state`;
+    expect(css).toMatch(new RegExp(`${scope} \\{ min-height: 0; `));
+    expect(css).toMatch(new RegExp(`@container deck-widget \\(height < 91px\\) \\{ ${scope} \\{ display: grid; grid-template-columns: auto auto; `));
   });
 
   it("without the data area shows the way to it instead (R43), and asks nothing", async () => {
     await onPhone(widget("notifications"), ["system", "media"]);
     expect(placeholder()?.dataset.kind).toBe("not-shared");
-    expect(placeholder()?.querySelector(".remote-placeholder-way")?.textContent).toBe("Am PC unter Geräte & Layouts → „Demo-Pixel“ → Datenbereiche → Mitteilungen freigeben.");
+    expect(placeholder()?.querySelector(".remote-placeholder-way")?.textContent).toBe("Am PC unter Handy & Tablet → „Demo-Pixel“ → Einstellungen → Rechte → Meldungen freigeben.");
     expect(calls("notifications.list")).toHaveLength(0);
   });
 
@@ -110,23 +127,73 @@ describe("AI usage limits on a device (data area “KI-Agenten”)", () => {
     limits: { rateLimits: { primary: { usedPercent: used, windowDurationMins: 300, resetsAt: inAnHour }, secondary: { usedPercent: 12, windowDurationMins: 10080, resetsAt: inAnHour + 86_400 } } },
     limitsAt: new Date().toISOString() });
 
-  it("shows both rings of each agent and leaves the PC's own switch out", async () => {
-    fakeDeck.reset({ snapshot: { ...emptySnapshot, codex: agent(42), claude: agent(87) } as unknown as Snapshot });
-    await onPhone(widget("limits"), ["agents"]);
+  /** A card of that size (a test page has no layout: every box measures so). */
+  const size = (width: number, height: number) => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(height);
+  };
+  const show = async (codex: object, claude: object, config: Widget["config"] = {}) => {
+    fakeDeck.reset({ snapshot: { ...emptySnapshot, codex, claude } as unknown as Snapshot });
+    await onPhone(widget("limits", config), ["agents"]);
+    await settle();
+  };
+  const buttons = () => allByRole("button").map(nameOf);
+  afterEach(() => vi.restoreAllMocks());
+
+  it("shows both windows of each agent and leaves the PC's own switch out", async () => {
+    await show(agent(42), agent(87));
     expect(placeholder()).toBeNull();
-    const gauges = [...document.querySelectorAll(".limit-gauge")].map((g) => g.getAttribute("aria-label"));
-    expect(gauges).toHaveLength(4);
-    expect(gauges[0]).toMatch(/^5 Std\.: 42 % genutzt/);
-    expect(gauges[2]).toMatch(/^5 Std\.: 87 % genutzt/);
-    // "Claude-Limits automatisch aktualisieren" is a setting of the PC: no note that leads into settings a device lacks.
+    const gauges = [...document.querySelectorAll(".quota-gauge")];
+    expect(gauges.map(nameOf).map((name) => name.replace(/,.*/, ""))).toEqual(["5 Std.: 42 % genutzt", "Woche: 12 % genutzt", "5 Std.: 87 % genutzt", "Woche: 12 % genutzt"]);
+    expect(gauges.map((gauge) => gauge.querySelector("strong")?.textContent)).toEqual(["42\u202f%", "12\u202f%", "87\u202f%", "12\u202f%"]);
+    // The smallest card is one button, for the details of both.
+    expect(buttons()).toEqual(["Nutzungslimits – Details"]);
+    await click(getByRole("button"));
+    expect([...getByRole("dialog").querySelectorAll("h3")].map((title) => title.textContent)).toEqual(["Codex", "Claude"]);
+    // "Claude-Limits automatisch aktualisieren" is a setting of the PC: nothing here leads into settings a device lacks.
+    expect(allByRole("button", getByRole("dialog")).map(nameOf)).toEqual(["Schließen"]);
     expect(document.querySelector(".limits-auto-note")).toBeNull();
-    expect(document.querySelectorAll("button")).toHaveLength(0);
+  });
+
+  it("gives each agent its own button and a ring where there is room, and old values their time", async () => {
+    size(340, 300);
+    const old = new Date(Date.now() - 50 * 60_000);
+    await show(agent(42), { ...agent(87), limitsAt: old.toISOString() });
+    expect(document.querySelectorAll(".quota-ring")).toHaveLength(4);
+    expect([...document.querySelectorAll(".quota-label")].map((label) => label.textContent)).toEqual([]);
+    expect([...document.querySelectorAll(".quota-heads .quota-windows span")].map((head) => head.textContent)).toEqual(["5 Std.", "Woche"]);
+    const time = old.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    expect([...document.querySelectorAll(".quota-name")].map((name) => name.textContent)).toEqual(["Codex", `Claude${time}`]);
+    expect([...document.querySelectorAll("section.quota-agent")].map((part) => part.getAttribute("aria-label"))).toEqual(["Codex Nutzungslimits", `Claude Nutzungslimits · Stand ${time}`]);
+    expect(buttons()).toEqual(["Codex Nutzungslimits – Details", "Claude Nutzungslimits – Details"]);
+    await click(getByRole("button", "Claude Nutzungslimits – Details"));
+    expect(getByRole("dialog").textContent).toContain(`Stand ${time}`);
+  });
+
+  it("says in a strip why an agent has no limits, and keeps a window without a value as a dash", async () => {
+    const { limits: _, ...none } = agent(0);
+    size(340, 300);
+    await show({ ...none, installed: false }, { ...agent(87), limits: { rateLimits: { primary: { windowDurationMins: 300 }, secondary: agent(1).limits.rateLimits.secondary } } });
+    expect(document.querySelector(".quota-rest")?.textContent).toBe("CodexNicht installiert");
+    expect([...document.querySelectorAll(".quota-gauge")].map((gauge) => [nameOf(gauge).replace(/,.*/, ""), gauge.querySelector("strong")?.textContent])).toEqual([["5 Std.: keine Daten", "—"], ["Woche: 12 % genutzt", "12\u202f%"]]);
+    cleanup();
+    // Nobody has any: one calm card that names both reasons.
+    await show(none, { ...none, auth: { loggedIn: false } });
+    expect(document.querySelectorAll(".quota-gauge")).toHaveLength(0);
+    expect(document.body.textContent).toContain("Keine Limitdaten");
+    expect(document.body.textContent).toContain("Codex: Keine Daten, Claude: Nicht angemeldet");
+  });
+
+  it("shows one agent only where the widget says so", async () => {
+    await show(agent(42), agent(87), { limitsAgent: "claude" });
+    expect(document.querySelectorAll(".quota-gauge")).toHaveLength(2);
+    expect(buttons()).toEqual(["Claude Nutzungslimits – Details"]);
   });
 
   it("without the data area shows the way to “KI-Agenten”", async () => {
     await onPhone(widget("limits"), ["system"]);
     expect(placeholder()?.dataset.kind).toBe("not-shared");
-    expect(placeholder()?.querySelector(".remote-placeholder-way")?.textContent).toBe("Am PC unter Geräte & Layouts → „Demo-Pixel“ → Datenbereiche → KI-Agenten freigeben.");
+    expect(placeholder()?.querySelector(".remote-placeholder-way")?.textContent).toBe("Am PC unter Handy & Tablet → „Demo-Pixel“ → Einstellungen → Rechte → KI-Agenten freigeben.");
   });
 });
 
@@ -210,7 +277,7 @@ describe("AI approvals on a device (right “KI-Freigaben”)", () => {
       await settle();
       expect(approvalsGranted(fakeLink(["agents"], rights).get())).toBe(false);
       expect(document.querySelector(".device-approval")).toBeNull();
-      expect(document.querySelector(".remote-agent")?.textContent).toContain("Warten auf dich");
+      expect(document.querySelector(".remote-agent .agent-counts")?.textContent).toContain("1 Wartet auf dich");
       expect(calls("agents.requests")).toHaveLength(0);
     }
   });
@@ -440,32 +507,45 @@ const friends = {
 const friendsCard = (config: Widget["config"] = { friendsFilter: "all", friendFavorites: ["76561190000000002"] }) => widget("friends", config);
 
 describe("Steam friends on a device (data area “Steam-Freunde”)", () => {
-  beforeEach(() => fakeDeck.actions.run.mockImplementation(async (method: string) => (method === "steam.friends" ? friends : undefined)));
-  const names = () => [...document.querySelectorAll(".friend-row strong")].map((n) => n.textContent);
-  const rowButtons = () => [...document.querySelectorAll(".friend-row button")].map((b) => b.getAttribute("aria-label"));
+  // The test page has no layout: the card measures 340 × 260 px.
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(340);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(260);
+    fakeDeck.actions.run.mockImplementation(async (method: string) => (method === "steam.friends" ? friends : undefined));
+  });
+  afterEach(() => { vi.restoreAllMocks(); });
+  const names = () => [...document.querySelectorAll(".fit-friends .fit-cell strong")].map((n) => n.textContent);
+  const steamButtons = () => [...document.querySelectorAll(".widget-sheet .friend-facts button")].map((b) => b.textContent);
 
-  it("shows who is online read-only without “Programme starten”, favourites first, and asks with the widget's id", async () => {
+  it("shows who is online read-only without “Programme starten”, who plays first, and asks with the widget's id", async () => {
     await onPhone(friendsCard(), ["friends", "games"], { tier: "control" });
     await settle();
     expect(placeholder()).toBeNull();
     expect(calls("steam.friends")[0]).toEqual(["steam.friends", { widget: "w-friends" }, { quiet: true }]);
-    expect(names()).toEqual(["Leise", "Nachtfalke"]);
-    expect(document.body.textContent).toContain("Spielt Lantern Woods");
-    // Neither Steam's windows (they need the tier "Programme starten") nor the favourite star (it would edit the PC's
-    // profile): the rows are only there to look at.
-    expect(rowButtons()).toEqual([]);
-    expect(document.querySelectorAll("button")).toHaveLength(0);
+    // Who plays stands before a favourite who does not.
+    expect(names()).toEqual(["Nachtfalke", "Leise"]);
+    // The game with its sign on the card, in words for a screen reader and in the details.
+    expect([...document.querySelectorAll(".fit-friends .ingame")].map((e) => [e.textContent, !!e.querySelector("svg")])).toEqual([["Lantern Woods", true]]);
+    await click(getByRole("button", "Details zu Nachtfalke. Spielt Lantern Woods"));
+    expect(document.querySelector(".widget-sheet")?.textContent).toContain("Spielt Lantern Woods");
+    await click(getByRole("button", "Schließen"));
+    // A tap shows the details, without Steam's windows (they need the tier "Programme starten") and without the
+    // favourite star (it would edit the PC's profile).
+    await click(getByRole("button", "Details zu Leise. Abwesend"));
+    expect(document.querySelector(".widget-sheet")).not.toBeNull();
+    expect(steamButtons()).toEqual([]);
+    expect(document.querySelectorAll("[aria-pressed]")).toHaveLength(0);
+    expect(calls("steam.open")).toHaveLength(0);
   });
 
   it("opens a friend's chat or profile in Steam on the PC with “Programme starten”, by the friend's id only", async () => {
     await onPhone(friendsCard(), ["friends", "games"], { tier: "launch" });
     await settle();
-    expect(rowButtons()).toEqual([
-      "Chat mit Leise in Steam öffnen", "Steam-Profil von Leise öffnen",
-      "Chat mit Nachtfalke in Steam öffnen", "Steam-Profil von Nachtfalke öffnen",
-    ]);
-    (document.querySelector<HTMLButtonElement>('[aria-label="Chat mit Nachtfalke in Steam öffnen"]'))!.click();
-    expect(calls("steam.open")).toEqual([["steam.open", { action: "chat", id: "76561190000000001" }]]);
+    await click(getByRole("button", "Details zu Nachtfalke. Spielt Lantern Woods"));
+    expect(steamButtons()).toEqual(["Chat am PC öffnen", "Profil am PC öffnen"]);
+    await click(getByRole("button", "Chat am PC öffnen"));
+    await click(getByRole("button", "Profil am PC öffnen"));
+    expect(calls("steam.open")).toEqual([["steam.open", { action: "chat", id: "76561190000000001" }], ["steam.open", { action: "profile", id: "76561190000000001" }]]);
     // Still no star: a device never edits the PC's favourites.
     expect(document.querySelectorAll("[aria-pressed]")).toHaveLength(0);
   });
@@ -475,22 +555,43 @@ describe("Steam friends on a device (data area “Steam-Freunde”)", () => {
     await onPhone(friendsCard(), ["friends"], { tier: "launch" });
     await settle();
     expect(placeholder()).toBeNull();
-    expect(names()).toEqual(["Leise", "Nachtfalke"]);
-    expect(rowButtons()).toEqual([]);
+    expect(names()).toEqual(["Nachtfalke", "Leise"]);
+    await click(getByRole("button", "Details zu Nachtfalke. Spielt Lantern Woods"));
+    expect(steamButtons()).toEqual([]);
+  });
+
+  it("says calmly when nobody is online or plays, and marks a list that is not today's", async () => {
+    const away = { ...friends, friends: friends.friends.map((f) => ({ ...f, state: "offline", game: null, gameId: null })) };
+    fakeDeck.actions.run.mockImplementation(async (method: string) => (method === "steam.friends" ? away : undefined));
+    await onPhone(friendsCard({}), ["friends"]);
+    await settle();
+    expect(document.querySelector(".device-empty")?.textContent).toBe("Gerade ist niemand online.");
+    cleanup();
+    fakeDeck.actions.run.mockImplementation(async (method: string) => (method === "steam.friends" ? { ...friends, stale: "Steam ist gerade nicht erreichbar.", partial: true } : undefined));
+    await onPhone(friendsCard(), ["friends"]);
+    await settle();
+    expect(document.querySelector(".fit-status[data-warn]")?.textContent).toMatch(/^Steam ist gerade nicht erreichbar\. Stand .+ · Nicht alle Freunde konnten geladen werden\.$/);
+    expect(queryByRole("button", "Details zu Leise. Abwesend")).not.toBeNull();
   });
 
   it("names the data area when it is off, and the way to set Steam up only on the PC", async () => {
     await onPhone(friendsCard(), ["games"]);
     expect(placeholder()?.dataset.kind).toBe("not-shared");
-    expect(placeholder()?.querySelector(".remote-placeholder-way")?.textContent).toBe("Am PC unter Geräte & Layouts → „Demo-Pixel“ → Datenbereiche → Steam-Freunde freigeben.");
+    expect(placeholder()?.querySelector(".remote-placeholder-way")?.textContent).toBe("Am PC unter Handy & Tablet → „Demo-Pixel“ → Einstellungen → Rechte → Steam-Freunde freigeben.");
     expect(calls("steam.friends")).toHaveLength(0);
     cleanup();
     fakeDeck.actions.run.mockImplementation(async (method: string) => (method === "steam.friends" ? { ready: false, error: "Steam-Web-API-Schlüssel fehlt.", friends: [] } : undefined));
     await onPhone(friendsCard(), ["friends"]);
     await settle();
     expect(document.body.textContent).toContain("Steam-Freunde nicht verfügbar");
-    expect(document.body.textContent).toContain("Steam-Web-API-Schlüssel fehlt.");
-    // Setting Steam up is a PC thing: no button that would lead into settings the device does not have.
+    // Setting Steam up is a PC thing: the card says so, with no button that would lead into settings the device does not have.
+    expect(document.body.textContent).toContain("Steam-Web-API-Schlüssel fehlt. Am PC einrichten.");
     expect(document.querySelectorAll("button")).toHaveLength(0);
+    cleanup();
+    // An outage has nothing to do with the setup.
+    fakeDeck.actions.run.mockImplementation(async (method: string) => (method === "steam.friends" ? { ready: false, error: "Steam ist gerade nicht erreichbar.", friends: [] } : undefined));
+    await onPhone(friendsCard(), ["friends"]);
+    await settle();
+    expect(document.querySelector(".device-empty")?.textContent).toBe("Steam-Freunde nicht verfügbarSteam ist gerade nicht erreichbar.");
   });
 });

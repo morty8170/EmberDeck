@@ -100,6 +100,8 @@ const txt = (text: string | null | undefined, textual = false): Reading => {
 };
 /** A state word in the interface language, with both spellings for the rules. */
 const word = (de: string) => ({ text: t(de), words: [de, en[de] ?? de] });
+/** What Home Assistant reports for a device it cannot reach or whose state it does not know. */
+const missing: Record<string, string> = { unavailable: msg("Nicht erreichbar"), unknown: msg("Unbekannt") };
 /** A 1/0 state with its word. */
 const state = (on: boolean, yes: string, no: string): Reading => ({ value: on ? 1 : 0, ...word(on ? yes : no) });
 export function readSource(source: DataSource | undefined, ctx: Context, depth = 0): Reading {
@@ -117,7 +119,12 @@ export function readSource(source: DataSource | undefined, ctx: Context, depth =
     case "ha": {
       // Only while Home Assistant is connected: after disconnecting or a lasting failure the old states are not current.
       if (s.haStatus !== "Verbunden") return { value: null, text: null };
-      const e = s.haControls?.find((x) => x.id === source.entity); return e ? { ...txt(e.state), value: e.state === "on" ? 1 : e.state === "off" ? 0 : txt(e.state).value } : { value: null, text: null }; }
+      const e = s.haControls?.find((x) => x.id === source.entity);
+      if (!e) return { value: null, text: null };
+      // Both spellings and Home Assistant's own word keep rules on them working.
+      if (Object.hasOwn(missing, e.state)) { const says = word(missing[e.state]); return { value: null, ...says, words: [e.state, ...says.words] }; }
+      return { ...txt(e.state), value: e.state === "on" ? 1 : e.state === "off" ? 0 : txt(e.state).value };
+    }
     case "network": {
       const n = s.network;
       if (!n?.connected) return { value: null, text: null };

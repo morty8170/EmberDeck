@@ -1,6 +1,6 @@
 // Stepping of the theme decoration without a browser: fake animations, elements and document.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { startDecorThrottle } from "./decorThrottle";
+import { followDecor, startDecorThrottle } from "./decorThrottle";
 
 class FakeAnimation {
   writes = 0;
@@ -16,7 +16,7 @@ class FakeElement {
   animations: FakeAnimation[] = [];
   constructor(private inside: string[]) {}
   closest(selector: string) { return selector.split(",").map((s) => s.trim()).some((s) => this.inside.includes(s)) ? this : null; }
-  getAnimations() { return this.animations; }
+  getAnimations(_options?: { subtree?: boolean }) { return this.animations; }
   animate() { const a = new FakeAnimation({ target: this }); this.animations.push(a); return a; }
 }
 class FakeDocument {
@@ -67,6 +67,17 @@ describe("decoration stepping", () => {
     throttle.stop();
   });
 
+  it("takes over an animation of a pseudo-element as soon as it starts, also while paused", () => {
+    const throttle = start();
+    throttle.setPaused(true);
+    // The browser lists it only with the subtree; its start event names the decoration it belongs to.
+    const decor = new FakeElement([".surface-decor"]), wave = decor.animate();
+    decor.getAnimations = (options?: { subtree?: boolean }) => options?.subtree ? decor.animations : [];
+    doc.dispatch("animationstart", decor);
+    expect(wave.playState).toBe("paused");
+    throttle.stop();
+  });
+
   it("does nothing while paused and resumes where the motion stopped", () => {
     const throttle = start();
     vi.advanceTimersByTime(500);
@@ -105,6 +116,26 @@ describe("decoration stepping", () => {
     doc.hidden = false; doc.dispatch("visibilitychange");
     vi.advanceTimersByTime(1000);
     expect(particle.writes).toBeGreaterThan(writes + 20);
+    throttle.stop();
+  });
+
+  it("takes followers along with every step, and leaves them alone while paused", () => {
+    const throttle = start();
+    const times: number[] = [];
+    const leave = followDecor((now) => times.push(now));
+    vi.advanceTimersByTime(1000);
+    expect(times.length).toBeGreaterThanOrEqual(23);
+    expect(times.length).toBeLessThanOrEqual(25);
+    expect(times.at(-1)! - times[0]).toBeGreaterThan(900);
+    throttle.setPaused(true);
+    const count = times.length;
+    vi.advanceTimersByTime(5000);
+    expect(times.length).toBe(count);
+    throttle.setPaused(false);
+    leave();
+    const resumed = times.length;
+    vi.advanceTimersByTime(1000);
+    expect(times.length).toBe(resumed);
     throttle.stop();
   });
 });

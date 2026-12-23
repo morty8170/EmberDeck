@@ -1,0 +1,121 @@
+/* The agents' card on a phone or tablet: its frame and what it says about the agent (AgentOverview.tsx); an open request
+   is approvals.css. A calm content card, one family with the other cards: no title row (its first line names the agent),
+   one even margin, values in ink, words around them dim, the accent only for what runs and for the bars. What it shows
+   comes first, how large second (fitLevel.ts fitContent): every size here is what the card allows times --size, never below
+   a floor of its own (letters 12 px in the person's text size), and --size is the largest with which the content fits. The
+   margin gives way with it, down to the same px on every card: else a wider card, whose margin is wider, would have less
+   height inside than a narrower one. So the content's own box reaches into the frame's margin (--reach, --aside) whatever
+   the size, and its padding (--rim, --flank) shrinks: a box that changed with the size would change what is measured. */
+.app[data-role="device"] .widget:has(> .widget-body > .device-agent) > :is(.widget-title-bar, .device-view-heading) { display: none; }
+.app[data-role="device"] .widget .widget-body:has(> .device-agent),
+.app[data-role="device"] .grid-stack .grid-stack-item[data-widget-kind] .widget > .widget-body:has(> .device-agent) {
+  --edge: clamp(5px, 4.5cqmin, 16px); padding: var(--edge) max(9px, var(--edge));
+}
+.device-agent { position: relative; height: 100%; min-height: 0; color: var(--u-ink); --size: 1; }
+.device-agent, .device-agent:not([data-fit]) > .agent-overview {
+  --least: calc(12px * clamp(1, var(--card-text), 1.2));
+  --reading: max(var(--least), calc(clamp(12px, min(3.4cqw + 6.6px, var(--by-height, 2.9cqh) + 7.4px), 24px) * var(--card-text) * var(--size)));
+  --title: max(13px, var(--reading)); --note: max(12px, calc(.9 * var(--reading)));
+  --space: clamp(0px, 3cqh - 2.6px, 14px); --gap: max(min(2px, var(--space)), calc(var(--space) * var(--size)));
+  --reach: calc(var(--edge) - 5px); --rim: calc(var(--size) * var(--reach)); --aside: max(0px, var(--edge) - 9px); --flank: calc(var(--size) * var(--aside));
+}
+
+/* The first line: symbol, name, how it is connected (or the request's project). It and the sentence below it stay on one
+   line each; else name and connection each have their own ("apart"), or a sentence has two as well ("broken"). */
+.agent-top, .agent-top ~ .agent-no-limits { white-space: nowrap; }
+.agent-overview:is([data-fit~="apart"], [data-fit~="broken"]) .agent-line { flex-wrap: wrap; }
+.agent-overview[data-fit~="broken"] > * { white-space: normal; text-wrap: balance; }
+.agent-line { display: flex; align-items: center; gap: 0 .5em; min-width: 0; font-size: var(--title); line-height: 1.3; }
+.agent-line > svg { flex: none; width: 1.3em; height: 1.3em; stroke-width: 1.6; color: var(--u-dim); }
+.agent-line > svg[data-on] { color: var(--accent); }
+.agent-line > strong { font-weight: 640; }
+.agent-line > span { min-width: 0; font-size: var(--note); color: var(--u-dim); }
+
+/* The numbers get as large as their column (--wide) and the card's height (--high) allow, the percentages up to --worth. (Its
+   font size is what the choice between two looks goes by, each part has its own.) */
+.agent-overview { font-size: var(--reading); box-sizing: border-box; height: calc(100% + 2 * var(--reach)); min-height: 0; margin: calc(-1 * var(--reach)) calc(-1 * var(--aside)); padding: var(--rim) var(--flank); display: grid; grid-template-columns: minmax(0, 1fr); align-content: space-between; gap: var(--gap);
+  --cells: 2; --wide: calc(56cqw / var(--cells)); --high: 20cqh; --worth: min(6cqw + 5px, 6cqh, 44px); --numbers: var(--size);
+  --number: max(calc(1.7 * var(--least)), calc(min(var(--wide), var(--high), 110px) * var(--card-text) * var(--numbers)));
+  --value: max(calc(1.25 * var(--least)), calc(var(--worth) * var(--card-text) * var(--size))); }
+.agent-overview[data-cells="3"] { --cells: 3; }
+.agent-overview[data-fit~="counts"] { --high: 27cqh; }
+.agent-say { margin: .15em 0 0; display: flex; align-items: center; gap: 6px; font-size: var(--note); line-height: 1.3; color: var(--u-dim); }
+/* The sessions as numbers: columns as wide as each other while the words have room, never a word broken in two. */
+.agent-counts { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(var(--cells), minmax(max-content, 1fr)); gap: 0 10px; }
+.agent-counts > li { display: flex; flex-direction: column; }
+/* (Room for two digits: a one and a one beside each other are no eleven.) */
+.agent-top + .agent-counts > li { min-width: calc(1.1 * var(--number)); }
+.agent-counts span { font-size: var(--note); line-height: 1.25; white-space: nowrap; color: var(--u-dim); }
+.agent-overview[data-fit~="short"] .agent-counts [data-short] { font-size: 0; }
+.agent-overview[data-fit~="short"] .agent-counts [data-short]::after { content: attr(data-short); font-size: var(--note); }
+.agent-counts strong { font-size: var(--number); font-weight: 640; line-height: 1.1; letter-spacing: -.015em; font-variant-numeric: proportional-nums; }
+.agent-counts strong[data-on] { color: var(--accent); }
+.agent-counts strong[data-none] { color: var(--u-dim); }
+/* The limits: name and percentage, the bar below them, then when it starts again and whether it lasts: on one line, or
+   "below" each other in every one of them (AgentOverview.tsx notesFit). Their words count for their column's width:
+   beside the sessions it takes what they need. */
+.agent-windows { margin: 0; display: grid; align-content: center; gap: max(3px, calc(min(3cqh, 28px) * var(--size))); min-width: 0; }
+.agent-no-limits { font-size: var(--note); line-height: 1.3; color: var(--u-dim); }
+.device-agent .limit-block { min-width: auto; display: grid; grid-template-columns: auto auto; align-content: start; align-items: baseline; justify-content: space-between; gap: 1px 10px; white-space: nowrap; }
+.device-agent .limit-block .limit-name { font-size: var(--note); letter-spacing: 0; color: var(--u-dim); }
+.device-agent .limit-block .limit-value { justify-self: end; font-size: var(--value); line-height: 1.15; }
+.device-agent .limit-block:not(.critical) .limit-value { color: inherit; }
+.device-agent .limit-block .limit-value small { font-size: max(12px, .6em); color: var(--u-dim); }
+.device-agent .limit-block .meter { grid-column: 1 / -1; height: max(5px, calc(min(1.9cqh, 16px) * var(--size))); border-radius: 99px; background: color-mix(in srgb, var(--u-ink) 12%, transparent); }
+.device-agent .agent-windows .limit-block > small { margin: calc(min(.5cqh, 4px) * var(--size)) 0 0; font-size: var(--note); line-height: 1.3; }
+.device-agent .agent-windows .limit-block > small:not(.tight, .full) { color: var(--u-dim); }
+.device-agent .limit-forecast { justify-self: end; }
+.device-agent .limit-block.unavailable > small, .agent-overview[data-below] .limit-block > small { grid-column: 1 / -1; justify-self: start; white-space: normal; }
+.device-agent .stale .limit-block { color: var(--u-dim); }
+.device-agent .stale .meter { opacity: .5; }
+.device-agent .limits-age { position: static; font-size: var(--note); line-height: 1.3; color: var(--u-dim); }
+
+/* The levels (overviewLevels), each leaves out more. */
+.agent-overview:not([data-fit~="full"]) .limit-forecast,
+.agent-overview:is([data-fit~="bars"], [data-fit~="counts"]) :is(.limit-block > small, .limits-age),
+.agent-overview[data-fit~="counts"] .agent-windows { display: none; }
+/* One line per limit: name, bar, percentage. */
+.agent-overview[data-fit~="bars"]:not([data-fit~="beside"], [data-fit~="row"]) .agent-windows:not(.agent-no-limits) { grid-template-columns: auto minmax(32px, 1fr) auto; gap: max(1px, calc(min(1cqh, 8px) * var(--size))) 8px; }
+.agent-overview[data-fit~="bars"]:not([data-fit~="beside"], [data-fit~="row"]) .limit-block { grid-column: 1 / -1; align-items: center; grid-template-columns: auto minmax(32px, 1fr) auto; grid-template-columns: subgrid; }
+.agent-overview[data-fit~="bars"]:not([data-fit~="beside"], [data-fit~="row"]) .meter { grid-area: 1 / 2; }
+.agent-overview[data-fit~="bars"]:not([data-fit~="beside"], [data-fit~="row"]) .limit-value { grid-area: 1 / 3; line-height: 1.34; }
+.agent-overview[data-fit~="line"] .agent-counts,
+.device-approvals[data-fit] > .agent-overview .agent-counts { display: flex; flex-wrap: wrap; gap: 0 1.2em; font-size: var(--title); }
+.agent-overview[data-fit~="line"] .agent-counts > li,
+.device-approvals[data-fit] > .agent-overview .agent-counts > li { min-width: 0; flex-direction: row; align-items: baseline; gap: .35em; }
+.agent-overview[data-fit~="line"] .agent-counts strong,
+.device-approvals[data-fit] > .agent-overview .agent-counts strong { font-size: inherit; }
+
+/* Tall, narrow cards stack: each limit's value below its name, large; on the tallest narrow ones the numbers as well. */
+@container deck-widget (max-aspect-ratio: 2/3) {
+  .device-agent:not([data-fit]) > .agent-overview:not([data-fit~="bars"]) { --worth: min(15cqw, 7.5cqh, 64px); }
+  .device-agent:not([data-fit]) > .agent-overview:not([data-fit~="bars"]) :is(.limit-name, .limit-value) { grid-column: 1 / -1; justify-self: start; }
+}
+@container deck-widget (width < 250px) and (max-aspect-ratio: 9/20) {
+  .device-agent:not([data-fit]) > .agent-overview { --wide: 40cqw; --high: calc(30cqh / var(--cells)); }
+  .device-agent:not([data-fit]) > .agent-overview .agent-counts { grid-template-columns: none; row-gap: max(4px, calc(min(3cqh, 24px) * var(--size))); }
+}
+/* The other arrangements (AgentOverview.tsx overviewLooks): the limits beside the agent and its sessions, or agent,
+   sessions and limits in one row. Fewer parts above each other: the card's height carries larger letters, and the
+   numbers, which have a column of their own, give way to the limits by half at most. (A percentage is higher than its line:
+   a little room above it.) Two columns are as wide as each other as long as the words of both have room on their lines. */
+.agent-overview:is([data-fit~="beside"], [data-fit~="row"]) { column-gap: clamp(12px, 4cqw, 48px); --by-height: 4.2cqh; --worth: min(5cqw, 12cqh, 44px); --numbers: calc(.5 + .5 * var(--size)); }
+/* (Their smallest letters are the ones of the lowest cards, whose text grows least with the person's text size: else a card
+   one row higher, as wide, had larger ones and no longer room for all of the limits' words.) */
+.device-agent:not([data-fit]) > .agent-overview:is([data-fit~="beside"], [data-fit~="row"]) { --least: calc(12px * clamp(1, var(--card-text), 1.08)); }
+.agent-overview:is([data-fit~="beside"], [data-fit~="row"]) > .agent-windows { row-gap: max(3px, calc(min(7cqh, 28px) * var(--size))); padding-block: calc(.1 * var(--value)); }
+.agent-overview[data-fit~="beside"] { grid-template: auto 1fr / repeat(2, minmax(min-content, 1fr)); align-content: stretch; --wide: calc(28cqw / var(--cells)); --high: 34cqh; }
+.agent-overview[data-fit~="beside"] > :is(.agent-counts, .agent-windows) { align-self: center; }
+.agent-overview[data-fit~="beside"] > .agent-windows { grid-area: 1 / 2 / 3 / 3; min-width: 36cqw; }
+.agent-overview[data-fit~="row"] { grid-template: auto / minmax(0, max-content) minmax(max-content, 1fr) minmax(0, 1.6fr); align-content: center; align-items: center; --wide: calc(24cqw / var(--cells)); --high: 38cqh; }
+.agent-overview[data-fit~="row"] > .agent-counts { grid-template-columns: repeat(var(--cells), auto); }
+/* Below a request, on a card that is wide but not tall: the limits beside each other, on a wider one beside the sessions
+   as well. */
+@container deck-widget (width >= 340px) and (min-aspect-ratio: 5/4) {
+  .device-approvals[data-fit] > .agent-overview .agent-windows:not(.agent-no-limits) { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: clamp(16px, 4cqw, 48px); }
+  .device-approvals[data-fit] > .agent-overview[data-fit="bars"] .limit-block { grid-column: auto; grid-template-columns: auto minmax(32px, 1fr) auto; }
+  .device-approvals[data-fit] > .agent-overview .agent-windows > :is(.limits-age, .limit-block:only-of-type) { grid-column: 1 / -1; }
+}
+@container deck-widget (width >= 480px) and (min-aspect-ratio: 5/4) {
+  .device-approvals[data-fit] > .agent-overview { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: clamp(16px, 4cqw, 48px); }
+}

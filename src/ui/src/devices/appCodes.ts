@@ -14,38 +14,38 @@ export const APP_CODES = [
 export type AppCode = (typeof APP_CODES)[number];
 export const isAppCode = (code: string | null | undefined): code is AppCode => !!code && (APP_CODES as readonly string[]).includes(code);
 
-/** What can be done about a code in the dialog itself: try the installation again, remove the other app and install
- * (after a question), or use the browser instead. */
-export type AppFix = "install" | "remove" | "browser";
+/** What can be done about a code in the dialog itself: try the installation again, or remove the other app and install
+ * (after a question). None: the sentence says what helps. */
+export type AppFix = "install" | "remove";
 export interface AppCodeInfo { title: string; detail: string; fixes: readonly AppFix[] }
 
-const browser = ["browser"] as const;
+const none: readonly AppFix[] = [];
 export const appCodeInfo: Record<AppCode, AppCodeInfo> = {
-  "E-APP-MISSING": { title: msg("Die App-Datei fehlt"), fixes: browser,
-    detail: msg("Diese EmberDeck-Installation enthält die Android-App nicht oder die Datei ist beschädigt. EmberDeck neu installieren, oder das Handy vorerst im Browser verbinden.") },
-  "E-APP-INSTALL-RESTRICTED": { title: msg("Das Handy erlaubt keine Installation per USB"), fixes: ["install", "browser"],
+  "E-APP-MISSING": { title: msg("Die App-Datei fehlt"), fixes: none,
+    detail: msg("Diese EmberDeck-Installation enthält die Android-App nicht oder die Datei ist beschädigt. EmberDeck am PC neu installieren; deine Einstellungen bleiben.") },
+  "E-APP-INSTALL-RESTRICTED": { title: msg("Das Handy erlaubt keine Installation per USB"), fixes: ["install"],
     detail: msg("Xiaomi, Redmi und Poco: Entwickleroptionen → „Über USB installieren“ einschalten. Samsung: Einstellungen → Sicherheit und Datenschutz → „Auto Blocker“ ausschalten. Dann erneut installieren.") },
-  "E-APP-INSTALL-VERIFY": { title: msg("Google Play Protect hat die Installation abgelehnt"), fixes: ["install", "browser"],
+  "E-APP-INSTALL-VERIFY": { title: msg("Google Play Protect hat die Installation abgelehnt"), fixes: ["install"],
     detail: msg("Am Handy bei der Abfrage „Trotzdem installieren“ wählen, oder in den Entwickleroptionen „Über USB installierte Apps überprüfen“ ausschalten. Dann erneut installieren.") },
-  "E-APP-INSTALL-SIGNATURE": { title: msg("Eine andere EmberDeck-App ist installiert"), fixes: ["remove", "browser"],
+  "E-APP-INSTALL-SIGNATURE": { title: msg("Eine andere EmberDeck-App ist installiert"), fixes: ["remove"],
     detail: msg("Auf dem Handy ist schon eine EmberDeck-App mit anderer Signatur. Sie lässt sich nicht überschreiben; sie muss erst entfernt werden. Die Kopplung auf dem Handy geht dabei verloren.") },
-  "E-APP-INSTALL-ANDROID": { title: msg("Das Handy hat ein zu altes Android"), fixes: browser,
-    detail: msg("Die App braucht Android 10 oder neuer. Dieses Handy lässt sich im Browser verbinden.") },
-  "E-APP-INSTALL-STORAGE": { title: msg("Auf dem Handy ist zu wenig Speicher frei"), fixes: ["install", "browser"],
+  "E-APP-INSTALL-ANDROID": { title: msg("Das Handy hat ein zu altes Android"), fixes: none,
+    detail: msg("Die App braucht Android 10 oder neuer. Gibt es für das Handy ein Android-Update, danach erneut versuchen; sonst ein anderes Gerät verwenden.") },
+  "E-APP-INSTALL-STORAGE": { title: msg("Auf dem Handy ist zu wenig Speicher frei"), fixes: ["install"],
     detail: msg("Am Handy etwas Speicher freigeben (die App braucht wenig, die Installation aber Platz). Dann erneut installieren.") },
-  "E-APP-INSTALL-TIMEOUT": { title: msg("Am Handy kam keine Bestätigung"), fixes: ["install", "browser"],
+  "E-APP-INSTALL-TIMEOUT": { title: msg("Am Handy kam keine Bestätigung"), fixes: ["install"],
     detail: msg("Manche Handys fragen vor der Installation nach. Das Display einschalten, die Abfrage bestätigen und erneut installieren.") },
-  "E-APP-INSTALL-FAILED": { title: msg("Die Installation ist fehlgeschlagen"), fixes: ["install", "browser"],
-    detail: msg("Android hat die App nicht installiert und keinen genaueren Grund genannt. Kabel prüfen und erneut versuchen, sonst im Browser verbinden.") },
-  "E-APP-UNREACHABLE": { title: msg("Die App erreicht den PC nicht"), fixes: ["browser"],
+  "E-APP-INSTALL-FAILED": { title: msg("Die Installation ist fehlgeschlagen"), fixes: ["install"],
+    detail: msg("Android hat die App nicht installiert und keinen genaueren Grund genannt. Kabel prüfen, das Handy entsperren und erneut versuchen.") },
+  "E-APP-UNREACHABLE": { title: msg("Die App erreicht den PC nicht"), fixes: none,
     detail: msg("Weder über das Kabel noch über das WLAN kam eine Antwort. Kabel und USB-Weiterleitung prüfen, und ob Handy und PC im selben WLAN sind.") },
-  "E-APP-CABLE-PROOF": { title: msg("Am Kabel antwortet nicht dieser PC"), fixes: browser,
+  "E-APP-CABLE-PROOF": { title: msg("Am Kabel antwortet nicht dieser PC"), fixes: none,
     detail: msg("Am Kabel hat etwas geantwortet, das sich nicht als dieser PC ausweisen konnte – etwa weil das Gerät am PC entfernt wurde oder eine andere App den Port belegt. Die App im USB-Assistenten mit „Öffnen und koppeln“ neu koppeln; hilft das nicht, andere Apps mit eigenem Server am Handy schließen.") },
-  "E-APP-HTTP": { title: msg("EmberDeck hat die Seite abgelehnt"), fixes: browser,
+  "E-APP-HTTP": { title: msg("EmberDeck hat die Seite abgelehnt"), fixes: none,
     detail: msg("EmberDeck am PC hat die Seite der App mit einem Fehler beantwortet, etwa weil die gespeicherte Adresse nicht mehr passt. Die App im USB-Assistenten mit „Öffnen und koppeln“ neu öffnen; die Prüfungen nennen den Grund am PC.") },
-  "E-APP-WEBVIEW-OLD": { title: msg("Die Android-WebView ist zu alt"), fixes: browser,
+  "E-APP-WEBVIEW-OLD": { title: msg("Die Android-WebView ist zu alt"), fixes: none,
     detail: msg("Im Play Store „Android System WebView“ (und Chrome) aktualisieren, dann die App neu öffnen.") },
-  "E-APP-RENDERER": { title: msg("Die Anzeige der App ist abgestürzt"), fixes: browser,
+  "E-APP-RENDERER": { title: msg("Die Anzeige der App ist abgestürzt"), fixes: none,
     detail: msg("Die App einmal schließen und neu öffnen. Kommt es wieder vor, die Android-WebView im Play Store aktualisieren.") },
 };
 

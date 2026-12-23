@@ -1,12 +1,13 @@
 // The PC controls' brightness tile (lane L8a of the Android app plan): the brightness of the PC's monitors (DDC/CI,
 // display.brightness), on the panel and – with the right "PC-Steuerung" – on a phone or tablet. The tile shows the main
 // monitor's brightness; a touch opens one slider per monitor. A monitor that does not answer DDC/CI says so instead of a
-// slider that does nothing. On a device the monitors come as handles (remote/displays.ts) and the PC shows who changed it.
+// slider that does nothing. On a device the monitors come as handles (remote/displays.ts).
 import { useEffect, useRef, useState } from "react";
 import { Minus, Plus, Sun, SunDim } from "lucide-react";
 import { useDeckActions, useSnapshotOf } from "../DeckContext";
 import { Dialog } from "../dialogs";
 import { t } from "../i18n";
+import { percent } from "../numberFormat";
 import { startPolling } from "../polling";
 import { firstDisplay, panelDisplays, useDisplays, type DisplayEntry } from "../remote/displays";
 import { useControlHint, useMayControl } from "../remote/deviceControl";
@@ -70,15 +71,16 @@ export function useBrightnessTile(open: boolean, resting = false) {
   readMain.current = read;
   useEffect(() => (mainId && !open && !resting ? startPolling(() => readMain.current(mainId), READ_MS) : undefined), [mainId, open, resting]);
   const level = mainId ? levels[mainId] : undefined;
-  const state = !monitors ? "…" : !main ? t("Kein Monitor") : level === undefined ? "…" : level === null ? t("Nicht einstellbar") : `${level} %`;
-  return { monitors, levels, read, set, main, level, state };
+  const state = !monitors ? "…" : !main ? t("Kein Monitor") : level === undefined ? "…" : level === null ? t("Nicht einstellbar") : percent(level);
+  const shortState = monitors && !main ? [t("Fehlt")] : level === null ? [t("Fest")] : undefined;
+  return { monitors, levels, read, set, main, level, state, shortState };
 }
 
 export function BrightnessTile() {
   const [open, setOpen] = useState(false);
-  const { monitors, levels, read, set, main, level, state } = useBrightnessTile(open);
+  const { monitors, levels, read, set, main, level, state, shortState } = useBrightnessTile(open);
   return <>
-    <DeckTile icon={Sun} title={t("Helligkeit")} state={state} disabled={!main} level={typeof level === "number" ? level / 100 : undefined}
+    <DeckTile icon={Sun} title={t("Helligkeit")} state={state} shortState={shortState} disabled={!main} level={typeof level === "number" ? level / 100 : undefined}
       label={t("Helligkeit {state}, für jeden Monitor einstellen", { state })} onClick={() => setOpen(true)} />
     {open && monitors && <BrightnessSheet monitors={monitors} levels={levels} read={read} set={set} onClose={() => setOpen(false)} />}
   </>;

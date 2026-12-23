@@ -1,0 +1,35 @@
+/* Parts of a device's settings (studio/settings/DeviceSettings.tsx) with a file of their own: the widgets hidden on a device
+   (HiddenWidgets.tsx), what is new on the PC (NewFromPc.tsx) and the screen saver's clock (SaverOptions.tsx). Loaded with
+   them. */
+
+/* "Ausgeblendet: …" opens the list; a chevron says that it opens. */
+.device-hidden > summary { justify-content: space-between; gap: 10px; padding: 0 14px; border-radius: 14px; background: #ffffff08; border: 1px solid #ffffff14; }
+.device-hidden > summary::after { content: ""; flex: none; width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
+.device-hidden[open] > summary::after { transform: rotate(-135deg); }
+.device-hidden-list, .device-hidden-page { display: grid; gap: 6px; }
+
+.device-new-from-pc { container-type: inline-size; display: grid; gap: 6px; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 8%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); }
+.device-new-from-pc small { color: var(--muted); }
+.device-new-from-pc ul { display: grid; gap: 6px; margin: 4px 0 0; padding: 0; list-style: none; }
+.device-new-from-pc li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 6px; }
+.device-new-from-pc li .secondary-button { min-height: 44px; padding: 6px 12px; }
+.device-new-name { display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.device-new-name svg { flex: none; width: 18px; height: 18px; }
+/* A narrow card: the name has a line of its own, its two buttons share the next one while the longer word fits its half,
+   else each has a line too. */
+@container (max-width: 360px) {
+  .device-new-from-pc li { grid-template-columns: repeat(auto-fit, minmax(min(100%, max(calc(50% - 4px), calc(var(--even) * var(--set-text, max(14px, calc(15px * var(--font-scale)))) + 14px))), 1fr)); }
+  .device-new-from-pc li .secondary-button { padding-inline: 5px; }
+  .device-new-from-pc li + li { margin-top: 6px; }
+  .device-new-name { grid-column: 1 / -1; }
+}
+
+/* The screen saver's clock choices: on black, dimmed, as the saver shows them. */
+.clock-thumb.saver-thumb { background: #000 /* keep-color */; }
+.clock-thumb.saver-thumb > * { opacity: .75; }
+/* The word clock's sentence is part of a small picture here: all of it shows, also with four lines ("Es ist fünf nach zehn"). */
+.clock-thumb.saver-thumb .words-sentence { font-size: min(11.5cqw, 13cqh); line-height: 1.05; }
+.saver-plain-thumb { display: grid; place-items: center; height: 100%; color: #8d929c /* keep-color */; font-weight: 300; font-size: min(27cqw, 52cqh); font-variant-numeric: tabular-nums; }
+/* The saver at the device's size, scaled into a black box (SaverPreview). */
+.saver-preview { position: relative; margin: 0 auto; overflow: hidden; border-radius: 14px; background: #000 /* keep-color */; border: 1px solid #51464e; }
+.saver-preview-screen { position: absolute; left: 50%; top: 50%; transform-origin: 50% 50%; pointer-events: none; }

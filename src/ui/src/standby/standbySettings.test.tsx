@@ -36,7 +36,7 @@ describe("Standby settings", () => {
     // The real pages: the classic view, and the other templates' widgets in the grid.
     expect(tile("Klassisch").querySelector(".standby-page")).not.toBeNull();
     expect(tile(/^Info-Wand/).querySelectorAll(".grid-stack-item").length).toBe(3);
-    for (const label of ["Sekunden an der Uhr", "Wetter", "Termine", "Status (Mitteilungen, Musik, Gespräch)"]) expect(queryByRole("switch", label), label).not.toBeNull();
+    for (const label of ["Sekunden an der Uhr", "Wetter", "Termine", "Status (Meldungen, Musik, Gespräch)"]) expect(queryByRole("switch", label), label).not.toBeNull();
     await click(getByRole("switch", "Sekunden an der Uhr"));
     expect(fakeDeck.profile.settings.pages?.standbySeconds).toBe(true);
     // Nothing of the Standby's own was written by looking.

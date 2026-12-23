@@ -4,17 +4,18 @@
 // top programs (TopPrograms, demand "processes" only while shown); the network view has the speed test. A value the PC
 // does not report says so ("Nicht verfügbar"), nothing is estimated. The temperatures keep the former "Sensorstatus".
 // Loaded the first time a view opens (hardwareDetailParts.tsx).
-import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
-import { ArrowDownToLine, ArrowUpToLine, HardDrive, Thermometer, Wifi } from "lucide-react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { ArrowDownToLine, ArrowUpToLine, HardDrive, LoaderCircle, Thermometer, Wifi } from "lucide-react";
 import { useDeckActions, useProfile, useSnapshot } from "../../DeckContext";
 import { CpuIcon, GpuIcon, RamIcon } from "../../DeckIcons";
-import { Dialog } from "../../dialogs/Dialog";
+import { Dialog, useCompactScreen } from "../../dialogs/Dialog";
+import { createPortal } from "react-dom";
 import { bytes, usedPercent } from "../../featureConfig";
 import { useDemand } from "../../featureHooks";
 import { defaultSensorIds, graphicsTemperature, mainGpuLoad, processorTemperature } from "../../hardware";
 import { language, locale, msg, t } from "../../i18n";
 import { rate as netRate, rateUnitLabel } from "../../network";
-import { num } from "../../numberFormat";
+import { num, percent, unitText } from "../../numberFormat";
 import { usePingDemand } from "../../pingDemand";
 import { SensorServiceStart } from "../../sensorServiceHint";
 import { healthLabel, mediaLabel, rate as driveRate } from "../../SystemWidgets";
@@ -23,7 +24,7 @@ import type { Sensor } from "../../types";
 import { WidgetSheet } from "../sheet/WidgetSheet";
 // The facts of a drive and of the connection share their words with the phone's sheets (a catalog that loads with them).
 import "../../locales/en-direct-l9i1-sheet";
-import { adapterOf, detailSections, type DetailSection, type DetailTarget } from "./detailTarget";
+import { adapterOf, detailSections, deviceNames, deviceOf, type DetailSection, type DetailTarget } from "./detailTarget";
 import type { HardwareHistory, HistoryGroup } from "./hardwareTypes";
 import { HistoryChart } from "./HistoryChart";
 import { SpeedTest } from "./SpeedTest";
@@ -45,8 +46,10 @@ const icons: Record<DetailSection, ReactNode> = {
 export function HardwareDetailDialog({ target, onClose }: { target: DetailTarget; onClose: () => void }) {
   const [shown, setShown] = useState(target);
   useEffect(() => setShown(target), [target]);
-  return <Dialog wide className="hw-dialog" icon={icons[shown.section]} title={t(titles[shown.section])} onClose={onClose}>
-    <DetailBody target={shown} onTarget={setShown} />
+  const [tools, setTools] = useState<HTMLDivElement | null>(null);
+  const compact = useCompactScreen();
+  return <Dialog wide className="hw-dialog" headerExtra={!compact ? <div className="u-hardware-tools" ref={setTools} /> : undefined} icon={icons[shown.section]} title={t(titles[shown.section])} onClose={onClose}>
+    <DetailBody target={shown} onTarget={setShown} tools={tools} />
   </Dialog>;
 }
 
@@ -58,7 +61,7 @@ export function HardwareDetailSheet({ target, onClose, returnFocus }: { target: 
   </WidgetSheet>;
 }
 
-export function DetailBody({ target, onTarget }: { target: DetailTarget; onTarget: (target: DetailTarget) => void }) {
+export function DetailBody({ target, onTarget, tools }: { tools?: HTMLDivElement | null; target: DetailTarget; onTarget: (target: DetailTarget) => void }) {
   // Every view shows sensor values: they follow each update while it is open.
   useDemand("sensors");
   const id = useId();
@@ -81,7 +84,7 @@ export function DetailBody({ target, onTarget }: { target: DetailTarget; onTarge
       else if (place.right > box.right - 24) el.scrollLeft += place.right - (box.right - 24);
     }
     measure();
-  }, [target.section]);
+  }, [target.section, tools]);
   useEffect(() => {
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
@@ -92,23 +95,24 @@ export function DetailBody({ target, onTarget }: { target: DetailTarget; onTarge
     if (!step) return;
     event.preventDefault();
     const next = (index + step + detailSections.length) % detailSections.length;
-    onTarget({ section: detailSections[next] });
+    onTarget({ ...target, section: detailSections[next] });
     tabs.current[next]?.focus({ preventScroll: true });
   };
-  return <div className="hw-detail">
-    <div ref={row} className="hw-tabs" role="tablist" aria-label={t("Hardware-Bereiche")} data-more={more || undefined} onScroll={measure}>
+  const tabsNode = <div ref={row} className="hw-tabs" role="tablist" aria-label={t("Hardware-Bereiche")} data-more={more || undefined} onScroll={measure}>
       {detailSections.map((section, index) => <button key={section} ref={(el) => { tabs.current[index] = el; }} type="button" role="tab" id={`${id}-${section}`}
         aria-selected={target.section === section} aria-controls={`${id}-panel`} tabIndex={target.section === section ? 0 : -1}
-        className={target.section === section ? "active" : ""} onKeyDown={(event) => move(event, index)} onClick={() => onTarget({ section })}>
+        className={target.section === section ? "active" : ""} onKeyDown={(event) => move(event, index)} onClick={() => onTarget({ ...target, section })}>
         {t(tabLabels[section])}</button>)}
-    </div>
-    <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${target.section}`} className="hw-panel">
+    </div>;
+  return <div className="hw-detail">
+    {tools ? createPortal(tabsNode, tools) : tabsNode}
+    <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${target.section}`} className={target.section === "cpu" ? "hw-panel hw-cpu" : "hw-panel"}>
       {target.section === "cpu" && <CpuView />}
-      {target.section === "gpu" && <GpuView adapter={target.adapter} onAdapter={(adapter) => onTarget({ section: "gpu", adapter })} />}
+      {target.section === "gpu" && <GpuView adapter={target.adapter} onAdapter={(adapter) => onTarget({ ...target, adapter })} />}
       {target.section === "ram" && <RamView />}
       {target.section === "drives" && <DrivesView drive={target.drive} />}
       {target.section === "network" && <NetworkView />}
-      {target.section === "temps" && <TemperaturesView />}
+      {target.section === "temps" && <TemperaturesView tapped={target.sensorId} />}
     </div>
   </div>;
 }
@@ -116,7 +120,7 @@ export function DetailBody({ target, onTarget }: { target: DetailTarget; onTarge
 /* ---------------- shared parts ---------------- */
 
 const unavailable = () => t("Nicht verfügbar");
-const pct = (value: number) => `${num(value, 0)} %`;
+const pct = (value: number) => percent(value, 0);
 const celsius = (value: number) => `${num(value, 0)} °C`;
 const ghz = (mhz: number) => `${num(mhz / 1000, 2)} GHz`;
 const watts = (value: number) => `${num(value, value < 10 ? 1 : 0)} W`;
@@ -127,7 +131,7 @@ const value = (sensor: Sensor | undefined) => (sensor?.value == null ? null : se
 
 function Big({ value: shown, unit, label }: { value: string; unit?: string; label?: string | null }) {
   return <div className="hw-big">
-    <p><strong>{shown}</strong>{unit && <small>{unit}</small>}</p>
+    <p><strong>{shown}</strong>{unit && <small data-sign={unit === "%" || undefined}>{unitText(unit)}</small>}</p>
     {label && <span className="muted">{label}</span>}
   </div>;
 }
@@ -172,50 +176,33 @@ function Charts({ group, charts }: { group: HistoryGroup; charts: ChartSpec[] })
 /* ---------------- processor ---------------- */
 
 const cpuSensor = (s: Sensor) => /^\/(intelcpu|amdcpu)\//.test(s.id);
-/** One physical core with the loads of its threads (one entry for a core without a second thread). */
-export type CoreLoad = { key: string; core: number; threads: { thread: number | null; sensor: Sensor }[] };
-const coreLoadName = /^cpu core #(\d+)(?: thread #(\d+))?$/i;
-/** The per-core loads, grouped by physical core: the sensors report a core with one thread as "CPU Core #9" and one
- * with two as "CPU Core #1 Thread #1" and "… Thread #2" (a hybrid processor has both); never the total or the
- * maximum. `threads` counts the logical processors, `cores` the physical ones (each processor package on its own). */
-export function coreLoads(sensors: Sensor[]): { cores: CoreLoad[]; threads: number } {
-  const byCore = new Map<string, CoreLoad>();
-  for (const sensor of sensors) {
-    const m = cpuSensor(sensor) && sensor.kind === "Load" ? coreLoadName.exec(sensor.name) : null;
-    if (!m) continue;
-    const packageId = sensor.id.split("/").slice(0, 3).join("/");
-    const key = `${packageId}#${m[1]}`;
-    const entry = byCore.get(key) ?? { key, core: Number(m[1]), threads: [] };
-    entry.threads.push({ thread: m[2] ? Number(m[2]) : null, sensor });
-    byCore.set(key, entry);
+/** Count physical cores and their logical processors. No per-core load chart. */
+function processorCounts(cpu: Sensor[]) {
+  const cores = new Set<string>();
+  let threads = 0;
+  for (const sensor of cpu) {
+    if (sensor.kind !== "Load") continue;
+    const match = /^(?:cpu )?([pe]-)?core #(\d+)(?: thread #\d+)?$/i.exec(sensor.name);
+    if (!match) continue;
+    cores.add(sensor.id.split("/").slice(0, 3).join("/") + "/" + (match[1] ?? "") + match[2]);
+    threads++;
   }
-  const cores = [...byCore.values()].sort((a, b) => a.key.split("#")[0].localeCompare(b.key.split("#")[0]) || a.core - b.core);
-  for (const core of cores) core.threads.sort((a, b) => (a.thread ?? 0) - (b.thread ?? 0));
-  return { cores, threads: cores.reduce((sum, core) => sum + core.threads.length, 0) };
-}
-/** Columns for the core grid: rows of at most `most` cores, filled evenly (28 cores in 16 → two rows of 14). */
-export const coreColumns = (count: number, most: number) => Math.max(1, Math.ceil(count / Math.max(1, Math.ceil(count / most))));
-const percent = (value: number | null | undefined) => `${Math.max(0, Math.min(100, value ?? 0))}%`;
-
-/** A core's load: the average of its threads that report a value (null when none does). */
-export function coreLoad(core: CoreLoad): number | null {
-  const values = core.threads.map((th) => th.sensor.value).filter((v): v is number => v != null);
-  return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
+  return { cores: cores.size, threads };
 }
 
-/** Load per physical core: one bar per core (a core with two threads shows their average). Many cores get shorter
- * columns in even rows (up to 32 a row in the dialog, 16 on a narrow sheet), never a scrolling list. */
-function CoreGrid({ cores }: { cores: CoreLoad[] }) {
-  const many = cores.length > 16;
-  const style = { "--hw-cols": coreColumns(cores.length, 32), "--hw-cols-narrow": coreColumns(cores.length, 16) } as CSSProperties;
-  return <ol className={many ? "hw-core-grid many" : "hw-core-grid"} style={style}>{cores.map((core) => {
-    const load = coreLoad(core);
-    const label = `${t("Kern {core}", { core: core.core })}: ${load == null ? unavailable() : pct(load)}`;
-    return <li key={core.key} title={label} aria-label={label}>
-      <span aria-hidden="true">{core.core}</span>
-      <span className="hw-core-bar" aria-hidden="true"><b><i style={{ height: percent(load) }} /></b></span>
-    </li>;
-  })}</ol>;
+function cpuClocks(cpu: Sensor[], sensors: Sensor[]) {
+  // Match HardwareService.CoreClocks. A Ryzen can expose both raw and effective clocks plus two averages.
+  const clocks = cpu.filter((s) => s.kind === "Clock" && s.value != null && s.value > 0 && s.value < 20000
+    && /core/i.test(s.name) && !/average|bus/i.test(s.name));
+  const primary = clocks.filter((s) => !/effective/i.test(s.name));
+  const mhz = (primary.length ? primary : clocks).map((s) => s.value!);
+  if (mhz.length) return { estimate: null, mean: mhz.reduce((a, b) => a + b, 0) / mhz.length, peak: Math.max(...mhz) };
+  return {
+    mean: value(sensors.find((s) => s.id === "windows/cpu/clock/0")),
+    peak: value(sensors.find((s) => s.id === "windows/cpu/clock/1")),
+    // Only the clock of the current power state, often the base clock (HardwareService.EstimatedClock).
+    estimate: value(sensors.find((s) => s.id === "windows/cpu/clock/2")),
+  };
 }
 
 function CpuView() {
@@ -224,25 +211,21 @@ function CpuView() {
   const cpu = sensors.filter(cpuSensor);
   const load = value(sensors.find((s) => s.id === "windows/cpu/load"));
   const temperature = processorTemperature(sensors);
-  const clocks = cpu.filter((s) => s.kind === "Clock" && s.value != null && s.value > 0 && !/bus/i.test(s.name)).map((s) => s.value!);
+  const { mean, peak, estimate } = cpuClocks(cpu, sensors);
   const power = cpu.filter((s) => s.kind === "Power" && s.value != null);
   const packagePower = power.find((s) => /package/i.test(s.name)) ?? power[0];
-  const { cores, threads } = coreLoads(sensors);
+  const { cores, threads } = processorCounts(cpu);
   return <>
     <Big value={load == null ? "—" : num(load, 0)} unit={load == null ? undefined : "%"} label={names?.cpu ?? cpu[0]?.group ?? null} />
     <Facts rows={[
-      [t("Takt (Durchschnitt)"), clocks.length ? ghz(clocks.reduce((a, b) => a + b, 0) / clocks.length) : null],
-      [t("Schnellster Kern"), clocks.length ? ghz(Math.max(...clocks)) : null],
+      estimate != null ? [t("Takt (Schätzung)"), ghz(estimate)] : [t("Takt (Durchschnitt)"), mean == null ? null : ghz(mean)],
+      [t("Schnellster Kern"), peak == null ? null : ghz(peak)],
       [t("Temperatur"), temperature?.value == null ? null : celsius(temperature.value)],
       [t("Leistungsaufnahme"), packagePower?.value == null ? null : watts(packagePower.value)],
-      [t("Kerne"), cores.length ? String(cores.length) : null],
+      [t("Kerne"), cores ? String(cores) : null],
       // The logical processors only where they differ from the cores (a processor with two threads per core).
-      ...(threads > cores.length ? [[t("Threads"), String(threads)] satisfies [string, string]] : []),
+      ...(threads > cores ? [[t("Threads"), String(threads)] satisfies [string, string]] : []),
     ]} />
-    <section className="hw-cores" aria-label={t("Auslastung je Kern")}>
-      <h3>{t("Auslastung je Kern")}</h3>
-      {cores.length ? <CoreGrid cores={cores} /> : <p className="muted">{t("Werte je Kern liefert dieser PC nicht.")}</p>}
-    </section>
     <Charts group="cpu" charts={[
       { key: "cpu.load", title: t("Auslastung"), format: pct, range: [0, 100] },
       { key: "cpu.temp", title: t("Temperatur"), format: celsius },
@@ -264,7 +247,9 @@ function GpuView({ adapter, onAdapter }: { adapter?: string; onAdapter: (adapter
   const find = (kind: string, pattern: RegExp) => own.find((s) => s.kind === kind && s.value != null && pattern.test(s.name));
   const load = own.find(mainGpuLoad);
   const group = own[0]?.group ?? "";
-  const temperature = chosen ? graphicsTemperature(sensors, group) : undefined;
+  const temperature = graphicsTemperature(own, group);
+  // Two cards of the same model are numbered.
+  const names = deviceNames(sensors.filter((s) => adapterOf(s.id)));
   const hotspot = find("Temperature", /hot.?spot/i);
   const used = find("SmallData", /^(gpu memory used|d3d dedicated memory used)$/i);
   const total = find("SmallData", /^(gpu memory total|d3d dedicated memory total)$/i);
@@ -273,11 +258,11 @@ function GpuView({ adapter, onAdapter }: { adapter?: string; onAdapter: (adapter
   const fan = own.find((s) => s.kind === "Fan" && s.value != null), fanShare = own.find((s) => s.kind === "Control" && s.value != null);
   return <>
     {adapters.length > 1 && <div className="hw-choice" role="group" aria-label={t("Grafikkarte wählen")}>
-      {adapters.map((a) => { const name = sensors.find((s) => s.id.startsWith(a + "/"))?.group || a; return <button key={a} type="button" aria-pressed={a === chosen}
-        className={a === chosen ? "active" : ""} onClick={() => onAdapter(a)}>{name}</button>; })}
+      {adapters.map((a) => <button key={a} type="button" aria-pressed={a === chosen}
+        className={a === chosen ? "active" : ""} onClick={() => onAdapter(a)}>{names.get(a) ?? a}</button>)}
     </div>}
     {!chosen ? <p className="hw-note" role="status">{t("Keine Grafikkarte mit Sensorwerten gefunden.")}</p> : <>
-      <Big value={load?.value == null ? "—" : num(load.value, 0)} unit={load?.value == null ? undefined : "%"} label={group || null} />
+      <Big value={load?.value == null ? "—" : num(load.value, 0)} unit={load?.value == null ? undefined : "%"} label={(chosen && names.get(chosen)) || null} />
       <Facts rows={[
         [t("Grafikspeicher"), used?.value == null ? null : total?.value ? `${mb(used.value)} / ${mb(total.value)}` : mb(used.value)],
         [t("Temperatur"), temperature?.value == null ? null : celsius(temperature.value)],
@@ -331,24 +316,29 @@ function DrivesView({ drive }: { drive?: string }) {
   useDemand("storage");
   const storage = useSnapshot((s) => s.storage);
   const lang = language();
-  if (!storage) return <p className="muted">{t("Laufwerke werden gelesen …")}</p>;
+  const loading = <p className="hw-drives-loading" role="status"><LoaderCircle className="spin" size={18} aria-hidden="true" />
+    {t("Laufwerke werden gelesen …")}</p>;
+  if (!storage) return loading;
   // The tapped drive first, then the others in the host's order.
   const drives = [...storage.drives].sort((a, b) => (a.letter === drive ? -1 : b.letter === drive ? 1 : 0));
   return <>
+    {storage.loading && loading}
     {storage.error && <p className="hw-note" role="status">{t(storage.error)}</p>}
-    {!drives.length && <p className="muted">{t("Keine Laufwerke gefunden.")}</p>}
+    {!storage.loading && !storage.error && !drives.length && <p className="muted">{t("Keine Laufwerke gefunden.")}</p>}
     {drives.map((d) => {
       const used = usedPercent(d);
       return <section key={d.letter} className="hw-drive" aria-label={`${d.letter} ${d.label || d.model || mediaLabel(d.media)}`}>
         <h3><HardDrive size={16} aria-hidden="true" />{d.letter} {d.label || d.model || mediaLabel(d.media)}</h3>
         <div className="hw-bar large" aria-hidden="true"><i style={{ width: `${Math.max(0, Math.min(100, used))}%` }} /></div>
         <Facts rows={[
-          [t("Belegt"), `${num(used, 0)} % · ${t("{free} frei von {total}", { free: bytes(d.free, lang), total: bytes(d.total, lang) })}`],
+          [t("Belegt"), `${percent(used, 0)} · ${t("{free} frei von {total}", { free: bytes(d.free, lang), total: bytes(d.total, lang) })}`],
+        ]} />
+        {!storage.loading && <Facts rows={[
           [t("Lesen / Schreiben"), d.read == null && d.write == null ? null : `↓ ${driveRate(d.read)} · ↑ ${driveRate(d.write)}`],
           [t("Temperatur"), d.temperature == null ? null : celsius(d.temperature)],
-          [t("Zustand"), [healthLabel(d.health), d.life != null ? t("Lebensdauer {n} %", { n: Math.round(d.life) }) : null].filter(Boolean).join(" · ") || null],
+          [t("Zustand"), [healthLabel(d.health), d.life != null ? t("Lebensdauer {n}\u00a0%", { n: Math.round(d.life) }) : null].filter(Boolean).join(" · ") || null],
           [t("Laufwerk"), [mediaLabel(d.media), d.model, d.format].filter(Boolean).join(" · ") || null],
-        ]} />
+        ]} />}
       </section>;
     })}
   </>;
@@ -376,7 +366,7 @@ function NetworkView() {
         [t("Verbindungsgeschwindigkeit"), net.linkMbps == null ? null : `${num(net.linkMbps, 0)} Mbit/s`],
         [t("Ping (Internet)"), net.pingInternet == null ? null : ms(net.pingInternet)],
         [t("Ping (Router)"), net.pingRouter == null ? null : ms(net.pingRouter)],
-        [t("Verlust"), net.lossPercent == null ? null : `${net.lossPercent} %`],
+        [t("Verlust"), net.lossPercent == null ? null : percent(net.lossPercent)],
       ]} />
     </>}
     <Charts group="net" charts={[
@@ -390,13 +380,50 @@ function NetworkView() {
 
 /* ---------------- temperatures ---------------- */
 
-function TemperaturesView() {
+/** The reading that stands for one part (processor, drive, graphics card, memory module …), for a graphics card its
+ * hotspot as well. */
+function mainTemperatures(all: Sensor[]): Sensor[] {
+  const live = all.filter((s) => s.value != null);
+  const candidates = live.length ? live : all;
+  if (cpuSensor(all[0])) {
+    const byHeat = [...candidates].sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
+    return [processorTemperature(byHeat) ?? candidates.find((s) => /package|tctl\/tdie|tdie/i.test(s.name)) ?? candidates[0]];
+  }
+  if (adapterOf(all[0].id)) {
+    const core = graphicsTemperature(candidates, all[0].group) ?? candidates[0];
+    const hot = live.find((s) => /hot.?spot/i.test(s.name));
+    return hot && hot !== core ? [core, hot] : [core];
+  }
+  return [candidates.find((s) => /^(?:drive |composite )?temperature$/i.test(s.name)) ?? candidates[0]];
+}
+
+/** The temperatures by part: the ones that stand for it, or with `every` all of them. TjMax distances are not
+ * temperatures and left out. The `tapped` sensor (the row of the hardware card that opened the view) always shows,
+ * first in its part, and its part comes first. `more`: how many readings the short view leaves out. */
+export function temperatureParts(sensors: Sensor[], tapped?: string, every = false) {
+  const parts = new Map<string, Sensor[]>();
+  for (const sensor of sensors) {
+    if (sensor.kind !== "Temperature" || (/distance|tjmax/i.test(sensor.name) && sensor.id !== tapped)) continue;
+    const device = deviceOf(sensor);
+    parts.set(device, [...parts.get(device) ?? [], sensor]);
+  }
+  const names = deviceNames([...parts.values()].flat());
+  const shown = [...parts].map(([device, all]) => {
+    const real = all.filter((s) => !/distance|tjmax/i.test(s.name));
+    const rows = every || !real.length ? all : mainTemperatures(real);
+    const own = all.find((s) => s.id === tapped);
+    return { device, name: names.get(device) ?? device, rows: own ? [own, ...rows.filter((s) => s !== own)] : rows, count: all.length, tapped: !!own };
+  }).sort((a, b) => Number(b.tapped) - Number(a.tapped));
+  return { parts: shown, more: shown.reduce((sum, part) => sum + part.count - part.rows.length, 0) };
+}
+
+function TemperaturesView({ tapped }: { tapped?: string }) {
   const sensors = useSnapshot((s) => s.sensors);
   const sensorsAt = useSnapshot((s) => s.sensorsAt);
   const issue = useSnapshot((s) => s.cpuTemperatureIssue);
   const error = useSnapshot((s) => s.sensorError);
-  const temperatures = sensors.filter((s) => s.kind === "Temperature");
-  const groups = [...new Set(temperatures.map((s) => s.group))];
+  const [every, setEvery] = useState(false);
+  const { parts, more } = temperatureParts(sensors, tapped, every);
   const whole = (v: number) => num(v, 0);
   return <>
     <section className="hw-status" aria-label={t("Sensorstatus")}>
@@ -406,19 +433,21 @@ function TemperaturesView() {
       <p className="info-box">{issue ? t(issue) : t("Erkannte Werte werden regelmäßig aktualisiert. Nicht verfügbare Sensoren liefern keinen Ersatzwert.")}</p>
       {hostRole() === "panel" && <SensorServiceStart issue={issue} />}
     </section>
-    {!temperatures.length && <p className="muted">{t("Dieser PC meldet keine Temperaturen.")}</p>}
-    {groups.map((group) => <section key={group} className="hw-temps" aria-label={group}>
-      <h3>{group}</h3>
+    {!parts.length && <p className="muted">{t("Dieser PC meldet keine Temperaturen.")}</p>}
+    {parts.map((part) => <section key={part.device} className="hw-temps" aria-label={part.name}>
+      <h3>{part.name}</h3>
       <table className="hw-temp-table">
         <thead><tr><th scope="col">{t("Sensor")}</th><th scope="col">{t("Jetzt")}</th><th scope="col">{t("Tiefstwert")}</th><th scope="col">{t("Höchstwert")}</th></tr></thead>
-        <tbody>{temperatures.filter((s) => s.group === group).map((s) => <tr key={s.id}>
-          <th scope="row">{t(s.name)}</th>
+        <tbody>{part.rows.map((s) => <tr key={s.id} data-tapped={s.id === tapped || undefined}>
+          <th scope="row">{t(s.name)}{s.id === tapped && <small className="hw-temp-tapped">{t("Ausgewählt")}</small>}</th>
           <td className={s.value == null ? "unavailable" : undefined}>{s.value == null ? unavailable() : `${whole(s.value)} °C`}</td>
           <td>{s.min == null ? "—" : `${whole(s.min)} °C`}</td>
           <td>{s.max == null ? "—" : `${whole(s.max)} °C`}</td>
         </tr>)}</tbody>
       </table>
     </section>)}
+    {(more > 0 || every) && <div className="hw-actions"><button type="button" className="secondary-button" aria-expanded={every} onClick={() => setEvery(!every)}>
+      {every ? t("Weniger Sensoren zeigen") : t("Alle Sensoren zeigen")}</button></div>}
     <p className="muted hw-small">{t("Min und Max seit dem Start von EmberDeck oder dem letzten Zurücksetzen in den Einstellungen der Hardware-Karte.")}</p>
   </>;
 }

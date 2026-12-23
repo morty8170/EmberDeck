@@ -31,7 +31,7 @@ const synonymGroups: string[][] = [
   ["update", "updates", "aktualisieren", "version"],
   ["herunterfahren", "shutdown", "neustart", "restart", "sperren", "lock", "energiesparen", "sleep", "power", "aus"],
   ["shortcut", "shortcuts", "verknuepfung", "programm", "app", "starten", "launcher"],
-  ["benachrichtigung", "mitteilungen", "notifications", "meldungen"],
+  ["benachrichtigung", "mitteilung", "mitteilungen", "notification", "notifications", "meldung", "meldungen"],
   ["oled", "schutz", "burn", "einbrennen", "schwarz"],
   ["seite", "seiten", "page", "pages", "layout", "raster", "grid", "hochformat", "portrait", "querformat", "landscape", "ausrichtung", "orientation"],
   ["ki", "ai", "claude", "codex", "agent", "agents"],

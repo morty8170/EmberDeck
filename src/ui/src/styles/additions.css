@@ -5,8 +5,8 @@
 .update-screen { position: fixed; inset: 0; z-index: var(--z-system); display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center;
   background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--accent) 22%, #17131a), #0d0b0f 70%); color: #f3eff1; }
 .update-screen h2 { margin: 0; font-size: calc(26px * var(--font-scale)); }
-.update-screen p { margin: 0; max-width: 46ch; color: #d6cdd3; font-size: calc(16px * var(--font-scale)); line-height: 1.45; }
-.update-screen small { max-width: 52ch; color: #a99fa6; font-size: calc(13px * var(--font-scale)); line-height: 1.4; }
+.update-screen p { margin: 0; max-width: 46ch; color: #d6cdd3; font-size: max(12px, calc(16px * var(--font-scale))); line-height: 1.45; }
+.update-screen small { max-width: 52ch; color: #a99fa6; font-size: max(12px, calc(13px * var(--font-scale))); line-height: 1.4; }
 .update-screen-mark { display: grid; grid-template-columns: repeat(3, 22px); gap: 6px; margin-bottom: 6px; }
 .update-screen-mark i { width: 22px; height: 22px; border-radius: 7px; background: linear-gradient(135deg, #ff7a59, #d63d8f); animation: update-pulse 1.6s ease-in-out infinite; }
 .update-screen-mark i:nth-child(odd) { animation-delay: .3s; }
@@ -19,7 +19,7 @@
    (20), so settings and dialogs are never covered (oled.ts also hides it while one is open). */
 .oled-banner { position: fixed; z-index: var(--z-overlay); left: 50%; bottom: calc(var(--dock-height, 76px) + 14px); transform: translateX(-50%); display: flex; align-items: center; gap: 12px;
   max-width: calc(100vw - 24px); padding: 6px 6px 6px 16px; border-radius: 18px; background: #1d1a20f2; border: 1px solid color-mix(in srgb, var(--accent) 55%, #ffffff22);
-  box-shadow: 0 10px 30px #0008; color: #f3eff1; font-size: calc(14px * var(--font-scale)); }
+  box-shadow: 0 10px 30px #0008; color: #f3eff1; font-size: max(12px, calc(14px * var(--font-scale))); }
 .oled-banner .secondary-button { min-height: 44px; white-space: nowrap; }.grid-portrait-note.invalid { border-color: #ff6b6b; background: #2a1517f2; }
 .grid-stack-item[data-invalid] > .widget { outline: 3px solid #ff6b6b; outline-offset: -3px; box-shadow: 0 0 0 6px #ff6b6b33, 0 0 28px #ff6b6b55 !important; }
 /* Mixer widget: whole strips only, "+N" for the rest, gear for the app choice on the card. */
@@ -27,13 +27,11 @@
 .app .widget .mixer-board.fit .mix-strips { overflow: hidden; scroll-snap-type: none; }
 .mix-more { flex: 0 0 auto; min-width: 72px; display: grid; place-content: center; justify-items: center; gap: 4px; border-radius: 18px; background: #ffffff09; border: 1px dashed #ffffff30; color: #e9e1e6; }
 .mix-more strong { font-size: calc(22px * var(--font-scale)); }
-.mix-more small { color: var(--muted); font-size: calc(12px * var(--font-scale)); }
-.mixer-choose { position: absolute; top: -46px; right: 2px; z-index: 3; display: inline-flex; align-items: center; gap: 4px; min-width: 44px; min-height: 40px; }
-.mixer-choose-count { font-size: calc(12px * var(--font-scale)); color: var(--accent); font-weight: 700; }
-.grid-stack.editing .mixer-choose { display: none; }
+.mix-more small { color: var(--muted); font-size: max(12px, calc(12px * var(--font-scale))); }
+
 .mixer-chooser { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 16px; background: #1d1a20f5; border: 1px solid #ffffff22; overflow: auto; }
 .mixer-chooser header { display: flex; align-items: center; justify-content: space-between; }
-.mixer-chooser .muted { margin: 0; font-size: calc(12.5px * var(--font-scale)); }
+.mixer-chooser .muted { margin: 0; font-size: max(12px, calc(12.5px * var(--font-scale))); }
 .mixer-chooser-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: #ffffff09; }
 .mixer-chooser-mode button { min-height: 44px; border-radius: 10px; font-weight: 600; color: #d6cdd3; }
 .mixer-chooser-mode button.active { background: var(--accent); color: var(--accent-ink); }
@@ -47,34 +45,34 @@
 .tile-order { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 6px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 700; }
 /* "Anleitung und Einrichtung": the main action of a widget that still needs its integration, clearly visible. */
 .setup-cta { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 18px; border-radius: 16px; font-weight: 700;
-  font-size: calc(15px * var(--font-scale)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent), 0 6px 18px color-mix(in srgb, var(--accent) 30%, transparent); }
+  font-size: max(12px, calc(15px * var(--font-scale))); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent), 0 6px 18px color-mix(in srgb, var(--accent) 30%, transparent); }
 .empty-state .setup-cta { margin-top: 4px; max-width: 100%; }
 .discord-connect .setup-cta { align-self: stretch; }
 @container deck-widget (max-height: 260px) { .discord-connect { gap: 8px; } .discord-connect p { display: none; } .empty-state > span { display: none; } }
-@container deck-widget (max-width: 260px) { .setup-cta { padding: 0 10px; font-size: calc(13px * var(--font-scale)); } }
+@container deck-widget (max-width: 260px) { .setup-cta { padding: 0 10px; font-size: max(12px, calc(13px * var(--font-scale))); } }
 
 /* Guide pages (Discord, Home Assistant, SteamGridDB): a Dialog on its own layer above the settings. */
 .dialog-backdrop.guide-backdrop { z-index: var(--z-guide); }
 .dialog.wide.guide-page { width: min(860px, 100%); }
 .guide-page .dialog-content { display: flex; flex-direction: column; gap: 14px; }
-.guide-status { display: flex; align-items: center; gap: 6px; margin: 0; color: #c9bfc6; font-size: calc(14px * var(--font-scale)); }
+.guide-status { display: flex; align-items: center; gap: 6px; margin: 0; color: #c9bfc6; font-size: max(12px, calc(14px * var(--font-scale))); }
 .guide-status.ok { color: #7bd88f; }
-.guide-intro { margin: 0; color: #d6cdd3; font-size: calc(16px * var(--font-scale)); line-height: 1.5; }
+.guide-intro { margin: 0; color: #d6cdd3; font-size: max(12px, calc(16px * var(--font-scale))); line-height: 1.5; }
 .guide-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .guide-step { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 14px; padding: 14px 16px; border-radius: 20px; background: #ffffff08; border: 1px solid #ffffff16; }
 .guide-step.done { border-color: #7bd88f55; }
 .guide-step-number { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-weight: 800; font-size: 18px; }
 .guide-step.done .guide-step-number { background: #7bd88f; }
-.guide-step h3 { margin: 6px 0 6px; font-size: calc(17px * var(--font-scale)); }
-.guide-step p { margin: 0 0 10px; color: #d0c7cd; font-size: calc(15px * var(--font-scale)); line-height: 1.5; }
+.guide-step h3 { margin: 6px 0 6px; font-size: max(13px, calc(17px * var(--font-scale))); }
+.guide-step p { margin: 0 0 10px; color: #d0c7cd; font-size: max(12px, calc(15px * var(--font-scale))); line-height: 1.5; }
 .guide-step .field { margin-bottom: 8px; }
 .guide-note { margin: 0; color: #a99fa6; line-height: 1.45; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .library-search { margin-bottom: 10px; }
-.library-search input { min-height: 52px; font-size: calc(16px * var(--font-scale)); }
+.library-search input { min-height: 52px; font-size: max(12px, calc(16px * var(--font-scale))); }
 /* Search in the settings. */
 .settings-search { position: relative; margin-bottom: 12px; }
-.settings-search input { width: 100%; min-height: 50px; box-sizing: border-box; font-size: calc(16px * var(--font-scale)); }
+.settings-search input { width: 100%; min-height: 50px; box-sizing: border-box; font-size: max(12px, calc(16px * var(--font-scale))); }
 .settings-search-results { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 6px); display: grid; gap: 4px; max-height: min(60vh, 460px); overflow-y: auto; padding: 8px;
   border-radius: 18px; background: #1d1a20fa; border: 1px solid #ffffff22; box-shadow: 0 18px 40px #000a; }
 /* In the title bar: a magnifier that opens the field; the hits drop down over the open section. */
@@ -96,7 +94,7 @@
 .app .widget .default-sensors.graphs .sensor-detail { font-weight: 600; color: #e4dde2;
   margin-left: 0;
   margin-top: 6px;
-  font-size: calc(clamp(13px, min(12.5cqi, 11cqh), 24px) * var(--font-scale));
+  font-size: max(12px, calc(clamp(13px, min(12.5cqi, 11cqh), 24px) * var(--font-scale)));
   white-space: normal;
   overflow: hidden;
   text-overflow: clip;
@@ -115,24 +113,26 @@
 .app .mix-name .mix-title { overflow-wrap: normal; word-break: normal; hyphens: auto; -webkit-hyphens: auto; }
 /* Confirmation: the confirm button waits a moment (see ConfirmActions). */
 .power-confirm button[data-armed="false"] { opacity: .5; cursor: default; }
-.power-confirm button[data-armed="true"] { transition: opacity .25s ease; }
+.power-confirm button[data-armed="true"] { transition: opacity .1s ease; }
 
-.mixer-all-toggle { margin: 6px auto 0; display: block; }
+.mixer-all-toggle { margin: 6px auto 0; display: block; min-height: 44px; }
+/* In the pop-up it belongs to the faders above it, not to the devices below. */
+.mixer-board > .mixer-all-toggle { flex: none; margin: -10px auto; }
 
 /* Hardware widget, 0.20.1: sizes follow the space of each CPU/GPU/RAM card (its own container, spacing.css), so the values are
    large in every widget size and never cut off; temperature and memory sit under the value over the full card width
    and may wrap onto a second line instead of being cut. The list layout (own sensors) gets larger values as well. */
 .app .widget .default-sensors.graphs { align-content: stretch; }
 .app .widget .default-sensors.graphs .sensor-caption strong { font-size: calc(clamp(24px, min(26cqi, 24cqh), 52px) * var(--font-scale)); }
-.app .widget .default-sensors.graphs .sensor-caption > span { font-size: calc(clamp(13px, min(10cqi, 9cqh), 19px) * var(--font-scale)); }
-.app .widget .default-sensors.graphs .sensor-detail.ram { white-space: nowrap; display: block; font-size: calc(clamp(12px, min(11.5cqi, 11cqh), 24px) * var(--font-scale)); }
-.app .widget .default-sensors.graphs .sensor-issue { margin-left: 0; font-size: calc(clamp(12px, 8cqi, 16px) * var(--font-scale)); }
-.app .widget .sensor-list:not(.default-sensors) .sensor-caption { font-size: calc(clamp(13px, 3.4cqi, 17px) * var(--font-scale)); }
+.app .widget .default-sensors.graphs .sensor-caption > span { font-size: max(12px, calc(clamp(13px, min(10cqi, 9cqh), 19px) * var(--font-scale))); }
+.app .widget .default-sensors.graphs .sensor-detail.ram { white-space: nowrap; display: block; font-size: max(12px, calc(clamp(12px, min(11.5cqi, 11cqh), 24px) * var(--font-scale))); }
+.app .widget .default-sensors.graphs .sensor-issue { margin-left: 0; font-size: max(12px, calc(clamp(12px, 8cqi, 16px) * var(--font-scale))); }
+.app .widget .sensor-list:not(.default-sensors) .sensor-caption { font-size: max(12px, calc(clamp(13px, 3.4cqi, 17px) * var(--font-scale))); }
 .app .widget .sensor-list:not(.default-sensors) .sensor-caption strong { font-size: calc(clamp(21px, 6cqi, 32px) * var(--font-scale)); }
 .app .widget .sensor-list:not(.default-sensors) .sensor-caption strong small { font-size: .55em; }
 @container deck-widget (max-height: 175px) {
   .app .widget .default-sensors.graphs .sensor-caption strong { font-size: calc(clamp(22px, min(22cqi, 26cqh), 40px) * var(--font-scale)); }
-  .app .widget .default-sensors.graphs .sensor-detail { margin-top: 2px; -webkit-line-clamp: 1; font-size: calc(clamp(12px, min(11cqi, 12cqh), 20px) * var(--font-scale)); }
+  .app .widget .default-sensors.graphs .sensor-detail { margin-top: 2px; -webkit-line-clamp: 1; font-size: max(12px, calc(clamp(12px, min(11cqi, 12cqh), 20px) * var(--font-scale))); }
 }
 
 /* Discord logo for servers without their own: always centred in its badge, whatever list it sits in. */
@@ -148,9 +148,9 @@
    temperature (CPU/GPU cards) or under the value (own temperature sensors). One line, never wrapped; a card too low for
    it leaves it out instead of pushing the value away. */
 .app .widget .default-sensors.graphs .sensor-detail.sensor-range { margin-top: 2px; font-weight: 500; color: var(--muted);
-  white-space: nowrap; -webkit-line-clamp: 1; font-size: calc(clamp(11px, min(10cqi, 9cqh), 18px) * var(--font-scale)); font-variant-numeric: tabular-nums; }
+  white-space: nowrap; -webkit-line-clamp: 1; font-size: max(12px, calc(clamp(11px, min(10cqi, 9cqh), 18px) * var(--font-scale))); font-variant-numeric: tabular-nums; }
 .app .widget .sensor-range:not(.sensor-detail) { display: block; margin-top: 2px; color: var(--muted); white-space: nowrap;
-  font-size: calc(12px * var(--font-scale)); font-variant-numeric: tabular-nums; }
+  font-size: max(12px, calc(12px * var(--font-scale))); font-variant-numeric: tabular-nums; }
 @container deck-widget (max-height: 150px) { .app .widget .default-sensors.graphs .sensor-detail.sensor-range { display: none; } }
 /* With the range line the fixed 42 px graph pushed temperature and range out of a medium card (about 190 px): the graph
    takes what is left instead, as on low cards. */
@@ -160,15 +160,15 @@
 
 /* Fixed views (0.21): secondary text (temperatures, FPS lows, reset times, status lines) as readable as the hardware
    widget's, sized by each card (cards are size containers). */
-.app .mode-page .mode-card .stat-label { font-size: calc(clamp(14px, min(6cqw, 9cqh), 20px) * var(--font-scale)); }
-.app .mode-page .stat-detail { font-size: calc(clamp(14px, min(6.5cqw, 9cqh), 22px) * var(--font-scale)); font-weight: 600; color: #e6dbe1; }
-.app .mode-page .limit-text > span { font-size: calc(clamp(14px, 4cqw, 20px) * var(--font-scale)); }
-.app .mode-page .limit-text small { font-size: calc(clamp(13px, 3.4cqw, 17px) * var(--font-scale)); color: #cfc4ca; }
-.app .mode-page .standby-line { font-size: calc(clamp(14px, 4.4cqw, 19px) * var(--font-scale)); }
-.app .mode-page .standby-info .stat-label { font-size: calc(clamp(15px, 4.8cqw, 20px) * var(--font-scale)); }
+.app .mode-page .mode-card .stat-label { font-size: max(12px, calc(clamp(14px, min(6cqw, 9cqh), 20px) * var(--font-scale))); }
+.app .mode-page .stat-detail { font-size: max(12px, calc(clamp(14px, min(6.5cqw, 9cqh), 22px) * var(--font-scale))); font-weight: 600; color: #e6dbe1; }
+.app .mode-page .limit-text > span { font-size: max(12px, calc(clamp(14px, 4cqw, 20px) * var(--font-scale))); }
+.app .mode-page .limit-text small { font-size: max(12px, calc(clamp(13px, 3.4cqw, 17px) * var(--font-scale))); color: #cfc4ca; }
+.app .mode-page .standby-line { font-size: max(12px, calc(clamp(14px, 4.4cqw, 19px) * var(--font-scale))); }
+.app .mode-page .standby-info .stat-label { font-size: max(12px, calc(clamp(15px, 4.8cqw, 20px) * var(--font-scale))); }
 
 /* Error boundaries (ErrorBoundary.tsx): one widget, card or dialog shows a calm notice instead of emptying the page. */
-.widget-error { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; height: 100%; min-height: 0; padding: 10px; text-align: center; color: var(--muted); font-size: calc(13px * var(--font-scale)); }
+.widget-error { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; height: 100%; min-height: 0; padding: 10px; text-align: center; color: var(--muted); font-size: max(12px, calc(13px * var(--font-scale))); }
 .widget-error > svg { color: var(--accent); flex: none; }
 .root-error { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center; background: #0b0f17; color: #f3f5fa; }
 .root-error h1 { margin: 0; font-size: 22px; }

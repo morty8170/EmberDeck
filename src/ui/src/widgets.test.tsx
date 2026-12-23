@@ -24,6 +24,7 @@ vi.mock("./DeckContext", () => {
   };
 });
 
+import { partsLoading } from "./lazyPart";
 import { defaultProfile, newWidget } from "./profile";
 import { setTransport, webviewTransport } from "./transport";
 import { MediaWidget, WidgetContent } from "./widgets";
@@ -83,6 +84,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  vi.restoreAllMocks();
 });
 // StrictMode as in the dev build: effects run, clean up and run again, so a missing clean-up shows up here.
 async function render(node: ReactNode) {
@@ -99,7 +101,8 @@ describe("weather widget", () => {
     const run = vi.fn(async () => undefined);
     setDeck({ run });
     await render(<WidgetContent widget={widget("weather")} />);
-    expect(text()).toContain("Dein Wetter, dein Standort");
+    expect(text()).toContain("Wetter nicht eingerichtet");
+    expect(text()).toContain("Wetterstandort wählen");
     expect(run).not.toHaveBeenCalled();
   });
 
@@ -119,7 +122,11 @@ describe("weather widget", () => {
   it("shows the forecast with its source once data arrives", async () => {
     const run = vi.fn(async () => weather());
     setDeck({ profile: enabled(), run });
+    // The card writes what fits its size, so it needs one: happy-dom has no layout. It loads with the first weather.
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(490);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(270);
     await render(<WidgetContent widget={widget("weather")} />);
+    await act(async () => { await partsLoading(); });
     expect(run).toHaveBeenCalledWith("weather.read", expect.objectContaining({ enabled: true, latitude: 52.5 }), { quiet: true });
     expect(text()).toContain("6°");
     expect(text()).toContain("Open-Meteo · CC BY 4.0");
@@ -174,7 +181,7 @@ describe("media widget", () => {
   });
 
   it("offers the weather side only at the PC, never on a phone, tablet or in the preview", async () => {
-    // Finding B-7: the button changes the profile; a device shows the dashboard and never edits it.
+    // The button changes the profile; a device shows the dashboard and never edits it.
     const widget = newWidget("media");
     setDeck({ snapshot: { ...emptySnapshot(), media: { available: false } } as Snapshot });
     await render(<MediaWidget widget={widget} />);
@@ -183,6 +190,8 @@ describe("media widget", () => {
       setTransport(webviewTransport(), role);
       try {
         await render(<MediaWidget widget={{ ...widget }} />);
+        // (A device loads its own card for it the first time nothing plays.)
+        for (let loads = partsLoading(); loads; loads = partsLoading()) await act(async () => { await loads; });
         expect(text()).toContain("Keine Wiedergabe");
         expect(text()).not.toContain("Wetter");
         expect(container.querySelector(".media-weather-on")).toBeNull();
@@ -241,7 +250,8 @@ describe("picture frame", () => {
     try {
       setDeck({ run: async () => undefined });
       await render(<WidgetContent widget={widget("photos")} />);
-      expect(text()).toContain("Am PC einrichten.");
+      // (The card of a device is a part of its own, loaded where one shows it.)
+      await vi.waitFor(async () => { await act(async () => { await Promise.resolve(); }); expect(text()).toContain("Am PC einrichten."); });
       expect([...container.querySelectorAll("button")].map((b) => b.textContent)).not.toContain("Ordner wählen");
     } finally { setTransport(webviewTransport(), "panel"); }
   });
@@ -274,6 +284,17 @@ describe("news widget", () => {
     const opened = vi.fn();
     vi.stubGlobal("open", opened);
     setTransport(webviewTransport(), "remote");
+    // The list on the card counts what fits.
+    const sizes = [vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(320), vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(200)];
+    /** Taps the headline and, in its details, the way to the article. */
+    const follow = async () => {
+      // (The list is a part of its own, loaded where a card shows it.)
+      await vi.waitFor(async () => { await act(async () => { await Promise.resolve(); }); expect(container.querySelector(".fit-cell")).not.toBeNull(); });
+      const headline = [...container.querySelectorAll<HTMLButtonElement>(".fit-cell")].find((b) => b.textContent?.includes("Schlagzeile"))!;
+      await act(async () => { headline.click(); });
+      const article = [...document.querySelectorAll<HTMLButtonElement>(".widget-sheet button")].find((b) => b.textContent === "Im Browser öffnen")!;
+      await act(async () => { article.click(); });
+    };
     try {
       setDeck({ run });
       await render(<WidgetContent widget={widget("news")} />);
@@ -284,12 +305,11 @@ describe("news widget", () => {
       // An imported home network feed: nothing to allow on the phone.
       await render(<WidgetContent widget={widget("news", { newsFeeds: [{ id: "f2", url: "http://router.local/status", confirm: true }] })} />);
       expect([...container.querySelectorAll("button")].some((b) => b.textContent?.includes("Abrufen erlauben"))).toBe(false);
-      // Feeds there: no "+" in the bar; a headline opens in the phone's browser.
+      // Feeds there: no "+" in the bar; a headline's article opens in the phone's browser.
       await render(<WidgetContent widget={widget("news", { newsFeeds: [{ id: "f1", url: "https://example.com/feed.xml" }] })} />);
       await act(async () => { await Promise.resolve(); });
       expect(container.querySelector('button[aria-label="Feed hinzufügen"]')).toBeNull();
-      const headline = [...container.querySelectorAll<HTMLButtonElement>(".news-item")].find((b) => b.textContent?.includes("Schlagzeile"))!;
-      await act(async () => { headline.click(); });
+      await follow();
       expect(opened).toHaveBeenCalledWith("https://example.com/a", "_blank", "noopener,noreferrer");
       expect(run).not.toHaveBeenCalledWith("shortcut.run", expect.anything());
       // The preview opens nothing at all.
@@ -297,11 +317,11 @@ describe("news widget", () => {
       opened.mockClear();
       await render(<WidgetContent widget={widget("news", { newsFeeds: [{ id: "f1", url: "https://example.com/feed.xml" }] })} />);
       await act(async () => { await Promise.resolve(); });
-      const again = [...container.querySelectorAll<HTMLButtonElement>(".news-item")].find((b) => b.textContent?.includes("Schlagzeile"));
-      if (again) await act(async () => { again.click(); });
+      await follow();
       expect(opened).not.toHaveBeenCalled();
       expect(run).not.toHaveBeenCalledWith("shortcut.run", expect.anything());
     } finally {
+      for (const size of sizes) size.mockRestore();
       setTransport(webviewTransport(), "panel");
       vi.unstubAllGlobals();
     }

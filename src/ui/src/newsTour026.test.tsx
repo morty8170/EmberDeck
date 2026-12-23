@@ -92,7 +92,8 @@ describe("tour of what's new in 0.26", () => {
         await act(async () => { root.render(<App />); });
         await later(0);
         // What's new waits for the release notes, which load when it may be offered (onboarding/releaseNotes.ts).
-        await act(async () => { await partsLoading(); });
+        // The spotlight itself can be a second lazy load after its release notes.
+        for (let loads = partsLoading(); loads; loads = partsLoading()) await act(async () => { await loads; });
         const card = document.querySelector(".hint-card")!;
         expect(card.getAttribute("aria-label")).toBe(t("Neu in Version {version}", { version: "0.26.0" }));
         await press(card, t("Neuheiten zeigen"));

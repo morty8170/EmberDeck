@@ -1,0 +1,13 @@
+/* fixed-colors */
+/* Keep the full gesture explanation on the accessible name and tooltip. */
+:root:is([data-ultra=classic],[data-ultra=glass]) {
+  & .hint-chip-pill {
+    padding: 5px 7px;
+    background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+    border-color: color-mix(in srgb,var(--accent) 32%, transparent);
+    gap: 4px;
+  }
+}
+:root[data-ultra=classic] .app[data-style=ember][data-scheme=dark]:not([data-card-color])[data-cards=glass] [data-widget-kind=clock] .widget:not([data-card]) {
+  background: linear-gradient(180deg, #1a142244 10%, #1a1422a8 50%, #1a142288 69%, #1a142222), url("../design/dusk.svg") center/cover;
+}

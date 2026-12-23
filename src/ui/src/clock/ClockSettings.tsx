@@ -5,6 +5,7 @@ import { useMemo, useState, type CSSProperties } from "react";
 import { Plus, Type, X } from "lucide-react";
 import { useDeckActions, useProfile } from "../DeckContext";
 import { ChoiceChips, Toggle } from "../dialogs/controls";
+import { nameWidth } from "../evenRow";
 import { FontPicker } from "../FontPicker";
 import { useRadioGroup } from "../radioGroup";
 import { language, t } from "../i18n";
@@ -33,7 +34,7 @@ export function TimeZonePicker({ value, onChange, label, adding = false }: { val
       <strong>{value ? value.replace(/_/g, " ") : t("Wie dieser PC")}</strong>
       {value && <button className="text-button" onClick={() => onChange(undefined)}>{t("Zurücksetzen")}</button>}
     </div>}
-    <input type="search" value={query} placeholder={t("Stadt oder Region suchen, z. B. Tokyo")} aria-label={adding ? t("Ort suchen") : t("Zeitzone suchen")} onChange={(e) => setQuery(e.target.value)} />
+    <input type="search" value={query} placeholder={t("Stadt suchen, z. B. Tokyo")} aria-label={adding ? t("Ort suchen") : t("Zeitzone suchen")} onChange={(e) => setQuery(e.target.value)} />
     {matches.length > 0 && <div className="zone-list">{matches.map((z) => <button key={z} className={z === value ? "active" : ""} onClick={() => { onChange(z); setQuery(""); }}>
       {adding && <Plus size={16} aria-hidden="true" />}{z.replace(/_/g, " ")}</button>)}</div>}
   </div>;
@@ -48,7 +49,9 @@ export function ClockDesignGrid({ config, onChoose, label = t("Design"), compact
   const time = useMemo(sampleTime, []);
   return <div className="field">
     <span className="field-label">{label}</span>
-    <div className={`clock-design-grid${compact ? " compact" : ""}`} role="radiogroup" aria-label={label} onKeyDown={radios.onKeyDown}>
+    {/* --tile: room for the longest name in this language, in em. */}
+    <div className={`clock-design-grid${compact ? " compact" : ""}`} role="radiogroup" aria-label={label} onKeyDown={radios.onKeyDown}
+      style={{ "--tile": Math.max(...clockDesigns.map((d) => nameWidth(t(d.label), 1))).toFixed(2) } as CSSProperties}>
       {clockDesigns.map((d, index) => {
         const chosen = d.id === design;
         return <button key={d.id} role="radio" aria-checked={chosen} aria-label={t(d.label)} tabIndex={radios.tabIndex(index)} className={`clock-design-tile${chosen ? " active" : ""}`}

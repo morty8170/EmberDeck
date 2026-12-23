@@ -2,8 +2,8 @@
 // stummzuschalten." – the first time a direct control is there, then never again on this device. A hint never covers the
 // content or the controls it explains: there is no overlay. The widget asks useOnceHint(id) whether it is due and puts
 // the in-flow HintChip into a slot it already has – normally its head line's subline or count, which the chip replaces
-// while it is shown. The chip itself is the way to close it (a button, at least 44 px high through the head line, the
-// full sentence as its name and tooltip; its visible text may end with "…").
+// while it is shown. The chip itself is the way to close it (a button, at least 44 px high through the head line, its
+// visible words and the full sentence as its name, the sentence as its tooltip; the visible text may end with "…").
 //
 // - Only on a phone or tablet (role "remote"). Never on the PC's panel (its controls are the normal ones) and never in
 //   the device centre's preview (a picture of the device; it may not write the panel's storage, localWrites.ts).
@@ -56,14 +56,15 @@ export function useOnceHint(id: string, enabled = true): { visible: boolean; dis
   return { visible: enabled && hostRole() === "remote" && !hintSeen(id), dismiss };
 }
 
-/** The hint in the widget's own slot: a button that closes it, the whole sentence as its name. It is its own control
+/** The hint in the widget's own slot: a button that closes it, named by its short words and the whole sentence (the
+ * visible text must be part of the name, or voice control does not find it). It is its own control
  * also inside a gesture surface (a title line that is a tap or long-press surface): its press, hold and tap end at the
  * chip and never tap or hold the surface around it. */
-export function HintChip({ text, onDismiss }: { text: string; onDismiss: () => void }) {
+export function HintChip({ text, short = text, onDismiss }: { text: string; short?: string; onDismiss: () => void }) {
   const own = (event: SyntheticEvent) => event.stopPropagation();
-  return <button type="button" className="hint-chip" aria-label={text} title={text}
+  return <button type="button" className="hint-chip" aria-label={text.includes(short) ? text : `${short}. ${text}`} title={text}
     onClick={(event) => { event.stopPropagation(); onDismiss(); }} onPointerDown={own}
     onContextMenu={(event) => { event.stopPropagation(); event.preventDefault(); }}>
-    <span className="hint-chip-pill"><Info size={14} aria-hidden="true" /><span className="hint-chip-text">{text}</span></span>
+    <span className="hint-chip-pill"><Info size={14} aria-hidden="true" /><span className="hint-chip-text">{short}</span></span>
   </button>;
 }

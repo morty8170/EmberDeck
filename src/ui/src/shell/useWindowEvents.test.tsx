@@ -3,7 +3,7 @@
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { backgroundPreviewEvent, type BackgroundPreview } from "../dialogs";
-import { openGuideEvent } from "../GuidePage";
+import { openGuideEvent } from "../guidePages";
 import { openSettingsEvent } from "../IntegrationGuide";
 import { cleanup, render } from "../test/dom";
 import { particlePreviewEvent } from "../ThemeSettings";

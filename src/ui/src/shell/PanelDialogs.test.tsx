@@ -6,6 +6,7 @@ vi.mock("../DeckContext", async (original) => ({ ...(await original<object>()), 
 // The settings measure their glass and step their decoration with real browser features happy-dom lacks.
 vi.mock("../decorThrottle", () => ({ startDecorThrottle: () => ({ setPaused: () => undefined, stop: () => undefined }) }));
 
+import { defaultProfile } from "../profile";
 import { fakeDeck } from "../test/fakeDeck";
 import { allByRole, cleanup, click, getByRole, render } from "../test/dom";
 import type { Mode } from "../types";
@@ -45,6 +46,18 @@ describe("PanelDialogs", () => {
     }
   });
 
+  it("shows behind a shortcuts card's “Alle” only that card's group, and names it", async () => {
+    const profile = defaultProfile();
+    profile.shortcuts = [{ id: "a", label: "Testprogramm", type: "app", target: "C:\\Demo\\tool.exe", group: "Arbeit" }, { id: "b", label: "Testspiel", type: "url", target: "https://example.com/play", group: "Spiele" }];
+    fakeDeck.reset({ profile });
+    await render(<PanelDialogs {...routes({ panel: "shortcuts", shortcutGroup: "Spiele" })} />);
+    const dialog = getByRole("dialog", "Shortcuts: Spiele");
+    expect([...dialog.querySelectorAll(".shortcut-button")].map((b) => b.getAttribute("aria-label"))).toEqual(["Testspiel"]);
+    cleanup();
+    await render(<PanelDialogs {...routes({ panel: "shortcuts" })} />);
+    expect(getByRole("dialog", "Alle Shortcuts").querySelectorAll(".shortcut-button")).toHaveLength(2);
+  });
+
   it("switches the view from the view choice and closes", async () => {
     const props = routes({ panel: "views", mode: "media" });
     await render(<PanelDialogs {...props} />);
@@ -66,7 +79,7 @@ describe("PanelDialogs", () => {
     expect(fakeDeck.actions.run).toHaveBeenCalledWith("window.minimize");
     await click(getByRole("button", "EmberDeck beenden"));
     expect(props.onQuit).toHaveBeenCalled();
-    await click(getByRole("button", "Schließen", getByRole("dialog", "Dein EmberDeck")));
+    await click(getByRole("button", "Schließen", getByRole("dialog", "Themes")));
     expect(props.onPanel).toHaveBeenLastCalledWith(null);
     expect(props.onSettingsTab).toHaveBeenLastCalledWith("");
   });

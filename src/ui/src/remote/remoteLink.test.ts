@@ -264,7 +264,7 @@ describe("socket link", () => {
   });
 
   it("does not count the check after the lock screen as a failed attempt, and knows since when the link is away", async () => {
-    // Finding B-1: back in front, the transport checks the open link ("connecting"); a check that fails used to count as
+    // Back in front, the transport checks the open link ("connecting"); a check that fails used to count as
     // a failed attempt, so "PC schläft oder ist aus" came after every unlock.
     const listeners = new Set<() => void>();
     vi.stubGlobal("document", {
@@ -311,13 +311,15 @@ describe("socket link", () => {
     const link = createSocketLink(options);
     await flush();
     last().serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
-    last().serverSend({ t: "ready", tier: "view", scopes: "System", layout: null, appVersion: "9.9.9", appShipped: 3 });
+    last().serverSend({ t: "ready", tier: "view", scopes: "System", layout: null, appVersion: "9.9.9", appShipped: 3, appAutoUpdate: false });
     expect(link.get().appShipped).toBe(3);
+    expect(link.get().appAutoUpdate).toBe(false);
     last().serverClose(1006);
     vi.advanceTimersByTime(1000);
     last().serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
     last().serverSend({ t: "ready", tier: "view", scopes: "System", layout: null, appVersion: "9.9.9", appShipped: "3" });
     expect(link.get().appShipped).toBeNull();
+    expect(link.get().appAutoUpdate).toBeNull();
   });
 
   it("takes its stored name and own grants from ready, for the way to a refused right (R43)", async () => {

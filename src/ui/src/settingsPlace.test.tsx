@@ -48,12 +48,57 @@ const scroller = () => scrollerOf(document.querySelector<HTMLElement>(".settings
 async function scrollTo(top: number) {
   await act(async () => { scroller().scrollTop = top; scroller().dispatchEvent(new Event("scroll")); });
 }
-const currentSection = () => document.querySelector('[aria-current="page"]')?.getAttribute("data-tour");
+const currentSection = () => document.querySelector('[data-tour][aria-current="page"]')?.getAttribute("data-tour");
 
 describe("settings reopen where they were left", () => {
+  it("resumes through five minutes after close, then returns to the start unless opened by a link", async () => {
+    const clock = vi.spyOn(performance, "now");
+    try {
+      let now = 1000; // whole milliseconds, so exactly five minutes are exactly five minutes
+      clock.mockImplementation(() => now);
+      await open("notifications");
+      await scrollTo(240);
+      now += 360_000;
+      await close();
+      now += 300_000;
+      await open();
+      expect(currentSection()).toBe("settings-tab-notifications");
+      expect(scroller().scrollTop).toBe(240);
+      await close();
+      now += 300_001;
+      await open();
+      expect(currentSection()).toBe("settings-tab-themes");
+      expect(scroller().scrollTop).toBe(0);
+      await close();
+      now += 300_001;
+      await open("notifications");
+      expect(currentSection()).toBe("settings-tab-notifications");
+    } finally { clock.mockRestore(); }
+  });
+
+  it("does not follow the PC's time: set back or forward, the five minutes stay five minutes", async () => {
+    const real = Date.now();
+    const wall = vi.spyOn(Date, "now"), clock = vi.spyOn(performance, "now");
+    try {
+      let now = 10_000;
+      clock.mockImplementation(() => now);
+      for (const [shift, away, section] of [[-3_600_000, 300_001, "themes"], [3_600_000, 60_000, "notifications"]] as const) {
+        wall.mockImplementation(() => real);
+        await open("notifications");
+        await close();
+        wall.mockImplementation(() => real + shift);
+        now += away;
+        await open();
+        expect(currentSection(), String(shift)).toBe("settings-tab-" + section);
+        await close();
+      }
+    } finally { wall.mockRestore(); clock.mockRestore(); }
+  });
+
   it("shows the same section at the same scroll position after closing and opening again", async () => {
     await open();
     expect(currentSection()).toBe("settings-tab-themes");
+    await click(getByRole("button", "Verbindungen"));
     await click(document.querySelector('nav [data-tour="settings-tab-notifications"]')!);
     await scrollTo(240);
     expect(rememberedSettingsPlace()).toEqual({ tab: "notifications", top: 240 });

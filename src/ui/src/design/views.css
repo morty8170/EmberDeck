@@ -1,0 +1,321 @@
+/* fixed-colors */
+/* Fixed pages of the panel. The person's theme and chosen modules stay as they are. */
+:root[data-ultra] .app:not([data-role=device]) {
+ & .gaming-page {
+    grid-template-rows:minmax(0,1.28fr) minmax(0,.84fr) minmax(0,1.23fr);
+    --game-inset:clamp(10px,1.25vw,24px);
+ }
+ /* The art is the head's own card, the values reach a little into it; everything below stands on the theme's background
+    like the cards of Start (it used to fade into the page's colour, which left grey remains between light tiles). */
+ & .gaming-page .gaming-art,& .gaming-page .gaming-shade {grid-area:1/1/2/2;bottom:-34px;border-radius:var(--card-radius)}
+ & .gaming-page .gaming-art {background-position:66% 34%}
+ & .gaming-page:not(:has(.gaming-stats)) :is(.gaming-art,.gaming-shade) {bottom:0}
+ & .gaming-page .gaming-shade {
+   background:linear-gradient(180deg,transparent 45%,#0b0b1766 100%),
+              linear-gradient(94deg,#0b0b17ed 0%,#0a0b1466 48%,transparent 80%)
+ }
+ & .gaming-page .gaming-head {display:grid;grid-template-columns:max-content minmax(0,1fr);
+   padding:6px clamp(16px,2.4vw,48px);align-content:center;justify-items:start;gap:clamp(7px,1.7vh,21px) 12px}
+ & .gaming-page .gaming-title{grid-column:1/-1;width:100%;max-width:85%;gap:3px}
+ /* 1.32: the letters below the line (g, y, p) stay whole although the title cuts what is too long. */
+ & .gaming-page .gaming-title h1{max-width:100%;font-size:max(13px,calc(clamp(26px,min(5.2vw,7.5vh),88px) * var(--card-text)));line-height:1.32;margin-block:-.03em -.14em;font-weight:680;letter-spacing:-.034em;color:white;text-shadow:none;
+   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ & .gaming-page .gaming-kicker{display:flex;flex:none;align-items:center;font-size:max(13px,calc(clamp(14px,1.35vw,22px) * var(--card-text)));font-weight:520;color:#fff3ef;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ & .gaming-page .gaming-head>button {display:flex;align-items:center;justify-content:center;flex:none;height:clamp(46px,7vh,70px);min-height:44px;border-radius:var(--ed-inset);
+   font-size:max(13px,calc(clamp(16px,2.5vh,23px) * var(--card-text)));padding:4px clamp(15px,1.6vw,32px);font-weight:620;gap:9px;box-shadow:none}
+ & .gaming-page .gaming-head>button svg {width:1.12em;height:1.12em}
+ & .gaming-page .gaming-play {background:var(--accent);color:var(--accent-ink);border:none}
+ & .gaming-page .gaming-head .gaming-library-button{background:#17151bcf;color:white;border:1px solid #ffffff47}
+ & .gaming-page .gaming-stats {margin-inline:var(--game-inset);padding:0;gap:0;overflow:hidden;border-radius:var(--card-radius);border:none;box-shadow:none;background:color-mix(in srgb,var(--u-base),var(--u-ink) 3%)}
+ & .gaming-page .gaming-stats .widget.stat-card {border:0;backdrop-filter:none!important;background:transparent!important;box-shadow:none!important;border-radius:0}
+ & .gaming-page .gaming-stats .widget.stat-card+.widget.stat-card {border-left:1px solid var(--u-edge)!important}
+ & .gaming-page .gaming-stats .stat-card::before,& .gaming-page .gaming-stats .stat-card::after,
+ & .gaming-page .gaming-stats .widget.stat-card>.surface-decor {display:none}
+ & .gaming-page .stat-card .mode-card-body {justify-content:center;gap:clamp(2px,4cqh,10px);padding:clamp(6px,6cqh,16px) clamp(10px,8cqw,26px)}
+ /* Larger letters grow only as far as the card's height holds label, value and the line below it. */
+ & .gaming-page .gaming-stats .stat-label {color:var(--u-ink);font-size:max(13px,min(15cqh,calc(clamp(14px,min(9cqw,14cqh),23px) * var(--card-text))));font-weight:650}
+ & .gaming-page .stat-card .stat-value {margin-top:0;font-size:max(13px,min(37cqh,calc(clamp(25px,min(25cqw,37cqh),82px) * var(--card-text))));letter-spacing:-.035em;font-weight:600}
+ & .gaming-page .stat-card .stat-value.none {font-weight:440;letter-spacing:-.025em;color:var(--muted)}
+ & .gaming-page .stat-card .stat-detail{display:block;font-variant-numeric:tabular-nums;font-size:max(12px,min(13cqh,8.6cqw,calc(clamp(13px,min(8cqw,12cqh),21px) * var(--card-text))));color:var(--u-dim);font-weight:520}
+ & .gaming-page .gaming-stats .net-graph {height:32%;opacity:.48}
+ & .gaming-page .gaming-bottom {padding:0 var(--game-inset) var(--game-inset)}
+ & .gaming-page .gaming-bottom:has(> :only-child) {grid-template-columns:1fr}
+ /* One look for all three (two are single-switch tiles with their own rules elsewhere), in the tone of Start's tiles. */
+ & .gaming-page .gaming-quick .tile-card .deck-tile.deck-tile.deck-tile {background:var(--u-tile,var(--u-well));border:none}
+ & .gaming-page .gaming-quick .tile-card .deck-tile.deck-tile.deck-tile.on {background:color-mix(in srgb,var(--accent) 24%,transparent)}
+ & .gaming-page .gaming-quick .tile-card .deck-tile.deck-tile.deck-tile .deck-tile-inner{width:100%;height:100%;justify-content:center;gap:clamp(6px,5cqh,20px)}
+ & .gaming-page .gaming-quick .tile-card .deck-tile.deck-tile.deck-tile .deck-tile-icon svg {height:clamp(28px,min(32cqw,26cqh),75px);width:auto}
+ & .gaming-page .gaming-quick .tile-card .deck-tile.deck-tile.deck-tile .deck-tile-text strong {font-size:max(13px,calc(clamp(15px,min(11cqw,13cqh),28px) * var(--card-text)))}
+ & .gaming-page .gaming-quick .tile-card .deck-tile.deck-tile.deck-tile .deck-tile-text small {font-size:max(12px,calc(clamp(13px,min(9cqw,11cqh),22px) * var(--card-text)))}
+ & .gaming-page .gaming-library .mode-card-body {padding:9px}
+ /* Fit the strip to the art. Reserve two lines for every title and keep portraits whole. */
+ & .gaming-page .gaming-library-list {container-type:size;gap:12px;padding:0;align-items:stretch;scroll-snap-type:x proximity;scroll-padding-inline:6px}
+ & .gaming-page .gaming-library-list button {
+   --cover-h:max(52px,calc(100cqh - 2.4em - 8px));
+   position:relative;display:grid;grid-template-rows:minmax(0,1fr) 2.4em;gap:6px;min-width:0;scroll-snap-align:start;
+   aspect-ratio:auto;flex:0 0 max(82px,calc(var(--cover-h) * 2 / 3));background:none;box-shadow:none;
+   border-radius:12px;padding:0;font-size:clamp(14px,calc(14px * var(--font-scale)),19px);
+ }
+ & .gaming-page .gaming-library-list button:has([data-format=square]) {flex-basis:var(--cover-h)}
+ & .gaming-page .gaming-library-list button:has([data-format=wide]) {flex-basis:min(56cqw,calc(1.95 * var(--cover-h)))}
+ & .gaming-page .gaming-library-list button .game-cover {grid-row:1;position:relative;inset:auto;display:grid;aspect-ratio:auto;
+   padding:0;border-radius:calc(var(--ed-inset) - 2px);box-shadow:none;min-height:0;overflow:hidden;background:var(--u-well);place-items:center}
+ & .gaming-page .gaming-library-list button > span:not(.game-cover) {grid-row:2;display:-webkit-box;position:static;background:none;
+   color:var(--u-ink);padding:0;letter-spacing:-.012em;font-size:inherit;font-weight:580;line-height:1.2;white-space:normal;
+   -webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+ & .gaming-page .gaming-library-list .game-cover img {position:absolute;inset:0;margin:auto;object-fit:cover}
+ & .gaming-page .gaming-library-list button .game-cover.is-icon img {width:min(72%,88px);height:min(72%,88px);object-fit:contain}
+ & .gaming-page .gaming-library-list .game-cover.is-icon {background:color-mix(in srgb,var(--accent) 12%,var(--u-well))}
+ & .gaming-page .gaming-library-list button:focus-visible {outline-offset:-3px}
+ & .gaming-page .gaming-friends .mode-card-body {padding:clamp(10px,6cqw,19px)}
+ & .gaming-page:has(.gaming-bottom:empty) {grid-template-rows:minmax(0,1.5fr) minmax(0,1fr)}
+ & .gaming-page .gaming-bottom:empty {display:none}
+ & .gaming-page:not(:has(.gaming-stats)){grid-template-rows:1.5fr 1fr}
+ & .gaming-page:not(:has(.gaming-stats)):has(.gaming-bottom:empty){grid-template-rows:1fr}
+ @container deck-widget (height < 91px) {
+   & .gaming-page .stat-card .stat-detail {display:none}
+   & .gaming-page .stat-card .mode-card-body {gap:3px}
+ }
+ @container tile (height < 105px) and (width >= 145px) {
+   & .gaming-page .gaming-quick .tile-card .deck-tile.deck-tile.deck-tile .deck-tile-inner {flex-direction:row}
+ }
+ @media (hover:hover){
+   & .gaming-page .gaming-head button:hover {filter:brightness(1.12)}
+   & .dialog.r2-games .library-row :is(.icon-button,.library-start):not(.static):hover {background:var(--u-edge)}
+ }
+ /* The game library. */
+ & .dialog.r2-games {width:min(1210px,calc(100vw - 22px));max-height:calc(100dvh - 20px)}
+ & .dialog.r2-games .dialog-content {display:grid;grid-template-columns:minmax(0,1fr) minmax(210px,32%);gap:14px;align-content:start}
+ & .r2-games .dialog-content > * {grid-column:1/-1;margin:0}
+ & .dialog.r2-games .settings-strip {grid-column:1;align-items:center;overflow:visible;--even-gap:4px;--even-text:clamp(14px,calc(14px * var(--font-scale)),20px)}
+ & .dialog.r2-games .settings-strip button {min-width:0;white-space:normal;padding:5px 10px;font-size:clamp(14px,calc(14px * var(--font-scale)),20px)}
+ & .dialog.r2-games .settings-strip button.active {background:var(--accent);border-color:transparent;color:var(--accent-ink)}
+ & .dialog.r2-games .library-search {grid-column:2;align-self:center;display:flex;min-width:0}
+ & .dialog.r2-games .library-search input {width:100%;margin:0;min-height:46px;height:46px}
+ & .dialog.r2-games .library-tools {display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1fr) minmax(180px,1fr);align-items:end;gap:12px;
+   padding-bottom:12px;border-bottom:1px solid var(--u-edge)}
+ & .dialog.r2-games .library-tools > label:not(.toggle-row) {display:grid;gap:4px;min-width:0;font-size:max(13px,calc(13px * var(--font-scale)));color:var(--muted)}
+ & .dialog.r2-games .library-tools select {min-width:0;min-height:44px;width:100%;padding-block:5px;font-size:max(15px,calc(15px * var(--font-scale)));color:var(--u-ink);background-color:var(--u-well);border-color:var(--u-edge);border-radius:11px}
+ & .dialog.r2-games .library-tools .toggle-row {margin:0;min-height:44px;padding:0;gap:8px;line-height:1.25}
+ & .dialog.r2-games .library-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:8px 14px}
+ & .dialog.r2-games .library-row {border-radius:var(--ed-inset);background:var(--ed-field);padding:5px 7px;gap:3px;align-items:center;min-width:0}
+ & .dialog.r2-games .library-start {gap:14px;min-width:0;border:none;padding:7px 10px;min-height:54px}
+ & .dialog.r2-games .library-row .library-start {background:transparent}
+ & .dialog.r2-games .library-row .game-cover {width:52px;height:52px;border-radius:9px;box-shadow:none}
+ & .dialog.r2-games .library-row .icon-button {width:46px;height:46px;min-width:46px;min-height:44px;border-radius:50%;background:transparent;border:none}
+ & .dialog.r2-games .library-row .icon-button.active {background:var(--ed-soft);color:var(--accent)}
+ & .dialog.r2-games .library-row .library-start strong {font-size:clamp(15px,calc(15px * var(--font-scale)),20px);font-weight:600}
+ @media(max-width:740px) {
+   & .dialog.r2-games .dialog-content {grid-template-columns:minmax(0,1fr)}
+   & .dialog.r2-games .library-search {grid-column:1}
+   & .dialog.r2-games .library-tools {grid-template-columns:repeat(2,minmax(0,1fr))}
+   & .dialog.r2-games .library-tools .toggle-row {grid-column:1/-1}
+ }
+ @media(max-height:600px){
+   & .dialog.r2-games .dialog-content {gap:8px;padding:10px 14px}
+   & .dialog.r2-games .library-tools {padding-bottom:8px}
+   & .dialog.r2-games .settings-strip {--even-text:clamp(14px,calc(13px * var(--font-scale)),17px);--even-pad:17px}
+    & .dialog.r2-games .settings-strip button {font-size:clamp(14px,calc(13px * var(--font-scale)),17px);min-height:44px;padding-inline:8px}
+ }
+ & .np-page .np-hero{box-shadow:none;background:#191723}
+ & .np-page .np-hero .np-title{letter-spacing:-.033em;font-weight:675}
+ & .np-page .np-cover{box-shadow:0 6px 24px #10091b42}
+ & .np-page .np-info .np-artist span{color:#ffffffbc}
+ & .np-page .np-timeline{color:#fffef0ed;letter-spacing:.01em;font-weight:550}
+ & :is(.np-page,.mi-player) .np-timeline .time-toggle {width:max-content;min-width:46px;padding:0 3px;text-align:right}
+ & .np-page .np-strip {background:var(--u-base);border:0}
+ & .np-page .np-strip.glass-surface {background:var(--u-panel);box-shadow:var(--u-shadow);backdrop-filter:var(--u-blur)}
+ & .np-page .np-strip-label {color:var(--u-dim);font-weight:600}
+ & .np-page .np-strip-list :is(button,.audio-devices>button) {color:var(--u-ink);border:1px solid transparent;background:var(--ed-rail);border-radius:var(--ed-inset)}
+ & .np-page .np-strip-list :is(button.running,.audio-devices>button.active) {border-color:color-mix(in srgb,var(--accent) 56%,transparent);background:var(--ed-soft)}
+ & .np-page .np-strip-list button small {color:var(--u-dim)}
+ & .np-page .np-spectrum {opacity:.55;height:min(17%,118px)}
+ & .np-page .np-corner button {background:#15101b80;color:#fff;box-shadow:0 0 0 1px #fff3;border:none}
+ & .development-page .agent-card .agent-card-icon {background:var(--ed-soft);color:var(--accent);border-radius:var(--ed-inset)}
+ /* Gauge text belongs to the available limits row, not to the full height of the card.
+    Reserve space for the reset forecast and a separate timestamp on stale readings. */
+ & .development-page .agent-card-limits {
+   container:agent-limits / size;grid-template-rows:minmax(0,1fr);row-gap:2px;
+ }
+ & .development-page .agent-card-limits.stale {grid-template-rows:minmax(0,1fr) auto}
+ & .agent-card-limits > .limit-gauge:only-of-type,
+ & :is(.development-limits,.info-detail-limits) > .limit-block:only-of-type {grid-column:1/-1}
+ & .development-page .agent-limit-info {
+   grid-column:1/-1;display:flex;flex-direction:column;justify-content:center;align-items:center;
+   gap:clamp(4px,6cqh,12px);text-align:center;line-height:1.25;color:var(--u-dim);font-size:max(12px,calc(clamp(13px,4cqw,17px) * var(--card-text)));
+ }
+ & .development-page .agent-limit-info .secondary-button {display:inline-flex;align-items:center;gap:6px;min-height:44px}
+ & .development-page .agent-card-limits .limits-age {position:static;grid-column:1/-1;text-align:end;font-size:max(12px,calc(13px * var(--card-text)))}
+ & .development-page .agent-card-limits .limit-gauge {
+   --ring:clamp(35px,min(22cqw,calc(100cqh - 83px)),110px);justify-content:center;gap:5px;
+ }
+ & .development-page .agent-card-limits.stale .limit-gauge {--ring:clamp(35px,min(22cqw,calc(100cqh - 103px)),100px)}
+ & .development-page .agent-card-limits .limit-text {line-height:1.18}
+ & .development-page .agent-card-limits .limit-text > span {font-size:clamp(14px,min(4.5cqw,calc(16px * var(--font-scale))),21px)}
+ & .development-page .agent-card-limits .limit-text small {
+   font-size:clamp(12px,min(3.9cqw,calc(14px * var(--font-scale))),18px);overflow:visible;white-space:normal;
+ }
+ @container agent-limits (width >= 380px) and (height < 167px) {
+   & .development-page .agent-card-limits .limit-gauge,
+   & .development-page .agent-card-limits.stale .limit-gauge {
+     --ring:clamp(44px,min(13cqw,55cqh),82px);flex-direction:row;gap:clamp(6px,2cqw,14px);
+   }
+   & .development-page .agent-card-limits .limit-text {align-items:start;text-align:start}
+   & .development-page .agent-card-limits .limit-text small {font-size:clamp(12px,min(3.25cqw,calc(14px * var(--font-scale))),18px)}
+ }
+ @container agent-limits (width < 380px) and (height < 125px) {
+   & .development-page .agent-card-limits .limit-gauge,
+   & .development-page .agent-card-limits.stale .limit-gauge {--ring:clamp(32px,34cqh,42px);gap:2px}
+   & .development-page .agent-card-limits .limit-text small {font-size:max(12px,calc(12px * var(--card-text)))}
+ }
+ /* A low card gives its lines the height it has; the task keeps one whole line. */
+ @container deck-widget (height < 190px) {
+   & .development-page .agent-card .mode-card-body {padding-block:min(6cqh,10px);gap:min(3cqh,8px)}
+   & .development-page .agent-card-head strong {font-size:max(13px,min(15cqh,calc(17px * var(--font-scale))));line-height:1.2}
+   & .development-page .agent-card-head small {font-size:max(12px,min(10cqh,calc(13px * var(--font-scale))));line-height:1.25}
+   & .development-page .agent-card-head .agent-card-icon {width:44px;height:44px}
+   & .development-page .agent-card-task {gap:2px}
+   & .development-page .agent-card-task .agent-badge {font-size:max(12px,min(10cqh,calc(12px * var(--font-scale))));line-height:1.25}
+   & .development-page .agent-card .agent-card-task h3 {font-size:max(13px,min(14cqh,calc(16px * var(--font-scale))));line-height:1.25;-webkit-line-clamp:1}
+ }
+ & .development-page .agent-card .agent-card-head button {background:var(--ed-rail);height:46px;width:46px;min-width:46px}
+ & .development-page .dev-session-list {gap:0;scroll-snap-type:y proximity}
+ & .development-page .dev-session-list button {background:none;border:0;border-bottom:1px solid var(--u-edge);border-radius:0;min-height:60px;scroll-snap-align:start;padding:7px 0}
+ & .development-page .dev-session-list .dev-agent {color:var(--u-ink);background:var(--ed-soft);border-radius:8px;font-size:max(13px,calc(14px * var(--card-text)))}
+ & .development-page .dev-session-list .dev-agent.codex {background:var(--ed-rail)}
+ & .development-page .dev-session-list strong {font-size:max(13px,calc(clamp(15px,1.25vw,22px) * var(--card-text)));font-weight:620}
+ & .development-page .dev-new {background:var(--accent);color:var(--accent-ink);border:0;border-radius:var(--ed-inset);min-height:46px}
+ & .discord-page .voice-grid {border:0;background:transparent}
+ & .discord-page .discord-page-actions button {background:var(--ed-rail);border:none;min-height:46px;border-radius:var(--ed-inset)}
+ & .discord-page .discord-quick-hint {font-size:max(13px,calc(clamp(14px,1.15vw,19px) * var(--card-text)));line-height:1.35}
+ & .standby-page .standby-info .standby-line {display:flex;min-width:0;align-items:center;gap:9px;font-size:max(13px,calc(clamp(14px,7.4cqw,20px) * var(--card-text)))}
+ & .mode-page .stat-label {color:var(--u-ink);letter-spacing:-.01em}
+ & .mode-page [role=region] button:focus-visible {outline-offset:-3px}
+ @media (min-width:900px) and (min-height:650px) and (orientation:landscape) {
+   & .gaming-page .gaming-bottom:has(.gaming-quick):has(.gaming-library){grid-template-columns:minmax(245px,24%) minmax(0,1fr)}
+   & .gaming-page .gaming-bottom:has(.gaming-quick):has(.gaming-library):has(.gaming-friends){grid-template-columns:minmax(240px,22%) minmax(0,1fr) minmax(230px,23%)}
+   & .gaming-page .gaming-bottom:has(.gaming-quick):has(.gaming-friends):not(:has(.gaming-library)){grid-template-columns:minmax(270px,.58fr) minmax(0,1fr)}
+   & .gaming-page .gaming-bottom:has(.gaming-library,.gaming-friends) .gaming-quick{grid-template-columns:1fr;grid-template-rows:repeat(3,minmax(0,1fr));gap:7px}
+   & .gaming-page .gaming-quick .tile-card:has(.deck-tile) {border-radius:var(--ed-inset)}
+ }
+ @container deck-widget (width >= 201px) and (height < 134px){
+   & .gaming-page .gaming-quick .tile-card .deck-tile.deck-tile.deck-tile .deck-tile-inner {display:flex;flex-direction:row;align-items:center;justify-content:start;padding:0 7cqw;gap:5cqw}
+   /* The three symbols in one line, the names from one edge with all the room there is. */
+   & .gaming-page .gaming-quick .tile-card .deck-tile.deck-tile.deck-tile .deck-tile-icon {flex:none;width:13cqw}
+   & .gaming-page .gaming-quick .tile-card .deck-tile.deck-tile.deck-tile .deck-tile-text {flex:1 1 0;width:auto;align-items:stretch;text-align:left;gap:1px}
+   & .gaming-page .gaming-quick .tile-card .deck-tile.deck-tile.deck-tile .deck-tile-text strong{font-size:max(13px,calc(clamp(15px,6.1cqw,22px) * var(--card-text)));line-height:1.16}
+   & .gaming-page .gaming-quick .tile-card .deck-tile.deck-tile.deck-tile .deck-tile-text small{font-size:max(12px,calc(clamp(13px,5.1cqw,20px) * var(--card-text)));line-height:1.18}
+   & .gaming-page .gaming-quick .tile-card .deck-tile.deck-tile.deck-tile .deck-tile-icon svg{height:clamp(22px,min(38cqh,13cqw),40px);width:auto}
+ }
+ @media (max-height:575px) and (orientation:landscape) {
+   & .gaming-page {grid-template-rows:minmax(0,1.23fr) minmax(0,.88fr) minmax(0,.79fr)}
+   & .gaming-page .gaming-head {gap:7px 9px;padding-block:4px}
+   & .gaming-page .gaming-title {max-width:65%;gap:3px}
+   & .gaming-page .gaming-title h1 {font-size:max(12px,calc(min(4vw,7vh) * var(--card-text)))}
+   & .gaming-page .gaming-head>button {height:45px;padding:6px 16px}
+   & .gaming-page .gaming-stats .stat-card .mode-card-body {padding:6px 10px;gap:3px}
+   & .gaming-page .stat-card .stat-detail{font-size:max(12px,calc(13px * var(--card-text)))}
+   & .gaming-page .stat-card .stat-value{font-size:max(13px,calc(min(34px,34cqh) * var(--card-text)))}
+   /* Only the two-column layout has a session row below the agents. */
+   @media (max-width:1100px) {
+     & .development-page {grid-template-rows:minmax(0,40%) minmax(0,1fr)}
+   }
+   & .development-page .dev-sessions .mode-card-body{display:grid;grid-template-columns:1fr auto;grid-template-rows:auto minmax(0,1fr);align-items:center;gap:4px 8px;padding:8px 14px}
+   & .development-page .dev-session-list{grid-row:2;grid-column:1/-1;height:100%}
+   & .development-page .dev-session-list button{min-height:51px}
+   & .development-page .dev-new {grid-column:2;grid-row:1;min-height:44px;padding-inline:16px}
+   & .discord-page .discord-side .discord-quick-card .mode-card-body {padding-block:10px;gap:6px}
+   & .discord-page .discord-page-actions {gap:6px}
+ }
+ /* Keep the actions side by side when the call status and audio tiles share
+    the sidebar. A channel list keeps its own scroll area above the buttons. */
+ @container deck-widget (width >= 340px) and (height < 206px) {
+   & .discord-page .discord-side .discord-quick-card.mode-card .mode-card-body {padding:5px 8px;gap:4px}
+   & .discord-page .discord-quick-card .discord-page-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+   & .discord-page .discord-quick-card .discord-page-actions button {min-width:0;min-height:44px;padding:4px;gap:5px;font-size:max(13px,calc(14px * var(--card-text)));white-space:normal;line-height:1.15}
+   & .discord-page .discord-quick-hint {font-size:max(13px,calc(14px * var(--card-text)));line-height:1.2}
+ }
+ /* A very flat friends card has room for a single row. Keep its icon and
+    reserve the full height of the existing scroll list for the friend. */
+ @container deck-widget (height < 96px) {
+   & .gaming-page .mode-card.gaming-friends .mode-card-body {flex-direction:row;align-items:center;padding:3px 8px;gap:8px}
+   & .gaming-page .gaming-friends .stat-label {font-size:0;gap:0}
+   & .gaming-page .gaming-friends .friend-list {height:100%;min-width:0;scroll-snap-type:y proximity}
+   & .gaming-page .gaming-friends .friend-row {min-height:max(44px,100%);gap:5px;scroll-snap-align:start}
+ }
+ @media (orientation:portrait) and (max-width:620px) {
+   & .standby-page .standby-row:has(.standby-info) {grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1.35fr) minmax(0,1fr)}
+   & .standby-page .standby-info .stat-label {white-space:normal;overflow-wrap:anywhere}
+ }
+ @container deck-widget (height < 117px) {
+   & .standby-page .standby-info .mode-card-body {padding:3px 9px;gap:3px}
+   & .standby-page .standby-info :is(.stat-label,.standby-line) {gap:6px;min-width:0;font-size:max(13px,calc(14px * var(--card-text)));line-height:1.2}
+ }
+ @container np-hero (height < 326px) and (width >= 510px) {
+   & .np-page .np-cover {height:min(78cqh,29cqw)}
+   & .np-page .np-info {display:flex;align-items:stretch;flex-direction:column;justify-content:center;gap:clamp(3px,1.9cqh,8px);padding-bottom:3cqh}
+   & .np-page .np-info .np-source {font-size:max(13px,calc(14px * var(--card-text)));max-width:calc(100% - 115px)}
+   & .np-page .np-info .np-title{font-size:max(13px,calc(clamp(21px,12cqh,35px) * var(--card-text)));width:calc(100% - 100px);line-height:1.13}
+   & .np-page .np-artist {font-size:max(13px,calc(clamp(15px,7.5cqh,21px) * var(--card-text)));line-height:1.25}
+   & .np-page .np-info .np-spotify-row{position:absolute;top:15px;right:104px}
+   & .np-page .np-info .np-timeline{font-size:max(13px,calc(14px * var(--card-text)));margin-top:8px}
+   & .np-page .np-info .np-controls{gap:clamp(10px,2.5cqw,25px);margin-top:0;align-self:start}
+   & .np-page .np-controls .np-play{width:clamp(48px,23cqh,65px);height:clamp(48px,23cqh,65px)}
+   & .np-page .np-controls .np-skip {width:48px;height:48px}
+   & .np-page .np-controls .np-skip svg{width:26px;height:26px}
+   & .np-page .np-spectrum{height:10%;opacity:.5}
+ }
+}
+/* Blur only in Glass, and only while neither EmberDeck nor Windows asks for less transparency. */
+@media not (prefers-reduced-transparency:reduce) {
+/* The values are a pane like the others; a light one gets denser, because its top lies on the game's artwork. */
+:root[data-ultra=glass] .app[data-scheme=light]:not([data-role=device]) .gaming-stats {--pane-fill:color-mix(in srgb,var(--u-base) 70%,transparent)}
+:root[data-ultra=glass] .app:not([data-style=flat],.reduce-transparency,[data-role=device]) .gaming-page {
+ & .gaming-stats {background:var(--pane-fill);backdrop-filter:blur(4px) saturate(1.2) var(--pane-light,);box-shadow:var(--u-shadow)}
+ & .gaming-head .gaming-library-button {background:#1314218c;backdrop-filter:blur(4px)}
+}
+}
+:root[data-ultra] .app:not([data-role=device]) {
+ & .discord-page .discord-page-actions button:first-child {background:var(--ed-rail)}
+ & .dialog.r2-games .library-search input[type=search] {background:var(--control-fill)!important;border:1px solid var(--control-edge)!important;border-radius:var(--control-corner)}
+ & .dialog.r2-games .library-search input[type=search]::placeholder {color:var(--u-dim)!important;opacity:1}
+ & .dialog.r2-games .library-start small {font-size:max(12px,calc(clamp(13px,1.1vw,17px) * var(--card-text)));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ & .development-page .dev-sessions .dev-new {background:var(--ed-rail);color:var(--u-ink);font-weight:550}
+ & .np-page .np-timeline .time-toggle {overflow:visible}
+ @media (min-width:930px) and (min-height:600px) and (orientation:landscape) {
+   & .development-page {grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1.48fr) minmax(0,1fr)}
+   & .development-page .agent-card .mode-card-body {display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:1fr;gap:7px;padding:clamp(14px,2.4vh,30px)}
+   & .development-page .agent-card .agent-card-task h3 {font-weight:620;font-size:max(13px,calc(clamp(20px,2.1vw,31px) * var(--card-text)));letter-spacing:-.02em}
+   & .development-page .agent-card-limits {display:grid;height:clamp(94px,37cqh,196px);grid-template-columns:repeat(2,minmax(0,1fr))}
+   & .development-page .agent-card:has(.primary-button) .mode-card-body{grid-template-rows:auto minmax(0,1fr) auto auto}
+   & .development-page .agent-card:has(.primary-button) .agent-card-limits{height:clamp(80px,26cqh,145px)}
+   & .development-page .dev-sessions{grid-column:1/-1}
+   & .development-page .dev-sessions .mode-card-body {display:grid;grid-template-columns:1fr auto;grid-template-rows:auto minmax(0,1fr);align-items:center;gap:8px 14px;padding:14px 22px}
+   & .development-page .dev-session-list{grid-row:2;grid-column:1/-1;height:100%}
+   & .development-page .dev-session-list button {padding:8px 12px;gap:16px;min-height:clamp(54px,8vh,76px)}
+   & .development-page .dev-new {grid-column:2;grid-row:1;min-height:46px;padding-inline:20px}
+ }
+ @media (max-width:899px) and (max-height:520px) {
+    & .dialog.r2-games .settings-strip[role=tablist] {padding:0;background:transparent}
+    & .dialog.r2-games .library-start {gap:8px;padding:5px}
+    & .dialog.r2-games .library-row .icon-button {min-width:44px;width:44px}
+ }
+ @media (orientation:portrait) {
+    /* The title at the lower left on a dark ground, not in the bright middle of the art. */
+    & .gaming-page .gaming-head {align-content:end;gap:12px;padding:0 clamp(16px,4vw,48px) clamp(48px,6vh,90px)}
+    & .gaming-page .gaming-title {max-width:100%}
+    & .gaming-page .gaming-title h1{font-size:max(13px,calc(clamp(25px,6.6vw,54px) * var(--card-text)))}
+    & .gaming-page .gaming-shade {background:linear-gradient(0deg,#0b0b17e0 0%,#0a0b1473 45%,transparent 75%),linear-gradient(94deg,#0b0b17cc 0%,transparent 70%)}
+    & .gaming-page:has(.gaming-stats):not(:has(.gaming-bottom:empty)) {grid-template-rows:minmax(0,1.5fr) minmax(0,.62fr) minmax(0,.8fr)}
+    /* Standby: the clock over the whole width, the day below it. */
+    & .standby-page {grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,.85fr) minmax(0,1.5fr)}
+ }
+ @media (orientation:portrait) and (min-height:900px) {
+    /* Development: the limits fill the agents' cards, as on a wide screen. */
+    & .development-page {grid-template-rows:minmax(0,1.2fr) minmax(0,1fr)}
+    & .development-page .agent-card .mode-card-body {display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:10px}
+    & .development-page .agent-card:has(.primary-button) .mode-card-body{grid-template-rows:auto minmax(0,1fr) auto auto}
+    & .development-page .agent-card-limits {display:grid;height:clamp(120px,42cqh,230px)}
+    & .development-page .dev-session-list button {min-height:clamp(60px,6.4vh,84px)}
+ }
+}

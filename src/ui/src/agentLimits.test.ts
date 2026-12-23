@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { claudeLimitsNote, codexContextTokens, forecastDuration, forecastText, limitForecast, limitsFreshness, limitsStaleAfterMs } from "./agentLimits";
+import { claudeLimitsNote, codexContextTokens, forecastDuration, forecastText, gaugeWords, limitForecast, limitsFreshness, limitsStaleAfterMs } from "./agentLimits";
 
 describe("agent limits freshness", () => {
   const now = Date.parse("2026-12-12T12:00:00Z");
@@ -103,10 +103,37 @@ describe("limit pace forecast", () => {
     const widgets = readFileSync(join(__dirname, "widgets", "Agents.tsx"), "utf8");
     const dialogs = readFileSync(join(__dirname, "AgentDialogs.tsx"), "utf8");
     const pages = readFileSync(join(__dirname, "ModePages.tsx"), "utf8");
-    expect(widgets.match(/limitForecast\(window, at\)/g)?.length).toBe(2);
-    expect(widgets.match(/<LimitGauge [^>]*at=\{/g)?.length).toBe(2);
-    expect(widgets.match(/<RateLimit [^>]*at=\{/g)?.length).toBe(2);
-    expect(dialogs.match(/at=\{state\.limitsAt\}/g)?.length).toBe(2);
-    expect(pages.match(/<LimitGauge [^>]*at=\{state\.limitsAt\}/g)?.length).toBe(2);
+    // The rings, here and on a device, take it from gaugeWords.
+    expect(widgets.match(/limitForecast\(window, at\)/g)?.length).toBe(1);
+    expect(widgets).toMatch(/gaugeWords\(\w+, label, at\)/);
+    expect(readFileSync(join(__dirname, "widgets", "LimitsDevice.tsx"), "utf8")).toMatch(/gaugeWords\(row\.window, row\.label, state\.limitsAt\)/);
+    // Both components now render once per reported window, including plans with only one.
+    expect(widgets).toMatch(/<LimitGauge [^>]*at=\{snapshot\[key\]\.limitsAt\}/);
+    expect(widgets).toMatch(/<RateLimit [^>]*at=\{state\.limitsAt\}/);
+    expect(dialogs).toMatch(/<RateLimit [^>]*at=\{state\.limitsAt\}/);
+    expect(pages).toMatch(/<LimitGauge [^>]*at=\{state\.limitsAt\}/);
+  });
+});
+
+describe("what a window's gauge shows and says", () => {
+  const read = () => new Date().toISOString(), resetsAt = (minutes: number) => Date.now() / 1000 + minutes * 60;
+  it("names the use, when it starts again and the pace, and marks where the use lands", () => {
+    const words = gaugeWords({ usedPercent: 40.4, windowDurationMins: 300, resetsAt: resetsAt(150) }, "5 Std.", read());
+    expect(words).toMatchObject({ level: "", expired: false, pace: "Reicht bis Reset" });
+    expect(Math.round(words.used!)).toBe(40);
+    expect(Math.round(words.mark!)).toBe(81);
+    expect(words.when).toMatch(/\d\d:\d\d$/);
+    expect(words.name).toBe(`5 Std.: 40\u202f% genutzt, Reset ${words.when} · Reicht bis Reset`);
+  });
+  it("warns from 70 % and from 90 %, and shows no mark for a window that runs out", () => {
+    const at = (usedPercent: number) => gaugeWords({ usedPercent, windowDurationMins: 300, resetsAt: resetsAt(150) }, "5 Std.", read());
+    expect([at(69).level, at(70).level, at(90).level]).toEqual(["", "high", "critical"]);
+    expect(at(90)).toMatchObject({ mark: null, forecast: { kind: "full" } });
+    expect(at(100).name).toContain("Limit erreicht");
+  });
+  it("keeps an old value only until its reset, and no value apart from an unknown one", () => {
+    expect(gaugeWords({ usedPercent: 95, windowDurationMins: 300, resetsAt: resetsAt(-1) }, "Woche", read())).toMatchObject({ used: null, level: "empty", when: null, expired: true, name: "Woche: zurückgesetzt" });
+    expect(gaugeWords({ usedPercent: NaN, windowDurationMins: 300, resetsAt: resetsAt(60) }, "Woche", read())).toMatchObject({ used: null, expired: false, name: "Woche: keine Daten" });
+    expect(gaugeWords(undefined, "Woche")).toMatchObject({ used: null, expired: false, mark: null, name: "Woche: keine Daten" });
   });
 });

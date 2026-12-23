@@ -1,42 +1,66 @@
 /* Widget builder, own Discord avatar, Gaming page covers, integration guides, portrait raster note. */
-/* ===== Widget builder (0.8.0) ===== */
-.cw { height: 100%; min-height: 0; display: flex; gap: clamp(6px, 2cqw, 14px); align-items: stretch; }
+/* A built widget on the PC and in the builder's preview. widgets/customPanel.ts places the blocks and works out --gap,
+   --pad-x, --pad-y, --label, --font and --mark from the card's room and the words: px at the normal text size,
+   --card-text is the person's. */
+.cw { height: 100%; min-height: 0; display: flex; align-items: stretch; gap: calc(var(--gap) * var(--card-text, 1)); }
 .cw.cw-layout-column { flex-direction: column; }
-.cw.cw-layout-grid { display: grid; grid-template-columns: repeat(var(--cw-columns, 2), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
-.cw-block { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: clamp(6px, 2cqh, 12px); border-radius: 16px; background: #ffffff07; overflow: hidden; color: inherit; text-align: left; }
+.cw.cw-layout-grid { display: grid; grid-template-columns: repeat(var(--cw-columns), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
+.cw-block { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: center; overflow: hidden; color: inherit; text-align: left; background: #ffffff07;
+  padding: calc(var(--pad-y) * var(--card-text, 1)) calc(var(--pad-x) * var(--card-text, 1)); border-radius: min(16px, calc(4px + var(--pad-x) * 1.2)); }
 .cw-block.cw-size-s { flex-grow: .6; } .cw-block.cw-size-l { flex-grow: 1.8; }
-.cw-layout-grid .cw-block.cw-size-l { grid-column: span 2; }
-.cw-label { font-size: calc(clamp(11px, 3.2cqh, 15px) * var(--font-scale)); color: #e3d8de; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; position: relative; }
-.cw-number { position: relative; font-size: calc(clamp(18px, min(11cqh, 9cqw), 46px) * var(--font-scale)); font-weight: 700; line-height: 1.05; color: var(--block-color); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cw-size-l .cw-number { font-size: calc(clamp(24px, min(16cqh, 12cqw), 64px) * var(--font-scale)); }
-.cw-number small, .cw-ring-text small, .cw-bar-head small { font-size: .5em; font-weight: 550; color: var(--muted); margin-left: 2px; }
-.cw-text-value { font-size: calc(clamp(14px, min(8cqh, 6cqw), 32px) * var(--font-scale)); font-weight: 600; color: var(--block-color); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
-.cw-ring { position: relative; flex: 1 1 0; min-height: 0; width: 100%; }
-.cw-ring svg { width: 100%; height: 100%; display: block; }
+.cw-label { max-width: 100%; font-size: max(12px, calc(var(--label) * var(--card-text, 1))); line-height: 1.28; color: #e3d8de; }
+.cw-number { flex: none; max-width: 100%; font-size: max(12px, calc(var(--font) * var(--card-text, 1))); font-weight: 700; line-height: 1.14; color: var(--block-color); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cw-number small { font-size: .5em; font-weight: 550; color: var(--muted); margin-left: 2px; }
+.cw-number small[data-sign] { margin-left: 0; }
+.cw-text-value, .cw-number[data-words] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); overflow: hidden; white-space: normal; overflow-wrap: normal; text-overflow: ellipsis; line-height: 1.28; }
+.cw-text-value { font-size: max(12px, calc(var(--font) * var(--card-text, 1))); font-weight: 600; color: var(--block-color); }
+/* Too little room in any arrangement: the value stays whole, words end with "…", never inside a line. */
+.cw-block[data-cut] :is(.cw-label, .cw-button-label, .cw-number[data-words]) { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* A caption narrower than one letter does not show at all, rather than a stroke of it. */
+.cw-block[data-cut] .cw-label { clip-path: inset(0 0 0 calc((10px - 100%) * 99)); }
+/* One line: the caption at the left, the value at the right. */
+.cw-block:is(.cw-value, .cw-ring, .cw-graph)[data-look="line"] { flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; }
+/* A block that has the card for itself stands in its middle. */
+.cw[data-alone] > :is(.cw-value, .cw-text, .cw-ring) { align-items: center; text-align: center; }
+.cw[data-alone] > .cw-block[data-look="line"] { justify-content: center; gap: 18px; }
+.cw-ring svg { flex: none; display: block; width: calc(var(--mark) * var(--card-text, 1)); height: calc(var(--mark) * var(--card-text, 1)); }
 .cw-ring-track { fill: none; stroke: #ffffff18; stroke-width: 9; }
 .cw-ring-fill { fill: none; stroke: var(--block-color); stroke-width: 9; stroke-linecap: round; transition: stroke-dasharray .4s ease; }
-.cw-ring-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 1px; text-align: center; }
-.cw-ring-text strong { font-variant-numeric: tabular-nums; font-size: calc(clamp(13px, 24cqh, 40px) * var(--font-scale)); }
-.cw-ring.cw-ring { container-type: size; }
-.cw-bar-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.cw-bar-head strong { color: var(--block-color); font-size: calc(clamp(15px, 7cqh, 28px) * var(--font-scale)); font-variant-numeric: tabular-nums; }
-.cw-bar { height: clamp(6px, 3cqh, 14px); border-radius: 8px; background: #ffffff14; overflow: hidden; }
-.cw-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--block-color); transition: width .4s ease; }
-.cw-graph { justify-content: flex-end; }
-.cw-graph .net-graph { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 60%; }
+/* The number stands in the ring. */
+.cw-dial { flex: none; align-self: center; display: grid; place-items: center; }
+.cw-dial > * { grid-area: 1 / 1; }
+.cw-dial .cw-number { color: inherit; }
+.cw-ring[data-look="side"] { flex-direction: row-reverse; align-items: center; gap: 14px; }
+/* A small ring in front of caption and value. */
+.cw-ring[data-look="sign"] { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; align-items: center; column-gap: 10px; }
+.cw-ring[data-look="sign"] > * { grid-column: 2; }
+.cw-ring[data-look="sign"] > svg { grid-column: 1; grid-row: 1 / span 2; }
+.cw-ring[data-look="sign"] > .cw-number:nth-child(2) { grid-row: 1 / span 2; }
+.cw-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.cw-bar[data-look="stack"] .cw-head { flex-direction: column; gap: 0; }
+.cw-track { flex: none; height: calc(var(--mark) * var(--card-text, 1)); margin-top: calc(var(--mark) * var(--card-text, 1) * .6); border-radius: 8px; background: #ffffff14; overflow: hidden; }
+.cw-track > span { display: block; height: 100%; border-radius: inherit; background: var(--block-color); transition: width .4s ease; }
+/* The curve keeps the lower part of its block for itself; in a line it stands between caption and value. */
+.cw-graph[data-look="stack"] { justify-content: flex-start; }
+.cw-graph .net-graph { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: calc((var(--mark) + var(--pad-y)) * var(--card-text, 1)); }
+.cw-graph[data-look="line"] .net-graph { position: static; order: 1; flex: 1 1 0; width: auto; min-width: 0; height: calc(var(--mark) * var(--card-text, 1)); }
+.cw-graph[data-look="line"] .cw-number { order: 2; }
 .cw-graph .net-graph polygon { fill: color-mix(in srgb, var(--block-color) 18%, transparent); }
 .cw-graph .net-graph polyline { fill: none; stroke: var(--block-color); stroke-width: 1.4; vector-effect: non-scaling-stroke; }
 .cw-image { padding: 0; }
 .cw-image img { width: 100%; height: 100%; object-fit: cover; }
-button.cw-block { align-items: center; justify-content: center; text-align: center; min-height: 48px; border: 1px solid color-mix(in srgb, var(--block-color) 40%, #ffffff1a); }
+button.cw-block { align-items: center; text-align: center; border: 1px solid color-mix(in srgb, var(--block-color) 40%, #ffffff1a); }
 button.cw-block:active { background: color-mix(in srgb, var(--block-color) 22%, transparent); }
-.cw-button-label { font-weight: 650; font-size: calc(clamp(13px, min(7cqh, 5cqw), 22px) * var(--font-scale)); }
-button.cw-block small { color: #d9ccd4; }
-.cw-toggle { flex-direction: row; gap: 10px; }
-.cw-switch { width: 46px; height: 26px; border-radius: 13px; background: #ffffff26; position: relative; flex: none; transition: background .2s; }
-.cw-switch > span { position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .2s; }
+.cw-button-label { max-width: 100%; font-weight: 650; font-size: max(12px, calc(var(--font) * var(--card-text, 1))); line-height: 1.2; }
+button.cw-block small { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: max(12px, calc(13px * var(--card-text, 1))); color: #d9ccd4; }
+.cw-toggle { --switch: calc(var(--mark) * var(--card-text, 1)); gap: clamp(5px, calc(var(--switch) * .4), 10px); }
+.cw-toggle[data-look="side"] { flex-direction: row; }
+.cw-switch { flex: none; position: relative; width: calc(var(--switch) * 1.77); height: var(--switch); border-radius: 99px; background: #ffffff26; transition: background .2s; }
+.cw-switch > span { position: absolute; left: calc(var(--switch) * .115); top: calc(var(--switch) * .115); width: calc(var(--switch) * .77); height: calc(var(--switch) * .77); border-radius: 50%; background: #fff; transition: transform .2s; }
 .cw-toggle.on .cw-switch { background: var(--block-color); }
-.cw-toggle.on .cw-switch > span { transform: translateX(20px); }
+.cw-toggle.on .cw-switch > span { transform: translateX(calc(var(--switch) * .77)); }
+/* Without room for a switch the surface says that it is on. */
+.cw-toggle.on:not(:has(.cw-switch)) { border-color: var(--block-color); background: color-mix(in srgb, var(--block-color) 24%, transparent); }
 .builder { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 14px; }
 .app .dialog.wide.builder-dialog { width: min(1300px, 100%); }
 .builder-preview { min-height: 200px; }
@@ -52,7 +76,7 @@ button.cw-block small { color: #d9ccd4; }
 .builder-fields { display: grid; gap: 10px; margin-top: 8px; }
 .cw-picker { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .cw-picker select, .cw-picker input { min-height: 46px; flex: 1 1 180px; }
-.cw-picker-label { flex-basis: 100%; font-size: calc(13px * var(--font-scale)); color: var(--muted); }
+.cw-picker-label { flex-basis: 100%; font-size: max(12px, calc(13px * var(--font-scale))); color: var(--muted); }
 .cw-formula { flex-basis: 100%; display: grid; gap: 8px; }
 .cw-var { display: flex; align-items: center; gap: 8px; }
 .cw-var > strong { width: 22px; text-align: center; color: var(--accent); }
@@ -65,7 +89,7 @@ button.cw-block small { color: #d9ccd4; }
 
 /* Own Discord profile picture in the Discord card (round like in Discord). */
 .discord-avatar.has-picture { background: none; box-shadow: none; padding: 0; overflow: hidden; border-radius: 50%; }
-.discord-avatar.has-picture img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.discord-avatar.has-picture :is(img, canvas) { width: 100%; height: 100%; object-fit: cover; display: block; }
 
 /* ===== Gaming page (0.12): large play button top right, big sideways-scrolling game covers ===== */
 .gaming-page { grid-template-rows: minmax(0, .82fr) minmax(0, 1fr) minmax(0, 1.4fr); }
@@ -74,12 +98,11 @@ button.cw-block small { color: #d9ccd4; }
 .gaming-play { flex: none; min-height: 78px; padding: 0 36px; border-radius: 24px; gap: 12px; margin: 0; font-size: calc(24px * var(--font-scale)); font-weight: 700; box-shadow: 0 10px 30px color-mix(in srgb, var(--accent) 35%, transparent); }
 .gaming-bottom { grid-template-columns: minmax(0, 1fr) minmax(0, 1.75fr); }
 .gaming-library .mode-card-body { padding: 10px; }
-.gaming-library-list { gap: 12px; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; touch-action: pan-x; scrollbar-width: none; padding-bottom: 2px; }
-.gaming-library-list::-webkit-scrollbar { display: none; }
+.gaming-library-list { gap: 12px; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; touch-action: pan-x; padding-bottom: 2px; }
 .gaming-library-list button { border-radius: 16px; box-shadow: 0 6px 18px #0000004d; }
-.gaming-library-list button > span { padding: 22px 8px 7px; font-size: calc(13px * var(--font-scale)); font-weight: 600; }
+.gaming-library-list button > span { padding: 22px 8px 7px; font-size: max(12px, calc(13px * var(--font-scale))); font-weight: 600; }
 @media (max-width: 1100px) { .gaming-play { min-height: 58px; padding: 0 22px; font-size: calc(19px * var(--font-scale)); } .gaming-bottom { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); } }
-@media (max-width: 900px) { .gaming-page { grid-template-rows: minmax(0, .8fr) minmax(0, 1.1fr) minmax(0, 1fr); } .gaming-bottom { grid-template-columns: minmax(0, 1fr); } .gaming-play { min-height: 48px; padding: 0 16px; font-size: calc(16px * var(--font-scale)); } }
+@media (max-width: 900px) { .gaming-page { grid-template-rows: minmax(0, .8fr) minmax(0, 1.1fr) minmax(0, 1fr); } .gaming-bottom { grid-template-columns: minmax(0, 1fr); } .gaming-play { min-height: 48px; padding: 0 16px; font-size: max(12px, calc(16px * var(--font-scale))); } }
 /* Optional step-by-step guide for Home Assistant and Discord (IntegrationGuide.tsx): collapsed until asked for. */
 .integration-guide {
   margin: 12px 0;
@@ -96,18 +119,18 @@ button.cw-block small { color: #d9ccd4; }
   cursor: pointer;
   font-weight: 600;
   color: var(--accent);
-  font-size: calc(14px * var(--font-scale));
+  font-size: max(12px, calc(14px * var(--font-scale)));
 }
 .integration-guide[open] { padding-bottom: 12px; }
-.integration-guide > p { display: block; margin: 4px 0 8px; color: #cfc6cc; font-size: calc(13.5px * var(--font-scale)); line-height: 1.5; }
-.integration-guide ol { margin: 0 0 8px; padding-left: 22px; display: grid; gap: 8px; color: #e4dde2; font-size: calc(13.5px * var(--font-scale)); line-height: 1.5; }
+.integration-guide > p { display: block; margin: 4px 0 8px; color: #cfc6cc; font-size: max(12px, calc(13.5px * var(--font-scale))); line-height: 1.5; }
+.integration-guide ol { margin: 0 0 8px; padding-left: 22px; display: grid; gap: 8px; color: #e4dde2; font-size: max(12px, calc(13.5px * var(--font-scale))); line-height: 1.5; }
 .integration-guide .button-row { margin-top: 8px; }
 .integration-guide .button-row button { display: inline-flex; align-items: center; gap: 6px; }
 .integration-guide .field { margin-top: 8px; }
 .discord-connect .text-button { align-self: center; }
 /* Portrait raster: a note in edit mode when widgets do not fit the 6 × 12 page (they stay in the landscape layout). */
 .grid-portrait-note { position: absolute; z-index: 5; left: 50%; bottom: 8px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); margin: 0; padding: 8px 14px;
-  border-radius: 14px; background: #1d1a20f0; border: 1px solid color-mix(in srgb, var(--accent) 55%, #ffffff22); color: #f3eff1; font-size: calc(13px * var(--font-scale)); line-height: 1.35; pointer-events: none; }
+  border-radius: 14px; background: #1d1a20f0; border: 1px solid color-mix(in srgb, var(--accent) 55%, #ffffff22); color: #f3eff1; font-size: max(12px, calc(13px * var(--font-scale))); line-height: 1.35; pointer-events: none; }
 .grid-portrait-note p { margin: 0; }
 /* The widgets that do not fit, each with its settings (remove, move to another page): the list takes taps. */
 .grid-hidden-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; max-height: 40vh; overflow-y: auto; pointer-events: auto; }

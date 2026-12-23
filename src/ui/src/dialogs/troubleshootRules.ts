@@ -10,7 +10,7 @@ import "../locales/en-remote-pc";
 import "../locales/en-usb";
 import "../locales/en-vpn34";
 import type { RemoteStatus } from "../commands";
-import { appCodeInfo, appOf, isAppCode, type AppCode } from "../devices/appCodes";
+import { appCodeInfo, appOf, isAppClient, isAppCode, type AppCode } from "../devices/appCodes";
 import { msg } from "../i18n";
 import { BOOT_CODES, type BootCode } from "../remote/bootCodes";
 import { REMOTE_REFUSAL_CODES, type RemoteCheckCode, type RemoteCheckId, type RemoteDiagnosticCheck, type RemoteRefusalCode } from "../remote/diagnostics";
@@ -44,13 +44,15 @@ export const REFUSAL_CODE_LIST: readonly RemoteRefusalCode[] = REMOTE_REFUSAL_CO
 const isBootCode = (code: string | null | undefined): code is BootCode => !!code && (BOOT_CODE_LIST as readonly string[]).includes(code);
 const isRefusalCode = (code: string | null | undefined): code is RemoteRefusalCode => !!code && (REFUSAL_CODE_LIST as readonly string[]).includes(code);
 
-/** The way the person can act on a step right in the dialog (each an existing command or window event). "usb-show"
+/** The way the person can act on a step right in the dialog (each an existing command or window event). An Android device
+ * pairs only through the EmberDeck app over the cable, so its steps lead to the USB assistant, never to an address or a QR
+ * code for a browser (a page paired in the browser before works on). "usb-show"
  * leads to the USB assistant, also while the cable is off: it is switched on only there, on the switch that says what
  * EmberDeck then loads from Google and under which licence (R37: that switch is the consent; the help never switches it
  * on, since the PC decides only then whether adb is missing). "settings" leads to the part of "Handy & Tablet" the step
  * names. */
-export type TroubleAction = "firewall" | "network" | "adapter" | "usb-show" | "pair" | "address" | "usb-open" | "retry" | "settings"
-  | "app-install" | "app-remove" | "app-browser" | "vpn-firewall" | "vpn-settings";
+export type TroubleAction = "firewall" | "network" | "adapter" | "usb-show" | "pair" | "address" | "retry" | "settings"
+  | "app-install" | "app-remove" | "vpn-firewall" | "vpn-settings";
 export const actionLabels: Record<TroubleAction, string> = {
   // The remote access over a private VPN: its own firewall rule and its own section.
   "vpn-firewall": msg("Firewall für VPN freigeben"),
@@ -61,12 +63,10 @@ export const actionLabels: Record<TroubleAction, string> = {
   "usb-show": msg("USB-Assistent öffnen"),
   pair: msg("Kopplung neu starten"),
   address: msg("Adresse zum Abtippen anzeigen"),
-  "usb-open": msg("Erneut am Handy öffnen"),
   retry: msg("Erneut prüfen"),
-  settings: msg("Handy & Tablet öffnen"),
+  settings: msg("Einstellungen öffnen"),
   "app-install": msg("App installieren"),
   "app-remove": msg("Andere App entfernen und neu installieren"),
-  "app-browser": msg("Stattdessen im Browser öffnen"),
 };
 /** Where the help was opened: the dialog never offers a button that only leads to where the person already is
  * (settings: it goes to the named part instead; setup: the setup's own steps; pairdialog: the pairing that is open). */
@@ -155,7 +155,7 @@ const STEPS = {
   uacDeclined: (r: number) => s("uac-declined", r, msg("Windows hat die Firewall-Freigabe nicht erlaubt"),
     msg("Die Windows-Abfrage wurde abgelehnt oder geschlossen. Erneut freigeben und die Abfrage mit „Ja“ bestätigen. Ohne Administratorrechte legt ein Administrator die Freigabe an."), { action: "firewall" }),
   ruleMissing: (r: number) => s("rule-missing", r, msg("Firewall-Freigabe fehlt"),
-    msg("Ohne sie erreicht kein Gerät den PC. Windows fragt einmal nach Administratorrechten; die Freigabe gilt nur für private Netzwerke im eigenen Subnetz."), { action: "firewall" }),
+    msg("Windows fragt nach Administratorrechten. Die Freigabe gilt nur im privaten Heimnetz."), { action: "firewall" }),
   ruleUnreadable: (r: number) => s("rule-unreadable", r, msg("Firewall-Freigabe prüfen"),
     msg("EmberDeck konnte die Regel nicht lesen. In Windows unter „Windows-Sicherheit → Firewall- & Netzwerkschutz → Zugriff von App durch Firewall zulassen“ nachsehen, ob „EmberDeck Remote Display“ für private Netzwerke erlaubt ist."), { verify: true }),
   blockRule: (r: number) => s("block-rule", r, msg("Eine Firewall-Regel blockiert EmberDeck"),
@@ -170,6 +170,8 @@ const STEPS = {
     msg("EmberDeck findet keine private Adresse eines echten Netzwerkadapters. Den PC mit dem Heimnetz verbinden; eine über einen Hyper-V-Switch geteilte Netzwerkkarte erkennt EmberDeck nicht.")),
   addressChanged: (r: number) => s("address-changed", r, msg("Adresse des PCs geändert"),
     msg("Gekoppelte Geräte suchen den PC noch unter der alten Adresse. Neu koppeln oder den neuen QR-Code scannen; dauerhaft hilft eine feste Adresse für den PC im Router."), { action: "pair" }),
+  addressChangedAndroid: (r: number) => s("address-changed", r, msg("Adresse des PCs geändert"),
+    msg("Die App sucht den PC noch unter der alten Adresse. Stecke das Handy einmal per USB-Kabel an und öffne die App: Dann bekommt sie die neue. Dauerhaft hilft eine feste Adresse für den PC im Router."), { action: "usb-show" }),
   port: (r: number) => s("port", r, msg("Port belegt oder reserviert"),
     msg("Ein anderes Programm benutzt den Port, oder Windows hat ihn reserviert. Unter „Handy & Tablet → Erweitert“ einen anderen Port wählen, die Firewall erneut freigeben und neu koppeln."), { action: "settings" }),
   notListening: (r: number) => s("not-listening", r, msg("Server läuft nicht"),
@@ -196,15 +198,19 @@ const STEPS = {
   usbReverseWide: (r: number) => s("usb-reverse-wide", r, msg("USB-Weiterleitung auch im WLAN des Handys erreichbar"),
     msg("Das Android-Werkzeug des Handys kann die Weiterleitung nicht auf das Handy selbst beschränken. Solange das Kabel steckt, erreichen Geräte im WLAN des Handys den Anschluss von EmberDeck. Gekoppelte Geräte bleiben durch ihren Schlüssel geschützt, aber Kopplungsversuche und Prüfungen können gebremst werden. Das Handy auf eine neuere Android-Version aktualisieren oder sein WLAN ausschalten, solange es per Kabel verbunden ist.")),
   usbNoResponse: (r: number) => s("usb-no-response", r, msg("Vom Handy kam nichts an"),
-    msg("Vielleicht blockiert der Browser den Aufruf, oder eine andere App hat den Link geöffnet. Die Seite erneut am Handy öffnen oder die Adresse von Hand eintippen."), { action: "usb-open" }),
-  usbOpenFailed: (r: number) => s("usb-open-failed", r, msg("Das Handy hat die Seite nicht geöffnet"),
-    msg("Die Adresse am Handy von Hand in den Browser eintippen und mit dem kurzen Code koppeln, nicht per QR."), { action: "address" }),
+    msg("Die App hat den PC über das Kabel nicht erreicht. Das Handy entsperren und im USB-Assistenten noch einmal „Öffnen und koppeln“ wählen."), { action: "usb-show" }),
+  usbOpenFailed: (r: number) => s("usb-open-failed", r, msg("Das Handy hat die App nicht geöffnet"),
+    msg("Das Handy entsperren und im USB-Assistenten noch einmal „Öffnen und koppeln“ wählen. Hilft das nicht, die App dort neu installieren."), { action: "usb-show" }),
+  androidApp: (r: number) => s("android-app", r, msg("Auf Android die EmberDeck-App nutzen"),
+    msg("Ein neues Android-Gerät verbindet sich über die App, nicht im Browser. Der USB-Assistent installiert und koppelt sie einmal per Kabel; danach läuft sie im WLAN."), { action: "usb-show" }),
   refusalFetchSite: (r: number) => s("refusal-fetch-site", r, msg("Adresse von Hand eintippen"),
     msg("Der Browser hat die Seite als Aufruf aus einer anderen App gemeldet. Das lässt EmberDeck zum Schutz nicht zu. Von Hand in die Adresszeile eingetippt klappt es."), { action: "address" }),
   refusalHost: (r: number) => s("refusal-host", r, msg("Adresse genau so eintippen"),
     msg("Die Adresse kam in anderer Form an als erwartet (zum Beispiel ein anderer Name für den PC). Die Adresse genau so eintippen, wie EmberDeck sie zeigt."), { action: "address" }),
   refusalOrigin: (r: number) => s("refusal-origin", r, msg("Seite direkt öffnen"),
     msg("Die Anfrage kam von einer anderen Seite. Die Adresse direkt in die Adresszeile eintippen, nicht aus einer anderen Seite heraus öffnen. Browser-Erweiterungen oder ein Proxy am Handy können das ebenfalls auslösen."), { action: "address" }),
+  pairAndroid: (r: number, id: string, title: string) => s(id, r, title,
+    msg("Das Handy per USB-Kabel anstecken und im USB-Assistenten „Öffnen und koppeln“ wählen. Die Kopplung gilt 2 Minuten und nur einmal; danach neu öffnen."), { action: "usb-show" }),
   refusalRevoked: (r: number) => s("refusal-revoked", r, msg("Nicht mit diesem PC gekoppelt"),
     msg("Das Gerät ist mit diesem PC nicht (mehr) gekoppelt: entfernt, abgelaufen oder nie gekoppelt. Neu koppeln."), { action: "pair" }),
   refusalAuth: (r: number) => s("refusal-auth", r, msg("Anmeldung passt nicht"),
@@ -214,11 +220,11 @@ const STEPS = {
   refusalBusy: (r: number) => s("refusal-busy", r, msg("PC nimmt keine weitere Verbindung an"),
     msg("Es sind schon sehr viele Verbindungen offen (höchstens 16). Seiten auf anderen Geräten schließen, kurz warten und neu laden.")),
   bootError: (r: number) => s("boot-error", r, msg("Fehler beim Start der Seite (E-BOOT-ERROR)"),
-    msg("Die Seite ist angekommen, aber ihr Start ist im Browser gescheitert. Die Seite neu laden. Hilft das nicht: den Browser aktualisieren, Werbeblocker oder Datensparmodus für die Seite ausschalten oder einen anderen Browser versuchen (unter Android Chrome).")),
+    msg("Die Seite ist angekommen, aber ihr Start ist im Browser gescheitert. Die Seite neu laden. Hilft das nicht: den Browser aktualisieren und Werbeblocker oder Datensparmodus für die Seite ausschalten.")),
   bootTimeout: (r: number) => s("boot-timeout", r, msg("Seite kam nicht rechtzeitig (E-BOOT-TIMEOUT)"),
     msg("Die Dateien der Seite kamen nicht vollständig an. Meist ist die Verbindung schwach oder hängt. Näher an den Router gehen, die Seite neu laden.")),
   browserOld: (r: number) => s("browser-old", r, msg("Browser zu alt (E-BROWSER-OLD)"),
-    msg("Dem Browser fehlt, was die Seite braucht. Den Browser aktualisieren: Android ab Chrome 122, iPhone und iPad ab iOS 17. Unter Android sonst Chrome verwenden.")),
+    msg("Dem Browser fehlt, was die Seite braucht. Aktualisieren: iPhone und iPad auf iOS 17 oder neuer, Chrome unter Android auf 122 oder neuer.")),
   loadFailed: (r: number) => s("load-failed", r, msg("Oberfläche lud nicht (E-LOAD-…)"),
     msg("Die Seite begann, aber ihre Oberfläche kam nicht an. Die Seite neu laden. Bleibt es so, ist die Verbindung unzuverlässig: WLAN prüfen.")),
   initTimeout: (r: number) => s("init-timeout", r, msg("PC schickt keine Daten (E-INIT-TIMEOUT)"),
@@ -236,7 +242,7 @@ const STEPS = {
   reloadPhone: (r: number) => s("reload-phone", r, msg("Seite am Handy neu laden"),
     msg("Die Seite am Handy neu laden. Erscheint ein Hinweis mit Code, diesen hier als „Fehlermeldung mit Code“ wählen.")),
   browserUpdate: (r: number) => s("browser-update", r, msg("Browser aktualisieren"),
-    msg("Bleibt die Seite ganz leer, startet sie im Browser gar nicht. Den Browser aktualisieren oder einen anderen versuchen (unter Android Chrome)."), { verify: true }),
+    msg("Bleibt die Seite ganz leer, startet sie im Browser gar nicht. Den Browser aktualisieren."), { verify: true }),
   pairAgain: (r: number) => s("pair-again", r, msg("Neu koppeln"),
     msg("Der QR-Code gilt 120 Sekunden, der kurze Code 10 Minuten und jeweils nur einmal. Eine neue Kopplung starten und den neuen Code benutzen."), { action: "pair" }),
   pairConfirm: (r: number) => s("pair-confirm", r, msg("Vergleichscode am PC bestätigen"),
@@ -250,7 +256,7 @@ const STEPS = {
   appNotInstalled: (r: number) => s("app-not-installed", r, msg("Die EmberDeck-App ist noch nicht auf dem Handy"),
     msg("Am Kabel hängt ein Handy ohne die App. EmberDeck kann sie selbst installieren; am Handy kann dabei eine Abfrage erscheinen."), { action: "app-install" }),
   appNoCode: (r: number) => s("app-no-code", r, msg("Code der App nachsehen"),
-    msg("Zeigt die App einen Code wie E-APP-UNREACHABLE, ihn unter „Fehlermeldung mit Code“ wählen. Sonst helfen die Prüfungen am PC weiter unten, oder das Handy im Browser verbinden."), { action: "app-browser" }),
+    msg("Zeigt die App einen Code wie E-APP-UNREACHABLE, ihn unter „Fehlermeldung mit Code“ wählen. Sonst helfen die Prüfungen am PC weiter unten oder im USB-Assistenten noch einmal „Öffnen und koppeln“."), { action: "usb-show" }),
   // ---- On the road over the remote access's private VPN (host: Checks/VpnChecks.cs) ----
   vpnOff: (r: number) => s("vpn-off", r, msg("„Auch unterwegs erreichbar“ einschalten"),
     msg("Unter Handy & Tablet → „Unterwegs (über Tailscale)“ „Auch unterwegs erreichbar“ einschalten."), { action: "vpn-settings" }),
@@ -276,24 +282,26 @@ const STEPS = {
     msg("Ein Browser merkt sich die Kopplung je Adresse: Zu Hause im WLAN am Gerät einmal „Auch unterwegs nutzen“ tippen – die Seite öffnet sich dann über das VPN, ohne neues Koppeln. Die EmberDeck-App nutzt den Weg von selbst."), { verify: true }),
 } as const;
 
-const refusalStep = (code: RemoteRefusalCode, rank: number): TroubleStep => {
+const refusalStep = (code: RemoteRefusalCode, rank: number, android: boolean): TroubleStep => {
   switch (code) {
     case "fetch-site": return STEPS.refusalFetchSite(rank);
     case "host-mismatch": case "host-missing": return STEPS.refusalHost(rank);
     case "origin": case "ws-origin": case "api-origin": return STEPS.refusalOrigin(rank);
-    case "revoked": return STEPS.refusalRevoked(rank);
-    case "mac": case "auth": return STEPS.refusalAuth(rank);
+    case "revoked": return android ? STEPS.pairAndroid(rank, "refusal-revoked", msg("Nicht mit diesem PC gekoppelt")) : STEPS.refusalRevoked(rank);
+    case "mac": case "auth": return android ? STEPS.pairAndroid(rank, "refusal-auth", msg("Anmeldung passt nicht")) : STEPS.refusalAuth(rank);
     case "rate": return STEPS.refusalRate(rank);
     case "busy": return STEPS.refusalBusy(rank);
   }
 };
 /** The step for an E-APP-* code: its sentence (devices/appCodes.ts) and the one way EmberDeck can do itself (removing a
- * foreign app first, installing again, or the browser). `serial`: the phone it is about (null: a code read off the phone
+ * foreign app first, installing again; else the USB assistant, which its sentence names – none where only a new EmberDeck or
+ * another Android helps). `serial`: the phone it is about (null: a code read off the phone
  * while several are on the cable, the dialog asks which one). */
 const appStep = (code: AppCode, rank: number, serial: string | null): TroubleStep => {
   const info = appCodeInfo[code];
-  const action: TroubleAction = info.fixes.includes("remove") ? "app-remove" : info.fixes.includes("install") ? "app-install" : "app-browser";
-  return { ...s(`app-${code}`, rank, info.title, info.detail, { action }), ...(serial ? { serial } : {}) };
+  const action: TroubleAction | undefined = info.fixes.includes("remove") ? "app-remove" : info.fixes.includes("install") ? "app-install"
+    : code === "E-APP-MISSING" || code === "E-APP-INSTALL-ANDROID" || code === "E-APP-WEBVIEW-OLD" ? undefined : "usb-show";
+  return { ...s(`app-${code}`, rank, info.title, info.detail, action ? { action } : {}), ...(serial ? { serial } : {}) };
 };
 /** The phones on the cable that adb lists as ready. */
 export const cablePhones = (status: RemoteStatus) => (status.usb?.devices ?? []).filter((d) => d.state === "device");
@@ -386,6 +394,8 @@ export function troubleshootSteps(input: TroubleInput): TroubleStep[] {
     return !!check && (codes.length === 0 || codes.includes(check.code));
   };
   const ios = device === "iphone" || device === "ipad";
+  // The cable is Android's way, also while the device was not named.
+  const android = device === "android" || (!ios && (via === "usb" || symptom === "usb-not-found" || symptom === "app"));
   const usb = status.usb;
 
   // ---- EmberDeck itself takes no device ----
@@ -407,7 +417,7 @@ export function troubleshootSteps(input: TroubleInput): TroubleStep[] {
     if (is("adapter-virtual", "adapter-virtual") || is("adapter-choice", "adapter-virtual")) add(STEPS.adapterVirtual(20));
     if (is("adapter-choice", "adapter-multiple")) add(STEPS.adapterMultiple(22));
     if (is("adapter-choice", "adapter-missing", "no-address") || reason === "noAddress") add(STEPS.noAddress(20));
-    if (is("adapter-choice", "address-changed") || reason === "addressChanged" || (status.listening && status.addressChangedAt)) add(STEPS.addressChanged(24));
+    if (is("adapter-choice", "address-changed") || reason === "addressChanged" || (status.listening && status.addressChangedAt)) add(android ? STEPS.addressChangedAndroid(24) : STEPS.addressChanged(24));
     if (is("port-free", "port-in-use", "port-reserved") || reason === "portInUse" || reason === "portReserved") add(STEPS.port(26));
     else if (is("listener-lan") && status.enabled && status.usage !== "panel") add(STEPS.notListening(27));
     if (is("self-reach-lan", "self-unreachable")) add(STEPS.selfUnreachable(28));
@@ -446,7 +456,7 @@ export function troubleshootSteps(input: TroubleInput): TroubleStep[] {
 
   // ---- What reached the PC from the phone ----
   const refusal = refusalOf(input);
-  if (refusal) add(refusalStep(refusal, 30));
+  if (refusal) add(refusalStep(refusal, 30, android));
   const notReached = is("phone-reached", "no-request", "not-reached");
   if (notReached && via === "wlan") { add(STEPS.notReachedWlan(32)); add(STEPS.networkCheck(33)); }
   if (notReached && via === "usb") add(STEPS.usbNoResponse(32));
@@ -464,7 +474,7 @@ export function troubleshootSteps(input: TroubleInput): TroubleStep[] {
   const served = documentServed(input);
   switch (symptom) {
     case "refused":
-      if (!refusal) add(via === "usb" ? STEPS.refusalFetchSite(50) : STEPS.typeAddress(50));
+      if (!refusal && !android) add(STEPS.typeAddress(50));
       break;
     case "blank":
       if (!boot && !refusal) {
@@ -478,7 +488,7 @@ export function troubleshootSteps(input: TroubleInput): TroubleStep[] {
       if (via === "wlan") add(STEPS.networkCheck(51));
       else if (via === "vpn") add(STEPS.vpnPhone(51));
       else add(STEPS.usbReverse(51));
-      add(STEPS.typeAddress(55));
+      if (!android) add(STEPS.typeAddress(55));
       break;
     case "code":
       if (!input.code) add(STEPS.codeUnknown(2));
@@ -490,7 +500,7 @@ export function troubleshootSteps(input: TroubleInput): TroubleStep[] {
     case "pairing":
       if (via === "vpn") add(STEPS.vpnPair(39));
       if (ios) add(STEPS.pairIos(40));
-      add(STEPS.pairAgain(41));
+      add(android ? STEPS.pairAndroid(41, "pair-again", msg("Neu koppeln")) : STEPS.pairAgain(41));
       add(STEPS.pairConfirm(42));
       break;
     case "usb-not-found":
@@ -503,14 +513,19 @@ export function troubleshootSteps(input: TroubleInput): TroubleStep[] {
       break;
   }
 
+  // ---- A page in a browser on Android: a device paired there before works on, a new one takes the app ----
+  if (android && !appFinding && !missingPhone && !status.devices.some((d) => isAppClient(d.lastClient))
+    && (symptom === "refused" || symptom === "blank" || symptom === "timeout" || steps.has("browser-old") || steps.has("boot-error")))
+    add(STEPS.androidApp(60));
+
   // ---- The cable as a way around a Wi-Fi problem (Android only) ----
-  if (via === "wlan" && device === "android" && (networkBlocked || notReached || steps.has("network-check")))
+  if (via === "wlan" && device === "android" && !steps.has("android-app") && (networkBlocked || notReached || steps.has("network-check")))
     add(STEPS.switchUsb(70, !!usb?.enabled));
 
   return [...steps.values()].sort((a, b) => a.rank - b.rank);
 }
 
-/** Whether the device centre offers the help on its own while the server runs: no device is connected and a phone was
+/** Whether "Handy & Tablet" offers the help on its own while the server runs: no device is connected and a phone was
  * recently refused or reported a failed start (a phone reports that after its next sign-in, so with a device connected
  * it is over). */
 export function troubleSigns(status: RemoteStatus, now = Date.now()): boolean {

@@ -1,0 +1,70 @@
+/* fixed-colors */
+/* Values on a phone's or tablet's card (LevelCells.tsx): cells side by side and one below the other, lines
+   between them, no boxes. Every size comes from levelGrid.ts for the card (the variables, px; the text size is in them).
+   Calm surface, no glass (DESIGN_SYSTEM.md). */
+:root[data-device][data-ultra] .app[data-role=device] {
+  & .widget:has(.level-cells) > .widget-title-bar {display:none}
+  & :is(.widget-body,.mode-card-body):has(.level-cells) {padding:0}
+}
+.level-cells {
+  position:relative;box-sizing:border-box;flex:1 1 0;width:100%;height:100%;min-height:0;padding-block:clamp(3px,5cqh,14px);display:flex;flex-direction:column;
+  color:var(--u-ink);font-variant-numeric:tabular-nums;white-space:nowrap;
+  & > ul {flex:1 1 0;min-height:0;margin:0;padding:0;list-style:none;display:grid;grid:auto-flow minmax(0,1fr) / repeat(var(--cols),minmax(0,1fr))}
+  /* The bars' colours are the PC's (styles/features.css); --say is the state's word and symbol, darker on light cards. */
+  & li {--tone:var(--accent);--say:var(--u-dim);position:relative;min-width:0;min-height:0;display:grid}
+  & li[data-tone=good] {--tone:#7fd18a}
+  & li:is([data-tone=half],[data-tone=warning]) {--tone:#f0b45c}
+  & li[data-tone=critical] {--tone:#ef6a5e}
+  & li[data-tone=old] {--tone:var(--u-dim)}
+  & li[data-tone=hot] {--tone:#ffb16e}
+  & li[data-mark=alert] {--say:var(--tone)}
+  & li[data-mark=charging] {--say:#7fd18a}
+  /* Lines between the cells, not where the bars of low rows already part them. */
+  &[data-each] li:not([data-start]) {border-left:1px solid var(--u-edge)}
+  &[data-each] li:not([data-first]) {border-top:1px solid var(--u-edge)}
+  & svg {display:block;width:100%;height:100%}
+}
+.level-cell {
+  min-width:0;min-height:0;padding-inline:var(--pad);display:grid;align-content:center;align-items:center;row-gap:var(--gap);
+  & > strong {display:flex;align-items:center;gap:.24em;font-size:var(--value);font-weight:640;line-height:1.1;letter-spacing:-.015em;
+    & small {margin-left:.24em;font-size:max(12px,.56em);font-weight:520;letter-spacing:0;color:var(--u-dim)}
+    & small[data-sign] {margin-left:0}}
+  & > .level-bar {display:block;height:var(--bar);border-radius:99px;background:var(--u-edge);overflow:hidden;
+    & > i {display:block;height:100%;min-width:3px;border-radius:inherit;background:var(--tone)}
+    &[data-free] {visibility:hidden}}
+}
+/* A graph under the texts reaches the cell's edges, as on the hardware card (remote/systemCards.css). */
+.level-cells[data-picture=graph] {padding-block:0;
+  &:not([data-look=low]) .level-cell {align-content:end;padding-bottom:calc(var(--bar) + var(--gap))}}
+.level-graph {position:absolute;inset:auto 0 0;height:var(--bar);
+  & > :is(.sparkline,.sparkline-placeholder) {width:100%;height:100%;color:var(--tone)}
+  & > .sparkline-placeholder {border:0;background:repeating-linear-gradient(90deg,var(--u-edge) 0 6px,#0000 6px 12px) 0 62%/100% 1px no-repeat}}
+.level-cells[data-look=low] .level-graph {position:static}
+.level-cells[data-picture=graph][data-look=low] > ul {padding-block:3px}
+.level-head {min-width:0;display:flex;align-items:center;gap:.4em;font-size:var(--name);line-height:1.22;
+  & > b {flex:none;font-weight:660}
+  & > .level-name {flex:1 1 0;min-width:0;min-height:1.22em;font-weight:480;color:var(--u-dim)}}
+.level-icon {flex:none;width:var(--icon);height:var(--icon)}
+.level-sign {width:var(--sign);height:var(--sign);color:var(--u-dim)}
+.level-mark {flex:none;width:max(12px,calc(var(--name) * .8));height:max(12px,calc(var(--name) * .8));color:var(--say)}
+.level-note {min-width:0;min-height:1.22em;font-size:var(--note);line-height:1.22;color:var(--u-dim);
+  & > b {font-weight:600;color:var(--say)}}
+.level-cells:is([data-look=row],[data-look=tight]) .level-cell {grid-template-columns:minmax(0,1fr) auto;column-gap:.5em;& > :is(.level-bar,.level-note) {grid-column:1/-1}}
+.level-cells[data-look=low] .level-cell {grid-template-columns:auto minmax(0,1fr) auto;column-gap:7px;& > strong {order:1}}
+.level-cells:is([data-look=low],[data-look=tight]) .level-cell > :is(strong,.level-head) {line-height:1;& > .level-name {min-height:0}}
+/* A number alone on its card stands in the middle. */
+.level-cells[data-picture=none] li:only-child .level-cell {justify-items:center;text-align:center}
+.level-cells[data-picture=none]:not([data-look=stack]) li:only-child .level-cell {grid-template-columns:auto auto;justify-content:center;column-gap:.9em}
+/* An old or missing value is drawn fainter; its symbol and its word are not. */
+.level-cells li[data-tone=old] :is(.level-cell > strong > span:last-child,.level-bar,.level-graph) {opacity:.62}
+.level-cells li[data-tone=hot] strong > span:last-child {color:var(--tone)}
+:root[data-scheme=light] .level-cells li[data-tone=hot] {--tone:#a9551a}
+:root[data-scheme=light] .level-cells li[data-mark=alert] {--say:color-mix(in srgb,var(--tone),#241e27 48%)}
+:root[data-scheme=light] .level-cells li[data-mark=charging] {--say:var(--state-ok)}
+.level-foot {position:relative;flex:none;height:var(--foot);margin:0;padding-inline:var(--pad);display:flex;align-items:center;gap:.45em;font-size:calc(var(--foot) / 1.26);line-height:1.2;color:var(--u-dim);
+  & > b {flex:none;font-weight:650;color:var(--u-ink)}
+  & > svg {flex:none;width:1.05em;height:1.05em;color:#f0b45c}
+  & > .fit-label {flex:1 1 0;min-width:0}}
+/* An outage that leads on: in the line below cells of a finger's size, reaching a little into them, and in the sheet. */
+.level-foot > .card-open {top:auto;height:max(100%,32px)}
+.level-note-open {display:block;width:100%;min-height:44px;padding:0;border:0;background:none;text-align:left}

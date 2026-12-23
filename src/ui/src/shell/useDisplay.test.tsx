@@ -113,7 +113,7 @@ describe("useViewBrightness", () => {
   });
 
   it("never sets the main monitor's brightness with the usage devices, and gives back the panel's on the switch", async () => {
-    // Finding C2-2: with the device centre as the window there is no panel; a view's brightness would hit the main monitor.
+    // With the device centre as the window there is no panel; a view's brightness would hit the main monitor.
     function Usage({ mode, value, onPanel }: { mode: Mode; value?: number; onPanel: boolean }) { useViewBrightness(true, mode, value, onPanel); return null; }
     await render(<Usage mode="standby" value={40} onPanel={false} />);
     await render(<Usage mode="media" value={30} onPanel={false} />);
@@ -158,7 +158,6 @@ describe("useStandbyOled", () => {
   });
 
   it("never blacks out a monitor with the usage devices (no panel shows Standby)", async () => {
-    // Finding C2-2.
     function Usage({ mode }: { mode: Mode }) { useStandbyOled(mode, defaultProfile(), false); return null; }
     await render(<Usage mode="standby" />);
     await act(async () => { fakeDeck.actions.patchSnapshot({ oledActive: false }); });

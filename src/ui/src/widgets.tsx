@@ -36,7 +36,7 @@ import {
 } from "lucide-react";
 import { DiscordLogo, OledIcon } from "./DeckIcons";
 import { PowerWidget } from "./PowerWidget";
-import { CustomWidgetView } from "./CustomWidget";
+import { CustomCard } from "./CustomWidget";
 import { AudioDevicesWidget, CalendarWidget, HomeControlsWidget, NetworkWidget, TimerWidget, WindowsWidget } from "./extraWidgets";
 import { ChecklistWidget, NotesWidget } from "./NotesWidgets";
 import { PhotoFrame } from "./PhotoFrame";
@@ -47,7 +47,6 @@ import { GitHubWidget } from "./GitHubWidget";
 import { FriendsWidget } from "./SteamFriends";
 import { AgentWidget, LimitsWidget } from "./widgets/Agents";
 import { MixerWidget } from "./widgets/Audio";
-import { Empty } from "./widgets/Basics";
 import { ClockWidget } from "./widgets/Clock";
 import { ControlsWidget, DndTile, MicTile, OledWidget, VolumeTile } from "./widgets/Controls";
 import { DiscordWidget } from "./widgets/Discord";
@@ -58,7 +57,6 @@ import { SensorWidget } from "./widgets/Sensors";
 import { ShortcutsWidget } from "./widgets/Shortcuts";
 import { WeatherWidget } from "./widgets/Weather";
 import type { Widget, WidgetKind } from "./types";
-import { t } from "./i18n";
 
 // Everything that moved to widgets/ stays reachable from here, so existing imports keep working.
 export { AgentBadge, AgentWidget, LimitGauge, LimitsWidget, RateLimit, stepLabel } from "./widgets/Agents";
@@ -139,7 +137,7 @@ export function WidgetContent({ widget, onOpen }: { widget: Widget; onOpen?: () 
     case "power":
       return <PowerWidget widget={widget} />;
     case "custom":
-      return widget.config.custom ? <CustomWidgetView custom={widget.config.custom} /> : <Empty title={t("Noch leer")} detail={t("Im Bearbeiten-Modus über das Zahnrad zusammenstellen.")} />;
+      return <CustomCard custom={widget.config.custom} title={widget.config.title} />;
     case "agents":
       return <AgentWidget widget={widget} onOpen={onOpen} />;
     case "shortcuts":
@@ -151,13 +149,13 @@ export function WidgetContent({ widget, onOpen }: { widget: Widget; onOpen?: () 
     case "limits":
       return <LimitsWidget widget={widget} />;
     case "audiodevices":
-      return <AudioDevicesWidget widget={widget} />;
+      return <AudioDevicesWidget widget={widget} onOpen={onOpen} />;
     case "homecontrols":
       return <HomeControlsWidget widget={widget} />;
     case "network":
       return <NetworkWidget />;
     case "timer":
-      return widget.config.timerMode === "sleep" ? <SleepTimerWidget /> : <TimerWidget widget={widget} />;
+      return widget.config.timerMode === "sleep" ? <SleepTimerWidget name={widget.config.hideTitle ? undefined : widget.config.title} /> : <TimerWidget widget={widget} />;
     case "notes":
       return <NotesWidget widget={widget} />;
     case "checklist":

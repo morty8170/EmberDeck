@@ -10,9 +10,9 @@ import { ClockOpen } from "./infoDirectParts";
 export const clockNormalSize = { width: 74, height: 82 } as const;
 
 export function ClockWidget({ widget }: { widget: Widget }) {
-  const face = <ClockFace config={widget.config} />;
-  // The PC's panel shows the face alone; a phone or tablet with direct controls opens the details with a tap.
-  return hostRole() === "panel" ? face : <ClockOnDevice widget={widget}>{face}</ClockOnDevice>;
+  // The PC's panel shows the face alone; on a phone or tablet the face plans itself for its card, and with direct controls
+  // a tap opens the details.
+  return hostRole() === "panel" ? <ClockFace config={widget.config} /> : <ClockOnDevice widget={widget}><ClockFace config={widget.config} fit /></ClockOnDevice>;
 }
 function ClockOnDevice({ widget, children }: { widget: Widget; children: ReactNode }) {
   const probe = useRef<HTMLSpanElement>(null);

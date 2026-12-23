@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {glassDisplacement} from "./glass";
+import {glassDisplacement,glassMask} from "./glass";
 import {defaultProfile,validateProfile} from "./profile";
 
 describe("appearance and optical glass",()=>{
@@ -14,6 +14,14 @@ describe("appearance and optical glass",()=>{
     const map=glassDisplacement(1600,600,28);
     expect(map.width).toBe(512);expect(map.height).toBe(192);expect(map.pixels.length).toBe(512*192*4);
     expect(map.pixels.every((value,i)=>i%4!==3||value===255)).toBe(true);
+  });
+  it("draws the rim fully at the edge and not at all in the centre, in a quarter of the size",()=>{
+    const mask=glassMask(400,200,24);
+    const alpha=(x:number,y:number)=>mask.pixels[(y*mask.width+x)*4+3];
+    expect([mask.width,mask.height]).toEqual([100,50]);
+    expect(alpha(0,25)).toBe(255);expect(alpha(50,0)).toBe(255);expect(alpha(50,25)).toBe(0);
+    // A ramp in between, the same on both sides.
+    expect(alpha(4,25)).toBeGreaterThan(0);expect(alpha(4,25)).toBeLessThan(255);expect(alpha(95,25)).toBe(alpha(4,25));
   });
   it("upgrades old appearance fields without changing layouts or shortcuts",()=>{
     const original=defaultProfile();const legacy=JSON.parse(JSON.stringify(original));

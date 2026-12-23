@@ -15,10 +15,18 @@
 .standby-thumb-stage > .mode-page { position: absolute; inset: 0; }
 .standby-thumb-stage .grid-stack { height: 100% !important; }
 /* A preview on black or photos keeps the dark palette (StandbySettings.tsx useDarkPalette sets its variables here): the
-   tokens the document root computed with the palette of the moment are computed again inside it. */
+   tokens the document root and the app computed with the palette of the moment are computed again inside it (the colour
+   channels of the stylesheet's literals in themableColors.ts paletteScopes, the ones of the designs here). */
 .standby-thumb-stage.dark-island { color-scheme: dark; color: #f3f5fa; --surface: #242025; --line: #ffffff20;
+  --field-bg: oklch(from var(--surface) calc(l - .05) c h);
+  --u-base: var(--surface); --u-ink: #fff8f1 /* keep-color */; --u-dim: var(--muted); --u-hot: var(--accent); --u-panel: var(--u-base);
+  --u-well: color-mix(in srgb, var(--u-base), var(--u-ink) 7%); --u-edge: color-mix(in srgb, var(--u-ink) 13%, transparent);
+  --ed-rail: color-mix(in srgb, var(--u-base), var(--u-ink) 6%); --ed-soft: color-mix(in srgb, var(--u-base), var(--accent) 15%);
+  --ed-highlight: color-mix(in srgb, var(--u-ink) 24%, var(--accent)); --ed-field: color-mix(in srgb, var(--u-base), var(--u-ink) 5%);
   --muted: oklch(from #b6c0d0 var(--tc-ml, l) var(--tc-nc, c) var(--tc-nh, h)) /* keep-color */;
   --flat-card: initial; --flat-edge: initial; }
+.app[data-style=ember] .standby-thumb-stage.dark-island { --u-base: #201f2a /* keep-color */; --u-dim: #ccc6d0 /* keep-color */; }
+.app[data-style=flat] .standby-thumb-stage.dark-island { --u-base: #100f10 /* keep-color */; }
 /* "Wie Theme": the theme's own background colour stands in for the wallpaper (the preview draws no second wallpaper). */
 .standby-thumb-theme { position: absolute; inset: 0; z-index: -1;
   background: radial-gradient(120% 100% at 20% 0%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 60%), #10151f; }

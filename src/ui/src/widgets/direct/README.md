@@ -17,8 +17,11 @@ direct variant. Each changed widget keeps a test "panel unchanged" and one per l
 | | `useControlStyleInfo(widgetKind, ref, minNormalSize) → { style, size }` | The same, plus the measured card box (null on the panel and before the first measurement). |
 | | `controlModeOf(layout)`, `ROOMY_PHONE_CARD`, types `ControlStyle`, `CardSize`, `DeviceForm` | Helpers. |
 | `useDirectGesture.ts` | `useDirectGesture({ onTap, onLongPress, onSwipe, drag, label, disabled, longPressMs })` | Tap, long press, drag along one axis or round the centre (`axis: "angle"`, the timer's dial), swipe; returns `surface`, `button`, `slider` props plus `dragging`, `dragValue`. |
-| `PlusChip.tsx` | `useFitCount(containerRef, itemSize, gap, count) → { shown, hidden, capacity }`, `fitCount(...)`, `<PlusChip count onOpen ref? />` | How many entries fit the container's content box (the last place for "+N"), and the "+N" button (44 px, „{n} weitere anzeigen“) that opens the sheet. |
+| `PlusChip.tsx` | `<PlusChip count onOpen ref? />` | The "+N" button (44 px, „{n} weitere anzeigen“) that opens the sheet. |
 | | `TAP_SLOP`, `SWIPE_MIN`, `LONG_PRESS_MS`, `stepValue` | Constants and the step rounding. |
+| `EvenTiles.tsx` | `<EvenTiles title icon tiles live? sheet? />`, a tile is `{ names, detail?, node }` | Buttons of one rank (shortcuts, PC controls and actions, home switches): all of one size, filling the card, the last row in the middle, the rest behind "+N"; a card with room for one button is that button. `names` are the tile's wordings, the longest first; one breaks only between words. A long state has shorter wordings too (`FitLabel`, `DeckTile`'s `shortState`). `evenGrid.ts` chooses columns, text and symbol for the card (pure), `remote/deviceTiles.css` draws them. |
+| `FitList.tsx` | `<FitList kind entries spec title … />` | A list of texts: exactly as many whole entries as the card holds, side by side on a wide one, letters that fit, "+N" where it costs no entry, and the sheet with everything. What a widget gives stands at the top of the file. |
+| | `listFit(box, count, spec, scale?, title?)`, `<FitRows>`, `<StatusFull>` | The pure count of columns and rows; every entry one below the other and the whole outage text, for a widget's own sheet. |
 | `OnceHint.tsx` | `useOnceHint(id, enabled?) → { visible, dismiss }`, `<HintChip text onDismiss />`, `dismissHint(id)`, `hintSeen(id)`, `hintKey(id)` | A one-time hint per device in a slot the widget already has (never an overlay); the chip itself closes it, `dismissHint` after the gesture was used. |
 | `../sheet/WidgetSheet.tsx` | `<WidgetSheet title subtitle? icon? headerExtra? returnFocus? onClose>` | The sheet: bottom on a phone, side panel on a tablet held across; focus trap, Escape, back, focus return. |
 | | `sheetPlacement(width, height)`, `SHEET_BACK_EVENT`, `useInSheet()` | Placement rule, the Android app's back event, and whether a part is inside a sheet (drag axis). |
@@ -47,8 +50,8 @@ tablets with the buttons; the measured card is the safety net in every mode.
 
 2. **Render both levels.** `"normal"` is exactly what the widget shows today (on the panel it is always that).
    `"direct"` makes the content the control. Keep the direct part out of the panel's start: put it in its own file
-   and load it with `lazyPart(..., { frame: () => null })` while the normal content stays in place (see
-   `VoiceGrid` in `../Discord.tsx`).
+   and load it with `lazyPart(..., inCard)` while the normal content stays in place (see
+   `NotesDirect` in `../../NotesWidgets.tsx`).
 
    **CSS:** scope direct-only rules by the card's mark, `.grid-stack-item-content[data-control-style="direct"] …`,
    and never let a compact stage hide the normal buttons while the card says `[data-control-style="normal"]`: lane
@@ -123,15 +126,13 @@ tablets with the buttons; the measured card is the safety net in every mode.
    where a part is: `drag: { axis: useInSheet() ? "x" : "y", … }` (draw the fill to match).
 
 4. **"+N" and the sheet.** What does not fit the card becomes a "+N" button (44 px) that opens `WidgetSheet` with
-   everything; the same gestures apply inside. Count with `useFitCount` (it measures the list's content box and keeps
-   the last place for the chip) and show `<PlusChip>`. A list narrower than one entry still gets one column (let the
-   entry shrink: grid `minmax(min(100%, <width>), 1fr)`, text with ellipsis, still 44 px high); with only one place the
-   entry shows and the chip shares that place (`shown + 1 > capacity`: put the chip beside the entry, see
-   `../listDirect.tsx`):
+   everything; the same gestures apply inside. **A list of texts (notes, news, appointments, notifications) uses
+   `FitList`** and says only what one entry needs; it is the same at every size, so such a widget passes
+   `asked: true` with its normal size (`controlStyle.ts`). **Buttons of one rank use `EvenTiles`.** Both count what fits,
+   keep the last place for the chip and open the sheet; only a widget that draws neither shows `<PlusChip>` itself:
 
    ```tsx
-   const { shown, hidden } = useFitCount(listRef, { width: 52, height: 52 }, 8, people.length);
-   <ul ref={listRef}>{people.slice(0, shown).map(…)}{hidden > 0 && <li><PlusChip ref={moreRef} count={hidden} onOpen={() => setOpen(true)} /></li>}</ul>
+   {hidden > 0 && <PlusChip ref={moreRef} count={hidden} onOpen={() => setOpen(true)} />}
    {open && <WidgetSheet title={channel} returnFocus={moreRef} onClose={() => setOpen(false)}>…everyone…</WidgetSheet>}
    ```
 
@@ -164,72 +165,30 @@ tablets with the buttons; the measured card is the safety net in every mode.
 
 ## The reference: the own Discord avatar mutes the microphone
 
-`../DiscordDirect.tsx` (loaded lazily by `VoiceGrid` in `../Discord.tsx`):
+`Person` in `../DiscordCallDirect.tsx` (loaded with the device's card, `../../remote/DiscordCard.tsx`):
 
-- `VoiceGrid` calls `useControlStyle("discord", list, discordNormalSize)`. With `"direct"` it renders
-  `<SelfMuteButton name={name} muted={pushed} />` inside the own `.voice-avatar` (`pushed`: the own person's muted
-  state from the pushed voice state, the one the badge uses); everything else stays as it was.
-- `SelfMuteButton` is a real toggle button over the avatar (at least 44 px, `aria-pressed`, name
-  „Mikro stumm – Demo (du)“) built with `useDirectGesture({ onTap, label })`. The flip goes at once into a tiny store
-  (`../discordSelfMute.ts`, `{ value, basis }`) that every place reads through `shownSelfMute(flip, pushed)`: the
-  avatar's badge, the person's accessible name and every switch's `aria-pressed` (the card's and the "+N" sheet's
-  alike) follow the tap from one source. A flip is spent as soon as the pushed state moves on; mounting or unmounting
-  a switch never resets it.
-- `useDiscordSelfMute(pushed)` sends the existing `discord.action { action: "mute" }` only with the right
-  „Discord bedienen“ (and „Bedienen“); without it a tap shows the way from `RefusalTextContext`. The preview never
-  sends.
-- `<DiscordSelfHint direct={direct}>{count}</DiscordSelfHint>` is the head line's count slot: the first time (direct
-  controls and the right given) the chip „Tippe auf dich, um dein Mikrofon stummzuschalten.“ stands there instead of
-  "· 8", until the chip or the own avatar is tapped.
-- Tests: `../discordDirect.test.tsx` (panel unchanged, phone direct, refusal shows the way, hint in the head line
-  only, hint once, preview never sends, tablet normal, safety net).
+- A real toggle button over the avatar and the name (at least 44 px, `aria-pressed`, name „Mikro stumm – Demo (du)“) built
+  with `useDirectGesture({ onTap, label })`.
+- `useDiscordSelfMute(pushed)` (`../discordSelfMute.ts`; `pushed`: the PC's own switch) keeps the flip in a tiny store,
+  `{ value, basis }`, that every place reads: the avatar's badge, the person's accessible name and every switch's
+  `aria-pressed` (the card's button, the avatar and the row in the sheet of "+N" alike) follow the tap at once from one
+  source. A flip is spent as soon as the pushed state moves on; mounting or unmounting a switch never resets it.
+- It sends the existing `discord.action { action: "mute" }` only with the right „Discord bedienen“ (and „Bedienen“);
+  without it a tap shows the way from `RefusalTextContext`. The preview never sends.
+- Tests: `../discordSelfMute.test.tsx` (panel unchanged, only the own avatar, refusal shows the way, preview never sends, two
+  places at once).
 
-After lane L4 the device's Discord card draws its head and people in `DiscordCall` (`remote/RemoteWidgets.tsx`)
-instead of `VoiceGrid`. Lane L9d wired it (integrator request 6 of the L9a report, and the device's buttons of lane L8b):
-`DiscordCall` decides with `useControlStyle`; the normal level keeps `DeviceVoiceRoom` read-only with
-`remote/DiscordControls.tsx` in the `controls` row, the direct level loads `../DiscordCallDirect.tsx` lazily (see below).
-The lines of the original request, for reference:
-
-```tsx
-import { useControlStyle } from "../widgets/direct/controlStyle";
-import { discordNormalSize } from "../widgets/Discord";
-import { DiscordSelfHint, SelfMuteButton } from "../widgets/DiscordDirect";
-import { shownSelfMute, useSelfMuteFlip } from "../widgets/discordSelfMute";
-
-export function DiscordCall({ controls }: { controls?: ReactNode } = {}) {
-  useDemand("discord");
-  const root = useRef<HTMLDivElement>(null);                       // before the early return (order of hooks)
-  const direct = useControlStyle("discord", root, discordNormalSize) === "direct";
-  …
-  return <div ref={root} className="remote-discord remote-call">
-    <div className="remote-call-head">
-      <DiscordLogo size={18} />
-      <strong className="remote-call-name" title={discord.voice!.name}>{discord.voice!.name}</strong>
-      <DiscordSelfHint direct={direct}>
-        <span className="remote-call-count" role="img" aria-label={count} title={count}>…as it is…</span>
-      </DiscordSelfHint>
-    </div>
-    {controls && <div className="remote-call-controls">{controls}</div>}
-    <DeviceVoiceRoom members={members} speaking={discordSpeaking ?? []} self={discord.user?.id} direct={direct} />
-  </div>;
-}
-
-// DeviceVoiceRoom({ members, speaking, self, direct }: { …; direct: boolean }):
-const flip = useSelfMuteFlip();
-// per person (pushed = its muted state as it is computed today, deaf included):
-const muted = direct && m.user.id === self ? deaf || shownSelfMute(flip, pushed) : pushed;
-// inside the own .voice-avatar:
-{direct && m.user.id === self && <SelfMuteButton name={name} muted={pushed} />}
-```
-
-The Discord part of lane L9 (L9d, `../DiscordCallDirect.tsx`) builds the rest on it: a tap on another person mutes that
-person for you (Discord's local mute on the PC, host `discord.action { action: "userMute", id, mute }` with the right
-„Discord bedienen“, only for someone in the PC's call), "+N" (`PlusChip`, avatars of at least 44 px) opens the sheet with
-everyone and the same taps (you there too, the flip stores keep card and sheet in step), the head line holds 🎧 and the
-small red leave button top right (the toast offers „Wieder beitreten“; the host lets that session join the call it left
-within a minute), a second one-time hint for the other people follows the own one, and outside a call the round
-microphone and sound switches with the PC's favourites as chips (a tap joins, "+N" shows all). The direct level has no
-`controls` row: its controls are in the head and the people. Tests: `../discordCallDirect.test.tsx`.
+A device has a Discord card of its own, `remote/DiscordCard.tsx`, with one arrangement for every size
+(`remote/discordPlan.ts` reckons it from the measured card, pure and tested in every size): the head line, the people, and
+three buttons of one size that never move – the microphone (the same `useDiscordSelfMute` as the own avatar, read from the
+PC's own switch, so button and avatar never take back each other's flip), the sound, and leaving the call or, outside one,
+joining a favourite. The people are buttons in every size (`asked: true`, places of at least 44 px); they just show only with
+the setting „Knöpfe wie am PC“. They are `../DiscordCallDirect.tsx`: a tap on another person mutes that person for you (Discord's
+local mute on the PC, host `discord.action { action: "userMute", id, mute }` with the right „Discord bedienen“, only for
+someone in the PC's call), "+N" (`PlusChip`) opens the sheet with everyone and the same taps, leaving shows „Wieder beitreten“
+in the toast and, for the rest of the minute the host allows it, as the first favourite. The favourites are `EvenTiles`. A
+one-time hint for the other people stands below the channel's name, in the place of how many are there. Tests: `../discordCallDirect.test.tsx`,
+`../../remote/deviceDiscord.test.tsx`, `../../remote/discordPlan.test.ts`.
 
 ## For the widget lanes
 

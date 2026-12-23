@@ -1,37 +1,83 @@
-/* The timer's direct controls on a phone or tablet (TimerDirect.tsx): the ring is a dial filling the card, its middle the
-   start/pause button, a small ↺ in the corner; the one-time hint takes its own row under the dial, never over it. Only
-   cards marked direct draw this (controlStyle.ts); the panel never loads it. Theme variables, no glass. */
-.timer-direct { position: relative; height: 100%; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center;
-  align-items: center; container-type: size; container-name: timer-direct; }
-.timer-dial { position: relative; width: min(100cqw, 100cqh); max-width: 100%; max-height: 100%; aspect-ratio: 1; border-radius: 50%;
-  cursor: grab; }
-.timer-dial[data-running] { cursor: default; }
-.timer-dial-ring { position: absolute; inset: 0; border-radius: 50%;
-  background: radial-gradient(closest-side, var(--surface, #221e25) 70%, transparent 71%), conic-gradient(var(--accent) var(--fill, 0deg), #ffffff1f 0); }
-.timer-dial-ring:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
-.timer-dial-middle { position: absolute; inset: 17%; min-width: 44px; min-height: 44px; border-radius: 50%; display: flex; flex-direction: column;
-  align-items: center; justify-content: center; gap: 2px; padding: 0 4px; background: transparent; color: inherit; border: 0; overflow: hidden; }
-/* The time grows with the text size only as far as the middle holds it (a share of the dial; with hours or three-digit
-   minutes a smaller one), never hidden. */
-.timer-dial-middle strong { font-size: min(calc(clamp(15px, 16cqmin, 40px) * var(--font-scale)), var(--cap, 20cqmin)); font-variant-numeric: tabular-nums; line-height: 1.1; }
-.timer-dial-middle strong[data-long] { --cap: 15cqmin; }
-.timer-dial-middle small { max-width: 100%; font-size: min(max(12px, calc(12px * var(--font-scale))), 11cqmin); color: var(--muted); white-space: nowrap;
-  overflow: hidden; text-overflow: ellipsis; }
-.timer-dial-icon { display: grid; place-items: center; color: var(--accent); }
-.timer-dial-reset { position: absolute; top: 0; right: 0; z-index: 1; width: 44px; height: 44px; min-width: 44px; display: grid; place-items: center;
-  border-radius: 50%; background: var(--surface, #2a252b); border: 1px solid #ffffff24; color: inherit; }
-.timer-dial-reset:disabled { opacity: .45; }
-.timer-dial-own { position: absolute; top: 0; left: 0; z-index: 1; width: 44px; height: 44px; min-width: 44px; display: grid; place-items: center;
-  border-radius: 50%; background: var(--surface, #2a252b); border: 1px solid #ffffff24; color: inherit; }
-.timer-dial-own:disabled { opacity: .45; }
-/* A tall, narrow card (a small phone card): the ring is as wide as the card but leaves a row above it for the two corner
-   buttons, so they sit beside each other with a gap to the ring instead of touching its curve. */
-@container timer-direct (max-aspect-ratio: 4/5) { .timer-dial { width: min(100cqw, calc(100cqh - 56px)); align-self: end; } }
-.timer-dial-hint { max-width: 100%; min-width: 0; display: flex; justify-content: center; }
-/* Small dials: the time and its symbol only (the status stays the button's content for screen readers via the time). */
-@container timer-direct (max-height: 130px) { .timer-dial-middle small { display: none; } }
-@container timer-direct (max-height: 96px) { .timer-dial-icon { display: none; } }
-.timer-direct[data-ringing] .timer-dial-ring { animation: timer-ring 1s ease-in-out infinite; box-shadow: 0 0 0 3px var(--accent); }
-.timer-direct[data-ringing] .timer-dial-middle small { color: var(--accent); font-weight: 600; }
-@media (prefers-reduced-motion: reduce) { .timer-direct[data-ringing] .timer-dial-ring { animation: none; } }
-.app.reduce-motion .timer-direct[data-ringing] .timer-dial-ring { animation: none; }
+/* The timer on a phone or tablet (TimerDirect.tsx): ring, time and buttons at the places and sizes timerPlan.ts worked out
+   (inline: they are results, not rules). Here is only how they look. Loaded with the device's timer, never on the panel.
+   A calm card surface, theme variables, no glass (DESIGN_SYSTEM.md). */
+
+/* The timer says what it is by itself: no title row, and its own even margin. (Outweighs the flat cards' rule in remote.css.) */
+.app[data-role="device"] .widget:has(> .widget-body > .timer-direct) > :is(.widget-title-bar, .device-view-heading) { display: none; }
+.app[data-role="device"] .widget .widget-body:has(> .timer-direct),
+.app[data-role="device"] .grid-stack .grid-stack-item[data-widget-kind] .widget > .widget-body:has(> .timer-direct) { padding: 0; }
+.timer-direct { height: 100%; min-height: 0; }
+
+.timer-stage {
+  position: relative; box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; min-height: 0; overflow: clip;
+  color: var(--u-ink, var(--text)); -webkit-tap-highlight-color: transparent;
+}
+.timer-stage[data-form="column"] { flex-direction: column; }
+
+/* ---- The ring ---- */
+.timer-ring { position: relative; flex: none; border-radius: 999px; }
+.timer-ring > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.timer-track { stroke: color-mix(in srgb, var(--u-ink) 12%, transparent); }
+/* Standing: neutral, with the knob to turn. The accent is for what runs. */
+.timer-fill { stroke: color-mix(in srgb, var(--u-ink) 46%, var(--u-base)); }
+.timer-knob { fill: var(--u-ink); stroke: none; }
+.timer-stage:is([data-phase="running"], [data-phase="ringing"]) .timer-fill { stroke: var(--accent); }
+.timer-stage[data-phase="paused"] .timer-fill { stroke: color-mix(in srgb, var(--accent) 50%, var(--u-base)); }
+/* The slider has the ring's keys and focus; the touches are the ring's. */
+.timer-dial { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+
+/* ---- The time and its lines ---- */
+.app .timer-middle { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 999px;
+  background: none; box-shadow: none; color: inherit; font: inherit; }
+.app .timer-stage button.timer-middle:not(:disabled):active { scale: none; filter: none; }
+/* Digits have no letters above or below them: their own height is their line. */
+.app .timer-middle > strong { font-weight: 650; line-height: .72; letter-spacing: 0; white-space: nowrap; font-variant-numeric: tabular-nums; color: inherit; }
+.app .timer-line { display: flex; align-items: center; justify-content: center; min-width: 0; font-weight: 560; line-height: 1.25; letter-spacing: 0; color: var(--u-dim, var(--muted)); font-variant-numeric: tabular-nums; }
+.timer-line > svg { flex: none; }
+.timer-line > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.app .timer-stage[data-phase="ringing"] .timer-line { color: var(--accent); }
+
+/* ---- The buttons ---- */
+.timer-keys { position: relative; flex: none; }
+/* The see-through border is the button's half of the gap: a finger hits it there as well. */
+.app .timer-keys > button { position: absolute; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 0; max-width: none; margin: 0; padding: 0;
+  border: 0 solid transparent; background: var(--u-tile, var(--u-well)) padding-box; box-shadow: inset 0 0 0 1px var(--u-edge); color: var(--u-ink);
+  font-weight: 620; line-height: 1.2; letter-spacing: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.app .timer-keys > button[data-look="stack"] { flex-direction: column; gap: 1px; }
+.app .timer-keys > button[data-main] { background-color: var(--accent); box-shadow: none; color: var(--accent-ink); }
+.app .timer-keys > button[aria-pressed="true"] { background-color: color-mix(in srgb, var(--accent) 17%, var(--u-well)); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.app .timer-keys > button:disabled { opacity: .5; }
+.timer-keys > button > svg { flex: none; }
+.timer-keys b { font-weight: inherit; }
+.timer-keys [data-look="stack"] b { line-height: 1.05; }
+.app .timer-keys small { font-weight: 560; }
+.app .timer-keys [data-look="stack"] small { line-height: 1.1; color: var(--u-dim); }
+.app .timer-keys [data-look="row"] > b + small { margin-inline-start: -.1em; font-weight: inherit; }
+
+/* ---- Focus ---- */
+:root[data-ultra] .app .timer-stage .timer-keys button:focus-visible { outline-offset: -5px; }
+:root[data-ultra] .app .timer-stage .timer-ring .timer-dial:focus-visible { outline-offset: 2px; }
+:root[data-ultra] .app .timer-stage[data-form="card"] .timer-ring .timer-middle:focus-visible { outline-offset: -4px; }
+/* All functions, for the keyboard and screen readers (a finger holds the ring): out of sight until it has the focus. */
+.app .timer-all { position: absolute; inset: 0 auto auto 0; z-index: 1; width: 1px; height: 1px; min-width: 0; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.app .timer-all:focus-visible { inset: auto 6px 6px; width: auto; height: auto; min-height: 44px; padding: 4px 10px; clip-path: none; white-space: normal; border: 1px solid var(--accent); border-radius: 14px;
+  background: var(--u-base, var(--surface)); color: var(--u-ink); font-size: max(12px, calc(12px * var(--font-scale))); }
+
+/* ---- The hint, and the sheet with all functions ---- */
+.timer-hint { position: absolute; inset: auto 8px 2px; display: flex; justify-content: center; min-width: 0; }
+.timer-sheet-stage { height: clamp(150px, calc(85dvh - 110px), min(400px, 112vw)); }
+.timer-sheet .sleep-fade-field { margin-top: 14px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .app:not(.reduce-motion) .timer-stage[data-phase="ready"]:not([data-turning]) .timer-fill { transition: stroke-dasharray .25s ease-out; }
+  .app:not(.reduce-motion) .timer-stage[data-phase="ringing"] .timer-fill { animation: timer-pulse .8s ease-in-out infinite alternate; }
+}
+@keyframes timer-pulse { to { opacity: .25; } }
+
+/* A Windows contrast theme keeps an SVG's own colours. */
+@media (forced-colors: active) {
+  .timer-track { stroke: GrayText; }
+  .timer-stage .timer-fill { stroke: Highlight; }
+  .timer-knob { fill: CanvasText; }
+  .app .timer-keys > button { border-color: Canvas; box-shadow: none; outline: 1px solid ButtonText; outline-offset: -3px; }
+}

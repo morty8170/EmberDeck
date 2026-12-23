@@ -7,11 +7,25 @@ import { uid } from "../profile";
 import { addBreadcrumb } from "../report/breadcrumbs";
 import type { Mode, Profile, Widget } from "../types";
 
+/** For the dot of the page shown (`ref`): the row of dots keeps it in sight, with every page and after the device is turned.
+ * A phone held upright has room for about eight of the up to twelve. */
+export function dotInSight(dot: HTMLElement | null) {
+  const row = dot?.parentElement;
+  if (!dot || !row) return;
+  const follow = () => { row.scrollLeft = dot.offsetLeft - (row.clientWidth - dot.offsetWidth) / 2; };
+  follow();
+  const turned = new ResizeObserver(follow);
+  turned.observe(row);
+  return () => turned.disconnect();
+}
+
 /** The pages of the view shown: which one is on screen, the direction of the last change (the new page slides in from
  * that side), the layout change of the grid, and adding and removing pages in the layout editor (at most 12, at least
  * one). A change of view starts on its first page. Pages are read and written through a layout target
- * (layoutTarget.ts); without one, the panel's pages of `mode`. */
-export function usePages(profile: Profile, mode: Mode, given?: LayoutTarget) {
+ * (layoutTarget.ts); without one, the panel's pages of `mode`. `held`: the page to show whatever was paged to (the
+ * studio's stage names it): it counts in the same render as new pages, so a page that only moved to another place stays as
+ * it is, and only another page slides in. */
+export function usePages(profile: Profile, mode: Mode, given?: LayoutTarget, held: number | null = null) {
   const { update } = useDeckActions();
   const target = given ?? panelTarget(profile, update, panelRaster(profile.settings), profile.settings.gap, mode);
   const targetRef = useRef(target);
@@ -20,8 +34,13 @@ export function usePages(profile: Profile, mode: Mode, given?: LayoutTarget) {
   const [pageSwipe, setPageSwipe] = useState<"next" | "prev" | undefined>();
   const [confirmRemove, setConfirmRemove] = useState(false);
   const pages = target.pages;
-  const safePageIndex = Math.min(pageIndex, pages.length - 1);
+  const safePageIndex = Math.min(held ?? pageIndex, pages.length - 1);
   const page = pages[safePageIndex];
+  const [stood, setStood] = useState({ index: safePageIndex, id: page.id }), further = safePageIndex - stood.index;
+  if (held !== null && (further || stood.id !== page.id)) {
+    if (further && stood.id !== page.id) setPageSwipe(further > 0 ? "next" : "prev");
+    setStood({ index: safePageIndex, id: page.id });
+  }
   useEffect(() => {
     setPageIndex(0); setPageSwipe(undefined);
   }, [mode]);
@@ -37,6 +56,11 @@ export function usePages(profile: Profile, mode: Mode, given?: LayoutTarget) {
     if (next === safePageIndex) return;
     setPageSwipe(next > safePageIndex ? "next" : "prev");
     setPageIndex(next);
+  };
+  // The library calls this with the new page index before the inserted page is rendered.
+  const goToInsertedPage = (index: number) => {
+    setPageSwipe("next");
+    setPageIndex(Math.max(0, Math.min(pages.length, index)));
   };
   const addPage = () => {
     if (pages.length >= 12) return;
@@ -55,5 +79,5 @@ export function usePages(profile: Profile, mode: Mode, given?: LayoutTarget) {
     if (page.widgets.length && !confirmRemove) { setConfirmRemove(true); window.setTimeout(() => setConfirmRemove(false), 3500); return; }
     removePage();
   };
-  return { pages, page, pageIndex: safePageIndex, pageSwipe, onLayout, goToPage, addPage, removePage, askRemovePage, confirmRemove };
+  return { pages, page, pageIndex: safePageIndex, pageSwipe, onLayout, goToPage, goToInsertedPage, addPage, removePage, askRemovePage, confirmRemove };
 }

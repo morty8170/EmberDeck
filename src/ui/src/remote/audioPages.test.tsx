@@ -1,6 +1,7 @@
-// The audio devices on a device's card (user test 1, finding 10, review fix round 1): only whole entries, never a cut-off
-// rest; what does not fit is on the next page behind "+N weitere", the page with the active device first. The panel pages
-// the same way (user report: the second device was cut off). happy-dom lays nothing out, so the sizes of the rows and the card are given here. Invented data.
+// The audio devices on the panel's card (user test 1, finding 10; user report: the second device was cut off): only whole
+// entries, never a cut-off rest; what does not fit is on the next page behind "+N weitere", the page with the active
+// device first. A phone or tablet has tiles instead (widgets/audioDevicesDirect.test.tsx). happy-dom lays nothing out, so
+// the sizes of the rows and the card are given here. Invented data.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { act } from "react";
@@ -8,11 +9,11 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 import { fakeDeck } from "../test/fakeDeck";
 import { AudioDevicesWidget } from "../extraWidgets";
+import { setLanguage } from "../i18n";
 import { emptySnapshot } from "../snapshotStore";
 import { cssRules } from "../test/cssRules";
-import { cleanup, render } from "../test/dom";
-import { setTransport } from "../transport";
-import type { HostRole } from "../transportTypes";
+import { cleanup, click, getByRole, queryByRole, render } from "../test/dom";
+import { asRole } from "../test/roles";
 import type { Snapshot, Widget } from "../types";
 import { activePage, audioPages, entriesAfter, MORE_GAP, MORE_HEIGHT, type AudioRow } from "./audioPages";
 
@@ -57,7 +58,7 @@ describe("pages of whole entries", () => {
   });
 });
 
-describe("the card on a device", () => {
+describe("the card and its pages", () => {
   // Layout stand-in: every row is 62 px (headings 20 px) with the card's 8 px gap, the card 150 px tall.
   const card = { height: 150 };
   const isRow = (el: Element) => el.matches(".audio-devices > button, .audio-devices-list > h4, .audio-devices-list > p");
@@ -79,7 +80,6 @@ describe("the card on a device", () => {
 
   const widget: Widget = { id: "w-devices", kind: "audiodevices", x: 0, y: 0, w: 3, h: 3, config: {} };
   const devices = (active: string) => ["a1", "a2", "a3"].map((id, i) => ({ id, name: [`Lautsprecher (Demo Headset)`, "Demo Digital Output (2- Demo(R) Audio)", "Kopfhörer (Demo USB Audio)"][i], flow: "Render", volume: .5, mute: false, active: id === active }));
-  const asRole = (role: HostRole) => setTransport({ kind: "socket", send: () => undefined, onMessage: () => undefined, ready: () => false, onState: () => () => undefined }, role);
   const buttons = () => [...document.querySelectorAll<HTMLButtonElement>(".audio-devices > button")];
   const more = () => document.querySelector<HTMLButtonElement>(".audio-devices-more");
   const shown = () => buttons().filter((b) => !b.inert).map((b) => b.getAttribute("aria-label"));
@@ -88,7 +88,7 @@ describe("the card on a device", () => {
   afterEach(() => cleanup());
 
   it("shows the active device's page, whole entries only, and the rest behind +N weitere", async () => {
-    asRole("remote");
+    asRole("panel");
     await render(<AudioDevicesWidget widget={widget} />);
     const list = document.querySelector<HTMLElement>(".audio-devices-list")!;
     expect(document.querySelector(".audio-devices-widget")?.hasAttribute("data-paged")).toBe(true);
@@ -97,7 +97,7 @@ describe("the card on a device", () => {
     expect(list.style.height).toBe("62px");
     expect(list.scrollTop).toBe(70);
     expect(more()?.textContent).toBe("+1 weitere");
-    expect(more()?.getAttribute("aria-label")).toBe("Weitere Audiogeräte (1)");
+    expect(more()?.getAttribute("aria-label")).toBe("+1 weitere Audiogeräte");
     await act(async () => { more()!.click(); });
     expect(shown()).toEqual(["Kopfhörer (Demo USB Audio)"]);
     expect(more()?.textContent).toBe("Zum Anfang");
@@ -108,7 +108,7 @@ describe("the card on a device", () => {
 
   it("needs no pages when everything fits", async () => {
     card.height = 300;
-    asRole("remote");
+    asRole("panel");
     await render(<AudioDevicesWidget widget={widget} />);
     expect(more()).toBeNull();
     expect(shown()).toHaveLength(3);
@@ -116,7 +116,7 @@ describe("the card on a device", () => {
   });
 
   it("uses compact rows only when the normal ones need pages, and drops them again on a taller card", async () => {
-    asRole("remote");
+    asRole("panel");
     await render(<AudioDevicesWidget widget={widget} />);
     expect(document.querySelector(".audio-devices-widget")?.hasAttribute("data-compact")).toBe(true);
     cleanup();
@@ -132,7 +132,7 @@ describe("the card on a device", () => {
     expect(document.querySelector(".audio-devices-widget")?.hasAttribute("data-paged")).toBe(true);
     expect(shown()).toHaveLength(1);
     expect(more()?.textContent).toBe("+1 weitere");
-    expect(more()?.getAttribute("aria-label")).toBe("Weitere Audiogeräte (1)");
+    expect(more()?.getAttribute("aria-label")).toBe("+1 weitere Audiogeräte");
     await act(async () => { more()!.click(); });
     expect(shown()).toHaveLength(1);
     cleanup();
@@ -157,6 +157,73 @@ describe("the card on a device", () => {
     const row = rules.find((r) => r.selector.includes("[data-compact]") && r.selector.endsWith(".audio-devices > button"))!.declarations;
     expect(row).toContainEqual({ prop: "min-height", value: "44px", important: false });
     expect(rules.some((r) => r.selector.includes("[data-compact]") && r.selector.endsWith("> .status-dot"))).toBe(true);
+  });
+});
+
+describe("the microphones a card is too low for", () => {
+  // Layout stand-in: a title line of 200 px, the sign 40 px wide. Invented data.
+  const size = { height: 300, title: 120, line: 200 };
+  const given: Record<string, (el: HTMLElement) => number> = {
+    clientHeight: (el) => (el.matches(".widget") ? size.height : 0), clientWidth: (el) => (el.matches(".widget-title-bar") ? size.line : 0),
+    scrollWidth: (el) => (el.matches(".widget-heading-text") ? size.title : 0), offsetWidth: (el) => (el.matches(".audio-devices-mics") ? 40 : 0),
+  };
+  const saved = Object.keys(given).map((name) => [name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name)] as const);
+  beforeAll(() => { for (const [name, value] of Object.entries(given)) Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get(this: HTMLElement) { return value(this); } }); });
+  afterAll(() => { for (const [name, descriptor] of saved) if (descriptor) Object.defineProperty(HTMLElement.prototype, name, descriptor); else Reflect.deleteProperty(HTMLElement.prototype, name); });
+  beforeEach(() => { Object.assign(size, { height: 300, title: 120, line: 200 }); asRole("panel"); });
+  afterEach(() => { cleanup(); setLanguage("de"); });
+
+  const output = { id: "a1", name: "Lautsprecher (Demo Audio)", flow: "Render", volume: .5, mute: false, active: true };
+  const show = async (count: number) => {
+    const microphones = Array.from({ length: count }, (_, i) => ({ ...output, id: `m${i}`, name: `Mikrofon ${i + 1} (Demo Audio)`, flow: "Capture", active: !i }));
+    fakeDeck.reset({ snapshot: { ...emptySnapshot, audio: { sessions: [], devices: [output, ...microphones] } } as unknown as Snapshot });
+    const open = vi.fn();
+    await render(<div className="grid-stack-item-content widget"><header className="widget-title-bar"><span className="widget-heading"><span className="widget-heading-text">Audiogerät</span></span></header>
+      <div className="widget-body"><AudioDevicesWidget widget={{ id: "w-devices", kind: "audiodevices", x: 0, y: 0, w: 3, h: 3, config: {} }} onOpen={open} /></div></div>);
+    return open;
+  };
+  const sign = () => document.querySelector<HTMLElement>(".audio-devices-mics");
+  const rows = () => [...document.querySelectorAll(".audio-devices > button")].map((el) => el.getAttribute("aria-label"));
+
+  it("are counted in the title line, which opens the large mixer; the rows stay as they are", async () => {
+    const open = await show(2);
+    const button = getByRole("button", "+2 Mikrofone, Mixer öffnen", document.querySelector<HTMLElement>(".widget-title-bar")!);
+    expect([button.textContent, button.title, button.hasAttribute("data-fits")]).toEqual(["+2", "2 Mikrofone", true]);
+    expect(rows()).toEqual(["Lautsprecher (Demo Audio)"]);
+    await click(button);
+    expect(open).toHaveBeenCalledTimes(1);
+    cleanup();
+    setLanguage("en");
+    await show(1);
+    expect(getByRole("button", "+1 microphone, Open mixer").textContent).toBe("+1");
+  });
+
+  it("without room beside the whole title the line stays as it was", async () => {
+    size.title = 161;
+    await show(2);
+    expect(sign()!.hasAttribute("data-fits")).toBe(false);
+    const rules = cssRules(readFileSync(join(__dirname, "..", "styles", "new-widgets.css"), "utf8")).filter((r) => r.selector.includes("audio-devices-mics"));
+    expect(rules.find((r) => r.selector === ".audio-devices-mics:not([data-fits])")!.declarations).toContainEqual({ prop: "visibility", value: "hidden", important: false });
+    cleanup();
+    size.title = 160;
+    await show(2);
+    expect(sign()!.hasAttribute("data-fits")).toBe(true);
+  });
+
+  it("no sign without a microphone, nor where the card shows them itself, nor on a phone or tablet", async () => {
+    await show(0);
+    expect(sign()).toBeNull();
+    cleanup();
+    size.height = 400;
+    await show(2);
+    expect(sign()).toBeNull();
+    expect(rows()).toEqual(["Lautsprecher (Demo Audio)", "Mikrofon 1 (Demo Audio)", "Mikrofon 2 (Demo Audio)"]);
+    cleanup();
+    size.height = 300;
+    asRole("remote");
+    await show(2);
+    expect(sign()).toBeNull();
+    expect(queryByRole("button", /Mixer öffnen/)).toBeNull();
   });
 });
 

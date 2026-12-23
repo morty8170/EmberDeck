@@ -27,9 +27,10 @@ describe("widgets that do not fit a device", () => {
       .toBe(`${page.widgets.length - shown} Widgets passen auf diesem Gerät nicht – am PC anordnen.`);
   });
 
-  it("leaves the panel as it was", async () => {
-    as("panel");
+  it.each(["panel", "preview"] as const)("says nothing on the PC, where they are arranged (%s): the editors name them", async (role) => {
+    as(role);
     await grid();
+    expect(document.querySelectorAll(".grid-stack-item").length).toBeLessThan(page.widgets.length);
     expect(document.querySelector(".grid-device-note")).toBeNull();
   });
 });

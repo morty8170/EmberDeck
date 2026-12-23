@@ -1,14 +1,16 @@
 // Component test (happy-dom): a Shortcuts widget filtered to a group that has no shortcut (any more, e.g. after the
 // group was renamed or its last shortcut deleted) says so and leads to the shortcut settings, instead of an empty card.
 // The deck is the fake from test/fakeDeck; shortcuts are invented.
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../DeckContext", async (original) => ({ ...(await original<object>()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 
 import { fakeDeck } from "../test/fakeDeck";
 import { defaultProfile } from "../profile";
-import { ShortcutsWidget } from "./Shortcuts";
-import { cleanup, click, getByRole, queryByRole, render } from "../test/dom";
+import { fullGrid, shortcutGrid, ShortcutsWidget } from "./Shortcuts";
+import { allByRole, cleanup, click, getByRole, queryByRole, render } from "../test/dom";
+import { asRole } from "../test/roles";
 import type { Profile } from "../types";
 
 function profileWith(shortcuts: Profile["shortcuts"]) {
@@ -22,6 +24,128 @@ const game = { id: "g", label: "Example game", type: "url", target: "https://exa
 beforeEach(() => fakeDeck.reset({ profile: profileWith([audio, game]) }));
 afterEach(cleanup);
 
+describe("Panel shortcut sizes", () => {
+  it("uses a single wide row instead of putting the third shortcut behind All", () => {
+    expect(shortcutGrid(3, 318, 82, 12, 12)).toEqual({ cols: 3, rows: 1 });
+  });
+  it("keeps all four visible in two rows of at least 44 px", () => {
+    expect(shortcutGrid(4, 224, 100, 8, 12)).toEqual({ cols: 2, rows: 2 });
+    // One pixel lower only one row is left: it takes as many as it can hold (three), not two wide ones.
+    expect(shortcutGrid(4, 224, 99, 8, 12)).toEqual({ cols: 3, rows: 1 });
+  });
+  it("reserves the only place for All on a tiny card", () => {
+    expect(shortcutGrid(10, 106, 52, 8, 8)).toEqual({ cols: 1, rows: 1 });
+  });
+});
+
+describe("Panel shortcut columns follow one rule for every number", () => {
+  const columnWidth = (width: number, cols: number, gap: number) => (width - (cols - 1) * gap) / cols;
+  it("keeps the last row as full as possible: four are 2 × 2, never three and one", () => {
+    const shape = (count: number, width: number, height: number) => { const { cols, rows } = shortcutGrid(count, width, height, 12, 12); return `${cols}x${rows}`; };
+    // An upright panel's card, a wide one and a tablet's (rows of 60 px and more).
+    for (const [width, height] of [[299, 220], [240, 280], [380, 300]] as const) expect([width, shape(4, width, height)]).toEqual([width, "2x2"]);
+    expect(shape(4, 600, 100)).toBe("4x1");
+    expect([1, 2, 3, 5, 6, 7, 8, 9].map((count) => shape(count, 380, 300))).toEqual(["1x1", "1x2", "1x3", "3x2", "2x3", "4x2", "2x4", "3x3"]);
+    // Three in a narrow card: one under the other instead of two and one.
+    expect(shape(3, 180, 160)).toBe("1x3");
+  });
+  it("never leaves a whole row's worth of holes, whatever the card's size", () => {
+    for (let count = 1; count <= 12; count++) for (let width = 80; width <= 700; width += 20) for (let height = 48; height <= 420; height += 12) {
+      const grid = fullGrid(count, width, height, 8, 8, (w, h) => w >= 68 && h >= 60);
+      if (!grid) continue;
+      const holes = grid.cols * grid.rows - count;
+      expect(holes).toBeLessThan(grid.cols);
+      if (count === 4) expect([width, height, holes]).toEqual([width, height, 0]);
+    }
+  });
+  it("gives a low row's names their room beside the symbol", () => {
+    // Two low rows: the name stands beside the symbol and would be cut in a narrow tile, so "Alle" has the rest.
+    expect(shortcutGrid(6, 292, 105, 12, 12)).toEqual({ cols: 2, rows: 2 });
+    expect(shortcutGrid(6, 292, 94, 6, 6)).toEqual({ cols: 2, rows: 2 });
+    expect(shortcutGrid(3, 292, 94, 6, 6)).toEqual({ cols: 3, rows: 1 });
+    // One roomy column would show a single shortcut above "Alle": two narrow ones show three.
+    expect(shortcutGrid(5, 165, 133, 8, 8)).toEqual({ cols: 2, rows: 2 });
+    // Twenty do not fit either way: the names keep their room, "Alle" has the rest.
+    expect(shortcutGrid(20, 292, 160, 8, 8)).toEqual({ cols: 3, rows: 2 });
+  });
+  it("never shows fewer shortcuts on a wider card, and never narrower tiles than 68 px", () => {
+    for (let count = 1; count <= 12; count++) for (const height of [48, 82, 99, 100, 128, 160, 240]) {
+      let before = 0;
+      for (let width = 72; width <= 640; width += 4) {
+        const { cols, rows } = shortcutGrid(count, width, height, 8, 12);
+        const places = Math.min(count, cols * rows);
+        expect([count, height, width, places >= before]).toEqual([count, height, width, true]);
+        if (cols > 1) expect(columnWidth(width, cols, 8)).toBeGreaterThanOrEqual(68);
+        before = places;
+      }
+    }
+  });
+});
+
+describe("Shortcuts card on the panel", () => {
+  /** happy-dom lays nothing out: the card's inner size, and a ResizeObserver that reports it when asked. */
+  let size = { width: 0, height: 0 };
+  let resized: (() => void)[] = [];
+  beforeEach(() => {
+    resized = [];
+    vi.stubGlobal("ResizeObserver", class { constructor(run: () => void) { resized.push(run); } observe() { /* reported by hand */ } disconnect() { /* nothing */ } });
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => size.width);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() => size.height);
+    fakeDeck.reset({ profile: profileWith([...Array.from({ length: 5 }, (_, i) => ({ ...game, id: `g${i}`, label: `Spiel ${i + 1}` })), audio]) });
+  });
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+  const tiles = () => [...document.querySelectorAll(".shortcut-button")].map((b) => b.getAttribute("aria-label"));
+
+  it("lays out what fits and names what “Alle” shows, with the group; it follows the card's size", async () => {
+    size = { width: 200, height: 44 };
+    const open = vi.fn();
+    const host = await render(<ShortcutsWidget group="Spiele" onOpen={open} />);
+    const grid = host.querySelector<HTMLElement>(".quick-shortcuts")!;
+    expect(grid.style.gridTemplateColumns).toBe("repeat(2, minmax(0, 1fr))");
+    expect(tiles()).toEqual(["Spiel 1"]);
+    const all = getByRole("button", "Alle 5 Shortcuts der Gruppe Spiele zeigen");
+    expect(all.textContent).toBe("Alle 5");
+    // Under its symbol and shortened like the names beside it, so in an element of its own.
+    expect(all.querySelector("svg + span")?.textContent).toBe("Alle 5");
+    await click(all);
+    expect(open).toHaveBeenCalledTimes(1);
+    size = { width: 600, height: 100 };
+    await act(async () => { for (const run of resized) run(); });
+    expect(tiles()).toHaveLength(5);
+    expect(queryByRole("button", /^Alle/)).toBeNull();
+  });
+
+  it("fills a phone's card with equal tiles instead (direct/EvenTiles.tsx), all four of them on a small one too", async () => {
+    asRole("remote");
+    try {
+      fakeDeck.reset({ profile: profileWith(Array.from({ length: 4 }, (_, i) => ({ ...game, id: `g${i}`, label: `Spiel ${i + 1}` }))) });
+      size = { width: 300, height: 260 };
+      const host = await render(<ShortcutsWidget />);
+      const grid = () => ["--cols", "--rows"].map((name) => host.querySelector<HTMLElement>(".even-tiles")!.style.getPropertyValue(name)).join("x");
+      expect([grid(), host.querySelector(".quick-shortcuts")]).toEqual(["2x2", null]);
+      for (const [width, height, shape] of [[140, 100, "2x2"], [300, 50, "4x1"], [110, 300, "1x4"]] as const) {
+        size = { width, height };
+        await act(async () => { for (const run of resized) run(); });
+        expect([width, grid(), tiles()]).toEqual([width, shape, ["Spiel 1", "Spiel 2", "Spiel 3", "Spiel 4"]]);
+      }
+    } finally { asRole("panel"); }
+  });
+
+  it("without a group counts and names every shortcut", async () => {
+    size = { width: 200, height: 44 };
+    await render(<ShortcutsWidget />);
+    expect(getByRole("button", "Alle 6 Shortcuts zeigen").textContent).toBe("Alle 6");
+  });
+
+  it("the dialog behind “Alle” shows the card's group only, or every shortcut", async () => {
+    await render(<ShortcutsWidget expanded group="Spiele" />);
+    expect(tiles()).toEqual(["Spiel 1", "Spiel 2", "Spiel 3", "Spiel 4", "Spiel 5"]);
+    cleanup();
+    await render(<ShortcutsWidget expanded />);
+    expect(tiles()).toHaveLength(6);
+  });
+});
+
 describe("Shortcuts widget with a group", () => {
   it("shows an empty state with a way to the settings when the group has no shortcut", async () => {
     const opened: string[] = [];
@@ -34,6 +158,19 @@ describe("Shortcuts widget with a group", () => {
       await click(getByRole("button", "Shortcuts bearbeiten"));
       expect(opened).toEqual(["shortcuts"]);
     } finally { window.removeEventListener("emberdeck:open-settings", listen); }
+  });
+
+  it("says on a phone only that there are none: it sets nothing up", async () => {
+    asRole("remote");
+    try {
+      await render(<ShortcutsWidget group="Leer" />);
+      expect(document.body.textContent).toBe("Keine Shortcuts in der Gruppe LeerAm PC einrichten.");
+      cleanup();
+      fakeDeck.reset({ profile: profileWith([]) });
+      await render(<ShortcutsWidget />);
+      expect(document.body.textContent).toBe("Noch keine ShortcutsAm PC einrichten.");
+      expect(allByRole("button")).toEqual([]);
+    } finally { asRole("panel"); }
   });
 
   it("lists the group's shortcuts and no empty state when the group has some", async () => {

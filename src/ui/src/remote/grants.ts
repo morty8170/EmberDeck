@@ -1,12 +1,12 @@
 // What the PC granted this phone or tablet, and for everything it refuses the way to the switch on the PC (ruling R43):
-// "Für dieses Gerät nicht freigegeben – am PC unter Geräte & Layouts → <Gerät> → <Abschnitt> freigeben." One place for
-// the widget placeholders (RemoteWidgets.tsx), the refused tiles (widgets/deviceStart.ts), the message after a refused
-// command (DeckContext.tsx) and the device sheet (DeviceSheet.tsx), and the switches' words of the rights model for the
-// device centre and the settings (devices/RightsPart.tsx). Since the rights model (Android app plan, E10) every widget
-// works on a device behind its own switch or data area; only a part that belongs to managing EmberDeck stays on the PC
-// and says so briefly. The device knows its rights from the PC's ready frame (the preview from its `{t:"scopes"}` frame,
-// remoteLink.ts); the host's refusal itself only says "nicht freigegeben" (it knows the device's name, the device does
-// too).
+// "Für dieses Gerät nicht freigegeben – am PC unter Handy & Tablet → <Gerät> → Einstellungen → Rechte → <Schalter>
+// freigeben." One place for the widget placeholders (RemoteWidgets.tsx), the refused tiles (widgets/deviceStart.ts), the
+// message after a refused command (DeckContext.tsx) and the device sheet (DeviceSheet.tsx), and the switches' words of
+// the rights model for a device's settings and the defaults (devices/RightsPart.tsx). Since the rights model (Android app
+// plan, E10) every widget works on a device behind its own switch or data area; only a part that belongs to managing
+// EmberDeck stays on the PC and says so briefly. The device knows its rights from the PC's ready frame (the preview from
+// its `{t:"scopes"}` frame, remoteLink.ts); the host's refusal itself only says "nicht freigegeben" (it knows the
+// device's name, the device does too).
 import type { RemoteTierName } from "../commands";
 import { msg, t } from "../i18n";
 import type { Widget } from "../types";
@@ -19,8 +19,8 @@ import { scopeNames, type Scope } from "./scopes";
  * "Home-Assistant-Skripte und Szenen", and each right of the device (the tier "launch" and the rights of their own). */
 export type RightKey = "control" | "haScripts" | DeviceRight;
 
-/** The switches in the order of the rights model – the pairing dialog (RemotePairPrompt.cs), the device centre, the
- * settings, the installer and the setup use these words in this order. */
+/** The switches in the order of the rights model – the pairing dialog (RemotePairPrompt.cs), a device's settings, the
+ * defaults, the installer and the setup use these words in this order. */
 export const rightOrder: readonly RightKey[] = ["control", "haScripts", "launch", "pcActions", "pcControl", "discordControl", "agentApprovals"];
 
 /** The switches' names (the way to a refused right names them, R43). */
@@ -31,7 +31,7 @@ export const rightLabels: Record<RightKey, string> = {
 
 /** What each switch covers (the same lines as the pairing dialog). */
 export const rightDetails: Record<RightKey, string> = {
-  control: msg("Musik, Lautstärke, Audiogerät, Sleep-Timer, Smart Home"),
+  control: msg("Musik, Lautstärke, Audiogerät, Sleep-Timer, Smart Home, Aufgaben und Notizen"),
   haScripts: msg("Skripte und Szenen aus den Smart-Home-Kacheln"),
   launch: msg("Alle Shortcut-Arten, eigene Widgets, Spiele, Musik-Apps, Steam"),
   pcActions: msg("Sperren, Bildschirme aus, Energie sparen, Ruhezustand, Abmelden, Neustart, Herunterfahren"),
@@ -49,14 +49,14 @@ export const rightHints: Partial<Record<RightKey, string>> = {
  * "launch"). */
 export const tierLabels: Record<RemoteTierName, string> = { view: msg("Nur ansehen"), control: rightLabels.control, launch: rightLabels.launch };
 
-/** The data areas as the device centre names them, in its order. */
+/** The data areas as a device's settings name them ("Das darf es zeigen"), in their order. */
 export const scopeLabels: Record<Scope, string> = {
   system: msg("System"), media: msg("Medien"), weather: msg("Wetter"), games: msg("Spiele"), homeAssistant: msg("Smart Home"),
-  agents: msg("KI-Agenten"), calendar: msg("Kalender"), notes: msg("Notizen"), photos: msg("Fotos"), notifications: msg("Mitteilungen"),
+  agents: msg("KI-Agenten"), calendar: msg("Kalender"), notes: msg("Notizen"), photos: msg("Fotos"), notifications: msg("Meldungen"),
   discordVoice: msg("Discord-Sprachkanal"), friends: msg("Steam-Freunde"), windows: msg("Fenster"),
 };
 
-/** The grants of their own in the device centre's "Rechte" (each needs the tier "Bedienen"). */
+/** The grants of their own under "Rechte" (each needs the tier "Bedienen"). */
 export const grantLabels = {
   haScripts: rightLabels.haScripts, pcActions: rightLabels.pcActions, pcControl: rightLabels.pcControl, discordControl: rightLabels.discordControl,
   agentApprovals: rightLabels.agentApprovals,
@@ -69,6 +69,8 @@ export const controlCommands: ReadonlySet<string> = new Set([
   "sleep.start", "sleep.pause", "sleep.resume", "sleep.extend", "sleep.cancel", "power.action",
   // The speed test of the hardware card's network view (widgets/hardware/SpeedTest.tsx).
   "speedtest.start", "speedtest.cancel",
+  // New tasks, ticks and notes (widgets/NotesDirect.tsx).
+  "lists.add", "lists.tick", "notes.add",
 ]);
 export const launchCommands: ReadonlySet<string> = new Set(["shortcut.start", "custom.run", "games.launch", "media.launch", "media.resume", "steam.open"]);
 
@@ -78,12 +80,13 @@ export const launchCommands: ReadonlySet<string> = new Set(["shortcut.start", "c
  * shows the way to it – so this short line is the only reason left. */
 export const pcOnlyReason = msg("Dieser Teil bleibt am PC.");
 
-/** Where on the PC a refused right is switched on: the device centre's section ("Rechte" or "Datenbereiche"), with the
- * switches in it (German, as msg() keys); "both" when it cannot be told apart. `then`: a second switch that is off as well
- * (a widget missing its data area and its right: both named, review M-5). */
-export interface GrantWay { section: "rights" | "scopes" | "both"; items: readonly string[]; then?: GrantWay }
+/** Where on the PC a refused right is switched on: the switches that are off under the device's "Rechte" (German, as msg()
+ * keys), in their order there – what it may do, then what it may show. A widget missing both names both (review M-5);
+ * none when it cannot be told which. */
+export type GrantWay = readonly string[];
 
-const canControl = (state: LinkState | null) => state?.tier === "control" || state?.tier === "launch";
+/** The tier "Bedienen" or more. */
+export const canControl = (state: LinkState | null) => state?.tier === "control" || state?.tier === "launch";
 /** The tier "Programme und Shortcuts starten": shortcut and game tiles start (over USB and Wi-Fi, R44). */
 export const launchGranted = (state: LinkState | null) => state?.tier === "launch";
 /** "PC-Aktionen" with at least "Bedienen" (R42). */
@@ -99,23 +102,19 @@ export function deviceGrants(state: LinkState | null): Required<DeviceGrants> {
   };
 }
 
-/** The way to the switch of <right>: "Rechte → <switch>", with "Bedienen" in front while the device only views (a right
- * of its own needs it; "Programme und Shortcuts starten" brings it by itself). */
+/** The way to the switch of <right>, with "Bedienen" in front while the device only views (a right of its own needs it;
+ * "Programme und Shortcuts starten" brings it by itself). */
 export const rightWay = (state: LinkState | null, right: RightKey): GrantWay =>
-  ({ section: "rights", items: right === "control" || right === "launch" || canControl(state) ? [rightLabels[right]] : [rightLabels.control, rightLabels[right]] });
+  (right === "control" || right === "launch" || canControl(state) ? [rightLabels[right]] : [rightLabels.control, rightLabels[right]]);
 
-/** The way for a widget the device shows as not shared: its data areas that are off, the right that makes it live, or
+/** The way for a widget the device shows as not shared: the right that makes it live, its data areas that are off, or
  * both when both are off (otherwise the widget would still refuse after the first switch). */
 export function widgetWay(widget: Widget, state: LinkState | null): GrantWay {
   const everything: DeviceGrants = { launch: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true };
   const entry = supportOf(widget, everything);
   const missing = entry.support === "live" ? entry.scopes.filter((scope) => !(state?.scopes ?? []).includes(scope)) : [];
   const right = rightFor(widget);
-  if (missing.length) {
-    const scopes: GrantWay = { section: "scopes", items: missing.map((scope) => scopeLabels[scope]) };
-    return right && !deviceGrants(state)[right] ? { ...scopes, then: rightWay(state, right) } : scopes;
-  }
-  return right ? rightWay(state, right) : { section: "both", items: [] };
+  return [...(right && !(missing.length && deviceGrants(state)[right]) ? rightWay(state, right) : []), ...missing.map((scope) => scopeLabels[scope])];
 }
 
 /** A right of its own (beyond "PC-Aktionen") whose device entries send <method> (remoteGranted: "PC-Steuerung",
@@ -145,34 +144,29 @@ export function commandWay(method: string, state: LinkState | null): GrantWay {
   if (launchCommands.has(method) && !launchGranted(state)) return rightWay(state, "launch");
   if (controlCommands.has(method) && !canControl(state)) return rightWay(state, "control");
   const missing = commandScopes(method).filter((scope) => !(state?.scopes ?? []).includes(scope));
-  if (missing.length) return { section: "scopes", items: missing.map((scope) => scopeLabels[scope]) };
+  if (missing.length) return missing.map((scope) => scopeLabels[scope]);
   if ((method === "ha.toggle" || method === "ha.call") && state?.haScripts !== true) return rightWay(state, "haScripts");
-  return { section: "both", items: [] };
+  return [];
 }
 
 /** The device named in a sentence: "„iPhone“", or "dieses Gerät" while the name is not known (useLink.ts useDeviceName
  * gives the name on the phone page). */
 export const deviceLabel = (name: string | null | undefined) => (name ? t("„{name}“", { name }) : t("dieses Gerät"));
 const deviceText = (state: LinkState | null) => deviceLabel(state?.name);
-const sectionText = (way: GrantWay): string => {
-  const first = [
-    way.section === "rights" ? t("Rechte") : way.section === "scopes" ? t("Datenbereiche") : t("Rechte bzw. Datenbereiche"),
-    ...(way.items.length ? [way.items.map((item) => t(item)).join(", ")] : []),
-  ].join(" → ");
-  return way.then ? t("{first} und {second}", { first, second: sectionText(way.then) }) : first;
-};
+/** "Rechte → Bedienen, Fenster"; the group alone when no switch can be named. */
+const sectionText = (way: GrantWay): string => [t("Rechte"), ...(way.length ? [way.map((item) => t(item)).join(", ")] : [])].join(" → ");
 
-/** "Am PC unter Geräte & Layouts → „iPhone“ → Datenbereiche → Discord-Sprachkanal freigeben." */
+/** "Am PC unter Handy & Tablet → „iPhone“ → Einstellungen → Rechte → Discord-Sprachkanal freigeben." */
 export const wayText = (state: LinkState | null, way: GrantWay) =>
-  t("Am PC unter Geräte & Layouts → {device} → {section} freigeben.", { device: deviceText(state), section: sectionText(way) });
+  t("Am PC unter Handy & Tablet → {device} → Einstellungen → {section} freigeben.", { device: deviceText(state), section: sectionText(way) });
 
 /** The whole refusal in one sentence, for a message and a screen reader. */
 export const refusedText = (state: LinkState | null, way: GrantWay) =>
-  t("Für dieses Gerät nicht freigegeben – am PC unter Geräte & Layouts → {device} → {section} freigeben.", { device: deviceText(state), section: sectionText(way) });
+  t("Für dieses Gerät nicht freigegeben – am PC unter Handy & Tablet → {device} → Einstellungen → {section} freigeben.", { device: deviceText(state), section: sectionText(way) });
 
 /** Where the device's rights and data areas are changed, for its sheet. */
 export const changeText = (state: LinkState | null) =>
-  t("Ändern lässt sich das am PC unter Geräte & Layouts → {device} → Rechte bzw. Datenbereiche.", { device: deviceText(state) });
+  t("Ändern lässt sich das am PC unter Handy & Tablet → {device} → Einstellungen → Rechte.", { device: deviceText(state) });
 
 export type WidgetShown = { kind: "live" } | { kind: "pc-only"; reason: string } | { kind: "not-shared"; way: GrantWay };
 

@@ -1,9 +1,10 @@
 import {describe,it,expect} from "vitest";
-import {appearanceFor,applyScheme,applyStyle,applyTheme,currentValues,dominantColor,presetThemes,validDecor,validMedia,validTheme} from "./themes";
-import {paletteVars,packById,themePacks} from "./themePacks";
+import {appearanceFor,applyScheme,applyStyle,applyTheme,currentValues,dominantColor,findTheme,packValues,presetId,presetThemes,validDecor,validMedia,validTheme} from "./themes";
+import {paletteVars,packById,resolveDecor,themePacks} from "./themePacks";
 import {readableAccent,lightness} from "./color";
 import {defaultProfile,validateProfile} from "./profile";
 import {backgroundCatalog} from "./Backgrounds";
+import {tintAt} from "./test/surfaces";
 
 describe("themes",()=>{
   it("uses a view's own theme including its style and fonts",()=>{
@@ -14,7 +15,7 @@ describe("themes",()=>{
   });
   it("switches to a complete style and keeps personal decoration preferences",()=>{
     const p=defaultProfile();p.settings.decor={amount:3,motion:1,feedback:"ripple"};
-    applyStyle(p.settings,"bear");
+    applyStyle(p.settings,"bear","light");
     expect(p.settings.style).toBe("bear");expect(p.settings.background).toBe("bearwood");expect(p.settings.accent).toBe("#9a5f32");
     expect(p.settings.decor).toEqual({amount:3,motion:1,feedback:"ripple"});
     applyScheme(p.settings,"dark");
@@ -23,6 +24,31 @@ describe("themes",()=>{
     p.settings.themes=[{id:"own1",name:"Mein",values:currentValues(p.settings)}];p.settings.modeThemes={standby:"own1"};
     expect(validateProfile(p).settings.themes).toHaveLength(1);
   });
+  it("keeps the chosen brightness while going through all themes, light and dark",()=>{
+    for(const scheme of ["dark","light"] as const){
+      const p=defaultProfile();applyScheme(p.settings,scheme);
+      for(const pack of [...themePacks,...themePacks].reverse()){
+        applyStyle(p.settings,pack.id);
+        expect(resolveDecor(p.settings.style,p.settings.decor).scheme,`${pack.id} ${scheme}`).toBe(scheme);
+        expect(p.settings.accent).toBe(pack.accent[scheme]);
+        expect(()=>validateProfile(structuredClone(p))).not.toThrow();
+      }
+    }
+  });
+  it("knows every built-in theme in both brightnesses for a view of its own; ids from before keep their look",()=>{
+    const p=defaultProfile();
+    for(const pack of themePacks){
+      expect(findTheme(p.settings,`preset:${pack.id}`)?.values).toEqual(packValues(pack));
+      for(const scheme of ["dark","light"] as const){
+        const id=presetId(pack.id,scheme);p.settings.modeThemes={gaming:id};
+        expect(validateProfile(structuredClone(p)).settings.modeThemes).toEqual({gaming:id});
+        const look=appearanceFor(p.settings,"gaming");
+        expect(look.style).toBe(pack.id);expect(resolveDecor(look.style,look.decor).scheme).toBe(scheme);
+      }
+    }
+    for(const id of ["preset:cats:light","preset:ember:dark","preset:cats:","preset:none:dark"])
+      expect(()=>validateProfile({...p,settings:{...p.settings,modeThemes:{gaming:id}}}),id).toThrow();
+  });
   it("has one preset per style, each with a known scene and accents for both schemes",()=>{
     expect(presetThemes.map(t=>t.id)).toEqual(themePacks.map(p=>`preset:${p.id}`));
     for(const pack of themePacks){
@@ -30,6 +56,23 @@ describe("themes",()=>{
       expect(pack.palettes.light).toBeDefined();
       // Light accents must stay readable on cream surfaces, dark ones on dark surfaces.
       expect(lightness(pack.accent.light)).toBeLessThan(.7);expect(lightness(pack.accent.dark)).toBeGreaterThan(.6);
+    }
+  });
+  it("shows the Christmas theme second, right behind Ember, with its own scene in both brightnesses",()=>{
+    expect(themePacks.slice(0,2).map(p=>p.id)).toEqual(["ember","xmas"]);
+    const {accent,scene,particles,logo,glyph,mascot}=packById("xmas");
+    expect({scene,particles,logo,glyph,mascot}).toEqual({scene:"xmas",particles:"glitter",logo:"bauble",glyph:"cane",mascot:true});
+    // Its accents are shown as chosen: gold on the dark surfaces, fir green on the light ones.
+    for(const scheme of ["dark","light"] as const)expect(readableAccent(accent[scheme],scheme)).toBe(accent[scheme]);
+  });
+  it("tints texts on their own where a theme asks for it: cream on fir green",()=>{
+    const vars=paletteVars(packById("xmas"),"dark"),tint=(l:number)=>[tintAt(vars["--tc-nh"],l),tintAt(vars["--tc-nc"],l)];
+    // A dark surface of the stylesheet (L up to .5) is green, a text (L from .75) cream; every other theme has one tint.
+    expect(tint(.2)).toEqual([163,.042]);expect(tint(.5)).toEqual([163,.042]);
+    for(const l of [.8,.976]){const [hue,chroma]=tint(l);expect(hue).toBeCloseTo(84,5);expect(chroma).toBeCloseTo(.018,5);}
+    for(const pack of themePacks)for(const scheme of ["dark","light"] as const){
+      if(pack.palettes[scheme]?.inkTint||!pack.palettes[scheme])continue;
+      expect(paletteVars(pack,scheme),`${pack.id} ${scheme}`).toMatchObject({"--tc-nh":String(pack.palettes[scheme]!.hue),"--tc-nc":String(pack.palettes[scheme]!.chroma)});
     }
   });
   it("leaves the Ember stylesheet untouched and remaps colours for the others",()=>{
@@ -42,7 +85,7 @@ describe("themes",()=>{
   it("migrates the old colour presets and validates decoration",()=>{
     const p=defaultProfile();p.settings.modeThemes={gaming:"preset:neon",standby:"preset:oled"};
     expect(validateProfile(p).settings.modeThemes).toEqual({gaming:"preset:cyber",standby:"preset:ember"});
-    expect(validDecor({particles:"snow",amount:2,logo:"cat"})).toBe(true);
+    expect(validDecor({particles:"snow",amount:2,logo:"cat"})).toBe(true);expect(validDecor({particles:"glitter",logo:"bauble"})).toBe(true);
     expect(validDecor({particles:"lava"})).toBe(false);expect(validDecor({amount:9})).toBe(false);expect(validDecor({extra:1})).toBe(false);
     expect(()=>validateProfile({...p,settings:{...p.settings,style:"vaporwave" as never}})).toThrow();
   });

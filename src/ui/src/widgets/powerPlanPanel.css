@@ -1,0 +1,20 @@
+/* The power plans on the PC's narrow and very wide, flat cards (PowerPlanPanel.tsx): equal buttons, as many as have room
+   whole. The list of the usual sizes is in design/widgetFit.css. */
+:root[data-ultra] .app .plan-fit > .plan-list[data-whole][data-whole] {
+  grid-template-columns:repeat(var(--plan-columns),minmax(0,1fr));grid-auto-rows:minmax(0,1fr);overflow:hidden;
+  & button {min-height:0}
+  &:not([data-symbols]) button, & .plan-more {justify-content:center;text-align:center;padding-inline:4px}
+  & .plan-more {font-weight:650;color:var(--muted)}
+}
+/* The names are chosen for their room; a word without a shorter one ends in "…". */
+:root[data-ultra] .app .plan-fit > .plan-list[role][role] button span {overflow-wrap:normal;text-overflow:ellipsis}
+/* Less margin, more room for the names (without a title the upper one stays). */
+@container deck-widget (width < 226px) {
+  :root[data-ultra] .app .widget-body:has(.plan-list[data-whole]) {padding-inline:7px;padding-bottom:7px}
+}
+@container deck-widget (width < 130px) {
+  :root[data-ultra] .app .widget-body:has(.powerplan-widget.small) {padding-inline:7px}
+}
+@container deck-widget (width < 181px) {
+  :root[data-ultra] .app .powerplan-widget.small.small.small > .plan-current {padding-inline:4px;& strong {overflow-wrap:normal;text-overflow:ellipsis}}
+}

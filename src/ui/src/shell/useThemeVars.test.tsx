@@ -1,6 +1,7 @@
 // Component tests (happy-dom, no host) for useThemeVars: the style's palette lands on the document root before paint,
 // a view's own theme wins for that view, and the theme editor's tint applies only while it is switched on. The live
 // data is a fake; the WebView bridge is never reached. Values are invented.
+import { useLayoutEffect } from "react";
 import { beforeAll, afterEach, describe, expect, it, vi } from "vitest";
 import type { Profile, Snapshot } from "../types";
 
@@ -22,6 +23,7 @@ afterEach(() => {
   const root = document.documentElement;
   for (const name of [...root.style]) root.style.removeProperty(name);
   delete root.dataset.scheme;
+  delete root.dataset.ultra;
 });
 
 let seen: ReturnType<typeof useThemeVars> | null = null;
@@ -44,6 +46,17 @@ describe("useThemeVars", () => {
     await render(<Probe settings={{ ...settings, style: "ember" }} />);
     expect([...root().style].filter((name) => name.startsWith("--tc-"))).toEqual([]);
     expect(root().dataset.scheme).toBe("dark");
+  });
+
+  it("has design and palette on the root before any part drawn with it measures itself", async () => {
+    // The menu bar and the cards measure in layout effects, which run from the inside out: before those of the app.
+    const measured: (string | undefined)[] = [];
+    function Part() { useLayoutEffect(() => { measured.push(root().dataset.ultra, root().dataset.scheme); }); return null; }
+    function Page({ settings }: { settings: Profile["settings"] }) { useThemeVars(settings, "standard", null, 12, 1); return <Part />; }
+    root().dataset.ultra = "classic";
+    await render(<Page settings={{ ...defaultProfile().settings, style: "bear", interfaceDesign: "glass" }} />);
+    expect(measured).not.toHaveLength(0);
+    expect(new Set(measured)).toEqual(new Set(["glass", "light"]));
   });
 
   it("uses a view's own theme for that view only", async () => {

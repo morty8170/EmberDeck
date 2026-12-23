@@ -29,6 +29,6 @@ export const isNewsRun = (run: TourRun | null) => !!run?.chapters.length && run.
 export function setupBackup(profile: Profile): Profile {
   const backup = structuredClone(profile);
   if (backup.settings.onboarding) backup.settings.onboarding = { ...backup.settings.onboarding, step: undefined, rerun: undefined, apply: undefined, usage: undefined, devicePreset: undefined,
-    remoteDevice: undefined, remoteVia: undefined, setup: backup.settings.onboarding.setup ?? "done" };
+    remoteDevice: undefined, remoteVia: undefined, pairedDevice: undefined, setup: backup.settings.onboarding.setup ?? "done" };
   return backup;
 }

@@ -1,5 +1,5 @@
 // English texts of the hardware detail views and the speed test (0.34, widgets/hardware/): the views' tabs and facts, the
-// hour of history, the top programs, the speed test. Spread into en.ts like en-tours34.ts. The host's texts of these
+// hour of history, the top programs, the speed test. Spread into en.ts like en-rights.ts. The host's texts of these
 // views (speed test errors, the process list) are in en-host.ts.
 export const enHardware34: Record<string, string> = {
   // The views and their tabs.
@@ -10,9 +10,7 @@ export const enHardware34: Record<string, string> = {
   "Threads": "Threads",
   "Kerne": "Cores",
   "Auslastung": "Load",
-  "Auslastung je Kern": "Load per core",
-  "Kern {core}": "Core {core}",
-  "Werte je Kern liefert dieser PC nicht.": "This PC does not report values per core.",
+  "Takt (Schätzung)": "Clock (estimate)",
   "Takt (Durchschnitt)": "Clock (average)",
   "Grafikkarte wählen": "Choose graphics card",
   "Keine Grafikkarte mit Sensorwerten gefunden.": "No graphics card with sensor values found.",
@@ -26,6 +24,9 @@ export const enHardware34: Record<string, string> = {
   "Dieser PC meldet keine Temperaturen.": "This PC reports no temperatures.",
   "Min und Max seit dem Start von EmberDeck oder dem letzten Zurücksetzen in den Einstellungen der Hardware-Karte.":
     "Lowest and highest since EmberDeck started or since the last reset in the hardware card's settings.",
+  "Ausgewählt": "Selected",
+  "Alle Sensoren zeigen": "Show all sensors",
+  "Weniger Sensoren zeigen": "Show fewer sensors",
   // The hour of history.
   "Verlauf der letzten Stunde": "History of the last hour",
   "Verlauf wird geladen …": "Loading history …",
@@ -54,7 +55,13 @@ export const enHardware34: Record<string, string> = {
   // The speed test.
   "Speedtest": "Speed test",
   "Speedtest starten": "Start speed test",
+  "Messdienst": "Test provider",
+  "LibreSpeed in Frankfurt. Der Betreiber Clouvider sieht deine IP-Adresse und die übertragenen Datenmengen.": "LibreSpeed in Frankfurt. The operator, Clouvider, sees your IP address and the amount of data transferred.",
   "Messung über Cloudflare – Cloudflare sieht deine IP-Adresse und das Ergebnis.": "Measured via Cloudflare – Cloudflare sees your IP address and the result.",
+  "Eine Messung überträgt bis zu etwa 350 MB.": "A test transfers up to about 350 MB.",
+  "Cloudflare hat die Messung abgelehnt (HTTP 403).": "Cloudflare refused the test (HTTP 403).",
+  "LibreSpeed hat die Messung abgelehnt (HTTP 403).": "LibreSpeed refused the test (HTTP 403).",
+  "Zu viele Anfragen. Warte etwas.": "Too many requests. Wait a little.",
   "Gemessen wird die Leitung des PCs, nicht die dieses Geräts.": "This measures the PC's line, not this device's.",
   "Ping wird gemessen …": "Measuring ping …",
   "Download wird gemessen …": "Measuring download …",

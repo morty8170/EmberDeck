@@ -4,7 +4,8 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DialogBoundary } from "./ErrorBoundary";
-import { lazyModule, lazyPart, partsLoading, quietLoadMs, type PartState } from "./lazyPart";
+import { askAgainMs, inCard, lazyModule, lazyPart, partsLoading, quietLoadMs, useModule, type PartState } from "./lazyPart";
+import { setTransport, webviewTransport, type HostRole } from "./transport";
 
 function deferred<T>() {
   let resolve!: (value: T) => void, reject!: (error: unknown) => void;
@@ -121,6 +122,78 @@ describe("parts that load when first needed", () => {
     expect(states).toEqual(expect.arrayContaining(["waiting", "loading", "failed"]));
   });
 
+  describe("inside a widget's card (inCard)", () => {
+    const missing = () => new TypeError("Failed to fetch dynamically imported module: ./NotesDirect-AbCdEfGh.js");
+    const page = (role: HostRole) => setTransport({ ...webviewTransport(), ready: () => true }, role);
+    afterEach(() => page("panel"));
+
+    it("shows nothing while the part loads, and says so when it is missing: a card never stays empty without a word", async () => {
+      vi.useFakeTimers();
+      vi.stubGlobal("reportError", vi.fn());
+      const file = deferred<typeof Greeting>();
+      const Part = lazyPart(() => file.promise, inCard);
+      await show(<Part name="Z" />);
+      await act(async () => { vi.advanceTimersByTime(quietLoadMs * 2); });
+      expect(container.innerHTML).toBe("");
+      file.reject(missing());
+      await arrive();
+      expect(container.querySelector("[role=alert]")?.textContent).toContain("Starte EmberDeck neu");
+      expect(container.querySelector("button")?.textContent).toBe("Erneut versuchen");
+    });
+
+    it("asks again by itself on a phone or tablet, reports the miss once and names the connection", async () => {
+      page("remote");
+      vi.useFakeTimers();
+      const reported = vi.fn();
+      vi.stubGlobal("reportError", reported);
+      const load = vi.fn<() => Promise<typeof Greeting>>().mockRejectedValueOnce(missing()).mockRejectedValueOnce(missing()).mockResolvedValue(Greeting);
+      const Part = lazyPart(load, inCard);
+      await show(<Part name="Handy" />);
+      await arrive();
+      const alert = container.querySelector("[role=alert]");
+      expect(alert?.textContent).toContain("Prüfe die Verbindung zum PC.");
+      expect(alert?.textContent).not.toContain("installiere");
+      // The message stays while it asks again: nothing blinks.
+      await act(async () => { await vi.advanceTimersByTimeAsync(askAgainMs[0]); });
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(container.querySelector("[role=alert]")).not.toBeNull();
+      await act(async () => { await vi.advanceTimersByTimeAsync(askAgainMs[1]); });
+      expect(container.textContent).toBe("Hallo Handy");
+      expect(reported).toHaveBeenCalledTimes(1);
+    });
+
+    it("stops asking after a while, and never asks by itself on the PC, whose files are on its own disk", async () => {
+      vi.useFakeTimers();
+      vi.stubGlobal("reportError", vi.fn());
+      for (const role of ["remote", "panel"] as const) {
+        page(role);
+        const load = vi.fn<() => Promise<typeof Greeting>>().mockImplementation(() => Promise.reject(missing()));
+        const Part = lazyPart(load, inCard);
+        await show(<Part key={role} name="X" />);
+        await arrive();
+        for (let i = 0; i < askAgainMs.length + 3; i++) await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+        expect(load).toHaveBeenCalledTimes(role === "remote" ? askAgainMs.length + 1 : 1);
+        expect(container.querySelector("button")?.textContent).toBe("Erneut versuchen");
+      }
+    });
+
+    it("can show something else in the place of a missing part", async () => {
+      vi.stubGlobal("reportError", vi.fn());
+      const Part = lazyPart<{ name: string }>(() => Promise.reject(missing()), { frame: () => null, instead: ({ name }) => <b>{name}, einfach</b> });
+      await show(<Part name="Uhr" />);
+      await arrive();
+      expect(container.innerHTML).toBe("<b>Uhr, einfach</b>");
+    });
+
+    it("is what every part of a card uses", () => {
+      const sources = import.meta.glob<string>("./**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true });
+      const silent = Object.entries(sources).filter(([file, text]) => !/\.test\.tsx?$/.test(file) && /lazyPart\(.*frame: \(\) => null \}/.test(text)).map(([file]) => file);
+      // The note about the Android app is an extra line above the page, not a card. Without its part the layout editor's drag
+      // works as GridStack does it, and the tools beside the card, from the same file, say that it is missing.
+      expect(silent).toEqual(["./Grid.tsx", "./remote/RemoteApp.tsx"]);
+    });
+  });
+
   it("leaves errors inside a loaded part to the error boundary around it", async () => {
     const reported = vi.fn();
     vi.stubGlobal("reportError", reported);
@@ -166,6 +239,31 @@ describe("modules that load when first needed (data such as the release notes)",
     expect(notes.now()).toBeNull();
     expect(await notes()).toEqual({ notes: [] });
     expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("a component draws with one as soon as it is there (useModule), on a device also after a lost connection", async () => {
+    vi.useFakeTimers();
+    const reported = vi.fn();
+    vi.stubGlobal("reportError", reported);
+    const missing = new TypeError("Failed to fetch dynamically imported module: ./XmasArt-AbCdEfGh.js");
+    for (const role of ["panel", "remote"] as const) {
+      setTransport({ ...webviewTransport(), ready: () => true }, role);
+      reported.mockClear();
+      const load = vi.fn<() => Promise<{ title: string }>>().mockRejectedValueOnce(missing).mockRejectedValueOnce(missing).mockResolvedValue({ title: "da" });
+      const drawings = lazyModule(load);
+      const Picture = ({ on }: { on: boolean }) => <p>{useModule(on ? drawings : null)?.title ?? "vorher"}</p>;
+      // Not chosen: nothing is asked for.
+      await show(<Picture key={role} on={false} />);
+      expect(load).not.toHaveBeenCalled();
+      await show(<Picture key={role} on />);
+      await arrive();
+      for (const wait of askAgainMs.slice(0, 2)) await act(async () => { await vi.advanceTimersByTimeAsync(wait); });
+      // The PC has the files on its own disk: one miss, one report, and what was there before stays.
+      expect(load).toHaveBeenCalledTimes(role === "remote" ? 3 : 1);
+      expect(container.textContent).toBe(role === "remote" ? "da" : "vorher");
+      expect(reported).toHaveBeenCalledTimes(1);
+    }
+    setTransport({ ...webviewTransport(), ready: () => true }, "panel");
   });
 
   it("loads ahead of time on preload, without an unhandled failure", async () => {

@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { TriangleAlert, X } from "lucide-react";
 import type { DeviceNav } from "../App";
+import { evenRow } from "../evenRow";
 import { t } from "../i18n";
 import { registerOverlay } from "../overlayStack";
 import { modeLabels } from "../types";
@@ -77,6 +78,7 @@ export function DeviceSheet({ nav, onClose, onForget, platform, wake }: {
     else nav.goToPage(index);
     onClose();
   };
+  const pageName = (page: { name: string }, index: number) => page.name || t("Seite {v}", { v: index + 1 });
   return <div className="remote-sheet-backdrop" onClick={onClose}>
     <section ref={sheet} className="remote-sheet" role="dialog" aria-modal="true" aria-labelledby="remote-sheet-title" tabIndex={-1}
       onClick={(event) => event.stopPropagation()} onKeyDown={onKeyDown}>
@@ -87,14 +89,14 @@ export function DeviceSheet({ nav, onClose, onForget, platform, wake }: {
       <OldBrowserNotice />
       {nav.pages.length > 1 && <section>
         <h3>{t("Seite")}</h3>
-        <div className="remote-sheet-choices">
+        <div className="remote-sheet-choices even-row" style={evenRow(nav.pages.map(pageName))}>
           {nav.pages.map((page, index) => <button key={page.id} className="secondary-button" aria-pressed={nav.mode === "standard" && index === nav.pageIndex}
-            onClick={() => showPage(index)}>{page.name || t("Seite {v}", { v: index + 1 })}</button>)}
+            onClick={() => showPage(index)}>{pageName(page, index)}</button>)}
         </div>
       </section>}
       {nav.views.length > 1 && <section>
         <h3>{t("Ansicht")}</h3>
-        <div className="remote-sheet-choices">
+        <div className="remote-sheet-choices even-row" style={evenRow(nav.views.map((mode) => modeLabels[mode]))}>
           {nav.views.map((mode) => <button key={mode} className="secondary-button" aria-pressed={mode === nav.mode}
             onClick={() => { nav.selectMode(mode); onClose(); }}>{modeLabels[mode]}</button>)}
         </div>
@@ -104,7 +106,7 @@ export function DeviceSheet({ nav, onClose, onForget, platform, wake }: {
       {onForget && <section className="remote-forget">
         {asking ? <>
           <p>{t("Die Kopplung wird auf diesem Gerät gelöscht. Am PC bleibt es in der Geräteliste, bis du es dort entfernst.")}</p>
-          <div className="remote-sheet-choices">
+          <div className="remote-sheet-choices even-row" style={evenRow([t("Gerät vergessen"), t("Abbrechen")])}>
             <button className="danger-button" onClick={onForget}>{t("Gerät vergessen")}</button>
             <button className="secondary-button" onClick={() => setAsking(false)}>{t("Abbrechen")}</button>
           </div>

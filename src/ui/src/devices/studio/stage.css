@@ -1,0 +1,66 @@
+/* The layer over the drawn device (StageOverlay.tsx) and what is in the hand (HandLayer.tsx). Everything in the window's own
+   px: the device below is drawn smaller, its targets are not. Cards and rings move with transforms only. */
+.st-over { position: absolute; z-index: 1; touch-action: none; user-select: none; }
+/* A page that is just being drawn hides the marks only when that takes longer than a blink; a device that turns at once. */
+.st-over { transition: opacity 90ms ease; }
+.st-over[data-state="soon"] { opacity: 0; transition-delay: 90ms; }
+.st-over[data-state="off"] { opacity: 0; transition: none; pointer-events: none; }
+.st-over > :is(.st-box, .st-ring, .st-slot) { position: absolute; left: 0; top: 0; }
+.st-read { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* A press leaves it as it is: it has no look of its own, and what is taken into the hand starts exactly where the card lies. */
+.phone-studio .st-box { --press-scale: 1; padding: 0; border: 0; border-radius: var(--st-r); background: none; cursor: grab; touch-action: none; -webkit-touch-callout: none; transition: box-shadow 120ms ease, background-color 160ms ease; }
+@media (hover: hover) { .st-over:not([data-busy], [data-finger="true"]) .st-box:hover:not([aria-pressed="true"]) { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 58%, transparent); } }
+.phone-studio .st-box:focus-visible { outline: 2px solid color-mix(in oklab, var(--accent) 70%, var(--u-ink)); outline-offset: 5px; }
+/* A press finds it up to the middle of the gap beside it: on a page of small cards every one is large enough for a finger. */
+.st-box::before { content: ""; position: absolute; inset: calc(var(--st-gap) / -2); }
+/* A finger rests: the card answers before it comes along. */
+.phone-studio .st-box[data-st-hold] { box-shadow: 0 0 0 2.5px var(--accent), 0 0 0 9px color-mix(in srgb, var(--accent) 26%, transparent); transition: box-shadow 240ms var(--st-ease); }
+
+.st-ring { border-radius: var(--st-r); box-shadow: 0 0 0 2.5px var(--accent), 0 0 0 7px color-mix(in srgb, var(--accent) 24%, transparent); pointer-events: none; transition: transform 200ms var(--st-ease), width 200ms var(--st-ease), height 200ms var(--st-ease); }
+.st-ring[data-pull] { transition-duration: 130ms; }
+/* Where the mouse finds an edge or a corner; a finger has more room around them (gripAt). */
+.st-grip { position: absolute; left: calc(50% + var(--x) * 50%); top: calc(50% + var(--y) * 50%); width: 28px; height: 28px; translate: -50% -50%; display: grid; place-items: center; pointer-events: auto; touch-action: none; --x: 0; --y: 0; }
+.st-grip[data-x="1"] { --x: 1; } .st-grip[data-x="-1"] { --x: -1; } .st-grip[data-y="1"] { --y: 1; } .st-grip[data-y="-1"] { --y: -1; }
+.st-grip[data-y="0"] { width: 16px; height: max(0px, 100% - 28px); cursor: ew-resize; }
+.st-grip[data-x="0"] { width: max(0px, 100% - 28px); height: 16px; cursor: ns-resize; }
+.st-grip:is([data-x="1"][data-y="1"], [data-x="-1"][data-y="-1"]) { cursor: nwse-resize; }
+.st-grip:is([data-x="1"][data-y="-1"], [data-x="-1"][data-y="1"]) { cursor: nesw-resize; }
+.st-grip[data-mark]::after { content: ""; width: 13px; height: 13px; border-radius: 99px; background: var(--accent); box-shadow: 0 0 0 2.5px #121015 /* keep-color */, 0 2px 8px #0009; }
+.st-grip[data-mark][data-y="0"]::after { width: 6px; height: 30px; }
+.st-grip[data-mark][data-x="0"]::after { width: 30px; height: 6px; }
+
+/* The size while a card is pulled: on the edge that stays, so neither the hand nor the sign covers what matters. */
+.st-size { position: absolute; left: 50%; translate: -50% -50%; padding: 5px 13px; border-radius: 12px; background: var(--accent); color: var(--accent-ink); box-shadow: 0 0 0 2.5px #121015 /* keep-color */, 0 6px 18px #0008; font-size: max(14px, calc(14px * var(--font-scale))); font-weight: 660; line-height: 1.3; white-space: nowrap; }
+.st-size[data-at="top"] { top: 0; } .st-size[data-at="bottom"] { top: 100%; }
+/* It cannot follow the hand any further. */
+.st-size[data-limited] { background: var(--st-raised); color: var(--st-ink); }
+
+/* Where the card in the hand would lie, on the page's cells. */
+.st-slot { border-radius: var(--st-r); background: color-mix(in srgb, var(--accent) 22%, transparent); outline: 2.5px dashed var(--accent); outline-offset: -2.5px; pointer-events: none; transition: transform 150ms var(--st-ease), width 150ms var(--st-ease), height 150ms var(--st-ease); }
+.st-full { position: absolute; left: 50%; bottom: 10px; translate: -50% 0; max-width: 94%; padding: 9px 16px; border-radius: 14px; background: #201a1f /* keep-color */; color: #fff /* keep-color */; box-shadow: 0 8px 26px #000a; font-size: max(13px, calc(13.5px * var(--font-scale))); font-weight: 640; text-align: center; white-space: nowrap; }
+.st-blank { position: absolute; inset: 0; display: grid; place-content: center; padding: 18px; color: #fffc /* keep-color */; font-size: max(14px, calc(14.5px * var(--font-scale))); line-height: 1.45; text-align: center; text-wrap: balance; pointer-events: none; }
+
+/* ---------- in the hand ---------- */
+.st-hand { position: absolute; z-index: 30; inset: 0; overflow: hidden; pointer-events: none; display: grid; grid-template: inherit; }
+.st-hand[data-on] { pointer-events: auto; cursor: grabbing; }
+.st-ghost { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+/* On a surface of its own, so no text of the cards below shines through a card of glass. */
+.st-ghost-card { position: absolute; inset: 0; background: var(--st-raised); box-shadow: 0 22px 40px -8px #000a, 0 6px 14px #0006; transition: scale 180ms var(--st-ease), opacity 140ms ease; }
+.st-ghost[data-phase="drag"] .st-ghost-card { scale: 1.03; }
+@starting-style { .st-ghost[data-phase="drag"] .st-ghost-card { scale: 1; } }
+.st-ghost[data-full] .st-ghost-card { opacity: .62; }
+/* Let go over the shelf, a card leaves the device. */
+.st-bin { grid-area: left; margin: 0 0 var(--st-pad) var(--st-pad); display: grid; place-content: center; justify-items: center; gap: 12px; padding: 20px; border-radius: 24px; background: color-mix(in srgb, var(--st-shelf) 95%, transparent); color: var(--st-ink);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--danger) 40%, transparent); font-size: max(15px, calc(15.5px * var(--font-scale))); font-weight: 620; line-height: 1.35; text-align: center; text-wrap: balance; opacity: 0; visibility: hidden; transition: opacity 160ms ease, visibility 160ms, background-color 140ms ease; }
+.st-bin > svg { color: var(--danger); }
+.st-bin[data-on] { opacity: 1; visibility: visible; }
+.st-bin[data-over] { background: color-mix(in srgb, var(--danger) 24%, var(--st-shelf)); box-shadow: inset 0 0 0 2.5px var(--danger); }
+
+/* What rests under a finger answers, wherever it lies. */
+.phone-studio [data-st-hold]:not(.st-box) { scale: .97; transition: scale 240ms var(--st-ease); }
+.phone-studio:has(> .st-hand[data-on]) { user-select: none; }
+@media (forced-colors: active) {
+  .st-ring, .st-slot { outline: 3px solid Highlight; outline-offset: 0; }
+  .st-grip[data-mark]::after { background: Highlight; }
+}

@@ -1,6 +1,6 @@
 // Notifications and AI approvals on a phone, a tablet and in the device centre's preview (Android app plan, lane L8c).
 // The host sends a device no "notifications" or "requests" events (RemoteHub keeps them on the PC) and empty lists in
-// "init": the widgets ask for them themselves – "notifications.list" with the data area "Mitteilungen", "agents.requests"
+// "init": the widgets ask for them themselves – "notifications.list" with the data area "Meldungen", "agents.requests"
 // and "agents.decide" with the right "KI-Freigaben" – each for a widget on the device's dashboard (RemoteCommands.Data.cs).
 // Plain requests over the page's own connection – no app bridge, no browser-only API – so the same works in Safari on an
 // iPhone or iPad. The panel keeps its own lists (DeckContext, useInbox).

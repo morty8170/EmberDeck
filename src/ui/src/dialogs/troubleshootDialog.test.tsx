@@ -33,7 +33,7 @@ const base = (over: Partial<RemoteStatus> = {}): RemoteStatus => ({ appAutoUpdat
   usb: { enabled: false, listening: false, reason: null, adb: "unknown", source: null, devices: [], reverse: false },
   diagnostics: diag(), ...over,
 });
-const check = (id: RemoteDiagnosticCheck["id"], state: RemoteDiagnosticCheck["state"], code: RemoteDiagnosticCheck["code"]): RemoteDiagnosticCheck => ({ id, state, code, params: null });
+const check = (id: RemoteDiagnosticCheck["id"], state: RemoteDiagnosticCheck["state"], code: RemoteDiagnosticCheck["code"], params: Record<string, string> | null = null): RemoteDiagnosticCheck => ({ id, state, code, params });
 
 let status: RemoteStatus;
 const calls = (method: string) => fakeDeck.actions.run.mock.calls.filter(([m]) => m === method).map(([, args]) => args);
@@ -116,7 +116,7 @@ describe("Es klappt nicht?: checks and steps", () => {
     await finishChecks([check("network-profile", "ok", "ok"), check("firewall-rule", "fail", "rule-missing"), check("phone-reached", "warn", "not-reached")]);
     const steps = [...getByRole("list", "Schritte").querySelectorAll("li")];
     expect(steps.map((s) => s.querySelector("strong")!.textContent)).toEqual([
-      "Firewall-Freigabe fehlt", "Vom Handy kommt nichts am PC an", "Netz prüfen", "Adresse von Hand eintippen", "Auf das USB-Kabel wechseln",
+      "Firewall-Freigabe fehlt", "Vom Handy kommt nichts am PC an", "Netz prüfen", "Auf Android die EmberDeck-App nutzen",
     ]);
     expect(steps[2].textContent).toContain("Bitte prüfen");
     // The checks' result folds away, but names what it holds: never a bare heading.
@@ -225,9 +225,9 @@ describe("Es klappt nicht?: checks and steps", () => {
     expect(getByRole("list", "Schritte").textContent).toContain("Die App-Datei fehlt");
   });
 
-  it("shows the PC's own address to type and the cable on Android", async () => {
+  it("shows the PC's own address to type with the short code on an iPhone; an Android page paired before gets the address alone", async () => {
     remote.answer = base({ diagnostics: diag({ running: false, lastRun: new Date().toISOString() }) });
-    await render(<RemoteTroubleshoot onClose={() => undefined} device="android" via="wlan" symptom="refused" />);
+    await render(<RemoteTroubleshoot onClose={() => undefined} device="iphone" via="wlan" symptom="refused" />);
     // Symptom and way known: the checks start at once.
     expect(remote.diagnose).toEqual([true]);
     await settle();
@@ -236,6 +236,17 @@ describe("Es klappt nicht?: checks and steps", () => {
     await click(show);
     expect(show.getAttribute("aria-expanded")).toBe("true");
     expect(dialog().textContent).toContain("http://192.0.2.20:47823");
+    expect(dialog().textContent).toContain("Für einen kurzen Code „Kopplung neu starten“ wählen.");
+    cleanup();
+    status = base({ diagnostics: diag({ running: false, lastRun: new Date().toISOString(), checks: [check("phone-reached", "warn", "page-refused", { refusal: "host-mismatch" })] }) });
+    remote.answer = status;
+    await render(<RemoteTroubleshoot onClose={() => undefined} device="android" via="wlan" symptom="refused" />);
+    await settle();
+    await click(getByRole("button", "Adresse zum Abtippen anzeigen"));
+    expect(dialog().textContent).toContain("http://192.0.2.20:47823");
+    // No new pairing in the browser: neither the short code nor the way to one.
+    expect(dialog().textContent).not.toMatch(/kurzen Code/);
+    expect(getByRole("list", "Schritte").textContent).toContain("Auf Android die EmberDeck-App nutzen");
   });
 
   it("starts the pairing again and leads to “Problem melden”", async () => {
@@ -262,11 +273,11 @@ describe("Es klappt nicht?: checks and steps", () => {
     remote.answer = base({ ...usbOn, diagnostics: diag({ running: false, lastRun: new Date().toISOString(), checks: [check("phone-reached", "warn", "not-reached")] }) });
     const asked = vi.fn();
     window.addEventListener("emberdeck:open-settings", asked);
-    // In the settings: straight to the USB assistant there, no "Handy & Tablet öffnen".
+    // In the settings: straight to the USB assistant there, no "Einstellungen öffnen".
     const onClose = vi.fn();
     await render(<RemoteTroubleshoot onClose={onClose} device="android" via="wlan" symptom="timeout" place="settings" />);
     await settle();
-    expect(queryByRole("button", "Handy & Tablet öffnen")).toBeNull();
+    expect(queryByRole("button", "Einstellungen öffnen")).toBeNull();
     await click(getByRole("button", "USB-Assistent öffnen"));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(asked).not.toHaveBeenCalled();
@@ -296,15 +307,18 @@ describe("Es klappt nicht?: checks and steps", () => {
     cleanup();
     await render(<RemoteTroubleshoot onClose={() => undefined} device="android" via="wlan" symptom="timeout" place="setup" />);
     await settle();
-    expect(queryByRole("button", /Zur Einstellung|Handy & Tablet öffnen/)).toBeNull();
+    expect(queryByRole("button", /Zur Einstellung|Einstellungen öffnen/)).toBeNull();
   });
 
   it("never switches the cable on itself: its steps lead to the USB assistant, whose switch says what loads from Google (R37)", async () => {
     // No adb on this PC: switching the cable on would start Google's download, which only the assistant's switch (with
     // the size and the licence) may do.
     const usbOff = { usb: { enabled: false, listening: false, reason: null, adb: "missing" as const, source: null, devices: [], reverse: false } };
-    status = base(usbOff);
-    remote.answer = base({ ...usbOff, diagnostics: diag({ running: false, lastRun: new Date().toISOString(), checks: [check("phone-reached", "warn", "not-reached")] }) });
+    // Its app is there already: the cable is the way around the Wi-Fi.
+    const known = { ...usbOff, devices: [{ id: "dev-app-0001", name: "Testgerät", form: "phone" as const, tier: "view" as const, scopes: [], haScripts: false, pcActions: false, layoutId: null,
+      viewport: null, connected: false, secure: false, pairedAt: "2026-12-01T10:00:00Z", lastSeen: "2026-12-01T10:00:00Z", lastClient: "app 1.0.0 · WebView 124" }] };
+    status = base(known);
+    remote.answer = base({ ...known, diagnostics: diag({ running: false, lastRun: new Date().toISOString(), checks: [check("phone-reached", "warn", "not-reached")] }) });
     const asked = vi.fn();
     window.addEventListener("emberdeck:open-settings", asked);
     // Over Wi-Fi: "Auf das USB-Kabel wechseln".

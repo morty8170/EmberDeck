@@ -1,4 +1,4 @@
-// The clock screen saver's choices in the device centre (0.34): its design as one radio group of small still clocks with
+// The clock screen saver's choices in a device's settings (0.34): its design as one radio group of small still clocks with
 // "Nur Uhrzeit" (the plain time of before) first, the info lines, and a note naming the data area a line still needs.
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,19 +8,24 @@ import type { RemoteScopeName } from "../commands";
 import { allByRole, cleanup, click, getByRole, render } from "../test/dom";
 import { defaultStandby } from "../remote/Standby";
 import type { DeviceLayout } from "../types";
-import { SaverOptions } from "./SaverOptions";
+import { SaverClockPicker, SaverLines, SaverPreview } from "./SaverOptions";
 
 type Saver = NonNullable<DeviceLayout["standby"]>;
 let latest: Saver = { ...defaultStandby, saver: "clock" };
 function Harness({ scopes }: { scopes: RemoteScopeName[] }) {
   const [standby, setStandby] = useState<Saver>({ ...defaultStandby, saver: "clock" });
+  const change = (next: Partial<Saver>) => setStandby((s) => ({ ...s, ...next }));
   latest = standby;
-  return <SaverOptions standby={standby} scopes={scopes} screen={{ w: 390, h: 844 }} onChange={(change) => setStandby((s) => ({ ...s, ...change }))} />;
+  return <>
+    <SaverClockPicker value={standby.clockDesign} onChange={(clockDesign) => change({ clockDesign })} />
+    <SaverPreview standby={standby} scopes={scopes} screen={{ w: 390, h: 844 }} />
+    <SaverLines standby={standby} scopes={scopes} onChange={change} />
+  </>;
 }
 beforeEach(() => fakeDeck.reset());
 afterEach(() => cleanup());
 
-describe("the screen saver's choices in the device centre", () => {
+describe("the screen saver's choices in a device's settings", () => {
   it("offer the plain time and the clock designs as one radio group, and the lines below", async () => {
     await render(<Harness scopes={["system", "weather", "homeAssistant", "calendar"]} />);
     const group = getByRole("radiogroup", "Uhr des Bildschirmschoners");

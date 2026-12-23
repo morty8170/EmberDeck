@@ -1,0 +1,31 @@
+/* Steam friends on a phone or tablet (FriendsDirect.tsx): a picture with the name and the state in words, or the game with
+   its sign. The ring around the picture repeats the state (styles/features.css .friend-avatar). */
+.friends-direct { height: 100%; min-height: 0; display: flex; flex-direction: column; }
+.friends-list { display: contents; }
+/* (As high as the cell: only then the texts know where they have to end, and the name stays.) */
+.friend-pick { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: center; gap: .7em; }
+.friend-face { position: relative; flex: none; width: calc(var(--face) * 1px * var(--card-text)); height: calc(var(--face) * 1px * var(--card-text));
+  & > .friend-avatar { width: 100%; height: 100%; border-radius: 27%; & > svg { width: 54%; height: 54%; } }
+  /* "+N" on the only friend's picture. */
+  & > i { position: absolute; right: -5px; bottom: -5px; min-width: 1.9em; padding: 0 .35em; border-radius: 99px; background: rgb(12 14 20 / .86) /* keep-color */; color: #fff /* keep-color */;
+    font-size: max(12px, .86em); font-style: normal; font-weight: 650; line-height: 1.5; text-align: center; }
+}
+.fit-friends .fit-badge { display: none; }
+/* (Over the line of an outage a low card is only as high as the picture.) */
+.fit-friends:has(> .fit-status) .friend-face > i { bottom: 0; }
+.friend-pick[data-form="top"] { flex-direction: column; justify-content: center; gap: .55em; text-align: center; & > .fit-text { flex: 0 1 auto; min-height: 0; max-width: 100%; } }
+/* A name and two lines of a game stand in a phone's usual row. */
+.fit-friends .fit-cell { padding-block: .2em; }
+.friend-pick .fit-text, .fit-cell .friend-pick .fit-rest { line-height: 1.25; }
+/* Two lines for a game, and for a name in a list; the only friend's name may have three. */
+.friend-pick .fit-rest, .fit-list:not([data-single]) .friend-pick strong { max-height: 2.5em; }
+.fit-list[data-single] .friend-pick strong { max-height: 3.75em; }
+.friend-game { white-space: nowrap; & > svg { width: 1.1em; height: 1.1em; margin-right: .3em; vertical-align: -.2em; } }
+.fit-cell .fit-rest.ingame { color: color-mix(in srgb, var(--u-ink) 45%, #90ba3c); }
+.fit-cell.offline .friend-avatar { opacity: .6; }
+
+/* The friend's details: what opens on the PC, in words. */
+.friend-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px;
+  & > .secondary-button { min-height: 52px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  & > p { margin: 0; color: var(--u-dim); font-size: max(13px, calc(15px * var(--font-scale))); line-height: 1.45; }
+}

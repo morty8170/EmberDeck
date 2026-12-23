@@ -1,4 +1,6 @@
-import { useLayoutEffect } from "react";
+import { useInsertionEffect, useLayoutEffect } from "react";
+import { interfaceDesign } from "../design/interfaceDesign";
+import { publishGlassLook } from "../glass";
 import { readableAccent } from "../color";
 import { useSnapshot } from "../DeckContext";
 import type { BackgroundPreview } from "../dialogs";
@@ -12,8 +14,9 @@ import { applyRootTheme, defaultWallBase, themeVars, wallValues } from "./theme"
  * previews apply on top, the evening profile dims the wallpaper inside its hours. Puts the palette on the document
  * root before paint and returns what App needs to draw: the style (`decor`), the scheme, the wallpaper values and the
  * CSS variables for the app element. Reads only the artwork for the automatic accent from the live data. `forceDark`
- * takes the style's dark palette whatever the person chose (a Standby on black or photos: light text on a dark ground). */
-export function useThemeVars(settings: Profile["settings"], mode: Mode, preview: BackgroundPreview, hour: number, textScale: number, forceDark = false) {
+ * takes the style's dark palette whatever the person chose (a Standby on black or photos: light text on a dark ground).
+ * `layoutScale` is a device layout's text size against its form's default, `picture` one that lies over the wallpaper. */
+export function useThemeVars(settings: Profile["settings"], mode: Mode, preview: BackgroundPreview, hour: number, textScale: number, forceDark = false, layoutScale = 1, picture = 0) {
   const look = appearanceFor(settings, mode);
   const wall = wallValues(look, preview, settings.evening, hour);
   // Automatic accent: the album cover while music plays, otherwise the running game's artwork.
@@ -31,10 +34,19 @@ export function useThemeVars(settings: Profile["settings"], mode: Mode, preview:
   const colors = settings.colors;
   const own = colors?.enabled ? colors : undefined;
   const hue = own?.hue, chroma = own?.chroma;
-  // Before paint and on the root element, so every layer (dialogs, banners, the boot screen) follows the theme.
-  useLayoutEffect(() => {
+  // On the root element, so every layer (dialogs, banners, the boot screen) follows the theme. As insertion effects: they
+  // run before the layout effects of every part drawn in the same step, so the first measurements (the menu bar's names,
+  // the cards' fit) and the first picture already have the chosen design and palette.
+  useInsertionEffect(() => {
     applyRootTheme(document.documentElement, JSON.parse(paletteKey) as Record<string, string>, scheme, hue, chroma);
   }, [paletteKey, scheme, hue, chroma]);
-  const vars = themeVars({ accent, wall, wallBase, scheme, look, own, fontScale: settings.fontScale, textScale });
+  const design = interfaceDesign(settings.interfaceDesign);
+  useInsertionEffect(() => {
+    document.documentElement.dataset.ultra = design;
+  }, [design]);
+  // Glass edges follow the shape of the view shown (a view can have its own theme, GlassSurface.tsx).
+  const glassKey = `${decor.pack.id}|${look.cardStyle ?? "glass"}|${look.radius}`;
+  useLayoutEffect(() => { publishGlassLook(glassKey); }, [glassKey]);
+  const vars = themeVars({ accent, wall, wallBase, scheme, look, own, fontScale: settings.fontScale, textScale, layoutScale, picture });
   return { look, wall, decor, scheme, own, vars };
 }

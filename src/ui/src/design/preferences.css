@@ -1,0 +1,133 @@
+/* fixed-colors */
+/* Keep the compact navigation local to its section and let the large
+   content scroll beneath it. New colours always come from the selected profile. */
+:root[data-ultra] .app .dialog:is(.u-compact-prefs,.u-prefs) {
+ .settings-pane {--pref-inset:color-mix(in srgb,var(--p-ink) 6%,var(--u-base))}
+ .settings-strip {display:flex;flex-wrap:wrap;align-items:center;gap:6px;max-width:100%;overflow:visible;padding:0 0 10px;margin:0 0 8px;mask-image:none}
+ .settings-strip>button {padding:7px 10px;white-space:normal;line-height:1.2;font-size:clamp(14px,calc(14px * var(--font-scale)),19px);border:0}
+ .settings-strip>button.active {color:var(--accent-ink);background:var(--p-accent)}
+ .settings-pane .dock-designer {gap:12px}
+ .settings-pane .dock-sample {touch-action:pan-y;user-select:none;gap:0;min-height:56px;background:var(--pref-inset);border:1px solid var(--pref-line);padding:5px}
+ .settings-pane .dock-sample .touch-action {min-height:48px;cursor:grab;gap:8px}
+ .settings-pane .dock-sample .touch-action.moving {background:var(--p-accent);color:var(--accent-ink);cursor:grabbing}
+ .dock-designer .dock-line.picked .dock-handle {background:var(--p-accent);color:var(--accent-ink)}
+ .dock-designer .dock-line button:not(.dock-handle) {min-height:44px}
+ .settings-pane .dock-designer .dock-handle {min-height:44px}
+ .settings-pane .dock-columns {gap:clamp(16px,3vw,34px)}
+ .settings-pane .dock-columns h3 {font-size:clamp(17px,calc(17px * var(--font-scale)),27px);margin-bottom:5px}
+ .settings-pane .dock-columns :is(.dock-line,.dock-add) {min-height:54px;padding-block:4px}
+ .settings-pane .dock-columns .dock-add {padding-inline:8px}
+ .settings-pane .dock-columns .dock-add:disabled {opacity:.55}
+ .settings-pane .dock-columns .dock-add>svg:last-child {color:var(--p-accent)}
+ .settings-pane .dock-columns .dock-line>select {padding-right:7px}
+ .settings-pane .dock-line .fixed-slot {color:var(--p-dim)}
+ .settings-pane[data-current=display]>.field:has(.choice-list),.settings-pane[data-current=remote]>.field:has(.choice-list) {margin-block:0 14px}
+ .settings-pane[data-current=display]>.primary-button {margin-top:12px}
+ .settings-pane .choice-list button>span:not(.choice-dot) {display:grid;align-content:start;flex:1;gap:4px}
+ .settings-pane .choice-list button small {line-height:1.35;margin:0}
+ .settings-pane .choice-list button strong {font-weight:620}
+ .settings-pane[data-current=display]>.section-divider:first-of-type {display:none}
+ .settings-pane .shortcut-editor .toggle-row:has(input:checked:disabled) {opacity:1}
+ .settings-pane .shortcut-editor .toggle-row:has(input:checked:disabled) input {opacity:.8}
+ .settings-pane .shortcut-editor .shortcut-advanced {padding:15px 16px 3px;border-radius:16px;background:var(--pref-inset)}
+ .settings-pane .shortcut-advanced textarea {font-family:Consolas,monospace;font-size:max(14px,calc(14px * var(--font-scale)));line-height:1.4;min-height:100px}
+ .settings-pane .shortcut-editor .disclosure {font-weight:610;min-height:48px}
+ .settings-pane .shortcut-editor .shortcut-types:not(.compact) button {min-width:0}
+ .settings-pane .shortcut-editor .shortcut-types.compact button {white-space:normal;min-width:0}
+ .settings-pane .shortcut-editor .dialog-actions.split {padding:12px 0 0;gap:10px}
+ .settings-pane .shortcut-editor .dialog-actions.split .button-row {margin:0}
+ .settings-pane .place-results:empty {display:none}
+ .settings-pane .place-results:not(:empty) {padding:5px}
+ .settings-pane .place-results button {border-radius:11px;min-height:46px;color:var(--p-ink)}
+ .settings-pane .place-results button[aria-selected=true] {background:var(--pref-soft)}
+ .settings-pane .pref-service {background:var(--pref-inset);border:1px solid transparent}
+ .settings-pane .pref-service[open] {border-color:var(--pref-line)}
+ .settings-pane .pref-service[open] summary {border-radius:16px 16px 0 0;background:var(--pref-subtle);margin-bottom:14px}
+ .settings-pane .pref-service-inner :is(.field,.saved-secret,.connected-banner,.button-row,ol,.steps) {margin:0;line-height:1.4}
+ .settings-pane .pref-service-inner :is(.field,.external-approvals-setting) {min-width:0}
+ .settings-pane .pref-service-inner .text-button {padding-inline:0;text-align:left;justify-content:start}
+ .settings-pane .online-services .pref-service-inner .steps {padding-inline-start:24px}
+ .settings-pane .agent-connection {background:var(--pref-inset);padding:16px 18px;gap:8px}
+ .settings-pane .agent-connection .claude-limits-status {margin-top:0}
+ .settings-pane .agent-connection .external-approvals-setting .info-box {border:1px solid var(--pref-line);margin-top:10px;gap:8px;line-height:1.5}
+ .settings-pane .agent-connection .external-approvals-setting .dialog-actions {justify-content:end;margin-top:8px;width:100%}
+ .settings-pane .agent-connected {gap:9px}
+ .settings-pane .agent-connection h3 {font-size:max(18px,calc(18px * var(--font-scale)))}
+ .settings-pane[data-current=layouts] > .secondary-button + :is(.field,[data-tour=raster]) {margin-top:14px}
+ .settings-pane[data-current=pages] .section-divider:has(+.media-heading,.standby-heading) {visibility:hidden}
+ .settings-pane .hotkey-row {background:var(--pref-inset)}
+ .settings-pane[data-current=hotkeys] > h3:first-of-type {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+ .settings-pane .help-chapters {margin-top:12px}
+ .settings-pane .help-chapters button {font-size:var(--pref-label);box-shadow:none}
+ .settings-pane .help-chapters small {color:var(--p-dim)}
+ .settings-pane .remote-hint {margin:10px 0}
+ .settings-pane .mode-rule {background:var(--pref-inset)}
+ .settings-pane .toggle-row+.field {margin-top:13px}
+ .settings-pane .field+.section-divider {margin:16px 0}
+ @container pref (width >= 660px) {
+  .settings-pane .dock-columns {grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+  .settings-pane[data-current=display] > .field .choice-list,.settings-pane[data-current=remote]>.field:first-of-type .choice-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(204px,100%),1fr));align-items:stretch}
+  .settings-pane[data-current=display]>.field .choice-list button,.settings-pane[data-current=remote]>.field:first-of-type .choice-list button {align-items:start;gap:10px;padding:12px}
+  .settings-pane[data-current=display]>.field .choice-list .choice-dot,.settings-pane[data-current=remote]>.field:first-of-type .choice-list .choice-dot {margin-top:2px}
+  .settings-pane .agent-preferences>.agent-connection:first-of-type {display:flex;flex-wrap:wrap;align-items:center;gap:15px}
+  .settings-pane .settings-jumps button {font-size:clamp(14px,calc(14px * var(--font-scale)),21px)}
+ }
+ @media (max-height:560px) {
+  .settings-pane .agent-connection {padding:12px 14px}
+  .settings-pane .shortcut-editor-head h3 {font-size:18px}
+  .settings-pane .shortcut-editor .shortcut-preview {margin-bottom:9px}
+  .settings-pane .shortcut-editor .shortcut-preview-tile {width:46px;height:46px}
+  .settings-pane .shortcut-editor .shortcut-types:not(.compact) button {min-height:56px;padding:5px 3px;gap:3px}
+  .settings-pane .shortcut-editor .editor-label {margin:0 0 6px}
+  .settings-pane .shortcut-editor .editor-hint {margin:5px 0 9px}
+  .settings-pane .shortcut-editor .field {margin-bottom:9px}
+  .settings-pane .shortcut-editor-head {margin:0}
+  .settings-pane .shortcut-editor .shortcut-types {padding:4px}
+  .settings-pane .dock-columns .dock-line {gap:8px;min-height:52px;padding-block:3px}
+  .settings-pane .dock-columns .dock-add {min-height:52px}
+  .settings-pane .dock-columns .dock-line select {width:60px}
+  .settings-pane .dock-designer {gap:8px}
+  .settings-pane .dock-sample {padding:3px}
+  .settings-pane .dock-designer .muted {margin:0}
+  .settings-pane .settings-strip {padding-bottom:4px}
+  .settings-pane .settings-jumps {gap:6px}
+  .settings-pane .settings-jumps button {font-weight:560}
+  .settings-pane .agent-preferences {gap:8px}
+  .settings-pane .online-services {gap:8px}
+  .settings-pane .pref-service summary {padding-block:8px}
+  .settings-pane .stat-picker {grid-template-columns:repeat(auto-fit,minmax(min(233px,100%),1fr))}
+  .settings-pane .stat-pick.on button:first-child {font-size:14px}
+ }
+ @media (max-width:620px) {
+  .settings-pane .settings-strip {flex-wrap:nowrap;overflow-x:auto}
+  .settings-pane .settings-strip button {flex:none}
+ }
+}
+
+:root[data-ultra] .app .dialog:is(.u-compact-prefs,.u-prefs) {
+ .settings-search .settings-search-results {
+   background:rgb(from var(--u-base) r g b / 1);
+   border:1px solid var(--pref-line);box-shadow:0 12px 30px #0004;
+   max-height:min(63dvh,520px);overflow-y:auto;overscroll-behavior:contain
+ }
+ .settings-search-results li+li {border-top:1px solid var(--pref-line)}
+ .settings-search-results button {border-radius:11px;min-height:48px}
+ .settings-search-results button:hover,.settings-search-results button:focus-visible {background:var(--pref-soft)}
+ .settings-search-results small {color:var(--p-dim)}
+ .settings-pane .shortcut-cards {grid-template-columns:repeat(auto-fill,minmax(min(100%,max(232px,calc(220px * var(--font-scale)))),1fr))}
+ .settings-pane .shortcut-card .shortcut-card-text strong {white-space:normal;overflow-wrap:anywhere;line-height:1.28}
+ .settings-pane .shortcut-card .shortcut-card-text small {overflow-wrap:anywhere}
+ .settings-pane .shortcut-card {min-width:0}
+ .settings-pane .shortcut-card.add {color:var(--p-ink)}
+ .settings-pane .shortcut-card.add .shortcut-preview-tile {color:var(--accent-ink);background:var(--p-accent)}
+ .settings-pane .shortcut-editor .shortcut-advanced .info-box[role=alert] {border-left:3px solid var(--danger)}
+ .settings-pane .settings-strip button.active {font-weight:650}
+ .settings-pane .dock-sample .touch-action {touch-action:pan-y}
+ @media (max-height:560px) {
+  .settings-pane .shortcut-cards {grid-template-columns:repeat(auto-fill,minmax(min(100%,224px),1fr))}
+  .settings-pane .shortcut-card {min-height:76px;padding:12px}
+ }
+}
+/* Compact section tabs are centred like the adjacent segmented choices.
+   Keep the multi-line device options left aligned. */
+:root[data-ultra] .app .dialog.u-compact-prefs .settings-pane .settings-strip>button {text-align:center}

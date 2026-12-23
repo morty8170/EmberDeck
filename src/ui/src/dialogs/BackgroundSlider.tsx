@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { useDeckActions, useProfile } from "../DeckContext";
+import { percent } from "../numberFormat";
 
 export type BackgroundPreview = { values: Partial<Record<BackgroundSetting, number>>; hideUi: boolean } | null;
 type BackgroundSetting = "backgroundBrightness" | "backgroundTint" | "backgroundDim" | "backgroundBlur";
@@ -27,7 +28,7 @@ export function BackgroundSlider({ setting, label, min, max }: { setting: Backgr
   };
   return (
     <label className={`field range-field background-slider ${draft !== null && dragging.current ? "preview-active" : ""}`}>
-      <span>{label}<strong>{px ? `${Math.round(value)} px` : `${Math.round(value * 100)}%`}</strong></span>
+      <span>{label}<strong>{px ? `${Math.round(value)} px` : percent(value * 100, 0)}</strong></span>
       <input type="range" min={min} max={max} step={px ? "1" : "0.005"} value={value}
         onPointerDown={() => { dragging.current = true; setDraft(profile.settings[setting] ?? 0); send({ values: { [setting]: profile.settings[setting] ?? 0 }, hideUi: true }); }}
         onChange={(event) => { const next = Number(event.target.value); setDraft(next); send({ values: { [setting]: next }, hideUi: dragging.current }); }}

@@ -1,0 +1,169 @@
+/* fixed-colors */
+/* Dialogs, settings window, widget settings and hardware view. The live profile owns colour, accent ink, contrast and
+   type scale. */
+:root[data-ultra] .app {
+  --p-panel:var(--u-panel,#20202b);
+  --p-well:var(--u-well,#302f3c);
+  --p-ink:var(--u-ink,inherit);
+  --p-dim:var(--u-dim,var(--muted));
+  --p-edge:var(--u-edge,var(--line));
+  --p-hot:var(--u-hot,var(--accent));
+  --p-accent:var(--accent);
+  --p-gap:clamp(16px,2.4vw,36px);
+  --p-radius:var(--u-radius,24px);
+
+  .dialog.glass-surface {
+    background:var(--p-panel); color:var(--p-ink); border-color:var(--p-edge);
+    box-shadow:var(--u-shadow,0 12px 64px #0005); border-radius:var(--p-radius);
+    backdrop-filter:var(--u-blur,none);
+  }
+  .dialog-header { min-height:76px; padding:14px var(--p-gap); border-color:var(--p-edge); gap:14px }
+  .dialog-header .dialog-icon { width:32px; height:32px; color:var(--p-accent); background:transparent }
+  .dialog-header h2 { font-size:max(20px,calc(clamp(20px,2vw,28px) * var(--font-scale))); font-weight:650; line-height:1.2; letter-spacing:-.03em; overflow-wrap:anywhere }
+  .dialog-header .icon-button { min-width:48px; width:48px; height:48px; min-height:48px; border:0; border-radius:50%; background:var(--p-well) }
+  .dialog-content { padding:20px var(--p-gap); background:transparent; color:inherit; border-radius:0 }
+  .dialog :is(.field,.field-label,.toggle-row,.choice-list strong,.editor-label) {color:inherit}
+  .dialog .field-label {font-size:max(15px,calc(16px * var(--font-scale)));font-weight:620}
+  .dialog :is(.muted,.toggle-row small,.dialog-title p,.choice-list small,.settings-tile small) { color:var(--p-dim); line-height:1.45 }
+  .dialog .choice-chips:not(.tile-chips,.hotkey-chips) { padding:4px; background:var(--p-well); border-radius:18px; --even-gap:4px; --even-pad:calc(2 * var(--chip-side,10px) + 3px + var(--chip-mark,0px)) }
+  .dialog .choice-chips:not(.tile-chips,.hotkey-chips) > button { background:transparent; border-color:transparent; min-height:46px; color:inherit; border-radius:14px; padding:7px var(--chip-side,10px); font-size:max(14px,calc(15px * var(--font-scale))); font-weight:550; min-width:0; overflow-wrap:anywhere }
+  .dialog :is(.choice-chips:not(.tile-chips,.hotkey-chips),.hw-tabs,.u-groups,.library-cats,.library-sizes) > button.active {
+    color:var(--accent-ink); background:var(--p-accent); border-color:transparent; box-shadow:none
+  }
+  .dialog :is(.primary-button:not(.danger),.secondary-button) {border-radius:16px}
+  .dialog .secondary-button:not([aria-pressed=true],.active) { background:var(--p-well); color:inherit; border-color:transparent }
+  .dialog :is(.library-option,.choice-list > button,.settings-tile,.view-choices > button,.settings-strip > button):not(.active,.selected) { background:var(--p-well); color:inherit; border-color:transparent }
+  .dialog :is(.library-option.selected,.choice-list > button.active,.settings-strip > button.active,.view-choices > button.selected) { background:color-mix(in srgb,var(--p-accent) 15%, var(--p-panel)); border-color:var(--p-accent);color:inherit }
+  .dialog :is(input:not([type=range],[type=checkbox],[type=radio],[type=color]),textarea,select) { background:var(--field-fill); color:inherit; border-color:var(--field-edge); border-radius:14px }
+  .dialog .toggle-row {border-bottom:1px solid var(--p-edge); padding:14px 0}
+  .dialog :is(.info-box,.settings-search-results,.mode-rule,.shortcut-card) { background:var(--p-well); border-color:var(--p-edge); color:inherit }
+  @media (hover:hover) {
+    .dialog :is(.choice-chips,.settings-tabs,.hw-tabs,.u-sections,.library-cats,.settings-actions) button:not(:disabled,.active,[aria-current=page]):hover,
+    .dialog :is(.secondary-button,.dialog-header .icon-button,.library-option:not(.selected),.settings-tile):hover {
+      background:color-mix(in srgb,var(--p-accent) 14%, var(--p-well))
+    }
+  }
+
+  /* Keep the same close, back and search actions at compact sizes. */
+  .dialog-backdrop:has(> :is(.u-prefs,.hw-dialog,.widget-settings-dialog,.library-dialog)) { padding:0 }
+  .dialog.glass-surface:is(.u-prefs,.hw-dialog,.widget-settings-dialog,.library-dialog) {
+    width:100%;height:100%;max-height:100%;border-radius:0;border:none;
+    background:var(--p-base,var(--p-panel)); box-shadow:none;
+  }
+  .dialog:is(.u-prefs,.hw-dialog,.widget-settings-dialog,.library-dialog) > .dialog-content { flex:1 1 auto; min-height:0 }
+  .dialog:is(.u-prefs,.hw-dialog,.widget-settings-dialog,.library-dialog) .dialog-title {display:flex; align-items:center; gap:4px 16px; flex-wrap:wrap; min-width:0}
+  .dialog:is(.u-prefs,.hw-dialog,.widget-settings-dialog,.library-dialog) .dialog-title p {margin:0}
+  .u-prefs { --p-rail:clamp(235px,21vw,290px); position:relative }
+  .u-prefs > .dialog-header { margin-left:calc(var(--p-gap) + var(--p-rail)); padding-left:var(--p-gap); flex-wrap:wrap; min-height:88px }
+  .u-prefs .dialog-title {flex:1 1 180px}
+  .u-prefs .u-sections {display:flex;align-items:center;flex-wrap:wrap; gap:4px; max-width:100%; flex:0 1 auto; justify-content:flex-end}
+  .u-sections button,.u-groups button,.u-prefs .settings-side .settings-actions button { min-height:46px; border:0; padding:8px 14px; border-radius:15px; color:inherit; background:none; font-size:max(14px,calc(13px * var(--font-scale))); font-weight:560 }
+  .u-sections button[aria-current=page] {background:var(--p-well);color:var(--p-accent)}
+  .u-prefs .settings-search.in-header:not(.open) {position:absolute; left:var(--p-gap); top:86px; width:var(--p-rail); z-index:1}
+  .u-prefs .settings-search:not(.open) button { width:100%; padding:8px 12px; gap:8px; height:auto; border-radius:16px; justify-content:flex-start; font-size:max(14px,calc(13px * var(--font-scale))); font-weight:550 }
+  .u-prefs .settings-search:not(.open) button span {flex:1 1 0;min-width:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .u-prefs .settings-search.open .icon-button {color:var(--p-accent)}
+  .u-prefs > .dialog-content:has(.settings-layout) { padding:18px var(--p-gap) 0 }
+  .u-prefs .settings-layout:not(.compact) { display:block; padding-left:calc(var(--p-rail) + var(--p-gap)) }
+  .u-prefs .settings-layout .settings-side {position:absolute;top:148px;bottom:0;left:var(--p-gap);width:var(--p-rail);padding:4px 4px 12px;gap:12px}
+  .u-prefs .settings-layout .settings-pane {height:100%; padding:4px 4px 22px}
+  .u-prefs .settings-side :is(.u-groups,.settings-actions) { gap:3px }
+  .u-prefs .u-groups > button,.u-prefs .settings-side .settings-actions button {width:100%;display:flex;align-items:center;justify-content:flex-start;gap:12px;text-align:left; height:auto; min-height:46px; padding:9px 14px; font-size:max(15px,calc(14px * var(--font-scale))); font-weight:580; background:transparent;color:inherit; border-radius:15px; border:0; white-space:normal; text-wrap:balance}
+  .u-prefs .u-groups > button svg {flex:none}
+  .u-prefs .u-groups > button.active {background:var(--p-accent);color:var(--accent-ink)}
+  .u-prefs .settings-side .settings-quick { margin-top:auto; padding-top:14px; border-top:1px solid var(--p-edge) }
+  .u-prefs .settings-pane[data-current=appearance] { display:grid; grid-auto-rows:max-content; grid-template-columns:repeat(2,minmax(0,1fr)); align-content:start; gap:14px 20px; align-items:start }
+  .u-prefs .settings-pane[data-current=appearance] > * {grid-column:1/-1; margin:0;min-width:0}
+  .u-prefs .settings-pane[data-current=appearance] > .field:nth-child(-n+5) {display:grid; grid-template-columns: minmax(160px,21%) minmax(0,1fr); align-items:center }
+  .u-prefs .settings-pane[data-current=appearance] > .field:nth-child(n+6):nth-child(-n+9) { grid-column:auto }
+  .u-prefs .settings-pane[data-current=appearance] > :is(.muted,.info-box) {padding:0; border:0; background:none; color:var(--p-dim);font-size:max(13px,calc(14px * var(--font-scale))) }
+
+  /* The preview draws a real inert WidgetGrid, its controls continue to update the draft. */
+  .widget-settings-dialog > .dialog-content {display:flex;flex-direction:column;overflow:hidden;padding:0}
+  .u-config {display:grid;grid-template-columns: minmax(0,1.03fr) minmax(0,1fr); grid-template-rows:minmax(0,1fr); gap:var(--p-gap); flex:1 1 auto;min-height:0; padding:20px var(--p-gap)}
+  .u-primary,.u-more {overflow:auto; min-width:0; min-height:0; overscroll-behavior:contain; scroll-padding:12px}
+  .u-primary {border-radius:var(--p-radius); padding:clamp(16px,2.1vw,30px); background:var(--p-panel)}
+  .u-primary:empty {display:none}
+  .u-config:has(> .u-primary:empty) {grid-template-columns:minmax(0,1fr);container:card-settings / size}
+  .u-config:has(> .u-primary:empty) .u-more {display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);grid-auto-rows:max-content;gap:8px var(--p-gap);align-content:start}
+  .u-config:has(> .u-primary:empty) .u-more > .library-preview-box {grid-row:1 / span 20;position:sticky;top:0;height:calc(100cqh - 6px);max-height:none;margin:0}
+  .u-primary .toggle-row + .field {margin-top:20px}
+  .u-primary .toggle-row {margin:0 0 8px;padding:14px 0 18px}
+  .u-primary .toggle-row small { font-size:max(14px,calc(13px * var(--font-scale))) }
+  .u-more {display:flex;flex-direction:column;gap:8px; padding:2px 3px 4px }
+  .u-more > .library-preview-box {flex:1 0 195px;min-height:176px;height:auto;max-height:calc(44vh - 60px); background:var(--p-panel); border:none; margin-bottom:6px; border-radius:var(--p-radius)}
+  .u-more .widget-section {background:var(--p-panel);margin:0; border-radius:17px;border:none;padding:0 16px}
+  .u-more .widget-section > summary {display:flex;align-items:center;gap:12px;min-height:52px;padding:10px 0; color:inherit; font-size:max(14px,calc(16px * var(--font-scale)))}
+  .u-more .widget-section > summary strong {font-weight:600;font-size:max(15px,calc(14px * var(--font-scale)))}
+  .u-more .widget-section > summary::marker {content:""}
+  .u-more .widget-section > summary small {display:none}
+  .u-more .widget-section > summary svg { color:var(--p-accent) }
+  .u-more .widget-section > summary .widget-section-chevron { margin-left:auto; order:3;color:inherit }
+  .u-more .widget-section[open] {padding-bottom:14px}
+  .u-more .widget-section[open] > summary {margin-bottom:10px}
+  .widget-settings-dialog .dialog-actions.sticky {flex:none;position:static;align-items:center;gap:12px; background:none;border-top:1px solid var(--p-edge);padding:14px 0;margin:0 var(--p-gap);box-shadow:none}
+  .widget-settings-dialog .dialog-actions.sticky .danger-button {margin-right:auto; background:none; border-color:transparent}
+  .widget-settings-dialog .dialog-actions.sticky button { min-height:54px }
+  .widget-settings-dialog .dialog-actions.sticky > :is(.secondary-button,.primary-button) { min-width:min(10.4em,31%); justify-content:center }
+  .hw-dialog .hw-tabs {display:flex; width:fit-content;max-width:100%;padding:4px; background:var(--p-well);gap:4px; border-radius:20px }
+  .hw-dialog .hw-tabs button {background:transparent; min-height:46px; color:inherit; font-size:max(14px,calc(13px * var(--font-scale))); padding-inline:15px; border-radius:15px; box-shadow:none}
+  .hw-dialog .hw-tabs button.active {background:var(--p-accent);color:var(--accent-ink)}
+  .hw-dialog .hw-panel {gap:20px}
+  .hw-dialog .hw-panel h3 {margin-bottom:8px}
+  .hw-dialog .hw-chart-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,274px),1fr));gap:12px}
+  .hw-dialog .hw-chart { background:var(--p-well); padding:14px; border-radius:18px}
+  .hw-dialog .hw-chart-stats {font-size:max(12px,calc(12px * var(--font-scale))); gap:4px}
+  .hw-dialog .hw-chart-stats dt {font-size:max(12px,calc(10px * var(--font-scale)));overflow-wrap:anywhere;hyphens:auto}
+  .hw-dialog .hw-chart-stats dd {font-size:max(14px,calc(12px * var(--font-scale)))}
+  .hw-dialog .hw-panel.hw-cpu > .hw-big {color:var(--p-accent)}
+  .hw-dialog .hw-big > span {font-size:max(13px,calc(12px * var(--font-scale)))}
+  .hw-dialog .hw-panel.hw-cpu > .hw-facts {align-items:center}
+  .hw-dialog .hw-facts {grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}
+  .hw-dialog .hw-facts > div {background:var(--p-well)}
+  .hw-dialog .hw-facts dt {font-size:max(13px,calc(12px * var(--font-scale)))}
+  .hw-dialog .hw-facts dd {font-size:max(16px,calc(17px * var(--font-scale)))}
+  @media (min-width:1100px) {
+    .hw-dialog .hw-panel.hw-cpu {grid-template-columns:minmax(184px,19%) minmax(0,1fr);column-gap:0}
+    .hw-dialog .hw-panel.hw-cpu > * {grid-column:1/-1}
+    .hw-dialog .hw-panel.hw-cpu > :is(.hw-big,.hw-facts) {grid-column:auto; background:color-mix(in srgb,var(--p-accent) 9%,var(--p-panel));align-content:center; padding:18px}
+    .hw-dialog .hw-panel.hw-cpu > .hw-big {border-radius:22px 0 0 22px;overflow-wrap:anywhere}
+    .hw-dialog .hw-panel.hw-cpu > .hw-facts {border-radius:0 22px 22px 0;display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
+    .hw-dialog .hw-panel.hw-cpu > .hw-facts > div {background:none;padding:0;min-width:0;gap:8px}
+  }
+  .dialog.library-dialog .library-preview-box {background:var(--p-panel);border-color:var(--p-edge)}
+  .dialog.library-dialog .library-cats button,.dialog.library-dialog .library-sizes button {
+    background:var(--p-well);border-color:transparent;color:inherit;padding-inline:12px;min-height:48px
+  }
+  .dialog.library-dialog .library-cats button.active,.dialog.library-dialog .library-sizes button.active {background:var(--p-accent);color:var(--accent-ink)}
+  .dialog.library-dialog .library-sizes button.active :is(small,.library-size-new) {color:inherit}
+  .dialog.library-dialog .library-controls .library-map {max-width:126px;margin-inline:auto}
+  @media(max-width:900px),(max-height:600px){
+    .dialog-header {min-height:64px;gap:10px;padding-block:8px}
+    .dialog-content {padding-block:14px}
+    .widget-settings-dialog > .dialog-content {overflow:auto;display:block;padding:0;scroll-padding-bottom:100px}
+    .u-config,.u-config:has(>.u-primary:empty) .u-more {display:flex;flex-direction:column;gap:12px;padding:12px var(--p-gap);overflow:visible}
+    .u-config:has(>.u-primary:empty) {container:none}
+    .u-config:has(>.u-primary:empty) .u-more {padding:0}
+    .u-primary,.u-more {overflow:visible}
+    .u-config .u-more > .library-preview-box,
+    .u-config:has(>.u-primary:empty) .u-more > .library-preview-box {position:relative;height:max(220px,32dvh);max-height:none;flex:none}
+    .widget-settings-dialog .dialog-actions.sticky {position:sticky;bottom:0;background:var(--p-panel);margin:0;gap:6px;padding:9px var(--p-gap);backdrop-filter:var(--u-blur,none)}
+    .widget-settings-dialog .dialog-actions.sticky button {padding:8px 12px;min-width:auto;min-height:48px}
+    .hw-dialog .hw-panel {gap:14px}
+  }
+}
+:root[data-ultra=classic] .app { --p-base:color-mix(in srgb,var(--p-panel) 52%,black) }
+:root[data-ultra=classic] .app[data-scheme=light] { --p-base:color-mix(in srgb,var(--p-panel) 72%,white) }
+:root[data-ultra=glass] .app { --p-base:var(--p-panel) }
+
+:root[data-ultra] .app {
+  .u-prefs .u-brand {display:flex;align-items:center;gap:12px;position:absolute;top:24px;left:calc(var(--p-gap) + 10px);font-size:max(20px,calc(20px * var(--font-scale)));font-weight:680;letter-spacing:-.03em}
+  .hw-dialog .dialog-title {flex:1}
+  .hw-dialog .u-hardware-tools {min-width:0; flex:0 1 auto;max-width:65%}
+}
+
+@media (540px <= width < 1100px) {
+  :root[data-ultra] .app .hw-dialog .hw-panel.hw-cpu > .hw-facts { grid-template-columns:repeat(3,minmax(0,1fr)) }
+}
+:root[data-ultra=glass] .app .u-more .widget-section { box-shadow:inset 0 0 0 1px var(--u-edge); background:var(--p-well) }
+:root[data-ultra] .app .u-more .u-fold > .field:has(.widget-place) > .field-label { display:none }

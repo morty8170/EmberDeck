@@ -1,50 +1,42 @@
-// Media: the player card (small, or large with a timeline on tall cards); its other side shows the weather while
-// nothing plays.
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+// Media: what a media card shows – the player (on the PC MediaPanel.tsx, on a phone or tablet MediaDirect.tsx, in the media
+// dialog the one here), the weather as its other side, or the rest while nothing plays.
+import { useEffect, useRef, useState } from "react";
 import { CloudSun, Music2, Pause, Play, Repeat2, Shuffle, SkipBack, SkipForward } from "lucide-react";
 import { useDeckActions, useProfile, useSnapshotOf } from "../DeckContext";
 import { allPages } from "../deviceLayouts";
 import { useCardSize } from "../featureHooks";
+import { FitLabel } from "../FitLabel";
 import { lazyPart } from "../lazyPart";
-import { SpotifyHeart, SpotifyLibraryButton, SpotifyNext, useSpotifyConnected } from "../Spotify";
-import { spotifyExtras } from "../layoutRules";
-import { PlaybackTimes, usePlaybackPosition } from "../playbackTime";
-import type { Media, Widget } from "../types";
+import { isSpotifySource, SpotifyHeart, SpotifyLibraryButton, SpotifyNext, useSpotifyConnected } from "../Spotify";
+import type { Widget } from "../types";
 import type { MediaAction } from "../commands";
 import { t } from "../i18n";
 import { hostRole } from "../transport";
-import { Visualizer } from "../NowPlaying";
 import { useImageColor } from "../Wallpaper";
-import { Slider } from "./Basics";
 import { ControlStyleMark, useControlStyle } from "./direct/controlStyle";
 import { DeviceMusic } from "./deviceParts";
+import { MediaPanel } from "./MediaPanel";
+import { MediaTimeline } from "./MediaTimeline";
 import { WeatherWidget } from "./Weather";
 
 /** What the normal player needs in a card (box of the whole card at --font-scale 1, widgets/direct/README.md): cover,
  * title and previous/play/next in one row. A first value; the phone fit bench measures it. */
 export const mediaNormalSize = { width: 285, height: 73 } as const;
-/** The direct controls of a phone or tablet (lane L9m): loaded only on a device that uses them, never on the panel. */
+/** The player of a phone or tablet, direct (lane L9m) or with buttons: loaded only there, never on the panel. */
 const MediaDirect = lazyPart(() => import("./MediaDirect").then((m) => m.MediaDirect));
-/** Timeline of the large media card. The position ticks only here (small cards have no timeline), once per second. */
-export function MediaTimeline({ media, onSeek }: { media: Media; onSeek: (position: number) => void }) {
-  const position = usePlaybackPosition(media);
-  const duration = media.duration ?? 0;
-  return <div className="media-timeline"><Slider label={t("Wiedergabeposition")}
-    value={duration ? position / duration : 0} disabled={!media.controls?.seek}
-    onCommit={(value) => onSeek(value * duration)} />
-    <div><PlaybackTimes position={position} duration={duration} /></div></div>;
-}
-/** The media widget on a page: the large player (timeline, shuffle, repeat, album) on tall cards. Measured on the card,
- * so the picture while resizing in edit mode is the one after release. A hidden probe finds the card. */
+export { MediaTimeline };
+/** The media widget on a page. Measured on the card, so the picture while resizing in edit mode is the one after release.
+ * A hidden probe finds the card. */
 export function MediaCard({ widget }: { widget: Widget }) {
   const probe = useRef<HTMLSpanElement>(null);
   const card = useCardSize(probe);
   // On a phone or tablet: the cover is the button when the card is too small for the player (never on the panel).
   const direct = useControlStyle("media", probe, mediaNormalSize) === "direct";
-  return <><span ref={probe} hidden />{card.height > 0 && <MediaWidget expanded={card.height >= 460} widget={widget} size={card} direct={direct} />}</>;
+  return <><span ref={probe} hidden />{card.height > 0 && <MediaWidget widget={widget} size={card} direct={direct} />}</>;
 }
 /** Paused media keeps its controls this long before an idle media card turns to the weather. */
 const MEDIA_IDLE_MS = 120_000;
+/** `size`: the card it stands on; without one it is the player of the media dialog, `expanded` with all its controls. */
 export function MediaWidget({ expanded = false, widget, size, direct = false }: { expanded?: boolean; widget?: Widget; size?: { width: number; height: number }; direct?: boolean } = {}) {
   const { run, update } = useDeckActions();
   const profile = useProfile();
@@ -78,51 +70,53 @@ export function MediaWidget({ expanded = false, widget, size, direct = false }: 
       <ControlStyleMark.Provider value={false}><WeatherWidget /></ControlStyleMark.Provider>
       {media?.available && <button className="icon-button media-flip" aria-label={t("Mediensteuerung zeigen")} onClick={() => setSide("media")}><Music2 size={20} /></button>}
     </div>;
+  // The button in one line at any width: the shorter wordings are part of its name.
+  const weatherOffer = profile.settings.weather.enabled ? [t("Wetter zeigen, solange nichts läuft"), t("Wetter zeigen"), t("Wetter")]
+    : [t("Wetterstandort wählen"), t("Wetterstandort"), t("Wetter")];
+  // A phone or tablet has its own card for it, in the player's forms and loaded there only: without the offer below, which
+  // changes the profile (only at the PC).
+  if (!media?.available && hostRole() !== "panel") return <DeviceMusic size={size ?? { width: 0, height: 0 }} buttons={!direct} error={mediaError} />;
   if (!media?.available) return <div className="media-rest"><div className="media-rest-art"><Music2 size={54}/></div>
-    <strong>{t("Keine Wiedergabe")}</strong>{mediaError ? <span>{t(mediaError)}</span>
-      // Switching the weather side on changes the profile: only at the PC, never on a phone, tablet or in the preview.
-      : widget && !widget.config.idleWeather && hostRole() === "panel" && <>
+    <strong>{t("Keine Wiedergabe")}</strong>{mediaError ? <span className="media-rest-error" title={t(mediaError)}>{t(mediaError)}</span>
+      : widget && !widget.config.idleWeather && <>
         <span>{t("Diese Karte kann das Wetter zeigen, solange keine Musik läuft.")}</span>
-        <button className="secondary-button media-weather-on" onClick={() => {
+        <button className="secondary-button media-weather-on" aria-label={weatherOffer[0]} onClick={() => {
           if (!profile.settings.weather.enabled) { window.dispatchEvent(new CustomEvent("emberdeck:open-settings", { detail: "weather" })); return; }
           update((p) => { for (const page of allPages(p)) for (const w of page.widgets) if (w.id === widget.id) w.config.idleWeather = true; });
-        }}><CloudSun size={18} />{profile.settings.weather.enabled ? t("Wetter zeigen, solange nichts läuft") : t("Wetterstandort wählen")}</button>
-      </>}
-      {/* A phone or tablet with "Programme starten": resume or open a music app on the PC (lane L8b, loaded there only). */}
-      {hostRole() !== "panel" && <DeviceMusic />}</div>;
+        }}><CloudSun size={18} /><FitLabel options={weatherOffer} /></button>
+      </>}</div>;
   const control = (action: MediaAction) => {
     if (action === "toggle") setPending({ playing: !media.playing, until: Date.now() + 3000 });
     void run("media.control", {action});
   };
   // A device gets a path-like player id as an opaque handle (RemoteProjection.MediaId): the app's name still says Spotify.
-  const spotify = /spotify/i.test(media.source ?? "") || /spotify/i.test(media.appName ?? "");
-  const extras = spotifyExtras(size, expanded);
+  const spotify = isSpotifySource(media);
   // The card's own visualizer: while music plays (also with "Bewegung reduzieren"), in the colours of the cover.
   const visualizer = widget?.config.visualizer && media.playing ? widget.config.visualizer : null;
-  if (direct) return <MediaDirect media={media} raw={raw!} control={control} spotify={spotify && spotifyConnected}
-    visualizer={visualizer} tint={tint} narrow={!!size && size.width < 300} />;
-  return <div className={`media-player ${expanded ? "media-player-large" : "media-player-small"}${visualizer ? " with-visualizer" : ""}`}
-    style={visualizer && tint ? { "--np-tint": tint } as CSSProperties : undefined}>
-    {visualizer && <Visualizer live style={visualizer} count={size && size.width < 300 ? 12 : 24} className="media-visualizer" />}
+  const onSeek = (position: number) => void run("media.control", { action: "seek", position });
+  if (size) return hostRole() !== "panel" ? <MediaDirect media={media} raw={raw!} control={control} spotify={spotify && spotifyConnected}
+    visualizer={visualizer} tint={tint} size={size} buttons={!direct} />
+    : <MediaPanel media={media} raw={raw!} control={control} onSeek={onSeek} spotify={spotify && spotifyConnected} visualizer={visualizer} tint={tint} />;
+  return <div className={`media-player${expanded ? " media-player-large" : ""}`}>
     <div className="media-record">
       <div className="media-art">{media.cover ? <img src={media.cover} alt={t("Albumcover")}/> : <Music2 size={52}/>}</div>
       <div className="media-title"><strong title={media.title}>{media.title || t("Unbekannter Titel")}</strong>
-        <span>{media.artist || media.source}</span>{expanded && <small>{media.album}</small>}</div>
+        <span title={media.artist || media.source}>{media.artist || media.source}</span>{expanded && <small>{media.album}</small>}</div>
     </div>
-    {expanded && <MediaTimeline media={raw!} onSeek={(position) => void run("media.control", { action: "seek", position })} />}
+    {expanded && <MediaTimeline media={raw!} onSeek={onSeek} />}
     <div className="media-buttons">
       {expanded && <button className="icon-button media-shuffle" disabled={!media.controls?.shuffle} aria-label={t("Shuffle umschalten")}
         aria-pressed={media.shuffle ?? false} onClick={() => control("shuffle")}><Shuffle size={21}/></button>}
       <button className="icon-button media-prev" disabled={!media.controls?.previous} aria-label={t("Vorheriger Titel")} onClick={() => control("previous")}><SkipBack size={24}/></button>
-      <button className="play-button" disabled={!media.controls?.play} aria-label={media.playing ? t("Pause") : t("Wiedergabe")} onClick={() => control("toggle")}>
+      <button className="play-button" disabled={!media.controls?.play} aria-label={media.playing ? t("Pause") : t("Abspielen")} onClick={() => control("toggle")}>
         {media.playing ? <Pause size={27}/> : <Play size={27}/>}</button>
       <button className="icon-button" disabled={!media.controls?.next} aria-label={t("Nächster Titel")} onClick={() => control("next")}><SkipForward size={24}/></button>
       {expanded && <button className="icon-button media-repeat" disabled={!media.controls?.repeat} aria-label={t("Wiederholung umschalten")}
         aria-pressed={!!media.repeat && media.repeat !== "None"} onClick={() => control("repeat")}><Repeat2 size={21}/></button>}
-      {spotify && extras.heart && <SpotifyHeart title={media.title} size={20} className="media-heart" />}
-      {spotify && spotifyConnected && extras.library && <SpotifyLibraryButton className="media-library" />}
+      {spotify && <SpotifyHeart title={media.title} size={20} className="media-heart" />}
+      {spotify && spotifyConnected && <SpotifyLibraryButton className="media-library" />}
     </div>
-    {spotify && spotifyConnected && extras.next && <SpotifyNext title={media.title} />}
+    {expanded && spotify && spotifyConnected && <SpotifyNext title={media.title} />}
   </div>;
 }
 export const formatTime = (seconds: number) =>

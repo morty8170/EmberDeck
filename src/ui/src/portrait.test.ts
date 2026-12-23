@@ -55,6 +55,23 @@ describe("portrait raster", () => {
     expect(places.get("clock")!.h).toBe(3);
   });
 
+  it("puts cards nobody arranged where 0.34 did, although some may be made lower since then", () => {
+    // Worked out by 0.34.0. With the lower smallest sizes of the AI card and others these pages came out arranged anew.
+    const page = [widget("plan", "powerplan", 0, 0, 4, 2), widget("ai", "agents", 4, 0, 4, 4), widget("photo", "photos", 8, 0, 4, 4), widget("ai2", "agents", 0, 2, 4, 4)];
+    expect(Object.fromEntries(portraitLayout(page))).toEqual({
+      plan: { x: 0, y: 0, w: 2, h: 2 }, ai: { x: 2, y: 0, w: 4, h: 4 }, photo: { x: 0, y: 2, w: 2, h: 4 }, ai2: { x: 2, y: 4, w: 4, h: 4 },
+    });
+    // One card had no place; it must not take the one of a card that had.
+    const full = [{ ...widget("list", "checklist", 0, 0, 2, 2), portrait: { x: 0, y: 0, w: 2, h: 2 } }, widget("ai", "agents", 2, 0, 6, 3),
+      { ...widget("akku", "batteries", 8, 0, 4, 2), portrait: { x: 2, y: 0, w: 2, h: 2 } }, widget("ai2", "agents", 8, 2, 4, 3), widget("ai3", "agents", 0, 3, 4, 3), widget("home", "homecontrols", 4, 3, 3, 3)];
+    const places = portraitLayout(full);
+    expect(places.get("home")).toEqual({ x: 0, y: 10, w: 3, h: 2 });
+    expect(places.has("ai3")).toBe(false);
+    // In a gap only the lower size fits into, a card that had no place gets one.
+    const gap = [{ ...widget("clock", "clock", 0, 0, 6, 6), portrait: { x: 0, y: 0, w: 6, h: 11 } }, widget("akku", "batteries", 6, 0, 3, 2)];
+    expect(portraitLayout(gap).get("akku")).toEqual({ x: 0, y: 11, w: 3, h: 1 });
+  });
+
   it("fits every page of every template in portrait", () => {
     for (const preset of presets)
       for (const page of presetPages(preset, allCapabilities()))

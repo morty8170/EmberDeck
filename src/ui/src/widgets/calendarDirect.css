@@ -1,0 +1,55 @@
+/* The calendar on a phone or tablet (CalendarDirect.tsx): the next appointment, below or beside it the further ones in the
+   shared list (direct/fitList.css). Sizes come from the component (agendaPlan.ts, px at text size 1); line heights here and
+   there are the same. The accent colour only for what goes on now or begins in a few minutes. */
+.agenda-card { height: 100%; min-height: 0; display: flex; flex-direction: column; }
+.agenda-box { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; }
+.agenda-parts { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; justify-content: center; gap: calc(12px * var(--card-text)); }
+.agenda-parts[data-form=below] { flex-direction: column; }
+.agenda-lead { flex: none; min-width: 0; display: flex; align-items: center; padding: 0; background: none; color: var(--u-ink); text-align: start; border-radius: 10px; }
+.agenda-lead:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.agenda-rest { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.agenda-parts[data-form=beside] > .agenda-rest { align-self: center; }
+
+/* The next one: its day's leaf where there is room for it, when, what, where. */
+.agenda-next { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: calc(12px * var(--card-text)); letter-spacing: 0; }
+.agenda-words { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.agenda-when, .agenda-where { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.3; }
+.agenda-when { font-size: max(12px, calc(var(--when) * var(--fit, 1) * var(--card-text))); font-weight: 650; }
+.agenda-when[data-soon] { color: var(--accent); }
+.agenda-when[data-now]::before { content: ""; display: inline-block; width: .5em; height: .5em; margin-right: .4em; border-radius: 50%; background: currentColor; vertical-align: .08em; }
+.agenda-words > strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); overflow: hidden; text-overflow: ellipsis; text-wrap: balance; overflow-wrap: normal; hyphens: manual;
+  padding-bottom: .08em; font-size: max(13px, calc(var(--title) * var(--fit, 1) * var(--card-text))); font-weight: 650; line-height: 1.2; }
+.agenda-where { color: var(--u-dim); font-size: max(12px, calc(var(--where) * var(--fit, 1) * var(--card-text))); font-weight: 400; }
+.agenda-where[data-lines="2"] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; text-wrap: balance; }
+.agenda-leaf { flex: none; box-sizing: border-box; width: calc(var(--leaf) * var(--card-text)); height: calc(var(--leaf) * var(--card-text)); display: flex; flex-direction: column; align-items: center; justify-content: center;
+  border-radius: 20%; background: var(--u-well); font-variant-numeric: tabular-nums; }
+.agenda-leaf > small { color: var(--u-dim); font-size: calc(max(12px, var(--leaf) * .19) * var(--card-text)); font-weight: 600; line-height: 1.15; }
+.agenda-leaf > b { font-size: calc(var(--leaf) * .44 * var(--card-text)); font-weight: 650; line-height: 1.1; }
+.agenda-next[data-leaf=top] { flex-direction: column; align-items: flex-start; justify-content: center; & > .agenda-words { flex: none; width: 100%; } }
+/* The only one: in the middle, as a card with nothing on is. */
+.agenda-next[data-only] { justify-content: center; text-align: center; }
+.agenda-next[data-only][data-leaf=top] { align-items: center; }
+.agenda-next[data-only][data-leaf=start] { text-align: start; & > .agenda-words { flex: 0 1 auto; } }
+/* "+N" ends its first line (it has room there). */
+.fit-agenda .agenda-next + .fit-badge { align-self: flex-start; font-size: max(12px, calc(13px * var(--card-text))); line-height: 1.5; }
+/* An outage on a low card: its words are in the sheets. */
+.agenda-sign { flex: none; align-self: center; color: #f0b45c; pointer-events: none; & > svg { display: block; width: calc(16px * var(--card-text)); height: calc(16px * var(--card-text)); } }
+
+/* The further ones: the time in front of them where the row is wide enough. */
+.fit-agenda .agenda-time { flex: none; min-width: calc(var(--time, 5) * 1em); display: flex; flex-direction: column; white-space: nowrap; font-variant-numeric: tabular-nums; & > b { font-weight: 650; }
+  & > small { color: var(--u-dim); font-size: max(12px, .86em); } }
+/* They are smaller than the next one, and one alone keeps its own surface: the next one is above it. */
+.agenda-rest .fit-cell { font-size: max(var(--least, 13px), calc(14px * min(var(--grow, 1), 1.25) * var(--card-text))); }
+/* A row always has room for its time, also above the line about an outage. */
+.agenda-rest .fit-box:has(> [data-warn]) .fit-meta { display: flex; }
+.agenda-rest .fit-list[data-single] .fit-cell { --ring: 12px; position: relative; padding: clamp(.3em, var(--row, 0px) * .055, .7em) clamp(8px, 5.5%, 14px); border-radius: 12px; background: var(--u-well); }
+
+/* A low card keeps its side margins with one appointment and with several. */
+@container deck-widget (height <= 124px) {
+  .app[data-role=device] .grid-stack .grid-stack-item[data-widget-kind=calendar] .widget .widget-body:has(.agenda-card .agenda-box) { padding-inline: 14px; }
+}
+
+/* The sheet with all of them. */
+.agenda-day + .agenda-day { margin-top: 16px; }
+.agenda-day > h3 { margin: 0 0 6px; font-size: calc(15px * var(--font-scale)); font-weight: 650; }
+.agenda-day .agenda-time { min-width: 5.4em; }

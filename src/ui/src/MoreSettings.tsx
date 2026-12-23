@@ -1,4 +1,5 @@
 // Settings: global hotkeys, formats, several profiles and daily backups.
+import "./locales/en-settings35";
 import { useEffect, useState } from "react";
 import { Check, History, Keyboard, LoaderCircle, Pencil, Plus, RotateCcw, Trash2, UserRound, X } from "lucide-react";
 import { useDeckActions, useProfile, useSnapshotOf } from "./DeckContext";
@@ -9,9 +10,11 @@ import { loadRepairedProfile, profileErrorText, validPingTarget } from "./profil
 import { displaySlotName } from "./slotNames";
 import { gamingStats, modeLabels, modes, type GamingStat, type PageOptions, type Profile } from "./types";
 import { defaultGamingStats } from "./ModePages";
+import { openStudioAt } from "./devices/studio/openAt";
 import { StandbySettings } from "./standby/StandbySettings";
 import { visualizerLabels, visualizerStyles } from "./bars";
 import { labels, locale, msg, t } from "./i18n";
+import { percent } from "./numberFormat";
 import type { ProfileSlotList } from "./commands";
 const statLabels: Record<GamingStat, string> = labels({ fps: msg("FPS"), frametime: msg("Frametime"), cpu: msg("CPU-Last"), gpu: msg("GPU-Last"), ram: msg("RAM"), ping: msg("Ping"), cputemp: msg("CPU-Temperatur"), gputemp: msg("GPU-Temperatur"), vram: msg("VRAM") });
 
@@ -65,8 +68,10 @@ export function HotkeySettings() {
             onClick={() => setRecording(recording === action ? null : action)}>
             {recording === action ? t("Tasten drücken … (Esc bricht ab)") : combo ? comboLabel(combo) : "—"}
           </button>
-          {combo && typed[action] && <small className="hotkey-state">{t("tippt auf diesem Layout „{character}“", { character: typed[action]! })}</small>}
+          {combo && (typed[action] || state) && <span className="hotkey-states">
+          {typed[action] && <small className="hotkey-state">{t("tippt auf diesem Layout „{character}“", { character: typed[action]! })}</small>}
           {state && <small className="hotkey-state">{state === "ok" ? <><Check size={14} />{t("aktiv")}</> : state === "belegt" ? t("von anderem Programm belegt") : t("ungültig")}</small>}
+          </span>}
           {combo && <button className="icon-button small" aria-label={t("{action} entfernen", { action: hotkeyActions[action] })}
             onClick={() => { const bindings = { ...settings.bindings }; delete bindings[action]; change({ ...settings, bindings }); }}><X size={16} /></button>}
         </div>;
@@ -122,7 +127,7 @@ function PingTargetSetting() {
 type Slots = ProfileSlotList;
 type Slot = Slots["items"][number];
 export function ProfileSlotsSettings() {
-  const { replace, run, toast, undo } = useDeckActions();
+  const { replace, run, toast } = useDeckActions();
   const profile = useProfile();
   const [slots, setSlots] = useState<Slots | null>(null);
   const [backups, setBackups] = useState<{ id: string }[]>([]);
@@ -143,25 +148,37 @@ export function ProfileSlotsSettings() {
       const next = await run("profiles.switch", { id, profile });
       if (!next) return;
       const { profile: loaded, repairs } = loadRepairedProfile(next);
-      if (!replace(loaded)) return;
-      if ((await run("profiles.confirm", { id, profile: loaded })) === undefined) { undo(); return; }
+      const takeBack = replace(loaded);
+      if (!takeBack) return;
+      if ((await run("profiles.confirm", { id, profile: loaded })) === undefined) {
+        // The PC still has the profile from before in use, and the next save would put this one into it.
+        if (!takeBack()) { takeBack(true); toast(t("Es gilt wieder dein bisheriges Profil. Was du seit dem Wechsel geändert hast, ist nicht dabei.")); }
+        return;
+      }
       toast(repairs.length ? t("Profil gewechselt; {count} ungültige Einträge wurden ausgelassen oder auf den Standard gesetzt.", { count: repairs.length }) : t("Profil gewechselt."));
       load();
     } catch (error) { toast(t("Dieses Profil ist nicht lesbar: {message}", { message: profileErrorText(error) })); }
     finally { setBusy(false); }
   };
   // Restoring replaces pages, themes and shortcuts: the current state is kept as an automatic profile first, and the
-  // message offers to take it back right away.
+  // message offers to take it back right away, as long as nothing newer would go with it.
   const restore = async (day: string) => {
-    const old = await run("backups.read", { day });
-    if (!old) return;
-    let loaded: Profile;
-    try { loaded = loadRepairedProfile(old).profile; }
-    catch (error) { toast(t("Auch diese Sicherung ist nicht lesbar: {message}", { message: profileErrorText(error) })); return; }
-    const saved = await run("profiles.create", { name: t("Vor der Wiederherstellung {value}", { value: new Date().toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) }), profile, auto: true });
-    if (!saved) return;
-    setSlots(saved);
-    if (replace(loaded)) toast(t("Stand vom {value} wiederhergestellt. Der vorige Stand liegt als Profil „Vor der Wiederherstellung …“.", { value: new Date(day).toLocaleDateString(locale()) }), { label: t("Rückgängig"), run: undo });
+    if (busy) return;
+    setBusy(true);
+    try {
+      const old = await run("backups.read", { day });
+      if (!old) return;
+      let loaded: Profile;
+      try { loaded = loadRepairedProfile(old).profile; }
+      catch (error) { toast(t("Auch diese Sicherung ist nicht lesbar: {message}", { message: profileErrorText(error) })); return; }
+      const saved = await run("profiles.create", { name: t("Vor der Wiederherstellung {value}", { value: new Date().toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) }), profile, auto: true });
+      if (!saved) return;
+      setSlots(saved);
+      const takeBack = replace(loaded);
+      if (takeBack) toast(t("Stand vom {value} wiederhergestellt. Der vorige Stand liegt als Profil „Vor der Wiederherstellung …“.", { value: new Date(day).toLocaleDateString(locale()) }), { label: t("Rückgängig"), run: () => {
+        if (!takeBack()) toast(t("Seitdem hast du schon etwas anderes geändert. Den Stand davor findest du unter „Seiten & Profile“ als „Vor der Wiederherstellung …“."));
+      } });
+    } finally { setBusy(false); }
   };
   return <>
     <h3>{t("Profile")}</h3>
@@ -176,7 +193,7 @@ export function ProfileSlotsSettings() {
         {slot.auto && <small>{t("automatisch")}</small>}
         {slot.id === slots.active ? <small>{t("Aktiv")}</small>
           : <button className="secondary-button" disabled={busy} onClick={() => void switchTo(slot.id)}>{t("Wechseln")}</button>}
-        <button className="icon-button small" aria-label={t("{name} umbenennen", { name: displaySlotName(slot) })} onClick={() => setRenaming({ id: slot.id, name: slot.name })}><Pencil size={16} /></button>
+        <button className="icon-button small" aria-label={t("{name} umbenennen", { name: displaySlotName(slot) })} onClick={() => setRenaming({ id: slot.id, name: displaySlotName(slot) })}><Pencil size={16} /></button>
         {slot.id !== slots.active && <button className="icon-button small" aria-label={t("{name} löschen", { name: displaySlotName(slot) })}
           onClick={() => setDeleting(slot)}><Trash2 size={16} /></button>}
       </div>)}
@@ -194,16 +211,26 @@ export function ProfileSlotsSettings() {
     <div className="section-divider" />
     <h3>{t("Automatische Sicherungen")}</h3>
     <p className="muted">{t("Jede Sicherung ist der Stand am Ende eines Tages, an dem du EmberDeck benutzt hast; 14 Tage bleiben.")}</p>
-    {backups.length ? <div className="backup-list">{backups.slice(0, 14).map((b) => <button key={b.id} className="secondary-button" onClick={() => void restore(b.id)}>
+    {backups.length ? <div className="backup-list">{backups.slice(0, 14).map((b) => <button key={b.id} className="secondary-button" aria-disabled={busy || undefined} onClick={() => void restore(b.id)}>
       <History size={16} />{new Date(b.id).toLocaleDateString(locale(), { weekday: "short", day: "numeric", month: "short" })}</button>)}</div>
       : <p className="muted">{t("Noch keine Sicherung. Die erste entsteht beim ersten Speichern an einem neuen Tag.")}</p>}
   </>;
 }
 
+/** A phone or tablet has a standby of its own, set with the device: the way there. */
+function DeviceStandby() {
+  return <div className="info-box device-standby">
+    <p>{t("Handy und Tablet haben ihren eigenen Standby unter Handy & Tablet → Gerät → Einstellungen → Standby.")}</p>
+    <button type="button" className="secondary-button" onClick={() => openStudioAt({ half: "settings", group: "standby" })}>{t("Standby eines Geräts öffnen")}</button>
+  </div>;
+}
+
 /** What the fixed pages show, and the panel brightness per view. */
-export function PageSettings({ hidePanelOnly = false }: {
+export function PageSettings({ hidePanelOnly = false, devices = false }: {
   /** With "Handy & Tablet" alone there is no panel: Standby (the PC's view page) and the panel brightness are not shown. */
   hidePanelOnly?: boolean;
+  /** EmberDeck shows on phones and tablets, alone or as well. */
+  devices?: boolean;
 } = {}) {
   const { update, toast } = useDeckActions();
   const profile = useProfile();
@@ -211,6 +238,8 @@ export function PageSettings({ hidePanelOnly = false }: {
   const pages = profile.settings.pages ?? {};
   const set = (patch: Partial<PageOptions>) => update((p) => { p.settings.pages = { ...(p.settings.pages ?? {}), ...patch }; });
   const stats = pages.gamingStats ?? defaultGamingStats;
+  const sections = [[t("Gaming"), ".gaming-heading"], [t("Medien und Discord"), ".media-heading"]];
+  if (!hidePanelOnly) sections.push([t("Standby"), ".standby-heading"], [t("Helligkeit"), ".brightness-heading"]);
   const toggleStat = (stat: GamingStat) => {
     const next = stats.includes(stat) ? stats.filter((s) => s !== stat) : [...stats, stat];
     if (!next.length) return toast(t("Mindestens ein Wert bleibt."));
@@ -225,22 +254,33 @@ export function PageSettings({ hidePanelOnly = false }: {
   const monitor = snapshot.monitors.find((m) => m.deviceName === snapshot.dashboardDeviceName);
   const brightness = profile.settings.viewBrightness ?? {};
   return <>
-    <h3>Gaming</h3>
-    <p className="muted">{t("Bis zu sechs Werte über dem Artwork, in dieser Reihenfolge.")}</p>
+    <nav className="settings-jumps" aria-label={t("Feste Seiten")}>
+      {sections.map(([label, anchor]) => <button key={anchor} onClick={(event) => {
+        const heading = event.currentTarget.closest(".settings-pane")?.querySelector<HTMLElement>(anchor);
+        if (!heading) return;
+        heading.tabIndex = -1;
+        heading.focus({ preventScroll: true });
+        heading.scrollIntoView({ block: "start" });
+      }}>{label}</button>)}
+    </nav>
+    <h3 className="gaming-heading">Gaming</h3>
+    <p className="muted">{t("Bis zu sechs Werte über dem Artwork. Die Zahl zeigt die Reihenfolge.")}</p>
     <div className="stat-picker">
+      {/* Every value keeps its place in the list, so the next tap meets what it was meant for; the number says the order. */}
       {gamingStats.map((stat) => {
-        const on = stats.includes(stat);
+        const at = stats.indexOf(stat), on = at >= 0, name = statLabels[stat];
         return <div key={stat} className={`stat-pick ${on ? "on" : ""}`}>
-          <button role="switch" aria-checked={on} onClick={() => toggleStat(stat)}>{on ? <Check size={16} /> : <Plus size={16} />}{statLabels[stat]}</button>
-          {on && <><button className="icon-button small" aria-label={t("{name} nach vorn", { name: statLabels[stat] })} disabled={stats.indexOf(stat) === 0} onClick={() => move(stat, -1)}>←</button>
-            <button className="icon-button small" aria-label={t("{name} nach hinten", { name: statLabels[stat] })} disabled={stats.indexOf(stat) === stats.length - 1} onClick={() => move(stat, 1)}>→</button></>}
+          <button role="switch" aria-checked={on} aria-label={on ? t("{name} · {pos} von {count}", { name, pos: at + 1, count: stats.length }) : name} onClick={() => toggleStat(stat)}>
+            {on ? <span className="tile-order">{at + 1}</span> : <Plus size={16} />}{name}</button>
+          {on && <><button className="icon-button small" aria-label={t("{name} nach vorn", { name })} disabled={at === 0} onClick={() => move(stat, -1)}>←</button>
+            <button className="icon-button small" aria-label={t("{name} nach hinten", { name })} disabled={at === stats.length - 1} onClick={() => move(stat, 1)}>→</button></>}
         </div>;
       })}
     </div>
     <Toggle label={t("Schnellschalter")} detail={t("Mikro stumm, Nicht stören und OLED-Schutz unten.")} checked={pages.gamingQuick ?? true} onChange={(v) => set({ gamingQuick: v })} />
     <Toggle label={t("Weitere Spiele")} detail={t("Cover zum direkten Starten.")} checked={pages.gamingLibrary ?? true} onChange={(v) => set({ gamingLibrary: v })} />
     <div className="section-divider" />
-    <h3>{t("Medien und Discord")}</h3>
+    <h3 className="media-heading">{t("Medien und Discord")}</h3>
     <Toggle label={t("Ausgabegerät auf der Medien-Seite")} checked={pages.mediaOutput ?? true} onChange={(v) => set({ mediaOutput: v })} />
     <ChoiceChips label={t("Visualizer auf der Medien-Seite")} value={profile.settings.visualizer ?? "bars"} columns={4}
       options={visualizerStyles.map((style) => [style, visualizerLabels[style]] as const)}
@@ -250,8 +290,9 @@ export function PageSettings({ hidePanelOnly = false }: {
     <div className="section-divider" />
     {/* Template, "Anpassen", background, drift and when Standby comes (0.34, standby/StandbySettings.tsx). */}
     <StandbySettings />
+    {devices && <DeviceStandby />}
     <div className="section-divider" />
-    <h3>{t("Panel-Helligkeit je Ansicht")}</h3>
+    <h3 className="brightness-heading">{t("Panel-Helligkeit je Ansicht")}</h3>
     <p className="muted">{t("Stellt die echte Helligkeit des Touch-Displays (DDC/CI) für einzelne Ansichten um, z. B. Standby dunkel. Endet so eine Ansicht, kommt die Helligkeit von vorher zurück (auch nach dem Beenden), außer du hast sie inzwischen selbst geändert. Unterstützt das Display kein DDC/CI, erscheint ein Hinweis.")}</p>
     {!monitor ? <p className="muted">{t("Dashboard-Monitor nicht erkannt.")}</p> : <div className="mode-theme-list">
       {modes.map((m) => <label key={m} className="mode-theme-row">
@@ -264,10 +305,11 @@ export function PageSettings({ hidePanelOnly = false }: {
           p.settings.viewBrightness = next;
         })}>
           <option value="">{t("Wie vorher")}</option>
-          {[10, 25, 40, 60, 80, 100].map((v) => <option key={v} value={v}>{v} %</option>)}
+          {[10, 25, 40, 60, 80, 100].map((v) => <option key={v} value={v}>{percent(v)}</option>)}
         </select>
       </label>)}
     </div>}
     </>}
+    {hidePanelOnly && devices && <DeviceStandby />}
   </>;
 }

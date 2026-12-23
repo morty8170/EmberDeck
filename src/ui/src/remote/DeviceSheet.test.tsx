@@ -62,9 +62,9 @@ describe("device sheet", () => {
       "PC-Aktionen: an",
       "Home-Assistant-Skripte und Szenen: aus",
       "Datenbereiche: System, Medien, Discord-Sprachkanal",
-      "Nicht freigegeben: Wetter, Spiele, Smart Home, KI-Agenten, Kalender, Notizen, Fotos, Mitteilungen, Steam-Freunde, Fenster",
+      "Nicht freigegeben: Wetter, Spiele, Smart Home, KI-Agenten, Kalender, Notizen, Fotos, Meldungen, Steam-Freunde, Fenster",
     ]);
-    expect(rights.querySelector("p")?.textContent).toBe("Ändern lässt sich das am PC unter Geräte & Layouts → „Testgerät“ → Rechte bzw. Datenbereiche.");
+    expect(rights.querySelector("p")?.textContent).toBe("Ändern lässt sich das am PC unter Handy & Tablet → „Testgerät“ → Einstellungen → Rechte.");
     // Read only: nothing to switch here.
     expect(rights.querySelectorAll("button, input")).toHaveLength(0);
   });

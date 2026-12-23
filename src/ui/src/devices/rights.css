@@ -1,9 +1,23 @@
-/* "Was darf dieses Gerät?" (RightsPart.tsx): one list of switches with "Alles erlauben" / "Nur ansehen" on top, in the
-   device centre and in Einstellungen → Handy & Tablet. Calm content surfaces (no glass, DESIGN_SYSTEM.md). */
+/* "Was darf dieses Gerät?" (RightsPart.tsx): one simple choice first, under "Selbst wählen" the switches and the data
+   areas – in a device's settings, in Einstellungen → Handy & Tablet and in the setup. Calm content surfaces (no glass,
+   DESIGN_SYSTEM.md). */
+.rights-choice { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; container-type: inline-size; }
+.rights-choice :is(.field, .info-box, .mode-more) { margin: 0; }
+/* The three answers are of one size, however long their words are in a language. */
+.rights-choice .choice-list { display: grid; grid-auto-rows: 1fr; }
+.rights-choice .rights-list { gap: 2px; }
+.rights-choice .rights-title { margin-bottom: 4px; }
+.rights-choice .rights-hint { margin: 0 0 6px; }
+.rights-choice .muted { margin: 0 0 6px; font-size: max(12px, calc(13.5px * var(--font-scale, 1))); line-height: 1.45; }
+.rights-choice .rights-scopes { gap: 0 26px; }
+@container (min-width: 400px) { .rights-choice .rights-scopes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* "Zeigt alle Daten" opens the data areas; a chevron says that it opens. */
+.rights-areas > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 46px; padding: 0 16px; border-radius: 14px; border: 1px solid var(--control-line, var(--line)); background: var(--u-well, transparent); }
+.rights-areas > summary::after { content: ""; flex: none; width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
+.rights-areas[open] > summary::after { transform: rotate(-135deg); }
+.rights-areas[open] > summary { margin-bottom: 10px; }
 .rights-list, .rights-scopes { display: grid; gap: 10px; }
 .rights-title { margin: 0; font-size: calc(14px * var(--font-scale, 1)); font-weight: 600; color: var(--muted); }
-.rights-quick { display: flex; flex-wrap: wrap; gap: 8px; }
-.rights-quick > button { min-height: 44px; }
 /* A short note beside a switch ("KI-Freigaben"): secondary text, no box. */
 .rights-hint { margin: -4px 0 0; color: var(--muted); font-size: max(12px, calc(13px * var(--font-scale, 1))); }
 .remote-defaults { display: grid; gap: 10px; }

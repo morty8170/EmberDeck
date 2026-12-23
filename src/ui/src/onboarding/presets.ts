@@ -11,11 +11,11 @@ import { codexConnected } from "../agentStatus";
 export { interests, type Interest };
 export const interestLabels: Record<Interest, { name: string; detail: string }> = {
   gaming: { name: msg("Gaming"), detail: msg("Spiele starten, FPS, Leistung") },
-  monitor: { name: msg("Systemüberwachung"), detail: msg("CPU, GPU, RAM, Temperaturen, Netzwerk") },
+  monitor: { name: msg("System\u00ADüberwachung"), detail: msg("CPU, GPU, RAM, Temperaturen, Netzwerk") },
   media: { name: msg("Musik & Medien"), detail: msg("Wiedergabe, Lautstärke, Audiogeräte") },
   smarthome: { name: msg("Smart Home"), detail: msg("Home Assistant: Lichter, Szenen, Termine") },
   ai: { name: msg("KI & Entwicklung"), detail: msg("Codex und Claude Code, Limits, Freigaben") },
-  communication: { name: msg("Kommunikation"), detail: msg("Discord, Mikrofon, Mitteilungen") },
+  communication: { name: msg("Kommunikation"), detail: msg("Discord, Mikrofon, Meldungen") },
   productivity: { name: msg("Produktivität"), detail: msg("Schnellzugriffe, Fenster, Timer") },
   info: { name: msg("Uhr & Wetter"), detail: msg("Zeit, Datum, Wetter auf einen Blick") },
 };
@@ -96,7 +96,7 @@ export const presets: DashboardPreset[] = [
     ]],
   },
   {
-    id: "communication", name: msg("Kommunikation"), tagline: msg("Discord-Sprachkanal, Mikrofon, Audiogerät und Mitteilungen für Calls und Streams."),
+    id: "communication", name: msg("Kommunikation"), tagline: msg("Discord-Sprachkanal, Mikrofon, Audiogerät und Meldungen für Calls und Streams."),
     interests: ["communication"], pageNames: [msg("Calls")],
     pages: [[
       s("discord", 0, 0, 6, 6, { needs: ["discord"], fallback: { kind: "mixer" } }), s("micmute", 6, 0, 3, 3), s("audiodevices", 9, 0, 3, 3), s("notifications", 6, 3, 6, 3),

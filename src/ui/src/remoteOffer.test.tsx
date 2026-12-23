@@ -169,8 +169,10 @@ describe("who gets the card", () => {
       setDeck(existing(), { ...now });
       await render(<Offer />);
       expect(card(), JSON.stringify(now)).toBeNull();
-      // Finding C2-6: switched on elsewhere counts as answered for good (it never comes back once switched off again).
+      // Switched on elsewhere counts as answered for good (it never comes back once switched off again).
       expect(offer()?.done, JSON.stringify(now)).toBe(true);
+      // Noted by EmberDeck itself: no undo step, and nothing the person changed.
+      expect(fakeDeck.actions.update).toHaveBeenCalledWith(expect.any(Function), { history: false });
     }
     // No answer from the PC: no guessing, no card, nothing answered.
     cleanup();
@@ -402,8 +404,8 @@ describe("the answers", () => {
       await click(getByRole("button", "Einrichten", card()!));
       await toStep("devicelayout");
       await click(radio("Was soll das Gerät zeigen?", /^Medien/));
-      expect(document.body.textContent).toContain("Die Vorlage wird ein eigenes Geräte-Layout; dein Start-Dashboard am PC bleibt unverändert.");
-      expect(document.body.textContent).not.toContain("Die Vorlage wird auch das Start-Dashboard am PC-Bildschirm.");
+      expect(document.body.textContent).toContain("Eigene Seiten nur für dieses Gerät. Dein PC bleibt, wie er ist.");
+      expect(document.body.textContent).not.toContain("Dein PC bekommt dieselben Seiten.");
       await finishSetup(finished);
       expect(fakeDeck.profile.layouts.standard).toEqual(before);
       // No device paired in this run: the layout waits for the PC to offer it when a device pairs.
@@ -422,7 +424,8 @@ describe("the answers", () => {
       await toStep("pair");
       paired = [testDevice()];
       await emit(status("both", true, { devices: paired }));
-      expect(document.body.textContent).toContain("„Testgerät“ ist gekoppelt (Handy).");
+      expect(document.body.textContent).toContain("„Testgerät“ ist gekoppelt.");
+      expect(document.body.textContent).toContain("Erkannt: Handy");
       await toStep("devicelayout");
       await click(radio("Was soll das Gerät zeigen?", /^Medien/));
       await finishSetup(finished);

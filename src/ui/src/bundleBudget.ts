@@ -17,8 +17,10 @@
 
 /** Bytes allowed at start: about 10 % above the build of December 2026 (JS 1,428,577, CSS 474,308). JS +1,000 (lane
  * L4's review round: the device editor's minimum for GridStack, the layout form, the measured phone minimums, filled
- * device pages and their limit of twelve; measured 1,570,747) – to be measured again when the lanes are merged. */
-export const startBudget = { js: 1_571_000, css: 525_000 };
+ * device pages and their limit of twelve; measured 1,570,747) – to be measured again when the lanes are merged. CSS
+ * +4,000 (0.35: the prefixed properties iOS 17 needs, about 2.6 kB, vite.config.ts, and the solid surfaces of the Glass
+ * design with less transparency; measured 525,026). */
+export const startBudget = { js: 1_571_000, css: 529_000 };
 /** The phone page: the panel's interface plus pairing, connection screens and the socket protocol (HMAC). About 10 %
  * above its first build (December 2026: JS 1,548,386, CSS 495,080; the panel's start then: JS 1,510,794). It loads
  * over the home network, once per visit. CSS +500 (lane L4's review round: the strip's island slot, cut text kept for
@@ -53,12 +55,22 @@ export const startBudget = { js: 1_571_000, css: 525_000 };
  * screen saver's designs and info lines on phones and tablets, its device-centre options and the Standby's English texts in
  * the start catalogue; measured JS 1,783,726, CSS 613,230). CSS +2,000 (0.34, the Standby's calm cards on its own
  * background, also in the settings' previews, and the dark palette of those previews on black and photos; measured JS
- * 1,784,022, CSS 615,502). */
-export const remoteBudget = { js: 1_786_000, css: 616_000 };
+ * 1,784,022, CSS 615,502). JS +2,000 (host services: the reasons of a failed limits or battery read and the clock estimate
+ * with their English texts; the build before measured JS 1,785,500, then 1,787,225). JS +5,000 (0.35: the temperatures by
+ * part with the tapped sensor and all of them on request, the speed test's failures named by provider, names that contain
+ * what a control shows, one rule for the shortcut tiles; measured JS 1,791,032, services merged). CSS +6,000 (0.35:
+ * the prefixed properties for iOS 17, the solid surfaces of the Glass design; measured CSS 619,280). JS +275,000 and CSS
+ * +78,000 (0.35, all lanes merged: every one of the 34 widgets has a card of its own for phones and tablets, with its
+ * layouts for each size, its sheet and its texts in both languages; tasks and notes can be added there; measured JS
+ * 2,063,991, CSS 697,305). JS +21,000 and CSS +5,000 (0.35, the theme "Weihnachtsabend": its scene, its figures and its
+ * card decoration, about 18 kB JS and 4.5 kB CSS in a part of their own that loads when the theme first shows, but is
+ * counted here like every part a phone loads, and about 2.5 kB of palette, names and texts; measured JS 2,084,934, CSS
+ * 702,051; the panel's start measured JS 1,569,294, CSS 526,831, within its budget). */
+export const remoteBudget = { js: 2_089_000, css: 705_000 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path
- * below src/ui/src; an entry ending in "/" stands for every module in that folder). Reviewed list: each loader goes
+ * below src/ui/src). Reviewed list: each loader goes
  * through notOnPhone.ts, which refuses on a phone (role "remote"), and a test checks that no other dynamic import of
  * these modules exists. Their chunks, and chunks reached only through them, do not count to the phone page's start;
  * a chunk the phone also reaches otherwise (a static import, or another dynamic import) still counts. Chunks are never
@@ -67,25 +79,30 @@ export const remoteBudget = { js: 1_786_000, css: 616_000 };
 export const notOnPhoneParts: readonly { module: string; why: string }[] = [
   { module: "onboarding/Setup.tsx", why: "the setup: App shows it on the PC only" },
   { module: "dialogs/RemoteSettings.tsx", why: "the settings area \"Handy & Tablet\": a device never opens the settings" },
-  { module: "devices/DeviceCenter.tsx", why: "the device centre: the PC's" },
+  { module: "devices/studio/Studio.tsx", why: "the studio for phones and tablets (\"Handy & Tablet\"): the PC's" },
   { module: "devices/PairDialog.tsx", why: "the pairing dialog: the PC's" },
   { module: "report/ProblemReportPanel.tsx", why: "the settings area \"Problem melden\": a device never opens the settings" },
   { module: "SecurityPanel.tsx", why: "the settings area for security and compatibility: a device never opens the settings" },
   { module: "dialogs/RemoteTroubleshoot.tsx", why: "the PC's help for a device that does not connect: opened from the PC's settings, device centre, pairing dialog and setup only (a phone has its own help, remote/PcHelp.tsx); its English (en-troubleshoot.ts) comes with it" },
-  { module: "remote/preview-edit/", why: "the preview's editor (Task 19b): remoteMain.tsx loads it in the preview frame only" },
   { module: "dialogs/SettingsDialog.tsx", why: "the settings window (shell/PanelDialogs.tsx) with the sections only it shows: a device never opens the settings" },
   { module: "onboarding/HelpPanel.tsx", why: "\"Hilfe & Info\" in the settings window (shell/PanelDialogs.tsx): a device never opens the settings" },
   { module: "onboarding/whatsNew.ts", why: "the release notes (onboarding/releaseNotes.ts): what's new after an update and \"Hilfe & Info\"; a device shows no tour, no hint cards and no settings" },
   { module: "usage/ConsentDialog.tsx", why: "the one-time question about the anonymous usage numbers: App shows it on the PC only" },
   { module: "onboarding/NewsSpotlight.tsx", why: "\"Neu in EmberDeck\" as the large card after an update: App shows it on the PC only" },
-  { module: "dialogs/WidgetLibrary.tsx", why: "the widget library with its live preview (0.34): opened from the PC's layout editor and the device centre's editor only (dialogs/lazyLibrary.tsx); a device never edits a layout" },
+  { module: "onboarding/Tour.tsx", why: "the tour's card and spotlight: App shows a tour on the PC only" },
+  { module: "DiscordText.tsx", why: "Text channels load only in the PC's Discord dialog, after opting in." },
+  { module: "dialogs/WidgetLibrary.tsx", why: "the widget library with its live preview (0.34): opened from the PC's layout editor only (dialogs/lazyLibrary.tsx); a device never edits a layout" },
+  { module: "widgets/DiscordPanel.tsx", why: "the Discord card of a page on the PC (widgets/Discord.tsx): a device has a card of its own (remote/DiscordCard.tsx)" },
+  { module: "GuidePage.tsx", why: "the guide pages of the optional integrations (guidePages.tsx): opened from the settings and from cards of the PC only" },
+  { module: "widgets/HomePanel.tsx", why: "the home switches of a page on the PC (extraWidgets.tsx): a device has tiles of its own (widgets/direct/EvenTiles.tsx, widgets/HomeDirect.tsx)" },
+  { module: "CardTools.tsx", why: "the tools of a card in the layout editor (Grid.tsx): the panel's; a device never edits a layout" },
   { module: "standby/StandbyBackdrop.tsx", why: "the Standby view's own background and photo note (0.34): App shows them in the panel's Standby only; a device shows its views as cards (remote/DeviceViews.tsx)" },
 ];
 
 /** A chunk's module (Rollup's facadeModuleId, an absolute path) is one of notOnPhoneParts. */
 export function notOnPhoneModule(moduleId: string): boolean {
   const path = moduleId.replace(/\\/g, "/");
-  return notOnPhoneParts.some(({ module }) => module.endsWith("/") ? path.includes("/src/" + module) : path.endsWith("/src/" + module));
+  return notOnPhoneParts.some(({ module }) => path.endsWith("/src/" + module));
 }
 
 /** Budget per entry (the input names in vite.config.ts); a page without one fails the build. `withDynamic`: the page's

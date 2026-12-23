@@ -9,13 +9,16 @@
 // first-run setup away for that long. A file that cannot be loaded (incomplete installation, removed by an antivirus)
 // shows a readable message with "Erneut versuchen" instead of an empty place and is reported like any interface error
 // (main.tsx). Errors inside a loaded part reach the error boundaries around it as before.
+// Inside a widget's card (`inCard`) nothing shows while the part loads, and a missing file says so at once: the card never
+// stays empty without a word. A phone or tablet, whose files come over the network, asks again by itself for a while.
 //
 // Use: `const Part = lazyPart(() => import("./area/Part").then((m) => m.Part));` and render <Part …/> where the
 // component was. `Part.preload()` starts loading ahead of time, for example when the dialog that contains it opens.
-// Data and functions (not a component) load the same way with `lazyModule` (below).
+// Data and functions (not a component) load the same way with `lazyModule` (below), drawings with `useModule`.
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { AlertTriangle, LoaderCircle, RotateCcw } from "lucide-react";
 import { t } from "./i18n";
+import { hostRole } from "./transport";
 
 /** "waiting": the first moment of a load, nothing visible yet; "loading": a slow load; "failed": the file is missing. */
 export type PartState = "waiting" | "loading" | "failed";
@@ -24,36 +27,51 @@ type Outcome<P> = { part: ComponentType<P> } | { failed: unknown };
 /** How long a load stays invisible before the loading line shows (a load from disk normally takes a few ms). */
 export const quietLoadMs = 300;
 
+/** When a phone or tablet asks again by itself for a part of a card it could not load (its Wi-Fi was gone for a moment);
+ * after the last one only "Erneut versuchen" does. The PC reads its own disk: asking again changes nothing there. */
+export const askAgainMs = [2_000, 5_000, 15_000, 30_000, 60_000];
+
 export interface LazyPart<P> {
   (props: P): ReactNode;
   /** Starts loading now (once); the part then usually renders at once when it is first shown. */
   preload: () => void;
 }
 
-export interface LazyPartOptions {
+export interface LazyPartOptions<P = object> {
   /** Surrounds the loading line and the error message, e.g. the setup's full-screen layer; default: in place. */
   frame?: (content: ReactNode, state: PartState) => ReactNode;
   /** More ways out beside "Erneut versuchen" when the file is missing (the setup: put it off or cancel the re-run, so a
    * missing file never locks the dashboard). */
   failedActions?: () => ReactNode;
+  /** On a phone or tablet the part asks again by itself (askAgainMs). */
+  askAgain?: boolean;
+  /** What stands in the place of a missing file instead of the message, e.g. the plain clock for a clock design. */
+  instead?: (props: P) => ReactNode;
 }
+
+/** For a part of a widget's card, which is empty without it. */
+export const inCard = { askAgain: true, frame: (content: ReactNode, state: PartState) => (state === "failed" ? content : null) };
 
 /** Loads in flight, for the component tests: they wait for a part like a person waits for it (test/dom.tsx). */
 const inFlight = new Set<Promise<unknown>>();
 export const partsLoading = (): Promise<unknown> | null => inFlight.size ? Promise.all(inFlight) : null;
+// The PC window that copies cards from a phone page of its own asks that page, too (devices/studio/stillLab.ts).
+if (typeof window !== "undefined") Object.assign(window, { partsLoading });
 
-export function lazyPart<P extends object>(load: () => Promise<ComponentType<P>>, options: LazyPartOptions = {}): LazyPart<P> {
+export function lazyPart<P extends object>(load: () => Promise<ComponentType<P>>, options: LazyPartOptions<P> = {}): LazyPart<P> {
   const frame = options.frame ?? ((content: ReactNode) => content);
   // One load for every place that shows the part; a failure stays until "Erneut versuchen" asks again.
   let outcome: Outcome<P> | null = null;
   let pending: Promise<Outcome<P>> | null = null;
+  // How often in a row the file was missing: only the first miss is reported.
+  let misses = 0;
   const start = () => {
     if (pending) return pending;
     const loading = pending = load().then(
-      (part): Outcome<P> => (outcome = { part }),
+      (part): Outcome<P> => { misses = 0; return (outcome = { part }); },
       (failed: unknown): Outcome<P> => {
         // To the host's log through the window's error event (main.tsx), like an uncaught error.
-        if (typeof reportError === "function") reportError(failed);
+        if (misses++ === 0 && typeof reportError === "function") reportError(failed);
         return (outcome = { failed });
       });
     inFlight.add(loading);
@@ -70,7 +88,16 @@ export function lazyPart<P extends object>(load: () => Promise<ComponentType<P>>
       void start().then((result) => { if (live) setShown(result); });
       return () => { live = false; window.clearTimeout(timer); };
     }, [shown]);
+    useEffect(() => {
+      const pause = askAgainMs[misses - 1];
+      if (!options.askAgain || !shown || !("failed" in shown) || pause === undefined || hostRole() !== "remote") return;
+      let live = true;
+      // The message stays until the answer is there.
+      const timer = window.setTimeout(() => { outcome = pending = null; void start().then((result) => { if (live) setShown(result); }); }, pause);
+      return () => { live = false; window.clearTimeout(timer); };
+    }, [shown]);
     if (!shown) return slow ? frame(<PartLoading />, "loading") : frame(null, "waiting");
+    if ("failed" in shown && options.instead) return options.instead(props);
     if ("failed" in shown) return frame(<PartFailed onRetry={() => { outcome = pending = null; setSlow(false); setShown(null); }} actions={options.failedActions} />, "failed");
     const Loaded = shown.part;
     return <Loaded {...props} />;
@@ -94,6 +121,8 @@ export interface LazyModule<T> {
 export function lazyModule<T>(load: () => Promise<T>): LazyModule<T> {
   let loaded: T | null = null;
   let pending: Promise<T> | null = null;
+  // How often in a row the file was missing: only the first miss is reported.
+  let misses = 0;
   const get = () => {
     if (loaded !== null) return Promise.resolve(loaded);
     if (pending) return pending;
@@ -101,7 +130,7 @@ export function lazyModule<T>(load: () => Promise<T>): LazyModule<T> {
       (value) => (loaded = value),
       (failed: unknown) => {
         pending = null;
-        if (typeof reportError === "function") reportError(failed);
+        if (misses++ === 0 && typeof reportError === "function") reportError(failed);
         throw failed;
       });
     // What the tests wait for never fails (partsLoading); the caller gets the failure.
@@ -116,6 +145,23 @@ export function lazyModule<T>(load: () => Promise<T>): LazyModule<T> {
   return get;
 }
 
+/** A module a component draws with (the pictures of a theme, XmasArt.tsx): null until it is there; meanwhile the component
+ * shows what it showed before. A phone or tablet asks again by itself (askAgainMs). `null`: nothing is asked for. */
+export function useModule<T>(get: LazyModule<T> | null): T | null {
+  const [, arrived] = useState(0);
+  const loaded = get?.now() ?? null;
+  useEffect(() => {
+    if (!get || loaded) return;
+    let live = true, timer = 0;
+    const ask = (miss: number) => void get().then(() => { if (live) arrived((n) => n + 1); }, () => {
+      if (live && askAgainMs[miss] !== undefined && hostRole() === "remote") timer = window.setTimeout(() => ask(miss + 1), askAgainMs[miss]);
+    });
+    ask(0);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [get, loaded]);
+  return loaded;
+}
+
 /** The interface's usual loading line (as in the settings areas). */
 function PartLoading() {
   return <p className="muted part-loading" role="status"><LoaderCircle className="spin" size={15} aria-hidden="true" /> {t("Wird geladen …")}</p>;
@@ -124,7 +170,8 @@ function PartLoading() {
 function PartFailed({ onRetry, actions }: { onRetry: () => void; actions?: () => ReactNode }) {
   return <div className="info-box widget-error part-failed" role="alert">
     <AlertTriangle size={20} aria-hidden="true" />
-    <span>{t("Dieser Teil von EmberDeck konnte nicht geladen werden. Starte EmberDeck neu; hilft das nicht, installiere es erneut.")}</span>
+    <span>{hostRole() === "remote" ? t("Das konnte nicht geladen werden. Prüfe die Verbindung zum PC.")
+      : t("Dieser Teil von EmberDeck konnte nicht geladen werden. Starte EmberDeck neu; hilft das nicht, installiere es erneut.")}</span>
     <button className="secondary-button" onClick={onRetry}><RotateCcw size={16} aria-hidden="true" />{t("Erneut versuchen")}</button>
     {actions?.()}
   </div>;

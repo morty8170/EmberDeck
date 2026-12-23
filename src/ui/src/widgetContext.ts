@@ -10,13 +10,17 @@ import type { Widget } from "./types";
 /** The id of the widget a component is drawn in (null outside a widget, e.g. a view page). */
 export const WidgetIdContext = createContext<string | null>(null);
 
+/** True in the widget library's list: a small picture of a card, which asks the host for nothing. It shows what the live
+ * data has anyway; the readers (useDemand, usePingDemand) and Spotify stay off. */
+export const StillPreviewContext = createContext(false);
+
 /** Phone and tablet: decides per widget whether it is shown or a calm surface instead (children = the widget). */
 export type WidgetGate = ComponentType<{ widget: Widget; children: ReactNode }>;
 export const WidgetGateContext = createContext<WidgetGate | null>(null);
 /** Phone and tablet: the device has the tier Launch (over USB and Wi-Fi, R44), so its tiles may start (the gate says). */
 export const DeviceLaunchContext = createContext(false);
 /** Phone and tablet: the whole refusal of a command the host refused for this device, with the way to the switch on the
- * PC ("Für dieses Gerät nicht freigegeben – am PC unter Geräte & Layouts → …", R43). RemoteApp provides it from
+ * PC ("Für dieses Gerät nicht freigegeben – am PC unter Handy & Tablet → …", R43). RemoteApp provides it from
  * remote/grants.ts, so the panel never loads that; null on the panel. */
 export const RefusalTextContext = createContext<((method: string) => string) | null>(null);
 

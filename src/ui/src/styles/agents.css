@@ -15,7 +15,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: calc(10px * var(--font-scale));
+  font-size: max(12px, calc(10px * var(--font-scale)));
   color: #afbdd1;
 }
 .agent-account .icon-button {
@@ -29,7 +29,7 @@
   padding: 11px;
   border: 1px dashed #526078;
   border-radius: 10px;
-  font-size: calc(12px * var(--font-scale));
+  font-size: max(12px, calc(12px * var(--font-scale)));
 }
 .new-session.active {
   color: var(--accent);
@@ -62,7 +62,7 @@
   border-color: #5a5a58;
 }
 .session-list strong {
-  font-size: calc(12px * var(--font-scale));
+  font-size: max(13px, calc(12px * var(--font-scale)));
   font-weight: 500;
   max-width: 100%;
   white-space: nowrap;
@@ -70,7 +70,7 @@
   overflow: hidden;
 }
 .session-list > button > span:not(.agent-badge) {
-  font-size: calc(9px * var(--font-scale));
+  font-size: max(12px, calc(9px * var(--font-scale)));
   color: #98abc5;
   max-width: 100%;
   overflow: hidden;
@@ -99,7 +99,7 @@
   min-width: 0;
 }
 .agent-session-header .muted {
-  font-size: calc(10px * var(--font-scale));
+  font-size: max(12px, calc(10px * var(--font-scale)));
   overflow-wrap: anywhere;
 }
 .agent-output,
@@ -110,7 +110,7 @@
   padding: 15px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: calc(11px * var(--font-scale));
+  font-size: max(12px, calc(11px * var(--font-scale)));
   line-height: 1.7;
   max-height: 260px;
   overflow: auto;
@@ -127,11 +127,11 @@
   margin-bottom: 13px;
 }
 .account-limits > small {
-  font-size: calc(10px * var(--font-scale));
+  font-size: max(12px, calc(10px * var(--font-scale)));
   color: #9cacbf;
 }
 .account-limits h4 .muted {
-  font-size: calc(10px * var(--font-scale));
+  font-size: max(12px, calc(10px * var(--font-scale)));
 }
 .task-compose {
   border-top: 1px solid #3c4657;
@@ -143,7 +143,7 @@
   flex-direction: column;
   gap: 10px;
   margin: 15px 0;
-  font-size: calc(12px * var(--font-scale));
+  font-size: max(12px, calc(12px * var(--font-scale)));
   line-height: 1.5;
 }
 .task-plan > div {
@@ -171,10 +171,10 @@
 }
 .approval-heading strong {
   font-weight: 600;
-  font-size: calc(16px * var(--font-scale));
+  font-size: max(13px, calc(16px * var(--font-scale)));
 }
 .approval-heading span {
-  font-size: calc(10px * var(--font-scale));
+  font-size: max(12px, calc(10px * var(--font-scale)));
   line-height: 1.6;
   color: #a9bad0;
   overflow-wrap: anywhere;
@@ -205,7 +205,7 @@
   font-weight: 500;
 }
 .question-options button span {
-  font-size: calc(11px * var(--font-scale));
+  font-size: max(12px, calc(11px * var(--font-scale)));
   line-height: 1.5;
   color: #a1b5d2;
 }
@@ -228,7 +228,7 @@
   align-items: center;
   gap: 8px;
   color: #a9bad0;
-  font-size: calc(11px * var(--font-scale));
+  font-size: max(12px, calc(11px * var(--font-scale)));
 }
 .claude-question-header {
   padding: 3px 9px;
@@ -240,7 +240,7 @@
 }
 .claude-question-text {
   font-weight: 600;
-  font-size: calc(15px * var(--font-scale));
+  font-size: max(12px, calc(15px * var(--font-scale)));
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
@@ -279,7 +279,7 @@
   flex-direction: column;
   gap: 4px;
   min-width: 0;
-  font-size: calc(14px * var(--font-scale));
+  font-size: max(12px, calc(14px * var(--font-scale)));
   color: inherit;
   overflow-wrap: anywhere;
 }

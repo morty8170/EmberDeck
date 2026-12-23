@@ -6,12 +6,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cssRules } from "../test/cssRules";
 import { cleanup, click, getByRole, render } from "../test/dom";
 import { AppUpdateNotice, forgetAppNoticeDismissal } from "./AppUpdateNotice";
+import { AndroidAppNote } from "./AndroidApp";
+import { androidBrowser } from "./appBridge";
 import { KeepAwakeHelp, useWakeLock } from "./KeepAwakeHelp";
 import { useAppOrientation } from "./orientation";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-const info = (api = 1, code = 1) => JSON.stringify({ api, version: "1.0.0", code, webview: "124", via: "wifi" });
+const info = (api = 1, code = 1, via = "wifi") => JSON.stringify({ api, version: "1.0.0", code, webview: "124", via });
 
 function Wake({ auto }: { auto: boolean }) {
   const wake = useWakeLock(auto);
@@ -79,7 +81,7 @@ describe("the phone page in the Android app", () => {
     expect(seen).toEqual([false]);
   });
 
-  const NOTICE = "Neue Version der EmberDeck-App – verbinde das Handy per USB-Kabel mit dem PC, dann aktualisiert EmberDeck sie automatisch.";
+  const NOTICE = "Eine neue App-Version ist da. Stecke das Handy bitte per USB-Kabel am PC an (USB\u2011Debugging an), dann aktualisiert sich die App von selbst.";
 
   it("appUpdateNoticeShowsWhenOlder: the app's code is below the PC's, or its bridge is below the page's", async () => {
     vi.stubGlobal("EmberDeckApp", { info: () => info(1, 1) });
@@ -88,6 +90,23 @@ describe("the phone page in the Android app", () => {
     expect(host.querySelector("[role=status]")).not.toBeNull();
     vi.stubGlobal("EmberDeckApp", { info: () => info(0, 5) });
     expect((await render(<AppUpdateNotice shipped={1} />)).textContent).toContain(NOTICE);
+  });
+
+  it("asks for the cable over Wi-Fi and on the road alike, whether the app updates itself or not", async () => {
+    for (const via of ["wifi", "vpn"]) {
+      vi.stubGlobal("EmberDeckApp", { info: () => info(1, 1, via) });
+      expect((await render(<AppUpdateNotice shipped={2} auto />)).textContent, via).toContain(NOTICE);
+      const manual = (await render(<AppUpdateNotice shipped={2} auto={false} />)).textContent;
+      expect(manual, via).toContain("Stecke das Handy bitte per USB-Kabel am PC an (USB\u2011Debugging an) und tippe dort auf „App aktualisieren“.");
+      expect(manual, via).not.toContain("von selbst");
+    }
+    // Plugged in already: never "plug it in".
+    vi.stubGlobal("EmberDeckApp", { info: () => info(1, 1, "cable") });
+    for (const auto of [true, false]) {
+      const text = (await render(<AppUpdateNotice shipped={2} auto={auto} />)).textContent;
+      expect(text).toContain("„App aktualisieren“");
+      expect(text).not.toContain("Stecke");
+    }
   });
 
   it("appUpdateNoticeShowsWhenOlder: it goes by itself once the app reports the new code", async () => {
@@ -150,5 +169,27 @@ describe("the phone page in the Android app", () => {
     await click(getByRole("button", "Hinweis schließen"));
     expect(host.textContent).toBe("");
     forgetAppNoticeDismissal();
+  });
+});
+
+describe("a browser on Android that was paired before", () => {
+  const NOTE = "Für Android gibt es die EmberDeck-App: Vollbild, und der Bildschirm bleibt an. Einrichten am PC: „Gerät koppeln“ → „Android“.";
+  afterEach(() => localStorage.clear());
+
+  it("works on with a calm note about the app, which stays away once closed", async () => {
+    const host = await render(<AndroidAppNote />);
+    expect(host.querySelector('[role="note"]')?.textContent).toContain(NOTE);
+    await click(getByRole("button", "Hinweis schließen"));
+    expect(host.textContent).toBe("");
+    // For good on this device, not only until the next visit.
+    cleanup();
+    expect((await render(<AndroidAppNote />)).textContent).toBe("");
+  });
+
+  it("is meant for a browser on Android only: not for the app, an iPhone or an iPad (in the dashboard: deviceRole.test.tsx)", () => {
+    expect(androidBrowser({ platform: "android" })).toBe(true);
+    for (const platform of ["iphone", "ipad", "other"]) expect(androidBrowser({ platform }), platform).toBe(false);
+    vi.stubGlobal("EmberDeckApp", { info: () => info() });
+    expect(androidBrowser({ platform: "android" })).toBe(false);
   });
 });

@@ -1,27 +1,47 @@
-// The own Discord microphone flipped from a device with direct controls (DiscordDirect.tsx sets it at once). VoiceGrid
-// (Discord.tsx) and every switch over the own avatar (the card, the "+N" sheet) read it, so the badge, the accessible
-// name and aria-pressed change with the tap and not only when the PC's state arrives – all from one source. A flip
-// remembers the pushed state it was made from (its basis): it shows while the pushed state is still that one, and is
-// spent as soon as the pushed state changes (the PC confirmed or someone switched at the PC). Mounting or unmounting a
-// switch never resets it. A tiny store of its own: the direct part loads lazily, VoiceGrid is on the panel too (where
-// nothing ever sets it).
-import { useSyncExternalStore } from "react";
+// The PC's own Discord microphone from a phone or tablet. The card's button (remote/DiscordCard.tsx), the own person on it and
+// their row in the sheet of "+N" (DiscordCallDirect.tsx) are one switch: it flips at once, and the pushed Discord state
+// confirms or corrects it. The flip lives here for the page, so all of them show it, and opening or closing one never resets
+// it. It remembers the pushed state it was made from (its basis), shows while the pushed state is still that one, and is
+// spent as soon as it changes (the PC confirmed or someone switched at the PC). Loaded only on a device, with its card.
+import { useContext, useEffect, useSyncExternalStore } from "react";
+import { useDeckActions } from "../DeckContext";
+import { t } from "../i18n";
+import type { LinkState } from "../remote/remoteLink";
+import { useLinkState } from "../remote/useLink";
+import { hostRole } from "../transport";
+import { RefusalTextContext } from "../widgetContext";
 
-export interface SelfMuteFlip { value: boolean; basis: boolean }
+/** Whether this device may switch the PC's Discord: the right "Discord bedienen" with "Bedienen" or more. */
+export const mayControlDiscord = (link: LinkState | null) => link?.discordControl === true && (link.tier === "control" || link.tier === "launch");
 
+interface SelfMuteFlip { value: boolean; basis: boolean }
 let flip: SelfMuteFlip | null = null;
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 const read = () => flip;
-
-/** A new flip (muted/on, made from the pushed state `basis`), or null: show the pushed state (refused, or spent). */
+/** A new flip (muted or on, made from the pushed state `basis`), or null: show the pushed state (refused, or spent). */
 export function setSelfMuteFlip(next: SelfMuteFlip | null) {
   if (flip === next || (flip && next && flip.value === next.value && flip.basis === next.basis)) return;
   flip = next;
   for (const listener of listeners) listener();
 }
-export const useSelfMuteFlip = (): SelfMuteFlip | null => useSyncExternalStore(subscribe, read, read);
 
-/** What the own microphone shows: the flip while the pushed state is still its basis, else the pushed state. */
-export const shownSelfMute = (current: SelfMuteFlip | null, pushed: boolean): boolean =>
-  current && current.basis === pushed ? current.value : pushed;
+/** Whether the microphone shows as muted, and the switch. `pushed`: its state as the PC pushed it. Without the right a tap
+ * says where on the PC it is switched on, instead of a command the host would refuse (RefusalTextContext, ruling R43); the
+ * preview shows the switch but never sends. */
+export function useDiscordSelfMute(pushed: boolean) {
+  const allowed = mayControlDiscord(useLinkState());
+  const { run, toast } = useDeckActions();
+  const refusal = useContext(RefusalTextContext);
+  const current = useSyncExternalStore(subscribe, read, read);
+  // A flip is spent once the pushed state moved on (any place may notice it; mounting never resets it).
+  useEffect(() => { if (current && current.basis !== pushed) setSelfMuteFlip(null); }, [current, pushed]);
+  const muted = current && current.basis === pushed ? current.value : pushed;
+  const toggle = async () => {
+    if (!allowed) { toast(refusal?.("discord.action") ?? t("Für dieses Gerät nicht freigegeben.")); return; }
+    if (hostRole() !== "remote") return;
+    setSelfMuteFlip({ value: !muted, basis: pushed });
+    if ((await run("discord.action", { action: "mute" })) === undefined) setSelfMuteFlip(null);
+  };
+  return { muted, toggle };
+}

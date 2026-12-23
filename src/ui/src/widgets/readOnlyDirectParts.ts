@@ -7,17 +7,18 @@ import { pendingSheetFrame } from "./InfoCover";
 const load = () => import("./ReadOnlyDirect");
 export const StorageDirect = lazyPart(() => load().then((m) => m.StorageDirect));
 export const BatteriesDirect = lazyPart(() => load().then((m) => m.BatteriesDirect));
-// The network and weather cards keep their normal look (it fits a half phone card); their values open these sheets. A
-// slow or failed load shows in a calm panel at the bottom of the page, never as nothing (InfoCover.tsx).
+export const SensorsDirect = lazyPart(() => import("./SensorsDirect").then((m) => m.SensorsDirect));
+// The values of the network and weather cards open these sheets. A slow or failed load shows in a calm panel at the bottom
+// of the page, never as nothing (InfoCover.tsx).
 export const NetworkSheet = lazyPart(() => load().then((m) => m.NetworkSheet), { frame: pendingSheetFrame });
 export const WeatherSheet = lazyPart(() => load().then((m) => m.WeatherSheet), { frame: pendingSheetFrame });
 
 /** What the normal look of each card needs (CSS px at --font-scale 1, the whole card box; widgets/direct/README.md):
  * a phone card smaller than 1.5 times this and a tablet card smaller than this show the direct controls. Measured on the
- * phone fit bench (Test-Fit.ps1 -Target phone -NormalSizes): the smallest card that shows every value of a roomy card. */
+ * phone fit bench (Test-Fit.ps1 -Target phone -NormalSizes): the smallest card that shows every value of a roomy card.
+ * Drives and batteries fill every size with their cells, so the PC's rows come only when asked for („Knöpfe wie am PC“). */
 export const infoNormalSize = {
-  weather: { width: 248, height: 285 },
-  network: { width: 285, height: 146 },
-  storage: { width: 104, height: 236 },
-  batteries: { width: 240, height: 259 },
+  weather: { width: 248, height: 285, asked: true },   // the same card at every size (WeatherCard.tsx): always the button
+  storage: { width: 104, height: 236, asked: true },
+  batteries: { width: 240, height: 259, asked: true },
 } as const;

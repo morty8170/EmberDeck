@@ -18,13 +18,18 @@ const kinds: Record<string, { label: string; implied?: RegExp }> = {
   SmallData: { label: msg("Speicher"), implied: /memory (used|free|total)/i },
   Voltage: { label: msg("Spannung"), implied: /volt/i },
 };
+/** What a sensor measures, in a word, where its name does not say it. */
+export function sensorKind({ kind, name }: Pick<Sensor, "kind" | "name">): string | undefined {
+  const known = kinds[kind];
+  return known && !known.implied?.test(name) ? t(known.label) : undefined;
+}
 /** Label options of a GPU sensor that is not the main load, longest first: "GPU Core · Temperatur", "GPU Core"; a name
  * without "GPU" gets it in front ("GPU · D3D Copy"). A chosen sensor that is missing stays plain "GPU". */
 export function gpuSensorLabels(sensor: Sensor): string[] {
   if (!sensor.name || sensor.name === sensor.id) return ["GPU"];
   const name = /\bgpu\b/i.test(sensor.name) ? sensor.name : `GPU · ${sensor.name}`;
-  const kind = kinds[sensor.kind];
-  return kind && !kind.implied?.test(sensor.name) ? [`${name} · ${t(kind.label)}`, name] : [name];
+  const kind = sensorKind(sensor);
+  return kind ? [`${name} · ${kind}`, name] : [name];
 }
 
 /** Removes trademark signs and marketing parts Windows and the drivers add. */
@@ -80,4 +85,24 @@ export function hardwareLabels(category: HardwareCategory, sensor: Sensor, snaps
   else if (category === "GPU") { full = sensor.group ? cleanName(sensor.group) || undefined : undefined; short = full && shortName(full, "GPU"); }
   else { const memory = memoryName(snapshot); full = memory?.full; short = memory?.short; }
   return [...new Set([full, short, category].filter((x): x is string => !!x))];
+}
+
+/** The same options with one more step for narrow columns: the processor's model alone ("i7-14700K", "7800X3D"), the
+ *  graphics card without its maker, the memory's size. */
+export function columnLabels(names: string[], category: HardwareCategory): string[] {
+  const short = category === "CPU" ? /(?:i[3579]-|Ultra \d )\d{3,5}\w*|\b\d{4}(?:X3D|[A-Z]{1,3})?\b/i.exec(names[0])?.[0]
+    : category === "RAM" ? /^\d+ GB/.exec(names[0])?.[0]
+    : names[0].replace(/^(?:NVIDIA|AMD) /i, "");
+  if (names.length < 2 || !short || names.includes(short)) return names;
+  const at = category === "GPU" ? 1 : names.length - 1;
+  return [...names.slice(0, at), short, ...names.slice(at)];
+}
+
+/** The names for a cell that says its part beside them (the hardware card on a phone or tablet), longest first: a
+ *  processor's or graphics card's without its series as one more step ("265K", "4070 Ti SUPER"), and no name at all as the
+ *  last. */
+export function cellLabels(names: string[]): string[] {
+  const models = names.slice(0, -1), last = models.at(-1);
+  if (last) models.push(last.replace(/^(?:i[3579]-|Ultra \d |Ryzen (?:AI )?(?:\d )?|RTX |GTX |RX |Arc )(?=.*\d)/, ""));
+  return [...new Set([...models, ""])];
 }

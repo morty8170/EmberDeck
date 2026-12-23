@@ -1,0 +1,110 @@
+/* The list on a phone's or tablet's card (FitList.tsx): cells of the same size from the top of the card, no scrolling. The
+   number of columns and the least row height come from the component (--cols, --row; a longer text takes free room under
+   the rows), the letters' size from fitTexts (--grow, --least). Everything in a cell is measured in em, so it grows
+   together. Calm surfaces, no glass (DESIGN_SYSTEM.md). */
+.fit-box { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: center; }
+.fit-list, .fit-sheet { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--gap, 6px) 6px; }
+.fit-list { flex: 1 1 0; min-height: 0; align-content: start; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-auto-rows: minmax(var(--row), auto); }
+.fit-list > li { min-width: 0; min-height: 0; display: flex; align-items: center; gap: 6px; }
+.fit-cell { position: relative; flex: 1 1 0; min-width: 0; width: 100%; height: 100%; display: flex; align-items: center; gap: .7em; padding: clamp(.3em, var(--row, 0px) * .055, .7em) clamp(8px, var(--side, 5.5%), 14px); overflow: hidden;
+  border-radius: 12px; background: var(--u-well); color: var(--u-ink); text-align: start; font-weight: 400; line-height: 1.3;
+  font-size: max(var(--least, 13px), calc(14px * var(--card-text) * var(--grow, 1) * var(--letters, 1))); }
+/* The focus ring lies over an entry's picture. */
+.fit-cell:focus-visible::after { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: var(--ring, inherit); outline: 2px solid var(--control-focus, var(--accent)); outline-offset: -3px; pointer-events: none; }
+/* (An entry across both columns starts its text where the others do.) */
+.fit-list > li[style*="span 2"] { --side: 2.75%; }
+/* "+N" on a card without its title line: after the only row, beside the last entry or in the last place. */
+.fit-list .plus-chip { position: relative; z-index: 1; flex: none; min-height: min(44px, 100%); }
+.fit-list[data-more=end] { grid-template-columns: repeat(var(--cols), minmax(0, 1fr)) auto; }
+.fit-list[data-more=cell] .plus-chip { flex: 1; height: 100%; border-radius: 12px; }
+.fit-list .add-chip:not([data-corner]) { height: min(44px, 100%); margin-left: auto; }
+.fit-list .plus-chip + .add-chip { margin-left: 0; }
+.fit-list > li:has(> [data-corner]) .fit-text > strong { padding-right: 34px; }
+.fit-list > li:has(> [data-corner]) .fit-badge { margin-right: 34px; }
+/* One entry alone: the card is its surface and, with ::before, all of it its button – all below the title line where that is a
+   button, too. Its focus ring runs along that edge, not over its words. "+N" ends its last line (the cell's one line of
+   parts is as high as its text and stands in the middle), or stands beside an entry of one text. */
+.fit-list[data-single] .fit-cell { --ring: calc(var(--card-radius) - 1px); position: static; background: none; border-radius: 0; padding: 0; }
+.fit-list[data-single] .fit-cell::before { content: ""; position: absolute; inset: 0; }
+.widget-title-bar:has(> button.fit-all) + .widget-body:has([data-single]) { position: relative; }
+:root[data-ultra] .app .fit-list[data-single] .fit-cell:focus-visible { --focus-ring: transparent; }
+/* Pressed, the whole area answers. (The usual press, themefx.css, would shrink it to the button's own box: a finger at the
+   card's edge or on the title would let go beside it, and nothing would open.) */
+.app :is(.fit-list[data-single] .fit-cell, .widget-title-bar > .fit-all):is(button):not(:disabled):active { scale: none; filter: none; &::before { background: color-mix(in srgb, var(--u-ink) 7%, transparent); } }
+.fit-cell:has(> .fit-badge) { flex-wrap: wrap; align-content: center; }
+/* The sign of a card's only entry (a task's tick) is a button of its own: the whole left side of the card. */
+.fit-quick { position: absolute; z-index: 1; inset: 0 auto 0 0; width: 46px; }
+.fit-badge[data-plus] { color: var(--accent); & svg { display: block; width: 1.5em; height: 1.5em; margin-left: auto; padding: .2em; border-radius: 50%; background: color-mix(in srgb, var(--accent) 19%, transparent); stroke-width: 2.6; } }
+.fit-badge { flex: none; align-self: flex-end; width: var(--badge); margin-left: calc(-.7em - var(--badge)); color: var(--u-dim); font-size: max(12px, .86em); font-weight: 650; text-align: end; }
+
+/* A main text, the one after it and a last line. Texts end after their last whole line (fitTexts), a word that is longer
+   than its line in "…": never in the middle of a word on the next line. */
+.fit-text { flex: 1 1 0; min-width: 0; max-height: 100%; display: flex; flex-direction: column; }
+.fit-cell [data-text] { min-height: 0; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; hyphens: manual; }
+.fit-text > strong { flex: 0 1 auto; font-weight: 620; }
+.fit-cell .fit-rest { flex: 0 1000 auto; color: var(--u-dim); font-size: max(12px, .92em); line-height: 1.32; }
+.fit-meta { flex: none; min-width: 0; display: flex; align-items: center; gap: .4em; color: var(--u-dim); font-size: max(12px, .86em); }
+.fit-meta > .status-dot { flex: none; }
+.fit-meta > span:not(.status-dot) + span::before { content: "·"; margin-right: .4em; }
+.fit-meta > span:not(.status-dot), .fit-status > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fit-cell:has(> .fit-badge) .fit-meta, .fit-cell:has(> .fit-badge):not(:has(.fit-meta, .fit-rest)) .fit-text { padding-right: var(--badge); }
+/* A list without entries says so in the middle, like a card with nothing to show (deviceEmpty.css), under its title line;
+   on a low and wide card the symbol stands beside the words. */
+.app[data-role=device] :is(.grid-stack, .mode-card-body) :is(.fit-box, .fit-none) > .empty-state { flex: 1 1 0; min-height: 0; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: clamp(3px, 3cqmin, 14px); text-align: center; color: var(--u-ink); & > svg { flex: none; width: clamp(18px, 18cqmin, 88px); height: auto; margin: 0; color: var(--u-dim); }
+  & > strong { color: inherit; font-size: max(12px, calc(clamp(13px, 9.5px + 2.7cqmin, 26px) * var(--card-text))); font-weight: 600; line-height: 1.2; } }
+@container deck-widget (max-height: 112px) and (min-width: 190px) {
+  .app[data-role=device] :is(.grid-stack, .mode-card-body) :is(.fit-box, .fit-none) > .empty-state { flex-direction: row; gap: clamp(8px, 3cqw, 18px); text-align: start; & > svg { width: clamp(22px, 34cqh, 40px); } }
+}
+
+/* The same beside the plus, both in the middle; on a narrow card the words alone. */
+.fit-none { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 12px; }
+.app[data-role=device] :is(.grid-stack, .mode-card-body) .fit-none > .empty-state { flex: 0 1 auto; min-width: 0; width: auto; height: auto; }
+@container deck-widget (width < 165px) { .fit-none > .empty-state > svg { display: none; } }
+
+/* Outages and notes: one line under the entries, all of it in each sheet. On a low card it takes the last line's place, in
+   the smallest letters: such a card can be so narrow that even the short wording needs them. */
+.fit-status { flex: none; min-width: 0; height: calc(18px * var(--card-text)); margin: 0; display: flex; align-items: flex-end; gap: 5px; color: var(--u-dim);
+  font-size: max(12px, calc(12px * var(--card-text))); line-height: 1.25; }
+.fit-status[data-warn] { color: #f0b45c; }
+.fit-status svg { flex: none; width: 13px; height: 13px; margin-bottom: 1px; }
+.fit-status > .fit-label { flex: 1 1 0; }
+.fit-status > .fit-badge { overflow: visible; align-self: auto; width: auto; margin: 0; font-size: inherit; }
+@container deck-widget (height < 100px) { .fit-status { font-size: 12px; } .fit-box:has(> [data-warn]) .fit-meta { display: none; } }
+
+/* "+N" at the end of the card's title line; the whole line opens the sheet. */
+.widget-title-bar:has(> :is(.fit-all, .add-chip)) { position: relative; padding-right: 8px; & > .widget-indicator { display: none; } }
+.fit-all { flex: none; height: 100%; display: flex; align-items: center; gap: 1px; color: var(--u-dim); font-size: max(13px, calc(14px * var(--card-text)));
+  font-weight: 650; font-variant-numeric: tabular-nums; & > :is(i, b) { font-style: normal; font-weight: inherit; } & > i { padding-right: 8px; } }
+/* The plus after it, above the line's own button; its button goes a little below a low title line. */
+.widget-title-bar > .add-chip { --plus: 28px; width: 28px; height: 100%; margin-left: 2px; &::before { inset: 0 -8px auto; height: 44px; } }
+button.fit-all::before { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.fit-all > span:not(.sr-only) { margin-right: 6px; font-weight: 500; }
+.fit-all svg { flex: none; width: 17px; height: 17px; }
+/* Narrow and low cards give the list more of their room, and their title line to its words: smaller letters, no arrow, and
+   no sign where the title does not fit beside it (it wraps out of the line, which shows the title first). */
+@container deck-widget (width < 260px) {
+  .app[data-role=device] .grid-stack .widget-body:has(.fit-box) { padding-inline: 10px; }
+  .app[data-role=device] .widget-title-bar:has(+ .widget-body .fit-box) { padding-left: 10px; }
+  .app[data-role=device] .widget-title-bar:has(+ .widget-body .fit-box) > .widget-heading { flex-flow: row-reverse wrap; justify-content: flex-end; align-content: flex-start; gap: 0 7px; height: 1.4em; line-height: 1.4;
+    font-size: max(clamp(12px, 12.8cqw, 13px), calc(min(15px, 8.3cqw) * var(--card-text))); & > .widget-heading-text { order: -1; max-width: 100%; } }
+}
+@container deck-widget (width < 200px) {
+  .widget-title-bar:has(> :is(.fit-all, .add-chip)) { gap: 4px; }
+  .fit-all { font-size: max(clamp(12px, 12.8cqw, 13px), calc(min(14px, 8.3cqw) * var(--card-text))); }
+  .fit-all > svg { display: none; }
+  .fit-all > i { padding-right: 2px; }
+  button.fit-all { padding: 0 2px 0 0; }
+}
+@container deck-widget (width < 100px) { .widget-title-bar:has(> .fit-all) { padding-right: 4px; } }
+@container deck-widget (height <= 124px) {
+  .app[data-role=device] .grid-stack .grid-stack-item[data-widget-kind] .widget .widget-body:has(.fit-box) { padding: 8px 10px; }
+  .app[data-role=device] .grid-stack .grid-stack-item[data-widget-kind] .widget .widget-body:has(:not(.fit-checklist) > [data-single]) { padding-inline: 14px; }
+}
+@container deck-widget (height < 91px) { .app[data-role=device] .grid-stack .grid-stack-item[data-widget-kind] .widget .widget-body:has(.fit-box) { padding-block: 6px; } }
+
+/* In the sheet the entries stand one below the other, whole. */
+.fit-sheet .fit-cell { height: auto; min-height: 52px; padding-block: 8px; }
+.direct-status-full { margin: 0 0 10px; padding: 8px 10px 8px 26px; border-radius: 12px; background: #ffffff08; color: var(--muted);
+  font-size: max(12px, calc(13px * var(--font-scale))); line-height: 1.45; overflow-wrap: anywhere; }
+.direct-status-full[data-warn] { color: #f0b45c; }

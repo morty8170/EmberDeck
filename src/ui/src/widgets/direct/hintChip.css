@@ -2,7 +2,7 @@
    button is as high as a finger (44 px, through the head line), the pill inside is calm; its text ends with "…" when the
    slot is narrow (the whole sentence is the button's name and tooltip). Theme variables only. */
 .hint-chip { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; min-height: 44px; padding: 0; background: transparent;
-  color: inherit; font-size: calc(12px * var(--font-scale)); line-height: 1.25; }
+  color: inherit; font-size: max(12px, calc(12px * var(--font-scale))); line-height: 1.25; }
 .hint-chip-pill { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; padding: 4px 10px; border-radius: 999px;
   background: var(--surface); border: 1px solid var(--accent); color: var(--text, inherit); }
 .hint-chip-pill > svg { flex: 0 0 auto; color: var(--accent); }

@@ -9,6 +9,7 @@ import { en } from "./locales/en";
 import { enHost } from "./locales/en-host";
 import { widgetCatalog } from "./profile";
 import { dockLabels } from "./types";
+import { cssRules } from "./test/cssRules";
 import { readStyles } from "./test/styles";
 
 const read = (file: string) => readFileSync(join(__dirname, file), "utf8");
@@ -37,7 +38,7 @@ describe("names of the AI Center", () => {
     const host = readFileSync(join(__dirname, "../../EmberDeck/Agents/ClaudeTelemetry.cs"), "utf8");
     expect(host).toContain("Resetzeit im KI-Center.");
     expect(host).not.toContain("Agent-Center");
-    expect(enHost["Claude meldet 100 % Nutzung. Resetzeit im KI-Center."]).toBe("Claude reports 100 % usage. Reset time in the AI Center.");
+    expect(enHost["Claude meldet 100 % Nutzung. Resetzeit im KI-Center."]).toBe("Claude reports 100% usage. Reset time in the AI Center.");
   });
 });
 
@@ -46,7 +47,10 @@ describe("input fields", () => {
   it("take their colour from one token that follows the surface", () => {
     expect(css).toMatch(/--field-bg:\s*oklch\(from var\(--surface\)/);
     expect(css).toMatch(/input:not\(\[type=range\]\):not\(\[type=checkbox\]\):not\(\[type=color\]\), select \{[^}]*background-color: var\(--field-bg\)/);
-    expect(css).toMatch(/\.app \.dialog textarea \{ background: var\(--field-bg\) !important;/);
+    // Dialogs: two tokens of the design layer, set once for every dialog (the refused value changes the edge token only,
+    // designLayer.test.ts).
+    const dialog = cssRules(css).filter((r) => r.declarations.some((d) => d.prop === "--field-fill"));
+    expect(dialog.map((r) => [r.selector, r.declarations.find((d) => d.prop === "--field-fill")!.value])).toEqual([[":root[data-ultra] .app .dialog", "var(--p-well)"]]);
   });
 
   it("no longer use the navy of the old shell, and the surface is not set to navy any more", () => {

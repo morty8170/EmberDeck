@@ -70,7 +70,9 @@ function setUp(options: { scopes?: PreviewConfig["scopes"]; rights?: PreviewConf
   }, config);
   /** A request from the frame, as the panel window receives it. */
   const ask = async (method: string, args: unknown = {}, id = "r-" + method) => { panel.deliver({ id, method, args }, frame); await flush(); };
-  const replies = () => frame.posted.map((p) => p.data as { id?: string; result?: unknown; error?: string; event?: string; data?: unknown; t?: string });
+  type Reply = { id?: string; result?: unknown; error?: string; event?: string; data?: unknown; t?: string };
+  /** What the frame was told, in its order (what belongs together comes as one message, a list). */
+  const replies = () => frame.posted.flatMap((p) => p.data as Reply | Reply[]);
   return { panel, frame, store, call, host, ask, replies, spectrum, config };
 }
 
@@ -99,6 +101,10 @@ describe("preview frame between panel and phone page", () => {
     child.deliver({ event: "c" }, child);
     child.deliver({ event: "d" }, parent);
     expect(heard).toEqual([{ event: "d" }]);
+    // What belongs together comes as one message; each part of it is heard, in its order.
+    child.deliver([{ t: "e" }, { event: "f" }], parent);
+    child.deliver([{ event: "g" }], other);
+    expect(heard).toEqual([{ event: "d" }, { t: "e" }, { event: "f" }]);
     expect(transport.kind).toBe("preview");
     expect(transport.ready()).toBe(true);
     transport.send({ id: "1", method: "init", args: {} });
@@ -123,7 +129,7 @@ describe("preview frame between panel and phone page", () => {
     const { panel, frame, call, ask, replies, host, store } = setUp({ call: async (method) => method === "games.library" ? [{ id: "g1" }] : true });
     // init: the panel's own profile with only the chosen device layout, the state cut like the device's.
     await ask("init");
-    const init = replies()[0];
+    const init = replies().at(-1)!;
     expect(frame.posted[0].origin).toBe(PREVIEW_ORIGIN);
     expect(init.id).toBe("r-init");
     const result = init.result as { profile: { deviceLayouts: DeviceLayout[] }; snapshot: Partial<Snapshot>; layoutId: string; requests: unknown[]; notifications: unknown[]; version: string };
@@ -207,7 +213,7 @@ describe("preview frame between panel and phone page", () => {
   });
 
   it("reads the calendars like the device: with both Home Assistant and the calendar area", async () => {
-    // Finding C1-2: the calendar showed an error in the preview that the device does not have.
+    // Before, the calendar showed an error in the preview that the device does not have.
     const off = setUp();
     await off.ask("ha.events", { days: 7 });
     expect(off.call).not.toHaveBeenCalled();
@@ -227,12 +233,12 @@ describe("preview frame between panel and phone page", () => {
   it("follows the chosen layout, scopes and spectrum", async () => {
     const { ask, replies, host, frame, config, spectrum } = setUp({ scopes: ["system"] });
     await ask("init");
-    const first = replies()[0].result as { snapshot: Partial<Snapshot> };
+    const [rights, answer] = replies(), first = answer.result as { snapshot: Partial<Snapshot> };
     expect(first.snapshot).not.toHaveProperty("media");
     expect(first.snapshot).not.toHaveProperty("haStatus");
     expect(first.snapshot.sensors).toHaveLength(1);
-    // The page learns the device's data areas right after init (it shows "nicht freigegeben" for the others).
-    expect(replies()[1]).toEqual({ t: "scopes", scopes: ["system"] });
+    // The page learns the device's data areas with its start (it shows "nicht freigegeben" for the others).
+    expect(rights).toEqual({ t: "scopes", scopes: ["system"] });
     // The spectrum only goes to the frame while it asked for it (and may see media).
     for (const fn of spectrum) fn([0.5]);
     await ask("audio.spectrum", { enabled: true });
@@ -242,7 +248,7 @@ describe("preview frame between panel and phone page", () => {
     // Another layout and more scopes: the new profile and a full state.
     frame.posted.length = 0;
     host.configure({ ...config, layoutId: "dl-tablet", scopes: ["system", "media"] });
-    const [profileEvent, snapshotEvent, scopesFrame] = replies();
+    const [scopesFrame, snapshotEvent, profileEvent] = replies();
     expect(scopesFrame).toEqual({ t: "scopes", scopes: ["system", "media"] });
     expect(profileEvent.event).toBe("profile");
     // Same shape as the host's device event (RemoteSession): the profile and the id of its layout.
@@ -264,7 +270,7 @@ describe("preview frame between panel and phone page", () => {
     await ask("init");
     // The rights of their own of E10 go with it (ruling R15), off unless the device holds them.
     const none = { pcControl: false, discordControl: false, agentApprovals: false };
-    expect(replies()[1]).toEqual({ t: "scopes", scopes: ["system"], name: "Testgerät", tier: "view", haScripts: false, pcActions: false, ...none });
+    expect(replies()[0]).toEqual({ t: "scopes", scopes: ["system"], name: "Testgerät", tier: "view", haScripts: false, pcActions: false, ...none });
     frame.posted.length = 0;
     host.configure({ ...config, rights: { ...rights, tier: "control" } });
     expect(replies()).toEqual([{ t: "scopes", scopes: ["system"], name: "Testgerät", tier: "control", haScripts: false, pcActions: false, ...none }]);
@@ -278,63 +284,63 @@ describe("preview frame between panel and phone page", () => {
     host.dispose();
   });
 
-  it("edits only while the device centre edits, and hears the page's edits only from the frame", async () => {
-    const { panel, frame, ask, replies, host, config } = setUp();
-    const heard: unknown[] = [];
-    // A second host over the same windows would answer twice; this one is made with the editing callback.
-    host.dispose();
-    let accept = true;
-    const editing = createPreviewHost({
-      target: () => frame as unknown as Window, events: panel as unknown as Window, store: createSnapshotStore(snapshot()), call: vi.fn(async () => "ok"),
-      onSpectrum: () => () => undefined, onEdit: (event) => { heard.push(event); return accept; },
-    }, config);
-    const move = { t: "layout", layoutId: "dl-phone", pages: [] };
-    // Not editing: the page gets no edit frame, and what it sends is not passed on.
+  it("starts the page over for another device, in one message, its rights before its cards", async () => {
+    // The cards of the next device came before its rights: under those of the one before they asked for what is not theirs,
+    // and the refusals stood on the stage as a message long after ("… nicht freigegeben ×6").
+    const may = (name: string) => ({ name, tier: "launch", haScripts: true, pcActions: true } as const);
+    const { ask, replies, host, frame, config } = setUp({ scopes: [...defaultPreviewScopes, "photos"], rights: may("Handy") });
+    host.configure({ ...config, device: "dev-phone" });
     await ask("init");
-    expect(replies().some((r) => (r as { t?: string }).t === "edit")).toBe(false);
-    panel.deliver(move, frame);
-    expect(heard).toEqual([]);
-    // Editing on, then a page to show.
+    // The start in one message as well: the first picture has everything.
+    expect(frame.posted).toHaveLength(1);
     frame.posted.length = 0;
-    editing.configure({ ...config, edit: { on: true, page: null } });
-    expect(replies()).toEqual([{ t: "edit", on: true }]);
-    editing.configure({ ...config, edit: { on: true, page: { index: 2, seq: 1 } } });
-    expect(replies().at(-1)).toEqual({ t: "edit", on: true, page: 2 });
-    // The same request again changes nothing; a new one is sent again.
+    host.configure({ ...config, device: "dev-tablet", layoutId: "dl-tablet", scopes: ["system"], rights: { ...may("Tablet"), tier: "view" }, stage: 0 });
+    expect(frame.posted).toHaveLength(1);
+    expect(replies().map((r) => r.event ?? r.t)).toEqual(["restart", "scopes", "snapshot", "profile", "stage"]);
+    // Another arrangement, other rights or another page of the same device: it goes on.
     frame.posted.length = 0;
-    editing.configure({ ...config, edit: { on: true, page: { index: 2, seq: 1 } } });
+    host.configure({ ...config, device: "dev-tablet", scopes: ["system", "media"], rights: may("Tablet"), stage: 1 });
+    expect(replies().map((r) => r.event ?? r.t)).toEqual(["scopes", "snapshot", "profile", "stage"]);
+    host.dispose();
+  });
+
+  it("changes nothing on the PC: what the page sends is one of the reads or it is not heard", async () => {
+    // The studio arranges the pages over the frame, in the panel's own document (devices/studio/StageOverlay.tsx). What a
+    // page once sent while it was edited in the frame means nothing any more, on the stage neither.
+    const { panel, frame, call, ask, replies, host, config } = setUp();
+    await ask("init");
+    for (const stage of [null, 0]) {
+      host.configure({ ...config, stage });
+      frame.posted.length = 0;
+      for (const data of [{ t: "layout", layoutId: "dl-phone", pages: [] }, { t: "configure", widgetId: "w1" }, { t: "askRemove", widgetId: "w1" }, { t: "page", index: 1 },
+        { t: "history", step: "undo" }, { t: "edit", on: true }, { t: "stage", page: 1 }]) panel.deliver(data, frame);
+      await flush();
+      expect(replies()).toEqual([]);
+    }
+    expect(call).not.toHaveBeenCalled();
+    host.dispose();
+  });
+
+  it("names the page to keep showing on the studio's stage: with the start, after every change and never twice", async () => {
+    const { ask, replies, host, frame, config } = setUp();
+    host.configure({ ...config, stage: 1 });
     expect(replies()).toEqual([]);
-    editing.configure({ ...config, edit: { on: true, page: { index: 2, seq: 2 } } });
-    expect(replies()).toEqual([{ t: "edit", on: true, page: 2 }]);
-    // From the frame of this origin only, in the known shapes only.
-    const other = fakeWindow();
-    for (const [source, origin] of [[other, PREVIEW_ORIGIN], [panel, PREVIEW_ORIGIN], [frame, "https://evil.example"]] as const) panel.deliver(move, source, origin);
-    for (const data of [{ t: "layout", layoutId: 1, pages: [] }, { t: "configure" }, { t: "page", index: "2" }, { t: "page", index: 1.5 }, { t: "history", step: "all" }, { t: "edit", on: false }, { t: "nope" }])
-      panel.deliver(data, frame);
-    expect(heard).toEqual([]);
-    panel.deliver(move, frame);
-    panel.deliver({ t: "configure", widgetId: "w1" }, frame);
-    panel.deliver({ t: "page", index: 1 }, frame);
-    panel.deliver({ t: "history", step: "redo" }, frame);
-    expect(heard).toEqual([move, { t: "configure", widgetId: "w1" }, { t: "page", index: 1 }, { t: "history", step: "redo" }]);
-    // A refused arrangement: the frame gets the profile again, so its grid goes back to what is saved.
+    await ask("init");
+    // Before the answer, so the page's first picture is the right one already.
+    expect(replies().map((r) => r.t ?? r.id)).toEqual(["stage", "scopes", "r-init"]);
+    expect(replies()[0]).toEqual({ t: "stage", page: 1 });
+    // A page just added: first the profile that has it, then its number.
     frame.posted.length = 0;
-    accept = false;
-    panel.deliver(move, frame);
-    expect(replies()).toHaveLength(1);
-    expect(replies()[0].event).toBe("profile");
-    // The page starting again while editing is told at once.
+    host.configure({ ...config, profile: { ...config.profile }, stage: 2 });
+    expect(replies().map((r) => r.event ?? r.t)).toEqual(["profile", "stage"]);
     frame.posted.length = 0;
-    await ask("init", {}, "r-init-2");
-    expect(replies().map((r) => (r as { t?: string }).t ?? r.id)).toEqual(["r-init-2", "scopes", "edit"]);
-    // Editing off.
+    host.configure({ ...config, profile: config.profile, stage: 2 });
+    expect(replies().filter((r) => r.t === "stage")).toEqual([]);
+    // Off the stage again: the device's own page.
     frame.posted.length = 0;
-    editing.configure({ ...config, edit: { on: false, page: null } });
-    expect(replies()).toEqual([{ t: "edit", on: false }]);
-    heard.length = 0;
-    panel.deliver(move, frame);
-    expect(heard).toEqual([]);
-    editing.dispose();
+    host.configure(config);
+    expect(replies().filter((r) => r.t === "stage")).toEqual([{ t: "stage", page: null }]);
+    host.dispose();
   });
 
   it("tells the page the safe area of the drawn frame before the first answer, and again when it changes", async () => {
@@ -344,7 +350,7 @@ describe("preview frame between panel and phone page", () => {
     await ask("init");
     // First the safe area, so the dashboard's first frame already keeps clear of the cut-out and the bar.
     expect(replies()[0]).toEqual({ t: "insets", insets: { top: 59, right: 0, bottom: 34, left: 0 } });
-    expect(replies()[1].id).toBe("r-init");
+    expect(replies().at(-1)!.id).toBe("r-init");
     expect(frame.posted.every((p) => p.origin === PREVIEW_ORIGIN)).toBe(true);
     frame.posted.length = 0;
     // Turned: the new safe area, nothing else; the same one again: nothing.

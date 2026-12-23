@@ -94,6 +94,18 @@ describe("numbers and clock hours", () => {
     await render(<WidgetContent widget={{ ...newWidget("sensors"), id: "other" }} />);
     expect(container.querySelector(".sensor-detail.ram")?.textContent).toContain("15.3");
   });
+
+  it("name a drive and its group in the interface's language (the host sends both in German)", async () => {
+    const drive = { id: "drive/C:\\", name: "C:\\ belegt", group: "Laufwerke", kind: "Load", unit: "%", value: 61 };
+    deck.value = { ...deck.value, snapshot: snapshot({ sensors: [drive] } as Partial<Snapshot>) };
+    const widget = { ...newWidget("sensors"), config: { sensorIds: [drive.id] } };
+    await render(<WidgetContent widget={widget} />);
+    expect(container.querySelector(".sensor-caption span")?.getAttribute("title")).toBe("Laufwerke · C:\\ belegt");
+    setLanguage("en");
+    await render(<WidgetContent widget={{ ...widget, id: "other" }} />);
+    expect(container.querySelector(".sensor-caption span")?.getAttribute("title")).toBe("Drives · C:\\ used");
+    expect(container.textContent).not.toContain("belegt");
+  });
 });
 
 describe("short words", () => {
@@ -122,11 +134,14 @@ describe("short words", () => {
 describe("Discord deafen button", () => {
   const discord = (deaf: boolean) => snapshot({ discord: { ready: true, user: { id: "1", username: "demo" }, audio: { mute: false, deaf } } } as Partial<Snapshot>);
   const button = () => [...container.querySelectorAll(".discord-switches button")].find((b) => b.textContent?.includes("Deafen")) as HTMLButtonElement | undefined;
+  /** The card's part for the PC loads on its own (DiscordPanel.tsx). */
+  const shown = () => vi.waitFor(async () => { await act(async () => { await Promise.resolve(); }); expect(button()).toBeTruthy(); }, { timeout: 8000 });
 
   it("is called \"Deafen\" (an action, not a state) in English and shows crossed-out headphones while active", async () => {
     setLanguage("en");
     deck.value = { ...deck.value, snapshot: discord(true) };
     await render(<DiscordWidget />);
+    await shown();
     expect(container.textContent).not.toContain("Deafened");
     expect(button()?.getAttribute("aria-pressed")).toBe("true");
     expect(button()?.querySelector("svg")?.getAttribute("class")).toContain("headphone-off");
@@ -136,6 +151,7 @@ describe("Discord deafen button", () => {
     setLanguage("en");
     deck.value = { ...deck.value, snapshot: discord(false) };
     await render(<DiscordWidget />);
+    await shown();
     expect(button()?.getAttribute("aria-pressed")).toBe("false");
     expect(button()?.querySelector("svg")?.getAttribute("class")).not.toContain("headphone-off");
   });

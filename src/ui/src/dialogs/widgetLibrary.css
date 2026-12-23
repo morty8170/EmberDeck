@@ -73,9 +73,8 @@
 .library-main { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(210px, 1fr); gap: 18px; }
 .library-look { min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .library-controls { min-height: 0; overflow: auto; overscroll-behavior: contain; touch-action: pan-y; display: flex; flex-direction: column; gap: 16px; padding: 0 4px 12px 0; }
-/* Fields keep their own height here (they grow by default in dialogs.css); option chips wrap to the column. */
+/* Fields keep their own height here (they grow by default in dialogs.css). */
 .library-controls .field { flex: none; margin: 0; }
-.library-controls .choice-chips { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); }
 .app .dialog.library-dialog .library-controls .choice-chips > button { min-height: 52px; padding: 6px 10px; font-size: calc(14px * var(--font-scale)); line-height: 1.25; }
 @container library-side (max-width: 520px) {
   .library-main { display: flex; flex-direction: column; overflow: auto; overscroll-behavior: contain; touch-action: pan-y; padding-bottom: 12px; }
@@ -112,7 +111,6 @@
 /* Sizes and the small map of the page. */
 .library-size-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
 .library-controls .library-size-field { flex: 1 1 100%; min-width: 0; }
-.library-sizes { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 8px; }
 .app .dialog.library-dialog .library-sizes > button { min-height: 58px; padding: 6px 8px; border-radius: 14px; background: #2a252b; border: 1px solid #51464e;
   color: #e9dfe2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
 .app .dialog.library-dialog .library-sizes > button.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, #2a252b); color: #fff; }

@@ -7,6 +7,7 @@ import { DialogBoundary } from "../ErrorBoundary";
 import { GlassSurface } from "../GlassSurface";
 import { isTopOverlay, keepTabInside, registerOverlay, topOverlay } from "../overlayStack";
 import { BrandMark } from "../Splash";
+import { confirmArmMs } from "../twoStep";
 import { t } from "../i18n";
 
 /** True on 7-10" panels (up to 1100 px wide or 650 px high): dialogs go full screen. */
@@ -27,6 +28,7 @@ export function Dialog({
   children,
   onClose,
   wide = false,
+  bare = false,
   onBack,
   className = "",
   backdropClassName = "",
@@ -47,6 +49,9 @@ export function Dialog({
   children: ReactNode;
   onClose: () => void;
   wide?: boolean;
+  /** A window that draws itself completely ("Handy & Tablet"): the frame's work (name, close button, Tab, Escape) without
+   * the class "dialog", so no rule for what stands in a dialog (its buttons, its fields) reaches it. */
+  bare?: boolean;
   /** Shows a back button left of the title (sub-pages on small screens). */
   onBack?: () => void;
   /** Extra class on the dialog (e.g. the large approval dialog). */
@@ -88,11 +93,11 @@ export function Dialog({
       onMouseDown={(event) => {
         // A tap on the backdrop closes, but not in the first moment: the second tap of a double tap on the button
         // that opened the dialog would otherwise close it again before anyone sees it.
-        if (closable && event.target === event.currentTarget && performance.now() - opened.current > 450) onClose();
+        if (closable && event.target === event.currentTarget && performance.now() - opened.current >= confirmArmMs) onClose();
       }}
     >
       <GlassSurface
-        className={`dialog ${wide ? "wide" : ""} ${className}`}
+        className={`${bare ? "window-dialog" : `dialog ${wide ? "wide" : ""}`} ${className}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -123,22 +128,35 @@ export function Dialog({
     document.querySelector(".app") ?? document.body,
   );
 }
-/** Cancel / confirm row of a confirmation dialog. The confirm button only becomes active after a moment, so a double
- *  tap on the button that opened the dialog (touch screens report those easily) cannot confirm by accident; Cancel
- *  has the focus. */
-export function ConfirmActions({ label, danger = false, onCancel, onConfirm, armMs = 900 }: {
-  label: string; danger?: boolean; onCancel: () => void; onConfirm: () => void; armMs?: number;
+/** Cancel / confirm row of a confirmation dialog. The confirm button only becomes active after a moment (confirmArmMs),
+ *  so a double tap on the button that opened the dialog (touch screens report those easily) cannot confirm by accident;
+ *  Cancel has the focus. A press that began before that moment never confirms, however long it is held. */
+export function ConfirmActions({ label, danger = false, onCancel, onConfirm }: {
+  label: string; danger?: boolean; onCancel: () => void; onConfirm: () => void;
 }) {
-  const [armed, setArmed] = useState(armMs <= 0);
+  const [armed, setArmed] = useState(false);
   const cancel = useRef<HTMLButtonElement>(null);
+  const pressedTooSoon = useRef(false);
+  const forgetPress = () => { pressedTooSoon.current = false; };
   useEffect(() => {
     const focus = window.setTimeout(() => cancel.current?.focus(), 0);
-    const arm = window.setTimeout(() => setArmed(true), armMs);
+    const arm = window.setTimeout(() => setArmed(true), confirmArmMs);
     return () => { window.clearTimeout(focus); window.clearTimeout(arm); };
-  }, [armMs]);
+  }, []);
   return <div className="power-confirm">
     <button ref={cancel} className="secondary-button" onClick={onCancel}>{t("Abbrechen")}</button>
     <button className={`primary-button ${danger ? "danger" : ""}`} data-armed={armed} aria-disabled={!armed}
-      onClick={() => { if (armed) onConfirm(); }}>{label}</button>
+      onPointerDown={() => { pressedTooSoon.current = !armed; }}
+      // A press that ends without a click (scrolled away, dragged off the button) must not count for the next one.
+      onPointerCancel={forgetPress} onPointerLeave={(event) => { if (event.buttons) forgetPress(); }}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        // A held key repeats: only a new press confirms.
+        if (event.repeat) event.preventDefault(); else pressedTooSoon.current = !armed;
+      }}
+      onClick={() => {
+        if (armed && !pressedTooSoon.current) onConfirm();
+        forgetPress();
+      }}>{label}</button>
   </div>;
 }

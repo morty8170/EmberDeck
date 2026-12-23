@@ -15,6 +15,7 @@ import { PhotoPicker } from "../PhotoFrame";
 import { useRadioGroup } from "../radioGroup";
 import { resolveOrientation } from "../portrait";
 import type { Page, PageOptions } from "../types";
+import { inkOnAccent, readableAccent } from "../color";
 import { StandbyBackdrop, StandbyPhotoHint } from "./lazyStandby";
 import { paletteVars, resolveDecor } from "../themePacks";
 import { appearanceFor } from "../themes";
@@ -61,6 +62,9 @@ function useDarkPalette(dark: boolean) {
     const own = settings.colors?.enabled ? settings.colors : undefined;
     if (own?.hue !== undefined) vars["--tc-nh"] = String(own.hue);
     if (own?.chroma !== undefined) vars["--tc-nc"] = String(own.chroma);
+    // A light theme darkens its accent; on the dark ground it is the readable one of a dark theme.
+    vars["--accent"] = readableAccent(look.accent, "dark");
+    vars["--accent-ink"] = inkOnAccent(vars["--accent"]);
     return vars as CSSProperties;
   }, [dark, settings]);
 }
@@ -175,9 +179,9 @@ export function StandbySettings() {
     {look.template === "classic" && <>
       <span className="field-label">{t("Klassisch zeigt")}</span>
       <Toggle label={t("Sekunden an der Uhr")} checked={options.standbySeconds ?? false} onChange={(v) => setPages({ standbySeconds: v })} />
-      <Toggle label={t("Wetter")} checked={options.standbyWeather ?? true} onChange={(v) => setPages({ standbyWeather: v })} />
+      <Toggle label={t("Wetter")} detail={!caps.weather ? t("Standort in den Einstellungen wählen.") : undefined} checked={options.standbyWeather ?? true} onChange={(v) => setPages({ standbyWeather: v })} />
       <Toggle label={t("Termine")} checked={options.standbyCalendar ?? true} onChange={(v) => setPages({ standbyCalendar: v })} />
-      <Toggle label={t("Status (Mitteilungen, Musik, Gespräch)")} checked={options.standbyStatus ?? true} onChange={(v) => setPages({ standbyStatus: v })} />
+      <Toggle label={t("Status (Meldungen, Musik, Gespräch)")} checked={options.standbyStatus ?? true} onChange={(v) => setPages({ standbyStatus: v })} />
     </>}
     <ChoiceChips<StandbyBackground> label={t("Hintergrund im Standby")} value={look.background} columns={4}
       options={[["theme", t("Wie Theme")], ["black", t("Schwarz")], ["gradient", t("Farbverlauf")], ["photo", t("Fotos")]]}

@@ -1,0 +1,103 @@
+/* The pages at the right (PagesRail.tsx): one column, one place per page. The column's width comes from places.ts, the
+   pictures take theirs from it. Every place is as high as an upright picture (--st-room) and two lines of a name (--st-name)
+   need; picture and name stand together in its middle, so nothing in the list moves when the device turns or a page gets
+   another name. No gaps between the places: a card in the hand is always over one of them. The pictures end where the bars
+   end (--st-pad); a long name may stand out a little (--st-out), and the list itself reaches to the window's edge, so
+   nothing that stands out from a picture is cut. */
+.st-pages {
+  --st-text: clamp(12px, calc(12.5px * var(--font-scale)), 18px); --st-name: calc(var(--st-text) * 2.6 + 5px); --st-place: calc(var(--st-room) + var(--st-name) + 10px); --st-out: clamp(0px, calc(var(--st-pad) - 6px), 8px);
+  --st-fall: 0 14px 24px -8px #000000b3 /* keep-color */;
+  grid-area: pages; margin-right: var(--st-pad); min-width: 0; min-height: 0; display: flex;
+}
+.phone-studio .st-pages > ol { container-type: inline-size; position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; margin: 0 calc(-1 * var(--st-pad)) 0 -8px; padding: 6px 0 12px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
+.st-pages li { position: relative; flex: none; padding: 0 var(--st-pad) 0 8px; }
+.st-page { display: grid; grid-template-columns: 100%; align-content: center; width: 100%; height: var(--st-place); padding: 0; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.st-page-body { display: grid; grid-template: auto var(--st-name) / 100%; place-items: start center; transition: scale 160ms var(--st-ease), opacity 160ms ease; }
+.st-page-picture { position: relative; display: block; }
+.st-page-view { position: relative; display: block; border-radius: 10px; overflow: hidden; background: var(--st-surface); box-shadow: 0 0 0 1px var(--st-line); transition: box-shadow 140ms ease; }
+.st-pages li[data-active] .st-page-view { box-shadow: 0 0 0 2.5px var(--accent); }
+
+/* Up to two lines in the middle below its picture, never broken inside a word (each is a box of its own). A name too long
+   for that (--em: its longer line) gets a little smaller first; then the word that is wider than a line ends in dots, or the
+   second line does. The whole name is in the hint and in the menu. */
+.st-page-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; width: calc(100% + 2 * var(--st-out)); margin: 5px calc(-1 * var(--st-out)) 0; overflow: hidden; color: var(--st-dim); font-size: clamp(12px, calc((100cqi - 9px - var(--st-pad) + 2 * var(--st-out)) / var(--em, 1)), var(--st-text)); font-weight: 620; line-height: 1.3; text-align: center; text-wrap: balance; }
+.st-page-name > span { display: inline-block; max-width: 100%; overflow: hidden; vertical-align: top; text-overflow: ellipsis; white-space: nowrap; }
+.st-pages li[data-active] .st-page-name { color: var(--st-ink); }
+@media (hover: hover) {
+  .st-pages li:not([data-active]) .st-page:hover .st-page-view { box-shadow: 0 0 0 2px var(--st-edge); }
+  .st-page:hover .st-page-name { color: var(--st-ink); }
+}
+
+/* ---------- the three dots: this page has a menu ---------- */
+/* On the corner of the picture of the page shown, and of the one under the mouse. The whole place of the page shown opens
+   the menu, so a finger never has to hit the dots; for the mouse they are a little larger than they look, but never reach
+   over the list's edge (it could be pushed sideways then). */
+.st-page-more { position: absolute; top: -8px; right: -9px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--st-raised); box-shadow: 0 0 0 2.5px var(--st-bg); color: var(--st-ink); opacity: 0; pointer-events: none; transition: opacity 120ms ease; }
+.st-page-more::after { content: ""; position: absolute; inset: -5px max(-5px, calc(6.5px - var(--st-pad))) -5px -5px; }
+.st-pages li[data-active] .st-page-more, .st-page:focus-visible .st-page-more { opacity: 1; pointer-events: auto; }
+.st-pages li[data-active] .st-page-more { background: var(--accent); color: var(--accent-ink); }
+@media (hover: hover) { .st-page:hover .st-page-more { opacity: 1; pointer-events: auto; } }
+:is(.st-pages[data-held], .st-pages ol[data-sorting]) .st-page-more { opacity: 0; }
+/* The ring for the keys stands around the picture; around the whole place it would be cut off. */
+.app .phone-studio .st-pages li > button.st-page[type="button"]:focus-visible { --focus-ring: transparent; }
+.st-page:focus-visible .st-page-view { outline: 2px solid color-mix(in oklab, var(--accent) 80%, var(--u-ink)); outline-offset: 4px; }
+
+/* ---------- its name as a field, in the room of the name: 28 px and a ring to see, 44 px to touch ---------- */
+.st-pages li[data-naming] .st-page-name { visibility: hidden; }
+.app .phone-studio .st-pages li > input.st-page-field[type="text"]:focus-visible { --focus-ring: color-mix(in oklab, var(--accent) 80%, var(--u-ink)); outline-offset: -8px; }
+.app .phone-studio .st-pages li > input.st-page-field[type="text"] {
+  position: absolute; z-index: 3; left: 0; top: calc((var(--st-place) + var(--st-picture) - var(--st-name)) / 2 - 1.5px); width: calc(100% - var(--st-pad) + 8px); height: 44px; min-height: 44px; margin: 0; padding: 0 4px;
+  border: 8px solid transparent; border-radius: 18px; background: var(--st-raised) padding-box; color: var(--st-ink); font-size: var(--st-text); font-weight: 620; line-height: 1.2; text-align: center;
+}
+
+/* ---------- a page in the hand: it follows, the others make room (pageSort.ts) ---------- */
+.app[data-scheme="light"] .st-pages { --st-fall: 0 12px 22px -9px #00000066 /* keep-color */; }
+/* It looks as it does in its place: pressed all the while, it would keep the brightness of a pressed button. */
+.st-pages li[data-lifted] { --press-light: 1; }
+.st-pages ol[data-sorting] > li { transition: transform 200ms var(--st-ease); }
+.st-pages ol[data-sorting] > li[data-lifted] { z-index: 2; transition: none; will-change: transform; }
+.st-pages li[data-lifted] .st-page { cursor: grabbing; }
+.st-pages li[data-lifted] .st-page-body { scale: 1.05; }
+.st-pages li[data-lifted] .st-page-view { box-shadow: 0 0 0 2px var(--st-edge), var(--st-fall); }
+.st-pages li[data-lifted][data-active] .st-page-view { box-shadow: 0 0 0 2.5px var(--accent), var(--st-fall); }
+
+/* ---------- a widget in the hand: where it can go, and the page it is held over (drag.ts) ---------- */
+.st-pages[data-held] li:not([data-active], [data-over], [data-full], .st-page-add) .st-page-view { box-shadow: 0 0 0 2px var(--st-edge); }
+.st-pages li[data-full] .st-page-body { opacity: .42; }
+.st-pages li[data-over] .st-page-body { scale: 1.04; }
+.st-pages li[data-over] .st-page-view { box-shadow: 0 0 0 3px var(--accent), 0 0 0 7px var(--st-soft); }
+.st-pages li[data-over] .st-page-name { color: var(--st-ink); }
+.st-pages li[data-full][data-over] .st-page-body { opacity: 1; scale: none; }
+.st-pages li[data-full][data-over] .st-page-view { box-shadow: 0 0 0 2px var(--st-edge); }
+/* Held there for a moment, the device turns to that page: the line fills while there is still time to go on. */
+.st-pages li[data-over]:not([data-active], [data-full], .st-page-add) .st-page-view::after { content: ""; position: absolute; inset: auto 0 0; height: 4px; background: var(--accent); transform-origin: 0 50%; }
+@media (prefers-reduced-motion: no-preference) {
+  .app:not(.reduce-motion) .st-pages li[data-over]:not([data-active], [data-full], .st-page-add) .st-page-view::after { animation: st-page-turns 400ms linear both; }
+}
+@keyframes st-page-turns { from { transform: scaleX(0); } }
+
+/* ---------- a new page ---------- */
+.st-page-add .st-page { height: auto; min-height: 44px; padding: 8px 0 0; }
+.st-page-add .st-page-body { grid-template-rows: auto auto; }
+.st-pages .st-page-add .st-page-view { display: grid; place-items: center; width: 52px; height: 52px; background: none; box-shadow: none; border: 1.5px dashed var(--st-edge); color: var(--st-dim); transition: color 140ms ease, border-color 140ms ease; }
+@media (hover: hover) { .st-pages .st-page-add .st-page:hover .st-page-view { border-color: var(--st-ink); box-shadow: none; color: var(--st-ink); } }
+.st-pages[data-held] .st-page-add .st-page-view { border-color: var(--st-ink); color: var(--st-ink); }
+.st-pages .st-page-add[data-over] .st-page-view { border: 1.5px solid var(--accent); background: var(--st-soft); box-shadow: 0 0 0 5px var(--st-soft); color: var(--accent); }
+.st-pages .st-pages-full { padding: 12px calc(var(--st-pad) - 4px) 4px 4px; color: var(--st-dim); font-size: max(12px, calc(11.6px * var(--font-scale))); line-height: 1.4; text-align: center; text-wrap: balance; }
+
+/* Its menu is one of the studio's small ones (bars.css); the whole name stands in it, however long. */
+.st-page-menu h3 { overflow-wrap: break-word; }
+
+/* The page as plain blocks (parts.tsx), also in the bar below. */
+.st-blocks { display: block; fill: color-mix(in srgb, var(--u-ink) 30%, transparent); }
+
+@container studio (max-width: 900px) {
+  .st-pages { --st-text: clamp(12px, calc(11.8px * var(--font-scale)), 18px); }
+  .st-page-view { border-radius: 8px; }
+  .st-page-more { width: 22px; height: 22px; }
+}
+@media (forced-colors: active) {
+  .st-pages li[data-active] .st-page-view { outline: 2px solid Highlight; }
+  .st-pages li[data-over] .st-page-view { outline: 3px dashed Highlight; }
+  .st-page-more { outline: 1px solid ButtonText; }
+}

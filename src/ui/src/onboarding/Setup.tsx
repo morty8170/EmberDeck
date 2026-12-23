@@ -1,61 +1,78 @@
 // First-run setup. One screen per step, all choices saved in the normal profile as they are made, so the
 // setup resumes where it stopped and every change is the real thing (theme, display, integrations), not a
 // mock-up. Progress is the EmberDeck mark itself: each finished step lights one tile of the E.
+import "../design/firewall.css";
 import "../locales/en-remote-pc";
 import "../locales/en-setup-device";
 import "../locales/en-setup-rights";
+import "../locales/en-start35";
 // The steps' own styles load with the setup (bundleBudget.ts); setup.css (App.tsx) keeps its layer while it loads.
 import "../styles/setup-steps.css";
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Bot, Check, ChevronLeft, CloudSun, Gamepad2, Gauge, Hand, House, LoaderCircle, MessageCircle, Monitor, MonitorSmartphone, Music2, Sparkles, Zap } from "lucide-react";
+import "../styles/setup-device.css";
+import { Fragment, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
+import { Bot, Check, CloudSun, Gamepad2, Gauge, Hand, House, MessageCircle, Monitor, MonitorSmartphone, Music2, Pencil, Sparkles, Zap } from "lucide-react";
 import { BackgroundArt } from "../Backgrounds";
+import { DesignChoice } from "../DesignChoice";
 import { useDeckActions, useDeckStatus, useProfile, useSnapshotOf } from "../DeckContext";
 import { ChoiceChips, DiscordApplicationFields, PlaceSearch, Toggle, useWeatherSwitch } from "../dialogs";
+import { TroubleshootButton } from "../dialogs/TroubleshootButton";
 import { useDemand } from "../featureHooks";
 import { IntegrationGuide } from "../IntegrationGuide";
 import { applyScheme, applyStyle } from "../themes";
-import { resolveDecor, themePacks } from "../themePacks";
+import { availablePacks, resolveDecor } from "../themePacks";
 import { brandCells } from "../Splash";
 import type { RemoteDeviceInfo } from "../commands";
-import type { Interest, Monitor as MonitorInfo, Profile, SetupStep, Usage } from "../types";
+import { deviceKind } from "../devices/deviceKind";
+import { kindName } from "../devices/pair/kinds";
+import { openStudioAt, wishStudioAt } from "../devices/studio/openAt";
+import { useRemoteStatus } from "../devices/useRemoteStatus";
+import type { Interest, Monitor as MonitorInfo, Orientation, Profile, SetupDeviceKind, SetupStep, Usage } from "../types";
 import { LivePreview, PresetSketch, usePresetPages } from "./PresetPreview";
 import { capabilitiesFrom, capabilityKeys, capabilityLabels, combinedPreset, interestLabels, interests, presetById, presetNeeds, recommend, type DashboardPreset } from "./presets";
-import { nextStep, previousStep, setupSteps, setupUsage, setupVia, stepsFor, type SetupPath } from "./state";
+import { fittingStep, isAndroid, nextStep, previousStep, resumeStep, setupUsage, setupVia, stepsFor, type SetupPath } from "./state";
 import { DeviceLayoutStep } from "./DeviceLayoutStep";
-import { ConnectStep, deviceKindLabels, DeviceStep, TroubleshootButton, UsbStep, viaSummary } from "./DeviceStep";
+import { DeviceStep, viaSummary } from "./DeviceStep";
 import { KeepAwakeStep } from "./KeepAwakeStep";
+import { withToursOffered } from "./newsTour";
 import { NetworkStep, remoteReady } from "./NetworkStep";
-import { PairStep } from "./PairStep";
+import { PairPage } from "./PairPage";
 import { RightsStep } from "./RightsStep";
-import { setupDevice, setupResult, useRemoteStatus } from "./setupRemote";
+import { SetupPage, type SetupAction } from "./SetupPage";
+import { appPaired, applyUsage, setupDevice, setupResult } from "./setupRemote";
 import { usageLabels, UsageStep } from "./UsageStep";
 import { UpdateModeChoice } from "./Updates";
 import { touchMapping } from "../touchMapping";
 import { codexConnected } from "../agentStatus";
+import { evenRow } from "../evenRow";
 import { useRadioGroup } from "../radioGroup";
 import { isTopOverlay, keepTabInside, registerOverlay } from "../overlayStack";
-import { languages, msg, t } from "../i18n";
+import { languages, msg, setLanguage, t, type Language } from "../i18n";
+import { percent } from "../numberFormat";
 import { useFpsPermit } from "../FpsPermit";
 
 const interestIcons: Record<Interest, typeof Gamepad2> = { gaming: Gamepad2, monitor: Gauge, media: Music2, smarthome: House, ai: Bot, communication: MessageCircle, productivity: Zap, info: CloudSun };
-const stepTitles: Record<SetupStep, [string, string]> = {
-  welcome: [msg("Willkommen bei EmberDeck"), msg("Dein Touch-Dashboard für Leistung, Musik, Spiele und Smart Home, auf einem eigenen kleinen Bildschirm.")],
-  usage: [msg("Wie möchtest du EmberDeck nutzen?"), msg("Auf einem kleinen Bildschirm am PC, auf Handy oder Tablet (WLAN oder USB-Kabel), oder beides.")],
+/** (The steps "usb" and "pair" say what they show at the moment, PairPage.tsx.) */
+const stepTitles: Record<Exclude<SetupStep, "usb" | "pair">, [string, string]> = {
+  welcome: [msg("Willkommen bei EmberDeck"), msg("Dein Touch-Dashboard für Leistung, Musik, Spiele und Smart Home: auf einem kleinen Bildschirm, auf Handy oder Tablet.")],
+  usage: [msg("Wie möchtest du EmberDeck nutzen?"), msg("Du kannst das später jederzeit ändern (Einstellungen → Anzeige & Geräte).")],
   display: [msg("Wo soll EmberDeck laufen?"), msg("Wähle den Bildschirm für das Dashboard. EmberDeck füllt ihn dann ganz aus.")],
   device: [msg("Welches Gerät?"), msg("Wähle das Gerät, das du verbinden möchtest. Danach zeigt EmberDeck den passenden Weg.")],
-  rights: [msg("Was darf das Gerät?"), msg("Das gilt für jedes Gerät, das du neu koppelst. Nimm weg, was ein Gerät nicht dürfen soll.")],
-  connect: [msg("Wie verbinden?"), msg("Ein Android-Gerät verbindet sich über das WLAN, das USB-Kabel oder beides.")],
-  usb: [msg("Per USB-Kabel verbinden"), msg("Schalte die USB-Verbindung ein und schließe das Android-Gerät mit einem Datenkabel an. Den Rest erledigt EmberDeck.")],
+  rights: [msg("Was darf das Gerät?"), msg("Das gilt für jedes Gerät, das du neu koppelst.")],
   network: [msg("Netzwerk prüfen"), msg("Handy und Tablet verbinden sich über dein Heimnetz direkt mit diesem PC, ohne Cloud.")],
-  pair: [msg("Gerät koppeln"), msg("Öffne am Handy oder Tablet die Kamera und scanne den Code. Das Gerät muss im selben WLAN sein.")],
-  devicelayout: [msg("So sieht es aus"), msg("Die Vorschau zeigt das Dashboard im Format des Geräts, mit deinen echten Daten.")],
+  devicelayout: [msg("So sieht es aus"), msg("Wähle, was Handy oder Tablet zeigen soll.")],
   keepawake: [msg("Wach halten"), msg("Damit das Dashboard sichtbar bleibt, stellst du am Gerät einmal ein, dass der Bildschirm an bleibt.")],
   interests: [msg("Wofür nutzt du EmberDeck?"), msg("Wähle alles, was passt. Danach schlagen wir dir ein Dashboard vor.")],
   preset: [msg("Dein Dashboard"), msg("Die Vorschau zeigt die echten Widgets mit deinen Daten. Alles lässt sich später ändern.")],
   design: [msg("Wie soll es aussehen?"), msg("Jedes Theme bringt Farben, Hintergrund und kleine Details mit. Änderungen siehst du sofort.")],
   integrations: [msg("Verbindungen"), msg("Alles hier ist freiwillig. Was du überspringst, richtest du später unter Einstellungen ein.")],
-  summary: [msg("Alles bereit"), msg("Prüfe kurz deine Auswahl. Mit „Ändern“ springst du direkt zum Schritt.")],
+  summary: [msg("Alles bereit"), msg("Prüfe kurz deine Auswahl. Tippe auf eine Antwort, um sie zu ändern.")],
 };
+/** Steps an Android device's way says in its own words: its app is set up by then and keeps the screen on by itself. */
+const androidTitles: Partial<Record<SetupStep, [string, string]>> = {
+  network: [msg("Danach ohne Kabel"), msg("Die App verbindet sich über dein WLAN mit diesem PC. Hier siehst du, ob das Netzwerk dafür bereit ist.")],
+  keepawake: [msg("Wach halten"), msg("Die EmberDeck-App hält den Bildschirm selbst an. Hier stehen Tipps für den Dauerbetrieb.")],
+};
+const titlesOf = (step: keyof typeof stepTitles, kind: SetupDeviceKind | undefined) => (isAndroid(kind) && androidTitles[step]) || stepTitles[step];
 const densities = [
   { id: "compact", name: msg("Kompakt"), gap: 8, radius: 16 },
   { id: "balanced", name: msg("Ausgewogen"), gap: 12, radius: 22 },
@@ -112,9 +129,11 @@ export function Setup({ onFinish, onCancelRerun }: {
   const monitors = snapshot.monitors;
   const usage = setupUsage(o, monitors.length);
   const steps = stepsFor(path, monitors.length, usage, o);
+  const saved = o.step ?? "welcome";
+  // A setup that was interrupted goes on where it makes sense now (state.ts resumeStep), decided once when it opens.
+  const [resumed, setResumed] = useState<SetupStep | null>(() => { const at = resumeStep(saved, steps, o); return at === saved ? null : at; });
   // A saved step that does not apply any more (e.g. "display" after the panel was unplugged) moves to the next one.
-  const saved: SetupStep = o.step ?? "welcome";
-  const step: SetupStep = steps.includes(saved) ? saved : steps.find((s) => setupSteps.indexOf(s) > setupSteps.indexOf(saved)) ?? steps[steps.length - 1];
+  const step: SetupStep = resumed ?? fittingStep(saved === "connect" ? "usb" : saved, steps);
   const chosen = useMemo(() => o.interests ?? [], [o.interests]);
   const caps = useMemo(() => capabilitiesFrom(snapshot, profile.settings), [snapshot, profile.settings]);
   const mix = useMemo(() => combinedPreset(chosen), [chosen]);
@@ -126,12 +145,30 @@ export function Setup({ onFinish, onCancelRerun }: {
   const beforeNext = useRef<(() => Promise<void | false>) | null>(null);
   const [advancing, setAdvancing] = useState(false);
   // Phones and tablets: the PC's status for the network check, the pairing and the device the later steps are about.
-  const [remote, setRemote] = useRemoteStatus(usage !== "panel");
-  const [pairedId, setPairedId] = useState<string | null>(null);
-  const device = usage === "panel" ? null : setupDevice(remote, pairedId);
+  const pc = useRemoteStatus(usage !== "panel"), remote = pc.status;
+  // The device paired in this run is part of the setup's memory, so an interrupted setup goes on with it – unless it was
+  // removed on the PC meanwhile.
+  const pairedId = o.pairedDevice && (!remote || remote.devices.some((d) => d.id === o.pairedDevice)) ? o.pairedDevice : null;
+  const setPairedId = (id: string) => setOnboarding({ pairedDevice: id });
+  const paired = usage === "panel" ? null : setupDevice(remote, pairedId);
+  // The side its pages were looked at last: "Handy & Tablet" shows that one first. Like the dashboard it is applied at the
+  // end, so a cancelled setup leaves the device as it was.
+  const [turned, setTurned] = useState<{ id: string; to: Orientation } | null>(null);
+  const device = paired && turned?.id === paired.id ? { ...paired, preferredOrientation: turned.to === "auto" ? null : turned.to } : paired;
+  // Once it is paired, the pictures and words after it are about what the device says it is, whatever was chosen before; the
+  // way it was paired stays the chosen one.
+  const found = device ? deviceKind(device) : undefined;
+  const kind = !found || found === "phone" || found === "tablet" ? o.remoteDevice : found;
 
   const setOnboarding = (patch: Partial<NonNullable<Profile["settings"]["onboarding"]>>) => update((p) => { p.settings.onboarding = { ...p.settings.onboarding, ...patch }; });
   const go = (target: SetupStep | null) => { if (target) setOnboarding({ step: target }); };
+  useEffect(() => {
+    if (!resumed) return;
+    setOnboarding({ step: resumed });
+    setResumed(null);
+    // Once, when the setup opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const finish = async () => {
     if (finishing) return;
@@ -143,29 +180,35 @@ export function Setup({ onFinish, onCancelRerun }: {
     // The setup's memory of the usage and the template ends here (the PC keeps the usage in remote.json). Answers given
     // outside the setup stay: the community invitation and the Claude limits card. The phone and tablet card is answered
     // by any finished setup (it asked for the usage); the phone and tablet part alone leaves the PC's preset as it was.
+    // A new run also keeps which what's-new tours were offered, written down before `seenVersion` moves on: without it
+    // every tour up to that version counts as offered, and the ones the help still lists would be gone.
+    const { toursOffered } = o.rerun ? withToursOffered(o, []) : o;
     next.settings.onboarding = { setup: "done", interests: chosen, preset: path === "remote" ? o.preset : result.preset.id, seenVersion: version || undefined, tour: o.tour,
-      community: o.community, claudeLimitsNotice: o.claudeLimitsNotice };
-    const assign = device && result.layoutId && device.layoutId !== result.layoutId ? { id: device.id, layoutId: result.layoutId } : null;
-    // The closing animation plays first; replacing the profile closes the setup. The device gets its layout once the
-    // profile holds it.
+      community: o.community, claudeLimitsNotice: o.claudeLimitsNotice, toursOffered };
+    const assign = {
+      ...(device && result.layoutId && device.layoutId !== result.layoutId ? { layoutId: result.layoutId } : {}),
+      ...(device && (device.preferredOrientation ?? null) !== (paired?.preferredOrientation ?? null) ? { preferredOrientation: device.preferredOrientation ?? null } : {}),
+    };
+    // The closing animation plays first; replacing the profile closes the setup. The device gets its layout and its
+    // orientation once the profile holds the layout.
     window.setTimeout(() => {
-      if (replace(next) && assign) void run("remote.device.set", assign);
+      if (replace(next) && device && Object.keys(assign).length) void run("remote.device.set", { id: device.id, ...assign });
       // The phone and tablet part alone (from the update card) offers no tour of the dashboard afterwards.
       onFinish(path !== "remote");
+      // "Handy & Tablet" goes on with the device just paired: at once after its own part of the setup, else when the
+      // window is opened (with the usage "devices" it is the main view).
+      if (device) (path === "remote" ? openStudioAt : wishStudioAt)({ half: "design", deviceId: device.id });
     }, matchMedia("(prefers-reduced-motion: reduce)").matches || profile.settings.reducedMotion ? 150 : 1000);
   };
   const skip = () => {
     if (o.rerun) { onCancelRerun(); return; }
     update((p) => { p.settings.onboarding = { ...p.settings.onboarding, setup: o.rerun ? "done" : "skipped", step: undefined, rerun: undefined, apply: undefined, usage: undefined, devicePreset: undefined,
-      remoteDevice: undefined, remoteVia: undefined, rerunBefore: undefined, seenVersion: version || undefined }; });
+      remoteDevice: undefined, remoteVia: undefined, pairedDevice: undefined, rerunBefore: undefined, seenVersion: version || undefined }; });
     if (!o.rerun) toast(t("Einrichtung übersprungen. Du findest sie jederzeit unter Einstellungen → Hilfe & Info."));
     // A phone or tablet chosen in the installer (or in the usage step) still takes effect; pairing waits for the settings.
     const chosenUsage = o.usage;
     if (chosenUsage && chosenUsage !== "panel") void (async () => {
-      let now = remote;
-      if (now?.usage !== chosenUsage) { now = await run("remote.usage", { usage: chosenUsage }) ?? null; if (!now) return; }
-      if (!now.enabled || !now.startHidden) { if (!await run("remote.configure", { enabled: true, startHidden: true })) return; }
-      toast(t("Handy & Tablet ist eingeschaltet – ein Gerät koppelst du unter Einstellungen → Handy & Tablet."));
+      if (await applyUsage(run, chosenUsage, remote, pc.take)) toast(t("Handy & Tablet ist eingeschaltet – ein Gerät koppelst du unter Einstellungen → Handy & Tablet."));
     })();
     onFinish(false);
   };
@@ -175,28 +218,57 @@ export function Setup({ onFinish, onCancelRerun }: {
   const index = Math.max(0, steps.indexOf(step));
   // The welcome is not counted as a step; the phone and tablet part alone starts without it.
   const counted = steps[0] === "welcome" ? 0 : 1;
-  const [title, scanLead] = stepTitles[step].map((text) => t(text));
-  // "Scan the code" only while there is a code to scan: otherwise the step says what it is for, and its card why not.
-  const lead = step === "pair" && (pairedId || !remoteReady(remote)) ? t("Verbinde ein Handy oder Tablet im selben WLAN mit diesem PC.") : scanLead;
+  const android = isAndroid(o.remoteDevice);
   const back = previousStep(path, monitors.length, usage, step, o);
   const forward = nextStep(path, monitors.length, usage, step, o);
-  // "Es klappt nicht?" on a step that does not get on: the network while the PC cannot be reached, the pairing and the
-  // cable while no device came.
-  const usbDone = !!remote?.devices.some((d) => d.connected && d.secure);
-  const stuck = step === "network" ? !!remote && !remoteReady(remote) : step === "pair" ? !pairedId : step === "usb" && !usbDone;
   const next = async () => {
     if (advancing) return;
     setAdvancing(true);
     let stay = false;
     try { stay = (await beforeNext.current?.()) === false; } finally { setAdvancing(false); }
-    if (!stay) go(forward);
+    // Past the network check an Android device counts as one for the Wi-Fi too ("Ich nutze nur das Kabel" says otherwise).
+    if (!stay && forward) setOnboarding({ step: forward, ...(step === "network" && android ? { remoteVia: "both" as const } : {}) });
   };
-  // Going on is always possible; the button says when something is left for later.
-  const nextLabel = (step === "pair" || step === "usb") && !pairedId ? t("Später koppeln")
-    : step === "network" && remote && !remoteReady(remote) ? t("Trotzdem weiter") : t("Weiter");
+  // The PC cannot be reached over the Wi-Fi yet. Going on is possible all the same, only quietly: what the step asks for
+  // comes first. For an Android device the cable alone is a way of its own.
+  const unreachable = step === "network" && !!remote && !remoteReady(remote);
+  const actions: SetupAction[] = step === "welcome" ? []
+    : !forward ? [{ label: finishing ? t("Wird eingerichtet …") : o.rerun ? t("Übernehmen") : t("Dashboard starten"), busy: finishing, disabled: finishing, run: () => void finish() }]
+    : [...(unreachable && android ? [{ label: t("Ich nutze nur das Kabel"), quiet: true, run: () => setOnboarding({ step: forward, remoteVia: "usb" }) }] : []),
+      { label: unreachable ? t("Trotzdem weiter") : t("Weiter"), quiet: unreachable, disabled: advancing, run: () => void next() }];
+  /** The app over the cable, from the help of the network check. */
+  const toCable = () => setOnboarding({ remoteDevice: android ? o.remoteDevice : "android", remoteVia: undefined, step: "usb" });
   // The Start dashboard: a template chosen for phone and tablet, else the preset. One choice, made in either step (the
   // later one wins), so the design preview, the connections and the summary show what the end applies.
   const dashboard = (o.devicePreset ? presetById(o.devicePreset) : undefined) ?? preset;
+  const page = (at: Exclude<SetupStep, "usb" | "pair">) => {
+    const [title, lead] = titlesOf(at, at === "network" ? o.remoteDevice : kind).map((text) => t(text));
+    const frame = { step: at, heading, title, lead, back: back ? () => go(back) : null, leaving: finishing, actions };
+    if (at === "display") return <DisplayPage {...frame} monitors={monitors} beforeNext={beforeNext} />;
+    return <SetupPage {...frame}
+      text={at === "welcome" ? <>
+        <LanguageChoice />
+        <WelcomeChoices onQuick={() => { setOnboarding({ path: "quick", preset: undefined, step: stepsFor("quick", monitors.length, usage)[1] }); }}
+          onCustom={() => setOnboarding({ path: "custom", step: stepsFor("custom", monitors.length, usage)[1] })} rerun={!!o.rerun} />
+      </> : at === "summary" && <SummaryNotes usage={usage} tour={path !== "remote"} />}
+      help={unreachable && <TroubleshootButton className="text-button" device={android ? "android" : o.remoteDevice as "iphone" | "ipad" | undefined} via="wlan" onShowUsb={toCable} />}>
+      {at === "welcome" && <WelcomeArt />}
+      {at === "usage" && <UsageStep usage={usage} onChange={(choice) => setOnboarding({ usage: choice })} status={remote} take={pc.take} beforeNext={beforeNext} />}
+      {at === "device" && <DeviceStep kind={o.remoteDevice} onChange={(kind) => setOnboarding({ remoteDevice: kind })} />}
+      {at === "rights" && <RightsStep kind={o.remoteDevice} beforeNext={beforeNext} />}
+      {at === "network" && <NetworkStep status={remote} failed={pc.failed} take={pc.take} beforeNext={beforeNext} kind={kind}
+        device={android ? device ?? appPaired(remote) ?? null : undefined} />}
+      {at === "devicelayout" && <DeviceLayoutStep device={device} preset={preset} caps={caps} onboarding={o} usage={usage}
+        onOrientation={(to) => { if (device) setTurned({ id: device.id, to }); }} onChoose={(id) => setOnboarding({ devicePreset: id })} />}
+      {at === "keepawake" && <KeepAwakeStep device={device} kind={kind} />}
+      {at === "interests" && <InterestStep chosen={chosen} onChange={(list) => setOnboarding({ interests: list, preset: undefined })} />}
+      {at === "preset" && <PresetStep options={options} selected={options.includes(dashboard) ? dashboard : preset} onSelect={(id) => setOnboarding({ preset: id, devicePreset: undefined })} rerun={!!o.rerun} apply={o.apply} onApply={(apply) => setOnboarding({ apply })} />}
+      {at === "design" && <DesignStep preset={dashboard} orientation={!steps.includes("display")} />}
+      {at === "integrations" && <IntegrationStep chosen={chosen} preset={dashboard} />}
+      {at === "summary" && <SummaryStep preset={dashboard} chosen={chosen} path={path} usage={usage} device={device} kind={kind} known={remote?.devices.length ?? 0} steps={steps}
+        onEdit={(target) => setOnboarding({ path: path === "remote" ? "remote" : "custom", step: target })} />}
+    </SetupPage>;
+  };
   return <div ref={frame} className={`setup ${finishing ? "finishing" : ""}`} role="dialog" aria-modal="true" aria-label={t("Einrichtung von EmberDeck")}>
     <div className="setup-frame">
       <header className="setup-head">
@@ -204,43 +276,11 @@ export function Setup({ onFinish, onCancelRerun }: {
         <span className="setup-step-count">{step === "welcome" ? `Version ${version || app?.version || ""}` : t("Schritt {index} von {v}", { index: index + counted, v: steps.length - 1 + counted })}</span>
         <button className="setup-skip" onClick={skip}>{o.rerun ? t("Abbrechen") : t("Später einrichten")}</button>
       </header>
-      <section className={`setup-body step-${step}`} key={step}>
-        <div className="setup-text">
-          <h1 ref={heading} tabIndex={-1}>{title}</h1>
-          <p>{lead}</p>
-          {step === "welcome" && <LanguageChoice />}
-          {step === "welcome" && <WelcomeChoices onQuick={() => { setOnboarding({ path: "quick", preset: undefined, step: stepsFor("quick", monitors.length, usage)[1] }); }}
-            onCustom={() => setOnboarding({ path: "custom", step: stepsFor("custom", monitors.length, usage)[1] })} rerun={!!o.rerun} />}
-        </div>
-        <div className="setup-content">
-          {step === "welcome" && <WelcomeArt />}
-          {step === "usage" && <UsageStep usage={usage} onChange={(choice) => setOnboarding({ usage: choice })} status={remote} onStatus={setRemote} beforeNext={beforeNext} />}
-          {step === "display" && <DisplayStep monitors={monitors} beforeNext={beforeNext} />}
-          {step === "device" && <DeviceStep kind={o.remoteDevice} onChange={(kind) => setOnboarding({ remoteDevice: kind })} />}
-          {step === "rights" && <RightsStep beforeNext={beforeNext} />}
-          {step === "connect" && <ConnectStep via={setupVia(o)} onChange={(via) => setOnboarding({ remoteVia: via })} />}
-          {step === "network" && <NetworkStep status={remote} onStatus={setRemote} beforeNext={beforeNext} />}
-          {step === "pair" && <PairStep status={remote} onStatus={setRemote} pairedId={pairedId} onPaired={setPairedId} onNetwork={() => go("network")} beforeNext={beforeNext} />}
-          {step === "usb" && <UsbStep status={remote} onStatus={setRemote} pairedId={pairedId} onPaired={setPairedId} />}
-          {stuck && <TroubleshootButton device={o.remoteDevice} via={step === "usb" ? "usb" : "wlan"}
-            onShowUsb={step === "usb" ? undefined : () => setOnboarding({ remoteDevice: "android", remoteVia: "usb", step: "usb" })} />}
-          {step === "devicelayout" && <DeviceLayoutStep device={device} preset={preset} caps={caps} onboarding={o} usage={usage} onChoose={(id) => setOnboarding({ devicePreset: id })} />}
-          {step === "keepawake" && <KeepAwakeStep device={device} kind={o.remoteDevice} />}
-          {step === "interests" && <InterestStep chosen={chosen} onChange={(list) => setOnboarding({ interests: list, preset: undefined })} />}
-          {step === "preset" && <PresetStep options={options} selected={options.includes(dashboard) ? dashboard : preset} onSelect={(id) => setOnboarding({ preset: id, devicePreset: undefined })} rerun={!!o.rerun} apply={o.apply} onApply={(apply) => setOnboarding({ apply })} />}
-          {step === "design" && <DesignStep preset={dashboard} orientation={!steps.includes("display")} />}
-          {step === "integrations" && <IntegrationStep chosen={chosen} preset={dashboard} />}
-          {step === "summary" && <SummaryStep preset={dashboard} chosen={chosen} path={path} usage={usage} device={device} known={remote?.devices.length ?? 0} steps={steps}
-            onEdit={(target) => setOnboarding({ path: path === "remote" ? "remote" : "custom", step: target })} />}
-        </div>
-      </section>
-      {step !== "welcome" && <footer className="setup-actions">
-        {back && <button className="setup-back" onClick={() => go(back)} disabled={finishing}><ChevronLeft size={22} />{t("Zurück")}</button>}
-        {forward
-          ? <button className="setup-next primary-button" onClick={() => void next()} disabled={advancing}>{nextLabel}</button>
-          : <button className="setup-next primary-button" onClick={() => void finish()} disabled={finishing}>
-            {finishing ? <><LoaderCircle className="spin" size={20} />{t("Wird eingerichtet …")}</> : o.rerun ? t("Übernehmen") : t("Dashboard starten")}</button>}
-      </footer>}
+      {step === "usb" || step === "pair"
+        ? <PairPage step={step} heading={heading} remote={pc} usage={usage} kind={o.remoteDevice} pairedId={pairedId} onPaired={setPairedId}
+          onKind={(kind) => setOnboarding({ remoteDevice: kind, ...(isAndroid(kind) ? { remoteVia: undefined, step: "usb" } : { step: "pair" }) })}
+          back={back ? () => go(back) : null} forward={() => go(forward)} onNetwork={() => go("network")} />
+        : page(step)}
     </div>
   </div>;
 }
@@ -256,13 +296,22 @@ function WelcomeChoices({ onQuick, onCustom, rerun }: { onQuick: () => void; onC
   </div>;
 }
 
-/** First choice of the setup: the interface language (preselected from the installer or the Windows language). */
+/** First choice of the setup: the interface language (preselected from the installer or the Windows language). The one name a
+ *  new dashboard holds in the language it was made in, its shortcut "Anzeige", changes with it; a name of one's own stays. */
 function LanguageChoice() {
   const { update } = useDeckActions();
   const profile = useProfile();
+  const choose = (language: Language) => {
+    const before = t("Anzeige");
+    setLanguage(language);
+    const now = t("Anzeige");
+    update((p) => {
+      p.settings.language = language;
+      for (const s of p.shortcuts) if (s.type === "system" && s.target === "display" && s.label === before) s.label = now;
+    });
+  };
   return <div className="setup-language">
-    <Segmented label="Sprache · Language" value={profile.settings.language ?? "de"} options={languages.map((l) => [l.id, l.name] as const)}
-      onChange={(language) => update((p) => { p.settings.language = language; })} />
+    <Segmented label="Sprache · Language" value={profile.settings.language ?? "de"} options={languages.map((l) => [l.id, l.name] as const)} onChange={choose} />
   </div>;
 }
 
@@ -279,8 +328,12 @@ function WelcomeArt() {
   </div>;
 }
 
-/** The marked screen is applied with "Weiter" (full screen there, or a window on the main screen with the option on). */
-function DisplayStep({ monitors, beforeNext }: { monitors: MonitorInfo[]; beforeNext: RefObject<(() => Promise<void | false>) | null> }) {
+/** The marked screen is applied with "Weiter" (full screen there, or a window on the main screen with the option on). What the
+ *  mark means stands below the question, and the way out of a touch that lands elsewhere where every page has its help: so
+ *  the screens and the two choices keep the room beside them, also in a low window. */
+function DisplayPage({ monitors, beforeNext, ...page }: Omit<ComponentProps<typeof SetupPage>, "text" | "help" | "children"> & {
+  monitors: MonitorInfo[]; beforeNext: RefObject<(() => Promise<void | false>) | null>;
+}) {
   const { update, run, toast } = useDeckActions();
   const profile = useProfile();
   const { app } = useDeckStatus();
@@ -309,27 +362,32 @@ function DisplayStep({ monitors, beforeNext }: { monitors: MonitorInfo[]; before
     };
     return () => { beforeNext.current = null; };
   });
-  return <div className="display-step">
-    <div className="monitor-map" role="radiogroup" aria-label={t("Bildschirm für EmberDeck")} style={{ aspectRatio: `${bounds.w} / ${bounds.h}` }} onKeyDown={screens.onKeyDown}>
-      {monitors.map((m, index) => <button key={m.id} role="radio" aria-checked={selected === m.id} tabIndex={screens.tabIndex(index)} className={selected === m.id ? "active" : ""}
-        aria-label={`${monitorName(m)}, ${m.width} × ${m.height}${m.primary ? t(", Hauptbildschirm") : ""}`}
-        style={{ left: `${((m.x - bounds.x) / bounds.w) * 100}%`, top: `${((m.y - bounds.y) / bounds.h) * 100}%`, width: `${(m.width / bounds.w) * 100}%`, height: `${(m.height / bounds.h) * 100}%` }}
-        onClick={() => setSelected(m.id)}>
-        <strong>{monitorName(m)}</strong>
-        <small>{m.width} × {m.height}{m.scale && m.scale !== 1 ? ` · ${Math.round(m.scale * 100)} %` : ""}{m.portrait ? t(" · Hochformat") : ""}</small>
-        {m.id === recommended?.id && <em>{t("Empfohlen")}</em>}
-        {m.deviceName === snapshot.dashboardDeviceName && <em className="here">{t("EmberDeck ist hier")}</em>}
-      </button>)}
+  const assign = <button className="link-button" onClick={() => void run("system.open", { name: "touch" })}>{t("Touch dem Bildschirm zuordnen")}</button>;
+  return <SetupPage {...page}
+    text={<>
+      {moves && <p className="setup-note" role="status"><Monitor size={18} aria-hidden="true" />{t("Mit „Weiter“ wechselt EmberDeck auf den markierten Bildschirm und füllt ihn aus.")}</p>}
+      {monitors.find((m) => m.id === selected)?.portrait && <p className="setup-note">{t("Hochformat erkannt: Die Start-Seiten bekommen eine eigene Anordnung für hohe Bildschirme.")}</p>}
+      {touch === "elsewhere" && <p className="setup-note" role="status"><Hand size={18} aria-hidden="true" />{t("Windows ordnet den Touch einem anderen Bildschirm zu. Antippen landet dann dort.")}{" "}{assign}</p>}
+    </>}
+    help={touch === "unknown" && <p className="setup-note"><Hand size={18} aria-hidden="true" />{t("Reagiert das Panel beim Antippen an der falschen Stelle?")}{" "}{assign}</p>}>
+    <div className="display-step">
+      <div className="monitor-map" role="radiogroup" aria-label={t("Bildschirm für EmberDeck")} style={{ aspectRatio: `${bounds.w} / ${bounds.h}` }} onKeyDown={screens.onKeyDown}>
+        {monitors.map((m, index) => <button key={m.id} role="radio" aria-checked={selected === m.id} tabIndex={screens.tabIndex(index)} className={selected === m.id ? "active" : ""}
+          aria-label={`${monitorName(m)}, ${m.width} × ${m.height}${m.primary ? t(", Hauptbildschirm") : ""}`}
+          style={{ left: `${((m.x - bounds.x) / bounds.w) * 100}%`, top: `${((m.y - bounds.y) / bounds.h) * 100}%`, width: `${(m.width / bounds.w) * 100}%`, height: `${(m.height / bounds.h) * 100}%` }}
+          onClick={() => setSelected(m.id)}>
+          <strong>{monitorName(m)}</strong>
+          <small>{m.width} × {m.height}{m.scale && m.scale !== 1 ? ` · ${percent(m.scale * 100, 0)}` : ""}{m.portrait ? t(" · Hochformat") : ""}</small>
+          {m.id === recommended?.id && <em>{t("Empfohlen")}</em>}
+          {m.deviceName === snapshot.dashboardDeviceName && <em className="here">{t("EmberDeck ist hier")}</em>}
+        </button>)}
+      </div>
+      <div className="display-choices">
+        <Toggle label={t("Als Fenster nutzen")} detail={t("EmberDeck läuft dann als normales Fenster auf dem Hauptbildschirm.")} checked={windowed} onChange={setWindowed} />
+        <OrientationChoice />
+      </div>
     </div>
-    {moves && <p className="setup-note one-line" role="status"><Monitor size={18} />{t("Mit „Weiter“ wechselt EmberDeck auf den markierten Bildschirm und füllt ihn aus.")}</p>}
-    <Toggle label={t("Als Fenster nutzen")} detail={t("EmberDeck läuft dann als normales Fenster auf dem Hauptbildschirm.")} checked={windowed} onChange={setWindowed} />
-    <OrientationChoice />
-    {monitors.find((m) => m.id === selected)?.portrait && <p className="setup-note">{t("Hochformat erkannt: Die Start-Seiten bekommen eine eigene Anordnung für hohe Bildschirme.")}</p>}
-    {touch === "elsewhere" && <p className="setup-note" role="status"><Hand size={18} />{t("Der Touch ist laut Windows einem anderen Bildschirm zugeordnet: Antippen auf diesem Panel landet dann dort.")}{" "}
-      <button className="link-button" onClick={() => void run("system.open", { name: "touch" })}>{t("Touch dem Bildschirm zuordnen")}</button></p>}
-    {touch === "unknown" && <p className="setup-note"><Hand size={18} />{t("Reagiert das Panel beim Antippen an der falschen Stelle?")}{" "}
-      <button className="link-button" onClick={() => void run("system.open", { name: "touch" })}>{t("Touch dem Bildschirm zuordnen")}</button></p>}
-  </div>;
+  </SetupPage>;
 }
 
 function InterestStep({ chosen, onChange }: { chosen: Interest[]; onChange: (list: Interest[]) => void }) {
@@ -387,14 +445,16 @@ function DesignStep({ preset, orientation }: { preset: DashboardPreset; orientat
   const pages = usePresetPages(preset, caps);
   const density = densities.find((x) => x.gap === s.gap && x.radius === s.radius)?.id;
   // One Tab stop for the themes, arrow keys choose (radioGroup.ts).
-  const themes = useRadioGroup(themePacks.map((pack) => pack.id), d.pack.id);
+  const packs = availablePacks();
+  const themes = useRadioGroup(packs.map((pack) => pack.id), d.pack.id);
   return <div className="design-step">
     <div className="design-controls">
+      <DesignChoice />
       {orientation && <OrientationChoice />}
       <div className="theme-chips" role="radiogroup" aria-label="Theme" onKeyDown={themes.onKeyDown}>
-        {themePacks.map((pack, index) => <button key={pack.id} role="radio" aria-checked={d.pack.id === pack.id} tabIndex={themes.tabIndex(index)} className={d.pack.id === pack.id ? "active" : ""}
-          onClick={() => update((p) => applyStyle(p.settings, pack.id, d.pack.id === pack.id ? d.scheme : pack.scheme))}>
-          <span className="theme-thumb"><BackgroundArt id={pack.scene} scheme={d.pack.id === pack.id ? d.scheme : pack.scheme} /></span>{pack.name}
+        {packs.map((pack, index) => <button key={pack.id} role="radio" data-season={pack.season ? "" : undefined} aria-checked={d.pack.id === pack.id} tabIndex={themes.tabIndex(index)} className={d.pack.id === pack.id ? "active" : ""}
+          onClick={() => update((p) => applyStyle(p.settings, pack.id, d.scheme))}>
+          <span className="theme-thumb"><BackgroundArt id={pack.scene} scheme={d.scheme} /></span>{pack.name}
         </button>)}
       </div>
       <Segmented label={t("Helligkeit")} value={d.scheme} options={[["light", t("Hell")], ["dark", t("Dunkel")]] as const} onChange={(scheme) => update((p) => applyScheme(p.settings, scheme))} />
@@ -423,7 +483,7 @@ function Segmented<T extends string>({ label, value, options, onChange }: { labe
   const radios = useRadioGroup(options.map(([id]) => id), value);
   return <div className="setup-seg" role="radiogroup" aria-label={label} onKeyDown={radios.onKeyDown}>
     <span>{label}</span>
-    <div>{options.map(([id, name], index) => <button key={id} role="radio" aria-checked={value === id} tabIndex={radios.tabIndex(index)} className={value === id ? "active" : ""} onClick={() => onChange(id)}>{name}</button>)}</div>
+    <div className="even-row" style={evenRow(options.map(([, name]) => name))}>{options.map(([id, name], index) => <button key={id} role="radio" aria-checked={value === id} tabIndex={radios.tabIndex(index)} className={value === id ? "active" : ""} onClick={() => onChange(id)}>{name}</button>)}</div>
   </div>;
 }
 
@@ -546,10 +606,13 @@ function DiscordCard() {
   </div>;
 }
 
-function SummaryStep({ preset, chosen, path, usage, device, known, steps, onEdit }: {
+/** An answer of several parts goes on to the next line between them, never inside one ("Android phone ·", "USB cable and Wi-Fi"). */
+const inParts = (answer: string) => answer.split(/(?<=[·,]) /).map((part, i) => <Fragment key={i}>{i > 0 && " "}<span>{part}</span></Fragment>);
+
+function SummaryStep({ preset, chosen, path, usage, device, kind, known, steps, onEdit }: {
   preset: DashboardPreset; chosen: Interest[]; path: SetupPath; usage: Usage;
-  /** The device paired in this run; `known`: how many the PC has paired in all. */
-  device: RemoteDeviceInfo | null; known: number; steps: SetupStep[]; onEdit: (step: SetupStep) => void;
+  /** The device paired in this run; `kind`: what it is, or what was chosen; `known`: how many the PC has paired in all. */
+  device: RemoteDeviceInfo | null; kind: SetupDeviceKind | undefined; known: number; steps: SetupStep[]; onEdit: (step: SetupStep) => void;
 }) {
   const { run, update } = useDeckActions();
   const profile = useProfile();
@@ -564,32 +627,42 @@ function SummaryStep({ preset, chosen, path, usage, device, known, steps, onEdit
   const unchanged = o?.rerun && !o.apply && !o.devicePreset;
   // The phone and tablet part alone (update card) lists only its own steps.
   const remoteOnly = path === "remote";
+  const likes = chosen.map((i) => interestLabels[i].name);
   const rows: [SetupStep, string, string][] = ([
     ["usage", t("Nutzung"), t(usageLabels[usage][0])],
     ...(steps.includes("display") ? [["display", t("Bildschirm"), monitor ? `${monitorName(monitor)} · ${monitor.width} × ${monitor.height}${s.fullscreen ? "" : t(" · als Fenster")}` : t("Noch nicht gewählt")] as [SetupStep, string, string]] : []),
-    // The kind chosen in the setup and how it connects ("Gerätetyp"), then the device paired by QR code or by cable.
-    ...(steps.includes("device") ? [["device", t("Gerätetyp"), o?.remoteDevice ? `${t(deviceKindLabels[o.remoteDevice][1])} · ${t(viaSummary[setupVia(o)])}` : t("Nicht gewählt")] as [SetupStep, string, string]] : []),
+    // The kind of device and how it connects ("Gerätetyp"), then the device paired by QR code or by cable.
+    ...(steps.includes("device") ? [["device", t("Gerätetyp"), kind ? `${kindName(kind)} · ${t(viaSummary[setupVia(o ?? {})])}` : t("Nicht gewählt")] as [SetupStep, string, string]] : []),
     ...(usage !== "panel" ? [[steps.includes("pair") ? "pair" : "usb", t("Gerät"), device ? device.name : known ? t("Kein neues Gerät gekoppelt") : t("Noch kein Gerät gekoppelt")] as [SetupStep, string, string]] : []),
-    ["interests", t("Interessen"), chosen.length ? chosen.map((i) => interestLabels[i].name).join(", ") : path === "quick" ? t("Schnelleinrichtung") : t("Keine Auswahl")],
+    ["interests", t("Interessen"), likes.length > 3 ? t("{names} und {n} weitere", { names: likes.slice(0, 2).join(", "), n: likes.length - 2 })
+      : likes.join(", ") || (path === "quick" ? t("Schnelleinrichtung") : t("Keine Auswahl"))],
     [usage === "devices" || remoteOnly ? "devicelayout" : "preset", "Dashboard", unchanged ? t("Unverändert") : `${preset.name} · ${preset.pages.length === 1 ? t("1 Seite") : t("{length} Seiten", { length: preset.pages.length })}${o?.apply === "add" && !o.devicePreset ? t(" · als neue Seiten") : ""}`],
     ["design", "Design", `${d.pack.name} · ${d.scheme === "light" ? t("hell") : t("dunkel")}${s.reducedMotion ? t(" · ohne Animationen") : ""}`],
     ["integrations", t("Verbindungen"), [s.weather.enabled ? t("Wetter: {name}", { name: t(s.weather.name) }) : "", snapshot.haStatus === "Verbunden" ? "Home Assistant" : ""].filter(Boolean).join(", ") || t("Keine, später möglich")],
   ] as [SetupStep, string, string][]).filter(([target]) => !remoteOnly || steps.includes(target));
   return <div className="summary-step">
-    <dl>{rows.map(([target, name, value]) => <div key={target}>
-      <dt>{name}</dt><dd>{value}</dd>
-      <button className="link-button" onClick={() => onEdit(target)}>{t("Ändern")}</button>
-    </div>)}</dl>
-    {autostart !== null && <Toggle label={usage === "devices" ? t("Mit Windows starten (unsichtbar im Infobereich)") : t("Mit Windows starten")} checked={autostart}
-      detail={usage === "panel" ? t("Startet nur, wenn der gewählte Bildschirm angeschlossen ist.")
-        : usage === "devices" ? t("Handy und Tablet erreichen den PC dann gleich nach dem Anmelden, ohne dass ein Fenster aufgeht.")
-        : t("Auf dem gewählten Bildschirm; ohne ihn unsichtbar im Infobereich, damit Handy und Tablet den PC erreichen.")}
-      onChange={async (enabled) => { if (await run("autostart.set", { enabled })) setAutostart(enabled); }} />}
-    {usage !== "panel" && <p className="setup-note"><MonitorSmartphone size={18} />{t("EmberDeck läuft im Infobereich. Einstellungen und Vorschau findest du über das Symbol unten rechts.")}</p>}
-    <Toggle label={t("Ansicht automatisch wechseln")} checked={s.autoMode}
-      detail={t("Wechselt von selbst zu Gaming, wenn ein Spiel läuft, zu Medien bei Musik, zu Development bei laufenden KI-Aufgaben, zu Discord im Sprachkanal und nach längerer Pause zu Standby. Aus: Die Ansicht wechselt nur, wenn du sie auswählst. Später unter Einstellungen → Automatische Modi.")}
-      onChange={(autoMode) => update((p) => { p.settings.autoMode = autoMode; })} />
-    <UpdateModeChoice />
-    {!remoteOnly && <p className="setup-note"><Sparkles size={18} />{t("Danach bietet EmberDeck eine kurze Tour an (1–2 Minuten, jederzeit abbrechbar).")}</p>}
+    {/* The whole answer is the button that leads back to its step. */}
+    <ul className="summary-answers">{rows.map(([target, name, value]) => <li key={target}>
+      <button onClick={() => onEdit(target)}><small>{name}</small>{" "}<strong>{inParts(value)}</strong>{" "}<span className="sr-only">{t("Ändern")}</span><Pencil size={18} aria-hidden="true" /></button>
+    </li>)}</ul>
+    <div className="summary-choices">
+      <div>
+        {autostart !== null && <Toggle label={usage === "devices" ? t("Mit Windows starten (unsichtbar im Infobereich)") : t("Mit Windows starten")} checked={autostart}
+          detail={usage === "panel" ? t("Startet nur, wenn der gewählte Bildschirm angeschlossen ist.")
+            : usage === "devices" ? t("Handy und Tablet erreichen den PC dann gleich nach dem Anmelden, ohne dass ein Fenster aufgeht.")
+            : t("Auf dem gewählten Bildschirm, ohne ihn unsichtbar im Infobereich.")}
+          onChange={async (enabled) => { if (await run("autostart.set", { enabled })) setAutostart(enabled); }} />}
+        <Toggle label={t("Ansicht automatisch wechseln")} checked={s.autoMode}
+          detail={t("Wechselt von selbst, etwa zu Gaming, wenn ein Spiel läuft.")}
+          onChange={(autoMode) => update((p) => { p.settings.autoMode = autoMode; })} />
+      </div>
+      <div><UpdateModeChoice detail={(mode) => (mode === "auto" ? t("EmberDeck aktualisiert sich nach einem kurzen Hinweis von selbst, nie während eines Spiels.")
+        : t("EmberDeck erinnert dich an neue Versionen. Installiert wird erst, wenn du es sagst."))} /></div>
+    </div>
   </div>;
 }
+/** What to know once the dashboard is there. */
+const SummaryNotes = ({ usage, tour }: { usage: Usage; tour: boolean }) => <>
+  {usage !== "panel" && <p className="setup-note"><MonitorSmartphone size={18} aria-hidden="true" />{t("EmberDeck läuft im Infobereich. Das Symbol unten rechts öffnet es jederzeit.")}</p>}
+  {tour && <p className="setup-note setup-aside"><Sparkles size={18} aria-hidden="true" />{t("Danach bietet EmberDeck eine kurze Tour an (1–2 Minuten, jederzeit abbrechbar).")}</p>}
+</>;

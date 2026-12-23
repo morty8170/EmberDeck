@@ -15,6 +15,7 @@ import { SleepFade, SleepFadeSetting, SleepTimerPanel } from "./SleepTimer";
 import { emptySnapshot } from "./snapshotStore";
 import { fakeDeck } from "./test/fakeDeck";
 import { allByRole, cleanup, click, getByRole, key, nameOf, queryByRole, render, type as typeInto, blur } from "./test/dom";
+import { labelsMissingInName } from "./test/labelInName";
 import { asRole } from "./test/roles";
 import type { HostRole } from "./transport";
 import type { Snapshot, Widget } from "./types";
@@ -48,7 +49,8 @@ async function show(role: HostRole = "panel", rights: Partial<LinkState> = {}) {
   </RemoteLinkContext.Provider>);
 }
 const runs = (prefix: string) => fakeDeck.actions.run.mock.calls.filter(([method]) => method.startsWith(prefix) && method !== "timer.read").map(([method, args]) => [method, args]);
-const ownButton = () => allByRole("button").find((b) => nameOf(b) === "Eigene Zeit" && b.classList.contains("own-time-button"))!;
+/** "Eigene Zeit": on the panel the cell of the preset grid (small cards show a round one instead), on a device its one button. */
+const ownButton = () => allByRole("button").find((b) => nameOf(b) === "Eigene Zeit" && (b.classList.contains("own-time-button") || b.closest(".timer-direct")))!;
 /** "Alarm beenden" while the alarm repeats: the large button and the round one of small cards (CSS shows one of them). */
 const endButton = () => allByRole("button").find((b) => nameOf(b) === "Alarm beenden")!;
 const field = (name: string) => getByRole("textbox", name) as HTMLInputElement;
@@ -144,8 +146,9 @@ describe("the kitchen timer's own length", () => {
     await show();
     takeTimers(timerAnswer({ recent: [90, 130, 45] }));
     await click(ownButton());
-    const buttons = allByRole("button").filter((b) => nameOf(b).endsWith("starten") && nameOf(b) !== "Starten");
-    expect(buttons.map(nameOf)).toEqual(["1 Min 30 s starten", "2 Min 10 s starten", "45 s starten"]);
+    const buttons = allByRole("button", dialog()!).filter((b) => nameOf(b).endsWith(" starten"));
+    expect(buttons.map(nameOf)).toEqual(["1:30, 1 Min 30 s starten", "2:10, 2 Min 10 s starten", "0:45, 45 s starten"]);
+    expect(labelsMissingInName(dialog()!)).toEqual([]);
     await click(buttons[1]);
     expect(runs("timer.")).toEqual([["timer.set", { id: kitchen.id, seconds: 130 }], ["timer.start", { id: kitchen.id, dnd: false, dndOn: false }]]);
   });
@@ -177,10 +180,10 @@ describe("the repeating alarm", () => {
     // A short status inside the ring; the action is a button of its own (not a clipped sentence in the ring).
     expect(document.querySelector(".timer-face small")?.textContent).toBe("Abgelaufen");
     expect(document.querySelector(".timer-ringing-action .timer-end")?.textContent).toBe("Alarm beenden");
-    expect(queryByRole("button", "Start")).toBeNull();
+    expect(queryByRole("button", "Timer starten")).toBeNull();
     await click(endButton());
     expect(runs("timer.")).toEqual([["timer.dismiss", { id: kitchen.id }]]);
-    expect(queryByRole("button", "Start")).not.toBeNull();
+    expect(queryByRole("button", "Timer starten")).not.toBeNull();
   });
 
   it("rings again and again on a phone until it is ended, and ends it for the PC too", async () => {
@@ -236,7 +239,7 @@ describe("the music sleep timer's own length", () => {
     expect(fakeDeck.actions.run).toHaveBeenCalledWith("sleep.start", { mode: "time", minutes: 75, fade: 60 });
     expect(JSON.parse(localStorage.getItem("emberdeck-sleep-recent")!)).toEqual([4500]);
     await click(getByRole("button", "Eigene Zeit"));
-    expect(queryByRole("button", "1 Std 15 Min starten")).not.toBeNull();
+    expect(queryByRole("button", "1:15:00, 1 Std 15 Min starten")).not.toBeNull();
   });
 
   it("offers the fade-out on the card: one minute by default, Aus / 1 / 3 / 5 Min, used by every start", async () => {

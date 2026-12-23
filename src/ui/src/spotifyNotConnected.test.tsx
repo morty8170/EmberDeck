@@ -17,8 +17,9 @@ vi.mock("./bridge", async (original) => ({
 }));
 vi.mock("./DeckContext", async (original) => ({ ...(await original<object>()), ...(await import("./test/fakeDeck")).fakeDeckHooks }));
 
-import { SpotifyLibrary } from "./Spotify";
-import { OnlineServices, type Integrations } from "./Integrations";
+import { isSpotifySource, setSpotifyStatus, SpotifyConnectHint, SpotifyLibrary } from "./Spotify";
+import type { Integrations } from "./Integrations";
+import { OnlineServices } from "./OnlineServices";
 import { fakeDeck } from "./test/fakeDeck";
 import { cleanup, click, getByRole, render, settle as settleOnce } from "./test/dom";
 import { act } from "react";
@@ -96,6 +97,15 @@ describe("Spotify settings explain what to fix", () => {
 });
 
 describe("Spotify library without an account", () => {
+  it("recognises the player by app name and removes a stale connected status after the host reports disconnect", async () => {
+    expect(isSpotifySource({ source: "opaque-handle", appName: "Spotify" })).toBe(true);
+    setSpotifyStatus({ connected: true, redirectUri: REDIRECT, signingIn: false });
+    await render(<><SpotifyConnectHint /><SpotifyLibrary onClose={() => undefined} /></>);
+    await settle();
+    expect(document.querySelector(".sp-connect-hint")).toBeTruthy();
+    expect(document.querySelector(".info-box.warn")?.textContent).toBe("Spotify ist nicht verbunden.");
+  });
+
   it("names the reason in the tabs instead of an empty list", async () => {
     await render(<SpotifyLibrary onClose={() => undefined} />);
     await settle();

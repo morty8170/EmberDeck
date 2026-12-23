@@ -1,7 +1,7 @@
 // Skipped what's-new tours (onboarding/newsTour.ts): what the card of a version offers, what Hilfe & Info lists and how
 // the marker `toursOffered` is migrated. The 0.34 tour does not exist yet: the tests add an invented one (and remove it).
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { compareVersions, earlierTours, maxNewsSteps, newsOffer, offeredTours, quietVersions, tours, tourTitles, withAllToursOffered, withToursOffered } from "./newsTour";
+import { compareVersions, designQuestionDue, earlierTours, maxNewsSteps, newsOffer, offeredTours, quietVersions, tours, tourTitles, withAllToursOffered, withToursOffered } from "./newsTour";
 import { releases } from "./whatsNew";
 import { validOnboarding } from "./validate";
 import { defaultProfile, loadSavedProfile, profileSchema } from "../profile";
@@ -84,7 +84,7 @@ describe("news card: skipped tours", () => {
 
   it("without a recorded version the newest tour of the current minor version counts, as before", () => {
     expect(newsOffer(undefined, "0.34.0").chapter!.steps).toEqual(tours["0.34.0"]);
-    expect(newsOffer({ setup: "done" }, "0.35.0")).toEqual({ chapter: null, offered: [], earlier: false });
+    expect(newsOffer({ setup: "done" }, "0.32.0")).toEqual({ chapter: null, offered: [], earlier: false });
   });
 
   it("a tour already offered (marker) is not offered again, also when seenVersion is older", () => {
@@ -100,6 +100,22 @@ describe("news card: skipped tours", () => {
     const near = newsOffer(seen("0.25.2"), "0.26.1");
     expect(near.offered).toEqual(["0.26.0", "0.26.1"]);
     expect(near.chapter!.steps).toEqual(tours["0.26.0"]);
+  });
+});
+
+describe("the question about the design, Classic or Glass", () => {
+  const due = (onboarding: Onboarding | undefined, current: string, interfaceDesign?: "classic" | "glass") => designQuestionDue({ onboarding, interfaceDesign }, current);
+  it("comes once with the update that brought both designs, also over skipped versions and to later ones", () => {
+    for (const from of ["0.34.0", "0.33.1", "0.26.0"]) for (const to of ["0.35.0", "0.35.1", "0.36.0", "1.0.0"]) expect(due(seen(from), to), `${from} -> ${to}`).toBe(true);
+    // Profiles from before the setup and the version marker existed.
+    expect(due(undefined, "0.35.0")).toBe(true);
+  });
+  it("never comes before it, to someone who chose, a second time, or to a new installation of 0.35", () => {
+    expect(due(seen("0.33.1"), "0.34.0")).toBe(false);
+    expect(due(seen("0.34.0"), "")).toBe(false);
+    for (const design of ["classic", "glass"] as const) expect(due(seen("0.34.0"), "0.35.0", design)).toBe(false);
+    expect(due(seen("0.35.0"), "0.35.0")).toBe(false);
+    expect(due(seen("0.35.0"), "0.36.0")).toBe(false);
   });
 });
 
@@ -172,7 +188,7 @@ describe("migration 9: the marker for existing profiles", () => {
     return loadSavedProfile(profile).settings.onboarding;
   };
 
-  it("runs at schema 9", () => { expect(profileSchema).toBe(9); });
+  it("runs at schema 9", () => { expect(profileSchema).toBeGreaterThanOrEqual(9); });
   it("counts every tour up to the seen version as offered", () => {
     const o = migrate(seen("0.30.0"))!;
     expect(o.toursOffered).toContain("0.30.0");

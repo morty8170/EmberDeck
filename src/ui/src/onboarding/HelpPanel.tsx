@@ -20,10 +20,16 @@ import { useReleaseNotes } from "./releaseNotes";
 import type { Release } from "./whatsNew";
 import { UpdatesSection } from "./Updates";
 import { UsageSection } from "../usage/UsageSection";
+import { evenRow } from "../evenRow";
 import { language, locale, t } from "../i18n";
 import { summaryText } from "../security";
 import { useFpsPermit } from "../FpsPermit";
 import { ConfirmDialog } from "../ConfirmDialog";
+// The tours' English (their steps and short names), for the tours started here.
+import "../locales/en-tours34";
+import "../locales/en-whatsnew34";
+import "../locales/en-whatsnew35";
+import "../locales/en-tour35";
 
 type State = "ok" | "off" | "warn";
 const icons = { ok: CheckCircle2, off: CircleDashed, warn: AlertTriangle };
@@ -61,8 +67,10 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour, on
   const [feedback, setFeedback] = useState(false);
   const chapters = chaptersFor(profile, snapshot, { usage });
   const done = new Set(profile.settings.onboarding?.tour?.done ?? []);
-  const pending = chapters.filter((c) => !done.has(c.id));
-  const resume = profile.settings.onboarding?.tour?.resume;
+  const paused = profile.settings.onboarding?.tour?.resume?.chapter;
+  // What "Tour fortsetzen" goes on with: the chapter it was paused in (also one seen before and started again) and those not
+  // seen yet. Nothing begun, or nothing left here: the tour starts from the beginning.
+  const left = paused || done.size ? chapters.filter((c) => c.id === paused || !done.has(c.id)).map((c) => c.id) : [];
   // What's-new tours of earlier versions not offered yet (onboarding/newsTour.ts); one that was started leaves the list.
   const earlier = onEarlierTour ? earlierTours(profile.settings.onboarding, version) : [];
 
@@ -72,7 +80,8 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour, on
     const saved = await run("profiles.create", { name: t("Vor dem Zurücksetzen {value}", { value: new Date().toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) }), profile, auto: true });
     if (!saved) return;
     const next = change(structuredClone(profile));
-    replace(next);
+    // Refused: nothing was reset, and a toast has said why.
+    if (!replace(next)) return;
     // A preset with half cells of the coarse raster switches to the fine one (applyPreset): say so.
     const finer = profile.settings.columns === 6 && next.settings.columns === 12;
     toast(t("Zurückgesetzt. Der vorige Stand liegt unter Seiten & Profile.") + (finer ? " " + t("Das Raster steht jetzt auf 12 Spalten, weil die Vorlage halbe Spalten des groben Rasters nutzt.") : ""));
@@ -107,12 +116,14 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour, on
       summaryText(snapshot.security)[0] + (snapshot.security ? "." : ""), "security"],
     [t("Netzwerk"), network.connected === false ? "warn" : "ok", network.connected === false ? t("Keine Verbindung. Lokale Funktionen laufen weiter.") : network.name ? t("Verbunden ({name}).", { name: network.name }) : t("Verbunden.")],
   ];
+  const start = left.length ? t("Tour fortsetzen") : t("Tour starten");
+  const news = onNewsTour && hasNewsTour(version) ? t("Neuheiten-Tour ({version})", { version }) : "";
   return <>
     <h3>{t("Erste Schritte")}</h3>
-    <div className="help-actions">
-      <button className="primary-button" onClick={() => onStartTour(resume ? pending.map((c) => c.id) : undefined)}><Play size={18} />{resume || (done.size && pending.length) ? t("Tour fortsetzen") : t("Tour starten")}</button>
+    <div className="help-actions even-row" style={evenRow([start, t("Einrichtung erneut starten"), ...(news ? [news] : [])])}>
+      <button className="primary-button" onClick={() => onStartTour(left.length ? left : undefined)}><Play size={18} />{start}</button>
       <button className="secondary-button" onClick={onRerunSetup}><Wand2 size={18} />{t("Einrichtung erneut starten")}</button>
-      {onNewsTour && hasNewsTour(version) && <button className="secondary-button" onClick={onNewsTour}><Sparkles size={18} />{t("Neuheiten-Tour ({version})", { version })}</button>}
+      {news && <button className="secondary-button" onClick={onNewsTour}><Sparkles size={18} />{news}</button>}
     </div>
     <p className="muted">{t("Einzelne Bereiche erklären lassen:")}</p>
     <div className="help-chapters">
@@ -136,7 +147,7 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour, on
     <p className="muted">{snapshot.discord?.community
       ? t("Du bist schon auf dem EmberDeck-Server bei Discord. Dort stellst du Fragen, teilst Ideen, meldest Fehler und erfährst von neuen Versionen.")
       : t("Fragen, Ideen oder ein Fehler? Auf dem EmberDeck-Server bei Discord kannst du direkt mitreden, und neue Versionen werden dort angekündigt.")}</p>
-    <div className="help-actions">
+    <div className="help-actions even-row" style={evenRow([t("Discord-Server öffnen"), t("Fehler melden oder Funktion wünschen")])}>
       <button className="secondary-button" onClick={() => void run("system.open", { name: "community" })}><DiscordLogo size={18} />{t("Discord-Server öffnen")}</button>
       <button className="secondary-button" onClick={() => setFeedback(true)}><MessageSquarePlus size={18} />{t("Fehler melden oder Funktion wünschen")}</button>
     </div>
@@ -144,6 +155,7 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour, on
     <WhatsNew version={version} />
     <div className="section-divider" />
     <UpdatesSection />
+    <div className="section-divider" />
     <UsageSection />
     <div className="section-divider" />
     <h3>{t("Verbindungen prüfen")}</h3>
@@ -162,7 +174,7 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour, on
     <div className="section-divider" />
     <h3>{t("Zurücksetzen")}</h3>
     <p className="muted">{t("Vorher wird dein aktueller Stand automatisch als Profil gesichert (Seiten & Profile).")}</p>
-    <div className="danger-zone">
+    <div className="danger-zone even-row" style={evenRow([t("Design zurücksetzen"), t("Start-Dashboard zurücksetzen"), t("Alles zurücksetzen und neu einrichten")])}>
       <button className="secondary-button" onClick={() => setAsking("design")}><RotateCcw size={18} />{t("Design zurücksetzen")}</button>
       <button className="secondary-button" onClick={() => setAsking("layout")}><RotateCcw size={18} />{t("Start-Dashboard zurücksetzen")}</button>
       <button className="secondary-button" onClick={() => setAsking("all")}><RotateCcw size={18} />{t("Alles zurücksetzen und neu einrichten")}</button>
@@ -185,7 +197,7 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour, on
     <h3>{t("Über EmberDeck")}</h3>
     {/* Installation, sensors and the host's values: Problem melden → Systemübersicht. */}
     <p className="muted">{t("Version")}{" "}{version || t("Browser-Vorschau")}</p>
-    <div className="help-actions">
+    <div className="help-actions even-row" style={evenRow([t("Datenordner öffnen"), t("Lizenzen und Programmordner"), ...(app?.touch ? [t("Touch dem Bildschirm zuordnen")] : [])])}>
       <button className="secondary-button" onClick={() => void run("system.open", { name: "data" })}><FolderOpen size={18} />{t("Datenordner öffnen")}</button>
       <button className="secondary-button" onClick={() => void run("system.open", { name: "app" })}><FolderOpen size={18} />{t("Lizenzen und Programmordner")}</button>
       {app?.touch && <button className="secondary-button" onClick={() => void run("system.open", { name: "touch" })}>{t("Touch dem Bildschirm zuordnen")}</button>}

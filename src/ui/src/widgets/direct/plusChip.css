@@ -1,3 +1,22 @@
 /* "+N" of the direct controls (PlusChip.tsx): a round, calm button, at least a finger's size, in the flow of its list. */
 .plus-chip { display: inline-grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0 10px; border-radius: 999px;
   background: var(--line); color: var(--text, inherit); font-weight: 650; font-size: calc(14px * var(--font-scale)); }
+/* A headerless card with just a count still identifies the list it opens. */
+.plus-chip:has(.plus-context) {display:inline-flex;align-items:center;justify-content:center;gap:6px;max-width:100%;padding-inline:6px}
+.plus-context {display:grid;place-items:center;color:var(--accent)}
+.plus-context svg {width:17px;height:17px}
+
+/* The plus for a new entry (AddChip): a circle in the accent colour, never grey like "+N". Its button is a finger's size,
+   larger than the circle: it reaches over the gap before it and into the card's margin. */
+.add-chip { position: relative; z-index: 1; flex: none; display: grid; place-items: center; width: 34px; height: 44px; color: var(--accent); --focus-ring: transparent;
+  &::before { content: ""; position: absolute; inset: 0 -10px 0 -5px; }
+  & > i { display: grid; place-items: center; width: var(--plus, 34px); height: var(--plus, 34px); border-radius: 50%; background: color-mix(in srgb, var(--accent) 19%, transparent); }
+  & svg { width: 60%; height: 60%; stroke-width: 2.4; }
+  &:focus-visible > i { outline: 2px solid var(--control-focus, var(--accent)); outline-offset: 2px; }
+}
+/* In the corner of a card whose only entry fills it (positioned by the card, like that entry's button). */
+.add-chip[data-corner] { --plus: 28px; position: absolute; top: 0; right: 0; width: 44px; &::before { inset: 0; } }
+/* The number jumps once: something came that the card does not show. */
+[data-pop] { display: inline-block; color: var(--accent); }
+@media (prefers-reduced-motion: no-preference) { .app:not(.reduce-motion) [data-pop] { animation: plus-pop 520ms cubic-bezier(.3, 1.6, .5, 1); } }
+@keyframes plus-pop { 40% { scale: 1.45; } }

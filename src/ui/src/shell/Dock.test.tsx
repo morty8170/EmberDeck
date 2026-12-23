@@ -57,6 +57,30 @@ describe("Dock: menu bar", () => {
 });
 
 describe("Dock: layout editor", () => {
+  it("says at the left what is edited and that it is saved, and says it when saving fails", async () => {
+    await render(<Dock {...props({ editing: true, editTitle: "PC-Layout anpassen" })} />);
+    await act(async () => fakeDeck.setSaving("Gespeichert"));
+    const title = getByRole("navigation", "Hauptaktionen").querySelector(".edit-title")!;
+    expect(title.querySelector("strong")!.textContent).toBe("PC-Layout anpassen");
+    expect(title.querySelector(".save-status")!.textContent).toBe("Gespeichert");
+    await act(async () => fakeDeck.setSaving("Nicht gespeichert"));
+    expect(title.querySelector(".save-status.error")!.textContent).toBe("Nicht gespeichert");
+    cleanup();
+    await render(<Dock {...props({ editing: true })} />);
+    expect(document.querySelector(".edit-title strong")!.textContent).toBe("Layout anpassen");
+    cleanup();
+    await render(<Dock {...props()} />);
+    expect(document.querySelector(".edit-title")).toBeNull();
+  });
+
+  it("names every button in words, the one that deletes with what it deletes", async () => {
+    await render(<Dock {...props({ editing: true, pageCount: 2 })} />);
+    const buttons = [...getByRole("navigation", "Hauptaktionen").querySelectorAll("button")];
+    expect(buttons.map((button) => button.querySelector("span")!.textContent)).toEqual(["Rückgängig", "Wiederholen", "Verwerfen", "Widget", "Seite", "Seite löschen", "Fertig"]);
+    // Undo, redo and discard may lose their names first (dockFit.ts).
+    expect(buttons.map((button) => button.classList.contains("edit-minor"))).toEqual([true, true, true, false, false, false, false]);
+  });
+
   it("offers undo and redo only when there is something to undo or redo", async () => {
     await render(<Dock {...props({ editing: true })} />);
     expect((getByRole("button", "Rückgängig") as HTMLButtonElement).disabled).toBe(true);

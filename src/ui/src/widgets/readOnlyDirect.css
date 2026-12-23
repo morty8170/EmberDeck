@@ -1,48 +1,12 @@
-/* Direct controls of the read-only cards (ReadOnlyDirect.tsx, lane L9i1): tiles that are buttons, "+N", and the details in
-   the sheet. Calm surfaces, no glass (DESIGN_SYSTEM.md); lengths follow --font-scale; the tile size is INFO_TILE in
-   ReadOnlyDirect.tsx (66 × 64 at scale 1, gap 6). The tile list clips (never a scroll box): what does not fit is "+N". A value
-   is sized to its tile (--chars: its width in digits), so it is never cut; only a long name ends with "…" (its whole
-   text is in the button's name and the sheet's title). */
-.info-direct-root, .info-cards { display: flex; flex-direction: column; flex: 1 1 auto; gap: 6px; min-width: 0; min-height: 0; height: 100%; }
-/* A failure or old data above the tiles: whole, it wraps (the tiles take what is left); as a button (the way to the
-   failure's help) a finger's size. */
-.info-note { flex: 0 0 auto; color: #f0b45c; font-size: calc(12px * var(--font-scale)); line-height: 1.3; overflow-wrap: anywhere; }
-button.info-note { display: flex; align-items: center; min-height: 44px; padding: 2px 8px; border-radius: 10px; text-align: left;
-  background: color-mix(in srgb, #f0b45c 12%, transparent); }
-.info-tiles { display: grid; flex: 1 1 auto; gap: 6px; min-height: 0; margin: 0; padding: 0; overflow: hidden; list-style: none; align-content: start;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(66px * var(--font-scale))), 1fr)); grid-auto-rows: calc(64px * var(--font-scale)); }
-.info-tiles > li { display: grid; min-width: 0; }
-.info-tiles .plus-chip { width: 100%; height: 100%; border-radius: 14px; }
-/* One place only: the last tile and "+N" share it (PlusChip.tsx). */
-.info-tiles > .info-tiles-last { grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
-.info-tiles-last > .plus-chip { width: auto; height: auto; align-self: center; }
-.info-tile { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; min-height: 44px; padding: 6px 8px;
-  border-radius: 14px; background: color-mix(in srgb, currentColor 7%, transparent); color: inherit; text-align: left; container-type: inline-size; }
-.info-tile:active { background: var(--line); }
-.info-tile-label { display: flex; align-items: center; gap: 5px; min-width: 0; color: var(--muted); font-size: calc(12px * var(--font-scale)); line-height: 1.2; }
-.info-tile-label > svg { flex: 0 0 auto; }
-.info-tile-label > span, .info-tile > strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.info-tile > strong { font-size: min(calc(19px * var(--font-scale)), calc(100cqi / var(--chars, 4) / .64)); font-weight: 650; line-height: 1.15;
-  font-variant-numeric: tabular-nums; }
-.info-tile > strong small, .info-big small { margin-left: 3px; color: var(--muted); font-size: .62em; font-weight: 500; }
+/* The read-only cards on a phone or tablet (ReadOnlyDirect.tsx, lane L9i1): the details in their sheets. The cells of drives
+   and batteries are widgets/direct/levelCells.css. */
+.info-direct-root { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; min-height: 0; height: 100%; }
 .info-bar { display: block; flex: 0 0 auto; height: 4px; overflow: hidden; border-radius: 2px; background: color-mix(in srgb, currentColor 12%, transparent); }
 .info-bar.large { height: 10px; border-radius: 5px; }
 .info-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
-.info-tile.warning > strong, .info-tile.warning .info-tile-label { color: #f0b45c; }
-.info-tile.critical > strong, .info-tile.critical .info-tile-label { color: #ef6a5e; }
-.info-tile.warning .info-bar i { background: #f0b45c; }
-.info-tile.critical .info-bar i { background: #ef6a5e; }
-/* A state the value must not hide: a word with a symbol in the bar's place (ReadOnlyDirect.tsx TileState), sized to the tile
-   like the value; an old or missing value is drawn fainter, its word is not. */
-.info-tile-state { display: flex; align-items: center; gap: 3px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-  font-size: min(calc(10.5px * var(--font-scale)), calc(100cqi / var(--chars, 8) / .56)); font-weight: 600; line-height: 1.2; }
-.info-tile-state > svg { flex: 0 0 auto; }
-.info-tile.warning .info-tile-state { color: #f0b45c; }
-.info-tile.critical .info-tile-state { color: #ef6a5e; }
-.info-tile:is(.offline, .unavailable, .stale) > strong, .info-tile:is(.offline, .unavailable, .stale) .info-tile-label { opacity: .6; }
 
 /* The sheet: one value large with its history and facts, or every value one below the other. */
-.info-note-full { margin: 0 0 10px; color: #f0b45c; font-size: calc(13px * var(--font-scale)); }
+.info-note-full { margin: 0 0 10px; color: #f0b45c; font-size: max(12px, calc(13px * var(--font-scale))); }
 .info-section { display: grid; gap: 10px; padding: 2px 0 14px; }
 .info-section + .info-section { padding-top: 12px; border-top: 1px solid var(--line); }
 .info-section h3 { margin: 0; font-size: calc(15px * var(--font-scale)); font-weight: 600; overflow-wrap: anywhere; }
@@ -51,10 +15,10 @@ button.info-note { display: flex; align-items: center; min-height: 44px; padding
 .info-graph { display: grid; gap: 4px; margin: 0; }
 .info-graph-plot { position: relative; height: calc(140px * var(--font-scale)); color: var(--accent); }
 .info-graph-plot svg { display: block; width: 100%; height: 100%; }
-.info-graph-max, .info-graph-min { position: absolute; left: 4px; color: var(--muted); font-size: calc(11px * var(--font-scale)); }
+.info-graph-max, .info-graph-min { position: absolute; left: 4px; color: var(--muted); font-size: max(12px, calc(11px * var(--font-scale))); }
 .info-graph-max { top: 2px; }
 .info-graph-min { bottom: 2px; }
-.info-graph figcaption, .info-graph-empty, .info-source { margin: 0; font-size: calc(12px * var(--font-scale)); }
+.info-graph figcaption, .info-graph-empty, .info-source { margin: 0; font-size: max(12px, calc(12px * var(--font-scale))); }
 .info-facts { display: grid; gap: 6px; margin: 0; font-size: calc(14px * var(--font-scale)); }
 .info-facts > div { display: flex; justify-content: space-between; gap: 14px; }
 .info-facts dt { color: var(--muted); }
@@ -62,10 +26,10 @@ button.info-note { display: flex; align-items: center; min-height: 44px; padding
 .info-plain { display: grid; gap: 6px; margin: 0; padding-left: 18px; }
 .info-hours { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; grid-template-columns: repeat(auto-fill, minmax(calc(62px * var(--font-scale)), 1fr)); }
 .info-hour { display: grid; justify-items: center; gap: 2px; padding: 8px 4px; border-radius: 12px; background: color-mix(in srgb, currentColor 7%, transparent);
-  font-size: calc(12px * var(--font-scale)); }
+  font-size: max(12px, calc(12px * var(--font-scale))); }
 .info-hour strong { font-size: calc(17px * var(--font-scale)); }
 .info-days { display: grid; margin: 0; padding: 0; list-style: none; }
 .info-day { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; padding: 9px 2px; border-bottom: 1px solid var(--line);
   font-size: calc(14px * var(--font-scale)); }
-.info-day-sky { display: flex; grid-column: 1; align-items: center; gap: 6px; color: var(--muted); font-size: calc(12px * var(--font-scale)); }
+.info-day-sky { display: flex; grid-column: 1; align-items: center; gap: 6px; color: var(--muted); font-size: max(12px, calc(12px * var(--font-scale))); }
 .info-day > strong { grid-row: 1 / span 2; grid-column: 2; font-variant-numeric: tabular-nums; }

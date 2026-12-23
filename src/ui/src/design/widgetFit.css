@@ -1,0 +1,283 @@
+/* fixed-colors */
+:root[data-ultra] .app .standby-page .standby-info .standby-line {
+  white-space:normal;line-height:1.28;flex-shrink:0;
+  & > span {min-width:0;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+}
+/* At portrait panel sizes the third row of presets consumes the spare line.
+   Keep the fade options and the full set of times, dropping only the repeated title. */
+@container deck-widget (width < 380px) and (260px <= height < 331px) {
+  :root[data-ultra] .app:not([data-role=device]) .widget .sleep-panel.compact .sleep-intro {display:none}
+}
+
+/* The container is the physical card, also in the scaled phone preview. */
+:root[data-ultra] .app .grid-stack .widget {
+  /* Batteries. The component names the view for its box (SystemWidgets.tsx): "one" large reading, a "list" with bars,
+     "lines" with the names, or a "grid" of symbols and values. The charge is the main thing; what cannot be read steps
+     back to a quiet row or a question mark. */
+  .r2-batteries {
+    container:batteries / size;position:relative;
+    & .battery-list {gap:0;justify-content:safe center;scrollbar-width:thin;scroll-snap-type:y proximity;overscroll-behavior:contain}
+    & .battery-row {flex:1 0 44px;max-height:clamp(44px,24cqh,92px);min-height:0;gap:clamp(6px,2.4cqw,18px);padding:0;border-bottom:1px solid var(--u-edge);scroll-snap-align:start}
+    & .battery-row:last-of-type {border-bottom:0}
+    &[data-notes=row] .battery-row {flex-shrink:1;min-height:38px}
+    & .battery-device-icon {background:none;border:none;width:clamp(20px,8cqw,54px);height:auto;color:var(--muted)}
+    & .battery-device-icon svg {width:clamp(18px,7cqw,42px);height:auto}
+    & .band-low .battery-device-icon {color:inherit}
+    & .battery-text strong {font-size:max(13px,calc(clamp(14px,min(5.5cqw,7cqh),23px) * var(--card-text)));font-weight:600;line-height:1.2}
+    /* The second line only where its row has the height for it: the row's share of the list less the name, the bar and the gaps. */
+    & .battery-text small {
+      font-size:max(12px,min(calc(clamp(12px,min(4cqw,4cqh),18px) * var(--card-text)),max(15px,4.6cqh)));line-height:1.2;
+      max-height:max(0px,round(down,calc(min(clamp(44px,24cqh,92px),(100cqh - var(--foot,0px)) / var(--devices,1)) - 1.2 * max(13px,calc(clamp(14px,min(5.5cqw,7cqh),23px) * var(--card-text))) - clamp(4px,1.6cqh,9px) - 7px),1lh))
+    }
+    &[data-notes=row] {--foot:44px}
+    & .battery-value {gap:2px;font-variant-numeric:tabular-nums}
+    & .battery-value strong {font-size:max(13px,calc(clamp(17px,min(8cqw,9cqh),32px) * var(--card-text)));font-weight:630;line-height:1.1}
+    & .battery-value small {margin-left:-2px;font-size:max(12px,calc(clamp(12px,min(4.4cqw,5cqh),18px) * var(--card-text)))}
+    & .battery-value svg:not(.lucide-battery-charging) {display:none}
+    & .battery-bar {background:var(--u-edge);height:clamp(4px,1.6cqh,9px)}
+    & .battery-help-link {align-self:stretch;justify-content:center;min-height:44px;color:var(--muted);font-weight:500;font-size:max(12px,calc(clamp(12px,3.4cqw,16px) * var(--card-text)));line-height:1.2;text-align:left}
+    /* A column of its own beside the values: the target is 44 px wide, its symbol sits at the edge. */
+    & .battery-help-icon {position:absolute;inset:0 0 0 auto;width:44px;min-height:44px;padding:0 0 0 24px;display:grid;place-items:center;background:none;border:0;color:var(--muted)}
+    &[data-notes=icon] .battery-list {padding-inline-end:34px}
+    &[data-view=lines] .battery-row {flex:1 1 22px;border:0;max-height:34px}
+    &[data-view=lines] .battery-text > :not(strong), &[data-view=grid] .battery-text {display:none}
+    &[data-view=lines] .battery-device-icon svg {width:18px}
+    &[data-view=lines] .battery-value > * {line-height:1}
+    &[data-view=lines] .battery-list {overflow:hidden}
+    /* A scroll bar would take the width of the second column. */
+    &[data-view=grid] .battery-list {display:grid;scrollbar-width:none;grid-template-columns:repeat(auto-fit,minmax(calc(clamp(44px,28cqw,66px) * var(--card-text)),1fr));gap:3px;align-content:safe center}
+    &[data-view=grid] .battery-row {min-height:24px;justify-content:center;gap:clamp(2px,1.6cqw,6px);border:0}
+    &[data-view=grid] .battery-device-icon {width:auto}
+    &[data-view=grid] .battery-device-icon svg {width:clamp(14px,9cqw,20px)}
+    &[data-view=grid] .battery-value strong {font-size:max(13px,calc(clamp(15px,9cqw,20px) * var(--card-text)))}
+    &[data-view=grid] .battery-value svg {display:none}
+    &[data-view=grid] .charging .battery-device-icon {color:var(--accent)}
+    &[data-notes=cell] .battery-help-icon {position:relative;inset:auto;width:100%;height:27px;min-height:0;padding:0;&::after {content:"";position:absolute;inset:-17px 0 0}}
+    &[data-view=one] .battery-row {max-height:none;gap:clamp(8px,3cqw,20px);border:0}
+    &[data-view=one] .battery-value strong {font-size:max(13px,calc(clamp(24px,min(13cqw,34cqh),64px) * var(--card-text)));line-height:1.04}
+    &[data-view=one] .battery-value small {font-size:max(12px,calc(clamp(13px,min(6cqw,15cqh),28px) * var(--card-text)))}
+    &[data-view=one] .battery-text strong {font-size:max(13px,calc(clamp(14px,min(5.4cqw,14cqh),26px) * var(--card-text)))}
+    &[data-view=one] .battery-device-icon {width:auto}
+    &[data-view=one] .battery-device-icon svg {width:clamp(22px,min(10cqw,28cqh),58px)}
+  }
+  /* The lowest grid with a question mark in it: three rows without scrolling. */
+  @container batteries (height < 80px) {
+    .r2-batteries[data-notes=cell] {
+      & .battery-list {gap:2px}
+      & .battery-row {min-height:22px}
+      & .battery-help-icon {height:22px;&::after {inset:-22px 0 0}}
+    }
+  }
+  @container batteries (width < 330px) or (height < 165px) {
+    .r2-batteries .battery-text small {display:none}
+  }
+  @container batteries (width >= 330px) {
+    .r2-batteries[data-view=lines] .battery-text {flex-direction:row;align-items:center;gap:12px;& > strong {flex:0 0 42%}}
+    .r2-batteries[data-view=lines] .battery-text > .battery-bar {display:block;flex:1}
+  }
+  @container batteries (width < 240px) {
+    .r2-batteries .battery-value svg.lucide-battery-charging {display:none}
+    .r2-batteries .charging .battery-device-icon {color:var(--accent)}
+  }
+  /* Several on a narrow card: each name has a line of its own, below it the symbol, the bar and the charge. */
+  @container batteries (width < 200px) {
+    .r2-batteries[data-view=list] {
+      & .battery-row {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-content:center;gap:2px 8px}
+      & .battery-text {display:contents;& > strong {grid-area:1/1/2/4}}
+      & .battery-device-icon {grid-area:2/1}
+      & .battery-bar {grid-area:2/2}
+      & .battery-value {grid-area:2/3}
+    }
+  }
+  /* One device on a narrow card: symbol and charge side by side, its name below. */
+  @container batteries (width < 240px) {
+    .r2-batteries[data-view=one] .battery-row {display:grid;grid-template-columns:auto auto;grid-template-rows:auto auto;place-content:center;gap:2px 10px}
+    .r2-batteries[data-view=one] .battery-text {grid-area:2/1/3/3;text-align:center}
+    .r2-batteries[data-view=one] .battery-value {grid-area:1/2}
+    .r2-batteries[data-view=one] .battery-value strong {font-size:max(13px,calc(clamp(24px,min(18cqw,34cqh),52px) * var(--card-text)))}
+    .r2-batteries[data-view=one][data-notes=icon] .battery-list {padding-inline:32px}
+    .r2-batteries[data-view=one] .battery-bar {display:none}
+  }
+  @container deck-widget (height < 121px) {
+    :is([data-widget-kind=batteries],[data-widget-kind=powerplan],[data-widget-kind=storage],[data-widget-kind=agents]) > & {
+      .widget-title-bar {display:none}
+      .widget-body {padding:4px 8px}
+    }
+    .powerplan-widget .plan-current {min-height:44px;gap:6px;padding:4px 8px}
+  }
+  @container deck-widget (width < 150px) {
+    [data-widget-kind=batteries] > & .widget-body {padding-inline:8px}
+  }
+  /* The strip of a single row: all chips stand on it, also with large letters. */
+  .battery-chips {gap:6px}
+  .battery-chip {padding-inline:9px}
+  .battery-chip strong {font-size:max(13px,min(calc(16px * var(--font-scale)),max(16px,33cqh)))}
+  /* Place free space and the letter on the same line. Hints wrap below the drive list. */
+  .storage-widget.compact:not(.lines) .drive-head {
+    gap:5px;line-height:1.15;
+    & > * {font-size:max(13px,calc(clamp(13px,min(4.2cqw,7.6cqh),20px) * var(--card-text)))}
+  }
+  .storage-widget .drive-row.line {line-height:1.25;& > * {font-size:max(13px,calc(clamp(13px,4.6cqw,17px) * var(--card-text)))}}
+  .storage-widget.pair .drive-list {gap:4px;justify-content:space-evenly}
+  .storage-widget.pair .drive-row {gap:3px}
+  .storage-widget.pair .drive-bar {height:clamp(5px,4cqh,9px)}
+  .storage-widget .storage-note,.storage-widget.compact .storage-more {font-size:max(12px,calc(clamp(12px,3.25cqw,16px) * var(--card-text)));line-height:1.28}
+  .storage-widget .storage-note {max-height:3.85em;overflow:auto}
+  /* Rows with details: each drive gets the same share of the list, and the line under its bar shows as many whole lines as
+     that share has left (none, one or two), so every drive stays in view without scrolling. */
+  .storage-widget:not(.compact) .drive-list {
+    container:drives / size;gap:10px;overflow-x:hidden
+  }
+  .storage-widget:not(.compact) .drive-row {
+    /* --drive-text: smaller letters where they make room for that line (SystemWidgets.tsx). */
+    --drive-head:calc(1.25 * max(13px,min(var(--drive-text,99px),clamp(14px,4.6cqw,22px) * var(--card-text))));
+    gap:4px;
+    /* On the narrowest cards the free space takes a line of its own. */
+    & .drive-head {line-height:var(--drive-head);flex-wrap:wrap;gap:0 8px;& > * {font-size:max(13px,min(var(--drive-text,99px),clamp(14px,4.6cqw,22px) * var(--card-text)))}}
+    & .drive-bar {flex:none}
+    & .drive-meta {
+      gap:0 10px;overflow:hidden;line-height:1.3;font-size:max(12px,min(.86 * var(--drive-text,99px),clamp(12px,3.8cqw,17px) * var(--card-text)));
+      max-height:round(down,calc((100cqh - (var(--drives,1) - 1) * 10px) / var(--drives,1) - var(--drive-head) - 18px),1lh);
+      & > span {white-space:nowrap}
+      & > .warm {order:-1}
+    }
+  }
+  @container deck-widget (height >= 310px) {
+    .storage-widget .storage-note {max-height:none;overflow:visible}
+  }
+  .plan-list {flex:1;grid-template-columns:repeat(auto-fit,minmax(min(100%,calc(130px * var(--card-text))),1fr));grid-auto-rows:minmax(48px,1fr);align-content:stretch}
+  .plan-list button {min-height:44px;gap:6px;padding:5px 9px;line-height:1.16}
+  /* On the PC's card as well: it measures its buttons' letters and their gaps there (widgets/PowerPlanPanel.tsx). */
+  .plan-list, .plan-fit {gap:clamp(5px,2cqh,10px)}
+  .plan-list button, .plan-fit {font-size:max(13px,calc(clamp(14px,min(3.2cqw,9cqh),18px) * var(--card-text)))}
+  .plan-list button svg {flex:none}
+  /* Clipped for the ellipsis: room below keeps the lower parts of letters (g, p, y). */
+  .plan-list button span {overflow-wrap:anywhere;padding-bottom:.14em;margin-bottom:-.14em}
+  /* Preserve the clock's proportions in short, wide cards. */
+  @container deck-widget (min-aspect-ratio:3/1) {
+    .clock-content[data-clock-length]:has(p):not(:has(.clock-zone)) {gap:1.5cqh;padding-block:2cqh;--digital-height:65cqh}
+    .clock-content[data-clock-length] p {font-variant-numeric:tabular-nums}
+  }
+  .agenda .calendar-time {font-variant-numeric:tabular-nums;flex:none}
+  .agenda .calendar-title {min-width:0}
+  .agenda .calendar-title strong {overflow-wrap:anywhere}
+  .notes-widget .note-read {overflow-wrap:anywhere;scrollbar-gutter:stable;line-height:1.35}
+  .notes-widget .note-view {line-height:1.4;gap:clamp(2px,1.3cqh,8px)}
+  .checklist-widget .check-items {scroll-snap-type:y proximity;overscroll-behavior:contain}
+  .checklist-widget .check-item {scroll-snap-align:start;gap:clamp(6px,2cqw,14px);padding-inline:4px;min-height:44px}
+  .checklist-widget .check-text {line-height:1.26}
+  @container deck-widget (width < 255px) {
+    .checklist-widget .check-item {gap:5px;padding-inline:1px;font-size:max(13px,calc(14px * var(--card-text)))}
+    .notes-widget .note-small-title {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+    .photo-frame.empty .photo-picker {width:100%;display:grid;grid-template-columns:1fr;gap:5px}
+    .photo-frame.empty .photo-picker button {min-height:44px}
+  }
+  .photo-frame.show .photo-info {max-width:100%;min-width:0;& > * {max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}}
+  .timer-face strong {font-variant-numeric:tabular-nums}
+  .timer-widget .timer-actions {align-items:center}
+  .timer-widget .timer-actions button {aspect-ratio:1;flex:none}
+  .timer-presets button {font-variant-numeric:tabular-nums;white-space:nowrap}
+  .net-view .net-rate strong {font-variant-numeric:tabular-nums;line-height:1.08}
+  .net-view .net-rate-label {gap:4px;align-items:center;flex-wrap:wrap}
+  .net-view .net-loss {margin-left:auto;white-space:nowrap}
+}
+:root[data-ultra] .app .widget {
+  /* Usage limits: a small table, one row per agent. A window is named once above its column, so every ring takes the room
+     of its cell and both agents line up. The table is a size container: what is left below the title. */
+  & .limits-widget {
+    container:limits / size;grid-auto-flow:row;grid-template-rows:auto;grid-auto-rows:minmax(0,1fr);gap:0;overflow:hidden;
+    --limits-rows:2;--limits-below:0px;
+    --limits-name:max(13px,calc(clamp(13px,min(4.8cqw,13cqh),20px) * var(--card-text)));--limits-label:max(12px,calc(clamp(12px,min(4.4cqw,12cqh),17px) * var(--card-text)));
+    --limits-small:max(12px,calc(clamp(12px,3.4cqw,16px) * var(--card-text)));
+    --limits-first:calc(3.6 * var(--limits-name));--limits-head:calc(1.3 * var(--limits-label));
+  }
+  & .limits-widget.single {--limits-rows:1}
+  & .limits-widget.limits-note {--limits-first:max(calc(62px * var(--card-text)),calc(3.6 * var(--limits-name)))}
+  & .limits-widget:not(.named) {grid-template-rows:none;--limits-head:0px;--limits-below:calc(1.3 * var(--limits-label))}
+  & .limits-widget .limits-columns {display:grid;grid-template-columns:var(--limits-first) repeat(var(--limit-columns),minmax(0,1fr));column-gap:6px;
+    font-size:var(--limits-label);line-height:1.3;color:var(--muted);font-weight:600;text-align:center;white-space:nowrap}
+  & .limits-columns::before {content:""}
+  & .limits-widget .limits-agent {display:grid;grid-template-columns:var(--limits-first) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto auto minmax(0,1fr);
+    gap:0 6px;align-items:center;padding:0;border:0;border-radius:0;background:none}
+  & .limits-agent h4 {grid-area:1/1/-1/1;width:auto;min-width:0;font-size:var(--limits-name);line-height:1.2;text-align:left}
+  & .limits-agent:is(.noted,.stale) h4 {grid-row:1;align-self:end}
+  & .limits-agent .limits-age {display:block;position:static;grid-area:2/1;font-size:max(12px,calc(12px * var(--card-text)))}
+  & .limits-agent .limits-plan {display:none;&::before {content:"· "}}
+  & .limits-gauges {display:grid;align-items:center;min-height:0;grid-area:1/2/-1/2;height:100%;gap:6px;grid-template-columns:repeat(var(--limit-columns),minmax(0,1fr));justify-content:stretch}
+  /* An agent without data says why in the place of its rings; the longer reason only with room for it. */
+  & .limits-agent > .limits-none {grid-area:1/2/-1/2;margin:0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center;color:var(--muted);
+    & strong {font-size:var(--limits-label);font-weight:600;line-height:1.2;overflow-wrap:anywhere}
+    & small {display:none;font-size:var(--limits-small);line-height:1.25}}
+  @container limits (width >= 300px) and (height >= 150px) {
+    & .limits-agent > .limits-none small {display:block}
+  }
+  & .limits-gauges > .limit-gauge {grid-column:var(--limit-column,1 / -1);flex-direction:column;align-items:center;justify-content:center;gap:2px;
+    --ring:min(calc((100cqh - var(--limits-head)) / var(--limits-rows) - 6px - var(--limits-below)),calc((100cqw - var(--limits-first)) / var(--limit-columns) - 10px),148px)}
+  & .limits-gauges .limit-ring strong {font-size:clamp(12px,calc(var(--ring) * .28 * var(--card-text)),calc(var(--ring) * .32))}
+  & .limits-gauges .limit-ring strong small {font-size:max(12px,.5em)}
+  & .limits-gauges .limit-text {align-items:center;text-align:center}
+  & .limits-gauges .limit-text > span {font-size:var(--limits-label);line-height:1.25}
+  & .limits-gauges .limit-text small {display:none;font-size:var(--limits-small);line-height:1.25;white-space:nowrap}
+  & .limits-widget.named .limit-text > span {display:none}
+  /* The switched-off refresh stands under the agent's name and leads to its switch; the whole first cell is its tap area. */
+  & .limits-agent .limits-auto-note {display:block;grid-area:3/1;min-height:0;padding:0;margin:0;white-space:normal;text-align:left;font-size:max(12px,calc(12px * var(--card-text)));line-height:1.15;
+    &::after {content:"";position:absolute;inset:auto auto 0 0;width:var(--limits-first);height:max(44px,100%)}}
+  & .limits-note-long {display:none}
+  /* Reset times below the rings, with more room also the warning. */
+  @container limits (height >= 230px) {
+    & .limits-widget .limits-agent {--limits-below:calc(1.3 * var(--limits-small))}
+    & .limits-widget .limits-agent ~ .limits-agent {border-top:1px solid var(--u-edge)}
+    & .limits-gauges .limit-text small:not(.limit-forecast) {display:inline-flex}
+  }
+  @container limits (height >= 120px) {
+    & .limits-widget.single .limits-agent {--limits-below:calc(1.3 * var(--limits-small))}
+    & .limits-widget.single .limits-gauges .limit-text small:not(.limit-forecast) {display:inline-flex}
+  }
+  @container limits (height >= 340px) {
+    & .limits-widget .limits-agent {--limits-below:calc(3.8 * var(--limits-small))}
+    & .limits-gauges .limit-text small.limit-forecast {display:block;white-space:normal;max-height:2.5em;overflow:hidden}
+  }
+  /* A wide, flat card has the names and reset times beside the rings. The names above the columns keep their row, without
+     a height: gone, the first agent would take that row, as tall as it likes, and the second would lose its lower edge. */
+  @container limits (width >= 430px) and (112px <= height < 300px) {
+    & .limits-widget .limits-columns {height:0;overflow:hidden;visibility:hidden}
+    & .limits-widget .limits-agent {--limits-head:0px;--limits-below:0px}
+    & .limits-widget .limits-gauges > .limit-gauge {flex-direction:row;justify-content:start;gap:clamp(8px,2.4cqw,16px);
+      --ring:min(calc(100cqh / var(--limits-rows) - 6px),calc((100cqw - var(--limits-first)) / var(--limit-columns) - 100px * var(--card-text)),132px)}
+    & .limits-widget .limits-gauges .limit-text {align-items:start;text-align:left}
+    & .limits-widget .limits-gauges .limit-text > span {display:block}
+    & .limits-widget .limits-gauges .limit-text small:not(.limit-forecast) {display:inline-flex}
+  }
+  @container limits (width >= 620px) {
+    & .limits-widget.limits-note .limits-agent, & .limits-widget.limits-note .limits-columns {--limits-first:200px}
+    & .limits-note-long, & .limits-agent .limits-plan {display:inline}
+    & .limits-note-short {display:none}
+  }
+  /* The plan stands below the name: in one line with it, it would run into the first ring. */
+  @container limits (width >= 620px) and (height >= 112px) {
+    & .limits-agent .limits-plan {display:block;font-size:max(12px,.66em);font-weight:500;line-height:1.25;color:var(--muted);overflow:hidden;text-overflow:ellipsis;&::before {content:none}}
+  }
+  /* A narrow column has room for "Fri 18:53", but not for the symbol before it as well. */
+  @container limits (width < 200px) {
+    & .limits-gauges .limit-text small svg {display:none}
+  }
+  /* Too low for a ring with its number inside: the numbers alone. */
+  @container limits (height < 112px) {
+    & .limits-widget:not(.single) {
+      & .limit-ring {width:auto;height:auto}
+      & .limit-ring svg, & .limits-age {display:none}
+      & .limit-ring strong {position:static;font-size:max(13px,calc(clamp(15px,16cqh,20px) * var(--card-text)))}
+      & .limits-agent h4 {grid-area:1/1/-1/1;align-self:center}
+      & .limits-agent .limits-auto-note {display:none}
+      & .limits-agent.noted .limits-none {display:none}
+      & .limits-agent.blank .limits-auto-note {display:block;grid-area:1/2/-1/2;align-self:center;text-align:center;white-space:nowrap;&::after {inset:auto 0 0 0;width:auto}}
+    }
+  }
+  @container limits (height < 66px) {
+    & .limits-widget.single {
+      & .limit-ring {width:auto;height:auto}
+      & .limit-ring svg, & .limits-age, & .limits-auto-note {display:none}
+      & .limit-ring strong {position:static;font-size:max(13px,calc(18px * var(--card-text)))}
+    }
+  }
+}

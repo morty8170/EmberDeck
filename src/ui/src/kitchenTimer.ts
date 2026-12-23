@@ -70,8 +70,9 @@ export function takeTimers(answer: unknown, whole = false) {
 }
 /** The timers known right now (the panel keeps a copy of them, timerAlarm.ts). */
 export const knownTimers = () => timers;
-/** Now on the PC's clock. */
+/** Now on the PC's clock; a moment of the PC's clock on this device's own. */
 export const hostNow = () => Date.now() + offset;
+export const hereAt = (at: number) => at - offset;
 /** For tests: nothing known. */
 export function forgetTimers() { timers = {}; offset = 0; changed(); }
 

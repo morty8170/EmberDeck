@@ -33,8 +33,10 @@ export interface Drive {
   /** "nvme" | "ssd" | "hdd" | "usb" | "network" | "unknown" */
   media: string; model?: string | null; bus?: string | null; health?: string | null;
   temperature?: number | null; life?: number | null; read?: number | null; write?: number | null; ready: boolean;
+  /** Why there is no temperature, once the host knows it (DriveHealth.cs). */
+  temperatureIssue?: "asleep" | "windows10" | "silent" | null;
 }
-export interface StorageState { drives: Drive[]; at: number; error?: string | null }
+export interface StorageState { drives: Drive[]; at: number; error?: string | null; loading?: boolean }
 export interface BatteryDevice {
   id: string; name: string;
   /** "mouse" | "keyboard" | "headset" | "controller" | "speaker" | "phone" | "pc" | "other" */

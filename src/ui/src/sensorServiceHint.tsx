@@ -1,6 +1,6 @@
 // Where the CPU temperature hint is shown at start (the sensor status): only the check whether "Dienst starten" applies
 // lives here; the button itself (sensorService.tsx) loads when it is first shown, so it does not count to the start
-// (bundleBudget.ts). Only on the PC: a phone or the device centre's preview never offers it.
+// (bundleBudget.ts). Only on the PC: a phone or the preview of one never offers it.
 import { lazyPart } from "./lazyPart";
 import { hostRole } from "./transport";
 

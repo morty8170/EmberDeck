@@ -1,9 +1,9 @@
 // Lazy parts of the shared interface that a phone or tablet never loads: the PC's setup, its settings window with its
-// "Handy & Tablet", "Problem melden", "Sicherheit & Kompatibilität" and "Hilfe & Info" sections, the device centre and
-// the pairing dialog, the widget library, the editor of the device centre's preview (remoteMain.tsx) and the release
-// notes. The phone page's start budget leaves
-// their files out (bundleBudget.ts, notOnPhoneParts: the same module paths), so their loaders refuse on a phone: if the
-// device ever tried to load one, it would fail loudly here instead of the budget hiding code a phone runs.
+// "Handy & Tablet", "Problem melden", "Sicherheit & Kompatibilität" and "Hilfe & Info" sections, the window "Handy &
+// Tablet" and the pairing dialog, the widget library, the tools of a card in the layout editor and the release notes. The
+// phone page's start budget leaves their files out (bundleBudget.ts, notOnPhoneParts: the same module paths), so their
+// loaders refuse on a phone: if the device ever tried to load one, it would fail loudly here instead of the budget hiding
+// code a phone runs.
 import { hostRole } from "./transport";
 
 /** Wraps the loader of `module` (its path below src, exactly as listed in bundleBudget.ts notOnPhoneParts): on a phone or

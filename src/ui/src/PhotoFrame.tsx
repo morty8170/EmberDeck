@@ -1,7 +1,9 @@
 // Picture frame: a folder or a few chosen pictures as a slideshow. The host serves the pictures read-only from
 // https://photos.emberdeck.local/ (PhotoService); the profile stores only the source's random id and its name.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, FolderOpen, ImagePlus, Images, LoaderCircle, RefreshCw } from "lucide-react";
+import { inCard, lazyPart } from "./lazyPart";
+import { useFitLevel } from "./remote/fitLevel";
 import { useDeckActions, useProfile } from "./DeckContext";
 import type { Widget } from "./types";
 import { hostRole } from "./transport";
@@ -13,8 +15,11 @@ import { useControlStyle } from "./widgets/direct/controlStyle";
 // On a phone or tablet with direct controls: tap = the picture large, swipe = next/previous (widgets/infoDirect.tsx).
 import { PhotoOpen } from "./widgets/infoDirectParts";
 
-/** What the frame's arrows need in a card (CSS px at --font-scale 1; widgets/direct/README.md). */
-export const photosNormalSize = { width: 74, height: 36 } as const;
+const DeviceEmpty = lazyPart(() => import("./widgets/direct/DeviceEmpty").then((m) => m.DeviceEmpty), inCard);
+
+/** What the frame's arrows need in a card (CSS px at --font-scale 1; widgets/direct/README.md). Alone, without the picture
+ * as the button, only when asked to („Knöpfe wie am PC“). */
+export const photosNormalSize = { width: 74, height: 36, asked: true } as const;
 
 /** exists: the folder is still there; unsupported: pictures in formats the frame does not show (HEIC, TIFF …);
  * truncated: the folder holds more pictures than the frame lists. */
@@ -33,6 +38,34 @@ export function PhotoPicker({ onPicked, compact = false }: { onPicked: (source: 
     <button className="secondary-button" onClick={() => void pick("photos.pickFolder")}><FolderOpen size={18} />{t("Ordner wählen")}</button>
     <button className="secondary-button" onClick={() => void pick("photos.pickFiles")}><ImagePlus size={18} />{t("Bilder wählen")}</button>
   </div>;
+}
+
+/** What the frame says while it has no picture to show: on the PC with the way to choose some (`children`), on a phone or
+ * tablet as the other cards do (`detail`; `again`: a tap reads the folder again). */
+function FrameNote({ title, detail, again, children }: { title: string; detail: string; again?: () => void; children: ReactNode }) {
+  if (hostRole() !== "panel") return <DeviceEmpty icon={Images} title={title} detail={detail} help={again && t("Neu einlesen")} onHelp={again} acts />;
+  return <div className="photo-frame empty">
+    <Images size={32} strokeWidth={1.4} />
+    <strong>{title}</strong>
+    <span>{detail}</span>
+    {children}
+  </div>;
+}
+/** What a device leaves out when the lines on a picture do not fit whole (remote/photoCard.css): nothing, the picture's own
+ * name between title and date, all but the first line. */
+const captionLevels = ["all", "date", "title"] as const;
+/** The lines on a picture, the most important one first. A file's name may break after its underscores on a device. */
+function Caption({ lines: [first, ...rest] }: { lines: string[] }) {
+  const small = rest.map((line) => <small key={line} title={line}>{line}</small>);
+  return hostRole() === "panel" ? <div className="photo-info"><strong title={first}>{first}</strong>{small}</div>
+    : <FittedCaption>
+      <strong title={first}>{first.split(/(?<=_)(?=[^_])/).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>)}</strong>{small}
+    </FittedCaption>;
+}
+function FittedCaption({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useFitLevel(box, captionLevels, children);
+  return <div ref={box} className="photo-info">{children}</div>;
 }
 
 export function PhotoFrame({ widget }: { widget: Widget }) {
@@ -99,26 +132,23 @@ export function PhotoFrame({ widget }: { widget: Widget }) {
   const choose = (picked: PhotoSource) => edit((config) => { config.photoSource = picked; });
   const root = useRef<HTMLDivElement>(null);
   const direct = useControlStyle("photos", root, photosNormalSize) === "direct";
-  if (!source) return <div className="photo-frame empty">
-    <Images size={32} strokeWidth={1.4} />
-    <strong>{t("Eigene Bilder zeigen")}</strong>
-    <span>{t("Einen Ordner oder einzelne Bilder wählen. Sie bleiben, wo sie sind.")}</span>
+  // On a phone or tablet the picture is the whole card, without a title line: a title the person gave it stands on the
+  // picture, before the picture's own name and date.
+  const onDevice = hostRole() !== "panel";
+  if (!source) return <FrameNote title={t("Eigene Bilder zeigen")} detail={onDevice ? t("Am PC einrichten.") : t("Einen Ordner oder einzelne Bilder wählen. Sie bleiben, wo sie sind.")}>
     <PhotoPicker onPicked={choose} />
-  </div>;
-  if (!listing) return <div className="photo-frame empty"><LoaderCircle className="spin" size={28} /><span>{t("Bilder werden gelesen …")}</span></div>;
-  if (!listing.found || !current) return <div className="photo-frame empty">
-    <Images size={32} strokeWidth={1.4} />
-    {listing.exists && source.kind !== "files" ? <>
-      <strong>{t("Keine passenden Bilder")}</strong>
-      <span>{listing.unsupported
-        ? t("„{name}“ enthält {n} Bilder in einem Format, das der Bilderrahmen nicht zeigt (z. B. HEIC oder TIFF). Unterstützt: JPG, PNG, WebP, GIF, BMP, AVIF.", { name: source.name, n: listing.unsupported })
-        : t("Der Ordner „{name}“ enthält keine unterstützten Bilder (JPG, PNG, WebP, GIF, BMP, AVIF).", { name: source.name })}</span>
-    </> : <>
-      <strong>{t("Bilder nicht gefunden")}</strong>
-      <span>{t("„{name}“ wurde verschoben, umbenannt oder ist auf diesem PC nicht vorhanden.", { name: source.name })}</span>
-    </>}
-    <PhotoPicker onPicked={choose} compact />
-  </div>;
+  </FrameNote>;
+  if (!listing) return onDevice ? <DeviceEmpty icon={LoaderCircle} title={t("Bilder werden gelesen …")} />
+    : <div className="photo-frame empty"><LoaderCircle className="spin" size={28} /><span>{t("Bilder werden gelesen …")}</span></div>;
+  if (!listing.found || !current) {
+    const unfit = listing.exists && source.kind !== "files";
+    return <FrameNote title={unfit ? t("Keine passenden Bilder") : t("Bilder nicht gefunden")}
+      detail={!unfit ? t("„{name}“ wurde verschoben, umbenannt oder ist auf diesem PC nicht vorhanden.", { name: source.name })
+        : listing.unsupported ? t("„{name}“ enthält {n} Bilder in einem Format, das der Bilderrahmen nicht zeigt (z. B. HEIC oder TIFF). Unterstützt: JPG, PNG, WebP, GIF, BMP, AVIF.", { name: source.name, n: listing.unsupported })
+          : t("Der Ordner „{name}“ enthält keine unterstützten Bilder (JPG, PNG, WebP, GIF, BMP, AVIF).", { name: source.name })}>
+      <PhotoPicker onPicked={choose} compact />
+    </FrameNote>;
+  }
   // Stop after the limit: ask the host for the list once more (files may be gone), then wait for "Neu einlesen".
   const failed = () => {
     const next = failures + 1;
@@ -126,15 +156,19 @@ export function PhotoFrame({ widget }: { widget: Widget }) {
     if (next >= photoFailureLimit(pictures.length)) setReload((r) => r + 1);
     else go(1);
   };
-  if (stopped) return <div className="photo-frame empty">
-    <Images size={32} strokeWidth={1.4} />
-    <strong>{t("Bilder nicht lesbar")}</strong>
-    <span>{t("„{name}“ ist gerade nicht erreichbar, etwa ein getrenntes Laufwerk, oder die Bilder sind beschädigt. Neuer Versuch in 5 Minuten.", { name: source.name })}</span>
-    <button className="secondary-button" onClick={() => { setFailures(0); setReload((r) => r + 1); }}><RefreshCw size={18} />{t("Neu einlesen")}</button>
+  const again = () => { setFailures(0); setReload((r) => r + 1); };
+  if (stopped) return <FrameNote title={t("Bilder nicht lesbar")} again={again}
+    detail={t("„{name}“ ist gerade nicht erreichbar, etwa ein getrenntes Laufwerk, oder die Bilder sind beschädigt. Neuer Versuch in 5 Minuten.", { name: source.name })}>
+    <button className="secondary-button" onClick={again}><RefreshCw size={18} />{t("Neu einlesen")}</button>
     <PhotoPicker onPicked={choose} compact />
-  </div>;
+  </FrameNote>;
   const taken = info?.taken ?? current.date;
+  const takenOn = taken > 0 ? new Date(taken).toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" }) : "";
+  // The whole picture (never cut off) leaves room beside it: there it stands behind itself, out of focus.
+  const behind = onDevice && c.photoFit === "contain" && [previous !== current.url && transition !== "none" && previous, current.url].filter((url): url is string => !!url);
+  const lines = [onDevice && !c.hideTitle && c.title, c.photoInfo && (info?.name ?? current.name), c.photoInfo && takenOn].filter((line): line is string => !!line);
   return <div ref={root} className={`photo-frame show fit-${c.photoFit ?? "cover"} ${c.photoRound ?? true ? "round" : ""} transition-${transition}`}>
+    {behind && behind.map((url) => <img key={`behind-${url}`} className="photo-behind" src={url} alt="" aria-hidden="true" draggable={false} />)}
     {previous && previous !== current.url && transition !== "none" && <img key={`old-${previous}`} className="photo-layer leaving" src={previous} alt="" draggable={false} onAnimationEnd={() => setPrevious(null)} />}
     <img key={current.url} className="photo-layer entering" src={current.url} alt={current.name} draggable={false}
       onLoad={() => { if (failures) setFailures(0); }} onError={failed} />
@@ -142,12 +176,11 @@ export function PhotoFrame({ widget }: { widget: Widget }) {
       <button className="photo-nav prev" aria-label={t("Vorheriges Bild")} onClick={() => go(-1)}><ChevronLeft size={26} /></button>
       <button className="photo-nav next" aria-label={t("Nächstes Bild")} onClick={() => go(1)}><ChevronRight size={26} /></button>
     </>}
-    {c.photoInfo && <div className="photo-info">
-      <strong>{info?.name ?? current.name}</strong>
-      {taken > 0 && <small>{new Date(taken).toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" })}</small>}
+    {lines.length > 0 && <Caption lines={lines} />}
+    {(listing.truncated || listing.missing > 0) && <div className="photo-notes">
+      {listing.missing > 0 && <span className="photo-missing" title={t("{n} Bilder fehlen", { n: listing.missing })}>{t("{n} fehlen", { n: listing.missing })}</span>}
+      {listing.truncated && <span className="photo-missing" data-note="">{t("{n} von mehr als {n} Bildern", { n: listing.items.length })}</span>}
     </div>}
-    {listing.truncated && <span className="photo-missing">{t("{n} von mehr als {n} Bildern", { n: listing.items.length })}</span>}
-    {listing.missing > 0 && <span className="photo-missing" title={t("{n} Bilder fehlen", { n: listing.missing })}>{t("{n} fehlen", { n: listing.missing })}</span>}
     {direct && <PhotoOpen picture={{ url: current.url, name: info?.name ?? current.name, date: taken ?? undefined }} index={index % pictures.length} total={pictures.length} onStep={go} />}
   </div>;
 }

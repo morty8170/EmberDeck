@@ -1,6 +1,6 @@
 // The Standby page as a layout target (layoutTarget.ts): the layout editor, the widget library and the widget settings
 // work on it like on the Start pages. It is one page in the fine raster (24 × 12, portrait 12 × 24) whatever raster Start
-// uses. A write that changes the page marks the Standby as "custom" (the picker then shows "Angepasst"), so choosing the
+// uses. A write that changes the page marks the Standby as "custom" (the picker then shows "Eigene Anpassung"), so choosing the
 // same template again starts afresh, and a later template choice replaces it only through the settings.
 import { toFinePage } from "../gridUnit";
 import type { LayoutTarget, ProfileUpdate } from "../layoutTarget";

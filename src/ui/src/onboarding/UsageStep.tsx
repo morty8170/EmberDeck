@@ -3,59 +3,42 @@
 // tablets remote.configure with remote access on), which starts or stops its server. A refusal (a toast says why) keeps
 // the setup on this step.
 import "../locales/en-remote-pc";
+import "../locales/en-start35";
 import { useEffect, type RefObject } from "react";
-import { Monitor, MonitorSmartphone, Smartphone, type LucideIcon } from "lucide-react";
 import type { RemoteStatus } from "../commands";
 import { useDeckActions } from "../DeckContext";
 import { msg, t } from "../i18n";
-import { useRadioGroup } from "../radioGroup";
 import { usages, type Usage } from "../types";
+import { PictureChoices } from "./PictureChoices";
+import { UsageArt } from "./SetupArt";
+import { applyUsage } from "./setupRemote";
 
-export const usageLabels: Record<Usage, [string, string, LucideIcon]> = {
-  panel: [msg("Zweiter Bildschirm"), msg("Ein kleiner Monitor oder Touch-Panel neben dem PC."), Monitor],
-  devices: [msg("Handy & Tablet"), msg("iPhone, iPad oder Android im selben WLAN, Android auch per USB-Kabel. Kein zweiter Monitor nötig."), Smartphone],
-  both: [msg("Beides"), msg("Ein Bildschirm am PC und dazu Handy oder Tablet."), MonitorSmartphone],
+/** Name and line of each way. */
+export const usageLabels: Record<Usage, [string, string]> = {
+  panel: [msg("Zweiter Bildschirm"), msg("Ein kleiner Monitor oder Touch-Panel neben dem PC.")],
+  devices: [msg("Handy & Tablet"), msg("Dein Dashboard auf Handy oder Tablet. Kein zweiter Monitor nötig.")],
+  both: [msg("Beides"), msg("Ein Bildschirm am PC und dazu Handy oder Tablet.")],
 };
 
-export function UsageStep({ usage, onChange, status, onStatus, beforeNext }: {
+export function UsageStep({ usage, onChange, status, take, beforeNext }: {
   usage: Usage;
   onChange: (usage: Usage) => void;
   /** What the PC has now (null while unknown): an unchanged usage is not sent again. */
   status: RemoteStatus | null;
-  onStatus: (status: RemoteStatus) => void;
+  take: (status: RemoteStatus) => unknown;
   beforeNext: RefObject<(() => Promise<void | false>) | null>;
 }) {
   const { run } = useDeckActions();
-  // One Tab stop, arrow keys choose (radioGroup.ts).
-  const radios = useRadioGroup(usages, usage);
   useEffect(() => {
     beforeNext.current = async () => {
-      let now = status;
-      if (now?.usage !== usage) {
-        const result = await run("remote.usage", { usage });
-        if (!result) return false;
-        onStatus(now = result);
-      }
-      // Phones and tablets: remote access on, and an autostart without a panel waits hidden in the notification area.
-      if (usage !== "panel" && (!now?.enabled || !now.startHidden)) {
-        const result = await run("remote.configure", { enabled: true, startHidden: true });
-        if (!result) return false;
-        onStatus(result);
-      }
+      if (!await applyUsage(run, usage, status, take)) return false;
       // A preselection becomes the choice: the way through the setup no longer follows the number of monitors.
       onChange(usage);
     };
     return () => { beforeNext.current = null; };
   });
-  return <div className="usage-step">
-    <div className="usage-choices" role="radiogroup" aria-label={t("Wie möchtest du EmberDeck nutzen?")} onKeyDown={radios.onKeyDown}>
-      {usages.map((id, index) => {
-        const [name, detail, Icon] = usageLabels[id];
-        return <button key={id} role="radio" aria-checked={usage === id} tabIndex={radios.tabIndex(index)} className={usage === id ? "active" : ""} onClick={() => onChange(id)}>
-          <Icon size={30} /><strong>{t(name)}</strong><small>{t(detail)}</small>
-        </button>;
-      })}
-    </div>
-    <p className="setup-note">{t("Du kannst das später jederzeit ändern (Einstellungen → Anzeige & Geräte).")}</p>
+  return <div className="setup-step usage-step">
+    <PictureChoices label={t("Wie möchtest du EmberDeck nutzen?")} value={usage} onChange={onChange}
+      options={usages.map((id) => ({ id, name: t(usageLabels[id][0]), detail: t(usageLabels[id][1]), art: <UsageArt usage={id} /> }))} />
   </div>;
 }

@@ -6,9 +6,11 @@ import type { LayoutTarget } from "./layoutTarget";
 import { freePosition, minSize, overlaps, widgetCatalog } from "./profile";
 import { portraitLayout, withPortrait, type Placement } from "./portrait";
 import { coarseUnit, fineUnit, toCoarsePage, toFinePage, type Columns, type GridUnit } from "./gridUnit";
+import { withoutEntries } from "./sharedEntries";
 
-/** Editing session (editSession.ts): the target's pages differ from the ones at the start of the session. */
-export const sessionChanged = (start: Page[] | null, current: Page[]) => !!start && JSON.stringify(start) !== JSON.stringify(current);
+/** Editing session (editSession.ts): the target's pages differ from the ones at the start of the session. What is written in a
+ * card meanwhile, on the PC or on a phone, is no arranging: "Verwerfen" leaves it. */
+export const sessionChanged = (start: Page[] | null, current: Page[]) => !!start && JSON.stringify(start, withoutEntries) !== JSON.stringify(current, withoutEntries);
 
 /** "Verwerfen": the target gets its pages of the session start again (everything else stays as it is now). */
 export function discardSession(target: Pick<LayoutTarget, "write">, start: Page[]) {
@@ -166,6 +168,28 @@ export function placeWidget(widgets: Widget[], id: string, place: Placement, ras
   return { widgets: widgets.map((w) => w.id === id ? { ...w, ...next } : w) };
 }
 
+/** The page after two widgets changed places and sizes, as the middle of a card does when another one is dropped there
+ * (gridDrop.ts). Null: one of them would get too small, or is not shown. */
+export function swapPlaces(widgets: Widget[], id: string, other: string, raster: Raster): Widget[] | null {
+  const to = new Map([[id, cellsOf(widgets, other, raster)], [other, cellsOf(widgets, id, raster)]]);
+  const fits = (own: string) => {
+    const at = to.get(own), widget = widgets.find((w) => w.id === own), min = widget && minCells(widget, raster);
+    return !!at && !!min && at.w >= min.w && at.h >= min.h;
+  };
+  if (id === other || !fits(id) || !fits(other)) return null;
+  const { scale } = rasterSize(raster);
+  // Portrait: every widget shown keeps its place from now on, the landscape layout stays (as in placeWidget).
+  return (raster.portrait ? withPortrait(widgets, portraitLayout(widgets, rasterUnit(raster))) : widgets).map((w) => {
+    const at = to.get(w.id);
+    return !at ? w : raster.portrait ? { ...w, portrait: { ...at } } : { ...w, x: at.x * scale, y: at.y, w: at.w * scale, h: at.h };
+  });
+}
+/** The only widget in the way of a new place, when the two could change places instead. */
+export function swapPartner(widgets: Widget[], id: string, place: Placement, raster: Raster): Widget | null {
+  const taken = widgets.filter((w) => { const at = w.id === id ? null : cellsOf(widgets, w.id, raster); return !!at && overlaps(place, at); });
+  return taken.length === 1 && swapPlaces(widgets, id, taken[0].id, raster) ? taken[0] : null;
+}
+
 /**
  * Largest free area of a page in cells of the raster shown, for the hint in the widget library (in the coarse raster
  * two profile columns are one cell; in portrait the computed portrait places count). Null when less than the smallest
@@ -210,6 +234,3 @@ export function addToPage(widgets: Widget[], widget: Widget, raster: Raster, ste
   if (!own) return null;
   return [...shown, { ...added, portrait: { ...own } }];
 }
-
-/** Whether a widget kind still fits on the page in the raster shown (portrait: after the automatic arrangement). */
-export const fitsOnPage = (widgets: Widget[], probe: Widget, raster: Raster, step: 1 | 2 = rasterStep(raster)) => !!addToPage(widgets, probe, raster, step);

@@ -34,7 +34,7 @@ export function runHotkeyAction(action: string, { snapshot, profile, mode, run, 
     case "oled": {
       // Same target as the OLED tile: the configured monitor, otherwise the only other one.
       const { target, tile } = oledTarget(profile, snapshot);
-      if (!snapshot.oledActive && !target) return toast(t("OLED-Schutz: kein Zielmonitor."));
+      if (!snapshot.oledActive && !target) return void toast(t("OLED-Schutz: kein Zielmonitor."));
       return void run("oled.toggle", { id: target?.id, key: tile?.config.hotkey ?? 79, exitOnInput: tile?.config.exitOnInput ?? false });
     }
     case "mediaToggle": return void run("media.control", { action: "toggle" });

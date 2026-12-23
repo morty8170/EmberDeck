@@ -1,0 +1,131 @@
+/* Buttons of one rank in a card on a phone or tablet (widgets/direct/EvenTiles.tsx): one size, one text and one symbol,
+   as evenGrid.ts chose them for the card, the last row in the middle. The numbers come from there, so nothing here asks
+   for a tile's size, and the rules for single tiles as on the PC step back (loaded on the phone page only, after them). */
+:root[data-device][data-ultra] .app[data-role=device] {
+  & :is(.widget-body,.mode-card-body):has(.even-tiles) {padding:0}
+  /* The tiles go by the card's room, never the room by the tiles (`contain`). The element around them has its height from
+     here: the stylesheet of the card's other controls may not be loaded. */
+  & :is(.home-direct,.direct-tiles) {height:100%;min-height:0}
+  & .even-tiles[data-look][data-look] {
+    --tile-round:min(var(--card-radius),var(--tile-corner));--tile-gap:clamp(3px,3cqmin,8px);
+    --tile-template:"i" "n" "s"/minmax(0,1fr);--tile-align:center;--tile-under:var(--tile-space);
+    contain:size;box-sizing:border-box;flex:1 1 0;width:100%;height:100%;min-height:0;padding:var(--tile-gap);overflow:hidden;
+    display:flex;flex-wrap:wrap;place-content:center;gap:var(--tile-apart) var(--tile-gap);
+    &:not([data-look=stack]) {--tile-align:start;--tile-under:0px}
+    &[data-look=row] {--tile-template:"i n" "i s"/auto minmax(0,var(--tile-text))}
+    &[data-look=row]:not([data-state]) {--tile-template:"i n"/auto minmax(0,var(--tile-text))}
+    &[data-look=low] {--tile-template:"i s" "n n"/auto minmax(0,1fr)}
+    & > * {
+      --card-radius:var(--tile-round);flex:none;box-sizing:border-box;min-width:0;min-height:0;max-height:none;margin:0;border-radius:var(--card-radius);
+      width:calc((100% - (var(--cols) - 1)*var(--tile-gap))/var(--cols) - .02px);
+      height:calc((100% - (var(--rows) - 1)*var(--tile-apart))/var(--rows) - .02px);
+    }
+    /* "+N" as a narrow column beside the tiles, whose names need the room. */
+    &[data-slim] {
+      display:grid;grid-template:repeat(var(--rows),minmax(0,1fr))/repeat(var(--cols),minmax(0,1fr)) var(--tile-slim);
+      & > * {width:auto;height:auto}
+      & > .plus-chip {grid-area:1/-2/-1/-1}
+    }
+    & :is(.deck-tile-inner,.home-tile-face,.home-control,.shortcut-button,.even-open) {
+      display:grid;grid-template:var(--tile-template);place-content:center;align-items:center;justify-items:var(--tile-align);
+      gap:0 var(--tile-space);padding:var(--tile-air,0px) var(--tile-side);text-align:var(--tile-align);
+    }
+    & .deck-tile-text {display:contents}
+    & :is(.deck-tile-icon,:is(.home-tile-face,.home-control,.shortcut-button,.even-open)>:is(svg,img)) {
+      grid-area:i;display:block;width:var(--tile-icon);height:var(--tile-icon);margin:0 0 var(--tile-under);object-fit:contain;stroke-width:1.8;
+      &:not(svg) > * {display:block;width:100%;height:100%;object-fit:contain}
+    }
+    & :is(strong,.home-tile-name,:is(.home-control,.shortcut-button,.even-open)>span) {
+      grid-area:n;display:block;min-width:0;max-width:100%;margin:-.08em 0;padding:.08em 0;overflow:hidden;font-size:var(--tile-font);font-weight:620;
+      line-height:1.17;letter-spacing:-.01em;white-space:nowrap;text-overflow:ellipsis;
+      &:has(>.fit-label) {width:100%}
+    }
+    /* Two lines, broken at a space or a hyphen only (evenGrid.ts leaves room for the longest word). Every tile starts at the
+       same height, so the symbols beside each other stand on one line. Letters below the line (g, p) reach into the
+       padding above, two lines have the height for them. */
+    &[data-lines="2"] :is(strong,.home-tile-name,:is(.home-control,.shortcut-button,.even-open)>span) {
+      display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--tile-lines,2);margin:0;padding:0;line-height:1.25;white-space:normal;text-wrap:balance;overflow-wrap:normal;hyphens:manual;
+    }
+    &[data-lines="2"] .fit-label {white-space:normal}
+    &[data-lines="2"][data-look=stack]:not(.even-sheet) :is(.deck-tile-inner,.home-tile-face,.home-control,.shortcut-button) {align-content:start;padding-top:var(--tile-top)}
+    & :is(small,.home-tile-state) {
+      grid-area:s;display:block;min-width:0;max-width:100%;margin:calc(1px - .08em) 0 -.08em;padding:.08em 0;overflow:hidden;font-size:var(--tile-small);font-weight:480;
+      line-height:1.17;letter-spacing:0;white-space:nowrap;text-overflow:ellipsis;font-variant-numeric:tabular-nums;color:var(--u-dim);
+      &:has(>.fit-label) {width:100%}
+    }
+    /* One with several wordings (FitLabel) measures its own width; with none that fits its line stays free. */
+    & :is(small,.home-tile-state) > .fit-label {display:block;min-height:1.17em;margin:-.08em 0;padding:.08em 0;overflow:hidden;text-overflow:ellipsis}
+    &:not([data-state]) :is(small,.home-tile-state) {display:none}
+    &[data-look=low] :is(small,.home-tile-state) {justify-self:end;margin:-.08em 0;text-align:end}
+    &[data-look=row] :is(small,.home-tile-state) {width:calc(100% + var(--tile-spare));max-width:none}
+    /* On: the symbol in the accent as well, and the state readable on it (deviceTiles.test.ts). */
+    & .deck-tile.on .deck-tile-icon {color:var(--accent)}
+    & :is(.direct-level:has(.direct-level-fill),.on) :is(small,.home-tile-state) {color:var(--u-ink)}
+    & .deck-tile-level {bottom:var(--tile-bar,clamp(6px,4.6cqh,14px))}
+    /* A PC action among switches has no state. Below its symbol the place stays free: the symbols stand on one line. */
+    &[data-live] .deck-tile[class*=power-]:not([data-refused]) small {visibility:hidden}
+    &[data-live][data-look=row] .deck-tile[class*=power-]:not([data-refused]) {--tile-template:"i n"/auto minmax(0,var(--tile-text));& small {display:none}}
+    /* Not to be used here (no right, not reachable, only on the PC): calm, but readable. */
+    & :is(.deck-tile:disabled,[data-refused],.home-control:disabled:not(.on),.home-control.missing,.home-tile.read-only:not(.on),.home-tile.missing) {
+      opacity:1;
+      & :is(strong,.home-tile-name,:is(.home-control,.shortcut-button)>span) {color:var(--u-dim)}
+      & :is(.deck-tile-icon,:is(.home-tile-face,.home-control,.shortcut-button)>:is(svg,img)) {opacity:.55}
+    }
+    /* A shortcut the PC refused says why: beside its symbol, or in the place of it (a tile too narrow for one word keeps
+       the symbol). */
+    & .shortcut-button[data-refused] {
+      & > small {display:block}
+      & .fit-label:empty {min-height:0;margin:0;padding:0}
+      &:has(.fit-label:not(:empty)) {--tile-template:"n" "s"/minmax(0,1fr);align-content:center;padding-block:var(--tile-air,0px)}
+    }
+    &[data-look=row] .shortcut-button[data-refused][data-refused] {--tile-template:"i n" "i s"/auto minmax(0,var(--tile-text))}
+    &:not([data-look=row]) .shortcut-button:has(.fit-label:not(:empty)) > :is(svg,img) {display:none}
+    & > :is(.plus-chip,.even-open) {background:var(--u-tile,var(--u-well));border:1px solid var(--u-edge);color:var(--u-ink)}
+    & > .plus-chip {display:grid;place-items:center;padding:0;font-size:max(15px,var(--tile-font))}
+    & .even-open > svg {color:var(--accent)}
+  }
+  /* All of them in the sheet of "+N", which scrolls: roomy tiles, two or more beside each other, all as high as the
+     highest content with its air (so a tile is no size container here). Every name stands whole: a tile is as wide as the
+     longest word (EvenTiles.tsx), and the letters are smaller where half the sheet (sheet.css: at least 408px on a
+     tablet) is too narrow for it. Only a file's name no phone holds ends in "…" there. */
+  & .even-sheet[data-look][data-look] {
+    --tile-size:min(var(--font-scale),1.3);--tile-round:16px;--tile-small:max(12px,calc(12px*var(--tile-size)));--tile-lines:4;
+    --tile-font:max(12px,min(max(13px,14px*var(--tile-size)),min(50vw - 39px,181px)/var(--tile-word,1)));
+    --tile-icon:28px;--tile-space:6px;--tile-side:8px;--tile-air:10px;--tile-bar:6px;
+    display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,max(122px*var(--tile-size),min(var(--tile-wide,0)*var(--tile-font) + 18px,50% - 5px))),1fr));
+    grid-auto-rows:minmax(calc(92px*var(--tile-size)),1fr);
+    contain:none;height:auto;padding:0;gap:10px;overflow:visible;
+    & > * {width:auto;height:auto;container-type:normal}
+    &:has(.deck-tile-level) {--tile-air:14px}
+  }
+  /* The home switches stand on the surface of the other tiles, the accent over it as far as they are on. */
+  & :is(.home-tile,.home-control) {background:var(--u-tile,var(--u-well))}
+  & .home-control {border-color:var(--u-edge);color:var(--u-ink);& > svg {color:var(--u-dim)}}
+  & .home-control:disabled {opacity:1}
+  & .home-control.on {border-color:color-mix(in srgb,var(--accent) 50%,var(--u-edge));& > svg {color:var(--accent)}}
+  & .home-control.on:enabled {background:color-mix(in srgb,var(--accent) 30%,var(--u-tile,var(--u-well)))}
+  /* Small cards: the tiles say what they are, the title's row is theirs (the card keeps its name for screen readers). */
+  @container deck-widget (width < 180px) or (height <= 180px) {
+    & .widget:has(.even-tiles) .widget-title-bar {display:none}
+  }
+  /* Large text gives way in the title of a narrow card before it is cut. */
+  & .widget:has(.even-tiles) .widget-heading {font-size:max(13px,min(15px*var(--font-scale),9cqw))}
+  /* The question before a PC action, with large text on a narrow phone: no word of its title breaks, and the two answers
+     stand below each other where one of them is wider than half. */
+  @media (width < 480px) {& .dialog-header h2 {font-size:min(max(20px,20px*var(--font-scale)),6.7vw)}}
+  & .power-confirm {display:flex;flex-wrap:wrap;& > button {flex:1 1 calc(50% - 5px);min-width:min-content}}
+  /* The one-time hint under the name, in a tile with room for both. */
+  @container home-tile (height >= 140px) {
+    & .even-tiles[data-look][data-look] {
+      & .home-tile-state.hint-due {display:none}
+      & .home-tile-face:has(.hint-due) {align-content:center;padding-block:0 50px}
+      & .home-tile > .hint-chip {display:inline-flex}
+    }
+  }
+}
+/* Classic: the tiles of these two cards are cards of their own, as on the PC, flush with their neighbours. The card, of
+   which nothing shows, does not cut their corners. */
+:root[data-device][data-ultra=classic] .app[data-role=device]:not([data-style=flat],[data-card-color])[data-cards=glass] .grid-stack :is([data-widget-kind=controls],[data-widget-kind=shortcuts]) .widget:not([data-card]) {
+  &:has(.even-tiles) {overflow:visible}
+  & .even-tiles[data-look] {--tile-gap:min(var(--card-gap),8cqmin);padding:0}
+}

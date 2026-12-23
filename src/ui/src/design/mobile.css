@@ -1,0 +1,165 @@
+/* fixed-colors */
+/* Phone and tablet controls. */
+:root[data-device][data-ultra] {
+  --m-surface:#211f28; --m-well:#302e38; --m-ink:#f8f6fa; --m-sub:#ccc8d2; --m-edge:#ffffff1a;
+  --m-action:#ffb989; --m-act-ink:#321e11;
+  &[data-scheme=light] {
+    --m-surface:#fff8fa; --m-well:#f2e8eb; --m-ink:#241821; --m-sub:#5d515d; --m-edge:#41112624;
+    --m-action:#943254; --m-act-ink:#fff;
+  }
+  /* What can be typed into has letters of 16 px or more: at a tap on smaller ones Safari on an iPhone enlarges the whole page
+     and leaves it so. (The rule for every field, styles/glass.css, starts at 15 px and beats a component's own.) */
+  :is(input:not([type=range],[type=checkbox],[type=radio],[type=color]),textarea,select) {font-size:max(16px,calc(16px * var(--font-scale)))}
+  /* One navigation band below the safe dashboard, with or without page buttons. */
+  .app[data-role=device] .workspace {min-height:0}
+  .app[data-role=device] .page-dots {
+    height:44px; margin:-6px 0 0 52px; padding-right:clamp(0px,100% - 368px,52px);
+    justify-content:safe center; overflow-x:auto; scrollbar-width:none; scroll-snap-type:x proximity;
+  }
+  .app[data-role=device] .page-dots button {height:44px;flex:0 0 44px;scroll-snap-align:center}
+  .app[data-role=device] .page-dots button::before {inset:0}
+  .app[data-role=device] .workspace:not(:has(.page-dots)) {padding-bottom:38px}
+  .remote-standby button.remote-sheet-open:is(:focus-visible,:not(:focus-visible)) {
+    display:grid;place-items:center;top:auto;bottom:calc(var(--safe-bottom) + 1px);left:calc(var(--safe-left) + 8px);
+    clip-path:none; width:46px;height:44px;min-height:44px;padding:0;border:none;border-radius:14px;
+    background:transparent;color:var(--m-ink);box-shadow:none;
+  }
+  .remote-sheet-open svg {filter:drop-shadow(0 1px 3px #0002)}
+  /* Fixed views share the same outside insets as the editable dashboard. Size tracks
+     from available space instead of letting the last card overflow a hidden parent. */
+  .app[data-role=device] .device-view {
+    --view-gap:clamp(6px,var(--card-gap,12px),16px);
+    grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);
+    gap:var(--view-gap);padding:calc(var(--card-gap,12px) / 2);
+    overflow-y:auto;overscroll-behavior:contain;
+    &.device-view-gaming {
+      grid-template-rows:minmax(108px,1.15fr) minmax(112px,1.15fr) minmax(110px,1fr) minmax(68px,.72fr);
+      & > :nth-child(-n+3) {grid-column:1/-1}
+    }
+    &.device-view-media {grid-template-columns:1fr;grid-template-rows:minmax(140px,1.3fr) minmax(108px,1fr) minmax(90px,.8fr)}
+    &.device-view-development, &.device-view-discord {grid-template-columns:minmax(0,1fr)}
+    &.device-view-standby > :is([data-widget-kind=clock],[data-widget-kind=oled]) {grid-column:1/-1}
+    & .device-view-heading {
+      flex:none;min-height:0;padding:10px 12px 0;font-size:clamp(14px,calc(15px * var(--font-scale)),19px);
+      line-height:1.2;gap:6px
+    }
+    & .mode-card-body {flex:1 1 0;min-height:0;padding:6px 10px 10px}
+    & .mode-card-body > :is(.remote-placeholder,.empty-state,.direct-tiles,.info-direct-root) {min-height:0;flex:1 1 0}
+    & :is([data-widget-kind=oled],[data-widget-kind=micmute],[data-widget-kind=volume],[data-widget-kind=mixer],[data-widget-kind=audiodevices],[data-widget-kind=sensors],[data-widget-kind=network]) {
+      & .device-view-heading {display:none}
+      & .mode-card-body {padding:0}
+    }
+    @container deck-widget (max-height:154px) {
+      & .device-view-heading {display:none}
+      & .mode-card-body {padding-block:6px}
+    }
+  }
+  @media (orientation:landscape), (min-width:650px) {
+    .app[data-role=device] .device-view {
+      &.device-view-gaming {
+        grid-template-columns:1.1fr 1fr 1fr;grid-template-rows:minmax(108px,1.3fr) minmax(68px,.7fr);
+        & > :nth-child(-n+3) {grid-column:auto}
+        & > :first-child {grid-row:1/3}
+      }
+      &.device-view-media {grid-template-columns:1.16fr 1fr 1fr;grid-template-rows:minmax(140px,1fr)}
+      &.device-view-development, &.device-view-discord {grid-template-columns:repeat(2,minmax(0,1fr))}
+      &.device-view-standby > :is([data-widget-kind=clock],[data-widget-kind=oled]) {grid-column:auto}
+    }
+  }
+  .remote-standby:has([role=dialog],[role=alertdialog],.remote-overlay,.device-island.open,.remote-saver,.remote-rotate) .remote-sheet-open {visibility:hidden}
+  .remote-standby .remote-sheet-open:active {background:var(--m-edge)}
+  .remote-standby .remote-sheet-open:focus-visible {outline:2px solid currentColor;outline-offset:-3px}
+  .remote-sheet-backdrop {background:#0b0a114f}
+  .app[data-role=device] .remote-sheet {
+    --g:clamp(16px,5vw,24px);
+    padding:0 var(--g) calc(var(--safe-bottom) + 16px);
+    width:min(calc(100vw - var(--safe-left) - var(--safe-right)),640px);
+    max-height:calc(100dvh - var(--safe-top) - 16px); gap:18px;
+    color:var(--m-ink);background:var(--m-surface);border:0;
+    border-radius:24px 24px 0 0;overscroll-behavior:contain;scroll-padding:66px 0 14px;
+  }
+  .app[data-role=device] .remote-sheet > * {flex:none}
+  .app[data-role=device] .remote-sheet header {
+    position:sticky;top:0;z-index:2;margin:0 calc(-1 * var(--g));
+    padding:10px var(--g);background:var(--m-surface);border-bottom:1px solid var(--m-edge);
+  }
+  .remote-sheet h2 {font-size:21px;font-weight:650;letter-spacing:-.02em}
+  .remote-sheet h3 {font-size:16px;font-weight:650;color:var(--m-ink);margin-bottom:9px}
+  .remote-sheet h4 {font-size:15px;color:var(--m-ink)}
+  .remote-sheet header .icon-button {background:var(--m-well);border-radius:50%;width:44px;height:44px;color:var(--m-ink)}
+  .remote-sheet .remote-sheet-choices {--even-gap:7px;--even-text:15px;--even-pad:16px}
+  .remote-sheet .remote-sheet-choices button {min-height:48px; padding:8px 7px;line-height:1.18;font-weight:560;font-size:15px;overflow-wrap:anywhere;white-space:normal;border:0;border-radius:13px}
+  .remote-sheet .remote-sheet-choices button.secondary-button {color:var(--m-ink);background:var(--m-well)}
+  .remote-sheet .remote-sheet-choices button[aria-pressed=true] {color:var(--m-act-ink);background:var(--m-action)}
+  .remote-sheet .remote-sheet-rights {gap:0}
+  .remote-sheet .remote-sheet-rights dl {gap:0;font-size:15px;line-height:1.4;margin-bottom:8px}
+  .remote-sheet .remote-sheet-rights dl div {padding-block:8px;border-bottom:1px solid var(--m-edge)}
+  .remote-sheet .remote-sheet-rights dl div:first-child {padding-top:0}
+  .remote-sheet .remote-sheet-rights dt,.remote-sheet .remote-keep-awake p,.remote-sheet .remote-forget p {color:var(--m-sub)}
+  .remote-sheet :is(.muted,.remote-sheet-note,.remote-sheet-rights p,.remote-keep-awake p) {color:var(--m-sub);font-size:14px;line-height:1.42}
+  .remote-sheet .remote-forget > .secondary-button {background:var(--m-well);color:var(--m-ink);min-height:48px}
+  .remote-sheet .remote-sheet-note {text-align:center}
+  &[data-ultra=glass] .app[data-role=device]:not([data-style=flat],.reduce-transparency) .remote-sheet {
+    background:color-mix(in srgb,var(--m-surface) 92%,transparent);backdrop-filter:blur(16px);
+    box-shadow:inset 0 1px 1px #ffffff38,0 -10px 24px #0002
+  }
+  .app[data-role=device] .workspace .widget .clock-content[data-clock-length] p {font-size:clamp(13px,min(7.6cqw,14cqh),20px);line-height:1.17;white-space:normal;text-align:center;text-wrap:balance;overflow-wrap:anywhere}
+  .remote-standby .remote-chip {font-size:12px}
+  .remote-pair {overscroll-behavior:contain;scroll-padding-block:18px}
+  .remote-pair > * {flex:none}
+  .remote-pair form input {min-height:50px;min-width:0;width:100%;color:#fff}
+  .remote-pair form input:focus-visible {outline:2px solid #ffbc91;outline-offset:1px}
+  .remote-pair form .remote-pair-error,.remote-pair .remote-pair-problem {color:#ffd093;font-size:15px}
+  .remote-pair form input[autocapitalize] {font-size:clamp(16px,4.2vw,18px);letter-spacing:.045em}
+  .remote-overlay.over-dashboard {touch-action:pan-y;align-items:safe center;overflow-y:auto;overscroll-behavior:contain;scroll-padding-block:16px}
+  .remote-overlay .remote-card .secondary-button {background:#423e4b;color:#fff;min-height:48px;padding-inline:20px;border:0}
+  .remote-overlay .remote-card .remote-diag-link {font-weight:600;color:#ffbc91}
+  .remote-overlay .remote-card > svg {color:#ffbc91}
+  .remote-overlay .remote-card > strong {text-wrap:balance}
+  .remote-overlay .remote-card .remote-card-help {font-size:15px}
+  @media (max-height:540px) and (min-width:680px) {
+    /* A centred sheet already clears the sensor cutout. Leave every timer stepper above the footer. */
+    .widget-sheet.own-duration-sheet[data-placement=bottom] {
+      width:min(660px,calc(100vw - 2 * max(var(--safe-left),var(--safe-right))));
+      max-height:calc(100dvh - var(--safe-top) - 12px);
+      padding:6px 18px calc(var(--safe-bottom) + 4px);
+    }
+    .own-duration-sheet .widget-sheet-head {padding-block:3px 6px}
+    .own-duration-sheet .own-field {gap:4px}
+    .own-duration-sheet .own-input {height:48px;min-height:48px}
+    .own-duration-sheet .own-actions {padding-block:7px 4px}
+    .own-duration-sheet .own-scroll {padding-bottom:6px}
+    .remote-pair:has(form):not(:has(.remote-pair-problem)) {
+      display:grid;grid-template-columns:minmax(0,260px) minmax(0,355px);grid-template-rows:1fr auto 1fr;
+      align-items:center;justify-items:center;justify-content:center;gap:8px 24px;
+      padding-block:max(8px,var(--safe-top)) max(8px,var(--safe-bottom));
+    }
+    .remote-pair:has(form)>svg {align-self:end}
+    .remote-pair:has(form)>h1 {grid-column:1;align-self:start;font-size:22px}
+    .remote-pair:has(form)>form {grid-column:2;grid-row:1/4;padding:15px;gap:9px}
+    .remote-pair:has(form)>.muted{grid-column:1;align-self:start;font-size:15px}
+    .remote-overlay.over-dashboard .remote-card:has(.remote-card-help) {
+      display:grid;grid-template-columns:1fr 1fr;gap:8px 24px;width:100%;max-width:730px;padding:16px;
+      grid-template-areas:"status help" "title help" "detail note" "device diag";
+    }
+    .remote-overlay.over-dashboard .remote-card:has(.remote-card-help) {
+      >svg {grid-area:status;justify-self:center}
+      >strong {grid-area:title;font-size:19px}
+      >p:not([class]) {grid-area:detail}
+      >.remote-card-hint {grid-area:help}
+      >.remote-card-help {grid-area:note;font-size:14px}
+      >.secondary-button {grid-area:device}
+      >.remote-diag-link {grid-area:diag}
+    }
+  }
+}
+
+/* A 360px phone in landscape can leave just 50px of usable height.
+   Preserve a whole row and spend the remaining space on the action. */
+@container deck-widget (max-height:90px) {
+  :root[data-ultra] .app[data-role=device] .grid-stack .grid-stack-item[data-widget-kind] .widget-body {
+  }
+}
+@container deck-widget (min-width:380px) and (max-height:200px) {
+  :root[data-ultra] .app[data-role=device] .sleep-panel.compact .sleep-presets .own-time-button {grid-column:auto}
+}

@@ -21,7 +21,8 @@ import { fakeDeck } from "./test/fakeDeck";
 import { emptySnapshot } from "./snapshotStore";
 import { ModePage } from "./ModePages";
 import { setLanguage } from "./i18n";
-import { cleanup, render } from "./test/dom";
+import { cleanup, click, render } from "./test/dom";
+import { openSettingsEvent } from "./IntegrationGuide";
 
 const request = (key: string): PendingRequest => ({ key, agent: "Codex", connectionId: "c1", sessionId: "s1", project: "demo", method: "item/commandExecution/requestApproval", payload: {}, choices: ["accept", "decline"], createdAt: new Date().toISOString(), stale: false });
 const limits = { rateLimits: { primary: { usedPercent: 34, windowDurationMins: 300, resetsAt: Math.floor(Date.now() / 1000) + 3600 }, secondary: { usedPercent: 12, windowDurationMins: 10080, resetsAt: Math.floor(Date.now() / 1000) + 86_400 } } };
@@ -42,6 +43,47 @@ describe("development view", () => {
     fakeDeck.reset({ snapshot: snapshotWith(0) });
     await render(<ModePage mode="development" onOpen={() => undefined} />);
     expect(host.calls).toContainEqual(["demand.set", { topic: "agents", enabled: true }]);
+  });
+
+  it.each(["primary", "secondary"])("shows the single Pro week from %s without inventing a five-hour budget", async (slot) => {
+    const snapshot = snapshotWith(0);
+    snapshot.codex.limits = { rateLimits: { planType: "pro", [slot]: limits.rateLimits.secondary } };
+    fakeDeck.reset({ snapshot });
+    await render(<ModePage mode="development" onOpen={() => undefined} />);
+    const codex = card("Codex");
+    expect(codex.textContent).toContain("Codex · Pro");
+    expect(codex.querySelectorAll(".limit-gauge")).toHaveLength(1);
+    expect(codex.querySelector(".limit-label")?.textContent).toBe("Woche");
+    expect(codex.textContent).not.toContain("5 Std.");
+  });
+
+  it("keeps a real short window when the server also sends it for a Pro account", async () => {
+    const snapshot = snapshotWith(0);
+    snapshot.codex.account = { type: "chatgpt", planType: "pro" };
+    fakeDeck.reset({ snapshot });
+    await render(<ModePage mode="development" onOpen={() => undefined} />);
+    expect(card("Codex").querySelectorAll(".limit-gauge")).toHaveLength(2);
+    expect(card("Codex").textContent).toContain("5 Std.");
+    expect(card("Codex").querySelectorAll(".limit-gauge.forecast-ok")).toHaveLength(2);
+  });
+
+  it("offers the opt-in from Development and explains a blocked test copy without promising a refresh", async () => {
+    const snapshot = snapshotWith(0);
+    snapshot.claude = { status: "CLI angemeldet", sessions: [], installed: true, auth: { loggedIn: true, authMethod: "claude.ai" } };
+    fakeDeck.reset({ snapshot });
+    await render(<ModePage mode="development" onOpen={() => undefined} />);
+    const opened: string[] = [];
+    const listener = (event: Event) => opened.push((event as CustomEvent).detail);
+    window.addEventListener(openSettingsEvent, listener);
+    try { await click(card("Claude Code").querySelector(".agent-limit-info button")!); }
+    finally { window.removeEventListener(openSettingsEvent, listener); }
+    expect(opened).toEqual(["agents"]);
+    cleanup();
+    snapshot.claude.limitsBlocked = "testCopy";
+    fakeDeck.reset({ snapshot });
+    await render(<ModePage mode="development" onOpen={() => undefined} />);
+    expect(card("Claude Code").querySelector(".agent-limit-info")?.textContent).toContain("Testkopie");
+    expect(card("Claude Code").querySelector(".agent-limit-info button")).toBeNull();
   });
 
   it("dims old limits and shows their time, current ones stay as they are", async () => {

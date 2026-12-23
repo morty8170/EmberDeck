@@ -1,0 +1,80 @@
+/* fixed-colors */
+/* Tokens and dashboard rules shared by Classic and Glass. A Windows contrast theme replaces colours, shadows and
+   gradients by itself, so sizes and layout apply there too; what needs help there (borders, selection, fills) is in
+   contrast.css. */
+.sensor-type {display:none}
+:root[data-ultra],:root[data-ultra] .app {
+ --u-base:var(--surface);--u-ink:#fff8f1;--u-dim:var(--muted);--u-hot:var(--accent);--u-panel:var(--u-base);--u-well:color-mix(in srgb,var(--u-base),var(--u-ink) 7%);--u-edge:color-mix(in srgb,var(--u-ink) 13%,transparent);--u-shadow:none;--u-blur:none;--u-radius:var(--card-radius,22px);--u-ease:cubic-bezier(.23,1,.32,1);
+ --state-ok:#8bdca9;--danger:#ff9f9e;
+}
+:root[data-scheme=light],:root[data-scheme=light] .app{--u-ink:#241e27;--state-ok:#11633c;--danger:#a02229}
+/* Ember's own calm tones, as long as the person has no tint of their own (theme editor: data-own-tint). */
+:root[data-ultra] .app[data-style=ember][data-scheme=dark]:not([data-own-tint]){--u-base:#201f2a;--u-dim:#ccc6d0}
+:root[data-ultra] .app[data-style=flat]{--u-base:var(--flat-card,#100f10);--u-blur:none;--u-shadow:none}
+:root[data-ultra=glass] .app:not([data-style=flat],.reduce-transparency) {
+ --u-panel:color-mix(in srgb,var(--u-base) 82%,transparent);--u-well:color-mix(in srgb,var(--u-base) 53%,transparent);
+ --u-edge:color-mix(in srgb,var(--u-ink) 21%,transparent);--u-blur:blur(16px) saturate(1.2);
+ --u-shadow:inset 0 1px 0 #ffffff32,inset 0 -1px 0 #ffffff0f,0 6px 18px #0907111c;
+}
+/* Tiles: Ember's own tone, unless the person tinted the interface; an own card colour shows through them. */
+:root[data-ultra=classic] .app[data-style=ember][data-scheme=dark]:not([data-own-tint]){--u-tile:#302d39;& [data-widget-kind=shortcuts]{--u-tile:#2b2936}}
+:root[data-ultra=classic] .app[data-card-color] [data-widget-kind=controls]{--u-tile:color-mix(in srgb,var(--u-ink) 8%,transparent)}
+:root[data-ultra] .app {
+ --pane-fill:var(--u-panel);--pane-depth:var(--u-shadow);--pane-edge:1px solid transparent;
+ font-variant-numeric:tabular-nums;
+}
+:root[data-ultra=classic] .app[data-style=ember][data-scheme=dark] .dashboard-wallpaper{background-color:#100f16}
+/* Ember's own motif steps back; one the person chose, or whose sliders they moved, shows as they set it. */
+:root[data-ultra=classic] .app[data-style=ember][data-scheme=dark] .dashboard-wallpaper:not([data-own])>.background-art{opacity:.13}
+:root[data-ultra=classic] .app :is(.widget.glass-surface,.deck-dock,.dialog.glass-surface){-webkit-backdrop-filter:none;backdrop-filter:none}
+:root[data-ultra=classic] .app .glass-surface:is(.widget,.deck-dock,.dialog)::before,
+:root[data-ultra=classic] .app .glass-surface:is(.widget,.deck-dock,.dialog)::after{opacity:0}
+:root[data-ultra=classic] .app[data-style=ember][data-scheme=dark]:not([data-card-color],[data-own-tint])[data-cards=glass] [data-widget-kind=clock] .widget:not([data-card]){background:linear-gradient(90deg,#181321db 0%,#1813218c 56%,#18132111 85%),url('dusk.svg') center/cover}
+:root[data-ultra=classic] .app[data-style=ember][data-scheme=dark]:not([data-card-color],[data-own-tint])[data-cards=glass] [data-widget-kind=media] .widget:not([data-card]){background:#36252f}
+:root[data-ultra=glass] .app:not([data-style=flat],.reduce-transparency){
+ --pane-fill:linear-gradient(132deg,#fff8eb14,transparent 52%),rgb(from var(--u-base) r g b / calc(.12 + var(--glass-opacity)*.44));--pane-edge:1px solid var(--u-edge)
+}
+:root[data-ultra=glass] .app[data-scheme=light]:not([data-style=flat],.reduce-transparency){--pane-fill:rgb(from var(--u-base) r g b / calc(.23 + var(--glass-opacity)*.52));--u-well:color-mix(in srgb,var(--u-base) 66%,transparent)}
+:root[data-ultra=glass] .app:not([data-style=flat],.reduce-transparency) .deck-dock{background:color-mix(in srgb,var(--u-base) 70%,transparent)}
+:root[data-ultra=glass] .app:not([data-style=flat],.reduce-transparency) .workspace:has(.ui-draggable-dragging,.ui-resizable-resizing) .widget.glass-surface{backdrop-filter:none}
+:root[data-ultra] .app:not([data-style=flat])[data-cards=glass] :is([data-widget-kind=controls],[data-widget-kind=shortcuts]) .widget:not([data-card]) :is(.deck-tile:not(.on),.shortcut-button){
+ background:var(--u-tile,var(--u-well));color:var(--u-ink);border:1px solid var(--u-edge);box-shadow:none;border-radius:clamp(9px,calc(var(--card-radius) - 7px),26px)
+}
+:root[data-ultra=classic] .app:not([data-style=flat],[data-card-color])[data-cards=glass] .grid-stack :is([data-widget-kind=controls],[data-widget-kind=shortcuts]) .widget:not([data-card]){
+ --neon-frame:none;background:none;box-shadow:none;border-color:transparent;
+  & > .surface-decor {display:none}
+}
+:root[data-ultra=classic] .app:not([data-style=flat],[data-card-color])[data-cards=glass] .grid-stack :is([data-widget-kind=controls],[data-widget-kind=shortcuts]) .widget:not([data-card]) :is(.tile-grid,.shortcut-grid){padding:0;gap:var(--card-gap)}
+:root[data-ultra=classic] .app:not([data-style=flat]) .grid-stack [data-widget-kind] .widget:not([data-card]) :is(.shortcut-button,.deck-tile:not(.solo)):not(.on){border-color:transparent;border-radius:var(--card-radius)}
+:root[data-ultra=classic] .app:not([data-style=flat]) .grid-stack .widget:has(.shortcut-grid) .widget-body{padding:0}
+:root[data-ultra] .app .widget .shortcut-button svg{color:var(--accent)}
+:root[data-ultra] .app .widget .play-button{background:var(--accent);color:var(--accent-ink);box-shadow:none}
+:root[data-ultra=classic] .app[data-style=ember][data-scheme=dark] .widget .clock-content{text-shadow:0 2px 6px #16091288}
+:root[data-ultra] .app .deck-dock{width:100%;max-width:100%;border-radius:calc(var(--card-radius)*1.6);margin-inline:auto}
+:root[data-ultra] .app .deck-dock .touch-action{font-size:clamp(14px,calc(13px * var(--font-scale)),25px);font-weight:580;border-radius:var(--card-radius)}
+:root[data-ultra] .app .grid-stack.editing .grid-stack-item:is(.ui-draggable-dragging,.ui-resizable-resizing){transition:none!important}
+:root[data-ultra] .app .widget .default-sensors.graphs .sensor-row{background:none}
+:root[data-ultra] .app .widget .default-sensors.graphs .sensor-row+.sensor-row{border-color:var(--u-edge)}
+@container sensor-row (min-height:144px) and (min-width:145px){
+ :root[data-ultra] .app .widget .default-sensors.graphs:not(:has(.sensor-range,.sensor-issue,.sensor-symbol + .sensor-caption)) .sensor-type{font-size:clamp(15px,calc(14px * var(--font-scale)),23px);font-weight:650;display:flex;align-items:center;gap:9px;color:var(--u-ink);margin-bottom:3px}
+ :root[data-ultra] .sensor-type svg{color:var(--accent)}
+ :root[data-ultra] .app .widget .default-sensors.graphs .sensor-caption>.fit-label{font-size:clamp(13px,calc(12px * var(--font-scale)),20px);color:var(--u-dim);font-weight:480}
+ :root[data-ultra] .app .widget .default-sensors.graphs .sensor-caption strong{font-size:max(13px,min(26cqh,calc(41px * var(--font-scale))));font-weight:610;letter-spacing:-.02em}
+ :root[data-ultra] .app .widget .default-sensors.graphs .sensor-detail{font-size:max(12px,min(12cqh,calc(14px * var(--font-scale))));margin-top:5px;font-weight:520}
+}
+@container tile (min-width:226px) and (min-height:88px) and (min-aspect-ratio: 1.24){
+ :root[data-ultra] .app .widget .tile-grid .deck-tile .deck-tile-inner{flex-direction:row;gap:clamp(9px,5cqw,20px);text-align:left;justify-content:flex-start;padding:0 8cqw}
+ :root[data-ultra] .app .widget .tile-grid .deck-tile .deck-tile-text strong{font-size:max(13px,min(7.7cqw,calc(16px * var(--font-scale))))}
+ :root[data-ultra] .app .widget .tile-grid .deck-tile .deck-tile-text small{font-size:max(12px,min(6.6cqw,calc(14px * var(--font-scale))))}
+ :root[data-ultra] .app .tile-grid .deck-tile-icon svg{width:min(14cqw,46px);height:min(14cqw,46px)}
+}
+@media(hover:hover) and (pointer:fine){
+ :root[data-ultra] .app :is(.deck-tile,.shortcut-button,.touch-action):not(:disabled):hover{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--accent) 60%,transparent)}
+}
+
+/* The bar keeps "Deckkraft der Menüleiste". */
+:root[data-ultra=classic] .app[data-style=ember][data-scheme=dark]:not([data-own-tint],.reduce-transparency) .deck-dock{background:rgb(from #1e1c25 r g b / var(--glass-opacity))}
+:root[data-ultra] .app:not([data-role=device]) .widget .media-title strong{letter-spacing:-.02em;font-weight:650}
+:root[data-ultra] .app .widget .shortcut-grid.quick-shortcuts .shortcut-button>svg{width:clamp(20px,7cqw,35px);height:clamp(20px,7cqw,35px);flex-shrink:0}
+:root[data-ultra] .app:not([data-style=flat]) .grid-stack .widget :is(.tile-grid,.even-tiles) .deck-tile.on{background:color-mix(in srgb,var(--u-base),var(--accent) 23%);border-color:var(--accent)}
+:root[data-ultra] .app .widget .deck-tile.on .deck-tile-icon{color:var(--u-ink)}

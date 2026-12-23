@@ -4,9 +4,10 @@
  *  to choose, and the host cannot cancel an open dialog. */
 export const opensDialog = (method: string) => /^[a-z]+\.(pick[A-Za-z]*|import|export|scanFolder)$/.test(method);
 /** How long the dashboard waits for the host. Answering an agent request, a file dialog and the Spotify sign-in in the
- *  browser (the host listens up to 5 minutes) take as long as the person needs; everything else answers within seconds. */
+ *  browser (the host listens up to 5 minutes) take as long as the person needs; everything else answers within seconds.
+ *  A device's new task or note shows on its card until then: the host answers after 5 seconds at the latest. */
 export const timeoutFor = (method: string) =>
-  method === "request.answer" || opensDialog(method) ? 600_000 : method === "spotify.signIn" ? 330_000 : 90_000;
+  method === "request.answer" || opensDialog(method) ? 600_000 : method === "spotify.signIn" ? 330_000 : /^(lists|notes)\./.test(method) ? 10_000 : 90_000;
 
 /** Spotify extras on a media card, only where they fit: the heart from 240 px width, the library button from 320 px,
  * the next three titles on large cards from 640 px height (below that the cover and transport need the room). Without

@@ -68,7 +68,7 @@ describe("contrast (WCAG AA 4.5:1)", () => {
     expect(px(style, "font-size")).toBeGreaterThanOrEqual(12);
     expect(style).toMatch(/color:\s*var\(--accent-ink/);
     const badge = rule(styles, ".badge");
-    expect(badge).toMatch(/font-size:\s*calc\(12px/);
+    expect(badge).toMatch(/font-size:\s*max\(12px, calc\(12px/);
     expect(badge).toMatch(/font-weight:\s*700/);
     expect(badge).toMatch(/color:\s*var\(--accent-ink\)/);
   });
@@ -82,7 +82,7 @@ describe("contrast (WCAG AA 4.5:1)", () => {
       .map(([, selector, body]) => ({ selector: selector.trim(), color: /(?:^|;)\s*color:\s*([^;]+)/.exec(body)![1].trim() }));
     for (const { selector, color } of surfaces) expect(color, selector).toMatch(/^var\(--accent-ink/);
     const selectors = surfaces.map((s) => s.selector).join("\n");
-    for (const name of [".primary-button", ".order-rank", ".mode-rank", ".tile-order", ".guide-step-number", ".play-button", ".pending-float",
+    for (const name of [".primary-button", ".mode-rank", ".tile-order", ".guide-step-number", ".play-button", ".pending-float",
       ".touch-action.primary-action", ".mixer-chooser-mode button.active", ".mode-game-state", ".badge"])
       expect(selectors, name).toContain(name);
     expect(rule(fx, ".style-card .style-badge")).toMatch(/background:\s*var\(--accent\);[^}]*color:\s*var\(--accent-ink/);

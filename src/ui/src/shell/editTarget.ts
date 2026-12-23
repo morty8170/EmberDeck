@@ -1,6 +1,6 @@
 // Where "Layout anpassen" leads, by the usage (decision A4): with a panel only (or while the usage is unknown) into the
-// panel's layout editor as before; with phones and tablets only into the editor of the device (its own preview in the
-// device centre); with both the user is asked what to adjust. Pure: the dialog and the jump live in App.tsx.
+// panel's layout editor as before; with phones and tablets only to the pages of the device ("Handy & Tablet" →
+// "Gestalten"); with both the user is asked what to adjust. Pure: the dialog and the jump live in App.tsx.
 import type { Usage } from "../types";
 
 export interface EditDevice { id: string; name: string; form: "phone" | "tablet" }

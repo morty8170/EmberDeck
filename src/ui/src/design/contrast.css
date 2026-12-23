@@ -1,0 +1,83 @@
+/* fixed-colors */
+/* Windows contrast themes (forced colors), in one place and last in the cascade.
+   Windows replaces every text, surface, border and shadow colour itself and drops gradients. The other stylesheets
+   therefore need no guard for colours, and sizes and layout stay the same. Missing without this file: the edges of
+   controls whose rules draw none ("border:0"), the selected state (only a coloured surface), levels and switches
+   (coloured fills), a refused value. System colours only; !important because the rules that draw no edge are more
+   specific and partly load later with their dialog. */
+@media (forced-colors:active) {
+  .widget,
+  .glass,
+  .dialog,
+  button {
+    border:1px solid ButtonText;
+  }
+  /* Filled buttons keep their fill. Without forced-color-adjust the text would get a backing in the page colour, which
+     hides a dark label on it. */
+  :is(.primary-button,.primary-action,.play-button,.setup-choice.primary):not(:disabled) {
+    forced-color-adjust:none;background:Highlight!important;color:HighlightText!important;border-color:Highlight!important;
+  }
+
+  /* Levels and progress: an edge around the track, the fill in the highlight colour. */
+  :is(.meter,.check-progress,.drive-bar,.battery-bar,.gh-bar,.np-track,.fader-track,.volume-slider-track,.deck-tile-level) {
+    forced-color-adjust:none;background:Canvas;border:1px solid CanvasText;
+  }
+  :is(.meter>span,.check-progress i,.drive-bar i,.battery-bar i,.gh-bar i,.np-track i,.eq-bars i,.mi-bars i,.fader-fill,.volume-slider-fill,.deck-tile-level>span) {
+    forced-color-adjust:none;background:Highlight!important;
+  }
+  .mix-strip.muted .fader-fill,.volume-slider.muted .volume-slider-fill {background:GrayText!important}
+  .fader-knob {forced-color-adjust:none;background:HighlightText}
+  .touch-slider {forced-color-adjust:none;background:Canvas}
+  .touch-slider::-webkit-slider-runnable-track {
+    border:1px solid CanvasText;
+    background:linear-gradient(90deg,Highlight var(--slider-fill,0%),Canvas var(--slider-fill,0%));
+  }
+  .touch-slider::-webkit-slider-thumb {background:ButtonText;border-color:Canvas;box-shadow:none}
+  .status-dot {background:Highlight}
+  /* The rows of the hardware card stand close together: the backing Windows puts behind each text would cover the line
+     above it. The card is one plain surface already. */
+  :is(.default-sensors.graphs,.sensor-parts) .sensor-row {forced-color-adjust:none;--accent:Highlight;background:Canvas!important;border-color:CanvasText!important}
+  :is(.default-sensors.graphs,.sensor-parts) .sensor-row :is(strong,span,small,svg) {color:CanvasText!important}
+  .ac-track {stroke:CanvasText}
+  .ac-progress {stroke:Highlight}
+  .app .limit-ring .track {stroke:GrayText}
+  .app .limit-gauge .limit-ring .value {stroke:Highlight}
+
+  /* Switches: on = highlight colour and the knob on the other side. */
+  :is(.toggle-row,.mode-switch) input,.dialog input[role=switch] {forced-color-adjust:none;background:ButtonFace!important;border:1px solid ButtonText!important}
+  :is(.toggle-row,.mode-switch) input::after,.dialog input[role=switch]::after {background:ButtonText!important}
+  :is(.toggle-row,.mode-switch) input:checked,.dialog input[role=switch]:checked {background:Highlight!important;border-color:Highlight!important}
+  :is(.toggle-row,.mode-switch) input:checked::after,.dialog input[role=switch]:checked::after {background:HighlightText!important}
+
+  /* Colours and pictures to choose from are the content here. */
+  :is(.accent-dots button,.accent-dot,.accent-own,.color-pick,.color-dot,.hue-range,.design-sample,.style-preview,.theme-swatch,.scene-thumb,.background-swatch) {forced-color-adjust:none}
+
+  :root[data-ultra] .app {
+    /* Solid: Windows recolours a background but keeps its transparency. */
+    --u-panel:Canvas!important;--u-well:Canvas!important;--u-blur:none!important;
+    --focus-ring:Highlight;--control-focus:Highlight;
+    /* Windows leaves the colour of an SVG alone: an icon in the accent would be faint on a light contrast theme. */
+    & svg {color:inherit!important}
+    /* Edges the design leaves to the surface colour. */
+    & :is(.dialog,.setup,.widget-sheet,.remote-sheet,.mode-page) :is(button,select,textarea,input:not([type=range],[type=checkbox],[type=radio],[type=color],.input-action input)) {
+      border:1px solid ButtonText!important;
+    }
+    & :is(.dialog,.setup) :is(.shortcut-preview-tile,.agent-connection,.pref-service,.mode-rule,.library-preview-box,.u-primary:not(:empty),.widget-section) {border:1px solid CanvasText!important}
+    & :is(.dialog,.setup,.widget-sheet,.remote-sheet) button:disabled {border-color:GrayText!important}
+    /* The selected one: a double edge in the highlight colour, in dialogs also underlined. */
+    & :is(button,[role=button],[role=option],[role=tab],[role=radio]):not(.page-dots button):is(.active,.selected,.on,[aria-pressed=true],[aria-checked=true],[aria-selected=true],[aria-current]:not([aria-current=false])) {
+      border:2px solid Highlight!important;
+    }
+    & .dialog :is(button,[role=radio]):is(.active,.selected,[aria-pressed=true],[aria-checked=true],[aria-selected=true],[aria-current]:not([aria-current=false])) {text-decoration:underline}
+    & .stat-pick.on {border:2px solid Highlight}
+    & .choice-list>button.active .choice-dot {
+      forced-color-adjust:none;border-color:Highlight;background:radial-gradient(circle,Highlight 45%,Canvas 50%);
+    }
+    & .page-dots button {border:0}
+    & .page-dots button::after {background:ButtonText}
+    & .page-dots button.active::after {background:Highlight}
+    & :is(.dialog,.setup,.widget-sheet) :is(input,textarea,select)[aria-invalid]:not([aria-invalid=false]) {border:2px dashed CanvasText!important}
+    /* The coloured edge of a missing firewall rule or a refused entry stays an edge. */
+    & :is([data-firewall-missing],.vpn-check[data-state=fail]) {border-inline-start:4px solid CanvasText!important}
+  }
+}

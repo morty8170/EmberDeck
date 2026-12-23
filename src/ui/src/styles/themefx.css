@@ -3,8 +3,7 @@
    This file sets its own colours per style, so the stylesheet colour transform skips it (marker above).
    Motion: compositor only (transform, opacity); durations scale with --motion-slow (Ruhig/Sanft/Lebendig).
    Everything stops with reduced motion; particles disappear while gaming and in standby. */
-
-.app { --motion-slow: 1; --press-scale: .965; --press-ease: cubic-bezier(.3, 1.45, .5, 1); }
+.app { --motion-slow: 1; }
 .app[data-motion="1"] { --motion-slow: 1.7; }
 .app[data-motion="3"] { --motion-slow: .62; }
 
@@ -32,11 +31,13 @@
 @keyframes p-glow { from { opacity: .15; } to { opacity: var(--p-opacity, 1); } }
 @keyframes p-fade { 0%, 100% { opacity: 0; transform: scale(.7) rotate(var(--spin)); } 35%, 65% { opacity: var(--p-opacity, .5); transform: scale(1) rotate(var(--spin)); } }
 
-/* snow */
-.p-snow { --p-color: #ffffff; --p-size: 9px; --p-base: 13; --p-spread: 12; --p-opacity: .9; }
-.p-snow[data-scheme=light] { --p-color: #8fb4d8; }
-.p-snow .p-shape { --p-size: 13px; }
-.p-snow .p > i { opacity: .85; filter: drop-shadow(0 0 2px #ffffff80); }
+/* snow, plain or with a golden spark now and then */
+.p-snow, .p-glitter { --p-color: #ffffff; --p-size: 9px; --p-base: 13; --p-spread: 12; --p-opacity: .9; }
+.p-snow[data-scheme=light], .p-glitter[data-scheme=light] { --p-color: #8fb4d8; }
+:is(.p-snow, .p-glitter) .p-shape { --p-size: 13px; }
+:is(.p-snow, .p-glitter) .p > i { opacity: .85; filter: drop-shadow(0 0 2px #ffffff80); }
+.p-glitter .p-alt { color: #ffcf6b; }
+.p-glitter[data-scheme=light] .p-alt { color: #dc9a2e; }
 /* petals and leaves: fall, spin and sway */
 .p-petals { --p-color: #f7a8c2; --p-size: 13px; --p-base: 15; --p-spread: 10; }
 .p-petals[data-scheme=dark] { --p-color: #ff9fbf; }
@@ -168,46 +169,39 @@
 .fx-layer[data-style=bear] .fx-ring, .fx-layer[data-style=cats] .fx-ring { border-width: 3px; }
 
 /* ---------------- control feedback (all styles) ---------------- */
-/* Only scale and shadow animate: colour transitions would fade (and in Chromium sometimes stick) when the theme changes. */
-.app :is(button, [role=button], summary, .chip, select) { transition: scale .22s var(--press-ease), box-shadow .2s ease; }
-.app :is(button, [role=button], summary, .chip):not(:disabled):active { scale: var(--press-scale); transition-duration: .08s; }
-.app .grid-stack-item :is(.widget-drag-handle):active { scale: 1; }
-.app[data-style=bear], .app[data-style=cats] { --press-scale: .94; --press-ease: cubic-bezier(.25, 1.8, .45, 1); }
-.app[data-style=cyber] { --press-scale: .98; --press-ease: cubic-bezier(.2, .9, .3, 1); }
+/* Press: one value for every control (DESIGN_SYSTEM.md, "Bedienfeedback"). The whole control gives way by --press-scale
+   and changes its brightness by --press-light; nothing inside it moves on its own, so an opened arrow keeps its turn.
+   Only scale, filter and shadow animate here: colour transitions would fade (and in Chromium sometimes stick) when the
+   theme changes. */
+.app { --press-scale: .98; --press-light: 1.2; --press-ease: cubic-bezier(.23, 1, .32, 1); }
+.app[data-scheme=light] { --press-light: .9; }
+.app :is(button, [role=button], summary, .chip, select) { transition: scale .12s var(--press-ease), filter .12s ease-out, box-shadow .2s ease; }
+.app :is(button, [role=button], summary, .chip):not(:disabled, [draggable=true], .dragging, .widget-drag-handle):active { filter: brightness(var(--press-light)); }
 .app[data-style=cyber] :is(button, [role=button]):not(:disabled):active { box-shadow: 0 0 0 1px var(--accent), 0 0 18px color-mix(in srgb, var(--accent) 45%, transparent); }
-/* selected chips, choices, tabs and switches pop when they become active */
-.app :is(.choice-chips > button.active, .choice-list > button.active, .settings-tabs > button.active, [aria-pressed=true], .theme-choice.selected) { animation: control-pop .38s var(--press-ease); }
-@keyframes control-pop { 0% { scale: .94; } 60% { scale: 1.03; } 100% { scale: 1; } }
-/* switches: the knob stretches while pressed and springs over */
+/* switches: the knob springs over */
 .app .toggle-row input, .app .mode-switch input { transition: background-color .25s ease, box-shadow .25s ease; }
 .app .toggle-row input::after, .app .mode-switch input::after { transition: transform .34s cubic-bezier(.3, 1.6, .5, 1), width .18s ease, background-color .2s ease !important; }
-.app .toggle-row:active input:not(:disabled)::after, .app .mode-switch input:active::after { width: 28px !important; }
-.app .toggle-row:active input:checked:not(:disabled)::after, .app .mode-switch input:checked:active::after { transform: translateX(16px) !important; }
 .app .toggle-row input:checked, .app .mode-switch input:checked { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
-/* sliders: the knob grows and gets a halo while dragged */
-.app .touch-slider::-webkit-slider-thumb { transition: transform .2s var(--press-ease), box-shadow .2s ease; }
-.app .touch-slider:active::-webkit-slider-thumb { transform: scale(1.22); box-shadow: 0 0 0 9px color-mix(in srgb, var(--accent) 26%, transparent), 0 2px 8px #0005; }
+/* sliders: the knob gets a halo while dragged */
+.app .touch-slider::-webkit-slider-thumb { transition: transform .2s ease-out, box-shadow .2s ease; }
+.app .touch-slider:active::-webkit-slider-thumb { box-shadow: 0 0 0 9px color-mix(in srgb, var(--accent) 26%, transparent), 0 2px 8px #0005; }
 .app input[type=range]:not(.touch-slider) { transition: filter .2s; }
 .app input[type=range]:not(.touch-slider):active { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 60%, transparent)); }
 .app[data-style=cyber] .touch-slider::-webkit-slider-thumb { border-radius: 3px !important; }
-@media (prefers-reduced-motion: reduce) { .app :is(button, [role=button], summary, .chip):active { scale: 1; } .app :is(.choice-chips > button.active, .choice-list > button.active, .settings-tabs > button.active, [aria-pressed=true], .theme-choice.selected) { animation: none; } }
-.app.reduce-motion :is(button, [role=button], summary, .chip):active { scale: 1; }
-.app.reduce-motion :is(.choice-chips > button.active, .choice-list > button.active, .settings-tabs > button.active, [aria-pressed=true], .theme-choice.selected) { animation: none; }
-/* Reduced motion (on by default) keeps a press feedback that does not move: the control lights up while it is held
-   (dims on light themes) instead of shrinking. */
-.app.reduce-motion :is(button, [role=button], summary, .chip):not(:disabled):active { filter: brightness(1.2); }
-.app.reduce-motion[data-scheme=light] :is(button, [role=button], summary, .chip):not(:disabled):active { filter: brightness(.9); }
-@media (prefers-reduced-motion: reduce) {
-  .app :is(button, [role=button], summary, .chip):not(:disabled):active { filter: brightness(1.2); }
-  .app[data-scheme=light] :is(button, [role=button], summary, .chip):not(:disabled):active { filter: brightness(.9); }
+/* Everything that moves needs a transition. Reduced motion (system or app, on by default) and a running game switch the
+   transitions off, so there the size stays as it is and only brightness, halo and colour answer: nothing jumps. */
+@media (prefers-reduced-motion: no-preference) {
+  .app:not(.reduce-motion, .game-running) :is(button, [role=button], summary, .chip):not(:disabled, [draggable=true], .dragging, .widget-drag-handle, :focus-visible):active { scale: var(--press-scale); }
+  .app:not(.reduce-motion, .game-running) .toggle-row:active input:not(:disabled)::after, .app:not(.reduce-motion, .game-running) .mode-switch input:active::after { width: 28px !important; }
+  .app:not(.reduce-motion, .game-running) .toggle-row:active input:checked:not(:disabled)::after, .app:not(.reduce-motion, .game-running) .mode-switch input:checked:active::after { transform: translateX(16px) !important; }
+  .app:not(.reduce-motion, .game-running) .touch-slider:active::-webkit-slider-thumb { transform: scale(1.22); }
 }
 
 /* ---------------- card decoration per style ---------------- */
 .surface-decor { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; display: none; z-index: -1; }
 .app[data-decor=on] :is(.widget, .deck-dock, .dialog) > .surface-decor { display: block; }
-/* Honigbär: a stitched seam inside every card */
-.app[data-style=bear] .surface-decor { inset: 6px; border: 2px dashed color-mix(in srgb, var(--accent) 34%, transparent); border-radius: max(4px, calc(var(--card-radius) - 6px)); }
-.app[data-style=bear] .dialog > .surface-decor { inset: 8px; }
+/* Honigbär: warm rim follows the real edge, without a second frame inside the controls. */
+.app[data-style=bear] .surface-decor { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent); }
 /* Kaminabend: warm firelight from below that breathes */
 .app[data-style=cozy] .surface-decor { background: radial-gradient(130% 70% at 50% 125%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%); animation: m-flicker calc(4s * var(--motion-slow)) ease-in-out infinite alternate; }
 /* Neon-Horizont: HUD corner brackets and fine scan lines */
@@ -220,7 +214,7 @@
     linear-gradient(var(--accent), var(--accent)) bottom right / 16px 2px no-repeat, linear-gradient(var(--accent), var(--accent)) bottom right / 2px 16px no-repeat,
     repeating-linear-gradient(0deg, color-mix(in srgb, var(--accent) 5%, transparent) 0 1px, transparent 1px 4px);
 }
-.app[data-style=cyber] :is(.widget, .deck-dock, .dialog) { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent), 0 0 22px color-mix(in srgb, var(--accent) 12%, transparent) !important; }
+.app[data-style=cyber] :is(.widget, .deck-dock, .dialog) { box-shadow: var(--neon-frame, 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent), 0 0 22px color-mix(in srgb, var(--accent) 12%, transparent)) !important; }
 /* Katzencafé: a paw print in the corner; ears on the dock */
 .app[data-style=cats] .surface-decor { background: color-mix(in srgb, var(--accent) 20%, transparent); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cellipse cx='10' cy='13' rx='5' ry='4'/%3E%3Ccircle cx='4.4' cy='7.6' r='2.2'/%3E%3Ccircle cx='8' cy='4.2' r='2.2'/%3E%3Ccircle cx='12' cy='4.2' r='2.2'/%3E%3Ccircle cx='15.6' cy='7.6' r='2.2'/%3E%3C/svg%3E") no-repeat right 12px bottom 10px / 30px 30px; }
 .app[data-style=cats] .deck-dock { overflow: visible; }
@@ -230,11 +224,15 @@
 /* Winterzauber: snow lies on top of every card */
 .app[data-style=winter] .surface-decor { inset: 0 0 auto; height: 12px; border-radius: inherit; border-bottom-left-radius: 0; border-bottom-right-radius: 0; background: var(--snow, #f4f9ff); opacity: .9;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 12' preserveAspectRatio='none'%3E%3Cpath d='M0 0h120v5c-8 0-10 6-18 6s-9-5-17-5-10 7-19 7-9-6-17-6-11 5-19 5-9-6-17-6-8 4-13 4Z'/%3E%3C/svg%3E") repeat-x 0 0 / 120px 12px; }
+/* On the cards a thinner layer, so it never reaches the title. */
+.app[data-style=winter] .widget > .surface-decor { height: 8px; mask-size: 120px 8px; }
 .app[data-style=winter][data-scheme=light] .surface-decor { --snow: #d7e7f6; }
 /* Kirschblüte: a small blossom twig in the top corner */
 .app[data-style=sakura] .surface-decor { background: color-mix(in srgb, var(--accent) 42%, transparent); opacity: .7; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 30'%3E%3Cpath d='M40 2C30 4 24 8 18 14' stroke='black' stroke-width='2' fill='none'/%3E%3Cg%3E%3Ccircle cx='30' cy='7' r='4'/%3E%3Ccircle cx='24' cy='11' r='3.4'/%3E%3Ccircle cx='18' cy='15' r='3'/%3E%3Ccircle cx='35' cy='10' r='2.6'/%3E%3C/g%3E%3C/svg%3E") no-repeat right 6px top 6px / 40px 30px; }
-/* Tiefsee: a slow wave along the bottom edge */
-.app[data-style=ocean] .surface-decor { inset: auto auto 0 0; width: 200%; height: 10px; border-radius: 0; background: color-mix(in srgb, var(--accent) 26%, transparent);
+/* Tiefsee: a slow wave along the bottom edge. The strip (one wave longer than the card) moves as its own compositor
+   layer, so a step paints nothing; clipped by the decoration, it never makes the card or the page wider. */
+.app[data-style=ocean] .surface-decor { inset: auto 0 0; height: 10px; border-radius: 0; overflow: clip; }
+.app[data-style=ocean] .surface-decor::before { content: ""; position: absolute; inset: 0 -80px 0 0; background: color-mix(in srgb, var(--accent) 26%, transparent); will-change: transform;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 10' preserveAspectRatio='none'%3E%3Cpath d='M0 5q10-5 20 0t20 0 20 0 20 0V10H0Z'/%3E%3C/svg%3E") repeat-x 0 0 / 80px 10px;
   animation: wave calc(9s * var(--motion-slow)) linear infinite; }
 @keyframes wave { from { transform: translateX(0); } to { transform: translateX(-80px); } }
@@ -242,7 +240,8 @@
 .app[data-style=space] .surface-decor { background: radial-gradient(circle at 88% 14%, #ffffffb0 0 1.2px, transparent 2px), radial-gradient(circle at 94% 26%, #ffffff80 0 1px, transparent 1.6px),
   radial-gradient(circle at 80% 8%, #ffffff70 0 .8px, transparent 1.4px), radial-gradient(circle at 8% 90%, #ffffff60 0 1px, transparent 1.6px); animation: p-glow calc(3s * var(--motion-slow)) ease-in-out infinite alternate; }
 .app[data-style=space][data-scheme=light] .surface-decor { filter: invert(.55) sepia(1) hue-rotate(220deg); }
-.app.reduce-motion .surface-decor { animation: none !important; }
+.app.reduce-motion .surface-decor, .app.reduce-motion .surface-decor::before { animation: none !important; will-change: auto; }
+@media (prefers-reduced-motion: reduce) { .app[data-style] .surface-decor, .app[data-style] .surface-decor::before { animation: none; } }
 /* Schlicht (flat dark): near-black surfaces with a thin neutral border, no glass, glow, shadow or decoration. Only the
    accent carries colour (curves, bars, favourites). Per-widget card styles chosen by hand still win ([data-card]). */
 .app[data-style=flat] .surface-decor { display: none !important; }
@@ -259,11 +258,9 @@
 .style-card .style-preview { position: relative; display: block; border-radius: 12px; overflow: hidden; height: 136px; }
 .style-card .style-preview > svg.background-art { position: absolute; inset: 0; width: 100%; height: 100%; }
 .style-card .style-preview .theme-logo { position: absolute; left: 8px; top: 8px; padding: 5px; width: 30px; height: 30px; border-radius: 10px; background: var(--sw-accent); color: #fff; box-shadow: 0 2px 8px #0004; }
-.style-card .style-preview .style-sample { position: absolute; right: 8px; bottom: 8px; width: 46%; height: 34px; border-radius: 9px; backdrop-filter: blur(6px); display: flex; align-items: center; padding: 0 8px; gap: 6px; font-size: 11px; font-weight: 600; }
-.style-card .style-preview .style-sample i { width: 10px; height: 10px; border-radius: 50%; background: var(--sw-accent); }
-.style-card strong { margin: 6px 4px 0; font-size: calc(15px * var(--font-scale)); }
+.style-card strong { margin: 6px 4px 0; font-size: max(13px, calc(15px * var(--font-scale))); }
 .style-card small { margin: 0 4px; line-height: 1.4; }
-.style-card .style-badge { position: absolute; padding: 3px 9px; border-radius: 99px; background: var(--accent); color: var(--accent-ink, #1a120b); font-size: 12px; font-weight: 700; top: 16px; right: 16px; }
+.style-card .style-badge { position: absolute; padding: 3px 9px; border-radius: 99px; background: var(--accent); color: var(--accent-ink, #1a120b); font-size: 12px; font-weight: 700; top: 8px; right: 8px; white-space: nowrap; line-height: 1.4; }
 .style-card.selected { outline: 2px solid var(--accent); outline-offset: -2px; }
 .accent-dots { display: flex; flex-wrap: wrap; gap: 10px; }
 .accent-dots button { width: 44px; height: 44px; border-radius: 50%; background: var(--dot); border: 3px solid transparent; box-shadow: inset 0 0 0 2px #ffffff40; }
@@ -275,12 +272,12 @@
 .accent-own { position: relative; width: 44px; height: 44px; border-radius: 50%; overflow: hidden; box-shadow: inset 0 0 0 2px #ffffff40; background: conic-gradient(#ff6b6b, #ffd93d, #6bff95, #6bd5ff, #b06bff, #ff6b6b); }
 .accent-own input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; padding: 0; border: 0; }
 .scene-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; }
-.scene-picker > button { display: flex; flex-direction: column; gap: 6px; padding: 6px 6px 10px; border-radius: 14px; border: 2px solid transparent; text-align: left; font-size: calc(13px * var(--font-scale)); }
+.scene-picker > button { display: flex; flex-direction: column; gap: 6px; padding: 6px 6px 10px; border-radius: 14px; border: 2px solid transparent; text-align: left; font-size: max(12px, calc(13px * var(--font-scale))); }
 .scene-picker > button.active { border-color: var(--accent); }
 .scene-thumb { display: block; height: 70px; border-radius: 10px; overflow: hidden; }
 .scene-thumb svg { width: 100%; height: 100%; display: block; }
 .logo-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
-.logo-picker > button { display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 76px; padding: 10px 6px; border-radius: 14px; border: 2px solid transparent; font-size: calc(12px * var(--font-scale)); }
+.logo-picker > button { display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 76px; padding: 10px 6px; border-radius: 14px; border: 2px solid transparent; font-size: max(12px, calc(12px * var(--font-scale))); }
 .logo-picker > button .theme-logo { color: var(--accent); }
 .logo-picker > button.active { border-color: var(--accent); }
 .dialog-header .dialog-logo { flex-shrink: 0; color: var(--accent); margin-right: 2px; }
@@ -304,10 +301,10 @@
 .style-gallery { grid-template-columns: repeat(auto-fill, minmax(min(100%, 235px), 1fr)); gap: 14px; }
 .style-card { padding: 8px; gap: 8px; background: color-mix(in srgb, var(--muted) 8%, transparent); border: 1px solid color-mix(in srgb, var(--muted) 18%, transparent); }
 .style-main { flex: 1; display: flex; flex-direction: column; gap: 4px; padding: 0 0 4px; text-align: left; border-radius: 12px; }
-.style-schemes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.style-schemes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .style-schemes button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--muted) 32%, transparent); font-weight: 600; }
 .style-schemes button.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, transparent); }
-.app .feedback-test { display: grid; place-items: center; gap: 4px; width: 100%; min-height: 110px; margin: 4px 0 14px; border-radius: 22px; border: 2px dashed color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 8%, transparent); font-size: calc(17px * var(--font-scale)); font-weight: 600; }
+.app .feedback-test { display: grid; place-items: center; gap: 4px; width: 100%; min-height: 110px; margin: 4px 0 14px; border-radius: 22px; border: 2px dashed color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 8%, transparent); font-size: max(12px, calc(17px * var(--font-scale))); font-weight: 600; }
 .feedback-test small { font-weight: 400; color: var(--muted); }
 /* Particle preview: after a change in the settings the chosen particles fly over everything for 3 s
    (no pointer events). It works in every view, also where the dashboard particles are paused. */
@@ -337,7 +334,6 @@
 .page-dots button::before { content: ""; position: absolute; inset: -21px 0 -17px; }
 .page-dots button::after { content: ""; width: 6px; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--muted) 70%, transparent); transition: width .28s cubic-bezier(.2, .8, .2, 1), background-color .28s ease; }
 .page-dots button.active::after { width: 20px; background: var(--accent); }
-.page-dots button:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 3px; }
 /* The new page slides in from the side it was swiped from. */
 .dashboard[data-swipe=next] > .grid-stack { animation-name: page-in-next; }
 .dashboard[data-swipe=prev] > .grid-stack { animation-name: page-in-prev; }
@@ -351,7 +347,6 @@
 
 /* Accent colour dots are always circles (the general button minimum height made them oval). */
 .accent-dots button, .accent-own, .widget-style-row .accent-dot { flex: 0 0 auto; aspect-ratio: 1; min-width: 0; min-height: 0; padding: 0; width: 44px; height: 44px; box-sizing: border-box; }
-.accent-dots .accent-saved { position: relative; }
 .accent-save { min-height: 44px; padding: 0 14px; border-radius: 22px; }
 /* Theme editor */
 .color-editor { display: grid; gap: 8px; }

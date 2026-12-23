@@ -38,33 +38,33 @@
 .np-page > * { position: relative; z-index: 1; }
 /* The player is its own card (rounded, clipped, thin edge); the spectrum stands on its bottom edge. */
 .np-hero { position: relative; isolation: isolate; border-radius: var(--card-radius); box-shadow: 0 0 0 1px #ffffff17, 0 12px 34px #0006; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: clamp(20px, 3.4vw, 52px); padding: clamp(14px, 2.4vw, 34px) clamp(18px, 3vw, 44px); min-height: 0; color: #fff; overflow: hidden; container: np-hero / size; grid-template-rows: minmax(0, 1fr); }
-.np-cover { position: relative; z-index: 1; height: min(100%, 46vh, 360px); aspect-ratio: 1; border-radius: clamp(16px, 2vw, 26px); overflow: hidden; display: grid; place-items: center; background: #ffffff14; color: #ffffffb0; box-shadow: 0 24px 60px #000000a0, 0 0 0 1px #ffffff1a; transition: transform .5s cubic-bezier(.3, 1.3, .4, 1); }
-.np-page:not(.playing) .np-cover { transform: scale(.94); }
+.np-cover { position: relative; z-index: 1; height: min(100%, 46vh, 360px); aspect-ratio: 1; border-radius: clamp(16px, 2vw, 26px); overflow: hidden; display: grid; place-items: center; background: #ffffff14; color: #ffffffb0; box-shadow: 0 24px 60px #000000a0, 0 0 0 1px #ffffff1a; }
 .np-cover img { width: 100%; height: 100%; object-fit: cover; }
 .np-info { position: relative; z-index: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; max-height: 100%; }
-.np-source { display: inline-flex; align-items: center; gap: 8px; font-size: calc(15px * var(--font-scale)); font-weight: 600; color: #ffffffc0; letter-spacing: .2px; }
+.np-source { display: inline-flex; align-items: center; gap: 8px; font-size: max(12px, calc(15px * var(--font-scale))); font-weight: 600; color: #ffffffc0; letter-spacing: .2px; }
 /* The title also follows the card's height (cqh): a long, two-line title must never push the controls below the card's
    edge (the card clips). Low cards keep the title on one line. */
-.np-title { margin: 0; font-size: calc(min(clamp(28px, 3.9vw, 58px), 9cqh) * var(--font-scale)); font-weight: 800; line-height: 1.12; letter-spacing: -1px; color: #fff; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-wrap: balance; flex: 0 1 auto; min-height: 1.12em; }
+.np-title { margin: 0; font-size: max(13px, calc(min(clamp(28px, 3.9vw, 58px), 9cqh) * var(--font-scale))); font-weight: 800; line-height: 1.12; letter-spacing: -1px; color: #fff; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-wrap: balance; flex: 0 1 auto; min-height: 1.12em; }
 @container np-hero (max-height: 400px) { .np-title { display: block; white-space: nowrap; text-overflow: ellipsis; } }
 /* Last line of defence: the controls always stay; if anything has to give, it is the title. */
 .np-info > :is(.np-timeline, .np-controls, .np-spotify-row, .np-source, .np-artist) { flex: none; }
-.np-artist { margin: 0; font-size: calc(clamp(17px, 1.9vw, 26px) * var(--font-scale)); font-weight: 600; color: #ffffffd8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-artist { margin: 0; font-size: max(12px, calc(clamp(17px, 1.9vw, 26px) * var(--font-scale))); font-weight: 600; color: #ffffffd8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .np-artist span { font-weight: 400; color: #ffffff99; }
-.np-timeline { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 0; margin-top: 8px; font-size: calc(13px * var(--font-scale)); color: #ffffffb0; font-variant-numeric: tabular-nums; }
+.np-timeline { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 0; margin-top: 8px; font-size: max(12px, calc(13px * var(--font-scale))); color: #ffffffb0; font-variant-numeric: tabular-nums; }
 .np-timeline > span:last-child, .np-timeline > .time-toggle { text-align: right; justify-self: end; }
 /* Length or time left (playbackTime.tsx): reads as plain text; the tap area reaches beyond it without moving anything. */
 .time-toggle { position: relative; padding: 0; color: inherit; font: inherit; font-variant-numeric: tabular-nums; }
-.time-toggle::before { content: ""; position: absolute; inset: -4px -10px -14px; }
+.time-toggle::before { content: ""; position: absolute; inset: -8px -10px -18px; }
 .np-track { grid-column: 1 / -1; position: relative; height: 8px; border-radius: 4px; background: #ffffff33; touch-action: none; }
-.np-track::before { content: ""; position: absolute; inset: -14px 0; }
+.np-track::before { content: ""; position: absolute; inset: -18px 0; }
 .np-track i { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: #fff; }
 .np-track.seekable i::after { content: ""; position: absolute; right: -8px; top: 50%; width: 16px; height: 16px; margin-top: -8px; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px #0006; }
 .np-controls { display: flex; align-items: center; gap: clamp(10px, 1.6vw, 22px); margin-top: 10px; }
 .np-controls button { display: grid; place-items: center; color: #fff; border-radius: 50%; }
 .np-controls button:disabled { opacity: .35; }
 .np-small { width: 52px; height: 52px; color: #ffffffa8 !important; }
-.np-small.on { color: var(--accent) !important; }
+/* The player is dark in light themes too, whose accent is dark: lighter here, so "on" shows. */
+.np-small.on { color: oklch(from var(--accent) max(l, .74) c h) !important; }
 .np-skip { width: 64px; height: 64px; }
 .np-play { width: 88px; height: 88px; background: #fff; color: #111 !important; box-shadow: 0 10px 30px #0006; }
 .np-resume { min-height: 64px; padding: 0 30px; font-size: calc(19px * var(--font-scale)); border-radius: 22px; }
@@ -79,7 +79,7 @@
 .np-spectrum.eq-blocks i { box-shadow: none; }
 .np-strips { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--page-gap, 12px); min-height: 0; }
 .np-strip { display: flex; align-items: center; gap: 12px; min-width: 0; height: clamp(76px, 13vh, 96px); padding: 8px 12px; border-radius: var(--card-radius); }
-.np-strip-label { flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 62px; font-size: calc(12px * var(--font-scale)); font-weight: 600; color: var(--muted); }
+.np-strip-label { flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 62px; font-size: max(12px, calc(12px * var(--font-scale))); font-weight: 600; color: var(--muted); }
 .np-strip-label svg { color: var(--accent); }
 /* Lists scroll sideways and fade out at the right edge instead of running under the next element. */
 .np-strip-list { flex: 1; min-width: 0; height: 100%; display: flex; align-items: stretch; gap: 8px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity; overscroll-behavior-x: contain; scrollbar-width: none;
@@ -88,8 +88,8 @@
 .np-strip-list > button { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; padding: 6px 14px 6px 8px; border-radius: 16px; background: #ffffff0f; border: 1px solid #ffffff1a; text-align: left; scroll-snap-align: start; max-width: 240px; }
 .np-strip-list > button.running { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
 .np-strip-list > button > span:last-child { min-width: 0; display: flex; flex-direction: column; }
-.np-strip-list strong { font-size: calc(15px * var(--font-scale)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.np-strip-list small { font-size: calc(12px * var(--font-scale)); color: var(--muted); }
+.np-strip-list strong { font-size: max(13px, calc(15px * var(--font-scale))); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-strip-list small { font-size: max(12px, calc(12px * var(--font-scale))); color: var(--muted); }
 .np-strip-list > .muted { align-self: center; }
 .np-output .np-strip-list .audio-devices { display: flex; flex-direction: row; align-items: stretch; gap: 8px; height: 100%; }
 .np-output .np-strip-list .audio-devices > button { flex: 0 0 auto; max-width: 220px; min-height: 0; height: 100%; scroll-snap-align: start; }
@@ -118,8 +118,8 @@
   .np-info > * { grid-column: 1; }
   .np-info > .np-controls { grid-column: 2; grid-row: 1 / span 6; margin-top: 0; }
   .np-timeline { margin-top: 2px; }
-  .np-title { font-size: calc(clamp(18px, 13cqh, 30px) * var(--font-scale)); }
-  .np-artist { font-size: calc(clamp(14px, 8.5cqh, 20px) * var(--font-scale)); }
+  .np-title { font-size: max(13px, calc(clamp(18px, 13cqh, 30px) * var(--font-scale))); }
+  .np-artist { font-size: max(12px, calc(clamp(14px, 8.5cqh, 20px) * var(--font-scale))); }
 }
 
 /* ---------- audio island ---------- */
@@ -136,8 +136,8 @@
 .mi-cover.big { width: 84px; height: 84px; border-radius: 24px; }
 .mi-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .mi-text strong { font-size: calc(19px * var(--font-scale)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mi-text > span { font-size: calc(14px * var(--font-scale)); color: #ffffffa8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mi-text .np-timeline { margin-top: 6px; font-size: calc(11px * var(--font-scale)); }
+.mi-text > span { font-size: max(12px, calc(14px * var(--font-scale))); color: #ffffffa8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mi-text .np-timeline { margin-top: 6px; font-size: max(12px, calc(11px * var(--font-scale))); }
 .mi-text .np-track { height: 5px; }
 .mi-controls { display: flex; align-items: center; gap: 6px; }
 .mi-controls button { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; color: #fff; }

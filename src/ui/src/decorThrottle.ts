@@ -42,6 +42,11 @@ export function isDecor(target: Element | null | undefined): boolean {
   return !!target?.closest?.(decorSelector) && !target.closest(previewSelector);
 }
 
+/** Pictures that move with the decoration (AnimatedPicture.tsx). Called with the shared clock right after each step, so
+ * their change is drawn together with it and never needs a frame of its own; not called while the motion is paused. */
+const followers = new Set<(now: number) => void>();
+export function followDecor(step: (now: number) => void) { followers.add(step); return () => { followers.delete(step); }; }
+
 export interface DecorThrottle {
   /** Stops stepping (paused decoration, see shell/useWallpaperPause.ts): the motion stands still until it is resumed. */
   setPaused(paused: boolean): void;
@@ -85,6 +90,7 @@ export function startDecorThrottle(fps = 24, root: Document = document, backgrou
       if (slow && !background) continue;
       animation.currentTime = offsets.get(animation)! + now;
     }
+    for (const follow of followers) follow(now);
   };
   const running = () => !stopped && !paused && !root.hidden;
   const sync = () => {
@@ -105,7 +111,8 @@ export function startDecorThrottle(fps = 24, root: Document = document, backgrou
     const target = event.target;
     if (!(target instanceof Element) || !isDecor(target)) return;
     const now = time();
-    for (const animation of target.getAnimations()) adopt(animation, now);
+    // With the subtree: the animation may be one of a pseudo-element (the wave of Tiefsee), which announces itself here.
+    for (const animation of target.getAnimations({ subtree: true })) adopt(animation, now);
   };
   root.addEventListener("animationstart", onStart, true);
   root.addEventListener("visibilitychange", sync);

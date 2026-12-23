@@ -9,10 +9,10 @@
 import { msg } from "../i18n";
 import { timeoutFor } from "../layoutRules";
 import type { HostRequest, HostTransport, TransportState } from "../transportTypes";
-import { helloClient } from "./appBridge";
 import { authMac, b64u, closeMac, commandMac, fromB64u, randomBytes, readyMac, sameMac, sessionKey, vpnMac, CloseCode, PROTOCOL_VERSION } from "./protocol";
 import type { Credentials } from "./credentials";
-import { backoffMs, buildVersion, socketTransport, type ReadyInfo, type SocketCredentials, type SocketOptions, type SocketTransport } from "./socketTransport";
+import { sizeReporter } from "./screenReport";
+import { backoffMs, buildVersion, deviceHello, socketTransport, type ReadyInfo, type SocketCredentials, type SocketOptions, type SocketTransport } from "./socketTransport";
 
 /** The header with the pending sign-in id (auth) or the session id (stream, commands). */
 export const SESSION_HEADER = "X-ED-Session";
@@ -67,9 +67,6 @@ export type HttpTransport = HostTransport & {
 
 type Env = {
   document?: { visibilityState?: string; addEventListener?: (n: string, h: () => void) => void; removeEventListener?: (n: string, h: () => void) => void };
-  addEventListener?: (n: string, h: () => void) => void;
-  removeEventListener?: (n: string, h: () => void) => void;
-  innerWidth?: number; innerHeight?: number; devicePixelRatio?: number;
 };
 
 type Outgoing = { cmd: HostRequest } | { frame: Record<string, unknown> };
@@ -217,7 +214,7 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
 
   /** hello -> challenge, auth -> ready. The ready info, or null when the transport stopped or retries (handled here). */
   async function signIn(current: number, c: Credentials): Promise<ReadyInfo | null> {
-    const hello = { t: "hello", w: env.innerWidth ?? 0, h: env.innerHeight ?? 0, dpr: env.devicePixelRatio ?? 1, form: options.form ?? "phone", client: helloClient() };
+    const hello = deviceHello(options.form);
     const challenge = await post("/api/session", JSON.stringify(hello));
     if (current !== link) return null;
     const ch = challenge.json;
@@ -275,7 +272,7 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
     setState("open");
     if (info) options.onReady?.(info);
     watchSilence();
-    sendVis();
+    size.now();
     const queued = outbox; outbox = [];
     for (const r of queued) queue.push({ cmd: r });
     void pump();
@@ -398,7 +395,8 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
   }
 
   const enqueue = (item: Outgoing) => { if (!open) return; queue.push(item); void pump(); };
-  const sendVis = () => enqueue({ frame: { t: "vis", visible: env.document?.visibilityState !== "hidden", w: env.innerWidth ?? 0, h: env.innerHeight ?? 0 } });
+  /** Whether the page is in sight, its size and its screen, to the PC. */
+  const size = sizeReporter((frame) => enqueue({ frame: { ...frame } }));
   /** Back in front with a link that says it is open: "connecting" until the PC answers (the page marks its data as old),
    * like the socket; a silent link is replaced at once. */
   const probe = () => {
@@ -411,14 +409,13 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
   /** The page went to the back (tell the PC) or came back (check the link, or connect at once). */
   function visibilityChanged() {
     if (stopped) return;
-    if (env.document?.visibilityState === "hidden") { sendVis(); return; }
-    if (open) { sendVis(); probe(); return; }
+    if (env.document?.visibilityState === "hidden") { size.now(); return; }
+    if (open) { size.now(); probe(); return; }
     attempt = 0;
     void connect();
   }
   const watchVisibility = options.watchVisibility !== false;
   if (watchVisibility) env.document?.addEventListener?.("visibilitychange", visibilityChanged);
-  env.addEventListener?.("resize", sendVis);
 
   // Start on the next turn so the caller can register its state listener first.
   queueMicrotask(() => void connect());
@@ -446,7 +443,7 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
       stopped = true;
       clearTimeout(retryTimer);
       if (watchVisibility) env.document?.removeEventListener?.("visibilitychange", visibilityChanged);
-      env.removeEventListener?.("resize", sendVis);
+      size.stop();
       detach();
       endSession();
       setState("closed");

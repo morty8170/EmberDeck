@@ -1,13 +1,15 @@
-// Component tests (happy-dom): a stand-in for DeckContext with a profile that really changes. update and replace apply
-// the change (checked like the provider does, one undo step each) and render the subscribed components again; run,
-// toast and the other host actions are spies, so the WebView bridge is never reached. Fixtures are invented.
+// Component tests (happy-dom): a stand-in for DeckContext with a profile that really changes. update applies the change
+// (checked like the provider does, one undo step each), replace takes another profile over, and the subscribed components
+// render again; run, toast and the other host actions are spies, so the WebView bridge is never reached. Fixtures are
+// invented.
 //
 //   vi.mock("./DeckContext", async (original) => ({ ...(await original()), ...(await import("./test/fakeDeck")).fakeDeckHooks }));
 //   import { fakeDeck } from "./test/fakeDeck";   // fakeDeck.reset({ profile }) in beforeEach
 import { useSyncExternalStore } from "react";
 import { vi } from "vitest";
 import type { DeckActions, DeckStatus } from "../DeckContext";
-import { commit, defaultProfile, redo, undo, validateProfile, type History } from "../profile";
+import { commit, defaultProfile, redo, restartHistory, undo, validateProfile, type History } from "../profile";
+import { takeOver } from "../profileHistory";
 import { createSnapshotStore, emptySnapshot } from "../snapshotStore";
 import type { Profile, Snapshot } from "../types";
 
@@ -35,12 +37,19 @@ function createActions() {
       catch (error) { toast((error as Error).message); }
     }),
     replace: vi.fn((profile: Profile) => {
-      try { setHistory(commit(history, validateProfile(profile))); return true; }
+      const before = history.present;
+      try { setHistory(takeOver(history, validateProfile(profile))); }
       catch (error) { toast((error as Error).message); return false; }
+      const since = history;
+      return (always = false) => {
+        if (!always && history !== since) return false;
+        setHistory(takeOver(history, before));
+        return true;
+      };
     }),
     undo: vi.fn(() => setHistory(undo(history))),
     redo: vi.fn(() => setHistory(redo(history))),
-    restartHistory: vi.fn(() => setHistory({ past: [], present: history.present, future: [] })),
+    restartHistory: vi.fn(() => setHistory(restartHistory(history))),
     // Who records, as DeckContext keeps it (the history itself is not started over here, so tests can undo freely).
     setEditing: vi.fn((editing: boolean, owner: "panel" | "device" = "panel") => {
       if (editing) {

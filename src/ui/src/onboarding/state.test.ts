@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { defaultProfile, validateProfile } from "../profile";
 import type { Snapshot, Usage } from "../types";
-import { defaultUsage, firstRunProfile, needsSetup, nextStep, previousStep, setupSteps, setupUsage, setupVia, showWhatsNew, stepsFor, validOnboarding, withInstallerChoice } from "./state";
-import { devicePlatform } from "./setupRemote";
-import { chapterById, chaptersFor, firstTourFor } from "./tourChapters";
+import { defaultUsage, firstRunProfile, needsSetup, nextStep, previousStep, resumeStep, setupSteps, setupUsage, setupVia, showWhatsNew, stepsFor, validOnboarding, withInstallerChoice } from "./state";
+import { platformOf } from "../devices/displayOf";
+import { chapterById, chaptersFor, firstTourFor, studioPlaces } from "./tourChapters";
 
 describe("onboarding state", () => {
   it("a profile from before 0.14 (no onboarding field) never starts the setup", () => {
@@ -46,8 +46,9 @@ describe("onboarding state", () => {
     expect(stepsFor("custom", 1, "devices")).toEqual(["welcome", "usage", "device", "rights", "network", "pair", "devicelayout", "keepawake", "interests", "design", "integrations", "summary"]);
     // Both: the panel's way first (display), then the phone and tablet steps.
     expect(stepsFor("quick", 2, "both")).toEqual(["welcome", "usage", "display", "device", "rights", "network", "pair", "devicelayout", "keepawake", "summary"]);
-    // Every step: the own way with both, an Android device over the Wi-Fi and the cable.
-    expect(stepsFor("custom", 2, "both", { remoteDevice: "android", remoteVia: "both" })).toEqual([...setupSteps]);
+    // Every step but the other kind's: an Android device has the app's step and no QR code, the others the other way round.
+    expect(stepsFor("custom", 2, "both", { remoteDevice: "android" })).toEqual(setupSteps.filter((s) => s !== "pair"));
+    expect(stepsFor("custom", 2, "both", { remoteDevice: "ipad" })).toEqual(setupSteps.filter((s) => s !== "usb"));
     expect(nextStep("quick", 1, "devices", "usage")).toBe("device");
     expect(nextStep("quick", 1, "devices", "device")).toBe("rights");
     expect(nextStep("quick", 1, "devices", "rights")).toBe("network");
@@ -58,35 +59,63 @@ describe("onboarding state", () => {
 
   it("the kind of device and the way to connect shape the phone and tablet part", () => {
     const phone = (choice: Parameters<typeof stepsFor>[3]) => stepsFor("quick", 1, "devices", choice).slice(2, -1);
-    // Not chosen yet, iPhone and iPad: the Wi-Fi's way only, without "Wie verbinden?" (a stale cable choice is ignored).
+    // Not chosen yet, iPhone and iPad: the Wi-Fi's way only (a stale cable choice is ignored).
     expect(phone({})).toEqual(["device", "rights", "network", "pair", "devicelayout"]);
     expect(phone({ remoteDevice: "iphone" })).toEqual(["device", "rights", "network", "pair", "devicelayout"]);
     expect(phone({ remoteDevice: "ipad", remoteVia: "usb" })).toEqual(["device", "rights", "network", "pair", "devicelayout"]);
-    // Android: the choice of the way; the Wi-Fi by default.
-    expect(phone({ remoteDevice: "android" })).toEqual(["device", "rights", "connect", "network", "pair", "devicelayout"]);
-    expect(phone({ remoteDevice: "android", remoteVia: "wlan" })).toEqual(["device", "rights", "connect", "network", "pair", "devicelayout"]);
-    // The cable: the USB assistant pairs, no network check and no QR code.
-    expect(phone({ remoteDevice: "android", remoteVia: "usb" })).toEqual(["device", "rights", "connect", "usb", "devicelayout"]);
-    // Both: the Wi-Fi's way plus the cable.
-    expect(phone({ remoteDevice: "android", remoteVia: "both" })).toEqual(["device", "rights", "connect", "network", "pair", "usb", "devicelayout"]);
+    // Android: the app over the cable, then the home network for the time without it – never a QR code, whatever was chosen
+    // in an earlier version ("android": before the setup told phones and tablets apart).
+    for (const remoteDevice of ["android-phone", "android-tablet", "android"] as const) for (const remoteVia of [undefined, "wlan", "usb", "both"] as const)
+      expect(phone({ remoteDevice, remoteVia }), `${remoteDevice} ${remoteVia}`).toEqual(["device", "rights", "usb", "network", "devicelayout"]);
     expect(setupVia({ remoteDevice: "iphone", remoteVia: "usb" })).toBe("wlan");
-    expect(setupVia({ remoteDevice: "android" })).toBe("wlan");
+    expect(setupVia({ remoteDevice: "android" })).toBe("both");
+    expect(setupVia({ remoteDevice: "android", remoteVia: "wlan" })).toBe("both");
     expect(setupVia({ remoteDevice: "android", remoteVia: "usb" })).toBe("usb");
+    expect(setupVia({ remoteDevice: "android-tablet" })).toBe("both");
+    expect(setupVia({ remoteDevice: "android-phone", remoteVia: "usb" })).toBe("usb");
     // The phone and tablet part alone (update card) takes the same way.
-    expect(stepsFor("remote", 1, "devices", { remoteDevice: "android", remoteVia: "usb" })).toEqual(["usage", "device", "rights", "connect", "usb", "devicelayout", "keepawake", "summary"]);
+    expect(stepsFor("remote", 1, "devices", { remoteDevice: "android", remoteVia: "usb" })).toEqual(["usage", "device", "rights", "usb", "network", "devicelayout", "keepawake", "summary"]);
     expect(stepsFor("remote", 1, "panel", { remoteDevice: "android", remoteVia: "usb" })).toEqual(["usage", "summary"]);
-    expect(nextStep("quick", 1, "devices", "connect", { remoteDevice: "android", remoteVia: "usb" })).toBe("usb");
-    expect(previousStep("quick", 1, "devices", "devicelayout", { remoteDevice: "android", remoteVia: "usb" })).toBe("usb");
+    expect(nextStep("quick", 1, "devices", "rights", { remoteDevice: "android" })).toBe("usb");
+    expect(previousStep("quick", 1, "devices", "devicelayout", { remoteDevice: "android" })).toBe("network");
     // The panel alone never asks for a device.
     expect(stepsFor("custom", 2, "panel", { remoteDevice: "android", remoteVia: "both" })).not.toContain("device");
   });
 
-  it("the chosen kind wins over the device's name", () => {
-    expect(devicePlatform({ name: "Pixel 8" })).toBe("android");
-    expect(devicePlatform({ name: "Pixel 8" }, "ipad")).toBe("ios");
-    expect(devicePlatform({ name: "Mein Gerät" }, "android")).toBe("android");
-    expect(devicePlatform(null, "iphone")).toBe("ios");
-    expect(devicePlatform(null)).toBe("other");
+  it("an interrupted setup of an earlier version goes on at a step that makes sense, never past the device", () => {
+    const at = (step: Parameters<typeof resumeStep>[0], choice: Parameters<typeof stepsFor>[3] = {}) =>
+      resumeStep(step, stepsFor("quick", 1, "devices", choice), choice);
+    // Until 0.34 an Android device chose its way first, and the network check and the QR code came before the cable (or
+    // instead of it): the app is not on the phone yet.
+    for (const remoteVia of [undefined, "wlan", "usb", "both"] as const)
+      for (const step of ["connect", "network", "pair", "usb"] as const) expect(at(step, { remoteDevice: "android", remoteVia }), `${step} ${remoteVia}`).toBe("usb");
+    expect(at("network", { remoteDevice: "android-tablet" })).toBe("usb");
+    // Steps before and after it stay.
+    for (const step of ["usage", "device", "rights", "devicelayout", "summary"] as const) expect(at(step, { remoteDevice: "android", remoteVia: "wlan" })).toBe(step);
+    // iPhone and iPad, and no kind chosen: as it was.
+    for (const step of ["network", "pair"] as const) for (const remoteDevice of ["iphone", undefined] as const) expect(at(step, { remoteDevice })).toBe(step);
+    expect(at("connect", { remoteDevice: "ipad" })).toBe("network");
+    // A step that does not apply any more moves to the next one (the panel was unplugged; the panel alone).
+    expect(resumeStep("display", stepsFor("custom", 1, "panel"), {})).toBe("interests");
+    expect(resumeStep("connect", stepsFor("quick", 2, "panel", { remoteDevice: "android" }), { remoteDevice: "android" })).toBe("summary");
+    // The retired step still counts as a setup in progress when it is loaded.
+    const saved = firstRunProfile();
+    saved.settings.onboarding = { step: "connect", path: "quick", usage: "devices", remoteDevice: "android", remoteVia: "wlan" };
+    const loaded = validateProfile(JSON.parse(JSON.stringify(saved)));
+    expect(needsSetup(loaded)).toBe(true);
+    expect(loaded.settings.onboarding?.step).toBe("connect");
+  });
+
+  it("the platform is what the device reported, else the chosen kind, never a guess from its name", () => {
+    const named = { name: "Pixel 8", viewport: null };
+    expect(platformOf(named)).toBeUndefined();
+    expect(platformOf(named, "ipad")).toBe("ios");
+    expect(platformOf(named, "android")).toBe("android");
+    expect(platformOf(named, "android-tablet")).toBe("android");
+    expect(platformOf({ ...named, viewport: { w: 390, h: 844, dpr: 3, platform: "ios" } }, "android")).toBe("ios");
+    expect(platformOf({ ...named, lastClient: "app 1.1.0 · WebView 130" })).toBe("android");
+    expect(platformOf(null, "iphone")).toBe("ios");
+    expect(platformOf(null)).toBeUndefined();
   });
 
   it("single monitor preselects devices", () => {
@@ -119,9 +148,11 @@ describe("onboarding state", () => {
     const loaded = validateProfile(JSON.parse(JSON.stringify(p)));
     expect(loaded.settings.onboarding).toEqual({ step: "pair", path: "quick", usage: "devices", devicePreset: "media" });
     expect(needsSetup(loaded)).toBe(true);
-    for (const step of ["usage", "device", "rights", "connect", "network", "pair", "usb", "devicelayout", "keepawake"] as const) expect(validOnboarding({ step })).toBe(true);
+    for (const step of ["usage", "device", "rights", "connect", "usb", "network", "pair", "devicelayout", "keepawake"] as const) expect(validOnboarding({ step })).toBe(true);
     expect(validOnboarding({ remoteDevice: "android", remoteVia: "both" })).toBe(true);
-    expect(validOnboarding({ remoteDevice: "ipad" })).toBe(true);
+    for (const remoteDevice of ["iphone", "ipad", "android-phone", "android-tablet"]) expect(validOnboarding({ remoteDevice }), remoteDevice).toBe(true);
+    expect(validOnboarding({ pairedDevice: "dev-AAAAAAAAAAAAAAAAAAAA" })).toBe(true);
+    for (const pairedDevice of ["", "a b", "x".repeat(65), 7, null]) expect(validOnboarding({ pairedDevice }), String(pairedDevice)).toBe(false);
     expect(validOnboarding({ remoteDevice: "windowsphone" })).toBe(false);
     expect(validOnboarding({ remoteVia: "bluetooth" })).toBe(false);
     expect(validOnboarding({ remoteVia: 1 })).toBe(false);
@@ -171,19 +202,16 @@ describe("tour chapters", () => {
     expect(chaptersFor(p, snapshot(), { pendingOnly: true }).map((c) => c.id)).not.toContain("basics");
     expect(chaptersFor(p, snapshot()).map((c) => c.id)).toContain("basics");
   });
-  it("follows the usage: phone and tablet alone explain the device centre, never the panel's menu bar or grid", () => {
-    // Nutzertest 1, finding 3: with "Handy & Tablet" the window is the device centre (no panel dashboard, a menu bar with
-    // only "Gerät koppeln" and "Einstellungen"); the tour walked through the panel's menu bar and views anyway.
+  it("follows the usage: phone and tablet alone explain \"Handy & Tablet\", never the panel's menu bar or grid", () => {
+    // With phones and tablets alone the window is "Handy & Tablet": there is no panel dashboard, no menu bar and no layout
+    // editor of the Start pages to explain.
     const p = defaultProfile();
     p.settings.onboarding = { interests: ["gaming", "media", "ai", "smarthome"] };
     p.settings.dockItems = [...p.settings.dockItems, "agents"];
     const ids = (usage?: Usage | null) => chaptersFor(p, snapshot({ haStatus: "Verbunden" }), { usage }).map((c) => c.id);
-    // The device centre first; editing the Start pages (what an automatic layout shows) and the themes stay reachable.
-    expect(ids("devices")).toEqual(["devices", "edit", "themes"]);
+    expect(ids("devices")).toEqual(["devices", "themes"]);
     expect(ids("both")).toEqual(expect.arrayContaining(["basics", "edit", "themes", "views", "media", "smarthome", "ai", "devices"]));
-    // "Beides": the same order as its first tour (the panel's editing, then the device centre).
-    expect(ids("both").slice(0, 3)).toEqual(firstTourFor("both"));
-    // The panel alone (or a PC that does not say its usage) as before: no device centre.
+    // The panel alone (or a PC that does not say its usage): nothing about phones and tablets.
     expect(ids("panel")).not.toContain("devices");
     expect(ids(null)).toEqual(ids("panel"));
     expect(ids()).toEqual(ids("panel"));
@@ -200,22 +228,22 @@ describe("tour chapters", () => {
       for (const id of firstTourFor(usage)) expect(fitting, `${usage}: ${id}`).toContain(id);
     }
   });
-  it("walks the device centre: pairing, live preview, customising, rights and data areas, then the settings", () => {
+  it("walks \"Handy & Tablet\": pairing, the shelf, a card's size, turning, the pages, then the settings with the rights", () => {
     const steps = chapterById("devices")!.steps;
     expect(steps.map((s) => s.target)).toEqual([
-      '[data-tour="device-bar"]', '[data-tour="device-preview"]', '[data-tour="device-layout"]', '[data-tour="device-rights"]',
-      '[data-tour="settings-tab-remote"]',
+      '[data-tour="device-bar"]:has(.st-add)', '[data-tour="device-shelf"]', '[data-tour="device-tools"]', '[data-tour="device-side"]',
+      '[data-tour="device-pages"]', '[data-tour="device-rights"]',
     ]);
-    // "Layout" and "Rechte" exist only for a paired device; without one the side panel is highlighted, and the card says
-    // what changes once one is paired instead of describing controls that are not there (review I2).
-    for (const step of [steps[2], steps[3]]) {
-      expect(step.fallback).toBe('[data-tour="device-settings"]');
-      expect(step.fallbackText).toBeTruthy();
-      expect(step.fallbackText).not.toMatch(/diesem Gerät|hier fest/);
-    }
-    expect(steps.filter((s) => s.fallback).length).toBe(2);
-    // Each step brings the app where its control is (the centre, or the settings), so going back works as well.
-    expect(steps.map((s) => s.enter)).toEqual(["devices", "devices", "devices", "devices", "settings-remote"]);
-    expect(chapterById("devices")!.exit).toBe("close-dialogs");
+    // At most six steps, each with two short sentences.
+    for (const step of steps) expect(step.text.match(/[.!?]/g)?.length, step.title).toBe(2);
+    // The plus and the rights exist only with a paired device; without one the card says what is there once one is.
+    expect(steps.filter((s) => s.fallback).map((s) => s.fallback)).toEqual(['[data-tour="device-bar"]', '[data-tour="device-settings"]']);
+    for (const step of steps.filter((s) => s.fallback)) expect(step.fallbackText).toBeTruthy();
+    // Each step opens its own place, so going back works as well: the half "Gestalten", at the end "Einstellungen" → "Rechte".
+    expect(steps.map((s) => s.enter)).toEqual(["devices", "devices", "devices", "devices", "devices", "devices-rights"]);
+    expect(steps.map((s) => studioPlaces[s.enter!])).toEqual([...Array.from({ length: 5 }, () => ({ half: "design" })), { half: "settings", group: "rights" }]);
+    // Afterwards the area is ready for the first own try.
+    expect(chapterById("devices")!.exit).toBe("leave-devices");
+    expect(studioPlaces["leave-devices"]).toEqual({ half: "design" });
   });
 });

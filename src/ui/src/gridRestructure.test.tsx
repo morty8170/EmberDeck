@@ -1,8 +1,8 @@
 // The phone page's grid when the same page gets other cards in one render while the cards it keeps move (lane FX7). The
 // device centre's preview switches from the Demo-iPhone to the Demo-iPad in the same frame: the automatic layout's first
-// page keeps its id, gains two cards (a tablet holds the whole PC page) and its other cards move (deviceLayouts.ts
-// fitDevicePages fills a phone's page, a tablet's stays as on the PC); a PC change that adds a card while the automatic
-// layout moves the others does the same on a device. React keeps the cards' elements and writes their new gs-x/-y/-w/-h,
+// page keeps its id, gains cards (a tablet holds the whole dense PC page, a phone makes two pages of it, deviceLayouts.ts
+// fitDevicePages) and its other cards move; a PC change that adds a card while the automatic layout moves the others does
+// the same on a device. React keeps the cards' elements and writes their new gs-x/-y/-w/-h,
 // then the old GridStack is destroyed without removing the DOM – and that writes the OLD places back into the kept
 // elements. The new GridStack read those stale places, cards overlapped in a full raster, and _fixCollisions and moveNode
 // recursed until the stack ran out: "Die Oberfläche hat einen Fehler" (RangeError: Maximum call stack size exceeded) on
@@ -44,15 +44,21 @@ const meant = (page: Page, orientation: PreviewOrientation): Map<string, Box> =>
   : new Map(page.widgets.map((w) => [w.id, { x: w.x, y: w.y, w: w.w, h: w.h }]));
 const overlap = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
-/** The showcase's device page: Balanced with the volume tile and the audio device in the media card's place and mute mic
- *  in the controls' place (capture.showcase.ts deviceDashboard). */
+/** Much like the showcase's device page: Balanced with the volume tile and the audio device in the media card's place, and
+ *  in the controls' place a Discord card, which a phone shows larger. */
 function showcaseProfile(): Profile {
   const p = applyPreset(defaultProfile(), presetById("balanced")!, allCapabilities(), "replace");
   const page = p.layouts.standard[0];
   const media = page.widgets.find((w) => w.kind === "media")!, controls = page.widgets.find((w) => w.kind === "controls")!;
   page.widgets.push({ id: "demo-audiodevices", kind: "audiodevices", x: media.x + 3, y: media.y, w: 3, h: media.h, config: {} });
   Object.assign(media, { kind: "volume", w: 3, config: {} });
-  Object.assign(controls, { kind: "micmute", config: {} });
+  Object.assign(controls, { kind: "discord", config: {} });
+  return p;
+}
+/** Eighteen small cards on one page of the PC: a tablet shows them as they are, a phone needs two pages. */
+function denseProfile(): Profile {
+  const p = defaultProfile(), page = p.layouts.standard[0];
+  page.widgets = Array.from({ length: 18 }, (_, i) => ({ id: `demo-${i}`, kind: i % 2 ? "notes" as const : "checklist" as const, x: (i % 6) * 2, y: Math.floor(i / 6) * 2, w: 2, h: 2, config: {} }));
   return p;
 }
 const devicePages = (p: Profile, form: "phone" | "tablet") => resolveDeviceLayout(p, shownDeviceLayout(p, form));
@@ -65,7 +71,7 @@ afterEach(() => { cleanup(); size(1024, 768); });
 
 describe("the same page with other cards in one render", () => {
   it("previewSwitchesFromIPhoneToIPadWithoutOverflowingTheStack", async () => {
-    const p = showcaseProfile();
+    const p = denseProfile();
     const phone = devicePages(p, "phone")[0], tablet = devicePages(p, "tablet")[0];
     // The scene's premise: one page id, more cards on the tablet, kept cards at other places.
     expect(tablet.id).toBe(phone.id);
@@ -86,8 +92,7 @@ describe("the same page with other cards in one render", () => {
     // Every size of the device bar, upright and turned, one after the other in the same grid (as the preview switches
     // devices and turns): each page of the automatic layout lies inside its raster without an overlap, and GridStack
     // holds exactly those places.
-    const p = showcaseProfile();
-    for (const id of deviceSizeIds) for (const orientation of ["portrait", "landscape"] as const) {
+    for (const p of [showcaseProfile(), denseProfile()]) for (const id of deviceSizeIds) for (const orientation of ["portrait", "landscape"] as const) {
       const shown = oriented(deviceSizes[id], orientation);
       size(shown.width, shown.height);
       for (const page of devicePages(p, shown.form)) {

@@ -29,6 +29,7 @@ import { WidgetContent } from "./widgets";
 import { WidgetLibrary } from "./dialogs/WidgetLibrary";
 import { normalizeSnapshot } from "./snapshotStore";
 import { demoNotifications, demoSnapshot } from "../showcase/demo-data";
+import { settle } from "./test/dom";
 
 const kinds = Object.keys(widgetCatalog) as WidgetKind[];
 const now = Date.now();
@@ -74,7 +75,8 @@ afterEach(() => {
 });
 async function render(node: ReactNode) {
   await act(async () => { root.render(<StrictMode>{node}</StrictMode>); });
-  await act(async () => { await Promise.resolve(); });
+  // With the cards that load when they are first shown (lazyPart.tsx).
+  await settle();
 }
 
 describe("every widget kind", () => {

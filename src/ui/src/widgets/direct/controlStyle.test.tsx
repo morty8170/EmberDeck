@@ -57,6 +57,16 @@ describe("controlStyle (the decision)", () => {
     expect(controlStyle("remote", "phone", "buttons", null, need)).toBe("normal");
   });
 
+  it("a widget whose direct look is the whole widget shows the normal one only when asked (\"buttons\")", () => {
+    const asked = { ...need, asked: true };
+    for (const form of ["phone", "tablet"] as const) {
+      for (const size of [small, fits, roomy, null]) expect(controlStyle("remote", form, "auto", size, asked)).toBe("direct");
+      expect(controlStyle("remote", form, "buttons", fits, asked)).toBe("normal");
+      expect(controlStyle("remote", form, "buttons", small, asked)).toBe("direct");
+    }
+    expect(controlStyle("panel", "tablet", "auto", roomy, asked)).toBe("normal");
+  });
+
   it("shows in the device centre's preview what the device shows", () => {
     expect(controlStyle("preview", "phone", "auto", fits, need)).toBe("direct");
     expect(controlStyle("preview", "tablet", "auto", fits, need)).toBe("normal");

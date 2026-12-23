@@ -42,6 +42,31 @@ describe("min/max temperature on the hardware card", () => {
     expect(cpu.label).toBe("Tiefstwert 38 °C, Höchstwert 81 °C");
   });
 
+  it("gives every column of the graph card the same lines, so names, values and graphs stand side by side", async () => {
+    const shape = async (config: WidgetConfig, list = sensors) => {
+      fakeDeck.reset({ snapshot: normalizeSnapshot({ sensors: list }) });
+      const host = await render(<SensorWidget widget={{ id: "w-hw", kind: "sensors", x: 0, y: 0, w: 8, h: 2, config }} />);
+      return [...host.querySelectorAll(".sensor-row")].map((row) => [...row.querySelectorAll(".sensor-detail")]
+        .map((line) => `${line.classList.contains("sensor-range") ? "range" : "detail"}${line.getAttribute("aria-hidden") ? " (blank)" : ""}`).join(", "));
+    };
+    const gpu: Sensor[] = [
+      { id: "/gpu-amd/0/load/0", name: "GPU Core", group: "AMD Radeon RX 7800 XT", kind: "Load", unit: "%", value: 30 },
+      { id: "/gpu-amd/0/temperature/0", name: "GPU Core", group: "AMD Radeon RX 7800 XT", kind: "Temperature", unit: "°C", value: 47, min: 40, max: 66 },
+    ];
+    const memory: Sensor[] = [
+      { id: "windows/ram/used", name: "RAM belegt", group: "RAM", kind: "Data", unit: "GB", value: 21.4 },
+      { id: "windows/ram/total", name: "RAM gesamt", group: "RAM", kind: "Data", unit: "GB", value: 32 },
+    ];
+    const pc = [...sensors, ...gpu, ...memory];
+    expect(await shape({ display: "graph", showRange: true }, pc)).toEqual(["detail, range", "detail, range", "detail, range (blank)"]);
+    expect(await shape({ display: "graph" }, pc)).toEqual(["detail", "detail", "detail"]);
+    // A graphics card without a temperature, and a processor without one: its note stands in the place of the value.
+    expect(await shape({ display: "graph", showRange: true }, pc.filter((s) => s.id !== "/gpu-amd/0/temperature/0"))).toEqual(["detail, range", "detail (blank), range (blank)", "detail, range (blank)"]);
+    expect(await shape({ display: "graph", showRange: true }, pc.filter((s) => s.id !== "/intelcpu/0/temperature/0"))).toEqual(["detail, range (blank)", "detail, range", "detail, range (blank)"]);
+    // Bars have no columns to line up.
+    expect((await shape({ display: "bars", showRange: true }, pc)).join()).not.toContain("blank");
+  });
+
   it("adds the range to a temperature chosen by hand, in any display", async () => {
     const shown = await rows({ display: "numbers", showRange: true, sensorIds: ["drive/D:\\", "/nvme/0/temperature/0"] });
     expect(shown[1].text).toContain("↓ 35 · ↑ 49");

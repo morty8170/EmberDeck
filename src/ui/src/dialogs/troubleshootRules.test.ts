@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 import type { RemoteStatus } from "../commands";
 import { REMOTE_REFUSAL_CODES, type RemoteCheckCode, type RemoteCheckId, type RemoteDiagnosticsView } from "../remote/diagnostics";
 import { BOOT_CODES } from "../remote/bootCodes";
-import { isAppCode } from "../devices/appCodes";
-import { checkLabels, checksFor, pcClean, troubleSigns, troubleshootSteps, type Symptom, type TroubleDevice, type TroubleInput, type TroubleVia } from "./troubleshootRules";
+import { APP_CODES, isAppCode } from "../devices/appCodes";
+import { checkLabels, checksFor, pcClean, SYMPTOMS, troubleSigns, troubleshootSteps, type Symptom, type TroubleDevice, type TroubleInput, type TroubleVia } from "./troubleshootRules";
 
 const NOW = Date.parse("2026-12-15T12:00:00Z");
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
@@ -26,6 +26,9 @@ function status(over: Partial<RemoteStatus> = {}): RemoteStatus {
 const found = (checks: [RemoteCheckId, RemoteCheckCode, Record<string, string>?][], over: Partial<RemoteStatus> = {}) =>
   status({ ...over, diagnostics: diagnostics({ checks: checks.map(([id, code, params]) => ({ id, state: "fail" as const, code, params: params ?? null })) }) });
 
+/** A paired Android phone with the app, away right now. */
+const appOnPhone = (): RemoteStatus["devices"] => [{ id: "dev-0001", name: "Testgerät", form: "phone", tier: "view", scopes: [], haScripts: false, pcActions: false, layoutId: null, viewport: null,
+  connected: false, secure: false, pairedAt: ago(100), lastSeen: ago(50), lastClient: "app 1.0.0 · WebView 124" }];
 const steps = (s: RemoteStatus, symptom: Symptom, via: TroubleVia = "wlan", device?: TroubleDevice, code?: string, extra: Partial<TroubleInput> = {}) =>
   troubleshootSteps({ symptom, via, device, code, status: s, now: NOW, ...extra });
 const ids = (...args: Parameters<typeof steps>) => steps(...args).map((s) => s.id);
@@ -65,7 +68,9 @@ describe("Es klappt nicht?: rules from the PC's checks", () => {
   });
 
   it("nothing reached the PC over Wi-Fi: honest network checks, and the cable as a way round for Android only", () => {
-    const android = steps(found([["phone-reached", "not-reached"]]), "timeout", "wlan", "android");
+    // The app is on the phone already (without it, the app itself is the way: below).
+    const devices = appOnPhone();
+    const android = steps(found([["phone-reached", "not-reached"]], { devices }), "timeout", "wlan", "android");
     expect(android.map((s) => s.id)).toEqual(expect.arrayContaining(["not-reached", "network-check", "switch-usb"]));
     expect(android.find((s) => s.id === "network-check")!.verify).toBe(true);
     expect(android.at(-1)!.id).toBe("switch-usb");
@@ -73,7 +78,7 @@ describe("Es klappt nicht?: rules from the PC's checks", () => {
     // The way leads to the USB assistant, also with the cable switched off: the help never switches it on itself, since
     // that may load Google's tools, and only the assistant's switch says so (R37).
     expect(android.at(-1)!.action).toBe("usb-show");
-    const off = steps(found([["phone-reached", "not-reached"]], { usb: { ...status().usb, enabled: false } }), "timeout", "wlan", "android").at(-1)!;
+    const off = steps(found([["phone-reached", "not-reached"]], { devices, usb: { ...status().usb, enabled: false } }), "timeout", "wlan", "android").at(-1)!;
     expect(off).toMatchObject({ id: "switch-usb", action: "usb-show" });
     expect(off.detail).toContain("Im USB-Assistenten „USB-Verbindung erlauben“ einschalten.");
     expect(android.at(-1)!.detail).not.toContain("einschalten");
@@ -116,12 +121,29 @@ describe("Es klappt nicht?: the cable", () => {
   });
   it("knows the codes the app shows itself: E-APP-CABLE-PROOF and E-APP-HTTP with their steps, never E-APP-NO-PC (docs review)", () => {
     const cable = steps(status(), "app", "usb", "android", "E-APP-CABLE-PROOF");
-    expect(cable.find((x) => x.id === "app-E-APP-CABLE-PROOF")).toMatchObject({ title: "Am Kabel antwortet nicht dieser PC", action: "app-browser" });
+    expect(cable.find((x) => x.id === "app-E-APP-CABLE-PROOF")).toMatchObject({ title: "Am Kabel antwortet nicht dieser PC", action: "usb-show" });
     expect(cable.find((x) => x.id === "app-E-APP-CABLE-PROOF")!.detail).toContain("Öffnen und koppeln");
     const http = steps(status(), "app", "usb", "android", "E-APP-HTTP");
-    expect(http.find((x) => x.id === "app-E-APP-HTTP")).toMatchObject({ title: "EmberDeck hat die Seite abgelehnt", action: "app-browser" });
+    expect(http.find((x) => x.id === "app-E-APP-HTTP")).toMatchObject({ title: "EmberDeck hat die Seite abgelehnt", action: "usb-show" });
     // The app has no code for "no PC yet" (its set-up screen asks for the address).
     expect(isAppCode("E-APP-NO-PC")).toBe(false);
+  });
+  it("no step and no code of an Android device leads into a browser: the app over the cable is its way", () => {
+    // Every symptom over every way, and every code the app knows.
+    const all = [...SYMPTOMS.flatMap((symptom) => (["wlan", "usb", "vpn"] as const).flatMap((via) => steps(status(), symptom, via, "android"))),
+      ...APP_CODES.flatMap((code) => steps(status(), "app", "usb", "android", code)),
+      ...(["revoked", "auth", "mac"] as const).flatMap((code) => steps(status(), "code", "wlan", "android", code)),
+      ...steps(status({ addressChangedAt: ago(5) }), "timeout", "wlan", "android")];
+    for (const step of all) {
+      expect(step.detail, step.id).not.toMatch(/im Browser verbinden|QR-Code scannen|kurzen Code koppeln/);
+      expect(step.action, step.id).not.toBe("pair");
+    }
+    // A phone without the app yet: where to go; one with the app is not told again.
+    expect(steps(status(), "timeout", "wlan", "android").find((x) => x.id === "android-app")).toMatchObject({ action: "usb-show" });
+    const withApp = status({ devices: appOnPhone() });
+    expect(ids(withApp, "timeout", "wlan", "android")).toEqual(["network-check", "switch-usb"]);
+    // A code only a new EmberDeck or another Android helps with has no button that would not.
+    for (const code of ["E-APP-MISSING", "E-APP-INSTALL-ANDROID"]) expect(steps(status(), "app", "usb", "android", code)[0].action, code).toBeUndefined();
   });
   it("no phone on the cable: cable, debugging and the driver (bitte prüfen)", () => {
     const list = steps(found([["usb-device", "no-device"]]), "usb-not-found", "usb", "android");
@@ -161,12 +183,21 @@ describe("Es klappt nicht?: refusals and codes", () => {
     expect(steps(found([["phone-reached", "page-refused", { refusal: "host-mismatch" }]]), "refused")[0]).toMatchObject({ id: "refusal-host", action: "address" });
   });
   it("revoked and a failed sign-in lead to pairing again", () => {
-    expect(steps(status(), "code", "wlan", "android", "revoked")[0]).toMatchObject({ id: "refusal-revoked", action: "pair" });
-    expect(steps(status(), "code", "wlan", "android", "auth")[0]).toMatchObject({ id: "refusal-auth", action: "pair" });
+    expect(steps(status(), "code", "wlan", "iphone", "revoked")[0]).toMatchObject({ id: "refusal-revoked", action: "pair" });
+    expect(steps(status(), "code", "wlan", "iphone", "auth")[0]).toMatchObject({ id: "refusal-auth", action: "pair" });
+    // Android pairs through the app: the USB assistant instead of a QR code.
+    for (const code of ["revoked", "auth"]) {
+      const step = steps(status(), "code", "wlan", "android", code)[0];
+      expect(step).toMatchObject({ id: `refusal-${code}`, action: "usb-show" });
+      expect(step.detail).toContain("„Öffnen und koppeln“");
+    }
   });
   it("start codes: E-BOOT-ERROR, E-BROWSER-OLD, E-INIT-TIMEOUT and the others each have their step", () => {
-    expect(ids(status(), "code", "wlan", "android", BOOT_CODES.bootError)).toEqual(["boot-error"]);
-    expect(ids(status(), "code", "wlan", "android", BOOT_CODES.browserOld)).toEqual(["browser-old"]);
+    expect(ids(status(), "code", "wlan", "iphone", BOOT_CODES.bootError)).toEqual(["boot-error"]);
+    expect(ids(status(), "code", "wlan", "iphone", BOOT_CODES.browserOld)).toEqual(["browser-old"]);
+    // A browser on Android that cannot show the page: the app needs none.
+    expect(ids(status(), "code", "wlan", "android", BOOT_CODES.bootError)).toEqual(["boot-error", "android-app"]);
+    expect(ids(status(), "code", "wlan", "android", BOOT_CODES.browserOld)).toEqual(["browser-old", "android-app"]);
     expect(ids(status(), "code", "wlan", "android", BOOT_CODES.initTimeout)).toEqual(["init-timeout"]);
     expect(ids(status(), "code", "wlan", "android", BOOT_CODES.bootTimeout)).toEqual(["boot-timeout"]);
     expect(ids(status(), "code", "wlan", "android", BOOT_CODES.loadFailed)).toEqual(["load-failed"]);
@@ -202,9 +233,10 @@ describe("Es klappt nicht?: symptoms without a finding", () => {
     expect(ids(status(), "pairing", "wlan", "iphone")).toEqual(["pair-ios", "pair-again", "pair-confirm"]);
     expect(steps(status(), "pairing")[0].action).toBe("pair");
   });
-  it("'Zugriff verweigert' without a known refusal: the cable's likely cause, else typing the address", () => {
-    expect(ids(status(), "refused", "usb", "android")).toEqual(["refusal-fetch-site"]);
-    expect(ids(status(), "refused", "wlan", "android")).toEqual(["type-address"]);
+  it("'Zugriff verweigert' without a known refusal: typing the address, on Android the app", () => {
+    expect(ids(status(), "refused", "wlan", "iphone")).toEqual(["type-address"]);
+    expect(ids(status(), "refused", "usb", "android")).toEqual(["android-app"]);
+    expect(ids(status(), "refused", "wlan", "android")).toEqual(["android-app"]);
   });
   it("the PC does not answer: keep it awake and check the network (both 'bitte prüfen')", () => {
     const list = steps(status(), "pc-silent", "wlan", "iphone");
@@ -214,7 +246,7 @@ describe("Es klappt nicht?: symptoms without a finding", () => {
   it("every step once, every action one the dialog knows", () => {
     const all = steps(found([["phone-reached", "not-reached"], ["firewall-rule", "rule-missing"]]), "timeout", "wlan", "android");
     expect(new Set(all.map((s) => s.id)).size).toBe(all.length);
-    for (const s of all) expect([undefined, "firewall", "network", "adapter", "usb-show", "pair", "address", "usb-open", "retry", "settings"]).toContain(s.action);
+    for (const s of all) expect([undefined, "firewall", "network", "adapter", "usb-show", "pair", "address", "retry", "settings"]).toContain(s.action);
   });
 });
 

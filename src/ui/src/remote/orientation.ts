@@ -1,8 +1,9 @@
-// The orientation of a phone or tablet layout (device centre: "Ausrichtung"). "Automatisch" – also a layout that never
-// chose one – follows the screen; the panel's own setting (settings.orientation) never applies to a device.
+// The orientation of a phone or tablet layout (its settings: "Beim Drehen"). "Dreht mit" – also a layout that never chose
+// one – follows the screen; the panel's own setting (settings.orientation) never applies to a device.
 // A page cannot turn the screen itself (iOS Safari has no orientation lock), so a fixed orientation the device is not
 // held in is said with a hint (RotateHint.tsx) instead of squeezing the other raster into the screen.
 import { useEffect, useMemo, useState } from "react";
+import { pageSize } from "../pageSize";
 import { resolveOrientation } from "../portrait";
 import type { DeviceLayout, Orientation } from "../types";
 import { appBridge } from "./appBridge";
@@ -34,7 +35,7 @@ export function useAppOrientation(orientation: Orientation): boolean {
   return !!bridge;
 }
 
-const read = (): Shape => screenShape(window.innerWidth, window.innerHeight);
+const read = (): Shape => { const { width, height } = pageSize(); return screenShape(width, height); };
 /** The shape of this window, renewed on every turn (resize, orientationchange and the orientation media query: iOS
  * reports a turn by one of them only, sometimes before the new size is there; read once more in the next frame). */
 export function useScreenShape(): Shape {

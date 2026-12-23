@@ -64,14 +64,19 @@ export function mixerAppNames(sessions: AudioSession[]): string[] {
 export const validMixerList = (v: unknown) => v === undefined || (Array.isArray(v) && v.length <= 60 && v.every((x) => typeof x === "string" && x.length > 0 && x.length <= 80));
 
 /**
- * The strips a mixer card shows when not all fit into its `capacity` places ("+N" takes one place). The output always
- * stays first (the most important fader); from three places on the microphone stays last; apps fill the places in
- * between. Without a microphone the last channel is an app and never takes the output's place (until 0.26 a card with
- * two places showed only the microphone).
+ * The strips a mixer card shows when not all fit into its `capacity` places ("+N" takes one place): leadingChannels.
  */
 export function visibleMixerChannels<T extends { kind: "output" | "app" | "input" }>(channels: T[], capacity: number): T[] {
-  if (channels.length <= capacity) return channels;
-  const places = Math.max(1, capacity - 1);
+  return channels.length <= capacity ? channels : leadingChannels(channels, Math.max(1, capacity - 1));
+}
+
+/**
+ * The channels that count when only `places` can show. The output always stays first (the most important fader); from
+ * three places on the microphone stays last; apps fill the places in between. Without a microphone the last channel is an
+ * app and never takes the output's place (until 0.26 a card with two places showed only the microphone).
+ */
+export function leadingChannels<T extends { kind: "output" | "app" | "input" }>(channels: T[], places: number): T[] {
+  if (channels.length <= places) return channels;
   const output = channels.filter((c) => c.kind === "output").slice(0, 1);
   const input = channels.filter((c) => c.kind === "input").slice(0, 1);
   const apps = channels.filter((c) => c.kind === "app");
@@ -80,6 +85,14 @@ export function visibleMixerChannels<T extends { kind: "output" | "app" | "input
   const shown = [...output, ...apps.slice(0, room), ...last];
   // A board without an output (Discord only): the first channels, so the card never stays empty.
   return shown.length ? shown : channels.slice(0, places);
+}
+
+/** How many strips a card has room for: the output and at least one other channel or +N. Only the width counts, so a taller
+ * card never shows fewer channels. A strip gets by with 62 px, more only with larger text (`text`: the person's font size;
+ * the names have a little room to spare). */
+export function mixerStripCapacity(width: number, gap: number, text = 1): number {
+  const minimum = 62 * Math.max(1, .4 + .6 * text);
+  return Math.max(2, Math.floor((width + gap) / (minimum + gap)));
 }
 
 /** − and + on the volume tile: to the next multiple of 5 % below or above (47 % → 45 % or 50 %), within 0-100 %. */

@@ -1,5 +1,5 @@
 // English texts of the clock designs (0.34, lane clock): the designs' names, the faces' lines (day arc, world clock,
-// calendar week) and the clock's settings. Spread into en.ts like en-tours34.ts.
+// calendar week) and the clock's settings. Spread into en.ts like en-rights.ts.
 export const enClock34: Record<string, string> = {
   // ---- designs ----
   "Flip": "Flip",
@@ -16,7 +16,7 @@ export const enClock34: Record<string, string> = {
   "Umlauf": "Orbit",
   "Sektor": "Sector",
   // ---- faces ----
-  "KW {n}": "Wk {n}",
+  "KW {n}": "Week {n}",
   "Hier": "Here",
   "Gestern": "Yesterday",
   "{h} h {m} min": "{h} h {m} min",
@@ -31,7 +31,7 @@ export const enClock34: Record<string, string> = {
   "Weitere Orte wählst du in den Einstellungen dieses Widgets.": "You choose more places in this widget's settings.",
   // ---- settings ----
   "Design": "Design",
-  "Ort suchen": "Search place",
+  "Ort suchen": "Search places",
   "Ort hinzufügen": "Add place",
   "Weitere Orte": "More places",
   "Name für {zone}": "Name for {zone}",

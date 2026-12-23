@@ -6,6 +6,7 @@
 // ([role=slider], shell/useSwipes.ts). Arrow keys, Page Up/Down, Home/End and the mouse wheel work too. While dragging
 // the volume is sent at most every 140 ms, so the change is audible right away.
 import { useEffect, useRef, useState } from "react";
+import { percent } from "../numberFormat";
 
 const clamp = (v: number) => Math.min(1, Math.max(0, Math.round(v * 100) / 100));
 /** CSS pixels a finger moves before a touch counts as a sideways drag (or, mostly vertical, as the page's scroll). */
@@ -64,7 +65,7 @@ export function VolumeSlider({ label, value, onCommit, readOnly = false, onRefus
   const pct = Math.round(draft * 100);
   return (
     <div className={`volume-slider${muted ? " muted" : ""}`} ref={hit} role="slider" tabIndex={0} aria-label={label}
-      aria-orientation="horizontal" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-valuetext={`${pct} %`}
+      aria-orientation="horizontal" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-valuetext={percent(pct)}
       aria-disabled={readOnly || undefined}
       // Touching down only notes where: nothing is sent before it is clear whether this is a tap, a drag or a scroll.
       onPointerDown={(e) => { if (e.button > 0) return; gesture.current = { id: e.pointerId, x: e.clientX, y: e.clientY, dragging: false }; }}
@@ -119,7 +120,7 @@ export function VolumeSlider({ label, value, onCommit, readOnly = false, onRefus
         <div className="volume-slider-fill" style={{ width: `${pct}%` }} />
         <div className="volume-slider-knob" style={{ left: `${pct}%` }} />
       </div>
-      {showValue && <output className="volume-slider-value" aria-hidden="true">{pct} %</output>}
+      {showValue && <output className="volume-slider-value" aria-hidden="true">{percent(pct)}</output>}
     </div>
   );
 }

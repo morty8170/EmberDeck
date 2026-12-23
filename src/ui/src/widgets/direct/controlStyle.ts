@@ -10,6 +10,10 @@
 //   "direct" („Direkt (für kleine Bildschirme)“)  direct                          direct
 //   "buttons" („Knöpfe wie am PC“)                normal while it fits, else direct (the safety net)
 //
+// A widget whose direct view is the whole widget at every size (the lists of direct/FitList.tsx, the picture frame) says
+// so with `asked: true` in its minNormalSize: "auto" is direct on phone and tablet, the normal look comes only when the
+// person asks for it with "buttons".
+//
 // "Fits" compares the card's measured size with what the widget's normal controls need (its own constant, in CSS px at
 // --font-scale 1, multiplied by the card's --font-scale). A card not measured yet counts as fitting: the device's start
 // value shows until the first measurement, which follows before the first paint (useLayoutEffect).
@@ -46,13 +50,15 @@ export type ControlStyle = "normal" | "direct";
 export type DeviceForm = DeviceLayout["form"];
 /** A card's inner size, or what a widget's normal controls need, in CSS pixels. */
 export interface CardSize { width: number; height: number }
+/** What a widget's normal controls need. `asked`: "auto" never shows them, only "buttons" does. */
+export interface NormalSize extends CardSize { asked?: boolean }
 
 /** How much larger than its normal controls need a phone card must be, in both directions, before "auto" shows the
  * normal controls on a phone (the brief's "a very large phone card may be normal"). */
 export const ROOMY_PHONE_CARD = 1.5;
 
 /** The zoom a smaller level of a device card's body draws `el` with (remote.css: .widget-body[data-fit="z70"] and so
- * on), else 1. A widget that counts what fits (PlusChip.tsx useFitCount, the mixer's strips) counts in screen px with it,
+ * on), else 1. A widget that counts what fits (PlusChip.tsx contentBox, the mixer's strips) counts in screen px with it,
  * so every level shows the same count: in its own larger CSS px a level that shows more entries fits and stays the
  * level, though the full level would fit with fewer (phone fit bench, fit fix FF4). */
 export function levelZoom(el: HTMLElement): number {
@@ -70,10 +76,10 @@ export function controlModeOf(layout: { controlMode?: unknown } | null | undefin
 
 /** The decision (table above). `cardSize` null or 0 × 0: not measured yet. */
 export function controlStyle(role: HostRole, deviceForm: DeviceForm, setting: ControlMode | undefined, cardSize: CardSize | null,
-  needsForNormal: CardSize): ControlStyle {
+  needsForNormal: NormalSize): ControlStyle {
   if (role === "panel") return "normal";
   const mode = controlModeOf({ controlMode: setting });
-  if (mode === "direct") return "direct";
+  if (mode === "direct" || (mode === "auto" && needsForNormal.asked)) return "direct";
   const known = !!cardSize && cardSize.width > 0 && cardSize.height > 0;
   const holds = (factor: number) => !known || (cardSize!.width >= needsForNormal.width * factor && cardSize!.height >= needsForNormal.height * factor);
   if (mode === "buttons" || deviceForm === "tablet") return holds(1) ? "normal" : "direct";
@@ -102,7 +108,7 @@ export const ControlStyleMark = createContext(true);
 
 /** The style and the measured card box (CSS px, clientWidth × clientHeight of the card: its padding and title included;
  * null on the panel and before the first measurement), e.g. for a widget that also counts what fits ("+N"). */
-export function useControlStyleInfo(widgetKind: WidgetKind, ref: RefObject<HTMLElement | null>, minNormalSize: CardSize): { style: ControlStyle; size: CardSize | null } {
+export function useControlStyleInfo(widgetKind: WidgetKind, ref: RefObject<HTMLElement | null>, minNormalSize: NormalSize): { style: ControlStyle; size: CardSize | null } {
   const role = hostRole();
   const profile = useProfile();
   // The assigned layout carries the form; only a device without one asks its own (no media query on every render).
@@ -154,7 +160,7 @@ export function useControlStyleInfo(widgetKind: WidgetKind, ref: RefObject<HTMLE
   // data-control-normal on the page's root a device shows them on every card, also below the constant.
   const benchNormal = role !== "panel" && document.documentElement.hasAttribute("data-control-normal");
   const style = role === "panel" || benchNormal ? "normal"
-    : controlStyle(role, layout!.form, layout!.controlMode, measured, { width: minNormalSize.width * scale, height: minNormalSize.height * scale });
+    : controlStyle(role, layout!.form, layout!.controlMode, measured, { ...minNormalSize, width: minNormalSize.width * scale, height: minNormalSize.height * scale });
 
   // The card says which style it shows (stylesheets, the phone fit bench, tests); never on the panel, and only from the
   // card's own widget (ControlStyleMark).
@@ -172,6 +178,6 @@ export function useControlStyleInfo(widgetKind: WidgetKind, ref: RefObject<HTMLE
   return { style, size: role === "panel" || !card || !measured ? null : { width: measured.width, height: measured.height } };
 }
 
-export function useControlStyle(widgetKind: WidgetKind, ref: RefObject<HTMLElement | null>, minNormalSize: CardSize): ControlStyle {
+export function useControlStyle(widgetKind: WidgetKind, ref: RefObject<HTMLElement | null>, minNormalSize: NormalSize): ControlStyle {
   return useControlStyleInfo(widgetKind, ref, minNormalSize).style;
 }

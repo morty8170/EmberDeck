@@ -9,10 +9,10 @@ import { autoUpdateNote } from "../onboarding/updatePolicy";
 import type { UpdateMode, UpdateState, Usage } from "../types";
 
 /** After the setup: a short tour, or not. It says what the tour of this usage shows (onboarding/tourChapters.ts,
- * firstTourFor): the dashboard on a panel, the device centre for phone and tablet alone, both for "Beides". */
+ * firstTourFor): the dashboard on a panel, the window "Handy & Tablet" for phone and tablet alone, both for "Beides". */
 export function TourOfferCard({ onStart, onDecline, usage = null }: { onStart: () => void; onDecline: () => void; usage?: Usage | null }) {
-  const text = usage === "devices" ? t("In einer Minute zeigt EmberDeck dir die Gerätezentrale: Gerät koppeln, Vorschau, Anpassen, Rechte und die Einstellungen für Handy & Tablet. Abbrechen geht jederzeit.")
-    : usage === "both" ? t("In zwei Minuten zeigt EmberDeck dir Menüleiste, Seiten und das Bearbeiten von Widgets, danach die Gerätezentrale für Handy & Tablet. Abbrechen geht jederzeit.")
+  const text = usage === "devices" ? t("In einer Minute zeigt EmberDeck dir „Handy & Tablet“: Gerät koppeln, Seiten gestalten, Rechte und Einstellungen. Abbrechen geht jederzeit.")
+    : usage === "both" ? t("In zwei Minuten zeigt EmberDeck dir Menüleiste, Seiten und das Bearbeiten von Widgets, danach „Handy & Tablet“. Abbrechen geht jederzeit.")
     : t("In einer Minute zeigt EmberDeck dir Menüleiste, Seiten und das Bearbeiten von Widgets direkt auf dem Dashboard. Abbrechen geht jederzeit.");
   return <HintCard label={t("Tour anbieten")} onDismiss={onDecline} actions={<>
     <button className="secondary-button" onClick={onDecline}>{t("Nein, danke")}</button>

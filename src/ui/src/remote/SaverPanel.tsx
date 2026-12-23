@@ -3,7 +3,7 @@
 // the next appointment from Home Assistant. Data lines show only with the device's data areas (weather; Home Assistant
 // and calendar), and only what the PC answers: nothing is guessed. They are read while the saver shows (the weather every
 // 15 minutes, the appointments every 5), never before. Without a design and lines the saver stays the plain dim time of
-// before (Standby.tsx). The device centre draws the same panel as its preview, with the device's data areas.
+// before (Standby.tsx). The PC draws the same panel as the device's preview, with the device's data areas.
 import { useEffect, useState, type CSSProperties } from "react";
 import { CalendarDays } from "lucide-react";
 import { ClockFace } from "../clock/ClockFace";
@@ -27,8 +27,7 @@ export function saverLines(look: SaverLook, scopes: readonly Scope[] | null): { 
   return { date: !!look.infoDate, weather: !!look.infoWeather && has("weather"), calendar: !!look.infoCalendar && has("homeAssistant") && has("calendar") };
 }
 
-/** `scopes`: the device's data areas when the PC draws the saver for it (the device centre's preview); on the device its
- * link's. */
+/** `scopes`: the device's data areas when the PC draws the saver for it (the preview there); on the device its link's. */
 export function SaverPanel({ look, time, shift, scopes: given }: { look: SaverLook; time: Date; shift: { x: number; y: number }; scopes?: readonly Scope[] }) {
   const linked = useLinkState()?.scopes ?? null;
   const lines = saverLines(look, given ?? linked);

@@ -1,44 +1,123 @@
-/* The agents' card with "KI-Freigaben" on a phone or tablet (DeviceApprovals.tsx, lane L8c). A calm content card: one
-   request at a time, long commands cut to a few lines (never a scrolling area inside the widget, E8), touch targets of
-   44 px. Safari (iPhone, iPad) and Chromium alike: only line clamping with its -webkit- form, which both understand.
-   The buttons and the pager never shrink; the request's text takes the room they leave and shows less, level by level
-   (approvalLevels; --code and --why are its lines), until it fits (review F2). */
-.device-approvals { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 0 4px; overflow: hidden; --code: 3; --why: 2; }
-.device-approvals-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.device-approvals-head > span { color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(13px * var(--font-scale)); }
-.device-approvals-empty { margin: auto 0; display: flex; align-items: center; gap: 6px; color: var(--muted); }
-.device-approval { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
-/* Clipped, never scrolled; its parts keep their size, so what does not fit shows as overflow and the level steps down. */
-.device-approval-text { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
+/* The agents' card with "KI-Freigaben" on a phone or tablet (DeviceApprovals.tsx, lane L8c): one open request at a time,
+   long commands cut to whole lines (never a scrolling area inside the widget, E8), touch targets of 44 px. Its frame, its
+   sizes and what it says without a request: agentOverview.css. Safari (iPhone, iPad) and Chromium alike: only line clamping
+   with its -webkit- form, which both understand. The buttons never shrink below a finger; the request's text takes the room
+   they leave, gets smaller (--size) and shows less, level by level (approvalLevels; --code and --why are its lines), until
+   it fits (review F2). --first is the height of the card's first line, --pager the room the pager takes at its end. 2 px
+   more at the top (a tight line's letters are higher than the line), 4 px at the sides (the text as a button reaches
+   around its letters). */
+.device-approvals { font-size: var(--reading); box-sizing: border-box; height: calc(100% + 2px + 2 * var(--reach)); margin: calc(-2px - var(--reach)) calc(-4px - var(--aside)) calc(-1 * var(--reach)); display: flex; flex-direction: column; gap: var(--gap); padding: calc(2px + var(--rim)) calc(4px + var(--flank)) var(--rim);
+  --code: 3; --why: 2; --first: calc(1.3 * var(--title)); --lead: 1.2; --pager: 0px; --headline: calc(1.2 * var(--reading)); --button: max(44px, calc(min(12cqh, 56px) * var(--size))); }
+/* A request is few words: its letters may be larger than the agent's lines on a card as low. Before anything of it goes, they
+   shrink to 12 px whatever the text size; to make room for the sessions and limits below it ("rich") only a little, and the
+   card stays airy. */
+.device-approvals[data-fit] { --least: 12px; --by-height: calc(4.2cqh + 2px); overflow: hidden; }
+.device-approvals[data-fit~="rich"] { --least: calc(13px * clamp(1, var(--card-text), 1.2)); --gap: var(--space); }
+.device-approvals-head { flex: none; padding-right: var(--pager); }
+.device-approvals-head[data-tight] { --title: 13px; --note: 12px; }
+.device-approvals-head > strong { flex: none; }
+.device-approvals-head > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The line opens the agent's details: a finger's height, reaching down over the request's headline. */
+.device-approvals-head > .info-open { inset: -2px 0 auto; height: 44px; min-height: 44px; }
+.device-approval { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--gap); }
+/* Clipped, never scrolled; its parts keep their size, so what does not fit shows as overflow and the level steps down.
+   Room that is left stands above and below the text. */
+.device-approval-text { flex: 1; min-width: 0; min-height: 0; margin-top: -2px; display: flex; flex-direction: column; gap: clamp(0px, var(--gap) - 2px, 10px); padding-top: 2px; overflow: hidden; line-height: 1.3; }
 .device-approval-text > * { flex-shrink: 0; }
-.device-approval-action { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--accent); }
-.device-approval :where(code, p, .device-approval-where, .device-approval-files) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
-.device-approval code {
-  -webkit-line-clamp: var(--code); overflow-wrap: anywhere; white-space: pre-wrap; font-size: calc(13px * var(--font-scale)); line-height: 1.35;
-  /* Above and below a border, not padding: the clamp clips at the padding's edge, so no line below peeks into it. */
-  padding: 0 4px; border: 4px solid transparent; border-radius: 8px; background: color-mix(in srgb, var(--text) 8%, transparent);
-}
-.device-approval p { margin: 0; -webkit-line-clamp: var(--why); font-size: calc(13px * var(--font-scale)); }
-.device-approval small { color: var(--muted); overflow-wrap: anywhere; font-size: calc(12px * var(--font-scale)); }
-.device-approval .device-approval-warning { --why: 2; color: var(--warning, #f5a524); }
-/* The levels (DeviceApprovals.tsx approvalLevels); each names what it leaves out. */
-.device-approvals[data-fit="short"] { --code: 2; --why: 1; }
+.device-approval-text > :first-child { margin-top: auto; }
+.device-approval-text > :last-child { margin-bottom: auto; }
+.device-approval-action { display: flex; align-items: flex-start; gap: 6px; font-size: var(--headline); line-height: var(--lead); font-weight: 640; }
+.device-approval-action > svg { flex: none; width: max(16px, 1em); height: calc(var(--lead) * 1em); color: var(--accent); }
+/* (The last line's letters reach a little below it: 1 px of the gap to the next text.) */
+.device-approval :where(code, p, .device-approval-where, .device-approval-files) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; overflow-wrap: anywhere; padding-bottom: 1px; }
+.device-approval-text > :where(code, p, .device-approval-where, .device-approval-files):not(:last-child) { margin-bottom: -1px; }
+/* (Safari's own code font is a thin typewriter's: the system's one is as clear as the other texts.) */
+.device-approval code, .device-approval-sheet pre { font-family: ui-monospace, Consolas, monospace; }
+.device-approval code { -webkit-line-clamp: var(--code); white-space: pre-wrap; font-size: var(--reading); }
+.device-approval code[data-words] { font-family: inherit; }
+.device-approval-part { white-space: pre; }
+.device-approval p { margin: 0; -webkit-line-clamp: var(--why); font-size: var(--reading); color: var(--u-dim); }
+.device-approval small { color: var(--u-dim); font-size: var(--note); }
+.device-approval .device-approval-warning { display: block; color: var(--warning, #f5a524); }
+/* The levels (DeviceApprovals.tsx approvalLevels); each names what it leaves out. Without the agent's line the request's
+   headline is the first line. */
+.device-approvals[data-fit~="flat"] { --first: calc(var(--lead) * var(--headline)); }
+.device-approvals[data-fit~="flat"] .device-approval-action { padding-right: var(--pager); }
+.device-approvals[data-fit~="flat"]:has(> .device-approvals-pager) .device-approval-action { margin-top: 0; }
+.device-approvals[data-fit~="short"] { --code: 2; --why: 1; }
 .device-approvals[data-fit~="lean"] { --code: 2; }
 .device-approvals[data-fit~="line"] { --code: 1; }
+.device-approvals[data-fit~="flat"] > .device-approvals-head,
 .device-approvals[data-fit~="lean"] :is(.device-approval-why, .device-approval-files),
-.device-approvals[data-fit~="line"] .device-approval-where,
-.device-approvals[data-fit~="flat"] > .device-approvals-head { display: none; }
-.device-approval-actions { display: flex; gap: 8px; }
-.device-approval-actions button { flex: 1; min-height: 44px; justify-content: center; padding: 0 10px; white-space: nowrap; }
+.device-approvals[data-fit~="line"] .device-approval-where { display: none; }
+/* The warning keeps its sentence for screen readers and draws a shorter one. */
+.device-approvals:is([data-fit~="short"], [data-fit~="lean"]) .device-approval-warning { font-size: 0; }
+.device-approvals:is([data-fit~="short"], [data-fit~="lean"]) .device-approval-warning::after { content: attr(data-short); font-size: var(--reading); }
+.device-approvals[data-fit~="line"] .device-approval-warning::after { content: attr(data-brief); }
+.device-approval-actions { flex: none; min-width: 0; display: flex; gap: 8px; }
+.device-approval-actions button { flex: 1; min-height: 44px; height: var(--button); justify-content: center; gap: 6px; padding: 0 6px; white-space: nowrap; font-size: min(20px, 1.1 * var(--reading)); }
+.device-approval-actions button > svg { flex: none; width: max(16px, 1.1em); height: max(16px, 1.1em); }
 .device-approval-actions button[aria-disabled="true"] { opacity: .6; }
-/* A narrow row (actionLevels): "Ganzen Text zeigen" as its symbol, then the other labels without symbols, then every
-   button as its symbol; the label stays its name (aria-label). */
+/* The second question takes two lines where one has no room. */
+.device-approval-actions button[data-asking] > span { width: min-content; white-space: normal; font-size: min(15px, 1em); line-height: 1.1; }
+.device-approval-note { flex: 1; align-self: center; line-height: 1.2; text-wrap: balance; }
+/* A narrow row (actionLevels): "Ganzen Text zeigen" in one word, then the answers without symbols, … */
+.device-approval-actions[data-fit~="brief"] > .device-approval-open > span { font-size: 0; }
+.device-approval-actions[data-fit~="brief"] > .device-approval-open > span::after { content: attr(data-short); font-size: min(20px, 1.1 * var(--reading)); }
+/* … then every button as its symbol; the label stays its name (aria-label). */
 .device-approval-actions[data-fit~="icon"] > .device-approval-open { flex: none; width: 44px; padding: 0; }
 .device-approval-actions[data-fit~="icon"] > .device-approval-open > span,
 .device-approval-actions[data-fit~="text"] > button:not(.device-approval-open) > svg,
 .device-approval-actions[data-fit~="bare"] > button > span { display: none; }
-.device-approvals-pager { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--muted); font-size: calc(12px * var(--font-scale)); }
-.device-approvals-pager button { min-width: 44px; min-height: 44px; }
+.device-approval-actions[data-fit~="bare"] > button { min-width: 44px; padding: 0; }
+/* Before that the request itself opens its whole text, so both answers keep their words: a button over the text, which
+   then starts at the top, its symbol in the headline's place. (`data-opens`: said on the request itself. A rule that looks
+   for it in the row is asked anew for every level any card of the page is measured at.) */
+.device-approval-actions[data-fit~="icon"]:not([data-fit~="bare"]) > .device-approval-open { position: absolute; inset: -2px -4px calc(var(--button) + 2px); width: auto; height: auto; min-height: 0; padding: 2px 4px 0;
+  align-items: flex-start; justify-content: flex-start; border: 0; border-radius: 8px; background: none; color: var(--accent); }
+.device-approval-actions[data-fit~="icon"]:not([data-fit~="bare"]) > .device-approval-open > svg { width: max(16px, var(--headline)); height: calc(var(--lead) * var(--headline)); }
+.device-approval-actions[data-fit~="icon"]:not([data-fit~="bare"]) > .device-approval-open:active { background: color-mix(in srgb, currentColor 10%, transparent); }
+.device-approval[data-opens] .device-approval-action > svg,
+.device-approval[data-plain] > [data-fit~="icon"]:not([data-fit~="bare"]) > .device-approval-open > svg { visibility: hidden; }
+.device-approval[data-opens] .device-approval-action { margin-top: 0; }
+/* Which of several requests this is and the arrows to the others, at the end of the first line: their 44 px targets reach
+   down over the request's text, so they take no height from it. A narrow card has one arrow, which goes round. */
+.device-approvals:has(> .device-approvals-pager) { --pager: 96px; }
+.device-approvals:has(> .device-approvals-pager[data-narrow]) { --pager: 46px; }
+.device-approvals-pager { position: absolute; top: calc(2px + var(--rim)); right: calc(4px + var(--flank)); z-index: 4; display: flex; color: var(--u-dim); font-size: max(12px, min(14px, var(--note))); }
+.device-approvals-pager button { width: 44px; min-width: 44px; height: 44px; min-height: 44px; display: flex; justify-content: flex-start; padding: 0; border-radius: 12px; }
+.device-approvals-pager button:last-child { justify-content: flex-end; }
+.device-approvals-pager svg { height: var(--first); }
+.device-approvals-pager > span { position: absolute; inset: 0 18px auto; text-align: center; line-height: var(--first); white-space: nowrap; pointer-events: none; }
+.device-approvals-pager[data-narrow] > span { left: auto; font-size: 0; }
+.device-approvals-pager[data-narrow] > span::after { content: attr(data-short); font-size: max(12px, min(14px, var(--note))); }
+/* Below an open request on a card with room for both: the agent's sessions and limits. */
+.device-approvals[data-fit] > .agent-overview { flex: none; height: auto; margin: 0; border-top: 1px solid var(--u-edge); padding: var(--gap) 0 0; }
+.device-approvals[data-fit]:not([data-fit~="rich"]) > .agent-overview { display: none; }
+/* The flattest cards (a phone turned in a browser): tighter lines; with the buttons below, the room that is left keeps the
+   last line clear of them. */
+@container deck-widget (height < 125px) {
+  .device-approvals { --lead: 1.1; }
+  .device-approval-text { line-height: 1.2; }
+  .device-approvals:not([data-fit~="beside"]) .device-approval-action { margin-top: 0; }
+}
+/* On a narrow, tall card a note stands below its button instead of in three lines beside it. */
+@container deck-widget (width < 260px) and (height >= 250px) {
+  .device-approval-actions[data-note]:has(> button) { flex-direction: column; text-align: center; }
+  .device-approval-actions[data-note]:has(> button) > * { flex: none; }
+}
+/* On a wide card (DeviceApprovals.tsx approvalLooks) the answers stand beside the request, below the pager: the request
+   has the whole height, which carries larger letters. */
+.device-approvals[data-fit~="beside"] > .device-approval { flex-direction: row; gap: clamp(12px, 3cqw, 32px); --side: min(42%, 320px); }
+.device-approvals[data-fit~="beside"] .device-approval-actions { flex: 0 0 var(--side); align-self: center; }
+.device-approvals[data-fit~="beside"]:has(> .device-approvals-pager) .device-approval-actions { align-self: flex-end; }
+.device-approvals[data-fit~="beside"] .device-approval-actions[data-note] { flex-direction: column; text-align: center; }
+.device-approvals[data-fit~="beside"] .device-approval-actions[data-note] > * { flex: none; }
+.device-approvals[data-fit~="flat"][data-fit~="beside"] .device-approval-action { padding-right: 0; }
+.device-approvals[data-fit~="beside"] .device-approval-actions[data-fit~="icon"]:not([data-fit~="bare"]) > .device-approval-open { inset: -2px calc(var(--side) + 8px) 0 -4px; }
+/* Without its line the agent's name stands at the headline's end, or in the corner above the answers beside it. */
+.device-approvals[data-fit~="named"] .device-approval-action::after { content: attr(data-agent); margin-left: auto; padding-left: .8em; font-size: var(--note); font-weight: 460; line-height: calc(var(--lead) * var(--headline)); white-space: nowrap; color: var(--u-dim); }
+.device-approvals[data-fit~="named"][data-fit~="beside"] .device-approval-action::after { position: absolute; top: 0; right: 0; }
 /* The whole text of a request: a modal sheet above the page (it may scroll, the card never does), clear of the Home
    Screen app's safe areas on an iPhone or iPad. */
 .device-approval-sheet-backdrop {
@@ -51,7 +130,7 @@
   border-radius: 16px; background: var(--card, #1d1b1a); color: var(--text); box-shadow: 0 10px 40px rgba(0, 0, 0, .45);
 }
 .device-approval-sheet-text { min-height: 0; overflow: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 8px; }
-.device-approval-sheet pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: calc(13px * var(--font-scale)); line-height: 1.4; }
+.device-approval-sheet pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: max(12px, calc(13px * var(--font-scale))); line-height: 1.4; }
 .device-approval-sheet p { margin: 0; }
 .device-approval-sheet small { color: var(--muted); overflow-wrap: anywhere; }
 .device-approval-sheet button { min-height: 44px; }

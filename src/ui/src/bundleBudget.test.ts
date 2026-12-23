@@ -69,9 +69,14 @@ describe("start budget", () => {
     // measured JS 1,723,136, CSS 602,612) and for the hardware detail views merged on top (measured JS 1,757,189,
     // CSS 611,202) and the way on the road over a VPN (measured JS 1,764,829) and the 0.34 release texts (measured JS
     // 1,767,315) and the designable Standby with the devices' clock screen saver (measured JS 1,783,726, CSS 613,230)
-    // and its calm cards on an own background (measured CSS 615,502); a further raise needs a measurement.
-    expect(remoteBudget.js).toBeLessThanOrEqual(1_786_000);
-    expect(remoteBudget.css).toBeLessThanOrEqual(616_000);
+    // and its calm cards on an own background (measured CSS 615,502) and for the reasons and texts of the host services
+    // (measured JS 1,787,225) and the temperatures by part, the speed test's named failures and the controls' names
+    // (measured JS 1,791,032) and for the prefixed
+    // properties iOS 17 needs and the Glass design's solid surfaces (measured CSS 619,280) and for the 34 widgets' own cards
+    // on phones and tablets (measured JS 2,063,991, CSS 697,305) and for the theme "Weihnachtsabend" with its drawings
+    // (measured JS 2,084,934, CSS 702,051); a further raise needs a measurement.
+    expect(remoteBudget.js).toBeLessThanOrEqual(2_089_000);
+    expect(remoteBudget.css).toBeLessThanOrEqual(705_000);
     expect(entryBudgets.remote).toMatchObject(remoteBudget);
   });
 
@@ -121,6 +126,20 @@ describe("start budget", () => {
     expect(readFileSync(join(root, "onboarding", "setup.css"), "utf8")).not.toMatch(/\.security-/);
   });
 
+  it("keeps the drawings of the theme \"Weihnachtsabend\" out of the start: they load when it first shows, with their styles", () => {
+    const root = __dirname;
+    const sources = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) return entry.name === "test" ? [] : sources(path);
+      return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [path] : [];
+    });
+    const naming = (pattern: RegExp) => sources(root).filter((file) => pattern.test(readFileSync(file, "utf8"))).map((file) => relative(root, file));
+    expect(naming(/^import (?!type )[^;]*from "[./]+XmasArt";/m)).toEqual([]);
+    expect(naming(/import\("[./]+XmasArt"\)/)).toEqual(["Scenes.tsx"]);
+    // The styles come with them, not with the global ones.
+    expect(naming(/^import "[./]+xmasArt\.css";/m)).toEqual(["XmasArt.tsx"]);
+  });
+
   it("keeps the settings window out of both starts: it loads when it opens, never on a phone (lane BUD)", () => {
     // The settings window and the sections only it shows (about 200 kB) are the PC's: a device never opens the
     // settings. PanelDialogs loads it through notOnPhone; nothing else imports it statically (tests import it directly).
@@ -154,7 +173,7 @@ describe("start budget", () => {
     expect(readFileSync(join(root, "App.tsx"), "utf8")).not.toContain("setup-steps.css");
     const start = readFileSync(join(root, "onboarding", "setup.css"), "utf8");
     const steps = readFileSync(join(root, "styles", "setup-steps.css"), "utf8");
-    for (const selector of [".setup-frame {", ".connections-grid {", ".pair-step {"]) {
+    for (const selector of [".setup-frame {", ".connections-grid {", ".summary-step {"]) {
       expect(start).not.toContain(selector);
       expect(steps).toContain(selector);
     }
@@ -208,7 +227,7 @@ describe("what a phone never loads (R36)", () => {
       part("assets/Setup.js", 5000, src + "onboarding/Setup.tsx", ["assets/qr.js", "assets/both.js", "assets/shared.js"], [], ["assets/setup.css"]),
       part("assets/qr.js", 700, null),
       part("assets/both.js", 90, null),
-      part("assets/Center.js", 3000, src + "devices/DeviceCenter.tsx"),
+      part("assets/Center.js", 3000, src + "devices/studio/Studio.tsx"),
       // A dynamic import the phone may load: counts, also when its chunk is named like a listed one (never by name).
       part("assets/Weather.js", 300, src + "widgets/Weather.tsx"),
       part("assets/LookAlike.js", 200, src + "widgets/Setup.tsx"),
@@ -234,8 +253,7 @@ describe("what a phone never loads (R36)", () => {
   it("names modules by path below src, never by a part of a name", () => {
     expect(notOnPhoneModule("C:\\build\\emberdeck\\src\\ui\\src\\onboarding\\Setup.tsx")).toBe(true);
     expect(notOnPhoneModule(src + "devices/PairDialog.tsx")).toBe(true);
-    expect(notOnPhoneModule(src + "remote/preview-edit/Editor.tsx")).toBe(true);
-    for (const other of ["onboarding/SetupSteps.tsx", "xonboarding/Setup.tsx", "devices/DeviceCenter.css", "remote/preview-editor.tsx", "remote/RemoteApp.tsx"])
+    for (const other of ["onboarding/SetupSteps.tsx", "xonboarding/Setup.tsx", "devices/studio/studio.css", "remote/RemoteApp.tsx"])
       expect(notOnPhoneModule(src + other)).toBe(false);
   });
 
@@ -263,11 +281,7 @@ describe("what a phone never loads (R36)", () => {
         guarded.set(module, (guarded.get(module) ?? 0) + 1);
       }
     }
-    const listed = notOnPhoneParts.map((p) => p.module).filter((module) => !module.endsWith("/"));
-    const folders = notOnPhoneParts.map((p) => p.module).filter((module) => module.endsWith("/"));
-    expect([...guarded.keys()].filter((module) => !folders.some((folder) => module.startsWith(folder))).sort()).toEqual([...listed].sort());
-    // A folder entry has its guarded loader too (remote/preview-edit/: remoteMain.tsx, Task 19b).
-    for (const folder of folders) expect([...guarded.keys()].some((module) => module.startsWith(folder)), folder).toBe(true);
+    expect([...guarded.keys()].sort()).toEqual(notOnPhoneParts.map((p) => p.module).sort());
     for (const { why } of notOnPhoneParts) expect(why.length).toBeGreaterThan(10);
   });
 });

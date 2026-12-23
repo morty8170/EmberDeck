@@ -5,12 +5,19 @@
 import { en } from "./en";
 
 export const enDirectL9i1Sheet: Record<string, string> = {
-  // A tile's state word (short: it shares a narrow tile with its symbol).
-  "Getrennt": "Disconnected",
+  // A cell's state word (short: it stands in the line below a bar).
+  "Getrennt": "Offline",
+  "Lädt": "Charging",
   "Kein Wert": "No value",
   "Fast voll": "Almost full",
   "Wird voll": "Filling up",
-  "Fast leer": "Almost empty",
+  "Fast leer": "Low",
+  // The line below a drive's bar, and the short words for what could not be read.
+  "{used} % belegt": "{used}% used",
+  "Angaben unvollständig": "Some details missing",
+  "Ohne Details": "No details",
+  "Lesefehler": "Read error",
+  "{n} nicht lesbar": "{n} not readable",
   // The large history of a value.
   "Der Verlauf füllt sich, solange die Karte zu sehen ist.": "The history fills up while the card is shown.",
   "Verlauf: Tiefstwert {min}, Höchstwert {max}": "History: lowest {min}, highest {max}",

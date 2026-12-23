@@ -2,6 +2,8 @@
 // Everything here is decoration: aria-hidden, no pointer events, paused while gaming or in standby,
 // off with reduced motion. Colours and motion live in themefx.css.
 import { useEffect, useMemo, type CSSProperties } from "react";
+import { useModule } from "./lazyPart";
+import { xmasArt } from "./Scenes";
 import { brandCells } from "./Splash";
 import type { Glyph } from "./themePacks";
 import type { LogoId, ParticleId, Scheme, StyleId } from "./types";
@@ -10,7 +12,7 @@ import { labels, msg, t } from "./i18n";
 /* ---------------- logos ---------------- */
 export const logoNames: Record<LogoId, string> = labels({
   deck: msg("EmberDeck"),
-  flame: msg("Flamme"), bear: msg("Bär"), mug: msg("Tasse"), core: msg("Hex-Kern"), cat: msg("Katze"), flake: msg("Schneeflocke"), blossom: msg("Blüte"), jelly: msg("Qualle"), planet: msg("Planet"),
+  flame: msg("Flamme"), bear: msg("Bär"), mug: msg("Tasse"), core: msg("Hex-Kern"), cat: msg("Katze"), flake: msg("Schneeflocke"), bauble: msg("Christbaumkugel"), blossom: msg("Blüte"), jelly: msg("Qualle"), planet: msg("Planet"),
 });
 const logoPaths: Record<LogoId, React.ReactNode> = {
   // The EmberDeck mark: nine keys, the E lit in ember colours (same cells as the startup animation).
@@ -21,6 +23,7 @@ const logoPaths: Record<LogoId, React.ReactNode> = {
   core: <><path d="M12 2 20.7 7v10L12 22 3.3 17V7Z" fill="none" stroke="currentColor" strokeWidth="1.8" /><path className="logo-pulse" d="M12 7.5 16 9.8v4.4L12 16.5 8 14.2V9.8Z" /></>,
   cat: <><path d="M4 4.5 8.6 8.4a9 9 0 0 1 6.8 0L20 4.5v8.2c0 4.6-3.6 7.8-8 7.8s-8-3.2-8-7.8Z" /><ellipse className="logo-cut logo-blink" cx="9" cy="12.6" rx="1.1" ry="1.5" /><ellipse className="logo-cut logo-blink" cx="15" cy="12.6" rx="1.1" ry="1.5" /><path className="logo-cut" d="M11 15.4h2l-1 1.2Z" /></>,
   flake: <g className="logo-spin" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7" /><path d="M9.6 3.6 12 6l2.4-2.4M9.6 20.4 12 18l2.4 2.4M3.6 10.4 6.6 9.6 5.8 6.4M18.2 17.6l-.8-3.2 3-.8M3.6 13.6l3 .8-.8 3.2M18.2 6.4l-.8 3.2 3 .8" /></g>,
+  bauble: <><path d="M10 2.4h4v3.2h-4Z" /><circle cx="12" cy="13.4" r="8" /><path className="logo-cut" d="m4.3 11.6 2.6 2.2 2.6-2.2 2.5 2.2 2.6-2.2 2.5 2.2 2.6-2.2.3 3-2.9 2.4-2.5-2.2-2.6 2.2-2.5-2.2-2.6 2.2-2.9-2.4Z" /></>,
   blossom: <g className="logo-spin">{[0, 72, 144, 216, 288].map((a) => <ellipse key={a} cx="12" cy="6.6" rx="3.4" ry="4.4" transform={`rotate(${a} 12 12)`} />)}<circle className="logo-cut" cx="12" cy="12" r="2" /></g>,
   jelly: <><path d="M4 12a8 8 0 0 1 16 0c-1.4 1-2.6.2-4 .2s-2.6.8-4 .8-2.6-.8-4-.8-2.6.8-4-.2Z" /><path className="logo-sway" d="M7 14c-1 2.4 1 4-.4 6.4M10.4 14.6c-.6 2.6.8 4.4 0 6.6M13.6 14.6c.6 2.6-.8 4.4 0 6.6M17 14c1 2.4-1 4 .4 6.4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></>,
   planet: <><circle cx="12" cy="12" r="5.6" /><ellipse className="logo-orbit" cx="12" cy="12" rx="10.4" ry="3.6" fill="none" stroke="currentColor" strokeWidth="1.6" transform="rotate(-20 12 12)" /></>,
@@ -103,7 +106,9 @@ const mascots: Partial<Record<StyleId, [React.ReactNode, React.ReactNode]>> = {
 // The mascot art is created once at module load; the label reads the language when it renders.
 function HoneyLabel() { return <>{t("HONIG")}</>; }
 export function Mascots({ style }: { style: StyleId }) {
-  const art = mascots[style];
+  // The Christmas figures come with their theme's drawings; their places are there before, so the menu bar keeps its width.
+  const late = useModule(style === "xmas" ? xmasArt : null);
+  const art = style === "xmas" ? late?.xmasMascots ?? [] : mascots[style];
   if (!art) return null;
   return <>
     <div className="mascot mascot-left" aria-hidden="true">{art[0]}</div>
@@ -113,7 +118,7 @@ export function Mascots({ style }: { style: StyleId }) {
 
 /* ---------------- particles ---------------- */
 export const particleNames: Record<ParticleId, string> = labels({
-  none: msg("Keine"), embers: msg("Glut"), pollen: msg("Pollen & Bienen"), motes: msg("Lichtstaub"), data: msg("Datenströme"), paws: msg("Pfoten & Herzen"), snow: msg("Schnee"),
+  none: msg("Keine"), embers: msg("Glut"), pollen: msg("Pollen & Bienen"), motes: msg("Lichtstaub"), data: msg("Datenströme"), paws: msg("Pfoten & Herzen"), snow: msg("Schnee"), glitter: msg("Schnee & Funken"),
   petals: msg("Blütenblätter"), bubbles: msg("Blasen"), stars: msg("Funkelsterne"), fireflies: msg("Glühwürmchen"), hearts: msg("Herzen"), leaves: msg("Herbstlaub"),
 });
 const shapes: Partial<Record<ParticleId, (i: number) => React.ReactNode>> = {
@@ -124,6 +129,7 @@ const shapes: Partial<Record<ParticleId, (i: number) => React.ReactNode>> = {
   leaves: () => <svg viewBox="0 0 20 20"><path d="M3 17C3 8 9 3 18 2c0 9-5 15-15 15Zm0 0 9-9" /></svg>,
   stars: () => <svg viewBox="0 0 20 20"><path d="M10 0c.8 6 3.2 8.8 10 10-6.8 1.2-9.2 4-10 10-.8-6-3.2-8.8-10-10C6.8 8.8 9.2 6 10 0Z" /></svg>,
   snow: (i) => i % 4 === 0 ? <svg viewBox="0 0 20 20"><path d="M10 1v18M2.2 5.5l15.6 9M2.2 14.5l15.6-9" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg> : null,
+  glitter: (i) => i % 7 === 0 ? shapes.stars!(i) : shapes.snow!(i),
   pollen: (i) => i % 7 === 0 ? <svg viewBox="0 0 24 20"><ellipse cx="12" cy="12" rx="7" ry="5.4" fill="#f6c64a" /><path d="M9 7v10M14 7v10" stroke="#3a2a14" strokeWidth="2" /><ellipse className="p-wing" cx="10" cy="5" rx="5" ry="3.4" fill="#ffffffcc" /><ellipse className="p-wing" cx="15" cy="5" rx="5" ry="3.4" fill="#ffffffcc" /></svg> : null,
 };
 const counts = { 1: 12, 2: 22, 3: 38 } as const;
@@ -151,9 +157,10 @@ export function Particles({ type, amount, scheme }: { type: ParticleId; amount: 
 
 /* ---------------- touch feedback ---------------- */
 /** What the burst shows per style (for the settings). */
-export const glyphNames: Record<Glyph, string> = labels({ spark: msg("Funken"), honey: msg("Honigwaben"), heart: msg("Herzen"), pixel: msg("Pixeln"), paw: msg("Pfoten"), flake: msg("Schneeflocken"), petal: msg("Blütenblättern"), bubble: msg("Blasen"), star: msg("Sternen") });
+export const glyphNames: Record<Glyph, string> = labels({ spark: msg("Funken"), cane: msg("Zuckerstangen"), honey: msg("Honigwaben"), heart: msg("Herzen"), pixel: msg("Pixeln"), paw: msg("Pfoten"), flake: msg("Schneeflocken"), petal: msg("Blütenblättern"), bubble: msg("Blasen"), star: msg("Sternen") });
 const glyphs: Record<Glyph, string> = {
   spark: "<svg viewBox=\"0 0 20 20\"><circle cx=\"10\" cy=\"10\" r=\"4\"/></svg>",
+  cane: "<svg viewBox=\"0 0 20 20\"><path d=\"M6 17.5V6.5a4 4 0 0 1 8 0v2\" fill=\"none\" stroke=\"#fff\" stroke-width=\"4.6\" stroke-linecap=\"round\"/><path d=\"M6 17.5V6.5a4 4 0 0 1 8 0v2\" fill=\"none\" stroke=\"#d1394a\" stroke-width=\"4.6\" stroke-dasharray=\"2.4 3\"/></svg>",
   honey: "<svg viewBox=\"0 0 20 20\"><path d=\"M10 1.5 17.4 5.8v8.4L10 18.5 2.6 14.2V5.8Z\"/></svg>",
   heart: "<svg viewBox=\"0 0 20 20\"><path d=\"M10 18 3 11a4 4 0 0 1 7-5 4 4 0 0 1 7 5Z\"/></svg>",
   pixel: "<svg viewBox=\"0 0 20 20\"><rect x=\"5\" y=\"5\" width=\"10\" height=\"10\"/></svg>",

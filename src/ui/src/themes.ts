@@ -20,6 +20,12 @@ export function packValues(pack: ThemePack, scheme: Scheme = pack.scheme): Theme
 /** Built-in themes, one per style. Ids start with "preset:" so they never clash with saved ones. */
 export const presetThemes: Theme[] = themePacks.map((pack) => localize({ id: `preset:${pack.id}`, name: pack.name, values: packValues(pack) }, ["name"]));
 
+/** The drawn background is the person's own: another motif than the theme's, or its brightness, tint or dimming changed. */
+export function ownBackground(v: ThemeValues): boolean {
+  const pack = packById(v.style), theme = packValues(pack, resolveDecor(v.style, v.decor).scheme);
+  return (["background", "backgroundBrightness", "backgroundTint", "backgroundDim"] as const).some((key) => v[key] !== theme[key]);
+}
+
 /** The appearance values currently in the settings, as a theme body. */
 export function currentValues(s: Profile["settings"]): ThemeValues {
   return {
@@ -30,8 +36,16 @@ export function currentValues(s: Profile["settings"]): ThemeValues {
     ...(s.colors ? { colors: { ...s.colors } } : {}),
   };
 }
-export const allThemes = (s: Profile["settings"]) => [...presetThemes, ...(s.themes ?? [])];
-export const findTheme = (s: Profile["settings"], id: string | undefined) => id ? allThemes(s).find((t) => t.id === id) : undefined;
+/** The id of a built-in theme in a brightness: "preset:cats" in the style's own one, else "preset:cats:dark". */
+export const presetId = (style: StyleId, scheme: Scheme) => `preset:${style}${scheme === packById(style).scheme ? "" : `:${scheme}`}`;
+/** The built-in theme of such an id, or undefined. */
+export function presetTheme(id: string): Theme | undefined {
+  const own = presetThemes.find((t) => t.id === id);
+  if (own) return own;
+  const pack = themePacks.find((p) => id === presetId(p.id, p.scheme === "dark" ? "light" : "dark"));
+  return pack && { id, name: pack.name, values: packValues(pack, pack.scheme === "dark" ? "light" : "dark") };
+}
+export const findTheme = (s: Profile["settings"], id: string | undefined) => id ? presetTheme(id) ?? (s.themes ?? []).find((t) => t.id === id) : undefined;
 /** Appearance for a view: its own theme if one is set, otherwise the normal settings. */
 export function appearanceFor(s: Profile["settings"], mode: Mode): ThemeValues {
   const theme = findTheme(s, s.modeThemes?.[mode]);
@@ -58,15 +72,25 @@ export function applyTheme(s: Profile["settings"], values: ThemeValues) {
     if (values.clockFont !== undefined) s.clockFont = values.clockFont;
   }
 }
+/** The personal preferences that are not part of a style: amount of particles, animation strength, touch feedback, mascot and
+ * card decoration on/off. */
+const personal = (d: Decor = {}): Decor => ({ amount: d.amount, motion: d.motion, feedback: d.feedback, mascot: d.mascot, cardDecor: d.cardDecor });
 /**
- * Switches to a style. Personal preferences that are not part of a style (amount of particles,
- * animation strength, touch feedback, mascot and card decoration on/off) stay as they are.
+ * Switches to a style. The brightness the person chose stays (light stays light, dark stays dark) unless `scheme` says
+ * otherwise, and so do the personal preferences.
  */
-export function applyStyle(s: Profile["settings"], id: StyleId, scheme?: Scheme) {
+export function applyStyle(s: Profile["settings"], id: StyleId, scheme: Scheme = resolveDecor(s.style, s.decor).scheme) {
   const pack = packById(id);
-  const keep: Decor = { amount: s.decor?.amount, motion: s.decor?.motion, feedback: s.decor?.feedback, mascot: s.decor?.mascot, cardDecor: s.decor?.cardDecor };
-  applyTheme(s, packValues(pack, scheme ?? pack.scheme));
+  const keep = personal(s.decor);
+  applyTheme(s, packValues(pack, scheme));
   s.decor = { ...clean(keep), ...s.decor };
+}
+/** Puts a whole look from before back (season.ts), in the brightness of now. Personal preferences set now win over its own. */
+export function bringBack(s: Profile["settings"], look: ThemeValues) {
+  const { scheme } = resolveDecor(s.style, s.decor), keep = personal(s.decor);
+  applyTheme(s, look);
+  applyScheme(s, scheme);
+  s.decor = { ...s.decor, ...clean(keep) };
 }
 /** Switches between the light and dark version of the current style, with the matching accent. */
 export function applyScheme(s: Profile["settings"], scheme: Scheme) {

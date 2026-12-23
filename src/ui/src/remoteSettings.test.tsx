@@ -1,6 +1,6 @@
 // Component tests (happy-dom, no host): Einstellungen → Anzeige & Geräte (the switch "EmberDeck zeigen auf") and the
-// area "Handy & Tablet" (status with its reason, firewall, public network, paired devices, port), and the notification
-// area's entries (host event remote.open). The host is a stand-in that keeps one status and answers the remote.*
+// area "Handy & Tablet" (status with its reason, firewall, public network, the paired devices' cards and where they lead,
+// port), and the notification area's entries (host event remote.open). The host is a stand-in that keeps one status and answers the remote.*
 // commands like the contract says (commands.ts); its status events reach the interface through the mocked wrappers of
 // remote/remoteApi.ts. Addresses (documentation range 192.0.2.x) and device names are invented.
 import { act } from "react";
@@ -22,6 +22,7 @@ import { allByRole, cleanup, click, getByRole, nameOf, queryByRole, render, type
 import { emptySnapshot } from "./snapshotStore";
 import { SettingsDialog } from "./dialogs/SettingsDialog";
 import { openDeviceCenterEvent, openPairingEvent } from "./devices/openDeviceCenter";
+import { useStudioWish, type StudioPlace } from "./devices/studio/openAt";
 import { useRemoteOpen } from "./shell/useHostEvents";
 import type { DeviceDefaults, RemoteDeviceInfo, RemoteScopeName, RemoteStatus, RemoteUsageName } from "./commands";
 import type { Monitor } from "./types";
@@ -110,6 +111,15 @@ const pane = () => document.querySelector<HTMLElement>(".settings-pane")!;
 const usageGroup = () => getByRole("radiogroup", "EmberDeck zeigen auf");
 const usageRadio = (name: string) => getByRole("radio", new RegExp(`^${name}`), usageGroup());
 const sectionButton = (id: string) => document.querySelector<HTMLElement>(`nav [data-tour="settings-tab-${id}"]`)!;
+/** A folded part of the area by its title, and what its head says about it now. */
+const part = (title: string) => [...pane().querySelectorAll<HTMLDetailsElement>("details.remote-fold")].find((d) => d.querySelector("summary strong")?.textContent === title)!;
+const stateOf = (title: string) => part(title).querySelector("summary .remote-fold-state")?.textContent;
+const described = (element: Element) => document.getElementById(element.getAttribute("aria-describedby") ?? "")?.textContent;
+/** The panel behind "…" on a device's card. */
+async function menuOf(name: string) {
+  await click(getByRole("button", `Mehr zu ${name}`));
+  return getByRole("dialog", `Mehr zu ${name}`);
+}
 
 describe("Anzeige & Geräte: EmberDeck zeigen auf", () => {
   it("usage switch to devices explains and applies", async () => {
@@ -119,15 +129,15 @@ describe("Anzeige & Geräte: EmberDeck zeigen auf", () => {
     // The switch comes first in the section, each choice with what it does.
     expect(pane().querySelector(".field-label")?.textContent).toBe("EmberDeck zeigen auf");
     expect(usageRadio("Zweiter Bildschirm").getAttribute("aria-checked")).toBe("true");
-    expect(usageRadio("Handy & Tablet").textContent).toContain("Der lokale Server startet, das PC-Fenster wird zur Gerätezentrale.");
-    expect(usageRadio("Beides").textContent).toContain("Das Panel bleibt wie bisher");
+    expect(usageRadio("Handy & Tablet").textContent).toContain("Dein Dashboard auf Handy und Tablet. Das PC-Fenster zeigt dann „Handy & Tablet“.");
+    expect(usageRadio("Beides").textContent).toContain("Dashboard am PC und auf deinen Geräten. „Handy & Tablet“ öffnet sich über dem Dashboard.");
 
     await click(usageRadio("Handy & Tablet"));
     expect(calls("remote.usage")).toEqual([{ usage: "devices" }]);
     expect(usageRadio("Handy & Tablet").getAttribute("aria-checked")).toBe("true");
     expect(usageRadio("Zweiter Bildschirm").getAttribute("aria-checked")).toBe("false");
     // It says what happened right away.
-    expect(toast()).toHaveBeenCalledWith("Handy & Tablet eingestellt. Der Server startet, das PC-Fenster wird zur Gerätezentrale.");
+    expect(toast()).toHaveBeenCalledWith("Handy & Tablet eingestellt. Geräte können sich gleich verbinden, das PC-Fenster zeigt jetzt „Handy & Tablet“.");
     // From here one tap leads to the area with pairing and devices.
     await click(getByRole("button", "Handy & Tablet einrichten"));
     expect(sectionButton("remote").getAttribute("aria-current")).toBe("page");
@@ -145,29 +155,52 @@ describe("Anzeige & Geräte: EmberDeck zeigen auf", () => {
     expect(toast()).toHaveBeenCalledWith("Die Nutzungsart ließ sich nicht umstellen.");
   });
 
-  it("says that with both the device centre opens as a dialog, not as a window", async () => {
-    // Finding C2-7.
+  it("says that with both the dashboard stays and the area opens on top of it, not as a window", async () => {
     current = status({ usage: "panel", enabled: false, listening: false, address: null, reason: "off" });
     await open("display");
-    expect(usageRadio("Beides").textContent).toContain("Die Gerätezentrale öffnet sich als Dialog.");
+    expect(usageRadio("Beides").textContent).toContain("„Handy & Tablet“ öffnet sich über dem Dashboard.");
     expect(usageRadio("Beides").textContent).not.toContain("als Fenster");
+    // The names the area had before are gone everywhere on the page.
+    expect(pane().textContent).not.toMatch(/Gerätezentrale|Geräte & Layouts/);
   });
 
   it("keeps the hint about the PC's new address in the settings until the next pairing, with the way to pair", async () => {
-    // Finding C2-3 (ruling R21): the device centre said it, the settings did not.
+    // Before, only the device centre said it, the settings did not.
     const seen: string[] = [];
     const pair = () => seen.push("pair");
+    const hint = () => [...pane().querySelectorAll<HTMLElement>(".remote-hint")].find((h) => h.textContent?.includes("Adresse geändert"));
+    const text = "Die Adresse des PCs hat sich geändert. iPhone und iPad koppelst du neu. Ein Android-Handy einmal per USB anstecken, dann kennt die App die neue Adresse.";
     window.addEventListener(openPairingEvent, pair);
-    current = status({ addressChangedAt: "2026-12-13T09:30:00Z" });
-    await open("remote");
-    const hint = [...pane().querySelectorAll<HTMLElement>(".remote-hint")].find((h) => h.textContent?.includes("Adresse geändert"))!;
-    expect(hint.textContent).toContain("Die Adresse des PCs hat sich geändert. Gekoppelte Geräte finden den PC erst wieder, wenn sie neu gekoppelt werden oder den neuen QR-Code scannen.");
-    await click(getByRole("button", "Gerät koppeln", hint));
-    window.removeEventListener(openPairingEvent, pair);
-    expect(seen).toEqual(["pair"]);
+    try {
+      // "Anzeige & Geräte" has no way to pair of its own: the hint brings it.
+      current = status({ addressChangedAt: "2026-12-13T09:30:00Z" });
+      await open("display");
+      expect(hint()!.textContent).toContain(text);
+      await click(getByRole("button", "Gerät koppeln", hint()));
+      expect(seen).toEqual(["pair"]);
+      // In the area it is the one "Gerät koppeln" of the page, below the hint.
+      await click(sectionButton("remote"));
+      expect(hint()!.textContent).toContain(text);
+      const ways = allByRole("button", pane()).filter((b) => nameOf(b) === "Gerät koppeln");
+      expect(ways).toHaveLength(1);
+      expect(hint()!.compareDocumentPosition(ways[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      await click(ways[0]);
+      expect(seen).toEqual(["pair", "pair"]);
+    } finally { window.removeEventListener(openPairingEvent, pair); }
     // Paired again (the host clears the time): the hint goes.
     await hostSends(status());
-    expect([...pane().querySelectorAll(".remote-hint")].some((h) => h.textContent?.includes("Adresse geändert"))).toBe(false);
+    expect(hint()).toBeUndefined();
+  });
+
+  it("explains why an isolated copy needs a separate rule and never grants it automatically", async () => {
+    current = status({ isolated: true, port: 47901, listening: false, address: null, reason: "noFirewallRule", firewall: "missing" });
+    await open("remote");
+    expect(pane().querySelector(".remote-status-row + p")?.textContent).toContain("Testkopie braucht eine eigene Freigabe für ihre Programmdatei und Port 47901");
+    expect(pane().textContent).toContain("Android per USB-Kabel funktioniert auch ohne sie.");
+    expect(calls("remote.firewall")).toEqual([]);
+    await click(getByRole("button", "Firewall freigeben"));
+    expect(calls("remote.firewall")).toEqual([{ action: "add" }]);
+    expect(pane().textContent).not.toContain("Testkopie");
   });
 
   it("missing firewall shows button", async () => {
@@ -175,6 +208,7 @@ describe("Anzeige & Geräte: EmberDeck zeigen auf", () => {
     await open("display");
     const hint = pane().querySelector<HTMLElement>(".remote-hint")!;
     expect(hint.textContent).toContain("Firewall-Freigabe fehlt");
+    expect(hint.textContent).not.toContain("Testkopie");
     await click(getByRole("button", "Freigeben", hint));
     expect(calls("remote.firewall")).toEqual([{ action: "add" }]);
     expect(pane().querySelector(".remote-hint")).toBeNull();
@@ -221,6 +255,24 @@ describe("Anzeige & Geräte: EmberDeck zeigen auf", () => {
     expect(pane().textContent).toContain("Nur für einen Bildschirm am PC");
     expect(queryByRole("radiogroup", "Dashboard-Monitor")).toBeNull();
     expect(pane().textContent).toContain("Ohne Panel startet EmberDeck trotzdem, damit sich Handy und Tablet verbinden können.");
+  });
+
+  it("names the devices' own standby under Feste Seiten, with the way there, only while devices are used", async () => {
+    const places: StudioPlace[] = [];
+    function Studio() { useStudioWish((place) => { places.push(place); }); return null; }
+    const link = () => queryByRole("button", "Standby eines Geräts öffnen");
+    current = status({ usage: "both" });
+    await render(<><SettingsDialog mode="standard" initialTab="pages" onClose={vi.fn()} actions={null} /><Studio /></>);
+    expect(getByRole("radiogroup", "Standby-Vorlage")).toBeTruthy();
+    await click(link()!);
+    expect(places).toEqual([{ half: "settings", group: "standby" }]);
+    // The panel's standby has no use without a panel; the way to the devices' stays.
+    await hostSends(status({ usage: "devices" }));
+    expect(queryByRole("radiogroup", "Standby-Vorlage")).toBeNull();
+    expect(link()).toBeTruthy();
+    await hostSends(status({ usage: "panel", enabled: false }));
+    expect(getByRole("radiogroup", "Standby-Vorlage")).toBeTruthy();
+    expect(link()).toBeNull();
   });
 
   it("shows a failed read instead of a guessed choice, and reads again on request", async () => {
@@ -285,13 +337,13 @@ describe("Handy & Tablet", () => {
     current = status({ listening: false, address: null, reason: "noFirewallRule", firewall: "missing" });
     await open("remote");
     const access = getByRole("switch", "Handy & Tablet") as HTMLInputElement;
-    // The switch shows the wish and says only what "on" means; the status line says what is true.
+    // The switch shows the wish and claims nothing; the status line says what is true.
     expect(access.checked).toBe(true);
-    expect(pane().textContent).toContain("An: Geräte im Heimnetz dürfen sich verbinden.");
+    expect(access.closest(".toggle-row")?.textContent).toBe("Handy & Tablet");
     expect(pane().textContent).not.toContain("Aus. Die Firewall-Freigabe fehlt.");
     const row = pane().querySelector<HTMLElement>(".remote-status-row")!;
     expect(row.querySelector('[role="status"]')?.textContent).toBe("Eingeschaltet, aber noch nicht erreichbar: Die Firewall-Freigabe fehlt.");
-    // Finding C2-8: the firewall part below has a "Freigeben" of its own; this one names what it allows.
+    // The firewall part below has a "Freigeben" of its own; this one names what it allows.
     expect(getByRole("button", "Firewall freigeben", row).textContent).toBe("Freigeben");
     // Pairing: visibly off, with the reason next to it and as its description.
     const pair = getByRole("button", "Gerät koppeln") as HTMLButtonElement;
@@ -303,20 +355,58 @@ describe("Handy & Tablet", () => {
     expect(pane().querySelector('.remote-status-row [role="status"]')?.textContent).toBe("Eingeschaltet, aber noch nicht erreichbar: Port 47823 benutzt schon ein anderes Programm.");
     expect(allByRole("button", row).filter((b) => b.textContent === "Freigeben")).toHaveLength(0);
     expect(document.getElementById(getByRole("button", "Gerät koppeln").getAttribute("aria-describedby")!)?.textContent).toBe("Port 47823 benutzt schon ein anderes Programm.");
-    // Switched off: no reason for the server, pairing says what to do first.
-    await hostSends(status({ enabled: false, listening: false, address: null, reason: "off" }));
-    expect(document.getElementById(getByRole("button", "Gerät koppeln").getAttribute("aria-describedby")!)?.textContent).toBe("Erst Handy & Tablet einschalten.");
-    // Ready: nothing to explain.
+    // Ready: nothing in the way, the card says how pairing goes.
     await hostSends(status());
-    expect(getByRole("button", "Gerät koppeln").hasAttribute("aria-describedby")).toBe(false);
+    expect(described(getByRole("button", "Gerät koppeln"))).toBe("Per QR-Code oder USB");
     expect((getByRole("button", "Gerät koppeln") as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("the unencrypted-network warning has its heading on a line of its own", async () => {
+  it("pairing is no reason to give up the dashboard on the PC: off or on the second screen only, it opens the same window, which switches it on", async () => {
+    const pair = vi.fn();
+    window.addEventListener(openPairingEvent, pair);
+    try {
+      await open("remote");
+      for (const [n, off] of [status({ usage: "panel", enabled: false, listening: false, address: null, reason: "off" }), status({ enabled: false, listening: false, address: null, reason: "off" })].entries()) {
+        await hostSends(off);
+        const button = getByRole("button", "Gerät koppeln") as HTMLButtonElement;
+        expect(button.disabled).toBe(false);
+        expect(described(button)).toBe("Per QR-Code oder USB");
+        await click(button);
+        expect(pair).toHaveBeenCalledTimes(n + 1);
+      }
+      // The page itself changes nothing for it.
+      expect(calls("remote.usage")).toEqual([]);
+      expect(calls("remote.configure")).toEqual([]);
+    } finally { window.removeEventListener(openPairingEvent, pair); }
+  });
+
+  it("warns of the unencrypted network without opening its part, and explains it inside", async () => {
     await open("remote");
-    const box = pane().querySelector<HTMLElement>(".remote-plain")!;
-    expect([...box.children].map((c) => c.tagName)).toEqual(["STRONG", "SPAN"]);
-    expect(box.querySelector("strong")?.textContent).toBe("Unverschlüsselt im WLAN – nur im eigenen Heimnetz nutzen");
+    const address = part("Adresse und Verschlüsselung");
+    expect(address.open).toBe(false);
+    // The warning is the part's own line, always in sight, with the address in use beside it.
+    expect(address.querySelector("summary small")?.textContent).toBe("Unverschlüsselt im WLAN – nur im eigenen Heimnetz nutzen");
+    expect(stateOf("Adresse und Verschlüsselung")).toBe("192.0.2.20:47823");
+    expect(getByRole("note", undefined, address).textContent).toBe("Andere im selben Netz könnten mitlesen. Nicht in Gast-, Hotel- oder Firmennetzen einschalten.");
+    await hostSends(status({ listening: false, address: null, reason: "noAddress" }));
+    expect(stateOf("Adresse und Verschlüsselung")).toBe("Keine Adresse");
+    expect(address.textContent).toContain("Sobald Geräte sich verbinden können, steht hier die Adresse.");
+  });
+
+  it("folds what is rarely needed away, each part with one line about it and how it stands", async () => {
+    await open("remote");
+    const parts = () => [...pane().querySelectorAll<HTMLDetailsElement>("details.remote-fold")];
+    expect(parts().map((p) => [p.querySelector("summary strong")?.textContent, p.querySelector(".remote-fold-state")?.textContent])).toEqual([
+      ["Standardrechte für neue Geräte", "Alles erlaubt"], ["Per USB (Android)", "Aus"], ["Unterwegs (über Tailscale)", "Aus"],
+      ["Adresse und Verschlüsselung", "192.0.2.20:47823"], ["Firewall-Freigabe", "Aktiv"], ["Erweitert: Port und Netzwerkadapter", "Port 47823"]]);
+    expect(parts().filter((p) => p.open)).toEqual([]);
+    for (const p of parts()) expect(p.querySelector("summary small")?.textContent, p.textContent ?? "").toMatch(/[.a-z]$/);
+    // The states follow the host.
+    await hostSends(status({ firewall: "missing", listening: false, address: null, reason: "noFirewallRule", port: 47900,
+      usb: { ...status().usb!, enabled: true, devices: [{ serial: "sample", state: "unauthorized" }] } as unknown as RemoteStatus["usb"] }));
+    expect(stateOf("Firewall-Freigabe")).toBe("Fehlt");
+    expect(stateOf("Erweitert: Port und Netzwerkadapter")).toBe("Port 47900");
+    expect(stateOf("Per USB (Android)")).toBe("Am Handy erlauben");
   });
 
   it("adds and removes the firewall rule", async () => {
@@ -343,11 +433,12 @@ describe("Handy & Tablet", () => {
     expect(calls("remote.configure")).toEqual([{ enabled: false }]);
     expect((getByRole("switch", "Handy & Tablet") as HTMLInputElement).checked).toBe(false);
     expect(pane().querySelector(".remote-devices")?.textContent).toContain("Testgerät");
-    expect(pane().querySelector(".remote-devices")?.textContent).toContain("pausiert");
+    expect(pane().querySelector(".remote-devices")?.textContent).toContain("1 Gerät pausiert");
+    expect(pane().querySelector(".remote-device-state")?.textContent).toBe("Pausiert");
     expect(calls("remote.device.remove")).toEqual([]);
   });
 
-  it("opens the pairing and the device centre", async () => {
+  it("opens the pairing and the area itself, each from one place", async () => {
     const seen: string[] = [];
     const pair = () => seen.push("pair"), center = () => seen.push("center");
     window.addEventListener(openPairingEvent, pair);
@@ -355,8 +446,9 @@ describe("Handy & Tablet", () => {
     try {
       await open("remote");
       await click(getByRole("button", "Gerät koppeln"));
-      await click(getByRole("button", "Geräte & Layouts öffnen"));
+      await click(getByRole("button", "Handy & Tablet öffnen"));
       expect(seen).toEqual(["pair", "center"]);
+      for (const name of ["Gerät koppeln", "Handy & Tablet öffnen"]) expect(allByRole("button", pane()).filter((b) => nameOf(b) === name), name).toHaveLength(1);
       // Pairing needs the server: without it the button waits and the status says why.
       await hostSends(status({ listening: false, address: null, reason: "noFirewallRule", firewall: "missing" }));
       expect((getByRole("button", "Gerät koppeln") as HTMLButtonElement).disabled).toBe(true);
@@ -366,56 +458,99 @@ describe("Handy & Tablet", () => {
     }
   });
 
-  it("lists the devices compactly and follows the host's status events", async () => {
+  it("a device's card opens exactly that device, and its menu the place each entry names", async () => {
+    current = status({ devices: [device(), device({ id: "d2", name: "Testtablet", form: "tablet" })] });
+    const places: StudioPlace[] = [];
+    let opened = 0;
+    const center = () => { opened++; };
+    function Studio() { useStudioWish((place) => { places.push(place); }); return null; }
+    window.addEventListener(openDeviceCenterEvent, center);
+    try {
+      await render(<><SettingsDialog mode="standard" initialTab="remote" onClose={vi.fn()} actions={null} /><Studio /></>);
+      expect(part("Standardrechte für neue Geräte").open).toBe(false);
+      await click(getByRole("button", "Testtablet Verbunden"));
+      await click(getByRole("button", "Rechte ändern", await menuOf("Testtablet")));
+      expect(queryByRole("dialog", "Mehr zu Testtablet")).toBeNull();
+      await click(getByRole("button", "Einstellungen öffnen", await menuOf("Testgerät")));
+      expect(places).toEqual([{ half: "design", deviceId: "d2" }, { half: "settings", group: "rights", deviceId: "d2" }, { half: "settings", deviceId: "d1" }]);
+      // The way named under the default rights goes to a device's rights as well.
+      await click(getByRole("button", "Rechte eines Geräts öffnen", part("Standardrechte für neue Geräte")));
+      expect(places.at(-1)).toEqual({ half: "settings", group: "rights" });
+      expect(opened).toBe(4);
+      expect(calls("remote.device.remove")).toEqual([]);
+    } finally { window.removeEventListener(openDeviceCenterEvent, center); }
+  });
+
+  it("shows the devices as cards with their state and follows the host's status events", async () => {
     current = status({ devices: [device(), device({ id: "d2", name: "Testtablet", form: "tablet", connected: false, tier: "control" })] });
     await open("remote");
-    const rows = [...pane().querySelectorAll<HTMLElement>(".remote-device")];
-    expect(rows.map((row) => row.querySelector("strong")?.textContent)).toEqual(["Testgerät", "Testtablet"]);
-    expect(rows[0].textContent).toContain("verbunden");
-    expect(rows[0].textContent).toContain("Nur ansehen");
-    expect(rows[1].textContent).toContain("Teilweise erlaubt");
-    expect(rows[1].textContent).not.toContain(" verbunden");
+    const cards = () => [...pane().querySelectorAll<HTMLElement>(".remote-device")];
+    expect(cards().map((card) => [card.querySelector("strong")?.textContent, card.querySelector(".remote-device-state")?.textContent])).toEqual([["Testgerät", "Verbunden"], ["Testtablet", "Nicht verbunden"]]);
+    // What a device may do and when it was last here: one tap away, behind "…".
+    const first = await menuOf("Testgerät");
+    expect(first.textContent).toContain("Handy · Nur ansehen");
+    expect(first.textContent).not.toContain("zuletzt gesehen");
+    await click(getByRole("button", "Mehr zu Testgerät"));
+    expect(queryByRole("dialog", "Mehr zu Testgerät")).toBeNull();
+    expect((await menuOf("Testtablet")).textContent).toMatch(/Tablet · Teilweise erlaubt · zuletzt gesehen /);
     await hostSends(status({ devices: [device({ connected: false })] }));
-    expect(pane().querySelectorAll(".remote-device")).toHaveLength(1);
-    expect(pane().querySelector(".remote-device")?.textContent).toContain("getrennt");
+    expect(cards()).toHaveLength(1);
+    expect(cards()[0].querySelector(".remote-device-state")?.textContent).toBe("Nicht verbunden");
+    // The last card is the way to one more device, also with none at all.
+    await hostSends(status({ devices: [] }));
+    expect(pane().textContent).toContain("Noch kein Gerät gekoppelt.");
+    expect(pane().querySelector(".remote-device-list")!.lastElementChild!.contains(getByRole("button", "Gerät koppeln"))).toBe(true);
   });
 
   it("defaultsSectionSavesThroughRemoteDefaults", async () => {
     current = status({ devices: [device()] });
     await open("remote");
-    const part = pane().querySelector<HTMLElement>(".remote-defaults")!;
-    expect(part.querySelector("h3")?.textContent).toBe("Standardrechte für neue Geräte");
-    // Read from the host (only reads so far); the same list as in the device centre, everything on after the update.
+    const rightsPart = part("Standardrechte für neue Geräte");
+    // The first of the folded parts (the setup and the installer name it).
+    expect(rightsPart).toBe(pane().querySelector(".remote-groups")!.firstElementChild);
+    // Read from the host (only reads so far); the same choice as a device's own rights, everything allowed after the update.
     expect(calls("remote.defaults").length).toBeGreaterThan(0);
     expect(calls("remote.defaults").every((args) => JSON.stringify(args) === "{}")).toBe(true);
-    const rights = getByRole("group", "Was darf ein neues Gerät?", part);
-    expect(allByRole("switch", rights).map((s) => [nameOf(s), (s as HTMLInputElement).checked])).toEqual([
+    const choice = getByRole("radiogroup", "Was darf ein neues Gerät?", rightsPart);
+    const answer = (name: string) => getByRole("radio", new RegExp(`^${name}`), choice);
+    const switches = () => getByRole("group", "Das darf es tun", rightsPart);
+    expect(allByRole("radio", choice).map((r) => r.getAttribute("aria-checked"))).toEqual(["true", "false", "false"]);
+    expect(rightsPart.textContent).toContain("Gekoppelte Geräte änderst du unter Handy & Tablet → Gerät → Einstellungen → Rechte.");
+    // The warning about the open Wi-Fi goes with every right that acts on the PC.
+    expect(rightsPart.textContent).toContain("Im WLAN ist die Verbindung unverschlüsselt. Nur im eigenen Heimnetz einschalten.");
+    await click(answer("Selbst wählen"));
+    expect(allByRole("switch", switches()).map((s) => [nameOf(s), (s as HTMLInputElement).checked])).toEqual([
       ["Bedienen", true], ["Home-Assistant-Skripte und Szenen", true], ["Programme und Shortcuts starten", true], ["PC-Aktionen", true],
       ["PC-Steuerung", true], ["Discord bedienen", true], ["KI-Freigaben", true]]);
-    expect(allByRole("switch", getByRole("group", "Datenbereiche", part)).every((s) => (s as HTMLInputElement).checked)).toBe(true);
-    expect(rights.querySelector(".rights-hint")?.textContent).toContain("Im WLAN gehen Befehle und Pfade der Anfragen unverschlüsselt übers Netz");
+    expect(allByRole("switch", getByRole("group", "Datenbereiche", rightsPart)).every((s) => (s as HTMLInputElement).checked)).toBe(true);
+    expect(switches().querySelector(".rights-hint")?.textContent).toContain("Im WLAN gehen Befehle und Pfade der Anfragen unverschlüsselt übers Netz");
 
     // Each change goes to the host as the whole defaults ("remote.defaults" set), never to a paired device.
-    await click(getByRole("switch", "PC-Steuerung", rights));
+    await click(getByRole("switch", "PC-Steuerung", switches()));
     expect(calls("remote.defaults").at(-1)).toEqual({ set: { ...everything, pcControl: false } });
-    expect((getByRole("switch", "PC-Steuerung", rights) as HTMLInputElement).checked).toBe(false);
-    await click(getByRole("button", "Nur ansehen", part));
+    expect((getByRole("switch", "PC-Steuerung", switches()) as HTMLInputElement).checked).toBe(false);
+    expect(stateOf("Standardrechte für neue Geräte")).toBe("Teilweise erlaubt");
+    await click(answer("Nur ansehen"));
     expect(calls("remote.defaults").at(-1)).toEqual({ set: { ...everything, tier: "view", haScripts: false, pcActions: false, pcControl: false,
       discordControl: false, agentApprovals: false } });
-    expect(allByRole("switch", rights).some((s) => (s as HTMLInputElement).checked)).toBe(false);
-    await click(getByRole("switch", "Fenster", getByRole("group", "Datenbereiche", part)));
+    expect(stateOf("Standardrechte für neue Geräte")).toBe("Nur ansehen");
+    await click(getByRole("switch", "Fenster", getByRole("group", "Datenbereiche", rightsPart)));
     expect(calls("remote.defaults").at(-1)).toEqual({ set: { tier: "view", scopes: allScopes.filter((s) => s !== "windows"), haScripts: false, pcActions: false,
       pcControl: false, discordControl: false, agentApprovals: false } });
-    await click(getByRole("button", "Alles erlauben", part));
+    await click(answer("Alles erlauben"));
     expect(calls("remote.defaults").at(-1)).toEqual({ set: everything });
-    expect(allByRole("switch", rights).every((s) => (s as HTMLInputElement).checked)).toBe(true);
+    expect(stateOf("Standardrechte für neue Geräte")).toBe("Alles erlaubt");
+    await click(answer("Selbst wählen"));
+    expect(allByRole("switch", switches()).every((s) => (s as HTMLInputElement).checked)).toBe(true);
     expect(calls("remote.device.set")).toEqual([]);
   });
 
   it("shows the host's defaults again when saving them is refused (review M2)", async () => {
     await open("remote");
-    const part = pane().querySelector<HTMLElement>(".remote-defaults")!;
-    const rights = getByRole("group", "Was darf ein neues Gerät?", part);
+    const choice = getByRole("radiogroup", "Was darf ein neues Gerät?", part("Standardrechte für neue Geräte"));
+    const checked = () => allByRole("radio", choice).filter((r) => r.getAttribute("aria-checked") === "true").map(nameOf);
+    await click(getByRole("radio", /^Selbst wählen/, choice));
+    const rights = getByRole("group", "Das darf es tun", part("Standardrechte für neue Geräte"));
     const reads = () => calls("remote.defaults").filter((args) => JSON.stringify(args) === "{}").length;
     const before = reads();
     refuseDefaults = true;
@@ -423,27 +558,31 @@ describe("Handy & Tablet", () => {
     // Not saved: the switch is back as the host keeps it (read again), nothing stays as if it were saved.
     expect((getByRole("switch", "PC-Steuerung", rights) as HTMLInputElement).checked).toBe(true);
     expect(reads()).toBe(before + 1);
-    await click(getByRole("button", "Nur ansehen", part));
-    expect(allByRole("switch", rights).every((s) => (s as HTMLInputElement).checked)).toBe(true);
+    await click(getByRole("radio", /^Nur ansehen/, choice));
+    expect(checked()).toEqual([expect.stringMatching(/^Alles erlauben/)]);
+    expect(stateOf("Standardrechte für neue Geräte")).toBe("Alles erlaubt");
     // Saving works again.
     refuseDefaults = false;
-    await click(getByRole("switch", "PC-Steuerung", rights));
-    expect((getByRole("switch", "PC-Steuerung", rights) as HTMLInputElement).checked).toBe(false);
+    await click(getByRole("radio", /^Nur ansehen/, choice));
+    expect(checked()).toEqual([expect.stringMatching(/^Nur ansehen/)]);
+    expect(stateOf("Standardrechte für neue Geräte")).toBe("Nur ansehen");
   });
 
   it("remove asks for confirmation", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     current = status({ devices: [device(), device({ id: "d2", name: "Testtablet", form: "tablet" })] });
     await open("remote");
-    await click(getByRole("button", "Testgerät entfernen"));
+    await click(getByRole("button", "Entfernen", await menuOf("Testgerät")));
     expect(calls("remote.device.remove")).toEqual([]);
+    // The menu goes, the question comes.
+    expect(queryByRole("dialog", "Mehr zu Testgerät")).toBeNull();
     const dialog = getByRole("dialog", "„Testgerät“ entfernen?");
     expect(dialog.textContent).toContain("muss es neu gekoppelt werden");
     await click(getByRole("button", "Abbrechen", dialog));
     expect(queryByRole("dialog", "„Testgerät“ entfernen?")).toBeNull();
     expect(calls("remote.device.remove")).toEqual([]);
 
-    await click(getByRole("button", "Testgerät entfernen"));
+    await click(getByRole("button", "Entfernen", await menuOf("Testgerät")));
     await act(async () => { vi.advanceTimersByTime(900); });
     await click(getByRole("button", "Entfernen", getByRole("dialog", "„Testgerät“ entfernen?")));
     expect(calls("remote.device.remove")).toEqual([{ id: "d1" }]);
@@ -461,8 +600,11 @@ describe("Handy & Tablet", () => {
 
   it("changes port and start behaviour under Erweitert, and refuses a port out of range", async () => {
     await open("remote");
-    const advanced = pane().querySelector<HTMLDetailsElement>("details.remote-advanced")!;
-    expect(advanced.querySelector("summary")?.textContent).toBe("Erweitert: Port und Netzwerkadapter");
+    // The help for a taken port jumps to this class: it stands on this part alone.
+    const [advanced, ...others] = pane().querySelectorAll<HTMLDetailsElement>("details.remote-advanced");
+    expect(advanced).toBe(part("Erweitert: Port und Netzwerkadapter"));
+    expect(others).toEqual([]);
+    expect(advanced.querySelector("summary small")?.textContent).toBe("Nur nötig, wenn der Port belegt ist oder der PC mehrere Netze hat.");
     const port = getByRole("textbox", /^Port/) as HTMLInputElement;
     expect(port.value).toBe("47823");
     await type(port, "80");
@@ -478,10 +620,71 @@ describe("Handy & Tablet", () => {
     expect(calls("remote.configure")).toEqual([{ port: 47900 }, { startHidden: false }]);
   });
 
+  it("opens the USB and Tailscale parts when they matter and never closes them under a finger", async () => {
+    const usb = (over: object) => ({ ...status().usb!, enabled: true, ...over });
+    const vpn = (enabled: boolean) => ({ vpn: { enabled } }) as unknown as Partial<RemoteStatus>;
+    const phone = { serial: "sample", state: "device" };
+    current = status({ devices: [device()], usb: usb({ devices: [] }), ...vpn(false) });
+    await open("remote");
+    const both = () => [part("Per USB (Android)").open, part("Unterwegs (über Tailscale)").open];
+    expect(both()).toEqual([false, false]);
+    await hostSends(status({ devices: [device()], usb: usb({ devices: [phone] }) as unknown as RemoteStatus["usb"], ...vpn(true) }));
+    expect(both()).toEqual([true, true]);
+    expect([stateOf("Per USB (Android)"), stateOf("Unterwegs (über Tailscale)")]).toEqual(["Handy erkannt", "Noch nicht bereit"]);
+    // The phone is unplugged and Tailscale switched off: both parts stay as they are.
+    await hostSends(status({ devices: [device()], usb: usb({ devices: [] }), ...vpn(false) }));
+    expect(both()).toEqual([true, true]);
+    expect(stateOf("Unterwegs (über Tailscale)")).toBe("Aus");
+  });
+
+  it("keeps the USB part closed for a phone that is connected or on Wi-Fi debugging: nothing to do there", async () => {
+    const usb = { ...status().usb!, enabled: true, devices: [{ serial: "sample", state: "device" }] } as unknown as RemoteStatus["usb"];
+    current = status({ devices: [device({ secure: true })], usb });
+    await open("remote");
+    expect([part("Per USB (Android)").open, stateOf("Per USB (Android)")]).toEqual([false, "Verbunden"]);
+    await hostSends(status({ usb: { ...usb!, devices: [{ serial: "sample", state: "wireless" }] } as unknown as RemoteStatus["usb"] }));
+    expect([part("Per USB (Android)").open, stateOf("Per USB (Android)")]).toEqual([false, "An"]);
+  });
+
+  it("says for the cable and Tailscale what would work right now, not only that they are switched on", async () => {
+    const usb = (over: object) => ({ ...status().usb!, enabled: true, listening: true, ...over }) as RemoteStatus["usb"];
+    const vpn = { enabled: true, listening: false, reason: "off" } as unknown as RemoteStatus["vpn"];
+    current = status({ usb: usb({ adb: "ok" }) });
+    await open("remote");
+    const seen: (string | null | undefined)[] = [];
+    for (const over of [{ adb: "ok" }, { adb: "missing" }, { adb: "versionMismatch" }, { adb: "ok", listening: false, reason: "portInUse" }, { enabled: false }]) {
+      await hostSends(status({ usb: usb(over) }));
+      seen.push(stateOf("Per USB (Android)"));
+    }
+    expect(seen).toEqual(["An", "Noch nicht eingerichtet", "Noch nicht bereit", "Noch nicht bereit", "Aus"]);
+    // Switched off as a whole: both wait with it, and nothing opens by itself.
+    await hostSends(status({ enabled: false, listening: false, address: null, reason: "off", usb: usb({ adb: "ok", listening: false, devices: [{ serial: "sample", state: "device" }] }), vpn }));
+    expect([stateOf("Per USB (Android)"), stateOf("Unterwegs (über Tailscale)")]).toEqual(["Pausiert", "Pausiert"]);
+    expect([part("Per USB (Android)").open, part("Unterwegs (über Tailscale)").open]).toEqual([false, false]);
+  });
+
+  it("marks the missing firewall rule once per part, and not while only the panel is used", async () => {
+    current = status({ firewall: "missing", listening: false, reason: "noFirewallRule" });
+    await open("remote");
+    const marked = () => [...pane().querySelectorAll("[data-firewall-missing]")];
+    expect(marked().length).toBeGreaterThan(0);
+    expect(marked().filter((element) => element.parentElement?.closest("[data-firewall-missing]"))).toEqual([]);
+    await hostSends(status({ usage: "panel", enabled: false, firewall: "missing", listening: false, reason: "off" }));
+    expect(marked()).toEqual([]);
+  });
+
   it("opens Erweitert by itself when the port is the reason", async () => {
     current = status({ listening: false, address: null, reason: "portInUse" });
     await open("remote");
-    expect(pane().querySelector<HTMLDetailsElement>("details.remote-advanced")?.open).toBe(true);
+    const advanced = pane().querySelector<HTMLDetailsElement>("details.remote-advanced")!;
+    expect(advanced.open).toBe(true);
+    // It lies further down: the status line has the way there, also after the part was closed again.
+    await act(async () => { advanced.open = false; });
+    await click(getByRole("button", "Port ändern"));
+    expect(advanced.open).toBe(true);
+    expect(document.activeElement).toBe(advanced.querySelector("summary"));
+    await hostSends(status());
+    expect(queryByRole("button", "Port ändern")).toBeNull();
   });
 
   it("offers the network adapters the host names and says which one is in use", async () => {

@@ -24,7 +24,7 @@ const props = (panel: Panel) => ({
   onQuit: vi.fn(), audioFrom: null, onAudioClosed: vi.fn(), onRequest: vi.fn(),
 });
 const settingsShown = () => [...document.querySelectorAll('[role="dialog"]')]
-  .some((dialog) => document.getElementById(dialog.getAttribute("aria-labelledby") ?? "")?.textContent === "Dein EmberDeck");
+  .some((dialog) => document.getElementById(dialog.getAttribute("aria-labelledby") ?? "")?.textContent === "Themes");
 
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

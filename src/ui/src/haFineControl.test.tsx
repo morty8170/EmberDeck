@@ -48,7 +48,7 @@ describe("HaFineBody slider", () => {
     expect(gate).toHaveBeenCalledWith("ha.call");
     expect(fakeDeck.actions.run).not.toHaveBeenCalled();
     expect(slider.value).toBe("50");
-    expect(slider.getAttribute("aria-valuetext")).toBe("50 %");
+    expect(slider.getAttribute("aria-valuetext")).toBe("50\u202f%");
   });
 
   it("keeps the moved value when the gate lets it through", async () => {

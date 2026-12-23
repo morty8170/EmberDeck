@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { BookOpen, ExternalLink } from "lucide-react";
 import { useDeckActions } from "./DeckContext";
 import { language, msg, t } from "./i18n";
-import { openGuidePage } from "./GuidePage";
+import { openGuidePage } from "./guidePages";
 
 export type GuideTopic = "ha" | "discord";
 /** Where the fields are: next to the guide in the first-run setup or in the settings, or "elsewhere" (widgets). */
@@ -21,7 +21,7 @@ const steps: Record<GuideTopic, (place: GuidePlace) => string[]> = {
       : place === "settings"
         ? msg("Hier „Home Assistant verbinden“ einschalten, die Adresse eintragen (zum Beispiel http://homeassistant.local:8123), den Token einfügen und „Verbindung speichern“ wählen.")
         : msg("In EmberDeck unter Einstellungen → Home Assistant „Home Assistant verbinden“ einschalten, die Adresse eintragen (zum Beispiel http://homeassistant.local:8123), den Token einfügen und „Verbindung speichern“ wählen."),
-    msg("Danach ein Widget „Home-Schalter“ hinzufügen und im Bearbeiten-Modus über das Zahnrad Lichter, Schalter oder Szenen wählen. Termine zeigt das Widget „Kalender“."),
+    msg("Danach ein Widget „Home-Schalter“ hinzufügen und im Bearbeiten-Modus über „Konfigurieren“ Lichter, Schalter oder Szenen wählen. Termine zeigt das Widget „Kalender“."),
   ],
   discord: (place) => [
     msg("Im Discord Developer Portal mit demselben Konto anmelden, das in deiner Discord-App angemeldet ist, und „New Application“ wählen. Der Name ist frei, zum Beispiel „EmberDeck“."),

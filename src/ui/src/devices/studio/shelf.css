@@ -1,0 +1,213 @@
+/* The left column of the "Phone & Tablet" studio while a device is arranged: the shelf with real widgets (Shelf.tsx) and, in
+   its place, the settings of a card (CardSettings.tsx). Everything follows the column's own size (container "shelf"), so it
+   is the same in the window and in the dialog. The texts follow the size the person chose, but grow only a little with the
+   window: the column stands beside a device. */
+.shelf-column { --col-scale: min(var(--font-scale), calc(1.12 * var(--text-user, 1))); flex: 1; position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; container: shelf / size; }
+.shelf-column > * { --font-scale: var(--col-scale); }
+/* Notes below it give way first, they roll: six boards of 44 px stay in sight (see "a low column"). */
+.st-left-main:has(> .shelf-column) { min-height: min(272px, 70%); }
+.st-left-main:has(> .shelf-column) + .st-notes { flex-shrink: 1; }
+.shelf-column :is(h2, h3, p) { margin: 0; }
+
+/* ---------- shelf ---------- */
+/* The rail is as wide as its longest name, in every language and text size. */
+.shelf { flex: 1; min-height: 0; display: grid; grid-template: auto minmax(0, 1fr) / auto minmax(0, 1fr); }
+.shelf[hidden] { display: none; }
+.shelf-boards { grid-area: 1 / 1 / 3 / 2; min-width: 82px; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 4px; padding: 16px 7px; }
+/* [role]: as strong as the rule for buttons in a dialog (styles/glass.css). */
+.app .shelf-boards > button[role="radio"] { flex: 0 1 62px; min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 100%; padding: 0 5px; border: 0; border-radius: 15px;
+  background: none; color: var(--u-dim); transition: background-color 140ms ease, color 140ms ease; }
+.shelf-boards i { position: relative; display: grid; }
+.shelf-boards span { font-size: max(12px, calc(12px * var(--font-scale))); font-weight: 600; line-height: 1.1; white-space: nowrap; }
+.shelf-boards .shelf-short { display: none; }
+.app .shelf-boards > button[aria-checked="true"] { background: var(--s-soft); color: var(--accent); }
+.shelf-boards > button[aria-checked="true"] span { color: var(--u-ink); }
+/* Something new came to the PC. */
+.shelf-boards > button[data-news] i::after { content: ""; position: absolute; top: -3px; right: -6px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+/* What to look for and how large: two bars of one width; the board's name stands beside them already, marked. */
+.shelf-head { grid-area: 1 / 2; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 16px 18px 6px 0; }
+/* It only says how the shelf shows them, so it stays quieter than a choice for the device. */
+.shelf-search, .shelf-sizes { container-type: inline-size; min-width: 0; }
+.app .shelf-sizes > .studio-segmented { --even-text: max(13.5px, calc(14px * var(--font-scale))); }
+.shelf-list { grid-area: 2 / 2; min-width: 0; min-height: 0; margin-right: 1px; padding: 8px 5px 30px 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-gutter: stable;
+  /* What the keyboard reaches stands above the soft edge. */
+  scroll-padding-block: 10px 38px; mask: linear-gradient(to bottom, #000 calc(100% - 34px), transparent) /* keep-color */; }
+.shelf-box { position: relative; }
+.shelf-heading { position: absolute; inset: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-left: 2px; }
+.shelf-heading h3 { font-size: max(13.5px, calc(14px * var(--font-scale))); font-weight: 640; line-height: 1.2; }
+.app .shelf-column .shelf-heading > button { flex: none; min-height: 44px; padding: 0 8px; font-size: max(13px, calc(13.5px * var(--font-scale))); font-weight: 620; }
+
+/* A widget: its picture, its name below. No surface of its own. */
+.app .shelf-tile { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; padding: 0; border: 0; border-radius: 18px; background: none; color: var(--u-dim); text-align: center;
+  cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.shelf-tile-card { flex: none; position: relative; display: flow-root; }
+.shelf-tile-picture { display: block; }
+/* On its corner, half beside it, always in the same place: it hides as little as can be, and a name has its lines for itself. */
+.shelf-tile-signs { position: absolute; top: 0; right: 0; display: flex; gap: 2px; translate: calc(var(--sign) * .17) calc(var(--sign) * -.32); }
+.shelf-tile-signs > span { display: grid; place-items: center; width: var(--sign); aspect-ratio: 1; border-radius: 50%; background: var(--s-raised); box-shadow: 0 0 0 1px var(--s-line); }
+.shelf-tile-signs svg { width: 66%; height: 66%; }
+.shelf-tile-tick { color: var(--accent); }
+.shelf-tile-name { flex: 1; align-self: stretch; min-height: 0; font-size: var(--shelf-text); font-weight: 600; line-height: 1.22; }
+.shelf-tile-name > * { display: block; }
+/* Room for the menu of a template (shelfItems.ts: menuRoom). */
+.shelf-tile:has(+ .shelf-more) .shelf-tile-name { padding-right: 28px; }
+.shelf-tile-name > span { text-wrap: balance; }
+/* One line, as large as it fits below its tile (shelfItems.ts: note), also below a template's menu. */
+.shelf-tile-name > small { font-weight: 550; line-height: 1.3; white-space: nowrap; }
+.shelf-tile:has(+ .shelf-more) .shelf-tile-name > small { margin-right: -28px; }
+.shelf-tile[data-full] .shelf-tile-picture { opacity: .5; }
+.shelf-tile[data-taken] .shelf-tile-picture { opacity: .22; }
+@media (hover: hover) {
+  .shelf-tile:hover .shelf-tile-card { translate: 0 -2px; }
+  .shelf-tile:hover .shelf-tile-name { color: var(--u-ink); }
+  .app .shelf-boards > button:not([aria-checked="true"]):hover { background: var(--s-well); color: var(--u-ink); }
+}
+/* The menu of a template: dots after its name, a small part of what answers to a finger. */
+.app .shelf-more { position: absolute; left: 0; top: 0; z-index: 1; display: grid; place-items: center; width: 44px; min-width: 0; height: 44px; min-height: 0; padding: 0; border: 0; border-radius: 14px; background: none; color: var(--u-dim); }
+.shelf-more > i { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; }
+@media (hover: hover) { .shelf-more:hover > i { background: var(--s-press); color: var(--u-ink); } }
+.shelf-more[aria-expanded="true"] > i { background: var(--accent); color: var(--accent-ink); }
+.shelf-menu h3 { overflow-wrap: break-word; }
+.shelf-none { display: grid; justify-items: start; gap: 6px; padding: 6px 14px 0 2px; color: var(--u-dim); line-height: 1.45; }
+.shelf-none strong { color: var(--u-ink); font-size: max(16px, calc(17px * var(--font-scale))); font-weight: 660; }
+.shelf-none button { margin-top: 10px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .app:not(.reduce-motion) {
+    :is(.shelf-tile, .shelf-more) { transition: translate 260ms var(--s-ease), scale 120ms var(--press-ease); }
+    .shelf-tile-card { transition: translate 160ms var(--s-ease); }
+    .shelf-tile-picture { transition: opacity 140ms ease; }
+  }
+}
+:is(.shelf-boards > button, .shelf-tile, .shelf-more, .card-settings-back):focus-visible { outline: 2px solid color-mix(in oklab, var(--accent) 80%, var(--u-ink)); outline-offset: 2px; }
+/* Inside its room: the list and the rail cut what stands out. */
+:is(.shelf-boards > button, .shelf-tile, .shelf-more):focus-visible { outline-offset: -2px; }
+
+/* ---------- a card's settings ---------- */
+/* As in the settings of the device: the panel's own tone. */
+.st-left:has(.card-settings) { background: var(--u-base); }
+.card-settings { flex: 1; min-height: 0; display: flex; flex-direction: column; outline: none; }
+.card-settings > header { flex: none; display: flex; align-items: center; gap: 6px; min-height: 68px; padding: 10px 18px 6px 10px; }
+.card-settings > header > span { min-width: 0; line-height: 1.25; }
+.card-settings h2 { font-size: max(16px, calc(17px * var(--font-scale))); font-weight: 660; line-height: 1.25; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.card-settings header small { color: var(--u-dim); font-size: max(13px, calc(13px * var(--font-scale))); }
+.app .card-settings .card-settings-back { flex: none; display: grid; place-items: center; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; border-radius: 13px; background: none; color: var(--u-ink); }
+@media (hover: hover) { .app .card-settings-back:hover { background: var(--s-well); } }
+/* The options have the look of the dialogs' controls (class "dialog"), but no box of their own, in no theme. */
+:root[data-ultra] .app .card-settings > .card-options { position: static; flex: 1; width: auto; max-width: none; height: auto; min-height: 0; max-height: none; margin: 0 2px 0 0; padding: 4px 8px 40px 18px; border: 0 !important; border-radius: 0;
+  background: none !important; box-shadow: none !important; backdrop-filter: none !important; animation: none; overflow: hidden auto; overscroll-behavior: contain; scrollbar-gutter: stable;
+  scroll-padding-block: 8px 42px; mask: linear-gradient(to bottom, #000 calc(100% - 34px), transparent) /* keep-color */; }
+:root[data-ultra] .app .card-settings .card-config { display: flex; flex-direction: column; gap: 16px; min-height: 0; padding: 0; overflow: visible; container: none; }
+.card-config-own { container-type: inline-size; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.card-config-own:empty { display: none; }
+.app .card-options input { text-overflow: ellipsis; }
+/* Tasks and notes of a card in a window of their own (WrittenContent.tsx): the card fills it, and only its list rolls. */
+.app .dialog.written-content { width: min(720px, calc(100vw - 32px)); height: min(680px, calc(100dvh - 32px)); }
+.app .dialog.written-content > .dialog-content { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.app .written-content > .dialog-content > :is(.notes-widget, .checklist-widget) { flex: 1; min-height: 0; }
+.app .card-options > .written-open { width: 100%; margin-bottom: 16px; }
+/* Everything stands on the same step of ink as the choices there; the rows of a list are parted by a line. */
+:root[data-ultra] .app .card-settings {
+  /* What has to be set up, and the state of an online service: its button goes below where a sentence has no room beside it. */
+  .integration-line { flex-wrap: wrap; gap: 2px 10px; padding: 6px 14px; border: 0; border-radius: var(--control-corner); background: var(--ed-rail); color: var(--u-ink); line-height: 1.4; }
+  .integration-line > span { flex: 1 1 calc(150px * var(--font-scale)); }
+  .integration-line > .text-button { color: color-mix(in srgb, var(--accent) 54%, var(--u-ink)); }
+  /* What can be chosen rolls with everything else (LongList, dialogs/WidgetSettings.tsx): no bar beside the bar. */
+  :is(.sensor-picker, .ha-available, .zone-list) { max-height: none; overflow: visible; }
+  .ha-selected { gap: 0; }
+  .ha-selected > div { border: 0; border-radius: 0; background: none; }
+  .ha-selected > div + div { border-top: 1px solid var(--s-line); }
+  .clock-design-grid { --tile-text: max(12.5px, min(calc(12.5px * var(--font-scale)), calc((50cqi - 9px) / var(--tile, 6.5)))); grid-template-columns: repeat(auto-fill, minmax(min(100%, max(calc(var(--tile, 6.5) * var(--tile-text) + 6px), min(116px, 50% - 2px))), 1fr)); gap: 6px 4px; }
+  .clock-design-name { font-size: var(--tile-text); }
+  /* The tiles of the PC controls: equally wide, as many beside each other as the longest name lets. 38px: number and edges. */
+  .tile-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--tile, 8) * max(14px, 15px * var(--font-scale)) + 38px)), 1fr)); }
+  .tile-chips > button { min-width: 0; padding-inline: 6px; }
+  /* A long name takes a second line, in no language it leaves the column. */
+  .card-options :is(.primary-button, .secondary-button) { max-width: 100%; white-space: normal; }
+  .clock-design-tile { gap: 5px; min-width: 0; padding: 4px 0 6px; border: 1px solid transparent; border-radius: 15px; background: none; color: var(--u-dim); }
+  .clock-design-tile.active { border-color: var(--accent); background: var(--s-soft); color: var(--u-ink); }
+  .clock-design-tile > .clock-thumb { margin-inline: 4px; border-radius: 11px; }
+}
+.card-options > .integration-line { margin-bottom: 16px; }
+/* What was chosen (feeds, switches, symbols, places): the tools of a row stand beside its name while a name has room
+   there, else below it. 100cqi: the width of this column, --font-scale: the size of the letters. */
+:root[data-ultra] .app .card-settings .card-config-own {
+  .ha-selected > div { flex-wrap: wrap; justify-content: flex-end; }
+  .ha-selected > div > span:first-child { flex: 1 1 clamp(0px, calc((163px + 130px * var(--font-scale) - 100cqi) * 9999), 100%); }
+  :is(.ha-selected, .clock-place) .icon-button { width: 44px; height: 44px; }
+  .ha-selected strong { overflow: hidden; text-overflow: ellipsis; }
+  .market-selected > div { row-gap: 8px; padding-block: 9px; }
+  .market-selected > div > .market-chosen-name { flex: 1 1 calc(100px * var(--font-scale)); }
+  .market-selected .market-preview { margin-left: auto; }
+  .market-chosen-tools { flex: 1 1 100%; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; min-width: 0; margin: 0; }
+  .market-chosen-tools > .alert-field { flex: 1 1 clamp(70px, calc((262px - 100cqi) * 9999), calc(50% - 3px)); flex-direction: column; align-items: stretch; gap: 3px; min-width: 0; }
+  .market-chosen-tools input { width: 100%; min-width: 0; }
+  /* A field that asks for one thing has the whole line, its button the next one. */
+  .feed-add > input { flex-basis: 100%; }
+  /* With large text an example stays whole: a little smaller where it has no room else. */
+  input::placeholder { font-size: min(1em, 6.9cqi); }
+  .zone-current { flex-wrap: wrap; }
+  .clock-place { grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; }
+  .clock-place > small { grid-area: 2 / 1 / 3 / 3; white-space: normal; }
+}
+.card-config-more { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin-inline: -8px 0; }
+/* Rows that open, as the groups in the device's settings: the open one stands on a step of ink. */
+:root[data-ultra] .app .card-settings .card-options .card-config-more {
+  .widget-section { margin: 0; padding: 0 12px; border: 0; border-radius: 18px; background: none; box-shadow: none; }
+  .widget-section[open] { padding-bottom: 16px; background: color-mix(in srgb, var(--u-ink) 6%, var(--u-base)); }
+  .widget-section > summary { display: flex; flex-wrap: nowrap; align-items: center; gap: 12px; min-height: 54px; margin: 0; padding: 8px 0; border: 0; color: var(--u-ink); list-style: none; }
+  .widget-section > summary::marker { content: ""; }
+  .widget-section > summary > strong { flex: 1; min-width: 0; font-size: max(14px, calc(15px * var(--font-scale))); font-weight: 620; line-height: 1.3; }
+  .widget-section > summary > small { display: none; }
+  .widget-section > summary > svg { flex: none; color: var(--u-dim); }
+  .widget-section[open] > summary > svg:first-child { color: var(--accent); }
+  .widget-section > summary > .widget-section-chevron { order: 3; margin: 0; }
+  .widget-section > .toggle-row:last-child { padding-bottom: 0; border-bottom: 0; }
+}
+
+/* ---------- a wide column: search and sizes in one line, a kind's own options beside the rest ---------- */
+@container shelf (min-width: 600px) {
+  .shelf-head { grid-template-columns: minmax(0, 1fr) clamp(240px, 40%, 300px); }
+  :root[data-ultra] .app .card-settings .card-config { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); align-items: start; gap: 28px; }
+  :root[data-ultra] .app .card-settings .card-config:has(> .card-config-own:empty) { grid-template-columns: minmax(0, 520px); }
+  .card-config-more { margin-inline: 0; }
+}
+
+/* ---------- a narrower column ---------- */
+@container shelf (max-width: 350px) {
+  .shelf-boards { min-width: 74px; padding-inline: 4px; }
+  .shelf-head { padding-right: 14px; }
+}
+@container shelf (max-width: 270px) {
+  .shelf-boards { min-width: 60px; gap: 2px; padding: 8px 3px; }
+  .shelf-boards .shelf-long { display: none; }
+  .shelf-boards .shelf-short { display: inline; }
+  .shelf-head { gap: 8px; padding: 8px 8px 2px 0; }
+  /* What is typed needs the room more than the sign does. */
+  .shelf-search:has(> input:not(:placeholder-shown)) > svg { display: none; }
+  .app .shelf-search > input[type="search"]:not(:placeholder-shown) { padding-left: 14px; }
+  .shelf-list { padding-right: 3px; }
+  /* Whole beside the edge of the list, with their line. */
+  .shelf-tile-signs { translate: min(calc(var(--sign) * .17), 2px) calc(var(--sign) * -.32); }
+  .card-settings > header { min-height: 56px; padding: 6px 10px 4px 4px; }
+  :root[data-ultra] .app .card-settings > .card-options { padding-inline: 12px 0; }
+}
+@container shelf (max-height: 600px) {
+  .shelf-head { padding-top: 12px; }
+  .shelf-boards { padding-block: 12px; }
+}
+@container shelf (max-width: 270px) and (max-height: 600px) {
+  .shelf-head { padding-top: 8px; }
+  .shelf-boards { padding-block: 8px; }
+}
+/* ---------- a low column ---------- */
+@container shelf (max-height: 320px) {
+  .shelf-boards { gap: 0; padding-block: 4px; }
+  .app .shelf-boards > button[role="radio"] { min-height: 44px; }
+}
+
+@media (forced-colors: active) {
+  .app :is(.shelf-boards > button, .shelf-tile, .card-settings-back) { border: 1px solid transparent; }
+  .shelf-more > i { border: 1px solid ButtonText; }
+  .shelf-boards > button[aria-checked="true"] { outline: 2px solid Highlight; }
+}

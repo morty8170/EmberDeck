@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanName, hardwareLabels, memoryName, processorName, shortName } from "./hardwareNames";
+import { cellLabels, cleanName, columnLabels, hardwareLabels, memoryName, processorName, shortName } from "./hardwareNames";
 import { pickFitting } from "./FitLabel";
 import type { Sensor } from "./types";
 
@@ -41,6 +41,26 @@ describe("hardware model names", () => {
     expect(hardwareLabels("RAM", sensor("windows/ram/load", "Windows"), snapshot, true)).toEqual(["32 GB DDR5-6000", "32 GB DDR5", "RAM"]);
     expect(hardwareLabels("CPU", cpu, snapshot, false)).toEqual(["CPU"]);
     expect(hardwareLabels("GPU", sensor("unavailable/gpu/load", ""), snapshot, true)).toEqual(["GPU"]);
+  });
+  it("offers narrow columns the model alone, between the short name and the plain label", () => {
+    expect(columnLabels(["AMD Ryzen 7 7800X3D", "Ryzen 7 7800X3D", "CPU"], "CPU")).toEqual(["AMD Ryzen 7 7800X3D", "Ryzen 7 7800X3D", "7800X3D", "CPU"]);
+    expect(columnLabels(["AMD Ryzen 5 5600", "Ryzen 5 5600", "CPU"], "CPU")[2]).toBe("5600");
+    expect(columnLabels(["Intel Core i7-14700K", "Core i7-14700K", "CPU"], "CPU")[2]).toBe("i7-14700K");
+    expect(columnLabels(["Intel Core Ultra 7 155H", "Core Ultra 7 155H", "CPU"], "CPU")[2]).toBe("Ultra 7 155H");
+    expect(columnLabels(["AMD Ryzen AI 9 HX 370", "Ryzen AI 9 HX 370", "CPU"], "CPU")).toHaveLength(3);
+    expect(columnLabels(["NVIDIA GeForce RTX 4070", "RTX 4070", "GPU"], "GPU")).toEqual(["NVIDIA GeForce RTX 4070", "GeForce RTX 4070", "RTX 4070", "GPU"]);
+    expect(columnLabels(["32 GB DDR5-6000", "32 GB DDR5", "RAM"], "RAM")).toEqual(["32 GB DDR5-6000", "32 GB DDR5", "32 GB", "RAM"]);
+    expect(columnLabels(["CPU"], "CPU")).toEqual(["CPU"]);
+  });
+  it("offers a cell that says its part beside them the models alone, without their series too", () => {
+    const long = ["NVIDIA GeForce RTX 4070 Ti SUPER", "GeForce RTX 4070 Ti SUPER", "RTX 4070 Ti SUPER"];
+    expect(cellLabels([...long, "GPU"])).toEqual([...long, "4070 Ti SUPER", ""]);
+    const shortest = (full: string, category: "CPU" | "GPU" | "RAM") => cellLabels(columnLabels([full, shortName(full, category), category], category)).at(-2);
+    expect(["Intel Core i7-14700K", "Intel Core Ultra 7 265K", "AMD Ryzen 7 7800X3D", "AMD Ryzen AI 9 HX 370"].map((name) => shortest(name, "CPU"))).toEqual(["14700K", "265K", "7800X3D", "HX 370"]);
+    expect(shortest("32 GB DDR5-6000", "RAM")).toBe("32 GB");
+    // Without a model number behind it the series is the name.
+    expect(cellLabels(["AMD Radeon Graphics", "Radeon Graphics", "GPU"])).toEqual(["AMD Radeon Graphics", "Radeon Graphics", ""]);
+    expect([cellLabels(["CPU"]), cellLabels([])]).toEqual([[""], [""]]);
   });
   it("picks the longest wording that fits", () => {
     expect(pickFitting([180, 120, 30], 200)).toBe(0);

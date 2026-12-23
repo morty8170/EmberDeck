@@ -1,4 +1,4 @@
-// How many tiles of a card's grid fit without scrolling (Home switches): when more are chosen, the last place becomes
+// How many tiles of a card's grid fit without scrolling (open windows): when there are more, the last place becomes
 // "+N" with a list of all, like the mixer ("+N") and the shortcuts ("Alle N"), instead of tiles hidden below the edge.
 import { useEffect, useState } from "react";
 

@@ -78,9 +78,9 @@ export const remoteSupport: Record<WidgetKind, KindSupport> = {
   news: live([], ["feeds.read", "feeds.images"], ["newsFeeds", "newsLayout", "newsImages", "newsRefresh", "newsUnreadOnly"]),
   markets: live([], ["markets.quotes"], ["marketSymbols", "marketCurrency", "marketRange"]),
   github: live([], ["github.repos", "github.details", "github.stars"], ["githubRepos", "githubShow", "githubRefresh"]),
-  // Shown once the device may see the area (off by default); a device never edits them.
-  notes: live(["notes"], [], ["notes", "noteSize", "notePaper"]),
-  checklist: live(["notes"], [], ["lists", "showDone", "showProgress"]),
+  // Shown once the device may see the area (off by default); with "Bedienen" it adds and ticks, the rest stays on the PC.
+  notes: live(["notes"], ["notes.add"], ["notes", "noteSize", "notePaper"]),
+  checklist: live(["notes"], ["lists.add", "lists.tick"], ["lists", "showDone", "showProgress"]),
   photos: live(["photos"], ["photos.list"], ["photoSource", "photoSeconds", "photoOrder", "photoTransition", "photoFit", "photoRound", "photoInfo"]),
   // The kitchen timer needs "PC-Steuerung" (remotePcControl); the sleep timer is a variant (timer:sleep below).
   timer: pcOnly("the kitchen timer needs the right \"PC-Steuerung\": see remotePcControl"),
@@ -150,7 +150,7 @@ export const remotePcControl: Partial<Record<WidgetKind, LiveKind>> = {
 
 /** With the device's own right "Discord bedienen" (E10; the tier "Bedienen" at least): microphone, sound, joining one of
  * the PC's saved favourites (or the call just left), leaving the call and muting a person of the call for the PC only
- * (remote/DiscordControls.tsx, widgets/DiscordCallDirect.tsx; a fixed list on the host). Replaces the base entry for such
+ * (remote/DiscordCard.tsx, widgets/DiscordCallDirect.tsx; a fixed list on the host). Replaces the base entry for such
  * a device, so it repeats the base command. */
 export const remoteDiscordControl: Partial<Record<WidgetKind, LiveKind>> = {
   discord: live(["discordVoice"], ["demand.set", "discord.action"], []),

@@ -169,18 +169,20 @@ describe("socket transport", () => {
   };
   const comeBack = () => { hidden.visibilityState = "visible"; hidden.listeners.get("visibilitychange")?.(); };
 
-  it("helloCarriesClientInfo: the socket's hello carries the app's client info, and nothing in a browser", async () => {
+  it("helloCarriesClientInfo: the socket identifies the preview platform, client info only in the app", async () => {
     const { sockets } = await freshBridge();
+    vi.stubGlobal("navigator", { userAgent: "iPhone", standalone: true });
     const first = sockets.socketTransport("ws://192.0.2.5:47823/ws", creds, opts());
     await flush();
     FakeSocket.all[0].serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
     expect(FakeSocket.all[0].sent.find((f) => f.t === "hello")).not.toHaveProperty("client");
+    expect(FakeSocket.all[0].sent.find((f) => f.t === "hello")).toMatchObject({ platform: "ios" });
     first.close();
     vi.stubGlobal("EmberDeckApp", { info: () => JSON.stringify({ api: 1, version: "1.0.0", code: 1, webview: "124", via: "wifi" }) });
     const t = sockets.socketTransport("ws://192.0.2.5:47823/ws", creds, opts());
     await flush();
     FakeSocket.all.at(-1)!.serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
-    expect(FakeSocket.all.at(-1)!.sent.find((f) => f.t === "hello")).toMatchObject({ client: { app: 1, version: "1.0.0", webview: "124" } });
+    expect(FakeSocket.all.at(-1)!.sent.find((f) => f.t === "hello")).toMatchObject({ platform: "android", client: { app: 1, version: "1.0.0", webview: "124" } });
     t.close();
   });
 

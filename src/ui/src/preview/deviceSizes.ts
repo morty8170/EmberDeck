@@ -1,14 +1,20 @@
-// Screen sizes for the device center's live preview: "Vorschau ohne Gerät" (typical phones and tablets) and "Größe: wie
-// Gerät" (the CSS viewport a paired device reported). Sizes are CSS pixels in portrait; the preview frame gets exactly
-// this viewport, so media queries, dialogs, text size and the grid behave as on the device. The look of the frame drawn
-// around it (bezel.ts) comes with the typical sizes; a reported viewport has none (the host does not tell the platform).
+// Screen sizes for the live preview of a phone or tablet: typical ones, and the one a paired device reported ("Wie das
+// Gerät"). Sizes are CSS pixels in portrait; the preview frame gets exactly this viewport, so media queries, dialogs, text
+// size and the grid behave as on the device. The look of the frame drawn around it (bezel.ts) comes from the device's
+// reported platform and screen (deviceScreen.ts), or from the chosen test size.
 import "../locales/en-remote-pc";
+import type { DeviceScreenInfo } from "../commands";
 import { t } from "../i18n";
+import { screenView } from "./deviceScreen";
 
 export type DeviceForm = "phone" | "tablet";
 /** The look of the drawn frame: generic shapes in the style of the platform, never a product (ruling R34). */
 export type DeviceLook = "ios" | "android";
-export interface DeviceSize { width: number; height: number; form: DeviceForm; look?: DeviceLook }
+export interface DeviceSize {
+  width: number; height: number; form: DeviceForm; look?: DeviceLook;
+  /** What the device said about its screen, for each way it has been held; a typical size has none. */
+  screen?: DeviceScreenInfo;
+}
 export type DeviceSizeId = "iphone" | "iphone-max" | "android" | "android-small" | "ipad" | "ipad-pro" | "android-tablet";
 export type PreviewOrientation = "portrait" | "landscape";
 
@@ -37,19 +43,19 @@ export function deviceSizeLabel(id: DeviceSizeId): string {
   }
 }
 
-/** The size turned to the orientation (landscape: the long side across). */
+/** The page of this size in the orientation: as the device reported it, else turned (landscape: the long side across). */
 export function oriented(size: DeviceSize, orientation: PreviewOrientation): DeviceSize {
-  const long = Math.max(size.width, size.height), short = Math.min(size.width, size.height);
-  return orientation === "landscape" ? { ...size, width: long, height: short } : { ...size, width: short, height: long };
+  const { width, height } = screenView(size, orientation);
+  return { ...size, width, height };
 }
 
-/** The viewport a device reported ({w, h, dpr}, CSS pixels), in portrait; null when it is missing or makes no sense. A
- * short side of 600 px or more is a tablet. */
-export function fromDevice(viewport: { w: number; h: number; dpr?: number } | null | undefined): DeviceSize | null {
+/** The viewport a device reported ({w, h, dpr}, CSS pixels), in portrait, with what it said about its screen; null when it
+ * is missing or makes no sense. A short side of 600 px or more is a tablet. */
+export function fromDevice(viewport: { w: number; h: number; dpr?: number; screen?: DeviceScreenInfo | null } | null | undefined): DeviceSize | null {
   if (!viewport || typeof viewport.w !== "number" || typeof viewport.h !== "number") return null;
   const short = Math.round(Math.min(viewport.w, viewport.h)), long = Math.round(Math.max(viewport.w, viewport.h));
   if (!Number.isFinite(short) || !Number.isFinite(long) || short < 240 || long > 4096) return null;
-  return { width: short, height: long, form: short >= 600 ? "tablet" : "phone" };
+  return { width: short, height: long, form: short >= 600 ? "tablet" : "phone", ...(viewport.screen ? { screen: viewport.screen } : {}) };
 }
 
 /** Scale that fits a drawing (the device with its frame, bezel.ts) into the free space without ever enlarging it (0

@@ -1,0 +1,99 @@
+/* fixed-colors */
+/* The usage limits on a phone's or tablet's card (LimitsDevice.tsx): agents and their gauges, lines between the agents, no
+   boxes. Every size comes from direct/limitsGrid.ts for the card (the variables, px; the text size is in them). Calm
+   surface, no glass (DESIGN_SYSTEM.md). Loaded only there. */
+:root[data-device][data-ultra] .app[data-role=device] {
+  & .widget:has(.quota-card) > .widget-title-bar {display:none}
+  & :is(.widget-body,.mode-card-body):has(.quota-card) {padding:0}
+}
+.quota-card {position:relative;flex:1 1 0;width:100%;height:100%;min-height:0;display:grid;grid-template:minmax(0,1fr) / minmax(0,1fr);color:var(--u-ink);font-variant-numeric:tabular-nums;white-space:nowrap;
+  /* An agent without limits: a strip at the foot or the side. */
+  &[data-rest=foot] {grid-template-rows:minmax(0,1fr) var(--share)}
+  &[data-rest=side] {grid-template-columns:minmax(0,1fr) var(--share)}
+  & svg {display:block}}
+.quota-face {box-sizing:border-box;min-width:0;min-height:0;padding-block:var(--margin);display:grid;grid-auto-rows:minmax(0,1fr);font-size:var(--note);line-height:1.25;
+  &[data-label=heads] {grid-template-rows:var(--row)}
+  &[data-agents=cols] {grid-template:minmax(0,1fr) / repeat(var(--agents),minmax(0,1fr))}}
+:is(.quota-agent,.quota-heads) {position:relative;min-width:0;min-height:0;padding:var(--air) var(--edge);display:grid;grid-template:minmax(0,1fr) / minmax(0,1fr)}
+.quota-heads {padding-block:0}
+.quota-face[data-head=beside] > * {grid-template-columns:var(--lead) minmax(0,1fr);column-gap:var(--apart)}
+.quota-face[data-head=above] > * {grid-template-rows:auto minmax(0,1fr);row-gap:var(--under)}
+.quota-face:not([data-head]) > .quota-heads > span {display:none}
+:is(.quota-face[data-agents=rows] > .quota-agent + .quota-agent,[data-rest=foot] > .quota-rest) {border-top:1px solid var(--u-edge)}
+:is(.quota-face[data-agents=cols] > .quota-agent + .quota-agent,[data-rest=side] > .quota-rest) {border-left:1px solid var(--u-edge)}
+
+.quota-name {margin:0;min-width:0;align-self:center;display:flex;flex-direction:column;font-size:var(--name);font-weight:640;line-height:1.2;
+  & small {display:flex;align-items:center;gap:.3em;font-size:var(--note);font-weight:480;color:var(--u-dim)}
+  & svg {flex:none;width:1em;height:1em;opacity:.8}}
+/* Beside a ring with texts below it the name stands on the ring's middle. */
+.quota-face[data-head=beside] .quota-name {padding-bottom:var(--below)}
+.quota-face[data-head=above] .quota-name {flex-direction:row;align-items:baseline;gap:calc(var(--note) * .8)}
+.quota-rest {box-sizing:border-box;min-width:0;padding-inline:var(--edge);display:flex;flex-direction:column;justify-content:center;font-size:var(--note);line-height:1.25;
+  &[data-lines="1"] {flex-direction:row;justify-content:start;align-items:center;gap:calc(var(--note) * .8)}
+  & .quota-name {align-self:auto}
+  & p {margin:0;min-width:0;color:var(--u-dim)}}
+[data-rest=side] > .quota-rest > p {white-space:normal}
+.quota-windows {min-width:0;min-height:0;display:grid;grid-template:minmax(0,1fr) / repeat(var(--places),minmax(0,1fr));gap:var(--between)}
+.quota-face[data-windows=rows] .quota-windows {grid-template:repeat(var(--places),minmax(0,1fr)) / minmax(0,1fr)}
+.quota-place {min-width:0;min-height:0;display:grid;align-items:center}
+/* The windows' names above their columns: over a ring in the middle, else where the values begin. */
+.quota-heads > .quota-windows > span {min-width:0;font-weight:520;line-height:1.3;color:var(--u-dim)}
+.quota-face:not([data-look=bar]) > .quota-heads > .quota-windows > span {text-align:center}
+.quota-face[data-look=side] > .quota-heads > .quota-windows > span {width:var(--ring)}
+
+.quota-gauge {--tone:var(--accent);min-width:0;
+  /* The colours are the PC's rings' (styles/limits.css). */
+  &[data-level=high] {--tone:#f0b45c}
+  &[data-level=critical] {--tone:#ef6a5e}
+  & strong {font-size:var(--value);font-weight:640;line-height:1;letter-spacing:-.015em;
+    & small {font-size:max(12px,.56em);font-weight:520;letter-spacing:0;color:var(--u-dim)}}
+  & .quota-label {font-weight:520;color:var(--u-dim)}
+  & .quota-when {min-height:1.25em;display:flex;align-items:center;gap:.3em;color:var(--u-dim);
+    & svg {flex:none;width:1em;height:1em;opacity:.8}}}
+/* Value and bar: the value is the largest, what stands beside it shares its line. */
+.quota-face[data-look=bar] {
+  & .quota-gauge {display:grid;grid-template-columns:minmax(0,1fr);align-items:baseline;column-gap:calc(var(--note) * .8);row-gap:calc(var(--gap) / 2);
+    & strong {grid-area:v}
+    & .quota-label {grid-area:l}
+    & .quota-when {grid-area:w}}
+  &[data-label=line] .quota-gauge {grid-template-columns:auto minmax(0,1fr);& strong {justify-self:end}& .quota-label {line-height:1}}
+  &[data-when=line] .quota-gauge {grid-template-columns:minmax(0,1fr) auto}
+  &[data-label=top][data-when=line] .quota-gauge {grid-template-columns:auto minmax(0,1fr)}
+  &[data-when=line]:not([data-label=top]) .quota-when {min-height:0;line-height:1}
+  &[data-label=line][data-when=line] .quota-gauge {grid-template-columns:auto auto minmax(0,1fr)}
+}
+.quota-bar {grid-area:b;position:relative;margin-top:calc(var(--gap) / 2);height:var(--bar);border-radius:99px;background:var(--u-edge);overflow:hidden;
+  & > i {display:block;height:100%;min-width:3px;border-radius:inherit;background:var(--tone)}
+  & > b {position:absolute;inset-block:0;width:2px;margin-left:-1px;background:var(--u-ink);opacity:.75}}
+/* A ring around the value, its texts below it or at its side; there they all take the same width, so the rings of a column
+   stand in line. */
+.quota-face:not([data-look=bar]) .quota-gauge {display:flex;align-items:center;justify-content:center;gap:var(--gap)}
+.quota-face[data-look=under] .quota-gauge {flex-direction:column;text-align:center}
+.quota-face[data-look=side][data-label=heads] .quota-gauge {justify-content:start}
+.quota-ring {position:relative;flex:none;width:var(--ring);height:var(--ring);
+  & svg {width:100%;height:100%;transform:rotate(-90deg)}
+  & strong {position:absolute;inset:0;display:flex;align-items:baseline;align-content:center;justify-content:center;flex-wrap:wrap}}
+.quota-track {stroke:var(--u-edge)}
+.quota-used {stroke:var(--tone);stroke-linecap:round;transition:stroke-dasharray .4s ease}
+.quota-mark {stroke:var(--u-ink)}
+.quota-words {min-width:0;display:flex;flex-direction:column;
+  &:empty {display:none}}
+.quota-face[data-look=side] .quota-words {width:var(--words)}
+/* Below a ring every gauge keeps the lines of a warning, so the rings stay on one height. */
+.quota-face[data-look=under] .quota-words {align-self:stretch;align-items:center;padding-bottom:calc(var(--lines) * var(--note) * 1.25);
+  &:has(.quota-warning) {padding-bottom:0}
+  & .quota-warning {min-height:calc(var(--lines) * var(--note) * 1.25)}}
+.quota-warning {font-weight:560;white-space:normal;color:color-mix(in srgb,#f0b45c 82%,var(--u-ink));
+  &[data-full] {color:color-mix(in srgb,#ef6a5e 74%,var(--u-ink))}}
+/* Old values stay visible, but fainter: pictures and warnings fade, the numbers turn to the colour of the other texts. */
+.quota-agent[data-old] {& :is(.quota-ring svg,.quota-bar) {opacity:.55}& .quota-warning {opacity:.8}& .quota-gauge strong {color:var(--u-dim)}}
+.quota-gauge[data-level=empty] {& strong {color:var(--u-dim)}& .quota-bar > i {display:none}}
+/* The sheet with an agent's details, or both agents'. */
+.quota-details {display:grid;gap:10px;padding:2px 0 14px;
+  & + & {padding-top:14px;border-top:1px solid var(--line)}
+  & h3 {margin:0;font-size:calc(15px * var(--font-scale));font-weight:600}}
+@media (forced-colors:active) {
+  .quota-track {stroke:GrayText}
+  .quota-used {stroke:Highlight}
+  .quota-bar {forced-color-adjust:none;background:Canvas;border:1px solid CanvasText;& > i {background:Highlight}& > b {background:CanvasText}}
+}

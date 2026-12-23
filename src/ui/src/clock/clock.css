@@ -19,6 +19,29 @@
 .analog-clock[data-color] .ac-trail:not(.hour) { stroke: var(--cf-ink); }
 .analog-clock[data-color] .analog-digital { color: var(--cf-ink); }
 
+/* ---------- a face planned for its card (facePlan.ts: the cards of a phone or tablet); its sizes and gaps stand inline ---------- */
+.face-plan { box-sizing: border-box; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.face-plan[data-beside] { flex-direction: row; }
+.face-plan > * { flex: none; }
+.face-texts { max-width: 100%; display: flex; flex-direction: column; align-items: center; text-align: center; line-height: 1.22; white-space: nowrap; font-weight: 550; color: var(--u-ink); }
+[data-beside] > .face-texts { align-items: flex-start; text-align: left; }
+.face-texts > span > span { display: block; }
+.face-zone, .face-zone > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.face-zone small { margin-left: .28em; font-size: 1em; font-weight: 500; color: var(--u-dim); }
+.face-time { font-family: var(--clock-font, inherit); font-weight: 650; font-variant-numeric: tabular-nums; color: var(--cf-ink); }
+.face-digits { font-family: var(--clock-font, inherit); font-weight: 580; font-variant-numeric: tabular-nums; letter-spacing: -.043em; line-height: .9; white-space: nowrap; color: var(--cf-ink); }
+.face-digits small { margin-left: .4em; font-size: max(12px, .4em); font-weight: 600; letter-spacing: 0; opacity: .8; }
+/* Hours above minutes in a tall card: the seconds (and AM/PM) on a line below, AM/PM alone behind the minutes. */
+.face-tower[data-tower] { display: grid; justify-content: center; justify-items: center; line-height: .86; }
+.face-tower > .face-mm { grid-row: 2; }
+.face-tower > .face-extra { grid-row: 3; display: flex; align-items: center; }
+.face-tower[data-tower=side] > .face-extra { grid-area: 2 / 2; }
+.face-tower[data-tower=side] > :is(.face-mm, .face-extra) { align-self: baseline; }
+.face-digits[data-tower=side] small { margin-left: .3em; font-size: max(12px, .24em); }
+.face-tower[data-tower=""] > .face-extra > :first-child { margin-left: 0; }
+.face-digits[data-tower=""] .face-extra { height: .5em; }
+.clock-content[data-glow] .face-digits { text-shadow: 0 0 .14em color-mix(in oklch, var(--cf-ink) 55%, transparent), 0 0 .42em color-mix(in oklch, var(--cf-ink) 28%, transparent); }
+
 /* ---------- analog face "orbit": the hour and the minute as planets on their orbits, the hour's trail in the accent ---------- */
 :is(.face-orbit, .face-sector) .ac-dial { fill: #1d1a1fcc; stroke: none; }
 .ac-orbit { fill: none; stroke: #ffffff1c; stroke-width: 1.2; }

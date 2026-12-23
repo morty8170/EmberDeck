@@ -8,6 +8,13 @@ import { createReporter } from "./errorReport";
 import { watchKeyboardFocus } from "./keyboardFocus";
 import { addBreadcrumb } from "./report/breadcrumbs";
 import "./styles/index";
+import "./styles/remote-settings.css";
+import "./design/views.css";
+// These overrides target the desktop panel only.
+import "./design/widgets.css";
+import "./design/panelCards.css";
+
+document.documentElement.dataset.ultra = "classic";
 
 // Interface errors are written to the host's log ("ui.error", throttled); without the host only to the console.
 // "Problem melden" remembers only that one happened and its kind (render, error, promise, listener).

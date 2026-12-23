@@ -28,6 +28,9 @@ import { WidgetLibrary } from "./dialogs/WidgetLibrary";
 import { HelpPanel } from "./onboarding/HelpPanel";
 import { sampleCustom } from "./custom";
 import { ThemeSettings } from "./ThemeSettings";
+import { confirmArmMs } from "./twoStep";
+import { ConfirmActions } from "./dialogs/Dialog";
+import { ConfirmDialog } from "./ConfirmDialog";
 
 const snapshot = (): Snapshot => ({
   sensors: [], oledActive: false, monitors: [], haStatus: "Nicht eingerichtet",
@@ -68,8 +71,8 @@ async function render(node: ReactNode) {
 const button = (name: string) => [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent?.trim()) === name)!;
 const click = async (element: Element) => { await act(async () => { (element as HTMLElement).click(); }); };
 const dialogTitles = () => [...document.querySelectorAll('[role="dialog"] h2')].map((h) => h.textContent);
-/** Past the moment in which a confirmation is not armed yet (ConfirmActions: 900 ms). */
-const arm = () => act(async () => { vi.advanceTimersByTime(1000); });
+/** Past the moment in which a confirmation is not armed yet (ConfirmActions). */
+const arm = () => act(async () => { vi.advanceTimersByTime(confirmArmMs); });
 
 describe("irreversible: asks first", () => {
   it("removing a saved key", async () => {
@@ -93,7 +96,7 @@ describe("irreversible: asks first", () => {
     await render(<NotificationCenterDialog onClose={() => undefined} onRequest={() => undefined} />);
     await click(button("Alle löschen"));
     expect(run).not.toHaveBeenCalledWith("notifications.delete");
-    expect(dialogTitles()).toContain("Alle Mitteilungen löschen?");
+    expect(dialogTitles()).toContain("Alle Meldungen löschen?");
     await arm();
     const confirm = [...document.querySelectorAll('[role="dialog"] .power-confirm button')].find((b) => b.textContent === "Alle löschen")!;
     await click(confirm);
@@ -110,6 +113,116 @@ describe("irreversible: asks first", () => {
     expect(dialogTitles()).toContain("EmberDeck vollständig entfernen?");
     expect(run).not.toHaveBeenCalledWith("app.uninstall", expect.anything());
   });
+
+  it.each([[true, ["Zurückgesetzt. Der vorige Stand liegt unter Seiten & Profile."]], [false, []]] as const)(
+    "says the design was reset only when the profile was taken (%s)", async (taken, said) => {
+      const replace = vi.fn(() => taken);
+      deck.value.replace = replace;
+      run.mockImplementation(async (method: string) => method === "profiles.create" ? { active: "main", items: [] } : undefined);
+      await render(<HelpPanel onRerunSetup={() => undefined} onStartTour={() => undefined} onOpenTab={() => undefined} />);
+      await click(button("Design zurücksetzen"));
+      await arm();
+      await click([...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent === "Design zurücksetzen")!);
+      expect(run).toHaveBeenCalledWith("profiles.create", expect.objectContaining({ auto: true }));
+      expect(replace).toHaveBeenCalledTimes(1);
+      expect(toasts.map(([text]) => text)).toEqual(said);
+    });
+});
+
+// Real presses of a finger, a mouse or a key (a click from a pointer reports detail 1, one from the keyboard 0).
+describe("the confirming button is armed 450 ms after the dialog opened", () => {
+  const send = (element: Element, event: Event) => act(async () => { element.dispatchEvent(event); });
+  const pointer = (type: string, init: PointerEventInit = {}) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: "touch", ...init });
+  const down = (element: Element) => send(element, pointer("pointerdown", { buttons: 1 }));
+  const up = async (element: Element) => {
+    await send(element, pointer("pointerup"));
+    await send(element, new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+  };
+  const tap = async (element: Element) => { await down(element); await up(element); };
+  const press = (element: Element, key: string, repeat = false) => send(element, new KeyboardEvent("keydown", { key, repeat, bubbles: true, cancelable: true }));
+  const later = (ms: number) => act(async () => { vi.advanceTimersByTime(ms); });
+  const confirmed = vi.fn(), cancelled = vi.fn();
+  const open = async () => {
+    confirmed.mockClear(); cancelled.mockClear();
+    await render(<ConfirmActions danger label="Herunterfahren" onCancel={cancelled} onConfirm={confirmed} />);
+    return button("Herunterfahren");
+  };
+
+  it("ignores a tap just before the limit and takes one just after it", async () => {
+    expect(confirmArmMs).toBe(450);
+    const confirm = await open();
+    await later(449);
+    expect(confirm.getAttribute("aria-disabled")).toBe("true");
+    await tap(confirm);
+    expect(confirmed).not.toHaveBeenCalled();
+    await later(1);
+    expect(confirm.getAttribute("aria-disabled")).toBe("false");
+    await tap(confirm);
+    expect(confirmed).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores the second tap of a double tap, also one held until after the limit", async () => {
+    const confirm = await open();
+    await later(320);
+    await tap(confirm);
+    await down(confirm);
+    await later(400);
+    await up(confirm);
+    expect(confirmed).not.toHaveBeenCalled();
+    expect(cancelled).not.toHaveBeenCalled();
+    await tap(confirm);
+    expect(confirmed).toHaveBeenCalledTimes(1);
+  });
+
+  it("forgets an early press that was called off (scrolling, or dragged off the button)", async () => {
+    // Without a pointerdown of its own: how assistive technology presses a button.
+    const activate = (element: Element) => send(element, new MouseEvent("click", { bubbles: true, detail: 1 }));
+    let confirm = await open();
+    await down(confirm);
+    await send(confirm, pointer("pointercancel"));
+    await later(450);
+    await activate(confirm);
+    expect(confirmed).toHaveBeenCalledTimes(1);
+    act(() => root.render(null));
+    confirm = await open();
+    await down(confirm);
+    await send(confirm, pointer("pointerout", { pointerType: "mouse", buttons: 1, relatedTarget: document.body }));
+    await later(450);
+    await activate(confirm);
+    expect(confirmed).toHaveBeenCalledTimes(1);
+  });
+
+  it("never takes a key that is still held, only a new press", async () => {
+    const confirm = await open();
+    // Space clicks when it is let go: pressed too soon, it does not count even if it is let go later.
+    await press(confirm, " ");
+    await later(450);
+    await click(confirm);
+    expect(confirmed).not.toHaveBeenCalled();
+    // Enter clicks with every repeat: the browser's click is prevented.
+    const held = new KeyboardEvent("keydown", { key: "Enter", repeat: true, bubbles: true, cancelable: true });
+    await send(confirm, held);
+    expect(held.defaultPrevented).toBe(true);
+    await press(confirm, "Enter");
+    await click(confirm);
+    expect(confirmed).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes with a tap beside the dialog only from the same moment on", async () => {
+    let now = 1000;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+    try {
+      await render(<ConfirmDialog title="Entfernen?" label="Entfernen" onCancel={cancelled} onConfirm={confirmed} />);
+      cancelled.mockClear();
+      const beside = document.querySelector(".dialog-backdrop")!;
+      now += confirmArmMs - 1;
+      await send(beside, new MouseEvent("mousedown", { bubbles: true }));
+      expect(cancelled).not.toHaveBeenCalled();
+      now += 1;
+      await send(beside, new MouseEvent("mousedown", { bubbles: true }));
+      expect(cancelled).toHaveBeenCalledTimes(1);
+    } finally { clock.mockRestore(); }
+  });
 });
 
 describe("reversible: goes at once, Undo brings it back", () => {
@@ -121,7 +234,7 @@ describe("reversible: goes at once, Undo brings it back", () => {
     expect(titles()).toEqual(["Zweite"]);
     expect(run).not.toHaveBeenCalledWith("notifications.delete", { id: "n0" });
     const [text, action] = toasts.at(-1)!;
-    expect(text).toBe("Mitteilung gelöscht.");
+    expect(text).toBe("Meldung gelöscht.");
     expect(action?.label).toBe("Rückgängig");
     await act(async () => { action!.run(); });
     expect(titles()).toEqual(["Erste", "Zweite"]);
@@ -160,7 +273,7 @@ describe("reversible: goes at once, Undo brings it back", () => {
     setDeck(profile);
     await render(<WidgetLibrary mode="standard" pageId={profile.layouts.standard[0].id} onClose={() => undefined} />);
     await click(button("Vorlage Erste Vorlage löschen"));
-    expect(dialogTitles().filter((t) => t !== "Dein Dashboard erweitern")).toEqual([]);
+    expect(dialogTitles().filter((t) => t !== "Widget hinzufügen")).toEqual([]);
     const state = structuredClone(profile);
     updates.at(-1)!(state);
     expect(state.settings.widgetTemplates!.map((x) => x.id)).toEqual(["t2"]);

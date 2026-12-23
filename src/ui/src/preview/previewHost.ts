@@ -1,22 +1,19 @@
-// The panel's side of the device center's live preview (PreviewFrame.tsx): the real phone page (remote.html#preview) runs
+// The panel's side of the live preview of a phone or tablet (PreviewFrame.tsx): the real phone page (remote.html#preview) runs
 // in a frame and gets everything from the panel window, never from the host (the host ignores that frame,
 // BridgeDispatcher.Admit). This answers "init" with the panel's own profile, holding only the chosen device layout, and
 // the state cut to the device's data areas; it forwards the panel's live data (only changed keys) and answers the read
 // commands a device that may only look gets ("View"), with the leases under the holder "preview". Anything else is
 // refused with a preview text. It also tells the page the safe area of the device frame drawn around it (bezel.ts).
-// Messages are accepted only from that frame and this origin, and sent only to it.
+// Messages are accepted only from that frame and this origin, and sent only to it. The frame changes nothing on the PC: what
+// is not one of these reads is refused, and what is not a request at all is not heard. Arranging the pages happens in the
+// panel's own document, over the frame (devices/studio/StageOverlay.tsx).
 // One preview at a time: every preview shares the host's lease holder "preview", so a second one would replace the
 // first one's Home Assistant set and end its leases when it closes. The host also gives back the preview's leases when
 // the page starts again ("init").
-// While the device centre edits an own layout in the preview (task 19b), the page gets `{t:"edit"}` and sends its edits
-// back (remote/previewEdit.ts); they are passed on only then, only from that frame, and only in their known shapes. The
-// device centre checks them against the layout (onEdit); a refused arrangement sends the profile again, so the page's
-// grid goes back to what is saved.
 import "../locales/en-remote-pc";
 import type { AppInfo } from "../DeckContext";
 import type { Command, InitResult, RemoteTierName } from "../commands";
 import { msg } from "../i18n";
-import { parseEditEvent, type PreviewEditEvent, type PreviewEditState } from "../remote/previewEdit";
 import type { Insets } from "../shell/useSwipes";
 import type { SnapshotStore } from "../snapshotStore";
 import type { Profile, Snapshot } from "../types";
@@ -114,9 +111,6 @@ export function previewProfile(profile: Profile, layoutId: string | null): Profi
   return { ...profile, deviceLayouts: layout ? [layout] : [] };
 }
 
-/** Editing in the preview: on or off, and the page the device centre wants shown (a new `seq` asks again). */
-export type { PreviewEditState };
-
 /** The rights of the paired device the preview shows, as its own ready frame names them: its tier (launch tiles live with
  * "Programme und Shortcuts starten", over Wi-Fi too since R44), its stored name and its rights of their own ("PC-Aktionen",
  * R42; "PC-Steuerung", "Discord bedienen", "KI-Freigaben", E10, ruling R15) – so the preview shows the same widgets and the
@@ -126,6 +120,9 @@ export interface PreviewRights {
 }
 
 export interface PreviewConfig {
+  /** Whose pages these are. With another one the page starts over: no message, open sheet or counter of the device before
+   * stays. Missing: always the same one. */
+  device?: string;
   profile: Profile;
   /** The device layout to show (profile.deviceLayouts); null: none chosen. */
   layoutId: string | null;
@@ -137,8 +134,8 @@ export interface PreviewConfig {
   rights?: PreviewRights;
   version: string;
   app: AppInfo | null;
-  /** Missing: not editing. */
-  edit?: PreviewEditState;
+  /** On the studio's stage: the page of the Start view to keep showing ({t:"stage"}); missing or null: as on the device. */
+  stage?: number | null;
   /** The safe area of the frame drawn around the page (bezel.ts): the page keeps its content clear of the drawn camera
    * cut-out and bars ({t:"insets"}, remote/previewInsets.ts). None: no frame. */
   insets?: Insets;
@@ -156,13 +153,10 @@ export interface PreviewHostDeps {
   onSpectrum(listener: (bands: number[]) => void): () => void;
   /** The page asked for its start ("init") and got it: it is there and about to draw (the frame shows a calm surface until then). */
   onStarted?(): void;
-  /** An edit of the page while editing is on; true when the device centre took it (an arrangement it refuses brings
-   * the profile to the page again). */
-  onEdit?(event: PreviewEditEvent): boolean;
 }
 export interface PreviewHost {
-  /** Another layout, other data areas or a changed profile: the frame gets the new profile and, for other areas, the
-   * whole state again. */
+  /** Another device or layout, other data areas or a changed profile: the frame gets the new profile and, for other
+   * areas, the whole state again. */
   configure(config: PreviewConfig): void;
   /** The frame is gone: stops listening and gives back the preview's leases. */
   dispose(): void;
@@ -185,7 +179,9 @@ export function createPreviewHost(deps: PreviewHostDeps, initial: PreviewConfig)
   // The preview's leases, to give back when it closes.
   const held = { topics: new Set<string>(), spectrum: false, ping: false, ha: false };
 
-  const post = (data: unknown) => deps.target()?.postMessage(data, PREVIEW_ORIGIN);
+  /** What belongs together goes as one message, and the page draws it at once: the cards of one device never stand under
+   * the rights of another, where they would ask for what is not theirs. */
+  const post = (...frames: unknown[]) => { if (frames.length) deps.target()?.postMessage(frames.length === 1 ? frames[0] : frames, PREVIEW_ORIGIN); };
   const reply = (id: string, result: unknown, error?: string) => post(error === undefined ? { id, result } : { id, error });
   const cut = () => previewSnapshot(deps.store.get(), config.scopes) as Record<string, unknown>;
   // No `secure`: since ruling R44 the tier alone decides the launch tiles, and a preview is never a USB session.
@@ -206,33 +202,24 @@ export function createPreviewHost(deps: PreviewHostDeps, initial: PreviewConfig)
   };
 
   // Same shape as the host sends a device (RemoteSession: the projected profile and the id of its layout).
-  const postProfile = () => post({ event: "profile", data: { profile: previewProfile(config.profile, config.layoutId), layout: config.layoutId } });
-  const editFrame = (edit: PreviewEditState) => ({ t: "edit", on: edit.on, ...(edit.page ? { page: edit.page.index } : {}) });
+  const profileFrame = () => ({ event: "profile", data: { profile: previewProfile(config.profile, config.layoutId), layout: config.layoutId } });
+  const stageFrame = () => ({ t: "stage", page: config.stage ?? null });
 
   const onMessage = (event: MessageEvent) => {
     const frame = deps.target();
-    if (disposed || !frame || event.source !== frame || event.origin !== PREVIEW_ORIGIN) return;
-    if (!isRequest(event.data)) {
-      const edit = config.edit?.on ? parseEditEvent(event.data) : null;
-      if (edit && deps.onEdit?.(edit) === false && edit.t === "layout") postProfile();
-      return;
-    }
+    if (disposed || !frame || event.source !== frame || event.origin !== PREVIEW_ORIGIN || !isRequest(event.data)) return;
     const { id, method } = event.data;
     if (method === "init") {
       sent = cut();
       started = true;
-      // Before the answer, so the dashboard's first frame already keeps clear of the drawn cut-out and bars.
-      if (config.insets) post({ t: "insets", insets: config.insets });
       const result: InitResult & { layoutId: string | null } = {
         profile: previewProfile(config.profile, config.layoutId) as unknown as InitResult["profile"],
         snapshot: sent as unknown as Snapshot, requests: [], notifications: [], version: config.version,
         app: config.app as AppInfo, profileError: null, profileRecovered: null, layoutId: config.layoutId,
       };
-      reply(id, result);
-      // The page says "Für dieses Gerät nicht freigegeben" for widgets of areas that are off (remote/remoteLink.ts).
-      post(scopesFrame());
-      // A page that starts again while editing is on (a reload of the frame) edits right away.
-      if (config.edit?.on) post(editFrame(config.edit));
+      // Before the answer comes what its first picture needs: the room of the drawn cut-out and bars, the page to show, and
+      // the rights (it says "Für dieses Gerät nicht freigegeben" for widgets of areas that are off, remote/remoteLink.ts).
+      post(...(config.insets ? [{ t: "insets", insets: config.insets }] : []), ...(typeof config.stage === "number" ? [stageFrame()] : []), scopesFrame(), { id, result });
       deps.onStarted?.();
       return;
     }
@@ -267,13 +254,16 @@ export function createPreviewHost(deps: PreviewHostDeps, initial: PreviewConfig)
       const before = config;
       config = next;
       if (!started || disposed) return;
-      if (next.profile !== before.profile || next.layoutId !== before.layoutId) postProfile();
-      if (!sameScopes(next.scopes, before.scopes)) { sent = cut(); post({ event: "snapshot", data: sent }); post(scopesFrame()); }
-      else if (!sameRights(next.rights, before.rights)) post(scopesFrame());
-      if (!sameInsets(next.insets, before.insets)) post({ t: "insets", insets: next.insets ?? noInsets });
+      const frames: unknown[] = [], cutAnew = !sameScopes(next.scopes, before.scopes);
+      if (next.device !== before.device) frames.push({ event: "restart", data: null });
+      // The rights and the state before the cards that need them.
+      if (cutAnew || !sameRights(next.rights, before.rights)) frames.push(scopesFrame());
+      if (cutAnew) { sent = cut(); frames.push({ event: "snapshot", data: sent }); }
+      if (next.profile !== before.profile || next.layoutId !== before.layoutId) frames.push(profileFrame());
+      if (!sameInsets(next.insets, before.insets)) frames.push({ t: "insets", insets: next.insets ?? noInsets });
       // After the profile, so a page asked for (a page just added) is already there.
-      const was = before.edit ?? { on: false, page: null }, now = next.edit ?? { on: false, page: null };
-      if (now.on !== was.on || (now.on && now.page && now.page.seq !== was.page?.seq)) post(editFrame(now.on ? now : { on: false, page: null }));
+      if ((next.stage ?? null) !== (before.stage ?? null)) frames.push(stageFrame());
+      post(...frames);
     },
     dispose() {
       if (disposed) return;

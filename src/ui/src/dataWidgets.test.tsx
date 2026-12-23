@@ -26,8 +26,10 @@ vi.mock("./DeckContext", () => {
 
 import { defaultProfile, newWidget } from "./profile";
 import { GameCover, WidgetContent } from "./widgets";
+import { MediaPage } from "./NowPlaying";
 import { SymbolEditor } from "./FeatureSettings";
 import { closeHardwareDetail, currentHardwareDetail } from "./widgets/hardware/detailTarget";
+import { partsLoading } from "./lazyPart";
 
 type Run = (method: string, args?: unknown, options?: unknown) => Promise<unknown>;
 const emptySnapshot = (): Snapshot => ({
@@ -76,13 +78,20 @@ function weather(updatedAt = new Date().toISOString(), code = 1, isDay = 1): Wea
     },
   };
 }
+/** The card writes what fits its size, so it needs one: happy-dom has no layout. It loads with the first weather. */
+async function renderWeather() {
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(490);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(250);
+  await render(<WidgetContent widget={widget("weather")} />);
+  await act(async () => { await partsLoading(); });
+}
 const weatherOn = () => { const profile = defaultProfile(); profile.settings.weather = { ...profile.settings.weather, enabled: true, latitude: 52.5, longitude: 13.4 }; return profile; };
 
 describe("weather widget", () => {
   it("asks quietly and names the weather precisely (code 1 is mostly clear, not cloudy)", async () => {
     const run = vi.fn(async () => weather());
     setDeck({ profile: weatherOn(), run });
-    await render(<WidgetContent widget={widget("weather")} />);
+    await renderWeather();
     expect(run).toHaveBeenCalledWith("weather.read", expect.objectContaining({ latitude: 52.5 }), { quiet: true });
     expect(text()).toContain("Überwiegend klar");
     expect(text()).not.toContain("Bewölkt");
@@ -92,7 +101,7 @@ describe("weather widget", () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     let online = true;
     setDeck({ profile: weatherOn(), run: async () => online ? weather() : undefined });
-    await render(<WidgetContent widget={widget("weather")} />);
+    await renderWeather();
     expect(text()).toContain("6°");
     online = false;
     await later(900_000);
@@ -103,7 +112,7 @@ describe("weather widget", () => {
   it("replaces weather that is more than three hours old instead of showing an old forecast", async () => {
     const old = { ...weather(new Date(Date.now() - 4 * 3_600_000).toISOString()), stale: "Open-Meteo ist nicht erreichbar." };
     setDeck({ profile: weatherOn(), run: async () => old });
-    await render(<WidgetContent widget={widget("weather")} />);
+    await renderWeather();
     expect(text()).toContain("Wetter nicht erreichbar");
     expect(text()).not.toContain("6°");
   });
@@ -112,17 +121,17 @@ describe("weather widget", () => {
     const broken = weather();
     delete (broken.data as Partial<Weather["data"]>).hourly;
     setDeck({ profile: weatherOn(), run: async () => broken });
-    await render(<WidgetContent widget={widget("weather")} />);
+    await renderWeather();
     expect(text()).toContain("Wetter nicht erreichbar");
     expect(text()).not.toContain("NaN");
   });
 
   it("names the source on every card size: tooltip and screen reader text", async () => {
     setDeck({ profile: weatherOn(), run: async () => weather() });
-    await render(<WidgetContent widget={widget("weather")} />);
-    const card = container.querySelector(".weather-content")!;
+    await renderWeather();
+    const card = container.querySelector(".wx")!;
     expect(card.getAttribute("title")).toBe("Wetterdaten: Open-Meteo · CC BY 4.0");
-    expect(container.querySelector(".weather-content > .sr-only")?.textContent).toBe("Wetterdaten: Open-Meteo · CC BY 4.0");
+    expect(container.querySelector(".wx > .sr-only")?.textContent).toBe("Wetterdaten: Open-Meteo · CC BY 4.0");
   });
 });
 
@@ -167,6 +176,31 @@ describe("calendar widget", () => {
     expect(text()).toContain("Keine Termine");
     expect(text()).toContain("In den nächsten 7 Tagen steht nichts an.");
   });
+
+  it("ends below a whole appointment on the PC, not in the middle of one and not below the heading of a day alone", async () => {
+    const day = (days: number, hour: number) => { const at = new Date(); at.setDate(at.getDate() + days); at.setHours(hour, 0, 0, 0); return at.toISOString(); };
+    const further = [1, 1, 2, 2].map((days, i) => ({ calendar: "Familie", title: `Termin ${i + 1}`, start: day(days, 9 + i), end: day(days, 10 + i), allDay: false }));
+    setDeck({ snapshot: haConnected(), run: async () => ({ events: [...events().events, ...further], failed: [] }) });
+    // Nothing is laid out in a test: a heading is 20 px high, an appointment 44 px, between two days are 10 px.
+    let room = 0;
+    const box = (top: number, height: number) => ({ top, height, bottom: top + height, left: 0, right: 100, width: 100 }) as DOMRect;
+    const parts = () => { let top = -10; return new Map([...container.querySelectorAll(".calendar-list > section")].flatMap((section) => { top += 10; return [...section.children].map((el) => { const at = box(top, el.matches(".calendar-item") ? 44 : 20); top = at.bottom; return [el, at] as const; }); })); };
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) { return parts().get(this) ?? box(0, room); });
+    for (const side of ["clientHeight", "offsetHeight"] as const) vi.spyOn(HTMLElement.prototype, side, "get").mockImplementation(() => room);
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(() => [...parts().values()].at(-1)?.bottom ?? 0);
+    const below = async (height: number) => {
+      room = height;
+      await render(null);
+      await render(<WidgetContent widget={widget("calendar")} />);
+      expect(container.querySelectorAll(".calendar-item")).toHaveLength(4);
+      return container.querySelector<HTMLElement>(".calendar-list")!.style.marginBottom;
+    };
+    // Appointments end at 64, 108, 182 and 226 px, the second day's heading at 138 px.
+    expect(await below(150)).toBe("42px");
+    expect(await below(100)).toBe("36px");
+    expect(await below(190)).toBe("8px");
+    expect(await below(226)).toBe("");
+  });
 });
 
 /* ---------------- Window switcher, markets ---------------- */
@@ -178,6 +212,20 @@ describe("window switcher", () => {
     expect(run).toHaveBeenCalledWith("windows.list", {}, { quiet: true });
     expect(text()).toContain("Fensterliste nicht verfügbar");
     expect(text()).not.toContain("Keine offenen Fenster");
+  });
+  it("lists every window in the part that scrolls and says below it when the list is an old one", async () => {
+    vi.useFakeTimers();
+    const open = ["Bericht", "Posteingang", "Fotos"].map((title, i) => ({ id: `w${i}`, title, process: "editor", minimized: false, icon: null }));
+    let answer: unknown = open;
+    setDeck({ run: async () => answer });
+    await render(<WidgetContent widget={widget("windows")} />);
+    const list = container.querySelector(".window-list")!;
+    expect([...list.querySelectorAll(".window-tile strong")].map((name) => name.textContent)).toEqual(open.map((w) => w.title));
+    expect(list.nextElementSibling).toBeNull();
+    answer = undefined;
+    await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
+    expect(list.querySelectorAll(".window-tile")).toHaveLength(3);
+    expect(list.nextElementSibling?.textContent).toBe("Liste nicht aktualisiert");
   });
 });
 
@@ -272,34 +320,103 @@ describe("usage limits widget", () => {
 /* ---------------- Home switches ---------------- */
 describe("home switches widget", () => {
   const lights = ["Stehlampe", "Deckenlicht", "Ventilator", "Leselampe", "Flurlicht"].map((name, i) => ({ id: `light.demo_${i}`, domain: "light", state: i % 2 ? "on" : "off", name }));
+  /** The card's tiles at its inner size (px). */
+  const inRoom = async (width: number, height: number, controls = lights) => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(height);
+    setDeck({ snapshot: { ...emptySnapshot(), haStatus: "Verbunden", haControls: controls } as Snapshot });
+    await render(<WidgetContent widget={widget("homecontrols", { haEntities: controls.map((l) => l.id) })} />);
+    await act(async () => { await partsLoading(); });
+    return container.querySelector<HTMLElement>(".home-controls")!;
+  };
   it("puts switches that do not fit behind +N, which lists all of them", async () => {
-    // Room for two rows of two tiles (as the browser would lay it out).
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ height: 135, width: 320, top: 0, left: 0, right: 320, bottom: 135, x: 0, y: 0, toJSON: () => ({}) } as DOMRect);
-    const real = window.getComputedStyle.bind(window);
-    vi.spyOn(window, "getComputedStyle").mockImplementation((element: Element) => element.classList.contains("home-controls")
-      ? ({ gridTemplateColumns: "150px 150px", rowGap: "8px" } as CSSStyleDeclaration) : real(element));
-    setDeck({ snapshot: { ...emptySnapshot(), haStatus: "Verbunden", haControls: lights } as Snapshot });
-    await render(<WidgetContent widget={widget("homecontrols", { haEntities: lights.map((l) => l.id) })} />);
-    const tiles = [...container.querySelectorAll(".home-controls > .home-control")];
-    expect(tiles).toHaveLength(4);
+    // Room for two rows of two tiles.
+    const card = await inRoom(190, 98);
+    expect(card.querySelectorAll(":scope > .home-control")).toHaveLength(4);
     const more = container.querySelector<HTMLButtonElement>(".home-more")!;
     expect(more.textContent).toContain("+2");
-    expect(more.getAttribute("aria-label")).toBe("Alle 5 Schalter zeigen, 2 weitere");
+    expect(more.getAttribute("aria-label")).toBe("Alle zeigen: 5 Schalter, 2 weitere");
     await act(async () => { more.click(); });
     const list = document.querySelector(".home-controls-all")!;
     expect(list.querySelectorAll(".home-control")).toHaveLength(5);
     expect(list.textContent).toContain("Flurlicht");
   });
+  it("fills the card with tiles of one size, larger ones on a larger card", async () => {
+    const nine = Array.from({ length: 9 }, (_, i) => ({ ...lights[i % 5], id: `light.demo_${i}` }));
+    const small = await inRoom(560, 220, nine), letters = (card: HTMLElement) => parseFloat(card.style.getPropertyValue("--tile-font"));
+    expect(small.querySelectorAll(":scope > .home-control:not(.home-more)")).toHaveLength(9);
+    expect([small.style.gridTemplateColumns, small.style.gridTemplateRows]).toEqual(["repeat(3,minmax(0,1fr))", "repeat(3,minmax(0,1fr))"]);
+    const before = letters(small);
+    act(() => root.unmount());
+    root = createRoot(container);
+    const large = await inRoom(1210, 545, nine);
+    expect(large.querySelectorAll(":scope > .home-control:not(.home-more)")).toHaveLength(9);
+    expect(letters(large)).toBeGreaterThan(before);
+  });
   it("shows every switch without +N while all fit", async () => {
     setDeck({ snapshot: { ...emptySnapshot(), haStatus: "Verbunden", haControls: lights } as Snapshot });
     await render(<WidgetContent widget={widget("homecontrols", { haEntities: lights.slice(0, 2).map((l) => l.id) })} />);
+    await act(async () => { await partsLoading(); });
     expect(container.querySelectorAll(".home-controls > .home-control")).toHaveLength(2);
     expect(container.querySelector(".home-more")).toBeNull();
   });
 });
 
+it("fits the mixer when the audio snapshot arrives after the dashboard has mounted", async () => {
+  const card = widget("mixer", { mixerMode: "all" });
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(280);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(180);
+  await render(<WidgetContent widget={card} />);
+  expect(container.querySelector(".mix-strips")).toBeNull();
+  setDeck({ snapshot: { ...emptySnapshot(), audio: {
+    devices: [{ id: "output", flow: "Render", active: true, name: "Test", volume: 1, mute: false }],
+    sessions: Array.from({ length: 5 }, (_, i) => ({
+      id: String(i), pid: i + 1, deviceId: "output", name: "App " + i, volume: 1, mute: false,
+    })),
+  } } });
+  await render(<WidgetContent widget={card} />);
+  expect(container.querySelectorAll(".mix-strip")).toHaveLength(3);
+  expect(container.querySelector(".mix-more strong")?.textContent).toBe("3");
+});
+
+describe("media page materials", () => {
+  it.each(["classic", "glass"] as const)("uses the selected %s material and keeps the cover in place when paused", async (design) => {
+    const profile = defaultProfile();
+    profile.settings.interfaceDesign = design;
+    profile.settings.dynamicBackground = false;
+    const snapshot = { ...emptySnapshot(), media: { available: true, playing: true, title: "Test", cover: "cover.jpg" } };
+    setDeck({ profile, snapshot });
+    const page = () => <MediaPage onOpen={vi.fn()} />;
+    await render(page());
+    const cover = container.querySelector(".np-cover img");
+    expect(cover?.getAttribute("src")).toBe("cover.jpg");
+    expect(container.querySelector(".np-strip")?.classList.contains("glass-surface")).toBe(design === "glass");
+    expect(!!container.querySelector(".np-backdrop img")).toBe(design === "glass");
+    setDeck({ profile, snapshot: { ...snapshot, media: { ...snapshot.media, playing: false } } });
+    await render(page());
+    expect(container.querySelector(".np-cover img")).toBe(cover);
+    expect(container.querySelector(".np-play")?.getAttribute("aria-label")).toBe("Abspielen");
+  });
+  it("keeps an explicitly chosen album backdrop on a solid Classic player", async () => {
+    const profile = defaultProfile();
+    profile.settings.interfaceDesign = "classic";
+    profile.settings.dynamicBackground = true;
+    setDeck({ profile, snapshot: { ...emptySnapshot(), media: { available: true, cover: "cover.jpg" } } });
+    await render(<MediaPage onOpen={vi.fn()} />);
+    expect(container.querySelector(".np-backdrop img")?.getAttribute("src")).toBe("cover.jpg");
+    expect(container.querySelector(".np-strip.glass-surface")).toBeNull();
+  });
+});
+
 /* ---------------- Game covers ---------------- */
 describe("game covers", () => {
+  it("shows initials instead of a broken image if the cover cannot be decoded", async () => {
+    setDeck({ run: vi.fn(async () => "https://games.emberdeck.local/invalid.jpg") });
+    await render(<GameCover game={{ id: "steam:broken", title: "Night Harbor", source: "Steam" }} />);
+    await act(async () => { container.querySelector(".game-cover img")!.dispatchEvent(new Event("error")); });
+    expect(container.querySelector(".game-cover img")).toBeNull();
+    expect(container.querySelector(".game-initials")?.textContent).toBe("NH");
+  });
   it("asks once for a cover two tiles show at the same time, quietly, and keeps only its address", async () => {
     const run = vi.fn(async () => "https://games.emberdeck.local/0123456789abcdef0123456789abcdef.jpg?v=1");
     setDeck({ run });

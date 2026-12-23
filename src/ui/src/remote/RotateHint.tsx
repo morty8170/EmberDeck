@@ -27,8 +27,8 @@ export function RotateHint({ to, form, platform, still = false }: {
   still?: boolean;
 }) {
   const Icon = form === "tablet" ? Tablet : Smartphone;
-  // The name the PC stores for this device (the way leads to its entry in the device centre, R43); before the PC said it,
-  // the device's form.
+  // The name the PC stores for this device (the way leads to its settings on the PC, R43); before the PC said it, the
+  // device's form. The first sentence names the choice as it stands there ("Beim Drehen").
   const name = useDeviceName();
   const device = name ? deviceLabel(name) : form === "tablet" ? t("dieses Tablet") : t("dieses Handy");
   const lock = lockLine(platform, to);
@@ -37,8 +37,8 @@ export function RotateHint({ to, form, platform, still = false }: {
       <span className="remote-rotate-icon" aria-hidden="true"><Icon size={46} strokeWidth={1.4} /></span>
       <strong>{to === "landscape" ? t("Ins Querformat drehen") : t("Ins Hochformat drehen")}</strong>
       <p>{to === "landscape"
-        ? t("Dieses Layout ist fürs Querformat eingerichtet. Ändern lässt sich das am PC unter Geräte & Layouts → {device} → Ausrichtung.", { device })
-        : t("Dieses Layout ist fürs Hochformat eingerichtet. Ändern lässt sich das am PC unter Geräte & Layouts → {device} → Ausrichtung.", { device })}</p>
+        ? t("Dieses Gerät steht auf „Immer quer“. Ändern lässt sich das am PC unter Handy & Tablet → {device} → Einstellungen → Aussehen.", { device })
+        : t("Dieses Gerät steht auf „Immer hoch“. Ändern lässt sich das am PC unter Handy & Tablet → {device} → Einstellungen → Aussehen.", { device })}</p>
       {lock && <p className="remote-rotate-lock">{lock}</p>}
     </div>
   </div>;

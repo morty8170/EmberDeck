@@ -4,7 +4,7 @@
 // already visible as [U+XXXX], and a single-use token (widgets/deviceStart.ts). As on the PC, a profile's label is only a
 // small row "vom Profil", never the title: an imported tile called "Spotify" shows the program it really starts, and
 // every character outside plain ASCII in a path, arguments or an address is highlighted. The person stands at the device,
-// so the question is asked there; the PC shows its notice for the start. The same buttons as the PC actions ("Abbrechen"
+// so the question is asked and answered there; the PC shows nothing. The same buttons as the PC actions ("Abbrechen"
 // first, the start armed after a moment), a finger's size on every device – Safari on iPhone and iPad too.
 import type { DeviceAsk, DeviceAskRow } from "../commands";
 import { ConfirmActions, Dialog } from "../dialogs";
@@ -76,7 +76,7 @@ export function DeviceAskDialog({ ask, onAnswer }: { ask: DeviceAsk["ask"]; onAn
       <p className="device-ask-note">{t("Bitte prüfe, was gestartet wird. Nur ausführen, wenn du Programm und Argumente kennst.")}</p>
       <dl className="device-ask-rows">{rows.map((row, i) => <Row key={i} row={row} />)}</dl>
     </>}
-    <p className="device-ask-note">{t("Am PC ist festgelegt, dass vorher gefragt wird. Der PC zeigt danach eine Mitteilung.")}</p>
+    <p className="device-ask-note">{t("Diese Aktion erfordert eine Bestätigung auf diesem Gerät.")}</p>
     <ConfirmActions label={words.confirm} danger={words.danger} onCancel={() => onAnswer(false)} onConfirm={() => onAnswer(true)} />
   </Dialog>;
 }

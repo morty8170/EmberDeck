@@ -26,8 +26,8 @@ function link(scopes: readonly Scope[]): RemoteLink {
     lastConnected: null, everOpen: true, attemptsFailed: 0, identify: null } as LinkState;
   return { transport: null as unknown as RemoteLink["transport"], get: () => state, subscribe: () => () => undefined, pair: () => undefined, forget: () => undefined };
 }
-const show = (mode: Mode, scopes: readonly Scope[] = scopeNames) => render(
-  <RemoteLinkContext.Provider value={link(scopes)}><WidgetGateContext.Provider value={RemoteGate}><DeviceModePage mode={mode} /></WidgetGateContext.Provider></RemoteLinkContext.Provider>);
+const show = (mode: Mode, scopes: readonly Scope[] = scopeNames, gamingHardware?: "bars" | "numbers" | "graph") => render(
+  <RemoteLinkContext.Provider value={link(scopes)}><WidgetGateContext.Provider value={RemoteGate}><DeviceModePage mode={mode} gamingHardware={gamingHardware} /></WidgetGateContext.Provider></RemoteLinkContext.Provider>);
 /** Every command a live widget kind may send on a device (remoteSupport.ts). */
 const allowed = new Set(remoteKinds().flatMap(([, entry]) => (entry.support === "live" ? entry.commands : [])));
 // The showcase's invented state (music playing, audio devices and apps, sensors), cut down like a device's.
@@ -43,6 +43,20 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("automatic views on a device", () => {
+  it("starts Gaming with the PC history graph and honors a per-layout override", async () => {
+    // The hardware card; the network card beside it has cells of the same kind.
+    const hardware = () => document.querySelector('.device-view [data-widget-kind="sensors"]')!;
+    await show("gaming");
+    expect(hardware().querySelectorAll(".graphs .sensor-row")).toHaveLength(3);
+    expect(document.querySelectorAll('.device-view [data-widget-kind="network"] .sensor-row')).toHaveLength(3);
+    cleanup();
+    await show("gaming", scopeNames, "bars");
+    expect(hardware().querySelectorAll(".sensor-list .meter")).toHaveLength(3);
+    cleanup();
+    await show("gaming", scopeNames, "numbers");
+    expect(hardware().querySelector(".sensor-list .meter, .sensor-list.graphs")).toBeNull();
+    expect(hardware().querySelectorAll(".sensor-list .sensor-row")).toHaveLength(3);
+  });
   it("sends every card through the gate", async () => {
     await show("gaming");
     expect(document.querySelectorAll(".device-view-card")).toHaveLength(deviceViewCards.gaming.length);

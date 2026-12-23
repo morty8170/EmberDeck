@@ -2,7 +2,7 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useDeckActions, useSnapshotStore } from "../DeckContext";
 import { locale, t } from "../i18n";
-import { newsOffer, withToursOffered, type EarlierTour } from "../onboarding/newsTour";
+import { designQuestionDue, forUsage, newsOffer, withToursOffered, type EarlierTour } from "../onboarding/newsTour";
 import { remoteOfferDone } from "../onboarding/remoteOffer";
 import { showWhatsNew } from "../onboarding/state";
 import type { TourRun } from "../onboarding/Tour";
@@ -36,7 +36,16 @@ export function useTour({ profile, version, ready, blocked, setupOpen, leave, us
   // the check that follows (offered or not) or a failed load, never later.
   const [notes, setNotes] = useState(releaseNotes.now);
   const [newsPending, setNewsPending] = useState(false);
+  // The question about the design on that card. Decided when it opens: a tap on a design answers it, but the card stays on
+  // it until "Weiter". Kept here, not in the card, which can step aside and come back (App.tsx, hintAside). `newsQuiet`: a
+  // quiet version, so the question is all the card shows.
+  const [newsDesign, setNewsDesign] = useState(false);
+  const [newsQuiet, setNewsQuiet] = useState(false);
+  const seen = () => update((p) => { p.settings.onboarding = { ...p.settings.onboarding, seenVersion: version }; });
+  const setTourOffer = (tourOffer?: true) => update((p) => { p.settings.onboarding = { ...p.settings.onboarding, tourOffer }; });
   const offerNews = useEffectEvent(() => {
+    // The tour offer of before a restart comes back once; what's new then waits for the next start.
+    if (ready && !blocked && !setupOpen && !tourRun && hint === null && profile.settings.onboarding?.tourOffer) { setTourOffer(); setNewsPending(false); setHint("tour"); return; }
     if (!(ready && !blocked && !held && !setupOpen && !tourRun && hint === null && showWhatsNew(profile, version))) { setNewsPending(false); return; }
     if (!notes) {
       setNewsPending(true);
@@ -47,8 +56,12 @@ export function useTour({ profile, version, ready, blocked, setupOpen, leave, us
     const release = notes.releaseFor(version);
     if (!release) return;
     // A quiet version (whatsNew.ts, 0.33.1: only the question about the usage numbers comes) shows no card: it only
-    // counts as seen, so the next version's what's new comes as always.
-    if (release.quiet) { update((p) => { p.settings.onboarding = { ...p.settings.onboarding, seenVersion: version }; }); return; }
+    // counts as seen, so the next version's what's new comes as always. The question about the design still comes once, on
+    // its own: whoever skipped the version that brought the designs would never be asked otherwise.
+    const askDesign = designQuestionDue(profile.settings, version);
+    if (release.quiet && !askDesign) { seen(); return; }
+    setNewsDesign(askDesign);
+    setNewsQuiet(release.quiet);
     setHint("news");
   });
   useEffect(() => { offerNews(); }, [ready, version, setupOpen, notes, held]);
@@ -69,22 +82,33 @@ export function useTour({ profile, version, ready, blocked, setupOpen, leave, us
     newsChapter: offer.chapter,
     /** More skipped tours than the card carries: it says so in one line, they wait in Hilfe & Info. */
     newsEarlier: offer.earlier,
+    /** The card first asks for the design, Classic or Glass (once after the update that brought both). */
+    newsDesign: hint === "news" && newsDesign,
+    /** The question is all the card shows (a quiet version). */
+    newsQuiet,
+    /** "Weiter" after the question, with or without a choice: what's new follows, and it is not asked again. */
+    passDesign: () => { setNewsDesign(false); update((p) => { p.settings.onboarding = { ...p.settings.onboarding, designAsked: true }; }); },
+    /** "Später" for the question (a tap beside the card, or nobody there for a while, NewsSpotlight.tsx): the card goes,
+     * nothing is recorded, and it comes again at the next start. */
+    postponeNews: () => setHint(null),
     /** An earlier tour from the list in Hilfe & Info: it counts as offered, so it leaves the list. */
     startEarlierTour: (entry: EarlierTour) => {
       update((p) => { p.settings.onboarding = withToursOffered(p.settings.onboarding, entry.keys); });
-      begin({ chapters: [entry.chapter], chapter: 0, step: 0 });
+      begin({ chapters: [forUsage(entry.chapter, usage)], chapter: 0, step: 0 });
     },
     /** The given chapters (continuing a paused one), or all that fit. */
-    startTour: (ids?: string[]) => { const run = tourRunFor(profile, store.get(), ids, usage); if (run) begin(run); },
-    startNewsTour: (chapter: TourChapter) => begin({ chapters: [chapter], chapter: 0, step: 0 }),
+    startTour: (ids?: string[]) => { const run = tourRunFor(profile, store.get(), ids, usage); if (run) { if (onboarding?.tourOffer) setTourOffer(); begin(run); } },
+    startNewsTour: (chapter: TourChapter) => begin({ chapters: [forUsage(chapter, usage)], chapter: 0, step: 0 }),
     /** The setup finished and asks for the tour offer. */
-    offerTour: () => setHint("tour"),
+    offerTour: () => { setHint("tour"); setTourOffer(true); },
     /** "Nein, danke" on the tour offer: the tour stays in the help. */
-    declineTour: () => { setHint(null); update((p) => { p.settings.onboarding = { ...p.settings.onboarding, tour: { done: p.settings.onboarding?.tour?.done ?? [], dismissed: true } }; }); toast(t("Die Tour findest du unter Einstellungen → Hilfe & Info.")); },
+    declineTour: () => { setHint(null); update((p) => { p.settings.onboarding = { ...p.settings.onboarding, tourOffer: undefined, tour: { done: p.settings.onboarding?.tour?.done ?? [], dismissed: true } }; }); toast(t("Die Tour findest du unter Einstellungen → Hilfe & Info.")); },
     /** The what's-new card is answered: this version counts as seen. (Closing it never says anything about the anonymous
      * usage numbers: they are opt-in and have their own question, usage/ConsentDialog.tsx.) */
     closeNews: () => {
       setHint(null);
+      // A quiet version's card carried no tour, so it records none.
+      if (newsQuiet) { seen(); return; }
       // The tours the card carried count as offered, started or not; the ones it only mentioned stay in Hilfe & Info.
       update((p) => { p.settings.onboarding = { ...withToursOffered(p.settings.onboarding, newsOffer(p.settings.onboarding, version).offered), seenVersion: version }; });
     },
@@ -97,7 +121,9 @@ export function useTour({ profile, version, ready, blocked, setupOpen, leave, us
       const news = isNewsRun(tourRun);
       setTourRun(null); leave();
       if (!news) saveTour(doneIds);
-      if (doneIds.length && !news) toast(t("Tour beendet. Weitere Bereiche erklärt dir Einstellungen → Hilfe & Info."));
+      // Its window closed with the tour: where to find it again.
+      if (doneIds.includes("devices") && usage !== "devices") toast(t("Tour beendet. „Handy & Tablet“ findest du jederzeit in den Einstellungen."));
+      else if (doneIds.length && !news) toast(t("Tour beendet. Weitere Bereiche erklärt dir Einstellungen → Hilfe & Info."));
     },
   };
 }
@@ -126,7 +152,7 @@ export function useSetupRerun(profile: Profile, closeSettings: () => void) {
     update((p) => {
       const o = p.settings.onboarding;
       // A device choice left from an earlier run never preselects this one (types.ts: removed when the setup ends).
-      const fresh = { setup: undefined, rerun: true, apply: undefined, devicePreset: undefined, remoteDevice: undefined, remoteVia: undefined, rerunBefore } as const;
+      const fresh = { setup: undefined, rerun: true, apply: undefined, devicePreset: undefined, remoteDevice: undefined, remoteVia: undefined, pairedDevice: undefined, rerunBefore } as const;
       p.settings.onboarding = remote
         ? { ...o, ...fresh, step: "usage", path: "remote", usage: remote.usage, remoteOffer: remoteOfferDone(o?.remoteOffer) }
         : { ...o, ...fresh, step: "welcome", path: "custom", usage };
@@ -140,9 +166,9 @@ export function useSetupRerun(profile: Profile, closeSettings: () => void) {
     const backup = rerunBackup.current;
     const before = o?.rerunBefore ?? (remotePath ? { usage: "panel" as const, enabled: false } : null);
     rerunBackup.current = null;
-    if (backup) { replace(backup); toast(t("Einrichtung abgebrochen. Der vorige Stand ist wiederhergestellt.")); }
+    if (backup) { if (replace(backup)) toast(t("Einrichtung abgebrochen. Der vorige Stand ist wiederhergestellt.")); }
     else update((p) => { p.settings.onboarding = { ...p.settings.onboarding, setup: "done", step: undefined, rerun: undefined, apply: undefined, usage: undefined, devicePreset: undefined,
-      remoteDevice: undefined, remoteVia: undefined, rerunBefore: undefined, ...(remotePath ? { path: undefined } : {}) }; });
+      remoteDevice: undefined, remoteVia: undefined, pairedDevice: undefined, rerunBefore: undefined, ...(remotePath ? { path: undefined } : {}) }; });
     // The usage step may have told the PC another usage already ("Weiter"): it gets the one from before the re-run, and
     // remote access and the hidden start as they were. Judged by the PC's answer to the usage (a usage for devices can
     // switch remote access on by itself), and sent anyway when the PC's state is not known.

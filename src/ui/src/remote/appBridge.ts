@@ -84,6 +84,10 @@ export function appBridge(): AppBridge | null {
   };
 }
 
+/** An Android phone or tablet that shows the page in a browser, not in the EmberDeck app: a new one is not paired there
+ * (AndroidApp.tsx), one paired before works on. */
+export const androidBrowser = (device: { platform: string }) => device.platform === "android" && appBridge() === null;
+
 /** The bridge level this page needs (android/version.properties `bridgeApi`). An app below it still works, as far as its
  * methods go; the page then says a cable visit brings the update (E4: updates travel over the cable). */
 export const requiredBridgeApi = 1;
@@ -105,6 +109,13 @@ export function helloClient(): HelloClient | undefined {
   const bridge = appBridge();
   const info = bridge && readAppInfo(bridge);
   return info ? { app: info.api, version: info.version, webview: info.webview } : undefined;
+}
+
+/** The way this page came to the app (undefined in a browser): over the cable the update runs by itself or from the PC,
+ * over Wi-Fi and on the road the phone has to be plugged in first. */
+export function appVia(): AppBridgeInfo["via"] | undefined {
+  const bridge = appBridge();
+  return (bridge && readAppInfo(bridge)?.via) || undefined;
 }
 
 /** The app is older than the one in this EmberDeck: the PC's `ready` says the versionCode of its APK (`shipped`) and the

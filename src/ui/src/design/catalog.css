@@ -1,0 +1,115 @@
+/* fixed-colors */
+/* Widget gallery and edit targets. */
+:root[data-ultra] .app .dialog.library-dialog.catalog2 {
+  --tile-w: clamp(176px, 15vw, 232px);
+  --tile-h: clamp(114px, 16vh, 174px);
+  .library-layout {grid-template-columns: minmax(0, 1.4fr) minmax(380px, 1fr); gap: var(--p-gap)}
+  .library-browse {min-height:0;gap:12px}
+  .library-filters {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center}
+  .library-search {position:relative;width:100%;margin:0}
+  .library-search svg {position:absolute;inset-inline-start:15px;top:50%;transform:translateY(-50%);color:var(--p-dim);pointer-events:none}
+  .library-search input {width:100%;padding-inline-start:44px;min-height:50px;color:var(--p-ink)}
+  .library-search input::placeholder {color:var(--p-dim);opacity:1}
+  .catalog-count {font-size:max(13px,calc(14px * var(--font-scale)));font-variant-numeric:tabular-nums;color:var(--p-dim)}
+  .library-free, .library-summary, .library-detail-title p, .library-sizes small:not(.active small) {color:var(--p-dim)}
+  .library-full {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:0;background:none;border:none}
+  .library-full p {margin:0;color:var(--p-dim);font-size:max(13px,calc(14px * var(--font-scale)))}
+  .library-full strong {color:var(--p-ink);font-weight:600}
+  .library-full .secondary-button {font-size:14px;min-height:44px;padding:8px 12px}
+  .catalog-actions {display:flex;align-items:center;gap:8px}
+  .library-full .library-new-page {display:none}
+  .library-entries {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--tile-w)),1fr));grid-auto-rows:max-content;align-content:start;gap:12px;padding:4px 8px 20px 4px;margin:0 -4px;scroll-padding-block:6px;overflow-x:hidden}
+  .library-option {
+    display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:8px;
+    min-width:0;min-height:0;scroll-margin:0;padding:8px 8px 12px;
+    color:var(--p-ink);background:var(--p-well);border:1px solid transparent;border-radius:var(--p-radius);
+    touch-action:pan-y;
+  }
+  .library-option.selected {background:color-mix(in srgb,var(--accent) 10%,var(--p-well));box-shadow:inset 0 0 0 1px var(--accent);border-color:var(--accent)}
+  .library-option:focus-visible {outline:2px solid var(--p-ink);outline-offset:2px}
+  .library-option:hover:not(.selected) {border-color:color-mix(in srgb,var(--p-ink) 38%,transparent)}
+  .library-option-text {display:block;min-width:0;padding:0 6px}
+  .library-option-text strong {display:block;white-space:normal;font-size:max(14px,calc(15px * var(--font-scale)));font-weight:600;line-height:1.26;overflow-wrap:anywhere}
+  .library-option.selected .library-option-text strong {color:var(--accent)}
+  .library-option:has(.library-fit) .library-option-text {padding-right:22px}
+  .library-fit {position:absolute;right:11px;bottom:12px;color:var(--p-dim)}
+  .library-fit:not(.new-page) {background:var(--p-panel);bottom:auto;top:10px;padding:4px 8px;border-radius:8px}
+  .library-option-desc,.library-option .library-needs {
+    position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap;
+  }
+  .catalog-card {flex:none;height:var(--tile-h);min-width:0;pointer-events:none;overflow:hidden;contain:strict}
+  .catalog-card .library-preview-box {width:100%;height:100%;min-height:0;border:none;background:none;border-radius:0}
+  .catalog-card .library-stage {pointer-events:none;user-select:none}
+  .catalog-card .library-stage .glass-surface {backdrop-filter:none;box-shadow:none}
+  .library-side {padding-inline-start:var(--p-gap);border-inline-start:1px solid var(--p-edge)}
+  .library-detail-head {align-items:center;gap:12px}
+  .library-detail-head > .library-icon {width:36px;height:36px;background:none;color:var(--accent)}
+  .library-detail-title h3 {font-weight:650;font-size:max(18px,calc(21px * var(--font-scale)))}
+  .library-detail {gap:12px}
+  .library-side .library-main {display:flex;flex-direction:column;overflow:auto;gap:16px;padding:0 6px 12px 0;overscroll-behavior:contain}
+  .library-side .library-look, .library-side .library-controls {flex:none;min-height:auto;overflow:visible}
+  .library-side .library-look {gap:8px}
+  .library-side .library-look .library-preview-box {background:var(--p-well);border:0;height:clamp(170px,30dvh,430px);min-height:0;flex:none;border-radius:var(--p-radius)}
+  .library-side .library-controls {padding:0}
+  .library-size-row {display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+  .library-size-field {flex:1 1 270px;min-width:0}
+  .library-controls .library-map {max-width:90px;max-height:80px;margin:auto}
+  /* The portrait map can be narrower than its caption. Give the caption its own column. */
+  .library-map-slot {display:grid;place-items:center;min-width:94px;flex:none;margin-inline:auto}
+  .library-controls .library-map.new-page {margin-bottom:20px}
+  .library-map-new {left:50%;transform:translateX(-50%)}
+  .library-map > i {background:var(--p-edge)}
+  .library-sizes {--even-text:max(14px,calc(14px * var(--font-scale)));--even-pad:14px}
+  .library-sizes button {min-height:58px;padding:5px 6px;overflow-wrap:anywhere}
+  .library-sizes .active :is(small,svg) {color:inherit}
+  .library-sizes small {white-space:nowrap}
+  .library-foot {padding:12px 0 16px;border-color:var(--p-edge)}
+  .library-add-button {flex:1;min-width:0;white-space:normal;min-height:56px;line-height:1.2}
+  .library-side-empty {background:var(--p-well);color:var(--p-dim);border:0}
+  @media(max-height:760px) {
+    .library-side .library-main {gap:12px}
+    .library-detail {gap:8px}
+    .library-side .library-look .library-preview-box {height:clamp(170px,26dvh,200px)}
+  }
+  @media(max-width:1050px),(max-height:650px){
+    --tile-w:162px;--tile-h:100px;
+    .library-layout {gap:16px}
+    .library-browse {gap:6px}
+    .library-entries {gap:8px}
+    .library-full .secondary-button {padding-block:4px}
+    .library-foot {padding-block:8px}
+    .library-detail {gap:8px}
+    .library-side .library-look .library-preview-box {height:170px}
+    .library-page .library-look .library-preview-box {min-height:100px}
+    .library-search input {min-height:44px}
+  }
+  @media(max-width:510px) {
+    --tile-w:138px;--tile-h:100px;
+    .library-full p {flex-basis:160px}
+    .library-filters {gap:8px}
+    .library-option-text {padding:0 2px}
+  }
+}
+
+/* Use the widget's real height. The standalone mixer dialog otherwise forces its 54vh channels onto half-sized cards. */
+:root[data-ultra] .app .dialog .library-stage {
+  .mix-strips {flex:1 1 auto;height:auto;min-height:0}
+  .mix-strip .mix-mute {min-height:0}
+  .oled-content .oled-hint {white-space:normal;overflow-wrap:anywhere;line-height:1.28}
+}
+
+.library-dialog .library-touch-note {color:var(--u-dim);margin:0;line-height:1.35;font-size:14px;max-width:48ch}
+
+
+/* Free sizing is visible next to the presets, including before the first selection. */
+:root[data-ultra] .app .dialog.library-dialog.catalog2 {
+  .library-custom-size {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(158px,100%),1fr));gap:6px 12px}
+  .library-custom-size > strong {grid-column:1/-1;font-size:15px;font-weight:600}
+  .library-custom-size .field {gap:4px;min-width:0}
+  .library-custom-size .stepper {width:100%;min-width:0;justify-content:space-between}
+  .library-custom-size .stepper button {min-width:44px;min-height:44px}
+  .library-custom-size output {min-width:2ch;text-align:center;font-variant-numeric:tabular-nums}
+  .library-sizes > button strong {white-space:normal;line-height:1.15}
+  .library-foot:has(.secondary-button) .library-add-button {padding:6px;overflow-wrap:anywhere;font-size:15px}
+  .library-fit-here {white-space:normal;min-height:44px}
+}

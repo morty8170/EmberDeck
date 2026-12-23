@@ -3,7 +3,7 @@
 // night, missing times), the validation of the new fields and the mapping of older clocks. Pure functions, Node.
 import { describe, expect, it } from "vitest";
 import { clockDesignIds, clockOptions, designOf, faceOf, repairClockConfig, validClockFields, withDesign, withFace } from "./clockConfig";
-import { calendarWeek, dateText, offsetText, timeParts, utcOffsetMinutes, worldPlaces } from "./clockTime";
+import { calendarWeek, dateSteps, dateText, offsetText, timeParts, utcOffsetMinutes, worldPlaces } from "./clockTime";
 import { arcPoint, binaryColumns, matrixDigits, minutesOf, sevenSegments, sunFromWeather, sunState } from "./clockMath";
 import { englishGrid, germanGrid, litCells, minuteDots, sentence, wordsFor, type WordGrid, type WordKey } from "./wordClock";
 import { validFeatureConfig } from "../featureConfig";
@@ -146,7 +146,24 @@ describe("dates", () => {
     expect(dateText(day, { date: "long", weekday: true, week: true })).toBe(`Montag, 14. Dezember · KW ${calendarWeek(day)}`);
     expect(dateText(day, { date: "off", weekday: true, week: true })).toBe("");
     setLanguage("en");
-    expect(dateText(day, { date: "long", weekday: false, week: true })).toBe("14 December · Wk 51");
+    expect(dateText(day, { date: "long", weekday: false, week: true })).toBe("14 December · Week 51");
+    setLanguage("de");
+  });
+  it("offers the date step by step for a small card, in whole words and as the language writes it", () => {
+    const long = { date: "long", weekday: true, week: false } as const;
+    setLanguage("de");
+    expect(dateSteps(day, long)).toEqual([{ part: "least", lines: [["14. Dez."]] }, { part: "brief", lines: [["Mo., 14. Dez."], ["Mo", "14. Dez."]] }, { part: "whole", lines: [["Montag, 14. Dezember"], ["Montag", "14. Dezember"]] }]);
+    expect(dateSteps(day, { ...long, week: true })).toEqual([{ part: "least", lines: [["14. Dez."]] }, { part: "brief", lines: [["Mo., 14. Dez."], ["Mo", "14. Dez."]] },
+      { part: "week", lines: [["Mo., 14. Dez. · KW 51"], ["Mo., 14. Dez.", "KW 51"], ["Mo", "14. Dez. · KW 51"], ["Mo", "14. Dez.", "KW 51"]] },
+      { part: "whole", lines: [["Montag, 14. Dezember · KW 51"], ["Montag, 14. Dezember", "KW 51"], ["Montag", "14. Dezember · KW 51"], ["Montag", "14. Dezember", "KW 51"]] }]);
+    expect(dateSteps(day, { ...long, weekday: false })).toEqual([{ part: "least", lines: [["14. Dez."]] }, { part: "whole", lines: [["14. Dezember"]] }]);
+    expect(dateSteps(day, { ...long, date: "short" })).toEqual([{ part: "least", lines: [["14.12."]] }, { part: "brief", lines: [["Mo., 14.12."], ["Mo", "14.12."]] }]);
+    expect(dateSteps(day, { ...long, date: "off" })).toEqual([]);
+    setLanguage("en");
+    // The last step is the date line itself, the first one the day and the month alone.
+    const english = dateSteps(day, long);
+    expect(english.at(-1)!.lines).toEqual([[dateText(day, long)], ["Monday", "14 December"]]);
+    expect(english[0].lines).toEqual([["14 Dec"]]);
     setLanguage("de");
   });
 });

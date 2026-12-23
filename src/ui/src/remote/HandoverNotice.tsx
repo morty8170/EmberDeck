@@ -5,13 +5,15 @@
 // home screen shortcut shares this page's storage; on iPhone and iPad a home-screen app keeps its own, so while that
 // note shows the address carries a fresh one-time handover (renewed before it expires) for the app to sign in with when
 // it is opened within the minute. The Android app never shows any of this: it keeps one key and switches by itself.
-// Same row as AppUpdateNotice (appNotice.css): it measures itself for --app-notice-h, dismissable for this page load.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+// Same row as AppUpdateNotice (appNotice.css, noticeRow.ts), dismissable for this page load. The strip holds one note:
+// `fallback` shows only while there is nothing to say here (AndroidAppNote).
+import { useEffect, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { t } from "../i18n";
 import { appBridge } from "./appBridge";
 import type { DeviceInfo } from "./device";
 import { offersHandover } from "./handover";
+import { useNoticeRow } from "./noticeRow";
 import type { RemoteLink } from "./remoteLink";
 import { onVpnRoute } from "./route";
 import { useLinkState } from "./useLink";
@@ -26,23 +28,7 @@ let dismissed = false;
 /** Test hook: a new page load. */
 export const forgetHandoverDismissal = () => { dismissed = false; };
 
-/** The row's height for the strip (as AppUpdateNotice). */
-function useRowHeight(shown: boolean) {
-  const row = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const element = row.current;
-    if (!shown || !element) return;
-    const root = document.documentElement;
-    const measure = () => root.style.setProperty("--app-notice-h", `${Math.ceil(element.getBoundingClientRect().height) + 2}px`);
-    measure();
-    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
-    observer?.observe(element);
-    return () => { observer?.disconnect(); root.style.removeProperty("--app-notice-h"); };
-  }, [shown]);
-  return row;
-}
-
-export function HandoverNotice({ link, device }: { link: RemoteLink; device: DeviceInfo }) {
+export function HandoverNotice({ link, device, fallback = null }: { link: RemoteLink; device: DeviceInfo; fallback?: ReactNode }) {
   const state = useLinkState();
   const [, again] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -54,7 +40,7 @@ export function HandoverNotice({ link, device }: { link: RemoteLink; device: Dev
   // After the handover, on the VPN address in a browser tab: the home screen.
   const home = !dismissed && open && !inApp && onVpn && !!state?.handedOver && !device.standalone && device.platform !== "other";
   const ios = device.platform === "iphone" || device.platform === "ipad";
-  const row = useRowHeight(offer || home);
+  const row = useNoticeRow(offer || home);
 
   // iPhone and iPad: a fresh one-time handover in the address while the note shows, for the home-screen app's own storage.
   useEffect(() => {
@@ -73,7 +59,7 @@ export function HandoverNotice({ link, device }: { link: RemoteLink; device: Dev
     return () => { live = false; window.clearInterval(timer); clean(); };
   }, [home, ios, link]);
 
-  if (!offer && !home) return null;
+  if (!offer && !home) return dismissed || !open ? null : fallback;
   const close = <button type="button" aria-label={t("Hinweis schließen")} onClick={() => { dismissed = true; again((n) => n + 1); }}><X size={16} aria-hidden="true" /></button>;
   if (home) return <div ref={row} className="remote-app-notice" data-place="strip" role="status">
     <p>{ios ? t("Unterwegs bereit. Für ein Symbol: in Safari „Teilen“ → „Zum Home-Bildschirm“ und es innerhalb einer Minute öffnen.")

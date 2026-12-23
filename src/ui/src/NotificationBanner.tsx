@@ -82,17 +82,18 @@ export function deleteWithUndo(remove: () => void, toast: (text: string, action?
   let timer = 0;
   const action: ToastAction = { label: t("Rückgängig"), run: () => window.clearTimeout(timer) };
   timer = window.setTimeout(remove, toastDuration(action));
-  toast(t("Mitteilung gelöscht."), action);
+  toast(t("Meldung gelöscht."), action);
 }
 
 type Phase = "enter" | "shown" | "up" | "right";
 /**
  * Banner in the style of a phone notification: drops in from the top, swipe up or the X hides it
  * (it stays in the notification list), swipe right deletes it, tap opens the list. It stays while the mouse is
- * over it or it has the keyboard focus.
+ * over it or it has the keyboard focus. `over`: its occasion has passed (an answered question, no longer in the list): it
+ * leaves by itself, once no finger holds it.
  */
-export function NotificationBanner({ item, seconds, onHide, onDelete, onOpen }: {
-  item: Notification; seconds: number; onHide: () => void; onDelete: () => void; onOpen: () => void;
+export function NotificationBanner({ item, seconds, over = false, onHide, onDelete, onOpen }: {
+  item: Notification; seconds: number; over?: boolean; onHide: () => void; onDelete: () => void; onOpen: () => void;
 }) {
   const [phase, setPhase] = useState<Phase>("enter");
   const [hovered, setHovered] = useState(false);
@@ -116,6 +117,10 @@ export function NotificationBanner({ item, seconds, onHide, onDelete, onOpen }: 
     // leave is stable for the lifetime of this banner instance.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [swipe.dragging, phase, seconds, hovered, focused]);
+  useEffect(() => {
+    if (over && phase === "shown" && !swipe.dragging) leave("up");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [over, phase, swipe.dragging]);
   // Rubber band against the direction that does nothing (down, left).
   const x = swipe.offset.x < 0 ? swipe.offset.x * 0.2 : swipe.offset.x;
   const y = swipe.offset.y > 0 ? Math.sqrt(swipe.offset.y) * 3 : swipe.offset.y;
@@ -152,8 +157,9 @@ export function NotificationBanner({ item, seconds, onHide, onDelete, onOpen }: 
   );
 }
 
-/** List row that can be swiped right to delete; the explicit delete button stays for keyboard use. */
-export function SwipeToDelete({ label, onDelete, children }: { label: string; onDelete: () => void; children: ReactNode }) {
+/** List row that can be swiped right to delete; the explicit delete button stays for keyboard use. `className`: more
+ * classes of the row (calmRows.ts). */
+export function SwipeToDelete({ label, onDelete, className = "", children }: { label: string; onDelete: () => void; className?: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [removing, setRemoving] = useState(false);
   const swipe = useSwipe((dx, _dy, vx, _vy, axis) => {
@@ -167,7 +173,7 @@ export function SwipeToDelete({ label, onDelete, children }: { label: string; on
   });
   const x = removing ? (ref.current?.offsetWidth ?? 400) * 1.1 : Math.max(0, swipe.axis === "x" ? swipe.offset.x : 0);
   return (
-    <div className={`swipe-row ${removing ? "removing" : ""} ${swipe.dragging ? "dragging" : ""}`} ref={ref}>
+    <div className={`swipe-row ${className} ${removing ? "removing" : ""} ${swipe.dragging ? "dragging" : ""}`} ref={ref}>
       <div className="swipe-delete-bg" aria-hidden="true" style={{ opacity: Math.min(1, x / 90) }}><Trash2 size={22} /><span>{t("Löschen")}</span></div>
       <div className="swipe-content" aria-label={label} style={{ transform: `translate3d(${x}px,0,0)` }} {...swipe.handlers}>
         {children}

@@ -1,0 +1,126 @@
+/* The look of the layout editor. Loaded with its tools (CardTools.tsx), so a phone never loads these rules. */
+
+/* Every widget shows that it can be taken: a dashed line around all that belongs to it, and a round grip on its corner. The
+   line lies in the gap beside the card, so nothing of the card is hidden. */
+.app .grid-stack.editing {
+  --edit-line: min(3px, calc(var(--card-gap, 12px) / 4));
+  /* The middle of the grip lies on the line's round corner, and never further out than the page has room. */
+  --grip-at: max(-3px, calc(var(--card-gap, 12px) / 2 - var(--edit-line) + (var(--card-radius, 22px) + var(--edit-line)) * .293 - 13px));
+}
+.app .grid-stack.editing > .grid-stack-item > .widget {
+  outline: 1.5px dashed color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: var(--edit-line); transition: outline-color 160ms ease;
+}
+.app .grid-stack.editing > .grid-stack-item > .ui-resizable-se::before {
+  content: ""; position: absolute; box-sizing: border-box; right: var(--grip-at); bottom: var(--grip-at); width: 26px; height: 26px;
+  border: 2px solid var(--accent); border-radius: 50%; background: var(--u-base); box-shadow: 0 2px 8px #0007;
+}
+.app .grid-stack.editing > .grid-stack-item > .ui-resizable-se::after {
+  content: ""; position: absolute; right: calc(var(--grip-at) + 6px); bottom: calc(var(--grip-at) + 6px); width: 14px; height: 14px; background: var(--accent);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 13v6h-6M5 11V5h6M5 5l14 14'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+/* The chosen card: a whole line, a filled grip and its tools beside it (editToolsPlace.ts), over the other cards. */
+.app .grid-stack.editing > .grid-stack-item:has(> .widget-edit-tools) { z-index: 6; }
+.app .grid-stack.editing > .grid-stack-item:is(:has(> .widget-edit-tools), .ui-draggable-dragging, .ui-resizable-resizing) > .widget { outline: 2.5px solid var(--accent); }
+.app .grid-stack.editing > .grid-stack-item:has(> .widget-edit-tools) > .ui-resizable-se { &::before { background: var(--accent); } &::after { background: var(--accent-ink); } }
+.app .grid-stack.editing > .grid-stack-item:is(.ui-draggable-dragging, .ui-resizable-resizing) > .widget { box-shadow: 0 12px 30px #0004; }
+/* With a card in the hand the others step back, so where it lands stands out. */
+.app .grid-stack.editing:has(> .ui-draggable-dragging, > .ui-resizable-resizing) > .grid-stack-item:not(.ui-draggable-dragging, .ui-resizable-resizing) {
+  & > .widget { outline-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+  & > .ui-resizable-se { opacity: 0; }
+}
+@media (hover: hover) { .app .grid-stack.editing:not(:has(> .ui-draggable-dragging, > .ui-resizable-resizing)) > .grid-stack-item:hover > .widget { outline-color: var(--accent); } }
+
+/* What can be done here (EditHint.tsx): over the lowest cards, above the bar, for a moment. */
+.app .edit-hint {
+  position: absolute; z-index: 8; left: 50%; bottom: 14px; translate: -50% 0; box-sizing: border-box; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 20px;
+  width: max-content; max-width: calc(100% - 20px); padding: 12px 18px; border-radius: 18px; pointer-events: none;
+  border: 1.5px solid color-mix(in srgb, var(--accent) 60%, var(--u-base)); background: var(--u-base); color: var(--u-ink); box-shadow: 0 10px 34px #0008;
+  font-size: max(13px, calc(13.5px * var(--font-scale))); font-weight: 580; line-height: 1.3; transition: opacity 200ms ease;
+}
+.app .edit-hint[data-going] { opacity: 0; }
+.app .edit-hint > span { display: flex; align-items: center; gap: 9px; }
+.app .edit-hint svg { flex: none; color: var(--accent); }
+@media (max-width: 740px) { .app .edit-hint { flex-direction: column; align-items: flex-start; } }
+/* The tour's own card explains the editor. */
+.app:has(.tour) .edit-hint, body:has(.tour) .edit-hint { display: none; }
+
+/* The menu bar as the editor's bar (shell/Dock.tsx, dockFit.ts): what this is at the left, "Fertig" at the right, and a line in
+   the accent around it. The text sizes are the ones dockFit.ts measures with. */
+:root[data-ultra] .app .deck-dock.edit-bar { display: flex; align-items: stretch; outline: 1.5px solid color-mix(in srgb, var(--accent) 65%, transparent); outline-offset: -1.5px; }
+.app .edit-bar > .edit-title { flex: none; display: flex; align-items: center; gap: 11px; padding: 0 14px 0 8px; line-height: 1.25; }
+.app .edit-title > svg { box-sizing: border-box; flex: none; width: 38px; height: 38px; padding: 9px; border-radius: 13px; background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent); }
+.app .edit-title > span { display: flex; flex-direction: column; gap: 2px; }
+.app .edit-title strong { font-size: clamp(14px, calc(14px * var(--font-scale)), 25px); font-weight: 650; white-space: nowrap; }
+.app .edit-title .save-status { align-self: flex-start; color: var(--u-dim); }
+.app .edit-title .save-status.error { color: var(--danger); }
+.app .edit-bar > .touch-action { flex: 1 1 0; }
+:root[data-ultra] .app .deck-dock.edit-bar.names-below > .touch-action {
+  flex-direction: column; gap: 4px; padding: 5px 4px; font-size: max(12px, calc(12px * var(--font-scale))); font-weight: 600; line-height: 1.15;
+  & > svg { width: 21px; height: 21px; flex: none; }
+}
+:root[data-ultra] .app .deck-dock.edit-bar.names-main > .edit-minor { flex: 0 0 50px; & > span { display: none; } }
+/* Little room: the title on two lines without its symbol, then none; that saving failed is said at any size. */
+@media (max-width: 700px) {
+  .app .edit-bar > .edit-title { padding: 0 8px 0 10px; }
+  .app .edit-title > svg, .app .edit-title .save-status:not(.error), .app .edit-title:has(.error) strong { display: none; }
+  .app .edit-title :is(strong, .save-status) { width: min-content; white-space: normal; line-height: 1.15; }
+}
+@media (max-width: 440px) { .app .edit-bar > .edit-title:not(:has(.error)) { display: none; } }
+
+/* The tools of the chosen card. */
+.app .widget-edit-tools {
+  position: absolute; z-index: 6; touch-action: none; box-sizing: border-box; display: flex; align-items: center; gap: 2px;
+  width: max-content; max-width: 280px; height: 48px; padding: 0 1px 0 11px;
+  border: 2px solid var(--accent); border-radius: 15px;
+  background: color-mix(in srgb, var(--u-base) 94%, var(--accent)); color: var(--u-ink); box-shadow: 0 6px 18px #0005;
+}
+.app .widget-edit-tools .drag-grip { flex: none; color: var(--u-dim); }
+.app .widget-edit-tools .widget-edit-name {
+  min-width: 0; margin: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: calc(14px * var(--font-scale)); font-weight: 600;
+}
+.app .widget-edit-tools button.icon-button.small {
+  flex: none; width: 44px; min-width: 44px; height: 44px; min-height: 44px; margin: 0; padding: 0; border: 0; border-radius: 12px;
+  background: none; color: var(--u-ink); touch-action: manipulation;
+}
+.app .widget-edit-tools button.icon-button.small:hover { background: var(--u-well); }
+.app .widget-edit-tools button.icon-button.small:active { background: color-mix(in srgb, var(--accent) 25%, var(--u-base)); }
+.app .widget-edit-tools button.icon-button.small:focus-visible { outline-offset: -4px; }
+.app .widget-edit-tools button.icon-button.small.catalog-remove { color: var(--danger, #ff938d); }
+.app[data-scheme=light] .widget-edit-tools button.icon-button.small.catalog-remove { color: #b62032 /* keep-color */; }
+/* While the card moves or changes its size only the card is in view. The tools stay in the page: a drag can begin on them. */
+.grid-stack > :is(.ui-draggable-dragging, .ui-resizable-resizing) > .widget-edit-tools { opacity: 0; pointer-events: none; }
+
+/* A card in the hand (gridDrag.ts, DropMark.tsx): the frame where it lands, all of the place it gets. */
+.app .grid-stack.editing > .grid-stack-placeholder > .placeholder-content {
+  border: 2px dashed var(--accent) !important; background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+/* The card it changes places with, or in red what is not possible, with a word or the reason, over the card in the hand. */
+.app .grid-drop-mark {
+  --mark: var(--accent);
+  position: absolute; z-index: 10001; pointer-events: none;
+  left: calc(var(--x) * var(--gs-column-width)); top: calc(var(--y) * var(--gs-cell-height));
+  width: calc(var(--w) * var(--gs-column-width)); height: calc(var(--h) * var(--gs-cell-height));
+}
+.app .grid-drop-mark:not([data-kind=swap]) { --mark: #e5584f /* keep-color */; }
+.app .grid-drop-mark::before {
+  content: ""; position: absolute; box-sizing: border-box; border: 3px solid var(--mark); border-radius: var(--card-radius);
+  inset: var(--gs-item-margin-top) var(--gs-item-margin-right) var(--gs-item-margin-bottom) var(--gs-item-margin-left);
+  background: color-mix(in srgb, var(--mark) 10%, transparent);
+}
+.app .grid-drop-mark > .grid-drop-badge {
+  position: absolute; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: max-content; max-width: 340px; margin: 0; padding: 8px 14px;
+  border-radius: 14px; background: var(--accent); color: var(--accent-ink); box-shadow: 0 6px 18px #0005;
+  font-size: max(13px, calc(14px * var(--font-scale))); font-weight: 650; line-height: 1.3; text-align: center;
+}
+.app .grid-drop-badge > svg { flex: none; }
+.app .grid-drop-mark:not([data-kind=swap]) > .grid-drop-badge { background: #7a2a26 /* keep-color */; color: #fff4f2 /* keep-color */; }
+@media (forced-colors: active) {
+  .app .grid-drop-mark::before { border-color: Highlight; }
+  .app .grid-stack.editing > .grid-stack-item > .ui-resizable-se::after { background: CanvasText; forced-color-adjust: none; }
+}
+/* Glass is plain while cards move (material.css), and until they lie still. Its fill makes up for the light it dims else and
+   for the blur, so the dots stay out of the texts; the card in the hand covers the ones below it. */
+:root[data-ultra=glass] .app:has(.ui-draggable-dragging, .ui-resizable-resizing, .grid-stack[data-gliding]) { --pane-extra: calc(var(--pane-dense, 0) + .18); }
+:root[data-ultra=glass] .app:not([data-style=flat], .reduce-transparency) .grid-stack > .ui-draggable-dragging { --pane-fill: rgb(from var(--u-base) r g b / .94); }
+:root[data-ultra=glass] .app:not([data-style=flat]) .grid-stack[data-gliding] .glass-surface { backdrop-filter: none !important; }

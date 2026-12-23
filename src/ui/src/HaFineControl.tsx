@@ -9,7 +9,9 @@ import { Dialog } from "./dialogs";
 import { throttleLatest } from "./latestWins";
 import { fineControls, stepTemperature, type HaControl } from "./haControls";
 import type { HaFineAction } from "./commands";
+import { evenRow } from "./evenRow";
 import { locale, t } from "./i18n";
+import { withUnit } from "./numberFormat";
 
 /** Long press (550 ms) without blocking the normal tap; the tap after a long press is swallowed. */
 export function useHold(onHold: () => void) {
@@ -33,7 +35,7 @@ function Slider({ label, value, min, max, step = 1, unit, refused = 0, onChange 
   const [dragging, setDragging] = useState(false);
   useEffect(() => { if (!dragging) setDraft(value ?? null); }, [value, dragging, refused]);
   const shown = draft ?? min;
-  const text = draft === null ? t("unbekannt") : `${shown.toLocaleString(locale())} ${unit}`;
+  const text = draft === null ? t("unbekannt") : withUnit(shown.toLocaleString(locale()), unit);
   return <label className="ha-fine-row">
     <span className="ha-fine-label">{label}<small>{text}</small></span>
     <input className="touch-slider" type="range" min={min} max={max} step={step} value={shown} aria-label={label} aria-valuetext={text}
@@ -111,7 +113,7 @@ export function HaFineBody({ control, gate }: { control: HaControl; gate?: HaFin
               onClick={() => { const next = stepTemperature({ ...fine.temperature!, value: target }, 1); setTarget(next); void call("temperature", next); }}><Plus size={20} /></button>
           </div>
         </div>}
-        {fine.hvacModes && <div className="choice-chips" role="radiogroup" aria-label={t("Modus")}>
+        {fine.hvacModes && <div className="choice-chips even-row" role="radiogroup" aria-label={t("Modus")} style={evenRow(fine.hvacModes.map(hvacLabel))}>
           {fine.hvacModes.map((mode) => <button key={mode} role="radio" aria-checked={control.state === mode} className={control.state === mode ? "active" : ""}
             onClick={() => void call("hvacMode", mode)}>{hvacLabel(mode)}</button>)}
         </div>}

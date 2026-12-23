@@ -15,13 +15,16 @@
 //   dialog over the sheet (a confirmation opened from it) back closes that dialog first (Escape through the overlay
 //   stack) and the sheet keeps its entry. Never a history entry on the panel or in the device centre's preview (a frame
 //   of the panel).
+// - A field to type in stands in `foot`, below the part that scrolls: always in reach, and the last entry right above it.
+//   The sheet keeps to the room an on-screen keyboard leaves (window.visualViewport; the page itself keeps its height
+//   then), with a low head where that is little (a phone held sideways).
 // - Rendered into the page's root (.app) like Dialog, so it has the theme, the text size (--font-scale) and the safe
 //   area (--safe-*, remote.css) of the page. Its taps, touches and clicks never reach the card it belongs to (React
 //   passes a portal's events to its parents). Layer: --z-sheet, below the dialogs (base.css). Motion only without
 //   "reduce motion" (the system's and EmberDeck's own .reduce-motion). Solid surface, no glass (DESIGN_SYSTEM.md).
 //
 // API
-//   <WidgetSheet title subtitle? icon? headerExtra? returnFocus? className? onClose>{children}</WidgetSheet>
+//   <WidgetSheet title subtitle? icon? headerExtra? foot? returnFocus? className? onClose>{children}</WidgetSheet>
 //   sheetPlacement(width, height): "bottom" | "side"
 //   SHEET_BACK_EVENT
 //   useInSheet(): boolean   true inside a sheet's body – values dragged there go sideways (axis "x"), the body scrolls
@@ -37,7 +40,9 @@ import { createContext, useContext, useEffect, useId, useRef, useState, type Rea
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { t } from "../../i18n";
+import { isTextField } from "../../keyboardFocus";
 import { isTopOverlay, keepTabInside, registerOverlay, topOverlay } from "../../overlayStack";
+import { pageSize } from "../../pageSize";
 import { APP_BACK_EVENT } from "../../remote/appBack";
 import { viewportForm } from "../../remote/device";
 import { hostRole } from "../../transport";
@@ -53,7 +58,17 @@ export type SheetPlacement = "bottom" | "side";
 export const sheetPlacement = (width: number, height: number): SheetPlacement =>
   viewportForm(width, height) === "tablet" && width > height ? "side" : "bottom";
 
-const placementNow = () => sheetPlacement(window.innerWidth, window.innerHeight);
+const placementNow = () => { const { width, height } = pageSize(); return sheetPlacement(width, height); };
+
+/** What the on-screen keyboard covers of the page above and below, in CSS px: nothing while no text field has the focus or
+ * the page is enlarged with two fingers. */
+function covered(): { top: number; bottom: number } {
+  const view = window.visualViewport;
+  if (!view || Math.abs(view.scale - 1) > .02 || !isTextField(document.activeElement as HTMLElement | null)) return { top: 0, bottom: 0 };
+  return { top: Math.max(0, Math.round(view.offsetTop)), bottom: Math.max(0, Math.round(window.innerHeight - view.offsetTop - view.height)) };
+}
+/** Below this height (CSS px) the sheet's head gets low. */
+const LOW = 270;
 
 const InSheet = createContext(false);
 /** True inside a sheet's body. The sheet scrolls up and down, so a value dragged there goes sideways
@@ -69,6 +84,8 @@ export interface WidgetSheetProps {
   icon?: ReactNode;
   /** Controls in the head left of the close button (e.g. the call's small red "Verlassen"). */
   headerExtra?: ReactNode;
+  /** Below the part that scrolls (a field for a new entry). */
+  foot?: ReactNode;
   /** Where the focus goes when it closes; default: what had the focus when it opened. */
   returnFocus?: RefObject<HTMLElement | null>;
   className?: string;
@@ -80,8 +97,8 @@ let sheetCount = 0;
 /** Back steps (popstate) one open sheet already answered: with sheets over each other only one acts on it. */
 const answeredBacks = new WeakSet<Event>();
 
-export function WidgetSheet({ title, subtitle, icon, headerExtra, returnFocus, className = "", onClose, children }: WidgetSheetProps) {
-  const panel = useRef<HTMLElement>(null);
+export function WidgetSheet({ title, subtitle, icon, headerExtra, foot, returnFocus, className = "", onClose, children }: WidgetSheetProps) {
+  const panel = useRef<HTMLElement>(null), backdrop = useRef<HTMLDivElement>(null), below = useRef<HTMLDivElement>(null);
   const titleId = useId(), subtitleId = useId();
   const [placement, setPlacement] = useState<SheetPlacement>(placementNow);
   const opened = useRef(performance.now());
@@ -90,12 +107,15 @@ export function WidgetSheet({ title, subtitle, icon, headerExtra, returnFocus, c
   // What opened it, taken before the focus moves in (StrictMode runs the effect twice; the first value counts).
   const opener = useRef<HTMLElement | null>(null);
   if (opener.current === null && typeof document !== "undefined" && document.activeElement instanceof HTMLElement) opener.current = document.activeElement;
+  /** A field in it that took the focus as it opened: it keeps it (also after StrictMode's test run of the effects). */
+  const first = useRef<HTMLElement | null>(null);
 
   // Layer, focus, Escape and Tab (as Dialog), turning.
   useEffect(() => {
     const root = panel.current;
     const unregister = root ? registerOverlay(root) : () => undefined;
-    if (isTopOverlay(root)) root?.focus({ preventScroll: true });
+    if (root?.contains(document.activeElement)) first.current = document.activeElement as HTMLElement;
+    else if (isTopOverlay(root)) (first.current ?? root)?.focus({ preventScroll: true });
     const key = (event: KeyboardEvent) => {
       if (!root || !isTopOverlay(root)) return;
       if (event.key === "Escape") { event.stopImmediatePropagation(); close.current(); }
@@ -110,6 +130,35 @@ export function WidgetSheet({ title, subtitle, icon, headerExtra, returnFocus, c
       window.removeEventListener("resize", turned);
       window.removeEventListener("orientationchange", turned);
       unregister();
+    };
+  }, []);
+
+  // The room beside an on-screen keyboard: right on the element, it follows the keyboard's movement.
+  useEffect(() => {
+    const view = window.visualViewport, el = backdrop.current, page = document.documentElement.style;
+    if (!el) return;
+    const follow = () => {
+      const { top, bottom } = covered();
+      el.style.setProperty("--covered-top", `${top}px`);
+      el.style.setProperty("--covered-bottom", `${bottom}px`);
+      // Messages stand above both (sheet.css).
+      page.setProperty("--sheet-covers", `${bottom + (below.current?.offsetHeight ?? 0)}px`);
+      el.toggleAttribute("data-covered", top + bottom > 0);
+      el.toggleAttribute("data-low", window.innerHeight - top - bottom < LOW);
+    };
+    follow();
+    view?.addEventListener("resize", follow);
+    view?.addEventListener("scroll", follow);
+    window.addEventListener("resize", follow);
+    el.addEventListener("focusin", follow);
+    el.addEventListener("focusout", follow);
+    return () => {
+      page.removeProperty("--sheet-covers");
+      view?.removeEventListener("resize", follow);
+      view?.removeEventListener("scroll", follow);
+      window.removeEventListener("resize", follow);
+      el.removeEventListener("focusin", follow);
+      el.removeEventListener("focusout", follow);
     };
   }, []);
 
@@ -165,7 +214,7 @@ export function WidgetSheet({ title, subtitle, icon, headerExtra, returnFocus, c
   const host = typeof document === "undefined" ? null : document.querySelector(".app") ?? document.body;
   if (!host) return null;
   return createPortal(
-    <div className="widget-sheet-backdrop" data-placement={placement}
+    <div ref={backdrop} className="widget-sheet-backdrop" data-placement={placement}
       onClick={(event) => {
         event.stopPropagation();
         if (event.target === event.currentTarget && performance.now() - opened.current > OPEN_GUARD_MS) close.current();
@@ -183,6 +232,7 @@ export function WidgetSheet({ title, subtitle, icon, headerExtra, returnFocus, c
           <button type="button" className="widget-sheet-close" aria-label={t("Schließen")} onClick={() => close.current()}><X size={20} aria-hidden="true" /></button>
         </header>
         <div className="widget-sheet-body"><InSheet.Provider value={true}>{children}</InSheet.Provider></div>
+        {foot && <div ref={below} className="widget-sheet-foot"><InSheet.Provider value={true}>{foot}</InSheet.Provider></div>}
       </section>
     </div>,
     host,

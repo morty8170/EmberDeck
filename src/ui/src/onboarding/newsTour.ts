@@ -1,9 +1,9 @@
 // Optional tour of what is new after an update. Only versions that add something to find or change a menu have one;
 // a version with fixes alone has none, and then the "Neu in EmberDeck" card offers no tour. Several skipped versions
 // are shown together, oldest first. The tour is offered on that card and can be repeated in Hilfe & Info.
-import type { TourChapter, TourStep } from "./tourChapters";
+import { stageDevice, type TourChapter, type TourStep } from "./tourChapters";
 import { localize, msg, t } from "../i18n";
-import type { Onboarding } from "../types";
+import type { Onboarding, Profile, Usage } from "../types";
 
 /** The closing step several versions end with: one object, so an update across them shows it once, at the end. */
 const later: TourStep = { enter: "settings-help", target: '[data-tour="settings-tab-help"]', title: msg("Später noch einmal"), text: msg("Diese Neuheiten-Tour startest du jederzeit wieder unter Hilfe & Info.") };
@@ -18,7 +18,7 @@ export const tours: Record<string, TourStep[]> = {
   "0.24.0": [
     { enter: "settings-integrations", target: ".online-services", title: msg("Verbunden auf einen Blick"), text: msg("Eingerichtete Dienste zeigen jetzt „Verbunden“ mit grünem Haken. Einen Schlüssel ersetzt oder entfernst du mit einem Tipp, statt in ein leeres Feld zu tippen; Home Assistant und die Discord-Anwendung genauso.") },
     { enter: "start", target: '[data-widget-kind="media"]', title: msg("Spotify auf der Karte"), text: msg("Mit verbundenem Spotify hat das Medien-Widget ein Herz und die Spotify-Bibliothek, wo Platz ist; große Karten zeigen die nächsten drei Titel.") },
-    { enter: "mode-discord", target: ".discord-text-card", title: msg("Discord-Textkanäle"), text: msg("In der Discord-Ansicht schaltest du das Mitlesen von Textkanälen direkt ein. Lädt eine Liste nicht, versucht EmberDeck es von selbst noch einmal.") },
+    { enter: "mode-discord", target: ".discord-page-actions", title: msg("Discord-Textkanäle"), text: msg("Textkanäle liest du im Fenster „Server & Kanäle“ der Discord-Ansicht mit. Einschalten kannst du sie unter Einstellungen → Integrationen.") },
     { enter: "start", title: msg("Ruhiger und sparsamer"), text: msg("Hintergrund-Animationen laufen mit ruhiger Bildrate und Album-Cover werden nur einmal übertragen statt mit jeder Positionsänderung. EmberDeck braucht dadurch deutlich weniger Rechenleistung.") },
     later,
   ],
@@ -26,39 +26,39 @@ export const tours: Record<string, TourStep[]> = {
     { enter: "start", target: '[data-widget-kind="sensors"]', title: msg("Modellnamen"), text: msg("Das Hardware-Widget zeigt jetzt, welcher Prozessor, welche Grafikkarte und welcher Arbeitsspeicher es sind. Kleine Karten kürzen den Namen; abschalten kannst du das in den Widget-Einstellungen.") },
     { enter: "settings-themes", target: '[data-tour="settings-tab-themes"]', title: msg("Theme „Schlicht“"), text: msg("Neu unter den Themes: flach und dunkel, mit feinem Rand und einem orangen Akzent, ohne Glas und Effekte.") },
     { enter: "settings", target: '[data-tour="settings-tab-appearance"]', title: msg("Audio-Insel abschaltbar"), text: msg("Nutzt du schon eine eigene Insel, schaltest du die Audio-Insel unter Darstellung aus.") },
-    { enter: "settings", target: '[data-tour="settings-tab-automation"]', title: msg("Standby mit OLED-Schutz"), text: msg("Unter Automatische Modi → Standby kann EmberDeck nach der Inaktivität auch den OLED-Schutz einschalten, aber nie, während Musik, ein Video oder ein Spiel läuft.") },
+    { enter: "settings-automation", target: '[data-tour="settings-tab-automation"]', title: msg("Standby mit OLED-Schutz"), text: msg("Unter Automatische Modi → Standby kann EmberDeck nach der Inaktivität auch den OLED-Schutz einschalten, aber nie, während Musik, ein Video oder ein Spiel läuft.") },
     later,
   ],
   // Where 0.26 put new and moved things. Every step highlights a real control (the targets carry data-tour);
   // "EmberDeck vollständig entfernen" exists only in copies installed by Setup; elsewhere that step's card is centred.
   "0.26.0": [
-    { enter: "settings", target: '[data-tour="settings-groups"]', title: msg("Einstellungen in fünf Gruppen"), text: msg("Aussehen, Dashboard, System, Verbindungen sowie Hilfe & Sicherheit. Darüber stehen die Schnellaktionen; „EmberDeck beenden“ fragt jetzt vorher nach.") },
-    { target: '[data-tour="settings-search"]', title: msg("Suche in der Titelleiste"), text: msg("Die Lupe durchsucht alle Einstellungen, etwa nach „Helligkeit“ oder „Update“, und springt direkt an die Stelle.") },
+    { enter: "settings", target: '[data-tour="settings-groups"]', title: msg("Einstellungen in fünf Gruppen"), text: msg("Aussehen, Dashboard, System, Verbindungen sowie Hilfe & Sicherheit. Dazu kommen die Schnellaktionen; „EmberDeck beenden“ fragt jetzt vorher nach.") },
+    { target: '[data-tour="settings-search"]', title: msg("Einstellungen suchen"), text: msg("Die Lupe durchsucht alle Einstellungen, etwa nach „Helligkeit“ oder „Update“, und springt direkt an die Stelle.") },
     { enter: "settings-automation", target: '[data-tour="mode-triggers"]', title: msg("Eigene Auslöser"), text: msg("Unter Automatische Modi schaltet jede Ansicht auch bei Programmen deiner Wahl im Vordergrund oder täglich zu festen Uhrzeiten um, auch über Mitternacht.") },
     { enter: "mixer", target: '[data-tour="audio-profiles"]', title: msg("Audioprofile im Mixer"), text: msg("Ausgabe, Mikrofon und Lautstärken speicherst du hier unter einem Namen. Anwenden per Tipp, mit einer Ansicht, als Knopf oder als Schritt eines Shortcuts.") },
     { enter: "settings-layouts", target: '[data-tour="profile-export"]', title: msg("Profil teilen ohne Persönliches"), text: msg("Beim Export unter Seiten & Profile lässt „Persönliches weglassen“ Wetterort, Pfade, Notizen und Geräte weg. Ausgeschaltet entsteht eine vollständige Sicherung nur für dich.") },
-    { enter: "settings", target: '[data-tour="settings-tab-ha"]', title: msg("Home Assistant per HTTPS (optional)"), text: msg("Mit eigenem Zertifikat verbindet sich EmberDeck erst, nachdem du dessen Fingerabdruck verglichen hast. Lichter, Lüfter, Rollläden und Thermostate steuerst du feiner; Tore und Schlösser bietet EmberDeck nie an.") },
+    { enter: "settings-ha", target: '[data-tour="settings-tab-ha"]', title: msg("Home Assistant per HTTPS (optional)"), text: msg("Mit eigenem Zertifikat verbindet sich EmberDeck erst, nachdem du dessen Fingerabdruck verglichen hast. Lichter, Lüfter, Rollläden und Thermostate steuerst du feiner; Tore und Schlösser bietet EmberDeck nie an.") },
     { enter: "settings-help", target: '[data-tour="uninstall"]', title: msg("EmberDeck vollständig entfernen"), text: msg("Bei einer installierten Kopie ganz unten in Hilfe & Info: Es nimmt zuerst zurück, was EmberDeck in Windows geändert hat, und löscht gewählte Daten erst, wenn EmberDeck wirklich entfernt ist.") },
     later,
   ],
   // 0.27: the new settings section "Problem melden" (side list on wide panels, a tile on the overview of small ones).
   "0.27.0": [
-    { enter: "settings", target: '[data-tour="settings-tab-report"]', title: msg("Problem melden"), text: msg("Etwas klappt nicht? Unter Einstellungen → Problem melden sucht EmberDeck bekannte Ursachen und erstellt einen Bericht ohne persönliche Daten, den du im Discord-Forum teilen kannst. Hochgeladen wird nichts.") },
+    { enter: "settings-report", target: '[data-tour="settings-tab-report"]', title: msg("Problem melden"), text: msg("Etwas klappt nicht? Unter Einstellungen → Problem melden sucht EmberDeck bekannte Ursachen und erstellt einen Bericht ohne persönliche Daten, den du im Discord-Forum teilen kannst. Hochgeladen wird nichts.") },
     later,
   ],
   // 0.28: phone and tablet (optional, off), the renamed area "Anzeige & Geräte" and the volume tile that sets the volume.
   // The setup itself is offered by the card "Neu: EmberDeck auf Handy oder Tablet" after this tour (remoteOffer.ts);
   // the tour only names it. The volume tile may not be on the first page: then its card is centred.
   "0.28.0": [
-    { enter: "settings", target: '[data-tour="settings-tab-remote"]', title: msg("Handy & Tablet (optional)"), text: msg("Neu: iPhone, iPad oder Android im selben WLAN zeigen dein Dashboard. Standardmäßig aus; hier schaltest du es ein und koppelst ein Gerät per QR-Code. Die Karte „Neu: EmberDeck auf Handy oder Tablet“ führt dich auf Wunsch durch die Einrichtung. Die WLAN-Verbindung ist unverschlüsselt.") },
-    { enter: "settings", target: '[data-tour="settings-tab-display"]', title: msg("Anzeige & Geräte"), text: msg("„Windows & Monitor“ heißt jetzt „Anzeige & Geräte“. Unter „EmberDeck zeigen auf“ wählst du zweiten Bildschirm, Handy & Tablet oder beides.") },
+    { enter: "settings-remote", target: '[data-tour="settings-tab-remote"]', title: msg("Handy & Tablet (optional)"), text: msg("Neu: iPhone, iPad oder Android zeigen dein Dashboard. Standardmäßig aus; hier schaltest du es ein. iPhone und iPad koppelst du per QR-Code im WLAN, Android zuerst per USB-Kabel. Die Karte „Neu: EmberDeck auf Handy oder Tablet“ führt dich auf Wunsch durch die Einrichtung. Die WLAN-Verbindung ist unverschlüsselt.") },
+    { enter: "settings-display", target: '[data-tour="settings-tab-display"]', title: msg("Anzeige & Geräte"), text: msg("„Windows & Monitor“ heißt jetzt „Anzeige & Geräte“. Unter „EmberDeck zeigen auf“ wählst du zweiten Bildschirm, Handy & Tablet oder beides.") },
     { enter: "start", target: ".volume-tile", title: msg("Lautstärke auf der Kachel"), text: msg("Die Lautstärke-Kachel stellt die Lautstärke jetzt selbst ein: Leiste antippen oder ziehen, auf breiten Kacheln auch − und +. Ihr Name öffnet weiter den Mixer.") },
     later,
   ],
   // 0.29: the phone connection's help "Es klappt nicht?" and the setup by device, both in the area Handy & Tablet. The
   // panel fixes of the never-published 0.28.1 change nothing visible, so they need no step.
   "0.29.0": [
-    { enter: "settings", target: '[data-tour="settings-tab-remote"]', title: msg("Handy & Tablet: Hilfe, wenn es nicht klappt"), text: msg("Kommt ein Handy oder Tablet nicht durch, hilft hier „Es klappt nicht?“: Du wählst, was das Gerät zeigt, EmberDeck prüft Netzwerk, Firewall, Adapter und Kabel und nennt den nächsten Schritt. Die Einrichtung fragt jetzt zuerst nach dem Gerät; ein Android-Gerät verbindet sich auch per USB-Kabel.") },
+    { enter: "settings-remote", target: '[data-tour="settings-tab-remote"]', title: msg("Handy & Tablet: Hilfe, wenn es nicht klappt"), text: msg("Kommt ein Handy oder Tablet nicht durch, hilft hier „Es klappt nicht?“: Du wählst, was das Gerät zeigt, EmberDeck prüft Netzwerk, Firewall, Adapter und Kabel und nennt den nächsten Schritt. Die Einrichtung fragt zuerst nach dem Gerät und zeigt dann den passenden Weg.") },
     later,
   ],
   // 0.30: three community wishes – the finer grid, min/max temperature and the media widget's visualizer. The widgets may
@@ -70,28 +70,41 @@ export const tours: Record<string, TourStep[]> = {
     later,
   ],
   // 0.31: the Android app (USB assistant in the settings area Handy & Tablet), everything allowed by default (a device's
-  // "Rechte" in the device centre) and the direct controls ("Bedienung" and "Audio-Insel" under the device's "Anzeige";
-  // the step highlights just those two choices, the whole section is taller than the side panel).
-  // "Rechte" and "Anzeige" exist only for a paired device; without one the centre's side panel is highlighted and the
-  // card says what is there once one is paired (`fallbackText`, like the chapter "Handy & Tablet" in tourChapters.ts).
+  // "Rechte") and the direct controls ("Bedienung" and, for tablets, "Audio-Insel" under "Aussehen" → "Mehr anzeigen").
+  // Both groups exist only for a paired device; without one the place of the settings is highlighted and the card says what
+  // is there once one is paired (`fallbackText`, like the chapter "Handy & Tablet" in tourChapters.ts).
   "0.31.0": [
-    { enter: "settings", target: '[data-tour="settings-tab-remote"]', title: msg("EmberDeck-App für Android"), text: msg("Unter Handy & Tablet → „Per USB (Android)“ richtet der USB-Assistent jetzt die EmberDeck-App ein: das Dashboard im Vollbild, ohne Browserleisten, gleich gekoppelt. Installiert und aktualisiert wird sie nur per USB-Kabel.") },
-    { enter: "devices", target: '[data-tour="device-rights"]', fallback: '[data-tour="device-settings"]', title: msg("Standardmäßig alles erlaubt"),
+    { enter: "settings-remote", target: '[data-tour="settings-tab-remote"]', title: msg("EmberDeck-App für Android"), text: msg("Unter Handy & Tablet → „Per USB (Android)“ richtet der USB-Assistent jetzt die EmberDeck-App ein: das Dashboard im Vollbild, ohne Browserleisten, gleich gekoppelt. Installiert und aktualisiert wird sie nur per USB-Kabel.") },
+    { enter: "devices-rights", target: '[data-tour="device-rights"]', fallback: '[data-tour="device-settings"]', also: stageDevice, title: msg("Standardmäßig alles erlaubt"),
       text: msg("Handys und Tablets dürfen jetzt standardmäßig alles, einmalig auch die schon gekoppelten. Hier unter „Rechte“ schaltest du für jedes Gerät ab, was es nicht braucht. Die WLAN-Verbindung ist unverschlüsselt."),
       fallbackText: msg("Handys und Tablets dürfen jetzt standardmäßig alles. Ist ein Gerät gekoppelt, schaltest du in dieser Spalte unter „Rechte“ ab, was es nicht braucht. Die WLAN-Verbindung ist unverschlüsselt.") },
-    { enter: "devices", target: '[data-tour="device-controls"]', fallback: '[data-tour="device-settings"]', title: msg("Der Inhalt ist der Knopf"),
-      text: msg("Auf dem Handy bedienst du eine Karte direkt: Cover antippen, auf einer Lampe ziehen, den Ring des Timers drehen; „+N“ öffnet ein Blatt mit dem Rest. Unter „Anzeige“ wählst du je Gerät die „Bedienung“ und ob es die Audio-Insel zeigt."),
-      fallbackText: msg("Auf dem Handy bedienst du eine Karte direkt: Cover antippen, auf einer Lampe ziehen, den Ring des Timers drehen; „+N“ öffnet ein Blatt mit dem Rest. Ist ein Gerät gekoppelt, wählst du in dieser Spalte unter „Anzeige“ seine „Bedienung“ und die Audio-Insel.") },
+    { enter: "devices-look", target: '[data-tour="device-controls"]', fallback: '[data-tour="device-settings"]', also: stageDevice, title: msg("Der Inhalt ist der Knopf"),
+      text: msg("Auf dem Handy bedienst du die Karten direkt. Tippe auf das Cover, ziehe auf einer Lampe oder drehe den Timerring. „+N“ zeigt weitere Einträge. Unter „Aussehen“ → „Mehr anzeigen“ wählst du die „Bedienung“. Auf Tablets kannst du dort auch die Audio-Insel einschalten."),
+      fallbackText: msg("Auf dem Handy bedienst du die Karten direkt. Tippe auf das Cover, ziehe auf einer Lampe oder drehe den Timerring. „+N“ zeigt weitere Einträge. Nach dem Koppeln findest du unter „Aussehen“ → „Mehr anzeigen“ die „Bedienung“ und bei Tablets auch die Audio-Insel.") },
     later,
   ],
   // 0.34: the widget library with its live preview (and the clock design chosen there), the hardware card's detail views
-  // with the speed test, and the optional way for paired devices on the road. and the Standby's template picker. Four steps leave room
-  // for one skipped tour on the card (maxNewsSteps). The hardware card may not be on the first page: then its card is centred.
+  // with the speed test, the Standby's template picker and the optional way for paired devices on the road. The hardware card may not be on the first page: then its card is centred.
   "0.34.0": [
     { enter: "edit", target: '[data-tour="add-widget"]', title: msg("Widget-Bibliothek mit Vorschau"), text: msg("Die Bibliothek zeigt jedes Widget vor dem Hinzufügen live mit deinen Daten, in drei Größen. Bei der Uhr wählst du gleich eines der 14 Designs.") },
-    { enter: "start", target: '[data-widget-kind="sensors"]', title: msg("Hardware-Details und Speedtest"), text: msg("Ein Tipp auf eine Zeile der Hardware-Karte öffnet die Details: die letzte Stunde, jeden Kern und die Programme mit der größten Last. In der Netzwerk-Ansicht misst „Speedtest starten“ deinen Anschluss gegen Cloudflare, nur auf deinen Tipp.") },
+    { enter: "start", target: '[data-widget-kind="sensors"]', title: msg("Hardware-Details und Speedtest"), text: msg("Ein Tipp auf eine Zeile der Hardware-Karte öffnet die Details: die letzte Stunde, Takt und Temperatur und die Programme mit der größten Last. In der Netzwerk-Ansicht misst „Speedtest starten“ deinen Anschluss, nur auf deinen Tipp.") },
     { enter: "settings-pages", target: '[data-tour="standby-templates"]', fallback: '[data-tour="settings-tab-pages"]', title: msg("Standby zum Gestalten"), text: msg("Unter Feste Seiten → Standby wählst du eine Vorlage mit Live-Vorschau: Klassisch, Nachttisch, Uhr + Wetter, Info-Wand, Minimal OLED oder Fotorahmen. „Anpassen“ öffnet sie im Layout-Editor.") },
-    { enter: "settings", target: '[data-tour="settings-tab-remote"]', title: msg("Unterwegs über Tailscale (optional)"), text: msg("Unter Handy & Tablet erreichen gekoppelte Geräte EmberDeck auch außerhalb deines WLANs, über dein eigenes Tailscale. Standardmäßig aus; Tailscale richtest du selbst ein. Bisher nur mit automatischen Tests geprüft.") },
+    { enter: "settings-remote", target: '[data-tour="settings-tab-remote"]', title: msg("Unterwegs über Tailscale (optional)"), text: msg("Unter Handy & Tablet erreichen gekoppelte Geräte EmberDeck auch außerhalb deines WLANs, über dein eigenes Tailscale. Standardmäßig aus; Tailscale richtest du selbst ein. Bisher nur mit automatischen Tests geprüft.") },
+    later,
+  ],
+  // 0.35: the designs Classic and Glass (asked for on the card before this tour), the settings' groups, cards that fit every
+  // size, the new "Handy & Tablet" (its shelf, and a device's settings in one place) and Android's way from the cable to the
+  // Wi-Fi. Every target is there with each usage that shows the step (forUsage). An empty Start page has no gear: then the
+  // editor's button stands in. Without a paired device its settings' place says so, and the card says what comes there.
+  "0.35.0": [
+    { enter: "settings-themes", target: '[data-tour="design-choice"]', title: msg("Classic oder Glass"), text: msg("Hier wechselst du das Design, wann du willst. Theme und Farben bleiben, wie du sie gewählt hast.") },
+    { enter: "settings", target: '[data-tour="settings-groups"]', title: msg("Einstellungen, klarer gegliedert"), text: msg("Erst die Gruppe, dann der Bereich. Öffnest du die Einstellungen innerhalb von fünf Minuten wieder, bist du an derselben Stelle.") },
+    { enter: "edit", target: '.grid-stack [data-tour="widget-config"]', fallback: '[data-tour="add-widget"]', title: msg("Karten anpassen und tauschen"), text: msg("Tippst du beim Bearbeiten eine Karte an, stellst du sie gleich daneben ein. Zieh eine auf die Mitte einer anderen, und beide tauschen den Platz. Am runden Griff änderst du die Größe.") },
+    { enter: "devices", target: '[data-tour="device-shelf"]', also: stageDevice, title: msg("Handy & Tablet, ganz neu"), text: msg("Zieh Widgets aus dem Regal auf dein Gerät oder tippe sie an. Hoch und quer passen von selbst, gespeichert wird sofort.") },
+    { enter: "devices-look", target: '.device-settings[data-tour="device-settings"]', fallback: '[data-tour="device-settings"]', also: stageDevice, devicesOnly: true, title: msg("Alles zum Gerät an einem Ort"),
+      text: msg("Aussehen, Standby, Rechte und Layout stellst du jetzt hier ein. Das Gerät daneben zeigt jede Änderung sofort."),
+      fallbackText: msg("Ist ein Gerät gekoppelt, stellst du hier Aussehen, Standby, Rechte und Layout ein. Daneben siehst du jede Änderung sofort.") },
+    { enter: "settings-remote", target: '[data-tour="settings-tab-remote"]', devicesOnly: true, title: msg("Android: einmal Kabel, dann WLAN"), text: msg("Hier koppelst du Geräte und öffnest „Handy & Tablet“ wieder. Android bekommt die App einmal per USB-Kabel und läuft danach auch über WLAN.") },
     later,
   ],
 };
@@ -179,6 +192,7 @@ export const tourTitles: Record<string, string> = {
   "0.30.0": msg("Raster, Min/Max und Visualizer"),
   "0.31.0": msg("Android-App"),
   "0.34.0": msg("Bibliothek, Hardware und unterwegs"),
+  "0.35.0": msg("Designs, Karten und Geräte"),
 };
 tourTitles["0.25.1"] = tourTitles["0.25.0"];
 tourTitles["0.26.1"] = tourTitles["0.26.0"];
@@ -237,6 +251,16 @@ export function newsOffer(o: Onboarding | undefined, current: string): NewsOffer
   return { chapter, offered: chapter ? keysOfGroups(chosen, current) : [], earlier };
 }
 
+// ---- Classic or Glass: asked once on that card -----------------------------------------------------------------------------
+/** The version that brought both interface designs. */
+export const designsSince = "0.35.0";
+/** The card of an update across `designsSince` asks for the design, unless one was chosen before. Closing it without a
+ * choice leaves the setting empty (shown as Classic) and moves `seenVersion` on, so it is asked only once; "Weiter" is
+ * remembered as well (`designAsked`). A new installation starts at a later `seenVersion` and chooses in the setup. */
+export const designQuestionDue = (settings: Pick<Profile["settings"], "interfaceDesign" | "onboarding">, current: string): boolean =>
+  !!current && settings.interfaceDesign === undefined && !settings.onboarding?.designAsked && compareVersions(current, designsSince) >= 0
+  && (!settings.onboarding?.seenVersion || compareVersions(settings.onboarding.seenVersion, designsSince) < 0);
+
 /** A tour of an earlier version that was not offered yet, for Hilfe & Info. */
 export interface EarlierTour { id: string; version: string; title: string; keys: string[]; chapter: TourChapter }
 /** The tours before `current`'s own that were not offered, newest first (at most `earlierToursShown`). Each is
@@ -254,6 +278,17 @@ export function earlierTours(o: Onboarding | undefined, current: string): Earlie
     entries.push({ id: first, version: minor(first), title: tourTitles[first] ? t(tourTitles[first]) : "", keys: group.keys, chapter: { ...chapter, id: `news-earlier-${first}`, name: t("Neu in {version}", { version: minor(first) }) } });
   }
   return entries.reverse().slice(0, earlierToursShown);
+}
+
+/** A step about the panel's dashboard, its editor, mixer or views. */
+const onDashboard = (step: TourStep) => step.enter === "start" ? !!step.target : step.enter === "edit" || step.enter === "mixer" || !!step.enter?.startsWith("mode-");
+/** What a tour shows with this usage: with "Handy & Tablet" alone the window is that area, so the steps about the dashboard
+ * are left out, and it ends with the area as it opens; without phones and tablets (or while the usage is unknown) those
+ * about a device's own settings are left out. */
+export function forUsage(chapter: TourChapter, usage: Usage | null | undefined): TourChapter {
+  if (usage === "devices") return { ...chapter, steps: chapter.steps.filter((step) => !onDashboard(step)), exit: "leave-devices" };
+  const steps = usage === "both" ? chapter.steps : chapter.steps.filter((step) => !step.devicesOnly);
+  return steps.length === chapter.steps.length ? chapter : { ...chapter, steps };
 }
 
 /** A chapter of the what's-new tour. Its progress is never saved: the onboarding state accepts only the regular

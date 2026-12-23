@@ -1,52 +1,41 @@
-// What the setup's phone and tablet steps share: the PC's "Handy & Tablet" status (read once, then kept current by the
-// host's "remote" event), which paired device the setup is about, and the profile the setup creates at the end with
-// that device's layout. Pure apart from the hook, so finishing the setup and its preview agree.
+// What the setup's phone and tablet steps share: telling the PC how EmberDeck is used, which paired device the setup is
+// about, and the profile the setup creates at the end with that device's layout. Pure apart from the commands, so finishing
+// the setup and its preview agree. (The PC's status: devices/useRemoteStatus.ts.)
 import "../locales/en-remote-pc";
-import { useCallback, useEffect, useState } from "react";
 import type { RemoteDeviceInfo, RemoteStatus } from "../commands";
-import { useDeckActions } from "../DeckContext";
+import type { DeckActions } from "../DeckContext";
 import { maxDeviceLayouts, newDeviceLayout } from "../deviceLayouts";
+import { isAppClient } from "../devices/appCodes";
+import { kindForm } from "../devices/pair/kinds";
+import { toFinePage } from "../gridUnit";
 import { t } from "../i18n";
 import { notCoarse } from "../layoutEdit";
-import { onRemoteStatus } from "../remote/remoteApi";
-import type { DeviceLayout, Onboarding, Profile, SetupDeviceKind } from "../types";
+import type { DeviceLayout, Onboarding, Profile, Usage } from "../types";
 import { applyPreset, presetById, presetPages, type Capability, type DashboardPreset } from "./presets";
 
-/** The PC's status while `active`: read once (quietly: a step shows a failure itself) and after every change. */
-export function useRemoteStatus(active: boolean): [RemoteStatus | null, (status: RemoteStatus) => void] {
-  const { run } = useDeckActions();
-  const [status, setStatus] = useState<RemoteStatus | null>(null);
-  // Only a status the PC really sent (a stand-in host may answer anything else).
-  const accept = useCallback((next: unknown) => { if (isStatus(next)) setStatus(next); }, []);
-  useEffect(() => {
-    if (!active) return;
-    let live = true;
-    const stop = onRemoteStatus((next) => { if (live) accept(next); });
-    void run("remote.status", {}, { quiet: true }).then((next) => { if (live && isStatus(next)) setStatus((known) => known ?? next); });
-    return () => { live = false; stop(); };
-  }, [active, run, accept]);
-  return [status, accept];
+/** Tells the PC how EmberDeck is used; for phones and tablets with remote access on, and an autostart without a panel then
+ *  waits hidden in the notification area. Only what the PC does not have yet is sent. False: it refused (a toast says why). */
+export async function applyUsage(run: DeckActions["run"], usage: Usage, status: RemoteStatus | null, take: (status: RemoteStatus) => unknown): Promise<boolean> {
+  let now = status;
+  if (now?.usage !== usage) {
+    now = await run("remote.usage", { usage }) ?? null;
+    if (!now) return false;
+    take(now);
+  }
+  if (usage === "panel" || (now.enabled && now.startHidden)) return true;
+  const on = await run("remote.configure", { enabled: true, startHidden: true });
+  if (on) take(on);
+  return !!on;
 }
-const isStatus = (value: unknown): value is RemoteStatus =>
-  !!value && typeof value === "object" && typeof (value as RemoteStatus).usage === "string" && Array.isArray((value as RemoteStatus).devices);
+
+/** An Android device with the app is paired with this PC already (also from before this run). */
+export const appPaired = (status: RemoteStatus | null) => status?.devices.find((d) => isAppClient(d.lastClient));
 
 /** The device the setup is about: only the one paired in this run. An older device never gets a layout or a guide from
  * the setup (it may follow another layout already); without a new device the preview shows a typical phone. */
 export function setupDevice(status: RemoteStatus | null, pairedId: string | null): RemoteDeviceInfo | null {
   if (!pairedId) return null;
   return status?.devices.find((d) => d.id === pairedId) ?? null;
-}
-
-export type DevicePlatform = "ios" | "android" | "other";
-/** iOS or Android: the kind chosen in the setup ("Welches Gerät?") first; without one, from the name the device gave
- * itself when pairing (the phone page proposes one from the browser); "other" when the name says neither, for instance
- * after renaming it. */
-export function devicePlatform(device: Pick<RemoteDeviceInfo, "name"> | null, kind?: SetupDeviceKind): DevicePlatform {
-  if (kind) return kind === "android" ? "android" : "ios";
-  const name = device?.name ?? "";
-  if (/\b(iphone|ipad|ipod|ios)\b/i.test(name)) return "ios";
-  if (/\b(android|pixel|galaxy|samsung|xiaomi|redmi|oneplus|huawei|honor|motorola|moto|nokia|oppo|vivo|xperia|fairphone)\b/i.test(name)) return "android";
-  return "other";
 }
 
 /** Templates for phone and tablet (onboarding/presets.ts), applied to the Start dashboard the device follows. */
@@ -67,27 +56,28 @@ export function withDeviceLayout(profile: Profile, device: Pick<RemoteDeviceInfo
 /** Id of the stand-in layout the preview shows while no device is paired (never saved). */
 export const previewLayoutId = "setup-preview";
 
-/** A template as a device layout of its own ("custom", the template's pages, the device's form or a phone), named after
- * the device, else after the template. Null when the profile already holds the most layouts (the preview then takes the
- * last place, it is never saved). */
+/** A template as a device layout of its own ("custom", the template's pages, the device's form), named after the device,
+ * else after the template. Null when the profile already holds the most layouts (the preview then takes the last place, it
+ * is never saved). */
 function templateLayout(profile: Profile, template: DashboardPreset, caps: Set<Capability>,
-  device: Pick<RemoteDeviceInfo, "name" | "form"> | null, preview: boolean): { profile: Profile; layoutId: string } | null {
+  device: Pick<RemoteDeviceInfo, "name" | "form">, preview: boolean): { profile: Profile; layoutId: string } | null {
   const layouts = profile.deviceLayouts ?? [];
   if (!preview && layouts.length >= maxDeviceLayouts) return null;
-  const pages = presetPages(template, caps);
-  const layout: DeviceLayout = { ...newDeviceLayout(device?.form ?? "phone", device?.name.trim().slice(0, 60) || template.name), mode: "custom", pages,
+  // Templates are made in 12 × 6 and doubled for the 24-column raster, as on the PC (applyPreset).
+  const fine = profile.settings.columns === 24, pages = presetPages(template, caps).map((page) => (fine ? toFinePage(page) : page));
+  const layout: DeviceLayout = { ...newDeviceLayout(device.form, device.name.trim().slice(0, 60) || template.name), mode: "custom", pages,
     // The PC's widgets of now are known; only widgets added later are offered as "Neu vom PC" (devices/customLayout.ts).
     seenPanelWidgets: profile.layouts.standard.flatMap((page) => page.widgets.map((w) => w.id)),
-    // Templates use half cells of the coarse raster: they get the fine one, as on the PC (applyPreset). Their pages are
-    // made in 12 × 6, so with the PC in 24 columns they keep 12 of their own (gridUnit.ts).
-    ...(notCoarse(pages).length || profile.settings.columns === 24 ? { columns: 12 as const } : {}), ...(preview ? { id: previewLayoutId } : {}) };
+    // Half cells of the 6-column raster: they get 12 columns, as on the PC.
+    ...(fine ? { columns: 24 as const } : notCoarse(pages).length ? { columns: 12 as const } : {}), ...(preview ? { id: previewLayoutId } : {}) };
   return { profile: { ...profile, deviceLayouts: [...layouts.slice(0, maxDeviceLayouts - 1), layout] }, layoutId: layout.id };
 }
 
 /**
  * The profile the setup leaves behind: the chosen dashboard on the Start view (a re-run applies it only when asked to;
  * a template for phone and tablet replaces the Start pages unless the re-run said otherwise) and, with a paired device,
- * that device's layout. `preview`: without a device, a stand-in automatic layout so the preview has something to show.
+ * that device's layout. `preview`: without a device, a stand-in automatic layout so the preview has something to show, of
+ * the form of the chosen kind.
  * The phone and tablet part alone (path "remote", from the update card) never touches the PC's Start pages: "Wie mein
  * PC-Dashboard" lets the device follow them, a template becomes a device layout of its own, given to the device paired
  * in this run, else left for the PC to offer when a device pairs.
@@ -96,8 +86,8 @@ export function setupResult(profile: Profile, preset: DashboardPreset, caps: Set
   device: Pick<RemoteDeviceInfo, "name" | "form" | "layoutId"> | null, preview = false): { profile: Profile; preset: DashboardPreset; layoutId: string | null } {
   const template = o.devicePreset ? presetById(o.devicePreset) : undefined;
   const chosen = template ?? preset;
-  const remoteOnly = o.path === "remote";
-  const own = remoteOnly && template ? templateLayout(profile, template, caps, device, preview) : null;
+  const remoteOnly = o.path === "remote", form = o.remoteDevice ? kindForm(o.remoteDevice) : "phone";
+  const own = remoteOnly && template ? templateLayout(profile, template, caps, device ?? { name: "", form }, preview) : null;
   if (own) return { profile: own.profile, preset: chosen, layoutId: device || preview ? own.layoutId : null };
   const apply = remoteOnly ? undefined : !o.rerun ? "replace" : template ? o.apply ?? "replace" : o.apply;
   let next = apply ? applyPreset(profile, chosen, caps, apply) : profile;
@@ -106,6 +96,6 @@ export function setupResult(profile: Profile, preset: DashboardPreset, caps: Set
     return { profile: placed.profile, preset: chosen, layoutId: placed.layoutId };
   }
   if (!preview) return { profile: next, preset: chosen, layoutId: null };
-  next = { ...next, deviceLayouts: [...(next.deviceLayouts ?? []).slice(0, maxDeviceLayouts - 1), { ...newDeviceLayout("phone", t("Vorschau")), id: previewLayoutId }] };
+  next = { ...next, deviceLayouts: [...(next.deviceLayouts ?? []).slice(0, maxDeviceLayouts - 1), { ...newDeviceLayout(form, t("Vorschau")), id: previewLayoutId }] };
   return { profile: next, preset: chosen, layoutId: previewLayoutId };
 }

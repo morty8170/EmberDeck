@@ -4,8 +4,8 @@
 // read a fake, so the WebView bridge is never reached. Profiles and versions are invented.
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Profile, Snapshot } from "./types";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import type { Notification, PendingRequest, Profile, Snapshot } from "./types";
 
 const deck = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
 vi.mock("./DeckContext", () => {
@@ -17,7 +17,7 @@ vi.mock("./DeckContext", () => {
     useHistory: () => ({ past: [], present: value().profile, future: [] }),
     useSaving: () => "",
     useDeckStatus: () => ({ ready: true, connected: true, version: value().version, app: null, loadError: "", initError: "" }),
-    useInbox: () => ({ requests: [], notifications: [] }),
+    useInbox: () => deck.value.inbox ?? { requests: [], notifications: [] },
     useToastState: () => ({ message: "", messageAction: null, toasts: [] }),
     useSnapshot: <T,>(selector: (snapshot: Snapshot) => T) => selector(value().snapshot),
     useSnapshotOf: () => value().snapshot,
@@ -103,6 +103,33 @@ describe("dock", () => {
   });
 });
 
+describe("the dots of the pages", () => {
+  // happy-dom lays nothing out: twelve dots of 44 px in a row with room for eight (a phone held upright).
+  it("keep the one of the page shown in sight, with every page and after the device is turned", async () => {
+    let room = 352, turned = () => undefined as void;
+    vi.stubGlobal("ResizeObserver", class { constructor(private readonly run: () => void) {} observe(el: Element) { if (el.matches(".page-dots")) turned = this.run; } unobserve() { /* never */ } disconnect() { /* nothing */ } });
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) { return this.matches(".page-dots button") ? 44 : 0; });
+    vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (this: HTMLElement) { return this.matches(".page-dots button") ? [...this.parentElement!.children].indexOf(this) * 44 : 0; });
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) { return this.matches(".page-dots") ? room : 0; });
+    onTestFinished(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+    (deck.value.profile as Profile).layouts.standard = Array.from({ length: 12 }, (_, i) => ({ id: `p${i}`, name: "Demo", widgets: [] }));
+    await render(<App />);
+    const row = document.querySelector<HTMLElement>(".page-dots")!;
+    const place = () => row.querySelector<HTMLElement>("[aria-current=page]")!.offsetLeft - row.scrollLeft;
+    const inSight = () => place() >= 0 && place() + 44 <= room;
+    for (const page of [11, 2, 9]) {
+      await click(`Seite ${page}: Demo`);
+      expect(inSight(), `page ${page}`).toBe(true);
+    }
+    // Held across, all of them fit and the row stands at its start; upright again it goes back to the page shown.
+    room = 760; row.scrollLeft = 0; turned();
+    room = 352; row.scrollLeft = 0;
+    expect(inSight()).toBe(false);
+    turned();
+    expect(inSight()).toBe(true);
+  });
+});
+
 describe("quit", () => {
   it("asks first; Abbrechen has the focus and Beenden counts only after 900 ms", async () => {
     await render(<App />);
@@ -127,7 +154,82 @@ describe("quit", () => {
     await later(900);
     await click("Abbrechen");
     expect(calls("window.close")).toBe(0);
-    expect([...document.querySelectorAll('[role="dialog"]')].map(dialogName)).toEqual(["Dein EmberDeck"]);
+    expect([...document.querySelectorAll('[role="dialog"]')].map(dialogName)).toEqual(["Themes"]);
+    expect(document.querySelector('[data-tour="settings-tab-themes"][aria-current="page"]')).not.toBeNull();
+  });
+});
+
+describe("what the host takes away by itself", () => {
+  const note = (id: string, read = false): Notification => ({ id, source: "Claude Code", title: "Claude wartet auf Freigabe", message: "C:\\Demo", priority: "high", time: new Date().toISOString(), read });
+  const request = (key: string): PendingRequest => ({ key, agent: "Claude Code", connectionId: "c", sessionId: `session-${key}`, project: "Demo", method: "PermissionRequest", payload: { tool_name: "Bash", tool_input: { command: "npm test" } }, choices: ["accept", "decline"], createdAt: new Date().toISOString(), stale: false });
+  const show = async (notifications: Notification[], requests: PendingRequest[] = []) => { deck.value = { ...deck.value, inbox: { notifications, requests } }; await render(<App />); };
+  const asking = () => document.querySelector(".approval-heading .mono")?.textContent;
+
+  it("closes the banner and the window of an answered question; the next question waits a moment", async () => {
+    await show([]);
+    await show([note("n1")], [request("a"), request("b")]);
+    await later(50);
+    expect(document.querySelector(".notification-banner")).not.toBeNull();
+    expect(asking()).toBe("Sitzung session-a");
+    await show([], [request("b")]);
+    expect(asking()).toBeUndefined();
+    expect(document.querySelector(".pending-float")?.textContent).toContain("Freigabe wartet");
+    await later(300);
+    expect(document.querySelector(".notification-banner")).toBeNull();
+    await later(300);
+    expect(asking()).toBe("Sitzung session-b");
+  });
+
+  it("is told when the list of notifications opens and closes", async () => {
+    await show([note("n1")]);
+    const reads = () => run.mock.calls.filter(([method]) => method === "notifications.read").map(([, args]) => args);
+    expect(reads()).toEqual([]);
+    await click("Meldungen");
+    expect(reads()).toEqual([undefined]);
+    await show([note("n1", true)]);
+    await click("Schließen");
+    expect(reads()).toEqual([undefined, { closed: true }]);
+  });
+});
+
+describe("the shortcuts dialog", () => {
+  const dialogs = () => [...document.querySelectorAll('[role="dialog"]')].map(dialogName);
+  const listed = () => document.querySelectorAll('[role="dialog"] .all-shortcuts .shortcut-button').length;
+  beforeEach(() => {
+    const profile = deck.value.profile as Profile;
+    profile.settings.dockItems = ["views", "shortcuts", "settings"];
+    profile.shortcuts = Array.from({ length: 9 }, (_, i) => ({ id: `s${i}`, label: `Demo ${i}`, type: "url", target: "https://example.com/" + i, group: i < 6 ? "Spiele" : "Arbeit" }));
+    profile.layouts.standard = [{ id: "p1", name: "Start", widgets: [{ id: "w1", kind: "shortcuts", x: 0, y: 0, w: 4, h: 3, config: { shortcutGroup: "Spiele" } }] }];
+  });
+  /** "Alle" of the card with the group "Spiele". */
+  const openGroup = async () => {
+    await click("Alle 6 Shortcuts der Gruppe Spiele zeigen");
+    expect([dialogs(), listed()]).toEqual([["Shortcuts: Spiele"], 6]);
+  };
+
+  it("shows every shortcut from the menu bar after a card's group was closed", async () => {
+    await render(<App />);
+    await openGroup();
+    await click("Schließen");
+    expect(dialogs()).toEqual([]);
+    await click("Shortcuts");
+    expect([dialogs(), listed()]).toEqual([["Alle Shortcuts"], 9]);
+    // And the card's group again, after the menu bar's dialog.
+    await click("Schließen");
+    await openGroup();
+  });
+
+  it("forgets the group without closing: the menu bar's own entry, and another dialog in between", async () => {
+    await render(<App />);
+    await openGroup();
+    await click("Shortcuts");
+    expect([dialogs(), listed()]).toEqual([["Alle Shortcuts"], 9]);
+    await click("Schließen");
+    await openGroup();
+    await click("Ansichten");
+    expect(dialogs()).toEqual(["Ansicht wählen"]);
+    await click("Shortcuts");
+    expect([dialogs(), listed()]).toEqual([["Alle Shortcuts"], 9]);
   });
 });
 

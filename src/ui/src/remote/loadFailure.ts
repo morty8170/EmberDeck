@@ -88,8 +88,8 @@ export function handleLoadFailure(env: LoadFailureEnv): "reloaded" | "notice" {
     markBoot("failed", env.root.ownerDocument);
     // Over the cable as boot.js says it (the same words): the cable and the PC's USB switch instead of the Wi-Fi.
     const detail = env.cable
-      ? (german ? "Hilft das nicht: Steckt das USB-Kabel noch? Ist „Per USB (Android)“ am PC an? Läuft EmberDeck am PC?"
-        : "If that does not help: is the USB cable still plugged in? Is “Per USB (Android)” on at the PC? Is EmberDeck running on the PC?")
+      ? (german ? "Hilft das nicht: Steckt das USB-Kabel noch? Ist „USB-Verbindung erlauben“ am PC an? Läuft EmberDeck am PC?"
+        : "If that does not help: is the USB cable still plugged in? Is “Allow the USB connection” on at the PC? Is EmberDeck running on the PC?")
       : (german ? "Hilft das nicht: Handy und PC im selben WLAN? Läuft EmberDeck am PC?" : "If that does not help: are the phone and the PC on the same Wi-Fi? Is EmberDeck running on the PC?");
     showStartNotice(env.root, {
       title: german ? "EmberDeck ließ sich nicht laden. Bitte die Seite neu laden." : "EmberDeck could not be loaded. Please reload the page.",

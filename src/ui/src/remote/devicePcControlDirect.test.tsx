@@ -14,12 +14,15 @@ import { defaultProfile } from "../profile";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { RemoteLinkContext } from "./useLink";
 import { emptySnapshot } from "../snapshotStore";
+import { planKind } from "../SystemWidgets";
 import { fakeDeck } from "../test/fakeDeck";
 import { allByRole, cleanup, click, getByRole, queryByRole, render, settle } from "../test/dom";
 import { asRole } from "../test/roles";
 import type { HostRole } from "../transport";
 import type { DeviceLayout, Snapshot, Widget, WidgetKind } from "../types";
 import { WidgetContent } from "../widgets";
+import { powerText } from "../PowerWidget";
+import { setLanguage } from "../i18n";
 import { clearRefused, RefusalTextContext, WidgetFrame } from "../widgetContext";
 
 const widget = (kind: WidgetKind, config: Widget["config"] = {}): Widget => ({ id: `w-${kind}`, kind, x: 0, y: 0, w: 4, h: 3, config });
@@ -116,6 +119,18 @@ describe("the brightness with the direct controls on a phone", () => {
     expect(getByRole("slider", "Helligkeit von Display 1").getAttribute("aria-valuenow")).toBe("20");
   });
 
+  it("says what it is set to in fewer letters where the tile is too narrow", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ font: "", measureText: (text: string) => ({ width: text.length * 6 }) } as unknown as RenderingContext);
+    answers["display.brightness"] = () => null;
+    const states: (string | null | undefined)[] = [];
+    for (const width of [150, 90]) {
+      await show(controls, { width });
+      states.push(document.querySelector(".direct-level small")?.textContent);
+      cleanup();
+    }
+    expect(states).toEqual(["Nicht einstellbar", "Fest"]);
+  });
+
   it("keeps the keys of a real slider and opens every monitor with a tap", async () => {
     await show(controls);
     const slider = getByRole("slider", "Helligkeit von Display 1");
@@ -150,8 +165,8 @@ describe("the brightness with the direct controls on a phone", () => {
 
   it("reads the brightness once per round while the \"+N\" sheet shows the same tile", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-    await show(widget("controls", { controlTiles: ["brightness", "dnd", "powerplan", "oled", "mic", "lock"] }), { width: 160, height: 140 });
-    await click(getByRole("button", "3 weitere anzeigen"));
+    await show(widget("controls", { controlTiles: ["brightness", "dnd", "powerplan", "oled", "mic", "lock"] }), { width: 110, height: 100 });
+    await click(getByRole("button", /weitere anzeigen/));
     fakeDeck.actions.run.mockClear();
     await act(async () => { vi.advanceTimersByTime(5000); });
     await settle();
@@ -257,7 +272,7 @@ describe("„Nicht stören“ and the OLED protection with the direct controls",
   });
 });
 
-describe("the power plan with the direct controls", () => {
+describe("the power plans' own card", () => {
   it("goes to the next plan with a tap, its name visible", async () => {
     await show(widget("powerplan"), { width: 110, height: 70 });
     expect(card().dataset.controlStyle).toBe("direct");
@@ -269,16 +284,21 @@ describe("the power plan with the direct controls", () => {
     expect(getByRole("button", "Energieplan: Leise. Zum nächsten wechseln").textContent).toContain("Leise");
   });
 
-  it("lists every plan on a long press and with its own button", async () => {
+  it("lists every plan on a long press", async () => {
     await show(widget("powerplan"), { width: 110, height: 70 });
-    await hold(document.querySelector(".direct-plan")!);
+    await hold(getByRole("button", /Zum nächsten wechseln/));
     expect(getByRole("dialog", "Energiesparplan")).toBeTruthy();
     expect(allByRole("radio").map((r) => r.textContent)).toEqual(["Ausbalanciert", "Leise", "Höchstleistung"]);
     await click(getByRole("radio", "Höchstleistung"));
     expect(sent("power.setPlan")).toEqual([{ widget: "w-powerplan", id: "p3" }]);
     expect(queryByRole("dialog")).toBeNull();
-    await click(getByRole("button", "Alle Energiepläne"));
+  });
+
+  it("opens the list with a tap when the device asks for the buttons of the PC", async () => {
+    await show(widget("powerplan"), { width: 110, height: 70, controlMode: "buttons" });
+    await click(getByRole("button", "Energieplan: Ausbalanciert. Alle Energiepläne zeigen"));
     expect(getByRole("dialog", "Energiesparplan")).toBeTruthy();
+    expect(sent("power.setPlan")).toEqual([]);
   });
 
   it("opens the list with a tap when the card has only one plan to choose (never a tap that does nothing)", async () => {
@@ -295,19 +315,71 @@ describe("the power plan with the direct controls", () => {
     expect(fakeDeck.actions.toast).toHaveBeenCalledWith(refusal("power.setPlan"));
   });
 
-  it("keeps the list on a tablet card with room", async () => {
-    await show(widget("powerplan"), { form: "tablet", width: 320, height: 200 });
-    expect(card().dataset.controlStyle).toBe("normal");
-    expect(allByRole("radio")).toHaveLength(3);
+  it("has a button for every plan wherever they fit, the active one marked, on phone and tablet", async () => {
+    for (const { form, width, height } of [{ form: "phone", width: 330, height: 100 }, { form: "phone", width: 104, height: 330 }, { form: "tablet", width: 320, height: 200 }] as const) {
+      await show(widget("powerplan"), { form, width, height });
+      expect(getByRole("radiogroup", "Energiesparplan")).toBeTruthy();
+      expect(allByRole("radio").map((r) => [r.getAttribute("title"), r.getAttribute("aria-checked"), !!r.querySelector(".plan-check")]))
+        .toEqual([["Ausbalanciert", "true", true], ["Leise", "false", false], ["Höchstleistung", "false", false]]);
+      await click(getByRole("radio", "Leise"));
+      expect(sent("power.setPlan")).toEqual([{ widget: "w-powerplan", id: "p2" }]);
+      expect(allByRole("radio").map((r) => r.getAttribute("aria-checked"))).toEqual(["false", "true", "false"]);
+      // The active one does nothing.
+      await click(getByRole("radio", "Leise"));
+      expect(sent("power.setPlan")).toHaveLength(1);
+      cleanup();
+    }
+  });
+
+  it("shows the plan asked for while the PC switches, and goes back when it cannot", async () => {
+    let answer: (state: unknown) => void = () => undefined;
+    answers["power.setPlan"] = () => new Promise((resolve) => { answer = resolve; });
+    await show(widget("powerplan"), { width: 330, height: 100 });
+    await click(getByRole("radio", "Leise"));
+    expect([getByRole("radio", "Leise").getAttribute("aria-checked"), getByRole("radio", "Leise").getAttribute("aria-busy")]).toEqual(["true", "true"]);
+    await click(getByRole("radio", /^Höchstleistung/));
+    expect(sent("power.setPlan")).toHaveLength(1);
+    await act(async () => { answer(null); });
+    expect(getByRole("radio", /^Ausbalanciert/).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("sends nothing without the right or from the preview", async () => {
+    await show(widget("powerplan"), { width: 330, height: 100, rights: { pcControl: false } });
+    await click(getByRole("radio", "Leise"));
+    expect(fakeDeck.actions.toast).toHaveBeenCalledWith(refusal("power.setPlan"));
+    expect(sent("power.setPlan")).toEqual([]);
+    cleanup();
+    await show(widget("powerplan"), { role: "preview", width: 330, height: 100 });
+    await click(getByRole("radio", "Leise"));
+    expect(sent("power.setPlan")).toEqual([]);
+  });
+
+  it("keeps the active plan in view when there are more plans than places", async () => {
+    const many = { active: "x9", plans: Array.from({ length: 9 }, (_, i) => ({ id: `x${i + 1}`, name: `Eigener Plan ${i + 1}`, builtIn: false })) };
+    await show(widget("powerplan"), { width: 160, height: 100, extra: { powerPlan: many } });
+    const shown = allByRole("radio");
+    expect(shown.length).toBeGreaterThan(1);
+    expect(shown.length).toBeLessThan(9);
+    expect(shown.filter((r) => r.getAttribute("aria-checked") === "true").map((r) => r.getAttribute("title"))).toEqual(["Eigener Plan 9"]);
+    await click(getByRole("button", /weitere anzeigen/));
+    expect(document.querySelectorAll('[role="dialog"] [role="radio"]')).toHaveLength(9);
+  });
+
+  it("knows Windows' own plans by their names, in German and English, and no plan of one's own", () => {
+    const kind = (name: string, builtIn = true) => planKind({ id: "p1", name, builtIn });
+    expect(["Ausbalanciert", "Energiesparmodus", "Höchstleistung", "Ultimative Leistung"].map((name) => kind(name))).toEqual(["balanced", "saver", "high", "ultimate"]);
+    expect(["Balanced", "Power saver", "High performance", "Ultimate Performance"].map((name) => kind(name))).toEqual(["balanced", "saver", "high", "ultimate"]);
+    expect([kind("Ausbalanciert", false), kind("Leise am Abend")]).toEqual([undefined, undefined]);
+    expect(planKind({ id: "A1841308-3541-4FAB-BC81-F71556F20B4A", name: "Écran", builtIn: true })).toBe("saver");
   });
 });
 
 describe("the PC actions with the direct controls", () => {
   it("show what fits, \"+N\" opens all of them, and restarting still asks first", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    await show(widget("power"), { width: 160, height: 140 });
+    await show(widget("power"), { width: 110, height: 100 });
     expect(card().dataset.controlStyle).toBe("direct");
-    // 2 × 2 places of 64 px: three tiles and "+3".
+    // 2 × 2 places of 55 × 50 px: three tiles and "+3".
     expect(document.querySelectorAll(".direct-tiles .deck-tile")).toHaveLength(3);
     await click(getByRole("button", "3 weitere anzeigen"));
     const sheet = getByRole("dialog", "PC-Aktionen");
@@ -329,14 +401,19 @@ describe("the PC actions with the direct controls", () => {
     await show(widget("power"), { width: 107, height: 44 });
     expect(document.querySelectorAll(".direct-tiles .deck-tile")).toHaveLength(1);
     expect(getByRole("button", "5 weitere anzeigen")).toBeTruthy();
-    // The flat card's body gives its padding to the tiles (the device's flat-card rule took 20 px of the 56).
-    const rules = cssRules(readFileSync(join(__dirname, "../widgets/pcControlDirect.css"), "utf8"));
-    const flat = rules.filter((r) => r.context.some((c) => /deck-widget \(max-height: 72px\)/.test(c)));
-    const body = flat.find((r) => r.selector.replace(/\s+/g, "").includes(".widget-body:has(>.direct-tiles)"));
+    // The card's body gives its padding to the tiles (the device's flat-card rule in remote.css took 20 px of the 56, with
+    // six classes and attributes: .app[data-role=device] … .grid-stack-item:not([data-widget-kind=clock]) .widget-body).
+    const body = cssRules(readFileSync(join(__dirname, "deviceTiles.css"), "utf8")).find((r) => r.selector.endsWith(":has(.even-tiles)"));
     expect(body?.declarations).toContainEqual({ prop: "padding", value: "0", important: false });
-    // It outweighs remote.css's flat-card padding (.app[data-role=device] … .grid-stack-item:not([data-widget-kind=clock]) .widget-body).
-    expect(body?.selector).toMatch(/^\.app\[data-role="device"\] \.grid-stack:not\(\.editing\) \.grid-stack-item\[data-widget-kind\] /);
-    expect(flat.find((r) => r.selector.endsWith(".direct-fit"))?.declarations).toContainEqual({ prop: "padding", value: "6px", important: false });
+    expect(body?.context).toEqual([]);
+    expect(body?.selector).toMatch(/^:root\[data-device\]\[data-ultra\] \.app\[data-role=device\] /);
+  });
+
+  it("have a shorter name only where it is shorter in the language shown", () => {
+    const names = () => (["sleep", "displayoff", "restart", "shutdown"] as const).map((action) => powerText(action).names);
+    expect(names()).toEqual([["Energiesparen", "Ruhe"], ["Bildschirme aus", "Anzeige aus", "Bild aus"], ["Neu starten", "Neustart"], ["Herunterfahren", "Ausschalten", "Aus"]]);
+    setLanguage("en");
+    try { expect(names()).toEqual([["Sleep"], ["Displays off", "Screen off", "Screen"], ["Restart"], ["Shut down", "Off"]]); } finally { setLanguage("de"); }
   });
 
   it("keep the group on a tablet card with room, and switch a too small tablet card (safety net)", async () => {
@@ -350,8 +427,14 @@ describe("the PC actions with the direct controls", () => {
 });
 
 describe("the PC controls card with the direct controls", () => {
+  it("uses a second finger-high row when all four switches fit without the sheet", async () => {
+    await show(widget("controls"), { width: 202, height: 132, controlMode: "direct" });
+    expect(document.querySelectorAll(".direct-tiles .deck-tile")).toHaveLength(4);
+    expect(queryByRole("button", /weitere anzeigen/)).toBeNull();
+  });
+
   it("puts the direct tiles in the card and the rest behind \"+N\"", async () => {
-    await show(widget("controls", { controlTiles: ["brightness", "dnd", "powerplan", "oled", "mic", "lock"] }), { width: 160, height: 140 });
+    await show(widget("controls", { controlTiles: ["brightness", "dnd", "powerplan", "oled", "mic", "lock"] }), { width: 150, height: 100 });
     expect(card().dataset.controlStyle).toBe("direct");
     expect(getByRole("slider", "Helligkeit von Display 1")).toBeTruthy();
     expect(getByRole("button", /Zum nächsten wechseln/)).toBeTruthy();
@@ -360,6 +443,17 @@ describe("the PC controls card with the direct controls", () => {
     // In the sheet a value goes sideways (the sheet scrolls up and down).
     expect(getByRole("slider", "Helligkeit von Display 1", sheet).getAttribute("aria-orientation")).toBe("horizontal");
     expect(sheet.querySelector(".power-lock")).not.toBeNull();
+  });
+
+  it("shows the power plan alike at every size; among the normal tiles a tap opens the list", async () => {
+    await show(widget("controls", { controlTiles: ["dnd", "powerplan"] }), { form: "tablet", width: 400, height: 240 });
+    expect(card().dataset.controlStyle).toBe("normal");
+    expect(queryByRole("button", "Alle Energiepläne")).toBeNull();
+    const plan = getByRole("button", "Energieplan: Ausbalanciert. Alle Energiepläne zeigen");
+    expect(plan.querySelector("strong")?.textContent).toBe("Ausbalanciert");
+    await click(plan);
+    await click(getByRole("radio", "Leise"));
+    expect(sent("power.setPlan")).toEqual([{ widget: "w-controls", id: "p2" }]);
   });
 
   it("keeps the normal tiles on a tablet card with room", async () => {

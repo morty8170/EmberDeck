@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cssRules, deadDeclarations } from "../test/cssRules";
 vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 import { newDeviceLayout } from "../deviceLayouts";
-import { HomeControlsWidget } from "../extraWidgets";
+import { controlStates, HomeControlsWidget } from "../extraWidgets";
 import type { HaControl } from "../haControls";
 import { defaultProfile, newWidget } from "../profile";
 import type { LinkState, RemoteLink } from "../remote/remoteLink";
@@ -35,16 +35,16 @@ const link = ({ tier = "control", haScripts = false }: { tier?: string; haScript
     tier, name: "Demo-Pixel", haScripts, lastConnected: null, everOpen: true, identify: null } as unknown as LinkState;
   return { transport: null as unknown as RemoteLink["transport"], get: () => state, subscribe: () => () => undefined, pair: () => undefined, forget: () => undefined };
 };
-const way = "Für dieses Gerät nicht freigegeben – am PC unter Geräte & Layouts → „Demo-Pixel“ → Rechte → Bedienen freigeben.";
+const way = "Für dieses Gerät nicht freigegeben – am PC unter Handy & Tablet → „Demo-Pixel“ → Einstellungen → Rechte → Bedienen freigeben.";
 const widget = (controls: HaControl[]): Widget => ({ ...newWidget("homecontrols"), config: { haEntities: controls.map((c) => c.id) } });
 
 /** The widget in a card of `width` × `height` px on a device with a layout of `form`. */
-async function home({ role, form = "phone", width = 320, height = 200, controls = demo, tier, haScripts, controlMode }:
-  { role: HostRole; form?: DeviceLayout["form"]; width?: number; height?: number; controls?: HaControl[]; tier?: string; haScripts?: boolean; controlMode?: DeviceLayout["controlMode"] }) {
+async function home({ role, form = "phone", width = 320, height = 200, controls = demo, tier, haScripts, controlMode, haStatus = "Verbunden" }:
+  { role: HostRole; form?: DeviceLayout["form"]; width?: number; height?: number; controls?: HaControl[]; tier?: string; haScripts?: boolean; controlMode?: DeviceLayout["controlMode"]; haStatus?: string }) {
   asRole(role);
   const profile = defaultProfile();
   profile.deviceLayouts = [{ ...newDeviceLayout(form, "Gerät"), ...(controlMode ? { controlMode } : {}) }];
-  fakeDeck.reset({ profile, snapshot: { ...emptySnapshot, haStatus: "Verbunden", haControls: controls } as Snapshot });
+  fakeDeck.reset({ profile, snapshot: { ...emptySnapshot, haStatus, haControls: controls } as Snapshot });
   if (role !== "panel") {
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
     vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(height);
@@ -68,7 +68,7 @@ async function dragY(tile: Element, from: number, to: number) {
   for (let y = from + step; step > 0 ? y <= to : y >= to; y += step) await pointer(tile, "pointermove", 50, y);
   await pointer(tile, "pointerup", 50, to);
 }
-const hintText = "Ziehen stellt den Wert ein, lange drücken zeigt Details.";
+const hintText = "Ziehen · Halten für Details. Ziehen stellt den Wert ein, lange drücken zeigt Details.";
 
 beforeEach(() => { localStorage.clear(); forgetHintsForTests(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); asRole("panel"); });
@@ -90,7 +90,7 @@ describe("Home-Schalter with the direct controls on a phone", () => {
     fakeDeck.actions.run.mockImplementation(async () => new Promise(() => undefined)); // the PC has not answered yet
     expect(card().dataset.controlStyle).toBe("direct");
     expect(document.querySelector(".home-controls")).toBeNull();
-    expect(document.querySelectorAll(".home-direct-grid > .home-tile")).toHaveLength(5);
+    expect(document.querySelectorAll(".even-tiles > .home-tile")).toHaveLength(5);
     const button = getByRole("button", "Schreibtischlampe schalten");
     expect(button.getAttribute("aria-pressed")).toBe("true");
     await click(button);
@@ -152,8 +152,8 @@ describe("Home-Schalter with the direct controls on a phone", () => {
 
   it("puts what does not fit behind +N; the sheet lists everything and its values go sideways", async () => {
     const many = Array.from({ length: 8 }, (_, i): HaControl => ({ ...lamp, id: `light.demo_${i}`, name: `Lampe ${i + 1}` }));
-    await home({ role: "remote", controls: many, height: 120 }); // 320 × 120: 3 × 2 places, the last one for "+N"
-    expect(document.querySelectorAll(".home-direct-grid > .home-tile")).toHaveLength(5);
+    await home({ role: "remote", controls: many, width: 160, height: 150 }); // 2 × 3 places, the last one for "+N"
+    expect(document.querySelectorAll(".even-tiles > .home-tile")).toHaveLength(5);
     await click(getByRole("button", "3 weitere anzeigen"));
     const sheet = getByRole("dialog", "Home-Schalter");
     expect(sheet.querySelectorAll(".home-tile")).toHaveLength(8);
@@ -163,19 +163,18 @@ describe("Home-Schalter with the direct controls on a phone", () => {
   });
 
   it("shows at least one device beside +N on a narrow card (a 390 px iPhone at three columns: about 80 px inside)", async () => {
-    await home({ role: "remote", width: 80, height: 200 }); // narrower than one tile's 84 px: the tile takes the card's width
-    const tiles = document.querySelectorAll(".home-direct-grid > .home-tile");
+    await home({ role: "remote", width: 80, height: 200 }); // too narrow for "Schreibtischlampe": its tile has the card's whole width
+    const tiles = document.querySelectorAll(".even-tiles > .home-tile");
     expect(tiles.length).toBeGreaterThanOrEqual(1);
     expect(getByRole("button", `${5 - tiles.length} weitere anzeigen`)).not.toBeNull();
     expect(getByRole("button", "Schreibtischlampe schalten")).not.toBeNull();
   });
 
-  it("with one place only the device and +N share it, so the chip stays in the card (fitCount, lane L9l)", async () => {
-    await home({ role: "remote", width: 80, height: 50 }); // one place of 80 × 48
-    const last = document.querySelector(".home-direct-grid > .home-direct-last")!;
-    expect(last.querySelectorAll(".home-tile")).toHaveLength(1);
-    expect(last.querySelector(".plus-chip")?.getAttribute("aria-label")).toBe("4 weitere anzeigen");
-    expect(document.querySelectorAll(".home-direct-grid > .home-tile, .home-direct-grid > .plus-chip")).toHaveLength(0);
+  it("with room for one button only the card is that button, with its own name, and opens every device", async () => {
+    await home({ role: "remote", width: 80, height: 50 }); // one place of 80 × 50
+    expect(document.querySelector(".even-tiles > :is(.home-tile, .plus-chip)")).toBeNull();
+    await click(getByRole("button", "Home-Schalter · Alle zeigen"));
+    expect(getByRole("dialog", "Home-Schalter").querySelectorAll(".home-tile")).toHaveLength(5);
   });
 
   it("names the way to the right instead of sending without „Bedienen“", async () => {
@@ -204,6 +203,27 @@ describe("Home-Schalter with the direct controls on a phone", () => {
     expect(calls("ha.toggle")).toEqual([{ entity: "scene.evening" }]);
   });
 
+  it("fills only what can be switched here: a running thermostat keeps a calm tile", async () => {
+    await home({ role: "remote" });
+    const fill = (name: string) => tileOf(getByRole("button", name)).style.getPropertyValue("--fill");
+    expect([fill("Schreibtischlampe schalten"), fill("Heizung (nur Anzeige)")]).toEqual(["60%", "0%"]);
+  });
+
+  it("says a state in the panel's words, with fewer letters for a narrow tile", () => {
+    const states = (change: Partial<HaControl>) => controlStates({ ...blinds, ...change });
+    expect([states({}), states({ state: "closed", attributes: {} }), states({ state: "unavailable" }), controlStates(heating), controlStates(lamp)]).toEqual([
+      ["40\u202f% offen", "40\u202f%"], ["Geschlossen", "Zu"], ["Nicht erreichbar", "Offline"], ["Ziel 21 °C", "21 °C"], ["An"]]);
+  });
+
+  it("says what is missing and sets nothing up: Home Assistant away, no switch chosen", async () => {
+    await home({ role: "remote", haStatus: "Nicht verbunden" });
+    expect(card().textContent).toBe("Nicht verbundenHome Assistant ist nicht verbunden.");
+    cleanup();
+    await home({ role: "remote", controls: [] });
+    expect(card().textContent).toBe("Noch keine SchalterAm PC einrichten.");
+    expect(allByRole("button")).toEqual([]);
+  });
+
   it("says once, in the first dimmable tile's state line, how to drag – until a value was dragged", async () => {
     await home({ role: "remote" });
     fakeDeck.actions.run.mockImplementation(async () => true);
@@ -216,30 +236,21 @@ describe("Home-Schalter with the direct controls on a phone", () => {
     await dragY(tile, 80, 60);
     expect(queryByRole("button", hintText)).toBeNull();
     expect(tile.querySelector(".home-tile-state")!.classList.contains("hint-due")).toBe(false);
-    expect(tile.querySelector(".home-tile-state")?.textContent).toBe("80 %");
+    expect(tile.querySelector(".home-tile-state")?.textContent).toBe("80\u202f%");
   });
 });
 
-describe("Home-Schalter tiles in small cards (fit fix FF4)", () => {
-  const rules = cssRules(readFileSync(join(__dirname, "homeDirect.css"), "utf8"), "homeDirect.css");
-  const inQuery = (query: string, selector: string, prop: string) =>
-    rules.find((r) => r.context.some((c) => c.includes(query)) && r.selector === selector)?.declarations.find((d) => d.prop === prop)?.value;
+describe("Home-Schalter tiles in small cards", () => {
+  const own = cssRules(readFileSync(join(__dirname, "homeDirect.css"), "utf8"), "homeDirect.css");
+  const device = cssRules(readFileSync(join(__dirname, "../remote/deviceTiles.css"), "utf8"), "deviceTiles.css");
+  const shows = (rules: typeof own, end: string) => rules.filter((r) => r.selector.endsWith(end)).flatMap((r) => r.declarations.filter((d) => d.prop === "display").map((d) => [r.context.join(), d.value]));
 
-  it("lets the flat tiles' own rules win: one name line, less padding, no symbol (they lay before the base rules)", () => {
-    // Phone fit bench: a flat tile (74 px) kept two name lines and its full padding – the base rules came later in the
-    // file and always won – so name and state were squeezed into half lines and the card fell to zoom .7.
-    expect(deadDeclarations(rules)).toEqual([]);
-    // One line that never wraps (a clamped second line's glyphs reach into the box: the page saw half a line).
-    expect(inQuery("max-height: 100px", ".home-tile-name", "white-space")).toBe("nowrap");
-    expect(inQuery("max-height: 100px", ".home-tile-name", "text-overflow")).toBe("ellipsis");
-    expect(inQuery("max-height: 84px", ".home-tile-face", "padding")).toBe("8px 10px");
-    expect(inQuery("max-height: 84px", ".home-tile-face > svg", "display")).toBe("none");
-    expect(inQuery("max-height: 72px", ".home-tile-face", "justify-content")).toBe("center");
-    // And they come after the base rules, so the same specificity lets them win.
-    const last = (selector: string) => rules.map((r, i) => r.selector === selector && !r.context.length ? i : -1).reduce((a, b) => Math.max(a, b), -1);
-    const firstQuery = rules.findIndex((r) => r.context.some((c) => c.includes("@container home-tile")));
-    expect(firstQuery).toBeGreaterThan(last(".home-tile-face"));
-    expect(firstQuery).toBeGreaterThan(last(".home-tile-name"));
+  it("show the state line or the one-time hint, never both and never neither", () => {
+    expect(deadDeclarations(own)).toEqual([]);
+    expect(shows(own, "> .hint-chip")).toEqual([["", "none"]]);
+    const [[query, chip]] = shows(device, "> .hint-chip");
+    expect([query, chip]).toEqual([expect.stringMatching(/^@container home-tile \(height > ?= \d+px\)$/), "inline-flex"]);
+    expect(shows(device, ".home-tile-state.hint-due")).toEqual([[query, "none"]]);
   });
 });
 
@@ -258,7 +269,7 @@ describe("Home-Schalter in the preview and on a tablet", () => {
   it("keeps the switch tiles on a tablet card with room, and turns direct when the card gets too small", async () => {
     await home({ role: "remote", form: "tablet", width: 420, height: 260 });
     expect(card().dataset.controlStyle).toBe("normal");
-    expect(document.querySelectorAll(".home-controls > .home-control")).toHaveLength(5);
+    expect(document.querySelectorAll(".even-tiles > .home-control")).toHaveLength(5);
     cleanup();
     await home({ role: "remote", form: "tablet", width: 260, height: 150 });
     expect(card().dataset.controlStyle).toBe("direct");

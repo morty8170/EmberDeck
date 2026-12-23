@@ -48,6 +48,16 @@ describe("widget builder",()=>{
     expect(readSource({kind:"ha",entity:"sensor.hex"},c).value).toBeNull();
     expect(formatReading({},readSource({kind:"ha",entity:"sensor.hex"},c))).toBe("0x10");
   });
+  it("says in words that Home Assistant cannot reach a device, rules on its own word keep working",()=>{
+    const c={...ctx,snapshot:{...snapshot,haStatus:"Verbunden",haControls:[{id:"sensor.t",name:"T",state:"unavailable"},{id:"sensor.u",name:"U",state:"unknown"}]} as unknown as Snapshot};
+    const away=readSource({kind:"ha",entity:"sensor.t"},c);
+    expect(away.value).toBeNull();
+    expect(formatReading({decimals:1},away)).toBe("Nicht erreichbar");
+    expect(formatReading({},readSource({kind:"ha",entity:"sensor.u"},c))).toBe("Unbekannt");
+    for (const word of ["unavailable","Nicht erreichbar","Not reachable"]) expect(applyRules([{op:"=",value:word,hide:true}],away).hide).toBe(true);
+    setLanguage("en");
+    try { expect(formatReading({},readSource({kind:"ha",entity:"sensor.t"},c))).toBe("Not reachable"); } finally { setLanguage("de"); }
+  });
   it("speaks the interface language and keeps text rules working after a language change",()=>{
     const muted={...snapshot,media:{available:true,title:"A",playing:false},discord:{voice:{name:"Lounge",voice_states:[]},audio:{mute:true}},discordSpeaking:[],
       audio:{devices:[{id:"m",name:"Mic",flow:"Capture",active:true,isDefault:true,volume:1,mute:true}]}} as unknown as Snapshot;

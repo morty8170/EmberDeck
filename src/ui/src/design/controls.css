@@ -1,0 +1,232 @@
+/* fixed-colors */
+/* Shared controls and navigation for Classic and Glass. Sizes and layout apply in a Windows contrast theme too: Windows
+   replaces the colours, shadows and gradients itself, contrast.css restores borders, selection and fills. */
+/* Scrollbars: a full grab area and a narrow, rounded visible thumb. scrollbar-color or scrollbar-width next to the
+   WebKit pseudo elements would bring back the system bar with arrows in Chromium, so they are only the fallback for
+   browsers without these pseudo elements. A contrast theme keeps the system bar. */
+@media not (forced-colors:active) {
+  :root[data-ultra] .app {
+    --scroll-ink:color-mix(in srgb,var(--text,var(--u-ink)) 40%,transparent);
+    --scroll-over:color-mix(in srgb,var(--text,var(--u-ink)) 66%,transparent);
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    :root[data-ultra] .app {scrollbar-color:var(--scroll-ink) transparent}
+    :root[data-ultra] .app .dialog-content, :root[data-ultra] .app .dialog-content * {scrollbar-width:thin}
+  }
+  @supports selector(::-webkit-scrollbar) {
+    :root[data-ultra] .app, :root[data-ultra] .app * {scrollbar-color:auto}
+    :root[data-ultra] .app :is(.setup-content,.integration-grid,.preset-list,.design-controls,.battery-list) {scrollbar-width:auto}
+    :root[data-ultra] .app ::-webkit-scrollbar {width:12px;height:12px;background:transparent}
+    :root[data-ultra] .app ::-webkit-scrollbar-button {display:none;width:0;height:0}
+    :root[data-ultra] .app ::-webkit-scrollbar-thumb {
+      border:3px solid transparent;border-radius:20px;min-width:32px;min-height:32px;
+      background:var(--scroll-ink) padding-box
+    }
+    :root[data-ultra] .app ::-webkit-scrollbar-thumb:hover {background-color:var(--scroll-over)}
+    :root[data-ultra] .app ::-webkit-scrollbar-thumb:active {background-color:var(--accent)}
+    :root[data-ultra] .app ::-webkit-scrollbar-corner {background:transparent}
+  }
+}
+/* Keyboard focus: one ring for every control. It lies inside the control, so it needs contrast to the control's own
+   surface: a mix of accent and ink on neutral ones; on a filled or selected control the colour of its label, which is
+   readable there by definition. Only --focus-ring changes, never the outline rule itself, so no selector has to win
+   against another. e2e/focus.spec.ts measures at least 3:1 in every theme, light and dark, Classic and Glass. */
+:root[data-ultra] .app {
+  --focus-ring:var(--control-focus);
+  & :is(a,button,input,select,textarea,summary,[tabindex]:not([tabindex="-1"])):focus-visible {
+    outline:2px solid var(--focus-ring);outline-offset:-3px
+  }
+  & :is(.primary-button,.primary-action,.play-button,.gaming-play,.media-sheet-play,.np-play,.dev-new,.gaming-library-button,.timer-end,.timer-stop,.pending-float,.setup-next,.primary,.active,.on,.selected,.danger-action,[aria-pressed=true],[aria-selected=true],[aria-checked=true],
+    [aria-current]:not([aria-current=false])):is(a,button,summary):focus-visible {--focus-ring:currentColor}
+  /* Too small for a ring inside, or filled with a colour of its own (a switch that is on, a colour dot): around it. */
+  & :is(input:is([type=checkbox],[type=radio],[type=range]:not(.touch-slider)),.accent-dots button,.accent-dot):focus-visible {
+    --focus-ring:var(--control-focus);outline-offset:2px
+  }
+  & .np-track:focus-visible {outline-offset:5px;border-radius:4px}
+  /* Always dark, in light themes too: the player on the blurred cover and the music island. */
+  & :is(.np-hero,.np-corner,.media-island) {--focus-ring:#fff;--control-focus:#fff}
+  /* A game's picture covers its button's own ring: a light and a dark line on the picture, one of them always shows. */
+  & .gaming-library-list button:focus-visible .game-cover::after {
+    content:"";position:absolute;inset:0;border-radius:inherit;border:2px solid #fff;box-shadow:inset 0 0 0 2px #000;animation:none;background:none
+  }
+  /* The dots are drawn small on the wallpaper; the ring goes around the dot, not around its touch area. */
+  & .page-dots button:focus-visible {--focus-ring:transparent}
+  & .page-dots button:focus-visible::after {outline:2px solid var(--u-ink);outline-offset:3px}
+  /* The colour fields lie invisibly over their swatch, so the swatch shows the ring. */
+  & :is(.color-pick,.accent-own):has(> input:focus-visible) {outline:2px solid var(--control-focus);outline-offset:2px}
+}
+:root[data-ultra] .app {
+  --control-corner:clamp(10px,calc(var(--card-radius) * .5),16px);
+  --control-fill:color-mix(in srgb,var(--u-ink) 7%,var(--u-base));
+  --control-edge:color-mix(in srgb,var(--u-ink) 21%,transparent);
+  --control-focus:color-mix(in srgb,var(--accent) 80%,var(--u-ink));
+  & .dialog .dialog-header :is(h2,h3) {line-height:1.16;letter-spacing:-.025em}
+  & .dialog .dialog-header .dialog-icon {background:transparent;color:var(--accent)}
+  & .dialog :is(.settings-strip[role=tablist],.segmented):not(.settings-tabs) {gap:4px;padding:4px;background:var(--ed-rail);border-radius:calc(var(--control-corner) + 4px);border:none}
+  & .dialog :is(.settings-strip[role=tablist],.segmented) > button {min-height:44px;background:transparent;color:var(--u-dim);border:none;box-shadow:none;border-radius:var(--control-corner);font-weight:560}
+  & .dialog :is(.settings-strip[role=tablist],.segmented) > button:is(.active,[aria-selected=true],[aria-pressed=true]) {background:var(--accent);color:var(--accent-ink);font-weight:630}
+  & .dialog :is(.choice-list, .settings-strip)>button {min-height:44px;text-align:start}
+  & .dialog:not(.u-prefs,.library-dialog) :is(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]), textarea, select):not(:disabled,.input-action input) {
+    background-color:var(--field-fill);border:1px solid var(--field-edge);border-radius:var(--control-corner);color:var(--u-ink);min-height:44px;
+    box-shadow:none;font-size:max(15px,calc(14px * var(--font-scale)))
+  }
+  & .dialog :is(input,textarea)::placeholder {color:var(--u-dim);opacity:1}
+  & .dialog :is(select,option) {color-scheme:dark}
+  &[data-scheme=light] .dialog :is(select,option) {color-scheme:light}
+  /* Every field rule (settings, library, own dialogs) draws with --field-fill and --field-edge, so a refused value only
+     has to change the token. */
+  & .dialog :is(input,textarea,select)[aria-invalid]:not([aria-invalid=false]) {--field-edge:var(--danger);box-shadow:inset 0 0 0 1px var(--danger)}
+  /* Surfaces inside dialogs and the setup. The panel is nearly solid, so a see-through well on it had the panel's own
+     colour (Glass, dark): here every box is a step of ink above the panel, and what can be pressed has a fine line of at
+     least 3:1 against it. The same in both designs and schemes. */
+  & :is(.dialog,.setup) {
+    --u-well:color-mix(in srgb,var(--u-ink) 9%,var(--u-base));--p-well:var(--u-well);
+    --ed-rail:color-mix(in srgb,var(--u-ink) 8%,var(--u-base));--ed-field:color-mix(in srgb,var(--u-ink) 6%,var(--u-base));
+    --control-fill:var(--ed-rail);--control-line:color-mix(in srgb,var(--u-ink) var(--line-ink,48%),var(--u-base));--control-edge:var(--control-line);
+  }
+  &[data-scheme=light] {--line-ink:58%}
+  & :is(.dialog,.setup) :is(.secondary-button,.view-choices>button,.choice-list>button,.settings-tile,.settings-jumps button,.shortcut-card,.mode-game,.hotkey-combo,.mode-chips>button,
+    .tile-chips>button,.hotkey-chips>button,.library-option,.help-chapters button,.interest-grid button,.preset-list button,.setup-chip,.setup-choice,.usage-choices button
+  ):not(.active,.selected,.primary,.recording,[aria-pressed=true],[aria-checked=true],[aria-selected=true]) {border:1px solid var(--control-line)!important}
+  & .dialog :is(.background-choice,.standby-template,.design-option,.style-card):not(.active,.selected,[aria-checked=true],[aria-pressed=true]) {border-color:var(--control-line)!important}
+  & .dialog :is(.hotkey-row .icon-button.small,.mode-rule-move .icon-button,.page-setting .icon-button,.profile-slot .icon-button) {border:1px solid var(--control-line)!important}
+  & .dialog .mode-game[aria-checked=true] {border:1px solid var(--accent)}
+  & .dialog {
+    --pref-label:clamp(14px,calc(15px * var(--font-scale)),24px);
+    --pref-soft:color-mix(in srgb,var(--p-accent) 15%,var(--p-well));
+    --pref-subtle:color-mix(in srgb,var(--p-ink) 6%,transparent);
+    --pref-line:color-mix(in srgb,var(--p-ink) 15%,transparent);
+    --field-fill:var(--p-well);--field-edge:var(--control-line);
+  }
+  & .dialog input[role=switch] {border:1px solid var(--control-line);box-shadow:none;background:color-mix(in srgb,var(--p-ink) 23%,var(--p-well))}
+  & .dialog input[role=switch]:checked {background:var(--p-accent);border-color:transparent}
+  & .dialog input[role=switch]:checked::after {background:var(--accent-ink)}
+  & .dialog .stepper {display:grid;grid-template-columns:48px minmax(64px,1fr) 48px;gap:5px;width:min(100%,285px);max-width:100%;padding:4px;background:var(--p-well);border:0;border-radius:18px;align-items:center;box-shadow:none}
+  & .dialog .stepper button {display:grid;place-items:center;min-height:46px;width:100%;min-width:44px;height:auto;color:var(--p-ink);border:0;border-radius:14px;background:color-mix(in srgb,var(--p-ink) 10%,var(--p-well));box-shadow:none}
+  & .dialog .stepper output {font-size:var(--pref-label);font-weight:600;color:var(--p-ink);line-height:1.2;font-variant-numeric:tabular-nums;white-space:normal;text-align:center;min-width:0}
+  & .dialog :is(.text-button,.disclosure,.icon-button,.choice-list>button,select,.field input:not([type=checkbox],[type=range],[type=color])) {min-height:44px}
+  & .dialog .dialog-actions.sticky {padding-block:12px;gap:8px;align-items:center}
+  & .dialog :is(.primary-button,.secondary-button,.danger-button,.dialog-actions>button) {min-height:46px;border-radius:var(--control-corner);font-size:max(15px,calc(14px * var(--font-scale)));font-weight:600;line-height:1.22}
+  & .dialog .secondary-button:not(.active,[aria-pressed=true]) {color:var(--u-ink);background:var(--ed-rail);border:1px solid transparent;box-shadow:none}
+  & .dialog .danger-button {background:color-mix(in srgb,#ff6262 12%,var(--u-base));color:#ffb4ae;border:1px solid #ff8a803d;box-shadow:none}
+  &[data-scheme=light] .dialog .danger-button {color:#94201a}
+  & .dialog .info-box {background:var(--ed-field);border:none;border-inline-start:3px solid var(--accent);border-radius:var(--control-corner);color:var(--u-ink);line-height:1.45}
+  & .dialog details:not(.widget-section)>summary {min-height:44px;align-content:center;cursor:pointer}
+  & .dialog :is(.check-row,.button-row>button,.text-button:not(.link-button)) {min-height:44px}
+  & .dialog .widget-place .stepper {min-height:44px}
+  & .dialog .icon-button:not(.small) {min-width:44px;min-height:44px}
+  & .dialog button:disabled:not(.active) {cursor:default}
+  & .dialog .view-choices {gap:8px}
+  & .dialog .view-choices button {border:1px solid transparent;gap:12px;padding:12px 17px;border-radius:var(--ed-inset);font-weight:560;font-size:clamp(16px,1.5vw,22px)}
+  & .dialog .view-choices button>svg {width:25px;height:25px;flex-shrink:0;color:var(--u-dim)}
+  & .dialog .view-choices button.selected {background:var(--ed-soft);border-color:var(--accent)}
+  & .dialog .view-choices button.selected>svg {color:var(--accent)}
+  & .dialog .view-choices button.selected::after {content:"";margin-inline-start:auto;width:8px;height:14px;border:solid var(--accent);border-width:0 2px 2px 0;transform:rotate(45deg) translateY(-2px)}
+  & .dialog .u-config :is(.tile-chips,.hotkey-chips)>button {
+    border:1px solid transparent;background:var(--ed-rail);color:var(--u-ink);border-radius:var(--control-corner);min-height:44px;min-width:44px
+  }
+  & .dialog .u-config :is(.tile-chips,.hotkey-chips)>button.active {color:var(--accent-ink);background:var(--accent)}
+  & .dialog .u-config .tile-chips .tile-order {background:var(--accent-ink);color:var(--accent)}
+  & .dialog .u-config .widget-section {border:0;border-radius:var(--ed-inset)}
+  & .dialog .u-config .widget-section>summary{min-height:52px;align-items:center;gap:10px}
+  & .dialog .u-config .widget-section[open]>summary {border-bottom:1px solid var(--u-edge);margin-bottom:14px}
+  & .dialog .u-config .widget-section>.form-row {flex-wrap:wrap}
+  & .dialog .u-config .widget-place {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(158px,100%),1fr));gap:10px}
+  & .dialog .u-config .widget-place :is(.stepper,.field){width:100%;min-width:0;max-width:none}
+  & .dialog .u-config .widget-place .stepper{grid-template-columns:44px minmax(0,1fr) 44px}
+  & .dialog .u-config .widget-place .stepper button {padding:0;min-width:44px;min-height:44px}
+  & .dialog .u-config .widget-place .stepper input {min-width:0;padding:0;text-align:center;border:0;background:none}
+& .dialog .widget-swap {flex-wrap:wrap;align-items:center;justify-content:space-between}
+& .dialog .widget-swap p {flex:1 1 200px;margin:0;overflow-wrap:anywhere}
+  & .dialog .u-config :is(.ha-available,.ha-selected,.sensor-picker) {border:0;background:var(--ed-rail);border-radius:var(--control-corner)}
+  & .dialog .u-config .ha-selected>div {gap:5px;padding:5px 8px;min-width:0}
+  & .dialog .u-config .sensor-picker .check-row {padding-inline:10px;overflow-wrap:anywhere}
+  & .dialog :is(.diagnostic-list,.request-payload,.agent-output,.info-box,.muted) {overflow-wrap:anywhere}
+  & .dialog .diagnostic-list {border:0;border-radius:var(--ed-inset);gap:10px 18px;font-size:clamp(14px,1.1vw,18px)}
+  & .dialog .diagnostic-list dt {color:var(--u-dim)}
+  & .dialog .diagnostic-list dd {min-width:0;color:var(--u-ink);margin:0}
+  & .dialog .notification-item {color:var(--u-ink)}
+  & .dialog .agent-center .agent-output {line-height:1.5}
+  & .dialog .agent-center .agent-main h3{margin-block:0 10px}
+  & .dialog .agent-center .agent-session-header {gap:10px;flex-wrap:wrap}
+  & .dialog .agent-center .agent-session-header h3{font-size:clamp(19px,1.8vw,25px)}
+  & .dialog .agent-center .agent-main :is(.agent-output,.diagnostic-list) {padding:14px;background:var(--ed-field)}
+  & .dialog .agent-center :is(.session-list>button,.new-session) {text-align:left}
+  & .dialog .agent-center .session-list>button.active {box-shadow:inset 3px 0 var(--accent);background:var(--ed-soft)}
+  & .dialog .agent-center .agent-sidebar .new-session.active {box-shadow:inset 3px 0 var(--accent)}
+  & .dialog .agent-center .session-list>button strong {font-weight:610}
+  & .dialog .agent-center .agent-main .field {gap:7px}
+  & .agent-main .mono{font-size:14px}
+}
+@media(min-width:730px) and (orientation:landscape) {
+  :root[data-ultra] .app .dialog:has(.agent-center) {
+   display:flex;flex-direction:column;max-height:calc(100dvh - 18px);
+   & .dialog-content {display:flex;flex-direction:column;overflow:hidden;padding-bottom:12px;min-height:0}
+   & .dialog-content>.agent-center {display:grid;flex:1;min-height:0;grid-template-columns:clamp(218px,24vw,300px) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:clamp(16px,2vw,30px)}
+   & .agent-main,& .agent-sidebar {min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain}
+   & .agent-sidebar {display:flex;flex-direction:column;border-right:1px solid var(--u-edge);padding-right:12px}
+   & .agent-sidebar .segmented {display:grid;grid-template-columns:1fr 1fr;width:100%}
+   & .agent-sidebar .segmented button {padding-inline:5px}
+   & .agent-sidebar .session-list {display:flex;flex-direction:column;max-height:none;overflow:visible}
+   & .agent-sidebar .session-list>button {width:100%;max-width:100%;padding:10px 9px}
+   & .agent-sidebar .session-label {margin-top:7px}
+   & .agent-main {padding:2px 8px 18px 0;scroll-padding:14px}
+   & .agent-main .account-limits {display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  }
+}
+@media (hover:hover) and (pointer:fine) {
+  :root[data-ultra] .app .dialog .stepper button:not(:disabled):hover {background:var(--pref-soft)}
+  :root[data-ultra] .app :is(.dialog,.setup,.deck-dock,.mode-page) button:enabled:hover:not(:active) {filter:brightness(1.09)}
+  :root[data-ultra] .app[data-scheme=light] :is(.dialog,.setup,.deck-dock,.mode-page) button:enabled:hover:not(:active) {filter:brightness(.96)}
+}
+@media (prefers-reduced-motion:no-preference) {
+  :root[data-ultra] .app:not(.reduce-motion) {
+    & :is(.dialog,.deck-dock,.setup,.mode-page) button:not([draggable=true],.dragging) {transition:scale 120ms var(--press-ease),filter 120ms ease-out,background-color 120ms var(--u-ease)}
+    & .u-config .widget-section[open] > :not(summary) {animation:ed-reveal 150ms var(--u-ease)}
+  }
+}
+@keyframes ed-reveal {from{opacity:.52;translate:0 -3px}to{opacity:1;translate:0 0}}
+:root[data-ultra] .app {
+  & .dialog.r2-games .settings-strip[role=tablist] > button {text-align:center;justify-content:center}
+  & .agent-center .agent-sidebar {align-items:stretch}
+  & .agent-center .agent-sidebar .session-list {width:100%;min-width:0}
+  & .agent-center .agent-sidebar .session-list>button {display:flex;flex-direction:column;align-items:flex-start;justify-content:center;flex:0 0 auto;min-height:84px;gap:4px;padding:10px 12px}
+  & .agent-center .agent-sidebar .session-list>button>:is(span,strong) {flex-shrink:0;max-width:100%;line-height:1.28}
+  & .agent-center .agent-sidebar .session-list>button>strong {color:var(--u-ink);font-weight:620;font-size:clamp(15px,1.1vw,18px)}
+  & .agent-center .agent-sidebar .session-list>button>span:not(.agent-badge) {font-size:clamp(14px,1vw,16px);color:var(--u-dim)}
+  & .setup .setup-choice {padding:clamp(10px,1.4vw,20px) clamp(14px,1.7vw,22px)}
+  & .setup .setup-choice:not(.primary) span, & .setup .welcome-art li small {color:var(--u-dim)}
+  & .setup .setup-choice.primary span {color:inherit;opacity:.92}
+  & .setup :is(.setup-seg button,.interest-grid button,.preset-list button,.integration-card,.setup-chip,.theme-chips button) {border-radius:var(--control-corner)}
+  & .setup :is(.setup-seg button,.interest-grid button,.setup-chip,.theme-chips button) {min-height:44px}
+  & .setup :is(.interest-grid button,.preset-list button,.integration-card,.setup-chip) {background-color:var(--ed-rail);border:1px solid transparent}
+  & .setup :is(.interest-grid button,.preset-list button,.setup-chip,.theme-chips button):is(.active,[aria-pressed=true],[aria-checked=true]) {border-color:var(--accent);background-color:var(--ed-soft);color:var(--u-ink)}
+  & .setup .step-welcome .setup-text {justify-content:center}
+  & .setup .step-welcome .setup-choices {margin-top:clamp(0px,calc(5vh - 26px),24px)}
+  @media(min-width:740px) and (orientation:landscape) {
+    & .setup .step-welcome {grid-template-columns:minmax(0,.92fr) minmax(0,1.3fr);gap:clamp(18px,4vw,60px);padding-inline:clamp(3px,calc(5vw - 33px),54px)}
+    & .setup .step-welcome .setup-content {justify-content:center}
+    & .setup .step-welcome .welcome-art {flex:0 0 auto;grid-template-columns:1fr;justify-items:center;gap:clamp(20px,4vh,40px);padding:clamp(12px,3vh,32px);border-left:1px solid var(--u-edge)}
+    & .setup .welcome-art ul {gap:clamp(13px,3vh,26px)}
+    & .setup .step-welcome .welcome-art li strong {font-size:clamp(16px,1.6vw,23px)}
+    & .setup .step-welcome .welcome-art li small {font-size:clamp(14px,1.3vw,18px)}
+    & .setup .step-welcome .setup-text h1 {font-size:clamp(24px,3.3vw,46px)}
+    & .setup .step-welcome .setup-text p {font-size:clamp(14px,1.35vw,19px)}
+  }
+  @media (min-width:740px) and (max-width:965px) {
+    & .discord-page .voice-grid:has(>li:nth-child(4)):not(:has(>li:nth-child(5))) {--avatar:clamp(48px,7vw,60px)!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;align-content:center}
+  }
+}
+:root[data-ultra] .app {
+  & .setup .interest-grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,224px),1fr))}
+  & .setup .interest-grid > button {min-height:clamp(64px,14vh,100px)}
+  & .setup .usage-choices button {border-radius:var(--control-corner);background:var(--ed-rail)}
+  & .setup .usage-choices button.active {background:var(--ed-soft)}
+  & .dialog .sp-row.device.active:disabled {opacity:1;color:var(--u-ink);background:var(--ed-soft);border-color:var(--accent)}
+  & .discord-text .discord-messages {min-height:72px}
+  & .discord-text > button {min-height:44px;flex-shrink:0}
+  @media (max-height:600px) {
+    & .toast-stack .toast:not(.with-action):not(:last-child) {display:none}
+    & .toast-stack .toast {padding:10px 16px}
+  }
+}

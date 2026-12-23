@@ -1,0 +1,25 @@
+/* News on a phone's or tablet's card (NewsDirect.tsx), in the shared list (direct/fitList.css). The numbers of the padding, the
+   gap and the letters are newsPlan's. */
+.fit-news[data-look^=small] { --letters: .93; }
+.fit-news .fit-cell { gap: 10px; padding-inline: 12px; }
+.fit-news .read strong { color: color-mix(in srgb, var(--u-ink) 78%, var(--u-dim)); font-weight: 480; }
+.fit-news .news-dot { width: .5em; height: .5em; }
+
+/* The picture ends its row, as high as the row; alone on the card it has round corners of its own. */
+.news-picture { position: relative; flex: none; align-self: stretch; margin-block: -.7em; margin-right: -12px; overflow: hidden; }
+.news-picture[hidden] { display: none; }
+.news-picture > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.fit-sheet .news-picture { margin-block: -8px; }
+.fit-list[data-single] .news-picture { margin: 0; border-radius: 12px; }
+
+/* Above the text in a tall cell: it takes what the text leaves. */
+.fit-news .fit-cell:has(> .over) { flex-flow: column; align-items: stretch; justify-content: center; gap: 0; padding: 0; }
+.fit-news .fit-cell:has(> .over) > .fit-text { flex: 0 1 auto; max-height: 66%; padding: .55em 12px .65em; }
+.news-picture.over { order: -1; flex: 1 1 0; min-height: 34%; max-height: calc(80cqw / var(--cols)); margin: 0; }
+.fit-list[data-single] .fit-cell:has(> .over) > .fit-text { padding: .6em 0 0; }
+
+/* "+N" lies on the picture of the only headline, else it ends the last line (fitList.css). */
+.fit-news .fit-cell:has(> .news-picture):has(> .fit-badge) { flex-wrap: nowrap; }
+.fit-news .fit-cell:has(> .news-picture) .fit-meta { padding-right: 0; }
+.fit-cell > .news-picture + .fit-badge { display: block; position: absolute; top: 14px; right: 20px; width: auto; margin: 0; padding: 1px 8px; border-radius: 10px;
+  background: #000000a0 /* keep-color */; color: #fff /* keep-color */; font-size: max(12px, calc(12px * var(--card-text))); }

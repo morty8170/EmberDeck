@@ -15,6 +15,7 @@ import { useWidgetEdit } from "./featureHooks";
 import type { Raster } from "./layoutEdit";
 import { deviceTarget, LayoutTargetContext, type LayoutTarget } from "./layoutTarget";
 import { defaultProfile, newWidget, validateProfile } from "./profile";
+import { confirmArmMs } from "./twoStep";
 import { fakeDeck } from "./test/fakeDeck";
 import { cleanup, click, getByRole, render } from "./test/dom";
 import type { DeviceLayout, Page, Profile } from "./types";
@@ -57,6 +58,20 @@ describe("the layout editor over a device target", () => {
     expect(fakeDeck.profile.layouts.standard).toEqual(standard);
   });
 
+  it("begins anew with another whole profile: “Verwerfen” never puts pages of the one before into it", async () => {
+    let session: ReturnType<typeof useEditSession> | undefined;
+    function Probe() { session = useEditSession(true, useDevice()); return null; }
+    await render(<Probe />);
+    await act(async () => deviceTarget(fakeDeck.profile, fakeDeck.actions.update, "c1", raster, 8).write((pages) => pages.slice(0, 1)));
+    // A backup restored in the settings above the editor.
+    const other = profileWithDevice();
+    other.deviceLayouts![0].pages = [page("other-1", ["other-w1"])];
+    await act(async () => { fakeDeck.actions.replace(other); });
+    expect([session!.changed, fakeDeck.history.past]).toEqual([false, []]);
+    await act(async () => session!.discard());
+    expect(own().map((p) => p.id)).toEqual(["other-1"]);
+  });
+
   it("the library adds to the device's page", async () => {
     function Library() { return <WidgetLibrary target={useDevice()} pageId="own-2" onClose={() => undefined} />; }
     await render(<Library />);
@@ -78,6 +93,8 @@ describe("the layout editor over a device target", () => {
     cleanup();
     await render(<Settings />);
     await click(getByRole("button", "Entfernen"));
+    await act(async () => { await new Promise((done) => setTimeout(done, confirmArmMs + 30)); });
+    await click(getByRole("button", "Entfernen", getByRole("dialog", /^Widget „.*“ entfernen\?$/)));
     expect(own()[0].widgets.map((w) => w.id)).not.toContain("own-w1");
     expect(fakeDeck.profile.layouts.standard).toEqual(standard);
   });

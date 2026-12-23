@@ -1,12 +1,17 @@
 // Dashboard sections of the settings: the shortcuts with their editor, and the targets of the menu bar.
-import { useState } from "react";
-import { AppWindow, ArrowDown, ArrowUp, ChevronRight, FileCode2, FolderOpen, Globe, Image as ImageIcon, Keyboard, Monitor, Pencil, Plus, Trash2 } from "lucide-react";
+import "../locales/en-settings35";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { GripVertical, Minus, Lock, AppWindow, ChevronRight, FileCode2, FolderOpen, Globe, Image as ImageIcon, Keyboard, Monitor, Pencil, Plus, Trash2 } from "lucide-react";
 import { dockLabels, type DockItem, type Shortcut } from "../types";
 import { useDeckActions, useProfile } from "../DeckContext";
 import { uid } from "../profile";
 import { useRadioGroup } from "../radioGroup";
 import { ChainAudioSteps } from "../ChainAudioSteps";
-import { localize, msg, t } from "../i18n";
+import { dockIcons } from "../shell/Dock";
+import { useDockIconsOnly } from "../dockFit";
+import { lastInputWasTouch } from "../inputKind";
+import { ConfirmDialog } from "../ConfirmDialog";
+import { language, localize, msg, t } from "../i18n";
 import { Toggle } from "./controls";
 
 const shortcutTypes: { type: Shortcut["type"]; label: string; hint: string; Icon: typeof Monitor }[] = [
@@ -18,6 +23,11 @@ const shortcutTypes: { type: Shortcut["type"]; label: string; hint: string; Icon
   { type: "system", label: msg("Windows"), hint: msg("Windows-Einstellung öffnen"), Icon: Monitor },
 ];
 for (const item of shortcutTypes) localize(item, ["label", "hint"]);
+/** A start folder that is not the program's own makes the host ask every time (LauncherService.RequiresConfirmation). */
+function ownStartFolder({ target, workingDirectory }: Shortcut) {
+  const folder = workingDirectory?.trim().replace(/[\\/]+$/, "");
+  return !!folder && folder.toLowerCase() !== target.trim().replace(/\//g, "\\").replace(/\\[^\\]*$/, "").toLowerCase();
+}
 const systemTargets = [["audio", msg("Sound")], ["display", msg("Anzeige")], ["discord", msg("Discord")]] as const;
 function ShortcutGlyph({ shortcut, size = 24 }: { shortcut: Pick<Shortcut, "type" | "icon">; size?: number }) {
   if (shortcut.icon) return <img src={shortcut.icon} alt="" width={size} height={size} />;
@@ -25,14 +35,20 @@ function ShortcutGlyph({ shortcut, size = 24 }: { shortcut: Pick<Shortcut, "type
   return <Icon size={size} />;
 }
 export function ShortcutSettings() {
-  const { update, run, toast } = useDeckActions();
+  const { update, run } = useDeckActions();
   const profile = useProfile();
+  const targets = useRef<Partial<Record<Shortcut["type"], string>>>({});
+  const chainInput = useRef<HTMLTextAreaElement>(null);
+  const [chainError, setChainError] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [draft, setDraft] = useState<Shortcut | null>(null);
   const [chain, setChain] = useState("");
   const [advanced, setAdvanced] = useState(false);
   const typeRadios = useRadioGroup(shortcutTypes.map((item) => item.type), draft?.type);
   const targetRadios = useRadioGroup<string>(systemTargets.map(([value]) => value), draft?.target);
   const edit = (shortcut: Shortcut) => {
+    targets.current = {};
+    setChainError("");
     setDraft(structuredClone(shortcut));
     setChain(shortcut.steps ? JSON.stringify(shortcut.steps, null, 2) : "");
     setAdvanced(!!(shortcut.arguments || shortcut.workingDirectory || shortcut.steps));
@@ -47,12 +63,32 @@ export function ShortcutSettings() {
     setDraft({ ...draft, target: path, label: draft.label || name, icon });
   };
   if (draft) {
-    const existing = profile.shortcuts.some((s) => s.id === draft.id);
+    const saved = profile.shortcuts.find((s) => s.id === draft.id);
     const type = shortcutTypes.find((t) => t.type === draft.type)!;
+    const remove = () => {
+      update((p) => { p.shortcuts = p.shortcuts.filter((s) => s.id !== draft.id); });
+      setConfirmDelete(false);
+      setDraft(null);
+    };
+    // The host can remember a confirmed hotkey for this run. Keep its explicit "always ask" choice editable.
+    const forced = draft.type === "script" || !!chain.trim() || !!draft.arguments?.trim() || ownStartFolder(draft)
+      || (draft.type === "folder" && /^[\\/]{2}/.test(draft.target.trim()));
+    const confirmHint = forced ? t("Immer aktiv bei Skripten, Startargumenten, eigenem Arbeitsverzeichnis, Netzwerkordnern und Aktionsketten.")
+      : draft.type === "hotkey" ? t("Ausgeschaltet fragt EmberDeck auf diesem PC einmal pro Tastenkombination und App-Start.") : undefined;
+    const setType = (type: Shortcut["type"]) => {
+      if (type === draft.type) return;
+      targets.current[draft.type] = draft.target;
+      const target = targets.current[type] ?? (type === "system" ? "audio" : "");
+      setDraft({ ...draft, type, target });
+    };
+    const changeChain = (value: string) => {
+      setChainError("");
+      setChain(value);
+    };
     const save = () => {
       try {
         const steps = chain.trim() ? JSON.parse(chain) : undefined;
-        if (steps && (!Array.isArray(steps) || steps.length < 1 || steps.length > 12))
+        if (chain.trim() && (!Array.isArray(steps) || steps.length < 1 || steps.length > 12))
           throw new Error(t("Aktionskette benötigt 1 bis 12 Schritte."));
         const next = { ...draft, label: draft.label.trim(), steps };
         update((p) => {
@@ -62,14 +98,16 @@ export function ShortcutSettings() {
         });
         setDraft(null);
       } catch (error) {
-        toast((error as Error).message);
+        setChainError(error instanceof SyntaxError ? t("Prüfe die JSON-Schreibweise der Aktionskette.") : (error as Error).message);
+        setAdvanced(true);
+        requestAnimationFrame(() => chainInput.current?.focus());
       }
     };
     return (
       <div className="shortcut-editor">
         <div className="shortcut-editor-head">
           <button className="text-button" onClick={() => setDraft(null)}><ChevronRight size={16} className="flip" />{t("Alle Shortcuts")}</button>
-          <h3>{existing ? t("Shortcut bearbeiten") : t("Neuer Shortcut")}</h3>
+          <h3>{saved ? t("Shortcut bearbeiten") : t("Neuer Shortcut")}</h3>
         </div>
         <div className="shortcut-preview">
           <span className="shortcut-preview-tile"><ShortcutGlyph shortcut={draft} size={30} /></span>
@@ -81,12 +119,12 @@ export function ShortcutSettings() {
         <div className="shortcut-types" role="radiogroup" aria-label={t("Aktion")} onKeyDown={typeRadios.onKeyDown}>
           {shortcutTypes.map(({ type: value, label, Icon }, index) => (
             <button key={value} role="radio" aria-checked={draft.type === value} tabIndex={typeRadios.tabIndex(index)} className={draft.type === value ? "active" : ""}
-              onClick={() => setDraft({ ...draft, type: value, target: value === "system" ? "audio" : draft.type === "system" ? "" : draft.target })}>
+              onClick={() => setType(value)}>
               <Icon size={22} /><span>{label}</span>
             </button>
           ))}
         </div>
-        <p className="muted editor-hint">{type.hint}</p>
+        <p className="muted editor-hint" aria-live="polite">{type.hint}</p>
         {draft.type === "system" ? (
           <div className="shortcut-types compact" role="radiogroup" aria-label={t("Windows-Aktion")} onKeyDown={targetRadios.onKeyDown}>
             {systemTargets.map(([value, label], index) => (
@@ -98,18 +136,18 @@ export function ShortcutSettings() {
           <label className="field">
             {draft.type === "hotkey" ? t("Tastenkombination") : draft.type === "url" ? t("Adresse") : t("Ziel")}
             <div className="input-action">
-              <input value={draft.target}
-                placeholder={draft.type === "url" ? "https://…" : draft.type === "hotkey" ? "CTRL+SHIFT+M" : draft.type === "folder" ? t("Ordner wählen") : t("Programm wählen")}
+              <input value={draft.target} aria-label={draft.type === "hotkey" ? t("Tastenkombination") : undefined} aria-describedby={draft.type === "hotkey" ? "shortcut-keys" : undefined}
+                placeholder={draft.type === "url" ? "https://…" : draft.type === "hotkey" ? "CTRL+SHIFT+M" : draft.type === "folder" ? t("Ordner wählen") : draft.type === "script" ? t("Skript wählen") : t("Programm wählen")}
                 onChange={(e) => setDraft({ ...draft, target: e.target.value })} />
               {["app", "folder", "script"].includes(draft.type) && (
                 <button className="secondary-button" onClick={() => void browse()}><FolderOpen size={18} />{t("Durchsuchen")}</button>
               )}
             </div>
-            {draft.type === "hotkey" && <small className="muted">{t("Tasten mit + verbinden: Buchstaben, Ziffern, F1–F24, Ctrl/Alt/Shift/Win (auch RCtrl, RAlt, RShift), Up/Down/Left/Right, Home/End/PgUp/PgDn, Ins/Del, Tab, Space, Backspace, Num0–Num9, PlayPause, NextTrack, PrevTrack, VolumeUp, VolumeDown, Mute.")}</small>}
+            {draft.type === "hotkey" && <small id="shortcut-keys" className="muted">{t("Tasten mit + verbinden: Buchstaben, Ziffern, F1–F24, Ctrl/Alt/Shift/Win (auch RCtrl, RAlt, RShift), Up/Down/Left/Right, Home/End/PgUp/PgDn, Ins/Del, Tab, Space, Backspace, Num0–Num9, PlayPause, NextTrack, PrevTrack, VolumeUp, VolumeDown, Mute.")}</small>}
           </label>
         )}
-        <Toggle label={t("Vor dem Ausführen bestätigen")} checked={draft.confirm ?? false} onChange={(confirm) => setDraft({ ...draft, confirm })}
-          detail={t("Skripte, Tastenkombinationen und Aktionsketten fragen immer nach.")} />
+        <Toggle label={t("Vor dem Ausführen bestätigen")} disabled={forced} checked={forced || (draft.confirm ?? false)} onChange={(confirm) => setDraft({ ...draft, confirm })}
+          detail={confirmHint} />
         <div className="button-row">
           <button className="secondary-button" onClick={async () => { const icon = await run("icon.pick"); if (icon) setDraft({ ...draft, icon }); }}>
             <ImageIcon size={18} />{t("Eigenes Icon")}</button>
@@ -127,14 +165,19 @@ export function ShortcutSettings() {
             )}
             <label className="field">{t("Gruppe")}<input value={draft.group ?? ""} placeholder={t("z. B. Spiele")} onChange={(e) => setDraft({ ...draft, group: e.target.value })} /></label>
             <label className="field">
-              {t("Aktionskette (JSON, maximal 12 Schritte)")}<textarea value={chain} onChange={(e) => setChain(e.target.value)} placeholder={'[{"type":"url","target":"https://example.com"}]'} />
+              {t("Aktionskette (JSON, maximal 12 Schritte)")}<textarea ref={chainInput} value={chain} aria-invalid={!!chainError} onChange={(e) => changeChain(e.target.value)} placeholder={'[{"type":"url","target":"https://example.com"}]'} />
             </label>
-            <ChainAudioSteps chain={chain} onChange={setChain} />
+            {chainError && <p role="alert" className="info-box">{chainError}</p>}
+            <ChainAudioSteps chain={chain} onChange={changeChain} />
           </div>
         )}
+        {confirmDelete && <ConfirmDialog label={t("Löschen")} icon={<Trash2 size={22} />}
+          title={saved?.label.trim() ? t("„{name}“ löschen?", { name: saved.label }) : t("Diesen Shortcut löschen?")}
+          detail={t("Der Shortcut wird vom Deck entfernt. Dateien bleiben auf dem PC.")}
+          onCancel={() => setConfirmDelete(false)} onConfirm={remove}/>}
         <div className="dialog-actions split">
-          {existing ? (
-            <button className="danger-button" onClick={() => { update((p) => { p.shortcuts = p.shortcuts.filter((s) => s.id !== draft.id); }); setDraft(null); }}>
+          {saved ? (
+            <button className="danger-button" onClick={() => setConfirmDelete(true)}>
               <Trash2 size={18} />{t("Löschen")}</button>
           ) : <span />}
           <div className="button-row">
@@ -147,8 +190,8 @@ export function ShortcutSettings() {
   }
   return (
     <>
-      <h3>{t("Ein Tippen. Dein nächster Schritt.")}</h3>
-      <p className="muted">{t("Die ersten zwei erscheinen im Shortcut-Widget, alle unter „Alle“.")}</p>
+      <h3 className="sr-only">{t("Shortcuts")}</h3>
+      <p className="muted">{t("Wähle einen Shortcut zum Bearbeiten oder lege einen neuen an.")}</p>
       <div className="shortcut-cards">
         {profile.shortcuts.map((shortcut) => (
           <button key={shortcut.id} className="shortcut-card" onClick={() => edit(shortcut)}>
@@ -173,22 +216,121 @@ export function DockSettings() {
   const profile = useProfile();
   const items = profile.settings.dockItems;
   function toggle(item: DockItem) {
+    focusNext.current = [item, items.includes(item) ? "add" : "remove"];
     update(p => { p.settings.dockItems = items.includes(item) ? items.filter(x => x !== item) : [...items, item]; });
   }
-  function move(item: DockItem, amount: number) {
-    const next = [...items], index = next.indexOf(item);
-    [next[index], next[index + amount]] = [next[index + amount], next[index]];
-    update(p => { p.settings.dockItems = next; });
+  const [drag, setDrag] = useState<{ item: DockItem; target: number } | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+  const bar = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLElement>(null);
+  // A moved row loses the focus in the browser, and the button of an added or removed entry is gone: the focus follows
+  // the entry to where it is now, so the next key press goes on from there.
+  const root = useRef<HTMLElement>(null);
+  const focusNext = useRef<[DockItem, "handle" | "position" | "add" | "remove"] | null>(null);
+  useLayoutEffect(() => {
+    if (!focusNext.current) return;
+    const [item, control] = focusNext.current;
+    focusNext.current = null;
+    root.current?.querySelector<HTMLElement>(`[data-dock-item="${item}"] [data-dock-control="${control}"], [data-dock-item="${item}"][data-dock-control="${control}"]`)
+      ?.focus({ preventScroll: lastInputWasTouch() });
+  }, [items]);
+  // Escape takes back only the drag. The sample bar cannot have the focus, so the key goes to the dialog: caught before it.
+  const dragging = drag !== null;
+  useEffect(() => {
+    if (!dragging) return;
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault(); event.stopImmediatePropagation();
+      setDrag(null);
+    };
+    window.addEventListener("keydown", cancel, true);
+    return () => window.removeEventListener("keydown", cancel, true);
+  }, [dragging]);
+
+  function reorder(item: DockItem, target: number) {
+    const next = items.filter((x) => x !== item);
+    next.splice(target, 0, item);
+    return next;
   }
-  return <section className="dock-settings">
-    <h3>{t("Deine Menüleiste")}</h3><p className="muted">{t("Wähle bis zu sieben Ziele. Oben in der Liste steht links in der Leiste.")}</p>
-    <div className="dock-preview" aria-hidden="true">{items.map(item => <span key={item}>{dockLabels[item]}</span>)}</div>
-    <div className="dock-order">{items.map((item, index) => <div key={item}><span className="order-rank">{index + 1}</span><strong>{dockLabels[item]}</strong>
-      <button className="secondary-button" aria-label={t("{name} weiter nach oben", { name: dockLabels[item] })} disabled={index === 0} onClick={() => move(item,-1)}><ArrowUp size={20}/></button>
-      <button className="secondary-button" aria-label={t("{name} weiter nach unten", { name: dockLabels[item] })} disabled={index === items.length-1} onClick={() => move(item,1)}><ArrowDown size={20}/></button>
-    </div>)}</div>
-    {(Object.keys(dockLabels) as DockItem[]).map(item => <Toggle key={item} label={dockLabels[item]}
-      checked={items.includes(item)} onChange={() => toggle(item)}
-      disabled={item === "settings" || (items.includes(item) ? items.length <= 2 : items.length >= 7)}/>)}
+  function move(item: DockItem, target: number, control: "handle" | "position" = "handle") {
+    if (target < 0 || target >= items.length || items[target] === item) return;
+    focusNext.current = [item, control];
+    update((p) => { p.settings.dockItems = reorder(item, target); });
+    setAnnouncement(t("{name} · {pos} von {count}", { name: dockLabels[item], pos: target + 1, count: items.length }));
+  }
+  function slotAt(event: React.PointerEvent<HTMLElement>, area: HTMLElement | null) {
+    const hit = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-dock-slot]");
+    return hit && area?.contains(hit) ? Number(hit.dataset.dockSlot) : -1;
+  }
+  // The sample bar and the list handles share the same drag behaviour. Commit only on release inside the same area.
+  function dragEvents(container: React.RefObject<HTMLElement | null>) {
+    return {
+      onPointerDown(event: React.PointerEvent<HTMLElement>) {
+        if (!event.isPrimary || event.button !== 0) return;
+        const index = slotAt(event, container.current);
+        if (index < 0) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        setDrag({ item: items[index], target: index });
+      },
+      onPointerMove(event: React.PointerEvent<HTMLElement>) {
+        if (!drag || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+        const target = slotAt(event, container.current);
+        if (target >= 0 && target !== drag.target) setDrag({ ...drag, target });
+      },
+      onPointerUp(event: React.PointerEvent<HTMLElement>) {
+        if (!drag || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+        move(drag.item, slotAt(event, container.current));
+        setDrag(null);
+      },
+      onLostPointerCapture: () => setDrag(null),
+      onPointerCancel: () => setDrag(null),
+    };
+  }
+  const visible = drag ? reorder(drag.item, drag.target) : items;
+  const iconsOnly = useDockIconsOnly(bar, visible.join("/") + language());
+  return <section ref={root} className="dock-designer">
+    <h3 className="sr-only">{t("Deine Menüleiste")}</h3>
+    <div ref={bar} className={iconsOnly ? "dock-sample icons-only" : "dock-sample"} aria-hidden="true" {...dragEvents(bar)}>
+      {visible.map((item, index) => {
+        const Icon = dockIcons[item];
+        return <div key={item} data-dock-slot={index} title={dockLabels[item]} className={drag?.item === item ? "touch-action moving" : "touch-action"}>
+          <Icon size={23} /><span>{dockLabels[item]}</span>
+        </div>;
+      })}
+    </div>
+    <p className="muted">{t("Symbol oder Griff ziehen oder Position wählen. 2 bis 7 Ziele sind möglich.")}</p>
+    <div className="dock-columns">
+      <section ref={list}>
+        <h3>{t("In der Leiste")} · {items.length}/7</h3>
+        {items.map((item, index) => {
+          const Icon = dockIcons[item], name = dockLabels[item];
+          return <div key={item} data-dock-slot={index} data-dock-item={item} className={`dock-line${drag?.target === index ? " over" : ""}${drag?.item === item ? " picked" : ""}`}>
+            <button type="button" className="dock-handle" data-dock-control="handle" aria-label={t("{name} mit Pfeiltasten verschieben", { name })}
+              {...dragEvents(list)} onKeyDown={(event) => {
+                const positions: Record<string, number> = { ArrowUp: index - 1, ArrowDown: index + 1, Home: 0, End: items.length - 1 };
+                if (Object.hasOwn(positions, event.key)) { event.preventDefault(); move(item, positions[event.key]); }
+              }}><GripVertical size={22} /></button>
+            <Icon size={20} /><strong>{name}</strong>
+            <select data-dock-control="position" aria-label={t("Position · {name}", { name })} value={index} onChange={(event) => move(item, Number(event.target.value), "position")}>
+              {items.map((_, n) => <option key={n} value={n}>{n + 1}</option>)}
+            </select>
+            {item === "settings"
+              ? <span className="fixed-slot" title={t("Immer sichtbar")}><Lock size={16} /><span className="sr-only">{t("Immer sichtbar")}</span></span>
+              : <button data-dock-control="remove" aria-label={t("Entfernen · {name}", { name })} disabled={items.length <= 2} onClick={() => toggle(item)}><Minus size={20} /></button>}
+          </div>;
+        })}
+      </section>
+      <section>
+        <h3>{t("Verfügbar")}</h3>
+        {(Object.keys(dockLabels) as DockItem[]).filter((item) => !items.includes(item)).map((item) => {
+          const Icon = dockIcons[item];
+          return <button key={item} className="dock-add" data-dock-item={item} data-dock-control="add" aria-label={t("Hinzufügen · {name}", { name: dockLabels[item] })}
+            disabled={items.length >= 7} onClick={() => toggle(item)}>
+            <Icon size={20} /><strong>{dockLabels[item]}</strong><Plus size={20} />
+          </button>;
+        })}
+      </section>
+    </div>
+    <span className="sr-only" role="status">{announcement}</span>
   </section>;
 }

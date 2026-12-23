@@ -2,26 +2,26 @@
    rules, edit mode, dock order. */
 /* Account limits: large, glanceable numbers for the 7-inch panel. */
 .limit-block { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.limit-block .limit-name { font-size: calc(13px * var(--font-scale)); color: #d9ccd4; letter-spacing: .01em; }
+.limit-block .limit-name { font-size: max(12px, calc(13px * var(--font-scale))); color: #d9ccd4; letter-spacing: .01em; }
 .limit-block .limit-value { font-size: calc(clamp(26px, 7cqw, 40px) * var(--font-scale)); font-weight: 650; line-height: 1; font-variant-numeric: tabular-nums; }
-.limit-block .limit-value small { font-size: .5em; font-weight: 500; margin-left: 2px; color: #d9ccd4; }
+.limit-block .limit-value small { font-size: .5em; font-weight: 500; color: #d9ccd4; }
 .limit-block .meter { height: 10px; border-radius: 6px; background: #ffffff14; overflow: hidden; }
 .limit-block .meter > span { display: block; height: 100%; border-radius: 6px; background: var(--accent); }
 .limit-block.high .meter > span { background: #f0b45c; }
 .limit-block.critical .meter > span { background: #ef6a5e; }
 .limit-block.critical .limit-value { color: #ffb0a6; }
-.limit-block > small { font-size: calc(13px * var(--font-scale)); color: var(--muted); }
+.limit-block > small { font-size: max(12px, calc(13px * var(--font-scale))); color: var(--muted); }
 .limit-block.unavailable .limit-value { color: var(--muted); }
 .development-limits { gap: 18px; padding-top: 16px; }
 .account-limits { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
 .account-limits > h4, .account-limits > small, .account-limits > p { grid-column: 1 / -1; }
 /* Brand tile for the Discord mark. */
-.discord-avatar { background: #5865f2; color: #fff; box-shadow: inset 0 1px 0 #ffffff33; }
-.oled-toggle svg, .quick-switches .oled-toggle svg { color: var(--accent); }
+.discord-avatar { background: #5865f2 /* keep-color */; color: #fff /* keep-color */; box-shadow: inset 0 1px 0 #ffffff33; }
+.oled-toggle svg { color: var(--accent); }
 /* Game library: square cover cards, tap to launch. */
 .app .widget[data-material]:has(.game-library) .widget-body { padding: 0 16px 16px; }
 .game-library { height: 100%; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
-.game-library-head { font-size: calc(14px * var(--font-scale)); color: #e2d6dc; }
+.game-library-head { font-size: max(12px, calc(14px * var(--font-scale))); color: #e2d6dc; }
 .game-library-head small { color: var(--muted); }
 .game-grid { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(104px, 22cqw, 150px), 1fr)); gap: 12px; align-content: start; padding: 2px 2px 6px; overscroll-behavior: contain; }
 .game-tile { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 0; background: none; border: 0; text-align: left; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -31,16 +31,15 @@
 .game-cover.loading::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, #ffffff12 50%, transparent 70%); background-size: 220% 100%; animation: cover-shimmer 1.4s linear infinite; }
 @keyframes cover-shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
 .game-initials { font-size: calc(26px * var(--font-scale)); font-weight: 650; color: #fff8; }
-.game-tile:active .game-cover { transform: scale(.96); }
 .game-tile:focus-visible .game-cover { box-shadow: 0 0 0 3px var(--accent); }
 .game-tile.starting .game-cover { box-shadow: 0 0 0 3px var(--accent), 0 8px 18px #0000004d; }
-.game-tile-title { font-size: calc(13.5px * var(--font-scale)); font-weight: 600; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.game-tile > small { font-size: calc(11.5px * var(--font-scale)); color: var(--muted); margin-top: -3px; }
+.game-tile-title { font-size: max(13px, calc(13.5px * var(--font-scale))); font-weight: 600; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.game-tile > small { font-size: max(12px, calc(11.5px * var(--font-scale))); color: var(--muted); margin-top: -3px; }
 .reduce-motion .game-cover.loading::after { animation: none; }
 /* Discord: server logos, favourite stars. */
 .server-initials { overflow: hidden; }
 .server-initials img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.server-initials.small { width: 36px; height: 36px; border-radius: 11px; font-size: calc(12px * var(--font-scale)); flex-shrink: 0; }
+.server-initials.small { width: 36px; height: 36px; border-radius: 11px; font-size: max(12px, calc(12px * var(--font-scale))); flex-shrink: 0; }
 .discord-channel-list > .channel-row { display: flex; gap: 6px; align-items: stretch; }
 .channel-row .channel-join { flex: 1; min-width: 0; min-height: 60px; padding: 8px 14px; display: flex; align-items: center; gap: 12px; text-align: left; background: #ffffff0a; border: 1px solid #ffffff15; border-radius: 15px; }
 .channel-row .channel-join > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -51,22 +50,22 @@
 .discord-quick > button.favorite { color: #ffe3a3; border-color: #ffd16640; }
 /* Dialogs in the dashboard look: warm surfaces instead of navy, larger touch text. */
 .app .dialog.glass-surface { background: linear-gradient(140deg, #ffffff0a, transparent 60%), #1f1c22f2; border: 1px solid #51464e; }
-.app .dialog input:not([type=checkbox]):not([type=range]):not([type=color]), .app .dialog select, .app .dialog textarea { background: var(--field-bg) !important; border: 1px solid #4a4148 !important; color: #f4ece8; border-radius: 14px; min-height: 52px; font-size: calc(15px * var(--font-scale)); }
-.app .dialog .field { color: #d9ccd4; font-size: calc(14px * var(--font-scale)); }
+.app .dialog input:not([type=checkbox]):not([type=range]):not([type=color]), .app .dialog select, .app .dialog textarea { color: #f4ece8; border-radius: 14px; min-height: 52px; font-size: max(12px, calc(15px * var(--font-scale))); }
+.app .dialog .field { color: #d9ccd4; font-size: max(12px, calc(14px * var(--font-scale))); }
 .app .settings-tabs > button.active { background: color-mix(in srgb, var(--accent) 18%, #2a252b); color: #fff; }
 .app .info-box { background: #2a252b; border-color: #51464e; }
 .app .section-divider { background: #3e363c; }
 /* Shortcut editor */
 .shortcut-card { display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 10px 14px; text-align: left; background: #2a252b; border: 1px solid #51464e; border-radius: 18px; }
 .shortcut-card-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.shortcut-card-text strong { font-size: calc(15px * var(--font-scale)); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.shortcut-card-text small { color: var(--muted); font-size: calc(12px * var(--font-scale)); }
+.shortcut-card-text strong { font-size: max(13px, calc(15px * var(--font-scale))); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.shortcut-card-text small { color: var(--muted); font-size: max(12px, calc(12px * var(--font-scale))); }
 .shortcut-preview-tile { width: 48px; height: 48px; flex-shrink: 0; display: grid; place-items: center; border-radius: 14px; background: color-mix(in srgb, var(--accent) 22%, #2a252b); color: var(--accent); overflow: hidden; }
 .shortcut-preview-tile img { width: 70%; height: 70%; object-fit: contain; }
 .shortcut-editor-head h3 { margin: 0; }
 .flip { transform: rotate(180deg); }
-.editor-label { margin: 4px 0 10px; font-size: calc(14px * var(--font-scale)); color: #d9ccd4; }
-.shortcut-types > button { min-height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: #2a252b; border: 1px solid #51464e; border-radius: 16px; font-size: calc(14px * var(--font-scale)); }
+.editor-label { margin: 4px 0 10px; font-size: max(12px, calc(14px * var(--font-scale))); color: #d9ccd4; }
+.shortcut-types > button { min-height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: #2a252b; border: 1px solid #51464e; border-radius: 16px; font-size: max(12px, calc(14px * var(--font-scale))); }
 .shortcut-types > button.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, #2a252b); color: #fff; }
 .disclosure { display: flex; align-items: center; gap: 8px; background: none; border: 0; color: #d9ccd4; margin-top: 14px; }
 .disclosure[aria-expanded=true] svg { transform: rotate(90deg); }
@@ -78,10 +77,9 @@
 /* Automatic mode rules */
 .mode-rank { width: 32px; height: 32px; flex-shrink: 0; border-radius: 10px; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-weight: 650; }
 .mode-rule-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.mode-rule-title strong { font-size: calc(15px * var(--font-scale)); }
-.mode-rule-title small { color: var(--muted); font-size: calc(12.5px * var(--font-scale)); }
+.mode-rule-title strong { font-size: max(13px, calc(15px * var(--font-scale))); }
+.mode-rule-title small { color: var(--muted); font-size: max(13px, calc(12.5px * var(--font-scale))); }
 .mode-rule-move .icon-button { width: 48px; min-width: 48px; height: 48px; }
-.rotate-up { transform: rotate(90deg); }
 .mode-chips > button { min-height: 48px; padding: 0 16px; border-radius: 14px; background: #1c191e; border: 1px solid #4a4148; color: #d9ccd4; }
 .mode-chips > button[aria-pressed=true] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, #2a252b); color: #fff; }
 .mode-rule .field { margin-bottom: 0; }
@@ -90,20 +88,15 @@
 .mode-switch { display: grid; place-items: center; min-width: 56px; min-height: 48px; cursor: pointer; }
 /* Edit mode keeps the normal geometry: same header height, no extra bars, so content is not clipped. */
 .app.is-editing .grid-stack { min-height: 0; }
-.app.is-editing .dashboard { overflow: hidden; }
-.app .editing .widget-drag-handle { height: 44px; }
-.app .editing .widget-drag-handle .small { width: 44px; min-width: 44px; height: 44px; }
+/* The outer half of the dots at the edge of the raster (design/gridEdit.css) shows as well. */
+.app.is-editing .dashboard { overflow: clip; overflow-clip-margin: 3px; }
 /* Resize grip: bottom-right corner, not rotated (GridStack rotates the se handle by default). */
 .app .grid-stack > .grid-stack-item > .ui-resizable-se { transform: none !important; right: 0 !important; bottom: 0 !important; width: 48px; height: 48px; }
-.app .grid-stack > .grid-stack-item > .ui-resizable-se::before { right: 12px; bottom: 12px; width: 14px; height: 14px; border-right-width: 3px; border-bottom-width: 3px; border-radius: 0 0 4px 0; }
 /* Shortcut tiles in the dashboard look (were navy); the widget fills its space with tiles. */
 .app .shortcut-button { background: linear-gradient(140deg, #ffffff08, transparent), #2a252b; border: 1px solid #51464e; }
 .app .shortcut-button:hover { background: color-mix(in srgb, var(--accent) 12%, #2a252b); }
 .app .shortcut-button > span { color: #f4ece8; }
 .app .shortcut-grid.quick-shortcuts.fill { height: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); grid-auto-rows: minmax(52px, 1fr); gap: 8px; align-content: stretch; overflow: hidden; }
 .app .shortcut-grid.quick-shortcuts.fill > .shortcut-button, .app .shortcut-grid.quick-shortcuts.fill > .shortcut-all { min-height: 52px; height: auto; grid-column: auto; }
-.app .shortcut-all { display: flex; align-items: center; justify-content: center; gap: 8px; background: #ffffff08; border: 1px dashed #51464e; border-radius: 16px; color: var(--accent); font-size: calc(14px * var(--font-scale)); }
-/* Dock order: live preview of the bar plus a vertical list with up/down. */
-.dock-preview > span { flex: 1; min-width: 64px; text-align: center; padding: 8px 6px; border-radius: 12px; background: #2a252b; font-size: calc(13px * var(--font-scale)); white-space: nowrap; }
-.order-rank { width: 28px; height: 28px; flex-shrink: 0; border-radius: 9px; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-weight: 650; font-size: calc(13px * var(--font-scale)); }
+.app .shortcut-all { display: flex; align-items: center; justify-content: center; gap: 8px; background: #ffffff08; border: 1px dashed #51464e; border-radius: 16px; color: var(--accent); font-size: max(12px, calc(14px * var(--font-scale))); }
 .page-setting .icon-button { width: 52px; min-width: 52px; height: 52px; }

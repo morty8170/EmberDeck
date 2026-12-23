@@ -1,0 +1,17 @@
+.orientation-preference {
+  width: min(100%, 460px);
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+  text-align: left;
+  container-type: inline-size;
+}
+.orientation-preference .field { margin: 0; gap: 6px; }
+.orientation-preference .choice-chips { --even-pad: 12px; --chip-side: 5px; }
+.orientation-preference .choice-chips > button {
+  min-height: 46px;
+  padding: 6px 3px;
+  font-size: calc(14px * var(--font-scale));
+  overflow-wrap: anywhere;
+}
+.orientation-preference > small { line-height: 1.35; font-size: max(12px, calc(13px * var(--font-scale))); }

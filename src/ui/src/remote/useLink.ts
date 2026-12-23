@@ -15,7 +15,7 @@ export function useLinkState(): LinkState | null {
 export const useLink = () => useContext(RemoteLinkContext);
 
 /** This device's name as the PC stores it (the ready frame's `name`, in the preview the shown device's; ruling R43),
- * for texts that name the device ("am PC unter Geräte & Layouts → „iPhone“ → …"). A rename on the PC signs the device
+ * for texts that name the device ("am PC unter Handy & Tablet → „iPhone“ → …"). A rename on the PC signs the device
  * in again, so this follows it. Null outside the phone page or while the PC has not said it; grants.ts `deviceLabel`
  * words both cases. */
 export function useDeviceName(): string | null {

@@ -1,5 +1,5 @@
 // "Audio-Insel" per device (lane L10, integration item 18): the device layout's own choice (DeviceLayout.island: "auto"
-// follows the PC's setting, "on", "off"), checked like the layout's other optional values, and read by the phone page
+// follows the PC's setting, "on", "off"), checked like the layout's other optional values, and read by the tablet page
 // for the island and its row in the strip (ruling R26: the row is kept whenever an island can appear, so cards never
 // jump; with "off" no row). The DeckContext hooks read a fake; profiles and data are invented.
 import { act, type ReactNode } from "react";
@@ -89,7 +89,7 @@ function fakeLink(): RemoteLink {
     tier: "view", lastConnected: null, everOpen: true, attemptsFailed: 0, awaySince: null, identify: null } as Partial<LinkState> as LinkState;
   return { transport: null as unknown as RemoteLink["transport"], get: () => state, subscribe: () => () => undefined, pair: () => undefined, forget: vi.fn() };
 }
-const iphone: DeviceInfo = { platform: "iphone", form: "phone", standalone: true };
+const tablet: DeviceInfo = { platform: "ipad", form: "tablet", standalone: true };
 function setDeck(island: IslandMode | undefined, audioIsland: boolean | undefined) {
   const profile = defaultProfile();
   profile.settings.onboarding = { setup: "done", tour: { done: ["basics"], dismissed: true }, community: { done: true } };
@@ -97,16 +97,16 @@ function setDeck(island: IslandMode | undefined, audioIsland: boolean | undefine
   if (audioIsland !== undefined) profile.settings.audioIsland = audioIsland;
   // No media widget on the shown page (the island stays away from a page that has one).
   profile.layouts.standard = profile.layouts.standard.map((page) => ({ ...page, widgets: page.widgets.filter((w) => w.kind !== "media") }));
-  profile.deviceLayouts = [{ id: "lay-1", name: "Handy", form: "phone", mode: "auto", hidden: [], ...(island ? { island } : {}) }];
+  profile.deviceLayouts = [{ id: "lay-1", name: "Tablet", form: "tablet", mode: "auto", hidden: [], ...(island ? { island } : {}) }];
   deck.value = {
     profile,
     snapshot: { sensors: [], oledActive: false, monitors: [], haStatus: "Nicht eingerichtet", codex: { status: "Nicht verbunden", sessions: [] }, claude: { status: "Nicht verbunden", sessions: [] } },
     run: vi.fn(async () => undefined), update: vi.fn(), toast: vi.fn(), undo: vi.fn(), redo: vi.fn(), replace: vi.fn(), setEditing: vi.fn(), restartHistory: vi.fn(), dismissToast: vi.fn(),
   };
 }
-async function phonePage(island: IslandMode | undefined, audioIsland: boolean | undefined) {
+async function tabletPage(island: IslandMode | undefined, audioIsland: boolean | undefined) {
   setDeck(island, audioIsland);
-  await render(<RemoteApp link={fakeLink()} pairSecret={null} device={iphone} />, { strict: false });
+  await render(<RemoteApp link={fakeLink()} pairSecret={null} device={tablet} />, { strict: false });
   await settle();
   const app = document.querySelector(".app");
   return {
@@ -119,13 +119,13 @@ async function phonePage(island: IslandMode | undefined, audioIsland: boolean | 
 beforeEach(() => {
   localStorage.clear();
   setLanguage("de");
-  Object.defineProperty(window, "innerWidth", { configurable: true, value: 430 });
-  Object.defineProperty(window, "innerHeight", { configurable: true, value: 932 });
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: 820 });
+  Object.defineProperty(window, "innerHeight", { configurable: true, value: 1180 });
   setTransport({ kind: "socket", send: () => undefined, onMessage: () => undefined, ready: () => true, onState: (fn) => { fn("open"); return () => undefined; } }, "remote");
 });
 afterEach(() => cleanup());
 
-describe("the phone page with the layout's „Audio-Insel“", () => {
+describe("the tablet page with the layout's „Audio-Insel“", () => {
   // First in this file on purpose: the island's own file (DeviceIsland.tsx) has not been loaded yet.
   it("keeps the island's row while the island's own file still loads (L4 request 1)", async () => {
     setDeck(undefined, undefined);
@@ -134,7 +134,7 @@ describe("the phone page with the layout's „Audio-Insel“", () => {
     const { createRoot } = await import("react-dom/client");
     const root = createRoot(host);
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-    await act(async () => { root.render(<RemoteApp link={fakeLink()} pairSecret={null} device={iphone} />); });
+    await act(async () => { root.render(<RemoteApp link={fakeLink()} pairSecret={null} device={tablet} />); });
     const loading = !!document.querySelector(".app") && !document.querySelector(".device-island");
     const early = !!document.querySelector(".device-island-slot");
     await settle();
@@ -145,22 +145,50 @@ describe("the phone page with the layout's „Audio-Insel“", () => {
   });
 
   it("keeps the island's row on automatic while the PC's setting is on (the default)", async () => {
-    expect(await phonePage(undefined, undefined)).toEqual({ row: true, off: null });
+    expect(await tabletPage(undefined, undefined)).toEqual({ row: true, off: null });
     cleanup();
-    expect(await phonePage("auto", true)).toEqual({ row: true, off: null });
+    expect(await tabletPage("auto", true)).toEqual({ row: true, off: null });
   });
 
   it("drops the row on automatic when the PC's setting is off", async () => {
-    expect(await phonePage("auto", false)).toEqual({ row: false, off: "off" });
+    expect(await tabletPage("auto", false)).toEqual({ row: false, off: "off" });
   });
 
   it("shows the island with „An“ although the PC's setting is off", async () => {
-    expect(await phonePage("on", false)).toEqual({ row: true, off: null });
+    expect(await tabletPage("on", false)).toEqual({ row: true, off: null });
   });
 
   it("has no island and no row with „Aus“ although the PC's setting is on", async () => {
-    expect(await phonePage("off", true)).toEqual({ row: false, off: "off" });
+    expect(await tabletPage("off", true)).toEqual({ row: false, off: "off" });
     cleanup();
-    expect(await phonePage("off", undefined)).toEqual({ row: false, off: "off" });
+    expect(await tabletPage("off", undefined)).toEqual({ row: false, off: "off" });
+  });
+});
+
+describe("phones do not reserve an audio row", () => {
+  it.each(["iphone", "android"] as const)("ignores legacy and inherited settings on %s in both orientations", async (platform) => {
+    const device: DeviceInfo = { platform, form: "phone", standalone: true };
+    for (const [width, height] of [[390, 844], [844, 390]]) {
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+      Object.defineProperty(window, "innerHeight", { configurable: true, value: height });
+      for (const value of [undefined, ...islandModes]) {
+        setDeck(value, true);
+        const profile = deck.value.profile as Profile;
+        if (value === undefined) delete profile.deviceLayouts;
+        else profile.deviceLayouts![0].form = "phone";
+        await render(<RemoteApp link={fakeLink()} pairSecret={null} device={device} />, { strict: false });
+        await settle();
+        expect(document.querySelector(".app")?.getAttribute("data-island")).toBe("off");
+        expect(document.querySelector(".device-island, .device-island-slot, .media-island")).toBeNull();
+        expect(profile.deviceLayouts?.[0]?.island).toBe(value);
+        cleanup();
+      }
+    }
+  });
+
+  it("uses the actual form even if a different layout was imported", () => {
+    expect(deviceIslandOn({ form: "phone", island: "on" }, true)).toBe(false);
+    expect(deviceIslandOn({ form: "tablet", island: "on" }, true, "phone")).toBe(false);
+    expect(deviceIslandOn({ form: "tablet", island: "on" }, false, "tablet")).toBe(true);
   });
 });

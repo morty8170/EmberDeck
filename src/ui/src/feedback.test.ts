@@ -25,10 +25,19 @@ describe("mixer widget apps", () => {
 
 describe("tile grid", () => {
   it("arranges tiles to fill the card", () => {
+    // The same four controls previously lost every label when the card grew from 300 to 354 px.
+    for (const width of [264, 288, 320, 354, 406])
+      expect(fitTiles(4, width, 134, 6)).toEqual({ cols: 2, rows: 2 });
+    expect(fitTiles(4, 306, 88, 8)).toEqual({ cols: 4, rows: 1 });
     expect(fitTiles(4, 800, 200)).toMatchObject({ cols: 4, rows: 1 });
     expect(fitTiles(4, 300, 300)).toMatchObject({ cols: 2, rows: 2 });
     expect(fitTiles(6, 300, 600)).toMatchObject({ cols: 2, rows: 3 });
     expect(fitTiles(5, 500, 400).cols * fitTiles(5, 500, 400).rows).toBeGreaterThanOrEqual(5);
+  });
+
+  it("has no row lower than 32 px where another grid avoids it", () => {
+    // All ten PC controls on a card of 248 and of 216 px: three rows were 30 px high.
+    for (const width of [246, 214]) expect(fitTiles(10, width, 114, 12)).toEqual({ cols: 5, rows: 2 });
   });
 });
 

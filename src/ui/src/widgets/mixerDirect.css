@@ -1,0 +1,57 @@
+/* The mixer of a phone or tablet (MixerDirect.tsx): one level per channel (audioLevel.css), all of one size, the last row in
+   the middle. audioShape.ts chose the columns, the rows and the letters for the card, so nothing here asks for a size. */
+.app[data-role="device"] .grid-stack .grid-stack-item[data-widget-kind] .widget > .widget-body:has(> .fit-box.mix-card) { padding: 0; }
+/* Small cards: the channels say what they are, the title's row is theirs (the card keeps its name for screen readers). */
+@container deck-widget (width < 180px) or (height < 240px) { .app[data-role="device"] .widget:has(> .widget-body > .mix-card) .widget-title-bar { display: none; } }
+.app .mix-card { position: relative; box-sizing: border-box; width: 100%; height: 100%; padding: 0; }
+.mix-card[data-more="beside"] { --more: calc(44px + var(--gap)); }
+.mix-levels { flex: 1 1 0; box-sizing: border-box; min-height: 0; margin: 0; padding: var(--gap); list-style: none; display: flex; flex-wrap: wrap; place-content: center; gap: var(--gap); }
+.mix-levels > li { flex: none; min-width: 0; width: calc((100% - var(--more, 0px) - (var(--cols) - 1) * var(--gap)) / var(--cols) - .02px);
+  height: calc((100% - (var(--rows) - 1) * var(--gap)) / var(--rows) - .02px); }
+.mix-card[data-more="beside"] > .mix-levels > li:last-child { width: 44px; }
+.app .mix-channel, .mix-levels .plus-chip { box-sizing: border-box; width: 100%; height: 100%; border: 1px solid var(--u-edge); border-radius: min(var(--card-radius), clamp(12px, 7cqh, 20px));
+  background: var(--u-tile, var(--u-well)); }
+/* Its edge lies on the surface, so the target is as large as the channel looks. */
+.app .mix-channel { border: 0; &::after { content: ""; position: absolute; inset: 0; border: 1px solid var(--u-edge); border-radius: inherit; pointer-events: none; } }
+.mix-levels .plus-chip { padding: 0; color: var(--u-ink); font-size: max(15px, var(--name)); }
+/* One channel alone: the card is its surface, as on the volume card. "+N" is then a round button on it. */
+.mix-levels:has(> li:only-child) { padding: 0; }
+.app .mix-levels > li:only-child > .mix-channel, .app .mix-card:is([data-more="under"], [data-more="after"]) .mix-channel { border-radius: calc(var(--card-radius) - 1px); background: none; &::after { content: none; } }
+.mix-card:is([data-more="under"], [data-more="after"]) > .mix-levels > li:last-child { position: absolute; inset: auto auto 5px calc(50% - 22px); width: 44px; height: 44px;
+  & > .plus-chip { border-radius: 99px; background: color-mix(in srgb, var(--u-ink) 9%, transparent); font-size: 15px; } }
+.mix-card[data-more="under"] .mix-face { bottom: 49px; }
+.mix-card[data-more="after"] { & > .mix-levels > li:last-child { inset: calc(50% - 22px) 1px auto auto; } & .mix-face { right: 45px; } }
+
+/* Symbol, value and name one below the other. Beside each other the values stand on one line, also where only one name has
+   two (--keep). */
+.mix-face { --button: clamp(44px, 10cqh, 60px); position: absolute; inset: 0; display: grid; place-content: center stretch; place-items: center; row-gap: calc(var(--value) * .07);
+  grid-template-columns: minmax(0, 1fr); padding-inline: var(--side); pointer-events: none; text-align: center; }
+.mix-face button { pointer-events: auto; }
+.mix-sign { order: -1; display: grid; place-items: center; width: var(--symbol); height: var(--symbol); }
+.mix-sign > * { width: 100%; height: 100%; }
+.mix-sign > b { display: grid; place-items: center; border-radius: 28%; background: color-mix(in srgb, var(--u-ink) 15%, transparent); font-size: max(12px, calc(var(--symbol) * .6)); font-weight: 700; line-height: 1; }
+.mix-face > strong { order: -1; font-size: var(--value); }
+.mix-face > .level-word { font-size: calc(var(--value) * .73); line-height: 1.37; }
+.mix-label { box-sizing: border-box; max-width: 100%; min-height: calc(var(--keep, 1) * 1.2em + .2em); margin-block: -.1em; padding-block: .1em; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lines); font-size: var(--name); font-weight: 600; line-height: 1.2; letter-spacing: -.01em; text-wrap: balance; }
+.mix-detail { display: none; }
+.mix-face > .level-button { order: 1; margin-top: 6px; }
+
+/* Beside each other: a row. */
+.row > .mix-face { grid-template: auto / minmax(0, 1fr) auto; place-items: center start; column-gap: var(--space); row-gap: 0; text-align: start;
+  &:has(> :is(.mix-sign, .level-button)) { grid-template-columns: auto minmax(0, 1fr) auto; }
+  & > :is(.mix-sign, .level-button) { order: -1; margin: 0; }
+  & > strong { order: 1; justify-self: end; }
+}
+
+/* The sheet: every channel as a row, with the device it plays on. */
+.mix-rows { --name: calc(15px * var(--font-scale)); --lines: 1; --value: calc(20px * var(--font-scale)); --side: 10px; --space: 10px; display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.mix-rows > li { height: calc(64px * min(var(--font-scale), 1.5)); }
+.mix-rows .mix-face { grid-template-rows: auto auto;
+  & > :is(.level-button, strong) { grid-row: 1 / span 2; }
+  & > strong { grid-column: 3; }
+  & > .mix-label:last-of-type { grid-row: 1 / span 2; }
+  & > .mix-label:has(+ .mix-detail) { grid-area: 1 / 2; align-self: end; }
+  & > .mix-detail { grid-area: 2 / 2; align-self: start; display: block; max-width: 100%; overflow: hidden; color: var(--soft); font-size: max(12px, calc(12.5px * var(--font-scale)));
+    line-height: 1.3; white-space: nowrap; text-overflow: ellipsis; }
+}

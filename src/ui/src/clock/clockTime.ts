@@ -53,6 +53,31 @@ export function dateText(date: Date, o: Pick<ClockOptions, "date" | "weekday" | 
   return o.week ? `${shown} · ${t("KW {n}", { n: calendarWeek(date, o.zone) })}` : shown;
 }
 
+/** One step of the date for a card with room for so much of it (facePlan.ts), with every way to stand on lines, the
+ * shortest first: "22. Dez."; "Di., 22. Dez."; the same with the calendar week; the whole date line. */
+export interface DateStep { part: "least" | "brief" | "week" | "whole"; lines: string[][] }
+/** The date from its shortest form to the whole one ("Dienstag, 22. Dezember"), always as the language writes it. The weekday
+ * may stand over the day, the calendar week behind or below it. Empty when the date is off. */
+export function dateSteps(date: Date, o: Pick<ClockOptions, "date" | "weekday" | "week" | "zone">): DateStep[] {
+  if (o.date === "off") return [];
+  const long = o.date === "long";
+  const write = (options: Intl.DateTimeFormatOptions) => date.toLocaleDateString(locale(), { ...options, timeZone: o.zone });
+  const week = o.week ? t("KW {n}", { n: calendarWeek(date, o.zone) }) : "";
+  const ways = (whole: string, name: string, day: string, after: string) => [
+    [after ? `${whole} · ${after}` : whole], ...(after ? [[whole, after]] : []),
+    ...(name ? [...(after ? [[name, `${day} · ${after}`]] : []), [name, day, ...(after ? [after] : [])]] : []),
+  ];
+  const least = write({ day: "numeric", month: long ? "short" : "numeric" }), name = o.weekday ? write({ weekday: "short" }) : "";
+  const brief = write({ ...(o.weekday ? { weekday: "short" } : {}), day: "numeric", month: long ? "short" : "numeric" });
+  const whole = dateText(date, { ...o, week: false });
+  return [
+    { part: "least", lines: [[least]] },
+    ...(name ? [{ part: "brief" as const, lines: ways(brief, name, least, "") }] : []),
+    ...(week ? [{ part: "week" as const, lines: ways(brief, name, least, week) }] : []),
+    ...(whole !== brief ? [{ part: "whole" as const, lines: ways(whole, o.weekday ? write({ weekday: "long" }) : "", write({ day: "numeric", month: "long" }), week) }] : []),
+  ];
+}
+
 /** The place name of a zone: the own name, else the last part of the IANA name ("New York"). */
 export const zoneName = (zone?: string, label?: string) => label || (zone ? zone.split("/").at(-1)!.replace(/_/g, " ") : "");
 

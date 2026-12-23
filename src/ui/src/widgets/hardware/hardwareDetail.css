@@ -2,7 +2,7 @@
    lengths follow --font-scale; the charts in the accent. Loaded with the views, never at start. The few colours are set once
    as variables (every fixed colour becomes a theme formula in the build). */
 .hw-dialog { width: min(980px, calc(100vw - 32px)); }
-.hw-detail { --hw-fs: var(--font-scale, 1); --hw-warn: #f0b45c; --hw-tint: color-mix(in srgb, currentColor 6%, transparent);
+.hw-detail { --hw-fs: var(--font-scale, 1); --hw-warn: #f0b45c; --hw-tint: color-mix(in srgb, currentColor 9%, transparent);
   --hw-track: color-mix(in srgb, currentColor 12%, transparent); --hw-on: color-mix(in srgb, var(--accent) 24%, transparent);
   display: grid; gap: 14px; min-width: 0; }
 .hw-tabs, .hw-choice, .hw-actions { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -26,12 +26,14 @@
 .hw-small { margin: 0; font-size: calc(12px * var(--hw-fs)); line-height: 1.35; }
 .hw-note { margin: 0; padding: 8px 10px; border-radius: 10px; color: var(--hw-warn); background: color-mix(in srgb, var(--hw-warn) 12%, transparent);
   font-size: calc(13px * var(--hw-fs)); overflow-wrap: anywhere; }
+.hw-note small { display: block; margin-top: 3px; color: var(--muted); font-size: calc(12px * var(--hw-fs)); }
 
 /* The value large and its name; the facts and the speed test's results as tiles (label above the value). */
 .hw-big { display: grid; gap: 2px; }
 .hw-big p { display: flex; align-items: baseline; gap: 6px; margin: 0; }
 .hw-big strong { font-size: calc(38px * var(--hw-fs)); font-weight: 650; line-height: 1.05; }
 .hw-big small { color: var(--muted); font-size: calc(16px * var(--hw-fs)); }
+.hw-big small[data-sign] { margin-left: -6px; }
 .hw-big.rates { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 .hw-big.rates p { align-items: center; }
 .hw-big.rates svg, .hw-speed h3 svg { color: var(--accent); }
@@ -51,23 +53,8 @@
 .reduce-motion .hw-progress i { transition: none; }
 @media (prefers-reduced-motion: reduce) { .hw-progress i { transition: none; } }
 
-/* Per-core load: one small column per physical core, its number below (a core with two threads shows their average). The
-   columns come from the component (--hw-cols, even rows of at most 32; --hw-cols-narrow, at most 16 on a
-   narrow sheet), so 28 to 64 cores stay a few calm rows instead of a long list. */
-.hw-cores { container: hw-cores / inline-size; }
-.hw-core-grid { display: grid; grid-template-columns: repeat(var(--hw-cols, 8), minmax(0, calc(64px * var(--hw-fs)))); gap: 6px; margin: 0; padding: 0; list-style: none; }
-.hw-core-grid li { display: grid; justify-items: center; gap: 3px; min-width: 0; color: var(--muted); font-size: calc(11px * var(--hw-fs)); }
-.hw-core-grid li > span:first-child { order: 2; }
-.hw-core-bar { display: flex; gap: 2px; width: 100%; height: calc(56px * var(--hw-fs)); }
-.hw-core-bar b { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; border-radius: 6px; background: var(--hw-track); }
-.hw-core-bar i { position: absolute; right: 0; bottom: 0; left: 0; border-radius: inherit; background: var(--accent); }
-.hw-core-grid.many { gap: 6px 4px; }
-.hw-core-grid.many li { font-size: calc(10px * var(--hw-fs)); }
-.hw-core-grid.many .hw-core-bar { height: calc(34px * var(--hw-fs)); gap: 1px; }
-.hw-core-grid.many .hw-core-bar b { border-radius: 3px; }
-@container hw-cores (max-width: 560px) {
-  .hw-core-grid { grid-template-columns: repeat(var(--hw-cols-narrow, 8), minmax(0, calc(64px * var(--hw-fs)))); }
-}
+.hw-drives-loading { display: flex; align-items: center; gap: 10px; min-height: 48px; margin: 0; color: var(--muted); }
+.hw-drives-loading svg { flex: none; color: var(--accent); }
 
 /* Charts of the last hour; the speed test's two small ones. */
 .hw-charts, .hw-programs, .hw-status, .hw-temps, .hw-speed-running, .hw-speed-result, .hw-speed-history { display: grid; gap: 8px; }
@@ -106,6 +93,11 @@
 .hw-temp-table :is(th, td) { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: right; font-weight: 500; }
 .hw-temp-table :is(th[scope="row"], thead th:first-child) { text-align: left; overflow-wrap: anywhere; }
 .hw-temp-table thead th { color: var(--muted); font-size: calc(12px * var(--hw-fs)); }
+/* The sensor whose row on the card opened the view: marked by a tint and in words. */
+.hw-temp-table tr[data-tapped] :is(th, td) { background: var(--hw-on); font-weight: 650; }
+.hw-temp-table tr[data-tapped] > :first-child { padding-left: 8px; border-radius: 8px 0 0 8px; }
+.hw-temp-table tr[data-tapped] > :last-child { padding-right: 8px; border-radius: 0 8px 8px 0; }
+.hw-temp-tapped { display: block; font-size: calc(11px * var(--hw-fs)); font-weight: 500; }
 
 /* The speed test. */
 .hw-speed { display: grid; gap: 10px; padding: 14px; border-radius: 16px; background: var(--hw-tint); }

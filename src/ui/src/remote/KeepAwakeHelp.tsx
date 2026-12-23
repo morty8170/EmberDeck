@@ -1,6 +1,6 @@
 // Keeping the phone's screen on. The Wake Lock API exists only in secure contexts (HTTPS, or 127.0.0.1 over USB); over
 // the home network's plain HTTP the page cannot do it itself (a known limit), so it explains the device's own setting
-// and names USB as the way the screen stays on by itself. The lock lives with the page (RemoteApp.tsx), not with the
+// and, on Android, names the EmberDeck app, which keeps the screen on by itself. The lock lives with the page (RemoteApp.tsx), not with the
 // device sheet: closing the sheet keeps the screen on; over USB it is held from the start.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Sun } from "lucide-react";
@@ -98,7 +98,7 @@ export function KeepAwakeHelp({ platform, wake }: { platform: Platform; wake: Wa
     <p>{apple ? t("Einstellungen → Anzeige & Helligkeit → Automatische Sperre: Nie.")
       : platform === "android" ? t("Entwickleroptionen → „Aktiv lassen“: Der Bildschirm bleibt beim Laden an.")
       : t("In den Einstellungen des Geräts die automatische Bildschirmsperre ausschalten.")}</p>
-    {platform === "android" && <p className="muted">{t("Per USB-Kabel bleibt der Bildschirm von selbst an (am PC: Einstellungen → Handy & Tablet → „Per USB (Android)“).")}</p>}
+    {platform === "android" && <p className="muted">{t("Die EmberDeck-App hält den Bildschirm von selbst an (einrichten am PC: „Gerät koppeln“ → „Android“).")}</p>}
     {(apple || platform === "android") && <>
       <h4>{t("Zusätzlich: Gerät auf EmberDeck festhalten")}</h4>
       <p className="muted">{apple ? t("„Geführter Zugriff“: Einstellungen → Bedienungshilfen → Geführter Zugriff, dann in EmberDeck dreimal die Seitentaste drücken. Der Bildschirm geht damit trotzdem aus.")

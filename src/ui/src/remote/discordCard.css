@@ -1,0 +1,81 @@
+/* fixed-colors */
+/* Discord on a phone or tablet (DiscordCard.tsx). Where everything goes and how large it is comes from discordPlan.ts, so
+   nothing here asks for the card's size. Loaded with the card, never on the panel. The two solid colours are Discord's own
+   for leaving and joining, dark enough for a white symbol and word (4.7:1). */
+
+/* The whole card belongs to it: no title row (the head line says the channel), no margin. (Outweighs the flat cards' rule
+   in remote.css.) */
+.app[data-role="device"] .widget:has(> .widget-body > .remote-discord) > :is(.widget-title-bar, .device-view-heading) { display: none; }
+.app[data-role="device"] .widget > .widget-body:has(> .remote-discord),
+.app[data-role="device"] .grid-stack .grid-stack-item[data-widget-kind] .widget > .widget-body:has(> .remote-discord) { padding: 0; }
+.remote-discord { height: 100%; min-height: 0; overflow: hidden; }
+
+.discord-card { box-sizing: border-box; height: 100%; padding: var(--pad); display: flex; align-items: center; justify-content: center; gap: var(--space); color: var(--u-ink); }
+.discord-card[data-form="stack"] { flex-direction: column; }
+.discord-card:is([data-form="side"], [data-form="top"]) { display: grid; grid-template: "h k" auto / var(--head-w) auto; place-content: center; place-items: center; }
+.discord-card[data-form="side"] { gap: 3px calc(2 * var(--space)); }
+.discord-card[data-form="side"][data-main] { grid-template: "h h" auto "m k" auto / var(--main-w) auto; }
+.discord-card[data-form="top"][data-main] { grid-template: "h k" auto "m m" auto / var(--head-w) auto; }
+
+/* The head line: picture, name, below it (one line: at its end) a note or how many are there. */
+.discord-card .remote-call-head { grid-area: h; flex: none; position: relative; box-sizing: border-box; width: var(--head-w); height: var(--head-h); margin: 0; padding: 0; border: 0;
+  display: grid; grid-template: "l n" auto "l c" auto / auto minmax(0, 1fr); align-content: center; align-items: center; background: none; color: inherit; font: inherit; text-align: left; }
+.discord-card .remote-call-head[data-lines="1"] { grid-template: "l n c" auto / auto minmax(0, 1fr) auto; }
+/* (It never makes a line higher, so the words alone say where they stand.) */
+.discord-logo { grid-area: l; display: grid; place-items: center; width: var(--logo); height: var(--logo); margin-block: calc(var(--logo) * -.5); margin-right: calc(var(--logo) * .3); border-radius: 50%; overflow: hidden; }
+.discord-logo > * { width: 100%; height: 100%; object-fit: cover; }
+.discord-logo > svg { width: 82%; height: 82%; }
+/* (Letters that reach below the line, g and p, have the padding.) */
+.remote-call-name { grid-area: n; min-width: 0; margin: -.07em 0; padding: .07em 0; overflow: hidden; font-size: var(--head-font); font-weight: 620; line-height: 1.25; letter-spacing: -.01em; white-space: nowrap; text-overflow: ellipsis; }
+.remote-call-name[data-rows="2"] { white-space: normal; text-wrap: balance; }
+.remote-call-count { grid-area: c; min-width: 0; display: block; font-size: var(--head-small); font-weight: 500; line-height: 1.24; color: var(--u-dim); white-space: nowrap; }
+.remote-call-count > svg { width: 1.1em; height: 1.1em; margin: -.1em .4em 0 0; vertical-align: middle; }
+.remote-call-count[data-talking] { color: var(--state-ok); }
+.remote-call-head[data-lines="1"] .remote-call-count { margin-left: .7em; }
+button.remote-call-head { border-radius: 10px; cursor: pointer; }
+/* The one-time hint: words in the note's place, their button is the whole head line (as high as a finger). (Outweighs the
+   pill in remote/mobileDesign.css.) */
+.remote-call-head > .hint-chip { grid-area: c; justify-self: start; min-height: 0; font-size: var(--head-small); font-weight: 500; line-height: 1.24; }
+.remote-call-head > .hint-chip::after { content: ""; position: absolute; inset: -4px 0; }
+.remote-discord .remote-call-head > .hint-chip > .hint-chip-pill { padding: 0; border: 0; background: none; color: var(--accent); }
+.remote-call-head .hint-chip-pill > svg { display: none; }
+.remote-call-head .hint-chip-text { margin: -.07em 0; padding: .07em 0; }
+
+/* The three buttons, one size. */
+.discord-keys { grid-area: k; flex: none; display: flex; gap: var(--gap); }
+.discord-key { flex: none; box-sizing: border-box; width: var(--key-w); height: var(--key-h); padding: 0; border: 0; border-radius: min(var(--key-h) * .36, 22px);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; overflow: hidden;
+  background: color-mix(in srgb, var(--u-ink, currentColor) 9%, transparent); color: var(--u-ink); font: inherit; font-weight: 560; line-height: 1.2; white-space: nowrap; cursor: pointer; transition: background-color .18s ease; }
+.discord-key > svg { flex: none; width: var(--key-icon); height: var(--key-icon); }
+.discord-key[aria-pressed="true"] { background: color-mix(in srgb, #ff5a4f 23%, transparent); color: var(--danger); }
+.discord-key[data-kind="leave"] { background: #d13a40; color: #fff; }
+.discord-key[data-kind="join"] { background: #1d8549; color: #fff; }
+.discord-key:not(:disabled):active { filter: brightness(.86); }
+.discord-key:disabled { opacity: .5; cursor: default; }
+.discord-card :is(.discord-key, button.remote-call-head, .direct-self):focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+
+/* The people: places of one size, each with the avatar, its green ring while the person speaks, and the name. */
+.discord-main { grid-area: m; flex: none; width: var(--main-w); height: var(--main-h); display: flex; align-items: center; justify-content: center; }
+.discord-main > .device-voice { flex: none; list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; }
+.device-voice > li { position: relative; flex: none; box-sizing: border-box; width: var(--cell); height: var(--cell-high); }
+.device-voice > .voice-member { justify-content: center; gap: 3px; }
+.device-voice .voice-avatar { background: color-mix(in srgb, #5865f2 34%, var(--u-base)); color: var(--u-ink); font-size: max(12px, var(--avatar) * .34); }
+/* (Beside a small avatar it stands further out, clear of the letters.) */
+.device-voice .voice-badge { right: min(-3px, (var(--avatar) - 44px) * .45); bottom: -3px; width: clamp(16px, var(--avatar) * .36, 26px); height: clamp(16px, var(--avatar) * .36, 26px); border: 0; box-shadow: 0 0 0 2px var(--u-panel); }
+.device-voice .voice-badge svg { width: 62%; height: 62%; }
+.device-voice .voice-member .voice-name { margin: -.07em 0; padding: .07em 0; font-size: var(--name); line-height: 1.25; color: var(--u-ink); }
+.device-voice .voice-member.speaking .voice-name { color: var(--state-ok); }
+/* The whole place is the button. */
+.device-voice .direct-self { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border-radius: 12px; }
+.device-voice .direct-self:active { background: color-mix(in srgb, var(--u-ink) 10%, transparent); }
+/* "+N": a circle like the avatars, on their line. */
+.device-voice .plus-chip { position: absolute; inset: 0; z-index: 0; box-sizing: border-box; width: 100%; height: 100%; min-width: 0; min-height: 0; display: grid; place-items: center; padding: 0; border-radius: 12px; background: none; color: var(--u-ink);
+  font-size: clamp(13px, var(--avatar) * .34, 24px); }
+.device-voice[data-names] .plus-chip { padding-bottom: calc(var(--name) * 1.25 + 3px); }
+.device-voice .plus-chip::before { content: ""; position: absolute; z-index: -1; inset: 0; margin: auto; width: var(--avatar); height: var(--avatar); border-radius: 50%; background: color-mix(in srgb, var(--u-ink) 12%, transparent); }
+.device-voice[data-names] .plus-chip::before { bottom: calc(var(--name) * 1.25 + 3px); }
+.direct-more[data-speaking] .plus-chip::before { box-shadow: 0 0 0 3px #23a55a; }
+
+/* Outside a call: the favourites as tiles, or where they come from. */
+:root[data-device][data-ultra] .app[data-role=device] .remote-discord .even-tiles[data-look][data-look] { padding: 0; }
+.discord-none { margin: 0; padding: 0 8px; color: var(--u-dim); line-height: 1.35; text-align: center; text-wrap: balance; }

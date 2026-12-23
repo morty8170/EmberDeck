@@ -2,12 +2,17 @@
 // by the real widget, inert and hidden from screen readers, with the size said in words; the arrow keys move through
 // the list and Enter adds; the chosen size and quick option go into the new widget; a page without room gets a new page
 // with that size; a missing integration shows the widget's real state and "Einrichten" opens its settings section; small
-// screens show the list first and the preview as a page; a phone layout gets no live card. DeckContext is the fake deck;
+// screens show the list first and the preview as a page; a phone layout also gets a preview. DeckContext is the fake deck;
 // the layout (side by side or not) and the preview box's size are set here, since happy-dom has no layout. Data invented.
 import { act } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../DeckContext", async (original) => ({ ...(await original<object>()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
+
+// What reaches the host past the deck's actions (readers on demand, Spotify, ping).
+const bridge = vi.hoisted(() => ({ calls: [] as [string, unknown][] }));
+vi.mock("../bridge", async (original) => ({ ...(await original<object>()), nativeAvailable: () => true,
+  call: (method: string, args?: unknown) => { bridge.calls.push([method, args]); return Promise.resolve(undefined); } }));
 
 import { fakeDeck } from "../test/fakeDeck";
 import { cleanup, click, getByRole, key, nameOf, queryByRole, render } from "../test/dom";
@@ -68,45 +73,112 @@ describe("the live preview", () => {
     await open(profileWith([at("clock", "c", 0, 0, 4, 3)]));
     await click(option(/^Netzwerk/));
     await settleChoice();
-    const stage = document.querySelector<HTMLElement>(".library-stage")!;
+    const tile = option(/^Netzwerk/).querySelector<HTMLElement>(".catalog-card")!;
+    expect(tile.hasAttribute("inert")).toBe(true);
+    expect(tile.getAttribute("aria-hidden")).toBe("true");
+    const stage = document.querySelector<HTMLElement>(".library-side .library-stage")!;
     expect(stage).not.toBeNull();
     expect(stage.hasAttribute("inert")).toBe(true);
     expect(stage.getAttribute("aria-hidden")).toBe("true");
     expect(stage.querySelector('[data-widget-kind="network"]')).not.toBeNull();
     const add = getByRole("button", /^Hinzufügen/);
     expect(nameOf(add)).toBe("Hinzufügen: Netzwerk");
-    expect(document.getElementById(add.getAttribute("aria-describedby")!)?.textContent).toBe("Mittel · 4 × 2 · Passt auf diese Seite");
+    expect(document.getElementById(add.getAttribute("aria-describedby")!)?.textContent).toBe("Mittel · 4 × 2 Felder · Passt auf diese Seite");
     // Choosing keeps the focus on the controls, never inside the preview.
     await click(getByRole("radio", /^Klein/));
     expect(stage.contains(document.activeElement)).toBe(false);
-    expect(document.getElementById(add.getAttribute("aria-describedby")!)?.textContent).toBe("Klein · 2 × 2 · Passt auf diese Seite");
+    expect(stage.querySelector('[data-widget-kind="network"]')?.getAttribute("gs-w")).toBe("2");
+    expect(document.getElementById(add.getAttribute("aria-describedby")!)?.textContent).toBe("Klein · 2 × 2 Felder · Passt auf diese Seite");
   });
 
   it("lists every kind with its category and marks what goes onto a new page", async () => {
     await open(profileWith([at("notes", "n", 0, 0, 12, 6)]));
+    const filter = getByRole("button", "Kategorie");
+    expect(filter.getAttribute("aria-expanded")).toBe("false");
+    await click(filter);
+    expect(filter.getAttribute("aria-expanded")).toBe("true");
     expect(getByRole("radiogroup", "Kategorie")).not.toBeNull();
     expect(document.querySelector(".library-full")).not.toBeNull();
     await click(getByRole("radio", "Spiele"));
-    expect([...document.querySelectorAll('[role="option"] strong')].map((s) => s.textContent)).toEqual(["Spiele", "Steam-Freunde"]);
+    expect([...document.querySelectorAll('.library-option-text > strong')].map((s) => s.textContent)).toEqual(["Spiele", "Steam-Freunde"]);
     expect(getByRole("button", /^Auf neuer Seite hinzufügen/)).not.toBeNull();
+  });
+});
+
+describe("the list's small pictures", () => {
+  const observer = window.IntersectionObserver;
+  beforeEach(() => {
+    // Every entry counts as in view.
+    window.IntersectionObserver = class {
+      constructor(private report: (entries: { isIntersecting: boolean }[]) => void) { /* reported when observed */ }
+      observe() { this.report([{ isIntersecting: true }]); }
+      disconnect() { /* nothing kept */ }
+    } as unknown as typeof IntersectionObserver;
+    bridge.calls.length = 0;
+  });
+  afterEach(() => { window.IntersectionObserver = observer; });
+
+  it("ask neither the host nor an online service; only the chosen widget reads its data", async () => {
+    const profile = profileWith([]);
+    profile.settings.weather = { ...profile.settings.weather, enabled: true, name: "Sampletown", latitude: 50.5, longitude: 10.25 };
+    profile.settings.widgetTemplates = [{ id: "t1", name: "Klima", custom: sampleCustom() }];
+    await open(profile, { ...emptySnapshot, media: { available: true, playing: true, title: "Titel", artist: "Band", source: "Spotify.exe", appName: "Spotify" } } as Snapshot);
+    await click(option(/^Energieplan/));
+    await settleChoice();
+    const pictures = [...document.querySelectorAll(".catalog-card")];
+    expect(pictures.length).toBeGreaterThan(30);
+    expect(pictures.filter((card) => !card.querySelector(".library-sketch, .library-stage"))).toEqual([]);
+    // Weather and the like are drawn, a clock shows itself.
+    expect(option(/^Wetter/).querySelector(".library-sketch")).not.toBeNull();
+    expect(option(/^Uhr & Datum/).querySelector(".library-stage")).not.toBeNull();
+    expect(option(/^Medien/).querySelector(".library-stage")).not.toBeNull();
+    expect(fakeDeck.actions.run.mock.calls.map(([method]) => method)).toEqual([]);
+    // The template (with sensor values) was the chosen one on opening, then the power plan: nothing for the other thirty.
+    const asked = new Set(bridge.calls.filter(([, args]) => (args as { enabled?: boolean })?.enabled !== false).map((c) => JSON.stringify(c)));
+    expect([...asked]).toEqual(['["demand.set",{"topic":"sensors","enabled":true}]', '["demand.set",{"topic":"power","enabled":true}]']);
+  });
+
+  it("show the drives themselves once a page has them read", async () => {
+    await open(profileWith([]), { ...emptySnapshot, storage: { drives: [], error: null } } as unknown as Snapshot);
+    expect(option(/^Laufwerke/).querySelector(".library-sketch")).toBeNull();
+    expect(option(/^Laufwerke/).querySelector(".library-stage")).not.toBeNull();
+  });
+
+  it("stand in the order of their area, the free size last", async () => {
+    await open(profileWith([at("notes", "n", 0, 0, 12, 4)]));
+    await click(option(/^Hardware/));
+    const chips = [...document.querySelectorAll(".library-sizes button")].map((b) => b.querySelector("small")!.textContent!.split(" × ").map(Number));
+    const areas = chips.slice(0, -1).map(([w, h]) => w * h);
+    expect(areas).toEqual([...areas].sort((a, b) => a - b));
+    expect(document.querySelector(".library-sizes button:last-child strong")?.textContent).toBe("Frei wählen");
   });
 });
 
 describe("keyboard", () => {
   it("moves through the list with the arrow keys (focus and choice) and adds with Enter", async () => {
     await open(profileWith([at("clock", "c", 0, 0, 4, 3)]));
-    const first = getByRole("option", /^Eigenes Widget/);
+    const options = [...document.querySelectorAll<HTMLElement>(".library-entries > [role=option]")];
+    const titles = options.map((el) => el.querySelector(".library-option-text > strong")!.textContent!);
+    expect(titles).toEqual([...titles].sort((a, b) => a.localeCompare(b, "de-DE")));
+    const first = options[0];
     expect(first.getAttribute("aria-selected")).toBe("true");
     expect(first.tabIndex).toBe(0);
     first.focus();
+    const list = first.parentElement!;
+    list.style.gridTemplateColumns = "220px 220px 220px";
     await key(first, "ArrowDown");
+    expect(document.activeElement).toBe(options[3]);
+    await key(document.activeElement!, "ArrowUp");
+    expect(document.activeElement).toBe(first);
+    await key(first, "ArrowRight");
     const second = document.activeElement as HTMLElement;
+    expect(second).toBe(options[1]);
     expect(second.getAttribute("role")).toBe("option");
     expect(second.getAttribute("aria-selected")).toBe("true");
     expect(first.getAttribute("aria-selected")).toBe("false");
     expect([...document.querySelectorAll('[role="option"]')].filter((o) => (o as HTMLElement).tabIndex === 0)).toEqual([second]);
     await key(second, "End");
-    expect(nameOf(document.activeElement!)).toMatch(/^Steam-Freunde|^Nutzungslimits|^KI-Center|^GitHub/);
+    expect(document.activeElement).toBe(options.at(-1));
     // Up from the first entry goes back to the search.
     await key(document.activeElement!, "Home");
     await key(document.activeElement!, "ArrowUp");
@@ -131,6 +203,37 @@ describe("adding", () => {
     // One step of the history: Undo takes it back.
     await act(async () => fakeDeck.actions.undo());
     expect(page().widgets.map((w) => w.id)).toEqual(["c"]);
+  });
+
+  it("changes width and height independently of the size presets and writes the visible choice", async () => {
+    await open(profileWith([]));
+    await click(option(/^Uhr & Datum/));
+    await click(getByRole("button", "Breite erhöhen"));
+    await click(getByRole("button", "Höhe erhöhen"));
+    expect(getByRole("radio", /^Frei/).getAttribute("aria-checked")).toBe("true");
+    await click(getByRole("button", /^Hinzufügen/));
+    expect(added()).toMatchObject({ kind: "clock", w: 5, h: 4 });
+  });
+
+  it("offers a smaller slot here before creating another page", async () => {
+    await open(profileWith([at("notes", "n", 0, 0, 12, 4)]));
+    await click(option(/^Uhr & Datum/));
+    await click(getByRole("radio", /^Mittel/));
+    await click(getByRole("button", "Hier einpassen (4 × 2 Felder)"));
+    await click(getByRole("button", /^Hinzufügen/));
+    expect(fakeDeck.profile.layouts.standard).toHaveLength(1);
+    expect(added()).toMatchObject({ x: 0, y: 4, w: 4, h: 2 });
+  });
+
+  it("explains the page limit instead of promising a thirteenth page", async () => {
+    const full = profileWith([at("notes", "n", 0, 0, 12, 6)]);
+    for (let i = 2; i <= 12; i++) full.layouts.standard.push({ id: "p" + i, name: "Seite " + i, widgets: [] });
+    await open(full);
+    await click(option(/^Timer/));
+    expect(document.querySelector(".library-full")?.textContent).toContain("Höchstens 12 Seiten");
+    expect(queryByRole("button", "Leere Seite anlegen")).toBeNull();
+    expect(getByRole("button", /^Hinzufügen/).hasAttribute("disabled")).toBe(true);
+    expect(document.body.textContent).not.toContain("Kommt auf eine neue Seite");
   });
 
   it("puts it on a new page with the chosen size when this page has no room, and shows that page", async () => {
@@ -195,13 +298,13 @@ describe("small and portrait screens", () => {
     expect(document.activeElement).toBe(add);
     expect(document.querySelector(".library-stage [data-widget-kind=\"timer\"]")).not.toBeNull();
     await click(getByRole("button", "Zurück"));
-    expect(getByRole("dialog", "Dein Dashboard erweitern")).not.toBeNull();
+    expect(getByRole("dialog", "Widget hinzufügen")).not.toBeNull();
     expect(nameOf(document.activeElement!)).toMatch(/^Timer/);
   });
 });
 
 describe("a phone layout (device centre)", () => {
-  it("offers the same list and sizes in its raster, but no live card (only the device centre's preview draws it as there)", async () => {
+  it("offers the same list, sizes and inert preview for a phone layout", async () => {
     const profile = defaultProfile();
     profile.deviceLayouts = [{ ...newDeviceLayout("phone", "Testgerät"), id: "d1", mode: "custom", pages: [{ id: "own", name: "Eigene", widgets: [] }] }];
     fakeDeck.reset({ profile: validateProfile(profile) });
@@ -212,8 +315,8 @@ describe("a phone layout (device centre)", () => {
     await render(<Library />);
     await click(option(/^Uhr & Datum/));
     await settleChoice();
-    expect(document.querySelector(".library-stage")).toBeNull();
-    expect(document.querySelector(".library-stand-in")?.textContent).toContain("Vorschau der Gerätezentrale");
+    expect(document.querySelector(".library-side .library-stage")?.hasAttribute("inert")).toBe(true);
+    expect(document.querySelector(".library-side [data-widget-kind=clock]")).not.toBeNull();
     await click(getByRole("button", /^Hinzufügen/));
     expect(fakeDeck.profile.deviceLayouts![0].pages![0].widgets.map((w) => w.kind)).toEqual(["clock"]);
   });

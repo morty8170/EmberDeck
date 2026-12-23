@@ -119,7 +119,7 @@ describe("useRadioGroup", () => {
   });
 
   it("a careful group (a device's rights) only moves, never chooses by itself and never goes round", async () => {
-    // Finding C1-4: an arrow up on "Nur ansehen" landed on "Programme starten" and chose it at once.
+    // Before, an arrow up on "Nur ansehen" landed on "Programme starten" and chose it at once.
     const onChange = vi.fn();
     const tiers = [{ value: "view", label: "Nur ansehen" }, { value: "control", label: "Bedienen" }, { value: "launch", label: "Programme starten" }] as const;
     await render(<ChoiceList label="Was das Gerät darf" value="view" options={tiers} onChange={onChange} careful />);

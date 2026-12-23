@@ -1,0 +1,50 @@
+/* The GitHub card on a phone or tablet (GitHubDirect.tsx). Everything is measured in em, so it grows with the letters of
+   the shared list (direct/fitList.css). */
+.github-direct { height: 100%; min-height: 0; display: flex; flex-direction: column; }
+.github-list { display: contents; }
+.repo { flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: center; gap: .6em; }
+.repo > * { min-width: 0; }
+.repo svg { flex: none; width: 1.15em; height: 1.15em; }
+.repo-head { flex: 0 1 auto; min-height: 0; display: flex; align-items: center; gap: .7em; }
+.repo-face { flex: none; width: 2.6em; height: 2.6em; display: grid; place-items: center; border-radius: 27%; background: var(--u-well); object-fit: cover; }
+.repo-face svg { color: var(--accent); }
+/* A repository without values: why, as far as the place holds it. */
+.repo-why { flex: 0 1000 auto; min-height: 0; display: flex; gap: .4em; color: color-mix(in srgb, var(--u-ink) 45%, #e5962d);
+  & > svg { width: 1.05em; height: 1.05em; margin-top: .1em; } & > .fit-rest { flex: 1 1 0; min-width: 0; color: inherit; } }
+/* The lowest cell: the name, and beside it the numbers that leave it whole. Below each other a long name gives way by itself,
+   beside them only this ends it after the lines its row holds: what reaches out of the card is taken off it as a whole. */
+.repo[data-form="flat"] .fit-text { flex-direction: row; align-items: center; gap: .8em; & > strong { max-height: var(--row); } & > :last-child:not(strong) { margin-left: auto; } }
+/* Three lines on the smallest card. */
+.repo[data-form="line"]:has(.repo-lines) { line-height: 1.2; }
+/* "+N" ends the last line, after the build's sign. */
+.repo-more { flex: none; align-self: flex-end; margin-left: auto; color: var(--u-dim); font-size: max(12px, .92em); font-style: normal; font-weight: 650; }
+.fit-github { & .fit-badge { display: none; } & .fit-cell:has(> .fit-badge) .repo :is(.fit-text, .fit-meta) { padding-right: 0; } }
+
+/* The numbers: a row with signs that the build's sign ends, columns or lines with words. Never shortened, the list makes
+   them smaller instead. */
+.fit-cell .repo-numbers { flex: 0 0 auto; display: flex; align-items: center; gap: .3em .8em; white-space: nowrap; font-variant-numeric: tabular-nums;
+  & > span { flex: none; display: flex; align-items: center; gap: .3em; }
+  & > span > svg { width: 1em; height: 1em; color: var(--accent); }
+  & > svg { margin-left: auto; &:first-child { margin-left: 0; } &:not(:first-child) + .repo-more { margin-left: 0; } }
+  & b { font-weight: 600; }
+  & small { color: var(--u-dim); font-size: max(12px, .88em); }
+  &[data-look="row"] { font-size: max(12px, .93em); }
+  &[data-look="columns"] { align-items: flex-start; justify-content: space-between;
+    & > span { flex: 1 1 0; flex-direction: column-reverse; align-items: flex-start; gap: 0; } & b { font-size: 1.45em; line-height: 1.25; } }
+  &[data-look="lines"] { flex-direction: column; align-items: stretch; & small { flex: 1 1 0; } }
+}
+
+/* The build, the newest version and commits: a sign, what it says, when. */
+.repo-lines { flex: none; display: flex; flex-direction: column; gap: .35em;
+  & .fit-meta { font-size: max(12px, .92em); & > span:first-of-type { color: var(--u-ink); font-weight: 550; } }
+}
+.repo-commit { display: flex; align-items: center; gap: .4em; color: var(--u-dim); font-size: max(12px, .92em);
+  & > [data-text] { flex: 1 1 0; min-width: 0; color: var(--u-ink); }
+  & small { flex: none; font-size: inherit; }
+}
+/* (Its least height ends the growing of the letters, which only asks whether every text is whole.) */
+.repo-chart { flex: 1 1 0; min-height: 3.4em; max-height: 9em; display: flex; flex-direction: column; gap: .2em;
+  & small { flex: none; color: var(--u-dim); font-size: max(12px, .86em); }
+  & .gh-spark { flex: 1 1 0; width: 100%; min-height: 0; height: auto; }
+}
+@container deck-widget (width < 130px) { .app[data-role=device] .grid-stack .grid-stack-item[data-widget-kind] .widget .widget-body:has(.fit-github) { padding-inline: 8px; } }

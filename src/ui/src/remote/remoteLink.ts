@@ -51,6 +51,8 @@ export interface LinkState {
   agentApprovals: boolean | null;
   /** The versionCode of the Android app's APK in the PC's EmberDeck, as its `ready` says (null or missing: not said). */
   appShipped?: number | null;
+  /** Whether plugging the phone in updates an older app by itself ("App automatisch aktualisieren" on the PC). */
+  appAutoUpdate?: boolean | null;
   /** The last time the link was there (ms since 1970), also from an earlier visit. */
   lastConnected: number | null;
   /** The link was open at least once since the page loaded. */
@@ -69,6 +71,9 @@ export interface LinkState {
   vpn?: VpnRoute | null;
   /** This page was signed in by a handover (#handover=) during this load: it may offer the home screen. */
   handedOver?: boolean;
+  /** The preview on the stage of the PC's phone and tablet studio: the page of the Start view it keeps showing while it is
+   * arranged there; missing or null: the page as it is on the device. */
+  stage?: number | null;
 }
 
 export interface RemoteLink {
@@ -211,6 +216,7 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
       if (unsaved && saveCredentials(unsaved)) unsaved = null;
       const shipped = info.appShipped;
       s.set({ ...rightsOf(info), appShipped: typeof shipped === "number" && Number.isInteger(shipped) && shipped > 0 ? shipped : null,
+        appAutoUpdate: typeof info.appAutoUpdate === "boolean" ? info.appAutoUpdate : null,
         secure: typeof info.secure === "boolean" ? info.secure : null, everOpen: true, lastConnected: seen(), sessionAt: now() });
       // Signed in: the failed starts kept on this device go to the PC now (bootLog.ts).
       sendBootLog((frame) => transport.control(frame), now());
@@ -303,8 +309,9 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
 /** The device center's preview: the panel window is the host; it tells the rights of the shown device with a
  * `{t:"scopes"}` frame (data areas, tier, name and grants as the device's own ready frame has them, so the preview shows
  * launch tiles, PC actions and the way to a refused right as that device does) and the safe area of the device frame
- * drawn around the page with `{t:"insets"}` (preview/previewHost.ts). Never pairs, never forgets, never starts anything
- * (widgets/deviceStart.ts, PowerWidget.tsx). */
+ * drawn around the page with `{t:"insets"}` (preview/previewHost.ts). `{t:"stage"}` names the page to keep showing while
+ * it is arranged on the PC; nothing goes back. Never pairs, never forgets, never starts anything (widgets/deviceStart.ts,
+ * PowerWidget.tsx). */
 export function createPreviewLink(page: Parameters<typeof createPreviewTransport>[0] & { document?: { documentElement: InsetsRoot } } = window): RemoteLink {
   const transport = createPreviewTransport(page);
   const open = transport.ready();
@@ -314,7 +321,7 @@ export function createPreviewLink(page: Parameters<typeof createPreviewTransport
     lastConnected: null, everOpen: open, attemptsFailed: 0, awaySince: null, identify: null,
   });
   transport.onMessage((data) => {
-    const frame = data as { t?: unknown; scopes?: unknown; insets?: unknown; tier?: unknown; name?: unknown; haScripts?: unknown; pcActions?: unknown;
+    const frame = data as { t?: unknown; page?: unknown; scopes?: unknown; insets?: unknown; tier?: unknown; name?: unknown; haScripts?: unknown; pcActions?: unknown;
       pcControl?: unknown; discordControl?: unknown; agentApprovals?: unknown } | null;
     if (!frame || typeof frame !== "object") return;
     // The paired device's rights as the device has them (a "Nur ansehen" preview shows volumes read-only, launch tiles and
@@ -322,6 +329,7 @@ export function createPreviewLink(page: Parameters<typeof createPreviewTransport
     // alone decides the launch tiles.
     if (frame.t === "scopes") s.set({ ...rightsOf(frame), secure: null });
     else if (frame.t === "insets") applyPreviewInsets(page.document?.documentElement, frame.insets);
+    else if (frame.t === "stage") s.set({ stage: Number.isInteger(frame.page) && (frame.page as number) >= 0 ? frame.page as number : null });
   });
   return { transport, get: s.get, subscribe: s.subscribe, pair: () => undefined, forget: () => undefined };
 }

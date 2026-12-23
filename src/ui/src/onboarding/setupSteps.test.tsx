@@ -4,7 +4,7 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Monitor, Profile, SetupStep, Snapshot } from "../types";
+import type { Interest, Monitor, Onboarding, Profile, SetupStep, Snapshot } from "../types";
 
 const deck = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
 vi.mock("../DeckContext", () => {
@@ -15,7 +15,7 @@ vi.mock("../DeckContext", () => {
     useProfile: () => value().profile,
     useHistory: () => ({ past: [], present: value().profile, future: [] }),
     useSaving: () => "",
-    useDeckStatus: () => ({ ready: true, connected: true, version: "0.26.0", app: null, loadError: "", initError: "" }),
+    useDeckStatus: () => ({ ready: true, connected: true, version: "0.26.0", app: deck.value.app ?? null, loadError: "", initError: "" }),
     useInbox: () => ({ requests: [], notifications: [] }),
     useToastState: () => ({ message: "", messageAction: null, toasts: [] }),
     useSnapshot: <T,>(selector: (snapshot: Snapshot) => T) => selector(value().snapshot),
@@ -25,9 +25,11 @@ vi.mock("../DeckContext", () => {
 });
 
 import { Setup } from "./Setup";
+import { earlierTours, tours } from "./newsTour";
 import { LoadErrorDialog } from "./Recovery";
 import { firstRunProfile } from "./state";
 import { Dialog } from "../dialogs";
+import { setLanguage } from "../i18n";
 import { tabbable, topOverlay } from "../overlayStack";
 import { readStyle, readStyles } from "../test/styles";
 import { cssRules } from "../test/cssRules";
@@ -83,6 +85,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  setLanguage("de");
 });
 async function render(node: ReactNode) {
   await act(async () => { root.render(node); });
@@ -96,6 +99,21 @@ const radiogroup = (name: string) => container.querySelector(`[role="radiogroup"
 const tab = async (shiftKey = false) => {
   await act(async () => { (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true })); });
 };
+
+describe("design step", () => {
+  it("offers Classic and Glass; a tap saves the choice, Weiter without one leaves it open", async () => {
+    setDeck("design", [primary]);
+    await render(setup());
+    const options = [...container.querySelectorAll<HTMLButtonElement>(".design-option")];
+    expect(options.map((b) => [b.querySelector("strong")!.textContent, b.getAttribute("aria-pressed")])).toEqual([["Classic", "true"], ["Glass", "false"]]);
+    await press("Weiter");
+    expect("interfaceDesign" in profile().settings).toBe(false);
+    setDeck("design", [primary]);
+    await render(setup());
+    await act(async () => { container.querySelectorAll<HTMLButtonElement>(".design-option")[1].click(); });
+    expect(profile().settings.interfaceDesign).toBe("glass");
+  });
+});
 
 describe("display step", () => {
   it("applies the marked (recommended) screen in full screen when pressing Weiter", async () => {
@@ -149,6 +167,24 @@ describe("display step", () => {
     await render(setup());
     expect(radiogroup("Ausrichtung")).toBeNull();
   });
+
+  it("says beside the screens where the touch lands: a wrong one below the question, an unknown one where the help stands", async () => {
+    const notes = async (touch: boolean, on?: Monitor) => {
+      setDeck("display", [primary, panel].map((m) => (m === on ? { ...m, touch: true } : m)));
+      deck.value = { ...deck.value, app: { touch } };
+      await render(setup());
+      return [".setup-text", ".setup-content", ".setup-help"].map((part) => [...container.querySelectorAll(`${part} .link-button`)].length);
+    };
+    // The panel is marked (recommended).
+    expect(await notes(false)).toEqual([0, 0, 0]);
+    expect(await notes(true, panel)).toEqual([0, 0, 0]);
+    expect(await notes(true, primary)).toEqual([1, 0, 0]);
+    expect(container.querySelector(".setup-text")!.textContent).toContain("Windows ordnet den Touch einem anderen Bildschirm zu.");
+    expect(await notes(true)).toEqual([0, 0, 1]);
+    expect(container.querySelector(".setup-help")!.textContent).toContain("Reagiert das Panel beim Antippen an der falschen Stelle?");
+    await press("Touch dem Bildschirm zuordnen");
+    expect(run).toHaveBeenCalledWith("system.open", { name: "touch" });
+  });
 });
 
 describe("radio groups of the setup", () => {
@@ -199,6 +235,18 @@ describe("radio groups of the setup", () => {
 });
 
 describe("other steps", () => {
+  it("take the language chosen first into the new dashboard: its own shortcut is named in it, a name of one's own stays", async () => {
+    setDeck("welcome", [panel], (p) => { p.shortcuts.push({ id: "own", label: "Werkstatt", type: "system", target: "display" }); });
+    const names = () => profile().shortcuts.map((s) => s.label);
+    await render(setup());
+    await press("English");
+    expect(profile().settings.language).toBe("en");
+    expect(names()).toEqual(["Audio", "Display", "Discord", "Werkstatt"]);
+    await render(setup());
+    await press("Deutsch");
+    expect(names()).toEqual(["Audio", "Anzeige", "Discord", "Werkstatt"]);
+  });
+
   it("start the design step with the animations off; one tap switches them on", async () => {
     setDeck("design", [primary, panel]);
     await render(setup());
@@ -228,11 +276,36 @@ describe("other steps", () => {
     expect(rule).toContain("flex-direction: column");
   });
 
+  it("give the device's templates rows as high as their words, also with large text", () => {
+    // With plain 1fr rows the scrolling list stopped at the buttons' min-height, and the second line ran over the edge.
+    const rows = cssRules(readStyle("setup-device.css")).filter((r) => r.selector === ".devicelayout-choices .preset-list")
+      .flatMap((r) => r.declarations.filter((d) => d.prop === "grid-auto-rows").map((d) => d.value));
+    expect(rows).toEqual(["minmax(min-content, 1fr)"]);
+  });
+
+  it("write on the accent with its own ink: a fixed dark one turns light in the light designs", () => {
+    const onAccent = cssRules(setupCss()).filter((r) => r.declarations.some((d) => d.prop === "background" && d.value === "var(--accent)"));
+    const inks = onAccent.flatMap((r) => r.declarations.filter((d) => d.prop === "color").map((d) => `${r.selector}: ${d.value}`));
+    expect(inks.length).toBeGreaterThan(4);
+    expect(inks.filter((ink) => !ink.endsWith(": var(--accent-ink)"))).toEqual([]);
+  });
+
   it("show the description of the chosen template in full under the preview", async () => {
     setDeck("preset", [panel]);
     await render(setup());
     const tagline = container.querySelector(".preset-detail .preset-tagline");
     expect(tagline?.textContent).toBe("Uhr, Wetter, Musik, Leistung und Schnellzugriffe – ein guter Start für alles.");
+  });
+
+  it("sum up many interests: the first two and how many more", async () => {
+    const answer = async (interests: Interest[]) => {
+      setDeck("summary", [panel], (p) => { p.settings.onboarding = { ...p.settings.onboarding, interests }; });
+      await render(setup());
+      return [...container.querySelectorAll(".summary-answers button")].find((b) => b.querySelector("small")?.textContent === "Interessen")!.querySelector("strong")!.textContent;
+    };
+    expect(await answer([])).toBe("Keine Auswahl");
+    expect(await answer(["gaming", "media", "smarthome"])).toBe("Gaming, Musik & Medien, Smart Home");
+    expect(await answer(["gaming", "media", "smarthome", "info"])).toBe("Gaming, Musik & Medien und 2 weitere");
   });
 
   it("lies in the modal stack: a dialog left open behind the setup no longer takes Escape", async () => {
@@ -409,6 +482,40 @@ describe("connections step", () => {
     const even = [...container.querySelector(".connections-grid")!.children];
     expect(even.map((c) => c.querySelector(":scope > h3")?.textContent)).toEqual(["Wetter", "Sensoren", "Spiele"]);
     expect(even.slice(1).some((c) => c.matches(full))).toBe(false);
+  });
+});
+
+describe("the end of the setup", () => {
+  /** Finishes with this state and says which earlier what's-new tours the help (HelpPanel.tsx) lists before and after it. */
+  const listed = async (onboarding: Partial<Onboarding>) => {
+    const ids = (p: Profile) => earlierTours(p.settings.onboarding, "0.26.0").map((tour) => tour.id);
+    setDeck("summary", [panel], (p) => { p.settings.onboarding = { ...p.settings.onboarding, ...onboarding }; });
+    const before = ids(profile());
+    await render(null);
+    await render(setup());
+    vi.useFakeTimers();
+    try {
+      await press(onboarding.rerun ? "Übernehmen" : "Dashboard starten");
+      await act(async () => { vi.advanceTimersByTime(1500); });
+    } finally { vi.useRealTimers(); }
+    const [finished] = vi.mocked(deck.value.replace as (p: Profile) => void).mock.calls[0];
+    expect(finished.settings.onboarding).toMatchObject({ setup: "done", seenVersion: "0.26.0" });
+    return [before, ids(finished)];
+  };
+
+  it("keeps the earlier what's-new tours the help still offers when the setup ran again", async () => {
+    const waiting = ["0.25.0", "0.24.0"];
+    expect(await listed({ rerun: true, seenVersion: "0.26.0", toursOffered: ["0.23.0", "0.26.0"] })).toEqual([waiting, waiting]);
+    // Nothing recorded yet: everything after the version seen last still waits, though the setup moves that version on.
+    expect(await listed({ rerun: true, seenVersion: "0.23.0" })).toEqual([waiting, waiting]);
+    // From the update card, only the phone and tablet part.
+    expect(await listed({ rerun: true, path: "remote", seenVersion: "0.23.0", toursOffered: ["0.23.0"] })).toEqual([waiting, waiting]);
+    // "Liste ausblenden" stays as well.
+    expect(await listed({ rerun: true, seenVersion: "0.26.0", toursOffered: Object.keys(tours) })).toEqual([[], []]);
+  });
+
+  it("offers a new installation no earlier tours: it has skipped none", async () => {
+    expect((await listed({}))[1]).toEqual([]);
   });
 });
 

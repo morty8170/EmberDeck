@@ -79,7 +79,8 @@ function clearCustom(custom: CustomWidget | undefined): void {
  * and addresses of shortcuts, notes, checklists, picture frame folders, news feed addresses (they can contain access
  * parameters), GitHub repositories, Steam and Discord favourites, Home Assistant entities (also in built widgets, their
  * templates and long-press actions, whose web links keep only scheme, host and path), the game library settings and an
- * own background picture or video (its file is not part of the export anyway).
+ * own background picture or video (its file is not part of the export anyway), also in own themes and in the look from
+ * before the Christmas theme.
  */
 export function shareableProfile(profile: Profile): Profile {
   const p = structuredClone(profile);
@@ -93,6 +94,8 @@ export function shareableProfile(profile: Profile): Profile {
   delete s.discordTextFavorites;
   delete s.games;
   delete s.backgroundMedia;
+  delete s.beforeSeason?.look?.backgroundMedia;
+  for (const theme of s.themes ?? []) delete theme.values.backgroundMedia;
   for (const shortcut of p.shortcuts) {
     clearTarget(shortcut);
     shortcut.steps?.forEach(clearTarget);

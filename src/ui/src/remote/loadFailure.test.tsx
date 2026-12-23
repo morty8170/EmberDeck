@@ -57,10 +57,10 @@ describe("the phone page's interface does not load", () => {
   it("over the USB cable asks about the cable and the PC's USB switch, never about the Wi-Fi", () => {
     const root = document.getElementById("root")!;
     handleLoadFailure({ root, storage: undefined, reload: vi.fn(), language: "de-DE", now: Date.now(), cable: true });
-    expect(root.textContent).toContain("Hilft das nicht: Steckt das USB-Kabel noch? Ist „Per USB (Android)“ am PC an? Läuft EmberDeck am PC?");
+    expect(root.textContent).toContain("Hilft das nicht: Steckt das USB-Kabel noch? Ist „USB-Verbindung erlauben“ am PC an? Läuft EmberDeck am PC?");
     expect(root.textContent).not.toContain("WLAN");
     handleLoadFailure({ root, storage: undefined, reload: vi.fn(), language: "en-GB", now: Date.now(), cable: true });
-    expect(root.textContent).toContain("is the USB cable still plugged in?");
+    expect(root.textContent).toContain("If that does not help: is the USB cable still plugged in? Is “Allow the USB connection” on at the PC? Is EmberDeck running on the PC?");
     expect(root.textContent).not.toContain("Wi-Fi");
     showLoadTimeout(root, true, vi.fn(), true);
     expect(root.textContent).toContain("Steckt das USB-Kabel noch?");

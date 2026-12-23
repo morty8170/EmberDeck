@@ -1,8 +1,8 @@
 // English for "Es klappt nicht?" (dialogs/RemoteTroubleshoot.tsx, rules in dialogs/troubleshootRules.ts): the PC's help
 // when a phone or tablet does not connect. Loaded with the dialog, not with the start (bundleBudget.ts): importing this
 // module adds its texts to the catalog in en.ts (never replacing one there). The same rules apply (src/i18n.test.ts
-// imports it as well). The texts of the entry buttons and the device centre's hint stay in en.ts: they show before the
-// dialog is loaded.
+// imports it as well). The texts of the entry buttons and of the hint in "Handy & Tablet" stay in en.ts: they show before
+// the dialog is loaded.
 import { en } from "./en";
 
 export const enTroubleshoot: Record<string, string> = {
@@ -30,10 +30,8 @@ export const enTroubleshoot: Record<string, string> = {
   "Keine bekannte Ursache gefunden.": "No known cause found.",
   "Andere Auswahl": "Choose differently",
   "Bitte prüfen": "Please check",
-  "Der Server läuft gerade nicht im Heimnetz, deshalb gibt es keine Adresse.": "The server is not running in the home network right now, so there is no address.",
+  "Der Server läuft gerade nicht im Heimnetz, deshalb gibt es keine Adresse.": "The server is not running on the home network right now, so there is no address.",
   "Für einen kurzen Code „Kopplung neu starten“ wählen.": "For a short code, choose “Restart pairing”.",
-  "Kein Handy mit Weiterleitung am Kabel. Erst das Handy per Kabel verbinden und zulassen.":
-    "No phone with forwarding on the cable. First connect the phone by cable and allow it.",
   // ---- Symptoms ----
   "Zugriff verweigert": "Access denied",
   "Schwarzer oder leerer Bildschirm": "Black or empty screen",
@@ -54,7 +52,7 @@ export const enTroubleshoot: Record<string, string> = {
   "Netzwerkprofil": "Network profile",
   "Blockierende Firewall-Regeln": "Blocking firewall rules",
   "Virtueller Adapter": "Virtual adapter",
-  "Server im Heimnetz": "Server in the home network",
+  "Server im Heimnetz": "Server on the home network",
   "Server antwortet": "Server answers",
   "Handy am Kabel": "Phone on the cable",
   "USB-Weiterleitung": "USB forwarding",
@@ -84,7 +82,7 @@ export const enTroubleshoot: Record<string, string> = {
     "The Windows Firewall has a rule that blocks incoming connections to EmberDeck or its port. In “Windows Defender Firewall with Advanced Security”, find the blocking rule under “Inbound Rules” and disable it. If “Block all incoming connections” is set, turn it off for private networks.",
   "Andere Firewall prüfen": "Check the other firewall",
   "Ein anderes Sicherheitsprogramm hat eine eigene Firewall. EmberDeck sieht deren Regeln nicht. Dort eingehende Verbindungen für EmberDeck (TCP-Port {port}) im Heimnetz erlauben.":
-    "Another security program has its own firewall. EmberDeck cannot see its rules. Allow incoming connections for EmberDeck (TCP port {port}) in the home network there.",
+    "Another security program has its own firewall. EmberDeck cannot see its rules. Allow incoming connections for EmberDeck (TCP port {port}) on the home network there.",
   "Falscher Netzwerkadapter": "Wrong network adapter",
   "Der Server benutzt einen virtuellen Adapter (zum Beispiel Hyper-V, WSL, Docker oder VPN). Dort erreicht ihn das Handy nicht. Den Adapter des WLANs oder LANs wählen.":
     "The server uses a virtual adapter (for example Hyper-V, WSL, Docker or VPN). The phone cannot reach it there. Choose the Wi-Fi or LAN adapter.",
@@ -101,10 +99,10 @@ export const enTroubleshoot: Record<string, string> = {
   "Ein anderes Programm benutzt den Port, oder Windows hat ihn reserviert. Unter „Handy & Tablet → Erweitert“ einen anderen Port wählen, die Firewall erneut freigeben und neu koppeln.":
     "Another program uses the port, or Windows reserved it. Choose another port under “Phone & tablet → Advanced”, allow the firewall again and pair again.",
   "Server läuft nicht": "Server not running",
-  "Der Server nimmt im Heimnetz gerade nichts an. Den Grund nennt „Handy & Tablet“.": "The server accepts nothing in the home network right now. “Phone & tablet” names the reason.",
+  "Der Server nimmt im Heimnetz gerade nichts an. Den Grund nennt „Handy & Tablet“.": "The server accepts nothing on the home network right now. “Phone & tablet” names the reason.",
   "Server antwortet nicht über die WLAN-Adresse": "Server does not answer at its Wi-Fi address",
   "EmberDeck erreicht sich selbst nicht über seine Adresse im Heimnetz. Ein Sicherheitsprogramm kann das verhindern. EmberDeck neu starten und erneut prüfen.":
-    "EmberDeck cannot reach itself at its address in the home network. A security program can prevent this. Restart EmberDeck and check again.",
+    "EmberDeck cannot reach itself at its address on the home network. A security program can prevent this. Restart EmberDeck and check again.",
   "Android-Werkzeug (adb) nicht bereit": "Android tool (adb) not ready",
   "Ohne adb erreicht das Handy den PC nicht über das Kabel. Unter „Handy & Tablet → Per USB (Android)“ das Werkzeug laden oder den adb-Ordner neu wählen. Läuft ein anderes adb (zum Beispiel Android Studio), dieses beenden.":
     "Without adb the phone cannot reach the PC over the cable. Under “Phone & tablet → Over USB (Android)”, load the tool or choose the adb folder again. If another adb runs (for example Android Studio's), close it.",
@@ -132,11 +130,6 @@ export const enTroubleshoot: Record<string, string> = {
   "Das Android-Werkzeug des Handys kann die Weiterleitung nicht auf das Handy selbst beschränken. Solange das Kabel steckt, erreichen Geräte im WLAN des Handys den Anschluss von EmberDeck. Gekoppelte Geräte bleiben durch ihren Schlüssel geschützt, aber Kopplungsversuche und Prüfungen können gebremst werden. Das Handy auf eine neuere Android-Version aktualisieren oder sein WLAN ausschalten, solange es per Kabel verbunden ist.":
     "The phone's Android tools cannot limit the forwarding to the phone itself. While the cable is plugged in, devices in the phone's Wi-Fi reach EmberDeck's port. Paired devices stay protected by their key, but pairing attempts and checks can be slowed down. Update the phone to a newer Android version, or switch its Wi-Fi off while it is connected by cable.",
   "Vom Handy kam nichts an": "Nothing arrived from the phone",
-  "Vielleicht blockiert der Browser den Aufruf, oder eine andere App hat den Link geöffnet. Die Seite erneut am Handy öffnen oder die Adresse von Hand eintippen.":
-    "Perhaps the browser blocks the call, or another app opened the link. Open the page on the phone again or type the address by hand.",
-  "Das Handy hat die Seite nicht geöffnet": "The phone did not open the page",
-  "Die Adresse am Handy von Hand in den Browser eintippen und mit dem kurzen Code koppeln, nicht per QR.":
-    "Type the address into the browser on the phone by hand and pair with the short code, not with the QR code.",
   "Adresse von Hand eintippen": "Type the address by hand",
   "Der Browser hat die Seite als Aufruf aus einer anderen App gemeldet. Das lässt EmberDeck zum Schutz nicht zu. Von Hand in die Adresszeile eingetippt klappt es.":
     "The browser reported the page as a call from another app. EmberDeck does not allow that, for protection. Typed into the address bar by hand, it works.",
@@ -158,14 +151,10 @@ export const enTroubleshoot: Record<string, string> = {
   "Es sind schon sehr viele Verbindungen offen (höchstens 16). Seiten auf anderen Geräten schließen, kurz warten und neu laden.":
     "Very many connections are already open (at most 16). Close pages on other devices, wait a moment and reload.",
   "Fehler beim Start der Seite (E-BOOT-ERROR)": "Error while starting the page (E-BOOT-ERROR)",
-  "Die Seite ist angekommen, aber ihr Start ist im Browser gescheitert. Die Seite neu laden. Hilft das nicht: den Browser aktualisieren, Werbeblocker oder Datensparmodus für die Seite ausschalten oder einen anderen Browser versuchen (unter Android Chrome).":
-    "The page arrived, but its start failed in the browser. Reload the page. If that does not help: update the browser, turn off ad blockers or data saver for the page, or try another browser (Chrome on Android).",
   "Seite kam nicht rechtzeitig (E-BOOT-TIMEOUT)": "Page did not arrive in time (E-BOOT-TIMEOUT)",
   "Die Dateien der Seite kamen nicht vollständig an. Meist ist die Verbindung schwach oder hängt. Näher an den Router gehen, die Seite neu laden.":
     "The page's files did not arrive completely. Usually the connection is weak or stuck. Move closer to the router and reload the page.",
   "Browser zu alt (E-BROWSER-OLD)": "Browser too old (E-BROWSER-OLD)",
-  "Dem Browser fehlt, was die Seite braucht. Den Browser aktualisieren: Android ab Chrome 122, iPhone und iPad ab iOS 17. Unter Android sonst Chrome verwenden.":
-    "The browser lacks what the page needs. Update the browser: Chrome 122 or later on Android, iOS 17 or later on iPhone and iPad. On Android, use Chrome otherwise.",
   "Oberfläche lud nicht (E-LOAD-…)": "Interface did not load (E-LOAD-…)",
   "Die Seite begann, aber ihre Oberfläche kam nicht an. Die Seite neu laden. Bleibt es so, ist die Verbindung unzuverlässig: WLAN prüfen.":
     "The page started, but its interface did not arrive. Reload the page. If it stays like this, the connection is unreliable: check the Wi-Fi.",
@@ -187,8 +176,6 @@ export const enTroubleshoot: Record<string, string> = {
   "Die Seite am Handy neu laden. Erscheint ein Hinweis mit Code, diesen hier als „Fehlermeldung mit Code“ wählen.":
     "Reload the page on the phone. If a notice with a code appears, choose it here as “Error message with a code”.",
   "Browser aktualisieren": "Update the browser",
-  "Bleibt die Seite ganz leer, startet sie im Browser gar nicht. Den Browser aktualisieren oder einen anderen versuchen (unter Android Chrome).":
-    "If the page stays completely empty, it does not start in the browser at all. Update the browser or try another one (Chrome on Android).",
   "Neu koppeln": "Pair again",
   "Der QR-Code gilt 120 Sekunden, der kurze Code 10 Minuten und jeweils nur einmal. Eine neue Kopplung starten und den neuen Code benutzen.":
     "The QR code is valid for 120 seconds, the short code for 10 minutes, each only once. Start a new pairing and use the new code.",
@@ -203,6 +190,23 @@ export const enTroubleshoot: Record<string, string> = {
     "When the PC sleeps or is in power saving mode, the phone cannot reach it. Wake the PC; the phone then connects by itself.",
   "Code wählen": "Choose the code",
   "Den Code wählen, den das Handy zeigt. Ohne Code helfen die Prüfungen am PC weiter unten.": "Choose the code the phone shows. Without a code, the PC's checks below help.",
+  "Die App sucht den PC noch unter der alten Adresse. Stecke das Handy einmal per USB-Kabel an und öffne die App: Dann bekommt sie die neue. Dauerhaft hilft eine feste Adresse für den PC im Router.":
+    "The app still looks for the PC at the old address. Plug the phone in with a USB cable once and open the app: it then gets the new one. A fixed address for the PC in the router helps for good.",
+  "Die App hat den PC über das Kabel nicht erreicht. Das Handy entsperren und im USB-Assistenten noch einmal „Öffnen und koppeln“ wählen.":
+    "The app did not reach the PC over the cable. Unlock the phone and choose “Open and pair” again in the USB assistant.",
+  "Das Handy hat die App nicht geöffnet": "The phone did not open the app",
+  "Das Handy entsperren und im USB-Assistenten noch einmal „Öffnen und koppeln“ wählen. Hilft das nicht, die App dort neu installieren.":
+    "Unlock the phone and choose “Open and pair” again in the USB assistant. If that does not help, install the app again there.",
+  "Auf Android die EmberDeck-App nutzen": "Use the EmberDeck app on Android",
+  "Ein neues Android-Gerät verbindet sich über die App, nicht im Browser. Der USB-Assistent installiert und koppelt sie einmal per Kabel; danach läuft sie im WLAN.":
+    "A new Android device connects through the app, not in the browser. The USB assistant installs and pairs it once over the cable; after that it runs over Wi-Fi.",
+  "Das Handy per USB-Kabel anstecken und im USB-Assistenten „Öffnen und koppeln“ wählen. Die Kopplung gilt 2 Minuten und nur einmal; danach neu öffnen.":
+    "Plug the phone in with a USB cable and choose “Open and pair” in the USB assistant. The pairing is valid for 2 minutes and only once; open it again after that.",
+  "Die Seite ist angekommen, aber ihr Start ist im Browser gescheitert. Die Seite neu laden. Hilft das nicht: den Browser aktualisieren und Werbeblocker oder Datensparmodus für die Seite ausschalten.":
+    "The page arrived, but its start failed in the browser. Reload the page. If that does not help: update the browser and turn off ad blockers or data saver for the page.",
+  "Dem Browser fehlt, was die Seite braucht. Aktualisieren: iPhone und iPad auf iOS 17 oder neuer, Chrome unter Android auf 122 oder neuer.":
+    "The browser lacks what the page needs. Update: iPhone and iPad to iOS 17 or later, Chrome on Android to 122 or later.",
+  "Bleibt die Seite ganz leer, startet sie im Browser gar nicht. Den Browser aktualisieren.": "If the page stays completely empty, it does not start in the browser at all. Update the browser.",
 };
 
 for (const [german, english] of Object.entries(enTroubleshoot)) if (!(german in en)) en[german] = english;

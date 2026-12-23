@@ -9,18 +9,19 @@ vi.mock("../DeckContext", async (original) => ({ ...(await original<object>()), 
 import { useProfile } from "../DeckContext";
 import { earlierTours, tours } from "../onboarding/newsTour";
 import { firstTourFor } from "../onboarding/tourChapters";
+import { releaseFor, releases } from "../onboarding/whatsNew";
 import { defaultProfile } from "../profile";
 import { fakeDeck } from "../test/fakeDeck";
 import { cleanup, render } from "../test/dom";
-import type { Profile } from "../types";
+import type { Profile, Usage } from "../types";
 import { useSetupRerun, useTour } from "./useTour";
 
 const seen = (version: string) => { const p = defaultProfile(); p.settings.onboarding = { setup: "done", seenVersion: version, tour: { done: ["basics"] } }; return p; };
 let tour: ReturnType<typeof useTour>;
 let leave: ReturnType<typeof vi.fn<() => void>>;
-type Props = { version?: string; ready?: boolean; blocked?: boolean; setupOpen?: boolean; held?: boolean };
-function Probe({ version = "0.25.2", ready = true, blocked = false, setupOpen = false, held = false }: Props) {
-  tour = useTour({ profile: useProfile(), version, ready, blocked, setupOpen, leave, held });
+type Props = { version?: string; ready?: boolean; blocked?: boolean; setupOpen?: boolean; held?: boolean; usage?: Usage | null };
+function Probe({ version = "0.25.2", ready = true, blocked = false, setupOpen = false, held = false, usage = null }: Props) {
+  tour = useTour({ profile: useProfile(), version, ready, blocked, setupOpen, leave, held, usage });
   return null;
 }
 const onboarding = () => fakeDeck.profile.settings.onboarding;
@@ -97,6 +98,90 @@ describe("useTour: what's new", () => {
     fakeDeck.reset({ profile: seen("0.25.2") });
     await render(<Probe />);
     expect(tour.hint).toBeNull();
+  });
+});
+
+describe("useTour: the design question on the card of 0.35", () => {
+  // Another start of EmberDeck with the profile as it was saved.
+  const restart = async (version: string) => { cleanup(); fakeDeck.reset({ profile: structuredClone(fakeDeck.profile) }); await render(<Probe version={version} />); };
+  beforeEach(() => fakeDeck.reset({ profile: seen("0.34.0") }));
+
+  it("comes once with the card; closing it without a choice leaves the setting empty and never asks again", async () => {
+    await render(<Probe version="0.35.0" />);
+    expect([tour.hint, tour.newsDesign]).toEqual(["news", true]);
+    await act(async () => tour.closeNews());
+    expect([tour.hint, tour.newsDesign]).toEqual([null, false]);
+    expect("interfaceDesign" in fakeDeck.profile.settings).toBe(false);
+    await restart("0.35.0");
+    expect(tour.hint).toBeNull();
+    await restart("0.36.0");
+    expect(tour.newsDesign).toBe(false);
+  });
+
+  it("stays on the question while a design is tried, and asks nobody who chose one before", async () => {
+    await render(<Probe version="0.35.0" />);
+    await act(async () => fakeDeck.actions.update((p: Profile) => { p.settings.interfaceDesign = "glass"; }));
+    expect(tour.newsDesign).toBe(true);
+    // Closed or not: the next start does not ask again.
+    await restart("0.35.0");
+    expect([tour.hint, tour.newsDesign]).toEqual(["news", false]);
+  });
+
+  it("left alone it goes without recording anything and comes again at the next start", async () => {
+    await render(<Probe version="0.35.0" />);
+    await act(async () => tour.postponeNews());
+    expect(tour.hint).toBeNull();
+    expect(onboarding()?.seenVersion).toBe("0.34.0");
+    await restart("0.35.0");
+    expect([tour.hint, tour.newsDesign]).toEqual(["news", true]);
+  });
+
+  it("Weiter is remembered in the profile, so a restart before the card is closed does not ask again", async () => {
+    await render(<Probe version="0.35.0" />);
+    await act(async () => tour.passDesign());
+    expect([tour.hint, tour.newsDesign]).toEqual(["news", false]);
+    expect([onboarding()?.seenVersion, onboarding()?.designAsked]).toEqual(["0.34.0", true]);
+    await restart("0.35.0");
+    expect([tour.hint, tour.newsDesign]).toEqual(["news", false]);
+  });
+
+  describe("a quiet version right after 0.34", () => {
+    // An invented quiet fix release; the real notes stay as they are.
+    const quiet = { ...releaseFor("0.33.1")!, version: "0.35.9" };
+    beforeEach(() => { releases.unshift(quiet); });
+    afterEach(() => { releases.splice(releases.indexOf(quiet), 1); });
+
+    it("asks the question once, alone, and records no tour", async () => {
+      await render(<Probe version="0.35.9" />);
+      expect([tour.hint, tour.newsDesign, tour.newsQuiet]).toEqual(["news", true, true]);
+      await act(async () => tour.closeNews());
+      expect(onboarding()?.seenVersion).toBe("0.35.9");
+      expect(onboarding()?.toursOffered).toBeUndefined();
+      await restart("0.35.9");
+      expect(tour.hint).toBeNull();
+    });
+
+    it("stays quiet for everyone who was asked or chose a design", async () => {
+      for (const change of [(p: Profile) => { p.settings.onboarding!.seenVersion = "0.35.0"; }, (p: Profile) => { p.settings.interfaceDesign = "glass"; }, (p: Profile) => { p.settings.onboarding!.designAsked = true; }]) {
+        const profile = seen("0.34.0");
+        change(profile);
+        fakeDeck.reset({ profile });
+        await render(<Probe version="0.35.9" />);
+        expect(tour.hint).toBeNull();
+        expect(onboarding()?.seenVersion).toBe("0.35.9");
+        cleanup();
+      }
+    });
+  });
+
+  it("is not asked before 0.35 nor during the setup", async () => {
+    fakeDeck.reset({ profile: seen("0.33.1") });
+    await render(<Probe version="0.34.0" />);
+    expect([tour.hint, tour.newsDesign]).toEqual(["news", false]);
+    cleanup();
+    fakeDeck.reset({ profile: seen("0.34.0") });
+    await render(<Probe version="0.35.0" setupOpen />);
+    expect([tour.hint, tour.newsDesign]).toEqual([null, false]);
   });
 });
 
@@ -187,6 +272,29 @@ describe("useTour: the tour", () => {
     expect(fakeDeck.actions.toast).toHaveBeenCalledWith("Tour beendet. Weitere Bereiche erklärt dir Einstellungen → Hilfe & Info.");
   });
 
+  it("says where Handy & Tablet is once its window closed with the tour; as the main view it is still there", async () => {
+    await render(<Probe usage="both" />);
+    await act(async () => tour.startTour(firstTourFor("both")));
+    await act(async () => tour.endTour(["basics", "edit", "devices"]));
+    expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith("Tour beendet. „Handy & Tablet“ findest du jederzeit in den Einstellungen.");
+    await act(async () => tour.startTour(firstTourFor("both")));
+    await act(async () => tour.endTour(["basics"]));
+    expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith("Tour beendet. Weitere Bereiche erklärt dir Einstellungen → Hilfe & Info.");
+    fakeDeck.actions.toast.mockClear();
+    await render(<Probe usage="devices" />);
+    await act(async () => tour.startTour(firstTourFor("devices")));
+    await act(async () => tour.endTour(["devices"]));
+    expect(fakeDeck.actions.toast).toHaveBeenCalledExactlyOnceWith("Tour beendet. Weitere Bereiche erklärt dir Einstellungen → Hilfe & Info.");
+  });
+
+  it("what's new leaves out what this window does not have", async () => {
+    const chapter = { id: "news-0.35.0", name: "Neu", summary: "", steps: tours["0.35.0"] };
+    const started = async (usage: Usage) => { await render(<Probe usage={usage} />); await act(async () => tour.startNewsTour(chapter)); return tour.tourRun!.chapters[0].steps; };
+    expect(await started("both")).toEqual(chapter.steps);
+    expect((await started("devices")).some((step) => step.enter === "edit")).toBe(false);
+    expect((await started("panel")).some((step) => step.devicesOnly)).toBe(false);
+  });
+
   it("leaves the regular progress alone after the what's-new tour", async () => {
     await render(<Probe />);
     const chapter = { id: "news-0.25.2", name: "Neu", summary: "", steps: [] };
@@ -197,6 +305,27 @@ describe("useTour: the tour", () => {
     await act(async () => tour.startNewsTour(chapter));
     await act(async () => tour.pauseTour(tour.tourRun!, []));
     expect(onboarding()?.tour).toEqual({ done: ["basics"] });
+  });
+
+  it("an offer not answered before a restart comes back once, before what's new; an answer ends it", async () => {
+    const again = async () => { cleanup(); fakeDeck.reset({ profile: structuredClone(fakeDeck.profile) }); await render(<Probe version="0.35.0" />); };
+    fakeDeck.reset({ profile: seen("0.34.0") });
+    await render(<Probe version="0.34.0" />);
+    await act(async () => tour.offerTour());
+    await again();
+    expect(tour.hint).toBe("tour");
+    await again();
+    expect(tour.hint).toBe("news");
+    for (const answer of [() => tour.declineTour(), () => tour.startTour(firstTour)]) {
+      fakeDeck.reset({ profile: seen("0.35.0") });
+      await render(<Probe version="0.35.0" />);
+      await act(async () => tour.offerTour());
+      await act(async () => answer());
+      expect(onboarding()?.tourOffer).toBeUndefined();
+      await again();
+      expect(tour.hint).toBeNull();
+      cleanup();
+    }
   });
 
   it("offers the tour after the setup, and Nein, danke keeps it in the help", async () => {
@@ -234,6 +363,15 @@ describe("useSetupRerun", () => {
     expect(fakeDeck.profile.layouts).toEqual(before.layouts);
     expect(onboarding()?.rerun).toBeUndefined();
     expect(fakeDeck.actions.toast).toHaveBeenCalledWith("Einrichtung abgebrochen. Der vorige Stand ist wiederhergestellt.");
+  });
+
+  it("says nothing of a state given back when it was refused", async () => {
+    fakeDeck.actions.run.mockResolvedValue({ id: "slot" });
+    await render(<Rerun />);
+    await act(async () => { await rerun.start(); });
+    fakeDeck.actions.replace.mockImplementationOnce(() => false);
+    await act(async () => rerun.cancel());
+    expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
   });
 
   it("does not open the setup when the slot could not be saved", async () => {

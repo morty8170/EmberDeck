@@ -13,8 +13,9 @@ import {
   type WidgetKind,
 } from "./types";
 import {backgroundCatalog} from "./Backgrounds";
-import {cardStyles, presetThemes, validColor, validColors, validDecor, validFont, validMedia, validTheme} from "./themes";
+import {cardStyles, presetTheme, validColor, validColors, validDecor, validFont, validMedia, validTheme} from "./themes";
 import {legacyPresets} from "./themePacks";
+import {tidyBeforeSeason} from "./season";
 import {controlTiles, styleIds, updateModes} from "./types";
 import {isHotkeyAction, validCombo} from "./hotkeys";
 import {isPowerAction} from "./power";
@@ -30,6 +31,9 @@ import { repairClockConfig } from "./clock/clockConfig";
 import { repairStandbyDesign, validStandbyDesign } from "./standby/standbyDesign";
 import {appRepository} from "./appRepository";
 import {allPages, invalidDeviceLayoutFields, maxDeviceLayouts, validDeviceLayoutHead} from "./deviceLayouts";
+import {widenOldStrips} from "./oldStrips";
+import { alignDeviceEntries } from "./sharedEntries";
+import { everyPageFine } from "./finePages";
 import {validGameSettings} from "./gameLibrary";
 import {compareVersions, withToursOffered} from "./onboarding/newsTour";
 import {newId} from "./ids";
@@ -102,9 +106,9 @@ export const widgetCatalog: Record<
   agents: {
     name: msg("KI-Center"),
     description: msg("Lokale Aufgaben, Limits und Freigaben."),
-    // 4 × 3 (was 3 × 2): smaller cards pushed the main button out of the card. Saved layouts grow, see withMinimumSizes.
+    // The compact status row keeps the session action visible below the standard three rows.
     minW: 4,
-    minH: 3,
+    minH: 2,
     w: 4,
     h: 3,
     needs: msg("Codex oder Claude Code"),
@@ -135,7 +139,7 @@ export const widgetCatalog: Record<
     needs: msg("eigene Discord-App"),
   },
   notifications: {
-    name: msg("Mitteilungen"),
+    name: msg("Meldungen"),
     description: msg("Haushalt, Hardware und abgeschlossene Aufgaben."),
     minW: 3,
     minH: 2,
@@ -159,14 +163,14 @@ export const widgetCatalog: Record<
   windows: { name: msg("Fenster"), description: msg("Offene Programme nach vorne holen oder verschieben."), minW: 3, minH: 2, w: 4, h: 3 },
   volume: { name: msg("Lautstärke"), description: msg("Lautstärke direkt einstellen; der Name öffnet den Mixer."), minW: 2, minH: 2, w: 2, h: 2 },
   micmute: { name: msg("Mikro stumm"), description: msg("Windows-Mikrofon mit einem Tipp stumm schalten."), minW: 2, minH: 2, w: 2, h: 2 },
-  dnd: { name: msg("Nicht stören"), description: msg("Pop-up-Mitteilungen mit einem Tipp pausieren."), minW: 2, minH: 2, w: 2, h: 2 },
+  dnd: { name: msg("Nicht stören"), description: msg("Pop-up-Meldungen mit einem Tipp pausieren."), minW: 2, minH: 2, w: 2, h: 2 },
   custom: { name: msg("Eigenes Widget"), description: msg("Im Baukasten zusammenstellen: Werte, Ringe, Verläufe, Knöpfe und Schalter mit eigenen Daten."), minW: 2, minH: 2, w: 4, h: 2 },
   power: { name: msg("PC-Aktionen"), description: msg("Sperren, Energiesparen, Neustart, Herunterfahren: als Gruppe oder einzelne Kachel."), minW: 2, minH: 2, w: 4, h: 2 },
   notes: { name: msg("Notizen"), description: msg("Mehrere Notizen direkt auf dem Dashboard schreiben, speichert von selbst."), minW: 2, minH: 2, w: 4, h: 3 },
   checklist: { name: msg("Checkliste"), description: msg("Aufgaben abhaken, ordnen und mehrere Listen führen."), minW: 2, minH: 2, w: 4, h: 3 },
   photos: { name: msg("Bilderrahmen"), description: msg("Eigene Bilder oder ein Ordner als Diashow."), minW: 2, minH: 2, w: 4, h: 3 },
   storage: { name: msg("Laufwerke"), description: msg("Belegung, Tempo, Temperatur und Zustand von SSDs und Festplatten."), minW: 2, minH: 2, w: 4, h: 3 },
-  batteries: { name: msg("Akkus"), description: msg("Akkustand von Maus, Tastatur, Headset und Controller."), minW: 2, minH: 2, w: 4, h: 2 },
+  batteries: { name: msg("Akkus"), description: msg("Akkustand von Maus, Tastatur, Headset und Controller."), minW: 2, minH: 1, w: 4, h: 2 },
   powerplan: { name: msg("Energieplan"), description: msg("Windows-Energiesparplan sehen und mit einem Tipp wechseln."), minW: 2, minH: 2, w: 4, h: 2 },
   news: { name: msg("Nachrichten"), description: msg("Eigene RSS- und Atom-Feeds als Liste, Karten oder Ticker."), minW: 3, minH: 1, w: 4, h: 3, needs: msg("Feeds aus dem Internet") },
   markets: { name: msg("Kurse"), description: msg("Kryptowährungen und Aktien beobachten, mit Verlauf."), minW: 2, minH: 2, w: 4, h: 3, needs: msg("Kursdienste im Internet") },
@@ -184,9 +188,11 @@ export function minSize(kind: WidgetKind, unit: GridUnit = coarseUnit): { w: num
   if (!unit.fine) return { w: spec.minW, h: spec.minH };
   return { w: spec.minW * 2, h: fineMinH[kind] ?? spec.minH * 2 };
 }
-/** Heights of the fine raster (24 × 12) below twice the coarse minimum: the cards the community asked to make lower
- * (clock, hardware, network) and the single tiles, all checked at their smallest size on 1920 × 480 and 1280 × 720. */
-export const fineMinH: Partial<Record<WidgetKind, number>> = { clock: 3, sensors: 3, network: 3, volume: 3, micmute: 3, dnd: 3 };
+/** Only cards with a compact presentation can use a half row below the coarse minimum. */
+export const fineMinH: Partial<Record<WidgetKind, number>> = {
+  clock: 3, sensors: 3, network: 3, volume: 3, micmute: 3, dnd: 3, oled: 3, agents: 3,
+  storage: 3, powerplan: 3, photos: 3, weather: 3,
+};
 export function newWidget(kind: WidgetKind, x = 0, y = 0, unit: GridUnit = coarseUnit): Widget {
   const spec = widgetCatalog[kind];
   // A new GitHub widget starts with EmberDeck's own repository (public, works without an account; known from the host,
@@ -339,7 +345,7 @@ export function withMinimumSizes(value: unknown): unknown {
  * since all of them load through loadSavedProfile or loadRepairedProfile. A profile from a newer version (a higher
  * number) is not migrated backwards. A profile made from the defaults (firstRunProfile) starts at the current number,
  * so its first reload does not run these against choices already made in the setup. */
-export const profileSchema = 9;
+export const profileSchema = 12;
 const migrations: [schema: number, run: (profile: Profile) => void][] = [
   [1, migrateBefore026],
   // Weather switched on without a place showed the weather at 0° N, 0° E as "Mein Standort": off until one is chosen.
@@ -374,6 +380,15 @@ const migrations: [schema: number, run: (profile: Profile) => void][] = [
     if (!o || o.toursOffered || !o.seenVersion || (o.step !== undefined && !o.setup)) return;
     profile.settings.onboarding = withToursOffered(o, []);
   }],
+  // 0.35: own device pages the old editor left as a strip of tiny cards in landscape arrange that side from the upright one
+  // from now on; the studio says so and can put them back (oldStrips.ts). Every other page stays exactly as it is.
+  [10, (profile) => widenOldStrips(profile)],
+  // 0.35: a list or note is the same one on the PC and on the devices. A copy on a device's own pages could not follow until
+  // now: it catches up once (sharedEntries.ts), from then on every change is made in both.
+  [11, (profile) => alignDeviceEntries(profile)],
+  // 0.35: every page lies in the extra fine raster (24 × 12), on the PC and on the devices. Nothing moves; a coarser raster
+  // chosen afterwards stays (finePages.ts).
+  [12, (profile) => everyPageFine(profile)],
 ];
 /** The one-time card about the Claude limits (migration 4): a profile last saved by 0.26.0 or earlier (or before the
  * version stamp existed), not a setup in progress, with "Claude-Limits automatisch aktualisieren" never chosen. A
@@ -487,7 +502,7 @@ const validFavorite = (f: { id: string; name: string; guildId: string; guildName
 const validFavorites = (list: unknown) => list === undefined || (Array.isArray(list) && list.length <= 12 && list.every(validFavorite));
 const keepValid = <T,>(list: unknown, valid: (x: T) => boolean, max: number) => (Array.isArray(list) ? (list as T[]).filter((x) => { try { return valid(x); } catch { return false; } }) : []).slice(0, max);
 const validModeTheme = (s: Settings, m: string, id: unknown) => (modes as readonly string[]).includes(m) && typeof id === "string"
-  && (id.startsWith("preset:") ? presetThemes.some((t) => t.id === id) : (s.themes ?? []).some((t) => t.id === id));
+  && (id.startsWith("preset:") ? !!presetTheme(id) : (s.themes ?? []).some((t) => t.id === id));
 const settingRules: SettingRule[] = [
   ["dockItems", (s) => Array.isArray(s.dockItems) && s.dockItems.length >= 2 && s.dockItems.length <= 7 && new Set(s.dockItems).size === s.dockItems.length
     && s.dockItems.includes("settings") && !s.dockItems.some((item) => !Object.hasOwn(dockLabels, item)),
@@ -543,6 +558,7 @@ const settingRules: SettingRule[] = [
   ["backgroundBlur", (s) => s.backgroundBlur === undefined || finite(s.backgroundBlur, 0, 30)],
   ["fontFamily", (s) => validFont(s.fontFamily)],
   ["clockFont", (s) => validFont(s.clockFont)],
+  ["interfaceDesign", (s) => s.interfaceDesign === undefined || s.interfaceDesign === "classic" || s.interfaceDesign === "glass"],
   ["cardStyle", (s) => s.cardStyle === undefined || cardStyles.includes(s.cardStyle)],
   ["autoAccent", (s) => s.autoAccent === undefined || typeof s.autoAccent === "boolean"],
   ["style", (s) => s.style === undefined || (styleIds as readonly string[]).includes(s.style)],
@@ -552,6 +568,7 @@ const settingRules: SettingRule[] = [
   ["visualizer", (s) => s.visualizer === undefined || (visualizerStyles as readonly string[]).includes(s.visualizer)],
   ["discordText", (s) => s.discordText === undefined || typeof s.discordText === "boolean"],
   ["claudeLimitsAuto", (s) => s.claudeLimitsAuto === undefined || typeof s.claudeLimitsAuto === "boolean"],
+  ["batteryReceivers", (s) => s.batteryReceivers === undefined || typeof s.batteryReceivers === "boolean"],
   ["claudeTurnNotices", (s) => s.claudeTurnNotices === undefined || typeof s.claudeTurnNotices === "boolean"],
   ["games", (s) => s.games === undefined || validGameSettings(s.games)],
   ["hideTaskbar", (s) => s.hideTaskbar === undefined || typeof s.hideTaskbar === "boolean"],
@@ -726,6 +743,8 @@ function checkProfile(value: unknown, repairs: Repairs | null): Profile {
       // The fine raster is marked with `true` only; anything else reads as the coarse raster (its places are then checked
       // and pulled back like any other).
       if (page.fine !== undefined && page.fine !== true) fix(msg("Ungültige Seite."), "page", () => { delete page.fine; });
+      // Which side of a device's page arranges itself: anything else means neither does.
+      if (page.follow !== undefined && (scope.layout === undefined || !["portrait", "landscape", "both"].includes(page.follow))) delete page.follow;
       const unit = unitOf(page);
       ids.add(page.id);
       for (let wi = 0; wi < page.widgets.length; wi++) {
@@ -851,6 +870,9 @@ function checkProfile(value: unknown, repairs: Repairs | null): Profile {
     where = { setting: key };
     if (!valid) fix(msg("Ungültige Darstellung oder Moduseinstellungen."), `setting:${key}`, () => { if (repair) repair(s); if (!repair || !ok(s)) reset(key); });
   }
+  // What was there before the Christmas theme is a convenience as well: what is not valid or counts no more is dropped (after
+  // the settings it refers to were checked).
+  tidyBeforeSeason(s);
   // The coarse raster cannot show half cells. A Start layout with odd positions or widths (a preset, an import, a
   // profile slot) switches to the fine raster instead of ending in a crooked page that cannot be edited.
   // The fine raster and fine Start pages go together. A fine page in a coarse setting (an import, a profile slot, a
@@ -949,10 +971,14 @@ export interface History<T> {
   past: T[];
   present: T;
   future: T[];
+  /** How often another whole profile took the place of this one (profileHistory.ts, takeOver): whoever remembers something
+   * of the profile from before starts afresh when it changes. */
+  taken?: number;
 }
 export function commit<T>(state: History<T>, value: T): History<T> {
   if (JSON.stringify(state.present) === JSON.stringify(value)) return state;
   return {
+    ...state,
     past: [...state.past, state.present].slice(-30),
     present: value,
     future: [],
@@ -961,11 +987,12 @@ export function commit<T>(state: History<T>, value: T): History<T> {
 /** Undo starts afresh (entering edit mode): only the steps of this editing session can be taken back, not an accent
  *  colour or a note changed earlier. */
 export function restartHistory<T>(state: History<T>): History<T> {
-  return state.past.length || state.future.length ? { past: [], present: state.present, future: [] } : state;
+  return state.past.length || state.future.length ? { ...state, past: [], future: [] } : state;
 }
 export function undo<T>(state: History<T>): History<T> {
   return state.past.length
     ? {
+        ...state,
         past: state.past.slice(0, -1),
         present: state.past.at(-1)!,
         future: [state.present, ...state.future],
@@ -975,6 +1002,7 @@ export function undo<T>(state: History<T>): History<T> {
 export function redo<T>(state: History<T>): History<T> {
   return state.future.length
     ? {
+        ...state,
         past: [...state.past, state.present],
         present: state.future[0],
         future: state.future.slice(1),

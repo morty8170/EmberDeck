@@ -1,4 +1,4 @@
-// The phone page's own layout (user test 1, findings 11–13, 15): the strip above the cards that holds the audio island and
+// The mobile layout (user test 1, findings 11–13, 15): space for the optional tablet island and
 // the connection state (never on a card, also with safe areas), the connection state's own class, and the hint to turn
 // the device for a layout with a fixed orientation (never for "Automatisch", and never the panel's orientation on a
 // device). The DeckContext hooks read a fake; profiles and data are invented.
@@ -111,7 +111,7 @@ describe("the strip above the cards", () => {
     // top for that moment and the dot and chip step aside (they lie on a higher layer).
     expect(decl(".remote-link-state", "max-width")).toBe("calc(100vw - var(--safe-left) - var(--safe-right) - 20px)");
     expect(decl(":root:has(.device-island) .remote-link-state", "max-width")).toBe("calc(50vw - var(--device-island-w) / 2 - 16px - var(--safe-right) - 10px)");
-    // The chip keeps one line; upright on a phone beside the island its short form (open lock and "WLAN"), the full
+    // The chip keeps one line; beside the island in a narrow tablet viewport its short form (open lock and "WLAN"), the full
     // text only visually hidden (screen readers keep it). A phone upright is narrower than the breakpoint; a phone on
     // its side (667 px and more) or a tablet is wider.
     expect(decl(".remote-chip", "white-space")).toBe("nowrap");
@@ -189,8 +189,9 @@ describe("the strip above the cards", () => {
     // No global stylesheet styles the device's own parts.
     const global = cssRules(readStyles()).filter((r) => /\.(remote-link-state|device-island|di-[\w-]+|remote-rotate)\b/.test(r.selector));
     expect(global.map((r) => r.selector)).toEqual([]);
-    // The strip is kept for the island; the setting "Audio-Insel" off keeps a narrower one.
-    expect(document.querySelector(".app")?.hasAttribute("data-island")).toBe(false);
+    // The phone's connection status needs no island row, regardless of the PC setting.
+    expect(document.querySelector(".app")?.getAttribute("data-island")).toBe("off");
+    expect(document.querySelector(".device-island, .device-island-slot")).toBeNull();
     cleanup();
     setDeck(undefined, (p) => { p.settings.audioIsland = false; });
     await phonePage();
@@ -202,13 +203,15 @@ describe("the Android app's back on the phone page", () => {
   it("closes the device sheet: the page answers the app's back while it runs (remote/appBack.ts)", async () => {
     setDeck(undefined);
     await phonePage();
-    const open = [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Dieses Gerät")!;
+    const open = [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.getAttribute("aria-label") === "Dieses Gerät")!;
     await act(async () => { open.click(); });
+    expect(open.getAttribute("aria-expanded")).toBe("true");
     expect(document.querySelector(".remote-sheet")).not.toBeNull();
     const back = new Event("emberdeck-back", { cancelable: true });
     await act(async () => { window.dispatchEvent(back); });
     expect(back.defaultPrevented).toBe(true);
     expect(document.querySelector(".remote-sheet")).toBeNull();
+    expect(open.getAttribute("aria-expanded")).toBe("false");
     // Gone with the page.
     cleanup();
     const after = new Event("emberdeck-back", { cancelable: true });
@@ -237,7 +240,7 @@ describe("a layout with a fixed orientation", () => {
     await phonePage();
     expect(hint()?.dataset.to).toBe("landscape");
     expect(hint()?.textContent).toContain("Ins Querformat drehen");
-    expect(hint()?.textContent).toContain("Dieses Layout ist fürs Querformat eingerichtet. Ändern lässt sich das am PC unter Geräte & Layouts → dieses Handy → Ausrichtung.");
+    expect(hint()?.textContent).toContain("Dieses Gerät steht auf „Immer quer“. Ändern lässt sich das am PC unter Handy & Tablet → dieses Handy → Einstellungen → Aussehen.");
     // An iPhone may hold portrait with its lock.
     expect(hint()?.textContent).toContain("Dreht sich nichts? Im Kontrollzentrum die Hochformatsperre ausschalten.");
     expect(document.querySelector(".remote-hold")?.hasAttribute("inert")).toBe(true);
@@ -254,11 +257,11 @@ describe("a layout with a fixed orientation", () => {
     setDeck("landscape");
     screen(430, 932);
     await phonePage({ name: "Testgerät" });
-    expect(hint()?.textContent).toContain("Ändern lässt sich das am PC unter Geräte & Layouts → „Testgerät“ → Ausrichtung.");
+    expect(hint()?.textContent).toContain("Ändern lässt sich das am PC unter Handy & Tablet → „Testgerät“ → Einstellungen → Aussehen.");
     cleanup();
     setLanguage("en");
     await phonePage({ name: "Testgerät" });
-    expect(hint()?.textContent).toContain("You can change this on the PC under Devices & layouts → “Testgerät” → Orientation.");
+    expect(hint()?.textContent).toContain("You can change this on the PC under Phone & tablet → “Testgerät” → Settings → Look.");
   });
 
   it("shows no hint when the shapes match or the layout follows the screen", async () => {
@@ -274,7 +277,7 @@ describe("a layout with a fixed orientation", () => {
   });
 
   it("never takes the panel's orientation for a layout that never chose one", async () => {
-    // The panel is set to landscape (Einstellungen); the phone's layout shows "Automatisch" in the device centre.
+    // The panel is set to landscape (Einstellungen); the phone's own settings say "Dreht mit".
     setDeck(undefined, (p) => { p.settings.orientation = "landscape"; });
     screen(430, 932);
     await phonePage();
@@ -286,7 +289,7 @@ describe("a layout with a fixed orientation", () => {
     setLanguage("en");
     await render(<RotateHint to="portrait" form="tablet" platform="android" />, { strict: false });
     expect(hint()?.textContent).toContain("Rotate to portrait");
-    expect(hint()?.textContent).toContain("This layout is set up for portrait. You can change this on the PC under Devices & layouts → this tablet → Orientation.");
+    expect(hint()?.textContent).toContain("This device is set to “Portrait”. You can change this on the PC under Phone & tablet → this tablet → Settings → Look.");
     expect(hint()?.textContent).toContain("Nothing turns? Turn on Auto-rotate in Quick Settings.");
     cleanup();
     await render(<RotateHint to="landscape" form="tablet" platform="ipad" still />, { strict: false });

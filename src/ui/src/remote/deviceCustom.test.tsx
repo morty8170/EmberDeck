@@ -2,8 +2,6 @@
 // its blocks show what they show on the PC, a tap sends the widget's and the block's id only ("custom.run"), a hold its
 // other action, and an action the PC marked asks on the device first. Without the tier the way to it. The media widget
 // keeps every control and, with the tier, starts music apps. The host is a stand-in socket; invented widgets.
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 import { fakeDeck } from "../test/fakeDeck";
@@ -12,7 +10,6 @@ import type { RemoteTierName } from "../commands";
 import type { CustomWidget } from "../custom";
 import { defaultProfile } from "../profile";
 import { emptySnapshot } from "../snapshotStore";
-import { cssRules } from "../test/cssRules";
 import { cleanup, click, getByRole, key, render, settle } from "../test/dom";
 import { setTransport } from "../transport";
 import type { HostRequest } from "../transportTypes";
@@ -70,12 +67,14 @@ describe("built widgets on a device", () => {
   it("are live with Programme starten, otherwise they name the way to it", async () => {
     await onPhone("custom", "control");
     expect(placeholder()?.dataset.kind).toBe("not-shared");
-    expect(placeholder()?.querySelector(".remote-placeholder-way")?.textContent).toBe("Am PC unter Geräte & Layouts → „Demo-Pixel“ → Rechte → Programme und Shortcuts starten freigeben.");
+    expect(placeholder()?.querySelector(".remote-placeholder-way")?.textContent).toBe("Am PC unter Handy & Tablet → „Demo-Pixel“ → Einstellungen → Rechte → Programme und Shortcuts starten freigeben.");
     cleanup();
     await onPhone("custom", "launch");
     expect(placeholder()).toBeNull();
     expect(getByRole("button", "Tasten")).not.toBeNull();
-    expect(document.querySelector(".cw-text-value")?.textContent).toBe("Hallo");
+    expect([...document.querySelectorAll(".cwd-value")].map((value) => value.textContent)).toContain("Hallo");
+    // No class of the PC's view (styles/builder.css): its text ends after its own lines, which cut the "PM" below a time.
+    expect([...document.querySelectorAll(".cw-device [class*='cw-']")].map((part) => part.className)).toEqual([]);
   });
 
   it("a tap sends the widget's and the block's id only, a hold its other action", async () => {
@@ -122,7 +121,7 @@ describe("built widgets on a device", () => {
     await onPhone("custom", "launch");
     await click(getByRole("button", "Aus"));
     await answer({ error: "Für dieses Gerät nicht freigegeben." });
-    expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith("Für dieses Gerät nicht freigegeben – am PC unter Geräte & Layouts → „Demo-Pixel“ → Rechte bzw. Datenbereiche freigeben.");
+    expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith("Für dieses Gerät nicht freigegeben – am PC unter Handy & Tablet → „Demo-Pixel“ → Einstellungen → Rechte freigeben.");
     await click(getByRole("button", "Tasten"));
     await answer({ error: "Nur am PC möglich." });
     expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith("Tasten: Nur am PC möglich.");
@@ -156,14 +155,40 @@ describe("music apps on a device", () => {
     expect(supportOf(widget("discord"), { discordControl: true })).toBe(discordRight);
   });
 
-  it("keeps the music row whole on a small idle card: the note gives way, the row never shrinks", () => {
-    const rules = cssRules(readFileSync(join(__dirname, "..", "widgets", "deviceMusic.css"), "utf8"));
-    // Selectors as cssRules writes them (combinators with a space on each side).
-    const rule = (selector: string) => rules.find((r) => r.selector === selector.replace(/\s*([>+~])\s*/g, " $1 ").trim())?.declarations ?? [];
-    expect(rule(".media-rest:has(> .device-music) > .media-rest-art")).toContainEqual({ prop: "display", value: "none", important: false });
-    expect(rule(".device-music")).toEqual(expect.arrayContaining([{ prop: "flex-shrink", value: "0", important: false }, { prop: "flex-wrap", value: "nowrap", important: false }]));
-    expect(rule(".media-rest .device-music > button")).toEqual(expect.arrayContaining([{ prop: "min-height", value: "44px", important: false }, { prop: "height", value: "44px", important: false }]));
-    expect(rules.flatMap((r) => r.declarations.map((d) => d.prop)).filter((p) => p.startsWith("-webkit-") || p.startsWith("-ms-"))).toEqual([]);
+  it("shows as many music apps on an idle card as fit beside each other with a finger's size", async () => {
+    const apps = ["Demo Music", "Sample Radio", "Podcast Box", "Fourth"].map((name) => ({ id: name.toLowerCase(), name, icon: null, running: false }));
+    fakeDeck.reset({ profile: defaultProfile(), snapshot: { ...emptySnapshot, mediaLast: { title: "Lied" } } as unknown as Snapshot });
+    fakeDeck.actions.run.mockImplementation(async (method: string) => method === "media.apps" ? apps : undefined);
+    const shown = async (width: number, height: number, direct = true) => {
+      cleanup();
+      await render(<DeviceLaunchContext.Provider value><MediaWidget widget={widget("media")} size={{ width, height }} direct={direct} /></DeviceLaunchContext.Provider>);
+      return document.querySelectorAll(".media-device-app").length;
+    };
+    // The buttons are at least 40 px wide on the smallest cards, else 44 px (mediaDirect.css).
+    expect(await shown(145, 102)).toBe(2);
+    expect(await shown(162, 156)).toBe(2);
+    expect(await shown(197, 102)).toBe(3);
+    expect(await shown(145, 180)).toBe(2);
+    expect(await shown(776, 565, false)).toBe(3);
+    // On a tall card they stand under each other, with their names; under a play button only once the cover has the width.
+    const listed = async (width: number, height: number, direct = true) => (await shown(width, height, direct), document.querySelector(".media-idle")!.hasAttribute("data-list"));
+    expect(await shown(336, 662)).toBe(3);
+    expect([await listed(336, 662), await listed(336, 436), await listed(382, 661, false), await listed(382, 757, false)]).toEqual([true, false, false, true]);
+  });
+
+  it("starts the first music app when there is no last title, and says why nothing plays", async () => {
+    fakeDeck.reset({ profile: defaultProfile(), snapshot: { ...emptySnapshot, mediaLast: null, mediaError: "Medienwiedergabe nicht verfügbar." } as unknown as Snapshot });
+    fakeDeck.actions.run.mockImplementation(async (method: string) => method === "media.apps"
+      ? [{ id: "sample-radio", name: "Sample Radio", icon: null, running: false }] : undefined);
+    for (const direct of [true, false]) {
+      cleanup();
+      await render(<DeviceLaunchContext.Provider value><MediaWidget widget={widget("media")} size={{ width: 340, height: 324 }} direct={direct} /></DeviceLaunchContext.Provider>);
+      await click(getByRole("button", "Sample Radio abspielen"));
+      expect(sent.at(-1)).toMatchObject({ method: "media.resume", args: {} });
+      await answer({ result: true });
+      expect(document.querySelector(".media-idle small")?.textContent).toBe("Medienwiedergabe nicht verfügbar.");
+      expect(document.querySelector(".media-idle small")?.getAttribute("title")).toBe("Medienwiedergabe nicht verfügbar.");
+    }
   });
 
   it("offers to resume and the music apps on an idle card with the tier, by id only", async () => {
@@ -171,7 +196,12 @@ describe("music apps on a device", () => {
     fakeDeck.actions.run.mockImplementation(async (method: string) => method === "media.apps"
       ? [{ id: "demo-music", name: "Demo Music", icon: null, running: false }] : undefined);
     // The idle card as the gate gives it to a Launch device (happy-dom has no card size for MediaCard).
-    const idleCard = (launch: boolean) => render(<DeviceLaunchContext.Provider value={launch}><MediaWidget widget={widget("media")} /></DeviceLaunchContext.Provider>);
+    const idleCard = (launch: boolean, direct = false) => render(<DeviceLaunchContext.Provider value={launch}>
+      <MediaWidget widget={widget("media")} size={{ width: 340, height: 160 }} direct={direct} /></DeviceLaunchContext.Provider>);
+    // With the direct controls the last title's cover is the button.
+    await idleCard(true, true);
+    expect(getByRole("button", "Weiterhören").classList.contains("media-direct-cover")).toBe(true);
+    cleanup();
     await idleCard(true);
     await click(getByRole("button", "Weiterhören"));
     expect(sent.at(-1)).toMatchObject({ method: "media.resume", args: {} });
@@ -179,12 +209,13 @@ describe("music apps on a device", () => {
     expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith("Demo Music wird gestartet …");
     await click(getByRole("button", "Demo Music öffnen"));
     expect(sent.at(-1)).toMatchObject({ method: "media.launch", args: { id: "demo-music" } });
-    expect(document.querySelector(".media-rest strong")?.textContent).toBe("Keine Wiedergabe");
+    expect(document.querySelector(".media-idle strong")?.textContent).toBe("Keine Wiedergabe");
+    expect(document.querySelector(".media-idle small")?.textContent).toBe("Zuletzt: Lied");
     cleanup();
-    // Without the tier: nothing to start, the card as before.
+    // Without the tier: nothing to start, the card only says what is.
     await idleCard(false);
-    expect(document.querySelector(".media-rest")).not.toBeNull();
-    expect(document.querySelector(".device-music")).toBeNull();
+    expect(document.querySelector(".media-idle strong")?.textContent).toBe("Keine Wiedergabe");
+    expect(document.querySelector(".media-idle button")).toBeNull();
     cleanup();
     // The gate gives a Launch device the media widget with every base control (RemoteWidgets.tsx: launchGranted).
     await onPhone("media", "launch");

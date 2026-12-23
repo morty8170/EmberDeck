@@ -2,6 +2,9 @@
 // external Claude sessions. Part of the
 // catalog in en.ts; the same rules apply (src/i18n.test.ts).
 export const enAgents: Record<string, string> = {
+  // ---- Usage limits without data ----
+  "Nicht installiert": "Not installed",
+  "Nicht angemeldet": "Not signed in",
   // ---- Pace forecast of the usage limits ----
   "~{m} Min.": "~{m} min",
   "~{h} Std.": "~{h} h",
@@ -18,20 +21,26 @@ export const enAgents: Record<string, string> = {
   "Automatische Aktualisierung aus": "Automatic refresh off",
   "Automatik aus": "Auto refresh off",
   "{note}. In den Einstellungen einschalten": "{note}. Switch it on in the settings",
-  "Alle 15 Minuten eine Mini-Anfrage über dein Claude-Abo (etwa 1.600 Tokens), solange ein Limits- oder Agent-Widget, die Ansicht Development oder das KI-Center offen ist. Aus: „Aktualisieren“ im KI-Center liest die Limits einmal.": "A small request on your Claude plan every 15 minutes (about 1,600 tokens) while a limits or agent widget, the Development view or the AI Center is open. Off: \"Refresh\" in the AI Center reads the limits once.",
+  "Alle 15 Minuten eine Mini-Anfrage über dein Claude-Abo (etwa 1.600 Tokens), solange ein Limits- oder Agent-Widget, Development, KI-Agenten oder das KI-Center offen ist. Aus: „Aktualisieren“ im KI-Center liest die Limits einmal.": "A small request on your Claude plan every 15 minutes (about 1,600 tokens) while a limits or agent widget, Development, AI agents or the AI Center is open. With this off, choose “Refresh” in the AI Center to check once.",
+  "Keine Limitabfragen in der Testkopie.": "Limit checks are disabled in this test copy.",
+  "KI-Agenten sind deaktiviert.": "AI agents are disabled.",
+  "In Claude Code anmelden.": "Sign in to Claude Code.",
+  "Limits werden abgefragt …": "Checking limits …",
+  "Claude hat nicht rechtzeitig geantwortet.": "Claude did not answer in time.",
+  "Die Limits ließen sich nicht abfragen.": "The usage limits could not be read.",
+  "Claude hat keine Limitdaten geliefert.": "Claude did not report any usage limits.",
+  "Warte auf Claude-Limits …": "Waiting for Claude limits …",
+  "Limits aktivieren": "Enable limits",
   "Claude-Limits": "Claude limits",
   "Claude-Limits aktualisieren sich nicht mehr von selbst": "Claude limits no longer refresh by themselves",
-  "Seit Version 0.26.0 fragt EmberDeck die Limits deines Claude-Abos nur noch automatisch ab, wenn du das einschaltest: Jede Abfrage kostet etwa 1.600 Tokens. Ohne sie zeigen Widgets und KI-Center den letzten Stand mit Uhrzeit, und „Aktualisieren“ im KI-Center liest die Limits einmal.": "Since version 0.26.0, EmberDeck only checks the limits of your Claude plan by itself when you switch that on: each check costs about 1,600 tokens. Without it, widgets and the AI Center show the last values with their time, and \"Refresh\" in the AI Center reads the limits once.",
+  "Seit Version 0.26.0 fragt EmberDeck die Limits deines Claude-Abos nur noch automatisch ab, wenn du das einschaltest: Jede Abfrage kostet etwa 1.600 Tokens. Ohne sie zeigen Widgets und KI-Center den letzten Stand mit Uhrzeit, und „Aktualisieren“ im KI-Center liest die Limits einmal.": "Since version 0.26.0, EmberDeck only checks the limits of your Claude plan by itself when you switch that on: each check costs about 1,600 tokens. Without it, widgets and the AI Center show the last values with their time, and “Refresh” in the AI Center reads the limits once.",
   "Aus lassen": "Keep off",
   "Automatisch aktualisieren": "Refresh automatically",
   "Die automatische Aktualisierung findest du unter Einstellungen → KI-Agenten.": "You find the automatic refresh under Settings → AI agents.",
   "Claude-Limits aktualisieren sich wieder automatisch, alle 15 Minuten, solange sie zu sehen sind.": "Claude limits refresh automatically again, every 15 minutes while they are shown.",
   "KI-Agenten": "AI agents",
   "Claude Code: Anbindung, Freigaben, Limits": "Claude Code: connection, approvals, limits",
-  "Deine KI-Agenten": "Your AI agents",
-  "Codex und Claude Code sind optional. Aufgaben startest du im KI-Center; hier stehen die Einstellungen, die immer gelten. Das KI-Center zeigt dieselben Schalter.": "Codex and Claude Code are optional. You start tasks in the AI Center; the settings that always apply are here. The AI Center shows the same switches.",
-  "Codex braucht hier nichts: Es nutzt deine bestehende ChatGPT-Anmeldung, Aufgaben startest du im KI-Center.": "Codex needs nothing here: it uses your existing ChatGPT sign-in, and you start tasks in the AI Center.",
-  "Braucht zuerst „Lokales Claude anbinden“.": "Needs \"Connect local Claude\" first.",
+  "Braucht zuerst „Lokales Claude anbinden“.": "Needs “Connect local Claude” first.",
   "Bereit (pausiert): verbindet sich bei der nächsten Aufgabe selbst.": "Ready (paused): connects again by itself for the next task.",
   // ---- Claude's multiple-choice questions (AskUserQuestion) ----
   "Claude stellt eine Rückfrage": "Claude is asking a question",
@@ -40,7 +49,7 @@ export const enAgents: Record<string, string> = {
   "Eine Antwort wählen": "Choose one answer",
   "Diese Rückfrage lässt sich hier nicht vollständig anzeigen.": "This question cannot be shown completely here.",
   "Eine eigene Antwort ist nur im Terminal oder in der IDE möglich.": "A custom answer is only possible in the terminal or IDE.",
-  "Eine eigene Antwort ist hier nicht möglich. „Ablehnen“ meldet Claude, dass die Rückfrage unbeantwortet bleibt.": "A custom answer is not possible here. \"Decline\" tells Claude that the question stays unanswered.",
+  "Eine eigene Antwort ist hier nicht möglich. „Ablehnen“ meldet Claude, dass die Rückfrage unbeantwortet bleibt.": "A custom answer is not possible here. “Decline” tells Claude that the question stays unanswered.",
   // ---- Approvals of external Claude sessions (opt-in) ----
   "Enthält unsichtbare oder richtungsändernde Zeichen; sie sind als ⟦U+…⟧ markiert. Im Zweifel ablehnen.": "Contains invisible or direction-changing characters; they are marked as ⟦U+…⟧. If in doubt, decline.",
   "Wirklich erlauben?": "Really allow?",
@@ -53,6 +62,6 @@ export const enAgents: Record<string, string> = {
   "Freigaben externer Claude-Sitzungen am Panel beantworten": "Answer approvals of external Claude sessions on the panel",
   "Standardmäßig aus. Claude im Terminal oder in der IDE fragt dann hier: einmalig erlauben oder ablehnen. Ohne Entscheidung fragt Claude nach 2 Minuten selbst.": "Off by default. Claude in the terminal or IDE then asks here: allow once or decline. Without a decision, Claude asks itself after 2 minutes.",
   "Freigaben externer Claude-Sitzungen einschalten?": "Switch on approvals of external Claude sessions?",
-  "Wer am Panel steht, kann damit Befehle und Dateiänderungen deiner Claude-Sitzungen erlauben. EmberDeck trägt dafür einen Hook in deine Claude-Einstellungen ein; „Anbindung entfernen“ nimmt ihn wieder heraus.": "Anyone at the panel can then allow commands and file changes of your Claude sessions. EmberDeck adds a hook to your Claude settings for this; \"Remove connection\" takes it out again.",
+  "Wer am Panel steht, kann damit Befehle und Dateiänderungen deiner Claude-Sitzungen erlauben. EmberDeck trägt dafür einen Hook in deine Claude-Einstellungen ein; „Anbindung entfernen“ nimmt ihn wieder heraus.": "Anyone at the panel can then allow commands and file changes of your Claude sessions. EmberDeck adds a hook to your Claude settings for this; “Remove connection” takes it out again.",
   "Einschalten": "Switch on",
 };

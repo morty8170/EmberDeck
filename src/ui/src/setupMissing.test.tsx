@@ -33,7 +33,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("a missing setup file", () => {
   it("a first run can be put off: the dashboard is free, the setup stays in the help", async () => {
-    const alert = await start({ step: "welcome", path: "custom", remoteDevice: "android", remoteVia: "usb" });
+    const alert = await start({ step: "welcome", path: "custom", remoteDevice: "android", remoteVia: "usb", pairedDevice: "dev-1" });
     expect(button(alert, "Erneut versuchen")).toBeTruthy();
     await act(async () => { button(alert, "Später einrichten")!.click(); });
     await settle();
@@ -42,6 +42,7 @@ describe("a missing setup file", () => {
     // The device choice is the setup's own memory: a later run asks again (types.ts).
     expect(fakeDeck.profile.settings.onboarding?.remoteDevice).toBeUndefined();
     expect(fakeDeck.profile.settings.onboarding?.remoteVia).toBeUndefined();
+    expect(fakeDeck.profile.settings.onboarding?.pairedDevice).toBeUndefined();
     expect(document.querySelector(".setup")).toBeNull();
   });
 

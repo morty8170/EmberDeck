@@ -1,10 +1,29 @@
 // A small CSS reader for rule tests: style rules with their at-rule context (@media, @container …) and declarations.
-// Keyframes, font faces and @property blocks are skipped. Enough for the app's own stylesheets, not a full parser.
+// Nested rules (design/*.css) are written out with their parent, as the browser resolves them. Keyframes, font faces and
+// @property blocks are skipped. Enough for the app's own stylesheets, not a full parser.
 
 export interface CssDeclaration { prop: string; value: string; important: boolean }
 export interface CssRule { file: string; context: string[]; selector: string; declarations: CssDeclaration[] }
 
 const squash = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ").replace(/\s*,\s*/g, ",").replace(/\s*([>+~])\s*/g, " $1 ").trim();
+
+/** The parts of a selector list (commas inside :is(), :not() and attribute values do not count). */
+export function selectorList(selector: string): string[] {
+  const parts: string[] = [];
+  let depth = 0, start = 0;
+  for (let i = 0; i < selector.length; i++) {
+    const c = selector[i];
+    if (c === "(" || c === "[") depth++;
+    else if (c === ")" || c === "]") depth--;
+    else if (c === "," && depth === 0) { parts.push(selector.slice(start, i)); start = i + 1; }
+  }
+  return [...parts, selector.slice(start)].map((s) => s.trim());
+}
+/** A nested selector written out: "&" is the parent, without "&" the parent comes first. */
+function nested(parent: string, selector: string): string {
+  const own = selectorList(parent).length > 1 ? `:is(${parent})` : parent;
+  return selectorList(selector).map((s) => (s.includes("&") ? s.replaceAll("&", own) : `${own} ${s}`)).join(",");
+}
 
 export function cssRules(text: string, file = ""): CssRule[] {
   const rules: CssRule[] = [];
@@ -36,31 +55,35 @@ export function cssRules(text: string, file = ""): CssRule[] {
       i++;
     }
   };
-  const block = (context: string[]) => {
+  /** One block: the file itself, an at-rule or a style rule (`parent`, whose own declarations stand between nested rules). */
+  const block = (context: string[], parent = "") => {
+    let declarations: CssDeclaration[] = [];
+    const flush = () => { if (parent && declarations.length) rules.push({ file, context, selector: parent, declarations }); declarations = []; };
     while (i < n) {
-      const prelude = squash(readUntil("{;}"));
-      if (i >= n) return;
-      if (text[i] === ";") { i++; continue; }
-      if (text[i] === "}") { i++; return; }
-      i++;
-      if (prelude.startsWith("@")) {
-        if (/^@(-webkit-)?keyframes|^@font-face|^@property/.test(prelude)) skipBlock();
-        else block([...context, prelude]);
-        continue;
-      }
-      const declarations: CssDeclaration[] = [];
-      while (i < n) {
-        const raw = readUntil(";}");
+      const raw = readUntil("{;}");
+      if (i >= n) break;
+      if (text[i] !== "{") {
         const m = /^\s*([\w-]+)\s*:([\s\S]*)$/.exec(raw.replace(/\/\*[\s\S]*?\*\//g, ""));
-        if (m) {
+        if (m && parent) {
           const important = /!\s*important\s*$/i.test(m[2]);
           declarations.push({ prop: m[1].toLowerCase(), value: m[2].replace(/!\s*important\s*$/i, "").trim(), important });
         }
-        if (text[i] === "}") { i++; break; }
-        i++;
+        if (text[i++] === "}") break;
+        continue;
       }
-      rules.push({ file, context, selector: prelude, declarations });
+      i++;
+      flush();
+      const prelude = squash(raw);
+      if (/^@(-webkit-)?keyframes|^@font-face|^@property/.test(prelude)) skipBlock();
+      else if (prelude.startsWith("@")) block([...context, prelude], parent);
+      else {
+        const before = rules.length, selector = parent ? nested(parent, prelude) : prelude;
+        block(context, selector);
+        // A rule without a declaration of its own or nested ones still counts as read.
+        if (rules.length === before) rules.push({ file, context, selector, declarations: [] });
+      }
     }
+    flush();
   };
   block([]);
   return rules;

@@ -1,0 +1,126 @@
+/* The games card on a phone or tablet (GamesDirect.tsx; gamesPlan.ts says how large everything is). Covers are cut to their
+   place, never stretched; any other picture is shown whole. Text stands beside a picture, never on it; only "Startet …" and
+   a refusal lie on a cover, on a dark ground of their own in every scheme. */
+
+/* The library: covers, each with its name beside or below it or all without; a calm plate stands for a missing one. The rows
+   are as high as their pictures and stand together in the middle, covers without names side by side, too. */
+.games-direct { height: 100%; min-height: 0; display: flex; flex-direction: column; }
+.games-wall { display: contents; }
+.fit-games .fit-list { grid-auto-rows: auto; align-content: center; gap: var(--down) var(--across); }
+.games-wall[data-form="bare"] .fit-games .fit-list { grid-template-columns: repeat(var(--cols), auto); justify-content: center;
+  &[data-more="end"] { grid-template-columns: repeat(var(--cols), auto) auto; } }
+.fit-games .fit-cell { padding: 0; }
+.fit-games.fit-box .fit-cell { background: none; }
+.game-pick { flex: 1 1 0; min-width: 0; height: calc(var(--tall) * 1px * var(--card-text)); max-height: 100%; display: flex; align-items: center; justify-content: center;
+  font-size: calc(var(--type) * 1px * var(--card-text)); line-height: 1.25; }
+.game-pick strong { max-width: 100%; max-height: calc(var(--lines) * 1.25em); }
+.game-pick .fit-rest { flex: none; max-height: 2.5em; color: inherit; font-size: max(12px, calc(12px * var(--card-text))); font-weight: 600; line-height: 1.25; }
+/* When it was played; "+N" where the only game stands for all. */
+.game-note { flex: none; max-width: 100%; display: flex; gap: 10px; color: var(--u-dim); font-size: max(12px, calc(12px * var(--card-text))); line-height: 1.4; white-space: nowrap;
+  & > i { color: var(--u-ink); font-style: normal; font-weight: 650; } }
+.game-face { position: relative; flex: none; width: calc(var(--w) * 1px * var(--card-text)); height: calc(var(--h) * 1px * var(--card-text)); display: flex; flex-direction: column; overflow: hidden; border-radius: 10px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 20%, transparent), transparent 85%), var(--u-well); }
+.fit-cell.starting .game-face { outline: 2px solid var(--accent); outline-offset: -2px; }
+.game-face > .game-cover { flex: 1 1 0; min-height: 0; aspect-ratio: auto; border-radius: 0; box-shadow: none; background: none; }
+.game-face > .game-cover img { position: absolute; inset: 0; }
+.game-face .game-initials { color: color-mix(in srgb, var(--accent) 62%, var(--u-ink)); font-size: clamp(14px, calc(var(--h) * .22px), 44px); line-height: 1; opacity: .8; }
+/* A program's icon, and a picture that is no cover (a banner, a square). */
+.game-face > .game-cover.is-icon img { inset: 50% auto auto 50%; translate: -50% -50%; width: auto; height: min(62%, 96px); max-width: 62%; }
+.game-face > .game-cover:not(.is-icon) img:not([data-format="poster"]) { inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); object-fit: contain; }
+.game-face:has(> .game-cover > img[data-format="poster"]) { background: none; & > .game-cover { position: absolute; inset: 0; height: 100%; } }
+/* The name on a plate, under its sign or, where that would leave it no room, in the middle. */
+.game-face > .fit-text { flex: none; max-height: calc(100% - 8px); padding: 0 4px; margin-bottom: 4px; align-items: center; text-align: center; }
+.game-face[data-plate="sign"] > .fit-text { margin-bottom: 7px; }
+.game-face[data-plate="name"] { justify-content: center; & > .game-cover { display: none; } & > .fit-text { margin: 0; } }
+.game-star { position: absolute; top: 4px; right: 4px; width: 18px; height: 18px; padding: 3px; border-radius: 99px; background: rgb(12 14 20 / .72) /* keep-color */; color: #fff /* keep-color */; }
+.game-said { position: absolute; inset: auto 0 0; padding: 1.4em 6px 5px; color: #fff /* keep-color */; background: linear-gradient(transparent, rgb(8 10 16 / .74) 1.3em, rgb(8 10 16 / .94)) /* keep-color */;
+  font-size: max(12px, calc(12px * var(--card-text))); font-weight: 600; & > span { max-height: 3.75em; } }
+/* "+N" on the cover itself, only where not even its name has room beside it. */
+.game-face > i { position: absolute; right: 4px; bottom: 4px; min-width: 1.9em; padding: 0 .35em; border-radius: 99px; background: rgb(12 14 20 / .86) /* keep-color */; color: #fff /* keep-color */;
+  font-size: max(12px, calc(12px * var(--card-text))); font-style: normal; font-weight: 650; line-height: 1.5; text-align: center; }
+.fit-games .fit-badge { display: none; }
+
+/* The name below the cover: the covers of a row stand at the same height, whatever their names need. Beside it; the only
+   game stands in the middle. */
+.game-pick[data-form="top"] { flex-direction: column; justify-content: flex-start;
+  & > .fit-text { flex: 1 1 0; width: 100%; padding-top: 6px; align-items: center; text-align: center; } }
+.game-pick[data-form="side"] { justify-content: flex-start; & > .fit-text { max-height: 100%; padding: 0 6px 0 10px; } }
+.fit-list[data-single] .game-pick { justify-content: center; & > .game-face { border-radius: 12px; }
+  &[data-form="top"] { justify-content: flex-start; }
+  &[data-form="side"] > .fit-text { flex: 0 1 auto; padding: 0 0 0 14px; }
+}
+.fit-games.fit-sheet .fit-cell { height: 72px; }
+.fit-games.fit-sheet .game-pick { height: 100%; }
+.fit-games.fit-sheet .game-face { border-radius: 12px 6px 6px 12px; height: 100%; width: auto; aspect-ratio: 2 / 3; }
+
+/* The game being played: the whole card is its button. Its picture has a place of its own at the right or above; the wide
+   one fades into the card, a cover stands there whole. */
+.app[data-role="device"] .widget:has(> .widget-body .game-now) > :is(.widget-title-bar, .device-view-heading) { display: none; }
+.app[data-role="device"] .grid-stack .grid-stack-item[data-widget-kind] .widget > .widget-body:has(.game-now) { padding: 0; }
+.game-playing { position: relative; height: 100%; }
+.game-now { position: absolute; inset: 0; width: 100%; overflow: hidden; display: flex; padding: 0; background: none; color: var(--u-ink); text-align: start; border-radius: inherit; }
+.game-now[data-place="top"] { flex-direction: column; align-items: stretch; }
+.game-now[data-place="right"] { flex-direction: row-reverse; align-items: stretch; }
+.game-now:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.game-now-picture { position: relative; flex: none; width: var(--w); height: var(--h); overflow: hidden;
+  & > :is(.game-now-art, .game-cover) { position: absolute; inset: 0; width: 100%; height: 100%; }
+  & > .game-now-art { object-fit: cover; object-position: 50% 30%; }
+  & > .game-cover { aspect-ratio: auto; border-radius: 0; box-shadow: none; background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 20%, transparent), transparent 85%), var(--u-well); }
+  & > .game-cover img { position: absolute; inset: 0; }
+  & > .game-cover.is-icon img { inset: 50% auto auto 50%; translate: -50% -50%; width: auto; height: min(62%, 120px); max-width: 62%; }
+  & > .game-cover:not(.is-icon) img:not([data-format="poster"]) { inset: 6%; width: 88%; height: 88%; object-fit: contain; }
+  & .game-initials { color: color-mix(in srgb, var(--accent) 62%, var(--u-ink)); font-size: clamp(14px, calc(var(--h) * .22), 64px); opacity: .8; }
+  /* Without a cover the wide picture stands in its place. */
+  &:has(> .game-cover > img[data-format="poster"]) > .game-now-art, &:not(:has(> .game-cover > img[data-format="poster"])) > .game-now-art ~ .game-cover { display: none; }
+}
+.game-now[data-place="right"] > .game-now-picture:has(> .game-now-art):not(:has(> .game-cover > img[data-format="poster"])) { mask-image: linear-gradient(90deg, transparent, #000 34%); }
+.game-now[data-place="top"] > .game-now-picture:has(> .game-now-art):not(:has(> .game-cover > img[data-format="poster"])) { mask-image: linear-gradient(#000 58%, transparent); }
+.game-now-text { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: var(--apart); padding: var(--above) var(--pad); }
+.game-now[data-place="top"] > .game-now-text { padding-top: calc(var(--above) * .6); }
+.game-now[data-form="flat"] > .game-now-text { flex-direction: row; align-items: center; justify-content: space-between; gap: calc(var(--pad) * 1.5); }
+/* A small cover beside the name, the numbers below both. */
+.game-now[data-place="corner"] { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; align-items: center; column-gap: max(10px, var(--pad)); padding: var(--above) var(--pad);
+  & > .game-now-picture { border-radius: 10px; }
+  & > .game-now-text { display: contents; & > :not(.game-now-name) { grid-column: 1 / -1; margin-top: var(--pad); } & > .game-frames { margin-top: 6px; } }
+}
+.game-now small, .game-now-why { color: var(--u-dim); font-size: var(--small); font-weight: 500; line-height: 1.2; }
+.game-now-name { min-width: 0; display: flex; flex-direction: column;
+  & > small { display: flex; align-items: center; gap: .4em; margin-bottom: .3em; white-space: nowrap; & svg { width: 1.25em; height: 1.25em; color: var(--accent); } }
+  & > strong { font-size: var(--name); font-weight: 620; line-height: 1.2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); overflow: hidden; }
+}
+/* One row: the numbers stand on one line whatever their size, their labels on the next, or beside them on a low card. */
+.game-now-values { flex: none; display: grid; grid-auto-flow: column; grid-template-rows: auto auto; justify-content: start; align-items: baseline; column-gap: calc(var(--value) * .42);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+  & > span { display: contents; font-size: var(--rest); }
+  & > span:first-child { font-size: var(--value); & > b { margin-left: -.05em; } }
+  & b { font-weight: 650; line-height: 1.2; }
+  & i { margin-left: .2em; font-size: max(var(--small), .5em); font-style: normal; font-weight: 500; }
+}
+.game-now[data-form="inline"] .game-now-values { display: flex; & > span { display: flex; align-items: baseline; gap: calc(var(--small) * .35); } }
+/* The frame rate, below it the others: as lines with their number at the end, or side by side. */
+.game-now[data-form="lines"] .game-now-values { display: flex; flex-direction: column; align-items: stretch;
+  & > span { display: flex; flex-direction: row-reverse; align-items: baseline; justify-content: space-between; line-height: calc(var(--small) * 1.55); & b { line-height: inherit; } }
+  & > span:first-child { flex-direction: row; justify-content: flex-start; gap: calc(var(--small) * .35); line-height: 1.2; }
+}
+.game-now[data-form="columns"] .game-now-values { grid-auto-flow: row; grid-template: auto / repeat(var(--others), minmax(0, 1fr)); justify-content: stretch; gap: calc(var(--small) * .5) 8px;
+  & > span { display: flex; flex-direction: column; }
+  & > span:first-child { grid-column: 1 / -1; flex-direction: row; align-items: baseline; gap: calc(var(--small) * .35); }
+}
+
+/* The time of the last frames, on the card and in the sheet. */
+.game-frames { flex: none; min-width: 0; display: flex; flex-direction: column; gap: 2px;
+  & svg { width: 100%; height: var(--line, 72px); overflow: visible; }
+  & polygon { fill: color-mix(in srgb, var(--accent) 16%, transparent); }
+  & polyline { fill: none; stroke: var(--accent); stroke-width: 2px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+}
+
+/* What a sheet says about a game. */
+.game-facts { display: flex; flex-direction: column; gap: 14px;
+  & > .game-cover { align-self: center; width: min(46%, 180px); aspect-ratio: 2 / 3; }
+  & > p { margin: 0; color: var(--u-dim); font-size: max(13px, calc(15px * var(--font-scale))); line-height: 1.45; }
+  & > dl { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+  & > dl > div { padding: 10px 14px; border-radius: 12px; background: var(--u-well); }
+  & dt, & small { color: var(--u-dim); font-size: max(12px, calc(13px * var(--font-scale))); }
+  & dd { margin: 0; color: var(--u-ink); font-size: max(16px, calc(24px * var(--font-scale))); font-weight: 650; font-variant-numeric: tabular-nums; }
+}
+.game-facts-art { width: 100%; max-height: 34vh; object-fit: cover; object-position: 50% 30%; border-radius: 14px; }

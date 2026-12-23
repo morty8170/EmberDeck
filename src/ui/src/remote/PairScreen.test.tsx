@@ -1,5 +1,6 @@
 // The pairing screen: the short code or the QR code's secret goes to the transport with the device's name, the compare
-// code shows while the PC asks, iPhone and iPad in Safari first get the home-screen guide. Invented names and codes.
+// code shows while the PC asks, iPhone and iPad in Safari first get the home-screen guide. An Android device pairs only in
+// the EmberDeck app; its browser shows the way to it. Invented names and codes.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import vector from "./protocol-vector-v1.json";
 import { cleanup, click, getByRole, queryByRole, render, settle, type } from "../test/dom";
@@ -15,18 +16,22 @@ function fakeLink(patch: Partial<LinkState> = {}) {
   return { transport: null as unknown as RemoteLink["transport"], get: () => state, subscribe: () => () => undefined, pair: vi.fn(), forget: vi.fn() };
 }
 const android: DeviceInfo = { platform: "android", form: "phone", standalone: false };
+/** The EmberDeck app from the Home Screen of an iPhone (its own storage). */
+const iphone: DeviceInfo = { platform: "iphone", form: "phone", standalone: true };
+/** The page inside the Android app. */
+const inApp = () => vi.stubGlobal("EmberDeckApp", { info: () => JSON.stringify({ api: 1, version: "1.1.0", code: 3, webview: "130", via: "cable" }) });
 const used = vi.fn();
-const show = (link: ReturnType<typeof fakeLink>, secret: string | null, device = android) =>
+const show = (link: ReturnType<typeof fakeLink>, secret: string | null, device = iphone) =>
   render(<RemoteLinkContext.Provider value={link}><PairScreen link={link} secret={secret} device={device} onSecretUsed={used} /></RemoteLinkContext.Provider>);
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("pairing screen", () => {
   it("pairs with the short code and the device's name", async () => {
     const link = fakeLink();
     await show(link, null);
     const name = getByRole("textbox", "Name dieses Geräts") as HTMLInputElement;
-    expect(name.value).toBe("Android");
+    expect(name.value).toBe("iPhone");
     await type(name, "Testgerät");
     await type(getByRole("textbox", "Code vom PC"), vector.manualCode.toLowerCase());
     await click(getByRole("button", "Koppeln"));
@@ -64,14 +69,67 @@ describe("pairing screen", () => {
     await show(link, vector.secretS);
     expect(queryByRole("textbox", "Code vom PC")).toBeNull();
     await click(getByRole("button", "Koppeln"));
-    expect(link.pair).toHaveBeenCalledWith(vector.secretS, "Android");
+    expect(link.pair).toHaveBeenCalledWith(vector.secretS, "iPhone");
     // Single-use: dropped at once, the next attempt needs the short code.
     expect(used).toHaveBeenCalledTimes(1);
     expect(getByRole("textbox", "Code vom PC")).toBeTruthy();
   });
 
-  it("over the cable pairs at once with the secret EmberDeck opened, which is gone from the address", async () => {
-    // EmberDeck's USB assistant opens http://127.0.0.1:47823/#pair=<one-time secret> on the phone (adb intent).
+  it("shows an Android browser the way to the app instead of the form, whatever the address carried", async () => {
+    for (const secret of [null, vector.secretS]) {
+      const link = fakeLink();
+      await render(<RemoteLinkContext.Provider value={link}><PairScreen link={link} secret={secret} device={android} onSecretUsed={used} cable /></RemoteLinkContext.Provider>);
+      await settle();
+      expect(getByRole("heading", "EmberDeck-App für Android")).toBeTruthy();
+      expect([...document.querySelectorAll(".remote-guide li")].map((li) => li.textContent)).toEqual([
+        "Am PC: Einstellungen → Handy & Tablet → „Gerät koppeln“ → „Android“.",
+        "Das Handy mit einem USB-Datenkabel anstecken. Der PC führt dich durch den Rest.",
+        "Die App öffnet sich und koppelt sich mit dem PC."]);
+      // No form, no code, nothing sent to the PC, and no download offered.
+      expect(document.querySelector("form, input, a, button")).toBeNull();
+      expect(link.pair).not.toHaveBeenCalled();
+      cleanup();
+    }
+    // A device the PC does not know any more, or a refused way on the road: why it is here.
+    await show(fakeLink({ problem: "removed" }), null, android);
+    expect(queryByRole("alert")?.textContent).toBe("Dieses Gerät ist nicht mehr mit dem PC gekoppelt.");
+    cleanup();
+    await show(fakeLink({ problem: "refused", pairReason: "handover" }), null, android);
+    expect(queryByRole("alert")?.textContent).toContain("Der Link für unterwegs war abgelaufen oder schon benutzt.");
+    expect(document.body.textContent).not.toContain("kurzen Code");
+  });
+
+  it("offers the code to a device that is perhaps no Android at all, never to one that says Android", async () => {
+    const perhaps: DeviceInfo = { platform: "other", form: "tablet", standalone: false, maybeAndroid: true };
+    const link = fakeLink();
+    await show(link, null, perhaps);
+    expect(getByRole("heading", "EmberDeck-App für Android")).toBeTruthy();
+    await click(getByRole("button", "Kein Android-Gerät? Mit Code koppeln"));
+    expect((getByRole("textbox", "Name dieses Geräts") as HTMLInputElement).value).toBe("Mein Gerät");
+    await type(getByRole("textbox", "Code vom PC"), vector.manualCode);
+    await click(getByRole("button", "Koppeln"));
+    expect(link.pair).toHaveBeenCalledWith(vector.manualCodeBytes, "Mein Gerät");
+    cleanup();
+    await show(fakeLink({ problem: "removed" }), null, android);
+    expect(queryByRole("button", "Kein Android-Gerät? Mit Code koppeln")).toBeNull();
+    cleanup();
+    // A Linux computer without doubt: the form at once.
+    await show(fakeLink(), null, { platform: "other", form: "tablet", standalone: false });
+    expect(getByRole("textbox", "Code vom PC")).toBeTruthy();
+  });
+
+  it("keeps the short code inside the Android app", async () => {
+    inApp();
+    const link = fakeLink();
+    await show(link, null, android);
+    await type(getByRole("textbox", "Code vom PC"), vector.manualCode);
+    await click(getByRole("button", "Koppeln"));
+    expect(link.pair).toHaveBeenCalledWith(vector.manualCodeBytes, "Android");
+  });
+
+  it("in the app over the cable pairs at once with the secret EmberDeck opened, which is gone from the address", async () => {
+    // EmberDeck's USB assistant opens the app with http://127.0.0.1:47823/#pair=<one-time secret>.
+    inApp();
     const replaced: string[] = [];
     const page = { location: { hash: "#pair=" + vector.secretS, pathname: "/", search: "", hostname: "127.0.0.1" },
       history: { replaceState: (_d: unknown, _u: string, url: string) => { replaced.push(url); } } };
@@ -113,7 +171,6 @@ describe("pairing screen", () => {
   });
 
   it("never spins forever while pairing: says why the PC does not answer, or asks for a reload after an update", async () => {
-    // Finding B-8.
     await show(fakeLink({ pairing: true, state: "connecting", attemptsFailed: 0 }), null);
     expect(document.body.textContent).toContain("Verbinde mit dem PC …");
     expect(queryByRole("alert")).toBeNull();

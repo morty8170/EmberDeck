@@ -15,7 +15,8 @@ export function createPreviewTransport(page: Page = window): HostTransport {
   const handlers = new Set<(data: unknown) => void>();
   page.addEventListener("message", (event: MessageEvent) => {
     if (!framed || event.origin !== page.location.origin || event.source !== page.parent) return;
-    for (const handler of [...handlers]) handler(event.data);
+    // What belongs together comes as one message (a list), so the page draws it at once.
+    for (const frame of Array.isArray(event.data) ? event.data as unknown[] : [event.data]) for (const handler of [...handlers]) handler(frame);
   });
   const state: TransportState = framed ? "open" : "closed";
   return {

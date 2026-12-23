@@ -14,21 +14,21 @@ function profileWith(widgets: Widget[]): Profile {
 const noOverlap = (widgets: Widget[]) => widgets.every((a, i) => widgets.slice(i + 1).every((b) => !overlaps(a, b)));
 
 describe("raised smallest sizes", () => {
-  it("lets AI Development cards keep their main button: at least 4 × 3", () => {
-    expect([widgetCatalog.agents.minW, widgetCatalog.agents.minH]).toEqual([4, 3]);
+  it("lets AI Development cards keep their main button: at least 4 × 2", () => {
+    expect([widgetCatalog.agents.minW, widgetCatalog.agents.minH]).toEqual([4, 2]);
   });
 
   it("grows a smaller saved card in place, without a repair notice", () => {
     const { profile, repairs } = loadRepairedProfile(profileWith([at("agents", 0, 0, 3, 2), at("clock", 6, 0, 4, 3)]));
     expect(repairs).toEqual([]);
     const agents = profile.layouts.development[0].widgets.find((w) => w.kind === "agents")!;
-    expect([agents.x, agents.y, agents.w, agents.h]).toEqual([0, 0, 4, 3]);
+    expect([agents.x, agents.y, agents.w, agents.h]).toEqual([0, 0, 4, 2]);
   });
 
   it("grows towards the left and up at the edge of the raster", () => {
-    const loaded = loadSavedProfile(profileWith([at("agents", 9, 4, 3, 2)]));
+    const loaded = loadSavedProfile(profileWith([at("agents", 9, 5, 3, 1)]));
     const agents = loaded.layouts.development[0].widgets[0];
-    expect([agents.x, agents.y, agents.w, agents.h]).toEqual([8, 3, 4, 3]);
+    expect([agents.x, agents.y, agents.w, agents.h]).toEqual([8, 4, 4, 2]);
   });
 
   it("moves into free room of its page when its neighbours leave no room in place", () => {
@@ -38,7 +38,7 @@ describe("raised smallest sizes", () => {
     const page = profile.layouts.development[0].widgets;
     expect(page).toHaveLength(4);
     const agents = page.find((w) => w.kind === "agents")!;
-    expect([agents.w, agents.h]).toEqual([4, 3]);
+    expect([agents.w, agents.h]).toEqual([4, 2]);
     expect([agents.x, agents.y]).toEqual([6, 3]);
     expect(noOverlap(page)).toBe(true);
   });
@@ -51,7 +51,7 @@ describe("raised smallest sizes", () => {
     const pages = profile.layouts.development;
     expect(pages).toHaveLength(2);
     expect(pages[0].widgets.map((w) => w.kind)).toEqual(["clock", "notes", "timer"]);
-    expect(pages[1].widgets).toEqual([expect.objectContaining({ id: "agents", x: 0, y: 0, w: 4, h: 3, config: { agent: "claude" } })]);
+    expect(pages[1].widgets).toEqual([expect.objectContaining({ id: "agents", x: 0, y: 0, w: 4, h: 2, config: { agent: "claude" } })]);
   });
 
   it("changes nothing when every widget is large enough, and leaves broken geometry to the check", () => {

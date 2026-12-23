@@ -1,17 +1,17 @@
-// The tour offered after the setup fits the usage (Nutzertest 1, finding 3), against the real window (happy-dom, no
-// host): "Zweiter Bildschirm" walks the menu bar and the layout editor as before; "Handy & Tablet" walks the device centre
-// that is then the window's main view (pairing, live preview in its frame, customising and hiding, rights and data areas,
-// the settings "Handy & Tablet") and never the panel's grid or menu bar; "Beides" does both, the device centre as its
-// dialog. Every step's control exists once the step's action ran, German and English, with and without a paired device.
-// Whether a highlight is on screen needs a real layout (checked once with the showcase demo data). DeckContext is the
-// fake with a real profile; the host's answers are invented (documentation address, "Testgerät").
+// The tour offered after the setup fits the usage, against the real window (happy-dom, no host): "Zweiter Bildschirm" walks
+// the menu bar and the layout editor; "Handy & Tablet" walks that area, which is then the window's main view (pairing, the
+// widgets, a card's size, turning, the pages, settings and rights), and never the panel's grid or menu bar; "Beides" does
+// both, that area as its dialog. Every step opens its own half and its control exists once the step's action ran, German
+// and English, with and without a paired device. Whether a highlight is on screen needs a real layout (checked with the
+// showcase demo data). DeckContext is the fake with a real profile; the host's answers are invented (documentation
+// address, "Testgerät").
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RemoteDeviceInfo, RemoteStatus } from "../commands";
 import type { Usage } from "../types";
 
 vi.mock("../DeckContext", async (original) => ({ ...(await original<object>()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 vi.mock("../remote/remoteApi", async (original) => ({ ...(await original<object>()), onRemoteStatus: () => () => undefined }));
-// happy-dom loads no frames: the device centre's live preview is a stand-in.
+// happy-dom loads no frames: the device's page on the stage is a stand-in.
 vi.mock("../preview/PreviewFrame", () => ({ PreviewFrame: () => <div className="preview-stand-in" /> }));
 // The decoration clock steps real CSS animations, which happy-dom does not have.
 vi.mock("../decorThrottle", () => ({ startDecorThrottle: () => ({ setPaused: () => undefined, stop: () => undefined }) }));
@@ -25,7 +25,12 @@ import { fakeDeck } from "../test/fakeDeck";
 import { cleanup, click, getByRole, render, settle } from "../test/dom";
 import { firstRunProfile } from "./state";
 import { localSelector } from "./Tour";
-import { chapterById, firstTourFor } from "./tourChapters";
+import { chapterById, firstTourFor, type TourStep } from "./tourChapters";
+
+const studio = '[data-tour="device-studio"]';
+const half = () => document.querySelector<HTMLElement>(studio)?.dataset.half;
+/** Steps whose own control only a paired device brings: the plus for another one, and the rights. */
+const withoutDevice = (step: TourStep) => !!step.fallback;
 
 const device: RemoteDeviceInfo = {
   id: "dev-phone-0001", name: "Testgerät", form: "phone", tier: "view", scopes: ["system"], haScripts: false, pcActions: false, layoutId: null,
@@ -38,7 +43,7 @@ const statusOf = (usage: Usage, devices: RemoteDeviceInfo[]): RemoteStatus => ({
 const viewport = (width: number, height: number) =>
   (window as unknown as { happyDOM: { setViewport: (size: { width: number; height: number }) => void } }).happyDOM.setViewport({ width, height });
 afterEach(() => { cleanup(); localStorage.clear(); setLanguage("de"); viewport(1024, 768); });
-// The setup closes after a short animation and the device centre loads when first needed; generous limits for a busy PC
+// The setup closes after a short animation and "Handy & Tablet" loads when first needed; generous limits for a busy PC
 // (the .NET tests may run beside these).
 const patient = { timeout: 5000 };
 
@@ -62,21 +67,22 @@ async function tourAfterSetup(usage: Usage, language: "de" | "en", devices: Remo
 }
 
 /** Goes through every step: the title, the step's control (once its action ran) and the card's text, then on. Returns each
- * step's control. A step without a target is a centred card on purpose (the gestures of "Grundlagen"); every target must
- * be found, its fallback only where `fallbacks` allows it (without a paired device, "Layout" and "Rechte" are not there),
- * and then the card says the fallback's text instead of describing the missing control. */
-async function walk(chapters: string[], fallbacks = false) {
+ * step's control and, as it was then, whether it stood in "Handy & Tablet" and which half that showed. A step without a
+ * target is a centred card on purpose (the gestures of "Grundlagen"); every target must be found, its fallback only where
+ * `standIn` allows it, and then the card says the fallback's text instead of describing the missing control. */
+async function walk(chapters: string[], standIn: (step: TourStep) => boolean = () => false) {
   const steps = chapters.map((id) => chapterById(id)!).flatMap((c) => c.steps);
-  const found: Element[] = [];
+  const found: { element: Element; inStudio: boolean; inDialog: boolean; half?: string }[] = [];
   for (const [index, step] of steps.entries()) {
-    await settle(); // the device centre and the settings load when first needed
+    await settle(); // "Handy & Tablet" and the settings load when first needed
     const card = () => document.querySelector(".tour-card")!;
     await vi.waitFor(() => expect(card().querySelector("h2")?.textContent).toBe(step.title), patient);
     if (step.target) {
       const own = () => document.querySelector(localSelector(step.target!));
-      const control = () => own() ?? (fallbacks && step.fallback ? document.querySelector(localSelector(step.fallback)) : null);
+      const control = () => own() ?? (step.fallback && standIn(step) ? document.querySelector(localSelector(step.fallback)) : null);
       await vi.waitFor(() => expect(control(), `${step.title}: ${step.target}`).not.toBeNull(), patient);
-      found.push(control()!);
+      const element = control()!;
+      found.push({ element, inStudio: !!element.closest(studio), inDialog: !!element.closest("[role='dialog']"), half: half() });
       const text = own() || !step.fallbackText ? step.text : step.fallbackText;
       await vi.waitFor(() => expect(card().querySelector("p")?.textContent, step.title).toBe(text), patient);
     }
@@ -91,75 +97,90 @@ async function walk(chapters: string[], fallbacks = false) {
 
 describe("tour after the setup", () => {
   for (const language of ["de", "en"] as const) {
-    it(`Handy & Tablet: the device centre, no panel grid or menu bar (${language})`, async () => {
-      // The card says what the tour shows: the device centre, not the menu bar and the widgets of a panel.
-      expect(await tourAfterSetup("devices", language, [device])).toBe(t("In einer Minute zeigt EmberDeck dir die Gerätezentrale: Gerät koppeln, Vorschau, Anpassen, Rechte und die Einstellungen für Handy & Tablet. Abbrechen geht jederzeit."));
+    it(`Handy & Tablet: that area alone, no panel grid or menu bar (${language})`, async () => {
+      // The card says what the tour shows: "Handy & Tablet", not the menu bar and the widgets of a panel.
+      expect(await tourAfterSetup("devices", language, [device])).toBe(t("In einer Minute zeigt EmberDeck dir „Handy & Tablet“: Gerät koppeln, Seiten gestalten, Rechte und Einstellungen. Abbrechen geht jederzeit."));
       expect(firstTourFor("devices")).toEqual(["devices"]);
       const found = await walk(firstTourFor("devices"));
-      // Every control is in the device centre (the window's main view) or the settings, never the panel's dashboard.
-      for (const element of found) expect(element.closest(".device-center, [role='dialog']")).not.toBeNull();
-      // With a paired device, "Anpassen und ausblenden" and "Rechte und Datenbereiche" show those very sections.
-      expect(found[2].querySelector("h3")?.textContent).toBe(t("Layout"));
-      expect(found[3].querySelector("h3")?.textContent).toBe(t("Rechte"));
+      expect(found.map((stop) => [stop.inStudio, stop.inDialog])).toEqual(found.map(() => [true, false]));
+      expect(found.map((stop) => stop.half)).toEqual(["design", "design", "design", "design", "design", "settings"]);
+      expect(found[5].element.querySelector("h3 button")?.getAttribute("aria-expanded"), "the rights are open").toBe("true");
+      // Afterwards it is ready for the first own try.
+      expect(document.querySelector(`.dashboard ${studio}`)).not.toBeNull();
+      expect(half()).toBe("design");
       expect(document.querySelector(".dashboard .grid-stack")).toBeNull();
-      expect(document.querySelector(".dashboard .device-center")).not.toBeNull();
-      expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0); // the settings closed again
+      expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0);
     });
 
-    it(`Beides: menu bar and editing, then the device centre as its dialog (${language})`, async () => {
-      expect(await tourAfterSetup("both", language, [device])).toBe(t("In zwei Minuten zeigt EmberDeck dir Menüleiste, Seiten und das Bearbeiten von Widgets, danach die Gerätezentrale für Handy & Tablet. Abbrechen geht jederzeit."));
+    it(`Beides: menu bar and editing, then "Handy & Tablet" as its dialog (${language})`, async () => {
+      expect(await tourAfterSetup("both", language, [device])).toBe(t("In zwei Minuten zeigt EmberDeck dir Menüleiste, Seiten und das Bearbeiten von Widgets, danach „Handy & Tablet“. Abbrechen geht jederzeit."));
       const found = await walk(firstTourFor("both"));
-      const centre = chapterById("devices")!.steps.length;
-      for (const element of found.slice(-centre)) expect(element.closest(".device-center, [role='dialog']")).not.toBeNull();
-      expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0); // the device centre's dialog closed again
+      const own = found.slice(-chapterById("devices")!.steps.length);
+      expect(own.map((stop) => [stop.inStudio, stop.inDialog])).toEqual(own.map(() => [true, true]));
+      expect(own.map((stop) => stop.half)).toEqual(["design", "design", "design", "design", "design", "settings"]);
+      // Its window closed again: the message says where it is.
+      expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0);
       expect(document.querySelector(".dashboard .grid-stack")).not.toBeNull();
+      expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith(t("Tour beendet. „Handy & Tablet“ findest du jederzeit in den Einstellungen."));
     });
-  }
 
-  for (const language of ["de", "en"] as const) {
     it(`Handy & Tablet without a paired device: every control is there, and no card describes a missing one (${language})`, async () => {
-      // Review I2: the usual case after a setup that skipped the pairing.
+      // The usual case after a setup that skipped the pairing: the window shows examples to try things out.
       await tourAfterSetup("devices", language, []);
-      const texts: string[] = [];
       const card = () => document.querySelector(".tour-card p")?.textContent ?? "";
+      const texts = [card()];
       const seen = new MutationObserver(() => { const now = card(); if (now && texts.at(-1) !== now) texts.push(now); });
       seen.observe(document.body, { subtree: true, childList: true, characterData: true });
-      let found: Element[];
-      try { found = await walk(firstTourFor("devices"), true); } finally { seen.disconnect(); }
-      // "Anpassen und ausblenden" and "Rechte und Datenbereiche" show the side panel, which says that the settings come
-      // per paired device, and their cards say what changes once one is paired.
-      for (const index of [2, 3]) expect(found[index].matches('[data-tour="device-settings"]')).toBe(true);
-      expect(found[3].textContent).toContain(language === "de" ? "Einstellungen gibt es für jedes gekoppelte Gerät." : "Each paired device has its own settings.");
+      let found: Awaited<ReturnType<typeof walk>>;
+      try { found = await walk(firstTourFor("devices"), withoutDevice); } finally { seen.disconnect(); }
+      expect(found[0].element.textContent).toContain(t("Gerät koppeln"));
+      expect(found[5].element.matches('[data-tour="device-settings"]')).toBe(true);
+      expect(found[5].element.textContent).toContain(t("Noch kein Gerät gekoppelt"));
+      expect(found.map((stop) => stop.half)).toEqual(["design", "design", "design", "design", "design", "settings"]);
       const steps = chapterById("devices")!.steps;
-      expect(texts).toEqual(expect.arrayContaining([steps[2].fallbackText, steps[3].fallbackText]));
-      for (const text of texts) expect(text).not.toMatch(language === "de" ? /diesem Gerät|legst du hier fest/ : /on this device only|you set here/);
+      for (const step of steps.filter(withoutDevice)) { expect(texts).toContain(step.fallbackText); expect(texts).not.toContain(step.text); }
     });
   }
 
-  it("Beides on a 7\" panel (800 × 480): the settings as tiles, every control is there", async () => {
+  it("Zurück leads from the settings to the pages again, and Weiter back to the rights", async () => {
+    await tourAfterSetup("devices", "de", [device]);
+    const press = async (name: string) => { await click(getByRole("button", name, document.querySelector(".tour-card")!)); await settle(); };
+    for (let i = 0; i < 5; i++) await press("Weiter");
+    await vi.waitFor(() => expect(document.querySelector('[data-tour="device-rights"] h3 button')?.getAttribute("aria-expanded")).toBe("true"), patient);
+    expect(half()).toBe("settings");
+    await press("Zurück");
+    expect(half()).toBe("design");
+    expect(document.querySelector('[data-tour="device-pages"]')).not.toBeNull();
+    await press("Weiter");
+    expect(half()).toBe("settings");
+  });
+
+  it("Beides on a 7\" panel (800 × 480): every control is there", async () => {
     viewport(800, 480);
     await tourAfterSetup("both", "de", [device]);
     const found = await walk(firstTourFor("both"));
-    expect(found.at(-1)!.closest("[role='dialog']")).not.toBeNull();
+    expect(found.at(-1)!.inDialog).toBe(true);
     expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0);
   });
 
-  it("Zweiter Bildschirm: unchanged, menu bar and editing", async () => {
+  it("Zweiter Bildschirm: menu bar and editing, nothing about phones and tablets", async () => {
     expect(await tourAfterSetup("panel", "de", [])).toBe("In einer Minute zeigt EmberDeck dir Menüleiste, Seiten und das Bearbeiten von Widgets direkt auf dem Dashboard. Abbrechen geht jederzeit.");
     expect(firstTourFor("panel")).toEqual(["basics", "edit"]);
     await walk(firstTourFor("panel"));
   });
 
-  it("lists the device centre's chapter in Hilfe & Info, and no panel chapters with Handy & Tablet", async () => {
+  it("lists the chapter in Hilfe & Info, and no panel chapters with Handy & Tablet", async () => {
     await tourAfterSetup("devices", "de", [device], false);
     await click(getByRole("button", "Nein, danke", document.querySelector(".hint-card")!));
-    await click(getByRole("button", "Einstellungen", document.querySelector('[data-tour="dock"]')!));
+    // This window has no menu bar: the gear at the end of its top bar opens the settings.
+    await click(document.querySelector(chapterById("themes")!.steps[0].fallback!)!);
+    await click(getByRole("button", "Hilfe & Sicherheit"));
     await click(document.querySelector('[data-tour="settings-tab-help"]')!);
     const chapters = [...document.querySelectorAll(".help-chapters button strong")].map((e) => e.textContent);
-    expect(chapters).toEqual(["Handy & Tablet", "Widgets bearbeiten", "Aussehen"]);
+    expect(chapters).toEqual(["Handy & Tablet", "Aussehen"]);
     // "Tour starten" there runs all of them, and every control is there in this window too.
     await click(getByRole("button", "Tour starten"));
-    await walk(["devices", "edit", "themes"]);
-    expect(document.querySelector(".dashboard .device-center")).not.toBeNull();
+    await walk(["devices", "themes"], (step) => !!step.waitFor);
+    expect(document.querySelector(`.dashboard ${studio}`)).not.toBeNull();
   });
 });

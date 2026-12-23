@@ -1,0 +1,63 @@
+/* fixed-colors */
+/* Responsive digital face. The date/seconds/zone each reserve their own room. */
+:root[data-ultra] .app .widget .clock-content[data-clock-length] {
+  --digital-fit:33cqw; --digital-height:57cqh;
+  padding:clamp(4px,min(5cqw,5cqh),22px);gap:clamp(4px,4cqh,20px);
+}
+:root[data-ultra] .app .widget .clock-content[data-clock-length=medium]{--digital-fit:20cqw}
+:root[data-ultra] .app .widget .clock-content[data-clock-length=long]{--digital-fit:14cqw}
+:root[data-ultra] .app .widget .clock-content[data-clock-length]:not(:has(p)){--digital-height:78cqh}
+:root[data-ultra] .app .widget .clock-content[data-clock-length]:has(.clock-zone){--digital-height:41cqh;gap:2cqh}
+:root[data-ultra] .app .workspace:not([data-view=standby]) .grid-stack .widget .clock-content[data-clock-length] .clock-digits,
+:root[data-ultra] .app .widget .clock-content[data-clock-length] .clock-digits{
+ font-size:min(var(--digital-fit),var(--digital-height),calc(var(--digital-height) * var(--font-scale)));
+ font-weight:580; letter-spacing:-.043em; line-height:1; white-space:nowrap; margin:0; font-variant-numeric:tabular-nums;
+}
+:root[data-ultra] .app .workspace .widget .clock-content[data-clock-length] p,
+:root[data-ultra] .app .widget .clock-content[data-clock-length] p {
+ margin:0; gap:1.6cqw; font-size:min(6.1cqw,13cqh,calc(10cqh * var(--font-scale)));font-weight:550;line-height:1.13;text-wrap:balance;max-width:100%;
+}
+:root[data-ultra] .app .widget .clock-content[data-clock-length] p svg{width:1em;height:1em;flex:none}
+:root[data-ultra=classic] .app[data-style=ember][data-scheme=dark]:not([data-role=device]) .widget .clock-content[data-clock-length] {padding-left:6.4cqw;align-items:flex-start;text-align:left;--digital-fit:30cqw}
+:root[data-ultra=classic] .app[data-style=ember][data-scheme=dark]:not([data-role=device]) .widget .clock-content[data-clock-length=medium]{--digital-fit:18cqw}
+:root[data-ultra=classic] .app[data-style=ember][data-scheme=dark]:not([data-role=device]) .widget .clock-content[data-clock-length=long]{--digital-fit:13cqw}
+:root[data-ultra=classic] .app[data-style=ember][data-scheme=dark] .widget .clock-content[data-clock-length] p svg{display:none}
+@container deck-widget (max-width:215px) and (min-height:110px){
+ :root[data-ultra] .app .widget .clock-content[data-clock-length] p{font-size:min(8.7cqw,12cqh);justify-content:center}
+ :root[data-ultra] .app .widget .clock-content[data-clock-length] p svg{display:none}
+ :root[data-ultra=classic] .app[data-style=ember][data-scheme=dark]:not([data-role=device]) .widget .clock-content[data-clock-length] p{justify-content:flex-start;text-align:left;text-wrap:wrap}
+}
+/* The glass itself. Windows draws its contrast themes without it. */
+@media not (forced-colors:active) {
+/* A pane is clear: a thin fill and little blur, so the picture can be made out behind the cards. Text keeps 4.5:1 all the
+   same, because a pane over something bright lets less of its light through (--pane-light, shell/theme.ts): that keeps the
+   picture, more fill would make it milky. Where no filter dims (Safari, cards on the move or under a dialog) --pane-extra
+   adds fill instead; in light themes --pane-solid does over dark parts. The person's glass opacity still moves the fill. */
+:root[data-ultra=glass] .app:not([data-style=flat],.reduce-transparency,[data-card-color]){
+ --u-rim:linear-gradient(147deg,#ffffffcf 0%,#ffffff50 12%,#ffffff05 36%,#ffffff0d 57%,#ffffff5a 84%,#ffffffe0);
+ --u-edge:color-mix(in srgb,var(--u-ink) 15%,transparent);
+ --pane-edge:1px solid transparent;
+ --pane-depth:inset 0 2px 3px #ffffff18,inset 0 -2px 4px #0f08174a,inset 1px 0 1px #ffffff24,inset -1px 0 1px #ffffff14,0 2px 4px #0001,0 8px 18px #0909151c;
+ --pane-fill:linear-gradient(138deg,#fffaff16,transparent 42%,#110f2305 70%,#ffe4d407),rgb(from var(--u-base) r g b / calc(.1 + var(--pane-extra,0) + var(--pane-solid,0) + var(--glass-opacity) * .36));
+ --u-panel:rgb(from var(--u-base) r g b / .95);--u-well:rgb(from var(--u-base) r g b / .3);
+}
+:root[data-ultra=glass] .app[data-scheme=light]:not([data-style=flat],.reduce-transparency,[data-card-color]) {
+ --pane-fill:linear-gradient(148deg,#fff7,transparent 60%),rgb(from var(--u-base) r g b / calc(.18 + var(--pane-extra,0) + var(--pane-solid,0) + var(--glass-opacity) * .42));
+ --pane-depth:inset 0 1px 2px #ffffffc0,inset 0 -2px 3px #3a18201a,0 3px 12px #29120d1c;
+ --u-rim:linear-gradient(145deg,#fff 3%,#ffffff60 32%,#45302c1a 53%,#ffffffd6 95%);
+ --u-well:rgb(from var(--u-base) r g b / .48);
+}
+/* Classic: the menu bar is nearly as solid as the cards, so no scene disturbs its names; the opacity still moves it. */
+:root[data-ultra=classic] .app:not([data-card-color],.reduce-transparency) .deck-dock.glass-surface{background:rgb(from var(--u-base) r g b / calc(.68 + var(--glass-opacity) * .32))}
+:root[data-ultra=glass] .app:not([data-style=flat],.reduce-transparency) .deck-dock.glass-surface{background:linear-gradient(165deg,#ffffff0f,transparent 54%),rgb(from var(--u-base) r g b / calc(.3 + var(--pane-extra,0) + var(--pane-solid,0) + var(--glass-opacity) * .24));border-color:transparent}
+:root[data-ultra=glass] .app:not([data-style=flat],.reduce-transparency)[data-scheme=dark] .widget .widget-body{text-shadow:0 1px 4px #10071d55}
+:root[data-ultra=glass] .app:not([data-style=flat],.reduce-transparency) .glass-surface:is(.widget,.deck-dock)[data-material=regular-glass]{--glass-lens:blur(4px) saturate(1.2) var(--pane-light,)!important}
+:root[data-ultra=glass] .app[data-style=ember]:not(.reduce-transparency) .dashboard-wallpaper .background-art{opacity:1}
+:root[data-ultra=glass] .app:not([data-style=flat],.reduce-transparency) .widget .surface-decor{opacity:.42}
+:root[data-ultra=glass] .app:not([data-style=flat],.reduce-transparency) .deck-dock .surface-decor{opacity:.48}
+:root[data-ultra=glass] .app:not([data-style=flat]) .workspace:has(.ui-draggable-dragging,.ui-resizable-resizing) .glass-surface{backdrop-filter:none!important}
+:root[data-ultra=glass] .app:has(.dialog-backdrop){--pane-extra:var(--pane-dense,0)}
+:root[data-ultra=glass] .app:has(.dialog-backdrop) .workspace .widget.glass-surface{backdrop-filter:none!important}
+:root[data-ultra=glass] .app:is([data-style=flat],.reduce-transparency) .glass-surface:is(.widget,.deck-dock,.dialog){-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+:root[data-ultra=glass] .app:is([data-style=flat],.reduce-transparency) .glass-surface:is(.widget,.deck-dock,.dialog)::after{display:none}
+}

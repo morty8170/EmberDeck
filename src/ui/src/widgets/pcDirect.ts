@@ -11,12 +11,13 @@ import { t } from "../i18n";
 import { useLinkState } from "../remote/useLink";
 import { hostRole } from "../transport";
 import { RefusalTextContext } from "../widgetContext";
-import type { CardSize } from "./direct/controlStyle";
+import type { CardSize, NormalSize } from "./direct/controlStyle";
 
 /** One switch as its own card ("Nicht stören", "OLED-Schutz"): icon, name and state readable. */
 export const pcTileNormalSize: CardSize = { width: 123, height: 63 };
-/** The power plan card's button with the plan's name (from 260 px on SystemWidgets.tsx shows a list of the plans). */
-export const powerPlanNormalSize: CardSize = { width: 78, height: 48 };
+/** The power plans: on a device every size has its own card (PowerPlanDevice.tsx); „Knöpfe wie am PC“ only changes what a
+ * tap on the smallest ones does. */
+export const powerPlanNormalSize: NormalSize = { width: 78, height: 48, asked: true };
 /** The PC actions' group of six tiles, each with its name. */
 export const powerGroupNormalSize: CardSize = { width: 157, height: 123 };
 /** The PC controls with `count` tiles, each with its name and state (measured with 2, 4, 6 and 8 tiles: about 106 px

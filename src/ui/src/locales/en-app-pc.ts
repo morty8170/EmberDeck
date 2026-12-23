@@ -1,18 +1,15 @@
 // English texts of the Android app in the PC's interface (Android app plan, lane L3): the USB assistant's step
-// "EmberDeck-App", the app's marks in the device centre and its codes in "Es klappt nicht?". Loaded with those parts, not with
-// the start (bundleBudget.ts): importing this module adds its texts to the catalog in en.ts (never replacing one there);
+// "EmberDeck-App", the app's marks in the window "Handy & Tablet" and its codes in "Es klappt nicht?". Loaded with those
+// parts, not with the start (bundleBudget.ts): importing this module adds its texts to the catalog in en.ts (never replacing one there);
 // every module that shows one of them imports it (src/i18n.test.ts checks that).
 import { en } from "./en";
 
 export const enAppPc: Record<string, string> = {
   // ---- The USB assistant's step "EmberDeck-App" (dialogs/RemoteUsb.tsx, RemoteUsbApp.tsx) ----
   "EmberDeck-App": "EmberDeck app",
-  "Stattdessen im Browser öffnen": "Open in the browser instead",
-  "Stattdessen die EmberDeck-App verwenden": "Use the EmberDeck app instead",
   "App installieren": "Install app",
   "App aktualisieren": "Update app",
   "Öffnen und koppeln": "Open and pair",
-  "Wird installiert …": "Installing …",
   "Wird aktualisiert …": "Updating …",
   "Installiert (Version {version}).": "Installed (version {version}).",
   "Eine neuere Version ({shipped}) liegt bereit.": "A newer version ({shipped}) is ready.",
@@ -31,13 +28,12 @@ export const enAppPc: Record<string, string> = {
 
   "Die App ist installiert.": "The app is installed.",
   "Eine neuere Version liegt bereit.": "A newer version is ready.",
-  "Die App ließ sich nicht öffnen. Am Handy die App von Hand starten oder es erneut versuchen.": "The app could not be opened. Start the app by hand on the phone, or try again.",
   "Handy {n}": "Phone {n}",
   "Handy für die App wählen": "Choose the phone for the app",
   "Mehrere Handys hängen am Kabel. Welches Handy ist gemeint?": "Several phones are on the cable. Which phone is meant?",
   "Andere EmberDeck-App von „{name}“ entfernen?": "Remove the other EmberDeck app from “{name}”?",
   "Die App ließ sich nicht entfernen.": "The app could not be removed.",
-  // ---- Device bar and device line (devices/DeviceBar.tsx, UsbSection.tsx) ----
+  // ---- How a device is connected (devices/UsbSection.tsx) ----
   "per USB (App)": "over USB (app)",
   "WLAN (App, unverschlüsselt)": "Wi-Fi (app, unencrypted)",
 
@@ -58,13 +54,9 @@ export const enAppPc: Record<string, string> = {
   "Am Kabel hängt ein Handy ohne die App. EmberDeck kann sie selbst installieren; am Handy kann dabei eine Abfrage erscheinen.":
     "A phone without the app is on the cable. EmberDeck can install it itself; the phone may ask for confirmation.",
   "Code der App nachsehen": "Look up the app's code",
-  "Zeigt die App einen Code wie E-APP-UNREACHABLE, ihn unter „Fehlermeldung mit Code“ wählen. Sonst helfen die Prüfungen am PC weiter unten, oder das Handy im Browser verbinden.":
-    "If the app shows a code like E-APP-UNREACHABLE, choose it under “Fehlermeldung mit Code” (error message with code). Otherwise the checks on the PC below help, or connect the phone in the browser.",
 
   // ---- The app's codes (devices/appCodes.ts) ----
   "Die App-Datei fehlt": "The app file is missing",
-  "Diese EmberDeck-Installation enthält die Android-App nicht oder die Datei ist beschädigt. EmberDeck neu installieren, oder das Handy vorerst im Browser verbinden.":
-    "This EmberDeck installation does not contain the Android app, or the file is damaged. Install EmberDeck again, or connect the phone in the browser for now.",
   "Das Handy erlaubt keine Installation per USB": "The phone does not allow installing over USB",
   "Xiaomi, Redmi und Poco: Entwickleroptionen → „Über USB installieren“ einschalten. Samsung: Einstellungen → Sicherheit und Datenschutz → „Auto Blocker“ ausschalten. Dann erneut installieren.":
     "Xiaomi, Redmi and Poco: turn on Developer options → “Install via USB”. Samsung: turn off Settings → Security and privacy → “Auto Blocker”. Then install again.",
@@ -75,7 +67,6 @@ export const enAppPc: Record<string, string> = {
   "Auf dem Handy ist schon eine EmberDeck-App mit anderer Signatur. Sie lässt sich nicht überschreiben; sie muss erst entfernt werden. Die Kopplung auf dem Handy geht dabei verloren.":
     "The phone already has an EmberDeck app with another signature. It cannot be overwritten; it has to be removed first. The pairing on the phone is lost with it.",
   "Das Handy hat ein zu altes Android": "The phone's Android is too old",
-  "Die App braucht Android 10 oder neuer. Dieses Handy lässt sich im Browser verbinden.": "The app needs Android 10 or newer. This phone can be connected in the browser.",
   "Auf dem Handy ist zu wenig Speicher frei": "The phone is low on storage",
   "Am Handy etwas Speicher freigeben (die App braucht wenig, die Installation aber Platz). Dann erneut installieren.":
     "Free some storage on the phone (the app is small, but installing needs room). Then install again.",
@@ -83,8 +74,6 @@ export const enAppPc: Record<string, string> = {
   "Manche Handys fragen vor der Installation nach. Das Display einschalten, die Abfrage bestätigen und erneut installieren.":
     "Some phones ask before installing. Turn the screen on, confirm the question and install again.",
   "Die Installation ist fehlgeschlagen": "The installation failed",
-  "Android hat die App nicht installiert und keinen genaueren Grund genannt. Kabel prüfen und erneut versuchen, sonst im Browser verbinden.":
-    "Android did not install the app and gave no closer reason. Check the cable and try again, otherwise connect in the browser.",
   "Die App erreicht den PC nicht": "The app cannot reach the PC",
   "Weder über das Kabel noch über das WLAN kam eine Antwort. Kabel und USB-Weiterleitung prüfen, und ob Handy und PC im selben WLAN sind.":
     "There was no answer over the cable or over Wi-Fi. Check the cable and the USB forwarding, and whether phone and PC are on the same Wi-Fi.",
@@ -99,6 +88,48 @@ export const enAppPc: Record<string, string> = {
   "Die Anzeige der App ist abgestürzt": "The app's display crashed",
   "Die App einmal schließen und neu öffnen. Kommt es wieder vor, die Android-WebView im Play Store aktualisieren.":
     "Close the app once and open it again. If it happens again, update the Android WebView in the Play Store.",
+  // ---- The app over the cable: what came of opening it, a phone still paired in the browser (RemoteUsbApp.tsx) ----
+  "EmberDeck installiert die App auf dem Handy, öffnet und koppelt sie.": "EmberDeck installs the app on the phone, opens it and pairs it.",
+  "EmberDeck sieht nach, ob die App schon auf dem Handy ist …": "EmberDeck checks whether the app is on the phone already …",
+  "Wird installiert … Manche Handys fragen dabei nach.": "Installing … Some phones ask for confirmation.",
+  "Die App wird am Handy geöffnet …": "Opening the app on the phone …",
+  "Vom Handy kam noch nichts an. Entsperre es und tippe noch einmal auf „Öffnen und koppeln“.": "Nothing arrived from the phone yet. Unlock it and choose “Open and pair” again.",
+  "EmberDeck hat die App gerade abgewiesen (Grund: {code}). Kurz warten, dann noch einmal „Öffnen und koppeln“.":
+    "EmberDeck refused the app just now (reason: {code}). Wait a moment, then “Open and pair” again.",
+  "Die App ließ sich nicht öffnen. Entsperre das Handy und versuche es noch einmal.": "The app could not be opened. Unlock the phone and try again.",
+  "„{name}“ ist im Browser gekoppelt und läuft weiter. Mit der App hast du Vollbild, und der Bildschirm bleibt an.":
+    "“{name}” is paired in the browser and keeps working. With the app you get full screen, and the screen stays on.",
+  "So kommt die EmberDeck-App aufs Handy. Fehlt das Werkzeug dafür, lädst du es unten von Google (ca. 8\u00a0MB).":
+    "This is how the EmberDeck app gets onto the phone. If the tool for it is missing, load it from Google below (about 8\u00a0MB).",
+  "So kommt die EmberDeck-App aufs Handy. Fehlt das Android-Werkzeug, lädt EmberDeck es von Google (ca. 8\u00a0MB).":
+    "This is how the EmberDeck app gets onto the phone. If the Android tool is missing, EmberDeck loads it from Google (about 8\u00a0MB).",
+  "Du kannst das Kabel abziehen: Die App läuft über dein WLAN weiter.": "You can unplug the cable: the app goes on over your Wi-Fi.",
+  "Ohne Kabel läuft die App, sobald das Heimnetz bereit ist.": "Without the cable the app works once the home network is ready.",
+  "USB-Debugging nach Gebrauch abschalten; für ein App-Update kurz wieder einschalten.": "Turn USB debugging off after use; turn it on again briefly for an app update.",
+  // ---- The app needs the cable once (devices/AppCableHint.tsx) ----
+  "App-Update: Handy per USB anstecken": "App update: plug the phone in by USB",
+  "Die App aktualisiert sich dann von selbst. Am Handy muss USB-Debugging an sein.": "The app then updates by itself. USB debugging must be on on the phone.",
+  "Tippe danach hier auf „App aktualisieren“. Am Handy muss USB-Debugging an sein.": "Then choose “Update app” here. USB debugging must be on on the phone.",
+  "Schon aktualisiert? Öffne die App einmal.": "Updated already? Open the app once.",
+  "Am PC ist „USB-Verbindung erlauben“ aus. Schalte sie zuerst ein, sonst erreicht EmberDeck das Handy am Kabel nicht.":
+    "“Allow the USB connection” is off on the PC. Turn it on first, otherwise EmberDeck cannot reach the phone on the cable.",
+  "Am PC fehlt noch das Android-Werkzeug. Lade es zuerst, sonst erreicht EmberDeck das Handy am Kabel nicht.":
+    "The Android tool is still missing on the PC. Load it first, otherwise EmberDeck cannot reach the phone on the cable.",
+  "App-Update bereit": "App update ready",
+  "Das Handy hängt am Kabel. Die Aktualisierung dauert nur einen Moment.": "The phone is on the cable. Updating takes only a moment.",
+  "Die App wird aktualisiert …": "Updating the app …",
+  "Für das WLAN: Handy einmal per USB anstecken": "For the Wi-Fi: plug the phone in by USB once",
+  "Die App kennt die heutige Adresse des PCs noch nicht. Am Kabel bekommt sie sie von selbst, sobald sie offen ist.":
+    "The app does not know the PC's present address yet. On the cable it gets it by itself once it is open.",
+  // ---- The app's codes and steps without a browser way (devices/appCodes.ts, dialogs/troubleshootRules.ts) ----
+  "Diese EmberDeck-Installation enthält die Android-App nicht oder die Datei ist beschädigt. EmberDeck am PC neu installieren; deine Einstellungen bleiben.":
+    "This EmberDeck installation does not contain the Android app, or the file is damaged. Install EmberDeck again on the PC; your settings stay.",
+  "Die App braucht Android 10 oder neuer. Gibt es für das Handy ein Android-Update, danach erneut versuchen; sonst ein anderes Gerät verwenden.":
+    "The app needs Android 10 or newer. If there is an Android update for the phone, try again after it; otherwise use another device.",
+  "Android hat die App nicht installiert und keinen genaueren Grund genannt. Kabel prüfen, das Handy entsperren und erneut versuchen.":
+    "Android did not install the app and gave no closer reason. Check the cable, unlock the phone and try again.",
+  "Zeigt die App einen Code wie E-APP-UNREACHABLE, ihn unter „Fehlermeldung mit Code“ wählen. Sonst helfen die Prüfungen am PC weiter unten oder im USB-Assistenten noch einmal „Öffnen und koppeln“.":
+    "If the app shows a code like E-APP-UNREACHABLE, choose it under “Error message with a code”. Otherwise the checks on the PC below help, or “Open and pair” again in the USB assistant.",
 };
 
 for (const [german, english] of Object.entries(enAppPc)) if (!(german in en)) en[german] = english;

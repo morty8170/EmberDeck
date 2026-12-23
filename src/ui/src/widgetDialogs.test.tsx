@@ -23,6 +23,9 @@ import { defaultProfile, newWidget } from "./profile";
 import { WidgetSettings } from "./dialogs";
 import { WidgetLibrary } from "./dialogs/WidgetLibrary";
 import { FeatureSettings } from "./FeatureSettings";
+import { AudioDialog } from "./AgentDialogs";
+import { ModeSettings } from "./dialogs/ModeSettings";
+import { setLanguage } from "./i18n";
 
 const snapshot = (): Snapshot => ({
   sensors: [], oledActive: false, monitors: [], haStatus: "Nicht eingerichtet",
@@ -58,6 +61,35 @@ async function render(node: ReactNode) {
 const labelsOf = (selector: string) => [...document.querySelectorAll(selector)].map((e) => e.getAttribute("aria-label"));
 const before = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
+describe("the large mixer", () => {
+  it("has the way to every app right under the faders, before the devices", async () => {
+    const devices = [{ id: "out", name: "Testausgabe", flow: "Render", volume: .5, mute: false, active: true }];
+    setDeck(defaultProfile(), { ...snapshot(), audio: { devices, sessions: [] } } as unknown as Snapshot);
+    await render(<AudioDialog onClose={() => undefined} selection={newWidget("mixer")} />);
+    const link = document.querySelector(".mixer-all-toggle")!;
+    expect(link.textContent).toBe("Alle Apps zeigen");
+    expect(link.previousElementSibling?.classList.contains("mix-strips")).toBe(true);
+    expect(link.nextElementSibling?.classList.contains("mixer-devices")).toBe(true);
+    await act(async () => { (link as HTMLElement).click(); });
+    expect(document.querySelector(".mixer-all-toggle")?.textContent).toBe("Nur die Auswahl des Widgets zeigen");
+  });
+});
+
+describe("automatic modes", () => {
+  it("count the games in a whole sentence, in both languages", async () => {
+    for (const [language, text] of [["de", "1 von 2 Spielen schalten auf Gaming. Antippen zum Ändern."], ["en", "1 of 2 games switch to Gaming. Tap to change."]] as const) {
+      setLanguage(language);
+      const profile = defaultProfile();
+      profile.settings.modeRules = { ...profile.settings.modeRules, gamingExcluded: ["b"] } as Profile["settings"]["modeRules"];
+      setDeck(profile);
+      (deck.value as { run: unknown }).run = vi.fn(async (method: string) => method === "games.library" ? [{ id: "a", title: "Sample", source: "Steam" }, { id: "b", title: "Sample 2", source: "Steam" }] : undefined);
+      await render(<ModeSettings key={language} />);
+      expect(document.querySelector(".mode-games > p")?.textContent).toBe(text);
+    }
+    setLanguage("de");
+  });
+});
+
 describe("widget settings", () => {
   it("show the widget's own options first and the common look as a closed section below", async () => {
     const clock = { ...newWidget("clock"), id: "w1" };
@@ -76,7 +108,7 @@ describe("widget settings", () => {
     const accent = look.querySelector('[role="group"][aria-label="Akzentfarbe dieses Widgets"]')!;
     expect(accent.closest(".field")?.querySelector(".field-label")?.textContent).toBe("Akzentfarbe");
     // The long press comes after the look, under "Bedienung".
-    const handling = [...document.querySelectorAll("h4")].find((h) => h.textContent === "Bedienung")!;
+    const handling = [...document.querySelectorAll("details.widget-section > summary strong")].find((h) => h.textContent === "Bedienung")!;
     expect(before(look, handling)).toBe(true);
     expect(before(handling, document.querySelector('select[aria-label="Lang drücken auf die Karte"]')!)).toBe(true);
   });
@@ -135,10 +167,19 @@ describe("feature settings lists", () => {
 
 describe("widget library", () => {
   const full = () => profileWith([{ ...newWidget("notes"), id: "big", x: 0, y: 0, w: 12, h: 6 }]);
-  it("explains a new page once at the top and marks the entries only with a calm symbol", async () => {
+  it("explains a full page once without repeating the same badge on every preview", async () => {
     setDeck(full());
     await render(<WidgetLibrary mode="standard" pageId="p1" onClose={() => undefined} />);
     expect(document.querySelector(".library-full")).not.toBeNull();
+    expect(document.querySelector(".library-full")?.textContent).toContain("Was du hinzufügst, kommt auf eine neue Seite.");
+    expect(document.querySelectorAll(".library-option .library-fit")).toHaveLength(0);
+  });
+  it("marks only entries that need a new page when a narrow gap remains", async () => {
+    const partial = full();
+    partial.layouts.standard[0].widgets[0].w = 10;
+    setDeck(partial);
+    await render(<WidgetLibrary mode="standard" pageId="p1" onClose={() => undefined} />);
+    expect(document.querySelector(".library-free")).not.toBeNull();
     const marks = [...document.querySelectorAll(".library-option .library-fit")];
     expect(marks.length).toBeGreaterThan(0);
     for (const mark of marks) {

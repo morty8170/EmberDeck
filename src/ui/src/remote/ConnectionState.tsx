@@ -18,6 +18,7 @@
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { CloudOff, LoaderCircle, Lock, LockOpen, MonitorOff, RefreshCw } from "lucide-react";
 import { locale, t } from "../i18n";
+import { appBridge } from "./appBridge";
 import { BOOT_CODES, INIT_TIMEOUT_MS } from "./bootCodes";
 import { noteBootFailure } from "./bootLog";
 import { PcHelp } from "./PcHelp";
@@ -141,7 +142,8 @@ export function ConnectionState({ reload = reloadPage, onSheet, sheetOpen = fals
   else if (asleep) notice = <Card icon={<CloudOff size={34} strokeWidth={1.4} />} dim={everOpen}
     title={lastConnected ? t("PC schläft oder ist aus · zuletzt verbunden {time}", { time: timeOf(lastConnected) }) : t("PC schläft oder ist aus")}
     detail={t("EmberDeck verbindet sich wieder, sobald der PC erreichbar ist.")}>
-    {newAddress && <p className="remote-card-hint">{t("Hat der PC eine neue Adresse? Dann am PC neu koppeln (Einstellungen → Handy & Tablet → Gerät koppeln).")}</p>}
+    {newAddress && <p className="remote-card-hint">{appBridge() ? t("Hat der PC eine neue Adresse? Stecke das Handy einmal per USB-Kabel am PC an, dann bekommt die App sie.")
+      : t("Hat der PC eine neue Adresse? Dann am PC neu koppeln (Einstellungen → Handy & Tablet → Gerät koppeln).")}</p>}
     {newAddress && onSheet && <button className="secondary-button" onClick={onSheet}>{t("Dieses Gerät")}</button>}
     {newAddress && <PcHelp />}
   </Card>;

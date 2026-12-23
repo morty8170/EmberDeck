@@ -1,5 +1,6 @@
-import { useId, type CSSProperties } from "react";
-import { isScene, SceneArt, sceneCatalog } from "./Scenes";
+import { useId, useRef, type CSSProperties } from "react";
+import { useModule } from "./lazyPart";
+import { isScene, lateScene, SceneArt, sceneCatalog } from "./Scenes";
 import type { Scheme } from "./types";
 import { localize, msg } from "./i18n";
 
@@ -30,7 +31,13 @@ const motion = (name: string, seconds: number, extra: Record<string, string | nu
 });
 
 /** The classic motifs follow the accent; theme scenes are illustrations with a light and a dark version. */
-export function BackgroundArt({id, scheme = "dark"}: {id: BackgroundId; scheme?: Scheme}) {
+export function BackgroundArt({id: chosen, scheme: chosenScheme = "dark"}: {id: BackgroundId; scheme?: Scheme}) {
+  // A scene whose drawing loads first: the picture before it stays until then (at the very first, the plain ground), so
+  // changing the theme never blinks.
+  const late = lateScene(chosen), ready = !!useModule(late) || !late;
+  const shown = useRef<{id?: BackgroundId; scheme: Scheme}>({scheme: chosenScheme});
+  if (ready) shown.current = {id: chosen, scheme: chosenScheme};
+  const {id = "", scheme} = shown.current;
   const key = "wall-" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const gradient = `url(#${key}-light)`;
   const fade = `url(#${key}-fade)`;

@@ -1,44 +1,64 @@
-/* Notes and checklists with the direct controls on a phone or tablet (NotesDirect.tsx): the note is one calm button whose
-   text ends cleanly (line clamp, never cut mid-line), the checklist shows whole 44 px rows and "+N"; cards never scroll,
+/* Notes and checklists on a phone or tablet (NotesDirect.tsx) in the shared list (direct/fitList.css). Cards never scroll,
    the sheets do. Only cards marked direct draw this (controlStyle.ts); the panel never loads it. No glass. */
-.notes-direct, .checklist-direct { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
-.note-direct { flex: 1 1 auto; min-height: 44px; width: 100%; display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 8px 10px;
-  text-align: left; border-radius: 14px; background: #2a252b; border: 1px solid #51464e; color: inherit; overflow: hidden; container-type: size;
-  container-name: note-direct; }
-.note-direct-title { flex: none; font-size: calc(15px * var(--font-scale)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.note-direct-text { --note-lines: 8; flex: 0 1 auto; min-height: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--note-lines);
-  line-clamp: var(--note-lines); overflow: hidden; font-size: max(12px, calc(13px * var(--font-scale))); line-height: 1.35; color: #d9ccd4; }
-.note-direct-text > * { display: block; font-style: normal; }
-.note-direct-text > .done { color: var(--muted); text-decoration: line-through; }
-.note-direct.note-size-s .note-direct-text { font-size: max(12px, calc(12px * var(--font-scale))); }
-.note-direct.note-size-l .note-direct-text { font-size: calc(15px * var(--font-scale)); }
-/* As many whole lines as the note's box holds (title line and padding taken off). */
-@container note-direct (max-height: 220px) { .note-direct-text { --note-lines: 6; } }
-@container note-direct (max-height: 170px) { .note-direct-text { --note-lines: 4; } }
-@container note-direct (max-height: 130px) { .note-direct-text { --note-lines: 2; } }
-@container note-direct (max-height: 96px) { .note-direct-text { --note-lines: 1; } }
-@container note-direct (max-height: 70px) { .note-direct-text { display: none; } }
-.note-direct-more { flex: none; display: flex; justify-content: flex-end; }
-.note-direct-sheet section + section { margin-top: 16px; padding-top: 12px; border-top: 1px solid #ffffff14; }
-.note-direct-sheet h3 { margin: 0 0 6px; font-size: calc(16px * var(--font-scale)); }
+.notes-direct, .checklist-direct { height: 100%; min-height: 0; display: flex; flex-direction: column; }
+/* Notes: the title – all of it, as far as a line of the text stays – and as much of the text as fits, in the widget's own
+   letter size and on its ruled paper. */
+.fit-notes .fit-cell { align-items: flex-start; }
+.fit-notes > [data-single] .fit-cell { align-items: center; }
+.fit-notes > :not([data-single]) .fit-text { align-self: stretch; }
+.fit-notes > :not([data-single]) strong { max-height: max(1.3em, 100% - 1.25em); }
+/* The only note or task there is stands in the middle, its lines begin together; ruled paper goes across the card. */
+:is(.fit-checklist, .fit-notes:not(.note-paper)) > [data-single]:not([data-more]) .fit-cell { justify-content: center; & > .fit-text { flex: 0 1 auto; } }
+.fit-notes .fit-rest > * { display: block; overflow-x: clip; text-overflow: ellipsis; }
+.fit-notes .fit-badge { align-self: flex-start; }
+.fit-notes .fit-cell:has(> .fit-badge) strong { padding-right: var(--badge); }
+.note-size-s .fit-cell { --letters: .92; }
+.note-size-l .fit-cell { --letters: 1.25; }
+.note-paper .fit-rest { background: repeating-linear-gradient(transparent 0 calc(1.32em - 1px), var(--u-edge) calc(1.32em - 1px) 1.32em); }
+.note-direct-sheet section + section { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--u-edge); }
+.note-direct-sheet h3, .check-direct-sheet h3 { margin: 0 0 6px; font-size: calc(16px * var(--font-scale)); }
+.check-direct-sheet section + section { margin-top: 18px; }
 
-.check-direct-head { flex: none; display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.check-direct-head strong { min-width: 0; flex: 1; font-size: calc(15px * var(--font-scale)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.check-direct-head span { flex: none; font-size: max(12px, calc(13px * var(--font-scale))); color: var(--muted); font-variant-numeric: tabular-nums; }
-.check-direct-list { flex: 1 1 auto; min-height: 0; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
-.check-direct-list.in-sheet { overflow: visible; }
-.check-direct-list > li { flex: none; min-width: 0; }
-/* Room for one row only: the first entry and "+N" beside it. */
-.check-direct-list > li.check-direct-line { display: flex; gap: 4px; }
-.check-direct-line > .check-direct-item { flex: 1 1 auto; min-width: 0; }
-.check-direct-line > .plus-chip { flex: none; }
-.check-direct-item { width: 100%; min-height: 44px; height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 10px; text-align: left;
-  border-radius: 12px; background: #2a252b; border: 1px solid #51464e; color: inherit; }
-.check-direct-list.in-sheet .check-direct-item { height: auto; padding-block: 8px; }
-.check-direct-box { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 7px; border: 2px solid #8a7d86; }
-.check-direct-item.done .check-direct-box { background: var(--accent); border-color: var(--accent); color: #21160d; }
-.check-direct-text { min-width: 0; font-size: calc(14px * var(--font-scale)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.check-direct-list.in-sheet .check-direct-text { white-space: normal; }
-.check-direct-item.done .check-direct-text { color: var(--muted); text-decoration: line-through; }
-.check-direct-none { color: var(--muted); font-size: max(12px, calc(13px * var(--font-scale))); }
+/* Checklists: the count stands in the card's title line; on a taller card the list's name and a thin bar in one line, then
+   the tasks as large ticks, without a surface. */
+.check-direct-head { flex: none; display: none; align-items: center; gap: 10px; min-width: 0; margin-bottom: 4px; line-height: 1.3; font-size: max(13px, calc(14px * var(--card-text))); }
+.check-direct-head strong { min-width: 0; flex: 0 1 auto; font-weight: 620; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.check-direct-head i { flex: 1 0 24%; height: 4px; border-radius: 2px; background: linear-gradient(var(--accent) 0 0) 0 / calc(var(--done) * 100%) no-repeat var(--u-well); }
+.check-direct-head span { flex: none; margin-left: auto; color: var(--u-dim); font-size: max(12px, .9em); font-variant-numeric: tabular-nums; }
+.widget:has(> .widget-title-bar > .fit-all) .check-direct-head span { display: none; }
+@container deck-widget (height >= 200px) { .check-direct-head { display: flex; } }
+.fit-checklist .fit-cell { padding: 0 6px 0 0; background: none; &:has(> .fit-badge) { padding: 0; } }
+/* (The smallest card's only task: its words need the room.) */
+.fit-checklist > [data-single] .fit-cell:has(> .fit-badge) { gap: .4em; & > .fit-badge { margin-left: calc(-.4em - var(--badge)); } }
+/* Tasks that can be ticked are a finger high: their rows go to the edges of a card without a title line, and under one
+   almost to its lower edge. One on its way to the PC cannot be ticked yet. */
+.app[data-role=device] .grid-stack .grid-stack-item[data-widget-kind] .widget > .widget-body:has(.fit-box.taps) { padding-block: 0 4px; }
+@container deck-widget (height <= 124px) { .app[data-role=device] .grid-stack .grid-stack-item[data-widget-kind] .widget > .widget-body:has(.fit-box.taps) { padding-block: 0; } }
+.fit-cell.waits > .fit-tick { opacity: .4; }
+.fit-tick { flex: none; width: 1.55em; height: 1.55em; display: grid; place-items: center; border-radius: .5em; border: 2px solid var(--u-dim); }
+.fit-tick svg { width: 1em; height: 1em; }
+.done > .fit-tick { background: var(--accent); border-color: var(--accent); color: #21160d; }
+.fit-checklist strong { font-weight: 500; line-height: 1.2; }
+.done > .fit-text, .fit-rest > .done { color: var(--u-dim); text-decoration: line-through; }
 .check-direct-note { margin: 12px 0 0; font-size: max(12px, calc(13px * var(--font-scale))); }
+
+/* What a device writes: the field below the sheet's list, with several lists the choice above it, and the form for a note.
+   At least 16 px letters: smaller ones make a phone's browser enlarge the page. */
+.check-direct-add { container-type: inline-size; display: flex; flex-wrap: wrap; gap: 8px; font-size: calc(15px * var(--font-scale)); }
+:is(.check-direct-add, .note-form) :is(input, textarea) { box-sizing: border-box; width: 100%; min-width: 0; min-height: 48px; margin: 0; padding: 11px 14px; border: 1px solid var(--u-edge); border-radius: 14px;
+  background: var(--u-well); color: var(--u-ink); font: inherit; font-size: max(16px, calc(16px * var(--font-scale))); line-height: 1.4; &::placeholder { color: var(--u-dim); opacity: 1; } }
+.check-direct-add input { flex: 1 1 0; }
+.check-direct-add .primary-button { flex: none; min-height: 48px; padding: 0 16px; border-radius: 14px; font-size: 1em; & > svg { display: none; width: 22px; height: 22px; } }
+/* (A narrow sheet or large letters: the field needs the room, the button says the same with its sign.) */
+@container (width < 19em) { .check-direct-add .primary-button { width: 48px; padding: 0; & > span { display: none; } & > svg { display: block; } } }
+.check-direct-choice { flex: 0 0 100%; min-width: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; touch-action: pan-x;
+  & > button { flex: none; max-width: 75%; min-height: 44px; padding: 0 14px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border-radius: 999px; background: var(--u-well); color: var(--u-dim); font-size: max(13px, .94em);
+    &[aria-pressed=true] { background: color-mix(in srgb, var(--accent) 19%, transparent); color: var(--u-ink); font-weight: 620; } } }
+.widget-sheet-backdrop[data-low] .check-direct-choice { display: none; }
+/* On a phone held sideways: the lists beside the field and nearly the whole height; above a keyboard whole tasks only. */
+@media (max-height: 430px) { .widget-sheet.check-sheet { max-height: calc(100dvh - var(--safe-top, 0px) - 8px); } }
+@container (width >= 34em) { .check-direct-choice { flex: 0 1 auto; max-width: 45%; align-items: center; } }
+@container sheet-body (height < 44px) { .check-direct-sheet { visibility: hidden; } }
+.note-form { & .primary-button { min-height: 44px; padding: 0 16px; border-radius: 14px; font-size: calc(15px * var(--font-scale)); } & .widget-sheet-body { display: flex; flex-direction: column; gap: 8px; }
+  & input { flex: none; font-weight: 600; } & textarea { flex: 0 1 min(15em, 46vh); min-height: 4.4em; resize: none; } }
+.widget-sheet-backdrop[data-low] .note-form { & textarea { flex: 1 1 0; min-height: 0; } &:has(textarea:focus) input { display: none; } }

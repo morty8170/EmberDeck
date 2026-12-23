@@ -10,9 +10,11 @@ vi.mock("../decorThrottle", () => ({ startDecorThrottle: () => ({ setPaused: () 
 const styleProto = CSSStyleDeclaration.prototype as unknown as { [Symbol.iterator]?: () => Iterator<string> };
 styleProto[Symbol.iterator] ??= function* (this: CSSStyleDeclaration) { for (let i = 0; i < this.length; i++) yield this.item(i); };
 import { setTransport } from "../transport";
+import { setLanguage } from "../i18n";
+import { partsLoading } from "../lazyPart";
 import { cleanup, render } from "../test/dom";
 import type { LinkState, RemoteLink } from "./remoteLink";
-import { RemoteApp } from "./RemoteApp";
+import { RemoteApp, startRemote } from "./RemoteApp";
 
 function fakeLink(patch: Partial<LinkState>): RemoteLink {
   const state = { role: "remote", state: "closed", paired: true, pairing: false, compare: null, problem: null, scopes: null, secure: false,
@@ -66,10 +68,53 @@ describe("phone page around the dashboard", () => {
 
   it("offers the device sheet to keyboard and screen reader users", async () => {
     await render(<RemoteApp link={fakeLink({ state: "open", everOpen: true, attemptsFailed: 0 })} pairSecret={null} device={device} />);
-    const opener = [...document.querySelectorAll("button")].find((b) => b.textContent === "Dieses Gerät");
-    expect(opener).toBeDefined();
+    const opener = [...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === "Dieses Gerät");
+    expect(opener?.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(opener?.getAttribute("aria-expanded")).toBe("false");
     // Connected: nothing covers the dashboard.
     expect(document.querySelector(".remote-hold")?.hasAttribute("inert")).toBe(false);
     expect(rule(".remote-sheet-open:not(:focus-visible)")).toContain("clip-path: inset(50%)");
+  });
+
+  it("speaks the device's language on the pairing screen, before the PC's profile is there", async () => {
+    const start = async (saved: string | null, browser: string) => {
+      vi.stubGlobal("navigator", { ...globalThis.navigator, language: browser });
+      if (saved) localStorage.setItem("emberdeck-language", saved); else localStorage.removeItem("emberdeck-language");
+      const container = document.createElement("div");
+      document.body.append(container);
+      await act(async () => { startRemote(container, fakeLink({ state: "unpaired" as LinkState["state"], paired: false }), null); });
+      const text = container.textContent ?? "";
+      container.remove();
+      return text;
+    };
+    try {
+      const german = await start(null, "de-DE"), english = await start(null, "en-US");
+      expect(german).not.toBe("");
+      expect(english).not.toBe(german);
+      expect(document.documentElement.lang).toBe("en");
+      // The language used last on this device wins over the browser's.
+      expect(await start("de", "en-US")).toBe(german);
+    } finally { setLanguage("de"); }
+  });
+
+  it("tells only a browser on Android that was paired before about the app, and only when the PC has it", async () => {
+    const connected = { state: "open" as const, everOpen: true, attemptsFailed: 0 };
+    const android = { platform: "android" as const, form: "phone" as const, standalone: false };
+    const perhaps = { platform: "other" as const, form: "tablet" as const, standalone: false, maybeAndroid: true as const };
+    const note = async (patch: Partial<LinkState>, on: typeof android | typeof device | typeof perhaps) => {
+      cleanup();
+      await render(<RemoteApp link={fakeLink({ ...connected, ...patch })} pairSecret={null} device={on} />);
+      for (let round = 0; round < 10 && partsLoading(); round++) await act(async () => { await partsLoading(); });
+      return document.querySelector(".remote-app-notice")?.textContent ?? "";
+    };
+    expect(await note({ appShipped: 3 }, android)).toContain("Für Android gibt es die EmberDeck-App");
+    expect(await note({}, android)).toBe("");
+    expect(await note({ appShipped: 3 }, device)).toBe("");
+    // A Linux computer that could be taken for Android was paired on purpose.
+    expect(await note({ appShipped: 3 }, perhaps)).toBe("");
+    // In the app: only its own note, when it is older than the PC's.
+    vi.stubGlobal("EmberDeckApp", { info: () => JSON.stringify({ api: 1, version: "1.1.0", code: 3, webview: "130", via: "wifi" }) });
+    expect(await note({ appShipped: 3 }, android)).toBe("");
+    expect(await note({ appShipped: 4 }, android)).toContain("Eine neue App-Version ist da.");
   });
 });

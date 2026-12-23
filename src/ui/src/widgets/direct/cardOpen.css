@@ -1,0 +1,5 @@
+/* A button that lies over what it opens on a phone's or tablet's card: one of its cells, or all of it where they are
+   smaller than a finger (LevelCells.tsx, DeviceEmpty.tsx). What it covers is drawn below it and not read twice. */
+.card-open {position:absolute;inset:0;z-index:1;width:100%;height:100%;padding:0;border:0;border-radius:0;background:none;
+  &:active {background:color-mix(in srgb,var(--u-ink) 7%,transparent)}
+  &:focus-visible {outline:2px solid var(--accent);outline-offset:-3px}}

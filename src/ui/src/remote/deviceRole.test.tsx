@@ -132,6 +132,21 @@ describe("the dashboard on a device", () => {
     expect(document.querySelectorAll(".grid-stack-item").length).toBeGreaterThan(0);
   });
 
+  it("an empty page says on the device where widgets come from; the PC's pictures of it stay empty", async () => {
+    // The studio shows its own words over the page on its stage, and a small picture has no room for any.
+    const shown: Record<string, [string | undefined, string | undefined]> = {};
+    for (const role of ["remote", "preview"] as const) {
+      setDeck((p) => { p.layouts.standard = [{ id: "empty", name: "Leer", widgets: [] }]; });
+      asRole(role);
+      await render(<App />);
+      await allPartsLoaded();
+      shown[role] = [document.querySelector(".app")?.getAttribute("data-role") ?? undefined, document.querySelector(".empty-dashboard")?.textContent ?? undefined];
+      act(() => root.unmount());
+      root = createRoot(container);
+    }
+    expect(shown).toEqual({ remote: ["device", "Diese Seite ist leer.Widgets fügst du am PC hinzu."], preview: ["device", undefined] });
+  });
+
   it("remote role hides settings, setup, tour, updates", async () => {
     // A profile that would start the setup on the PC.
     setDeck((p) => { p.settings.onboarding = { step: "welcome" }; });

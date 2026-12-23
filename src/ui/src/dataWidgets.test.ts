@@ -107,9 +107,21 @@ describe("hardware rows", () => {
     expect(rule).toContain("justify-content: safe center");
     expect(rule).toContain("overflow-y: auto");
   });
+  it("lets the graph give way on a flat card, never the temperature and memory lines", () => {
+    const layout = readStyle("../design/widgetLayout.css");
+    expect(layout).toMatch(/\.sensor-row \.sensor-caption \{[^}]*flex-shrink:0/);
+    expect(layout).toMatch(/\.sensor-row \.sensor-detail \{flex:none\}/);
+    expect(layout).toMatch(/\.sensor-row > :is\(\.sparkline,\.sparkline-placeholder\) \{flex:1 1 0;min-height:0;/);
+  });
+  it("shows the line with CPU, GPU and RAM above the model names in all columns or in none", () => {
+    const rules = [readStyle("../design/dashboard.css"), readStyle("../design/widgetLayout.css")].flatMap((css) => css.match(/[^\n{}]*\.sensor-type\s*\{[^}]*display:flex/g) ?? []);
+    expect(rules).toHaveLength(2);
+    // The condition belongs to the card (.default-sensors.graphs), not to a single column (.sensor-row).
+    for (const rule of rules) expect(rule).toMatch(/\.graphs:not\(:has\(\.sensor-range,\.sensor-issue,[^)]*\)\) \.sensor-type/);
+  });
 });
 
-describe("Home switches overflow", () => {
+describe("tiles that do not fit", () => {
   it("counts the tiles that fit and puts the rest behind +N", () => {
     expect(gridCapacity(135, "150px 150px", "8px", 60)).toBe(4);
     expect(gridCapacity(0, "150px", "8px", 60)).toBe(Infinity);

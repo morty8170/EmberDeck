@@ -17,14 +17,19 @@ export interface FocusTarget {
   ownerDocument?: { body: unknown } | null;
 }
 
-/** Whether the focused element needs the keyboard: an editable text field, or anything inside an open dialog. */
-export function needsKeyboard(element: FocusTarget | null | undefined): boolean {
-  if (!element || element === element.ownerDocument?.body) return false;
-  if (element.closest(dialogSelector)) return true;
+/** An editable text field: a phone or tablet shows its on-screen keyboard while it has the focus. */
+export function isTextField(element: FocusTarget | null | undefined): boolean {
+  if (!element) return false;
   const tag = element.tagName.toUpperCase();
   if (tag === "TEXTAREA") return !element.readOnly && !element.disabled;
   if (tag === "INPUT") return textInputTypes.has((element.type ?? "").toLowerCase()) && !element.readOnly && !element.disabled;
   return element.isContentEditable === true;
+}
+
+/** Whether the focused element needs the keyboard: an editable text field, or anything inside an open dialog. */
+export function needsKeyboard(element: FocusTarget | null | undefined): boolean {
+  if (!element || element === element.ownerDocument?.body) return false;
+  return !!element.closest(dialogSelector) || isTextField(element);
 }
 
 interface FocusDocument {

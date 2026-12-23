@@ -3,10 +3,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Download, EyeOff, FolderSearch, Gamepad2, LoaderCircle, Pencil, Play, Plus, RefreshCw, Search, Star, Trash2, Undo2 } from "lucide-react";
 import { useDeckActions, useProfile } from "./DeckContext";
-import { ChoiceChips, Dialog, Toggle } from "./dialogs";
+import { Dialog, Toggle } from "./dialogs";
 import { GameCover } from "./widgets";
 import { applyCorrections, filterGames, groupBySource, manualId, recordLaunch, sortGames, type GameSettings, type GameSort, type LibraryEntry } from "./gameLibrary";
 import { useStoredState } from "./featureHooks";
+import { evenRow } from "./evenRow";
 import { locale, t } from "./i18n";
 import { clearArtworkCaches } from "./artworkCache";
 
@@ -84,23 +85,29 @@ export function GamesLibraryDialog({ onClose }: { onClose: () => void }) {
   const row = (game: LibraryEntry) => <div key={game.id} className="library-row">
     <button className="library-start" onClick={() => void launch(game)} aria-label={t("{title} starten", { title: game.title })}>
       <GameCover game={game} />
-      <span><strong>{game.title}</strong><small>{[game.source, game.lastPlayed ? new Date(game.lastPlayed * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" }) : null].filter(Boolean).join(" · ")}</small></span>
+      <span><strong>{game.title}</strong><small>{[game.source, game.lastPlayed ? new Date(game.lastPlayed * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short", year: new Date(game.lastPlayed * 1000).getFullYear() === new Date().getFullYear() ? undefined : "numeric" }) : null].filter(Boolean).join(" · ")}</small></span>
       <Play size={18} />
     </button>
     <button className={`icon-button small ${favorites.includes(game.id) ? "active" : ""}`} aria-pressed={favorites.includes(game.id)} aria-label={t("Favorit")} onClick={() => toggleFavorite(game.id)}><Star size={17} fill={favorites.includes(game.id) ? "currentColor" : "none"} /></button>
     <button className="icon-button small" aria-label={t("Umbenennen oder ausblenden")} onClick={() => { setEditing(game); setName(game.title); }}><Pencil size={16} /></button>
   </div>;
-  return <Dialog wide title={t("Spielebibliothek")} subtitle={games ? t("{n} Spiele", { n: games.length }) : t("Wird gelesen …")} icon={<Gamepad2 size={22} />} onClose={onClose}>
-    <div className="settings-strip" role="tablist" aria-label={t("Bereiche")}>
-      {([["installed", t("Installiert")], ["available", t("Verfügbar")], ["hidden", t("Ausgeblendet")], ["add", t("Hinzufügen")]] as const).map(([id, label]) =>
+  const sections = [["installed", t("Installiert")], ["available", t("Verfügbar")], ["hidden", t("Ausgeblendet")], ["add", t("Hinzufügen")]] as const;
+  return <Dialog wide className="r2-games" title={t("Spielebibliothek")} subtitle={games ? t("{n} Spiele", { n: games.length }) : t("Wird gelesen …")} icon={<Gamepad2 size={22} />} onClose={onClose}>
+    <div className="settings-strip even-row" role="tablist" aria-label={t("Bereiche")} style={evenRow(sections.map(([, label]) => label))}>
+      {sections.map(([id, label]) =>
         <button key={id} role="tab" aria-selected={view === id} className={view === id ? "active" : ""} onClick={() => setView(id)}>{label}</button>)}
     </div>
     {(view === "installed" || view === "available") && <label className="field library-search"><span className="sr-only">{t("Spiele durchsuchen")}</span>
       <input type="search" value={query} placeholder={t("Spiel suchen …")} onChange={(e) => setQuery(e.target.value)} /></label>}
     {view === "installed" && <>
       <div className="library-tools">
-        <ChoiceChips label={t("Zeigen")} value={filter} options={[["all", t("Alle")], ["favorites", t("Favoriten")], ["recent", t("Gespielt")], ...sources.map((s) => [s, s] as const)]} onChange={setFilter} />
-        <ChoiceChips label={t("Sortieren")} value={sort} columns={3} options={[["recent", t("Zuletzt gespielt")], ["name", t("Name")], ["source", t("Launcher")]] as const} onChange={setSort} />
+        <label><span>{t("Zeigen")}</span><select value={filter} onChange={(e) => setFilter(e.target.value)}>
+          <option value="all">{t("Alle")}</option><option value="favorites">{t("Favoriten")}</option><option value="recent">{t("Gespielt")}</option>
+          {sources.map((s) => <option key={s} value={s}>{s}</option>)}
+        </select></label>
+        <label><span>{t("Sortieren")}</span><select value={sort} onChange={(e) => setSort(e.target.value as GameSort)}>
+          <option value="recent">{t("Zuletzt gespielt")}</option><option value="name">{t("Name")}</option><option value="source">{t("Launcher")}</option>
+        </select></label>
         <Toggle label={t("Nach Launcher gruppieren")} checked={grouped} onChange={setGrouped} />
       </div>
       {!games ? <p className="muted"><LoaderCircle className="spin" size={15} /> {t("Spiele werden gesucht …")}</p>
@@ -134,7 +141,7 @@ export function GamesLibraryDialog({ onClose }: { onClose: () => void }) {
         <button className="primary-button" disabled={!picked.length} onClick={() => { addManual(suggestions.filter((s) => picked.includes(s.path))); toast(t("{n} Spiele hinzugefügt.", { n: picked.length })); setSuggestions(null); setStamp((n) => n + 1); }}><Plus size={16} />{t("Ausgewählte hinzufügen")}</button>
       </>)}
       {!!settings.manual?.length && <><h3>{t("Von Hand hinzugefügt")}</h3>
-        <div className="library-list">{settings.manual.map((m) => <div key={m.id} className="library-row"><span className="library-start static"><Gamepad2 size={22} /><span><strong>{m.title}</strong><small>{m.path.split(/[\\/]/).slice(-2).join("\\")}</small></span></span>
+        <div className="library-list">{settings.manual.map((m) => <div key={m.id} className="library-row"><span className="library-start static"><Gamepad2 size={22} /><span><strong>{m.title}</strong><small title={m.path}>{m.path.split(/[\\/]/).slice(-2).join("\\")}</small></span></span>
           <button className="icon-button small" aria-label={t("{title} entfernen", { title: m.title })} onClick={() => change((g) => { g.manual = (g.manual ?? []).filter((x) => x.id !== m.id); })}><Trash2 size={16} /></button></div>)}</div></>}
     </div>}
     {editing && <Dialog title={t("Spiel anpassen")} subtitle={editing.source} icon={<Pencil size={22} />} onClose={() => setEditing(null)}>

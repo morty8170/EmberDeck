@@ -1,0 +1,14 @@
+/* Text in cards. Two scales, never mixed up:
+   --font-scale  the person's font size times the automatic growth with the window (shell/theme.ts). For text with a
+                 fixed base size: max(12px, calc(14px * var(--font-scale))).
+   --card-text   only the person's font size, as far as the card has room. For text sized by its card (cqw, cqh), which
+                 grows with the window by itself: max(12px, calc(clamp(13px, 4cqw, 18px) * var(--card-text))).
+   Every size keeps a floor: 12 px for notes and states, 13 px for names and titles. cardText.test.ts checks both. */
+:root[data-ultra] .app {--card-text:var(--text-user,1)}
+/* Room for larger letters: a small card gives them what it has instead of cutting words or values. */
+@container deck-widget (width < 260px) or (height < 180px) {
+  :root[data-ultra] .app .widget > * {--card-text:min(var(--text-user,1),1.2)}
+}
+@container deck-widget (width < 190px) or (height < 130px) {
+  :root[data-ultra] .app .widget > * {--card-text:min(var(--text-user,1),1.08)}
+}

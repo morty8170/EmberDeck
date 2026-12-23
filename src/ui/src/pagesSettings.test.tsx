@@ -8,7 +8,8 @@ vi.mock("./DeckContext", async (original) => ({ ...(await original<object>()), .
 import { fakeDeck } from "./test/fakeDeck";
 import { allByRole, blur, cleanup, click, focus, getByRole, key, render, type } from "./test/dom";
 import { SettingsDialog } from "./dialogs/SettingsDialog";
-import { defaultProfile, uid } from "./profile";
+import { defaultProfile, uid, validateProfile } from "./profile";
+import { everyPageFine } from "./finePages";
 import type { Mode } from "./types";
 
 function profile() {
@@ -87,6 +88,19 @@ describe("restoring the default layouts", () => {
     expect(create?.[1]).toEqual({ name: expect.stringMatching(/^Vor dem Zurücksetzen /), profile: before, auto: true });
     expect(standardNames()).toEqual(["Dashboard"]);
     expect(fakeDeck.actions.toast).toHaveBeenCalledWith(expect.stringMatching(/^Zurückgesetzt\..*Seiten & Profile/));
+  });
+
+  it.each([[24, [true]], [12, [undefined]]] as const)("puts the default pages into the raster chosen (%i columns)", async (columns, fine) => {
+    const chosen = profile();
+    if (columns === 24) everyPageFine(chosen);
+    fakeDeck.reset({ profile: chosen });
+    fakeDeck.actions.run.mockImplementation(async (method: string) => method === "profiles.create" ? { active: "main", items: [] } : undefined);
+    await open();
+    await click(getByRole("button", "Standardlayouts wiederherstellen"));
+    await click(getByRole("button", "Layouts zurücksetzen"));
+    expect(standardNames()).toEqual(["Dashboard"]);
+    expect([fakeDeck.profile.settings.columns, fakeDeck.profile.layouts.standard.map((page) => page.fine)]).toEqual([columns, fine]);
+    expect(() => validateProfile(structuredClone(fakeDeck.profile))).not.toThrow();
   });
 
   it("replaces nothing when the copy could not be made", async () => {

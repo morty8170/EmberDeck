@@ -1,10 +1,10 @@
 // Widget builder: the rendered widget and its editor (no code; blocks, data, actions and rules by tapping).
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ArrowDown, ArrowUp, Copy, Download, ImagePlus, Plus, Save, Trash2, Upload, X } from "lucide-react";
 import { useDeckActions, useInbox, useProfile, useSnapshot, useSnapshotOf } from "./DeckContext";
 import type { Snapshot } from "./types";
 import { ChoiceChips, ConfirmActions, Dialog } from "./dialogs";
-import { RateGraph } from "./extraWidgets";
+import { controlState, RateGraph } from "./extraWidgets";
 import { hotkeyActions, type HotkeyAction } from "./hotkeys";
 import { powerActionIds, powerTitles } from "./power";
 import { uid } from "./profile";
@@ -13,13 +13,17 @@ import { useDemand } from "./featureHooks";
 import { useHaCatalog } from "./haInterest";
 import { demandsOf } from "./custom";
 import { actionLabel, applyRules, blockLabels, blockTypes, formatReading, isOnOffSource, markImportedCustom, readSource, usesPing, validCustom,
-  type Action, type Block, type BlockType, type Context, type CustomWidget, type DataSource, type Rule } from "./custom";
+  type Action, type Block, type BlockType, type Context, type CustomWidget, type DataSource, type Reading, type Rule } from "./custom";
 import { labels, msg, t } from "./i18n";
+import { lazyPart } from "./lazyPart";
+import { num, unitText, withUnit } from "./numberFormat";
 import { useApplyAudioProfile } from "./AudioProfilesPanel";
 import { checkWidgetImport, linksToShorten, shareableTemplate, type WidgetImport } from "./widgetShare";
 import { WidgetImportPreview } from "./WidgetImportPreview";
 import { hostRole } from "./transport";
-import { useDeviceBlocks } from "./widgets/DeviceBlocks";
+import { Empty } from "./widgets/Basics";
+import { panelPlan, type Face, type Part } from "./widgets/customPanel";
+import { px, usePanelRoom } from "./widgets/panelRoom";
 
 export const deckActionEvent = "emberdeck:action";
 
@@ -85,54 +89,62 @@ export function usePress(onTap: (() => void) | undefined, onLong: (() => void) |
   };
 }
 
-function Ring({ fraction, children }: { fraction: number; children: ReactNode }) {
-  const r = 42, c = 2 * Math.PI * r;
-  return <div className="cw-ring"><svg viewBox="0 0 100 100" aria-hidden="true">
-    <circle cx="50" cy="50" r={r} className="cw-ring-track" />
-    <circle cx="50" cy="50" r={r} className="cw-ring-fill" strokeDasharray={`${c * Math.max(0, Math.min(1, fraction))} ${c}`} transform="rotate(-90 50 50)" />
-  </svg><div className="cw-ring-text">{children}</div></div>;
+/** A block with what it shows now. `part`: the same for the arrangement, a number at its widest. */
+interface Shown { block: Block; reading: Reading; text: string; color?: string; part: Part }
+/** Null when a rule hides the block. */
+function showBlock(block: Block, ctx: Context): Shown | null {
+  const reading = readSource(block.source, ctx), { color, hide } = applyRules(block.rules, reading);
+  if (hide) return null;
+  const { type, size, label } = block, value = formatReading(block, reading), unit = reading.value != null && !reading.textual ? block.unit : undefined;
+  if (type === "button" || type === "toggle") {
+    const name = label || (type === "button" ? t("Knopf") : t("Schalter"));
+    return { block, reading, color, text: name, part: { type, size, text: name, ...(type === "button" && block.source ? { note: value } : {}) } };
+  }
+  const text = type === "text" ? (block.text ?? "{wert}").replaceAll("{wert}", value) : value;
+  // Room for the digits a number will soon have: "9" for "100", "7.4" for "12.3". A time never gets longer.
+  const number = type !== "text" && (text === "—" || /^[-+−]?\d[\d.,:]*(\s[ap]\.?\s?m\.?)?$/i.test(text));
+  const digits = text === "—" ? "888" : (reading.value == null ? "" : "8".repeat(Math.max(0, (block.decimals ? 2 : 3) - String(Math.trunc(Math.abs(reading.value))).length))) + text.replace(/\d/g, "8");
+  return { block, reading, color, text, part: { type, size, label, unit, ...(number ? { text: digits } : { text, words: true }) } };
 }
 
-/** Runs a block's action; `block` and `long` (its hold action) let a phone or tablet send ids instead of the action. */
-type BlockRunner = (action: Action | undefined, block: Block, long: boolean) => void;
-
-function BlockView({ block, ctx, history, execute }: { block: Block; ctx: Context; history: number[]; execute: BlockRunner }) {
-  const reading = readSource(block.source, ctx);
-  const { color, hide } = applyRules(block.rules, reading);
-  const press = usePress(block.action ? () => execute(block.action, block, false) : undefined, block.longAction ? () => execute(block.longAction, block, true) : undefined);
-  if (hide) return null;
-  const style = { "--block-color": color ?? block.color ?? "var(--accent)" } as CSSProperties;
-  const shown = formatReading(block, reading);
-  const unit = reading.value != null && !reading.textual && block.unit ? <small>{block.unit}</small> : null;
-  const fraction = reading.value == null ? 0 : (reading.value - (block.min ?? 0)) / ((block.max ?? 100) - (block.min ?? 0) || 1);
-  const cls = `cw-block cw-${block.type} cw-size-${block.size ?? "m"}`;
+function BlockView({ shown: { block, reading, color, text, part }, face, span, history, execute }: { shown: Shown; face: Face; span?: number; history: number[]; execute: (action: Action | undefined) => void }) {
+  const press = usePress(block.action ? () => execute(block.action) : undefined, block.longAction ? () => execute(block.longAction) : undefined);
+  const whole = [block.label, withUnit(text, part.unit)].filter(Boolean).join(": ");
+  const props = { className: `cw-block cw-${block.type} cw-size-${block.size ?? "m"}`, "data-look": face.look, "data-cut": !face.whole || undefined, title: face.whole && !face.bare ? undefined : whole,
+    style: { "--block-color": color ?? block.color ?? "var(--accent)", "--label": px(face.label), "--font": px(face.font), "--lines": face.lines, "--mark": px(face.mark), ...(span ? { gridColumn: `span ${span}` } : {}) } as CSSProperties };
+  const fraction = Math.max(0, Math.min(1, reading.value == null ? 0 : (reading.value - (block.min ?? 0)) / ((block.max ?? 100) - (block.min ?? 0) || 1)));
   const label = block.label && <span className="cw-label">{block.label}</span>;
+  const number = <strong className="cw-number" data-words={part.words}>{text}{part.unit && !face.bare && <small data-sign={part.unit === "%" || undefined}>{unitText(part.unit)}</small>}</strong>;
   switch (block.type) {
-    case "text": return <div className={cls} style={style}>{label}<span className="cw-text-value">{(block.text ?? "{wert}").replaceAll("{wert}", shown)}</span></div>;
+    case "text": return <div {...props}>{label}<span className="cw-text-value">{text}</span></div>;
     case "value": {
       // A value with an action is operable like a button (keyboard, screen reader) but keeps the value's look:
       // Enter or Space runs the tap action, or the long-press action when only that one is set.
       const action = block.action ?? block.longAction;
-      if (!action) return <div className={cls} style={style}>{label}<strong className="cw-number">{shown}{unit}</strong></div>;
-      return <div className={cls} style={style} role="button" tabIndex={0} aria-label={[block.label, shown].filter(Boolean).join(": ")} {...press}
-        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); execute(action, block, !block.action); } }}>
-        {label}<strong className="cw-number">{shown}{unit}</strong></div>;
+      if (!action) return <div {...props}>{label}{number}</div>;
+      return <div {...props} role="button" tabIndex={0} aria-label={[block.label, text].filter(Boolean).join(": ")} {...press}
+        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); execute(action); } }}>{label}{number}</div>;
     }
-    case "ring": return <div className={cls} style={style}>{label}<Ring fraction={fraction}><strong>{shown}</strong>{unit}</Ring></div>;
-    case "bar": return <div className={cls} style={style}><div className="cw-bar-head">{label}<strong>{shown}{unit}</strong></div>
-      <div className="cw-bar"><span style={{ width: `${Math.max(0, Math.min(1, fraction)) * 100}%` }} /></div></div>;
-    case "graph": return <div className={cls} style={style}>{history.length > 1 && <RateGraph values={history} />}{label}<strong className="cw-number">{shown}{unit}</strong></div>;
-    case "image": return <div className={cls} style={style}>{block.image ? <img src={block.image} alt={block.label ?? ""} draggable={false} /> : <span className="muted">{t("Kein Bild")}</span>}</div>;
-    case "button": return <button className={cls} style={style} {...press}><span className="cw-button-label">{block.label || t("Knopf")}</span>
-      {block.source && <small>{shown}</small>}</button>;
+    case "ring": {
+      const r = 42, round = 2 * Math.PI * r, ring = face.mark > 0 && <svg viewBox="0 0 100 100" aria-hidden="true">
+        <circle cx="50" cy="50" r={r} className="cw-ring-track" />
+        <circle cx="50" cy="50" r={r} className="cw-ring-fill" strokeDasharray={`${round * fraction} ${round}`} transform="rotate(-90 50 50)" /></svg>;
+      return <div {...props}>{label}{ring && face.look !== "sign" ? <div className="cw-dial">{ring}{number}</div> : <>{ring}{number}</>}</div>;
+    }
+    case "bar": return <div {...props}><div className="cw-head">{label}{number}</div><div className="cw-track"><span style={{ width: `${fraction * 100}%` }} /></div></div>;
+    case "graph": return <div {...props}>{face.mark > 0 && history.length > 1 && <RateGraph values={history} />}{label}{number}</div>;
+    case "image": return <div {...props}>{block.image ? <img src={block.image} alt={block.label ?? ""} draggable={false} /> : <span className="muted">{t("Kein Bild")}</span>}</div>;
+    case "button": return <button {...props} {...press}><span className="cw-button-label">{text}</span>{part.note && !face.bare && <small>{part.note}</small>}</button>;
     case "toggle": { const on = reading.value === 1 || reading.text === "on";
-      return <button className={`${cls} ${on ? "on" : ""}`} style={style} role="switch" aria-checked={on} {...press}>
-        <span className="cw-switch" aria-hidden="true"><span /></span><span className="cw-button-label">{block.label || t("Schalter")}</span></button>; }
+      return <button {...props} className={`${props.className} ${on ? "on" : ""}`} role="switch" aria-checked={on} {...press}>
+        {face.mark > 0 && <span className="cw-switch" aria-hidden="true"><span /></span>}<span className="cw-button-label">{text}</span></button>; }
   }
 }
 
 const everything = (snapshot: Snapshot) => snapshot;
-export function CustomWidgetView({ custom }: { custom: CustomWidget }) {
+/** What the blocks of a built widget read, kept fresh by the host while it shows, and the last 40 values of its graphs
+ * (by block id). */
+export function useBlockData(custom: CustomWidget): { ctx: Context; history: Record<string, number[]> } {
   const profile = useProfile();
   const { notifications, requests } = useInbox();
   // Blocks may read any part of the live data, and a graph takes one value per host update: all of it, on purpose.
@@ -157,15 +169,27 @@ export function CustomWidgetView({ custom }: { custom: CustomWidget }) {
       if (v != null) history.current[b.id] = [...(history.current[b.id] ?? []), v].slice(-40);
     }
   }, [snapshot.time]); // eslint-disable-line react-hooks/exhaustive-deps
-  // On the PC the blocks run their actions here; a phone or tablet (and the preview, which sends nothing) only knows what
-  // each action is and sends ids (widgets/DeviceBlocks.tsx, lane L8b).
-  const panel = useActionRunner();
-  const device = useDeviceBlocks();
-  const { execute, dialog } = hostRole() === "panel" ? panel : device;
-  return <div className={`cw cw-layout-${custom.layout}`} style={{ "--cw-columns": custom.columns ?? 2 } as CSSProperties}>
-    {custom.blocks.map((b) => <BlockView key={b.id} block={b} ctx={ctx} history={history.current[b.id] ?? []} execute={execute} />)}
+  return { ctx, history: history.current };
+}
+/** A built widget on the PC and in the builder; a phone or tablet draws it for its own card (widgets/CustomDevice.tsx). */
+export function CustomWidgetView({ custom }: { custom: CustomWidget }) {
+  const root = useRef<HTMLDivElement>(null), room = usePanelRoom(root);
+  const { ctx, history } = useBlockData(custom);
+  const { execute, dialog } = useActionRunner();
+  const blocks = custom.blocks.flatMap((block) => showBlock(block, ctx) ?? []), plan = panelPlan(blocks.map((shown) => shown.part), custom, room);
+  return <div ref={root} className={`cw cw-layout-${plan.tracks ? "grid" : custom.layout}`} data-alone={blocks.length === 1 || undefined} style={{ "--cw-columns": plan.tracks ?? 1, "--gap": px(plan.gap), "--pad-x": px(plan.pad[0]), "--pad-y": px(plan.pad[1]) } as CSSProperties}>
+    {blocks.map((shown, i) => <BlockView key={shown.block.id} shown={shown} face={plan.faces[i]} span={plan.spans[i]} history={history[shown.block.id] ?? []} execute={execute} />)}
     {dialog}
   </div>;
+}
+
+/** On a phone or tablet: arranged and sized for its card. */
+const CustomDevice = lazyPart(() => import("./widgets/CustomDevice").then((m) => m.CustomDevice));
+
+/** The widget as it stands on a page: the PC's own view, or the one made for a device's card. */
+export function CustomCard({ custom, title }: { custom?: CustomWidget; title?: string }) {
+  if (hostRole() !== "panel") return <CustomDevice custom={custom} title={title} />;
+  return custom ? <CustomWidgetView custom={custom} /> : <Empty title={t("Noch leer")} detail={t("Im Bearbeiten-Modus über „Konfigurieren“ an der Karte zusammenstellen.")} />;
 }
 
 /* ===================================== Editor ===================================== */
@@ -177,7 +201,7 @@ export const sourceFields: Record<string, [string, string][]> = {
   discord: [["channel", msg("Sprachkanal")], ["members", msg("Teilnehmer")], ["speaking", msg("Wer spricht")], ["muted", msg("Mikro stumm")]],
   audio: [["volume", msg("Lautstärke %")], ["micMuted", msg("Mikro stumm (1/0)")]],
   game: [["title", msg("Laufendes Spiel")], ["fps", msg("FPS")], ["low1", msg("1 %-Low")]],
-  deck: [["unread", msg("Ungelesene Mitteilungen")], ["pending", msg("Offene Freigaben")], ["dnd", msg("Nicht stören (1/0)")]],
+  deck: [["unread", msg("Ungelesene Meldungen")], ["pending", msg("Offene Freigaben")], ["dnd", msg("Nicht stören (1/0)")]],
   system: [["storageUsed", msg("Laufwerk C: belegt %")], ["storageFree", msg("Laufwerk C: frei GB")], ["battery", msg("Niedrigster Akku %")], ["powerPlan", msg("Energiesparplan")], ["sleepLeft", msg("Sleep-Timer Minuten")]],
 };
 function defaultSource(kind: string): DataSource {
@@ -200,18 +224,18 @@ function SourcePicker({ value, onChange, allowFormula = true }: { value?: DataSo
     {value?.kind === "sensor" && <>
       <input placeholder={t("Sensor suchen …")} value={search} onChange={(e) => setSearch(e.target.value)} aria-label={t("Sensor suchen")} />
       <select aria-label={t("Sensor")} value={value.id} onChange={(e) => onChange({ kind: "sensor", id: e.target.value })}>
-        {snapshot.sensors.filter((s) => `${s.group} ${s.name}`.toLowerCase().includes(search.toLowerCase()) || s.id === value.id).slice(0, 300)
-          .map((s) => <option key={s.id} value={s.id}>{s.group} · {t(s.name)}{s.value != null ? ` (${Math.round(s.value * 10) / 10} ${s.unit})` : ""}</option>)}
+        {snapshot.sensors.filter((s) => `${t(s.group)} ${t(s.name)}`.toLowerCase().includes(search.toLowerCase()) || s.id === value.id).slice(0, 300)
+          .map((s) => <option key={s.id} value={s.id}>{t(s.group)} · {t(s.name)}{s.value != null ? ` (${withUnit(num(s.value, 1), s.unit)})` : ""}</option>)}
       </select></>}
     {value?.kind === "ha" && <select aria-label={t("Home-Assistant-Entität")} value={value.entity} onChange={(e) => onChange({ kind: "ha", entity: e.target.value })}>
       <option value="">{t("Entität wählen")}</option>
-      {haControls.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.state})</option>)}
+      {haControls.map((c) => <option key={c.id} value={c.id}>{c.name} ({controlState(c)})</option>)}
     </select>}
     {value && "field" in value && <select aria-label={t("Wert")} value={value.field} onChange={(e) => onChange({ ...value, field: e.target.value } as DataSource)}>
       {sourceFields[value.kind].map(([f, label]) => <option key={f} value={f}>{t(label)}</option>)}
     </select>}
     {value?.kind === "formula" && <div className="cw-formula">
-      <input aria-label={t("Formel")} value={value.expr} maxLength={200} placeholder="z. B. (a + b) / 2" onChange={(e) => onChange({ ...value, expr: e.target.value })} />
+      <input aria-label={t("Formel")} value={value.expr} maxLength={200} placeholder={t("z. B. (a + b) / 2")} onChange={(e) => onChange({ ...value, expr: e.target.value })} />
       {Object.entries(value.vars).map(([name, src]) => <div key={name} className="cw-var"><strong>{name}</strong>
         <SourcePicker value={src} allowFormula={false} onChange={(s) => { const vars = { ...value.vars }; if (s) vars[name] = s; else delete vars[name]; onChange({ ...value, vars }); }} /></div>)}
       {Object.keys(value.vars).length < 3 && <button className="secondary-button" onClick={() => {

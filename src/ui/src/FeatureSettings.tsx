@@ -2,7 +2,7 @@
 // applied with "Übernehmen" like every other widget setting.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Check, LoaderCircle, Plus, Search, Trash2, X } from "lucide-react";
-import { useDeckActions, useSnapshotOf } from "./DeckContext";
+import { useDeckActions, useProfile, useSnapshotOf } from "./DeckContext";
 import { ChoiceChips, Stepper, Toggle } from "./dialogs";
 import { ClockSettings } from "./clock/ClockSettings";
 import { PhotoPicker } from "./PhotoFrame";
@@ -11,7 +11,9 @@ import { IntegrationStatusLine } from "./Integrations";
 import type { Widget } from "./types";
 import { feedAddress, githubParts, limits, newId, repoFromInput, storageDetails, validFeedUrl, validRepo, type GithubPart, type MarketSymbol, type NewsFeed, type StorageDetail } from "./featureConfig";
 import { useDemand } from "./featureHooks";
+import { evenRow } from "./evenRow";
 import { labels, locale, msg, t } from "./i18n";
+import { percentChange } from "./numberFormat";
 import { appRepository } from "./appRepository";
 
 type Config = Widget["config"];
@@ -24,7 +26,7 @@ export const defaultGithubParts: GithubPart[] = ["stars", "downloads", "release"
 function MultiChips<T extends string>({ label, value, options, onChange }: { label: string; value: T[]; options: readonly (readonly [T, string])[]; onChange: (value: T[]) => void }) {
   return <div className="field">
     <span className="field-label">{label}</span>
-    <div className="choice-chips multi" role="group" aria-label={label}>
+    <div className="choice-chips multi even-row" role="group" aria-label={label} style={evenRow(options.map(([, text]) => text))}>
       {options.map(([option, text]) => {
         const on = value.includes(option);
         return <button key={option} aria-pressed={on} className={on ? "active" : ""} onClick={() => onChange(on ? value.filter((v) => v !== option) : [...value, option])}>{on && <Check size={14} />}{text}</button>;
@@ -60,16 +62,17 @@ function StorageSettings({ draft, setDraft }: Props) {
   useDemand("storage");
   const drives = snapshot.storage?.drives.filter((d) => d.ready) ?? [];
   const chosen = draft.storageDrives ?? [];
+  const driveName = (d: (typeof drives)[number]) => `${d.letter} ${d.label || d.model || ""}`;
   return <>
     <div className="field">
       <span className="field-label">{t("Laufwerke")}</span>
       {!drives.length ? <p className="muted"><LoaderCircle className="spin" size={15} /> {t("Laufwerke werden gelesen …")}</p>
-        : <div className="choice-chips multi">{drives.map((d) => {
+        : <div className="choice-chips multi even-row" style={evenRow(drives.map(driveName))}>{drives.map((d) => {
           const on = chosen.includes(d.letter);
           return <button key={d.letter} aria-pressed={on} className={on ? "active" : ""} onClick={() => {
             const next = on ? chosen.filter((x) => x !== d.letter) : [...chosen, d.letter];
             setDraft({ ...draft, storageDrives: next.length ? next : undefined });
-          }}>{on && <Check size={14} />}{d.letter} {d.label || d.model || ""}</button>;
+          }}>{on && <Check size={14} />}{driveName(d)}</button>;
         })}</div>}
       <small className="muted">{t("Ohne Auswahl erscheinen alle Laufwerke.")}</small>
     </div>
@@ -77,7 +80,7 @@ function StorageSettings({ draft, setDraft }: Props) {
       onChange={(storageDetails) => setDraft({ ...draft, storageDetails })} />
     <Stepper label={t("Warnen ab Belegung")} unit="%" value={draft.storageWarn} min={50} max={99} step={1} offLabel={t("Aus")} start={90}
       onChange={(storageWarn) => setDraft({ ...draft, storageWarn })} />
-    <small className="muted">{t("Mit Warnschwelle kommt eine Mitteilung, sobald ein Laufwerk sie überschreitet (höchstens zweimal am Tag).")}</small>
+    <small className="muted">{t("Mit Warnschwelle kommt eine Meldung, sobald ein Laufwerk sie überschreitet (höchstens zweimal am Tag).")}</small>
   </>;
 }
 function BatterySettings({ draft, setDraft }: Props) {
@@ -85,12 +88,14 @@ function BatterySettings({ draft, setDraft }: Props) {
   useDemand("batteries");
   const devices = snapshot.batteries?.devices ?? [];
   const chosen = draft.batteryDevices ?? [];
+  const { update } = useDeckActions();
+  const receivers = useProfile().settings.batteryReceivers !== false;
   return <>
     <div className="field">
       <span className="field-label">{t("Geräte")}</span>
       {!snapshot.batteries ? <p className="muted"><LoaderCircle className="spin" size={15} /> {t("Akkus werden gesucht …")}</p>
         : !devices.length ? <p className="muted">{t("Gerade ist kein Gerät mit lesbarem Akku verbunden.")}</p>
-        : <div className="choice-chips multi">{devices.map((d) => {
+        : <div className="choice-chips multi even-row" style={evenRow(devices.map((d) => t(d.name)))}>{devices.map((d) => {
           const on = chosen.includes(d.id);
           return <button key={d.id} aria-pressed={on} className={on ? "active" : ""} onClick={() => {
             const next = on ? chosen.filter((x) => x !== d.id) : [...chosen, d.id];
@@ -100,8 +105,12 @@ function BatterySettings({ draft, setDraft }: Props) {
       <small className="muted">{t("Ohne Auswahl erscheinen alle gefundenen Geräte.")}</small>
     </div>
     <Stepper label={t("Warnschwelle")} unit="%" value={draft.batteryWarn ?? 20} min={5} max={60} step={5} onChange={(batteryWarn) => setDraft({ ...draft, batteryWarn: batteryWarn === 20 ? undefined : batteryWarn })} />
-    <Toggle label={t("Mitteilung bei niedrigem Akku")} detail={t("EmberDeck prüft dafür alle 5 Minuten, auch wenn das Widget nicht zu sehen ist.")}
+    <Toggle label={t("Meldung bei niedrigem Akku")} detail={t("EmberDeck prüft dafür alle 5 Minuten (Funkempfänger alle 30), auch wenn das Widget nicht zu sehen ist.")}
       checked={draft.batteryNotify ?? false} onChange={(batteryNotify) => setDraft({ ...draft, batteryNotify: batteryNotify || undefined })} />
+    {/* One switch for the PC, not for this card: the host asks each receiver once for all cards. */}
+    <Toggle label={t("Akkustand von Funkempfängern abfragen")}
+      detail={t("Selten, und nur wenn Windows den Wert nicht kennt: Logitech, Razer, Flydigi, einige Funktastaturen. Gilt für alle Akku-Karten.")}
+      checked={receivers} onChange={(on) => update((p) => { if (on) delete p.settings.batteryReceivers; else p.settings.batteryReceivers = false; })} />
   </>;
 }
 function PowerPlanSettings({ draft, setDraft }: Props) {
@@ -112,7 +121,7 @@ function PowerPlanSettings({ draft, setDraft }: Props) {
   return <div className="field">
     <span className="field-label">{t("Pläne als Schnellwahl")}</span>
     {!plans.length ? <p className="muted"><LoaderCircle className="spin" size={15} /> {t("Energiepläne werden gelesen …")}</p>
-      : <div className="choice-chips multi">{plans.map((p) => {
+      : <div className="choice-chips multi even-row" style={evenRow(plans.map((p) => p.name))}>{plans.map((p) => {
         const on = chosen.includes(p.id);
         return <button key={p.id} aria-pressed={on} className={on ? "active" : ""} onClick={() => {
           const next = on ? chosen.filter((x) => x !== p.id) : [...chosen, p.id];
@@ -182,7 +191,7 @@ function PreviewValue({ quote, loading }: { quote?: PreviewQuote; loading?: bool
   const price = previewPrice(quote);
   if (!price) return loading ? <LoaderCircle className="spin market-preview-wait" size={16} aria-label={t("Kurs wird geladen …")} /> : null;
   const change = quote?.changePercent;
-  return <span className="market-preview"><strong>{price}</strong>{change != null && <small className={change >= 0 ? "up" : "down"}>{change >= 0 ? "+" : ""}{change.toLocaleString(locale(), { maximumFractionDigits: 2 })} %</small>}</span>;
+  return <span className="market-preview"><strong>{price}</strong>{change != null && <small className={change >= 0 ? "up" : "down"}>{percentChange(change)}</small>}</span>;
 }
 /** Current prices for a few symbols, for previews (no history requests). */
 function usePreviewQuotes(items: { kind: MarketSymbol["kind"]; symbol: string }[], currency: string) {
@@ -297,7 +306,7 @@ export function RepoEditor({ repos, onChange }: { repos: string[]; onChange: (re
       <button className="icon-button" aria-label={t("{name} entfernen", { name: r })} onClick={() => onChange(repos.filter((x) => x !== r))}><X size={18} /></button>
     </div>)}</div> : <p className="muted">{t("Noch kein Repository. Öffentliche Repositories gehen ohne Anmeldung.")}</p>}
     {repos.length < limits.repos && <form className="feed-add" onSubmit={(e) => { e.preventDefault(); void add(); }}>
-      <input value={value} placeholder={t("besitzer/name oder GitHub-Link")} aria-label={t("Repository")} onChange={(e) => { setValue(e.target.value); setError(""); }} />
+      <input value={value} placeholder={t("besitzer/name oder Link")} aria-label={t("Repository")} onChange={(e) => { setValue(e.target.value); setError(""); }} />
       <button className="primary-button" type="submit" disabled={busy || !value.trim()}>{busy ? <LoaderCircle className="spin" size={16} /> : <Plus size={16} />}{t("Hinzufügen")}</button>
     </form>}
     {error && <p className="info-box warn">{error}</p>}

@@ -1,21 +1,23 @@
 // Music: the live frequency bars, the media page (song in the foreground) and the audio island at the
 // top of the other views (tap to open a compact player, like a Dynamic Island).
 // Everything shows only real Windows media data; the bars come from the host's loopback analysis.
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useContext, useEffect, useRef, useState, type CSSProperties } from "react";
 import { ChevronRight, Headphones, ListMusic, LoaderCircle, Music2, Pause, Play, Repeat, Shuffle, SkipBack, SkipForward } from "lucide-react";
 import { SleepTimerButton } from "./SleepTimer";
-import { SpotifyConnectHint, SpotifyHeart, SpotifyLibrary, useSpotifyConnected } from "./Spotify";
+import { isSpotifySource, SpotifyConnectHint, SpotifyHeart, SpotifyLibrary, useSpotifyConnected } from "./Spotify";
 import { call, nativeAvailable, onLinkReady, subscribe } from "./bridge";
 import { hostRole } from "./transport";
 import { barLevels, curveBox, spectrumPath, type VisualizerStyle } from "./bars";
 import { useDeckActions, useProfile, useSnapshot, useSnapshotOf } from "./DeckContext";
 import { GlassSurface } from "./GlassSurface";
+import { interfaceDesign } from "./design/interfaceDesign";
 import { AudioDevices } from "./widgets";
 import { useImageColor } from "./Wallpaper";
 import { MediaSources } from "./MediaSources";
 import type { Media } from "./types";
 import type { MediaAction } from "./commands";
 import { t } from "./i18n";
+import { StillPreviewContext } from "./widgetContext";
 import { formatClock as clock, PlaybackTimes, usePlaybackPosition } from "./playbackTime";
 
 /* ---------------- live bands, shared by every visualizer ---------------- */
@@ -154,9 +156,10 @@ export function MediaAppIcon({ size = 24 }: { size?: number }) {
   const { run } = useDeckActions();
   const source = useSnapshot((s) => (s.media?.available ? s.media.source : s.mediaLast?.source) ?? "");
   const [icon, setIcon] = useState<string | null>(null);
+  const still = useContext(StillPreviewContext);
   useEffect(() => {
     let live = true;
-    const key = source.toLowerCase();
+    const key = still ? "" : source.toLowerCase();
     if (!key) { setIcon(null); return; }
     void run("media.apps").then((apps) => {
       if (!live) return;
@@ -164,13 +167,15 @@ export function MediaAppIcon({ size = 24 }: { size?: number }) {
       setIcon(app?.icon ?? null);
     });
     return () => { live = false; };
-  }, [source, run]);
+  }, [source, run, still]);
   return icon ? <img className="app-logo" src={icon} alt="" width={size} height={size} draggable={false} /> : <Music2 size={size} />;
 }
 
 export function MediaPage({ onOpen }: { onOpen: (panel: string) => void }) {
   const { run } = useDeckActions();
   const profile = useProfile();
+  const glass = interfaceDesign(profile.settings.interfaceDesign) === "glass";
+  const Strip = glass ? GlassSurface : "div";
   const snapshot = useSnapshotOf("media", "mediaLast");
   const [apps, setApps] = useState<MusicApp[] | null>(null);
   const [resuming, setResuming] = useState(false);
@@ -190,9 +195,9 @@ export function MediaPage({ onOpen }: { onOpen: (panel: string) => void }) {
   const [library, setLibrary] = useState(false);
   const spotify = useSpotifyConnected();
   return <div className={`mode-page media-page np-page ${media?.playing ? "playing" : ""}`} style={tint ? { "--np-tint": tint } as CSSProperties : undefined}>
-    {/* Player card: the cover, large and blurred, slowly drifting behind it. The strips below are separate cards. */}
+    {/* Keep Classic opaque unless the user enabled the album backdrop. */}
     <section className="np-hero" aria-label={t("Wiedergabe")}>
-      <div className="np-backdrop" aria-hidden="true">{cover && <img src={cover} alt="" draggable={false} />}</div>
+      {(glass || profile.settings.dynamicBackground) && cover && <div className="np-backdrop" aria-hidden="true"><img src={cover} alt="" draggable={false} /></div>}
       <div className="np-cover">
         {cover ? <img src={cover} alt="" draggable={false} /> : <Music2 size={88} />}
       </div>
@@ -202,7 +207,7 @@ export function MediaPage({ onOpen }: { onOpen: (panel: string) => void }) {
         <MediaSources media={media} />
         <h2 className="np-title">{title || t("Noch nichts gehört")}</h2>
         <p className="np-artist">{media ? media.artist : last?.artist}{(media?.album || (!media && last?.album)) && <span> · {media ? media.album : last?.album}</span>}</p>
-        {media && /spotify/i.test(media.source ?? "") && <div className="np-spotify-row"><SpotifyHeart title={media.title} /><SpotifyConnectHint source={media.source} /></div>}
+        {media && isSpotifySource(media) && <div className="np-spotify-row"><SpotifyHeart title={media.title} /><SpotifyConnectHint /></div>}
         {media ? <>
           <Timeline media={media} seekable={!!can?.seek} />
           <div className="np-controls">
@@ -222,13 +227,13 @@ export function MediaPage({ onOpen }: { onOpen: (panel: string) => void }) {
       {media?.playing && <Visualizer live={live} style={profile.settings.visualizer ?? "bars"} className="np-spectrum" />}
       <div className="np-corner">
         <SleepTimerButton className="np-sleep" />
-        {(spotify || /spotify/i.test(media?.source ?? last?.appName ?? "")) && <button className="sleep-button np-spotify" aria-label={spotify ? t("Spotify-Bibliothek öffnen") : t("Spotify verbinden")}
+        {(spotify || (media ? isSpotifySource(media) : /spotify/i.test(last?.appName ?? ""))) && <button className="sleep-button np-spotify" aria-label={spotify ? t("Spotify-Bibliothek öffnen") : t("Spotify verbinden")}
           onClick={() => { if (spotify) setLibrary(true); else window.dispatchEvent(new CustomEvent("emberdeck:open-settings", { detail: "integrations" })); }}><ListMusic size={22} /></button>}
       </div>
     </section>
     {library && <SpotifyLibrary onClose={() => setLibrary(false)} />}
     <div className="np-strips">
-      <GlassSurface className="np-strip" role="region" aria-label={t("Musik-Apps")}>
+      <Strip className="np-strip" role="region" aria-label={t("Musik-Apps")}>
         <span className="np-strip-label"><Music2 size={18} />{t("Apps")}</span>
         <div className="np-strip-list">
           {apps === null ? <span className="muted"><LoaderCircle className="spin" size={15} /> {" "}{t("Apps werden gesucht …")}</span>
@@ -238,12 +243,12 @@ export function MediaPage({ onOpen }: { onOpen: (panel: string) => void }) {
               <span><strong>{app.name}</strong><small>{app.running ? t("Läuft") : t("Öffnen")}</small></span>
             </button>)}
         </div>
-      </GlassSurface>
-      {(profile.settings.pages?.mediaOutput ?? true) && <GlassSurface className="np-strip np-output" role="region" aria-label={t("Ausgabe")}>
+      </Strip>
+      {(profile.settings.pages?.mediaOutput ?? true) && <Strip className="np-strip np-output" role="region" aria-label={t("Ausgabe")}>
         <span className="np-strip-label"><Headphones size={18} />{t("Ausgabe")}</span>
         <div className="np-strip-list"><AudioDevices flow="Render" /></div>
         <button className="np-mixer" onClick={() => onOpen("audio")} aria-label={t("Mixer öffnen")}>{t("Mixer")}<ChevronRight size={18} /></button>
-      </GlassSurface>}
+      </Strip>}
     </div>
   </div>;
 }
@@ -253,8 +258,12 @@ export function MediaPage({ onOpen }: { onOpen: (panel: string) => void }) {
  * A small pill at the top centre while something plays or is paused: cover and live bars. A tap opens
  * a compact player (previous, play/pause, next, position); it closes again on a tap outside or after
  * a while without touching it.
+ *
+ * It lies in a row kept free above the cards of a Start page (design/details.css). Without media, and while the page is
+ * edited, an empty slot keeps that row, so the cards never move when music starts, ends or changes its source. App shows
+ * neither where no island can appear (switched off, a page with a media widget, Media, Standby …): no row there.
  */
-export function MediaIsland() {
+export function MediaIsland({ slot = false }: { slot?: boolean }) {
   const raw = useSnapshot((s) => s.media);
   const media = raw?.available ? raw : undefined;
   const [open, setOpen] = useState(false);
@@ -272,7 +281,7 @@ export function MediaIsland() {
     return () => { document.removeEventListener("pointerdown", outside, true); window.clearTimeout(idle.current); };
   }, [open]);
   useEffect(() => { if (!media) setOpen(false); }, [media]);
-  if (!media) return null;
+  if (!media || slot) return <span className="media-island-slot" hidden aria-hidden="true" />;
   const can = media.controls;
   return <div ref={root} className={`media-island ${open ? "open" : ""} ${media.playing ? "playing" : ""}`} onPointerDown={touch}>
     {!open ? <button className="mi-pill" aria-label={t("{title}: Player öffnen", { title: media.title ?? t("Wiedergabe") })} onClick={() => setOpen(true)}>

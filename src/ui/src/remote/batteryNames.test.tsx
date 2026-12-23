@@ -35,8 +35,8 @@ describe("battery device names on a device", () => {
   it("the preview shows the kind instead of the name, as the device gets it", async () => {
     const shown = await rows(previewSnapshot(panel(), ["system"]));
     expect(shown).toEqual([
-      { label: "Headset: 80 %", title: "Headset", detail: "Bluetooth" },
-      { label: "Maus: 15 %", title: "Maus", detail: "Funkempfänger" },
+      { label: "Headset: 80\u202f%", title: "Headset", detail: "Bluetooth" },
+      { label: "Maus: 15\u202f%", title: "Maus", detail: "Funkempfänger" },
     ]);
     expect(document.body.textContent).not.toContain("Muster");
     expect(document.body.textContent).not.toContain("Testmaus");

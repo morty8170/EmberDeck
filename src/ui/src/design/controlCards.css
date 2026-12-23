@@ -1,0 +1,172 @@
+/* Use the space inside each actual button, including direct mobile controls. Keep the text in the
+   accessibility tree even at the icon-only limit. Power actions have a title, live switches a state. */
+:root[data-ultra] .app .widget {
+  .tile-grid.fitted { gap:clamp(5px,1.3cqw,10px); padding:clamp(5px,5cqh,12px) }
+  .tile-grid.fitted .deck-tile { border-radius:clamp(10px,6cqh,18px) }
+  /* Low tiles: a round end would cut the first and last letter of a name that needs the whole width. */
+  @container deck-widget (width < 200px) and (height < 130px) {
+    .tile-grid.fitted {--card-radius:16px}
+  }
+  .deck-tile .deck-tile-text small { font-variant-numeric:tabular-nums }
+  .deck-tile .deck-tile-text strong { overflow-wrap:normal; letter-spacing:-.012em }
+  .deck-tile .deck-tile-text:has(.fit-label) {width:100%; min-width:0}
+  .deck-tile .deck-tile-text:has(.fit-label) .fit-label {padding-inline-end:1px}
+  @container tile (height < 109px) or (width < 146px) {
+    .tile-grid .deck-tile:not(.direct-plan) .deck-tile-inner,
+    button.deck-tile.deck-tile.solo .deck-tile-inner {
+      padding:3px 5px; gap:3px; justify-content:center;
+      & svg {width:clamp(18px,30cqmin,32px);height:auto}
+      /* The name as large as on the shortcuts beside it, as far as it fits the tile. */
+      & strong {font-size:max(12px,min(calc(15px * var(--font-scale)),14.5cqw,24cqh))}
+      & small {font-size:max(12px,min(calc(12.5px * var(--font-scale)),13cqw,18cqh))}
+    }
+    .deck-tile[class*="power-"]:not([data-refused]) .deck-tile-text small {display:none}
+    .tile-grid .deck-tile .deck-tile-level {display:none}
+  }
+  @container tile (114px <= width < 146px) and (height >= 109px) {
+    .tile-grid .deck-tile:not(.direct-plan) .deck-tile-inner strong {font-size:max(12px,min(calc(15px * var(--font-scale)),18.5cqw,24cqh))}
+  }
+  @container tile (width >= 114px) and (height < 109px) {
+    .tile-grid .deck-tile:not(.direct-plan) .deck-tile-inner,
+    button.deck-tile.deck-tile.solo .deck-tile-inner {
+      flex-direction:row;gap:clamp(5px,4cqw,12px);text-align:left;
+      & .deck-tile-text {width:min(72cqw,calc(114px * var(--font-scale)))}
+      & strong {font-size:max(12px,min(calc(min(11.7cqw,19px) * var(--card-text)),13.6cqw,26cqh))}
+      & small {font-size:max(12px,min(calc(12.5px * var(--font-scale)),11cqw,20cqh))}
+      & svg {width:clamp(18px,min(18cqw,37cqh),42px)}
+    }
+  }
+  @container tile (width >= 72px) and (width < 114px) and (height >= 44px) {
+    .deck-tile:not(.direct-plan) .deck-tile-inner .deck-tile-text {position:static;width:auto;height:auto;clip-path:none;white-space:normal}
+    .deck-tile .deck-tile-inner .deck-tile-text strong {font-size:max(12px,calc(clamp(12px,13cqw,14px) * var(--card-text)))}
+  }
+  /* A small tile still says what it is and how it stands: symbol, name and state in three short lines, the lowest without
+     the symbol. */
+  @container tile (72px <= width < 114px) and (40px <= height < 84px) {
+    .widget-body .deck-tile:not(.direct-plan,[class*="power-"]) .deck-tile-inner {
+      gap:1px;padding:1px 3px;
+      & .deck-tile-text {position:static;clip-path:none;width:100%;height:auto;gap:0}
+      & svg {width:16px;height:auto}
+      & :is(strong,small) {display:block;font-size:max(12px,calc(12px * var(--card-text)));line-height:1.14;white-space:nowrap;text-overflow:ellipsis}
+      & :is(strong,small) {letter-spacing:-.03em}
+    }
+    .deck-tile[data-refused] .deck-tile-inner .deck-tile-text small {display:none}
+  }
+  /* High enough for a long name on two lines (Do not disturb). */
+  @container tile (72px <= width < 114px) and (62px <= height < 84px) {
+    .widget-body .deck-tile:not(.direct-plan,[class*="power-"]) .deck-tile-inner strong {display:-webkit-box;-webkit-line-clamp:2;white-space:normal}
+  }
+  /* PC actions: the name also where a tile is hardly wider than the word. */
+  @container tile (52px <= width < 72px) and (height >= 40px) {
+    .tile-grid.power-grid .deck-tile:not(.direct-plan) .deck-tile-inner {
+      padding-inline:0;margin-inline:-1px;width:calc(100% + 2px);
+      & .deck-tile-text {position:static;clip-path:none;width:100%;height:auto}
+      & strong {font-weight:560;letter-spacing:-.06em;line-height:1.2}
+    }
+  }
+  @container tile (72px <= width < 114px) and (40px <= height < 47px) {
+    .widget-body .deck-tile:not(.direct-plan,[class*="power-"]) .deck-tile-inner .deck-tile-icon {display:none}
+  }
+  @container tile (height < 52px) and (width >= 114px) {
+    .deck-tile .deck-tile-inner .deck-tile-text strong {white-space:nowrap;display:block;text-overflow:ellipsis}
+  }
+  /* Hardly wider than its longest name (Do not disturb): the name stands whole beside a small symbol. */
+  @container tile (114px <= width < 130px) and (40px <= height < 52px) {
+    .tile-grid .deck-tile:not(.direct-plan) .deck-tile-inner {
+      gap:4px;padding-inline:4px;
+      & svg {width:16px}
+      & strong {font-size:max(12px,min(calc(12px * var(--card-text)),10.6cqw));letter-spacing:-.03em}
+    }
+  }
+  @container tile (width >= 146px) and (height >= 109px) {
+    /* What a PC action does, in two lines instead of cut off. */
+    .power-grid .deck-tile .deck-tile-text small {white-space:normal}
+    .deck-tile.solo:not(.volume-tile) .deck-tile-inner {
+      padding:6px; gap:clamp(4px,4cqh,24px);
+      & strong {font-size:clamp(14px,min(10cqw,13cqh,calc(38px * var(--font-scale))),52px)}
+      & small {font-size:clamp(13px,min(8cqw,10cqh,calc(26px * var(--font-scale))),34px)}
+    }
+  }
+  .deck-tile.volume-tile .volume-tile-open {min-height:44px}
+  .volume-tile .volume-step {width:44px;min-width:44px;min-height:44px}
+  .volume-tile .volume-slider {height:44px}
+  @container tile (height < 90px) {
+    .volume-tile .volume-tile-open .deck-tile-text {position:static;width:auto;height:auto;clip-path:none}
+    .volume-tile .volume-tile-open .deck-tile-text strong {display:none}
+    .volume-tile .volume-step {display:none}
+  }
+  @container tile (width >= 150px) and (height < 181px) {
+    .volume-tile.solo .volume-tile-open .deck-tile-text strong {font-size:max(13px,calc(clamp(14px,min(9cqw,13cqh),21px) * var(--card-text)))}
+    .volume-tile.solo .volume-tile-open .deck-tile-icon svg {width:clamp(22px,18cqh,32px);height:auto}
+  }
+  .shortcut-grid.quick-shortcuts.fill > :is(.shortcut-all,.shortcut-button):not([data-role=device] *) {
+    min-height:44px;min-width:0;gap:4px;padding:3px;container:shortcut / inline-size;
+  }
+  .shortcut-grid.quick-shortcuts.fill .shortcut-all {
+    border:1px solid var(--u-edge);background:var(--u-well);color:var(--accent);white-space:nowrap;justify-content:center;
+    /* As large and as round as the shortcuts beside it. */
+    align-self:stretch;height:auto;max-height:none;border-radius:clamp(9px,calc(var(--card-radius) - 7px),26px);
+  }
+  :root[data-ultra=classic] .app:not([data-style=flat]) & .shortcut-grid.quick-shortcuts.fill .shortcut-all {border-radius:var(--card-radius)}
+  /* Its words stand under the symbol like the names beside it: next to it they were wider than a narrow tile. */
+  .shortcut-grid.quick-shortcuts.fill:not([data-beside]) > .shortcut-all {flex-direction:column;gap:1px}
+  /* The low line of a flat tile cut the foot of "p" and "j". */
+  .shortcut-grid.quick-shortcuts.fill > button > span {padding-bottom:.1em;margin-bottom:-.1em}
+  @container shortcut (width < 118px) {
+    .shortcut-grid :is(.shortcut-button,.shortcut-all)>span {font-size:max(12px,calc(clamp(12px,15cqw,15px) * var(--card-text)))}
+    .shortcut-grid .shortcut-button>:is(svg,img) {width:clamp(18px,25cqw,26px);height:auto}
+  }
+  .audio-devices-widget {container:endpoints / size}
+  /* The button of a flat card stands beside the row, not in the card's corner (a container cannot query itself). */
+  .audio-devices-widget[data-paged] {position:relative}
+  /* When there is only one output, there is no paging or microphone heading.
+     Only in this case can the device fill the switcher independently of row measurement. */
+  @container endpoints (height >= 110px) {
+    .audio-devices-list:has(> .audio-devices:only-child > button:only-child) {
+      height:100%;
+      .audio-devices,.audio-devices > button {height:100%;min-height:0}
+      .audio-devices > button {justify-content:center;gap:clamp(6px,4cqw,20px)}
+      .audio-devices > button > svg {width:clamp(21px,min(14cqw,34cqh),54px);height:auto}
+      .audio-device-name {font-size:max(13px,calc(clamp(15px,min(6cqw,16cqh),26px) * var(--card-text)))}
+    }
+  }
+  @container endpoints (width < 237px) {
+    .audio-devices-widget[data-compact] .audio-devices > button small {display:none}
+    .audio-devices-widget[data-compact] .audio-device-name {font-size:max(12px,calc(clamp(13px,7cqw,16px) * var(--card-text)))}
+  }
+  @container endpoints (width < 237px) and (height < 84px) {
+    .audio-devices-widget[data-compact] .audio-devices > button {padding-inline:6px}
+    .audio-devices-widget[data-compact] .audio-devices > button > :is(svg,.status-dot) {display:none}
+  }
+  @container endpoints (height < 84px) {
+    /* Beside the one row, at its middle (44 px high, the button 32). */
+    .audio-devices-widget[data-paged] .audio-devices-list {margin-inline-end:82px;min-width:0}
+    .audio-devices-widget .audio-devices-more {white-space:nowrap;position:absolute;inset:6px 0 auto auto;width:76px;padding:0 2px;font-size:max(12px,calc(12px * var(--card-text)))}
+  }
+}
+
+/* Nothing plays: what has no room leaves whole, first the picture, then the explanation, then the offer. The heights hold
+   for the largest text size. */
+:root[data-ultra] .app .widget .media-rest {
+  gap:clamp(4px,2.6cqh,14px);min-height:0;overflow:hidden;
+  & .media-rest-art {width:clamp(48px,24cqh,120px);flex:none}
+  & > strong {font-size:max(13px,calc(clamp(14px,min(4.6cqw,8cqh),20px) * var(--card-text)));line-height:1.25}
+  & > span {font-size:max(12px,calc(clamp(12px,3.4cqw,15px) * var(--card-text)));line-height:1.3;max-width:44ch}
+  & .media-rest-error {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+  & .media-weather-on {margin:0;flex:none;min-width:0;min-height:44px;width:min(100%,calc(330px * var(--card-text)));padding:4px 14px;gap:8px;justify-content:center;
+    font-size:max(13px,calc(clamp(13px,3.6cqw,16px) * var(--card-text)));line-height:1.2;
+    & svg {flex:none}
+    & .fit-label {min-width:0;flex:1 1 0;text-align:center;white-space:nowrap}}
+  @container deck-widget (height < 330px) {
+    & .media-rest-art {display:none}
+  }
+  @container deck-widget (height < 240px) or ((width < 300px) and (height < 330px)) {
+    & > span:not(.media-rest-error) {display:none}
+  }
+  @container deck-widget (height < 150px) {
+    & .media-weather-on {display:none}
+  }
+  @container deck-widget (width < 200px) {
+    & .media-weather-on {padding:4px 6px;& svg {display:none}}
+  }
+}

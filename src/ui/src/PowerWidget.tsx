@@ -9,8 +9,9 @@ import { fitTiles } from "./tiles";
 import type { PowerAction } from "./power";
 import { localize, msg, t } from "./i18n";
 import { hostRole } from "./transport";
-import { lazyPart } from "./lazyPart";
+import { inCard, lazyPart } from "./lazyPart";
 import { useControlStyle } from "./widgets/direct/controlStyle";
+import type { TileText } from "./widgets/direct/evenGrid";
 import { powerGroupNormalSize } from "./widgets/pcDirect";
 
 // Every action that locks, sleeps, ends or restarts the session asks first, wherever it is started (tile, PC controls,
@@ -38,8 +39,13 @@ const groupActions: PowerAction[] = ["lock", "sleep", "displayoff", "logoff", "r
 /** Shorter names for narrow tiles in a group, used only when the full one does not fit on one line (long German words
  * broke mid-word, "Energiespar-en"; the browser has no German hyphenation). The confirmation keeps the full name. */
 const shortTitles: Partial<Record<PowerAction, string[]>> = {
-  sleep: [msg("Ruhe")], displayoff: [msg("Anzeige aus")], restart: [msg("Neustart")], shutdown: [msg("Ausschalten"), msg("Aus")],
+  sleep: [msg("Ruhe")], displayoff: [msg("Anzeige aus"), msg("Bild aus")], restart: [msg("Neustart")], shutdown: [msg("Ausschalten"), msg("Aus")],
 };
+
+/** What a tile of an action says, for the tiles of a card on a phone or tablet (widgets/direct/EvenTiles.tsx). A wording
+ * that is no shorter than the one before is left out: "Switch off" for "Shut down". */
+export const powerText = (action: PowerAction): TileText => ({ detail: powerActions[action].state,
+  names: [powerActions[action].title, ...(shortTitles[action] ?? []).map((s) => t(s))].filter((name, i, all) => !i || name.length < all[i - 1].length) });
 
 /** A tile grid that arranges any number of tiles to fill its card (no half tile, no empty column). */
 export function TileGrid({ count, className = "", probe, children }: { count: number; className?: string; children: ReactNode;
@@ -49,7 +55,13 @@ export function TileGrid({ count, className = "", probe, children }: { count: nu
   const [fit, setFit] = useState(() => fitTiles(count, 0, 0));
   useLayoutEffect(() => {
     const el = box.current; if (!el) return;
-    const measure = () => setFit(fitTiles(count, el.clientWidth, el.clientHeight));
+    const measure = () => {
+      const css = getComputedStyle(el);
+      const width = el.clientWidth - (parseFloat(css.paddingLeft) || 0) - (parseFloat(css.paddingRight) || 0);
+      const height = el.clientHeight - (parseFloat(css.paddingTop) || 0) - (parseFloat(css.paddingBottom) || 0);
+      const fit = fitTiles(count, width, height, parseFloat(css.columnGap) || 0);
+      setFit(old => old.cols === fit.cols && old.rows === fit.rows ? old : fit);
+    };
     measure();
     const observer = new ResizeObserver(measure); observer.observe(el);
     return () => observer.disconnect();
@@ -78,7 +90,7 @@ export function usePowerTiles() {
   const start = (action: PowerAction) => powerActions[action].confirm ? setAsk(action) : send(action);
   const tile = (action: PowerAction, solo = false) => {
     const a = powerActions[action];
-    return <DeckTile key={action} icon={a.icon} title={a.title} short={solo ? undefined : shortTitles[action]?.map((s) => t(s))} state={a.state} solo={solo} className={`power-${action}`} onClick={() => start(action)} />;
+    return <DeckTile key={action} icon={a.icon} title={a.title} label={hostRole() === "panel" ? `${a.title}, ${a.state}` : undefined} short={hostRole() !== "panel" ? powerText(action).names.slice(1) : solo ? undefined : shortTitles[action]?.map((s) => t(s))} state={a.state} solo={solo} className={`power-${action}`} onClick={() => start(action)} />;
   };
   const dialog = ask && <Dialog title={`${powerActions[ask].title}?`} subtitle={powerSubtitle(ask)} onClose={() => setAsk(null)}>
     <ConfirmActions label={powerActions[ask].title} danger
@@ -90,16 +102,15 @@ export function usePowerTiles() {
 export function PowerWidget({ widget }: { widget: Widget }) {
   const { tile, dialog } = usePowerTiles();
   const single = widget.config.powerAction;
-  // The group on a phone or tablet card too small for six named tiles: what fits, the rest behind "+N" (each still asks
-  // first). A single tile and the panel stay as they are.
+  // The group on a phone or tablet: equal tiles that fill the card, what does not fit behind "+N" (each still asks first).
   const probe = useRef<HTMLDivElement>(null);
-  const direct = useControlStyle("power", probe, powerGroupNormalSize) === "direct" && !single;
+  useControlStyle("power", probe, powerGroupNormalSize);
   return <>
     {single ? tile(single, true)
-      : direct ? <div ref={probe} className="direct-tiles"><FittedTiles title={t("PC-Aktionen")} items={groupActions.map((a) => tile(a))} /></div>
+      : hostRole() !== "panel" ? <div ref={probe} className="direct-tiles"><EvenTiles title={t("PC-Aktionen")} icon={<Power size={20} />} tiles={groupActions.map((a) => ({ ...powerText(a), node: tile(a) }))} /></div>
         : <TileGrid count={groupActions.length} className="power-grid" probe={probe}>{groupActions.map((a) => tile(a))}</TileGrid>}
     {dialog}
   </>;
 }
-/** Tiles that fit a card with the rest behind "+N" (PcControlDirect.tsx, loaded only on a device). */
-const FittedTiles = lazyPart(() => import("./widgets/PcControlDirect").then((m) => m.FittedTiles), { frame: () => null });
+/** The tiles of a card on a phone or tablet (loaded only there). */
+const EvenTiles = lazyPart(() => import("./widgets/direct/EvenTiles").then((m) => m.EvenTiles), inCard);

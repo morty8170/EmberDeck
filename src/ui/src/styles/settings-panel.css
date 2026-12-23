@@ -15,26 +15,14 @@
    its box: with the vertical scrollbar's ~13 px a nowrap label made a horizontal scrollbar appear. */
 .settings-side .settings-actions button { width: 100%; min-width: 0; justify-content: flex-start; text-align: left; padding-inline: 10px; gap: 6px; white-space: normal; overflow-wrap: anywhere; line-height: 1.2; }
 .settings-side .settings-actions button svg { flex: none; }
-/* Colour picker large enough for a finger. */
-.app .color-field input[type=color] { display: block; width: 100%; height: 56px; margin-top: 6px; padding: 4px; border-radius: 14px; border: 1px solid #51464e; background: #1c191e; cursor: pointer; }
 /* ===== 2 × 2 cards (clock, weather, network and timer can be this small now) ===== */
 @container deck-widget (max-width: 300px) {
-  .app .widget .network-widget { grid-template-columns: 1fr !important; grid-template-rows: 1fr; place-items: center; text-align: center; }
-  .app .widget .network-widget .net-rate, .app .widget .network-widget .net-adapter { display: none; }
-  .app .widget .network-widget .net-ping { grid-column: 1; align-items: center; }
-  .app .widget .network-widget .net-ping > span { font-size: max(12px, calc(13px * var(--font-scale))); gap: 6px; }
-  .app .widget .network-widget .net-ping strong { font-size: calc(clamp(24px, 13cqw, 40px) * var(--font-scale)); }
-  .app .widget .network-widget .net-ping > small { display: block; }
   .app .widget .timer-widget { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; gap: 6px; }
   .app .widget .timer-face { grid-row: 1; width: auto; height: 100%; max-height: 100%; min-width: 0; aspect-ratio: 1; }
   .app .widget .timer-face small, .app .widget .timer-presets { display: none; }
   .app .widget .timer-actions { flex-direction: row; gap: 8px; }
   .app .widget .timer-actions .icon-button.timer-plus, .app .widget .timer-dnd { display: none; }
   .app .widget .timer-actions .play-button, .app .widget .timer-actions .icon-button { width: 44px; min-width: 44px; height: 44px; }
-}
-@container deck-widget (max-width: 200px) {
-  .app .widget .weather-now span { display: none; }
-  .app .widget .weather-now > svg { width: 32px; height: 32px; }
 }
 /* Very flat small cards (about 120 px on 800 × 480): time and start only, ping only. */
 @container deck-widget (max-height: 150px) {
@@ -43,7 +31,6 @@
   .app .widget .timer-face strong { font-size: calc(clamp(20px, 9cqh, 34px) * var(--font-scale)); }
   .app .widget .timer-face::before, .app .widget .timer-face::after { display: none; }
   .app .widget .timer-actions .icon-button { display: none; }
-  .app .widget .network-widget .net-ping > small { display: none; }
 }
 /* ===== Network: download and upload large with their recent history, ping below ===== */
 .net-view { height: 100%; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 10px; }
@@ -55,12 +42,12 @@
 .net-rate .net-graph polyline { fill: none; stroke: color-mix(in srgb, var(--accent) 70%, transparent); stroke-width: 1.4; vector-effect: non-scaling-stroke; }
 .net-rate.up .net-graph polygon { fill: #7fbcff1f; }
 .net-rate.up .net-graph polyline { stroke: #7fbcffb0; }
-.net-rate-label { position: relative; display: flex; align-items: center; gap: 6px; margin-bottom: auto; font-size: calc(clamp(12px, 3cqw, 15px) * var(--font-scale)); color: #d9ccd4; }
+.net-rate-label { position: relative; display: flex; align-items: center; gap: 6px; margin-bottom: auto; font-size: max(12px, calc(clamp(12px, 3cqw, 15px) * var(--font-scale))); color: #d9ccd4; }
 .net-rate-label svg { color: var(--accent); flex-shrink: 0; }
 .net-rate.up .net-rate-label svg { color: #7fbcff; }
 .net-rate strong { position: relative; font-size: calc(clamp(22px, min(9cqw, 22cqh), 52px) * var(--font-scale)); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; color: #fff8f1; }
-.net-rate small { position: relative; font-size: calc(clamp(11px, 2.6cqw, 14px) * var(--font-scale)); color: var(--muted); }
-.net-ping-row { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: calc(clamp(13px, 3cqw, 16px) * var(--font-scale)); color: #d9ccd4; }
+.net-rate small { position: relative; font-size: max(12px, calc(clamp(11px, 2.6cqw, 14px) * var(--font-scale))); color: var(--muted); }
+.net-ping-row { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: max(12px, calc(clamp(13px, 3cqw, 16px) * var(--font-scale))); color: #d9ccd4; }
 .net-ping-row strong { color: #fff8f1; font-variant-numeric: tabular-nums; }
 .net-ping-row svg { color: var(--muted); flex-shrink: 0; }
 .net-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; background: #6fcf8f; box-shadow: 0 0 8px #6fcf8f80; }
@@ -84,26 +71,26 @@
 @container deck-widget (max-height: 110px) {
   .app .widget .net-rate { flex-direction: row; align-items: center; gap: 6px; padding: 2px 10px; }
   .app .widget .net-rate-label { font-size: 0; gap: 0; }
-  .app .widget .net-rate strong { font-size: calc(clamp(18px, 34cqh, 28px) * var(--font-scale)); }
+  .app .widget .net-rate strong { font-size: max(13px, calc(clamp(18px, 34cqh, 28px) * var(--font-scale))); }
 }
 /* ===== Approval: large, clear, and one tap away until answered ===== */
 .app .dialog.approval-dialog { width: min(760px, 100%); border-color: color-mix(in srgb, var(--accent) 55%, #51464e); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent), 0 24px 100px #000a; }
 .approval-summary { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 16px; padding: 16px 18px; border-radius: 18px; background: color-mix(in srgb, var(--accent) 9%, #1c191e); border: 1px solid color-mix(in srgb, var(--accent) 35%, #51464e); }
 .approval-action { font-size: calc(22px * var(--font-scale)); font-weight: 700; color: #fff4e6; }
-.approval-summary code { display: block; padding: 10px 12px; border-radius: 12px; background: #110f13; color: #ffd9b3; font-size: calc(16px * var(--font-scale)); white-space: pre-wrap; word-break: break-word; max-height: 30vh; overflow: auto; }
-.approval-summary p { margin: 0; color: #e9dfe2; font-size: calc(15px * var(--font-scale)); }
-.approval-summary small { color: var(--muted); font-size: calc(13px * var(--font-scale)); word-break: break-all; }
+.approval-summary code { display: block; padding: 10px 12px; border-radius: 12px; background: #110f13; color: #ffd9b3; font-size: max(12px, calc(16px * var(--font-scale))); white-space: pre-wrap; word-break: break-word; max-height: 30vh; overflow: auto; }
+.approval-summary p { margin: 0; color: #e9dfe2; font-size: max(12px, calc(15px * var(--font-scale))); }
+.approval-summary small { color: var(--muted); font-size: max(12px, calc(13px * var(--font-scale))); word-break: break-all; }
 /* Change preview of file approvals: old lines red, new lines green, scrollable and limited in height. */
 .approval-diff { display: flex; flex-direction: column; gap: 10px; margin: 0 0 16px; }
 .approval-diff-file { display: flex; flex-direction: column; gap: 6px; }
-.approval-diff-file strong { font-size: calc(13px * var(--font-scale)); color: #e9dfe2; word-break: break-all; }
-.approval-diff pre { margin: 0; max-height: 240px; overflow: auto; padding: 10px 12px; border-radius: 12px; background: #110f13; font-size: calc(13px * var(--font-scale)); line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+.approval-diff-file strong { font-size: max(13px, calc(13px * var(--font-scale))); color: #e9dfe2; word-break: break-all; }
+.approval-diff pre { margin: 0; max-height: 240px; overflow: auto; padding: 10px 12px; border-radius: 12px; background: #110f13; font-size: max(12px, calc(13px * var(--font-scale))); line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
 .approval-diff .diff-add { color: #9fe0a8; background: #2f8f4a1f; }
 .approval-diff .diff-del { color: #ffaaa0; background: #c4413a1f; }
 .approval-diff .diff-hunk { color: var(--muted); }
 .approval-diff .diff-same { color: #cfc4c9; }
-.app .approval-dialog .dialog-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
-.app .approval-dialog .dialog-actions button { min-height: 64px; font-size: calc(17px * var(--font-scale)); justify-content: center; border-radius: 18px; }
+.app .approval-dialog .dialog-actions { --even-gap: 10px; --even-text: max(12px, calc(17px * var(--font-scale))); --even-pad: 62px; }
+.app .approval-dialog .dialog-actions button { min-height: 64px; font-size: max(12px, calc(17px * var(--font-scale))); justify-content: center; border-radius: 18px; }
 .app .approval-dialog .text-button { margin-top: 10px; min-height: 48px; }
 .app .pending-float {
   position: fixed; top: 14px; left: 50%; right: auto; bottom: auto; transform: translateX(-50%); z-index: var(--z-pending);
@@ -112,8 +99,8 @@
   animation: approval-pulse 2s ease-out infinite;
 }
 .app .pending-float span { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2; }
-.app .pending-float strong { font-size: calc(17px * var(--font-scale)); }
-.app .pending-float small { font-size: calc(13px * var(--font-scale)); }
+.app .pending-float strong { font-size: max(13px, calc(17px * var(--font-scale))); }
+.app .pending-float small { font-size: max(12px, calc(13px * var(--font-scale))); }
 @keyframes approval-pulse { 0% { box-shadow: 0 10px 40px #000a, 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); } 70% { box-shadow: 0 10px 40px #000a, 0 0 0 16px transparent; } 100% { box-shadow: 0 10px 40px #000a, 0 0 0 0 transparent; } }
 .reduce-motion .pending-float { animation: none; }
 @media (prefers-reduced-motion: reduce) { .app .pending-float { animation: none; } }
@@ -125,7 +112,7 @@
 /* ===== Automatic modes: which games switch to Gaming ===== */
 .app .mode-game { display: grid; grid-template-columns: 52px minmax(0, 1fr) 32px; align-items: center; gap: 12px; min-height: 68px; padding: 8px 12px 8px 8px; border-radius: 16px; background: #1c191e; border: 1px solid #4a4148; text-align: left; color: #d9ccd4; opacity: .7; }
 .mode-game-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.mode-game-text strong { font-size: calc(15px * var(--font-scale)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mode-game-text small { font-size: calc(13px * var(--font-scale)); color: var(--muted); }
+.mode-game-text strong { font-size: max(13px, calc(15px * var(--font-scale))); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mode-game-text small { font-size: max(12px, calc(13px * var(--font-scale))); color: var(--muted); }
 .mode-more { margin-top: 12px; }
 .mode-more > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: #d9ccd4; }

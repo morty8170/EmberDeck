@@ -4,19 +4,23 @@
 // settings and the page buttons only use a target, so the same parts can edit either. Pure functions without the host;
 // a target is built anew on every render from the profile shown, its `write` always works on the newest profile.
 import { createContext } from "react";
-import { newWidgetsAtPhoneMin, resolveDeviceLayout } from "./deviceLayouts";
+import { newWidgetsAtPhoneMin, rasterStepOf, resolveDeviceLayout } from "./deviceLayouts";
 import type { Raster } from "./layoutEdit";
 import type { DeviceLayout, Mode, Page, Profile, Widget } from "./types";
 
-/** Changes the profile: DeckActions.update (a copy of the newest profile, checked, an undo step in the editor). Spelled
- * out here so this file and layoutEdit.ts stay free of DeckContext and the host bridge. */
-export type ProfileUpdate = (change: (p: Profile) => void, options?: { history?: boolean }) => void;
+/** Changes the profile: DeckActions.update (a copy of the newest profile, checked, an undo step in the editor). `entries`: a
+ * checklist or notes card writes what it says, or a phone or tablet does; every other change leaves that as it is
+ * (sharedEntries.ts). Spelled out here so this file and layoutEdit.ts stay free of DeckContext and the host bridge. */
+export type ProfileUpdate = (change: (p: Profile) => void, options?: { history?: boolean; entries?: boolean }) => void;
 
 export interface LayoutTarget {
   /** The pages shown, as the profile has them now. */
   pages: Page[];
-  /** Writes new pages: `change` gets the newest pages and returns the pages to keep. */
-  write(change: (pages: Page[]) => Page[]): void;
+  /** Writes new pages: `change` gets the newest pages and returns the pages to keep, exactly as it returns them.
+   * `adding`: the change adds a widget (library, duplicate); on a phone or tablet that one gets at least its smallest size
+   * there. Never for bringing something back (Undo, "Verwerfen"): a card may be smaller from before those sizes.
+   * `entries`: as for ProfileUpdate. */
+  write(change: (pages: Page[]) => Page[], options?: { adding?: boolean; entries?: boolean }): void;
   /** Columns, rows and orientation of the target (the panel: the window; a device: its size). */
   raster: Raster;
   gap: number;
@@ -30,11 +34,13 @@ export interface LayoutTarget {
   maxPages?: number;
 }
 
+const written = (options: { entries?: boolean } | undefined) => options?.entries ? { entries: true } : undefined;
+
 /** The panel: the Start pages (or the pages of another view, which the editor used before), written as before. */
 export function panelTarget(profile: Profile, update: ProfileUpdate, raster: Raster, gap: number, mode: Mode = "standard"): LayoutTarget {
   return {
     pages: profile.layouts[mode],
-    write: (change) => update((p) => { p.layouts[mode] = change(p.layouts[mode]); }),
+    write: (change, options) => update((p) => { p.layouts[mode] = change(p.layouts[mode]); }, written(options)),
     raster,
     gap,
     label: "Panel",
@@ -43,17 +49,17 @@ export function panelTarget(profile: Profile, update: ProfileUpdate, raster: Ras
 
 /**
  * One device layout: its own pages when it is custom. An automatic layout shows the Start dashboard (without its hidden
- * widgets) and refuses to be written; it becomes editable only after "Anpassen" made it custom. A layout that is gone
- * shows nothing and refuses as well. A write that arrives after the layout became automatic again changes nothing.
- * Refusing throws, unless `onRefused` is given: the device centre's editor passes it, so a write that comes late (a
- * widget's settings written on close, after "Wieder automatisch") is dropped quietly with a note instead of failing.
+ * widgets) and refuses to be written; the first own arrangement makes it custom. A layout that is gone shows nothing and
+ * refuses as well. A write that arrives after the layout became automatic again changes nothing. Refusing throws, unless
+ * `onRefused` is given: "Handy & Tablet" passes it, so a write that comes late (a widget's settings written on close, after
+ * "Wie am PC") is dropped quietly with a note instead of failing.
  */
 export function deviceTarget(profile: Profile, update: ProfileUpdate, layoutId: string, raster: Raster, gap: number,
   onRefused?: () => void): LayoutTarget {
   const layout = profile.deviceLayouts?.find((l) => l.id === layoutId);
   return {
     pages: layout ? resolveDeviceLayout(profile, layout) : [],
-    write: (change) => {
+    write: (change, options) => {
       if (!layout || layout.mode !== "custom") {
         if (onRefused) { onRefused(); return; }
         throw new Error(layout ? `Device layout ${layoutId} is automatic: customise it before editing.` : `Device layout ${layoutId} does not exist.`);
@@ -62,10 +68,12 @@ export function deviceTarget(profile: Profile, update: ProfileUpdate, layoutId: 
       let told = false;
       update((p) => {
         const own = p.deviceLayouts?.find((l) => l.id === layoutId);
-        // A widget added there gets at least the size the device shows it at without cutting it off (phoneMinSize).
-        if (own?.mode === "custom") own.pages = newWidgetsAtPhoneMin(own.pages ?? [], change(own.pages ?? []), own.form, (own.columns ?? p.settings.columns) === 6 ? 2 : 1);
-        else if (onRefused && !told) { told = true; queueMicrotask(onRefused); }
-      });
+        if (own?.mode === "custom") {
+          const before = own.pages ?? [], next = change(before);
+          // A widget added there gets at least the size the device shows it at without cutting it off (phoneMinSize).
+          own.pages = options?.adding ? newWidgetsAtPhoneMin(before, next, own.form, rasterStepOf(p, own)) : next;
+        } else if (onRefused && !told) { told = true; queueMicrotask(onRefused); }
+      }, written(options));
     },
     raster,
     gap,

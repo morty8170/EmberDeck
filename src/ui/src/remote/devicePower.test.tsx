@@ -9,6 +9,7 @@ import { act } from "react";
 import { cleanup, render } from "../test/dom";
 import { setTransport } from "../transport";
 import type { Widget } from "../types";
+import { confirmArmMs } from "../twoStep";
 import { WidgetContent } from "../widgets";
 import { clearRefused, WidgetFrame, WidgetGateContext } from "../widgetContext";
 import type { LinkState, RemoteLink } from "./remoteLink";
@@ -33,7 +34,7 @@ const click = (element: Element) => act(async () => { (element as HTMLElement).c
 const dialogTitle = () => document.querySelector('[role="dialog"] h2')?.textContent ?? null;
 const confirmButton = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent === label)!;
 /** Past the moment in which a confirmation is not armed yet (ConfirmActions). */
-const arm = () => act(async () => { vi.advanceTimersByTime(1000); });
+const arm = () => act(async () => { vi.advanceTimersByTime(confirmArmMs); });
 const sentActions = () => fakeDeck.actions.run.mock.calls.filter(([method]) => method === "power.action").map(([, args]) => args);
 
 beforeEach(() => {
@@ -49,16 +50,31 @@ describe("PC actions on a device", () => {
   it("shows the tiles only with the grant and “Bedienen”, otherwise the way to it", async () => {
     await onDevice({ pcActions: false });
     expect(tile("lock")).toBeNull();
-    expect(document.querySelector(".remote-placeholder-way")?.textContent).toBe("Am PC unter Geräte & Layouts → „Testgerät“ → Rechte → PC-Aktionen freigeben.");
+    expect(document.querySelector(".remote-placeholder-way")?.textContent).toBe("Am PC unter Handy & Tablet → „Testgerät“ → Einstellungen → Rechte → PC-Aktionen freigeben.");
     cleanup();
     await onDevice({ tier: "view", pcActions: true });
     expect(tile("lock")).toBeNull();
-    expect(document.querySelector(".remote-placeholder-way")?.textContent).toBe("Am PC unter Geräte & Layouts → „Testgerät“ → Rechte → Bedienen, PC-Aktionen freigeben.");
+    expect(document.querySelector(".remote-placeholder-way")?.textContent).toBe("Am PC unter Handy & Tablet → „Testgerät“ → Einstellungen → Rechte → Bedienen, PC-Aktionen freigeben.");
     cleanup();
     await onDevice();
     expect(document.querySelector(".remote-placeholder")).toBeNull();
     // The group of the panel: six tiles (hibernate only as a single tile).
     expect([...document.querySelectorAll(".deck-tile")].map((b) => b.className.match(/power-(\w+)/)?.[1])).toEqual(["lock", "sleep", "displayoff", "logoff", "restart", "shutdown"]);
+  });
+
+  it("ignores a hold started during the guard but accepts a new press once it is over", async () => {
+    await onDevice();
+    await click(tile("shutdown"));
+    const button = confirmButton("Herunterfahren");
+    await act(async () => { vi.advanceTimersByTime(confirmArmMs - 1); });
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    button.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    await act(async () => { vi.advanceTimersByTime(1); });
+    expect(button.getAttribute("aria-disabled")).toBe("false");
+    await act(async () => { button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })); });
+    expect(sentActions()).toEqual([]);
+    await click(button);
+    expect(sentActions()).toEqual([{ action: "shutdown" }]);
   });
 
   it("asks first on the device as on the panel, then sends exactly the action and says so", async () => {

@@ -3,8 +3,10 @@
 // signed with a session key, so a command frame that is not from the paired device is dropped by the host.
 import type { HostRequest, HostTransport, TransportState } from "../transportTypes";
 import { helloClient } from "./appBridge";
+import { currentDevice } from "./device";
 import { authMac, b64u, commandMac, compareCode, deviceKey, fromB64u, pairProof, randomBytes, readyMac, redeemProof, sameMac, sessionKey, unwrapHandover, vpnMac,
   CloseCode, PROTOCOL_VERSION } from "./protocol";
+import { pageReport, sizeReporter } from "./screenReport";
 import type { Credentials } from "./credentials";
 
 /** A paired device handed over to the remote access's VPN address (#handover=, handover.ts): its id, the PC's nonce and the
@@ -45,7 +47,7 @@ export interface SocketOptions {
 export interface ReadyInfo { tier?: string; scopes?: unknown; cap?: unknown; secure?: boolean; layout?: string | null; appVersion?: string; name?: unknown; haScripts?: unknown; pcActions?: unknown;
   pcControl?: unknown; discordControl?: unknown; agentApprovals?: unknown;
   /** The versionCode of the Android app's APK in this EmberDeck (host, optional): the app compares it with its own. */
-  appShipped?: unknown; mac?: unknown }
+  appShipped?: unknown; appAutoUpdate?: unknown; mac?: unknown }
 
 export interface SocketLike {
   onopen: ((e: unknown) => void) | null;
@@ -73,10 +75,18 @@ export const backoffMs = (attempt: number, random: () => number = Math.random) =
 
 type Env = {
   document?: { visibilityState?: string; addEventListener?: (n: string, h: () => void) => void; removeEventListener?: (n: string, h: () => void) => void };
-  addEventListener?: (n: string, h: () => void) => void;
-  removeEventListener?: (n: string, h: () => void) => void;
-  innerWidth?: number; innerHeight?: number; devicePixelRatio?: number;
+  devicePixelRatio?: number;
 };
+
+/** Both transports report the same for the PC's preview: the page and its screen (screenReport.ts) and a coarse frame type.
+ * No user agent, no model. */
+export function deviceHello(form: SocketOptions["form"]) {
+  const env = globalThis as unknown as Env;
+  const client = helloClient();
+  const { platform } = currentDevice();
+  const look = client || platform === "android" ? "android" : platform === "iphone" || platform === "ipad" ? "ios" : undefined;
+  return { t: "hello", ...pageReport(), dpr: env.devicePixelRatio ?? 1, form: form ?? "phone", platform: look, client };
+}
 
 export function socketTransport(url: string, initial: SocketCredentials, options: SocketOptions = {}): SocketTransport {
   const env = globalThis as unknown as Env;
@@ -111,10 +121,8 @@ export function socketTransport(url: string, initial: SocketCredentials, options
   };
   const clearLinkTimers = () => { clearInterval(pingTimer); clearTimeout(pongTimer); pingTimer = pongTimer = undefined; };
   const sendFrame = (frame: unknown) => { try { ws?.send(JSON.stringify(frame)); } catch { /* socket gone: onclose follows */ } };
-  const sendVis = () => {
-    if (!open) return;
-    sendFrame({ t: "vis", visible: env.document?.visibilityState !== "hidden", w: env.innerWidth ?? 0, h: env.innerHeight ?? 0 });
-  };
+  /** Whether the page is in sight, its size and its screen, to the PC (only on a signed-in link). */
+  const size = sizeReporter((frame) => { if (open) sendFrame(frame); });
   const sendCommand = (r: HostRequest) => {
     if (!Ks) return;
     const a = JSON.stringify(r.args ?? {});
@@ -212,7 +220,7 @@ export function socketTransport(url: string, initial: SocketCredentials, options
     if (f.v !== PROTOCOL_VERSION) { stopped = true; setState("outdated"); dropLink(); return; }
     const nonceS = f.nonceS;
     const nonceC = b64u(randomBytes(16));
-    sendFrame({ t: "hello", w: env.innerWidth ?? 0, h: env.innerHeight ?? 0, dpr: env.devicePixelRatio ?? 1, form: options.form ?? "phone", client: helloClient() });
+    sendFrame(deviceHello(options.form));
     if ("handover" in credentials) {
       // The handover of a paired page at home (handover.ts): the proof with its token, never the token itself.
       const { device, nonce, token } = credentials.handover;
@@ -273,7 +281,7 @@ export function socketTransport(url: string, initial: SocketCredentials, options
     open = true; attempt = 0;
     setState("open");
     options.onReady?.(info);
-    sendVis();
+    size.now();
     clearLinkTimers();
     pingTimer = setInterval(() => {
       sendFrame({ t: "ping" });
@@ -326,8 +334,8 @@ export function socketTransport(url: string, initial: SocketCredentials, options
   /** The page came back to the front (iOS lock screen, app switch): do not wait out a backoff or a dead link. */
   const onVisibility = () => {
     if (stopped) return;
-    if (env.document?.visibilityState === "hidden") { sendVis(); return; }
-    if (open) { sendVis(); probe(); return; }
+    if (env.document?.visibilityState === "hidden") { size.now(); return; }
+    if (open) { size.now(); probe(); return; }
     clearTimeout(retryTimer);
     attempt = 0;
     const s = ws; ws = null;
@@ -335,7 +343,6 @@ export function socketTransport(url: string, initial: SocketCredentials, options
     connect();
   };
   env.document?.addEventListener?.("visibilitychange", onVisibility);
-  env.addEventListener?.("resize", sendVis);
 
   // Start on the next turn so the caller can register its state listener first.
   queueMicrotask(connect);
@@ -363,7 +370,7 @@ export function socketTransport(url: string, initial: SocketCredentials, options
       clearTimeout(retryTimer);
       clearLinkTimers();
       env.document?.removeEventListener?.("visibilitychange", onVisibility);
-      env.removeEventListener?.("resize", sendVis);
+      size.stop();
       const s = ws; ws = null; open = false; Ks = null; outbox = [];
       try { s?.close(1000); } catch { /* already closed */ }
       setState("closed");

@@ -155,7 +155,7 @@ describe("bridge commands between interface and host", () => {
     const names = [...forwarded.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
     expect(names.length).toBeGreaterThan(0);
     expect(names.filter((name) => !events.includes(name))).toEqual([]);
-    expect(names.filter((name) => ["hotkey", "flush", "monitors", "requests", "notifications", "discordText"].includes(name))).toEqual([]);
+    expect(names.filter((name) => ["hotkey", "flush", "monitors", "requests", "notifications", "discordText", "device.entry"].includes(name))).toEqual([]);
     // The panel sends the same events to its preview frame (previewHost.ts).
     const preview = readFileSync(join(__dirname, "preview/previewHost.ts"), "utf8");
     expect(map.names.filter((name) => !preview.includes(`event: "${name}"`))).toEqual([]);

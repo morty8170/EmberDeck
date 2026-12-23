@@ -7,4 +7,6 @@ export const enDirectL9p: Record<string, string> = {
   "Energieplan: {name}. Zum nächsten wechseln": "Power plan: {name}. Switch to the next",
   "Energieplan: {name}. Alle Energiepläne zeigen": "Power plan: {name}. Show all power plans",
   "Alle Energiepläne": "All power plans",
+  // "Nicht stören" in one word, for narrow tiles.
+  "Stille": "Quiet",
 };

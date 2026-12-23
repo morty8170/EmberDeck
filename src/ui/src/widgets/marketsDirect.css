@@ -1,0 +1,44 @@
+/* Prices on a phone's or tablet's card (MarketsDirect.tsx), in the shared list (direct/fitList.css). How a cell is arranged and
+   how large it writes comes from pricePlan (data-shape; --price, --line, --small, --named, --column, --course in CSS px at text size 1). */
+.fit-markets .fit-cell { padding: clamp(clamp(0px, (var(--row, 60px) - 31px * var(--card-text)) / 2, 2px), (var(--row, 60px) - 46px * var(--card-text)) * .35, 9px * var(--card-text)) clamp(5px, 7%, 9px); font-size: max(12px, calc(13px * var(--card-text))); line-height: 1.25; }
+.price { position: relative; flex: 1 1 0; min-width: 0; max-height: 100%; font-variant-numeric: tabular-nums; }
+.price-name { max-width: min(100%, 1px * var(--named) * var(--card-text)); font-size: max(12px, calc(1px * var(--small) * var(--card-text))); font-weight: 600; }
+/* As high as the line all prices have in common, so a longer one in smaller letters does not move its cell. */
+.price-value { max-width: 100%; white-space: nowrap; font-size: calc(1px * var(--price) * var(--card-text)); font-weight: 680; line-height: calc(1.15px * var(--line) * var(--card-text)); letter-spacing: -.01em; }
+.price > .price-change { font-size: max(12px, calc(1px * var(--small) * var(--card-text))); gap: .15em; white-space: nowrap; }
+/* (The arrow's drawing starts a quarter of its letters inside its box.) */
+.price-change svg { flex: none; width: 1.1em; height: 1.1em; margin: 0 -.15em 0 -.25em; stroke-width: 2.4; }
+/* Where the change has no place, its arrow alone, as high as the name beside it. */
+.price > .price-change:not(:has(> span)) { align-self: center; & > svg { width: 1.5em; height: 1.5em; margin: -.25em -.35em; } }
+/* Words in a price's place: no higher than the price would be. */
+.price-none { min-width: 0; display: flex; align-items: center; gap: 5px; color: #f0b45c; font-size: max(12px, calc(min(12.5px, 1px * var(--line)) * var(--card-text))); line-height: min(1.25em, 1.15px * var(--line) * var(--card-text));
+  & svg { flex: none; width: 14px; height: 14px; } & > span { min-width: 0; overflow-x: clip; white-space: nowrap; text-overflow: ellipsis; } }
+
+/* The course fills its place; its area is a quiet tint of the line. */
+.price-course { position: relative; min-width: 0; min-height: 0; & > .market-spark { position: absolute; inset: 0; width: 100%; height: 100%; } }
+.price-course .up polygon { fill: #7fd18a; opacity: .13; }
+.price-course .down polygon { fill: #ef6a5e; opacity: .13; }
+
+/* A tile: name, price, change, and below them the course where there is room for it, never higher than wide. */
+.price[data-shape=tile] { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; &[data-course] { height: 100%; }
+  > .price-course { flex: 1 1 0; align-self: stretch; max-height: calc(1px * var(--course) * var(--card-text)); margin-top: 5px; } }
+/* Wide: the course beside the texts. */
+.price[data-shape=wide] { height: 100%; display: grid; grid-template: minmax(0, 1fr) repeat(3, auto) minmax(0, 1fr) / calc(1px * var(--column) * var(--card-text)) minmax(0, 1fr); column-gap: 14px; align-items: center; justify-items: start;
+  > .price-name { grid-area: 2 / 1; } > :is(.price-value, .price-none) { grid-area: 3 / 1; } > .price-change { grid-area: 4 / 1; }
+  > .price-course { grid-area: 1 / 2 / -1; align-self: center; justify-self: stretch; height: min(100%, .7px * var(--course) * var(--card-text)); } }
+/* A low cell: name and change in one line, the price and the course in the next. */
+.price[data-shape=pair] { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: 8px; &:not(:has(> .price-change)) > .price-name { grid-column: 1 / -1; }
+  > :is(.price-value, .price-none) { grid-area: 2 / 1 / auto / -1; justify-self: start; } > .price-change { grid-area: 1 / 2; }
+  > .price-course { position: absolute; left: calc((1px * var(--column) + 12px) * var(--card-text)); right: 0; bottom: 2px; height: calc(1px * var(--line) * var(--card-text)); } }
+
+/* "+N" of the only price stands at the end of its first line, so it never looks like a change; beside a course it has a place
+   of its own. */
+.fit-markets .fit-badge { align-self: flex-start; line-height: 1.25; }
+.price[data-shape=wide] + .fit-badge { margin-left: 0; }
+.price[data-shape=pair]:has(+ .fit-badge) > .price-change { margin-right: calc(30px * var(--card-text)); }
+/* In the sheet a name stands whole, in as many lines as it needs. */
+.fit-sheet .price-name { max-width: 100%; }
+
+/* The details. */
+.price-detail > .price-course { width: 100%; height: calc(90px * var(--font-scale)); }
+.price-detail > .price-change { font-size: calc(17px * var(--font-scale)); }

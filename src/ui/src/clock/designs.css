@@ -17,13 +17,97 @@
 .cf-zone small { color: var(--muted); font-weight: 500; font-size: 1em; }
 .cf-date { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: max(12px, min(4.6cqw, 9cqh)); color: #e4e9f2; flex: none; }
 /* The line clips for its ellipsis; room below the line box keeps descenders (g, y, comma) whole without moving anything. */
-.cf-date { padding-bottom: .14em; margin-bottom: -.14em; }
+.cf-date, .cf:not([data-planned]) :is(.cf-zone, .wp-name, .wp-meta) { padding-bottom: .14em; margin-bottom: -.14em; }
+/* On the PC the card's picture can be bright behind the small lines (the sun): a soft dark edge, as on the digital clock.
+   Light schemes drop text shadows (themefx.css). */
+.cf:not([data-planned]) :is(.cf-date, .cf-zone, .cf-hint, .tx-ampm, .arc-line, .arc-rise, .arc-set, .wp-name, .wp-meta) { text-shadow: 0 0 2px #160912e6, 0 1px 3px #160912cc, 0 0 8px #160912b3; }
+.cf:not([data-planned]) .wp-time { text-shadow: 0 0 2px #160912b3, 0 1px 5px #160912a6; }
+.cf:not([data-planned]) .wp-meta { color: #e4e9f2; }
 .cf-hint, .arc-line { max-width: 100%; font-size: max(12px, min(4cqw, 8cqh)); color: var(--muted); text-align: center; line-height: 1.25; flex: none; }
 @container clock-face (max-height: 150px) { .cf-zone { display: none; } }
 @container clock-face (max-height: 104px) { .cf-date, .cf-hint { display: none; } }
 @container clock-face (max-width: 150px) { .cf-zone, .cf-hint { display: none; } }
 /* The minimal date's wide letter spacing needs room: narrow, it closes up and may take two lines instead of an ellipsis. */
 @container clock-face (max-width: 280px) { .cf-minimal .cf-date { letter-spacing: .05em; white-space: normal; text-wrap: balance; text-align: center; line-height: 1.2; } }
+/* On a narrow card a date too long for one line takes two instead of ending in "Dienstag, 22. Dez…". */
+@container clock-face (max-width: 240px) { .cf-date { white-space: normal; text-wrap: balance; text-align: center; line-height: 1.2; } }
+
+/* A face planned for its card (facePlan.ts; phone and tablet): the plan says what is shown and how large, so the size
+   rules below (queries of this container) do not apply; hours above minutes in a tall card (data-tower, clock.css). */
+.cf[data-planned] { container-name: none; padding: 0; }
+.cf[data-planned] .cf-main { max-width: none; }
+[data-tower] :is(.seg-colon, .mx-char.colon, .tx-sep) { display: none; }
+.face-pair { display: flex; gap: inherit; }
+.face-tower > :is(.face-pair:nth-child(3), .flip-card:nth-child(2)) { grid-row: 2; }
+.led-row > .face-pair > .seg { height: var(--led-h); width: calc(var(--led-h) * 60 / 108); }
+.led-row[data-tower] { gap: calc(var(--led-h) * .16) calc(var(--led-h) * .1); }
+.mx-row[data-tower] { gap: calc(var(--mx-h) * .2) calc(var(--mx-h) * .12); }
+.face-tower[data-tower=""] > :is(.led-side, .mx-side) { flex-direction: row-reverse; align-items: center; align-self: center; gap: .4em; margin: 0; }
+.face-tower[data-tower=side] > :is(.led-side, .mx-side, .flip-extra) { align-self: end; }
+.flip-extra { display: flex; align-items: flex-end; align-self: flex-end; gap: calc(var(--flip-h) * .1); }
+.cf[data-planned] .flip-ampm { font-size: max(12px, calc(var(--flip-h) * .27)); }
+/* AM/PM in the corner above the hours, on the falling flap too. */
+.flip-corner { position: absolute; left: calc(var(--h) * .1); top: calc(var(--h) * .05); font-size: max(12px, calc(var(--h) * .17)); font-weight: 700; font-style: normal; line-height: 1; letter-spacing: .02em; opacity: .85; }
+.cf[data-planned] .led-ampm { font-size: max(12px, calc(var(--led-h) * .24)); }
+.cf[data-planned] .mx-ampm { font-size: max(12px, calc(var(--mx-h) * .24)); }
+.tx-extra { display: flex; align-items: baseline; }
+.cf[data-planned] .tx-s { font-size: max(12px, .34em); margin: 0 0 0 .4em; }
+.cf[data-planned] .tx-ampm { font-size: max(12px, .3em); margin: 0 0 0 .4em; letter-spacing: 0; align-self: auto; }
+.tx-time[data-tower] { line-height: .9; }
+.cf[data-planned] .tx-time[data-tower=side] .tx-ampm { margin-left: .3em; font-size: max(12px, .22em); }
+.tx-time[data-tower=""] .tx-extra { height: .44em; line-height: 1; }
+.cf-minimal .face-date { text-transform: uppercase; letter-spacing: .1em; font-weight: 500; color: var(--u-dim); }
+.cf-outline .face-date { font-weight: 400; letter-spacing: .04em; color: var(--u-dim); }
+.cf[data-planned] .stack:not([data-tower]) { flex-direction: row; align-items: baseline; gap: .16em; line-height: .9; }
+/* Behind the digits their small texts add no height to the line. */
+.cf[data-planned] .stack-extra { font-size: max(12px, .34em); line-height: 0; letter-spacing: 0; }
+.cf[data-planned] [data-tower=side] > .stack-extra { margin-left: .3em; font-size: max(12px, .22em); }
+.cf[data-planned] [data-tower=""] > .stack-extra { line-height: 1.2; }
+/* The minutes' dots stand under the words, a line's height away from the date. */
+.face-dots { display: flex; height: 1.22em; }
+.cf[data-planned] .words-sentence { flex: none; max-width: 100%; line-height: 1.06; letter-spacing: .01em; }
+.cf[data-planned] .rings-wrap { container-name: none; }
+.cf[data-planned] .rings-time small { font-size: max(12px, .38em); }
+.rings-date > span { display: block; }
+.cf[data-planned] .lcd-panel { gap: calc(var(--lcd-h) * .09); }
+.cf[data-planned] .lcd-main { justify-content: center; }
+.cf[data-planned] :is(.lcd-top, .lcd-bottom) { line-height: 1.2; }
+.cf[data-planned] .lcd-days { font-size: var(--lcd-text); gap: .5em; }
+.cf[data-planned] .lcd-days span:only-child { opacity: 1; }
+.cf[data-planned] .lcd-week { font-size: var(--lcd-text); }
+.cf[data-planned] .lcd-date { --lcd-d: calc(var(--lcd-text) * .86); gap: calc(var(--lcd-text) * .12); }
+.lcd-side { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; align-self: stretch; gap: calc(var(--lcd-h) * .08); }
+.lcd-ampm { font-size: max(12px, calc(var(--lcd-h) * .21)); font-weight: 700; line-height: 1.1; }
+.lcd-aside { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: calc(var(--lcd-text) * .3); margin-left: .5em; line-height: 1; }
+.lcd-panel[data-tower] .lcd-main { align-items: flex-end; }
+.lcd-panel[data-tower=""] .lcd-main { flex-direction: column; align-items: center; }
+.lcd-panel[data-tower] .lcd-digits { gap: calc(var(--lcd-h) * .16) calc(var(--lcd-h) * .08); }
+.lcd-panel[data-tower=""] .lcd-side { flex-direction: row-reverse; align-items: center; justify-content: center; }
+.arc-ends { display: grid !important; grid-template-columns: 1fr auto 1fr; align-items: baseline; }
+.arc-ends small:first-child { text-align: left; }
+.arc-ends small { font-weight: 600; color: var(--u-dim); }
+.arc-ends small:last-child { text-align: right; }
+.face-line, .face-sun { color: var(--u-dim); font-variant-numeric: tabular-nums; }
+/* The world clock's places by plan: columns, two by two, rows with the name before the time, rows with it above. */
+.cf[data-planned] .world-row { box-sizing: border-box; height: 100%; }
+.cf[data-planned] .world-place { flex: 1 1 0; display: grid; align-content: center; justify-items: center; gap: 0; padding: 0 7px; border-color: var(--u-edge); line-height: 1.22; }
+.cf[data-planned] :is(.wp-name, .wp-meta) { font-size: var(--wp-text); color: var(--u-ink); }
+.cf[data-planned] .wp-meta { color: var(--u-dim); }
+.cf[data-planned] .world-row .wp-time { font-size: var(--wp-time); line-height: 1.05; }
+.cf[data-planned] .wp-time small { font-size: var(--wp-half); letter-spacing: 0; }
+.world-row:is([data-form=grid], [data-form=pairs]) { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; }
+.world-row:is([data-form=grid], [data-form=pairs]) .world-place:nth-child(odd) { border-left: 0; }
+.world-row:is([data-form=grid], [data-form=pairs]) .world-place:nth-child(n + 3) { border-top: 1px solid var(--u-edge); }
+.world-row:is([data-form=rows], [data-form=stack]) { flex-direction: column; align-items: stretch; }
+.cf[data-planned] .world-row:is([data-form=rows], [data-form=stack]) .world-place { padding: 0; }
+.cf[data-planned] [data-form=pairs] .world-place { padding: 0 12px 0 0; }
+.cf[data-planned] [data-form=pairs] .world-place:nth-child(even) { padding: 0 0 0 12px; }
+.world-row:is([data-form=rows], [data-form=stack]) .world-place + .world-place { border-left: 0; border-top: 1px solid var(--u-edge); margin-top: -1px; }
+.cf[data-planned] .world-row:is([data-form=rows], [data-form=pairs]) .world-place { grid-template-columns: minmax(0, 1fr) auto; column-gap: 6px; justify-items: start; }
+.cf[data-planned] .world-row:is([data-form=rows], [data-form=pairs]) .wp-time { grid-area: 1 / 2 / span 2; align-self: center; line-height: 1; }
+.cf[data-planned] .world-row[data-tight] .world-place { column-gap: 0; }
+.cf[data-planned] .world-row[data-tight] :is(.wp-name, .wp-time) { letter-spacing: -.02em; }
+.world-row:is([data-form=rows], [data-form=pairs]) .wp-name:nth-last-child(2) { grid-row: span 2; align-self: center; line-height: 1; padding-block: .17em; margin-block: -.17em; }
 
 /* Digits that change roll in from below (with motion): a short rise and fade, once per change. */
 .cf[data-motion] .cf-roll { display: inline-block; animation: cf-roll .42s cubic-bezier(.2, .75, .25, 1) both !important; }
@@ -70,8 +154,26 @@
 @keyframes cf-flip-bottom { from { transform: rotateX(90deg); } to { transform: rotateX(0deg); } }
 @keyframes cf-flip-shade-in { from { opacity: 0; } to { opacity: .45; } }
 @keyframes cf-flip-shade-out { from { opacity: .35; } to { opacity: 0; } }
-.flip-ampm { align-self: flex-end; font-size: max(12px, calc(var(--flip-h) * .2)); font-weight: 700; letter-spacing: .04em; opacity: .72; margin-bottom: calc(var(--flip-h) * .04); }
-@container clock-face (max-width: 180px) { .flip-ampm { display: none; } }
+/* "AM" and "PM" need room in the row, and a plate of their own: the card behind can be a picture. */
+@container clock-face (width > 180px) {
+  .flip-row:has(> .flip-ampm) { --flip-h: min(84cqh, 33cqw); }
+  .flip-row[data-seconds]:has(> .flip-ampm) { --flip-h: min(80cqh, 25cqw); }
+  .cf-flip:has(.cf-date) .flip-row:has(> .flip-ampm) { --flip-h: min(70cqh, 33cqw); }
+  .cf-flip:has(.cf-date) .flip-row[data-seconds]:has(> .flip-ampm) { --flip-h: min(70cqh, 25cqw); }
+  .cf-flip:has(.cf-date):has(.cf-zone) .flip-row:has(> .flip-ampm) { --flip-h: min(58cqh, 33cqw); }
+  .cf-flip:has(.cf-date):has(.cf-zone) .flip-row[data-seconds]:has(> .flip-ampm) { --flip-h: min(58cqh, 25cqw); }
+}
+.flip-ampm { align-self: flex-end; padding: .12em .34em; border-radius: .36em; background: #23272f; font-size: max(12px, calc(var(--flip-h) * .2)); font-weight: 700; letter-spacing: .02em; line-height: 1.3; margin-bottom: calc(var(--flip-h) * .02); }
+/* Seconds below 12 px say nothing: the smallest card shows larger hours and minutes instead. */
+@container clock-face (max-width: 130px) {
+  .flip-card.small { display: none; }
+  .cf-flip .cf-main.flip-row.flip-row[data-seconds] { --flip-h: min(70cqh, 41cqw); }
+}
+/* A 12-hour time needs its "AM" more than its seconds: a narrow card keeps the plate and drops them. */
+@container clock-face (max-width: 180px) {
+  .flip-row:has(> .flip-ampm) > .flip-card.small { display: none; }
+  .cf-flip .cf-main.flip-row.flip-row:has(> .flip-ampm) { --flip-h: min(58cqh, 30cqw); }
+}
 
 /* ---------- word clock: the grid with the time's words lit, or the words alone where the grid would be too small ---------- */
 .cf-words { padding: clamp(6px, 6.5cqmin, 20px); }
@@ -98,6 +200,9 @@
 .cf-words[data-glow] .words-sentence { text-shadow: 0 0 .4em color-mix(in oklch, var(--cf-ink) 55%, transparent); }
 @container clock-face (max-width: 259px) { .words-grid { display: none; } .words-sentence { display: flex; } }
 @container clock-face (max-height: 163px) { .words-grid { display: none; } .words-sentence { display: flex; } }
+/* Flat cards: two or three lines fill the height; across a wide one the longest time (16.2 em) stands on one line. */
+@container clock-face (max-height: 163px) { .words-sentence { font-size: max(12px, min(11.5cqw, 22cqh)); } }
+@container clock-face (max-height: 163px) and (min-aspect-ratio: 4/1) { .words-sentence { font-size: max(12px, min(5.2cqw, 36cqh)); } }
 
 /* ---------- seven segments: retro LED (straight, glowing) and LCD (a panel, slanted) ---------- */
 .seg { display: block; flex: none; overflow: visible; }
@@ -138,12 +243,20 @@
 .lcd-digits .seg-colon { height: var(--lcd-h); width: calc(var(--lcd-h) * 16 / 108); }
 .lcd-seconds { display: flex; gap: calc(var(--lcd-h) * .05); align-self: flex-end; transform: skewX(-6deg); }
 .lcd-seconds .seg { height: calc(var(--lcd-h) * .42); width: calc(var(--lcd-h) * .42 * 60 / 108); }
-.lcd-bottom { justify-content: flex-end; }
-.lcd-date { display: flex; align-items: flex-end; gap: calc(var(--lcd-h) * .05); transform: skewX(-6deg); }
-.lcd-date .seg { height: calc(var(--lcd-h) * .3); width: calc(var(--lcd-h) * .3 * 60 / 108); }
-.lcd-dot { width: calc(var(--lcd-h) * .05); height: calc(var(--lcd-h) * .05); border-radius: 1px; background: var(--cf-ink); }
+.lcd-bottom > :last-child { margin-left: auto; }
+.lcd-date { --lcd-d: calc(var(--lcd-h) * .3); display: flex; align-items: flex-end; gap: calc(var(--lcd-h) * .05); transform: skewX(-6deg); }
+.lcd-date .seg { height: var(--lcd-d); width: calc(var(--lcd-d) * 60 / 108); }
+/* Between day and month what the language writes there: a dot, a slash or a dash. */
+.lcd-dot { width: calc(var(--lcd-d) * .17); height: calc(var(--lcd-d) * .17); border-radius: 1px; background: var(--cf-ink); }
+.lcd-dot[data-sign="/"] { width: calc(var(--lcd-d) * .13); height: var(--lcd-d); transform: skewX(-14deg); }
+.lcd-dot[data-sign="-"] { width: calc(var(--lcd-d) * .4); align-self: center; }
 @container clock-face (max-height: 150px) { .lcd-top, .lcd-bottom { display: none; } .lcd-panel[data-date] { --lcd-h: min(62cqh, 22cqw); } }
-@container clock-face (max-width: 200px) { .lcd-flags, .lcd-seconds { display: none; } .lcd-panel, .lcd-panel[data-date] { --lcd-h: min(62cqh, 30cqw); } }
+@container clock-face (max-width: 200px) {
+  .lcd-seconds, .lcd-flags span:not(.on) { display: none; }
+  .lcd-panel, .lcd-panel[data-date] { --lcd-h: min(62cqh, 30cqw); }
+  /* A 12-hour time keeps its lit "AM" or "PM" beside the digits. */
+  .lcd-panel:has(.lcd-flags .on) { --lcd-h: min(62cqh, (100cqw - 20px) / 3.3); }
+}
 /* Too narrow for the whole week: only today's letters. */
 @container clock-face (max-width: 250px) { .lcd-days span:not(.on) { display: none; } }
 
@@ -169,8 +282,10 @@
 .cf:has(.cf-date) .tx-time:has(.tx-s) { font-size: min(30cqw, 50cqh); }
 .tx-time.minimal { font-weight: 200; letter-spacing: -.015em; }
 .tx-time.minimal .tx-sep { opacity: .38; font-weight: 200; margin: 0 .03em; }
-.tx-s { font-size: .32em; margin-left: .22em; opacity: .62; font-weight: inherit; }
-.tx-ampm { font-size: .2em; margin-left: .28em; letter-spacing: .08em; font-weight: 600; opacity: .7; align-self: center; }
+.tx-s { font-size: max(12px, .32em); margin-left: .22em; opacity: .62; font-weight: inherit; }
+/* As on the flip clock: a narrow card keeps "AM" and drops the seconds. */
+@container clock-face (max-width: 180px) { .tx-time:has(.tx-ampm) .tx-s { display: none; } }
+.tx-ampm { font-size: max(12px, .2em); margin-left: .28em; letter-spacing: .08em; font-weight: 600; opacity: .7; align-self: center; }
 .cf-minimal .cf-date { text-transform: uppercase; letter-spacing: .16em; font-weight: 500; color: var(--muted); font-size: max(12px, min(3.4cqw, 7.5cqh)); }
 .tx-time.outline { font-weight: 800; letter-spacing: .01em; color: transparent; -webkit-text-stroke: max(1.2px, .021em) var(--cf-ink); }
 .tx-time.outline .tx-sep { margin: 0 .02em; }
@@ -216,11 +331,21 @@
 .rings-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2cqh; text-align: center; }
 .rings-time { display: inline-flex; align-items: baseline; gap: .12em; font-size: 19cqw; white-space: nowrap; font-weight: 650; letter-spacing: -.01em; line-height: 1; }
 .rings-time small, .arc-time small, .wp-time small { font-size: .38em; font-weight: 600; letter-spacing: .04em; opacity: .75; }
+.cf:not([data-planned]) :is(.rings-time, .arc-time, .wp-time) small { font-size: max(12px, .38em); }
 .rings-date { max-width: 58cqw; font-size: max(12px, 6.4cqw); color: var(--muted); line-height: 1.15; }
+/* Weekday, day and calendar week below each other stay inside the ring, the week from the size on where it has room. */
+@container rings (min-width: 201px) {
+  .rings-wrap:has(.rings-date > :nth-child(3)) .rings-time { font-size: 16cqw; }
+  .rings-wrap:has(.rings-date > :nth-child(3)) .rings-time:has(small) { font-size: 14cqw; }
+}
+@container rings (max-width: 200px) { .cf:not([data-planned]) .rings-date > :nth-child(3) { display: none; } }
 .cf-rings[data-glow] .rings-time { text-shadow: 0 0 .14em color-mix(in oklch, var(--cf-ink) 50%, transparent); }
 .rings-time:has(small) { font-size: 15.5cqw; }
 @container rings (max-width: 150px) { .rings-date { display: none; } }
-@container rings (max-width: 92px) { .rings-time small { display: none; } }
+/* Small rings: "10:36 AM" stays inside, then the time alone, never below 12 px. A place that a low card hides keeps no room. */
+@container clock-face (max-height: 150px) { .cf-rings:has(.cf-zone) .rings-wrap { width: min(100cqw, 100cqh); height: min(100cqw, 100cqh); } }
+@container rings (max-width: 120px) { .rings-time:has(small) { font-size: 14cqw; } }
+@container rings (max-width: 92px) { .rings-time small { display: none; } .rings-time, .rings-time:has(small) { font-size: max(12px, 20cqw); } }
 
 /* ---------- binary: one column of dots per digit (8 4 2 1), the digit below ---------- */
 .bin-board { --dot: min(9.4cqh, 10.5cqw); display: flex; align-items: flex-end; gap: calc(var(--dot) * 1.05); }
@@ -237,6 +362,7 @@
 .bin-digit { height: calc(var(--dot) * 1.25); font-size: max(12px, calc(var(--dot) * .95)); line-height: calc(var(--dot) * 1.25); font-weight: 650; color: var(--muted); }
 .bin-scale { justify-content: flex-end; gap: calc(var(--dot) * .45); height: calc(var(--dot) * 5.35); margin-bottom: calc(var(--dot) * 1.65); font-size: max(12px, calc(var(--dot) * .7)); color: var(--muted); font-weight: 600; }
 .bin-scale span { display: flex; align-items: center; height: var(--dot); }
+.cf[data-planned] .bin-ampm { align-self: flex-end; font-size: max(12px, calc(var(--dot) * .95)); line-height: calc(var(--dot) * 1.25); }
 .bin-ampm { align-self: center; font-size: max(12px, calc(var(--dot) * .9)); font-weight: 700; letter-spacing: .05em; opacity: .75; }
 @container clock-face (max-height: 170px) { .bin-digit, .bin-scale { display: none; } .bin-board { --dot: min(13cqh, 10.5cqw); } .bin-board[data-seconds] { --dot: min(13cqh, 7.6cqw); } }
 @container clock-face (max-width: 260px) { .bin-scale, .bin-ampm { display: none; } }
@@ -269,8 +395,18 @@
 .arc-set { grid-column: 3; justify-self: end; padding-right: calc(var(--arc-w) * .04); }
 .arc-line { margin-top: max(2px, 1.5cqh); }
 @container clock-face (max-width: 200px) { .arc-rise, .arc-set { display: none; } }
-@container clock-face (max-height: 120px) { .arc-line { display: none; } .arc-layout:has(.arc-line) { --arc-w: min(100cqw, 140cqh); } }
+.arc-line { text-wrap: balance; }
+/* A line that a low card hides keeps no room: the arc and its time get it. */
+@container clock-face (max-height: 150px) { .arc-layout:has(.arc-line):has(.cf-zone) { --arc-w: min(100cqw, 122cqh); } }
+@container clock-face (max-height: 120px) { .arc-line { display: none; } .arc-layout:has(.arc-line), .arc-layout:has(.arc-line):has(.cf-zone) { --arc-w: min(100cqw, 140cqh); } }
 @container clock-face (max-width: 300px) { .arc-rise svg, .arc-set svg { display: none; } }
+/* A flat card makes the arc small: first the two signs go, then both times, before the time covers them. "8:12 AM" is
+   longer: beside it the PC's card never has room for the signs, and it goes earlier. */
+.cf:not([data-planned]) .arc-row:has(small) :is(.arc-rise, .arc-set) svg { display: none; }
+@container clock-face (max-height: 173px) { .arc-layout:has(.cf-zone) :is(.arc-rise, .arc-set) svg { display: none; } }
+@container clock-face (max-height: 147px) { .arc-rise svg, .arc-set svg { display: none; } }
+@container clock-face (max-height: 84px) { .arc-rise, .arc-set { display: none; } }
+@container clock-face (max-height: 192px) { .arc-row:has(small) :is(.arc-rise, .arc-set) { display: none; } }
 /* ---------- world clock: two to four places side by side (or as a grid / rows where that fits better) ---------- */
 .cf-world { padding: clamp(6px, 4.5cqmin, 16px); }
 .world-row { display: flex; align-items: stretch; justify-content: center; width: 100%; flex: 1 1 auto; min-height: 0; }
@@ -280,32 +416,57 @@
 .wp-time { display: inline-flex; align-items: baseline; gap: .1em; font-size: min(15cqw, 32cqh); font-weight: 650; line-height: 1; letter-spacing: -.01em; }
 .world-row[data-count="3"] .wp-time { font-size: min(10.5cqw, 32cqh); }
 .world-row[data-count="4"] .wp-time { font-size: min(7.8cqw, 30cqh); }
-.wp-meta { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: max(12px, min(3.6cqw, 7.5cqh)); color: var(--muted); }
+.wp-meta { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: max(12px, min(var(--wp-meta), 7.5cqh)); color: var(--muted); }
+/* As large as "Tomorrow · +10 h" fits its column. */
+.world-row { --wp-meta: 3.6cqw; }
+/* The day and the difference; where both do not fit, the day alone (FitLabel measures this width). */
+.cf:not([data-planned]) .wp-meta { width: 100%; }
+.wp-meta > .fit-label { display: block; overflow: hidden; text-overflow: ellipsis; }
+.world-row[data-count="3"] { --wp-meta: 3.2cqw; }
+.world-row[data-count="4"] { --wp-meta: 2.3cqw; }
+.world-row:where([data-count="4"]) .world-place { padding-inline: max(2px, 3cqw - 10px); }
 @container clock-face (max-height: 120px) { .wp-meta { display: none; } }
-@container clock-face (max-width: 330px) { .world-row[data-rows] .wp-meta { display: none; } }
-@container clock-face (max-aspect-ratio: 8/5) {
-  .world-row[data-count="4"] { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; row-gap: 2cqh; }
+@container clock-face (min-width: 301px) and (max-width: 330px) and (min-aspect-ratio: 9/10) { .world-row[data-rows] .wp-meta { display: none; } }
+/* Two places beside each other on a narrow card: "10:06 PM" stays in its half, on the smallest one below each other. */
+@container clock-face (max-width: 240px) { .world-row:not([data-rows]) .wp-time:has(small) { font-size: max(12px, min(11.5cqw, 32cqh)); } }
+@container clock-face (max-width: 149px) { .world-row:not([data-rows]) .wp-time:has(small) { flex-direction: column; align-items: center; } }
+@container clock-face (max-aspect-ratio: 8/5) or ((max-width: 480px) and (min-height: 160px)) {
+  .world-row[data-count="4"] { --wp-meta: 3.6cqw; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; row-gap: 2cqh; }
   .world-row[data-count="4"] .world-place { border-left: 0; }
   .world-row[data-count="4"] .world-place:nth-child(even) { border-left: 1px solid #ffffff1f; }
   .world-row[data-count="4"] .wp-time { font-size: min(15cqw, 15cqh); }
 }
-/* Narrow and tall: the places as rows, name beside the time. */
+/* As rows: name and day left as one block, the time right, both in the middle of their own row and as large as the row
+   (--wp-row) and the width allow, alike in all of them. */
+.world-row { --wp-row: 50cqh; --wp-name: .3; --wp-time: min(17cqw, (100cqw - 62px) / 2.55); }
+.world-row:has(small) { --wp-time: min(13.5cqw, (100cqw - 88px) / 2.55); }
+.world-row[data-count="3"] { --wp-row: 33.3cqh; }
+.world-row[data-count="4"] { --wp-row: 25cqh; }
+/* Narrow and tall. */
 @container clock-face (max-aspect-ratio: 9/10) {
   .world-row, .world-row[data-count="4"] { display: flex; flex-direction: column; }
-  .world-place { flex-direction: row; flex-wrap: wrap; justify-content: space-between; align-items: baseline; padding: max(3px, 2cqh) 0; column-gap: 8px; }
-  .world-place + .world-place, .world-row[data-count="4"] .world-place:nth-child(even) { border-left: 0; border-top: 1px solid #ffffff1f; }
-  .wp-time, .world-row[data-count] .wp-time { font-size: min(17cqw, 13cqh); }
-  .wp-meta { flex-basis: 100%; text-align: left; }
+  .world-row .world-place { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; align-items: center; gap: 0 8px; padding: 0; text-align: left; }
+  .world-row .world-place + .world-place, .world-row[data-count="4"] .world-place:nth-child(even) { border-left: 0; border-top: 1px solid #ffffff1f; }
+  .world-row .wp-name { grid-area: 1 / 1; align-self: end; font-size: max(12px, min(8cqw, var(--wp-row) * var(--wp-name))); }
+  .world-row .wp-meta { grid-area: 2 / 1; align-self: start; font-size: max(12px, min(5.2cqw, var(--wp-row) * .19)); }
+  .world-row[data-count] .wp-time { grid-area: 1 / 2 / 3; flex-direction: row; align-items: baseline; font-size: max(12px, min(var(--wp-time), var(--wp-row) * .66)); }
 }
-/* Three or four places on a small card: rows as well, so names and times keep 12 px. */
+/* Three or four places on a small card. */
 @container clock-face (max-width: 300px) {
   .world-row[data-rows] { display: flex; flex-direction: column; }
-  .world-row[data-rows] .world-place { flex-direction: row; justify-content: space-between; align-items: baseline; padding: 0; column-gap: 8px; }
+  .world-row[data-rows] .world-place { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; align-items: center; gap: 0 8px; padding: 0; text-align: left; }
   .world-row[data-rows] .world-place + .world-place, .world-row[data-count="4"] .world-place:nth-child(even) { border-left: 0; border-top: 1px solid #ffffff1f; }
-  .world-row[data-rows] .wp-time { font-size: max(12px, min(13cqw, 22cqh)); }
-  .world-row[data-count="4"] .wp-time { font-size: max(12px, min(13cqw, 17cqh)); }
-  .world-row[data-rows] .wp-meta { display: none; }
+  .world-row[data-rows] .wp-name { grid-area: 1 / 1; align-self: end; font-size: max(12px, min(8cqw, var(--wp-row) * var(--wp-name))); }
+  .world-row[data-rows] .wp-meta { grid-area: 2 / 1; align-self: start; font-size: max(12px, min(5.2cqw, var(--wp-row) * .19)); }
+  .world-row[data-rows] .wp-time { grid-area: 1 / 2 / 3; font-size: max(12px, min(var(--wp-time), var(--wp-row) * .66)); }
 }
+/* No day, or no room for it: the name alone, in the middle of its row. */
+.cf:not([data-planned]) .world-row .wp-name:nth-last-child(2) { grid-row-end: 3; align-self: center; }
+@container clock-face (max-width: 149px) and (max-aspect-ratio: 9/10) { .world-row { --wp-name: .45; .wp-meta { display: none; } .world-place .wp-name { grid-row-end: 3; align-self: center; } } }
+@container clock-face (max-width: 300px) and ((max-width: 149px) or (max-height: 131px)) { .world-row[data-rows] { --wp-name: .45; .wp-meta { display: none; } .wp-name { grid-row-end: 3; align-self: center; } } }
+@container clock-face (max-width: 300px) and (max-height: 175px) { .world-row[data-count="4"] { --wp-name: .45; .wp-meta { display: none; } .world-place .wp-name { grid-row-end: 3; align-self: center; } } }
+/* A narrow card has room for "New York" beside its time on two lines only. */
+@container clock-face ((max-width: 149px) and (min-height: 160px)) or ((max-width: 240px) and (min-height: 260px)) { .world-row .wp-name { white-space: normal; } }
 
 @media (forced-colors: active) {
   .seg .on, .seg-colon .on, .mx-char .on, .bin-dots i.on, .arc-sun .core { fill: CanvasText; background: CanvasText; }

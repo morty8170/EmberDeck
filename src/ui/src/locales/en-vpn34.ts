@@ -69,7 +69,7 @@ export const enVpn34: Record<string, string> = {
   "Am Handy muss die VPN-App verbunden bleiben. Handys erlauben nur ein VPN zur selben Zeit.": "The VPN app must stay connected on the phone. Phones allow only one VPN at a time.",
   "Unterwegs verbraucht EmberDeck mobile Daten, solange die Seite offen ist.": "On the road, EmberDeck uses mobile data while its page is open.",
   "EmberDeck nutzt hier kein HTTPS. Die Verbindung verschlüsselt das VPN.": "EmberDeck does not use HTTPS here. The VPN encrypts the connection.",
-  "Ein Gerät darf unterwegs genau das, was es zu Hause darf. Rechte änderst du unter Geräte & Layouts.": "A device may do on the road exactly what it may do at home. You change rights under Devices & layouts.",
+  "Ein Gerät darf unterwegs genau das, was es zu Hause darf. Rechte änderst du unter Handy & Tablet → Gerät → Einstellungen → Rechte.": "A device may do on the road exactly what it may do at home. You change rights under Phone & tablet → device → Settings → Rights.",
   "Erweitert: Tailscale-Name (MagicDNS)": "Advanced: Tailscale name (MagicDNS)",
   "Tailscale-Name des PCs": "The PC's Tailscale name",
   "Name übernehmen": "Apply name",
@@ -120,7 +120,7 @@ export const enVpn34: Record<string, string> = {
   "Ein Browser merkt sich die Kopplung je Adresse: Zu Hause im WLAN am Gerät einmal „Auch unterwegs nutzen“ tippen – die Seite öffnet sich dann über das VPN, ohne neues Koppeln. Die EmberDeck-App nutzt den Weg von selbst.":
     "A browser keeps the pairing per address: at home on Wi-Fi, tap “Use on the road too” once on the device – the page then opens through the VPN, without a new pairing. The EmberDeck app uses the way by itself.",
   "Handy und PC im selben Heimnetz? Kein Gäste-WLAN und keine „AP-Isolation“ im Router; bei Mesh-WLAN mit mehreren Netzen beide am selben Router. Ein VPN, das allen Verkehr umleitet, an PC und Handy ausschalten und am Handy WLAN statt mobiler Daten nutzen. Für unterwegs gibt es unter Handy & Tablet „Auch unterwegs erreichbar“.":
-    "Phone and PC in the same home network? No guest Wi-Fi and no “AP isolation” in the router; with mesh Wi-Fi and several networks, both on the same router. Turn off a VPN that redirects all traffic on PC and phone, and use Wi-Fi instead of mobile data on the phone. For the road there is “Reachable on the road too” under Phone & tablet.",
+    "Phone and PC on the same home network? No guest Wi-Fi and no “AP isolation” in the router; with mesh Wi-Fi and several networks, both on the same router. Turn off a VPN that redirects all traffic on PC and phone, and use Wi-Fi instead of mobile data on the phone. For the road there is “Reachable on the road too” under Phone & tablet.",
   "Der Zugang für unterwegs läuft gerade nicht, deshalb gibt es keine VPN-Adresse.": "The way on the road is not running right now, so there is no VPN address.",
 };
 

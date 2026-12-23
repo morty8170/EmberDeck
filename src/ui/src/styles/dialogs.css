@@ -26,6 +26,24 @@
 .dialog.wide {
   width: min(1050px, 100%);
 }
+/* A window that draws itself completely (Dialog.tsx, bare): the frame alone, over the whole window and not of glass. */
+.window-dialog.glass-surface {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #1b1d22;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-radius: 22px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  outline: none;
+  animation: dialog-in .22s cubic-bezier(.2, .8, .2, 1);
+}
+.window-dialog.glass-surface::before, .window-dialog.glass-surface::after { display: none; }
+.app.reduce-motion .window-dialog.glass-surface { animation: none; }
+@media (prefers-reduced-motion: reduce) { .window-dialog.glass-surface { animation: none; } }
 .dialog-header {
   display: flex;
   justify-content: space-between;
@@ -34,7 +52,7 @@
   border-bottom: 1px solid #34373f;
 }
 .dialog-header p {
-  font-size: calc(12px * var(--font-scale));
+  font-size: max(12px, calc(12px * var(--font-scale)));
   color: #a8b0bf;
   margin-top: 7px;
   line-height: 1.5;
@@ -97,7 +115,7 @@
   gap: 20px;
   padding: 9px 0;
   color: #d5dbe6;
-  font-size: calc(13px * var(--font-scale));
+  font-size: max(12px, calc(13px * var(--font-scale)));
 }
 .toggle-row > span {
   display: flex;
@@ -108,7 +126,7 @@
   font-weight: 500;
 }
 .toggle-row small {
-  font-size: calc(11px * var(--font-scale));
+  font-size: max(12px, calc(11px * var(--font-scale)));
   color: #a5afc0;
   line-height: 1.5;
 }
@@ -144,7 +162,7 @@
 }
 .info-box,
 .error-box {
-  font-size: calc(12px * var(--font-scale));
+  font-size: max(12px, calc(12px * var(--font-scale)));
   color: #b8c3d4;
   background: #242831;
   border: 1px solid #394250;

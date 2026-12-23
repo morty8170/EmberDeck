@@ -5,7 +5,7 @@ import { useContext } from "react";
 import { useDeckActions } from "../DeckContext";
 import { t } from "../i18n";
 import type { PowerAction } from "../power";
-import { powerActions } from "../PowerWidget";
+import { powerActions, powerText } from "../PowerWidget";
 import { RefusalTextContext } from "../widgetContext";
 import { DeckTile } from "./Controls";
 
@@ -14,5 +14,5 @@ export function RefusedPowerTile({ action }: { action: PowerAction }) {
   const refusal = useContext(RefusalTextContext);
   const hint = refusal?.("power.action") ?? t("Für dieses Gerät nicht freigegeben.");
   const a = powerActions[action];
-  return <DeckTile icon={a.icon} title={a.title} state={t("Nicht freigegeben")} className={`power-${action}`} refused onClick={() => toast(hint)} />;
+  return <DeckTile icon={a.icon} title={a.title} short={powerText(action).names.slice(1)} state={t("Nicht freigegeben")} shortState={[t("Kein Recht"), ""]} className={`power-${action}`} refused onClick={() => toast(hint)} />;
 }

@@ -35,7 +35,7 @@ export interface OwnDurationProps {
 }
 
 /** One chip of the history: the clock always, the length in words only where it fits in full (never "1 Min 1…"); the
- *  button's accessible name carries the words either way. Measured against the chip's own width, so a narrow grid cell
+ *  button's accessible name carries both either way. Measured against the chip's own width, so a narrow grid cell
  *  (800 x 480, phone sheet) shows the clock alone and a roomy one both. */
 function RecentChip({ seconds, onStart }: { seconds: number; onStart: (seconds: number) => void }) {
   const button = useRef<HTMLButtonElement>(null);
@@ -55,7 +55,7 @@ function RecentChip({ seconds, onStart }: { seconds: number; onStart: (seconds: 
     observer.observe(element);
     return () => observer.disconnect();
   }, [seconds]);
-  return <button ref={button} type="button" className="own-recent-button" aria-label={t("{time} starten", { time: ownWords(seconds) })} onClick={() => onStart(seconds)}>
+  return <button ref={button} type="button" className="own-recent-button" aria-label={t("{time} starten", { time: `${ownClock(seconds)}, ${ownWords(seconds)}` })} onClick={() => onStart(seconds)}>
     <Clock3 size={18} aria-hidden="true" /><strong>{ownClock(seconds)}</strong><span data-hidden={showWords ? undefined : ""} aria-hidden={showWords ? undefined : true}>{ownWords(seconds)}</span>
   </button>;
 }

@@ -12,13 +12,12 @@ import { act } from "react";
 import type { DeviceAsk, RemoteTierName } from "../commands";
 import { defaultProfile } from "../profile";
 import { cssRules } from "../test/cssRules";
-import { cleanup, click, getByRole, render, settle } from "../test/dom";
+import { cleanup, click, getByRole, queryByRole, render, settle } from "../test/dom";
 import { setTransport, webviewTransport } from "../transport";
 import type { HostRequest } from "../transportTypes";
 import type { Widget, WidgetKind } from "../types";
 import { WidgetContent } from "../widgets";
 import { askSegments, askTexts } from "../widgets/DeviceAsk";
-import { iconOnlyTiles, labelFits } from "../widgets/Shortcuts";
 import { clearRefused, RefusalTextContext, WidgetFrame, WidgetGateContext } from "../widgetContext";
 import { commandWay, refusedText } from "./grants";
 import { useWakeLock } from "./KeepAwakeHelp";
@@ -69,7 +68,7 @@ describe("launch tiles on a device", () => {
     for (const [secure, tier] of [[true, "control"], [false, "view"], [null, null]] as const) {
       await onPhone("shortcuts", secure, tier);
       expect(placeholder()?.dataset.kind, `${secure} ${tier}`).toBe("not-shared");
-      expect(placeholder()?.querySelector(".remote-placeholder-way")?.textContent).toBe("Am PC unter Geräte & Layouts → „Testgerät“ → Rechte → Programme und Shortcuts starten freigeben.");
+      expect(placeholder()?.querySelector(".remote-placeholder-way")?.textContent).toBe("Am PC unter Handy & Tablet → „Testgerät“ → Einstellungen → Rechte → Programme und Shortcuts starten freigeben.");
       expect(document.querySelectorAll(".shortcut-button")).toHaveLength(0);
       cleanup();
     }
@@ -90,7 +89,7 @@ describe("launch tiles on a device", () => {
     expect(tile.dataset.refused).toBe("true");
     expect(tile.querySelector("small")?.textContent).toBe("Nur am PC möglich.");
     // A screen reader hears it: the tile's description, and once as a live text.
-    expect(document.getElementById(tile.getAttribute("aria-describedby")!)?.textContent).toBe("Nur am PC möglich.");
+    expect(tile.getAttribute("aria-description")).toBe("Nur am PC möglich.");
     expect(document.querySelector('.sr-only[role="status"]')?.textContent).toBe("Testspiel: Nur am PC möglich.");
     expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
     // The widget stays: the other tile still starts, and says so.
@@ -110,14 +109,14 @@ describe("launch tiles on a device", () => {
     await click(getByRole("button", "Testspiel"));
     await answer({ result: true });
     expect(getByRole("button", "Testspiel").dataset.refused).toBeUndefined();
-    expect(getByRole("button", "Testspiel").hasAttribute("aria-describedby")).toBe(false);
+    expect(getByRole("button", "Testspiel").hasAttribute("aria-description")).toBe(false);
     expect(document.querySelector('.sr-only[role="status"]')?.textContent).toBe("");
     // An area that is off for this device is said as such, not as "only on the PC", and names the way once (R43).
     const toasts = fakeDeck.actions.toast.mock.calls.length;
     await click(getByRole("button", "Testspiel"));
     await answer({ error: "Für dieses Gerät nicht freigegeben." });
     expect(getByRole("button", "Testspiel").querySelector("small")?.textContent).toBe("Für dieses Gerät nicht freigegeben.");
-    const way = "Für dieses Gerät nicht freigegeben – am PC unter Geräte & Layouts → „Testgerät“ → Rechte bzw. Datenbereiche freigeben.";
+    const way = "Für dieses Gerät nicht freigegeben – am PC unter Handy & Tablet → „Testgerät“ → Einstellungen → Rechte freigeben.";
     expect(document.querySelector('.sr-only[role="status"]')?.textContent).toBe(`Testspiel: ${way}`);
     expect(fakeDeck.actions.toast).toHaveBeenCalledTimes(toasts + 1);
     expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith(way);
@@ -147,6 +146,8 @@ describe("launch tiles on a device", () => {
       expect(dialog).not.toBeNull();
       expect(dialog.textContent).toContain("„Testordner“ starten?");
       expect(dialog.textContent).toContain("Startet ein Skript am PC.");
+      expect(dialog.textContent).toContain("Diese Aktion erfordert eine Bestätigung auf diesem Gerät.");
+      expect(dialog.textContent).not.toContain("Der PC zeigt danach eine Mitteilung");
       expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
       // "Abbrechen": nothing more is sent.
       await click(getByRole("button", "Abbrechen"));
@@ -258,91 +259,97 @@ describe("launch tiles on a device", () => {
   });
 
   it("starts games from the library only with Launch, over Wi-Fi too (R44)", async () => {
-    // Without the tier the library is only looked at.
+    // The test page has no layout: the card measures 340 × 260 px.
+    const sizes = [vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(340), vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(260)];
+    const games = () => [...document.querySelectorAll<HTMLElement>(".fit-games .fit-list .fit-cell")];
+    // Without the tier the library is only looked at: a tap sends nothing, it shows the way to the right.
     await onPhone("game", false, "control");
-    expect(document.querySelectorAll(".game-tile")).toHaveLength(2);
-    expect(document.querySelectorAll("button.game-tile")).toHaveLength(0);
+    expect(games()).toHaveLength(2);
+    expect(queryByRole("button", /starten/)).toBeNull();
+    await click(games()[1]);
+    expect(document.querySelector(".widget-sheet")?.textContent).toContain("am PC unter Handy & Tablet → „Testgerät“");
+    expect(sent).toEqual([]);
     cleanup();
     await onPhone("game", false, "launch");
-    expect(document.querySelectorAll("button.game-tile")).toHaveLength(2);
+    expect(games().map((game) => game.getAttribute("aria-label"))).toEqual(["Testspiel Eins starten. Steam", "Testspiel Zwei starten. Manuell"]);
     cleanup();
     await onPhone("game", true, "launch");
-    await click(getByRole("button", "Testspiel Zwei starten"));
+    await click(getByRole("button", /^Testspiel Zwei starten/));
     expect(sent.at(-1)).toMatchObject({ method: "games.launch", args: { id: "manual:2" } });
     await answer({ error: "Nur am PC möglich." });
-    expect(getByRole("button", "Testspiel Zwei starten").querySelector("small")?.textContent).toBe("Nur am PC möglich.");
+    expect(getByRole("button", /^Testspiel Zwei starten/).querySelector("[data-said]")?.textContent).toBe("Nur am PC möglich.");
     expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
     // A device never records the start in the profile (it never edits it).
     expect(fakeDeck.actions.update).not.toHaveBeenCalled();
+    for (const size of sizes) size.mockRestore();
   });
 });
 
-describe("shortcut tiles keep their names whole on a device", () => {
-  // happy-dom has no layout: a tile is 70 px wide inside 3 px padding, a name 8 px per character.
-  const metrics = () => {
-    const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
-    const scroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollWidth");
-    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get(this: HTMLElement) { return this.classList.contains("shortcut-button") ? 70 : 0; } });
-    Object.defineProperty(HTMLElement.prototype, "scrollWidth", { configurable: true, get(this: HTMLElement) { return (this.textContent ?? "").length * 8; } });
-    return () => {
-      if (width) Object.defineProperty(HTMLElement.prototype, "clientWidth", width);
-      if (scroll) Object.defineProperty(HTMLElement.prototype, "scrollWidth", scroll);
-    };
+describe("shortcut tiles on a device are equal and keep their names", () => {
+  // happy-dom has no layout: the tiles' box is as large as the test says.
+  const box = (width: number, height: number) => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) { return this.classList.contains("even-tiles") ? width : 0; });
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) { return this.classList.contains("even-tiles") ? height : 0; });
   };
-  const tile = (name: string) => getByRole("button", name);
+  afterEach(() => { vi.restoreAllMocks(); });
+  const withShortcuts = (labels: string[]) => {
+    const profile = fakeDeck.profile;
+    profile.shortcuts = labels.map((label, i) => ({ id: `s${i + 1}`, label, type: "url", target: `https://example.com/${i + 1}` }));
+    fakeDeck.reset({ profile });
+  };
+  const names = Array.from({ length: 8 }, (_, i) => `Spiel ${i + 1}`);
+  const grid = () => document.querySelector<HTMLElement>(".even-tiles")!;
+  const shape = () => ["--cols", "--rows"].map((name) => grid().style.getPropertyValue(name)).join("x");
 
-  it("decides by the name's own width against the tile's inner width", () => {
-    expect(labelFits(64, 64)).toBe(true);
-    expect(labelFits(64.4, 64)).toBe(true);
-    expect(labelFits(65, 64)).toBe(false);
-    const grid = document.createElement("div");
-    grid.innerHTML = '<button class="shortcut-button" data-id="a" style="padding: 0 3px"><span>Kurz</span></button>'
-      + '<button class="shortcut-button" data-id="b" style="padding: 0 3px"><span>Ein sehr langer Name</span></button><span>kein Knopf</span>';
-    const restore = metrics();
-    try { expect([...iconOnlyTiles(grid)]).toEqual(["b"]); } finally { restore(); }
+  it("shows every tile with its name, one size and one text for all of them", async () => {
+    for (const [width, height, count, expected] of [[330, 260, 8, "2x4"], [330, 120, 8, "4x2"], [330, 100, 2, "2x1"], [160, 200, 2, "1x2"], [600, 60, 5, "5x1"]] as const) {
+      box(width, height);
+      withShortcuts(names.slice(0, count));
+      await onPhone("shortcuts", false, "launch");
+      expect([width, shape()]).toEqual([width, expected]);
+      expect([...document.querySelectorAll(".shortcut-button > span")].map((name) => name.textContent)).toEqual(names.slice(0, count));
+      expect(parseFloat(grid().style.getPropertyValue("--tile-font"))).toBeGreaterThanOrEqual(12);
+      cleanup();
+    }
   });
 
-  it("shows a name that does not fit as the icon alone, the full name stays the button's name and tooltip", async () => {
-    const profile = fakeDeck.profile;
-    profile.shortcuts = [
-      { id: "s1", label: "Spiel", type: "url", target: "https://example.com/one" },
-      { id: "s2", label: "Ein sehr langer Programmname", type: "url", target: "https://example.com/two" },
-    ];
-    fakeDeck.reset({ profile });
-    const restore = metrics();
-    try {
-      await onPhone("shortcuts", false, "launch");
-      expect(tile("Spiel").hasAttribute("data-icon-only")).toBe(false);
-      expect(tile("Ein sehr langer Programmname").getAttribute("data-icon-only")).toBe("true");
-      expect(tile("Ein sehr langer Programmname").title).toBe("Ein sehr langer Programmname");
-      // The name stays in the tile (hidden by remote.css), so it is measured again when the tile grows.
-      expect(tile("Ein sehr langer Programmname").querySelector("span")?.textContent).toBe("Ein sehr langer Programmname");
-    } finally { restore(); }
+  it("a name too long for its tile stays the button's name and tooltip", async () => {
+    box(150, 100);
+    withShortcuts(["Spiel", "Ein sehr langer Programmname"]);
+    await onPhone("shortcuts", false, "launch");
+    const long = getByRole("button", "Ein sehr langer Programmname");
+    expect(long.title).toBe("Ein sehr langer Programmname");
+    expect(long.querySelector("span")?.textContent).toBe("Ein sehr langer Programmname");
+  });
+
+  it("puts what does not fit behind “+N”, a tile like the others; the sheet has them all and starts them too", async () => {
+    box(150, 100);
+    withShortcuts(names);
+    await onPhone("shortcuts", false, "launch");
+    expect([shape(), document.querySelectorAll(".even-tiles > .shortcut-button").length]).toEqual(["3x2", 5]);
+    await click(getByRole("button", "3 weitere anzeigen"));
+    const sheet = getByRole("dialog", "Shortcuts");
+    expect(sheet.querySelectorAll(".shortcut-button")).toHaveLength(8);
+    await click(getByRole("button", "Spiel 8", sheet));
+    expect(sent.at(-1)).toMatchObject({ method: "shortcut.start", args: { id: "s8" } });
+  });
+
+  it("a card with room for one button is that button and opens them all", async () => {
+    box(80, 50);
+    withShortcuts(names);
+    await onPhone("shortcuts", false, "launch");
+    expect(document.querySelector(".shortcut-button, .plus-chip")).toBeNull();
+    await click(getByRole("button", "Shortcuts · Alle zeigen"));
+    expect(getByRole("dialog", "Shortcuts").querySelectorAll(".shortcut-button")).toHaveLength(8);
   });
 
   it("leaves the panel's tiles as they are", async () => {
-    const profile = fakeDeck.profile;
-    profile.shortcuts = [{ id: "s2", label: "Ein sehr langer Programmname", type: "url", target: "https://example.com/two" }];
-    fakeDeck.reset({ profile });
+    withShortcuts(["Ein sehr langer Programmname"]);
     setTransport(webviewTransport(), "panel");
-    const restore = metrics();
-    try {
-      await render(<WidgetContent widget={widget("shortcuts")} />);
-      expect(tile("Ein sehr langer Programmname").hasAttribute("data-icon-only")).toBe(false);
-    } finally { restore(); }
-  });
-
-  it("gives a phone's half-width card two columns, rows as high as their tile, and hides a name only while it does not fit", () => {
-    const rules = cssRules(readFileSync(join(__dirname, "remote.css"), "utf8"));
-    const rule = (selector: string) => rules.find((r) => r.selector === selector)?.declarations ?? [];
-    expect(rule('.app[data-role="device"] .shortcut-grid.quick-shortcuts.fill')).toEqual(expect.arrayContaining([
-      { prop: "grid-template-columns", value: "repeat(auto-fit, minmax(64px, 1fr))", important: false },
-      { prop: "grid-auto-rows", value: "minmax(min-content, 1fr)", important: false },
-      // Clipped, never a scroll box: the tiles turn pages (fitLevel.ts fitLists).
-      { prop: "overflow-y", value: "hidden", important: false }]));
-    expect(rule('.app[data-role="device"] .shortcut-button[data-icon-only] > span')).toEqual(expect.arrayContaining([
-      { prop: "position", value: "absolute", important: false }, { prop: "visibility", value: "hidden", important: false },
-      { prop: "max-width", value: "none", important: false }]));
+    await render(<WidgetContent widget={widget("shortcuts")} />);
+    expect(getByRole("button", "Ein sehr langer Programmname")).toBeTruthy();
+    expect(document.querySelector(".even-tiles")).toBeNull();
+    expect(document.querySelector(".quick-shortcuts")).not.toBeNull();
   });
 });
 

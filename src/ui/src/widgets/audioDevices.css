@@ -1,0 +1,72 @@
+/* The audio devices of a phone or tablet (AudioDevicesDirect.tsx): tiles of one size, the last row in the middle. The
+   columns, the height, the letters and the symbols come from audioShape.ts deviceShape, so nothing here asks for a size.
+   Calm content surfaces, no glass (DESIGN_SYSTEM.md). Loaded with the card only, never on the panel. */
+.app[data-role="device"] .grid-stack .grid-stack-item[data-widget-kind] .widget > .widget-body:has(> .fit-box.device-card) { padding: 0; }
+/* Small cards: the tiles say what they are, the title's row is theirs (the card keeps its name for screen readers). */
+@container deck-widget (width < 180px) or (height < 240px) { .app[data-role="device"] .widget:has(> .widget-body > .device-card) .widget-title-bar { display: none; } }
+.app .device-card { position: relative; box-sizing: border-box; width: 100%; height: 100%; padding: 0; }
+/* Outputs and microphones, each under its heading: one below the other, or beside each other with tiles equally wide. */
+.pick-groups { flex: 1 1 0; min-height: 0; box-sizing: border-box; padding: var(--gap); display: flex; flex-direction: column; justify-content: center; gap: var(--gap); }
+.device-card[data-mics="beside"] > .pick-groups { flex-direction: row; justify-content: flex-start; align-items: flex-start;
+  & > .pick-outputs { flex: 0 0 calc((100% + var(--gap)) * var(--cols) / (var(--cols) + var(--in-cols)) - var(--gap)); min-width: 0; }
+  & > .pick-inputs { flex: 1 1 0; min-width: 0; }
+}
+.pick-inputs { --n: var(--in-cols); }
+/* "+N" beside all tiles, as high as they are together. */
+.device-card[data-more="beside"] > .pick-groups { flex-direction: row; & > .picks { flex: 1 1 0; min-width: 0; align-content: center; } }
+.app .device-card h4 { box-sizing: border-box; height: var(--heading); margin: 0; padding: 0 4px calc(var(--heading) * .25); display: flex; align-items: flex-end; overflow: hidden;
+  color: var(--u-dim); font-size: max(12px, calc(var(--heading) * .5)); font-weight: 600; line-height: 1.1; white-space: nowrap; }
+
+.picks { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--gap); }
+.app .pick, .app .pick-groups .plus-chip { position: relative; box-sizing: border-box; flex: none; width: calc((100% + var(--gap)) / var(--n, var(--cols)) - var(--gap) - .02px); height: var(--tile);
+  min-width: 0; min-height: 0; padding: 0; border: 1px solid var(--u-edge); border-radius: min(var(--card-radius), clamp(12px, calc(var(--tile) * .25), 20px)); background: var(--u-tile, var(--u-well));
+  color: var(--u-ink); }
+.app .pick-groups .plus-chip { font-size: max(15px, var(--name)); }
+.app .pick-groups > .plus-chip { width: 44px; height: auto; }
+
+/* Symbol, name and the line under it, one below the other; the mark in the corner. */
+.app .pick { display: grid; grid-template-columns: minmax(0, 1fr); place-content: center; justify-items: center; padding: 0 var(--side); overflow: hidden; text-align: center; }
+.device-card:not([data-signs]) .pick-sign { display: none; }
+.pick-sign { width: var(--symbol); height: var(--symbol); margin-bottom: calc(var(--symbol) * .12); stroke-width: 1.8; color: var(--u-dim); }
+.pick-name { max-width: 100%; margin-block: -.1em; padding-block: .1em; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); font-size: var(--name); font-weight: 600; line-height: 1.2;
+  letter-spacing: -.01em; text-wrap: var(--wrap, balance); }
+.app .pick > small { max-width: 100%; overflow: hidden; color: var(--u-dim); font-size: var(--small); font-weight: 480; line-height: 1.3; letter-spacing: 0; white-space: nowrap; text-overflow: ellipsis; }
+.pick-mark { position: absolute; top: 5px; right: 5px; display: grid; place-items: center; box-sizing: border-box; width: var(--mark); height: var(--mark); border-radius: 99px; background: var(--accent);
+  color: var(--accent-ink); }
+.pick-mark > svg { width: 68%; height: 68%; stroke-width: 3; }
+
+/* Beside each other: a row. */
+.device-card[data-look="row"] .pick, .device-sheet .pick { grid-template: "sign name mark" auto "sign line mark" auto / auto minmax(0, 1fr) auto; justify-items: start; align-items: center; text-align: start;
+  & > .pick-sign { grid-area: sign; margin: 0 var(--space) 0 0; }
+  & > .pick-name { grid-area: name; text-wrap: wrap; }
+  & > .pick-name:not(:has(+ small)) { grid-row: 1 / span 2; }
+  & > small { grid-area: line; }
+  & > .pick-mark { grid-area: mark; position: static; margin-left: 6px; }
+}
+
+/* The active one: colour, check mark and the word. */
+.app .pick[aria-checked="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--u-tile, var(--u-well))); & > small { color: var(--u-ink); } }
+.pick[aria-checked="true"] > .pick-sign, .pick[data-active] > .pick-sign { color: var(--accent); }
+.app .pick:active:not(:disabled) { background: color-mix(in srgb, var(--u-ink) 12%, var(--u-tile, var(--u-well))); }
+.app .pick:focus-visible { outline: 3px solid var(--accent); outline-offset: -4px; }
+/* A switch is under way: the new one shows at once; the others wait, seen only when the PC takes its time. */
+.app .pick:disabled { opacity: 1; }
+.app .picks:has(> :disabled) > .pick:not([aria-checked="true"]) { opacity: .55; transition: opacity .2s .3s; }
+/* One tile alone: the card is its surface and its button. In the mark's place: what a tap does. */
+.app .device-card:not([data-mics]) .pick:is([data-active], :only-child) { border-color: transparent; border-radius: calc(var(--card-radius) - 1px); background: none; }
+.pick[data-active] > .pick-mark { width: auto; min-width: var(--mark); padding: 0 5px; background: color-mix(in srgb, var(--u-ink) 14%, transparent); color: var(--u-ink); font-size: max(12px, calc(var(--mark) * .58));
+  font-weight: 650; font-variant-numeric: tabular-nums; & > svg { width: calc(var(--mark) * .62); height: calc(var(--mark) * .62); stroke-width: 2.2; } }
+.pick[data-active] > small > svg { width: 1em; height: 1em; margin-right: .35em; vertical-align: -.12em; }
+/* Where a tap switches, "+N" has its corner (in a row the end) for itself. */
+.app .pick-rest { position: absolute; inset: 0 0 auto auto; width: 48px; height: 48px; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: calc(var(--card-radius) - 1px); background: none;
+  &:focus-visible { outline: 3px solid var(--accent); outline-offset: -4px; } }
+.device-card[data-look="row"] .pick-rest { height: 100%; }
+
+/* The sheet: every device as a row with its whole name. */
+.device-sheet h3 { margin: 16px 0 8px; font-size: max(12px, calc(13px * var(--font-scale))); color: var(--muted); }
+.device-sheet h3:first-of-type { margin-top: 0; }
+.device-sheet .picks { --name: calc(15px * var(--font-scale)); --small: max(12px, calc(12.5px * var(--font-scale))); --lines: none; --symbol: 24px; --mark: 22px; --side: 14px; --space: 12px;
+  flex-direction: column; flex-wrap: nowrap; gap: 8px; }
+.app .device-sheet .pick { width: auto; height: auto; min-height: 58px; padding-block: 8px; border-radius: 16px; & > small { white-space: normal; } }
+
+@media (prefers-reduced-motion: reduce) { .app .picks > .pick { transition: none; } }

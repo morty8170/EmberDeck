@@ -9,6 +9,7 @@ import type { Page } from "../types";
 import { portraitLayout } from "../portrait";
 import { WidgetIcon } from "../widgets";
 import { presetPages, type Capability, type DashboardPreset } from "./presets";
+import { evenRow } from "../evenRow";
 import { t } from "../i18n";
 
 const noop = () => undefined;
@@ -53,7 +54,7 @@ export function LivePreview({ pages, label }: { pages: Page[]; label: string }) 
           : <div className="live-preview-empty"><strong>{t("Leere Fläche")}</strong><span>{t("Du fügst Widgets selbst hinzu.")}</span></div>}
       </div>
     </div>
-    {pages.length > 1 && <div className="live-preview-pages" role="group" aria-label={t("Vorschau-Seiten")}>
+    {pages.length > 1 && <div className="live-preview-pages even-row" role="group" aria-label={t("Vorschau-Seiten")} style={evenRow(pages.map((p) => p.name))}>
       {pages.map((p, i) => <button key={p.id} className={i === index ? "active" : ""} aria-pressed={i === index} onClick={() => setIndex(i)}>{p.name}</button>)}
     </div>}
   </figure>;

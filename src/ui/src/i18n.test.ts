@@ -9,13 +9,32 @@ import "./locales/en-troubleshoot";
 import "./locales/en-remote-pc";
 import "./locales/en-usb";
 import "./locales/en-app-pc";
+import "./locales/en-app-browser";
 import "./locales/en-setup-device";
 import "./locales/en-setup-rights";
 import "./locales/en-spotify";
+import "./locales/en-studio";
 import "./locales/en-direct-l9d";
 import "./locales/en-direct-l9h";
 import "./locales/en-direct-l9i1-sheet";
 import "./locales/en-vpn34";
+import "./locales/en-tours34";
+import "./locales/en-whatsnew34";
+import "./locales/en-whatsnew35";
+import "./locales/en-tour35";
+import "./locales/en-settings35";
+import "./locales/en-studio-shelf";
+import "./locales/en-studio-rail";
+import "./locales/en-studio-bars";
+import "./locales/en-devices35";
+import "./locales/en-start35";
+import "./locales/en-cards-play";
+import "./locales/en-pair35";
+import "./locales/en-power-plan";
+import "./locales/en-limits-device";
+import "./locales/en-cards-info";
+import "./locales/en-device-frame";
+import "./locales/en-grid-drop";
 
 // Every t()/msg() text in the sources, with the same rules the catalog follows: a plain string literal (a
 // template without ${} counts), nothing computed. Computed texts (t(someVariable)) are host texts or data.
@@ -90,6 +109,10 @@ describe("Catalogs that load with their part", () => {
   // Reviewed exceptions: the module only stores msg() texts that a module importing the catalog shows.
   const storesOnly = new Set([
     "dialogs/troubleshootRules.ts: en-troubleshoot.ts", // the rules' steps; RemoteTroubleshoot.tsx shows them
+    // The tours' steps and names: a tour starts only from NewsSpotlight.tsx and HelpPanel.tsx, which import all three.
+    "onboarding/newsTour.ts: en-tours34.ts", "onboarding/newsTour.ts: en-whatsnew34.ts", "onboarding/newsTour.ts: en-whatsnew35.ts",
+    // The chapters and the steps of older tours that lead to "Handy & Tablet"; Tour.tsx and HelpPanel.tsx show them.
+    "onboarding/tourChapters.ts: en-tour35.ts", "onboarding/newsTour.ts: en-tour35.ts",
   ]);
   it("are imported by every module that shows one of their texts", () => {
     const lazyCatalogs = readdirSync(join(root, "locales")).filter((name) =>
@@ -121,7 +144,11 @@ describe("t()", () => {
   it("never lets “Wi-Fi” break at its hyphen (a non-breaking hyphen in the shown English)", () => {
     setLanguage("en");
     expect(t("WLAN")).toBe("Wi‑Fi");
-    expect(t("Empfohlen ist das WLAN: Es braucht kein Kabel und keine Entwickleroptionen. Das Kabel hilft, wenn Handy und PC nicht im selben WLAN sind.")).not.toContain("Wi-Fi");
+    // A whole sentence of the catalog (a text without an entry would stay German and pass for nothing).
+    const sentence = "Die App verbindet sich über dein WLAN mit diesem PC. Hier siehst du, ob das Netzwerk dafür bereit ist.";
+    expect(en[sentence]).toContain("Wi-Fi");
+    expect(t(sentence)).toContain("Wi‑Fi");
+    expect(t(sentence)).not.toContain("Wi-Fi");
   });
   it("leaves unknown texts (names, user content) as they are", () => {
     setLanguage("en");

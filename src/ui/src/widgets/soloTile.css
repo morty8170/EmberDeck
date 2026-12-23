@@ -1,0 +1,46 @@
+/* One switch as a card of its own on a phone or tablet (SoloTile.tsx): the card is the button. The sizes come from
+   direct/soloFace.ts, so nothing here asks for the card's size. Loaded with the tile only, never on the panel. */
+
+/* The whole card belongs to it: no title row, no margin. (Outweighs the flat cards' rule in remote.css.) */
+.app[data-role="device"] .widget:has(> .widget-body > .solo-tile) > :is(.widget-title-bar, .device-view-heading) { display: none; }
+.app[data-role="device"] .widget > .widget-body:has(> .solo-tile),
+.app[data-role="device"] .grid-stack .grid-stack-item[data-widget-kind] .widget > .widget-body:has(> .solo-tile) { padding: 0; }
+
+.app .solo-tile {
+  box-sizing: border-box; width: 100%; height: 100%; min-width: 0; min-height: 0; margin: 0; padding: 0 var(--solo-side); border: 0; overflow: hidden;
+  display: grid; grid-template: "i" auto "n" auto "s" auto / minmax(0, 1fr); place-content: center; place-items: center; text-align: center;
+  border-radius: calc(var(--card-radius) - 1px); background: transparent; color: var(--u-ink); font: inherit; cursor: pointer;
+  transition: background-color .18s ease;
+}
+.app .solo-tile[data-look="row"] { grid-template: "i n" auto "i s" auto / auto var(--solo-text); justify-items: start; column-gap: var(--solo-gap); text-align: left; }
+/* (Name and state stay together beside a symbol higher than both.) */
+.app .solo-tile[data-look="row"] strong { align-self: end; }
+.app .solo-tile[data-look="row"] small { align-self: start; }
+.app .solo-tile[data-look="row"]:not([data-state-lines]) { grid-template: "i n" / auto var(--solo-text); & strong { align-self: center; } }
+
+.solo-tile-icon { grid-area: i; display: block; width: var(--solo-icon); height: var(--solo-icon); }
+.solo-tile[data-look="stack"] .solo-tile-icon { margin-bottom: var(--solo-gap); }
+.solo-tile-icon svg { display: block; width: 100%; height: 100%; }
+/* (Letters that reach below the line, g and p, have the padding.) */
+.app .solo-tile :is(strong, small) { min-width: 0; max-width: 100%; margin: -.07em 0; padding: .07em 0; overflow: hidden; line-height: 1.22; white-space: nowrap; text-overflow: ellipsis; }
+.app .solo-tile strong { grid-area: n; font-size: var(--solo-font); font-weight: 620; letter-spacing: -.01em; }
+.app .solo-tile small { grid-area: s; font-size: var(--solo-small); font-weight: 500; color: var(--u-dim); }
+.app .solo-tile[data-name-lines="2"] strong, .app .solo-tile[data-state-lines="2"] small { white-space: normal; text-wrap: balance; }
+.solo-tile small svg { width: .95em; height: .95em; margin: -.1em .3em 0 0; vertical-align: middle; }
+
+/* On: the card and its symbol in the accent. */
+.app .solo-tile[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 26%, transparent); }
+.app .solo-tile[aria-pressed="true"] .solo-tile-icon { color: var(--accent); }
+.app .solo-tile[aria-pressed="true"] small { color: var(--u-ink); }
+.app button.solo-tile:not(:disabled):active { background: color-mix(in srgb, var(--accent) 16%, var(--u-well)); }
+/* Not possible now: symbol and name step back, the line that says why stays readable. */
+.app .solo-tile:is(:disabled, [data-refused]) { opacity: 1; cursor: default; }
+.app .solo-tile:is(:disabled:not([aria-busy]), [data-refused]) :is(.solo-tile-icon, strong) { opacity: .55; }
+.app .solo-tile:focus-visible { outline: 3px solid var(--accent); outline-offset: -4px; }
+/* A card that only says something (SoloInfo): no button, below it what explains it. */
+.app .solo-info { height: 100%; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+.app .solo-info > .solo-tile { height: auto; overflow: visible; cursor: default; }
+.app .solo-info[data-off] .solo-tile-icon { opacity: .55; }
+.app .solo-info > p { margin: 0; color: var(--u-dim); line-height: 1.35; text-align: center; text-wrap: balance; }
+/* The PC is at it: the symbol breathes until it answers, an instant answer stays calm. */
+@media (prefers-reduced-motion: no-preference) { .solo-tile[aria-busy] .solo-tile-icon { animation: update-pulse 1.6s ease-in-out .3s infinite; } }

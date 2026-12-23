@@ -1,19 +1,18 @@
 // Audio: the mixer (one fader per channel, app choice on the card) and the output and input device buttons.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Check, ExternalLink, EyeOff, Headphones, LockKeyhole, Mic, MicOff, Plus, SlidersVertical, Volume2, VolumeX, X } from "lucide-react";
-import { appGroups, appKey, mixerAppNames, mixerApps, visibleMixerChannels } from "../mixer";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Check, ExternalLink, EyeOff, Headphones, Mic, MicOff, Plus, Volume2, VolumeX, X } from "lucide-react";
+import { appGroups, appKey, mixerAppNames, mixerApps, mixerStripCapacity, visibleMixerChannels } from "../mixer";
 import { AudioProfilesSection } from "../AudioProfilesPanel";
-import { useDeckActions, useSnapshot, useSnapshotOf } from "../DeckContext";
+import { useDeckActions, useProfile, useSnapshot, useSnapshotOf } from "../DeckContext";
 import { allPages } from "../deviceLayouts";
-import { Dialog } from "../dialogs/Dialog";
+import { cardTextScale } from "../featureHooks";
 import { useControlHint, useMayControl } from "../remote/deviceControl";
 import { hostRole } from "../transport";
 import type { AudioDevice, AudioSession, Widget } from "../types";
-import { t } from "../i18n";
-import { MixerDirect, mixerNormalSize } from "./audioDirectParts";
+import { percentSign, t } from "../i18n";
+import { percent } from "../numberFormat";
+import { MixerCard } from "./audioDirectParts";
 import { Empty } from "./Basics";
-import { levelZoom, useControlStyle } from "./direct/controlStyle";
-import { VolumeSlider } from "./VolumeSlider";
 
 /** A Windows endpoint name such as "Lautsprecher (Demo Headset)" as its name and its device; the brackets at the end may
  * hold brackets themselves ("Digital Output (2- Demo(R) Audio)"). Without such brackets the whole name, no device. */
@@ -33,7 +32,7 @@ export function deviceNameParts(name: string): { main: string; detail: string | 
 
 /** A device name as words of their own (styles/new-widgets.css): lines break only between words, and a single word wider
  * than the card ends with "…" instead of breaking inside it ("Speak|ers" on a narrow card). Spaces stay text. */
-export function nameWords(text: string) {
+function nameWords(text: string) {
   return text.split(/(\s+)/).filter(Boolean).map((part, i) => /^\s+$/.test(part) ? part : <span key={i} className="audio-device-word">{part}</span>);
 }
 
@@ -50,7 +49,7 @@ export function AudioDevices({ flow, label }: { flow: "Render" | "Capture"; labe
   if (!devices.length) return <p className="muted">{flow === "Render" ? t("Kein Ausgabegerät gefunden.") : t("Kein Mikrofon gefunden.")}</p>;
   return <div className="audio-devices" role="radiogroup" aria-label={label ?? (flow === "Render" ? t("Ausgabegerät") : t("Mikrofon"))}>
     {devices.map((device) => {
-      const active = device.active || pending === device.id;
+      const active = pending ? pending === device.id : device.active;
       const { main, detail } = deviceNameParts(device.name);
       return <button key={device.id} role="radio" aria-checked={active} className={active ? "active" : ""} disabled={!!pending}
         aria-label={device.name} title={device.name}
@@ -98,9 +97,9 @@ function Fader({ label, value, onCommit, disabled = false, onRefused }: { label:
   const pct = Math.round(draft * 100);
   return (
     <div className={`fader${disabled ? " disabled" : ""}`}>
-      <output aria-hidden="true">{pct}<small>%</small></output>
+      <output aria-hidden="true">{pct}<small>{percentSign()}</small></output>
       <div className="fader-hit" ref={hit} role="slider" tabIndex={disabled ? -1 : 0} aria-label={label} aria-orientation="vertical"
-        aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-valuetext={`${pct} %`} aria-disabled={disabled || undefined}
+        aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-valuetext={percent(pct)} aria-disabled={disabled || undefined}
         onPointerDown={(e) => { if (e.button > 0) return; if (disabled) { onRefused?.(); return; } e.currentTarget.setPointerCapture(e.pointerId); dragging.current = true; const v = at(e.clientY); setDraft(v); send(v, true); }}
         onPointerMove={(e) => { if (!dragging.current) return; const v = at(e.clientY); setDraft(v); send(v); }}
         onPointerUp={() => { if (!dragging.current) return; dragging.current = false; send(latest.current, true); }}
@@ -145,23 +144,8 @@ function MixStrip({ channel }: { channel: MixChannel }) {
       <Fader label={channel.label} value={channel.volume} onCommit={(volume) => set({ volume })} disabled={!mayControl} onRefused={refuse} />
       <button className="icon-button mix-mute" aria-pressed={channel.mute} aria-disabled={!mayControl || undefined} aria-label={muteLabel}
         onClick={() => set({ mute: !channel.mute })}><Icon size={22} /></button>
-      <span className="mix-name"><span className={`mix-title${channel.detail ? "" : " long"}`}>{t(channel.name)}</span>{channel.detail && <small>{channel.detail}</small>}</span>
+      <span className="mix-name" title={[t(channel.name), channel.detail].filter(Boolean).join(" · ")}><span className={`mix-title${channel.detail ? "" : " long"}`}>{t(channel.name)}</span>{channel.detail && <small>{channel.detail}</small>}</span>
     </div>
-  );
-}
-/** One channel in the mixer sheet of a phone or tablet: mute, name and a sideways bar with the percentage. */
-function MixRow({ channel }: { channel: MixChannel }) {
-  const { set, refuse, mayControl, Icon, muteLabel } = useChannel(channel);
-  return (
-    <li className={`device-mixer-row kind-${channel.kind}${channel.mute ? " muted" : ""}`}>
-      <button className="icon-button mix-mute" aria-pressed={channel.mute} aria-disabled={!mayControl || undefined} aria-label={muteLabel}
-        onClick={() => set({ mute: !channel.mute })}><Icon size={22} /></button>
-      <div className="device-mixer-main">
-        <span className="device-mixer-name"><strong>{t(channel.name)}</strong>{channel.detail && <small>{channel.detail}</small>}</span>
-        <VolumeSlider label={channel.label} value={channel.volume} muted={channel.mute} readOnly={!mayControl} onRefused={refuse}
-          onCommit={(volume) => set({ volume })} showValue />
-      </div>
-    </li>
   );
 }
 /** One channel per app name and output: Windows lists some apps (Discord, browsers) with several sessions. An app that
@@ -195,33 +179,13 @@ export function useMixerChannels(source: Widget | undefined, discordOnly = false
   ];
   return { output, audioError, sessions, channels };
 }
-/** The mixer on a phone or tablet (the PC's large mixer is a PC dialog): every channel of the mixer widget's choice as a
- *  row with a sideways bar, which suits touch (a vertical move scrolls the list). "+N" on the mixer card and the volume
- *  tile open it. Changing needs the tier "Bedienen"; with "Nur ansehen" it shows the levels and says where to allow it. */
-export function DeviceMixerSheet({ selection, onClose }: { selection?: Widget; onClose: () => void }) {
-  const [everything, setEverything] = useState(false);
-  const { output, audioError, channels } = useMixerChannels(everything ? undefined : selection);
-  const mayControl = useMayControl();
-  const hint = useControlHint();
-  return <Dialog icon={<SlidersVertical size={24} />} title={t("Dein Audiomixer")} subtitle={t("Lautstärke je Programm, Ausgabegerät und Mikrofon.")}
-    onClose={onClose} className="device-mixer">
-    {!mayControl && <p className="device-mixer-hint" role="note"><LockKeyhole size={16} aria-hidden="true" />{hint}</p>}
-    {!output ? <p className="muted">{audioError || t("Kein aktives Ausgabegerät.")}</p>
-      : <ul className="device-mixer-list" aria-label={t("Lautstärken")}>{channels.map((channel) => <MixRow key={channel.key} channel={channel} />)}</ul>}
-    {selection && <button className="text-button mixer-all-toggle" aria-pressed={everything} onClick={() => setEverything((v) => !v)}>
-      {everything ? t("Nur die Auswahl des Widgets zeigen") : t("Alle Apps zeigen")}</button>}
-  </Dialog>;
-}
 /** Mixer as a desk: one vertical fader per channel (output, apps, microphone). In the pop-up it scrolls sideways; as
- *  a widget it shows only the strips that fit completely, the rest behind "+N" (opens the pop-up; on a phone or tablet
- *  the mixer sheet), and only the apps people adjust (mixer.ts), chosen with the gear on the widget. */
-export function MixerWidget({
-  discordOnly = false,
-  devices = false,
-  widget,
-  onOpen,
-  selection,
-}: {
+ *  a widget it shows only the strips that fit completely, the rest behind "+N" (opens the pop-up), and only the apps
+ *  people adjust (mixer.ts), chosen with the gear on the widget. As the widget of a phone or tablet: MixerDirect.tsx. */
+export function MixerWidget(props: MixerProps) {
+  return props.widget && hostRole() !== "panel" ? <MixerCard widget={props.widget} /> : <MixerBoard {...props} />;
+}
+interface MixerProps {
   discordOnly?: boolean;
   /** Device switcher (only in the Mixer pop-up; the widget stays focused on volumes). */
   devices?: boolean;
@@ -230,17 +194,17 @@ export function MixerWidget({
   onOpen?: () => void;
   /** Large mixer: use the app choice of this mixer widget (without fitting or the chooser). */
   selection?: Widget;
-}) {
+  /** Right under the faders, before the devices (the pop-up's "Alle Apps zeigen"). */
+  below?: ReactNode;
+}
+function MixerBoard({ discordOnly = false, devices = false, widget, onOpen, selection, below }: MixerProps) {
   const { run } = useDeckActions();
   const [choosing, setChoosing] = useState(false);
-  // A phone, a tablet or the preview has no PC dialog: "+N" opens the mixer sheet there.
-  const [device] = useState(() => hostRole() !== "panel");
-  const [sheet, setSheet] = useState(false);
   const strips = useRef<HTMLDivElement>(null);
   const [capacity, setCapacity] = useState(99);
-  // A mixer card on a phone or tablet too small for the faders: one tile per channel, the tile is the control.
-  const root = useRef<HTMLDivElement>(null);
-  const direct = useControlStyle("mixer", root, mixerNormalSize) === "direct" && !!widget;
+  // Larger text needs wider strips; the card does not change its size then, so nothing else would measure again.
+  const fontScale = useProfile().settings.fontScale;
+  const { output, audioError, sessions, channels } = useMixerChannels(widget ?? selection, discordOnly);
   // The gear in the card's title bar (Grid.tsx) opens the app choice of this widget.
   useEffect(() => {
     if (!widget) return;
@@ -252,32 +216,27 @@ export function MixerWidget({
     const el = strips.current;
     if (!widget || !el) return;
     const measure = () => {
-      const gap = parseFloat(getComputedStyle(el).columnGap) || 8;
-      // A strip needs about 80 px; never fewer than two. On a smaller level of a device card's body in screen px, so
-      // every level shows the same strips (levelZoom).
-      setCapacity(Math.max(2, Math.floor((el.clientWidth * levelZoom(el) + gap) / (80 + gap))));
+      setCapacity(mixerStripCapacity(el.clientWidth, parseFloat(getComputedStyle(el).columnGap) || 8, cardTextScale(el)));
     };
     measure();
     const observer = new ResizeObserver(measure); observer.observe(el);
     return () => observer.disconnect();
-  }, [widget, direct]);
-  const { output, audioError, sessions, channels } = useMixerChannels(widget ?? selection, discordOnly);
+  }, [widget, output?.id, fontScale]);
   if (!output)
     return <Empty icon={VolumeX} title={t("Audio nicht verfügbar")} detail={audioError || t("Kein aktives Ausgabegerät.")} />;
-  if (direct && widget) return <div ref={root} className="mixer-board fit mixer-direct"><MixerDirect widget={widget} /></div>;
   // As a widget: whole strips only. The output always stays first, the microphone last from three places on, apps
   // in between; "+N" replaces the strips that do not fit (mixer.ts).
   const visible = widget ? visibleMixerChannels(channels, capacity) : channels;
   const overflow = channels.length - visible.length;
   return (
-    <div ref={root} className={`mixer-board${widget ? " fit" : ""}`}>
+    <div className={`mixer-board${widget ? " fit" : ""}`}>
       <div className="mix-strips" role="group" aria-label={t("Lautstärken")} ref={strips}>
         {visible.map((channel) => <MixStrip key={channel.key} channel={channel} />)}
-        {widget && overflow > 0 && <button className="mix-more" onClick={() => (device ? setSheet(true) : onOpen?.())} aria-label={t("{count} weitere im Mixer öffnen", { count: overflow })}>
+        {widget && overflow > 0 && <button className="mix-more" onClick={() => onOpen?.()} aria-label={t("{count} weitere im Mixer öffnen", { count: overflow })}>
           <Plus size={20} /><strong>{overflow}</strong><small>{t("Mixer")}</small></button>}
       </div>
+      {below}
       {widget && choosing && <MixerChooser widget={widget} onClose={() => setChoosing(false)} />}
-      {sheet && <DeviceMixerSheet selection={widget} onClose={() => setSheet(false)} />}
       {discordOnly && !sessions.length && <p className="muted">{t("Discord hat keine aktive Audiositzung.")}</p>}
       {devices && !discordOnly && <section className="mixer-devices">
         <h4>{t("Ausgabegerät")}</h4><AudioDevices flow="Render" />

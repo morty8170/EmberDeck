@@ -70,7 +70,7 @@ const open = (tab = "report") => render(<SettingsDialog mode="standard" initialT
   help={<HelpPanel onRerunSetup={vi.fn()} onStartTour={vi.fn()} onOpenTab={vi.fn()} />} />);
 const pane = () => document.querySelector(".settings-pane")!;
 const button = (name: string | RegExp) => getByRole("button", name, pane());
-const currentSection = () => document.querySelector('nav.settings-tabs [aria-current="page"]')?.getAttribute("data-tour");
+const currentSection = () => document.querySelector('nav.u-sections [aria-current="page"]')?.getAttribute("data-tour");
 async function describeProblem() {
   await click(button("Smart Home & Dienste"));
   await type(getByRole("textbox", "Was ist passiert?"), "Lichter fehlen nach dem Start");
@@ -201,6 +201,7 @@ describe("buttons of a suspected cause", () => {
     await click(button("Prüfen"));
     await click(button("„Home Assistant“ öffnen"));
     expect(currentSection()).toBe("settings-tab-ha");
+    await click(getByRole("button", "Hilfe & Sicherheit"));
     await click(document.querySelector('nav [data-tour="settings-tab-report"]')!);
     expect(getByRole("heading", "Verdachtsursachen")).toBeTruthy();
     expect(button("Ja, behoben")).toBeTruthy();
@@ -303,9 +304,10 @@ describe("Hilfe & Info", () => {
 });
 
 describe("the section in the settings", () => {
-  it("sits between Sicherheit & Kompatibilität and Hilfe & Info in the side list", async () => {
+  it("sits between Sicherheit & Kompatibilität and Hilfe & Info in the help group", async () => {
     await open("themes");
-    const entries = [...document.querySelectorAll("nav.settings-tabs button")].map((b) => b.getAttribute("data-tour"));
+    await click(getByRole("button", "Hilfe & Sicherheit"));
+    const entries = [...document.querySelectorAll("nav.u-sections button")].map((b) => b.getAttribute("data-tour"));
     const at = entries.indexOf("settings-tab-report");
     expect(entries.slice(at - 1, at + 2)).toEqual(["settings-tab-security", "settings-tab-report", "settings-tab-help"]);
     await click(document.querySelector('nav [data-tour="settings-tab-report"]')!);

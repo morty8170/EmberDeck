@@ -1,7 +1,8 @@
 // First-run setup state. The setup only opens for a profile that started as a first run (it carries
 // `onboarding.step`); profiles from before 0.14 have no onboarding field and are never sent through it.
 import { defaultProfile, profileSchema } from "../profile";
-import { setupSteps, usages, type Onboarding, type Profile, type SetupStep, type Usage } from "../types";
+import { everyPageFine } from "../finePages";
+import { setupSteps, usages, type Onboarding, type Profile, type SavedSetupStep, type SetupDeviceKind, type SetupStep, type Usage } from "../types";
 import type { Language } from "../i18n";
 
 export { setupSteps };
@@ -20,11 +21,12 @@ export function systemPreferences(): SystemPreferences {
 }
 
 /** Default profile for a PC without a saved profile, and for "Alles zurücksetzen" and "Neu einrichten": same defaults
- * (reduced motion on), plus the setup at its first step. The 12/24-hour clock starts as Windows has it; existing
- * profiles are never changed by this. The profile starts at the current migration state: the one-time migrations are
- * for older profiles and must not undo what is chosen in the setup (for example the animations). */
+ * (reduced motion on), in the extra fine raster, plus the setup at its first step. The 12/24-hour clock starts as Windows
+ * has it; existing profiles are never changed by this. The profile starts at the current migration state: the one-time
+ * migrations are for older profiles and must not undo what is chosen in the setup (for example the animations). */
 export function firstRunProfile(language: Language = "de", system: SystemPreferences = systemPreferences()): Profile {
   const profile = defaultProfile();
+  everyPageFine(profile);
   profile.settings.language = language;
   profile.settings.onboarding = { step: "welcome" };
   profile.settings.schema = profileSchema;
@@ -61,20 +63,20 @@ export function withInstallerChoice(profile: Profile, updates?: string | null, u
  * (the device layout takes the dashboard's place). Both: the panel's way plus network, pairing, device layout and
  * keeping awake. Always in the order of setupSteps. "remote" (from the update card, onboarding/remoteOffer.ts): only the
  * phone and tablet part, without the welcome: usage, network, pairing, device layout, keeping awake and the summary.
- * The phone and tablet part starts with the kind of device; an Android device then chooses how it connects: the Wi-Fi
- * (network and pairing by QR code), the cable (the USB assistant, which pairs by itself) or both (the Wi-Fi's way plus
- * the cable). iPhone and iPad, and a device not chosen yet, take the Wi-Fi's way. Right after the kind of device comes
- * "Was darf das Gerät?" (RightsStep): the rights a device gets when it pairs, so it comes before the connect and pair steps.
+ * The phone and tablet part starts with the kind of device. An Android device gets the EmberDeck app over the USB cable
+ * once (the USB assistant installs and pairs it); then the network check, so the app runs on over the Wi-Fi without the
+ * cable – no QR code and no browser. iPhone and iPad, and a device not chosen yet, take the Wi-Fi's way: network check and
+ * QR code. Right after the kind of device comes "Was darf das Gerät?" (RightsStep): the rights a device gets when it
+ * pairs, so it comes before both.
  */
 export type SetupPath = NonNullable<Onboarding["path"]>;
 export type DeviceChoice = Pick<Onboarding, "remoteDevice" | "remoteVia">;
-/** How the chosen device connects: only Android has a choice (default: the Wi-Fi). */
-export const setupVia = (choice: DeviceChoice) => choice.remoteDevice === "android" ? choice.remoteVia ?? "wlan" : "wlan";
-function phoneSteps(choice: DeviceChoice): SetupStep[] {
-  const via = setupVia(choice);
-  return ["device", "rights", ...(choice.remoteDevice === "android" ? ["connect" as const] : []), ...(via !== "usb" ? ["network", "pair"] as const : []),
-    ...(via !== "wlan" ? ["usb" as const] : []), "devicelayout"];
-}
+/** An Android phone or tablet: it gets the EmberDeck app over the cable; everything else connects over the Wi-Fi. */
+export const isAndroid = (kind: SetupDeviceKind | undefined) => !!kind?.startsWith("android");
+/** How the chosen device connects: an Android device over the cable and the Wi-Fi, unless the person said that it stays
+ * on the cable; an old "only Wi-Fi" choice counts as both, since the app comes over the cable. */
+export const setupVia = (choice: DeviceChoice) => !isAndroid(choice.remoteDevice) ? "wlan" : choice.remoteVia === "usb" ? "usb" : "both";
+const phoneSteps = (choice: DeviceChoice): SetupStep[] => ["device", "rights", ...(isAndroid(choice.remoteDevice) ? ["usb", "network"] as const : ["network", "pair"] as const), "devicelayout"];
 export function stepsFor(path: SetupPath, monitors: number, usage: Usage = "panel", choice: DeviceChoice = {}): SetupStep[] {
   const phone = usage === "panel" ? [] : phoneSteps(choice);
   if (path === "remote") return setupSteps.filter((s) => s === "usage" || s === "summary" || phone.includes(s) || (usage !== "panel" && s === "keepawake"));
@@ -100,6 +102,18 @@ export function previousStep(path: SetupPath, monitors: number, usage: Usage, st
   const index = steps.indexOf(step);
   return index > 0 ? steps[index - 1] : null;
 }
+
+/** Where a setup that was interrupted goes on (once, when it opens again). On an Android device the app comes over the
+ * cable first: a setup saved until 0.34 at "Wie verbinden?", the network check or the QR code goes on there, never past
+ * the device. A step that does not apply any more ("display" after the panel was unplugged) moves to the next one. */
+export function resumeStep(saved: SavedSetupStep, steps: readonly SetupStep[], choice: DeviceChoice): SetupStep {
+  const from: SetupStep = isAndroid(choice.remoteDevice) && (saved === "connect" || saved === "network" || saved === "pair") ? "usb"
+    : saved === "connect" ? "network" : saved;
+  return fittingStep(from, steps);
+}
+/** The saved step, or the next one of this way when it does not apply. */
+export const fittingStep = (step: SetupStep, steps: readonly SetupStep[]): SetupStep =>
+  steps.includes(step) ? step : steps.find((s) => setupSteps.indexOf(s) > setupSteps.indexOf(step)) ?? steps[steps.length - 1];
 
 /** "What's new" once per version after an update; not on a first run (that one shows the setup). */
 export function showWhatsNew(profile: Profile, version: string): boolean {

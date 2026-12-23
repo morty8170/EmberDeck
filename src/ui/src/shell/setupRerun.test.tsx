@@ -35,7 +35,7 @@ afterEach(() => cleanup());
 
 describe("setup run again from the help", () => {
   it("Abbrechen gives back devices with remote access off and the hidden start, also after a restart in the middle", async () => {
-    // Finding C2-1: devices/off → "panel" in the usage step → Abbrechen switched remote access on (the usage command did,
+    // Before, devices/off → "panel" in the usage step → Abbrechen switched remote access on (the usage command did,
     // and the old status was compared).
     const profile = defaultProfile();
     profile.settings.onboarding = { setup: "done" };

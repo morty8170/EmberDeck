@@ -1,7 +1,7 @@
 // Full guide pages for the optional integrations that need something from outside EmberDeck: an own Discord
 // application, a Home Assistant token and a SteamGridDB key. One page per topic with numbered steps, the fields right
 // at the step where they are needed and the live status, so nobody has to find their way through the settings.
-// Opened from widgets, the settings and the setup with openGuide(topic); App renders the page.
+// Opened with openGuidePage(topic) (guidePages.tsx); loaded with the first page that opens.
 import { useEffect, useState, type ReactNode } from "react";
 import { BookOpen, Check, ExternalLink, Gamepad2, House } from "lucide-react";
 import { useDeckActions, useSnapshotOf } from "./DeckContext";
@@ -11,8 +11,8 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { useDemand } from "./featureHooks";
 import { language, msg, t } from "./i18n";
 import type { CommandArgs, SettingsRead } from "./commands";
+import type { GuidePageTopic } from "./guidePages";
 
-export type GuidePageTopic = "discord" | "ha" | "steamgriddb";
 type Status = SettingsRead["integrations"];
 
 const titles: Record<GuidePageTopic, string> = {
@@ -30,12 +30,6 @@ const notes: Record<GuidePageTopic, string> = {
   ha: msg("Der Token wird verschlüsselt nur auf diesem PC gespeichert. Löschen kannst du ihn jederzeit unter Einstellungen → Home Assistant und in Home Assistant selbst."),
   steamgriddb: msg("Der Schlüssel liegt nur in der Windows-Anmeldeinformationsverwaltung. SteamGridDB erfährt mit deinem Schlüssel die Titel deiner Spiele aus anderen Launchern und die Nummern der Steam-Spiele, für die Steam selbst kein Bild hat."),
 };
-
-/** Opens a guide page from anywhere (widgets, settings, setup). */
-export const openGuideEvent = "emberdeck:open-guide";
-export function openGuidePage(topic: GuidePageTopic) {
-  window.dispatchEvent(new CustomEvent<GuidePageTopic>(openGuideEvent, { detail: topic }));
-}
 
 function Step({ index, title, done, children }: { index: number; title: string; done?: boolean; children?: ReactNode }) {
   return <li className={`guide-step${done ? " done" : ""}`}>
@@ -112,7 +106,7 @@ export function GuidePage({ topic, onClose }: { topic: GuidePageTopic; onClose: 
             <button className="primary-button" disabled={busy || !url.trim() || !token.trim()} onClick={() => void saveHa()}>{busy ? t("Verbinde …") : t("Verbinden")}</button>
           </Step>
           <Step index={3} title={t("Schalter und Termine wählen")}>
-            <p>{t("Danach ein Widget „Home-Schalter“ hinzufügen und im Bearbeiten-Modus über das Zahnrad Lichter, Schalter oder Szenen wählen. Termine zeigt das Widget „Kalender“.")}</p>
+            <p>{t("Danach ein Widget „Home-Schalter“ hinzufügen und im Bearbeiten-Modus über „Konfigurieren“ Lichter, Schalter oder Szenen wählen. Termine zeigt das Widget „Kalender“.")}</p>
           </Step>
         </>}
         {topic === "steamgriddb" && <>
@@ -127,7 +121,7 @@ export function GuidePage({ topic, onClose }: { topic: GuidePageTopic; onClose: 
               <button className="primary-button" disabled={busy || !apiKey.trim()} onClick={() => void saveKey({ apiKey }, t("SteamGridDB-Schlüssel gespeichert."))}>{t("Schlüssel speichern")}</button>
               {status?.games.steamGridDb && <button className="secondary-button" disabled={busy} onClick={() => setAskRemove(true)}>{t("Entfernen")}</button>}
             </div>
-            {askRemove && <ConfirmDialog title={t("{name} entfernen?", { name: t("SteamGridDB-API-Schlüssel") })} label={t("Entfernen")}
+            {askRemove && <ConfirmDialog backdropClassName="guide-backdrop" title={t("{name} entfernen?", { name: t("SteamGridDB-API-Schlüssel") })} label={t("Entfernen")}
               detail={t("Der gespeicherte Zugang wird von diesem PC gelöscht. Zum erneuten Verbinden brauchst du ihn noch einmal.")}
               onCancel={() => setAskRemove(false)} onConfirm={() => { setAskRemove(false); void saveKey({ remove: true }, t("SteamGridDB-Schlüssel entfernt.")); }} />}
           </Step>

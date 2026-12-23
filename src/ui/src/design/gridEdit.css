@@ -1,0 +1,20 @@
+/* fixed-colors */
+/* While the page is edited, dots mark the corners of the cells, below the cards, as in the editor for phones and tablets
+   (devices/studio/stageFrame.ts); clearer while a card is moved or pulled to another size. GridStack owns the classes,
+   including touch cancellation; the dots follow the raster as shown, half-size and upright too. The 3 px around it hold the
+   outer half of the dots at the edge. The rest of the editor's look comes with its tools (cardTools.css). */
+.grid-stack.editing::before {
+  content: ""; position: absolute; inset: -3px; padding: 3px; box-sizing: border-box; pointer-events: none; opacity: .34; transition: opacity 160ms ease;
+  --dot: var(--u-ink);
+  background: radial-gradient(circle, var(--dot) 1.8px, transparent 2.8px) content-box border-box;
+  background-size: calc(100% / var(--edit-cols)) calc(100% / var(--edit-rows));
+  background-position: calc(-50% / (var(--edit-cols) - 1)) calc(-50% / (var(--edit-rows) - 1));
+}
+.grid-stack.editing:has(> .ui-draggable-dragging, > .ui-resizable-resizing)::before { opacity: .62; }
+@media (forced-colors:active) {
+  .grid-stack.editing::before { --dot: Highlight; forced-color-adjust: none; }
+  .grid-stack.editing:has(> .ui-draggable-dragging, > .ui-resizable-resizing)::before { opacity: 1; }
+}
+/* While editing the whole card is the drag surface; its content keeps the look and size of the dashboard. */
+.grid-stack.editing > .grid-stack-item { cursor: grab; touch-action: none; }
+.grid-stack.editing > .grid-stack-item:active { cursor: grabbing; }

@@ -8,14 +8,16 @@
 //   fill shows the value. In a sheet the same values go sideways (its body scrolls up and down, README);
 // - long press = the device's details in a sheet (HaFineBody, the panel's finer controls), where Home Assistant
 //   reports any; a screen-reader button „Details zu …“ does the same, the slider takes arrow keys;
-// - what does not fit becomes "+N" and opens a sheet with every chosen device (the only place that scrolls).
+// - all tiles are equal and fill the card; what does not fit is behind "+N", which opens a sheet with every chosen device
+//   (direct/EvenTiles.tsx).
 // Rights as everywhere on a device: „Bedienen“ and the data area Smart Home (scenes and scripts also
 // „Home-Assistant-Skripte und Szenen“); without them a tap names the way instead of sending. The preview shows it but
 // never sends. Thermostats and other devices a phone may not switch (remote/haDomains.ts) stay read-only.
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Lightbulb, ToggleRight } from "lucide-react";
 import { useDeckActions } from "../DeckContext";
-import { controlState, domainIcons } from "../extraWidgets";
+import { controlStates, domainIcons } from "../extraWidgets";
+import { FitLabel } from "../FitLabel";
 import { fineControls, type HaControl } from "../haControls";
 import { HaFineBody } from "../HaFineControl";
 import type { HaFineAction } from "../commands";
@@ -26,8 +28,8 @@ import type { LinkState } from "../remote/remoteLink";
 import { useLinkState } from "../remote/useLink";
 import { hostRole } from "../transport";
 import { RefusalTextContext } from "../widgetContext";
+import { EvenTiles } from "./direct/EvenTiles";
 import { dismissHint, HintChip, useOnceHint } from "./direct/OnceHint";
-import { PlusChip, useFitCount } from "./direct/PlusChip";
 import { useDirectGesture } from "./direct/useDirectGesture";
 import { useInSheet, WidgetSheet } from "./sheet/WidgetSheet";
 import "../locales/en-direct-l9h";
@@ -35,11 +37,6 @@ import "./homeDirect.css";
 
 /** The one-time hint of these tiles. */
 export const HOME_DRAG_HINT = "home-drag";
-/** A tile's smallest place on the card (CSS px at --font-scale 1; the width grows with the text size, the height does
- * not: a flat tile drops its symbol instead) and the gap between tiles: what useFitCount counts with (homeDirect.css
- * uses the same values). */
-export const HOME_TILE = { width: 84, height: 48 } as const;
-export const HOME_GAP = 8;
 
 const scriptLike = (domain: string) => domain === "scene" || domain === "script";
 
@@ -156,13 +153,14 @@ function HomeTile({ control, onDetails, hint }: { control: HaControl; onDetails:
   });
   const Icon = domainIcons[control.domain] ?? ToggleRight;
   const value = restValue === null ? null : g.dragValue ?? restValue;
-  const fill = value ?? (shownOn ? 100 : 0);
+  const fill = model.readOnly ? 0 : value ?? (shownOn ? 100 : 0);
   // The state line: the value while it is dragged or held, a lit lamp's or a running fan's level, else what Home
   // Assistant says (with a tap's flip at once).
-  const percent = (v: number) => control.domain === "cover" ? t("{percent} % offen", { percent: v }) : t("{v} %", { v });
+  const percent = (v: number) => control.domain === "cover" ? [t("{percent} % offen", { percent: v }), t("{v} %", { v })] : [t("{v} %", { v })];
   const levelAtRest = shownOn && (control.domain === "light" || control.domain === "fan");
-  const stateText = value !== null && (g.dragging || held?.value !== undefined || levelAtRest) ? percent(value)
-    : controlState(held?.on !== undefined ? flipped(control, held.on) : control);
+  const states = value !== null && (g.dragging || held?.value !== undefined || levelAtRest) ? percent(value)
+    : controlStates(held?.on !== undefined ? flipped(control, held.on) : control);
+  const stateText = states[0];
   return <div className={`home-tile${shownOn ? " on" : ""}${model.readOnly ? " read-only" : ""}`} data-domain={control.domain}
     data-axis={inSheet ? "x" : "y"} data-dragging={g.dragging || undefined}
     {...g.surface} style={{ ...g.surface.style, "--fill": `${fill}%` } as CSSProperties}>
@@ -172,7 +170,7 @@ function HomeTile({ control, onDetails, hint }: { control: HaControl; onDetails:
     <div className="home-tile-face" aria-hidden="true">
       <Icon size={22} />
       <span className="home-tile-name" title={control.name}>{control.name}</span>
-      <small className={`home-tile-state${hint ? " hint-due" : ""}`} title={stateText}>{stateText}</small>
+      <small className={`home-tile-state${hint ? " hint-due" : ""}`} title={stateText}><FitLabel options={states} /></small>
     </div>
     {hint}
     {model.details && <button type="button" className="sr-only" onClick={onDetails}>{t("Details zu {name}", { name: control.name })}</button>}
@@ -181,58 +179,30 @@ function HomeTile({ control, onDetails, hint }: { control: HaControl; onDetails:
 
 function MissingTile({ id }: { id: string }) {
   return <div className="home-tile missing">
-    <div className="home-tile-face"><span className="home-tile-name">{id}</span><small className="home-tile-state">{t("Nicht gefunden")}</small></div>
+    <div className="home-tile-face"><span className="home-tile-name">{id}</span><small className="home-tile-state"><FitLabel options={[t("Nicht gefunden"), t("Fehlt")]} /></small></div>
   </div>;
 }
 
 /** The direct controls of the Home-Schalter card: `selected` in the order chosen, `controls` as Home Assistant reports
  * them. */
 export function HomeDirect({ controls, selected }: { controls: HaControl[]; selected: string[] }) {
-  const list = useRef<HTMLDivElement>(null);
-  const more = useRef<HTMLButtonElement>(null);
-  const [all, setAll] = useState(false);
   const [details, setDetails] = useState<string | null>(null);
   const link = useLinkState();
   const gate = useHomeGate();
-  // The card's text size widens the tiles (their names grow), but a tile never needs more than the list's width: on a
-  // narrow card (a 390 px iPhone at three columns, about 85 px inside) one tile takes the whole width, so at least one
-  // device shows beside "+N" (homeDirect.css: min(100%, …)). Read again after every render; useFitCount follows resizes.
-  const [box, setBox] = useState({ scale: 1, width: 0 });
-  // No dependency list on purpose (after every render); setBox keeps the old object while nothing changed, so it settles.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useLayoutEffect(() => {
-    const el = list.current;
-    if (!el) return;
-    const style = getComputedStyle(el);
-    const scale = parseFloat(style.getPropertyValue("--font-scale")) || 1;
-    const width = el.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
-    setBox((old) => (old.scale === scale && old.width === width ? old : { scale, width }));
-  });
-  const tileWidth = box.width > 0 ? Math.min(HOME_TILE.width * box.scale, box.width) : HOME_TILE.width * box.scale;
-  const { shown, hidden, capacity } = useFitCount(list, { width: tileWidth, height: HOME_TILE.height }, HOME_GAP, selected.length);
-  // One place only (a flat, narrow card): the device and "+N" share it, so the chip never falls out of the card.
-  const shared = hidden > 0 && shown > 0 && shown + 1 > capacity;
   const byId = (id: string) => controls.find((c) => c.id === id);
-  // The hint goes to the first tile on the card with a value to drag, while this device may use it.
-  const hintTile = selected.slice(0, shown).find((id) => { const c = byId(id); return !!c && !!tileModel(c).drag && mayControlHome(link, c.domain); });
+  // The hint goes to the first tile with a value to drag, while this device may use it.
+  const hintTile = selected.find((id) => { const c = byId(id); return !!c && !!tileModel(c).drag && mayControlHome(link, c.domain); });
   const hint = useOnceHint(HOME_DRAG_HINT, !!hintTile);
-  const tile = (id: string, withHint: boolean) => {
+  const tile = (id: string, withHint = false) => {
     const control = byId(id);
     if (!control) return <MissingTile key={id} id={id} />;
     return <HomeTile key={id} control={control} onDetails={() => setDetails(id)}
-      hint={withHint && hint.visible ? <HintChip text={t("Ziehen stellt den Wert ein, lange drücken zeigt Details.")} onDismiss={hint.dismiss} /> : undefined} />;
+      hint={withHint && hint.visible ? <HintChip short={t("Ziehen · Halten für Details")} text={t("Ziehen stellt den Wert ein, lange drücken zeigt Details.")} onDismiss={hint.dismiss} /> : undefined} />;
   };
   const detail = details ? byId(details) : undefined;
   return <>
-    <div ref={list} className="home-direct-grid">
-      {selected.slice(0, shared ? shown - 1 : shown).map((id) => tile(id, id === hintTile))}
-      {shared ? <div className="home-direct-last">{tile(selected[shown - 1], selected[shown - 1] === hintTile)}
-        <PlusChip ref={more} count={hidden} onOpen={() => setAll(true)} /></div>
-        : hidden > 0 && <PlusChip ref={more} count={hidden} onOpen={() => setAll(true)} />}
-    </div>
-    {all && <WidgetSheet title={t("Home-Schalter")} icon={<Lightbulb size={18} />} returnFocus={more} onClose={() => setAll(false)}>
-      <div className="home-direct-list">{selected.map((id) => tile(id, false))}</div>
-    </WidgetSheet>}
+    <EvenTiles title={t("Home-Schalter")} icon={<Lightbulb size={20} />} live tiles={selected.map((id) => ({ names: [byId(id)?.name ?? id], node: tile(id, id === hintTile) }))}
+      sheet={() => <div className="home-direct-list">{selected.map((id) => tile(id))}</div>} />
     {detail && <WidgetSheet title={detail.name} subtitle={t("Feinsteuerung · Home Assistant")} onClose={() => setDetails(null)}>
       {/* The same check as the tiles before every command of the sheet (the preview never sends). */}
       <HaFineBody control={detail} gate={(method) => gate(method, detail.domain)} />

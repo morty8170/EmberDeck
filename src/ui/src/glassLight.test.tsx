@@ -1,6 +1,6 @@
 // Component tests (happy-dom, no host): the light reflex under the pointer writes its position at most once per frame
 // (until 0.25 every pointer event wrote two style properties and repainted the card with its filter) and not at all
-// while motion is reduced or the decoration is paused. Animation frames are run by hand here.
+// while motion is reduced or the decoration is paused, nor in Classic, which draws none. Animation frames are run by hand here.
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -17,7 +17,7 @@ const runFrames = () => act(() => { const due = frames; frames = []; due.forEach
 beforeEach(() => {
   // Opaque cards: no lens texture is measured, so every frame requested here belongs to the light reflex.
   const profile = defaultProfile();
-  profile.settings.reducedTransparency = true;
+  Object.assign(profile.settings, { reducedTransparency: true, interfaceDesign: "glass" });
   fakeDeck.reset({ profile });
   frames = [];
   vi.stubGlobal("requestAnimationFrame", (frame: FrameRequestCallback) => frames.push(frame));
@@ -61,6 +61,16 @@ describe("light reflex", () => {
 
   it("writes nothing while the decoration is paused (a game, standby, auto pause)", async () => {
     const surface = await card("fx-paused");
+    await move(surface, 100, 50);
+    expect(frames).toHaveLength(0);
+    expect(light(surface)).toEqual(["", ""]);
+  });
+
+  it("writes nothing in Classic", async () => {
+    const profile = defaultProfile();
+    profile.settings.interfaceDesign = "classic";
+    fakeDeck.reset({ profile });
+    const surface = await card();
     await move(surface, 100, 50);
     expect(frames).toHaveLength(0);
     expect(light(surface)).toEqual(["", ""]);

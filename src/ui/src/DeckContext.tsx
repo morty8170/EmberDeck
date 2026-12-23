@@ -18,6 +18,7 @@ import { getTransport, hostRole } from "./transport";
 import { deviceProfile, deviceSnapshot } from "./remote/deviceData";
 import { clearRefused, markRefused, RefusalTextContext, refusalOf } from "./widgetContext";
 import { flushEvent } from "./exitFlush";
+import { withEntry } from "./devices/deviceEntries";
 import { applyDelta, applyPatch, createSnapshotStore, emptySnapshot, memoSelection, normalizeSnapshot, pickKeys, shallowEqual, type SnapshotStore } from "./snapshotStore";
 import { activeToasts, pushToast, type ToastAction, type ToastItem } from "./toastQueue";
 import {
@@ -37,7 +38,10 @@ import { autosaveAllowed, INIT_ATTEMPTS, INIT_TIMEOUT_MS, withRetries } from "./
 import { profileTooLarge } from "./sizeLimits";
 import type { Notification, PendingRequest, Profile, Snapshot } from "./types";
 import { firstRunProfile, needsSetup, withInstallerChoice } from "./onboarding/state";
-import { applyQuietly, startOver } from "./profileHistory";
+import type { ProfileUpdate } from "./layoutTarget";
+import { applyQuietly, startOver, takeOver } from "./profileHistory";
+import { endSeason, remembering, seasonNews } from "./season";
+import { keepingEntries, sharingEntries } from "./sharedEntries";
 import { detectLanguage, isLanguage, language as activeLanguage, locale, msg, setLanguage, t, type Language } from "./i18n";
 import { isAppControlMessage, openSecuritySettings } from "./security";
 import { pruneWidgetStorage } from "./widgetStorage";
@@ -70,20 +74,27 @@ function checkedSize(profile: Profile): Profile {
   return profile;
 }
 
-/** Who records the undo history: the panel's layout editor or the device centre's (devices/useDeviceLayoutEditor.ts). */
+/** Who records the undo history: the panel's layout editor or the phone and tablet studio (devices/studio/store.ts). */
 export type EditorOwner = "panel" | "device";
+
+/** The way back to exactly the profile from before a replacement. False: something was changed since, so nothing happened;
+ * `always`: also then, and what was changed is gone. */
+export type TakeBack = (always?: boolean) => boolean;
 
 /** What changes the profile or talks to the host. Stable for the whole session (never causes a render by itself). */
 export interface DeckActions {
-  /** Changes the profile. An undo step only in the layout editor (see setEditing) or with `history: true`; `history:
-   * false` keeps even an editor change out of it (automatic changes). */
-  update: (change: (p: Profile) => void, options?: { history?: boolean }) => void;
+  /** Changes the profile. An undo step only in the panel's layout editor (see setEditing) or with `history: true`;
+   * `history: false` keeps even an editor change out of it (automatic changes). */
+  update: ProfileUpdate;
   /** A layout editor opened or closed: the undo history starts over and records only while it is open. `owner`: the
-   * panel's editor (default) or the device centre's; only one records at a time. False: refused (the device centre's
-   * while the panel's records). */
+   * panel's editor (default) or the phone and tablet studio; only one records at a time. The studio can be open all the
+   * time, so there only changes marked with `history: true` are steps: a setting, a hint seen or the tour's progress never
+   * is one. False: refused (the studio while the panel's editor records). */
   setEditing: (editing: boolean, owner?: EditorOwner) => boolean;
-  /** Replaces the whole profile (one undo step); false when it did not pass the check (a toast says why). */
-  replace: (p: Profile) => boolean;
+  /** Another whole profile takes the place of this one (one switched to, a backup, an import, a reset). Never an undo
+   * step: the history starts over, and the messages that offer to take something back go, as they are about the profile
+   * from before. Gives the way back to that one; false when `p` did not pass the check (a toast says why). */
+  replace: (p: Profile) => TakeBack | false;
   undo: () => void;
   redo: () => void;
   /** Forgets the undo steps so far (entering edit mode); the profile itself stays. */
@@ -93,7 +104,8 @@ export interface DeckActions {
    * itself, the host has logged it. */
   run: Run;
   /** A short message; with an action it gets a button (e.g. "Details" after a start Windows blocked) and stays longer. */
-  toast: (text: string, action?: ToastAction) => void;
+  /** Gives the message's number, for `dismissToast`. */
+  toast: (text: string, action?: ToastAction) => number | void;
   setSnapshot: (s: Snapshot) => void;
   /** Replaces some top-level keys of the live data (e.g. after an answer that already carries the new state). */
   patchSnapshot: (patch: Partial<Snapshot>) => void;
@@ -186,6 +198,10 @@ export function DeckProvider({ children }: { children: ReactNode }) {
   // A phone, a tablet or the device center's preview (hostRole, chosen by the page's entry before the interface loads):
   // the profile comes only from the host and is never edited, saved or replaced by a browser preview.
   const [device] = useState(() => hostRole() !== "panel");
+  // The preview is a picture: its frame takes no tap, so whatever fails there nobody asked for. With another device it
+  // starts over (`turn`), and nothing the one before left there stays.
+  const [picture] = useState(() => hostRole() === "preview");
+  const [turn, setTurn] = useState(0);
   const [history, setHistory] = useState<History<Profile>>(() => ({
     past: [],
     present: defaultProfile(),
@@ -213,6 +229,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
     if (!text) { setToasts([]); return; }
     const now = Date.now(), id = ++toastId.current;
     setToasts((queue) => pushToast(activeToasts(queue, now), text, action ?? null, now, id, errorKey));
+    return id;
   }, []);
   const toast = useCallback((text: string, action?: ToastAction) => showToast(text, action), [showToast]);
   const dismissToast = useCallback((id: number) => setToasts((queue) => queue.filter((item) => item.id !== id)), []);
@@ -231,7 +248,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
         if (refusal && typeof widget === "string") { markRefused(widget, refusal); return undefined; }
         // A reload in the background must not put up a message every few seconds while a service is down (the widget
         // keeps its last values and says how old they are); an action the person started always answers.
-        if (options?.quiet) return undefined;
+        if (options?.quiet || picture) return undefined;
         // An action refused for this device names where on the PC it is switched on (R43).
         const text = refusal === "not-shared" && refusalText ? refusalText(method)
           : error instanceof Error ? error.message : t("Aktion fehlgeschlagen.");
@@ -244,7 +261,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
         return undefined;
       }
     },
-    [showToast, device, refusalText],
+    [showToast, device, picture, refusalText],
   ) as Run;
   useEffect(() => {
     // A device gets the agents as status and counts (remote/deviceData.ts); elsewhere the state passes as it is.
@@ -312,7 +329,8 @@ export function DeckProvider({ children }: { children: ReactNode }) {
       }
     };
     if (device) {
-      cleanup.push(subscribe("profile", (profile) => { applyDeviceProfile(profile); }), onReconnectInit(applyDeviceInit));
+      cleanup.push(subscribe("profile", (profile) => { applyDeviceProfile(profile); }), onReconnectInit(applyDeviceInit),
+        subscribe("restart", () => { clearRefused(); setToasts([]); setTurn((n) => n + 1); }));
       void loadDevice();
     }
     const load = async () => {
@@ -348,6 +366,9 @@ export function DeckProvider({ children }: { children: ReactNode }) {
               if (result.profileRecovered) notices.push(t("Profil aus der Vorversion vom {value} geladen; die nicht lesbare Datei liegt als „profile.unreadable-…json“ im Datenordner.", { value: new Date(result.profileRecovered).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) }));
               const newer = savedByNewer(loaded, result.version);
               if (newer) notices.push(t("Dieses Profil wurde mit der neueren Version {version} gespeichert. Einstellungen, die diese Version nicht kennt, können verloren gehen.", { version: newer }));
+              // A theme whose season is over is gone before the dashboard is drawn for the first time (season.ts).
+              const season = seasonNews(loaded);
+              if (endSeason(loaded) && season) notices.push(season);
               const present = withInstallerChoice(loaded, result.app?.updates, result.app?.installerUsage, result.app?.installerCommunity);
               setHistory({ past: [], present, future: [] });
               // A new installation over a kept data folder opens no setup: the usage chosen in the installer then takes
@@ -405,10 +426,18 @@ export function DeckProvider({ children }: { children: ReactNode }) {
       clearInterval(health);
     };
   }, [toast, store, device]);
-  // The newest profile and the last one saved, for the save right before closing (see the "flush" handler below).
+  // The newest profile and the last one saved, for a save without the autosave's delay (saveNow): right before closing
+  // ("flush") and for an entry from a phone or tablet ("device.entry"), see the handlers below.
   const present = useRef(history.present);
   useLayoutEffect(() => { present.current = history.present; }, [history.present]);
   const saved = useRef<Profile | null>(null);
+  const saveNow = useCallback(async () => {
+    const profile = present.current;
+    if (profile === saved.current) return;
+    validateProfile(profile);
+    await call("profile.save", profile);
+    saved.current = profile;
+  }, []);
   useEffect(() => {
     // A device shows the PC's profile; it is saved only on the PC.
     if (device || !autosaveAllowed({ ready, loadError, initError })) return;
@@ -417,14 +446,14 @@ export function DeckProvider({ children }: { children: ReactNode }) {
     const timeout = setTimeout(() => {
       const save = async () => {
         try {
-          validateProfile(history.present);
-          if (nativeAvailable()) await call("profile.save", history.present);
-          else
+          if (nativeAvailable()) await saveNow();
+          else {
+            validateProfile(history.present);
             localStorage.setItem(
               "emberdeck-preview-profile",
               JSON.stringify(history.present),
             );
-          saved.current = history.present;
+          }
           saveFailed.current = false;
           setSaving(msg("Gespeichert"));
         } catch (error) {
@@ -438,7 +467,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
       void save();
     }, 450);
     return () => { clearTimeout(timeout); clearTimeout(retry); };
-  }, [history.present, ready, showToast, loadError, initError, saveRetry, device]);
+  }, [history.present, ready, showToast, loadError, initError, saveRetry, saveNow, device]);
   useEffect(() => {
     if (!toasts.length) return;
     // Each message has its own time; the next one to run out is removed then.
@@ -446,10 +475,13 @@ export function DeckProvider({ children }: { children: ReactNode }) {
     const timeout = setTimeout(() => setToasts((queue) => activeToasts(queue, Date.now())), Math.max(0, next - Date.now()) + 20);
     return () => clearTimeout(timeout);
   }, [toasts]);
-  // Undo steps only while a layout editor is open (profileHistory.ts): the panel's or the device centre's, never both.
-  // The panel's takes over (it starts only once the device centre is closed); the device centre's is refused while the
-  // panel's records, and ending it never drops the panel's history.
+  // Undo steps only while a layout editor is open (profileHistory.ts): the panel's or the phone and tablet studio, never
+  // both. The panel's takes over; the studio is refused while the panel's records, and ending it never drops the panel's
+  // history.
   const recording = useRef<EditorOwner | null>(null);
+  // Counts what the person changes, not what the app notes by itself (`history: false`): the way back after a replacement
+  // never takes something newer with it.
+  const changes = useRef(0);
   const setEditing = useCallback((editing: boolean, owner: EditorOwner = "panel") => {
     if (editing) {
       if (recording.current === owner) return true;
@@ -462,18 +494,19 @@ export function DeckProvider({ children }: { children: ReactNode }) {
     setHistory(startOver);
     return true;
   }, []);
-  const update = useCallback(
-    (change: (p: Profile) => void, options?: { history?: boolean }) => {
+  const update = useCallback<ProfileUpdate>(
+    (change, options) => {
       // A device never edits: everything is set up on the PC (a change here would only vanish with the next profile).
       if (device) return;
+      if (options?.history !== false) changes.current++;
       // Decided when the change is made (the editor may close before React applies it).
-      const record = options?.history ?? recording.current !== null;
+      const record = options?.history ?? recording.current === "panel";
       setHistory((state) => {
-        const next = structuredClone(state.present);
-        change(next);
+        const next = structuredClone(state.present), whole = remembering(options?.entries ? sharingEntries(change) : keepingEntries(change, state));
+        whole(next);
         try {
           const checked = checkedSize(validateProfile(next));
-          return record ? commit(state, checked) : applyQuietly(state, checked, change, (p) => validateProfile(p));
+          return record ? commit(state, checked) : applyQuietly(state, checked, whole, (p) => validateProfile(p));
         } catch (error) {
           queueMicrotask(() => toast(profileErrorText(error)));
           return state;
@@ -485,24 +518,49 @@ export function DeckProvider({ children }: { children: ReactNode }) {
   const replace = useCallback(
     (p: Profile) => {
       if (device) return false;
-      try {
-        const next = checkedSize(validateProfile(p));
-        setHistory((state) => commit(state, next));
-        return true;
-      } catch (error) {
+      let next: Profile;
+      try { next = checkedSize(validateProfile(p)); }
+      catch (error) {
         toast(profileErrorText(error));
         return false;
       }
+      const put = (value: Profile) => {
+        setHistory((state) => takeOver(state, value));
+        setToasts((queue) => queue.filter((item) => !item.action));
+        return ++changes.current;
+      };
+      const before = present.current, at = put(next);
+      return (always = false) => {
+        if (!always && changes.current !== at && JSON.stringify(present.current) !== JSON.stringify(next)) return false;
+        put(before);
+        return true;
+      };
     },
     [toast, device],
   );
   // Interface language: the profile's once it is loaded (missing = German), before that the remembered one. A change
-  // remounts the interface below, so every text, including memoised ones, is rendered again in the new language.
+  // remounts the interface below, so every text, including memoised ones, is rendered again in the new language (as does
+  // another device in the preview).
   const profileLanguage = history.present.settings.language;
   const loaded = autosaveAllowed({ ready, loadError, initError });
   const lang: Language = loaded ? profileLanguage ?? "de" : rememberedLanguage();
   if (activeLanguage() !== lang) setLanguage(lang);
   useEffect(() => { if (loaded) rememberLanguage(lang); }, [loaded, lang]);
+  // A theme with a season goes once that is over (season.ts), before it is painted: the one in use, while EmberDeck runs for days
+  // and after the PC slept, and one that comes with a profile switched to, a backup or an import. No undo step, and gone from
+  // every kept one, so Undo never brings it back.
+  useLayoutEffect(() => {
+    if (device || !loaded) return;
+    const check = () => {
+      const season = seasonNews(present.current);
+      if (season === undefined) return;
+      update(endSeason, { history: false });
+      if (season) toast(season);
+    };
+    check();
+    const timer = setInterval(check, 10_000);
+    return () => clearInterval(timer);
+  }, [history.present, loaded, device, update, toast]);
   // Closing (quit, tray, update, Windows signing out): the host asks for what still waits ("flush") and closes once
   // the interface answers ("profile.flushed", at most 1.5 s later). Widgets with their own short delay write first,
   // synchronously, then the newest profile is saved at once instead of after the autosave delay. With autosave off
@@ -512,20 +570,23 @@ export function DeckProvider({ children }: { children: ReactNode }) {
     void (async () => {
       try {
         flushSync(() => { window.dispatchEvent(new Event(flushEvent)); });
-        const profile = present.current;
-        if (loaded && profile !== saved.current) {
-          validateProfile(profile);
-          await call("profile.save", profile);
-          saved.current = profile;
-        }
+        if (loaded) await saveNow();
       } catch { /* a failed save is shown by the autosave ("Nicht gespeichert"); closing goes on */ }
       // Unanswered, the host stops waiting after 1.5 s anyway (CloseFlush).
       await call("profile.flushed").catch(() => undefined);
     })();
-  }), [loaded, device]);
-  const undoStep = useCallback(() => setHistory(undo), []);
+  }), [loaded, saveNow, device]);
+  // A task, a tick or a note from a phone or tablet (devices/deviceEntries.ts). What a card here still holds back is written
+  // first, so neither takes the other's place; the entry is no undo step and goes into every one kept. Saved at once, since
+  // the device's answer waits for it and the timers of a hidden window are slow.
+  useEffect(() => device || !loaded ? undefined : subscribe("device.entry", (entry) => {
+    flushSync(() => { window.dispatchEvent(new Event(flushEvent)); });
+    flushSync(() => update(withEntry(entry), { history: false, entries: true }));
+    void saveNow().catch(() => undefined /* a failed save is shown by the autosave ("Nicht gespeichert") */);
+  }), [loaded, update, saveNow, device]);
+  const undoStep = useCallback(() => { changes.current++; setHistory(undo); }, []);
   const restartStep = useCallback(() => setHistory(restartHistory), []);
-  const redoStep = useCallback(() => setHistory(redo), []);
+  const redoStep = useCallback(() => { changes.current++; setHistory(redo); }, []);
   const clearLoadError = useCallback(() => setLoadError(""), []);
   const actions = useMemo<DeckActions>(() => ({
     update, setEditing, replace, undo: undoStep, redo: redoStep, restartHistory: restartStep, run, toast, clearLoadError, dismissToast,
@@ -543,7 +604,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
             <SavingContext.Provider value={saving}>
               <InboxContext.Provider value={inbox}>
                 <ToastContext.Provider value={toastState}>
-                  <Fragment key={lang}>{children}</Fragment>
+                  <Fragment key={`${lang} ${turn}`}>{children}</Fragment>
                 </ToastContext.Provider>
               </InboxContext.Provider>
             </SavingContext.Provider>

@@ -40,9 +40,9 @@ export const enStandby34: Record<string, string> = {
   "Der ganze Inhalt wandert über die Minuten ein Stück, zusätzlich zur Pixelverschiebung. Schont OLED-Bildschirme.":
     "The whole content drifts a little over the minutes, on top of the pixel shift. Easy on OLED screens.",
   "Pixelverschiebung und Nachtdimmung (22 bis 7 Uhr) laufen im Standby immer.": "Pixel shift and night dimming (10 pm to 7 am) always run in Standby.",
-  "Wann Standby kommt": "When Standby comes",
+  "Wann Standby kommt": "When Standby starts",
   "Standby kommt von selbst nur mit „Ansicht automatisch wechseln“ und eingeschalteter Standby-Regel. Bis dahin wählst du ihn unter „Ansichten“.":
-    "Standby only comes by itself with “Switch views automatically” and the Standby rule switched on. Until then you choose it under “Views”.",
+    "Standby only starts by itself when “Switch views automatically” and the Standby rule are on. Until then, choose it under “Views”.",
   "Automatische Modi öffnen": "Open automatic modes",
   // ---- the Standby page and its background ----
   "Die Standby-Seite ist leer.": "The Standby page is empty.",

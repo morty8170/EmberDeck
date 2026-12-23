@@ -2,7 +2,13 @@
    like the device sheet (no glass on overlays, DESIGN_SYSTEM.md); colours follow the theme through the colour step.
    Its body is the only part of a widget on a device that scrolls (E8). Lengths of text follow --font-scale; the safe
    area comes from remote.css (--safe-*), with env() where the page does not set it. */
-.widget-sheet-backdrop { position: fixed; inset: 0; z-index: var(--z-sheet); display: flex; background: #000a; }
+.widget-sheet-backdrop { position: fixed; inset: var(--covered-top, 0px) 0 var(--covered-bottom, 0px); z-index: var(--z-sheet); display: flex; background: #000a; }
+/* While an on-screen keyboard covers a part of the page: the sheet has all of the rest, whose edges stay dark. */
+.widget-sheet-backdrop[data-covered] { box-shadow: 0 0 0 100vmax #000a; & > .widget-sheet { max-height: calc(100% - 8px); padding-bottom: 8px; } & > [data-placement="side"] { max-height: none; } }
+.widget-sheet-backdrop[data-low] { & .widget-sheet { height: 100%; max-height: none; padding-top: 2px; padding-bottom: 4px; } & .widget-sheet-head { padding: 0; } & .widget-sheet-subtitle { display: none; }
+  & .widget-sheet-body { flex: 1 1 0; container: sheet-body / size; } & .widget-sheet-foot { padding-top: 4px; } }
+/* A message stands above the sheet's field and an on-screen keyboard, never on them or behind it. */
+:root:has(.widget-sheet-backdrop) .toast-stack:not(.timer-alarm-banner) { bottom: max(46px, calc(var(--sheet-covers, 0px) + var(--safe-bottom, 0px) + 20px)); }
 .widget-sheet-backdrop[data-placement="bottom"] { align-items: flex-end; justify-content: center; }
 .widget-sheet-backdrop[data-placement="side"] { align-items: stretch; justify-content: flex-end; }
 
@@ -26,11 +32,14 @@
 .widget-sheet-icon { display: grid; place-items: center; flex: 0 0 auto; color: var(--accent); }
 .widget-sheet-heading { flex: 1 1 auto; min-width: 0; }
 .widget-sheet-title { margin: 0; font-size: calc(17px * var(--font-scale)); font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
-.widget-sheet-subtitle { margin: 2px 0 0; font-size: calc(13px * var(--font-scale)); color: var(--muted); }
+.widget-sheet-subtitle { margin: 2px 0 0; font-size: max(12px, calc(13px * var(--font-scale))); color: var(--muted); }
 .widget-sheet-close { display: grid; place-items: center; flex: 0 0 auto; min-width: 44px; min-height: 44px; border-radius: 14px; background: #ffffff10; }
 
 /* The one place that scrolls: kept inside (no scroll chaining to the page), vertical pans only. */
 .widget-sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+
+/* What stays below it: a field for a new entry. */
+.widget-sheet-foot { flex: none; padding-top: 10px; }
 
 /* Motion only when neither the system nor EmberDeck ("Bewegung reduzieren") asks for less. */
 @media (prefers-reduced-motion: no-preference) {

@@ -1,7 +1,7 @@
-// The read-only cards with the direct controls (lane L9i1): weather, network, drives and batteries. On a phone
-// (and a tablet card too small for the normal look) every value is a button that opens a sheet with its large history or
-// details, what does not fit the card becomes "+N" (a sheet with everything), nothing is cut. The PC's panel and a tablet
-// card with room keep the normal look. Invented data.
+// The read-only cards on a phone or tablet (lane L9i1): drives and batteries fill every size with cells, each with its bar,
+// that open a sheet with their details; the weather is one card at every size, always the button to its details. Nothing is
+// cut, what does not fit is "+N". The PC's panel keeps its look. (The network card's cells: networkCells.test.tsx.) Invented
+// data.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,7 +10,6 @@ import { newDeviceLayout } from "../deviceLayouts";
 import { defaultProfile } from "../profile";
 import { emptySnapshot } from "../snapshotStore";
 import { fakeDeck } from "../test/fakeDeck";
-import { cssRules } from "../test/cssRules";
 import { allByRole, cleanup, click, getByRole, key, queryByRole, render } from "../test/dom";
 import { pendingSheetFrame } from "./InfoCover";
 import { asRole } from "../test/roles";
@@ -18,8 +17,6 @@ import type { HostRole } from "../transport";
 import type { DeviceLayout, Sensor, Snapshot, Weather, Widget, WidgetKind } from "../types";
 import { NetworkWidget } from "../extraWidgets";
 import { BatteriesWidget, StorageWidget } from "../SystemWidgets";
-import { fitCount } from "./direct/PlusChip";
-import { tilePlaces } from "./ReadOnlyDirect";
 import { SensorWidget } from "./Sensors";
 import { WeatherWidget } from "./Weather";
 
@@ -82,11 +79,12 @@ async function card(w: Widget, { role, form = "phone", width = 240, height = 180
   await render(<div className="app"><div className="grid-stack-item-content"><WidgetContent widget={w} /></div></div>);
 }
 const label = (el: Element | null) => el?.getAttribute("aria-label");
-const stateOf = (el: Element | null) => el?.querySelector(".info-tile-state")?.textContent;
 const cardEl = () => document.querySelector<HTMLElement>(".grid-stack-item-content")!;
-const tiles = () => [...document.querySelectorAll<HTMLElement>(".grid-stack-item-content .info-tile")];
+/** The cells of drives and batteries, the state's word a cell shows, and the buttons over them (or over the card). */
+const cells = () => [...document.querySelectorAll<HTMLElement>(".level-cells li")];
+const stateOf = (el: Element | null) => el?.querySelector(".level-note > b")?.textContent;
+const opens = () => [...document.querySelectorAll<HTMLElement>(".level-cells .card-open")];
 const sheet = () => document.querySelector<HTMLElement>(".widget-sheet");
-const more = () => document.querySelector<HTMLElement>(".grid-stack-item-content .plus-chip");
 
 beforeEach(() => { localStorage.clear(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); asRole("panel"); });
@@ -96,127 +94,178 @@ const kinds: [WidgetKind, Widget["config"]][] = [
 ];
 
 describe("the read-only cards on the PC's panel", () => {
-  it.each(kinds)("%s is unchanged: no tiles, no sheet button, no mark on the card", async (kind, config) => {
+  it.each(kinds)("%s is unchanged: no cells, no sheet button, no mark on the card", async (kind, config) => {
     await card(widget(kind, config), { role: "panel" });
-    expect(tiles()).toEqual([]);
-    expect(more()).toBeNull();
-    expect(document.querySelector(".info-cards, .info-cover")).toBeNull();
+    expect(document.querySelector(".level-cells, .info-cover")).toBeNull();
     expect(cardEl().dataset.controlStyle).toBeUndefined();
   });
 });
 
-describe("the read-only cards with the normal look on a device", () => {
-  it.each(kinds.filter(([kind]) => kind !== "sensors"))("%s keeps a tablet card with room as on the PC", async (kind, config) => {
-    await card(widget(kind, config), { role: "remote", form: "tablet", width: 640, height: 420 });
-    expect(cardEl().dataset.controlStyle).toBe("normal");
-    expect(tiles()).toEqual([]);
-    expect(document.querySelector(".info-cover")).toBeNull();
-  });
-
-  it.each(kinds.filter(([kind]) => kind !== "sensors"))("%s switches a too small tablet card to the direct controls (the safety net)", async (kind, config) => {
-    await card(widget(kind, config), { role: "remote", form: "tablet", width: 200, height: 110 });
-    expect(cardEl().dataset.controlStyle).toBe("direct");
-    expect(document.querySelector(".info-cards, .info-cover")).not.toBeNull();
+describe("the hint why drives show no temperature", () => {
+  const plain = drives.slice(1, 3);
+  const hint = () => document.querySelector(".storage-note")?.textContent ?? "";
+  const show = (storage: object, config: Widget["config"] = {}, height = 420) => card(widget("storage", config), { role: "panel", width: 640, height, snap: { storage: { at: 1, ...storage } } as unknown as Partial<Snapshot> });
+  const because = (...issues: unknown[]) => plain.map((d, i) => ({ ...d, temperatureIssue: issues[i] }));
+  it("says the reason only when no drive on the card has one, and the host knows why", async () => {
+    for (const [issues, words] of [[["windows10", "asleep"], "Windows 10"], [["silent", "asleep"], "Ruhende Laufwerke"], [["silent", null], "Windows meldet hier keine"]] as const) {
+      await show({ drives: because(...issues) });
+      expect(hint()).toContain(words);
+      cleanup();
+    }
+    // On a low card names and free space go first; the hint does not push them out.
+    await show({ drives: because("silent", "silent") }, {}, 130);
+    expect(document.querySelectorAll(".drive-free")).toHaveLength(2);
+    expect(hint()).toBe("");
+    cleanup();
+    const known = because("windows10", "asleep");
+    for (const [state, config] of [[{ drives: plain }], [{ drives: [...known, { ...known[0], letter: "K:", temperature: 30 }] }], [{ drives: known }, { storageDetails: ["type", "health"] }]] as [object, Widget["config"]?][]) {
+      await show(state, config);
+      expect(document.querySelectorAll(".drive-row").length).toBeGreaterThan(0);
+      expect(hint()).toBe("");
+      cleanup();
+    }
   });
 });
 
-describe("hardware keeps its rows on a device (0.31.1: CPU, RAM, GPU with load bars and temperatures as on the panel)", () => {
-  const rows = () => [...document.querySelectorAll<HTMLElement>(".sensor-list .sensor-row")];
-  it("shows the load bars and the temperatures instead of tiles, on a phone and in the preview", async () => {
-    for (const role of ["remote", "preview"] as const) {
-      await card(widget("sensors", { sensorIds: ["windows/cpu/load", "windows/ram/load", "/gpu-demo/0/load/0"] }), { role });
-      expect(tiles()).toEqual([]);
-      expect(more()).toBeNull();
-      expect(rows()).toHaveLength(3);
-      expect(document.querySelectorAll(".sensor-list .meter")).toHaveLength(3);
+const always = kinds.filter(([kind]) => kind === "storage" || kind === "batteries");
+describe("the look of the read-only cards on a device", () => {
+  it("weather is the button on a large tablet card too, unless the person asked for the normal controls", async () => {
+    await card(widget("weather"), { role: "remote", form: "tablet", width: 640, height: 420 });
+    expect(document.querySelectorAll(".wx .info-cover")).toHaveLength(1);
+    cleanup();
+    await card(widget("weather"), { role: "remote", form: "tablet", width: 640, height: 420, controlMode: "buttons" });
+    expect(document.querySelector(".wx-plan")).not.toBeNull();
+    expect(document.querySelector(".info-cover, .info-cue")).toBeNull();
+  });
+
+  it("weather on a too small tablet card is the button even then (the safety net)", async () => {
+    await card(widget("weather"), { role: "remote", form: "tablet", width: 200, height: 110, controlMode: "buttons" });
+    expect(cardEl().dataset.controlStyle).toBe("direct");
+    expect(document.querySelector(".info-cover")).not.toBeNull();
+  });
+
+  it.each(always)("%s is the same widget at every size; the PC's rows come only when asked for", async (kind, config) => {
+    for (const form of ["phone", "tablet"] as const) for (const [width, height] of [[94, 70], [640, 420], [1200, 900]]) {
+      await card(widget(kind, config), { role: "remote", form, width, height });
+      expect([form, width, cardEl().dataset.controlStyle, document.querySelectorAll(".level-cells").length]).toEqual([form, width, "direct", 1]);
+      cleanup();
+    }
+    await card(widget(kind, config), { role: "remote", form: "tablet", width: 640, height: 420, controlMode: "buttons" });
+    expect(document.querySelector(".level-cells")).toBeNull();
+  });
+});
+
+describe("hardware on a device keeps its bars and graphs (0.31.1: never tiles that hide them)", () => {
+  it("shows one for each part and for each chosen sensor, on a phone and in the preview", async () => {
+    // Without a choice a phone draws the graph (sensorsDefault.test.tsx).
+    const chosen = { sensorIds: ["windows/cpu/load", "windows/ram/load", "/gpu-demo/0/load/0"] }, graphs = ":is(.sparkline, .sparkline-placeholder)";
+    for (const role of ["remote", "preview"] as const) for (const [config, cell, bar] of [[{}, ".sensor-row", ".meter"], [chosen, ".level-cells li", ".level-bar"]] as const) for (const display of ["bars", undefined] as const) {
+      await card(widget("sensors", { ...config, ...(display ? { display } : {}) } as Widget["config"]), { role });
+      expect(document.querySelectorAll(`${cell} ${display ? bar : graphs}`), `${role} ${cell} ${display}`).toHaveLength(3);
       expect(cardEl().dataset.controlStyle).toBeUndefined();
       cleanup();
     }
   });
-  it("shows the graphs when the card is set to graphs", async () => {
-    await card(widget("sensors", { sensorIds: ["windows/cpu/load"], display: "graph" }), { role: "remote" });
-    expect(document.querySelector(".sensor-list.graphs .sparkline-placeholder, .sensor-list.graphs .sparkline")).not.toBeNull();
-  });
 });
 
-describe("network with the direct controls on a phone", () => {
-  it("keeps its look with download, upload and ping as buttons; a tap opens the history or the connection details", async () => {
-    await card(widget("network"), { role: "remote" });
-    // The normal look fits a half phone card: the values themselves are the buttons, nothing becomes "+N".
-    expect(document.querySelector(".net-view")).not.toBeNull();
-    expect([...document.querySelectorAll<HTMLElement>(".info-cover")].map((b) => b.dataset.tile)).toEqual(["down", "up", "ping"]);
-    expect(more()).toBeNull();
-    await click(getByRole("button", /^Download/));
-    expect(sheet()!.querySelector(".info-graph")).not.toBeNull();
-    cleanup();
-    await card(widget("network"), { role: "remote" });
-    await click(getByRole("button", /^Ping/));
-    expect(sheet()!.textContent).toContain("18 ms");
-    expect(sheet()!.textContent).toContain("866");
-  });
-});
-
-describe("drives with the direct controls on a phone", () => {
-  it("shows the drives that fit, \"+N\" for the others, and a drive's details on a tap", async () => {
-    await card(widget("storage"), { role: "remote" });
-    expect(tiles()).toHaveLength(5);
-    expect(more()?.textContent).toBe("+3");
+describe("drives on a device", () => {
+  it("shows every drive with its bar; a tap opens its details, with the reason for a missing temperature", async () => {
+    const pair = drives.slice(0, 2).map((d, i) => ({ ...d, temperature: i ? 33 : null, life: null, temperatureIssue: i ? null : "asleep" }));
+    await card(widget("storage"), { role: "remote", width: 340, height: 128,
+      snap: { storage: { drives: pair, at: 1 } } as unknown as Partial<Snapshot> });
+    expect(cells().map((cell) => [cell.querySelector(".level-head > b")?.textContent, cell.querySelectorAll(".level-bar").length])).toEqual([["C:", 1], ["D:", 1]]);
+    expect(cardEl().textContent).not.toContain("Ruhende");
     await click(getByRole("button", /^C:/));
+    expect(sheet()!.textContent).toContain("Ruhende Laufwerke weckt EmberDeck");
     expect(sheet()!.textContent).toContain("NVMe");
-    expect(sheet()!.textContent).toContain("41 °C");
-    expect(sheet()!.textContent).toContain("Lebensdauer 97 %");
     cleanup();
-    await card(widget("storage"), { role: "remote" });
-    await click(more()!);
-    expect(sheet()!.querySelectorAll(".info-section")).toHaveLength(drives.length);
+    await card(widget("storage"), { role: "remote", width: 340, height: 128, snap: { storage: { drives: pair, at: 1 } } as unknown as Partial<Snapshot> });
+    await click(getByRole("button", /^D:/));
+    expect(sheet()!.textContent).toContain("33 °C");
+    expect(sheet()!.textContent).not.toContain("Ruhende");
+  });
+  it("shows eight drives as eight buttons on a phone's card with a finger's room for each", async () => {
+    await card(widget("storage"), { role: "remote", width: 340, height: 420 });
+    expect(cells()).toHaveLength(8);
+    expect(opens()).toHaveLength(8);
+    await click(getByRole("button", /^C:/));
+    for (const words of ["41 °C", "Gesund · Lebensdauer 97\u202f%", "↓ 2,5 MB/s · ↑ 1,0 MB/s"]) expect(sheet()!.textContent).toContain(words);
+    // The large value and what it is of are two words, to the eye and to a screen reader.
+    expect(sheet()!.querySelector(".info-big")!.textContent).toMatch(/^91\s% von 1 TB$/);
+  });
+  it("says only what the PC's card is set to show", async () => {
+    const text = async (storageDetails: Widget["config"]["storageDetails"]) => {
+      await card(widget("storage", { storageDetails }), { role: "remote", width: 600, height: 400, snap: { storage: { drives: drives.slice(0, 1), at: 1 } } as unknown as Partial<Snapshot> });
+      const said = [...document.querySelectorAll(".level-note")].map((el) => el.textContent).join(" | ");
+      cleanup();
+      return said;
+    };
+    expect(await text(["type", "temp"])).toMatch(/^Fast voll · 41 °C · von 1 TB · 91\s% belegt$/);
+    expect(await text(["speed"])).toMatch(/↓ 2,5 MB\/s · ↑ 1,0 MB\/s$/);
+  });
+  it("makes the smallest card one button that opens all of them, the most urgent ones first where not all fit", async () => {
+    await card(widget("storage"), { role: "remote", width: 94, height: 70 });
+    expect(cells().length).toBeLessThan(8);
+    // C: has 91 % used, the others less.
+    expect(cells()[0].textContent).toContain("C:");
+    expect(document.querySelector(".level-foot")?.textContent).toBe(`+${8 - cells().length} weitere`);
+    expect(opens()).toHaveLength(1);
+    expect(label(opens()[0])).toMatch(/^Laufwerke: C 90 GB frei, Fast voll; .+ weitere – Details zeigen$/);
+    await click(opens()[0]);
+    expect(sheet()!.querySelectorAll(".info-section")).toHaveLength(8);
+  });
+  it("keeps a failure on the card at every size, short where there is little room, whole in the sheet", async () => {
+    const error = "Windows liefert keine Laufwerksdetails; Belegung bleibt verfügbar.";
+    for (const [width, height] of [[94, 70], [340, 200]]) {
+      await card(widget("storage"), { role: "remote", width, height, snap: { storage: { drives: drives.slice(0, 2), at: 1, error } } as unknown as Partial<Snapshot> });
+      expect(document.querySelector(".level-foot[data-warn] .fit-label")).not.toBeNull();
+      await click(opens()[0]);
+      expect(sheet()!.querySelector(".info-note-full")?.textContent).toBe(error);
+      cleanup();
+    }
   });
 });
 
-describe("batteries with the direct controls on a phone", () => {
-  it("shows the devices that fit, \"+N\", and what cannot be read stays visible", async () => {
-    await card(widget("batteries"), { role: "remote" });
-    expect(more()).not.toBeNull();
+describe("batteries on a device", () => {
+  it("shows every device with symbol, value and bar, and what cannot be read stays visible", async () => {
+    await card(widget("batteries"), { role: "remote", width: 340, height: 300 });
+    expect(cells()).toHaveLength(devices.length);
+    for (const cell of cells()) expect([cell.querySelectorAll(".level-icon svg").length, cell.querySelectorAll(".level-bar").length]).toEqual([1, 1]);
     // The failed source stays on the card (a failure is never hidden).
     expect(cardEl().textContent).toContain("Nicht lesbar: Logitech");
-    await click(getByRole("button", /^Headset/));
+    await click(opens()[2]);
     expect(sheet()!.textContent).toContain("Lädt");
-    cleanup();
-    await card(widget("batteries"), { role: "remote" });
-    await click(more()!);
-    // Every device, and the devices found but not readable below them.
-    expect(sheet()!.querySelectorAll(".info-section")).toHaveLength(devices.length + 1);
+    // The devices found but not readable are in every sheet.
     expect(sheet()!.textContent).toContain("Gefunden, aber nicht lesbar");
     expect(sheet()!.textContent).toContain("Eigenes Protokoll");
   });
-  it("counts its places as at the body's own size, never more on a smaller level (phone fit bench FF3: stuck at zoom .7)", () => {
-    const tile = { width: 66, height: 64 };
-    // 95 px at the body's own size hold one row of 64; at zoom .7 the list has 136 CSS px, which must still count one row.
-    // useFitCount counts the list in screen px on every level (levelZoom, FF4), so the places stay in screen px too.
-    expect(tilePlaces(136, tile, 6, 0.7)).toEqual({ ...tile, gap: 6 });
-    expect(fitCount({ width: 104 * 0.7, height: 136 * 0.7 }, tilePlaces(136, tile, 6, 0.7), 6, 4).capacity).toBe(1);
-    expect(tilePlaces(95, tile, 6, 1)).toEqual({ ...tile, gap: 6 });
-    // Lower than a tile, but a tile fits at the smallest level: one row (the body steps down); else "+N" alone.
-    expect(fitCount({ width: 151, height: 59 }, tilePlaces(59, tile, 6, 1), 6, 4)).toEqual({ shown: 1, hidden: 3, capacity: 2 });
-    expect(fitCount({ width: 151, height: 40 }, tilePlaces(40, tile, 6, 1), 6, 4)).toEqual({ shown: 0, hidden: 4, capacity: 0 });
+  it("counts the devices it cannot read on cards with room for that line", async () => {
+    const hint = async (width: number, height: number) => {
+      await card(widget("batteries"), { role: "remote", width, height, snap: { batteries: { devices: devices.slice(0, 2), unsupported: [{ name: "", reason: "Eigenes Protokoll" }], at: 1 } } as unknown as Partial<Snapshot> });
+      const foot = document.querySelector<HTMLElement>(".level-foot"), said = foot && [foot.textContent, foot.dataset.warn];
+      cleanup();
+      return said;
+    };
+    expect(await hint(94, 70)).toBeNull();
+    expect(await hint(340, 300)).toEqual(["Ein weiteres Gerät nicht lesbar", undefined]);
   });
 });
 
 describe("hardware values that are old, missing or failing", () => {
-  const three = { sensorIds: sensors.slice(0, 3).map((s) => s.id) };
-
   it("greys and dates the rows while the PC's values are stale", async () => {
-    await card(widget("sensors", three), { role: "remote", snap: { sensorsStale: true, sensorsAt: Date.UTC(2026, 11, 16, 9, 30) } as Partial<Snapshot> });
+    await card(widget("sensors"), { role: "remote", snap: { sensorsStale: true, sensorsAt: Date.UTC(2026, 11, 16, 9, 30) } as Partial<Snapshot> });
     expect(document.querySelector(".sensor-list.stale")).not.toBeNull();
     expect(document.querySelector(".sensor-source")?.textContent).toMatch(/^Veraltet · Stand /);
   });
 
   it("names a missing value as missing", async () => {
     await card(widget("sensors", { sensorIds: ["/demo/fan/3"] }), { role: "remote" });
-    expect(document.querySelector(".sensor-row")?.textContent).toContain("Nicht verfügbar");
+    expect(label(opens()[0])).toBe("Lüfter 3: Nicht verfügbar – Details zeigen");
+    expect(cells()[0].querySelector("strong")!.textContent).toBe("—");
   });
 
   it("keeps the way to the failure's details: the temperatures' sheet with the sensor status (0.34)", async () => {
-    await card(widget("sensors", three), { role: "remote", snap: { sensorError: "Die Sensoren antworten nicht." } as Partial<Snapshot> });
+    await card(widget("sensors"), { role: "remote", snap: { sensorError: "Die Sensoren antworten nicht." } as Partial<Snapshot> });
     await click(getByRole("button", "Die Sensoren antworten nicht. · Details"));
     const sheet = getByRole("dialog", "Temperaturen");
     expect(sheet.textContent).toContain("Sensorstatus");
@@ -227,96 +276,38 @@ describe("hardware values that are old, missing or failing", () => {
 describe("warnings in words, not by colour alone (fix round 1)", () => {
   it("a drive almost full or filling up", async () => {
     const drive = (letter: string, free: number) => ({ letter, label: "", format: "NTFS", total: 1e12, free, media: "ssd", ready: true });
-    await card(widget("storage", { storageWarn: 50 }), { role: "remote",
+    await card(widget("storage", { storageWarn: 50 }), { role: "remote", width: 340, height: 300,
       snap: { storage: { at: 1, drives: [drive("C:", 1e11), drive("D:", 5.5e11), drive("E:", 9e11)] } } as unknown as Partial<Snapshot> });
-    const [c, d, e] = tiles();
-    expect(label(c)).toMatch(/^C: .+ frei, Fast voll – Details zeigen$/);
+    const [c, d, e] = cells();
+    expect(label(opens()[0])).toMatch(/^C: .+ frei, Fast voll – Details zeigen$/);
     expect([stateOf(c), stateOf(d), stateOf(e)]).toEqual(["Fast voll", "Wird voll", undefined]);
-    expect(e.querySelector(".info-bar")).not.toBeNull();
+    expect([c, d, e].map((cell) => cell.querySelectorAll(".level-mark svg").length)).toEqual([1, 1, 0]);
   });
 
   it("a battery almost empty; a half full one is no warning", async () => {
     const device = (id: string, type: string, level: number) => ({ id, name: "", type, connection: "bluetooth", level, charging: false, connected: true, source: "Bluetooth" });
     await card(widget("batteries"), { role: "remote",
       snap: { batteries: { devices: [device("m", "mouse", 10), device("k", "keyboard", 40)], unsupported: [], at: 1 } } as unknown as Partial<Snapshot> });
-    const [mouse, keyboard] = tiles();
-    expect(label(mouse)).toBe("Maus: 10 %, Fast leer – Details zeigen");
-    expect(stateOf(mouse)).toBe("Fast leer");
-    expect(label(keyboard)).toBe("Tastatur: 40 % – Details zeigen");
-    expect(keyboard.classList.contains("warning")).toBe(false);
-  });
-
-  it("a slow or missing ping is said in the button's name", async () => {
-    await card(widget("network"), { role: "remote", snap: { network: { ...network, pingInternet: 140 } } as Partial<Snapshot> });
-    expect(label(document.querySelector("[data-tile=ping]"))).toBe("Ping: 140 ms, Warnung – Details zeigen");
-    cleanup();
-    await card(widget("network"), { role: "remote", snap: { network: { ...network, pingInternet: null } } as Partial<Snapshot> });
-    expect(label(document.querySelector("[data-tile=ping]"))).toBe("Ping: Nicht verfügbar – Details zeigen");
+    const [mouse, keyboard] = cells();
+    expect(opens().map(label)).toEqual(["Maus: 10\u202f%, Fast leer – Details zeigen", "Tastatur: 40\u202f% – Details zeigen"]);
+    expect([stateOf(mouse), stateOf(keyboard)]).toEqual(["Fast leer", undefined]);
+    expect(keyboard.querySelector(".level-mark")).toBeNull();
   });
 });
 
-describe("the buttons over the network and weather cards (fix round 1)", () => {
-  /** Each button: a visible chevron, at least 44 × 44 px, focusable with no focus ring taken away inline. */
-  const checkCovers = (count: number) => {
-    const covers = [...document.querySelectorAll<HTMLElement>(".info-cover")];
-    expect(covers).toHaveLength(count);
-    for (const cover of covers) {
-      expect(cover.querySelector(".info-cue svg")).not.toBeNull();
-      expect([cover.style.minWidth, cover.style.minHeight]).toEqual(["44px", "44px"]);
-      expect(cover.style.outline).toBe("");
-      cover.focus();
-      expect(document.activeElement).toBe(cover);
-    }
-  };
-
-  it("network: download, upload and ping show they can be tapped, are a finger's size and take the focus", async () => {
-    await card(widget("network"), { role: "remote" });
-    checkCovers(3);
-  });
-
-  it("weather: the card shows it can be tapped, is a finger's size and takes the focus", async () => {
+describe("the button over the weather card (fix round 1)", () => {
+  it("shows that it can be tapped, is a finger's size and takes the focus", async () => {
     await card(widget("weather"), { role: "remote" });
-    checkCovers(1);
-  });
-
-  it("network: each button stays inside its own value and its chevron beside the text (re-review L9i1)", async () => {
-    await card(widget("network"), { role: "remote" });
-    // The button fills its box (no centring that reached a few px over the neighbouring value) ...
-    for (const cover of document.querySelectorAll<HTMLElement>(".info-cover"))
-      expect([cover.style.top, cover.style.right, cover.style.bottom, cover.style.left, cover.style.transform]).toEqual(["0px", "0px", "0px", "0px", ""]);
-    // The chevrons sit in the middle of the right edge, in the room kept for them: never on a rate's label in its top
-    // row, which reaches to the edge with large text (phone fit bench: tablet turned, text 1.4).
-    for (const cue of document.querySelectorAll<HTMLElement>(".info-cover .info-cue")) expect([cue.style.top, cue.style.right]).toEqual(["50%", "2px"]);
-    // ... and the device page makes each box a finger high and keeps room for the chevron at its right edge.
-    const rules = cssRules(readFileSync(join(__dirname, "../remote/remote.css"), "utf8"));
-    const rule = (box: string, prop: string) => rules.find((r) => r.selector.includes('.app[data-role="device"]') && r.selector.includes(box)
-      && r.selector.replace(/\s+/g, "").includes(":has(>.info-cover)") && r.declarations.some((d) => d.prop === prop))?.declarations.find((d) => d.prop === prop)?.value;
-    expect(rule(".net-rate", "min-height")).toBe("44px");
-    expect(rule(".net-ping-row", "min-height")).toBe("44px");
-    expect(parseFloat(rule(".net-rate", "padding-right") ?? "0")).toBeGreaterThanOrEqual(22);
-    expect(parseFloat(rule(".net-ping-row", "padding-right") ?? "0")).toBeGreaterThanOrEqual(20);
-  });
-
-  it("network: in a narrow card the values and their unit get smaller with the box instead of reaching under the chevron (fit fix FF4)", async () => {
-    // Phone fit bench: rate boxes of about 60 px ("chevron on '1.9'", at text 1.4 on "Mbit/s"). The longer value's
-    // characters go to the stylesheet (34 Mbit/s and 2.5 Mbit/s: 3), which keeps value and unit inside the box's text room.
-    await card(widget("network"), { role: "remote" });
-    expect(document.querySelector<HTMLElement>(".net-rates")!.style.getPropertyValue("--rate-chars")).toBe("3");
-    const rules = cssRules(readFileSync(join(__dirname, "../remote/remote.css"), "utf8"));
-    // (Only with the direct controls, which set the length: .net-rates.direct.)
-    expect(document.querySelector(".net-rates")!.classList.contains("direct")).toBe(true);
-    const narrow = (box: string) => rules.find((r) => r.context.some((c) => /deck-widget \(max-width: 300px\)/.test(c))
-      && r.selector.includes(".net-rates.direct") && r.selector.endsWith(box))?.declarations.find((d) => d.prop === "font-size")?.value ?? "";
-    expect(narrow("strong")).toMatch(/^min\(.*var\(--rate-chars\)/);
-    expect(narrow("small")).toMatch(/min\(/);
-    // A wide but flat card (440 × 159 at text 1.4): the label's word yields, its arrow stays (the box's name says it).
-    const flatLabel = rules.find((r) => r.context.some((c) => /deck-widget \(max-height: 170px\)/.test(c)) && r.selector === ".net-rates.direct .net-rate-label");
-    expect(flatLabel?.declarations).toContainEqual({ prop: "font-size", value: "0", important: false });
-    cleanup();
-    // The PC's panel keeps its look: no length on its card.
-    await card(widget("network"), { role: "panel" });
-    expect(document.querySelector<HTMLElement>(".net-rates")!.style.getPropertyValue("--rate-chars")).toBe("");
-    expect(document.querySelector(".net-rates")!.className).toBe("net-rates");
+    const covers = [...document.querySelectorAll<HTMLElement>(".info-cover")], [cover] = covers;
+    expect(covers).toHaveLength(1);
+    expect(cover.parentElement!.querySelectorAll(".info-cue svg")).toHaveLength(1);
+    expect([cover.style.minWidth, cover.style.minHeight]).toEqual(["44px", "44px"]);
+    // No focus ring taken away inline.
+    expect(cover.style.outline).toBe("");
+    cover.focus();
+    expect(document.activeElement).toBe(cover);
+    // In the corner beside temperature and place (the card has no title row), not on the button's own box.
+    expect(document.querySelector(".wx-plan > .info-cue:last-child")).not.toBeNull();
   });
 
   it("the device page's stylesheet shows a press and the keyboard focus on them", () => {
@@ -332,29 +323,30 @@ describe("battery devices that are away or report nothing (fix round 1)", () => 
     { id: "k", name: "", type: "keyboard", connection: "receiver", level: null, charging: null, connected: true, source: "Logitech HID++" },
   ], unsupported: [], at: 1 } } as unknown as Partial<Snapshot>;
 
-  it("says on the tile and in its name that a device is not connected and its value is the last one", async () => {
+  it("says in the cell and in its name that a device is not connected and its value is the last one", async () => {
     await card(widget("batteries"), { role: "remote", snap: batteries });
-    const mouse = getByRole("button", /^Maus/);
-    expect(label(mouse)).toBe("Maus: Zuletzt 73 %, nicht verbunden – Details zeigen");
+    const mouse = cells()[0];
+    expect(label(opens()[0])).toBe("Maus: Zuletzt 73\u202f%, Getrennt – Details zeigen");
+    // A word with its own symbol, not only a dimmed value.
     expect(stateOf(mouse)).toBe("Getrennt");
-    // A word, not only a dimmed tile: the state takes the bar's place, with its own symbol.
-    expect(mouse.querySelector(".info-tile-state svg")).not.toBeNull();
-    expect(mouse.querySelector(".info-bar")).toBeNull();
+    expect(mouse.querySelector(".level-mark svg")).not.toBeNull();
+    expect([mouse.dataset.tone, mouse.dataset.mark]).toEqual(["old", "away"]);
   });
 
   it("says that a device reports no value", async () => {
     await card(widget("batteries"), { role: "remote", snap: batteries });
-    const keyboard = getByRole("button", /^Tastatur/);
-    expect(label(keyboard)).toBe("Tastatur: Kein Akkuwert – Details zeigen");
-    expect(stateOf(keyboard)).toBe("Kein Wert");
+    const keyboard = cells()[1];
+    expect(label(opens()[1])).toBe("Tastatur: Kein Wert – Details zeigen");
+    expect([stateOf(keyboard), keyboard.querySelector("strong")?.textContent]).toEqual(["Kein Wert", "—"]);
+    expect(keyboard.querySelector<HTMLElement>(".level-bar > i")!.style.width).toBe("0%");
   });
 });
 
 describe("weather with the direct controls on a phone", () => {
   it("opens the hours and the next days with a tap on the card", async () => {
     await card(widget("weather"), { role: "remote" });
-    // The normal look stays; the card itself is the button.
-    expect(document.querySelector(".weather-content")).not.toBeNull();
+    // The card keeps its look; it is the button as a whole.
+    expect(document.querySelector(".wx")).not.toBeNull();
     const open = getByRole("button", /Stunden und nächste Tage/);
     await click(open);
     expect(sheet()).not.toBeNull();
@@ -369,7 +361,7 @@ describe("weather with the direct controls on a phone", () => {
 
 describe("keyboard and loading (fix round 1)", () => {
   it("Escape closes a value's sheet and the focus goes back to its tile", async () => {
-    await card(widget("storage"), { role: "remote" });
+    await card(widget("storage"), { role: "remote", width: 340, height: 420 });
     const tile = getByRole("button", /^C:/);
     tile.focus();
     await click(tile);
@@ -395,9 +387,10 @@ describe("keyboard and loading (fix round 1)", () => {
 });
 
 describe("tap targets", () => {
-  it("every tile and \"+N\" is a real button", async () => {
+  it("every cell is a real button in a list with the card's name; its texts are read once", async () => {
     await card(widget("storage"), { role: "remote" });
-    for (const tile of tiles()) expect(tile.tagName).toBe("BUTTON");
-    expect(allByRole("button").length).toBe(tiles().length + 1);
+    expect(document.querySelector(".level-cells ul")?.getAttribute("aria-label")).toBe("Laufwerke");
+    expect(allByRole("button")).toEqual(opens());
+    for (const cell of cells()) expect(cell.querySelector(".level-cell")?.getAttribute("aria-hidden")).toBe("true");
   });
 });

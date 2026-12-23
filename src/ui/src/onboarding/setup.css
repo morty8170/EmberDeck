@@ -38,11 +38,11 @@
   border-radius: 12px; background: #1d1a20; border: 2px solid #ffffff22; text-align: center; overflow: hidden; }
 .monitor-map > button.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, #1d1a20); }
 .monitor-map strong { font-size: calc(15px * var(--font-scale)); }
-.monitor-map small { color: #b9b0b6; font-size: calc(12px * var(--font-scale)); }
+.monitor-map small { color: #b9b0b6; font-size: max(12px, calc(12px * var(--font-scale))); }
 .interest-grid button { position: relative; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 12px; align-items: center; min-height: 84px; padding: 12px 16px;
   border-radius: 20px; text-align: left; background: #ffffff0a; border: 1px solid #ffffff1c; }
 .interest-grid strong { font-size: calc(16px * var(--font-scale)); min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
-.interest-grid small { color: #b4abb1; font-size: calc(13px * var(--font-scale)); }
+.interest-grid small { color: #b4abb1; font-size: max(12px, calc(13px * var(--font-scale))); }
 .interest-grid button.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
 /* Presets */
 .preset-step, .design-step { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(260px, .9fr) minmax(0, 1.6fr); gap: 16px; }
@@ -50,7 +50,7 @@
 .preset-list button { flex: none; display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 76px; padding: 8px 12px 8px 8px; border-radius: 16px; text-align: left; background: #ffffff09; border: 1px solid #ffffff18; }
 .preset-list button.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .preset-list strong { display: flex; align-items: center; gap: 8px; font-size: calc(15px * var(--font-scale)); }
-.preset-list small { color: #b4abb1; font-size: calc(12.5px * var(--font-scale)); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.preset-list small { color: #b4abb1; font-size: max(12px, calc(12.5px * var(--font-scale))); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .preset-sketch i { display: grid; place-items: center; border-radius: 3px; background: color-mix(in srgb, var(--accent) 30%, #2a2530); overflow: hidden; }
 /* Live preview: the real dashboard at full size, scaled into the box. */
 .live-preview { margin: 0; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -59,31 +59,18 @@
   border-radius: 30px; background: #00000038; box-shadow: inset 0 0 0 2px #ffffff18; }
 .live-preview-stage > .grid-stack { height: 100%; }
 .live-preview-empty strong { color: #f3eff1; font-size: 40px; }
-.live-preview-pages button { min-height: 48px; padding: 0 14px; border-radius: 14px; background: #ffffff0a; border: 1px solid #ffffff1c; font-size: calc(13px * var(--font-scale)); font-weight: 600; }
+.live-preview-pages button { min-height: 48px; padding: 0 14px; border-radius: 14px; background: #ffffff0a; border: 1px solid #ffffff1c; font-size: max(12px, calc(13px * var(--font-scale))); font-weight: 600; }
 .live-preview-pages button.active { border-color: var(--accent); }
-.theme-chips button { display: grid; gap: 6px; justify-items: start; padding: 6px 6px 8px; border-radius: 14px; background: #ffffff09; border: 1px solid #ffffff18; font-size: calc(13px * var(--font-scale)); font-weight: 600; min-height: 48px; }
+.theme-chips button { display: grid; gap: 6px; justify-items: start; min-width: 0; padding: 6px 6px 8px; border-radius: 14px; text-align: left; overflow-wrap: anywhere; hyphens: auto; background: #ffffff09; border: 1px solid #ffffff18; font-size: max(12px, calc(13px * var(--font-scale))); font-weight: 600; min-height: 48px; }
 .theme-chips button.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .setup-seg button { min-height: 48px; border-radius: 12px; font-weight: 600; font-size: calc(14px * var(--font-scale)); color: #d6cdd3; }
-.setup-seg button.active { background: var(--accent); color: #21160d; }
+.setup-seg button.active { background: var(--accent); color: var(--accent-ink); }
 .integration-card p { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: calc(14px * var(--font-scale)); color: #cfc6cc; line-height: 1.4; }
 /* Connections: one grid of the same cards. The weather spans the top; below it two columns once the step is wide enough
    (its own width, so a 7" panel at 800 × 480 gets two as well), the cards of a row share its height with their actions at
    the bottom, and a card left alone in the last row takes the full width instead of leaving half a row empty. */
 .integration-step { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; container-type: inline-size; }
-.usage-choices button { display: grid; justify-items: start; align-content: start; gap: 8px; min-height: 150px; padding: 18px 20px; border-radius: 22px; text-align: left; background: #ffffff09; border: 1px solid #ffffff1e; }
-.usage-choices strong { font-size: calc(18px * var(--font-scale)); }
-.usage-choices small { color: #c3bac0; font-size: calc(14px * var(--font-scale)); line-height: 1.4; }
-.usage-choices button.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
-.rights-list { display: flex; flex-direction: column; gap: 2px; }
-.pair-code { flex: none; display: grid; place-items: center; width: 280px; aspect-ratio: 1; padding: 10px; border-radius: 22px; background: #fff; }
 .pairing-qr { display: block; width: 100%; height: auto; }
-.pair-renew { min-height: 56px; color: #21160d; }
-.pair-text { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
-.pair-done p { display: grid; gap: 6px; margin: 0; }
-.pair-done strong { font-size: calc(18px * var(--font-scale)); }
-/* Device layout: choices beside the live preview in the device's frame */
-.devicelayout-step { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(240px, .85fr) minmax(0, 1.4fr); gap: 16px; }
-.pair-blocked p { display: block; }
 /* Small landscape panels (7", 800 × 480 / 1024 × 600): same two columns, tighter type and controls. */
 @media (max-height: 620px) and (orientation: landscape) {
   .setup { padding: 8px 12px; }
@@ -97,50 +84,65 @@
   .preset-list button { min-height: 60px; grid-template-columns: 60px minmax(0, 1fr); }
   .preset-list small { -webkit-line-clamp: 1; }
   .setup-body:is(.step-design, .step-preset) .setup-text h1 { flex: none; font-size: calc(19px * var(--font-scale)); }
-  .design-step { grid-template-columns: minmax(240px, .75fr) minmax(0, 1.5fr); gap: 12px; }
+  .design-step { grid-template-columns: minmax(312px, .8fr) minmax(0, 1.5fr); gap: 12px; }
   .preset-step { grid-template-columns: minmax(230px, .75fr) minmax(0, 1.5fr); gap: 12px; }
-  .theme-chips button { font-size: calc(12px * var(--font-scale)); padding: 4px 4px 6px; gap: 4px; }
-  .setup-seg button { min-height: 44px; font-size: calc(13px * var(--font-scale)); }
-  .usage-choices button { min-height: 110px; padding: 12px 14px; gap: 4px; }
-  .pair-code { width: 200px; }
-  .setup-body.step-devicelayout .setup-text h1 { flex: none; font-size: calc(19px * var(--font-scale)); }
+  .theme-chips button { font-size: max(12px, calc(12px * var(--font-scale))); padding: 4px 4px 6px; gap: 4px; }
+  .setup-seg button { min-height: 44px; font-size: max(12px, calc(13px * var(--font-scale))); }
 }
 @media (max-width: 720px), (orientation: portrait) {
   .setup-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
   .preset-step, .design-step { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(140px, .9fr) minmax(0, 1.2fr); }
-  .devicelayout-step { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, .9fr) minmax(220px, 1.2fr); }
   .welcome-art { grid-template-columns: minmax(0, 1fr); justify-items: center; }
   .setup-next { min-width: 0; flex: 1; }
 }
 .app.reduce-motion ~ .setup *, .reduce-motion .setup * { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) { .setup, .setup * { animation: none !important; transition: none !important; } }
-/* Tour: four shades leave the highlighted control free; the ring marks it, the card explains it. */
+/* Tour: the shade has the highlighted control cut out (Tour.tsx); the ring marks it, the card explains it. */
 .tour { position: fixed; inset: 0; z-index: var(--z-tour); pointer-events: none; }
-.tour-shade { position: fixed; background: #05040799; pointer-events: auto; transition: all .25s cubic-bezier(.2, .8, .2, 1); }
+.tour-shade { position: fixed; inset: 0; background: #05040799; pointer-events: auto; transition: clip-path .25s cubic-bezier(.2, .8, .2, 1); }
+/* (Tour.tsx cuts the shade out with the same corner.) */
 .tour-ring { position: fixed; border-radius: 18px; box-shadow: 0 0 0 3px var(--accent), 0 0 24px 4px color-mix(in srgb, var(--accent) 45%, transparent); pointer-events: none; transition: all .25s cubic-bezier(.2, .8, .2, 1); }
 .tour-ring.pulse { animation: ring-pulse 1.6s ease-in-out infinite; }
+/* The next step's control is not there yet: the ring has closed, so it stands around nothing wrong. */
+.tour[data-waiting] .tour-ring { opacity: 0; }
 @keyframes ring-pulse { 50% { box-shadow: 0 0 0 5px var(--accent), 0 0 34px 8px color-mix(in srgb, var(--accent) 55%, transparent); } }
 /* Never taller than the window less the 16 px placeCard keeps to each edge (Tour.tsx): the text scrolls, head, progress
-   and buttons stay. */
-.tour-card { position: fixed; pointer-events: auto; display: flex; flex-direction: column; max-height: calc(100dvh - 32px); gap: 10px; padding: 16px 18px; border-radius: 22px; background: #1d1a20; border: 1px solid #ffffff22; box-shadow: 0 18px 50px #000a; color: #f3eff1; outline: none; animation: step-in .25s ease-out; }
+   and buttons stay. No sentence leaves its last word alone on a line (text-wrap, here and on the hint cards below). */
+.tour-card { position: fixed; pointer-events: auto; display: flex; flex-direction: column; max-height: calc(100dvh - 32px); gap: 10px; padding: 16px 18px; border-radius: 22px; background: #1d1a20; border: 1px solid #ffffff22; box-shadow: 0 18px 50px #000a; color: #f3eff1; text-wrap: pretty; outline: none; animation: step-in .25s ease-out; }
 .tour-card > p { min-height: 0; overflow-y: auto; }
-.tour-card-head { display: flex; align-items: center; justify-content: space-between; color: #b7aeb4; font-size: calc(13px * var(--font-scale)); }
+.tour-card-head { display: flex; align-items: center; justify-content: space-between; color: #b7aeb4; font-size: max(12px, calc(13px * var(--font-scale))); white-space: nowrap; }
 .tour-card-head .icon-button { min-width: 48px; min-height: 48px; margin: -8px -8px -8px 0; }
-.tour-card h2 { margin: 0; font-size: calc(20px * var(--font-scale)); }
+.tour-card h2 { margin: 0; font-size: calc(20px * var(--font-scale)); text-wrap: balance; }
 .tour-card p { margin: 0; color: #d5ccd2; font-size: calc(15px * var(--font-scale)); line-height: 1.5; }
 .tour-progress { flex: none; height: 4px; border-radius: 2px; background: #ffffff1c; overflow: hidden; }
 .tour-progress i { display: block; height: 100%; border-radius: 2px; background: var(--accent); transition: width .3s cubic-bezier(.2, .8, .2, 1); }
-.tour-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.tour-actions > button { min-height: 52px; padding: 0 18px; border-radius: 16px; font-weight: 600; }
-.tour-actions .primary-button, .tour-actions > :last-child { margin-left: auto; }
-.tour-pause { color: #cfc6cc; }
+/* "Zurück" and "Weiter" stay together: where the three have no room in one line, both go below "Später weiter". */
+.tour-actions, .tour-actions > span { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tour-actions > span { flex: 1 1 auto; justify-content: flex-end; }
+.tour-actions button { min-height: 52px; padding: 0 18px; border-radius: 16px; font-weight: 600; white-space: nowrap; }
+/* Its words begin where the text above does. */
+.tour-actions > .tour-pause { padding: 0 10px; margin-left: -10px; color: #cfc6cc; }
+/* In a low window or beside the device: the same card, with less around its text and buttons. */
+.tour-card[data-compact] { padding: 12px 14px; gap: 8px; }
+.tour-card[data-compact] h2 { font-size: calc(18px * var(--font-scale)); line-height: 1.25; }
+.tour-card[data-compact] > p { font-size: calc(14.5px * var(--font-scale)); line-height: 1.42; }
+.tour-card[data-compact] .tour-actions button { min-height: 46px; padding: 0 14px; }
+.tour-card[data-compact] .tour-actions > .tour-pause { padding: 0 10px; }
+.tour-card[data-narrow] .tour-actions > span > button { flex: 1; }
+/* A small window without room around the control (liesFlat in Tour.tsx): the card lies flat, its buttons beside its text. */
+.tour-card[data-flat] { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) auto; gap: 2px 18px; padding: 9px 14px 10px; }
+.tour-card[data-flat] h2 { grid-area: 1 / 1; align-self: center; }
+.tour-card[data-flat] .tour-card-head { grid-area: 1 / 2; }
+.tour-card[data-flat] > p { grid-area: 2 / 1; }
+.tour-card[data-flat] .tour-actions { grid-area: 2 / 2; align-self: end; }
+.tour-card[data-flat] .tour-progress { grid-area: 3 / 1 / auto / span 2; margin-top: 6px; }
 /* Small cards (tour offer, what's new, update, community invitation): top right, never covering the dock and never past
    the window's edge, however small the window (HintCard.tsx). They end above the dock like the OLED banner
    (--dock-height + 14 px, additions.css; 12 px top). When that is short, heading and text shrink and scroll in the body;
    the buttons never shrink and wrap to a second row on a narrow window. */
 .hint-card { position: fixed; top: 12px; right: 12px; z-index: var(--z-hint); width: min(380px, calc(100vw - 24px)); max-height: calc(100dvh - var(--dock-height, 76px) - 26px);
   display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 20px;
-  background: #1d1a20f2; border: 1px solid #ffffff22; box-shadow: 0 14px 40px #0009; color: #f3eff1; animation: step-in .3s ease-out; }
+  background: #1d1a20; border: 1px solid #ffffff22; box-shadow: 0 14px 40px #0009; color: #f3eff1; text-wrap: pretty; animation: step-in .3s ease-out; }
 .hint-card-body { min-height: 0; overflow-y: auto; display: grid; gap: 10px; }
 .hint-card h2 { margin: 0; font-size: calc(17px * var(--font-scale)); }
 .hint-card h2 > svg { vertical-align: -3px; margin-right: 8px; }
@@ -157,9 +159,12 @@
 @keyframes hint-timer { to { transform: scaleX(0); } }
 /* Help & Info */
 .help-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0 14px; }
+/* Icon, gap and padding beside the name. Few buttons stay buttons on a wide page. */
+:is(.help-actions, .danger-zone, .media-sources).even-row { --even-gap: 10px; --even-pad: 64px; max-width: calc(var(--even-n) * 320px); }
 .help-actions > button { min-height: 56px; padding: 0 18px; border-radius: 18px; display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
-.help-chapters button { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 8px; min-height: 64px; padding: 10px 14px; border-radius: 16px; text-align: left; background: #ffffff09; border: 1px solid #ffffff18; }
-.help-chapters small { grid-column: 1; color: #b4abb1; font-size: calc(12.5px * var(--font-scale)); }
+/* (Names in one line across a row, however long the texts below them.) */
+.help-chapters button { display: grid; grid-template-columns: 1fr auto; align-content: start; align-items: center; gap: 2px 8px; min-height: 64px; padding: 10px 14px; border-radius: 16px; text-align: left; background: #ffffff09; border: 1px solid #ffffff18; }
+.help-chapters small { grid-column: 1; color: #b4abb1; font-size: max(12px, calc(12.5px * var(--font-scale))); }
 .help-chapters svg { grid-row: 1 / span 2; grid-column: 2; color: #7bd88f; }
 .help-checks > div { display: grid; grid-template-columns: 22px minmax(120px, 170px) minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 56px; padding: 6px 8px 6px 12px; border-radius: 14px; background: #ffffff08; }
 .help-checks strong { font-size: calc(14px * var(--font-scale)); }

@@ -25,7 +25,8 @@ import { firstRunProfile } from "./onboarding/state";
 import { HelpPanel } from "./onboarding/HelpPanel";
 import { ThemeSettings } from "./ThemeSettings";
 import { splashReduced } from "./Splash";
-import { readStyle } from "./test/styles";
+import { cssRules, type CssRule } from "./test/cssRules";
+import { readStyle, styleFiles } from "./test/styles";
 
 const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
 /** A profile as 0.26.0 saved it: migration state 2, motion switched on. */
@@ -133,7 +134,7 @@ describe("Alles zurücksetzen", () => {
     setDeck(current);
     await render(<HelpPanel onRerunSetup={() => undefined} onStartTour={() => undefined} onOpenTab={() => undefined} />);
     await click(named("Alles zurücksetzen und neu einrichten"));
-    await act(async () => { vi.advanceTimersByTime(1000); }); // the confirmation arms after 900 ms
+    await act(async () => { vi.advanceTimersByTime(1000); }); // past the confirmation guard
     await click(named("Alles zurücksetzen und neu einrichten", document.querySelector('[role="dialog"]')!));
     expect(replace).toHaveBeenCalledTimes(1);
     const next = replace.mock.calls[0][0] as Profile;
@@ -172,9 +173,32 @@ describe("startup animation", () => {
 });
 
 describe("press feedback with reduced motion", () => {
-  it("stays visible without movement: the control lights up instead of shrinking", () => {
-    const css = readStyle("themefx.css");
-    expect(css).toMatch(/\.app\.reduce-motion :is\(button, \[role=button\], summary, \.chip\):not\(:disabled\):active \{ filter: brightness\(1\.2\); \}/);
-    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.app :is\(button, \[role=button\], summary, \.chip\):not\(:disabled\):active \{ filter: brightness/);
+  /** Rules of every start stylesheet, in cascade order, that apply while something is pressed. */
+  const pressed = styleFiles().flatMap((file) => cssRules(readStyle(file), file)).filter((r) => /:active\b/.test(r.selector.replaceAll(":not(:active)", "")));
+  const moves = (r: CssRule) => r.declarations.some((d) => ["scale", "transform", "translate", "rotate", "width", "height"].includes(d.prop));
+
+  it("stays visible without movement: the control changes its brightness, with the same value everywhere", () => {
+    const light = pressed.filter((r) => r.declarations.some((d) => d.prop === "filter" && d.value.startsWith("brightness")));
+    expect(light.map((r) => [r.file, r.context, r.declarations.find((d) => d.prop === "filter")!.value])).toEqual([["themefx.css", [], "brightness(var(--press-light))"]]);
+    expect(light[0].selector).toMatch(/^\.app :is\(button,\[role=button\],summary,\.chip\)/);
+  });
+
+  it("moves nothing on a press unless the motion is on: without a transition the size would jump", () => {
+    const moving = pressed.filter(moves);
+    expect(moving.length).toBeGreaterThan(0);
+    for (const r of moving) {
+      const name = `${r.file}: ${r.selector}`;
+      expect(r.context, name).toContain("@media (prefers-reduced-motion: no-preference)");
+      expect(r.selector, name).toMatch(/\.app:not\(\.reduce-motion,\.game-running\)/);
+    }
+  });
+
+  it("scales the control by one value and leaves what is inside it alone (an opened arrow keeps its turn)", () => {
+    const scaled = pressed.filter((r) => r.declarations.some((d) => d.prop === "scale"));
+    expect(scaled.map((r) => r.declarations.map((d) => d.value))).toEqual([["var(--press-scale)"]]);
+    const values = styleFiles().flatMap((file) => cssRules(readStyle(file), file)).flatMap((r) => r.declarations.filter((d) => d.prop === "--press-scale").map((d) => `${r.file} ${d.value}`));
+    expect(values).toEqual(["themefx.css .98"]);
+    // Nothing inside a pressed control moves: the part after ":active" holds no icon or label rule.
+    for (const r of pressed.filter(moves)) expect(r.selector.split(":active").at(-1), r.selector).not.toMatch(/svg|img|strong|inner|cover/);
   });
 });

@@ -1,7 +1,8 @@
 // Units of the Home page raster (0.30.0, wish from the community: a finer grid). A page keeps its widgets in the coarse
 // unit, 12 × 6 in landscape and 6 × 12 in portrait, as every page did before. A page marked fine (Page.fine) keeps them
-// in 24 × 12 and 12 × 24: each cell half as wide and half as high. An update never converts a page; only choosing the
-// fine raster does (every value doubled, so the page looks exactly as before), and going back halves the values again.
+// in 24 × 12 and 12 × 24: each cell half as wide and half as high. Every value is doubled on the way there, so the page
+// looks exactly as before, and halved on the way back. Since 0.35 every profile starts in the fine raster; the update put
+// the pages of before there once (finePages.ts), and the settings change it.
 // Free of imports, so the profile check, the editor and the grid can all use it.
 
 export interface GridUnit {
@@ -24,11 +25,14 @@ export const unitOf = (page: { fine?: boolean } | null | undefined): GridUnit =>
 
 /** The raster setting: 6 and 12 columns show coarse pages, 24 is the fine raster (24 × 12). */
 export type Columns = 6 | 12 | 24;
+/** The unit stored by the page wins over the preferred column count. */
+export const pageColumns = (page: { fine?: boolean }, columns: Columns): Columns =>
+  page.fine ? 24 : columns === 24 ? 12 : columns;
 export const columnChoices: readonly Columns[] = [6, 12, 24];
 
 type Place = { x: number; y: number; w: number; h: number };
 type PageLike = { fine?: true; widgets: (Place & { portrait?: Place })[] };
-const doubled = (p: Place): Place => ({ x: p.x * 2, y: p.y * 2, w: p.w * 2, h: p.h * 2 });
+export const doubled = (p: Place): Place => ({ x: p.x * 2, y: p.y * 2, w: p.w * 2, h: p.h * 2 });
 
 /** The page in the fine raster: every place doubled, the portrait places too. It looks exactly as before. A fine page
  *  is returned as it is. */

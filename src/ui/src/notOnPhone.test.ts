@@ -22,10 +22,10 @@ describe("parts a phone never loads", () => {
     expect(load).not.toHaveBeenCalled();
   });
 
-  it("loads on the panel and in the device centre's preview", async () => {
+  it("loads on the panel and in its preview of a device", async () => {
     for (const role of ["panel", "preview"] as const) {
       const notOnPhone = await asRole(role);
-      await expect(notOnPhone("devices/DeviceCenter.tsx", async () => "the centre")()).resolves.toBe("the centre");
+      await expect(notOnPhone("devices/studio/Studio.tsx", async () => "the window")()).resolves.toBe("the window");
     }
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { onScreen, placeCard, scrollBlock, stepEntry, visibleRect } from "./onboarding/Tour";
-import { chapterById } from "./onboarding/tourChapters";
+import { liesFlat, onScreen, placeCard, ringAround, scrollBlock, stepEntry, visibleRect } from "./onboarding/Tour";
+import { chapterById, stageDevice } from "./onboarding/tourChapters";
 import { hasNewsTour, newsTour, newsVersions } from "./onboarding/newsTour";
 
 describe("tour: stepping back into the previous chapter", () => {
@@ -82,6 +82,77 @@ describe("tall targets in a scroll box (0.31 tour)", () => {
   });
 });
 
+// Measured with demo data at 800 × 480: the ring around a step's control, and the card's height when it lies flat.
+describe("a control that leaves a small window no room (0.35 news)", () => {
+  const vw = 800, vh = 480, cardH = 116, cardW = vw - 32;
+  const designs = { x: 20, y: 132, w: 748, h: 247 }, overview = { x: 20, y: 62, w: 748, h: 414 };
+  it("lays the card flat, off the control or over less of it", () => {
+    expect([liesFlat(designs, vw, vh), liesFlat(overview, vw, vh)]).toEqual([true, true]);
+    expect(placeCard(designs, vw, vh, cardW, cardH)).toEqual({ left: 16, top: 16, width: cardW });
+    expect(16 + cardH).toBeLessThanOrEqual(designs.y);
+    // The settings' overview fills the window: the card lies over its first row, not over a third of it.
+    expect(placeCard(overview, vw, vh, cardW, cardH).top + cardH - overview.y).toBeLessThanOrEqual(70);
+  });
+  it("only there: with room above, below or beside the control, and in larger windows, the card stays as it is", () => {
+    for (const ring of [{ x: 162, y: 76, w: 145, h: 60 }, { x: 146, y: 196, w: 60, h: 60 }, { x: 17, y: 292, w: 755, h: 173 }, { x: 8, y: 56, w: 262, h: 420 }])
+      expect(liesFlat(ring, vw, vh)).toBe(false);
+    expect(liesFlat({ x: 0, y: 0, w: 1540, h: 640 }, 1540, 720)).toBe(false);
+    expect(liesFlat({ x: 340, y: 92, w: 660, h: 283 }, 1024, 600)).toBe(false); // the settings' side list leaves 340 px
+    expect(liesFlat({ x: 20, y: 92, w: 980, h: 283 }, 1024, 600)).toBe(true);
+  });
+  it("stands beside a tall control in the room there is, narrower if need be", () => {
+    const list = { x: 8, y: 56, w: 262, h: 420 };
+    expect(placeCard(list, vw, vh, 560, 230)).toEqual({ left: 282, top: 151, width: 502 });
+    expect(placeCard({ ...list, x: 530 }, vw, vh, 560, 230)).toEqual({ left: 16, top: 151, width: 502 });
+    // Too narrow to read on either side: over the control's edge as before.
+    expect(placeCard({ x: 250, y: 56, w: 300, h: 420 }, vw, vh, 560, 230).width).toBe(560);
+  });
+});
+
+// Measured with demo data in the window "Handy & Tablet": the ring around each step's control, and the device on the stage.
+describe("the card beside the device a step is about (0.35 tour)", () => {
+  interface Box { x: number; y: number; w: number; h: number }
+  const box = (x: number, y: number, w: number, h: number): Box => ({ x, y, w, h });
+  const meet = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const windows = {
+    "1540 × 720": { vw: 1540, vh: 720, cardW: 440, device: box(933, 74, 267, 562), rings: {
+      devices: box(8, 4, 483, 59), widgets: box(8, 54, 720, 658), tools: box(1079, 662, 453, 35), sides: box(730, 643, 353, 73), pages: box(1404, 54, 128, 604), rights: box(60, 263, 617, 412) } },
+    "800 × 480": { vw: 800, vh: 480, cardW: 560, device: box(408, 65, 163, 344), rings: {
+      devices: box(4, 4, 249, 53), widgets: box(4, 46, 276, 430), tools: box(484, 431, 312, 34), sides: box(274, 414, 218, 62), pages: box(700, 46, 96, 384), rights: box(8, 56, 262, 420), "nothing paired": box(8, 54, 276, 236) } },
+  };
+  it.each(Object.entries(windows))("covers neither the control nor the device in a window of %s", (_size, { vw, vh, cardW, device, rings }) => {
+    for (const [name, ring] of Object.entries(rings)) for (const cardH of [180, 280, 350]) {
+      const { left, top, width } = placeCard(ring, vw, vh, cardW, cardH, device), card = box(left, top, width, cardH);
+      expect([name, cardH, meet(card, ring), meet(card, device)]).toEqual([name, cardH, false, false]);
+      expect(left).toBeGreaterThanOrEqual(16); expect(left + width).toBeLessThanOrEqual(vw - 16);
+      expect(top).toBeGreaterThanOrEqual(16); expect(top + cardH).toBeLessThanOrEqual(vh - 16);
+      expect(width).toBeGreaterThanOrEqual(184); // both buttons
+    }
+  });
+  it("goes rather a little further than into a narrow gap", () => {
+    // 232 px between the settings and the device, 312 px behind it.
+    const { vw, vh, cardW, device, rings } = windows["1540 × 720"];
+    expect(placeCard(rings.rights, vw, vh, cardW, 280, device)).toMatchObject({ left: 1212, width: 312 });
+  });
+  it("does not squeeze a long text into the narrow strip behind the device", () => {
+    const { vw, vh, cardW, device, rings } = windows["800 × 480"];
+    expect(placeCard(rings.rights, vw, vh, cardW, 270, device)).toMatchObject({ left: 583, width: 201 });
+    // The steps of 0.31 have up to 270 characters: 201 px wide, their end was out of sight.
+    expect(placeCard(rings.rights, vw, vh, cardW, 270, device, 300)).toMatchObject({ left: 282, width: 502 });
+  });
+  it("stands as without the device where neither side of it has room", () => {
+    const ring = box(20, 400, 200, 60), device = box(190, 40, 220, 340);
+    expect(placeCard(ring, 600, 480, 440, 200, device)).toEqual(placeCard(ring, 600, 480, 440, 200));
+  });
+  it("keeps the ring whole inside the window", () => {
+    expect(ringAround(box(0, 54, 272, 426), 800, 480)).toEqual(box(4, 46, 276, 430));
+    expect(ringAround(box(300, 200, 100, 40), 800, 480)).toEqual(box(292, 192, 116, 56));
+  });
+  it("leaves the device in sight in every step of the chapter", () => {
+    expect(chapterById("devices")!.steps.map((step) => step.also)).toEqual(Array(6).fill(stageDevice));
+  });
+});
+
 describe("0.25.1 repeats the 0.25 tour", () => {
   it("offers the 0.25 steps in 0.25.1, also after the 0.25.0 notes were seen", () => {
     expect(hasNewsTour("0.25.1")).toBe(true);
@@ -141,7 +212,7 @@ describe("the 0.27 tour (the new section Problem melden)", () => {
   it("points at the section's entry in the settings and ends with Später noch einmal", () => {
     const steps = newsTour("0.26.1", "0.27.0")!.steps;
     expect(steps.map((s) => s.title)).toEqual(["Problem melden", "Später noch einmal"]);
-    expect(steps[0]).toMatchObject({ enter: "settings", target: '[data-tour="settings-tab-report"]' });
+    expect(steps[0]).toMatchObject({ enter: "settings-report", target: '[data-tour="settings-tab-report"]' });
   });
   it("stays in Hilfe & Info for 0.27.x and comes only once", () => {
     expect(hasNewsTour("0.27.2")).toBe(true);
@@ -155,8 +226,8 @@ describe("the 0.28 tour (phone and tablet, Anzeige & Geräte, the volume tile)",
   it("shows the settings areas first and ends with Später noch einmal", () => {
     const steps = newsTour("0.27.0", "0.28.0")!.steps;
     expect(steps.map((s) => s.title)).toEqual(["Handy & Tablet (optional)", "Anzeige & Geräte", "Lautstärke auf der Kachel", "Später noch einmal"]);
-    expect(steps[0]).toMatchObject({ enter: "settings", target: '[data-tour="settings-tab-remote"]' });
-    expect(steps[1]).toMatchObject({ enter: "settings", target: '[data-tour="settings-tab-display"]' });
+    expect(steps[0]).toMatchObject({ enter: "settings-remote", target: '[data-tour="settings-tab-remote"]' });
+    expect(steps[1]).toMatchObject({ enter: "settings-display", target: '[data-tour="settings-tab-display"]' });
     // The card about phone and tablet offers the setup after the tour; the step only names it.
     expect(steps[0].text).toContain("Neu: EmberDeck auf Handy oder Tablet");
     expect(steps[0].text).toContain("unverschlüsselt");

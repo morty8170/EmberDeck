@@ -1,5 +1,6 @@
-// "Frühere Neuheiten-Touren" in Hilfe & Info (HelpPanel.tsx): the tours not offered yet, each startable; a started one
-// leaves the list, "Liste ausblenden" empties it. happy-dom, no host; the app version is invented (0.34.0).
+// The tours in Hilfe & Info (HelpPanel.tsx). "Tour fortsetzen" goes on with what is left, also with a chapter started again
+// and paused. "Frühere Neuheiten-Touren": the tours not offered yet, each startable; a started one leaves the list, "Liste
+// ausblenden" empties it. happy-dom, no host; the app version is invented (0.34.0).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../DeckContext", async (original) => {
@@ -8,11 +9,14 @@ vi.mock("../DeckContext", async (original) => {
 });
 
 import { defaultProfile } from "../profile";
+import { tourRunFor } from "../shell/tourRuns";
+import { emptySnapshot } from "../snapshotStore";
 import { fakeDeck } from "../test/fakeDeck";
-import { cleanup, click, render } from "../test/dom";
+import { cleanup, click, nameOf, render } from "../test/dom";
 import type { EarlierTour } from "./newsTour";
 import { HelpPanel } from "./HelpPanel";
-import type { Profile } from "../types";
+import { chaptersFor } from "./tourChapters";
+import type { Profile, Usage } from "../types";
 
 const profileWith = (seenVersion: string, toursOffered?: string[]): Profile => {
   const p = defaultProfile();
@@ -24,6 +28,51 @@ const hide = () => [...document.querySelectorAll<HTMLButtonElement>("button")].f
 
 beforeEach(() => fakeDeck.reset());
 afterEach(cleanup);
+
+/** What the first button of the help says and starts (as the tour then runs it), with these chapters seen and one paused. */
+async function firstButton(done: string[], resume?: { chapter: string; step: number }, usage: Usage | null = null) {
+  const profile = defaultProfile(), start = vi.fn<(ids?: string[]) => void>();
+  profile.settings.onboarding = { setup: "done", seenVersion: "0.34.0", tour: { done, resume } };
+  fakeDeck.reset({ profile });
+  await render(<HelpPanel onRerunSetup={vi.fn()} onStartTour={start} onOpenTab={vi.fn()} usage={usage} />);
+  const button = document.querySelector(".help-actions .primary-button")!;
+  await click(button);
+  expect(start).toHaveBeenCalledOnce();
+  const run = tourRunFor(fakeDeck.profile, emptySnapshot, start.mock.calls[0][0], usage);
+  return { name: nameOf(button), chapters: run?.chapters.map((c) => c.id), at: run && [run.chapters[run.chapter].id, run.step] };
+}
+const all = (usage: Usage | null = null) => chaptersFor(defaultProfile(), emptySnapshot, { usage }).map((c) => c.id);
+
+describe("Hilfe & Info: the tour", () => {
+  it("starts from the beginning when nothing or everything was seen", async () => {
+    for (const done of [[], all()]) {
+      expect(await firstButton(done)).toEqual({ name: "Tour starten", chapters: all(), at: [all()[0], 0] });
+      cleanup();
+    }
+  });
+
+  it("goes on where it was paused, then with the chapters not seen yet", async () => {
+    expect(await firstButton([], { chapter: "edit", step: 2 })).toEqual({ name: "Tour fortsetzen", chapters: all(), at: ["edit", 2] });
+  });
+
+  it("goes on in a chapter seen before that was started again and paused", async () => {
+    // Everything was seen: only that chapter is left.
+    expect(await firstButton(all(), { chapter: "edit", step: 1 })).toEqual({ name: "Tour fortsetzen", chapters: ["edit"], at: ["edit", 1] });
+    cleanup();
+    // Others are left as well: they follow, and the paused one is not passed over.
+    expect(await firstButton(["basics", "edit"], { chapter: "basics", step: 1 }))
+      .toEqual({ name: "Tour fortsetzen", chapters: all().filter((id) => id !== "edit"), at: ["basics", 1] });
+  });
+
+  it("goes on with the first chapter not seen yet when none is paused", async () => {
+    const left = all().filter((id) => id !== "basics" && id !== "edit");
+    expect(await firstButton(["basics", "edit"])).toEqual({ name: "Tour fortsetzen", chapters: left, at: [left[0], 0] });
+  });
+
+  it("starts from the beginning when only a chapter is left that this window does not have", async () => {
+    expect(await firstButton(all("devices"), { chapter: "edit", step: 1 }, "devices")).toEqual({ name: "Tour starten", chapters: all("devices"), at: ["devices", 0] });
+  });
+});
 
 describe("Hilfe & Info: earlier what's-new tours", () => {
   it("lists the newest tours not offered yet with version and short title, each one a button with its own name", async () => {

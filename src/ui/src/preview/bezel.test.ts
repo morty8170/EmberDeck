@@ -2,11 +2,13 @@
 // portrait and turned to landscape, that the screen stays exactly the device's viewport, and the safe area the page gets
 // so that nothing drawn covers its content.
 import { describe, expect, it } from "vitest";
+import type { DeviceScreenInfo } from "../commands";
 import { bezelGeometry, bezelLook, type BezelGeometry, type Rect } from "./bezel";
-import { deviceSizes, fromDevice, type DeviceSizeId } from "./deviceSizes";
+import { deviceSizes, fromDevice, type DeviceLook, type DeviceSize, type DeviceSizeId } from "./deviceSizes";
 
-const inside = (inner: Rect, outer: Rect) =>
-  inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height;
+/** `slack`: only the rounding of a page drawn smaller than it is laid out. */
+const inside = (inner: Rect, outer: Rect, slack = .001) => inner.x >= outer.x - slack && inner.y >= outer.y - slack
+  && inner.x + inner.width <= outer.x + outer.width + slack && inner.y + inner.height <= outer.y + outer.height + slack;
 const centreX = (r: Rect) => r.x + r.width / 2;
 const centreY = (r: Rect) => r.y + r.height / 2;
 /** The part of the screen the page may use: the screen minus the insets (screen coordinates). */
@@ -156,5 +158,112 @@ describe("device frame geometry", () => {
     expect(centreY(tablet.camera!)).toBe(tablet.height / 2);
     expect(tablet.camera!.x).toBeLessThan(tablet.screen.x);
     expect(tablet.insets).toEqual({ top: 24, right: 0, bottom: 20, left: 0 });
+  });
+});
+
+/** A connected device by what it reported: its whole screen, and the page with its free edges for each way it was held. */
+type Page = [w: number, h: number, top?: number, right?: number, bottom?: number, left?: number];
+function reported(look: DeviceLook | undefined, [w, h]: [number, number], bars: boolean, upright: Page | null, turned: Page | null): DeviceSize {
+  const side = (page: Page | null): DeviceScreenInfo["portrait"] => page && { w: page[0], h: page[1], top: page[2] ?? 0, right: page[3] ?? 0, bottom: page[4] ?? 0, left: page[5] ?? 0 };
+  const now = (upright ?? turned)!;
+  return { ...fromDevice({ w: now[0], h: now[1], screen: { w, h, bars, portrait: side(upright), landscape: side(turned) } })!, ...(look ? { look } : {}) };
+}
+/** What is drawn besides the body and its side buttons, as [upright, turned]. */
+const kinds: [name: string, size: DeviceSize, upright: string, turned: string][] = [
+  ["iPhone with a pill", reported("ios", [393, 852], false, [393, 852, 59, 0, 34, 0], [852, 393, 0, 59, 21, 59]), "pill top, bar", "pill left, bar"],
+  ["iPhone with a pill, in Safari", reported("ios", [393, 852], true, [393, 659], [852, 343, 0, 59, 21, 59]), "pill top, bar, strip top, strip bottom", "pill left, bar, strip top"],
+  ["iPhone with a pill, desktop pages in Safari", reported("ios", [393, 852], true, [980, 1643], null), "pill top, bar, strip top, strip bottom", "pill left, bar, strip top"],
+  ["iPhone with a notch", reported("ios", [390, 844], false, [390, 844, 47, 0, 34, 0], [844, 390, 0, 47, 21, 47]), "notch top, bar", "notch left, bar"],
+  ["iPhone with a round button", reported("ios", [375, 667], false, [375, 667, 20, 0, 0, 0], [667, 375]), "camera, button", "camera, button"],
+  ["iPhone with a round button, in Safari", reported("ios", [375, 667], true, [375, 553], [667, 325]), "camera, button, strip top, strip bottom", "camera, button, strip top"],
+  ["iPad", reported("ios", [820, 1180], false, [820, 1180, 24, 0, 20, 0], [1180, 820, 24, 0, 20, 0]), "camera, bar", "camera, bar"],
+  ["iPad in Safari", reported("ios", [820, 1180], true, [820, 1106, 0, 0, 20, 0], [1180, 746, 0, 0, 20, 0]), "camera, bar, strip top", "camera, bar, strip top"],
+  ["iPad with a round button", reported("ios", [810, 1080], false, [810, 1080, 20, 0, 0, 0], [1080, 810, 20, 0, 0, 0]), "camera, button", "camera, button"],
+  ["Android phone in the app", reported("android", [412, 915], false, [412, 915, 32, 0, 0, 0], [915, 412, 0, 0, 0, 32]), "hole top", "hole left"],
+  ["Android phone in the app, turned to the right", reported("android", [412, 915], false, null, [915, 412, 0, 32, 0, 0]), "hole top", "hole right"],
+  ["Android phone in the app, the camera in the rim", reported("android", [360, 640], false, [360, 640], [640, 360]), "camera", "camera"],
+  ["Android phone in a browser", reported("android", [412, 915], true, [412, 785], [883, 256]), "hole top, bar, strip top, strip bottom", "hole left, bar, strip top, strip bottom, strip left"],
+  ["Android tablet in the app", reported("android", [800, 1280], false, null, [1280, 800]), "camera", "camera"],
+  ["Android tablet in a browser", reported("android", [800, 1280], true, [800, 1176], [1280, 696]), "camera, bar, strip top, strip bottom", "camera, bar, strip top, strip bottom"],
+  ["foldable phone, open", reported("android", [701, 841], false, [701, 841, 30, 0, 0, 0], [841, 701, 0, 0, 0, 30]), "hole top, hinge", "hole left, hinge"],
+  ["not said what it is", reported(undefined, [393, 852], false, [393, 852, 59, 0, 34, 0], null), "camera", "camera"],
+  ["not said what it is, in a browser", reported(undefined, [800, 1280], true, null, [1280, 700]), "camera, strip top, strip bottom", "camera, strip top, strip bottom"],
+];
+const partsOf = (g: BezelGeometry) => [g.cutout && `${g.cutout.shape} ${g.cutout.edge}`, g.camera && "camera", g.home && "button", g.hinge.length > 0 && "hinge", g.bar && "bar",
+  ...g.strips.map((strip) => `strip ${strip.edge}`)].filter(Boolean).join(", ");
+
+describe("the frame of a connected device", () => {
+  it.each(kinds)("%s: drawn as it is, the page exactly as reported", (_name, size, upright, turned) => {
+    for (const orientation of ["portrait", "landscape"] as const) {
+      const g = bezelGeometry(size, orientation), landscape = orientation === "landscape", said = landscape ? size.screen!.landscape : size.screen!.portrait;
+      expect(partsOf(g), orientation).toBe(landscape ? turned : upright);
+      if (said) {
+        expect([g.screen.width, g.screen.height]).toEqual([said.w, said.h]);
+        expect(g.insets).toEqual({ top: said.top, right: said.right, bottom: said.bottom, left: said.left });
+      }
+      // The whole screen has the proportions of the device's, however little of it the page has.
+      const whole = { x: g.screen.x - g.around.left, y: g.screen.y - g.around.top, width: g.screen.width + g.around.left + g.around.right, height: g.screen.height + g.around.top + g.around.bottom };
+      const [long, short] = landscape ? [whole.width, whole.height] : [whole.height, whole.width];
+      expect(long / short).toBeCloseTo(size.screen!.h / size.screen!.w, 1);
+      expect(short / g.unit).toBeCloseTo(size.screen!.w, -.5);
+      const drawing = { x: 0, y: 0, width: g.width, height: g.height };
+      expect(inside(whole, g.body)).toBe(true);
+      expect(inside(g.body, drawing)).toBe(true);
+      expect(g.width > g.height).toBe(landscape);
+      for (const part of [g.camera, g.home]) if (part) { expect(inside(part, g.body)).toBe(true); expect(overlaps(part, whole)).toBe(false); }
+      for (const end of g.hinge) { expect(inside(end, g.body)).toBe(true); expect(overlaps(end, whole)).toBe(false); }
+      for (const button of g.buttons) expect(inside(button, drawing) && !inside(button, g.body)).toBe(true);
+      // On the screen, and never over what the page may use.
+      const onScreen = { x: -g.around.left, y: -g.around.top, width: whole.width, height: whole.height };
+      for (const part of [g.cutout, g.bar, ...g.strips]) if (part) { expect(inside(part, onScreen)).toBe(true); expect(overlaps(part, content(g))).toBe(false); }
+      for (const strip of g.strips) expect(overlaps(strip, { x: 0, y: 0, width: g.screen.width, height: g.screen.height })).toBe(false);
+      // The address stands in one of a browser's bars.
+      expect(g.strips.filter((strip) => strip.field)).toHaveLength(g.strips.length ? 1 : 0);
+    }
+  });
+
+  it("the notch grows out of the edge, narrower and less deep than what is kept free", () => {
+    const size = kinds.find(([name]) => name === "iPhone with a notch")![1];
+    const upright = bezelGeometry(size, "portrait").cutout!, turned = bezelGeometry(size, "landscape").cutout!;
+    expect([upright.y, centreX(upright)]).toEqual([0, 195]);
+    expect(upright.height).toBeLessThan(47);
+    expect(upright.width).toBeLessThan(200);
+    expect([turned.x, centreY(turned), turned.width, turned.height]).toEqual([0, 195, upright.height, upright.width]);
+  });
+
+  it("a round button: below the upright screen, at the right once turned, and square corners", () => {
+    const size = kinds.find(([name]) => name === "iPhone with a round button")![1];
+    const upright = bezelGeometry(size, "portrait"), turned = bezelGeometry(size, "landscape");
+    expect(centreX(upright.home!)).toBe(upright.width / 2);
+    expect(upright.home!.y).toBeGreaterThan(upright.screen.y + upright.screen.height);
+    expect(upright.camera!.y).toBeLessThan(upright.screen.y);
+    expect(centreY(turned.home!)).toBe(turned.height / 2);
+    expect(turned.home!.x).toBeGreaterThan(turned.screen.x + turned.screen.width);
+    expect(upright.screenRadius).toBeLessThan(5);
+  });
+
+  it("turns to the side the device keeps free, with its buttons", () => {
+    const g = bezelGeometry(kinds.find(([name]) => name.includes("to the right"))![1], "landscape");
+    expect(g.cutout!.x).toBeGreaterThan(g.screen.width - 32);
+    expect(centreY(g.cutout!)).toBe(g.screen.height / 2);
+    expect(new Set(g.buttons.map((b) => b.edge))).toEqual(new Set(["bottom"]));
+    for (const b of g.buttons) expect(b.y + b.height).toBeGreaterThan(g.body.y + g.body.height);
+  });
+
+  it("the hinge of a phone folded open ends in the middle of the shorter edges", () => {
+    const size = kinds.find(([name]) => name.startsWith("foldable"))![1], upright = bezelGeometry(size, "portrait"), turned = bezelGeometry(size, "landscape");
+    expect(upright.hinge.map(centreX)).toEqual([upright.width / 2, upright.width / 2]);
+    expect(turned.hinge.map(centreY)).toEqual([turned.height / 2, turned.height / 2]);
+    // Its camera sits above the right half, turned to the left in the upper one.
+    expect(centreX(upright.cutout!)).toBeCloseTo(701 * .75, 5);
+    expect(centreY(turned.cutout!)).toBeCloseTo(701 * .25, 5);
+  });
+
+  it("a page laid out for a computer: a phone as always, all of it in the page's larger px", () => {
+    const wide = bezelGeometry(kinds.find(([name]) => name.includes("desktop"))![1], "portrait"), usual = bezelGeometry(kinds[1][1], "portrait");
+    expect(wide.unit).toBeCloseTo(980 / 393, 5);
+    for (const part of ["width", "bodyRadius", "screenRadius", "band"] as const) expect(wide[part] / wide.unit, part).toBeCloseTo(usual[part], 5);
+    expect(wide.height / wide.unit).toBeCloseTo(usual.height, 0);
+    expect(wide.cutout!.width / wide.unit).toBeCloseTo(126, 5);
   });
 });

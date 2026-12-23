@@ -4,8 +4,10 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { Scheme } from "./types";
 import { localize, msg } from "./i18n";
+import { lazyModule } from "./lazyPart";
 
 export const sceneCatalog = {
+  xmas: { name: msg("Weihnachtszimmer"), description: msg("Geschmückter Baum und ein verschneites Dorf im Fenster.") },
   bearwood: { name: msg("Bärenwald"), description: msg("Hügel, Tannen, Honigsonne und ein Bär.") },
   cabin: { name: msg("Kaminabend"), description: msg("Regen am Fenster, Lichterkette und Feuerschein.") },
   grid: { name: msg("Neon-Horizont"), description: msg("Neonsonne, Skyline und laufendes Raster.") },
@@ -19,18 +21,25 @@ for (const entry of Object.values(sceneCatalog)) localize(entry, ["name", "descr
 export type SceneId = keyof typeof sceneCatalog;
 export const isScene = (id: string): id is SceneId => Object.hasOwn(sceneCatalog, id);
 
+/** The drawings of the Christmas theme (its scene, its figures beside the menu bar, its card decoration) load the first time
+ * they show. */
+export const xmasArt = lazyModule(() => import("./XmasArt"));
+/** The part a scene's drawing comes with, null for the ones that are always there. Until it is loaded, the picture before it
+ * stays (Backgrounds.tsx). */
+export const lateScene = (id: string) => id === "xmas" ? xmasArt : null;
+
 /** Motion hook, same timing rule as the motifs (see Backgrounds.tsx). */
-const m = (name: string, seconds: number, extra: Record<string, string | number> = {}) => ({
+export const m = (name: string, seconds: number, extra: Record<string, string | number> = {}) => ({
   className: `wl wl-${name}`,
   style: { "--d": `${Math.round(seconds * .6)}s`, ...extra } as CSSProperties,
 });
 
 /** Deterministic pseudo-random numbers, so a scene looks the same on every start. */
-function random(seed: number) {
+export function random(seed: number) {
   return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
-const pine = (x: number, y: number, h: number, fill: string, snow?: string, key?: string | number) => {
+export const pine = (x: number, y: number, h: number, fill: string, snow?: string, key?: string | number) => {
   const w = h * .42;
   const tiers = [0, .3, .56].map((t, i) => {
     const top = y - h + t * h, base = y - h * (.38 - i * .12) + t * h * .35, half = w * (.55 + i * .22);
@@ -52,12 +61,12 @@ const stars = (seed: number, count: number, fill: string, area = { y: 0, h: 600 
   });
 };
 
-const Sky = ({ id, top, bottom, mid }: { id: string; top: string; bottom: string; mid?: string }) => <>
+export const Sky = ({ id, top, bottom, mid }: { id: string; top: string; bottom: string; mid?: string }) => <>
   <defs><linearGradient id={id} x1="0" y1="0" x2="0" y2="1"><stop stopColor={top} />{mid && <stop offset=".55" stopColor={mid} />}<stop offset="1" stopColor={bottom} /></linearGradient></defs>
   <rect width="1600" height="1000" fill={`url(#${id})`} />
 </>;
 
-const glow = (id: string, color: string, opacity = 1) =>
+export const glow = (id: string, color: string, opacity = 1) =>
   <radialGradient id={id}><stop stopColor={color} stopOpacity={opacity} /><stop offset="1" stopColor={color} stopOpacity="0" /></radialGradient>;
 
 /* ---------------- Bärenwald ---------------- */
@@ -415,6 +424,7 @@ function Space({ k, scheme }: { k: string; scheme: Scheme }) {
 }
 
 const scenes: Record<SceneId, (p: { k: string; scheme: Scheme }) => ReactNode> = {
+  xmas: (p) => { const Late = xmasArt.now()?.XmasScene; return Late && <Late {...p} />; },
   bearwood: Bearwood, cabin: Cabin, grid: Grid, catnap: Catnap, winter: Winter, sakura: Sakura, ocean: Ocean, space: Space,
 };
 export function SceneArt({ id, k, scheme }: { id: SceneId; k: string; scheme: Scheme }) {

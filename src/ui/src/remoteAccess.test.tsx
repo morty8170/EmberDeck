@@ -94,7 +94,7 @@ describe("Einstellungen → Handy & Tablet → Unterwegs (über Tailscale)", () 
     expect(road().querySelector("h3")!.textContent).toBe("Unterwegs (über Tailscale)");
     expect(document.querySelector('[data-tour="settings-tab-access"]')).toBeNull();
     const entries = settingIndex.filter((e) => /Tailscale|unterwegs/.test(e.label) || /Tailscale/.test(e.words ?? ""));
-    expect(entries.map((e) => e.label)).toEqual(["Auch unterwegs erreichbar", "So richtest du Tailscale ein", "Tailscale-Name des PCs"]);
+    expect(entries.map((e) => e.label)).toEqual(["Unterwegs (über Tailscale)", "Auch unterwegs erreichbar", "So richtest du Tailscale ein", "Tailscale-Name des PCs"]);
     for (const entry of entries) {
       expect(entry.tab).toBe("remote");
       expect(entry.words).toMatch(/Fernzugriff/);
@@ -202,15 +202,20 @@ describe("the pairing dialog", () => {
     });
   }
   const address = () => document.querySelector(".device-pair-address")!.textContent;
+  const iphone = () => click(getByRole("button", /^iPhone/, getByRole("group", "Welches Gerät möchtest du nutzen?")));
 
   it("pairs at home as before, with no address choice while the way on the road runs", async () => {
     pairingHost(status({ vpn: vpnOf({ enabled: true, listening: true, firewall: "ok", reason: null }) }), {});
     await render(<PairDialog onClose={() => undefined} onSetUp={() => undefined} />);
     await settle();
-    expect(document.querySelector('[role="radiogroup"]')).toBeNull();
+    // Only the kind of device is asked for, never an address.
+    await iphone();
+    expect(document.querySelector('[role="radiogroup"], select')).toBeNull();
     expect(address()).toBe("http://192.0.2.20:47823");
-    expect(document.body.textContent).toContain("Ein Handy oder Tablet im selben WLAN verbinden.");
-    expect(document.body.textContent).not.toContain("VPN");
+    expect(document.body.textContent).toContain("PC und iPhone brauchen dasselbe WLAN.");
+    expect(document.body.textContent).toContain("Unverschlüsselt im WLAN – nur im eigenen Heimnetz nutzen");
+    expect(document.body.textContent).not.toMatch(/VPN|Tailscale/);
+    await click(getByRole("button", "Weiter")); await click(getByRole("button", "Weiter"));
     expect(document.body.textContent).toContain("ABCD-EFGH-JKMN-PQRS");
   });
 
@@ -219,9 +224,13 @@ describe("the pairing dialog", () => {
       { url: "http://100.101.102.103:47823/#pair=TESTSECRET" });
     await render(<PairDialog onClose={() => undefined} onSetUp={() => undefined} />);
     await settle();
+    await iphone();
     expect(calls("remote.pair.start")).toHaveLength(1);
-    expect(document.querySelector('[role="radiogroup"]')).toBeNull();
     expect(address()).toBe("http://100.101.102.103:47823");
+    // The device reaches the PC over the VPN then: being on the same Wi-Fi is not what it needs, and nothing goes
+    // unencrypted through one.
+    expect(document.body.textContent).not.toContain("WLAN");
+    expect(document.body.textContent).toContain("Dein iPhone muss dafür mit Tailscale verbunden sein.");
   });
 });
 

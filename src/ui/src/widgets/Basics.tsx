@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { BookOpen, Minus, Plus, Radio, type LucideIcon } from "lucide-react";
 import { t } from "../i18n";
+import { percent } from "../numberFormat";
 import { hostRole } from "../transport";
 
 export function Empty({
@@ -108,7 +109,7 @@ export function Slider({
       onBlur={commit}
     />
     {stepButtons&&<button className="slider-step" disabled={disabled||draft>=1} aria-label={t("{label} erhöhen", { label: label })} onClick={()=>step(.01)}><Plus size={24}/></button>}
-    {volume && <output aria-hidden="true">{Math.round(draft*100)}%</output>}
+    {volume && <output aria-hidden="true">{percent(draft*100, 0)}</output>}
     </div>
   );
 }

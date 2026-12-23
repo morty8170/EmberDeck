@@ -56,8 +56,8 @@ export function updateStatusText(u?: UpdateState): string {
   }
 }
 
-/** Choice of the update mode (settings and setup). */
-export function UpdateModeChoice({ columns = 2 }: { columns?: number }) {
+/** Choice of the update mode (settings and setup). `detail`: the setup's own, shorter sentence about it. */
+export function UpdateModeChoice({ columns = 2, detail }: { columns?: number; detail?: (mode: UpdateMode) => string }) {
   const { update } = useDeckActions();
   const profile = useProfile();
   const { app } = useDeckStatus();
@@ -65,7 +65,7 @@ export function UpdateModeChoice({ columns = 2 }: { columns?: number }) {
   return <>
     <ChoiceChips label={t("Updates")} value={mode} columns={columns} options={updateModes.map((m) => [m, updateModeNames[m]] as const)}
       onChange={(m) => update((p) => { p.settings.updateMode = m; delete p.settings.updateCheck; })} />
-    <p className="muted">{updateModeDetail(mode, app?.perUser ?? true)}</p>
+    <p className="muted">{detail ? detail(mode) : updateModeDetail(mode, app?.perUser ?? true)}</p>
   </>;
 }
 

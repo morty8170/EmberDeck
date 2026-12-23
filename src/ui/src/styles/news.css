@@ -12,13 +12,14 @@
 .hint-card.news-spotlight {
   inset: 24px;
   margin: auto;
-  width: min(820px, calc(100vw - 48px));
+  /* As wide as its text is large: the points take the same few lines at every text size, and none has to be scrolled to. */
+  width: min(calc(820px * var(--font-scale)), calc(100vw - 48px));
   height: fit-content;
   max-height: calc(100dvh - 48px);
   padding: 26px 30px 22px;
   gap: 20px;
   border-radius: 26px;
-  background: #1d1a20f7;
+  background: #1d1a20;
   border-color: color-mix(in srgb, var(--accent) 28%, #ffffff1f);
   box-shadow: 0 30px 90px #000b, inset 0 1px 0 #ffffff0d;
   animation: news-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -42,21 +43,34 @@
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  font-size: calc(16px * var(--font-scale));
+  font-size: max(12px, calc(16px * var(--font-scale)));
   line-height: 1.5;
   color: #ece7ea;
 }
 .news-items li > svg { flex: none; margin-top: 3px; color: var(--accent); }
-.hint-card.news-spotlight .news-tour { font-size: calc(14px * var(--font-scale)); }
-.news-spotlight .hint-card-actions > button { min-height: 52px; padding: 0 22px; font-size: calc(15px * var(--font-scale)); }
+.hint-card.news-spotlight .news-tour { font-size: max(12px, calc(14px * var(--font-scale))); }
+.news-spotlight .hint-card-actions > button { min-height: 52px; padding: 0 22px; font-size: max(12px, calc(15px * var(--font-scale))); }
+/* The buttons share the widest one's width where the card has room; on a narrow window they wrap as in every hint card. */
+@media (min-width: 560px) {
+  .news-spotlight .hint-card-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); width: max-content; max-width: 100%; margin-left: auto; }
+}
 .news-spotlight .hint-timer { left: 26px; right: 26px; }
+/* The question about the design before what's new (Classic or Glass): the deck behind the card stays readable, so a tap on
+   a design is seen there too; the samples take the height they get, the text and the buttons stay in view. */
+.hint-backdrop:has(+ .news-spotlight.asking) { background: #07060a4d; }
+.news-spotlight.asking { width: min(680px, calc(100vw - 48px)); }
+.hint-card.news-spotlight .news-lead { font-size: max(12px, calc(16px * var(--font-scale))); line-height: 1.5; color: #ece7ea; }
+.news-spotlight .design-choice { margin: 0; }
+.news-spotlight .design-choice h3 { margin: 0 0 10px; font-size: max(13px, calc(17px * var(--font-scale))); }
+.news-spotlight .design-sample { height: clamp(72px, 15vh, 128px); }
+.news-spotlight h2:focus { outline: none; }
 /* Short panels: smaller heading and points, so the points and the buttons stay in view. */
 @media (max-height: 560px) {
   .hint-card.news-spotlight { inset: 12px; max-height: calc(100dvh - 24px); padding: 16px 22px 14px; gap: 12px; }
   .news-spotlight .hint-card-body { gap: 10px; }
   .news-icon { width: 40px; height: 40px; border-radius: 12px; }
   .hint-card.news-spotlight h2 { font-size: calc(20px * var(--font-scale)); }
-  .hint-card.news-spotlight .news-items li { font-size: calc(14px * var(--font-scale)); line-height: 1.4; }
+  .hint-card.news-spotlight .news-items li { font-size: max(12px, calc(14px * var(--font-scale))); line-height: 1.4; }
   .hint-card.news-spotlight ul.news-items { gap: 6px; }
   .news-spotlight .hint-card-actions > button { min-height: 48px; }
 }

@@ -3,6 +3,7 @@
 // Discord offers no official way for EmberDeck to send messages, and EmberDeck does not use unofficial ones.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AtSign, ExternalLink, Hash, LoaderCircle, MessageSquareText, Star } from "lucide-react";
+import "./discordText.css";
 import { subscribe } from "./bridge";
 import { useDeckActions, useProfile, useSnapshotOf } from "./DeckContext";
 import { GuildBadge } from "./widgets";
@@ -96,7 +97,7 @@ export function DiscordTextCard() {
         <button className="text-button" onClick={() => openSettingsTab("integrations")}>{t("Mehr dazu")}</button>
       </span>
     </div>
-    <p className="muted">{t("Nachrichten deiner Server hier mitlesen und bei Erwähnungen benachrichtigt werden. Schreiben geht nur in Discord selbst.")}</p>
+    <p className="muted">{t("Hier mitlesen und Erwähnungen sehen. Schreiben nur in Discord.")}</p>
   </div>;
   if (discord.text?.refused) return <div className="discord-text refused">
     <span className="stat-label"><MessageSquareText size={18} />{t("Textkanäle")}</span>

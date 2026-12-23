@@ -13,6 +13,7 @@ import { clearRefused, markRefused, WidgetFrame, WidgetGateContext } from "../wi
 import { cleanup, click, getByRole, queryByRole, render } from "../test/dom";
 import { emptySnapshot } from "../snapshotStore";
 import { setLanguage } from "../i18n";
+import { setTransport, webviewTransport } from "../transport";
 import { pcOnlyReason } from "./grants";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { remoteKinds, rightFor } from "./remoteSupport";
@@ -49,13 +50,13 @@ describe("widgets on a device", () => {
     cleanup();
     // Built widgets are live with "Programme und Shortcuts starten" (lane L8b): without it the way to it, not "only on the PC".
     await onPhone(widget("custom", {}), null);
-    expect(placeholder()?.textContent).toBe("Eigenes WidgetFür dieses Gerät nicht freigegebenAm PC unter Geräte & Layouts → dieses Gerät → Rechte → Programme und Shortcuts starten freigeben.");
+    expect(placeholder()?.textContent).toBe("Eigenes WidgetFür dieses Gerät nicht freigegebenAm PC unter Handy & Tablet → dieses Gerät → Einstellungen → Rechte → Programme und Shortcuts starten freigeben.");
     cleanup();
-    // The finding on the iPhone: "Mitteilungen" said neither why nor whether it could be changed. Since the Android app
+    // The finding on the iPhone: "Meldungen" said neither why nor whether it could be changed. Since the Android app
     // plan (lane L8c) they are live with their data area, and without it the way names that area.
     await onPhone(widget("notifications"), ["system"], { name: "Testgerät" });
     expect(placeholder()?.dataset.kind).toBe("not-shared");
-    expect(way()).toBe("Am PC unter Geräte & Layouts → „Testgerät“ → Datenbereiche → Mitteilungen freigeben.");
+    expect(way()).toBe("Am PC unter Handy & Tablet → „Testgerät“ → Einstellungen → Rechte → Meldungen freigeben.");
   });
 
   it("no widget kind stays on the PC: each one a right does not make live names the way to it (E10)", () => {
@@ -73,35 +74,35 @@ describe("widgets on a device", () => {
   it("scope off shows not-shared placeholder with the way to the switch on the PC (R43)", async () => {
     await onPhone(widget("weather"), ["system", "media"], { name: "Testgerät" });
     expect(placeholder()?.querySelector("span")?.textContent).toBe("Für dieses Gerät nicht freigegeben");
-    expect(way()).toBe("Am PC unter Geräte & Layouts → „Testgerät“ → Datenbereiche → Wetter freigeben.");
-    expect(placeholder()?.getAttribute("aria-label")).toBe("Wetter – Für dieses Gerät nicht freigegeben. Am PC unter Geräte & Layouts → „Testgerät“ → Datenbereiche → Wetter freigeben.");
+    expect(way()).toBe("Am PC unter Handy & Tablet → „Testgerät“ → Einstellungen → Rechte → Wetter freigeben.");
+    expect(placeholder()?.getAttribute("aria-label")).toBe("Wetter – Für dieses Gerät nicht freigegeben. Am PC unter Handy & Tablet → „Testgerät“ → Einstellungen → Rechte → Wetter freigeben.");
     expect(placeholder()?.dataset.kind).toBe("not-shared");
     cleanup();
     await onPhone(widget("notes", { notes: [] }), ["system", "media", "weather"]);
     expect(placeholder()?.dataset.kind).toBe("not-shared");
     // Name not known yet: "dieses Gerät".
-    expect(way()).toBe("Am PC unter Geräte & Layouts → dieses Gerät → Datenbereiche → Notizen freigeben.");
+    expect(way()).toBe("Am PC unter Handy & Tablet → dieses Gerät → Einstellungen → Rechte → Notizen freigeben.");
     cleanup();
     // The finding on the iPhone: Discord said "nicht freigegeben" but not where.
     await onPhone(widget("discord"), ["system", "media"], { name: "Testgerät", tier: "control" });
-    expect(way()).toBe("Am PC unter Geräte & Layouts → „Testgerät“ → Datenbereiche → Discord-Sprachkanal freigeben.");
+    expect(way()).toBe("Am PC unter Handy & Tablet → „Testgerät“ → Einstellungen → Rechte → Discord-Sprachkanal freigeben.");
     cleanup();
     // Both areas of the calendar, when both are off.
     await onPhone(widget("calendar"), ["system"], { name: "Testgerät" });
-    expect(way()).toBe("Am PC unter Geräte & Layouts → „Testgerät“ → Datenbereiche → Smart Home, Kalender freigeben.");
+    expect(way()).toBe("Am PC unter Handy & Tablet → „Testgerät“ → Einstellungen → Rechte → Smart Home, Kalender freigeben.");
   });
 
   it("names the right that shows the PC actions and the shortcut tiles", async () => {
     await onPhone(widget("power"), ["system"], { name: "Testgerät", tier: "control", pcActions: false });
     expect(placeholder()?.dataset.kind).toBe("not-shared");
-    expect(way()).toBe("Am PC unter Geräte & Layouts → „Testgerät“ → Rechte → PC-Aktionen freigeben.");
+    expect(way()).toBe("Am PC unter Handy & Tablet → „Testgerät“ → Einstellungen → Rechte → PC-Aktionen freigeben.");
     cleanup();
     // "Nur ansehen": the grant alone is not enough, the way names both.
     await onPhone(widget("power"), ["system"], { name: "Testgerät", tier: "view", pcActions: true });
-    expect(way()).toBe("Am PC unter Geräte & Layouts → „Testgerät“ → Rechte → Bedienen, PC-Aktionen freigeben.");
+    expect(way()).toBe("Am PC unter Handy & Tablet → „Testgerät“ → Einstellungen → Rechte → Bedienen, PC-Aktionen freigeben.");
     cleanup();
     await onPhone(widget("shortcuts"), ["system"], { name: "Testgerät", tier: "control" });
-    expect(way()).toBe("Am PC unter Geräte & Layouts → „Testgerät“ → Rechte → Programme und Shortcuts starten freigeben.");
+    expect(way()).toBe("Am PC unter Handy & Tablet → „Testgerät“ → Einstellungen → Rechte → Programme und Shortcuts starten freigeben.");
     expect(document.querySelectorAll(".shortcut-button")).toHaveLength(0);
   });
 
@@ -110,7 +111,7 @@ describe("widgets on a device", () => {
     try {
       await onPhone(widget("discord"), ["system"], { name: "Testgerät" });
       expect(placeholder()?.querySelector("span")?.textContent).toBe("Not shared with this device");
-      expect(way()).toBe("Enable it on the PC under Devices & layouts → “Testgerät” → Data areas → Discord voice channel.");
+      expect(way()).toBe("Enable it on the PC under Phone & tablet → “Testgerät” → Settings → Rights → Discord voice channel.");
     } finally { setLanguage("de"); }
   });
 
@@ -118,14 +119,28 @@ describe("widgets on a device", () => {
     // The user's finding: the reason ended mid-sentence on the card. Since the rights model (lane L8a) "PC-Steuerung"
     // waits for its right, so the whole sentence is the way to it.
     await onPhone(widget("controls"), ["system"]);
-    const whole = "PC-Steuerung – Für dieses Gerät nicht freigegeben. Am PC unter Geräte & Layouts → dieses Gerät → Rechte → Bedienen, PC-Steuerung freigeben.";
+    const whole = "PC-Steuerung – Für dieses Gerät nicht freigegeben. Am PC unter Handy & Tablet → dieses Gerät → Einstellungen → Rechte → Bedienen, PC-Steuerung freigeben.";
     expect(placeholder()?.tagName).toBe("BUTTON");
     expect(placeholder()?.getAttribute("aria-label")).toBe(whole);
     expect(placeholder()?.title).toBe(whole);
     cleanup();
     await onPhone(widget("weather"), ["system"], { name: "Testgerät" });
-    expect(placeholder()?.getAttribute("aria-label")).toBe("Wetter – Für dieses Gerät nicht freigegeben. Am PC unter Geräte & Layouts → „Testgerät“ → Datenbereiche → Wetter freigeben.");
+    expect(placeholder()?.getAttribute("aria-label")).toBe("Wetter – Für dieses Gerät nicht freigegeben. Am PC unter Handy & Tablet → „Testgerät“ → Einstellungen → Rechte → Wetter freigeben.");
   });
+
+  for (const kind of ["notes", "checklist"] as const) {
+    it.each(["de", "en"] as const)(`directs an empty ${kind} to the PC in %s without offering an unusable editor`, async (lang) => {
+      setLanguage(lang);
+      setTransport(webviewTransport(), "remote");
+      try {
+        await onPhone(widget(kind), ["notes"]);
+        const says = [...document.querySelectorAll(".device-empty :is(strong, p, span)")].map((el) => el.textContent);
+        expect(says).toEqual(lang === "de" ? [kind === "notes" ? "Noch keine Notizen" : "Noch keine Aufgaben", "Am PC einrichten."]
+          : [kind === "notes" ? "No notes yet" : "No tasks yet", "Set up on the PC."]);
+        expect(document.querySelector("button")).toBeNull();
+      } finally { setLanguage("de"); setTransport(webviewTransport(), "panel"); }
+    });
+  }
 
   it("shows notes read-only once the device may see them", async () => {
     await onPhone(widget("notes", { notes: [{ id: "n1", text: "Einkaufen", color: "yellow" }] as never }), ["notes"]);
@@ -180,10 +195,10 @@ describe("widgets on a device", () => {
 
   it("placeholderNamesItsWidgetOnce", async () => {
     // The placeholder names its widget itself; the card's title row would say "Medien" a second time (CEMU F1), so it
-    // gives way outside the editor, as on a card without a title (the shortcut tiles: themes.css .no-title).
+    // gives way, as on a card without a title (the shortcut tiles: themes.css .no-title).
     const rules = cssRules(readFileSync(join(__dirname, "grants.css"), "utf8"));
     const rule = (part: string, prop: string, value: string) => rules.find((r) => r.selector.includes(":has(.remote-placeholder)")
-      && r.selector.includes(".grid-stack:not(.editing)") && r.selector.includes(part) && r.declarations.some((d) => d.prop === prop && d.value === value));
+      && r.selector.includes(part) && r.declarations.some((d) => d.prop === prop && d.value === value));
     expect(rule(".widget-drag-handle", "display", "none")).toBeTruthy();
     // Only on a device, never on the panel.
     for (const r of rules.filter((r) => r.selector.includes(":has(.remote-placeholder)"))) expect(r.selector).toContain('.app[data-role="device"]');
@@ -195,6 +210,6 @@ describe("widgets on a device", () => {
     const card = document.querySelector<HTMLElement>(".remote-agent")!;
     expect(card.textContent).toContain("Codex");
     expect(card.textContent).toContain("Bereit");
-    expect([...card.querySelectorAll("dd")].map((d) => d.textContent)).toEqual(["3", "2", "1"]);
+    expect([...card.querySelectorAll(".agent-counts strong")].map((d) => d.textContent)).toEqual(["3", "2", "1"]);
   });
 });

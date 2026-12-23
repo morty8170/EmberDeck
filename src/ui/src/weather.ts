@@ -15,6 +15,44 @@ export function weatherStaleNote(updatedAt: string | undefined, failed: boolean)
   return t("Stand {time} · Aktualisierung fehlgeschlagen", { time: at.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) });
 }
 
+/** The same for a card of a phone or tablet, the most complete wording first; the shortest says at least how old it is.
+ * The time as the clock setting writes it (`hour12`: "2:05 PM"). */
+export function weatherStaleNotes(updatedAt: string | undefined, failed: boolean, hour12 = false): string[] {
+  if (!failed) return [];
+  const at = updatedAt ? new Date(updatedAt) : null;
+  if (!at || Number.isNaN(at.getTime())) return [t("Aktualisierung fehlgeschlagen")];
+  const time = hour12 ? at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12 }) : at.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  return [t("Stand {time} · Aktualisierung fehlgeschlagen", { time }), t("Stand {time} · nicht aktualisiert", { time }), t("Stand {time}", { time }), time];
+}
+
+/** A temperature as a card of a phone or tablet writes it: whole degrees with a real minus sign. */
+export function degrees(value: number): string {
+  const whole = Math.round(value);
+  return `${whole < 0 ? "−" : ""}${Math.abs(whole)}°`;
+}
+/** An hour of the forecast ("2026-12-12T15:00") as the clock setting writes hours: "15:00", or "3 PM". */
+export function forecastHour(time: string, hour12: boolean): string {
+  if (!hour12) return time.slice(11, 16);
+  const hour = Number(time.slice(11, 13));
+  return `${hour % 12 || 12} ${hour < 12 ? "AM" : "PM"}`;
+}
+
+export interface AheadHour { time: string; temp: number; code: number; day: boolean }
+export interface AheadDay { date: string; low: number; high: number; code: number }
+/** What is still to come at the place's time `at`: the next 24 hours, each with day or night by the sun of its date (for
+ * its symbol), and the days from today on (kept weather may start yesterday). What has no temperature is left out. */
+export function weatherAhead({ hourly, daily }: Weather["data"], at: string): { hours: AheadHour[]; days: AheadDay[] } {
+  const start = forecastStart(hourly.time, at), today = Math.max(0, daily.time.indexOf(at.slice(0, 10)));
+  const byDay = (time: string) => {
+    const i = daily.time.indexOf(time.slice(0, 10)), rise = daily.sunrise?.[i], set = daily.sunset?.[i];
+    return rise && set ? time >= rise && time < set : time.slice(11) >= "06:00" && time.slice(11) < "21:00";
+  };
+  return {
+    hours: hourly.time.slice(start, start + 24).map((time, i) => ({ time, temp: hourly.temperature_2m[start + i], code: hourly.weather_code?.[start + i] ?? 0, day: byDay(time) })).filter((h) => Number.isFinite(h.temp)),
+    days: daily.time.slice(today).map((date, i) => ({ date, low: daily.temperature_2m_min[today + i], high: daily.temperature_2m_max[today + i], code: daily.weather_code?.[today + i] ?? 0 })).filter((d) => Number.isFinite(d.low) && Number.isFinite(d.high)),
+  };
+}
+
 /** What a WMO weather code (Open-Meteo `weather_code`) means: a German text (marked with msg, translated where it is
  * shown) and a symbol for day or night (`is_day`). Codes 1–3 are told apart (until 0.26 all three read "Bewölkt"),
  * drizzle and freezing rain are not called plain rain, and the symbol follows the weather instead of always showing

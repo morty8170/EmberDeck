@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { defaultProfile, loadRepairedProfile, newWidget, repairProfile, validateProfile } from "./profile";
 import { autosaveAllowed } from "./loadState";
 import { keepDeviceSettings, shareableProfile } from "./profileShare";
+import { currentValues } from "./themes";
 import { modes, type Profile } from "./types";
 import { setAppRepository } from "./appRepository";
 import type { CustomWidget } from "./custom";
@@ -121,6 +122,16 @@ describe("export for sharing", () => {
     expect(() => validateProfile(copy(shared))).not.toThrow();
     expect(p.settings.weather.name).toBe("Zuhause"); // the profile itself is unchanged
     for (const mode of modes) expect(shared.layouts[mode].length).toBe(p.layouts[mode].length);
+  });
+  it("leaves out an own background picture, also the one kept in an own theme", () => {
+    const p = defaultProfile(), own = (name: string) => ({ type: "image" as const, url: `https://media.emberdeck.local/${name}`, name });
+    p.settings.backgroundMedia = own("probe-one.jpg");
+    p.settings.themes = [{ id: "t1", name: "Meins", values: { ...currentValues(p.settings), backgroundMedia: own("probe-two.jpg") } }];
+    const shared = shareableProfile(p);
+    expect(JSON.stringify(shared)).not.toContain("probe-");
+    expect(shared.settings.themes!.map((theme) => theme.name)).toEqual(["Meins"]);
+    expect(validateProfile(copy(shared)).settings.themes).toHaveLength(1);
+    expect(p.settings.themes[0].values.backgroundMedia).toEqual(own("probe-two.jpg")); // the profile itself is unchanged
   });
   it("also cleans built widgets, their templates and long-press actions like the widget export", () => {
     const p = defaultProfile();

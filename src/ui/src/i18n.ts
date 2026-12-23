@@ -70,23 +70,28 @@ function fromPattern(text: string): string | undefined {
   return undefined;
 }
 
-/** English "Wi-Fi" never breaks at its hyphen ("Wi-" at a line end, "Fi" on the next): a non-breaking hyphen (U+2011).
- * The search folds it like any punctuation (search.ts). */
-const keepWords = (text: string) => text.includes("Wi-Fi") ? text.replace(/Wi-Fi/g, "Wi‑Fi") : text;
+/** "Wi-Fi" and "USB-Debugging" never break at their hyphen ("Wi-" at a line end, "Fi" on the next): a non-breaking hyphen
+ * (U+2011). The search folds it like any punctuation (search.ts). */
+const keepWords = (text: string) => text.replace(/\b(Wi|USB)-(Fi|Debugging)\b/g, "$1\u2011$2");
+
+/** The percent sign behind a number, as the interface language writes it: German "62 %" with a narrow space that never
+ * breaks, English "62%". Decided here alone: t() writes it in sentences, percent() (numberFormat.ts) for a value of its own. */
+export const percentSign = (): string => (current === "de" ? "\u202f%" : "%");
+const keepPercent = (text: string) => text.includes("%") ? text.replace(/(\d)[ \u00a0\u202f]?%(?![\w%])/g, `$1${percentSign()}`) : text;
 
 /** Translates a German interface text; {name} placeholders are filled from vars in both languages. */
 export function t(text: string, vars?: Vars): string {
-  if (current === "de" || !text) return fill(text, vars);
-  return keepWords(fill(en[text] ?? enHost[text] ?? fromPattern(text) ?? text, vars));
+  if (!text) return text;
+  if (current === "de") return keepWords(keepPercent(fill(text, vars)));
+  return keepWords(keepPercent(fill(en[text] ?? enHost[text] ?? fromPattern(text) ?? text, vars)));
 }
 
 /** One German word with two meanings needs another English text in one place: `tIn("device", "Bedienung")` looks up
  * "Bedienung@device" in the English catalogs first (the device setting: "Controls"), else translates like t() (the
  * widget settings' section keeps "Interaction"). German shows the text as it is. src/i18n.test.ts checks these keys. */
 export function tIn(context: string, text: string, vars?: Vars): string {
-  if (current === "de" || !text) return fill(text, vars);
-  const own = en[`${text}@${context}`];
-  return own === undefined ? t(text, vars) : keepWords(fill(own, vars));
+  const own = current === "de" || !text ? undefined : en[`${text}@${context}`];
+  return own === undefined ? t(text, vars) : keepWords(keepPercent(fill(own, vars)));
 }
 
 /** Marks a German text stored in data; it is translated with t() where it is shown. */

@@ -1,5 +1,5 @@
-// English for the phone and tablet display (device layouts, the remote interface, the device centre and its live
-// preview). Part of the catalog in en.ts; the same rules apply (src/i18n.test.ts).
+// English for phones and tablets: device layouts, the page they show, and what the start and the settings search say about
+// "Handy & Tablet". Part of the catalog in en.ts; the same rules apply (src/i18n.test.ts).
 export const enRemote: Record<string, string> = {
   // ---- Device layouts in the profile ----
   "Geräte-Layout {v}": "Device layout {v}",
@@ -7,55 +7,49 @@ export const enRemote: Record<string, string> = {
   "Höchstens 8 Geräte-Layouts sind möglich.": "At most 8 device layouts are possible.",
   "Ungültiges Geräte-Layout.": "Invalid device layout.",
   "Ungültige Einstellung eines Geräte-Layouts.": "Invalid setting of a device layout.",
-  "Ein eigenes Geräte-Layout benötigt 1 bis 12 Seiten.": "An own device layout needs 1 to 12 pages.",
+  "Ein eigenes Geräte-Layout benötigt 1 bis 12 Seiten.": "A custom device layout needs 1 to 12 pages.",
   "Auch die Geräte-Layouts zurücksetzen?": "Reset the device layouts too?",
   "Die Layouts für Handy und Tablet werden entfernt; die Geräte zeigen danach wieder das Start-Dashboard.": "The layouts for phone and tablet are removed; the devices show the Home dashboard again afterwards.",
   "Die Layouts für Handy und Tablet bleiben erhalten.": "The layouts for phone and tablet are kept.",
   // ---- Connection to the PC ----
   "Verbindung zum PC getrennt.": "The connection to the PC was lost.",
-  // ---- Layout on the phone: turning the device, Discord outside a call (remote/RotateHint.tsx, remote/DiscordIdle.tsx) ----
+  // ---- Layout on the phone: turning the device, Discord without buttons (remote/RotateHint.tsx, remote/DiscordCard.tsx) ----
   "Ins Querformat drehen": "Rotate to landscape",
   "Ins Hochformat drehen": "Rotate to portrait",
   "dieses Handy": "this phone",
   "dieses Tablet": "this tablet",
-  "Dieses Layout ist fürs Querformat eingerichtet. Ändern lässt sich das am PC unter Geräte & Layouts → {device} → Ausrichtung.": "This layout is set up for landscape. You can change this on the PC under Devices & layouts → {device} → Orientation.",
-  "Dieses Layout ist fürs Hochformat eingerichtet. Ändern lässt sich das am PC unter Geräte & Layouts → {device} → Ausrichtung.": "This layout is set up for portrait. You can change this on the PC under Devices & layouts → {device} → Orientation.",
+  // The names of the choice (“Immer quer”, “Immer hoch”) and of its group are those of the device's settings (en-devices35.ts).
+  "Dieses Gerät steht auf „Immer quer“. Ändern lässt sich das am PC unter Handy & Tablet → {device} → Einstellungen → Aussehen.": "This device is set to “Landscape”. You can change this on the PC under Phone & tablet → {device} → Settings → Look.",
+  "Dieses Gerät steht auf „Immer hoch“. Ändern lässt sich das am PC unter Handy & Tablet → {device} → Einstellungen → Aussehen.": "This device is set to “Portrait”. You can change this on the PC under Phone & tablet → {device} → Settings → Look.",
   "Dreht sich nichts? Im Kontrollzentrum die Hochformatsperre ausschalten.": "Nothing turns? Turn off Portrait Orientation Lock in Control Center.",
   "Dreht sich nichts? Im Kontrollzentrum die Ausrichtungssperre ausschalten.": "Nothing turns? Turn off Rotation Lock in Control Center.",
   "Dreht sich nichts? In den Schnelleinstellungen „Automatisch drehen“ einschalten.": "Nothing turns? Turn on Auto-rotate in Quick Settings.",
   "Dreht sich nichts? Die Drehsperre des Geräts ausschalten.": "Nothing turns? Turn off the device's rotation lock.",
-  "Mit Discord verbunden": "Connected to Discord",
-  "Discord ist am PC nicht verbunden.": "Discord is not connected on the PC.",
   "Tritt am PC in Discord einem Sprachkanal bei – dann siehst du hier, wer im Gespräch ist.": "Join a voice channel in Discord on the PC – then you see here who is in the call.",
   "Die Verbindung richtest du am PC ein.": "You set up the connection on the PC.",
-  "Discord am PC": "Discord on the PC",
   "Mikro: stumm": "Mic: muted",
   "Mikro: an": "Mic: on",
   "Ton: aus": "Sound: off",
   "Ton: an": "Sound: on",
   "WLAN": "Wi-Fi",
-  "Weitere Audiogeräte ({n})": "More audio devices ({n})",
-  "Wieder die ersten Audiogeräte": "The first audio devices again",
+  "+{n} weitere Audiogeräte": "+{n} more audio devices",
+  "Zum Anfang der Audiogeräte": "Back to the start of the audio devices",
   "Zum Anfang": "Back to the start",
-  // ---- Live preview (preview/) ----
-  // Same text as the host's refusal for a data area that is off (RemoteRefused); keep the English in step.
+  // The host's refusal for a data area that is off (RemoteRefused) says the same; keep the English in step.
   "Für dieses Gerät nicht freigegeben.": "Not shared with this device.",
   // ---- Settings: "Anzeige & Geräte" and "Handy & Tablet" (dialogs/RemoteSettings.tsx) ----
   "Anzeige & Geräte": "Display & devices",
   "Panel, Handy & Tablet, Helligkeit": "Panel, phone & tablet, brightness",
   "Handy & Tablet": "Phone & tablet",
-  "Koppeln, Geräte, Status, Firewall": "Pairing, devices, status, firewall",
+  "Geräte, Koppeln, Rechte, USB": "Devices, pairing, rights, USB",
   "EmberDeck zeigen auf": "Show EmberDeck on",
   "Beides": "Both",
   "Nur für das aktuelle Windows-Konto. Ohne Panel startet EmberDeck trotzdem, damit sich Handy und Tablet verbinden können.": "Only for the current Windows account. Without a panel EmberDeck starts anyway, so phones and tablets can connect.",
-  // The status line and why the server does not listen (RemoteStatus.reason).
-  // Why pairing is not possible yet (next to the disabled button).
-  // Hints with what helps.
   // Pairing and the paired devices.
-  "Gerät koppeln": "Pair device",
-  "Geräte & Layouts öffnen": "Open devices & layouts",
+  "Gerät koppeln": "Pair a device",
   "Gekoppelte Geräte": "Paired devices",
   "Nur ansehen": "View only",
+  "Fehlt": "Missing",
   "Bedienen": "Control",
   // Firewall rule, start behaviour, port and network adapter.
   "Firewall-Freigabe": "Firewall rule",
@@ -64,26 +58,15 @@ export const enRemote: Record<string, string> = {
   // ---- First-run setup: usage, network check, pairing, device layout, keeping awake (onboarding/) ----
   "So sieht es aus": "This is how it looks",
   "Zusätzlich: Gerät auf EmberDeck festhalten": "In addition: hold the device on EmberDeck",
-  // ---- The tour after the setup, by usage (onboarding/tourChapters.ts, shell/HintCards.tsx) ----
-  "In einer Minute zeigt EmberDeck dir die Gerätezentrale: Gerät koppeln, Vorschau, Anpassen, Rechte und die Einstellungen für Handy & Tablet. Abbrechen geht jederzeit.": "In one minute EmberDeck shows you the device centre: pairing a device, the preview, customising, rights and the settings for phone & tablet. You can stop at any time.",
-  "In zwei Minuten zeigt EmberDeck dir Menüleiste, Seiten und das Bearbeiten von Widgets, danach die Gerätezentrale für Handy & Tablet. Abbrechen geht jederzeit.": "In two minutes EmberDeck shows you the menu bar, pages and editing widgets, then the device centre for phone & tablet. You can stop at any time.",
-  "Gerät koppeln, Vorschau, Anpassen, Rechte und Einstellungen.": "Pairing a device, preview, customising, rights and settings.",
-  "Mit „Gerät koppeln“ verbindest du ein Handy oder Tablet im selben WLAN: Es scannt den QR-Code mit der Kamera. Gekoppelte Geräte stehen in dieser Leiste, der Punkt zeigt, ob sie verbunden sind.": "With “Pair device” you connect a phone or tablet on the same Wi-Fi: it scans the QR code with its camera. Paired devices are in this bar; the dot shows whether they are connected.",
-  "Live-Vorschau": "Live preview",
-  "So zeigt das gewählte Gerät dein Dashboard: im Rahmen des Geräts, in seiner Größe und mit deinen echten Daten. Darunter drehst du die Vorschau oder wählst eine andere Größe.": "This is how the chosen device shows your dashboard: in the device's frame, in its size and with your real data. Below it you rotate the preview or choose another size.",
-  "Anpassen und ausblenden": "Customise and hide",
-  "Ein Tipp auf ein Widget in der Vorschau blendet es nur auf diesem Gerät aus. Unter „Layout“ gibt „Anpassen“ dem Gerät eigene Seiten; Textgröße, Ausrichtung und Standby stehen darunter.": "A tap on a widget in the preview hides it on this device only. Under “Layout”, “Customise” gives the device pages of its own; text size, orientation and standby are below.",
-  "Ohne gekoppeltes Gerät zeigt die Vorschau ein typisches Gerät dieser Größe. Ist eines gekoppelt, blendest du mit einem Tipp in der Vorschau Widgets nur für das Gerät aus, gibst ihm mit „Anpassen“ eigene Seiten und stellst Textgröße, Ausrichtung und Standby ein.": "Without a paired device the preview shows a typical device of this size. Once one is paired, a tap in the preview hides widgets for that device only, “Customise” gives it pages of its own, and you set text size, orientation and standby.",
-  "Rechte und Datenbereiche": "Rights and data areas",
-  "Für jedes gekoppelte Gerät legst du hier fest, was es darf (unter „Rechte“) und welche Daten es bekommt (unter „Datenbereiche“). Was ausgeschaltet ist, verlässt den PC nicht.": "For every paired device you set here what it may do (under “Rights”) and which data it gets (under “Data areas”). What is switched off does not leave the PC.",
-  "Rechte und Datenbereiche legst du für jedes Gerät fest, sobald es gekoppelt ist: was es darf und welche Daten es bekommt. Was ausgeschaltet ist, verlässt den PC nicht.": "You set rights and data areas for every device once it is paired: what it may do and which data it gets. What is switched off does not leave the PC.",
-  "Einstellungen „Handy & Tablet“": "Settings “Phone & tablet”",
-  "Hier schaltest du den Zugang für Handy und Tablet an oder aus, siehst die Adresse und die gekoppelten Geräte und öffnest „Geräte & Layouts“ wieder.": "Here you switch access for phones and tablets on or off, see the address and the paired devices and open “Devices & layouts” again.",
+  // ---- The offer of the tour after the setup, by usage (shell/HintCards.tsx); the chapter's texts: en-tour35.ts ----
+  "In einer Minute zeigt EmberDeck dir „Handy & Tablet“: Gerät koppeln, Seiten gestalten, Rechte und Einstellungen. Abbrechen geht jederzeit.": "In one minute EmberDeck shows you “Phone & tablet”: pairing a device, designing its pages, rights and settings. You can stop at any time.",
+  "In zwei Minuten zeigt EmberDeck dir Menüleiste, Seiten und das Bearbeiten von Widgets, danach „Handy & Tablet“. Abbrechen geht jederzeit.": "In two minutes EmberDeck shows you the menu bar, pages and editing widgets, then “Phone & tablet”. You can stop at any time.",
+  "Tour beendet. „Handy & Tablet“ findest du jederzeit in den Einstellungen.": "Tour finished. You can always find “Phone & tablet” in the settings.",
   // ---- The one-time card after the update (shell/HintCards.tsx, onboarding/remoteOffer.ts) ----
   "Neu: EmberDeck auf Handy oder Tablet": "New: EmberDeck on a phone or tablet",
   "Ohne zweiten Monitor: iPhone, iPad oder Android im selben WLAN zeigen dein Dashboard. Standardmäßig aus.": "No second monitor needed: an iPhone, iPad or Android device on the same Wi-Fi shows your dashboard. Off by default.",
   "Ideal, wenn du keinen zweiten Monitor hast.": "Ideal if you have no second monitor.",
-  "Du findest es jederzeit unter Einstellungen → Handy & Tablet.": "You find it any time under Settings → Phone & tablet.",
+  "Du findest es jederzeit unter Einstellungen → Handy & Tablet.": "You can find it any time under Settings → Phone & tablet.",
   "Kein Interesse": "Not interested",
   "EmberDeck zeigt den Hinweis in 7 Tagen noch einmal.": "EmberDeck shows this hint once more in 7 days.",
   // ---- Phone and tablet page (remote/) ----
@@ -101,11 +84,11 @@ export const enRemote: Record<string, string> = {
   "PC schläft oder ist aus · zuletzt verbunden {time}": "PC is asleep or off · last connected {time}",
   "PC schläft oder ist aus": "PC is asleep or off",
   "PC antwortet nicht": "The PC is not responding",
-  "Der PC ist erreichbar, aber EmberDeck nimmt die Verbindung nicht an. Neu verbinden; hilft das nicht, EmberDeck am PC neu starten.": "The PC can be reached, but EmberDeck does not take the connection. Reconnect; if that does not help, restart EmberDeck on the PC.",
+  "Der PC ist erreichbar, aber EmberDeck nimmt die Verbindung nicht an. Neu verbinden; hilft das nicht, EmberDeck am PC neu starten.": "The PC can be reached, but EmberDeck does not accept the connection. Reconnect; if that does not help, restart EmberDeck on the PC.",
   "Die Verbindung zum PC steht, aber EmberDeck am PC schickt keine Daten. Läuft EmberDeck am PC noch? Sonst dort neu starten.":"The connection to the PC is up, but EmberDeck on the PC sends no data. Is EmberDeck still running on the PC? Otherwise restart it there.",
   "Code: {code}": "Code: {code}",
   "EmberDeck verbindet sich wieder, sobald der PC erreichbar ist.": "EmberDeck reconnects as soon as the PC can be reached.",
-  "Hat der PC eine neue Adresse? Dann am PC neu koppeln (Einstellungen → Handy & Tablet → Gerät koppeln).": "Does the PC have a new address? Then pair again on the PC (Settings → Phone & tablet → Pair device).",
+  "Hat der PC eine neue Adresse? Dann am PC neu koppeln (Einstellungen → Handy & Tablet → Gerät koppeln).": "Does the PC have a new address? Then pair again on the PC (Settings → Phone & tablet → Pair a device).",
   "Unverschlüsselt (WLAN)": "Unencrypted (Wi-Fi)",
   // Over the remote access's VPN (0.34, ConnectionState.tsx with remote/route.ts): the VPN encrypts the link.
   "Über VPN – verschlüsselt durch das VPN": "Over VPN – encrypted by the VPN",
@@ -129,7 +112,7 @@ export const enRemote: Record<string, string> = {
   "Code vom PC": "Code from the PC",
   "Koppeln": "Pair",
   "QR-Code erkannt. Tippe auf „Koppeln“ und bestätige am PC.": "QR code recognised. Tap “Pair” and confirm on the PC.",
-  "Den Code zeigt der PC unter Einstellungen → Handy & Tablet → Gerät koppeln.": "The PC shows the code under Settings → Phone & tablet → Pair device.",
+  "Den Code zeigt der PC unter Einstellungen → Handy & Tablet → Gerät koppeln.": "The PC shows the code under Settings → Phone & tablet → Pair a device.",
   "Bitte einen Namen für dieses Gerät eingeben.": "Please enter a name for this device.",
   "Der Code hat 16 Zeichen, zum Beispiel ABCD-EFGH-JKMN-PQRS.": "The code has 16 characters, for example ABCD-EFGH-JKMN-PQRS.",
   "Verbinde mit dem PC …": "Connecting to the PC …",
@@ -140,7 +123,7 @@ export const enRemote: Record<string, string> = {
   "Nicht mit diesem PC gekoppelt – neu koppeln": "Not paired with this PC – pair again",
   "Kopplung nicht möglich: Der Code ist abgelaufen, schon benutzt oder wurde am PC abgelehnt. Am PC einen neuen Code öffnen.": "Pairing not possible: the code has expired, was used already or was declined on the PC. Open a new code on the PC.",
   // ---- Help when the phone cannot get going (remote/PcHelp.tsx, PairScreen.tsx; 3.3) ----
-  "Der Code gilt nicht mehr: Er ist abgelaufen, wurde schon benutzt oder das Koppeln am PC wurde geschlossen. Am PC unter Einstellungen → Handy & Tablet → Gerät koppeln einen neuen Code öffnen.": "The code is no longer valid: it has expired, was used already or pairing was closed on the PC. Open a new code on the PC under Settings → Phone & tablet → Pair device.",
+  "Der Code gilt nicht mehr: Er ist abgelaufen, wurde schon benutzt oder das Koppeln am PC wurde geschlossen. Am PC unter Einstellungen → Handy & Tablet → Gerät koppeln einen neuen Code öffnen.": "The code is no longer valid: it has expired, was used already or pairing was closed on the PC. Open a new code on the PC under Settings → Phone & tablet → Pair a device.",
   "Die Kopplung wurde am PC abgelehnt oder dort nicht rechtzeitig bestätigt. Neu koppeln und am PC bestätigen, wenn er dieselben Ziffern zeigt.": "The pairing was declined on the PC or not confirmed there in time. Pair again and confirm on the PC when it shows the same digits.",
   "Der Code passt nicht zu diesem PC. Den Code vom PC noch einmal genau abtippen oder am PC einen neuen öffnen.": "The code does not fit this PC. Type the code from the PC again carefully or open a new one on the PC.",
   "Zu viele falsche Versuche. Am PC das Koppeln schließen und neu öffnen, dann den neuen Code nehmen.": "Too many wrong tries. Close pairing on the PC and open it again, then use the new code.",
@@ -170,45 +153,34 @@ export const enRemote: Record<string, string> = {
   "Verbinde … · Daten von {time}": "Connecting … · data from {time}",
   "Ein Widget passt auf diesem Gerät nicht – am PC anordnen.": "One widget does not fit on this device – arrange it on the PC.",
   "{count} Widgets passen auf diesem Gerät nicht – am PC anordnen.": "{count} widgets do not fit on this device – arrange them on the PC.",
-  // ---- Device centre on the PC (devices/) ----
-  // Texts it shares with the settings and the setup (pairing, device rows, status) stand in their sections above.
-  "Geräte & Layouts": "Devices & layouts",
-  // Live preview: tap to hide, rotate, size, identify
-  "Identifizieren": "Identify",
-  // Side panel: layout, hidden widgets, display, standby, rights, data areas
+  // ---- A device's rights, data areas and layout (remote/, devices/) ----
   "Rechte": "Rights",
   "Was das Gerät darf": "What the device may do",
   "Datenbereiche": "Data areas",
   "Fotos": "Photos",
   "Discord-Sprachkanal": "Discord voice channel",
-  // Own layout: customise, edit in the preview, automatic again, new from the PC, copy from another layout (task 19b)
   "Anpassen": "Customise",
-  "Wieder automatisch": "Automatic again",
   "Neu vom PC": "New from the PC",
-  "Widget": "Widget",
-  // Pairing dialog
-  // "Per USB (Android)": the USB assistant (dialogs/RemoteUsb.tsx, also in the pairing dialog)
+  // "Per USB (Android)": the USB assistant (dialogs/RemoteUsb.tsx)
   "Per USB (Android)": "Over USB (Android)",
   "Am PC einrichten.": "Set up on the PC.",
   "offline": "offline",
   "adb-Ordner wählen": "Choose adb folder",
   "{name}: Nur am PC möglich.": "{name}: Only possible on the PC.",
   "{name}: Für dieses Gerät nicht freigegeben.": "{name}: Not shared with this device.",
-  // Keeping the screen on (remote/KeepAwakeHelp.tsx, onboarding/KeepAwakeStep.tsx)
-  "Per USB-Kabel bleibt der Bildschirm von selbst an (am PC: Einstellungen → Handy & Tablet → „Per USB (Android)“).": "Over a USB cable the screen stays on by itself (on the PC: Settings → Phone & tablet → “Over USB (Android)”).",
   // ---- Tour of what's new in 0.29 (onboarding/newsTour.ts) ----
   "Handy & Tablet: Hilfe, wenn es nicht klappt": "Phone & tablet: help when it does not work",
-  "Kommt ein Handy oder Tablet nicht durch, hilft hier „Es klappt nicht?“: Du wählst, was das Gerät zeigt, EmberDeck prüft Netzwerk, Firewall, Adapter und Kabel und nennt den nächsten Schritt. Die Einrichtung fragt jetzt zuerst nach dem Gerät; ein Android-Gerät verbindet sich auch per USB-Kabel.": "If a phone or tablet does not get through, “Not working?” helps here: you choose what the device shows, EmberDeck checks network, firewall, adapter and cable and names the next step. The setup now asks for the device first; an Android device also connects over a USB cable.",
+  "Kommt ein Handy oder Tablet nicht durch, hilft hier „Es klappt nicht?“: Du wählst, was das Gerät zeigt, EmberDeck prüft Netzwerk, Firewall, Adapter und Kabel und nennt den nächsten Schritt. Die Einrichtung fragt zuerst nach dem Gerät und zeigt dann den passenden Weg.":
+    "If a phone or tablet does not get through, “Not working?” helps here: you choose what the device shows, EmberDeck checks network, firewall, adapters and cable and names the next step. The setup asks for the device first and then shows the matching way.",
   // ---- Tour of what's new in 0.28 (onboarding/newsTour.ts; "Anzeige & Geräte" is above) ----
   "Handy & Tablet (optional)": "Phone & tablet (optional)",
-  "Neu: iPhone, iPad oder Android im selben WLAN zeigen dein Dashboard. Standardmäßig aus; hier schaltest du es ein und koppelst ein Gerät per QR-Code. Die Karte „Neu: EmberDeck auf Handy oder Tablet“ führt dich auf Wunsch durch die Einrichtung. Die WLAN-Verbindung ist unverschlüsselt.": "New: an iPhone, iPad or Android device on the same Wi-Fi shows your dashboard. Off by default; here you switch it on and pair a device with a QR code. The card “New: EmberDeck on a phone or tablet” guides you through the setup if you like. The Wi-Fi connection is not encrypted.",
+  "Neu: iPhone, iPad oder Android zeigen dein Dashboard. Standardmäßig aus; hier schaltest du es ein. iPhone und iPad koppelst du per QR-Code im WLAN, Android zuerst per USB-Kabel. Die Karte „Neu: EmberDeck auf Handy oder Tablet“ führt dich auf Wunsch durch die Einrichtung. Die WLAN-Verbindung ist unverschlüsselt.":
+    "New: iPhone, iPad or Android show your dashboard. Off by default; you switch it on here. You pair iPhone and iPad with a QR code over Wi-Fi, Android first with a USB cable. The card “New: EmberDeck on a phone or tablet” leads you through the setup if you like. The Wi-Fi connection is not encrypted.",
   "„Windows & Monitor“ heißt jetzt „Anzeige & Geräte“. Unter „EmberDeck zeigen auf“ wählst du zweiten Bildschirm, Handy & Tablet oder beides.": "“Windows & monitor” is now called “Display & devices”. Under “Show EmberDeck on” you choose second screen, phone & tablet, or both.",
   "Lautstärke auf der Kachel": "Volume on the tile",
   "Die Lautstärke-Kachel stellt die Lautstärke jetzt selbst ein: Leiste antippen oder ziehen, auf breiten Kacheln auch − und +. Ihr Name öffnet weiter den Mixer.": "The Volume tile now sets the volume itself: tap or drag its bar, on wider tiles also − and +. Its name still opens the mixer.",
   // ---- Setup texts that also show outside the setup (the device kinds; the phone's "Es klappt nicht?") ----
   "Welches Gerät?": "Which device?",
-  "Wie verbinden?": "How to connect?",
-  "Android": "Android",
   "iPhone": "iPhone",
   "iPad": "iPad",
   "Es klappt nicht?": "Not working?",

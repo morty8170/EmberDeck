@@ -6,7 +6,7 @@ import { useSnapshot } from "../../DeckContext";
 import { useDemand } from "../../featureHooks";
 import { language, msg, t } from "../../i18n";
 import { bytes } from "../../featureConfig";
-import { num } from "../../numberFormat";
+import { percent } from "../../numberFormat";
 import { hostRole } from "../../transport";
 import { useDeviceName, useLinkState } from "../../remote/useLink";
 import type { ProgramUse } from "./hardwareTypes";
@@ -26,7 +26,7 @@ function NotShared() {
   const name = useDeviceName();
   const device = name ? t("„{name}“", { name }) : t("dieses Gerät");
   return <p className="hw-note" role="status">{t("Programmnamen sind für dieses Gerät nicht freigegeben.")}{" "}
-    {t("Am PC unter Geräte & Layouts → {device} → {section} freigeben.", { device, section: `${t("Datenbereiche")} → ${t("Fenster")}` })}</p>;
+    {t("Am PC unter Handy & Tablet → {device} → Einstellungen → {section} freigeben.", { device, section: `${t("Rechte")} → ${t("Fenster")}` })}</p>;
 }
 
 const headings: Record<ProgramList, string> = {
@@ -60,8 +60,8 @@ function Rows({ items, list, lang }: { items: ProgramUse[]; list: ProgramList; l
   const top = Math.max(...items.map(shareOf), 1e-9);
   return <ol className="hw-program-list">{items.map((p) => {
     const value = list === "memory" ? bytes(p.memory, lang)
-      : list === "gpu" ? [p.gpu != null ? `${num(p.gpu, p.gpu < 10 ? 1 : 0)} %` : null, p.vram != null ? bytes(p.vram, lang) : null].filter(Boolean).join(" · ")
-      : `${num(p.cpu ?? 0, (p.cpu ?? 0) < 10 ? 1 : 0)} %`;
+      : list === "gpu" ? [p.gpu != null ? percent(p.gpu, p.gpu < 10 ? 1 : 0) : null, p.vram != null ? bytes(p.vram, lang) : null].filter(Boolean).join(" · ")
+      : percent(p.cpu ?? 0, (p.cpu ?? 0) < 10 ? 1 : 0);
     return <li key={p.name}>
       <span className="hw-program-name" title={p.name}>{p.name}{p.count > 1 && <small> · {t("{n} Prozesse", { n: p.count })}</small>}</span>
       <strong>{value}</strong>

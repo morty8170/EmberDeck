@@ -1,0 +1,95 @@
+/* The "Phone & Tablet" studio. One grid with fixed places that depend on the window's size only: top bar, left column,
+   stage, pages, bar below. Nothing in it moves when the device turns, a card is chosen or a page is added. Its places
+   (--st-side, --st-pages, --st-top, --st-foot, --st-pad) come from places.ts. Whatever else depends on the room asks this
+   window (container "studio"), never the screen: as a dialog it is smaller. Its texts follow the size the person chose, but
+   grow only a little with the window (--st-letters): they stand beside a device. Tones come from the theme's own surface
+   and ink, so every theme, brightness and surface works. Names start with st-. */
+.phone-studio {
+  container: studio / size; --st-letters: min(var(--font-scale), calc(1.12 * var(--text-user, 1)));
+  --st-surface: var(--u-base); --st-bg: color-mix(in srgb, var(--u-base) 52%, #000 /* keep-color */); --st-ink: var(--u-ink); --st-dim: var(--u-dim);
+  --st-raised: color-mix(in srgb, var(--u-base), var(--u-ink) 7%); --st-well: color-mix(in srgb, var(--u-ink) 7%, transparent); --st-press: color-mix(in srgb, var(--u-ink) 13%, transparent);
+  --st-line: color-mix(in srgb, var(--u-ink) 13%, transparent); --st-edge: color-mix(in srgb, var(--u-ink) 38%, transparent); --st-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --st-shelf: color-mix(in srgb, var(--st-surface) 34%, var(--st-bg)); --st-ok: #58c98b /* keep-color */; --st-ease: cubic-bezier(.2, .8, .2, 1);
+  position: relative; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; outline: none;
+  display: grid; grid-template: "top top top" var(--st-top) "left stage pages" minmax(0, 1fr) "left foot foot" var(--st-foot) / var(--st-side) minmax(0, 1fr) var(--st-pages);
+  background: var(--st-bg); color: var(--st-ink); font-size: max(14px, calc(14.5px * var(--st-letters))); line-height: 1.4;
+}
+.phone-studio > * { --font-scale: var(--st-letters); }
+.app[data-scheme="light"] .phone-studio { --st-bg: color-mix(in srgb, var(--u-base) 91%, var(--u-ink)); }
+.phone-studio :is(h2, h3, h4, p, ol, ul) { margin: 0; }
+.phone-studio :is(ol, ul) { padding: 0; list-style: none; }
+.phone-studio button { font-family: inherit; }
+.phone-studio :is(.st-icon, .st-device, .st-halves button, .st-side-switch button, .st-itself, .st-page, .st-sizes button) { border: 0; background: none; color: inherit; cursor: pointer; }
+.phone-studio button:focus-visible { outline: 2px solid color-mix(in oklab, var(--accent) 80%, var(--u-ink)); outline-offset: 2px; }
+.st-icon { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 13px; transition: background-color 140ms ease; }
+.st-icon:disabled { opacity: .34; cursor: default; }
+@media (hover: hover) { .st-icon:not(:disabled):hover { background: var(--st-well); } }
+
+/* A list that scrolls fades where it goes on. */
+.phone-studio [data-fade="x-end"] { mask: linear-gradient(to left, transparent, #000 26px); }
+.phone-studio [data-fade="x-start"] { mask: linear-gradient(to right, transparent, #000 26px); }
+.phone-studio [data-fade="x-start-end"] { mask: linear-gradient(to right, transparent, #000 26px, #000 calc(100% - 26px), transparent); }
+.phone-studio [data-fade="y-end"] { mask: linear-gradient(to top, transparent, #000 34px); }
+.phone-studio [data-fade="y-start"] { mask: linear-gradient(to bottom, transparent, #000 34px); }
+.phone-studio [data-fade="y-start-end"] { mask: linear-gradient(to bottom, transparent, #000 34px, #000 calc(100% - 34px), transparent); }
+
+/* ---------- left column ---------- */
+.st-left { grid-area: left; position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; margin: 0 0 var(--st-pad) var(--st-pad); border-radius: 24px; background: var(--st-shelf); box-shadow: inset 0 0 0 1px var(--st-line); overflow: hidden; }
+.phone-studio[data-half="settings"] .st-left { background: var(--st-surface); }
+.st-left-main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.st-notes:empty { display: none; }
+.st-notes { flex: none; display: flex; flex-direction: column; gap: 8px; max-height: 46%; padding: 10px 12px 12px; overflow-y: auto; border-top: 1px solid var(--st-line); }
+.st-notes:not(:has(*)) { display: none; }
+.st-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 14px; padding: 8px 6px 8px 14px; border-radius: 14px; background: var(--st-well); font-size: max(13px, calc(13.5px * var(--font-scale))); line-height: 1.4; }
+.st-note p { flex: 1 1 200px; padding: 4px 0; }
+.st-note > span { display: flex; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
+.phone-studio .st-note .text-button { min-height: 44px; padding: 0 10px; font-size: max(13px, calc(13.5px * var(--font-scale))); font-weight: 640; white-space: nowrap; }
+.app[data-scheme="light"] .phone-studio .text-button { color: color-mix(in srgb, var(--accent) 54%, var(--st-ink)); }
+/* Why the devices do not reach the PC (CenterHints.tsx): its state as a dot before the first line. */
+.phone-studio .st-sign-text { display: flex; gap: 10px; }
+.st-sign-dot { flex: none; width: 9px; height: 9px; margin-top: .5em; border-radius: 50%; background: var(--st-edge); }
+.st-sign[data-tone="warn"] .st-sign-dot { background: #f0b45c /* keep-color */; }
+.phone-studio .st-sign .text-button { display: inline-flex; align-items: center; gap: 7px; }
+.st-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 24px; }
+.st-empty strong { font-size: max(16px, calc(17px * var(--font-scale))); font-weight: 660; }
+.st-empty p { color: var(--st-dim); }
+.phone-studio .st-empty .primary-button { margin-top: 6px; }
+/* The settings fill the column, scroll in it and keep a width one can read across (settings/deviceSettings.css). */
+.st-device-settings { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+
+/* ---------- the device ---------- */
+.st-stage { grid-area: stage; position: relative; min-width: 0; min-height: 0; padding: 2px 14px 4px; }
+.st-stage .preview-frame iframe { pointer-events: none; }
+.st-wait { grid-area: stage; place-self: center; color: var(--st-dim); }
+
+@container studio (max-width: 900px) { .st-stage { padding-inline: 8px; } }
+
+/* ---------- messages of the app: over the lower end of the stage, never over a bar; away while something is in the hand ---------- */
+:root[data-studio] .toast-stack { left: calc((100% + var(--st-side) - var(--st-pages)) / 2); bottom: calc(var(--st-foot) + 10px); width: max-content; max-width: calc(100% - var(--st-side) - var(--st-pages) - 12px); transition: opacity 120ms ease; }
+:root[data-studio]:has(.phone-studio-dialog) .toast-stack:not(.timer-alarm-banner) { bottom: calc(var(--st-foot) + 18px); }
+:root[data-studio] .toast-stack.timer-alarm-banner { bottom: calc(var(--st-foot) + 78px); }
+:root[data-studio] .toast-stack > .toast { max-width: 100%; padding: 13px 18px; border-radius: 16px; font-size: max(14px, calc(14px * min(var(--font-scale), 1.12 * var(--text-user, 1)))); line-height: 1.4; }
+:root[data-studio] .toast-stack > .toast.with-action { padding: 6px 6px 6px 18px; }
+:root[data-studio]:has(.st-hand[data-on]) .toast-stack { opacity: 0; pointer-events: none; }
+
+/* As the window's main view (usage "devices") it takes the whole window; the strip that moves a window without a title bar
+   (shell/WindowGrip.tsx) stays above it, in the empty upper edge of the top bar. */
+.app:has(> .workspace > .dashboard > .phone-studio) { padding: 0; gap: 0; }
+.app:has(> .workspace > .dashboard > .phone-studio) > .window-grip { z-index: 1; height: 8px; }
+.app > .workspace:has(> .dashboard > .phone-studio) { padding: 0; gap: 0; }
+.workspace > .dashboard:has(> .phone-studio) { padding: 0; margin: 0; overflow: hidden; }
+
+/* The dialog around it (usage "panel" or "both") takes the whole window; its title is read, the close button stands in the
+   studio's own bar. */
+.dialog-backdrop:has(> .phone-studio-dialog) { padding: 8px; }
+:root[data-studio] .app .phone-studio-dialog { padding: 0; border: 0; box-shadow: 0 0 0 1px color-mix(in srgb, var(--u-ink) 13%, transparent); }
+:root[data-studio] .app .phone-studio-dialog > .dialog-header { position: absolute; z-index: 3; top: 0; right: 0; width: auto; min-height: 0; padding: 0; margin: 0; border: 0; background: none; }
+.phone-studio-dialog > .dialog-header > :is(.dialog-icon, .dialog-title) { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:root[data-studio] .app .phone-studio-dialog > .dialog-header > .icon-button { margin: calc((var(--st-top) - 44px) / 2) 12px 0 0; }
+:root[data-studio] .app .phone-studio-dialog > .dialog-content { position: relative; flex: 1; min-height: 0; padding: 0; overflow: hidden; border-radius: inherit; background: none; }
+.phone-studio-dialog .st-top { padding-right: 66px; }
+
+@media (prefers-reduced-motion: reduce) { .phone-studio * { transition: none !important; } }
+@media (forced-colors: active) {
+  .phone-studio :is([role="radio"][aria-checked="true"], [aria-pressed="true"]) { outline: 2px solid Highlight; }
+}

@@ -1,106 +1,38 @@
 // Direct controls of the list widgets on phones and tablets (lane L9l, "Das Ding selbst ist der Knopf"): the window
-// switcher, notifications, Steam friends and the calendar. With the direct controls (widgets/direct/controlStyle.ts)
-// every entry is one real button of at least 44 px – a window: tap = bring it to the front on the PC (right
-// "PC-Steuerung"; without it the tap names the way to it, the preview never sends); a notification, a friend or an
-// appointment: tap = a sheet with the full text or the details. What does not fit the card becomes "+N" and opens a
-// sheet with every entry, the only place that scrolls (rule 2); the same taps apply there. The cards never scroll.
+// switcher and notifications, in the shared list (direct/FitList.tsx). With the direct controls (widgets/direct/controlStyle.ts)
+// every entry is one real button – a window: tap = bring it to the front on the PC (right "PC-Steuerung"; without it the
+// tap names the way to it, the preview never sends); a notification: tap = a sheet with the full text.
 // Loaded only where it is used (lazyPart in the widget files), so the PC's panel and the start never load it.
-import { useContext, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
-import { AppWindow, Bell, CalendarDays, Clock3, MapPin, Users } from "lucide-react";
+import { useContext, useMemo, type CSSProperties } from "react";
+import { AppWindow, Bell } from "lucide-react";
 import { useDeckActions } from "../DeckContext";
-import { eventTime } from "../calendarTime";
-import { dayLabel, type CalendarEvent, type WindowEntry } from "../extraWidgets";
+import type { WindowEntry } from "../extraWidgets";
 import { locale, t } from "../i18n";
+import { ago } from "../InfoWidgets";
 import type { DeviceNotification } from "../remote/deviceInbox";
 import type { LinkState } from "../remote/remoteLink";
 import { useLinkState } from "../remote/useLink";
-import { FriendAvatar, FriendRow, stateLabel, type Friend } from "../SteamFriends";
 import { hostRole } from "../transport";
 import { RefusalTextContext } from "../widgetContext";
-import { PlusChip, useFitCount } from "./direct/PlusChip";
-import { useDirectGesture } from "./direct/useDirectGesture";
-import { WidgetSheet } from "./sheet/WidgetSheet";
+import { FitList, type FitEntry, type FitSpec } from "./direct/FitList";
+import { lettersOf } from "./direct/lines";
+import { rulerOf } from "./direct/ruler";
+import { windowNames } from "./windowNames";
+import { windowHeight, windowPick, windowTight } from "./windowPick";
 import "./listDirect.css";
 
-/** Space between the entries on the card, across and down (CSS px; listDirect.css uses the same). */
-const GAP = 4;
-
-interface Entry {
-  key: string;
-  /** The tap's accessible name (what it does). */
-  label: string;
-  className?: string;
-  content: ReactNode;
-  /** `opener`: the tapped button (Safari does not focus a tapped button; a detail sheet gives the focus back to it).
-   * `closeSheet`: closes the "+N" sheet the entry stands in (nothing on the card). */
-  onTap: (opener: HTMLElement | null, closeSheet: () => void) => void;
-}
-
-const stay = () => undefined;
-
-/** One entry: a real button with the direct tap (one activation, no ghost click; keyboard and screen readers click it). */
-function EntryButton({ entry, closeSheet = stay }: { entry: Entry; closeSheet?: () => void }) {
-  const ref = useRef<HTMLButtonElement>(null);
-  const g = useDirectGesture({ onTap: () => entry.onTap(ref.current, closeSheet), label: entry.label });
-  return <button ref={ref} className={`direct-entry ${entry.className ?? ""}`.trim()} {...g.surface} {...g.button}>{entry.content}</button>;
-}
-
-/** The card's --font-scale (the entries grow with the text size, so fewer fit). */
-function useFontScale(ref: RefObject<HTMLElement | null>) {
-  const [scale, setScale] = useState(1);
-  // After every render on purpose: the text size may change without this component changing.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const next = parseFloat(getComputedStyle(el).getPropertyValue("--font-scale")) || 1;
-    setScale((old) => (old === next ? old : next));
-  });
-  return scale;
-}
-
-/** The entries that fit the card, the rest behind "+N", and the sheet with all of them. `item`: one entry's size at text
- * size 1 (CSS px). An entry in the sheet may close it (its onTap's `closeSheet`). */
-function DirectList({ kind, entries, item, title, icon }:
-  { kind: string; entries: Entry[]; item: { width: number; height: number }; title: string; icon: ReactNode }) {
-  const list = useRef<HTMLDivElement>(null);
-  const more = useRef<HTMLButtonElement>(null);
-  const scale = useFontScale(list);
-  const { shown, hidden, capacity } = useFitCount(list, { width: item.width * scale, height: item.height * scale }, GAP, entries.length);
-  const [open, setOpen] = useState(false);
-  const closeSheet = () => setOpen(false);
-  const size = { "--direct-item-w": `${item.width}px`, "--direct-item-h": `${item.height}px` } as CSSProperties;
-  const visible = entries.slice(0, shown);
-  const chip = hidden > 0 && <PlusChip ref={more} count={hidden} onOpen={() => setOpen(true)} />;
-  // No place of its own for "+N" (one place only, e.g. an iPhone card at 3 columns): the last entry and the chip share it.
-  const shared = !!chip && visible.length > 0 && shown + 1 > capacity;
-  return <>
-    <div ref={list} className={`direct-list direct-list-${kind}`} style={size}>
-      {(shared ? visible.slice(0, -1) : visible).map((e) => <EntryButton key={e.key} entry={e} />)}
-      {shared ? <div className="direct-list-last"><EntryButton entry={visible[visible.length - 1]} />{chip}</div> : chip}
-    </div>
-    {open && <WidgetSheet title={title} subtitle={t("{n} Einträge", { n: entries.length })} icon={icon} returnFocus={more} onClose={() => setOpen(false)}>
-      <div className={`direct-sheet-list direct-sheet-${kind}`}>{entries.map((e) => <EntryButton key={e.key} entry={e} closeSheet={closeSheet} />)}</div>
-    </WidgetSheet>}
-  </>;
-}
-
-/** The detail sheet of one entry (over the card or over the "+N" sheet); the focus goes back to the tapped entry. */
-function useDetail<T>() {
-  const [item, setItem] = useState<T | null>(null);
-  const opener = useRef<HTMLElement | null>(null);
-  const show = (next: T, from: HTMLElement | null) => { opener.current = from; setItem(next); };
-  return { item, opener, show, close: () => setItem(null) };
-}
+/** An entry's name: what its tap does, then the entry's second line (which would be silent otherwise). */
+const withLine = (label: string, line: string) => (line ? `${label}. ${line}` : label);
 
 /* ---------- Window switcher: tap = bring to the front ---------- */
 
 /** Whether this device may bring a window forward: the right "PC-Steuerung" with "Bedienen" or more. */
 const mayControlPc = (link: LinkState | null) => link?.pcControl === true && (link.tier === "control" || link.tier === "launch");
 
+const windowSpec: FitSpec = { width: 150, height: (w) => windowHeight(w), tight: windowTight, cols: 4, max: 104 };
 /** `focus`: the widget's own "windows.focus" with its handle (and the toast that says it happened); true when the PC
- * brought the window forward. */
-export function WindowsDirect({ windows, focus }: { windows: readonly WindowEntry[]; focus: (w: WindowEntry) => Promise<boolean> }) {
+ * brought the window forward. `stale`: the PC did not answer lately, the list is an older one. */
+export function WindowsDirect({ windows, focus, stale }: { windows: readonly WindowEntry[]; focus: (w: WindowEntry) => Promise<boolean>; stale: boolean }) {
   const link = useLinkState();
   const refusal = useContext(RefusalTextContext);
   const { toast } = useDeckActions();
@@ -112,17 +44,29 @@ export function WindowsDirect({ windows, focus }: { windows: readonly WindowEntr
     if (!mayControlPc(link)) { toast(refusal?.("windows.focus") ?? t("Für dieses Gerät nicht freigegeben.")); return false; }
     return focus(w);
   };
-  const entries: Entry[] = windows.map((w) => ({
-    key: w.id,
-    label: t("{title} nach vorne holen", { title: w.title }),
-    className: w.minimized ? "minimized" : undefined,
-    content: <>
-      <span className="direct-entry-icon">{w.icon ? <img src={w.icon} alt="" draggable={false} /> : <AppWindow size={20} aria-hidden="true" />}</span>
-      <span className="direct-entry-text"><strong>{w.title}</strong><small>{w.minimized ? t("{process} · minimiert", { process: w.process }) : w.process}</small></span>
-    </>,
-    onTap: (_opener, closeSheet) => void tap(w).then((done) => { if (done) closeSheet(); }),
-  }));
-  return <DirectList kind="windows" entries={entries} item={{ width: 120, height: 44 }} title={t("Fenster")} icon={<AppWindow size={20} />} />;
+  const names = windowNames(windows), letters = useMemo(() => lettersOf(1, rulerOf(document.body)), []);
+  const entries = windows.map((w, i): FitEntry => {
+    const { title, program } = names[i];
+    return {
+      key: w.id,
+      label: withLine(t("{title} nach vorne holen", { title }), w.minimized ? t("{process} · minimiert", { process: program }) : program),
+      className: w.minimized ? "minimized" : undefined,
+      content: (cell) => {
+        const pick = windowPick(cell, names[i], letters), icon = w.icon ? <img src={w.icon} alt="" draggable={false} /> : <AppWindow aria-hidden="true" />;
+        const says = <><span>{program}</span>{w.minimized && <span>{t("minimiert")}</span>}</>;
+        return <span className="window-pick" data-form={pick.form} data-small={pick.small || undefined} style={{ "--face": pick.icon } as CSSProperties}>
+          {pick.form !== "line" && icon}
+          <span className="fit-text">
+            {pick.form === "line" && <span className="fit-meta">{icon}{says}</span>}
+            <strong data-text="" data-lines="2">{pick.title}</strong>
+            {pick.form !== "line" && pick.program && <span className="fit-meta">{says}</span>}
+          </span>
+        </span>;
+      },
+    };
+  });
+  return <FitList kind="windows" entries={entries} spec={windowSpec} title={t("Fenster")} icon={<AppWindow size={20} />}
+    onPick={(id) => { const w = windows.find((x) => x.id === id); return w && tap(w); }} status={stale ? { lines: [t("Liste nicht aktualisiert")], short: [t("Veraltet")], warn: true } : undefined} />;
 }
 
 /* ---------- Notifications: tap = the full text ---------- */
@@ -133,93 +77,27 @@ const when = (iso: string | null) => {
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleString(locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 };
 /** The host's texts are German source texts (as the card shows them); a title kept on the PC still says something is there. */
-const noteTitle = (n: DeviceNotification) => (n.title ? t(n.title) : t("Mitteilung am PC"));
+const noteTitle = (n: DeviceNotification) => (n.title ? t(n.title) : t("Meldung am PC"));
 
+/** Title, text and time in a line each, or a title in two; the title and the time alone where a line holds them. */
+const messageSpec: FitSpec = { width: 160, height: () => 62, tight: (w) => (w < 200 ? 62 : 41), cols: 3, max: 104 };
 export function NotificationsDirect({ items }: { items: readonly DeviceNotification[] }) {
-  const detail = useDetail<DeviceNotification>();
-  const entries: Entry[] = items.map((n) => ({
+  const line = (n: DeviceNotification) => [n.message && t(n.message), n.source && t(n.source)].filter(Boolean).join(" · ");
+  const entries = items.map((n): FitEntry => ({
     key: n.id,
-    label: t("{title}: ganzen Text zeigen", { title: noteTitle(n) }),
-    content: <>
-      <span className={`status-dot ${n.priority === "high" ? "amber" : ""}`} aria-hidden="true" />
-      <span className="direct-entry-text"><strong>{noteTitle(n)}</strong><small>{[n.message && t(n.message), n.source && t(n.source)].filter(Boolean).join(" · ")}</small></span>
-    </>,
-    onTap: (opener) => detail.show(n, opener),
+    label: withLine(t("{title}: ganzen Text zeigen", { title: noteTitle(n) }), [n.priority === "high" && t("Wichtig"), line(n)].filter(Boolean).join(" · ")),
+    content: () => <span className="fit-text">
+      <strong data-text="">{noteTitle(n)}</strong>
+      {n.message && <span className="fit-rest" data-text="">{t(n.message)}</span>}
+      <span className="fit-meta"><span className={`status-dot ${n.priority === "high" ? "amber" : ""}`} />
+        {n.time && <span>{ago(Date.parse(n.time))}</span>}{n.source && <span>{t(n.source)}</span>}</span>
+    </span>,
   }));
-  const n = detail.item;
-  return <>
-    <DirectList kind="notifications" entries={entries} item={{ width: 120, height: 44 }} title={t("Mitteilungen")} icon={<Bell size={20} />} />
-    {n && <WidgetSheet title={noteTitle(n)} subtitle={[n.source && t(n.source), when(n.time)].filter(Boolean).join(" · ") || undefined}
-      icon={<Bell size={20} />} returnFocus={detail.opener} onClose={detail.close}>
-      <div className="direct-detail">
-        {n.priority === "high" && <p className="direct-detail-badge">{t("Wichtig")}</p>}
-        <p className="direct-detail-text">{n.message ? t(n.message) : t("Kein weiterer Text.")}</p>
-      </div>
-    </WidgetSheet>}
-  </>;
-}
-
-/* ---------- Steam friends: tap = details (and Steam's buttons where allowed) ---------- */
-
-export function FriendsDirect({ friends }: { friends: readonly Friend[] }) {
-  const detail = useDetail<Friend>();
-  const entries: Entry[] = friends.map((f) => ({
-    key: f.id,
-    label: t("Details zu {name}", { name: f.name }) + ". " + stateLabel(f),
-    className: f.state === "offline" && !f.game ? "offline" : undefined,
-    content: <>
-      <FriendAvatar friend={f} />
-      <span className="direct-entry-text"><strong>{f.name}</strong><small className={f.game ? "ingame" : ""}>{stateLabel(f)}</small></span>
-    </>,
-    onTap: (opener) => detail.show(f, opener),
-  }));
-  const f = detail.item;
-  const seen = f && f.state === "offline" && !f.game && f.lastOnline
-    ? t("Zuletzt online {time}", { time: new Date(f.lastOnline).toLocaleString(locale(), { weekday: "short", hour: "2-digit", minute: "2-digit" }) }) : "";
-  return <>
-    <DirectList kind="friends" entries={entries} item={{ width: 120, height: 44 }} title={t("Steam-Freunde")} icon={<Users size={20} />} />
-    {f && <WidgetSheet title={f.name} subtitle={stateLabel(f)} icon={<Users size={20} />} returnFocus={detail.opener} onClose={detail.close}>
-      <div className="direct-detail direct-detail-friend">
-        {/* The same row as on the card with room: Steam's chat and profile only where the device may open them. */}
-        <FriendRow friend={f} favorite={false} />
-        {seen && <p className="direct-detail-text">{seen}</p>}
-      </div>
-    </WidgetSheet>}
-  </>;
-}
-
-/* ---------- Calendar: tap = the appointment's details ---------- */
-
-const clock = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
-const startOf = (e: CalendarEvent) => eventTime(e.start, e.allDay);
-const timeText = (e: CalendarEvent) => (e.allDay ? t("Ganztägig") : clock(eventTime(e.start, false)));
-
-export function CalendarDirect({ events }: { events: readonly CalendarEvent[] }) {
-  const detail = useDetail<CalendarEvent>();
-  const entries: Entry[] = events.map((e, i) => {
-    const day = dayLabel(new Date(startOf(e)));
-    const title = e.title || t("Termin");
-    return {
-      key: `${i}-${e.start}-${title}`,
-      label: t("{title}, {day} {time}: Details", { title, day, time: timeText(e) }),
-      content: <>
-        <span className="direct-entry-time">{timeText(e)}</span>
-        <span className="direct-entry-text"><strong>{title}</strong><small>{[day, e.location].filter(Boolean).join(" · ")}</small></span>
-      </>,
-      onTap: (opener) => detail.show(e, opener),
-    };
-  });
-  const e = detail.item;
-  return <>
-    <DirectList kind="calendar" entries={entries} item={{ width: 120, height: 44 }} title={t("Termine")} icon={<CalendarDays size={20} />} />
-    {e && <WidgetSheet title={e.title || t("Termin")} subtitle={dayLabel(new Date(startOf(e)))} icon={<CalendarDays size={20} />}
-      returnFocus={detail.opener} onClose={detail.close}>
-      <dl className="direct-detail direct-detail-facts">
-        <div><dt><Clock3 size={16} aria-hidden="true" />{t("Zeit")}</dt>
-          <dd>{e.allDay ? t("Ganztägig") : `${clock(eventTime(e.start, false))} – ${clock(eventTime(e.end, false))}`}</dd></div>
-        {e.location && <div><dt><MapPin size={16} aria-hidden="true" />{t("Ort")}</dt><dd>{e.location}</dd></div>}
-        {e.calendar && <div><dt><CalendarDays size={16} aria-hidden="true" />{t("Kalender")}</dt><dd>{e.calendar}</dd></div>}
-      </dl>
-    </WidgetSheet>}
-  </>;
+  return <FitList kind="notifications" entries={entries} spec={messageSpec} title={t("Meldungen")} icon={<Bell size={20} />} detail={(key) => {
+    const n = items.find((x) => x.id === key);
+    return n ? { title: noteTitle(n), subtitle: [n.source && t(n.source), when(n.time)].filter(Boolean).join(" · ") || undefined, body: <div className="direct-detail">
+      {n.priority === "high" && <p className="direct-detail-badge">{t("Wichtig")}</p>}
+      <p className="direct-detail-text">{n.message ? t(n.message) : t("Kein weiterer Text.")}</p>
+    </div> } : null;
+  }} />;
 }

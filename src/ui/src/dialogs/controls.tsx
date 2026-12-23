@@ -2,10 +2,13 @@
 // and the switch row.
 import { useId } from "react";
 import { Minus, Plus } from "lucide-react";
+import { evenRow } from "../evenRow";
 import { useRadioGroup } from "../radioGroup";
 import { t } from "../i18n";
+import { withUnit } from "../numberFormat";
 
-/** Touch replacement for short <select>s: large chips in a radiogroup. */
+/** Touch replacement for short <select>s: large, equally wide chips in a radiogroup. `columns`: how many a row when more
+ * than four do not fit beside each other (evenRow.ts). */
 export function ChoiceChips<T extends string | number>({ label, value, options, onChange, columns }: {
   label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void; columns?: number;
 }) {
@@ -13,7 +16,7 @@ export function ChoiceChips<T extends string | number>({ label, value, options, 
   return (
     <div className="field">
       <span className="field-label">{label}</span>
-      <div className="choice-chips" role="radiogroup" aria-label={label} onKeyDown={radios.onKeyDown} style={columns ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` } : undefined}>
+      <div className="choice-chips even-row" role="radiogroup" aria-label={label} onKeyDown={radios.onKeyDown} style={evenRow(options.map(([, text]) => text), columns)}>
         {options.map(([option, text], index) => (
           <button key={String(option)} role="radio" aria-checked={option === value} tabIndex={radios.tabIndex(index)} className={option === value ? "active" : ""} onClick={() => onChange(option)}>{text}</button>
         ))}
@@ -55,7 +58,7 @@ export function Stepper({ label, value, min, max, step = 1, unit = "", onChange,
       <span className="field-label">{label}</span>
       <div className="stepper" role="group" aria-label={label}>
         <button aria-label={t("{label} verringern", { label })} disabled={!off && value! <= min && !offLabel} onClick={() => onChange(off ? clamp(start ?? min) : value! <= min && offLabel ? undefined : clamp(value! - step))}><Minus size={22} /></button>
-        <output aria-live="polite">{off ? offLabel : format ? format(value!) : `${value}${unit ? " " + unit : ""}`}</output>
+        <output aria-live="polite">{off ? offLabel : format ? format(value!) : withUnit(String(value), unit)}</output>
         <button aria-label={t("{label} erhöhen", { label: label })} disabled={!off && value! >= max} onClick={() => onChange(off ? clamp(start ?? min) : clamp(value! + step))}><Plus size={22} /></button>
       </div>
     </div>
@@ -71,7 +74,7 @@ export function Toggle({
   checked: boolean;
   onChange: (value: boolean) => void;
   label: string;
-  detail?: string;
+  detail?: React.ReactNode;
   disabled?: boolean;
 }) {
   const detailId = useId();

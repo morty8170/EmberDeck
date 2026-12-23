@@ -1,0 +1,13 @@
+/* The room of a still picture (Still.tsx). The picture itself has the phone's styles in a shadow root; here is only where it
+   lies, and the calm card that stands there until it is drawn. `--still`: px of this window for one px of the device. */
+/* "layout": what a card holds beyond its edge (a list that scrolls on the device) is no room to scroll in the list around it. */
+.still { position: relative; flex: none; contain: layout style; pointer-events: none; user-select: none; }
+.still-paper { position: absolute; left: 0; top: 0; transform-origin: 0 0; opacity: 0; }
+.still-paper[data-drawn] { opacity: 1; }
+.still-wait { position: absolute; inset: 0; display: grid; place-items: center; border-radius: calc(22px * var(--still)); background: var(--u-base); color: color-mix(in srgb, var(--u-ink) 34%, transparent); }
+.still-wait > svg { width: clamp(16px, calc(28px * var(--still)), 28px); height: auto; }
+.still:has(> .still-paper[data-drawn]) > .still-wait { visibility: hidden; }
+
+.still-page { overflow: hidden; background: var(--st-bg); }
+.still-blocks { position: absolute; inset: 7% 3% 5%; }
+.still-blocks > i { position: absolute; border: 1px solid transparent; border-radius: 4px; background: var(--u-base) padding-box; }

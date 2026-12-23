@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { useDeckActions, useDeckStatus } from "./DeckContext";
 import { ConfirmActions, Dialog } from "./dialogs";
-import { Empty } from "./widgets";
+import { Nothing } from "./widgets/Nothing";
 import type { Widget } from "./types";
 import type { CommandArgs, GitHubDetailPart, ResultOf } from "./commands";
 import { defaultGithubParts } from "./FeatureSettings";
@@ -16,17 +16,21 @@ import { sparkline, type GithubPart } from "./featureConfig";
 import { useElementSize, useMinuteTick } from "./featureHooks";
 import { ago, useOpenLink } from "./InfoWidgets";
 import { ReposSetup } from "./WidgetSetup";
+import { evenRow } from "./evenRow";
 import { locale, t } from "./i18n";
 import { startPolling } from "./polling";
 import { appRepository } from "./appRepository";
 import { hostRole } from "./transport";
 import { useWidgetArgs } from "./widgetContext";
 import { useControlStyle } from "./widgets/direct/controlStyle";
-// On a phone or tablet with direct controls: whole rows and "+N" (widgets/infoDirect.tsx); a row opens the detail view.
-import { GitHubDirect } from "./widgets/infoDirectParts";
+import { useFitEntries, usePanelFit } from "./widgets/panelRoom";
+import { inCard, lazyPart } from "./lazyPart";
 
-/** What the panel's repository list needs in a card (CSS px at --font-scale 1; widgets/direct/README.md). */
-export const githubNormalSize = { width: 342, height: 372 } as const;
+// On a phone or tablet: as many whole repositories as fit, "+N" for the rest; a tap opens the detail view.
+const GitHubDirect = lazyPart(() => import("./widgets/GitHubDirect").then((m) => m.GitHubDirect), inCard);
+/** What the panel's repository list needs in a card (CSS px at --font-scale 1; widgets/direct/README.md); a device shows
+ * it only with "Knöpfe wie am PC". */
+export const githubNormalSize = { width: 342, height: 372, asked: true } as const;
 
 type Run = { name?: string; status?: string; conclusion?: string | null; branch?: string; at?: number; url?: string };
 export type RepoSummary = {
@@ -41,8 +45,28 @@ export type RepoSummary = {
 type Rate = { authenticated: boolean; login?: string | null; limit?: number | null; remaining?: number | null; reset?: number | null };
 export type ReposResult = { repos: RepoSummary[]; rate: Rate; at: number };
 
-export const count = (n?: number | null) => n == null ? "—" : n >= 10_000 ? `${(n / 1000).toLocaleString(locale(), { maximumFractionDigits: 1 })}k` : n.toLocaleString(locale());
-const day = (ms?: number) => ms ? new Date(ms).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" }) : "";
+const oneDigit = (n: number) => n.toLocaleString(locale(), { maximumFractionDigits: 1 });
+export const count = (n?: number | null) => n == null ? "—" : n >= 999_950 ? t("{n} Mio.", { n: oneDigit(n / 1e6) }) : n >= 10_000 ? `${oneDigit(n / 1000)}k` : n.toLocaleString(locale());
+/** The same primary value on a short panel card and on a phone. An unavailable repo is not a repo with zero stars. */
+export function repoMetric(r: RepoSummary, parts: GithubPart[]) {
+  if (!r.ok) return null;
+  if (parts.includes("stars") && r.stars != null) return { icon: Star, value: count(r.stars), label: t("Sterne") };
+  if (parts.includes("downloads") && r.downloadsTotal != null) return { icon: Download, value: count(r.downloadsTotal), label: t("Downloads") };
+  if (parts.includes("issues") && r.openIssues != null) return { icon: CircleDot, value: count(r.openIssues), label: t("Offene Issues") };
+  if (parts.includes("pulls") && r.openPulls != null) return { icon: GitPullRequest, value: count(r.openPulls), label: t("Pull Requests") };
+  if (parts.includes("release") && r.release?.tag) return { icon: Tag, value: r.release.tag, label: t("Neueste Version") };
+  return null;
+}
+export function repoLabel(r: RepoSummary, metric: ReturnType<typeof repoMetric>) {
+  if (!r.ok) {
+    const error = r.error ? t(r.error) : t("GitHub ist nicht erreichbar.");
+    return `${r.repo}: ${error}`;
+  }
+  const name = metric?.icon === Star ? t("{repo}: {stars} Sterne, Details öffnen", { repo: r.repo, stars: r.stars! })
+    : metric ? `${r.repo}: ${metric.label} ${metric.value}` : r.repo;
+  return r.stale ? `${name} · ${t("Zuletzt bekannter Stand")}` : name;
+}
+export const day = (ms?: number) => ms ? new Date(ms).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" }) : "";
 export function RunIcon({ run, size = 16 }: { run?: Run | null; size?: number }) {
   if (!run) return null;
   if (run.status && run.status !== "completed") return <LoaderCircle size={size} className="spin gh-running" aria-label={t("Läuft")} />;
@@ -50,7 +74,10 @@ export function RunIcon({ run, size = 16 }: { run?: Run | null; size?: number })
   if (run.conclusion === "failure" || run.conclusion === "timed_out") return <CircleX size={size} className="gh-fail" aria-label={t("Fehlgeschlagen")} />;
   return <CircleDot size={size} className="gh-neutral" aria-label={run.conclusion ?? ""} />;
 }
-const runLabel = (run?: Run | null) => !run ? "" : run.status !== "completed" ? t("Build läuft") : run.conclusion === "success" ? t("Build erfolgreich") : run.conclusion === "failure" ? t("Build fehlgeschlagen") : t("Build: {state}", { state: run.conclusion ?? run.status ?? "" });
+/** The build's state in one word, for a card too narrow for runLabel's. */
+export const runState = (run: Run) => run.status && run.status !== "completed" ? t("Läuft") : run.conclusion === "success" ? t("Erfolgreich")
+  : run.conclusion === "failure" || run.conclusion === "timed_out" ? t("Fehlgeschlagen") : run.conclusion ?? "";
+export const runLabel = (run?: Run | null) => !run ? "" : run.status !== "completed" ? t("Build läuft") : run.conclusion === "success" ? t("Build erfolgreich") : run.conclusion === "failure" ? t("Build fehlgeschlagen") : t("Build: {state}", { state: run.conclusion ?? run.status ?? "" });
 
 function useRepos(widget: Widget) {
   const { run } = useDeckActions();
@@ -71,7 +98,7 @@ function useRepos(widget: Widget) {
   return { repos, data, loading, load };
 }
 
-function HistoryLine({ points, field }: { points: { date: string; stars?: number; downloads?: number }[]; field: "stars" | "downloads" }) {
+export function HistoryLine({ points, field }: { points: { date: string; stars?: number; downloads?: number }[]; field: "stars" | "downloads" }) {
   const values = points.map((p) => p[field] ?? NaN).filter(Number.isFinite);
   const line = sparkline(values);
   return line ? <svg className="gh-spark" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true"><polyline points={line} /></svg> : null;
@@ -84,29 +111,40 @@ export function GitHubWidget({ widget }: { widget: Widget }) {
   const root = useRef<HTMLDivElement>(null);
   const size = useElementSize(root);
   const direct = useControlStyle("github", root, githubNormalSize) === "direct";
+  // The list ends below a whole repository.
+  const rows = useFitEntries();
   const parts = widget.config.githubShow ?? defaultGithubParts;
   const has = (p: GithubPart) => parts.includes(p);
   const setupDialog = setup && <ReposSetup widget={widget} onClose={() => setSetup(false)} />;
   const own = appRepository();
-  if (!repos.length) return <div ref={root} className="github-widget"><Empty icon={GitBranch} title={t("Noch kein Repository")} detail={own ? t("Zum Beispiel {repo} oder ein eigenes Repository.", { repo: own }) : undefined}
+  if (!repos.length) return <div ref={root} className="github-widget"><Nothing icon={GitBranch} title={t("Noch kein Repository")} detail={hostRole() !== "panel" ? t("Am PC einrichten.") : own ? t("Zum Beispiel {repo} oder ein eigenes Repository.", { repo: size.width > 0 && size.width < 135 ? own.replace("/", "/\u200b") : own }) : undefined}
     action={() => setSetup(true)} actionLabel={t("Repository hinzufügen")} actionIcon={Plus} />{setupDialog}</div>;
-  if (!data) return <div ref={root} className="github-widget"><Empty icon={LoaderCircle} title={t("GitHub wird gelesen …")} /></div>;
-  const tiny = size.width > 0 && (size.width < 250 || size.height < 140);
+  if (!data) return <div ref={root} className="github-widget"><Nothing icon={LoaderCircle} title={t("GitHub wird gelesen …")} /></div>;
   const list = data.repos;
+  // A low card with a lot of width has room for the whole line of a repository, without the row of buttons below.
+  const flat = size.width >= 700 && size.height >= 104 && size.height < 140;
+  const tiny = list.length > 0 && size.width > 0 && !flat && ((size.width < 250 && (list.length === 1 || size.height < 200)) || size.height < 140);
   const detail = open && list.find((r) => r.repo === open);
   const limited = data.rate.remaining != null && data.rate.remaining <= 2;
-  if (direct && list.length) return <div ref={root} className="github-widget info-direct"><GitHubDirect list={list} result={data} onOpen={setOpen} />
+  const rateNotice = limited ? t("GitHub-Limit erreicht, neue Werte ab {time}", { time: new Date((data.rate.reset ?? 0) * 1000).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) }) : null;
+  const footer = rateNotice ?? t("Stand {time}", { time: new Date(data.at).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) });
+  if (direct && list.length) return <div ref={root} className="github-direct"><GitHubDirect list={list} parts={parts} result={data} onOpen={setOpen} />
     {detail && <RepoDetail summary={detail} authenticated={data.rate.authenticated} onClose={() => setOpen(null)} />}</div>;
   return <div ref={root} className={`github-widget ${tiny ? "tiny" : ""}`}>
     {tiny ? (() => {
       const r = list[0];
-      return <button className="gh-tiny" onClick={() => setOpen(r.repo)} aria-label={t("{repo}: {stars} Sterne, Details öffnen", { repo: r.repo, stars: r.stars ?? 0 })}>
-        <span className="gh-tiny-name">{r.name ?? r.repo}</span>
-        <strong><Star size={18} />{count(r.stars)}</strong>
-        <small>{has("downloads") && r.downloadsTotal != null && <><Download size={13} />{count(r.downloadsTotal)}</>}<RunIcon run={r.actions} size={14} /></small>
+      const metric = repoMetric(r, parts);
+      const issue = !r.ok ? (r.error ? t(r.error) : t("GitHub ist nicht erreichbar.")) : r.stale ? t("Zuletzt bekannter Stand") : rateNotice;
+      const downloads = has("downloads") && metric?.icon !== Download && r.downloadsTotal != null;
+      const build = has("actions") && r.actions;
+      return <button className="gh-tiny" onClick={() => setOpen(r.repo)} aria-label={repoLabel(r, metric)} title={issue ?? r.repo}>
+        <span className="gh-tiny-name" title={r.repo}>{r.name ?? r.repo}</span>
+        {metric && <strong title={metric.label}><metric.icon size={18} /><span>{metric.value}</span></strong>}
+        {issue ? <small className="gh-stale"><TriangleAlert size={14} /><span>{issue}</span></small>
+          : (downloads || build) && <small>{downloads && <><Download size={13} />{count(r.downloadsTotal)}</>}{build && <RunIcon run={build} size={14} />}</small>}
       </button>;
     })() : list.length === 1 && list[0].ok && size.height > 330 ? <LargeRepo summary={list[0]} parts={parts} onOpen={() => setOpen(list[0].repo)} />
-    : <div className="gh-list">{list.map((r) => <button key={r.repo} className={`gh-repo ${r.ok ? "" : "failed"}`} onClick={() => setOpen(r.repo)}>
+    : <div ref={rows} className="gh-list">{list.map((r) => <button key={r.repo} className={`gh-repo ${r.ok ? "" : "failed"}`} title={repoLabel(r, null)} onClick={() => setOpen(r.repo)}>
       <span className="gh-head">
         {r.avatar ? <img src={r.avatar} alt="" className="gh-avatar" draggable={false} /> : <GitBranch size={20} />}
         <span className="gh-title"><strong>{r.name ?? r.repo}</strong><small>{r.ok ? r.repo : t(r.error ?? "")}</small></span>
@@ -120,12 +158,11 @@ export function GitHubWidget({ widget }: { widget: Widget }) {
         {has("release") && r.release?.tag && <span title={t("Neueste Version")}><Tag size={14} />{r.release.tag}</span>}
       </span>}
       {r.ok && size.height > 190 && list.length === 1 && has("stars") && (r.history?.points.length ?? 0) > 2 && <HistoryLine points={r.history!.points} field="stars" />}
-      {r.ok && has("commits") && size.height > 220 && list.length <= 2 && r.commits?.[0] && <small className="gh-commit"><GitCommitHorizontal size={13} />{r.commits[0].message} · {ago(r.commits[0].date ?? 0)}</small>}
+      {r.ok && has("commits") && size.height > 220 && list.length <= 2 && r.commits?.[0] && <small className="gh-commit" title={r.commits[0].message}><GitCommitHorizontal size={13} /><span>{r.commits[0].message} · {ago(r.commits[0].date ?? 0)}</span></small>}
       {r.stale && <small className="gh-stale"><TriangleAlert size={13} />{t("Zuletzt bekannter Stand")}</small>}
     </button>)}</div>}
-    {!tiny && <div className="gh-footer">
-      <small>{limited ? t("GitHub-Limit erreicht, neue Werte ab {time}", { time: new Date((data.rate.reset ?? 0) * 1000).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) })
-        : t("Stand {time}", { time: new Date(data.at).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) })}</small>
+    {!tiny && !(flat && list.length > 0) && <div className="gh-footer">
+      <small className={rateNotice ? "" : "gh-time"} title={footer}>{footer}</small>
       <span className="gh-footer-actions">
         {hostRole() === "panel" && <button className="icon-button small" aria-label={t("Repository hinzufügen")} onClick={() => setSetup(true)}><Plus size={17} /></button>}
         <button className="icon-button small" aria-label={t("Aktualisieren")} disabled={loading} onClick={() => void load(true)}><RefreshCw size={16} className={loading ? "spin" : ""} /></button>
@@ -136,16 +173,25 @@ export function GitHubWidget({ widget }: { widget: Widget }) {
   </div>;
 }
 
+/** What the card is too low for leaves whole, so the lines below it may still fit: half a graph or line says nothing. */
+export function wholeParts(box: HTMLElement) {
+  const parts = [...box.querySelectorAll<HTMLElement>(":scope > :not(.gh-large-commits), .gh-large-commits > small")];
+  for (const part of parts) part.hidden = false;
+  const { bottom } = box.getBoundingClientRect();
+  for (const part of parts) part.hidden = part.getBoundingClientRect().bottom > bottom + 1;
+}
 /** A large card with one repository: numbers, star history, release, build and recent commits right on the card. */
 function LargeRepo({ summary: r, parts, onOpen }: { summary: RepoSummary; parts: GithubPart[]; onOpen: () => void }) {
   const has = (p: GithubPart) => parts.includes(p);
   const points = r.history?.points ?? [];
-  return <button className="gh-large" onClick={onOpen} aria-label={t("{repo}: {stars} Sterne, Details öffnen", { repo: r.repo, stars: r.stars ?? 0 })}>
+  const names = [has("stars") && t("Sterne"), has("downloads") && t("Downloads"), has("issues") && t("Offene Issues"), has("pulls") && t("Pull Requests")].filter((name) => name !== false);
+  return <button ref={usePanelFit(wholeParts)} className="gh-large" onClick={onOpen} aria-label={repoLabel(r, repoMetric(r, parts))}>
     <span className="gh-head">
       {r.avatar ? <img src={r.avatar} alt="" className="gh-avatar" draggable={false} /> : <GitBranch size={20} />}
-      <span className="gh-title"><strong>{r.name ?? r.repo}</strong><small>{r.description ?? r.repo}</small></span>
+      <span className="gh-title"><strong>{r.name ?? r.repo}</strong><small title={r.description ?? r.repo}>{r.description ?? r.repo}</small></span>
     </span>
-    <span className="gh-numbers compact">
+    {r.stale && <small className="gh-stale"><TriangleAlert size={13} />{t("Zuletzt bekannter Stand")}</small>}
+    <span className="gh-numbers compact even-row" style={evenRow(names)}>
       {has("stars") && <span><Star size={16} /><strong>{count(r.stars)}</strong><small>{t("Sterne")}</small></span>}
       {has("downloads") && <span><Download size={16} /><strong>{count(r.downloadsTotal)}</strong><small>{t("Downloads")}</small></span>}
       {has("issues") && <span><CircleDot size={16} /><strong>{count(r.openIssues)}</strong><small>{t("Offene Issues")}</small></span>}
@@ -154,7 +200,7 @@ function LargeRepo({ summary: r, parts, onOpen }: { summary: RepoSummary; parts:
     {has("stars") && points.length > 2 && <span className="gh-large-chart"><HistoryLine points={points} field="stars" /><small>{t("Sterne im Verlauf")}</small></span>}
     {has("release") && r.release?.tag && <span className="gh-line"><Tag size={15} /><strong>{r.release.tag}</strong><small>{day(r.release.date)} · {t("{n} Downloads", { n: count(r.release.downloads) })}</small></span>}
     {has("actions") && r.actions && <span className="gh-line"><RunIcon run={r.actions} size={15} /><strong>{runLabel(r.actions)}</strong><small>{ago(r.actions.at ?? 0)}</small></span>}
-    {has("commits") && !!r.commits?.length && <span className="gh-large-commits">{r.commits.slice(0, 3).map((c) => <small key={c.sha}><GitCommitHorizontal size={13} />{c.message} · {ago(c.date ?? 0)}</small>)}</span>}
+    {has("commits") && !!r.commits?.length && <span className="gh-large-commits">{r.commits.slice(0, 3).map((c) => <small key={c.sha} title={c.message}><GitCommitHorizontal size={13} /><span>{c.message} · {ago(c.date ?? 0)}</span></small>)}</span>}
   </button>;
 }
 
@@ -256,7 +302,7 @@ function IssueList({ repo, authenticated }: { repo: string; authenticated: boole
   const own = useDetail(repo, "mine", mine);
   const data = mine ? own : all;
   return <>
-    <div className="choice-chips" role="radiogroup" aria-label={t("Issues")} style={{ gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
+    <div className="choice-chips even-row" role="radiogroup" aria-label={t("Issues")} style={evenRow([t("Offene Issues"), t("Meine Issues")])}>
       <button role="radio" aria-checked={!mine} className={!mine ? "active" : ""} onClick={() => setMine(false)}>{t("Offene Issues")}</button>
       <button role="radio" aria-checked={mine} className={mine ? "active" : ""} disabled={!authenticated} onClick={() => setMine(true)}>{t("Meine Issues")}</button>
     </div>

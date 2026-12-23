@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./DeckContext", async (original) => ({ ...(await original<object>()), ...(await import("./test/fakeDeck")).fakeDeckHooks }));
 
+import { claudeProbeStatus } from "./agentLimits";
 import { fakeDeck } from "./test/fakeDeck";
 import { cleanup, click, getByRole, queryByRole, render } from "./test/dom";
 import { emptySnapshot } from "./snapshotStore";
@@ -76,6 +77,23 @@ describe("one-time card after the update", () => {
 });
 
 describe("where the limits are shown", () => {
+  it("disables paid requests in test copies and names the reason in the AI Center", async () => {
+    fakeDeck.reset({ snapshot: snapshot({ limitsBlocked: "testCopy" }), profile: marked() });
+    await render(<><Notice /><AgentCenter initialProvider="claude" onClose={vi.fn()} /></>);
+    expect(card()).toBeNull();
+    expect(document.querySelector(".claude-limits-status")?.textContent).toContain("Testkopie");
+    expect((getByRole("switch", "Claude-Limits automatisch aktualisieren") as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it("explains a completed probe without usage data even after automatic refresh was enabled", async () => {
+    fakeDeck.reset({ profile: profileWith((p) => { p.settings.claudeLimitsAuto = true; }), snapshot: snapshot({ limitsProbeEmpty: true }) });
+    await render(<AgentCenter initialProvider="claude" onClose={vi.fn()} />);
+    expect(document.querySelector(".claude-limits-status")?.textContent).toContain("keine Limitdaten");
+    expect(claudeProbeStatus({ status: "", sessions: [], limitsProbeError: "timeout" })).toBe("Claude hat nicht rechtzeitig geantwortet.");
+    expect(claudeProbeStatus({ status: "", sessions: [], limitsProbeError: "failed" })).toBe("Die Limits ließen sich nicht abfragen.");
+    expect(claudeProbeStatus({ status: "", sessions: [], limitsProbeEmpty: false, limitsProbeError: null })).toBeNull();
+  });
+
   const limitsWidget = newWidget("limits", 0, 0);
   it("the limit widget says the refresh is off and leads to the switch in the settings", async () => {
     fakeDeck.reset({ snapshot: snapshot() });

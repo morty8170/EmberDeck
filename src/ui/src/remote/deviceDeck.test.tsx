@@ -1,7 +1,7 @@
 // DeckContext on a phone, a tablet or in the preview (role "remote"/"preview"): never the browser preview with a profile
 // from local storage, the profile only from the host (init and the "profile" event, taken as received), no autosave and
 // no save on closing, and the state again after a reconnect. The bridge is a fake; data is invented.
-import { act } from "react";
+import { act, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { InitResult } from "../commands";
 import type { Profile } from "../types";
@@ -25,8 +25,8 @@ vi.mock("../bridge", () => ({
   setListenerErrorHandler: () => undefined,
 }));
 
-import { DeckProvider, useDeckActions, useDeckStatus, useProfile, useSnapshot } from "../DeckContext";
-import { setTransport } from "../transport";
+import { DeckProvider, useDeckActions, useDeckStatus, useProfile, useSnapshot, useToastState } from "../DeckContext";
+import { setTransport, type HostRole } from "../transport";
 import { defaultProfile } from "../profile";
 import { cleanup, render, settle } from "../test/dom";
 
@@ -46,7 +46,7 @@ function initResult(profile: unknown): InitResult {
     requests: [], notifications: [], version: "9.9.9", app: null as unknown as InitResult["app"], profileError: null, profileRecovered: null };
 }
 
-let seen: { ready: boolean; page: string; gaming: boolean; codex: unknown; media?: string; update?: ReturnType<typeof useDeckActions>["update"]; replace?: ReturnType<typeof useDeckActions>["replace"] } = { ready: false, page: "", gaming: false, codex: null };
+let seen: { ready: boolean; page: string; gaming: boolean; codex: unknown; media?: string; style?: string; said?: string[]; update?: ReturnType<typeof useDeckActions>["update"]; replace?: ReturnType<typeof useDeckActions>["replace"] } = { ready: false, page: "", gaming: false, codex: null };
 function Probe() {
   const { ready } = useDeckStatus();
   const profile = useProfile();
@@ -54,7 +54,7 @@ function Probe() {
   const codex = useSnapshot((s) => s.codex);
   const background = profile.settings.backgroundMedia;
   const media = background && "url" in background ? background.url : undefined;
-  seen = { ready, page: profile.layouts.standard[0]?.name ?? "", gaming: "gaming" in profile.layouts, codex, media, update, replace };
+  seen = { ready, page: profile.layouts.standard[0]?.name ?? "", gaming: "gaming" in profile.layouts, codex, media, style: profile.settings.style, said: useToastState().toasts.map((item) => item.text), update, replace };
   return null;
 }
 
@@ -63,11 +63,12 @@ function memoryStorage(): Storage {
   return { getItem: (k) => data.get(k) ?? null, setItem: vi.fn((k: string, v: string) => { data.set(k, v); }), removeItem: (k) => { data.delete(k); }, clear: () => data.clear(), key: () => null, get length() { return data.size; } };
 }
 
+const asRole = (role: HostRole) => setTransport({ kind: "socket", send: () => undefined, onMessage: () => undefined, ready: () => host.ready, onState: () => () => undefined }, role);
 beforeEach(() => {
   vi.useFakeTimers();
   host.ready = true; host.calls = []; host.answer = null; host.listeners.clear(); host.reinit.clear();
   vi.stubGlobal("localStorage", memoryStorage());
-  setTransport({ kind: "socket", send: () => undefined, onMessage: () => undefined, ready: () => host.ready, onState: () => () => undefined }, "remote");
+  asRole("remote");
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
@@ -118,6 +119,20 @@ describe("DeckContext on a device", () => {
     expect(seen.page).toBe("Nach dem Aufwachen");
   });
 
+  it("shows the PC's look as it comes: the end of the Christmas theme is the PC's, and the device follows with the next profile", async () => {
+    vi.setSystemTime(new Date(2027, 0, 6, 23, 59, 50));
+    const inStyle = (style: Profile["settings"]["style"]) => { const p = projected(); p.settings.style = style; return p; };
+    host.answer = async () => initResult(inStyle("xmas"));
+    await render(<DeckProvider><Probe /></DeckProvider>);
+    await settle();
+    await later(60_000);
+    // It neither changes nor remembers nor says anything itself; a moment later the PC sends its changed profile.
+    expect([seen.style, seen.said, host.calls.filter((c) => c.method !== "init")]).toEqual(["xmas", [], []]);
+    await emit("profile", inStyle("ocean"));
+    expect(seen.style).toBe("ocean");
+    expect(localStorage.setItem).not.toHaveBeenCalledWith(expect.anything(), expect.stringContaining("xmas"));
+  });
+
   it("takes the new session's picture addresses from the init asked after a switch", async () => {
     const withPicture = (cap: string) => {
       const p = projected();
@@ -131,5 +146,46 @@ describe("DeckContext on a device", () => {
     // The transport moved to a new session (socket instead of HTTP): the old capability is dead on the PC.
     await act(async () => { for (const l of host.reinit) l(initResult(withPicture("NEWCAP"))); });
     expect(seen.media).toBe("/m/NEWCAP/media/Strand.png");
+  });
+});
+
+/** What a card may leave behind: a message, and something of its own (an open sheet, a counter). */
+let card: { deck: ReturnType<typeof useDeckActions>; count: () => void };
+function Card() {
+  const [counted, setCounted] = useState(0), { toasts } = useToastState();
+  card = { deck: useDeckActions(), count: () => setCounted((n) => n + 1) };
+  return <output>{[counted, ...toasts.map((item) => item.text)].join(" ")}</output>;
+}
+
+describe("a message in the preview of a device", () => {
+  const refuse = async (method: string) => { if (method === "init") return initResult(projected()); throw new Error("Für dieses Gerät nicht freigegeben."); };
+  const show = async (role: HostRole) => {
+    asRole(role);
+    host.answer = refuse;
+    const shown = await render(<DeckProvider><Card /></DeckProvider>);
+    await settle();
+    return () => shown.querySelector("output")!.textContent;
+  };
+
+  it("never comes by itself: nobody taps in there, a card only asked for something while it was built", async () => {
+    const text = await show("preview");
+    await act(async () => { expect(await card.deck.run("photos.list", { id: "album" })).toBeUndefined(); });
+    expect(text()).toBe("0");
+    // On the device the same refusal answers a tap.
+    cleanup();
+    const onDevice = await show("remote");
+    await act(async () => { await card.deck.run("photos.list", { id: "album" }); });
+    expect(onDevice()).toBe("0 Für dieses Gerät nicht freigegeben.");
+  });
+
+  it("goes with the device it was about, like everything else that was open there", async () => {
+    const text = await show("preview");
+    await act(async () => { card.count(); card.deck.toast("Vom Handy"); });
+    // Other pages of the same device: it goes on.
+    await emit("profile", { profile: projected("Neu"), layout: null });
+    expect(text()).toBe("1 Vom Handy");
+    // The pages of another one: as if it had just been opened.
+    await emit("restart", null);
+    expect(text()).toBe("0");
   });
 });

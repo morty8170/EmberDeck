@@ -13,6 +13,8 @@ export interface Palette {
   muted?: number;
   /** Tint of every grey: hue in degrees and chroma. */
   hue: number; chroma: number;
+  /** Tint of the light greys (in a dark theme: the texts), where it is another one than that of the surfaces. */
+  inkTint?: [hue: number, chroma: number];
   /** Shadows and scrims: lightness, chroma, hue, strength (alpha factor). */
   shade: [number, number, number, number];
   /** Chroma factor for status colours. */
@@ -21,7 +23,7 @@ export interface Palette {
   wall: [string, string, string, string];
 }
 
-export type Glyph = "spark" | "honey" | "heart" | "pixel" | "paw" | "flake" | "petal" | "bubble" | "star";
+export type Glyph = "spark" | "cane" | "honey" | "heart" | "pixel" | "paw" | "flake" | "petal" | "bubble" | "star";
 
 export interface ThemePack {
   id: StyleId;
@@ -39,6 +41,10 @@ export interface ThemePack {
   glyph: Glyph;
   /** Has a mascot in the corners beside the dock. */
   mascot: boolean;
+  /** There for a part of every year only: from the first to the last of these days ([month, day] in local time, both whole);
+   * it may run over New Year. Outside it no list shows the theme or its scene, and whoever has it gets the look from before
+   * back (season.ts). */
+  season?: { from: [month: number, day: number]; until: [month: number, day: number] };
   values: Partial<ThemeValues>;
 }
 
@@ -62,6 +68,19 @@ export const themePacks: ThemePack[] = [
     accent: { dark: "#ffb47a", light: "#c4672c" }, accents: ["#ffb47a", "#ff8f6b", "#f6c177", "#e7a6ff", "#7fbcff"],
     scene: "dusk", particles: "embers", logo: "deck", glyph: "spark", mascot: false,
     values: {},
+  },
+  {
+    // Fir green, warm gold and berry red; the light version is the morning after. Its accent is the green, not the red: red
+    // buttons would look like the ones that delete. The drawings load when the theme first shows (XmasArt.tsx).
+    id: "xmas", name: msg("Weihnachtsabend"), tagline: msg("Geschmückter Tannenbaum, Geschenke, Kerzenbogen und ein verschneites Dorf vor dem Fenster."),
+    scheme: "dark",
+    palettes: {
+      dark: dark(.185, .965, 163, .042, ["#f0cf86", "#215242", "#143a2f", "#0b211b"], { muted: .875, inkTint: [84, .018] }),
+      light: light(.94, .988, .28, 82, .024, ["#fff9ec", "#eadabd", "#d6c09b", "#f5ebda"]),
+    },
+    accent: { dark: "#f2c469", light: "#166039" }, accents: ["#f2c469", "#166039", "#d1394a", "#f3a36b", "#8fc6ff"],
+    scene: "xmas", particles: "glitter", logo: "bauble", glyph: "cane", mascot: true, season: { from: [12, 1], until: [1, 6] },
+    values: { radius: 24, gap: 14, transparency: .82, backgroundBrightness: 1, backgroundTint: .6, backgroundDim: .08 },
   },
   {
     id: "bear", name: msg("Honigbär"), tagline: msg("Cremeweiß, Beige und Braun. Ein Bär im Bärenwald, Pollen und Bienen."),
@@ -170,6 +189,23 @@ for (const pack of themePacks) localize(pack, ["name", "tagline"]);
 
 export const packById = (id: StyleId | undefined): ThemePack => themePacks.find((p) => p.id === id) ?? themePacks[0];
 
+/** A theme with a season is there now; every other one always is. */
+export function inSeason({ season }: Pick<ThemePack, "season">, now = new Date()): boolean {
+  if (!season) return true;
+  const number = (month: number, day: number) => month * 100 + day;
+  const today = number(now.getMonth() + 1, now.getDate()), from = number(...season.from), until = number(...season.until);
+  return from <= until ? today >= from && today <= until : today >= from || today <= until;
+}
+/** The themes there are now, for every list to choose from. */
+export const availablePacks = (now?: Date) => themePacks.filter((pack) => inSeason(pack, now));
+/** What shows a theme: its style, or its scene as the background without a picture of the person's own over it. */
+type Look = Partial<Pick<ThemeValues, "style" | "background" | "backgroundMedia">>;
+const shows = (look: Look, pack: ThemePack) => look.style === pack.id || (look.background === pack.scene && !look.backgroundMedia);
+/** The look shows a theme that has a season. */
+export const seasonal = (look: Look) => themePacks.some((pack) => pack.season && shows(look, pack));
+/** The look shows nothing of a theme that is not there now. */
+export const available = (look: Look, now?: Date) => themePacks.every((pack) => inSeason(pack, now) || !shows(look, pack));
+
 /** Old colour presets (before 0.9) and the style that replaced each. */
 export const legacyPresets: Record<string, string> = {
   "preset:night": "preset:space", "preset:neon": "preset:cyber", "preset:forest": "preset:cozy", "preset:sunset": "preset:sakura",
@@ -193,6 +229,9 @@ export function resolveDecor(style: StyleId | undefined, decor: Decor | undefine
 }
 
 const n = (x: number) => String(Math.round(x * 10000) / 10000);
+/** From the tint of the surfaces over to that of the texts, by the lightness `l` a colour has in the stylesheet: up to .5 the
+ * one, from .75 on the other. */
+const tint = (surface: number, ink = surface) => ink === surface ? n(surface) : `calc(${n(surface)} + ${n(ink - surface)} * clamp(0, l * 4 - 2, 1))`;
 /**
  * CSS variables that remap the stylesheet's colours (see themableColors.ts). Empty for Ember dark:
  * the stylesheet as written.
@@ -200,7 +239,7 @@ const n = (x: number) => String(Math.round(x * 10000) / 10000);
 export function paletteVars(pack: ThemePack, scheme: Scheme): Record<string, string> {
   const p = pack.palettes[scheme];
   if (!p) return {};
-  const vars: Record<string, string> = { "--tc-nc": n(p.chroma), "--tc-nh": n(p.hue), "--tc-sc": n(p.saturation ?? 1) };
+  const vars: Record<string, string> = { "--tc-nc": tint(p.chroma, p.inkTint?.[1]), "--tc-nh": tint(p.hue, p.inkTint?.[0]), "--tc-sc": n(p.saturation ?? 1) };
   if (p.peak !== undefined) {
     // Light: a tent — dark surfaces rise to the peak, everything brighter falls towards the ink.
     const up = (p.peak - p.paper) / (REF_PEAK - REF_PAPER), down = (p.ink - p.peak) / (REF_INK - REF_PEAK);

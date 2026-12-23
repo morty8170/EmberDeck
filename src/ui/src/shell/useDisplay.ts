@@ -38,7 +38,7 @@ export function useStandbyClock(mode: Mode, evening: boolean) {
 /** Panel brightness per view (DDC/CI), told to the host once when the view, its value or the dashboard's monitor
  * changes. A view without its own value ("Wie vorher") sends null: the host gives back the brightness from before a view
  * with its own value (for example a dark Standby), unless someone changed it meanwhile (ViewBrightness.cs).
- * `onPanel` false (the usage "devices": the window is the device centre on the main monitor): no view sets a brightness
+ * `onPanel` false (the usage "devices": the window is "Handy & Tablet" on the main monitor): no view sets a brightness
  * there; one set on the panel before is given back once (null). */
 export function useViewBrightness(ready: boolean, mode: Mode, viewBrightness: number | undefined, onPanel = true) {
   const { toast } = useDeckActions();
@@ -61,7 +61,7 @@ export function useViewBrightness(ready: boolean, mode: Mode, viewBrightness: nu
 /** Standby option "Auch OLED-Schutz einschalten": once per standby phase, and only while nothing plays or runs full
  * screen (oled.ts). Any input ends it (exitOnInput), which also ends the idle time and so the standby phase. Checked on
  * every host update without rendering the caller. `onPanel` false (the usage "devices"): never – there is no panel
- * showing Standby, only the device centre on the main monitor. */
+ * showing Standby, only "Handy & Tablet" on the main monitor. */
 export function useStandbyOled(mode: Mode, profile: Profile, onPanel = true) {
   const { run } = useDeckActions();
   const store = useSnapshotStore();

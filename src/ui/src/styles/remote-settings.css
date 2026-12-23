@@ -1,7 +1,7 @@
 /* Einstellungen → Anzeige & Geräte and Handy & Tablet (dialogs/RemoteSettings.tsx): calm content surfaces without glass.
    The status line with its dot, the address large enough to type from across the room, hints with their button, and
    the paired devices as compact rows with a large remove target. */
-.remote-status { display: flex; align-items: center; gap: 10px; margin: 14px 0 6px; color: #e9dfe2; font-size: calc(15px * var(--font-scale)); line-height: 1.4; }
+.remote-status { display: flex; align-items: center; gap: 10px; margin: 14px 0 6px; color: #e9dfe2; font-size: max(12px, calc(15px * var(--font-scale))); line-height: 1.4; }
 .remote-status-dot { width: 10px; height: 10px; border-radius: 50%; background: #8d838a; flex-shrink: 0; }
 .remote-status.ok .remote-status-dot { background: #83bf9a; }
 .remote-status.warn .remote-status-dot { background: #f0b45c; }
@@ -11,8 +11,8 @@
 .remote-hint { display: grid; gap: 8px; margin: 10px 0; }
 .remote-hint > p { margin: 0; }
 .remote-hint > button { justify-self: start; }
-.remote-adapters { display: flex; flex-wrap: wrap; gap: 8px; }
-.remote-adapters > button { min-height: 52px; display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; }
+.remote-adapters { --even-gap: 8px; }
+.remote-adapters > button { min-height: 52px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; overflow-wrap: anywhere; }
 .remote-adapters small { color: var(--muted); font-size: max(12px, calc(12.5px * var(--font-scale))); font-variant-numeric: tabular-nums; }
 /* "Per USB (Android)" (dialogs/RemoteUsb.tsx): the devices adb lists and the steps. */
 .remote-usb-devices { list-style: none; margin: 4px 0 8px; padding: 0; display: grid; gap: 4px; line-height: 1.4; }
@@ -20,16 +20,17 @@
 .remote-usb > .info-box { margin: 10px 0 4px; }
 /* The USB assistant (R37): a live checklist that moves on by itself; the active step stands out, finished ones are calm. */
 .usb-steps { list-style: none; margin: 10px 0 8px; padding: 0; display: grid; gap: 10px; }
-.usb-step { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 12px; border-radius: 14px; border: 1px solid #ffffff12; background: #ffffff05; }
+.usb-step { --mark: max(26px, calc(26px * var(--font-scale))); display: grid; grid-template-columns: var(--mark) minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 12px; border-radius: 14px; border: 1px solid #ffffff12; background: #ffffff05; }
 .usb-step[data-state="active"] { border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
 /* A step still to come dims only its mark and title: hints in it (the manufacturers) stay readable and usable. */
-.usb-step[data-state="todo"] > .usb-step-mark, .usb-step[data-state="todo"] strong { opacity: .6; }
-.usb-step-mark { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #ffffff10; color: var(--muted);
+.usb-step[data-state="todo"] > .usb-step-mark, .usb-step[data-state="todo"] > div > strong { opacity: .6; }
+.usb-step-mark { display: grid; place-items: center; width: var(--mark); height: var(--mark); line-height: 1; border-radius: 50%; background: #ffffff10; color: var(--muted);
   font-size: max(12px, calc(13px * var(--font-scale))); font-weight: 700; font-variant-numeric: tabular-nums; }
 .usb-step[data-state="done"] .usb-step-mark { background: #83bf9a33; color: #83bf9a; }
 /* The active step: its number in the accent, inside an accent ring (not only a tint). */
 .usb-step[data-state="active"] .usb-step-mark { background: var(--accent); color: var(--accent-ink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
-.usb-step strong { display: block; line-height: 26px; }
+/* The step's title; the bold words of a sentence below it stay in their line. */
+.usb-step > div > strong { display: block; line-height: var(--mark); }
 .usb-step p { margin: 4px 0; line-height: 1.45; }
 .usb-step .mode-more { margin: 4px 0; }
 /* The manufacturers open and close: a chevron says so (the summary is a flex row, without the browser's marker). */
@@ -41,19 +42,8 @@
 .usb-progress { height: 8px; border-radius: 999px; background: #ffffff14; overflow: hidden; margin: 6px 0 2px; }
 .usb-progress > span { display: block; height: 100%; background: var(--accent); transition: width .3s ease; }
 .remote-usb-licence { margin: 2px 0 6px; font-size: max(12px, calc(13px * var(--font-scale))); }
-.device-pair-cable { margin-top: 12px; }
-/* Nothing arrived / refused (RemoteUsb.tsx OpenResult): the explanation, then the address and the short code, each a
-   group of its own with clear space; the address large enough to type off the screen, the code set apart. */
+/* A failed installation of the app (RemoteUsbApp.tsx AppProblem): what happened, then the way on. */
 .usb-open-problem { display: grid; gap: 14px; }
 .usb-open-problem p { margin: 0; }
 .usb-open-why { display: grid; gap: 6px; line-height: 1.45; }
 .usb-open-title { font-weight: 650; }
-.usb-manual { display: grid; gap: 12px; padding: 12px 16px; border-radius: 14px; background: #ffffff08; border: 1px solid #ffffff14; }
-.usb-manual-group { display: grid; gap: 4px; }
-.usb-manual-label { color: var(--muted); font-size: max(12px, calc(13px * var(--font-scale))); }
-/* ".app" because the info box's small-text rule (.app :is(.info-box p, …)) would win otherwise. */
-.app .usb-manual .device-pair-address { color: #fff4e6; font-size: calc(24px * var(--font-scale)); font-weight: 700; font-variant-numeric: tabular-nums;
-  letter-spacing: .01em; overflow-wrap: anywhere; user-select: text; }
-.usb-manual-code { padding-top: 12px; border-top: 1px solid #ffffff14; }
-.app :is(.usb-manual, .usb-open-problem) .device-pair-code { color: #fff4e6; font-size: calc(24px * var(--font-scale)); font-weight: 800;
-  letter-spacing: .08em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; user-select: text; }

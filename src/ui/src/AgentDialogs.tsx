@@ -16,14 +16,18 @@ import {
 } from "lucide-react";
 import { useDeckActions, useInbox, useProfile, useSnapshot, useSnapshotOf } from "./DeckContext";
 import { ChoiceChips, ChoiceList, Dialog, Toggle } from "./dialogs";
-import { AgentBadge, MixerWidget, RateLimit, DiscordWidget, DiscordServerIcon } from "./widgets";
+import { lazyPart } from "./lazyPart";
+import { notOnPhone } from "./notOnPhone";
+import { stepLabel, AgentBadge, MixerWidget, RateLimit, DiscordWidget, DiscordServerIcon } from "./widgets";
 import type { PendingRequest, Widget } from "./types";
 import { SourceIcon, SwipeToDelete, relativeTime } from "./NotificationBanner";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { calmRow, useCalmRows } from "./calmRows";
 import { deleteLater, useHiddenDeletes } from "./pendingDeletes";
+import { evenRow } from "./evenRow";
 import { locale, t } from "./i18n";
 import { useDemand } from "./featureHooks";
-import { codexContextTokens, limitsFreshness } from "./agentLimits";
+import { codexContextTokens, codexPlan, limitsFreshness, limitWindows } from "./agentLimits";
 import { changePreview, omittedFiles } from "./approvalPreview";
 import { isExternalRequest, needsSecondTap, revealHidden, secondTapMs } from "./externalApproval";
 import { ClaudeLimitsAutoToggle, ClaudeLimitsStatus, ClaudeObservation, ClaudeTurnNoticesToggle, ExternalApprovalsSetting } from "./AgentSettings";
@@ -82,7 +86,6 @@ export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: (
     <Dialog
       icon={<Bot size={24} />}
       title={t("KI-Center")}
-      subtitle={t("Lokale Agenten. Echte Ereignisse. Freigaben bleiben bei dir.")}
       onClose={onClose}
       wide
     >
@@ -90,7 +93,7 @@ export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: (
         <div className="agent-sidebar">
           <div className="segmented">
             <button
-              className={provider === "codex" ? "active" : ""}
+              aria-pressed={provider === "codex"} className={provider === "codex" ? "active" : ""}
               onClick={() => {
                 setProvider("codex");
                 setSessionId("");
@@ -99,7 +102,7 @@ export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: (
               Codex
             </button>
             <button
-              className={provider === "claude" ? "active" : ""}
+              aria-pressed={provider === "claude"} className={provider === "claude" ? "active" : ""}
               onClick={() => {
                 setProvider("claude");
                 setSessionId("");
@@ -116,7 +119,7 @@ export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: (
               aria-label={t("Agent-Status aktualisieren")}
               onClick={() =>
                 void run(
-                  provider === "codex" && state.status !== "Verbunden"
+                  provider === "codex"
                     ? "codex.connect"
                     : "agents.refresh",
                 )
@@ -137,12 +140,13 @@ export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: (
           >
             <TerminalSquare size={18} />
             {t("Neue Aufgabe")}</button>
+          {state.sessions.length > 0 && <h4 className="session-label">{t("Sitzungen")}</h4>}
           <div className="session-list">
             {[...state.sessions]
               .sort((a, b) => Number(b.owned) - Number(a.owned))
               .map((item) => (
                 <button
-                  key={item.id}
+                  key={item.id} aria-pressed={sessionId === item.id}
                   className={sessionId === item.id ? "active" : ""}
                   onClick={() => {
                     setSessionId(item.id);
@@ -192,7 +196,7 @@ export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: (
                   </>
                 )}
                 <dt>{t("Arbeitsschritt")}</dt>
-                <dd>{session.step || t("Kein aktiver Schritt")}</dd>
+                <dd>{stepLabel(session.step) || t("Kein aktiver Schritt")}</dd>
               </dl>
               {session.plan?.length ? (
                 <div className="task-plan">
@@ -261,7 +265,7 @@ export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: (
             </>
           ) : (
             <>
-              <h3>{t("Woran möchtest du arbeiten?")}</h3>
+              <h3>{t("Neue Aufgabe")}</h3>
               <p className="muted">
                 {provider === "codex"
                   ? t("Verwendet deine bestehende ChatGPT-Anmeldung. Keine API-Abrechnung aktiviert.")
@@ -275,7 +279,7 @@ export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: (
           {provider === "claude" && state.observationEnabled && <ExternalApprovalsSetting />}
             <div className="account-limits">
               <h4>
-                {t("Kontolimits")}{" "}
+                {t("Kontolimits")}{provider === "codex" && codexPlan(state) && ` · ${codexPlan(state)}`}{" "}
                 {state.limitsProbing ? (
                   <span className="muted">{t("· wird abgefragt …")}</span>
                 ) : stale && (
@@ -283,18 +287,9 @@ export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: (
                     {t("· Daten fehlen oder sind veraltet")}</span>
                 )}
               </h4>
-              <RateLimit
-                window={state.limits?.rateLimits?.primary}
-                at={state.limitsAt}
-                label={provider === "claude" ? t("5 Stunden") : t("Kurzzeit")}
-              />
-              <RateLimit
-                window={state.limits?.rateLimits?.secondary}
-                at={state.limitsAt}
-                label={t("Woche")}
-              />
+              {limitWindows(provider, state).map(({ key, window, label }) => <RateLimit key={key} window={window} at={state.limitsAt} label={label} />)}
               <small>
-                {t("Kontolimit und Kontextfenster sind getrennte Größen.")}{provider === "claude" && t(" Claude-Limits kommen mit jeder EmberDeck-Sitzung und der Statuszeile; „Aktualisieren“ liest sie über eine Mini-Anfrage der CLI.")}
+                {t("Kontolimit und Kontextfenster sind getrennte Größen.")}{provider === "claude" && !state.limitsBlocked && t(" Claude-Limits kommen mit jeder EmberDeck-Sitzung und der Statuszeile; „Aktualisieren“ liest sie über eine Mini-Anfrage der CLI.")}
               </small>
               {/* Claude with the automatic refresh off: "Stand 14:05 · automatische Aktualisierung aus" above its switch. */}
               {provider === "claude" && <ClaudeLimitsStatus />}
@@ -393,7 +388,7 @@ type Question = {
 export function describeRequest(request: PendingRequest): { title: string; detail?: string; reason?: string; where?: string } | null {
   const p = request.payload as Record<string, unknown>;
   const text = (value: unknown) => typeof value === "string" && value.trim() ? value.trim() : undefined;
-  // A stale request read back after a restart only carries the host's short summary (commands and paths).
+  // A request read back after a restart only carries the host's short summary (commands and paths).
   if (request.stale && typeof p.summary === "string" && Object.keys(p).length === 1)
     return { title: t("Zusammenfassung der früheren Anfrage"), detail: text(p.summary) };
   if (typeof p.tool_name === "string") {
@@ -487,7 +482,7 @@ export function RequestDialog({
   return (
     <Dialog
       title={
-        questions.length || claudeAsk
+        request.stale ? t("Ausgang unklar") : questions.length || claudeAsk
           ? t("Der Agent braucht deine Antwort")
           : t("Deine Freigabe ist gefragt")
       }
@@ -530,7 +525,7 @@ export function RequestDialog({
       )}
       {request.stale ? (
         <p className="error-box">
-          {t("Diese Anfrage ist veraltet. Im ursprünglichen Agenten prüfen. Es wurde keine automatische Zustimmung erteilt.")}</p>
+          {t("Der Ausgang ist unklar: Die Antwort kam vielleicht nicht an, oder EmberDeck wurde neu gestartet. Bitte im Agenten prüfen. Nichts wurde automatisch erlaubt.")}</p>
       ) : null}
       {questions.map((q) => (
         <label className="field question" key={q.id}>
@@ -582,14 +577,15 @@ export function RequestDialog({
           {JSON.stringify(request.payload, null, 2)}
         </pre>
       </details>
-      <div className="dialog-actions">
+      {/* Nobody waits for an answer to an unclear request any more: no buttons that lead nowhere. */}
+      {request.stale ? <div className="dialog-actions"><button className="secondary-button" autoFocus onClick={onClose}>{t("Schließen")}</button></div> : <>
+      <div className="dialog-actions even-row" style={evenRow(request.choices.map((choice) => choiceLabels[choice] ?? choice))}>
         {request.choices.map((choice) => (
           <button
             key={choice}
             ref={choice === request.choices.find((c) => !isApproving(c)) ? neutral : undefined}
             disabled={
               busy ||
-              request.stale ||
               (choice === "answer" &&
                 (questions.some((q) => !answers[q.id]?.trim()) ||
                   (claudeAsk && !(claudeQuestions && selectionComplete(claudeQuestions, selections)))))
@@ -623,7 +619,7 @@ export function RequestDialog({
       <button className="text-button" onClick={onClose}>
         {t("Später entscheiden")}</button>
       <p className="muted">
-        {t("Bei Verbindungsverlust oder fehlender Antwort erfolgt keine automatische Zustimmung.")}</p>
+        {t("Bei Verbindungsverlust oder fehlender Antwort erfolgt keine automatische Zustimmung.")}</p></>}
     </Dialog>
   );
 }
@@ -639,19 +635,19 @@ export function NotificationCenterDialog({
   const profile = useProfile();
   const [askAll, setAskAll] = useState(false);
   const hidden = useHiddenDeletes();
-  const shown = notifications.filter((item) => !hidden.has(item.id));
+  // Entries the host takes away while the list is open fold away calmly (calmRows.ts); it is told when the list opens and
+  // closes (shell/useHostEvents.ts, useReadNotices).
+  const asked = useCalmRows(requests, (request) => request.key);
+  const shown = useCalmRows(notifications, (item) => item.id).filter(({ item }) => !hidden.has(item.id));
+  const count = shown.filter((row) => !row.going).length;
   const removeOne = (id: string) => {
     const undo = deleteLater(id, () => void run("notifications.delete", { id }));
-    toast(t("Mitteilung gelöscht."), { label: t("Rückgängig"), run: undo });
+    toast(t("Meldung gelöscht."), { label: t("Rückgängig"), run: undo });
   };
-  useEffect(() => {
-    void run("notifications.read");
-  }, [run]);
   return (
     <Dialog
       icon={<Bell size={24} />}
-      title={t("Mitteilungen")}
-      subtitle={t("Alles Wichtige an einem Ort.")}
+      title={t("Meldungen")}
       onClose={onClose}
     >
       <label className="toggle-row">
@@ -667,51 +663,51 @@ export function NotificationCenterDialog({
           }
         />
       </label>
-      {requests.length > 0 && (
+      {asked.length > 0 && (
         <>
-          <h3>{t("Offene Anfragen")}</h3>
-          {requests.map((request) => (
+          <h3 className={calmRow(asked.every((row) => row.going))}>{t("Offene Anfragen")}</h3>
+          <div className="notification-requests">{asked.map(({ item: request, going }) => (
+            <div className={calmRow(going)} key={request.key}>
             <button
-              className={`notification-item ${request.stale ? "stale" : ""}`}
-              key={request.key}
+              className="notification-item"
               onClick={() => onRequest(request.key)}
             >
               <ShieldAlert size={20} />
               <span>
                 <strong>
                   {request.agent} ·{" "}
-                  {request.stale ? t("Veraltet") : t("Wartet auf dich")}
+                  {request.stale ? t("Ausgang unklar") : t("Wartet auf dich")}
                 </strong>
                 <small>{request.project}</small>
                 <small className="mono">{request.sessionId}</small>
               </span>
             </button>
-          ))}
-          {requests.some((r) => r.stale) && (
-            <button
-              className="text-button"
-              onClick={() => void run("requests.dismissStale")}
-            >
-              {t("Veraltete Hinweise entfernen")}</button>
+            </div>
+          ))}</div>
+          {asked.some(({ item }) => item.stale) && (
+            <div className={calmRow(!asked.some(({ item, going }) => item.stale && !going))}>
+              <p className="muted"><small>{t("Bei „Ausgang unklar“ weiß EmberDeck nicht, was aus der Anfrage wurde. Bitte im Agenten prüfen. Der Eintrag verschwindet bald von selbst.")}</small></p>
+              <button className="text-button" onClick={() => void run("requests.dismissStale")}>{t("Jetzt entfernen")}</button>
+            </div>
           )}
         </>
       )}
-      <div className="notification-tools"><h3>{t("Verlauf")}</h3>{shown.length > 0 &&
+      <div className="notification-tools"><h3>{t("Verlauf")}{count > 0 && <span className="feed-count"> {count}</span>}</h3>{count > 0 &&
         <button className="secondary-button" onClick={() => setAskAll(true)}><Trash2 size={18}/>{t("Alle löschen")}</button>}</div>
       {/* All at once cannot be taken back: ask. A single one goes at once and can be taken back (DESIGN_SYSTEM.md). */}
-      {askAll && <ConfirmDialog title={t("Alle Mitteilungen löschen?")} detail={t("Der ganze Verlauf wird gelöscht und lässt sich nicht zurückholen.")}
+      {askAll && <ConfirmDialog title={t("Alle Meldungen löschen?")} detail={t("Der ganze Verlauf wird gelöscht und lässt sich nicht zurückholen.")}
         label={t("Alle löschen")} onCancel={() => setAskAll(false)} onConfirm={() => { setAskAll(false); void run("notifications.delete"); }} />}
       {shown.length === 0 ? (
         <div className="empty-state">
           <Bell size={32} />
-          <strong>{t("Noch keine Mitteilungen")}</strong>
+          <strong>{t("Noch keine Meldungen")}</strong>
           <span>{t("Neue Ereignisse erscheinen hier.")}</span>
         </div>
       ) : (
         <div className="notification-stack">
           <p className="muted swipe-hint"><small>{t("Nach rechts wischen zum Löschen.")}</small></p>
-          {shown.map((item) => (
-            <SwipeToDelete key={item.id} label={t(item.title)} onDelete={() => removeOne(item.id)}>
+          {shown.map(({ item, going }) => (
+            <SwipeToDelete key={item.id} label={t(item.title)} className={calmRow(going)} onDelete={() => removeOne(item.id)}>
               <article className={`notification-card ${item.priority === "high" ? "important" : ""}`}>
                 <SourceIcon source={item.source} />
                 <div className="banner-text">
@@ -742,9 +738,9 @@ export function AudioDialog({ onClose, selection }: { onClose: () => void; selec
       onClose={onClose}
       wide
     >
-      <MixerWidget devices selection={everything ? undefined : selection} />
-      {selection && <button className="text-button mixer-all-toggle" aria-pressed={everything} onClick={() => setEverything((v) => !v)}>
-        {everything ? t("Nur die Auswahl des Widgets zeigen") : t("Alle Apps zeigen")}</button>}
+      <MixerWidget devices selection={everything ? undefined : selection}
+        below={selection && <button className="text-button mixer-all-toggle" aria-pressed={everything} onClick={() => setEverything((v) => !v)}>
+          {everything ? t("Nur die Auswahl des Widgets zeigen") : t("Alle Apps zeigen")}</button>} />
     </Dialog>
   );
 }
@@ -757,6 +753,8 @@ function menuBarReserve() {
   if (!dock) return 0;
   return Math.ceil((window.innerHeight - dock.getBoundingClientRect().top + 8) * window.devicePixelRatio);
 }
+const DiscordTextCard = lazyPart(notOnPhone("DiscordText.tsx", () => import("./DiscordText").then(m => m.DiscordTextCard)));
+
 export function DiscordDialog({ onClose, stream = false }: { onClose: () => void; stream?: boolean }) {
   const { run, toast } = useDeckActions();
   const profile = useProfile();
@@ -793,6 +791,7 @@ export function DiscordDialog({ onClose, stream = false }: { onClose: () => void
       onClose={onClose}
     >
       {!stream && <DiscordWidget expanded/>}
+      {!stream && profile.settings.discordText && <DiscordTextCard />}
       <details className="discord-window-tools" open={stream}><summary>{t("Streamfenster auf einen Monitor legen")}</summary>
       <ol className="discord-stream-steps">
         <li>{t("In Discord den Stream öffnen und oben rechts „Pop-out“ wählen.")}</li>

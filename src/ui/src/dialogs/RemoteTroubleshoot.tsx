@@ -4,9 +4,9 @@
 // (remote.diagnose {run: true}) and shows its checks live as they come in (the "remote" event), and at the end an ordered
 // list of steps from the rules in troubleshootRules.ts, each with a button where EmberDeck can do it itself: allow the
 // firewall, open the network in Windows, choose the adapter, lead to the USB assistant (the cable is switched on only
-// there, on its switch with the download and licence note: R37), start the pairing again, show the address to type,
-// open the page on the phone again. What the PC cannot see is marked "Bitte prüfen". The way out is
-// "Problem melden". Loaded when first opened (TroubleshootButton.tsx, onboarding/DeviceStep.tsx); never on a phone.
+// there, on its switch with the download and licence note: R37), start the pairing again, show the address to type
+// (iPhone and iPad; an Android device takes the app over the cable). What the PC cannot see is marked "Bitte prüfen". The way out is
+// "Problem melden". Loaded when first opened (TroubleshootButton.tsx); never on a phone.
 // Nothing here is logged; the only address shown is the PC's own one that the settings show anyway.
 // Its English comes with it (not with the start): first, so every text below is translated.
 import "../locales/en-app-pc";
@@ -28,6 +28,7 @@ import type { RemoteCheckState, RemoteDiagnosticsView } from "../remote/diagnost
 import { diagnoseRemote } from "../remote/remoteApi";
 import { ChoiceChips, ChoiceList } from "./controls";
 import { Dialog } from "./Dialog";
+import { openAround } from "./searchHit";
 import {
   actionLabels, BOOT_CODE_LIST, checkLabels, checksFor, pcClean, REFUSAL_CODE_LIST, settingsHereLabel, stateLabels, symptomDetails, symptomLabels, SYMPTOMS,
   cablePhones, troubleshootSteps, type Symptom, type TroubleAction, type TroubleDevice, type TroublePlace, type TroubleStep, type TroubleVia,
@@ -41,13 +42,13 @@ const settingsTargets: Record<string, string> = {
   "turn-on": ".remote-settings", "not-listening": ".remote-settings", port: ".remote-advanced", "usb-adb": ".remote-usb", "switch-usb": ".remote-usb",
 };
 /** Shows a part of "Handy & Tablet" once it is there (the settings may still be opening; the help's own focus return
- * comes first): scrolled to, a closed "Erweitert" opened, the focus on its first control. */
+ * comes first): scrolled to, the closed parts around it opened, the focus on its first control. */
 export function revealInSettings(selector: string) {
   let tries = 0;
   const look = () => {
     const target = document.querySelector<HTMLElement>(`.remote-settings ${selector}`) ?? document.querySelector<HTMLElement>(selector);
     if (!target) { if (++tries < 20) window.setTimeout(look, 100); return; }
-    if (target instanceof HTMLDetailsElement) target.open = true;
+    openAround(target);
     const control = target.matches("details") ? target.querySelector<HTMLElement>("summary")
       : target.querySelector<HTMLElement>("button:not([disabled]), input:not([disabled]), summary, select");
     target.scrollIntoView?.({ block: "start" });
@@ -109,8 +110,8 @@ function issuesOf(status: RemoteStatus, via: TroubleVia) {
 }
 
 /** The address to type on the phone: the PC's own one (Wi-Fi) or the phone's 127.0.0.1 (cable), and the short code
- * while a pairing is open. */
-function AddressBox({ status, via }: { status: RemoteStatus; via: TroubleVia }) {
+ * while a pairing is open – not for an Android device, whose browser page only a device paired there before still uses. */
+function AddressBox({ status, via, pairs }: { status: RemoteStatus; via: TroubleVia; pairs: boolean }) {
   const vpn = status.vpn;
   const vpnHost = vpn?.listening && vpn.address ? vpn.name ?? (vpn.address.includes(":") ? `[${vpn.address}]` : vpn.address) : null;
   const address = via === "usb" ? `http://127.0.0.1:${status.port}`
@@ -121,7 +122,7 @@ function AddressBox({ status, via }: { status: RemoteStatus; via: TroubleVia }) 
   return <div className="remote-address-box trouble-address">
     <small>{t("Am Handy in die Adresszeile des Browsers eintippen:")}</small>
     <p className="remote-address">{address}</p>
-    {status.pairing ? <>
+    {!pairs ? null : status.pairing ? <>
       <small>{t("Dann auf der Seite mit diesem kurzen Code koppeln, nicht per QR:")}</small>
       <p className="remote-address">{status.pairing.code}</p>
     </> : <small>{t("Für einen kurzen Code „Kopplung neu starten“ wählen.")}</small>}
@@ -147,8 +148,8 @@ function actionLabel(action: TroubleAction, place: TroublePlace, canShowUsb: boo
   return actionLabels[action];
 }
 
-function StepCard({ step, index, status, via, onAction, open, label }: {
-  step: TroubleStep; index: number; status: RemoteStatus; via: TroubleVia; onAction: (step: TroubleStep) => void; open: TroubleAction | null; label: string | null;
+function StepCard({ step, index, status, via, android, onAction, open, label }: {
+  step: TroubleStep; index: number; status: RemoteStatus; via: TroubleVia; android: boolean; onAction: (step: TroubleStep) => void; open: TroubleAction | null; label: string | null;
 }) {
   const vars = { port: status.port };
   return <li className="trouble-step">
@@ -159,7 +160,7 @@ function StepCard({ step, index, status, via, onAction, open, label }: {
       <p>{t(step.detail, vars)}</p>
       {step.action && label && <button className="secondary-button" aria-expanded={step.action === "address" || step.action === "adapter" ? open === step.action : undefined}
         onClick={() => onAction(step)}>{t(label)}</button>}
-      {step.action === "address" && open === "address" && <AddressBox status={status} via={via} />}
+      {step.action === "address" && open === "address" && <AddressBox status={status} via={via} pairs={!android} />}
     </div>
   </li>;
 }
@@ -294,13 +295,6 @@ export function RemoteTroubleshoot({ onClose, symptom: givenSymptom, device: giv
         if (next.firewall === "ok") start();
         return;
       }
-      case "usb-open": case "app-browser": {
-        const forwarded = status.usb.devices.filter((d) => d.state === "device" && d.reversed);
-        const serial = (step.serial && forwarded.find((d) => d.serial === step.serial)?.serial) ?? forwarded[0]?.serial;
-        if (!serial) { toast(t("Kein Handy mit Weiterleitung am Kabel. Erst das Handy per Kabel verbinden und zulassen.")); return; }
-        remote.take(await run("remote.usb.open", { serial }));
-        return;
-      }
       case "app-install": case "app-remove": {
         // The phone the step is about; a code read off the phone with several on the cable asks which one.
         const phones = cablePhones(status);
@@ -400,7 +394,7 @@ export function RemoteTroubleshoot({ onClose, symptom: givenSymptom, device: giv
       {failed && <p className="info-box" role="note">{t("Die Prüfungen ließen sich nicht starten. Die Schritte beruhen nur auf dem Stand von Handy & Tablet.")}</p>}
       {pcClean(status) && <p className="muted">{t("Am PC haben die Prüfungen nichts gefunden. Die Ursache liegt dann eher am Handy oder im Netz.")}</p>}
       {steps.length ? <ol className="trouble-steps" role="list" aria-label={t("Schritte")}>
-        {steps.map((step, index) => <StepCard key={step.id} step={step} index={index} status={status} via={via} onAction={(s) => void act(s)} open={open}
+        {steps.map((step, index) => <StepCard key={step.id} step={step} index={index} status={status} via={via} android={device === "android" || via === "usb"} onAction={(s) => void act(s)} open={open}
           label={step.action ? actionLabel(step.action, place, !!onShowUsb) : null} />)}
       </ol> : <p>{t("Keine bekannte Ursache gefunden.")}</p>}
       {open === "adapter" && <AdapterChoice status={status} onChoose={(id) => void chooseAdapter(id)} />}
@@ -428,7 +422,7 @@ export function RemoteTroubleshoot({ onClose, symptom: givenSymptom, device: giv
       }}>{phoneName(d.serial)}</button>)}
     </div>}
     {askRemove && <ConfirmDialog title={t("Andere EmberDeck-App von „{name}“ entfernen?", { name: phoneName(askRemove) })} detail={t("Die Kopplung auf dem Handy geht dabei verloren.")}
-      label={t("Entfernen und neu installieren")} onCancel={() => setAskRemove(null)} onConfirm={() => void removeAndInstall(askRemove)} />}
+      label={t("Entfernen und neu installieren")} backdropClassName={backdropClassName} onCancel={() => setAskRemove(null)} onConfirm={() => void removeAndInstall(askRemove)} />}
     <p id={reportId} className="muted trouble-report-note">{t("Hilft nichts davon? EmberDeck erstellt einen Bericht ohne persönliche Daten.")}</p>
     <div className="trouble-footer">
       {actions && <div className="trouble-actions">{actions}</div>}

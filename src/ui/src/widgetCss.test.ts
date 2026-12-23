@@ -18,12 +18,21 @@ describe("widget stylesheet", () => {
   });
 
   it("gives scaled small texts in cards a 12 px floor", () => {
-    for (const selector of [".app .widget :is(.cw-number, .cw-ring-text, .cw-bar-head) small", ".app .widget .limit-ring strong small",
-      ".app .widget .fader > output small", ".app .widget .sensor-source", ".app .widget .forecast span", ".app .widget .net-rate small",
+    for (const selector of [".app .widget .cw-number small", ".app .widget .limit-ring strong small",
+      ".app .widget .fader > output small", ".app .widget .sensor-source", ".app .widget .net-rate small",
       ".app .widget .oled-content > .oled-hint", ".app .limits-age", ".app .widget :is(.gh-footer, .gh-footer small, .market-footer, .market-error)"]) {
       const sizes = bodies(selector).map((body) => /font-size:\s*([^;]+)/.exec(body)?.[1] ?? "");
       expect(sizes.some((size) => /^max\(12px,|^12px$/.test(size.trim())), selector).toBe(true);
     }
+  });
+
+  it("lets every row of a list grow with its text", () => {
+    // "auto" as the least height of a row is the min-height of its entry, not its text: with a length as the largest one
+    // a task of three lines ran over the tasks above and below it.
+    const rows = [...css.matchAll(/grid-auto-rows:([^;}]+)/g)].map((m) => m[1]);
+    expect(rows.length).toBeGreaterThan(8);
+    expect(rows.filter((value) => /minmax\(\s*(?:auto|0(?:px)?)\s*,\s*(?:\d|calc|max|clamp|var)(?![\d.]*fr)/.test(value))).toEqual([]);
+    expect(css).toMatch(/\.checklist-widget > \.check-items \{[^}]*grid-auto-rows:\s*minmax\(min-content,/);
   });
 
   it("shows only notification entries that fit whole, never one cut at the card's edge", () => {

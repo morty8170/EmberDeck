@@ -10,10 +10,17 @@ export type SettingsPlace = { tab: string; top: number };
 export const settingsStart = "start";
 let place: SettingsPlace = { tab: "", top: 0 };
 
-export const rememberedSettingsPlace = (): SettingsPlace => place;
+/** How long the place is kept after closing. */
+const keepMs = 5 * 60_000;
+// On the page's own clock: Windows setting the time (after sleep, summer time) neither shortens nor prolongs it.
+let closedAt: number | undefined;
+export function rememberedSettingsPlace(): SettingsPlace {
+  const away = closedAt === undefined ? 0 : performance.now() - closedAt;
+  return away >= 0 && away <= keepMs ? place : { tab: "", top: 0 };
+}
 export function rememberSettingsPlace(tab: string, top: number) { place = { tab, top: Math.max(0, Math.round(top)) }; }
 /** Tests only: start from the beginning again. */
-export function forgetSettingsPlace() { place = { tab: "", top: 0 }; }
+export function forgetSettingsPlace() { closedAt = undefined; place = { tab: "", top: 0 }; }
 
 /** The element that scrolls the open section: the section pane itself on the PC layout, the dialog's content on small
  *  panels (there the whole window scrolls). */
@@ -33,6 +40,11 @@ const restoreMs = 1500;
 /** Keeps the remembered place up to date while the window is open and, on opening, scrolls back to `restoreTop`.
  *  Any touch, wheel or key stops the restore at once, so it never pulls the section away from under a finger. */
 export function useSettingsPlace(anchor: RefObject<HTMLElement | null>, current: string, compact: boolean, restoreTop: number) {
+  // Measure absence from closing, never from the last scroll while the user is still reading.
+  useLayoutEffect(() => {
+    closedAt = undefined;
+    return () => { closedAt = performance.now(); };
+  }, []);
   const restoring = useRef(restoreTop > 0);
   const section = useRef(current);
   section.current = current;

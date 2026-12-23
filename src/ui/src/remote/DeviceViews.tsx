@@ -16,7 +16,7 @@ const card = (id: string, kind: WidgetKind, config: Widget["config"] = {}): Widg
 
 /** The cards of each view on a device. */
 export const deviceViewCards: Record<Exclude<Mode, "standard">, readonly Widget[]> = {
-  gaming: [card("game", "game"), card("sensors", "sensors", { display: "bars" }), card("network", "network"), card("mic", "micmute"), card("oled", "oled")],
+  gaming: [card("game", "game"), card("sensors", "sensors", { display: "graph" }), card("network", "network"), card("mic", "micmute"), card("oled", "oled")],
   media: [card("media", "media"), card("mixer", "mixer"), card("audio", "audiodevices")],
   development: [card("codex", "agents", { agent: "codex" }), card("claude", "agents", { agent: "claude" })],
   discord: [card("discord", "discord"), card("volume", "volume")],
@@ -27,10 +27,13 @@ const labelOf = (widget: Widget) => widget.kind === "agents"
   ? (widget.config.agent === "claude" ? "Claude Code" : "Codex")
   : t(widgetCatalog[widget.kind].name);
 
-export function DeviceModePage({ mode }: { mode: Mode }) {
+export function DeviceModePage({ mode, gamingHardware }: { mode: Mode; gamingHardware?: Widget["config"]["display"] }) {
   const cards = mode === "standard" ? [] : deviceViewCards[mode];
+  const override = gamingHardware === "bars" || gamingHardware === "numbers" ? gamingHardware : undefined;
+  const configured = override ? cards.map((widget) => widget.kind === "sensors"
+    ? { ...widget, config: { ...widget.config, display: override } } : widget) : cards;
   return <div className={`mode-page device-view device-view-${mode}`}>
-    {cards.map((widget) => <GlassSurface key={widget.id} className="widget mode-card device-view-card" role="region" aria-label={labelOf(widget)} data-widget-kind={widget.kind}>
+    {configured.map((widget) => <GlassSurface key={widget.id} className="widget mode-card device-view-card" role="region" aria-label={labelOf(widget)} data-widget-kind={widget.kind}>
       <span className="widget-heading device-view-heading"><WidgetIcon kind={widget.kind} /><span className="widget-heading-text">{labelOf(widget)}</span></span>
       <div className="widget-body mode-card-body">
         <WidgetBoundary><WidgetFrame widget={widget}><WidgetContent widget={widget} /></WidgetFrame></WidgetBoundary>

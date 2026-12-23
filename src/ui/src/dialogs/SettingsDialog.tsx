@@ -1,6 +1,8 @@
 // The settings window: sections in five groups (a side list, or tiles on small panels), the search in the title bar,
 // and the sections written inline here. Sections that are their own components live in the files next to this one.
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import "../locales/en-settings35";
+import { BrandMark } from "../Splash";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowDown, ArrowUp, Bell, Bot, ChevronRight, CloudSun, Download, House, Image as ImageIcon, Keyboard, LayoutGrid, LifeBuoy,
   LoaderCircle, MessageSquareWarning, Monitor, PanelBottom, Palette, Plug, Plus, RotateCcw, Search, ShieldCheck, Sparkles, TabletSmartphone,
@@ -14,26 +16,26 @@ import { confirmWindowMs, removalStep } from "../twoStep";
 import { modes, type Mode, type Page, type Profile } from "../types";
 import { BackgroundSources, LookSettings, ThemeSettings } from "../ThemeSettings";
 import { FormatSettings, HotkeySettings, PageSettings, ProfileSlotsSettings } from "../MoreSettings";
-import { searchItems } from "../search";
 import { ConfirmDialog } from "../ConfirmDialog";
-import { cardFor, settingIndex, type SettingEntry } from "../settingsSearch";
+import { FitLabel } from "../FitLabel";
+import { cardFor, searchSettings, type SettingEntry } from "../settingsSearch";
 import { AgentSettings } from "../AgentSettings";
 import { AudioProfilesSettings } from "../AudioProfilesPanel";
 import { securityHint } from "../security";
 import { BackgroundArt, backgroundCatalog, type BackgroundId } from "../Backgrounds";
-import { resolveDecor } from "../themePacks";
+import { available, resolveDecor, seasonal } from "../themePacks";
 import { languages, locale, reopenAfterLanguageChange, t } from "../i18n";
-import { hourLabel } from "../numberFormat";
+import { hourLabel, percent } from "../numberFormat";
 import { IntegrationGuide } from "../IntegrationGuide";
 import { HaCertificate, type CertificatePin } from "../HaCertificate";
-import { OnlineServices } from "../Integrations";
-import { ConnectedBanner, SavedSecret } from "../ServiceStatus";
+import { ConnectedBanner, SavedSecret, ServiceState } from "../ServiceStatus";
 import { Dialog, useCompactScreen } from "./Dialog";
 import { ChoiceChips, ChoiceList, Stepper, Toggle } from "./controls";
 import { BackgroundSlider } from "./BackgroundSlider";
 import { DockSettings, ShortcutSettings } from "./DashboardSettings";
 import { ModeSettings } from "./ModeSettings";
-import { IntegrationSettings, WeatherLocation } from "./ConnectionSettings";
+import { WeatherLocation } from "./ConnectionSettings";
+import { IntegrationSettings } from "../OnlineServices";
 import { openWidgetSettings } from "./WidgetSettings";
 import { highlightLabel } from "./searchHit";
 import { reportStartEvent } from "../report/launch";
@@ -43,9 +45,11 @@ import { keepOwnRasters } from "../devices/customLayout";
 import { lazyPart } from "../lazyPart";
 import { notOnPhone } from "../notOnPhone";
 import { releaseNotes } from "../onboarding/releaseNotes";
-import { rememberedSettingsPlace, settingsStart, useSettingsPlace } from "./settingsPlace";
+import { rememberedSettingsPlace, settingsStart, scrollerOf, useSettingsPlace } from "./settingsPlace";
 // The window's own rules load with it (bundleBudget.ts); its shared ones stay in the global stylesheets.
 import "../styles/settings-window.css";
+import "../design/settings.css";
+import "../design/preferences.css";
 
 // "Handy & Tablet" and its switch at the top of "Anzeige & Geräte" load with the settings window, not with the start
 // (lazyPart.tsx); the window starts loading them as it opens. The PC's only: they refuse on a phone (notOnPhone.ts).
@@ -90,8 +94,9 @@ export function SettingsDialog({
   /** Open on this section (e.g. "themes" or "help" from the tour), at the beginning with `settingsStart`; empty: where
    *  the window was left (settingsPlace.ts). */
   initialTab?: string;
-  /** Content of the "Hilfe & Info" section (setup, tour, what's new, connection check, resets). */
-  help?: React.ReactNode;
+  /** Content of the "Hilfe & Info" section (setup, tour, what's new, connection check, resets). As a function it gets the way
+   *  to the other sections of this window, so its links work like the tabs: each time, also after going back. */
+  help?: React.ReactNode | ((openSection: (tab: string) => void) => React.ReactNode);
 }) {
   const { update, replace, run, toast } = useDeckActions();
   const profile = useProfile();
@@ -118,17 +123,24 @@ export function SettingsDialog({
     const send = () => { state.at = performance.now(); void run("display.brightness", { id: displayId, value }); };
     if (now || performance.now() - state.at > 180) send(); else state.timer = window.setTimeout(send, 180);
   };
+  const monitor = snapshot.monitors.find((m) => m.id === displayId);
+  const monitorFound = !!monitor;
+  // The window can be elsewhere although nothing was changed here (the monitor was plugged in again): then the button
+  // puts it back.
+  const elsewhere = !!monitor && !!snapshot.dashboardDeviceName && monitor.deviceName !== snapshot.dashboardDeviceName;
+  const monitorName = monitor?.deviceName.replace(/^.*DISPLAY/i, "Display ") ?? "";
   // DDC/CI is read automatically for the chosen monitor when this page opens (no extra button press).
   const [ddc, setDdc] = useState<"idle" | "reading" | "none">("idle");
   useEffect(() => {
-    if (tab !== "display" || !displayId) return;
+    if (tab !== "display" || !monitorFound) return;
+    const pending = brightnessSent.current;
     let live = true; setDdc("reading"); setBrightness(null);
     void run("display.brightness", { id: displayId }).then((result) => {
       if (!live) return;
       setBrightness(typeof result === "number" ? result : null); setDdc(typeof result === "number" ? "idle" : "none");
     });
-    return () => { live = false; };
-  }, [tab, displayId, run]);
+    return () => { live = false; window.clearTimeout(pending.timer); };
+  }, [tab, displayId, monitorFound, run]);
   const [reset, setReset] = useState(false);
   // The reset replaces the panel's pages; the phone and tablet layouts stay unless this is switched on.
   const [resetDevices, setResetDevices] = useState(false);
@@ -167,14 +179,14 @@ export function SettingsDialog({
     [t("Aussehen"), [["themes", t("Themes")], ["appearance", t("Darstellung")], ["background", t("Hintergründe")]]],
     [t("Dashboard"), [["layouts", t("Seiten & Profile")], ["pages", t("Feste Seiten")], ["navigation", t("Menüleiste")], ["shortcuts", t("Shortcuts")]]],
     [t("System"), [["display", t("Anzeige & Geräte")], ["remote", t("Handy & Tablet")], ["hotkeys", t("Tastenkürzel")], ["automation", t("Automatische Modi")]]],
-    [t("Verbindungen"), [["integrations", t("Integrationen")], ["agents", t("KI-Agenten")], ["ha", t("Home Assistant")], ["weather", t("Wetter")], ["notifications", t("Mitteilungen")]]],
+    [t("Verbindungen"), [["integrations", t("Integrationen")], ["agents", t("KI-Agenten")], ["ha", t("Home Assistant")], ["weather", t("Wetter")], ["notifications", t("Meldungen")]]],
     [t("Hilfe & Sicherheit"), [["security", t("Sicherheit & Kompatibilität")], ["report", t("Problem melden")], ["help", t("Hilfe & Info")]]],
   ];
   const tabs = groups.flatMap(([, sections]) => sections);
   const tabInfo: Record<string, [LucideIconType, string]> = {
     themes: [Sparkles, t("Vorlagen, eigene, je Ansicht")], appearance: [Palette, t("Farbe, Schrift, Kartenstil")], background: [ImageIcon, t("Motiv, Bild, Video, Wallpaper Engine")],
     navigation: [PanelBottom, t("Ziele der unteren Leiste")], display: [Monitor, t("Panel, Handy & Tablet, Helligkeit")],
-    remote: [TabletSmartphone, t("Koppeln, Geräte, Status, Firewall")],
+    remote: [TabletSmartphone, t("Geräte, Koppeln, Rechte, USB")],
     layouts: [LayoutGrid, t("Seiten, Profile, Sicherungen")], shortcuts: [Zap, t("Programme, Ordner, Webseiten")], hotkeys: [Keyboard, t("Globale Tasten, an/aus")], pages: [LayoutGrid, t("Gaming-Werte, Standby, Helligkeit")],
     weather: [CloudSun, t("Ort und Einheit")], automation: [Workflow, t("Wann welche Ansicht kommt")],
     integrations: [Plug, t("SteamGridDB, Discord, GitHub, Spotify, Steam, Kurse")], agents: [Bot, t("Claude Code: Anbindung, Freigaben, Limits")], ha: [House, t("Meldungen aus dem Haushalt")],
@@ -183,8 +195,29 @@ export function SettingsDialog({
   };
   // 7-10" panels: full-screen settings with an overview of tiles instead of a side list.
   const compact = useCompactScreen();
-  const current = compact ? tab : tab || "themes";
+  // A section this version does not know (an old link) opens the beginning, never an empty window.
+  const current = tabs.some(([id]) => id === tab) ? tab : compact ? "" : "themes";
+  const [group, sections] = groups.find(([, items]) => items.some(([id]) => id === current)) ?? groups[0];
+  const CurrentIcon = tabInfo[current]?.[0] ?? Palette;
+  const heading = sections.find(([id]) => id === current)?.[1];
+  const sectionLinks = !compact && <nav className="u-sections" aria-label={group}>
+    {sections.map(([id, label]) => <button key={id} onClick={() => setTab(id)} data-tour={`settings-tab-${id}`}
+      aria-current={current === id ? "page" : undefined}>{label}</button>)}
+  </nav>;
   const place = useRef<HTMLDivElement>(null);
+  const previous = useRef(current);
+  useLayoutEffect(() => {
+    if (previous.current !== current) {
+      const area = scrollerOf(place.current);
+      if (area) area.scrollTop = 0;
+    }
+    previous.current = current;
+    if (compact) {
+      const strip = place.current?.querySelector<HTMLElement>(".settings-strip");
+      const item = strip?.querySelector<HTMLElement>("[aria-current=page]");
+      if (strip && item) strip.scrollLeft = item.offsetLeft - (strip.clientWidth - item.offsetWidth) / 2;
+    }
+  }, [current, compact]);
   useSettingsPlace(place, current, compact, opened.top);
   // "Anzeige & Geräte": where EmberDeck shows (panel, phone and tablet, or both) decides what the panel options mean.
   const remote = useRemoteStatus(current === "display" || current === "layouts" || current === "pages" || current === "automation");
@@ -205,7 +238,7 @@ export function SettingsDialog({
   // otherwise it scrolls just far enough. It used to keep an older position, so its top entry was cut in half.
   const side = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const box = side.current, active = box?.querySelector<HTMLElement>('.settings-tabs [aria-current="page"]');
+    const box = side.current, active = box?.querySelector<HTMLElement>(".settings-tabs [aria-current]");
     if (!box || !active) return;
     const bottom = active.getBoundingClientRect().bottom - box.getBoundingClientRect().top + box.scrollTop;
     if (bottom <= box.clientHeight) box.scrollTop = 0;
@@ -214,7 +247,7 @@ export function SettingsDialog({
   // Search across all sections: a hit opens its section, scrolls to the control and highlights it for a moment.
   const [query, setQuery] = useState("");
   const [focusLabel, setFocusLabel] = useState("");
-  const hits = query.trim() ? searchItems(settingIndex, query, (e) => `${t(e.label)} ${e.label} ${e.words ?? ""}`).slice(0, 12) : [];
+  const hits = query.trim() ? searchSettings(query) : [];
   useEffect(() => {
     if (!focusLabel) return;
     const timer = window.setTimeout(() => {
@@ -237,7 +270,7 @@ export function SettingsDialog({
       return;
     }
     onClose();
-    toast(t("„{label}“ gilt nur für diese Karte. Später findest du es über „Layout anpassen“ und das Zahnrad an der Karte.", { label }));
+    toast(t("„{label}“ gilt nur für diese Karte. Später findest du es über „Layout anpassen“ und „Konfigurieren“ an der Karte.", { label }));
     openWidgetSettings(card, label);
   };
   const where = (hit: SettingEntry) => hit.tab ? tabs.find(([id]) => id === hit.tab)?.[1]
@@ -248,12 +281,12 @@ export function SettingsDialog({
   const searchToggle = useRef<HTMLButtonElement>(null);
   const closeSearch = () => { setSearchOpen(false); setQuery(""); };
   const search = <div className={`settings-search in-header ${searchOpen ? "open" : ""}`}>
-    {searchOpen && <input type="search" value={query} autoFocus aria-label={t("Einstellungen durchsuchen")} placeholder={t("Einstellung suchen, z. B. Helligkeit, Farbe, Update …")}
+    {searchOpen && <input type="search" value={query} autoFocus aria-label={t("Einstellungen suchen")} placeholder={t("Einstellung suchen, z. B. Helligkeit, Farbe, Update …")}
       onChange={(e) => setQuery(e.target.value)}
       onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); closeSearch(); searchToggle.current?.focus(); } }} />}
     <button ref={searchToggle} className={`icon-button settings-search-toggle ${searchOpen ? "active" : ""}`} aria-expanded={searchOpen} data-tour="settings-search"
-      aria-label={searchOpen ? t("Suche schließen") : t("Einstellungen durchsuchen")} onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}>
-      <Search size={21} aria-hidden="true" /></button>
+      aria-label={searchOpen ? t("Suche schließen") : t("Einstellungen suchen")} onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}>
+      <Search size={21} aria-hidden="true" />{!compact && !searchOpen && <FitLabel options={[t("Einstellungen suchen"), t("Suchen")]} />}</button>
     {/* Hits are ordinary buttons in a list (they open a section, there is nothing to select); the count is announced. */}
     <p className="sr-only" role="status">{query.trim() ? (hits.length ? t("{n} Treffer", { n: hits.length }) : t("Nichts gefunden.")) : ""}</p>
     {searchOpen && query.trim() && <div className="settings-search-results">
@@ -266,11 +299,13 @@ export function SettingsDialog({
   const quick = <div className="settings-quick" role="group" aria-label={t("Schnellaktionen")}>{actions}</div>;
   return (
     <Dialog
-      title={compact && current ? tabs.find(([id]) => id === current)?.[1] ?? t("Dein EmberDeck") : t("Dein EmberDeck")}
+      className={compact ? "u-compact-prefs" : "u-prefs"}
+      icon={compact ? undefined : <CurrentIcon size={24} />}
+      title={compact && current ? group : heading ?? t("Dein EmberDeck")}
       onClose={onClose}
       wide
       onBack={compact && current ? () => setTab("") : undefined}
-      headerExtra={search}
+      headerExtra={compact ? search : <><div className="u-brand"><BrandMark size={30} />EmberDeck</div>{!searchOpen && sectionLinks}{search}</>}
     >
       {compact && !current ? (
         <div className="settings-overview" ref={place} data-tour="settings-groups">
@@ -291,29 +326,22 @@ export function SettingsDialog({
       <>
       <div className={`settings-layout ${compact ? "compact" : ""}`}>
         {!compact && <div className="settings-side" ref={side} data-tour="settings-groups">
-          {quick}
-          <nav className="settings-tabs" aria-label={t("Einstellungsbereiche")}>
-            {groups.map(([name, sections]) => <Fragment key={name}>
-              <h3 className="settings-group-title">{name}</h3>
-              {sections.map(([id, label]) => (
-                <button
-                  key={id}
-                  className={current === id ? "active" : ""}
-                  aria-current={current === id ? "page" : undefined}
-                  data-tour={`settings-tab-${id}`}
-                  onClick={() => setTab(id)}
-                >
-                  {label}
-                  <ChevronRight size={14} />
-                </button>
-              ))}
-            </Fragment>)}
+          <nav className="settings-tabs u-groups" aria-label={t("Einstellungsbereiche")}>
+            {groups.map(([name, entries], index) => {
+              const Icon = [Palette, LayoutGrid, Monitor, Plug, LifeBuoy][index];
+              return <button key={name} className={group === name ? "active" : ""} aria-current={group === name ? "true" : undefined}
+                // The open group stays where it is: a second tap must not jump away from the section.
+                onClick={() => { closeSearch(); if (group !== name) setTab(entries[0][0]); }}>
+                <Icon size={20} />{name}
+              </button>;
+            })}
           </nav>
+          {quick}
         </div>}
-        <div className="settings-pane" ref={place}>
+        <div className="settings-pane" ref={place} data-current={current}>
           {compact && <nav className="settings-strip" aria-label={t("Einstellungsbereiche")}>
-            {tabs.map(([id, label]) => <button key={id} className={current === id ? "active" : ""} aria-current={current === id ? "page" : undefined} data-tour={`settings-tab-${id}`}
-              ref={current === id ? (el) => el?.scrollIntoView({ inline: "center", block: "nearest" }) : undefined} onClick={() => setTab(id)}>{label}</button>)}
+            {sections.map(([id, label]) => <button key={id} className={current === id ? "active" : ""} aria-current={current === id ? "page" : undefined} data-tour={`settings-tab-${id}`}
+              onClick={() => setTab(id)}>{label}</button>)}
           </nav>}
           {current === "appearance" && (
             <>
@@ -321,19 +349,19 @@ export function SettingsDialog({
               <ChoiceChips label="Sprache · Language" value={profile.settings.language ?? "de"} columns={2}
                 options={languages.map((l) => [l.id, l.name] as const)}
                 onChange={(language) => { reopenAfterLanguageChange("appearance"); setting("language", language); }} />
-              <p className="info-box">{t("Farben, Hintergrundbild, Partikel und Akzentfarbe stellst du unter „Themes“ ein. Hier geht es um Größen, Abstände und Schriften.")}</p>
+              <p className="info-box">{t("Farben, Hintergrund und Effekte findest du unter „Themes“.")}</p>
               <ChoiceChips
                 label={t("Anzeigegröße")}
                 value={profile.settings.uiScale}
                 columns={3}
-                options={[[1, "100 %"], [1.1, "110 %"], [1.25, "125 %"], [1.35, "135 %"], [1.5, "150 %"], [1.75, "175 %"]] as const}
+                options={[[1, percent(100)], [1.1, percent(110)], [1.25, percent(125)], [1.35, percent(135)], [1.5, percent(150)], [1.75, percent(175)]] as const}
                 onChange={(value) => setting("uiScale", value)}
               />
-              <p className="muted">{t("Vergrößert die gesamte Oberfläche wie die Windows-Skalierung. Die Schrift wächst bereits automatisch mit der Auflösung; flache Displays wie 1540 × 720 bleiben am besten bei 100 %. Hilfreich für hohe Auflösungen wie 1920 × 1200 auf 10 Zoll.")}</p>
+              <p className="muted">{t("Skaliert die gesamte Oberfläche. Für flache Displays wie 1540 × 720 empfehlen wir 100 %.")}</p>
 
               {/* Touch: one tap per step instead of thin sliders. Values set before (e.g. 0.78) mark the nearest step. */}
               <ChoiceChips label={t("Schriftgröße")} value={nearest(profile.settings.fontScale, [0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4])} columns={4}
-                options={[[0.8, "80 %"], [0.9, "90 %"], [1, "100 %"], [1.1, "110 %"], [1.2, "120 %"], [1.3, "130 %"], [1.4, "140 %"]] as const}
+                options={[[0.8, percent(80)], [0.9, percent(90)], [1, percent(100)], [1.1, percent(110)], [1.2, percent(120)], [1.3, percent(130)], [1.4, percent(140)]] as const}
                 onChange={(value) => setting("fontScale", value)} />
               <ChoiceChips label={t("Kartenabrundung")} value={nearest(profile.settings.radius, [4, 14, 22, 32])} columns={4}
                 options={[[4, t("Eckig")], [14, t("Leicht")], [22, t("Rund")], [32, t("Sehr rund")]] as const}
@@ -374,16 +402,16 @@ export function SettingsDialog({
           )}
           {current === "themes" && <ThemeSettings mode={mode} />}
           {current === "hotkeys" && <HotkeySettings />}
-          {current === "pages" && <PageSettings hidePanelOnly={devicesOnly} />}
+          {current === "pages" && <PageSettings hidePanelOnly={devicesOnly} devices={!panelUsage} />}
           {current === "navigation" && <DockSettings />}
-          {current === "integrations" && <><IntegrationSettings /><div className="section-divider" /><OnlineServices /></>}
+          {current === "integrations" && <IntegrationSettings />}
           {current === "background" && <>
             <BackgroundSources />
             <div className="section-divider" />
             <h3>{t("Motiv")}</h3>
             <p className="muted">{t("Alle Motive folgen deiner Akzentfarbe. Bei Bild, Video oder Wallpaper Engine liegt das Motiv darunter und erscheint, falls die Datei fehlt.")}</p>
             <div className="background-gallery">
-              {(Object.entries(backgroundCatalog) as [BackgroundId, typeof backgroundCatalog[BackgroundId]][]).map(([id,item])=><button key={id} className={`background-choice ${profile.settings.background===id?"selected":""}`} aria-pressed={profile.settings.background===id} onClick={()=>setting("background",id)}>
+              {(Object.entries(backgroundCatalog) as [BackgroundId, typeof backgroundCatalog[BackgroundId]][]).filter(([id])=>available({background:id})).map(([id,item])=><button key={id} className={`background-choice ${profile.settings.background===id?"selected":""}`} data-season={seasonal({background:id})?"":undefined} aria-pressed={profile.settings.background===id} onClick={()=>setting("background",id)}>
                 <span className="background-swatch"><BackgroundArt id={id} scheme={resolveDecor(profile.settings.style, profile.settings.decor).scheme}/></span><strong>{item.name}</strong><small>{item.description}</small>
               </button>)}
             </div>
@@ -406,15 +434,14 @@ export function SettingsDialog({
             <>
               <RemoteUsageSettings remote={remote} onOpenRemote={() => setTab("remote")} />
               <div className="section-divider" />
-              <h3>{t("Auf dem richtigen Bildschirm")}</h3>
               {/* With "Handy & Tablet" alone there is no panel: the window is a normal one (UsageMode.PanelFullscreen), so the
                   monitor, full screen, hidden taskbar, mouse cursor and monitor brightness have no effect. They are only
                   not shown; nothing is deleted or switched, and they are back with "Zweiter Bildschirm" or "Beides". */}
               {devicesOnly && <p className="info-box">{t("Nur für einen Bildschirm am PC – oben unter „EmberDeck zeigen auf“ auf „Zweiter Bildschirm“ oder „Beides“ umstellen.")}</p>}
-              {!devicesOnly && <>
+              {!devicesOnly && <section className="display-target">
               {snapshot.monitors.length ? <ChoiceList label={t("Dashboard-Monitor")} value={displayId}
                 options={snapshot.monitors.map((m) => ({ value: m.id, label: m.deviceName.replace(/^.*DISPLAY/i, "Display "), detail: `${m.width} × ${m.height}${m.primary ? t(" · Hauptmonitor") : ""}${m.deviceName === snapshot.dashboardDeviceName ? t(" · EmberDeck läuft hier") : ""}` }))}
-                onChange={(id) => { setDisplayId(id); setBrightness(null); }} />
+                onChange={(id) => { if (id !== displayId) { setDisplayId(id); setBrightness(null); } }} />
                 : <p className="muted">{t("Keine Monitore erkannt.")}</p>}
               <Toggle
                 checked={fullscreen}
@@ -423,7 +450,7 @@ export function SettingsDialog({
               />
               <button
                 className="primary-button"
-                disabled={fullscreen && !displayId}
+                disabled={(fullscreen && !displayId) || (displayId === profile.settings.displayId && fullscreen === profile.settings.fullscreen && !elsewhere)}
                 onClick={async () => {
                   const result = await run("display.apply", {
                     id: displayId,
@@ -438,7 +465,31 @@ export function SettingsDialog({
               >
                 <Monitor size={16} />
                 {t("Monitorzuordnung übernehmen")}</button>
-              </>}
+              </section>}
+              {!devicesOnly && <section className="display-brightness">
+                <h3>{t("Hardwarehelligkeit")}</h3>
+                {!monitor ? <p className="muted">{t("Wähle oben den Dashboard-Monitor. Er muss DDC/CI unterstützen.")}</p> : <>
+                  <p className="muted">{brightness === null ? monitorName : t("Die Helligkeit ändert sich sofort auf {display}.", { display: monitorName })}
+                    {displayId !== profile.settings.displayId && <> {t("Mit „Monitorzuordnung übernehmen“ speicherst du die Auswahl.")}</>}</p>
+                  {ddc === "reading" && <p className="muted" role="status"><LoaderCircle className="spin" size={15} /> {" "}{t("Helligkeit wird gelesen …")}</p>}
+                  {ddc === "none" && <p className="info-box" role="status">{t("Dieser Monitor stellt keine DDC/CI-Helligkeitssteuerung bereit (oder sie ist im Monitormenü ausgeschaltet).")}</p>}
+                  {brightness !== null && (
+                    <label className="field range-field">
+                      {t("Monitorhelligkeit:")}{" "}{percent(brightness)}
+                      <input
+                        type="range"
+                        min="0"
+                        max="100"
+                        value={brightness}
+                        onChange={(e) => { const value = Number(e.target.value); setBrightness(value); sendBrightness(value); }}
+                        onPointerUp={() => sendBrightness(brightness, true)}
+                        onKeyUp={() => sendBrightness(brightness, true)}
+                      />
+                    </label>
+                  )}
+                </>}
+              </section>}
+              <h3>{t("Fenster und Taskleiste")}</h3>
               {/* Also the normal window of "Handy & Tablet" has a taskbar button (MainWindow.Window.cs: ShowInTaskbar). */}
               <Toggle
                 checked={profile.settings.taskbarButton ?? false}
@@ -459,28 +510,7 @@ export function SettingsDialog({
                 label={t("Keine Windows-Taskleiste auf dem Panel")}
                 detail={t("Schaltet in Windows „Taskleiste auf allen Bildschirmen anzeigen“ aus, solange das Panel ein Zweitbildschirm ist; auch Hochwischen holt sie dann nicht mehr. Ausschalten stellt deine vorige Windows-Einstellung wieder her.")}
               />
-              <div className="section-divider" />
-              <h3>{t("Hardwarehelligkeit")}</h3>
-              <p className="muted">
-                {t("DDC/CI muss vom gewählten Monitor unterstützt werden. Softwareabdunkelung wird nicht als Hardwarehelligkeit ausgegeben.")}</p>
-              {ddc === "reading" && <p className="muted"><LoaderCircle className="spin" size={15} /> {" "}{t("Helligkeit wird gelesen …")}</p>}
-              {ddc === "none" && <p className="info-box">{t("Dieser Monitor stellt keine DDC/CI-Helligkeitssteuerung bereit (oder sie ist im Monitormenü ausgeschaltet).")}</p>}
-              {brightness !== null && (
-                <label className="field range-field">
-                  {t("Monitorhelligkeit:")}{" "}{brightness}%
-                  <input
-                    type="range"
-                    min="0"
-                    max="100"
-                    value={brightness}
-                    onChange={(e) => { const value = Number(e.target.value); setBrightness(value); sendBrightness(value); }}
-                    onPointerUp={() => sendBrightness(brightness, true)}
-                    onKeyUp={() => sendBrightness(brightness, true)}
-                  />
-                </label>
-              )}
               </>}
-              <div className="section-divider" />
               {autostart !== null && (
                 <Toggle
                   checked={autostart}
@@ -608,14 +638,14 @@ export function SettingsDialog({
                     },
                   });
                 }} />
-              {profile.settings.columns === 24 && <p className="muted">{t("24 Spalten und 12 Zeilen: Widgets lassen sich halb so breit und halb so hoch setzen, Uhr, Hardware und Netzwerk auch niedriger als bisher. Zurück auf 12 oder 6 Spalten werden die Positionen wieder umgerechnet.")}</p>}
+              {profile.settings.columns === 24 && <p className="muted">{t("24 Spalten und 12 Zeilen: Widgets lassen sich in kleinen Schritten setzen, viele auch niedriger als im gröberen Raster. Beim Wechsel auf 12 oder 6 Spalten werden die Positionen umgerechnet.")}</p>}
               </div>
               <ChoiceChips label={t("Ausrichtung")} value={profile.settings.orientation ?? "auto"} columns={3}
                 options={[["auto", t("Automatisch")], ["landscape", t("Querformat")], ["portrait", t("Hochformat")]] as const}
                 onChange={(orientation) => update((p) => { if (orientation === "auto") delete p.settings.orientation; else p.settings.orientation = orientation; })} />
               <p className="muted">{devicesOnly
-                ? t("Im Hochformat (6 × 12) haben die Start-Seiten eine eigene Anordnung für ein Panel am PC. Sie entsteht automatisch aus dem Querformat. Handy und Tablet haben ihre eigenen Layouts: „Handy-Layout anpassen“.")
-                : t("Im Hochformat (6 × 12) haben die Start-Seiten eine eigene Anordnung. Sie entsteht automatisch aus dem Querformat; „Layout anpassen“ im Hochformat ändert nur sie.")}</p>
+                ? t("Im Hochformat haben die Start-Seiten eine eigene Anordnung für ein Panel am PC. Sie entsteht automatisch aus dem Querformat. Handy und Tablet gestaltest du unter „Handy & Tablet“.")
+                : t("Im Hochformat haben die Start-Seiten eine eigene Anordnung. Sie entsteht automatisch aus dem Querformat; „Layout anpassen“ im Hochformat ändert nur sie.")}</p>
               <button className="secondary-button" onClick={() => {
                 update((p) => { for (const m of modes) for (const page of p.layouts[m]) for (const w of page.widgets) delete w.portrait; });
                 toast(t("Hochformat wird wieder automatisch angeordnet."));
@@ -715,10 +745,11 @@ export function SettingsDialog({
           {current === "agents" && <AgentSettings />}
           {current === "ha" && (
             <>
-              <h3>{t("Nur die Meldungen, die zählen")}</h3>
+              <h3>{t("Meldungen von Home Assistant")}</h3>
               {haConnected && <ConnectedBanner title={t("Home Assistant ist verbunden")} detail={ha.url || undefined} />}
+              {!haConnected && <ServiceState ok={false} failed={!!snapshot.haStatus && !["Nicht eingerichtet", "Verbinde …"].includes(snapshot.haStatus)}>{t("Status:")}{" "}{t(snapshot.haStatus)}</ServiceState>}
               <p className="muted">
-                {!haConnected && <>{t("Status:")}{" "}{t(snapshot.haStatus)}{". "}</>}{t("Deine Automationen in Home Assistant entscheiden, was wichtig ist, und senden das Ereignis „emberdeck_notification“. EmberDeck zeigt es als Mitteilung an und ändert keine Automationen.")}</p>
+                {t("Deine Automationen in Home Assistant entscheiden, was wichtig ist, und senden das Ereignis „emberdeck_notification“. EmberDeck zeigt es als Meldung an und ändert keine Automationen.")}</p>
               {!haConnected && <IntegrationGuide topic="ha" />}
               {haConnected && !haEdit ? (
                 <SavedSecret label={t("Verbindung und Token gespeichert")} detail={t("Der Token liegt mit Windows DPAPI verschlüsselt nur für dein Konto auf diesem PC.")}
@@ -819,7 +850,7 @@ export function SettingsDialog({
               {!!snapshot.haCheck?.length && (
                 <div className="info-box">
                   <strong>{t("Abgleich beim Verbinden")}</strong>
-                  {snapshot.haCheck.map((line) => <p key={line}><small>{line}</small></p>)}
+                  {snapshot.haCheck.map((line) => <p key={line}><small>{t(line)}</small></p>)}
                 </div>
               )}
               <p className="info-box">
@@ -868,7 +899,7 @@ export function SettingsDialog({
           )}
           {current === "security" && <SecurityPanel />}
           {current === "report" && <ProblemReportPanel sections={tabs} onOpenTab={setTab} />}
-          {current === "help" && help}
+          {current === "help" && (typeof help === "function" ? help(setTab) : help)}
         </div>
       </div>
       </>

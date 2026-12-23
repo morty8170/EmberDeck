@@ -1,5 +1,5 @@
-// The state of "Handy & Tablet" in words, one source for the settings area (dialogs/RemoteSettings.tsx) and the device
-// center (CenterHints.tsx): why the server does not listen, and the status line built from it.
+// The state of "Handy & Tablet" in words, one source for the settings area (dialogs/RemoteSettings.tsx) and the notes of
+// its window (CenterHints.tsx): why the server does not listen, and the status line built from it.
 import "../locales/en-remote-pc";
 import type { RemoteStatus } from "../commands";
 import { t } from "../i18n";
@@ -7,6 +7,17 @@ import { t } from "../i18n";
 /** A pairing window can open: the server listens in the home network, over the USB cable (its 127.0.0.1 listener) or
  * over the remote access's private VPN. */
 export const canPair = (s: RemoteStatus) => s.listening || s.usb?.listening === true || s.vpn?.listening === true;
+
+/** Off because somebody wants it so: EmberDeck shows on the second screen only, or the access is switched off. */
+export const switchedOff = (s: RemoteStatus) => s.usage === "panel" || !s.enabled;
+
+/** Windows scopes each LAN rule to this executable and port. A dev copy cannot reuse the installed app’s rule. `android`:
+ * an Android device may be meant, for which the cable works without the rule (an iPhone or iPad has no cable way). */
+export function firewallHint(s: RemoteStatus, android = false): string {
+  const rule = t("Windows fragt nach Administratorrechten. Die Freigabe gilt nur im privaten Heimnetz.");
+  const scope = android ? `${rule} ${t("Android per USB-Kabel funktioniert auch ohne sie.")}` : rule;
+  return s.isolated ? `${t("Diese Testkopie braucht eine eigene Freigabe für ihre Programmdatei und Port {port}.", { port: s.port })} ${scope}` : scope;
+}
 
 /** Why the server does not listen although it is switched on (RemoteStatus.reason), as one clause; null when none is known. */
 export function notListeningReason(s: RemoteStatus): string | null {

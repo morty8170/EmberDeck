@@ -4,8 +4,9 @@
    splash screen): dark graphite lit from the upper left, a fine light edge, black glass around the screen and a soft
    shadow; calm, without motion. Nothing here is glass in the design system's sense, and the page in the screen keeps its
    own calm surfaces. Sizes are CSS pixels of the device: the drawing is scaled as a whole from its top left corner, and
-   --bezel-hair is one screen pixel at that scale. Loaded with the preview, not at start. */
-.preview-bezel { position: absolute; top: 0; left: 0; transform-origin: 0 0; --bezel-hair: 1px; }
+   --bezel-hair is one screen pixel at that scale; --bezel-unit is one px of the device's screen (more than 1 px where its
+   page is laid out for a computer). Loaded with the preview, not at start. */
+.preview-bezel { position: absolute; top: 0; left: 0; transform-origin: 0 0; --bezel-hair: 1px; --bezel-unit: 1; }
 .preview-bezel > * { position: absolute; }
 
 /* The body: a narrow light metal band (the light edge on top of it) with the black glass inside. The shadow reaches at
@@ -36,6 +37,15 @@
   box-shadow: 0 0 0 var(--bezel-hair) #ffffff14;
 }
 
+/* The round button below a screen with square corners: a shallow dish with a fine ring. */
+.bezel-home {
+  border-radius: 50%;
+  background: linear-gradient(160deg, #0a0b0d 0%, #131418 55%, #1b1c21 100%);
+  box-shadow: inset 0 0 0 calc(var(--bezel-unit) * 1.5px) #ffffff29, inset 0 1px 3px #000000b3;
+}
+/* The ends of the hinge of a phone folded open: a gap in the light band above and below. */
+.bezel-hinge { background: #0a0b0d; box-shadow: 0 0 0 var(--bezel-hair) #00000080; }
+
 /* The screen: the preview frame inside, clipped to the rounded corners; the drawn parts above it take no input. */
 .bezel-screen { overflow: hidden; background: #000; }
 .bezel-screen > iframe { position: absolute; top: 0; left: 0; border: 0; background: transparent; }
@@ -44,13 +54,28 @@
 .bezel-screen > .preview-loading { gap: calc(var(--bezel-hair) * 10); padding: calc(var(--bezel-hair) * 12); font-size: calc(var(--bezel-hair) * 14); }
 .bezel-screen > .preview-loading svg { width: calc(var(--bezel-hair) * 22); height: calc(var(--bezel-hair) * 22); }
 
-/* The pill-shaped cut-out with its lens at one end (at the top once turned), the round camera hole. */
-.cutout-pill { border-radius: 999px; background: #000; }
-.cutout-pill::after {
-  content: ""; position: absolute; top: 50%; right: 11px; width: 11px; height: 11px; translate: 0 -50%; border-radius: 50%;
+/* In a browser the page has only what its bars leave: they lie beside it as calm strips, the one with the address with a
+   field near the page. */
+.bezel-strip { background: #1c1e22; }
+.bezel-strip[data-field]::after {
+  content: ""; position: absolute; left: 7%; right: 7%; height: min(calc(var(--bezel-unit) * 36px), 60%); border-radius: 999px; background: #ffffff1c;
+}
+.bezel-strip[data-edge="top"]::after { bottom: min(calc(var(--bezel-unit) * 9px), 16%); }
+.bezel-strip[data-edge="bottom"]::after { top: min(calc(var(--bezel-unit) * 9px), 16%); }
+
+/* The pill-shaped cut-out and the notch with their lens at one end (at the top once turned), the round camera hole. */
+.cutout-pill, .cutout-notch { --lens: calc(var(--bezel-unit) * 11px); background: #000; }
+.cutout-pill { border-radius: 999px; }
+.cutout-pill::after, .cutout-notch::after {
+  content: ""; position: absolute; top: 50%; right: var(--lens); width: var(--lens); height: var(--lens); translate: 0 -50%; border-radius: 50%;
   background: radial-gradient(circle at 38% 34%, #3c4566 0 12%, #141a2c 36%, #050609 66%);
 }
-.preview-bezel[data-orientation="landscape"] .cutout-pill::after { top: 11px; right: auto; left: 50%; translate: -50% 0; }
+.preview-bezel[data-orientation="landscape"] :is(.cutout-pill, .cutout-notch)::after { top: var(--lens); right: auto; left: 50%; translate: -50% 0; }
+/* The notch grows out of the edge: only its far corners are round. */
+.cutout-notch { --turn: calc(var(--bezel-unit) * 20px); }
+.cutout-notch[data-edge="top"] { border-radius: 0 0 var(--turn) var(--turn); }
+.cutout-notch[data-edge="left"] { border-radius: 0 var(--turn) var(--turn) 0; }
+.cutout-notch[data-edge="right"] { border-radius: var(--turn) 0 0 var(--turn); }
 .cutout-hole {
   border-radius: 50%;
   background: radial-gradient(circle at 40% 36%, #3c4566 0 10%, #121726 32%, #030407 60%, #000 72%);

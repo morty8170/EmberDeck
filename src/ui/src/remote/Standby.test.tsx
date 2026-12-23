@@ -67,7 +67,7 @@ describe("standby on a device", () => {
   });
 
   it("takes the focus with the screen saver and leaves nothing under it reachable", async () => {
-    // Finding B-9: keyboard and screen reader never reach a widget under the screen saver.
+    // Keyboard and screen reader never reach a widget under the screen saver.
     await render(<Standby settings={{ dimNight: false, saver: "black", saverMinutes: 1, shift: false }}><button>Widget</button></Standby>);
     const wrapper = document.querySelector<HTMLElement>(".remote-standby")!;
     expect(wrapper.hasAttribute("inert")).toBe(false);
@@ -85,7 +85,7 @@ describe("standby on a device", () => {
   });
 
   it("keeps the saver's minutes finite, from 1 to 720, whatever was stored", async () => {
-    // Finding B-6: a stored "Infinity" or "NaN" must not start the saver at once (a timer of NaN fires right away).
+    // A stored "Infinity" or "NaN" must not start the saver at once (a timer of NaN fires right away).
     expect([0, 1, 30.4, 720, 9999, Number.NaN, Number.POSITIVE_INFINITY, -5].map(saverMinutesOf)).toEqual([1, 1, 30, 720, 720, 10, 10, 1]);
     expect(saverMinutesOf("5")).toBe(10);
     expect(cleanStandby({ dimNight: "yes", saver: "rainbow", saverMinutes: null, shift: 1 })).toEqual(defaultStandby);

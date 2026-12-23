@@ -5,12 +5,25 @@
 // one stays: the smallest size of a kind on a device (deviceLayouts.ts phoneMinSize) leaves room for it.
 import { useLayoutEffect, type RefObject } from "react";
 
-// Lists that scroll on the panel (news, prices, the shortcut tiles, a checklist …) show whole entries on a device, page
+// Lists that scroll on the panel (news, prices, a checklist …) show whole entries on a device, page
 // by page (fitLists): the list is clipped instead of scrolling (remote.css: [data-device-list]), it is moved to the page's
 // first line, entries outside the page are hidden and inert, and "+N weitere" turns the page (RemoteWidgets.tsx).
 
 /** Whether an element's content fits its box (1 px of rounding allowed). */
 export const contentFits = (el: HTMLElement) => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1;
+/** Whether the page has not placed the card around `el` yet. Its content is drawn before the grid gives the card its size, and
+ * without one nothing fits: every look was tried at every level of the body, for nothing (the agents' card: more than 400
+ * drawings, seconds in Safari). The size it begins with reaches the observers of its parts before anything is painted. */
+export const unplaced = (el: Element) => { const card = el.closest(".grid-stack-item-content"); return !!card && !card.clientWidth && !card.clientHeight; };
+/** Whether an element's content is wider than its box. */
+export const tooWide = (el: Element | null) => !!el && el.scrollWidth > el.clientWidth + 1;
+/** Whether `el` is too narrow for its children: one is wider than its own box or reaches into the element's padding. */
+export function tooNarrow(el: HTMLElement): boolean {
+  const end = el.getBoundingClientRect().right - (parseFloat(getComputedStyle(el).paddingRight) || 0) + .5;
+  return [...el.children].some((part) => tooWide(part) || part.getBoundingClientRect().right > end);
+}
+/** How large an element's letters are (a card of fitContent has them as its own font size). */
+export const lettersOf = (el: HTMLElement) => parseFloat(getComputedStyle(el).fontSize) || 0;
 
 /** Sets the first level whose content fits on `el` (else the last one) and returns it. */
 export function fitLevel(el: HTMLElement, levels: readonly string[]): string {
@@ -21,14 +34,47 @@ export function fitLevel(el: HTMLElement, levels: readonly string[]): string {
   return levels[levels.length - 1];
 }
 
-/** Height (and width) of the room a paged list keeps free at its end for the "+N weitere" button (remote.css .remote-more)
- * or the shortcut tiles' dots (DOTS_ROOM): their 44 px touch target with a 2 px gap, in screen pixels on every level of
- * the body (the buttons' anchor undoes its zoom, review K-2). */
+/** How large a card draws its letters, numbers and gaps (--size in its stylesheet, where each of them has a floor of its
+ * own): as large as the card allows, then smaller step by step; 0 is every floor. */
+const contentSizes = [1, .95, .9, .85, .8, .75, .7, .65, .6, .55, .5, .45, .4, .3, .2, .1, 0] as const;
+/** How much larger its letters have to be for a look to take the place of a calmer one that shows the same. */
+const LARGER = 1.25;
+
+/** First what a card shows, then how large. `looks` come in groups that show the same, the most complete first, and in each
+ * the calmest first: the one for the card's shape, its lines whole. The card shows the first group with a look that fits at
+ * the smallest size, and of it the first such look, as large as it fits; a later one only where its letters then are a
+ * quarter larger. So a larger card never shows less than a smaller one, and its letters are as large as its content leaves
+ * room for. `draw` puts a look at a size on the card and returns its letters' size; `holds` says whether what was just drawn
+ * fits, of each look the smallest size first. */
+export function fitContent<Look>(looks: readonly (readonly Look[])[], draw: (look: Look, size: number) => number, holds: (look: Look, size: number) => boolean) {
+  let best: { look: Look; size: number; letters: number } | undefined, stands = false;
+  const put = (look: Look, size: number) => { stands = false; return draw(look, size); };
+  for (const same of looks) {
+    for (const look of same) {
+      const small = (letters: number) => !!best && letters <= LARGER * best.letters;
+      if (best && small(put(look, 1))) continue;
+      put(look, 0);
+      if (!holds(look, 0)) continue;
+      for (const size of contentSizes) {
+        const letters = put(look, size);
+        if (small(letters)) break;
+        if (holds(look, size)) { best = { look, size, letters }; stands = true; break; }
+      }
+    }
+    if (best) break;
+  }
+  if (stands) return;
+  const last = looks[looks.length - 1], { look, size } = best ?? { look: last[last.length - 1], size: 0 };
+  for (const at of [0, size]) { draw(look, at); holds(look, at); }
+}
+
+/** Height (and width) of the room a paged list keeps free at its end for the "+N weitere" button (remote.css .remote-more):
+ * its 44 px touch target with a 2 px gap, in screen pixels on every level of the body (the button's anchor undoes its
+ * zoom, review K-2). */
 export const MORE_ROOM = { height: 46, width: 96 } as const;
-export const DOTS_ROOM = 46;
-/** How high the button and the dots are drawn (remote.css .remote-more, .remote-more.dots): at the room's lower end, their
- * 44 px touch target reaching up into the room only, never over the list's last row (review M-3). */
-export const MORE_HEIGHT = 30, DOTS_HEIGHT = 14;
+/** How high the button is drawn (remote.css .remote-more): at the room's lower end, its 44 px touch target reaching up
+ * into the room only, never over the list's last row (review M-3). */
+export const MORE_HEIGHT = 30;
 
 /** One line of a list: the entries that start at the same place along its axis, from `start` to `end` px. */
 export interface EntryLine { first: number; last: number; start: number; end: number }
@@ -68,8 +114,6 @@ const pageOf = new WeakMap<HTMLElement, number>();
 export interface ListFit { list: HTMLElement; more: number; pages: number; at: number; bottom: number; left: number; right: number }
 /** Parts that fit their entries themselves (the audio devices' pages, the mixer's "+N"): left alone. */
 const ownPaging = ".audio-devices-widget, .mixer-board.fit";
-/** Lists that turn pages although the phone page clips them from the start (remote.css): the shortcut tiles. */
-const pagedOnDevice = ".shortcut-grid";
 
 /**
  * Fits every list in `body` (a widget's body on a device): a list that would scroll (overflow auto/scroll, kept as
@@ -82,7 +126,7 @@ export function fitLists(body: HTMLElement, skip: Element | null, step?: HTMLEle
     if (skip?.contains(el) || el.closest(ownPaging)) continue;
     if (el.dataset.deviceList === undefined) {
       const s = getComputedStyle(el);
-      if (/(auto|scroll)/.test(s.overflowY) || el.matches(pagedOnDevice)) el.dataset.deviceList = "y";
+      if (/(auto|scroll)/.test(s.overflowY)) el.dataset.deviceList = "y";
       else if (/(auto|scroll)/.test(s.overflowX)) el.dataset.deviceList = "x";
       else continue;
     }
@@ -116,7 +160,7 @@ export function fitLists(body: HTMLElement, skip: Element | null, step?: HTMLEle
       else lines.push({ first: i, last: i, start, end });
     }
     // The button's room in screen pixels too: its anchor undoes the body's level (remote.css), its 44 px target stays.
-    const pages = entryPages(lines, size, padStart, padEnd, el.matches(".shortcut-grid") ? DOTS_ROOM : vertical ? MORE_ROOM.height : MORE_ROOM.width);
+    const pages = entryPages(lines, size, padStart, padEnd, vertical ? MORE_ROOM.height : MORE_ROOM.width);
     if (pages.length < 2) continue;
     const at = ((pageOf.get(el) ?? 0) + (step === el ? 1 : 0)) % pages.length;
     pageOf.set(el, at);
@@ -161,8 +205,10 @@ export function cutTexts(root: HTMLElement, first = false): HTMLElement[] {
       const clamp = s.getPropertyValue("-webkit-line-clamp");
       if (s.textOverflow === "ellipsis" || (clamp && clamp !== "none")) {
         const b = p.getBoundingClientRect();
-        // (A line's box is the font's whole height; its last px or so below a tight line height hide nothing.)
-        if (!boxes) half = [...range.getClientRects()].some((r) => r.width > 1 && r.height > 1 && r.top < b.bottom - 1 && r.bottom - b.bottom > Math.max(2, r.height / 5));
+        // (A line's box is the font's whole height; its last px or so below a tight line height hide nothing, and the first
+        // ones of a further line, which the clamp leaves out, show nothing.)
+        if (!boxes) half = [...range.getClientRects()].some((r) => r.width > 1 && r.height > 1
+          && r.top < b.bottom - (r.top > b.top + r.height / 2 ? Math.max(1, r.height / 5) : 1) && r.bottom - b.bottom > Math.max(2, r.height / 5));
         boxes = [b]; clip = { left: rb.left, top: rb.top, right: rb.right, bottom: rb.bottom }; continue;
       }
       if (/(hidden|clip)/.test(s.overflowX + s.overflowY)) {
@@ -244,21 +290,57 @@ export function titleClamped(root: HTMLElement) {
  * sizes (the page's root carries data-fit-strict) leaves them out: those sizes must fit at the widget's own size. */
 export const bodyLevels = ["full", "z90", "z80", "z70"] as const;
 
+/** The parts that pick a level of their own (useFitLevel). */
+const parts = new Map<HTMLElement, () => void>();
+/** Lets the parts inside `body` pick again, for the body's level of this moment: on a smaller body a part finds room for
+ * more, and with that the body would never fit at its own size again. */
+export function fitParts(body: HTMLElement) {
+  for (const [el, fit] of parts) if (body.contains(el)) fit();
+}
+/** Whether `node` is such a part: the size it finds for itself is no change of the widget. */
+export const fitsItself = (node: Node) => parts.has(node as HTMLElement);
+
+/** Runs `fit` again when one of `parts` changes its size, and when a text inside `el` changes: on a line that never breaks
+ * a longer one changes no size, it would run out of the card (a forecast that time alone makes longer). Returns how to stop. */
+export function watchFit(fit: () => void, el: Element, parts: Iterable<Element | null>): () => void {
+  const sizes = typeof ResizeObserver === "function" ? new ResizeObserver(fit) : null, texts = typeof MutationObserver === "function" ? new MutationObserver(fit) : null;
+  for (const part of parts) if (part) sizes?.observe(part);
+  texts?.observe(el, { subtree: true, childList: true, characterData: true });
+  return () => { sizes?.disconnect(); texts?.disconnect(); };
+}
+
 /**
  * Keeps `ref`'s level fitting: chosen before the first paint and again when the element or one of its children changes
- * size. `content` is what the element shows (a new text measures again). Choosing ends in the same level for the same
- * sizes, so the observer settles after one round.
+ * size or a text in it changes. `content` is what the element shows (a new one measures again before it is painted). Choosing ends in the same level for the same
+ * sizes, so the observer settles after one round. `levels` as a function: the looks for the element's shape, first the
+ * content, then the largest size (fitContent, the element's font size is its letters'); there each child also fits its own
+ * width and lies inside the element's padding, so none runs into the one beside it and none that stands in the middle
+ * reaches out at the top. The element's own box must not depend on that size (its padding may), or the looks for its shape
+ * would change with it. `also`: what else has to hold there (it may first arrange the content by an attribute of the element).
  */
-export function useFitLevel(ref: RefObject<HTMLElement | null>, levels: readonly string[], content: unknown) {
+export function useFitLevel(ref: RefObject<HTMLElement | null>, levels: readonly string[] | ((el: HTMLElement) => readonly (readonly string[])[]), content: unknown, also?: (el: HTMLElement) => boolean) {
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const fit = () => { fitLevel(el, levels); };
+    const fit = () => {
+      if (unplaced(el)) return;
+      if (typeof levels !== "function") fitLevel(el, levels);
+      else fitContent(levels(el), (look, size) => {
+        el.dataset.fit = look;
+        el.style.setProperty("--size", `${size}`);
+        return lettersOf(el);
+      }, () => {
+        if ((also && !also(el)) || !contentFits(el) || tooNarrow(el)) return false;
+        const box = el.getBoundingClientRect(), style = getComputedStyle(el), top = box.top + (parseFloat(style.paddingTop) || 0), bottom = box.bottom - (parseFloat(style.paddingBottom) || 0);
+        return [...el.children].every((part) => {
+          const own = part.getBoundingClientRect();
+          return !own.height || (own.top >= top - .5 && own.bottom <= bottom + .5);
+        });
+      });
+    };
     fit();
-    if (typeof ResizeObserver !== "function") return;
-    const observer = new ResizeObserver(fit);
-    observer.observe(el);
-    for (const child of el.children) observer.observe(child);
-    return () => observer.disconnect();
-  }, [ref, levels, content]);
+    parts.set(el, fit);
+    const stop = watchFit(fit, el, [el, ...el.children]);
+    return () => { parts.delete(el); stop(); };
+  }, [ref, levels, content, also]);
 }

@@ -22,7 +22,7 @@
   background: #1b1c22;
   border: 1px solid #ffffff1f;
   color: #c9ced8;
-  font-size: calc(12px * var(--font-scale, 1));
+  font-size: max(12px, calc(12px * var(--font-scale, 1)));
   line-height: 1.25;
   translate: var(--device-shift-x, 0px) var(--device-shift-y, 0px);
   transition: translate 2s ease-in-out, opacity .2s;

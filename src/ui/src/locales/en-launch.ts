@@ -13,7 +13,7 @@ export const enLaunch: Record<string, string> = {
   "Wendet ein Audioprofil am PC an.": "Applies an audio profile on the PC.",
   "Anwenden": "Apply",
   "Schaltet „{label}“ in Home Assistant.": "Switches “{label}” in Home Assistant.",
-  "Am PC ist festgelegt, dass vorher gefragt wird. Der PC zeigt danach eine Mitteilung.": "The PC is set to ask first. The PC then shows a notification.",
+  "Diese Aktion erfordert eine Bestätigung auf diesem Gerät.": "Confirm this action on this device.",
   // The PC’s own question on the device (ruling R20) and the started message (the ellipsis bound to its word).
   "Aktion ausführen?": "Run action?",
   "Aktionskette ausführen?": "Run action chain?",
@@ -21,7 +21,7 @@ export const enLaunch: Record<string, string> = {
   "Schaltet etwas in Home Assistant.": "Switches something in Home Assistant.",
   "{title} wird gestartet …": "Starting {title} …",
   "Discord bedienen": "Control Discord",
-  // The Discord buttons with "Discord bedienen" (remote/DiscordControls.tsx).
+  // The Discord buttons with "Discord bedienen" (remote/DiscordCard.tsx).
   "Discord am PC bedienen": "Control Discord on the PC",
   "Favoriten zum Beitreten merkst du am PC im Discord-Widget (lange auf einen Sprachkanal drücken).": "Save favourites to join in the Discord widget on the PC (press and hold a voice channel).",
   // Music apps on an idle media card (widgets/DeviceMusic.tsx).

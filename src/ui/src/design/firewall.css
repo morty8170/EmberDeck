@@ -1,0 +1,13 @@
+/* fixed-colors */
+/* A missing firewall rule: the edge is the sign that does not depend on colour, so it stays in a contrast theme. */
+:root[data-ultra] .app {
+  & [data-firewall-missing], & .vpn-check[data-state=fail] {
+    border-inline-start:3px solid var(--danger);
+    padding-inline-start:12px;
+  }
+  & [data-firewall-missing] :is(.remote-status,.st-sign-text,.missing,h3,strong),
+  & .remote-status[data-firewall-missing], & .vpn-check[data-state=fail] .vpn-check-mark {
+    color:var(--danger);
+  }
+  & [data-firewall-missing] :is(.remote-status-dot,.st-sign-dot,.dot) {background:var(--danger)}
+}

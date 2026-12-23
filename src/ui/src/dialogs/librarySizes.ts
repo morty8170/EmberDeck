@@ -5,14 +5,15 @@
 // raster shown (layoutEdit.ts rasterSize: the 6-column raster shows two profile columns as one; portrait has its own
 // places, portrait.ts). A chosen size is placed as it is: on a page without room for it the widget goes onto a new page,
 // as before. Pure functions without React or the host, tested in librarySizes.test.ts.
-import { phoneMinSize } from "../deviceLayouts";
+import { arrangeOpposite, maxPageWidgets, phoneMinSize, rotatedSize } from "../deviceLayouts";
 import type { GridUnit } from "../gridUnit";
 import { rasterSize, rasterStep, rasterUnit, type Raster } from "../layoutEdit";
 import { freePosition, minSize, overlaps, widgetCatalog } from "../profile";
 import { portraitLayout, withPortrait, type Placement } from "../portrait";
 import type { DeviceLayout, Widget, WidgetKind } from "../types";
+import { sizePresets } from "../devices/layout/sizes";
 
-export type SizeId = "small" | "fit" | "medium" | "large";
+export type SizeId = "small" | "fit" | "medium" | "large" | "custom";
 export type Size = { w: number; h: number };
 
 export interface SizeOption {
@@ -25,6 +26,8 @@ export interface SizeOption {
   cells: Size;
   /** The page's widgets with the new one at this size, or null: it goes onto a new page. */
   placed: Widget[] | null;
+  /** Explicit alternative if the selected size fits here but the other orientation needs rearranging. */
+  rearranged?: Widget[] | null;
 }
 
 /** Where the library adds: the page's widgets, its raster, and for a phone or tablet layout its form (its smallest sizes
@@ -82,14 +85,30 @@ function largestFitting(from: Size, to: Size, step: number, fits: (size: Size) =
  * The page's widgets with `widget` added at the size of `option`, or null when the page has no room for it. Landscape:
  * the first free place of exactly that size. Portrait: the widgets shown keep their portrait places (as when the page is
  * arranged in portrait) and the new one gets the first free portrait place of its size; in the landscape layout, which
- * is not shown, it takes free room down to its smallest size. Adding never moves another widget.
+ * is not shown, it takes free room down to its smallest size. Adding never moves another widget, and a landscape add
+ * writes nothing about the others: a card without a portrait place of its own keeps following its landscape one.
  */
 export function placeNew(widgets: Widget[], widget: Widget, option: Pick<SizeOption, "land" | "portrait">, target: SizeTarget): Widget[] | null {
+  if (widgets.length >= maxPageWidgets) return null;
   const { raster } = target;
   const unit = rasterUnit(raster), step = rasterStep(raster);
   if (!raster.portrait) {
     const place = freePosition(widgets, option.land.w, option.land.h, option.land.w, option.land.h, step, unit);
     if (!place) return null;
+    if (target.form) {
+      // A landscape add must also fit after rotating, without moving or hiding older cards.
+      const places = portraitLayout(widgets, unit);
+      if (places.size !== widgets.length) return null;
+      const taken = [...places.values()];
+      const min = portraitMin(widget.kind, unit, target.form);
+      const find = (size: Size) => slot(taken, size, unit.portraitCols, unit.portraitRows);
+      const fit = largestFitting(min, option.portrait ?? min, 1, (size) => !!find(size));
+      if (!fit) return null;
+      const next = [...widgets, { ...widget, ...place, portrait: find(fit)! }];
+      // Only the new card's portrait place is stored. The others are arranged around it and must end up where they were.
+      const after = portraitLayout(next, unit);
+      return widgets.every((w) => { const was = places.get(w.id)!, is = after.get(w.id); return !!is && is.x === was.x && is.y === was.y && same(is, was); }) ? next : null;
+    }
     const { portrait: _portrait, ...rest } = widget;
     return [...widgets, { ...rest, ...place }];
   }
@@ -97,10 +116,16 @@ export function placeNew(widgets: Widget[], widget: Widget, option: Pick<SizeOpt
   const land = freePosition(widgets, option.land.w, option.land.h, min.w, min.h, step, unit);
   if (!land) return null;
   const places = portraitLayout(widgets, unit);
+  if (target.form && places.size !== widgets.length) return null;
   const size = option.portrait ?? portraitMin(widget.kind, unit, target.form);
   const own = slot([...places.values()], size, unit.portraitCols, unit.portraitRows);
   if (!own) return null;
   return [...withPortrait(widgets, places), { ...widget, ...land, portrait: own }];
+}
+
+function placement(probe: Widget, target: SizeTarget, size: Omit<SizeOption, "placed" | "rearranged">): SizeOption {
+  const option = { ...size, placed: placeNew(target.widgets, probe, size, target) };
+  return option.placed ? option : { ...option, rearranged: fitOppositeForPage(probe, target, option) };
 }
 
 /** `widget` at the size of `option` as the only widget of a new page (top left; on a portrait raster its portrait place). */
@@ -108,7 +133,7 @@ export function newPageWidget(widget: Widget, option: Pick<SizeOption, "land" | 
   const unit = rasterUnit(target.raster);
   const { portrait: _portrait, ...rest } = widget;
   const placed: Widget = { ...rest, x: 0, y: 0, w: Math.min(unit.cols, option.land.w), h: Math.min(unit.rows, option.land.h) };
-  if (target.raster.portrait && option.portrait) placed.portrait = { x: 0, y: 0, w: option.portrait.w, h: option.portrait.h };
+  if (option.portrait) placed.portrait = { x: 0, y: 0, w: option.portrait.w, h: option.portrait.h };
   return placed;
 }
 
@@ -122,40 +147,75 @@ export function sizeOptions(probe: Widget, target: SizeTarget): SizeOption[] {
   const spec = widgetCatalog[kind];
   const min = stepped(landscapeMin(kind, unit, form), unit, step);
   const land = (size: Size): Size => ({ w: Math.min(unit.cols, Math.max(min.w, snapUp(size.w, step))), h: Math.min(unit.rows, Math.max(min.h, size.h)) });
-  const def = land({ w: spec.w * unit.factor, h: spec.h * unit.factor });
-  const big = land({ w: Math.ceil(def.w * 1.5), h: Math.ceil(def.h * 1.5) });
-  const build = (id: SizeId, size: Size, portrait?: Size): SizeOption => ({
+  const [, medium, large] = form ? sizePresets(kind, form, unit.fine) : [];
+  const def = land(medium?.landscape ?? { w: spec.w * unit.factor, h: spec.h * unit.factor });
+  const big = land(large?.landscape ?? { w: Math.ceil(def.w * 1.5), h: Math.ceil(def.h * 1.5) });
+  const pmin = portraitMin(kind, unit, form);
+  const build = (id: SizeId, size: Size, portrait?: Size): SizeOption => placement(probe, target, {
     id, land: size, ...(portrait ? { portrait } : {}),
-    cells: portrait ?? { w: size.w / scale, h: size.h },
-    placed: placeNew(widgets, { ...probe, ...size }, { land: size, portrait }, target),
+    cells: raster.portrait && portrait ? portrait : { w: size.w / scale, h: size.h },
   });
   let options: SizeOption[];
   if (!raster.portrait) {
     const fits = (size: Size) => !!freePosition(widgets, size.w, size.h, size.w, size.h, step, unit);
-    options = [build("small", min), build("medium", def)];
+    options = [build("small", min, form && pmin), build("medium", def, medium?.portrait)];
     if (!options[1].placed) {
       const room = largestFitting(min, def, step, fits, [min, def]);
-      if (room) options.splice(1, 0, build("fit", room));
+      if (room) {
+        const fit = build("fit", room, medium?.portrait);
+        if (fit.placed || fit.rearranged) options.splice(1, 0, fit);
+      }
     }
-    if (!same(big, def)) options.push(build("large", largestFitting(def, big, step, fits, [def]) ?? big));
+    if (!same(big, def)) options.push(build("large", largestFitting(def, big, step, fits, [def]) ?? big, large?.portrait));
   } else {
-    const pmin = portraitMin(kind, unit, form);
     // The portrait place the widget gets on an empty page (half or full width, its rows): its catalogue size upright.
     const alone = portraitLayout([{ ...probe, x: 0, y: 0, ...def, portrait: undefined }], unit).get(probe.id);
-    const pdef = alone ? { w: Math.max(pmin.w, alone.w), h: Math.max(pmin.h, alone.h) } : pmin;
-    const pbig = { w: unit.portraitCols, h: Math.min(unit.portraitRows, Math.ceil(pdef.h * 1.5)) };
+    const pdef = medium?.portrait ?? (alone ? { w: Math.max(pmin.w, alone.w), h: Math.max(pmin.h, alone.h) } : pmin);
+    const pbig = large?.portrait ?? { w: unit.portraitCols, h: Math.min(unit.portraitRows, Math.ceil(pdef.h * 1.5)) };
     const taken = [...portraitLayout(widgets, unit).values()];
-    // The landscape layout must have room as well (placeNew), at any size down to the smallest.
-    const landRoom = !!freePosition(widgets, def.w, def.h, min.w, min.h, step, unit);
-    const fits = (size: Size) => landRoom && !!slot(taken, size, unit.portraitCols, unit.portraitRows);
+    // Test the visible gap first. placement also checks whether the hidden raster can be arranged.
+    const fits = (size: Size) => !!slot(taken, size, unit.portraitCols, unit.portraitRows);
     options = [build("small", min, pmin), build("medium", def, pdef)];
     if (!options[1].placed) {
       const room = largestFitting(pmin, pdef, 1, fits, [pmin, pdef]);
-      if (room) options.splice(1, 0, build("fit", def, room));
+      if (room) {
+        const fit = build("fit", def, room);
+        if (fit.placed || fit.rearranged) options.splice(1, 0, fit);
+      }
     }
     if (!same(pbig, pdef)) options.push(build("large", big, largestFitting(pdef, pbig, 1, fits, [pdef]) ?? pbig));
   }
   return options.filter((option, index) => !options.slice(0, index).some((earlier) => same(earlier.cells, option.cells)));
+}
+
+/** Width and height chosen by hand are in visible cells, even on a 6-column page.
+ * The other orientation gets comparable area, using that widget's own proportions. */
+export function customSize(probe: Widget, target: SizeTarget, presets: readonly SizeOption[], requested: Size): SizeOption {
+  const { cols, rows, scale } = rasterSize(target.raster);
+  const min = presets[0].cells;
+  const cells = { w: Math.max(min.w, Math.min(cols, requested.w)), h: Math.max(min.h, Math.min(rows, requested.h)) };
+  const unit = rasterUnit(target.raster);
+  const other = presets.find((p) => p.id === "medium") ?? presets[0];
+  const land = { w: cells.w * scale, h: cells.h };
+  const geometry = target.raster.portrait
+    ? { portrait: cells, land: rotatedSize(cells, other.land, presets[0].land, unit.cols, unit.rows, rasterStep(target.raster)) }
+    : { land, portrait: other.portrait && rotatedSize(land, other.portrait, presets[0].portrait!, unit.portraitCols, unit.portraitRows, 1) };
+  return placement(probe, target, { id: "custom", cells, ...geometry });
+}
+
+/** Offer a separate action if only the other orientation blocks this placement.
+ * Never move a visible card, lose a widget, or change the configuration. */
+export function fitOppositeForPage(probe: Widget, target: SizeTarget, option: SizeOption): Widget[] | null {
+  if (option.placed || !option.portrait || target.widgets.length >= maxPageWidgets) return null;
+  const { widgets, raster, form } = target;
+  const unit = rasterUnit(raster), step = rasterStep(raster);
+  const places = portraitLayout(widgets, unit);
+  const shown = raster.portrait ? slot([...places.values()], option.portrait, unit.portraitCols, unit.portraitRows)
+    : slot(widgets, option.land, unit.cols, unit.rows, step);
+  if (!shown || (raster.portrait && places.size !== widgets.length)) return null;
+  const added = raster.portrait ? { ...probe, ...option.land, portrait: shown }
+    : { ...probe, ...shown, portrait: { x: 0, y: 0, ...option.portrait } };
+  return arrangeOpposite([...withPortrait(widgets, places), added], unit, form, !raster.portrait, step);
 }
 
 /** The chip chosen at first: "Mittel" where it fits, else "Passend", else "Klein" where it fits; on a page without room
@@ -163,15 +223,23 @@ export function sizeOptions(probe: Widget, target: SizeTarget): SizeOption[] {
 export function defaultSize(options: readonly SizeOption[]): SizeOption {
   const by = (id: SizeId) => options.find((option) => option.id === id);
   const medium = by("medium") ?? by("small")!;
-  if (medium.placed) return medium;
-  return by("fit") ?? (by("small")?.placed ? by("small")! : medium);
+  const choices = [medium, by("fit"), by("small")];
+  return choices.find((o) => o?.placed) ?? choices.find((o) => o?.rearranged) ?? medium;
 }
 
-/** Whether `kind` still fits the page at its smallest size (the list marks the others: they go onto a new page). */
-export function fitsAtAll(probe: Widget, target: SizeTarget): boolean {
+/** Whether `kind` still fits the page at its smallest size (the list marks the others: they go onto a new page). Kinds
+ * with the same smallest sizes share the answer in `known`: on a full fine page finding out can take milliseconds each. */
+export function fitsAtAll(probe: Widget, target: SizeTarget, known = new Map<string, boolean>()): boolean {
   const unit = rasterUnit(target.raster);
   const min = stepped(landscapeMin(probe.kind, unit, target.form), unit, rasterStep(target.raster));
-  return !!placeNew(target.widgets, { ...probe, ...min }, { land: min, portrait: target.raster.portrait ? portraitMin(probe.kind, unit, target.form) : undefined }, target);
+  const portrait = target.raster.portrait || target.form ? portraitMin(probe.kind, unit, target.form) : undefined;
+  const sizes = [min.w, min.h, portrait?.w, portrait?.h].join();
+  let fits = known.get(sizes);
+  if (fits === undefined) {
+    const smallest = placement(probe, target, { id: "small", land: min, portrait, cells: target.raster.portrait ? portrait! : min });
+    known.set(sizes, fits = !!(smallest.placed || smallest.rearranged));
+  }
+  return fits;
 }
 
 /** Places of a page's widgets in cells of the raster shown (portrait: the computed portrait places; hidden ones left

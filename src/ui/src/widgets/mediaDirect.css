@@ -1,94 +1,305 @@
-/* The media card's direct controls on a phone or tablet (lane L9m, MediaDirect.tsx): the cover is play/pause, a swipe
-   over the card changes the title, the title opens the sheet. Loaded with MediaDirect only, never on the panel. A calm
-   card surface, no glass (DESIGN_SYSTEM.md). Nothing here scrolls; what does not fit goes to the sheet.
+/* The media card of a phone or tablet: the player (MediaDirect.tsx), direct – the cover is play/pause, a swipe over the card
+   changes the title, the title and "⋯" open the sheet – or with a play button, and the card while nothing plays
+   (DeviceMusic.tsx). Loaded with them only, never on the panel. A calm card surface, no glass (DESIGN_SYSTEM.md). Nothing
+   here scrolls; what does not fit goes to the sheet.
 
-   Row (flat and medium cards): cover | title and artist, "⋯" | previous, next.
-   The "⋯" button beside the title (0.31.1) is the visible way to the sheet: a finger wide (44 px) at every size, the
-   title ends with "…" beside it; narrow cards draw it slimmer, its hit area stays 44 px.
-   Tall cards: the cover large on top, below it previous | title | next.
-   Narrow cards (below 300 px): previous/next get a visible row of their own under cover and title from 200 px high.
-   On flatter narrow cards there is no room beside or below the title without cutting it (cover + title + two 44 px
-   buttons need about 300 px across, a row below about 200 px high), so there they step out of sight: the swipe and the
-   sheet (which has them visibly) do the same, keyboard and screen readers still reach them, and a focused one shows. */
-.app .media-player.media-direct {
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "cover text skips";
-  align-items: center; align-content: center; column-gap: 12px; row-gap: 8px; height: 100%; min-height: 0;
+   mediaLayout.ts picks the form from the card's size, here is one block per form. The cover always takes the room the rest
+   leaves (.media-device-art is a container of its own, the cover the largest square in it), so no size leaves a hole and
+   larger text only makes the cover smaller. --count: the buttons of the row that has the most, --main: of the first of two
+   rows; --word: the title's longest word in em, --one, --two, --three: all of it on as many lines (all set there). */
+
+/* The card says what it is by itself: no title row, one even margin. (Outweighs the flat cards' rule in remote.css.) */
+.app[data-role="device"] .widget:has(> .widget-body > .media-device) > :is(.widget-title-bar, .device-view-heading) { display: none; }
+.app[data-role="device"] .widget .widget-body:has(> .media-device),
+.app[data-role="device"] .grid-stack .grid-stack-item[data-widget-kind] .widget > .widget-body:has(> .media-device) {
+  --media-pad: clamp(6px, 4.5cqmin, 16px); padding: var(--media-pad);
 }
-.media-direct-cover {
-  grid-area: cover; position: relative; display: grid; place-items: center; overflow: hidden; padding: 0; border: 0;
-  width: max(44px, min(calc(100cqh - 64px), 30cqw, 128px)); aspect-ratio: 1; border-radius: 14px;
-  background: linear-gradient(145deg, #fff1ce1d, #452d392e); color: var(--accent); box-shadow: 0 10px 22px #100b182e; cursor: pointer;
+
+.app .media-player.media-device {
+  --gap: clamp(6px, 3.4cqmin, 16px); --space: 4px; --button: clamp(44px, min(13cqw, 30cqh), 56px); --play: 8px;
+  --room: calc(100cqw - 2 * var(--media-pad, 16px)); --high: calc(100cqh - 2 * var(--media-pad, 16px));
+  /* The cover beside the buttons' row (the play button is a little larger), and the width both leave the names. */
+  --beside: calc(var(--room) - var(--gap) - 12px + var(--space) - var(--count, 3) * (var(--button) + var(--space)));
+  --art: min(50cqw, var(--high), var(--beside)); --names: calc(var(--room) - var(--art) - var(--gap) - 4px);
+  /* The title is as large as its form wants (--type), but its longest word keeps its line (--most; a word that would need
+     less than --least there ends with "…" instead), and title, artist and album (--lines: their height in em of the title)
+     fit between the edge, the timeline (--bar) and the buttons. */
+  --least: calc(13px * min(var(--card-text), 1.2));
+  --bar: 0px; --lift: clamp(4px, 5cqh - 2px, 14px); --lines: 4.4;
+  --free: calc(var(--high) - var(--bar) - var(--lift) - var(--button) - var(--play) - 1px);
+  --wide: calc(var(--names) / var(--word, 1)); --most: max(var(--wide), (var(--least) - var(--wide)) * 999);
+  --type: clamp(15px, min(3.2cqw + 8px, 12cqh), 24px); --large: min(var(--type) * var(--card-text), var(--most), var(--free) / var(--lines));
+  /* A title that would be shortened is up to a third smaller instead (--small), if it then stands whole on the lines it
+     has here (--whole: as large as it does). */
+  --across: var(--two, 1); --whole: calc(var(--names) / var(--across)); --small: max(var(--least), .65 * var(--large));
+  --title: max(13px, min(var(--large), max(var(--whole), (var(--small) - var(--whole)) * 999), var(--single, 999px)));
+  display: grid; height: 100%; min-height: 0; gap: 0 calc(var(--gap) + 4px); align-items: center;
+  grid-template: minmax(0, 1fr) auto auto auto minmax(0, 1fr) / var(--art) minmax(0, 1fr);
+  &.media-direct { --play: 0px; }
+  &:has(> .media-device-time) { --bar: 44px; --lift: 4px; }
 }
-.media-direct-cover img { width: 100%; height: 100%; object-fit: cover; transition: opacity .18s ease; }
-.media-direct-cover:not([data-playing]) img { opacity: .58; }
+.app .media-device .media-device-art { grid-area: 1 / 1 / 6 / 2; container: media-art / size; place-self: stretch; display: grid; place-items: center; min-width: 0; min-height: 0; }
+.app .media-device .media-device-text { grid-area: 2 / 2; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-width: 0; max-height: none; overflow: visible; }
+.app .media-device .media-device-time { grid-area: 3 / 2; align-self: stretch; }
+.app .media-device .media-device-buttons { grid-area: 4 / 2; display: flex; align-items: center; gap: var(--space); margin-top: var(--lift); min-width: 0; }
+.media-device :is(.media-device-main, .media-device-side) { display: contents; }
+
+.app .media-device .media-device-cover {
+  position: relative; display: grid; place-items: center; overflow: hidden; padding: 0; border: 0;
+  width: min(100cqw, 100cqh); height: auto; aspect-ratio: 1; border-radius: clamp(10px, 9cqmin, 22px);
+  background: linear-gradient(145deg, #fff1ce1d, #452d392e); color: var(--accent); box-shadow: 0 8px 18px #100b182e;
+}
+.media-device-cover > svg { width: 38%; height: 38%; }
+.media-device-cover img { width: 100%; height: 100%; object-fit: cover; transition: opacity .18s ease; }
+.app .media-device .media-direct-cover { cursor: pointer; }
+:is(.media-direct-cover:not([data-playing]), .media-idle .media-device-cover) img { opacity: .58; }
+/* Without a picture the large play mark stands there alone. */
+.media-direct-cover:not([data-playing]) > svg { display: none; }
 /* A player without play/pause: the cover stays a button that says why when tapped; its mark is dimmed. */
-.media-direct-cover[aria-disabled="true"] { cursor: default; }
+.app .media-device .media-direct-cover[aria-disabled="true"] { cursor: default; }
 .media-direct-cover[aria-disabled="true"] .media-direct-state { opacity: .4; }
 .media-sheet-gate { display: contents; }
-/* The state at once: paused = a large play mark in the middle, playing = a small pause mark in the corner. */
-.media-direct-state { position: absolute; display: grid; place-items: center; border-radius: 50%; pointer-events: none; }
-.media-direct-cover:not([data-playing]) .media-direct-state { inset: 50% auto auto 50%; translate: -50% -50%; width: 40px; height: 40px;
-  background: #fff2df; color: #36222a; box-shadow: 0 4px 14px #0006; }
-.media-direct-cover[data-playing] .media-direct-state { right: 5px; bottom: 5px; width: 24px; height: 24px; background: #0009; color: #fff; }
-.media-direct-cover:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+/* The state at once, as large as the cover allows: paused = a play mark in the middle, playing = a pause mark in the corner. */
+.media-direct-state { position: absolute; display: grid; place-items: center; border-radius: 50%; pointer-events: none; background: #100c19; color: #fff; }
+/* (A contrast theme recolours the mark; a see-through one would lose its symbol on the cover.) */
+@media not (forced-colors: active) { .media-direct-state { background: #100c19c4; } }
+.media-direct-state svg { width: 56%; height: 56%; }
+.media-direct-cover:not([data-playing]) .media-direct-state { inset: 50% auto auto 50%; translate: -50% -50%; width: clamp(30px, 40cqmin, 76px); aspect-ratio: 1; }
+.media-direct-cover[data-playing] .media-direct-state { right: 4cqmin; bottom: 4cqmin; width: clamp(22px, 24cqmin, 42px); aspect-ratio: 1; box-shadow: 0 0 0 1px #ffffff38; }
+.app .media-device .media-direct-cover:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
-.media-direct-text { grid-area: text; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
-.media-direct-head { display: flex; align-items: center; gap: 2px; width: 100%; min-width: 0; }
-.media-direct-more { position: relative; flex: 0 0 auto; width: 44px; min-width: 44px; height: 44px; min-height: 44px; color: #e7d9de; }
-.media-direct-more svg { box-sizing: content-box; padding: 6px; border-radius: 50%; background: #ffffff1a; }
-.media-direct-more:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.media-direct-title {
-  display: flex; flex-direction: column; justify-content: center; gap: 2px; flex: 1 1 auto; width: 100%; min-width: 0; min-height: 44px;
-  padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+.app .media-device .media-direct-title {
+  position: relative; display: flex; flex-direction: column; align-items: inherit; gap: 1px; width: 100%; min-width: 0; min-height: 0; padding: 0; border: 0; background: none;
+  color: inherit; font: inherit; text-align: inherit; cursor: pointer;
 }
-.media-direct-title strong { font-size: calc(clamp(15px, 4.6cqw, 22px) * var(--font-scale)); line-height: 1.2; display: -webkit-box;
-  -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.media-direct-title small { font-size: calc(clamp(12px, 3.4cqw, 15px) * var(--font-scale)); line-height: 1.3; color: #e7d9de;
-  max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.media-direct-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+/* (One line of each is not as high as a finger: the free edge above and below belongs to it.) */
+.app .media-device .media-direct-title::before { content: ""; position: absolute; inset: min(-4px, (100% - 44px) / 2) 0; }
+/* Titles break between words; a word longer than the line ends with "…". (The padding: the low ends of g, p and y.) */
+.app .media-device .media-device-text :is(strong, small) { max-width: 100%; margin-bottom: -.08em; padding-bottom: .08em; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.app .media-device .media-device-text strong { font-size: var(--title); font-weight: 650; line-height: 1.2; letter-spacing: -.018em; }
+/* (A break after "_" would also end a line that must not wrap.) */
+.media-device-text wbr { display: var(--break, inline); }
+.app .media-device .media-device-text small { font-size: max(12px, calc(var(--title) * .76)); line-height: 1.28; color: var(--u-dim, var(--muted)); }
+.app .media-device .media-direct-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+.app .media-device .hint-chip-text { white-space: normal; text-align: left; text-wrap: balance; font-size: max(12px, calc(12px * var(--card-text))); }
+/* While the one-time hint stands there, the title keeps to one line. */
+.app .media-device .media-direct-text:has(> .hint-chip) strong { display: block; white-space: nowrap; --break: none; }
 
-.media-direct-skips { grid-area: skips; display: flex; align-items: center; gap: 4px; }
-.media-direct-skip { width: 44px; min-width: 44px; height: 44px; }
+.app .media-device .media-device-buttons button { position: relative; flex: 0 0 auto; width: var(--button); min-width: 0; height: var(--button); min-height: 44px; border-radius: 50%; }
+.app .media-device .media-device-buttons .icon-button { background: color-mix(in srgb, var(--u-ink, currentColor) 9%, transparent); }
+.app .media-device .media-device-buttons .play-button { display: grid; place-items: center; width: calc(var(--button) + 8px); height: calc(var(--button) + 8px); }
+.app .media-device .media-device-buttons svg { width: 52%; height: 52%; }
+.app .media-device .media-device-buttons [aria-pressed="true"] { color: var(--accent); }
+/* Out of sight, not out of reach: keyboard and screen readers still have it, and it shows while it has the focus. */
+.app .media-device .media-device-buttons .tucked:not(:focus-visible) { position: absolute; width: 1px; height: 1px; min-height: 0; overflow: hidden; clip-path: inset(50%); }
 
-/* Flat cards: one title line. */
-@container deck-widget (max-height: 120px) {
-  .media-direct-title strong { -webkit-line-clamp: 1; }
+/* Times and line in one row, as high as a finger. The length's tap area is as wide as one, too, and stays inside the card. */
+.app .media-device .media-timeline { display: flex; align-items: center; gap: 8px; height: 44px; }
+.app .media-device .media-timeline > .slider-control { order: 1; flex: 1 1 0; min-width: 0; }
+.app .media-device .media-timeline > div:last-child { display: contents; font-size: max(12px, calc(12px * var(--card-text))); }
+.app .media-device .media-timeline .time-toggle { order: 2; }
+.app .media-device .time-toggle::before { --edge: calc(var(--media-pad, 16px) - 2px); inset: -14px calc(-1 * var(--edge)) -14px min(-8px, 100% + var(--edge) - 44px); }
+
+/* The visualizer behind the player reaches to the card's edges; it is fainter where small text stands in front of it. */
+.app .media-device .media-visualizer { inset-inline: calc(-1 * var(--media-pad, 16px)); bottom: calc(-1 * var(--media-pad, 16px)); }
+.app .media-device:has(> .sp-next) .media-visualizer { opacity: .2; }
+
+/* Low cards: the artist on one line, the title too where the timeline stands between it and the buttons. In a bar those
+   stand beside each other: only a title that is whole on one line keeps to it (--single), a longer one has two. */
+@container deck-widget (height < 236px) {
+  .app .media-player.media-device { --lines: 3.4; .media-device-text small { display: block; white-space: nowrap; } }
 }
-/* Narrow cards: the buttons step out of sight (still focusable; a focused one comes back over the card's right edge). */
-@container deck-widget (max-width: 299px) {
-  .app .media-player.media-direct { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "cover text"; position: relative; }
-  .media-direct-cover { width: max(44px, min(calc(100cqh - 64px), 38cqw, 128px)); }
-  .media-direct-skips { position: absolute; right: 0; top: 50%; translate: 0 -50%; }
-  .media-direct-skips:not(:focus-within) { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .media-direct-skips:focus-within { padding: 2px; border-radius: 12px; background: var(--card, #241a20); }
-  /* Slimmer to see, the 44 px hit area reaches into the card's edge. */
-  .media-direct-more { width: 32px; min-width: 32px; margin-right: -6px; }
-  .media-direct-more::after { content: ""; position: absolute; inset: 0 -6px; }
+@container deck-widget (height < 196px) {
+  .app .media-player.media-device:where(:not([data-form="bar"])):has(> .media-device-time) { --lines: 2.25; --across: var(--one, 1); --break: none; .media-device-text strong { display: block; white-space: nowrap; } }
+  .app .media-player.media-device[data-form="bar"]:has(> .media-device-time) { --once: calc(var(--names) / var(--one, 1)); --single: max(var(--once), (var(--small) - var(--once)) * 999); }
 }
-/* Narrow cards with room below (from 200 px high): previous/next visible in a row of their own. */
-@container deck-widget (max-width: 299px) and (min-height: 200px) {
-  .app .media-player.media-direct { grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "cover text" "skips skips"; }
-  .media-direct-cover { width: max(44px, min(calc(100cqh - 124px), 38cqw, 128px)); }
-  .app .media-direct .media-direct-skips { position: static; translate: none; width: auto; height: auto; overflow: visible; clip-path: none;
-    white-space: normal; padding: 0; background: none; justify-self: center; gap: 28px; }
+@container deck-widget (height < 120px) or ((height < 200px) and (width < 188px)) {
+  .app .media-player.media-device { --lines: 2.25; --across: var(--one, 1); --break: none; .media-device-text strong { display: block; white-space: nowrap; } }
 }
-/* Tall cards: the cover large on top, previous | title | next below it. */
-@container deck-widget (min-height: 230px) {
-  .app .media-player.media-direct { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr) auto;
-    grid-template-areas: "cover cover cover" "prev text next"; justify-items: center; }
-  .media-direct-cover { width: auto; height: 100%; max-height: min(100%, 86cqw); max-width: 100%; border-radius: clamp(14px, 3cqw, 22px); }
-  .media-direct-text { justify-self: stretch; align-items: center; text-align: center; }
-  .media-direct-title { align-items: center; text-align: center; }
-  .media-direct-head { justify-content: center; }
-  .media-direct-head .media-direct-title { flex: 0 1 auto; width: auto; }
-  .media-direct-skips { display: contents; }
-  .media-direct-skip:first-child { grid-area: prev; }
-  .media-direct-skip:last-child { grid-area: next; }
+
+.app .media-player.media-device:is([data-form="stack"], [data-form="tall"]) { --names: var(--room); --free: 100cqh; }
+
+.app .media-player.media-device[data-form="stack"] {
+  --button: clamp(40px, 26cqw, 48px); --across: var(--one, 1); --break: none;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) auto; gap: 2px 4px;
+  .media-device-art { grid-area: 1 / 1; justify-items: start; }
+  .media-device-text { grid-area: 2 / 1 / 3 / 3; }
+  .media-device-text :is(strong, small) { display: block; white-space: nowrap; }
+  .media-device-buttons { grid-area: 1 / 2; margin: 0; gap: 2px; }
 }
-@container deck-widget (min-height: 230px) and (max-width: 299px) {
-  .app .media-player.media-direct { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto;
-    grid-template-areas: "cover" "text" "skips"; }
-  .media-direct-skips { display: flex; }
+/* High enough for the buttons above each other: the cover gets their width. */
+@container deck-widget (136px <= height) {
+  .app .media-player.media-device[data-form="stack"] .media-device-buttons { flex-direction: column; }
+}
+
+.app .media-player.media-device:is([data-form="row"], [data-form="below"]) { --space: clamp(4px, 2.4cqw - 4px, 14px); }
+.app .media-player.media-device[data-form="below"] {
+  --bar: calc(44px + .5 * var(--gap)); --lift: clamp(4px, 5cqh - 2px, 14px); --type: clamp(15px, min(3.2cqw + 8px, 9.6cqh), 24px);
+  --art: min(46cqw, var(--high) - var(--bar), var(--beside));
+  grid-template: minmax(0, 1fr) auto auto minmax(0, 1fr) auto / var(--art) minmax(0, 1fr);
+  .media-device-art { grid-row-end: 5; }
+  .media-device-buttons { grid-row: 3; }
+  .media-device-time { grid-area: 5 / 1 / 6 / 3; margin-top: calc(.5 * var(--gap)); }
+}
+
+.app .media-player.media-device[data-form="foot"] {
+  --button: clamp(44px, min(17cqh, (var(--room) - 8px) / var(--count, 3) - 8px), 72px); --type: clamp(15px, min(6cqw, 7cqh), 40px);
+  /* The names beside the cover keep the width the title needs on three lines, else that of its longest word (neither when
+     it is more than 6.5em: then the cover comes first). */
+  --keep: calc(var(--least) * max(0, min(var(--word, 1), (6.5 - var(--word, 1)) * 999), min(var(--three, 1), (6.5 - var(--three, 1)) * 999)));
+  /* On flat cards the rows stand closer, so the cover keeps the height of a finger; on wide ones it takes more than half. */
+  --row: clamp(2px, 5cqh - 3px, var(--gap));
+  --art: min(50cqw + max(0px, 16cqw - 80px), var(--high) - var(--bar) - var(--button) - var(--play) - var(--row), var(--room) - var(--gap) - 4px - var(--keep));
+  /* The names have the cover's height: the title takes up to three lines there. */
+  --free: var(--art); --lines: 4.7; --across: var(--three, 1);
+  grid-template: minmax(0, var(--art)) auto auto / var(--art) minmax(0, 1fr); row-gap: var(--row); align-content: space-evenly;
+  &:has(> .media-device-time) { --bar: calc(44px + var(--row)); }
+  .media-device-art { grid-area: 1 / 1; }
+  .media-device-text { grid-area: 1 / 2; }
+  .media-device-text strong { -webkit-line-clamp: 3; }
+  .media-device-time { grid-area: 2 / 1 / 3 / 3; }
+  .media-device-buttons { grid-area: 3 / 1 / 4 / 3; justify-content: space-evenly; margin: 0; }
+  .sp-next { grid-area: 4 / 1 / 5 / 3; }
+}
+@container deck-widget (120px <= height < 150px) {
+  .app .media-player.media-device[data-form="foot"] { --lines: 3.4; --across: var(--two, 1); .media-device-text strong { -webkit-line-clamp: 2; } }
+}
+@container deck-widget (height < 120px) {
+  .app .media-player.media-device[data-form="foot"] { --lines: 2.3; --across: var(--one, 1); }
+}
+/* Without a timeline the names beside the cover have the height for a second line of the artist's. */
+@container deck-widget (170px <= height < 236px) {
+  .app .media-player.media-device[data-form="foot"]:not(:has(> .media-device-time)) { --lines: 5.7; .media-device-text small { display: -webkit-box; white-space: normal; } }
+}
+@container deck-widget (236px <= height < 300px) {
+  .app .media-player.media-device[data-form="foot"] { --lines: 5.7; }
+}
+@container deck-widget (300px <= height) {
+  .app .media-player.media-device[data-form="foot"] { --lines: 7.7; }
+}
+
+.app .media-player.media-device[data-form="bar"] {
+  --type: clamp(15px, min(3.2cqw + 4px, 15cqh), 28px); --art: min(30cqw, var(--high)); --free: calc(var(--high) - var(--bar));
+  --names: calc(var(--room) - var(--art) - 2 * var(--gap) - 12px - var(--count, 3) * (var(--button) + var(--space)));
+  grid-template: minmax(0, 1fr) auto auto minmax(0, 1fr) / var(--art) minmax(0, 1fr) auto;
+  .media-device-art { grid-row-end: 5; }
+  .media-device-buttons { grid-area: 2 / 3; margin: 0; }
+  .media-device-time { grid-area: 3 / 2 / 4 / 4; }
+}
+
+.app .media-player.media-device[data-form="large"] {
+  /* The buttons take less than half of the width, so the cover beside them stays large. */
+  --space: clamp(4px, 1cqw, 12px); --button: clamp(48px, min(7.4cqw, 14cqh, .44 * var(--room) / var(--count, 5) - 4px), 88px);
+  --type: clamp(20px, min(4cqw, 9cqh), 52px); --lines: 6.4;
+  &:has(> .media-device-time) { --bar: calc(44px + 3.6cqh); }
+  .media-device-time { margin-block: 2.4cqh 1.2cqh; }
+  .sp-next { grid-area: 5 / 2; }
+}
+@container deck-widget (height < 300px) {
+  .app .media-player.media-device[data-form="large"] { --lines: 4.4; .media-device-text small { display: block; white-space: nowrap; } }
+}
+
+/* One column in the middle. The cover is square until it has the whole width; on very tall cards it grows on upright, the
+   title and the buttons grow too, and what is left over goes evenly between the parts. */
+.app .media-player.media-device[data-form="tall"] {
+  --space: clamp(4px, 2.4cqw, 16px); --button: clamp(44px, min(11cqh, (var(--room) - 8px + var(--space)) / var(--count, 3) - var(--space)), 72px);
+  --type: clamp(15px, min(6cqw + 9px + max(0px, 1.5cqh - 3.6cqw), 4.6cqh), 40px);
+  grid-template: minmax(0, clamp(var(--room), 45cqh, 1.35 * var(--room))) / minmax(0, 1fr); grid-auto-rows: auto; row-gap: var(--gap); align-content: space-evenly;
+  :is(.media-device-art, .media-device-text, .media-device-time, .media-device-buttons) { grid-area: auto; margin: 0; }
+  .media-device-cover { height: min(100cqh, 135cqw); aspect-ratio: auto; }
+  .media-device-text { align-items: center; text-align: center; }
+  .media-device-album { display: block; white-space: nowrap; }
+  .media-device-buttons { justify-content: center; }
+  /* A shortened line is centred without its "…" (.8em), which then reaches over the line's end: at most half into the
+     card's margin (--out), so a line is that much shorter. */
+  &:not(.media-idle) {
+    --wide: calc((var(--room) + var(--media-pad, 16px)) / (var(--word, 1) + .8));
+    --whole: min(var(--room) / var(--across), (var(--room) + var(--media-pad, 16px)) / (var(--across) + .8));
+    .media-device-text :is(strong, small) {
+      --out: min(.4em, .5 * var(--media-pad, 16px)); max-width: calc(100% + 2 * var(--out)); margin-inline: calc(-1 * var(--out)); padding-inline: .4em;
+    }
+  }
+}
+/* In one column the cover comes before a second line of the artist's; only very tall cards have room for longer names. */
+@container deck-widget (height < 470px) or ((height < 620px) and (240px <= width)) {
+  .app .media-device[data-form="tall"] .media-device-text small { display: block; white-space: nowrap; }
+}
+@container deck-widget (620px <= height) or ((470px <= height) and (width < 240px)) {
+  .app .media-player.media-device[data-form="tall"] { --across: var(--three, 1); .media-device-text strong { -webkit-line-clamp: 3; } }
+}
+@container deck-widget ((540px <= height) and (width < 190px)) or ((620px <= height) and (width < 240px)) {
+  .app .media-player.media-device[data-form="tall"] .media-device-album { display: -webkit-box; white-space: normal; }
+}
+
+/* With a cover that is the button itself the others are longer: their row fills the width. The music apps too. */
+.app .media-player:is(.media-direct, .media-idle):not([data-form="stack"], [data-form="bar"]) .media-device-buttons .icon-button { flex: 1 1 0; max-width: calc(1.7 * var(--button)); border-radius: 44px; }
+.app .media-player.media-direct:not([data-form="stack"], [data-form="bar"]) .media-device-buttons svg { width: auto; }
+/* Two rows of buttons: the first one large. */
+.app .media-player.media-device[data-split] {
+  --button: clamp(44px, min(7cqh, (var(--room) - 8px) / var(--count, 3) - 8px), 56px);
+  --first: clamp(48px, min(10cqh, (var(--room) - 8px) / var(--main, 2) - 10px), 92px);
+  .media-device-buttons { flex-direction: column; align-items: stretch; gap: 8px; }
+  .media-device-buttons > span { display: flex; align-items: center; justify-content: center; gap: clamp(4px, 4cqw, 16px); }
+  .media-device-main button { width: var(--first); height: var(--first); max-width: calc(1.7 * var(--first)); }
+}
+/* Narrow: the times under the line. */
+@container deck-widget (width < 230px) {
+  .app .media-device .media-timeline { height: auto; flex-wrap: wrap; justify-content: space-between; gap: 0; }
+  .app .media-device .media-timeline > .slider-control { order: 0; flex: 1 0 100%; margin-bottom: -10px; }
+}
+/* Spotify's next titles stand beside each other where they have the width; with large text the last one below. */
+.app .media-device .sp-next { align-self: end; }
+@container deck-widget (500px <= width) {
+  .app .media-device .sp-next {
+    --between: clamp(6px, 4cqw - 14px, 14px); display: grid; gap: 2px var(--between);
+    grid-template-columns: repeat(auto-fit, minmax(max(140px * var(--card-text), (100% - 2 * var(--between)) / 3 - 1px), 1fr));
+  }
+  .app .media-device .sp-next > small { grid-column: 1 / -1; }
+  .app .media-device .sp-next-row { gap: 8px; .sp-cover { width: 36px; height: 36px; } }
+}
+
+/* Nothing plays (DeviceMusic.tsx): the last title's cover, dimmed, and the PC's music apps, each with its name where its
+   button is wide enough. The state keeps one line at every text size and in every language (--words: its width in em);
+   between cover and edge it takes two where one would be small (--word: its longest word). */
+.app .media-player.media-idle { --most: calc(var(--names) / var(--words, 9)); }
+.app .media-idle .media-device-text strong { display: block; white-space: nowrap; }
+.app .media-player.media-idle[data-form="stack"] { --button: clamp(40px, (var(--room) - 46px) / var(--count, 2) - 2px, 48px); }
+@container deck-widget (136px <= height) {
+  .app .media-player.media-idle[data-form="stack"] { --button: 44px; }
+  .app .media-player.media-idle[data-form="foot"] { --most: max(var(--names) / var(--words, 9), min(15px * var(--card-text), var(--names) / var(--word, 6))); }
+  .app .media-idle[data-form="foot"] .media-device-text strong { display: -webkit-box; white-space: normal; }
+}
+.app .media-idle .media-device-text .media-idle-last { display: block; width: 100%; }
+/* (Letters a hair closer than FitLabel measures them, so a wording that only just fits is not cut by a rounding.) */
+.app .media-idle .media-idle-last .fit-label { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: inherit; font-size: inherit; line-height: inherit; letter-spacing: -.004em; }
+.app .media-player.media-device.media-idle .media-device-text .media-idle-error { display: block; white-space: normal; text-wrap: balance; }
+.app .media-idle .media-device-app { container: media-app / inline-size; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 6px; }
+.app .media-player.media-idle:not([data-form="stack"], [data-form="bar"]) .media-device-buttons .media-device-app { max-width: 280px; }
+.media-device-app img { flex: none; width: auto; height: 54%; aspect-ratio: 1; border-radius: 22%; }
+.media-device-app b { flex: none; font-size: calc(.4 * var(--button)); }
+.media-device-app span { display: none; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; font-size: max(13px, calc(clamp(13px, .27 * var(--button), 18px) * var(--card-text))); }
+@container media-app (130px <= width) {
+  .media-device-app span { display: block; }
+}
+.app .media-idle .media-device-buttons [data-refused] { opacity: .55; }
+/* A list of the apps on tall cards. */
+.app .media-player.media-idle[data-list] {
+  --button: clamp(48px, 8.4cqh, 60px);
+  .media-device-buttons { flex-direction: column; align-items: stretch; gap: 8px; }
+  .media-device-buttons .media-device-app { flex: none; width: auto; max-width: none; justify-content: flex-start; padding-inline: clamp(10px, 5cqw, 18px); gap: 8px; }
+  .media-device-app span { display: block; }
+  .play-button { align-self: center; }
+}
+/* No cover: the note alone, no surface that is not a button. Without anything to start it stands with the state in the
+   middle of the card. */
+.app .media-idle div.media-device-cover:not(:has(img)) { background: none; box-shadow: none; color: var(--u-dim, var(--muted)); }
+.app .media-idle div.media-device-cover > svg { width: 60%; height: 60%; }
+.app .media-player.media-idle[data-quiet] {
+  --art: clamp(40px, min(32cqw, 38cqh), 180px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--gap);
+  &:is([data-form="row"], [data-form="large"]) { flex-direction: row; }
+  .media-device-art { flex: none; align-self: center; width: var(--art); aspect-ratio: 1; }
+  .media-device-text { flex: 0 1 auto; max-width: 100%; }
+  .media-device-cover > svg { width: 84%; height: 84%; }
 }
 
 /* The sheet of the title. */
@@ -98,7 +309,7 @@
 .media-sheet-cover img { width: 100%; height: 100%; object-fit: cover; }
 .media-sheet-text { flex: 1 1 auto; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .media-sheet-text strong { font-size: calc(15px * var(--font-scale)); overflow-wrap: anywhere; }
-.media-sheet-text small { font-size: calc(12px * var(--font-scale)); color: var(--muted); overflow-wrap: anywhere; }
+.media-sheet-text small { font-size: max(12px, calc(12px * var(--font-scale))); color: var(--muted); overflow-wrap: anywhere; }
 .media-sheet-heart { flex: 0 0 auto; width: 44px; min-width: 44px; height: 44px; }
 .media-sheet .media-timeline { margin-top: 14px; }
 .media-sheet-buttons { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
@@ -107,9 +318,16 @@
 .media-sheet-play { width: 58px; min-width: 58px; height: 58px; border: 0; border-radius: 50%; display: grid; place-items: center;
   background: #fff2df; color: #36222a; cursor: pointer; }
 .media-sheet-play:disabled { opacity: .5; cursor: default; }
-.media-sheet-spotify { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-top: 16px; }
+.media-sheet-spotify { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-top: 16px; & > .sp-next { align-self: stretch; } }
 .media-sheet-library { width: 44px; min-width: 44px; height: 44px; }
+/* On a phone held across the cover stands beside the timeline and the buttons, so all of them show without scrolling. */
+@media (height < 420px) and (520px <= width) {
+  .media-sheet > .widget-sheet-body { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); column-gap: 20px; align-items: center; }
+  .media-sheet-now { grid-row: 1 / span 2; }
+  .media-sheet :is(.media-timeline, .media-sheet-buttons) { grid-column: 2; margin-top: 0; }
+  .media-sheet-spotify { grid-column: 1 / -1; }
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .media-direct-cover img { transition: none; }
+  .media-device-cover img { transition: none; }
 }

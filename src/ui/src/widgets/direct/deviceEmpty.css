@@ -1,0 +1,31 @@
+/* fixed-colors */
+/* A phone's or tablet's card with nothing to show (DeviceEmpty.tsx). Its symbol and letters grow with the card's shorter
+   side; the text size of the person is in --card-text (design/cardText.css). */
+:root[data-device][data-ultra] .app[data-role=device] {
+  & .widget:has(.device-empty) > .widget-title-bar {display:none}
+  /* (In the shared list, too, whose own margins are as strong as its longest selector: fitList.css.) */
+  & :is(.widget-body,.mode-card-body,.grid-stack-item[data-widget-kind] .widget > .widget-body):has(.device-empty) {padding:0}
+  /* What the widget wraps it in fills the card as well. */
+  & :is(.widget-body,.mode-card-body) > :has(> .device-empty) {display:flex;height:100%;min-height:0}
+}
+.device-empty {
+  position:relative;box-sizing:border-box;flex:1 1 0;width:100%;height:100%;min-width:0;min-height:0;overflow:hidden;
+  padding:clamp(3px,5cqmin,24px) clamp(6px,5cqw,40px);display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:clamp(3px,3cqmin,14px);text-align:center;color:var(--u-ink);
+  & > svg {flex:none;width:clamp(18px,18cqmin,88px);height:auto;color:var(--u-dim)}
+  & > div {min-width:0;max-width:100%;display:grid;gap:clamp(1px,1.4cqmin,8px);text-wrap:balance}
+  & strong {font-size:max(12px,calc(clamp(13px,9.5px + 2.7cqmin,26px) * var(--card-text)));font-weight:600;line-height:1.2}
+  & :is(p,span) {margin:0;max-width:30em;font-size:max(12px,calc(clamp(12px,9.5px + 1.7cqmin,18px) * var(--card-text)));line-height:1.3;color:var(--u-dim)}
+  & .device-empty-help {padding-top:clamp(0px,1.4cqmin,8px);font-weight:560;color:var(--accent)}
+  &:is([data-say=words],[data-say~=bare]) > svg,&:is([data-say=help],[data-say=name],[data-say~=bare]) p,&:is([data-say=name],[data-say~=bare]) span {display:none}
+  &[data-say~=least] {padding-block:0;& strong {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--empty-lines,none);overflow:hidden;text-overflow:ellipsis;font-size:12px;line-height:1.15}}
+}
+/* The plus for the first entry in place of a symbol (as .add-chip, plusChip.css); on the smallest cards it stands alone. */
+.device-empty[data-add] {
+  & > svg {box-sizing:border-box;width:clamp(34px,24cqmin,72px);padding:clamp(6px,4.5cqmin,14px);border-radius:50%;background:color-mix(in srgb,var(--accent) 19%,transparent);color:var(--accent)}
+  &[data-say=sign] {padding:0;& > div {display:none}}
+}
+/* Low and wide: the symbol beside the words. */
+@container deck-widget (max-height:112px) and (min-width:190px) {
+  .device-empty {flex-direction:row;gap:clamp(8px,3cqw,18px);text-align:start;& > svg {width:clamp(22px,34cqh,40px)}&[data-add] > svg {width:clamp(34px,44cqh,44px);padding:7px}}
+}

@@ -36,7 +36,7 @@ import type { FriendsResult } from "./SteamFriends";
 import type { WallpaperItem } from "./ThemeSettings";
 import type { Channel, DiscordMessage, Messages, Server } from "./DiscordText";
 import type {
-  AgentState, BackgroundMedia, DeviceLayout, Notification, PendingRequest, Place, Profile, SecurityReport, Shortcut, Snapshot,
+  AgentState, BackgroundMedia, DeviceLayout, InterfaceDesign, Notification, PendingRequest, Place, Profile, SecurityReport, Shortcut, Snapshot,
   Theme, UpdateState, Weather, UsageConsentState, CommunityNumbers,
 } from "./types";
 
@@ -106,7 +106,8 @@ export type SpotifyPart = "player" | "queue" | "playlists" | "liked" | "recent" 
 /** The finer Home Assistant controls the host knows (HomeAssistantControls.ControlCall). */
 export type HaFineAction = "off" | "brightness" | "colorTemp" | "percentage" | "open" | "close" | "stop" | "position" | "temperature" | "hvacMode" | "playPause" | "next" | "previous" | "volume";
 /** Whose lease a lease command ("demand.set", "audio.spectrum", "network.ping", "ha.watch") is: missing = the panel's;
- * "preview" = the device center's preview frame, forwarded by the panel (preview/previewHost.ts, Holders in the host). */
+ * "preview" = the live preview's frame in "Handy & Tablet", forwarded by the panel (preview/previewHost.ts, Holders in the
+ * host). */
 type LeaseHolder = { holder?: "preview" };
 
 export type Commands = {
@@ -137,7 +138,7 @@ export type Commands = {
   "remote.pair.cancel": { args: None; result: RemoteStatus };
   /** `pcActions`: the grant "PC-Aktionen" (R42); `pcControl` "PC-Steuerung", `discordControl` "Discord bedienen",
    * `agentApprovals` "KI-Freigaben" (E10). Each takes effect from the tier "control" on. */
-  "remote.device.set": { args: { id: string; name?: string; tier?: RemoteTierName; scopes?: RemoteScopeName[]; haScripts?: boolean; pcActions?: boolean; pcControl?: boolean; discordControl?: boolean; agentApprovals?: boolean; layoutId?: string | null }; result: RemoteStatus };
+  "remote.device.set": { args: { id: string; name?: string; tier?: RemoteTierName; scopes?: RemoteScopeName[]; haScripts?: boolean; pcActions?: boolean; pcControl?: boolean; discordControl?: boolean; agentApprovals?: boolean; layoutId?: string | null; interfaceDesign?: InterfaceDesign | null; preferredOrientation?: RemoteDeviceInfo["preferredOrientation"] }; result: RemoteStatus };
   "remote.device.identify": { args: { id: string }; result: true };
   "remote.device.remove": { args: { id: string }; result: RemoteStatus };
   "remote.device.removeAll": { args: None; result: RemoteStatus };
@@ -150,9 +151,6 @@ export type Commands = {
   "remote.adb.download": { args: None; result: RemoteStatus };
   /** Ends a running download (nothing stays behind). */
   "remote.adb.cancel": { args: None; result: RemoteStatus };
-  /** The USB assistant: opens the pairing page with a one-time cable secret on the phone with this serial (adb intent);
-   * `usb.opened` says whether the phone opened it. */
-  "remote.usb.open": { args: { serial: string }; result: RemoteStatus };
   /** The automatic diagnosis: `run: true` starts the checks (the answer shows them "running"; each finished check comes
    * as the "remote" event); without it the status with the last result (`diagnostics`). */
   "remote.diagnose": { args: { run?: boolean } | undefined; result: RemoteStatus };
@@ -171,8 +169,8 @@ export type Commands = {
   /** The remote access's own firewall rule (tailnet addresses only), added or removed with Windows' confirmation. */
   "remote.vpn.firewall": { args: { action: "add" | "remove" }; result: RemoteStatus };
   /** The rights of newly paired devices: reads them, or with `set` saves them first (host: RemoteController.Defaults.cs,
-   * lane L5a; normalized, "view" carries no right). `noticeSeen: true` closes the device centre's card about the one-time
-   * raise for good (`RemoteStatus.grantsRaised`). Never from a device. */
+   * lane L5a; normalized, "view" carries no right). `noticeSeen: true` closes the card about the one-time raise in "Handy &
+   * Tablet" for good (`RemoteStatus.grantsRaised`). Never from a device. */
   "remote.defaults": { args: { set?: DeviceDefaults; noticeSeen?: boolean }; result: DeviceDefaults };
   "settings.read": { args: None; result: SettingsRead };
   "project.pick": { args: None; result: string | null };
@@ -252,16 +250,23 @@ export type Commands = {
   "request.answer": { args: RequestAnswer; result: true };
   /** "KI-Freigaben" on a phone or tablet: the open requests of the card's agent (keys as handles of the session). */
   "agents.requests": { args: None; result: DeviceRequest[] };
-  /** Allow once or decline one of them by its handle; the host notifies the PC, naming the device. */
+  /** Allow once or decline one of them by its handle. */
   "agents.decide": { args: { request: string; choice: ApprovalChoice }; result: true };
   "requests.dismissStale": { args: None; result: true };
   "notifications.delete": { args: { id?: string } | undefined; result: true };
-  "notifications.read": { args: None; result: true };
-  /** The notification list for a phone's or tablet's widget (data area "Mitteilungen"; reduced per device). */
+  /** The list "Meldungen" is open: its entries count as read. `closed`: it was closed, what was read from Claude and Codex
+   * goes (host AgentNotices). */
+  "notifications.read": { args: { closed?: boolean } | undefined; result: true };
+  /** The notification list for a phone's or tablet's widget (data area "Meldungen"; reduced per device). */
   "notifications.list": { args: None; result: DeviceNotification[] };
   /** The host keeps "Timer" (finished timer) and "Kurse" (price alert of the Markets widget) as source, both with normal
    * priority (NotificationCenter.FromInterface); anything else becomes "Hardware" with high priority. */
   "notification.add": { args: { id: string; source: "Timer" | "Kurse"; title: string; message: string }; result: true };
+  // ---- notes and checklists from a phone or tablet (right "Bedienen", data area "Notizen") ----
+  /** A new task in a checklist of the device's pages: without `list` in its first one, made when there is none. */
+  "lists.add": { args: { widget: string; list?: string; text: string }; result: { list: string; id: string } };
+  "lists.tick": { args: { widget: string; list: string; item: string; done: boolean }; result: true };
+  "notes.add": { args: { widget: string; title?: string; text: string }; result: { id: string } };
   // ---- Home Assistant ----
   "ha.configure": { args: { enabled: boolean; url: string; token: string; entities?: string[] }; result: true };
   "ha.test": { args: None; result: { sent: boolean; missingScript: boolean } };
@@ -317,7 +322,7 @@ export type Commands = {
     | { args: { action: "watch"; id?: string }; result: unknown }
     /** `id` (the voice channel) only with "join". Discord's own answer (a phone or tablet gets `true`). */
     | { args: { action: DiscordVoiceAction; id?: string }; result: unknown }
-    /** A phone or tablet with "Discord bedienen" (lane L8b, remote/DiscordControls.tsx): the PC's saved favourites, each
+    /** A phone or tablet with "Discord bedienen" (lane L8b, remote/DiscordCard.tsx): the PC's saved favourites, each
      * with a handle as `id` for "join". The panel reads its favourites from the profile. */
     | { args: { action: "favorites" }; result: { channels: DiscordFavorite[] } }
     /** "userMute" from a phone or tablet too (lane L9d, widgets/DiscordCallDirect.tsx): `id` the person's handle, only a
@@ -373,7 +378,7 @@ export type Commands = {
   "hardware.history": { args: { group: HistoryGroup; points?: number }; result: HardwareHistory };
   /** Starts the speed test (one at a time; a second start fails with "Es läuft schon eine Messung."). On a connection
    * Windows counts as metered nothing starts without `confirmMetered`. Its state follows as the state key "speedtest". */
-  "speedtest.start": { args: { confirmMetered?: boolean }; result: SpeedTestStart };
+  "speedtest.start": { args: { confirmMetered?: boolean; libreSpeed?: boolean }; result: SpeedTestStart };
   "speedtest.cancel": { args: None; result: true };
   /** The stored results, newest first (the last 50, speedtest-history.json). */
   "speedtest.history": { args: None; result: SpeedTestHistory };
@@ -454,18 +459,32 @@ export type OptionalArgsCommand = { [K in Command]: Record<never, never> extends
 // ---- "Handy & Tablet": phones and tablets as an EmberDeck screen (host: MainWindow.Remote.cs) ----
 export type RemoteUsageName = "panel" | "devices" | "both";
 export type RemoteTierName = "view" | "control" | "launch";
+/** A device's page held one way (host: ScreenSide): its size and the edges it keeps free, in CSS pixels. */
+export interface DeviceScreenSide { w: number; h: number; top: number; right: number; bottom: number; left: number }
+/** A device's whole screen upright (`w` never more than `h`) and its page for each way it has been held (missing: not seen
+ * yet); `bars`: the page stands between a browser's bars. For the preview only (host: DeviceScreen, remote/screenReport.ts). */
+export interface DeviceScreenInfo { w: number; h: number; bars: boolean; portrait?: DeviceScreenSide | null; landscape?: DeviceScreenSide | null }
 /** The data areas (host: RemoteScopes; the same list as remote/scopes.ts `Scope`). */
 export type RemoteScopeName = "system" | "media" | "weather" | "games" | "homeAssistant" | "agents" | "calendar" | "notes" | "photos" | "notifications" | "discordVoice" | "friends" | "windows";
 export interface RemoteDeviceInfo {
   id: string; name: string; form: "phone" | "tablet"; tier: RemoteTierName; scopes: RemoteScopeName[];
   /** Grants of their own: Home Assistant scripts and scenes, and "PC-Aktionen" (R42); both need the tier "control". */
-  haScripts: boolean; pcActions: boolean; layoutId: string | null; viewport: { w: number; h: number; dpr: number } | null;
+  haScripts: boolean; pcActions: boolean; layoutId: string | null;
+  viewport: { w: number; h: number; dpr: number; platform?: "ios" | "android" | null; screen?: DeviceScreenInfo | null } | null;
   connected: boolean; secure: boolean; pairedAt: string; lastSeen: string;
   /** "PC-Steuerung", "Discord bedienen", "KI-Freigaben" (E10; need the tier "control"). The host always sends them;
    * optional only for data written before they existed. */
   pcControl?: boolean; discordControl?: boolean; agentApprovals?: boolean;
+  /** Per pairing, even when two devices use the same layout. Null follows the PC. */
+  interfaceDesign?: InterfaceDesign | null;
+  /** Initial layout editor orientation. Null follows the viewport; never locks the device. */
+  preferredOrientation?: "portrait" | "landscape" | null;
   /** What the device last said it runs as ("app 1.0.0 · WebView 124"; null: a browser or not known). Display only. */
   lastClient?: string | null;
+  /** The EmberDeck app on it is older than the one this EmberDeck ships: plugging the phone in brings the update. */
+  appOutdated?: boolean;
+  /** The EmberDeck app on it does not know the PC's present Wi-Fi address: plugging the phone in once gives it. */
+  appAddressOld?: boolean;
 }
 /** The rights a newly paired device gets ("remote.defaults"; host: RemoteDefaults.ToJson, remote.json "deviceDefaults").
  * Every right of its own needs the tier "control"; the host turns them off for "view". */
@@ -489,6 +508,10 @@ export interface RemoteStatus {
   isolated: boolean; startHidden: boolean;
   /** `vpnUrl`: the same pairing over the remote access's VPN listener while it runs (the dialog offers the choice). */
   pairing: { url: string; code: string; expires: string; manualExpires: string; vpnUrl?: string | null } | null;
+  /** What became of the device that used the last pairing window (host: RemotePairStates): "asking" – the PC asks in its own
+   * window; "declined" – the person said no there; "ended" – no answer came, or the device could not be saved. Null while no
+   * device did, once it is in `devices`, and as soon as another window is opened or this one is ended. */
+  pairingState?: "asking" | "declined" | "ended" | null;
   devices: RemoteDeviceInfo[];
   /** Adapters with a private LAN address the server could listen on (for `remote.configure` `interfaceId`). */
   interfaces: { id: string; name: string; address: string }[];
@@ -502,7 +525,7 @@ export interface RemoteStatus {
   /** "App automatisch aktualisieren" (remote.json "appAutoUpdate", on by default; "remote.app.autoUpdate"). */
   appAutoUpdate: boolean;
   /** How many paired devices the one-time raise of the rights gave more on the update (everything allowed, F2), while
-   * the device centre's card about it is not closed (`remote.defaults` `noticeSeen`); null: no card. */
+   * the card about it in "Handy & Tablet" is not closed (`remote.defaults` `noticeSeen`); null: no card. */
   grantsRaised?: number | null;
   /** The optional remote access over a private VPN ("Fernzugriff"). Absent from a host without it. */
   vpn?: RemoteVpnStatus | null;
@@ -557,6 +580,13 @@ export interface RemoteUsbStatus {
  * "refused"; "failed": Android did not take the intent, or adb failed. */
 export type RemoteUsbOpenState = "opening" | "confirmed" | "loaded" | "refused" | "noResponse" | "failed";
 
+/** A task, a tick or a note from a phone or tablet, checked and given its ids by the host (RemoteCommands.Entries.cs).
+ * `listTitle`: the card has no list yet, its first task makes this one. */
+export type DeviceEntry =
+  | { op: "task"; widget: string; list: string; listTitle?: string; item: { id: string; text: string } }
+  | { op: "tick"; widget: string; list: string; item: { id: string; text: string }; done: boolean }
+  | { op: "note"; widget: string; note: { id: string; title: string; text: string } };
+
 /** Host → interface events (MainWindow Emit, StatePublisher). */
 export type Events = {
   /** The full state (first update after start or a reload). */
@@ -577,12 +607,15 @@ export type Events = {
   "discordText": { evt: string; message: DiscordMessage };
   /** The status of "Handy & Tablet" after every change. */
   "remote": RemoteStatus;
-  /** Open the pairing, the device centre or the settings area (from the notification area). */
+  /** Open the pairing, the window "Handy & Tablet" ("center") or its settings page (from the notification area). */
   "remote.open": { target: "pair" | "center" | "settings" };
   /** The kitchen timers after every change (host TimerService; timerAlarm.ts). */
   "timers": KitchenTimers;
   /** A kitchen timer or a phone asks the panel to switch "Nicht stören" on or off (it belongs to the profile). */
   "dnd": { on: boolean };
+  /** A phone or tablet adds to a card or ticks a task: write it into the profile and save at once, the device's answer waits
+   * for that (devices/deviceEntries.ts). */
+  "device.entry": DeviceEntry;
 };
 export type EventName = keyof Events;
 
@@ -607,3 +640,8 @@ export type RemoteEvents = {
   "profile": { profile: RemoteProfile; layout: string | null };
 };
 export type RemoteEventName = keyof RemoteEvents;
+/** The PC's window → the page of its own live preview (preview/previewHost.ts); no host sends them. */
+export type PreviewEvents = {
+  /** The pages of another device follow: the page starts over, nothing the one before left there stays. */
+  "restart": null;
+};
