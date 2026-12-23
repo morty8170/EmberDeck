@@ -159,8 +159,19 @@ public sealed class SetupLayoutTests(SetupLayoutTests.WpfThread wpf) : IClassFix
             Protection(w, SmartAppControlState.On); Driver(w, true);
             w.FolderBox.Text = @"D:\" + LongPath[3..]; Call(w, "RefreshChecks"); Page(w, w.WelcomePage);
         });
+        // With and without the driver, so the list is the same on every PC that runs this; in a folder that is not allowed
+        // for all users the update is not possible, and the list names no driver that would come with it.
         foreach (var version in new[] { "0.0.0-alpha", "0.0.0", "9.9.9" })
-            yield return ("welcome-installed-" + version, w => { Existing(w, version, @"D:\Tools\EmberDeck"); Page(w, w.WelcomePage); });
+            foreach (var driver in new[] { true, false })
+                foreach (var outside in new[] { true, false })
+                    yield return ($"welcome-installed-{version}{(driver ? "-driver" : "")}{(outside ? "-outside" : "")}", w =>
+                    {
+                        Driver(w, driver);
+                        Existing(w, version, outside ? @"D:\Tools\EmberDeck" : @"C:\Program Files\EmberDeck");
+                        Page(w, w.WelcomePage);
+                        Assert.Equal(!outside, w.InstallButton.IsEnabled);
+                        Assert.Equal(driver && !outside, w.Checks.Children.OfType<DockPanel>().SelectMany(row => row.Children.OfType<TextBlock>()).Any(text => text.Text.Contains("PawnIO", StringComparison.Ordinal)));
+                    });
 
         // A drive with too little space: said in the list and beside the grey button of the options.
         yield return ("welcome-full", w => { Full(w); Page(w, w.WelcomePage); Assert.False(w.InstallButton.IsEnabled); });

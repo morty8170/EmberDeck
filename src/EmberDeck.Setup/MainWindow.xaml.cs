@@ -530,7 +530,8 @@ public partial class MainWindow : Window
             ? L.T("Die vorhandene Installation liegt außerhalb von „Programme“. Bitte zuerst deinstallieren.", "The existing installation is outside “Program Files”. Please uninstall it first.")
             : L.T("Für alle Benutzer geht nur ein Ordner unter „Programme“.", "For all users, only a folder under “Program Files” works.");
         PlaceNote.Visibility = PlaceNote.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        InstallButton.IsEnabled = InstallButton2.IsEnabled = UsageInstallButton.IsEnabled = SecurityInstallButton.IsEnabled = NoticeInstallButton.IsEnabled = supported && enough && _payload.Present && placeOk;
+        var possible = supported && enough && _payload.Present && placeOk;
+        InstallButton.IsEnabled = InstallButton2.IsEnabled = UsageInstallButton.IsEnabled = SecurityInstallButton.IsEnabled = NoticeInstallButton.IsEnabled = possible;
         // Smart App Control: a note with the way to the details, never a reason to refuse the installation.
         if (ProtectionNoteNeeded) AddCheck(false, _sac!.State == SmartAppControlState.On
                 ? L.T("Intelligente App-Steuerung ist eingeschaltet: Windows kann einzelne Teile blockieren", "Smart App Control is on: Windows may block some parts")
@@ -543,7 +544,8 @@ public partial class MainWindow : Window
         // installation for all users can install it.
         var offerPawnIo = !_payload.TestBuild && CurrentUser.IsChecked != true && _pawnIoMissing;
         PawnIoBox.Visibility = offerPawnIo ? Visibility.Visible : Visibility.Collapsed;
-        if (offerPawnIo && PawnIoBox.IsChecked == true) AddCheck(true, L.T("Treiber für die CPU-Temperatur (PawnIO) wird geprüft mitinstalliert", "The CPU temperature driver (PawnIO) is verified and installed too"));
+        // Said only where the installation it comes with is possible.
+        if (offerPawnIo && possible && PawnIoBox.IsChecked == true) AddCheck(true, L.T("Treiber für die CPU-Temperatur (PawnIO) wird geprüft mitinstalliert", "The CPU temperature driver (PawnIO) is verified and installed too"));
     }
 
     // Read once: the PawnIO uninstall entry and the CPU vendor do not change while Setup is open.
