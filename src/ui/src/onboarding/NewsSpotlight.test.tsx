@@ -13,6 +13,7 @@ import { fakeDeck } from "../test/fakeDeck";
 import { blur, cleanup, click, focus, getByRole, key, queryByRole, render } from "../test/dom";
 import { confirmArmMs } from "../twoStep";
 import { designWaitMs, NewsSpotlight, newsCardMs } from "./NewsSpotlight";
+import { cardRelease, releaseFor } from "./whatsNew";
 
 beforeEach(() => fakeDeck.reset());
 afterEach(cleanup);
@@ -29,6 +30,21 @@ describe("NewsSpotlight", () => {
     await click(getByRole("button", "Alle Neuerungen", card));
     await click(getByRole("button", "Schließen", card));
     expect([onTour.mock.calls.length, onAll.mock.calls.length, onClose.mock.calls.length]).toEqual([1, 1, 1]);
+  });
+
+  it("tells whoever skipped the feature release what that one brought, everyone else what this one fixes", async () => {
+    const shown = async (seenVersion?: string) => {
+      cleanup();
+      const profile = defaultProfile();
+      profile.settings.onboarding = { setup: "done", seenVersion };
+      fakeDeck.reset({ profile });
+      await render(<NewsSpotlight version="0.35.1" tour={false} onClose={() => undefined} onAll={() => undefined} onTour={() => undefined} />);
+      return [...getByRole("region", "Neu in Version 0.35.1").querySelectorAll("li")].map((li) => li.textContent);
+    };
+    expect(await shown("0.35.0")).toEqual(releaseFor("0.35.1")!.items);
+    expect(await shown("0.34.0")).toEqual(releaseFor("0.35.0")!.items.slice(0, 6));
+    // Nothing recorded: a profile from before the notes existed.
+    expect(await shown()).toEqual(releaseFor("0.35.0")!.items.slice(0, 6));
   });
 
   it("never speaks for the anonymous usage numbers: they are opt-in with a question of their own", async () => {
@@ -53,6 +69,16 @@ describe("NewsSpotlight", () => {
     expect(queryByRole("button", "Neuheiten zeigen")).toBeNull();
     await click(getByRole("button", "Mehr ansehen"));
     expect(onAll).toHaveBeenCalled();
+  });
+});
+
+describe("the notes for the card", () => {
+  it("are the version's own unless its feature release was skipped", () => {
+    const from = (seen: string | undefined, version: string) => cardRelease(seen, version)?.version;
+    expect([from("0.35.0", "0.35.1"), from("0.35.1", "0.35.1"), from("0.34.0", "0.35.0")]).toEqual(["0.35.1", "0.35.1", "0.35.0"]);
+    expect([from("0.34.0", "0.35.1"), from("0.33.1", "0.35.1"), from(undefined, "0.35.1")]).toEqual(["0.35.0", "0.35.0", "0.35.0"]);
+    // No notes for the feature release, or none at all.
+    expect([from("0.14.0", "0.16.1"), from("0.1.0", "9.9.9")]).toEqual(["0.16.0", undefined]);
   });
 });
 

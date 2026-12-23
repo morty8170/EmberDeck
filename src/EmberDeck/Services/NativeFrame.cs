@@ -11,7 +11,7 @@ namespace EmberDeck.Services;
 /// </summary>
 public static class NativeFrame
 {
-    private const int DarkMode = 20, CaptionColorAttribute = 35;
+    private const int DarkMode = 20, EdgeColorAttribute = 34, CaptionColorAttribute = 35, TitleColorAttribute = 36;
 
     /// <summary>The dashboard's background #100e11 (MainWindow.xaml) as COLORREF.</summary>
     public static readonly int CaptionColor = WindowFrame.ColorRef(0x10, 0x0e, 0x11);
@@ -59,6 +59,31 @@ public static class NativeFrame
         if (window == IntPtr.Zero) return;
         _ = SetWindowPos(window, IntPtr.Zero, x, y, 0, 0, NoZOrder | NoActivate | NoSize);
     }
+
+    /// <summary>Centres a window over <paramref name="over"/> (none: in the middle of the area), wholly inside
+    /// <paramref name="area"/> (physical pixels), without showing it.</summary>
+    public static void Center(IntPtr window, IntPtr over, System.Drawing.Rectangle area)
+    {
+        if (window == IntPtr.Zero || !GetWindowRect(window, out var rect)) return;
+        var below = over != IntPtr.Zero && GetWindowRect(over, out var o) ? System.Drawing.Rectangle.FromLTRB(o.Left, o.Top, o.Right, o.Bottom) : area;
+        int width = rect.Right - rect.Left, height = rect.Bottom - rect.Top;
+        var (x, y) = Inside(area, new System.Drawing.Rectangle(below.X + (below.Width - width) / 2, below.Y + (below.Height - height) / 2, width, height));
+        MoveTo(window, x, y);
+    }
+
+    /// <summary>Moves a window that reaches out of <paramref name="area"/> (physical pixels) back inside it.</summary>
+    public static void KeepOn(IntPtr window, System.Drawing.Rectangle area)
+    {
+        if (window == IntPtr.Zero || !GetWindowRect(window, out var rect)) return;
+        var (x, y) = Inside(area, System.Drawing.Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom));
+        if (x != rect.Left || y != rect.Top) MoveTo(window, x, y);
+    }
+
+    /// <summary>The place for a window of this size: where it is, or the nearest one wholly inside the area. A window larger
+    /// than the area starts at its top left, so its title bar can be reached.</summary>
+    internal static (int X, int Y) Inside(System.Drawing.Rectangle area, System.Drawing.Rectangle window) =>
+        (Math.Max(area.Left, Math.Min(window.Left, area.Right - window.Width)), Math.Max(area.Top, Math.Min(window.Top, area.Bottom - window.Height)));
+
     private const uint NoSize = 0x0001, NoZOrder = 0x0004, NoActivate = 0x0010;
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
 
@@ -74,6 +99,7 @@ public static class NativeFrame
     private const int TitleBarStyle = 0x00CF0000;
     [StructLayout(LayoutKind.Sequential)] private struct Rect32 { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool AdjustWindowRectExForDpi(ref Rect32 rect, int style, [MarshalAs(UnmanagedType.Bool)] bool menu, int exStyle, uint dpi);
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool GetWindowRect(IntPtr window, out Rect32 rect);
     [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr window);
     [DllImport("user32.dll")] private static extern uint GetDpiForSystem();
 
@@ -89,6 +115,22 @@ public static class NativeFrame
             _ = DwmSetWindowAttribute(window, CaptionColorAttribute, ref color, sizeof(int));
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { /* no DWM attributes on this Windows: the light title bar stays */ }
+    }
+
+    /// <summary>The title bar and the window's edge in the colours of a dialog (NativeDialog): dark or light buttons, and on
+    /// Windows 11 the ground, the title and the edge themselves. Windows 10 knows only dark and light.</summary>
+    public static void Caption(IntPtr window, bool dark, int ground, int title, int edge)
+    {
+        if (window == IntPtr.Zero) return;
+        try
+        {
+            var mode = dark ? 1 : 0;
+            _ = DwmSetWindowAttribute(window, DarkMode, ref mode, sizeof(int));
+            _ = DwmSetWindowAttribute(window, CaptionColorAttribute, ref ground, sizeof(int));
+            _ = DwmSetWindowAttribute(window, TitleColorAttribute, ref title, sizeof(int));
+            _ = DwmSetWindowAttribute(window, EdgeColorAttribute, ref edge, sizeof(int));
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { /* no DWM attributes on this Windows: its own title bar stays */ }
     }
 
     [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);

@@ -173,6 +173,8 @@ public partial class MainWindow
         { "window.toggle", _ => ToggleWindow() },
         { "window.drag", _ => DragWindow() },
         { "window.keyboard", args => new { protectedFocus = _focus?.SetKeyboard(Arg.Flag(args, "needed")) ?? false } },
+        // The colours of the theme on screen, for the host's own dialogs (NativeDialog keeps them readable itself).
+        { "window.look", args => NativeDialog.Follow(args) },
         { "window.close", _ => CloseWindow() },
         { "update.check", async _ => await _updates.CheckAsync() },
         // "automatic": started by the countdown of mode "auto"; the host checks for a running game again right

@@ -6,6 +6,27 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 
 ## [Unreleased]
 
+### Changed
+
+- **EmberDeck's own windows follow your theme.** The question before a phone or tablet is paired (**Pair this device?**,
+  **Gerät koppeln?**) and the one before something from a profile starts take the colours of the theme on screen, light
+  or dark, on Windows 11 the title bar too. EmberDeck checks the colours itself and keeps every text readable; with a
+  Windows contrast theme its own colours stay.
+- **Pairing at a glance:** on a wide screen the device, its rights and the layouts stand beside each other, existing
+  layouts in two rows at most instead of a long list. A panel as low as 720 px shows everything at once.
+- **Coming from an older version:** whoever goes from 0.34 or earlier straight to this version sees the news of 0.35 on
+  the card **New in EmberDeck** (**Neu in EmberDeck**).
+
+### Fixed
+
+- **Pairing a phone on a small screen beside the PC.** The question took its height from the main monitor, so on a low
+  panel **Allow** (**Zulassen**) and **Cancel** (**Abbrechen**) stood below the edge and nothing scrolled. The window now
+  stays on the screen it opens on as a whole; what does not fit scrolls with a finger, the wheel and the keyboard, and
+  the buttons are always in sight. The question before a start had the same fault.
+- **Installer:** for an existing installation that cannot be updated because it is outside **Program Files**, the first
+  page no longer says that the driver for the CPU temperature is installed too, and it fits an 800 × 480 screen without
+  scrolling.
+
 ## [0.35.0] - 2026-12-23
 
 ### Added

@@ -10,7 +10,7 @@
 // the card too. "Schließen", Escape, "Weiter" and a design chosen end the question. A tap beside the card is no answer, and
 // the step never closes by itself while someone chooses: untouched for ten minutes nobody is there. Both mean "later", the
 // card goes and comes again at the next start (without the question if a design was chosen).
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Check, Sparkles } from "lucide-react";
 import { useProfile } from "../DeckContext";
 import { DesignChoice } from "../DesignChoice";
@@ -48,10 +48,12 @@ export function NewsSpotlight({ version, tour, earlier = false, design = false, 
   /** The question waits for the next start: the card goes, and nothing counts as seen. */
   onPostpone?: () => void;
 }) {
-  const { reducedMotion, interfaceDesign } = useProfile().settings;
+  const { reducedMotion, interfaceDesign, onboarding } = useProfile().settings;
+  // The version of before the update, as it was when the card came: closing the card counts this one as seen.
+  const [seen] = useState(onboarding?.seenVersion);
   // Loaded already when the card comes from useTour (it offers what's new only with the notes there).
   const notes = useReleaseNotes();
-  const items = notes?.releaseFor(version)?.items ?? [];
+  const items = notes?.cardRelease(seen, version)?.items ?? [];
   const later = useEffectEvent(() => onPostpone?.());
   useEffect(() => {
     if (!design) return;

@@ -55,6 +55,7 @@ import { ToastHost } from "./shell/ToastHost";
 import { TimerAlarmBanner } from "./TimerAlarmBanner";
 import { overWallpaper } from "./shell/theme";
 import { useThemeVars } from "./shell/useThemeVars";
+import { useNativeLook } from "./shell/nativeLook";
 import { ownBackground } from "./themes";
 import { useEditorKeys, useHotkeys } from "./shell/useHotkeys";
 import { nightDim, standbyDrift, standbyShift } from "./shell/display";
@@ -461,6 +462,8 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
   useGlassQuality(ready && profile.settings.interfaceDesign === "glass" && decor.pack.id !== "flat", profile.settings.reducedTransparency);
   const fxLayer = useRef<HTMLDivElement>(null);
   useTouchFeedback(fxLayer, profile.settings.reducedMotion ? "off" : decor.feedback, decor.pack.glyph);
+  // The host's own windows (the question before a phone is paired) wear the same colours.
+  useNativeLook(fxLayer, ready && !device, JSON.stringify([decor.pack.id, scheme, profile.settings.interfaceDesign, theme, own]));
   const splashLayer = splash && <Splash ready={ready} enabled={!ready || profile.settings.splash !== false} onDone={() => setSplash(false)} />;
   if (!ready)
     return (<>

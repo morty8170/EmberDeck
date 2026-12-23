@@ -27,6 +27,7 @@ import type { NewsResult, QuoteResult } from "./InfoWidgets";
 import type { Integrations } from "./Integrations";
 import type { CalendarResult, WindowEntry } from "./extraWidgets";
 import type { KitchenTimers } from "./kitchenTimer";
+import type { NativeLook } from "./shell/nativeLook";
 import type { DisplayList } from "./remote/displays";
 import type { MusicApp } from "./NowPlaying";
 import type { Listing as PhotoListing } from "./PhotoFrame";
@@ -353,6 +354,8 @@ export type Commands = {
   "window.drag": { args: None; result: true };
   /** A text field or dialog has the focus: the panel takes the keyboard while `needed`. */
   "window.keyboard": { args: { needed: boolean }; result: { protectedFocus: boolean } };
+  /** The colours of the theme on screen, for the questions the host asks in windows of its own. */
+  "window.look": { args: NativeLook; result: true };
   "window.close": { args: None; result: true };
   "update.check": { args: None; result: UpdateState };
   /** `automatic`: started by the countdown of mode "auto". */

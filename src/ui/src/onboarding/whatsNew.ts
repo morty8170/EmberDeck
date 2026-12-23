@@ -3,6 +3,7 @@
 // `items` returns the list in the interface language.
 import { language } from "../i18n";
 import { inSeason, packById } from "../themePacks";
+import { compareVersions } from "./newsTour";
 
 // `details` (from 0.20.0 on) is the full list for Hilfe & Info, grouped like the changelog: new, changed, fixed.
 export interface ReleaseDetails { added?: string[]; changed?: string[]; fixed?: string[] }
@@ -25,6 +26,38 @@ const release = (version: string, de: string[], en: string[], details?: { de: Re
     } });
 
 export const releases: Release[] = [
+  release("0.35.1", [
+    "Handy koppeln: Das Fenster am PC passt jetzt auf jeden Bildschirm, auch auf einen kleinen neben dem PC. Passt nicht alles darauf, scrollst du mit Finger, Mausrad oder Tastatur.",
+    "Dieses Fenster und die Frage vor einem Programmstart haben jetzt die Farben deines Themes, hell oder dunkel.",
+    "Vorhandene Layouts stehen beim Koppeln nebeneinander statt in einer langen Liste.",
+  ], [
+    "Pairing a phone: the window on the PC now fits every screen, also a small one beside the PC. If not everything fits, scroll with your finger, the wheel or the keyboard.",
+    "This window and the question before a program starts now have the colours of your theme, light or dark.",
+    "Existing layouts stand side by side when you pair a device, not in a long list.",
+  ], {
+    de: {
+      changed: [
+        "Eigene Fenster von EmberDeck nehmen die Farben deines Themes: „Gerät koppeln?“ und die Frage, bevor etwas aus einem Profil startet, hell oder dunkel, unter Windows 11 auch die Titelleiste. Jeder Text bleibt gut lesbar. Mit einem Windows-Kontrastdesign gelten dessen Farben.",
+        "Beim Koppeln stehen Rechte und Layouts auf breiten Bildschirmen nebeneinander, die Layouts in höchstens zwei Reihen. So siehst du alles auf einmal, auch auf einem niedrigen Touch-Bildschirm.",
+        "Kommst du von einer älteren Version direkt auf 0.35.1, zeigt die Karte „Neu in EmberDeck“ die Neuheiten von 0.35.",
+      ],
+      fixed: [
+        "„Gerät koppeln?“ richtete seine Höhe nach dem Hauptmonitor. Auf einem kleinen Bildschirm neben dem PC standen „Zulassen“ und „Abbrechen“ dadurch unter dem Rand, und scrollen ging nicht. Jetzt bleibt das Fenster ganz auf seinem Bildschirm, und die Knöpfe sind immer zu sehen. Die Frage vor einem Programmstart hatte denselben Fehler.",
+        "Installer: Kann eine vorhandene Installation nicht aktualisiert werden, weil sie außerhalb von „Programme“ liegt, kündigt die erste Seite keinen Treiber mehr an und passt auf 800 × 480 ohne Scrollen.",
+      ],
+    },
+    en: {
+      changed: [
+        "EmberDeck's own windows take the colours of your theme: “Pair this device?” and the question before something from a profile starts, light or dark, on Windows 11 the title bar too. Every text stays easy to read. With a Windows contrast theme its colours apply.",
+        "When you pair a device, rights and layouts stand beside each other on wide screens, the layouts in two rows at most. So you see everything at once, on a low touch screen too.",
+        "If you come from an older version straight to 0.35.1, the “New in EmberDeck” card shows what is new in 0.35.",
+      ],
+      fixed: [
+        "“Pair this device?” took its height from the main monitor. On a small screen beside the PC, “Allow” and “Cancel” stood below the edge, and scrolling was not possible. Now the window stays on its screen as a whole, and the buttons are always in sight. The question before a program starts had the same fault.",
+        "Installer: if an existing installation cannot be updated because it is outside “Program Files”, the first page no longer announces a driver and fits on 800 × 480 without scrolling.",
+      ],
+    },
+  }),
   release("0.35.0", [
     "Zwei Designs: Classic mit ruhigen, deckenden Flächen oder Glass, durch das du den Hintergrund siehst. Dein Layout, deine Farben und dein Theme bleiben.",
     "„Handy & Tablet“ ist ganz neu: Zieh Widgets aus dem Regal auf dein Gerät. Hoch und quer passen von selbst, und jede Änderung gilt sofort.",
@@ -1202,3 +1235,10 @@ export const releases: Release[] = [
   ]),
 ];
 export const releaseFor = (version: string) => releases.find((r) => r.version === version);
+/** What the "Neu in EmberDeck" card tells of an update from `seen`: the version's own notes, or, for whoever skipped the
+ * feature release this one only fixes (0.34 to 0.35.1), the notes of that release: what is new to them, not what was wrong
+ * in a version they never had. */
+export function cardRelease(seen: string | undefined, version: string): Release | undefined {
+  const feature = `${version.split(".").slice(0, 2).join(".")}.0`;
+  return (seen && compareVersions(seen, feature) >= 0 ? undefined : releaseFor(feature)) ?? releaseFor(version);
+}

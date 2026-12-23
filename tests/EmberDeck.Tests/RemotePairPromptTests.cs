@@ -4,6 +4,7 @@ using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using EmberDeck.Services;
@@ -11,6 +12,7 @@ using EmberDeck.Services.Remote;
 using Button = System.Windows.Controls.Button;
 using Color = System.Windows.Media.Color;
 using GroupBox = System.Windows.Controls.GroupBox;
+using Size = System.Windows.Size;
 using SystemColors = System.Windows.SystemColors;
 
 namespace EmberDeck.Tests;
@@ -159,7 +161,7 @@ public sealed class RemotePairPromptTests
     {
         Sta(() =>
         {
-            var dialog = RemotePairPrompt.Build("Demo‮Phone", "690690", "code", "phone", RemoteDefaults.Conservative, [new("layout-a", "Küche")], owner: null, NativeDialog.Ember);
+            var dialog = RemotePairPrompt.Build("Demo‮Phone", "690690", "code", "phone", RemoteDefaults.Conservative, [new("layout-a", "Küche")], owner: null, NativeDialog.Ember, room: new Size(1024, 1000));
             var window = dialog.Window;
             try
             {
@@ -201,6 +203,10 @@ public sealed class RemotePairPromptTests
                 // keeps hidden characters visible; nothing is smaller than 12 px.
                 var groups = Logical(window).OfType<GroupBox>().Select(AutomationProperties.GetName).ToArray();
                 Assert.Equal([L("Was darf dieses Gerät?", "What may this device do?"), "Layout"], groups);
+                // On a wide screen the rights stand beside the rest, read from left to right.
+                var beside = RemotePairPrompt.Build("Demo-Pixel", "690690", "code", "phone", RemoteDefaults.Conservative, null, owner: null, NativeDialog.Ember, room: new Size(1540, 720));
+                Assert.Equal(["Layout", L("Was darf dieses Gerät?", "What may this device do?")], Logical(beside.Window).OfType<GroupBox>().Select(AutomationProperties.GetName));
+                beside.Window.Close();
                 var texts = Logical(window).OfType<TextBlock>().ToList();
                 var code = texts.Single(t => AutomationProperties.GetName(t) == L("Vergleichscode", "Comparison code") + ": 690 690");
                 Assert.Equal("690 690", code.Text);
@@ -208,8 +214,10 @@ public sealed class RemotePairPromptTests
                 Assert.Contains(texts, t => t.Text == "Demo[U+202E]Phone" && AutomationProperties.GetName(t) == L("Gerät (Name vom Gerät)", "Device (name sent by the device)") + ": Demo[U+202E]Phone");
                 Assert.All(texts, t => Assert.True(t.FontSize >= 12, t.Text));
                 // A shared layout says so; without existing layouts there is no such line.
-                Assert.Contains(texts, t => t.Text == L("Ein vorhandenes Layout wird geteilt: Änderungen daran zeigen sich auf jedem Gerät, das es nutzt.",
-                    "An existing layout is shared: changes to it show on every device that uses it."));
+                var shared = L("Ein vorhandenes Layout wird geteilt: Änderungen daran zeigen sich auf jedem Gerät, das es nutzt.",
+                    "An existing layout is shared: changes to it show on every device that uses it.");
+                Assert.Contains(texts, t => new System.Windows.Documents.TextRange(t.ContentStart, t.ContentEnd).Text is var words && words.StartsWith("Layout ", StringComparison.Ordinal) && words.EndsWith(shared, StringComparison.Ordinal));
+                Assert.Equal(shared, AutomationProperties.GetHelpText(Logical(window).OfType<GroupBox>().Single(g => AutomationProperties.GetName(g) == "Layout")));
             }
             finally { window.Close(); }
 
@@ -224,11 +232,10 @@ public sealed class RemotePairPromptTests
             finally { alone.Window.Close(); }
         });
 
-        // The dark title bar comes from DWM once the handle exists, like the main window's; the colours come from the
-        // dialog's palette only.
+        // The title bar takes the dialog's colours from DWM once the handle exists; they come from the palette only.
         var look = Repository.Read("src/EmberDeck/Services/NativeDialog.cs");
-        Assert.Contains("if (colors.DarkTitleBar) window.SourceInitialized += (_, _) => NativeFrame.Dark(new WindowInteropHelper(window).Handle);", look, StringComparison.Ordinal);
-        Assert.True(NativeDialog.Ember.DarkTitleBar);
+        Assert.Contains("if (colors.OwnTitleBar) NativeFrame.Caption(handle, colors.DarkTitleBar, ColorRef(colors.Page), ColorRef(colors.Body), ColorRef(colors.ChoiceEdge));", look, StringComparison.Ordinal);
+        Assert.True(NativeDialog.Ember.OwnTitleBar && NativeDialog.Ember.DarkTitleBar);
         Assert.Equal(Color.FromRgb(0x10, 0x0e, 0x11), ((SolidColorBrush)NativeDialog.Ember.Page).Color);
         Assert.DoesNotContain("SystemColors", Repository.Read("src/EmberDeck/Services/RemotePairPrompt.cs"), StringComparison.Ordinal);
     }
@@ -237,8 +244,8 @@ public sealed class RemotePairPromptTests
     public void A_contrast_theme_keeps_windows_own_colours_and_title_bar()
     {
         // With a Windows contrast theme on, the question uses its colours (as the light dialog did) and no dark caption.
-        Assert.False(NativeDialog.Contrast.DarkTitleBar);
-        Assert.Contains("public static Palette Current => SystemParameters.HighContrast ? Contrast : Ember;", Repository.Read("src/EmberDeck/Services/NativeDialog.cs"), StringComparison.Ordinal);
+        Assert.False(NativeDialog.Contrast.OwnTitleBar || NativeDialog.Contrast.DarkTitleBar);
+        Assert.Contains("public static Palette Current => SystemParameters.HighContrast ? Contrast : _theme ?? Ember;", Repository.Read("src/EmberDeck/Services/NativeDialog.cs"), StringComparison.Ordinal);
         Sta(() =>
         {
             var dialog = RemotePairPrompt.Build("Testgerät", "123456", "qr", "phone", RemoteDefaults.Everything, null, owner: null, NativeDialog.Contrast);
@@ -322,6 +329,62 @@ public sealed class RemotePairPromptTests
         });
     }
 
+    [Fact]
+    public void A_question_shown_on_a_small_screen_stays_on_it_and_scrolls_from_every_place()
+    {
+        Sta(() =>
+        {
+            // The window for real, limited as on a low panel, over an owner nobody sees.
+            var many = Enumerable.Range(1, 8).Select(i => new RemotePairPrompt.LayoutOption("layout-" + i, "Layout " + i)).ToArray();
+            var area = System.Windows.Forms.Screen.PrimaryScreen!.WorkingArea;
+            var owner = new Window { Width = 300, Height = 200, AllowsTransparency = true, Opacity = 0, ShowActivated = false, ShowInTaskbar = false, WindowStyle = WindowStyle.None, WindowStartupLocation = WindowStartupLocation.Manual };
+            owner.Show();
+            var ownerHandle = new WindowInteropHelper(owner).Handle;
+            // In the middle of the screen a little to the left and below, then in its lower right corner, reaching out.
+            foreach (var (left, top) in new[] { (area.Left + area.Width / 2 - 190, area.Top + area.Height / 2 - 80), (area.Right - 120, area.Bottom - 80) })
+            {
+                NativeFrame.MoveTo(ownerHandle, left, top);
+                var opened = RemotePairPrompt.Build("Demo-Pixel", "480903", RemotePairVia.Code, "phone", RemoteDefaults.Everything, null, owner, NativeDialog.Ember, room: new Size(800, 480)).Window;
+                opened.ShowActivated = false;
+                opened.Show();
+                opened.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                GetWindowRect(ownerHandle, out var over);
+                GetWindowRect(new WindowInteropHelper(opened).Handle, out var at);
+                opened.Close();
+                int width = at.Right - at.Left, height = at.Bottom - at.Top;
+                var centred = NativeFrame.Inside(area, new System.Drawing.Rectangle((over.Left + over.Right - width) / 2, (over.Top + over.Bottom - height) / 2, width, height));
+                Assert.InRange(at.Left - centred.X, -1, 1);
+                Assert.InRange(at.Top - centred.Y, -1, 1);
+            }
+            var dialog = RemotePairPrompt.Build("Demo-Pixel", "480903", RemotePairVia.Code, "phone", RemoteDefaults.Everything, many, owner, NativeDialog.Ember, room: new Size(800, 480));
+            try
+            {
+                dialog.Window.ShowActivated = false;
+                dialog.Window.Show();
+                dialog.Window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                var handle = new WindowInteropHelper(dialog.Window).Handle;
+                Assert.Equal(WindowStartupLocation.CenterOwner, dialog.Window.WindowStartupLocation);
+                Assert.True(dialog.Window.ActualHeight <= 480 - 16 + 1, $"{dialog.Window.ActualHeight} high");
+                Assert.True(GetWindowRect(handle, out var rect));
+                Assert.True(rect.Left >= area.Left && rect.Top >= area.Top && rect.Right <= area.Right && rect.Bottom <= area.Bottom, $"{rect.Left},{rect.Top} to {rect.Right},{rect.Bottom} in {area}");
+                Assert.InRange(dialog.Window.ActualHeight - ((FrameworkElement)dialog.Window.Content).ActualHeight, 0, 40);
+
+                // "Abbrechen" has the focus, outside the part that scrolls: Page down and the wheel still move it.
+                Assert.True(dialog.Scroll.ScrollableHeight > 100);
+                Assert.Same(dialog.Cancel, FocusManager.GetFocusedElement(dialog.Window));
+                var source = PresentationSource.FromVisual(dialog.Cancel)!;
+                dialog.Cancel.RaiseEvent(new System.Windows.Input.KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.PageDown) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+                dialog.Window.UpdateLayout();
+                var paged = dialog.Scroll.VerticalOffset;
+                Assert.True(paged > 50, $"Page down moved it by {paged}");
+                dialog.Cancel.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, 120) { RoutedEvent = Mouse.MouseWheelEvent });
+                dialog.Window.UpdateLayout();
+                Assert.True(dialog.Scroll.VerticalOffset < paged, "The wheel over the buttons scrolls the content above them");
+            }
+            finally { dialog.Window.Close(); owner.Close(); }
+        });
+    }
+
     /// <summary>Off screen and without taking the focus; <paramref name="answer"/> runs once the question is shown.</summary>
     private static void WhenShown(RemotePairPrompt.Dialog dialog, Action answer)
     {
@@ -338,6 +401,9 @@ public sealed class RemotePairPromptTests
     /// cancel).</summary>
     private static void Press(Button button) =>
         ((IInvokeProvider)new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke)).Invoke();
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] private struct Bounds { public int Left, Top, Right, Bottom; }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out Bounds rect);
 
     private static IEnumerable<object> Logical(object root)
     {

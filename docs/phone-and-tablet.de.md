@@ -265,6 +265,9 @@ koppeln?** mit Name, Art des Geräts, Kopplungsweg (zum Beispiel **EmberDeck-App
    dann geteilt wird, siehe [Die Seiten vom PC oder eigene](#die-seiten-vom-pc-oder-eigene).
 4. Wähle **Zulassen**. Erst danach wird das Gerät gespeichert.
 
+Der Dialog hat die Farben deines Themes und passt auf den Bildschirm, auf dem er aufgeht. Auf einem kleinen scrollst du
+den Inhalt mit Finger, Mausrad oder Tastatur; die beiden Knöpfe bleiben immer zu sehen.
+
 Wählst du **Abbrechen** oder antwortet niemand, wird nichts gespeichert: Der Kopplungsdialog in EmberDeck sagt sofort
 **Nicht gekoppelt** und bietet einen neuen Versuch an.
 

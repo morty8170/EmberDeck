@@ -7,9 +7,7 @@ using System.Windows.Media;
 using Brushes = System.Windows.Media.Brushes;
 using Button = System.Windows.Controls.Button;
 using FontFamily = System.Windows.Media.FontFamily;
-using HorizontalAlignment = System.Windows.HorizontalAlignment;
-using Orientation = System.Windows.Controls.Orientation;
-using SystemColors = System.Windows.SystemColors;
+using Size = System.Windows.Size;
 
 namespace EmberDeck.Services;
 
@@ -130,43 +128,44 @@ public static class LaunchConfirmation
     public static bool Ask(string title, IReadOnlyList<Row> rows)
     {
         var owner = Application.Current?.MainWindow is { IsVisible: true } main ? main : null;
-        var window = new Window
-        {
-            Title = title, Width = 640, SizeToContent = SizeToContent.Height, MaxHeight = SystemParameters.WorkArea.Height * 0.8,
-            WindowStartupLocation = owner != null ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
-            Owner = owner, Topmost = true, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
-            Background = SystemColors.WindowBrush,
-        };
-        var list = new StackPanel { Margin = new Thickness(20, 16, 20, 8) };
-        list.Children.Add(new TextBlock
-        {
-            Text = Loc.T("Bitte prüfe, was gestartet wird. Nur ausführen, wenn du Programm und Argumente kennst.", "Please check what will be started. Only run it if you know the program and its arguments."),
-            TextWrapping = TextWrapping.Wrap, FontSize = 14, Margin = new Thickness(0, 0, 0, 12),
-        });
+        return Build(title, rows, owner).Window.ShowDialog() == true;
+    }
+
+    /// <summary>The built question: the window, its two answers and what scrolls above them.</summary>
+    internal sealed record Dialog(Window Window, Button Run, Button Cancel, ScrollViewer Scroll);
+
+    /// <summary>Builds the question without showing it, in the look of the theme on screen and never larger than the screen
+    /// it opens on (<see cref="NativeDialog"/>); a long chain scrolls above the buttons.</summary>
+    internal static Dialog Build(string title, IReadOnlyList<Row> rows, Window? owner, NativeDialog.Palette? colors = null, Size? room = null)
+    {
+        colors ??= NativeDialog.Current;
+        var window = NativeDialog.Create(title, 640, owner, showInTaskbar: false, colors, room ?? NativeDialog.Room(owner));
+        var list = new StackPanel { Margin = new Thickness(24, 18, 24, 18) };
+        var intro = NativeDialog.Words(Loc.T("Bitte prüfe, was gestartet wird. Nur ausführen, wenn du Programm und Argumente kennst.", "Please check what will be started. Only run it if you know the program and its arguments."), 15, colors.Body);
+        intro.Margin = new Thickness(0, 0, 0, 14);
+        list.Children.Add(intro);
+        var facts = new StackPanel();
         foreach (var row in rows)
         {
-            list.Children.Add(new TextBlock { Text = row.Label, FontSize = 12, Foreground = SystemColors.GrayTextBrush, Margin = new Thickness(0, 6, 0, 2) });
-            var value = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = row.Small ? 12 : 14 };
+            var label = NativeDialog.Words(row.Label, 13, colors.Muted);
+            label.Margin = new Thickness(0, facts.Children.Count == 0 ? 0 : 10, 0, 1);
+            facts.Children.Add(label);
+            var value = NativeDialog.Words("", row.Small ? 13 : 15, colors.Body);
             if (row.Exact)
             {
                 value.FontFamily = new FontFamily("Consolas, Courier New");
                 foreach (var run in Runs(row.Value)) value.Inlines.Add(run);
             }
             else value.Text = row.Value;
-            list.Children.Add(value);
+            facts.Children.Add(value);
         }
-        var confirm = new Button { Content = Loc.T("Ausführen", "Run"), MinWidth = 120, MinHeight = 44, Margin = new Thickness(0, 0, 8, 0) };
-        var cancel = new Button { Content = Loc.T("Abbrechen", "Cancel"), MinWidth = 120, MinHeight = 44, IsDefault = true, IsCancel = true };
+        list.Children.Add(NativeDialog.InfoCard(facts, colors));
+        var confirm = NativeDialog.ActionButton(Loc.T("Ausführen", "Run"), primary: true, colors);
+        var cancel = NativeDialog.ActionButton(Loc.T("Abbrechen", "Cancel"), primary: false, colors);
+        cancel.IsDefault = true;
+        cancel.IsCancel = true;
         confirm.Click += (_, _) => window.DialogResult = true;
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(20, 8, 20, 16) };
-        buttons.Children.Add(confirm); buttons.Children.Add(cancel);
-        var layout = new DockPanel();
-        DockPanel.SetDock(buttons, Dock.Bottom);
-        layout.Children.Add(buttons);
-        layout.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-        window.Content = layout;
-        window.Loaded += (_, _) => cancel.Focus();
-        return window.ShowDialog() == true;
+        return new Dialog(window, confirm, cancel, NativeDialog.Fill(window, list, colors, confirm, cancel));
     }
 
     /// <summary>The value with every character outside printable ASCII (and every [U+XXXX] marker) highlighted.</summary>

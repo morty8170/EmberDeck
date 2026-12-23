@@ -12,9 +12,9 @@ using CheckBox = System.Windows.Controls.CheckBox;
 using Control = System.Windows.Controls.Control;
 using Cursors = System.Windows.Input.Cursors;
 using HorizontalAlignment = System.Windows.HorizontalAlignment;
-using Orientation = System.Windows.Controls.Orientation;
 using RadioButton = System.Windows.Controls.RadioButton;
 using ShapePath = System.Windows.Shapes.Path;
+using Size = System.Windows.Size;
 
 namespace EmberDeck.Services;
 
@@ -26,9 +26,11 @@ namespace EmberDeck.Services;
 /// model, and "Alle Datenbereiche", preselected from the device defaults (Android app plan, Task 5.2; after the update
 /// everything) – and chooses the layout (a new one like the PC, or an existing one). Ticking a right of its own ticks
 /// "Bedienen" with it; unticking "Bedienen" unticks them. "Abbrechen" (Cancel) is the default button and has the focus;
-/// Enter on a box ticks it instead of answering. In EmberDeck's dark look (<see cref="NativeDialog"/>, user test 1): the
+/// Enter on a box ticks it instead of answering. In the look of the theme on screen (<see cref="NativeDialog"/>): the
 /// comparison code large on a calm card, the rights as boxes, layouts as choice cards, "Zulassen" (Allow) on the accent;
-/// a Windows contrast theme keeps its own colours.
+/// a Windows contrast theme keeps its own colours. It never takes more room than the screen it opens on: beside each other
+/// on a wide one, so everything is in sight at once on a low panel too, below each other on a narrow one, and what still
+/// does not fit scrolls above the buttons.
 /// </summary>
 public static class RemotePairPrompt
 {
@@ -197,7 +199,7 @@ public static class RemotePairPrompt
     /// <summary>The built question and the parts its answer is read from: the boxes (in <see cref="Rights"/> order, each
     /// with its token as Tag), the layout cards and their choices, the defaults it was preselected with.</summary>
     internal sealed record Dialog(Window Window, Button Allow, Button Cancel, IReadOnlyList<CheckBox> Rights, IReadOnlyList<RadioButton> Layouts,
-        IReadOnlyList<(string? Id, string Label)> Choices, RemoteDefaults Defaults)
+        IReadOnlyList<(string? Id, string Label)> Choices, RemoteDefaults Defaults, ScrollViewer Scroll)
     {
         /// <summary>The box of <paramref name="token"/>.</summary>
         public CheckBox Right(string token) => Rights.Single(box => (string)box.Tag == token);
@@ -212,38 +214,31 @@ public static class RemotePairPrompt
         public (RemoteDefaults Grants, string? LayoutChoice)? Answer(bool? allowed) => Result(allowed, TickedNow, Defaults, LayoutIndex, Choices);
     }
 
+    /// <summary>The widths of the question: everything beside each other, below each other, and from where on the boxes
+    /// stand in two columns.</summary>
+    private const double Wide = 1170, Normal = 760, TwoColumns = 640;
+
     /// <summary>Builds the question without showing it: a short headline, the comparison code and the device's facts on
     /// one card, "Was darf dieses Gerät?" as boxes in two columns (preselected from <paramref name="defaults"/>) with the
     /// note about Wi-Fi, the layouts as choice cards, then "Zulassen" and "Abbrechen" (default and cancel button, focused
-    /// when the window opens). <paramref name="colors"/>: EmberDeck's, or Windows' while a contrast theme is on.</summary>
+    /// when the window opens). <paramref name="colors"/>: the theme's, or Windows' while a contrast theme is on.
+    /// <paramref name="room"/>: the work area of the screen it opens on (<see cref="NativeDialog.Room"/>).</summary>
     internal static Dialog Build(string name, string compare, string via, string form, RemoteDefaults defaults, IReadOnlyList<LayoutOption>? layouts, Window? owner,
-        NativeDialog.Palette? colors = null, bool pcShows = true)
+        NativeDialog.Palette? colors = null, bool pcShows = true, Size? room = null)
     {
         ArgumentNullException.ThrowIfNull(defaults);
         colors ??= NativeDialog.Current;
-        var window = NativeDialog.Create(Loc.T("Gerät koppeln?", "Pair this device?"), 760, owner, showInTaskbar: owner == null, colors);
-        var list = new StackPanel { Margin = new Thickness(24, 20, 24, 22) };
-        list.Children.Add(NativeDialog.Words(Loc.T("Ein Gerät möchte EmberDeck anzeigen", "A device wants to show EmberDeck"), 20, colors.Body, FontWeights.SemiBold));
+        var place = room ?? NativeDialog.Room(owner);
+        var wide = place.Width >= Wide + 20;
+        var window = NativeDialog.Create(Loc.T("Gerät koppeln?", "Pair this device?"), wide ? Wide : Normal, owner, showInTaskbar: owner == null, colors, place);
+        var headline = NativeDialog.Words(Loc.T("Ein Gerät möchte EmberDeck anzeigen", "A device wants to show EmberDeck"), 20, colors.Body, FontWeights.SemiBold);
         var intro = NativeDialog.Words(Loc.T("Lass es nur zu, wenn es dein Gerät ist und dort derselbe Vergleichscode steht.",
             "Only allow it if it is your device and it shows the same comparison code."), 14, colors.Muted);
         intro.Margin = new Thickness(0, 4, 0, 16);
-        list.Children.Add(intro);
-        list.Children.Add(Facts(Lines(name, compare, via, form), colors));
 
-        // Rights: one box each, two columns in the order of the rights model (row by row, as Tab goes).
+        // Rights: one box each, two columns in the order of the rights model (row by row, as Tab goes), one on a narrow screen.
         var boxes = Rights.Select(right => CheckCard(right, colors)).ToList();
-        var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        for (var i = 0; i < boxes.Count; i++)
-        {
-            if (i % 2 == 0) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            boxes[i].Margin = new Thickness(0, i < 2 ? 0 : 8, 0, 0);
-            Grid.SetRow(boxes[i], i / 2);
-            Grid.SetColumn(boxes[i], i % 2 == 0 ? 0 : 2);
-            grid.Children.Add(boxes[i]);
-        }
+        var grid = Beside(boxes, place.Width >= TwoColumns ? 2 : 1);
         var ticked = Ticked(defaults);
         var syncing = false;
         void Show(IReadOnlySet<string> next)
@@ -266,58 +261,96 @@ public static class RemotePairPrompt
             };
         }
         IReadOnlySet<string> Now() => boxes.Where(b => b.IsChecked == true).Select(b => (string)b.Tag).ToHashSet(StringComparer.Ordinal);
-        var rightsStack = new StackPanel();
-        rightsStack.Children.Add(grid);
         var wifi = NativeDialog.Words(Loc.T("Im WLAN unverschlüsselt – nur im eigenen Heimnetz. Am sichersten per USB-Kabel mit der EmberDeck-App.",
             "Unencrypted over Wi-Fi – only on your own home network. Safest over the USB cable with the EmberDeck app."), 13, colors.Muted);
         wifi.Margin = new Thickness(0, 10, 0, 0);
-        rightsStack.Children.Add(wifi);
-        var rights = NativeDialog.Section(Loc.T("Was darf dieses Gerät?", "What may this device do?"), rightsStack, colors);
-        rights.Margin = new Thickness(0, 20, 0, 0);
-        list.Children.Add(rights);
 
-        // Layout: a new one like the PC (chosen) or an existing one, one card each.
+        // Layout: a new one like the PC (chosen) or an existing one, one card each beside each other: with the whole width up
+        // to five in a row and never more than two rows, otherwise three (two) in a row.
         var choices = LayoutChoices(layouts, pcShows);
+        var across = wide ? choices.Count > 5 ? (choices.Count + 1) / 2 : choices.Count : Math.Min(place.Width >= TwoColumns ? 3 : 2, choices.Count);
         var cards = choices.Select(choice => NativeDialog.ChoiceCard(choice.Label, null, "layout", colors)).ToList();
         cards[0].IsChecked = true;
         NativeDialog.RadioGroup(cards, careful: false);
-        var stack = new StackPanel();
-        foreach (var card in cards)
+        var shared = choices.Count > 1 ? Loc.T("Ein vorhandenes Layout wird geteilt: Änderungen daran zeigen sich auf jedem Gerät, das es nutzt.",
+            "An existing layout is shared: changes to it show on every device that uses it.") : null;
+        var layout = NativeDialog.Section("Layout", Beside(cards, across), colors, shared);
+
+        // Who asks on the left, what it may do on the right and, as soon as there is something to choose, the layouts below
+        // over the whole width; without that width one below the other.
+        var who = new StackPanel();
+        who.Children.Add(headline);
+        who.Children.Add(intro);
+        who.Children.Add(Facts(Lines(name, compare, via, form), colors, upright: wide));
+        var may = new StackPanel();
+        may.Children.Add(grid);
+        var rights = NativeDialog.Section(Loc.T("Was darf dieses Gerät?", "What may this device do?"), may, colors);
+        FrameworkElement content;
+        if (wide)
         {
-            card.Margin = new Thickness(0, stack.Children.Count == 0 ? 0 : 8, 0, 0);
-            stack.Children.Add(card);
+            var sides = new Grid { Margin = new Thickness(24, 16, 24, 16) };
+            sides.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(358) });
+            sides.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
+            sides.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            sides.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            sides.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            sides.Children.Add(who);
+            Grid.SetColumn(rights, 2);
+            sides.Children.Add(rights);
+            if (choices.Count > 1)
+            {
+                who.Children.Add(wifi);
+                layout.Margin = new Thickness(0, 14, 0, 0);
+                Grid.SetRow(layout, 1);
+                Grid.SetColumnSpan(layout, 3);
+                sides.Children.Add(layout);
+            }
+            else
+            {
+                may.Children.Add(wifi);
+                layout.Margin = new Thickness(0, 20, 0, 0);
+                who.Children.Add(layout);
+            }
+            content = sides;
         }
-        if (choices.Count > 1)
+        else
         {
-            var shared = NativeDialog.Words(Loc.T("Ein vorhandenes Layout wird geteilt: Änderungen daran zeigen sich auf jedem Gerät, das es nutzt.",
-                "An existing layout is shared: changes to it show on every device that uses it."), 13, colors.Muted);
-            shared.Margin = new Thickness(0, 8, 0, 0);
-            stack.Children.Add(shared);
+            may.Children.Add(wifi);
+            who.Margin = new Thickness(24, 20, 24, 22);
+            rights.Margin = layout.Margin = new Thickness(0, 20, 0, 0);
+            who.Children.Add(rights);
+            who.Children.Add(layout);
+            content = who;
         }
-        var layout = NativeDialog.Section("Layout", stack, colors);
-        layout.Margin = new Thickness(0, 20, 0, 0);
-        list.Children.Add(layout);
 
         var confirm = NativeDialog.ActionButton(Loc.T("Zulassen", "Allow"), primary: true, colors);
         var cancel = NativeDialog.ActionButton(Loc.T("Abbrechen", "Cancel"), primary: false, colors);
         cancel.IsDefault = true;
         cancel.IsCancel = true;
-        confirm.Margin = new Thickness(0, 0, 10, 0);
         confirm.Click += (_, _) => window.DialogResult = true;
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        buttons.Children.Add(confirm);
-        buttons.Children.Add(cancel);
-        var footer = new Border { BorderBrush = colors.CardEdge, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(24, 16, 24, 20), Child = buttons };
-        // The content first (Tab: rights, layout, then the buttons), the buttons always visible below it.
-        var root = new Grid();
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, IsTabStop = false });
-        Grid.SetRow(footer, 1);
-        root.Children.Add(footer);
-        window.Content = root;
-        window.Loaded += (_, _) => cancel.Focus();
-        return new Dialog(window, confirm, cancel, boxes, cards, choices, defaults.Normalized());
+        var scroll = NativeDialog.Fill(window, content, colors, confirm, cancel);
+        return new Dialog(window, confirm, cancel, boxes, cards, choices, defaults.Normalized(), scroll);
+    }
+
+    /// <summary>Cards of equal weight beside each other, all equally wide and, in a row, equally high; read row by row, as
+    /// Tab goes.</summary>
+    private static Grid Beside(IReadOnlyList<Control> cards, int columns)
+    {
+        var grid = new Grid();
+        for (var column = 0; column < columns; column++)
+        {
+            if (column > 0) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        }
+        for (var i = 0; i < cards.Count; i++)
+        {
+            if (i % columns == 0) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            cards[i].Margin = new Thickness(0, i < columns ? 0 : 8, 0, 0);
+            Grid.SetRow(cards[i], i / columns);
+            Grid.SetColumn(cards[i], i % columns * 2);
+            grid.Children.Add(cards[i]);
+        }
+        return grid;
     }
 
     /// <summary>A right as a box on a card: its name (the accessible name) and what it covers underneath (the help text);
@@ -339,7 +372,7 @@ public static class RemotePairPrompt
         var box = new CheckBox
         {
             Content = text, Tag = right.Token, Template = CheckTemplate(colors), FocusVisualStyle = FocusRing(colors), Cursor = Cursors.Hand,
-            MinHeight = 48, Padding = new Thickness(14, 11, 14, 11),
+            MinHeight = 48, Padding = new Thickness(14, 9, 14, 9),
             HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Top,
         };
         AutomationProperties.SetName(box, right.Label);
@@ -411,16 +444,21 @@ public static class RemotePairPrompt
         return style;
     }
 
-    /// <summary>The comparison code large on the left, the device's name, kind and way of pairing on the right, on one
-    /// calm card. Each value carries its label as its accessible name.</summary>
-    private static Border Facts(IReadOnlyList<Line> lines, NativeDialog.Palette colors)
+    /// <summary>The comparison code large on the left (<paramref name="upright"/>: on top), the device's name, kind and way
+    /// of pairing on the right (below it), on one calm card. Each value carries its label as its accessible name.</summary>
+    private static Border Facts(IReadOnlyList<Line> lines, NativeDialog.Palette colors, bool upright)
     {
         var codeLabel = Loc.T("Vergleichscode", "Comparison code");
         var code = lines.Single(line => line.Label == codeLabel);
         var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MaxWidth = 240 });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        if (upright) for (var row = 0; row < 3; row++) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        else
+        {
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MaxWidth = 240 });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        }
+        void Put(UIElement part, int at) { if (upright) Grid.SetRow(part, at); else Grid.SetColumn(part, at); grid.Children.Add(part); }
 
         var left = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         left.Children.Add(NativeDialog.Words(code.Label, 13, colors.Muted));
@@ -428,11 +466,9 @@ public static class RemotePairPrompt
         System.Windows.Documents.Typography.SetNumeralAlignment(digits, FontNumeralAlignment.Tabular);
         AutomationProperties.SetName(digits, code.Label + ": " + code.Value);
         left.Children.Add(digits);
-        grid.Children.Add(left);
-
-        var divider = new Border { Width = 1, Background = colors.CardEdge, Margin = new Thickness(20, 0, 20, 0) };
-        Grid.SetColumn(divider, 1);
-        grid.Children.Add(divider);
+        Put(left, 0);
+        Put(upright ? new Border { Height = 1, Background = colors.CardEdge, Margin = new Thickness(0, 10, 0, 12) }
+            : new Border { Width = 1, Background = colors.CardEdge, Margin = new Thickness(20, 0, 20, 0) }, 1);
 
         var right = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         foreach (var line in lines.Where(line => line.Label != codeLabel))
@@ -443,8 +479,7 @@ public static class RemotePairPrompt
             AutomationProperties.SetName(value, line.Label + ": " + line.Value);
             right.Children.Add(value);
         }
-        Grid.SetColumn(right, 2);
-        grid.Children.Add(right);
+        Put(right, 2);
         return NativeDialog.InfoCard(grid, colors);
     }
 

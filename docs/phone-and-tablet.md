@@ -275,6 +275,9 @@ cable)**, **EmberDeck-App (USB-Kabel)**) and the same code.
    own](#the-pcs-pages-or-its-own).
 4. Choose **Allow** (**Zulassen**). Only then the device is saved.
 
+The dialog has the colours of your theme and fits the screen it opens on. On a small one its content scrolls with a
+finger, the wheel or the keyboard; the two buttons always stay in sight.
+
 If you choose **Cancel**, or nobody answers, nothing is saved: the pairing dialog in EmberDeck says **Not paired**
 (**Nicht gekoppelt**) right away and offers another try.
 

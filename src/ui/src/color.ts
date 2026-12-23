@@ -39,6 +39,18 @@ export function fromOklch(l: number, c: number, h: number): string {
   }
 }
 
+/** sRGB hex of a computed CSS colour, in the forms a browser answers with: `rgb()`, `oklch()` and, for a mix in sRGB,
+ * `color(srgb …)`. Null for any other form and for a colour that lets something through. */
+export function computedHex(value: string): string | null {
+  const m = /^(rgb|oklch|color)a?\((?:srgb )?([^()]+)\)$/.exec(value.trim());
+  if (!m) return null;
+  const [a, b, c, alpha = 1] = m[2].split(/[\s,/]+/).map((part) => part === "none" ? 0 : Number(part));
+  if (![a, b, c].every(Number.isFinite) || alpha !== 1) return null;
+  if (m[1] === "oklch") return fromOklch(a, b, c);
+  const part = (v: number) => Math.round(Math.min(255, Math.max(0, m[1] === "rgb" ? v : v * 255))).toString(16).padStart(2, "0");
+  return `#${part(a)}${part(b)}${part(c)}`;
+}
+
 /** WCAG 2 contrast ratio of two opaque sRGB colours (1 to 21; AA asks 4.5 for normal text). */
 export function contrastRatio(a: Rgba, b: Rgba): number {
   const y = ({ r, g, b: bl }: Rgba) => .2126 * linear(r) + .7152 * linear(g) + .0722 * linear(bl);

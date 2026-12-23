@@ -41,7 +41,8 @@ public static class MonitorService
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { /* no pointer API on this Windows: no touch mapping known, no warning */ }
         return result;
     }
-    private static double ScaleOf(int x, int y)
+    /// <summary>Windows' scaling of the screen at this place (1 = 100 %).</summary>
+    internal static double ScaleOf(int x, int y)
     {
         try { return GetDpiForMonitor(MonitorFromPoint(new PointNative { X = x, Y = y }, 2), 0, out var dpi, out _) == 0 && dpi > 0 ? Math.Round(dpi / 96d, 2) : 1; }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { return 1; }
