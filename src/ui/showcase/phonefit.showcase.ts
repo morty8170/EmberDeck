@@ -9,8 +9,11 @@
 // 800 × 1280, each upright and turned, as the app's full screen and in a browser with its bars (56 px less upright,
 // 80 px less turned), plus the smallest case of the review (a phone turned in a browser, 640 × 300); the layout's text
 // size 0.7, 0.9, 1.0 and 1.4. Layouts: every template page as an automatic layout (all rights), and the widget matrix –
-// every widget kind of the catalogue (and the sleep timer) at its smallest size on a phone and in two typical sizes,
-// once on a device that may only look ("Nur ansehen": placeholders) and once with every right.
+// every widget kind of the catalogue (and the sleep timer) at the sizes the editor offers (small, medium, large:
+// devices/layout/sizes.ts), once on a device that may only look ("Nur ansehen": placeholders) and once with every right.
+// The sweep (Test-Fit.ps1 -Sweep) goes through every other size a card can be pulled to or be given by the automatic
+// arrangement, kind by kind (-Kinds clock,weather), and with -Look puts pictures of all of them on contact sheets. The
+// family (-Family) only takes pictures: the cards of all kinds at the same size beside each other, a sheet per size.
 // Findings: content larger than its card, ANY element scrolling inside a card, text cut off (its box outside the card or
 // outside a box that clips it, an ellipsis or line-clamp box lower than its line, a -webkit-line-clamp without the full
 // text as tooltip or name), a card outside the
@@ -27,15 +30,18 @@ import path from "node:path";
 import { installShim } from "./shim";
 import { demoBundle } from "./demo-data";
 import { defaultProfile, newWidget, profileSchema, widgetCatalog } from "../src/profile";
-import * as layouts from "../src/deviceLayouts";
 import { resolveDeviceLayout } from "../src/deviceLayouts";
 import { allCapabilities, applyPreset, presets } from "../src/onboarding/presets";
+import { clockDesigns, clockDials, withDesign, withFace } from "../src/clock/clockConfig";
+import { sampleCustom, type Block, type CustomWidget, type DataSource } from "../src/custom";
+import type { KitchenTimer } from "../src/kitchenTimer";
+import { presetOf, smallestSize, type PresetId } from "../src/devices/layout/sizes";
 import { deviceSizes } from "../src/preview/deviceSizes";
 import { bezelGeometry } from "../src/preview/bezel";
 import type { Insets } from "../src/shell/useSwipes";
 import { previewAlwaysKeys, previewReads, previewScopeKeys } from "../src/preview/previewHost";
 import { viewportForm } from "../src/remote/device";
-import type { DeviceLayout, Page as DeckPage, Profile, Widget, WidgetConfig, WidgetKind } from "../src/types";
+import type { DeviceLayout, Media, Page as DeckPage, Profile, Widget, WidgetConfig, WidgetKind } from "../src/types";
 import { setLanguage } from "../src/i18n";
 
 const port = process.env.EMBERDECK_SHOWCASE_PORT ?? "9404";
@@ -45,6 +51,21 @@ const quick = process.env.EMBERDECK_FIT_QUICK === "1";
 const only = process.env.EMBERDECK_FIT_ONLY?.split(",").map((s) => s.trim()).filter(Boolean);
 const search = process.env.EMBERDECK_PHONEFIT_SEARCH === "1";
 const normalSearch = process.env.EMBERDECK_PHONEFIT_NORMAL === "1";
+/** EMBERDECK_PHONEFIT_SWEEP=1: every size of a kind instead of the layouts; EMBERDECK_FIT_KINDS=clock,weather: only these
+ * kinds (matrix and sweep); EMBERDECK_PHONEFIT_LOOK=1: contact sheets of the sweep; EMBERDECK_PHONEFIT_DESIGN=glass;
+ * EMBERDECK_PHONEFIT_FAMILY=1: instead, all kinds at the same size beside each other;
+ * EMBERDECK_PHONEFIT_SIDES=phone-portrait,tablet-landscape: only these sides of the sweep; EMBERDECK_PHONEFIT_SIZES=3x2,6x4:
+ * only these sizes, on one screen of each side (a quick look, no full check); EMBERDECK_PHONEFIT_TEXT=1.4: only this text
+ * size, pictures as well; EMBERDECK_PHONEFIT_LOCALE=en-US: times and dates as this language writes them (6:00 PM),
+ * whatever Windows is set to. */
+const sweep = process.env.EMBERDECK_PHONEFIT_SWEEP === "1";
+const looking = process.env.EMBERDECK_PHONEFIT_LOOK === "1";
+const family = process.env.EMBERDECK_PHONEFIT_FAMILY === "1";
+const onlyKinds = process.env.EMBERDECK_FIT_KINDS?.split(",").map((s) => s.trim()).filter(Boolean);
+const onlySides = process.env.EMBERDECK_PHONEFIT_SIDES?.split(",").map((s) => s.trim()).filter(Boolean);
+const onlySizes = process.env.EMBERDECK_PHONEFIT_SIZES?.split(",").map((s) => s.trim()).filter(Boolean);
+const sweepTexts = process.env.EMBERDECK_PHONEFIT_TEXT ? [Number(process.env.EMBERDECK_PHONEFIT_TEXT)] : quick ? [1] : [1, 1.4];
+const design = process.env.EMBERDECK_PHONEFIT_DESIGN === "glass" ? "glass" as const : "classic" as const;
 setLanguage(lang);
 const bundle = demoBundle();
 let browser: Browser, page: Page, cdp: CDPSession;
@@ -90,27 +111,17 @@ type Rights = keyof typeof rights;
 
 // ---- Layouts ----
 type Placement = { x: number; y: number; w: number; h: number };
-/** The smallest size of a kind on a device (deviceLayouts.ts phoneMinSize once it exists, else the catalogue's). */
-function minOnDevice(kind: WidgetKind, form: Form, portrait: boolean): { w: number; h: number } {
-  const own = (layouts as unknown as { phoneMinSize?: (k: WidgetKind, f: Form, p: boolean, fine: boolean) => { w: number; h: number } }).phoneMinSize;
-  if (own) return own(kind, form, portrait, false);
-  const spec = widgetCatalog[kind];
-  return { w: Math.min(portrait ? 6 : 12, spec.minW), h: Math.min(portrait ? 12 : 6, spec.minH) };
-}
-type SizeClass = "min" | "default" | "half";
-/** A kind's place sizes in landscape (12 × 6) and portrait (6 × 12) cells for a size class, never below its minimum. */
-function sizeOf(kind: WidgetKind, size: SizeClass, form: Form): { land: { w: number; h: number }; port: { w: number; h: number } } {
-  const spec = widgetCatalog[kind];
-  const lmin = minOnDevice(kind, form, false), pmin = minOnDevice(kind, form, true);
-  const grow = (want: { w: number; h: number }, min: { w: number; h: number }) => ({ w: Math.max(want.w, min.w), h: Math.max(want.h, min.h) });
-  if (size === "min") return { land: lmin, port: pmin };
-  // A typical card: the kind's own size (portrait: half or full width as portrait.ts arranges it) …
-  if (size === "default") return { land: grow({ w: spec.w, h: spec.h }, lmin), port: grow({ w: spec.w >= 5 || spec.minW > 3 ? 6 : 3, h: spec.h }, pmin) };
-  // … and half the screen (a quarter of it turned: 6 × 3, upright the whole width: 6 × 3).
-  return { land: grow({ w: 6, h: 3 }, lmin), port: grow({ w: 6, h: 3 }, pmin) };
+/** A kind's place sizes in landscape (12 × 6) and portrait (6 × 12) cells at one of the editor's sizes. */
+function sizeOf(kind: WidgetKind, size: PresetId, form: Form): Sizes {
+  const { landscape, portrait } = presetOf(kind, form, size);
+  return { land: landscape, port: portrait };
 }
 
-interface Entry { label: string; kind: WidgetKind; config: WidgetConfig }
+/** `beats`: that many more states arrive after the page opened (a built widget's graph has one value per state). */
+interface Entry { label: string; kind: WidgetKind; config: WidgetConfig; state?: (ids: readonly string[]) => EntryState; beats?: number }
+/** What the widgets of an entry (their ids) are told instead of the demo data: a command's answer, parts of the snapshot;
+ * the device's rights and the profile's settings and shortcuts where an entry needs others. */
+interface EntryState { answers?: Record<string, unknown>; patch?: Record<string, unknown>; rights?: (typeof rights)[Rights]; settings?: Partial<Profile["settings"]>; shortcuts?: Profile["shortcuts"] }
 const de = lang === "de";
 /** Settings that give a kind its demo data (the shim answers its reads). */
 const demoConfig: Partial<Record<WidgetKind, WidgetConfig>> = {
@@ -123,16 +134,389 @@ const demoConfig: Partial<Record<WidgetKind, WidgetConfig>> = {
     { id: "pf-item-3", text: de ? "Zahnarzt anrufen" : "Call the dentist", done: false }, { id: "pf-item-4", text: de ? "Wäsche" : "Laundry", done: false }] }] },
   photos: { photoSource: { id: "pf-photos", name: "Demo", kind: "folder" } },
   news: { newsFeeds: [{ id: "feed-city", url: "https://example.com/city.xml" }, { id: "feed-tech", url: "https://example.com/tech.xml" }] },
-  markets: { marketSymbols: [{ id: "pf-m1", kind: "crypto", symbol: "ember-coin" }, { id: "pf-m2", kind: "crypto", symbol: "spark-token" },
-    { id: "pf-m3", kind: "stock", symbol: "SMPL" }, { id: "pf-m4", kind: "stock", symbol: "DMX" }] },
+  markets: { marketSymbols: [{ id: "pf-m1", kind: "crypto", symbol: "ember-coin", name: "Ember Coin" }, { id: "pf-m2", kind: "crypto", symbol: "spark-token", name: "Spark Token" },
+    { id: "pf-m3", kind: "stock", symbol: "SMPL", name: "Sample Corp" }, { id: "pf-m4", kind: "stock", symbol: "DMX", name: "Demo World Index" }] },
   github: { githubRepos: ["demo-org/ember-tools"] },
   agents: { agent: "codex" },
 };
 /** Every kind of the catalogue, and the sleep timer (a variant that is live while the kitchen timer is not). */
-const entries: Entry[] = [
+const entries: Entry[] = ([
   ...(Object.keys(widgetCatalog) as WidgetKind[]).map((kind) => ({ label: kind, kind, config: structuredClone(demoConfig[kind] ?? {}) })),
   { label: "timer:sleep", kind: "timer", config: { timerMode: "sleep" } },
+] satisfies Entry[]).filter((entry) => !onlyKinds || onlyKinds.includes(entry.kind) || onlyKinds.includes(entry.label));
+
+/** Lists with none, one, two and many entries; the later texts are the ones that need the most room. */
+const texts = de ? ["Paket abholen", "Unterlagen für die Steuer zusammensuchen und einscannen", "Zahnarzt anrufen", "Geburtstagsgeschenk für Alex besorgen", "Wäsche", "Fahrradreifen wechseln, bevor es am Wochenende losgeht", "Pflanzen gießen"]
+  : ["Pick up the parcel", "Find and scan the papers for the tax return", "Call the dentist", "Buy a birthday present for Alex", "Laundry", "Change the bicycle tyres before the weekend trip", "Water the plants"];
+const story = de ? "Am Samstag zuerst zum Markt, danach das Paket abholen und die Lampe zurückbringen. Abends kommen Alex und Sam zum Essen, bis dahin Tisch aufbauen und Getränke kalt stellen."
+  : "On Saturday first to the market, then pick up the parcel and return the lamp. Alex and Sam come for dinner in the evening; set up the table and chill the drinks before.";
+const someNotes = (count: number): WidgetConfig => ({ notes: Array.from({ length: count }, (_, i) => ({ id: `pf-note-${i}`, title: i % 3 === 1 ? texts[1] : `${de ? "Notiz" : "Note"} ${i + 1}`,
+  text: i % 3 === 0 ? `# ${texts[0]}\n${story}\n- ${texts[2]}\n- [x] ${texts[4]}\n- [ ] ${texts[3]}\n${story}` : i % 3 === 1 ? texts[4] : story })) });
+const someTasks = (count: number, done = 0): WidgetConfig => ({ lists: [{ id: "pf-list", title: de ? "Heute" : "Today",
+  items: Array.from({ length: count }, (_, i) => ({ id: `pf-task-${i}`, text: texts[i % texts.length], done: i < done })) }] });
+const answer = (method: string, result: unknown) => () => ({ answers: { [method]: result } });
+/** Headlines from one word to three lines, with the long words of the language; one has no summary. */
+const stories: [title: string, summary: string][] = de ? [
+  ["Geschwindigkeitsbegrenzung auf der Stadtautobahn: Warum der Streit wieder aufflammt", "Anwohner wollen mehr Ruhe, Pendler weniger Stau. Der Stadtrat entscheidet im Januar."],
+  ["Glatteis", "Auf Nebenstraßen bleibt es bis zum späten Vormittag gefährlich glatt."],
+  ["Neues Werkzeug macht das Dashboard für zu Hause einfacher", "Ein kurzer Blick darauf, wie kleine Bildschirme neben dem PC zu nützlichen Bedienfeldern werden."],
+  ["Wochenmarkt kehrt auf den alten Stadtplatz zurück", ""],
+  ["Fünf Tipps für einen leiseren und kühleren Spiele-PC", "Lüfterkurven, Staubfilter und Energiepläne, Schritt für Schritt erklärt."],
+  ["Radweg am Fluss öffnet nächsten Monat", "Die neue Strecke verbindet den Bahnhof mit dem Hafenviertel."],
+] : [
+  ["Central bank holds interest rates steady as inflation cools more slowly than forecast", "Economists now expect the first cut in early summer. Savers can wait, borrowers have to."],
+  ["Black ice", "Side roads stay slippery until late in the morning."],
+  ["New open-source tool makes home dashboards easier to share", "A short look at how small screens next to the PC turn into useful control panels."],
+  ["Weekend market returns to the old town square", ""],
+  ["Five tips for a quieter, cooler gaming PC", "Fan curves, dust filters and power plans, explained step by step."],
+  ["Cycle path along the river opens next month", "The new route connects the station with the harbour district."],
 ];
+/** `count` headlines, some with a picture; `failed`: one of the two feeds does not answer. */
+const headlines = (count: number, failed = false) => answer("feeds.read", { feeds: bundle.features.feeds.feeds.map((f, i) => (failed && i === 1 ? { ...f, ok: false, error: "Zeitüberschreitung: Der Feed antwortet nicht." } : f)),
+  items: Array.from({ length: count }, (_, i) => ({ ...bundle.features.feeds.items[i % 6], title: stories[i % 6][0], summary: stories[i % 6][1], id: `pf-news-${i}`, published: Date.now() - (i * 50 + 4) * 60_000 })) });
+const symbolNames = ["Ember Coin", "Spark Token", "Sample Corp", "Demo Core Global Equity Index Fund", "Tide"];
+const symbols = (count: number): WidgetConfig => ({ marketSymbols: Array.from({ length: count }, (_, i) => ({ id: `pf-s${i}`, kind: i % 4 < 2 ? "crypto" : "stock", symbol: `s${i}`, name: symbolNames[i % 5] })) });
+/** Prices from a fraction of a cent to six digits; `failed`: the provider does not answer and one symbol is unknown. */
+const prices = (count: number, failed = false) => answer("markets.quotes", { ...bundle.features.quotes, stale: failed ? Date.now() - 3_600_000 : null,
+  quotes: Array.from({ length: count }, (_, i) => ({ ...bundle.features.quotes.quotes[i % 4], symbol: `s${i}`, price: [98_765, 1.0842, 187.26, 0.000_012_34, 123_456][i % 5],
+    ...(failed && i === 1 ? { price: null, changePercent: null, chart: [], error: "Kein Kurs" } : {}) })) });
+const messages = (count: number) => answer("notifications.list", Array.from({ length: count }, (_, i) => ({ id: `pf-message-${i}`, source: ["Hardware", "Home Assistant", "Claude Code"][i % 3],
+  title: texts[(i * 3 + 1) % texts.length], message: i % 4 === 3 ? null : story, priority: i % 3 === 0 ? "high" : "normal", time: new Date(Date.now() - (i * 47 + 6) * 60_000).toISOString(), read: false })));
+const noPictures = (folder = false) => answer("photos.list", { found: false, exists: folder, unsupported: folder ? 37 : 0, missing: 0, items: [] });
+/** One upright picture with a camera's file name; the others of its list are gone. */
+const onePicture = answer("photos.list", { found: true, missing: 3, items: [{ url: bundle.covers["demo-tide"], name: "IMG_20260912_183022_Panorama", date: Date.UTC(2026, 8, 12, 12) }] });
+/** A folder with more pictures than the frame lists. */
+const fullFolder = answer("photos.list", { ...bundle.features.photos, truncated: true, items: Array.from({ length: 500 }, (_, i) => bundle.features.photos.items[i % bundle.features.photos.items.length]) });
+/** Appointments for the calendar: the first in 40 minutes, the later ones with the texts that need the most room. */
+const appointments = (count: number) => {
+  const titles = de
+    ? ["Teambesprechung", "Training", "Zahnarzt", "Paket abholen", "Elternabend in der Grundschule", "Abendessen mit Alex und Sam", "Auto in die Werkstatt bringen", "Projektplanung für das nächste Quartal"]
+    : ["Team call", "Workout", "Dentist", "Pick up the parcel", "Parents' evening at the school", "Dinner with Alex and Sam", "Take the car to the garage", "Planning for the next quarter"];
+  return Array.from({ length: count }, (_, i) => {
+    const start = Math.ceil((Date.now() + (40 + i * 460) * 60_000) / 900_000) * 900_000;
+    return { calendar: de ? "Familie" : "Family", title: titles[i % titles.length], start: new Date(start).toISOString(), end: new Date(start + 3_600_000).toISOString(),
+      allDay: false, ...(i % 3 === 1 ? { location: de ? "Musterstraße 12, Musterstadt" : "12 Sample Street, Sampletown" } : {}) };
+  });
+};
+/** Appointments as written: `from` in minutes from now, or `day` (a whole day, counted from today) for `days` days. */
+const dates = (failed: string[], ...list: { title: string; from?: number; minutes?: number; day?: number; days?: number; location?: string }[]) => answer("ha.events", { failed,
+  events: list.map(({ title, from = 0, minutes = 60, day, days = 1, location }) => {
+    const date = (add: number) => { const d = new Date(); d.setDate(d.getDate() + add); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+    const at = (add: number) => new Date(Math.round((Date.now() + add * 60_000) / 300_000) * 300_000).toISOString();
+    return { calendar: de ? "Familie" : "Family", title, allDay: day !== undefined, ...(location ? { location } : {}), ...(day === undefined ? { start: at(from), end: at(from + minutes) } : { start: date(day), end: date(day + days) }) };
+  }) });
+/** Minutes from now until a time of day `days` days ahead. */
+const until = (days: number, hour: number, minute = 0) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(hour, minute, 0, 0); return (d.getTime() - Date.now()) / 60_000; };
+const practice = de ? "Praxis am Stadtpark, Musterstraße 12, 12345 Musterstadt" : "Practice at the City Park, 12 Sample Street, Sampletown";
+const further = [{ title: de ? "Zahnarzt" : "Dentist", from: until(1, 10, 15), location: practice }, { title: de ? "Elternabend in der Grundschule" : "Parents' evening at the primary school", from: until(1, 19, 30), minutes: 90 },
+  { title: de ? "Auto in die Werkstatt bringen" : "Take the car to the garage", from: until(3, 8) }, { title: de ? "Abendessen mit Alex und Sam" : "Dinner with Alex and Sam", from: until(4, 18, 45), location: de ? "Musterstraße 12" : "12 Sample Street" }];
+/** A sleep timer that is on. */
+const asleep = (over: Record<string, unknown>) => () => ({ patch: { sleepTimer: { active: true, mode: "time", paused: false, endsAt: Date.now() + 1_500_000, left: 1500, total: 2700, fade: 60, fading: false, ...over } } });
+/** A kitchen timer; the answer's own clock stands still, so the time shown does too. */
+const kitchen = ({ left, ringing, ...timer }: Partial<KitchenTimer> & { left?: number }) => (ids: readonly string[]): EntryState => {
+  const now = Date.now();
+  const all = { duration: 1500, remaining: 1500, dndSet: false, ...timer, end: left ? now + left * 1000 : null, ringing: ringing ? now : null };
+  return { answers: { "timer.read": { now, timers: Object.fromEntries(ids.map((id) => [id, all])) } } };
+};
+const plainClock: WidgetConfig = de ? {} : { clockHours: "12" };
+/** Built widgets (the widget builder): every kind of block alone, then what people make of them. */
+const sensor = (id: string): DataSource => ({ kind: "sensor", id }), home = (entity: string): DataSource => ({ kind: "ha", entity });
+const built = (layout: CustomWidget["layout"], blocks: Omit<Block, "id">[], columns?: number): WidgetConfig =>
+  ({ custom: { layout, ...(columns ? { columns } : {}), blocks: blocks.map((block, i) => ({ id: `pf-block-${i}`, ...block })) } });
+const parts = {
+  cpu: { type: "ring", label: "CPU", source: sensor("windows/cpu/load"), unit: "%", min: 0, max: 100 },
+  heat: { type: "value", label: "GPU", source: sensor("/gpu-demo/0/temperature/0"), unit: "°C", color: "#ffb05c" },
+  ram: { type: "bar", label: de ? "Arbeitsspeicher" : "Memory", source: sensor("windows/ram/load"), unit: "%" },
+  load: { type: "graph", label: de ? "GPU-Last" : "GPU load", source: sensor("/gpu-demo/0/load/0"), unit: "%" },
+  clock: { type: "text", label: de ? "Uhrzeit" : "Time", source: { kind: "time", field: "time" } },
+  lamp: { type: "toggle", label: de ? "Stehlampe" : "Floor lamp", source: home("light.desk"), action: { kind: "ha", entity: "light.desk" } },
+  ceiling: { type: "toggle", label: de ? "Deckenlicht Wohnzimmer" : "Living room ceiling light", source: home("light.ceiling"), action: { kind: "ha", entity: "light.ceiling" } },
+  hall: { type: "toggle", label: de ? "Flur" : "Hall", source: home("light.hall"), action: { kind: "ha", entity: "light.hall" } },
+  fan: { type: "toggle", label: de ? "Ventilator" : "Fan", source: home("switch.fan"), action: { kind: "ha", entity: "switch.fan" } },
+  mute: { type: "button", label: de ? "Mikro stumm" : "Mute mic", action: { kind: "deck", action: "micMute" } },
+  cinema: { type: "button", label: de ? "Filmabend im Wohnzimmer" : "Film night in the living room", action: { kind: "ha", entity: "scene.evening" } },
+  volume: { type: "button", label: de ? "Musik" : "Music", source: { kind: "audio", field: "volume" }, unit: "%", action: { kind: "deck", action: "mediaToggle" } },
+  outside: { type: "value", label: de ? "Draußen" : "Outside", source: home("sensor.outside"), unit: "°C", decimals: 1 },
+  washer: { type: "value", label: de ? "Waschmaschine" : "Washing machine", source: home("sensor.washer") },
+  meter: { type: "value", label: de ? "Stromverbrauch seit Jahresbeginn" : "Power used since the start of the year", source: { kind: "formula", expr: "1234567.89", vars: {} }, unit: de ? "kWh/Monat" : "kWh/month", decimals: 2 },
+  picture: { type: "image", label: de ? "Bild" : "Picture", image: bundle.snapshot.media?.cover ?? undefined },
+} satisfies Record<string, Omit<Block, "id">>;
+/** Home Assistant with a sensor, a device it cannot reach ("light.hall") and one it does not know ("sensor.washer"). */
+const house = (haStatus = "Verbunden") => () => ({ patch: { haStatus, haControls: [...bundle.snapshot.haControls ?? [],
+  { id: "sensor.outside", domain: "sensor", state: "-7.4", name: "Outside" }, { id: "light.hall", domain: "light", state: "unavailable", name: "Hall" }] } });
+const builtEntries: Entry[] = Object.entries<Omit<Entry, "label" | "kind">>({
+  text: { config: built("row", [{ type: "text", label: de ? "Heute" : "Today", text: texts[6] }]) },
+  story: { config: built("row", [{ type: "text", text: story }]) },
+  value: { config: built("row", [parts.heat]) },
+  number: { config: built("row", [parts.meter]) },
+  ring: { config: built("row", [parts.cpu]) },
+  bar: { config: built("row", [parts.ram]) },
+  graph: { config: built("row", [parts.load]), beats: 30 },
+  image: { config: built("row", [parts.picture]) },
+  button: { config: built("row", [parts.mute]) },
+  action: { config: built("row", [{ ...parts.outside, action: parts.mute.action }]), state: house() },
+  actions: { config: built("grid", [{ ...parts.heat, action: parts.mute.action }, { ...parts.outside, action: parts.mute.action }, parts.mute], 2), state: house() },
+  buttons: { config: built("row", [parts.mute, parts.cinema, parts.volume, { ...parts.mute, label: de ? "Szene" : "Scene" }, { ...parts.mute, label: undefined }]) },
+  toggle: { config: built("row", [parts.lamp]) },
+  toggles: { config: built("column", [parts.lamp, parts.ceiling, parts.hall, parts.fan]), state: house() },
+  sample: { config: { custom: sampleCustom() } },
+  column: { config: built("column", [parts.clock, parts.ram, parts.outside, parts.lamp]), state: house() },
+  values: { config: built("grid", [{ ...parts.heat, size: "l" }, { ...parts.cpu, type: "value" }, parts.outside, parts.washer, parts.meter, { ...parts.ram, type: "value", size: "s" }], 3), state: house() },
+  many: { config: built("grid", [parts.cpu, parts.heat, parts.ram, parts.load, parts.clock, parts.picture, parts.lamp, parts.ceiling, parts.mute, parts.cinema, parts.outside, { type: "text", text: story }], 4), state: house(), beats: 30 },
+  offline: { config: built("grid", [parts.outside, parts.washer, parts.lamp, parts.hall], 2), state: house("Getrennt") },
+}).map(([name, entry]) => ({ label: `custom:${name}`, kind: "custom", ...entry }));
+/** Open windows: icons as the host sends them, long titles, the same program several times. */
+const program = (letter: string, color: string) => `data:image/svg+xml;base64,${Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="1" y="1" width="30" height="30" rx="8" fill="${color}"/><text x="16" y="23" font-family="Segoe UI" font-size="20" font-weight="700" fill="#fff" text-anchor="middle">${letter}</text></svg>`).toString("base64")}`;
+const programs: Record<string, string> = { browser: program("B", "#2f7de1"), editor: program("E", "#7a5cd6"), files: program("F", "#d99a2b"), mail: program("M", "#2a9d6f"), player: program("P", "#d6455d") };
+const openWindows = (count: number) => answer("windows.list", (de ? [
+  ["Projektplanung für das nächste Quartal – Editor", "editor"], ["Fahrplanauskunft Musterstadt – Browser", "browser"], ["Rechnungen", "files"],
+  ["Rezepte für die Woche – Browser", "browser"], ["Posteingang (12) – Mail", "mail"], ["Projektplanung für das nächste Jahr – Editor", "editor"], ["Slow Ember", "player"],
+  ["Downloads", "files"], ["Anleitung zum Einrichten der Lampen im Wohnzimmer und im Flur – Browser", "browser"], ["Einkaufsliste – Editor", "editor"],
+] : [
+  ["Project planning for the next quarter – Editor", "editor"], ["Timetable Sampletown – Browser", "browser"], ["Invoices", "files"],
+  ["Recipes for the week – Browser", "browser"], ["Inbox (12) – Mail", "mail"], ["Project planning for the next year – Editor", "editor"], ["Slow Ember", "player"],
+  ["Downloads", "files"], ["How to set up the lamps in the living room and in the hall – Browser", "browser"], ["Shopping list – Editor", "editor"],
+]).concat(Array.from({ length: 5 }, (_, i) => [`${texts[i]} – Browser`, "browser"])).slice(0, count)
+  .map(([title, process], i) => ({ id: `pf-window-${i}`, title, process, minimized: i % 5 === 2, icon: programs[process] })));
+/** The media player with other values (a patch replaces the whole player); null: nothing plays. */
+const player = (values: Partial<Media> | null, more: EntryState = {}) => (): EntryState => ({ answers: more.answers,
+  patch: { media: values ? { ...bundle.snapshot.media, positionAt: Date.now(), ...values } : { available: false }, ...more.patch } });
+const longNames: Partial<Media> = de
+  ? { title: "Nachtfahrt durch die Stadt, wenn alle Lichter ausgehen (Live im Demo-Studio)", artist: "Demo Ensemble mit dem Kammerorchester Musterstadt", album: "Afterglow Sessions – die vollständigen Aufnahmen" }
+  : { title: "Driving through the city when all the lights go out (live at the Demo Studio)", artist: "Demo Ensemble with the Sampletown Chamber Orchestra", album: "Afterglow Sessions – the complete recordings" };
+/** Spotify's player and its queue in one answer (the bench answers by a command's name). */
+const spotify = { connected: true, active: true, playing: true, track: bundle.spotify.current, current: bundle.spotify.current, liked: true, items: bundle.spotify.next };
+const musicApps = ["Demo-Player", "Sample Radio", "Podcast Box"].map((name, i) => ({ id: `pf-app-${i}`, name, icon: null, running: i === 0 }));
+/** The demo's weather with other numbers: `add` degrees, another condition; `minutes`: kept for that long after a failed refresh. */
+const sky = (code: number, add = 0, minutes = 0) => {
+  const { data } = bundle.weather, more = (list: readonly number[]) => list.map((n) => n + add);
+  return answer("weather.read", { ...bundle.weather, updatedAt: new Date(Date.now() - minutes * 60_000).toISOString(), ...(minutes ? { stale: "Open-Meteo ist nicht erreichbar." } : {}), data: { ...data,
+    current: { ...data.current, temperature_2m: data.current.temperature_2m + add, weather_code: code }, hourly: { ...data.hourly, temperature_2m: more(data.hourly.temperature_2m) },
+    daily: { ...data.daily, temperature_2m_max: more(data.daily.temperature_2m_max), temperature_2m_min: more(data.daily.temperature_2m_min) } } });
+};
+const place = { enabled: true, name: "Sampletown", latitude: 50, longitude: 10, unit: "celsius" } as const, farPlace = de ? "Bad Musterstadt an der langen Saale" : "Little Sampletown on the Long River";
+/** A device that may only look; `listener`: that may see the voice channel. */
+const viewer = () => ({ rights: rights.view }), listener = () => ({ rights: { ...rights.view, scopes: [...viewScopes, "discordVoice"] } });
+/** The PC's sound as Windows names it in this language: outputs, microphones and programs. */
+const outputNames = de ? ["Lautsprecher (Demo Audio)", "Kopfhörer (Demo Headset)", "Monitor (Demo Display)", "Digitalausgang (S/PDIF) (Demo Audio)", "Fernseher (Demo TV)", "Lautsprecher (USB-Audio)"]
+  : ["Speakers (Demo Audio)", "Headphones (Demo Headset)", "Monitor (Demo Display)", "Digital Output (S/PDIF) (Demo Audio)", "TV (Demo TV)", "Speakers (USB Audio)"];
+const longOutputs = de ? ["Digitalausgang mit Raumklang (Demo High Definition Audio)", "Kopfhörer im Wohnzimmer (Demo Headset Pro Wireless)", "Lautsprecher (Demo Audio)"]
+  : ["Digital Output with Virtual Surround (Demo High Definition Audio)", "Living Room Headphones (Demo Headset Pro Wireless)", "Speakers (Demo Audio)"];
+const soundApps = de ? ["Demo-Player", "Skyline Drift", "Browser", "Sprachchat", "Musik", "Videoschnitt Studio", "Podcast", "Radio", "Aufnahme", "Spiele-Launcher", "Videokonferenz", "Wecker"]
+  : ["Demo Player", "Skyline Drift", "Browser", "Voice Chat", "Music", "Video Editing Studio", "Podcast", "Radio", "Recorder", "Game Launcher", "Video Conference", "Alarm Clock"];
+const longSoundApps = de ? ["Demo-Aufnahmestudio Professional", "The Long Road Beyond the Northern Mountains", "Bildschirmübertragung"]
+  : ["Demo Recording Studio Professional", "The Long Road Beyond the Northern Mountains", "Videoconferencing"];
+const sound = ({ outputs = outputNames.slice(0, 2), apps = soundApps.slice(0, 4), volume = .62, mute = false }: { outputs?: string[]; apps?: string[]; volume?: number; mute?: boolean } = {}) => () => ({ patch: { audio: {
+  devices: [...outputs.map((name, i) => ({ id: `pf-out-${i}`, name, flow: "Render", volume, mute, active: i === 0 })),
+    { id: "pf-mic", name: de ? "Mikrofon (Demo Headset)" : "Microphone (Demo Headset)", flow: "Capture", volume: .8, mute, active: true }],
+  sessions: apps.map((name, i) => ({ id: `pf-app-${i}`, deviceId: "pf-out-0", name, pid: 100 + i, volume: [.8, .65, .4, 1, .05, .3][i % 6], mute: mute && i % 2 === 0, playing: true })) } } });
+/** The PC's microphone muted, or none at all (null). */
+const microphone = (mute: boolean | null) => () => ({ patch: { audio: { ...bundle.snapshot.audio,
+  devices: bundle.snapshot.audio!.devices.flatMap((d) => (d.flow !== "Capture" ? [d] : mute === null ? [] : [{ ...d, mute }])) } } });
+/** The OLED cover: on, no second monitor, a monitor still to be chosen on the PC. */
+const cover = (monitors: number, oledActive = false, oledTarget: string | null = null) => answer("display.list", { oledActive, oledTarget,
+  monitors: Array.from({ length: monitors }, (_, i) => ({ id: `demo-${i + 1}`, label: `Display ${i + 1}`, primary: i === 0, panel: i === 1 })) });
+/** A Discord call: the PC's own user, then others (the third muted, the sixth deaf, the seventh muted on this PC only). */
+const people = ["Demo", "Alex", "Robin", "Sam", "Kim", "Noa", "Jules", "Mika", "Aurelia von Sternberg", "Toni", "Bea", "Charlie"];
+const call = (count: number, { name = "Game night", mute = false, deaf = false, talking = [1] }: { name?: string; mute?: boolean; deaf?: boolean; talking?: number[] } = {}) => () => {
+  const discord = bundle.snapshot.discord!;
+  return { patch: { discordSpeaking: talking.map((i) => String(1001 + i)), discord: { ...discord, audio: { ...discord.audio, mute, deaf },
+    voice: { ...discord.voice!, name, voice_states: people.slice(0, count).map((nick, i) => ({ nick, user: { id: String(1001 + i), username: nick.toLowerCase(), global_name: nick }, mute: i === 6,
+      voice_state: { self_mute: i ? i === 2 : mute || deaf, self_deaf: i ? i === 5 : deaf } })) } } } };
+};
+/** Games: names of one to nine words; the demo's covers, a picture that is wider than high, a program's icon and none at all. */
+const gameNames = ["Skyline Drift", "Tidebound", "The Long Road Beyond the Northern Mountains", "Emberfall", "Orchard Keepers 2", "Hollow Signal", "Rally of the Seven Valleys", "Nox", "Starlit Harbour: Definitive Edition", "Kite Runner's League",
+  "Lanternwood", "Mechanized Farming Simulator", "Paper Kingdoms", "Deep Current", "Ridge", "Weltraumbahnhof", "Fjordland Stories", "Midnight Courier", "Glasshouse", "Old Town Mysteries"];
+const programIcon = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAMUlEQVR4nGP8z8Dwn4ECwESJ5lEDRg0YNWAwGcBCiuL/DAz/GRgYGBhJ0cxIqQsAZ3QFH5SSg1kAAAAASUVORK5CYII=";
+/** A cover with its game's name on it, as real ones have it. */
+const titled = (cover: string, title: string) => {
+  const words = title.split(" "), size = Math.min(110, 900 / Math.max(...words.map((word) => word.length)));
+  return `data:image/svg+xml;base64,${Buffer.from(Buffer.from(cover.split(",")[1], "base64").toString().replace("</svg>",
+    `<g font-family="Segoe UI" font-weight="800" font-size="${size}" fill="#fff" text-anchor="middle">${words.map((word, i) => `<text x="300" y="${540 + i * size}">${word}</text>`).join("")}</g></svg>`)).toString("base64")}`;
+};
+const demoCovers = Object.values(bundle.covers), demoHeroes = Object.values(bundle.heroes);
+bundle.library.forEach(({ id, title }) => { bundle.covers[id] = titled(bundle.covers[id], title); });
+gameNames.forEach((name, i) => { if (i % 5 !== 3) bundle.covers[`pf-game-${i}`] = i % 7 === 5 ? programIcon : i % 6 === 4 ? demoHeroes[i % demoHeroes.length] : titled(demoCovers[i % demoCovers.length], name); });
+const library = (...names: string[]) => answer("games.library", names.map((title, i) => ({ id: `pf-game-${gameNames.indexOf(title)}`, title, source: ["Steam", "Epic Games", "GOG"][i % 3],
+  lastPlayed: i < 12 ? Math.floor(Date.now() / 1000) - i * i * 43_200 : null })));
+const playing = (game: object = {}, fps: object = {}) => () => ({ patch: { game: { ...bundle.gamingSnapshot.game, ...game }, fps: { ...bundle.gamingSnapshot.fps, ...fps } } });
+const friendNames = ["Nova", "Maximiliane von Hohenstein-Rabenau", "Pixel Fox", "Juniper", "Bo", "Aurelia Sternberg", "Cassidy", "Dorian", "Elke", "Finch", "Gwen", "Hollis", "Ines", "Jasper", "Kestrel", "Lumi", "Marlow", "Nils", "Ottilie", "Piet",
+  "Quinn", "Rosalie", "Sven", "Tilda", "Ulf"];
+/** `count` friends from `from` on: every sixth plays, the others are online, busy or away. */
+const friendList = (count: number, from = 0, more: object = {}) => answer("steam.friends", { ...bundle.features.friends, friends: friendNames.slice(from, from + count).map((name, i) => ({ ...bundle.features.friends.friends[i % 4],
+  id: `7656119000000${1000 + i}`, name, game: (i + from) % 6 === 1 ? gameNames[2 + i] : null, state: ["online", "online", "away", "busy"][i % 4] })), ...more });
+/** Repositories with small and large numbers; every second build failed, every third repository has none. */
+const repositories = (names: readonly string[], change: (repo: any, index: number) => object = () => ({}), rate: object = {}) => {
+  const { github } = bundle.features, facts = [[1284, 15_890, 14, 3], [58, 912, 2, 0], [20_431, 1_284_390, 212, 18], [7, 0, 0, 0]];
+  return { config: { githubRepos: names.map((name) => `demo-org/${name}`) }, state: answer("github.repos", { ...github, rate: { ...github.rate, ...rate }, repos: names.map((name, i) => {
+    const [stars, downloadsTotal, openIssues, openPulls] = facts[i % 4];
+    const repo = { ...github.repos[0], repo: `demo-org/${name}`, name, stars, downloadsTotal, openIssues, openPulls, actions: i % 3 === 2 ? null : { ...github.repos[0].actions, conclusion: i % 2 ? "failure" : "success" } };
+    return { ...repo, ...change(repo, i) };
+  }) }) };
+};
+/** Shortcuts with their real names: short ones, compound words, a game's name of nine words, and one without a space. */
+const starts = de
+  ? ["Browser", "Projekte", "Musik", "Spiele", "Notepad", "Rechner", "Einstellungen", "Bildbearbeitung", "Mail", "Der lange Weg jenseits der nördlichen Berge: Winterausgabe", "Videoschnitt", "Systemsteuerung", "Quartalsabrechnung_final.xlsx", "Musikproduktion"]
+  : ["Browser", "Projects", "Music", "Games", "Notepad", "Calculator", "Settings", "Photo editor", "Mail", "The Long Road Beyond the Northern Mountains: Winter Edition", "Video editor", "Control Panel", "Quarterly_report_final.xlsx", "Task Manager"];
+const someStarts = (count: number) => () => ({ shortcuts: starts.slice(0, count).map((label, i) => ({ id: `pf-start-${i}`, label, type: "app" as const, target: `C:\\Demo\\${i}.exe` })) });
+/** Devices at home: with a value to drag, on, off and out of reach, and names of one to five words. */
+const household = [["light.desk", "on", de ? "Stehlampe" : "Floor lamp", { brightness: 166, supported_color_modes: ["brightness"] }], ["light.ceiling", "off", de ? "Deckenlampe" : "Ceiling light"], ["switch.fan", "on", de ? "Ventilator" : "Fan"],
+  ["scene.evening", "2026-12-08T18:00:00Z", de ? "Abend" : "Evening"], ["cover.living", "open", de ? "Rollladen Wohnzimmer" : "Living room shutter", { current_position: 60, supported_features: 15 }], ["climate.bath", "heat", de ? "Heizung Bad" : "Bathroom heating", { current_temperature: 21, temperature: 22 }],
+  ["media_player.kitchen", "playing", de ? "Lautsprecher in der Küche" : "Speaker in the kitchen", { volume_level: .4, supported_features: 4 }], ["light.hall", "unavailable", de ? "Flur" : "Hall"], ["script.night", "off", de ? "Gute Nacht" : "Good night"],
+  ["switch.pump", "off", de ? "Umwälzpumpe" : "Circulation pump"], ["light.stairs", "on", de ? "Treppenhausbeleuchtung" : "Staircase lights", { brightness: 26, supported_color_modes: ["brightness"] }], ["input_boolean.guests", "on", de ? "Gäste" : "Guests"]] as const;
+const homeStates = household.map(([id, state, name, attributes]) => ({ id, domain: id.split(".")[0], state, name, attributes }));
+// The demo's home is English: its names in a German run.
+for (const c of bundle.snapshot.haControls ?? []) c.name = homeStates.find(({ id }) => id === c.id)?.name ?? c.name;
+const switches = (count: number, haStatus = "Verbunden") => ({ config: { haEntities: household.slice(0, count).map(([id]) => id) }, state: () => ({ patch: { haStatus, haControls: homeStates } }) });
+/** Drives, batteries and power plans as a device gets them: without the names a person gave them, the plans by a handle and
+ * in the language of Windows. */
+const drives = (count: number, more: object = {}, temperatureIssue?: string) => () => ({ patch: { storage: { at: Date.now(), error: null, ...more, drives: Array.from({ length: count }, (_, i) => ({
+  letter: `${"CDEFGHIJ"[i]}:`, label: "", format: "NTFS", model: ["Demo NVMe SSD Pro 1TB", "Demo SSD 2TB", "Demo Hard Disk 4TB", "Demo SSD Evo 500GB", "Demo USB Stick", null][i % 6],
+  media: ["nvme", "ssd", "hdd", "ssd", "usb", "network"][i % 6], total: [1.000_2e12, 2.000_4e12, 4.000_8e12, 5.001e11, 6.21e10, 8.001_6e12][i % 6], free: [3.18e11, 1.64e11, 2.61e12, 7.1e10, 4.4e9, 1.02e12][i % 6],
+  health: "healthy", temperatureIssue, temperature: i % 6 < 4 && !temperatureIssue ? 33 + i * 3 : null, life: i % 6 < 2 ? 97 - i * 6 : null, read: i ? 0 : 14_200_000, write: i ? 120_000 : 2_900_000, ready: true })) } } });
+const batteries = (types: readonly string[], more: object = {}) => () => ({ patch: { batteries: { at: Date.now(), error: null, unsupported: [], ...more, devices: types.map((type, i) => ({
+  id: `pf-battery-${i}`, name: "", type, connection: ["receiver", "bluetooth", "bluetooth", "wireless"][i % 4], level: [78, 54, 17, 92, 100, 35, null, 66][i % 8], charging: i === 3, connected: i !== 5, source: "Bluetooth", approximate: i === 7 })) } } });
+const plans = (names: readonly string[], active = 0) => () => ({ patch: { powerPlan: { active: `pf-plan-${active}`, error: null, plans: names.map((name, i) => ({ id: `pf-plan-${i}`, name, builtIn: i < 4 })) } } });
+const planNames = de ? ["Ausbalanciert", "Energiesparmodus", "Höchstleistung", "Ultimative Leistung", "Leise am Abend", "Spielen", "Videoschnitt und Rendern"]
+  : ["Balanced", "Power saver", "High performance", "Ultimate Performance", "Quiet evenings", "Gaming", "Video editing and rendering"];
+/** The usage limits of both agents, changed: used percent and minutes until the reset (5 hours, week), or none. */
+const usage = (codex: Record<string, unknown>, claude: Record<string, unknown> = {}) => () => ({ patch: { codex: { ...bundle.snapshot.codex, ...codex }, claude: { ...bundle.snapshot.claude, ...claude } } });
+const used = (short: number, week: number) => { const now = Math.floor(Date.now() / 1000); return { limits: { rateLimits: {
+  primary: { usedPercent: short, windowDurationMins: 300, resetsAt: now + 8040 }, secondary: { usedPercent: week, windowDurationMins: 10080, resetsAt: now + 260_000 } } } }; };
+/** Outside a call, with as many favourites as asked for. */
+const noCall = (favorites: number, more: object = {}) => () => ({ ...more, patch: { discord: { ...bundle.snapshot.discord, voice: undefined } }, settings: { discordFavorites:
+  (de ? ["Spieleabend", "Lounge", "Besprechungsraum", "Musik", "Schach", "Filmabend", "Technik", "Ruhezone", "Lernen"] : ["Game night", "Lounge", "Brainstorming", "Music", "Chess", "Film night", "Workshop", "Quiet zone", "Homework"])
+    .slice(0, favorites).map((name, i) => ({ id: String(2001 + i), name, guildId: "3001", guildName: i % 3 ? "Demo-Server" : "Board Games" })) } });
+const wholeClock: WidgetConfig = { showSeconds: true, clockHours: "12", clockWeek: true, timeZone: "Asia/Tokyo" };
+/** Other live readings than the demo's, and the network line's with some of its values changed. */
+const readings = (patch: () => Record<string, unknown>) => (): EntryState => ({ patch: patch() });
+const line = (net: Record<string, unknown>) => readings(() => ({ network: { ...bundle.snapshot.network, ...net } }));
+/** What only the sweep looks at (-Kinds news: the news with all of these, -Kinds news:one: this one alone): every clock
+ * design, plain (in English with AM/PM, also the digital one) and with everything it can show; lists with none, one, two and many entries; timers while they run or ring;
+ * the media player with long names, with hardly any, with Spotify's extras and with nothing playing. */
+const sweepEntries: Entry[] = [...entries, ...([
+  { label: "sensors:bars", kind: "sensors", config: { display: "bars" } }, { label: "sensors:numbers", kind: "sensors", config: { display: "numbers", showRange: true } },
+  { label: "sensors:chosen", kind: "sensors", config: { display: "bars", sensorIds: bundle.snapshot.sensors.slice(0, 5).map((s) => s.id) } },
+  { label: "sensors:chosen8", kind: "sensors", config: { display: "graph", sensorIds: ["windows/cpu/load", "/intelcpu/0/temperature/16", "/gpu-demo/0/load/0", "/gpu-demo/0/temperature/0",
+    "/gpu-demo/0/temperature/2", "windows/ram/load", "/gpu-demo/0/fan/1", "/nvme/0/temperature/0"] } },
+  { label: "sensors:old", kind: "sensors", config: { display: "graph" }, state: readings(() => ({ sensorsStale: true, sensorsAt: Date.now() - 60_000 })) },
+  { label: "sensors:failed", kind: "sensors", config: { display: "graph" }, state: readings(() => ({ sensorError: "Die Sensoren antworten nicht." })) },
+  { label: "sensors:nogpu", kind: "sensors", config: { display: "bars" }, state: readings(() => ({ sensors: bundle.snapshot.sensors.filter((s) => !s.id.startsWith("/gpu")) })) },
+  { label: "network:fast", kind: "network", config: {}, state: line({ downBytes: 140_000_000, upBytes: 42_000_000, pingInternet: 142, lossPercent: 12 }) },
+  { label: "network:silent", kind: "network", config: {}, state: line({ wireless: true, downBytes: 0, upBytes: 400, pingInternet: null, lossPercent: 100 }) },
+  { label: "network:offline", kind: "network", config: {}, state: line({ connected: false }) },
+  ...clockDesigns.filter(({ id }) => !de || id !== "digital").map(({ id }): Entry => ({ label: `clock:${id}`, kind: "clock",
+    config: withDesign({ ...plainClock, ...(id === "world" ? { clockZones: [{ zone: "Asia/Tokyo" }, { zone: "America/New_York" }] } : {}) }, id) })),
+  ...clockDials.map((dial): Entry => ({ label: `clock:${dial}`, kind: "clock", config: withFace(withDesign(plainClock, "analog"), dial) })),
+  ...clockDesigns.map(({ id }): Entry => ({ label: `clock:${id}-whole`, kind: "clock",
+    config: withDesign({ ...wholeClock, ...(id === "world" ? { clockZones: [{ zone: "Europe/London" }, { zone: "America/New_York" }, { zone: "Australia/Sydney" }] } : {}) }, id) })),
+  { label: "media:long", kind: "media", config: {}, state: player({ ...longNames, playing: false }) },
+  // A player that names only a file: no artist, album, cover or length, nothing but play/pause.
+  { label: "media:bare", kind: "media", config: {}, state: player({ title: de ? "Aufnahme_2026-12-22_Probe.flac" : "Recording_2026-12-22_take.flac", artist: "", album: "", cover: undefined, duration: 0,
+    controls: { play: true, next: false, previous: false, seek: false, shuffle: false, repeat: false } }) },
+  { label: "media:spotify", kind: "media", config: { visualizer: "bars" }, state: player({ source: "Spotify", appName: "Spotify", shuffle: true }, { answers: { "spotify.read": spotify } }) },
+  { label: "media:none", kind: "media", config: {}, state: player(null, { answers: { "media.apps": musicApps } }) },
+  { label: "media:quiet", kind: "media", config: {}, state: player(null, { answers: { "media.apps": [] }, patch: { mediaLast: null } }) },
+  { label: "media:error", kind: "media", config: {}, state: player(null, { answers: { "media.apps": [] }, patch: { mediaLast: null, mediaError: "Die Windows-Mediensteuerung antwortet gerade nicht." } }) },
+  { label: "media:weather", kind: "media", config: { idleWeather: true }, state: player(null) },
+  { label: "calendar:none", kind: "calendar", config: {}, state: () => ({ answers: { "ha.events": [] } }) },
+  { label: "calendar:one", kind: "calendar", config: {}, state: () => ({ answers: { "ha.events": appointments(1) } }) },
+  { label: "calendar:many", kind: "calendar", config: {}, state: () => ({ answers: { "ha.events": appointments(14) } }) },
+  { label: "calendar:now", kind: "calendar", config: {}, state: dates([], { title: de ? "Teambesprechung" : "Team call", from: -25, minutes: 60, location: de ? "Besprechungsraum 2" : "Meeting room 2" }, ...further) },
+  { label: "calendar:tomorrow", kind: "calendar", config: {}, state: dates([], ...further) },
+  { label: "calendar:day", kind: "calendar", config: {}, state: dates([], { title: de ? "Geburtstag von Alex" : "Alex's birthday", day: 0 }, { title: de ? "Weihnachtsferien" : "Christmas holidays", day: 1, days: 12 }, ...further) },
+  { label: "calendar:long", kind: "calendar", config: {}, state: dates([], { title: de ? "Kennenlerngespräch mit der Vermieterin wegen der Wohnungsübergabe" : "First meeting with the landlady about handing over the apartment", from: 95, location: practice }) },
+  { label: "calendar:failed", kind: "calendar", config: {}, state: dates([de ? "Arbeit" : "Work"], { title: "Training", from: 210 }, ...further) },
+  { label: "timer:running", kind: "timer", config: {}, state: kitchen({ left: 754 }) },
+  { label: "timer:paused", kind: "timer", config: {}, state: kitchen({ remaining: 754 }) },
+  { label: "timer:named", kind: "timer", config: { title: de ? "Nudeln mit Soße" : "Pasta and sauce" }, state: kitchen({ duration: 660, left: 424 }) },
+  { label: "timer:long", kind: "timer", config: {}, state: kitchen({ duration: 9000, left: 7265, dndSet: true }) },
+  { label: "timer:ringing", kind: "timer", config: {}, state: kitchen({ remaining: 0, ringing: 1 }) },
+  { label: "timer:sleep-running", kind: "timer", config: { timerMode: "sleep" }, state: asleep({}) },
+  { label: "timer:sleep-paused", kind: "timer", config: { timerMode: "sleep" }, state: asleep({ paused: true, endsAt: null }) },
+  { label: "timer:sleep-track", kind: "timer", config: { timerMode: "sleep" }, state: asleep({ mode: "track", left: 131, total: 214 }) },
+  { label: "shortcuts:none", kind: "shortcuts", config: {}, state: someStarts(0) }, ...[1, 2, 5, 8, 14].map((n): Entry => ({ label: `shortcuts:${n}`, kind: "shortcuts", config: {}, state: someStarts(n) })),
+  { label: "controls:2", kind: "controls", config: { controlTiles: ["volume", "mic"] } }, { label: "controls:actions", kind: "controls", config: { controlTiles: ["mic", "lock", "sleep", "shutdown", "restart"] } },
+  { label: "controls:8", kind: "controls", config: { controlTiles: ["volume", "oled", "mic", "dnd", "lock", "sleep", "powerplan", "brightness"] } }, { label: "controls:view", kind: "controls", config: {}, state: viewer },
+  { label: "controls:on", kind: "controls", config: {}, state: () => ({ ...cover(2, true, "demo-1")(), ...microphone(true)(), settings: { dnd: true } }) },
+  { label: "power:lock", kind: "power", config: { powerAction: "lock" } }, { label: "power:shutdown", kind: "power", config: { powerAction: "shutdown" } },
+  { label: "homecontrols:none", kind: "homecontrols", ...switches(0) }, { label: "homecontrols:offline", kind: "homecontrols", ...switches(3, "Getrennt") },
+  ...[1, 2, 7, 12].map((n): Entry => ({ label: `homecontrols:${n}`, kind: "homecontrols", ...switches(n) })),
+  { label: "micmute:muted", kind: "micmute", config: {}, state: microphone(true) }, { label: "micmute:none", kind: "micmute", config: {}, state: microphone(null) },
+  { label: "micmute:view", kind: "micmute", config: {}, state: viewer }, { label: "dnd:on", kind: "dnd", config: {}, state: () => ({ settings: { dnd: true } }) },
+  { label: "oled:on", kind: "oled", config: {}, state: cover(2, true, "demo-1") }, { label: "oled:missing", kind: "oled", config: {}, state: cover(1) },
+  { label: "oled:choose", kind: "oled", config: {}, state: cover(3) },
+  { label: "volume:muted", kind: "volume", config: {}, state: sound({ mute: true }) }, { label: "volume:full", kind: "volume", config: {}, state: sound({ outputs: longOutputs, volume: 1 }) },
+  { label: "volume:none", kind: "volume", config: {}, state: sound({ outputs: [], apps: [] }) }, { label: "volume:view", kind: "volume", config: {}, state: viewer },
+  { label: "mixer:quiet", kind: "mixer", config: {}, state: sound({ apps: [] }) }, ...[1, 2, 6, 12].map((n): Entry => ({ label: `mixer:${n}`, kind: "mixer", config: {}, state: sound({ apps: soundApps.slice(0, n) }) })),
+  { label: "mixer:muted", kind: "mixer", config: {}, state: sound({ mute: true }) }, { label: "mixer:long", kind: "mixer", config: {}, state: sound({ outputs: longOutputs, apps: longSoundApps }) },
+  { label: "mixer:none", kind: "mixer", config: {}, state: sound({ outputs: [], apps: [] }) },
+  ...[1, 3, 6].map((n): Entry => ({ label: `audiodevices:${n}`, kind: "audiodevices", config: {}, state: sound({ outputs: outputNames.slice(0, n) }) })),
+  { label: "audiodevices:long", kind: "audiodevices", config: {}, state: sound({ outputs: longOutputs }) }, { label: "audiodevices:none", kind: "audiodevices", config: {}, state: sound({ outputs: [], apps: [] }) },
+  { label: "discord:off", kind: "discord", config: {}, state: () => ({ patch: { discord: { ready: false } } }) },
+  { label: "discord:idle", kind: "discord", config: {}, state: noCall(4) }, { label: "discord:favorites", kind: "discord", config: {}, state: noCall(9) },
+  { label: "discord:empty", kind: "discord", config: {}, state: noCall(0) }, { label: "discord:view-idle", kind: "discord", config: {}, state: noCall(0, listener()) },
+  { label: "discord:alone", kind: "discord", config: {}, state: call(1, { talking: [] }) }, { label: "discord:many", kind: "discord", config: {}, state: call(12, { talking: [1, 4] }) },
+  { label: "discord:muted", kind: "discord", config: {}, state: call(4, { mute: true }) }, { label: "discord:deaf", kind: "discord", config: {}, state: call(3, { deaf: true, talking: [] }) },
+  { label: "discord:long", kind: "discord", config: {}, state: call(5, { name: de ? "Feierabendrunde und Spieleabend am Wochenende" : "After-work drinks and the weekend game night" }) },
+  { label: "discord:view", kind: "discord", config: {}, state: listener },
+  { label: "notes:none", kind: "notes", config: {} }, { label: "notes:one", kind: "notes", config: someNotes(1) }, { label: "notes:many", kind: "notes", config: someNotes(9) },
+  { label: "checklist:none", kind: "checklist", config: {} }, { label: "checklist:empty", kind: "checklist", config: someTasks(0) }, { label: "checklist:one", kind: "checklist", config: someTasks(1) },
+  { label: "checklist:done", kind: "checklist", config: { ...someTasks(2, 2), showDone: false } }, { label: "checklist:many", kind: "checklist", config: someTasks(19, 5) },
+  { label: "news:none", kind: "news", config: demoConfig.news!, state: headlines(0) }, { label: "news:one", kind: "news", config: demoConfig.news!, state: headlines(1) },
+  { label: "news:two", kind: "news", config: demoConfig.news!, state: headlines(2) }, { label: "news:many", kind: "news", config: demoConfig.news!, state: headlines(40, true) },
+  { label: "markets:none", kind: "markets", config: {} }, { label: "markets:one", kind: "markets", config: symbols(1), state: prices(1) },
+  { label: "markets:two", kind: "markets", config: symbols(2), state: prices(2, true) }, { label: "markets:many", kind: "markets", config: symbols(14), state: prices(14) },
+  { label: "notifications:none", kind: "notifications", config: {}, state: messages(0) }, { label: "notifications:one", kind: "notifications", config: {}, state: messages(1) },
+  { label: "notifications:two", kind: "notifications", config: {}, state: messages(2) }, { label: "notifications:many", kind: "notifications", config: {}, state: messages(20) },
+  { label: "photos:none", kind: "photos", config: {} }, { label: "photos:missing", kind: "photos", config: demoConfig.photos!, state: noPictures() },
+  { label: "photos:empty", kind: "photos", config: demoConfig.photos!, state: noPictures(true) },
+  { label: "photos:unreadable", kind: "photos", config: demoConfig.photos!, state: answer("photos.list", { found: true, missing: 0, items: [{ url: "data:image/png;base64,AA==", name: "Demo", date: 0 }] }) },
+  { label: "photos:info", kind: "photos", config: { ...demoConfig.photos, photoInfo: true }, state: fullFolder },
+  { label: "photos:contain", kind: "photos", config: { ...demoConfig.photos, photoFit: "contain" } },
+  ...builtEntries,
+  { label: "windows:none", kind: "windows", config: {}, state: openWindows(0) }, { label: "windows:one", kind: "windows", config: {}, state: openWindows(1) },
+  { label: "windows:three", kind: "windows", config: {}, state: openWindows(3) }, { label: "windows:many", kind: "windows", config: {}, state: openWindows(15) },
+  { label: "photos:one", kind: "photos", config: { ...demoConfig.photos, photoInfo: true, title: de ? "Sommer am See" : "Summer at the lake" }, state: onePicture },
+  { label: "game:none", kind: "game", config: {}, state: library() }, { label: "game:one", kind: "game", config: {}, state: library(gameNames[2]) },
+  { label: "game:three", kind: "game", config: {}, state: library(gameNames[0], gameNames[3], gameNames[4]) }, { label: "game:twenty", kind: "game", config: {}, state: library(...gameNames) },
+  { label: "game:playing", kind: "game", config: {}, state: playing() }, { label: "game:playing-long", kind: "game", config: {}, state: playing({ title: gameNames[8] }, { value: 1204, low1: 1003, low01: 866, frameTime: .8 }) },
+  { label: "game:playing-plain", kind: "game", config: {}, state: playing({ title: gameNames[2], artwork: null }, { value: null, status: "FPS-Messung nicht verfügbar." }) },
+  { label: "friends:none", kind: "friends", config: {}, state: friendList(0) }, { label: "friends:one", kind: "friends", config: {}, state: friendList(1, 1) },
+  { label: "friends:four", kind: "friends", config: {}, state: friendList(4) }, { label: "friends:many", kind: "friends", config: {}, state: friendList(25, 0, { partial: true }) },
+  // Games whose names break into several lines beside a picture: the friend's own name stays whatever its size.
+  { label: "friends:games", kind: "friends", config: {}, state: friendList(4, 13, { friends: ["Lantern Woods", gameNames[8], gameNames[2], gameNames[11]].map((game, i) => ({ ...bundle.features.friends.friends[0], id: `7656119000000${2000 + i}`, name: friendNames[14 - i], game })) }) },
+  { label: "friends:setup", kind: "friends", config: {}, state: friendList(0, 0, { ready: false, error: "Steam-Web-API-Schlüssel fehlt." }) },
+  { label: "github:none", kind: "github", config: { githubRepos: [] } }, { label: "github:three", kind: "github", ...repositories(["ember-tools", "spark-panel-for-small-screens", "lantern"]) },
+  { label: "github:many", kind: "github", ...repositories(["ember-tools", "spark-panel-for-small-screens", "lantern", "tide", "orchard-cli", "rally", "deep-current"]) },
+  { label: "github:long", kind: "github", ...repositories(["spark-panel-for-small-screens-and-large-walls"], (repo) => ({ stars: 128_439, stale: true, actions: { ...repo.actions, status: "in_progress", conclusion: null } }), { remaining: 0 }) },
+  { label: "github:error", kind: "github", ...repositories(["ember-tools"], ({ repo }) => ({ repo, ok: false, error: "Repository nicht gefunden." })) },
+  // (An open approval asks the device itself, never this preview: e2e/webkit-phone.spec.ts, "agents' card at every size".)
+  { label: "agents:view", kind: "agents", config: { agent: "codex" }, state: () => ({ ...usage({ sessionCount: 1, activeCount: 1, waitingCount: 1 })(), ...viewer() }) },
+  { label: "agents:busy", kind: "agents", config: { agent: "claude" }, state: () => ({ ...usage({}, { status: "Lokale Hooks eingerichtet", sessionCount: 14, activeCount: 3, waitingCount: 2, ...used(92, 74) })(), ...viewer() }) },
+  { label: "agents:stale", kind: "agents", config: { agent: "codex" }, state: usage({ sessionCount: 2, activeCount: 0, waitingCount: 0, ...used(48, 22), limitsAt: new Date(Date.now() - 10_800_000).toISOString() }) },
+  { label: "agents:off", kind: "agents", config: { agent: "codex" }, state: usage({ status: "Nicht verbunden", sessions: [], limits: null, limitsAt: null }) },
+  { label: "weather:none", kind: "weather", config: {}, state: () => ({ settings: { weather: { ...place, enabled: false } } }) }, { label: "weather:offline", kind: "weather", config: {}, state: answer("weather.read", null) },
+  { label: "weather:kept", kind: "weather", config: {}, state: sky(3, 0, 50) }, { label: "weather:frost", kind: "weather", config: {}, state: () => ({ ...sky(66, -21)(), settings: { weather: { ...place, name: farPlace } } }) },
+  { label: "weather:hot", kind: "weather", config: {}, state: () => ({ ...sky(95, 95)(), settings: { clock24: false, weather: { ...place, name: farPlace, unit: "fahrenheit" } } }) },
+  { label: "media:weather-paused", kind: "media", config: { idleWeather: true }, state: () => ({ patch: { media: { ...bundle.snapshot.media, playing: false } } }) },
+  { label: "storage:one", kind: "storage", config: {}, state: drives(1) }, { label: "storage:two", kind: "storage", config: {}, state: drives(2) },
+  { label: "storage:three", kind: "storage", config: {}, state: drives(3) }, { label: "storage:cold", kind: "storage", config: {}, state: drives(2, {}, "asleep") }, { label: "storage:six", kind: "storage", config: {}, state: drives(6, { error: "Windows liefert keine Laufwerksdetails; Belegung bleibt verfügbar." }) },
+  { label: "storage:none", kind: "storage", config: {}, state: drives(0, { error: "Windows liefert keine Laufwerksdetails; Belegung bleibt verfügbar." }) },
+  { label: "batteries:none", kind: "batteries", config: {}, state: batteries([], { unsupported: [{ name: "", reason: "Herstellereigenes Protokoll, Akkustand nicht lesbar." }] }) },
+  { label: "batteries:one", kind: "batteries", config: {}, state: batteries(["mouse"]) }, { label: "batteries:two", kind: "batteries", config: {}, state: batteries(["mouse", "keyboard"]) },
+  { label: "batteries:three", kind: "batteries", config: {}, state: batteries(["mouse", "keyboard", "headset"], { failedProviders: ["Logitech HID++"] }) },
+  { label: "batteries:five", kind: "batteries", config: {}, state: batteries(["mouse", "keyboard", "headset", "controller", "pc"]) },
+  { label: "batteries:many", kind: "batteries", config: {}, state: batteries(["mouse", "keyboard", "headset", "controller", "pc", "speaker", "other", "phone"], { failedProviders: ["Logitech HID++"] }) },
+  { label: "powerplan:none", kind: "powerplan", config: {}, state: plans([]) }, { label: "powerplan:one", kind: "powerplan", config: {}, state: plans(planNames.slice(0, 1)) },
+  { label: "powerplan:two", kind: "powerplan", config: {}, state: plans(planNames.slice(1, 3), 1) }, { label: "powerplan:three", kind: "powerplan", config: {}, state: plans(planNames.slice(0, 3), 1) },
+  { label: "powerplan:many", kind: "powerplan", config: {}, state: plans(planNames, 6) },
+  { label: "limits:one", kind: "limits", config: { limitsAgent: "codex" } },
+  { label: "limits:full", kind: "limits", config: {}, state: usage(used(100, 88), { ...used(94, 61), limitsAt: new Date(Date.now() - 7_200_000).toISOString() }) },
+  { label: "limits:week", kind: "limits", config: {}, state: usage({ limits: { rateLimits: { primary: null, secondary: used(0, 47).limits.rateLimits.secondary } } }) },
+  { label: "limits:half", kind: "limits", config: {}, state: usage({}, { installed: false, limits: null, limitsAt: null }) },
+  { label: "limits:none", kind: "limits", config: {}, state: usage({ installed: false, limits: null, limitsAt: null }, { limits: null, limitsAt: null, limitsProbeError: "timeout" }) },
+] satisfies Entry[]).filter((entry) => !onlyKinds || onlyKinds.includes(entry.kind) || onlyKinds.includes(entry.label))];
 
 /** First free place (top to bottom, left to right) of a size in a raster, or null. */
 function freePlace(taken: Placement[], w: number, h: number, cols: number, rows: number): Placement | null {
@@ -143,7 +527,7 @@ function freePlace(taken: Placement[], w: number, h: number, cols: number, rows:
 }
 /** The widget matrix of one size class: as many kinds per page as fit both turned (12 × 6) and upright (6 × 12), every
  * widget with its own portrait place, so none is left out in either orientation. */
-function matrixPages(size: SizeClass, form: Form, tag: string): DeckPage[] {
+function matrixPages(size: PresetId, form: Form, tag: string): DeckPage[] {
   return packPages(tag, (entry) => sizeOf(entry.kind, size, form));
 }
 type Sizes = { land: { w: number; h: number }; port: { w: number; h: number } };
@@ -178,6 +562,7 @@ function baseProfile(): Profile {
   p.settings.weather = { enabled: true, name: "Sampletown", latitude: 50, longitude: 10, unit: "celsius" };
   p.settings.autoMode = false;
   p.settings.columns = 12;
+  p.settings.interfaceDesign = design;
   p.settings.onboarding = { setup: "done", tour: { done: ["basics"], dismissed: true }, community: { done: true } };
   // Calm and still: the measurement never waits for an animation.
   p.settings.reducedMotion = true;
@@ -213,8 +598,8 @@ const targets: Target[] = [
       return p;
     },
   },
-  // The widget matrix: three sizes, as a device that may only look and with every right.
-  ...(["view", "all"] as const).flatMap((r) => (["min", "default", "half"] as const).map((size): Target => ({
+  // The widget matrix: the editor's three sizes, as a device that may only look and with every right.
+  ...(["view", "all"] as const).flatMap((r) => (["small", "medium", "large"] as const).map((size): Target => ({
     id: `matrix-${r}-${size}`, rights: r,
     profile(form, fontScale) {
       const p = baseProfile();
@@ -254,7 +639,7 @@ function installBench(init: BenchInit) {
     const out: Record<string, unknown> = {};
     const keys = [...init.always, ...state.config.rights.scopes.flatMap((s: string) => init.scopeKeys[s] ?? [])];
     for (const key of keys) if (state.snapshot?.[key] !== undefined) out[key] = state.snapshot[key];
-    return out;
+    return { ...out, ...state.config.patch };
   };
   const scopesFrame = () => ({ t: "scopes", ...state.config.rights });
   window.addEventListener("message", (event) => {
@@ -269,6 +654,7 @@ function installBench(init: BenchInit) {
       return;
     }
     if (!init.reads.includes(data.method)) { post({ id: data.id, error: "In der Vorschau nicht verfügbar." }); return; }
+    if (Object.hasOwn(state.config.answers ?? {}, data.method)) { post({ id: data.id, result: state.config.answers[data.method] }); return; }
     const args = data.args && typeof data.args === "object" ? { ...data.args, holder: "preview" } : { holder: "preview" };
     void call(data.method, args).then((m) => post(m.error ? { id: data.id, error: m.error } : { id: data.id, result: m.result }));
   });
@@ -287,12 +673,18 @@ function installBench(init: BenchInit) {
       state.config = config;
       if (!state.started) return;
       post({ event: "profile", data: { profile: config.profile, layout: config.layoutId } });
-      if (JSON.stringify(before?.rights) !== JSON.stringify(config.rights)) { post({ event: "snapshot", data: cut() }); post(scopesFrame()); }
+      if (JSON.stringify([before?.rights, before?.patch]) !== JSON.stringify([config.rights, config.patch])) { post({ event: "snapshot", data: cut() }); post(scopesFrame()); }
     },
     /** The frame's size and the safe area of the screen (an iPhone's notch and home indicator; none: zero). */
     size(width: number, height: number, insets?: { top: number; right: number; bottom: number; left: number }) {
       frame.style.width = `${width}px`; frame.style.height = `${height}px`;
       post({ t: "insets", insets: insets ?? { top: 0, right: 0, bottom: 0, left: 0 } });
+    },
+    /** The next `count` states at once, two seconds apart, with the sensors moving. */
+    beat(count: number) {
+      const data = cut() as any, now = Date.now();
+      for (let i = 1; i <= count; i++) post({ event: "snapshot", data: { ...data, time: new Date(now + i * 2000).toISOString(),
+        sensors: data.sensors?.map((s: any) => ({ ...s, value: Math.round(s.value * (1 + Math.sin(i / 2.7) * .22 + Math.sin(i * 1.9) * .1)) })) } });
     },
     get started() { return state.started; },
   };
@@ -302,9 +694,7 @@ function installBench(init: BenchInit) {
  * connection dot (ConnectionState.tsx) on every screen, with the "Unverschlüsselt (WLAN)" chip on a phone over Wi-Fi –
  * in a browser or as a Home Screen app (the app on the cable has a secure link) – which brings back the strip's row
  * (remote.css). The components' own markup and classes, laid out by the page's stylesheet. True when something changed.
- * (The device's Discord buttons once had a stand-in row here; the page draws its own now – DiscordControls.tsx in
- * RemoteWidgets.tsx DiscordCall and DiscordIdle with the right, none with the direct controls – so a stand-in would only
- * double them. `controls` says whether the case has every right.) */
+ * (`controls` says whether the case has every right.) */
 /** The chip's two forms on a phone over Wi-Fi (browser, Home Screen app), none on the app's own screens (the cable). */
 const chipOn = (screen: string) => /-(browser|homescreen)$/.test(screen) ? (lang === "de" ? "Unverschlüsselt (WLAN)|WLAN" : "Unencrypted (Wi-Fi)|Wi-Fi") : null;
 function standIns(want: { controls: boolean; chip: string | null }): boolean {
@@ -462,15 +852,15 @@ function measure(): Measured[] {
       const x = Math.max(clip.left - r.left, r.right - clip.right), y = Math.max(clip.top - r.top, r.bottom - clip.bottom);
       if (x > 1 || y > 1) add("control cut", `${name(el)} "${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 30)}" ${Math.round(Math.max(x, y))} px outside`, x > y ? "x" : "y");
     }
-    // A value that opens a sheet (widgets/InfoCover.tsx: network, weather): its button stays inside its own value (never
-    // over a neighbouring one) and its chevron sits beside the value's text, never on it.
+    // A card that opens a sheet (widgets/InfoCover.tsx: weather): its button stays inside the card, and the chevron beside
+    // the card's text, never on it.
     for (const cover of card.querySelectorAll<HTMLElement>(".info-cover")) {
       const box = cover.parentElement;
       if (!box || !shown(cover) || offscreen(cover, card)) continue;
       const r = cover.getBoundingClientRect(), b = box.getBoundingClientRect();
       const over = Math.max(b.left - r.left, r.right - b.right, b.top - r.top, r.bottom - b.bottom);
       if (over > 1) add("cover overlaps", `${name(box)} button ${Math.round(over)} px outside its value`, r.right - b.right > r.bottom - b.bottom ? "x" : "y");
-      const cue = cover.querySelector(".info-cue")?.getBoundingClientRect();
+      const cue = box.querySelector(".info-cue")?.getBoundingClientRect();
       if (!cue || cue.width < 1) continue;
       const texts = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
       for (let node = texts.nextNode(); node; node = texts.nextNode()) {
@@ -522,8 +912,9 @@ function measure(): Measured[] {
         // squeezed below one line) shows half a line.
         if (s.textOverflow === "ellipsis" || (s.getPropertyValue("-webkit-line-clamp") && s.getPropertyValue("-webkit-line-clamp") !== "none")) {
           const b = p.getBoundingClientRect();
-          // (A line's box is the font's whole height; its last px or so below a tight line height hide nothing.)
-          if (boxes === rects) { half = rects.find((r) => r.top < b.bottom - 1 && r.bottom - b.bottom > Math.max(2, r.height / 5)); halfBox = b; }
+          // (A line's box is the font's whole height; its last px or so below a tight line height hide nothing, and the
+          // first ones of a further line, which the clamp leaves out, show nothing.)
+          if (boxes === rects) { half = rects.find((r) => r.top < b.bottom - (r.top > b.top + r.height / 2 ? Math.max(1, r.height / 5) : 1) && r.bottom - b.bottom > Math.max(2, r.height / 5)); halfBox = b; }
           boxes = [b]; clip = { left: cb.left, top: cb.top, right: cb.right, bottom: cb.bottom }; continue;
         }
         if (/(hidden|clip)/.test(s.overflowX + s.overflowY)) {
@@ -547,9 +938,10 @@ function measure(): Measured[] {
     // The card's main text, shown once the card is large enough (the media title from 200 × 100 px, the channel of a
     // Discord call, the name on a placeholder).
     const essentials: [string, boolean][] = [
-      // (The direct controls' player has its title in its own button, widgets/MediaDirect.tsx.)
-      [".media-player .media-title strong, .media-player .media-direct-title strong", kind === "media" && cb.width >= 200 && cb.height >= 100],
-      [".remote-call-name, .remote-discord .discord-profile strong", kind === "discord" && !!card.querySelector(".remote-discord:not(.discord-idle)")],
+      // (The direct controls' player has its title in its own button, widgets/MediaDirect.tsx; the weather side has none.)
+      [".media-player .media-title strong, .media-player .media-direct-title strong", kind === "media" && !card.querySelector(".media-weather") && cb.width >= 200 && cb.height >= 100],
+      // (In and outside a call; on the lowest narrow cards it is the three buttons alone, remote/discordPlan.ts.)
+      [".remote-call-name, .solo-info strong", kind === "discord" && (cb.height >= 90 || cb.width >= 260)],
       [".remote-placeholder-name", !!card.querySelector(".remote-placeholder")],
     ];
     for (const [selector, wanted] of essentials) {
@@ -662,6 +1054,8 @@ test.beforeAll(async () => {
   }));
   if (!info?.app?.isolated) throw new Error("Refusing to run against a host that uses the real profile.");
   await page.context().addInitScript(installShim, bundle);
+  const written = process.env.EMBERDECK_PHONEFIT_LOCALE;
+  if (written) await page.context().addInitScript((tag) => Object.defineProperty(Navigator.prototype, "language", { configurable: true, get: () => tag }), written);
   await page.reload();
   await page.waitForFunction(() => Boolean((window as any).__showcase), undefined, { timeout: 20_000 });
   // Room for the largest frame (1376 px) in the PC page; the frame keeps its own viewport.
@@ -700,7 +1094,8 @@ const wanted = (id: string, index: number) => (!only || only.some((o) => id.star
 test("self-check", async () => {
   test.setTimeout(120_000);
   const frame = await frameOf();
-  const target = targets.find((t) => t.id === "matrix-all-default")!;
+  // Kinds that name states of the sweep only leave the matrix without a card.
+  const target = targets.find((t) => t.id === (entries.length ? "matrix-all-medium" : "default-1"))!;
   const profile = target.profile("phone", 1);
   await page.evaluate((config) => (window as any).__phonefit.configure(config), { profile, layoutId: "pf-layout", rights: rights.all });
   await page.evaluate(() => (window as any).__phonefit.size(412, 915));
@@ -733,9 +1128,197 @@ test("self-check", async () => {
 
 targets.forEach((target, index) => {
   test(target.id, async () => {
-    test.skip(search || normalSearch || !!process.env.EMBERDECK_PHONEFIT_DEBUG || !wanted(target.id, index));
+    test.skip(search || normalSearch || sweep || family || !!process.env.EMBERDECK_PHONEFIT_DEBUG || !wanted(target.id, index));
     test.setTimeout(90 * 60_000);
     await runTarget(target);
+  });
+});
+
+// ---- Every size of a kind (EMBERDECK_PHONEFIT_SWEEP=1; Test-Fit.ps1 -Target phone -Sweep) ----
+/** The sizes looked at, from the kind's smallest size on: every small one, of the large ones a few. */
+const sweepCells = {
+  landscape: { w: [2, 3, 4, 5, 6, 7, 8, 10, 12], h: [1, 2, 3, 4, 5, 6] },
+  portrait: { w: [2, 3, 4, 5, 6], h: [1, 2, 3, 4, 5, 6, 7, 8, 10, 12] },
+} as const;
+/** The tightest screens of each form and side, then a usual one (-Quick: only the tightest). */
+const sweepScreens: Readonly<Record<Form, Readonly<Record<"portrait" | "landscape", readonly string[]>>>> = {
+  phone: { portrait: ["375x667-up-browser", "360x800-up-browser", "412x915-up-app"], landscape: ["640x300-turned-browser", "360x800-turned-browser", "412x915-turned-app"] },
+  tablet: { portrait: ["800x1280-up-browser", "820x1180-up-homescreen"], landscape: ["800x1280-turned-browser", "820x1180-turned-homescreen"] },
+};
+/** One kind at every size of a side, as many per page as fit; the id says the size. The other side's places are only valid. */
+function sweepPages(entry: Entry, form: Form, side: "portrait" | "landscape"): DeckPage[] {
+  const min = smallestSize(entry.kind, form), { w, h } = sweepCells[side];
+  const sizes = w.filter((n) => n >= min.w).flatMap((width) => h.filter((n) => n >= min.h).map((height) => ({ w: width, h: height })))
+    .filter((size) => !onlySizes || onlySizes.includes(`${size.w}x${size.h}`)).sort((a, b) => b.w * b.h - a.w * a.h || b.w - a.w);
+  const open: { land: Placement[]; port: Placement[]; widgets: Widget[] }[] = [];
+  for (const size of sizes) {
+    const land = side === "landscape" ? size : min, port = side === "portrait" ? size : min;
+    for (let i = 0; ; i++) {
+      const on = open[i] ??= { land: [], port: [], widgets: [] };
+      const l = freePlace(on.land, land.w, land.h, 12, 6), p = freePlace(on.port, port.w, port.h, 6, 12);
+      if (!l || !p) continue;
+      on.land.push(l); on.port.push(p);
+      on.widgets.push({ ...newWidget(entry.kind), id: `pf-sweep-${entry.label.replace(":", "-")}-${size.w}x${size.h}`, ...l, portrait: p, config: structuredClone(entry.config) });
+      break;
+    }
+  }
+  return open.map(({ widgets }, i) => ({ id: `pf-sweep-p${i + 1}`, name: `Sweep ${i + 1}`, widgets }));
+}
+/** The size at the end of a sweep widget's id (before it the entry's name: another entry never takes over its state). */
+const sweepSize = (id: string | undefined) => /\d+x\d+$/.exec(id ?? "")?.[0] ?? "";
+/** The frame as it is now, straight from the browser (many times faster than Playwright's own pictures). On a busy PC the
+ * hidden window sometimes draws no further frame and the answer never comes: something changes, and it is asked again. */
+async function snap(width: number, height: number): Promise<string> {
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    const picture = cdp.send("Page.captureScreenshot", { format: "png", optimizeForSpeed: true, clip: { x: 0, y: 0, width, height, scale: 1 } }).then((answer) => answer.data);
+    picture.catch(() => { /* said by the race below, or too late to matter */ });
+    const data = await Promise.race([picture, new Promise<null>((resolve) => setTimeout(resolve, 8_000, null))]);
+    if (data) return data;
+    void page.evaluate(() => { const root = document.documentElement; root.style.outline = "1px solid transparent"; setTimeout(() => { root.style.outline = ""; }, 60); }).catch(() => {});
+  }
+  throw new Error("The page gave no picture after five tries (40 s).");
+}
+let edge: Promise<Browser> | null = null;
+/** Pictures side by side on one sheet (drawn by the PC's Edge), so all sizes of a kind can be judged at a glance. */
+async function contactSheet(pictures: readonly string[], title: string, to: string) {
+  const view = await (await (edge ??= chromium.launch({ channel: "msedge" }))).newPage({ viewport: { width: 1800, height: 900 } });
+  await view.setContent(`<body style="margin:12px;background:#777;font:600 18px Segoe UI"><p style="margin:0 0 8px">${title}</p><div style="display:flex;flex-wrap:wrap;gap:8px">${pictures.map((data) => `<img src="data:image/png;base64,${data}">`).join("")}</div></body>`);
+  // Upright screens seven beside each other, turned ones four.
+  await view.evaluate(() => { for (const img of document.querySelectorAll("img")) img.style.width = img.naturalWidth > img.naturalHeight ? "434px" : "244px"; });
+  await view.screenshot({ path: path.join(out, to), fullPage: true });
+  await view.close();
+}
+test.afterAll(async () => { await (await edge)?.close(); });
+/** Cards with a wide empty band (runs in the frame): more than 45 % of the card's height or width, and more than 80 px,
+ * without any text, picture, line or button. A hint for the eye ("o" in sweep.txt), never a failure: a clock may stand
+ * alone in the middle of its card. */
+function hollow(): string[] {
+  const found: string[] = [];
+  for (const item of document.querySelectorAll<HTMLElement>(".grid-stack-item[data-widget-kind]")) {
+    const card = item.querySelector<HTMLElement>(".grid-stack-item-content");
+    if (!card) continue;
+    const cb = card.getBoundingClientRect();
+    const boxes: DOMRect[] = [];
+    const visible = (e: Element) => { const s = getComputedStyle(e); return s.display !== "none" && s.visibility !== "hidden" && +s.opacity > 0.05; };
+    for (const el of card.querySelectorAll("*")) {
+      if (!visible(el) || el.closest("[inert]")) continue;
+      const b = el.getBoundingClientRect(), s = getComputedStyle(el);
+      if (b.width < 1 || b.height < 1) continue;
+      if (/^(svg|img|canvas|button|input)$/i.test(el.tagName) || (!/^rgba?\([^)]*, 0\)$|^transparent$/.test(s.backgroundColor) && b.width * b.height < cb.width * cb.height * .6)) boxes.push(b);
+    }
+    const texts = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+      if (!node.textContent?.trim() || !node.parentElement || !visible(node.parentElement)) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      boxes.push(...range.getClientRects());
+    }
+    /** The widest gap nothing reaches into, from one edge of the card to the other. */
+    const gap = (from: number, to: number, spans: [number, number][]) => {
+      let at = from, widest = 0;
+      for (const [a, b] of spans.sort((p, q) => p[0] - q[0])) { widest = Math.max(widest, a - at); at = Math.max(at, b); }
+      return Math.max(widest, to - at);
+    };
+    const down = gap(cb.top, cb.bottom, boxes.map((b) => [b.top, b.bottom])), across = gap(cb.left, cb.right, boxes.map((b) => [b.left, b.right]));
+    if ((down > cb.height * .45 && down > 80) || (across > cb.width * .45 && across > 80)) found.push(item.getAttribute("gs-id") ?? "");
+  }
+  return found;
+}
+/** Every size the editor lets a card have and the automatic arrangement may give it. sweep.txt has one table per kind,
+ * form and side: "." fits, "x" does not, "a" does not at the largest text (1.4) only, "o" fits but is largely empty. */
+sweepEntries.forEach((entry, n) => {
+  test(`sweep ${entry.label}`, async () => {
+    test.skip(!sweep || n % shardCount !== shardIndex - 1);
+    test.setTimeout(30 * 60_000);
+    const frame = await frameOf();
+    await frame.evaluate(flicker);
+    const lines: string[] = [];
+    for (const form of ["phone", "tablet"] as const) for (const side of ["portrait", "landscape"] as const) {
+      if (onlySides && !onlySides.includes(`${form}-${side}`)) continue;
+      const all = sweepPages(entry, form, side), marks = new Map<string, "x" | "a" | "o">();
+      const names = sweepScreens[form][side], tight = quick ? names.slice(0, names.length - 1) : names, shown = onlySizes ? tight.slice(-1) : tight;
+      const pictures: string[] = [];
+      for (const text of sweepTexts) {
+        // A layout holds twelve pages.
+        for (let from = 0; from < all.length; from += 12) {
+          const pages = all.slice(from, from + 12), profile = baseProfile();
+          const { settings, shortcuts = profile.shortcuts, ...state } = entry.state?.(pages.flatMap((p) => p.widgets.map((w) => w.id))) ?? {};
+          Object.assign(profile.settings, settings);
+          profile.shortcuts = shortcuts;
+          profile.deviceLayouts = [{ ...layoutHead(form, text), mode: "custom", columns: 12, seenPanelWidgets: [], pages }];
+          await page.evaluate((config) => (window as any).__phonefit.configure(config), { profile, layoutId: "pf-layout", rights: rights.all, ...state });
+          for (const name of shown) {
+            const screen = screens.find((s) => s.name === name)!;
+            await page.evaluate(({ width, height, insets }) => (window as any).__phonefit.size(width, height, insets), screen);
+            for (let index = 0; index < pages.length; index++) {
+              if (pages.length > 1) await frame.evaluate((i) => (document.querySelectorAll<HTMLButtonElement>(".page-dots button")[i])?.click(), index);
+              const ids = pages[index].widgets.map((w) => w.id);
+              await settle(frame, screen.width, screen.height, ids);
+              if (entry.beats) { await page.evaluate((count) => (window as any).__phonefit.beat(count), entry.beats); await settle(frame, screen.width, screen.height, ids); }
+              if (await frame.evaluate(standIns, { controls: true, chip: chipOn(screen.name) })) await settle(frame, screen.width, screen.height, ids);
+              const found = [...await frame.evaluate(measure), ...await frame.evaluate(flicker), ...(legibilityAt(text) ? await frame.evaluate(legibility) : [])];
+              for (const f of found) {
+                const size = sweepSize(f.id);
+                if (size && marks.get(size) !== "x") marks.set(size, text === 1 ? "x" : "a");
+                findings.push({ target: `sweep-${entry.label}`, page: from + index + 1, screen: screen.name, text, ...f, detail: `${size} ${side === "portrait" ? "upright" : "turned"}: ${f.detail}` });
+              }
+              if (text === sweepTexts[0]) for (const id of await frame.evaluate(hollow)) { const size = sweepSize(id); if (!marks.has(size)) marks.set(size, "o"); }
+              if (looking && text === sweepTexts[0] && name === shown[shown.length - 1]) pictures.push(await snap(screen.width, screen.height));
+            }
+          }
+        }
+      }
+      const min = smallestSize(entry.kind, form), cells = sweepCells[side], wide = cells.w.filter((w) => w >= min.w);
+      lines.push(`${entry.label}, ${form} ${side === "portrait" ? "upright" : "turned"} (columns: width)`, `      ${wide.map((w) => String(w).padStart(3)).join("")}`,
+        ...cells.h.filter((h) => h >= min.h).map((h) => `  ${String(h).padStart(3)} ${wide.map((w) => (marks.get(`${w}x${h}`) ?? (onlySizes && !onlySizes.includes(`${w}x${h}`) ? "" : ".")).padStart(3)).join("")}`));
+      if (pictures.length) await contactSheet(pictures, `${entry.label} – ${form} ${side} – ${shown[shown.length - 1]} – ${design}${sweepTexts[0] === 1 ? "" : ` – text ${sweepTexts[0]}`}`, `sheet-${entry.label.replace(":", "-")}-${form}-${side}.png`);
+    }
+    await fs.appendFile(path.join(out, "sweep.txt"), lines.join("\n") + "\n\n");
+    console.log(lines.join("\n"));
+  });
+});
+
+// ---- One family (EMBERDECK_PHONEFIT_FAMILY=1; Test-Fit.ps1 -Target phone -Family) ----
+/** The sizes compared, on the usual screen of each form and side; a kind that needs more is left out of a sheet. */
+const familySizes = {
+  phone: { portrait: ["2x2", "3x2", "3x3", "4x3", "6x2", "6x4"], landscape: ["2x2", "3x2", "3x3", "4x3", "6x3", "4x6"] },
+  tablet: { portrait: ["2x2", "3x2", "3x3", "6x4"], landscape: ["2x2", "3x2", "3x3", "6x4"] },
+} as const;
+(["phone", "tablet"] as const).flatMap((form) => (["portrait", "landscape"] as const).map((side) => ({ form, side }))).forEach(({ form, side }, n) => {
+  test(`family ${form} ${side}`, async () => {
+    test.skip(!family || n % shardCount !== shardIndex - 1);
+    test.setTimeout(10 * 60_000);
+    const frame = await frameOf(), names = sweepScreens[form][side], screen = screens.find((s) => s.name === names[names.length - 1])!;
+    await page.evaluate(({ width, height, insets }) => (window as any).__phonefit.size(width, height, insets), screen);
+    for (const size of familySizes[form][side]) {
+      const [w, h] = size.split("x").map(Number), cell = { w, h };
+      const list = entries.filter(({ kind }) => { const min = smallestSize(kind, form); return min.w <= w && min.h <= h; });
+      const all = packPages(`family-${size}`, ({ kind }) => { const min = smallestSize(kind, form); return side === "landscape" ? { land: cell, port: min } : { land: min, port: cell }; }, list);
+      const shots: { data: string; cards: { kind: string; x: number; y: number; w: number; h: number }[] }[] = [];
+      // A layout holds twelve pages.
+      for (let from = 0; from < all.length; from += 12) {
+        const pages = all.slice(from, from + 12), profile = baseProfile();
+        profile.deviceLayouts = [{ ...layoutHead(form, 1), mode: "custom", columns: 12, seenPanelWidgets: [], pages }];
+        await page.evaluate((config) => (window as any).__phonefit.configure(config), { profile, layoutId: "pf-layout", rights: rights.all });
+        for (let index = 0; index < pages.length; index++) {
+          if (pages.length > 1) await frame.evaluate((i) => (document.querySelectorAll<HTMLButtonElement>(".page-dots button")[i])?.click(), index);
+          const ids = pages[index].widgets.map((widget) => widget.id);
+          await settle(frame, screen.width, screen.height, ids);
+          if (await frame.evaluate(standIns, { controls: true, chip: chipOn(screen.name) })) await settle(frame, screen.width, screen.height, ids);
+          const cards = await frame.evaluate(() => [...document.querySelectorAll<HTMLElement>(".grid-stack-item[data-widget-kind]")].map((item) => {
+            const b = item.querySelector(".grid-stack-item-content")!.getBoundingClientRect();
+            return { kind: item.dataset.widgetKind ?? "", x: b.left, y: b.top, w: b.width, h: b.height };
+          }));
+          shots.push({ data: await snap(screen.width, screen.height), cards });
+        }
+      }
+      const view = await (await (edge ??= chromium.launch({ channel: "msedge" }))).newPage({ viewport: { width: 1800, height: 900 } });
+      await view.setContent(`<style>body{margin:12px;background:#777;font:600 13px Segoe UI}p{margin:0 0 10px;font-size:18px}main{display:flex;flex-wrap:wrap;gap:14px}figure{margin:0}
+        ${shots.map(({ data }, i) => `.s${i}{background:url(data:image/png;base64,${data})}`).join("\n")}</style><p>${form} ${side} ${size} – ${screen.name} – ${design} – ${lang}</p><main>${shots.flatMap(({ cards }, i) => cards.map((card) =>
+          `<figure><div class="s${i}" style="width:${card.w}px;height:${card.h}px;background-position:${-card.x}px ${-card.y}px"></div>${card.kind}</figure>`)).join("")}</main>`);
+      await view.screenshot({ path: path.join(out, `family-${form}-${side}-${size}.png`), fullPage: true });
+      await view.close();
+    }
   });
 });
 
@@ -743,9 +1326,9 @@ targets.forEach((target, index) => {
  * at the catalogue's minimum on the browser sizes of each form, turned and upright (the flattest and narrowest cases),
  * at text sizes 1.0 and 1.4; a kind with any finding grows by a column when text runs out sideways, else by a row, until
  * none is left.
- * Result: min-sizes.json, the values of deviceLayouts.ts phoneMinimums. */
+ * Result: min-sizes.json, to compare with "Klein" in devices/layout/sizes.ts. */
 test("smallest sizes", async () => {
-  test.skip(!search || normalSearch);
+  test.skip(!search || normalSearch || sweep);
   test.setTimeout(4 * 60 * 60_000);
   const frame = await frameOf();
   // The smallest size is the one at which the smallest level has no finding (task 4.4); the page's last level is a

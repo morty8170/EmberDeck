@@ -9,8 +9,8 @@
 //    (b) usage "Zweiter Bildschirm" ("panel") without devices: remote.configure (lane port) + remote.usage panel;
 //    (c) no remote.json: a plain first start (a remote.json 0.30 may have written is removed and reported).
 // 2. The candidate host starts on each folder (without the loopback switch: in Debug it rewrites remote.json on every
-//    start, which would hide what an update does): everything allowed afterwards, the notice (grantsNotice, the
-//    device centre's card, the one Windows notification) only for (a).
+//    start, which would hide what an update does): everything allowed afterwards, the notice (grantsNotice, the card in
+//    "Handy & Tablet", the one Windows notification) only for (a).
 // 3. A second start of the candidate changes nothing: remote.json, remote-grants.json and remote-devices.bin keep their
 //    bytes and times, no second notification.
 //
@@ -206,7 +206,7 @@ try {
     const deviceOk = status1b.devices.every((d) => isEverything({ tier: d.tier, scopes: d.scopes, haScripts: d.haScripts, pcActions: d.pcActions, pcControl: d.pcControl, discordControl: d.discordControl, agentApprovals: d.agentApprovals }));
     if (c.devices) check(`(${c.id}) gekoppeltes Gerät darf alles`, deviceOk, status1b.devices.map((d) => rightsText({ ...d })).join("; "));
     if (c.id === "a") {
-      check("(a) Hinweis: grantsNotice 1 und Karte in der Geräte-Zentrale", config1?.grantsNotice === 1 && status1b.grantsRaised === 1, `grantsNotice ${config1?.grantsNotice}, grantsRaised ${status1b.grantsRaised}`);
+      check("(a) Hinweis: grantsNotice 1 und Karte in „Handy & Tablet“", config1?.grantsNotice === 1 && status1b.grantsRaised === 1, `grantsNotice ${config1?.grantsNotice}, grantsRaised ${status1b.grantsRaised}`);
       check("(a) eine Windows-Mitteilung", notices1.length === 1, `${notices1.length}`);
     } else {
       check(`(${c.id}) kein Hinweis (keine Karte, keine Mitteilung)`, (config1?.grantsNotice ?? null) === null && (status1b.grantsRaised ?? null) === null && notices1.length === 0,

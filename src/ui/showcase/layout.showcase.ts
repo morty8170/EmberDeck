@@ -3,12 +3,14 @@
 // sizes (CSS pixels, so Windows scaling is covered as well: 1920 × 1080 at 150 % is 1280 × 720). Each card is checked for
 // content that does not fit (clipped), horizontal page scroll and touch targets below 40 px; the app shell and the
 // dialogs for touch targets below 44 px and text under WCAG AA (test "shell", shellChecks.ts); screenshots go to
-// artifacts/qa/<language>. Run: scripts/showcase/Test-Layout.ps1 (no pictures are published from here).
-import { test, chromium, type Browser, type CDPSession, type Page } from "@playwright/test";
+// artifacts/qa/<language>. Test "text sizes" (cardChecks.ts): every kind at the font sizes 0.8, 1 and 1.4, nothing cut,
+// overlapping or below 12 px. Run: scripts/showcase/Test-Layout.ps1 (no pictures are published from here).
+import { expect, test, chromium, type Browser, type CDPSession, type Page } from "@playwright/test";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { installShim } from "./shim";
 import { demoBundle } from "./demo-data";
+import { cardIssues } from "./cardChecks";
 import { shellIssues } from "./shellChecks";
 import { defaultProfile, newWidget, uid, widgetCatalog } from "../src/profile";
 import type { Profile, Widget, WidgetKind } from "../src/types";
@@ -193,6 +195,47 @@ for (const [name, slots] of Object.entries(layouts)) {
   });
 }
 
+/** Every widget kind at its smallest and its usual size, packed onto pages of the 12 × 6 raster. */
+function everyKind(): Slot[][] {
+  const pages: Slot[][] = [];
+  const kinds = Object.keys(widgetCatalog) as WidgetKind[];
+  // The hardware card as graphs, with and without the lowest and highest temperature: three columns that must fit as well.
+  const graphs = [[3, 2], [4, 3], [8, 2]].flatMap(([width, height]) => [true, false].map((showRange) => ["sensors", width, height, { display: "graph", showRange }] as const));
+  for (const [kind, width, height, config] of [...kinds.flatMap((kind) => { const c = widgetCatalog[kind]; return [[kind, c.minW, c.minH, undefined], [kind, c.w, c.h, undefined]] as const; }), ...graphs]) {
+    const free = (page: Slot[], x: number, y: number) => page.every(([, ox, oy, ow, oh]) => x + width <= ox || ox + ow <= x || y + height <= oy || oy + oh <= y);
+    place: for (let i = 0; ; i++) {
+      pages[i] ??= [];
+      for (let y = 0; y + height <= 6; y++) for (let x = 0; x + width <= 12; x++)
+        if (free(pages[i], x, y)) { pages[i].push(w(kind, x, y, width, height, config ?? newWidget(kind).config)); break place; }
+    }
+  }
+  return pages;
+}
+/** The person's font size at both ends and in the middle: nothing cut, printed over something else or below 12 px on any
+ * card, on the smallest panel and on a tablet-sized one. Fails on what a person could not read or press. */
+test("text sizes", async () => {
+  test.skip(!!only && !only.includes("text"));
+  const before = findings.length;
+  for (const design of ["classic", "glass"] as const) for (const fontScale of [0.8, 1, 1.4]) {
+    // Glass at the largest text only: the designs differ in material, not in size.
+    if (design === "glass" && fontScale !== 1.4) continue;
+    for (const [index, slots] of everyKind().entries()) {
+      await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+      await useProfile(profileFor(slots, (p) => { p.settings.fontScale = fontScale; p.settings.interfaceDesign = design; p.settings.claudeLimitsAuto = true; }));
+      await page.evaluate(() => (window as any).__showcaseSetMedia(true));
+      for (const [screen, width, height] of [["800x480", 800, 480], ["1280x800", 1280, 800]] as const) {
+        await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+        await page.waitForTimeout(900);
+        const name = `text-${design}-${fontScale}-${index + 1}`;
+        for (const issue of await page.evaluate(cardIssues)) findings.push({ layout: name, screen, ...issue });
+        await page.screenshot({ path: path.join(out, `${name}-${screen}.png`) });
+      }
+    }
+  }
+  const serious = findings.slice(before).filter((f) => !["small touch target", "shortened without full text"].includes(f.problem));
+  if (serious.length) throw new Error(`${serious.length} finding(s), see report.json:\n${serious.slice(0, 20).map((f) => `${f.layout} ${f.screen} ${f.kind}: ${f.problem} ${f.detail}`).join("\n")}`);
+});
+
 /** The variant each new widget shows (class names of its root inside the card), to compare edit mode with the result. */
 async function variants() {
   return page.evaluate(() => Object.fromEntries([...document.querySelectorAll<HTMLElement>(".grid-stack-item[data-widget-kind]")].map((item) => {
@@ -327,7 +370,13 @@ test("edit all widgets", async () => {
     const root = body?.firstElementChild as HTMLElement | null;
     const visible = [...(body?.querySelectorAll<HTMLElement>("*") ?? [])].filter((e) => e.offsetParent !== null && e.getBoundingClientRect().width > 0);
     const tags = visible.filter((e) => e.matches("button, img, svg, canvas, input, textarea")).length;
-    return `${root?.className ?? "-"} @ ${Math.round(r.width)}x${Math.round(r.height)} controls=${tags}`;
+    const box = (el: HTMLElement | null) => {
+      if (!el) return "-";
+      const rect = el.getBoundingClientRect();
+      return [rect.x - r.x, rect.y - r.y, rect.width, rect.height].map(Math.round).join(",");
+    };
+    const tiles = visible.filter((e) => e.matches(".deck-tile, .shortcut-button, .even-tiles > button")).map(box);
+    return `${root?.className ?? "-"} @ ${Math.round(r.width)}x${Math.round(r.height)} body=${box(body)} tiles=${tiles.join("/")} controls=${tags}`;
   }, kind);
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
   for (const kind of Object.keys(widgetCatalog) as WidgetKind[]) {
@@ -336,9 +385,18 @@ test("edit all widgets", async () => {
     await useProfile(profileFor([start]));
     // The media card shows its player (large or small by size) only while something plays.
     if (kind === "media") await page.evaluate(() => (window as any).__showcaseSetMedia(true));
+    await page.waitForTimeout(400);
+    const original = await signature(kind);
     await page.getByRole("button", { name: t("Einstellungen"), exact: true }).first().click();
     await page.getByRole("button", { name: t("Layout anpassen"), exact: true }).click();
     await page.waitForTimeout(900);
+    const firstEdit = await signature(kind);
+    const compareMode = (a: string, b: string, phase: string) => {
+      // Ignore live glyphs (play/pause, changing weather, ...), but keep the content box and tile placement.
+      if (a.split(" controls=")[0] !== b.split(" controls=")[0] || a === "missing")
+        findings.push({ layout: "allresize", screen: "1280x720", kind, problem: phase, detail: `${a} → ${b}` });
+    };
+    compareMode(original, firstEdit, "entering edit changes the card");
     const grid = (await page.locator(".grid-stack").first().boundingBox())!;
     const cellW = grid.width / 12, cellH = grid.height / 6;
     for (const [tw, th] of [[2, 2], [7, 2], [3, 5], [9, 6], [5, 3], [spec.minW, spec.minH]] as const) {
@@ -360,10 +418,75 @@ test("edit all widgets", async () => {
         await page.screenshot({ path: path.join(out, `allresize-${kind}-${w}x${h}.png`) });
       }
     }
+    const lastEdit = await signature(kind);
     await page.getByRole("button", { name: t("Fertig"), exact: true }).click();
     await page.waitForTimeout(400);
+    compareMode(lastEdit, await signature(kind), "finishing edit changes the card");
   }
   await fs.writeFile(path.join(out, "allresize.txt"), log.join("\n") + "\n");
+});
+
+/** Every widget at its smallest size in the editor: a press on a card brings its tools; the gear and the bin are at least
+ * 44 px, inside the dashboard, never on the card's own grip and really hit at their middle, and the content keeps its box. */
+test("edit tools", async () => {
+  test.skip(!!only && !only.includes("edittools"));
+  const pages: Slot[][] = [];
+  for (const kind of Object.keys(widgetCatalog) as WidgetKind[]) {
+    const { minW, minH } = widgetCatalog[kind];
+    const place = (slots: Slot[]) => {
+      for (let y = 0; y + minH <= 6; y++) for (let x = 0; x + minW <= 12; x++)
+        if (!slots.some(([, ox, oy, ow, oh]) => x < ox + ow && ox < x + minW && y < oy + oh && oy < y + minH))
+          return !!slots.push([kind, x, y, minW, minH, { ...newWidget(kind).config, ...(configs[kind] ?? {}) }]);
+      return false;
+    };
+    if (!pages.some(place)) { pages.push([]); place(pages[pages.length - 1]); }
+  }
+  const boxes = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll<HTMLElement>(".grid-stack-item[data-widget-kind]")].map((item) => {
+    const r = item.querySelector(".widget-body")!.getBoundingClientRect();
+    return [item.dataset.widgetKind ?? "?", [r.x, r.y, r.width, r.height].map(Math.round).join()];
+  })));
+  for (const [screen, width, height] of [["1280x800", 1280, 800], ["800x480", 800, 480]] as const) for (const [i, slots] of pages.entries()) {
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    await useProfile(profileFor(slots));
+    const normal = await boxes();
+    await page.getByRole("button", { name: t("Einstellungen"), exact: true }).first().click();
+    await page.getByRole("button", { name: t("Layout anpassen"), exact: true }).click();
+    await page.waitForTimeout(900);
+    await page.screenshot({ path: path.join(out, `edittools-${screen}-${i}.png`) });
+    const editing = await boxes();
+    for (const [kind] of slots) {
+      if (normal[kind] !== editing[kind]) findings.push({ layout: "edittools", screen, kind, problem: "entering edit moves the content", detail: `${normal[kind]} → ${editing[kind]}` });
+      const item = page.locator(`.grid-stack-item[data-widget-kind="${kind}"]`);
+      // The free part of the card: the tools of the card before may lie on the rest.
+      const point = await item.evaluate((el) => {
+        const r = el.querySelector(".widget")!.getBoundingClientRect();
+        for (const fy of [0.5, 0.85, 0.15]) for (const fx of [0.5, 0.15, 0.85]) {
+          const x = r.x + r.width * fx, y = r.y + r.height * fy, hit = document.elementFromPoint(x, y);
+          if (hit && el.contains(hit) && !hit.closest(".widget-edit-tools")) return { x, y };
+        }
+        return null;
+      });
+      if (!point) { findings.push({ layout: "edittools", screen, kind, problem: "card covered by other tools", detail: "" }); continue; }
+      await page.mouse.click(point.x, point.y);
+      await page.waitForTimeout(80);
+      const problems = await item.evaluate((el) => {
+        const area = document.querySelector(".dashboard")!.getBoundingClientRect(), grip = el.querySelector(".ui-resizable-se")!.getBoundingClientRect();
+        const buttons = [...el.querySelectorAll(".widget-edit-tools button")];
+        const bad = buttons.length === 2 ? [] : [`${buttons.length} buttons`];
+        for (const button of buttons) {
+          const r = button.getBoundingClientRect(), name = button.getAttribute("aria-label");
+          if (r.width < 44 || r.height < 44) bad.push(`${name}: ${r.width}x${r.height}`);
+          if (r.left < grip.right - 0.5 && grip.left < r.right - 0.5 && r.top < grip.bottom - 0.5 && grip.top < r.bottom - 0.5) bad.push(`${name}: on the resize grip`);
+          if (r.left < area.left || r.right > area.right || r.top < area.top || r.bottom > area.bottom) bad.push(`${name}: outside the dashboard`);
+          if (!button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) bad.push(`${name}: covered`);
+        }
+        return bad;
+      });
+      for (const detail of problems) findings.push({ layout: "edittools", screen, kind, problem: "editor tools", detail });
+    }
+    await page.getByRole("button", { name: t("Fertig"), exact: true }).click();
+  }
+  expect(findings.filter((f) => f.layout === "edittools")).toEqual([]);
 });
 
 test("light theme and dialogs", async () => {
@@ -420,7 +543,8 @@ test("shell and dialogs", async () => {
     await page.waitForTimeout(1200);
     await shell(`${theme}-dashboard`, ".app");
     await page.getByRole("button", { name: t("Einstellungen"), exact: true }).first().click();
-    for (const tab of ["layouts", "hotkeys", "pages", "themes", "navigation", "help"]) {
+    for (const [tab, group] of [["layouts", "Dashboard"], ["hotkeys", "System"], ["pages", "Dashboard"], ["themes", "Aussehen"], ["navigation", "Dashboard"], ["help", "Hilfe & Sicherheit"]]) {
+      await page.locator(".u-groups").getByRole("button", { name: t(group), exact: true }).click();
       await page.locator(`[data-tour="settings-tab-${tab}"]`).first().click();
       await page.waitForTimeout(700);
       await shell(`${theme}-settings-${tab}`, ".dialog");

@@ -252,6 +252,9 @@ if ($level -ge 2) {
     else {
         $r = Wait-Check 'dotnet'
         $summary = @($r.output | Where-Object { $_ -match '(Bestanden|Passed|Fehler|Failed)!' } | ForEach-Object { ($_ -replace '\s+', ' ').Trim() }) | Select-Object -Last 1
+        # The names of the failed tests: one that fails now and then can be found without another run.
+        $names = @($r.output | Where-Object { "$_" -match '^\s*(Fehler|Failed)\s+(EmberDeck\.Tests\.\S+)' } | ForEach-Object { ("$_".Trim() -split '\s+')[1] } | Select-Object -Unique)
+        if ($r.exit -ne 0 -and $names.Count) { $summary = "$summary – $(($names | Select-Object -First 5) -join ', ')" }
         Add-Result '.NET-Tests (inkl. Sicherheitstests)' ($r.exit -eq 0) "$summary" $r.seconds
         if ($r.exit -eq 0 -and $tree) { Write-GateRecord $root 'dotnet' $tree $dotnetDefinition }
     }

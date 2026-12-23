@@ -1046,6 +1046,15 @@ try {
         if (-not $init) { if ((Get-Date) -gt $until) { throw 'Debug-Host antwortet nicht über --inspect-ui' }; Start-Sleep -Seconds 2 }
     }
     if (-not $init.app.isolated) { throw 'Abbruch: der Host läuft nicht mit eigenem Datenordner.' }
+    # "init" is answered before the server for phones runs (its first start reads and compresses the phone page), and until
+    # then "remote.pair.start" is refused: wait for the server, as a person waits for it in the settings.
+    $until = (Get-Date).AddSeconds(30)
+    while ($true) {
+        $server = try { Host-Call 'remote.status' } catch { $null }
+        if ($server -and ($server.listening -or $server.usb.listening)) { break }
+        if ((Get-Date) -gt $until) { throw "Der Server für Handys und Tablets läuft nach 30 s nicht ($($server.reason) $($server.usb.reason))" }
+        Start-Sleep -Milliseconds 500
+    }
     if ($UseHostCommands) {
         # The host's own rule is the cable (AdbBridge); the bench sets none.
         $cable = @('reverse', "tcp:$RemotePort", "tcp:$RemotePort")

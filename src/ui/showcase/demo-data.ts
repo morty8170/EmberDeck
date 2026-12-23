@@ -134,7 +134,7 @@ export function demoSnapshot(gaming = false): Snapshot {
     discord: {
       ready: true,
       user: { id: "1001", username: "demo", global_name: "Demo" },
-      voice: { id: "2001", name: "Game night", guild_id: "3001", voice_states: ["Demo", "Alex", "Robin", "Sam"].map((n, i) => ({ nick: n, user: { id: String(1001 + i), username: n.toLowerCase(), global_name: n }, voice_state: { self_mute: i === 3, self_deaf: false } })) },
+      voice: { id: "2001", name: "Game night", guild_id: "3001", since: new Date(Date.now() - 2_538_000).toISOString(), voice_states: ["Demo", "Alex", "Robin", "Sam"].map((n, i) => ({ nick: n, user: { id: String(1001 + i), username: n.toLowerCase(), global_name: n }, voice_state: { self_mute: i === 3, self_deaf: false } })) },
       audio: { mute: false, deaf: false, input: { volume: 80 }, output: { volume: 100 } },
     },
     discordSpeaking: ["1002"],
@@ -173,17 +173,18 @@ export const demoNotifications = (): Notification[] => [
   { id: "demo-n3", source: "Hardware", title: "GPU temperature back to normal", message: "Below 80 °C", priority: "normal", time: new Date(now() - 63 * 60_000).toISOString(), read: true },
 ];
 
+/** Five days, as the host asks for them (WeatherService.cs). */
 export function demoWeather(): Weather {
   const start = new Date(); start.setMinutes(0, 0, 0);
-  const hours = Array.from({ length: 48 }, (_, i) => new Date(start.getTime() + i * 3600_000));
-  const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() + i); return d.toISOString().slice(0, 10); });
+  const hours = Array.from({ length: 96 }, (_, i) => new Date(start.getTime() + i * 3600_000));
+  const days = Array.from({ length: 5 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() + i); return d.toISOString().slice(0, 10); });
   const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
   return {
     provider: "Open-Meteo", attribution: "Demo data", updatedAt: new Date().toISOString(),
     data: {
       current: { time: local(start), temperature_2m: 6.4, weather_code: 2, is_day: 1 },
       hourly: { time: hours.map(local), temperature_2m: hours.map((_, i) => +(6 + Math.sin((i - 6) / 24 * Math.PI * 2) * 3.5).toFixed(1)), weather_code: hours.map((_, i) => [2, 2, 3, 3, 61, 3, 2, 1][i % 8]) },
-      daily: { time: days, weather_code: [2, 3, 61, 1, 0, 3, 2], temperature_2m_max: [9, 8, 7, 10, 11, 8, 9], temperature_2m_min: [3, 2, 4, 1, 0, 2, 3],
+      daily: { time: days, weather_code: [2, 3, 61, 1, 0], temperature_2m_max: [9, 8, 7, 10, 11], temperature_2m_min: [3, 2, 4, 1, 0],
         // The clock's day arc (0.34): invented winter times at the demo place, a day of about eight hours.
         sunrise: days.map((d) => `${d}T08:12`), sunset: days.map((d) => `${d}T16:04`), daylight_duration: days.map(() => 28_320) },
       current_units: { temperature_2m: "°C" },
@@ -286,6 +287,21 @@ export function demoFeatures() {
   };
 }
 
+/** What the demo's devices say about their screens, like real ones of their kind: the whole screen and, held either way, the
+ *  page with the edges it keeps free. The iPhone and the iPad show EmberDeck from the home screen, the Android phone in the
+ *  app. */
+type DemoEdges = readonly [top: number, right: number, bottom: number, left: number];
+const demoScreen = (platform: "ios" | "android", [w, h]: readonly [number, number], dpr: number, held: "upright" | "turned", upright: DemoEdges, turned: DemoEdges) => {
+  const side = (width: number, height: number, [top, right, bottom, left]: DemoEdges) => ({ w: width, h: height, top, right, bottom, left });
+  const portrait = side(w, h, upright), landscape = side(h, w, turned), now = held === "upright" ? portrait : landscape;
+  return { w: now.w, h: now.h, dpr, platform, screen: { w, h, bars: false, portrait, landscape } };
+};
+export const demoScreens = {
+  iphone: demoScreen("ios", [393, 852], 3, "upright", [59, 0, 34, 0], [0, 59, 21, 59]),
+  ipad: demoScreen("ios", [820, 1180], 2, "turned", [24, 0, 20, 0], [24, 0, 20, 0]),
+  pixel: demoScreen("android", [412, 915], 2.625, "upright", [32, 0, 0, 0], [0, 0, 0, 32]),
+};
+
 /** "Handy & Tablet" as on a PC with three paired devices (neutral demo names, no household behind them). The address is
  *  a documentation address (RFC 5737), the pairing secret and the manual code are invented and open nothing. The shim
  *  answers every remote.* command from this; nothing reaches the host's own server, firewall or device list. Times are
@@ -309,14 +325,14 @@ export const demoRemote = () => ({
   devices: [
     // Safari's Home Screen app (no client of its own) with everything allowed.
     { id: "demo-device-iphone", name: "Demo-iPhone", form: "phone", tier: "launch", scopes: allScopes, ...everything, layoutId: null as string | null,
-      viewport: { w: 393, h: 852, dpr: 3 }, connected: true, secure: false, pairedAt: "", lastSeen: "", pairedDaysAgo: 12, seenMinutesAgo: 0, lastClient: null as string | null },
+      viewport: demoScreens.iphone, connected: true, secure: false, pairedAt: "", lastSeen: "", pairedDaysAgo: 12, seenMinutesAgo: 0, lastClient: null as string | null },
     // Restricted to looking ("Nur ansehen"), with the calendar among its data areas.
     { id: "demo-device-ipad", name: "Demo-iPad", form: "tablet", tier: "view", scopes: [...defaultScopes, "calendar"], ...nothingMore, layoutId: null as string | null,
-      viewport: { w: 1180, h: 820, dpr: 2 }, connected: true, secure: false, pairedAt: "", lastSeen: "", pairedDaysAgo: 9, seenMinutesAgo: 0, lastClient: null as string | null },
+      viewport: demoScreens.ipad, connected: true, secure: false, pairedAt: "", lastSeen: "", pairedDaysAgo: 9, seenMinutesAgo: 0, lastClient: null as string | null },
     // The EmberDeck app on the USB cable (its own 127.0.0.1 page): connected and secure, "Programme und Shortcuts
     // starten" off.
     { id: "demo-device-pixel", name: "Demo-Pixel", form: "phone", tier: "control", scopes: allScopes, ...everything, layoutId: null as string | null,
-      viewport: { w: 412, h: 915, dpr: 2.625 }, connected: true, secure: true, pairedAt: "", lastSeen: "", pairedDaysAgo: 3, seenMinutesAgo: 0, lastClient: "app 1.0.0 · WebView 140" as string | null },
+      viewport: demoScreens.pixel, connected: true, secure: true, pairedAt: "", lastSeen: "", pairedDaysAgo: 3, seenMinutesAgo: 0, lastClient: "app 1.0.0 · WebView 140" as string | null },
   ],
   /** What remote.defaults answers: new devices may do everything (the installer's and the setup's preselection). */
   deviceDefaults: { tier: "launch", scopes: allScopes, ...everything },
@@ -337,7 +353,8 @@ export const demoRemote = () => ({
   },
   /** Devices left out of the status (a scene that sets one up anew); set by the capture, never sent to the page. */
   hidden: [] as string[],
-  /** What remote.usb.open answers (the capture picks the outcome); null: paired, confirm the code on the PC. */
+  /** What comes of "Öffnen und koppeln" (remote.app.open; the capture picks the outcome); null: the phone started the
+   * pairing, confirm the code on the PC. */
   demoOpen: null as null | { ok: boolean; state: string; code?: string | null },
   diagnostics: null as null | Record<string, unknown>,
   /** "Es klappt nicht?": an invented run of the PC's checks. Windows treats the network as public and EmberDeck's
@@ -385,7 +402,7 @@ export const demoVpn = () => {
  *  muted their own microphone. Invented first names, no avatars (the card draws initials). */
 export const demoDiscordCrowd = () => ({
   localMute: ["1010"],
-  joined: ["Kim", "Noa", "Jules", "Mika", "Toni", "Bea"].map((n, i) => ({ nick: n, user: { id: String(1005 + i), username: n.toLowerCase(), global_name: n }, voice_state: { self_mute: i === 2, self_deaf: false } })),
+  joined: ["Kim", "Noa", "Jules", "Mika", "Toni", "Bea", "Lou", "Charlie", "Nika", "Remy", "Sascha", "Yuki"].map((n, i) => ({ nick: n, user: { id: String(1005 + i), username: n.toLowerCase(), global_name: n }, voice_state: { self_mute: i === 2, self_deaf: false } })),
 });
 
 /** An invented, connected Spotify account (own artwork; used only when the capture run switches it on, see shim.ts). */

@@ -1,0 +1,204 @@
+// What the dashboard's fit check looks at (panelfit.showcase.ts): every widget kind the way a person gets it, the variants
+// that are drawn differently (clock designs, hardware views, the visualizer, built widgets), and the states a list or a
+// player has beside the demo data: nothing there, one entry, many, long names. Invented data only.
+import { clockDesigns, clockDials, withDesign, withFace } from "../src/clock/clockConfig";
+import { sampleCustom, type Block, type CustomWidget, type DataSource } from "../src/custom";
+import { widgetCatalog } from "../src/profile";
+import { controlTiles, type Notification, type PendingRequest, type Profile, type Shortcut, type WidgetConfig, type WidgetKind } from "../src/types";
+import type { DemoBundle } from "./demo-data";
+
+/** What the page is told instead of the demo data. */
+export interface State {
+  /** Commands by name and their answers. */
+  answers?: Record<string, unknown>;
+  /** Commands that fail, as without a connection. */
+  fails?: string[];
+  /** Parts of the snapshot. */
+  patch?: Record<string, unknown>;
+  notifications?: Notification[];
+  /** Open requests of Codex and Claude; the window they open by themselves is closed. */
+  requests?: PendingRequest[];
+  /** The demo's own switches (shim.ts, window.__showcase…), e.g. { SetMedia: false }. */
+  demo?: Record<string, unknown>;
+}
+export interface Entry {
+  /** "clock" or "clock:flip"; -Kinds takes a kind (with all its variants) or a label. */
+  label: string;
+  kind: WidgetKind;
+  config: WidgetConfig;
+  /** The state for the widgets with these ids. */
+  state?: (ids: readonly string[]) => State;
+  /** Number of shortcuts in the profile (usually six). */
+  shortcuts?: number;
+  /** Settings of the profile other than the bench's own. */
+  settings?: Partial<Profile["settings"]>;
+  /** A state beside the usual one: left out by -Quick. */
+  extra?: true;
+}
+
+export function panelEntries(bundle: DemoBundle, lang: "de" | "en"): Entry[] {
+  const de = lang === "de";
+  const texts = de ? ["Paket abholen", "Unterlagen für die Steuer zusammensuchen und einscannen", "Zahnarzt anrufen", "Geburtstagsgeschenk für Alex besorgen", "Wäsche", "Fahrradreifen wechseln, bevor es am Wochenende losgeht", "Pflanzen gießen"]
+    : ["Pick up the parcel", "Find and scan the papers for the tax return", "Call the dentist", "Buy a birthday present for Alex", "Laundry", "Change the bicycle tyres before the weekend trip", "Water the plants"];
+  const story = de ? "Am Samstag zuerst zum Markt, danach das Paket abholen und die Lampe zurückbringen. Abends kommen Alex und Sam zum Essen, bis dahin Tisch aufbauen und Getränke kalt stellen."
+    : "On Saturday first to the market, then pick up the parcel and return the lamp. Alex and Sam come for dinner in the evening; set up the table and chill the drinks before.";
+  const times = <T>(count: number, make: (i: number) => T) => Array.from({ length: count }, (_, i) => make(i));
+
+  // ---- The usual widget ----
+  /** A picture for a built widget: a plain gradient. */
+  const gradient = "iVBORw0KGgoAAAANSUhEUgAAABAAAAAKCAIAAAAy3EnLAAABhklEQVR42nXPZ07CYACA4e9cJiYaR4wLUUT2hjILVoZlWaCUJRZEcaG4997iXrhwxxVHovGHxzA9QC/w5H3BXzzvl8z/jhZ+hovfgmVPRMUDzrjx1l5i7KyLe+wQ7KOSbZt8wwKtItpFEwx+2gq+IkXvodKXQPmjv+rWx8xhrHM358TJP7CLdptlWxblWpNmqVE/bzRNG5rAR7jklYIr732Ma0/dRQs76+IdOYR7qDRjVWyYoRVEt2CCZ2BkUmcZ1aDgOVDxgFffeplXWP2Zm3PsFByg4h2bfNOiWqVgwxxsmtKbx7S2YbVjQOUGd76aHAU3nDp5h1SDNGNVrpvVy4h+3micMSATOuuIBk1DrpQC65bhgG5uFm6cpODmIcjRr2zpkXuTUqJdHAJ0c+M627Danla5+hSeLhmekARjwkgrnwR0c4OQM0XBvk4JEReFo4JomBcnOB2Abq5X4U1K/QlxkBS2RvhkgJvA2UmM1Qvo5jokgRgFt4W4cX9Dp6e+212XsjPT/+Nv+QeNi5gUAAAAAElFTkSuQmCC";
+  const photos: WidgetConfig = { photoSource: { id: "0123456789abcdef", name: "Demo", kind: "folder" } };
+  const news: WidgetConfig = { newsFeeds: [{ id: "feed-city", url: "https://example.com/city.xml", title: "Sampletown Daily", category: "City" }, { id: "feed-tech", url: "https://example.com/tech.xml", title: "Demo Tech Notes", category: "Tech" }] };
+  const usual: Partial<Record<WidgetKind, WidgetConfig>> = {
+    homecontrols: { haEntities: ["light.desk", "light.ceiling", "switch.fan", "scene.evening"] },
+    notes: { notes: [{ id: "note-1", title: de ? "Einkauf" : "Shopping", text: de ? "# Wochenende\n- [x] Kaffee\n- [ ] Brot\n- **Frisches** Basilikum\n1. Zurückrufen" : "# Weekend\n- [x] Coffee\n- [ ] Bread\n- **Fresh** basil\n1. Call back" },
+      { id: "note-2", title: de ? "Ideen" : "Ideas", text: de ? "Regal im Flur, Lampe fürs Lesen" : "Shelf for the hall, a reading lamp" }] },
+    checklist: { lists: [{ id: "list-1", title: de ? "Heute" : "Today", items: [[0, true], [2, false], [6, false], [3, false]].map(([i, done]) => ({ id: `item-${i}`, text: texts[i as number], done: done as boolean })) }] },
+    photos, news,
+    markets: { marketSymbols: [{ id: "m1", kind: "crypto", symbol: "ember-coin" }, { id: "m2", kind: "crypto", symbol: "spark-token" }, { id: "m3", kind: "stock", symbol: "SMPL" }, { id: "m4", kind: "stock", symbol: "DMX" }] },
+    github: { githubRepos: ["demo-org/ember-tools"] },
+    agents: { agent: "codex" },
+    custom: { custom: sampleCustom() },
+  };
+  const kinds: Entry[] = (Object.keys(widgetCatalog) as WidgetKind[]).map((kind) => ({ label: kind, kind, config: usual[kind] ?? {} }));
+
+  // ---- Variants that are drawn differently ----
+  const sensor = (id: string): DataSource => ({ kind: "sensor", id });
+  const cpu = sensor("windows/cpu/load"), gpu = sensor("/gpu-demo/0/load/0"), ram = sensor("windows/ram/load"), heat = sensor("/gpu-demo/0/temperature/0");
+  const built = (name: string, custom: Omit<CustomWidget, "blocks">, blocks: Omit<Block, "id">[]): Entry =>
+    ({ label: `custom:${name}`, kind: "custom", config: { custom: { ...custom, blocks: blocks.map((b, i) => ({ id: `block-${i}`, ...b })) } } });
+  const variants: Entry[] = [
+    ...(["numbers", "bars", "graph"] as const).map((display): Entry => ({ label: `sensors:${display}`, kind: "sensors", config: { display } })),
+    { label: "sensors:range", kind: "sensors", config: { display: "graph", showRange: true } },
+    ...clockDesigns.filter(({ id }) => id !== "digital").map(({ id }): Entry => ({ label: `clock:${id}`, kind: "clock",
+      config: withDesign(id === "world" ? { clockZones: [{ zone: "Asia/Tokyo" }, { zone: "America/New_York" }] } : {}, id) })),
+    ...clockDials.map((dial): Entry => ({ label: `clock:${dial}`, kind: "clock", config: withFace(withDesign({}, "analog"), dial) })),
+    { label: "media:visualizer", kind: "media", config: { visualizer: "bars" } },
+    { label: "controls:all", kind: "controls", config: { controlTiles: [...controlTiles] } },
+    { label: "power:lock", kind: "power", config: { powerAction: "lock" } },
+    { label: "news:cards", kind: "news", config: { ...news, newsLayout: "cards" } }, { label: "news:ticker", kind: "news", config: { ...news, newsLayout: "ticker" } },
+    { label: "timer:sleep", kind: "timer", config: { timerMode: "sleep" } },
+    { label: "agents:claude", kind: "agents", config: { agent: "claude" } },
+    { label: "limits:one", kind: "limits", config: { limitsAgent: "codex" } },
+    { label: "github:all", kind: "github", config: { ...usual.github, githubShow: ["stars", "downloads", "release", "issues", "pulls", "actions", "commits"] } },
+    { label: "storage:all", kind: "storage", config: { storageDetails: ["type", "speed", "temp", "health"], storageWarn: 90 } },
+    { label: "photos:info", kind: "photos", config: { ...photos, photoInfo: true } },
+    built("value", { layout: "row" }, [{ type: "value", label: "GPU", source: heat, unit: "°C", size: "l" }]),
+    built("column", { layout: "column" }, [{ type: "text", text: de ? "Mein PC" : "My PC", size: "l" }, { type: "value", label: "CPU", source: cpu, unit: "%" },
+      { type: "bar", label: "RAM", source: ram, unit: "%", min: 0, max: 100 }, { type: "graph", label: "GPU", source: gpu, unit: "%" }]),
+    built("grid", { layout: "grid", columns: 3 }, [{ type: "ring", label: "CPU", source: cpu, unit: "%", min: 0, max: 100 }, { type: "ring", label: "GPU", source: gpu, unit: "%", min: 0, max: 100 },
+      { type: "ring", label: "RAM", source: ram, unit: "%", min: 0, max: 100 }, { type: "value", label: de ? "Herunter" : "Down", source: { kind: "network", field: "down" }, unit: "Mbit/s", decimals: 1 },
+      { type: "value", label: de ? "Hoch" : "Up", source: { kind: "network", field: "up" }, unit: "Mbit/s", decimals: 1 }, { type: "value", label: "Ping", source: { kind: "network", field: "ping" }, unit: "ms" }]),
+    built("buttons", { layout: "grid", columns: 2 }, [{ type: "button", label: de ? "Mikrofon stumm" : "Mute microphone", action: { kind: "deck", action: "micMute" } },
+      { type: "toggle", label: de ? "Stehlampe" : "Floor lamp", source: { kind: "ha", entity: "light.desk" }, action: { kind: "ha", entity: "light.desk" } },
+      { type: "toggle", label: de ? "Ventilator" : "Fan", source: { kind: "ha", entity: "switch.fan" }, action: { kind: "ha", entity: "switch.fan" } },
+      { type: "button", label: de ? "PC sperren" : "Lock the PC", action: { kind: "power", action: "lock" } }]),
+    // Every kind of block with long words, and as many as a card in daily use may have.
+    built("mixed", { layout: "grid", columns: 2 }, [{ type: "image", label: de ? "Farbverlauf" : "Gradient", image: `data:image/png;base64,${gradient}` },
+      { type: "text", text: de ? "Heute Abend Sicherung starten und Lüfter reinigen" : "Start the backup tonight and clean the fans" },
+      { type: "bar", label: de ? "Arbeitsspeicher belegt" : "Memory in use", source: ram, unit: "%", min: 0, max: 100 }, { type: "graph", label: de ? "Grafikkarte" : "Graphics card", source: gpu, unit: "%" },
+      { type: "toggle", label: de ? "Wohnzimmerbeleuchtung" : "Living room lights", source: { kind: "ha", entity: "light.desk" }, action: { kind: "ha", entity: "light.desk" } },
+      { type: "button", label: de ? "Kaffeemaschine" : "Coffee machine", source: { kind: "time", field: "time" }, action: { kind: "deck", action: "micMute" } }]),
+    built("many", { layout: "grid", columns: 4 }, Array.from({ length: 12 }, (_, i): Omit<Block, "id"> => ({ type: i % 4 === 3 ? "bar" : "value", label: ["CPU", "GPU", "RAM", de ? "Speicher" : "Memory"][i % 4], source: [cpu, gpu, ram, ram][i % 4], unit: "%", min: 0, max: 100 }))),
+  ];
+
+  // ---- States beside the usual one ----
+  const { snapshot, features, spotify } = bundle;
+  const whole: WidgetConfig = { showSeconds: true, clockHours: "12", clockWeek: true, timeZone: "Asia/Tokyo" };
+  const answer = (method: string, result: unknown) => () => ({ answers: { [method]: result } });
+  const patch = (part: Record<string, unknown>) => () => ({ patch: part });
+  const kitchen = ({ left, ringing, ...timer }: { left?: number; ringing?: boolean; remaining?: number; duration?: number }) => (ids: readonly string[]): State => {
+    const now = Date.now();
+    const all = { duration: 1500, remaining: 1500, dndSet: false, ...timer, end: left ? now + left * 1000 : null, ringing: ringing ? now : null };
+    return { answers: { "timer.read": { now, timers: Object.fromEntries(ids.map((id) => [id, all])) } } };
+  };
+  const appointments = (count: number) => times(count, (i) => {
+    const start = Math.ceil((Date.now() + (40 + i * 460) * 60_000) / 900_000) * 900_000;
+    return { calendar: de ? "Familie" : "Family", title: texts[(i * 3 + 1) % texts.length], start: new Date(start).toISOString(), end: new Date(start + 3_600_000).toISOString(), allDay: i % 4 === 3 };
+  });
+  const messages = (count: number): Notification[] => times(count, (i) => ({ id: `message-${i}`, source: ["Hardware", "Home Assistant", "Claude Code"][i % 3], title: texts[(i * 3 + 1) % texts.length],
+    message: i % 4 === 3 ? "" : story, priority: i % 3 === 0 ? "high" : "normal", time: new Date(Date.now() - (i * 47 + 6) * 60_000).toISOString(), read: i > 2 }));
+  const devices = snapshot.audio!.devices, sessions = snapshot.audio!.sessions;
+  /** Sound with names as long as Windows' and programs' own: the first output plays, one channel per program. */
+  const sound = (outputs: string[], apps: string[]) => patch({ audio: {
+    devices: [...outputs.map((name, i) => ({ ...devices[0], id: i ? `long-${i}` : devices[0].id, name, active: !i })), { ...devices[2], name: de ? "Mikrofon (Demo Headset Pro Wireless)" : "Microphone (Demo Headset Pro Wireless)" }],
+    sessions: apps.map((name, i) => ({ ...sessions[0], id: `long-app-${i}`, name, pid: 300 + i, volume: [.8, .65, .4, 1, .05, .3][i % 6], mute: i === 2 })) } });
+  const longOutputs = de ? ["Digitalausgang mit Raumklang (Demo High Definition Audio)", "Kopfhörer im Wohnzimmer (Demo Headset Pro Wireless)", "Lautsprecher (Demo Audio)"]
+    : ["Digital Output with Virtual Surround (Demo High Definition Audio)", "Living Room Headphones (Demo Headset Pro Wireless)", "Speakers (Demo Audio)"];
+  const longApps = de ? ["Demo-Aufnahmestudio Professional", "The Long Road Beyond the Northern Mountains", "Bildschirmübertragung", "Musik"] : ["Demo Recording Studio Professional", "The Long Road Beyond the Northern Mountains", "Videoconferencing", "Music"];
+  const longGame = "The Long Road Beyond the Northern Mountains";
+  const extras: Omit<Entry, "extra">[] = [
+    ...clockDesigns.map(({ id }) => ({ label: `clock:${id}-whole`, kind: "clock" as const,
+      config: withDesign({ ...whole, ...(id === "world" ? { clockZones: [{ zone: "Europe/London" }, { zone: "America/New_York" }, { zone: "Australia/Sydney" }] } : {}) }, id) })),
+    { label: "media:idle", kind: "media", config: {}, state: () => ({ demo: { SetMedia: false } }) },
+    { label: "media:long", kind: "media", config: {}, state: patch({ media: { ...snapshot.media, title: "The Long Way Home Through the Harbour Lights (Extended Night Version)", artist: "Demo Ensemble feat. The Sample Keys & North Harbor", playing: false } }) },
+    // With a connected account: the heart, the library and, where there is room, the next titles.
+    { label: "media:spotify", kind: "media", config: {}, state: () => ({ patch: { media: { ...snapshot.media, source: "Spotify", appName: "Spotify" } }, answers: { "integrations.status": { spotify: { connected: true, premium: true } },
+      "spotify.read": { connected: true, active: true, playing: true, liked: true, premium: true, track: { ...spotify.current, name: snapshot.media!.title }, items: spotify.next } } }) },
+    { label: "game:running", kind: "game", config: {}, state: () => ({ demo: { SetGaming: true } }) },
+    { label: "game:plain", kind: "game", config: {}, state: patch({ game: { ...bundle.gamingSnapshot.game, title: longGame, artwork: null } }) },
+    { label: "network:fast", kind: "network", config: {}, state: patch({ network: { ...snapshot.network, downBytes: 140_000_000, upBytes: 42_000_000, pingInternet: 142, lossPercent: 12 } }) },
+    { label: "github:error", kind: "github", config: usual.github!, state: answer("github.repos", { ...features.github, repos: [{ repo: "demo-org/ember-tools", ok: false, error: "Repository nicht gefunden." }] }) },
+    { label: "github:many", kind: "github", config: { githubRepos: times(5, (i) => `demo-org/tools-${i}`) }, state: answer("github.repos", { ...features.github, repos: times(5, (i) => ({ ...features.github.repos[0], repo: `demo-org/tools-${i}`,
+      name: ["ember-tools", "spark-panel-for-small-screens", "lantern", "tide", "orchard-cli"][i], stars: [1284, 58, 20_431, 7, 912][i], downloadsTotal: [15_890, 912, 1_284_390, 0, 44][i] })) }) },
+    { label: "discord:idle", kind: "discord", config: {}, state: patch({ discord: { ...snapshot.discord, voice: null }, discordSpeaking: [] }) },
+    { label: "discord:crowd", kind: "discord", config: {}, state: () => ({ demo: { SetCrowd: true } }) },
+    // No call: favourite channels to join, from one to more than a card has room for; and before the connection is set up.
+    ...[1, 2, 4, 8].map((count) => ({ label: `discord:favorites-${count}`, kind: "discord" as const, config: {}, state: patch({ discord: { ...snapshot.discord, voice: null }, discordSpeaking: [] }),
+      settings: { discordFavorites: times(count, (i) => ({ id: `22${i}`, name: (de ? ["Allgemein", "Spieleabend", "Musik", "Besprechung Projektgruppe", "Lernen", "Kino", "Ruheraum", "Werkstatt am Samstag"] : ["General", "Game night", "Music", "Project group meeting", "Study", "Cinema", "Quiet room", "Saturday workshop"])[i], guildId: "3001", guildName: "Demo server" })) } })),
+    { label: "discord:setup", kind: "discord", config: {}, state: patch({ discord: { ready: false }, discordSpeaking: [] }) },
+    { label: "mixer:many", kind: "mixer", config: { mixerMode: "all" }, state: patch({ audio: { devices, sessions: [...sessions, ...["Videokonferenz", "Browser", "Mail", "Music production suite"].map((name, i) => ({ ...sessions[0], id: `more-${i}`, name, pid: 200 + i, volume: .2 + i * .2 }))] } }) },
+    { label: "mixer:long", kind: "mixer", config: { mixerMode: "all" }, state: sound(longOutputs, longApps) }, { label: "audiodevices:long", kind: "audiodevices", config: {}, state: sound(longOutputs, []) },
+    { label: "audiodevices:many", kind: "audiodevices", config: {}, state: patch({ audio: { sessions, devices: [...devices, ...[de ? "Lautsprecher (USB-Audio, 7.1)" : "Speakers (USB audio, 7.1)", "HDMI (Display 1)", "Studio monitor", "Bluetooth headset"]
+      .map((name, i) => ({ ...devices[1], id: `more-${i}`, name }))] } }) },
+    { label: "homecontrols:many", kind: "homecontrols", config: { haEntities: times(9, (i) => `light.demo${i}`) }, state: patch({ haControls: times(9, (i) => ({ id: `light.demo${i}`, domain: i % 3 === 2 ? "switch" : "light", state: i % 2 ? "off" : "on",
+      name: (de ? ["Stehlampe", "Deckenlicht Wohnzimmer", "Ventilator", "Küche", "Kinderzimmer Nachtlicht", "Kaffeemaschine", "Flur", "Schreibtisch", "Steckdose Balkon"] : ["Floor lamp", "Living room ceiling light", "Fan", "Kitchen", "Night light nursery", "Coffee machine", "Hall", "Desk", "Balcony socket"])[i], attributes: {} })) }) },
+    { label: "shortcuts:two", kind: "shortcuts", config: {}, shortcuts: 2 }, { label: "shortcuts:many", kind: "shortcuts", config: {}, shortcuts: 16 },
+    { label: "windows:many", kind: "windows", config: {}, state: answer("windows.list", times(11, (i) => ({ id: `w${i}`, title: [`${texts[i % texts.length]} – Editor`, "Posteingang – Mail", "Explorer"][i % 3], process: ["editor", "mail", "explorer"][i % 3], minimized: i % 4 === 3, icon: null }))) },
+    { label: "windows:none", kind: "windows", config: {}, state: answer("windows.list", []) },
+    { label: "calendar:none", kind: "calendar", config: {}, state: answer("ha.events", []) }, { label: "calendar:one", kind: "calendar", config: {}, state: answer("ha.events", appointments(1)) },
+    { label: "calendar:many", kind: "calendar", config: {}, state: answer("ha.events", appointments(14)) },
+    { label: "timer:running", kind: "timer", config: {}, state: kitchen({ left: 754 }) }, { label: "timer:ringing", kind: "timer", config: {}, state: kitchen({ remaining: 0, ringing: true }) },
+    { label: "timer:sleep-running", kind: "timer", config: { timerMode: "sleep" }, state: () => ({ patch: { sleepTimer: { active: true, mode: "time", paused: false, endsAt: Date.now() + 1_500_000, left: 1500, total: 2700, fade: 60, fading: false } } }) },
+    { label: "notes:none", kind: "notes", config: {} },
+    { label: "notes:many", kind: "notes", config: { notes: times(9, (i) => ({ id: `note-${i}`, title: i % 3 === 1 ? texts[1] : `${de ? "Notiz" : "Note"} ${i + 1}`, text: `# ${texts[0]}\n${story}\n- ${texts[2]}\n- [x] ${texts[4]}\n- [ ] ${texts[3]}\n${story}` })) } },
+    { label: "checklist:none", kind: "checklist", config: {} },
+    { label: "checklist:many", kind: "checklist", config: { lists: [{ id: "list-1", title: de ? "Heute" : "Today", items: times(19, (i) => ({ id: `item-${i}`, text: texts[i % texts.length], done: i < 5 })) }, { id: "list-2", title: de ? "Einkaufsliste" : "Groceries", items: [] }] } },
+    { label: "notifications:none", kind: "notifications", config: {}, state: () => ({ notifications: [] }) }, { label: "notifications:many", kind: "notifications", config: {}, state: () => ({ notifications: messages(20) }) },
+    { label: "news:none", kind: "news", config: news, state: answer("feeds.read", { feeds: features.feeds.feeds, items: [] }) },
+    { label: "markets:none", kind: "markets", config: {} }, { label: "markets:one", kind: "markets", config: { marketSymbols: usual.markets!.marketSymbols!.slice(0, 1) } },
+    { label: "markets:many", kind: "markets", config: { marketSymbols: times(14, (i) => ({ id: `s${i}`, kind: i % 4 < 2 ? "crypto" as const : "stock" as const, symbol: `s${i}` })) },
+      state: answer("markets.quotes", { ...features.quotes, quotes: times(14, (i) => ({ ...features.quotes.quotes[i % 4], symbol: `s${i}`, price: [98_765, 1.0842, 187.26, .000_012_34, 123_456][i % 5] })) }) },
+    { label: "friends:many", kind: "friends", config: {}, state: answer("steam.friends", { ...features.friends, friends: times(15, (i) => ({ ...features.friends.friends[i % 5], id: `765611900000001${i + 10}`, name: ["Nova", "Kestrel the Quiet One", "Pixel Fox", "Juniper", "Marlow"][i % 5] })) }) },
+    { label: "friends:none", kind: "friends", config: {}, state: answer("steam.friends", { ...features.friends, friends: [] }) },
+    { label: "storage:one", kind: "storage", config: {}, state: patch({ storage: { ...features.storage, drives: features.storage.drives.slice(0, 1) } }) },
+    { label: "storage:many", kind: "storage", config: {}, state: patch({ storage: { ...features.storage, drives: times(6, (i) => ({ ...features.storage.drives[i % 3], letter: `${"CDEFGH"[i]}:` })) } }) },
+    // Two drives without names of their own, as most have them; and drives without a temperature, with the reason.
+    { label: "storage:two", kind: "storage", config: {}, state: patch({ storage: { ...features.storage, drives: features.storage.drives.slice(0, 2).map((d) => ({ ...d, label: "" })) } }) },
+    { label: "storage:cold", kind: "storage", config: {}, state: patch({ storage: { ...features.storage, drives: features.storage.drives.map((d) => ({ ...d, temperature: null, temperatureIssue: "windows10" })) } }) },
+    { label: "batteries:one", kind: "batteries", config: {}, state: patch({ batteries: { ...features.batteries, unsupported: [], devices: features.batteries.devices.slice(0, 1) } }) },
+    // Windows names its power plans in its own language; a person adds more of them.
+    ...[3, 7].map((count) => ({ label: `powerplan:${count}`, kind: "powerplan" as const, config: {}, state: patch({ powerPlan: { active: `plan-${count - 1}`, error: null, plans: (de ? ["Ausbalanciert", "Energiesparmodus", "Höchstleistung", "Ultimative Leistung", "Leise am Abend", "Spielen", "Videoschnitt und Rendern"]
+      : ["Balanced", "Power saver", "High performance", "Ultimate Performance", "Quiet evenings", "Gaming", "Video editing and rendering"]).slice(0, count).map((name, i) => ({ id: `plan-${i}`, name, builtIn: i < 4 })) } }) })),
+    { label: "limits:manual", kind: "limits", config: {}, settings: { claudeLimitsAuto: false } },
+    { label: "agents:idle", kind: "agents", config: { agent: "codex" }, state: patch({ codex: { ...snapshot.codex, sessions: [] } }) },
+    { label: "agents:long", kind: "agents", config: { agent: "codex" }, state: patch({ codex: { ...snapshot.codex, sessions: [{ ...snapshot.codex.sessions[0], step: "commandExecution", output: `${snapshot.codex.sessions[0].output}\n\n${story}\n\n${story}`,
+      title: de ? "Einstellungen der neuen Version in Gruppen ordnen und alle Verweise der Anleitung prüfen" : "Sort the settings of the new version into groups and check every link of the documentation" }] } }) },
+    { label: "agents:none", kind: "agents", config: { agent: "claude" }, state: patch({ claude: { ...snapshot.claude, sessions: [], limits: null, status: "Nicht verbunden", installed: false } }) },
+    ...(["agents", "notifications"] as const).map((kind) => ({ label: `${kind}:asking`, kind, config: kind === "agents" ? { agent: "codex" as const } : {}, state: () => ({ requests: [{ key: "request-1", agent: "Codex", connectionId: "demo",
+      sessionId: snapshot.codex.sessions[0].id, project: "Demo", method: "item/commandExecution/requestApproval", payload: { command: "npm test" }, choices: ["accept", "decline"], createdAt: new Date().toISOString(), stale: false }] }) })),
+    { label: "photos:none", kind: "photos", config: {} }, { label: "github:none", kind: "github", config: {} },
+    { label: "weather:none", kind: "weather", config: {}, settings: { weather: { enabled: false, name: "", latitude: 0, longitude: 0, unit: "celsius" } } },
+    { label: "weather:offline", kind: "weather", config: {}, state: () => ({ fails: ["weather.read"] }) },
+    { label: "weather:old", kind: "weather", config: {}, state: answer("weather.read", { ...bundle.weather, updatedAt: new Date(Date.now() - 95 * 60_000).toISOString(), stale: "Wetter nicht erreichbar" }) },
+  ];
+  return [...kinds, ...variants, ...extras.map((entry): Entry => ({ ...entry, extra: true }))];
+}
+
+/** Shortcuts without pictures (letters and symbols stand in); nothing here is ever started. */
+export function demoShortcuts(count: number, lang: "de" | "en"): Shortcut[] {
+  const de = lang === "de";
+  const names = ["Browser", de ? "Projekte" : "Projects", de ? "Musik" : "Music", de ? "Spiele" : "Games", "Notepad", de ? "Rechner" : "Calculator", de ? "Bildbearbeitung" : "Photo editor", "Terminal",
+    de ? "Einkaufsliste öffnen" : "Open shopping list", "Mail", de ? "Kalender" : "Calendar", "Downloads", de ? "Videoschnitt" : "Video editing", "Chat", de ? "Wetterkarte" : "Weather map", de ? "Aufnahme starten" : "Start recording"];
+  return names.slice(0, count).map((label, i) => ({ id: `shortcut-${i}`, label, type: i % 3 === 0 ? "url" : i % 3 === 1 ? "folder" : "app", target: i % 3 === 0 ? "https://example.com" : i % 3 === 1 ? "C:\\Demo" : "C:\\Demo\\app.exe" }));
+}

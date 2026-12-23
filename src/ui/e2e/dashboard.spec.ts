@@ -251,12 +251,13 @@ test("touch dragging uses native touch events and settings remain reachable", as
   await page.getByRole("button", {name:"Einstellungen",exact:true}).click();
   await page.getByRole("button", {name:"Layout anpassen",exact:true}).click();
   const before = await attrs();
-  const header = page
+  // The whole card is the drag surface.
+  const card = page
     .locator(".grid-stack-item")
     .first()
-    .locator(".widget-drag-handle");
-  const r = await header.boundingBox();
-  if (!r) throw new Error("No header");
+    .locator(".grid-stack-item-content");
+  const r = await card.boundingBox();
+  if (!r) throw new Error("No card");
   const touch = async (type: "touchStart" | "touchMove" | "touchEnd", x: number, y: number) =>
     cdp.send("Input.dispatchTouchEvent", {
       type,
@@ -265,17 +266,21 @@ test("touch dragging uses native touch events and settings remain reachable", as
           ? []
           : [{ x, y, id: 1, radiusX: 2, radiusY: 2, force: 1 }],
     });
+  // Onto the middle of the next card: the two change places and sizes (gridDrop.ts), also on a full page.
+  const next = await page.locator(".grid-stack-item").nth(1).locator(".grid-stack-item-content").boundingBox();
+  if (!next) throw new Error("No second card");
+  const to = { x: next.x + next.width / 2, y: next.y + next.height / 2 };
   await touch("touchStart", r.x + 65, r.y + 20);
   // No long press: a natural swipe must move and resize right away.
   await page.waitForTimeout(20);
   for (let i = 1; i <= 12; i++) {
-    await touch("touchMove", r.x + 65 + (r.width + 12) * i / 12, r.y + 20);
+    await touch("touchMove", r.x + 65 + (to.x - r.x - 65) * i / 12, r.y + 20 + (to.y - r.y - 20) * i / 12);
     await page.waitForTimeout(18);
   }
   await touch("touchEnd", 0, 0);
-  await expect
-    .poll(async () => JSON.stringify(await attrs()))
-    .not.toBe(JSON.stringify(before));
+  const byId = (cards: Awaited<ReturnType<typeof attrs>>) => Object.fromEntries(cards.map(({ id, ...place }) => [id, place]));
+  const [{ id: one, ...first }, { id: two, ...second }] = before;
+  await expect.poll(async () => byId(await attrs())).toEqual({ ...byId(before), [one!]: second, [two!]: first });
   const beforeResize = await attrs();
   const grip = await shrinkable();
   await touch("touchStart", grip.x, grip.y);
@@ -304,6 +309,87 @@ test("touch dragging uses native touch events and settings remain reachable", as
   await expect(page.getByText("Dein Profil mitnehmen")).toBeVisible();
   await page.getByRole("button", { name: "Schließen", exact: true }).click();
 });
+// A page without a free cell: GridStack alone moves nothing there. What lies under the pointer decides (gridDrop.ts).
+test("dragging on a full page swaps in the middle, inserts at the edge and goes back with Escape", async () => {
+  type Card = { id: string; kind: string; x: number; y: number; w: number; h: number };
+  const original = (await native<{ profile: { layouts: { standard: { widgets: Card[] }[] } } }>("init")).profile;
+  // The five cards of the first dashboard, where they lay before the tests above moved them.
+  const full = structuredClone(original), home: Record<string, number[]> = { clock: [0, 0, 8, 6], media: [8, 0, 8, 6], shortcuts: [16, 0, 8, 6], sensors: [0, 6, 12, 6], controls: [12, 6, 12, 6] };
+  for (const card of full.layouts.standard[0].widgets) [card.x, card.y, card.w, card.h] = home[card.kind];
+  const kinds = new Map(full.layouts.standard[0].widgets.map(({ id, kind }) => [id, kind]));
+  await metrics(1280, 720);
+  await restoreProfile(full);
+  await page.getByRole("button", { name: "Einstellungen", exact: true }).click();
+  await page.getByRole("button", { name: "Layout anpassen", exact: true }).click();
+  const places = async () => Object.fromEntries((await attrs()).map(({ id, x, y, w, h }) => [kinds.get(id!), [x, y, w, h].map(Number)]));
+  const before = await places(), undo = page.getByRole("button", { name: "Rückgängig", exact: true });
+  expect(before).toEqual(home);
+  const spot = async (kind: string, x = 0.5, y = 0.5) => {
+    const box = await page.locator(`.grid-stack-item[data-widget-kind="${kind}"]`).boundingBox();
+    if (!box) throw new Error(`No card ${kind}`);
+    return { x: box.x + box.width * x, y: box.y + box.height * y };
+  };
+  const take = async (kind: string, to: { x: number; y: number }) => {
+    const from = await spot(kind);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 12 });
+  };
+  // A small card on a large one: seen before it is let go, saved as seen, one step to undo.
+  const swapped = { ...before, clock: before.controls, controls: before.clock };
+  await take("clock", await spot("controls"));
+  // The card in the hand keeps the attributes of its old place until it is let go.
+  await expect.poll(async () => (await places()).controls).toEqual(before.clock);
+  await expect(page.locator(".grid-drop-badge")).toHaveText("Tauschen");
+  await page.mouse.up();
+  await expect.poll(places).toEqual(swapped);
+  await undo.click();
+  await expect.poll(places).toEqual(before);
+  await expect(undo).toBeDisabled();
+  // At the edge of a card it comes in beside it, and the others move up.
+  await take("clock", await spot("shortcuts", 0.97));
+  await page.mouse.up();
+  await expect.poll(places).toEqual({ ...before, media: [0, 0, 8, 6], shortcuts: [8, 0, 8, 6], clock: [16, 0, 8, 6] });
+  await undo.click();
+  await expect.poll(places).toEqual(before);
+  // Escape puts everything back and leaves the editor open.
+  await take("clock", await spot("controls"));
+  await expect.poll(places).not.toEqual(before);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect.poll(places).toEqual(before);
+  await expect(undo).toBeDisabled();
+  // So does a release nobody heard (beside the window): the mouse comes back without a button, and a click drops nothing.
+  const media = await spot("media");
+  await take("clock", await spot("controls"));
+  await expect.poll(places).not.toEqual(before);
+  await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...media, button: "none", buttons: 0 });
+  await expect.poll(places).toEqual(before);
+  await page.mouse.up();
+  await page.mouse.click(media.x, media.y);
+  await page.waitForTimeout(200);
+  expect(await places()).toEqual(before);
+  await expect(undo).toBeDisabled();
+  // Only the mouse that holds the card counts: a tap on another card changes nothing, nor does one in the empty corner
+  // below the page, of which the browser makes a click.
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+  await take("clock", await spot("controls"));
+  await expect.poll(async () => (await places()).controls).toEqual(before.clock);
+  const seen = await places();
+  for (const { x, y } of [media, { x: 4, y: 716 }]) {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y, id: 1, radiusX: 2, radiusY: 2, force: 1 }] });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await page.waitForTimeout(200);
+    expect(await places()).toEqual(seen);
+  }
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await page.mouse.up();
+  await expect.poll(places).toEqual(swapped);
+  await undo.click();
+  await expect.poll(places).toEqual(before);
+  await page.getByRole("button", { name: "Fertig", exact: true }).click();
+  await restoreProfile(original);
+});
 // Settings come back where they were left (dialogs/settingsPlace.ts): the same section, scrolled as before, on the PC
 // layout (wheel) and on a small panel (touch swipe); for this app session only, so a reload starts at the beginning.
 test("settings reopen on the last section at its scroll position", async () => {
@@ -322,7 +408,7 @@ test("settings reopen on the last section at its scroll position", async () => {
   const top = await pane.evaluate((e) => e.scrollTop);
   await close();
   await gear().click();
-  await expect(page.locator('nav.settings-tabs [aria-current="page"]')).toHaveText("Darstellung");
+  await expect(page.locator('nav.u-sections [aria-current="page"]')).toHaveText("Darstellung");
   await expect.poll(() => pane.evaluate((e) => e.scrollTop)).toBe(top);
   await close();
   // Small panel: the whole window scrolls; a finger swipe is remembered the same way.
@@ -364,8 +450,11 @@ test("adding a page, adding a widget and removing it can be undone", async () =>
     .getByRole("button", { name: "Wetter konfigurieren", exact: true })
     .click();
   await page.getByRole("button", { name: "Entfernen", exact: true }).click();
+  // Removing asks first; the confirmation arms after a moment.
+  await page.getByRole("dialog", { name: /entfernen\?$/ }).getByRole("button", { name: "Entfernen", exact: true }).click();
   await expect(page.locator(".widget")).toHaveCount(0);
-  await page.getByRole("button", { name: "Rückgängig", exact: true }).click();
+  // The message about the removal offers the same: here the editor bar undoes it.
+  await page.locator("[data-tour=dock]").getByRole("button", { name: "Rückgängig", exact: true }).click();
   await expect(page.locator(".widget")).toHaveCount(1);
   await page.getByRole("button", { name: "Fertig", exact: true }).click();
 });
@@ -514,11 +603,16 @@ test("Claude telemetry fixtures render independent limits and context for an obs
   await metrics(1024, 600);
   await page.getByRole("button", {name: "KI-Center", exact: true}).click();
   await page.getByRole("button", {name: "Claude", exact: true}).click();
+  const compose = page.locator(".task-compose");
+  await expect(compose).toBeVisible();
   await page.locator(".session-list button").filter({hasText: payload.session_name}).click();
-  await expect(page.locator(".account-limits")).toContainText("30%");
-  await expect(page.locator(".account-limits")).toContainText("Noch keine Daten");
+  await expect(page.locator(".account-limits")).toContainText(/5 Stunden\s*30\s?%/);
+  // Only the windows the account reports have a place: no empty one for the week.
+  await expect(page.locator(".account-limits .limit-block")).toHaveCount(1);
   await expect(page.locator(".agent-main")).toContainText("Kontext: 12,5 % genutzt");
   await expect(page.locator(".agent-main")).toContainText("claude-test-fixture");
+  // An observed session is only watched: nothing here sends it a task or starts one for it.
+  await expect(compose).toHaveCount(0);
   await expect(page.getByRole("button", {name: "Im Claude-Terminal starten", exact: true})).toHaveCount(0);
   for (const [width, height] of [[1024, 600], [800, 480]]) {
     await metrics(width, height);
@@ -526,7 +620,14 @@ test("Claude telemetry fixtures render independent limits and context for an obs
     await page.screenshot({path: path.resolve(`../../artifacts/claude-telemetry-fixture-${width}x${height}.png`)});
     expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth && document.body.scrollHeight <= innerHeight)).toBe(true);
   }
-  await send({...payload, rate_limits: null});
-  await expect(page.locator(".account-limits")).not.toContainText("29,5% genutzt");
+  // A session that has asked nothing yet names no limits: that says nothing about the account, the known ones stay.
+  await send({...payload, session_name: "Claude-Telemetrie · ohne Limits", rate_limits: null});
+  await expect(page.locator(".session-list button").filter({hasText: "ohne Limits"})).toHaveCount(1);
+  await expect(page.locator(".account-limits")).toContainText(/5 Stunden\s*30\s?%/);
+  // A window that is no longer reported goes instead of keeping its last value.
+  await send({...payload, rate_limits: {seven_day: {used_percentage: 8, resets_at: Math.floor(Date.now()/1000)+86400}}});
+  await expect(page.locator(".account-limits")).toContainText(/8\s?%/);
+  await expect(page.locator(".account-limits")).not.toContainText(/30\s?%/);
+  await expect(page.locator(".account-limits .limit-block")).toHaveCount(1);
   await page.getByRole("button", {name: "Schließen", exact: true}).click();
 });

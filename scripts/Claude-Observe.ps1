@@ -15,10 +15,14 @@ try {
     $fields = if ($Mode -eq 'StatusLine') {
         @('session_id','session_name','cwd','workspace','model','context_window','rate_limits')
     } else {
-        @('session_id','cwd','hook_event_name','tool_name','prompt','model','session_title','last_assistant_message','notification_type','title','message','error','error_details')
+        @('session_id','agent_id','cwd','hook_event_name','tool_name','prompt','model','session_title','last_assistant_message','notification_type','title','message','error','error_details')
     }
     foreach ($field in $fields) {
         if ($payload.PSObject.Properties.Name -contains $field) { $selected[$field] = $payload.$field }
+    }
+    # What still runs in the background, by type alone: descriptions and command lines stay with Claude.
+    if ($Mode -eq 'Hook' -and $payload.PSObject.Properties.Name -contains 'background_tasks') {
+        $selected['background_tasks'] = @($payload.background_tasks | Where-Object { $_ } | ForEach-Object { @{ type = [string]$_.type } })
     }
     $pipe = [IO.Pipes.NamedPipeClientStream]::new('.', $PipeName, [IO.Pipes.PipeDirection]::Out)
     $pipe.Connect(100)

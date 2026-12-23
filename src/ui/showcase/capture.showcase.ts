@@ -8,6 +8,7 @@ import path from "node:path";
 import { installShim } from "./shim";
 import { demoBundle, demoVpn } from "./demo-data";
 import { defaultProfile, newWidget, profileSchema } from "../src/profile";
+import { everyPageFine } from "../src/finePages";
 import { applyPreset, allCapabilities, presetById } from "../src/onboarding/presets";
 import { applyStandbyTemplate } from "../src/standby/standbyTemplates";
 import type { StandbyTemplateId } from "../src/standby/standbyDesign";
@@ -15,12 +16,17 @@ import type { DeviceLayout, Profile, Shortcut, Widget, WidgetKind } from "../src
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Folder, Gamepad2, Globe, Music2 } from "lucide-react";
+import { inSeason, packById } from "../src/themePacks";
 import { setLanguage, t } from "../src/i18n";
 // English of parts the app loads with them (setup's device steps, USB assistant, "Es klappt nicht?"), for the selectors.
+import "../src/locales/en-device-frame";
+import "../src/locales/en-devices35";
 import "../src/locales/en-remote-pc";
+import "../src/locales/en-settings35";
 import "../src/locales/en-setup-device";
 import "../src/locales/en-setup-rights";
 import "../src/locales/en-usb";
+import "../src/locales/en-app-pc";
 import "../src/locales/en-troubleshoot";
 import "../src/locales/en-vpn34";
 
@@ -28,6 +34,11 @@ const port = process.env.EMBERDECK_SHOWCASE_PORT ?? "9230";
 const out = path.resolve(process.env.EMBERDECK_SHOWCASE_OUT ?? "../../artifacts/showcase");
 const only = process.env.EMBERDECK_SHOWCASE_ONLY?.split(",").map((s) => s.trim()).filter(Boolean);
 const scale = Number(process.env.EMBERDECK_SHOWCASE_SCALE ?? "2");
+// The pictures show the early afternoon, whenever they are taken: page and demo data share a time zone where it is
+// about 2 pm now (a night would show in the clock, the calendar and the weather's next hours).
+const ahead = (25 - new Date().getUTCHours()) % 24 - 11;
+const timeZone = `Etc/GMT${ahead > 0 ? "-" : "+"}${Math.abs(ahead)}`;
+process.env.TZ = timeZone;
 const bundle = demoBundle();
 bundle.spotifyOn = process.env.EMBERDECK_SHOWCASE_SPOTIFY === "1";
 // Interface language of the pictures (README and docs use English). Labels below come from the app's own catalog,
@@ -242,6 +253,8 @@ function demoProfile(presetId: string, tweak?: (p: Profile) => void): Profile {
   p.settings.reducedMotion = false;
   p.settings.schema = profileSchema;
   tweak?.(p);
+  // Every page lies in the extra fine raster, as in every profile the app makes or updates (migration 12).
+  everyPageFine(p);
   return p;
 }
 
@@ -259,10 +272,18 @@ async function openView(name: string, settle = 1500) {
   await page.waitForTimeout(settle);
 }
 async function openSettings(tab?: string) {
-  await page.getByRole("button", { name: t("Einstellungen"), exact: true }).first().click();
+  // An area opens directly, as from its links in the interface (the window lists only the areas of the chosen group).
+  if (tab) await page.evaluate((detail) => window.dispatchEvent(new CustomEvent("emberdeck:open-settings", { detail })), tab);
+  else await page.getByRole("button", { name: t("Einstellungen"), exact: true }).first().click();
   await expect(page.getByRole("dialog").first()).toBeVisible();
-  if (tab) { await page.locator(`[data-tour="settings-tab-${tab}"]`).first().click(); await page.waitForTimeout(700); }
+  if (tab) await page.waitForTimeout(700);
 }
+/** The device's live preview takes taps and drags itself, for a picture only: it is inert, and the window arranges its cards
+ *  from outside. It never sends. A new frame comes inert again. */
+const previewTakesTaps = () => page.locator(".preview-device iframe").first().evaluate((el) => {
+  el.removeAttribute("inert");
+  (el as HTMLElement).style.pointerEvents = "auto";
+});
 async function pickTheme(label: string) {
   await openSettings("themes");
   await page.getByRole("button", { name: label, exact: true }).click();
@@ -279,6 +300,7 @@ test.beforeAll(async () => {
   }
   if (!page) throw new Error("EmberDeck page not found on the DevTools port.");
   cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setTimezoneOverride", { timezoneId: timeZone });
   // Safety first, before anything is changed: this must be a host with its own empty data folder. A reload drops a
   // shim left over from an earlier connection, so the answer below comes from the host itself.
   await page.reload();
@@ -288,6 +310,13 @@ test.beforeAll(async () => {
   if (!info.app?.isolated) throw new Error("Refusing to run the showcase against a host that uses the real profile.");
   version = info.app.version ?? "";
   await page.context().addInitScript(installShim, bundle);
+  // The pictures stay in the documentation for months, the Christmas theme is there from 1 December to 6 January only: every list
+  // of themes and backgrounds leaves it out (`data-season`). The scene "theme-xmas" is the one that shows it (`data-christmas`).
+  await page.context().addInitScript(() => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync("html:not([data-christmas]) [data-season] { display: none !important; }");
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  });
   await page.reload();
   await page.waitForFunction(() => Boolean((window as any).__showcase), undefined, { timeout: 20_000 });
   const realInit = await page.evaluate(() => (window as any).__showcaseRealInit);
@@ -320,28 +349,31 @@ test("first-run setup", async () => {
   await page.waitForTimeout(700);
   if (wanted("setup-usage")) await shot("setup-usage");
   if (deviceSetupScenes.some(wanted)) {
-    // The phone part starts with the kind of device ("Welches Gerät?", Android chosen), then what a device may do ("Was
-    // darf das Gerät?", everything preselected from the PC's defaults) and, for Android, the way to connect ("Wie
-    // verbinden?", the Wi-Fi recommended and preselected). Back to the usage step afterwards.
+    // The phone part starts with the kind of device ("Welches Gerät?", an Android phone chosen), then what a device may do
+    // ("Was darf das Gerät?", everything preselected from the PC's defaults) and, for Android, the app over the cable (its
+    // page "App öffnen": Demo-Pixel on the cable with the app, ready to open and pair). Back to the usage step afterwards.
     await page.locator(".setup-next").click();
-    const android = page.getByRole("radio", { name: new RegExp(`^${t("Android-Handy oder -Tablet")}`) });
+    const android = page.getByRole("radio", { name: new RegExp(`^${t("Android-Handy")}`) });
     await expect(android).toBeVisible({ timeout: 15_000 });
     await android.click();
     await page.waitForTimeout(700);
     if (wanted("setup-device")) await shot("setup-device");
     await page.locator(".setup-next").click();
-    const rights = page.getByRole("group", { name: t("Was darf das Gerät?") });
-    await expect(rights).toBeVisible({ timeout: 15_000 });
-    // The defaults have been read (the switches are enabled only then).
-    await expect(rights.getByRole("switch").first()).toBeEnabled({ timeout: 15_000 });
+    // The three answers show once the PC's defaults have been read.
+    await expect(page.locator('.rights-step [role="radio"][aria-checked="true"]')).toBeVisible({ timeout: 15_000 });
     await page.waitForTimeout(700);
     if (wanted("setup-rights")) await shot("setup-rights");
+    const demo = { hidden: ["demo-device-pixel"], usb: { ...bundle.remote.usb, devices: bundle.remote.usb.devices.map((d) => ({ ...d, reversed: true })) } };
+    await page.evaluate((patch) => (window as any).__showcaseSetRemote(patch), demo);
     await page.locator(".setup-next").click();
-    await expect(page.getByRole("radiogroup", { name: t("Wie verbinden?") })).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator(".setup-next.usb-app-open")).toBeVisible({ timeout: 15_000 });
     await page.waitForTimeout(700);
     if (wanted("setup-connect")) await shot("setup-connect");
-    for (let i = 0; i < 3; i++) { await page.locator(".setup-back").click(); await page.waitForTimeout(500); }
-    await expect(page.getByRole("radio", { name: new RegExp(`^${t("Zweiter Bildschirm")}`) })).toBeVisible();
+    await page.evaluate((usb) => (window as any).__showcaseSetRemote({ hidden: [], usb }), bundle.remote.usb);
+    // (The app's page has pages of its own way before it.)
+    const panel = page.getByRole("radio", { name: new RegExp(`^${t("Zweiter Bildschirm")}`) });
+    for (let i = 0; i < 8 && !(await panel.isVisible()); i++) { await page.locator(".setup-back").click(); await page.waitForTimeout(500); }
+    await expect(panel).toBeVisible();
   }
   if (!all) return;
   await page.getByRole("radio", { name: new RegExp(`^${t("Zweiter Bildschirm")}`) }).click();
@@ -349,7 +381,7 @@ test("first-run setup", async () => {
   // The screen step renders a moment after the click (it is only there with more than one monitor): wait for it.
   await page.locator(".display-step").waitFor({ timeout: 4000 }).catch(() => undefined);
   if (await page.locator(".display-step").count()) { await page.waitForTimeout(800); await shot("setup-display"); await page.locator(".setup-next").click(); }
-  for (const name of ["Gaming", "Musik & Medien", "Systemüberwachung", "Smart Home", "Kommunikation"]) await page.getByRole("button", { name: exact(name) }).click();
+  for (const name of ["Gaming", "Musik & Medien", "System\u00ADüberwachung", "Smart Home", "Kommunikation"]) await page.getByRole("button", { name: exact(name) }).click();
   await page.waitForTimeout(500);
   await shot("setup-interests");
   await page.locator(".setup-next").click();
@@ -434,26 +466,22 @@ test("clock designs", async () => {
   ];
   await useProfile(demoProfile("balanced", (p) => {
     p.settings.columns = 24;
+    // Without the audio island the clocks have the whole page: on a page without a media card it keeps a row of its own.
+    p.settings.audioIsland = false;
     p.layouts.standard = [{ id: p.layouts.standard[0].id, name: p.layouts.standard[0].name, fine: true,
       widgets: designs.map((config, i) => ({ ...newWidget("clock"), id: `demo-clock-${i}`, x: (i % 4) * 6, y: Math.floor(i / 4) * 4, w: 6, h: 4, config })) }];
   }));
-  // A page without a media card: the audio island would sit over the top row of clocks.
-  await page.evaluate(() => (window as any).__showcaseSetMedia(false));
-  try {
-    await page.waitForTimeout(4000);
-    if (wanted("clock-designs")) await shot("clock-designs");
-    if (wanted("clock-editor")) {
-      await page.evaluate((id) => window.dispatchEvent(new CustomEvent("emberdeck:open-widget-settings", { detail: { id, focus: "" } })), "demo-clock-1");
-      await expect(page.getByRole("radiogroup", { name: t("Design"), exact: true })).toBeVisible();
-      // A taller window, so the picker's last row (Day arc, World clock) is not cut by the dialog's footer.
-      await viewport(1280, 900);
-      await page.waitForTimeout(1500);
-      await shot("clock-editor");
-      await viewport(1280, 720);
-      await closeDialogs();
-    }
-  } finally {
-    await page.evaluate(() => (window as any).__showcaseSetMedia(true));
+  await page.waitForTimeout(4000);
+  if (wanted("clock-designs")) await shot("clock-designs");
+  if (wanted("clock-editor")) {
+    await page.evaluate((id) => window.dispatchEvent(new CustomEvent("emberdeck:open-widget-settings", { detail: { id, focus: "" } })), "demo-clock-1");
+    await expect(page.getByRole("radiogroup", { name: t("Design"), exact: true })).toBeVisible();
+    // A taller window, so the picker's last row (Day arc, World clock) is not cut by the dialog's footer.
+    await viewport(1280, 900);
+    await page.waitForTimeout(1500);
+    await shot("clock-editor");
+    await viewport(1280, 720);
+    await closeDialogs();
   }
 });
 
@@ -463,14 +491,9 @@ test("presets", async () => {
     // Home switches show the demo entities, as after choosing them in the widget's settings.
     await useProfile(demoProfile(id, (p) => p.layouts.standard.flatMap((pg) => pg.widgets).filter((w) => w.kind === "homecontrols")
       .forEach((w) => { w.config.haEntities = ["light.desk", "light.ceiling", "switch.fan", "scene.evening"]; })));
-    // Templates without a media widget are shown without a media session: on Start pages the music island would
-    // sit over the top widgets (known issue, BUGS.md).
-    const withMedia = ["media", "minimal"].includes(id);
-    await page.evaluate((on) => (window as any).__showcaseSetMedia(on), withMedia);
     await page.waitForTimeout(4500);
     await shot(`preset-${id}`);
   }
-  await page.evaluate(() => (window as any).__showcaseSetMedia(true));
 });
 
 test("report", async () => {
@@ -520,8 +543,47 @@ const scrollPaneTo = (selector: string, below?: string) => page.locator(selector
   box.scrollTop += from - box.getBoundingClientRect().top;
 }, below);
 
-// Phone and tablet (optional "Handy & Tablet"): the settings area with the pairing, the device centre and the phone page
-// itself in its live preview. The status, the three paired devices (neutral demo names), the documentation address
+/** Opens the folded parts of the settings that `selector` lies in. */
+const openPart = (selector: string) => page.locator(selector).first().evaluate((el) => {
+  for (let part = el.closest("details"); part; part = part.parentElement?.closest("details") ?? null) part.open = true;
+});
+
+// The "Handy & Tablet" window (devices/studio/) as the scenes below use it: a device by its name, the side it lies on, and
+// its settings, where one group is open at a time (found by the anchors of the tours).
+const drawnDevice = ".st-stage .preview-device";
+const deviceWindow = () => expect(page.locator(".phone-studio .st-device").first()).toBeVisible({ timeout: 30_000 });
+async function chooseDevice(name: string) {
+  // Without room for all of them beside each other there is one button with a list.
+  const list = page.locator("button.st-device-list");
+  if (await list.count()) { await list.click(); await page.locator(".st-menu-device", { hasText: name }).click(); }
+  else await page.locator(".st-device", { hasText: name }).click();
+  await expect(page.locator(".st-device[aria-pressed=true], button.st-device-list .st-chip-words:not([hidden])").filter({ hasText: name })).toBeVisible({ timeout: 10_000 });
+}
+async function turnDevice(side: "portrait" | "landscape") {
+  const button = page.locator(".st-side-switch [role=radio]").nth(side === "portrait" ? 0 : 1);
+  if ((await button.getAttribute("aria-checked")) !== "true") await button.click();
+  await expect(button).toHaveAttribute("aria-checked", "true");
+}
+async function openHalf(half: "design" | "settings") {
+  await page.locator(".st-halves [role=radio]").nth(half === "design" ? 0 : 1).click();
+  await expect(page.locator(`.phone-studio[data-half=${half}]`)).toBeVisible();
+}
+/** One group of the chosen device's settings, by the tours' name for it. */
+async function openDeviceGroup(anchor: string) {
+  await openHalf("settings");
+  const head = page.locator(`[data-tour="${anchor}"] h3 > button`);
+  if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
+  await expect(head).toHaveAttribute("aria-expanded", "true");
+}
+
+/** "Gerät koppeln" (its button already pressed) for an iPhone: which device it is, then the QR code of the first step. */
+async function pairIphone() {
+  await page.locator('.pairing-kind[data-kind="iphone"]').click({ timeout: 20_000 });
+  await expect(page.locator('.pairing[data-step="scan"] .pairing-qr')).toBeVisible({ timeout: 20_000 });
+}
+
+// Phone and tablet (optional "Handy & Tablet"): the settings area with the pairing, the window for the devices and the
+// phone page itself in its live preview. The status, the three paired devices (neutral demo names), the documentation address
 // 192.0.2.10 and the QR code come from the shim's demo (demo-data.ts: demoRemote); the host's own server stays off.
 const settingsScenes = ["remote-settings", "remote-settings-usb", "remote-settings-pair"];
 const deviceScenes = ["device-center", "device-update-notice", "device-rights", "phone-portrait", "tablet-landscape"];
@@ -540,12 +602,11 @@ test("phone and tablet", async () => {
   await page.waitForTimeout(5000);
   try {
     if (settingsScenes.some(wanted)) {
-      // "Beides": the panel stays as it is and the server runs; the settings show the address, the devices and the rule.
+      // "Beides": the panel stays as it is and the server runs; the settings show the state, the devices and the folded parts.
       await setRemote({ usage: "both" });
       await openSettings("remote");
-      await expect(page.locator(".remote-address")).toBeVisible({ timeout: 20_000 });
-      // From the status line down, so the paired devices are in the picture too (the switch above stays one line away).
-      await scrollPaneTo(".remote-status-row");
+      await expect(page.locator(".remote-device-list")).toBeVisible({ timeout: 20_000 });
+      await scrollPaneTo(".remote-settings");
       await page.waitForTimeout(900);
       if (wanted("remote-settings")) await shot("remote-settings");
       // "Per USB (Android)" further down, in its finished demo state (tool loaded, Demo-Pixel with the current EmberDeck
@@ -553,25 +614,26 @@ test("phone and tablet", async () => {
       if (wanted("remote-settings-usb")) {
         // A taller window, so the assistant fits down to "Fertig" and the switch for the app's updates.
         await viewport(1280, 1080);
+        await openPart(".remote-usb");
         await scrollPaneTo(".remote-usb", "h3");
         await page.waitForTimeout(900);
         await shot("remote-settings-usb");
         await viewport(1280, 720);
-        await scrollPaneTo(".remote-status-row");
+        await scrollPaneTo(".remote-settings");
         await page.waitForTimeout(600);
       }
       if (wanted("remote-settings-pair")) {
-        // "Gerät koppeln": the QR code with its time, the address and the code for the iPhone's Home Screen app.
+        // "Gerät koppeln" for an iPhone, its first step: the QR code with its time, and the address to type instead.
         await page.getByRole("button", { name: t("Gerät koppeln"), exact: true }).first().click();
-        await expect(page.locator(".device-pair-code")).toBeVisible({ timeout: 20_000 });
+        await pairIphone();
         await page.waitForTimeout(1200);
         await shot("remote-settings-pair");
       }
       await closeDialogs();
     }
     if (deviceScenes.some(wanted)) {
-      // "Handy & Tablet" alone: the PC window is the device centre, with the first connected device chosen. The reload
-      // of useProfile starts the shim's demo status afresh (usage "panel").
+      // "Handy & Tablet" alone: the PC window is the one for the devices, with the first connected device chosen. The
+      // reload of useProfile starts the shim's demo status afresh (usage "panel").
       await useProfile(demoProfile("balanced", deviceDashboard));
       await page.waitForTimeout(3000);
       await setRemote({ usage: "devices" });
@@ -581,27 +643,29 @@ test("phone and tablet", async () => {
       // devices change; the reload of the next scene starts them afresh.
       const tier = (id: string, level: string, more: Record<string, unknown> = {}) => native("remote.device.set", { id, tier: level, ...more });
       await tier("demo-device-iphone", "launch");
-      await expect(page.locator(".device-center")).toBeVisible({ timeout: 30_000 });
+      await deviceWindow();
       await previewReady();
       if (wanted("device-center")) await shot("device-center");
       if (wanted("device-update-notice")) {
-        // The card the update shows once in the device centre: the one-time raise gave two paired devices every right
+        // The card the update shows once above a device's settings: the one-time raise gave two paired devices every right
         // ("Handys und Tablets dürfen jetzt alles"), with the way to the rights. Gone again for the next pictures.
         await setRemote({ grantsRaised: 2 });
+        await openHalf("settings");
         const card = page.locator(".device-raised");
         await expect(card).toBeVisible({ timeout: 10_000 });
-        await scrollPaneTo(".device-panel");
+        await scrollPaneTo(".device-settings");
         await page.waitForTimeout(900);
         await shot("device-update-notice");
         await setRemote({ grantsRaised: null });
         await expect(card).toHaveCount(0, { timeout: 10_000 });
+        await openHalf("design");
       }
       if (wanted("device-rights")) {
         // The chosen device's "Rechte": Demo-iPhone with "Bedienen" and every right of its own granted (the Wi-Fi note
         // below "PC-Aktionen"), "Programme und Shortcuts starten" offered but off; its preview shows the shortcut card
         // refused, with the way there.
         await tier("demo-device-iphone", "control");
-        await expect(page.locator('[data-tour="device-rights"]')).toBeVisible({ timeout: 10_000 });
+        await openDeviceGroup("device-rights");
         // A taller window, so the whole section fits from "Rechte" down to its last right and the Wi-Fi note: as tall as
         // the section needs (measured), at least 1080 and at most 1600 pixels.
         await viewport(1280, 1080);
@@ -618,27 +682,26 @@ test("phone and tablet", async () => {
         await shot("device-rights");
         await tier("demo-device-iphone", "launch");
         await viewport(1280, 720);
-        await scrollPaneTo(".device-panel");
+        await openHalf("design");
         await page.waitForTimeout(800);
       }
       // The phone page of a paired device in its live preview (its reported size, the neutral frame of a paired device),
       // large enough that the drawing is not scaled down.
       await viewport(1920, 1200);
       if (wanted("phone-portrait")) {
-        await page.getByRole("radio", { name: /^Demo-iPhone,/ }).click();
+        await chooseDevice("Demo-iPhone");
+        await turnDevice("portrait");
         await previewReady();
-        await shotOf("phone-portrait", page.locator(".preview-device").first());
+        await shotOf("phone-portrait", page.locator(drawnDevice));
       }
       if (wanted("tablet-landscape")) {
         await tier("demo-device-ipad", "launch");
-        await page.getByRole("radio", { name: /^Demo-iPad,/ }).click();
-        await expect(page.locator(".preview-device").first()).toBeVisible({ timeout: 30_000 });
-        // Turned to landscape (the tablet reports its size held either way).
-        const wide = async () => { const box = await page.locator(".preview-device").first().boundingBox(); return !!box && box.width > box.height; };
-        if (!(await wide())) await page.getByRole("button", { name: t("Drehen"), exact: true }).click();
+        await chooseDevice("Demo-iPad");
+        await turnDevice("landscape");
         await previewReady();
-        if (!(await wide())) throw new Error("The tablet preview did not turn to landscape.");
-        await shotOf("tablet-landscape", page.locator(".preview-device").first());
+        const box = await page.locator(drawnDevice).boundingBox();
+        if (!box || box.width < box.height) throw new Error("The tablet preview did not turn to landscape.");
+        await shotOf("tablet-landscape", page.locator(drawnDevice));
       }
     }
   } finally {
@@ -669,6 +732,8 @@ test("remote access", async () => {
         refusals: { counts: {}, total: 0, last: null, documentServed: { loopback: null, lan: null, vpn: null } } },
     });
     await openSettings("remote");
+    await expect(page.locator(".remote-device-list")).toBeVisible({ timeout: 20_000 });
+    await openPart(".remote-access");
     await expect(page.locator(".remote-access .vpn-checks")).toBeVisible({ timeout: 20_000 });
     if (wanted("remote-access")) {
       // From the sub-area's heading down to "So richtest du Tailscale ein": the switch, the state and the five ticks, in
@@ -681,9 +746,9 @@ test("remote access", async () => {
     }
     if (wanted("remote-access-pair")) {
       // "Gerät koppeln" while the way on the road runs: the usual dialog, the home address only.
-      await scrollPaneTo(".remote-status-row");
+      await scrollPaneTo(".remote-settings");
       await page.getByRole("button", { name: t("Gerät koppeln"), exact: true }).first().click();
-      await expect(page.locator(".device-pair-code")).toBeVisible({ timeout: 20_000 });
+      await pairIphone();
       await page.waitForTimeout(1200);
       await shot("remote-access-pair");
     }
@@ -722,7 +787,7 @@ function pixelLayout(p: Profile): DeviceLayout {
 }
 
 // The phone's direct controls ("Das Ding selbst ist der Knopf"): Demo-Pixel – the EmberDeck app on the cable, its full
-// screen in the device centre's live preview – with its own layout. Turned: the whole screen with the Discord call in its
+// screen in the window's live preview – with its own layout. Turned: the whole screen with the Discord call in its
 // direct form (the people are the buttons, a badge for who is muted, "+N" for the rest), then that "+N" sheet. Upright:
 // close-ups of the media card (the cover plays and pauses), the kitchen timer (turn the ring) and the dimmable floor lamp
 // while it is dragged. The preview shows the controls and never sends (its frame takes taps only for these pictures; the
@@ -740,12 +805,10 @@ test("phone direct controls", async () => {
   };
   const wide = async () => { const box = await device.boundingBox(); return !!box && box.width > box.height; };
   const turn = async (landscape: boolean) => {
-    if ((await wide()) !== landscape) await page.getByRole("button", { name: t("Drehen"), exact: true }).click();
+    await turnDevice(landscape ? "landscape" : "portrait");
     await previewReady();
     if ((await wide()) !== landscape) throw new Error(`The phone preview did not turn to ${landscape ? "landscape" : "portrait"}.`);
-    // The preview is inert while nothing is edited in it; for these pictures it takes the taps and the drag (it still
-    // never sends). A new frame (another orientation) comes inert again.
-    await page.locator(".preview-device iframe").first().evaluate((el) => el.removeAttribute("inert"));
+    await previewTakesTaps();
   };
   /** The card of a widget in the preview, with its direct controls drawn (data-control-style, controlStyle.ts). */
   const cardOf = (kind: WidgetKind) => frame.locator(`.grid-stack-item[data-widget-kind="${kind}"]`).first();
@@ -759,9 +822,11 @@ test("phone direct controls", async () => {
     await page.evaluate(({ id }) => (window as any).__showcaseSetTimers({ [id]: { duration: 900, end: null, remaining: 900, dndSet: false } }), { id: pixelTimerId });
     await setRemote({ usage: "devices" });
     await native("remote.device.set", { id: "demo-device-pixel", layoutId: pixelLayoutId });
-    await expect(page.locator(".device-center")).toBeVisible({ timeout: 30_000 });
+    await deviceWindow();
     await viewport(1920, 1200);
-    await page.getByRole("radio", { name: /^Demo-Pixel,/ }).click();
+    await chooseDevice("Demo-Pixel");
+    // Beside the settings nothing lies over the device: its own page gets the taps.
+    await openHalf("settings");
     await turn(true);
     await direct("discord");
     if (wanted("phone-app-landscape")) await shotOf("phone-app-landscape", device);
@@ -830,14 +895,16 @@ test("phone spotify sheet", async () => {
     await expect(device).toBeVisible({ timeout: 30_000 });
     await expect(page.locator(".preview-device[data-loading]")).toHaveCount(0, { timeout: 30_000 });
     await page.waitForTimeout(8000);
-    await page.locator(".preview-device iframe").first().evaluate((el) => el.removeAttribute("inert"));
+    await previewTakesTaps();
   };
   const cardOf = (kind: WidgetKind) => frame.locator(`.grid-stack-item[data-widget-kind="${kind}"]`).first();
   const showLayout = async (id: string) => {
     await native("remote.device.set", { id: "demo-device-iphone", tier: "control", layoutId: id });
-    await expect(page.locator(".device-center")).toBeVisible({ timeout: 30_000 });
+    await deviceWindow();
     await viewport(1920, 1200);
-    await page.getByRole("radio", { name: /^Demo-iPhone,/ }).click();
+    await chooseDevice("Demo-iPhone");
+    await openHalf("settings");
+    await turnDevice("portrait");
     await previewReady();
     await expect(cardOf("media").locator('[data-control-style="direct"]')).toHaveCount(1, { timeout: 15_000 });
   };
@@ -887,7 +954,7 @@ test("phone spotify sheet", async () => {
     await page.waitForTimeout(1500);
   }
 });
-// Help when a phone does not connect: the USB assistant in two states and "Es klappt nicht?" (questions answered, then
+// Help when a phone does not connect: the USB assistant after "Öffnen und koppeln" in two states and "Es klappt nicht?" (questions answered, then
 // the steps from the invented diagnosis in demo-data.ts). Demo-Pixel is on the cable again and is being set up anew
 // (left out of the paired devices), its forwarding is active. The next scene's reload starts the demo afresh.
 const helpScenes = ["remote-usb-open", "remote-usb-noresponse", "remote-troubleshoot"];
@@ -900,21 +967,22 @@ test("phone help", async () => {
     // A taller window, so the assistant fits from its switch down to its last step.
     await viewport(1280, 1080);
     await setRemote({ usage: "both", hidden: ["demo-device-pixel"], demoOpen: { ok: true, state: "confirmed" },
-      usb: { ...bundle.remote.usb, devices: [{ serial: "DEMO0PIXEL0001", state: "device", model: "Demo-Pixel", reversed: true }], opened: null } });
+      usb: { ...bundle.remote.usb, devices: bundle.remote.usb.devices.map((d) => ({ ...d, reversed: true })), opened: null } });
     await openSettings("remote");
     await expect(page.locator(".remote-usb")).toBeVisible({ timeout: 20_000 });
-    // The assistant opens the page on the phone by itself: "Das Handy hat die Kopplung gestartet. Prüfe, dass der PC …".
+    // The app is on the phone; opened, it pairs: "Das Handy hat die Kopplung gestartet. Prüfe, dass der PC …".
     await expect(page.locator(".remote-usb .usb-step[data-state=active]")).toBeVisible();
+    await page.locator(".usb-app-open").click();
+    await expect(page.locator(".remote-usb").getByText(t("Das Handy hat die Kopplung gestartet. Prüfe, dass der PC denselben Vergleichscode zeigt wie dein Handy, und bestätige erst dann."))).toBeVisible();
     await page.waitForTimeout(1200);
     await scrollPaneTo(".remote-usb", "h3");
     await page.waitForTimeout(900);
     if (wanted("remote-usb-open")) await shot("remote-usb-open");
     if (wanted("remote-usb-noresponse")) {
-      // Nothing arrived from the phone (the browser held the call back): the address to type with the short code.
-      await setRemote({ demoOpen: { ok: false, state: "noResponse" } });
-      await page.locator(".usb-open-again").click();
-      await page.locator(".usb-open-problem").getByRole("button", { name: t("Adresse zum Abtippen anzeigen"), exact: true }).click();
-      await expect(page.locator(".usb-manual .device-pair-code")).toBeVisible();
+      // Nothing arrived from the phone (locked, for example): unlock it and open the app once more.
+      await setRemote({ demoOpen: { ok: true, state: "noResponse" } });
+      await page.locator(".usb-app-open").click();
+      await expect(page.locator(".remote-usb").getByText(t("Vom Handy kam noch nichts an. Entsperre es und tippe noch einmal auf „Öffnen und koppeln“."))).toBeVisible();
       await scrollPaneTo(".usb-steps");
       await page.waitForTimeout(900);
       await shot("remote-usb-noresponse");
@@ -963,7 +1031,7 @@ test("phone error card", async () => {
   const phone = await chromium.launch({ channel: "msedge", headless: true });
   try {
     const context = await phone.newContext({
-      viewport: { width: 412, height: 915 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: lang === "en" ? "en-US" : "de-DE",
+      viewport: { width: 412, height: 915 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: lang === "en" ? "en-US" : "de-DE", timezoneId: timeZone,
       userAgent: "Mozilla/5.0 (Linux; Android 15; Demo) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36",
     });
     const types: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".webmanifest": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".json": "application/json" };
@@ -990,9 +1058,6 @@ test("phone error card", async () => {
       localStorage.setItem(`emberdeck.remote.${origin}`, JSON.stringify({ device: "demo-device-pixel", key }));
     }, { origin, language: lang, key });
     const remote = await context.newPage();
-    // An afternoon on the phone's clock (timers keep running): at night the page dims itself (Standby.tsx).
-    const afternoon = new Date(); afternoon.setHours(15, 0, 0, 0);
-    await remote.clock.setFixedTime(afternoon);
     await remote.goto(`${origin}/remote.html`);
     const card = remote.locator(".remote-card", { hasText: t("PC antwortet nicht") });
     await expect(card).toBeVisible({ timeout: 40_000 });
@@ -1019,18 +1084,21 @@ test("customise", async () => {
   await page.locator('[data-tour="settings-tab-themes"]').first().click();
   await page.waitForTimeout(1200);
   await shot("settings-themes");
-  await page.locator('[data-tour="settings-tab-help"]').first().click();
-  await page.waitForTimeout(1200);
+  // The window lists only the areas of the chosen group: an area of another one opens directly.
+  await closeDialogs();
+  await openSettings("help");
+  await page.waitForTimeout(500);
   await shot("settings-help");
   // Search across the settings (typo on purpose: the search is forgiving); the magnifier in the title bar opens it.
-  await page.getByRole("button", { name: t("Einstellungen durchsuchen"), exact: true }).click();
+  await page.getByRole("button", { name: t("Einstellungen suchen"), exact: true }).click();
   await page.locator(".settings-search input").fill(lang === "en" ? "brightnes" : "helligkiet");
   await page.waitForTimeout(600);
   await shot("settings-search");
   await page.getByRole("button", { name: t("Suche schließen"), exact: true }).click();
   // Security & compatibility with the invented state (Smart App Control on, the CPU sensor service blocked).
-  await page.locator('[data-tour="settings-tab-security"]').first().click();
-  await page.waitForTimeout(1500);
+  await closeDialogs();
+  await openSettings("security");
+  await page.waitForTimeout(800);
   await shot("settings-security");
   await page.locator(".security-guide").first().evaluate((el) => el.scrollIntoView({ block: "start" }));
   await page.waitForTimeout(600);
@@ -1146,19 +1214,21 @@ test("standby", async () => {
     await page.waitForTimeout(3000);
     try {
       await setRemote({ usage: "devices" });
-      await expect(page.locator(".device-center")).toBeVisible({ timeout: 30_000 });
-      await page.getByRole("radio", { name: /^Demo-iPhone,/ }).click();
+      await deviceWindow();
+      await chooseDevice("Demo-iPhone");
+      await openDeviceGroup("device-standby");
       await page.waitForTimeout(1500);
-      const panel = page.locator(".device-panel");
-      await panel.getByRole("radiogroup", { name: t("Bildschirmschoner"), exact: true }).getByRole("radio", { name: t("Uhr"), exact: true }).click();
+      const panel = page.locator('[data-tour="device-standby"]');
+      await panel.getByRole("radiogroup", { name: t("Wenn es gerade niemand benutzt"), exact: true }).getByRole("radio", { name: t("Uhr"), exact: true }).click();
       await panel.getByRole("radiogroup", { name: t("Uhr des Bildschirmschoners"), exact: true }).getByRole("radio", { name: t("Flip"), exact: true }).click();
+      await panel.getByRole("button", { name: t("Mehr anzeigen"), exact: true }).click();
       for (const line of ["Datum", "Wetter", "Nächster Termin"]) {
-        const toggle = panel.locator(".device-section").filter({ has: page.getByRole("radiogroup", { name: t("Uhr des Bildschirmschoners") }) }).getByRole("switch", { name: t(line), exact: true });
+        const toggle = panel.getByRole("switch", { name: t(line), exact: true });
         if ((await toggle.getAttribute("aria-checked")) !== "true") await toggle.click();
       }
       // A taller window, so the section fits from the saver's clock down to its preview.
       await viewport(1280, 1200);
-      await scrollPaneTo(".device-section .field:has(> .clock-design-grid)");
+      await scrollPaneTo('[data-tour="device-standby"]');
       await page.waitForTimeout(2500);
       await shot("phone-screensaver");
     } finally {
@@ -1173,7 +1243,10 @@ test("themes", async () => {
   test.skip(!wanted("themes"), "not selected");
   await useProfile(demoProfile("balanced"));
   await page.waitForTimeout(3000);
-  for (const [label, id] of [[themeLabel("Neon-Horizont", "dunkel"), "cyber"], [themeLabel("Kirschblüte", "hell"), "sakura-light"], [themeLabel("Tiefsee", "dunkel"), "ocean"], [themeLabel("Winterzauber", "dunkel"), "winter"], [themeLabel("Honigbär", "hell"), "bear-light"]]) {
+  for (const [label, id] of [[themeLabel("Weihnachtsabend", "dunkel"), "xmas"], [themeLabel("Neon-Horizont", "dunkel"), "cyber"], [themeLabel("Kirschblüte", "hell"), "sakura-light"], [themeLabel("Tiefsee", "dunkel"), "ocean"], [themeLabel("Winterzauber", "dunkel"), "winter"], [themeLabel("Honigbär", "hell"), "bear-light"]]) {
+    const christmas = id === "xmas";
+    if (christmas && !inSeason(packById("xmas"))) { console.log("theme-xmas: skipped. The Christmas theme is there from 1 December to 6 January only; the picture from then stays."); continue; }
+    await page.evaluate((on) => document.documentElement.toggleAttribute("data-christmas", on), christmas);
     await pickTheme(label);
     await shot(`theme-${id}`);
   }
@@ -1202,7 +1275,7 @@ test("hardware details", async () => {
     if (hardwareScenes.filter((name) => name !== "phone-hardware-sheet").some(wanted)) {
       await viewport(1280, 900); // taller than the usual 720 so the hour's charts under the stat cards show in full
       await page.waitForTimeout(1500);
-      await page.getByRole("button", { name: t("Details zu {name}", { name: "CPU" }), exact: true }).first().click();
+      await page.locator('.sensor-open[data-detail="cpu"]').first().click(); // its name also carries the model and the temperature
       await expect(dialog.getByRole("tab", { name: "CPU", exact: true })).toHaveAttribute("aria-selected", "true");
       await expect(dialog.locator("figure.hw-chart path.hw-chart-line").first()).toBeVisible({ timeout: 15_000 });
       await page.waitForTimeout(2500);
@@ -1249,16 +1322,15 @@ test("hardware details", async () => {
       await useProfile(demoProfile("balanced", (p) => { p.deviceLayouts = [hardwareLayout(p)]; p.settings.reducedMotion = true; }));
       await setRemote({ usage: "devices" });
       await native("remote.device.set", { id: "demo-device-pixel", layoutId: hardwareLayoutId });
-      await expect(page.locator(".device-center")).toBeVisible({ timeout: 30_000 });
+      await deviceWindow();
       await viewport(1920, 1200);
-      await page.getByRole("radio", { name: /^Demo-Pixel,/ }).click();
+      await chooseDevice("Demo-Pixel");
+      await openHalf("settings");
+      await turnDevice("portrait");
       await expect(device).toBeVisible({ timeout: 30_000 });
       await expect(page.locator(".preview-device[data-loading]")).toHaveCount(0, { timeout: 30_000 });
-      await page.waitForTimeout(6000);
-      const box = await device.boundingBox();
-      if (box && box.width > box.height) await page.getByRole("button", { name: t("Drehen"), exact: true }).click();
-      await page.waitForTimeout(4000);
-      await page.locator(".preview-device iframe").first().evaluate((el) => el.removeAttribute("inert"));
+      await page.waitForTimeout(8000);
+      await previewTakesTaps();
       await frame.locator('.grid-stack-item[data-widget-kind="sensors"] .sensor-open').first().click();
       await expect(frame.getByRole("dialog").last()).toBeVisible({ timeout: 10_000 });
       await expect(frame.locator(".hw-program-list li").first()).toBeVisible({ timeout: 15_000 });
@@ -1298,14 +1370,12 @@ test("clips", async () => {
     await page.waitForTimeout(700);
     await page.getByRole("button", { name: t("Layout anpassen"), exact: true }).click();
     await page.waitForTimeout(1200);
-    // Move the first widget one step to the right and back is invisible; instead swap by dragging the clock down.
-    const item = page.locator(".grid-stack-item").first();
-    const handle = item.locator(".widget-drag-handle");
-    const r = (await handle.boundingBox())!;
+    // Dropped in the middle of the next one, the first widget changes places with it; Undo puts both back.
+    const [r, next] = await Promise.all([0, 1].map(async (index) => (await page.locator(".grid-stack-item").nth(index).locator(".grid-stack-item-content").boundingBox())!));
     await page.mouse.move(r.x + 40, r.y + 16);
     await page.mouse.down();
-    await page.mouse.move(r.x + 260, r.y + 30, { steps: 30 });
-    await page.waitForTimeout(300);
+    await page.mouse.move(next.x + next.width / 2, next.y + next.height / 2, { steps: 30 });
+    await page.waitForTimeout(700);
     await page.mouse.up();
     await page.waitForTimeout(900);
     await page.getByRole("button", { name: t("Rückgängig"), exact: true }).click();
@@ -1329,11 +1399,12 @@ test("clips", async () => {
     }
   });
   if (wanted("clip-phone")) {
-    // Pairing a phone in the device centre (with "Handy & Tablet" alone the PC window): Gerät koppeln with the demo QR
-    // code, the device arrives ("ist gekoppelt", it may only look), "Einrichten" shows its live preview. The comparison
-    // code is confirmed in a Windows dialog of the host, which a WebView capture cannot show; the pairing dialog says so
-    // ("… bestätige ihn am PC"). The shim plays the device's arrival: Demo-iPhone leaves the demo list before and comes
-    // back as a new device with "Nur ansehen"; afterwards the demo is as before.
+    // Pairing a phone in the window for the devices (with "Handy & Tablet" alone the PC window): Gerät koppeln asks which
+    // device it is and leads through its steps (demo QR code, Home Screen, short code), the device arrives ("ist gekoppelt",
+    // it may only look), "Jetzt gestalten" shows its live preview. The comparison code is confirmed in a Windows dialog of
+    // the host, which a WebView capture cannot show; the step "Zahlen vergleichen" says so. The shim plays the device's
+    // arrival: Demo-iPhone leaves the demo list before and comes back as a new device with "Nur ansehen"; afterwards the
+    // demo is as before.
     const setRemote = (patch: Record<string, unknown>) => page.evaluate((p) => (window as any).__showcaseSetRemote(p), patch);
     // The same demo page as the phone pictures (the island in the strip, the volume tile with its bar).
     await useProfile(demoProfile("balanced", deviceDashboard));
@@ -1345,27 +1416,40 @@ test("clips", async () => {
     try {
       await expect(page.locator(".toast")).toHaveCount(0, { timeout: 15_000 });
       await setRemote({ usage: "devices", devices: before.filter((d) => d !== phone) });
-      await expect(page.locator(".device-center")).toBeVisible({ timeout: 30_000 });
+      await deviceWindow();
       await expect(page.locator(".preview-device[data-loading]")).toHaveCount(0, { timeout: 30_000 });
       await page.waitForTimeout(6000);
       await record("clip-phone", async () => {
         await page.waitForTimeout(800);
         await page.locator('[data-tour="device-bar"]').getByRole("button", { name: t("Gerät koppeln"), exact: true }).click();
-        await expect(page.locator(".device-pair-code")).toBeVisible({ timeout: 20_000 });
-        await page.waitForTimeout(2200);
-        await setRemote({ pairing: null, devices: [...before.filter((d) => d !== phone),
+        const on = page.locator(".pairing-nav .primary-button");
+        const step = (id: string) => expect(page.locator(`.pairing[data-step="${id}"]`)).toBeVisible({ timeout: 10_000 });
+        await step("kind");
+        await page.waitForTimeout(1100);
+        await pairIphone();
+        await page.waitForTimeout(1800);
+        await on.click();
+        await step("home");
+        await page.waitForTimeout(1500);
+        await on.click();
+        await step("code");
+        await page.waitForTimeout(1500);
+        await setRemote({ pairing: null, pairingState: "asking" });
+        await step("compare");
+        await page.waitForTimeout(1500);
+        await setRemote({ pairingState: null, devices: [...before.filter((d) => d !== phone),
           { ...phone, tier: "view", pcActions: false, haScripts: false, pairedAt: new Date().toISOString(), lastSeen: new Date().toISOString() }] });
-        await expect(page.locator(".device-pair-done")).toBeVisible({ timeout: 10_000 });
-        await page.waitForTimeout(1600);
-        await page.locator(".device-pair-done").getByRole("button", { name: t("Einrichten"), exact: true }).click();
-        await expect(page.getByRole("radio", { name: /^Demo-iPhone,/ })).toHaveAttribute("aria-checked", "true", { timeout: 10_000 });
+        await step("done");
+        await page.waitForTimeout(1800);
+        await on.click();
+        await expect(page.locator(".st-device[aria-pressed=true]", { hasText: "Demo-iPhone" })).toBeVisible({ timeout: 10_000 });
         await expect(page.locator(".preview-device[data-loading]")).toHaveCount(0, { timeout: 20_000 });
         await page.waitForTimeout(2600);
       });
     } finally {
       // Back to the panel with the demo as before (also after a failure; a failure here must not hide the first one).
       await closeDialogs().catch(() => undefined);
-      await setRemote({ usage: "panel", pairing: null, devices: before }).catch(() => undefined);
+      await setRemote({ usage: "panel", pairing: null, pairingState: null, devices: before }).catch(() => undefined);
       await useProfile(demoProfile("balanced")).catch(() => undefined);
     }
   }

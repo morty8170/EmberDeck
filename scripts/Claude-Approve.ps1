@@ -19,7 +19,7 @@ try {
     $hookEvent = $inputText | ConvertFrom-Json
     if ([string]$hookEvent.hook_event_name -ne 'PermissionRequest') { return }
     $selected = [ordered]@{}
-    foreach ($field in @('session_id','cwd','hook_event_name','tool_name','tool_input')) {
+    foreach ($field in @('session_id','agent_id','cwd','hook_event_name','tool_name','tool_input')) {
         if ($hookEvent.PSObject.Properties.Name -contains $field) { $selected[$field] = $hookEvent.$field }
     }
     # Asynchronous, so a read that is still waiting ends with the pipe instead of holding the script (and Claude).

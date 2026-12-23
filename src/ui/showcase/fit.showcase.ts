@@ -13,7 +13,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { installShim } from "./shim";
 import { demoBundle } from "./demo-data";
-import { defaultProfile, newWidget } from "../src/profile";
+import { defaultProfile, newWidget, profileSchema } from "../src/profile";
+import { everyPageFine } from "../src/finePages";
 import { allCapabilities, applyPreset, presets } from "../src/onboarding/presets";
 import { fineUnit, toFinePage } from "../src/gridUnit";
 import type { Page as DeckPage, Profile, WidgetConfig, WidgetKind } from "../src/types";
@@ -65,11 +66,16 @@ async function useProfile(profile: Profile) {
   }
   throw new Error("Test profile could not be applied.");
 }
-function demoProfile(presetId: string, pageIndex: number): Profile {
+/** The page of a template as a dashboard has it: in the extra fine raster since 0.35, or in the coarse one a person can
+ * still choose afterwards. */
+function demoProfile(presetId: string, pageIndex: number, raster: "fine" | "coarse" = "fine"): Profile {
   const preset = presets.find((p) => p.id === presetId)!;
   const p = applyPreset(defaultProfile(), preset, allCapabilities(), "replace");
   // One page at a time: the page under test is the first one.
   p.layouts.standard = [p.layouts.standard[pageIndex]];
+  if (raster === "fine") everyPageFine(p);
+  // Up to date: loading it changes nothing any more.
+  p.settings.schema = profileSchema;
   p.settings.language = lang;
   p.settings.weather = { enabled: true, name: "Sampletown", latitude: 50, longitude: 10, unit: "celsius" };
   p.settings.autoMode = false;
@@ -267,7 +273,7 @@ const [shardIndex, shardCount] = shardSpec ? [Number(shardSpec[1]), Number(shard
 const shardOf = new Map<string, number>();
 {
   const load = Array<number>(shardCount).fill(0);
-  const targets = [...presets.map((p) => ({ id: p.id, weight: p.pages.length })), { id: "views", weight: 5 }, { id: "fine", weight: 2 }];
+  const targets = [...presets.map((p) => ({ id: p.id, weight: p.pages.length })), { id: "views", weight: 5 }, { id: "fine", weight: 3 }, { id: "coarse", weight: 1 }];
   for (const target of targets.sort((a, b) => b.weight - a.weight || a.id.localeCompare(b.id))) {
     const lightest = load.indexOf(Math.min(...load));
     shardOf.set(target.id, lightest + 1);
@@ -310,6 +316,14 @@ test("24-column raster", async () => {
     await page.evaluate(() => (window as any).__showcaseSetMedia(true));
     for (const screen of screens) await check(`fine-${index + 1}`, screen);
   }
+});
+
+test("12-column raster", async () => {
+  test.skip(!wanted("coarse"));
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+  await useProfile(demoProfile("balanced", 0, "coarse"));
+  await page.evaluate(() => (window as any).__showcaseSetMedia(true));
+  for (const screen of screens) await check("coarse-1", screen);
 });
 
 test("fixed views", async () => {

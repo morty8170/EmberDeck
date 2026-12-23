@@ -2,6 +2,7 @@ import { test, expect, chromium } from "@playwright/test";
 import path from "node:path";
 import fs from "node:fs/promises";
 import { defaultProfile } from "../src/profile";
+import { inSeason, packById } from "../src/themePacks";
 
 test("Dashboard layout and controls work with explicitly isolated provider fixtures", async () => {
   const browser = await chromium.launch({ channel: "msedge", headless: true });
@@ -15,6 +16,8 @@ test("Dashboard layout and controls work with explicitly isolated provider fixtu
       return route.fulfill({ path: file });
     });
     const profile = defaultProfile();
+    // The refraction assertions below exercise Glass explicitly. Classic is the default.
+    profile.settings.interfaceDesign = "glass";
     profile.settings.autoMode = false;
     const reviewCover = await fs.readFile(path.resolve("../../artifacts/review-album.jpg")).then(b => "data:image/jpeg;base64,"+b.toString("base64")).catch(() => undefined);
     const reviewGame = await fs.readFile(path.resolve("../../artifacts/review-game.webp")).then(b => "data:image/webp;base64,"+b.toString("base64")).catch(() => undefined);
@@ -72,7 +75,7 @@ test("Dashboard layout and controls work with explicitly isolated provider fixtu
     await expect(page.getByRole("button", {name:/OLED-Schutz/})).toContainText("2. Monitor fehlt");
     await page.getByRole("button",{name:/Nicht stören/}).click();
     await expect(page.getByRole("button",{name:/Nicht stören/})).toHaveAttribute("aria-pressed","true");
-    await page.getByRole("button",{name:/Mikro stumm/}).click();
+    await page.getByRole("button",{name:/^Mikrofon, /}).click();
     expect(await page.evaluate(() => (window as any).fixtureCalls.filter((c:any)=>c.method==="audio.set").at(-1).args)).toEqual({deviceId:"fixture-mic",mute:true});
     await page.getByRole("button", {name:"Lautstärke 72 %, Mixer öffnen",exact:true}).click();
     const master = page.getByRole("dialog", {name:"Dein Audiomixer"}).getByRole("slider", {name:"Master-Lautstärke",exact:true});
@@ -99,7 +102,7 @@ test("Dashboard layout and controls work with explicitly isolated provider fixtu
     }
     const cases = [
       { name: "Start", id: "standard", primary: "Medien öffnen", dialog: "Mediensteuerung" },
-      { name: "Gaming", id: "gaming", primary: "Mikro stumm", dialog: null },
+      { name: "Gaming", id: "gaming", primary: "^Mikrofon, ", dialog: null },
       { name: "Development", id: "development", primary: "Claude Code öffnen", dialog: "KI-Center" },
       { name: "Medien", id: "media", primary: "Nächster Titel", dialog: null },
       // The fixed Discord view has no widget heading; its way to the Discord dialog is "Server & Kanäle".
@@ -186,14 +189,14 @@ test("Dashboard layout and controls work with explicitly isolated provider fixtu
     // Deleting all cannot be taken back: a confirmation window asks first and nothing is deleted before the yes.
     const deleteAll = () => (window as any).fixtureCalls.filter((c:any)=>c.method==="notifications.delete"&&!c.args.id).length;
     await page.getByRole("button",{name:"Alle löschen",exact:true}).click();
-    const confirmAll = page.getByRole("dialog",{name:"Alle Mitteilungen löschen?",exact:true});
+    const confirmAll = page.getByRole("dialog",{name:"Alle Meldungen löschen?",exact:true});
     await expect(confirmAll).toBeVisible();
     expect(await page.evaluate(deleteAll)).toBe(0);
-    await expect(page.getByRole("dialog",{name:"Mitteilungen",exact:true})).toContainText("Testmeldung zwei");
+    await expect(page.getByRole("dialog",{name:"Meldungen",exact:true})).toContainText("Testmeldung zwei");
     await confirmAll.getByRole("button",{name:"Alle löschen",exact:true}).click();
     await expect(confirmAll).toHaveCount(0);
     expect(await page.evaluate(deleteAll)).toBe(1);
-    await expect(page.getByText("Noch keine Mitteilungen",{exact:true})).toBeVisible();
+    await expect(page.getByText("Noch keine Meldungen",{exact:true})).toBeVisible();
     await page.getByRole("button",{name:"Schließen",exact:true}).click();
     await page.getByRole("button",{name:"Einstellungen",exact:true}).click();
     await page.getByRole("button",{name:"Wetter",exact:true}).click();
@@ -204,28 +207,58 @@ test("Dashboard layout and controls work with explicitly isolated provider fixtu
     await page.getByRole("option",{name:/Berlin.*Deutschland/}).click();
     await expect.poll(()=>page.evaluate(()=>(window as any).fixtureProfile.settings.weather.latitude)).toBe(52.52);
     expect(await page.evaluate(()=>(window as any).fixtureProfile.settings.weather.enabled)).toBe(true);
-    await page.getByRole("button",{name:"Menüleiste",exact:true}).click();
-    await page.getByRole("switch",{name:"Medien",exact:true}).check();
-    await page.getByRole("button",{name:"Medien weiter nach oben",exact:true}).click();
+    const navigationSettings = async () => {
+      const back = page.locator(".dialog-back");
+      if (await back.isVisible()) await back.click();
+      const group = page.locator(".u-groups").getByRole("button", { name: "Dashboard" });
+      if (await group.isVisible()) await group.click();
+      await page.getByRole("button",{name:"Menüleiste",exact:true}).click();
+    };
+    await navigationSettings();
+    await page.getByRole("button",{name:"Hinzufügen · Medien",exact:true}).click();
+    await page.getByRole("button",{name:"Medien mit Pfeiltasten verschieben",exact:true}).press("ArrowUp");
+    await expect(page.locator(".dock-handle").nth(-2)).toHaveAccessibleName("Medien mit Pfeiltasten verschieben");
     await page.getByRole("button",{name:"Schließen",exact:true}).click();
     await expect(page.getByRole("navigation",{name:"Hauptaktionen"}).getByRole("button",{name:"Medien",exact:true})).toBeVisible();
     await page.reload();
     await expect(page.getByRole("navigation",{name:"Hauptaktionen"}).getByRole("button",{name:"Medien",exact:true})).toBeVisible();
     await page.getByRole("button",{name:"Einstellungen",exact:true}).click();
-    await page.getByRole("button",{name:"Menüleiste",exact:true}).click();
-    await page.getByRole("switch",{name:"Medien",exact:true}).uncheck();
+    await navigationSettings();
+    await page.getByRole("button",{name:"Entfernen · Medien",exact:true}).click();
     await page.getByRole("button",{name:"Schließen",exact:true}).click();
     await page.evaluate(() => { (window as unknown as {fixtureSnapshot:{sensors:{value:number|null}[]}}).fixtureSnapshot.sensors[0].value=null; });
     await expect(page.locator(".sensor-caption .unavailable")).toBeVisible();
     expect(await page.locator(".sensor-caption .unavailable small").evaluate(label => label.getBoundingClientRect().right <= label.closest(".sensor-row")!.getBoundingClientRect().right)).toBe(true);
     await page.setViewportSize({width:1280,height:720});
+    await page.getByRole("button",{name:"Einstellungen",exact:true}).click();
+    await page.locator(".u-groups").getByRole("button",{name:"Aussehen",exact:true}).click();
+    const design = page.locator(".design-choice");
+    const selectDesign = async (label: string) => {
+      await design.getByRole("button",{name:label,exact:true}).click();
+      await expect(page.locator("html")).toHaveAttribute("data-ultra",label.toLowerCase());
+    };
+    await expect(design.getByRole("button",{name:"Glass",exact:true})).toHaveAttribute("aria-pressed","true");
+    await page.screenshot({path:path.resolve("../../artifacts/design-choice.png")});
+    await selectDesign("Classic");
+    await expect(design.getByRole("button")).toHaveCount(2);
+    await expect.poll(()=>page.evaluate(()=>(window as any).fixtureProfile.settings.interfaceDesign)).toBe("classic");
+    await page.reload();
+    await expect(page.locator(".widget")).toHaveCount(5);
+    await expect(page.locator("html")).toHaveAttribute("data-ultra","classic");
+    await expect(page.locator(".glass-filter")).toHaveCount(0);
+    await page.screenshot({path:path.resolve("../../artifacts/design-classic.png")});
+    await page.getByRole("button",{name:"Einstellungen",exact:true}).click();
+    await selectDesign("Glass");
+    await expect.poll(()=>page.evaluate(()=>(window as any).fixtureProfile.settings.interfaceDesign)).toBe("glass");
+    await page.getByRole("button",{name:"Schließen",exact:true}).click();
+    await expect(page.locator('.glass-surface[data-material="refractive-glass"]')).toHaveCount(6);
     const motifs=new Set<string>();
     for(const [id,name] of [["dusk","Dämmerung"],["peaks","Berge"],["dunes","Dünen"],["mist","Nebel"],["silk","Seide"],["arcs","Lichtbögen"],["facets","Geometrie"],["graphite","Graphit"]]) {
       
       await page.getByRole("button",{name:"Einstellungen",exact:true}).click();
       await page.getByRole("button",{name:"Hintergründe",exact:true}).click();
-      // 9 motifs plus the 8 theme scenes.
-      await expect(page.locator(".background-choice")).toHaveCount(17);
+      // 9 motifs plus the 8 theme scenes, and the Christmas room in its season.
+      await expect(page.locator(".background-choice")).toHaveCount(inSeason(packById("xmas")) ? 18 : 17);
       await page.locator(".background-choice").filter({has:page.getByText(name,{exact:true})}).click();
       await expect(page.locator('.background-choice[aria-pressed="true"]')).toContainText(name);
       await page.getByRole("button",{name:"Schließen",exact:true}).click();
@@ -247,6 +280,7 @@ test("Dashboard layout and controls work with explicitly isolated provider fixtu
     await expect.poll(()=>page.locator(".app").evaluate(el=>getComputedStyle(el).getPropertyValue("--accent"))).toBe("#7fbcff");
     await page.screenshot({path:path.resolve("../../artifacts/touch-glass-blue-silk.png")});
     await page.getByRole("button",{name:"Einstellungen",exact:true}).click();
+    await page.locator(".u-groups").getByRole("button",{name:"System"}).click();
     await page.getByRole("button",{name:"Automatische Modi",exact:true}).click();
     await page.getByRole("switch",{name:"Ansicht automatisch wechseln",exact:true}).check();
     await page.getByRole("button",{name:"Schließen",exact:true}).click();
@@ -255,6 +289,7 @@ test("Dashboard layout and controls work with explicitly isolated provider fixtu
     await expect.poll(()=>page.evaluate(()=>(window as unknown as {fixtureProfile:{settings:{autoMode:boolean}}}).fixtureProfile.settings.autoMode)).toBe(true);
     await page.getByRole("button",{name:"Ansichten",exact:true}).click();await page.getByRole("button",{name:"Start",exact:true}).click();
     await page.getByRole("button",{name:"Einstellungen",exact:true}).click();
+    await page.locator(".u-groups").getByRole("button",{name:"Aussehen",exact:true}).click();
     await page.getByRole("button",{name:"Darstellung",exact:true}).click();
     await page.getByRole("switch",{name:/Transparenz reduzieren/}).check();
     await page.getByRole("button",{name:"Schließen",exact:true}).click();

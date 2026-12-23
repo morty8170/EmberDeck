@@ -37,8 +37,13 @@ test("a first launch opens the setup and it resumes after a reload", async () =>
   // The panel's way (the usage step comes first, also with one monitor, where it preselects phones and tablets).
   await page.getByRole("radio", { name: /^Zweiter Bildschirm/ }).click();
   await page.locator(".setup-next").click();
-  if (await page.locator(".display-step").count()) await page.locator(".setup-next").click();
-  await page.getByRole("button", { name: /^Gaming/ }).click();
+  // "Next" awaits the step's preparation. A count immediately after clicking can
+  // still describe the usage step and skip the display choice on multi-monitor PCs.
+  const display = page.locator(".display-step");
+  const gaming = page.getByRole("button", { name: /^Gaming/ });
+  await expect(display.or(gaming).first()).toBeVisible();
+  if (await display.isVisible()) await page.locator(".setup-next").click();
+  await gaming.click();
   await page.getByRole("button", { name: /Musik & Medien/ }).click();
   await page.locator(".setup-next").click();
   await expect(page.getByRole("radio", { name: /Für dich/ })).toHaveAttribute("aria-checked", "true");
@@ -71,7 +76,7 @@ test("finishing applies the personal preset and offers a short tour that can be 
 test("help offers to continue, shows only fitting chapters and a re-run can be cancelled", async () => {
   const before = JSON.stringify((await saved()).layouts);
   await page.getByRole("button", { name: "Einstellungen", exact: true }).first().click();
-  await page.locator('[data-tour="settings-tab-help"]').first().click();
+  await openHelp();
   await expect(page.getByRole("button", { name: "Tour fortsetzen" })).toBeVisible();
   await expect(page.locator(".help-chapters")).not.toContainText("Smart Home");
   await expect(page.locator(".help-checks")).toContainText("Home Assistant");
@@ -88,7 +93,7 @@ test("help offers to continue, shows only fitting chapters and a re-run can be c
 test("reset everything keeps a backup profile and starts the setup again; skipping keeps the default", async () => {
   const slotsBefore = (await native<{ items: unknown[] }>("profiles.list")).items.length;
   await page.getByRole("button", { name: "Einstellungen", exact: true }).first().click();
-  await page.locator('[data-tour="settings-tab-help"]').first().click();
+  await openHelp();
   await page.getByRole("button", { name: "Alles zurücksetzen und neu einrichten", exact: true }).click();
   // Irreversible, so a confirmation window asks first (ConfirmDialog); nothing is saved or reset before the yes.
   const confirm = page.getByRole("dialog", { name: "Alles zurücksetzen?", exact: true });
@@ -104,6 +109,13 @@ test("reset everything keeps a backup profile and starts the setup again; skippi
   await settle();
   expect((await saved()).settings.onboarding?.setup).toBe("skipped");
 });
+
+async function openHelp() {
+  await page.locator(".settings-overview, .settings-layout").waitFor();
+  const group = page.locator(".u-groups").getByRole("button", { name: "Hilfe & Sicherheit" });
+  if (await group.isVisible()) await group.click();
+  await page.locator('[data-tour="settings-tab-help"]').first().click();
+}
 
 test("an unreadable profile is not overwritten and can be replaced on purpose", async () => {
   // Valid for the host (version 1 with layouts), unreadable for the UI: without a settings object there is nothing

@@ -1,10 +1,10 @@
 ﻿# Installer tests with the test variant (own AppId "EmberDeck Test", per user, no admin, no service, no autostart,
 # never closes or touches a real EmberDeck). Build first:  scripts/Build.ps1 -Installer -TestBuild
 # Covers: fresh install through the branded setup (UI Automation) with the usage page "Wie möchtest du EmberDeck
-# nutzen?" (preselection by monitor count, the per-user firewall note, the choice kept across "Zurück", its own
-# "Installieren"; then, for phone and tablet, the rights page "Was darf ein Handy oder Tablet?" with every right checked
-# and its own "Installieren"; the test variant writes neither the real installation's usage or rights nor a firewall
-# rule), the done page's question about the anonymous usage numbers ("Unterstütze EmberDeck": nothing started before the
+# nutzen?" (preselection by monitor count, the per-user firewall note, the choice kept across "Zurück"; then, for phone
+# and tablet, "Weiter" to the rights page "Was darf ein Handy oder Tablet?" with "Alles erlauben" preselected, the
+# switches of "Selbst wählen" and its own "Installieren"; the test variant writes neither the real installation's usage
+# or rights nor a firewall rule), the done page's question about the anonymous usage numbers ("Unterstütze EmberDeck": nothing started before the
 # answer, community numbers or their fallback, "Nein, danke" writes "denied" into the test data folder only), silent
 # repair/update, files and registration, real profile untouched, failure with an unusable folder, uninstall.
 #
@@ -154,13 +154,14 @@ function Wait-Element($window, [string]$name, [int]$seconds = 15) {
     $null
 }
 $usageChoices = 'Zweiter Bildschirm', 'Handy & Tablet', 'Beides'
-function Get-SelectedUsage($window) {
-    foreach ($name in $usageChoices) {
+function Get-Selected($window, [string[]]$names) {
+    foreach ($name in $names) {
         $choice = Find-Button $window $name
         if ($choice -and $choice.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected) { return $name }
     }
     $null
 }
+function Get-SelectedUsage($window) { Get-Selected $window $usageChoices }
 function Test-TextShown($window, [string]$start) {
     $texts = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
     foreach ($t in $texts) { if ($t.Current.Name -and $t.Current.Name.StartsWith($start)) { return $true } }
@@ -195,19 +196,26 @@ try {
     Start-Sleep -Milliseconds 400
     Check 'Handy & Tablet gewählt' ((Get-SelectedUsage $window) -eq 'Handy & Tablet')
     Check 'Hinweis: ohne Adminrechte keine Firewall-Regel' (Test-TextShown $window 'Ohne Adminrechte öffnet Setup keine Firewall-Regel')
-    # "Zurück" and "Installieren" again: the choice is kept, and only the usage page's own button installs.
+    # "Zurück" and "Installieren" again: the choice is kept. With a phone or tablet the usage page leads on to the rights.
     Invoke-Element (Find-Button $window 'Zurück')
     for ($i = 0; $i -lt 50 -and (Find-Button $window 'Zweiter Bildschirm'); $i++) { Start-Sleep -Milliseconds 200 }
     Check 'Zurück führt zur Startseite' (-not (Find-Button $window 'Zweiter Bildschirm'))
     Invoke-Element (Wait-Element $window 'Installieren')
     $null = Wait-Element $window 'Handy & Tablet'
     Check 'Wahl bleibt nach Zurück erhalten' ((Get-SelectedUsage $window) -eq 'Handy & Tablet')
-    Invoke-Element (Find-Button $window 'Installieren')
-    # 1b. Phone and tablet: "Was darf ein Handy oder Tablet?" follows, every right checked, and nothing is installed
-    #     before its own "Installieren". "Zurück" leads to the usage page again.
-    $rightsFirst = Wait-Element $window 'Bedienen'
-    Check 'Setup fragt nach den Rechten (Was darf ein Handy oder Tablet?)' ($null -ne $rightsFirst -and (Test-TextShown $window 'Was darf ein Handy oder Tablet?'))
+    Invoke-Element (Find-Button $window 'Weiter')
+    # 1b. Phone and tablet: "Was darf ein Handy oder Tablet?" follows with three simple answers, "Alles erlauben"
+    #     preselected, and nothing is installed before its own "Installieren". "Selbst wählen" shows the single rights as the
+    #     answer before left them: all on. "Zurück" leads to the usage page again.
+    $everything = Wait-Element $window 'Alles erlauben'
+    Check 'Setup fragt nach den Rechten (Was darf ein Handy oder Tablet?)' ($null -ne $everything -and (Test-TextShown $window 'Was darf ein Handy oder Tablet?'))
     Check 'Noch nichts installiert, solange die Rechte nicht bestätigt sind' (-not (Test-Path (Join-Path $installDir 'EmberDeck.exe')))
+    Check 'Alles erlauben ist vorausgewählt' ((Get-Selected $window @('Alles erlauben', 'Nur ansehen', 'Selbst wählen')) -eq 'Alles erlauben' -and -not (Find-Button $window 'Bedienen'))
+    Check 'Hinweis: was dazugehört' (Test-TextShown $window 'Dazu gehören: Programme starten')
+    Check 'Hinweis: später änderbar' (Test-TextShown $window 'Du kannst das später ändern (Einstellungen → Handy & Tablet')
+    Check 'Hinweis: WLAN unverschlüsselt' (Test-TextShown $window 'Im WLAN unverschlüsselt – nur im eigenen Heimnetz.')
+    (Find-Button $window 'Selbst wählen').GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    $null = Wait-Element $window 'Bedienen'
     function Get-Toggled($window, [string]$name) {
         $box = Find-Button $window $name
         if (-not $box) { return $null }
@@ -215,9 +223,7 @@ try {
     }
     $rightNames = 'Bedienen', 'Home-Assistant-Skripte und Szenen', 'Programme und Shortcuts starten', 'PC-Aktionen', 'PC-Steuerung', 'Discord bedienen', 'KI-Freigaben', 'Alle Datenbereiche'
     $unchecked = @($rightNames | Where-Object { (Get-Toggled $window $_) -ne $true })
-    Check 'Alle Rechte sind vorausgewählt' ($unchecked.Count -eq 0) ($unchecked -join ', ')
-    Check 'Hinweis: später änderbar' (Test-TextShown $window 'Du kannst das später ändern (Einstellungen → Handy & Tablet')
-    Check 'Hinweis: WLAN unverschlüsselt' (Test-TextShown $window 'Im WLAN unverschlüsselt – nur im eigenen Heimnetz.')
+    Check 'Selbst wählen zeigt jedes Recht, alle an' ($unchecked.Count -eq 0) ($unchecked -join ', ')
     # "Bedienen" off and on again brings the individual choices back (here: "PC-Aktionen" was off before).
     function Toggle-Box($window, [string]$name) { (Find-Button $window $name).GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle(); Start-Sleep -Milliseconds 300 }
     Toggle-Box $window 'PC-Aktionen'
@@ -229,7 +235,7 @@ try {
     Invoke-Element (Find-Button $window 'Zurück')
     for ($i = 0; $i -lt 50 -and (Find-Button $window 'Bedienen'); $i++) { Start-Sleep -Milliseconds 200 }
     Check 'Zurück führt von den Rechten zur Nutzung' ($null -ne (Wait-Element $window 'Handy & Tablet') -and (Get-SelectedUsage $window) -eq 'Handy & Tablet')
-    Invoke-Element (Find-Button $window 'Installieren')
+    Invoke-Element (Find-Button $window 'Weiter')
     $null = Wait-Element $window 'Bedienen'
     Invoke-Element (Find-Button $window 'Installieren')
     # 1c. A new installation without a decision in its data folder: the done page asks about the anonymous usage numbers

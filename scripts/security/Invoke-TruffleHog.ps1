@@ -52,11 +52,18 @@ $start.UseShellExecute = $false; $start.CreateNoWindow = $true
 $start.RedirectStandardOutput = $true; $start.RedirectStandardError = $true
 $start.StandardOutputEncoding = [Text.Encoding]::UTF8; $start.StandardErrorEncoding = [Text.Encoding]::UTF8
 $watch = [Diagnostics.Stopwatch]::StartNew()
-$process = [Diagnostics.Process]::Start($start)
-$errors = $process.StandardError.ReadToEndAsync()
-$output = $process.StandardOutput.ReadToEnd()
-$process.WaitForExit()
-$stderr = $errors.Result
+# TruffleHog starts git itself, and a very busy PC now and then refuses the new process: the run then ends at once with
+# code 1, without a finding and without an error in its log. That says nothing either way, so the whole scan runs once
+# more; a second failure stays a failure, and a run with a finding is never repeated.
+foreach ($attempt in 1, 2) {
+    $process = [Diagnostics.Process]::Start($start)
+    $errors = $process.StandardError.ReadToEndAsync()
+    $output = $process.StandardOutput.ReadToEnd()
+    $process.WaitForExit()
+    $stderr = $errors.Result
+    if (-not $process.ExitCode -or $output -match '"DetectorName"') { break }
+    if ($attempt -eq 1) { Start-Sleep -Seconds 5 }
+}
 # TruffleHog's own log (progress and errors, no secret values) for a failure that needs a closer look.
 if ($Log) { [IO.File]::WriteAllText($Log, $stderr, (New-Object Text.UTF8Encoding($false))) }
 

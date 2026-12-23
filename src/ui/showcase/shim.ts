@@ -91,8 +91,8 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
     if (!state.media) base.media = { available: false };
     else if (demo.spotifyOn && base.media) { base.media.source = "Spotify"; base.media.appName = "Spotify"; base.media.position = 96 + (state.playing ? t : 0); base.media.positionAt = Date.now(); base.media.playing = state.playing; }
     else if (base.media) { base.media.playing = state.playing; base.media.position = 96 + (state.playing ? t : 0); base.media.positionAt = Date.now(); }
-    const out = base.audio.devices.find((d: any) => d.id === "demo-speakers"); out.volume = state.volume; out.mute = state.mute;
-    base.audio.devices.find((d: any) => d.id === "demo-mic").mute = state.mic;
+    const out = base.audio.devices.find((d: any) => d.id === "demo-speakers"); if (out) { out.volume = state.volume; out.mute = state.mute; }
+    const mic = base.audio.devices.find((d: any) => d.id === "demo-mic"); if (mic) mic.mute = state.mic;
     if (base.fps) base.fps.value = Math.round(144 + Math.sin(t) * 6);
     base.network.downBytes = Math.round(3_150_000 + Math.sin(t / 2) * 900_000);
     // An installed copy that is up to date (the showcase never asks GitHub).
@@ -103,7 +103,7 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
     base.security.components.forEach((c: any) => { if (c.lastBlocked === "") c.lastBlocked = new Date(t0 - 9 * 60_000).toISOString(); });
     // Newer widgets: drives, batteries and power plans (demo values; the host's own readers never reach the page).
     base.storage = structuredClone(demo.features.storage);
-    base.storage.drives[0].read = Math.round(14_000_000 + Math.sin(t / 2) * 6_000_000);
+    if (base.storage.drives[0]) base.storage.drives[0].read = Math.round(14_000_000 + Math.sin(t / 2) * 6_000_000);
     base.batteries = structuredClone(demo.features.batteries);
     base.powerPlan = { ...structuredClone(demo.features.powerPlan), active: state.plan };
     // The hardware detail views: the demo top programs (the host reads them only while a detail view is open) and the
@@ -176,6 +176,9 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
       case "discord.action": return args?.action === "servers" ? { guilds: [{ id: "3001", name: "Demo server" }] } : args?.action === "channels" ? { channels: [{ id: "2001", name: "Game night", type: 2 }, { id: "2002", name: "Lounge", type: 2 }] } : true;
       case "discord.windows": return [];
       case "display.brightness": return 70;
+      // A phone's or tablet's monitor list (RemoteCommands.PcControl.cs): handles and "Display 2", EmberDeck on the second.
+      case "display.list": return { monitors: [{ id: "demo-1", label: "Display 1", primary: true, panel: false }, { id: "demo-2", label: "Display 2", primary: false, panel: true }],
+        oledActive: state.oled, oledTarget: "demo-1" };
       case "wallpaper.list": return { available: false, items: [] };
       case "diagnostics.export": return { saved: null };
       // "Problem melden": an invented report (one suspected cause, demo facts only); nothing is written or copied.
@@ -205,11 +208,11 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
         const summary = [
           T("== EmberDeck Fehlerbericht ==", "== EmberDeck problem report =="), "schema: 1", "ID: ED-261213-K7QF",
           T("Erstellt: 2026-12-13, 14 Uhr (UTC+1)", "Created: 2026-12-13, 14:00 (UTC+1)"),
-          `Version: ${version} (Setup) | ${T("seit", "since")}: 2 d, ${T("vorher", "before")} ${before}`,
+          `Version: ${version} (Setup) | ${T("seit", "since")}: 2 d, ${T("vorher", "previously")} ${before}`,
           `${T("Bereich", "Area")}: ${areaName} (${area}) | ${T("Häufigkeit", "Frequency")}: ${freq} | ${T("Quelle", "Source")}: ${args?.source ?? "panel"}`,
           `${T("Was ist passiert", "What happened")}: ${args?.what || T("(keine Angabe)", "(not given)")}`,
           findings.length ? `${T("Kurzfazit", "In short")}: ${T("1 Verdachtsursache", "1 suspected cause")} – HA-TOKEN: ${finding.title} (${T("sicher", "sure")})`
-            : `${T("Kurzfazit", "In short")}: ${T("Keine bekannte Ursache erkannt", "No known cause detected")}`,
+            : `${T("Kurzfazit", "In short")}: ${T("Keine bekannte Ursache erkannt", "No known cause found")}`,
           `System: Windows Pro 24H2 (Build 26100.2605, X64) | ${T("Bildschirme", "Screens")}: 2 – 2560x1440 @100 % (${T("Haupt", "primary")}), 1280x720 @100 % (Touch)`,
           `${T("Fehler 24 h", "Errors 24 h")}: 1 ${T("Arten", "kinds")}, 12 ${T("Einträge", "entries")} | ${T("Letzte Sitzung", "Last session")}: ${T("sauber beendet", "ended normally")}`,
           T("----- Ende der Kurzfassung -----", "----- End of summary -----"),
@@ -262,6 +265,8 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
       case "photos.pickFolder": case "photos.pickFiles": case "games.pick": return null;
       case "games.scanFolder": return { canceled: true };
       case "games.owned": return { ready: false, games: [] };
+      // A phone's or tablet's list of messages (remote/deviceInbox.ts); the PC gets them with "init" and events.
+      case "notifications.list": return demo.notifications;
       case "feeds.read": return demo.features.feeds;
       case "feeds.test": return { ok: true, title: "Demo feed", items: 12 };
       case "markets.quotes": return demo.features.quotes;
@@ -305,6 +310,10 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
       case "sleep.cancel": state.sleep = null; return {};
       // The kitchen timers a phone reads while it shows one (the PC's clock and the demo timers; nothing runs on the host).
       case "timer.read": return { now: Date.now(), timers: structuredClone(state.timers) };
+      // A task or note from a phone, and a tick: taken, as the PC answers.
+      case "lists.add": return { list: args?.list ?? crypto.randomUUID(), id: crypto.randomUUID() };
+      case "lists.tick": return true;
+      case "notes.add": return { id: crypto.randomUUID() };
       // The hardware detail views: the demo hour, and the speed test's demo run and results (nothing is measured).
       case "hardware.history": return historyOf(String(args?.group ?? ""));
       case "speedtest.history": return { provider: "Cloudflare", results: structuredClone(state.speedHistory) };
@@ -339,7 +348,7 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
       case "remote.pair.cancel": remote.pairing = null; return remoteChanged();
       case "remote.device.set": {
         const device = remote.devices.find((d: any) => d.id === args?.id);
-        if (device) for (const key of ["name", "tier", "scopes", "haScripts", "pcActions", "pcControl", "discordControl", "agentApprovals", "layoutId"]) if (args[key] !== undefined) device[key] = args[key];
+        if (device) for (const key of ["name", "tier", "scopes", "haScripts", "pcActions", "pcControl", "discordControl", "agentApprovals", "layoutId", "interfaceDesign", "preferredOrientation"]) if (args[key] !== undefined) device[key] = args[key];
         // As the host: "Nur ansehen" turns every right of its own off.
         if (device?.tier === "view") Object.assign(device, { haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false });
         return remoteChanged();
@@ -353,14 +362,23 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
       case "remote.device.remove": remote.devices = remote.devices.filter((d: any) => d.id !== args?.id); return remoteChanged();
       case "remote.device.removeAll": remote.devices = []; return remoteChanged();
       case "remote.usb": remote.usb.enabled = !!args?.enabled; return remoteChanged();
-      // Nothing is downloaded and no phone is asked to open a page: the demo tool is already there.
+      // Nothing is downloaded and no phone is asked to open the app: the demo tool is already there.
       case "remote.adb.download": case "remote.adb.cancel": return remoteNow();
-      // What came of the page opened over the cable: the demo's chosen outcome (default: paired, confirm on the PC). As
-      // the host does, the opening starts a pairing window, whose short code the address to type shows.
-      case "remote.usb.open":
+      // The app on the demo phone: installed at once.
+      case "remote.app.install": {
+        const phone = remote.usb.devices.find((d: any) => d.serial === args?.serial);
+        if (phone) phone.app = { state: "current", installed: 1, shipped: 1, code: null };
+        remoteChanged();
+        return { ok: !!phone };
+      }
+      // What came of the app opened over the cable: the demo's chosen outcome (default: paired, confirm on the PC). As the
+      // host does, the opening starts a pairing window.
+      case "remote.app.open":
         remote.usb.opened = { serial: String(args?.serial ?? ""), ...(remote.demoOpen ?? { ok: true, state: "confirmed" }) };
         remote.pairing = { ...remote.demoPairing, expires: new Date(Date.now() + 120_000).toISOString(), manualExpires: new Date(Date.now() + 600_000).toISOString() };
-        return remoteChanged();
+        remoteChanged();
+        // As the host: Android took the start (also when nothing came of it), or it did not ("failed").
+        return { ok: remote.usb.opened.ok };
       // "Es klappt nicht?": the invented diagnosis (demo-data.ts demoRemote.demoDiagnostics), finished at once.
       case "remote.diagnose":
         if (args?.run) remote.diagnostics = { ...structuredClone(remote.demoDiagnostics), running: false, lastRun: new Date().toISOString() };
