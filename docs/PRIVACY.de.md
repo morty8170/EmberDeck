@@ -250,7 +250,10 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   an EmberDecks Port, nur für EmberDecks Programm, nur Adressen des Tailscale-Netzes) lauscht EmberDeck ein drittes Mal,
   an der Adresse dieses PCs in deinem Tailscale-Netz. Diese Adresse findet es in der Liste der Netzwerkadapter von
   Windows; es installiert, startet oder fragt Tailscale nie und sendet nichts an Tailscale. Deinen gekoppelten Geräten
-  nennt es diese Adresse (und den Tailscale-Namen, falls eingetragen) nur über ihre angemeldete Verbindung. Geräte auf
+  nennt es diese Adresse (und den Tailscale-Namen, falls eingetragen) über ihre angemeldete Verbindung. Solange der
+  Fernzugriff läuft, steht sie auch in den Sicherheitsregeln von EmberDecks Startseite in deinem WLAN, weil der Browser sie
+  dort braucht; wer in deinem WLAN ist, kann sie lesen, erreichbar ist sie aber nur in deinem Tailscale-Netz und ohne ein
+  gekoppeltes Gerät nutzlos. Geräte auf
   diesem Weg bekommen dieselben Daten und Rechte wie im WLAN ([Fernzugriff](remote-access.md), Englisch). `remote.json`
   speichert den Schalter und, nur wenn du ihn einträgst, den Tailscale-Namen des PCs (`….ts.net`). Die EmberDeck-App
   speichert die Adresse für unterwegs neben ihrer WLAN-Adresse, eine gekoppelte Browserseite ebenso im Speicher dieser

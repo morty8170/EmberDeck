@@ -78,8 +78,9 @@ function mayReloadFor(sockets: string): boolean {
   } catch { return false; }
 }
 
-/** The start page and the parts of the interface are fetched this long after the link is up, out of the start's way. */
-export const PRELOAD_AFTER_MS = 10_000;
+/** The start page and the parts of the interface are fetched this long after the link is up: out of the start's way, and soon
+ * enough for someone who only glances at the page before leaving the house. */
+export const PRELOAD_AFTER_MS = 3_000;
 
 interface RoadTools { allows: (url: string) => Promise<boolean>; reload: () => void; preload: () => Promise<void> }
 const roadTools: RoadTools = { allows: (url) => policyAllows(url), reload: () => location.reload(), preload: async () => { await refreshStart(); await preloadParts(); } };
@@ -87,7 +88,9 @@ const roadTools: RoadTools = { allows: (url) => policyAllows(url), reload: () =>
 /** While the PC is near: what this page needs to work on the road (see above). */
 export function useRoadReady({ allows, reload, preload }: RoadTools = roadTools) {
   const state = useLinkState();
-  const near = state?.role === "remote" && state.state === "open" && state.paired && !state.road && pageAtHome();
+  // (While the PC's remote access is away for a moment, its start page neither names the way nor may stay in the browser:
+  // fetched then, it would take the place of the good one.)
+  const near = state?.role === "remote" && state.state === "open" && state.paired && !state.road && !!state.vpnOpen && pageAtHome();
   const sockets = near ? roadSockets(state.vpn).join(" ") : "";
   // Once per route: what the policy allows does not change while the page lives.
   const checked = useRef("");
@@ -113,11 +116,12 @@ export async function refreshStart() {
   await Promise.race([all, new Promise((resolve) => setTimeout(resolve, 5_000))]);
 }
 
-/** How this page gets the one that fits the PC's version, or null when neither way is open right now. Without the remote
- * access a plain reload does (the browser keeps no start page). `atHome`: whether the PC answers at the page's own address. */
+/** How this page gets the one that fits the PC's version, or null when neither way is open right now. What a start needs is
+ * asked for anew first: the browser may still keep it from the time the remote access ran (the app's too). `atHome`: whether
+ * the PC answers at the page's own address. */
 export async function renewal(link: RemoteLink, atHome: () => Promise<boolean>, page: Pick<Location, "assign" | "reload"> = location): Promise<(() => void) | null> {
-  if (!link.get().vpn || !pageAtHome()) return () => page.reload();
-  if (await atHome()) return () => { void refreshStart().finally(() => page.reload()); };
+  const anew = () => { void refreshStart().finally(() => page.reload()); };
+  if (!link.get().vpn || !pageAtHome() || await atHome()) return anew;
   const url = await link.handover?.();
   return url ? () => page.assign(url) : null;
 }

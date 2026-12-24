@@ -240,8 +240,11 @@ for connections from your own home network. It is described in [Phone and tablet
   (only TCP to EmberDeck's port, only for EmberDeck's program, only addresses of the Tailscale network), EmberDeck
   listens a third time, on this PC's address in your Tailscale network. It finds that address in Windows' list of
   network adapters; it never installs, starts or asks Tailscale and sends nothing to Tailscale. It tells your paired
-  devices that address (and the Tailscale name, if you entered one) over their signed-in connection only. Devices that
-  connect this way get the same data and rights as over Wi-Fi ([remote access](remote-access.md)). `remote.json` keeps
+  devices that address (and the Tailscale name, if you entered one) over their signed-in connection. While the remote access
+  runs, the security rules of EmberDeck's start page on your Wi-Fi name it too, because the browser asks for it there;
+  whoever is on your Wi-Fi can read it, but it can be reached only inside your Tailscale network and is worth nothing without
+  a paired device. Devices that connect this way get the same data and rights as over Wi-Fi ([remote
+  access](remote-access.md)). `remote.json` keeps
   the switch and, only if you enter it, the PC's Tailscale name (`….ts.net`). The EmberDeck app keeps the address for on
   the road beside its Wi-Fi address, and so does a paired page in a browser, in that page's storage beside its pairing key,
   until you turn the remote access off. While it is on, the browser may also keep EmberDeck's page itself, so its icon

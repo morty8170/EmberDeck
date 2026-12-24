@@ -5,7 +5,7 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "../test/dom";
 import type { LinkState, RemoteLink } from "./remoteLink";
-import { keepRoute, keptRoute, pageAtHome, policyAllows, PRELOAD_AFTER_MS, refreshStart, renewal, roadSockets, useRoadReady } from "./road";
+import { keepRoute, keptRoute, pageAtHome, policyAllows, PRELOAD_AFTER_MS, refreshStart, renewal, roadSockets, START_FILES, useRoadReady } from "./road";
 import type { SocketLike } from "./socketTransport";
 import { RemoteLinkContext } from "./useLink";
 
@@ -34,7 +34,7 @@ beforeEach(() => {
   sessionStorage.clear();
   listeners = new Set();
   state = { role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null, scopes: null, secure: false, lastConnected: null,
-    everOpen: true, attemptsFailed: 0, awaySince: null, identify: null, vpn: { origin: VPN, named: null } } as LinkState;
+    everOpen: true, attemptsFailed: 0, awaySince: null, identify: null, vpn: { origin: VPN, named: null }, vpnOpen: true } as LinkState;
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); Object.assign(place, { vpn: false, cable: false }); });
 
@@ -142,7 +142,9 @@ describe("while the PC is near", () => {
   });
 
   it("does nothing without the remote access, away from home, on the road itself, in the preview and in the app", async () => {
-    for (const patch of [{ vpn: null }, { state: "connecting" }, { road: true }, { paired: false }, { role: "preview" }] as Partial<LinkState>[]) {
+    // ("vpnOpen": the PC keeps the way, but its remote access is away for a moment. Fetched now, its start page would take the
+    // place of the good one in the browser.)
+    for (const patch of [{ vpn: null }, { vpnOpen: false }, { state: "connecting" }, { road: true }, { paired: false }, { role: "preview" }] as Partial<LinkState>[]) {
       const before = state;
       state = { ...state, ...patch };
       await show();
@@ -163,7 +165,7 @@ describe("the page that fits the PC after an update", () => {
   const fetched = vi.fn((_path: string, _init?: RequestInit) => Promise.resolve({ arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)) }));
   beforeEach(() => { page.assign.mockReset(); page.reload.mockReset(); fetched.mockClear(); vi.stubGlobal("fetch", fetched); });
 
-  it("is a plain reload without the remote access, on the VPN address and in the app", async () => {
+  it("is a reload of a start asked for anew, also without the remote access, on the VPN address and in the app", async () => {
     const atHome = vi.fn(async () => true);
     state = { ...state, vpn: null };
     (await renewal(link(), atHome, page))!();
@@ -173,9 +175,11 @@ describe("the page that fits the PC after an update", () => {
     place.vpn = false;
     app();
     (await renewal(link(), atHome, page))!();
+    await vi.advanceTimersByTimeAsync(0);
     expect(page.reload).toHaveBeenCalledTimes(3);
     expect(atHome).not.toHaveBeenCalled();
-    expect(fetched).not.toHaveBeenCalled();
+    // The browser may keep a start from the time the remote access ran: its script would not fit the new page.
+    expect(fetched.mock.calls.map(([path]) => path)).toEqual([...START_FILES, ...START_FILES, ...START_FILES]);
   });
 
   it("comes from home past the browser's own store, when the PC answers there", async () => {

@@ -340,8 +340,9 @@ public sealed partial class RemoteController : IDisposable
     {
         SayVpnWanted();
         await ReconcileLan().ConfigureAwait(false);
-        await ReconcileUsb().ConfigureAwait(false);
+        // Before the USB mode, whose adb may take its time: switched off, a page at home would change to the VPN meanwhile.
         await ReconcileVpn().ConfigureAwait(false);
+        await ReconcileUsb().ConfigureAwait(false);
     }
 
     /// <summary>The LAN listener. Inside a turn.</summary>

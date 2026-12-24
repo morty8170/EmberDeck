@@ -79,6 +79,22 @@ describe("the PC's vpn frame", () => {
     expect(link.get().vpn).toBeNull();
   });
 
+  it("says that the remote access runs only for the session it came in", async () => {
+    saveCredentials({ device: "dev-AAAAAAAA", key: vector.deviceKey });
+    const link = createSocketLink(options);
+    await settle();
+    const Ks = last().signIn();
+    expect(link.get().vpnOpen).toBe(false);
+    last().serverSend({ t: "vpn", origin: VPN, named: null, mac: vpnMac(Ks, VPN, null) });
+    expect(link.get()).toMatchObject({ vpn: { origin: VPN, named: null }, vpnOpen: true });
+    // The next session: the way is kept, but the PC has not said yet that it is there.
+    FakeSocket.all = [];
+    const next = createSocketLink(options);
+    await settle();
+    last().signIn();
+    expect(next.get()).toMatchObject({ state: "open", vpn: { origin: VPN, named: null }, vpnOpen: false });
+  });
+
   it("is never taken before the sign-in", async () => {
     saveCredentials({ device: "dev-AAAAAAAA", key: vector.deviceKey });
     const link = createSocketLink(options);

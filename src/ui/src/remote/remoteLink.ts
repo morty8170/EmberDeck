@@ -70,6 +70,8 @@ export interface LinkState {
   identify: { name: string; at: number } | null;
   /** The remote access's address as the PC's signed-in session says it ({"t":"vpn"}, MAC checked; null: none or off). */
   vpn?: VpnRoute | null;
+  /** The PC said so in this session: its remote access runs right now, and its start page names the way (road.ts). */
+  vpnOpen?: boolean;
   /** The link goes to the PC's VPN address although this page has the one of home (road.ts). */
   road?: boolean;
   /** The preview on the stage of the PC's phone and tablet studio: the page of the Start view it keeps showing while it is
@@ -232,7 +234,7 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
       const shipped = info.appShipped;
       s.set({ ...rightsOf(info), appShipped: typeof shipped === "number" && Number.isInteger(shipped) && shipped > 0 ? shipped : null,
         appAutoUpdate: typeof info.appAutoUpdate === "boolean" ? info.appAutoUpdate : null,
-        secure: typeof info.secure === "boolean" ? info.secure : null, everOpen: true, lastConnected: seen(), sessionAt: now(), road: transport.onRoad });
+        secure: typeof info.secure === "boolean" ? info.secure : null, everOpen: true, lastConnected: seen(), sessionAt: now(), road: transport.onRoad, vpnOpen: false });
       // Signed in: the failed starts kept on this device go to the PC now (bootLog.ts).
       sendBootLog((frame) => transport.control(frame), now());
     },
@@ -242,7 +244,7 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
       // it as their way on the road (same key, both switch by themselves).
       else if (frame.t === "vpn") {
         const route = vpnRoute({ origin: frame.origin, named: frame.named });
-        s.set({ vpn: route });
+        s.set({ vpn: route, vpnOpen: !!route });
         if (home) keepRoute(route);
         appBridge()?.setVpn(appVpnUrl(route));
       }

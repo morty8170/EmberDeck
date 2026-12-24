@@ -1791,6 +1791,13 @@ public sealed class RemoteServerTests : IAsyncDisposable
         Assert.Contains($"connect-src 'self' ws://{HostOf(server)} ws://{vpnHost};", csp);
         Assert.Contains($"img-src 'self' data: blob: http://{vpnHost};", csp);
         Assert.Contains("script-src 'self';", csp);
+        Assert.Contains(vpnHost, (await Get(server, "/?x")).Headers["Content-Security-Policy"]);
+        // Only the start page names the address: no other answer does, whoever asks, least of all for a wrong host.
+        foreach (var path in new[] { "/manifest.webmanifest", "/assets/remote-Ab12Cd34.js", "/missing", "//" })
+            Assert.DoesNotContain(vpnHost, (await Get(server, path)).Headers["Content-Security-Policy"]);
+        var wrong = await Raw(server.Binding!.Port, "GET / HTTP/1.1\nHost: evil.example\nConnection: close\n");
+        Assert.Equal(421, wrong.Status);
+        Assert.DoesNotContain(vpnHost, string.Join("\n", wrong.Headers.Values));
         // The page on the VPN address keeps to its own server.
         var road = await Raw(server.VpnBinding.Port, $"GET / HTTP/1.1\nHost: {vpnHost}\nConnection: close\n");
         Assert.Contains($"connect-src 'self' ws://{vpnHost};", road.Headers["Content-Security-Policy"]);
@@ -1807,6 +1814,18 @@ public sealed class RemoteServerTests : IAsyncDisposable
         csp = (await Get(server, "/")).Headers["Content-Security-Policy"];
         Assert.Contains($"connect-src 'self' ws://{HostOf(server)};", csp);
         Assert.Contains("img-src 'self' data: blob:;", csp);
+    }
+
+    /// <summary>A page the browser kept asks for no document any more; its connection says that the phone gets through (the
+    /// check "Anfrage vom Handy").</summary>
+    [Fact]
+    public async Task A_connection_counts_as_a_phone_that_got_through()
+    {
+        var server = await StartLanAndVpn();
+        Assert.Equal((null, null), (server.Refusals!.DocumentLan, server.Refusals.DocumentVpn));
+        await SignIn(server);
+        Assert.NotNull(server.Refusals!.DocumentLan);
+        Assert.Null(server.Refusals.DocumentVpn);
     }
 
     /// <summary>Two policies apply to the page on a phone: the header names the exact addresses, the page's own one lets the

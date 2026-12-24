@@ -178,8 +178,9 @@ public sealed partial class RemoteServer : IAsyncDisposable
     /// named the same with the MagicDNS name the person set; both null once the remote access is off; the page checks the
     /// MAC, protocol.ts vpnMac). Sent after ready while the VPN listener runs and whenever it starts, so an already paired
     /// device learns the way on the road without a new pairing; "off" goes out when the person switches it off and, after
-    /// ready, to a device that keeps the way (<see cref="VpnWanted"/>). Never to a connection that has not signed in. Null
-    /// when the session cannot sign frames.</summary>
+    /// ready, to a device that keeps the way (<see cref="VpnWanted"/>). Never to a connection that has not signed in; besides,
+    /// only the security rules of the start page at home name the address (<see cref="StartPage"/>). Null when the session
+    /// cannot sign frames.</summary>
     internal JsonObject? VpnFrame(RemoteSession session)
     {
         ArgumentNullException.ThrowIfNull(session);
@@ -552,7 +553,8 @@ public sealed partial class RemoteServer : IAsyncDisposable
         var hosts = request.Headers.Host;
         var host = hosts.Count == 1 ? hosts[0] : null;
         var hostAllowed = host != null && RemoteSecurity.IsAllowedHost(host, binding);
-        foreach (var (name, value) in RemoteSecurity.Headers(hostAllowed ? host! : OwnHost(binding), RoadOf(binding), RoadPicture(context, binding))) response.Headers[name] = value;
+        // Only the start page names the way on the road (its own rules decide what the page may do); no other answer does.
+        foreach (var (name, value) in RemoteSecurity.Headers(hostAllowed ? host! : OwnHost(binding), hostAllowed && StartPage(context) ? RoadOf(binding) : null, RoadPicture(context, binding))) response.Headers[name] = value;
         // The request target exactly as sent (Kestrel's Path is decoded and normalised): never decoded here.
         var raw = context.Features.Get<IHttpRequestFeature>()?.RawTarget ?? "";
         var query = raw.IndexOf('?');
@@ -637,6 +639,10 @@ public sealed partial class RemoteServer : IAsyncDisposable
     /// <summary>The VPN listener as the pages of <paramref name="binding"/>'s listener may use it on the road: only the LAN
     /// listener's pages do; the others stay with their own server.</summary>
     private RemoteBinding? RoadOf(RemoteBinding binding) => binding.Vpn || binding.Loopback ? null : VpnBinding;
+
+    /// <summary>The document of the phone's page is asked for.</summary>
+    private static bool StartPage(HttpContext context) =>
+        context.Features.Get<IHttpRequestFeature>()?.RawTarget is { } raw && (raw == "/" || raw.StartsWith("/?", StringComparison.Ordinal));
 
     /// <summary>A picture the VPN listener serves: the page at home shows it on the road (RemoteSecurity.Headers).</summary>
     private static bool RoadPicture(HttpContext context, RemoteBinding binding) =>
@@ -795,6 +801,8 @@ public sealed partial class RemoteServer : IAsyncDisposable
                 NoteRefusal(RemoteRefusalCodes.Busy, RemoteRouteClasses.Ws, binding);
                 return;
             }
+            // A page the browser kept asks for no document any more: its connection says that the phone gets through.
+            if (!binding.Loopback) RefusalLog.Served(RemoteListeners.Of(binding));
             using (socket)
             {
                 var connection = new Connection(this, running, binding, socket, unsigned, context.Connection.RemoteIpAddress, fromHome);
