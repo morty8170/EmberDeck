@@ -316,6 +316,8 @@ export type Commands = {
   "system.keyboard": { args: None; result: true };
   // ---- Discord, games, music ----
   "discord.action":
+    /** "servers" and "channels" from a phone or tablet with "Discord bedienen" too (remote/DiscordSheet.tsx): there every
+     * `id` is a handle of its session, and the channels are the voice (2) and stage ones (13) only. */
     | { args: { action: "servers" }; result: { guilds: Server[]; iconsPending?: boolean } }
     | { args: { action: "channels"; id: string }; result: { channels: Channel[] } }
     | { args: { action: "textChannels"; id: string }; result: { channels: Channel[] } }
@@ -326,6 +328,9 @@ export type Commands = {
     /** A phone or tablet with "Discord bedienen" (lane L8b, remote/DiscordCard.tsx): the PC's saved favourites, each
      * with a handle as `id` for "join". The panel reads its favourites from the profile. */
     | { args: { action: "favorites" }; result: { channels: DiscordFavorite[] } }
+    /** From a phone or tablet (remote/DiscordSheet.tsx): a channel it was shown becomes a favourite of the PC (`on`) or stops
+     * being one (`id`: its handle, RemoteCommands.Discord.cs); the answer is the new list. Refused, nothing changed. */
+    | { args: { action: "favorite"; id: string; on: boolean }; result: { channels: DiscordFavorite[] } }
     /** "userMute" from a phone or tablet too (lane L9d, widgets/DiscordCallDirect.tsx): `id` the person's handle, only a
      * person of the PC's call, never the PC's own user. */
     | { args: { action: "inputVolume" | "outputVolume"; value: number } | { action: "userVolume"; id: string; value: number } | { action: "userMute"; id: string; mute: boolean }; result: unknown };
@@ -583,12 +588,14 @@ export interface RemoteUsbStatus {
  * "refused"; "failed": Android did not take the intent, or adb failed. */
 export type RemoteUsbOpenState = "opening" | "confirmed" | "loaded" | "refused" | "noResponse" | "failed";
 
-/** A task, a tick or a note from a phone or tablet, checked and given its ids by the host (RemoteCommands.Entries.cs).
- * `listTitle`: the card has no list yet, its first task makes this one. */
+/** A task, a tick, a note or a Discord favourite from a phone or tablet, checked and given its ids by the host
+ * (RemoteCommands.Entries.cs, RemoteCommands.Discord.cs). `listTitle`: the card has no list yet, its first task makes this one. */
 export type DeviceEntry =
   | { op: "task"; widget: string; list: string; listTitle?: string; item: { id: string; text: string } }
   | { op: "tick"; widget: string; list: string; item: { id: string; text: string }; done: boolean }
-  | { op: "note"; widget: string; note: { id: string; title: string; text: string } };
+  | { op: "note"; widget: string; note: { id: string; title: string; text: string } }
+  | { op: "discordFavorite"; on: true; channel: { id: string; name: string; guildId: string; guildName: string } }
+  | { op: "discordFavorite"; on: false; channel: { id: string } };
 
 /** Host → interface events (MainWindow Emit, StatePublisher). */
 export type Events = {

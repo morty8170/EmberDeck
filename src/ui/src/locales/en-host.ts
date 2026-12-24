@@ -23,6 +23,8 @@ export const enHost: Record<string, string> = {
   "Diese Liste gibt es nicht mehr.": "This list no longer exists.",
   "Diese Aufgabe gibt es nicht mehr.": "This task no longer exists.",
   "Der PC hat den Eintrag nicht gespeichert. Bitte versuche es noch einmal.": "The PC did not save the entry. Please try again.",
+  // A Discord channel a phone or tablet keeps as a favourite (RemoteCommands.Discord.cs)
+  "Es sind schon 12 Favoriten gemerkt. Entferne zuerst einen.": "12 favourites are saved already. Remove one first.",
   // The USB assistant (RemoteController: download, opening the page on the phone)
   "Das Android-Werkzeug lässt sich hier nicht laden.": "The Android tool cannot be loaded here.",
   "Per USB ist gerade nichts bereit. Den Grund zeigt der Abschnitt „Per USB (Android)“.": "Nothing is ready over USB right now. The section “Over USB (Android)” shows why.",

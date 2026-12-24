@@ -1,8 +1,9 @@
 // The Discord card of a phone or tablet in every size it can have (discordPlan.ts): its parts stay inside it and apart from
-// each other, every button is a finger's size, no name is smaller than it reads well, and nobody is left out silently.
+// each other, every button is a finger's size, no name is smaller than it reads well, nobody is left out silently, and every
+// card has the head line that opens the Discord menu.
 import { describe, expect, it } from "vitest";
 import { nameWidth } from "../evenRow";
-import { APART, discordPlan, EDGE, FINGER, headText, keyWord, LINE, NAME_LEAST, peoplePlan, RING, type DiscordPlan } from "./discordPlan";
+import { APART, CUE, discordPlan, EDGE, FINGER, headText, keyWord, LINE, NAME_LEAST, peoplePlan, RING, type DiscordPlan } from "./discordPlan";
 
 /** Card sizes (px): a phone's upright and turned ones, a tablet's, and everything between. (Three buttons of a finger's
  * size need 144 px; on a narrower card, three columns of a very small phone, they share what there is.) */
@@ -29,32 +30,37 @@ describe("where the Discord card's parts go", () => {
       if (form === "bar") { width = parts.reduce((sum, p) => sum + p.width, 0) + (parts.length - 1) * space; height = Math.max(...parts.map((p) => p.height)); }
       else if (form === "stack") { width = Math.max(...parts.map((p) => p.width)); height = parts.reduce((sum, p) => sum + p.height, 0) + (parts.length - 1) * space; }
       else if (form === "side") {
-        width = Math.max(head!.width, (main ?? head!).width + 2 * space + keys!.width);
-        height = main ? head!.height + 3 + Math.max(main.height, keys!.height) : Math.max(head!.height, keys!.height);
+        width = Math.max(head.width, (main ?? head).width + 2 * space + keys!.width);
+        height = main ? head.height + 3 + Math.max(main.height, keys!.height) : Math.max(head.height, keys!.height);
       }
-      else { width = Math.max(head!.width + space + keys!.width, main?.width ?? 0); height = Math.max(head!.height, keys!.height) + (main ? space + main.height : 0); }
+      else { width = Math.max(head.width + space + keys!.width, main?.width ?? 0); height = Math.max(head.height, keys!.height) + (main ? space + main.height : 0); }
       expect(width, `${at}: ${form} is too wide`).toBeLessThanOrEqual(card.width - 2 * side + close);
       expect(height, `${at}: ${form} is too high`).toBeLessThanOrEqual(card.height - 2 * pad + close);
       expect(!!keys, at).toBe(buttons);
     });
   });
 
-  it("gives every button a finger's size and every name one that reads well", () => {
-    everywhere(({ button, head, main }, card, buttons, at) => {
+  it("gives every button a finger's size, and every card a head line whose name reads well", () => {
+    everywhere(({ button, head, main }, _card, _buttons, at) => {
       if (button) expect(Math.min(button.width, button.height), at).toBeGreaterThanOrEqual(FINGER - close);
-      if (head) {
-        expect(head.font, at).toBeGreaterThanOrEqual(NAME_LEAST);
-        expect(head.height, at).toBeGreaterThanOrEqual(head.font * LINE - close);
-      }
-      // Only the lowest narrow card is the buttons alone; a room for people holds at least one.
-      if (!head) expect(buttons && card.height < 88 && card.width < 260, at).toBe(true);
+      expect(head.font, at).toBeGreaterThanOrEqual(NAME_LEAST);
+      expect(head.height, at).toBeGreaterThanOrEqual(head.font * LINE - close);
+      // A room for people holds at least one.
       if (main) expect(Math.min(main.width, main.height), at).toBeGreaterThanOrEqual(FINGER - close);
     });
   });
 
+  it("keeps a strip above the buttons on the lowest narrow cards: in a call it is the way into the Discord menu", () => {
+    // The smallest card of a turned phone is 145 × 65 px. All of the card that is no button opens the menu (InfoCover.tsx).
+    for (const word of [0, SOUND, VERLASSEN]) for (const width of [144, 145, 162, 197, 220, 250]) for (const height of [62, 65, 84]) {
+      const { form, head, main, button, pad } = discordPlan({ width, height, scale: 1 }, true, 5, word), at = `${width}×${height} word ${word}`;
+      expect([form, head.lines, main], at).toEqual(["stack", 1, null]);
+      expect(height - pad - button!.height, at).toBeGreaterThanOrEqual(17);
+    }
+  });
+
   it("keeps the words off the card's sides, and has room for the second line wherever it promises one", () => {
     everywhere(({ form, side, head }, card, _, at) => {
-      if (!head) return;
       expect(form === "stack" ? (card.width - head.width) / 2 : side, at).toBeGreaterThanOrEqual(EDGE - close);
       const { note } = headText(head, { names: ["Lounge"], notes: ["4"], count: 2, alone: true }, em);
       expect(note, at).toBe(head.lines === 2 ? "4" : null);
@@ -67,8 +73,10 @@ describe("where the Discord card's parts go", () => {
     // Cards of a phone, upright and turned, and of a tablet (px inside their border), at the text size a phone starts with.
     const said = (width: number, height: number, word: number) => keyWord(discordPlan({ width, height, scale: 1.06 }, true, 5, word).button!, 1.06, word) !== null;
     const sizes = [[[160, 276, 334], [98, 155, 211, 267, 323], [SOUND]], [[218], [98, 155, 211, 267, 323], [SOUND, VERLASSEN]], [[276], [211, 267, 323], [VERLASSEN]],
-      [[143, 195, 300, 405], [63, 101, 139, 216], [SOUND]], [[614], [101, 139, 216], [SOUND, VERLASSEN]], [[511, 774], [175, 270, 364], [SOUND, VERLASSEN]]];
+      [[143, 195], [80, 101, 139, 216], [SOUND]], [[300, 405], [63, 101, 139, 216], [SOUND]], [[614], [101, 139, 216], [SOUND, VERLASSEN]], [[511, 774], [175, 270, 364], [SOUND, VERLASSEN]]];
     for (const [widths, heights, words] of sizes) for (const width of widths) for (const height of heights) for (const word of words) expect(said(width, height, word), `${width}×${height} word ${word}`).toBe(true);
+    // On the lowest narrow card the channel goes before them: its line opens the menu.
+    expect([said(143, 63, SOUND), said(195, 63, SOUND)]).toEqual([false, false]);
     // Where they do not fit, the buttons are as high as without any, and the people have the room.
     expect(discordPlan({ width: 162, height: 213, scale: 1 }, true, 5, VERLASSEN)).toEqual(discordPlan({ width: 162, height: 213, scale: 1 }, true, 5));
     for (const card of cards) for (const scale of scales) for (const word of [SOUND, VERLASSEN]) for (const count of [4, 12]) {
@@ -82,18 +90,18 @@ describe("where the Discord card's parts go", () => {
       const short = discordPlan({ ...card, scale: 1 }, true, 4, word), long = discordPlan({ ...card, scale: 1 }, true, 40, word);
       expect([long.button, long.form, long.pad]).toEqual([short.button, short.form, short.pad]);
       // From the bottom of the card, where they stand below the people.
-      if (short.main) expect(long.head!.height + long.main!.height).toBeCloseTo(short.head!.height + short.main.height, 5);
+      if (short.main) expect(long.head.height + long.main!.height).toBeCloseTo(short.head.height + short.main.height, 5);
     }
   });
 
   it("puts them beside each other on flat cards and below each other on narrow high ones", () => {
     const form = (width: number, height: number, buttons = true) => discordPlan({ width, height, scale: 1 }, buttons).form;
-    expect([form(145, 65), form(616, 65), form(278, 100), form(336, 157), form(616, 218)]).toEqual(["bar", "bar", "side", "top", "top"]);
+    expect([form(145, 65), form(616, 65), form(278, 100), form(336, 157), form(616, 218)]).toEqual(["stack", "bar", "side", "top", "top"]);
     expect([form(162, 100), form(162, 213), form(336, 325), form(336, 662)]).toEqual(["stack", "stack", "stack", "stack"]);
     // Beside the buttons only where the channel's name has some room there, too.
     expect([form(278, 157), form(278, 213), form(278, 269), form(302, 218), form(336, 269)]).toEqual(["top", "stack", "stack", "top", "top"]);
-    // Three buttons on the smallest card of a turned phone, the channel and the people as soon as there is room.
-    expect(discordPlan({ width: 145, height: 65, scale: 1 }, true)).toMatchObject({ head: null, main: null });
+    // The channel in one line and three buttons on the smallest card of a turned phone, the people as soon as there is room.
+    expect(discordPlan({ width: 145, height: 65, scale: 1 }, true)).toMatchObject({ head: { lines: 1 }, main: null });
     expect(discordPlan({ width: 162, height: 100, scale: 1 }, true)).toMatchObject({ head: { lines: 2 }, main: null });
     expect(discordPlan({ width: 616, height: 65, scale: 1 }, true).main).not.toBeNull();
   });
@@ -178,6 +186,19 @@ describe("the texts", () => {
     expect(headText(narrow, { ...text, alone: true }, wide).count).toBe(true);
   });
 
+  it("keeps the place of the „›“ behind the name free, and gives the line below it the whole width", () => {
+    const below = "4 im Sprachkanal", box = { width: wide(below) * 13, height: 50, lines: 2 as const, font: 16 }, told = { ...text, notes: [below] };
+    expect(headText(box, { ...told, cue: CUE }, wide)).toMatchObject({ note: below, small: headText(box, told, wide).small });
+    // (What is too long for its one line ends with the stylesheet's "…".)
+    for (const [name, lines] of [["Lounge", 1], ["Lounge", 2], ["Besprechungsraum", 2], ["Feierabendrunde und Spieleabend am Wochenende", 2]] as const) for (const width of [90, 130, 190, 260]) {
+      const said = headText({ ...box, lines, width }, { ...told, names: [name], cue: CUE }, wide);
+      expect(wide(said.name) * said.font / said.rows, `${name} on ${lines} of ${width}`).toBeLessThanOrEqual(width - CUE + close);
+    }
+    // In one line the number at its end keeps clear of it as well.
+    const line = { width: wide("Lounge") * 14 + 2.7 * 12 + 4, height: 20, lines: 1 as const, font: 14 };
+    expect([headText(line, text, wide).count, headText(line, { ...text, cue: CUE }, wide).count]).toEqual([true, false]);
+  });
+
   it("gives a long name two lines, then ends it with „…“, never smaller than it reads well", () => {
     const long = { ...text, names: ["Feierabendrunde und Spieleabend am Wochenende"] };
     const two = headText({ width: 190, height: 60, lines: 2, font: 18 }, long, wide);
@@ -196,25 +217,24 @@ describe("the texts", () => {
   it("says a name whole on every card where its smallest letters have room for it", () => {
     const channels = ["Lounge", "Besprechungsraum", "Softwareentwicklung", "Announcements", "Music and chilling with friends", "Feierabendrunde und Spieleabend am Wochenende"];
     for (const name of channels) for (const card of cards) for (const scale of scales) {
-      const { head, main } = discordPlan({ ...card, scale }, true, em(name));
-      if (!head) continue;
+      const { head, main } = discordPlan({ ...card, scale }, true, em(name)), own = head.width - CUE;
       const at = `${name} on ${card.width}×${card.height} text ${scale}`, alone = !main;
-      const said = headText(head, { names: [name], notes: ["5 im Sprachkanal"], count: 2, alone }, em), end = (size: number) => 2.7 * Math.max(12, size * .8);
+      const said = headText(head, { names: [name], notes: ["5 im Sprachkanal"], count: 2, alone, cue: CUE }, em), end = (size: number) => 2.7 * Math.max(12, size * .8);
       if (said.name === name) {
-        const whole = said.rows === 2 || em(name) * said.font + (said.logo ? said.logo * 1.3 : 0) <= head.width + close;
-        const room = head.width - (head.lines === 1 && alone ? end(head.font) : 0);
+        const whole = said.rows === 2 || em(name) * said.font + (said.logo ? said.logo * 1.3 : 0) <= own + close;
+        const room = own - (head.lines === 1 && alone ? end(head.font) : 0);
         expect(whole || em(name) * NAME_LEAST > room, at).toBe(true);
       } else {
         // Never "…" behind all of its letters.
         expect(said.name, at).toMatch(/^.+…$/);
         expect(name.startsWith(said.name.slice(0, -1)) && said.name.length <= name.length, `${at}: ${said.name}`).toBe(true);
-        expect(em(name) * NAME_LEAST, at).toBeGreaterThan(head.width);
+        expect(em(name) * NAME_LEAST, at).toBeGreaterThan(own);
       }
     }
     // The room whole places leave beside the people of a low card is the long name's, not one of the people.
     const low = (title: number) => discordPlan({ width: 407, height: 65, scale: 1 }, true, title);
-    expect(low(25).head!.width).toBeGreaterThan(low(4).head!.width);
-    expect(low(25).head!.width + low(25).main!.width).toBeCloseTo(low(4).head!.width + low(4).main!.width, 5);
+    expect(low(25).head.width).toBeGreaterThan(low(4).head.width);
+    expect(low(25).head.width + low(25).main!.width).toBeCloseTo(low(4).head.width + low(4).main!.width, 5);
     for (const width of [407, 460, 512, 616]) for (const count of [3, 4, 5, 12]) {
       const shown = (title: number) => peoplePlan(discordPlan({ width, height: 65, scale: 1 }, true, title).main!, 1, names.slice(0, count), FINGER, em).shown;
       expect(shown(25), `${width}: ${count}`).toBe(shown(4));

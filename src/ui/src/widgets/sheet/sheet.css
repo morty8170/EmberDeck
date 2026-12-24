@@ -33,7 +33,7 @@
 .widget-sheet-heading { flex: 1 1 auto; min-width: 0; }
 .widget-sheet-title { margin: 0; font-size: calc(17px * var(--font-scale)); font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .widget-sheet-subtitle { margin: 2px 0 0; font-size: max(12px, calc(13px * var(--font-scale))); color: var(--muted); }
-.widget-sheet-close { display: grid; place-items: center; flex: 0 0 auto; min-width: 44px; min-height: 44px; border-radius: 14px; background: #ffffff10; }
+:is(.widget-sheet-close, .widget-sheet-back) { display: grid; place-items: center; flex: 0 0 auto; min-width: 44px; min-height: 44px; border-radius: 14px; background: #ffffff10; }
 
 /* The one place that scrolls: kept inside (no scroll chaining to the page), vertical pans only. */
 .widget-sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }

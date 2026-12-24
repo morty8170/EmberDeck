@@ -27,7 +27,7 @@ export interface EvenGrid extends TileFace { cols: number; rows: number; apart: 
 interface Name { one: number; two: number; last: number; word: number }
 interface Text { names: Name[]; line: number }
 /** Names in a shorter wording, very long ones that end in "…", and names (or words) that do not fit though they are not. */
-interface Cut { short: number; cut: number; broken: number }
+export interface Cut { short: number; cut: number; broken: number }
 
 /** A finger; how close rows may stand so that one more has that height; the smallest symbol and text; a tile's borders; a
  * tile wide enough to read a name that ends in "…". */
@@ -136,7 +136,7 @@ function tileFace(w: number, h: number, tiles: readonly Text[], live: boolean, s
  * few empty places as possible; otherwise as many as do, and "+N" opens the rest: in the last place, or (`slim`) as a
  * narrow column beside one or two rows, which leaves their names more room. With room for one button only, that button is
  * the card (`shown` 0: it has the card's name and opens them all). */
-export function evenGrid(tiles: readonly TileText[], { width, height, gap, scale, em = (text) => nameWidth(text, 1) * .955 }: TileRoom, live = false, card = ""): EvenGrid {
+export function evenGrid(tiles: readonly TileText[], { width, height, gap, scale, em = (text) => nameWidth(text, 1) * .955 }: TileRoom, live = false, card = ""): EvenGrid & Cut {
   const texts = tiles.map(({ names, detail }): Text => ({ names: names.map((name) => measured(name, em)), line: detail ? em(detail) : 0 }));
   const count = tiles.length, bar = tiles.some((tile) => tile.bar), close = Math.min(gap, CLOSE), most = Math.max(1, Math.floor((height + close) / (FINGER + close) + .01));
   const grid = (least: number) => {

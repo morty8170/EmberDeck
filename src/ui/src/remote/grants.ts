@@ -36,7 +36,7 @@ export const rightDetails: Record<RightKey, string> = {
   launch: msg("Alle Shortcut-Arten, eigene Widgets, Spiele, Musik-Apps, Steam"),
   pcActions: msg("Sperren, Bildschirme aus, Energie sparen, Ruhezustand, Abmelden, Neustart, Herunterfahren"),
   pcControl: msg("Helligkeit, „Nicht stören“, Energiesparplan, OLED-Schutz, Küchentimer, Fensterwechsler"),
-  discordControl: msg("Mikrofon, Ton, Kanal beitreten oder verlassen"),
+  discordControl: msg("Mikrofon, Ton, Server und Sprachkanäle ansehen, beitreten oder verlassen"),
   agentApprovals: msg("Anfragen von Claude Code und Codex annehmen oder ablehnen"),
 };
 

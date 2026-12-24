@@ -1,5 +1,6 @@
-/* The people of a Discord call in the sheet of "+N" on a phone or tablet (DiscordCallDirect.tsx): everyone as a row, the whole
-   row is the switch, and leaving in the head. Only this sheet scrolls. The card is remote/discordCard.css. */
+/* The people of a Discord call in a sheet on a phone or tablet (DiscordCallDirect.tsx): everyone as a row, the whole row is the
+   switch, and leaving in the head. Only a sheet scrolls. The card is remote/discordCard.css, the rest of the menu
+   remote/discordSheet.css. */
 .direct-leave { flex: none; display: inline-grid; place-items: center; width: 44px; height: 44px; margin-inline-end: 4px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
 .direct-leave-dot { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #d13a40; color: #fff; }
 .direct-leave:active .direct-leave-dot { background: #b53036; }

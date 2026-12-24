@@ -43,9 +43,11 @@ function ruler(family: string) {
 }
 
 /** `live`: the tiles have a state of their own (on, off, 40 %), shown wherever there is room. `sheet`: what "+N" opens,
- * default: all tiles again. While it is open the card's tiles stay in place but rest (pcDirectCover.ts). */
-export function EvenTiles({ title, icon, tiles, live = false, sheet }: { title: string; icon: ReactNode; tiles: readonly EvenTile[]; live?: boolean;
-  sheet?: (close: () => void) => ReactNode }) {
+ * default: all tiles again. While it is open the card's tiles stay in place but rest (pcDirectCover.ts). `onMore`: "+N"
+ * leads somewhere else instead (it gets its button, for the way back). `last`: a tile that gives way, the way to that place:
+ * it stands behind the others only where all of them keep their place and their whole names. */
+export function EvenTiles({ title, icon, tiles, last, live = false, sheet, onMore }: { title: string; icon: ReactNode; tiles: readonly EvenTile[]; last?: EvenTile; live?: boolean;
+  sheet?: (close: () => void) => ReactNode; onMore?: (from: HTMLElement | null) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const more = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -72,9 +74,12 @@ export function EvenTiles({ title, icon, tiles, live = false, sheet }: { title: 
     if (box.current) observer.observe(box.current);
     return () => observer.disconnect();
   }, [measure]);
-  const g = evenGrid(tiles, { ...room, em: ruler(room.font) }, live, title);
+  const grid = (shown: readonly EvenTile[]) => evenGrid(shown, { ...room, em: ruler(room.font) }, live, title);
+  const all = last ? [...tiles, last] : tiles, own = grid(tiles.length ? tiles : all), wide = last && tiles.length ? grid(all) : own;
+  const whole = !tiles.length || (!own.hidden && !wide.hidden && wide.broken + wide.cut <= own.broken + own.cut);
+  const g = whole ? wide : own, placed = whole ? all : tiles;
   const size = (value: number) => `${Math.round(value * 100) / 100}px`;
-  const close = () => setOpen(false);
+  const close = () => setOpen(false), openAll = () => { if (onMore) onMore(more.current); else setOpen(true); };
   const word = (most?: number) => longestWord(tiles.map(({ names }) => names[0]), ruler(room.font), most).toFixed(2);
   const drawn = (shown: readonly EvenTile[], wording: (i: number) => number) => shown.map(({ names, node }, i) =>
     <ChosenWording.Provider key={node.key} value={names[wording(i)]}>{node}</ChosenWording.Provider>);
@@ -82,9 +87,9 @@ export function EvenTiles({ title, icon, tiles, live = false, sheet }: { title: 
     <div ref={box} className="even-tiles" data-look={g.look} data-lines={g.lines} data-state={g.state || undefined} data-live={live || undefined} data-slim={g.slim > 0 || undefined}
       style={{ "--cols": g.cols, "--rows": g.rows, "--tile-font": size(g.font), "--tile-small": size(g.small), "--tile-icon": size(g.icon),
         "--tile-space": size(g.space), "--tile-side": size(g.side), "--tile-text": size(g.text), "--tile-spare": size(g.spare), "--tile-top": size(g.top), "--tile-apart": size(g.apart), "--tile-corner": size(g.round), "--tile-slim": size(g.slim) } as CSSProperties}>
-      <UnderSheet.Provider value={open}>{drawn(tiles.slice(0, g.shown), (i) => g.wording[i])}</UnderSheet.Provider>
-      {g.hidden > 0 && (g.shown > 0 ? <PlusChip ref={more} count={g.hidden} onOpen={() => setOpen(true)} />
-        : <button ref={more} type="button" className="even-open" aria-haspopup="dialog" aria-label={`${title} · ${t("Alle zeigen")}`} onClick={() => setOpen(true)}>{icon}<span>{title}</span></button>)}
+      <UnderSheet.Provider value={open}>{drawn(placed.slice(0, g.shown), (i) => g.wording[i])}</UnderSheet.Provider>
+      {g.hidden > 0 && (g.shown > 0 ? <PlusChip ref={more} count={g.hidden} onOpen={openAll} />
+        : <button ref={more} type="button" className="even-open" aria-haspopup="dialog" aria-label={`${title} · ${t("Alle zeigen")}`} onClick={openAll}>{icon}<span>{title}</span></button>)}
     </div>
     {open && <WidgetSheet title={title} icon={icon} returnFocus={more} onClose={close}>
       {sheet?.(close) ?? <div className="even-tiles even-sheet" data-look="stack" data-lines={2} data-state={live || undefined} data-live={live || undefined}

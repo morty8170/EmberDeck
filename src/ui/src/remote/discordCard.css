@@ -10,17 +10,24 @@
 .app[data-role="device"] .grid-stack .grid-stack-item[data-widget-kind] .widget > .widget-body:has(> .remote-discord) { padding: 0; }
 .remote-discord { height: 100%; min-height: 0; overflow: hidden; }
 
-.discord-card { box-sizing: border-box; height: 100%; padding: var(--pad); display: flex; align-items: center; justify-content: center; gap: var(--space); color: var(--u-ink); }
+.discord-card { position: relative; box-sizing: border-box; height: 100%; padding: var(--pad); display: flex; align-items: center; justify-content: center; gap: var(--space); color: var(--u-ink); }
 .discord-card[data-form="stack"] { flex-direction: column; }
 .discord-card:is([data-form="side"], [data-form="top"]) { display: grid; grid-template: "h k" auto / var(--head-w) auto; place-content: center; place-items: center; }
 .discord-card[data-form="side"] { gap: 3px calc(2 * var(--space)); }
 .discord-card[data-form="side"][data-main] { grid-template: "h h" auto "m k" auto / var(--main-w) auto; }
 .discord-card[data-form="top"][data-main] { grid-template: "h k" auto "m m" auto / var(--head-w) auto; }
 
-/* The head line: picture, name, below it (one line: at its end) a note or how many are there. */
-.discord-card .remote-call-head { grid-area: h; flex: none; position: relative; box-sizing: border-box; width: var(--head-w); height: var(--head-h); margin: 0; padding: 0; border: 0;
-  display: grid; grid-template: "l n" auto "l c" auto / auto minmax(0, 1fr); align-content: center; align-items: center; background: none; color: inherit; font: inherit; text-align: left; }
-.discord-card .remote-call-head[data-lines="1"] { grid-template: "l n c" auto / auto minmax(0, 1fr) auto; }
+/* The way into the menu is the card (widgets/InfoCover.tsx): its button lies on the head line and on what is left free, below
+   the people, the tiles and the three buttons. The space between these three does nothing. */
+.discord-main, .discord-keys { position: relative; z-index: 2; }
+.discord-main { pointer-events: none; & button { pointer-events: auto; } }
+.remote-call-head[data-door] { pointer-events: none; }
+
+/* The head line: picture, name with the „›“ behind it, below it (one line: at its end) a note or how many are there. */
+.discord-card .remote-call-head { grid-area: h; flex: none; box-sizing: border-box; width: var(--head-w); height: var(--head-h);
+  display: grid; grid-template: "l n q ." auto "l c c c" auto / auto minmax(0, max-content) auto minmax(0, 1fr); align-content: center; align-items: center; text-align: left; }
+.discord-card .remote-call-head[data-lines="1"] { grid-template: "l n q c" auto / auto minmax(0, max-content) auto minmax(max-content, 1fr); }
+.remote-call-head > .info-cue { grid-area: q; position: relative; top: 1px; }
 /* (It never makes a line higher, so the words alone say where they stand.) */
 .discord-logo { grid-area: l; display: grid; place-items: center; width: var(--logo); height: var(--logo); margin-block: calc(var(--logo) * -.5); margin-right: calc(var(--logo) * .3); border-radius: 50%; overflow: hidden; }
 .discord-logo > * { width: 100%; height: 100%; object-fit: cover; }
@@ -31,12 +38,10 @@
 .remote-call-count { grid-area: c; min-width: 0; display: block; font-size: var(--head-small); font-weight: 500; line-height: 1.24; color: var(--u-dim); white-space: nowrap; }
 .remote-call-count > svg { width: 1.1em; height: 1.1em; margin: -.1em .4em 0 0; vertical-align: middle; }
 .remote-call-count[data-talking] { color: var(--state-ok); }
-.remote-call-head[data-lines="1"] .remote-call-count { margin-left: .7em; }
-button.remote-call-head { border-radius: 10px; cursor: pointer; }
-/* The one-time hint: words in the note's place, their button is the whole head line (as high as a finger). (Outweighs the
-   pill in remote/mobileDesign.css.) */
+.remote-call-head[data-lines="1"] .remote-call-count { justify-self: end; margin-left: .7em; }
+/* The one-time hint: words in the note's place. A finger there opens the menu, which ends the hint too; its own button is for
+   the keyboard and screen readers. (Outweighs the pill in remote/mobileDesign.css.) */
 .remote-call-head > .hint-chip { grid-area: c; justify-self: start; min-height: 0; font-size: var(--head-small); font-weight: 500; line-height: 1.24; }
-.remote-call-head > .hint-chip::after { content: ""; position: absolute; inset: -4px 0; }
 .remote-discord .remote-call-head > .hint-chip > .hint-chip-pill { padding: 0; border: 0; background: none; color: var(--accent); }
 .remote-call-head .hint-chip-pill > svg { display: none; }
 .remote-call-head .hint-chip-text { margin: -.07em 0; padding: .07em 0; }
@@ -52,7 +57,9 @@ button.remote-call-head { border-radius: 10px; cursor: pointer; }
 .discord-key[data-kind="join"] { background: #1d8549; color: #fff; }
 .discord-key:not(:disabled):active { filter: brightness(.86); }
 .discord-key:disabled { opacity: .5; cursor: default; }
-.discord-card :is(.discord-key, button.remote-call-head, .direct-self):focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+.discord-card :is(.discord-key, .direct-self):focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+/* (On the lowest card they stand at its edge: as round as its corners.) */
+.discord-card[data-low] .discord-key { border-radius: 22px; }
 
 /* The people: places of one size, each with the avatar, its green ring while the person speaks, and the name. */
 .discord-main { grid-area: m; flex: none; width: var(--main-w); height: var(--main-h); display: flex; align-items: center; justify-content: center; }
@@ -76,6 +83,6 @@ button.remote-call-head { border-radius: 10px; cursor: pointer; }
 .device-voice[data-names] .plus-chip::before { bottom: calc(var(--name) * 1.25 + 3px); }
 .direct-more[data-speaking] .plus-chip::before { box-shadow: 0 0 0 3px #23a55a; }
 
-/* Outside a call: the favourites as tiles, or where they come from. */
+/* Outside a call: the favourites and „Alle Server“ as tiles. */
 :root[data-device][data-ultra] .app[data-role=device] .remote-discord .even-tiles[data-look][data-look] { padding: 0; }
-.discord-none { margin: 0; padding: 0 8px; color: var(--u-dim); line-height: 1.35; text-align: center; text-wrap: balance; }
+.discord-all .deck-tile-icon { color: var(--u-dim); }

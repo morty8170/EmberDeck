@@ -81,7 +81,7 @@ public static class DeviceRightsChoice
             "Helligkeit, „Nicht stören“, Energiesparplan, OLED-Schutz, Küchentimer, Fensterwechsler",
             "Brightness, “Do not disturb”, power plan, OLED protection, kitchen timer, window switcher"),
         new Item("discord", "Discord bedienen", "Control Discord",
-            "Mikrofon, Ton, Kanal beitreten oder verlassen", "Microphone, sound, join or leave a channel"),
+            "Mikrofon, Ton, Server und Sprachkanäle ansehen, beitreten oder verlassen", "Microphone, sound, browse servers and voice channels, join or leave"),
         new Item("approvals", "KI-Freigaben", "AI approvals",
             "Anfragen von Claude Code und Codex annehmen oder ablehnen", "Allow or deny requests from Claude Code and Codex"),
         new Item("data", "Alle Datenbereiche", "All data areas",

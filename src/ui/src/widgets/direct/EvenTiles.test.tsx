@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { cssRules } from "../../test/cssRules";
-import { cleanup, click, getByRole, render } from "../../test/dom";
+import { cleanup, click, getByRole, queryByRole, render } from "../../test/dom";
 import { EvenTiles } from "./EvenTiles";
 import { longestWord } from "./evenGrid";
 
@@ -49,6 +49,35 @@ it("leaves all letters in the sheet their size beside a file's name that no phon
   expect(em("--tile-word")).toBeLessThan(4);
   // Where the sheet has room its tile is as wide as the name.
   expect(em("--tile-wide")).toBeGreaterThan(15);
+});
+
+it("gives the last tile a place only where the others lose nothing by it, and all of it where there are none", async () => {
+  // „Alle Server“ behind the favourites of the Discord card (remote/DiscordCard.tsx).
+  const all = { names: ["All servers"], node: <button key="all" className="home-control"><span>All servers</span></button> };
+  const shown = async (width: number, height: number, own: typeof tiles, last?: typeof all) => {
+    cleanup();
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(height);
+    return [...(await render(<EvenTiles title="Home" icon={null} tiles={own} last={last} />)).querySelectorAll(".even-tiles > button")].map((button) => button.textContent);
+  };
+  const seen = { there: 0, away: 0 };
+  for (const [width, height] of [[90, 60], [120, 90], [160, 100], [240, 60], [200, 160], [320, 120], [200, 300], [340, 240]]) {
+    const without = await shown(width, height, tiles), both = await shown(width, height, tiles, all), at = `${width}×${height}`;
+    if (both.includes("All servers")) { seen.there++; expect(both, at).toEqual([...names, "All servers"]); expect(without, at).toEqual(names); }
+    else { seen.away++; expect(both, at).toEqual(without); }
+  }
+  expect(Math.min(seen.there, seen.away)).toBeGreaterThan(0);
+  expect(await shown(160, 100, [], all)).toEqual(["All servers"]);
+});
+
+it("leads elsewhere with \"+N\" where the card says so, instead of opening its own sheet", async () => {
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(160);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(100);
+  const onMore = vi.fn(), many = [...names, "Hall", "Porch", "Cellar", "Attic"].map((name) => ({ names: [name], node: <button key={name} className="home-control"><span>{name}</span></button> }));
+  const more = (await render(<EvenTiles title="Home" icon={null} tiles={many} onMore={onMore} />)).querySelector(".plus-chip")!;
+  await click(more);
+  expect(onMore.mock.calls).toEqual([[more]]);
+  expect(queryByRole("dialog")).toBeNull();
 });
 
 it("has the card's room whichever controls the card shows", () => {

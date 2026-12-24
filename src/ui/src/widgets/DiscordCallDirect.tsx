@@ -1,12 +1,12 @@
 // The people of a Discord call on a phone or tablet, and leaving it (the card around them is remote/DiscordCard.tsx). Every
 // person is a button ("Das Ding selbst ist der Knopf"): the own one is the PC's microphone (discordSelfMute.ts), a tap on
 // another mutes that person for you – Discord's local mute on the PC (host "userMute", RPC SET_USER_VOICE_SETTINGS; nobody
-// else hears a difference) – and a second tap makes them heard again. Who does not fit is "+N": a tap opens the sheet with
-// everyone, the only place that scrolls, where a tap does the same, also where the device's setting „Knöpfe wie am PC“ lets
-// the people on the card just show. Leaving shows its way back („Wieder beitreten“, the host lets this session join the
-// call it left within a minute). All of it needs the right "Discord bedienen" (and "Bedienen"): without it a tap on a
-// person names the way to it (RefusalTextContext). The preview shows everything but never sends. Loaded only on a device,
-// with its card.
+// else hears a difference) – and a second tap makes them heard again. Who does not fit is "+N": a tap opens the Discord menu
+// (remote/DiscordSheet.tsx) with everyone, the only place that scrolls, where a tap does the same, also where the device's
+// setting „Knöpfe wie am PC“ lets the people on the card just show. Leaving shows its way back („Wieder beitreten“, the host
+// lets this session join the call it left within a minute). All of it needs the right "Discord bedienen" (and "Bedienen"):
+// without it a tap on a person names the way to it (RefusalTextContext). The preview shows everything but never sends.
+// Loaded only on a device, with its card.
 import { useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type Ref, type RefObject } from "react";
 import { HeadphoneOff, MicOff, PhoneOff, VolumeX } from "lucide-react";
 import { useDeckActions } from "../DeckContext";
@@ -104,27 +104,29 @@ export function useWayBack(): { id: string; name: string } | null {
   return current && left > 0 && current.session === session ? current : null;
 }
 
-/** Joins a favourite or the call just left (that offer is used up then). */
+/** Joins a voice channel – a favourite, one of a server (remote/DiscordSheet.tsx) or the call just left (that offer is used up
+ * then) – and says whether the PC did. In the preview nothing goes out, and the card goes on as if it had. */
 export function useJoin() {
   const { run } = useDeckActions();
-  return (id: string) => {
-    if (hostRole() !== "remote") return;
+  return async (id: string): Promise<boolean> => {
+    if (hostRole() !== "remote") return true;
     if (wayBack?.id === id) setWayBack(null);
-    void run("discord.action", { action: "join", id });
+    return (await run("discord.action", { action: "join", id })) !== undefined;
   };
 }
-/** Leaves the call, once however quickly the finger comes down again. The way back is in the notice now and among the
- * favourites for the rest of the PC's minute. */
+/** Leaves the call, once however quickly the finger comes down again, and says whether the PC did. The way back is in the
+ * notice now and among the favourites for the rest of the PC's minute. */
 export function useLeave(channel: Channel) {
   const { run, toast } = useDeckActions(), session = useLinkState()?.sessionAt;
   const join = useJoin(), busy = useRef(false);
-  return async () => {
-    if (busy.current || hostRole() !== "remote") return;
+  return async (): Promise<boolean> => {
+    if (busy.current || hostRole() !== "remote") return false;
     busy.current = true;
     try {
-      if ((await run("discord.action", { action: "leave" })) === undefined) return;
+      if ((await run("discord.action", { action: "leave" })) === undefined) return false;
       setWayBack({ id: channel.id, name: callName(channel), until: Date.now() + REJOIN_OFFER_MS, session });
-      toast(channel.name ? t("Gespräch „{name}“ verlassen.", { name: channel.name }) : t("Gespräch verlassen."), { label: t("Wieder beitreten"), run: () => join(channel.id) });
+      toast(channel.name ? t("Gespräch „{name}“ verlassen.", { name: channel.name }) : t("Gespräch verlassen."), { label: t("Wieder beitreten"), run: () => void join(channel.id) });
+      return true;
     } finally { busy.current = false; }
   };
 }
@@ -210,13 +212,14 @@ export function People({ call, plan, tap, more, onMore }: { call: CallPeople; pl
   </ul>;
 }
 
-/** Everyone in the call, each with the same tap; with the right the red leave button in the head. */
-export function PeopleSheet({ call, channel, count, returnFocus, onClose }: { call: CallPeople; channel: Channel; count: string;
-  returnFocus: RefObject<HTMLElement | null>; onClose: () => void }) {
-  const allowed = mayControlDiscord(useLinkState()), leave = useLeave(channel);
-  return <WidgetSheet title={callName(channel)} subtitle={count} icon={<DiscordLogo size={18} />} returnFocus={returnFocus} onClose={onClose}
-    headerExtra={allowed ? <button type="button" className="direct-leave" aria-label={t("Gespräch verlassen")} title={t("Gespräch verlassen")} onClick={() => void leave()}>
-      <span className="direct-leave-dot" aria-hidden="true"><PhoneOff size={16} /></span></button> : undefined}>
-    <ul className="direct-people" aria-label={t("Im Sprachkanal")}>{everybody(call, () => ({ row: true }))}</ul>
-  </WidgetSheet>;
+/** Everyone in the call, as rows of a sheet: a tap on one does what it does on the card. */
+export const PeopleRows = ({ call }: { call: CallPeople }) => <ul className="direct-people" aria-label={t("Im Sprachkanal")}>{everybody(call, () => ({ row: true }))}</ul>;
+/** Leaving in a sheet's head, small and red. `onLeft`: the PC has left the call. */
+export function LeaveButton({ channel, onLeft }: { channel: Channel; onLeft: () => void }) {
+  const leave = useLeave(channel);
+  return <button type="button" className="direct-leave" aria-label={t("Gespräch verlassen")} title={t("Gespräch verlassen")} onClick={() => void leave().then((left) => { if (left) onLeft(); })}>
+    <span className="direct-leave-dot" aria-hidden="true"><PhoneOff size={16} /></span></button>;
 }
+/** The sheet of a device that may only look: everyone in the call. (With the right it is the menu, remote/DiscordSheet.tsx.) */
+export const PeopleSheet = ({ call, channel, count, returnFocus, onClose }: { call: CallPeople; channel: Channel; count: string; returnFocus: RefObject<HTMLElement | null>; onClose: () => void }) =>
+  <WidgetSheet title={callName(channel)} subtitle={count} icon={<DiscordLogo size={18} />} returnFocus={returnFocus} onClose={onClose}><PeopleRows call={call} /></WidgetSheet>;

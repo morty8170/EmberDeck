@@ -1,6 +1,6 @@
 // Discord's direct controls on a device (lane L9d, "Das Ding selbst ist der Knopf"): the people of the device's card
 // (remote/DiscordCard.tsx) in every size – tap another person = muted for you on the PC (Discord's local mute, host
-// "userMute"), "+N" opens the sheet with everyone (the only place that scrolls), leaving shows its way back in the toast,
+// "userMute"), "+N" opens the menu with everyone (the only place that scrolls), leaving shows its way back in the toast,
 // the PC's favourites are tiles outside a call. With the setting „Knöpfe wie am PC“ the same three buttons, the people only
 // show; the PC's panel is unchanged. Invented data.
 import { readFileSync } from "node:fs";
@@ -13,6 +13,7 @@ import { setLanguage } from "../i18n";
 import { ModePage } from "../ModePages";
 import { defaultProfile } from "../profile";
 import { DiscordCard, forgetFavoritesForTests } from "../remote/DiscordCard";
+import { forgetServersForTests } from "../remote/DiscordSheet";
 import type { LinkState, RemoteLink } from "../remote/remoteLink";
 import { RemoteLinkContext } from "../remote/useLink";
 import { emptySnapshot } from "../snapshotStore";
@@ -60,13 +61,14 @@ async function card({ discord = inCall(three), role = "remote", form = "phone", 
     </RefusalTextContext.Provider>
   </RemoteLinkContext.Provider>);
 }
+/** What was sent to the PC's Discord, without what the card and its menu only read. */
 const runs = () => fakeDeck.actions.run.mock.calls.filter(([method]) => method === "discord.action").map(([, args]) => args)
-  .filter((args) => (args as { action: string }).action !== "favorites");
+  .filter((args) => !["favorites", "servers"].includes((args as { action: string }).action));
 const person = (name: string) => [...document.querySelectorAll<HTMLElement>(".device-voice .voice-member")].find((li) => li.getAttribute("aria-label")?.startsWith(name))!;
 const cardEl = () => document.querySelector<HTMLElement>(".grid-stack-item-content")!;
 const sheet = () => document.querySelector<HTMLElement>('[role="dialog"]');
 
-beforeEach(() => { localStorage.clear(); forgetHintsForTests(); setSelfMuteFlip(null); forgetPersonFlipsForTests(); forgetWayBackForTests(); forgetFavoritesForTests(); });
+beforeEach(() => { localStorage.clear(); forgetHintsForTests(); setSelfMuteFlip(null); forgetPersonFlipsForTests(); forgetWayBackForTests(); forgetFavoritesForTests(); forgetServersForTests(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); asRole("panel"); setLanguage("de"); });
 
 describe("Discord on the PC's panel", () => {
@@ -282,8 +284,7 @@ describe("Discord with the direct controls on a phone", () => {
     expect(hinted()!.textContent).toBe("Tippen: für dich stumm");
     expect(hinted()!.getAttribute("aria-label")).toBe("Tippen: für dich stumm. Tippe auf eine andere Person, um sie für dich stummzuschalten.");
     // It stands below the channel's name, in the place of how many are there.
-    expect(hinted()!.previousElementSibling?.textContent).toBe("Lounge");
-    expect(hinted()!.closest(".remote-call-head")).not.toBeNull();
+    expect(hinted()!.closest(".remote-call-head")?.querySelector(".remote-call-name")?.textContent).toBe("Lounge");
     expect(document.querySelector(".remote-call-count")).toBeNull();
     await click(getByRole("button", "Alex für dich stummschalten"));
     expect(hinted()).toBeNull();
@@ -292,7 +293,13 @@ describe("Discord with the direct controls on a phone", () => {
     await card();
     await click(hinted()!);
     expect(hinted()).toBeNull();
-    expect(runs()).toEqual([]);
+    expect([runs(), sheet()]).toEqual([[], null]);
+    // Whoever opens the menu has found more than it says: the hint is done.
+    cleanup(); localStorage.clear(); forgetHintsForTests();
+    await card();
+    expect(hinted()).not.toBeNull();
+    await click(document.querySelector(".info-cover")!);
+    expect([!!sheet(), hinted()]).toEqual([true, null]);
     // Alone there is nobody to mute, without the right it would promise too much, and a narrow head line has no room.
     for (const other of [{ discord: inCall(three.slice(0, 1)) }, { granted: false }, { width: 162, height: 157 }]) {
       cleanup(); localStorage.clear(); forgetHintsForTests();
@@ -309,7 +316,7 @@ describe("Discord with the direct controls on a phone", () => {
     expect(runs()).toEqual([]);
   });
 
-  it("offers the PC's favourites as tiles outside a call; a tap joins, \"+N\" shows all", async () => {
+  it("offers the PC's favourites as tiles outside a call; a tap joins, \"+N\" shows all of them in the menu", async () => {
     const channels = ["Lounge", "Spiele", "Musik", "Lernen", "Kino", "Schach", "Technik", "Ruhe", "Kochen", "Sport", "Reisen", "Kunst"]
       .map((name, i) => ({ id: `hf${i}`, name, guildName: "Demo-Server" }));
     // (Every box here measures 162 × 141, the tiles' room too.)
@@ -327,9 +334,12 @@ describe("Discord with the direct controls on a phone", () => {
     expect(getByRole("button", "Ton aus")).not.toBeNull();
   });
 
-  it("says calmly when the favourites could not be read – never „Favoriten merkst du am PC.“ – and reads them again", async () => {
+  it("says calmly when the favourites could not be read – never that there are none – and reads them again", async () => {
     await card({ discord: idle, width: 336, height: 180, answers: { favorites: undefined } });
-    expect(document.querySelector(".discord-none")).toBeNull();
+    await click(document.querySelector(".info-cover")!);
+    expect(sheet()!.textContent).toContain("Favoriten nicht geladen");
+    expect(sheet()!.textContent).not.toContain("Noch keine Favoriten");
+    await click(getByRole("button", "Schließen", sheet()!));
     const channels = [{ id: "hf0", name: "Lounge", guildName: "Demo-Server" }];
     fakeDeck.actions.run.mockImplementation(async (_method: string, args?: unknown) =>
       (args as { action: string }).action === "favorites" ? { channels } : undefined);
@@ -368,11 +378,12 @@ describe("the people on a card of any size", () => {
       await card(look);
       expect(cardEl().dataset.controlStyle, at).toBe("normal");
       expect(document.querySelectorAll(".voice-member"), at).toHaveLength(3);
-      expect(names(), at).toEqual(["Mikro stumm", "Ton aus", "Gespräch verlassen"]);
+      expect(names(), at).toEqual(["Lounge, 3 im Sprachkanal · Server & Kanäle", "Mikro stumm", "Ton aus", "Gespräch verlassen"]);
       expect(document.querySelector(".direct-person, .direct-leave"), at).toBeNull();
       cleanup();
       await card({ ...look, discord: idle });
-      expect(names(), at).toEqual(["Mikro stumm", "Ton aus", "Einem Favoriten beitreten"]);
+      expect(names()[0], at).toMatch(/^Kein Gespräch aktiv(, Demo)? · Server & Kanäle$/);
+      expect(names().slice(1), at).toEqual(["Alle Server – Kanal wählen", "Mikro stumm", "Ton aus", "Einem Sprachkanal beitreten"]);
       cleanup();
       await card({ ...look, granted: false });
       expect(names(), at).toEqual([]);

@@ -25,7 +25,7 @@ export const enRights: Record<string, string> = {
   "Alle Shortcut-Arten, eigene Widgets, Spiele, Musik-Apps, Steam": "Every kind of shortcut, custom widgets, games, music apps, Steam",
   "Sperren, Bildschirme aus, Energie sparen, Ruhezustand, Abmelden, Neustart, Herunterfahren": "Lock, displays off, sleep, hibernate, sign out, restart, shut down",
   "Helligkeit, „Nicht stören“, Energiesparplan, OLED-Schutz, Küchentimer, Fensterwechsler": "Brightness, “Do not disturb”, power plan, OLED protection, kitchen timer, window switcher",
-  "Mikrofon, Ton, Kanal beitreten oder verlassen": "Microphone, sound, join or leave a channel",
+  "Mikrofon, Ton, Server und Sprachkanäle ansehen, beitreten oder verlassen": "Microphone, sound, browse servers and voice channels, join or leave",
   "Anfragen von Claude Code und Codex annehmen oder ablehnen": "Allow or deny requests from Claude Code and Codex",
   "Im WLAN gehen Befehle und Pfade der Anfragen unverschlüsselt übers Netz – nur im eigenen Heimnetz, am sichersten per USB-Kabel mit der EmberDeck-App.":
     "Over Wi-Fi the commands and paths of the requests travel unencrypted – only on your own home network, safest over the USB cable with the EmberDeck app.",

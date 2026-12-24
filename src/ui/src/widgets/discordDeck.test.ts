@@ -98,6 +98,21 @@ describe("the Discord card on the PC", () => {
     expect(cut).toEqual([]);
   });
 
+  it("leaves a way to the servers in a call on every card: its name, or on a lower one the room for a fourth switch", () => {
+    // DiscordPanel.tsx: the card is the button behind the name; without a name „Kanal wählen“ stands beside the switches.
+    const wrong: string[] = [], seen = { name: 0, fourth: 0 };
+    for (const language of ["de", "en"]) for (const width of [167, 200, 279, 317, 559, 734, 1406]) for (const height of sizes(44, 140, 3)) {
+      const plan = deck(width, height, "call", language), size = `${language} ${width}x${height}`;
+      if (plan.name) { seen.name++; if (plan.name < 13) wrong.push(`${size}: name ${plan.name} px`); continue; }
+      seen.fourth++;
+      const { keys } = discordDeck({ width, height, finger: 44 }, "call", [...words[language].call, pick], em);
+      if (height >= 62) wrong.push(`${size}: no name`);
+      if (width >= 200 && (keys.cols !== 4 || keys.width < 44 || keys.height < 44)) wrong.push(`${size}: ${keys.cols} switches of ${keys.width}x${keys.height}`);
+    }
+    expect(wrong).toEqual([]);
+    expect(Math.min(seen.name, seen.fourth)).toBeGreaterThan(0);
+  });
+
   it("gives a button its words in two lines where one is too narrow", () => {
     // Before the connection on the cards 3x6 and 3x2 of an 800 x 480 window.
     for (const [width, height] of [[167, 320], [167, 64]]) expect(deck(width, height, "setup").keys.words).toBe("beside");

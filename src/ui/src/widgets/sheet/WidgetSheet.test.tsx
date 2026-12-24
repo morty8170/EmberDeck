@@ -306,6 +306,97 @@ describe("back with a dialog over the sheet", () => {
   });
 });
 
+describe("a second level in the same sheet", () => {
+  let back = vi.fn();
+  /** A list whose entry leads to a second level, as a server of the Discord menu does (remote/DiscordSheet.tsx). */
+  function Levels() {
+    const [open, setOpen] = useState(true), [server, setServer] = useState("");
+    return <>{open && <WidgetSheet title={server || "Discord"} onBack={server ? () => { back(); setServer(""); } : undefined} onClose={() => { closed(); setOpen(false); }}>
+      {server ? <button>Lobby</button> : <button onClick={() => setServer("Werkstatt")}>Werkstatt</button>}
+    </WidgetSheet>}</>;
+  }
+  const title = () => document.querySelector(".widget-sheet-title")?.textContent;
+  const wait = () => act(async () => { vi.advanceTimersByTime(1); });
+  const popped = () => act(async () => { window.dispatchEvent(new PopStateEvent("popstate", { state: history.state })); });
+  /** The page's root is there before a sheet opens, as on the real page. */
+  async function openFirst() {
+    const app = document.createElement("div");
+    app.className = "app";
+    document.body.append(app);
+    app.append(await render(<Levels />));
+  }
+  async function openSecond() {
+    await openFirst();
+    await wait();
+    await click(getByRole("button", "Werkstatt"));
+    await wait();
+    expect(title()).toBe("Werkstatt");
+  }
+  beforeEach(() => { back = vi.fn(); asRole("remote"); vi.useFakeTimers(); history.replaceState(null, ""); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("begins with a back button that has the focus; Escape and the Android app's back lead there first, then they close", async () => {
+    vi.spyOn(history, "back").mockImplementation(() => undefined);
+    const appBack = () => act(async () => { window.dispatchEvent(new Event(SHEET_BACK_EVENT, { cancelable: true })); });
+    await openFirst();
+    expect(queryByRole("button", "Zurück")).toBeNull();
+    for (const leave of [() => click(getByRole("button", "Zurück")), () => key("Escape"), appBack]) {
+      await click(getByRole("button", "Werkstatt"));
+      const button = getByRole("button", "Zurück");
+      expect(document.querySelector(".widget-sheet-head")!.firstElementChild).toBe(button);
+      expect(document.activeElement).toBe(button);
+      await leave();
+      expect([title(), back.mock.calls.length, closed.mock.calls.length]).toEqual(["Discord", 1, 0]);
+      // The focus is still in the sheet, though its button is gone.
+      expect(getByRole("dialog").contains(document.activeElement)).toBe(true);
+      back.mockClear();
+    }
+    await appBack();
+    expect(closed).toHaveBeenCalledTimes(1);
+  });
+
+  it("has a history entry of its own: the phone's back leads to the first level, the next one closes the sheet", async () => {
+    const push = vi.spyOn(history, "pushState"), left = [vi.spyOn(history, "back"), vi.spyOn(history, "go")];
+    for (const spy of left) spy.mockImplementation(() => undefined);
+    await openSecond();
+    expect(push).toHaveBeenCalledTimes(2);
+    const [first, second] = push.mock.calls.map(([state]) => state as { emberdeckSheet?: string; emberdeckSheetLevel?: string });
+    expect([second.emberdeckSheet, second.emberdeckSheetLevel]).toEqual([first.emberdeckSheet, first.emberdeckSheet]);
+    // The browser leaves the second entry, then the first one: nothing is taken back a second time.
+    history.replaceState(first, "");
+    await popped();
+    expect([title(), closed.mock.calls.length]).toEqual(["Discord", 0]);
+    history.replaceState(null, "");
+    await popped();
+    expect(closed).toHaveBeenCalledTimes(1);
+    for (const spy of left) expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("takes its entry back when it is left with the button, and both when the sheet closes from there", async () => {
+    const step = vi.spyOn(history, "back").mockImplementation(() => undefined), both = vi.spyOn(history, "go").mockImplementation(() => undefined);
+    const push = vi.spyOn(history, "pushState");
+    await openSecond();
+    await click(getByRole("button", "Zurück"));
+    expect([step.mock.calls.length, title()]).toEqual([1, "Discord"]);
+    history.replaceState(push.mock.calls[0][0], "");
+    await popped();
+    expect(closed).not.toHaveBeenCalled();
+    // Once more, and closed from the second level.
+    await click(getByRole("button", "Werkstatt"));
+    await wait();
+    await click(getByRole("button", "Schließen"));
+    expect([step.mock.calls.length, both.mock.calls]).toEqual([1, [[-2]]]);
+  });
+
+  it("adds no history entry in the device centre's preview", async () => {
+    asRole("preview");
+    const push = vi.spyOn(history, "pushState");
+    await openSecond();
+    await click(getByRole("button", "Zurück"));
+    expect([push.mock.calls.length, title()]).toEqual([0, "Discord"]);
+  });
+});
+
 describe("values inside a sheet", () => {
   it("say so (useInSheet): a value dragged there goes sideways, since the sheet scrolls up and down", async () => {
     function Axis({ name }: { name: string }) { return <span className="axis" data-name={name}>{useInSheet() ? "x" : "y"}</span>; }
@@ -332,13 +423,12 @@ describe("WidgetSheet styles", () => {
     expect(scrollers.map((r) => r.selector)).toEqual([".widget-sheet-body"]);
   });
 
-  it("keeps to the safe area and the text size, with a finger-sized close button", () => {
+  it("keeps to the safe area and the text size, with a finger-sized close and back button", () => {
     expect(decl(".widget-sheet[data-placement=\"bottom\"]", "padding-bottom")).toContain("--safe-bottom");
     expect(decl(".widget-sheet[data-placement=\"side\"]", "padding-right")).toContain("--safe-right");
     expect(decl(".widget-sheet[data-placement=\"side\"]", "padding-top")).toContain("--safe-top");
     expect(decl(".widget-sheet-title", "font-size")).toContain("var(--font-scale)");
-    expect(decl(".widget-sheet-close", "min-width")).toBe("44px");
-    expect(decl(".widget-sheet-close", "min-height")).toBe("44px");
+    for (const side of ["min-width", "min-height"]) expect(decl(":is(.widget-sheet-close,.widget-sheet-back)", side)).toBe("44px");
   });
 
   it("moves only without „reduce motion“ (the system's and EmberDeck's own)", () => {

@@ -65,11 +65,11 @@ export const startBudget = { js: 1_571_000, css: 529_000 };
  * 2,063,991, CSS 697,305). JS +21,000 and CSS +5,000 (0.35, the theme "Weihnachtsabend": its scene, its figures and its
  * card decoration, about 18 kB JS and 4.5 kB CSS in a part of their own that loads when the theme first shows, but is
  * counted here like every part a phone loads, and about 2.5 kB of palette, names and texts; measured JS 2,084,934, CSS
- * 702,051; the panel's start measured JS 1,569,294, CSS 526,831, within its budget). CSS +3,000 (0.35.2, the weather's
- * sheet: its hours as one row to swipe, the days' bars and its layout for a phone held sideways, 5.6 kB in a stylesheet
- * of its own that loads with the first weather card and is counted here like every part a phone loads; measured CSS
- * 706,845, JS 2,079,447, within its budget). */
-export const remoteBudget = { js: 2_089_000, css: 708_000 };
+ * 702,051; the panel's start measured JS 1,569,294, CSS 526,831, within its budget). JS +7,000 and CSS +10,000 (0.35.2:
+ * the weather's sheet with its row of hours, the days' bars and its layout for a phone held sideways, 5.6 kB CSS, and the
+ * Discord menu of a device with the servers and their voice channels, remote/DiscordSheet.tsx, 4.8 kB CSS; both load with
+ * the first card that needs them and are counted here like every part a phone loads; measured JS 2,092,167, CSS 712,214). */
+export const remoteBudget = { js: 2_096_000, css: 715_000 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path

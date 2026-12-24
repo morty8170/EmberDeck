@@ -174,10 +174,12 @@ describe("phone page and the host's device rules", () => {
     const part = stripComments(readFileSync(join(remoteDir, "RemoteCommands.Launch.cs"), "utf8"));
     const handler = part.slice(part.indexOf("private async Task<JsonNode?> DiscordButton(Call c)"), part.indexOf("private IEnumerable<JsonObject> DiscordFavorites()"));
     const allowed = [...handler.matchAll(/case\s+([^:]+):/g)].flatMap((m) => [...m[1].matchAll(/"([a-zA-Z]+)"/g)].map((w) => w[1])).sort();
-    // Lane L9d: a person's local mute ("userMute", the direct controls' tap on another person).
-    expect(allowed).toEqual(["deafen", "favorites", "join", "leave", "mute", "userMute"]);
-    // The device's card (DiscordCard.tsx) and the controls it is made of (discordSelfMute.ts, DiscordCallDirect.tsx).
-    for (const file of [join("remote", "DiscordCard.tsx"), join("widgets", "discordSelfMute.ts"), join("widgets", "DiscordCallDirect.tsx")]) {
+    // Lane L9d: a person's local mute ("userMute", the direct controls' tap on another person). 0.35.2: looking through
+    // servers and voice channels and keeping one as a favourite (RemoteCommands.Discord.cs).
+    expect(allowed).toEqual(["channels", "deafen", "favorite", "favorites", "join", "leave", "mute", "servers", "userMute"]);
+    // The device's card (DiscordCard.tsx), its menu (DiscordSheet.tsx) and the controls both are made of (discordSelfMute.ts,
+    // DiscordCallDirect.tsx).
+    for (const file of [join("remote", "DiscordCard.tsx"), join("remote", "DiscordSheet.tsx"), join("widgets", "discordSelfMute.ts"), join("widgets", "DiscordCallDirect.tsx")]) {
       const ui = stripComments(readFileSync(join(__dirname, file), "utf8"));
       const sent = new Set([...ui.matchAll(/act\("([a-zA-Z]+)"/g), ...ui.matchAll(/action: "([a-zA-Z]+)"/g)].map((m) => m[1]));
       expect([file, [...sent].filter((action) => !allowed.includes(action))]).toEqual([file, []]);

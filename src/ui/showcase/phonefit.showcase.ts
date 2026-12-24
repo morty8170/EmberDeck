@@ -852,8 +852,8 @@ function measure(): Measured[] {
       const x = Math.max(clip.left - r.left, r.right - clip.right), y = Math.max(clip.top - r.top, r.bottom - clip.bottom);
       if (x > 1 || y > 1) add("control cut", `${name(el)} "${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 30)}" ${Math.round(Math.max(x, y))} px outside`, x > y ? "x" : "y");
     }
-    // A card that opens a sheet (widgets/InfoCover.tsx: weather): its button stays inside the card, and the chevron beside
-    // the card's text, never on it.
+    // A card that opens a sheet (widgets/InfoCover.tsx: weather, Discord): its button stays inside the card, and the chevron
+    // beside the card's text, never on it.
     for (const cover of card.querySelectorAll<HTMLElement>(".info-cover")) {
       const box = cover.parentElement;
       if (!box || !shown(cover) || offscreen(cover, card)) continue;
@@ -867,7 +867,13 @@ function measure(): Measured[] {
         if (!node.textContent?.trim() || !node.parentElement || cover.contains(node) || offscreen(node.parentElement, card)) continue;
         const range = document.createRange();
         range.selectNodeContents(node);
-        const hit = [...range.getClientRects()].find((t) => t.width > 1 && t.left < cue.right - 1 && cue.left + 1 < t.right && t.top < cue.bottom - 1 && cue.top + 1 < t.bottom);
+        // (Only what shows of a text counts: a long name ends with "…" before the chevron, its range goes on behind it.)
+        let left = -Infinity, right = Infinity;
+        for (let p: Element | null = node.parentElement; p && p !== box; p = p.parentElement) {
+          const b = p.getBoundingClientRect();
+          if (b.width > 0 && /(hidden|clip)/.test(getComputedStyle(p).overflowX)) { left = Math.max(left, b.left); right = Math.min(right, b.right); }
+        }
+        const hit = [...range.getClientRects()].find((t) => t.width > 1 && Math.max(t.left, left) < cue.right - 1 && cue.left + 1 < Math.min(t.right, right) && t.top < cue.bottom - 1 && cue.top + 1 < t.bottom);
         if (hit) { add("cover overlaps", `${name(box)} chevron on "${node.textContent.trim().slice(0, 30)}"`, "x"); break; }
       }
     }
@@ -940,8 +946,8 @@ function measure(): Measured[] {
     const essentials: [string, boolean][] = [
       // (The direct controls' player has its title in its own button, widgets/MediaDirect.tsx; the weather side has none.)
       [".media-player .media-title strong, .media-player .media-direct-title strong", kind === "media" && !card.querySelector(".media-weather") && cb.width >= 200 && cb.height >= 100],
-      // (In and outside a call; on the lowest narrow cards it is the three buttons alone, remote/discordPlan.ts.)
-      [".remote-call-name, .solo-info strong", kind === "discord" && (cb.height >= 90 || cb.width >= 260)],
+      // (In and outside a call, on every size: the channel's line opens the Discord menu, remote/discordPlan.ts.)
+      [".remote-call-name, .solo-info strong", kind === "discord"],
       [".remote-placeholder-name", !!card.querySelector(".remote-placeholder")],
     ];
     for (const [selector, wanted] of essentials) {

@@ -41,10 +41,10 @@
       &:has(>.fit-label) {width:100%}
     }
     /* Two lines, broken at a space or a hyphen only (evenGrid.ts leaves room for the longest word). Every tile starts at the
-       same height, so the symbols beside each other stand on one line. Letters below the line (g, p) reach into the
-       padding above, two lines have the height for them. */
+       same height, so the symbols beside each other stand on one line. The padding is for the foot of a "g", which some
+       fonts draw below the line. */
     &[data-lines="2"] :is(strong,.home-tile-name,:is(.home-control,.shortcut-button,.even-open)>span) {
-      display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--tile-lines,2);margin:0;padding:0;line-height:1.25;white-space:normal;text-wrap:balance;overflow-wrap:normal;hyphens:manual;
+      display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--tile-lines,2);margin:0 0 -.1em;padding:0 0 .1em;line-height:1.25;white-space:normal;text-wrap:balance;overflow-wrap:normal;hyphens:manual;
     }
     &[data-lines="2"] .fit-label {white-space:normal}
     &[data-lines="2"][data-look=stack]:not(.even-sheet) :is(.deck-tile-inner,.home-tile-face,.home-control,.shortcut-button) {align-content:start;padding-top:var(--tile-top)}

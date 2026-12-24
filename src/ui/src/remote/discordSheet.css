@@ -1,0 +1,71 @@
+/* fixed-colors */
+/* The Discord menu of a phone or tablet (DiscordSheet.tsx), in the shared sheet (widgets/sheet/sheet.css, the only place that
+   scrolls). Two levels in one sheet: people, favourites and servers, then a server's voice channels. The people's rows are
+   widgets/discordCallDirect.css, the favourites' tiles remote/deviceTiles.css. */
+.discord-menu { --row: calc(15px * var(--font-scale, 1)); display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 20px; padding-bottom: 6px; color: var(--u-ink); }
+.discord-menu[hidden] { display: none; }
+.discord-part { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.discord-part > h3 { margin: 0; font-size: max(13px, calc(13px * var(--font-scale, 1))); font-weight: 600; line-height: 1.3; color: var(--u-dim); }
+.discord-menu ul { list-style: none; margin: 0; padding: 0; }
+/* A name stands whole, in as many lines as it needs. */
+.discord-row-name { min-width: 0; font-size: var(--row); font-weight: 560; line-height: 1.3; overflow-wrap: anywhere; }
+.discord-menu button:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+/* The favourites: the servers' names whole as well, and the channel one is in, as green as it is among the channels. (A
+   little heavier than the tiles' own rules, remote/deviceTiles.css.) */
+:root[data-device][data-ultra] .app[data-role=device] .discord-part .even-sheet[data-look][data-look] {
+  & small { white-space: normal; overflow-wrap: anywhere; }
+  & .discord-here { border-color: color-mix(in srgb, var(--state-ok) 55%, transparent); background: color-mix(in srgb, var(--state-ok) 14%, transparent); }
+  & .discord-here small { color: var(--state-ok); }
+}
+
+/* The second level is never lower than the first one was (DiscordSheet.tsx: --kept), within the sheet's limits. */
+.discord-sheet[data-placement="bottom"] { min-height: min(var(--kept, 0px), 85vh, 100% - 8px); min-height: min(var(--kept, 0px), 85dvh, 100% - 8px); }
+
+/* While there is a field to search by name the sheet keeps its full height, whatever it finds: the field never moves under a
+   finger. (Its limits, also above a keyboard, are the shared sheet's, whose rules weigh more.) */
+.discord-sheet[data-placement="bottom"]:where(:has(.discord-search)) { height: 100vh; }
+.discord-search { position: relative; display: flex; align-items: center; color: var(--u-dim); }
+.discord-search > svg { position: absolute; left: 14px; pointer-events: none; }
+/* (From 16 px on Safari does not enlarge the page when the field gets the focus.) */
+.app .discord-search > input[type="search"] { box-sizing: border-box; width: 100%; min-width: 0; min-height: 48px; margin: 0; padding: 8px 48px 8px 42px; border: 1px solid var(--u-edge); border-radius: 14px;
+  background: color-mix(in srgb, var(--u-ink) 7%, transparent); color: var(--u-ink); font: inherit; font-size: max(16px, var(--row)); appearance: none; }
+.app .discord-search > input[type="search"]::placeholder { color: var(--u-dim); opacity: 1; }
+.app .discord-search > input[type="search"]::-webkit-search-cancel-button { display: none; }
+.app .discord-search > input[type="search"]:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.discord-search > button { position: absolute; right: 2px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 12px; background: none; color: inherit; cursor: pointer; }
+
+/* A server: logo, name, and that it leads further. */
+.discord-servers-list { display: grid; gap: 4px; }
+.discord-server { box-sizing: border-box; width: 100%; min-height: 52px; display: flex; align-items: center; gap: 12px; padding: 6px 8px; border: 0; border-radius: 12px; background: transparent; color: inherit;
+  font: inherit; text-align: start; cursor: pointer; }
+.discord-server > .discord-row-name { flex: 1; }
+.discord-server > svg { flex: none; opacity: .6; }
+.discord-server:active { background: color-mix(in srgb, var(--u-ink) 10%, transparent); }
+
+/* A voice channel: the whole row joins it, the star beside it keeps it as a favourite. The word gives way below a long name. */
+.discord-channels { display: grid; gap: 8px; }
+.discord-channels > li { display: flex; gap: 6px; }
+.discord-channels button { box-sizing: border-box; min-height: 56px; border: 1px solid transparent; border-radius: 14px; background: color-mix(in srgb, var(--u-ink) 7%, transparent); color: inherit; font: inherit; cursor: pointer; }
+.discord-channels button:active { background: color-mix(in srgb, var(--u-ink) 16%, transparent); }
+.discord-join { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 8px 14px; text-align: start; }
+.discord-join > svg { flex: none; color: var(--u-dim); }
+.discord-join > span { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 1px 12px; }
+.discord-join .discord-row-name { flex: 0 1 auto; }
+.discord-word { flex: none; font-size: calc(var(--row) * .94); font-weight: 600; line-height: 1.3; color: var(--state-ok); }
+.discord-channels > [data-connected] > .discord-join { border-color: color-mix(in srgb, var(--state-ok) 55%, transparent); background: color-mix(in srgb, var(--state-ok) 14%, transparent); opacity: 1; cursor: default; }
+.discord-star { flex: none; width: 52px; display: grid; place-items: center; padding: 0; color: var(--u-dim); }
+.discord-star[aria-pressed="true"] { color: var(--accent); }
+
+/* Loading, empty, not reached. */
+.discord-note { margin: 0; font-size: max(13px, calc(14px * var(--font-scale, 1))); line-height: 1.45; color: var(--u-dim); }
+.discord-note > p { margin: 0 0 10px; }
+.discord-note[data-waiting] { display: flex; align-items: center; gap: 8px; min-height: 52px; }
+.discord-again { min-height: 48px; display: inline-flex; align-items: center; gap: 8px; padding: 8px 18px; border: 0; border-radius: 14px; background: color-mix(in srgb, var(--u-ink) 10%, transparent); color: var(--u-ink);
+  font: inherit; font-size: var(--row); font-weight: 600; cursor: pointer; }
+
+/* The second level comes from the right and the first one back from the left, only where movement is wanted. */
+@media (prefers-reduced-motion: no-preference) {
+  .app:not(.reduce-motion) .discord-menu[data-level] { animation: discord-level 180ms cubic-bezier(.2, .8, .2, 1); }
+  .app:not(.reduce-motion) .discord-menu[data-returned] { --from: -20px; animation: discord-level 180ms cubic-bezier(.2, .8, .2, 1); }
+}
+@keyframes discord-level { from { opacity: 0; transform: translateX(var(--from, 20px)); } }

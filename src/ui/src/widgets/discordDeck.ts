@@ -71,7 +71,10 @@ export function discordDeck({ width: W, height: H, finger }: DeckRoom, state: De
   // Low cards: in a call its name and who speaks in one line above the people; without one the channels and the switches.
   const none = { face: 0, name: 0, note: 0, box: 0 };
   if (state === "call") {
-    const line = clamp(14, .115 * H, 17), rest = below() - NAME * line;
+    const line = clamp(14, .115 * H, 17), rest = below() - NAME * line, close = H - finger - NAME * 13;
+    // On the lowest card the name stands close above switches as low as a finger allows: it is the way to the servers in a
+    // call. Without room even for that the switches are the card (and DiscordPanel.tsx gives them one more, for that way).
+    if (rest < 0 && close >= 2) return { ...stack, ...none, gap: Math.min(gap, close), name: 13, note: 13, inline: true, middle: null, keys: switches(finger) };
     if (rest < 0) return { ...stack, ...none, middle: null, keys: switches(Math.min(H, clamp(finger, H, 57))) };
     const middle = rest - gap >= least ? { width: W, height: rest - gap } : null;
     if (!middle) keys = switches(Math.min(H - gap - NAME * line, 57));
@@ -85,6 +88,8 @@ export function discordDeck({ width: W, height: H, finger }: DeckRoom, state: De
   return { ...stack, ...none, look: "line", middle: { width: W - n * (finger + SPACE), height: one }, keys: { width: finger, height: one, icon: clamp(18, .4 * one, 24), font: 13, words: null, cols: n, space: SPACE } };
 }
 
+/** The „›“ behind the call's name, where the card opens the Discord window (widgets/InfoCover.tsx). */
+export const CUE = 14;
 /** Who speaks, behind the call's name in one line of `width`: the names alone where `words` ("Speaking: …") would cut them. */
 export function speakerLine(width: number, { name, note }: Pick<DeckPlan, "name" | "note">, call: string, words: string, names: string, em: Measure): string {
   return names && 1.02 * (em(call) * name + em(words) * note) + 10 > width ? names : words;

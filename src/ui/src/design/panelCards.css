@@ -227,7 +227,7 @@
   }
 
   /* ---- Discord: widgets/discordDeck.ts, drawn by DiscordPanel.tsx ---- */
-  & .discord-deck {height:100%;display:flex;flex-direction:column;justify-content:center;gap:calc(var(--gap) * var(--card-text))}
+  & .discord-deck {position:relative;height:100%;display:flex;flex-direction:column;justify-content:center;gap:calc(var(--gap) * var(--card-text))}
   & .discord-deck > * {flex:none;min-width:0}
   & .discord-deck > .discord-profile {gap:calc(var(--face) * .24 * var(--card-text));min-height:0}
   & .discord-deck > .discord-profile > div:last-child {flex:1;min-width:0}
@@ -236,6 +236,10 @@
   & .discord-deck > .discord-profile > div:last-child > strong {font-size:max(13px,calc(var(--name) * var(--card-text)));line-height:1.22;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   & .discord-deck > .discord-profile > div:last-child > span {display:block;margin-top:2px;font-size:max(12px,calc(var(--note) * var(--card-text)));line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   & .discord-deck :is(.discord-profile > div:last-child > *,.deck-channel > small) {padding-bottom:.1em;margin-bottom:-.1em}
+  /* In a call the card opens the Discord window: its button lies on all of it, the switches above it. */
+  & .discord-deck > .info-cover {background:none;box-shadow:none;border-radius:12px;cursor:pointer;&:hover {background:color-mix(in srgb,var(--u-ink) 5%,transparent)} &:active {background:color-mix(in srgb,var(--u-ink) 10%,transparent)}}
+  & .discord-deck.in-call > .deck-keys {z-index:2}
+  & .discord-call-head > div > strong:has(.info-cue) {display:flex;align-items:center;& > bdi {min-width:0;overflow:hidden;text-overflow:ellipsis}}
   & .discord-deck > .discord-profile[data-inline] > div:last-child {display:flex;align-items:baseline;gap:10px}
   & .discord-deck > .discord-profile[data-inline] > div:last-child > span {flex:1;min-width:0;margin-top:0}
   /* The middle: people in a frame, or the channels to join without one – no box in a box. */
@@ -272,6 +276,8 @@
   & .discord-deck:is([data-look=row],[data-look=line]) {flex-direction:row;align-items:center;justify-content:space-between}
   & .discord-deck[data-look=line] {gap:calc(8px * var(--card-text))}
   & .discord-deck[data-look=row] > .discord-profile {width:calc(var(--head) * var(--card-text))}
+  /* There the "›" stands in the space after the head: the name keeps its width. */
+  & .discord-deck[data-look=row] > .discord-call-head > div > strong:has(.info-cue) {overflow:visible;& > .info-cue {margin-inline-end:-14px}}
   & .discord-deck:is([data-look=row],[data-look=line]) > .deck-keys {grid-template-columns:repeat(var(--keys),calc(var(--key-wide) * var(--card-text)))}
 
   /* ---- Codex and Claude: widgets/agentPlan.ts, drawn by AgentWidget in Agents.tsx ---- */

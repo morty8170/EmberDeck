@@ -15,6 +15,10 @@
 //   dialog over the sheet (a confirmation opened from it) back closes that dialog first (Escape through the overlay
 //   stack) and the sheet keeps its entry. Never a history entry on the panel or in the device centre's preview (a frame
 //   of the panel).
+// - A second level in the same sheet (a server's voice channels, remote/DiscordSheet.tsx): while `onBack` is given, the head
+//   begins with a back button (44 px, „Zurück“), which has the focus, and every way back above leads there first instead of
+//   closing. It has a history entry of its own, added by the tap that opened it: browsers skip entries a page adds while
+//   it goes back. The content puts the focus and its scroll position back.
 // - A field to type in stands in `foot`, below the part that scrolls: always in reach, and the last entry right above it.
 //   The sheet keeps to the room an on-screen keyboard leaves (window.visualViewport; the page itself keeps its height
 //   then), with a low head where that is little (a phone held sideways).
@@ -24,7 +28,7 @@
 //   "reduce motion" (the system's and EmberDeck's own .reduce-motion). Solid surface, no glass (DESIGN_SYSTEM.md).
 //
 // API
-//   <WidgetSheet title subtitle? icon? headerExtra? foot? returnFocus? className? onClose>{children}</WidgetSheet>
+//   <WidgetSheet title subtitle? icon? headerExtra? foot? returnFocus? className? onBack? onClose>{children}</WidgetSheet>
 //   sheetPlacement(width, height): "bottom" | "side"
 //   SHEET_BACK_EVENT
 //   useInSheet(): boolean   true inside a sheet's body – values dragged there go sideways (axis "x"), the body scrolls
@@ -38,7 +42,7 @@
 //   (Safari does not focus a tapped button: pass `returnFocus` so the focus still goes back to "+5".)
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode, type RefObject, type SyntheticEvent } from "react";
 import { createPortal } from "react-dom";
-import { X } from "lucide-react";
+import { ChevronLeft, X } from "lucide-react";
 import { t } from "../../i18n";
 import { isTextField } from "../../keyboardFocus";
 import { isTopOverlay, keepTabInside, registerOverlay, topOverlay } from "../../overlayStack";
@@ -89,6 +93,8 @@ export interface WidgetSheetProps {
   /** Where the focus goes when it closes; default: what had the focus when it opened. */
   returnFocus?: RefObject<HTMLElement | null>;
   className?: string;
+  /** The sheet shows a second level: the way back to the first one. */
+  onBack?: () => void;
   onClose: () => void;
   children: ReactNode;
 }
@@ -97,13 +103,14 @@ let sheetCount = 0;
 /** Back steps (popstate) one open sheet already answered: with sheets over each other only one acts on it. */
 const answeredBacks = new WeakSet<Event>();
 
-export function WidgetSheet({ title, subtitle, icon, headerExtra, foot, returnFocus, className = "", onClose, children }: WidgetSheetProps) {
-  const panel = useRef<HTMLElement>(null), backdrop = useRef<HTMLDivElement>(null), below = useRef<HTMLDivElement>(null);
+export function WidgetSheet({ title, subtitle, icon, headerExtra, foot, returnFocus, className = "", onBack, onClose, children }: WidgetSheetProps) {
+  const panel = useRef<HTMLElement>(null), backdrop = useRef<HTMLDivElement>(null), below = useRef<HTMLDivElement>(null), backButton = useRef<HTMLButtonElement>(null);
   const titleId = useId(), subtitleId = useId();
   const [placement, setPlacement] = useState<SheetPlacement>(placementNow);
   const opened = useRef(performance.now());
-  const close = useRef(onClose);
+  const close = useRef(onClose), back = useRef(onBack), deeper = !!onBack;
   close.current = onClose;
+  back.current = onBack;
   // What opened it, taken before the focus moves in (StrictMode runs the effect twice; the first value counts).
   const opener = useRef<HTMLElement | null>(null);
   if (opener.current === null && typeof document !== "undefined" && document.activeElement instanceof HTMLElement) opener.current = document.activeElement;
@@ -118,7 +125,7 @@ export function WidgetSheet({ title, subtitle, icon, headerExtra, foot, returnFo
     else if (isTopOverlay(root)) (first.current ?? root)?.focus({ preventScroll: true });
     const key = (event: KeyboardEvent) => {
       if (!root || !isTopOverlay(root)) return;
-      if (event.key === "Escape") { event.stopImmediatePropagation(); close.current(); }
+      if (event.key === "Escape") { event.stopImmediatePropagation(); (back.current ?? close.current)(); }
       if (event.key === "Tab") keepTabInside(root, event);
     };
     const turned = () => setPlacement(placementNow());
@@ -163,13 +170,26 @@ export function WidgetSheet({ title, subtitle, icon, headerExtra, foot, returnFo
   }, []);
 
   // Back. One history entry on a phone or tablet, pushed a moment after opening (so StrictMode's test run of the
-  // effect pushes nothing), taken back when the sheet closes in another way; the Android app's event.
+  // effect pushes nothing), taken back when the sheet closes in another way; the Android app's event. The second level
+  // has one more (`level`), taken back when it is left in another way; closing from there takes both back at once.
+  const level = useRef<(entered: boolean) => void>(() => undefined);
   useEffect(() => {
     const token = `sheet-${++sheetCount}`;
-    let pushed = false, popped = false;
-    const ownEntry = () => (history.state as { emberdeckSheet?: string } | null)?.emberdeckSheet === token;
+    let pushed = false, popped = false, second = false, entering = 0;
+    const entry = () => history.state as { emberdeckSheet?: string; emberdeckSheetLevel?: string } | null;
+    const ownEntry = () => entry()?.emberdeckSheet === token, ownSecond = () => entry()?.emberdeckSheetLevel === token;
     const push = () => {
-      try { history.pushState({ ...(history.state as object | null), emberdeckSheet: token }, ""); pushed = true; } catch { /* no history here */ }
+      try { history.pushState({ ...entry(), emberdeckSheet: token }, ""); pushed = true; } catch { /* no history here */ }
+    };
+    const pushSecond = () => {
+      try { history.pushState({ ...entry(), emberdeckSheetLevel: token }, ""); second = true; } catch { /* no history here */ }
+    };
+    level.current = (entered) => {
+      window.clearTimeout(entering);
+      if (entered && !second && hostRole() === "remote") entering = window.setTimeout(() => { if (ownEntry()) pushSecond(); }, 0);
+      if (entered || !second) return;
+      second = false;
+      if (ownSecond()) history.back();
     };
     const timer = hostRole() === "remote" ? window.setTimeout(push, 0) : 0;
     // A dialog over the sheet (a confirmation opened from it) is closed by back first: it answers Escape like every
@@ -180,7 +200,15 @@ export function WidgetSheet({ title, subtitle, icon, headerExtra, foot, returnFo
     };
     const closeDialogOnTop = () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     const popstate = (event: PopStateEvent) => {
-      if (!pushed || ownEntry() || answeredBacks.has(event)) return;
+      if (!pushed || answeredBacks.has(event)) return;
+      if (ownEntry()) {
+        if (!second || ownSecond()) return;
+        answeredBacks.add(event);
+        if (coveredByDialog()) { closeDialogOnTop(); pushSecond(); return; }
+        second = false;
+        back.current?.();
+        return;
+      }
       answeredBacks.add(event);
       if (coveredByDialog()) { closeDialogOnTop(); push(); return; }
       popped = true;
@@ -191,17 +219,26 @@ export function WidgetSheet({ title, subtitle, icon, headerExtra, foot, returnFo
       const top = topOverlay();
       if (top !== panel.current && !coveredByDialog()) return;
       event.preventDefault();
-      if (top !== panel.current) closeDialogOnTop(); else close.current();
+      if (top !== panel.current) closeDialogOnTop(); else (back.current ?? close.current)();
     };
     window.addEventListener("popstate", popstate);
     window.addEventListener(SHEET_BACK_EVENT, appBack);
     return () => {
       window.clearTimeout(timer);
+      window.clearTimeout(entering);
       window.removeEventListener("popstate", popstate);
       window.removeEventListener(SHEET_BACK_EVENT, appBack);
-      if (pushed && !popped && ownEntry()) history.back();
+      if (pushed && !popped && ownEntry()) { if (ownSecond()) history.go(-2); else history.back(); }
     };
   }, []);
+  useEffect(() => {
+    level.current(deeper);
+    if (!deeper) return;
+    const root = panel.current;
+    backButton.current?.focus({ preventScroll: true });
+    // The button goes with its level: the focus stays in the sheet until the content places it.
+    return () => { if (root?.isConnected && !root.contains(document.activeElement)) root.focus({ preventScroll: true }); };
+  }, [deeper]);
 
   // The focus goes back to what opened it.
   useEffect(() => () => {
@@ -223,6 +260,7 @@ export function WidgetSheet({ title, subtitle, icon, headerExtra, foot, returnFo
       <section ref={panel} className={`widget-sheet ${className}`.trim()} data-placement={placement} role="dialog" aria-modal="true"
         aria-labelledby={titleId} aria-describedby={subtitle ? subtitleId : undefined} tabIndex={-1}>
         <header className="widget-sheet-head">
+          {onBack && <button ref={backButton} type="button" className="widget-sheet-back" aria-label={t("Zurück")} onClick={() => back.current?.()}><ChevronLeft size={22} aria-hidden="true" /></button>}
           {icon && <span className="widget-sheet-icon" aria-hidden="true">{icon}</span>}
           <div className="widget-sheet-heading">
             <h2 id={titleId} className="widget-sheet-title">{title}</h2>

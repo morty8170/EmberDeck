@@ -21,7 +21,8 @@ export function pendingSheetFrame(content: ReactNode, state: PartState): ReactNo
 const coverStyle: CSSProperties = { position: "absolute", top: 0, right: 0, bottom: 0, left: 0,
   minWidth: 44, minHeight: 44, zIndex: 1, padding: 0, border: 0, borderRadius: "inherit" };
 
-export const InfoCover = ({ name, onOpen, ref }: { name: string; onOpen: () => void; ref?: Ref<HTMLButtonElement> }) =>
-  <button ref={ref} type="button" className="info-cover" aria-haspopup="dialog" aria-label={name} style={coverStyle} onClick={onOpen} />;
+/** `title`: what a mouse reads over it on the PC, as the names under the button are out of its reach. */
+export const InfoCover = ({ name, title, onOpen, ref }: { name: string; title?: string; onOpen: () => void; ref?: Ref<HTMLButtonElement> }) =>
+  <button ref={ref} type="button" className="info-cover" aria-haspopup="dialog" aria-label={name} title={title} style={coverStyle} onClick={onOpen} />;
 /** The chevron, a part of the card's first line. */
 export const InfoCue = () => <span className="info-cue" aria-hidden="true" style={{ flex: "none", display: "grid", marginInlineStart: "auto", opacity: .6 }}><ChevronRight size={14} strokeWidth={2} /></span>;

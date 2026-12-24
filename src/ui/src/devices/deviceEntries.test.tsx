@@ -92,6 +92,20 @@ describe("an entry from a phone or tablet in the profile", () => {
     }
   });
 
+  it("a Discord channel goes to the end of the PC's favourites, at most 12, and away again", () => {
+    const channel = (id: number) => ({ id: String(id), name: `Kanal ${id}`, guildId: "900", guildName: "Demo-Server" });
+    const keep = (id: number): DeviceEntry => ({ op: "discordFavorite", on: true, channel: channel(id) });
+    const drop = (id: number): DeviceEntry => ({ op: "discordFavorite", on: false, channel: { id: String(id) } });
+    const two = after(keep(2), after(keep(1)));
+    expect(two.settings.discordFavorites).toEqual([channel(1), channel(2)]);
+    expect(after(drop(1), two).settings.discordFavorites).toEqual([channel(2)]);
+    // There already, gone already, or full as on the PC: nothing changes.
+    for (const entry of [keep(1), drop(7)]) expect(after(entry, two)).toEqual(two);
+    const full = profile();
+    full.settings.discordFavorites = Array.from({ length: 12 }, (_, i) => channel(i + 100));
+    expect(after(keep(1), full)).toEqual(full);
+  });
+
   it("changes nothing where the list, the task or the widget is gone, or the card is of another kind", () => {
     const before = profile();
     for (const entry of [task("w-list", "gone"), task("gone"), task("w-notes"), tick(true, "gone"), { ...note, widget: "w-list" } satisfies DeviceEntry])
@@ -143,6 +157,12 @@ describe("an entry from a phone or tablet in the running interface", () => {
     expect(itemsOf(history.present, "w-list")).toHaveLength(2);
     await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
     expect(saves()).toHaveLength(1);
+  });
+
+  it("a Discord favourite is saved at once as well", async () => {
+    await start();
+    await arrives({ op: "discordFavorite", on: true, channel: { id: "301", name: "Lounge", guildId: "901", guildName: "Demo-Server" } });
+    expect(saves().map((p) => p.settings.discordFavorites?.map((f) => f.name))).toEqual([["Lounge"]]);
   });
 
   it("what is being typed on the PC is written first: both are saved", async () => {

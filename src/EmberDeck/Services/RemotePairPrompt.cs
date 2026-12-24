@@ -62,7 +62,7 @@ public static class RemotePairPrompt
             Loc.T("Sperren, Bildschirme aus, Energie sparen, Ruhezustand, Abmelden, Neustart, Herunterfahren", "Lock, displays off, sleep, hibernate, sign out, restart, shut down")),
         new("pcControl", Loc.T("PC-Steuerung", "PC controls"),
             Loc.T("Helligkeit, „Nicht stören“, Energiesparplan, OLED-Schutz, Küchentimer, Fensterwechsler", "Brightness, “Do not disturb”, power plan, OLED protection, kitchen timer, window switcher")),
-        new("discord", Loc.T("Discord bedienen", "Control Discord"), Loc.T("Mikrofon, Ton, Kanal beitreten oder verlassen", "Microphone, sound, join or leave a channel")),
+        new("discord", Loc.T("Discord bedienen", "Control Discord"), Loc.T("Mikrofon, Ton, Server und Sprachkanäle ansehen, beitreten oder verlassen", "Microphone, sound, browse servers and voice channels, join or leave")),
         new("approvals", Loc.T("KI-Freigaben", "AI approvals"), Loc.T("Anfragen von Claude Code und Codex annehmen oder ablehnen", "Allow or deny requests from Claude Code and Codex"),
             Loc.T("Im WLAN gehen Befehle und Pfade der Anfragen unverschlüsselt übers Netz – nur im eigenen Heimnetz, am sichersten per USB-Kabel mit der EmberDeck-App.",
                 "Over Wi‑Fi the commands and paths of the requests travel unencrypted – only on your own home network, safest over the USB cable with the EmberDeck app.")),

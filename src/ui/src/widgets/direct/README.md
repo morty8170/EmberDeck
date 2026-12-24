@@ -19,11 +19,12 @@ direct variant. Each changed widget keeps a test "panel unchanged" and one per l
 | `useDirectGesture.ts` | `useDirectGesture({ onTap, onLongPress, onSwipe, drag, label, disabled, longPressMs })` | Tap, long press, drag along one axis or round the centre (`axis: "angle"`, the timer's dial), swipe; returns `surface`, `button`, `slider` props plus `dragging`, `dragValue`. |
 | `PlusChip.tsx` | `<PlusChip count onOpen ref? />` | The "+N" button (44 px, „{n} weitere anzeigen“) that opens the sheet. |
 | | `TAP_SLOP`, `SWIPE_MIN`, `LONG_PRESS_MS`, `stepValue` | Constants and the step rounding. |
-| `EvenTiles.tsx` | `<EvenTiles title icon tiles live? sheet? />`, a tile is `{ names, detail?, node }` | Buttons of one rank (shortcuts, PC controls and actions, home switches): all of one size, filling the card, the last row in the middle, the rest behind "+N"; a card with room for one button is that button. `names` are the tile's wordings, the longest first; one breaks only between words. A long state has shorter wordings too (`FitLabel`, `DeckTile`'s `shortState`). `evenGrid.ts` chooses columns, text and symbol for the card (pure), `remote/deviceTiles.css` draws them. |
+| `EvenTiles.tsx` | `<EvenTiles title icon tiles last? live? sheet? onMore? />`, a tile is `{ names, detail?, node }` | Buttons of one rank (shortcuts, PC controls and actions, home switches): all of one size, filling the card, the last row in the middle, the rest behind "+N"; a card with room for one button is that button. `names` are the tile's wordings, the longest first; one breaks only between words. A long state has shorter wordings too (`FitLabel`, `DeckTile`'s `shortState`). `last` is a tile that gives way: it stands behind the others only where they lose nothing by it. `onMore`: "+N" leads elsewhere instead of to a sheet with all tiles. `evenGrid.ts` chooses columns, text and symbol for the card (pure), `remote/deviceTiles.css` draws them. |
 | `FitList.tsx` | `<FitList kind entries spec title … />` | A list of texts: exactly as many whole entries as the card holds, side by side on a wide one, letters that fit, "+N" where it costs no entry, and the sheet with everything. What a widget gives stands at the top of the file. |
 | | `listFit(box, count, spec, scale?, title?)`, `<FitRows>`, `<StatusFull>` | The pure count of columns and rows; every entry one below the other and the whole outage text, for a widget's own sheet. |
 | `OnceHint.tsx` | `useOnceHint(id, enabled?) → { visible, dismiss }`, `<HintChip text onDismiss />`, `dismissHint(id)`, `hintSeen(id)`, `hintKey(id)` | A one-time hint per device in a slot the widget already has (never an overlay); the chip itself closes it, `dismissHint` after the gesture was used. |
-| `../sheet/WidgetSheet.tsx` | `<WidgetSheet title subtitle? icon? headerExtra? returnFocus? onClose>` | The sheet: bottom on a phone, side panel on a tablet held across; focus trap, Escape, back, focus return. |
+| `../sheet/WidgetSheet.tsx` | `<WidgetSheet title subtitle? icon? headerExtra? returnFocus? onBack? onClose>` | The sheet: bottom on a phone, side panel on a tablet held across; focus trap, Escape, back, focus return. With `onBack` it shows a second level: a back button in its head, and every way back leads there first. |
+| `../InfoCover.tsx` | `<InfoCover name title? onOpen ref? />`, `<InfoCue />` | A card that opens its sheet with a tap anywhere it has no other control: a transparent button over the card and the „›“ in its first line that shows it (weather, Discord). |
 | | `sheetPlacement(width, height)`, `SHEET_BACK_EVENT`, `useInSheet()` | Placement rule, the Android app's back event, and whether a part is inside a sheet (drag axis). |
 
 The device setting „Bedienung“ (`DeviceLayout.controlMode`: `"auto"` default, `"direct"`, `"buttons"`) is stored in
@@ -182,13 +183,21 @@ A device has a Discord card of its own, `remote/DiscordCard.tsx`, with one arran
 (`remote/discordPlan.ts` reckons it from the measured card, pure and tested in every size): the head line, the people, and
 three buttons of one size that never move – the microphone (the same `useDiscordSelfMute` as the own avatar, read from the
 PC's own switch, so button and avatar never take back each other's flip), the sound, and leaving the call or, outside one,
-joining a favourite. The people are buttons in every size (`asked: true`, places of at least 44 px); they just show only with
+joining a voice channel. The people are buttons in every size (`asked: true`, places of at least 44 px); they just show only with
 the setting „Knöpfe wie am PC“. They are `../DiscordCallDirect.tsx`: a tap on another person mutes that person for you (Discord's
 local mute on the PC, host `discord.action { action: "userMute", id, mute }` with the right „Discord bedienen“, only for
-someone in the PC's call), "+N" (`PlusChip`) opens the sheet with everyone and the same taps, leaving shows „Wieder beitreten“
+someone in the PC's call), "+N" (`PlusChip`) opens the menu with everyone and the same taps, leaving shows „Wieder beitreten“
 in the toast and, for the rest of the minute the host allows it, as the first favourite. The favourites are `EvenTiles`. A
-one-time hint for the other people stands below the channel's name, in the place of how many are there. Tests: `../discordCallDirect.test.tsx`,
-`../../remote/deviceDiscord.test.tsx`, `../../remote/discordPlan.test.ts`.
+one-time hint for the other people stands below the channel's name, in the place of how many are there.
+
+The head line opens the Discord menu (`../../remote/DiscordSheet.tsx`) on every size and in a call too: its button is an
+`InfoCover` under everything else that can be tapped. Outside a call the green button and „Alle Server“ (the `last` tile) lead
+there as well. First level: the people, the PC's favourites, the servers (from 13 on with a search field); a server leads to
+its voice channels (`onBack`), each to join or switch to, with a star that keeps it as a favourite of the PC. The host's
+actions are `servers`, `channels`, `join`, `favorite` and `favorites`; every id is a handle of one session (`sessionAt`), so a
+new one reads again and nothing is ever asked with an old handle. A device without the right gets no menu, at most the list of
+people; the preview shows the menu without servers and asks for nothing. Tests: `../discordCallDirect.test.tsx`,
+`../../remote/deviceDiscord.test.tsx`, `../../remote/deviceDiscordSheet.test.tsx`, `../../remote/discordPlan.test.ts`.
 
 ## For the widget lanes
 

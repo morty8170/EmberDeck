@@ -1,8 +1,9 @@
 // Discord and the audio devices on a phone or tablet (user test 1, findings 9 and 10). The device has a Discord card of its
 // own (DiscordCard.tsx): the call's people and three buttons with the right "Discord bedienen" (lane L8b: microphone,
-// sound, leaving or joining a favourite of the PC); without it the card says calmly and honestly how things are and has no
-// buttons. Nothing on it scrolls, in no size. Audio device names keep their whole words and their full
-// name as the button's name. Invented data.
+// sound, leaving a call or joining a voice channel); without it the card says calmly and honestly how things are and has no
+// buttons. Nothing on it scrolls, in no size. The menu its head line opens, with the servers and their channels:
+// deviceDiscordSheet.test.tsx. Audio device names keep their whole words and their full name as the button's name.
+// Invented data.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { act } from "react";
@@ -25,6 +26,7 @@ import { setSelfMuteFlip } from "../widgets/discordSelfMute";
 import { clearRefused, WidgetFrame, WidgetGateContext } from "../widgetContext";
 import { DiscordCard, forgetFavoritesForTests } from "./DiscordCard";
 import { FINGER } from "./discordPlan";
+import { forgetServersForTests } from "./DiscordSheet";
 import { commandWay, refusedText } from "./grants";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { RemoteGate } from "./RemoteWidgets";
@@ -63,7 +65,7 @@ beforeAll(() => {
   }
 });
 afterAll(() => { for (const [name, descriptor] of Object.entries(saved)) if (descriptor) Object.defineProperty(HTMLElement.prototype, name, descriptor); });
-beforeEach(() => { clearRefused(); setSelfMuteFlip(null); forgetFavoritesForTests(); forgetWayBackForTests(); room.width = room.height = 0; });
+beforeEach(() => { clearRefused(); setSelfMuteFlip(null); forgetFavoritesForTests(); forgetServersForTests(); forgetWayBackForTests(); room.width = room.height = 0; });
 afterEach(() => { cleanup(); setLanguage("de"); });
 
 describe("Discord on a device outside a call", () => {
@@ -173,11 +175,12 @@ describe("Discord buttons with the right “Discord bedienen” (lane L8b)", () 
     await card(signedIn);
     await click(getByRole("button", "Ton aus"));
     expect(calls().at(-1)).toEqual({ method: "discord.action", args: { action: "deafen" } });
-    expect(document.querySelector(".discord-none")?.textContent).toBe("Favoriten zum Beitreten merkst du am PC im Discord-Widget (lange auf einen Sprachkanal drücken).");
-    // On a small card the short wording, a little smaller before nothing is said.
+    // Without favourites their place is the way to the servers, on a small card too: nobody is sent to the PC.
+    const main = () => [...document.querySelectorAll(".discord-main button")].map((b) => b.getAttribute("aria-label"));
+    expect(main()).toEqual(["Alle Server – Kanal wählen"]);
     cleanup(); room.width = 145; room.height = 141;
     await card(signedIn);
-    expect(document.querySelector(".discord-none")?.textContent).toBe("Favoriten merkst du am PC.");
+    expect(main()).toEqual(["Alle Server – Kanal wählen"]);
   });
 
   it("join one of the PC's favourites by its handle, leave a call", async () => {
@@ -193,14 +196,14 @@ describe("Discord buttons with the right “Discord bedienen” (lane L8b)", () 
     expect(calls()).toEqual([{ method: "discord.action", args: { action: "leave" } }]);
   });
 
-  it("open the favourites from the third button where the card has no room for them", async () => {
+  it("open the menu with the favourites from the third button where the card has no room for them", async () => {
     room.width = 145; room.height = 65;
     answers.favorites = { channels: [{ id: "hA1", name: "Lounge", guildName: "Demo-Server" }, { id: "hB2", name: "Montagsfrühstück", guildName: "Demo-Server" }] };
     await card(signedIn);
-    expect(document.querySelectorAll("button")).toHaveLength(3);
-    await click(getByRole("button", "Einem Favoriten beitreten"));
+    expect([...document.querySelectorAll("button")].slice(1).map((b) => b.getAttribute("aria-label"))).toEqual(["Mikro stumm", "Ton aus", "Einem Sprachkanal beitreten"]);
+    await click(getByRole("button", "Einem Sprachkanal beitreten"));
     const sheet = document.querySelector<HTMLElement>('[role="dialog"]')!;
-    expect(sheet.querySelector(".widget-sheet-title")?.textContent).toBe("Discord-Favoriten");
+    expect(sheet.querySelector(".widget-sheet-title")?.textContent).toBe("Discord");
     // Every name stands whole there: the tiles are as wide as the longest word (EvenTiles.tsx, deviceTiles.css).
     const told = (name: string) => parseFloat(sheet.querySelector<HTMLElement>(".even-sheet")!.style.getPropertyValue(name));
     expect(told("--tile-word")).toBeGreaterThan(7);
@@ -209,18 +212,17 @@ describe("Discord buttons with the right “Discord bedienen” (lane L8b)", () 
     expect(calls().at(-1)).toEqual({ method: "discord.action", args: { action: "join", id: "hA1" } });
     // Chosen: the sheet is gone.
     expect(document.querySelector('[role="dialog"]')).toBeNull();
-    // Without any it says where they come from.
+    // Without any it says how to get one, on the device itself.
     cleanup(); forgetFavoritesForTests();
     answers.favorites = { channels: [] };
     await card(signedIn);
-    await click(getByRole("button", "Einem Favoriten beitreten"));
-    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Favoriten zum Beitreten merkst du am PC im Discord-Widget");
+    await click(getByRole("button", "Einem Sprachkanal beitreten"));
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Noch keine Favoriten. Öffne einen Server und tippe beim Sprachkanal auf den Stern.");
   });
 
   it("say calmly when the favourites could not be read – never as „no favourites“ – and read them again on a tap", async () => {
     answers.favorites = undefined;
     await card(signedIn);
-    expect(document.querySelector(".discord-none")).toBeNull();
     const retry = getByRole("button", "Favoriten nicht geladen – erneut versuchen");
     answers.favorites = { channels: [{ id: "hA1", name: "Lounge", guildName: "Demo-Server" }] };
     const before = reads();
@@ -285,7 +287,7 @@ describe("Discord buttons with the right “Discord bedienen” (lane L8b)", () 
       answers.favorites = { channels: [favorite("hNew", "Musik")] };
       await move({ sessionAt: 2_000 });
       await act(async () => { late(lounge1); });
-      expect(document.querySelectorAll(".discord-main .deck-tile")).toHaveLength(1);
+      expect(document.querySelectorAll(".discord-main .deck-tile:not(.discord-all)")).toHaveLength(1);
       expect(tile("Musik")).not.toBeNull();
       // A card that comes back in the next session shows the last list at once, without sending from it.
       cleanup();
@@ -305,14 +307,14 @@ describe("Discord buttons with the right “Discord bedienen” (lane L8b)", () 
       answers.favorites = lounge1;
       await card(signedIn);
       answers.favorites = { channels: [...lounge1.channels, favorite("hB2", "Spiele")] };
-      await click(getByRole("button", "Einem Favoriten beitreten"));
+      await click(getByRole("button", "Einem Sprachkanal beitreten"));
       const sheet = () => [...document.querySelectorAll('[role="dialog"] .even-sheet button')].map((b) => b.getAttribute("aria-label"));
       const both = ["Lounge auf Demo-Server beitreten", "Spiele auf Demo-Server beitreten"];
       expect(sheet()).toEqual(both);
       cleanup();
       await card(signedIn);
       answers.favorites = undefined;
-      await click(getByRole("button", "Einem Favoriten beitreten"));
+      await click(getByRole("button", "Einem Sprachkanal beitreten"));
       expect(sheet()).toEqual(both);
     });
   });
@@ -450,29 +452,29 @@ describe("Discord in a call fits its card on a device (A3, E8)", () => {
       withDiscord({ ...signedIn, voice: { id: "c1", name, voice_states: people(3) } });
       await render(<RemoteLinkContext.Provider value={fakeLink("control", ["discordVoice"], true)}><DiscordCard /></RemoteLinkContext.Provider>);
       expect(document.querySelectorAll(".discord-key"), at).toHaveLength(3);
-      const head = document.querySelector<HTMLElement>(".remote-call-head");
-      if (head) expect(head.querySelector(".remote-call-name")?.textContent, at).toBe(word);
+      expect(document.querySelector(".remote-call-head .remote-call-name")?.textContent, at).toBe(word);
       if (height >= 160) expect(shown(), at).toBe(3);
-      // The sheet has a title, too.
-      if (head?.tagName === "BUTTON") {
-        await click(head);
-        expect(document.querySelector('[role="dialog"] .widget-sheet-title')?.textContent, at).toBe(word);
-        expect(document.querySelectorAll('[role="dialog"] .direct-person-row'), at).toHaveLength(3);
-      }
+      // The menu has a title, too.
+      await click(document.querySelector(".info-cover")!);
+      expect(document.querySelector('[role="dialog"] .widget-sheet-title')?.textContent, at).toBe(word);
+      expect(document.querySelectorAll('[role="dialog"] .direct-person-row'), at).toHaveLength(3);
       cleanup();
     }
   });
 
   it("says how many are there and who speaks where the people have no room, and lists them on a tap", async () => {
-    room.width = 278; room.height = 84;
     fakeDeck.reset({ snapshot: { ...emptySnapshot, discord: { ...signedIn, voice: { id: "c1", name: "Lounge", voice_states: people(3) } }, discordSpeaking: ["p1"] } as Snapshot });
-    await render(<RemoteLinkContext.Provider value={fakeLink("control", ["discordVoice"], true)}><DiscordCard /></RemoteLinkContext.Provider>);
-    expect(shown()).toBe(0);
-    const head = document.querySelector<HTMLElement>("button.remote-call-head")!;
-    expect(head.querySelector(".remote-call-count")?.textContent).toBe("Spricht: Demo B");
-    expect(head.getAttribute("aria-label")).toBe("Lounge, Spricht: Demo B, 3 im Sprachkanal · Alle zeigen");
-    await click(head);
-    expect(document.querySelectorAll('[role="dialog"] .direct-person-row')).toHaveLength(3);
+    // Also on a device that may only look (without buttons the people have room much sooner); they are all it opens there.
+    for (const [granted, leads, width, height] of [[true, "Server & Kanäle", 278, 84], [false, "Alle zeigen", 145, 65]] as const) {
+      room.width = width; room.height = height;
+      await render(<RemoteLinkContext.Provider value={fakeLink("control", ["discordVoice"], granted)}><DiscordCard /></RemoteLinkContext.Provider>);
+      expect(shown()).toBe(0);
+      expect(document.querySelector(".remote-call-head .remote-call-count")?.textContent).toBe("Spricht: Demo B");
+      await click(getByRole("button", `Lounge, Spricht: Demo B, 3 im Sprachkanal · ${leads}`));
+      expect(document.querySelectorAll('[role="dialog"] .direct-person-row')).toHaveLength(3);
+      expect(!!document.querySelector('[role="dialog"] .discord-menu')).toBe(granted);
+      cleanup();
+    }
   });
 });
 
