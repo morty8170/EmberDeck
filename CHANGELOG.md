@@ -6,6 +6,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 
 ## [Unreleased]
 
+## [0.35.2] - 2026-12-24
+
 ### Added
 
 - **Discord on a phone or tablet: every server and voice channel** (optional Discord integration). Tap the name at the
@@ -1772,7 +1774,8 @@ Highlights of the private development versions, in short.
 - **0.1 to 0.7** Touch dashboard with fixed views for Gaming, Media, Development, Discord Stream and Standby, Codex
   and Claude Code integration with approvals, Home Assistant, OLED protection, automatic views.
 
-[Unreleased]: https://github.com/morty8170/EmberDeck/compare/v0.35.1...HEAD
+[Unreleased]: https://github.com/morty8170/EmberDeck/compare/v0.35.2...HEAD
+[0.35.2]: https://github.com/morty8170/EmberDeck/releases/tag/v0.35.2
 [0.35.1]: https://github.com/morty8170/EmberDeck/releases/tag/v0.35.1
 [0.35.0]: https://github.com/morty8170/EmberDeck/releases/tag/v0.35.0
 [0.34.0]: https://github.com/morty8170/EmberDeck/releases/tag/v0.34.0
