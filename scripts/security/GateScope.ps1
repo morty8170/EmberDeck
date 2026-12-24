@@ -26,12 +26,13 @@ $GateScopes = @{
     # Semgrep scans src, tests, scripts, installer and .github; its rules come from the registry, so a result is
     # reused for at most a week.
     semgrep = @{ label = 'Semgrep'; ignore = @('^(?!(src|tests|scripts|installer|\.github)/)', '(^|/)docs/'); maxAgeDays = 7 }
-    # Desktop runs (records written by the scripts themselves after a successful run):
-    ui = @{ label = 'scripts/Test-UI.ps1'; ignore = $GateBookkeeping + @('^tests/', '^installer/', '^src/EmberDeck\.Setup/', '^\.github/', '^scripts/(security|release|showcase)/', '^scripts/(Build|Test-Installer)\.ps1$', '\.test\.tsx?$', '^src/ui/showcase/', '^licenses/') }
+    # Desktop runs (records written by the scripts themselves after a successful run). They close and clean up their hosts
+    # with Close-Host.ps1 and Remove-HostData.ps1 from scripts/showcase; the rest of that folder they never open.
+    ui = @{ label = 'scripts/Test-UI.ps1'; ignore = $GateBookkeeping + @('^tests/', '^installer/', '^src/EmberDeck\.Setup/', '^\.github/', '^scripts/(security|release)/', '^scripts/showcase/(?!(Close-Host|Remove-HostData)\.ps1$)', '^scripts/(Build|Test-Installer)\.ps1$', '\.test\.tsx?$', '^src/ui/showcase/', '^licenses/') }
     # The installer run covers what the test build packs and how it installs: never the interface code, the tests or the
     # release bookkeeping scripts (Build.ps1 uses only code-signing.json, Test-CodeSigning.ps1 and UpdateSigningKey.ps1
     # from scripts/release).
-    installer = @{ label = 'scripts/Test-Installer.ps1'; ignore = $GateBookkeeping + @('^tests/', '^src/ui/', '^\.github/', '^scripts/(security|showcase)/', '^scripts/Test-UI\.ps1$', '^scripts/release/((Prepare|Publish)-Release|ReleaseChecks|TestRecord|Test-Docs|Install-ReleaseTools)\.ps1$', '^scripts/release/release-notes\.template\.md$') }
+    installer = @{ label = 'scripts/Test-Installer.ps1'; ignore = $GateBookkeeping + @('^tests/', '^src/ui/', '^\.github/', '^scripts/security/', '^scripts/showcase/(?!Close-Host\.ps1$)', '^scripts/Test-UI\.ps1$', '^scripts/release/((Prepare|Publish)-Release|ReleaseChecks|TestRecord|Test-Docs|Install-ReleaseTools)\.ps1$', '^scripts/release/release-notes\.template\.md$') }
     fit = @{ label = 'scripts/showcase/Test-Fit.ps1'; ignore = $GateBookkeeping + @('^tests/', '^installer/', '^src/EmberDeck\.Setup/', '^\.github/', '^scripts/(security|release)/', '^scripts/(Build|Test-UI|Test-Installer)\.ps1$', '^src/ui/e2e/', '\.test\.tsx?$', '^licenses/') }
 }
 

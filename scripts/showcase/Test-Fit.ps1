@@ -145,10 +145,7 @@ try {
         } finally {
             foreach ($h in $hosts) {
                 if ($h.run -and -not $h.run.HasExited) { Stop-Process -Id $h.run.Id -ErrorAction SilentlyContinue }
-                if ($h.process -and -not $h.process.HasExited) {
-                    # A hidden host has no main window to close: it is stopped at once.
-                    if (-not ($h.process.CloseMainWindow() -and $h.process.WaitForExit(5000))) { Stop-Process -Id $h.process.Id }
-                }
+                if ($h.process -and -not $h.process.HasExited) { & (Join-Path $PSScriptRoot 'Close-Host.ps1') -Process $h.process }
                 $data = $h.data
                 & (Join-Path $PSScriptRoot 'Remove-HostData.ps1') -Path $data
                 Remove-Item -LiteralPath $h.log -ErrorAction SilentlyContinue

@@ -24,6 +24,22 @@ describe("showcase scripts", () => {
     // Only the given folder: no wildcard clean-up of older EmberDeck-showcase-* folders.
     expect(remove).not.toMatch(/EmberDeck-(showcase|fit|qa)-\*|Get-ChildItem/);
   });
+  it("close their hosts through Close-Host.ps1, by force only when a host does not answer", () => {
+    // A host has no taskbar button, so CloseMainWindow never reached it and every host was killed. Each one left its frame
+    // measurement running in Windows, until no EmberDeck on the PC could measure frames any more.
+    for (const name of [...hostScripts, "Test-Studio.ps1", "../Test-UI.ps1", "../Test-Installer.ps1"]) {
+      const text = script(name);
+      expect(text, name).toMatch(/Close-Host\.ps1'\) -Process \$/);
+      expect(text, name).not.toContain("CloseMainWindow");
+      expect(text, name).not.toMatch(/Stop-Process -Id \$(hostProcess|h\.process|process)\b/);
+    }
+    const close = script("Close-Host.ps1");
+    expect(close.indexOf("[EmberDeckHostWindow]::Close($Process.Id)")).toBeGreaterThan(0);
+    expect(close.indexOf("[EmberDeckHostWindow]::Close($Process.Id)")).toBeLessThan(close.indexOf("Stop-Process -Id $Process.Id"));
+    // Only a window of exactly this process; FindWindow would also return Explorer's stand-ins with the same title.
+    expect(close).toContain("if (owner != id) return true;");
+    expect(close).not.toMatch(/FindWindow\w*\(/);
+  });
   it("captures the setup only in its preview mode: no engine embedded, only its own window closed", () => {
     const text = script("Capture-Installer.ps1").split("\n").filter((line) => !line.trim().startsWith("#")).join("\n");
     expect(text).toContain("--page=$($pages[$scene])");

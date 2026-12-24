@@ -39,10 +39,7 @@ try {
             if ($failed) { throw "Layout run ($lang) failed." }
             Write-Host "Findings ($lang): artifacts/qa/$lang/summary.txt"
         } finally {
-            if ($hostProcess -and -not $hostProcess.HasExited) {
-                $null = $hostProcess.CloseMainWindow()
-                if (-not $hostProcess.WaitForExit(5000)) { Stop-Process -Id $hostProcess.Id }
-            }
+            if ($hostProcess -and -not $hostProcess.HasExited) { & (Join-Path $PSScriptRoot 'Close-Host.ps1') -Process $hostProcess }
             & (Join-Path $PSScriptRoot 'Remove-HostData.ps1') -Path $data
             Remove-Item Env:EMBERDECK_SHOWCASE_PORT, Env:EMBERDECK_SHOWCASE_LANG, Env:EMBERDECK_QA_ONLY -ErrorAction SilentlyContinue
         }

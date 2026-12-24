@@ -54,10 +54,7 @@ try {
         if ($failed) { throw 'Showcase capture failed (nothing was published to docs/media).' }
     }
 } finally {
-    if ($hostProcess -and -not $hostProcess.HasExited) {
-        $null = $hostProcess.CloseMainWindow()
-        if (-not $hostProcess.WaitForExit(5000)) { Stop-Process -Id $hostProcess.Id }
-    }
+    if ($hostProcess -and -not $hostProcess.HasExited) { & (Join-Path $PSScriptRoot 'Close-Host.ps1') -Process $hostProcess }
     # Only after its WebView2 processes have ended (they keep files open for a moment), with retries.
     & (Join-Path $PSScriptRoot 'Remove-HostData.ps1') -Path $data
     Remove-Item Env:EMBERDECK_SHOWCASE_PORT, Env:EMBERDECK_SHOWCASE_OUT, Env:EMBERDECK_SHOWCASE_ONLY, Env:EMBERDECK_SHOWCASE_LANG -ErrorAction SilentlyContinue

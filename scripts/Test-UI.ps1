@@ -35,10 +35,7 @@ function Wait-DevTools([int]$port, [int]$seconds = 30) {
     return $false
 }
 function Close-Host($process) {
-    if ($process -and !$process.HasExited) {
-        $null = $process.CloseMainWindow()
-        if (!$process.WaitForExit(5000)) { Stop-Process -Id $process.Id }
-    }
+    if ($process -and !$process.HasExited) { & (Join-Path $PSScriptRoot 'showcase/Close-Host.ps1') -Process $process }
 }
 
 if ($Remote) {
@@ -94,7 +91,7 @@ try {
     if ($LASTEXITCODE) { throw 'UI tests failed' }
 } finally {
     foreach ($process in @($onboardingProcess, $hostProcess)) { Close-Host $process }
-    Remove-Item -Recurse -Force $onboardingData, $dashboardData -ErrorAction SilentlyContinue
+    foreach ($data in $onboardingData, $dashboardData) { & (Join-Path $PSScriptRoot 'showcase/Remove-HostData.ps1') -Path $data }
     Pop-Location
 }
 & (Join-Path $PSScriptRoot 'release/TestRecord.ps1') -Kind ui -Write

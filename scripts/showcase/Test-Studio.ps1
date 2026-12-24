@@ -93,8 +93,7 @@ try {
 } finally {
     foreach ($h in $hosts) {
         if ($h.run -and -not $h.run.HasExited) { Stop-Process -Id $h.run.Id -ErrorAction SilentlyContinue }
-        # A hidden host has no main window to close: it is stopped at once.
-        if ($h.process -and -not $h.process.HasExited -and -not ($h.process.CloseMainWindow() -and $h.process.WaitForExit(5000))) { Stop-Process -Id $h.process.Id }
+        if ($h.process -and -not $h.process.HasExited) { & (Join-Path $PSScriptRoot 'Close-Host.ps1') -Process $h.process }
         & (Join-Path $PSScriptRoot 'Remove-HostData.ps1') -Path $h.data
         Copy-Item -LiteralPath $h.log -Destination (Join-Path $root "artifacts/qa/studio-$($h.lang)/log-$($h.share).txt") -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath $h.log -ErrorAction SilentlyContinue
