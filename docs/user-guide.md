@@ -763,20 +763,23 @@ screen** or **Both**.
 
 - **Updates**: **Automatic** (default) or **Manual**; also offered in the installer (**Install updates
   automatically**) and at the end of the setup. The update check cannot be switched off: EmberDeck asks GitHub shortly
-  after start and then about every 12 hours for the latest stable release (profiles that had the former mode **Off**
+  after start and then every 30 minutes for the latest stable release (profiles that had the former mode **Off**
   now use **Manual**). If a check fails (for example the PC started without network), EmberDeck tries again after
   30 minutes, then less often, and once more shortly after the PC wakes from sleep.
 - **Download in the background**: as soon as a newer version is known, EmberDeck downloads it in both modes in the
   background and checks its signature and checksum; only then does a notice or countdown appear. While it loads, the
   status line says **Version X is downloading in the background … N %** and **Update now** is unavailable; afterwards
   it says **Version X is downloaded and ready**. If the download fails, EmberDeck tries again quietly after 30 minutes,
-  then less often (at most every 12 hours); the notice still appears and **Update now** then downloads it as before.
-- **Automatic**: a new version is installed by itself at the earliest 3 hours after it was released (time to withdraw
+  then less often (up to every 4 hours); the notice still appears and **Update now** then downloads it as before.
+- **Automatic**: a new version is installed by itself at the earliest 30 minutes after it was released (time to withdraw
   a faulty release first); until then the notice says from when, and **Update now** installs it right away. Then a card
   on the dashboard counts down 60 seconds and installs it straight away, with no waiting for a download. **Update now**
   starts at once, **Later** waits 6 hours. It never starts during a game, during the setup, the tour or while you edit
   the layout. With an installation for all users, Windows asks for permission, so the countdown only starts while
   someone is using the PC.
+- **On a phone or tablet**: a ready version that does not come by itself (**Manual**, or an installation for all users)
+  shows there as well, with **Install now** (**Jetzt installieren**) and **Later** (**Später**), when the device has the
+  right **PC actions** (**PC-Aktionen**).
 - If an update does not arrive (the installer fails, or EmberDeck comes back with the old version), EmberDeck says so
   and does not install that version by itself again. **Update now** tries once more as a repair, using the installer it
   already checked; a newer version installs automatically as usual.

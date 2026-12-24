@@ -8,27 +8,31 @@ Datenschutz: [docs/PRIVACY.md](../PRIVACY.md#update-check).
 
 ## Ablauf
 
-1. Kurz nach dem Start und danach etwa alle 12 Stunden (Profilfeld `updateMode` `auto`/`manual`; den Modus `off` gibt
-   es seit 0.32.0 nicht mehr, ältere Profile mit `off` oder der alten abgeschalteten Prüfung werden zu `manual`; nie
-   automatisch in Kopien mit eigenem Datenordner) und auf „Jetzt suchen“ fragt EmberDeck
+1. Kurz nach dem Start und danach alle 30 Minuten (Profilfeld `updateMode` `auto`/`manual`; den Modus `off` gibt es seit
+   0.32.0 nicht mehr, ältere Profile mit `off` oder der alten abgeschalteten Prüfung werden zu `manual`; nie automatisch
+   in Kopien mit eigenem Datenordner) und auf „Jetzt suchen“ fragt EmberDeck
    `https://api.github.com/repos/<owner>/<repo>/releases/latest` ab. Diese Adresse liefert nur das neueste
    veröffentlichte, stabile Release: keine Entwürfe, keine Vorabversionen. Gezählt wird nur ein Tag `vX.Y.Z`, das neuer
    als die installierte Version ist (kein Downgrade). Schlägt die Abfrage fehl (offline, GitHub nicht erreichbar), folgt
-   der nächste Versuch nach 30 Minuten, danach verdoppelt bis 12 Stunden; bei einer Ratenbegrenzung (403/429) erst nach
-   12 Stunden. Nach dem Aufwachen aus dem Standby prüft EmberDeck nach einer Minute einmal neu.
+   der nächste Versuch nach 30 Minuten, danach verdoppelt bis 4 Stunden; bei einer Ratenbegrenzung (403/429) frühestens
+   nach einer Stunde. Nach dem Aufwachen aus dem Standby prüft EmberDeck nach einer Minute einmal neu. Die Prüfung, die
+   von selbst kommt (`CheckQuietlyAsync`), fragt mit dem ETag der letzten Antwort nur nach Neuerem und ändert nichts an
+   einem Update, das gerade lädt, bereitliegt oder herunterzählt; erst eine neuere Version tritt an seine Stelle, oder
+   keine, wenn GitHub die bekannte zweimal hintereinander nicht mehr nennt (zurückgezogenes Release).
 2. Ab 0.32.0 lädt EmberDeck eine bekannte neuere Version in beiden Modi im Hintergrund (`UpdateService.PrepareAsync`,
-   angestoßen über `PrepareDue` aus dem regelmäßigen Poll): dieselben drei Dateien wie in Schritt 4, dieselbe Prüfung wie
-   in Schritt 5. Der Zustand steht im Snapshot-Feld `prepared` (`loading`, `ready`, `failed`). Ein Fehlschlag wird still
-   nach 30 Minuten wiederholt, danach verdoppelt bis 12 Stunden. Kopien mit eigenem Datenordner laden nichts. Erst nach
-   `ready` erscheinen Hinweis bzw. Countdown; nach `failed` erscheinen sie trotzdem, und „Jetzt aktualisieren“ lädt dann
-   wie bisher im Vordergrund. Während `loading` ist „Jetzt aktualisieren“ gesperrt. Modus „Manuell“: „Update verfügbar“
-   erscheint als Hinweis bei jedem Start und unter Hilfe & Info; „Später“ blendet ihn nur bis zum nächsten Start aus
-   (bis 0.31 blendete es die Version dauerhaft aus). Installiert wird erst auf „Jetzt aktualisieren“.
-3. Modus „Automatisch“: Der Countdown beginnt frühestens 3 Stunden nach `published_at` des Releases (Zeit, ein
-   fehlerhaftes Release zurückzuziehen); ohne `published_at` nie von selbst. Bei einer Installation für alle Benutzer
-   beginnt er nur, wenn in den letzten zwei Minuten jemand den PC bedient hat, damit die UAC-Abfrage nicht unbeaufsichtigt
-   das Panel sperrt. Nie während eines Spiels; der Host prüft das nach Download und Prüfung unmittelbar vor dem Start noch
-   einmal (`update.install` mit `automatic`) und wartet sonst (`deferred: "game"`). Von Hand geht alles sofort.
+   angestoßen über `PrepareDue` aus dem regelmäßigen Poll): dieselben drei Dateien wie in Schritt 4, dieselbe Prüfung
+   wie in Schritt 5. Der Zustand steht im Snapshot-Feld `prepared` (`loading`, `ready`, `failed`). Ein Fehlschlag wird
+   still nach 30 Minuten wiederholt, danach verdoppelt bis 4 Stunden. Kopien mit eigenem Datenordner laden nichts. Erst
+   nach `ready` erscheinen Hinweis bzw. Countdown; nach `failed` erscheinen sie trotzdem, und „Jetzt aktualisieren“ lädt
+   dann wie bisher im Vordergrund. Während `loading` ist „Jetzt aktualisieren“ gesperrt. Modus „Manuell“: „Update
+   verfügbar“ erscheint als Hinweis bei jedem Start und unter Hilfe & Info; „Später“ blendet ihn nur bis zum nächsten
+   Start aus (bis 0.31 blendete es die Version dauerhaft aus). Installiert wird erst auf „Jetzt aktualisieren“.
+3. Modus „Automatisch“: Der Countdown beginnt frühestens 30 Minuten nach `published_at` des Releases (Zeit, ein
+   fehlerhaftes Release zurückzuziehen; bis 0.35.1 waren es 3 Stunden); ohne `published_at` nie von selbst. Bei einer
+   Installation für alle Benutzer beginnt er nur, wenn in den letzten zwei Minuten jemand den PC bedient hat, damit die
+   UAC-Abfrage nicht unbeaufsichtigt das Panel sperrt. Nie während eines Spiels; der Host prüft das nach Download und
+   Prüfung unmittelbar vor dem Start noch einmal (`update.install` mit `automatic`) und wartet sonst
+   (`deferred: "game"`). Von Hand geht alles sofort.
 4. Im Hintergrund (Schritt 2) oder, falls dort noch nichts geladen ist, auf „Jetzt aktualisieren“ lädt EmberDeck
    `EmberDeck-Setup-X.Y.Z-silent.exe`, `SHA256SUMS.txt` und
    `SHA256SUMS.txt.sig` des Releases in einen neuen Ordner mit zufälligem Namen unter `%LOCALAPPDATA%\EmberDeck\updates`

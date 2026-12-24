@@ -57,7 +57,7 @@ const loads = new Set<() => Promise<unknown>>();
 /** Fetches every part and module there is, one after the other, also those the fetched ones bring along: a phone on the road
  * cannot fetch them later (remote/road.ts). Quiet: what does not load now is asked for as usual when it is needed. */
 export async function preloadParts(): Promise<void> {
-  for (const load of loads) await load().catch(() => undefined);
+  for (const load of loads) await load().catch(() => undefined); // asked for again when it is shown
 }
 
 /** Loads in flight, for the component tests: they wait for a part like a person waits for it (test/dom.tsx). */

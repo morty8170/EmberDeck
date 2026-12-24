@@ -254,8 +254,8 @@ Bildern: [Erste Schritte](docs/getting-started.md).
   Claude-Anfrage bei **Aktualisieren** oder, wenn du es einschaltest, alle 15 Minuten; Cover deiner Steam-Spiele), durch
   den Speedtest nur, wenn du ihn startest (Cloudflare oder, wenn du LibreSpeed wählst, Clouvider in Frankfurt sieht
   deine IP-Adresse und die Messung), durch die Latenzmessung des Netzwerks (ein Ping an `1.1.1.1` oder ein gewähltes
-  Ping-Ziel alle 5 Sekunden, nur solange ein Ping angezeigt wird) und durch die Update-Prüfung bei GitHub (etwa alle 12
-  Stunden) samt Download einer neuen Version. Nachrichten, Kurse, GitHub, Steam-Freunde und Spotify verbinden sich erst,
+  Ping-Ziel alle 5 Sekunden, nur solange ein Ping angezeigt wird) und durch die Update-Prüfung bei GitHub (alle 30
+  Minuten) samt Download einer neuen Version. Nachrichten, Kurse, GitHub, Steam-Freunde und Spotify verbinden sich erst,
   wenn du sie einem Widget hinzufügst oder einrichtest, und nur solange sie gebraucht werden. Die vollständige Liste:
   [docs/PRIVACY.de.md](docs/PRIVACY.de.md).
 - Tokens und Schlüssel liegen in Windows DPAPI oder der Windows-Anmeldeinformationsverwaltung, nie im Profil, in

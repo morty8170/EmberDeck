@@ -120,7 +120,7 @@ Only with your consent does EmberDeck write outside its folder:
 | `www.steamgriddb.com` and its image servers | Game library and running game, only with your own key, for games without a stored picture | Your SteamGridDB key with the titles of games from other launchers (search), their SteamGridDB IDs, and the app IDs of Steam games for which neither Steam's local cache nor Steam's image server has a picture. Pictures that were found stay on this PC |
 | Anthropic, through the installed Claude Code CLI | Claude Code signed in: when you tap **Refresh** in the AI Center, and only with **Refresh Claude limits automatically** switched on (off by default) every 15 minutes while a limits or agent widget or the AI Center is open | A minimal request (".", small model, no tools) only to refresh the usage display; tasks you start yourself with your text |
 | Codex, through the installed CLI's local app server | Codex installed and signed in: on start, on **Refresh**, and every minute only while an agent or limits widget or the AI Center is on screen or an own task runs | The same as normal Codex use |
-| `api.github.com` | About every 12 hours while EmberDeck runs, and when you tap **Check now** ([update check](#update-check)) | A request for the latest release of `morty8170/EmberDeck`; the request shows the EmberDeck version (`User-Agent: EmberDeck/<version>`) and, like every connection, your IP address |
+| `api.github.com` | Every 30 minutes while EmberDeck runs, and when you tap **Check now** ([update check](#update-check)) | A request for the latest release of `morty8170/EmberDeck`; the request shows the EmberDeck version (`User-Agent: EmberDeck/<version>`) and, like every connection, your IP address |
 | `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` | As soon as the update check finds a newer version: by itself in the background, in both update modes (**Automatic** and **Manual**); again on **Update now** if the background download failed. Never in copies with their own data folder | Download of the release's silent installer, `SHA256SUMS.txt` and `SHA256SUMS.txt.sig` |
 | `emberdeck-stats.emsoc-afcd4d.workers.dev` (a Cloudflare Worker run by the EmberDeck project): `/v1/ping`, `/v1/forget` | Only after you agreed to the anonymous usage numbers (**Send anonymous usage numbers**, **Anonyme Nutzungszahlen senden**): about 1 minute after start or after agreeing, then every 30 minutes while EmberDeck runs; once more when you withdraw ([details](#anonymous-usage-numbers)) | A random installation ID and the EmberDeck version, nothing else; on withdrawal only the ID with the request to delete its entry. Like every connection it shows your IP address to Cloudflare in transit |
 | `emberdeck-stats.emsoc-afcd4d.workers.dev/v1/community` | Also before you decide: during a new installation that asks about the usage numbers, and while the question or **Settings → Help & info** is on screen; at most every 5 minutes (after a failure every minute) | Nothing about you: a plain request for the [community totals](#the-community-numbers), without ID, cookies or version (user agent `EmberDeck`, in the installer `EmberDeck-Setup`); like every connection it shows your IP address to Cloudflare in transit |
@@ -276,22 +276,23 @@ for connections from your own home network. It is described in [Phone and tablet
 
 ## Update check
 
-EmberDeck asks GitHub for its latest stable release shortly after it starts and then about every 12 hours. The request
+EmberDeck asks GitHub for its latest stable release shortly after it starts and then every 30 minutes. The request
 goes to `api.github.com` and contains no profile data, no usage data and no identifier; GitHub sees your IP address and
 the EmberDeck version. Test copies with their own data folder only check when you tap **Check now**.
 The update check cannot be switched off (the update mode **Off** was removed in 0.32.0; profiles that had it now use
 **Manual**). If you do not want EmberDeck to contact GitHub, block it in your firewall.
 
 As soon as a newer version is known, EmberDeck downloads its installer, checksum list and signature in the background
-and checks them, in both update modes. In **Automatic** (default) it is then installed at the earliest 3 hours after
-its release, after a 60-second countdown that you can postpone; in **Manual** the notice **Update available** appears
-at every start and nothing is installed until you tap **Update now**. A failed background download is retried after
-30 minutes, then less often (at most every 12 hours), without a message. Copies with their own data folder download
-nothing. EmberDeck installs an update only if the checksum list carries a valid signature from an EmberDeck release key
-built into the app and the installer matches its checksum (checked after the download and again right before it
-runs). After a failed check it asks again after 30 minutes, then less often.
-The downloaded installer, its checksum list and a small note of which version an update was meant to install
-(`attempt.json`) stay in `%LOCALAPPDATA%\EmberDeck\updates` until the update has arrived; nothing from it is sent.
+and checks them, in both update modes. In **Automatic** (default) it is then installed at the earliest 30 minutes after
+its release, after a 60-second countdown that you can postpone; in **Manual** the notice **Update available** appears at
+every start and nothing is installed until you tap **Update now**, or **Install now** on a phone or tablet with the
+right **PC actions**. The device learns only the version and whether it is ready, from your PC. A failed background
+download is retried after 30 minutes, then less often (up to every 4 hours), without a message. Copies with their own
+data folder download nothing. EmberDeck installs an update only if the checksum list carries a valid signature from an
+EmberDeck release key built into the app and the installer matches its checksum (checked after the download and again
+right before it runs). After a failed check it asks again after 30 minutes, then less often. The downloaded installer,
+its checksum list and a small note of which version an update was meant to install (`attempt.json`) stay in
+`%LOCALAPPDATA%\EmberDeck\updates` until the update has arrived; nothing from it is sent.
 
 ## Anonymous usage numbers
 

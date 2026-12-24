@@ -128,7 +128,7 @@ Zusätzlich schreibt EmberDeck nur mit deiner Zustimmung außerhalb des Datenord
 | `cdn.cloudflare.steamstatic.com` | Spielebibliothek (Steam-Spiele) | Steam-App-IDs; Abruf öffentlicher Cover |
 | Anthropic über die installierte Claude-CLI | Claude angemeldet: bei **Aktualisieren** im KI-Center und nur mit eingeschaltetem **Claude-Limits automatisch aktualisieren** (Standard aus) alle 15 Minuten, solange ein Limits- oder Agent-Widget oder das KI-Center offen ist | eine minimale Anfrage („.“, Modell Haiku, ohne Werkzeuge), nur um die Kontingent-Anzeige zu aktualisieren; selbst gestartete Aufgaben mit deinem Text |
 | Codex (lokaler App-Server der installierten CLI) | Codex installiert und angemeldet: beim Start, bei **Aktualisieren** und jede Minute nur, solange ein Agent- oder Limits-Widget oder das KI-Center zu sehen ist oder eine eigene Aufgabe läuft | wie bei der normalen Codex-Nutzung |
-| `api.github.com` | etwa alle 12 Stunden, solange EmberDeck läuft, und bei „Jetzt suchen“ ([Update-Prüfung](#update-prüfung)) | Abfrage des neuesten Releases von `morty8170/EmberDeck`; die Anfrage nennt die EmberDeck-Version (`User-Agent: EmberDeck/<Version>`) und, wie jede Verbindung, deine IP-Adresse |
+| `api.github.com` | alle 30 Minuten, solange EmberDeck läuft, und bei „Jetzt suchen“ ([Update-Prüfung](#update-prüfung)) | Abfrage des neuesten Releases von `morty8170/EmberDeck`; die Anfrage nennt die EmberDeck-Version (`User-Agent: EmberDeck/<Version>`) und, wie jede Verbindung, deine IP-Adresse |
 | `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` | sobald die Update-Prüfung eine neuere Version findet: von selbst im Hintergrund, in beiden Update-Modi („Automatisch“ und „Manuell“); erneut auf „Jetzt aktualisieren“, falls der Hintergrund-Download fehlschlug. Nie in Kopien mit eigenem Datenordner | Download von Silent-Installer, `SHA256SUMS.txt` und `SHA256SUMS.txt.sig` des Releases |
 | `emberdeck-stats.emsoc-afcd4d.workers.dev` (ein Cloudflare Worker des EmberDeck-Projekts): `/v1/ping`, `/v1/forget` | nur nachdem du den anonymen Nutzungszahlen zugestimmt hast (**Anonyme Nutzungszahlen senden**): etwa 1 Minute nach dem Start bzw. nach der Zustimmung, danach alle 30 Minuten, solange EmberDeck läuft; beim Widerruf noch einmal ([Details](#anonyme-nutzungszahlen)) | eine zufällige Installations-ID und die EmberDeck-Version, sonst nichts; beim Widerruf nur die ID mit der Bitte, ihren Eintrag zu löschen. Wie jede Verbindung zeigt sie Cloudflare beim Transport deine IP-Adresse |
 | `emberdeck-stats.emsoc-afcd4d.workers.dev/v1/community` | auch vor deiner Entscheidung: während einer Neuinstallation, die nach den Nutzungszahlen fragt, und solange die Frage oder **Einstellungen → Hilfe & Info** zu sehen ist; höchstens alle 5 Minuten (nach einem Fehlschlag jede Minute) | nichts über dich: ein einfacher Abruf der [Community-Zahlen](#die-community-zahlen), ohne ID, Cookies oder Version (User-Agent `EmberDeck`, im Installer `EmberDeck-Setup`); wie jede Verbindung zeigt sie Cloudflare beim Transport deine IP-Adresse |
@@ -289,23 +289,24 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
 
 ## Update-Prüfung
 
-EmberDeck fragt kurz nach dem Start und danach etwa alle 12 Stunden bei GitHub nach dem neuesten stabilen Release. Die
+EmberDeck fragt kurz nach dem Start und danach alle 30 Minuten bei GitHub nach dem neuesten stabilen Release. Die
 Anfrage geht an `api.github.com` und enthält keine Profildaten, keine Nutzungsdaten und keine Kennung; GitHub sieht deine
 IP-Adresse und die EmberDeck-Version. Testkopien mit eigenem Datenordner prüfen nur auf „Jetzt suchen“.
 Die Update-Prüfung lässt sich nicht abschalten (den Update-Modus „Aus“ gibt es seit 0.32.0 nicht mehr; Profile, die
 ihn hatten, nutzen jetzt „Manuell“). Wer nicht möchte, dass EmberDeck GitHub erreicht, sperrt es in der Firewall.
 
 Sobald eine neuere Version bekannt ist, lädt EmberDeck in beiden Update-Modi Installer, Prüfsummenliste und Signatur im
-Hintergrund und prüft sie. Bei „Automatisch“ (Standard) wird sie dann frühestens 3 Stunden nach ihrem Erscheinen nach
+Hintergrund und prüft sie. Bei „Automatisch“ (Standard) wird sie dann frühestens 30 Minuten nach ihrem Erscheinen nach
 einem 60-Sekunden-Countdown, den du verschieben kannst, installiert; bei „Manuell“ erscheint der Hinweis „Update
-verfügbar“ bei jedem Start, und installiert wird erst, wenn du „Jetzt aktualisieren“ wählst. Ein fehlgeschlagener
-Hintergrund-Download wird ohne Meldung nach 30 Minuten wiederholt, danach seltener (höchstens alle 12 Stunden). Kopien
-mit eigenem Datenordner laden nichts. EmberDeck installiert ein Update nur, wenn die Prüfsummenliste eine gültige
-Signatur eines in der App hinterlegten EmberDeck-Release-Schlüssels trägt und der Installer zu seiner Prüfsumme passt
-(geprüft nach dem Download und noch einmal direkt vor dem Start). Nach einer fehlgeschlagenen
+verfügbar“ bei jedem Start, und installiert wird erst, wenn du „Jetzt aktualisieren“ wählst, oder „Jetzt installieren“
+an einem Handy oder Tablet mit dem Recht „PC-Aktionen“. Das Gerät erfährt von deinem PC nur die Version und ob sie
+bereit ist. Ein fehlgeschlagener Hintergrund-Download wird ohne Meldung nach 30 Minuten wiederholt, danach seltener (bis
+alle 4 Stunden). Kopien mit eigenem Datenordner laden nichts. EmberDeck installiert ein Update nur, wenn die
+Prüfsummenliste eine gültige Signatur eines in der App hinterlegten EmberDeck-Release-Schlüssels trägt und der Installer
+zu seiner Prüfsumme passt (geprüft nach dem Download und noch einmal direkt vor dem Start). Nach einer fehlgeschlagenen
 Prüfung fragt es nach 30 Minuten erneut, danach seltener. Der geladene Installer, seine Prüfsummenliste und eine kleine
-Notiz, welche Version ein Update installieren sollte (`attempt.json`), bleiben in `%LOCALAPPDATA%\EmberDeck\updates`, bis
-das Update angekommen ist; davon wird nichts gesendet.
+Notiz, welche Version ein Update installieren sollte (`attempt.json`), bleiben in `%LOCALAPPDATA%\EmberDeck\updates`,
+bis das Update angekommen ist; davon wird nichts gesendet.
 
 ## Anonyme Nutzungszahlen
 

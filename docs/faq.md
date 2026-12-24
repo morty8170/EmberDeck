@@ -66,8 +66,8 @@ Tap the magnifier in **Settings** and type; typos and other words are fine ("ton
 
 **Does EmberDeck send data anywhere?**
 Only for the features you use, plus a small network latency check (a ping to `1.1.1.1`, or the **Ping target** you
-choose, every 5 seconds while a ping is on screen), the update check on GitHub about every 12 hours with the download
-of new versions, and the anonymous usage numbers only if you agreed to them (see below). The complete list is in
+choose, every 5 seconds while a ping is on screen), the update check on GitHub every 30 minutes with the download of new
+versions, and the anonymous usage numbers only if you agreed to them (see below). The complete list is in
 [PRIVACY.md](PRIVACY.md).
 
 **Does EmberDeck collect data?**
@@ -103,11 +103,11 @@ devices; switch it off for a complete backup for yourself. An import keeps this 
 hotkeys, game processes and weather location.
 
 **How do I update?**
-You do not have to: EmberDeck downloads new versions in the background and installs them by itself, at the earliest
-3 hours after their release and after a 60-second countdown (with **Later**), only with a valid signature, and keeps
-your dashboards and settings. If you prefer to decide yourself, choose **Manual** under
-**Settings → Help & info → Updates**: EmberDeck then reminds you at every start. The update check cannot be switched
-off. You can also run the setup of the new version by hand.
+You do not have to: EmberDeck downloads new versions in the background and installs them by itself, at the earliest 30
+minutes after their release and after a 60-second countdown (with **Later**), only with a valid signature, and keeps
+your dashboards and settings. If you prefer to decide yourself, choose **Manual** under **Settings → Help & info →
+Updates**: EmberDeck then reminds you at every start, and a phone or tablet with the right **PC actions** offers
+**Install now**. The update check cannot be switched off. You can also run the setup of the new version by hand.
 
 **Does it work on ARM, Linux or macOS?**
 No. EmberDeck is a Windows application for 64-bit x64 PCs and uses Windows interfaces for audio, media, sensors and

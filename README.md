@@ -249,7 +249,7 @@ Step-by-step guide with pictures: [Getting started](docs/getting-started.md).
   minutes; covers of your Steam games), from the speed test only when you start it (Cloudflare, or Clouvider in
   Frankfurt if you choose LibreSpeed, sees your IP address and the measurement), from a network latency check (a ping to
   `1.1.1.1` or a ping target you choose, every 5 seconds, only while a ping is on screen) and from the update check on
-  GitHub (about every 12 hours) with the download of a new version. News, market prices, GitHub, Steam friends and
+  GitHub (every 30 minutes) with the download of a new version. News, market prices, GitHub, Steam friends and
   Spotify only connect once you add them to a widget or set them up, and only while needed. The full list is in
   [docs/PRIVACY.md](docs/PRIVACY.md).
 - Tokens and keys are stored with Windows DPAPI or the Windows Credential Manager, never in your profile, exports,
