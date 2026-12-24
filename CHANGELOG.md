@@ -6,6 +6,50 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 
 ## [Unreleased]
 
+### Added
+
+- **Discord on a phone or tablet: every server and voice channel** (optional Discord integration). Tap the name at the
+  top of the Discord card, **All servers** (**Alle Server**) or **Join** (**Beitreten**): a menu shows the call with its
+  people, your favourites and all your servers with their voice channels. Join one, switch to another, or keep it as a
+  favourite with the star; from 13 servers on a field searches them. The fixed page **Discord Stream** has the same card.
+  This needs the right **Control Discord** (**Discord bedienen**); text channels and messages stay on the PC.
+  [Direct controls](docs/phone-and-tablet.md#direct-controls).
+
+### Changed
+
+- **The weather sheet on phones and tablets is new.** Tap the weather: the hours are one row to swipe, from **Now**
+  (**Jetzt**) on, with the chance of rain and with sunrise and sunset at their time, and each day has a line with a bar
+  from its lowest to its highest temperature. It also says what it feels like. The PC asks Open-Meteo for these values in
+  the same request; still only your chosen place is sent.
+- **The full audio mixer on the Discord Stream view of a phone or tablet.** Discord, Spotify, the game and every other
+  app that matters has its own volume and mute there, not only the overall volume.
+- **Home and road with one page and one icon** (optional [remote access](docs/remote-access.md) through Tailscale). A page
+  in the browser or a Home Screen app now changes to the road and back by itself, as the EmberDeck app for Android does,
+  and keeps its address, its icon and its look. Open EmberDeck once at home after this update.
+
+### Fixed
+
+- **On the road with an iPhone or iPad:** **Use on the road too?** (**Auch unterwegs nutzen?**) came back at every start of
+  the Home Screen app, and answering it put the browser's bars around EmberDeck. The question is gone: what is switched on
+  at the PC works on the device.
+- **Weather on phones and tablets** could say **Weather not reachable** (**Wetter nicht erreichbar**) for up to 15 minutes
+  after the phone had slept or changed its network. It is there as soon as a view opens, and is asked for again as soon as
+  the connection is back.
+- **Calendar, news, prices and GitHub on phones and tablets** stayed at **Events could not be fetched** (**Termine nicht
+  abrufbar**) or **Prices could not be fetched** (**Kurse nicht abrufbar**) for minutes after a short break in the
+  connection. They ask again as soon as it is back, and so does the photo frame.
+- **Fixed pages on phones and tablets:** Codex, Claude Code, the calendar and OLED protection said **Not shared with this
+  device** (**Für dieses Gerät nicht freigegeben**) although the device was allowed everything. They work with the rights
+  the device has, and the calendar says when Home Assistant is not set up on the PC.
+- **A device with pages of its own and without the automatic views** said **EmberDeck is not set up on the PC yet.**
+  (**EmberDeck ist am PC noch nicht eingerichtet.**) instead of showing its pages.
+- **EmberDeck app for Android on the road:** when EmberDeck closed or updated while the phone was connected at home, the
+  app forgot the address it uses away from home and could not reach the PC until it had been on the home Wi-Fi again. It
+  now keeps the address.
+- **Discord Stream view on the PC:** a muted app keeps its fader and its name in the mixer, and bar screens show apps there
+  too. During a call, a tap on the name in the Discord widget opens the Discord window on low cards and on cards without a
+  title as well.
+
 ## [0.35.1] - 2026-12-23
 
 ### Changed

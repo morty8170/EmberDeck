@@ -26,6 +26,60 @@ const release = (version: string, de: string[], en: string[], details?: { de: Re
     } });
 
 export const releases: Release[] = [
+  release("0.35.2", [
+    "Discord am Handy: Tippe oben in der Karte auf den Namen. Dort siehst du alle deine Server, trittst einem Sprachkanal bei und merkst ihn mit dem Stern als Favorit.",
+    "Das Wetter ist am Handy sofort da. Tippe darauf und wische durch die Stunden mit Regen, Sonnenaufgang und Sonnenuntergang.",
+    "Unterwegs über Tailscale: Dein Handy wechselt jetzt von selbst, mit demselben Symbol und ohne Nachfrage. Öffne EmberDeck nach dem Update einmal zu Hause.",
+    "Feste Seiten am Handy: Codex, Claude Code, Kalender und OLED-Schutz funktionieren jetzt, wenn das Gerät die Rechte hat. Auf der Discord-Seite stellst du jede App einzeln ein.",
+    "Updates kommen schneller, und dein Handy sagt Bescheid, wenn eins bereit ist. Ein Tipp installiert es.",
+  ], [
+    "Discord on your phone: tap the name at the top of the card. There you see all your servers, join a voice channel and keep it as a favourite with the star.",
+    "The weather is there at once on your phone. Tap it and swipe through the hours with rain, sunrise and sunset.",
+    "On the road through Tailscale: your phone now changes over by itself, with the same icon and without asking. Open EmberDeck once at home after the update.",
+    "Fixed pages on your phone: Codex, Claude Code, the calendar and OLED protection now work when the device has the rights. On the Discord page you set every app on its own.",
+    "Updates arrive sooner, and your phone tells you when one is ready. One tap installs it.",
+  ], {
+    de: {
+      added: [
+        "Discord am Handy und Tablet (freiwillig, Recht „Discord bedienen“): Ein Tipp auf den Namen, „Alle Server“ oder „Beitreten“ öffnet ein Menü mit dem Gespräch, deinen Favoriten und allen Servern samt Sprachkanälen. Beitreten, wechseln oder mit dem Stern als Favorit merken. Textkanäle und Nachrichten bleiben am PC.",
+        "Ist ein Update fertig geladen und kommt es nicht von selbst, zeigen Handy und Tablet „Jetzt installieren“ und „Später“. Das Gerät braucht dafür das Recht „PC-Aktionen“.",
+      ],
+      changed: [
+        "Neues Wetter-Blatt am Handy und Tablet: die Stunden als eine Reihe zum Wischen, mit Regen, Sonnenaufgang und Sonnenuntergang, darunter jeder Tag mit einem Balken von der tiefsten bis zur höchsten Temperatur.",
+        "Die Seite „Discord Stream“ hat am Handy und Tablet den ganzen Audiomixer: Discord, Spotify, dein Spiel und andere Apps einzeln.",
+        "Unterwegs über Tailscale (freiwillig): Seite und Symbol bleiben dieselben, der Wechsel geht von selbst, zu Hause und zurück.",
+        "EmberDeck sucht alle 30 Minuten nach einer neuen Version. „Automatisch“ installiert sie frühestens 30 Minuten nach dem Erscheinen statt nach 3 Stunden.",
+      ],
+      fixed: [
+        "iPhone und iPad unterwegs: „Auch unterwegs nutzen?“ kam bei jedem Öffnen wieder, und nach dem Tippen erschienen die Leisten des Browsers.",
+        "„Wetter nicht erreichbar“ stand am Handy bis zu 15 Minuten da, wenn es geschlafen oder das Netz gewechselt hatte. Auch Kalender, Nachrichten, Kurse, GitHub und Bilderrahmen fragen nach einer Unterbrechung jetzt sofort neu.",
+        "Codex, Claude Code, Kalender und OLED-Schutz sagten auf den festen Seiten „Für dieses Gerät nicht freigegeben“, obwohl alles erlaubt war.",
+        "Ein Gerät mit eigenen Seiten und ohne automatische Ansichten sagte „EmberDeck ist am PC noch nicht eingerichtet.“",
+        "Die Android-App vergaß den Weg für unterwegs, wenn EmberDeck zu Hause beendet oder aktualisiert wurde.",
+        "Discord-Seite am PC: Eine stumme App behält Regler und Namen, und Leisten-Bildschirme zeigen dort auch Apps.",
+      ],
+    },
+    en: {
+      added: [
+        "Discord on phones and tablets (optional, right “Control Discord”): a tap on the name, “All servers” or “Join” opens a menu with the call, your favourites and all servers with their voice channels. Join, switch, or keep one as a favourite with the star. Text channels and messages stay on the PC.",
+        "When an update is downloaded and does not come by itself, phones and tablets show “Install now” and “Later”. The device needs the right “PC actions” for it.",
+      ],
+      changed: [
+        "New weather sheet on phones and tablets: the hours as one row to swipe, with rain, sunrise and sunset, and below them every day with a bar from its lowest to its highest temperature.",
+        "The “Discord Stream” page has the whole audio mixer on phones and tablets: Discord, Spotify, your game and other apps on their own.",
+        "On the road through Tailscale (optional): page and icon stay the same, and the change goes by itself, home and back.",
+        "EmberDeck looks for a new version every 30 minutes. “Automatic” installs it at the earliest 30 minutes after its release instead of 3 hours.",
+      ],
+      fixed: [
+        "iPhone and iPad on the road: “Use on the road too?” came back every time you opened EmberDeck, and after a tap the browser's bars appeared.",
+        "“Weather not reachable” stayed for up to 15 minutes on a phone that had slept or changed its network. The calendar, news, prices, GitHub and the photo frame now ask again at once after an interruption, too.",
+        "Codex, Claude Code, the calendar and OLED protection said “Not shared with this device” on the fixed pages although everything was allowed.",
+        "A device with pages of its own and without automatic views said “EmberDeck is not set up on the PC yet.”",
+        "The Android app forgot the way for the road when EmberDeck closed or updated while the phone was at home.",
+        "Discord page on the PC: a muted app keeps its fader and name, and bar screens show apps there, too.",
+      ],
+    },
+  }),
   release("0.35.1", [
     "Handy koppeln: Das Fenster am PC passt jetzt auf jeden Bildschirm, auch auf einen kleinen neben dem PC. Passt nicht alles darauf, scrollst du mit Finger, Mausrad oder Tastatur.",
     "Dieses Fenster und die Frage vor einem Programmstart haben jetzt die Farben deines Themes, hell oder dunkel.",
