@@ -27,6 +27,8 @@ let updating: boolean[];
 const link = { get: () => ({ state: linkState }) as LinkState, subscribe: () => () => undefined, setUpdating: (on: boolean) => { updating.push(on); } } as unknown as RemoteLink;
 const show = (value?: UpdateOffer) => render(<RemoteLinkContext.Provider value={link}><UpdateCard offer={value} /></RemoteLinkContext.Provider>);
 const card = () => document.querySelector(".device-update");
+/** The dimmed layer behind it. */
+const beside = () => document.querySelector(".hint-backdrop");
 const text = () => card()?.querySelector("p")?.textContent ?? null;
 const later = async (ms: number) => { await act(async () => { vi.advanceTimersByTime(ms); }); };
 /** Past the first moment, in which a tap was still meant for the dashboard. */
@@ -237,6 +239,29 @@ describe("„Später“", () => {
     expect(JSON.parse(localStorage.getItem(key1())!)).toEqual({ version: "1.2.4", until: new Date(2026, 11, 25, 5).getTime() });
   });
 
+  it("is the answer of a tap beside the card, but not of one that was meant for something else, and not while it installs", async () => {
+    const tapBeside = async () => { beside()!.dispatchEvent(new Event("pointerdown", { bubbles: true })); await click(beside()!); };
+    await show(offer());
+    await tapBeside();
+    // The second tap of the double tap that closed a sheet over it.
+    await read();
+    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    await tapBeside();
+    expect(card()).not.toBeNull();
+    await read();
+    await tapBeside();
+    expect([card(), beside()]).toEqual([null, null]);
+    expect(fakeDeck.actions.toast).toHaveBeenCalledExactlyOnceWith("EmberDeck erinnert dich morgen wieder.");
+    localStorage.clear();
+    cleanup();
+    await show(offer({ state: "installing" }));
+    await read();
+    await tapBeside();
+    expect(card()).not.toBeNull();
+    expect(localStorage.getItem(key1())).toBeNull();
+    expect(sent).toEqual([]);
+  });
+
   it("is the answer of Escape inside the card, but not while it installs", async () => {
     await show(offer());
     await key(getByRole("button", "Jetzt installieren"), "Escape");
@@ -267,11 +292,18 @@ describe("its place on the screen", () => {
   const rules = cssRules(readFileSync(join(__dirname, "updateCard.css"), "utf8"), "updateCard.css");
   const value = (selector: string, prop: string) => rules.find((r) => r.selector === selector)?.declarations.find((d) => d.prop === prop)?.value ?? "";
 
-  it("steps aside for what needs the screen, and keeps off the page dots and the edges of the device", () => {
-    const hidden = rules.find((r) => r.declarations.some((d) => d.prop === "visibility" && d.value === "hidden"))!.selector;
-    for (const other of ["[role=dialog]", "[role=alertdialog]", ".device-island.open", ".device-approvals[data-waiting]", ".timer-alarm-banner", ".remote-overlay", ".remote-rotate", ".remote-saver"]) expect(hidden).toContain(other);
-    const own = ".app[data-role=device] .hint-card.device-update";
-    for (const side of ["right", "bottom", "left"]) expect(value(own, "inset")).toContain(`var(--safe-${side})`);
+  it("stands in the middle, inside the edges of the device, over a dimmed dashboard, and steps aside for what needs the screen", () => {
+    const visible = (want: string) => rules.filter((r) => r.declarations.some((d) => d.prop === "visibility" && d.value === want)).map((r) => r.selector);
+    const [shown] = visible("visible"), [hidden, others] = visible("hidden");
+    expect(hidden).toBe(".app[data-role=device] :is(.device-update,.hint-backdrop)");
+    // The menu button and the connection's sign lie above the dashboard: gone while the card shows, as with every sheet.
+    expect(others).toContain(":is(.remote-sheet-open,.remote-link-state)");
+    for (const other of ["[role=dialog]", "[role=alertdialog]", ".device-island.open", ".device-approvals[data-waiting]", ".timer-alarm-banner", ".remote-overlay", ".remote-rotate", ".remote-saver"]) for (const rule of [shown, others]) expect(rule).toMatch(new RegExp(`:not\\(:has\\([^{]*${other.replace(/[.[\]]/g, "\\$&")}`));
+    expect(shown).toContain(".app :is(.device-update,.hint-backdrop)");
+    const own = ".app[data-role=device] .hint-card.device-update", ground = ".app[data-role=device] .hint-backdrop";
+    expect([value(own, "margin"), value(own, "height")]).toEqual(["auto", "fit-content"]);
+    expect([value(ground, "position"), value(ground, "inset"), value(ground, "z-index")]).toEqual(["fixed", "0", "var(--z-hint)"]);
+    for (const side of ["top", "right", "bottom", "left"]) expect(value(own, "inset")).toContain(`var(--safe-${side})`);
     expect(value(own, "max-height")).toContain("100dvh");
     expect(value(own, "translate")).toContain("--device-shift-x");
     expect(value(".device-update .even-row > button", "min-height")).toBe("48px");

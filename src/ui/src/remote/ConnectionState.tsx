@@ -150,7 +150,7 @@ export function ConnectionState({ reload = reloadPage, onSheet, sheetOpen = fals
     <button className="primary-button" onClick={reload}><RefreshCw size={17} aria-hidden="true" />{t("Neu verbinden")}</button>
     <PcHelp />
   </Card>;
-  else if (updating) notice = <Card icon={<LoaderCircle size={30} className="spin" />} dim title={t("EmberDeck wird aktualisiert …")} detail={updatingText(windowsAsks)} />;
+  else if (updating) notice = <Card icon={<LoaderCircle size={30} className="spin" />} dim updating title={t("EmberDeck wird aktualisiert …")} detail={updatingText(windowsAsks)} />;
   else if (stalled) notice = <Card icon={<MonitorOff size={34} strokeWidth={1.4} />} title={t("PC antwortet nicht")}
     detail={t("Der PC ist erreichbar, aber EmberDeck nimmt die Verbindung nicht an. Neu verbinden; hilft das nicht, EmberDeck am PC neu starten.")}>
     <button className="primary-button" onClick={reload}><RefreshCw size={17} aria-hidden="true" />{t("Neu verbinden")}</button>
@@ -189,8 +189,9 @@ export function ConnectionState({ reload = reloadPage, onSheet, sheetOpen = fals
   </>;
 }
 
-function Card({ icon, title, detail, dim = false, children }: { icon: ReactNode; title: string; detail?: string; dim?: boolean; children?: ReactNode }) {
-  return <div className={`remote-overlay ${dim ? "over-dashboard" : ""}`} role="status" aria-live="polite">
+/** `updating`: on the ground of the update card, if that was there before (updateCard.css). */
+function Card({ icon, title, detail, dim = false, updating, children }: { icon: ReactNode; title: string; detail?: string; dim?: boolean; updating?: boolean; children?: ReactNode }) {
+  return <div className={`remote-overlay ${dim ? "over-dashboard" : ""}`} data-updating={updating || undefined} role="status" aria-live="polite">
     <div className="remote-card">{icon}<strong>{title}</strong>{detail && <p>{detail}</p>}{children}</div>
   </div>;
 }

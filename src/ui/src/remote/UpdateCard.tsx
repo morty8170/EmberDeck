@@ -1,8 +1,9 @@
 // An EmberDeck update that waits on the PC, on a phone or tablet with the right "PC-Aktionen": who only uses EmberDeck here
 // never sees the PC's own notice. The PC offers it (Snapshot.updateOffer, host RemoteUpdateOffer) once it is downloaded and
 // verified and does not come by itself; the card confirms exactly that version. "Später" counts for this device and this
-// version until the next morning. No dialog (HintCard.tsx): it takes no focus, blocks nothing and steps aside for whatever
-// needs the screen (updateCard.css).
+// version until the next morning, and a tap beside the card says the same. It stands in the middle, the dashboard behind it
+// darker and out of focus (updateCard.css). Still no dialog (HintCard.tsx): it takes no focus and steps aside for whatever
+// needs the screen.
 //
 // What it shows follows the PC, so nothing can hang: while the PC installs, its state says so; then it ends the link, and
 // ConnectionState.tsx goes on. A start that did not happen says why and is offered once more.
@@ -51,7 +52,7 @@ export function UpdateCard({ offer }: { offer?: UpdateOffer }) {
   const elsewhere = useRef(0);
   useEffect(() => { if (shown) elsewhere.current = performance.now(); }, [shown]);
   useEffect(() => {
-    const touched = (event: PointerEvent) => { if (!(event.target as Element).closest(".device-update")) elsewhere.current = performance.now(); };
+    const touched = (event: PointerEvent) => { if (!(event.target as Element).closest(".device-update, .hint-backdrop")) elsewhere.current = performance.now(); };
     document.addEventListener("pointerdown", touched, true);
     return () => document.removeEventListener("pointerdown", touched, true);
   }, []);
@@ -105,7 +106,7 @@ export function UpdateCard({ offer }: { offer?: UpdateOffer }) {
     : offer!.confirm ? t("Das Update ist schon geladen. Windows fragt danach am PC einmal nach.")
     : t("Das Update ist schon geladen. EmberDeck startet dabei kurz neu.");
   const names = offer ? [t("Später"), t("Jetzt installieren")] : [t("Schließen")];
-  return <HintCard className="device-update" label={title} onDismiss={putOff} actions={!installing && <div className="even-row" style={evenRow(names)}>
+  return <HintCard className="device-update" label={title} backdrop onBeside={tap(putOff)} onDismiss={putOff} actions={!installing && <div className="even-row" style={evenRow(names)}>
     <button ref={offer ? undefined : last} className="secondary-button" onClick={tap(putOff)}>{names[0]}</button>
     {offer && <button ref={last} className="primary-button" onClick={tap(install)}>{names[1]}</button>}
   </div>}>

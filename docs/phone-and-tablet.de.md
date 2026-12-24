@@ -661,12 +661,12 @@ Steam-Freunde Dinge am PC:
 ### Ein EmberDeck-Update vom Gerät installieren
 
 Wer EmberDeck nur am Handy oder Tablet nutzt, sieht den Update-Hinweis am PC nie. Deshalb sagt es das Gerät: Hat der PC
-eine neue Version geladen und geprüft, die nicht von selbst kommt, erscheint über dem Dashboard eine kleine Karte, zum
-Beispiel **EmberDeck 1.2.3 ist bereit**.
+eine neue Version geladen und geprüft, die nicht von selbst kommt, erscheint mitten auf dem Bildschirm eine Karte, zum
+Beispiel **EmberDeck 1.2.3 ist bereit**. Bis du antwortest, ist das Dashboard dahinter dunkler und unscharf.
 
 - **Jetzt installieren** installiert genau diese Version; der PC prüft vorher noch einmal Signatur und Prüfsumme.
   EmberDeck startet dabei neu, das Gerät sagt **EmberDeck wird aktualisiert …** und verbindet sich danach von selbst.
-- **Später** räumt die Karte auf diesem Gerät bis zum nächsten Morgen weg. Eine neuere Version zeigt sich sofort.
+- **Später** oder ein Tipp neben die Karte räumt sie auf diesem Gerät bis zum nächsten Morgen weg. Eine neuere Version zeigt sich sofort.
 
 Die Karte braucht das Recht **PC-Aktionen**. Nicht von selbst kommt eine Version, wenn Updates auf **Manuell** stehen,
 wenn EmberDeck für alle Benutzer installiert ist oder wenn der letzte Versuch mit ihr nicht geklappt hat; sonst

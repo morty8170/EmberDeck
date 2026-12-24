@@ -69,11 +69,11 @@ export const startBudget = { js: 1_571_000, css: 529_000 };
  * the weather's sheet with its row of hours, the days' bars and its layout for a phone held sideways, 5.6 kB CSS, and the
  * Discord menu of a device with the servers and their voice channels, remote/DiscordSheet.tsx, 4.8 kB CSS; both load with
  * the first card that needs them and are counted here like every part a phone loads; measured JS 2,092,167, CSS 712,214).
- * JS +7,000 (0.35.2: the card of an update the PC has ready, remote/UpdateCard.tsx, 3.7 kB with its English texts, loaded
- * when there is one but counted here like every part a phone loads, and what the page says while the PC installs it; the
- * covers of a large game library a few at a time, widgets/deviceCovers.tsx; what is asked for again after a break in the
- * connection, askAgain.ts; measured JS 2,101,397, CSS 713,713). */
-export const remoteBudget = { js: 2_103_000, css: 715_000 };
+ * JS +7,000 and CSS +1,000 (0.35.2: the card of an update the PC has ready, remote/UpdateCard.tsx, 3.7 kB with its
+ * English texts, loaded when there is one but counted here like every part a phone loads, and what the page says while the
+ * PC installs it; the covers of a large game library a few at a time, widgets/deviceCovers.tsx; what is asked for again
+ * after a break in the connection, askAgain.ts; measured JS 2,101,488, CSS 714,989). */
+export const remoteBudget = { js: 2_103_000, css: 716_000 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path

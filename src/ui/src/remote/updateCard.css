@@ -1,15 +1,19 @@
-/* The update card of a phone or tablet (UpdateCard.tsx): a hint card (onboarding/setup.css) in the colours of the device's
-   sheet, opaque like every hint, over the band with the page dots. It fits every screen: on a low one it is wider, and a
-   text too long for it scrolls inside while the buttons stay. */
+/* The update card of a phone or tablet (UpdateCard.tsx): a hint card (onboarding/setup.css) in the middle of the screen, in the
+   colours of the device's sheet and opaque like every hint; the dashboard behind it is darker and out of focus. It fits every
+   screen: on a low one it is wider and its sign stands beside the title, and a text too long for it scrolls inside while the
+   buttons stay. While the PC installs, the page's own card (ConnectionState.tsx) follows on the same ground. */
 .app[data-role=device] .hint-card.device-update {
-  inset: auto calc(var(--safe-right) + 10px) calc(var(--safe-bottom) + 50px) calc(var(--safe-left) + 10px);
-  width: auto; max-width: 420px; margin-inline: auto;
-  max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 58px);
+  inset: calc(var(--safe-top) + 12px) calc(var(--safe-right) + 18px) calc(var(--safe-bottom) + 12px) calc(var(--safe-left) + 18px);
+  width: auto; max-width: calc(400px * max(1, var(--font-scale))); height: fit-content; margin: auto;
+  max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 24px);
+  gap: 20px; padding: 24px 20px 20px; border-radius: 26px; text-align: center;
   background: var(--m-surface); border-color: var(--m-edge); color: var(--m-ink);
   translate: var(--device-shift-x, 0px) var(--device-shift-y, 0px);
+  animation: none;
 }
-.device-update :is(h2, p) { overflow-wrap: anywhere; }
-.device-update h2 { font-size: max(16px, calc(17px * var(--font-scale))); line-height: 1.3; }
+.device-update :is(h2, p) { overflow-wrap: anywhere; text-wrap: balance; }
+.device-update h2 { display: grid; justify-items: center; gap: 12px; font-size: max(18px, calc(20px * var(--font-scale))); line-height: 1.3; }
+.device-update h2 > svg { width: 32px; height: 32px; margin: 0; color: var(--m-action); }
 .hint-card.device-update p { font-size: max(14px, calc(15px * var(--font-scale))); color: var(--m-sub); }
 .device-update .hint-card-actions { display: block; }
 .device-update .hint-card-actions:empty { display: none; }
@@ -17,6 +21,23 @@
 .device-update .even-row > button { min-height: 48px; padding: 6px 10px; border: 0; border-radius: 14px; font-size: max(14px, calc(15px * var(--font-scale))); font-weight: 600; line-height: 1.2; }
 .app .device-update .secondary-button { background: var(--m-well); color: var(--m-ink); }
 .app .device-update .primary-button { background: var(--m-action); color: var(--m-act-ink); }
-@media (max-height: 430px) { .app[data-role=device] .hint-card.device-update { max-width: 560px; padding-block: 11px 12px; } }
-/* A sheet, a dialog, the open island, a waiting AI request or a ringing timer needs the screen first. */
-:root:has([role=dialog], [role=alertdialog], .device-island.open, .device-approvals[data-waiting], .timer-alarm-banner, .remote-overlay, .remote-rotate, .remote-saver) .device-update { visibility: hidden; }
+@media (max-height: 430px) {
+  .app[data-role=device] .hint-card.device-update { max-width: 540px; gap: 14px; padding: 14px 16px; }
+  .device-update h2 { display: block; font-size: max(16px, calc(17px * var(--font-scale))); }
+  .device-update h2 > svg { width: 20px; height: 20px; margin-right: 8px; }
+}
+/* (Dark in light themes as well. Only on a device: the PC has a .hint-backdrop of its own, news.css.) */
+.app[data-role=device] .hint-backdrop { position: fixed; inset: 0; z-index: var(--z-hint); }
+.app[data-role=device] .hint-backdrop, :root .remote-overlay.over-dashboard[data-updating] { background: #0000007a /* keep-color */; backdrop-filter: blur(5px); }
+:root:has(.app.reduce-transparency) :is(.hint-backdrop, .remote-overlay.over-dashboard[data-updating]) { background: #000c /* keep-color */; backdrop-filter: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .app[data-role=device] .hint-backdrop { animation: backdrop-in .28s ease-out; }
+  .app[data-role=device] .hint-card.device-update { animation: dialog-in .28s cubic-bezier(.2, .8, .2, 1); }
+}
+/* A sheet, a dialog, the open island, a waiting AI request or a ringing timer needs the screen first. While the card shows, the
+   menu button and the sign of the connection, which lie above the dashboard, are gone as with every sheet. */
+.app[data-role=device] :is(.device-update, .hint-backdrop) { visibility: hidden; }
+:root:has(.device-update):not(:has([role=dialog], [role=alertdialog], .device-island.open, .device-approvals[data-waiting], .timer-alarm-banner, .remote-overlay, .remote-rotate, .remote-saver)) {
+  & .app :is(.device-update, .hint-backdrop) { visibility: visible; }
+  & :is(.remote-sheet-open, .remote-link-state) { visibility: hidden; }
+}

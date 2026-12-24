@@ -135,6 +135,9 @@ describe("connection state on a phone", () => {
     await render(<RemoteLinkContext.Provider value={linkWith(away)}><ConnectionState onCover={onCover} /></RemoteLinkContext.Provider>);
     const text = "EmberDeck wird aktualisiert …Diese Seite verbindet sich danach von selbst.";
     expect(overlayText()).toBe(text);
+    // On the ground of the update card (updateCard.css); the other cards keep theirs.
+    const ground = () => document.querySelector(".remote-overlay.over-dashboard")?.hasAttribute("data-updating");
+    expect(ground()).toBe(true);
     expect(onCover).toHaveBeenLastCalledWith(true);
     expect(document.querySelector(".remote-banner")).toBeNull();
     // Attempts that fail meanwhile are part of it.
@@ -143,6 +146,7 @@ describe("connection state on a phone", () => {
     expect(overlayText()).toBe(text);
     await later(2000);
     expect(overlayText()).toContain("PC schläft oder ist aus");
+    expect(ground()).toBe(false);
     cleanup();
     // The new version wants a new page; an open sheet stays uncovered; a link that is there says nothing.
     await show({ ...away, state: "outdated" });

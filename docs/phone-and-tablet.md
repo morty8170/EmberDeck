@@ -674,13 +674,15 @@ PC's music apps) and the Steam friends card start things on the PC:
 ### Installing an EmberDeck update from the device
 
 If you only use EmberDeck on a phone or tablet, you never see the PC's own notice about an update. So the device tells
-you: once the PC has downloaded and checked a new version that does not come by itself, a small card over the dashboard
-says, for example, **EmberDeck 1.2.3 is ready** (**EmberDeck 1.2.3 ist bereit**).
+you: once the PC has downloaded and checked a new version that does not come by itself, a card in the middle of the
+screen says, for example, **EmberDeck 1.2.3 is ready** (**EmberDeck 1.2.3 ist bereit**). Until you answer, the dashboard
+behind it is darker and out of focus.
 
 - **Install now** (**Jetzt installieren**) installs exactly that version; the PC checks its signature and checksum once
   more first. EmberDeck restarts, the device says **Updating EmberDeck …** (**EmberDeck wird aktualisiert …**) and
   connects again by itself.
-- **Later** (**Später**) puts the card away on this device until the next morning. A newer version shows at once.
+- **Later** (**Später**), or a tap beside the card, puts it away on this device until the next morning. A newer version
+  shows at once.
 
 The card needs the right **PC actions** (**PC-Aktionen**). A version does not come by itself when updates are set to
 **Manual** (**Manuell**), when EmberDeck is installed for all users, or when the last attempt at it did not work out;
