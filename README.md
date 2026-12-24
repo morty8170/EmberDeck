@@ -287,9 +287,9 @@ EmberDeck is used daily on the developer's own PC, but it is still a preview:
   rights that act on the PC, which a new device has by default; the app is installed and updated only over a USB
   cable; an iPhone or iPad stays awake only with its own auto-lock setting; no full screen on the iPhone; needs iOS or
   iPadOS 17, or Android 10 with Android System WebView 122. Details: [Limits](docs/phone-and-tablet.md#limits).
-- On the road through Tailscale (optional): so far checked with automated tests only, not with a real phone over a
-  VPN; an iPhone's Home Screen app may need one pairing with the short code over the VPN address; only Tailscale is
-  supported. Details: [Limits](docs/remote-access.md#limits).
+- On the road through Tailscale (optional): changing between home and the road is checked with automated tests, in
+  Safari's engine and in the Android emulator, not on every kind of phone; a browser page needs to have been open once at
+  home first; only Tailscale is supported. Details: [Limits](docs/remote-access.md#limits).
 - The speed test can read somewhat low on very fast lines (around 1 Gbit/s and more), because its data limit ends a
   direction after a few seconds; the history of the hardware details starts over with every start of EmberDeck.
 
