@@ -1,7 +1,13 @@
 // Handling of one message from the host, without the WebView (testable). Only objects are read; an event goes to every
 // listener on its own, so one that throws neither stops the others nor the answers to pending requests.
+import { msg } from "./i18n";
+
 export type Listener = (data: never) => void;
 export interface Pending { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }
+
+/** The error of a command that the link to the PC lost: from the bridge, and from a phone's transport for one that went over
+ * a way to the PC that is gone (remote/httpTransport.ts). Never from the PC itself. */
+export const LINK_LOST = msg("Verbindung zum PC getrennt.");
 
 export function handleHostMessage(
   message: unknown,

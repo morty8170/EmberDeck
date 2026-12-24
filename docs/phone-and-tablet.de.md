@@ -749,7 +749,7 @@ Eine Zeile zeigt nur, was das Gerät sehen darf: das Wetter braucht den Datenber
 **Smart Home** und **Kalender** (**Datenbereiche**). Ohne sie bleibt die Zeile auf dem Gerät leer, und die
 Einstellungen sagen, welcher Datenbereich aus ist. Eine Zeile bleibt auch leer, solange der PC nichts zu zeigen hat
 (kein Wetterstandort, kein Termin in den nächsten sieben Tagen): Es wird nichts geraten. Das Gerät fragt den PC alle 15
-Minuten nach dem Wetter (war die Verbindung gerade weg, sobald sie wieder da ist) und alle 5 Minuten nach den Terminen,
+Minuten nach dem Wetter und alle 5 Minuten nach den Terminen (war die Verbindung gerade weg, sobald sie wieder da ist),
 und nur, solange der Bildschirmschoner zu sehen ist; das zuletzt bekommene Wetter steht sofort da. Die Termine
 beantwortet der PC ohne Kalender-Widget auf dem Dashboard des Geräts nur für die Ansicht **Standby** und für ein Layout,
 dessen Uhr-Bildschirmschoner **Nächster Termin** zeigt.

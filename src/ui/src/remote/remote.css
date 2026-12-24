@@ -63,6 +63,8 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .app[data-role="device"] .page-dots { margin-bottom: 17px; }
 /* Old data while the link is checked or rebuilt ("Verbinde …"). */
 .remote-hold[data-stale] .app[data-role="device"] .workspace { opacity: .55; filter: saturate(.4); }
+/* Under a card ("PC schläft oder ist aus") nothing turns, maybe all night: a card's question waits for the link (askAgain.ts). */
+.remote-hold[inert] .spin { animation-play-state: paused; }
 
 /* A widget that stays on the PC or is not shared with this device: a calm surface, never an empty widget. One button
    (its name is the whole sentence; a tap shows it in a small sheet); what its card cannot hold it leaves out (grants.css:

@@ -6,7 +6,7 @@
 // stream). Commands go one at a time: the host takes a seq only above the last one, and parallel requests could arrive
 // out of order. Pairing stays on the socket. The phone page uses createDeviceTransport (remoteLink.ts), which keeps the
 // socket in charge and uses this transport only while Safari's socket hangs.
-import { msg } from "../i18n";
+import { LINK_LOST } from "../bridgeCore";
 import { timeoutFor } from "../layoutRules";
 import type { HostRequest, HostTransport, TransportState } from "../transportTypes";
 import { authMac, b64u, closeMac, commandMac, fromB64u, randomBytes, readyMac, sameMac, sessionKey, vpnMac, CloseCode, PROTOCOL_VERSION } from "./protocol";
@@ -487,7 +487,6 @@ export const SHORT_SESSION_MS = 10_000;
 export const MAX_QUEUED = 64;
 /** A transport that was replaced still delivers the answers to calls it carried, at most this long. */
 const DRAIN_MS = 20_000;
-const LINK_LOST = msg("Verbindung zum PC getrennt.");
 
 type Inner = HostTransport & { close(): void; control(frame: { t: string }): boolean; hurry?(): boolean };
 /** One inner transport: what it carries (ids of calls sent over it and not answered yet, each until the bridge gives up

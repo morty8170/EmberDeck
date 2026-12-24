@@ -8,6 +8,7 @@
 // again soon, on a device at once when the link is back; a device's page keeps the last weather for what opens later
 // (keptWeather.ts); and a device says that there is none only after a while (PATIENCE_MS).
 import { useEffect, useState } from "react";
+import { pauseAfter } from "./askAgain";
 import { onLinkReady } from "./bridge";
 import { useDeckActions, useProfile } from "./DeckContext";
 import { keepWeather, keptWeather } from "./keptWeather";
@@ -17,10 +18,8 @@ import { usableWeather, weatherExpired } from "./weather";
 import { useWidgetArgs } from "./widgetContext";
 
 const EVERY_MS = 15 * 60_000;
-/** The pauses after reads that did not bring the newest weather; the last one stays. */
-const AGAIN_MS = [1000, 3000, 6000, 15_000, 30_000, 60_000, 120_000, 300_000];
 /** The PC answered with weather from before and fetches the newest meanwhile (`renewing`): asked for once after this; if it
- * is not there yet, the pauses above go on. */
+ * is not there yet, it is asked for with the pauses of every read that did not bring the newest (askAgain.ts pauseAfter). */
 const RENEWED_MS = 1000;
 /** A read without any answer counts as failed. (The PC gives the weather service 15 s at most.) */
 const ANSWER_MS = 20_000;
@@ -66,7 +65,7 @@ function follow(place: string, every: number, read: () => Promise<Weather | unde
       } else {
         current = 0;
         renewed = !!answer?.renewing && !renewed;
-        timer = setTimeout(load, renewed ? RENEWED_MS : AGAIN_MS[Math.min(misses++, AGAIN_MS.length - 1)]);
+        timer = setTimeout(load, renewed ? RENEWED_MS : pauseAfter(misses++));
       }
       show({ weather, state: !since ? "current" : at - since < (device ? PATIENCE_MS : 0) ? "loading" : "failed", expired: since > 0 && weatherExpired(weather?.updatedAt, at), at });
     };

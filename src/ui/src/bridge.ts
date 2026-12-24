@@ -1,7 +1,7 @@
 import { msg } from "./i18n";
 import { timeoutFor } from "./layoutRules";
 import { messageTooLarge } from "./sizeLimits";
-import { handleHostMessage, type Listener, type Pending } from "./bridgeCore";
+import { handleHostMessage, LINK_LOST, type Listener, type Pending } from "./bridgeCore";
 import { keeping } from "./lastAnswers";
 import { getTransport, newId, type HostTransport, type TransportState } from "./transport";
 import type { Command, CommandArgs, CommandResult, Events, Exact, OptionalArgsCommand, PreviewEvents, RemoteEvents, ResultOf } from "./commands";
@@ -45,7 +45,7 @@ function bind(): HostTransport {
     linkState = s;
     if (down(s)) {
       if (wasOpen) lost = true;
-      rejectAll(msg("Verbindung zum PC getrennt."));
+      rejectAll(LINK_LOST);
     } else if (s === "open") {
       wasOpen = true;
       if (lost) { lost = false; reinit(); }
@@ -91,6 +91,8 @@ export function onReconnectInit(listener: (init: CommandResult<"init">) => void)
 }
 
 export const nativeAvailable = () => bind().ready();
+/** Whether the link to the PC is there at this moment. */
+export const linkOpen = () => linkState === "open";
 /** Sends a command to the host and waits for its answer. Only commands of the host's allowlist (commands.ts), with
  * their arguments; the answer has the command's type. */
 export function call<K extends OptionalArgsCommand>(method: K): Promise<CommandResult<K>>;
@@ -104,7 +106,7 @@ export function call(
     return Promise.reject(
       new Error(msg("Windows-Host ist nicht verbunden. EmberDeck.exe starten.")),
     );
-  if (down(linkState)) return Promise.reject(new Error(msg("Verbindung zum PC getrennt.")));
+  if (down(linkState)) return Promise.reject(new Error(LINK_LOST));
   const id = newId();
   // The host does not read messages over its limit; say so at once instead of waiting for the timeout.
   if (messageTooLarge({ id, method, args }))

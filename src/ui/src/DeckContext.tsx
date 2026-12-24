@@ -12,6 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
+import { ask } from "./askAgain";
 import { call, nativeAvailable, onReconnectInit, subscribe } from "./bridge";
 import type { Command, CommandArgs, CommandResult, Exact, InitResult, OptionalArgsCommand, ResultOf } from "./commands";
 import { getTransport, hostRole } from "./transport";
@@ -240,7 +241,8 @@ export function DeckProvider({ children }: { children: ReactNode }) {
     async (method: Command, args: unknown = {}, options?: RunOptions): Promise<unknown> => {
       try {
         // The typed overloads of Run check method and arguments at every caller; here they are passed on as they are.
-        return await (call as (method: Command, args: unknown) => Promise<unknown>)(method, args);
+        // Phone, tablet: what a card reads seldom is asked again when the link lost it (askAgain.ts).
+        return await (device && !picture ? ask : call as (method: Command, args: unknown) => Promise<unknown>)(method, args);
       } catch (error) {
         // Phone, tablet: the host refused a widget's data command (not on this device's dashboard, data area off, PC
         // only). The widget gives way to a calm surface instead of a message on every reload (widgetContext.ts).
