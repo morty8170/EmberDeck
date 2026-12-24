@@ -5,7 +5,7 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HostRequest, HostRole } from "../transportTypes";
-import type { Mode, Profile, Snapshot } from "../types";
+import type { DeviceLayout, Mode, Profile, Snapshot } from "../types";
 
 const deck = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
 vi.mock("../DeckContext", () => {
@@ -46,7 +46,7 @@ vi.mock("../notOnPhone", async (original) => {
 const styleProto = CSSStyleDeclaration.prototype as unknown as { [Symbol.iterator]?: () => Iterator<string> };
 styleProto[Symbol.iterator] ??= function* (this: CSSStyleDeclaration) { for (let i = 0; i < this.length; i++) yield this.item(i); };
 
-import App from "../App";
+import App, { type DeviceNav } from "../App";
 import { partsLoading } from "../lazyPart";
 import { defaultProfile } from "../profile";
 import { useStandbyOled, useViewBrightness } from "../shell/useDisplay";
@@ -129,6 +129,26 @@ describe("the dashboard on a device", () => {
     await render(<App />);
     await allPartsLoaded();
     expect(document.querySelector(".app")?.getAttribute("data-role")).toBe("device");
+    expect(document.querySelectorAll(".grid-stack-item").length).toBeGreaterThan(0);
+  });
+
+  it("leaves a fixed page for Start when the PC switches the automatic views off", async () => {
+    // The PC then counts the fixed pages' cards no longer as part of this device's dashboard (RemoteDashboard.Views.cs), and
+    // the sheet offers no way out of a page that cannot be chosen.
+    const layout = (autoViews: boolean): DeviceLayout => ({ id: "lay-1", name: "Handy", form: "phone", mode: "auto", hidden: [], autoViews });
+    setDeck((p) => { p.deviceLayouts = [layout(true)]; });
+    asRole("remote");
+    let nav!: DeviceNav;
+    const sheet = (value: DeviceNav) => { nav = value; return null; };
+    await render(<App sheet={sheet} />);
+    await act(async () => { nav.selectMode("development"); });
+    await allPartsLoaded();
+    expect([nav.mode, nav.views.length > 1, !!document.querySelector(".device-view-development")]).toEqual(["development", true, true]);
+    // The new profile arrives in the same session.
+    deck.value = { ...deck.value, profile: { ...(deck.value.profile as Profile), deviceLayouts: [layout(false)] } };
+    await render(<App sheet={sheet} />);
+    await allPartsLoaded();
+    expect([nav.mode, nav.views, !!document.querySelector(".device-view")]).toEqual(["standard", ["standard"], false]);
     expect(document.querySelectorAll(".grid-stack-item").length).toBeGreaterThan(0);
   });
 

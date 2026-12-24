@@ -43,8 +43,7 @@ public static partial class RemoteProjection
         var source = profile as JsonObject ?? throw new ArgumentException("The profile is not an object.", nameof(profile));
         var assigned = layoutId != null && source["deviceLayouts"] is JsonArray layouts
             ? layouts.OfType<JsonObject>().FirstOrDefault(l => Str(l["id"]) == layoutId) : null;
-        var autoViews = !(assigned?["autoViews"] is JsonValue flag && flag.GetValueKind() == JsonValueKind.False);
-        var views = assigned == null || autoViews ? RemoteFieldPolicy.Modes
+        var views = assigned == null || RemoteDashboard.ShowsViews(assigned) ? RemoteFieldPolicy.Modes
             : Str(assigned["mode"]) == "custom" ? FrozenSet<string>.Empty : StartOnly;
         var shown = Layouts(source["layouts"], views, ctx);
         if (!views.Contains("standard")) shown["standard"] = new JsonArray();

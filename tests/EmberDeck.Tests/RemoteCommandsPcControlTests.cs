@@ -77,7 +77,7 @@ public sealed class RemoteCommandsPcControlTests
         ]
       },
       "deviceLayouts": [ { "id": "auto-1", "name": "Handy", "form": "phone", "mode": "auto", "hidden": ["w-hidden-timer"] },
-        { "id": "clock-only", "name": "Uhr", "form": "phone", "mode": "custom", "pages": [ { "id": "c1", "name": "Uhr", "widgets": [
+        { "id": "clock-only", "name": "Uhr", "form": "phone", "mode": "custom", "autoViews": false, "pages": [ { "id": "c1", "name": "Uhr", "widgets": [
           { "id": "w-clock", "kind": "clock", "x": 0, "y": 0, "w": 3, "h": 2, "config": {} } ] } ] } ],
       "settings": { "language": "de", "dnd": false }
     }
@@ -180,7 +180,8 @@ public sealed class RemoteCommandsPcControlTests
         Assert.Null((await table.RunAsync(phone, "display.list", A("{}")))!["oledTarget"]);
         var other = new Caller(RemoteTier.View, device: "d2");
         Assert.NotEqual(Str(monitors[0]["id"]), Str((await table.RunAsync(other, "display.list", A("{}")))!["monitors"]![0]!["id"]));
-        // Only for a dashboard with PC controls or OLED protection, whatever the device may do.
+        // Only for a dashboard with PC controls or OLED protection, whatever the device may do (this one has no automatic
+        // views either; their OLED card: RemoteDeviceViewsTests).
         foreach (var tier in new[] { RemoteTier.View, RemoteTier.Launch })
             Assert.Equal(NotGranted, (await Refused(table, new Caller(tier, RemoteScopes.All, layoutId: "clock-only"), "display.list")).Message);
         Assert.Empty(host.Calls);

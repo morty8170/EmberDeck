@@ -679,6 +679,7 @@ export const en: Record<string, string> = {
   "Home Assistant hat keine Termine geliefert. Neuer Versuch in 5 Minuten.": "Home Assistant did not deliver any events. Trying again in 5 minutes.",
   "Home Assistant im Browser öffnen, unten links auf deinen Namen tippen (Profil) und oben den Reiter „Sicherheit“ wählen.": "Open Home Assistant in the browser, tap your name at the bottom left (profile) and choose the “Security” tab at the top.",
   "Home Assistant ist nicht verbunden. Zuerst unter Einstellungen → Home Assistant verbinden.": "Home Assistant is not connected. Connect it first under Settings → Home Assistant.",
+  "Home Assistant nicht eingerichtet": "Home Assistant not set up",
   "Home Assistant nicht verbunden": "Home Assistant not connected",
   "Home Assistant schalten": "Switch Home Assistant",
   "Home Assistant verbinden": "Connect Home Assistant",

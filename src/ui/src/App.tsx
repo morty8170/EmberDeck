@@ -173,11 +173,12 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
   // On the studio's stage: the Start view on the page it asks for, whatever the automatic views would do now.
   const onStage = device && stage !== null;
   // The view shown and the automatic change between views, also by time window (shell/useAutoMode.ts). A device layout
-  // can turn the automatic views off for its device.
+  // can turn the automatic views off for its device: only Start is left then, also on a device that stands on another one
+  // (the PC no longer answers their cards, RemoteDashboard.Views.cs).
   const autoViews = deviceLayout?.autoViews !== false;
   const viewSettings = useMemo(() => autoViews ? profile.settings : { ...profile.settings, autoMode: false }, [profile.settings, autoViews]);
   const { mode: ownMode, selectMode: showMode } = useAutoMode(viewSettings, editing || onStage);
-  const mode: Mode = onStage ? "standard" : ownMode;
+  const mode: Mode = onStage || !autoViews ? "standard" : ownMode;
   // After a language change the interface is mounted again; the settings section it was made in stays open.
   const [reopen] = useState(takeReopen);
   // The open dialog, with the group of the shortcuts card whose "Alle" opened it. Every other way to a dialog – menu bar,

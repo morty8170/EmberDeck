@@ -65,7 +65,7 @@ public sealed partial class RemoteCommandTable
     /// widget only leaves that out. A device without PC controls or an OLED widget on its dashboard gets nothing.</summary>
     private JsonObject DisplayList(Call c)
     {
-        if (!RemoteDashboard.Widgets(_savedProfile(), c.LayoutId).Any(w => Text(w["kind"]) is "controls" or "oled")) throw RemoteRefused.NotGranted();
+        if (!ControlWidgets(c).Any(w => Text(w["kind"]) is "controls" or "oled")) throw RemoteRefused.NotGranted();
         var oled = Arg.OptStr(c.Args, "widget") is { } id ? DashboardWidget(c, id, "oled", "oled") : null;
         return Displays(_hooks.Snapshot(), oled != null ? Text(Config(oled)["monitorId"]) : null, oled != null, real => c.Caller.Handles.Handle(MonitorHandle, real));
     }
@@ -260,9 +260,16 @@ public sealed partial class RemoteCommandTable
     private JsonObject Offering(Call c, string? kind, string? tile) =>
         Arg.OptStr(c.Args, "widget") is { } id && DashboardWidget(c, id, kind, tile) is { } widget ? widget : throw RemoteRefused.NotGranted();
 
+    /// <summary>The widgets of the device's dashboard that this part looks at. The fixed pages' cards (their OLED protection)
+    /// only for a device that holds "PC-Steuerung" with at least "Bedienen": nearly every device can open these pages, and
+    /// "display.list" is a read without a right of its own, which must not tell of the PC's monitors because of them.</summary>
+    private IReadOnlyList<JsonObject> ControlWidgets(Call c) =>
+        Permits(c.Caller, RemoteTier.Control, RemoteScopes.None, Grant.PcControl)
+            ? RemoteDashboard.Widgets(_savedProfile(), c.LayoutId) : RemoteDashboard.PageWidgets(_savedProfile(), c.LayoutId);
+
     private JsonObject? DashboardWidget(Call c, string id, string? kind, string? tile)
     {
-        var widget = RemoteDashboard.Widgets(_savedProfile(), c.LayoutId).FirstOrDefault(w => Text(w["id"]) == id);
+        var widget = ControlWidgets(c).FirstOrDefault(w => Text(w["id"]) == id);
         if (widget == null) return null;
         var found = Text(widget["kind"]);
         if (kind != null && found == kind) return kind != "timer" || TimerService.IsKitchen(widget) ? widget : null;

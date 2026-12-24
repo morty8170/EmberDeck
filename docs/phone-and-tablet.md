@@ -766,7 +766,7 @@ and **Calendar** (**Datenbereiche**). Without them the line stays empty on the d
 area is off. A line also stays empty while the PC has nothing to show (no weather location, no appointment in the next
 seven days): nothing is guessed. The device asks the PC for the weather every 15 minutes and for the appointments every
 5 minutes, and only while the screensaver shows. The PC answers the appointments without a calendar widget on the
-device's dashboard only for a layout whose clock screensaver shows **Next event**.
+device's dashboard only for the **Standby** view and for a layout whose clock screensaver shows **Next event**.
 
 ## The EmberDeck app (Android)
 

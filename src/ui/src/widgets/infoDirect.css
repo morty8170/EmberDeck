@@ -11,7 +11,8 @@
 .grid-stack-item-content[data-control-style="direct"][data-control-kind="clock"] .widget-body,
 .grid-stack-item-content[data-control-style="direct"] .remote-agent,
 .grid-stack-item-content[data-control-style="direct"] .device-approvals,
-.grid-stack-item-content[data-control-style="direct"] .device-approvals-head { position: relative; }
+.grid-stack-item-content[data-control-style="direct"] .device-approvals-head,
+.device-view-card .device-approvals-head { position: relative; }
 /* The picture frame: the picture's button (tap = large, swipe = next/previous) lies under the frame's arrows
    (remote/photoCard.css). */
 .info-open.photo-open { z-index: 1; }

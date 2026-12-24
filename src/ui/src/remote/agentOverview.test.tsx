@@ -286,6 +286,21 @@ describe("its levels", () => {
     expect(await inBox(320, 150, () => true)).toEqual(["full beside", "1"]);
   });
 
+  it("keeps its frame on the fixed page Development, whose cards have a narrower margin of their own", () => {
+    // (Its content reaches into the frame: with that page's margin an open request ran out of the card's top.)
+    const weight = (selector: string) => (selector.match(/\.[\w-]+|\[[^\]]+\]|:(?!not|is|has)[\w-]+/g) ?? []).length;
+    const padded = (r: { declarations: { prop: string }[] }) => r.declarations.some((d) => d.prop.startsWith("padding"));
+    const frames = rules.filter((r) => /\.widget-body:has\( ?> \.device-agent\)$/.test(r.selector) && !r.selector.includes(".grid-stack") && padded(r));
+    const frame = Math.max(...frames.map((r) => weight(r.selector)));
+    const page = ["../design/mobile.css", "remote.css", "../styles/views.css"].flatMap((file) => cssRules(readFileSync(join(__dirname, file), "utf8")))
+      .filter((r) => r.selector.endsWith(".mode-card-body") && !r.selector.includes("data-widget-kind") && padded(r));
+    expect(page.filter((r) => r.selector.includes(".device-view ")).length).toBeGreaterThan(1);
+    for (const { selector } of page) expect(frame, selector).toBeGreaterThan(weight(selector));
+    // With a request open, the button for the agent's details stands on the agent's line there, too.
+    const placed = cssRules(readFileSync(join(__dirname, "../widgets/infoDirect.css"), "utf8")).filter((r) => r.declarations.some((d) => d.prop === "position" && d.value === "relative"));
+    expect(placed.flatMap((r) => selectorList(r.selector))).toContain(".device-view-card .device-approvals-head");
+  });
+
   it("names its sizes like nothing the whole page defines (a colour in their place would be no size at all)", () => {
     const names = (file: string) => [...readFileSync(join(__dirname, file), "utf8").matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]);
     const page = new Set(names("../styles/base.css"));

@@ -815,15 +815,17 @@ public sealed partial class RemoteCommandTable
 /// What a device's dashboard holds, worked out on the PC from the saved profile – never from what the device says: the
 /// widgets of the device layout assigned to it (profile.deviceLayouts, id = <see cref="RemoteDevice.LayoutId"/>;
 /// "custom": its own pages; otherwise the Start dashboard without its hidden widgets) or, with no layout assigned (or
-/// one that is gone), the Start dashboard. Commands that act on something of the dashboard take it from here. Pure.
+/// one that is gone), the Start dashboard; and the cards of the fixed pages while the device can open them
+/// (RemoteDashboard.Views.cs, <see cref="Widgets"/>). Commands that act on something of the dashboard take it from here.
+/// Pure.
 /// </summary>
 public static partial class RemoteDashboard
 {
-    /// <summary>The widgets of the device's dashboard, in page order (the saved profile's own objects: read only).</summary>
-    public static IReadOnlyList<JsonObject> Widgets(JsonNode? profile, string? layoutId)
+    /// <summary>The widgets of the device's own pages only, in page order (the saved profile's own objects: read only).</summary>
+    public static IReadOnlyList<JsonObject> PageWidgets(JsonNode? profile, string? layoutId)
     {
         if (profile is not JsonObject saved) return [];
-        var layout = layoutId == null ? null : (saved["deviceLayouts"] as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(l => Text(l["id"]) == layoutId);
+        var layout = LayoutOf(saved, layoutId);
         var custom = layout != null && Text(layout["mode"]) == "custom";
         var pages = custom ? layout!["pages"] : (saved["layouts"] as JsonObject)?["standard"];
         var hidden = layout != null && !custom

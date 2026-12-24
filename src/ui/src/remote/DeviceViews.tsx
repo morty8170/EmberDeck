@@ -2,8 +2,9 @@
 // are built for the panel: they start games, open the PC's panels and dialogs, join Discord channels and read agent
 // sessions. A device gets the same topics as cards of pseudo widgets instead, each through the widget gate like a widget
 // on Start (remote/RemoteWidgets.tsx): its data area decides, PC-only cards (OLED protection) are calm placeholders, the
-// agents show status and counts, Discord who is in the call. Nothing here reaches a PC-only action; a data command the
-// host refuses (a view's widget is not on the device's dashboard) turns the card into the calm surface.
+// agents show status and counts, Discord who is in the call. Nothing here reaches a PC-only action. The PC knows these
+// cards by id, kind and settings (RemoteDashboard.Views.cs; deviceViewsOnPc.test.tsx compares): a card that names itself
+// in a command and does not stand there is refused, whatever the device may do.
 import { GlassSurface } from "../GlassSurface";
 import { WidgetBoundary } from "../ErrorBoundary";
 import { t } from "../i18n";

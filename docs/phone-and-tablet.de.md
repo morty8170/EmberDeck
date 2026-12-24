@@ -746,8 +746,8 @@ Eine Zeile zeigt nur, was das Gerät sehen darf: das Wetter braucht den Datenber
 Einstellungen sagen, welcher Datenbereich aus ist. Eine Zeile bleibt auch leer, solange der PC nichts zu zeigen hat
 (kein Wetterstandort, kein Termin in den nächsten sieben Tagen): Es wird nichts geraten. Das Gerät fragt den PC alle 15
 Minuten nach dem Wetter und alle 5 Minuten nach den Terminen, und nur, solange der Bildschirmschoner zu sehen ist. Die
-Termine beantwortet der PC ohne Kalender-Widget auf dem Dashboard des Geräts nur für ein Layout, dessen
-Uhr-Bildschirmschoner **Nächster Termin** zeigt.
+Termine beantwortet der PC ohne Kalender-Widget auf dem Dashboard des Geräts nur für die Ansicht **Standby** und für ein
+Layout, dessen Uhr-Bildschirmschoner **Nächster Termin** zeigt.
 
 ## Die EmberDeck-App (Android)
 

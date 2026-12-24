@@ -329,7 +329,8 @@ export function DeckProvider({ children }: { children: ReactNode }) {
       }
     };
     if (device) {
-      cleanup.push(subscribe("profile", (profile) => { applyDeviceProfile(profile); }), onReconnectInit(applyDeviceInit),
+      // Another profile may bring other pages or another layout, which decide what the PC answers a card: refused ones ask again.
+      cleanup.push(subscribe("profile", (profile) => { if (applyDeviceProfile(profile)) clearRefused(); }), onReconnectInit(applyDeviceInit),
         subscribe("restart", () => { clearRefused(); setToasts([]); setTurn((n) => n + 1); }));
       void loadDevice();
     }

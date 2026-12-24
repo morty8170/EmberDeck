@@ -5,9 +5,12 @@
    a floor of its own (letters 12 px in the person's text size), and --size is the largest with which the content fits. The
    margin gives way with it, down to the same px on every card: else a wider card, whose margin is wider, would have less
    height inside than a narrower one. So the content's own box reaches into the frame's margin (--reach, --aside) whatever
-   the size, and its padding (--rim, --flank) shrinks: a box that changed with the size would change what is measured. */
+   the size, and its padding (--rim, --flank) shrinks: a box that changed with the size would change what is measured. (The
+   same frame on the fixed page "Development": the second selector outweighs the margin mobile.css gives that page's cards,
+   which is narrower than what the content reaches into.) */
 .app[data-role="device"] .widget:has(> .widget-body > .device-agent) > :is(.widget-title-bar, .device-view-heading) { display: none; }
 .app[data-role="device"] .widget .widget-body:has(> .device-agent),
+:root[data-device] .app[data-role="device"] .device-view .device-view-card > .widget-body:has(> .device-agent),
 .app[data-role="device"] .grid-stack .grid-stack-item[data-widget-kind] .widget > .widget-body:has(> .device-agent) {
   --edge: clamp(5px, 4.5cqmin, 16px); padding: var(--edge) max(9px, var(--edge));
 }

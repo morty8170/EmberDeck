@@ -442,6 +442,8 @@ export function CalendarWidget() {
   const direct = useControlStyle("calendar", root, calendarNormalSize) === "direct";
   // On the PC the list ends below a whole appointment, never below the heading of a day alone.
   const rows = useFitEntries(undefined, ".calendar-item");
+  // A device can set nothing up: it says that this is still to do on the PC, not that a connection is missing.
+  if (!agenda && snapshot.haStatus === "Nicht eingerichtet") return <Nothing icon={CalendarDays} title={t("Home Assistant nicht eingerichtet")} detail={t("Am PC einrichten.")} />;
   if (!connected) return <Nothing icon={CalendarDays} title={t("Home Assistant nicht verbunden")} detail={t("Termine kommen aus den Kalendern in Home Assistant.")}
     action={hostRole() === "panel" ? () => openGuidePage("ha") : undefined} />;
   if (!calendars) return <Nothing icon={CalendarDays} title={t("Kein Kalender in Home Assistant")} detail={t("Einen Kalender (z. B. Google, CalDAV) in Home Assistant hinzufügen.")} />;

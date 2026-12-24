@@ -29,6 +29,7 @@ import { DeckProvider, useDeckActions, useDeckStatus, useProfile, useSnapshot, u
 import { setTransport, type HostRole } from "../transport";
 import { defaultProfile } from "../profile";
 import { cleanup, render, settle } from "../test/dom";
+import { useRefusal } from "../widgetContext";
 
 const emit = (name: string, value: unknown) => act(() => { for (const l of host.listeners.get(name) ?? []) l(value); });
 const later = (ms: number) => act(async () => { vi.advanceTimersByTime(ms); });
@@ -129,6 +130,21 @@ describe("DeckContext on a device", () => {
     // Ready, so the device shows its own pages and not "EmberDeck ist am PC noch nicht eingerichtet."
     expect(seen.ready).toBe(true);
     expect(seen.page).toBe("");
+  });
+
+  it("lets a refused card ask again once the PC sends another profile: its page or layout may have changed there", async () => {
+    host.answer = async (method) => { if (method === "init") return initResult(projected()); throw new Error("Für dieses Gerät nicht freigegeben."); };
+    let refused: unknown, run!: ReturnType<typeof useDeckActions>["run"];
+    function CalendarCard() { refused = useRefusal("view-calendar"); ({ run } = useDeckActions()); return null; }
+    await render(<DeckProvider><CalendarCard /></DeckProvider>);
+    await settle();
+    await act(async () => { await run("ha.events", { widget: "view-calendar" } as never); });
+    expect(refused).toBe("not-shared");
+    // One it cannot draw changes nothing.
+    await emit("profile", { layouts: "broken" });
+    expect(refused).toBe("not-shared");
+    await emit("profile", { profile: projected("Mit automatischen Ansichten"), layout: null });
+    expect(refused).toBeNull();
   });
 
   it("shows the PC's look as it comes: the end of the Christmas theme is the PC's, and the device follows with the next profile", async () => {

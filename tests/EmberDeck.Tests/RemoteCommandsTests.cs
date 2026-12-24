@@ -1143,7 +1143,8 @@ public sealed class RemoteCommandsTests
     public void The_dashboard_comes_from_the_saved_profile(string? layoutId, string widgets)
     {
         var profile = JsonNode.Parse(ProfileJson);
-        Assert.Equal(widgets, string.Join(",", RemoteDashboard.Widgets(profile, layoutId).Select(w => w["id"]!.GetValue<string>())));
+        // The pages' own widgets; the cards of the fixed pages ("view-…") come after them (RemoteDeviceViewsTests).
+        Assert.Equal(widgets, string.Join(",", RemoteDashboard.Widgets(profile, layoutId).Select(w => w["id"]!.GetValue<string>()).TakeWhile(id => !id.StartsWith("view-", StringComparison.Ordinal))));
         Assert.Empty(RemoteDashboard.Widgets(null, layoutId));
         Assert.Empty(RemoteDashboard.Widgets(JsonNode.Parse("[]"), layoutId));
     }
