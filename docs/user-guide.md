@@ -779,7 +779,8 @@ screen** or **Both**.
   someone is using the PC.
 - **On a phone or tablet**: a ready version that does not come by itself (**Manual**, or an installation for all users)
   shows there as well, with **Install now** (**Jetzt installieren**) and **Later** (**Später**), when the device has the
-  right **PC actions** (**PC-Aktionen**).
+  right **PC actions** (**PC-Aktionen**); see
+  [Installing an EmberDeck update from the device](phone-and-tablet.md#installing-an-emberdeck-update-from-the-device).
 - If an update does not arrive (the installer fails, or EmberDeck comes back with the old version), EmberDeck says so
   and does not install that version by itself again. **Update now** tries once more as a repair, using the installer it
   already checked; a newer version installs automatically as usual.

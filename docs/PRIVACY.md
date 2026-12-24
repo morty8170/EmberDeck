@@ -179,28 +179,27 @@ for connections from your own home network. It is described in [Phone and tablet
   name of your network connection (Wi-Fi name) and the names of battery devices (often Bluetooth names) are never sent;
   the batteries card on a device names them by their kind (mouse, keyboard, headset, controller …).
 - **What a device may do:** by default everything, unless you choose less in the installer, the setup or the pairing
-  dialog; set and changed only on the PC (**Phone & tablet → device → Settings →
-  Rights**, and **Settings → Phone & tablet → Default rights for new devices**). The rights: **Control** (**Bedienen**:
-  music including Spotify, volume and mute, the audio device, the sleep timer, starting and cancelling the PC's speed
-  test, adding and ticking off tasks and adding notes where the data area notes is on, and lights, switches, input
-  switches, fans, covers and media players in Home Assistant), **Home Assistant scripts and scenes**, **Start programs
-  and shortcuts** (every kind of saved shortcut tile, built widgets, games, music apps, Steam), **PC actions** (lock,
-  displays off, sleep, hibernate, sign out, restart, shut down), **PC controls**
-  (monitor brightness, do not disturb, power plan, OLED protection, kitchen timer, bringing windows to the front),
-  **Control Discord** (microphone, sound, muting a person in the call for the PC only, looking through your servers and
-  their voice channels, joining or leaving one, saving and removing favourite voice channels) and **AI approvals**
-  (allowing or declining requests of Claude Code and Codex). Without **Control** a device only looks (**View only**,
-  **Nur ansehen**). The PC shows no Windows notification for what a device does, not even when it switches the
-  microphone on. Starts, PC actions, PC controls (the brightness slider and the timer's **One more minute** button
-  bundled within 30 seconds), Discord actions, answers to AI requests, new tasks, ticks and notes, switching a
-  microphone on, and built-widget blocks that switch an audio profile, the microphone, the sleep timer or smart home
-  leave a line in the local `emberdeck.log` instead, with a shortened random device id and never a name or a text;
-  music, volume, muting, the audio device, looking through Discord's servers and channels, and the sleep timer and smart
-  home from their own widgets leave none. If a device should not do something, take that right away from it or remove it
-  on the PC. Over Wi-Fi these commands travel unencrypted like everything else there. The first start of the version
-  that brought these rights gave every paired device all of them once and said so. Never from a device: settings,
-  anything else in the profile, credentials, updates, files, pairing and rights; no thermostats, locks, alarms or
-  cameras.
+  dialog; set and changed only on the PC (**Phone & tablet → device → Settings → Rights**, and **Settings → Phone &
+  tablet → Default rights for new devices**). The rights: **Control** (**Bedienen**: music including Spotify, volume and
+  mute, the audio device, the sleep timer, starting and cancelling the PC's speed test, adding and ticking off tasks and
+  adding notes where the data area notes is on, and lights, switches, input switches, fans, covers and media players in
+  Home Assistant), **Home Assistant scripts and scenes**, **Start programs and shortcuts** (every kind of saved shortcut
+  tile, built widgets, games, music apps, Steam), **PC actions** (lock, displays off, sleep, hibernate, sign out,
+  restart, shut down), **PC controls** (monitor brightness, do not disturb, power plan, OLED protection, kitchen timer,
+  bringing windows to the front), **Control Discord** (microphone, sound, muting a person in the call for the PC only,
+  looking through your servers and their voice channels, joining or leaving one, saving and removing favourite voice
+  channels) and **AI approvals** (allowing or declining requests of Claude Code and Codex). Without **Control** a device
+  only looks (**View only**, **Nur ansehen**). The PC shows no Windows notification for what a device does, not even
+  when it switches the microphone on. Starts, PC actions, PC controls (the brightness slider and the timer's **One more
+  minute** button bundled within 30 seconds), Discord actions, answers to AI requests, new tasks, ticks and notes,
+  switching a microphone on, and built-widget blocks that switch an audio profile, the microphone, the sleep timer or
+  smart home leave a line in the local `emberdeck.log` instead, with a shortened random device id and never a name or a
+  text; music, volume, muting, the audio device, looking through Discord's servers and channels, and the sleep timer and
+  smart home from their own widgets leave none. If a device should not do something, take that right away from it or
+  remove it on the PC. Over Wi-Fi these commands travel unencrypted like everything else there. The first start of the
+  version that brought these rights gave every paired device all of them once and said so. Never from a device:
+  settings, anything else in the profile, credentials, updates (apart from installing one the PC has ready), files,
+  pairing and rights; no thermostats, locks, alarms or cameras.
 - **The device's own rights:** when it connects, a device is told its own name as stored on the PC and what it may
   do (its rights and data areas), so it can show them in its sheet and say where on the PC something refused is
   allowed. Nothing about other devices. Over Wi-Fi the name can be read like everything
