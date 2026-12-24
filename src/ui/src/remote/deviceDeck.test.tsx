@@ -22,6 +22,7 @@ vi.mock("../bridge", () => ({
     return () => { set.delete(listener); };
   },
   onReconnectInit: (listener: (init: unknown) => void) => { host.reinit.add(listener); return () => { host.reinit.delete(listener); }; },
+  linkOpen: () => true,
   setListenerErrorHandler: () => undefined,
 }));
 

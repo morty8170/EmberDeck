@@ -92,6 +92,9 @@ export function PhotoFrame({ widget }: { widget: Widget }) {
     const timer = window.setInterval(load, 600_000);
     return () => { live = false; window.clearInterval(timer); };
   }, [source?.id, run, reload]); // eslint-disable-line react-hooks/exhaustive-deps
+  // On a device the addresses of the pictures end with its session with the PC: new ones are worth a new try at once.
+  const address = listing?.items[0]?.url;
+  useEffect(() => setFailures(0), [address]);
   const pictures = useMemo(() => listing ? orderPictures(listing.items, c.photoOrder ?? "shuffle", seed.current) : [], [listing, c.photoOrder]);
   const current = pictures.length ? pictures[index % pictures.length] : null;
   const stopped = pictures.length > 0 && failures >= photoFailureLimit(pictures.length);

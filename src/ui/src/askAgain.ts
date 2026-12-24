@@ -12,9 +12,11 @@ const PAUSES_MS = [1000, 3000, 6000, 15_000, 30_000, 60_000, 120_000, 300_000];
 /** The pause after so many questions in a row that brought nothing; the longest one stays. */
 export const pauseAfter = (misses: number) => PAUSES_MS[Math.min(misses, PAUSES_MS.length - 1)];
 
-/** Appointments, headlines with their pictures, prices, repositories with their lists. (The weather asks again by itself,
- * also after an error of the PC: useWeather.ts. What comes every few seconds needs no second try.) */
-const patient: ReadonlySet<Command> = new Set<Command>(["ha.events", "feeds.read", "feeds.images", "markets.quotes", "github.repos", "github.details"]);
+/** What is read every minute at most, or once. (The weather asks again by itself, also after an error of the PC:
+ * useWeather.ts.) Never the covers of the games: a large library asks for so many at once that the PC ends the session
+ * (RemoteServer.cs DropsToClose), and all of them would ask again in the next one. */
+const patient: ReadonlySet<Command> = new Set<Command>(["ha.events", "feeds.read", "feeds.images", "markets.quotes", "github.repos", "github.details",
+  "photos.list", "games.library", "media.apps", "steam.friends", "speedtest.history"]);
 
 /** The same question goes out only once in the same moment: when the link is back, a card asks as often as its time came
  * meanwhile, and the headlines then as often for their pictures. One that is on its way for longer does not count: a card

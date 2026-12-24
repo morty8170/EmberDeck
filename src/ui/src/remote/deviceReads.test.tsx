@@ -1,11 +1,14 @@
-// Component tests (happy-dom, no PC): what a phone or tablet reads only every few minutes – the appointments of the calendar
-// and of the screen saver, the headlines and their pictures, the prices, the GitHub repositories and their lists –, over a
-// link that goes away and comes back. Until 0.35.1 a question that got lost with the link was asked again only at the card's
-// usual time, 5 to 30 minutes later: "Termine nicht abrufbar", "Kurse nicht abrufbar", a list of issues that never came.
-import type { ReactNode } from "react";
+// Component tests (happy-dom, no PC): what a phone or tablet reads only every few minutes or once – the appointments of the
+// calendar and of the screen saver, the headlines and their pictures, the prices, the GitHub repositories and their lists,
+// the pictures of the picture frame, the games, the music apps, the Steam friends, the last speed tests –, over a link that
+// goes away and comes back. Until 0.35.1 a question that got lost with the link was asked again only at the card's usual
+// time, 1 to 30 minutes later: "Termine nicht abrufbar", "Bilder nicht gefunden", "Keine Spiele gefunden", a list of issues
+// that never came.
+import { act, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { asked, card, connect, disconnect, later, link, pc, said, show, type Said } from "../test/devicePc";
-import { click, getByRole } from "../test/dom";
+import { click, getByRole, queryByRole } from "../test/dom";
+import { SpeedTest } from "../widgets/hardware/SpeedTest";
 import { SaverPanel } from "./SaverPanel";
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE;
@@ -20,6 +23,11 @@ const answers: Record<string, unknown> = {
   "markets.quotes": { at: noon, errors: [], quotes: [{ kind: "crypto", symbol: "ember-coin", name: "Ember Coin", ticker: "EMB", price: 42.5, currency: "EUR", changePercent: 1.2, updated: noon, source: "Demo-Kurse" }] },
   "github.repos": { at: noon, rate: { authenticated: false, limit: 60, remaining: 52, reset: 0 }, repos: [{ repo: "demo-org/ember-tools", ok: true, name: "ember-tools", stars: 4321 }] },
   "github.details": { items: [{ number: 7, title: "Knopf zu klein", state: "open", comments: 0 }] },
+  "photos.list": { found: true, missing: 0, items: [{ url: "https://example.com/hafen.jpg", name: "Hafen", date: 0 }] },
+  "games.library": [{ id: "steam:1", title: "Demo Racer", source: "Steam", lastPlayed: null }],
+  "media.apps": [{ id: "demo-player", name: "Demo-Player", icon: null, running: false }],
+  "steam.friends": { ready: true, at: noon, friends: [{ id: "1", name: "Freund Eins", state: "online", game: null, avatar: null }] },
+  "speedtest.history": { results: [{ at: noon - HOUR, download: 412.5, upload: 38.2, ping: 11, jitter: 1.4, connection: "lan", provider: "Cloudflare" }] },
 };
 const working = (method: string): Said | undefined => (method in answers ? { result: answers[method] } : undefined);
 /** The PC answers everything but `method`, to which it says `word`. */
@@ -27,6 +35,7 @@ const but = (method: string, word: Said) => (asks: string) => (asks === method ?
 
 const news = card("news", { newsFeeds: [{ id: "f1", url: "https://example.com/feed" }], newsLayout: "cards" }), github = card("github", { githubRepos: ["demo-org/ember-tools"] });
 const picture = () => document.querySelectorAll('img[src^="data:image/gif"]').length > 0;
+const frame = card("photos", { photoSource: { id: "p1", kind: "folder", name: "Urlaub" } }), harbour = () => document.querySelectorAll('img[src="https://example.com/hafen.jpg"]').length > 0;
 const shows = (words: string) => () => said().includes(words);
 interface Place { command: string; card: ReactNode; there: () => boolean; every: number; open?: () => Promise<void> }
 /** Every place that reads so seldom, what it asks, when its answer shows, and how often it asks (0: only once; the pictures
@@ -40,9 +49,14 @@ const places: [string, Place][] = [
   ["the GitHub repositories", { command: "github.repos", card: github, there: shows("4.321"), every: 15 * MINUTE }],
   ["a list of a GitHub repository", { command: "github.details", card: github, there: shows("Knopf zu klein"), every: 0,
     open: async () => { await click(getByRole("button", /ember-tools/)); await click(getByRole("tab", "Issues")); } }],
+  ["the picture frame", { command: "photos.list", card: frame, there: harbour, every: 10 * MINUTE }],
+  ["the games", { command: "games.library", card: card("game"), there: shows("Demo Racer"), every: 2 * MINUTE }],
+  ["the music apps on the media card", { command: "media.apps", card: card("media"), there: () => !!queryByRole("button", "Demo-Player öffnen"), every: 0 }],
+  ["the Steam friends", { command: "steam.friends", card: card("friends"), there: shows("Freund Eins"), every: MINUTE }],
+  ["the last speed tests", { command: "speedtest.history", card: <SpeedTest />, there: shows("Letzte Messungen"), every: 0 }],
 ];
 /** Any words about a failure, on the card or as a message of the page. */
-const failure = /nicht abrufbar|nicht erreichbar|nicht aktualisiert|fehlgeschlagen|Neuer Versuch|getrennt/;
+const failure = /nicht abrufbar|nicht erreichbar|nicht gefunden|Keine Spiele|nicht aktualisiert|fehlgeschlagen|Neuer Versuch|getrennt/;
 const LOST = "Verbindung zum PC getrennt.";
 
 beforeEach(() => {
@@ -73,9 +87,10 @@ describe.each(places)("what a device reads now and then: %s", (_, { command, car
     pc.says = but(command, { error: LOST });
     await see();
     expect(said()).not.toMatch(failure);
-    // Less and less often, should that go on: after 1, 4, 10, 25, 55, 115, 235 seconds.
-    await later(4 * MINUTE);
-    expect(asked(command)).toBe(8);
+    // Less and less often, should that go on (counted until the card's usual time comes as well).
+    const watched = Math.min(every || HOUR, 4 * MINUTE) - 1;
+    await later(watched);
+    expect(asked(command)).toBe([0, 1, 4, 10, 25, 55, 115, 235].filter((seconds) => seconds * 1000 <= watched).length);
     expect(said()).not.toMatch(failure);
     pc.says = working;
     await later(5 * MINUTE);
@@ -135,6 +150,64 @@ it("asks anew for a card that was changed while the first answer is still on its
   await later(500);
   await show(prices("ember-coin", "demo-coin"));
   expect(asked("markets.quotes")).toBe(2);
+});
+
+describe("the picture frame of a device, whose pictures have addresses for one session with the PC only", () => {
+  const folder = (session: number) => but("photos.list", { result: { found: true, missing: 0, items: ["a", "b", "c", "d", "e", "f"].map((name, i) => ({ url: `/m/session-${session}/photos/${name}.jpg`, name, date: i })) } });
+  const picture = () => document.querySelector<HTMLImageElement>(".photo-layer.entering"), from = (session: number) => picture()?.getAttribute("src")?.startsWith(`/m/session-${session}/`) ?? false;
+  /** No picture of the first session can be loaded (any more): the frame tries the next ones until it stops. */
+  const fail = async () => {
+    for (let i = 0; i < 12 && from(1); i++) {
+      await act(async () => { picture()!.dispatchEvent(new Event("error")); });
+      await later(100);
+    }
+  };
+  beforeEach(async () => { pc.says = folder(1); await show(frame); expect(from(1)).toBe(true); });
+
+  it("shows them at once when the link is back, also when it had stopped meanwhile because none could be loaded", async () => {
+    await link("closed");
+    await later(2 * MINUTE);
+    await fail();
+    expect(from(1)).toBe(false);
+    pc.says = folder(2);
+    await link("open");
+    expect(from(2)).toBe(true);
+    expect(said()).not.toMatch(/nicht lesbar|nicht gefunden/);
+  });
+
+  it("goes on with the new addresses when the old ones no longer work after a short interruption", async () => {
+    await link("closed");
+    pc.says = folder(2);
+    await link("open");
+    // The picture on the card stays; the next ones come due half a minute later.
+    await later(MINUTE);
+    expect(from(1)).toBe(true);
+    await fail();
+    expect(from(2)).toBe(true);
+    expect(said()).not.toMatch(/nicht lesbar|nicht gefunden/);
+  });
+
+  it("waits five minutes as before when the PC names the same pictures again and none can be read", async () => {
+    await later(MINUTE);
+    const first = asked("photos.list");
+    await fail();
+    // Asked for the list once more, not again and again.
+    expect(asked("photos.list")).toBe(first + 1);
+    expect(said()).toContain("Bilder nicht lesbar");
+    const before = asked("photos.list");
+    await later(5 * MINUTE - 1000);
+    expect(asked("photos.list")).toBe(before);
+    expect(picture()).toBeNull();
+    await later(1000);
+    expect(asked("photos.list")).toBe(before + 1);
+    expect(from(1)).toBe(true);
+  });
+
+  it("says as before when the PC does not find the folder", async () => {
+    pc.says = but("photos.list", { result: { found: false, exists: false, missing: 0, items: [] } });
+    await later(10 * MINUTE);
+    expect(said()).toContain("Bilder nicht gefunden");
+  });
 });
 
 it("says as before what the PC could not fetch, and for how long", async () => {

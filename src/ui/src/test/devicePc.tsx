@@ -90,8 +90,9 @@ export const change = async (edit: (settings: Profile["settings"]) => void) => {
   await settle();
 };
 
+/** A phone that may do everything, with these data areas. */
 function phone(scopes: readonly Scope[]): RemoteLink {
-  const state = { role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null, scopes, secure: false, tier: "control",
+  const state = { role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null, scopes, secure: false, tier: "launch",
     lastConnected: null, everOpen: true, attemptsFailed: 0, identify: null } as unknown as LinkState;
   return { transport: null as unknown as RemoteLink["transport"], get: () => state, subscribe: () => () => undefined, pair: () => undefined, forget: () => undefined };
 }
