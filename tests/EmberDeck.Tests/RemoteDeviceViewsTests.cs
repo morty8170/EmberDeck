@@ -39,7 +39,7 @@ public sealed class RemoteDeviceViewsTests
     /// <summary>Every card of the fixed pages, each once (its id, kind and settings: deviceViewsOnPc.test.tsx compares them
     /// with the interface).</summary>
     private static readonly string[] Cards = ["view-audio", "view-calendar", "view-claude", "view-clock", "view-codex", "view-discord", "view-game", "view-media",
-        "view-mic", "view-mixer", "view-network", "view-oled", "view-sensors", "view-volume", "view-weather"];
+        "view-mic", "view-mixer", "view-network", "view-oled", "view-sensors", "view-weather"];
 
     /// <summary>The device can open the fixed pages: no layout, one that is gone, and automatic views on (the default).</summary>
     public static TheoryData<string?> WithViews => new() { null, "gone", "auto", "auto-on", "custom" };
@@ -184,7 +184,7 @@ public sealed class RemoteDeviceViewsTests
             ("view-media", "spotify.read", """{"part":"search","query":"song"}"""), ("view-media", "spotify.act", """{"action":"play","uri":"spotify:playlist:abc"}"""),
             ("view-media", "media.launch", """{"id":"spotify"}"""), ("view-media", "media.resume", "{}"),
             ("view-mixer", "audio.set", $$"""{"deviceId":"{{speaker}}","volume":0.5}"""), ("view-mixer", "audio.default", $$"""{"deviceId":"{{speaker}}"}"""),
-            ("view-audio", "audio.default", $$"""{"deviceId":"{{speaker}}"}"""), ("view-volume", "audio.set", $$"""{"deviceId":"{{speaker}}","volume":0.5}"""),
+            ("view-audio", "audio.default", $$"""{"deviceId":"{{speaker}}"}"""),
             ("view-codex", "demand.set", """{"topic":"agents","enabled":true}"""), ("view-codex", "agents.requests", """{"widget":"view-codex"}"""),
             ("view-claude", "agents.requests", """{"widget":"view-claude"}"""),
             ("view-discord", "demand.set", """{"topic":"discord","enabled":true}"""), ("view-discord", "discord.action", """{"action":"favorites"}"""),

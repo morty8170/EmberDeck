@@ -87,10 +87,9 @@ describe("the cards of the fixed pages on the PC", () => {
     // The PC keeps a card that stands on two pages once: the same id is the same card.
     const all = Object.values(pcCards).flat();
     for (const known of all) expect(known).toEqual(all.find(({ id }) => id === known.id));
-    // And no other: only what the device draws belongs to its dashboard. (Discord's volume moves from the tile to the
-    // mixer: the PC knows both.)
+    // And no other: only what the device draws belongs to its dashboard.
     const more = views.flatMap((view) => pcCards[view].filter((known) => !deviceViewCards[view].some(({ id }) => id === known.id)).map((known) => `${view}: ${known.id}`));
-    expect(more.filter((name) => !["discord: view-volume", "discord: view-mixer"].includes(name))).toEqual([]);
+    expect(more).toEqual([]);
   });
 
   it("are all open on a device with every right", async () => {

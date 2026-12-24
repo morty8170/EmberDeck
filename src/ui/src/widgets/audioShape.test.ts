@@ -116,6 +116,15 @@ describe("the mixer's channels", () => {
     expect(mixerShape(channels.de, { ...roomOf(162, 436, 1), buttons: false })).toMatchObject({ cols: 1, rows: 8, shown: 8, axis: "x" });
   });
 
+  it("all stand beside the call in the Discord view, on a phone held either way and on a tablet", () => {
+    // The mixer's room there without its title line, measured in Chromium and WebKit (remote/DeviceViews.tsx,
+    // design/mobile.css): 360 × 584, 375 × 667 and 430 × 932 upright, 667 × 375 and 932 × 430 sideways, 820 × 1180, 1180 × 820.
+    for (const [width, height] of [[334, 243], [349, 285], [404, 417], [314, 291], [446, 346], [390, 1096], [572, 738]])
+      for (const names of Object.values(channels)) for (const count of [2, 6, 8]) for (const scale of scales) for (const buttons of [false, true])
+        expect(mixerShape(names.slice(0, count), { width, height, scale, titled: false, buttons }), `${names[0]}: ${count} at ${width} × ${height}, ${scale}`)
+          .toMatchObject({ shown: count, hidden: 0, cut: 0 });
+  });
+
   it("leave the smallest card to the output, with “+N” on it", () => {
     for (const [w, h] of [[104, 100], [93, 64], [108, 63]])
       expect(mixerShape(channels.de, { ...roomOf(w, h, 1), buttons: false })).toMatchObject({ shown: 1, hidden: 7, gap: 0 });

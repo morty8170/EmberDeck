@@ -30,7 +30,6 @@ public static partial class RemoteDashboard
       ],
       "discord": [
         { "id": "view-discord", "kind": "discord", "config": {} },
-        { "id": "view-volume", "kind": "volume", "config": {} },
         { "id": "view-mixer", "kind": "mixer", "config": {} }
       ],
       "standby": [

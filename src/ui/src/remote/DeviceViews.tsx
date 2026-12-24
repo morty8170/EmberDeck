@@ -2,9 +2,10 @@
 // are built for the panel: they start games, open the PC's panels and dialogs, join Discord channels and read agent
 // sessions. A device gets the same topics as cards of pseudo widgets instead, each through the widget gate like a widget
 // on Start (remote/RemoteWidgets.tsx): its data area decides, PC-only cards (OLED protection) are calm placeholders, the
-// agents show status and counts, Discord who is in the call. Nothing here reaches a PC-only action. The PC knows these
-// cards by id, kind and settings (RemoteDashboard.Views.cs; deviceViewsOnPc.test.tsx compares): a card that names itself
-// in a command and does not stand there is refused, whatever the device may do.
+// agents show status and counts, Discord who is in the call with the full mixer beside it (every running app, not only
+// the overall volume). Nothing here reaches a PC-only action. The PC knows these cards by id, kind and settings
+// (RemoteDashboard.Views.cs; deviceViewsOnPc.test.tsx compares): a card that names itself in a command and does not stand
+// there is refused, whatever the device may do.
 import { GlassSurface } from "../GlassSurface";
 import { WidgetBoundary } from "../ErrorBoundary";
 import { t } from "../i18n";
@@ -20,7 +21,7 @@ export const deviceViewCards: Record<Exclude<Mode, "standard">, readonly Widget[
   gaming: [card("game", "game"), card("sensors", "sensors", { display: "graph" }), card("network", "network"), card("mic", "micmute"), card("oled", "oled")],
   media: [card("media", "media"), card("mixer", "mixer"), card("audio", "audiodevices")],
   development: [card("codex", "agents", { agent: "codex" }), card("claude", "agents", { agent: "claude" })],
-  discord: [card("discord", "discord"), card("volume", "volume")],
+  discord: [card("discord", "discord"), card("mixer", "mixer")],
   standby: [card("clock", "clock", { showDate: true }), card("weather", "weather"), card("calendar", "calendar"), card("oled", "oled")],
 };
 
