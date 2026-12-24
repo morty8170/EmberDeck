@@ -111,6 +111,25 @@ describe("the PC's vpn frame", () => {
     expect(link.get()).toMatchObject({ state: "open", road: true, paired: true });
   });
 
+  it("counts attempts in quick succession once: a PC that restarts is not asleep, and has no new address", async () => {
+    saveCredentials({ device: "dev-AAAAAAAA", key: vector.deviceKey });
+    localStorage.setItem("emberdeck.remote.road", JSON.stringify({ origin: VPN, named: null }));
+    const link = createSocketLink({ ...options, now: Date.now, backoff: (n) => Math.min(5000 * 2 ** n, 30_000) });
+    await settle();
+    last().signIn();
+    FakeSocket.all.at(-1)!.serverClose(1001);
+    // EmberDeck is away: whatever is tried is refused at once.
+    const counted: number[] = [];
+    for (let second = 1; second <= 30; second++) {
+      await vi.advanceTimersByTimeAsync(1000);
+      for (const socket of [...FakeSocket.all]) socket.serverClose(1006);
+      counted[second] = link.get().attemptsFailed;
+    }
+    expect(counted[5]).toBeLessThan(2);
+    expect(counted[12]).toBeGreaterThanOrEqual(2);
+    expect(counted[20]).toBeLessThan(4);
+  });
+
   it("is never taken before the sign-in", async () => {
     saveCredentials({ device: "dev-AAAAAAAA", key: vector.deviceKey });
     const link = createSocketLink(options);

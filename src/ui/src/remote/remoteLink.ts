@@ -162,6 +162,10 @@ export interface SocketLinkOptions {
   handover?: HandoverCredentials | null;
 }
 
+/** Failed attempts closer together than this count as one: the transport hurries the next one at this address before it tries
+ * the PC's other way, and the screens around the dashboard go by attempts with a pause between them. */
+export const COUNT_AGAIN_MS = 4000;
+
 /** How long the page waits for the PC's handover nonce. */
 const handoverWaitMs = 10_000;
 
@@ -194,6 +198,7 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
   // The transport checks a link that says it is open ("connecting" from "open", socketTransport's probe): a check that
   // fails is no failed attempt of a PC that is away (it fails after every lock screen); the attempts after it count.
   let checking = false;
+  let countedAt = -Infinity;
   let readySent = false;
   // A new key the app did not take yet (it refuses a key access while the cable is not proven, appBridge.ts): kept for
   // this page load only and saved again at the next sign-in – never in the page's own storage (integration B7).
@@ -258,7 +263,8 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
     if (keyPending && state === "unpaired") return;
     const before = s.get().state;
     if (before === "open" && state === "connecting") checking = true;
-    const failed = before === "connecting" && state === "closed" && !checking;
+    const failed = before === "connecting" && state === "closed" && !checking && now() - countedAt >= COUNT_AGAIN_MS;
+    if (failed) countedAt = now(); else if (state === "open") countedAt = -Infinity;
     if (state !== "connecting") checking = false;
     const away = state === "connecting" || state === "closed";
     s.set({
