@@ -559,7 +559,8 @@ for (const target of targets) test.describe(target.name, () => {
       // for the player) on the title button that opens the sheet.
       const shown = await media.locator(".media-player .media-title strong, .media-player.media-direct .media-direct-title").first()
         .getAttribute("title", { timeout: 1_000 }).catch(() => null);
-      return typeof pc.title === "string" && shown !== null && shown === pc.title;
+      // A player that is open with nothing loaded has an empty title: the direct controls then name it "Unbekannter Titel".
+      return typeof pc.title === "string" && shown !== null && (shown === pc.title || (!pc.title && shown === "Unbekannter Titel"));
     }, { timeout: 15_000, message: "the device shows the PC's media state" }).toBe(true);
   });
 
