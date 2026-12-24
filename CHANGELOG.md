@@ -14,6 +14,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
   favourite with the star; from 13 servers on a field searches them. The fixed page **Discord Stream** has the same card.
   This needs the right **Control Discord** (**Discord bedienen**); text channels and messages stay on the PC.
   [Direct controls](docs/phone-and-tablet.md#direct-controls).
+- **Install an update from your phone or tablet.** When the PC has downloaded and checked a new version that does not come
+  by itself (update mode **Manual** (**Manuell**), or EmberDeck installed for all users), the device shows it with **Install
+  now** (**Jetzt installieren**) and **Later** (**Später**). It needs the right **PC actions** (**PC-Aktionen**). The device
+  confirms exactly the version the PC has ready; the PC checks signature and checksum again before it installs. Looking for
+  updates and the update mode stay on the PC.
 
 ### Changed
 
@@ -26,6 +31,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 - **Home and road with one page and one icon** (optional [remote access](docs/remote-access.md) through Tailscale). A page
   in the browser or a Home Screen app now changes to the road and back by itself, as the EmberDeck app for Android does,
   and keeps its address, its icon and its look. Open EmberDeck once at home after this update.
+- **Updates arrive sooner.** EmberDeck looks for a new version every 30 minutes instead of every 12 hours, and
+  **Automatic** (**Automatisch**) installs it at the earliest 30 minutes after its release instead of 3 hours. A check never
+  disturbs an update that is being downloaded or waits for you.
 
 ### Fixed
 
