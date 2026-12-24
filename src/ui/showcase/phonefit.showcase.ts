@@ -691,12 +691,12 @@ function installBench(init: BenchInit) {
 }
 
 /** What a paired phone shows that the preview does not, so the sizes are measured with it (runs in the frame): the
- * connection dot (ConnectionState.tsx) on every screen, with the "Unverschlüsselt (WLAN)" chip on a phone over Wi-Fi –
+ * connection dot (ConnectionState.tsx) on every screen, with the "Unverschlüsselt (Heimnetz)" chip on a phone over Wi-Fi –
  * in a browser or as a Home Screen app (the app on the cable has a secure link) – which brings back the strip's row
  * (remote.css). The components' own markup and classes, laid out by the page's stylesheet. True when something changed.
  * (`controls` says whether the case has every right.) */
 /** The chip's two forms on a phone over Wi-Fi (browser, Home Screen app), none on the app's own screens (the cable). */
-const chipOn = (screen: string) => /-(browser|homescreen)$/.test(screen) ? (lang === "de" ? "Unverschlüsselt (WLAN)|WLAN" : "Unencrypted (Wi-Fi)|Wi-Fi") : null;
+const chipOn = (screen: string) => /-(browser|homescreen)$/.test(screen) ? (lang === "de" ? "Unverschlüsselt (Heimnetz)|Heimnetz" : "Unencrypted (home network)|Home") : null;
 function standIns(want: { controls: boolean; chip: string | null }): boolean {
   let changed = false;
   let state = document.querySelector<HTMLElement>(".remote-link-state[data-pf]");

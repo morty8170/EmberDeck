@@ -232,6 +232,6 @@ public interface IRemoteCaller
     /// <summary>Opaque ids of this session (audio devices and sessions, Home Assistant entities, games …).</summary>
     RemoteHandles Handles { get; }
     /// <summary>True over loopback (USB mode) or, later, TLS. Since ruling R44 no command depends on it (starting tiles
-    /// works over Wi-Fi too); the page shows it ("Unverschlüsselt (WLAN)") and keeps the screen on over USB.</summary>
+    /// works over Wi-Fi too); the page shows it ("Unverschlüsselt (Heimnetz)") and keeps the screen on over USB.</summary>
     bool Secure { get; }
 }

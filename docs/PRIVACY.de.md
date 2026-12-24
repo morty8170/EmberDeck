@@ -249,10 +249,12 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   nennt es diese Adresse (und den Tailscale-Namen, falls eingetragen) nur über ihre angemeldete Verbindung. Geräte auf
   diesem Weg bekommen dieselben Daten und Rechte wie im WLAN ([Fernzugriff](remote-access.md), Englisch). `remote.json`
   speichert den Schalter und, nur wenn du ihn einträgst, den Tailscale-Namen des PCs (`….ts.net`). Die EmberDeck-App
-  speichert die Adresse für unterwegs neben ihrer WLAN-Adresse. Eine Browserseite, die du mit **Auch unterwegs nutzen**
-  übergibst, speichert für die VPN-Adresse einen eigenen Zugang desselben Geräts im Speicher dieser Seite (wie den
-  Kopplungsschlüssel zu Hause); die einmalige Übergabe steht nur kurz in der Adresse und wird sofort entfernt. „Problem
-  melden“ enthält dazu nur Zustände und Ja/Nein-Angaben, nie die Adresse oder den Namen.
+  speichert die Adresse für unterwegs neben ihrer WLAN-Adresse, eine gekoppelte Browserseite ebenso im Speicher dieser
+  Seite neben ihrem Kopplungsschlüssel, bis du den Fernzugriff ausschaltest. Solange er an ist, darf der Browser auch die
+  EmberDeck-Seite selbst behalten, damit ihr Symbol unterwegs aufgeht; in dieser Seite stehen keine Daten von dir. Wird
+  der PC aktualisiert, während das Handy unterwegs ist, öffnet sich die Seite an der VPN-Adresse mit einer einmaligen
+  Übergabe, die nur kurz in der Adresse steht und sofort entfernt wird, und speichert dort einen eigenen Zugang desselben
+  Geräts. „Problem melden“ enthält dazu nur Zustände und Ja/Nein-Angaben, nie die Adresse oder den Namen.
 - **Per USB (Android):** **USB-Verbindung erlauben** ist an, solange du es nicht ausschaltest, und wirkt nur bei
   eingeschalteter Handy- und Tablet-Anzeige (nie beim zweiten Bildschirm allein). Ohne weiteren Klick sucht EmberDeck
   dann `adb` (Googles Werkzeug) auf diesem PC, fragt es alle 3 Sekunden nach Handys am Kabel, leitet `127.0.0.1` eines

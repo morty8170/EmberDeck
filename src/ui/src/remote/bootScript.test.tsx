@@ -123,6 +123,30 @@ describe("boot.js", () => {
     expect(notice()).toBeNull();
   });
 
+  it("loads anew once when a script of a page from the browser's own store is gone, then says so", () => {
+    const reload = vi.spyOn(window.location, "reload").mockImplementation(() => undefined);
+    sessionStorage.clear();
+    localStorage.setItem("emberdeck.remote.road", "{}");
+    const missing = () => {
+      document.body.innerHTML = body;
+      runBoot();
+      const script = document.createElement("script");
+      document.body.append(script);
+      script.dispatchEvent(new Event("error"));
+      for (const [type, listener, options] of added.splice(0)) window.removeEventListener(type, listener, options);
+    };
+    missing();
+    expect(reload).toHaveBeenCalledOnce();
+    expect(notice()).toBeNull();
+    // Still gone after that: no loop, the notice with its button.
+    missing();
+    expect(reload).toHaveBeenCalledOnce();
+    expect(notice()?.textContent).toContain("Code: E-BOOT-ERROR");
+    vi.setSystemTime(Date.now() + 61_000);
+    missing();
+    expect(reload).toHaveBeenCalledTimes(2);
+  });
+
   it("says E-BROWSER-OLD on a browser without what the interface needs, in English for an English phone", () => {
     vi.spyOn(navigator, "language", "get").mockReturnValue("en-GB");
     runBoot("structuredClone");

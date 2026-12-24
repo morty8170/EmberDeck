@@ -327,8 +327,10 @@ public sealed partial class RemoteController : IDisposable
         _network.Watch(false);
         // The USB mode first: adb's rules must be gone before EmberDeck ends (the close waits only a moment for this turn).
         await StopUsb(reason).ConfigureAwait(false);
-        await StopVpn(reason, RemoteReasons.Off).ConfigureAwait(false);
+        // The Wi-Fi before the remote access: whoever is at home has had its bye when the VPN listener stops, and keeps the way
+        // on the road.
         await StopServer(reason, RemoteReasons.Off).ConfigureAwait(false);
+        await StopVpn(reason, RemoteReasons.Off).ConfigureAwait(false);
         Raise();
     });
 
@@ -336,6 +338,7 @@ public sealed partial class RemoteController : IDisposable
     /// turn.</summary>
     private async Task Reconcile()
     {
+        SayVpnWanted();
         await ReconcileLan().ConfigureAwait(false);
         await ReconcileUsb().ConfigureAwait(false);
         await ReconcileVpn().ConfigureAwait(false);

@@ -1,0 +1,123 @@
+// The way on the road for a page at home (THREAT_MODEL T38). A phone keeps the page it was paired with – its address, its key,
+// its settings, its home-screen icon – and only the link moves: when the PC does not answer at the page's own address, the
+// transport tries the PC's VPN addresses beside it (httpTransport.ts createDeviceTransport) and back again at home. Nobody is
+// asked and nothing has to be set up on the phone. What this file adds to that:
+// - The route. The PC's signed-in session names it ({"t":"vpn"}, checked with the session key); the page keeps it with its
+//   key, so a start on the road finds the PC too, and forgets it when the PC says that the remote access is off.
+// - The page itself. While the remote access runs the PC lets the browser keep the start page (RemoteStatic.StartCache), so
+//   the icon opens where its address does not answer. A page from before the remote access was switched on may not reach the
+//   VPN address (its content policy names none): it loads once anew at home. And while the PC is near the page renews what
+//   the browser keeps and fetches the parts it has not shown yet.
+// - A page that no longer fits. After an update on the PC the page loads anew from home; on the road, where it cannot, the
+//   PC's VPN address opens instead, signed in by a one-time handover (handover.ts), until the phone is home again.
+// Never in the EmberDeck app (it switches by itself, with a key of its own), over the cable or on the VPN address itself.
+import { useEffect, useEffectEvent, useRef } from "react";
+import { preloadParts } from "../lazyPart";
+import { appBridge } from "./appBridge";
+import { vpnRoute } from "./handover";
+import { cablePage } from "./pairing";
+import type { RemoteLink } from "./remoteLink";
+import { onVpnRoute } from "./route";
+import type { SocketLike, VpnRoute } from "./socketTransport";
+import { useLinkState } from "./useLink";
+
+/** This page has the PC's address at home and may keep the way on the road. */
+export function pageAtHome(): boolean {
+  try { return !appBridge() && !onVpnRoute() && !cablePage(location); } catch { return false; }
+}
+
+const routeKey = "emberdeck.remote.road";
+/** The PC's route as this page last heard it, checked like a new one. */
+export function keptRoute(): VpnRoute | null {
+  try {
+    const kept = JSON.parse(localStorage.getItem(routeKey) ?? "null") as { origin?: unknown; named?: unknown } | null;
+    return kept && typeof kept === "object" ? vpnRoute(kept) : null;
+  } catch { return null; }
+}
+export function keepRoute(route: VpnRoute | null) {
+  try { if (route) localStorage.setItem(routeKey, JSON.stringify(route)); else localStorage.removeItem(routeKey); }
+  catch { /* storage unavailable: the page knows it until it closes */ }
+}
+
+/** The sockets of a route, the PC's name first when the person set one (it stays the same). */
+export const roadSockets = (route: VpnRoute | null | undefined): string[] =>
+  [route?.named, route?.origin].filter((origin): origin is string => !!origin).map((origin) => `${origin.replace(/^http/, "ws")}/ws`);
+
+type SocketImpl = new (url: string) => SocketLike;
+/** How long the browser may take to refuse an address. */
+const POLICY_WAIT_MS = 300;
+/** Whether the policy this page was loaded with lets it connect to `url`. A browser refuses at once, before anything goes out;
+ * the socket itself is given up again right away. */
+export function policyAllows(url: string, WebSocketImpl: SocketImpl = globalThis.WebSocket as unknown as SocketImpl): Promise<boolean> {
+  return new Promise((resolve) => {
+    let socket: SocketLike | null = null;
+    const done = (allowed: boolean) => {
+      clearTimeout(timer);
+      document.removeEventListener("securitypolicyviolation", refused);
+      if (socket) { socket.onclose = socket.onerror = null; try { socket.close(); } catch { /* closed already */ } }
+      resolve(allowed);
+    };
+    // (Browsers name the refused address in different ways; no other connection of this page is ever refused.)
+    const refused = (event: Event) => {
+      const { effectiveDirective, violatedDirective } = event as SecurityPolicyViolationEvent;
+      if ((effectiveDirective || violatedDirective || "").startsWith("connect-src")) done(false);
+    };
+    const timer = setTimeout(() => done(true), POLICY_WAIT_MS);
+    document.addEventListener("securitypolicyviolation", refused);
+    try { socket = new WebSocketImpl(url); } catch { done(false); }
+  });
+}
+
+const reloadedKey = "emberdeck.remote.road.reloaded";
+/** One reload per route and visit, never a loop. */
+function mayReloadFor(sockets: string): boolean {
+  try {
+    if (sessionStorage.getItem(reloadedKey) === sockets) return false;
+    sessionStorage.setItem(reloadedKey, sockets);
+    return true;
+  } catch { return false; }
+}
+
+/** The start page and the parts of the interface are fetched this long after the link is up, out of the start's way. */
+export const PRELOAD_AFTER_MS = 10_000;
+
+interface RoadTools { allows: (url: string) => Promise<boolean>; reload: () => void; preload: () => Promise<void> }
+const roadTools: RoadTools = { allows: (url) => policyAllows(url), reload: () => location.reload(), preload: async () => { await refreshStart(); await preloadParts(); } };
+
+/** While the PC is near: what this page needs to work on the road (see above). */
+export function useRoadReady({ allows, reload, preload }: RoadTools = roadTools) {
+  const state = useLinkState();
+  const near = state?.role === "remote" && state.state === "open" && state.paired && !state.road && pageAtHome();
+  const sockets = near ? roadSockets(state.vpn).join(" ") : "";
+  // Once per route: what the policy allows does not change while the page lives.
+  const checked = useRef("");
+  const check = useEffectEvent(async (wanted: string) => {
+    if (checked.current === wanted) return;
+    checked.current = wanted;
+    for (const socket of wanted.split(" ")) if (!await allows(socket)) { if (mayReloadFor(wanted)) reload(); return; }
+  });
+  const fetchParts = useEffectEvent(() => { void preload(); });
+  useEffect(() => { if (sockets) void check(sockets); }, [sockets]);
+  useEffect(() => {
+    if (!sockets) return;
+    const timer = window.setTimeout(() => fetchParts(), PRELOAD_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, [sockets]);
+}
+
+/** The files a start asks for besides the hashed ones (RemoteStatic.IsStartFile), past the browser's own store and kept
+ * there anew. */
+export const START_FILES = ["/", "/assets/boot.js", "/manifest.webmanifest"];
+export async function refreshStart() {
+  const all = Promise.allSettled(START_FILES.map((path) => fetch(path, { cache: "reload", credentials: "omit" }).then((answer) => answer.arrayBuffer())));
+  await Promise.race([all, new Promise((resolve) => setTimeout(resolve, 5_000))]);
+}
+
+/** How this page gets the one that fits the PC's version, or null when neither way is open right now. Without the remote
+ * access a plain reload does (the browser keeps no start page). `atHome`: whether the PC answers at the page's own address. */
+export async function renewal(link: RemoteLink, atHome: () => Promise<boolean>, page: Pick<Location, "assign" | "reload"> = location): Promise<(() => void) | null> {
+  if (!link.get().vpn || !pageAtHome()) return () => page.reload();
+  if (await atHome()) return () => { void refreshStart().finally(() => page.reload()); };
+  const url = await link.handover?.();
+  return url ? () => page.assign(url) : null;
+}

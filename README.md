@@ -188,8 +188,9 @@ and names the next step.
 switch on **Reachable on the road too**, and the devices you already paired reach EmberDeck through your own private
 Tailscale network, with the same pairing and the same rights. You install Tailscale and sign in on the PC and the
 phone yourself; EmberDeck never installs or calls it, opens no port in your router, and answers only on your Tailscale
-network through a firewall rule of its own. The Android app learns the way by itself, an iPhone or iPad needs one tap on
-**Use on the road too** at home. So far this was checked with automated tests only, not with a real phone over a VPN.
+network through a firewall rule of its own. The Android app and the page on an iPhone or iPad learn the way by themselves
+and switch between home and the road without asking, with the same icon; just open EmberDeck once at home after turning it
+on. This was checked with automated tests and the app in the Android emulator, not yet with every phone over a real VPN.
 See [Remote access](docs/remote-access.md).
 
 Limits: the Wi-Fi connection is not encrypted (plain HTTP on your home network) – with rights that act on the PC,

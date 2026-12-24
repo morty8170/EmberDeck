@@ -459,6 +459,40 @@ public sealed class RemoteVpnTests : IDisposable
         Assert.Null(_server.VpnBinding);
     }
 
+    [Theory]
+    [InlineData("stopped")]
+    [InlineData("update")]
+    public async Task At_the_end_the_wifi_goes_first_so_no_phone_on_it_forgets_the_way_on_the_road(string reason)
+    {
+        _network.SetTailnet(true, true, Tailnet);
+        var controller = Controller(vpn: true);
+        await controller.Start();
+        Assert.True(controller.Listening);
+        Assert.NotNull(_server.VpnBinding);
+        await controller.StopAsync(reason);
+        // The switch stays on, so the phones at home have had their bye before the VPN listener stops.
+        Assert.Equal(["lan", "vpn"], _server.Stops);
+        Assert.True(RemoteConfig.Load(ConfigPath).VpnEnabled);
+        Assert.True(_server.VpnWanted);
+    }
+
+    [Fact]
+    public async Task The_server_knows_the_switch_before_the_first_device_can_sign_in()
+    {
+        // The PC just started: the Wi-Fi listener runs, Tailscale is not there yet. A phone that signs in now keeps its way.
+        _network.SetTailnet(true, false);
+        var controller = Controller(vpn: true);
+        await controller.Start();
+        Assert.Null(_server.VpnBinding);
+        Assert.Equal([true], _server.WantedAtLanStart);
+        await controller.SetVpn(false);
+        Assert.False(_server.VpnWanted);
+        _network.SetTailnet(true, true, Tailnet);
+        await controller.SetVpn(true);
+        Assert.True(_server.VpnWanted);
+        Assert.NotNull(_server.VpnBinding);
+    }
+
     [Fact]
     public async Task A_new_name_or_port_restarts_it_and_a_wrong_name_is_refused()
     {
@@ -751,7 +785,9 @@ public sealed class RemoteVpnTests : IDisposable
     {
         private readonly object _gate = new();
         private readonly List<RemoteBinding> _lanStarts = [], _vpnStarts = [];
-        private readonly List<string> _vpnStops = [];
+        private readonly List<string> _vpnStops = [], _stops = [];
+        /// <summary>Which running listener stopped, in order: "lan" or "vpn".</summary>
+        public List<string> Stops { get { lock (_gate) return [.. _stops]; } }
         public List<RemoteBinding> LanStarts { get { lock (_gate) return [.. _lanStarts]; } }
         public List<RemoteBinding> VpnStarts { get { lock (_gate) return [.. _vpnStarts]; } }
         public List<string> VpnStops { get { lock (_gate) return [.. _vpnStops]; } }
@@ -759,6 +795,9 @@ public sealed class RemoteVpnTests : IDisposable
         public RemoteBinding? Binding { get; private set; }
         public RemoteBinding? LoopbackBinding => null;
         public RemoteBinding? VpnBinding { get; private set; }
+        public bool VpnWanted { get; set; }
+        /// <summary>What it knew of the switch at each start of the Wi-Fi listener.</summary>
+        public List<bool> WantedAtLanStart { get; } = [];
         public RemotePairing Pairing { get; } = new();
         public event Action<string>? SessionOpened { add { } remove { } }
         public event Action<RemoteRefusal>? Refused { add { } remove { } }
@@ -767,10 +806,10 @@ public sealed class RemoteVpnTests : IDisposable
         public Task<RemoteStartResult> StartAsync(RemoteBinding binding)
         {
             Assert.False(binding.Vpn);
-            lock (_gate) { if (Listening) throw new InvalidOperationException("already"); _lanStarts.Add(binding); Binding = binding; Listening = true; }
+            lock (_gate) { if (Listening) throw new InvalidOperationException("already"); _lanStarts.Add(binding); WantedAtLanStart.Add(VpnWanted); Binding = binding; Listening = true; }
             return Task.FromResult(RemoteStartResult.Ok);
         }
-        public Task StopAsync(string reason) { lock (_gate) { Listening = false; Binding = null; } return Task.CompletedTask; }
+        public Task StopAsync(string reason) { lock (_gate) { if (Listening) _stops.Add("lan"); Listening = false; Binding = null; } return Task.CompletedTask; }
         public Task<RemoteStartResult> StartLoopbackAsync(int port) => throw new InvalidOperationException("no USB mode here");
         public Task ByeLoopbackAsync(string reason) => Task.CompletedTask;
         public Task StopLoopbackAsync(string reason) => Task.CompletedTask;
@@ -785,7 +824,7 @@ public sealed class RemoteVpnTests : IDisposable
         public Task StopVpnAsync(string reason)
         {
             Assert.True(RemoteHub.StopReasons.Contains(reason), reason);
-            lock (_gate) { _vpnStops.Add(reason); VpnBinding = null; }
+            lock (_gate) { if (VpnBinding != null) _stops.Add("vpn"); _vpnStops.Add(reason); VpnBinding = null; }
             return Task.CompletedTask;
         }
     }

@@ -119,6 +119,18 @@ describe("DeckContext on a device", () => {
     expect(seen.page).toBe("Nach dem Aufwachen");
   });
 
+  it("takes a device with its own pages and without the PC's automatic views: its start dashboard comes empty", async () => {
+    const own = projected();
+    own.layouts = { standard: [] } as unknown as Profile["layouts"];
+    own.deviceLayouts = [{ id: "own", name: "Tablet", form: "tablet", mode: "custom", hidden: [], fontScale: 1, autoViews: false, pages: [{ id: "p", name: "Meine Seite", widgets: [] }] }];
+    host.answer = () => Promise.resolve(initResult(own));
+    await render(<DeckProvider><Probe /></DeckProvider>);
+    await settle();
+    // Ready, so the device shows its own pages and not "EmberDeck ist am PC noch nicht eingerichtet."
+    expect(seen.ready).toBe(true);
+    expect(seen.page).toBe("");
+  });
+
   it("shows the PC's look as it comes: the end of the Christmas theme is the PC's, and the device follows with the next profile", async () => {
     vi.setSystemTime(new Date(2027, 0, 6, 23, 59, 50));
     const inStyle = (style: Profile["settings"]["style"]) => { const p = projected(); p.settings.style = style; return p; };

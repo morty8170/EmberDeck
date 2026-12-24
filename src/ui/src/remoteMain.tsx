@@ -21,6 +21,7 @@ import { handleLoadFailure, showLoadTimeout } from "./remote/loadFailure";
 import { pageRole, PANEL_ORIGIN } from "./remote/pageRole";
 import { cablePage, socketUrl, takePairSecret } from "./remote/pairing";
 import { createPreviewLink, createSocketLink, type RemoteLink } from "./remote/remoteLink";
+import { refreshStart } from "./remote/road";
 
 const role = pageRole(window);
 document.documentElement.dataset.ultra = "classic";
@@ -45,7 +46,7 @@ if (tooOld) {
   link = createPreviewLink(window);
 } else if (role === "remote") {
   pairSecret = takePairSecret(window);
-  // The remote access's one-tap handover from the page at home (#handover=, removed from the address at once).
+  // The remote access's one-time handover from a page at home (#handover=, removed from the address at once).
   const handover = takeHandover(window);
   link = createSocketLink({ url: socketUrl(location), form: currentDevice().form, handover });
 }
@@ -74,7 +75,7 @@ if (link && role !== "inert") {
       // The entry handles this itself (reload or E-LOAD-FAILED): boot.js must not show E-BOOT-ERROR for the report first.
       markBoot("failed");
       if (typeof reportError === "function") reportError(error);
-      handleLoadFailure({ root: root(), storage, reload: () => location.reload(), language: german ? "de" : "en", now: Date.now(), cable });
+      handleLoadFailure({ root: root(), storage, reload: () => { void refreshStart().finally(() => location.reload()); }, language: german ? "de" : "en", now: Date.now(), cable });
     });
 } else if (!tooOld) {
   // A frame at the panel's origin that is neither the preview nor a phone: it shows nothing, not even the loading text.

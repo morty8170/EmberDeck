@@ -18,7 +18,8 @@ describe("remote.html", () => {
     for (const name of ["frame-src", "worker-src", "object-src", "base-uri", "form-action"]) expect([name, directive(name)]).toEqual([name, ["'none'"]]);
     expect(directive("manifest-src")).toEqual(["'self'"]);
     expect(csp).not.toMatch(/unsafe-eval|'unsafe-inline'[^;]*script|\*/);
-    // Only the dashboard's picture hosts besides its own pictures; never Wallpaper Engine's web hosts.
+    // Only the dashboard's picture hosts besides its own pictures; never Wallpaper Engine's web hosts. (The PC opens it for
+    // the pictures of its VPN address in the copy for phones alone, where the header names them: RemoteStatic.PhonePictures.)
     expect((directive("img-src") ?? []).filter((source) => !["'self'", "data:", "blob:"].includes(source))
       .every((source) => /^https:\/\/(media|slides|photos|cover|icons|games)\.emberdeck\.local$/.test(source))).toBe(true);
   });

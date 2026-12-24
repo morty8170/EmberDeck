@@ -76,12 +76,20 @@ public sealed partial class RemoteController
         });
     }
 
+    /// <summary>The server knows the switch before any listener takes a device (RemoteServer.VpnWanted): while it is on, no
+    /// device is told that the way on the road is gone, whatever keeps the VPN listener from running.</summary>
+    private void SayVpnWanted()
+    {
+        if (_server != null) _server.VpnWanted = Config.VpnEnabled;
+    }
+
     /// <summary>Starts or stops the VPN listener so it runs exactly when it should: one that runs keeps running while its
     /// tailnet address is still on the Tailscale adapter (with the same port and name); one whose address went away stops and
     /// starts again on the new one, if there is one. Inside a turn.</summary>
     private async Task ReconcileVpn()
     {
         var config = Config;
+        SayVpnWanted();
         var wanted = _server != null && !_halted && config.VpnEnabled && UsageMode.ServerWanted(config.Usage, config.Enabled);
         if (!wanted)
         {

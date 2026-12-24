@@ -25,7 +25,7 @@ import "./systemCards.css";
 import { listenAppBack } from "./appBack";
 import { androidBrowser, appBridge } from "./appBridge";
 import { bootGerman } from "./bootCodes";
-import { ConnectionState } from "./ConnectionState";
+import { ConnectionState, pageAnswers } from "./ConnectionState";
 import { currentDevice, viewportForm, type DeviceInfo } from "./device";
 import { DeviceSheet } from "./DeviceSheet";
 import { commandWay, refusedText } from "./grants";
@@ -35,9 +35,9 @@ import { PairScreen } from "./PairScreen";
 import { cablePage } from "./pairing";
 import type { RemoteLink } from "./remoteLink";
 import { AppUpdateNotice } from "./AppUpdateNotice";
-import { HandoverNotice } from "./HandoverNotice";
 import { layoutOrientation, turnTo, useAppOrientation, useScreenShape } from "./orientation";
 import { RemoteGate } from "./RemoteWidgets";
+import { renewal, useRoadReady } from "./road";
 import { RotateHint } from "./RotateHint";
 import { cleanStandby, Standby, type StandbySettings } from "./Standby";
 import { RemoteLinkContext, useLinkState } from "./useLink";
@@ -130,6 +130,8 @@ function RemoteDashboard({ link, device }: { link: RemoteLink; device: DeviceInf
   // The start went through: the PC hears "ready" once (its diagnosis, check phone-boot).
   const linkOpen = state?.state === "open";
   useEffect(() => { if (phone && ready && linkOpen) link.reportReady?.(); }, [phone, ready, linkOpen, link]);
+  useRoadReady();
+  const renew = useCallback(() => renewal(link, () => pageAnswers()), [link]);
   // Over USB (a secure 127.0.0.1 link) the screen stays on by itself; in the Android app also over Wi-Fi (appBridge).
   const wake = useWakeLock(phone && (state?.secure === true || appBridge() !== null));
   const [sheet, setSheet] = useState(false);
@@ -162,9 +164,9 @@ function RemoteDashboard({ link, device }: { link: RemoteLink; device: DeviceInf
           onForget={phone ? () => { setSheet(false); link.forget(); } : undefined} />} />
       </div>
       {turn && <RotateHint to={turn} form={device.form} platform={device.platform} still={profile.settings.reducedMotion} />}
-      {phone && <ConnectionState onSheet={openSheet} sheetOpen={sheet} onCover={setCovered} ready={ready} />}
+      {phone && <ConnectionState onSheet={openSheet} sheetOpen={sheet} onCover={setCovered} ready={ready} renew={renew} />}
       {phone && <AppUpdateNotice shipped={state?.appShipped} auto={state?.appAutoUpdate} />}
-      {phone && <HandoverNotice link={link} device={device} fallback={state?.appShipped && androidBrowser(device) ? <AndroidAppNote /> : null} />}
+      {phone && linkOpen && state?.paired && state.appShipped && androidBrowser(device) && <AndroidAppNote />}
     </Standby>
     {phone && <IdentifyOverlay />}
   </WidgetGateContext.Provider>;

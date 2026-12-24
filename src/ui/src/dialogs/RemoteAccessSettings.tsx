@@ -4,7 +4,7 @@
 // in the PC's browser), signs in with the same account on both and switches "Auch unterwegs erreichbar" on (off by
 // default). The host then runs a listener on the PC's tailnet address with its own firewall rule
 // (RemoteController.Vpn.cs) and tells every signed-in device that address in its session (RemoteServer.VpnFrame): the
-// Android app keeps it and switches by itself, a browser page offers "Auch unterwegs nutzen" (remote/handover.ts).
+// Android app and a browser page keep it and take it by themselves when the PC is gone at home (remote/road.ts).
 // EmberDeck never installs, calls or asks Tailscale – it only finds its network adapter. The checklist shows what the host
 // knows (adapter, address, rule, listener) and the diagnosis's self-test ("Verbindung prüfen"); the MagicDNS name is
 // optional. Diagnostics stay in "Es klappt nicht?".
@@ -167,7 +167,7 @@ function Guide({ paired }: { paired: boolean }) {
         </div></li>
       <li><strong>{t("Hier „Auch unterwegs erreichbar“ einschalten und die Firewall für VPN freigeben.")}</strong></li>
       <li><strong>{t("Fertig: Gekoppelte Geräte nutzen den Weg von selbst.")}</strong>
-        <p className="muted">{t("Die EmberDeck-App wechselt selbst zwischen Kabel, WLAN und unterwegs. Im Browser einmal am Gerät auf „Auch unterwegs nutzen“ tippen.")}</p></li>
+        <p className="muted">{t("App und Browser-Seite wechseln von selbst, ohne Nachfrage und mit demselben Symbol. Öffne EmberDeck am Gerät danach nur einmal zu Hause, damit es den Weg kennt.")}</p></li>
     </ol>
     <p className="muted vpn-price">{t("Tailscale ist für private Nutzung kostenlos – Bedingungen auf der Tailscale-Website.")}</p>
     <p className="info-box vpn-not" role="note"><strong>{t("Was es nicht ist")}</strong>{" "}

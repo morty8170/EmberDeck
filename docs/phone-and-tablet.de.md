@@ -597,8 +597,8 @@ Update](#rechte-nach-dem-update-von-einer-version-vor-031).
   einem Gerät hinter seinem Recht oder Datenbereich; nur ein Teil, der zur Verwaltung von EmberDeck gehört, sagt
   **Dieser Teil bleibt am PC.**
 - Videos und Web-Wallpaper werden auf dem Handy nicht gezeigt.
-- Das Handy zeigt einen kleinen Punkt für den Verbindungszustand und einen dezenten Hinweis **Unverschlüsselt (WLAN)**
-  in einem schmalen Streifen über den Karten; über den [Fernzugriff](remote-access.md) heißt er **Über VPN –
+- Das Handy zeigt einen kleinen Punkt für den Verbindungszustand und einen dezenten Hinweis **Unverschlüsselt
+  (Heimnetz)** in einem schmalen Streifen über den Karten; über den [Fernzugriff](remote-access.md) heißt er **Über VPN –
   verschlüsselt durch das VPN**, am USB-Kabel gibt es keinen Hinweis. Steht nichts in ihm, klappt der Streifen weg, und
   der Punkt sitzt in der oberen Ecke.
 - **Audio-Insel (nur Tablets):** Läuft am PC Musik, sitzt auf einem Tablet eine kleine schwarze Kapsel in der Mitte

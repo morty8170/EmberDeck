@@ -95,7 +95,7 @@ describe("pairing screen", () => {
     expect(queryByRole("alert")?.textContent).toBe("Dieses Gerät ist nicht mehr mit dem PC gekoppelt.");
     cleanup();
     await show(fakeLink({ problem: "refused", pairReason: "handover" }), null, android);
-    expect(queryByRole("alert")?.textContent).toContain("Der Link für unterwegs war abgelaufen oder schon benutzt.");
+    expect(queryByRole("alert")?.textContent).toContain("Der Wechsel auf unterwegs hat nicht geklappt.");
     expect(document.body.textContent).not.toContain("kurzen Code");
   });
 

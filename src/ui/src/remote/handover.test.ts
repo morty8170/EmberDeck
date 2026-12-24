@@ -1,19 +1,22 @@
-// The remote access on the phone page: the PC's signed "vpn" frame (only with the session key's MAC; the app keeps the
-// address, a browser offers the handover), the one-tap handover (a nonce over the signed-in session, the token of this
-// page's key, #handover= on the VPN address) and its redemption there (the PC's answer unwrapped with the token, then a
-// sign-in with that credential). Invented values only: 100.101.102.103 and pc.example-tailnet.ts.net stand for the PC in
+// The remote access on the phone page: the PC's signed "vpn" frame (only with the session key's MAC; the app and a page at
+// home keep the address), the one-time handover of a page that no longer fits the PC on the road (a nonce over a sign-in at
+// the VPN address, the token of this page's key, #handover= there) and its redemption (the PC's answer unwrapped with the
+// token, then a sign-in with that credential). How the link itself moves: otherWay.test.ts. Invented values only: 100.101.102.103 and pc.example-tailnet.ts.net stand for the PC in
 // a tailnet, 192.0.2.10 for its Wi-Fi address.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import vector from "./protocol-vector-v1.json";
 import { loadCredentials, saveCredentials } from "./credentials";
 import type { FetchLike } from "./httpTransport";
-import { appVpnUrl, handoverTarget, handoverUrl, offersHandover, takeHandover, vpnOrigin, vpnRoute } from "./handover";
+import { appVpnUrl, handoverUrl, takeHandover, vpnOrigin, vpnRoute } from "./handover";
+import { OTHER_WAY_MS } from "./httpTransport";
 import { createSocketLink } from "./remoteLink";
 import { b64u, fromB64u, handoverToken, hmacParts, readyMac, sessionKey, vpnMac } from "./protocol";
 import type { SocketLike } from "./socketTransport";
 
 const VPN = "http://100.101.102.103:47823";
 const NAMED = "http://pc.example-tailnet.ts.net:47823";
+const HOME = { origin: "http://192.0.2.10:47823", hostname: "192.0.2.10" };
+const AWAY = { origin: VPN, hostname: "100.101.102.103" };
 
 class FakeSocket implements SocketLike {
   static all: FakeSocket[] = [];
@@ -52,7 +55,7 @@ beforeEach(() => {
   FakeSocket.key = vector.deviceKey;
   vi.useFakeTimers();
   vi.stubGlobal("localStorage", memoryStorage());
-  vi.stubGlobal("location", { origin: "http://192.0.2.10:47823" });
+  vi.stubGlobal("location", HOME);
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
@@ -102,22 +105,74 @@ describe("the PC's vpn frame", () => {
     expect(app.setVpn).toHaveBeenLastCalledWith(VPN + "/");
     last().serverSend({ t: "vpn", origin: null, named: null, mac: vpnMac(Ks, null, null) });
     expect(app.setVpn).toHaveBeenLastCalledWith("");
-    // The app never hands over: it keeps one key for every way.
+    // The app never hands over: it keeps one key for every way, and its way on the road itself.
     expect(await link.handover!()).toBeNull();
+    expect(localStorage.getItem("emberdeck.remote.road")).toBeNull();
+  });
+
+  it("is kept by a page at home for its next start on the road, until the PC takes it back", async () => {
+    saveCredentials({ device: "dev-AAAAAAAA", key: vector.deviceKey });
+    createSocketLink(options);
+    await settle();
+    const Ks = last().signIn();
+    // Without a way kept the page says nothing about it; the PC then only names one while it runs.
+    expect(last().sent.find((f) => f.t === "hello")).not.toHaveProperty("road");
+    last().serverSend({ t: "vpn", origin: VPN, named: NAMED, mac: vpnMac(Ks, VPN, NAMED) });
+    // The next start, on the road: nobody answers at home, so the PC's name and address are tried with the page's own key.
+    FakeSocket.all = [];
+    const link = createSocketLink(options);
+    expect(link.get()).toMatchObject({ state: "connecting", vpn: { origin: VPN, named: NAMED } });
+    await vi.advanceTimersByTimeAsync(OTHER_WAY_MS);
+    expect(FakeSocket.all.map((s) => s.url)).toEqual(["ws://192.0.2.10:47823/ws", "ws://pc.example-tailnet.ts.net:47823/ws", "ws://100.101.102.103:47823/ws"]);
+    const road = last();
+    const there = road.signIn();
+    expect(link.get()).toMatchObject({ state: "open", road: true, everOpen: true });
+    // It says that it keeps a way, so the PC would say that it is off; then the page forgets it.
+    expect(road.sent.find((f) => f.t === "hello")).toMatchObject({ road: true });
+    road.serverSend({ t: "vpn", origin: null, named: null, mac: vpnMac(there, null, null) });
+    expect(link.get().vpn).toBeNull();
+    FakeSocket.all = [];
+    expect(createSocketLink(options).get().vpn).toBeNull();
+  });
+
+  it("is not kept by a page on the VPN address or over the cable, and never taken from a broken storage", async () => {
+    localStorage.setItem("emberdeck.remote.road", JSON.stringify({ origin: VPN, named: null }));
+    saveCredentials({ device: "dev-AAAAAAAA", key: vector.vpnKey });
+    for (const place of [AWAY, { origin: "http://127.0.0.1:47823", hostname: "127.0.0.1" }]) {
+      vi.stubGlobal("location", place);
+      expect(createSocketLink(options).get().vpn, place.hostname).toBeNull();
+    }
+    vi.stubGlobal("location", HOME);
+    expect(createSocketLink(options).get().vpn).toEqual({ origin: VPN, named: null });
+    for (const broken of ["", "{", "5", "[]", JSON.stringify({ origin: "http://evil.example:47823" })]) {
+      localStorage.setItem("emberdeck.remote.road", broken);
+      expect(createSocketLink(options).get().vpn, broken).toBeNull();
+    }
   });
 });
 
-describe("Auch unterwegs nutzen", () => {
-  it("asks the PC for a nonce over the signed-in session and opens the VPN address with the token of this page's key", async () => {
+describe("a page that no longer fits the PC, on the road", () => {
+  /** The PC answers at the VPN address only and runs another version. */
+  async function outdated() {
     saveCredentials({ device: "dev-AAAAAAAA", key: vector.deviceKey });
-    const link = createSocketLink(options);
-    await settle();
-    const Ks = last().signIn();
-    // No route yet: nothing to hand over to.
-    expect(await link.handover!()).toBeNull();
-    last().serverSend({ t: "vpn", origin: VPN, named: null, mac: vpnMac(Ks, VPN, null) });
+    localStorage.setItem("emberdeck.remote.road", JSON.stringify({ origin: VPN, named: null }));
+    const link = createSocketLink({ ...options, pageVersion: "9.9.8" });
+    await vi.advanceTimersByTimeAsync(OTHER_WAY_MS);
+    last().signIn();
+    expect(link.get()).toMatchObject({ state: "outdated", paired: true });
+    // Nothing more is tried with the old page.
+    const tried = FakeSocket.all.length;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(FakeSocket.all).toHaveLength(tried);
+    return link;
+  }
+
+  it("signs in there once more, asks for a nonce and gets the VPN address with the token of its key", async () => {
+    const link = await outdated();
     const asked = link.handover!();
     await settle();
+    expect(last().url).toBe("ws://100.101.102.103:47823/ws");
+    const Ks = last().signIn();
     const command = last().sent.find((f) => f.method === "handover.start")!;
     // A signed command like every other (its MAC over seq, method and arguments).
     expect(command.mac).toBe(b64u(hmacParts(Ks, command.seq as number, "handover.start", "{}")));
@@ -128,24 +183,27 @@ describe("Auch unterwegs nutzen", () => {
     expect(url).not.toContain(vector.deviceKey);
   });
 
-  it("gets nothing when the PC refuses or does not answer", async () => {
-    saveCredentials({ device: "dev-AAAAAAAA", key: vector.deviceKey });
-    const link = createSocketLink(options);
-    await settle();
-    const Ks = last().signIn();
-    last().serverSend({ t: "vpn", origin: null, named: NAMED, mac: vpnMac(Ks, null, NAMED) });
+  it("gets nothing when the PC refuses, does not answer or cannot be reached, and without a key", async () => {
+    const link = await outdated();
     const refused = link.handover!();
     await settle();
-    const command = last().sent.find((f) => f.method === "handover.start")!;
-    last().serverSend({ id: command.id, result: null, error: "Für dieses Gerät nicht freigegeben." });
+    last().signIn();
+    last().serverSend({ id: "handover.start", result: null, error: "Für dieses Gerät nicht freigegeben." });
     expect(await refused).toBeNull();
     const silent = link.handover!();
     await vi.advanceTimersByTimeAsync(10_000);
     expect(await silent).toBeNull();
+    const away = link.handover!();
+    await settle();
+    last().serverClose(1006);
+    expect(await away).toBeNull();
+    localStorage.clear();
+    expect(await link.handover!()).toBeNull();
   });
 });
 
 describe("the page on the VPN address", () => {
+  const handover = { handover: { device: "dev-AAAAAAAA", nonce: vector.handoverNonce, token: vector.handoverToken } };
   const page = (hash: string, hostname = "100.101.102.103") => {
     const replaced: string[] = [];
     return { replaced, page: { location: { hash, pathname: "/", search: "", hostname }, history: { replaceState: (_: unknown, __: string, url: string) => { replaced.push(url); } } } };
@@ -166,8 +224,7 @@ describe("the page on the VPN address", () => {
   });
 
   it("redeems it with a proof, keeps the credential the PC wrapped for it and signs in with it", async () => {
-    vi.stubGlobal("location", { origin: VPN });
-    const handover = { handover: { device: "dev-AAAAAAAA", nonce: vector.handoverNonce, token: vector.handoverToken } };
+    vi.stubGlobal("location", AWAY);
     const link = createSocketLink({ ...options, url: "ws://100.101.102.103:47823/ws", handover });
     expect(link.get()).toMatchObject({ paired: true, state: "connecting" });
     await settle();
@@ -184,7 +241,7 @@ describe("the page on the VPN address", () => {
     last().serverSend({ t: "handedOver", device: "dev-AAAAAAAA", key: b64u(vpnKey.map((b, i) => b ^ wrap[i])),
       mac: b64u(hmacParts(vpnKey, "handedOver", vector.nonceS, frame.nonceC as string)) });
     expect(loadCredentials()).toEqual({ device: "dev-AAAAAAAA", key: vector.vpnKey });
-    expect(link.get()).toMatchObject({ paired: true, handedOver: true, problem: null });
+    expect(link.get()).toMatchObject({ paired: true, problem: null });
     // The close 4000 signs in again, now with that credential.
     last().serverClose(4000);
     await vi.advanceTimersByTimeAsync(10);
@@ -193,9 +250,8 @@ describe("the page on the VPN address", () => {
     expect(link.get().state).toBe("open");
   });
 
-  it("asks for pairing with the reason when the PC refuses the handover, and a stored key always wins", async () => {
-    vi.stubGlobal("location", { origin: VPN });
-    const handover = { handover: { device: "dev-AAAAAAAA", nonce: vector.handoverNonce, token: vector.handoverToken } };
+  it("asks for pairing with the reason when the PC refuses the handover, and this device's stored key always wins", async () => {
+    vi.stubGlobal("location", AWAY);
     const link = createSocketLink({ ...options, url: "ws://100.101.102.103:47823/ws", handover });
     await settle();
     last().serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
@@ -219,6 +275,25 @@ describe("the page on the VPN address", () => {
     expect(last().sent.some((f) => f.t === "handover")).toBe(false);
     expect(last().sent.some((f) => f.t === "auth")).toBe(true);
   });
+
+  it("redeems it although this address still holds the key of an earlier pairing, and falls back to that one", async () => {
+    vi.stubGlobal("location", AWAY);
+    saveCredentials({ device: "dev-BBBBBBBB", key: vector.vpnKey });
+    const link = createSocketLink({ ...options, url: "ws://100.101.102.103:47823/ws", handover });
+    await settle();
+    last().serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+    expect(last().sent.map((f) => f.t)).toContain("handover");
+    // The old key stays until the handover worked; refused, the page signs in with it and asks for nothing.
+    expect(loadCredentials()?.device).toBe("dev-BBBBBBBB");
+    last().serverClose(4401);
+    await settle();
+    expect(link.get()).toMatchObject({ paired: true, problem: null });
+    last().serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+    expect(last().sent.find((f) => f.t === "auth")).toMatchObject({ device: "dev-BBBBBBBB" });
+    // Refused as well, the page asks for pairing as ever.
+    last().serverClose(4401);
+    expect(link.get()).toMatchObject({ paired: false, problem: "removed", pairReason: null });
+  });
 });
 
 describe("helpers", () => {
@@ -229,16 +304,10 @@ describe("helpers", () => {
       expect(vpnOrigin(bad), String(bad)).toBeNull();
     expect(vpnRoute({ origin: VPN, named: "http://evil.example:1" })).toEqual({ origin: VPN, named: null });
     expect(vpnRoute({ origin: null, named: null })).toBeNull();
-    expect(handoverTarget({ origin: VPN, named: NAMED })).toBe(NAMED);
-    expect(handoverTarget({ origin: VPN, named: null })).toBe(VPN);
     expect(appVpnUrl({ origin: VPN, named: NAMED })).toBe(VPN + "/");
     expect(appVpnUrl({ origin: "http://[fd7a:115c:a1e0::5]:47823", named: NAMED })).toBe(NAMED + "/");
     expect(appVpnUrl(null)).toBe("");
     expect(handoverUrl(VPN, "dev-AAAAAAAA", vector.handoverNonce, vector.deviceKey)).toBe(`${VPN}/#handover=dev-AAAAAAAA.${vector.handoverNonce}.${b64u(handoverToken(fromB64u(vector.deviceKey), vector.handoverNonce))}`);
     expect(handoverUrl("http://192.0.2.10:47823", "dev-AAAAAAAA", vector.handoverNonce, vector.deviceKey)).toBeNull();
-    expect(offersHandover({ origin: VPN, named: null }, false, false)).toBe(true);
-    expect(offersHandover({ origin: VPN, named: null }, true, false)).toBe(false);
-    expect(offersHandover({ origin: VPN, named: null }, false, true)).toBe(false);
-    expect(offersHandover(null, false, false)).toBe(false);
   });
 });

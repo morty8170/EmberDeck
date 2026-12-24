@@ -192,9 +192,10 @@ nächsten Schritt.
 Schalter **Auch unterwegs erreichbar** einschalten, dann erreichen die schon gekoppelten Geräte EmberDeck über dein
 eigenes, privates Tailscale-Netz, mit derselben Kopplung und denselben Rechten. Tailscale installierst und meldest du
 selbst am PC und am Handy an; EmberDeck installiert und ruft es nie auf, öffnet keinen Port im Router und antwortet nur
-im Tailscale-Netz, über eine eigene Firewall-Regel. Die Android-App lernt den Weg von selbst, ein iPhone oder iPad
-braucht zu Hause einen Tipp auf **Auch unterwegs nutzen**. Bisher ist das nur mit automatischen Tests geprüft, nicht mit
-einem echten Handy über ein VPN. Siehe [Fernzugriff](docs/remote-access.md) (Englisch).
+im Tailscale-Netz, über eine eigene Firewall-Regel. Die Android-App und die Seite auf iPhone oder iPad lernen den Weg von
+selbst und wechseln ohne Nachfrage zwischen zu Hause und unterwegs, mit demselben Symbol; öffne EmberDeck nach dem
+Einschalten nur einmal zu Hause. Geprüft ist das mit automatischen Tests und mit der App im Android-Emulator, noch nicht
+mit jedem Handy über ein echtes VPN. Siehe [Fernzugriff](docs/remote-access.md) (Englisch).
 
 Grenzen: Die WLAN-Verbindung ist nicht verschlüsselt (einfaches HTTP im Heimnetz) – mit Rechten, die am PC wirken,
 könnte jemand sie auslösen, der deinen WLAN-Verkehr mitlesen und verändern kann; nutze sie also nur im eigenen Netz oder

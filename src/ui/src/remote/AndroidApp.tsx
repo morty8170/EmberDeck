@@ -15,7 +15,7 @@ import "./appNotice.css";
 /** `why`: the page is here although the device was paired: removed on the PC, or its link for the road no longer counts.
  * `onOther`: only for a device that is perhaps no Android at all (a Linux computer with a touch screen): on to the code. */
 export function AndroidAppPage({ why, onOther }: { why?: "unpaired" | "handover"; onOther?: () => void }) {
-  const problem = why === "handover" ? t("Der Link für unterwegs war abgelaufen oder schon benutzt. Öffne die Seite im WLAN und tippe noch einmal auf „Auch unterwegs nutzen“.")
+  const problem = why === "handover" ? t("Der Wechsel auf unterwegs hat nicht geklappt. Öffne EmberDeck noch einmal wie gewohnt.")
     : why ? t("Dieses Gerät ist nicht mehr mit dem PC gekoppelt.") : null;
   return <main className="remote-pair remote-guide">
     <BrandMark size={44} />

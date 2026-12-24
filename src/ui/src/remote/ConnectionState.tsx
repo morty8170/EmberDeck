@@ -1,13 +1,14 @@
 // The phone's link to the PC, said calmly: a small dot at the top right of the strip above the cards (and the
-// "Unverschlüsselt (WLAN)" chip over plain HTTP, "Über VPN – verschlüsselt durch das VPN" over the remote access's VPN;
+// "Unverschlüsselt (Heimnetz)" chip over plain HTTP, "Über VPN – verschlüsselt durch das VPN" over the remote access's VPN;
 // remote.css keeps both off the cards and the audio island); "Verbinde …"
 // as a small banner as soon as a link that was there is being checked or rebuilt (back from the lock
 // screen, a dropped link; the dashboard marks its data as old meanwhile, RemoteApp.tsx); "PC schläft oder ist aus ·
 // zuletzt verbunden HH:MM" only after two failed attempts or ASLEEP_AFTER_MS without a link (the transport keeps trying,
-// 5 s up to every 30 s, and at once when the phone comes back to the front; one failed try that the HTTP fallback mends
-// at once says nothing); still away after NEW_ADDRESS_ATTEMPTS attempts or NEW_ADDRESS_AFTER_MS, the card asks whether
+// 5 s up to every 30 s, and at once when the phone comes back to the front; one failed try that the HTTP fallback or the
+// way on the road mends at once says nothing); still away after NEW_ADDRESS_ATTEMPTS attempts or NEW_ADDRESS_AFTER_MS, the card asks whether
 // the PC has a new address and keeps the device sheet in reach; after an EmberDeck update on the PC "EmberDeck wurde
-// aktualisiert – lädt neu in 5 s" (E23, at most two reloads a minute). A removed device is handled by the pairing screen.
+// aktualisiert – lädt neu in 5 s" (E23, at most two reloads a minute; at once when this page showed nothing yet, as after a
+// start from the browser's own store; on the road the PC's VPN address opens instead, road.ts renewal). A removed device is handled by the pairing screen.
 // Open, but the PC's first data (init) still missing INIT_TIMEOUT_MS after the PC opened the session (its `ready`; also
 // after a switch to the HTTP fallback, whose session opens only once its stream is attached): the card "PC antwortet
 // nicht" with the reason, the code E-INIT-TIMEOUT and "Neu verbinden" (a reload, which builds the link anew) instead of
@@ -15,7 +16,7 @@
 // answers, the PC is awake and only EmberDeck's link hangs, so the card says "PC antwortet nicht" with "Neu verbinden"
 // instead (a PC that sleeps or is off answers nothing at all). Every card that needs the PC's side names the next step
 // there ("Es klappt nicht?") and the way to the diagnosis view (PcHelp.tsx); E-INIT-TIMEOUT is kept for the PC (bootLog.ts).
-import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { CloudOff, LoaderCircle, Lock, LockOpen, MonitorOff, RefreshCw } from "lucide-react";
 import { locale, t } from "../i18n";
 import { appBridge } from "./appBridge";
@@ -52,6 +53,10 @@ export const timeOf = (ms: number) => {
 };
 function sessionStore(): Storage | undefined { try { return globalThis.sessionStorage; } catch { return undefined; } }
 const reloadPage = () => location.reload();
+/** Neither home nor the VPN address answers for the page that fits the PC: asked again after this long. */
+export const RENEW_AGAIN_MS = 10_000;
+/** How the page gets the one that fits the PC (road.ts renewal); null: not right now. */
+type Renew = () => Promise<(() => void) | null>;
 
 /** True once the link has been open for INIT_TIMEOUT_MS without the PC's first data (`waiting`), counted from the
  * session's start (`since`: a new session, as after the switch to the HTTP fallback, starts the count again). */
@@ -72,10 +77,10 @@ export const PROBE_WAIT_MS = 5_000;
 const PROBE_PATH = "/manifest.webmanifest";
 
 /** Asks this page's own origin for a small file (no cache): true when EmberDeck on the PC answers at all. */
-export async function pageAnswers(fetchImpl: typeof fetch | undefined = globalThis.fetch): Promise<boolean> {
+export async function pageAnswers(fetchImpl: typeof fetch | undefined = globalThis.fetch, waitMs = PROBE_WAIT_MS): Promise<boolean> {
   if (typeof fetchImpl !== "function") return false;
   const abort = typeof AbortController === "function" ? new AbortController() : null;
-  const timer = window.setTimeout(() => abort?.abort(), PROBE_WAIT_MS);
+  const timer = window.setTimeout(() => abort?.abort(), waitMs);
   try {
     const response = await fetchImpl(PROBE_PATH, { cache: "no-store", credentials: "omit", signal: abort?.signal });
     return response.ok;
@@ -102,9 +107,9 @@ function usePcAnswers(asleep: boolean, attempts: number, probe: () => Promise<bo
 /** `onSheet`: opens the device sheet (kept in reach under a long-away card); `sheetOpen`: the sheet is open, so no card
  * covers it; `onCover`: told whether a card covers the dashboard now (RemoteApp makes the dashboard inert meanwhile);
  * `ready`: the PC's first data is there (DeckContext; undefined: not watched); `probe`: asks whether EmberDeck on the PC
- * answers at all (default: one of its small files). */
-export function ConnectionState({ reload = reloadPage, onSheet, sheetOpen = false, onCover, ready, probe = pageAnswers }: {
-  reload?: () => void; onSheet?: () => void; sheetOpen?: boolean; onCover?: (covered: boolean) => void; ready?: boolean; probe?: () => Promise<boolean>;
+ * answers at all (default: one of its small files); `renew`: after an update on the PC (default: a reload). */
+export function ConnectionState({ reload = reloadPage, onSheet, sheetOpen = false, onCover, ready, probe = pageAnswers, renew }: {
+  reload?: () => void; onSheet?: () => void; sheetOpen?: boolean; onCover?: (covered: boolean) => void; ready?: boolean; probe?: () => Promise<boolean>; renew?: Renew;
 }) {
   const link = useLinkState();
   const initOverdue = useInitOverdue(!!link && link.role === "remote" && link.state === "open" && ready === false, link?.sessionAt);
@@ -124,9 +129,11 @@ export function ConnectionState({ reload = reloadPage, onSheet, sheetOpen = fals
   useEffect(() => { if (initOverdue) noteBootFailure(BOOT_CODES.initTimeout, Date.now()); }, [initOverdue]);
   if (!link || !remote) return null;
   const { state, everOpen, lastConnected } = link;
+  // This page has the PC's VPN address, or only its link goes there (road.ts).
+  const onRoad = onVpnRoute() || !!link.road;
   const label = state === "open" ? t("Mit dem PC verbunden") : state === "outdated" ? t("EmberDeck wurde aktualisiert") : t("Nicht mit dem PC verbunden");
   let notice: ReactNode = null;
-  if (state === "outdated") notice = <Outdated reload={reload} />;
+  if (state === "outdated") notice = <Outdated renew={renew ?? (async () => reload)} seconds={everOpen ? RELOAD_SECONDS : 0} />;
   else if (sheetOpen) notice = null;
   else if (initOverdue) notice = <Card icon={<MonitorOff size={34} strokeWidth={1.4} />} title={t("PC antwortet nicht")}
     detail={t("Die Verbindung zum PC steht, aber EmberDeck am PC schickt keine Daten. Läuft EmberDeck am PC noch? Sonst dort neu starten.")}>
@@ -142,6 +149,7 @@ export function ConnectionState({ reload = reloadPage, onSheet, sheetOpen = fals
   else if (asleep) notice = <Card icon={<CloudOff size={34} strokeWidth={1.4} />} dim={everOpen}
     title={lastConnected ? t("PC schläft oder ist aus · zuletzt verbunden {time}", { time: timeOf(lastConnected) }) : t("PC schläft oder ist aus")}
     detail={t("EmberDeck verbindet sich wieder, sobald der PC erreichbar ist.")}>
+    {(link.vpn || onRoad) && <p className="remote-card-hint">{t("Unterwegs? Dann muss das VPN auf diesem Gerät verbunden sein.")}</p>}
     {newAddress && <p className="remote-card-hint">{appBridge() ? t("Hat der PC eine neue Adresse? Stecke das Handy einmal per USB-Kabel am PC an, dann bekommt die App sie.")
       : t("Hat der PC eine neue Adresse? Dann am PC neu koppeln (Einstellungen → Handy & Tablet → Gerät koppeln).")}</p>}
     {newAddress && onSheet && <button className="secondary-button" onClick={onSheet}>{t("Dieses Gerät")}</button>}
@@ -156,14 +164,15 @@ export function ConnectionState({ reload = reloadPage, onSheet, sheetOpen = fals
       <span className="remote-dot" role="img" aria-label={label} title={label} />
       {/* Beside the audio island on a narrow screen the short form (an open lock and "WLAN", remote.css); the full text
           stays what screen readers get. */}
-      {/* Over the remote access's VPN (route.ts: the page's own address) the VPN encrypts the link, so the chip says so
-          instead of "Unverschlüsselt (WLAN)"; the cable (secure) shows no chip. */}
-      {link.secure === false && (onVpnRoute() ? <span className="remote-chip" data-route="vpn">
+      {/* Over the PC's VPN address the VPN encrypts the link, so the chip says so instead; the cable (secure) shows no chip.
+          The address of home says only that the PC is reached in the home network, not how the phone gets there: on the
+          road it may come through a VPN that leads into it. So the chip names the home network, never the phone's Wi-Fi. */}
+      {link.secure === false && (onRoad ? <span className="remote-chip" data-route="vpn">
         <span className="remote-chip-full">{t("Über VPN – verschlüsselt durch das VPN")}</span>
         <span className="remote-chip-short" aria-hidden="true"><Lock size={10} strokeWidth={2.4} />{t("VPN")}</span>
       </span> : <span className="remote-chip">
-        <span className="remote-chip-full">{t("Unverschlüsselt (WLAN)")}</span>
-        <span className="remote-chip-short" aria-hidden="true"><LockOpen size={10} strokeWidth={2.4} />{t("WLAN")}</span>
+        <span className="remote-chip-full">{t("Unverschlüsselt (Heimnetz)")}</span>
+        <span className="remote-chip-short" aria-hidden="true"><LockOpen size={10} strokeWidth={2.4} />{t("Heimnetz")}</span>
       </span>)}
     </div>
     {notice}
@@ -176,21 +185,35 @@ function Card({ icon, title, detail, dim = false, children }: { icon: ReactNode;
   </div>;
 }
 
-/** E23: the PC runs another version than this page; reload to get the matching one, but never in a loop. */
-function Outdated({ reload }: { reload: () => void }) {
-  const [left, setLeft] = useState(RELOAD_SECONDS);
-  const [held, setHeld] = useState(false);
+/** E23: the PC runs another version than this page; the matching one opens, but never in a loop. */
+function Outdated({ renew, seconds }: { renew: Renew; seconds: number }) {
+  const [left, setLeft] = useState(seconds);
+  // "loop": it opened twice already and is still another version; "away": the PC gives it neither at home nor on the road.
+  const [held, setHeld] = useState<"loop" | "away" | null>(null);
   useEffect(() => {
     if (left <= 0) return;
     const timer = window.setTimeout(() => setLeft((n) => n - 1), 1000);
     return () => window.clearTimeout(timer);
   }, [left]);
-  // Counted once when the countdown ends, whatever renders after it.
-  const due = useEffectEvent(() => { if (mayReload(sessionStore(), Date.now())) reload(); else setHeld(true); });
+  // Counted once when the countdown ends, whatever renders after it; one try at a time.
+  const asking = useRef(false);
+  const openFitting = async (byHand: boolean) => {
+    if (asking.current) return;
+    asking.current = true;
+    const open = await renew().finally(() => { asking.current = false; });
+    if (!open) setHeld("away"); else if (byHand || mayReload(sessionStore(), Date.now())) open(); else setHeld("loop");
+  };
+  const due = useEffectEvent(() => { void openFitting(false); });
   useEffect(() => { if (left === 0) due(); }, [left]);
+  useEffect(() => {
+    if (held !== "away") return;
+    const timer = window.setInterval(() => due(), RENEW_AGAIN_MS);
+    return () => window.clearInterval(timer);
+  }, [held]);
   return <Card icon={<RefreshCw size={30} strokeWidth={1.5} />} dim
     title={held ? t("EmberDeck wurde aktualisiert") : t("EmberDeck wurde aktualisiert – lädt neu in {s} s", { s: Math.max(0, left) })}
-    detail={held ? t("Die Seite hat gerade schon neu geladen. Bitte noch einmal von Hand neu laden.") : undefined}>
-    {held && <button className="primary-button" onClick={reload}><RefreshCw size={17} />{t("Neu laden")}</button>}
+    detail={held === "loop" ? t("Die Seite hat gerade schon neu geladen. Bitte noch einmal von Hand neu laden.")
+      : held ? t("Die neue Seite kommt, sobald der PC wieder erreichbar ist.") : undefined}>
+    {held === "loop" && <button className="primary-button" onClick={() => void openFitting(true)}><RefreshCw size={17} aria-hidden="true" />{t("Neu laden")}</button>}
   </Card>;
 }

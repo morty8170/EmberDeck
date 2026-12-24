@@ -25,6 +25,12 @@ public sealed partial class RemoteStatic
     public const long TotalLimit = 64_000_000;
     /// <summary>The cache rule of hashed build files (their name changes with their content).</summary>
     internal const string ImmutableCache = "private, max-age=31536000, immutable";
+    /// <summary>For the start page, its start script and the manifest while the remote access runs: a home-screen icon opens the address of
+    /// home, which the phone does not reach on the road, so the browser may start the page from its own store. The page asks
+    /// for them anew on every visit at home, and as soon as the PC runs another version (remote/road.ts).</summary>
+    internal const string StartCache = "private, max-age=31536000";
+    /// <summary>The files a start needs that do not carry their content in their name.</summary>
+    internal static bool IsStartFile(string path) => path is "/" or "/assets/boot.js" or "/manifest.webmanifest";
 
     /// <summary>One file as it goes out.</summary>
     internal sealed record Entry(string ContentType, bool Immutable, byte[] Plain, byte[]? Brotli, byte[]? Gzip)
@@ -78,6 +84,14 @@ public sealed partial class RemoteStatic
     /// <summary>remote.html was found.</summary>
     public bool HasPage => _files.ContainsKey("/");
 
+    /// <summary>What the page's own policy says about pictures (remote.html), and what it says on a phone. The file is the
+    /// PC's preview of a device, too, so it names the panel's own picture hosts and nothing else. On a phone the header's
+    /// policy applies as well (<see cref="RemoteSecurity.Headers"/>) and names the exact addresses, among them the VPN
+    /// listener's while it runs; the page's own one only has to let them through.</summary>
+    internal const string PagePictures = "img-src 'self' data: blob:", PhonePictures = PagePictures + " http:";
+
+    private static string ForPhones(string page) => page.Replace(PagePictures, PhonePictures, StringComparison.Ordinal);
+
     /// <summary>The phone page of this copy: wwwroot next to EmberDeck.exe.</summary>
     public static RemoteStatic Load() => Load(Path.Combine(AppContext.BaseDirectory, "wwwroot"));
 
@@ -91,7 +105,7 @@ public sealed partial class RemoteStatic
         var files = new Dictionary<string, Entry>(StringComparer.Ordinal);
         long total = 0;
 
-        bool Add(string urlPath, string file, bool immutable, out string? text)
+        bool Add(string urlPath, string file, bool immutable, out string? text, Func<string, string>? shape = null)
         {
             text = null;
             var extension = Path.GetExtension(file);
@@ -102,6 +116,7 @@ public sealed partial class RemoteStatic
             {
                 try { text = new UTF8Encoding(false, true).GetString(bytes); }
                 catch (DecoderFallbackException) { return false; }
+                if (shape != null) bytes = Encoding.UTF8.GetBytes(text = shape(text));
                 brotli = Smaller(Compress(bytes, s => new BrotliStream(s, CompressionLevel.Optimal, true)), bytes);
                 gzip = Smaller(Compress(bytes, s => new GZipStream(s, CompressionLevel.Optimal, true)), bytes);
             }
@@ -109,7 +124,7 @@ public sealed partial class RemoteStatic
             return true;
         }
 
-        if (!Add("/", Path.Combine(root, PageFile), false, out var page) || page == null)
+        if (!Add("/", Path.Combine(root, PageFile), false, out var page, ForPhones) || page == null)
         {
             Log.Info("remote-static", "no phone page");
             return Empty;

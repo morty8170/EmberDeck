@@ -74,21 +74,20 @@ the cable first, then the Wi-Fi, then the way through Tailscale, and back to the
 you turn the remote access off, the app drops that way at its next connection. When a newer version of the app is ready
 on the PC, the app says so on the road too; it is installed [over the USB cable only](phone-and-tablet.md#updating-it).
 
-**In a browser** (Safari on iPhone and iPad, and an Android browser you paired before the app was the way) a page keeps its pairing per address, and the VPN address
-is another one. So the page at home shows a calm note at the top: **Use on the road too?** (**Auch unterwegs nutzen?**).
-One tap on **Use on the road too** (**Auch unterwegs nutzen**) opens EmberDeck over the VPN, and the page there signs in
-by itself as the same device, with the same rights. No code, no confirmation on the PC. The connection note at the top
-then says **Over VPN – encrypted by the VPN** (**Über VPN – verschlüsselt durch das VPN**).
+**In a browser** (Safari on iPhone and iPad, also as an icon on the home screen, and an Android browser you paired before
+the app was the way) nothing has to be done either. While the page is connected to the PC at home, it learns the address
+for on the road over its signed connection and keeps it with its pairing. When the PC does not answer at home, the page
+tries the VPN address beside it by itself, and it goes back when home answers again. The page, its pairing and its icon
+stay the same: no question, no second icon, no browser bars, no new pairing. The connection note at the top then says
+**Over VPN – encrypted by the VPN** (**Über VPN – verschlüsselt durch das VPN**).
 
-Then put that page on the home screen, as the page suggests:
+Two things to know:
 
-- **Android browser paired before:** choose **Add to Home screen** in the browser menu. The icon uses the same sign-in.
-- **iPhone and iPad:** in Safari, **Share** → **Add to Home Screen**, and open the icon within a minute. A home-screen
-  app on iOS keeps its own storage, so while that note is shown the page keeps a fresh one-time handover in its address
-  for the icon to sign in with. If the icon still asks for pairing, pair it once with the short code from the PC (**Pair
-  a device**), as at home.
-
-The VPN address also works at home, as long as Tailscale is connected on the phone.
+- **Open EmberDeck once at home** on the device after you turned on **Reachable on the road too**, and leave it open for
+  some seconds. It learns the way then, and the browser keeps the page, so that the icon also opens on the road.
+- **After an EmberDeck update on the PC** the page loads anew at home. If the phone is on the road at that moment, the
+  new page opens at the PC's VPN address instead, signed in by itself as the same device. On an iPhone or iPad the
+  browser's bars show there until you open EmberDeck at home again.
 
 ## State and checks
 
@@ -117,8 +116,9 @@ Common causes:
 | **Tailscale is not connected on the PC** | Open Tailscale on the PC and connect; EmberDeck goes on by itself. |
 | **The firewall rule for VPN is missing** | Choose **Allow** and confirm the Windows prompt with **Yes**. |
 | The phone does not reach the PC on the road | Is Tailscale on the phone connected, with the same account? Phones allow only one VPN at a time: turn off another VPN on the phone. Is the PC on and EmberDeck running? |
-| A browser page asks to pair on the VPN address | Tap **Use on the road too** once more on the page at home; a handover is valid for one minute and once. Or, on an iPhone or iPad, pair there with the short code. |
-| An Android browser shows **EmberDeck app for Android** (**EmberDeck-App für Android**) | A new Android device uses the EmberDeck app. A browser you paired before gets back in with **Use on the road too** on the page at home. |
+| The icon does not open on the road, or the page says **PC not reachable** (**PC nicht erreichbar**) there although the VPN is connected | Open EmberDeck once at home and leave it open for some seconds, so the device knows the way and keeps the page. |
+| A page asks to pair at the VPN address | Open EmberDeck again as usual, with its icon or the address of home. Or, on an iPhone or iPad, pair there with the short code. |
+| An Android browser shows **EmberDeck app for Android** (**EmberDeck-App für Android**) | A new Android device uses the EmberDeck app. A browser you paired before opens EmberDeck again at the address of home. |
 | The phone shows **host-mismatch** (421) | Open the address exactly as EmberDeck shows it. A Tailscale name works only after you entered it under **Advanced: Tailscale name (MagicDNS)**. |
 
 ## Security
@@ -131,12 +131,18 @@ Common causes:
   Tailscale adapter **Public**. The rule of the home network stays as it is.
 - **The address comes signed.** A device learns the address for on the road only over its signed-in connection, with a
   signature of that connection's key; nothing else on the network can point it elsewhere. The app keeps it only from a
-  page it trusts with its key.
-- **The handover is single use.** **Use on the road too** asks the PC for a one-time code over the signed connection. The
-  page works out the handover from it with its own key, so the code alone, which travels over the Wi-Fi, is worth
-  nothing. The handover is valid for one minute and once, only for that device and only on the VPN address; too many
-  failed tries pause it for everyone. The page on the VPN address gets a credential of its own for the same device, which
-  works only over the VPN; the key of home is never copied. Removing the device on the PC ends both.
+  page it trusts with its key. "Off" reaches the devices only when you turn the remote access off: while it is on, they
+  keep the way even if Tailscale or EmberDeck does not run for a while.
+- **Only the PC with the device's key counts there.** At the VPN address the page signs in with its own key, which never
+  goes over the network, and the PC has to prove that it knows it too. Whatever else might answer there gets no
+  connection, runs no code in the page and cannot end the pairing. From the page of home, EmberDeck accepts only this
+  sign-in at its VPN address: no pairing, no handover, and it names the address in the page's security rules only while
+  the remote access runs. The page itself and its code always come from the address of home.
+- **The handover is single use.** It is needed only when the PC was updated while the phone is on the road: the page then
+  asks the PC for a one-time code over its signed connection and works out the handover from it with its own key, so the
+  code alone is worth nothing. The handover is valid for one minute and once, only for that device and only on the VPN
+  address; too many failed tries pause it for everyone. The page on the VPN address gets a credential of its own for the
+  same device, which works only over the VPN; the key of home is never copied. Removing the device on the PC ends both.
 - **Same rights.** A device may do on the road exactly what it may do at home. Change rights under **Phone & tablet →
   device → Settings → Rights** (**Handy & Tablet → Gerät → Einstellungen → Rechte**). Wrong pairing attempts lock out
   the address that sent them, with a limit for all addresses together.
@@ -159,9 +165,11 @@ Common causes:
 - The PC must be on and awake, and EmberDeck must run. Remote access does not wake the PC.
 - On the road the page uses mobile data while it is open.
 - The VPN app must stay connected on the phone. Phones allow only one VPN at a time.
-- In a browser, each page address keeps its own sign-in: one tap on **Use on the road too** at home is needed once. An
-  iPhone's or iPad's home-screen app has its own storage again; if the one-time handover does not reach it, it needs one
-  pairing with the short code.
+- The browser must have kept the page for the icon to open on the road. Browsers delete what they keep when space runs out
+  or after a long time without use; then open EmberDeck once at home again.
+- On the road the PC's pictures come from another address than the page, so cards do not take their colour from the album
+  cover there.
 - Only Tailscale is supported. Other VPNs are not recognised, and EmberDeck never uses their addresses.
 - No HTTPS; the VPN encrypts the connection.
-- Not yet tried with a real phone over a VPN.
+- Checked with automated tests and, for the EmberDeck app, in the Android emulator; the browser way not yet with a real
+  iPhone or iPad.

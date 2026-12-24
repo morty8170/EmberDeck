@@ -808,10 +808,14 @@ public sealed partial class RemoteProjectionTests
         // No layout assigned, or automatic views on (the default): every view.
         Assert.Equal(["gaming", "standard"], Views(null));
         Assert.Equal(["gaming", "standard"], Views("auto"));
-        // Automatic views off: an automatic layout only needs the start dashboard, an own layout only its own pages.
+        // Automatic views off: an automatic layout only needs the start dashboard, an own layout only its own pages. The start
+        // dashboard is then empty but there: the page draws no profile without one (remote/deviceData.ts deviceProfile).
         Assert.Equal(["standard"], Views("auto-off"));
-        Assert.Empty(Views("custom-off"));
-        Assert.Single(RemoteProjection.Profile(profile, All, new RemoteHandles(), Base, "custom-off")["deviceLayouts"]![0]!["pages"]!.AsArray());
+        Assert.Equal(["standard"], Views("custom-off"));
+        var own = RemoteProjection.Profile(profile, All, new RemoteHandles(), Base, "custom-off");
+        Assert.Empty(own["layouts"]!["standard"]!.AsArray());
+        Assert.Single(own["deviceLayouts"]![0]!["pages"]!.AsArray());
+        Assert.NotEmpty(RemoteProjection.Profile(profile, All, new RemoteHandles(), Base, "auto-off")["layouts"]!["standard"]!.AsArray());
     }
 
     [Fact]

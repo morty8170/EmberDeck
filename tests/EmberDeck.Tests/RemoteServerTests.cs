@@ -1007,15 +1007,15 @@ public sealed class RemoteServerTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Third_session_of_a_device_is_refused()
+    public async Task Fifth_session_of_a_device_is_refused()
     {
         var server = await Start();
-        await SignIn(server);
-        await SignIn(server);
+        for (var i = 0; i < RemoteServer.MaxSessionsPerDevice; i++) await SignIn(server);
         var (client, _, _) = await SendAuth(server);
         Assert.Empty(await client.UntilClosed());
         Assert.Equal(RemoteCloseCodes.TooManyAttempts, (int)client.CloseStatus!);
-        Assert.Equal(2, _hub.Count);
+        // Two ways to the PC, each perhaps with a predecessor that has not timed out yet; never more.
+        Assert.Equal(4, _hub.Count);
     }
 
     [Fact]
@@ -1530,7 +1530,52 @@ public sealed class RemoteServerTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task The_app_hears_that_the_way_on_the_road_is_off_and_a_browser_hears_nothing()
+    public async Task A_device_on_the_wifi_hears_only_bye_when_its_listener_stops_before_the_vpn_listener()
+    {
+        // The order in which EmberDeck ends (RemoteController.StopAsync): the remote access is still switched on, so nothing
+        // may tell the device to drop the way on the road.
+        var server = await StartLanAndVpn();
+        var signedIn = await SignIn(server);
+        Assert.NotNull((await NextOf(signedIn.Client, "vpn"))["origin"]);
+        async Task End()
+        {
+            await server.StopAsync("stopped");
+            await server.StopVpnAsync("stopped");
+        }
+        var ending = End();
+        var last = await signedIn.Client.UntilClosed();
+        await ending;
+        Assert.DoesNotContain(last, f => f["t"]?.GetValue<string>() == "vpn");
+        Assert.Equal("stopped", Assert.Single(last, f => f["t"]?.GetValue<string>() == "bye")["reason"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task While_the_remote_access_is_switched_on_no_device_loses_the_way_when_its_listener_is_away()
+    {
+        var server = await StartLanAndVpn();
+        server.VpnWanted = true;
+        var here = await SignIn(server);
+        Assert.NotNull((await NextOf(here.Client, "vpn"))["origin"]);
+        // Tailscale reconnects, the PC wakes up: neither those still signed in nor those that sign in now hear "off".
+        await server.StopVpnAsync("stopped");
+        var keeps = (JsonObject)HelloFrame.DeepClone();
+        keeps["road"] = true;
+        var page = await SignIn(server, hello: keeps);
+        foreach (var client in new[] { here, page })
+        {
+            await client.Command("c1", "init");
+            var before = new List<JsonObject>();
+            while (await client.Client.Next() is { } frame && frame["id"] == null) before.Add(frame);
+            Assert.DoesNotContain(before, f => f["t"]?.GetValue<string>() == "vpn");
+        }
+        // Switched off meanwhile, they hear it at once.
+        server.VpnWanted = false;
+        Assert.Null((await NextOf(here.Client, "vpn"))["origin"]);
+        Assert.Null((await NextOf(page.Client, "vpn"))["origin"]);
+    }
+
+    [Fact]
+    public async Task Whoever_keeps_the_way_on_the_road_hears_that_it_is_off_and_other_pages_hear_nothing()
     {
         var server = await Start();
         // The EmberDeck app (its hello names it): told that there is no way on the road, so it drops one it kept.
@@ -1543,7 +1588,14 @@ public sealed class RemoteServerTests : IAsyncDisposable
         var off = await NextOf(app, "vpn");
         Assert.Null(off["origin"]);
         Assert.Equal(VpnMac(RemoteCrypto.Hmac(Key, "sess", nonceS, nonceC), null, null), off["mac"]!.GetValue<string>());
-        // A browser page hears nothing while the way is off (it has nothing to drop).
+        // So is a page at home that keeps one.
+        var keeps = (JsonObject)HelloFrame.DeepClone();
+        keeps["road"] = true;
+        var page = await SignIn(server, hello: keeps);
+        Assert.Null((await NextOf(page.Client, "vpn"))["origin"]);
+        page.Client.Dispose();
+        await Eventually(() => _hub.Count == 1, "the page's session ended");
+        // A page that keeps none hears nothing (it has nothing to drop).
         var browser = await SignIn(server);
         await browser.Command("c1", "init");
         var before = new List<JsonObject>();
@@ -1651,6 +1703,160 @@ public sealed class RemoteServerTests : IAsyncDisposable
         var refused = await NextOf(lan.Client, "");
         Assert.Null(refused["result"]);
         Assert.Equal("Für dieses Gerät nicht freigegeben.", refused["error"]!.GetValue<string>());
+    }
+
+    /// <summary>The page at home on the road: it keeps its own origin and connects to the VPN listener's address.</summary>
+    private Task<Client> FromHome(RemoteServer server, string? origin = null) =>
+        Connect(server, origin ?? "http://" + HostOf(server), host: "127.0.0.1:" + server.VpnBinding!.Port);
+
+    [Fact]
+    public async Task On_the_road_the_page_at_home_keeps_its_address_and_signs_in_at_the_vpn_address_with_its_own_key()
+    {
+        var server = await StartLanAndVpn();
+        var (client, nonceS) = await Challenge(FromHome(server));
+        var nonceC = NewNonce();
+        await client.Send(new JsonObject { ["t"] = "auth", ["device"] = DeviceId, ["nonceC"] = nonceC, ["mac"] = RemoteCrypto.B64Url(RemoteCrypto.Hmac(Key, "auth", nonceS, nonceC)) });
+        var ready = (await client.Next())!;
+        Assert.Equal("ready", ready["t"]!.GetValue<string>());
+        // The PC proves itself there with the device's key as everywhere; the link is no secure one.
+        Assert.Equal(RemoteCrypto.B64Url(RemoteCrypto.Hmac(Key, "ready", nonceS, nonceC)), ready["mac"]!.GetValue<string>());
+        Assert.False(ready["secure"]!.GetValue<bool>());
+        await Eventually(() => _hub.Count == 1, "signed in"); // the ready frame may arrive a moment before the session is listed
+        var session = Assert.Single(_hub.Sessions);
+        Assert.Equal((RemoteListeners.Vpn, false, false), (session.Listener, session.Secure, session.VpnKey));
+        // Same commands, same answers.
+        await new SignedIn(client, ready, RemoteCrypto.Hmac(Key, "sess", nonceS, nonceC)).Command("c1", "init");
+        Assert.NotNull((await NextOf(client, ""))["result"]);
+        // The credential of the page on the VPN address is no key of the page at home.
+        var (other, otherS) = await Challenge(FromHome(server));
+        await other.Send(new JsonObject { ["t"] = "auth", ["device"] = DeviceId, ["nonceC"] = nonceC, ["mac"] = RemoteCrypto.B64Url(RemoteCrypto.Hmac(RemoteHandover.VpnKey(Key), "auth", otherS, nonceC)) });
+        Assert.Empty(await other.UntilClosed());
+        Assert.Equal(RemoteCloseCodes.AuthFailed, (int)other.CloseStatus!);
+    }
+
+    [Fact]
+    public async Task From_the_page_at_home_there_is_only_the_sign_in_at_the_vpn_address()
+    {
+        var asked = 0;
+        var server = await Start(confirm: _ => { asked++; return Task.FromResult<PairDecision?>(new PairDecision(RemoteDefaults.Conservative, null)); });
+        server.VpnBindable = address => address.Equals(IPAddress.Loopback);
+        Assert.Equal(RemoteStartResult.Ok, await server.StartVpnAsync(new RemoteBinding(IPAddress.Loopback, 0, false) { Vpn = true }));
+        var vpnHost = "127.0.0.1:" + server.VpnBinding!.Port;
+        // No pairing, not even with the right secret, and no handover: both belong to a page of the VPN address itself.
+        var secret = RemoteCrypto.FromB64Url(server.Pairing.Start(DateTimeOffset.UtcNow).QrSecretB64);
+        var nonce = server.Handover.Issue(DeviceId, false, DateTimeOffset.UtcNow)!;
+        foreach (var frame in new Func<string, string, JsonObject>[]
+        {
+            (nonceS, nonceC) => new() { ["t"] = "pair", ["nonceC"] = nonceC, ["name"] = "Handy", ["proof"] = RemoteCrypto.B64Url(RemoteCrypto.Hmac(secret, "pair", nonceS, nonceC, "Handy")) },
+            (nonceS, nonceC) => new() { ["t"] = "handover", ["device"] = DeviceId, ["nonce"] = nonce, ["nonceC"] = nonceC, ["proof"] = RemoteCrypto.B64Url(RemoteCrypto.Hmac(RemoteCrypto.Hmac(Key, "handover", nonce), "redeem", nonceS, nonceC)) },
+        })
+        {
+            var (client, nonceS) = await Challenge(FromHome(server));
+            await client.Send(frame(nonceS, NewNonce()));
+            Assert.Empty(await client.UntilClosed());
+            Assert.Equal(RemoteCloseCodes.AuthFailed, (int)client.CloseStatus!);
+        }
+        Assert.Equal(0, asked);
+        Assert.Single(_devices.All);
+        Assert.Empty(_hub.Sessions);
+        Assert.True(server.Pairing.IsOpen(DateTimeOffset.UtcNow));
+        // Any other page stays out: a website, another port, a secure or public origin, an opaque one.
+        foreach (var origin in new[] { "http://evil.example:" + server.Binding!.Port, "http://127.0.0.1:1", "https://" + HostOf(server), "http://192.0.2.10:" + server.Binding.Port, "null" })
+        {
+            var socket = new ClientWebSocket();
+            socket.Options.CollectHttpResponseDetails = true;
+            socket.Options.SetRequestHeader("Origin", origin);
+            Assert.Equal(403, await RefusedStatus(() => socket.ConnectAsync(new Uri($"ws://{vpnHost}/ws"), CancellationToken.None), socket));
+        }
+        // Only the socket: the files and the HTTP way keep to their own origin.
+        var home = "http://" + HostOf(server);
+        Assert.Equal(403, (await Raw(server.VpnBinding.Port, $"GET /manifest.webmanifest HTTP/1.1\nHost: {vpnHost}\nConnection: close\nOrigin: {home}\n")).Status);
+        Assert.Equal(403, (await Raw(server.VpnBinding.Port, $"GET /ws HTTP/1.1\nHost: {vpnHost}\nConnection: close\nOrigin: {home}\n")).Status);
+        Assert.Equal(403, (await Raw(server.VpnBinding.Port, $"POST /api/session HTTP/1.1\nHost: {vpnHost}\nConnection: close\nContent-Length: 0\nOrigin: {home}\n")).Status);
+        // The other way round there is nothing: the LAN listener answers no page of the VPN address.
+        var back = new ClientWebSocket();
+        back.Options.CollectHttpResponseDetails = true;
+        back.Options.SetRequestHeader("Origin", "http://" + vpnHost);
+        Assert.Equal(403, await RefusedStatus(() => back.ConnectAsync(new Uri($"ws://{HostOf(server)}/ws"), CancellationToken.None), back));
+    }
+
+    [Fact]
+    public async Task The_page_at_home_may_use_the_vpn_address_only_while_it_runs_and_only_for_its_socket_and_pictures()
+    {
+        var server = await StartLanAndVpn();
+        var vpnHost = "127.0.0.1:" + server.VpnBinding!.Port;
+        var home = await Get(server, "/");
+        AssertSecurityHeaders(home, HostOf(server));
+        var csp = home.Headers["Content-Security-Policy"];
+        Assert.Contains($"connect-src 'self' ws://{HostOf(server)} ws://{vpnHost};", csp);
+        Assert.Contains($"img-src 'self' data: blob: http://{vpnHost};", csp);
+        Assert.Contains("script-src 'self';", csp);
+        // The page on the VPN address keeps to its own server.
+        var road = await Raw(server.VpnBinding.Port, $"GET / HTTP/1.1\nHost: {vpnHost}\nConnection: close\n");
+        Assert.Contains($"connect-src 'self' ws://{vpnHost};", road.Headers["Content-Security-Policy"]);
+        Assert.Contains("img-src 'self' data: blob:;", road.Headers["Content-Security-Policy"]);
+        // A picture of a live session may show on the page at home; nothing else of the VPN listener, and nothing at home.
+        var session = await SignIn(server);
+        var cap = session.Ready["cap"]!.GetValue<string>();
+        Task<RawResponse> Vpn(string path) => Raw(server.VpnBinding!.Port, $"GET {path} HTTP/1.1\nHost: {vpnHost}\nConnection: close\n");
+        var picture = await Vpn($"/m/{cap}/cover/{CoverKey}");
+        Assert.Equal((200, "cross-origin"), (picture.Status, picture.Headers["Cross-Origin-Resource-Policy"]));
+        foreach (var other in new[] { road, home, await Vpn("/manifest.webmanifest"), await Vpn("/assets/remote-Ab12Cd34.js"), await Get(server, $"/m/{cap}/cover/{CoverKey}") })
+            Assert.Equal("same-origin", other.Headers["Cross-Origin-Resource-Policy"]);
+        await server.StopVpnAsync("stopped");
+        csp = (await Get(server, "/")).Headers["Content-Security-Policy"];
+        Assert.Contains($"connect-src 'self' ws://{HostOf(server)};", csp);
+        Assert.Contains("img-src 'self' data: blob:;", csp);
+    }
+
+    /// <summary>Two policies apply to the page on a phone: the header names the exact addresses, the page's own one lets the
+    /// pictures of the VPN address through to it. The file itself, also the PC's preview, stays as strict as it is.</summary>
+    [Fact]
+    public async Task Only_the_copy_for_phones_lets_pictures_through_to_the_headers_policy()
+    {
+        var source = Repository.Read(Path.Combine("src", "ui", "remote.html"));
+        Assert.Equal(2, source.Split(RemoteStatic.PagePictures).Length);
+        Assert.DoesNotContain("img-src 'self' data: blob: http:", source.Replace("https:", ""));
+        var root = Wwwroot();
+        File.WriteAllText(Path.Combine(root, "remote.html"), source);
+        var server = AsLan(new RemoteServer(_hub, Commands(), _devices, _ui.Run, RemoteStatic.Load(root), Pictures()));
+        _servers.Add(server);
+        Assert.Equal(RemoteStartResult.Ok, await server.StartAsync(Lan));
+        var page = await Get(server, "/");
+        Assert.Equal(source.Replace(RemoteStatic.PagePictures, RemoteStatic.PhonePictures), page.Body);
+        Assert.Contains("img-src 'self' data: blob:;", page.Headers["Content-Security-Policy"]);
+    }
+
+    /// <summary>A home-screen icon opens the address of home; on the road only the browser's own store can start it.</summary>
+    [Fact]
+    public async Task Only_while_the_remote_access_runs_the_browser_keeps_the_start_of_the_page_at_home()
+    {
+        var root = Wwwroot();
+        File.WriteAllText(Path.Combine(root, "remote.html"), File.ReadAllText(Path.Combine(root, "remote.html")).Replace("<head>", "<head><script src=\"/assets/boot.js\"></script>"));
+        File.WriteAllText(Path.Combine(root, "assets", "boot.js"), "document.title='start';");
+        var server = AsLan(new RemoteServer(_hub, Commands(), _devices, _ui.Run, RemoteStatic.Load(root), Pictures()));
+        _servers.Add(server);
+        Assert.Equal(RemoteStartResult.Ok, await server.StartAsync(Lan));
+        async Task Expect(string expected)
+        {
+            foreach (var path in new[] { "/", "/assets/boot.js", "/manifest.webmanifest" })
+            {
+                var file = await Get(server, path);
+                Assert.Equal((200, expected), (file.Status, file.Headers["Cache-Control"]));
+            }
+            // The rest is as ever: hashed files for good, everything else never.
+            Assert.Equal(RemoteStatic.ImmutableCache, (await Get(server, "/assets/remote-Ab12Cd34.js")).Headers["Cache-Control"]);
+            Assert.Equal("no-store", (await Get(server, "/missing")).Headers["Cache-Control"]);
+        }
+        await Expect("no-store");
+        server.VpnBindable = address => address.Equals(IPAddress.Loopback);
+        Assert.Equal(RemoteStartResult.Ok, await server.StartVpnAsync(new RemoteBinding(IPAddress.Loopback, 0, false) { Vpn = true }));
+        await Expect("private, max-age=31536000");
+        // The page of the VPN address itself is reachable wherever its icon is: no store.
+        var vpnHost = "127.0.0.1:" + server.VpnBinding!.Port;
+        Assert.Equal("no-store", (await Raw(server.VpnBinding.Port, $"GET / HTTP/1.1\nHost: {vpnHost}\nConnection: close\n")).Headers["Cache-Control"]);
+        await server.StopVpnAsync("stopped");
+        await Expect("no-store");
     }
 
     [Fact]
@@ -2287,17 +2493,17 @@ public sealed class RemoteServerTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Third_session_of_a_device_is_refused_over_http_too()
+    public async Task Fifth_session_of_a_device_is_refused_over_http_too()
     {
         var server = await Start();
         await HttpSignIn(server);
-        await SignIn(server);
+        for (var i = 1; i < RemoteServer.MaxSessionsPerDevice; i++) await SignIn(server);
         var (pending, nonceS) = await HttpChallenge(server);
-        var third = await HttpAuth(server, pending, nonceS, NewNonce());
-        Assert.Equal(429, third.Status);
-        Assert.Equal(RemoteCloseCodes.TooManyAttempts, CloseCode(third));
-        AssertApiHeaders(third.Response, HostOf(server)); // finding A3-7: on refusals too
-        Assert.Equal(2, _hub.Count);
+        var fifth = await HttpAuth(server, pending, nonceS, NewNonce());
+        Assert.Equal(429, fifth.Status);
+        Assert.Equal(RemoteCloseCodes.TooManyAttempts, CloseCode(fifth));
+        AssertApiHeaders(fifth.Response, HostOf(server)); // finding A3-7: on refusals too
+        Assert.Equal(4, _hub.Count);
     }
 
     [Fact]

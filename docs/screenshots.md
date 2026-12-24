@@ -122,7 +122,7 @@ demo values that open nothing. The phone and the tablet are the live preview of 
 device. For these pictures the demo devices have **Start programs and shortcuts**, so every card is live, the shortcut
 tiles too, and the demo Home page has the volume tile and the audio device in place of the media card and mute mic in
 place of the PC controls. Only a tablet has the audio island (not on a page with a media card). The connection dot and
-**Unencrypted (Wi-Fi)** appear only on a real phone or tablet, not in the preview.
+**Unencrypted (home network)** appear only on a real phone or tablet, not in the preview.
 
 | | |
 | --- | --- |

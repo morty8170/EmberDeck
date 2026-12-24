@@ -612,8 +612,8 @@ rights, so there you untick what a device should not do. The update to this vers
   works on a device behind its right or data area; only a part that belongs to managing EmberDeck says **This part stays
   on the PC.** (**Dieser Teil bleibt am PC.**).
 - Videos and web wallpapers are not shown on phones.
-- The phone shows a small dot for the connection state and a discreet note **Unencrypted (Wi-Fi)** (**Unverschlüsselt
-  (WLAN)**) in a slim strip above the cards; over the [remote access](remote-access.md) it says **Over VPN – encrypted
+- The phone shows a small dot for the connection state and a discreet note **Unencrypted (home network)**
+  (**Unverschlüsselt (Heimnetz)**) in a slim strip above the cards; over the [remote access](remote-access.md) it says **Over VPN – encrypted
   by the VPN** (**Über VPN – verschlüsselt durch das VPN**), and on the USB cable there is no note. With nothing in it,
   the strip folds away and the dot sits in the top corner.
 - **Audio island (tablets only):** while music plays on the PC, a tablet shows a small black capsule in the middle of

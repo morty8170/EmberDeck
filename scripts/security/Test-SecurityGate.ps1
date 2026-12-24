@@ -110,7 +110,7 @@ try {
     # is as before. A probe whose text is not found in the copy is a failure too (it would prove nothing).
     $probe = 'src/EmberDeck/Services/Remote/GateProbe.cs'
     $class = { param($body) "namespace EmberDeck.Services.Remote;`ninternal static class GateProbe { $body }`n" }
-    $serveHeaders = '        foreach (var (name, value) in RemoteSecurity.Headers(hostAllowed ? host! : OwnHost(binding))) response.Headers[name] = value;'
+    $serveHeaders = '        foreach (var (name, value) in RemoteSecurity.Headers(hostAllowed ? host! : OwnHost(binding), RoadOf(binding), RoadPicture(context, binding))) response.Headers[name] = value;'
     $failHeaders = "            foreach (var (name, value) in RemoteSecurity.Headers(OwnHost(binding))) response.Headers[name] = value;`n            Status(response, StatusCodes.Status500InternalServerError);"
     $probes = [ordered]@{
         'IPAddress.Any in Services/Remote'       = @{ file = $probe; expect = 'Platzhalteradresse'; content = (& $class 'internal static readonly System.Net.IPEndPoint All = new(System.Net.IPAddress.Any, 47823);') }

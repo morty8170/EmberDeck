@@ -1,9 +1,11 @@
-// The one-tap handover of the remote access ("Auch unterwegs nutzen", host: RemoteHandover.cs, THREAT_MODEL T38). A
-// paired browser page keeps its key per page origin, and the PC's VPN address is another origin: instead of a new
-// pairing, the page at home asks the PC for a nonce over its signed-in session, works out the token with its own key and
-// opens the VPN address with #handover=<device>.<nonce>.<token>. The page there takes the fragment out of the address at
-// once and redeems it on the VPN listener; the PC answers with the device's own credential for that address (never the
-// key of home). The Android app needs none of this: it keeps one key and learns the VPN address from the session.
+// The PC's VPN address as the pages use it, and the one-time handover to it (host: RemoteHandover.cs, THREAT_MODEL T38). On
+// the road a page at home keeps its address and only its link moves (road.ts). When the PC runs another version meanwhile,
+// that page cannot load anew from home; then the VPN address opens instead. A paired browser page keeps its key per page
+// origin, and that is another origin: instead of a new pairing the page asks the PC for a nonce over its signed-in session,
+// works out the token with its own key and opens the VPN address with #handover=<device>.<nonce>.<token>. The page there takes
+// the fragment out of the address at once and redeems it on the VPN listener; the PC answers with the device's own
+// credential for that address (never the key of home). The Android app needs none of this: it keeps one key and learns the
+// VPN address from the session.
 import { b64u, fromB64u, handoverToken } from "./protocol";
 import { isVpnHost } from "./route";
 import type { HandoverCredentials, VpnRoute } from "./socketTransport";
@@ -27,9 +29,6 @@ export function vpnRoute(frame: { origin?: unknown; named?: unknown }): VpnRoute
   const named = vpnOrigin(frame.named);
   return origin || named ? { origin, named } : null;
 }
-
-/** Where a browser goes: the MagicDNS name when the person set one (it stays the same), else the tailnet address. */
-export const handoverTarget = (route: VpnRoute | null): string | null => route?.named ?? route?.origin ?? null;
 
 /** What the Android app keeps as its address for on the road (its Connection.validVpn: an IPv4 tailnet address or a
  * ts.net name, http://host:port/); "" when the route has none of these (the app then drops its own). */
@@ -65,7 +64,3 @@ export function takeHandover(page: {
   if (!m || !isVpnHost(page.location.hostname)) return null;
   return { handover: { device: m[1], nonce: m[2], token: m[3] } };
 }
-
-/** Whether this page may offer "Auch unterwegs nutzen": a browser page (not the app, which switches by itself) that is
- * not on the VPN address yet, while the PC names a route. */
-export const offersHandover = (route: VpnRoute | null | undefined, inApp: boolean, onVpn: boolean) => !!route && !inApp && !onVpn;

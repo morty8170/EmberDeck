@@ -8,6 +8,8 @@
  *   (data-boot="module") it handles its own load failure (reload, E-LOAD-FAILED); then only a script file that fails to
  *   load counts at once, and any other uncaught error only if the entry is still not further after TIMEOUT_MS (a passing
  *   error while the interface still loads never replaces the start screen).
+ *   While the PC's remote access runs the browser keeps this page (RemoteStatic.StartCache) and may start an older one whose
+ *   script files are gone after an update: then it loads anew once a minute at most before the notice shows.
  * - The entry never ran within 15 s (its file is missing or hangs): E-BOOT-TIMEOUT. Once it runs it signals
  *   data-boot="module" and watches its own load (E-LOAD-TIMEOUT, remoteMain.tsx).
  * The texts fit the way: an iPhone or iPad updates iOS (every browser there is Safari's engine), others the browser; the
@@ -272,12 +274,24 @@
     else show("E-BOOT-ERROR");
   }
 
+  /* The device knows the way on the road (src/remote/road.ts), so this page may come from the browser's own store. */
+  function loadsAnew() {
+    try {
+      if (!window.localStorage.getItem("emberdeck.remote.road")) return false;
+      var now = new Date().getTime();
+      if (now - Number(window.sessionStorage.getItem("emberdeck.remote.anew") || 0) < 60000) return false;
+      window.sessionStorage.setItem("emberdeck.remote.anew", String(now));
+    } catch (e) { return false; }
+    window.location.reload();
+    return true;
+  }
+
   /* Capture phase: a script element that fails to load (the entry or a module it imports) reports here, too. */
   window.addEventListener("error", function (event) {
     if (settled()) return;
     var tag = event.target && event.target.tagName;
     if (tag && tag !== "SCRIPT") return; /* an image or stylesheet that failed: not the start */
-    if (tag) { show("E-BOOT-ERROR"); return; } /* a script file that did not load */
+    if (tag) { if (!loadsAnew()) show("E-BOOT-ERROR"); return; } /* a script file that did not load */
     failed();
   }, true);
   window.addEventListener("unhandledrejection", failed);

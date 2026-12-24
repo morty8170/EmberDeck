@@ -2,7 +2,7 @@
 // (dialogs/RemoteAccessSettings.tsx), its settings-search entries and the help's VPN steps (dialogs/troubleshootRules.ts).
 // Only the PC's lazy parts show them, so like en-remote-pc.ts this catalog loads with those parts (never with the start,
 // bundleBudget.ts): importing it adds its texts to the catalog in en.ts (never replacing one there), and every module that
-// shows one of them imports it (src/i18n.test.ts). The phone's own texts (the chip, "Auch unterwegs nutzen") are in
+// shows one of them imports it (src/i18n.test.ts). The phone's own texts (the chip) are in
 // en-remote.ts.
 import { en } from "./en";
 
@@ -58,8 +58,8 @@ export const enVpn34: Record<string, string> = {
   "Für iPhone und iPad": "For iPhone and iPad",
   "Hier „Auch unterwegs erreichbar“ einschalten und die Firewall für VPN freigeben.": "Turn on “Reachable on the road too” here and allow the firewall for VPN.",
   "Fertig: Gekoppelte Geräte nutzen den Weg von selbst.": "Done: paired devices use the way by themselves.",
-  "Die EmberDeck-App wechselt selbst zwischen Kabel, WLAN und unterwegs. Im Browser einmal am Gerät auf „Auch unterwegs nutzen“ tippen.":
-    "The EmberDeck app switches between cable, Wi-Fi and the road by itself. In a browser, tap “Use on the road too” once on the device.",
+  "App und Browser-Seite wechseln von selbst, ohne Nachfrage und mit demselben Symbol. Öffne EmberDeck am Gerät danach nur einmal zu Hause, damit es den Weg kennt.":
+    "The app and the page in a browser switch by themselves, without asking and with the same icon. Just open EmberDeck once at home on the device afterwards, so it knows the way.",
   "Tailscale ist für private Nutzung kostenlos – Bedingungen auf der Tailscale-Website.": "Tailscale is free for personal use – terms on the Tailscale website.",
   "Was es nicht ist": "What it is not",
   "Keine Portweiterleitung im Router, kein offener Zugang ins Internet und keine Cloud von EmberDeck. EmberDeck installiert und steuert Tailscale nicht; es erkennt nur dessen Netzwerkadapter.":
@@ -116,9 +116,10 @@ export const enVpn34: Record<string, string> = {
   "VPN am Handy prüfen": "Check the VPN on the phone",
   "Tailscale am Handy eingeschaltet und mit demselben Konto angemeldet wie am PC? Handys erlauben nur ein VPN gleichzeitig: ein anderes VPN am Handy ausschalten.":
     "Is Tailscale on the phone turned on and signed in with the same account as on the PC? Phones allow only one VPN at a time: turn off another VPN on the phone.",
-  "Im Browser einmal „Auch unterwegs nutzen“ tippen": "In a browser, tap “Use on the road too” once",
-  "Ein Browser merkt sich die Kopplung je Adresse: Zu Hause im WLAN am Gerät einmal „Auch unterwegs nutzen“ tippen – die Seite öffnet sich dann über das VPN, ohne neues Koppeln. Die EmberDeck-App nutzt den Weg von selbst.":
-    "A browser keeps the pairing per address: at home on Wi-Fi, tap “Use on the road too” once on the device – the page then opens through the VPN, without a new pairing. The EmberDeck app uses the way by itself.",
+  "EmberDeck am Gerät einmal zu Hause öffnen":
+    "Open EmberDeck once at home on the device",
+  "Den Weg für unterwegs lernt ein Gerät, während es zu Hause mit dem PC verbunden ist. Danach wechselt die Verbindung von selbst, ohne neues Koppeln und mit demselben Symbol.":
+    "A device learns the way on the road while it is connected to the PC at home. After that the connection switches by itself, without a new pairing and with the same icon.",
   "Handy und PC im selben Heimnetz? Kein Gäste-WLAN und keine „AP-Isolation“ im Router; bei Mesh-WLAN mit mehreren Netzen beide am selben Router. Ein VPN, das allen Verkehr umleitet, an PC und Handy ausschalten und am Handy WLAN statt mobiler Daten nutzen. Für unterwegs gibt es unter Handy & Tablet „Auch unterwegs erreichbar“.":
     "Phone and PC on the same home network? No guest Wi-Fi and no “AP isolation” in the router; with mesh Wi-Fi and several networks, both on the same router. Turn off a VPN that redirects all traffic on PC and phone, and use Wi-Fi instead of mobile data on the phone. For the road there is “Reachable on the road too” under Phone & tablet.",
   "Der Zugang für unterwegs läuft gerade nicht, deshalb gibt es keine VPN-Adresse.": "The way on the road is not running right now, so there is no VPN address.",

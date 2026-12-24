@@ -52,6 +52,14 @@ export interface LazyPartOptions<P = object> {
 /** For a part of a widget's card, which is empty without it. */
 export const inCard = { askAgain: true, frame: (content: ReactNode, state: PartState) => (state === "failed" ? content : null) };
 
+/** How every part and module of this page is loaded, in the order they were made. */
+const loads = new Set<() => Promise<unknown>>();
+/** Fetches every part and module there is, one after the other, also those the fetched ones bring along: a phone on the road
+ * cannot fetch them later (remote/road.ts). Quiet: what does not load now is asked for as usual when it is needed. */
+export async function preloadParts(): Promise<void> {
+  for (const load of loads) await load().catch(() => undefined);
+}
+
 /** Loads in flight, for the component tests: they wait for a part like a person waits for it (test/dom.tsx). */
 const inFlight = new Set<Promise<unknown>>();
 export const partsLoading = (): Promise<unknown> | null => inFlight.size ? Promise.all(inFlight) : null;
@@ -59,6 +67,7 @@ export const partsLoading = (): Promise<unknown> | null => inFlight.size ? Promi
 if (typeof window !== "undefined") Object.assign(window, { partsLoading });
 
 export function lazyPart<P extends object>(load: () => Promise<ComponentType<P>>, options: LazyPartOptions<P> = {}): LazyPart<P> {
+  loads.add(load);
   const frame = options.frame ?? ((content: ReactNode) => content);
   // One load for every place that shows the part; a failure stays until "Erneut versuchen" asks again.
   let outcome: Outcome<P> | null = null;
@@ -119,6 +128,7 @@ export interface LazyModule<T> {
  * loaded once, the first time it is asked for. A file that cannot be loaded is reported like a part's (main.tsx) and
  * asked for again on the next ask; the caller decides what shows meanwhile. Tests wait for it like for a part. */
 export function lazyModule<T>(load: () => Promise<T>): LazyModule<T> {
+  loads.add(load);
   let loaded: T | null = null;
   let pending: Promise<T> | null = null;
   // How often in a row the file was missing: only the first miss is reported.

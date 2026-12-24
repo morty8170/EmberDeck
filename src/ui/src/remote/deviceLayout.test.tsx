@@ -182,8 +182,8 @@ describe("the strip above the cards", () => {
     screen(932, 430);
     await phonePage();
     const state = document.querySelector(".remote-link-state");
-    expect(state?.querySelector(".remote-chip-full")?.textContent).toBe("Unverschlüsselt (WLAN)");
-    expect(state?.querySelector(".remote-chip-short")?.textContent).toBe("WLAN");
+    expect(state?.querySelector(".remote-chip-full")?.textContent).toBe("Unverschlüsselt (Heimnetz)");
+    expect(state?.querySelector(".remote-chip-short")?.textContent).toBe("Heimnetz");
     expect(state?.querySelector(".remote-chip-short")?.getAttribute("aria-hidden")).toBe("true");
     expect(document.querySelector(".remote-status")).toBeNull();
     // No global stylesheet styles the device's own parts.

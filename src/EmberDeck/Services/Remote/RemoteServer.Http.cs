@@ -74,6 +74,8 @@ public sealed partial class RemoteServer
     {
         /// <summary>What the hello said about the app (<see cref="ReadClient"/>), or null.</summary>
         public string? Client { get; init; }
+        /// <summary>The page keeps an address for on the road (<see cref="KeepsRoad"/>).</summary>
+        public bool Road { get; init; }
     }
 
     /* ---------------- shared with the WebSocket ---------------- */
@@ -112,6 +114,10 @@ public sealed partial class RemoteServer
         var line = new string(("app " + version + " · WebView " + webview).Where(c => char.IsAsciiLetterOrDigit(c) || c is ' ' or '.' or '·' or '-').Take(ClientLimit).ToArray());
         return line.Trim();
     }
+
+    /// <summary>The hello of a page at home that keeps the way on the road (<c>road: true</c>, remote/road.ts): it hears after
+    /// ready when the way is off.</summary>
+    private static bool KeepsRoad(JsonObject hello) => hello["road"] is JsonValue road && road.TryGetValue<bool>(out var keeps) && keeps;
 
     /// <summary>What each device's last hello said about the app, in memory (shared with the controller, which shows it).</summary>
     public RemoteClients Clients { get; init; } = new();
@@ -412,7 +418,7 @@ public sealed partial class RemoteServer
         {
             PurgeLocked(running.Http);
             placed = running.Http.Pending.Count < MaxPendingSignIns;
-            if (placed) running.Http.Pending[id] = new PendingSignIn(auth, viewport, form, Stopwatch.GetTimestamp()) { Client = ReadClient(hello!) };
+            if (placed) running.Http.Pending[id] = new PendingSignIn(auth, viewport, form, Stopwatch.GetTimestamp()) { Client = ReadClient(hello!), Road = KeepsRoad(hello!) };
         }
         if (!placed)
         {
@@ -510,8 +516,8 @@ public sealed partial class RemoteServer
         var ready = ReadyFrame(device, admitted.Session, AppShippedNow(), pending.Auth.ReadyMac);
         ready["session"] = admitted.Token;
         // The remote access's address comes first on the stream, signed with the session key (after the ready of this answer).
-        // As over the socket: the EmberDeck app also hears that it is off.
-        if ((VpnBinding != null || pending.Client != null) && VpnFrame(admitted.Session) is { } vpn) admitted.Session.SendControl(vpn);
+        // As over the socket: the EmberDeck app and a page that keeps the way also hear that it is off.
+        if (SaysVpn(pending.Client != null || pending.Road) && VpnFrame(admitted.Session) is { } vpn) admitted.Session.SendControl(vpn);
         await JsonAsync(response, StatusCodes.Status200OK, ready).ConfigureAwait(false);
     }
 

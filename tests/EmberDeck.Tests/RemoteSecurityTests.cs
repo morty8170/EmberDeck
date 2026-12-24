@@ -151,4 +151,46 @@ public sealed class RemoteSecurityTests
         Assert.Equal("DENY", h["X-Frame-Options"]);
         Assert.Equal("camera=(), microphone=(), geolocation=()", h["Permissions-Policy"]);
     }
+
+    /// <summary>While the remote access runs, a page of the LAN listener may also use the same server at its tailnet address
+    /// and name: its socket and its pictures, nothing else.</summary>
+    [Fact]
+    public void The_page_at_home_may_use_the_same_server_at_its_vpn_address_and_name_only()
+    {
+        var vpn = new RemoteBinding(IPAddress.Parse("100.101.102.103"), 47823, false) { Vpn = true, DnsName = "pc.example-tailnet.ts.net" };
+        Assert.Equal(" ws://100.101.102.103:47823 ws://pc.example-tailnet.ts.net:47823", RemoteSecurity.RoadSources(vpn, "ws"));
+        Assert.Equal(" http://100.101.102.103:47823", RemoteSecurity.RoadSources(vpn with { DnsName = null }, "http"));
+        Assert.Equal(" ws://[fd7a:115c:a1e0::5]:47823", RemoteSecurity.RoadSources(new RemoteBinding(IPAddress.Parse("fd7a:115c:a1e0::5"), 47823, false) { Vpn = true }, "ws"));
+        // A name that is none stays out of the header; no VPN listener, nothing to add.
+        Assert.Equal(" ws://100.101.102.103:47823", RemoteSecurity.RoadSources(vpn with { DnsName = "evil.example; script-src *" }, "ws"));
+        Assert.Equal("", RemoteSecurity.RoadSources(null, "ws"));
+        Assert.Equal("", RemoteSecurity.RoadSources(new RemoteBinding(IPAddress.Parse("192.168.0.10"), 47823, false), "ws"));
+        var own = RemoteSecurity.Headers("192.168.0.10:47823");
+        var page = RemoteSecurity.Headers("192.168.0.10:47823", vpn);
+        var csp = page["Content-Security-Policy"];
+        Assert.Contains("connect-src 'self' ws://192.168.0.10:47823 ws://100.101.102.103:47823 ws://pc.example-tailnet.ts.net:47823; manifest-src 'self'", csp);
+        Assert.Contains("img-src 'self' data: blob: http://100.101.102.103:47823 http://pc.example-tailnet.ts.net:47823; font-src 'self'", csp);
+        // Two sources more in two directives, and not one other change to any header.
+        Assert.Equal(own["Content-Security-Policy"], csp.Replace(" ws://100.101.102.103:47823 ws://pc.example-tailnet.ts.net:47823", "")
+            .Replace(" http://100.101.102.103:47823 http://pc.example-tailnet.ts.net:47823", ""));
+        Assert.Equal(own.Where(h => h.Key != "Content-Security-Policy"), page.Where(h => h.Key != "Content-Security-Policy"));
+        // A picture of the VPN listener may show on that page; that is all it changes.
+        var picture = RemoteSecurity.Headers("100.101.102.103:47823", roadPicture: true);
+        Assert.Equal("cross-origin", picture["Cross-Origin-Resource-Policy"]);
+        Assert.Equal(["Cross-Origin-Resource-Policy"], picture.Where(h => RemoteSecurity.Headers("100.101.102.103:47823")[h.Key] != h.Value).Select(h => h.Key));
+    }
+
+    [Theory]
+    [InlineData("http://192.168.0.10:47823", true)] [InlineData("http://10.0.0.7:47823", true)] [InlineData("http://172.16.0.9:47823", true)]
+    [InlineData("http://[fd12:3456::abcd]:47823", true)] [InlineData("HTTP://192.168.0.10:47823", true)]
+    // Another port, scheme or kind of address, a name, a path, an address written in another way.
+    [InlineData("http://192.168.0.10:47824", false)] [InlineData("https://192.168.0.10:47823", false)] [InlineData("http://192.168.0.10", false)]
+    [InlineData("http://100.101.102.103:47823", false)] [InlineData("http://127.0.0.1:47823", false)] [InlineData("http://8.8.8.8:47823", false)]
+    [InlineData("http://169.254.1.1:47823", false)] [InlineData("http://homeassistant.local:47823", false)] [InlineData("http://evil.example:47823", false)]
+    [InlineData("http://192.168.0.10:47823/", false)] [InlineData("http://u@192.168.0.10:47823", false)] [InlineData("http://192.168.10:47823", false)]
+    [InlineData("http://0300.0250.0.012:47823", false)] [InlineData("http://3232235530:47823", false)] [InlineData("http://192.168.0.10 :47823", false)]
+    [InlineData("http://[fd12:3456:0::abcd]:47823", false)] [InlineData("http://fd12:3456::abcd:47823", false)] [InlineData("http://[192.168.0.10]:47823", false)]
+    [InlineData("http://:47823", false)] [InlineData("null", false)] [InlineData("", false)] [InlineData(null, false)]
+    public void Only_the_page_of_a_private_address_with_the_same_port_is_the_page_at_home(string? origin, bool ok) =>
+        Assert.Equal(ok, RemoteSecurity.IsHomeOrigin(origin, 47823, RemoteSecurity.IsLanBindable));
 }

@@ -80,6 +80,20 @@ public static class RemoteSecurity
     public static bool IsAllowedOrigin(string? origin, string host) =>
         !string.IsNullOrEmpty(origin) && !string.IsNullOrEmpty(host) && string.Equals(origin, "http://" + host, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>The page of an EmberDeck at home, the origin of a LAN listener: exactly <c>http://</c>, a private LAN address
+    /// (<paramref name="lan"/>, <see cref="IsLanBindable"/>) as this server writes it, and <paramref name="port"/>. Only the
+    /// VPN listener's WebSocket asks (THREAT_MODEL T38): a phone keeps the page of home and signs in from there on the road,
+    /// with its key and nothing else. No name, no public address and no other port ever passes, so no website does.</summary>
+    public static bool IsHomeOrigin(string? origin, int port, Func<IPAddress, bool> lan)
+    {
+        const string scheme = "http://";
+        var end = ":" + port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (origin is not { Length: <= 80 } || !origin.StartsWith(scheme, StringComparison.OrdinalIgnoreCase) || !origin.EndsWith(end, StringComparison.Ordinal)
+            || origin.Length <= scheme.Length + end.Length) return false;
+        // Parsed only to ask which kind of address it is; the text must be the one this server would write for it.
+        return IPAddress.TryParse(origin[scheme.Length..^end.Length].Trim('[', ']'), out var address) && lan(address) && IsAllowedOrigin(origin, Format(address) + end);
+    }
+
     /// <summary>Sec-Fetch-Site: same-origin, or none (user-initiated navigation such as typing the address or opening a bookmark).</summary>
     public static bool IsSameOriginFetch(string? secFetchSite) => secFetchSite is "same-origin" or "none";
 
@@ -105,16 +119,28 @@ public static class RemoteSecurity
         return IsKnownFetchSite(site[0]) && IsDocumentNavigation(mode, dest, method, rawTarget);
     }
 
-    /// <summary>Security headers for every response of the remote server.</summary>
-    public static IReadOnlyDictionary<string, string> Headers(string host) => new Dictionary<string, string>
+    /// <summary>The Host values of the VPN listener (its tailnet address and, when set, its MagicDNS name) as sources of a
+    /// Content Security Policy with <paramref name="scheme"/>, each after a space; empty without a VPN listener.</summary>
+    internal static string RoadSources(RemoteBinding? vpn, string scheme)
     {
-        ["Content-Security-Policy"] = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; " +
-            $"font-src 'self'; connect-src 'self' ws://{host}; manifest-src 'self'; frame-src 'none'; worker-src 'none'; " +
+        if (vpn is not { Vpn: true }) return "";
+        var port = ":" + vpn.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return $" {scheme}://{Format(vpn.Address)}{port}" + (vpn.DnsName is { } name && NormalizeTailnetName(name) == name ? $" {scheme}://{name}{port}" : "");
+    }
+
+    /// <summary>Security headers for every response of the remote server. <paramref name="road"/>: the VPN listener, for the
+    /// pages of the LAN listener only: on the road such a page keeps its address and reaches the same server's WebSocket and
+    /// pictures there, and nothing else. <paramref name="roadPicture"/>: a picture of the VPN listener (/m/, only with the
+    /// capability of a live session), which that page may show although it comes from another address.</summary>
+    public static IReadOnlyDictionary<string, string> Headers(string host, RemoteBinding? road = null, bool roadPicture = false) => new Dictionary<string, string>
+    {
+        ["Content-Security-Policy"] = $"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:{RoadSources(road, "http")}; " +
+            $"font-src 'self'; connect-src 'self' ws://{host}{RoadSources(road, "ws")}; manifest-src 'self'; frame-src 'none'; worker-src 'none'; " +
             "frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'",
         ["X-Content-Type-Options"] = "nosniff",
         ["Referrer-Policy"] = "no-referrer",
         ["Cache-Control"] = "no-store",
-        ["Cross-Origin-Resource-Policy"] = "same-origin",
+        ["Cross-Origin-Resource-Policy"] = roadPicture ? "cross-origin" : "same-origin",
         ["Cross-Origin-Opener-Policy"] = "same-origin",
         ["X-Frame-Options"] = "DENY",
         ["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()",

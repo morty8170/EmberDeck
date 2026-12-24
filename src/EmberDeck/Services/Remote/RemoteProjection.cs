@@ -35,8 +35,8 @@ public static partial class RemoteProjection
     /// <summary>The saved profile as a device may see it. Of profile.deviceLayouts only the layout whose id is
     /// <paramref name="layoutId"/> (none when null or gone); widgets of the views and of that layout's pages with the same
     /// field allowlist. The views: all of them without an assigned layout or while its automatic views are on (the
-    /// default); with automatic views off only the start dashboard for an automatic layout and none for an own layout
-    /// (it has its own pages).</summary>
+    /// default); with automatic views off only the start dashboard for an automatic layout and an empty one for an own layout
+    /// (it has its own pages; without a start dashboard at all the page takes the PC for one that is not set up yet).</summary>
     public static JsonObject Profile(JsonNode profile, RemoteScopes scopes, RemoteHandles handles, string imageBase, string? layoutId, string? interfaceDesign = null)
     {
         var ctx = Context(scopes, handles, imageBase, null);
@@ -46,7 +46,9 @@ public static partial class RemoteProjection
         var autoViews = !(assigned?["autoViews"] is JsonValue flag && flag.GetValueKind() == JsonValueKind.False);
         var views = assigned == null || autoViews ? RemoteFieldPolicy.Modes
             : Str(assigned["mode"]) == "custom" ? FrozenSet<string>.Empty : StartOnly;
-        var output = new JsonObject { ["version"] = Scalar(source["version"]) ?? 1, ["layouts"] = Layouts(source["layouts"], views, ctx) };
+        var shown = Layouts(source["layouts"], views, ctx);
+        if (!views.Contains("standard")) shown["standard"] = new JsonArray();
+        var output = new JsonObject { ["version"] = Scalar(source["version"]) ?? 1, ["layouts"] = shown };
         if (assigned != null) output["deviceLayouts"] = new JsonArray(DeviceLayout(assigned, ctx));
         output["shortcuts"] = Each(source["shortcuts"], s => Shortcut(s, ctx)) ?? [];
         var settings = Settings(source["settings"], ctx);

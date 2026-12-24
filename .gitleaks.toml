@@ -111,9 +111,9 @@ regexes = ['''^(100\.101\.102\.103|100\.64\.0\.7|192\.168\.1\.20|10\.2\.0\.1|10\
 targetRules = ["emberdeck-private-network-address"]
 
 [[allowlists]]
-description = "RemoteServerTests checks the VPN listener's Host check with an artificial MagicDNS name and a look-alike (pc. and other.example-tailnet.ts.net); no real tailnet."
+description = "RemoteServerTests and RemoteSecurityTests check the VPN listener's Host check and the page's policy for the way on the road with an artificial MagicDNS name and a look-alike (pc. and other.example-tailnet.ts.net); no real tailnet."
 condition = "AND"
-paths = ['''tests/EmberDeck\.Tests/RemoteServerTests\.cs''']
+paths = ['''tests/EmberDeck\.Tests/Remote(Server|Security)Tests\.cs''']
 regexTarget = "match"
 regexes = ['''(?i)^(pc|other)\.example-tailnet\.ts\.net$''']
 targetRules = ["emberdeck-tailnet-host"]
@@ -124,9 +124,9 @@ paths = ['''src/ui/src/remoteAccess\.test\.tsx''']
 targetRules = ["emberdeck-private-network-address", "emberdeck-tailnet-host"]
 
 [[allowlists]]
-description = "handover.test.ts checks the remote access's signed vpn frame and the one-tap handover on the phone page with the same artificial tailnet samples as the other tests (100.101.102.103, pc.example-tailnet.ts.net); only these values."
+description = "The phone page's tests of the way on the road (the signed vpn frame and the one-time handover, the link that moves between home and the VPN address, the route the page keeps, the connection state) use the same artificial tailnet samples as the other tests (100.101.102.103, pc.example-tailnet.ts.net); only these values."
 condition = "AND"
-paths = ['''src/ui/src/remote/handover\.test\.ts''']
+paths = ['''src/ui/src/remote/(handover|otherWay)\.test\.ts$''', '''src/ui/src/remote/(road|ConnectionState)\.test\.tsx$''']
 regexTarget = "match"
 regexes = ['''(?i)^(100\.101\.102\.103|pc\.example-tailnet\.ts\.net)$''']
 targetRules = ["emberdeck-private-network-address", "emberdeck-tailnet-host"]

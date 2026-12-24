@@ -53,13 +53,15 @@ public sealed record PairDecision(RemoteDefaults Grants, string? LayoutChoice);
 /// (403; another site only for a real top-level navigation to "/", <see cref="RemoteSecurity.IsAllowedFetch"/>, so the
 /// page Android opens through adb or a camera QR code loads; a 403 to a document navigation gets the fixed help page of
 /// <see cref="RemoteForbiddenPage"/>, everything else stays empty); the WebSocket and /api/* also need the exact
-/// Origin and, when sent, Sec-Fetch-Site "same-origin". Browsers send Sec-Fetch-* only to secure origins (127.0.0.1,
+/// Origin and, when sent, Sec-Fetch-Site "same-origin". One other page passes at the VPN listener's WebSocket: this
+/// server's page at home (<see cref="RemoteSecurity.IsHomeOrigin"/>), which keeps its address on the road; it may sign in
+/// there with its device's key, never pair or hand over. Browsers send Sec-Fetch-* only to secure origins (127.0.0.1,
 /// HTTPS), so over WLAN-HTTP the Host and Origin checks carry the protection. The security headers
 /// (<see cref="RemoteSecurity.Headers"/>) go on every answer the server writes, with the checked Host or, before it
 /// passed, the server's own address; there is no Server header.</para>
 /// <para>Limits (for both listeners together): 16 WebSockets, of them at most 8 not signed in yet (32 further HTTP
 /// connections per listener, short keep-alive),
-/// 2 sessions per device, request line ≤ 2 KB, headers ≤ 8 KB, request head within 5 s, frames ≤ 64 KB (else close
+/// 4 sessions per device, request line ≤ 2 KB, headers ≤ 8 KB, request head within 5 s, frames ≤ 64 KB (else close
 /// 1009), sign-in or pairing within 5 s (else close 4408; before that only the challenge goes out), ≤ 20 commands per
 /// second and session (more are dropped, lasting load closes 4429), no permessage-deflate, exclusive use of the port.</para>
 /// <para>Each command is checked (MAC and seq, <see cref="RemoteAuth.VerifyCommand(JsonNode?)"/>), then runs on the UI
@@ -77,8 +79,9 @@ public sealed partial class RemoteServer : IAsyncDisposable
     /// <summary>Of those, connections not signed in yet (signing in or pairing) at most, so strangers in the network
     /// cannot take every place from the paired devices.</summary>
     public const int MaxUnsignedConnections = 8;
-    /// <summary>Sessions of one device at most (a reconnect while the old link has not timed out yet fits).</summary>
-    public const int MaxSessionsPerDevice = 2;
+    /// <summary>Sessions of one device at most: a page tries its two ways beside each other (at home and on the road), and
+    /// each may still have a dead one before it that has not timed out yet.</summary>
+    public const int MaxSessionsPerDevice = 4;
     /// <summary>Plain HTTP connections at most (page, build files, pictures), beside the WebSockets.</summary>
     public const int MaxHttpConnections = 32;
     /// <summary>Largest frame (text) a device may send.</summary>
@@ -167,15 +170,16 @@ public sealed partial class RemoteServer : IAsyncDisposable
     /// across restarts, so a lock after wrong proofs holds.</summary>
     public RemotePairing Pairing { get; } = new();
 
-    /// <summary>The one-tap handover of a paired browser page to the remote access's VPN address (RemoteHandover).</summary>
+    /// <summary>The one-time handover of a paired browser page to the remote access's VPN address (RemoteHandover).</summary>
     public RemoteHandover Handover { get; } = new();
 
     /// <summary>The remote access's address for a signed-in session, signed with its key:
     /// <c>{"t":"vpn","origin","named","mac":Hmac(Ks,"vpn",origin,named)}</c> (origin <c>http://&lt;tailnet address&gt;:&lt;port&gt;</c>,
-    /// named the same with the MagicDNS name the person set; both null while the VPN listener does not run; the page checks
-    /// the MAC, protocol.ts vpnMac). Sent after ready while the VPN listener runs and whenever it starts or stops, so an
-    /// already paired device learns the way on the road without a new pairing; never to a connection that has not signed
-    /// in. Null when the session cannot sign frames.</summary>
+    /// named the same with the MagicDNS name the person set; both null once the remote access is off; the page checks the
+    /// MAC, protocol.ts vpnMac). Sent after ready while the VPN listener runs and whenever it starts, so an already paired
+    /// device learns the way on the road without a new pairing; "off" goes out when the person switches it off and, after
+    /// ready, to a device that keeps the way (<see cref="VpnWanted"/>). Never to a connection that has not signed in. Null
+    /// when the session cannot sign frames.</summary>
     internal JsonObject? VpnFrame(RemoteSession session)
     {
         ArgumentNullException.ThrowIfNull(session);
@@ -191,6 +195,29 @@ public sealed partial class RemoteServer : IAsyncDisposable
         if (session.Sign?.Invoke(["vpn", origin ?? "", named ?? ""]) is not { } mac) return null;
         return new JsonObject { ["t"] = "vpn", ["origin"] = origin, ["named"] = named, ["mac"] = mac };
     }
+
+    private volatile bool _vpnWanted;
+
+    /// <summary>The person has the remote access switched on (the controller says so before any listener starts). While it is
+    /// on, a listener that does not run – Tailscale reconnects, the PC woke up or just started, EmberDeck ends – takes the
+    /// way on the road from no device: the phone may be out of the house before it runs again. They hear "off" only when it
+    /// is switched off.</summary>
+    public bool VpnWanted
+    {
+        get => _vpnWanted;
+        set
+        {
+            if (_vpnWanted == value) return;
+            _vpnWanted = value;
+            // A running listener says it when it stops (StopVpnAsync).
+            if (!value && VpnBinding == null) PushVpn();
+        }
+    }
+
+    /// <summary>Whether a session that just signed in hears the remote access's address: while the VPN listener runs every
+    /// one; once it is switched off those that keep the way (<paramref name="keeps"/>: the EmberDeck app, a page at home
+    /// that said so), so they drop it.</summary>
+    private bool SaysVpn(bool keeps) => VpnBinding != null || (keeps && !VpnWanted);
 
     /// <summary>Tells every signed-in session the remote access's address as it is now (<see cref="VpnFrame"/>).</summary>
     private void PushVpn()
@@ -301,7 +328,8 @@ public sealed partial class RemoteServer : IAsyncDisposable
             if (_vpn != null) throw new InvalidOperationException("Der lokale Server läuft schon.");
             var (result, running) = await ListenAsync(binding, address).ConfigureAwait(false);
             _vpn = running;
-            // The devices signed in now learn the way on the road at once (the app keeps it, a browser offers the handover).
+            // The devices signed in now learn the way on the road at once (the app and a browser page keep it
+            // and take it when they lose the PC at home).
             if (running != null) PushVpn();
             return result;
         }
@@ -447,9 +475,10 @@ public sealed partial class RemoteServer : IAsyncDisposable
             await StopListenerAsync(running, reason).ConfigureAwait(false);
             if (running != null)
             {
-                // No handover into a listener that is gone; the devices still signed in drop the way on the road.
+                // No handover into a listener that is gone; the devices still signed in drop the way on the road when it was
+                // switched off.
                 Handover.Clear();
-                PushVpn();
+                if (!VpnWanted) PushVpn();
             }
         }
         finally { _lifecycle.Release(); }
@@ -523,7 +552,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
         var hosts = request.Headers.Host;
         var host = hosts.Count == 1 ? hosts[0] : null;
         var hostAllowed = host != null && RemoteSecurity.IsAllowedHost(host, binding);
-        foreach (var (name, value) in RemoteSecurity.Headers(hostAllowed ? host! : OwnHost(binding))) response.Headers[name] = value;
+        foreach (var (name, value) in RemoteSecurity.Headers(hostAllowed ? host! : OwnHost(binding), RoadOf(binding), RoadPicture(context, binding))) response.Headers[name] = value;
         // The request target exactly as sent (Kestrel's Path is decoded and normalised): never decoded here.
         var raw = context.Features.Get<IHttpRequestFeature>()?.RawTarget ?? "";
         var query = raw.IndexOf('?');
@@ -548,6 +577,13 @@ public sealed partial class RemoteServer : IAsyncDisposable
             return;
         }
         var origins = request.Headers.Origin;
+        // On the road this server's page at home keeps its address and signs in here (httpTransport.ts createDeviceTransport).
+        if (binding.Vpn && path == "/ws" && origins.Count == 1 && site.Count == 0 && RemoteSecurity.IsHomeOrigin(origins[0], Binding?.Port ?? binding.Port, LanBindable)
+            && HttpMethods.IsGet(request.Method) && context.WebSockets.IsWebSocketRequest)
+        {
+            await SocketAsync(context, running, binding, fromHome: true).ConfigureAwait(false);
+            return;
+        }
         if (origins.Count > 1 || (origins.Count == 1 && !RemoteSecurity.IsAllowedOrigin(origins[0], host!)))
         {
             await ForbiddenAsync(context, RemoteRefusalCodes.Origin, route, path, binding).ConfigureAwait(false);
@@ -589,7 +625,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
         }
         if (!_files.TryGet(path, out var file)) { Status(response, StatusCodes.Status404NotFound); return; }
         response.ContentType = file.ContentType;
-        response.Headers.CacheControl = file.Immutable ? RemoteStatic.ImmutableCache : "no-store";
+        response.Headers.CacheControl = file.Immutable ? RemoteStatic.ImmutableCache : RoadOf(binding) != null && RemoteStatic.IsStartFile(path) ? RemoteStatic.StartCache : "no-store";
         var (body, encoding) = file.For(request.Headers.AcceptEncoding);
         if (file.Compressible) response.Headers.Vary = "Accept-Encoding";
         if (encoding != null) response.Headers.ContentEncoding = encoding;
@@ -597,6 +633,14 @@ public sealed partial class RemoteServer : IAsyncDisposable
         if (get) await response.Body.WriteAsync(body, context.RequestAborted).ConfigureAwait(false);
         if (get && route == RemoteRouteClasses.Doc) NoteDocument(RemoteListeners.Of(binding));
     }
+
+    /// <summary>The VPN listener as the pages of <paramref name="binding"/>'s listener may use it on the road: only the LAN
+    /// listener's pages do; the others stay with their own server.</summary>
+    private RemoteBinding? RoadOf(RemoteBinding binding) => binding.Vpn || binding.Loopback ? null : VpnBinding;
+
+    /// <summary>A picture the VPN listener serves: the page at home shows it on the road (RemoteSecurity.Headers).</summary>
+    private static bool RoadPicture(HttpContext context, RemoteBinding binding) =>
+        binding.Vpn && context.Features.Get<IHttpRequestFeature>()?.RawTarget.StartsWith("/m/", StringComparison.Ordinal) == true;
 
     private static void Status(HttpResponse response, int status)
     {
@@ -719,7 +763,9 @@ public sealed partial class RemoteServer : IAsyncDisposable
 
     /* ---------------- WebSocket ---------------- */
 
-    private async Task SocketAsync(HttpContext context, Running running, RemoteBinding binding)
+    /// <param name="fromHome">The socket comes from this server's page at home (its origin is not this listener's): such a page
+    /// only signs in here.</param>
+    private async Task SocketAsync(HttpContext context, Running running, RemoteBinding binding, bool fromHome = false)
     {
         var placed = Interlocked.Increment(ref _sockets) <= MaxConnections;
         var unsigned = new UnsignedPlace(this);
@@ -751,7 +797,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
             }
             using (socket)
             {
-                var connection = new Connection(this, running, binding, socket, unsigned, context.Connection.RemoteIpAddress);
+                var connection = new Connection(this, running, binding, socket, unsigned, context.Connection.RemoteIpAddress, fromHome);
                 running.Connections.TryAdd(connection, 0);
                 try { await connection.RunAsync().ConfigureAwait(false); }
                 finally { running.Connections.TryRemove(connection, out _); }
@@ -897,7 +943,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
                 if (stored.LayoutId != session.LayoutId || stored.InterfaceDesign != session.Device.InterfaceDesign)
                     _hub.Reassign(stored.Id, stored.LayoutId, stored.InterfaceDesign);
 
-                // The remote access's one-tap handover: a nonce for this device only, only while the VPN listener runs
+                // The remote access's one-time handover: a nonce for this device only, only while the VPN listener runs
                 // (every paired device may ask: it moves the same device to the VPN address, with no right of its own).
                 if (method == RemoteHandover.StartMethod)
                 {
@@ -929,17 +975,20 @@ public sealed partial class RemoteServer : IAsyncDisposable
 
     /// <summary>One WebSocket: challenge, sign-in or pairing, then the session's frames. <c>source</c>: the connection's
     /// remote address, only for the pairing's count of wrong proofs (never logged or shown).</summary>
-    private sealed class Connection(RemoteServer server, Running running, RemoteBinding binding, WebSocket socket, UnsignedPlace unsigned, IPAddress? source)
+    private sealed class Connection(RemoteServer server, Running running, RemoteBinding binding, WebSocket socket, UnsignedPlace unsigned, IPAddress? source, bool fromHome)
     {
         private readonly byte[] _buffer = new byte[MaxMessage + 1];
-        // On the VPN listener a handed-over page signs in with the device's VPN key too (RemoteHandover).
-        private readonly RemoteAuth _auth = new() { AcceptVpnKey = binding.Vpn };
+        // On the VPN listener a handed-over page signs in with the device's VPN key too (RemoteHandover); the page at home
+        // holds the device's own.
+        private readonly RemoteAuth _auth = new() { AcceptVpnKey = binding.Vpn && !fromHome };
         private readonly TaskCompletionSource _readerDone = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private volatile Task? _closing;
         private Viewport? _viewport;
         private string _form = "phone";
         // What the hello said about the EmberDeck app (display only, RemoteServer.ReadClient).
         private string? _client;
+        // The page keeps an address for on the road (RemoteServer.KeepsRoad).
+        private bool _road;
         private bool _hello;
 
         public void Abort()
@@ -1095,6 +1144,11 @@ public sealed partial class RemoteServer : IAsyncDisposable
                         break;
                     case "auth":
                         return await AuthAsync(json).ConfigureAwait(false);
+                    case "pair" or "handover" when fromHome:
+                        // Both belong to a page of this listener; from the page at home there is only the sign-in.
+                        server.NoteRefusal(RemoteRefusalCodes.Auth, RemoteRouteClasses.Ws, binding);
+                        await CloseAsync(RemoteCloseCodes.AuthFailed, null).ConfigureAwait(false);
+                        return null;
                     case "pair":
                         await PairAsync(json).ConfigureAwait(false);
                         return null;
@@ -1113,6 +1167,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
             _hello = true;
             (_viewport, _form) = ReadHello(hello);
             _client = ReadClient(hello);
+            _road = KeepsRoad(hello);
         }
 
         private async Task<RemoteDevice?> AuthAsync(JsonObject frame)
@@ -1293,9 +1348,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
                         secure: binding.Loopback) { Listener = RemoteListeners.Of(binding), Sign = _auth.Sign, VpnKey = _auth.VpnKeyUsed };
                     // Ready goes first: whatever the hub publishes comes after it. The remote access's address follows, signed.
                     admitted.SendControl(ReadyFrame(device, admitted, appShipped, _auth.ReadyMac));
-                    // While the VPN listener runs every device hears it; the EmberDeck app (its hello names it) also hears
-                    // that it is off, so it drops an address for on the road it kept from an earlier session.
-                    if ((server.VpnBinding != null || _client != null) && server.VpnFrame(admitted) is { } vpn) admitted.SendControl(vpn);
+                    if (server.SaysVpn(_client != null || _road) && server.VpnFrame(admitted) is { } vpn) admitted.SendControl(vpn);
                     running.Sessions.TryAdd(admitted, 0);
                     server._hub.Add(admitted);
                 }

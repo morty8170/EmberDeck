@@ -40,6 +40,8 @@ public interface IRemoteServer
     Task StopVpnAsync(string reason) => Task.CompletedTask;
     /// <summary>The VPN listener's address and port; null while it does not run.</summary>
     RemoteBinding? VpnBinding => null;
+    /// <summary>The person has the remote access switched on (<see cref="RemoteServer.VpnWanted"/>).</summary>
+    bool VpnWanted { get => false; set { } }
 }
 
 /// <summary>
@@ -52,6 +54,7 @@ public sealed class LazyRemoteServer(Func<RemoteServer> create) : IRemoteServer
 {
     private readonly object _gate = new();
     private volatile RemoteServer? _server;
+    private volatile bool _vpnWanted;
 
     /// <summary>The server, if it was built already. Never waits: the UI thread asks (status) while the first start
     /// builds it.</summary>
@@ -71,6 +74,7 @@ public sealed class LazyRemoteServer(Func<RemoteServer> create) : IRemoteServer
                 server.Refused += refusal => Refused?.Invoke(refusal);
                 server.DocumentServed += served => DocumentServed?.Invoke(served);
                 _server = server;
+                server.VpnWanted = _vpnWanted;
                 return server;
             }
         }
@@ -93,4 +97,14 @@ public sealed class LazyRemoteServer(Func<RemoteServer> create) : IRemoteServer
     public Task<RemoteStartResult> StartVpnAsync(RemoteBinding binding) => Server.StartVpnAsync(binding);
     public Task StopVpnAsync(string reason) => Built?.StopVpnAsync(reason) ?? Task.CompletedTask;
     public RemoteBinding? VpnBinding => Built?.VpnBinding;
+    /// <summary>Kept for a server that is not built yet.</summary>
+    public bool VpnWanted
+    {
+        get => _vpnWanted;
+        set
+        {
+            _vpnWanted = value;
+            if (Built is { } server) server.VpnWanted = value;
+        }
+    }
 }

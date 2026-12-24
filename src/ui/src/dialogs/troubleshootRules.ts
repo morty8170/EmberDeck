@@ -278,8 +278,8 @@ const STEPS = {
     msg("EmberDeck erreicht sich selbst nicht über seine VPN-Adresse. Tailscale am PC neu verbinden, EmberDeck neu starten und erneut prüfen."), { action: "retry" }),
   vpnPhone: (r: number) => s("vpn-phone", r, msg("VPN am Handy prüfen"),
     msg("Tailscale am Handy eingeschaltet und mit demselben Konto angemeldet wie am PC? Handys erlauben nur ein VPN gleichzeitig: ein anderes VPN am Handy ausschalten."), { verify: true }),
-  vpnPair: (r: number) => s("vpn-pair", r, msg("Im Browser einmal „Auch unterwegs nutzen“ tippen"),
-    msg("Ein Browser merkt sich die Kopplung je Adresse: Zu Hause im WLAN am Gerät einmal „Auch unterwegs nutzen“ tippen – die Seite öffnet sich dann über das VPN, ohne neues Koppeln. Die EmberDeck-App nutzt den Weg von selbst."), { verify: true }),
+  vpnPair: (r: number) => s("vpn-pair", r, msg("EmberDeck am Gerät einmal zu Hause öffnen"),
+    msg("Den Weg für unterwegs lernt ein Gerät, während es zu Hause mit dem PC verbunden ist. Danach wechselt die Verbindung von selbst, ohne neues Koppeln und mit demselben Symbol."), { verify: true }),
 } as const;
 
 const refusalStep = (code: RemoteRefusalCode, rank: number, android: boolean): TroubleStep => {

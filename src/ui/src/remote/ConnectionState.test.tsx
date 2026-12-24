@@ -4,7 +4,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "../test/dom";
-import { ASLEEP_AFTER_MS, ConnectionState, NEW_ADDRESS_AFTER_MS, NEW_ADDRESS_ATTEMPTS, RELOAD_SECONDS } from "./ConnectionState";
+import { ASLEEP_AFTER_MS, ConnectionState, NEW_ADDRESS_AFTER_MS, NEW_ADDRESS_ATTEMPTS, RELOAD_SECONDS, RENEW_AGAIN_MS } from "./ConnectionState";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { INIT_TIMEOUT_MS } from "./bootCodes";
 import { BOOT_LOG_KEY, readBootLog } from "./bootLog";
@@ -36,8 +36,8 @@ describe("connection state on a phone", () => {
   it("shows a dot and the unencrypted chip while connected, nothing over the dashboard", async () => {
     await show({ state: "open", secure: false });
     // The full text (shown, or only read out beside the audio island on a narrow screen) and the short form.
-    expect(document.querySelector(".remote-chip-full")?.textContent).toBe("Unverschlüsselt (WLAN)");
-    expect(document.querySelector(".remote-chip-short")?.textContent).toBe("WLAN");
+    expect(document.querySelector(".remote-chip-full")?.textContent).toBe("Unverschlüsselt (Heimnetz)");
+    expect(document.querySelector(".remote-chip-short")?.textContent).toBe("Heimnetz");
     expect(document.querySelector(".remote-dot")?.getAttribute("aria-label")).toBe("Mit dem PC verbunden");
     expect(overlayText()).toBeNull();
   });
@@ -54,6 +54,21 @@ describe("connection state on a phone", () => {
     route.vpn = false;
     await show({ state: "open", secure: true });
     expect(document.querySelector(".remote-chip")).toBeNull();
+  });
+
+  it("says the same when only the link goes to the VPN address and the page keeps the one of home", async () => {
+    await show({ state: "open", secure: false, road: true });
+    expect(document.querySelector(".remote-chip")?.getAttribute("data-route")).toBe("vpn");
+    expect(document.querySelector(".remote-chip-full")?.textContent).toBe("Über VPN – verschlüsselt durch das VPN");
+  });
+
+  it("names the VPN on this device as a cause only where the way on the road is known", async () => {
+    const hint = "Unterwegs? Dann muss das VPN auf diesem Gerät verbunden sein.";
+    await show({ state: "closed", attemptsFailed: 2 });
+    expect(overlayText()).not.toContain(hint);
+    cleanup();
+    await show({ state: "closed", attemptsFailed: 2, vpn: { origin: "http://100.101.102.103:47823", named: null } });
+    expect(overlayText()).toContain(hint);
   });
 
   it("says Verbinde at once when a link that was there is checked or rebuilt, without covering the dashboard", async () => {
@@ -135,6 +150,28 @@ describe("connection state on a phone", () => {
     for (let i = 0; i < RELOAD_SECONDS; i++) await later(1000);
     expect(held).not.toHaveBeenCalled();
     expect(overlayText()).toContain("Bitte noch einmal von Hand neu laden.");
+  });
+
+  it("opens the fitting page at once when this one showed nothing yet, as after a start from the browser's own store", async () => {
+    const reload = vi.fn();
+    await show({ state: "outdated", everOpen: false }, reload);
+    await later(0);
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("waits for the PC when the fitting page comes neither from home nor from the road", async () => {
+    const open = vi.fn();
+    const renew = vi.fn<() => Promise<(() => void) | null>>().mockResolvedValueOnce(null).mockResolvedValueOnce(null).mockResolvedValue(open);
+    await render(<RemoteLinkContext.Provider value={linkWith({ state: "outdated", everOpen: false })}><ConnectionState renew={renew} /></RemoteLinkContext.Provider>, { strict: false });
+    await later(0);
+    expect(overlayText()).toContain("Die neue Seite kommt, sobald der PC wieder erreichbar ist.");
+    // Asked again by itself; what did not open does not count as a reload.
+    expect(document.querySelector(".remote-overlay button")).toBeNull();
+    expect(sessionStorage.getItem(RELOAD_KEY)).toBeNull();
+    await later(RENEW_AGAIN_MS);
+    expect(open).not.toHaveBeenCalled();
+    await later(RENEW_AGAIN_MS);
+    expect(open).toHaveBeenCalledOnce();
   });
 
   it("says PC antwortet nicht with the code and Neu verbinden when the link is open but the PC's first data does not come", async () => {

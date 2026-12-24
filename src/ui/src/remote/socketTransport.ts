@@ -39,6 +39,14 @@ export interface SocketOptions {
   onReady?: (info: ReadyInfo) => void;
   /** Control frames the transport does not act on itself: `identify` and `bye`. */
   onControl?: (frame: { t: string; [key: string]: unknown }) => void;
+  /** Whether this page keeps an address for on the road (remote/road.ts): the PC then also says when that way is off. */
+  keepsRoad?: () => boolean;
+  /** This link goes to another address than the page's own (on the road): the origin put before the session's picture paths
+   * ("/m/<cap>/…"). Whatever answers there counts only once it showed this device's key: without that it neither ends the
+   * pairing nor calls the page outdated. */
+  pictures?: string;
+  /** The PC, which showed the device's key, runs another version than this page. */
+  onOutdated?: () => void;
 }
 
 /** The host's ready frame (RemoteServer.Http.cs ReadyFrame): `name`, `haScripts`, `pcActions`, `pcControl`,
@@ -59,6 +67,8 @@ export interface SocketLike {
 }
 
 export type SocketTransport = HostTransport & {
+  /** Waiting for its next attempt: now instead of after the pause (false: it is connected or connecting, or it ended). */
+  hurry?(): boolean;
   close(): void; setCredentials(c: SocketCredentials): void;
   /** Sends a control frame without MAC on the signed-in session ("diag"); false while no session is open. */
   control(frame: { t: string }): boolean;
@@ -80,17 +90,18 @@ type Env = {
 
 /** Both transports report the same for the PC's preview: the page and its screen (screenReport.ts) and a coarse frame type.
  * No user agent, no model. */
-export function deviceHello(form: SocketOptions["form"]) {
+export function deviceHello(form: SocketOptions["form"], keepsRoad = false) {
   const env = globalThis as unknown as Env;
   const client = helloClient();
   const { platform } = currentDevice();
   const look = client || platform === "android" ? "android" : platform === "iphone" || platform === "ipad" ? "ios" : undefined;
-  return { t: "hello", ...pageReport(), dpr: env.devicePixelRatio ?? 1, form: form ?? "phone", platform: look, client };
+  return { t: "hello", ...pageReport(), dpr: env.devicePixelRatio ?? 1, form: form ?? "phone", platform: look, client, ...(keepsRoad ? { road: true } : {}) };
 }
 
 export function socketTransport(url: string, initial: SocketCredentials, options: SocketOptions = {}): SocketTransport {
   const env = globalThis as unknown as Env;
   const backoff = options.backoff ?? ((n: number) => backoffMs(n));
+  const elsewhere = !!options.pictures;
   let credentials = initial;
   let state: TransportState | undefined = credentials ? "connecting" : "unpaired";
   const stateListeners = new Set<(s: TransportState) => void>();
@@ -113,6 +124,8 @@ export function socketTransport(url: string, initial: SocketCredentials, options
   // The ready frame's MAC this connection expects (null: none signed in), and whether its host gave it.
   let expectedReady: string | null = null;
   let hostProven = false;
+  // On the road: the session's picture paths as they stand in the PC's frames, and with the address they are at.
+  let picturePath: [string, string] | null = null;
 
   const setState = (s: TransportState) => {
     if (state === s) return;
@@ -175,7 +188,7 @@ export function socketTransport(url: string, initial: SocketCredentials, options
     if (!credentials) { setState("unpaired"); return; }
     const Impl = options.WebSocketImpl ?? (globalThis.WebSocket as unknown as new (u: string) => SocketLike);
     setState("connecting");
-    open = false; seq = 0; Ks = null; pairedNow = null; pairedFrameSeen = false; redeeming = null; expectedReady = null; hostProven = false;
+    open = false; seq = 0; Ks = null; picturePath = null; pairedNow = null; pairedFrameSeen = false; redeeming = null; expectedReady = null; hostProven = false;
     let socket: SocketLike;
     try { socket = new Impl(url); } catch { scheduleRetry(); return; }
     ws = socket;
@@ -187,7 +200,7 @@ export function socketTransport(url: string, initial: SocketCredentials, options
   function onFrame(data: unknown) {
     if (typeof data !== "string") return;
     let f: Record<string, unknown>;
-    try { f = JSON.parse(data) as Record<string, unknown>; } catch { return; }
+    try { f = JSON.parse(picturePath ? data.replaceAll(...picturePath) : data) as Record<string, unknown>; } catch { return; }
     if (!f || typeof f !== "object") return;
     switch (f.t) {
       case "challenge": return onChallenge(f);
@@ -217,10 +230,10 @@ export function socketTransport(url: string, initial: SocketCredentials, options
 
   function onChallenge(f: Record<string, unknown>) {
     if (typeof f.nonceS !== "string" || !credentials) return;
-    if (f.v !== PROTOCOL_VERSION) { stopped = true; setState("outdated"); dropLink(); return; }
+    if (f.v !== PROTOCOL_VERSION) { if (!elsewhere) { stopped = true; setState("outdated"); } dropLink(); return; }
     const nonceS = f.nonceS;
     const nonceC = b64u(randomBytes(16));
-    sendFrame(deviceHello(options.form));
+    sendFrame(deviceHello(options.form, options.keepsRoad?.()));
     if ("handover" in credentials) {
       // The handover of a paired page at home (handover.ts): the proof with its token, never the token itself.
       const { device, nonce, token } = credentials.handover;
@@ -265,7 +278,7 @@ export function socketTransport(url: string, initial: SocketCredentials, options
     // (review M-3: no MAC and another version) is the outdated case: a reload loads that PC's own page, nothing trusted.
     if (!sameMac(f.mac, expectedReady)) {
       expectedReady = null;
-      if (f.mac === undefined && pageVersion && f.appVersion !== pageVersion) { stopped = true; setState("outdated"); }
+      if (!elsewhere && f.mac === undefined && pageVersion && f.appVersion !== pageVersion) { stopped = true; setState("outdated"); }
       dropLink();
       return;
     }
@@ -274,11 +287,14 @@ export function socketTransport(url: string, initial: SocketCredentials, options
     const info = f as ReadyInfo;
     if (pageVersion && info.appVersion !== pageVersion) {
       stopped = true; // a reload loads the matching page; reconnecting would only repeat this
+      options.onOutdated?.();
       setState("outdated");
       dropLink();
       return;
     }
     open = true; attempt = 0;
+    const path = options.pictures && typeof info.cap === "string" ? `/m/${info.cap}/` : null;
+    picturePath = path ? [`"${path}`, `"${options.pictures}${path}`] : null;
     setState("open");
     options.onReady?.(info);
     size.now();
@@ -322,7 +338,7 @@ export function socketTransport(url: string, initial: SocketCredentials, options
     if (code === CloseCode.Paired && pairedFrameSeen) { pairedFrameSeen = false; scheduleRetry(true); return; }
     // A pairing locked after too many wrong tries would only be locked again by trying the same secret.
     const pairingLocked = code === CloseCode.TooManyTries && !!credentials && !("key" in credentials);
-    if (code === CloseCode.BadAuth || code === CloseCode.Revoked || code === CloseCode.PairingClosed || pairingLocked) {
+    if ((proven || !elsewhere) && (code === CloseCode.BadAuth || code === CloseCode.Revoked || code === CloseCode.PairingClosed || pairingLocked)) {
       stopped = true;
       setState("unpaired");
       options.onUnpaired?.(code, proven);
@@ -356,6 +372,12 @@ export function socketTransport(url: string, initial: SocketCredentials, options
     control(frame) {
       if (!open) return false;
       sendFrame(frame);
+      return true;
+    },
+    hurry() {
+      if (stopped || ws || !credentials) return false;
+      clearTimeout(retryTimer);
+      connect();
       return true;
     },
     onMessage(handler) { messageHandler = handler; },

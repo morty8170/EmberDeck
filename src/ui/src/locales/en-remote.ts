@@ -89,20 +89,18 @@ export const enRemote: Record<string, string> = {
   "Code: {code}": "Code: {code}",
   "EmberDeck verbindet sich wieder, sobald der PC erreichbar ist.": "EmberDeck reconnects as soon as the PC can be reached.",
   "Hat der PC eine neue Adresse? Dann am PC neu koppeln (Einstellungen → Handy & Tablet → Gerät koppeln).": "Does the PC have a new address? Then pair again on the PC (Settings → Phone & tablet → Pair a device).",
-  "Unverschlüsselt (WLAN)": "Unencrypted (Wi-Fi)",
+  "Unterwegs? Dann muss das VPN auf diesem Gerät verbunden sein.": "On the road? Then the VPN on this device has to be connected.",
+  "Unverschlüsselt (Heimnetz)": "Unencrypted (home network)",
+  "Heimnetz": "Home",
   // Over the remote access's VPN (0.34, ConnectionState.tsx with remote/route.ts): the VPN encrypts the link.
   "Über VPN – verschlüsselt durch das VPN": "Over VPN – encrypted by the VPN",
   "VPN": "VPN",
-  // The one-tap handover to the remote access (HandoverNotice.tsx, PairScreen.tsx).
-  "Auch unterwegs nutzen": "Use on the road too",
-  "Auch unterwegs nutzen? Diese Seite öffnet sich dann über dein VPN – ohne neues Koppeln.": "Use on the road too? This page then opens through your VPN – no new pairing.",
-  "Das ging gerade nicht. Ist „Auch unterwegs erreichbar“ am PC noch an?": "That did not work just now. Is “Reachable on the road too” still on at the PC?",
-  "Unterwegs bereit. Für ein Symbol: in Safari „Teilen“ → „Zum Home-Bildschirm“ und es innerhalb einer Minute öffnen.": "Ready on the road. For an icon: in Safari, “Share” → “Add to Home Screen”, and open it within a minute.",
-  "Unterwegs bereit. Für ein Symbol: im Browsermenü „Zum Startbildschirm hinzufügen“ wählen.": "Ready on the road. For an icon: choose “Add to Home screen” in the browser menu.",
-  "Die Übergabe für unterwegs hat nicht geklappt: Sie war abgelaufen oder schon benutzt. Auf der Seite im WLAN noch einmal „Auch unterwegs nutzen“ tippen – oder hier mit dem kurzen Code vom PC koppeln.":
-    "The handover for the road did not work: it had expired or was used already. Tap “Use on the road too” once more on the page on Wi-Fi – or pair here with the short code from the PC.",
+  // The PC's VPN address opened for a page that no longer fitted the PC, but did not take it (PairScreen.tsx).
+  "Der Wechsel auf unterwegs hat nicht geklappt. Öffne EmberDeck noch einmal wie gewohnt – oder kopple hier mit dem kurzen Code vom PC.":
+    "Switching to the road did not work. Open EmberDeck once more as usual – or pair here with the short code from the PC.",
   "EmberDeck wurde aktualisiert": "EmberDeck was updated",
   "EmberDeck wurde aktualisiert – lädt neu in {s} s": "EmberDeck was updated – reloading in {s} s",
+  "Die neue Seite kommt, sobald der PC wieder erreichbar ist.": "The new page comes as soon as the PC can be reached again.",
   "Die Seite hat gerade schon neu geladen. Bitte noch einmal von Hand neu laden.": "The page has just reloaded already. Please reload it once more by hand.",
   "Dieser Browser ist zu alt für EmberDeck. Nötig ist iOS oder iPadOS 17 bzw. Chrome 122 (ab Android 10) oder neuer.": "This browser is too old for EmberDeck. It needs iOS or iPadOS 17, or Chrome 122 (Android 10 and later), or newer.",
   // Pairing

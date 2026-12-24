@@ -238,10 +238,12 @@ for connections from your own home network. It is described in [Phone and tablet
   devices that address (and the Tailscale name, if you entered one) over their signed-in connection only. Devices that
   connect this way get the same data and rights as over Wi-Fi ([remote access](remote-access.md)). `remote.json` keeps
   the switch and, only if you enter it, the PC's Tailscale name (`….ts.net`). The EmberDeck app keeps the address for on
-  the road beside its Wi-Fi address. A browser page you hand over with **Use on the road too** keeps a separate
-  credential of the same device for the VPN address in that page's storage (like the pairing key at home); the one-time
-  handover lives in the address for a moment and is removed at once. The problem report holds only states and yes/no
-  flags for it, never the address or the name.
+  the road beside its Wi-Fi address, and so does a paired page in a browser, in that page's storage beside its pairing key,
+  until you turn the remote access off. While it is on, the browser may also keep EmberDeck's page itself, so its icon
+  opens away from home; that page holds none of your data. If the PC is updated while the phone is on the road, the page
+  opens at the VPN address with a one-time handover, which lives in the address for a moment and is removed at once, and
+  keeps a separate credential of the same device there. The problem report holds only states and yes/no flags for all
+  this, never the address or the name.
 - **Over USB (Android):** **Allow the USB connection** (**USB-Verbindung erlauben**) is on unless you switch it off, and
   works only while the phone and tablet display is on (never with the second screen alone). Without another click
   EmberDeck then looks for `adb` (Google's tool) on this PC, asks it every 3 seconds which phones are on the cable,
