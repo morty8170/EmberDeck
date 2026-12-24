@@ -192,6 +192,14 @@ describe("the library", () => {
     expect(document.querySelectorAll("button.game-tile")).toHaveLength(3);
     expect(document.querySelector(".fit-list")).toBeNull();
   });
+
+  // (deviceCovers.tsx: only a phone or tablet has the limits that make it wait.)
+  it.each(["panel", "preview"] as const)("asks for all its covers at once on the PC (%s)", async (role) => {
+    const many = Array.from({ length: 60 }, (_, i) => ({ id: `steam:${i}`, title: `Demo ${i}`, source: "Steam", lastPlayed: 1_700_000_000 - i }));
+    await show({ games: many, role, width: 490, height: 250 });
+    if (role === "preview") await click([...document.querySelectorAll("button")].find((button) => /^\+\d+/.test(button.textContent ?? ""))!);
+    expect(fakeDeck.actions.run.mock.calls.filter(([method]) => method === "games.cover").map(([, args]) => (args as { id: string }).id).sort()).toEqual(many.map(({ id }) => id).sort());
+  });
 });
 
 describe("the game being played", () => {

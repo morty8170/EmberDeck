@@ -12,9 +12,8 @@ const PAUSES_MS = [1000, 3000, 6000, 15_000, 30_000, 60_000, 120_000, 300_000];
 /** The pause after so many questions in a row that brought nothing; the longest one stays. */
 export const pauseAfter = (misses: number) => PAUSES_MS[Math.min(misses, PAUSES_MS.length - 1)];
 
-/** What is read every minute at most, or once. (The weather asks again by itself, also after an error of the PC:
- * useWeather.ts.) Never the covers of the games: a large library asks for so many at once that the PC ends the session
- * (RemoteServer.cs DropsToClose), and all of them would ask again in the next one. */
+/** What is read every minute at most, or once. (Two ask again by themselves: the weather, also after an error of the PC,
+ * useWeather.ts, and the covers of the games, a few at a time as the PC takes only so many, widgets/deviceCovers.tsx.) */
 const patient: ReadonlySet<Command> = new Set<Command>(["ha.events", "feeds.read", "feeds.images", "markets.quotes", "github.repos", "github.details",
   "photos.list", "games.library", "media.apps", "steam.friends", "speedtest.history"]);
 

@@ -18,7 +18,8 @@ import { useLetters } from "./cardLetters";
 import type { CardSize } from "./direct/controlStyle";
 import { FitList, type DirectDetail, type FitCell, type FitEntry, type FitSpec } from "./direct/FitList";
 import type { Measure } from "./direct/lines";
-import { GameCover, type LibraryGame } from "./Games";
+import { CardCover } from "./deviceCovers";
+import type { LibraryGame } from "./Games";
 import { coverFace, coverWall, playingPlan, type CoverFace, type CoverWall, type GameWords, type PlayingValue } from "./gamesPlan";
 import { WidgetSheet } from "./sheet/WidgetSheet";
 import "../locales/en-cards-play";
@@ -76,7 +77,7 @@ export function GamesDirect({ games, favorites, note, starting, refused, onStart
         // The name on a plate has all of it where the sign above it has no room.
         const plate = bare && words[i].plain, name = <strong data-text="">{game.title}</strong>, more = cell.badge && <i aria-hidden="true">+{games.length - 1}</i>;
         return <span className="game-pick" data-form={form} style={{ "--w": (plate ? place.plate : cover.width).toFixed(1), "--h": cover.height.toFixed(1), "--tall": place.tall.toFixed(1), "--type": place.letters, "--lines": place.lines } as CSSProperties}>
-          <span className="game-face" data-plate={plate ? place.sign ? "sign" : "name" : undefined}><GameCover game={game} onPlain={onPlain} />{plate && <span className="fit-text">{name}</span>}
+          <span className="game-face" data-plate={plate ? place.sign ? "sign" : "name" : undefined}><CardCover game={game} onPlain={onPlain} />{plate && <span className="fit-text">{name}</span>}
             {favorites.includes(game.id) && cover.width * scale >= 50 && <Star className="game-star" fill="currentColor" aria-hidden="true" />}
             {said && !side && <span className="game-said" data-said=""><span data-text="2">{note(game)}</span></span>}
             {bare && more}</span>
@@ -89,7 +90,7 @@ export function GamesDirect({ games, favorites, note, starting, refused, onStart
   const detail = (id: string): DirectDetail | null => {
     const game = find(id);
     return game ? { title: game.title, subtitle: [...new Set([game.source, note(game)])].filter(Boolean).join(" · "),
-      body: <div className="game-facts"><GameCover game={game} /><p>{refusal?.("games.launch") ?? t("Für dieses Gerät nicht freigegeben.")}</p></div> } : null;
+      body: <div className="game-facts"><CardCover game={game} /><p>{refusal?.("games.launch") ?? t("Für dieses Gerät nicht freigegeben.")}</p></div> } : null;
   };
   return <div ref={root} className="games-wall" data-form={wall.form} style={{ "--across": px(wall.across), "--down": px(wall.down) } as CSSProperties}><FitList kind="games" entries={entries} spec={spec} title={t("Deine Spiele")} icon={<Gamepad2 size={20} />}
     count={t("{n} Spiele", { n: games.length })} detail={detail}
@@ -147,7 +148,7 @@ export function GamePlaying({ game, size }: { game: Game; size: CardSize | null 
       aria-label={[t("{title} – Details", { title }), values[0] ? `${values[0].value} FPS` : why].filter(Boolean).join(". ")}>
       {place !== "none" && <span className="game-now-picture" data-poster={plan.poster || undefined}>
         {wide && <img className="game-now-art" src={game.artwork!} alt="" draggable={false} onError={() => setBroken(game.artwork)} />}
-        {(plan.poster || !wide) && <GameCover game={game} />}
+        {(plan.poster || !wide) && <CardCover game={game} />}
       </span>}
       <span className="game-now-text">
         <span className="game-now-name">

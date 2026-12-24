@@ -1,5 +1,5 @@
 // Games: the game card (what you play, otherwise your library) and the cover it shares with the library dialog.
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState, type Ref } from "react";
 import { Gamepad2, LayoutGrid, LoaderCircle, Plus, Star } from "lucide-react";
 import { call } from "../bridge";
 import { useDeckActions, useProfile, useSnapshotOf } from "../DeckContext";
@@ -29,10 +29,12 @@ const playedAgo = (seconds: number) => {
   const days = Math.floor((Date.now() / 1000 - seconds) / 86_400);
   return days <= 0 ? t("Heute gespielt") : days === 1 ? t("Gestern gespielt") : days < 30 ? t("Vor {days} Tagen", { days: days }) : new Date(seconds * 1000).toLocaleDateString(locale(), { month: "short", year: "numeric" });
 };
+/** `onPlain` hears whether a game has a cover of its own (2 : 3): a device's card then writes its name on the plate. */
+export interface CoverProps { game: LibraryGame; onPlain?: (id: string, plain: boolean) => void }
 // Covers are loaded lazily per game and kept for the session (see artworkCache.ts; the backend caches them on disk).
-// The widget and the library dialog share one request per game; without a cover the tile shows the initials. `onPlain` hears
-// whether a game has a cover of its own (2 : 3): a device's card then writes its name on the plate.
-export function GameCover({ game, onPlain }: { game: LibraryGame; onPlain?: (id: string, plain: boolean) => void }) {
+// The widget and the library dialog share one request per game; without a cover the tile shows the initials. (A phone or
+// tablet asks its own way: deviceCovers.tsx.)
+export function GameCover({ game, onPlain }: CoverProps) {
   const { run } = useDeckActions();
   const [src, setSrc] = useState(coverCache.get(game.id));
   const generation = coverCache.generation;
@@ -44,17 +46,22 @@ export function GameCover({ game, onPlain }: { game: LibraryGame; onPlain?: (id:
     });
     return () => { live = false; };
   }, [game.id, run, generation]);
+  return <CoverPicture game={game} src={src} onPlain={onPlain} onBroken={() => setSrc(null)} />;
+}
+/** A cover as it looks: its picture, else the initials of the game (`src` undefined: not known yet, null: there is none). */
+export function CoverPicture({ ref, game, src, onPlain, onShown, onBroken }: CoverProps & { ref?: Ref<HTMLSpanElement>; src: string | null | undefined; onShown?: () => void; onBroken: () => void }) {
   // A program icon instead of a cover (PNG, as address or data URI) is shown smaller.
   const icon = !!src && /^data:image\/png|\.png(?:[?#]|$)/i.test(src), none = icon || src !== undefined && !src;
   useEffect(() => { if (none) onPlain?.(game.id, true); }, [none, game.id, onPlain]);
-  return <span className={`game-cover ${icon ? "is-icon" : ""} ${src === undefined ? "loading" : ""}`}>
+  return <span ref={ref} className={`game-cover ${icon ? "is-icon" : ""} ${src === undefined ? "loading" : ""}`}>
     {src ? <img key={src} src={src} alt="" draggable={false}
       onLoad={({ currentTarget: image }) => {
+        onShown?.();
         if (icon) return;
         image.dataset.format = image.naturalWidth > image.naturalHeight * 1.25 ? "wide"
           : image.naturalWidth >= image.naturalHeight * .85 ? "square" : "poster";
         onPlain?.(game.id, image.dataset.format !== "poster");
-      }} onError={() => setSrc(null)} /> :
+      }} onError={onBroken} /> :
       <span className="game-initials">{game.title.split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase()}</span>}
   </span>;
 }

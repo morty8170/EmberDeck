@@ -33,12 +33,24 @@ function rejectAll(text: string) {
   }
 }
 
+/** What the PC takes from a device: so many commands at once, and so many more in a second (RemoteServer.cs CommandBurst,
+ * CommandsPerSecond; one count for each session). What comes on top it drops without a word. */
+const BURST = 40, PER_SECOND = 20;
+let left = BURST, counted = 0;
+/** How many it still takes at this moment, for who has many to send (widgets/deviceCovers.tsx). `sent`: so many go now. */
+export function commandsLeft(sent = 0): number {
+  const now = Date.now();
+  left = Math.max(0, Math.min(BURST, left + Math.max(0, now - counted) * PER_SECOND / 1000) - sent);
+  counted = now;
+  return left;
+}
+
 /** Binds to the transport in use (the entry point may have set another one since the last call). */
 function bind(): HostTransport {
   const t = getTransport();
   if (boundTo === t) return t;
   boundTo = t;
-  linkState = undefined; wasOpen = false; lost = false;
+  linkState = undefined; wasOpen = false; lost = false; left = BURST;
   t.onMessage((data) => handleHostMessage(data, listeners, pending, (error, name) => onListenerError(error, name)));
   t.onState((s) => {
     if (boundTo !== t) return;
@@ -81,6 +93,7 @@ export function onLinkReady(listener: () => void) {
 
 /** After a lost link came back the page asks `init` again: everything may have changed on the PC in the meantime. */
 function reinit() {
+  left = BURST;
   call("init").then((result) => { for (const l of [...reinitListeners]) l(result); }, () => undefined);
 }
 /** Gets the answer of the `init` that follows every reconnect; returns the function that stops listening. */
@@ -128,6 +141,7 @@ export function call(
       reject,
       timer,
     });
+    commandsLeft(1);
     transport.send({ id, method, args });
   });
 }
