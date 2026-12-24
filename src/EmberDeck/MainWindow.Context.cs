@@ -28,6 +28,8 @@ public partial class MainWindow
         // so the run ended with Windows (the marker was not cleared in time). No hint for that. A hang the watchdog noted
         // in the marker still counts (Windows often writes no hang event when it ends a frozen program at shutdown).
         if (UncleanByShutdown(facts, RunMarker.Previous?.Hang == true)) { Breadcrumbs.Add("start", "unclean", "shutdown"); return; }
+        // Another version now: a setup closed that run to update EmberDeck, by force if it did not answer in time.
+        if (UncleanByUpdate(facts, RunMarker.Previous?.Version, AppInfo.Version, RunMarker.Previous?.Hang == true)) { Breadcrumbs.Add("start", "unclean", "update"); return; }
         var powerLoss = UncleanByPowerLoss(facts);
         Breadcrumbs.Add("start", "unclean", powerLoss ? "power-loss" : facts.AppCrashes + facts.RuntimeErrors > 0 ? "crash" : facts.AppHangs > 0 ? "hang" : "unknown");
         Try("unclean-exit", () => _notifications.Add("unclean-exit:" + DateTimeOffset.UtcNow.ToUnixTimeSeconds(), "EmberDeck", "EmberDeck wurde nicht normal beendet",
@@ -45,4 +47,10 @@ public partial class MainWindow
     /// Signing out leaves no such event; it relies on the marker being cleared at the session end.</summary>
     internal static bool UncleanByShutdown(CrashFacts facts, bool hangInRun = false) =>
         facts.Shutdown && !hangInRun && !facts.PowerLoss && facts.AppCrashes + facts.AppHangs + facts.RuntimeErrors == 0;
+
+    /// <summary>The unclean end came from an update: the run had another version than this one, and there was no crash,
+    /// hang, .NET error or power loss in it. The setup asks EmberDeck to close and ends it by force only when it does not
+    /// answer; that is no reason to send anyone to "Problem melden".</summary>
+    internal static bool UncleanByUpdate(CrashFacts facts, string? previousVersion, string version, bool hangInRun = false) =>
+        previousVersion is { Length: > 0 } && previousVersion != version && !hangInRun && !facts.PowerLoss && facts.AppCrashes + facts.AppHangs + facts.RuntimeErrors == 0;
 }

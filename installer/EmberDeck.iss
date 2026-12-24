@@ -13,10 +13,13 @@
   #define AppIdGuid "{{3E1B2B57-6C1D-4E8A-9B51-2E7A0D7C9F11}"
   #define AppTitle "EmberDeck Test"
   #define OutputName "EmberDeck-Setup-" + AppVersion + "-test-engine"
+  ; EmberDeck started again after an update: tests never ask Codex or Claude with this PC's accounts.
+  #define RestartArgs "--no-agents"
 #else
   #define AppIdGuid "{{80E97ACB-8BB5-4A3C-A064-AB146BDCC141}"
   #define AppTitle "EmberDeck"
   #define OutputName "EmberDeck-Setup-" + AppVersion + "-engine"
+  #define RestartArgs ""
 #endif
 [Setup]
 AppId={#AppIdGuid}
@@ -29,7 +32,7 @@ VersionInfoDescription={#AppTitle} Setup
 AppPublisher=EmberDeck Contributors
 ; All users (Program Files, CPU sensor service, needs admin) or only the current user (no admin, no service).
 #ifdef TestBuild
-; Test builds never touch the real installation: per user only, no service, no autostart value, no app closing.
+; Test builds never touch the real installation: per user only, no service, no autostart value; they close only their own copy.
 PrivilegesRequired=lowest
 #else
 PrivilegesRequired=admin
@@ -194,6 +197,12 @@ function GetCurrentProcessId(): DWORD;
   external 'GetCurrentProcessId@kernel32.dll stdcall';
 function ProcessIdToSessionId(ProcessId: DWORD; var SessionId: DWORD): BOOL;
   external 'ProcessIdToSessionId@kernel32.dll stdcall';
+function EnumWindows(Callback, Param: NativeInt): BOOL;
+  external 'EnumWindows@user32.dll stdcall';
+function GetWindowText(Wnd: HWND; Text: String; Size: Integer): Integer;
+  external 'GetWindowTextW@user32.dll stdcall';
+function GetWindowThreadProcessId(Wnd: HWND; var ProcessId: DWORD): DWORD;
+  external 'GetWindowThreadProcessId@user32.dll stdcall';
 
 function OpenSCManager(machine, database: Integer; access: Cardinal): THandle;
   external 'OpenSCManagerW@advapi32.dll stdcall';
@@ -205,6 +214,7 @@ function CloseServiceHandle(handle: THandle): Boolean;
   external 'CloseServiceHandle@advapi32.dll stdcall';
 
 const
+  WM_CLOSE = $10;
   GWL_EXSTYLE = -20; WS_EX_TRANSPARENT = $20; WS_EX_TOOLWINDOW = $80; WS_EX_APPWINDOW = $40000;
   WS_EX_LAYERED = $80000; WS_EX_NOACTIVATE = $8000000; LWA_ALPHA = 2;
 
@@ -217,6 +227,9 @@ function SetLayeredWindowAttributes(Wnd: HWND; Key: DWORD; Alpha: Byte; Flags: D
 
 var
   AppWasRunning: Boolean;
+  { For AskWindow: the process asked to close, and whether a window of it got the message. }
+  AskedPid: DWORD;
+  AskedWindow: Boolean;
   LastProgress: Integer;
   CancelRequested: Boolean;
   { StopReader stopped a running sensor service in this run; cleared once it runs again. DeinitializeSetup starts it
@@ -418,15 +431,12 @@ end;
 
 { Running instances of THIS installation only: EmberDeck.exe processes whose program file is EmberDeck.exe in the
   installation folder (development copies and installations elsewhere, e.g. another account's "just for me" copy, are left alone).
-  OwnSession: one of them runs in the Windows session of the person who started Setup/Uninstall. Test builds never
-  close anything. }
+  OwnSession: one of them runs in the Windows session of the person who started Setup/Uninstall. The test variant has a
+  folder of its own ("EmberDeck Test") and so only ever closes its own copy. }
 function AppInstances(var Pids: TPidList; var OwnSession: Boolean): Boolean;
 var Locator, Service, Items, Item: Variant; I, Count: Integer; Target: String; MySession, Session: DWORD;
 begin
   SetArrayLength(Pids, 0); OwnSession := False; Result := False;
-#ifdef TestBuild
-  Exit;
-#endif
   Target := Lowercase(ExpandConstant('{app}\EmberDeck.exe'));
   MySession := 0;
   ProcessIdToSessionId(GetCurrentProcessId(), MySession);
@@ -459,12 +469,42 @@ begin
   Result := GetArrayLength(Pids) > 0;
 end;
 
-{ taskkill per process ID: without /F a polite WM_CLOSE (EmberDeck saves and exits), with /F forced. }
+{ One window of Windows' list (AskToClose): asked to close when it belongs to the process AskedPid and has EmberDeck's
+  title. The process owns other, invisible windows too; they are left alone. }
+function AskWindow(Wnd: HWND; Param: NativeInt): BOOL;
+var Owner: DWORD; Title: String;
+begin
+  Result := True;
+  Owner := 0;
+  GetWindowThreadProcessId(Wnd, Owner);
+  if Owner <> AskedPid then Exit;
+  SetLength(Title, 64);
+  SetLength(Title, GetWindowText(Wnd, Title, 64));
+  if (Title = 'EmberDeck') and PostMessage(Wnd, WM_CLOSE, 0, 0) then AskedWindow := True;
+end;
+
+{ Asks one running EmberDeck to close, through its own window: it saves what was typed a moment ago, says goodbye to its
+  phones and tablets and exits, within about two seconds. The window has the same title in every version and language,
+  also while it is hidden. Found through Windows' list of windows and not with FindWindow: that also returns the
+  stand-ins Explorer keeps under the same title, hundreds of them on some PCs. False without such a window: still
+  starting, or in another Windows session. }
+function AskToClose(Pid: DWORD): Boolean;
+begin
+  AskedPid := Pid;
+  AskedWindow := False;
+  EnumWindows(CreateCallback(@AskWindow), 0);
+  Result := AskedWindow;
+end;
+
+{ Polite first: the window above, else taskkill per process ID. taskkill without /F alone is not enough: it reaches only
+  a window with a taskbar button, which EmberDeck does not have by default, and reports success all the same. With /F
+  forced. }
 procedure StopInstances(Force: Boolean);
 var Pids: TPidList; Own: Boolean; I, Code: Integer; Arguments: String;
 begin
   AppInstances(Pids, Own);
   for I := 0 to GetArrayLength(Pids) - 1 do begin
+    if not Force and AskToClose(Pids[I]) then Continue;
     Arguments := '/PID ' + IntToStr(Pids[I]);
     if Force then Arguments := '/F ' + Arguments;
     Exec(ExpandConstant('{sys}\taskkill.exe'), Arguments, '', SW_HIDE, ewWaitUntilTerminated, Code);
@@ -487,6 +527,7 @@ begin
     if not AppRunning() then Exit;
     Sleep(500);
   end;
+  Log('EmberDeck did not close in time and is ended by force.');
   StopInstances(True);
   for Attempt := 1 to 20 do begin
     if not AppRunning() then Exit;
@@ -509,7 +550,7 @@ begin
   if IsAdminInstallMode and RegKeyExists(HKLM, ServiceKey) and (StartReader() <> '') then
     Log('Sensor service not restarted after cancel.');
   if AppWasRunning then
-    ExecAsOriginalUser(ExpandConstant('{app}\EmberDeck.exe'), '', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, Code);
+    ExecAsOriginalUser(ExpandConstant('{app}\EmberDeck.exe'), '{#RestartArgs}', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, Code);
   AppWasRunning := False;
 end;
 
@@ -754,7 +795,7 @@ begin
   { An update closed EmberDeck: start it again for the signed-in user, also in silent mode. The bootstrapper
     starts it itself and passes /NOAPPRESTART. }
   if AppWasRunning and (ExpandConstant('{param:NOAPPRESTART|0}') = '0') then
-    ExecAsOriginalUser(ExpandConstant('{app}\EmberDeck.exe'), '', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, Code);
+    ExecAsOriginalUser(ExpandConstant('{app}\EmberDeck.exe'), '{#RestartArgs}', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, Code);
 end;
 
 { EmberDeck turned "taskbar on all displays" off for the panel; give the previous Windows value back. }
@@ -805,6 +846,8 @@ procedure CurUninstallStepChanged(Step: TUninstallStep);
 var StartEntry: String; UserDone: Boolean;
 begin
 #ifdef TestBuild
+  { Only its own running copy; nothing else of the person is touched. }
+  if (Step = usUninstall) and not CloseApp() then Abort;
   Exit;
 #endif
   { /USERDONE=1: started by "EmberDeck vollständig entfernen" in the app, which already gave back the taskbar setting,

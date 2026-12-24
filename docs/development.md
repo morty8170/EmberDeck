@@ -70,9 +70,9 @@ removed once). `update.install` uses the background download or, if there is non
 `EmberDeck-Setup-<version>-silent.exe`, `SHA256SUMS.txt` and `SHA256SUMS.txt.sig` from
 `github.com/morty8170/EmberDeck/releases/download/…` only, verifies the signature of the list with the public key built
 into `UpdateService.cs` (ECDSA P-256, SHA-256) and the installer's SHA-256 against the list, and only then runs the
-installer silently with the scope of the current installation. The installer closes EmberDeck, updates it and starts it
-again. Releases are signed with `scripts/release/UpdateSigningKey.ps1` (see
-[docs/RELEASE.md](RELEASE.md#update-signaturschlüssel)).
+installer silently with the scope of the current installation. The installer closes EmberDeck through its own window
+(`WM_CLOSE`, so it saves first; by force only after 15 seconds), updates it and starts it again. Releases are signed
+with `scripts/release/UpdateSigningKey.ps1` (see [docs/RELEASE.md](RELEASE.md#update-signaturschlüssel)).
 
 ## Anonymous usage numbers
 
@@ -137,7 +137,7 @@ npm run lint --prefix src/ui                               # React hook rules (o
 dotnet test tests/EmberDeck.Tests/EmberDeck.Tests.csproj    # .NET
 powershell -File scripts/Test-UI.ps1                       # real WebView2 host via DevTools (close running copies first)
 powershell -File scripts/Build.ps1 -Installer -TestBuild   # isolated test installer …
-powershell -File scripts/Test-Installer.ps1                # … installed, repaired and removed
+powershell -File scripts/Test-Installer.ps1                # … installed, repaired, updated while it runs and removed
 ```
 
 - **Component tests** (`src/ui/src/*.test.tsx`) render widgets into happy-dom with a replaced `useDeck`, without the
@@ -176,6 +176,9 @@ powershell -File scripts/Test-Installer.ps1                # … installed, repa
   `npm run build`) checks the phone page in WebKit at iPhone and iPad sizes as a Home Screen web app against a built-in
   demo PC: pairing, every widget live, no app bridge, safe areas. It needs no network and uses demo data only; without
   Playwright's WebKit (`npx playwright install webkit`) it is skipped.
+- The scripts close the copies of EmberDeck they start through their window (`scripts/showcase/Close-Host.ps1`), not with
+  `Stop-Process`: a killed copy leaves its frame measurement, an ETW session, running in Windows until the next restart,
+  and with enough of them no EmberDeck on the PC can measure frames any more.
 - After a successful run, `Test-UI.ps1`, `Test-Installer.ps1` and a complete `Test-Fit.ps1` record which code they
   tested (`artifacts/test-records/`). `Publish-Release.ps1` refuses to publish code that differs from it in more than
   the changelog, documentation, "what's new", version numbers and files that run provably does not test (listed per run

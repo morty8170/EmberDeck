@@ -6,7 +6,8 @@
 # switches of "Selbst wählen" and its own "Installieren"; the test variant writes neither the real installation's usage
 # or rights nor a firewall rule), the done page's question about the anonymous usage numbers ("Unterstütze EmberDeck": nothing started before the
 # answer, community numbers or their fallback, "Nein, danke" writes "denied" into the test data folder only), silent
-# repair/update, files and registration, real profile untouched, failure with an unusable folder, uninstall.
+# repair/update, an update and an uninstall while the test variant's own EmberDeck runs (closed properly; started again
+# after the update), files and registration, real profile untouched, failure with an unusable folder.
 #
 # -Lifecycle [-Previous <silent installer of the last release>]: the REAL variant for all users, with the CPU sensor
 # service, on a throwaway GitHub-hosted runner only (.github/workflows/installer-lifecycle.yml; build first with
@@ -38,7 +39,11 @@ if ($Lifecycle) {
     function Skip([string]$name, [string]$why) { Write-Host "SKIP  $name ($why)" -ForegroundColor DarkGray }
     function Install([string]$file) {
         $log = Join-Path $env:RUNNER_TEMP ('setup-' + [guid]::NewGuid().ToString('N') + '.log')
-        $p = Start-Process -FilePath $file -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/ALLUSERS', "/LOG=`"$log`"" -Wait -PassThru
+        $script:installLog = $log
+        # Only the setup itself is waited for: -Wait would also wait for the EmberDeck it starts again.
+        $p = Start-Process -FilePath $file -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/ALLUSERS', "/LOG=`"$log`"" -PassThru
+        $null = $p.Handle
+        if (-not $p.WaitForExit(600000)) { Stop-Process -Id $p.Id -Force; return -1 }
         if ($p.ExitCode -ne 0 -and (Test-Path $log)) { Get-Content $log -Tail 40 | Write-Host }
         return $p.ExitCode
     }
@@ -79,6 +84,7 @@ if ($Lifecycle) {
         if ((Start-Deck $appExe) -and (Start-Deck $copyExe)) {
             $before = @((Instances $appExe).ProcessId)
             Check 'Update bei laufendem EmberDeck' ((Install $engine) -eq 0)
+            Check 'Update bei laufendem EmberDeck: sauber geschlossen, nicht erzwungen' (-not (Select-String -LiteralPath $script:installLog -Pattern 'ended by force' -Quiet))
             Start-Sleep -Seconds 5
             $after = @((Instances $appExe).ProcessId)
             Check 'Installierte Kopie neu gestartet' ($after.Count -gt 0 -and -not ($after | Where-Object { $_ -in $before })) "vorher $before, nachher $after"
@@ -136,11 +142,13 @@ function Check([string]$name, [bool]$ok, [string]$detail = '') {
     $line = "{0}  {1}{2}" -f $(if ($ok) { 'PASS' } else { 'FAIL' }), $name, $(if ($detail) { " ($detail)" } else { '' })
     $results.Add($line); Write-Host $line -ForegroundColor $(if ($ok) { 'Green' } else { 'Red' })
 }
-function Uninstall-Test {
+function Uninstall-Test([string]$log) {
     $entry = Get-ItemProperty $uninstallKey -ErrorAction SilentlyContinue
-    if ($entry) { $u = ($entry.UninstallString -replace '"', ''); Start-Process $u -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait }
+    $arguments = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') + @(if ($log) { "/LOG=`"$log`"" })
+    if ($entry) { $u = ($entry.UninstallString -replace '"', ''); Start-Process $u -ArgumentList $arguments -Wait }
 }
-function Stop-TestApps { Get-Process EmberDeck -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$installDir*" } | Stop-Process -Force -ErrorAction SilentlyContinue }
+# Properly, not by force: a killed copy leaves its frame measurement running in Windows (Close-Host.ps1).
+function Stop-TestApps { Get-Process EmberDeck -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$installDir*" } | ForEach-Object { & (Join-Path $PSScriptRoot 'showcase/Close-Host.ps1') -Process $_ } }
 
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 function Find-Button($window, [string]$name) {
@@ -282,17 +290,53 @@ try {
     Check 'Stilles Update/Reparatur' ($r.ExitCode -eq 0) "Exit $($r.ExitCode)"
     Check 'Vorheriger Ordner bleibt' ((Get-ItemProperty $uninstallKey).InstallLocation.TrimEnd('\') -eq $installDir)
 
-    # 3. Failure: a folder on a drive that does not exist must fail cleanly and install nothing there.
+    # 3. Update while EmberDeck runs, as on every PC that updates itself, in its normal state (no taskbar button): Setup
+    #    closes it through its own window, so it saves and exits, never by force, and starts it again. The test variant is
+    #    portable: run marker and log lie in its own folder. (A hosted runner cannot keep EmberDeck open, see -Lifecycle.)
+    $appExe = Join-Path $installDir 'EmberDeck.exe'
+    $ownData = Join-Path $installDir 'data'
+    function Get-OwnIds { @(Get-CimInstance Win32_Process -Filter "Name='EmberDeck.exe'" | Where-Object { $_.ExecutablePath -eq $appExe } | ForEach-Object { $_.ProcessId }) }
+    function Start-OwnDeck {
+        Start-Process -FilePath $appExe -ArgumentList '--no-agents'
+        for ($i = 0; $i -lt 60 -and -not (Test-Path -LiteralPath (Join-Path $ownData 'running.marker')); $i++) { Start-Sleep -Milliseconds 500 }
+        Start-Sleep -Seconds 5 # the window and its interface are there
+        @(Get-OwnIds)
+    }
+    $before = @(Start-OwnDeck)
+    Check 'EmberDeck der Testvariante läuft vor dem Update' ($before.Count -eq 1)
+    $log = Join-Path $env:TEMP 'emberdeck-test-running.log'
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    # Only the setup itself is waited for: -Wait would also wait for the EmberDeck it starts again.
+    $r = Start-Process $engine -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$log`"" -PassThru
+    $null = $r.Handle
+    $ended = $r.WaitForExit(180000)
+    $seconds = [int]$clock.Elapsed.TotalSeconds
+    Check 'Update bei laufendem EmberDeck' ($ended -and $r.ExitCode -eq 0) "Exit $(if ($ended) { $r.ExitCode } else { 'keiner' }), $seconds s"
+    Check 'Update bei laufendem EmberDeck: sauber geschlossen, nicht erzwungen' (-not (Select-String -LiteralPath $log -Pattern 'ended by force' -Quiet))
+    for ($i = 0; $i -lt 40 -and -not (@(Get-OwnIds) | Where-Object { $_ -notin $before }); $i++) { Start-Sleep -Milliseconds 500 }
+    Start-Sleep -Seconds 3
+    $after = @(Get-OwnIds)
+    Check 'EmberDeck nach dem Update neu gestartet' ($after.Count -eq 1 -and $after[0] -notin $before)
+    $ownLog = Join-Path $ownData 'emberdeck.log'
+    Check 'Neuer Start ohne Spur eines unerwarteten Endes' ((Test-Path -LiteralPath $ownLog) -and -not (Select-String -LiteralPath $ownLog -Pattern 'unclean-exit' -Quiet))
+    Stop-TestApps
+
+    # 4. Failure: a folder on a drive that does not exist must fail cleanly and install nothing there.
     Uninstall-Test
     $bad = 'Q:\EmberDeckTest'
     $r = Start-Process $engine -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$bad`"" -Wait -PassThru
     Check 'Ungültiger Ordner schlägt sauber fehl' ($r.ExitCode -ne 0 -and -not (Get-ItemProperty $uninstallKey -ErrorAction SilentlyContinue)) "Exit $($r.ExitCode)"
 
-    # 4. Install silently again, then uninstall: files and registration gone.
+    # 5. Install silently again, then uninstall while EmberDeck runs: closed the same way, files and registration gone.
     $r = Start-Process $engine -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=""' -Wait -PassThru
     Check 'Stille Neuinstallation ohne Desktop-Verknüpfung' ($r.ExitCode -eq 0 -and -not (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'EmberDeck Test.lnk')))
-    Uninstall-Test
+    $running = @(Start-OwnDeck)
+    $log = Join-Path $env:TEMP 'emberdeck-test-uninstall.log'
+    Remove-Item -LiteralPath $log -ErrorAction SilentlyContinue
+    Uninstall-Test $log
     Start-Sleep -Seconds 2
+    $left = @(Get-OwnIds).Count
+    Check 'Deinstallation bei laufendem EmberDeck: sauber geschlossen, nicht erzwungen' ($running.Count -eq 1 -and $left -eq 0 -and (Test-Path -LiteralPath $log) -and -not (Select-String -LiteralPath $log -Pattern 'ended by force' -Quiet)) "vorher $($running.Count), danach $left"
     Check 'Deinstallation entfernt Programm' (-not (Test-Path (Join-Path $installDir 'EmberDeck.exe')))
     Check 'Deinstallation entfernt Eintrag' (-not (Get-ItemProperty $uninstallKey -ErrorAction SilentlyContinue))
 } finally {

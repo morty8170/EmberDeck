@@ -56,9 +56,54 @@ public sealed class InstallerScriptTests
     }
 
     [Fact]
+    public void EmberDeck_is_asked_through_its_own_window_and_forced_only_afterwards()
+    {
+        // taskkill without /F reaches only a window with a taskbar button, which EmberDeck does not have by default: it
+        // reported success, nothing happened, and every update ended EmberDeck by force 15 s later. So its own window gets
+        // the message, found by the title it has had in every version …
+        Assert.Contains("Title=\"EmberDeck\"", Repository.Read("src/EmberDeck/MainWindow.xaml"));
+        var ask = Body("AskWindow");
+        Assert.Contains("(Title = 'EmberDeck') and PostMessage(Wnd, WM_CLOSE, 0, 0)", ask);
+        // … and only when it belongs to exactly this process (a folder window called "EmberDeck" has the same title).
+        Assert.True(ask.IndexOf("if Owner <> AskedPid then Exit;", StringComparison.Ordinal) is var owner and >= 0 && owner < ask.IndexOf("PostMessage", StringComparison.Ordinal));
+        // Through Windows' list: FindWindow also returns the stand-ins Explorer keeps under the same title (605 of them on
+        // the PC this was found on), and never got as far as EmberDeck's own window.
+        Assert.Contains("EnumWindows(CreateCallback(@AskWindow), 0);", Body("AskToClose"));
+        Assert.DoesNotMatch(@"FindWindow\w*@user32", Script);
+        Assert.DoesNotMatch(@"FindWindow\w*\(", Script);
+        // taskkill stays for a copy without such a window (still starting, another session); /F never without asking first.
+        var stop = Body("StopInstances");
+        Assert.Contains("if not Force and AskToClose(Pids[I]) then Continue;", stop);
+        Assert.True(stop.IndexOf("AskToClose", StringComparison.Ordinal) < stop.IndexOf("taskkill.exe", StringComparison.Ordinal));
+        var close = Body("CloseApp");
+        Assert.True(close.IndexOf("StopInstances(False);", StringComparison.Ordinal) is var polite and >= 0 && polite < close.IndexOf("StopInstances(True);", StringComparison.Ordinal));
+        Assert.Contains("ended by force", close);
+    }
+
+    [Fact]
+    public void The_test_variant_closes_its_own_copy_so_an_update_with_EmberDeck_open_can_be_tried_here()
+    {
+        // The hosted runner cannot keep EmberDeck open, so the local installer test is the only one that sees this. It
+        // stays inside its own folder ("EmberDeck Test"): the path check is the same as in the real variant.
+        Assert.DoesNotContain("TestBuild", Body("AppInstances"));
+        Assert.Contains("#define AppTitle \"EmberDeck Test\"", Script);
+        Assert.Contains(@"DefaultDirName={autopf}\{#AppTitle}", Script);
+        var test = Repository.Read("scripts/Test-Installer.ps1");
+        Assert.Contains("'Update bei laufendem EmberDeck: sauber geschlossen, nicht erzwungen'", test);
+        Assert.Contains("'Deinstallation bei laufendem EmberDeck: sauber geschlossen, nicht erzwungen'", test);
+        // Started again without the agents: a test never asks Codex or Claude with this PC's accounts. The real one as ever.
+        Assert.Matches(@"#ifdef TestBuild[^#]*(#define[^#]*)*#define RestartArgs ""--no-agents""\s*#else", Script);
+        Assert.Contains("#define RestartArgs \"\"", Script);
+        Assert.Contains("ended by force", test);
+    }
+
+    [Fact]
     public void The_uninstaller_closes_EmberDeck_before_giving_back_the_taskbar()
     {
-        var uninstall = Body("CurUninstallStepChanged");
+        // Behind the lines of the test variant, which only closes its own copy and leaves everything else alone.
+        var whole = Body("CurUninstallStepChanged");
+        Assert.Matches(@"#ifdef TestBuild[^#]*if \(Step = usUninstall\) and not CloseApp\(\) then Abort;\s*Exit;\s*#endif", whole);
+        var uninstall = whole[(whole.IndexOf("#endif", StringComparison.Ordinal) + 6)..];
         var close = uninstall.IndexOf("CloseApp()", StringComparison.Ordinal);
         Assert.True(close >= 0);
         Assert.True(close < uninstall.IndexOf("RestoreTaskbar();", StringComparison.Ordinal));

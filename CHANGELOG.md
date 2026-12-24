@@ -6,6 +6,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Updates close EmberDeck properly.** Without a taskbar button, which is the default, the setup did not reach
+  EmberDeck's window: it waited, ended EmberDeck by force, and the next start said **EmberDeck did not close normally**
+  (**EmberDeck wurde nicht normal beendet**) although nothing was wrong. The setup now asks EmberDeck itself, which saves,
+  says goodbye to phones and tablets and closes; an update takes about 20 seconds less. Removing EmberDeck works the same
+  way. The message now comes after an update only if there really was a crash, a hang or a power cut before it.
+
 ## [0.35.2] - 2026-12-24
 
 ### Added

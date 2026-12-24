@@ -189,6 +189,28 @@ public sealed class CrashHistoryTests
         Assert.True(body.IndexOf("UncleanByShutdown(facts, RunMarker.Previous?.Hang == true)", StringComparison.Ordinal) is var check and >= 0 && check < body.IndexOf("_notifications.Add(", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void After_an_update_without_a_crash_or_hang_no_hint_follows()
+    {
+        // The marker names the version of the run it belongs to: another one now means that a setup closed EmberDeck in
+        // between, by force if it had to.
+        var empty = Empty(true);
+        Assert.True(EmberDeck.MainWindow.UncleanByUpdate(empty, "0.35.2", "0.35.3"));
+        Assert.True(EmberDeck.MainWindow.UncleanByUpdate(empty, "0.35.3", "0.35.2")); // back to an older version
+        // The same version (nothing was installed) or a marker without one says nothing about an update.
+        Assert.False(EmberDeck.MainWindow.UncleanByUpdate(empty, "0.35.3", "0.35.3"));
+        Assert.False(EmberDeck.MainWindow.UncleanByUpdate(empty, null, "0.35.3"));
+        // What really went wrong in that run is still reported.
+        Assert.False(EmberDeck.MainWindow.UncleanByUpdate(empty with { AppCrashes = 1 }, "0.35.2", "0.35.3"));
+        Assert.False(EmberDeck.MainWindow.UncleanByUpdate(empty with { AppHangs = 1 }, "0.35.2", "0.35.3"));
+        Assert.False(EmberDeck.MainWindow.UncleanByUpdate(empty with { RuntimeErrors = 1 }, "0.35.2", "0.35.3"));
+        Assert.False(EmberDeck.MainWindow.UncleanByUpdate(empty with { PowerLoss = true }, "0.35.2", "0.35.3"));
+        Assert.False(EmberDeck.MainWindow.UncleanByUpdate(empty, "0.35.2", "0.35.3", hangInRun: true));
+        var notice = Repository.Read("src/EmberDeck/MainWindow.Context.cs");
+        var body = notice[notice.IndexOf("private async Task NoticeUncleanExitAsync()", StringComparison.Ordinal)..];
+        Assert.True(body.IndexOf("UncleanByUpdate(facts, RunMarker.Previous?.Version, AppInfo.Version, RunMarker.Previous?.Hang == true)", StringComparison.Ordinal) is var check and >= 0 && check < body.IndexOf("_notifications.Add(", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("EmberDeck.exe", "emberdeck")]
     [InlineData("EmberDeck.dll", "emberdeck")]
