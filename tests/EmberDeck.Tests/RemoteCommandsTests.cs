@@ -897,14 +897,18 @@ public sealed class RemoteCommandsTests
         host.Answers["weather.read"] = _ => JsonNode.Parse("""
             { "provider": "Open-Meteo", "attribution": "Wetterdaten: Open-Meteo · CC BY 4.0", "updatedAt": "2026-12-13T10:00:00Z",
               "data": { "latitude": 52.12, "longitude": 13.65, "elevation": 40, "timezone": "Europe/Berlin", "utc_offset_seconds": 3600,
-                        "current": { "time": "t", "temperature_2m": 3.5, "weather_code": 3, "is_day": 1 }, "current_units": { "temperature_2m": "°C" },
-                        "hourly": { "time": [], "temperature_2m": [], "weather_code": [] },
-                        "daily": { "time": ["2026-12-13"], "weather_code": [3], "temperature_2m_max": [4], "temperature_2m_min": [1], "sunrise": ["2026-12-13T08:10"], "sunset": ["2026-12-13T15:52"], "daylight_duration": [27700] } } }
+                        "current": { "time": "t", "temperature_2m": 3.5, "weather_code": 3, "is_day": 1, "apparent_temperature": -0.4 }, "current_units": { "temperature_2m": "°C" },
+                        "hourly": { "time": ["2026-12-13T11:00"], "temperature_2m": [3], "weather_code": [3], "precipitation_probability": [40] },
+                        "daily": { "time": ["2026-12-13"], "weather_code": [3], "temperature_2m_max": [4], "temperature_2m_min": [1], "sunrise": ["2026-12-13T08:10"], "sunset": ["2026-12-13T15:52"], "daylight_duration": [27700], "precipitation_probability_max": [85] } } }
             """);
         var table = host.Table();
         var answer = await table.RunAsync(new Caller(RemoteTier.View), "weather.read", A("""{"latitude":1,"longitude":2,"unit":"fahrenheit"}"""));
         // The clock's day arc on a device (0.34): sunrise and sunset come with the days.
         Assert.Equal("2026-12-13T08:10", answer!["data"]!["daily"]!["sunrise"]![0]!.GetValue<string>());
+        // Its weather sheet (0.35.2): what it feels like and the chances of rain.
+        Assert.Equal(-0.4, answer["data"]!["current"]!["apparent_temperature"]!.GetValue<double>());
+        Assert.Equal(40, answer["data"]!["hourly"]!["precipitation_probability"]![0]!.GetValue<int>());
+        Assert.Equal(85, answer["data"]!["daily"]!["precipitation_probability_max"]![0]!.GetValue<int>());
         var place = host.Only("weather.read").Args;
         Assert.Equal(52.123456, place["latitude"]!.GetValue<double>());
         Assert.Equal(13.654321, place["longitude"]!.GetValue<double>());

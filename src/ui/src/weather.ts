@@ -37,8 +37,11 @@ export function forecastHour(time: string, hour12: boolean): string {
   return `${hour % 12 || 12} ${hour < 12 ? "AM" : "PM"}`;
 }
 
-export interface AheadHour { time: string; temp: number; code: number; day: boolean }
-export interface AheadDay { date: string; low: number; high: number; code: number }
+/** A chance of rain worth showing, in percent: from 10 on. None where the answer has none. */
+const rainChance = (value: number | null | undefined) => typeof value === "number" && value >= 10 ? Math.min(100, Math.round(value)) : undefined;
+
+export interface AheadHour { time: string; temp: number; code: number; day: boolean; rain?: number }
+export interface AheadDay { date: string; low: number; high: number; code: number; rain?: number }
 /** What is still to come at the place's time `at`: the next 24 hours, each with day or night by the sun of its date (for
  * its symbol), and the days from today on (kept weather may start yesterday). What has no temperature is left out. */
 export function weatherAhead({ hourly, daily }: Weather["data"], at: string): { hours: AheadHour[]; days: AheadDay[] } {
@@ -48,8 +51,8 @@ export function weatherAhead({ hourly, daily }: Weather["data"], at: string): { 
     return rise && set ? time >= rise && time < set : time.slice(11) >= "06:00" && time.slice(11) < "21:00";
   };
   return {
-    hours: hourly.time.slice(start, start + 24).map((time, i) => ({ time, temp: hourly.temperature_2m[start + i], code: hourly.weather_code?.[start + i] ?? 0, day: byDay(time) })).filter((h) => Number.isFinite(h.temp)),
-    days: daily.time.slice(today).map((date, i) => ({ date, low: daily.temperature_2m_min[today + i], high: daily.temperature_2m_max[today + i], code: daily.weather_code?.[today + i] ?? 0 })).filter((d) => Number.isFinite(d.low) && Number.isFinite(d.high)),
+    hours: hourly.time.slice(start, start + 24).map((time, i) => ({ time, temp: hourly.temperature_2m[start + i], code: hourly.weather_code?.[start + i] ?? 0, day: byDay(time), rain: rainChance(hourly.precipitation_probability?.[start + i]) })).filter((h) => Number.isFinite(h.temp)),
+    days: daily.time.slice(today).map((date, i) => ({ date, low: daily.temperature_2m_min[today + i], high: daily.temperature_2m_max[today + i], code: daily.weather_code?.[today + i] ?? 0, rain: rainChance(daily.precipitation_probability_max?.[today + i]) })).filter((d) => Number.isFinite(d.low) && Number.isFinite(d.high)),
   };
 }
 

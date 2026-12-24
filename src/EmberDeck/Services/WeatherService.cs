@@ -64,7 +64,8 @@ public sealed class WeatherService
     private async Task<JsonNode> RefreshAsync(string key, double latitude, double longitude, string unit)
     {
         // Sunrise, sunset and the seconds of daylight (0.34) for the clock's day arc; in the place's clock (timezone=auto).
-        var url = string.Create(CultureInfo.InvariantCulture, $"https://api.open-meteo.com/v1/forecast?latitude={latitude}&longitude={longitude}&current=temperature_2m,weather_code,is_day&hourly=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,daylight_duration&temperature_unit={unit}&forecast_days=5&timezone=auto");
+        // What it feels like and the chances of rain (0.35.2) for the weather sheet of a phone or tablet.
+        var url = string.Create(CultureInfo.InvariantCulture, $"https://api.open-meteo.com/v1/forecast?latitude={latitude}&longitude={longitude}&current=temperature_2m,weather_code,is_day,apparent_temperature&hourly=temperature_2m,weather_code,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,daylight_duration,precipitation_probability_max&temperature_unit={unit}&forecast_days=5&timezone=auto");
         JsonNode response;
         try { response = Checked(JsonNode.Parse(await LimitedAsync(url)) ?? throw new InvalidDataException("Leere Wetterantwort.")); }
         // IOException: the connection breaks while the answer is being read.

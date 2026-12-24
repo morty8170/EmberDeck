@@ -182,9 +182,10 @@ export function demoWeather(): Weather {
   return {
     provider: "Open-Meteo", attribution: "Demo data", updatedAt: new Date().toISOString(),
     data: {
-      current: { time: local(start), temperature_2m: 6.4, weather_code: 2, is_day: 1 },
-      hourly: { time: hours.map(local), temperature_2m: hours.map((_, i) => +(6 + Math.sin((i - 6) / 24 * Math.PI * 2) * 3.5).toFixed(1)), weather_code: hours.map((_, i) => [2, 2, 3, 3, 61, 3, 2, 1][i % 8]) },
-      daily: { time: days, weather_code: [2, 3, 61, 1, 0], temperature_2m_max: [9, 8, 7, 10, 11], temperature_2m_min: [3, 2, 4, 1, 0],
+      current: { time: local(start), temperature_2m: 6.4, weather_code: 2, is_day: 1, apparent_temperature: 3.1 },
+      hourly: { time: hours.map(local), temperature_2m: hours.map((_, i) => +(6 + Math.sin((i - 6) / 24 * Math.PI * 2) * 3.5).toFixed(1)), weather_code: hours.map((_, i) => [2, 2, 3, 3, 61, 3, 2, 1][i % 8]),
+        precipitation_probability: hours.map((_, i) => [0, 5, 15, 35, 70, 25, 5, 0][i % 8]) },
+      daily: { time: days, weather_code: [2, 3, 61, 1, 0], temperature_2m_max: [9, 8, 7, 10, 11], temperature_2m_min: [3, 2, 4, 1, 0], precipitation_probability_max: [70, 40, 85, 5, 0],
         // The clock's day arc (0.34): invented winter times at the demo place, a day of about eight hours.
         sunrise: days.map((d) => `${d}T08:12`), sunset: days.map((d) => `${d}T16:04`), daylight_duration: days.map(() => 28_320) },
       current_units: { temperature_2m: "°C" },

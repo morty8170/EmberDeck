@@ -1,19 +1,18 @@
 // The read-only cards on a phone or tablet (lane L9i1, "Das Ding selbst ist der Knopf"): drives and batteries are cells with a
 // value and a bar that fill the card at every size (direct/LevelCells.tsx), each opening a sheet with its details; the
-// network card's cells (NetworkCells.tsx) open their large history, the ping with the connection's details, the weather
-// card its hours and the next days. The sheets are the only place that scrolls (E8).
+// network card's cells (NetworkCells.tsx) open their large history, the ping with the connection's details. The sheets are
+// the only place that scrolls (E8). The weather card's sheet: WeatherSheet.tsx.
 //
 // Loaded only on a device whose card uses the direct controls (readOnlyDirectParts.ts, lazyPart.tsx); the PC's panel never
 // loads it. Read-only: nothing here sends anything, so the preview shows the same.
 import type { ReactNode, RefObject } from "react";
-import { Battery, CloudSun, HardDrive, Wifi } from "lucide-react";
+import { Battery, HardDrive, Wifi } from "lucide-react";
 import { batteryBand, bytes, usedPercent, type BatteryDevice, type BatteryState, type Drive, type StorageDetail } from "../featureConfig";
-import { language, locale, t } from "../i18n";
+import { language, t } from "../i18n";
 import { rate as netRate, rateUnitLabel } from "../network";
 import { num, percent } from "../numberFormat";
 import { batteryName, connectionLabel, healthLabel, mediaLabel, providerLabel, rate as driveRate, temperatureHint, typeIcons, typeLabel } from "../SystemWidgets";
-import type { Snapshot, Weather } from "../types";
-import { degrees, forecastHour, weatherAhead, weatherCondition } from "../weather";
+import type { Snapshot } from "../types";
 import "../locales/en-direct-l9i1-sheet";
 import { LevelCells, type LevelItem } from "./direct/LevelCells";
 import type { NetworkHistory } from "./NetworkCells";
@@ -149,38 +148,4 @@ export function BatteriesDirect({ devices, warn, state }: { devices: BatteryDevi
   return <LevelCells title={t("Akkus")} icon={<Battery size={20} />} items={items} extra={unreadable}
     note={failed ? [t("Nicht lesbar: {names}", { names: failed }), t("Lesefehler"), t("Fehler"), ""] : null}
     quiet={unread ? [unread === 1 ? t("Ein weiteres Gerät nicht lesbar") : t("{n} weitere Geräte nicht lesbar", { n: unread }), t("{n} nicht lesbar", { n: unread })] : null} />;
-}
-
-/* ===================================== Weather ===================================== */
-/** The hours from now on and the next days (the weather card's tap with the direct controls). `at`: the time at the
- * weather's place; `hour12`: hours as "3 PM". */
-export function WeatherSheet({ weather, place, at, hour12, staleNote, returnFocus, onClose }: {
-  weather: Weather; place: string; at: string; hour12: boolean; staleNote: string | null; returnFocus?: RefObject<HTMLElement | null>; onClose: () => void;
-}) {
-  const { current } = weather.data, { hours, days } = weatherAhead(weather.data, at);
-  return <WidgetSheet title={place || t("Wetter")} subtitle={`${degrees(current.temperature_2m)} · ${t(weatherCondition(current.weather_code, current.is_day !== 0).label)}`} icon={<CloudSun size={20} />}
-    returnFocus={returnFocus} onClose={onClose}>
-    {staleNote && <p className="info-note-full" role="status">{staleNote}</p>}
-    <section className="info-section">
-      <h3>{t("Nächste Stunden")}</h3>
-      <ul className="info-hours">{hours.map(({ time, temp, code, day }) => {
-        const { label, icon: Icon } = weatherCondition(code, day), hour = forecastHour(time, hour12);
-        return <li key={time} className="info-hour" role="img" aria-label={`${hour}: ${degrees(temp)}, ${t(label)}`} title={t(label)}>
-          <span aria-hidden="true">{hour}</span><Icon size={20} aria-hidden="true" /><strong aria-hidden="true">{degrees(temp)}</strong>
-        </li>;
-      })}</ul>
-    </section>
-    <section className="info-section">
-      <h3>{t("Nächste Tage")}</h3>
-      <ul className="info-days">{days.map(({ date, low, high, code }, i) => {
-        const { label, icon: Icon } = weatherCondition(code);
-        return <li key={date} className="info-day">
-          <span>{i === 0 ? t("Heute") : new Date(date + "T12:00:00").toLocaleDateString(locale(), { weekday: "long" })}</span>
-          <span className="info-day-sky"><Icon size={18} aria-hidden="true" />{t(label)}</span>
-          <strong>{degrees(low)} / {degrees(high)}</strong>
-        </li>;
-      })}</ul>
-    </section>
-    <p className="muted info-source">{t("Wetterdaten: Open-Meteo · CC BY 4.0")}</p>
-  </WidgetSheet>;
 }

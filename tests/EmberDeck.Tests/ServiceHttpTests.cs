@@ -313,7 +313,7 @@ public sealed class ServiceHttpTests
         };
         using var scope = new FakeScope(new FakeHttp(request => { asked = request.RequestUri!.ToString(); return Answer(FakeHttp.Json(answer)); }));
         var weather = await new WeatherService { Fresh = TimeSpan.Zero }.ReadAsync(new JsonObject { ["latitude"] = 52.5, ["longitude"] = 13.4 });
-        Assert.Contains("daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,daylight_duration&", asked);
+        Assert.Contains("daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,daylight_duration,", asked);
         Assert.Contains("timezone=auto", asked);
         Assert.Equal("2026-12-12T08:09", weather["data"]!["daily"]!["sunrise"]![0]!.GetValue<string>());
         Assert.Equal("2026-12-12T15:51", weather["data"]!["daily"]!["sunset"]![0]!.GetValue<string>());
@@ -421,6 +421,31 @@ public sealed class ServiceHttpTests
     {
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => throw new IOException("The response ended prematurely.");
     }
+
+    [Fact]
+    public async Task WeatherAsksForWhatItFeelsLikeAndTheChancesOfRain()
+    {
+        // 0.35.2: the weather sheet of a phone or tablet shows them. The answer reaches the interface as it came, an hour
+        // without a chance too; only the rounded place goes out, as before.
+        string? asked = null;
+        var answer = new
+        {
+            current = new { time = "2026-12-12T12:00", temperature_2m = 3.5, weather_code = 1, is_day = 1, apparent_temperature = -0.4 },
+            hourly = new { time = new[] { "2026-12-12T12:00", "2026-12-12T13:00" }, temperature_2m = new[] { 3.5, 3.1 }, weather_code = new[] { 1, 61 }, precipitation_probability = new int?[] { 40, null } },
+            daily = new { time = new[] { "2026-12-12" }, weather_code = new[] { 2 }, temperature_2m_max = new[] { 6.0 }, temperature_2m_min = new[] { 1.0 }, precipitation_probability_max = new[] { 85 } },
+        };
+        using var scope = new FakeScope(new FakeHttp(request => { asked = request.RequestUri!.ToString(); return Answer(FakeHttp.Json(answer)); }));
+        var weather = await new WeatherService { Fresh = TimeSpan.Zero }.ReadAsync(new JsonObject { ["latitude"] = 52.51234, ["longitude"] = 13.45678 });
+        Assert.StartsWith("https://api.open-meteo.com/v1/forecast?latitude=52.51&longitude=13.46&", asked);
+        Assert.Contains("&current=temperature_2m,weather_code,is_day,apparent_temperature&", asked);
+        Assert.Contains("&hourly=temperature_2m,weather_code,precipitation_probability&", asked);
+        Assert.Contains(",precipitation_probability_max&", asked);
+        var data = weather["data"]!;
+        Assert.Equal(-0.4, data["current"]!["apparent_temperature"]!.GetValue<double>());
+        Assert.Equal(new int?[] { 40, null }, data["hourly"]!["precipitation_probability"]!.AsArray().Select(chance => chance?.GetValue<int>()));
+        Assert.Equal(85, data["daily"]!["precipitation_probability_max"]![0]!.GetValue<int>());
+    }
+
     /* ---------------- Steam ---------------- */
     [Fact]
     public async Task SteamMarksOldAndIncompleteFriendLists()

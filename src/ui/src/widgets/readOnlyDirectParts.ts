@@ -1,6 +1,7 @@
-// The direct controls of the read-only cards (ReadOnlyDirect.tsx, lane L9i1): loaded the first time a phone or tablet shows
-// one of these cards with the direct controls (lazyPart.tsx), never on the PC's panel, so the panel's start stays as it
-// was. Until the file is there the card's place stays calm (a slow load shows the usual loading line).
+// The direct controls of the read-only cards (ReadOnlyDirect.tsx, WeatherSheet.tsx, lane L9i1): loaded the first time a
+// phone or tablet shows one of these cards with the direct controls (lazyPart.tsx), never on the PC's panel, so the
+// panel's start stays as it was. Until the file is there the card's place stays calm (a slow load shows the usual loading
+// line).
 import { lazyPart } from "../lazyPart";
 import { pendingSheetFrame } from "./InfoCover";
 
@@ -11,7 +12,7 @@ export const SensorsDirect = lazyPart(() => import("./SensorsDirect").then((m) =
 // The values of the network and weather cards open these sheets. A slow or failed load shows in a calm panel at the bottom
 // of the page, never as nothing (InfoCover.tsx).
 export const NetworkSheet = lazyPart(() => load().then((m) => m.NetworkSheet), { frame: pendingSheetFrame });
-export const WeatherSheet = lazyPart(() => load().then((m) => m.WeatherSheet), { frame: pendingSheetFrame });
+export const WeatherSheet = lazyPart(() => import("./WeatherSheet").then((m) => m.WeatherSheet), { frame: pendingSheetFrame });
 
 /** What the normal look of each card needs (CSS px at --font-scale 1, the whole card box; widgets/direct/README.md):
  * a phone card smaller than 1.5 times this and a tablet card smaller than this show the direct controls. Measured on the

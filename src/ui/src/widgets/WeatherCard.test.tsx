@@ -59,8 +59,9 @@ describe("the weather card of a phone or tablet", () => {
     expect(allByRole("button")).toHaveLength(1);
     expect(open()).toBe("Musterstadt: 6°, Teils bewölkt – Wetter: Stunden und nächste Tage");
     await click(allByRole("button")[0]);
-    expect(all(".widget-sheet .info-hour")).toHaveLength(24);
-    expect(texts(".widget-sheet .info-day > strong")).toEqual(["2° / 9°", "1° / 8°", "0° / 7°", "−4° / 1°", "−11° / 2°"]);
+    // Now, 24 hours, sunset and sunrise (WeatherSheet.test.tsx).
+    expect(all(".weather-sheet .wxs-hour")).toHaveLength(27);
+    expect(texts(".weather-sheet .wxs-day strong")).toEqual(["9°", "8°", "7°", "1°", "2°"]);
   });
 
   it("large: now with place, condition and span, the coming hours, every day, and the source", async () => {
@@ -83,8 +84,8 @@ describe("the weather card of a phone or tablet", () => {
     expect(texts(".wx-day-name")).toEqual(["Today", "Sun", "Mon", "Tue", "Wed"]);
     expect(open()).toBe("Musterstadt: 6°, Partly cloudy – Weather: hours and next days");
     await click(allByRole("button")[0]);
-    expect(texts(".widget-sheet .info-hour > span").slice(0, 2)).toEqual(["3 PM", "4 PM"]);
-    expect(texts(".widget-sheet .info-day > span:first-child")).toEqual(["Today", "Sunday", "Monday", "Tuesday", "Wednesday"]);
+    expect(texts(".wxs-hour > div > span").slice(0, 4)).toEqual(["Now", "3 PM", "4 PM", "4:04 PM"]);
+    expect(texts(".wxs-day > div > span:first-child")).toEqual(["Today", "Sun", "Mon", "Tue", "Wed"]);
   });
 
   it("weather kept after a failed refresh says how old it is, on every size", async () => {

@@ -1,0 +1,95 @@
+/* The weather sheet of a phone or tablet (WeatherSheet.tsx). A plain surface with thin lines between its parts, no boxes
+   (DESIGN_SYSTEM.md); every colour follows the theme. The text follows --font-scale, everything else the text. */
+.weather-sheet {
+  --wxs-warm: #ebc08a; --wxs-rain: #7ec4f1;
+  /* The temperatures' colours from cold to hot, all of the same lightness (weatherOutlook.ts says where each stands). */
+  --wxs-t1: #9fa4e6; --wxs-t2: #82b6ec; --wxs-t3: #71cadf; --wxs-t4: #80d1b5; --wxs-t5: #c2cc80; --wxs-t6: #e6b463; --wxs-t7: #e98c67;
+  font-variant-numeric: tabular-nums;
+}
+.weather-sheet :is(ul, li, p) { margin: 0; padding: 0; list-style: none; }
+.weather-sheet i { font-style: normal; }
+
+/* The head: the place and the weather now, beside them the close button. */
+.weather-sheet > .widget-sheet-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; padding-bottom: 14px; }
+.weather-sheet .widget-sheet-close { grid-area: 1 / 2 / span 2; align-self: start; }
+/* Read out when the sheet opens; the eye has it below the place. */
+.weather-sheet .widget-sheet-subtitle { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.wxs-now { grid-area: 2 / 1; display: flex; align-items: center; min-width: 0; font-size: max(12px, min(calc(15px * var(--font-scale)), 4.9vw)); line-height: 1.3; }
+.wxs-now > svg { flex: none; width: 3.1em; height: 3.1em; stroke-width: 1.75; color: var(--wxs-warm); }
+.wxs-now > strong { margin: 0 .3em 0 .18em; font-size: 3.3em; font-weight: 600; line-height: 1; letter-spacing: -.02em; }
+.wxs-now b { font-weight: 600; }
+.wxs-now p { display: flex; flex-wrap: wrap; column-gap: .7em; color: var(--muted); }
+/* The highest and the lowest temperature stay together. */
+.wxs-now span { display: flex; align-items: center; white-space: nowrap; }
+.wxs-now span > svg { width: .85em; height: .85em; margin-right: .15em; stroke-width: 2.4; }
+.wxs-now svg + svg { margin-left: .7em; }
+
+/* The row of hours reaches both edges of the sheet, so the sheet's body has the room at the sides. */
+.weather-sheet > .widget-sheet-body { margin-inline: -16px; padding-inline: 16px; }
+.weather-sheet .wxs-note { margin-bottom: 10px; color: #f0b45c; font-size: max(12px, calc(13px * var(--font-scale))); }
+.wxs-parts > section { position: relative; }
+.wxs-parts > section::before { content: ""; position: absolute; inset: 0 0 auto; border-top: 1px solid var(--line); }
+.wxs-parts > .wxs-hours::before { inset-inline: 16px; }
+.wxs-parts i { color: var(--wxs-rain); font-size: max(12px, .75em); font-weight: 600; }
+.wxs-parts > .wxs-source { padding-top: 8px; color: var(--muted); font-size: max(12px, calc(12px * var(--font-scale))); }
+
+/* The hours: as many whole columns as have room (--shown) and half of the next one, which says that it goes on. */
+.wxs-hours { container: wxs-hours / inline-size; margin-inline: -16px; font-size: max(12px, calc(13px * var(--font-scale))); }
+.wxs-row { --shown: 3.5; padding-block: 12px; overflow: auto hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; touch-action: pan-x pan-y; scrollbar-width: none; }
+.wxs-row::-webkit-scrollbar { display: none; }
+@container wxs-hours (width >= 19em) { .wxs-row { --shown: 4.5; } }
+@container wxs-hours (width >= 25em) { .wxs-row { --shown: 5.5; } }
+@container wxs-hours (width >= 29em) { .wxs-row { --shown: 6.5; } }
+@container wxs-hours (width >= 33.5em) { .wxs-row { --shown: 7.5; } }
+@container wxs-hours (width >= 43em) { .wxs-row { --shown: 9.5; } }
+.wxs-row > ul { display: flex; width: max-content; }
+.wxs-hour { position: relative; width: calc(100cqw / var(--shown)); scroll-snap-align: start; }
+.wxs-hour > div { display: grid; justify-content: center; justify-items: center; line-height: 1.3; white-space: nowrap; }
+.wxs-hour :is(span, small) { color: var(--muted); font-size: 1em; }
+.wxs-hour svg { width: 1.85em; height: 1.85em; margin: .6em 0 .15em; stroke-width: 1.75; }
+/* The line of the chance of rain is there without one, too: nothing moves when the next hour has one. */
+.wxs-hour i { min-height: 1.3em; font-size: max(12px, .92em); }
+.wxs-hour strong { margin-top: .15em; font-size: 1.4em; font-weight: 600; }
+.wxs-hour[data-now] span { color: inherit; font-weight: 600; }
+.wxs-hour[data-sun] svg { color: var(--wxs-warm); }
+/* As high as a temperature, on its line. */
+.wxs-hour small { margin-top: .21em; line-height: 1.82; }
+
+/* The ends fade where more hours follow, on the left only beside the whole column that rests there; not while the
+   keyboard's ring stands at them. */
+.wxs-hours[data-more~="left"] { --wxs-left: 16px; }
+.wxs-hours[data-more~="right"] { --wxs-right: 44px; }
+.wxs-row:not(:focus-visible) { mask-image: linear-gradient(90deg, transparent, #000 var(--wxs-left, 0px), #000 calc(100% - var(--wxs-right, 0px)), transparent); }
+/* A mouse over the row has arrows there; the right one is the left one turned round. */
+.wxs-go { position: absolute; inset: 1px auto 0 0; display: none; place-items: center start; width: 44px; padding: 0; background: linear-gradient(90deg, #1b1c22 14px, transparent 26px); }
+.wxs-go > svg { margin-left: -5px; }
+.wxs-go[data-side="right"] { inset: 1px 0 0 auto; scale: -1 1; }
+@media (hover: hover) and (pointer: fine) {
+  .wxs-hours[data-more~="left"]:hover > [data-side="left"], .wxs-hours[data-more~="right"]:hover > [data-side="right"] { display: grid; }
+}
+
+/* The days: the columns are as wide as their widest entry, the bar has the rest. */
+.wxs-days { container-type: inline-size; padding-block: 6px; }
+.wxs-days > ul { display: grid; grid-template-columns: auto auto auto auto minmax(1.2em, 1fr) auto; column-gap: min(.6em, 2.3cqw); font-size: max(13px, min(calc(16px * var(--font-scale)), 6cqw)); }
+.wxs-day, .wxs-day > div { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; }
+.wxs-day { position: relative; }
+.wxs-day > div { align-items: center; min-height: max(2.3em, min(5.2dvh, 48px)); line-height: 1.3; white-space: nowrap; }
+.wxs-day svg { width: 1.4em; height: 1.4em; margin-left: .4em; stroke-width: 1.75; }
+.wxs-day :is(.wxs-low, strong) { justify-self: end; font-weight: 600; }
+.wxs-day .wxs-low { color: var(--muted); font-weight: 400; }
+.wxs-bar { position: relative; height: .4em; border-radius: 99px; background: color-mix(in srgb, currentColor 11%, transparent); }
+.wxs-bar > b { position: absolute; inset-block: 0; border-radius: inherit; }
+/* Where the temperature stands now. */
+.wxs-bar > em { position: absolute; top: 50%; width: .62em; height: .62em; border-radius: 50%; translate: -50% -50%; background: var(--text, #f1f1f3); box-shadow: 0 0 0 .16em #1b1c22; }
+
+/* A phone held sideways: the weather now beside the place, the hours beside the days. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .weather-sheet[data-placement="bottom"] { width: min(100%, 860px); }
+  .weather-sheet > .widget-sheet-head { grid-template-columns: fit-content(40%) minmax(0, 1fr) auto; align-items: center; column-gap: 28px; }
+  .weather-sheet .wxs-now { grid-area: 1 / 2; }
+  .weather-sheet .widget-sheet-close { grid-area: 1 / 3; }
+  .wxs-parts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 28px; }
+  .wxs-parts > .wxs-hours, .wxs-parts > .wxs-hours::before { margin-right: 0; right: 0; }
+  .wxs-days { grid-area: 1 / 2 / span 2; }
+  .wxs-day > div { min-height: clamp(2em, 8.6dvh, 2.3em); }
+}

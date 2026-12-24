@@ -925,11 +925,14 @@ export interface Weather {
   /** Only to a phone or tablet: this is what the PC had at once, and it is fetching newer weather meanwhile. */
   renewing?: boolean;
   data: {
-    current: { time: string; temperature_2m: number; weather_code: number; is_day: number };
+    /** `apparent_temperature`: what it feels like (0.35.2). This and both chances of rain (percent) are missing in weather
+     * kept from before; an hour or day the provider has no chance for is null. */
+    current: { time: string; temperature_2m: number; weather_code: number; is_day: number; apparent_temperature?: number };
     hourly: {
       time: string[];
       temperature_2m: number[];
       weather_code: number[];
+      precipitation_probability?: (number | null)[];
     };
     daily: {
       time: string[];
@@ -941,6 +944,7 @@ export interface Weather {
       sunrise?: string[];
       sunset?: string[];
       daylight_duration?: number[];
+      precipitation_probability_max?: (number | null)[];
     };
     current_units: { temperature_2m: string };
     /** Offset of the place's clock from UTC (Open-Meteo, timezone=auto). */

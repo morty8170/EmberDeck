@@ -350,8 +350,8 @@ describe("weather with the direct controls on a phone", () => {
     const open = getByRole("button", /Stunden und nächste Tage/);
     await click(open);
     expect(sheet()).not.toBeNull();
-    expect(sheet()!.querySelectorAll(".info-hour").length).toBeGreaterThanOrEqual(12);
-    expect(sheet()!.querySelectorAll(".info-day")).toHaveLength(5);
+    expect(sheet()!.querySelectorAll(".wxs-hour").length).toBeGreaterThanOrEqual(12);
+    expect(sheet()!.querySelectorAll(".wxs-day")).toHaveLength(5);
     expect(sheet()!.textContent).toContain("Open-Meteo");
     await click(getByRole("button", "Schließen"));
     expect(sheet()).toBeNull();
