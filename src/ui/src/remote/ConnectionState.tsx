@@ -55,6 +55,9 @@ function sessionStore(): Storage | undefined { try { return globalThis.sessionSt
 const reloadPage = () => location.reload();
 /** Neither home nor the VPN address answers for the page that fits the PC: asked again after this long. */
 export const RENEW_AGAIN_MS = 10_000;
+/** The fitting page was opened, but this one is still there after this long (an iPhone opens the VPN address over it, and
+ * closing that comes back here): "Neu laden" instead of a countdown that has ended. */
+export const STILL_HERE_MS = 8_000;
 /** How the page gets the one that fits the PC (road.ts renewal); null: not right now. */
 type Renew = () => Promise<(() => void) | null>;
 
@@ -196,13 +199,19 @@ function Outdated({ renew, seconds }: { renew: Renew; seconds: number }) {
     return () => window.clearTimeout(timer);
   }, [left]);
   // Counted once when the countdown ends, whatever renders after it; one try at a time.
-  const asking = useRef(false);
+  const asking = useRef(false), still = useRef(0);
   const openFitting = async (byHand: boolean) => {
     if (asking.current) return;
     asking.current = true;
     const open = await renew().finally(() => { asking.current = false; });
-    if (!open) setHeld("away"); else if (byHand || mayReload(sessionStore(), Date.now())) open(); else setHeld("loop");
+    if (!open) { setHeld("away"); return; }
+    if (!byHand && !mayReload(sessionStore(), Date.now())) { setHeld("loop"); return; }
+    if (!byHand) setHeld(null);
+    window.clearTimeout(still.current);
+    still.current = window.setTimeout(() => setHeld("loop"), STILL_HERE_MS);
+    open();
   };
+  useEffect(() => () => window.clearTimeout(still.current), []);
   const due = useEffectEvent(() => { void openFitting(false); });
   useEffect(() => { if (left === 0) due(); }, [left]);
   useEffect(() => {

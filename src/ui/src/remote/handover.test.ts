@@ -95,6 +95,22 @@ describe("the PC's vpn frame", () => {
     expect(next.get()).toMatchObject({ state: "open", vpn: { origin: VPN, named: null }, vpnOpen: false });
   });
 
+  it("builds the link anew without leaving the page, for a page on the road", async () => {
+    saveCredentials({ device: "dev-AAAAAAAA", key: vector.deviceKey });
+    localStorage.setItem("emberdeck.remote.road", JSON.stringify({ origin: VPN, named: null }));
+    const link = createSocketLink(options);
+    await vi.advanceTimersByTimeAsync(OTHER_WAY_MS);
+    last().signIn();
+    expect(link.get()).toMatchObject({ state: "open", road: true });
+    const before = FakeSocket.all.length;
+    link.reconnect!();
+    expect(link.get()).toMatchObject({ state: "connecting", paired: true });
+    await vi.advanceTimersByTimeAsync(OTHER_WAY_MS);
+    expect(FakeSocket.all.length).toBeGreaterThan(before);
+    last().signIn();
+    expect(link.get()).toMatchObject({ state: "open", road: true, paired: true });
+  });
+
   it("is never taken before the sign-in", async () => {
     saveCredentials({ device: "dev-AAAAAAAA", key: vector.deviceKey });
     const link = createSocketLink(options);
@@ -139,7 +155,8 @@ describe("the PC's vpn frame", () => {
     const link = createSocketLink(options);
     expect(link.get()).toMatchObject({ state: "connecting", vpn: { origin: VPN, named: NAMED } });
     await vi.advanceTimersByTimeAsync(OTHER_WAY_MS);
-    expect(FakeSocket.all.map((s) => s.url)).toEqual(["ws://192.0.2.10:47823/ws", "ws://pc.example-tailnet.ts.net:47823/ws", "ws://100.101.102.103:47823/ws"]);
+    // (Home gets a second attempt just before.)
+    expect(FakeSocket.all.map((s) => s.url)).toEqual(["ws://192.0.2.10:47823/ws", "ws://192.0.2.10:47823/ws", "ws://pc.example-tailnet.ts.net:47823/ws", "ws://100.101.102.103:47823/ws"]);
     const road = last();
     const there = road.signIn();
     expect(link.get()).toMatchObject({ state: "open", road: true, everOpen: true });

@@ -183,6 +183,10 @@ export function socketTransport(url: string, initial: SocketCredentials, options
     options.onUnpaired?.(undefined, forget);
   }
 
+  /** An answer to a pairing or a handover that is none of ours. At the PC's other address, where a paired page only signs in,
+   * anybody may answer: that ends no pairing, the way is tried again later. */
+  const notOurs = () => { if (elsewhere) dropLink(); else giveUp(false); };
+
   function connect() {
     if (stopped) return;
     if (!credentials) { setState("unpaired"); return; }
@@ -219,7 +223,7 @@ export function socketTransport(url: string, initial: SocketCredentials, options
       }
       case "pong": clearTimeout(pongTimer); if (open) setState("open"); return;
       case "identify":
-      case "bye": options.onControl?.(f as { t: string }); return; // a bye is followed by the close with its own code
+      case "bye": if (open) options.onControl?.(f as { t: string }); return; // a bye is followed by the close with its own code
       case undefined:
         // {id,result,error} / {event,data}: only after sign-in
         if (open) messageHandler(f);
@@ -267,7 +271,7 @@ export function socketTransport(url: string, initial: SocketCredentials, options
   }
 
   function onPairWait(f: Record<string, unknown>) {
-    if (!localCompare || f.compare !== localCompare) { giveUp(false); return; } // not the PC we hold the secret of
+    if (!localCompare || f.compare !== localCompare) { notOurs(); return; } // not the PC we hold the secret of
     options.onPairWait?.(localCompare);
   }
 
@@ -322,7 +326,7 @@ export function socketTransport(url: string, initial: SocketCredentials, options
     const r = redeeming;
     redeeming = null;
     const key = r && f.device === r.device ? unwrapHandover(r.token, r.nonceS, r.nonceC, f.key, f.mac) : null;
-    if (!r || !key) { giveUp(false); return; }
+    if (!r || !key) { notOurs(); return; }
     const c = { device: r.device, key: b64u(key) };
     credentials = c;
     pairedFrameSeen = true;

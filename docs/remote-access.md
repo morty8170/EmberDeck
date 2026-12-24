@@ -77,9 +77,10 @@ on the PC, the app says so on the road too; it is installed [over the USB cable 
 **In a browser** (Safari on iPhone and iPad, also as an icon on the home screen, and an Android browser you paired before
 the app was the way) nothing has to be done either. While the page is connected to the PC at home, it learns the address
 for on the road over its signed connection and keeps it with its pairing. When the PC does not answer at home, the page
-tries the VPN address beside it by itself, and it goes back when home answers again. The page, its pairing and its icon
-stay the same: no question, no second icon, no browser bars, no new pairing. The connection note at the top then says
-**Over VPN – encrypted by the VPN** (**Über VPN – verschlüsselt durch das VPN**).
+tries the VPN address beside it by itself, and it goes back when home answers again: it looks each time you open it, and
+once a minute while it is in front. The page, its pairing and its icon stay the same: no question, no second icon, no
+browser bars, no new pairing. The connection note at the top then says **Over VPN – encrypted by the VPN** (**Über VPN –
+verschlüsselt durch das VPN**).
 
 Two things to know:
 

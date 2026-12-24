@@ -62,6 +62,15 @@ describe("the hours of the weather sheet", () => {
 });
 
 describe("the days of the weather sheet", () => {
+  it("the first one is always today: without a span of its own it has the one of its hours and of now", () => {
+    const gap = (value: (number | null)[]) => value as number[];
+    const { days: ahead } = weatherAhead(weather({ daily: { temperature_2m_max: gap([null, 8, null, 1, 2]), temperature_2m_min: gap([null, 1, 0, -4, -11]) } }), "2026-12-12T14:15");
+    // (The invented hours count from 0 to 23.) Another day without its span is left out.
+    expect(ahead.map(({ date, low, high }) => [date, low, high])).toEqual([["2026-12-12", 0, 23], ["2026-12-13", 1, 8], ["2026-12-15", -4, 1], ["2026-12-16", -11, 2]]);
+    const none = weatherAhead(weather({ hourly: { temperature_2m: gap(time.map(() => null)) }, daily: { temperature_2m_max: gap([null, 8, 7, 1, 2]) } }), "2026-12-12T14:15").days[0];
+    expect([none.date, none.high]).toEqual(["2026-12-12", 6.4]);
+  });
+
   const span = (now: number, daily = {}) => daySpans(weatherAhead(weather({ daily }), "2026-12-12T14:15").days, now);
 
   it("each day's bar is its span within the one of all days; today has the temperature now", () => {

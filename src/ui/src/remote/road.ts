@@ -108,11 +108,11 @@ export function useRoadReady({ allows, reload, preload }: RoadTools = roadTools)
   }, [sockets]);
 }
 
-/** The files a start asks for besides the hashed ones (RemoteStatic.IsStartFile), past the browser's own store and kept
- * there anew. */
+/** The files a start asks for besides the hashed ones (RemoteStatic.IsStartFile), asked for anew at the PC and kept again.
+ * ("no-cache", not "reload": that one lets Chromium forget the kept file at once, also when the way home breaks meanwhile.) */
 export const START_FILES = ["/", "/assets/boot.js", "/manifest.webmanifest"];
 export async function refreshStart() {
-  const all = Promise.allSettled(START_FILES.map((path) => fetch(path, { cache: "reload", credentials: "omit" }).then((answer) => answer.arrayBuffer())));
+  const all = Promise.allSettled(START_FILES.map((path) => fetch(path, { cache: "no-cache", credentials: "omit" }).then((answer) => answer.arrayBuffer())));
   await Promise.race([all, new Promise((resolve) => setTimeout(resolve, 5_000))]);
 }
 

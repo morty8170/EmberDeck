@@ -473,11 +473,15 @@ export interface DeviceTransportOptions extends SocketOptions {
 
 /** Without a link for this long, the PC's other way is tried beside the one in charge (home and the road, createDeviceTransport). */
 export const OTHER_WAY_MS = 600;
+/** The one in charge gets a fresh attempt this long before the others: with the PC back on all of them the page stays on it. */
+export const HEAD_START_MS = 300;
 /** Such an attempt may take this long: the first packets through a VPN take a moment. */
 export const OTHER_LIMIT_MS = 8_000;
 /** Nobody there: again after this long, then twice as long each time up to OTHER_MOST_MS. */
 export const OTHER_EVERY_MS = 3_000;
 export const OTHER_MOST_MS = 30_000;
+/** While the link goes through the VPN and the page is in front, home is asked this often. */
+export const HOME_EVERY_MS = 60_000;
 /** After a switch to HTTP the socket is tried once more in the background after this long. */
 export const SOCKET_PROBE_MS = 60_000;
 /** A socket session that ends within this time after it opened counts like a failed connect (sockets that open and drop
@@ -492,8 +496,9 @@ type Inner = HostTransport & { close(): void; control(frame: { t: string }): boo
 /** One inner transport: what it carries (ids of calls sent over it and not answered yet, each until the bridge gives up
  * on it) and how to stop listening. */
 interface Slot { kind: "socket" | "http"; t: Inner; http: HttpTransport | null; inflight: Map<string, number>; stop: () => void; drainTimer?: ReturnType<typeof setTimeout>;
-  /** The socket address it uses (HTTP: the page's own), and for an attempt on the other way its time limit. */
-  url: string; limit?: ReturnType<typeof setTimeout> }
+  /** The socket address it uses (HTTP: the page's own), and for an attempt on the other way its time limit and whether it only
+   * looks whether home is there again (beside a link through the VPN). */
+  url: string; limit?: ReturnType<typeof setTimeout>; look?: boolean }
 /** A call waiting for a link, until the bridge gives up on it. */
 interface Waiting { r: HostRequest; until: number }
 /** When the bridge gives up on a call made now (its own timeout, layoutRules.ts). */
@@ -518,10 +523,11 @@ function answerId(data: unknown): string | null {
  *   dropped, and no further attempt follows until the next return to the front.
  * - The other way (`road`): a page at home reaches the PC at its own address, on the road only at the VPN address, and the
  *   other way round. The page keeps its address – and with it its key, its settings and its home-screen icon – and only the
- *   link moves: without one for OTHER_WAY_MS the PC's other way is tried beside the one in charge, again and again while
- *   there is none, and the first that opens takes over. Nobody is asked, nothing is loaded from the other address but the
- *   PC's pictures (SocketOptions.pictures), and only a PC that shows the device's key counts (its ready MAC): whatever else
- *   answers there neither gets the link nor ends the pairing. Back in front on the road, home gets a chance first.
+ *   link moves: without one for OTHER_WAY_MS the PC's other way is tried beside the one in charge (which gets a fresh attempt
+ *   HEAD_START_MS before), again and again while there is none, and the first that opens takes over. Nobody is asked, nothing
+ *   is loaded from the other address but the PC's pictures (SocketOptions.pictures), and only a PC that shows the device's key
+ *   counts (its ready MAC): whatever else answers there neither gets the link nor ends the pairing. On the road home is asked
+ *   again whenever the page comes back to the front, and every HOME_EVERY_MS while it stays there.
  * Calls made while the link is not open wait here and go out over whichever link opens next (a switch while CONNECTING
  * loses none); calls the bridge has given up on meanwhile do not go out late. A replaced link still delivers the answers
  * to the calls it carried, then ends; an HTTP session that is left is ended on the PC at once (bye). Every new session
@@ -557,9 +563,11 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
   let connectTimer: ReturnType<typeof setTimeout> | undefined;
   let candidateTimer: ReturnType<typeof setTimeout> | undefined;
   let probeTimer: ReturnType<typeof setTimeout> | undefined;
-  /** Attempts on the PC's other way beside the link in charge, the pause before the next, and how many found nobody. */
+  /** Attempts beside the link in charge (on the PC's other ways, a second one on its own), the pause before the next round, how
+   * many rounds found nobody, and on the road the pause before the next look at home. */
   const others = new Set<Slot>();
   let otherTimer: ReturnType<typeof setTimeout> | undefined;
+  let homeTimer: ReturnType<typeof setTimeout> | undefined;
   let otherMisses = 0;
 
   const setState = (s: TransportState) => {
@@ -698,6 +706,7 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
       stopOthers(slot.url === url ? undefined : url);
       setState("open");
       flush();
+      armHome();
       if (slot.kind === "http") scheduleSocketTry();
       return;
     }
@@ -771,19 +780,40 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
     socketTried = true;
   }
 
-  /** The PC's other ways than the one in charge, after `ms` (unless they are being tried already). A round after the first
-   * begins with a fresh attempt on the one in charge: when the PC is back on all of them, that one keeps its head start. */
+  /** Another way than the one in charge is being tried, not only looked at. */
+  const trying = () => [...others].some((slot) => !slot.look && slot.url !== primary?.url);
+
+  /** No link: the PC's other ways after `ms` (unless they are being tried already), and shortly before them the one in charge
+   * anew. It takes its next attempt at once when it only waits for that, and gets a second one beside a socket that hangs:
+   * Safari can leave the socket for good that it opened right after the lock screen (see the top of this file), and on the
+   * road there is no HTTP instead. */
   function armOther(ms: number) {
-    if (closed || otherTimer !== undefined || others.size || !options.road) return;
-    const go = () => { otherTimer = undefined; tryOther([url, ...options.road!()]); };
-    otherTimer = setTimeout(() => { if (otherMisses && primary?.t.hurry?.()) otherTimer = setTimeout(go, OTHER_WAY_MS); else go(); }, ms);
+    if (closed || otherTimer !== undefined || !options.road || trying()) return;
+    const ways = () => [url, ...options.road!()].filter((way) => way !== primary?.url);
+    otherTimer = setTimeout(() => {
+      // (With home as the only way HTTP is that second attempt.)
+      if (!primary || !ways().length || env.document?.visibilityState === "hidden") { otherTimer = undefined; return; }
+      // (otherTimer stays set meanwhile: the new attempt says "connecting", which starts no second round.)
+      if (!primary.t.hurry?.()) tryOther([primary.url]);
+      otherTimer = setTimeout(() => { otherTimer = undefined; tryOther(ways()); }, HEAD_START_MS);
+    }, ms - HEAD_START_MS);
   }
 
-  function tryOther(ways: string[]) {
+  /** On the road home is asked now and then while the page is in front: one that nobody puts away (a tablet on the wall) would
+   * otherwise stay on the VPN for good after one interruption at home. */
+  function armHome() {
+    clearTimeout(homeTimer);
+    if (!primary || primary.url === url) return;
+    homeTimer = setTimeout(() => { if (state === "open" && primary && primary.url !== url && !others.size) tryOther([url], true); }, HOME_EVERY_MS);
+  }
+
+  /** One attempt on each of these ways that has none yet; `look`: only whether home is there again, beside the link. */
+  function tryOther(ways: string[], look = false) {
     if (closed || !primary || !paired(credentials) || env.document?.visibilityState === "hidden") return;
     for (const way of ways) {
-      if (way === primary.url) continue;
+      if ([...others].some((slot) => slot.url === way)) continue;
       const slot = makeSlot("socket", "other", way);
+      slot.look = look;
       slot.limit = setTimeout(() => endOther(slot), OTHER_LIMIT_MS);
     }
   }
@@ -796,14 +826,13 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
     promote(slot);
   }
 
-  /** Nobody there (or not this device's PC): the next attempt a while later, as long as there is no link. */
+  /** Nobody there (or not this device's PC): the next attempt a while later. */
   function endOther(slot: Slot) {
     if (!others.delete(slot)) return;
     clearTimeout(slot.limit);
     closeSlot(slot);
-    if (state === "connecting" || state === "closed") {
-      if (!others.size) armOther(Math.min(OTHER_EVERY_MS * 2 ** otherMisses++, OTHER_MOST_MS));
-    }
+    if (state === "open") armHome();
+    else if ((state === "connecting" || state === "closed") && otherTimer === undefined && !trying()) armOther(Math.min(OTHER_EVERY_MS * 2 ** otherMisses++, OTHER_MOST_MS));
   }
 
   /** No attempts on other ways any more (but the one at the address `but`). */
@@ -811,7 +840,7 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
     clearTimeout(otherTimer);
     otherTimer = undefined;
     otherMisses = 0;
-    for (const slot of [...others]) if (slot.url !== but) { others.delete(slot); clearTimeout(slot.limit); closeSlot(slot); }
+    for (const slot of [...others]) if (slot.url === but) slot.look = true; else { others.delete(slot); clearTimeout(slot.limit); closeSlot(slot); }
   }
 
   /** The candidate (or the other way) is open: it takes over, the waiting calls go out over it, the old link drains and
@@ -829,6 +858,7 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
     if (old) retire(old);
     setState("open");
     flush();
+    armHome();
     if (slot.kind === "http") scheduleSocketTry();
   }
 
@@ -840,9 +870,9 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
     primary?.http?.visibilityChanged();
     stopOthers();
     if (hidden) { clearTimeout(probeTimer); return; }
-    // Home first when the page comes back on the road; without a link, the other way after a moment.
-    if (primary && primary.url !== url && state !== "unpaired" && state !== "outdated") tryOther([url]);
-    else if (state === "connecting" || state === "closed") armOther(OTHER_WAY_MS);
+    // Home first when the page comes back on the road; without a link, every way after a moment.
+    if (primary && primary.url !== url && state !== "unpaired" && state !== "outdated") tryOther([url], true);
+    if (state === "connecting" || state === "closed") armOther(OTHER_WAY_MS);
     if (primary?.kind === "socket") { failures = 0; return; }
     if (primary?.kind !== "http" || state === "unpaired" || state === "outdated") return;
     socketTried = false;
@@ -856,7 +886,7 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
   };
 
   function stopAll() {
-    clearTimeout(connectTimer); clearTimeout(candidateTimer); clearTimeout(probeTimer);
+    clearTimeout(connectTimer); clearTimeout(candidateTimer); clearTimeout(probeTimer); clearTimeout(homeTimer);
     stopOthers();
     for (const slot of [primary, candidate, ...draining]) if (slot) closeSlot(slot);
     primary = candidate = null;

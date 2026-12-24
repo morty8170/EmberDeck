@@ -4,7 +4,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "../test/dom";
-import { ASLEEP_AFTER_MS, ConnectionState, NEW_ADDRESS_AFTER_MS, NEW_ADDRESS_ATTEMPTS, RELOAD_SECONDS, RENEW_AGAIN_MS } from "./ConnectionState";
+import { ASLEEP_AFTER_MS, ConnectionState, NEW_ADDRESS_AFTER_MS, NEW_ADDRESS_ATTEMPTS, RELOAD_SECONDS, RENEW_AGAIN_MS, STILL_HERE_MS } from "./ConnectionState";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { INIT_TIMEOUT_MS } from "./bootCodes";
 import { BOOT_LOG_KEY, readBootLog } from "./bootLog";
@@ -172,6 +172,23 @@ describe("connection state on a phone", () => {
     expect(open).not.toHaveBeenCalled();
     await later(RENEW_AGAIN_MS);
     expect(open).toHaveBeenCalledOnce();
+  });
+
+  it("offers to load anew by hand when the fitting page only opened over this one, as on an iPhone on the road", async () => {
+    const open = vi.fn(), renew = vi.fn(async () => open);
+    await render(<RemoteLinkContext.Provider value={linkWith({ state: "outdated", everOpen: false })}><ConnectionState renew={renew} /></RemoteLinkContext.Provider>, { strict: false });
+    await later(0);
+    expect(open).toHaveBeenCalledOnce();
+    await later(STILL_HERE_MS - 100);
+    expect(document.querySelector(".remote-overlay button")).toBeNull();
+    await later(100);
+    const button = document.querySelector<HTMLButtonElement>(".remote-overlay button")!;
+    expect(button.textContent).toBe("Neu laden");
+    // Nothing more by itself: only the person opens it again.
+    await later(RENEW_AGAIN_MS * 3);
+    expect(open).toHaveBeenCalledOnce();
+    await act(async () => { button.click(); });
+    expect(open).toHaveBeenCalledTimes(2);
   });
 
   it("says PC antwortet nicht with the code and Neu verbinden when the link is open but the PC's first data does not come", async () => {

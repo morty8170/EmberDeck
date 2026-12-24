@@ -89,6 +89,9 @@ export interface RemoteLink {
   forget(): void;
   /** The PC's first data arrived (the dashboard is there): tells the PC "ready" once per page load ("diag", 2.2). */
   reportReady?(): void;
+  /** Builds the link anew, for a page at home whose link goes through the VPN: a reload would ask the address of home, which
+   * does not answer there. */
+  reconnect?(): void;
   /** For a page that no longer fits the PC, on the road (road.ts renewal): signs in once more at the VPN address, asks the PC
    * for a handover nonce and answers the address to open (handover.ts); null when the PC does not answer there or gives
    * none, and without a key of its own (the app never hands over). */
@@ -290,6 +293,10 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
       clearCredentials();
       s.set({ paired: false, pairing: false, compare: null, problem: null, pairReason: null });
       transport.setCredentials(null);
+    },
+    reconnect() {
+      const own = loadCredentials();
+      if (own) transport.setCredentials(own);
     },
     reportReady() {
       if (readySent) return;

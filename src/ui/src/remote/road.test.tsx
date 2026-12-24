@@ -182,12 +182,13 @@ describe("the page that fits the PC after an update", () => {
     expect(fetched.mock.calls.map(([path]) => path)).toEqual([...START_FILES, ...START_FILES, ...START_FILES]);
   });
 
-  it("comes from home past the browser's own store, when the PC answers there", async () => {
+  it("comes from home as the PC has it now, when the PC answers there", async () => {
     const open = await renewal(link({ handover: () => { throw new Error("not needed"); } }), async () => true, page);
     expect(page.reload).not.toHaveBeenCalled();
     open!();
     await vi.advanceTimersByTimeAsync(0);
-    expect(fetched.mock.calls).toEqual(["/", "/assets/boot.js", "/manifest.webmanifest"].map((path) => [path, { cache: "reload", credentials: "omit" }]));
+    // ("reload" would let Chromium drop the kept start at once, also when the Wi-Fi is gone a moment later.)
+    expect(fetched.mock.calls).toEqual(["/", "/assets/boot.js", "/manifest.webmanifest"].map((path) => [path, { cache: "no-cache", credentials: "omit" }]));
     expect(page.reload).toHaveBeenCalledOnce();
     expect(page.assign).not.toHaveBeenCalled();
   });

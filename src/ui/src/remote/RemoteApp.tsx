@@ -132,6 +132,8 @@ function RemoteDashboard({ link, device }: { link: RemoteLink; device: DeviceInf
   useEffect(() => { if (phone && ready && linkOpen) link.reportReady?.(); }, [phone, ready, linkOpen, link]);
   useRoadReady();
   const renew = useCallback(() => renewal(link, () => pageAnswers()), [link]);
+  // "Neu verbinden": a reload, but on the road the link alone (the page's own address does not answer there).
+  const again = useCallback(() => { if (link.get().road && link.reconnect) link.reconnect(); else location.reload(); }, [link]);
   // Over USB (a secure 127.0.0.1 link) the screen stays on by itself; in the Android app also over Wi-Fi (appBridge).
   const wake = useWakeLock(phone && (state?.secure === true || appBridge() !== null));
   const [sheet, setSheet] = useState(false);
@@ -164,7 +166,7 @@ function RemoteDashboard({ link, device }: { link: RemoteLink; device: DeviceInf
           onForget={phone ? () => { setSheet(false); link.forget(); } : undefined} />} />
       </div>
       {turn && <RotateHint to={turn} form={device.form} platform={device.platform} still={profile.settings.reducedMotion} />}
-      {phone && <ConnectionState onSheet={openSheet} sheetOpen={sheet} onCover={setCovered} ready={ready} renew={renew} />}
+      {phone && <ConnectionState onSheet={openSheet} sheetOpen={sheet} onCover={setCovered} ready={ready} reload={again} renew={renew} />}
       {phone && <AppUpdateNotice shipped={state?.appShipped} auto={state?.appAutoUpdate} />}
       {phone && linkOpen && state?.paired && state.appShipped && androidBrowser(device) && <AndroidAppNote />}
     </Standby>

@@ -3,7 +3,7 @@
 // Invented values only: 192.0.2.10 stands for the PC at home, 100.101.102.103 and pc.example-tailnet.ts.net for the PC in a
 // tailnet.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createDeviceTransport, OTHER_EVERY_MS, OTHER_LIMIT_MS, OTHER_WAY_MS, type DeviceTransport, type DeviceTransportOptions, type FetchLike } from "./httpTransport";
+import { createDeviceTransport, HEAD_START_MS, HOME_EVERY_MS, OTHER_EVERY_MS, OTHER_LIMIT_MS, OTHER_WAY_MS, type DeviceTransport, type DeviceTransportOptions, type FetchLike } from "./httpTransport";
 import vector from "./protocol-vector-v1.json";
 import { b64u, fromB64u, readyMac } from "./protocol";
 import type { SocketLike } from "./socketTransport";
@@ -14,6 +14,8 @@ const ROAD = "ws://100.101.102.103:47823/ws";
 const NAMED = "ws://pc.example-tailnet.ts.net:47823/ws";
 const CAP = "AAECAwQFBgcICQoLDA0ODw";
 
+/** The most sockets that were in use at once. */
+let most = 0;
 class FakeSocket implements SocketLike {
   static all: FakeSocket[] = [];
   onopen: SocketLike["onopen"] = null;
@@ -24,7 +26,7 @@ class FakeSocket implements SocketLike {
   gone = false;
   /** Signed in: the PC answers the page's pings. */
   up = false;
-  constructor(public url: string) { FakeSocket.all.push(this); }
+  constructor(public url: string) { FakeSocket.all.push(this); most = Math.max(most, FakeSocket.all.filter((s) => !s.gone).length); }
   send(data: string) {
     const frame = JSON.parse(data) as Record<string, unknown>;
     this.sent.push(frame);
@@ -69,6 +71,7 @@ function start(options: Partial<DeviceTransportOptions> = {}) {
 
 beforeEach(() => {
   FakeSocket.all = [];
+  most = 0;
   visibility = "visible";
   shown = new Set();
   vi.useFakeTimers();
@@ -153,6 +156,50 @@ describe("a page at home", () => {
     expect(made(ROAD)).toBe(3);
   });
 
+  it("tries the road again soon although the address of home only hangs", async () => {
+    start();
+    await later(OTHER_WAY_MS);
+    // The VPN on the phone is still waking up: refused at once, twice.
+    live(ROAD)[0].serverClose();
+    await later(OTHER_EVERY_MS);
+    live(ROAD)[0].serverClose();
+    await later(OTHER_EVERY_MS * 2);
+    live(ROAD)[0].signIn();
+    expect(transport.onRoad).toBe(true);
+  });
+
+  it("stays at home after a short interruption there, although the PC answers on both ways", async () => {
+    start();
+    await later(0);
+    live(HOME)[0].signIn();
+    // The PC ended the session, as after a change of the device's rights.
+    live(HOME)[0].serverClose(1000);
+    await later(OTHER_WAY_MS - HEAD_START_MS);
+    live(HOME)[0].signIn();
+    expect(states.at(-1)).toBe("open");
+    await later(HOME_EVERY_MS * 2);
+    expect(transport.onRoad).toBe(false);
+    expect(made(ROAD)).toBe(0);
+  });
+
+  it("stays at home when the page comes back to the front with a dead link", async () => {
+    start();
+    await later(0);
+    live(HOME)[0].signIn();
+    turn("hidden");
+    // The lock screen killed the socket without a word.
+    live(HOME)[0].up = false;
+    turn("visible");
+    await later(OTHER_WAY_MS - HEAD_START_MS);
+    expect(live(HOME)).toHaveLength(2);
+    live(HOME)[1].signIn();
+    expect(states.at(-1)).toBe("open");
+    expect(transport.onRoad).toBe(false);
+    await later(HOME_EVERY_MS);
+    expect(made(ROAD)).toBe(0);
+    expect(live(HOME)).toHaveLength(1);
+  });
+
   it("goes back home when the PC returns to both ways at once, as after its restart", async () => {
     start({ backoff: () => 60_000 });
     await later(0);
@@ -183,6 +230,29 @@ describe("a page at home", () => {
     // The PC itself gets the link as soon as it answers.
     (await nextOnRoad()).signIn();
     expect(transport.onRoad).toBe(true);
+  });
+
+  it("does not let such a server end the pairing or show anything once the way was in use either", async () => {
+    const unpaired = vi.fn(), control = vi.fn();
+    start({ onUnpaired: unpaired, onControl: control });
+    await later(OTHER_WAY_MS);
+    live(ROAD)[0].signIn();
+    live(ROAD)[0].serverClose();
+    // The VPN on the phone is off, and in this network somebody else has the address.
+    for (const frame of [{ t: "pairWait", compare: "123456" }, { t: "handedOver", device: "dev-AAAAAAAA", key: "x", mac: "y" }]) {
+      const other = await nextOnRoad();
+      other.serverSend({ t: "identify", name: "Hello" });
+      other.serverSend(frame);
+      expect(other.gone).toBe(true);
+    }
+    expect(unpaired).not.toHaveBeenCalled();
+    expect(control).not.toHaveBeenCalled();
+    expect(states).not.toContain("unpaired");
+    (await nextOnRoad()).signIn();
+    expect(states.at(-1)).toBe("open");
+    // The PC itself may say it.
+    live(ROAD)[0].serverSend({ t: "identify", name: "Phone" });
+    expect(control).toHaveBeenCalledExactlyOnceWith({ t: "identify", name: "Phone" });
   });
 
   it("does without it where the way is not known", async () => {
@@ -236,17 +306,62 @@ describe("on the road", () => {
     expect(states).toEqual(["connecting", "open"]);
   });
 
-  it("stays on the road when nobody answers at home", async () => {
+  it("stays on the road when nobody answers at home, and asks there only now and then", async () => {
     await onTheRoad();
     turn("hidden");
     turn("visible");
     await later(OTHER_LIMIT_MS);
     expect(transport.onRoad).toBe(true);
     expect(live(HOME)).toHaveLength(0);
-    // One try per return, nothing in the background.
     const tries = made(HOME);
-    await later(120_000);
+    await later(HOME_EVERY_MS - 10);
     expect(made(HOME)).toBe(tries);
+    await later(10);
+    expect(made(HOME)).toBe(tries + 1);
+    await later(OTHER_LIMIT_MS + HOME_EVERY_MS);
+    expect(made(HOME)).toBe(tries + 2);
+    // Nothing while nobody looks at it.
+    turn("hidden");
+    await later(HOME_EVERY_MS * 5);
+    expect(made(HOME)).toBe(tries + 2);
+    // (The check of the link when the page came back; the looks at home change nothing.)
+    expect(states).toEqual(["connecting", "open"]);
+  });
+
+  it("goes home by itself on a page that stays in front, as on a tablet on the wall", async () => {
+    await onTheRoad();
+    const session = vi.fn();
+    transport.onSession!(session);
+    await later(HOME_EVERY_MS);
+    live(HOME)[0].signIn();
+    expect(transport.onRoad).toBe(false);
+    expect(session).toHaveBeenCalledOnce();
+    expect(live(ROAD)).toHaveLength(0);
+    const tries = made(HOME);
+    await later(HOME_EVERY_MS * 3);
+    expect(made(HOME)).toBe(tries);
+    expect(made(ROAD)).toBe(1);
+  });
+
+  it("does not wait for a socket that hangs after the lock screen: a fresh one on the same way takes over", async () => {
+    await onTheRoad();
+    turn("hidden");
+    live(ROAD)[0].up = false;
+    turn("visible");
+    // The link is dead, and the attempts that Safari starts now stay in CONNECTING: here the first two on the road.
+    await later(OTHER_WAY_MS);
+    await later(3_000);
+    const hanging = live(ROAD);
+    expect(states.at(-1)).toBe("connecting");
+    await later(OTHER_LIMIT_MS + OTHER_EVERY_MS);
+    const fresh = live(ROAD).find((s) => !hanging.includes(s))!;
+    fresh.signIn();
+    expect(states.at(-1)).toBe("open");
+    expect(transport.onRoad).toBe(true);
+    expect(live(ROAD)).toEqual([fresh]);
+    expect(live(HOME)).toHaveLength(0);
+    // Never more sockets at once than the PC lets a device have sessions (RemoteServer.MaxSessionsPerDevice).
+    expect(most).toBeLessThanOrEqual(4);
   });
 
   it("tries nothing while the page is hidden", async () => {
@@ -288,7 +403,7 @@ describe("on the road", () => {
     live(ROAD).at(-1)!.signIn();
     expect(states.at(-1)).toBe("open");
     const tries = made(HOME);
-    await later(120_000);
+    await later(HOME_EVERY_MS - 10);
     expect(made(HOME)).toBe(tries);
   });
 
