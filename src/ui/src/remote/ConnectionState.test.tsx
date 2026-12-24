@@ -129,6 +129,32 @@ describe("connection state on a phone", () => {
     expect(document.querySelector(".remote-dot")).not.toBeNull();
   });
 
+  it("says that EmberDeck is being updated while the PC is away for it, not that the PC sleeps, and not for ever", async () => {
+    const onCover = vi.fn();
+    const away = { state: "closed" as const, everOpen: true, awaySince: Date.now(), attemptsFailed: 0, updating: true };
+    await render(<RemoteLinkContext.Provider value={linkWith(away)}><ConnectionState onCover={onCover} /></RemoteLinkContext.Provider>);
+    const text = "EmberDeck wird aktualisiert …Diese Seite verbindet sich danach von selbst.";
+    expect(overlayText()).toBe(text);
+    expect(onCover).toHaveBeenLastCalledWith(true);
+    expect(document.querySelector(".remote-banner")).toBeNull();
+    // Attempts that fail meanwhile are part of it.
+    await render(<RemoteLinkContext.Provider value={linkWith({ ...away, attemptsFailed: 5 })}><ConnectionState onCover={onCover} /></RemoteLinkContext.Provider>);
+    await later(NEW_ADDRESS_AFTER_MS - 1000);
+    expect(overlayText()).toBe(text);
+    await later(2000);
+    expect(overlayText()).toContain("PC schläft oder ist aus");
+    cleanup();
+    // The new version wants a new page; an open sheet stays uncovered; a link that is there says nothing.
+    await show({ ...away, state: "outdated" });
+    expect(overlayText()).toContain("EmberDeck wurde aktualisiert");
+    cleanup();
+    await render(<RemoteLinkContext.Provider value={linkWith(away)}><ConnectionState sheetOpen /></RemoteLinkContext.Provider>);
+    expect(overlayText()).toBeNull();
+    cleanup();
+    await show({ state: "open", updating: true });
+    expect(overlayText()).toBeNull();
+  });
+
   it("reloads after an update with a countdown, at most twice a minute", async () => {
     const reload = vi.fn();
     await show({ state: "outdated" }, reload);

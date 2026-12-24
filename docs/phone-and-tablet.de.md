@@ -507,7 +507,7 @@ Das sind die Rechte, in der Reihenfolge, in der sie überall stehen:
 | **Bedienen** | Musik (Wiedergabe, Pause, Titel springen, Player wählen, Spotify), Lautstärke und Stummschalten, Audiogerät, Sleep-Timer, Starten und Abbrechen des Speedtests am PC, Aufgaben hinzufügen und abhaken und Notizen hinzufügen (mit dem Datenbereich **Notizen**) sowie in Home Assistant Licht, Schalter, Eingabe-Schalter, Ventilatoren, Abdeckungen und Mediaplayer (auch deren Helligkeit, Stufe oder Position). Ohne dieses Recht kann das Gerät nur ansehen: **Nur ansehen**. |
 | **Home-Assistant-Skripte und Szenen** | Skripte und Szenen aus den Smart-Home-Kacheln. |
 | **Programme und Shortcuts starten** | Jede Art gespeicherter Shortcut-Kachel, die Blöcke eigener Widgets, Spiele, eine Musik-App starten oder fortsetzen, das Steam-Fenster und Chat oder Profil eines Steam-Freunds, siehe [Programme vom Handy starten](#programme-vom-handy-starten). |
-| **PC-Aktionen** | Sperren, Bildschirme aus, Energiesparen, Ruhezustand, Abmelden, Neu starten und Herunterfahren, siehe unten. |
+| **PC-Aktionen** | Sperren, Bildschirme aus, Energiesparen, Ruhezustand, Abmelden, Neu starten und Herunterfahren, siehe unten; außerdem [ein EmberDeck-Update installieren](#ein-emberdeck-update-vom-gerät-installieren), das am PC bereitliegt. |
 | **PC-Steuerung** | Helligkeit der Monitore des PCs, **Nicht stören**, Energiesparplan, OLED-Schutz, Küchentimer und Fenster des PCs nach vorne holen. |
 | **Discord bedienen** | Mikrofon und Ton des PCs in Discord, eine Person im Gespräch nur für den PC stummschalten, deine Server und ihre Sprachkanäle ansehen, einem davon oder einem Favoriten beitreten, das Gespräch verlassen (und binnen 60 Sekunden wieder beitreten) und Favoriten merken oder entfernen. |
 | **KI-Freigaben** | Anfragen von Claude Code und Codex annehmen oder ablehnen. |
@@ -594,7 +594,9 @@ Update](#rechte-nach-dem-update-von-einer-version-vor-031).
 - **Steam-Freunde** (freiwillig, eigener Steam-Web-API-Schlüssel): wer online ist und was gespielt wird, mit den
   Favoriten. Mit **Programme und Shortcuts starten** und dem Datenbereich **Spiele** öffnet sich Chat oder Profil eines
   Freunds in Steam am PC. Favoriten und die Steam-Einrichtung änderst du nur am PC.
-- **Nie vom Handy:** Einstellungen, das Profil, Zugangsdaten, Updates, Dateien, Kopplung und Rechte.
+- **Nie vom Handy:** Einstellungen, das Profil, Zugangsdaten, Updates (außer
+  [eines installieren, das am PC bereitliegt](#ein-emberdeck-update-vom-gerät-installieren)), Dateien, Kopplung und
+  Rechte.
 - **Was abgelehnt wird, sagt am Handy, wo man es freigibt.** Ein Widget oder Knopf, dessen Recht oder Datenbereich aus
   ist, zeigt **Für dieses Gerät nicht freigegeben** und den Weg dorthin am PC: **Handy & Tablet**, der Name des Geräts,
   **Einstellungen**, **Rechte** und der Name des Rechts oder Datenbereichs. Jedes Dashboard-Widget funktioniert auf
@@ -655,6 +657,26 @@ Steam-Freunde Dinge am PC:
   Protokoll nennt die Art des Starts und eine verkürzte Geräte-Kennung.
 - Alle Kacheln einer Karte sind gleich groß und füllen sie, mit lesbaren Namen. Was nicht hineinpasst, liegt hinter
   **+N**; ein Tipp darauf öffnet alle.
+
+### Ein EmberDeck-Update vom Gerät installieren
+
+Wer EmberDeck nur am Handy oder Tablet nutzt, sieht den Update-Hinweis am PC nie. Deshalb sagt es das Gerät: Hat der PC
+eine neue Version geladen und geprüft, die nicht von selbst kommt, erscheint über dem Dashboard eine kleine Karte, zum
+Beispiel **EmberDeck 1.2.3 ist bereit**.
+
+- **Jetzt installieren** installiert genau diese Version; der PC prüft vorher noch einmal Signatur und Prüfsumme.
+  EmberDeck startet dabei neu, das Gerät sagt **EmberDeck wird aktualisiert …** und verbindet sich danach von selbst.
+- **Später** räumt die Karte auf diesem Gerät bis zum nächsten Morgen weg. Eine neuere Version zeigt sich sofort.
+
+Die Karte braucht das Recht **PC-Aktionen**. Nicht von selbst kommt eine Version, wenn Updates auf **Manuell** stehen,
+wenn EmberDeck für alle Benutzer installiert ist oder wenn der letzte Versuch mit ihr nicht geklappt hat; sonst
+installiert der PC sie allein, und das Gerät bleibt still. Bei einer Installation für alle Benutzer fragt Windows einmal
+am PC nach: Dort muss also jemand sein, und Windows muss entsperrt sein. Läuft am PC ein Spiel, wartet die Karte.
+
+Klappt es nicht, sagt die Karte, warum, und bietet die Version noch einmal an. Eine Push-Nachricht gibt es nicht: Die
+Karte erscheint nur, solange EmberDeck auf dem Gerät offen ist, im Browser oder in der App. Updates suchen, den
+Update-Modus ändern und die Versionshinweise lesen geht nur am PC. Mehr zu [Updates](user-guide.md#updates) (Anleitung
+auf Englisch).
 
 ## Umschalten
 

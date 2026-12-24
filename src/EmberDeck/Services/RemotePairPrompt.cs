@@ -59,7 +59,7 @@ public static class RemotePairPrompt
         new("launch", Loc.T("Programme und Shortcuts starten", "Start programs and shortcuts"),
             Loc.T("Alle Shortcut-Arten, eigene Widgets, Spiele, Musik-Apps, Steam", "Every kind of shortcut, custom widgets, games, music apps, Steam")),
         new("pcActions", Loc.T("PC-Aktionen", "PC actions"),
-            Loc.T("Sperren, Bildschirme aus, Energie sparen, Ruhezustand, Abmelden, Neustart, Herunterfahren", "Lock, displays off, sleep, hibernate, sign out, restart, shut down")),
+            Loc.T("Sperren, Energie sparen, Abmelden, Neustart, Herunterfahren, EmberDeck aktualisieren", "Lock, displays off, sleep, hibernate, sign out, restart, shut down, update EmberDeck")),
         new("pcControl", Loc.T("PC-Steuerung", "PC controls"),
             Loc.T("Helligkeit, „Nicht stören“, Energiesparplan, OLED-Schutz, Küchentimer, Fensterwechsler", "Brightness, “Do not disturb”, power plan, OLED protection, kitchen timer, window switcher")),
         new("discord", Loc.T("Discord bedienen", "Control Discord"), Loc.T("Mikrofon, Ton, Server und Sprachkanäle ansehen, beitreten oder verlassen", "Microphone, sound, browse servers and voice channels, join or leave")),

@@ -124,9 +124,9 @@ public partial class MainWindow
             // Agents only while something shows them or an own task runs (no Codex/Claude process every minute otherwise).
             if (AgentSchedule.ProbeDue(DateTimeOffset.UtcNow, _lastAgentProbe, _demand.Active("agents"), _codex.HasActiveWork() || _claude.HasActiveWork())) ConnectAgentsAsync().Forget("agents-connect");
             if (_demand.Active("agents")) _claude.ProbeLimitsAsync().Forget("claude-limits");
-            // Update check (always on since mode "Aus" is gone): shortly after start, then every 12 hours. A newer version
-            // is then downloaded and verified in the background (UpdateService.PrepareAsync).
-            if (_updates.Due) _updates.CheckAsync().Forget("update-check");
+            // Update check (always on since mode "Aus" is gone): shortly after start, then every 30 minutes, without a word
+            // unless it finds something. A newer version is then downloaded and verified in the background (PrepareAsync).
+            if (_updates.Due) _updates.CheckQuietlyAsync().Forget("update-check");
             else if (_updates.PrepareDue) _updates.PrepareAsync().Forget("update-prepare");
             // Anonymous usage numbers ("Anonyme Nutzungszahlen"): every 30 minutes, only after the person agreed (usage-consent).
             _usageStats.Tick();

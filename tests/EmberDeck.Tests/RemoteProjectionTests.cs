@@ -127,7 +127,7 @@ public sealed partial class RemoteProjectionTests
         Assert.Equal("t", snapshot["time"]?.GetValue<string>());
         Assert.Equal("Verbunden", snapshot["haStatus"]?.GetValue<string>());
         // Keys that never go to a device, whatever its data areas.
-        foreach (var key in new[] { "activity", "activityStale", "security", "securityError", "monitors", "dashboardDeviceName", "oledActive", "haCheck", "update", "resources" })
+        foreach (var key in new[] { "activity", "activityStale", "security", "securityError", "monitors", "dashboardDeviceName", "oledActive", "haCheck", "update", "updateOffer", "resources" })
         {
             Assert.False(RemoteFieldPolicy.SnapshotKeys.ContainsKey(key), key);
             Assert.False(RemoteProjection.Snapshot(new JsonObject { [key] = "x" }, All, new RemoteHandles(), Base).ContainsKey(key), key);
@@ -379,9 +379,12 @@ public sealed partial class RemoteProjectionTests
         // Every state key the interface declares is either allowed or deliberately never sent, never both.
         var state = SettingsKeysIn(types, "export interface Snapshot", "export interface Snapshot {");
         Assert.Contains("media", state); Assert.Contains("activity", state);
-        var unclassified = state.Where(k => !RemoteFieldPolicy.SnapshotKeys.ContainsKey(k) && !RemoteFieldPolicy.NeverSnapshotKeys.Contains(k)).ToList();
+        var unclassified = state.Where(k => !RemoteFieldPolicy.SnapshotKeys.ContainsKey(k) && !RemoteFieldPolicy.NeverSnapshotKeys.Contains(k) && !RemoteFieldPolicy.RightSnapshotKeys.Contains(k)).ToList();
         Assert.True(unclassified.Count == 0, "Not classified for phones and tablets: " + string.Join(", ", unclassified));
         Assert.DoesNotContain(RemoteFieldPolicy.NeverSnapshotKeys, RemoteFieldPolicy.SnapshotKeys.ContainsKey);
+        // A key that depends on a right of the device passes with no data area: the host makes it itself (RemoteUpdateOffer).
+        Assert.Equal(["updateOffer"], RemoteFieldPolicy.RightSnapshotKeys);
+        Assert.All(RemoteFieldPolicy.RightSnapshotKeys, k => { Assert.Contains(k, state); Assert.False(RemoteFieldPolicy.SnapshotKeys.ContainsKey(k)); });
         // Each allowed key has its projection (a key without one would silently send nothing).
         Assert.Equal(RemoteFieldPolicy.SnapshotKeys.Keys.Order(StringComparer.Ordinal), RemoteProjection.ProjectedKeys.Order(StringComparer.Ordinal));
         // The same for widget fields.

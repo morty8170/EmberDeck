@@ -66,6 +66,9 @@ export interface LinkState {
   /** When the PC last opened a session for this page (its `ready`, ms since 1970): also after a switch to the HTTP
    * fallback, whose session opens only once its stream is attached. The wait for the first data counts from here. */
   sessionAt?: number | null;
+  /** The PC installs an EmberDeck update: it said so when it ended the link, or this device confirmed one. While the link is
+   * away it is no sleeping PC (ConnectionState.tsx). */
+  updating?: boolean;
   /** "Identifizieren" on the PC: the name to show large for a few seconds. */
   identify: { name: string; at: number } | null;
   /** The remote access's address as the PC's signed-in session says it ({"t":"vpn"}, MAC checked; null: none or off). */
@@ -87,6 +90,8 @@ export interface RemoteLink {
   pair(secret: string, name: string): void;
   /** Forgets this PC's key on this device; the pairing screen follows. */
   forget(): void;
+  /** Whether the PC installs the update this device shows (UpdateCard.tsx): a link that ends now ends for it. */
+  setUpdating?(on: boolean): void;
   /** The PC's first data arrived (the dashboard is there): tells the PC "ready" once per page load ("diag", 2.2). */
   reportReady?(): void;
   /** Builds the link anew, for a page at home whose link goes through the VPN: a reload would ask the address of home, which
@@ -248,6 +253,7 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
     },
     onControl: (frame) => {
       if (frame.t === "identify") s.set({ identify: { name: typeof frame.name === "string" ? frame.name : "", at: now() } });
+      else if (frame.t === "bye") { if (frame.reason === "update") s.set({ updating: true }); }
       // The remote access's address (signed by the PC's session, checked by the transport): the app and a page at home keep
       // it as their way on the road (same key, both switch by themselves).
       else if (frame.t === "vpn") {
@@ -271,6 +277,7 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
       state,
       attemptsFailed: state === "open" ? 0 : s.get().attemptsFailed + (failed ? 1 : 0),
       awaySince: away ? s.get().awaySince ?? now() : null,
+      ...(state === "open" ? { updating: false } : {}),
       ...(before === "open" && state !== "open" ? { lastConnected: seen() } : {}),
     });
   });
@@ -288,6 +295,7 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
     transport,
     get: s.get,
     subscribe: s.subscribe,
+    setUpdating: (updating) => s.set({ updating }),
     pair(secret, name) {
       keyPending = false;
       s.set({ pairing: true, compare: null, problem: null });

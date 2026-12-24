@@ -108,7 +108,8 @@ public sealed record RemoteDevice(
     DateTimeOffset LastSeen)
 {
     /// <summary>"PC-Aktionen" (ruling R42): with at least <see cref="RemoteTier.Control"/>, the device may run the actions of
-    /// the PC actions widget (lock, screens off, sleep, hibernate, sign out, restart, shut down). A new device gets what the
+    /// the PC actions widget (lock, screens off, sleep, hibernate, sign out, restart, shut down) and confirm an EmberDeck
+    /// update that is ready on the PC (RemoteCommands.Update.cs). A new device gets what the
     /// device defaults say (<see cref="RemoteDefaults"/>); off for a stored one without the field.</summary>
     public bool PcActions { get; init; }
 

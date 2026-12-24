@@ -16,6 +16,11 @@ export const enHost: Record<string, string> = {
   "Der lokale Server läuft schon.": "The local server is already running.",
   "Der PC ist gesperrt.": "The PC is locked.",
   "Diesen Shortcut gibt es nicht mehr.": "This shortcut no longer exists.",
+  // An update a phone or tablet confirmed (RemoteCommands.Update.cs)
+  "Dieses Update ist nicht mehr bereit.": "This update is no longer ready.",
+  "Am PC läuft gerade ein Spiel. Bitte danach installieren.": "A game is running on the PC. Please install it afterwards.",
+  "Der PC ist gesperrt. Bitte zuerst entsperren: Windows fragt dort einmal nach.": "The PC is locked. Please unlock it first: Windows asks there once.",
+  "Das Update hat nicht geklappt. Am PC ist alles wie vorher.": "The update did not work. Nothing has changed on the PC.",
   // A task, a tick or a note from a phone or tablet (RemoteCommands.Entries.cs, DeviceEntries.cs)
   "Dieser Text ist zu lang (eine Aufgabe hat höchstens 200 Zeichen, eine Überschrift 60, eine Notiz 20.000).": "This text is too long (at most 200 characters for a task, 60 for a heading, 20,000 for a note).",
   "Diese Liste ist voll (höchstens 150 Aufgaben). Lösche am PC zuerst eine Aufgabe.": "This list is full (at most 150 tasks). Delete a task on the PC first.",

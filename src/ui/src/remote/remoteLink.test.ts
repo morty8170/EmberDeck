@@ -263,6 +263,37 @@ describe("socket link", () => {
     expect(link.get()).toMatchObject({ state: "open", attemptsFailed: 0 });
   });
 
+  it("knows that the link ended for an EmberDeck update, until it is there again", async () => {
+    saveCredentials({ device: "dev-1", key: vector.deviceKey });
+    const link = createSocketLink(options);
+    await flush();
+    const signIn = () => {
+      last().serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+      last().serverSend({ t: "ready", tier: "control", scopes: "System", secure: false, layout: null, appVersion: "9.9.9" });
+    };
+    signIn();
+    last().serverSend({ t: "bye", reason: "update" });
+    last().serverClose(4503);
+    expect(link.get()).toMatchObject({ state: "closed", updating: true });
+    vi.advanceTimersByTime(1000);
+    last().serverClose(1006); // EmberDeck is still being replaced
+    expect(link.get()).toMatchObject({ state: "closed", updating: true });
+    vi.advanceTimersByTime(1000);
+    signIn();
+    expect(link.get()).toMatchObject({ state: "open", updating: false });
+    // Any other end is none.
+    last().serverSend({ t: "bye", reason: "stopped" });
+    last().serverClose(4503);
+    expect(link.get()).toMatchObject({ state: "closed", updating: false });
+    vi.advanceTimersByTime(1000);
+    signIn();
+    // Unless this device confirmed one: the installer may have closed EmberDeck before it could say more.
+    link.setUpdating!(true);
+    last().serverSend({ t: "bye", reason: "stopped" });
+    last().serverClose(4503);
+    expect(link.get()).toMatchObject({ state: "closed", updating: true });
+  });
+
   it("does not count the check after the lock screen as a failed attempt, and knows since when the link is away", async () => {
     // Back in front, the transport checks the open link ("connecting"); a check that fails used to count as
     // a failed attempt, so "PC schläft oder ist aus" came after every unlock.

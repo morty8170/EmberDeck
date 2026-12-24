@@ -363,8 +363,10 @@ export type Commands = {
   "window.look": { args: NativeLook; result: true };
   "window.close": { args: None; result: true };
   "update.check": { args: None; result: UpdateState };
-  /** `automatic`: started by the countdown of mode "auto". */
-  "update.install": { args: { automatic?: boolean } | undefined; result: UpdateState };
+  /** `automatic`: started by the countdown of mode "auto". `version`: exactly this one or none. A phone or tablet with
+   * "PC-Aktionen" confirms the version it was offered (Snapshot.updateOffer) and gets only `status` back; the host decides the
+   * rest (RemoteCommands.Update.cs). */
+  "update.install": { args: { automatic?: boolean; version?: string } | undefined; result: Pick<UpdateState, "status"> & Partial<UpdateState> };
   "update.page": { args: None; result: true };
   /** "Anonyme Nutzungszahlen" (host UsageStats, opt-in): the decision on this PC (file usage-consent, never the profile,
    * so a profile switch, a restored backup or an import can never switch it on). */

@@ -795,6 +795,9 @@ export interface Snapshot {
   resources?: { workingSetMB: number; cpuSeconds: number };
   /** Updates from the GitHub releases (host UpdateService). Error texts are German host texts. */
   update?: UpdateState;
+  /** Only on a phone or tablet with the right "PC-Aktionen": the update it may confirm (host RemoteUpdateOffer), missing while
+   * there is none. `update` itself never leaves the PC. */
+  updateOffer?: UpdateOffer;
   /** Windows protection and EmberDeck parts it blocks (host SecurityCheck); missing until the first check ran. */
   security?: SecurityReport;
   /** Music sleep timer (host SleepTimerService). */
@@ -892,6 +895,16 @@ export interface UpdateState {
   prepareFailures?: number;
   /** This copy is installed for the current user only (no Windows confirmation when installing). */
   perUser?: boolean;
+  /** `error` is about an installation that did not happen, not about a check. */
+  installFailed?: boolean;
+}
+/** What a phone or tablet knows of an update it may confirm (remote/UpdateCard.tsx): downloaded and verified on the PC, and not
+ * coming by itself. "failed": the last attempt did not work out. `confirm`: Windows asks once at the PC (installed for all
+ * users). */
+export interface UpdateOffer {
+  version: string;
+  state: "ready" | "installing" | "failed";
+  confirm: boolean;
 }
 export interface PendingRequest {
   key: string;

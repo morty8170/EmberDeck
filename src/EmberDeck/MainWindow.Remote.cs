@@ -353,17 +353,29 @@ public partial class MainWindow
     }
 
     /// <summary>"update.install": once the installer runs, the devices get bye "update" (they reload after the update).
-    /// If EmberDeck is still running after <see cref="UpdateTakeover"/>, the update did not happen and the server comes
-    /// back.</summary>
-    private async Task<object> InstallUpdateAsync(bool automatic)
+    /// If the installer ends while EmberDeck still runs (declined in the Windows question), or EmberDeck is still running after
+    /// <see cref="UpdateTakeover"/>, the update did not happen and the server comes back.</summary>
+    private async Task<object> InstallUpdateAsync(bool automatic, string? version)
     {
-        var state = await _updates.InstallAsync(automatic, () => _publisher.Snapshot["game"] != null);
-        if (state["status"]?.GetValue<string>() == "installing")
+        var state = await _updates.InstallAsync(automatic, () => _publisher.Snapshot["game"] != null, version);
+        // Once per update: a second start of it (another tap, the countdown) finds the server stopped for it already.
+        if (state["status"]?.GetValue<string>() == "installing" && !_remoteWaitsForUpdate)
         {
-            await _remote.StopAsync("update");
-            _ = Task.Delay(UpdateTakeover).ContinueWith(_ => Dispatcher.BeginInvoke(() => { if (!_closed) _remote.Restart().Forget("remote-restart"); }), TaskScheduler.Default);
+            _remoteWaitsForUpdate = true;
+            try { await _remote.StopAsync("update"); }
+            finally { RemoteAfterUpdateAsync().Forget("remote-restart"); }
         }
         return state;
+    }
+
+    /// <summary>The server is stopped for an update that is being installed (UI thread).</summary>
+    private bool _remoteWaitsForUpdate;
+
+    private async Task RemoteAfterUpdateAsync()
+    {
+        await _updates.NotInstalledAsync(UpdateTakeover);
+        _remoteWaitsForUpdate = false;
+        if (!_closed) await _remote.Restart();
     }
 
     /// <summary>EmberDeck closes: every device gets bye "stopped" (started with the close, so it overlaps the flush). The

@@ -1,5 +1,6 @@
 // run() of the real DeckProvider (happy-dom, the bridge replaced): a background reload asked with { quiet: true } that
-// fails shows no message (the widget shows the failure itself), an action the person started still does.
+// fails shows no message (the widget shows the failure itself), an action the person started still does; one asked with
+// { failed } hands its text to the caller instead.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -39,4 +40,15 @@ it("keeps a failed background reload quiet and still reports a failed action", a
   expect(container.querySelector("output")?.textContent).toBe("");
   await act(async () => { await actions!.run("weather.read", place); });
   expect(container.querySelector("output")?.textContent).toBe("Open-Meteo ist nicht erreichbar.");
+});
+
+it("hands a failure to a caller that shows it itself, without a message", async () => {
+  await act(async () => { root.render(<DeckProvider><Probe /></DeckProvider>); });
+  await act(async () => { await Promise.resolve(); });
+  const failed = vi.fn();
+  let result: unknown = "unset";
+  await act(async () => { result = await actions!.run("weather.read", place, { failed }); });
+  expect(result).toBeUndefined();
+  expect(failed).toHaveBeenCalledExactlyOnceWith("Open-Meteo ist nicht erreichbar.");
+  expect(container.querySelector("output")?.textContent).toBe("");
 });

@@ -170,7 +170,7 @@ public sealed class RemoteCommandsTests
         foreach (var caller in new[] { new Caller(RemoteTier.View), new Caller(RemoteTier.Control), new Caller(RemoteTier.Launch, secure: true) })
         {
             Assert.Equal(PcOnly, (await Refused(table, caller, "profile.save", ProfileJson)).Message);
-            foreach (var never in new[] { "profiles.switch", "profile.import", "settings.read", "ha.configure", "integrations.set", "codex.start", "claude.launch", "request.answer", "update.install", "app.uninstall", "file.pick", "windows.move", "remote.pair.start", "unknown.command" })
+            foreach (var never in new[] { "profiles.switch", "profile.import", "settings.read", "ha.configure", "integrations.set", "codex.start", "claude.launch", "request.answer", "update.check", "update.page", "app.uninstall", "file.pick", "windows.move", "remote.pair.start", "unknown.command" })
                 Assert.Equal(PcOnly, (await Refused(table, caller, never)).Message);
         }
         Assert.Empty(host.Calls);
@@ -763,6 +763,8 @@ public sealed class RemoteCommandsTests
             ["notes.add"] = (RemoteTier.Control, RemoteScopes.Notes),
             // Besides the tier the device's own grant "PC-Aktionen" (R42).
             ["power.action"] = (RemoteTier.Control, RemoteScopes.None),
+            // With the same grant, and only the update this PC offers right now (RemoteUpdateTests).
+            ["update.install"] = (RemoteTier.Control, RemoteScopes.None),
             // Launch: over USB and Wi-Fi (R44), not while Windows is locked (RunAsync). "shortcut.start" (saved tiles by
             // id) is an entry of the part RemoteCommands.Launch.cs (RemoteCommandsLaunchTests pins it).
             ["games.launch"] = (RemoteTier.Launch, RemoteScopes.Games),

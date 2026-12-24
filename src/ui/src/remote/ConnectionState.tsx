@@ -18,6 +18,7 @@
 // there ("Es klappt nicht?") and the way to the diagnosis view (PcHelp.tsx); E-INIT-TIMEOUT is kept for the PC (bootLog.ts).
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { CloudOff, LoaderCircle, Lock, LockOpen, MonitorOff, RefreshCw } from "lucide-react";
+import { useSnapshot } from "../DeckContext";
 import { locale, t } from "../i18n";
 import { appBridge } from "./appBridge";
 import { BOOT_CODES, INIT_TIMEOUT_MS } from "./bootCodes";
@@ -51,6 +52,8 @@ export const timeOf = (ms: number) => {
   const clock = time.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
   return time.toDateString() === new Date().toDateString() ? clock : `${time.toLocaleDateString(locale(), { day: "numeric", month: "short" })} ${clock}`;
 };
+/** What there is to do while the PC installs an update (also UpdateCard.tsx). */
+export const updatingText = (windowsAsks?: boolean) => (windowsAsks ? t("Windows fragt am PC einmal nach. Bitte dort bestätigen.") : t("Diese Seite verbindet sich danach von selbst."));
 function sessionStore(): Storage | undefined { try { return globalThis.sessionStorage; } catch { return undefined; } }
 const reloadPage = () => location.reload();
 /** Neither home nor the VPN address answers for the page that fits the PC: asked again after this long. */
@@ -125,8 +128,11 @@ export function ConnectionState({ reload = reloadPage, onSheet, sheetOpen = fals
   const asleep = away && (attemptsFailed >= 2 || awayFor >= ASLEEP_AFTER_MS);
   const newAddress = away && (attemptsFailed >= NEW_ADDRESS_ATTEMPTS || awayFor >= NEW_ADDRESS_AFTER_MS);
   const stalled = usePcAnswers(remote && asleep && link?.state !== "outdated", attemptsFailed, probe);
+  // The PC ended the link to install an update: not asleep. Still away after three minutes, the usual cards say the rest.
+  const updating = away && !!link?.updating && awayFor < NEW_ADDRESS_AFTER_MS;
+  const windowsAsks = useSnapshot((s) => s.updateOffer?.confirm);
   // A card (not the small banner) covers the dashboard: outdated, the PC away, or never connected yet.
-  const covers = remote && (link?.state === "outdated" || (!sheetOpen && (asleep || initOverdue || (away && !link?.everOpen))));
+  const covers = remote && (link?.state === "outdated" || (!sheetOpen && (updating || asleep || initOverdue || (away && !link?.everOpen))));
   useEffect(() => { onCover?.(covers); }, [covers, onCover]);
   // Kept on this device and sent to the PC after the next sign-in (bootLog.ts, the PC's check phone-boot).
   useEffect(() => { if (initOverdue) noteBootFailure(BOOT_CODES.initTimeout, Date.now()); }, [initOverdue]);
@@ -144,6 +150,7 @@ export function ConnectionState({ reload = reloadPage, onSheet, sheetOpen = fals
     <button className="primary-button" onClick={reload}><RefreshCw size={17} aria-hidden="true" />{t("Neu verbinden")}</button>
     <PcHelp />
   </Card>;
+  else if (updating) notice = <Card icon={<LoaderCircle size={30} className="spin" />} dim title={t("EmberDeck wird aktualisiert …")} detail={updatingText(windowsAsks)} />;
   else if (stalled) notice = <Card icon={<MonitorOff size={34} strokeWidth={1.4} />} title={t("PC antwortet nicht")}
     detail={t("Der PC ist erreichbar, aber EmberDeck nimmt die Verbindung nicht an. Neu verbinden; hilft das nicht, EmberDeck am PC neu starten.")}>
     <button className="primary-button" onClick={reload}><RefreshCw size={17} aria-hidden="true" />{t("Neu verbinden")}</button>

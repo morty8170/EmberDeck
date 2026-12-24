@@ -9,7 +9,7 @@ import { StrictMode, useCallback, useEffect, useRef, useState, useSyncExternalSt
 import { createRoot } from "react-dom/client";
 import { Menu } from "lucide-react";
 import App from "../App";
-import { DeckProvider, useDeckStatus, useProfile } from "../DeckContext";
+import { DeckProvider, useDeckStatus, useProfile, useSnapshot } from "../DeckContext";
 import { shownDeviceLayout } from "../deviceLayouts";
 import { RootBoundary } from "../ErrorBoundary";
 import { setLanguage, t } from "../i18n";
@@ -44,6 +44,16 @@ import { RemoteLinkContext, useLinkState } from "./useLink";
 
 /** For a browser on Android that was paired before the app was the way (AndroidApp.tsx); a note, so a failed load stays quiet. */
 const AndroidAppNote = lazyPart(() => import("./AndroidApp").then((m) => m.AndroidAppNote), { frame: () => null });
+
+/** An EmberDeck update this device may confirm (UpdateCard.tsx), loaded the first time the PC offers one. It then stays: a start
+ * the PC refused says why, although the offer may be gone by then. */
+const UpdateCard = lazyPart(() => import("./UpdateCard").then((m) => m.UpdateCard), { askAgain: true, frame: () => null });
+function UpdateOfferCard() {
+  const offer = useSnapshot((s) => s.updateOffer);
+  const [seen, setSeen] = useState(false);
+  if (offer && !seen) setSeen(true);
+  return seen && <UpdateCard offer={offer} />;
+}
 
 /** Mounts the interface (remoteMain.tsx, after the transport is chosen). */
 export function startRemote(container: HTMLElement, link: RemoteLink, pairSecret: string | null) {
@@ -162,8 +172,8 @@ function RemoteDashboard({ link, device }: { link: RemoteLink; device: DeviceInf
         <Menu aria-hidden="true" size={22} />
       </button>}
       <div className="remote-hold" data-stale={stale || undefined} inert={(phone && covered) || !!turn || undefined} {...hold}>
-        <App deviceForm={phone ? device.form : undefined} stage={state?.stage ?? null} sheet={(nav) => sheet && <DeviceSheet nav={nav} platform={device.platform} wake={wake} onClose={closeSheet}
-          onForget={phone ? () => { setSheet(false); link.forget(); } : undefined} />} />
+        <App deviceForm={phone ? device.form : undefined} stage={state?.stage ?? null} sheet={(nav) => <>{phone && linkOpen && <UpdateOfferCard />}{sheet && <DeviceSheet nav={nav} platform={device.platform} wake={wake} onClose={closeSheet}
+          onForget={phone ? () => { setSheet(false); link.forget(); } : undefined} />}</>} />
       </div>
       {turn && <RotateHint to={turn} form={device.form} platform={device.platform} still={profile.settings.reducedMotion} />}
       {phone && <ConnectionState onSheet={openSheet} sheetOpen={sheet} onCover={setCovered} ready={ready} reload={again} renew={renew} />}

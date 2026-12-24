@@ -8,6 +8,7 @@ vi.mock("../DeckContext", async (original) => ({ ...(await original<object>()), 
 
 import { useProfile } from "../DeckContext";
 import { firstOfferAfter, laterPause } from "../onboarding/community";
+import { AutoUpdateCard } from "../onboarding/Updates";
 import { defaultProfile } from "../profile";
 import { emptySnapshot } from "../snapshotStore";
 import { fakeDeck } from "../test/fakeDeck";
@@ -64,6 +65,20 @@ describe("useUpdateOffer", () => {
     expect(offer.autoUpdate).toBe(true);
   });
 
+  it("keeps counting when the host has checked for updates again meanwhile (every 30 minutes, without \"checking\")", async () => {
+    function Counting() {
+      const { autoUpdate, updateState, installAutomatic, later } = useUpdateOffer(useProfile().settings, true, false);
+      return autoUpdate ? <AutoUpdateCard latest={updateState!.latest!} onInstall={installAutomatic} onLater={later} /> : null;
+    }
+    fakeDeck.reset({ profile: mode("auto"), snapshot: withUpdate(release({ prepared: "ready", checkedAt: new Date(NOW - 1800_000).toISOString() })) });
+    await render(<Counting />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(40_000); });
+    await act(async () => { fakeDeck.actions.setSnapshot(withUpdate(release({ prepared: "ready", checkedAt: new Date(NOW + 40_000).toISOString() }))); });
+    expect(document.querySelector("[role=timer]")!.textContent).toContain("in 20 s");
+    await act(async () => { await vi.advanceTimersByTimeAsync(21_000); });
+    expect(fakeDeck.actions.run).toHaveBeenCalledExactlyOnceWith("update.install", { automatic: true });
+  });
+
   it("installs automatically with the host's last check for a game", async () => {
     fakeDeck.reset({ profile: mode("auto"), snapshot: withUpdate(release()) });
     await render(<Probe />);
@@ -84,7 +99,7 @@ describe("useUpdateOffer", () => {
     await render(<Probe key="next-start" />);
     expect(offer.updateNotice).toBe(true);
 
-    fakeDeck.reset({ profile: mode("auto"), snapshot: withUpdate(release({ publishedAt: new Date(NOW - 3600_000).toISOString() })) });
+    fakeDeck.reset({ profile: mode("auto"), snapshot: withUpdate(release({ publishedAt: new Date(NOW - 600_000).toISOString() })) });
     await render(<Probe />);
     expect([offer.autoUpdate, offer.updateNotice]).toEqual([false, true]);
     fakeDeck.reset({ profile: mode("auto"), snapshot: withUpdate(release({ canInstall: false })) });

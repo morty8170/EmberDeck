@@ -33,7 +33,7 @@ const busy = (u?: UpdateState) => u?.status === "checking" || updateBusy(u);
 export const updateModeNames: Record<UpdateMode, string> = labels({ auto: msg("Automatisch"), manual: msg("Manuell") });
 export function updateModeDetail(mode: UpdateMode, perUser = true): string {
   switch (mode) {
-    case "auto": return t("Neue Versionen werden im Hintergrund geladen und frühestens 3 Stunden nach Erscheinen nach einem Hinweis mit 60 Sekunden Countdown installiert, nie während eines Spiels. Mit „Später“ wartet das Update 6 Stunden.")
+    case "auto": return t("Neue Versionen werden im Hintergrund geladen und frühestens 30 Minuten nach Erscheinen nach einem Hinweis mit 60 Sekunden Countdown installiert, nie während eines Spiels. Mit „Später“ wartet das Update 6 Stunden.")
       + (perUser ? "" : t(" Bei einer Installation für alle Benutzer fragt Windows dabei um Erlaubnis; der Countdown beginnt deshalb nur, wenn gerade jemand am PC ist."));
     case "manual": return t("Neue Versionen werden im Hintergrund geladen. Danach erinnert EmberDeck bei jedem Start daran; installiert wird erst, wenn du „Jetzt aktualisieren“ tippst.");
   }

@@ -34,7 +34,7 @@ export const rightDetails: Record<RightKey, string> = {
   control: msg("Musik, Lautstärke, Audiogerät, Sleep-Timer, Smart Home, Aufgaben und Notizen"),
   haScripts: msg("Skripte und Szenen aus den Smart-Home-Kacheln"),
   launch: msg("Alle Shortcut-Arten, eigene Widgets, Spiele, Musik-Apps, Steam"),
-  pcActions: msg("Sperren, Bildschirme aus, Energie sparen, Ruhezustand, Abmelden, Neustart, Herunterfahren"),
+  pcActions: msg("Sperren, Energie sparen, Abmelden, Neustart, Herunterfahren, EmberDeck aktualisieren"),
   pcControl: msg("Helligkeit, „Nicht stören“, Energiesparplan, OLED-Schutz, Küchentimer, Fensterwechsler"),
   discordControl: msg("Mikrofon, Ton, Server und Sprachkanäle ansehen, beitreten oder verlassen"),
   agentApprovals: msg("Anfragen von Claude Code und Codex annehmen oder ablehnen"),
@@ -66,7 +66,7 @@ export const grantLabels = {
  * compares both lists with it): a refused one names the right it needs. */
 export const controlCommands: ReadonlySet<string> = new Set([
   "media.control", "media.source", "spotify.act", "audio.set", "audio.default", "ha.toggle", "ha.call",
-  "sleep.start", "sleep.pause", "sleep.resume", "sleep.extend", "sleep.cancel", "power.action",
+  "sleep.start", "sleep.pause", "sleep.resume", "sleep.extend", "sleep.cancel", "power.action", "update.install",
   // The speed test of the hardware card's network view (widgets/hardware/SpeedTest.tsx).
   "speedtest.start", "speedtest.cancel",
   // New tasks, ticks and notes (widgets/NotesDirect.tsx).
@@ -138,7 +138,7 @@ function commandScopes(method: string): Scope[] {
 
 /** The way for a command the host refused with "Für dieses Gerät nicht freigegeben.". */
 export function commandWay(method: string, state: LinkState | null): GrantWay {
-  if (method === "power.action") return rightWay(state, "pcActions");
+  if (method === "power.action" || method === "update.install") return rightWay(state, "pcActions");
   const own = commandRight(method);
   if (own && !deviceGrants(state)[own]) return rightWay(state, own);
   if (launchCommands.has(method) && !launchGranted(state)) return rightWay(state, "launch");

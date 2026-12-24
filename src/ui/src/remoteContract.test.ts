@@ -153,6 +153,19 @@ describe("phone page and the host's device rules", () => {
     expect(senders).toEqual(["power:pcActions", "controls:pcControl"]);
   });
 
+  it("confirms an update with the same grant, and nothing else about updates leaves the PC", () => {
+    expect([...host.keys()].filter((name) => name.startsWith("update."))).toEqual(["update.install"]);
+    expect(host.get("update.install")).toEqual({ tier: "Control", scopes: [] });
+    const source = stripComments(readFileSync(join(remoteDir, "RemoteCommands.Update.cs"), "utf8"));
+    expect(source.indexOf("if (!RemoteUpdateOffer.Allowed(c.Caller)) throw RemoteRefused.NotGranted();")).toBeGreaterThan(0);
+    expect(source.indexOf("RemoteUpdateOffer.Allowed(c.Caller)")).toBeLessThan(source.indexOf('Host("update.install"'));
+    // The state the host makes for it says what the card knows (types.ts UpdateOffer).
+    const offer = readFileSync(join(remoteDir, "RemoteUpdateOffer.cs"), "utf8"), types = readFileSync(join(__dirname, "types.ts"), "utf8");
+    expect(offer).toContain('Key = "updateOffer"');
+    const states = [...(/const string Ready = (.*);/.exec(offer)?.[0] ?? "").matchAll(/"([a-z]+)"/g)].map((m) => m[1]);
+    expect(types).toContain(`  state: ${states.map((state) => `"${state}"`).join(" | ")};\n  confirm: boolean;`);
+  });
+
   it("changes the PC's controls only with the right “PC-Steuerung”, reads them as the data areas allow (lane L8a)", () => {
     const commands = [...new Set(Object.values(remotePcControl).flatMap((entry) => entry!.commands as readonly string[]))];
     expect(commands.filter((command) => host.get(command)?.grant === "PcControl").sort()).toEqual([

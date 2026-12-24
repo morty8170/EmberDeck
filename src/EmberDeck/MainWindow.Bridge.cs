@@ -177,9 +177,10 @@ public partial class MainWindow
         { "window.look", args => NativeDialog.Follow(args) },
         { "window.close", _ => CloseWindow() },
         { "update.check", async _ => await _updates.CheckAsync() },
-        // "automatic": started by the countdown of mode "auto"; the host checks for a running game again right
+        // "automatic": started by the countdown of mode "auto" or a device; the host checks for a running game again right
         // before the installer would start (a game may have started during the download).
-        { "update.install", async args => await InstallUpdateAsync(Arg.Flag(args, "automatic")) },
+        // "version": exactly this one or none (a phone or tablet confirms the version it was shown).
+        { "update.install", async args => await InstallUpdateAsync(Arg.Flag(args, "automatic"), Arg.OptStr(args, "version")) },
         { "update.page", _ => _updates.OpenPage() },
         // "Anonyme Nutzungszahlen" (UsageStats, opt-in): the decision on this PC (file usage-consent, never the profile),
         // an answer of the person (the one-time question or the settings switch) and the public community numbers.

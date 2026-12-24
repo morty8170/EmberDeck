@@ -17,12 +17,13 @@ export const autoForegroundAfter = 3;
 const autoReady = (u: UpdateState) => u.prepared !== "failed" ? updateReady(u) : (u.prepareFailures ?? autoForegroundAfter) >= autoForegroundAfter;
 /** Seconds between the notice and the automatic installation. */
 export const autoUpdateDelay = 60;
-/** Mode "auto" installs a release only once it is this old (time to pull a broken release); by hand at once. */
-export const autoUpdateMinimumAge = 3 * 3600_000;
+/** Mode "auto" installs a release only once it is this old (time to pull a broken release); by hand at once. The host's
+ * UpdateService.MinimumAge says the same. */
+export const autoUpdateMinimumAge = 30 * 60_000;
 /** For all users Windows asks for permission: the countdown starts only when someone used the PC this recently. */
 export const autoUpdatePresentSeconds = 120;
 
-/** From when mode "auto" may install this release (publication + 3 h); null when the publication time is unknown. */
+/** From when mode "auto" may install this release (publication + 30 min); null when the publication time is unknown. */
 export function autoUpdateFrom(u?: UpdateState): number | null {
   const published = u?.publishedAt ? Date.parse(u.publishedAt) : NaN;
   return Number.isFinite(published) ? published + autoUpdateMinimumAge : null;
@@ -31,7 +32,7 @@ export function autoUpdateFrom(u?: UpdateState): number | null {
 export const updateFailed = (u?: UpdateState) => !!u?.latest && u.failedVersion === u.latest;
 
 /**
- * Whether mode "auto" starts its countdown now: an installable, newer release at least 3 h old and downloaded (or the
+ * Whether mode "auto" starts its countdown now: an installable, newer release at least 30 min old and downloaded (or the
  * background download failed), no error, not the version that failed last time, no game, not postponed with "Später". For all users (Windows asks for permission)
  * only while someone is at the PC, so the confirmation does not wait unattended with the panel locked.
  */
@@ -83,7 +84,7 @@ export function autoUpdateNote(u: UpdateState | undefined, mode: UpdateMode, now
   if (!updateAvailable(u)) return null;
   if (updateFailed(u)) return t("Das Update auf {latest} wurde nicht abgeschlossen; EmberDeck läuft weiter mit {current}. Es wird nicht noch einmal automatisch installiert. „Jetzt aktualisieren“ versucht es erneut als Reparatur, sonst das Setup von GitHub laden.", { latest: u.latest, current: u.current });
   const until = autoUpdateWaitingUntil(u, mode, now);
-  if (until !== null) return t("Wird automatisch ab {time} installiert (neue Versionen erst nach 3 Stunden). Von Hand geht es sofort.", { time: time(until) });
+  if (until !== null) return t("Wird automatisch ab {time} installiert (neue Versionen erst nach 30 Minuten). Von Hand geht es sofort.", { time: time(until) });
   if (mode === "auto" && u.deferred === "game" && game) return t("Das Update wartet, bis das Spiel beendet ist.");
   return null;
 }

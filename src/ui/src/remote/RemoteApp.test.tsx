@@ -12,6 +12,7 @@ styleProto[Symbol.iterator] ??= function* (this: CSSStyleDeclaration) { for (let
 import { setTransport } from "../transport";
 import { setLanguage } from "../i18n";
 import { partsLoading } from "../lazyPart";
+import { defaultProfile } from "../profile";
 import { cleanup, render } from "../test/dom";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { RemoteApp, startRemote } from "./RemoteApp";
@@ -95,6 +96,33 @@ describe("phone page around the dashboard", () => {
       // The language used last on this device wins over the browser's.
       expect(await start("de", "en-US")).toBe(german);
     } finally { setLanguage("de"); }
+  });
+
+  it("offers an update the PC has ready over the dashboard, only on a device and only while the link is there", async () => {
+    // The PC answers here: a set-up profile, and an update this device may confirm.
+    const profile = defaultProfile();
+    profile.settings.language = "de";
+    profile.settings.onboarding = { setup: "done" };
+    let toPage: (data: unknown) => void = () => undefined;
+    setTransport({
+      kind: "socket", ready: () => true, onState: () => () => undefined, onMessage: (listener) => { toPage = listener; },
+      send: (message) => {
+        const { id, method } = message as { id: string; method: string };
+        queueMicrotask(() => toPage({ id, result: method === "init" ? { profile, snapshot: { updateOffer: { version: "1.2.3", state: "ready", confirm: false } }, layoutId: null, requests: [], notifications: [], version: "1.2.2" } : true }));
+      },
+    }, "remote");
+    const open = async (patch: Partial<LinkState>) => {
+      cleanup();
+      await render(<RemoteApp link={fakeLink({ state: "open", everOpen: true, attemptsFailed: 0, ...patch })} pairSecret={null} device={device} />);
+      for (let round = 0; round < 10; round++) await act(async () => { await partsLoading(); await Promise.resolve(); });
+      return document.querySelector(".app[data-role=device] .hint-card.device-update h2")?.textContent ?? null;
+    };
+    expect(await open({})).toBe("EmberDeck 1.2.3 ist bereit");
+    // Not in the PC's preview of the device, and not while the link is being built again (ConnectionState has the word).
+    expect(await open({ role: "preview" })).toBeNull();
+    expect(await open({ state: "connecting" })).toBeNull();
+    expect(await open({ state: "closed", updating: true, awaySince: Date.now() })).toBeNull();
+    expect(document.querySelector(".remote-overlay")?.textContent).toContain("EmberDeck wird aktualisiert …");
   });
 
   it("tells only a browser on Android that was paired before about the app, and only when the PC has it", async () => {

@@ -52,7 +52,7 @@ const kinds: Record<string, Kind> = {
   game: "object", fps: "object", mediaLast: "object", discord: "object", discordSpeaking: "array", dashboardDeviceName: "string",
   cpuTemperatureIssue: "string", hardwareNames: "object", time: "string", sensorError: "string", audio: "object", audioError: "string",
   media: "object", mediaError: "string", haCheck: "array", haControls: "array", network: "object", activity: "object",
-  resources: "object", update: "object", security: "object", sleepTimer: "object", storage: "object", batteries: "object", powerPlan: "object",
+  resources: "object", update: "object", updateOffer: "object", security: "object", sleepTimer: "object", storage: "object", batteries: "object", powerPlan: "object",
   sensorsAt: "number", sensorsStale: "boolean", titleBar: "boolean",
 };
 const required = emptySnapshot as unknown as Record<string, unknown>;

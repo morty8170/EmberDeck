@@ -10,6 +10,7 @@ import "./locales/en-remote-pc";
 import "./locales/en-usb";
 import "./locales/en-app-pc";
 import "./locales/en-app-browser";
+import "./locales/en-device-update";
 import "./locales/en-setup-device";
 import "./locales/en-setup-rights";
 import "./locales/en-spotify";

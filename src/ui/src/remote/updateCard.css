@@ -1,0 +1,22 @@
+/* The update card of a phone or tablet (UpdateCard.tsx): a hint card (onboarding/setup.css) in the colours of the device's
+   sheet, opaque like every hint, over the band with the page dots. It fits every screen: on a low one it is wider, and a
+   text too long for it scrolls inside while the buttons stay. */
+.app[data-role=device] .hint-card.device-update {
+  inset: auto calc(var(--safe-right) + 10px) calc(var(--safe-bottom) + 50px) calc(var(--safe-left) + 10px);
+  width: auto; max-width: 420px; margin-inline: auto;
+  max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 58px);
+  background: var(--m-surface); border-color: var(--m-edge); color: var(--m-ink);
+  translate: var(--device-shift-x, 0px) var(--device-shift-y, 0px);
+}
+.device-update :is(h2, p) { overflow-wrap: anywhere; }
+.device-update h2 { font-size: max(16px, calc(17px * var(--font-scale))); line-height: 1.3; }
+.hint-card.device-update p { font-size: max(14px, calc(15px * var(--font-scale))); color: var(--m-sub); }
+.device-update .hint-card-actions { display: block; }
+.device-update .hint-card-actions:empty { display: none; }
+.device-update .even-row { --even-gap: 8px; --even-pad: 22px; }
+.device-update .even-row > button { min-height: 48px; padding: 6px 10px; border: 0; border-radius: 14px; font-size: max(14px, calc(15px * var(--font-scale))); font-weight: 600; line-height: 1.2; }
+.app .device-update .secondary-button { background: var(--m-well); color: var(--m-ink); }
+.app .device-update .primary-button { background: var(--m-action); color: var(--m-act-ink); }
+@media (max-height: 430px) { .app[data-role=device] .hint-card.device-update { max-width: 560px; padding-block: 11px 12px; } }
+/* A sheet, a dialog, the open island, a waiting AI request or a ringing timer needs the screen first. */
+:root:has([role=dialog], [role=alertdialog], .device-island.open, .device-approvals[data-waiting], .timer-alarm-banner, .remote-overlay, .remote-rotate, .remote-saver) .device-update { visibility: hidden; }

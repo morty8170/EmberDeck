@@ -37,6 +37,8 @@ public sealed class RemoteTrail
         "app", "folder", "url", "hotkey", "script", "system", Chain, MicrophoneOn, MicrophoneOff, HomeAssistant, AudioProfile, SleepTimer,
         // PC actions (RemoteCommandTable.PcActions).
         "lock", "sleep", "displayoff", "hibernate", "logoff", "restart", "shutdown",
+        // An update a device confirmed (RemoteCommands.Update.cs): that it did, no version.
+        "update",
         // "PC-Steuerung" (RemoteCommands.PcControl.cs).
         "brightness", "oled on", "oled off", "dnd on", "dnd off", "power plan", "window to front",
         "timer.start", "timer.pause", "timer.reset", "timer.set", "timer.extend", "timer.dismiss",

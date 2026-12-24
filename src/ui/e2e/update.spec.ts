@@ -23,9 +23,9 @@ async function open(page: Page, mode: UpdateMode | undefined, options: { game?: 
     sensors: [], monitors: [{ id: "fixture-monitor", deviceName: "Testmonitor", primary: true, x: 0, y: 0, width: 1280, height: 720 }],
     oledActive: false, haStatus: "Nicht eingerichtet", codex: { status: "Nicht verbunden", sessions: [] }, claude: { status: "Nicht verbunden", sessions: [] },
     ...(options.game ? { game: { id: "test-game", title: "Testspiel", source: "Steam", process: "fixture-game" } } : {}),
-    // Published two days ago (mode "auto" waits 3 hours after a release), or just now for the waiting test.
+    // Published two days ago (mode "auto" waits 30 minutes after a release), or just now for the waiting test.
     update: { status: "available", current: "0.17.0", latest: "0.17.1", canInstall: true, notes: "Testdaten", page: null, checkedAt: new Date().toISOString(),
-      publishedAt: new Date(Date.now() - (options.fresh ? 3600_000 : 48 * 3600_000)).toISOString(), perUser: true },
+      publishedAt: new Date(Date.now() - (options.fresh ? 600_000 : 48 * 3600_000)).toISOString(), perUser: true },
   };
   await page.clock.install();
   await page.addInitScript(({ profile, snapshot }) => {
@@ -110,7 +110,7 @@ test.describe("Updates", () => {
     } finally { await browser.close(); }
   });
 
-  test("Automatic waits 3 hours after a release; the notice says when, by hand it installs at once", async () => {
+  test("Automatic waits 30 minutes after a release; the notice says when, by hand it installs at once", async () => {
     const browser = await chromium.launch({ channel: "msedge", headless: true });
     try {
       const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });

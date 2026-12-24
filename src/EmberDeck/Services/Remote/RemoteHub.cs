@@ -184,16 +184,19 @@ public sealed class RemoteHub
     /* ---------------- what goes out (UI thread) ---------------- */
 
     /// <summary>The host's full state after an update: each device gets its projection ("snapshot" first, then "delta"
-    /// with the changed keys). The host's publisher has already merged pushes newer than the update into it.</summary>
+    /// with the changed keys), and with the right to it the EmberDeck update it may confirm (<see cref="RemoteUpdateOffer"/>; no
+    /// push carries that, the next update is seconds away). The host's publisher has already merged pushes newer than the update
+    /// into it.</summary>
     public void PublishState(JsonObject state)
     {
         ArgumentNullException.ThrowIfNull(state);
         var profile = _savedProfile();
+        var update = RemoteUpdateOffer.Of(state, profile);
         foreach (var session in Live())
             Deliver(session, () =>
             {
                 if (session.HaEntities == null) OwnHaEntities(session, profile);
-                session.Publisher.Publish(session.ProjectState(state), session.Publisher.Generation, []);
+                session.Publisher.Publish(RemoteUpdateOffer.AddTo(session.ProjectState(state), update, session), session.Publisher.Generation, []);
             });
     }
 

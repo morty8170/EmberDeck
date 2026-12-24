@@ -115,7 +115,9 @@ export interface DeckActions {
   /** Closes one message of the toast stack (after its button was pressed). */
   dismissToast: (id: number) => void;
 }
-export interface RunOptions { quiet?: boolean }
+/** `failed`: the caller shows the failure in its own place and gets its text (for a right the device does not have, with the
+ * way to it) instead of a toast. */
+export interface RunOptions { quiet?: boolean; failed?: (text: string) => void }
 /** `call` with a toast instead of a rejection (DeckActions.run). */
 export interface Run {
   <K extends OptionalArgsCommand>(method: K): Promise<CommandResult<K> | undefined>;
@@ -255,6 +257,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
         // An action refused for this device names where on the PC it is switched on (R43).
         const text = refusal === "not-shared" && refusalText ? refusalText(method)
           : error instanceof Error ? error.message : t("Aktion fehlgeschlagen.");
+        if (options?.failed) { options.failed(text); return undefined; }
         // "Problem melden" remembers which action failed (the command's name, never the message).
         addBreadcrumb("host", "failed", method);
         // Windows refused a start: one tap leads to what is blocked and what can be done. Other errors offer a report,

@@ -75,8 +75,9 @@ describe("start budget", () => {
     // properties iOS 17 needs and the Glass design's solid surfaces (measured CSS 619,280) and for the 34 widgets' own cards
     // on phones and tablets (measured JS 2,063,991, CSS 697,305) and for the theme "Weihnachtsabend" with its drawings
     // (measured JS 2,084,934, CSS 702,051) and for the weather's sheet with its row of hours and the Discord menu of a device
-    // (0.35.2, measured JS 2,092,167, CSS 712,214); a further raise needs a measurement.
-    expect(remoteBudget.js).toBeLessThanOrEqual(2_096_000);
+    // (0.35.2, measured JS 2,092,167, CSS 712,214) and for the card of an update the PC has ready (0.35.2, measured JS
+    // 2,097,735, CSS 713,659); a further raise needs a measurement.
+    expect(remoteBudget.js).toBeLessThanOrEqual(2_101_000);
     expect(remoteBudget.css).toBeLessThanOrEqual(715_000);
     expect(entryBudgets.remote).toMatchObject(remoteBudget);
   });

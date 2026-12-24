@@ -46,8 +46,18 @@ public sealed class UpdateService : IDisposable
     internal const string ReservePublicKey = "";
     private const long MaxInstaller = 300L << 20, MaxSums = 64 << 10, MaxSignature = 1 << 10;
     /// <summary>Automatic installation only for releases at least this old: time to pull a broken release first.</summary>
-    internal static readonly TimeSpan MinimumAge = TimeSpan.FromHours(3);
-    private static readonly TimeSpan Interval = TimeSpan.FromHours(12), FirstRetry = TimeSpan.FromMinutes(30);
+    internal static readonly TimeSpan MinimumAge = TimeSpan.FromMinutes(30);
+    /// <summary>The checks that come by themselves (GitHub allows 60 questions an hour without an account, per connection).</summary>
+    internal static readonly TimeSpan Interval = TimeSpan.FromMinutes(30);
+    /// <summary>After a failed check or download again after the first, doubling up to the last (<see cref="Backoff"/>).</summary>
+    private static readonly TimeSpan FirstRetry = TimeSpan.FromMinutes(30), LastRetry = TimeSpan.FromHours(4);
+    /// <summary>GitHub limits the requests (403, 429): not again before its next hour.</summary>
+    private static readonly TimeSpan LimitPause = TimeSpan.FromHours(1);
+    /// <summary>Asked again this soon: after sleep, and when an answer came during a download or an installation.</summary>
+    private static readonly TimeSpan Soon = TimeSpan.FromMinutes(1);
+    /// <summary>The message of a failed installation stays this long whatever the checks find: it holds back the countdown of
+    /// mode "auto", so a declined Windows confirmation is not asked for again every half hour.</summary>
+    private static readonly TimeSpan FailedInstallPause = TimeSpan.FromHours(12);
     private const string SumsName = "SHA256SUMS.txt", SignatureName = "SHA256SUMS.txt.sig", AttemptName = "attempt.json";
 
     private readonly HttpClient _http;
@@ -60,7 +70,17 @@ public sealed class UpdateService : IDisposable
     /// installer on disk) or "failed" (tried again later; "Jetzt aktualisieren" then loads in the foreground as before).</summary>
     private string? _prepared;
     private DateTimeOffset? _checkedAt, _publishedAt, _nextCheckAt, _prepareAt;
-    private int _failedChecks, _failedPrepares;
+    /// <summary>When the installation failed that <see cref="_error"/> is about; null while the message is about a check.</summary>
+    private DateTimeOffset? _installFailedAt;
+    /// <summary>GitHub limits the requests: no check by itself before this, not even after sleep.</summary>
+    private DateTimeOffset? _limitedUntil;
+    private int _failedChecks, _failedPrepares, _withoutKnown;
+    /// <summary>A check that came by itself waits for GitHub (<see cref="CheckQuietlyAsync"/>).</summary>
+    private bool _asking;
+    /// <summary>GitHub's mark (ETag) of the answer everything known comes from; the next check asks only for something newer.
+    /// Kept in memory only.</summary>
+    private EntityTagHeaderValue? _mark;
+    private Task _installer = Task.CompletedTask;
     private int? _progress;
     private Dictionary<string, (string url, long size)> _assets = new(StringComparer.Ordinal);
 
@@ -86,13 +106,16 @@ public sealed class UpdateService : IDisposable
     }
     private static readonly HashSet<string> Hosts = new(StringComparer.OrdinalIgnoreCase) { "api.github.com", "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com" };
     internal static bool AllowedUrl(Uri url) => url.Scheme == Uri.UriSchemeHttps && url.IsDefaultPort && Hosts.Contains(url.Host);
-    private async Task<HttpResponseMessage> GetAsync(string url, HttpCompletionOption option = HttpCompletionOption.ResponseContentRead)
+    /// <param name="mark">Asks only for something newer than the answer with this ETag (If-None-Match; 304: nothing newer).</param>
+    private async Task<HttpResponseMessage> GetAsync(string url, HttpCompletionOption option = HttpCompletionOption.ResponseContentRead, EntityTagHeaderValue? mark = null)
     {
         var target = new Uri(url);
         for (var hop = 0; hop < 6; hop++)
         {
             if (!AllowedUrl(target)) throw new UpdateException("Das Update sollte von einer unbekannten Adresse kommen. Es wurde nichts installiert.");
-            var response = await _http.GetAsync(target, option);
+            using var request = new HttpRequestMessage(HttpMethod.Get, target) { Version = _http.DefaultRequestVersion, VersionPolicy = _http.DefaultVersionPolicy };
+            if (mark != null) request.Headers.IfNoneMatch.Add(mark);
+            var response = await _http.SendAsync(request, option);
             if ((int)response.StatusCode is 301 or 302 or 303 or 307 or 308 && response.Headers.Location is { } next)
             {
                 response.Dispose();
@@ -117,17 +140,29 @@ public sealed class UpdateService : IDisposable
 
     /// <summary>Installed copies update themselves; portable and test copies only get the notice.</summary>
     public static bool CanInstall => !AppPaths.Isolated && !AppPaths.Portable;
-    /// <summary>Automatic checks: once a while after start, then every 12 hours. After a failed check (offline at start,
-    /// GitHub not reachable) again after 30 minutes, doubling up to 12 hours; when GitHub limits the requests, 12 hours.
-    /// Never in copies with their own data folder.</summary>
-    public bool Due => !Isolated() && _status is not ("checking" or "downloading" or "verifying" or "installing")
-        && (_checkedAt == null ? Now() - Started > TimeSpan.FromSeconds(45) : Now() >= (_nextCheckAt ?? _checkedAt + Interval));
+    /// <summary>Automatic checks (<see cref="CheckQuietlyAsync"/>): once a while after start, then every 30 minutes. After a
+    /// failed check (offline at start, GitHub not reachable) again after 30 minutes, then 1, 2 and at most 4 hours; when GitHub
+    /// limits the requests, an hour at least. Never while an update loads or installs, and never in copies with their own data
+    /// folder.</summary>
+    public bool Due => !Isolated() && !_asking && _status is not ("checking" or "downloading" or "verifying" or "installing") && _prepared != "loading"
+        && (_nextCheckAt is { } next ? Now() >= next : Now() - Started > TimeSpan.FromSeconds(45));
     private static readonly DateTimeOffset Started = DateTimeOffset.UtcNow;
 
     /// <summary>Back from sleep: the network is usually up again a moment later, so check once soon.</summary>
     public void Resumed()
     {
-        if (_checkedAt != null) _nextCheckAt = Now() + TimeSpan.FromMinutes(1);
+        if (_nextCheckAt == null) return;
+        var soon = Now() + Soon;
+        _nextCheckAt = _limitedUntil is { } limit && limit > soon ? limit : soon;
+    }
+
+    /// <summary>A newer version than this one is known.</summary>
+    private bool Known => _latest != null && IsNewer(_latest, _current);
+
+    private static TimeSpan Backoff(int failures)
+    {
+        var wait = TimeSpan.FromTicks(FirstRetry.Ticks << Math.Min(failures - 1, 5));
+        return wait < LastRetry ? wait : LastRetry;
     }
 
     public JsonObject Snapshot() => new()
@@ -135,7 +170,7 @@ public sealed class UpdateService : IDisposable
         ["status"] = _status, ["current"] = _current, ["latest"] = _latest, ["notes"] = _notes, ["page"] = _page,
         ["error"] = _error, ["checkedAt"] = _checkedAt, ["progress"] = _progress, ["canInstall"] = Installable(),
         ["publishedAt"] = _publishedAt, ["failedVersion"] = _failedVersion, ["deferred"] = _deferred, ["perUser"] = PerUser(),
-        ["prepared"] = _prepared, ["prepareFailures"] = _failedPrepares,
+        ["prepared"] = _prepared, ["prepareFailures"] = _failedPrepares, ["installFailed"] = _installFailedAt != null,
     };
     /// <summary>Background attempts that failed in a row before mode "auto" downloads in the foreground (with the
     /// "installing" screen); until then it waits for the quiet retries. The notice of mode "manual" does not wait.</summary>
@@ -146,7 +181,7 @@ public sealed class UpdateService : IDisposable
     // its countdown, through the same "update.install" (with "automatic") as by hand.
 
     /// <summary>A newer version is known and installable but not yet downloaded and verified: the regular update starts
-    /// <see cref="PrepareAsync"/>. After a failed attempt again after 30 minutes, doubling up to 12 hours.</summary>
+    /// <see cref="PrepareAsync"/>. After a failed attempt again after 30 minutes, then 1, 2 and at most 4 hours.</summary>
     public bool PrepareDue => Installable() && !Isolated() && _status == "available" && _latest != null
         && _prepared is not ("loading" or "ready") && (_prepareAt == null || Now() >= _prepareAt);
 
@@ -167,7 +202,7 @@ public sealed class UpdateService : IDisposable
             await using (await VerifiedAsync(folder, installer, version)) { }
             // A message of an earlier foreground attempt no longer applies: the verified installer is ready (until then
             // it held back the automatic countdown until the next check).
-            _prepared = "ready"; _failedPrepares = 0; _prepareAt = null; _error = null;
+            _prepared = "ready"; _failedPrepares = 0; _prepareAt = null; _error = null; _installFailedAt = null;
         }
         catch (ObjectDisposedException) { _prepared = null; return; } // EmberDeck is closing
         catch (Exception ex)
@@ -177,9 +212,7 @@ public sealed class UpdateService : IDisposable
             if (ex is HttpRequestException or TaskCanceledException or UpdateException or IOException) Log.Warn("update-prepare", ex);
             else Log.Error("update-prepare", ex);
             _prepared = "failed";
-            _failedPrepares++;
-            var wait = TimeSpan.FromTicks(FirstRetry.Ticks << Math.Min(_failedPrepares - 1, 5));
-            _prepareAt = Now() + (wait < Interval ? wait : Interval);
+            _prepareAt = Now() + Backoff(++_failedPrepares);
         }
         finally
         {
@@ -188,82 +221,172 @@ public sealed class UpdateService : IDisposable
         }
     }
 
+    /// <summary>What GitHub answered: a release, none at all (404), or nothing newer than the answer with the mark (304).</summary>
+    private sealed record Answer(JsonNode? Release, EntityTagHeaderValue? Mark, bool Same = false);
+
+    private async Task<Answer> AskAsync()
+    {
+        using var response = await GetAsync($"https://api.github.com/repos/{Repository}/releases/latest", HttpCompletionOption.ResponseHeadersRead, _mark);
+        if (response.StatusCode == HttpStatusCode.NotModified && _mark != null) return new(null, _mark, Same: true);
+        if (response.StatusCode == HttpStatusCode.NotFound) return new(null, null);
+        if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests) throw new RateLimitException();
+        response.EnsureSuccessStatusCode();
+        var release = JsonNode.Parse(await ReadLimitedAsync(response, 1 << 20)) ?? throw new UpdateException("Antwort von GitHub ist nicht lesbar.");
+        return new(release, response.Headers.ETag);
+    }
+
+    /// <summary>Without its repository this build would ask GitHub for nothing and report "current": say so instead.</summary>
+    private static void NeedRepository()
+    {
+        if (Repository.Length == 0) throw new UpdateException("Diese Version kann Updates nicht prüfen. Bitte die neue Version von GitHub laden.");
+    }
+
+    private static bool CheckFailed(Exception ex) => ex is HttpRequestException or TaskCanceledException or IOException or UpdateException or JsonException or FormatException or InvalidOperationException;
+    private static string CheckMessage(Exception ex) => ex is UpdateException ? ex.Message : "Update-Prüfung fehlgeschlagen. Verbindung prüfen und erneut versuchen.";
+
+    /// <summary>"Jetzt suchen": says that it searches, and takes over whatever GitHub answers.</summary>
     public async Task<JsonObject> CheckAsync()
     {
-        if (!await _busy.WaitAsync(0)) return Snapshot();
+        if (_status == "installing" || !await _busy.WaitAsync(0)) return Snapshot();
         try
         {
-            // Without its repository this build would ask GitHub for nothing and report "current": say so instead.
-            if (Repository.Length == 0) throw new UpdateException("Diese Version kann Updates nicht prüfen. Bitte die neue Version von GitHub laden.");
+            NeedRepository();
             Set("checking");
-            using var response = await GetAsync($"https://api.github.com/repos/{Repository}/releases/latest", HttpCompletionOption.ResponseHeadersRead);
-            if (response.StatusCode == HttpStatusCode.NotFound) { _latest = null; Checked(true); Set("current"); return Snapshot(); }
-            if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests) throw new RateLimitException();
-            response.EnsureSuccessStatusCode();
-            var release = JsonNode.Parse(await ReadLimitedAsync(response, 1 << 20)) ?? throw new UpdateException("Antwort von GitHub ist nicht lesbar.");
-            Apply(release);
-            Checked(true);
-            Set(_latest != null && IsNewer(_latest, _current) ? "available" : "current");
+            TakeOver(await AskAsync());
+            Checked();
+            Set(Known ? "available" : "current");
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or UpdateException or JsonException or InvalidOperationException)
+        catch (Exception ex) when (CheckFailed(ex))
         {
             Log.Error("update-check", ex);
-            // A rate limit is no reason to ask sooner; a network failure is.
-            Checked(ex is RateLimitException);
-            Fail(ex is UpdateException ? ex.Message : "Update-Prüfung fehlgeschlagen. Verbindung prüfen und erneut versuchen.");
+            Checked(ex);
+            Fail(CheckMessage(ex));
         }
         finally { _busy.Release(); }
         return Snapshot();
     }
 
-    private void Checked(bool regular)
+    /// <summary>
+    /// The check that comes by itself (<see cref="Due"/>). Nobody asked for it, so it never stands in the way: a known version
+    /// with its download, its notice and a running countdown stays exactly as it is while GitHub is asked and when it does not
+    /// answer, and an installation started meanwhile goes on. Only a newer version takes its place – or none, once GitHub
+    /// twice in a row no longer names it (a release taken back; a single such answer may come from a copy that is behind).
+    /// </summary>
+    public async Task CheckQuietlyAsync()
     {
-        var now = Now();
-        _checkedAt = now;
-        if (regular) { _failedChecks = 0; _nextCheckAt = now + Interval; return; }
-        _failedChecks++;
-        var wait = TimeSpan.FromTicks(FirstRetry.Ticks << Math.Min(_failedChecks - 1, 5));
-        _nextCheckAt = now + (wait < Interval ? wait : Interval);
+        if (_asking) return;
+        _asking = true;
+        try
+        {
+            NeedRepository();
+            var answer = await AskAsync();
+            // A download, an installation or a check by hand has begun meanwhile: it goes on undisturbed, GitHub is asked again.
+            // (While the installer runs nothing holds _busy any more.)
+            if (_status == "installing" || !_busy.Wait(0)) { _nextCheckAt = Now() + Soon; return; }
+            try { Learn(answer); }
+            finally { _busy.Release(); }
+        }
+        catch (ObjectDisposedException) { /* EmberDeck is closing */ }
+        catch (Exception ex) when (CheckFailed(ex))
+        {
+            Log.Error("update-check", ex);
+            // Something else runs, or a version is known: only the time of the next check changes.
+            var quiet = Known || _status is not ("idle" or "current" or "error");
+            Checked(ex, shown: !quiet);
+            if (!quiet && _error != CheckMessage(ex)) Fail(CheckMessage(ex));
+        }
+        finally { _asking = false; }
     }
 
-    /// <summary>Reads a release: stable "vX.Y.Z" only, download links and the page only from this repository.</summary>
+    /// <summary>Takes over what a quiet check found, and tells it only when something is different now.</summary>
+    private void Learn(Answer answer)
+    {
+        var before = _latest;
+        var gone = !answer.Same && Known && (StableVersion(answer.Release) is not { } version || SemVer.Compare(version, _latest!) < 0);
+        _withoutKnown = gone ? _withoutKnown + 1 : 0;
+        if (!gone || _withoutKnown > 1) TakeOver(answer);
+        Checked();
+        // The message of a failed check is settled now; the one of a failed installation stays for a while.
+        var settled = _error != null && (_installFailedAt is not { } failed || Now() - failed >= FailedInstallPause);
+        var status = Known ? "available" : "current";
+        if (settled || status != _status || _latest != before) Set(status);
+    }
+
+    /// <summary>Everything known comes from this answer from now on.</summary>
+    private void TakeOver(Answer answer)
+    {
+        _withoutKnown = 0;
+        if (answer.Same) return;
+        if (answer.Release is { } release) Apply(release); else Forget();
+        _mark = answer.Mark;
+    }
+
+    /// <param name="shown">Whether the person sees this as the last check (not a quiet one that failed).</param>
+    private void Checked(Exception? failure = null, bool shown = true)
+    {
+        var now = Now();
+        if (shown) _checkedAt = now;
+        if (failure == null) { _failedChecks = 0; _limitedUntil = null; _nextCheckAt = now + Interval; return; }
+        _nextCheckAt = now + Backoff(++_failedChecks);
+        if (failure is not RateLimitException) return;
+        _limitedUntil = now + LimitPause;
+        if (_nextCheckAt < _limitedUntil) _nextCheckAt = _limitedUntil;
+    }
+
+    /// <summary>The version of a stable release "vX.Y.Z"; null for a draft, a pre-release, any other name and none at all.</summary>
+    private static string? StableVersion(JsonNode? release) =>
+        release != null && release["draft"]?.GetValue<bool>() != true && release["prerelease"]?.GetValue<bool>() != true
+        && TryVersion(release["tag_name"]?.GetValue<string>() ?? "", out var version) ? version : null;
+
+    /// <summary>No release is known, and nothing about a download of one.</summary>
+    private void Forget()
+    {
+        _latest = null; _publishedAt = null;
+        _deferred = null; _prepared = null; _prepareAt = null; _failedPrepares = 0;
+    }
+
+    /// <summary>Reads a release: stable "vX.Y.Z" only, download links and the page only from this repository. One that cannot
+    /// be read (throws) changes nothing.</summary>
     internal void Apply(JsonNode release)
     {
-        var tag = release["tag_name"]?.GetValue<string>() ?? "";
-        if (release["draft"]?.GetValue<bool>() == true || release["prerelease"]?.GetValue<bool>() == true || !TryVersion(tag, out var version)) { _latest = null; _publishedAt = null; return; }
-        if (version != _latest) { _deferred = null; _prepared = null; _prepareAt = null; _failedPrepares = 0; }
-        _latest = version;
+        var version = StableVersion(release);
+        if (version == null) { Forget(); return; }
         // Without a publication time the interface never installs automatically (only by hand).
-        _publishedAt = release["published_at"] is JsonValue published && published.TryGetValue<string>(out var text)
+        DateTimeOffset? publishedAt = release["published_at"] is JsonValue published && published.TryGetValue<string>(out var text)
             && DateTimeOffset.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var at) ? at : null;
         var notes = release["body"]?.GetValue<string>() ?? "";
-        _notes = notes.Length > 4000 ? notes[..4000] + " …" : notes;
         var page = release["html_url"]?.GetValue<string>();
-        _page = page != null && page.StartsWith($"https://github.com/{Repository}/releases/", StringComparison.Ordinal) ? page : null;
-        _assets = new(StringComparer.Ordinal);
+        var assets = new Dictionary<string, (string url, long size)>(StringComparer.Ordinal);
         var prefix = $"https://github.com/{Repository}/releases/download/v{version}/";
         foreach (var asset in release["assets"]?.AsArray() ?? [])
         {
             var name = asset?["name"]?.GetValue<string>();
             var url = asset?["browser_download_url"]?.GetValue<string>();
             var size = asset?["size"]?.GetValue<long>() ?? 0;
-            if (name != null && url == prefix + Uri.EscapeDataString(name)) _assets[name] = (url, size);
+            if (name != null && url == prefix + Uri.EscapeDataString(name)) assets[name] = (url, size);
         }
+        if (version != _latest) Forget();
+        _latest = version;
+        _publishedAt = publishedAt;
+        _notes = notes.Length > 4000 ? notes[..4000] + " …" : notes;
+        _page = page != null && page.StartsWith($"https://github.com/{Repository}/releases/", StringComparison.Ordinal) ? page : null;
+        _assets = assets;
     }
 
     /// <summary>
     /// Downloads, verifies and runs the update. Returns the state; on success the installer takes over. A verified
     /// installer of the same version that is still on disk (after a failed attempt or a postponed automatic update) is
-    /// checked again and used without a new download. <paramref name="automatic"/> (the countdown of mode "auto"):
-    /// when <paramref name="gameRunning"/> reports a game right before the start, nothing runs and the update waits.
+    /// checked again and used without a new download. <paramref name="automatic"/> (the countdown of mode "auto", a phone
+    /// or tablet): when <paramref name="gameRunning"/> reports a game right before the start, nothing runs and the update
+    /// waits. <paramref name="only"/>: exactly this version or none (a phone or tablet confirms the one it was shown).
     /// </summary>
-    public async Task<JsonObject> InstallAsync(bool automatic = false, Func<bool>? gameRunning = null)
+    public async Task<JsonObject> InstallAsync(bool automatic = false, Func<bool>? gameRunning = null, string? only = null)
     {
         if (!Installable()) throw new InvalidOperationException("Diese Kopie aktualisiert sich nicht selbst (portable Kopie oder eigener Datenordner). Bitte die neue Version von GitHub laden.");
         // A second tap (or the countdown) while this update is already loading, being checked or installing changes
         // nothing and is no error (until 0.25 it reported "Kein Update verfügbar.").
         if (_status is "downloading" or "verifying" or "installing" || !await _busy.WaitAsync(0)) return Snapshot();
-        if (_status != "available" || _latest == null) { _busy.Release(); throw new InvalidOperationException("Kein Update verfügbar."); }
+        if (_status != "available" || _latest == null || (only != null && only != _latest)) { _busy.Release(); throw new InvalidOperationException("Kein Update verfügbar."); }
         FileStream? locked = null;
         try
         {
@@ -292,7 +415,7 @@ public sealed class UpdateService : IDisposable
         catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
             ForgetAttempt();
-            Set("available"); _error = "Update abgebrochen: Die Windows-Bestätigung wurde abgelehnt."; Changed?.Invoke();
+            FailInstall("Update abgebrochen: Die Windows-Bestätigung wurde abgelehnt.");
             return Snapshot();
         }
         // The installer is not code-signed yet: with Smart App Control on, Windows refuses to start it.
@@ -301,14 +424,14 @@ public sealed class UpdateService : IDisposable
             ForgetAttempt();
             Log.Error("update-install", ex);
             AppControl.Record("update", ex);
-            Fail(AppControl.UpdateMessage);
+            FailInstall(AppControl.UpdateMessage);
             return Snapshot();
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or UpdateException or IOException or UnauthorizedAccessException or CryptographicException or FormatException or System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             ForgetAttempt();
             Log.Error("update-install", ex);
-            Fail(ex is UpdateException ? ex.Message : "Update fehlgeschlagen. Nichts wurde verändert; später erneut versuchen oder die neue Version von GitHub laden.");
+            FailInstall(ex is UpdateException ? ex.Message : "Update fehlgeschlagen. Nichts wurde verändert; später erneut versuchen oder die neue Version von GitHub laden.");
             return Snapshot();
         }
         finally { locked?.Dispose(); _busy.Release(); }
@@ -428,17 +551,20 @@ public sealed class UpdateService : IDisposable
         catch { locked.Dispose(); throw; }
         // When the engine ends while this EmberDeck still runs, nothing was installed (UAC declined, engine error). The
         // verified installer stays for a repair attempt by hand; this version is not installed automatically again.
-        _ = exit.ContinueWith(task =>
+        _installer = exit.ContinueWith(task =>
         {
             locked.Dispose();
             var code = task.IsCompletedSuccessfully ? task.Result : -1;
             if (_status != "installing") return;
-            if (code is not 0) MarkFailed(version);
-            Set("available");
-            _error = code is 0 ? null : "Update nicht installiert: Die Windows-Bestätigung wurde abgelehnt oder der Installer ist ausgestiegen (Protokoll „Setup Log …“ im Temp-Ordner von Windows).";
-            Changed?.Invoke();
+            if (code is 0) { Set("available"); return; }
+            MarkFailed(version);
+            FailInstall("Update nicht installiert: Die Windows-Bestätigung wurde abgelehnt oder der Installer ist ausgestiegen (Protokoll „Setup Log …“ im Temp-Ordner von Windows).");
         }, TaskScheduler.Default);
     }
+
+    /// <summary>Ends as soon as it is clear that the started update did not happen: the installer has ended and this EmberDeck
+    /// still runs, or it still runs after <paramref name="limit"/>.</summary>
+    public Task NotInstalledAsync(TimeSpan limit) => Task.WhenAny(_installer, Task.Delay(limit));
 
     // ---------- attempt record: did the last update arrive? ----------
 
@@ -597,8 +723,9 @@ public sealed class UpdateService : IDisposable
     /// Only stable candidates count (the callers check TryVersion as well); the order is the shared one of the setup.</summary>
     internal static bool IsNewer(string candidate, string current) => SemVer.IsStable(candidate) && SemVer.Compare(candidate, current) > 0;
 
-    private void Set(string status, int? progress = null) { _status = status; _progress = progress; if (status != "error") _error = null; Report.Breadcrumbs.Add("update", status); Changed?.Invoke(); }
-    private void Fail(string message) { _status = _latest != null && IsNewer(_latest, _current) ? "available" : "error"; _error = message; _progress = null; Report.Breadcrumbs.Add("update", "failed"); Changed?.Invoke(); }
+    private void Set(string status, int? progress = null) { _status = status; _progress = progress; if (status != "error") { _error = null; _installFailedAt = null; } Report.Breadcrumbs.Add("update", status); Changed?.Invoke(); }
+    private void Fail(string message, DateTimeOffset? installFailedAt = null) { _status = Known ? "available" : "error"; _error = message; _installFailedAt = installFailedAt; _progress = null; Report.Breadcrumbs.Add("update", "failed"); Changed?.Invoke(); }
+    private void FailInstall(string message) => Fail(message, Now());
 
     public void Dispose() { _http.Dispose(); _busy.Dispose(); }
 

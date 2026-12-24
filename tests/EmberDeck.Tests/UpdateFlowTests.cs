@@ -45,13 +45,23 @@ public sealed class UpdateFlowTests : IDisposable
     {
         public readonly Dictionary<string, Func<HttpResponseMessage>> Routes = new(StringComparer.Ordinal);
         public readonly List<string> Requests = [];
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        /// <summary>What each question about the latest release named as known (If-None-Match), null for none.</summary>
+        public readonly List<string?> Marks = [];
+        /// <summary>Holds the next answer about the latest release back until the test completes it.</summary>
+        public TaskCompletionSource? Hold;
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var url = request.RequestUri!.ToString();
             Requests.Add(url);
-            return Task.FromResult(Routes.TryGetValue(url, out var route) ? route() : new HttpResponseMessage(HttpStatusCode.NotFound));
+            if (url == Latest)
+            {
+                Marks.Add(request.Headers.IfNoneMatch.Count == 0 ? null : request.Headers.IfNoneMatch.ToString());
+                if (Hold is { } hold) await hold.Task;
+            }
+            return Routes.TryGetValue(url, out var route) ? route() : new HttpResponseMessage(HttpStatusCode.NotFound);
         }
     }
+    private static readonly string Latest = $"https://api.github.com/repos/{UpdateService.Repository}/releases/latest";
 
     private sealed class FakeLauncher : IInstallerLauncher
     {
@@ -205,14 +215,20 @@ public sealed class UpdateFlowTests : IDisposable
     [Theory]
     [InlineData(HttpStatusCode.Forbidden)]
     [InlineData((HttpStatusCode)429)]
-    public async Task A_rate_limit_says_so_and_waits_the_full_interval(HttpStatusCode code)
+    public async Task A_rate_limit_says_so_and_waits_an_hour_at_least(HttpStatusCode code)
     {
         var now = DateTimeOffset.UtcNow;
         var (service, http, _) = Setup(now: now);
-        http.Routes[$"https://api.github.com/repos/{UpdateService.Repository}/releases/latest"] = () => new HttpResponseMessage(code);
+        http.Routes[Latest] = () => new HttpResponseMessage(code);
         var state = await service.CheckAsync();
         Assert.Equal("GitHub begrenzt gerade die Anfragen. Später erneut versuchen.", Text(state, "error"));
-        Assert.Equal(TimeSpan.FromHours(12), NextCheck(service, now) - now);
+        // GitHub counts per hour: never sooner, not even back from sleep, and longer when it goes on.
+        service.Resumed();
+        foreach (var hours in new[] { 1, 1, 2, 4, 4 })
+        {
+            Assert.Equal(TimeSpan.FromHours(hours), NextCheck(service, now) - now);
+            await service.CheckQuietlyAsync();
+        }
     }
 
     /// <summary>The first time Due turns true, probing in one-minute steps from <paramref name="from"/>.</summary>
@@ -236,18 +252,269 @@ public sealed class UpdateFlowTests : IDisposable
     {
         var now = DateTimeOffset.UtcNow;
         var (service, http, _) = Setup(now: now);
-        http.Routes[$"https://api.github.com/repos/{UpdateService.Repository}/releases/latest"] = () => throw new HttpRequestException("offline");
-        await service.CheckAsync();
-        Assert.Equal(TimeSpan.FromMinutes(30), NextCheck(service, now) - now);
-        await service.CheckAsync();
-        Assert.Equal(TimeSpan.FromMinutes(60), NextCheck(service, now) - now);
-        // Online again: back to every 12 hours.
-        http.Routes[$"https://api.github.com/repos/{UpdateService.Repository}/releases/latest"] = () => Bytes(Encoding.UTF8.GetBytes(Release()));
-        await service.CheckAsync();
-        Assert.Equal(TimeSpan.FromHours(12), NextCheck(service, now) - now);
+        http.Routes[Latest] = () => throw new HttpRequestException("offline");
+        // Half an hour, then longer, at most a few hours; a check by hand counts like one that came by itself.
+        foreach (var minutes in new[] { 30, 60, 120, 240, 240 })
+        {
+            if (minutes == 60) await service.CheckAsync(); else await service.CheckQuietlyAsync();
+            Assert.Equal(TimeSpan.FromMinutes(minutes), NextCheck(service, now) - now);
+        }
+        // Online again: back to every 30 minutes.
+        http.Routes[Latest] = () => Bytes(Encoding.UTF8.GetBytes(Release()));
+        await service.CheckQuietlyAsync();
+        Assert.Equal(UpdateService.Interval, NextCheck(service, now) - now);
+        Assert.Equal(TimeSpan.FromMinutes(30), UpdateService.Interval);
         // Back from sleep: once more a minute later.
         service.Resumed();
         Assert.Equal(TimeSpan.FromMinutes(1), NextCheck(service, now) - now);
+    }
+
+    // ---------- the check every half hour disturbs nothing ----------
+
+    private string ReleaseOf(string version) => Release().Replace(Version, version, StringComparison.Ordinal);
+    private static HttpResponseMessage Marked(string body, string mark)
+    {
+        var answer = Bytes(Encoding.UTF8.GetBytes(body));
+        answer.Headers.TryAddWithoutValidation("ETag", mark);
+        return answer;
+    }
+    /// <summary>The state without the time of the last check.</summary>
+    private static string Shown(UpdateService service)
+    {
+        var state = service.Snapshot();
+        state.Remove("checkedAt");
+        return state.ToJsonString();
+    }
+
+    [Theory]
+    [InlineData("offline")]
+    [InlineData("unchanged")]
+    [InlineData("same")]
+    [InlineData("error")]
+    [InlineData("limited")]
+    [InlineData("unreadable")]
+    [InlineData("odd assets")]
+    [InlineData("older")]
+    [InlineData("none")]
+    public async Task A_check_that_comes_by_itself_leaves_a_downloaded_update_as_it_is(string answer)
+    {
+        var (service, http, _) = Setup();
+        http.Routes[Latest] = () => Marked(Release(), "W/\"first\"");
+        await service.CheckQuietlyAsync();
+        await service.PrepareAsync();
+        Assert.Equal("ready", Text(service.Snapshot(), "prepared"));
+        var before = Shown(service);
+        var heard = new List<string>();
+        service.Changed += () => heard.Add(Shown(service));
+        http.Routes[Latest] = () => answer switch
+        {
+            "offline" => throw new HttpRequestException("offline"),
+            "unchanged" => new HttpResponseMessage(HttpStatusCode.NotModified),
+            "same" => Marked(Release(), "W/\"second\""),
+            "error" => new HttpResponseMessage(HttpStatusCode.InternalServerError),
+            "limited" => new HttpResponseMessage(HttpStatusCode.TooManyRequests),
+            "unreadable" => Bytes("<html>"u8.ToArray()),
+            // A newer version that cannot be read to the end takes nothing with it.
+            "odd assets" => Bytes(Encoding.UTF8.GetBytes(ReleaseOf("0.19.0").Replace("\"size\":", "\"size\":\"x\",\"was\":", StringComparison.Ordinal))),
+            "older" => Marked(ReleaseOf("0.17.5"), "W/\"older\""),
+            _ => new HttpResponseMessage(HttpStatusCode.NotFound),
+        };
+        _now += TimeSpan.FromMinutes(31);
+        Assert.True(service.Due);
+        http.Hold = new TaskCompletionSource();
+        var check = service.CheckQuietlyAsync();
+        // While GitHub is asked: no "wird gesucht", the notice and a countdown stay, and no second question goes out.
+        Assert.Equal(before, Shown(service));
+        Assert.False(service.Due);
+        await service.CheckQuietlyAsync();
+        http.Hold.SetResult();
+        await check;
+        Assert.Equal(before, Shown(service));
+        Assert.All(heard, state => Assert.Equal(before, state));
+        Assert.Equal(2, http.Marks.Count);
+        Assert.False(service.PrepareDue);
+        // The installation still starts from the verified download.
+        Assert.Equal("installing", Text(await service.InstallAsync(automatic: true, gameRunning: () => false), "status"));
+    }
+
+    [Fact]
+    public async Task Only_a_newer_version_takes_the_place_of_a_known_one()
+    {
+        var (service, http, _) = Setup();
+        await service.CheckQuietlyAsync();
+        await service.PrepareAsync();
+        http.Routes[Latest] = () => Bytes(Encoding.UTF8.GetBytes(ReleaseOf("0.19.0")));
+        await service.CheckQuietlyAsync();
+        var state = service.Snapshot();
+        Assert.Equal(("available", "0.19.0", null, null), (Text(state, "status"), Text(state, "latest"), Text(state, "prepared"), Text(state, "error")));
+        Assert.True(service.PrepareDue);
+    }
+
+    [Fact]
+    public async Task A_release_that_was_taken_back_goes_with_the_second_answer_without_it()
+    {
+        var (service, http, _) = Setup();
+        await service.CheckQuietlyAsync();
+        await service.PrepareAsync();
+        http.Routes[Latest] = () => Bytes(Encoding.UTF8.GetBytes(ReleaseOf("0.17.0")));
+        await service.CheckQuietlyAsync();
+        Assert.Equal(("available", "ready"), (Text(service.Snapshot(), "status"), Text(service.Snapshot(), "prepared")));
+        // Named again in between: that answer was behind, the count starts anew.
+        http.Routes[Latest] = () => Bytes(Encoding.UTF8.GetBytes(Release()));
+        await service.CheckQuietlyAsync();
+        http.Routes[Latest] = () => new HttpResponseMessage(HttpStatusCode.NotFound);
+        await service.CheckQuietlyAsync();
+        Assert.Equal(("available", "ready"), (Text(service.Snapshot(), "status"), Text(service.Snapshot(), "prepared")));
+        await service.CheckQuietlyAsync();
+        Assert.Equal(("current", null, null), (Text(service.Snapshot(), "status"), Text(service.Snapshot(), "latest"), Text(service.Snapshot(), "prepared")));
+        // By hand GitHub's word counts at once.
+        http.Routes[Latest] = () => Bytes(Encoding.UTF8.GetBytes(Release()));
+        await service.CheckAsync();
+        Assert.Equal("available", Text(service.Snapshot(), "status"));
+        http.Routes[Latest] = () => Bytes(Encoding.UTF8.GetBytes(ReleaseOf("0.17.0")));
+        Assert.Equal("current", Text(await service.CheckAsync(), "status"));
+    }
+
+    [Fact]
+    public async Task An_installation_started_during_a_check_goes_on_and_GitHub_is_asked_again_later()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var (service, http, launcher) = Setup(now: now);
+        await service.CheckQuietlyAsync();
+        await service.PrepareAsync();
+        http.Hold = new TaskCompletionSource();
+        http.Routes[Latest] = () => Bytes(Encoding.UTF8.GetBytes(ReleaseOf("0.19.0")));
+        var check = service.CheckQuietlyAsync();
+        // Never swallowed, as while "Jetzt suchen" runs: the check does not hold it up.
+        Assert.Equal("installing", Text(await service.InstallAsync(automatic: true, gameRunning: () => false), "status"));
+        Assert.Single(launcher.Started);
+        http.Hold.SetResult();
+        await check;
+        // Nothing changes under the running installer: the answer waits for the installation's end.
+        Assert.Equal(("installing", Version), (Text(service.Snapshot(), "status"), Text(service.Snapshot(), "latest")));
+        launcher.Exit.SetResult(5);
+        await service.NotInstalledAsync(TimeSpan.FromMinutes(1));
+        Assert.Equal(Version, Text(service.Snapshot(), "failedVersion"));
+        http.Hold = null;
+        await service.CheckQuietlyAsync();
+        Assert.Equal("0.19.0", Text(service.Snapshot(), "latest"));
+    }
+
+    [Fact]
+    public async Task A_running_download_is_never_disturbed_by_a_check()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var (service, http, _) = Setup(now: now);
+        await service.CheckQuietlyAsync();
+        var gate = new TaskCompletionSource();
+        http.Routes[Prefix + InstallerName] = () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new GatedStream(_installer, gate.Task)) };
+        http.Hold = new TaskCompletionSource();
+        http.Routes[Latest] = () => Bytes(Encoding.UTF8.GetBytes(ReleaseOf("0.19.0")));
+        // A slow check that started right before the download, and the time of the next one comes meanwhile.
+        var check = service.CheckQuietlyAsync();
+        var download = service.PrepareAsync();
+        for (var i = 0; i < 100 && Text(service.Snapshot(), "prepared") != "loading"; i++) await Task.Delay(20);
+        http.Hold.SetResult();
+        await check;
+        Assert.Equal(("available", Version, "loading"), (Text(service.Snapshot(), "status"), Text(service.Snapshot(), "latest"), Text(service.Snapshot(), "prepared")));
+        Assert.Equal(DateTimeOffset.MaxValue, NextCheck(service, now));
+        gate.SetResult();
+        await download;
+        Assert.Equal("ready", Text(service.Snapshot(), "prepared"));
+        // Asked again a minute later instead of losing the newer version for half an hour.
+        Assert.Equal(TimeSpan.FromMinutes(1), NextCheck(service, now) - now);
+        http.Hold = null;
+        await service.CheckQuietlyAsync();
+        Assert.Equal("0.19.0", Text(service.Snapshot(), "latest"));
+    }
+
+    [Fact]
+    public async Task Every_question_names_the_answer_known_so_GitHub_only_sends_something_newer()
+    {
+        var (service, http, _) = Setup();
+        http.Routes[Latest] = () => Marked(ReleaseOf("0.17.0"), "W/\"a1\"");
+        await service.CheckQuietlyAsync();
+        Assert.Equal("current", Text(service.Snapshot(), "status"));
+        http.Routes[Latest] = () => new HttpResponseMessage(HttpStatusCode.NotModified);
+        await service.CheckQuietlyAsync();
+        Assert.Equal("current", Text(await service.CheckAsync(), "status"));
+        Assert.Null(Text(service.Snapshot(), "error"));
+        // A failure and an answer that was not taken over change nothing about it.
+        http.Routes[Latest] = () => throw new HttpRequestException("offline");
+        await service.CheckQuietlyAsync();
+        Assert.Equal("error", Text(service.Snapshot(), "status"));
+        http.Routes[Latest] = () => Marked(Release(), "\"b2\"");
+        await service.CheckQuietlyAsync();
+        Assert.Equal("available", Text(service.Snapshot(), "status"));
+        http.Routes[Latest] = () => Marked(ReleaseOf("0.17.0"), "\"behind\"");
+        await service.CheckQuietlyAsync();
+        http.Routes[Latest] = () => new HttpResponseMessage(HttpStatusCode.NotModified);
+        await service.CheckQuietlyAsync();
+        Assert.Equal((string?[])[null, "W/\"a1\"", "W/\"a1\"", "W/\"a1\"", "W/\"a1\"", "\"b2\"", "\"b2\""], http.Marks);
+        Assert.Equal(("available", Version), (Text(service.Snapshot(), "status"), Text(service.Snapshot(), "latest")));
+        // Only the question about releases carries it, never a download.
+        Assert.Equal(TimeSpan.FromMinutes(30), UpdateService.MinimumAge);
+    }
+
+    [Fact]
+    public async Task By_hand_it_says_that_it_searches_and_shows_a_failure_until_the_next_answer()
+    {
+        var (service, http, _) = Setup();
+        await service.CheckQuietlyAsync();
+        await service.PrepareAsync();
+        var checkedAt = service.Snapshot()["checkedAt"]!.ToJsonString();
+        var heard = new List<string?>();
+        service.Changed += () => heard.Add(Text(service.Snapshot(), "status"));
+        http.Routes[Latest] = () => throw new HttpRequestException("offline");
+        // The one that comes by itself says nothing, and "Zuletzt geprüft" keeps the last check that worked.
+        _now += TimeSpan.FromMinutes(31);
+        await service.CheckQuietlyAsync();
+        Assert.Empty(heard);
+        Assert.Equal(checkedAt, service.Snapshot()["checkedAt"]!.ToJsonString());
+        await service.CheckAsync();
+        Assert.Equal((string?[])["checking", "available"], heard);
+        Assert.Equal("Update-Prüfung fehlgeschlagen. Verbindung prüfen und erneut versuchen.", Text(service.Snapshot(), "error"));
+        Assert.False(service.Snapshot()["installFailed"]!.GetValue<bool>());
+        // The next answer settles it: the message would hold back the countdown of mode "auto".
+        http.Routes[Latest] = () => Bytes(Encoding.UTF8.GetBytes(Release()));
+        await service.CheckQuietlyAsync();
+        Assert.Null(Text(service.Snapshot(), "error"));
+        Assert.Equal("ready", Text(service.Snapshot(), "prepared"));
+    }
+
+    [Fact]
+    public async Task A_failed_installation_is_not_offered_anew_by_the_next_check()
+    {
+        var (service, _, launcher) = Setup();
+        await service.CheckQuietlyAsync();
+        await service.PrepareAsync();
+        launcher.Throw = new System.ComponentModel.Win32Exception(1223);
+        await service.InstallAsync(automatic: true, gameRunning: () => false);
+        // The message holds back the countdown of mode "auto": it stays for half a day, whatever the checks every 30 minutes find.
+        for (var i = 0; i < 23; i++)
+        {
+            _now += TimeSpan.FromMinutes(31);
+            await service.CheckQuietlyAsync();
+            Assert.Equal("Update abgebrochen: Die Windows-Bestätigung wurde abgelehnt.", Text(service.Snapshot(), "error"));
+            // A phone or tablet may offer it once more meanwhile.
+            Assert.True(service.Snapshot()["installFailed"]!.GetValue<bool>());
+        }
+        _now += TimeSpan.FromMinutes(31);
+        await service.CheckQuietlyAsync();
+        Assert.Null(Text(service.Snapshot(), "error"));
+        Assert.False(service.Snapshot()["installFailed"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task Exactly_the_named_version_is_installed_or_none()
+    {
+        var (service, _, launcher) = Setup();
+        await service.CheckQuietlyAsync();
+        await service.PrepareAsync();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.InstallAsync(automatic: true, gameRunning: () => false, only: "0.19.0"));
+        Assert.Empty(launcher.Started);
+        Assert.Equal("installing", Text(await service.InstallAsync(automatic: true, gameRunning: () => false, only: Version), "status"));
+        Assert.Single(launcher.Started);
     }
 
     [Fact]

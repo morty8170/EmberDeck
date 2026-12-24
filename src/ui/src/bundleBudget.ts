@@ -68,8 +68,11 @@ export const startBudget = { js: 1_571_000, css: 529_000 };
  * 702,051; the panel's start measured JS 1,569,294, CSS 526,831, within its budget). JS +7,000 and CSS +10,000 (0.35.2:
  * the weather's sheet with its row of hours, the days' bars and its layout for a phone held sideways, 5.6 kB CSS, and the
  * Discord menu of a device with the servers and their voice channels, remote/DiscordSheet.tsx, 4.8 kB CSS; both load with
- * the first card that needs them and are counted here like every part a phone loads; measured JS 2,092,167, CSS 712,214). */
-export const remoteBudget = { js: 2_096_000, css: 715_000 };
+ * the first card that needs them and are counted here like every part a phone loads; measured JS 2,092,167, CSS 712,214).
+ * JS +5,000 (0.35.2: the card of an update the PC has ready, remote/UpdateCard.tsx, 3.7 kB with its English texts, loaded
+ * when there is one but counted here like every part a phone loads, and what the page says while the PC installs it;
+ * measured JS 2,097,735, CSS 713,659). */
+export const remoteBudget = { js: 2_101_000, css: 715_000 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path

@@ -150,14 +150,18 @@ public static partial class RemoteFieldPolicy
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>State keys that never go to a device, whatever its data areas: foreground window and idle time, Windows
-    /// protection, monitors and the panel's device name, OLED protection, Home Assistant's raw check lines, updates,
-    /// EmberDeck's own resources and the PC window's frame. Listed for the classification test only; the allowlist above
-    /// is what counts.</summary>
+    /// protection, monitors and the panel's device name, OLED protection, Home Assistant's raw check lines, updates (of them a
+    /// device gets <see cref="RightSnapshotKeys"/> at most), EmberDeck's own resources and the PC window's frame. Listed for the
+    /// classification test only; the allowlist above is what counts.</summary>
     private static readonly FrozenSet<string> CoreNeverSnapshotKeys = new[]
     {
         "activity", "activityStale", "security", "securityError", "monitors", "dashboardDeviceName", "oledActive", "haCheck",
         "update", "resources", "titleBar",
     }.ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>State keys that depend on a right of the device instead of a data area. The host makes them for each device
+    /// after the projection; the PC's own state has none of them, and one that came in there would not pass.</summary>
+    public static readonly FrozenSet<string> RightSnapshotKeys = new[] { RemoteUpdateOffer.Key }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>Every key of profile.settings (types.ts) with its decision.</summary>
     public static readonly FrozenDictionary<string, RemoteSetting> SettingsKeys = new Dictionary<string, RemoteSetting>

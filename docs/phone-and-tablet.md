@@ -524,7 +524,7 @@ These are the rights, in the order in which every list of them shows them:
 | **Control** (**Bedienen**) | Music (play, pause, skip, choosing the player, Spotify), volume and mute, the audio device, the sleep timer, starting and cancelling the PC's speed test, adding and ticking off tasks and adding notes (with the data area **Notes**), and Home Assistant lights, switches, input switches, fans, covers and media players (also their brightness, speed or position). Without it the device can only look: **View only** (**Nur ansehen**). |
 | **Home Assistant scripts and scenes** (**Home-Assistant-Skripte und Szenen**) | Scripts and scenes from the smart home tiles. |
 | **Start programs and shortcuts** (**Programme und Shortcuts starten**) | Every kind of saved shortcut tile, the blocks of built widgets, games, starting or resuming a music app, Steam's window and a Steam friend's chat or profile, see [Starting programs from the phone](#starting-programs-from-the-phone). |
-| **PC actions** (**PC-Aktionen**) | Lock, displays off, sleep, hibernate, sign out, restart and shut down, see below. |
+| **PC actions** (**PC-Aktionen**) | Lock, displays off, sleep, hibernate, sign out, restart and shut down, see below; and [installing an EmberDeck update](#installing-an-emberdeck-update-from-the-device) the PC has ready. |
 | **PC controls** (**PC-Steuerung**) | The brightness of the PC's monitors, **Do not disturb**, the power plan, OLED protection, the kitchen timer and bringing PC windows to the front. |
 | **Control Discord** (**Discord bedienen**) | The PC's microphone and sound in Discord, muting a person in the call for the PC only, looking through your servers and their voice channels, joining one of them or a favourite, leaving the call (and rejoining it within 60 seconds) and saving or removing favourites. |
 | **AI approvals** (**KI-Freigaben**) | Allowing or declining requests of Claude Code and Codex. |
@@ -609,7 +609,8 @@ rights, so there you untick what a device should not do. The update to this vers
 - **Steam friends** (**Steam-Freunde**, optional, own Steam Web API key): who is online and what they play, with the
   favourites. With **Start programs and shortcuts** and the data area **Games** a friend's Steam chat or profile opens
   on the PC. Favourites and the Steam setup are changed on the PC only.
-- **Never from a phone:** settings, the profile, credentials, updates, files, pairing and rights.
+- **Never from a phone:** settings, the profile, credentials, updates (apart from
+  [installing one the PC has ready](#installing-an-emberdeck-update-from-the-device)), files, pairing and rights.
 - **When something is refused, the phone says where to allow it.** A widget or button whose right or data area is off
   shows **Not shared with this device** (**Für dieses Gerät nicht freigegeben**) and the way to it on the PC: **Phone &
   tablet**, the device's name, **Settings**, **Rights** and the name of the right or data area. Every dashboard widget
@@ -669,6 +670,26 @@ PC's music apps) and the Steam friends card start things on the PC:
   a line in the local log names the kind of start and a shortened device id.
 - The tiles of a card all have the same size and fill it, with names you can read. What does not fit is behind **+N**,
   which opens all of them.
+
+### Installing an EmberDeck update from the device
+
+If you only use EmberDeck on a phone or tablet, you never see the PC's own notice about an update. So the device tells
+you: once the PC has downloaded and checked a new version that does not come by itself, a small card over the dashboard
+says, for example, **EmberDeck 1.2.3 is ready** (**EmberDeck 1.2.3 ist bereit**).
+
+- **Install now** (**Jetzt installieren**) installs exactly that version; the PC checks its signature and checksum once
+  more first. EmberDeck restarts, the device says **Updating EmberDeck …** (**EmberDeck wird aktualisiert …**) and
+  connects again by itself.
+- **Later** (**Später**) puts the card away on this device until the next morning. A newer version shows at once.
+
+The card needs the right **PC actions** (**PC-Aktionen**). A version does not come by itself when updates are set to
+**Manual** (**Manuell**), when EmberDeck is installed for all users, or when the last attempt at it did not work out;
+otherwise the PC installs it on its own and the device stays silent. With an installation for all users, Windows asks
+once at the PC, so someone has to be there and Windows has to be unlocked. While a game runs on the PC, the card waits.
+
+If it does not work out, the card says why and offers the version again. There is no push message: the card shows only
+while EmberDeck is open on the device, in the browser or in the app. Looking for updates, the update mode and the
+release notes stay on the PC. More about [updates](user-guide.md#updates).
 
 ## Switching the mode
 

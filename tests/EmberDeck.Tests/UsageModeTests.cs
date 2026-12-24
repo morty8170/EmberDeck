@@ -461,8 +461,10 @@ public sealed class UsageModeTests
     public void Devices_get_bye_before_an_update_and_when_EmberDeck_ends()
     {
         var main = Repository.ReadMainWindow();
-        Assert.Contains("{ \"update.install\", async args => await InstallUpdateAsync(Arg.Flag(args, \"automatic\")) }", main, StringComparison.Ordinal);
+        Assert.Contains("{ \"update.install\", async args => await InstallUpdateAsync(Arg.Flag(args, \"automatic\"), Arg.OptStr(args, \"version\")) }", main, StringComparison.Ordinal);
         Assert.Contains("await _remote.StopAsync(\"update\");", main, StringComparison.Ordinal);
+        // An update that did not happen (declined in Windows' question) brings the server back at once, not only after minutes.
+        Assert.Contains("await _updates.NotInstalledAsync(UpdateTakeover);", main, StringComparison.Ordinal);
         Assert.Contains("_remoteStopping ??= _remote.StopAsync(\"stopped\")", main, StringComparison.Ordinal);
         // The close starts it (overlapping the flush) and waits for it without holding the UI thread; the end removes every
         // session with its leases before the services go, and never blocks.

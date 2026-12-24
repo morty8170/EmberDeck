@@ -48,7 +48,7 @@ public sealed class RemoteTrailTests : IDisposable
         { "id": "sc-script", "label": "Geheimes Backup", "type": "script", "target": "C:\\Tools\\secret.ps1" },
         { "id": "sc-system", "label": "Geheimtitel", "type": "system", "target": "audio" },
         { "id": "sc-chain", "label": "Geheimtitel", "type": "url", "target": "https://example.com/", "steps": [ { "type": "hotkey", "target": "WIN+D" } ] } ],
-      "settings": { "language": "de", "audioProfiles": [ { "id": "ap1", "name": "Geheimprofil", "apps": [] } ],
+      "settings": { "language": "de", "updateMode": "manual", "audioProfiles": [ { "id": "ap1", "name": "Geheimprofil", "apps": [] } ],
         "discordFavorites": [ { "id": "777", "name": "Geheimkanal", "guildId": "900", "guildName": "Geheimkanal" } ] }
     }
     """;
@@ -103,6 +103,7 @@ public sealed class RemoteTrailTests : IDisposable
         var state = JsonNode.Parse("""
             {"oledActive":false,"dashboardDeviceName":"P","monitors":[{"id":"MON-B","deviceName":"B","primary":true},{"id":"MON-P","deviceName":"P"}],
              "audio":{"devices":[{"id":"mic-1","flow":"Capture","active":true,"mute":true}]},"sleepTimer":{"active":false},
+             "update":{"status":"available","latest":"1.2.3","canInstall":true,"perUser":true,"prepared":"ready"},
              "discord":{"ready":true,"user":{"id":"500"},"voice":{"id":"777","name":"Geheimkanal","voice_states":[{"user":{"id":"4711"}}]}}}
             """)!.AsObject();
         var host = new BridgeCommands();
@@ -111,6 +112,7 @@ public sealed class RemoteTrailTests : IDisposable
             {
                 "agents.requests" => Call<object>(window, "DeviceRequests"),
                 "agents.decide" => await Call<Task<object>>(window, "DeviceDecideAsync", args),
+                "update.install" when !_runFails => new JsonObject { ["status"] = "installing" },
                 _ => _runFails ? throw new InvalidOperationException("Fehler") : true,
             });
         return RemoteCommandTable.Build(host, () => JsonNode.Parse(ProfileJson), new RemoteHostHooks
@@ -147,6 +149,7 @@ public sealed class RemoteTrailTests : IDisposable
             yield return ("custom.run", $$"""{"widget":"w-custom","block":"{{block}}"}""", area, what);
         foreach (var action in RemoteCommandTable.PcActionNames)
             yield return ("power.action", $$"""{"action":"{{action}}"}""", "remote-pc-action", action);
+        yield return ("update.install", """{"version":"1.2.3"}""", "remote-pc-action", "update");
         yield return ("display.brightness", $$"""{"widget":"w-controls","id":"{{Id("monitor", "MON-B")}}","value":50}""", "remote-pc-control", "brightness");
         yield return ("oled.toggle", """{"widget":"w-oled"}""", "remote-pc-control", "oled on");
         yield return ("dnd.set", """{"widget":"w-controls","on":true}""", "remote-pc-control", "dnd on");
@@ -211,7 +214,7 @@ public sealed class RemoteTrailTests : IDisposable
         // The PC may be gone right after a PC action, a chain may stop half way: the line is written first.
         var table = Table(Window());
         _runFails = true;
-        foreach (var method in new[] { """power.action {"action":"shutdown"}""", """discord.action {"action":"mute"}""", """shortcut.start {"id":"sc-app"}""", """oled.toggle {"widget":"w-oled"}""" })
+        foreach (var method in new[] { """power.action {"action":"shutdown"}""", """update.install {"version":"1.2.3"}""", """discord.action {"action":"mute"}""", """shortcut.start {"id":"sc-app"}""", """oled.toggle {"widget":"w-oled"}""" })
         {
             _lines.Clear();
             var (name, args) = (method[..method.IndexOf(' ')], method[method.IndexOf(' ')..]);

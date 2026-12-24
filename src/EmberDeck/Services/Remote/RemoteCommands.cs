@@ -4,14 +4,15 @@ using System.Text.RegularExpressions;
 
 namespace EmberDeck.Services.Remote;
 
-/// <summary>A command a phone or tablet may not run. Three texts only, German like every host text (English in
-/// en-host.ts): never from a device, not for this device, not while the PC is locked. The device itself adds where on
-/// the PC a refused right or data area is enabled (R43, src/ui/src/remote/grants.ts: it knows its rights from the
-/// ready frame); the host's texts stay as they are.</summary>
+/// <summary>A command a phone or tablet may not run. Three texts for every command, German like every host text (English in
+/// en-host.ts): never from a device, not for this device, not while the PC is locked; and four for the update a device
+/// confirms, which the card shows as they are. The device itself adds where on the PC a refused right or data area is enabled
+/// (R43, src/ui/src/remote/grants.ts: it knows its rights from the ready frame); the host's texts stay as they are.</summary>
 public sealed class RemoteRefused(string message) : InvalidOperationException(message)
 {
-    /// <summary>Never from a phone or tablet, whatever its rights: settings, profile, credentials, updates, files,
-    /// pairing and rights, whole actions ("shortcut.run") – everything that is not on the allowlist and the parts of an
+    /// <summary>Never from a phone or tablet, whatever its rights: settings, profile, credentials, updates (but for confirming
+    /// the one that is ready on the PC, RemoteCommands.Update.cs), files, pairing and rights, whole actions ("shortcut.run") –
+    /// everything that is not on the allowlist and the parts of an
     /// allowed command that stay on the PC (a network folder, a view of the PC's own interface, moving a window …). AI
     /// approvals, notifications and the window switcher reach a device only behind their own right or data area (Android
     /// app plan, E10: RemoteCommands.Data.cs, RemoteCommands.PcControl.cs).</summary>
@@ -24,6 +25,16 @@ public sealed class RemoteRefused(string message) : InvalidOperationException(me
 
     /// <summary>A start while the Windows session is locked or not at this screen: nobody at the PC would see it.</summary>
     public static RemoteRefused Locked() => new RemoteRefused("Der PC ist gesperrt.");
+
+    // "update.install" (RemoteCommands.Update.cs): why the update a device confirmed does not start.
+    /// <summary>Not the version this PC offers now (a newer one came, it was taken back, it is loading again).</summary>
+    internal static RemoteRefused UpdateGone() => new RemoteRefused("Dieses Update ist nicht mehr bereit.");
+    /// <summary>Never while a game runs, also not when it started during the last check.</summary>
+    internal static RemoteRefused UpdateWaits() => new RemoteRefused("Am PC läuft gerade ein Spiel. Bitte danach installieren.");
+    /// <summary>For all users Windows asks at the PC, and nobody sees that while it is locked.</summary>
+    internal static RemoteRefused UpdateNeedsPc() => new RemoteRefused("Der PC ist gesperrt. Bitte zuerst entsperren: Windows fragt dort einmal nach.");
+    /// <summary>The installer did not start; the PC's own notice says why.</summary>
+    internal static RemoteRefused UpdateFailed() => new RemoteRefused("Das Update hat nicht geklappt. Am PC ist alles wie vorher.");
 }
 
 /// <summary>What the remote commands need from the host besides its command table. The panel's lease commands
@@ -63,7 +74,7 @@ public sealed class RemoteHostHooks
     /// <summary>A device started something, or a built widget's block or the microphone tile switched something outside
     /// EmberDeck: the command and, where that says too little, what it was (a tile's kind, RemoteTrail.MicrophoneOn …).</summary>
     public Action<IRemoteCaller, string, string?>? Launched { get; init; }
-    /// <summary>Called before a PC action runs, with the action ("lock", "restart" …).</summary>
+    /// <summary>Called before a PC action runs, with the action ("lock", "restart", "update" …).</summary>
     public Action<IRemoteCaller, string>? PcAction { get; init; }
     /// <summary>Called before something of "PC-Steuerung" changes, with what ("brightness", "oled on", "timer.start" …).</summary>
     public Action<IRemoteCaller, string>? PcControl { get; init; }
@@ -84,15 +95,16 @@ public sealed class RemoteHostHooks
 /// The commands a phone or tablet may send (E10, E11, A7): a fixed allowlist, never a blocklist. Each entry names the
 /// tier it needs (View, every paired device: what the dashboard shows; Control, granted per device: media, volume,
 /// Home Assistant entities on its dashboard, the sleep timer, new tasks, ticks and notes in the cards of its dashboard
-/// (RemoteCommands.Entries.cs), and with the device's own grant "PC-Aktionen" (R42) the actions of the PC actions widget;
+/// (RemoteCommands.Entries.cs), and with the device's own grant "PC-Aktionen" (R42) the actions of the PC actions widget and
+/// the confirmation of an update that is ready (RemoteCommands.Update.cs);
 /// Launch, granted per device: saved shortcut tiles by id, games of the library, music apps, Steam's own windows) and its
 /// data area (<see cref="RemoteScopes"/>).
 /// A start needs, besides the tier, a Windows session that is not locked, and starts only what the saved profile holds
 /// (a tile marked to ask first asks on the device: RemoteCommands.Launch.cs); since ruling R44 it works over Wi-Fi as
 /// over USB (the person chose it, with a warning on the PC: threat model T31). The rights of their own (PC-Steuerung,
 /// Discord bedienen, KI-Freigaben) add their entries through the parts (RegisterPcControl, RegisterLaunch, RegisterData).
-/// Anything else – settings, profile, credentials, updates, files, pairing and rights, whole actions – is refused with
-/// "Nur am PC möglich.". Arguments are checked and built anew: what names
+/// Anything else – settings, profile, credentials, everything else about updates, files, pairing and rights, whole actions –
+/// is refused with "Nur am PC möglich.". Arguments are checked and built anew: what names
 /// something of the dashboard (feeds, repositories, symbols, the weather place, Home Assistant entities, picture
 /// sources) comes from the saved profile and the device's dashboard (<see cref="RemoteDashboard"/>), Windows ids from
 /// the session's <see cref="RemoteHandles"/>; the device's own values for those are never passed on. Leases hold for
@@ -110,7 +122,7 @@ public sealed partial class RemoteCommandTable
 
     /// <summary>A right of the device's own that an entry needs besides its tier (rights model of the Android app plan,
     /// E10). Each needs at least <see cref="RemoteTier.Control"/>, so only Control and Launch entries carry one.
-    /// "PC-Aktionen" stays checked in its handler (<c>RunPcAction</c>, R42).</summary>
+    /// "PC-Aktionen" stays checked in its handlers (<c>RunPcAction</c>, R42; <c>InstallUpdate</c>).</summary>
     internal enum Grant
     {
         /// <summary>The tier and the data area decide.</summary>
@@ -244,6 +256,8 @@ public sealed partial class RemoteCommandTable
         // R40 for this grant only): over Wi-Fi too; while Windows is locked or away only what Windows itself offers
         // there (PcActionAllowed). The widget asks first on the device as on the panel.
         ["power.action"] = Control(RemoteScopes.None, (t, c) => t.RunPcAction(c)),
+        // With the same grant: confirms the update this PC offers right now (RemoteCommands.Update.cs).
+        ["update.install"] = Control(RemoteScopes.None, (t, c) => t.InstallUpdate(c)),
         // "discord.action" (with "Discord bedienen"), "shortcut.start" (every kind of saved tile) and "custom.run" (built
         // widgets) are entries of the part RemoteCommands.Launch.cs.
         // ---- Launch ("Starten"): granted per device; over USB and Wi-Fi (R44), not while Windows is locked (RunAsync) ----
@@ -402,6 +416,7 @@ public sealed partial class RemoteCommandTable
         var profile = saved is JsonObject ? RemoteProjection.Profile(saved, caller.Scopes, caller.Handles, imageBase, device.LayoutId, device.InterfaceDesign) : null;
         var snapshot = RemoteProjection.Snapshot(_hooks.Snapshot(), caller.Scopes, caller.Handles, imageBase);
         RemoteDashboard.KeepHaControls(snapshot, RemoteDashboard.HaShown(saved, device.LayoutId));
+        RemoteUpdateOffer.AddTo(snapshot, RemoteUpdateOffer.Of(_hooks.Snapshot(), saved), caller);
         return new JsonObject
         {
             ["profile"] = profile,
