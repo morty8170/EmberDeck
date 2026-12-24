@@ -117,6 +117,24 @@ describe("weather widget", () => {
     expect(text()).not.toContain("6°");
   });
 
+  it("says at once on the PC that the first read failed, and asks again within seconds instead of after a quarter of an hour", async () => {
+    vi.useFakeTimers();
+    let online = false;
+    const run = vi.fn(async () => online ? weather() : undefined);
+    setDeck({ profile: weatherOn(), run });
+    await renderWeather();
+    expect(text()).toContain("Wetter nicht erreichbar");
+    online = true;
+    await later(1000);
+    expect(text()).toContain("6°");
+    // From then on as usual.
+    const reads = run.mock.calls.length;
+    await later(890_000);
+    expect(run).toHaveBeenCalledTimes(reads);
+    await later(10_000);
+    expect(run).toHaveBeenCalledTimes(reads + 1);
+  });
+
   it("treats an answer without the hours as a failure, not as a broken card", async () => {
     const broken = weather();
     delete (broken.data as Partial<Weather["data"]>).hourly;

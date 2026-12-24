@@ -18,6 +18,7 @@ import { getTransport, hostRole } from "./transport";
 import { deviceProfile, deviceSnapshot } from "./remote/deviceData";
 import { clearRefused, markRefused, RefusalTextContext, refusalOf } from "./widgetContext";
 import { flushEvent } from "./exitFlush";
+import { forgetWeather } from "./keptWeather";
 import { withEntry } from "./devices/deviceEntries";
 import { applyDelta, applyPatch, createSnapshotStore, emptySnapshot, memoSelection, normalizeSnapshot, pickKeys, shallowEqual, type SnapshotStore } from "./snapshotStore";
 import { activeToasts, pushToast, type ToastAction, type ToastItem } from "./toastQueue";
@@ -295,6 +296,8 @@ export function DeckProvider({ children }: { children: ReactNode }) {
     const applyDeviceProfile = (value: unknown) => {
       const profile = deviceProfile(value);
       if (!profile) return false;
+      // Off on the PC, or its data area no longer for this device: the page does not keep the last weather either.
+      if (!profile.settings.weather?.enabled) forgetWeather();
       setLanguage(profile.settings.language ?? "de");
       setHistory({ past: [], present: profile, future: [] });
       setLoadError("");

@@ -177,11 +177,18 @@ class DemoPc {
     this.profile = demoProfile(form, matrixPages(form));
     this.shim = startShim();
     // The host pushes the device's share of the state (RemoteProjection); the shim's events every 2 s are that.
-    this.shim.on((m) => { if (m?.event === "snapshot") this.broadcast({ event: "snapshot", data: previewSnapshot(this.withBatteries(m.data), this.rights.scopes) }); });
+    this.shim.on((m) => { if (m?.event === "snapshot") this.broadcast({ event: "snapshot", data: previewSnapshot(this.changed(m.data), this.rights.scopes) }); });
   }
   /** That many invented batteries instead of the demo's (null: the demo's). */
   batteries: number | null = null;
-  private withBatteries(snapshot: any) {
+  /** Nothing plays on the PC. */
+  silent = false;
+  /** The next such command loses the link before it is answered, as when an iPhone sleeps or changes its network. */
+  losesLinkWith: string | null = null;
+  /** The PC takes no link for now. */
+  away = false;
+  private changed(state: any) {
+    const snapshot = this.silent ? { ...state, media: { available: false } } : state;
     if (this.batteries === null) return snapshot;
     const types = ["mouse", "keyboard", "headset", "controller", "speaker"];
     return { ...snapshot, batteries: { at: 1, unsupported: [], devices: Array.from({ length: this.batteries }, (_, i) => ({ id: `wk-b${i}`, name: "", type: types[i % types.length],
@@ -197,6 +204,8 @@ class DemoPc {
   setProfile(profile: Profile) { this.profile = profile; this.broadcast({ event: "profile", data: { profile, layout: "wk-layout" } }); }
   /** New rights: the host closes the session and the device signs in again (as after "Bedienen" on the PC). */
   setRights(rights: Rights) { this.rights = rights; for (const ws of [...this.sockets]) void ws.close({ code: 1012, reason: "rights" }); }
+  /** The link is gone, and stays away until `away` is false again. */
+  leave() { this.away = true; for (const ws of [...this.sockets]) void ws.close({ code: 1001, reason: "away" }); }
   private broadcast(frame: unknown) { for (const ws of this.sockets) { try { ws.send(JSON.stringify(frame)); } catch { /* closed */ } } }
   private call(method: string, args: unknown) {
     return new Promise<{ result?: unknown; error?: string }>((resolve) => {
@@ -208,6 +217,7 @@ class DemoPc {
     });
   }
   attach(ws: WebSocketRoute) {
+    if (this.away) { void ws.close({ code: 1001, reason: "away" }); return; }
     this.sockets.add(ws);
     const nonceS = b64u(crypto.getRandomValues(new Uint8Array(16)));
     let Ks: Uint8Array | null = null;
@@ -248,6 +258,7 @@ class DemoPc {
         let args: Record<string, unknown> = {};
         try { args = JSON.parse(f.a ?? "{}"); } catch { /* none */ }
         this.commands.push({ method: f.method, args, macOk });
+        if (f.method === this.losesLinkWith) { this.losesLinkWith = null; void ws.close({ code: 1001, reason: "away" }); return; }
         if (!macOk) { send({ id: f.id, error: "Signatur falsch." }); return; }
         send({ id: f.id, ...(await this.answer(f.method, args)) });
       }
@@ -258,7 +269,7 @@ class DemoPc {
       case "init": {
         const pc = await this.call("init", {});
         const r = (pc.result ?? {}) as Record<string, any>;
-        return { result: { profile: this.profile, snapshot: previewSnapshot(r.snapshot, this.rights.scopes), requests: [], notifications: [], version: appVersion,
+        return { result: { profile: this.profile, snapshot: previewSnapshot(this.changed(r.snapshot), this.rights.scopes), requests: [], notifications: [], version: appVersion,
           app: { version: appVersion, touch: true }, profileError: null, profileRecovered: null, layoutId: "wk-layout" } };
       }
       case "notifications.list": return { result: demoBundle().notifications.map((n) => ({ ...n, source: n.source ?? null })) };
@@ -771,6 +782,44 @@ for (const target of targets) {
       for (const [, , width, height] of boxes) expect([Math.abs(width - boxes[0][2]) <= 1, Math.abs(height - boxes[0][3]) <= 1, width >= 44 && height >= 44]).toEqual([true, true, true]);
       const rows = [...new Set(boxes.map((b) => b[1]))].map((top) => boxes.filter((b) => b[1] === top).length);
       expect(new Set(rows).size, `tiles per row: ${rows}`).toBe(1);
+    });
+  });
+
+  test.describe(`WebKit ${target.label}: weather`, () => {
+    const { s, shot, pair, notCrashed } = device(target);
+    // Safari drops the link whenever the device sleeps or changes its network, also while a card asks for the weather
+    // (useWeather.ts): the card asks again when the link is back, not a quarter of an hour later.
+    test("the weather is there as soon as the link is back, and at once where the page had it before", async () => {
+      await pair();
+      const { page, pc } = s;
+      const shown = (card: string) => expect(page.locator(`${card} .wx-plan`), card).toBeVisible({ timeout: 2_000 });
+      const cards: Widget[] = [
+        { ...newWidget("weather"), id: "wk-weather", x: 0, y: 0, w: 6, h: 6, portrait: { x: 0, y: 0, w: 6, h: 5 }, config: {} },
+        { ...newWidget("media"), id: "wk-weather-media", x: 6, y: 0, w: 6, h: 6, portrait: { x: 0, y: 5, w: 6, h: 5 }, config: { idleWeather: true } },
+      ];
+      const profile = demoProfile(target.form, [{ id: "wk-weather-page", name: "Wetter", widgets: cards }]);
+      profile.deviceLayouts![0].autoViews = true;
+      // Whatever the page says in between counts, too, however short.
+      await page.evaluate(() => {
+        const said = ((window as unknown as { unreachable: string[] }).unreachable = []) as string[];
+        new MutationObserver(() => { for (const card of document.querySelectorAll("[data-widget-kind]")) if (/Wetter nicht erreichbar/.test(card.textContent ?? "")) said.push(card.getAttribute("data-widget-kind")!); })
+          .observe(document.body, { childList: true, subtree: true, characterData: true });
+      });
+      const signedIn = pc.readies;
+      pc.silent = true;
+      pc.losesLinkWith = "weather.read";
+      pc.setProfile(profile);
+      await expect.poll(() => pc.readies, { timeout: 20_000 }).toBeGreaterThan(signedIn);
+      for (const { id } of cards) await shown(`.grid-stack-item[gs-id="${id}"]`);
+      await notCrashed();
+      await shot("9-weather");
+      // The Standby view opened while there is no link.
+      pc.leave();
+      await page.getByRole("button", { name: "Dieses Gerät", exact: true }).tap();
+      await page.getByRole("dialog").getByRole("button", { name: "Standby", exact: true }).tap();
+      await shown('.device-view [data-widget-kind="weather"]');
+      await shot("9-weather-standby");
+      expect(await page.evaluate(() => (window as unknown as { unreachable: string[] }).unreachable)).toEqual([]);
     });
   });
 

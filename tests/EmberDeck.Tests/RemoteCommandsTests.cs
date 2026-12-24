@@ -924,6 +924,29 @@ public sealed class RemoteCommandsTests
         Assert.Single(host.Calls);
     }
 
+    [Theory]
+    [InlineData("{}")]                              // the line of its screen saver
+    [InlineData("""{"widget":"view-weather"}""")]   // its Standby view: a card that is on no layout
+    [InlineData("""{"widget":"w-news"}""")]         // a card of another kind: the other side of the media card, the day arc clock
+    [InlineData("""{"widget":"gone","latitude":1,"longitude":2,"unit":"fahrenheit","kept":false}""")]
+    public async Task Weather_comes_for_every_place_of_a_device_that_shows_it_and_always_for_the_saved_place(string asked)
+    {
+        var host = new Host();
+        host.Answers["weather.read"] = _ => JsonNode.Parse("""{ "provider": "Open-Meteo", "updatedAt": "2026-12-13T10:00:00Z", "renewing": true, "stale": "Open-Meteo ist nicht erreichbar.", "secret": "x", "data": { "current": { "temperature_2m": 3.5 } } }""");
+        var table = host.Table();
+        var answer = (await table.RunAsync(new Caller(RemoteTier.View), "weather.read", A(asked)))!.AsObject();
+        // The PC answers with what it has ("kept") and says that newer weather is on its way ("renewing").
+        Assert.Equal("""{"latitude":52.123456,"longitude":13.654321,"unit":"celsius","kept":true}""", host.Only("weather.read").Args.ToJsonString());
+        Assert.Equal(["data", "provider", "renewing", "stale", "updatedAt"], answer.Select(p => p.Key).Order(StringComparer.Ordinal));
+        Assert.True(answer["renewing"]!.GetValue<bool>());
+
+        // Neither without the data area nor while the weather is off on the PC, whichever card asks.
+        Assert.Equal(NotGranted, (await Refused(table, new Caller(RemoteTier.Control, RemoteScopes.All & ~RemoteScopes.Weather), "weather.read", asked)).Message);
+        host.Profile!["settings"]!["weather"]!["enabled"] = false;
+        Assert.Equal(NotGranted, (await Refused(table, new Caller(RemoteTier.Control, RemoteScopes.All), "weather.read", asked)).Message);
+        Assert.Single(host.Calls);
+    }
+
     [Fact]
     public async Task Feeds_images_only_for_feeds_on_the_dashboard()
     {

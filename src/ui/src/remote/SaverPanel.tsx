@@ -2,17 +2,18 @@
 // the clock designs (ClockFace, the same as the clock widget), dimmed, and below it on request the date, the weather and
 // the next appointment from Home Assistant. Data lines show only with the device's data areas (weather; Home Assistant
 // and calendar), and only what the PC answers: nothing is guessed. They are read while the saver shows (the weather every
-// 15 minutes, the appointments every 5), never before. Without a design and lines the saver stays the plain dim time of
-// before (Standby.tsx). The PC draws the same panel as the device's preview, with the device's data areas.
+// 15 minutes, useWeather.ts; the appointments every 5), never before. Without a design and lines the saver stays the plain
+// dim time of before (Standby.tsx). The PC draws the same panel as the device's preview, with the device's data areas.
 import { useEffect, useState, type CSSProperties } from "react";
 import { CalendarDays } from "lucide-react";
 import { ClockFace } from "../clock/ClockFace";
 import { withDesign, type ClockDesign } from "../clock/clockConfig";
 import { eventTime } from "../calendarTime";
-import { useDeckActions, useProfile } from "../DeckContext";
+import { useDeckActions } from "../DeckContext";
 import { dayLabel, type CalendarEvent } from "../extraWidgets";
 import { locale, t } from "../i18n";
-import { weatherCondition, usableWeather } from "../weather";
+import { useWeather } from "../useWeather";
+import { weatherCondition } from "../weather";
 import { deviceArgs } from "../widgetContext";
 import type { Scope } from "./scopes";
 import { useLinkState } from "./useLink";
@@ -43,30 +44,14 @@ export function SaverPanel({ look, time, shift, scopes: given }: { look: SaverLo
   </div>;
 }
 
-/** Temperature and sky at the PC's weather place (the PC reads its saved place itself). */
+/** Temperature and sky at the PC's weather place (the PC reads its saved place itself). Not once the PC cannot renew it: the
+ * line has no room to say how old it is. */
 function SaverWeather() {
-  const { run } = useDeckActions();
-  const place = useProfile().settings.weather;
-  const [line, setLine] = useState<{ text: string; Icon: ReturnType<typeof weatherCondition>["icon"] } | null>(null);
-  useEffect(() => {
-    let live = true;
-    const load = async () => {
-      const result = await run("weather.read", deviceArgs(null, place), { quiet: true });
-      if (!live) return;
-      if (!usableWeather(result)) { setLine(null); return; }
-      const current = result.data.current;
-      const condition = weatherCondition(current.weather_code, current.is_day !== 0);
-      setLine({ text: `${Math.round(current.temperature_2m)}° · ${t(condition.label)}`, Icon: condition.icon });
-    };
-    void load();
-    const timer = window.setInterval(() => void load(), 900_000);
-    return () => { live = false; window.clearInterval(timer); };
-    // The place is the PC's: a device sends none (deviceArgs), so its projected copy does not matter here.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [run]);
-  if (!line) return null;
-  const Icon = line.Icon;
-  return <li><Icon size={20} aria-hidden="true" />{line.text}</li>;
+  const { weather, state, expired } = useWeather();
+  if (!weather || expired || state === "failed") return null;
+  const { temperature_2m: temperature, weather_code: code, is_day: day } = weather.data.current;
+  const { label, icon: Icon } = weatherCondition(code, day !== 0);
+  return <li><Icon size={20} aria-hidden="true" />{`${Math.round(temperature)}° · ${t(label)}`}</li>;
 }
 
 /** The next appointment of the Home Assistant calendars that has not ended yet. */

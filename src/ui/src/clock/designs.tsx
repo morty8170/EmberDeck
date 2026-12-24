@@ -3,11 +3,9 @@
 // size container (`clock-face`, designs.css) and one image for screen readers named with the whole time and date.
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Sunrise, Sunset } from "lucide-react";
-import { useDeckActions, useProfile } from "../DeckContext";
+import { useProfile } from "../DeckContext";
 import { locale, t } from "../i18n";
-import { usableWeather } from "../weather";
-import { useWidgetArgs } from "../widgetContext";
-import type { Weather } from "../types";
+import { useWeather } from "../useWeather";
 import type { ClockDesignSpec, ClockOptions } from "./clockConfig";
 import { FitLabel } from "../FitLabel";
 import { calendarWeek, dateSteps, dateText, offsetText, timeParts, timeText, worldPlaces, zoneName, type TimeParts } from "./clockTime";
@@ -415,29 +413,6 @@ function Binary({ o, now, p, date, box }: BodyProps) {
 }
 
 /* ---------------- day arc ---------------- */
-/** The weather of the place, only for the day arc's sunrise and sunset (the host keeps it for 15 minutes, so a second
- * card costs no second request). Never without a weather place: no invented times. */
-function useSunWeather(active: boolean) {
-  const { run } = useDeckActions();
-  const { enabled, name, latitude, longitude, unit } = useProfile().settings.weather;
-  const args = useWidgetArgs();
-  const [state, setState] = useState<{ weather?: Weather; failed: boolean }>({ failed: false });
-  useEffect(() => {
-    if (!active || !enabled) { setState({ failed: false }); return; }
-    let live = true;
-    // On a phone the host reads the saved place itself (deviceArgs sends only the widget).
-    const place = { enabled, name, latitude, longitude, unit };
-    const load = async () => {
-      const result = await run("weather.read", args(place), { quiet: true });
-      if (!live) return;
-      setState((before) => usableWeather(result) ? { weather: result, failed: false } : { weather: before.weather, failed: true });
-    };
-    void load();
-    const timer = window.setInterval(() => void load(), 30 * 60_000);
-    return () => { live = false; window.clearInterval(timer); };
-  }, [active, enabled, name, latitude, longitude, unit, run, args]);
-  return { enabled, ...state };
-}
 const hm = (minutes: number) => { const m = Math.max(0, Math.round(minutes)); return t("{h} h {m} min", { h: Math.floor(m / 60), m: m % 60 }); };
 function sunLine(state: SunState): string {
   switch (state.kind) {
@@ -456,15 +431,17 @@ const sunTime = (time: string | undefined, hour12: boolean) => {
   return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
 };
 function DayArc({ o, now, p, thumb, box }: BodyProps) {
-  const sun = useSunWeather(!thumb);
+  // Only for sunrise and sunset (the host keeps the weather for 15 minutes, so a second card costs no second request).
+  // Never without a weather place: no invented times.
+  const { enabled } = useProfile().settings.weather, sun = useWeather(!thumb, 30 * 60_000);
   const reading = sun.weather ? sunFromWeather(sun.weather.data, now.getTime()) : null;
   // The picker's preview is a pictogram: the sun high on its arc, no times.
   const state: SunState = thumb ? { kind: "day", t: .4, rise: 0, set: 0, left: 0 } : reading?.state ?? { kind: "unknown" };
   const cx = 120, cy = 104, rx = 104, ry = 80, nightRy = 16;
   const sunAt = state.kind === "day" ? arcPoint(state.t, cx, cy, rx, ry) : null;
   const night = state.kind === "night" ? { x: cx + rx * Math.cos(Math.PI * state.t), y: cy + nightRy * Math.sin(Math.PI * state.t) } : null;
-  const hint = thumb ? "" : !sun.enabled ? t("Für Sonnenauf- und -untergang einen Wetterstandort wählen (Einstellungen → Wetter).")
-    : reading ? sunLine(reading.state) || t("Für heute liegen keine Sonnenzeiten vor.") : sun.failed ? t("Sonnenzeiten nicht erreichbar") : t("Sonnenzeiten werden geladen …");
+  const hint = thumb ? "" : !enabled ? t("Für Sonnenauf- und -untergang einen Wetterstandort wählen (Einstellungen → Wetter).")
+    : reading ? sunLine(reading.state) || t("Für heute liegen keine Sonnenzeiten vor.") : sun.state === "failed" ? t("Sonnenzeiten nicht erreichbar") : t("Sonnenzeiten werden geladen …");
   const ends = !thumb && reading && reading.state.kind !== "polarDay" && reading.state.kind !== "polarNight" && reading.rise && reading.set
     ? { rise: sunTime(reading.rise, o.hour12), set: sunTime(reading.set, o.hour12) } : null;
   const arc = (width?: number) => <div className="cf-main arc-wrap" data-state={state.kind} style={width ? { width } : undefined}>

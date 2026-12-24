@@ -922,6 +922,8 @@ export interface Weather {
   updatedAt: string;
   /** Set when a refresh failed and this is the last weather of the place: the reason (host text). */
   stale?: string;
+  /** Only to a phone or tablet: this is what the PC had at once, and it is fetching newer weather meanwhile. */
+  renewing?: boolean;
   data: {
     current: { time: string; temperature_2m: number; weather_code: number; is_day: number };
     hourly: {

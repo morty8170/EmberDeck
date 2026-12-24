@@ -39,7 +39,8 @@ const pcOnly = (why: string): PcOnlyKind => ({ support: "pc-only", why });
 export const commonConfig: readonly (keyof WidgetConfig)[] = ["title", "cardStyle", "accent", "hideTitle"];
 
 /** The media widget as every device gets it; with "Programme starten" the same plus starting music apps (remoteLaunch:
- * a right's entry replaces the base entry, so it repeats every base command). */
+ * a right's entry replaces the base entry, so it repeats every base command). Its other side while nothing plays is the
+ * weather card with that card's own command and data area; without the area the device's settings have no weather. */
 const mediaBase = live(["media"], ["media.control", "media.apps", "audio.spectrum", "spotify.read", "spotify.act"], ["idleWeather"]);
 
 /** What every device gets, whatever its rights. A kind that only a right makes live is "pc-only" here and has its entry

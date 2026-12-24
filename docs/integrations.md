@@ -131,7 +131,9 @@ place. Until a place is set, EmberDeck makes no weather requests. Only the chose
 Open-Meteo.
 
 When a refresh fails, the widget keeps the last weather with its time ("As of 14:05 · update failed") for up to three
-hours, then it says **Weather not reachable**. Cards too small for the source line name it as a tooltip.
+hours, then it says **Weather not reachable**. EmberDeck asks again after a few seconds, then less often, at least every
+five minutes. Phones and tablets show the weather the PC already has at once; newer weather follows a moment later.
+Cards too small for the source line name it as a tooltip.
 
 ## Discord
 

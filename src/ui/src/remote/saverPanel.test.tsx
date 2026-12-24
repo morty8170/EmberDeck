@@ -5,6 +5,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
+import { defaultProfile } from "../profile";
 import { fakeDeck } from "../test/fakeDeck";
 import { cleanup, render, settle } from "../test/dom";
 import { setTransport, webviewTransport } from "../transport";
@@ -34,11 +35,13 @@ const calls = (method: string) => fakeDeck.actions.run.mock.calls.filter(([name]
 const onPhone = (settings: StandbySettings, scopes: Scope[] | null) => render(
   <RemoteLinkContext.Provider value={fakeLink(scopes)}><Standby settings={settings}><span>Widget</span></Standby></RemoteLinkContext.Provider>);
 const sleep = async (ms: number) => { await act(async () => { vi.advanceTimersByTime(ms); }); await settle(); };
+/** What the PC gives a device that may see the weather, which is on there. */
+const withWeather = () => { const profile = defaultProfile(); profile.settings.weather = { ...profile.settings.weather, enabled: true, name: "Testort", latitude: 50, longitude: 10 }; return profile; };
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(2026, 11, 20, 12, 0, 0));
-  fakeDeck.reset();
+  fakeDeck.reset({ profile: withWeather() });
   fakeDeck.actions.run.mockImplementation(async (method: string) => method === "weather.read" ? weather : method === "ha.events" ? events : undefined);
   setTransport({ kind: "socket", send: () => undefined, onMessage: () => undefined, ready: () => true, onState: (fn) => { fn("open"); return () => undefined; } }, "remote");
 });

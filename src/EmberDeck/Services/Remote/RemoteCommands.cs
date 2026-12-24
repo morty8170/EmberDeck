@@ -448,19 +448,20 @@ public sealed partial class RemoteCommandTable
         return kept;
     });
 
-    /// <summary>The weather place as saved on the PC (exact; the device only knows it rounded). Weather switched off on
-    /// the PC means no weather request for a device either.</summary>
+    /// <summary>The weather place as saved on the PC (exact; the device only knows it rounded), whatever the device names or
+    /// which of its cards asks. Weather switched off on the PC means no weather request for a device either. "kept": the
+    /// device gets the weather the PC has at once and does not wait for the weather service (WeatherService).</summary>
     private JsonObject SavedPlace()
     {
         var place = Field(Field(_savedProfile(), "settings"), "weather") as JsonObject ?? throw new InvalidDataException("Wetterstandort fehlt.");
         if (Flag(place["enabled"]) != true) throw RemoteRefused.NotGranted();
-        return new JsonObject { ["latitude"] = Number(place["latitude"]), ["longitude"] = Number(place["longitude"]), ["unit"] = Text(place["unit"]) };
+        return new JsonObject { ["latitude"] = Number(place["latitude"]), ["longitude"] = Number(place["longitude"]), ["unit"] = Text(place["unit"]), ["kept"] = true };
     }
 
     private static JsonObject? Weather(JsonNode? answer)
     {
         if (answer is not JsonObject weather) return null;
-        var kept = Pick(weather, "provider", "attribution", "updatedAt", "stale")!;
+        var kept = Pick(weather, "provider", "attribution", "updatedAt", "stale", "renewing")!;
         if (weather["data"] is JsonObject data)
         {
             var reduced = new JsonObject();

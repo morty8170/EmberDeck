@@ -322,6 +322,105 @@ public sealed class ServiceHttpTests
         Assert.NotNull(WeatherService.Checked(JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(WeatherAnswer()))!));
     }
 
+    /// <summary>The weather of one place, as the PC's own dashboard and as a phone or tablet ("kept") read it, from a weather
+    /// service that answers a request only when the test says so.</summary>
+    private sealed class SlowWeather : IDisposable
+    {
+        private readonly Queue<TaskCompletionSource<HttpResponseMessage>> _asked = new();
+        private readonly FakeHttp _http;
+        private readonly FakeScope _scope;
+        private readonly WeatherService _service;
+        public DateTimeOffset Clock = new(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
+        public SlowWeather()
+        {
+            _http = new FakeHttp(_ => { var answer = new TaskCompletionSource<HttpResponseMessage>(); _asked.Enqueue(answer); return answer.Task; });
+            _scope = new FakeScope(_http);
+            _service = new WeatherService { Now = () => Clock };
+        }
+        public int Requests => _http.Requests.Count;
+        public void Answer(double temperature) => Answer(FakeHttp.Json(WeatherAnswer(temperature)));
+        public void Answer(HttpResponseMessage response) => _asked.Dequeue().SetResult(response);
+        public Task<JsonNode> Panel() => _service.ReadAsync(new JsonObject { ["latitude"] = 52.5, ["longitude"] = 13.4 });
+        public Task<JsonNode> Device(double latitude = 52.5) => _service.ReadAsync(new JsonObject { ["latitude"] = latitude, ["longitude"] = 13.4, ["kept"] = true });
+        public void Dispose() => _scope.Dispose();
+    }
+    private static double Temperature(JsonNode answer) => answer["data"]!["current"]!["temperature_2m"]!.GetValue<double>();
+    private static Task<T> Soon<T>(Task<T> read) => read.WaitAsync(TimeSpan.FromSeconds(5));
+
+    [Fact]
+    public async Task ADeviceGetsTheWeatherThePcHasAtOnceAndTheNewerOneAMomentLater()
+    {
+        using var weather = new SlowWeather();
+        // Nothing there yet: the first ones wait, all for the same request.
+        var first = new[] { weather.Device(), weather.Panel(), weather.Device() };
+        Assert.DoesNotContain(first, read => read.IsCompleted);
+        weather.Answer(3.5);
+        Assert.All(await Soon(Task.WhenAll(first)), answer => { Assert.Equal(3.5, Temperature(answer)); Assert.Null(answer["renewing"]); });
+        Assert.Equal(1, weather.Requests);
+
+        // A quarter of an hour later the device has the same weather at once, with its time, and the PC fetches the next.
+        var before = weather.Clock;
+        weather.Clock += TimeSpan.FromMinutes(16);
+        var read = weather.Device();
+        Assert.True(read.IsCompleted);
+        var kept = await read;
+        Assert.Equal((3.5, before), (Temperature(kept), kept["updatedAt"]!.GetValue<DateTimeOffset>()));
+        Assert.True(kept["renewing"]!.GetValue<bool>());
+        Assert.Null(kept["stale"]);
+        // The PC's own dashboard waits for the new one, and so nobody asks the service twice.
+        var panel = weather.Panel();
+        Assert.False(panel.IsCompleted);
+        Assert.True(weather.Device().IsCompleted);
+        weather.Answer(7);
+        Assert.Equal(7, Temperature(await Soon(panel)));
+        var next = await Soon(weather.Device());
+        Assert.Equal((7, null, weather.Clock), (Temperature(next), next["renewing"], next["updatedAt"]!.GetValue<DateTimeOffset>()));
+        Assert.Equal(2, weather.Requests);
+    }
+
+    [Fact]
+    public async Task ADeviceWaitsRatherThanGettingWeatherOlderThanThreeHoursOrOfAnotherPlace()
+    {
+        using var weather = new SlowWeather();
+        var first = weather.Device();
+        weather.Answer(3.5);
+        await Soon(first);
+        weather.Clock += TimeSpan.FromHours(3) - TimeSpan.FromMinutes(1);
+        Assert.True(weather.Device().IsCompleted);
+        weather.Clock += TimeSpan.FromMinutes(1);
+        var late = weather.Device();
+        var elsewhere = weather.Device(48.1);
+        Assert.False(late.IsCompleted || elsewhere.IsCompleted);
+        weather.Answer(9);
+        weather.Answer(1);
+        Assert.Equal((9, 1), (Temperature(await Soon(late)), Temperature(await Soon(elsewhere))));
+    }
+
+    [Fact]
+    public async Task ADeviceIsToldWhenThePcCouldNotRenewTheWeatherItHas()
+    {
+        using var weather = new SlowWeather();
+        var first = weather.Device();
+        weather.Answer(3.5);
+        await Soon(first);
+        weather.Clock += TimeSpan.FromMinutes(20);
+        Assert.Null((await Soon(weather.Device()))["stale"]);
+        // The connection breaks in the middle of the answer. From then on the device's weather says so, while the PC tries again.
+        weather.Answer(new HttpResponseMessage { Content = new StreamContent(new BrokenStream()) });
+        JsonNode? kept = null;
+        await FakeScope.Until(() => (kept = weather.Device().GetAwaiter().GetResult())["stale"] != null);
+        Assert.Equal((3.5, "Verbindung zu Open-Meteo unterbrochen."), (Temperature(kept!), kept!["stale"]!.GetValue<string>()));
+        // The next one that works takes the note away again.
+        Assert.True((await Soon(weather.Device()))["renewing"]!.GetValue<bool>());
+        Assert.Equal(3, weather.Requests);
+        weather.Answer(8);
+        await FakeScope.Until(() => (kept = weather.Device().GetAwaiter().GetResult())["renewing"] == null);
+        Assert.Equal((8, null), (Temperature(kept!), kept!["stale"]));
+    }
+    private sealed class BrokenStream : MemoryStream
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => throw new IOException("The response ended prematurely.");
+    }
     /* ---------------- Steam ---------------- */
     [Fact]
     public async Task SteamMarksOldAndIncompleteFriendLists()
