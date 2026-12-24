@@ -14,7 +14,8 @@ namespace EmberDeck.Services.Remote;
 /// <param name="PcActions">"PC-Aktionen" (R42).</param>
 /// <param name="PcControl">"PC-Steuerung": brightness, "Nicht stören", power plan, OLED protection, kitchen timer, window
 /// switcher.</param>
-/// <param name="DiscordControl">"Discord bedienen": microphone, sound, joining and leaving a voice channel.</param>
+/// <param name="DiscordControl">"Discord bedienen": microphone, sound, looking through servers and voice channels, joining,
+/// leaving and keeping one as a favourite.</param>
 /// <param name="AgentApprovals">"KI-Freigaben": allow or deny the requests of Claude Code and Codex.</param>
 public sealed record RemoteDefaults(RemoteTier Tier, RemoteScopes Scopes, bool HaScripts, bool PcActions, bool PcControl, bool DiscordControl, bool AgentApprovals)
 {

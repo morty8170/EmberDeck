@@ -577,7 +577,8 @@ public static partial class RemoteProjection
         return $"{ctx.ImageBase}/{art}/{tail}";
     }
 
-    private static string? DataImage(string? value, int max) =>
+    /// <summary>An embedded picture (data URI) of at most <paramref name="max"/> characters as it is, else null.</summary>
+    internal static string? DataImage(string? value, int max) =>
         value != null && value.Length <= max && DataImagePattern().IsMatch(value) ? value : null;
 
     /// <summary>Last line after the field allowlist, over every string left in the output (all of them plain values of

@@ -1,11 +1,11 @@
 namespace EmberDeck.Services.Remote;
 
 /// <summary>
-/// A task, a tick or a note from a phone or tablet on its way into the profile. The profile has one writer, the PC's own
-/// interface: the host never changes it, it asks with the event "device.entry" (src/ui/src/devices/deviceEntries.ts) and
-/// answers the device only once a saved profile holds the entry. When nothing is saved in time (no interface yet, a card
-/// that became full meanwhile), the device hears so and keeps what was typed: no entry goes missing without a word.
-/// RemoteCommands.Entries.cs checks the device and builds the entry.
+/// A task, a tick, a note or a Discord favourite from a phone or tablet on its way into the profile. The profile has one
+/// writer, the PC's own interface: the host never changes it, it asks with the event "device.entry"
+/// (src/ui/src/devices/deviceEntries.ts) and answers the device only once a saved profile holds the entry. When nothing is
+/// saved in time (no interface yet, a card that became full meanwhile), the device hears so and keeps what was typed: no
+/// entry goes missing without a word. RemoteCommands.Entries.cs and .Discord.cs check the device and build the entry.
 /// </summary>
 /// <param name="ask">Sends the entry to the interface.</param>
 /// <param name="saved">The profile saved last.</param>
@@ -18,7 +18,7 @@ public sealed class DeviceEntries(Action<JsonObject> ask, Func<JsonNode?> saved,
     private readonly List<Waiting> _waiting = [];
 
     /// <summary>Has <paramref name="args"/> (the event, as the command table built it) written and saved, and gives the
-    /// device's answer: where a new task stands, a new note's id, true for a tick.</summary>
+    /// device's answer: where a new task stands, a new note's id, true for a tick or a favourite.</summary>
     public async Task<JsonNode> WriteAsync(JsonNode args)
     {
         var entry = args as JsonObject ?? throw Arg.Invalid("args");
@@ -49,9 +49,17 @@ public sealed class DeviceEntries(Action<JsonObject> ask, Func<JsonNode?> saved,
     /// whichever list of the card it stands (the interface puts a first task into a list made meanwhile).</summary>
     private static Func<JsonNode?, JsonNode?> Finder(JsonObject entry)
     {
-        var widget = Arg.Str(entry, "widget");
         string Id(string field) => Arg.Str(Arg.Node(entry, field), "id");
-        switch (Arg.Str(entry, "op"))
+        var op = Arg.Str(entry, "op");
+        if (op == "discordFavorite")
+        {
+            // A setting, no card: kept, or gone, in the favourites of a saved profile.
+            var (channel, on) = (Id("channel"), Arg.Bool(entry, "on"));
+            return profile => (profile as JsonObject)?["settings"] is JsonObject settings
+                && Named(settings["discordFavorites"], channel) != null == on ? JsonValue.Create(true) : null;
+        }
+        var widget = Arg.Str(entry, "widget");
+        switch (op)
         {
             case "task":
                 var task = Id("item");

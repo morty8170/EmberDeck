@@ -746,7 +746,7 @@ public sealed class RemoteCommandsLaunchTests
         // Fail-closed: a table without RemoteHostHooks.DiscordAction never switches Discord (it would leave no trail).
         var host = new Host { WithDiscordHook = false };
         var table = host.Table();
-        foreach (var action in new[] { "mute", "deafen", "leave" })
+        foreach (var action in new[] { "mute", "deafen", "leave", "servers" })
             Assert.Equal(PcOnly, (await Refused(table, Discord, "discord.action", $$"""{"action":"{{action}}"}""")).Message);
         Assert.Equal(PcOnly, (await Refused(table, new Caller(RemoteTier.Launch, discordControl: true), "custom.run", Block("w-custom2", "b-dmute"))).Message);
         Assert.Empty(host.Calls);
@@ -756,29 +756,32 @@ public sealed class RemoteCommandsLaunchTests
     public void The_hosts_discord_command_is_reached_only_after_the_right_and_the_report()
     {
         // One place in the core and all parts (RemoteCommands*.cs) calls the host's "discord.action", and only after the
-        // device's right, the data area, the report hook and the session lock are checked, and after the action was reported.
+        // device's right, the data area, the report hook and the session lock are checked. Everything is reported before it
+        // runs but the two reads (the lists of servers and channels), which change nothing on the PC: nothing else is silent.
         var files = Directory.GetFiles(Path.Combine(Repository.Root, "src", "EmberDeck", "Services", "Remote"), "RemoteCommands*.cs");
         Assert.True(files.Length >= 4, "core and parts not found");
         var calls = files.SelectMany(file => Regex.Matches(File.ReadAllText(file), @"Host\(\s*""discord\.action""").Select(_ => Path.GetFileName(file))).ToList();
         Assert.Equal(["RemoteCommands.Launch.cs"], calls);
         var part = Repository.Read("src/EmberDeck/Services/Remote/RemoteCommands.Launch.cs");
-        var body = part[part.IndexOf("private async Task<JsonNode?> RunDiscord(Call c, string action, string? id, bool? mute = null)", StringComparison.Ordinal)..];
+        var body = part[part.IndexOf("private async Task<JsonNode?> AskDiscord(Call c, JsonObject args, string? reported = null)", StringComparison.Ordinal)..];
         body = body[..body.IndexOf("\n    }", StringComparison.Ordinal)];
         var call = body.IndexOf("Host(\"discord.action\"", StringComparison.Ordinal);
         foreach (var check in new[] { "!c.Caller.Device.DiscordControl) throw RemoteRefused.NotGranted();", "Needs(c, RemoteScopes.DiscordVoice);",
-                     "if (_hooks.DiscordAction is not { } report) throw RemoteRefused.PcOnly();", "if (_hooks.SessionLocked()) throw RemoteRefused.Locked();", "report(c.Caller, action);" })
+                     "if (_hooks.DiscordAction is not { } report) throw RemoteRefused.PcOnly();", "if (_hooks.SessionLocked()) throw RemoteRefused.Locked();",
+                     "if (!DiscordReads.Contains(action)) report(c.Caller, reported ?? action);" })
             Assert.InRange(body.IndexOf(check, StringComparison.Ordinal), 0, call);
+        Assert.Contains("""DiscordReads = new[] { "servers", "channels" }.ToFrozenSet(""", part);
     }
 
     [Fact]
     public async Task DiscordActionListIsFixed()
     {
-        // Only mute, sound, leaving, joining a saved favourite (and reading the favourites for that) and a person's local
-        // mute ("userMute", lane L9d): servers, channels, messages, volumes and anything else of the host's
-        // "discord.action" stay on the PC.
+        // Only mute, sound, leaving, looking through servers and voice channels, joining, the favourites and a person's local
+        // mute ("userMute", lane L9d): text channels, messages, volumes and anything else of the host's "discord.action"
+        // stay on the PC.
         var host = new Host();
         var table = host.Table();
-        foreach (var action in new[] { "servers", "channels", "textChannels", "messages", "watch", "inputVolume", "outputVolume", "userVolume", "usermute", "MUTE", "join " })
+        foreach (var action in new[] { "textChannels", "messages", "watch", "inputVolume", "outputVolume", "userVolume", "usermute", "MUTE", "join ", "Servers", "guilds" })
             Assert.Equal(PcOnly, (await Refused(table, Discord, "discord.action", $$"""{"action":"{{action}}","id":"111","value":1}""")).Message);
         await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(Discord, "discord.action", A("{}")));
         Assert.Empty(host.Calls);

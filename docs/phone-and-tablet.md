@@ -474,7 +474,7 @@ What each widget does with direct controls:
 
 | Widget | Direct controls |
 | --- | --- |
-| **Discord** (optional, right **Control Discord**) | The channel, the people in the call and three buttons that never move: the PC's microphone, its sound and **Leave** (**Verlassen**). Tap yourself: the PC's microphone off or on. Tap another person: mute them for you on the PC (Discord's local mute, the others still hear them; tap again to hear them). **+N** opens everyone, with the same taps. The notice after leaving offers **Rejoin** (**Wieder beitreten**), and for about a minute the call you left comes first among the favourites. Outside a call: the voice channels saved as favourites on the PC as tiles to join; the third button, **Join** (**Beitreten**), opens all of them. Without favourites the card says **Save favourites on the PC.** (**Favoriten merkst du am PC.**); **Favourites not loaded** (**Favoriten nicht geladen**) means the PC did not answer, a tap tries again. Without the right, the people stay visible without the buttons, and a tap on one says where to allow it. |
+| **Discord** (optional, right **Control Discord**) | The channel, the people in the call and three buttons that never move: the PC's microphone, its sound and **Leave** (**Verlassen**). Tap yourself: the PC's microphone off or on. Tap another person: mute them for you on the PC (Discord's local mute, the others still hear them; tap again to hear them). **+N** opens everyone, with the same taps. The notice after leaving offers **Rejoin** (**Wieder beitreten**), and for about a minute the call you left comes first among the favourites. Outside a call: the voice channels saved as favourites on the PC as tiles to join; the third button, **Join** (**Beitreten**), opens all of them. The card also opens the list of your servers with their voice channels, to join any of them or to save it as a favourite. Without favourites the card says **Save favourites on the PC.** (**Favoriten merkst du am PC.**); **Favourites not loaded** (**Favoriten nicht geladen**) means the PC did not answer, a tap tries again. Without the right, the people stay visible without the buttons, and a tap on one says where to allow it. |
 | **Media** (right **Control**) | Tap the cover: play or pause. Swipe across the card: next or previous track. Tap the title or the **⋯** button (**Mehr**, "More"): a sheet with album and app, the timeline, shuffle and repeat where the player offers them and, with the optional Spotify connection, the heart, **Up next** (**Als Nächstes**) and the **Spotify library** (**Spotify-Bibliothek**). Volume and the Windows output device stay with the **Volume**, **Audio mixer** and **Audio device** widgets. |
 | **Volume** (right **Control**) | The whole card is the slider: drag on it for the volume (up and down, on a wide card sideways), tap it to mute, hold it for the mixer. Where there is room, the mixer has a button of its own. With **Buttons** (**Knöpfe**) the card has −, mute, + and the mixer as buttons instead of the tap. |
 | **Audio mixer** (right **Control**) | Every channel is a slider: drag on it for the volume, tap it to mute, hold it for all channels in a sheet. The output comes first, the microphone last; as many as fit stand there whole, **+N** opens them all. With **Buttons** (**Knöpfe**) every channel has a mute button of its own. Windows gives no app icons, so a channel shows its app's first letter. |
@@ -526,7 +526,7 @@ These are the rights, in the order in which every list of them shows them:
 | **Start programs and shortcuts** (**Programme und Shortcuts starten**) | Every kind of saved shortcut tile, the blocks of built widgets, games, starting or resuming a music app, Steam's window and a Steam friend's chat or profile, see [Starting programs from the phone](#starting-programs-from-the-phone). |
 | **PC actions** (**PC-Aktionen**) | Lock, displays off, sleep, hibernate, sign out, restart and shut down, see below. |
 | **PC controls** (**PC-Steuerung**) | The brightness of the PC's monitors, **Do not disturb**, the power plan, OLED protection, the kitchen timer and bringing PC windows to the front. |
-| **Control Discord** (**Discord bedienen**) | The PC's microphone and sound in Discord, muting a person in the call for the PC only, leaving the call (and rejoining it within 60 seconds) and joining a favourite voice channel. |
+| **Control Discord** (**Discord bedienen**) | The PC's microphone and sound in Discord, muting a person in the call for the PC only, looking through your servers and their voice channels, joining one of them or a favourite, leaving the call (and rejoining it within 60 seconds) and saving or removing favourites. |
 | **AI approvals** (**KI-Freigaben**) | Allowing or declining requests of Claude Code and Codex. |
 
 Every right but **Control** needs **Control**: switching one on switches **Control** on, and switching **Control** off
@@ -566,14 +566,18 @@ rights, so there you untick what a device should not do. The update to this vers
   EmberDeck itself: the panel and every device show the same timer, it rings on the PC, and a device showing it shows
   the alarm too (a tone only where the browser allows it, for example after touching the timer on an iPhone).
 - **Control Discord** (**Discord bedienen**, optional Discord integration): the Discord card on the device switches the
-  PC's microphone and sound, leaves the call and joins a voice channel you saved as a favourite on the PC (press and
-  hold a voice channel in the PC's Discord widget); other channels cannot be joined from a device, except the call the
-  device just left, once and within 60 seconds (**Rejoin**, **Wieder beitreten**; not while the PC is in another call
-  by then: **The PC is already in a call.**, **Der PC ist schon in einem Gespräch.**). It can also mute a person in the
-  PC's call for the PC only: Discord's local mute, which changes nothing for the others. This can switch the PC's
-  microphone on. Outside a call the card shows who is signed in on the PC, whether the microphone and the sound are
-  on, and that the people in a call appear once you join a voice channel. How the card is operated on a phone:
-  [Direct controls](#direct-controls).
+  PC's microphone and sound, leaves the call and joins a voice channel: one of your favourites, or any voice channel of
+  your servers you look up on the device. While you look, the PC sends the device the names and pictures of your servers
+  and the names of the voice channels and stages of the server you open; text channels, their topics and messages never
+  leave the PC. Joining one of these channels also takes the PC out of another call. A channel you looked up can be
+  saved as a favourite or removed again: it is the same list as on the PC, with at most 12 channels (on the PC: press
+  and hold a voice channel in the Discord widget). The device can also join the call it just left again, once and
+  within 60 seconds (**Rejoin**, **Wieder beitreten**); if that channel is neither a favourite nor one you looked up,
+  not while the PC is in another call by then (**The PC is already in a call.**, **Der PC ist schon in einem
+  Gespräch.**). It can also mute a person in the PC's call for the PC only: Discord's local mute, which changes nothing
+  for the others. This can switch the PC's microphone on. Outside a call the card shows who is signed in on the PC,
+  whether the microphone and the sound are on, and that the people in a call appear once you join a voice channel. How
+  the card is operated on a phone: [Direct controls](#direct-controls).
 - **AI approvals** (**KI-Freigaben**, optional Codex or Claude Code integration; needs **Control** and the data area
   **AI agents**): the agents card on the device shows the open requests of its agent with the same summary as the PC
   (what, the command, file or address, why, where) and offers **Decline** (**Ablehnen**) and **Allow** (**Zulassen**).
@@ -1157,8 +1161,8 @@ Honest list of what this feature cannot do (also in [BUGS.md](../BUGS.md)):
   question (marked and imported tiles ask on the device). Network folders never start from a device. A built widget's
   labels, values and data sources (never its targets) also reach a device without that right, which shows the widget
   only as a placeholder.
-- Moving windows between monitors, the questions of AI agents, file changes and other tools of AI requests, and "allow
-  for this session" stay on the PC; Discord joins only voice channels saved as favourites on the PC.
+- Moving windows between monitors, the questions of AI agents, file changes and other tools of AI requests, "allow for
+  this session" and Discord's text channels, messages and volumes stay on the PC.
 - **Do not disturb** from a phone needs EmberDeck's interface on the PC to be running, and a kitchen timer started
   from a phone decides **Do not disturb** by the last saved profile. A running kitchen timer survives a restart of
   EmberDeck only once the panel's interface has loaded again; a timer started on a phone keeps running and ringing as

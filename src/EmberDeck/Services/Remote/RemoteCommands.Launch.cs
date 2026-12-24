@@ -30,7 +30,8 @@ public sealed partial class RemoteCommandTable
         // A block of a built widget on the device's dashboard by widget and block id; each action checks its own data
         // area and right like the widget it stands for (RunCustomBlock).
         entries["custom.run"] = Launch(RemoteScopes.None, (t, c) => t.RunCustomBlock(c));
-        // The Discord buttons: microphone, sound, leaving the call and joining a saved favourite, a fixed list (DiscordButton).
+        // The Discord card: microphone, sound, leaving the call, looking through servers and voice channels, joining one and
+        // keeping it as a favourite, a fixed list (DiscordButton).
         entries["discord.action"] = Control(RemoteScopes.DiscordVoice, Grant.DiscordControl, (t, c) => t.DiscordButton(c));
     }
 
@@ -356,11 +357,12 @@ public sealed partial class RemoteCommandTable
 
     /* ---------------- Discord ---------------- */
 
-    /// <summary>The Discord buttons of a device (Grant.DiscordControl is checked before): "mute", "deafen", "leave", "join"
-    /// with the handle of one of the PC's saved favourites (or of the call this session just left, "Wieder beitreten"),
-    /// "favorites" to list them, and "userMute" (lane L9d: a person of the PC's call muted or heard again for the PC only,
-    /// Discord's local mute). Anything else of the host's "discord.action" (servers, channels, text channels, messages,
-    /// volumes) stays on the PC.</summary>
+    /// <summary>The Discord card of a device (Grant.DiscordControl is checked before): "mute", "deafen", "leave"; "servers" and
+    /// "channels" to look through the PC's servers and their voice channels (RemoteCommands.Discord.cs); "join" with the
+    /// handle of a channel this session was shown there, of one of the PC's saved favourites or of the call this session
+    /// just left ("Wieder beitreten"); "favorites" to list the favourites and "favorite" to keep a channel or take one away;
+    /// and "userMute" (lane L9d: a person of the PC's call muted or heard again for the PC only, Discord's local mute).
+    /// Anything else of the host's "discord.action" (text channels, messages, volumes) stays on the PC.</summary>
     private async Task<JsonNode?> DiscordButton(Call c)
     {
         var action = Arg.Str(c.Args, "action");
@@ -373,10 +375,14 @@ public sealed partial class RemoteCommandTable
                 var answer = await RunDiscord(c, action, null);
                 if (left is { Length: > 0 }) RememberLeft(c, left);
                 return answer;
+            case "servers":
+                return await DiscordServers(c);
+            case "channels":
+                return await DiscordChannels(c);
             case "join":
-                var handle = Arg.Str(c.Args, "id");
-                if (!c.Caller.Handles.TryResolve(RemoteHandles.DiscordChannel, handle, out var channel)) throw Arg.Invalid("id");
-                if (DiscordFavorites().Any(f => Text(f["id"]) == channel)) return await RunDiscord(c, "join", channel);
+                var channel = Resolve(c, RemoteHandles.DiscordChannel, "id");
+                // Chosen on the device from what the PC showed it: also out of another call, like a tap on the PC.
+                if (DiscordFavorites().Any(f => Text(f["id"]) == channel) || ShownChannel(c, channel) is not null) return await RunDiscord(c, "join", channel);
                 // The way back ("Wieder beitreten"): only the channel this session just left, never out of another call
                 // the PC's user joined since (the state still naming the call just left is fine: it may not have
                 // caught up yet, and joining the channel Discord is in changes nothing); spent once the join ran (a
@@ -394,11 +400,9 @@ public sealed partial class RemoteCommandTable
                     || !(Field(Field(discord, "voice"), "voice_states") as JsonArray ?? []).Any(m => Text(Field(Field(m, "user"), "id")) == user)) throw Arg.Invalid("id");
                 return await RunDiscord(c, action, user, Arg.Bool(c.Args, "mute"));
             case "favorites":
-                var list = new JsonArray();
-                foreach (var favorite in DiscordFavorites())
-                    if (Text(favorite["id"]) is { Length: > 0 } id)
-                        list.Add(new JsonObject { ["id"] = c.Caller.Handles.Handle(RemoteHandles.DiscordChannel, id), ["name"] = Text(favorite["name"]) ?? "", ["guildName"] = Text(favorite["guildName"]) ?? "" });
-                return new JsonObject { ["channels"] = list };
+                return FavoriteList(c);
+            case "favorite":
+                return await KeepDiscordFavorite(c);
             default:
                 throw RemoteRefused.PcOnly();
         }
@@ -441,25 +445,37 @@ public sealed partial class RemoteCommandTable
 
     /// <summary>The voice channels saved as favourites on the PC (Discord widget, settings.discordFavorites).</summary>
     private IEnumerable<JsonObject> DiscordFavorites() =>
-        (Field(Field(_savedProfile(), "settings"), "discordFavorites") as JsonArray ?? []).OfType<JsonObject>().Take(12);
+        (Field(Field(_savedProfile(), "settings"), "discordFavorites") as JsonArray ?? []).OfType<JsonObject>().Take(MaxDiscordFavorites);
 
-    /// <summary>"Discord bedienen" (Grant.DiscordControl, at least "Bedienen"): the host's Discord switches over, so this
-    /// may turn the PC's microphone on (the user's decision for this right). With the data area of the voice channel,
-    /// never while Windows is locked, never without the host hook (a table without
-    /// <see cref="RemoteHostHooks.DiscordAction"/> keeps Discord on the PC), the action is reported first; the device gets
-    /// "true", never Discord's answer. The only place in RemoteCommands*.cs that calls the host's "discord.action"
-    /// (RemoteCommandsLaunchTests.The_hosts_discord_command_is_reached_only_after_the_right_and_the_report).</summary>
+    /// <summary>An action of the host's Discord: the device gets "true", never Discord's answer. The host's Discord switches
+    /// over, so this may turn the PC's microphone on (the user's decision for this right).</summary>
     private async Task<JsonNode?> RunDiscord(Call c, string action, string? id, bool? mute = null)
+    {
+        var args = new JsonObject { ["action"] = action };
+        if (id != null) args["id"] = id;
+        if (mute is { } muted) args["mute"] = muted;
+        await AskDiscord(c, args);
+        return true;
+    }
+
+    /// <summary>The actions that only read (RemoteCommands.Discord.cs reduces their answers): they change nothing, so they
+    /// are the only ones that are not reported.</summary>
+    private static readonly FrozenSet<string> DiscordReads = new[] { "servers", "channels" }.ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>The gate to the host's Discord: "Discord bedienen" (Grant.DiscordControl, at least "Bedienen") with the data
+    /// area of the voice channel, never while Windows is locked, never without the host hook (a table without
+    /// <see cref="RemoteHostHooks.DiscordAction"/> keeps Discord on the PC), and what changes something is reported first
+    /// (<paramref name="reported"/>, where the action's own word says too little). Gives Discord's answer as it is: the
+    /// caller builds the device's. The only place in RemoteCommands*.cs that calls the host's "discord.action"
+    /// (RemoteCommandsLaunchTests.The_hosts_discord_command_is_reached_only_after_the_right_and_the_report).</summary>
+    private async Task<JsonNode?> AskDiscord(Call c, JsonObject args, string? reported = null)
     {
         if (c.Caller.Tier < RemoteTier.Control || !c.Caller.Device.DiscordControl) throw RemoteRefused.NotGranted();
         Needs(c, RemoteScopes.DiscordVoice);
         if (_hooks.DiscordAction is not { } report) throw RemoteRefused.PcOnly();
         if (_hooks.SessionLocked()) throw RemoteRefused.Locked();
-        report(c.Caller, action);
-        var args = new JsonObject { ["action"] = action };
-        if (id != null) args["id"] = id;
-        if (mute is { } muted) args["mute"] = muted;
-        await Host("discord.action", args);
-        return true;
+        var action = Arg.Str(args, "action");
+        if (!DiscordReads.Contains(action)) report(c.Caller, reported ?? action);
+        return await Host("discord.action", args);
     }
 }

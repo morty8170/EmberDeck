@@ -159,6 +159,8 @@ public sealed class RemoteTrailTests : IDisposable
             yield return ("discord.action", $$"""{"action":"{{action}}"}""", "remote-discord", action);
         yield return ("discord.action", $$"""{"action":"join","id":"{{Id(RemoteHandles.DiscordChannel, "777")}}"}""", "remote-discord", "join");
         yield return ("discord.action", $$"""{"action":"userMute","id":"{{Id(RemoteHandles.DiscordUser, "4711")}}","mute":true}""", "remote-discord", "userMute");
+        yield return ("discord.action", $$"""{"action":"favorite","id":"{{Id(RemoteHandles.DiscordChannel, "777")}}","on":true}""", "remote-discord", "favorite on");
+        yield return ("discord.action", $$"""{"action":"favorite","id":"{{Id(RemoteHandles.DiscordChannel, "777")}}","on":false}""", "remote-discord", "favorite off");
         yield return ("lists.add", """{"widget":"w-list","text":"Geheimtitel"}""", "remote-entry", "task added");
         yield return ("lists.tick", """{"widget":"w-list","list":"l1","item":"i1","done":true}""", "remote-entry", "task ticked");
         yield return ("lists.tick", """{"widget":"w-list","list":"l1","item":"i1","done":false}""", "remote-entry", "task unticked");
@@ -197,6 +199,8 @@ public sealed class RemoteTrailTests : IDisposable
         await table.RunAsync(_phone, "display.brightness", A($$"""{"widget":"w-controls","id":"{{_phone.Handles.Handle("monitor", "MON-B")}}"}"""));
         await table.RunAsync(_phone, "timer.read", A("{}"));
         await table.RunAsync(_phone, "discord.action", A("""{"action":"favorites"}"""));
+        await table.RunAsync(_phone, "discord.action", A("""{"action":"servers"}"""));
+        await table.RunAsync(_phone, "discord.action", A($$"""{"action":"channels","id":"{{_phone.Handles.Handle(RemoteHandles.DiscordGuild, "900")}}"}"""));
         await table.RunAsync(_phone, "media.control", A("""{"action":"toggle"}"""));
         Assert.Empty(_lines);
     }

@@ -166,18 +166,21 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   Steam-Freunde, Fenster). Einstellungen, Zugangsdaten, Tokens, Dateipfade und das Profil selbst werden nie gesendet.
   KI-Agenten erscheinen mit ihrem Zustand, der Zahl ihrer Sitzungen und ihrem 5-Stunden- und Wochenlimit (nie Tarif,
   Guthaben oder Konto); die offenen Anfragen eines Agenten (Befehl, Datei oder Adresse, Grund, Projektordner) gehen nur
-  an ein Gerät mit dem Recht **KI-Freigaben**. **Meldungen** sendet Titel, Text und Quelle der Meldungen von EmberDeck
-  nur zusammen mit dem eigenen Datenbereich der Quelle; Meldungen von Windows und von EmberDeck selbst, Texte mit einem
-  Pfad, einer Adresse oder einem Token und alle Bilder bleiben am PC. **Steam-Freunde** sendet, wer online ist und was
-  gespielt wird, mit den Favoriten; **Fenster** sendet die Titel offener Fenster für einen Fensterwechsler auf dem
-  Dashboard des Geräts und, nur zusammen mit **System** und solange eine Hardware-Detail-Ansicht offen ist, die Namen
-  der Programme mit der meisten Prozessor-, Speicher- und Grafiklast (Programmnamen verraten wie Fenstertitel, was
-  jemand tut). Monitore, Fenster und Anfragen werden nur über Platzhalter benannt, die nur diese Sitzung nutzen kann.
-  Bilder wie Album-Cover und Spielgrafiken kommen über Adressen, die nur diese Sitzung nutzen kann. **Standardmäßig
-  bekommt ein neues Gerät jeden Datenbereich** (in Installer und Kopplungsdialog lässt sich **Alle Datenbereiche**
-  ausschalten; dann bekommt es System, Medien, Wetter, Spiele, Smart Home und KI-Agenten oder die Bereiche, die du als
-  Standard gewählt hast; in Einrichtung und Einstellungen hat jeder Bereich seinen eigenen Schalter). Videos und
-  Web-Wallpaper werden nicht gesendet.
+  an ein Gerät mit dem Recht **KI-Freigaben**. Deine Discord-Server (Name und Bild) und die Sprachkanäle und Bühnen
+  eines Servers, den du öffnest (Name), gehen nur an ein Gerät mit dem Recht **Discord bedienen** und dem Datenbereich
+  **Discord-Sprachkanal**, und zwar dann, wenn du dort einen Kanal suchst; Discords eigene Kennungen, Textkanäle, Themen
+  und Nachrichten nie. **Meldungen** sendet Titel, Text und Quelle der Meldungen von EmberDeck nur zusammen mit dem
+  eigenen Datenbereich der Quelle; Meldungen von Windows und von EmberDeck selbst, Texte mit einem Pfad, einer Adresse
+  oder einem Token und alle Bilder bleiben am PC. **Steam-Freunde** sendet, wer online ist und was gespielt wird, mit
+  den Favoriten; **Fenster** sendet die Titel offener Fenster für einen Fensterwechsler auf dem Dashboard des Geräts
+  und, nur zusammen mit **System** und solange eine Hardware-Detail-Ansicht offen ist, die Namen der Programme mit der
+  meisten Prozessor-, Speicher- und Grafiklast (Programmnamen verraten wie Fenstertitel, was jemand tut). Monitore,
+  Fenster, Anfragen und Discords Server und Kanäle werden nur über Platzhalter benannt, die nur diese Sitzung nutzen
+  kann. Bilder wie Album-Cover und Spielgrafiken kommen über Adressen, die nur diese Sitzung nutzen kann.
+  **Standardmäßig bekommt ein neues Gerät jeden Datenbereich** (in Installer und Kopplungsdialog lässt sich **Alle
+  Datenbereiche** ausschalten; dann bekommt es System, Medien, Wetter, Spiele, Smart Home und KI-Agenten oder die
+  Bereiche, die du als Standard gewählt hast; in Einrichtung und Einstellungen hat jeder Bereich seinen eigenen
+  Schalter). Videos und Web-Wallpaper werden nicht gesendet.
 - **Datenbereich System:** Gesendet werden Modellnamen von Prozessor, Grafikkarte, Arbeitsspeicher und Laufwerken, der
   belegte Arbeitsspeicher, Laufwerksbuchstaben und die Art der Netzwerkverbindung (WLAN oder Kabel). Sensor-Kennungen
   behalten ihren Aufbau aus festen Wörtern und kleinen Zahlen (zum Beispiel `/gpu-nvidia/0/load/0`), damit die
@@ -197,19 +200,20 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   eigene Widgets, Spiele, Musik-Apps, Steam), **PC-Aktionen** (Sperren, Bildschirme aus, Energiesparen, Ruhezustand,
   Abmelden, Neu starten, Herunterfahren), **PC-Steuerung** (Monitorhelligkeit, Nicht stören, Energiesparplan,
   OLED-Schutz, Küchentimer, Fenster nach vorne holen), **Discord bedienen** (Mikrofon, Ton, eine Person im Gespräch nur
-  für den PC stummschalten, Kanal verlassen oder einem Lieblingskanal beitreten) und **KI-Freigaben** (Anfragen von
-  Claude Code und Codex annehmen oder ablehnen). Ohne **Bedienen** sieht ein Gerät nur zu (**Nur ansehen**). Der PC
-  zeigt keine Windows-Mitteilung, wenn ein Gerät etwas auslöst, auch nicht beim Einschalten des Mikrofons. Starts,
-  PC-Aktionen, PC-Steuerung (Helligkeitsregler und der Knopf **Eine Minute mehr** des Timers gebündelt innerhalb von 30
-  Sekunden), Discord-Aktionen, Antworten auf KI-Anfragen, neue Aufgaben, Haken und Notizen, das Einschalten eines
-  Mikrofons sowie Bausteine eigener Widgets, die ein Audioprofil, das Mikrofon, den Sleep-Timer oder Smart Home
-  schalten, hinterlassen stattdessen eine Zeile im lokalen `emberdeck.log`, mit gekürzter zufälliger Gerätekennung und
-  nie mit einem Namen oder einem Text; Musik, Lautstärke, Stummschalten, Audiogerät sowie Sleep-Timer und Smart Home aus
-  ihren eigenen Widgets hinterlassen keine. Soll ein Gerät etwas nicht dürfen, nimm ihm am PC das Recht oder entferne
-  es. Über WLAN gehen diese Befehle wie alles dort unverschlüsselt. Der erste Start der Version, die diese Rechte
-  brachte, hat jedem gekoppelten Gerät einmalig alle gegeben und das gesagt. Nie vom Gerät: Einstellungen, alles andere
-  im Profil, Zugangsdaten, Updates, Dateien, Kopplung und Rechte; keine Thermostate, Schlösser, Alarmanlagen oder
-  Kameras.
+  für den PC stummschalten, deine Server und ihre Sprachkanäle ansehen, einem Kanal beitreten oder ihn verlassen,
+  Lieblings-Sprachkanäle merken und entfernen) und **KI-Freigaben** (Anfragen von Claude Code und Codex annehmen oder
+  ablehnen). Ohne **Bedienen** sieht ein Gerät nur zu (**Nur ansehen**). Der PC zeigt keine Windows-Mitteilung, wenn
+  ein Gerät etwas auslöst, auch nicht beim Einschalten des Mikrofons. Starts, PC-Aktionen, PC-Steuerung
+  (Helligkeitsregler und der Knopf **Eine Minute mehr** des Timers gebündelt innerhalb von 30 Sekunden),
+  Discord-Aktionen, Antworten auf KI-Anfragen, neue Aufgaben, Haken und Notizen, das Einschalten eines Mikrofons sowie
+  Bausteine eigener Widgets, die ein Audioprofil, das Mikrofon, den Sleep-Timer oder Smart Home schalten, hinterlassen
+  stattdessen eine Zeile im lokalen `emberdeck.log`, mit gekürzter zufälliger Gerätekennung und nie mit einem Namen oder
+  einem Text; Musik, Lautstärke, Stummschalten, Audiogerät, das Ansehen von Discord-Servern und ihren Kanälen sowie
+  Sleep-Timer und Smart Home aus ihren eigenen Widgets hinterlassen keine. Soll ein Gerät etwas nicht dürfen, nimm ihm
+  am PC das Recht oder entferne es. Über WLAN gehen diese Befehle wie alles dort unverschlüsselt. Der erste Start der
+  Version, die diese Rechte brachte, hat jedem gekoppelten Gerät einmalig alle gegeben und das gesagt. Nie vom Gerät:
+  Einstellungen, alles andere im Profil, Zugangsdaten, Updates, Dateien, Kopplung und Rechte; keine Thermostate,
+  Schlösser, Alarmanlagen oder Kameras.
 - **Die eigenen Rechte des Geräts:** Beim Verbinden erfährt ein Gerät seinen am PC gespeicherten Namen und was es darf
   (seine Rechte und Datenbereiche), damit es sie im Geräte-Blatt zeigen und sagen kann, wo am PC etwas Abgelehntes
   freigegeben wird. Nichts über andere Geräte. Im WLAN ist der Name wie alles dort

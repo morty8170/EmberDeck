@@ -156,17 +156,20 @@ for connections from your own home network. It is described in [Phone and tablet
   home, AI agents, calendar, notes, photos, notifications, Discord voice channel, Steam friends, windows). Settings,
   credentials, tokens, file paths and the profile itself are never sent. AI agents appear as their state, the number of
   their sessions and their 5-hour and weekly limits (never plan, credits or account); the open requests of an agent
-  (command, file or address, reason, project folder) only go to a device with the right **AI approvals**.
-  **Notifications** sends title, text and source of EmberDeck's notifications only together with the source's own data
-  area; notices from Windows and EmberDeck itself, texts with a path, an address or a token, and every picture stay on
-  the PC. **Steam friends** sends who is online and what they play, with the favourites; **Windows** sends the titles of
-  open windows for a window switcher on the device's dashboard and, only together with **System** and while a hardware
-  detail view is open, the names of the programs with the most processor, memory and graphics load (program names tell
-  what someone does, like window titles). Monitors, windows and requests are named only by stand-ins that only that
-  session can use. Pictures such as album covers and game art are served through addresses that only that session can
-  use. **By default a new device gets every data area** (you can turn off **All data areas** in the installer and the
-  pairing dialog; then it gets system, media, weather, games, smart home and AI agents, or the areas you set as the
-  default; in the setup and the settings each area has its own switch). Videos and web wallpapers are not sent.
+  (command, file or address, reason, project folder) only go to a device with the right **AI approvals**. Your Discord
+  servers (name and picture) and the voice channels and stages of a server you open (name) only go to a device with the
+  right **Control Discord** and the data area **Discord voice channel**, when you look for a channel there; Discord's
+  own ids, text channels, topics and messages never do. **Notifications** sends title, text and source of EmberDeck's
+  notifications only together with the source's own data area; notices from Windows and EmberDeck itself, texts with a
+  path, an address or a token, and every picture stay on the PC. **Steam friends** sends who is online and what they
+  play, with the favourites; **Windows** sends the titles of open windows for a window switcher on the device's
+  dashboard and, only together with **System** and while a hardware detail view is open, the names of the programs with
+  the most processor, memory and graphics load (program names tell what someone does, like window titles). Monitors,
+  windows, requests and Discord's servers and channels are named only by stand-ins that only that session can use.
+  Pictures such as album covers and game art are served through addresses that only that session can use. **By default a
+  new device gets every data area** (you can turn off **All data areas** in the installer and the pairing dialog; then
+  it gets system, media, weather, games, smart home and AI agents, or the areas you set as the default; in the setup and
+  the settings each area has its own switch). Videos and web wallpapers are not sent.
 - **System data area:** model names of processor, graphics card, memory and drives, the RAM in use, drive letters and
   the kind of network connection (Wi-Fi or cable) are sent. Sensor ids keep their structure of fixed words and small
   numbers (for example `/gpu-nvidia/0/load/0`), so the hardware card can tell processor, graphics card and memory
@@ -184,18 +187,20 @@ for connections from your own home network. It is described in [Phone and tablet
   and shortcuts** (every kind of saved shortcut tile, built widgets, games, music apps, Steam), **PC actions** (lock,
   displays off, sleep, hibernate, sign out, restart, shut down), **PC controls**
   (monitor brightness, do not disturb, power plan, OLED protection, kitchen timer, bringing windows to the front),
-  **Control Discord** (microphone, sound, muting a person in the call for the PC only, leaving or joining a favourite
-  voice channel) and **AI approvals** (allowing or declining requests of Claude Code and Codex). Without **Control** a
-  device only looks (**View only**, **Nur ansehen**). The PC shows no Windows notification for what a device does, not
-  even when it switches the microphone on. Starts, PC actions, PC controls (the brightness slider and the timer's **One
-  more minute** button bundled within 30 seconds), Discord actions, answers to AI requests, new tasks, ticks and notes,
-  switching a microphone on, and built-widget blocks that switch an audio profile, the microphone, the sleep timer or
-  smart home leave a line in the local `emberdeck.log` instead, with a shortened random device id and never a name or a
-  text; music, volume, muting, the audio device, and the sleep timer and smart home from their own widgets leave none.
-  If a device should not do something, take that right away from it or remove it on the PC. Over Wi-Fi these commands
-  travel unencrypted like everything else there. The first start of the version that brought these rights gave every
-  paired device all of them once and said so. Never from a device: settings, anything else in the profile, credentials,
-  updates, files, pairing and rights; no thermostats, locks, alarms or cameras.
+  **Control Discord** (microphone, sound, muting a person in the call for the PC only, looking through your servers and
+  their voice channels, joining or leaving one, saving and removing favourite voice channels) and **AI approvals**
+  (allowing or declining requests of Claude Code and Codex). Without **Control** a device only looks (**View only**,
+  **Nur ansehen**). The PC shows no Windows notification for what a device does, not even when it switches the
+  microphone on. Starts, PC actions, PC controls (the brightness slider and the timer's **One more minute** button
+  bundled within 30 seconds), Discord actions, answers to AI requests, new tasks, ticks and notes, switching a
+  microphone on, and built-widget blocks that switch an audio profile, the microphone, the sleep timer or smart home
+  leave a line in the local `emberdeck.log` instead, with a shortened random device id and never a name or a text;
+  music, volume, muting, the audio device, looking through Discord's servers and channels, and the sleep timer and smart
+  home from their own widgets leave none. If a device should not do something, take that right away from it or remove it
+  on the PC. Over Wi-Fi these commands travel unencrypted like everything else there. The first start of the version
+  that brought these rights gave every paired device all of them once and said so. Never from a device: settings,
+  anything else in the profile, credentials, updates, files, pairing and rights; no thermostats, locks, alarms or
+  cameras.
 - **The device's own rights:** when it connects, a device is told its own name as stored on the PC and what it may
   do (its rights and data areas), so it can show them in its sheet and say where on the PC something refused is
   allowed. Nothing about other devices. Over Wi-Fi the name can be read like everything

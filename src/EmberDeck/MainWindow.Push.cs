@@ -48,6 +48,8 @@ public partial class MainWindow
     }
     private async Task<object?> DiscordActionAsync(JsonNode args)
     {
+        // A favourite kept on a phone or tablet belongs to the profile, not to Discord (MainWindow.DeviceEntries.cs).
+        if (Arg.OptStr(args, "action") == "favorite") return await WriteDeviceEntryAsync(Arg.Node(args, "entry"));
         var result = await _discordConnection.ActionAsync(args);
         if (Arg.OptStr(args, "action") is "mute" or "deafen" or "join" or "leave") await PushDiscordAsync();
         return result;

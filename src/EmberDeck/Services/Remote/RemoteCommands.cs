@@ -72,7 +72,8 @@ public sealed class RemoteHostHooks
     /// saved profile, without the PC's question: the device asked where the entry is marked (Android app plan, lane L8b;
     /// RemoteCommands.Launch.cs, LauncherService.RunFromDeviceAsync). Null: such entries stay on the PC.</summary>
     public Func<JsonObject, Task>? RunSaved { get; init; }
-    /// <summary>Called before a Discord action runs, with the action ("mute", "join" …). Null: Discord stays on the PC.</summary>
+    /// <summary>Called before a Discord action runs, with the action ("mute", "join", "favorite on" …); looking through servers
+    /// and channels is none. Null: Discord stays on the PC.</summary>
     public Action<IRemoteCaller, string>? DiscordAction { get; init; }
     /// <summary>Called before a task, a tick or a note of a device goes to the interface, with what ("task added", "task
     /// ticked" …), never with its text (RemoteCommands.Entries.cs).</summary>

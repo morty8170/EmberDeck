@@ -85,6 +85,33 @@ public sealed class DeviceEntriesTests
         Assert.Equal("""{"id":"n9"}""", (await answer).ToJsonString());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_discord_favourite_is_answered_once_the_saved_settings_hold_it_or_no_longer_do(bool on)
+    {
+        static JsonNode Favorites(string list) => JsonNode.Parse($$"""{ "settings": { "discordFavorites": [{{list}}] } }""")!;
+        const string other = """{"id":"111","name":"Spiele","guildId":"900","guildName":"Demo-Server"}""", mine = """{"id":"301","name":"Lounge","guildId":"901","guildName":"Zweiter Server"}""";
+        var entry = $$"""{"op":"discordFavorite","on":{{(on ? "true" : "false")}},"channel":{{(on ? mine : """{"id":"301"}""")}}}""";
+        JsonNode wanted = Favorites(on ? other + "," + mine : other), before = Favorites(on ? other : other + "," + mine);
+        var answer = _entries.WriteAsync(A(entry));
+        Assert.Equal(entry, Assert.Single(_asked).ToJsonString());
+        // A save from before it; a profile nobody could read or without settings says nothing about favourites.
+        _entries.Saved(before);
+        _entries.Saved(null);
+        _entries.Saved(JsonNode.Parse("{}"));
+        Assert.False(answer.IsCompleted);
+        _entries.Saved(wanted);
+        Assert.Equal("true", (await answer).ToJsonString());
+        // Saved that way already (two devices at once): answered at once.
+        _saved = wanted;
+        Assert.True(_entries.WriteAsync(A(entry)).IsCompletedSuccessfully);
+        // The last favourite taken away: the interface leaves out an empty list.
+        if (on) return;
+        _saved = JsonNode.Parse("""{ "settings": {} }""");
+        Assert.True(_entries.WriteAsync(A(entry)).IsCompletedSuccessfully);
+    }
+
     [Fact]
     public async Task Never_saved_the_device_hears_it_without_the_text()
     {
@@ -101,7 +128,8 @@ public sealed class DeviceEntriesTests
     public async Task An_entry_the_command_table_did_not_build_is_no_request()
     {
         // The panel's own page writes its cards itself; if it sent the command, nothing would be asked.
-        foreach (var args in new[] { """{"widget":"w1","text":"Brot"}""", """{"op":"config","widget":"w1"}""", """{"op":"task","widget":"w1"}""" })
+        foreach (var args in new[] { """{"widget":"w1","text":"Brot"}""", """{"op":"config","widget":"w1"}""", """{"op":"task","widget":"w1"}""", """{"op":"task","list":"l1","item":{"id":"i9","text":"Brot"}}""",
+                     """{"op":"discordFavorite","on":true}""", """{"op":"discordFavorite","channel":{"id":"301"}}""" })
             await Assert.ThrowsAsync<InvalidDataException>(() => _entries.WriteAsync(A(args)));
         Assert.Empty(_asked);
     }

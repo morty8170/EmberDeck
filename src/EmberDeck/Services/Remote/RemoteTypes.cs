@@ -116,8 +116,9 @@ public sealed record RemoteDevice(
     /// plan, OLED protection, kitchen timer and window switcher. Off for a stored device without the field.</summary>
     public bool PcControl { get; init; }
 
-    /// <summary>"Discord bedienen" (E10): with at least <see cref="RemoteTier.Control"/>, microphone, sound and joining or
-    /// leaving a voice channel. Off for a stored device without the field.</summary>
+    /// <summary>"Discord bedienen" (E10): with at least <see cref="RemoteTier.Control"/>, microphone, sound, looking through
+    /// servers and voice channels, joining, leaving and keeping one as a favourite. Off for a stored device without the
+    /// field.</summary>
     public bool DiscordControl { get; init; }
 
     /// <summary>"KI-Freigaben" (E10): with at least <see cref="RemoteTier.Control"/>, allow or deny the requests of Claude

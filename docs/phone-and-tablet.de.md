@@ -459,7 +459,7 @@ Was jedes Widget direkt bedient:
 
 | Widget | Direkte Bedienung |
 | --- | --- |
-| **Discord** (freiwillig, Recht **Discord bedienen**) | Der Kanal, die Personen im Gespräch und drei Knöpfe, die nie wandern: das Mikrofon des PCs, sein Ton und **Verlassen**. Auf dich tippen: Mikrofon des PCs aus oder an. Auf eine andere Person tippen: für dich am PC stummschalten (Discords lokale Stummschaltung, die anderen hören sie weiter; noch einmal tippen, um sie zu hören). **+N** öffnet alle, mit denselben Tipps. Die Meldung nach dem Verlassen bietet **Wieder beitreten**, und etwa eine Minute lang steht das verlassene Gespräch als Erstes bei den Favoriten. Ohne Gespräch: die am PC gemerkten Lieblings-Sprachkanäle als Kacheln zum Beitreten; der dritte Knopf, **Beitreten**, öffnet alle. Ohne Favoriten steht dort **Favoriten merkst du am PC.**; **Favoriten nicht geladen** heißt: Der PC hat nicht geantwortet, ein Tipp versucht es noch einmal. Ohne das Recht bleiben die Personen sichtbar, ohne die Knöpfe, und ein Tipp auf eine sagt, wo es sich freigeben lässt. |
+| **Discord** (freiwillig, Recht **Discord bedienen**) | Der Kanal, die Personen im Gespräch und drei Knöpfe, die nie wandern: das Mikrofon des PCs, sein Ton und **Verlassen**. Auf dich tippen: Mikrofon des PCs aus oder an. Auf eine andere Person tippen: für dich am PC stummschalten (Discords lokale Stummschaltung, die anderen hören sie weiter; noch einmal tippen, um sie zu hören). **+N** öffnet alle, mit denselben Tipps. Die Meldung nach dem Verlassen bietet **Wieder beitreten**, und etwa eine Minute lang steht das verlassene Gespräch als Erstes bei den Favoriten. Ohne Gespräch: die am PC gemerkten Lieblings-Sprachkanäle als Kacheln zum Beitreten; der dritte Knopf, **Beitreten**, öffnet alle. Die Karte öffnet auch die Liste deiner Server mit ihren Sprachkanälen, um einem davon beizutreten oder ihn als Favorit zu merken. Ohne Favoriten steht dort **Favoriten merkst du am PC.**; **Favoriten nicht geladen** heißt: Der PC hat nicht geantwortet, ein Tipp versucht es noch einmal. Ohne das Recht bleiben die Personen sichtbar, ohne die Knöpfe, und ein Tipp auf eine sagt, wo es sich freigeben lässt. |
 | **Medien** (Recht **Bedienen**) | Cover antippen: Wiedergabe oder Pause. Über die Karte wischen: nächster oder vorheriger Titel. Titel oder den Knopf **⋯** (**Mehr**) antippen: ein Blatt mit Album und App, Zeitleiste, Zufall und Wiederholen, wo der Player sie anbietet, und mit der freiwilligen Spotify-Anbindung Herz, **Als Nächstes** und **Spotify-Bibliothek**. Lautstärke und Windows-Ausgabegerät bleiben bei den Widgets **Lautstärke**, **Audiomixer** und **Audiogerät**. |
 | **Lautstärke** (Recht **Bedienen**) | Die ganze Karte ist der Regler: darauf ziehen für die Lautstärke (hoch und runter, auf einer breiten Karte seitwärts), antippen zum Stummschalten, halten für den Mixer. Wo Platz ist, hat der Mixer einen eigenen Knopf. Mit **Knöpfe** hat die Karte statt des Tippens die Knöpfe −, Stumm, + und Mixer. |
 | **Audiomixer** (Recht **Bedienen**) | Jeder Kanal ist ein Regler: darauf ziehen für die Lautstärke, antippen zum Stummschalten, halten für alle Kanäle in einem Blatt. Die Ausgabe steht zuerst, das Mikrofon zuletzt; so viele, wie passen, stehen ganz da, **+N** öffnet alle. Mit **Knöpfe** hat jeder Kanal einen eigenen Stumm-Knopf. Windows liefert keine App-Symbole, daher zeigt ein Kanal den Anfangsbuchstaben seiner App. |
@@ -509,7 +509,7 @@ Das sind die Rechte, in der Reihenfolge, in der sie überall stehen:
 | **Programme und Shortcuts starten** | Jede Art gespeicherter Shortcut-Kachel, die Blöcke eigener Widgets, Spiele, eine Musik-App starten oder fortsetzen, das Steam-Fenster und Chat oder Profil eines Steam-Freunds, siehe [Programme vom Handy starten](#programme-vom-handy-starten). |
 | **PC-Aktionen** | Sperren, Bildschirme aus, Energiesparen, Ruhezustand, Abmelden, Neu starten und Herunterfahren, siehe unten. |
 | **PC-Steuerung** | Helligkeit der Monitore des PCs, **Nicht stören**, Energiesparplan, OLED-Schutz, Küchentimer und Fenster des PCs nach vorne holen. |
-| **Discord bedienen** | Mikrofon und Ton des PCs in Discord, eine Person im Gespräch nur für den PC stummschalten, das Gespräch verlassen (und binnen 60 Sekunden wieder beitreten) und einem Lieblings-Sprachkanal beitreten. |
+| **Discord bedienen** | Mikrofon und Ton des PCs in Discord, eine Person im Gespräch nur für den PC stummschalten, deine Server und ihre Sprachkanäle ansehen, einem davon oder einem Favoriten beitreten, das Gespräch verlassen (und binnen 60 Sekunden wieder beitreten) und Favoriten merken oder entfernen. |
 | **KI-Freigaben** | Anfragen von Claude Code und Codex annehmen oder ablehnen. |
 
 Jedes Recht außer **Bedienen** braucht **Bedienen**: Wer eines einschaltet, schaltet **Bedienen** mit ein, und
@@ -550,14 +550,18 @@ Update](#rechte-nach-dem-update-von-einer-version-vor-031).
   selbst: Panel und jedes Gerät zeigen denselben Timer, er klingelt am PC, und ein Gerät, das ihn zeigt, zeigt den Alarm
   ebenfalls (einen Ton nur, wo der Browser es erlaubt, etwa nach einem Antippen des Timers auf dem iPhone).
 - **Discord bedienen** (freiwillige Discord-Anbindung): Die Discord-Karte auf dem Gerät schaltet Mikrofon und Ton des
-  PCs, verlässt das Gespräch und tritt einem Sprachkanal bei, den du am PC als Favorit gemerkt hast (im Discord-Widget
-  am PC lange auf einen Sprachkanal drücken); andere Kanäle lassen sich vom Gerät aus nicht betreten, außer dem
-  Gespräch, das das Gerät gerade verlassen hat, einmal und binnen 60 Sekunden (**Wieder beitreten**; nicht, wenn der PC
-  inzwischen in einem anderen Gespräch ist: **Der PC ist schon in einem Gespräch.**). Außerdem kann sie eine Person im
-  Gespräch des PCs nur für den PC stummschalten: Discords lokale Stummschaltung, die für die anderen nichts ändert. Das
-  kann das Mikrofon des PCs einschalten. Ohne Gespräch zeigt die Karte, wer am PC angemeldet ist, ob Mikrofon und Ton an
-  sind und dass die Teilnehmer erscheinen, sobald du einem Sprachkanal beitrittst. Wie die Karte auf dem Handy bedient
-  wird: [Direkte Bedienung](#direkte-bedienung).
+  PCs, verlässt das Gespräch und tritt einem Sprachkanal bei: einem deiner Favoriten oder jedem Sprachkanal deiner
+  Server, den du am Gerät heraussuchst. Während du suchst, schickt der PC dem Gerät Namen und Bilder deiner Server und
+  die Namen der Sprachkanäle und Bühnen des Servers, den du öffnest; Textkanäle, ihre Themen und Nachrichten verlassen
+  den PC nie. Der Beitritt zu so einem Kanal holt den PC auch aus einem anderen Gespräch. Einen herausgesuchten Kanal
+  kannst du als Favorit merken oder wieder entfernen: Es ist dieselbe Liste wie am PC, mit höchstens 12 Kanälen (am PC:
+  im Discord-Widget lange auf einen Sprachkanal drücken). Dem Gespräch, das das Gerät gerade verlassen hat, kann es
+  außerdem einmal und binnen 60 Sekunden wieder beitreten (**Wieder beitreten**); ist der Kanal weder Favorit noch
+  herausgesucht, nicht, wenn der PC inzwischen in einem anderen Gespräch ist (**Der PC ist schon in einem Gespräch.**).
+  Außerdem kann die Karte eine Person im Gespräch des PCs nur für den PC stummschalten: Discords lokale Stummschaltung,
+  die für die anderen nichts ändert. Das kann das Mikrofon des PCs einschalten. Ohne Gespräch zeigt die Karte, wer am PC
+  angemeldet ist, ob Mikrofon und Ton an sind und dass die Teilnehmer erscheinen, sobald du einem Sprachkanal
+  beitrittst. Wie die Karte auf dem Handy bedient wird: [Direkte Bedienung](#direkte-bedienung).
 - **KI-Freigaben** (freiwillige Anbindung von Codex oder Claude Code; braucht **Bedienen** und den Datenbereich
   **KI-Agenten**): Die Agenten-Karte auf dem Gerät zeigt die offenen Anfragen ihres Agenten mit derselben Übersicht wie
   der PC (was, Befehl, Datei oder Adresse, warum, wo) und bietet **Ablehnen** und **Zulassen**. **Zulassen** geht nur
@@ -1136,8 +1140,7 @@ Ehrliche Liste dessen, was diese Funktion nicht kann (auch in [BUGS.md](../BUGS.
   Werte und Datenquellen eines eigenen Widgets (nie seine Ziele) erreichen auch ein Gerät ohne dieses Recht, das das
   Widget dann nur als Platzhalter zeigt.
 - Fenster zwischen Monitoren verschieben, Rückfragen der KI-Agenten, Dateiänderungen und andere Werkzeuge in
-  KI-Anfragen sowie „für diese Sitzung erlauben“ bleiben am PC; Discord tritt nur Sprachkanälen bei, die am PC als
-  Favorit gemerkt sind.
+  KI-Anfragen, „für diese Sitzung erlauben“ sowie Textkanäle, Nachrichten und Lautstärken von Discord bleiben am PC.
 - **Nicht stören** vom Handy braucht die laufende Oberfläche von EmberDeck am PC, und ein vom Handy gestarteter
   Küchentimer entscheidet **Nicht stören** nach dem zuletzt gespeicherten Profil. Ein laufender Küchentimer übersteht
   einen Neustart von EmberDeck erst, wenn die Oberfläche des Panels wieder geladen ist; ein am Handy gestarteter Timer
