@@ -37,7 +37,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
   the connection is back.
 - **Calendar, news, prices and GitHub on phones and tablets** stayed at **Events could not be fetched** (**Termine nicht
   abrufbar**) or **Prices could not be fetched** (**Kurse nicht abrufbar**) for minutes after a short break in the
-  connection. They ask again as soon as it is back, and so does the photo frame.
+  connection. They ask again as soon as it is back. The same goes for the photo frame, games, music apps, Steam friends
+  and recent speed tests, which looked empty until then.
 - **Fixed pages on phones and tablets:** Codex, Claude Code, the calendar and OLED protection said **Not shared with this
   device** (**Für dieses Gerät nicht freigegeben**) although the device was allowed everything. They work with the rights
   the device has, and the calendar says when Home Assistant is not set up on the PC.

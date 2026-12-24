@@ -52,7 +52,7 @@ export const releases: Release[] = [
       ],
       fixed: [
         "iPhone und iPad unterwegs: „Auch unterwegs nutzen?“ kam bei jedem Öffnen wieder, und nach dem Tippen erschienen die Leisten des Browsers.",
-        "„Wetter nicht erreichbar“ stand am Handy bis zu 15 Minuten da, wenn es geschlafen oder das Netz gewechselt hatte. Auch Kalender, Nachrichten, Kurse, GitHub und Bilderrahmen fragen nach einer Unterbrechung jetzt sofort neu.",
+        "„Wetter nicht erreichbar“ stand am Handy bis zu 15 Minuten da, wenn es geschlafen oder das Netz gewechselt hatte. Auch Kalender, Nachrichten, Kurse, GitHub, Bilderrahmen, Spiele und Steam-Freunde sind nach einer Unterbrechung jetzt sofort wieder da.",
         "Codex, Claude Code, Kalender und OLED-Schutz sagten auf den festen Seiten „Für dieses Gerät nicht freigegeben“, obwohl alles erlaubt war.",
         "Ein Gerät mit eigenen Seiten und ohne automatische Ansichten sagte „EmberDeck ist am PC noch nicht eingerichtet.“",
         "Die Android-App vergaß den Weg für unterwegs, wenn EmberDeck zu Hause beendet oder aktualisiert wurde.",
@@ -72,7 +72,7 @@ export const releases: Release[] = [
       ],
       fixed: [
         "iPhone and iPad on the road: “Use on the road too?” came back every time you opened EmberDeck, and after a tap the browser's bars appeared.",
-        "“Weather not reachable” stayed for up to 15 minutes on a phone that had slept or changed its network. The calendar, news, prices, GitHub and the photo frame now ask again at once after an interruption, too.",
+        "“Weather not reachable” stayed for up to 15 minutes on a phone that had slept or changed its network. The calendar, news, prices, GitHub, the photo frame, games and Steam friends are now back at once after an interruption, too.",
         "Codex, Claude Code, the calendar and OLED protection said “Not shared with this device” on the fixed pages although everything was allowed.",
         "A device with pages of its own and without automatic views said “EmberDeck is not set up on the PC yet.”",
         "The Android app forgot the way for the road when EmberDeck closed or updated while the phone was at home.",
