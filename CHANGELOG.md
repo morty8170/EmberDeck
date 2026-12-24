@@ -47,6 +47,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
   abrufbar**) or **Prices could not be fetched** (**Kurse nicht abrufbar**) for minutes after a short break in the
   connection. They ask again as soon as it is back. The same goes for the photo frame, games, music apps, Steam friends
   and recent speed tests, which looked empty until then.
+- **Large game libraries on phones and tablets:** opening the list of all games with about 80 covers or more could cut the
+  connection to the PC. Covers now load a few at a time, the ones in view first, and they are back after the device has
+  slept.
 - **Fixed pages on phones and tablets:** Codex, Claude Code, the calendar and OLED protection said **Not shared with this
   device** (**Für dieses Gerät nicht freigegeben**) although the device was allowed everything. They work with the rights
   the device has, and the calendar says when Home Assistant is not set up on the PC.
