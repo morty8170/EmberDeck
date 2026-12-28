@@ -83,8 +83,12 @@ public partial class MainWindow
 
     /// <summary>RemoteHostHooks.RunSaved: a saved entry a device started, built anew by the remote table from the saved
     /// profile. It runs like a tap on the PC but never asks there (the device asked where it has to be asked),
-    /// and it ends once the device is removed or its rights change.</summary>
-    private Task RunSavedFromDeviceAsync(IRemoteCaller caller, JsonObject action, StepConsent? consent) => RunStepsAsync(action, StepOrigin.Device, () => _remoteDevices.Holds(caller.Device), consent);
+    /// and it ends once the device is removed, its rights change or the way it came in by is switched off here.</summary>
+    private Task RunSavedFromDeviceAsync(IRemoteCaller caller, JsonObject action, StepConsent? consent)
+    {
+        var way = _remote.StaysOn(caller.Listener);
+        return RunStepsAsync(action, StepOrigin.Device, () => _remoteDevices.Holds(caller.Device) && way(), consent);
+    }
 
     /* ---------------- shortcuts for a program ---------------- */
 

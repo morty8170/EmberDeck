@@ -656,6 +656,9 @@ Steam-Freunde Dinge am PC:
   OLED-Schutz, **Nicht stören**, Energiesparplan, Ansicht, Timer und Fenster brauchen **PC-Steuerung**; Sperren und
   Herunterfahren brauchen **PC-Aktionen**, und so weiter, wie in den Widgets, die dasselbe tun. Fehlt eines, startet nichts
   davon. Entfernst du das Gerät oder änderst seine Rechte, während ein Shortcut läuft, hört er auf.
+- **Einen Shortcut anhalten, den ein Gerät gestartet hat:** Schalte am PC den Zugang aus, über den das Gerät kam: Handys und
+  Tablets insgesamt, das USB-Kabel oder den VPN-Zugang. Er endet vor seinem nächsten Schritt, in einer Pause innerhalb einer
+  Sekunde. Eine nur getrennte Verbindung hält ihn nicht an, weil auch ein Handy sie trennt, das einschläft.
 - **Bleibt am PC:** Netzwerkordner, das Theme wechseln, EmberDeck ein- oder ausblenden, Aufgaben für Claude Code oder Codex,
   ein Text zum Eintippen aus einer fremden Datei (lies ihn zuerst am PC) und ein Eintrag, der fragt und
   dessen Angaben eine Adresse von EmberDeck selbst oder eine `file:`-Adresse enthielten; eine solche Kachel sagt **Nur am PC möglich.**

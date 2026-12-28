@@ -25,6 +25,14 @@ public static class CommandErrors
         };
     }
 
+    /// <summary>For an error with a text of EmberDeck that nobody throws here because it is handed on (a waiting call, the end of a
+    /// run): without this <see cref="Describe"/> would take it for one of .NET, because the library throws it first.</summary>
+    public static T Thrown<T>(T error) where T : Exception
+    {
+        try { throw error; }
+        catch (T) { return error; }
+    }
+
     /// <summary>Thrown by EmberDeck itself with one of its own texts (not by Windows or a library).</summary>
     private static bool Own(Exception error) =>
         error is InvalidDataException or InvalidOperationException or System.Net.Http.HttpRequestException or NotSupportedException or ArgumentException

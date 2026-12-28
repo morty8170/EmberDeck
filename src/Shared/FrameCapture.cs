@@ -29,6 +29,7 @@ internal sealed class FrameCapture : IDisposable
     private const int HistoryFrames = 9000; // about 30 s at 300 fps
 
     private readonly string _sessionName;
+    private readonly Func<string, TraceEventSession> _open;
     private readonly ConcurrentDictionary<(int Pid, int Source), int> _counting = new();
     private readonly ConcurrentDictionary<(int Pid, int Source), Track> _tracks = new();
     private readonly ConcurrentDictionary<int, Queue<float>> _history = new();
@@ -50,9 +51,12 @@ internal sealed class FrameCapture : IDisposable
     /// <summary>Raised once when the session has stopped by itself or failed (not on Dispose).</summary>
     public event Action? Stopped;
 
-    public FrameCapture(string sessionName)
+    public FrameCapture(string sessionName) : this(sessionName, name => new TraceEventSession(name) { StopOnDispose = true }) { }
+
+    /// <param name="open">Opens the trace session (tests pass a fake).</param>
+    internal FrameCapture(string sessionName, Func<string, TraceEventSession> open)
     {
-        _sessionName = sessionName;
+        _sessionName = sessionName; _open = open;
         _tick = new System.Threading.Timer(_ => Roll(), null, 1000, 1000);
         new Thread(Run) { IsBackground = true, Name = "EmberDeck FPS (ETW)" }.Start();
     }
@@ -138,7 +142,7 @@ internal sealed class FrameCapture : IDisposable
             TraceEventSession session;
             lock (_levelGate)
             {
-                session = _session = new TraceEventSession(_sessionName) { StopOnDispose = true };
+                session = _session = _open(_sessionName);
                 foreach (var provider in Providers(_level)) Enable(session, provider);
                 session.Source.AllEvents += OnEvent;
                 Running = true;
@@ -146,7 +150,8 @@ internal sealed class FrameCapture : IDisposable
             session.Source.Process(); // blocks until the session stops
         }
         catch (UnauthorizedAccessException) { Denied = true; }
-        catch (Exception ex) when (!_disposed) { Error = ex; }
+        // On a thread of its own, so nothing may get out, also not what fails because the session is being ended.
+        catch (Exception ex) { if (!_disposed) Error = ex; }
         finally
         {
             Running = false;

@@ -94,8 +94,8 @@ public sealed class StepRunner(IStepActions actions, ForeignSteps foreign, Func<
         }
     }
 
-    /// <param name="allowed">For a device's run, and required there: whether the device is still paired with the same rights.
-    /// Asked before each step and during a pause.</param>
+    /// <param name="allowed">For a device's run, and required there: whether the device is still paired with the same rights
+    /// and its way in still switched on. Asked before each step and during a pause.</param>
     /// <param name="consent">For a device's run: the yes given there, to exactly what was shown there. An entry that asks does not
     /// start from a device without it.</param>
     public async Task<StepRun> RunAsync(JsonNode node, StepOrigin origin, Func<bool>? allowed = null, StepConsent? consent = null)
@@ -132,8 +132,8 @@ public sealed class StepRunner(IStepActions actions, ForeignSteps foreign, Func<
         }
     }
 
-    /// <summary>Nothing of a device's run goes on while Windows is locked, or once the device was removed or its rights
-    /// changed.</summary>
+    /// <summary>Nothing of a device's run goes on while Windows is locked, or once the device was removed, its rights changed or
+    /// the way it came in by was switched off.</summary>
     private void StillAllowed(StepOrigin origin, Func<bool>? allowed)
     {
         if (origin != StepOrigin.Device) return;
@@ -198,7 +198,7 @@ public sealed class StepRunner(IStepActions actions, ForeignSteps foreign, Func<
         }
         // Devices of an audio profile that were not there are no failure: said once everything ran.
         if (error == null && skipped.Count > 0)
-            error = new InvalidOperationException($"Audioprofil nur teilweise angewendet, übersprungen: {string.Join(", ", skipped.Distinct(StringComparer.OrdinalIgnoreCase))}.");
+            error = CommandErrors.Thrown(new InvalidOperationException($"Audioprofil nur teilweise angewendet, übersprungen: {string.Join(", ", skipped.Distinct(StringComparer.OrdinalIgnoreCase))}."));
         return new StepRun(results, error);
     }
 

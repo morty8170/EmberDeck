@@ -18,6 +18,10 @@ public sealed class RemoteRefused(string message) : InvalidOperationException(me
     /// app plan, E10: RemoteCommands.Data.cs, RemoteCommands.PcControl.cs).</summary>
     public static RemoteRefused PcOnly() => new RemoteRefused("Nur am PC möglich.");
 
+    /// <summary>An answer to the device and no fault of EmberDeck: a refusal or a "no", also as the reason why a step of a shortcut
+    /// did not run (PC locked or a right taken away in between).</summary>
+    internal static bool IsAnswer(Exception error) => error is RemoteRefused or StartCancelledException or Steps.StepFailedException { InnerException: RemoteRefused or StartCancelledException };
+
     /// <summary>On the allowlist, but not for this device: its tier ("Nur ansehen"), a data area it lacks, something
     /// that is not on its dashboard, a Home Assistant script or scene without the grant, a PC action without the grant
     /// "PC-Aktionen".</summary>

@@ -42,7 +42,7 @@ export function keepDeviceSettings(imported: Profile, current: Profile): { profi
 }
 
 /** Kinds of a shortcut or step whose target means the same on every PC and says nothing about its person. */
-const openTargets = new Set(["hotkey", "system", "audio", "package", "settings", "tool", "capture", "media", "volume", "mic", "sleeptimer", "dnd", "power", "view", "speedtest", "emberdeck", "discord", "wait"]);
+const openTargets = new Set(["hotkey", "audio", "package", "settings", "tool", "capture", "media", "volume", "mic", "sleeptimer", "dnd", "power", "view", "speedtest", "emberdeck", "discord", "wait"]);
 /** The power plans Windows ships (PowerPlanService.cs); an own plan's id belongs to one PC. */
 const windowsPlans = ["next", "381b4222-f694-41f0-9685-ff5bb260df2e", "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c", "a1841308-3541-4fab-bc81-f71556f20b4a", "e9a42b02-d5df-448d-aa00-03f14749eb61"];
 /** The words some kinds take instead of a screen or a timer. */
@@ -52,14 +52,18 @@ const openWords: Record<string, string> = { hdr: "all", brightness: "all", oled:
  * as a step to choose again; the host never runs it. */
 const staysOpen = ({ type, target }: { type: string; target: string }) => openTargets.has(type) || (Object.hasOwn(openWords, type) && openWords[type] === target)
   || (type === "theme" && target.startsWith("preset:")) || (type === "powerplan" && windowsPlans.includes(target.toLowerCase()));
-const shortcutFields = new Set(["id", "label", "type", "target", "value", "confirm", "icon", "group", "steps"]);
-function clearTarget(shortcut: Omit<ShortcutStep, "type"> & { type: string }): void {
+/** What a step has, and what only a tile has: free words the person sees and shares knowingly. */
+const stepFields = ["type", "target", "value", "confirm"], tileFields = [...stepFields, "id", "label", "icon", "group", "steps"];
+/** The Windows tiles: only tiles, never a step, so the check of steps does not know them. */
+const windowsTiles = ["audio", "display", "discord"];
+function clearTarget(shortcut: Omit<ShortcutStep, "type"> & { type: string }, tile: boolean): void {
   const all = shortcut as unknown as Record<string, unknown>;
-  for (const field of Object.keys(all)) if (!shortcutFields.has(field)) delete all[field];
-  // "system" is only a tile (its fixed targets are checked in profile.ts), so the check of steps does not know it.
-  if (!staysOpen(shortcut) || (shortcut.type !== "system" && stepProblem(shortcut))) { shortcut.target = ""; delete all.value; }
-  // The channel's number; which button it was stays.
-  if (shortcut.type === "discord") delete all.value;
+  for (const field of Object.keys(all)) if (!(tile ? tileFields : stepFields).includes(field)) delete all[field];
+  if (typeof all.confirm !== "boolean") delete all.confirm;
+  const keeps = tile && shortcut.type === "system" ? windowsTiles.includes(shortcut.target) : staysOpen(shortcut) && !stepProblem(shortcut);
+  if (!keeps) shortcut.target = "";
+  // A Windows tile has no value; that of a Discord button is the channel's number (which button it was stays).
+  if (!keeps || shortcut.type === "system" || shortcut.type === "discord") delete all.value;
 }
 
 /** An audio device in a profile for sharing: only which one it was, output or microphone. The profile keeps its parts, so
@@ -122,8 +126,8 @@ export function shareableProfile(profile: Profile): Profile {
   delete s.standby?.photoSource;
   if (s.pingTarget && !offeredPingTargets.includes(s.pingTarget)) delete s.pingTarget;
   for (const shortcut of p.shortcuts) {
-    clearTarget(shortcut);
-    shortcut.steps?.forEach(clearTarget);
+    clearTarget(shortcut, true);
+    shortcut.steps?.forEach((step) => clearTarget(step, false));
   }
   for (const audio of s.audioProfiles ?? []) {
     if (audio.output) audio.output = sharedDevice("Render");

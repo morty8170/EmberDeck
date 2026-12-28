@@ -367,11 +367,14 @@ public sealed class RemoteCommandsStepsTests
     [Fact]
     public async Task The_run_knows_which_device_it_is_for()
     {
-        // The window asks before each step whether this device is still paired with these rights (RemoteDeviceStore.Holds).
+        // The window asks before each step whether this device is still paired with these rights (RemoteDeviceStore.Holds) and
+        // whether the way it came in by is still switched on (RemoteController.StaysOn).
         var caller = new Caller();
         await Start(Chain(Next), caller);
         Assert.Same(caller, Assert.Single(_callers));
-        Assert.Contains("RunStepsAsync(action, StepOrigin.Device, () => _remoteDevices.Holds(caller.Device), consent)", Repository.ReadMainWindow());
+        var window = Repository.ReadMainWindow();
+        Assert.Contains("var way = _remote.StaysOn(caller.Listener);", window);
+        Assert.Contains("RunStepsAsync(action, StepOrigin.Device, () => _remoteDevices.Holds(caller.Device) && way(), consent)", window);
     }
 
     [Fact]

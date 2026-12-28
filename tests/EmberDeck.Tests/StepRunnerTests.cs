@@ -274,7 +274,12 @@ public sealed class StepRunnerTests : IDisposable
         var run = await Runner().RunAsync(Chain("""{"type":"audio","target":"p1"}""", Next), StepOrigin.Panel);
         Assert.Equal(["p1", "next"], _fake.Ran);
         Assert.Equal([StepState.Partial, StepState.Done], run.Steps.Select(s => s.State));
-        Assert.Equal("Audioprofil nur teilweise angewendet, übersprungen: USB DAC (unplugged).", Assert.Throws<InvalidOperationException>(run.ThrowIfFailed).Message);
+        const string said = "Audioprofil nur teilweise angewendet, übersprungen: USB DAC (unplugged).";
+        Assert.Equal(said, Assert.Throws<InvalidOperationException>(run.ThrowIfFailed).Message);
+        // What the person reads, at the PC and on a phone, for several steps and for one alone.
+        Assert.Equal(said, CommandErrors.Describe(Record.Exception(run.ThrowIfFailed)!, "shortcut.run"));
+        var one = await Runner().RunAsync(J("""{"type":"audio","target":"p1"}"""), StepOrigin.Panel);
+        Assert.Equal(said, CommandErrors.Describe(Record.Exception(one.ThrowIfFailed)!, "shortcut.run"));
     }
 
     [Fact]
