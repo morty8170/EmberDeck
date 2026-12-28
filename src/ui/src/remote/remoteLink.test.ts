@@ -90,6 +90,32 @@ describe("socket link", () => {
     expect(loadCredentials()?.device).toBe("dev-1");
   });
 
+  it("offers photos and files a way of their own: the commands over this link, the pieces to the page's own address", async () => {
+    saveCredentials({ device: "dev-1", key: vector.deviceKey });
+    const files = createSocketLink(options).files!;
+    expect(files.base).toBe("http://192.0.2.10:47823");
+    const changes = vi.fn(() => { heard.push(files.open()); }), heard: boolean[] = [];
+    const stop = files.onChange(changes);
+    // Listening alone is no change.
+    expect(changes).not.toHaveBeenCalled();
+    expect([files.open(), files.onRoad(), files.session()]).toEqual([false, false, null]);
+    await flush();
+    last().serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+    last().serverSend({ t: "ready", tier: "launch", scopes: [], files: true, appVersion: "9.9.9" });
+    // Whoever hears of the change finds things as they are now.
+    expect(heard.at(-1)).toBe(true);
+    expect(files.session()).not.toBeNull();
+    const asked = files.ask("files.status", { upload: "QEFCQ0RFRkdISUpLTE1OTw" });
+    expect(last().sent.at(-1)).toMatchObject({ method: "files.status" });
+    last().serverClose(1006);
+    expect(await asked).toEqual({ outcome: "lost" });
+    expect(heard.at(-1)).toBe(false);
+    const until = changes.mock.calls.length;
+    stop();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(changes).toHaveBeenCalledTimes(until);
+  });
+
   it("in the app keeps a key the app did not take for this page load and saves it again at the next sign-in (integration B7)", async () => {
     // The app refuses a key access while the cable is not proven (appBridge.ts); the page never falls back to its own
     // storage, so it holds the new key in memory and saves it once more when the PC lets it in again.

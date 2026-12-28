@@ -11,6 +11,7 @@ import { phoneReportFrame } from "./diagnostics";
 import { appVpnUrl, HANDOVER_START, handoverUrl, vpnRoute } from "./handover";
 import { CloseCode } from "./protocol";
 import { createDeviceTransport, httpBase, type FetchLike } from "./httpTransport";
+import type { FileLink } from "./send/lane";
 import { applyPreviewInsets, type InsetsRoot } from "./previewInsets";
 import { createPreviewTransport } from "./previewTransport";
 import { parseScopes, type Scope } from "./scopes";
@@ -103,6 +104,8 @@ export interface RemoteLink {
    * for a handover nonce and answers the address to open (handover.ts); null when the PC does not answer there or gives
    * none, and without a key of its own (the app never hands over). */
   handover?(): Promise<string | null>;
+  /** The way of photos and files to the PC (remote/send). Never in the preview. */
+  files?: FileLink;
 }
 
 /** "handover": a handover from the page at home was refused (expired, used, the switch went off). */
@@ -294,8 +297,24 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
     else { keyPending = false; s.set({ state: "unpaired", paired: false, awaySince: null }); }
   };
   if (keyPending) setTimeout(askForKey, keyRetryMs);
+  const files: FileLink = {
+    base: httpBase(options.url),
+    ask: transport.ask,
+    session: transport.session,
+    open: () => s.get().state === "open",
+    onRoad: () => transport.onRoad,
+    lookHome: transport.lookHome,
+    onChange(fn) {
+      // (A new listener hears the state it finds at once: that is no change.)
+      let listening = false;
+      const stops = [transport.onState(() => { if (listening) fn(); }), transport.onSession?.(fn)];
+      listening = true;
+      return () => { for (const stop of stops) stop?.(); };
+    },
+  };
   return {
     transport,
+    files,
     get: s.get,
     subscribe: s.subscribe,
     setUpdating: (updating) => s.set({ updating }),

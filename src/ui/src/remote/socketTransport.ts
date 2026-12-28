@@ -4,8 +4,8 @@
 import type { HostRequest, HostTransport, TransportState } from "../transportTypes";
 import { helloClient } from "./appBridge";
 import { currentDevice } from "./device";
-import { authMac, b64u, commandMac, compareCode, deviceKey, fromB64u, pairProof, randomBytes, readyMac, redeemProof, sameMac, sessionKey, unwrapHandover, vpnMac,
-  CloseCode, PROTOCOL_VERSION } from "./protocol";
+import { authMac, b64u, commandMac, compareCode, deviceKey, fromB64u, linkSession, pairProof, randomBytes, readyMac, redeemProof, sameMac, sessionKey, unwrapHandover, vpnMac,
+  CloseCode, PROTOCOL_VERSION, type LinkSession } from "./protocol";
 import { pageReport, sizeReporter } from "./screenReport";
 import type { Credentials } from "./credentials";
 
@@ -74,6 +74,8 @@ export type SocketTransport = HostTransport & {
   close(): void; setCredentials(c: SocketCredentials): void;
   /** Sends a control frame without MAC on the signed-in session ("diag"); false while no session is open. */
   control(frame: { t: string }): boolean;
+  /** The signed-in session while it is open (also while the page only checks it), else null. */
+  session(): LinkSession | null;
 };
 
 const PING_MS = 15_000;
@@ -117,6 +119,7 @@ export function socketTransport(url: string, initial: SocketCredentials, options
   let open = false;
   let seq = 0;
   let Ks: Uint8Array | null = null;
+  let session: LinkSession | null = null;
   let outbox: HostRequest[] = [];
   let pairedNow: Credentials | null = null;
   let localCompare = "";
@@ -299,6 +302,7 @@ export function socketTransport(url: string, initial: SocketCredentials, options
       return;
     }
     open = true; attempt = 0;
+    session = linkSession(Ks!);
     const path = options.pictures && typeof info.cap === "string" ? `/m/${info.cap}/` : null;
     picturePath = path ? [`"${path}`, `"${options.pictures}${path}`] : null;
     setState("open");
@@ -380,6 +384,7 @@ export function socketTransport(url: string, initial: SocketCredentials, options
       sendFrame(frame);
       return true;
     },
+    session: () => (open ? session : null),
     hurry() {
       if (stopped || ws || !credentials) return false;
       clearTimeout(retryTimer);
