@@ -57,7 +57,8 @@ function look() {
   }
   // What a field says while it is empty, and that a value is missing, stand there whole.
   const pen = document.createElement("canvas").getContext("2d")!;
-  for (const e of root.querySelectorAll<HTMLInputElement>("input[placeholder]")) { if (!seen(e) || e.value) continue; const s = getComputedStyle(e); pen.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`; if (pen.measureText(e.placeholder).width > e.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) + 1) issues.push(`hint cut: "${e.placeholder}"`); }
+  // (offsetWidth: the clientWidth of a text field is without its margins in Edge.)
+  for (const e of root.querySelectorAll<HTMLInputElement>("input[placeholder]")) { if (!seen(e) || e.value) continue; const s = getComputedStyle(e); pen.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`; if (pen.measureText(e.placeholder).width > e.offsetWidth - [s.paddingLeft, s.paddingRight, s.borderLeftWidth, s.borderRightWidth].reduce((sum, side) => sum + parseFloat(side), 0) + 1) issues.push(`hint cut: "${e.placeholder}"`); }
   for (const e of root.querySelectorAll<HTMLElement>(".we-tile > small")) if (seen(e) && /^(kein Wert|no value|An|Aus|On|Off)$/.test(e.textContent ?? "") && e.scrollWidth > e.clientWidth + 1) issues.push(`line cut: ${name(e.parentElement!)}`);
   for (const e of root.querySelectorAll<HTMLElement>(".we-list, .we-body, .we-areas")) if (e.scrollWidth > e.clientWidth + 1) issues.push(`scrolls sideways: ${name(e)}`);
   const plate = root.querySelector(".we-plate")?.getBoundingClientRect(), wanted = root.querySelector(".we-card")?.getBoundingClientRect();

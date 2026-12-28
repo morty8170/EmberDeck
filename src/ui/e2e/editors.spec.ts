@@ -329,6 +329,51 @@ for (const moves of [true, false]) test(`a double tap on „Fertig“ opens noth
   await close();
 });
 
+test("a double tap on „Widget bearbeiten“ presses nothing in the editor that opens below the finger", async () => {
+  // The card stands at the upper left, where the shelf will be.
+  const { page, cdp, errors, close } = await open(browser, 1540, 720, look, cardOf(look, false, 14, 6));
+  await listen(page);
+  await edit(page);
+  await expect(layer(page)).toBeVisible();
+  const [x, y] = await middle(page, '[data-tile="gpu"]'), menu = page.locator(".card-menu");
+  await page.keyboard.press("Escape");
+  await expect(layer(page)).toHaveCount(0);
+  for (const wait of [90, 180, 300]) {
+    // The menu's first entry stands 76 px below the finger that asked for it.
+    await touch(cdp, [x, y - 76], 750);
+    await expect(menu).toBeVisible();
+    await page.waitForTimeout(250);
+    const entry = await middle(page, ".card-menu > button"), tap = () => touch(cdp, entry, 40);
+    await tap();
+    await page.waitForTimeout(wait);
+    await tap();
+    await expect(layer(page)).toBeVisible();
+    await page.waitForTimeout(700);
+    expect(await page.evaluate(([left, top]) => document.elementFromPoint(left, top)?.closest<HTMLElement>("[data-tile]")?.dataset.tile, entry), "a tile lies there").toBeTruthy();
+    expect([await labels(page), await sent(page)], `${wait} ms`).toEqual([before, []]);
+    // From now on the same place is a tile like every other.
+    await tap();
+    await expect.poll(async () => (await labels(page)).length).toBe(6);
+    await page.locator('.we-head button[aria-label="Rückgängig"]').click();
+    await expect.poll(() => labels(page)).toEqual(before);
+    await page.locator(".we-done").click();
+    await expect(layer(page)).toHaveCount(0);
+  }
+  expect(errors).toEqual([]);
+  await close();
+});
+
+for (const [width, lang, text, whole] of [[800, "de", 1, true], [800, "en", 1, true], [800, "de", 1.4, false], [800, "en", 1.4, false], [1920, "de", 1.4, true]] as const)
+  test(`the search in the head of a low window ${whole ? "asks its whole question" : "says one word"}, at ${width} x 480 in ${lang} with ${text * 100} % text`, async () => {
+    const { page, close } = await open(browser, width, 480, { lang, text });
+    await edit(page);
+    await expect(layer(page)).toBeVisible();
+    const field = page.locator(".we-head .we-search input"), hint = () => field.evaluate((e: HTMLInputElement) => { const s = getComputedStyle(e), pen = document.createElement("canvas").getContext("2d")!; pen.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`; return { says: e.placeholder, spare: Math.round(e.offsetWidth - [s.paddingLeft, s.paddingRight, s.borderLeftWidth, s.borderRightWidth].reduce((sum, side) => sum + parseFloat(side), 0) - pen.measureText(e.placeholder).width) }; });
+    await expect(field).toHaveAttribute("placeholder", { de: whole ? "Was willst du sehen?" : "Suchen", en: whole ? "What do you want to see?" : "Search" }[lang]);
+    expect((await hint()).spare).toBeGreaterThanOrEqual(0);
+    await close();
+  });
+
 for (const [width, height, cols, rows, more] of [[1540, 720, 6, 4, 0], [1540, 720, 8, 5, 0], [1540, 720, 14, 4, 3], [1024, 600, 14, 4, 0], [1280, 720, 14, 4, 1]] as const)
   test(`a part a rule hides opens from below the card, at ${width} x ${height} with ${cols} x ${rows} cells and ${more} more`, async () => {
     const profile = cardOf(look, false, cols, rows), blocks = profile.layouts.standard[0].widgets[0].config.custom!.blocks, value = { type: "value" as const, label: "Leise", source: { kind: "sensor" as const, id: "windows/cpu/load" }, unit: "%" };
