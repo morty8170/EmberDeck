@@ -68,6 +68,8 @@ import { StandbyStage } from "./standby/StandbyStage";
 import { StandbyBackdrop, StandbyPhotoHint } from "./standby/lazyStandby";
 import { useGlassQuality, useStandbyClock, useStandbyOled, useTextScale, useViewBrightness } from "./shell/useDisplay";
 import { useNotificationPopup, useReadNotices, useRemoteOpen, useRequestQueue } from "./shell/useHostEvents";
+import { useAgreedSteps } from "./shell/useAgreedSteps";
+import { useThemeStep } from "./shell/useThemeStep";
 import { useBackgroundPreview, useGuideRequest, useParticlePreview, useSettingsRequest, useWidgetSettingsRequest, useWindowEvent } from "./shell/useWindowEvents";
 import { useAutoMode } from "./shell/useAutoMode";
 import { useWallpaperPause } from "./shell/useWallpaperPause";
@@ -162,6 +164,8 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
   const oledActive = useSnapshot((s) => s.oledActive);
   // Timer widgets report when they run out whatever view or page is shown (timerAlarm.ts).
   useTimerAlarms();
+  useThemeStep();
+  useAgreedSteps();
   // Loading failed (unreadable profile or a failed start): no setup, tour or automatic profile change on top.
   const blocked = !!loadError || !!initError;
   const [editing, setEditing] = useState(false);

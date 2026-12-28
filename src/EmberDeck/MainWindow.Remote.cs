@@ -148,6 +148,7 @@ public partial class MainWindow
         SwitchHdr = SwitchHdrForDeviceAsync,
         // Lane L8b (MainWindow.DeviceStart.cs): every kind of saved tile, and the Discord buttons.
         RunSaved = RunSavedFromDeviceAsync,
+        Question = entry => Steps.Question(entry),
         DiscordAction = _remoteTrail.Discord,
         Entry = _remoteTrail.Entry,
     };

@@ -57,6 +57,27 @@ public sealed class RemoteDeviceStoreTests : IDisposable
         Assert.Null(again.Find("dev-other-AAAAAAAAAAAAAA"));
     }
 
+    [Fact]
+    public void A_run_goes_on_only_for_a_device_that_is_still_paired_with_the_same_rights()
+    {
+        var store = new RemoteDeviceStore(File_);
+        var device = Device() with { Tier = RemoteTier.Launch, PcControl = true };
+        store.Add(device);
+        Assert.True(store.Holds(device));
+        store.Update(device with { Name = "Anders" });
+        Assert.True(store.Holds(device));
+        store.Update(device with { PcControl = false });
+        Assert.False(store.Holds(device));
+        store.Update(device);
+        Assert.True(store.Holds(device));
+        store.Remove(device.Id);
+        Assert.False(store.Holds(device));
+        // A list that cannot be read allows nothing.
+        store.Add(device);
+        using var held = new FileStream(File_, FileMode.Open, FileAccess.Read, FileShare.None);
+        Assert.False(new RemoteDeviceStore(File_).Holds(device));
+    }
+
     [Theory]
     [InlineData("ios", "ios")]
     [InlineData("android", "android")]

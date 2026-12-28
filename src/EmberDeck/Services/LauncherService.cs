@@ -4,111 +4,18 @@ using Microsoft.Win32;
 
 namespace EmberDeck.Services;
 
+/// <summary>The rules for what may start (paths, web pages, Windows pages) and the key presses; Services/Steps runs the shortcuts
+/// with them.</summary>
 public static class LauncherService
 {
-    /// <summary>Chain steps of the kind "audio" (Audioprofil, target = the profile's id): <paramref name="Find"/> returns
-    /// the saved audio profile with this id (settings.audioProfiles of the saved profile) or null, <paramref name="Apply"/>
-    /// applies it the way "audio.profile" does.</summary>
-    internal sealed record AudioSteps(Func<string, JsonNode?> Find, Func<JsonNode, Task<AudioProfile.Result>> Apply);
-
-    public static Task RunAsync(JsonNode action) => RunAsync(action, null);
-
-    /// <summary>A saved entry a phone or tablet started (RemoteHostHooks.RunSaved, built anew from the saved profile by
-    /// RemoteCommands.Launch.cs): the same checks and steps as a tap on the PC, but without the PC's question – the person
-    /// stands at the device, which asked where the entry is marked – and without counting as a key combination confirmed
-    /// on the PC.</summary>
-    internal static Task RunFromDeviceAsync(JsonNode action, AudioSteps? audio) => RunAsync(action, audio, static (_, _) => true, remember: false);
-
-    /// <param name="audio">Finds and applies audio profile steps; without it such a step is an unknown kind.</param>
-    /// <param name="ask">The question before running (LaunchConfirmation.Ask; a fake in the tests).</param>
-    /// <param name="remember">Whether an answered key combination counts as confirmed for this run (<see cref="ConfirmedBefore"/>).</param>
-    internal static async Task RunAsync(JsonNode action, AudioSteps? audio, Func<string, IReadOnlyList<LaunchConfirmation.Row>, bool>? ask = null, bool remember = true)
-    {
-        // Before anything asks or runs: of a chain not even the steps known here (NewerValues).
-        if (NewerValues.InShortcut(action)) throw new InvalidOperationException("Braucht ein neueres EmberDeck.");
-        ask ??= LaunchConfirmation.Ask;
-        if (action["steps"] is JsonArray steps)
-        {
-            if (steps.Count is 0 or > 12) throw new InvalidDataException("Aktionsketten benötigen 1 bis 12 Schritte.");
-            // Audio profiles are looked up before the question and before any step runs: a chain that names a deleted
-            // profile does not start halfway.
-            var profiles = AudioProfiles(steps, audio);
-            Confirm(ask, Loc.T("Aktionskette ausführen?", "Run action chain?"), LaunchConfirmation.Rows(action, id => profiles.TryGetValue(id, out var p) ? Str(p["name"]) : null));
-            var skipped = new List<string>();
-            foreach (var step in steps) if (step != null)
-            {
-                if (step["steps"] != null) throw new InvalidDataException("Verschachtelte Aktionsketten sind nicht erlaubt.");
-                if (IsAudioStep(step))
-                {
-                    var result = await audio!.Apply(profiles[Str(step["target"])!]);
-                    skipped.AddRange(result.Missing.Concat(result.Failed));
-                }
-                else await ExecuteAsync(step);
-            }
-            // Like a tap on the profile in the mixer: devices that were not there and steps Windows refused are named,
-            // once the whole chain has run. Apps without sound at that moment are no failure.
-            if (skipped.Count > 0) throw new InvalidOperationException($"Audioprofil nur teilweise angewendet, übersprungen: {string.Join(", ", skipped.Distinct(StringComparer.OrdinalIgnoreCase))}.");
-            return;
-        }
-        if (RequiresConfirmation(action) && !ConfirmedBefore(action))
-        {
-            Confirm(ask, Loc.T("Aktion ausführen?", "Run action?"), LaunchConfirmation.Rows(action));
-            if (remember) RememberConfirmed(action);
-        }
-        await ExecuteAsync(action);
-    }
     /// <summary>The saved shortcut with this id (profile.shortcuts), as a copy; null when the profile has none. "shortcut.start"
     /// runs exactly this entry, never what the sender would add to it.</summary>
     public static JsonObject? SavedShortcut(JsonNode? profile, string id) =>
         ((profile as JsonObject)?["shortcuts"] as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(s => Str(s["id"]) == id)?.DeepClone() as JsonObject;
-    private static bool IsAudioStep(JsonNode step) => Str(step["type"]) == "audio";
     private static string? Str(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
-    /// <summary>The saved profiles of the chain's audio steps by id, each checked like "audio.profile" checks it. A step
-    /// whose profile was deleted stops the chain before anything asks or runs.</summary>
-    internal static Dictionary<string, JsonNode> AudioProfiles(JsonArray steps, AudioSteps? audio)
-    {
-        var found = new Dictionary<string, JsonNode>(StringComparer.Ordinal);
-        foreach (var step in steps)
-        {
-            if (step == null || !IsAudioStep(step)) continue;
-            if (audio == null) throw new InvalidDataException("Unbekannter Aktionstyp.");
-            var id = Str(step["target"]) ?? "";
-            if (found.ContainsKey(id)) continue;
-            var profile = (id.Length is > 0 and <= 64 ? audio.Find(id) : null) ?? throw new InvalidOperationException("Ein Audioprofil dieser Aktionskette gibt es nicht mehr.");
-            AudioProfile.Validate(profile);
-            found[id] = profile;
-        }
-        return found;
-    }
-    /// <summary>Key combinations confirmed in this run. A keyboard shortcut tile asks once per combination and run instead
-    /// of on every tap: the question took the focus from the program the keys were meant for (a game in exclusive full
-    /// screen even minimised). Keys cannot start programs by themselves; a chain of keys still asks every time, and a
-    /// tile marked "always ask" too. Nothing is stored: after a restart the first tap asks again.</summary>
-    private static readonly HashSet<string> ConfirmedHotkeys = new(StringComparer.OrdinalIgnoreCase);
-    internal static bool ConfirmedBefore(JsonNode action)
-    {
-        if (action["type"]?.GetValue<string>() != "hotkey" || action["confirm"]?.GetValue<bool>() == true || !string.IsNullOrWhiteSpace(action["arguments"]?.GetValue<string>())) return false;
-        lock (ConfirmedHotkeys) return ConfirmedHotkeys.Contains(action["target"]?.GetValue<string>() ?? "");
-    }
-    internal static void RememberConfirmed(JsonNode action)
-    {
-        if (action["type"]?.GetValue<string>() != "hotkey" || action["confirm"]?.GetValue<bool>() == true) return;
-        lock (ConfirmedHotkeys) ConfirmedHotkeys.Add(action["target"]?.GetValue<string>() ?? "");
-    }
     /// <summary>Set by the dashboard: gives the foreground back to the program that was in front before EmberDeck (true
     /// when it switched), so a keyboard shortcut reaches that program and not EmberDeck itself.</summary>
     public static Func<bool>? BeforeKeys;
-    public static bool RequiresConfirmation(JsonNode action)
-    {
-        var type = action["type"]?.GetValue<string>();
-        var target = action["target"]?.GetValue<string>() ?? "";
-        var workingDirectory = action["workingDirectory"]?.GetValue<string>();
-        return type is "script" or "hotkey" || !string.IsNullOrWhiteSpace(action["arguments"]?.GetValue<string>()) || action["confirm"]?.GetValue<bool>() == true
-            // A start folder other than the program's own folder decides which DLLs and files the program finds.
-            || (!string.IsNullOrWhiteSpace(workingDirectory) && !string.Equals(Path.TrimEndingDirectorySeparator(workingDirectory), Path.GetDirectoryName(target), StringComparison.OrdinalIgnoreCase))
-            // Network folders are opened only after a look at the address (opening authenticates to that host).
-            || (type == "folder" && IsNetworkPath(target));
-    }
     /// <summary>UNC, WebDAV and device paths (\\server\share, \\?\, \\.\). Checked before any file access, so no SMB login is triggered.</summary>
     public static bool IsNetworkPath(string path) => path.Length >= 2 && path[0] is '\\' or '/' && path[1] is '\\' or '/';
     /// <summary>Programs, scripts and start folders must be absolute paths on a drive letter that exists. UNC, WebDAV and
@@ -153,39 +60,6 @@ public static class LauncherService
             default: throw new InvalidDataException("Programme müssen EXE-Dateien sein. Skripte als Skript konfigurieren.");
         }
     }
-    /// <summary>The host's structured question (LaunchConfirmation), never the raw profile JSON.</summary>
-    private static void Confirm(Func<string, IReadOnlyList<LaunchConfirmation.Row>, bool> ask, string title, IReadOnlyList<LaunchConfirmation.Row> rows)
-    {
-        if (!ask(title, rows)) throw new StartCancelledException("Aktion abgebrochen.");
-    }
-    private static Task ExecuteAsync(JsonNode action)
-    {
-        var target = action["target"]?.GetValue<string>() ?? "";
-        switch (action["type"]?.GetValue<string>())
-        {
-            case "url":
-                if (!Uri.TryCreate(target, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) throw new InvalidDataException("Nur HTTP- und HTTPS-Webseiten sind erlaubt.");
-                Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); break;
-            case "folder":
-                // Network folders are allowed, but only after the confirmation in RunAsync (RequiresConfirmation).
-                if (!IsNetworkPath(target)) RequireDrivePath(target, "Ordner");
-                if (!Directory.Exists(target)) throw new InvalidOperationException("Ordner nicht gefunden.");
-                Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); break;
-            case "app":
-            case "script":
-                RequireStartable(action["type"]!.GetValue<string>(), target);
-                var workingDirectory = action["workingDirectory"]?.GetValue<string>();
-                if (!string.IsNullOrWhiteSpace(workingDirectory)) RequireDrivePath(workingDirectory, "Startordner");
-                // Not a FileNotFoundException: CommandErrors words that one in general, because it can come from Windows.
-                if (!File.Exists(target)) throw new InvalidOperationException("Programm oder Skript nicht gefunden. Bitte im Shortcut den vollständigen Pfad neu wählen.");
-                var start = new ProcessStartInfo(target) { UseShellExecute = true, Arguments = action["arguments"]?.GetValue<string>() ?? "", WorkingDirectory = string.IsNullOrWhiteSpace(workingDirectory) ? Path.GetDirectoryName(target)! : workingDirectory };
-                Process.Start(start); break;
-            case "hotkey":
-                return SendKeysAsync(KeySequence(target));
-            default: throw new InvalidDataException("Unbekannter Aktionstyp.");
-        }
-        return Task.CompletedTask;
-    }
     /// <summary>The key presses of a combination as one sequence: all keys down in order, then up in reverse. Modifiers
     /// are the left keys (VK_LCONTROL, VK_LMENU, VK_LSHIFT) rather than the generic ones, so programs that read raw
     /// input see a real key; the Windows key is an extended key.</summary>
@@ -207,30 +81,45 @@ public static class LauncherService
         ["ENTER"] = 0x0D, ["ESC"] = 0x1B, ["TAB"] = 0x09, ["SPACE"] = 0x20, ["BACKSPACE"] = 0x08,
         ["UP"] = 0x26, ["DOWN"] = 0x28, ["LEFT"] = 0x25, ["RIGHT"] = 0x27,
         ["HOME"] = 0x24, ["END"] = 0x23, ["PGUP"] = 0x21, ["PAGEUP"] = 0x21, ["PGDN"] = 0x22, ["PAGEDOWN"] = 0x22,
-        ["INS"] = 0x2D, ["INSERT"] = 0x2D, ["DEL"] = 0x2E, ["DELETE"] = 0x2E, ["PRINTSCREEN"] = 0x2C, ["PAUSE"] = 0x13,
+        ["INS"] = 0x2D, ["INSERT"] = 0x2D, ["DEL"] = 0x2E, ["DELETE"] = 0x2E, ["PRINTSCREEN"] = 0x2C, ["PAUSE"] = 0x13, ["SCROLLLOCK"] = 0x91,
         ["NUMMULTIPLY"] = 0x6A, ["NUMPLUS"] = 0x6B, ["NUMMINUS"] = 0x6D, ["NUMDECIMAL"] = 0x6E, ["NUMDIVIDE"] = 0x6F,
         ["PLAYPAUSE"] = 0xB3, ["NEXTTRACK"] = 0xB0, ["PREVTRACK"] = 0xB1, ["STOP"] = 0xB2,
         ["VOLUMEUP"] = 0xAF, ["VOLUMEDOWN"] = 0xAE, ["MUTE"] = 0xAD,
     };
     /// <summary>Keys go to the foreground window. If that is EmberDeck itself (after a confirmation, or a click in window
     /// mode), the program from before is brought back first and given a moment to take the keyboard.</summary>
-    private static async Task SendKeysAsync((ushort Key, bool Up, bool Extended)[] sequence)
+    public static async Task SendKeysAsync(string keys)
+    {
+        var sequence = KeySequence(keys);
+        await ToForegroundAsync();
+        SendKeys(sequence);
+    }
+    /// <summary>Types a text into the program in front, character by character as Windows' own on-screen keyboard does (no key
+    /// combination, whatever the text holds); a line break is the Enter key.</summary>
+    public static async Task TypeTextAsync(string text)
+    {
+        var sequence = TextSequence(text);
+        await ToForegroundAsync();
+        Send([.. sequence.Select(s => new KeyboardInput { Key = s.Key, Scan = s.Key == 0 ? s.Character : (ushort)MapVirtualKey(s.Key, 0), Flags = (s.Up ? 0x0002u : 0) | (s.Key == 0 ? 0x0004u : 0) })]); // KEYEVENTF_UNICODE
+    }
+    /// <summary>Key 0: the character itself (each half of an emoji on its own); Enter and Tab as their keys.</summary>
+    internal static (ushort Key, char Character, bool Up)[] TextSequence(string text) =>
+        [.. text.Replace("\r\n", "\n").SelectMany(c => c switch { '\n' => Press(0x0D, '\0'), '\t' => Press(0x09, '\0'), _ => Press(0, c) })];
+    private static (ushort, char, bool)[] Press(ushort key, char character) => [(key, character, false), (key, character, true)];
+    private static async Task ToForegroundAsync()
     {
         if (BeforeKeys?.Invoke() == true) await Task.Delay(80);
         // Windows silently drops input to a window that runs with administrator rights (UIPI), and SendInput does not
         // report it; say so instead of pretending the keys arrived.
         if (!Environment.IsPrivilegedProcess && ForegroundIsElevated())
             throw new InvalidOperationException("Das Fenster im Vordergrund läuft mit Administratorrechten. Windows lässt Tastenkürzel von EmberDeck dort nicht durch.");
-        SendKeys(sequence);
     }
     /// <summary>Sends the whole sequence atomically with SendInput, with the scan code of every key.</summary>
-    private static void SendKeys((ushort Key, bool Up, bool Extended)[] sequence)
+    private static void SendKeys((ushort Key, bool Up, bool Extended)[] sequence) =>
+        Send([.. sequence.Select(s => new KeyboardInput { Key = s.Key, Scan = (ushort)MapVirtualKey(s.Key, 0), Flags = (s.Up ? 0x0002u : 0) | (s.Extended ? 0x0001u : 0) })]);
+    private static void Send(KeyboardInput[] keys)
     {
-        var inputs = sequence.Select(s => new Input
-        {
-            Type = 1, // INPUT_KEYBOARD
-            Data = new InputUnion { Keyboard = new KeyboardInput { Key = s.Key, Scan = (ushort)MapVirtualKey(s.Key, 0), Flags = (s.Up ? 0x0002u : 0) | (s.Extended ? 0x0001u : 0) } },
-        }).ToArray();
+        var inputs = keys.Select(k => new Input { Type = 1, Data = new InputUnion { Keyboard = k } }).ToArray(); // INPUT_KEYBOARD
         if (SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>()) != inputs.Length)
             throw new InvalidOperationException("Windows hat das Tastenkürzel nicht angenommen.");
     }

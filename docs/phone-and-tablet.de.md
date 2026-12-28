@@ -668,18 +668,28 @@ Widgets, die Spielebibliothek, eine ruhende Medienkarte (**Weiterhören** und di
 Steam-Freunde Dinge am PC:
 
 - **Jede Art gespeicherter Shortcut-Kachel:** Programme (auch mit Argumenten oder anderem Startordner), Ordner,
-  Webseiten, Tastenkürzel, Skripte, Aktionsketten, Windows-Einstellungen und importierte Einträge sowie die Blöcke
+  Webseiten, Tastenkürzel, Skripte, mehrere Schritte nacheinander, Windows-Einstellungen und importierte Einträge sowie die Blöcke
   eigener Widgets (jeder Block nach den Regeln seines eigenen Widgets). Das Handy sendet nur IDs; Ziel, Argumente,
   Startordner, Skript, Tasten und Schritte nimmt der PC aus seinem eigenen gespeicherten Profil.
-- **Markierte Kacheln fragen am Gerät.** Eine Kachel mit **Vor dem Ausführen bestätigen** und jeder importierte Eintrag
-  fragen zuerst am Gerät, mit denselben Angaben wie die Rückfrage des PCs (Programm, Argumente, Startordner, Adresse,
-  Schritte einer Kette, Herkunft; versteckte und richtungsändernde Zeichen sichtbar), zum Beispiel **Aktion
-  ausführen?**. Die Antwort gilt einmal und nur kurz. Andere Skripte, Tastenkürzel, Argumente und Ketten starten vom
-  Gerät ohne Rückfrage am PC: Die Person steht am Gerät.
-- **Bleibt am PC:** Netzwerkordner und ein markierter Eintrag, dessen Angaben eine Adresse von EmberDeck selbst oder
-  eine `file:`-Adresse enthielten; eine solche Kachel sagt **Nur am PC möglich.**
+- **Was du selbst gebaut hast, startet sofort.** Eine Kachel mit **Jedes Mal fragen** und eine aus einer Datei vor ihrem
+  ersten Start fragen am Gerät, mit denselben Angaben wie die Frage des PCs (was passiert, Programm, Argumente, Startordner,
+  Adresse, jeder Schritt; versteckte und richtungsändernde Zeichen sichtbar) und dem Grund. Bildschirme, Audiogeräte, Spiele
+  und Kanäle stehen dort mit ihrem Namen, von einem Text zum Eintippen nur die Länge, weil im WLAN jemand mitlesen könnte. Die
+  Antwort gilt einmal und nur kurz; bei einer Kachel aus einer Datei genügt ein Ja am Gerät für immer. **Jedes Mal fragen**
+  schaltest du nur am PC ein und aus.
+- **Ein Shortcut braucht die Rechte jedes Schritts.** Musik und Ton brauchen den Datenbereich **Medien**; Helligkeit,
+  OLED-Schutz, **Nicht stören**, Energiesparplan, Ansicht, Timer und Fenster brauchen **PC-Steuerung**; Sperren und
+  Herunterfahren brauchen **PC-Aktionen**, und so weiter, wie in den Widgets, die dasselbe tun. Fehlt eines, startet nichts
+  davon. Entfernst du das Gerät oder änderst seine Rechte, während ein Shortcut läuft, hört er auf.
+- **Einen Shortcut anhalten, den ein Gerät gestartet hat:** Schalte am PC den Zugang aus, über den das Gerät kam: Handys und
+  Tablets insgesamt, das USB-Kabel oder den VPN-Zugang. Er endet vor seinem nächsten Schritt, in einer Pause innerhalb einer
+  Sekunde. Eine nur getrennte Verbindung hält ihn nicht an, weil auch ein Handy sie trennt, das einschläft.
+- **Bleibt am PC:** Netzwerkordner, das Theme wechseln, EmberDeck ein- oder ausblenden, Aufgaben für Claude Code oder Codex,
+  ein Text zum Eintippen aus einer fremden Datei (lies ihn zuerst am PC) und ein Eintrag, der fragt und
+  dessen Angaben eine Adresse von EmberDeck selbst oder eine `file:`-Adresse enthielten; eine solche Kachel sagt **Nur am PC möglich.**
 - Nie bei gesperrtem Windows (**Der PC ist gesperrt.**). Der PC zeigt dafür keine Mitteilung; eine Zeile im lokalen
-  Protokoll nennt die Art des Starts und eine verkürzte Geräte-Kennung.
+  Protokoll nennt die Art des Starts und eine verkürzte Geräte-Kennung, dazu je eine Zeile für jeden Schritt, der ein eigenes
+  Recht braucht.
 - Alle Kacheln einer Karte sind gleich groß und füllen sie, mit lesbaren Namen. Was nicht hineinpasst, liegt hinter
   **+N**; ein Tipp darauf öffnet alle.
 
@@ -892,9 +902,48 @@ das Kabel wieder geht (kurz schwarzer Bildschirm). Eine Kopplung, die beim Abzie
 einem neuen **Öffnen und koppeln** ebenfalls einmal neu und leert ihren Zwischenspeicher: So kommt die Kopplungsseite
 frisch über das Kabel.
 
+### Mitteilungen des Handys am PC
+
+Seit App 1.2 kann der PC zeigen, was auf dem Handy ankommt. Das ist aus, bis du dreimal Ja sagst: am PC (das Recht
+**Mitteilungen dieses Handys zeigen** des Geräts), auf dem eigenen Bildschirm der App **Mitteilungen am PC** und auf der
+Seite von Android, die fragt, ob EmberDeck Mitteilungen lesen darf.
+
+- **Du wählst die Apps**; am Anfang ist keine gewählt. Zuerst geht nur der Name der App an den PC; **Absender und Text**
+  wählst du selbst. Lautlose Mitteilungen gehen nur, wenn du **Auch lautlose** einschaltest.
+- **Was auf dem Handy bleibt:** Einmalcodes und Passwörter, alles von Apps, deren Name sagt, dass sie für Codes oder
+  Passwörter da sind, dein Arbeitsprofil, Musik, Anrufe und andere laufende Anzeigen, und was eine App als geheim oder
+  nur für dieses Handy kennzeichnet. Codes erkennt die App an Wörtern: Einer kann durchrutschen, und eine harmlose
+  Nachricht kann zurückbleiben. Eine App für Codes oder Passwörter, die nur einen Markennamen trägt, sieht in der Liste
+  aus wie jede andere: Wähle sie nicht.
+- Alles geht **verschlüsselt** an den PC, über das Kabel, das WLAN oder das private VPN, auch bei geschlossener App. Im
+  Mobilfunk versucht die App die WLAN-Adresse des PCs nicht. Die App hebt nichts auf: Was du liest oder wegwischst,
+  verschwindet auch am PC, und was du weggewischt hast, während der PC aus war, kommt nie an.
+- **Es gilt für einen PC.** Koppelst du das Handy mit einem anderen PC oder vergisst du die Kopplung, ist es wieder aus,
+  und die Auswahl der Apps ist weg.
+- **Ausschalten** geht auch ohne den PC: Ist er nicht erreichbar, führt **PC nicht erreichbar** zum selben Bildschirm.
+  Was schon auf dem PC steht, verschwindet dort, sobald dein Handy ihn wieder erreicht, spätestens nach 24 Stunden.
+
+Der Bildschirm sagt, wie es steht, zum Beispiel, dass das Recht am PC noch aus ist. Ist der Schalter auf der Seite von
+Android grau, öffne die App-Info von EmberDeck, tippe oben rechts auf das Menü und wähle **Eingeschränkte Einstellungen
+zulassen**; hat EmberDeck die App über das Kabel installiert, ist das nicht nötig. Android 10 erlaubt es auf Handys mit
+wenig Arbeitsspeicher nicht.
+
+### Dateien vom Handy an den PC
+
+**Teilen → An den PC** schickt Fotos, Videos und andere Dateien aus jeder App an den gekoppelten PC, auch wenn die Seite
+von EmberDeck zu ist. Die App zeigt erst Namen und Größen und sendet erst nach einem Tipp auf **Senden**. Nach einer
+kurzen Unterbrechung geht es von selbst weiter, und **Am PC angekommen** steht erst da, wenn der PC bewiesen hat, dass
+er jedes Byte hat. Lass das Fenster bis dahin offen. Das Gerät braucht das Recht, Dateien zu senden. Links und bloße
+Texte sind keine Dateien, dafür wird EmberDeck nicht angeboten. Auf der Seite öffnet sich wie im Browser die Fotoauswahl
+oder die Dateiauswahl von Android. Im WLAN sind Dateien nicht verschlüsselt, wie alles andere dort; am Kabel bleiben sie
+zwischen Handy und PC.
+
 ### Was die App am Handy darf
 
-Sie fragt nur nach dem Netzwerk und seinem Zustand (Android-Berechtigungen **Internet** und Netzwerkstatus). Sie lädt
+Sie fragt nur nach dem Netzwerk und seinem Zustand (Android-Berechtigungen **Internet** und Netzwerkstatus). Das Lesen
+von Mitteilungen gehört nicht dazu: Das erlaubst nur du, in den Einstellungen von Android. Von deinen Dateien sieht sie
+nur, was du auswählst oder teilst. Die Namen der Apps in deinem App-Menü sieht sie, damit du wählen kannst; die Liste
+verlässt das Handy nie. Sie lädt
 nichts als die eigene Seite des PCs (am Kabel `http://127.0.0.1:<Port>`, nie über den Namen `localhost`; im WLAN eine
 private Adresse; unterwegs die Adresse oder der `.ts.net`-Name des PCs in deinem privaten VPN), schaltet die
 Safe-Browsing-Abfragen und Nutzungsdaten der WebView ab, und nichts von ihr wird gesichert oder auf ein anderes Handy
@@ -926,6 +975,7 @@ klappt nicht?**):
 | `E-APP-HTTP` | App-Bildschirm, PC | EmberDeck auf dem PC hat die Seite für dieses Handy abgelehnt (mit dem HTTP-Status). | Siehe [Fehlercodes](#fehlercodes) und **Es klappt nicht?** am PC. |
 | `E-APP-WEBVIEW-OLD` | App-Bildschirm, PC | Das Android System WebView des Handys ist älter als 122. | Im Play Store **Android System WebView** (und Chrome) aktualisieren (**Play Store öffnen**), dann die App neu öffnen. |
 | `E-APP-RENDERER` | PC | Die Anzeige der App ist abgestürzt; die App hat sie von selbst neu gestartet (ohne eigenen Bildschirm). | Die App schließen und neu öffnen; kommt es wieder vor, das Android System WebView aktualisieren. |
+| `E-APP-NOTICE` | App-Bildschirm, PC | EmberDeck am PC konnte die Mitteilungen der App zweimal nicht lesen; die App sendet vorerst keine. | Handy anstecken, damit die App aktualisiert wird, dann in der App **Mitteilungen am PC** aus- und wieder einschalten. |
 
 **Es klappt nicht?** am PC kennt jeden Code dieser Tabelle mit seinen Schritten: einen am Handy abgelesenen Code unter
 **Fehlermeldung mit Code** wählen; die Installationscodes nennt der PC selbst. Ohne PC-Adresse zeigt die App
@@ -1186,10 +1236,10 @@ Ehrliche Liste dessen, was diese Funktion nicht kann (auch in [BUGS.md](../BUGS.
 - Keine Vollbild-Funktion auf dem iPhone; die Bildschirmausrichtung lässt sich unter iOS nicht sperren (nutze die
   Rotationssperre des Systems).
 - Ein iPhone lässt sich nur per WLAN anbinden, nicht per Kabel.
-- Ein Gerät mit **Programme und Shortcuts starten** startet Skripte, Tastenkürzel und Aktionsketten ohne die Rückfrage
-  des PCs (markierte und importierte Kacheln fragen am Gerät). Netzwerkordner starten nie vom Gerät. Beschriftungen,
-  Werte und Datenquellen eines eigenen Widgets (nie seine Ziele) erreichen auch ein Gerät ohne dieses Recht, das das
-  Widget dann nur als Platzhalter zeigt.
+- Ein Gerät mit **Programme und Shortcuts starten** startet sofort, was du selbst gebaut hast, auch Skripte, Tastenkürzel und
+  mehrere Schritte nacheinander. Nur eine Kachel mit **Jedes Mal fragen** und eine aus einer Datei vor ihrem ersten Start
+  fragen, am Gerät. Netzwerkordner starten nie vom Gerät. Beschriftungen, Werte und Datenquellen eines eigenen Widgets (nie
+  seine Ziele) erreichen auch ein Gerät ohne dieses Recht, das das Widget dann nur als Platzhalter zeigt.
 - Fenster zwischen Monitoren verschieben, Rückfragen der KI-Agenten, Dateiänderungen und andere Werkzeuge in
   KI-Anfragen, „für diese Sitzung erlauben“ sowie Textkanäle, Nachrichten und Lautstärken von Discord bleiben am PC.
 - **Nicht stören** vom Handy braucht die laufende Oberfläche von EmberDeck am PC, und ein vom Handy gestarteter

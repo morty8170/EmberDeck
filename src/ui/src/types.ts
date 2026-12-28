@@ -97,6 +97,9 @@ export interface WidgetConfig {
   limitsAgent?: "codex" | "claude";
   /** Shortcuts: only one group. */
   shortcutGroup?: string;
+  /** Shortcuts: which ones the card shows while a program is in front (`exe` lower case, without ".exe"); missing or empty = off.
+   * Names programs of this PC: never sent to a device, never part of a profile for sharing. */
+  programs?: { exe: string; name: string; shortcuts: string[] }[];
   /** Home Assistant switches widget: entity ids in display order. */
   haEntities?: string[];
   /** Timer: switch on "Nicht stören" while running. */
@@ -282,21 +285,31 @@ export interface Page {
    * from before 0.35. Editing state of the PC, never sent to a device. */
   follow?: "portrait" | "landscape" | "both";
 }
+/** What a step of a shortcut can do. Targets and values of each: actions/stepCheck.ts; the host's table: Services/Steps/StepTable.cs. */
+export type StepKind = "app" | "package" | "folder" | "url" | "script" | "hotkey" | "game" | "file" | "focus" | "tool" | "settings" | "text" | "capture"
+  | "media" | "spotify" | "volume" | "mic" | "audiodevice" | "audio" | "sleeptimer" | "hdr" | "brightness" | "oled" | "dnd" | "powerplan" | "power" | "view"
+  | "theme" | "timer" | "speedtest" | "emberdeck" | "discord" | "ha" | "claude" | "codex" | "wait";
 export interface Shortcut {
   id: string;
   label: string;
-  type: "app" | "folder" | "url" | "hotkey" | "script" | "system";
+  /** A pause ("wait") is only a step, a Windows page ("system") only a tile. */
+  type: Exclude<StepKind, "wait"> | "system";
   target: string;
+  /** Belongs to the kind: a number, "on", "off", "toggle" or a word. */
+  value?: string | number;
   arguments?: string;
   workingDirectory?: string;
+  /** "Jedes Mal fragen", and beside `imported` the mark of a file's entry for older versions (actions/asking.ts). */
   confirm?: boolean;
+  /** Came from a file and asks once, before its first start; "always": the switch is on as well. */
+  imported?: true | "always";
   icon?: string;
   group?: string;
   steps?: ShortcutStep[];
 }
-/** One step of an action chain: a shortcut action without id and label, or "audio" with the id of a saved audio
- * profile (settings.audioProfiles) as target, applied by the host like "audio.profile". */
-export type ShortcutStep = Omit<Shortcut, "id" | "label" | "type"> & { type: Shortcut["type"] | "audio" };
+/** One step of an action chain: what a shortcut does, without id and label. "audio" has the id of a saved audio profile
+ * (settings.audioProfiles) as target, applied by the host like "audio.profile". */
+export type ShortcutStep = Omit<Shortcut, "id" | "label" | "type"> & { type: StepKind };
 /** "Bedienung" of a phone or tablet layout (widgets/direct/controlStyle.ts): "auto" follows the device (phones start
  * with the direct controls, tablets with the buttons as on the PC), "direct" always uses them, "buttons" keeps the
  * buttons as long as they fit the card. The card size stays the safety net in every mode. */
@@ -796,8 +809,9 @@ export interface Snapshot {
   /** `processes`: only the entries of settings.gameProcesses that run now (lower case, without ".exe", sorted), never
    * the names of all programs. Read only while such names are set, from a process list at most 10 s old (game detection
    * reads one every few seconds). `foreground` and `idleSeconds` come with every update (the mode triggers and
-   * "Entwicklung" compare against `foreground`). `attention` is "normal" while EmberDeck's own deck is in front. */
-  activity?: { foreground: string; idleSeconds: number; processes: string[]; attention?: "normal" | "busy" | "fullscreen" | "presentation" | "quiet" | "unknown" };
+   * "Entwicklung" compare against `foreground`). `attention` is "normal" while EmberDeck's own deck is in front. `front`: the program
+   * in front for cards that follow it (WidgetConfig.programs), lower case without ".exe"; null while none does. */
+  activity?: { foreground: string; idleSeconds: number; processes: string[]; front?: string | null; attention?: "normal" | "busy" | "fullscreen" | "presentation" | "quiet" | "unknown" };
   resources?: { workingSetMB: number; cpuSeconds: number };
   /** Updates from the GitHub releases (host UpdateService). Error texts are German host texts. */
   update?: UpdateState;
