@@ -1,0 +1,31 @@
+<!doctype html>
+<!-- Test only (Test-AndroidShare.ps1): stands in for EmberDeck's phone page. "KEY" is replaced with the test device's key. -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>EmberDeck bench</title>
+<style>body{font:18px system-ui;background:#101114;color:#f1f1f3;padding:48px 20px}label,button{display:block;margin:16px 0;padding:16px;background:#1b1c21;color:inherit;border:1px solid #73767f;border-radius:12px;font:inherit}</style>
+<h1>Bench</h1>
+<label>Choose photos <input id="media" type="file" accept="image/*,video/*" multiple></label>
+<label>Choose files <input id="files" type="file" multiple></label>
+<button id="notices" onclick="window.EmberDeckApp.openNotificationSetup()">Notifications</button>
+<pre id="out"></pre>
+<script>
+  window.chosen = null;
+  window.asked = { alert: false, confirm: null };
+  const app = window.EmberDeckApp;
+  if (location.hash.startsWith("#pair=") && app) { window.saved = app.saveKey('KEY'); history.replaceState(null, "", "/"); }
+  for (const input of document.querySelectorAll("input")) {
+    input.addEventListener("cancel", () => { window.chosen = []; });
+    input.addEventListener("change", async () => {
+      const list = [];
+      for (const f of input.files) {
+        const sum = new Uint8Array(await crypto.subtle.digest("SHA-256", await f.arrayBuffer()));
+        list.push({ name: f.name, size: f.size, sha: [...sum].map((b) => b.toString(16).padStart(2, "0")).join("") });
+      }
+      window.chosen = list;
+      input.value = "";
+    });
+  }
+</script>
+</html>

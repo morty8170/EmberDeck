@@ -227,7 +227,10 @@ for connections from your own home network. It is described in [Phone and tablet
   in, it tells the PC its own version and the main version of the Android System WebView (EmberDeck uses them to say
   when the app needs its update, and **Report a problem** names them; they are never used for rights). EmberDeck
   installs and updates it only over the USB cable with `adb`; the app file ships with EmberDeck and is checked against a
-  checksum built into EmberDeck before every installation. Device serial numbers and models stay on the PC.
+  checksum built into EmberDeck before every installation. Device serial numbers and models stay on the PC. It reads
+  notifications only if you allow it in the app and in Android; then it keeps your choice of apps, the PC's addresses
+  and a key of its own that follows from the pairing key, never the text of a notification. It reads files only when you
+  choose or share them, and keeps none.
 - **Problem report:** its section **Phone & tablet** holds only fixed words and counts, for example the usage, on or
   off, the kind of binding (none, home network, loopback), state and reason, firewall rule, network category, whether
   the address changed, the USB and `adb` state, where `adb` was found (chosen folder, EmberDeck's download, Android SDK,

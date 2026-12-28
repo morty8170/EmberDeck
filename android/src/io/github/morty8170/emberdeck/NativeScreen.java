@@ -36,6 +36,9 @@ final class NativeScreen {
         void changeAddress();
 
         void openStore();
+
+        /** The screen for notifications on the PC (NoticeSetupActivity). */
+        void openNoticeSetup();
     }
 
     private NativeScreen() {
@@ -99,9 +102,10 @@ final class NativeScreen {
 
     /**
      * The page is not shown: E-APP-UNREACHABLE (no way answers), E-APP-CABLE-PROOF (the cable's port answered, but not
-     * as this PC) or E-APP-HTTP with the status EmberDeck answered. Tried again every 5 seconds.
+     * as this PC) or E-APP-HTTP with the status EmberDeck answered. Tried again every 5 seconds. While notifications are
+     * shared ({@code sharing}) their screen is reachable from here too: taking a yes back must not need the PC.
      */
-    static View unreachable(Context c, Actions actions, String code, int status) {
+    static View unreachable(Context c, Actions actions, String code, int status, boolean sharing) {
         LinearLayout column = column(c);
         boolean http = AppCodes.HTTP.equals(code);
         column.addView(title(c, c.getString(http ? R.string.http_error_title : R.string.unreachable_title)));
@@ -112,6 +116,9 @@ final class NativeScreen {
         column.addView(code(c, code));
         column.addView(button(c, c.getString(R.string.unreachable_retry), true, v -> actions.retryNow()));
         column.addView(button(c, c.getString(R.string.unreachable_change), false, v -> actions.changeAddress()));
+        if (sharing) {
+            column.addView(button(c, c.getString(R.string.notices_title), false, v -> actions.openNoticeSetup()));
+        }
         return frame(c, column);
     }
 
@@ -129,13 +136,17 @@ final class NativeScreen {
         ScrollView scroll = new ScrollView(c);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(c.getColor(R.color.background));
-        FrameLayout centre = new FrameLayout(c);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
         int max = dp(c, 520);
-        int width = c.getResources().getDisplayMetrics().widthPixels;
-        if (width > max) {
-            lp.width = max;
-        }
+        // Measured anew with every width: the screen stays when the phone is turned (MainActivity handles that itself).
+        FrameLayout centre = new FrameLayout(c) {
+            @Override
+            protected void onMeasure(int widthSpec, int heightSpec) {
+                int width = View.MeasureSpec.getSize(widthSpec);
+                column.getLayoutParams().width = width > max ? max : ViewGroup.LayoutParams.MATCH_PARENT;
+                super.onMeasure(widthSpec, heightSpec);
+            }
+        };
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
         centre.addView(column, lp);
         scroll.addView(centre, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         return scroll;
