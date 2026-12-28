@@ -22,7 +22,8 @@
 //    (e) no devices, new devices: everything but the AI approvals.
 //    The candidate gives files to the first device and to the defaults of (d) only; the others stay as they are to the last
 //    flag. "Mitteilungen dieses Handys zeigen" is off everywhere, no notification, no card. A second start changes nothing,
-//    and files switched off for the first device stay off on the third.
+//    and files switched off for the first device stay off on the third. A fourth start without remote.json and
+//    remote-grants.json gives no device anything back: the device list says itself which steps it passed.
 //
 // Usage (after `npm ci --ignore-scripts --prefix src/ui` and a Debug build of both trees):
 //   node scripts/Test-RightsUpdate.mjs [--run 30|35] [--old <0.30 EmberDeck.exe>] [--old35 <0.35 EmberDeck.exe>] [--new <candidate EmberDeck.exe>]
@@ -321,6 +322,15 @@ try {
       const last = of((await third.native("remote.status")).devices, free);
       await stopHost(third);
       check("(d) dritter Start: abgewählte Dateien bleiben aus, alles andere an", last.files === false && flags2.every((flag) => last[flag] === true), rightsText(last));
+
+      for (const name of ["remote.json", "remote-grants.json"]) fs.rmSync(file(dir, name));
+      const fourth = await startHost(newExe, dir);
+      await poll("remote.status", () => fourth.native("remote.status"), 30_000);
+      await sleep(2500);
+      const status4 = await fourth.native("remote.status");
+      await stopHost(fourth);
+      check("(d) vierter Start ohne beide Rechte-Dateien: kein Gerät bekommt etwas zurück", same(rightsOf(of(status4.devices, free)), rightsOf(last)) && same(rightsOf(of(status4.devices, held)), rightsOf(of(status1.devices, held))), status4.devices.map(rightsText).join("; "));
+      check("(d) vierter Start: keine Karte, keine Mitteilung, Stand wieder 3", (status4.grantsRaised ?? null) === null && logLines(dir, /rights raised notice:/).length === 0 && readJson(file(dir, "remote-grants.json"))?.grantsVersion === 3);
     }
   }
 } catch (e) {

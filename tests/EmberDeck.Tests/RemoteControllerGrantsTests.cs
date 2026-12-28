@@ -62,6 +62,13 @@ public sealed partial class RemoteControllerTests
     private void PairOn(RemoteDeviceStore store, string id, RemoteTier tier, RemoteScopes scopes = RemoteScopes.Default, bool haScripts = false, bool pcActions = false) =>
         store.Add(new RemoteDevice(id, "Demo-Pixel", "phone", tier, scopes, haScripts, null, null, Enumerable.Repeat((byte)0x42, 32).ToArray(), T0, T0) { PcActions = pcActions });
 
+    /// <summary>A device paired under 0.30: the list is left as that version writes it.</summary>
+    private void PairOnOld(string id, RemoteTier tier, RemoteScopes scopes = RemoteScopes.Default, bool haScripts = false, bool pcActions = false)
+    {
+        PairOn(new RemoteDeviceStore(DevicesPath), id, tier, scopes, haScripts, pcActions);
+        OldVersionRewritesDevices();
+    }
+
     private static bool HasEverything(RemoteDevice d) => RemoteDeviceStore.SameRights(d, RemoteDefaults.Everything.ApplyTo(d));
 
     private static RemoteDefaults Restricted => new(RemoteTier.Control, RemoteScopes.System | RemoteScopes.Media, false, false, true, false, false, false);
@@ -80,9 +87,8 @@ public sealed partial class RemoteControllerTests
     public async Task MigrationRaisesExistingDevicesOnce()
     {
         WriteOldConfig();
-        var store = new RemoteDeviceStore(DevicesPath);
-        PairOn(store, "dev-AAAAAAAAAAAAAAAAAAAA", RemoteTier.Control, haScripts: true);
-        PairOn(store, "dev-BBBBBBBBBBBBBBBBBBBB", RemoteTier.Launch, RemoteScopes.All, haScripts: true, pcActions: true);
+        PairOnOld("dev-AAAAAAAAAAAAAAAAAAAA", RemoteTier.Control, haScripts: true);
+        PairOnOld("dev-BBBBBBBBBBBBBBBBBBBB", RemoteTier.Launch, RemoteScopes.All, haScripts: true, pcActions: true);
 
         var controller = Boot();
         var notices = Notices(controller);
@@ -114,8 +120,7 @@ public sealed partial class RemoteControllerTests
     public async Task MigrationRunsOnceAndRespectsLaterRestrictions()
     {
         WriteOldConfig();
-        var store = new RemoteDeviceStore(DevicesPath);
-        PairOn(store, "dev-AAAAAAAAAAAAAAAAAAAA", RemoteTier.View);
+        PairOnOld("dev-AAAAAAAAAAAAAAAAAAAA", RemoteTier.View);
         var controller = Boot();
         await controller.Start();
 
@@ -146,8 +151,7 @@ public sealed partial class RemoteControllerTests
     public void MigrationRaisesViewOnlyDevices()
     {
         WriteOldConfig();
-        var store = new RemoteDeviceStore(DevicesPath);
-        PairOn(store, "dev-AAAAAAAAAAAAAAAAAAAA", RemoteTier.View);
+        PairOnOld("dev-AAAAAAAAAAAAAAAAAAAA", RemoteTier.View);
         var controller = Boot();
         var device = Assert.Single(new RemoteDeviceStore(DevicesPath).All);
         Assert.Equal((RemoteTier.Launch, RemoteScopes.All, true, true, true, true, true, true, false),
@@ -189,7 +193,7 @@ public sealed partial class RemoteControllerTests
         File.Delete(ConfigPath);
         File.Delete(Path.Combine(_folder, RemoteConfig.GrantsFileName));
         WriteOldConfig(RemoteUsage.Panel, enabled: false);
-        PairOn(new RemoteDeviceStore(DevicesPath), "dev-AAAAAAAAAAAAAAAAAAAA", RemoteTier.Control);
+        PairOnOld("dev-AAAAAAAAAAAAAAAAAAAA", RemoteTier.Control);
         var withDevice = Boot();
         var told = Notices(withDevice);
         await withDevice.Start();
@@ -201,7 +205,7 @@ public sealed partial class RemoteControllerTests
     public async Task MigrationIsAtomic()
     {
         WriteOldConfig();
-        PairOn(new RemoteDeviceStore(DevicesPath), "dev-AAAAAAAAAAAAAAAAAAAA", RemoteTier.View);
+        PairOnOld("dev-AAAAAAAAAAAAAAAAAAAA", RemoteTier.View);
 
         // 1. remote.json cannot be written on this start (a folder where its temporary file must go makes every write
         // fail): nothing is raised and nothing is marked …
@@ -238,6 +242,7 @@ public sealed partial class RemoteControllerTests
         File.Delete(Path.Combine(_folder, RemoteConfig.GrantsFileName));
         WriteOldConfig();
         new RemoteDeviceStore(DevicesPath).Update(Assert.Single(new RemoteDeviceStore(DevicesPath).All) with { Tier = RemoteTier.View });
+        OldVersionRewritesDevices();
         RemoteController held;
         using (new FileStream(DevicesPath, FileMode.Open, FileAccess.Read, FileShare.None))
         {
@@ -256,7 +261,7 @@ public sealed partial class RemoteControllerTests
     public async Task DowngradeAndUpgradeDoNotRaiseAgain()
     {
         WriteOldConfig();
-        PairOn(new RemoteDeviceStore(DevicesPath), "dev-AAAAAAAAAAAAAAAAAAAA", RemoteTier.View);
+        PairOnOld("dev-AAAAAAAAAAAAAAAAAAAA", RemoteTier.View);
         var controller = Boot();
         await controller.Start();
         controller.SetDevice(new RemoteDeviceChange("dev-AAAAAAAAAAAAAAAAAAAA", null, RemoteTier.Control, RemoteScopes.System, false, false, null, false)
@@ -334,7 +339,7 @@ public sealed partial class RemoteControllerTests
         // that kept the data folder): the defaults stay the installer's choice, and the device still gets the one-time
         // raise of this update (agreed with lane L5b).
         WriteOldConfig();
-        PairOn(new RemoteDeviceStore(DevicesPath), "dev-AAAAAAAAAAAAAAAAAAAA", RemoteTier.View);
+        PairOnOld("dev-AAAAAAAAAAAAAAAAAAAA", RemoteTier.View);
         var choice = RemoteDefaults.FromSetupTokens("view")!;
         RemoteController.TakeInstallerDefaults(choice, ConfigPath);
         for (var start = 0; start < 2; start++)
@@ -371,7 +376,7 @@ public sealed partial class RemoteControllerTests
         try
         {
             WriteOldConfig();
-            PairOn(new RemoteDeviceStore(DevicesPath), "dev-AAAAAAAAAAAAAAAAAAAA", RemoteTier.View);
+            PairOnOld("dev-AAAAAAAAAAAAAAAAAAAA", RemoteTier.View);
             const string tokens = "control,launch,haScripts,pcControl,approvals,data";
             using (var written = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(key, true, Microsoft.Win32.RegistryOptions.Volatile))
                 written.SetValue(AppInfo.DeviceRightsValue, tokens);
@@ -450,7 +455,7 @@ public sealed partial class RemoteControllerTests
     public async Task A_restriction_while_the_raise_is_pending_tries_the_raise_first_and_is_refused_otherwise()
     {
         WriteOldConfig();
-        PairOn(new RemoteDeviceStore(DevicesPath), "dev-AAAAAAAAAAAAAAAAAAAA", RemoteTier.View);
+        PairOnOld("dev-AAAAAAAAAAAAAAAAAAAA", RemoteTier.View);
         var restrict = new RemoteDeviceChange("dev-AAAAAAAAAAAAAAAAAAAA", null, RemoteTier.Control, RemoteScopes.System, false, false, null, false)
         {
             PcControl = false, DiscordControl = false, AgentApprovals = false, Files = false,
@@ -490,7 +495,7 @@ public sealed partial class RemoteControllerTests
     {
         // The device list cannot be read on this start: the raise is pending.
         WriteOldConfig();
-        PairOn(new RemoteDeviceStore(DevicesPath), "dev-AAAAAAAAAAAAAAAAAAAA", RemoteTier.View);
+        PairOnOld("dev-AAAAAAAAAAAAAAAAAAAA", RemoteTier.View);
         RemoteController controller;
         using (new FileStream(DevicesPath, FileMode.Open, FileAccess.Read, FileShare.None))
         {

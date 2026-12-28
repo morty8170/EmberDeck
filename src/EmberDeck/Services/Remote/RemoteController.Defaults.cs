@@ -68,8 +68,10 @@ public sealed partial class RemoteController
     /// before (3) does it all again next time; twice gives the same, and the notice of (1) is kept, so a start that ended
     /// after (2) still tells. Once marked it never runs again:
     /// later restrictions stay through restarts, further updates and a downgrade (an older EmberDeck rewrites remote.json
-    /// without the mark; remote-grants.json keeps it). Done is done: a version marked by other means (the installer's
-    /// takeover writing remote.json itself) only gets the mark beside it. Defaults the person chose before (the
+    /// without the mark; remote-grants.json keeps it). With both marks lost the device list still says how far it is
+    /// (<see cref="RemoteDeviceStore.GrantsVersion"/>), so only the defaults for new
+    /// devices pass the steps again. Done is done: a version marked by other means (the installer's takeover writing
+    /// remote.json itself) only gets the mark beside it. Defaults the person chose before (the
     /// installer's choice, <see cref="TakeInstallerDefaults"/>) are kept; only the devices pass the steps.</para>
     /// <para>A device list or remote.json that cannot be used right now leaves everything as it was and the raise
     /// pending: <see cref="Start"/>, <see cref="RemoveAllDevices"/> and <see cref="TryRaisePending"/> (before a device's
@@ -81,6 +83,7 @@ public sealed partial class RemoteController
         if (config.GrantsVersion >= RemoteConfig.CurrentGrantsVersion)
         {
             _raisePending = false;
+            _devices.KnowGrantsVersion(config.GrantsVersion);
             // Marked by other means (the installer's takeover wrote remote.json itself): the downgrade-safe mark beside it.
             try { config.KeepGrantsMark(_configPath); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("remote-rights-mark", ex); }
@@ -88,10 +91,12 @@ public sealed partial class RemoteController
         }
         var steps = GrantsSteps.Where(s => s.From >= config.GrantsVersion).ToList();
         var telling = steps.Where(s => s.Tells).ToList();
-        static RemoteDevice Through(IEnumerable<GrantsStep> steps, RemoteDevice device) => steps.Aggregate(device, (d, step) => step.Device(d));
         try
         {
+            // The device list says itself how far it is: with both marks lost no step it passed gives anything back.
             var devices = _devices.All;
+            var reached = _devices.GrantsVersion;
+            RemoteDevice Through(IEnumerable<GrantsStep> steps, RemoteDevice device) => steps.Where(s => s.From >= reached).Aggregate(device, (d, step) => step.Device(d));
             var raise = devices.Count(d => !RemoteDeviceStore.SameRights(d, Through(telling, d)));
             var notice = Math.Max(config.GrantsNotice ?? 0, raise);
             if (notice != (config.GrantsNotice ?? 0) || devices.Any(d => !RemoteDeviceStore.SameRights(d, Through(steps, d))))
@@ -99,7 +104,7 @@ public sealed partial class RemoteController
                 Save(config with { GrantsNotice = notice > 0 ? notice : null });
                 config = Config;
             }
-            var changed = _devices.ChangeAll(d => Through(steps, d));
+            var changed = _devices.ChangeAll(d => Through(steps, d), RemoteConfig.CurrentGrantsVersion);
             // Defaults the person chose before (the installer's choice taken over on this start) stay.
             var defaults = config.DefaultsChosen ? config.DeviceDefaults : steps.Aggregate(config.DeviceDefaults, (r, step) => step.Defaults(r));
             Save(config with { DeviceDefaults = defaults, GrantsVersion = RemoteConfig.CurrentGrantsVersion, GrantsNotice = notice > 0 ? notice : null, DefaultsChosen = false });

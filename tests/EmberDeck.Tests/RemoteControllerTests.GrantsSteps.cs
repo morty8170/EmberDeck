@@ -187,8 +187,8 @@ public sealed partial class RemoteControllerTests
     {
         // 0.30 → now: step 1 → 2 lifts every device as ever, and what is unrestricted then passes 2 → 3.
         WriteOldConfig();
-        PairOn(new RemoteDeviceStore(DevicesPath), Free, RemoteTier.View);
-        PairOn(new RemoteDeviceStore(DevicesPath), Held, RemoteTier.Launch, RemoteScopes.All, haScripts: true, pcActions: true);
+        PairOnOld(Free, RemoteTier.View);
+        PairOnOld(Held, RemoteTier.Launch, RemoteScopes.All, haScripts: true, pcActions: true);
         var controller = Boot();
         var notices = Notices(controller);
         await controller.Start();
@@ -231,6 +231,103 @@ public sealed partial class RemoteControllerTests
         Assert.Equal((Version2Everything, 3), (upgraded.Config.DeviceDefaults, upgraded.Config.GrantsVersion));
     }
 
+    /// <summary>remote.json and remote-grants.json are both gone or unreadable: neither says which steps were made.</summary>
+    private void LoseBothMarks(string? left)
+    {
+        foreach (var path in new[] { ConfigPath, GrantsPath })
+            if (left == null) File.Delete(path); else File.WriteAllText(path, left);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("{")]
+    [InlineData("{}")]
+    [InlineData("""{"grantsVersion":"3"}""")]
+    public async Task With_both_marks_lost_the_device_list_says_itself_which_steps_it_passed(string? left)
+    {
+        WriteVersion2(Version2Everything);
+        WriteVersion2Devices([Of(Free, Version2Everything), Of(Held, Restricted)]);
+        var controller = Boot();
+        await controller.Start();
+        controller.SetDevice(new RemoteDeviceChange(Free, null, null, null, null, false, null) { Files = false });
+        await controller.StopAsync("stopped");
+        var before = new RemoteDeviceStore(DevicesPath).All;
+        LoseBothMarks(left);
+        for (var start = 0; start < 2; start++)
+        {
+            // Nothing the person restricted comes back, neither by step 3 nor by the raise of 0.31, and nobody is told.
+            var next = Boot();
+            var notices = Notices(next);
+            await next.Start();
+            Assert.All(before, d => Assert.True(RemoteDeviceStore.SameRights(d, Stored(d.Id)), d.Id));
+            Assert.Empty(notices);
+            Assert.Null(next.Status().GrantsRaised);
+            Assert.Equal(3, RemoteConfig.Load(ConfigPath).GrantsVersion);
+            await next.StopAsync("stopped");
+        }
+    }
+
+    [Fact]
+    public async Task With_both_marks_lost_a_list_of_0_35_passes_only_step_3_and_one_of_0_30_every_step()
+    {
+        // 0.31 to 0.35 wrote "pcControl" for every device: their list went through the raise.
+        WriteVersion2Devices([Of(Free, Version2Everything), Of(Held, Restricted)]);
+        var controller = Boot();
+        var notices = Notices(controller);
+        await controller.Start();
+        Assert.True(HasEverything(Stored(Free)));
+        Assert.True(RemoteDeviceStore.SameRights(Of(Held, Restricted), Stored(Held)));
+        Assert.Empty(notices);
+        await controller.StopAsync("stopped");
+        // 0.30 knew neither the field nor a mark: this is its ordinary update.
+        LoseBothMarks(null);
+        OldVersionRewritesDevices();
+        var old = Boot();
+        var told = Notices(old);
+        await old.Start();
+        Assert.All(new RemoteDeviceStore(DevicesPath).All, d => Assert.True(HasEverything(d), d.Id));
+        Assert.Equal([2], told);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task A_sign_in_while_a_step_is_pending_does_not_make_the_list_claim_it(int version)
+    {
+        if (version == 1) { WriteOldConfig(); PairOnOld(Free, RemoteTier.View); }
+        else { WriteVersion2(Version2Everything); WriteVersion2Devices([Of(Free, Version2Everything)]); }
+        var blocker = Directory.CreateDirectory(ConfigPath + ".tmp");
+        try
+        {
+            // The step cannot be made, and the sign-in writes the whole list with the fields of this version.
+            var store = new RemoteDeviceStore(DevicesPath);
+            var blocked = Boot(store);
+            Assert.False(blocked.TryRaisePending());
+            store.Touch(Free, T0.AddMinutes(1));
+        }
+        finally { blocker.Delete(); }
+        await Boot().Start();
+        Assert.True(HasEverything(Stored(Free)));
+    }
+
+    [Fact]
+    public async Task After_a_downgrade_files_switched_off_stay_off_even_with_both_marks_lost()
+    {
+        WriteVersion2(Version2Everything);
+        WriteVersion2Devices([Of(Free, Version2Everything)]);
+        await Boot().Start();
+        // 0.35 writes the list without this version's word about it; the marks still say 3, so no step is due …
+        WriteVersion2Devices([Stored(Free)]);
+        var upgraded = Boot();
+        Assert.False(Stored(Free).Files);
+        // … and the next change by the person says so in the list again.
+        upgraded.SetDevice(new RemoteDeviceChange(Free, "Demo-Pixel 2", null, null, null, false, null));
+        await upgraded.StopAsync("stopped");
+        LoseBothMarks(null);
+        await Boot().Start();
+        Assert.Equal(("Demo-Pixel 2", false), (Stored(Free).Name, Stored(Free).Files));
+    }
     [Fact]
     public async Task Files_unticked_in_the_installer_stay_off_although_the_kept_folder_still_has_a_step_to_make()
     {
