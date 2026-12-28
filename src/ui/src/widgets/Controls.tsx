@@ -29,6 +29,8 @@ export interface DeckTileProps {
   onClick: () => void; solo?: boolean; label?: string; level?: number; className?: string;
   /** Shorter wordings of the title for narrow tiles (one line each, longest first) instead of a word broken in two. */
   short?: string[];
+  /** Shorter wordings only for a tile too low for a title on two lines; everywhere else the title breaks and stays whole. */
+  tight?: string[];
   /** Not for this device (a right it lacks): shown calm and unavailable, a touch only says where to allow it. */
   refused?: boolean;
   /** On a phone or tablet: shorter wordings of the state for a narrow tile; on a card of its own (SoloTile.tsx) also that
@@ -43,18 +45,18 @@ export function DeckTile(props: DeckTileProps) {
   return props.solo && hostRole() !== "panel" ? <SoloTile {...props} /> : <PlainTile {...props} />;
 }
 const SoloTile = lazyPart(() => import("./SoloTile").then((m) => m.SoloTile), inCard);
-function PlainTile({ icon: Icon, title, short, state, shortState, pressed, disabled = false, refused = false, onClick, solo = false, label, level, className = "" }: DeckTileProps) {
+function PlainTile({ icon: Icon, title, short, tight, state, shortState, pressed, disabled = false, refused = false, onClick, solo = false, label, level, className = "" }: DeckTileProps) {
   // The name contains what the tile shows (WCAG 2.5.3): the title and the state, and a short wording that is no part of
   // them ("Neustart" for "Neu starten") in front, so voice control finds the tile by the word on it.
   const [shown, setShown] = useState(title);
-  const full = label ?? (short?.length ? `${title}, ${state}` : undefined);
-  const name = full && short?.length && !full.toLowerCase().includes(shown.toLowerCase()) ? `${shown}, ${full}` : full;
+  const full = label ?? (short?.length || shown !== title && tight?.length ? `${title}, ${state}` : undefined);
+  const name = full && (short ?? tight)?.length && !full.toLowerCase().includes(shown.toLowerCase()) ? `${shown}, ${full}` : full;
   return (
     <button className={`deck-tile${solo ? " solo" : ""}${pressed ? " on" : ""} ${className}`} aria-pressed={pressed} aria-label={name}
       title={`${title} · ${state}`} disabled={disabled} aria-disabled={refused || undefined} data-refused={refused || undefined} onClick={onClick}>
       <span className="deck-tile-inner">
         <span className="deck-tile-icon"><Icon strokeWidth={1.8} /></span>
-        <span className="deck-tile-text"><strong>{short?.length ? <FitLabel options={[title, ...short]} onShown={setShown} /> : title}</strong>
+        <span className="deck-tile-text"><strong>{short?.length ? <FitLabel options={[title, ...short]} onShown={setShown} /> : tight?.length ? <FitLabel wraps options={[title, ...tight]} onShown={setShown} /> : title}</strong>
           <small>{shortState?.length && hostRole() !== "panel" ? <FitLabel options={[state, ...shortState]} /> : state}</small></span>
       </span>
       {level !== undefined && <span className="deck-tile-level" aria-hidden="true"><span style={{ width: `${Math.round(level * 100)}%` }} /></span>}
@@ -174,7 +176,7 @@ export function DndTile({ solo = false }: { solo?: boolean }) {
     return () => window.clearTimeout(timer);
   }, [asked]);
   const on = asked ?? saved;
-  return <>{probe}<DeckTile icon={on ? BellOff : Bell} title={t("Nicht stören")} short={device ? [t("Stille")] : undefined} state={on ? t("Ein") : t("Aus")} solo={solo} pressed={on}
+  return <>{probe}<DeckTile icon={on ? BellOff : Bell} title={t("Nicht stören")} short={device ? [t("Stille")] : undefined} tight={device ? undefined : [t("Stille")]} state={on ? t("Ein") : t("Aus")} solo={solo} pressed={on}
     onClick={() => {
       if (!device) { update((p) => { p.settings.dnd = !p.settings.dnd; }); return; }
       if (!guard("dnd.set", "pcControl")) return;

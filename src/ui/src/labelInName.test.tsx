@@ -115,6 +115,37 @@ describe("a tile that shows a shorter wording", () => {
   });
 });
 
+describe("Do not disturb on the PC: whole on two lines, shorter only where a tile has one", () => {
+  beforeEach(() => setLanguage("en"));
+  afterEach(() => { vi.restoreAllMocks(); document.getElementById("one-line")?.remove(); });
+  /** The tile as the stylesheet leaves it: `lines` for its name, `room` px wide; every letter is 6 px, 0.5 px closer together. */
+  const shown = async (lines: 1 | 2, room: number) => {
+    const style = document.createElement("style");
+    style.id = "one-line";
+    style.textContent = `.deck-tile strong { white-space: ${lines === 1 ? "nowrap" : "normal"}; letter-spacing: -0.5px; }`;
+    document.head.append(style);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(room);
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ measureText: (text: string) => ({ width: text.length * 6 }) } as never);
+    await render(<WidgetContent widget={widget("controls", { controlTiles: ["dnd"] })} />);
+    return [document.querySelector(".deck-tile strong")!.textContent, names()[0]];
+  };
+
+  it("keeps its name where it fits, with letters closer together too, and where it may break", async () => {
+    // 14 letters: 84 px, 77 px as they stand.
+    expect((await shown(1, 78))[0]).toBe("Do not disturb");
+    cleanup(); document.getElementById("one-line")?.remove(); vi.restoreAllMocks();
+    expect((await shown(2, 50))[0]).toBe("Do not disturb");
+  });
+
+  it("says one word instead of a cut name, and keeps the whole one for screen readers", async () => {
+    expect(await shown(1, 66)).toEqual(["Quiet", "Quiet, Do not disturb, Off"]);
+  });
+
+  it("leaves the name of a tile that shows its symbol only as it is", async () => {
+    expect(await shown(1, 1)).toEqual(["Do not disturb", expect.not.stringContaining("Quiet")]);
+  });
+});
+
 describe("values a flat row leaves out for the eye", () => {
   it("stay in the row's name: temperature, its range and the memory", async () => {
     await render(<WidgetContent widget={widget("sensors", { showRange: true })} />);
