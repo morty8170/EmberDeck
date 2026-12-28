@@ -27,6 +27,7 @@ public partial class MainWindow
         _captureWorld.Screens(MonitorService.Read());
         _captureWorld.Battery(OnBattery());
         _captureConfig = new CaptureConfig();
+        new StartMarker().Recover(_captureConfig); // did the last start of clips take EmberDeck down? Asked before anything of clips begins
         _photos.ShotFolder = () => _captureConfig.Current.ShotFolder; // frames and slideshow then also know ours by name in that folder
         _captures = new CaptureLibrary(shell);
         var files = new CaptureFiles();

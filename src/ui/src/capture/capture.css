@@ -62,7 +62,7 @@
     }
     &[data-beside] > .cap-words {text-align:start}
   }
-  & .cap-old {--card-radius:min(var(--cap-card-round),var(--cap-round,12px));display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;padding:5px;border-radius:var(--card-radius);overflow:hidden}
+  & .cap-old {--card-radius:min(var(--cap-card-round),var(--cap-round,12px));display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;border-radius:var(--card-radius);overflow:hidden}
   & .cap-card :is(div.cap-old) {opacity:.55}
   /* A place that waits for its first picture. */
   & .cap-card :is(.cap-last,.cap-shot)[data-empty] {border:1.5px dashed color-mix(in srgb,var(--u-ink) 24%,transparent);background:none;color:var(--u-dim);& .lucide {color:var(--u-dim)}}
@@ -79,7 +79,8 @@
     & > strong {flex:none;font-weight:640} & > span {flex:none;color:var(--u-dim)} & > em {flex:1 1 0;min-width:0;font-style:normal;color:var(--u-dim);& > .fit-label {display:block;overflow:hidden;text-overflow:ellipsis}}
   }
   & .cap-actions {width:100%;height:100%}
-  & .cap-strip-row {display:grid;gap:8px;& > .cap-old[aria-pressed=true] {border:2px solid var(--accent)}}
+  & .cap-strip-row {display:grid;gap:8px}
+  & .cap-card .cap-old {padding:5px;&[aria-pressed=true] {border:2px solid var(--accent)}}
 
   /* ---- The view in its quiet layer ---- */
   & .cap-view-stage {display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:12px;height:clamp(120px,calc(100dvh - 330px*max(1,var(--font-scale))),300px);& > .cap-picture {justify-self:center;max-height:clamp(120px,calc(100dvh - 330px*max(1,var(--font-scale))),300px)}}

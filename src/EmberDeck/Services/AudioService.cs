@@ -83,6 +83,7 @@ public sealed class AudioService : IDisposable
                         {
                             using var session = list[i];
                             var pid = session.GetProcessID;
+                            if (Own(pid)) continue;
                             var name = session.DisplayName;
                             if (pid != 0) { using var process = Process.GetProcessById((int)pid); name = process.ProcessName; } else name = "Systemklänge";
                             sessions.Add(new { id = session.GetSessionInstanceIdentifier, deviceId = device.ID, name, pid, volume = session.SimpleAudioVolume.Volume, mute = session.SimpleAudioVolume.Mute, playing = session.State == NAudio.CoreAudioApi.Interfaces.AudioSessionState.AudioSessionStateActive });
@@ -92,6 +93,9 @@ public sealed class AudioService : IDisposable
                 }
         return JsonOptions.Node(new { devices, sessions, outputSelection = "in-app" });
     }
+    /// <summary>EmberDeck's own session. While clips are kept ready it listens to the output, and Windows counts that as a program
+    /// that plays: it must neither stand in the mixer nor look like music to the sleep timer.</summary>
+    internal static bool Own(uint processId) => processId == (uint)Environment.ProcessId;
     /// <summary>Errors of a session whose program ended or whose stream went away while it was read.</summary>
     internal static bool SessionGone(Exception ex) => ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception or System.Runtime.InteropServices.COMException;
     private static string? DefaultId(MMDeviceEnumerator enumerator, DataFlow flow, Role role)
@@ -190,7 +194,8 @@ public sealed class AudioService : IDisposable
             for (var i = 0; i < list.Count; i++)
             {
                 using var session = list[i];
-                if (session.GetProcessID == 0 || session.State != NAudio.CoreAudioApi.Interfaces.AudioSessionState.AudioSessionStateActive) continue;
+                var pid = session.GetProcessID;
+                if (pid == 0 || Own(pid) || session.State != NAudio.CoreAudioApi.Interfaces.AudioSessionState.AudioSessionStateActive) continue;
                 result.Add((session.GetSessionInstanceIdentifier, session.SimpleAudioVolume.Volume));
             }
         }

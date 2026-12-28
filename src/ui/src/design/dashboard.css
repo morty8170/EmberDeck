@@ -45,7 +45,7 @@
   & > .surface-decor {display:none}
 }
 :root[data-ultra=classic] .app:not([data-style=flat],[data-card-color])[data-cards=glass] .grid-stack :is([data-widget-kind=controls],[data-widget-kind=shortcuts]) .widget:not([data-card]) :is(.tile-grid,.shortcut-grid){padding:0;gap:var(--card-gap)}
-:root[data-ultra=classic] .app:not([data-style=flat]) .grid-stack [data-widget-kind] .widget:not([data-card]) :is(.shortcut-button,.deck-tile:not(.solo)):not(.on){border-color:transparent;border-radius:var(--card-radius)}
+:root[data-ultra=classic] .app:not([data-style=flat]) .grid-stack [data-widget-kind] .widget:not([data-card]) :is(.shortcut-button,.deck-tile:not(.solo)):not(.on,[data-tone]){border-color:transparent;border-radius:var(--card-radius)}
 :root[data-ultra=classic] .app:not([data-style=flat]) .grid-stack .widget:has(.shortcut-grid) .widget-body{padding:0}
 :root[data-ultra] .app .widget .shortcut-button svg{color:var(--accent)}
 :root[data-ultra] .app .widget .play-button{background:var(--accent);color:var(--accent-ink);box-shadow:none}

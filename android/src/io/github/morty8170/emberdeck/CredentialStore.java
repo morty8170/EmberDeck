@@ -16,6 +16,9 @@ import java.security.NoSuchAlgorithmException;
  * address the person types on the set-up screen. The key belongs to the profile's addresses, so a new Wi-Fi address
  * that the PC sends over the cable takes the key along (no second device after the PC's address changed). Which page
  * may read or replace the key decides MainActivity (profile origin, cable proof, fresh pairing launch).
+ *
+ * <p>Sharing notifications (app 1.2) belongs to the key: whoever replaces or clears it here ends sharing first (Sharing),
+ * so no caller can forget it.
  */
 final class CredentialStore {
     private static final String FILE = "emberdeck";
@@ -25,6 +28,8 @@ final class CredentialStore {
     private static final String VPN = "profile.vpn";
     private static final String DEVICE = "key.device";
     private static final String KEY = "key.key";
+    /** The profile's network addresses come from a launch whose PC has not proved yet to be the paired one. */
+    private static final String LAUNCH_OPEN = "profile.launch.open";
     private static final String PAIRING_USED = "pairing.used";
     /** A cable gap is marked (MainActivity, ruling R23); kept across the process restart that may follow it. */
     private static final String GAP = "cable.gap";
@@ -40,9 +45,29 @@ final class CredentialStore {
     }
 
     private final SharedPreferences prefs;
+    /** One for the whole process, so two activities never change the hand-over file at the same time. */
+    private static Sharing sharing;
 
     CredentialStore(Context context) {
         prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE);
+        sharing(context.getApplicationContext());
+    }
+
+    private static synchronized Sharing sharing(Context context) {
+        if (sharing == null) {
+            sharing = new Sharing(new HandoverFile(context));
+        }
+        return sharing;
+    }
+
+    /**
+     * The pairing as another process of the app sees it (":share" only reads it): {device, key} and the profile, read from
+     * the file as it is now, not as this process found it when it started.
+     */
+    @SuppressWarnings("deprecation")
+    static CredentialStore fromAnotherProcess(Context context) {
+        context.getSharedPreferences(FILE, Context.MODE_MULTI_PROCESS);
+        return new CredentialStore(context);
     }
 
     synchronized Profile loadProfile() {
@@ -86,12 +111,64 @@ final class CredentialStore {
         return device == null || key == null ? null : new String[] {device, key};
     }
 
+    /** Another key than the stored one ends sharing first; false (and nothing stored) when that could not be written. */
     synchronized boolean saveKey(String device, String key) {
+        if (!sharing.keyChanging(new String[] {device, key})) {
+            return false;
+        }
         return prefs.edit().putString(DEVICE, device).putString(KEY, key).commit();
     }
 
+    /** The person forgets the PC: sharing ends first, if need be without a farewell, and the key goes in any case. */
     synchronized void clearKey() {
+        sharing.keyChanging(null);
         prefs.edit().remove(DEVICE).remove(KEY).apply();
+    }
+
+    /* ---------------- sharing notifications (Sharing) ---------------- */
+
+    synchronized boolean launchOpen() {
+        return prefs.getBoolean(LAUNCH_OPEN, false);
+    }
+
+    /** A launch brought other addresses (true), or the person typed them (false). */
+    synchronized void setLaunchOpen(boolean open) {
+        prefs.edit().putBoolean(LAUNCH_OPEN, open).apply();
+    }
+
+    /** The cable proved with {@code key} that this profile's PC is the paired one, or the person typed its own addresses. */
+    synchronized void addressesProven(String[] key, Profile p) {
+        if (p != null && p.equals(loadProfile())) {
+            setLaunchOpen(false);
+            sharing.proven(key, p);
+        }
+    }
+
+    /** The PC named its address for on the road to the page it signed in. */
+    synchronized void roadNamed(String vpn) {
+        sharing.road(loadKey(), vpn);
+    }
+
+    Handover share() {
+        return sharing.now();
+    }
+
+    /** The person's yes and choice on the app's own screen; false when it could not be kept (then nothing is shared). */
+    synchronized boolean shareOn(ShareChoice choice) {
+        return sharing.switchOn(loadKey(), loadProfile(), !launchOpen(), choice);
+    }
+
+    Sharing.Ended shareOff() {
+        return sharing.switchOff();
+    }
+
+    /** See Sharing.opened: true when the app has to send the farewell itself. */
+    synchronized boolean openedShare(boolean access) {
+        return sharing.opened(loadKey(), access);
+    }
+
+    void farewellOver(String number) {
+        sharing.farewellOver(number);
     }
 
     synchronized boolean gap() {

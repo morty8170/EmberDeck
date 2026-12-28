@@ -891,9 +891,48 @@ das Kabel wieder geht (kurz schwarzer Bildschirm). Eine Kopplung, die beim Abzie
 einem neuen **Öffnen und koppeln** ebenfalls einmal neu und leert ihren Zwischenspeicher: So kommt die Kopplungsseite
 frisch über das Kabel.
 
+### Mitteilungen des Handys am PC
+
+Seit App 1.2 kann der PC zeigen, was auf dem Handy ankommt. Das ist aus, bis du dreimal Ja sagst: am PC (das Recht
+**Mitteilungen dieses Handys zeigen** des Geräts), auf dem eigenen Bildschirm der App **Mitteilungen am PC** und auf der
+Seite von Android, die fragt, ob EmberDeck Mitteilungen lesen darf.
+
+- **Du wählst die Apps**; am Anfang ist keine gewählt. Zuerst geht nur der Name der App an den PC; **Absender und Text**
+  wählst du selbst. Lautlose Mitteilungen gehen nur, wenn du **Auch lautlose** einschaltest.
+- **Was auf dem Handy bleibt:** Einmalcodes und Passwörter, alles von Apps, deren Name sagt, dass sie für Codes oder
+  Passwörter da sind, dein Arbeitsprofil, Musik, Anrufe und andere laufende Anzeigen, und was eine App als geheim oder
+  nur für dieses Handy kennzeichnet. Codes erkennt die App an Wörtern: Einer kann durchrutschen, und eine harmlose
+  Nachricht kann zurückbleiben. Eine App für Codes oder Passwörter, die nur einen Markennamen trägt, sieht in der Liste
+  aus wie jede andere: Wähle sie nicht.
+- Alles geht **verschlüsselt** an den PC, über das Kabel, das WLAN oder das private VPN, auch bei geschlossener App. Im
+  Mobilfunk versucht die App die WLAN-Adresse des PCs nicht. Die App hebt nichts auf: Was du liest oder wegwischst,
+  verschwindet auch am PC, und was du weggewischt hast, während der PC aus war, kommt nie an.
+- **Es gilt für einen PC.** Koppelst du das Handy mit einem anderen PC oder vergisst du die Kopplung, ist es wieder aus,
+  und die Auswahl der Apps ist weg.
+- **Ausschalten** geht auch ohne den PC: Ist er nicht erreichbar, führt **PC nicht erreichbar** zum selben Bildschirm.
+  Was schon auf dem PC steht, verschwindet dort, sobald dein Handy ihn wieder erreicht, spätestens nach 24 Stunden.
+
+Der Bildschirm sagt, wie es steht, zum Beispiel, dass das Recht am PC noch aus ist. Ist der Schalter auf der Seite von
+Android grau, öffne die App-Info von EmberDeck, tippe oben rechts auf das Menü und wähle **Eingeschränkte Einstellungen
+zulassen**; hat EmberDeck die App über das Kabel installiert, ist das nicht nötig. Android 10 erlaubt es auf Handys mit
+wenig Arbeitsspeicher nicht.
+
+### Dateien vom Handy an den PC
+
+**Teilen → An den PC** schickt Fotos, Videos und andere Dateien aus jeder App an den gekoppelten PC, auch wenn die Seite
+von EmberDeck zu ist. Die App zeigt erst Namen und Größen und sendet erst nach einem Tipp auf **Senden**. Nach einer
+kurzen Unterbrechung geht es von selbst weiter, und **Am PC angekommen** steht erst da, wenn der PC bewiesen hat, dass
+er jedes Byte hat. Lass das Fenster bis dahin offen. Das Gerät braucht das Recht, Dateien zu senden. Links und bloße
+Texte sind keine Dateien, dafür wird EmberDeck nicht angeboten. Auf der Seite öffnet sich wie im Browser die Fotoauswahl
+oder die Dateiauswahl von Android. Im WLAN sind Dateien nicht verschlüsselt, wie alles andere dort; am Kabel bleiben sie
+zwischen Handy und PC.
+
 ### Was die App am Handy darf
 
-Sie fragt nur nach dem Netzwerk und seinem Zustand (Android-Berechtigungen **Internet** und Netzwerkstatus). Sie lädt
+Sie fragt nur nach dem Netzwerk und seinem Zustand (Android-Berechtigungen **Internet** und Netzwerkstatus). Das Lesen
+von Mitteilungen gehört nicht dazu: Das erlaubst nur du, in den Einstellungen von Android. Von deinen Dateien sieht sie
+nur, was du auswählst oder teilst. Die Namen der Apps in deinem App-Menü sieht sie, damit du wählen kannst; die Liste
+verlässt das Handy nie. Sie lädt
 nichts als die eigene Seite des PCs (am Kabel `http://127.0.0.1:<Port>`, nie über den Namen `localhost`; im WLAN eine
 private Adresse; unterwegs die Adresse oder der `.ts.net`-Name des PCs in deinem privaten VPN), schaltet die
 Safe-Browsing-Abfragen und Nutzungsdaten der WebView ab, und nichts von ihr wird gesichert oder auf ein anderes Handy
@@ -925,6 +964,7 @@ klappt nicht?**):
 | `E-APP-HTTP` | App-Bildschirm, PC | EmberDeck auf dem PC hat die Seite für dieses Handy abgelehnt (mit dem HTTP-Status). | Siehe [Fehlercodes](#fehlercodes) und **Es klappt nicht?** am PC. |
 | `E-APP-WEBVIEW-OLD` | App-Bildschirm, PC | Das Android System WebView des Handys ist älter als 122. | Im Play Store **Android System WebView** (und Chrome) aktualisieren (**Play Store öffnen**), dann die App neu öffnen. |
 | `E-APP-RENDERER` | PC | Die Anzeige der App ist abgestürzt; die App hat sie von selbst neu gestartet (ohne eigenen Bildschirm). | Die App schließen und neu öffnen; kommt es wieder vor, das Android System WebView aktualisieren. |
+| `E-APP-NOTICE` | App-Bildschirm, PC | EmberDeck am PC konnte die Mitteilungen der App zweimal nicht lesen; die App sendet vorerst keine. | Handy anstecken, damit die App aktualisiert wird, dann in der App **Mitteilungen am PC** aus- und wieder einschalten. |
 
 **Es klappt nicht?** am PC kennt jeden Code dieser Tabelle mit seinen Schritten: einen am Handy abgelesenen Code unter
 **Fehlermeldung mit Code** wählen; die Installationscodes nennt der PC selbst. Ohne PC-Adresse zeigt die App

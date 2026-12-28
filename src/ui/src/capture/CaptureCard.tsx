@@ -153,7 +153,7 @@ function PagePlace({ box, state, last, busy, count, scale, open }: Place & { sta
     <p className="cap-info" style={placed(f.info)}>{id && <><strong>{captureTitle()}</strong><span>{item?.away ? t("Ordner nicht erreichbar") : item ? `${when} · ${captureSize(item.bytes)}` : when}</span>{black && <em><FitLabel options={black} /></em>}</>}</p>
     <div className="cap-acts" style={placed(f.actions)}><CaptureActions item={item} game={state.game} scale={scale} onAsk={(one) => open(one.id, true)} /></div>
     {f.strip && <div className="cap-strip-row" style={{ ...placed(f.strip), gridTemplateColumns: `repeat(${f.count},minmax(0,1fr))` }}>
-      {Array.from({ length: f.count }, (_, i) => strip[i] ? <button key={strip[i].id} type="button" className="deck-tile cap-old" aria-pressed={strip[i].id === id} aria-label={t("Aufnahme zeigen: {what}", { what: `${captureTitle()}, ${time(strip[i].at)}` })}
+      {Array.from({ length: f.count }, (_, i) => strip[i] ? <button key={strip[i].id} type="button" className="deck-tile cap-old" aria-pressed={strip[i].id === id} data-tone={strip[i].id === id ? "chosen" : undefined} aria-label={t("Aufnahme zeigen: {what}", { what: `${captureTitle()}, ${time(strip[i].at)}` })}
         onClick={() => pick({ id: strip[i].id, newest })}><CapturePicture id={strip[i].id} /></button> : <div key={i} className="deck-tile cap-old" aria-hidden="true" />)}</div>}
   </div>;
 }

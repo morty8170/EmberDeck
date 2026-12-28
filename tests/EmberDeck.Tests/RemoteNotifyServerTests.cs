@@ -103,6 +103,24 @@ public sealed class RemoteNotifyServerTests : IAsyncDisposable
     private static string List(string title) => $$"""{"all":true,"list":[{"id":"{{Id}}","app":"Chat","kind":"message","title":"{{title}}","age":0}]}""";
     private string Shown() => string.Join(",", _inbox.View()["items"]!.AsArray().Select(i => i!["title"]!.GetValue<string>()));
 
+    /// <summary>No stand-in on either side: the app's Java code (HostRun.java) sends to this server.</summary>
+    [AndroidJdkFact]
+    public async Task The_android_apps_own_code_brings_notifications_to_this_host()
+    {
+        var server = await Start();
+        using var app = AndroidAppRun.Begin(DeviceId, RemoteCrypto.B64Url(Key), $"http://127.0.0.1:{Ports(server)[1]}/");
+        Assert.Equal("done ok", await app.Ask("post Familie Essen um sieben?"));
+        Assert.Equal("Familie", Shown());
+        Assert.Equal("done ok", await app.Ask("post Oma Bis gleich \U0001F44B"));
+        Assert.Equal(["Familie", "Oma"], Shown().Split(',').Order());
+        Assert.Equal("done ok", await app.Ask("drop Familie"));
+        Assert.Equal("Oma", Shown());
+        Assert.Equal("done ok", await app.Ask("many 40 " + new string('\u00FC', 300)));
+        Assert.Equal(32, _inbox.View()["items"]!.AsArray().Count);
+        Assert.Equal("done over", await app.Ask("off"));
+        Assert.Equal("", Shown());
+    }
+
     [Fact]
     public async Task The_app_reaches_the_desk_over_the_cable_the_wifi_and_the_vpn()
     {
