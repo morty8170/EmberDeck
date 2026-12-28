@@ -30,6 +30,7 @@ public final class Probe extends Activity {
         manager = getSystemService(NotificationManager.class);
         manager.createNotificationChannel(new NotificationChannel("loud", "Loud", NotificationManager.IMPORTANCE_DEFAULT));
         manager.createNotificationChannel(new NotificationChannel("silent", "Silent", NotificationManager.IMPORTANCE_LOW));
+        manager.createNotificationChannel(new NotificationChannel("hidden", "Hidden", NotificationManager.IMPORTANCE_DEFAULT));
         String[] what = String.valueOf(getIntent().getStringExtra("do")).split("\\|");
         try {
             if ("post".equals(what[0])) {
@@ -100,6 +101,10 @@ public final class Probe extends Activity {
                 break;
             case "silent":
                 b = new Notification.Builder(this, "silent").setSmallIcon(android.R.drawable.stat_notify_chat).setContentTitle("GEHEIM").setContentText("GEHEIM");
+                break;
+            case "hidden":
+                // The bench hides this channel on the lock screen, as a person does in Android's settings.
+                b = new Notification.Builder(this, "hidden").setSmallIcon(android.R.drawable.stat_notify_chat).setContentTitle("GEHEIM").setContentText("GEHEIM");
                 break;
             case "call":
                 b = plain("GEHEIM", "GEHEIM").setCategory(Notification.CATEGORY_CALL);

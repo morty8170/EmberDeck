@@ -3,8 +3,8 @@ namespace EmberDeck.Services;
 /// <summary>
 /// Music sleep timer. Runs in the host, so it keeps going when the interface reloads or another view is shown. At the
 /// end every Windows media session that is playing gets "pause" (Spotify, browsers, media players …). Optionally the
-/// volume of the playing apps sinks slowly over the last seconds and is put back after the pause, so the next start is
-/// not silent. "After this track" pauses when the current track ends (time left from the player's timeline, and at the
+/// volume of the playing apps (on other outputs than the default one only what a person hears, never a call) sinks slowly
+/// over the last seconds and is put back after the pause, so the next start is not silent. "After this track" pauses when the current track ends (time left from the player's timeline, and at the
 /// latest when the track changes).
 /// </summary>
 public sealed class SleepTimerService : IDisposable
@@ -15,7 +15,7 @@ public sealed class SleepTimerService : IDisposable
     private readonly object _gate = new();
     private System.Threading.Timer? _timer;
     private State _state = State.Idle;
-    private Dictionary<string, float>? _volumes;
+    private IReadOnlyList<SleepVolume>? _volumes;
     private bool _finishing;
     public event Action? Changed;
     /// <summary>Raised once when the timer paused the music (for a notification).</summary>
@@ -40,13 +40,21 @@ public sealed class SleepTimerService : IDisposable
 
     // ---------- Volumes before the fade, also on disk ----------
     private readonly string _volumesPath;
-    internal static Dictionary<string, float>? LoadVolumes(string path)
+    internal static IReadOnlyList<SleepVolume>? LoadVolumes(string path)
     {
-        try { return File.Exists(path) ? JsonSerializer.Deserialize<Dictionary<string, float>>(File.ReadAllText(path)) : null; }
+        try
+        {
+            if (!File.Exists(path)) return null;
+            var saved = JsonNode.Parse(File.ReadAllText(path));
+            // Before 0.36: { session: volume }, always on the default output.
+            if (saved is JsonObject old) return [.. old.Deserialize<Dictionary<string, float>>()!.Select(v => new SleepVolume(null, v.Key, v.Value))];
+            var volumes = saved.Deserialize<List<SleepVolume?>>();
+            return volumes == null || volumes.Any(v => v?.Id == null) ? null : [.. volumes.OfType<SleepVolume>()];
+        }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { return null; }
     }
     /// <summary>Writes the volumes (null deletes the file).</summary>
-    internal static void SaveVolumes(string path, Dictionary<string, float>? volumes)
+    internal static void SaveVolumes(string path, IReadOnlyList<SleepVolume>? volumes)
     {
         try { if (volumes == null) File.Delete(path); else File.WriteAllText(path, JsonSerializer.Serialize(volumes)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("sleep-timer-volumes", ex); }
@@ -185,13 +193,13 @@ public sealed class SleepTimerService : IDisposable
         {
             var playing = _audio.PlayingSessions();
             if (playing.Count == 0) return;
-            _volumes = playing.ToDictionary(p => p.Id, p => p.Volume);
+            _volumes = playing;
             SaveVolumes(_volumesPath, _volumes);
             Changed?.Invoke();
         }
         // A gentle curve: the ear hears the last part of a linear fade as a sudden drop.
         var level = (float)Math.Pow(Math.Clamp(factor, 0, 1), 1.6);
-        _audio.SetSessionVolumes(_volumes.ToDictionary(kv => kv.Key, kv => kv.Value * level));
+        _audio.SetSessionVolumes([.. _volumes.Select(v => v with { Volume = v.Volume * level })]);
     }
 
     private void RestoreVolumes()

@@ -199,6 +199,8 @@ public sealed partial class RemoteCommandTable
     {
         "dnd" => TurnsOn(step, Flag(Field(Field(_savedProfile(), "settings"), "dnd")) == true) ? "dnd on" : "dnd off",
         "oled" => TurnsOn(step, Flag(_hooks.Snapshot()["oledActive"]) == true) ? "oled on" : "oled off",
+        // Switched over: which way is only known once the screens were read (StepHdr).
+        "hdr" when step.Word != "toggle" => step.Word == "on" ? "hdr on" : "hdr off",
         "powerplan" => "power plan",
         "focus" => "window to front",
         "timer" => "timer.start",

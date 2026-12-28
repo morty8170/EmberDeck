@@ -322,8 +322,7 @@ public sealed partial class GameService
         try
         {
             var info = FileVersionInfo.GetVersionInfo(exe);
-            foreach (var candidate in new[] { info.ProductName, info.FileDescription })
-                if (candidate?.Trim() is { Length: > 1 and <= 80 } text && !text.Contains("Unreal Engine", StringComparison.OrdinalIgnoreCase) && !text.Equals("Unity Player", StringComparison.OrdinalIgnoreCase)) return text;
+            if (OwnTitle(info.ProductName, info.FileDescription) is { } title) return title;
         }
         catch (Exception ex) when (ex is FileNotFoundException or IOException or UnauthorizedAccessException or ArgumentException) { /* no version information: the folder name below */ }
         var folder = Path.GetDirectoryName(exe);
@@ -331,6 +330,9 @@ public sealed partial class GameService
             folder = Path.GetDirectoryName(folder);
         return folder != null && Path.GetFileName(folder) is { Length: > 0 } name ? name : Path.GetFileNameWithoutExtension(exe);
     }
+    /// <summary>The first of the names in a program's file that is really its own (not its game engine's), or null.</summary>
+    internal static string? OwnTitle(params string?[] names) => names.Select(n => n?.Trim())
+        .FirstOrDefault(n => n is { Length: > 1 and <= 80 } text && !text.Contains("Unreal Engine", StringComparison.OrdinalIgnoreCase) && !text.Equals("Unity Player", StringComparison.OrdinalIgnoreCase));
     private static string ProcessTitle(ProcessView p) => p.Path != null ? ExecutableTitle(p.Path) : p.Name;
 
     // ---------- Windows: processes and windows ----------

@@ -30,6 +30,8 @@ import {
   AgentBadge, ClockWidget, DiscordWidget, DndTile, GameCover, GuildBadge, LimitGauge, MicTile, MixerWidget,
   OledWidget, readRecent, rememberRecent, stepLabel, VolumeTile, WeatherWidget, type LibraryGame, type RecentChannel,
 } from "./widgets";
+import { allPages } from "./deviceLayouts";
+import { mixerSelection } from "./mixer";
 import type { GamingStat, Mode, Widget } from "./types";
 import { locale, t } from "./i18n";
 import { unitText } from "./numberFormat";
@@ -231,6 +233,8 @@ function DiscordPage({ onOpen }: { onOpen: PanelOpener }) {
   };
   const members = discord?.voice?.voice_states?.length ?? 0;
   const narrow = useNarrow();
+  // The programs chosen on the mixer card count here, too.
+  const chosen = useMemo(() => mixerSelection(allPages(profile).flatMap((page) => page.widgets), [], null)?.config, [profile]);
   return <div className="mode-page discord-page">
     <Card className="discord-call" label={t("Sprachkanal")}>
       <DiscordWidget onOpen={() => onOpen("discord")} />
@@ -257,7 +261,7 @@ function DiscordPage({ onOpen }: { onOpen: PanelOpener }) {
         </div>
       </Card>
       <Card className="discord-mixer" label={t("Audiomixer")}>
-        <MixerWidget widget={pseudoWidget("mixer")} onOpen={() => onOpen("audio")} />
+        <MixerWidget untitled widget={pseudoWidget("mixer", { mixerMode: chosen?.mixerMode, mixerPinned: chosen?.mixerPinned, mixerHidden: chosen?.mixerHidden })} onOpen={() => onOpen("audio")} />
       </Card>
       {!narrow && (profile.settings.pages?.discordTiles ?? true) && <div className="discord-tiles">
         <Card className="tile-card"><VolumeTile solo onOpen={() => onOpen("audio")} /></Card>

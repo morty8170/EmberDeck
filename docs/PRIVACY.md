@@ -57,7 +57,7 @@ Default folder: `%LOCALAPPDATA%\EmberDeck` (test copies: their own folder via `-
 | `discord-moved.json` | Window handle, process id and start time of a Discord window EmberDeck moved, until it is put back (so a crash does not leave it "always on top") | Your Windows user profile |
 | `game-launch-confirmed.json` | Games whose guessed start file you confirmed, with that file's path | Your Windows user profile |
 | `foreign-steps.json` | Only after you took over somebody else's file: which of its actions you have not agreed to yet, so that they ask before their first start. A one-way fingerprint (HMAC-SHA-256) each, no paths, keys or texts; with your yes it says that you agreed, and it goes when no profile or backup holds the action any more. Windows protects the key for it for your user account (DPAPI) | Your Windows user profile |
-| `sleep-volumes.json` | Only while the sleep timer fades the music out: the volume of each playing app, keyed by Windows' audio session identifier (it contains the program's path), so the volumes can be put back. Deleted after the fade; left behind only if EmberDeck ends during the fade, then used and deleted at the next start | Your Windows user profile |
+| `sleep-volumes.json` | Only while the sleep timer fades the music out: the volume of each app that fades and the output it plays on, keyed by Windows' audio session identifier (it contains the program's path), so the volumes can be put back. Deleted after the fade; left behind only if EmberDeck ends during the fade, then used and deleted at the next start | Your Windows user profile |
 | `view-brightness.json` | Only while a view with its own panel brightness is shown (for example a dark Standby): Windows' device id of that monitor, its brightness from before and the one EmberDeck set, so the earlier brightness can come back. Deleted once it is back; left behind only if EmberDeck ends in such a view, then used at the next start | Your Windows user profile |
 | `running.marker` | The process number of the running EmberDeck. Deleted when it ends normally; still there at the next start means the last run did not end normally | Your Windows user profile |
 
@@ -69,6 +69,13 @@ The hardware detail views keep about the last hour of a fixed set of hardware va
 memory, network rates and ping) in memory only, never on disk; they start over with every start of EmberDeck. The top
 programs (program names with their processor share, memory and graphics load) are read only while such a view is open
 and only kept for the next reading; never paths, command lines or window titles.
+
+For the **Audio mixer** EmberDeck looks at how loud each program with a running audio stream is, four times a second. It
+is one number per program that Windows provides, never the sound itself; EmberDeck only notes whether something could be
+heard and when, for a few minutes and in memory only. That you muted a program in EmberDeck it remembers until you unmute
+or close the program, so that it stays in the mixer; also in memory only, and at the latest until EmberDeck ends. To
+recognise a call it also sees whether a program is using a microphone, never what the microphone picks up. Nothing of
+this is saved or logged.
 
 **Battery queries.** While a **Batteries** widget is shown, or one of them warns about low batteries, EmberDeck reads the
 levels Windows knows. Where Windows has none, it may send battery queries to supported wireless receivers and devices on
@@ -168,7 +175,10 @@ for connections from your own home network. It is described in [Phone and tablet
   path, an address or a token, and every picture stay on the PC. **Steam friends** sends who is online and what they
   play, with the favourites; **Windows** sends the titles of open windows for a window switcher on the device's
   dashboard and, only together with **System** and while a hardware detail view is open, the names of the programs with
-  the most processor, memory and graphics load (program names tell what someone does, like window titles). Monitors,
+  the most processor, memory and graphics load (program names tell what someone does, like window titles). **Media**
+  includes the programs in the audio mixer: name, icon, volume and whether they were heard just now, and the names of
+  those you chose to keep in a mixer or away from it, but never that a program uses the microphone, and which one is your
+  game only together with **Games**. Monitors,
   windows, requests and Discord's servers and channels are named only by stand-ins that only that session can use.
   Pictures such as album covers and game art are served through addresses that only that session can use. **By default a
   new device gets every data area** (you can turn off **All data areas** in the installer and the pairing dialog; then
@@ -429,10 +439,10 @@ then, if you like, uninstall with **Also delete settings, dashboards and saved c
   paths, arguments and addresses of shortcuts, notes, checklists, picture folders (picture frame and the background of
   Standby), an own ping address, news feed addresses, GitHub
   repositories, Steam and Discord favourites, names and ids of the audio devices in audio profiles, battery devices
-  chosen for a widget, Home Assistant entities (also in built widgets, widget templates and long-press actions), game
+  chosen for a widget, the apps chosen for an audio mixer, Home Assistant entities (also in built widgets, widget templates and long-press actions), game
   library settings and an own background; web addresses in built widgets, templates and long-press actions keep only
   scheme, host and path. Names you gave yourself (pages, shortcuts, audio profiles) and the app names in audio profiles
-  and mixer widgets stay. Switched off, the export is a complete copy of the profile with all of these.
+  stay. Switched off, the export is a complete copy of the profile with all of these.
 - **Report a problem** (*Problem melden*, Settings, and **Report a problem** in the tray icon's menu): only when you
   ask for it, saved as a text file in your **Downloads** folder and shown in Explorer; nothing is uploaded or sent.
   The preview shows exactly the text of the file. It is built from fixed fields (versions, states, counts, error types

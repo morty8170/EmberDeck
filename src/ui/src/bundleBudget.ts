@@ -89,13 +89,13 @@ export const startBudget = { js: 1_571_000, css: 530_500 };
  * 9 kB can go again once the widget editor has a part of its own: then the marks need no place in shared modules).
  * JS +16,000 and CSS +6,500 (0.36: the HDR card, which a phone loads with the first such card (hdr/), with its sheet and its
  * states; measured JS 2,171,786, CSS 727,476).
- * JS +25,500 and CSS +8,000 (0.36, photos and
- * files to the PC, remote/send: 20.8 kB of script and 6.0 kB of styles in a part that loads when the person opens it, never
+ * JS +25,500 and CSS +8,000 (0.36, photos and files to the PC, remote/send: 20.8 kB of script and 6.0 kB of styles in a part that loads when the person opens it, never
  * ahead for the road, but is counted here like every part a phone loads; the start itself grew by 4.7 kB and 0.9 kB for the
  * menu row and what the transport tells apart; measured alone JS 2,170,829, CSS 728,297). JS +2,500 (0.36, the menu's way to the
  * phone's notifications in the Android app, remote/NoticeEntry.tsx with its texts; measured on top of
- * all above JS 2,198,825, CSS 734,950). */
-export const remoteBudget = { js: 2_200_500, css: 736_000 };
+ * all above JS 2,198,825, CSS 734,950). JS +5,000 (0.36, files that are waiting are never lost without a word: what is kept for a
+ * page that is loaded anew, what has arrived is recognised, names shortened by measuring; measured JS 2,203,794). */
+export const remoteBudget = { js: 2_205_500, css: 736_000 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path
@@ -124,9 +124,13 @@ export const notOnPhoneParts: readonly { module: string; why: string }[] = [
   { module: "widgets/DiscordPanel.tsx", why: "the Discord card of a page on the PC (widgets/Discord.tsx): a device has a card of its own (remote/DiscordCard.tsx)" },
   { module: "GuidePage.tsx", why: "the guide pages of the optional integrations (guidePages.tsx): opened from the settings and from cards of the PC only" },
   { module: "widgets/HomePanel.tsx", why: "the home switches of a page on the PC (extraWidgets.tsx): a device has tiles of its own (widgets/direct/EvenTiles.tsx, widgets/HomeDirect.tsx)" },
+  { module: "widgets/MixerApps.tsx", why: "the mixer's list of programs (widgets/mixerAppsParts.tsx): programs are chosen at the PC, a device never writes the profile" },
   { module: "capture/CaptureCard.tsx", why: "the capture card of a page on the PC (widgets.tsx): a device shows that it stays on the PC (0.36 base)" },
   { module: "phone/PhoneCard.tsx", why: "\"Vom Handy\" (widgets.tsx): what a phone sent stays on the PC and never goes to a device" },
   { module: "CardTools.tsx", why: "the tools of a card in the layout editor (Grid.tsx): the panel's; a device never edits a layout" },
+  { module: "editor/PanelEditor.tsx", why: "the editor of own widgets (editor/): App opens it on the PC only; a device never edits" },
+  { module: "editor/StudioEditor.tsx", why: "the same editor over the window \"Handy & Tablet\" (devices/studio/Studio.tsx): the PC's" },
+  { module: "editor/CardWays.tsx", why: "the ways into that editor on a card (Grid.tsx): the panel's menu and pencil" },
   { module: "standby/StandbyBackdrop.tsx", why: "the Standby view's own background and photo note (0.34): App shows them in the panel's Standby only; a device shows its views as cards (remote/DeviceViews.tsx)" },
 ];
 

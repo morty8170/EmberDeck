@@ -227,7 +227,7 @@ describe("custom widget", () => {
     expect(blocks[1].getAttribute("role")).toBe("button");
     expect(blocks[1].tabIndex).toBe(0);
     await act(async () => { blocks[1].dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
-    expect(run).toHaveBeenCalledWith("ha.toggle", { entity: "light.desk" });
+    expect(run).toHaveBeenCalledWith("shortcut.run", expect.objectContaining({ type: "ha", target: "light.desk", value: "toggle" }));
   });
 });
 

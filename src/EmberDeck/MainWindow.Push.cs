@@ -124,16 +124,32 @@ public partial class MainWindow
             else if (_notifications.HasPrefix(prefix)) _notifications.DeletePrefix(prefix);
         }
     }
-    // Audio changes are pushed right away (like media and Discord) instead of waiting for the next poll.
-    private object SetAudio(JsonNode args) { _audio.Set(args); PushAudio(); return true; }
-    private void PushAudio()
+    // Audio changes are pushed right away (like media and Discord) instead of waiting for the next poll. Windows is asked
+    // off the UI thread, one read at a time: changes that arrive during a read are covered by one more.
+    private bool _audioPushing, _audioPushAgain;
+    private async Task PushAudioAsync()
     {
-        try { Patch(new JsonObject { ["audio"] = _audio.Read() }); }
+        if (_closed) return;
+        if (_audioPushing) { _audioPushAgain = true; return; }
+        _audioPushing = true;
+        try
+        {
+            do
+            {
+                _audioPushAgain = false;
+                var audio = await Task.Run(_audio.Read);
+                if (_closed) return;
+                Patch(new JsonObject { ["audio"] = audio });
+            } while (_audioPushAgain);
+        }
         catch (Exception ex) { Log.Error("audio-push", ex); }
+        finally { _audioPushing = false; }
     }
-    private object SetDefaultAudio(JsonNode args) { _audio.SetDefault(Arg.Str(args, "deviceId")); PushAudio(); return true; }
-    // Several Windows audio calls in a row: off the UI thread. The chain step "Audioprofil" of a shortcut goes the same way.
+    private async Task<object> SetAudioAsync(JsonNode args) => await AudioWorkAsync(() => { _audio.Set(args); return true; });
+    private async Task<object> SetDefaultAudioAsync(JsonNode args) { var device = Arg.Str(args, "deviceId"); return await AudioWorkAsync(() => { _audio.SetDefault(device); return true; }); }
+    // Every change of Windows' audio: off the UI thread, in the order the commands came (AudioService.RunAsync), then one
+    // read for all of it. The chain step "Audioprofil" of a shortcut goes the same way.
     private async Task<object> ApplyAudioProfileAsync(JsonNode args) => await AudioWorkAsync(() => _audio.ApplyProfile(args));
     private async Task<AudioProfile.Result> ApplyAudioStepAsync(JsonNode profile) => await AudioWorkAsync(() => _audio.ApplyProfileResult(profile));
-    private async Task<T> AudioWorkAsync<T>(Func<T> work) { var result = await Task.Run(work); PushAudio(); return result; }
+    private async Task<T> AudioWorkAsync<T>(Func<T> work) { var result = await _audio.RunAsync(work); await PushAudioAsync(); return result; }
 }

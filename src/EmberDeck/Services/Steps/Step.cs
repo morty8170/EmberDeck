@@ -196,7 +196,12 @@ public sealed partial record Step(StepRow Row, string Target, string? Word, doub
     /// <summary>Missing or blank: null. Too long or no text: refused.</summary>
     private static string? Optional(JsonNode? node, int max) => node is null ? null
         : Text(node) is not { } text || text.Length > max ? throw Incomplete() : string.IsNullOrWhiteSpace(text) ? null : text;
-    internal static string? Text(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+    /// <summary>The text of a field; null for anything else, and for one with half a character (JsonText), which .NET cannot read.</summary>
+    internal static string? Text(JsonNode? node)
+    {
+        try { return node is JsonValue v && v.TryGetValue<string>(out var s) ? s : null; }
+        catch (InvalidOperationException) { return null; }
+    }
 
     /// <summary>Package family name and app id, as Windows writes them ("Example.Notes_8wekyb3d8bbwe!App").</summary>
     [GeneratedRegex(@"\A[A-Za-z0-9.\-]{3,50}_[a-z0-9]{13}![A-Za-z0-9.\-_]{1,64}\z", RegexOptions.CultureInvariant)] private static partial Regex PackageId();

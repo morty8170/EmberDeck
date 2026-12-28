@@ -50,6 +50,8 @@ type SpotifyLink = { connected?: false };
 
 /** A profile as saved on disk (profile.json, a profile slot, a daily backup, a file). The host only checks that it is
  * JSON with `version: 1` and `layouts`; the interface repairs or checks it (loadRepairedProfile) before it uses it. */
+/** A file the host has read, not checked yet, and its number for "import.dismiss". */
+export interface ReadFile<T = unknown> { file: number; data: T }
 export type SavedProfile = { version: 1; layouts: object; [field: string]: unknown };
 /** The profile slots (ProfileSlots.List): the active one and all of them in order. */
 export type ProfileSlotList = { active: string | null; items: { id: string; name: string; /** Kept automatically before a reset, a new setup or a restore. */ auto?: boolean }[] };
@@ -190,10 +192,10 @@ export type Commands = {
   "profile.flushed": { args: None; result: true };
   /** False when the save dialog was cancelled. */
   "profile.export": { args: Profile; result: boolean };
-  "profile.import": { args: None; result: SavedProfile | null };
-  /** The file just read ("profile.import", "json.import") is not taken over: cancelled, or refused by the interface's check. What
-   * stands in it does not count as foreign then (host: ForeignSteps). */
-  "import.dismiss": { args: None; result: true };
+  "profile.import": { args: None; result: ReadFile<SavedProfile> | null };
+  /** The interface is done with the file of this number ("profile.import", "json.import", "theme.import"). What no saved profile holds
+   * of it does not count as foreign any more (host: ForeignSteps). Sent by `fileDone` (DeckContext), after a save. */
+  "import.dismiss": { args: { file: number }; result: true };
   // ---- backgrounds, themes, fonts, hotkeys ----
   "background.pick": { args: { kind: "image" | "video" }; result: BackgroundMedia | null };
   "background.pickFolder": { args: None; result: BackgroundMedia | null };
@@ -204,8 +206,8 @@ export type Commands = {
   "theme.export": { args: Theme; result: boolean };
   "json.export": { args: { kind: "widget"; name: string; data: unknown }; result: boolean };
   /** The file's JSON, checked by the interface; null when the dialog was cancelled. */
-  "json.import": { args: { kind: "widget" }; result: unknown };
-  "theme.import": { args: None; result: unknown };
+  "json.import": { args: { kind: "widget" }; result: ReadFile | null };
+  "theme.import": { args: None; result: ReadFile | null };
   /** Per action "ok", "belegt" (taken by another program) or "ungültig". */
   "hotkeys.set": { args: { bindings: Record<string, string> }; result: Record<string, string> };
   "power.action": { args: { action: PowerAction }; result: boolean };
@@ -222,7 +224,9 @@ export type Commands = {
   "backups.read": { args: { day: string }; result: SavedProfile };
   "profiles.read": { args: { id: string }; result: SavedProfile };
   // ---- audio and media ----
-  "audio.set": { args: { deviceId: string; sessionId?: string; volume?: number; mute?: boolean }; result: true };
+  /** A device, one session of it, or all sessions of a program in one command (at most 64; ended ones are skipped, no
+   * error when all are gone). Unmuting: send every session of the program, the host picks those EmberDeck muted. */
+  "audio.set": { args: { deviceId: string; sessionId?: string; volume?: number; mute?: boolean } | { sessions: { deviceId: string; sessionId: string; volume?: number }[]; mute?: boolean }; result: true };
   "cursor.touch": { args: None; result: true };
   "audio.default": { args: { deviceId: string }; result: true };
   /** Applies output, microphone and volumes in this order (audioProfilePayload). */
@@ -235,7 +239,7 @@ export type Commands = {
   "network.ping": { args: { enabled: boolean } & LeaseHolder; result: true };
   "weather.search": { args: { name: string }; result: Place[] };
   "weather.read": { args: Profile["settings"]["weather"]; result: Weather };
-  "shortcut.run": { args: Shortcut | Pick<Shortcut, "type" | "target">; result: true };
+  "shortcut.run": { args: Shortcut | Pick<Shortcut, "type" | "target"> | (StepFields & { id: string; label: string }); result: true };
   /** A saved shortcut by its id only: the host reads type, target, arguments, start folder, script, keys and steps from
    * the saved profile. The panel may use it; a phone or tablet only with the tier "Programme starten" (over USB and
    * Wi-Fi, R44; widgets/shortcutStart.ts), every kind of tile (lane L8b). A tile with "Jedes Mal fragen"

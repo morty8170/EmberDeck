@@ -41,7 +41,6 @@ export const enDevices35: Record<string, string> = {
   "Keine Insel: Die Karten beginnen weiter oben.": "No island: the cards start higher up.",
   "Wechselt von selbst zu Spiel, Medien oder Standby. Aus: immer deine Seiten.": "Switches to game, media or standby on its own. Off: always your pages.",
   "Direkt": "Direct",
-  "Knöpfe": "Buttons",
   // Standby
   "Dashboard bleibt an": "Dashboard stays on",
   "Uhr nach 1 Minute": "Clock after 1 minute",

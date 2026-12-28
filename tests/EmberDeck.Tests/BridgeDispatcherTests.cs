@@ -45,6 +45,36 @@ public sealed class BridgeDispatcherTests
     };
 
     [Theory]
+    // Half an emoji, alone, at the end, before another escape, and both halves the wrong way round.
+    [InlineData("""{"a":"x \ud83d"}""", "x \uFFFD")]
+    [InlineData("""{"a":"\uDE00 x"}""", "\uFFFD x")]
+    [InlineData("""{"a":"\ud83d\n\ud83d\u00fc"}""", "\uFFFD\n\uFFFD\u00fc")]
+    [InlineData("""{"a":"\ude00\ud83d"}""", "\uFFFD\uFFFD")]
+    // A whole one, a path that only looks like it, and one after an escaped backslash.
+    [InlineData("""{"a":"\ud83d\ude00 \uD83D\uDE00"}""", "\U0001F600 \U0001F600")]
+    [InlineData("""{"a":"C:\\ud83d"}""", "C:\\ud83d")]
+    [InlineData("""{"a":"C:\\\ud83d"}""", "C:\\\uFFFD")]
+    [InlineData("""{"a":"plain \u00fc"}""", "plain \u00fc")]
+    public void Half_a_character_becomes_a_whole_one_and_nothing_else_changes(string json, string text)
+    {
+        var node = System.Text.Json.Nodes.JsonNode.Parse(JsonText.Whole(json))!;
+        Assert.Equal(text, node["a"]!.GetValue<string>());
+        // What .NET could not do with half of one: write it again.
+        Assert.Contains("\"a\"", node.ToJsonString());
+    }
+
+    [Fact]
+    public async Task A_message_with_half_a_character_reaches_its_command_and_can_be_stored()
+    {
+        // Before, one in a name or note kept the whole profile from being saved.
+        string? stored = null;
+        var bridge = new BridgeDispatcher(new BridgeCommands { { "test.save", args => { stored = args.ToJsonString(); return true; } } }, (id, result, error) => _answers.Add((id, result, error)));
+        await bridge.ReceiveAsync(Dashboard, Message("test.save", """{"shortcuts":[{"label":"Musik \ud83d"}]}"""));
+        Assert.Equal([$"{Id}|True|"], Answers());
+        Assert.Equal("Musik \uFFFD", System.Text.Json.Nodes.JsonNode.Parse(stored!)!["shortcuts"]![0]!["label"]!.GetValue<string>());
+    }
+
+    [Theory]
     [MemberData(nameof(ForeignSources))]
     public async Task Other_origins_and_frames_are_not_read_and_get_no_answer(string? source)
     {

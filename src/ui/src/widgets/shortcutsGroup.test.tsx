@@ -36,7 +36,7 @@ describe("A tap on the PC", () => {
   });
   it("does the same from a button of a built widget", async () => {
     fakeDeck.reset({ profile: profileWith([audio, chain]) });
-    const Buttons = () => { const { execute } = useActionRunner(); return <>{["a", "c"].map((id) => <button key={id} onClick={() => execute({ kind: "shortcut", id })}>{id}</button>)}</>; };
+    const Buttons = () => { const execute = useActionRunner(); return <>{["a", "c"].map((id) => <button key={id} onClick={() => execute({ kind: "shortcut", id }, "x", "")}>{id}</button>)}</>; };
     await render(<Buttons />);
     for (const name of ["a", "c"]) await click(getByRole("button", name));
     expect(fakeDeck.actions.run.mock.calls).toEqual([["shortcut.run", audio], ["shortcut.run", chain]]);

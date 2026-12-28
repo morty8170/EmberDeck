@@ -55,23 +55,24 @@ export function DeviceControls({ widget, direct, onOpen }: { widget: Widget; dir
 /** A tile whose content is a value (0–100): drag = the value, tap = `onOpen`. The surface is a role-less wrapper, the
  * slider and the button are siblings in it (README). `value` null: nothing to drag (not read, not adjustable).
  * `allowed` false (the device lacks the right, or the preview): the fill stays where it is and `onRefused` says why as
- * soon as the value would move – once per drag or key press, not first at the release. */
-function DirectLevelTile({ icon: Icon, title, short, state, shortState = [], value, label, sliderLabel, disabled = false, allowed, onRefused, onOpen, onCommit }: {
-  icon: ComponentType<{ size?: number; strokeWidth?: number }>; title: string; short?: string; state: string; shortState?: string[]; value: number | null; label: string; sliderLabel: string;
+ * soon as the value would move – once per drag or key press, not first at the release. `target`: whose value it is; a drag
+ * sets only the one it began on, headphones that become the output meanwhile keep their volume. */
+function DirectLevelTile({ target, icon: Icon, title, short, state, shortState = [], value, label, sliderLabel, disabled = false, allowed, onRefused, onOpen, onCommit }: {
+  target?: string; icon: ComponentType<{ size?: number; strokeWidth?: number }>; title: string; short?: string; state: string; shortState?: string[]; value: number | null; label: string; sliderLabel: string;
   disabled?: boolean; allowed: boolean; onRefused: () => void; onOpen: () => void; onCommit: (value: number) => void;
 }) {
   const inSheet = useInSheet();
-  const refused = useRef(false);
+  const refused = useRef(false), held = useRef(target);
   // The short wording on the tile is part of its spoken name (Controls.tsx DeckTile).
   const [wording, setWording] = useState(title);
   const g = useDirectGesture({ onTap: onOpen, label: label.toLowerCase().includes(wording.toLowerCase()) ? label : `${wording}, ${label}`, disabled,
     drag: value === null ? undefined : { axis: inSheet ? "x" : "y", value, min: 0, max: 100, step: 5, label: sliderLabel,
       valueText: (v) => t("{v} Prozent", { v }),
       onChange: () => { if (!allowed && !refused.current) { refused.current = true; onRefused(); } },
-      onCommit: (next) => { refused.current = false; if (allowed) onCommit(next); } } });
+      onCommit: (next) => { refused.current = false; if (allowed && (!g.dragging || held.current === target)) onCommit(next); } } });
   const moving = allowed ? g.dragValue : null;
   const shown = moving ?? value ?? 0;
-  return <div className={`deck-tile direct-level${moving !== null ? " dragging" : ""}`} data-axis={inSheet ? "x" : "y"} {...g.surface}
+  return <div className={`deck-tile direct-level${moving !== null ? " dragging" : ""}`} data-axis={inSheet ? "x" : "y"} {...g.surface} onPointerDown={(event) => { held.current = target; g.surface.onPointerDown(event); }}
     style={{ ...g.surface.style, "--level": `${shown}%` } as CSSProperties}>
     {g.slider && <div className="direct-level-fill" {...g.slider} {...(allowed ? {} : { "aria-valuenow": value ?? 0 })} />}
     <button className="direct-level-open" {...g.button}>
@@ -87,7 +88,7 @@ function DirectBrightnessTile() {
   const { monitors, levels, read, set, main, level, state, shortState } = useBrightnessTile(open, useUnderSheet());
   const guard = useDirectGuard();
   return <>
-    <DirectLevelTile icon={Sun} title={t("Helligkeit")} state={state} shortState={shortState} value={typeof level === "number" ? level : null} disabled={!main}
+    <DirectLevelTile target={main?.id} icon={Sun} title={t("Helligkeit")} state={state} shortState={shortState} value={typeof level === "number" ? level : null} disabled={!main}
       label={t("Helligkeit {state}, für jeden Monitor einstellen", { state })} sliderLabel={t("Helligkeit von {name}", { name: main?.label ?? "" })}
       allowed={guard.may("pcControl")} onRefused={() => guard.refuse("display.brightness")}
       onOpen={() => setOpen(true)} onCommit={(value) => { if (main && guard("display.brightness", "pcControl")) set(main.id, value); }} />
@@ -105,7 +106,7 @@ function DirectVolumeTile({ onOpen }: { onOpen?: () => void }) {
   const guard = useDirectGuard();
   const [sheet, setSheet] = useState(false);
   const [draft, setDraft] = useState<number | null>(null);
-  useEffect(() => { setDraft(null); }, [output?.volume, output?.mute]);
+  useEffect(() => { setDraft(null); }, [output?.id, output?.volume, output?.mute]);
   useEffect(() => {
     if (draft === null) return;
     const timer = window.setTimeout(() => setDraft(null), VOLUME_HOLD_MS);
@@ -115,7 +116,7 @@ function DirectVolumeTile({ onOpen }: { onOpen?: () => void }) {
   const muted = draft === null && !!output?.mute;
   const state = !output || pct === null ? t("Kein Gerät") : muted ? t("Stumm") : percent(pct);
   return <>
-    <DirectLevelTile icon={muted ? VolumeX : Volume2} title={t("Lautstärke")} short={t("Audio")} state={state} shortState={output ? [] : [t("Fehlt")]} value={output ? pct : null}
+    <DirectLevelTile target={output?.id} icon={muted ? VolumeX : Volume2} title={t("Lautstärke")} short={t("Audio")} state={state} shortState={output ? [] : [t("Fehlt")]} value={output ? pct : null}
       label={t("Lautstärke {state}, Mixer öffnen", { state })} sliderLabel={t("Lautstärke")}
       allowed={guard.may("control")} onRefused={() => guard.refuse("audio.set")}
       onOpen={() => (onOpen ? onOpen() : setSheet(true))}

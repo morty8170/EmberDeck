@@ -360,7 +360,7 @@ public sealed class HdrService(IDisplayColor color, Func<TimeSpan, Task>? pause 
 
     /// <summary>Why this screen cannot be switched, known without asking Windows to; null when it can. A wish that Windows
     /// holds back can be taken back ("off").</summary>
-    private static HdrProblem? Refusal(DisplayColor? screen, int error, bool on) => screen switch
+    internal static HdrProblem? Refusal(DisplayColor? screen, int error, bool on) => screen switch
     {
         null => error == Win32Code.Success ? HdrProblem.NotThere : Meaning(error),
         { State: HdrState.Unsupported } => HdrProblem.Unsupported,

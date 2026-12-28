@@ -74,7 +74,7 @@ export interface AppInfo { version: string; firstRun: boolean; portable: boolean
 /** A change that would make the profile larger than the host saves is refused right away with a clear reason
  * (otherwise every following autosave would fail). */
 function checkedSize(profile: Profile): Profile {
-  if (profileTooLarge(profile)) throw new Error(msg("Das Profil wäre größer als 2 MB und könnte nicht gespeichert werden. Große Shortcut-Icons, Bilder im Widget-Baukasten oder lange Notizen verkleinern."));
+  if (profileTooLarge(profile)) throw new Error(msg("Das Profil wäre größer als 2 MB und könnte nicht gespeichert werden. Große Shortcut-Icons, Bilder in eigenen Widgets oder lange Notizen verkleinern."));
   return profile;
 }
 
@@ -116,6 +116,10 @@ export interface DeckActions {
   clearLoadError: () => void;
   /** Closes one message of the toast stack (after its button was pressed). */
   dismissToast: (id: number) => void;
+  /** Done with a file the host has read, by its number (ReadFile): taken over, changed, cancelled or refused. Exactly once for each,
+   * after the last change that takes something of it over. What the profile holds by then is saved, and the rest no longer counts as
+   * somebody else's. */
+  fileDone: (file: number) => void;
 }
 /** `failed`: the caller shows the failure in its own place and gets its text (for a right the device does not have, with the
  * way to it) instead of a toast. */
@@ -597,15 +601,28 @@ export function DeckProvider({ children }: { children: ReactNode }) {
     flushSync(() => update(withEntry(entry), { history: false, entries: true }));
     void saveNow().catch(() => undefined /* a failed save is shown by the autosave ("Nicht gespeichert") */);
   }), [loaded, update, saveNow, device]);
+  // Done with a file (fileDone). In a paint with the change before it or after it, so the newest profile holds what was taken over.
+  const [doneFiles, setDoneFiles] = useState<readonly number[]>([]);
+  const fileDone = useCallback((file: number) => { if (!device) setDoneFiles((files) => [...files, file]); }, [device]);
+  useEffect(() => {
+    if (!doneFiles.length) return;
+    void (async () => {
+      // With autosave off (a profile that could not be read) nothing was taken over.
+      try { if (loaded) await saveNow(); }
+      catch { return; /* the autosave shows it and tries again; until it works all of the file counts as somebody else's */ }
+      setDoneFiles((files) => files.filter((file) => !doneFiles.includes(file)));
+      for (const file of doneFiles) await call("import.dismiss", { file }).catch(() => undefined /* logged by the host; the file goes on counting as somebody else's, so it asks once too often */);
+    })();
+  }, [doneFiles, history.present, loaded, saveNow, saveRetry]);
   const undoStep = useCallback(() => { changes.current++; setHistory(undo); }, []);
   const restartStep = useCallback(() => setHistory(restartHistory), []);
   const redoStep = useCallback(() => { changes.current++; setHistory(redo); }, []);
   const clearLoadError = useCallback(() => setLoadError(""), []);
   const actions = useMemo<DeckActions>(() => ({
-    update, setEditing, replace, undo: undoStep, redo: redoStep, restartHistory: restartStep, run, toast, clearLoadError, dismissToast,
+    update, setEditing, replace, undo: undoStep, redo: redoStep, restartHistory: restartStep, run, toast, clearLoadError, dismissToast, fileDone,
     setSnapshot: (s) => store.set(s),
     patchSnapshot: (patch) => store.set(applyPatch(store.get(), patch)),
-  }), [update, setEditing, replace, undoStep, redoStep, restartStep, run, toast, clearLoadError, dismissToast, store]);
+  }), [update, setEditing, replace, undoStep, redoStep, restartStep, run, toast, clearLoadError, dismissToast, fileDone, store]);
   const status = useMemo<DeckStatus>(() => ({ ready, connected, version, app, loadError, initError }), [ready, connected, version, app, loadError, initError]);
   const inbox = useMemo<Inbox>(() => ({ requests, notifications }), [requests, notifications]);
   const toastState = useMemo<ToastState>(() => ({ message: toasts.at(-1)?.text ?? "", messageAction: toasts.at(-1)?.action ?? null, toasts }), [toasts]);

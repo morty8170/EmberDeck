@@ -112,7 +112,8 @@ public partial class MainWindow : Window
         _spectrum.Bands += bands => Dispatcher.BeginInvoke(() => { Emit("spectrum", bands); _remoteHub.PublishEvent("spectrum", bands); });
         // Audio changes reported by Windows (volume keys, another default device, an app starting) go out at once; the
         // regular update then reads audio only every 30 s as a safety net (AudioService.Current).
-        _audio.Changed += () => Dispatcher.BeginInvoke(() => { if (!_closed) PushAudio(); });
+        _audio.Icon = _icons.Address;
+        _audio.Changed += () => Dispatcher.BeginInvoke(() => PushAudioAsync().Forget("audio-push"));
         _audio.Watch();
         // Discord events: speaking is pushed as a tiny patch; member or channel changes re-read the voice state.
         _discordConnection.SpeakingChanged += () => Dispatcher.BeginInvoke(() =>

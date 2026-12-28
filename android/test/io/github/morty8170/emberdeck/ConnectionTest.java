@@ -280,6 +280,13 @@ final class ConnectionTest {
         check(!Connection.typedKeepsKey(null, Connection.fromManual("192.168.1.10:47823")), "no profile");
     }
 
+    void testAddressesALaunchBroughtAreNotProvenByATapOnConnect() {
+        Profile trusted = new Profile(47823, LAN);
+        check(Connection.typedProves(trusted, Connection.fromManual("192.168.1.10:47823"), false), "the PC's own address, typed by the person");
+        check(!Connection.typedProves(trusted, Connection.fromManual("192.168.1.10:47823"), true), "a launch filled the field, and its PC has proved nothing");
+        check(!Connection.typedProves(trusted, Connection.fromManual("192.168.1.11:47823"), false), "another PC");
+    }
+
     void testWithoutAKeyTheCableIsOnlyForThePairingLaunch() {
         // Review RA I-1: any app on the phone may listen on localhost:<port>; a phone without a key cannot tell it apart.
         check(Connection.cableAllowed(true, false), "with a key the cable proof decides");

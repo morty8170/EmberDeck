@@ -26,8 +26,9 @@ public sealed class ForeignSteps(string path)
     private static readonly byte[] Entropy = "emberdeck-foreign-steps"u8.ToArray();
 
     private readonly Lock _gate = new();
-    /// <summary>One set per file that was read, the newest last.</summary>
-    private readonly List<HashSet<string>> _waiting = [];
+    /// <summary>One set per file that was read, by the file's number.</summary>
+    private readonly Dictionary<int, HashSet<string>> _waiting = [];
+    private int _files;
     /// <summary>What became foreign (true) or was agreed to (false) and is not in the file yet, because it is busy.</summary>
     private readonly Dictionary<string, bool> _unsaved = new(StringComparer.Ordinal);
     /// <summary>The file: fingerprint, and whether it is foreign (true) or agreed to (false).</summary>
@@ -42,29 +43,37 @@ public sealed class ForeignSteps(string path)
     /// it. <paramref name="own"/>: every saved profile (the shown one, the others, the backups); what the person has in one of them
     /// already is not foreign, unless it is marked there, or this version cannot read it: then it could be something else. (What
     /// stands on the list from an earlier import stays on it.)</summary>
-    public void Arrived(JsonNode file, IEnumerable<JsonNode> own)
+    /// <returns>The file's number, for <see cref="Dismiss"/>.</returns>
+    public int Arrived(JsonNode file, IEnumerable<JsonNode> own)
     {
         HashSet<string> found;
         // Read twice, a field has two meanings: the interface takes the last one.
         try { found = [.. Contents(file).Select(c => c.Content)]; }
-        catch (ArgumentException ex) { Log.Error("import-field-twice", ex); throw new InvalidDataException(Unclear); }
+        catch (Exception ex) when (NotClear(ex)) { Log.Error("import-field-unclear", ex); throw new InvalidDataException(Unclear); }
         if (found.Count > 0)
             foreach (var (content, loose, marked) in own.SelectMany(Saved))
                 if (!marked && content != loose) found.Remove(content);
         if (found.Count > MaxInFile) throw new InvalidDataException(TooMany);
-        lock (_gate) _waiting.Add(found);
+        lock (_gate) { _waiting.Add(++_files, found); return _files; }
     }
 
-    /// <summary>The newest file was cancelled or refused: nothing of it was taken over.</summary>
-    public void Dismiss() { lock (_gate) if (_waiting.Count > 0) _waiting.RemoveAt(_waiting.Count - 1); }
+    /// <summary>The interface is done with this file: cancelled, refused, or taken over and saved. What a saved profile holds of it
+    /// stands on the list by now (<see cref="Kept"/>); the rest is nobody's any more, so the same thing built by the person is their
+    /// own. Named by its number, because another one may have been read meanwhile (a second widget loaded over the first in the
+    /// builder).</summary>
+    public void Dismiss(int file) { lock (_gate) _waiting.Remove(file); }
 
     /// <summary>A profile is about to be saved: what it holds of the files read before goes onto the list.</summary>
     public void Kept(JsonNode profile)
     {
         lock (_gate)
         {
-            if (_waiting.All(w => w.Count == 0)) return;
-            foreach (var (content, _, _) in Contents(profile)) if (Waits(content, take: true)) _unsaved[content] = true;
+            if (_waiting.Values.All(w => w.Count == 0)) return;
+            // One nobody can walk through may hold all of it, and saving never fails because of this list.
+            List<string> here;
+            try { here = [.. Contents(profile).Select(c => c.Content)]; }
+            catch (Exception ex) when (NotClear(ex)) { Log.Error("foreign-steps-profile", ex); here = [.. _waiting.Values.SelectMany(w => w)]; }
+            foreach (var content in here) if (Waits(content, take: true)) _unsaved[content] = true;
             Save();
         }
     }
@@ -132,7 +141,7 @@ public sealed class ForeignSteps(string path)
     private bool Waits(string content, bool take)
     {
         var found = false;
-        foreach (var set in _waiting) found |= take ? set.Remove(content) : set.Contains(content);
+        foreach (var set in _waiting.Values) found |= take ? set.Remove(content) : set.Contains(content);
         return found;
     }
 
@@ -176,8 +185,10 @@ public sealed class ForeignSteps(string path)
     private static List<(string Content, string Loose, bool Marked)> Saved(JsonNode profile)
     {
         try { return Contents(profile); }
-        catch (ArgumentException ex) { Log.Swallow("foreign-steps-profile", ex); return []; }
+        catch (Exception ex) when (NotClear(ex)) { Log.Swallow("foreign-steps-profile", ex); return []; }
     }
+    /// <summary>A field that stands there twice (ArgumentException), or one whose name has half a character.</summary>
+    private static bool NotClear(Exception ex) => ex is ArgumentException or InvalidOperationException;
     private static bool Set(JsonNode? mark) => mark is not null && !(mark is JsonValue v && v.TryGetValue<bool>(out var on) && !on);
 
     private static (string Content, string Loose, bool Asks)? Read(JsonNode? node)
