@@ -81,7 +81,7 @@ public static class LaunchConfirmation
         // What an id is shown as: its name, else on the PC the id itself (Exact: letter by letter). A name out of the profile can
         // come from the same file as the step, so it is marked as such.
         (string Text, bool Exact, bool Named) Id(string kind, string id) => nameOf?.Invoke(kind, id) is { } name ? (Shorten(name), false, true) : device ? (Loc.T("Name nicht bekannt", "Name not known"), false, false) : (id, true, false);
-        string Label(string german, string english, bool fromProfile) => fromProfile ? Loc.T(german + " (vom Profil)", english + " (from the profile)") : Loc.T(german, english);
+        string Label(string label, bool fromProfile) => fromProfile ? label + Loc.T(" (vom Profil)", " (from the profile)") : label;
         var known = Steps.StepTable.Find(type, target);
         yield return new Row(Loc.T("Art", "Kind"), type switch
         {
@@ -115,8 +115,8 @@ public static class LaunchConfirmation
                 "text" => "Text",
                 "ha" => Loc.T("Entität", "Entity"),
                 "app" or "script" or "system" or "package" or "focus" => Loc.T("Programm", "Program"),
-                "theme" => Label("Theme", "Theme", named),
-                "game" => Label("Spiel", "Game", named),
+                "theme" => Label("Theme", named),
+                "game" => Label(Loc.T("Spiel", "Game"), named),
                 _ => known is null ? Loc.T("Programm", "Program") : Loc.T("Ziel", "Target"),
             }, shown, exact);
         }
@@ -125,11 +125,11 @@ public static class LaunchConfirmation
             if (known.Value == Steps.StepValue.Channel)
             {
                 var channel = Id(type, value);
-                if (channel.Named || device) yield return new Row(Label("Kanal", "Channel", channel.Named), Visible(channel.Text), Exact: false);
+                if (channel.Named || device) yield return new Row(Label(Loc.T("Kanal", "Channel"), channel.Named), Visible(channel.Text), Exact: false);
                 // Only the number says for sure which channel it is; it stays on the PC (threat model T22).
                 if (!device) yield return new Row(Loc.T("Kanalnummer", "Channel number"), Visible(value));
             }
-            else if (known.Value == Steps.StepValue.DeviceName) yield return new Row(Label("Gerätename", "Device name", true), Visible(Shorten(value)), Exact: false);
+            else if (known.Value == Steps.StepValue.DeviceName) yield return new Row(Label(Loc.T("Gerätename", "Device name"), true), Visible(Shorten(value)), Exact: false);
             else yield return new Row(Loc.T("Wert", "Value"), Visible(ValueWithUnit(known.Value, value)), Exact: false);
         }
         if (Text(step, "arguments") is { Length: > 0 } arguments) yield return new Row(type is "claude" or "codex" ? Loc.T("Aufgabe", "Task") : Loc.T("Argumente", "Arguments"), Visible(arguments));

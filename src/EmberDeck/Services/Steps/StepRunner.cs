@@ -31,7 +31,10 @@ public sealed record StepRun(IReadOnlyList<StepResult> Steps, Exception? Error)
 
 /// <summary>A step of a chain that did not work: the message names it ("Schritt 2 („Lauter“): …", English in en-host.ts).</summary>
 public sealed class StepFailedException(int number, string name, Exception reason)
-    : InvalidOperationException($"Schritt {number} („{name}“): {CommandErrors.Describe(reason, "shortcut.run")}", reason);
+    : InvalidOperationException($"Schritt {number} („{name}“): {Said(reason)}", reason)
+{
+    private static string Said(Exception reason) => CommandErrors.Describe(reason, "shortcut.run");
+}
 
 /// <summary>Why a start asks first: <paramref name="EveryTime"/>, the person's switch "Jedes Mal fragen"; <paramref name="Foreign"/>,
 /// the steps that came from somebody else's file and were not agreed to yet; <paramref name="Whole"/>, whether these are all that

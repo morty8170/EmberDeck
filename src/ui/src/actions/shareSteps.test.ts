@@ -85,6 +85,15 @@ it("keeps a mark only when it is one", () => {
   }
 });
 
+it("leaves out where an entry came from, but still asks in an older version", () => {
+  // Whoever reads the file marks everything in it anew; `confirm` alone is what a version before 0.36 understands.
+  for (const imported of [true, "always"]) {
+    expect(exported({ type: "media", target: "next", confirm: true, imported })).toEqual({ id: "one", label: "Demo", type: "media", target: "next", confirm: true });
+    expect(exported({ type: "app", target: "", confirm: true, imported, steps: [{ type: "media", target: "next", imported }] })).toMatchObject({ confirm: true, steps: [{ type: "media", target: "next" }] });
+    expect(JSON.stringify(exported({ type: "app", target: "", confirm: true, imported, steps: [{ type: "media", target: "next", imported }] }))).not.toContain("imported");
+  }
+});
+
 it("keeps of a Windows tile only which one it is", () => {
   for (const target of ["audio", "display", "discord"]) expect(exported({ type: "system", target, value: "Kim" })).toEqual({ id: "one", label: "Demo", type: "system", target });
   expect(exported({ type: "system", target: "Kim" }).target).toBe("");

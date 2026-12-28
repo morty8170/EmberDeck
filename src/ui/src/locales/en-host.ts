@@ -14,6 +14,9 @@ export const enHost: Record<string, string> = {
   "Das Skript hat sich geändert. Bitte noch einmal tippen.": "The script has changed. Please tap again.",
   "Diese Datei enthält zu viele Aktionen. Es wurde nichts übernommen.": "This file contains too many actions. Nothing was taken over.",
   "Diese Datei ist beschädigt: Ein Feld steht doppelt darin. Es wurde nichts übernommen.": "This file is damaged: one field appears in it twice. Nothing was taken over.",
+  // Both also stand in the interface's own texts (en.ts); keep the English in step.
+  "Dieses Audioprofil gibt es nicht mehr.": "This audio profile no longer exists.",
+  "OLED-Schutz: kein Zielmonitor.": "OLED protection: no target monitor.",
   "Datei nicht gefunden. Bitte im Shortcut neu wählen.": "File not found. Please choose it again in the shortcut.",
   "Diese App ist auf diesem PC nicht mehr installiert.": "This app is no longer installed on this PC.",
   "Der Player hat das nicht angenommen.": "The player did not accept that.",
@@ -80,6 +83,7 @@ export const enHost: Record<string, string> = {
   "Ordner": "Folder",
   "Startordner": "Start folder",
   "Programm": "Program",
+  "Datei": "File",
   // AI agents
   "Claude-Anbindung konnte nicht konfiguriert werden. Bestehende Einstellungen prüfen.": "The Claude connection could not be configured. Check the existing settings.",
   "Zuerst lokales Claude anbinden.": "Connect local Claude first.",
