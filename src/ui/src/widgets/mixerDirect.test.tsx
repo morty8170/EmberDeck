@@ -293,6 +293,11 @@ describe("the hard moments, played by the real host", () => {
   });
 });
 
+it.each([["audioLevel.css", ".volume-under"], ["audioLevel.css", ".level-part"], ["mixerDirect.css", "& > .mix-detail"], ["mixerDirect.css", ".mix-label"]])("%s, %s: a line that clips keeps room for g, p and y, which Safari cuts otherwise", (file, selector) => {
+  const css = readFileSync(join(__dirname, file), "utf8"), rule = css.split("\n").join(" ").split("}").find((part) => part.includes(`${selector} {`) && part.includes("overflow: hidden"))!;
+  expect(rule).toMatch(/margin-block: -\.1em; padding-block: \.1em;/);
+});
+
 it("has the bell of the system sounds on a level in the text's colour, like every line symbol there: the accent is the fill's", () => {
   const css = readFileSync(join(__dirname, "audioLevel.css"), "utf8");
   expect(css).toMatch(/\.level-symbol, \.app \.level \.mix-app > svg \{[^}]*\bcolor: inherit;/);

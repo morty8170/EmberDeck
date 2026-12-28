@@ -84,7 +84,7 @@ export const startBudget = { js: 1_571_000, css: 530_500 };
  * CSS 721,192; the panel's start stays within its budget). JS +7,000 (0.36, that web app together with the three kinds,
  * the two new rights and the tolerance for newer profiles; measured JS 2,145,285). JS +11,000 and CSS +1,000 (0.36, the
  * mixer that shows only what counts, merged on top: its rule, the places that stay, the programs' icons and names on every
- * size and their English texts; the list where programs are chosen stays on the PC; measured JS 2,156,402, CSS 722,110). */
+ * size and their English texts; the list where programs are chosen stays on the PC; measured JS 2,156,402, CSS 722,286). */
 export const remoteBudget = { js: 2_158_000, css: 722_500 };
 
 /**
