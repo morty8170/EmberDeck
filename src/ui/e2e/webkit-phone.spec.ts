@@ -706,7 +706,7 @@ for (const target of targets) {
       test.setTimeout(240_000);
       await pair();
       const { page, pc } = s, left: string[] = [];
-      const rows: WidgetKind[][] = [["media", "controls", "checklist"], ["sensors", "timer", "discord"]];
+      const rows: WidgetKind[][] = [["media", "controls", "checklist"], ["sensors", "timer", "discord"], ["hdr"]];
       const neutral = async () => {
         await page.touchscreen.tap(2, target.height / 2);
         await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); });

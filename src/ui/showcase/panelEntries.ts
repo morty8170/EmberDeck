@@ -4,7 +4,7 @@
 import { clockDesigns, clockDials, withDesign, withFace } from "../src/clock/clockConfig";
 import { sampleCustom, type Block, type CustomWidget, type DataSource } from "../src/custom";
 import { widgetCatalog } from "../src/profile";
-import { controlTiles, type Notification, type PendingRequest, type Profile, type Shortcut, type WidgetConfig, type WidgetKind } from "../src/types";
+import { controlTiles, type Notification, type PendingRequest, type Profile, type Shortcut, type Snapshot, type WidgetConfig, type WidgetKind } from "../src/types";
 import type { DemoBundle } from "./demo-data";
 
 /** What the page is told instead of the demo data. */
@@ -34,6 +34,23 @@ export interface Entry {
   settings?: Partial<Profile["settings"]>;
   /** A state beside the usual one: left out by -Quick. */
   extra?: true;
+}
+
+/** The HDR card with one screen to five, and in every state the host has a word for (HdrService); null: not read yet. */
+export function hdrStates(): { name: string; hdr: NonNullable<Snapshot["hdr"]> | null }[] {
+  type Screen = NonNullable<Snapshot["hdr"]>[number];
+  const at = (id: number, place: Screen["place"], state: Screen["state"], more: Partial<Screen> = {}): Screen => ({ id: `demo-${id}`, number: id, place, state, ...more });
+  const deck = at(9, "deck", "unsupported"), left = at(1, "left", "off"), many = (count: number, state = (i: number): Screen["state"] => i % 2 ? "off" : "on") => Array.from({ length: count }, (_, i) => at(i + 1, "number", state(i), i === 3 ? { main: true } : {}));
+  return [
+    { name: "one", hdr: [at(1, "only", "off", { main: true })] }, { name: "one-on", hdr: [at(1, "only", "on", { main: true })] }, { name: "one-deck", hdr: [at(1, "only", "on", { main: true }), deck] },
+    { name: "one-busy", hdr: [at(1, "only", "off", { main: true, busy: true })] }, { name: "one-policy", hdr: [at(1, "only", "blocked", { main: true, reason: "policy" })] },
+    { name: "three", hdr: [left, at(2, "middle", "on", { main: true }), at(3, "right", "off"), deck] }, { name: "five", hdr: [...many(5), deck] }, { name: "five-off", hdr: many(5, () => "off") },
+    { name: "busy", hdr: [at(1, "left", "on", { busy: true }), at(2, "right", "off", { main: true }), deck] }, { name: "paused", hdr: [at(1, "left", "blocked", { reason: "windows" }), at(2, "right", "on", { main: true }), deck] },
+    { name: "policy", hdr: [at(1, "left", "blocked", { reason: "policy" }), at(2, "right", "blocked", { main: true, reason: "policy" })] }, { name: "mirrored", hdr: [at(1, "top", "mirrored", { main: true }), at(2, "bottom", "on")] },
+    { name: "unknown", hdr: [left, at(2, "right", "unknown", { main: true }), deck] },
+    { name: "none", hdr: [at(1, "only", "unsupported", { main: true }), deck] }, { name: "none-three", hdr: [at(1, "left", "unsupported"), at(2, "middle", "unsupported", { main: true }), at(3, "right", "unsupported"), deck] },
+    { name: "loading", hdr: null }, { name: "no-screen", hdr: [] },
+  ];
 }
 
 export function panelEntries(bundle: DemoBundle, lang: "de" | "en"): Entry[] {
@@ -180,6 +197,7 @@ export function panelEntries(bundle: DemoBundle, lang: "de" | "en"): Entry[] {
     // Windows names its power plans in its own language; a person adds more of them.
     ...[3, 7].map((count) => ({ label: `powerplan:${count}`, kind: "powerplan" as const, config: {}, state: patch({ powerPlan: { active: `plan-${count - 1}`, error: null, plans: (de ? ["Ausbalanciert", "Energiesparmodus", "Höchstleistung", "Ultimative Leistung", "Leise am Abend", "Spielen", "Videoschnitt und Rendern"]
       : ["Balanced", "Power saver", "High performance", "Ultimate Performance", "Quiet evenings", "Gaming", "Video editing and rendering"]).slice(0, count).map((name, i) => ({ id: `plan-${i}`, name, builtIn: i < 4 })) } }) })),
+    ...hdrStates().map(({ name, hdr }) => ({ label: `hdr:${name}`, kind: "hdr" as const, config: {}, state: patch({ hdr }) })),
     { label: "limits:manual", kind: "limits", config: {}, settings: { claudeLimitsAuto: false } },
     { label: "agents:idle", kind: "agents", config: { agent: "codex" }, state: patch({ codex: { ...snapshot.codex, sessions: [] } }) },
     { label: "agents:long", kind: "agents", config: { agent: "codex" }, state: patch({ codex: { ...snapshot.codex, sessions: [{ ...snapshot.codex.sessions[0], step: "commandExecution", output: `${snapshot.codex.sessions[0].output}\n\n${story}\n\n${story}`,

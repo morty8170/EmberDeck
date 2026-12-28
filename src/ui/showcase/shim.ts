@@ -176,8 +176,15 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
       case "discord.action": return args?.action === "servers" ? { guilds: [{ id: "3001", name: "Demo server" }] } : args?.action === "channels" ? { channels: [{ id: "2001", name: "Game night", type: 2 }, { id: "2002", name: "Lounge", type: 2 }] } : true;
       case "discord.windows": return [];
       case "display.brightness": return 70;
+      // HDR: only the demo's own state changes. A device asks for it with "hdr" (RemoteCommands.PcControl.cs).
+      case "display.hdr": {
+        const screen = (demo.snapshot.hdr ?? []).find((s: any) => s.id === args?.id);
+        if (screen) { screen.state = args?.on ? "on" : "off"; emit({ event: "patch", data: { hdr: structuredClone(demo.snapshot.hdr) } }); }
+        return screen ? { id: screen.id, state: screen.state } : null;
+      }
       // A phone's or tablet's monitor list (RemoteCommands.PcControl.cs): handles and "Display 2", EmberDeck on the second.
-      case "display.list": return { monitors: [{ id: "demo-1", label: "Display 1", primary: true, panel: false }, { id: "demo-2", label: "Display 2", primary: false, panel: true }],
+      case "display.list": if (args?.hdr) return { monitors: (demo.snapshot.hdr ?? []).map(({ state: hdr, ...s }: any) => ({ ...s, hdr, label: `Display ${s.number}`, primary: !!s.main, panel: s.place === "deck" })), oledActive: state.oled, oledTarget: null };
+        return { monitors: [{ id: "demo-1", label: "Display 1", primary: true, panel: false }, { id: "demo-2", label: "Display 2", primary: false, panel: true }],
         oledActive: state.oled, oledTarget: "demo-1" };
       case "wallpaper.list": return { available: false, items: [] };
       case "diagnostics.export": return { saved: null };
