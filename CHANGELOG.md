@@ -48,6 +48,17 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
   and nothing after it runs. A shortcut that is still running does not start a second time.
 - **Shortcuts from a phone or tablet** need the rights of every step. They stop when you remove the device, change its rights
   or switch off, at the PC, the way it came in by (home network, cable or VPN).
+- **The Audio mixer shows only what counts right now:** the output, your running game, every app you hear or heard in the
+  last five minutes, and the microphone. Every app stands there once, with its name and icon, also when it runs in several
+  parts or plays on several outputs, and one fader moves all of it. The output is always first, the microphone last, and
+  nothing changes places while you touch the mixer. The Discord Stream view and phones and tablets show the same choice.
+- **You decide which apps stay.** The button at the top right of the mixer opens the list of apps beside the card: tap one to
+  keep it there (**Pinned**, **Angeheftet**) or to keep it away (**Stays hidden**, **Bleibt weg**). An app you mute in the
+  mixer stays there until you unmute or close it. [Pages and widgets](docs/user-guide.md#pages-and-widgets).
+- **The mixer with a headset that has an output of its own for calls:** the first fader says which output it moves, and
+  choosing another output leaves the one for calls alone. How many more apps there are stands in the title as **+N**, and the
+  large mixer links to the Windows volume mixer.
+- **The sleep timer** also fades music on other outputs than the usual one, but never a call.
 - **The QR code for an iPhone or iPad is valid for 10 minutes**, like the short code. The window on the PC says until when,
   and turns to the next step as the device gets there.
 - **While the PC is off**, the page on an iPhone or iPad says what to check and offers **Try again** (**Erneut versuchen**).
@@ -63,6 +74,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 
 - **OLED protection stays on** when only HDR, the colours or the refresh rate of a screen change, and the black picture goes
   back to its screen if Windows moved it.
+- **Audio mixer:** on low cards a tap on a fader jumped to another volume; the level now goes with your finger. An app with
+  several audio sessions needed several drags and taps. When nothing played, the Discord Stream view and phones and tablets
+  showed every app. EmberDeck listed itself while its visualizer listened to the PC's sound, and the sleep timer took that for
+  music.
+- **Headphones that connect while you drag the volume** keep their own volume instead of getting the one under your finger, in
+  the mixer, on the volume tile and on the volume card of a phone or tablet.
+- **Window switcher:** the program icons are sharp.
 - **Custom widgets:** a larger card could show less than a smaller one, with names cut off and rings or switches missing. An
   action chosen for a ring, bar or graph did nothing. In English, a microphone switch read "on" while the microphone was
   open.
