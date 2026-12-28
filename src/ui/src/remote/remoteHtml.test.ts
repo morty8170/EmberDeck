@@ -2,9 +2,10 @@
 // Policy matches the server's header (RemoteSecurity.Headers) wherever the host is not known in advance: only its own
 // scripts, no frames, no workers, no forms; the socket to its own host. The panel's picture hosts are allowed for the
 // preview frame only in effect (on a phone the header, which applies as well, allows its own pictures alone).
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { ICON_SEARCH } from "./pairing";
 
 const html = readFileSync(join(__dirname, "..", "..", "remote.html"), "utf8");
 const csp = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(html)?.[1] ?? "";
@@ -40,14 +41,38 @@ describe("remote.html", () => {
     expect(scripts.every(([, , content]) => content === "")).toBe(true);
   });
 
+  it("has a start picture for each iPhone and iPad screen, in exactly its pixels, and none for another", () => {
+    const icons = join(__dirname, "..", "..", "public", "icons");
+    const links = [...html.matchAll(/<link rel="apple-touch-startup-image" media="screen and \(device-width:(\d+)px\) and \(device-height:(\d+)px\) and \(-webkit-device-pixel-ratio:(\d)\) and \(orientation:(portrait|landscape)\)" href="\.\/icons\/([^"]+)"\/>/g)]
+      .map(([, w, h, ratio, way, file]) => ({ w: Number(w), h: Number(h), ratio: Number(ratio), way, file }));
+    expect(links.length).toBe(html.split("apple-touch-startup-image").length - 1);
+    for (const { w, h, ratio, way, file } of links) {
+      const [across, down] = way === "portrait" ? [w * ratio, h * ratio] : [h * ratio, w * ratio];
+      const png = readFileSync(join(icons, file));
+      expect([file, png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([`start-${across}x${down}.png`, across, down]);
+      // The server hands out icons by this pattern only (RemoteStatic.IconName); small, since a phone loads one of them.
+      expect(file).toMatch(/^[a-z0-9-]{1,64}\.png$/);
+      expect(png.length).toBeLessThan(12_000);
+    }
+    expect(new Set(links.map(({ file, ratio }) => `${file} ${ratio}`)).size).toBe(links.length);
+    expect(readdirSync(icons).filter((name) => name.startsWith("start-")).sort()).toEqual(links.map(({ file }) => file).sort());
+    // An iPad is turned on its Home Screen, too.
+    const tablets = links.filter(({ w }) => w >= 600);
+    expect(tablets.filter(({ way }) => way === "landscape")).toHaveLength(tablets.length / 2);
+    expect(links.filter(({ w, way }) => w < 600 && way === "landscape")).toEqual([]);
+  });
+
   it("is made for the home screen: full screen with the notch, own manifest and icon, its own entry", () => {
     expect(html).toContain('content="width=device-width,initial-scale=1,viewport-fit=cover"');
     expect(html).toContain('<meta name="apple-mobile-web-app-capable" content="yes"/>');
     expect(html).toContain('<link rel="manifest" href="./manifest.webmanifest"/>');
     expect(html).toContain('src="/src/remoteMain.tsx"');
-    const manifest = JSON.parse(readFileSync(join(__dirname, "..", "..", "public", "manifest.webmanifest"), "utf8")) as { display: string; start_url: string; icons: { src: string; sizes: string; purpose: string }[] };
+    const manifest = JSON.parse(readFileSync(join(__dirname, "..", "..", "public", "manifest.webmanifest"), "utf8")) as { display: string; id: string; start_url: string; icons: { src: string; sizes: string; purpose: string }[] };
     expect(manifest.display).toBe("standalone");
-    expect(manifest.start_url).toBe("./");
+    // The icon's own address: opened in a browser it says that the icon was added without "Open as Web App" (PairScreen.tsx
+    // ICON_SEARCH). The app stays the same one as before (id).
+    expect(manifest.start_url).toBe("./" + ICON_SEARCH);
+    expect(manifest.id).toBe("/");
     expect(manifest.icons.map((i) => `${i.sizes} ${i.purpose}`)).toEqual(["192x192 any", "512x512 any", "512x512 maskable", "180x180 any"]);
     // Each icon is a PNG of its size (IHDR width and height).
     for (const icon of manifest.icons) {

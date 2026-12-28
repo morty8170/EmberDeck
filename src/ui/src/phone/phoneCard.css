@@ -1,0 +1,6 @@
+/* "Vom Handy": one part fills the card, two share it equally, beside each other on a wide card and one above the other on
+   any other. */
+.phone-card { height: 100%; min-height: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 12px; }
+@container deck-widget (aspect-ratio < 3 / 2) {
+  .phone-card { grid-auto-flow: row; grid-auto-rows: minmax(0, 1fr); grid-template: none / minmax(0, 1fr); }
+}

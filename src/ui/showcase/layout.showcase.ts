@@ -73,6 +73,10 @@ const layouts: Record<string, Slot[]> = {
   large2: [
     w("photos", 0, 0, 8, 6, { photoFit: "contain" }), w("markets", 8, 0, 4, 6),
   ],
+  // The kinds of 0.36, smallest and usual.
+  new36: [
+    w("hdr", 0, 0, 2, 2), w("capture", 2, 0, 2, 2), w("phone", 4, 0, 2, 2), w("phone", 6, 0, 5, 2), w("hdr", 0, 2, 4, 2), w("capture", 4, 2, 4, 3),
+  ],
 };
 /** Screens in CSS pixels: panels, desktop sizes, portrait, bars and Windows scaling (W × H at S % = W/S × H/S). */
 const screens: [string, number, number][] = [

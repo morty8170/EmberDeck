@@ -311,8 +311,8 @@ const defaultScopes = ["system", "media", "weather", "games", "homeAssistant", "
 /** Every data area (remote/scopes.ts), as "everything allowed" grants them. */
 const allScopes = [...defaultScopes, "calendar", "notes", "photos", "notifications", "discordVoice", "friends", "windows"];
 /** The rights of their own, all granted (the default for new devices and after the one-time raise of the update). */
-const everything = { haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true };
-const nothingMore = { haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false };
+const everything = { haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true, files: true };
+const nothingMore = { haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false, files: false };
 export const demoRemote = () => ({
   usage: "panel", enabled: true, listening: false, address: "192.0.2.10", port: 47823, interfaceId: null as string | null,
   reason: null as string | null, firewall: "ok", category: "private", isolated: false, startHidden: true,
@@ -333,7 +333,7 @@ export const demoRemote = () => ({
     // The EmberDeck app on the USB cable (its own 127.0.0.1 page): connected and secure, "Programme und Shortcuts
     // starten" off.
     { id: "demo-device-pixel", name: "Demo-Pixel", form: "phone", tier: "control", scopes: allScopes, ...everything, layoutId: null as string | null,
-      viewport: demoScreens.pixel, connected: true, secure: true, pairedAt: "", lastSeen: "", pairedDaysAgo: 3, seenMinutesAgo: 0, lastClient: "app 1.0.0 · WebView 140" as string | null },
+      viewport: demoScreens.pixel, connected: true, secure: true, pairedAt: "", lastSeen: "", pairedDaysAgo: 3, seenMinutesAgo: 0, lastClient: "app 1.0.0 · WebView 140" as string | null, phoneNotices: false },
   ],
   /** What remote.defaults answers: new devices may do everything (the installer's and the setup's preselection). */
   deviceDefaults: { tier: "launch", scopes: allScopes, ...everything },

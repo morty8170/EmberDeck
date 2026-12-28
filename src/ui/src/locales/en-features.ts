@@ -139,6 +139,12 @@ export const enFeatures: Record<string, string> = {
   "Sterne, Downloads, Issues, Pull Requests und Builds deiner Repositories.": "Stars, downloads, issues, pull requests and builds of your repositories.",
   "Steam-Freunde": "Steam friends",
   "Wer online ist und was gerade gespielt wird.": "Who is online and what is being played.",
+  "HDR": "HDR",
+  "HDR deiner Bildschirme an- und ausschalten.": "Switch HDR of your screens on and off.",
+  "Aufnahme": "Capture",
+  "Screenshots und die letzten Sekunden als Clip speichern.": "Save screenshots and the last seconds as a clip.",
+  "Vom Handy": "From your phone",
+  "Mitteilungen und Fotos von deinem Handy.": "Notifications and photos from your phone.",
   // ---- Widget library: what a widget needs (optional services) ----
   "Optional: {what}": "Optional: {what}",
   "SteamGridDB für fehlende Cover": "SteamGridDB for missing covers",

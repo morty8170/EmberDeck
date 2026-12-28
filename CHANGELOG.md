@@ -6,6 +6,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 
 ## [Unreleased]
 
+## [0.35.3] - 2026-12-28
+
 ### Security
 
 - **Shortcuts from an imported profile always ask before they run several steps**, on the PC and on a phone or tablet.
@@ -1818,7 +1820,8 @@ Highlights of the private development versions, in short.
 - **0.1 to 0.7** Touch dashboard with fixed views for Gaming, Media, Development, Discord Stream and Standby, Codex
   and Claude Code integration with approvals, Home Assistant, OLED protection, automatic views.
 
-[Unreleased]: https://github.com/morty8170/EmberDeck/compare/v0.35.2...HEAD
+[Unreleased]: https://github.com/morty8170/EmberDeck/compare/v0.35.3...HEAD
+[0.35.3]: https://github.com/morty8170/EmberDeck/releases/tag/v0.35.3
 [0.35.2]: https://github.com/morty8170/EmberDeck/releases/tag/v0.35.2
 [0.35.1]: https://github.com/morty8170/EmberDeck/releases/tag/v0.35.1
 [0.35.0]: https://github.com/morty8170/EmberDeck/releases/tag/v0.35.0

@@ -433,13 +433,78 @@ public sealed class RemoteCommandsLaunchTests
         // address, so it cannot show it. Broken entries and Windows targets other than the shortcut editor's stay too.
         var host = new Host();
         var table = host.Table();
-        foreach (var id in new[] { "sc-share", "sc-chain-share", "sc-odd", "sc-empty", "sc-unknown", "sc-system-odd", "sc-chain-hole", "sc-chain-odd" })
+        foreach (var id in new[] { "sc-share", "sc-chain-share", "sc-odd", "sc-empty", "sc-system-odd", "sc-chain-hole", "sc-chain-odd" })
         {
             Assert.Equal(PcOnly, (await Refused(table, Launcher, "shortcut.start", $$"""{"id":"{{id}}"}""")).Message);
             Assert.Equal(PcOnly, (await Refused(table, Launcher, "shortcut.start", $$"""{"id":"{{id}}","confirmed":true}""")).Message);
         }
         Assert.Empty(host.Saved);
         Assert.Empty(host.Calls);
+        Assert.Empty(host.Reports);
+    }
+
+    private const string NeedsNewer = "Braucht ein neueres EmberDeck.";
+
+    [Fact]
+    public async Task A_tile_of_a_later_version_says_so_on_the_device_and_starts_nothing()
+    {
+        // A kind or a step this version does not know: no start, no question, no report – also not of the steps it knows,
+        // and not with a token the device holds from before.
+        var host = new Host();
+        var table = host.Table();
+        var saved = host.Profile!["shortcuts"]!.AsArray();
+        saved.Add(A("""{ "id": "sc-newer-step", "label": "Abend", "type": "app", "target": "", "steps": [ { "type": "url", "target": "https://example.com/" }, { "type": "wait", "target": "time", "value": 2 } ] }"""));
+        saved.Add(A("""{ "id": "sc-newer-bare", "label": "Ruhe", "type": "relax", "confirm": true }"""));
+        var token = TokenOf(await table.RunAsync(Launcher, "shortcut.start", A("""{"id":"sc-imported"}""")));
+        foreach (var id in new[] { "sc-unknown", "sc-newer-step", "sc-newer-bare" })
+        {
+            Assert.Equal(NeedsNewer, (await Refused(table, Launcher, "shortcut.start", $$"""{"id":"{{id}}"}""")).Message);
+            Assert.Equal(NeedsNewer, (await Refused(table, Launcher, "shortcut.start", Confirm($$"""{"id":"{{id}}"}""", token))).Message);
+            // The same through a button of a built widget.
+            host.Profile!["layouts"]!["standard"]![0]!["widgets"]![1]!["config"]!["custom"]!["blocks"]![0]!["action"] = A($$"""{"kind":"shortcut","id":"{{id}}"}""");
+            Assert.Equal(NeedsNewer, (await Refused(table, Launcher, "custom.run", Block("w-custom", "b-keys"))).Message);
+        }
+        // The rights come first: a device without them learns nothing about the tile.
+        Assert.Equal(NotGranted, (await Refused(table, new Caller(RemoteTier.Control), "shortcut.start", """{"id":"sc-unknown"}""")).Message);
+        Assert.Empty(host.Saved);
+        Assert.Empty(host.Calls);
+        Assert.Empty(host.Reports);
+    }
+
+    /// <summary>Blocks with one value a later version may bring, each with a tap this version would run.</summary>
+    public static TheoryData<string> NewerBlocks => new(
+        """{ "type": "dial", "label": "Regler", "source": { "kind": "ha", "entity": "light.secret" }, "action": { "kind": "deck", "action": "mediaNext" } }""",
+        """{ "type": "button", "label": "Regler", "source": { "kind": "phone", "field": "secret" }, "action": { "kind": "deck", "action": "mediaNext" } }""",
+        """{ "type": "button", "label": "Regler", "source": { "kind": "system", "field": "secret" }, "action": { "kind": "deck", "action": "mediaNext" } }""",
+        """{ "type": "button", "label": "Regler", "source": { "kind": "formula", "expr": "a", "vars": { "a": { "kind": "file", "path": "secret" }, "b": { "kind": "ha", "entity": "light.secret" } } }, "action": { "kind": "deck", "action": "mediaNext" } }""",
+        """{ "type": "button", "label": "Regler", "action": { "kind": "deck", "action": "mediaNext" }, "longAction": { "kind": "capture", "what": "secret" } }""",
+        """{ "type": "button", "label": "Regler", "action": { "kind": "deck", "action": "mediaNext" }, "longAction": { "kind": "deck", "action": "secret" } }""",
+        """{ "type": "button", "label": "Regler", "action": { "kind": "deck", "action": "mediaNext" }, "longAction": { "kind": "power", "action": "secret" } }""",
+        """{ "type": "button", "label": "Regler", "action": { "kind": "deck", "action": "mediaNext" }, "rules": [ { "op": ">=", "value": "secret" } ] }""");
+
+    [Theory]
+    [MemberData(nameof(NewerBlocks))]
+    public async Task A_block_of_a_later_version_reaches_a_device_as_its_name_only_and_does_nothing(string json)
+    {
+        var host = new Host();
+        var block = A(json);
+        block["id"] = "b-new"; block["size"] = "l";
+        var blocks = host.Profile!["layouts"]!["standard"]![0]!["widgets"]![1]!["config"]!["custom"]!["blocks"]!.AsArray();
+        var known = blocks[1]!.DeepClone();
+        blocks.Clear(); blocks.Add(known); blocks.Add(block);
+        var before = host.Profile.ToJsonString();
+        // "newer" is no type of the builder, so the interface shows its sentence there (custom.ts drawnCustom).
+        var sent = RemoteProjection.Profile(host.Profile, RemoteScopes.All, new RemoteHandles(), "/m/CAP", null)["layouts"]!["standard"]![0]!["widgets"]![1]!["config"]!["custom"]!["blocks"]!.AsArray();
+        Assert.Equal("""{"id":"b-new","type":"newer","label":"Regler","size":"l"}""", sent[1]!.ToJsonString(Json));
+        Assert.Equal("b-page", sent[0]!["id"]!.GetValue<string>());
+        // Nothing a device may see or watch comes from it, and the saved profile stays as it is.
+        Assert.DoesNotContain("light.secret", RemoteDashboard.HaShown(host.Profile, null));
+        Assert.Equal(before, host.Profile.ToJsonString());
+        // The device is never offered a tap; one it makes up is refused, whichever of the two.
+        foreach (var args in new[] { """{"widget":"w-custom","block":"b-new"}""", """{"widget":"w-custom","block":"b-new","long":true}""" })
+            Assert.Equal(NeedsNewer, (await Refused(host.Table(), new Caller(RemoteTier.Launch, pcActions: true, discordControl: true, haScripts: true), "custom.run", args)).Message);
+        Assert.Empty(host.Calls);
+        Assert.Empty(host.Saved);
         Assert.Empty(host.Reports);
     }
 

@@ -26,7 +26,7 @@ public sealed class RemotePairPromptTests
 {
     private static string L(string german, string english) => Loc.T(german, english);
 
-    private static readonly string[] Order = ["control", "haScripts", "launch", "pcActions", "pcControl", "discord", "approvals", "data"];
+    private static readonly string[] Order = ["control", "haScripts", "launch", "pcActions", "pcControl", "discord", "approvals", "files", "data"];
 
     private static string[] Ticked(RemotePairPrompt.Dialog dialog) => [.. dialog.Rights.Where(box => box.IsChecked == true).Select(box => (string)box.Tag)];
 
@@ -44,14 +44,14 @@ public sealed class RemotePairPromptTests
                 // The words of the rights model, in its order; each box is named for screen readers, its line is the help text.
                 Assert.Equal([L("Bedienen", "Control"), L("Home-Assistant-Skripte und Szenen", "Home Assistant scripts and scenes"),
                     L("Programme und Shortcuts starten", "Start programs and shortcuts"), L("PC-Aktionen", "PC actions"), L("PC-Steuerung", "PC controls"),
-                    L("Discord bedienen", "Control Discord"), L("KI-Freigaben", "AI approvals"), L("Alle Datenbereiche", "All data areas")],
+                    L("Discord bedienen", "Control Discord"), L("KI-Freigaben", "AI approvals"),
+                    L("Dateien an den PC senden", "Send files to the PC"), L("Alle Datenbereiche", "All data areas")],
                     all.Rights.Select(AutomationProperties.GetName));
                 Assert.Equal(L("Auch Kalender, Notizen, Fotos, Meldungen, Discord, Steam-Freunde, Fenster", "Also calendar, notes, photos, notifications, Discord, Steam friends, windows"),
                     AutomationProperties.GetHelpText(all.Right("data")));
                 Assert.All(all.Rights, box => Assert.False(string.IsNullOrEmpty(AutomationProperties.GetHelpText(box)), (string)box.Tag));
                 // "KI-Freigaben" carries its short note about Wi-Fi, on the card and in its help text.
-                var wifi = L("Im WLAN gehen Befehle und Pfade der Anfragen unverschlüsselt übers Netz – nur im eigenen Heimnetz, am sichersten per USB-Kabel mit der EmberDeck-App.",
-                    "Over Wi‑Fi the commands and paths of the requests travel unencrypted – only on your own home network, safest over the USB cable with the EmberDeck app.");
+                var wifi = L("Im WLAN gehen Befehle und Pfade der Anfragen unverschlüsselt übers Netz.", "Over Wi‑Fi the commands and paths of the requests travel unencrypted.");
                 Assert.Contains(Logical(all.Right("approvals")).OfType<TextBlock>(), t => t.Text == wifi && t.FontSize >= 12);
                 Assert.EndsWith(wifi, AutomationProperties.GetHelpText(all.Right("approvals")), StringComparison.Ordinal);
                 Assert.DoesNotContain(Logical(all.Right("pcControl")).OfType<TextBlock>(), t => t.Text == wifi);
@@ -61,7 +61,7 @@ public sealed class RemotePairPromptTests
             finally { all.Window.Close(); }
 
             // Settings with less: only what they say; data areas of their own stay as they are when "Alle" stays off.
-            var some = new RemoteDefaults(RemoteTier.Control, RemoteScopes.Default | RemoteScopes.Notes, false, true, true, false, false);
+            var some = new RemoteDefaults(RemoteTier.Control, RemoteScopes.Default | RemoteScopes.Notes, false, true, true, false, false, false);
             var dialog = RemotePairPrompt.Build("Demo-Pixel", "690690", "qr", "phone", some, null, owner: null, NativeDialog.Ember);
             try
             {
@@ -82,6 +82,12 @@ public sealed class RemotePairPromptTests
         // The same without a window (what Build ticks, and what comes back).
         Assert.Equal(Order, RemotePairPrompt.Ticked(RemoteDefaults.Everything).OrderBy(t => Array.IndexOf(Order, t)));
         Assert.Empty(RemotePairPrompt.Ticked(RemoteDefaults.Conservative));
+        // "Mitteilungen dieses Handys zeigen" is not asked here (a switch of its own in the device's settings), and a box
+        // nobody built gives nothing.
+        Assert.DoesNotContain(RemotePairPrompt.Rights, r => r.Token.Contains("otice", StringComparison.Ordinal) || r.Label.Contains(L("Mitteilungen", "notifications"), StringComparison.Ordinal));
+        Assert.Equal(RemoteDefaults.Everything, RemotePairPrompt.Result(true, new HashSet<string>([.. Order, "phoneNotices"]), RemoteDefaults.Everything, 0, [(null, "x")])!.Value.Grants);
+        // "PC-Steuerung" names what it covers now, HDR and capture with it.
+        Assert.EndsWith(L("Fensterwechsler, HDR, Aufnahme", "window switcher, HDR, capture"), RemotePairPrompt.Rights.Single(r => r.Token == "pcControl").Detail, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -89,7 +95,7 @@ public sealed class RemotePairPromptTests
     {
         // Every right of its own needs "Bedienen": ticking one ticks "Bedienen" with it; unticking "Bedienen" unticks them
         // all ("Nur ansehen"); the data areas are on their own.
-        foreach (var dependent in new[] { "haScripts", "launch", "pcActions", "pcControl", "discord", "approvals" })
+        foreach (var dependent in new[] { "haScripts", "launch", "pcActions", "pcControl", "discord", "approvals", "files" })
             Assert.Equal(["control", dependent], RemotePairPrompt.Toggle(new HashSet<string>(), dependent, true).OrderBy(t => Array.IndexOf(Order, t)));
         Assert.Equal(["data"], RemotePairPrompt.Toggle(new HashSet<string>(Order), "control", false));
         Assert.Equal(["data"], RemotePairPrompt.Toggle(new HashSet<string>(), "data", true));
@@ -183,7 +189,7 @@ public sealed class RemotePairPromptTests
                 Assert.True(dialog.Allow.MinHeight >= 44 && dialog.Cancel.MinHeight >= 44);
 
                 // Rights: one box each, all reachable with Tab (a box is no radio group), touch-sized; nothing ticked here.
-                Assert.Equal(8, dialog.Rights.Count);
+                Assert.Equal(9, dialog.Rights.Count);
                 Assert.All(dialog.Rights, box => Assert.True(box.IsTabStop && box.MinHeight >= 44 && box.IsChecked == false, (string)box.Tag));
                 // The note about Wi-Fi, and the safer way.
                 Assert.Contains(Logical(window).OfType<TextBlock>(), t => t.Text == L("Im WLAN unverschlüsselt – nur im eigenen Heimnetz. Am sichersten per USB-Kabel mit der EmberDeck-App.",

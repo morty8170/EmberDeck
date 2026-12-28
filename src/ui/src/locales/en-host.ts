@@ -11,6 +11,8 @@ export const enHost: Record<string, string> = {
   "Die Rechte der Geräte werden gerade aktualisiert. Bitte versuche es gleich noch einmal.": "The devices' rights are being updated right now. Please try again in a moment.",
   "Der Port muss zwischen 1024 und 65535 liegen.": "The port must be between 1024 and 65535.",
   "Nur am PC möglich.": "Only possible on the PC.",
+  // A kind or value a later version saved (NewerValues.cs; the interface says the same, newer.ts)
+  "Braucht ein neueres EmberDeck.": "Needs a newer EmberDeck.",
   // Same text as the preview's refusal in en-remote.ts; keep the English in step.
   "Für dieses Gerät nicht freigegeben.": "Not shared with this device.",
   "Der lokale Server läuft schon.": "The local server is already running.",

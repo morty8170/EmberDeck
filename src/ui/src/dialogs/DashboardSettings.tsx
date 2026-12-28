@@ -12,6 +12,7 @@ import { useDockIconsOnly } from "../dockFit";
 import { lastInputWasTouch } from "../inputKind";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { language, localize, msg, t } from "../i18n";
+import { actionKinds, needsNewer, newerShortcut, unknownName } from "../newer";
 import { Toggle } from "./controls";
 
 const shortcutTypes: { type: Shortcut["type"]; label: string; hint: string; Icon: typeof Monitor }[] = [
@@ -23,10 +24,11 @@ const shortcutTypes: { type: Shortcut["type"]; label: string; hint: string; Icon
   { type: "system", label: msg("Windows"), hint: msg("Windows-Einstellung öffnen"), Icon: Monitor },
 ];
 for (const item of shortcutTypes) localize(item, ["label", "hint"]);
-/** A start folder that is not the program's own makes the host ask every time (LauncherService.RequiresConfirmation). */
+/** A start folder that is not the program's own makes the host ask every time (LauncherService.RequiresConfirmation). A
+ * shortcut of a later version may have no target. */
 function ownStartFolder({ target, workingDirectory }: Shortcut) {
   const folder = workingDirectory?.trim().replace(/[\\/]+$/, "");
-  return !!folder && folder.toLowerCase() !== target.trim().replace(/\//g, "\\").replace(/\\[^\\]*$/, "").toLowerCase();
+  return !!folder && folder.toLowerCase() !== (target ?? "").trim().replace(/\//g, "\\").replace(/\\[^\\]*$/, "").toLowerCase();
 }
 const systemTargets = [["audio", msg("Sound")], ["display", msg("Anzeige")], ["discord", msg("Discord")]] as const;
 function ShortcutGlyph({ shortcut, size = 24 }: { shortcut: Pick<Shortcut, "type" | "icon">; size?: number }) {
@@ -64,7 +66,8 @@ export function ShortcutSettings() {
   };
   if (draft) {
     const saved = profile.shortcuts.find((s) => s.id === draft.id);
-    const type = shortcutTypes.find((t) => t.type === draft.type)!;
+    // A kind of a later version has no fields here; it stays as it is until another kind is chosen (newer.ts).
+    const type = shortcutTypes.find((t) => t.type === draft.type), target = draft.target ?? "";
     const remove = () => {
       update((p) => { p.shortcuts = p.shortcuts.filter((s) => s.id !== draft.id); });
       setConfirmDelete(false);
@@ -72,7 +75,7 @@ export function ShortcutSettings() {
     };
     // The host can remember a confirmed hotkey for this run. Keep its explicit "always ask" choice editable.
     const forced = draft.type === "script" || !!chain.trim() || !!draft.arguments?.trim() || ownStartFolder(draft)
-      || (draft.type === "folder" && /^[\\/]{2}/.test(draft.target.trim()));
+      || (draft.type === "folder" && /^[\\/]{2}/.test(target.trim()));
     const confirmHint = forced ? t("Immer aktiv bei Skripten, Startargumenten, eigenem Arbeitsverzeichnis, Netzwerkordnern und Aktionsketten.")
       : draft.type === "hotkey" ? t("Ausgeschaltet fragt EmberDeck auf diesem PC einmal pro Tastenkombination und App-Start.") : undefined;
     const setType = (type: Shortcut["type"]) => {
@@ -90,6 +93,9 @@ export function ShortcutSettings() {
         const steps = chain.trim() ? JSON.parse(chain) : undefined;
         if (chain.trim() && (!Array.isArray(steps) || steps.length < 1 || steps.length > 12))
           throw new Error(t("Aktionskette benötigt 1 bis 12 Schritte."));
+        // A step of a later version may stay; any other unknown kind is a typing error.
+        if (steps?.some((step: { type?: string } | null) => unknownName(step?.type, actionKinds) && !saved?.steps?.some((s) => s.type === step!.type)))
+          throw new Error(t("Ungültige Aktionskette."));
         const next: Shortcut = { ...draft, label: draft.label.trim(), steps };
         // Steps make a chain; a Windows page has none (the profile check would take it for an imported one).
         if (steps && next.type === "system") Object.assign(next, { type: "app", target: "" });
@@ -126,8 +132,8 @@ export function ShortcutSettings() {
             </button>
           ))}
         </div>
-        <p className="muted editor-hint" aria-live="polite">{type.hint}</p>
-        {draft.type === "system" ? (
+        <p className="muted editor-hint" aria-live="polite">{type && !newerShortcut(draft) ? type.hint : t(needsNewer)}</p>
+        {type && (draft.type === "system" ? (
           <div className="shortcut-types compact" role="radiogroup" aria-label={t("Windows-Aktion")} onKeyDown={targetRadios.onKeyDown}>
             {systemTargets.map(([value, label], index) => (
               <button key={value} role="radio" aria-checked={draft.target === value} tabIndex={targetRadios.tabIndex(index)} className={draft.target === value ? "active" : ""}
@@ -147,7 +153,7 @@ export function ShortcutSettings() {
             </div>
             {draft.type === "hotkey" && <small id="shortcut-keys" className="muted">{t("Tasten mit + verbinden: Buchstaben, Ziffern, F1–F24, Ctrl/Alt/Shift/Win (auch RCtrl, RAlt, RShift), Up/Down/Left/Right, Home/End/PgUp/PgDn, Ins/Del, Tab, Space, Backspace, Num0–Num9, PlayPause, NextTrack, PrevTrack, VolumeUp, VolumeDown, Mute.")}</small>}
           </label>
-        )}
+        ))}
         <Toggle label={t("Vor dem Ausführen bestätigen")} disabled={forced} checked={forced || (draft.confirm ?? false)} onChange={(confirm) => setDraft({ ...draft, confirm })}
           detail={confirmHint} />
         <div className="button-row">
@@ -184,7 +190,7 @@ export function ShortcutSettings() {
           ) : <span />}
           <div className="button-row">
             <button className="secondary-button" onClick={() => setDraft(null)}>{t("Abbrechen")}</button>
-            <button className="primary-button" disabled={!draft.label.trim() || (!draft.target.trim() && !chain.trim())} onClick={save}>{t("Speichern")}</button>
+            <button className="primary-button" disabled={!draft.label.trim() || (!!type && !target.trim() && !chain.trim())} onClick={save}>{t("Speichern")}</button>
           </div>
         </div>
       </div>
@@ -200,7 +206,7 @@ export function ShortcutSettings() {
             <span className="shortcut-preview-tile"><ShortcutGlyph shortcut={shortcut} /></span>
             <span className="shortcut-card-text">
               <strong>{shortcut.label}</strong>
-              <small>{shortcutTypes.find((t) => t.type === shortcut.type)?.label}{shortcut.group ? ` · ${shortcut.group}` : ""}</small>
+              <small>{newerShortcut(shortcut) ? t(needsNewer) : shortcutTypes.find((t) => t.type === shortcut.type)?.label}{shortcut.group ? ` · ${shortcut.group}` : ""}</small>
             </span>
             <Pencil size={16} className="shortcut-card-edit" />
           </button>

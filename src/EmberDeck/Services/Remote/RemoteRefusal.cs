@@ -63,6 +63,26 @@ public sealed record RemoteRefusal(string Code, string RouteClass, bool Loopback
 public sealed record RemoteDocumentServed(bool Loopback, DateTimeOffset At)
 {
     public string Listener { get; init; } = Loopback ? RemoteListeners.Loopback : RemoteListeners.Lan;
+    /// <summary>Which of its screens a page that is not paired yet says it shows (<see cref="RemotePairSteps"/>); null for
+    /// every other request.</summary>
+    public string? Step { get; init; }
+}
+
+/// <summary>How far an iPhone or iPad is that pairs: its page, which holds no key yet, asks for itself once with the screen it
+/// shows ("/?step=…", remote/pairStep.ts). Anyone in the network can ask the same, so it is a hint and nothing else: it turns
+/// the pages of the pairing dialog on the PC (RemoteStatus.PairingStep), gives no right and answers nothing but the page.</summary>
+public static class RemotePairSteps
+{
+    /// <summary>The page is open in the browser and explains the way to the Home Screen.</summary>
+    public const string Home = "home";
+    /// <summary>The Home Screen app is open and waits for the code.</summary>
+    public const string Code = "code";
+
+    /// <summary>The hint of a request target, exactly as the page writes it; null for anything else.</summary>
+    internal static string? Of(string rawTarget) => rawTarget switch { "/?step=home" => Home, "/?step=code" => Code, _ => null };
+
+    /// <summary>Whether <paramref name="step"/> lies behind <paramref name="known"/> (null: none known yet).</summary>
+    internal static bool Further(string step, string? known) => known == null || (known == Home && step == Code);
 }
 
 /// <summary>What the server refused since it was created (across restarts of its listeners): a count per code (every code

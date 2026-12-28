@@ -174,6 +174,8 @@ public sealed partial class RemoteServer
         ["pcControl"] = device.PcControl,
         ["discordControl"] = device.DiscordControl,
         ["agentApprovals"] = device.AgentApprovals,
+        // "phoneNotices" is not among them: the page can do nothing with it, the app hears it when it sends.
+        ["files"] = device.Files,
         ["cap"] = session.ImageCap,
         ["secure"] = session.Secure,
         ["layout"] = device.LayoutId,
@@ -200,13 +202,21 @@ public sealed partial class RemoteServer
             await AppProofAsync(context, binding).ConfigureAwait(false);
             return;
         }
-        if (path is not ("/api/session" or "/api/auth" or "/api/stream" or "/api/cmd")) { Status(response, StatusCodes.Status404NotFound); return; }
+        // The app's notifications (RemoteServer.Notify.cs), on every listener: a native call too.
+        if (path == NotifyPath && Notices is { } notices) { await NotifyAsync(context, notices, binding).ConfigureAwait(false); return; }
+        if (path is not ("/api/session" or "/api/auth" or "/api/stream" or "/api/cmd") && (path != UploadPath || Uploads == null)) { Status(response, StatusCodes.Status404NotFound); return; }
         // Origin was checked against this page already when sent; here it must be sent (every POST of a script carries
         // it), and Sec-Fetch-Site, when sent, must be same-origin (not "none": a navigation or another page's form).
         var site = request.Headers["Sec-Fetch-Site"];
         if (request.Headers.Origin.Count != 1 || (site.Count == 1 && site[0] != "same-origin"))
         {
             Refuse(context, StatusCodes.Status403Forbidden, RemoteRefusalCodes.ApiOrigin, RemoteRouteClasses.Api, binding);
+            return;
+        }
+        // A piece of a file (RemoteServer.Upload.cs) is no JSON and proves itself.
+        if (path == UploadPath)
+        {
+            await UploadAsync(context, Uploads!, binding).ConfigureAwait(false);
             return;
         }
         if (!IsJson(request.ContentType)) { Status(response, StatusCodes.Status415UnsupportedMediaType); return; }

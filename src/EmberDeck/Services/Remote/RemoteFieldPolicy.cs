@@ -151,12 +151,13 @@ public static partial class RemoteFieldPolicy
 
     /// <summary>State keys that never go to a device, whatever its data areas: foreground window and idle time, Windows
     /// protection, monitors and the panel's device name, OLED protection, Home Assistant's raw check lines, updates (of them a
-    /// device gets <see cref="RightSnapshotKeys"/> at most), EmberDeck's own resources and the PC window's frame. Listed for the
-    /// classification test only; the allowlist above is what counts.</summary>
+    /// device gets <see cref="RightSnapshotKeys"/> at most), EmberDeck's own resources and the PC window's frame; HDR by
+    /// monitor and what capture keeps ready (0.36: a device that may use them asks with a command of its own), and what came
+    /// from a phone, which no device ever gets. Listed for the classification test only; the allowlist above is what counts.</summary>
     private static readonly FrozenSet<string> CoreNeverSnapshotKeys = new[]
     {
         "activity", "activityStale", "security", "securityError", "monitors", "dashboardDeviceName", "oledActive", "haCheck",
-        "update", "resources", "titleBar",
+        "update", "resources", "titleBar", "hdr", "capture", "phone",
     }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>State keys that depend on a right of the device instead of a data area. The host makes them for each device
@@ -341,10 +342,11 @@ public static partial class RemoteFieldPolicy
 
     /// <summary>Widget fields that never go to a device: agent sessions and monitors by id, OLED and hotkey behaviour,
     /// "Nicht stören" of the PC, built widgets and hold actions (addresses, shortcuts, programs), the PC's battery
-    /// notification and Steam friends' ids.</summary>
+    /// notification, Steam friends' ids and the capture card's keys (no device shows that card yet).</summary>
     private static readonly FrozenSet<string> CoreNeverWidgetConfigKeys = new[]
     {
         "pinnedSession", "monitorId", "exitOnInput", "hotkey", "timerDnd", "timerRepeat", "custom", "longPress", "batteryNotify", "friendFavorites",
+        "captureKeys",
     }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>The words a sensor id may keep on its way to a device (ruling R46, E11 relaxed for the data area System):

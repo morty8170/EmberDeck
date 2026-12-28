@@ -27,7 +27,7 @@ const status = (): RemoteStatus => ({ appAutoUpdate: true,
 const allAreas = ["system", "media", "weather", "games", "homeAssistant", "agents", "calendar", "notes", "photos", "notifications", "discordVoice", "friends", "windows"] as const;
 const defaultAreas = ["system", "media", "weather", "games", "homeAssistant", "agents"] as const;
 const stored = (over: Partial<DeviceDefaults> = {}): DeviceDefaults => ({
-  tier: "control", scopes: [...defaultAreas], haScripts: true, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false, ...over,
+  tier: "control", scopes: [...defaultAreas], haScripts: true, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false, files: false, ...over,
 });
 
 let defaults: DeviceDefaults | Error;
@@ -65,7 +65,7 @@ afterEach(() => { cleanup(); });
 describe("Was darf das Gerät?", () => {
   it("rightsStepPrefilledFromDefaults: asks one question with three answers and shows the PC's defaults as one of them", async () => {
     for (const [now, name] of [
-      [stored({ tier: "launch", scopes: [...allAreas], pcActions: true, pcControl: true, discordControl: true, agentApprovals: true }), "Alles erlauben"],
+      [stored({ tier: "launch", scopes: [...allAreas], pcActions: true, pcControl: true, discordControl: true, agentApprovals: true, files: true }), "Alles erlauben"],
       [stored({ tier: "view", haScripts: false }), "Nur ansehen"],
       [stored(), "Selbst wählen"],
     ] as const) {
@@ -94,8 +94,10 @@ describe("Was darf das Gerät?", () => {
     await render(setup());
     const names = (group: string) => [...getByRole("group", group).querySelectorAll<HTMLInputElement>('input[role="switch"]')];
     expect(names("Das darf es tun").map((r) => r.getAttribute("aria-label"))).toEqual(["Bedienen", "Home-Assistant-Skripte und Szenen", "Programme und Shortcuts starten",
-      "PC-Aktionen", "PC-Steuerung", "Discord bedienen", "KI-Freigaben"]);
-    expect(names("Das darf es tun").map((r) => r.checked)).toEqual([true, true, true, false, true, true, false]);
+      "PC-Aktionen", "PC-Steuerung", "Discord bedienen", "KI-Freigaben", "Dateien an den PC senden"]);
+    expect(names("Das darf es tun").map((r) => r.checked)).toEqual([true, true, true, false, true, true, false, false]);
+    // A phone's notifications are no matter of the defaults for new devices.
+    expect(text()).not.toContain("Mitteilungen dieses");
     expect(names("Datenbereiche")).toHaveLength(allAreas.length);
     expect(names("Datenbereiche").filter((r) => !r.checked)).toHaveLength(1);
     // Nothing is greyed out.
@@ -104,7 +106,7 @@ describe("Was darf das Gerät?", () => {
 
   it("says once that the Wi-Fi is unencrypted while a right acts on the PC, and not when the device only looks", async () => {
     // Review RB M4: everything may be preselected here.
-    defaults = stored({ tier: "launch", scopes: [...allAreas], pcActions: true, pcControl: true, discordControl: true, agentApprovals: true });
+    defaults = stored({ tier: "launch", scopes: [...allAreas], pcActions: true, pcControl: true, discordControl: true, agentApprovals: true, files: true });
     setDeck();
     await render(setup());
     expect(text().split(wifi)).toHaveLength(2);
@@ -124,12 +126,12 @@ describe("Was darf das Gerät?", () => {
     // Nothing is sent before "Weiter".
     expect(saves()).toEqual([]);
     await click(next());
-    expect(saves()).toEqual([{ set: { tier: "launch", scopes: [...defaultAreas, "calendar"], haScripts: true, pcActions: false, pcControl: true, discordControl: false, agentApprovals: true } }]);
+    expect(saves()).toEqual([{ set: { tier: "launch", scopes: [...defaultAreas, "calendar"], haScripts: true, pcActions: false, pcControl: true, discordControl: false, agentApprovals: true, files: false } }]);
     expect(onboarding()?.step).toBe("usb");
   });
 
   it("'Alles erlauben' is every right and every data area, with the mouse and with the arrow keys", async () => {
-    const everything = { tier: "launch", scopes: [...allAreas], haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true };
+    const everything = { tier: "launch", scopes: [...allAreas], haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true, files: true };
     setDeck();
     await render(setup());
     await click(answer(/^Alles erlauben/));
@@ -163,7 +165,7 @@ describe("Was darf das Gerät?", () => {
   });
 
   it("'Nur ansehen' takes every right that acts on the PC; what the device may show stays a choice of its own", async () => {
-    defaults = stored({ tier: "launch", scopes: [...allAreas], pcActions: true, pcControl: true, discordControl: true, agentApprovals: true });
+    defaults = stored({ tier: "launch", scopes: [...allAreas], pcActions: true, pcControl: true, discordControl: true, agentApprovals: true, files: true });
     setDeck();
     await render(setup());
     await click(answer(/^Nur ansehen/));
@@ -174,7 +176,7 @@ describe("Was darf das Gerät?", () => {
     expect(areas).toHaveLength(allAreas.length);
     expect(areas.every((a) => a.checked && !a.disabled)).toBe(true);
     await click(next());
-    expect(saves()).toEqual([{ set: { tier: "view", scopes: [...allAreas], haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false } }]);
+    expect(saves()).toEqual([{ set: { tier: "view", scopes: [...allAreas], haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false, files: false } }]);
   });
 
   it("switching 'Bedienen' off is 'Nur ansehen', a right of its own brings it back, 'Programme und Shortcuts starten' off goes back to 'Bedienen'", async () => {
@@ -184,13 +186,13 @@ describe("Was darf das Gerät?", () => {
     await click(toggle("Programme und Shortcuts starten"));
     expect(toggle("Bedienen").checked).toBe(true);
     await click(toggle("Bedienen"));
-    for (const name of ["Programme und Shortcuts starten", "Home-Assistant-Skripte und Szenen", "PC-Aktionen", "PC-Steuerung", "Discord bedienen", "KI-Freigaben"]) {
+    for (const name of ["Programme und Shortcuts starten", "Home-Assistant-Skripte und Szenen", "PC-Aktionen", "PC-Steuerung", "Discord bedienen", "KI-Freigaben", "Dateien an den PC senden"]) {
       expect(toggle(name).checked, name).toBe(false);
     }
     await click(toggle("PC-Aktionen"));
     expect(toggle("Bedienen").checked).toBe(true);
     await click(next());
-    expect(saves().map((save) => save.set)).toEqual([{ tier: "control", scopes: [...allAreas], haScripts: false, pcActions: true, pcControl: false, discordControl: false, agentApprovals: false }]);
+    expect(saves().map((save) => save.set)).toEqual([{ tier: "control", scopes: [...allAreas], haScripts: false, pcActions: true, pcControl: false, discordControl: false, agentApprovals: false, files: false }]);
   });
 
   it("a data area off and on again leaves exactly the areas the PC had, also those it added", async () => {

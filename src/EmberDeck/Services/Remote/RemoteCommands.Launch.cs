@@ -51,8 +51,13 @@ public sealed partial class RemoteCommandTable
         var saved = _savedProfile();
         if (!RemoteDashboard.Widgets(saved, c.LayoutId).Any(w => Text(w["kind"]) == "shortcuts")) throw RemoteRefused.NotGranted();
         var shortcut = LauncherService.SavedShortcut(saved, id) ?? throw RemoteRefused.NotGranted();
-        return await StartSaved(c, "shortcut.start", "shortcut:" + id, DeviceStart(shortcut) ?? throw RemoteRefused.PcOnly());
+        return await StartSaved(c, "shortcut.start", "shortcut:" + id, Startable(shortcut));
     }
+
+    /// <summary>The rebuilt entry (<see cref="DeviceStart"/>), or why it does not start from a device: one of a later version
+    /// starts nowhere, anything else only on the PC.</summary>
+    private static JsonObject Startable(JsonObject shortcut) =>
+        NewerValues.InShortcut(shortcut) ? throw RemoteRefused.NeedsNewer() : DeviceStart(shortcut) ?? throw RemoteRefused.PcOnly();
 
     /// <summary>A saved entry rebuilt from the fields the launcher reads, each of the type it expects, or null: a kind
     /// of the shortcut editor with a target; a chain of 1 to 12 steps of known kinds without nested chains, whose own target
@@ -232,6 +237,8 @@ public sealed partial class RemoteCommandTable
         if (blockId.Length is 0 or > 64) throw Arg.Invalid("block");
         var hold = Arg.Flag(c.Args, "long");
         var block = (Field(Config(widget)["custom"], "blocks") as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(b => Text(b["id"]) == blockId) ?? throw RemoteRefused.NotGranted();
+        // The device shows its name only; the PC runs none of its actions either, also not the one it knows.
+        if (NewerValues.InBlock(block)) throw RemoteRefused.NeedsNewer();
         var action = block[hold ? "longAction" : "action"] as JsonObject ?? throw RemoteRefused.NotGranted();
         var label = Text(block["label"]) ?? "";
         var key = $"custom:{Text(widget["id"])}/{blockId}/{(hold ? "long" : "tap")}";
@@ -239,7 +246,7 @@ public sealed partial class RemoteCommandTable
         {
             case "shortcut":
                 var shortcut = LauncherService.SavedShortcut(_savedProfile(), Text(action["id"]) ?? "") ?? throw RemoteRefused.NotGranted();
-                return await StartSaved(c, "custom.run", key, DeviceStart(shortcut) ?? throw RemoteRefused.PcOnly());
+                return await StartSaved(c, "custom.run", key, Startable(shortcut));
             case "url":
                 if (Text(action["url"]) is not { Length: > 0 and <= 2000 } url || !Uri.TryCreate(url, UriKind.Absolute, out var page) || page.Scheme is not ("http" or "https")) throw RemoteRefused.PcOnly();
                 var open = new JsonObject { ["id"] = "builder-url", ["label"] = label.Length > 0 ? label : Loc.T("Webseite", "Web page"), ["type"] = "url", ["target"] = url };

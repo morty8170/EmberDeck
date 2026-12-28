@@ -4,7 +4,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "../test/dom";
-import { ASLEEP_AFTER_MS, ConnectionState, NEW_ADDRESS_AFTER_MS, NEW_ADDRESS_ATTEMPTS, RELOAD_SECONDS, RENEW_AGAIN_MS, STILL_HERE_MS } from "./ConnectionState";
+import { ASLEEP_AFTER_MS, ConnectionState, NEW_ADDRESS_AFTER_MS, NEW_ADDRESS_ATTEMPTS, RELOAD_SECONDS, RENEW_AGAIN_MS, RETRY_SHOWN_MS, STILL_HERE_MS } from "./ConnectionState";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { INIT_TIMEOUT_MS } from "./bootCodes";
 import { BOOT_LOG_KEY, readBootLog } from "./bootLog";
@@ -109,13 +109,15 @@ describe("connection state on a phone", () => {
   it("asks after a while whether the PC has a new address and keeps the device sheet in reach", async () => {
     // A PC on a new address is never found again by this page; the card says what to do.
     const hint = "Hat der PC eine neue Adresse? Dann am PC neu koppeln (Einstellungen → Handy & Tablet → Gerät koppeln).";
+    const reasons = () => [...document.querySelectorAll(".remote-card-reasons li")].map((li) => li.textContent);
     const onSheet = vi.fn();
     const at = Date.now();
     await render(<RemoteLinkContext.Provider value={linkWith({ state: "closed", everOpen: true, attemptsFailed: 2, awaySince: at })}><ConnectionState onSheet={onSheet} /></RemoteLinkContext.Provider>);
     expect(overlayText()).toContain("PC schläft oder ist aus");
-    expect(overlayText()).not.toContain(hint);
+    expect(reasons()).toEqual([]);
     await later(NEW_ADDRESS_AFTER_MS + 100);
-    expect(overlayText()).toContain(hint);
+    // The likely first: honest questions, none of them claimed.
+    expect(reasons()).toEqual(["Ist der PC an und wach?", "Ist dieses Gerät im selben WLAN wie der PC?", hint]);
     const sheet = [...document.querySelectorAll<HTMLButtonElement>(".remote-overlay button")].find((b) => b.textContent === "Dieses Gerät")!;
     sheet.click();
     expect(onSheet).toHaveBeenCalledTimes(1);
@@ -127,6 +129,28 @@ describe("connection state on a phone", () => {
     await render(<RemoteLinkContext.Provider value={linkWith({ state: "closed", everOpen: true, attemptsFailed: NEW_ADDRESS_ATTEMPTS, awaySince: Date.now() })}><ConnectionState onSheet={onSheet} sheetOpen /></RemoteLinkContext.Provider>);
     expect(overlayText()).toBeNull();
     expect(document.querySelector(".remote-dot")).not.toBeNull();
+  });
+
+  it("tells the Home Screen app that its icon keeps the old address: a new one is needed", async () => {
+    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X)", maxTouchPoints: 5, standalone: true });
+    await show({ state: "closed", everOpen: false, attemptsFailed: NEW_ADDRESS_ATTEMPTS, awaySince: Date.now() });
+    expect(overlayText()).toContain("Hat der PC eine neue Adresse? Dann lösche dieses EmberDeck-Symbol und kopple am PC neu (Einstellungen → Handy & Tablet → Gerät koppeln).");
+  });
+
+  it("offers to try again at once, on a cold start as well, and says for a moment that it does", async () => {
+    const onRetry = vi.fn();
+    await render(<RemoteLinkContext.Provider value={linkWith({ state: "closed", everOpen: false, attemptsFailed: 2, awaySince: Date.now() })}><ConnectionState onRetry={onRetry} /></RemoteLinkContext.Provider>);
+    const button = () => [...document.querySelectorAll<HTMLButtonElement>(".remote-overlay button")].find((b) => b.textContent === "Erneut versuchen")!;
+    await act(async () => { button().click(); });
+    expect(onRetry).toHaveBeenCalledOnce();
+    expect(button().getAttribute("aria-busy")).toBe("true");
+    // Tapped again meanwhile: one attempt is enough.
+    await act(async () => { button().click(); });
+    expect(onRetry).toHaveBeenCalledOnce();
+    await later(RETRY_SHOWN_MS + 10);
+    expect(button().getAttribute("aria-busy")).toBe("false");
+    await act(async () => { button().click(); });
+    expect(onRetry).toHaveBeenCalledTimes(2);
   });
 
   it("says that EmberDeck is being updated while the PC is away for it, not that the PC sleeps, and not for ever", async () => {

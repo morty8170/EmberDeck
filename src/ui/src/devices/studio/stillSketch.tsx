@@ -57,7 +57,10 @@ function shapeOf(kind: WidgetKind): SVGElement | null {
 export function drawUnknown(copy: HTMLElement, widgets: readonly Widget[], snapshot: Snapshot, told: ReadonlySet<string>) {
   for (const widget of widgets) {
     if (hasContent(widget, snapshot, told)) continue;
-    const body = copy.querySelector(`[gs-id="${CSS.escape(widget.id)}"] .widget-body`), shape = body && shapeOf(widget.kind);
+    const body = copy.querySelector(`[gs-id="${CSS.escape(widget.id)}"] .widget-body`);
+    // A card that stays on the PC says so already: a shape there would promise what the device never shows.
+    if (body?.querySelector('.remote-placeholder[data-kind="pc-only"]')) continue;
+    const shape = body && shapeOf(widget.kind);
     if (shape) body.replaceChildren(shape.cloneNode(true));
   }
 }

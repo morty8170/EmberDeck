@@ -189,9 +189,6 @@ export const enRemotePc: Record<string, string> = {
   "Ignorieren": "Ignore",
   "Kein Platz: Alle {n} Seiten sind voll.": "No room: all {n} pages are full.",
   "Seiten von „{name}“ übernommen.": "Pages copied from “{name}”.",
-  "QR-Code gültig": "QR code valid",
-  "noch {s} s": "{s} s left",
-  "Noch {s} s gültig": "Valid for {s} s",
   "Der QR-Code ist abgelaufen.": "The QR code has expired.",
   "Neuen Code zeigen": "Show a new code",
   "Der Code gilt bis {time}.": "The code is valid until {time}.",
@@ -267,10 +264,10 @@ export const enRemotePc: Record<string, string> = {
   "Windows fragt nach Administratorrechten. Die Freigabe gilt nur im privaten Heimnetz.": "Windows asks for administrator permission. The rule only applies on your private home network.",
   "Android per USB-Kabel funktioniert auch ohne sie.": "Android over the USB cable works without it.",
   "Adresse für iPhone und iPad (Safari)": "Address for iPhone and iPad (Safari)",
-  "Der Server startet von selbst wieder, sobald eine private Adresse da ist. Ist es eine neue, koppelst du iPhone und iPad neu und steckst ein Android-Handy einmal per USB an. Dauerhaft hilft eine feste Adresse für den PC im Router.":
-    "The server starts again by itself as soon as there is a private address. If it is a new one, pair iPhone and iPad again and plug an Android phone in by USB once. A fixed address for the PC in the router helps for good.",
-  "Die Adresse des PCs hat sich geändert. iPhone und iPad koppelst du neu. Ein Android-Handy einmal per USB anstecken, dann kennt die App die neue Adresse.":
-    "The PC's address has changed. Pair iPhone and iPad again. Plug an Android phone in by USB once, then the app knows the new address.",
+  "Der Server startet von selbst wieder, sobald eine private Adresse da ist. Ist es eine neue, löschst du auf iPhone und iPad das EmberDeck-Symbol und koppelst neu; ein Android-Handy steckst du einmal per USB an. Dauerhaft hilft eine feste Adresse für den PC im Router.":
+    "The server starts again by itself as soon as there is a private address. If it is a new one, delete the EmberDeck icon on iPhone and iPad and pair again; plug an Android phone in by USB once. A fixed address for the PC in the router helps for good.",
+  "Die Adresse des PCs hat sich geändert. Auf iPhone und iPad das EmberDeck-Symbol löschen und neu koppeln. Ein Android-Handy einmal per USB anstecken, dann kennt die App die neue Adresse.":
+    "The PC's address has changed. On iPhone and iPad, delete the EmberDeck icon and pair again. Plug an Android phone in by USB once, then the app knows the new address.",
 };
 
 for (const [german, english] of Object.entries(enRemotePc)) if (!(german in en)) en[german] = english;

@@ -733,7 +733,7 @@ begin
 #endif
 end;
 
-{ /DEVICERIGHTS=control,launch,haScripts,pcActions,pcControl,discord,approvals,data for a silent installation (IT): what phones
+{ /DEVICERIGHTS=control,launch,haScripts,pcActions,pcControl,discord,approvals,files,data for a silent installation (IT): what phones
   and tablets may do ("view" for nothing), left in the installing user's registry for EmberDeck's first start, as the front
   end's rights page does (it writes the value itself and does not pass the parameter). Letters and commas only; EmberDeck
   checks the tokens itself. An update never writes it. }

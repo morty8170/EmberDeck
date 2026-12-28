@@ -92,7 +92,7 @@ public partial class MainWindow
                 {
                     // Frames only while a game runs or a program covers its screen (GameService.Frames): no graphics
                     // events and no question to the system service otherwise.
-                    var game = _games.Running(() => _fps.Presenting);
+                    var game = _games.Running();
                     _fps.Want(_games.Frames);
                     return (game, game == null ? null : _fps.Measure(game.Pids));
                 }), (null, null));

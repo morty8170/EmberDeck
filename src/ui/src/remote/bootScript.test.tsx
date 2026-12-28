@@ -61,6 +61,9 @@ beforeEach(() => {
   document.documentElement.removeAttribute("data-boot");
   document.body.innerHTML = body;
   localStorage.clear();
+  // The page has loaded anew for a missing file just now (else it does that first), and nothing is ever really asked for.
+  sessionStorage.setItem("emberdeck.remote.anew", String(Date.now()));
+  vi.stubGlobal("fetch", () => new Promise(() => undefined));
   vi.spyOn(navigator, "language", "get").mockReturnValue("de-DE");
 });
 afterEach(() => {
@@ -132,28 +135,69 @@ describe("boot.js", () => {
     expect(notice()).toBeNull();
   });
 
-  it("loads anew once when a script of a page from the browser's own store is gone, then says so", () => {
+  it("loads anew once when a script of a page from the browser's own store is gone, then says so", async () => {
     const reload = vi.spyOn(window.location, "reload").mockImplementation(() => undefined);
+    const fetched = vi.fn((_path: string, _init?: RequestInit) => Promise.resolve({}));
+    vi.stubGlobal("fetch", fetched);
     sessionStorage.clear();
-    localStorage.setItem("emberdeck.remote.road", "{}");
-    const missing = () => {
+    const missing = async (hostname?: string) => {
       document.body.innerHTML = body;
-      runBoot();
+      runBoot(undefined, hostname);
       const script = document.createElement("script");
       document.body.append(script);
       script.dispatchEvent(new Event("error"));
       for (const [type, listener, options] of added.splice(0)) window.removeEventListener(type, listener, options);
+      await vi.advanceTimersByTimeAsync(0);
     };
-    missing();
+    await missing();
+    // What the browser kept is asked for anew first: the page alone would come with the old start script.
+    expect(fetched.mock.calls).toEqual([["/", { cache: "no-cache", credentials: "omit" }], ["/assets/boot.js", { cache: "no-cache", credentials: "omit" }]]);
     expect(reload).toHaveBeenCalledOnce();
     expect(notice()).toBeNull();
     // Still gone after that: no loop, the notice with its button.
-    missing();
+    await missing();
     expect(reload).toHaveBeenCalledOnce();
     expect(notice()?.textContent).toContain("Code: E-BOOT-ERROR");
     vi.setSystemTime(Date.now() + 61_000);
-    missing();
+    // The page came and this script hangs: that holds nothing up for long.
+    fetched.mockImplementation((path) => (path === "/" ? Promise.resolve({}) : new Promise(() => undefined)));
+    await missing();
+    expect(reload).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(5_000);
     expect(reload).toHaveBeenCalledTimes(2);
+    // Over the cable nothing is ever kept.
+    sessionStorage.clear();
+    await missing("127.0.0.1");
+    expect(reload).toHaveBeenCalledTimes(2);
+    expect(notice()?.textContent).toContain("Code: E-BOOT-ERROR");
+  });
+
+  it("a script of the kept page is gone and the PC does not answer: it says so and never loads anew, which would leave nothing on the screen", async () => {
+    const reload = vi.spyOn(window.location, "reload").mockImplementation(() => undefined);
+    const start = async (answer: (path: string) => Promise<unknown>) => {
+      sessionStorage.clear();
+      document.body.innerHTML = body;
+      for (const [type, listener, options] of added.splice(0)) window.removeEventListener(type, listener, options);
+      vi.stubGlobal("fetch", vi.fn(answer));
+      runBoot();
+      const script = document.createElement("script");
+      document.body.append(script);
+      script.dispatchEvent(new Event("error"));
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    // Refused: at once, also when nothing is heard of the other file.
+    await start((path) => (path === "/" ? Promise.reject(new TypeError("offline")) : new Promise(() => undefined)));
+    expect(notice()?.textContent).toContain("Code: E-BOOT-TIMEOUT");
+    // What it may be, in the words of a page whose files do not come.
+    expect(notice()?.textContent).toContain("Die Seite kam an, ihre Dateien aber nicht.");
+    expect(notice()?.textContent).toContain("Läuft EmberDeck am PC?");
+    // Asleep: silent.
+    await start(() => new Promise(() => undefined));
+    expect(notice()).toBeNull();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(notice()?.textContent).toContain("Code: E-BOOT-TIMEOUT");
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(reload).not.toHaveBeenCalled();
   });
 
   it("says E-BROWSER-OLD on a browser without what the interface needs, in English for an English phone", () => {
@@ -420,6 +464,29 @@ describe("boot.js", () => {
     expect(document.querySelector("#root h1")?.textContent).toBe("Diagnose");
     view.querySelector("button")!.click();
     expect(replace).toHaveBeenCalledWith("/");
+  });
+
+  it("names the system of an iPhone only as far as it says so: from iOS 26 on it stays at 18 for good", () => {
+    const agent = vi.spyOn(navigator, "userAgent", "get");
+    vi.stubGlobal("WebSocket", class { onopen = null; onerror = null; onclose = null; close() { /* nothing */ } });
+    const says = (ua: string) => { agent.mockReturnValue(ua); document.body.innerHTML = body; runBoot(undefined, "192.0.2.20", { hash: "#diag" }); return document.querySelector("#root dd")!.textContent; };
+    const phone = (system: string, tail: string) => `Mozilla/5.0 (iPhone; CPU iPhone OS ${system} like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ${tail}Mobile/15E148`;
+    expect(says(phone("17_5", "Version/17.5 ") + " Safari/604.1")).toBe("Safari 17.5 · iOS 17.5");
+    expect(says(phone("18_6", "Version/26.1 ") + " Safari/604.1")).toBe("Safari 26.1 · iOS 26.1");
+    // The Home Screen app says no version of its own.
+    expect(says(phone("18_7", ""))).toBe("Unbekannt · iOS 18.7 oder neuer".replace("Unbekannt", "unbekannt"));
+    expect(says(phone("18_5", ""))).toBe("unbekannt · iOS 18.5");
+    expect(says(phone("18_6", "CriOS/140.0.0.0 "))).toBe("Chrome 140 · iOS 18.6 oder neuer");
+  });
+
+  it("shows in the diagnosis view how the page is opened and how large it is, in numbers only", () => {
+    vi.stubGlobal("WebSocket", class { onopen = null; onerror = null; onclose = null; close() { /* nothing */ } });
+    vi.stubGlobal("innerWidth", 402); vi.stubGlobal("innerHeight", 812);
+    vi.stubGlobal("screen", { width: 402, height: 874 });
+    const rows = () => Object.fromEntries([...document.querySelectorAll("#root dt")].map((dt) => [dt.textContent, dt.nextElementSibling!.textContent]));
+    runBoot(undefined, "192.0.2.20", { hash: "#diag" });
+    expect(rows()).toMatchObject({ "Vom Home-Bildschirm geöffnet": "nein", "Seite und Bildschirm": "402 × 812 von 402 × 874" });
+    expect(rows()["Freie Ränder"]).toMatch(/^\d+ · \d+ · \d+ · \d+$/);
   });
 
   it("says when the PC's socket does not answer in the diagnosis view", () => {
