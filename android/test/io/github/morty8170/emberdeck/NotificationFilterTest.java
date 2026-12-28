@@ -91,8 +91,20 @@ final class NotificationFilterTest {
 
     void testAVeryLongTextIsJudgedQuickly() {
         long from = System.nanoTime();
-        Expect.that(passes(chat("Bank", "Code " + Expect.times("1 2- ", 100_000))), "no code in there");
+        Expect.that(passes(chat("Bank", "Code " + Expect.times("1 2-- ", 100_000))), "no code in there");
+        Expect.that(passes(chat("Bank", "Code " + Expect.times("a1b2c3d4", 100_000))), "one endless word is no code");
+        Expect.that(passes(chat("Bank", "Code " + Expect.times("12 / - ", 100_000))), "two signs between the groups");
         Expect.that(System.nanoTime() - from < 3_000_000_000L, "in proportion to its length");
+    }
+
+    void testDigitsOfTheSenderAreNoCodeOfTheText() {
+        // As the host has it: only a text that looks like a code itself needs no word.
+        Expect.that(passes(chat("0170 1234", "12")), "a phone number wrote a short number");
+        Expect.that(passes(chat("Paket 123456", "5")), "digits in the title only");
+        Expect.that(!passes(chat("0170 1234", "4711")), "the text is one");
+        Posted p = chat("0170 1234", "12");
+        p.longText = "445 566";
+        Expect.that(!passes(p), "the long text is one");
     }
 
     void testACodeWhoseWordStandsFarBehindOrOnlyInTheLongTextStays() {
