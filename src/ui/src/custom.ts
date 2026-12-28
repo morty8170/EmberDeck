@@ -83,6 +83,8 @@ export interface Block {
   image?: string;
   /** A button's line symbol by its name (editor/signs.ts); without one it looks as before. */
   sign?: string;
+  /** A state is said in its word ("On", "Muted", who speaks) instead of 1 and 0. The shelf of the editor sets it (editor/custom/things.ts). */
+  word?: boolean;
   action?: Action;
   longAction?: Action;
   rules?: Rule[];
@@ -105,7 +107,8 @@ export const sampleCustom = (): CustomWidget => ({ layout: "row", blocks: [
 /* ---------- reading data ---------- */
 /** `textual`: a name or title ("1999", "007"), shown as it is; its number only serves the rules. `words`: every spelling
  * of a state ("läuft" and "playing"), so a text rule keeps working after a language change. */
-export type Reading = { value: number | null; text: string | null; textual?: boolean; words?: string[] };
+/** `wide`: the longer word of a state that knows two, so nothing jumps when it changes. */
+export type Reading = { value: number | null; text: string | null; textual?: boolean; words?: string[]; wide?: string };
 export type Context = { snapshot: Snapshot; notifications: Notification[]; pending: number; dnd: boolean; now: Date };
 const num = (value: number | null | undefined): Reading => ({ value: value ?? null, text: value == null ? null : String(value) });
 /** Plain decimal numbers only: "0x10" or "1e3" stay text. */
@@ -118,7 +121,7 @@ const word = (de: string) => ({ text: t(de), words: [de, en[de] ?? de] });
 /** What Home Assistant reports for a device it cannot reach or whose state it does not know. */
 const missing: Record<string, string> = { unavailable: msg("Nicht erreichbar"), unknown: msg("Unbekannt") };
 /** A 1/0 state with its word. */
-const state = (on: boolean, yes: string, no: string): Reading => ({ value: on ? 1 : 0, ...word(on ? yes : no) });
+const state = (on: boolean, yes: string, no: string): Reading => ({ value: on ? 1 : 0, ...word(on ? yes : no), wide: t(yes).length > t(no).length ? t(yes) : t(no) });
 export function readSource(source: DataSource | undefined, ctx: Context, depth = 0): Reading {
   if (!source) return { value: null, text: null };
   const s = ctx.snapshot;
@@ -267,7 +270,10 @@ export function applyRules(rules: Rule[] | undefined, reading: Reading): { color
   }
   return { color, hide };
 }
-export function formatReading(block: Pick<Block, "decimals" | "unit">, r: Reading) {
+const capital = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
+/** `wide`: at its widest, for the arrangement. */
+export function formatReading(block: Pick<Block, "decimals" | "unit" | "word">, r: Reading, wide = false) {
+  if (block.word && r.text != null) return r.words ? capital((wide && r.wide) || r.text) : r.text;
   if (r.textual && r.text != null) return r.text;
   if (r.value != null) return r.value.toLocaleString(locale(), { minimumFractionDigits: block.decimals ?? 0, maximumFractionDigits: block.decimals ?? 0 });
   return r.text ?? "—";
@@ -309,7 +315,7 @@ function validBlock(b: unknown): boolean {
     && (x.decimals === undefined || (Number.isInteger(x.decimals) && x.decimals >= 0 && x.decimals <= 3))
     && (x.min === undefined || Number.isFinite(x.min)) && (x.max === undefined || Number.isFinite(x.max))
     && (x.size === undefined || nameLike(x.size)) && color(x.color)
-    && (x.sign === undefined || nameLike(x.sign))
+    && (x.sign === undefined || nameLike(x.sign)) && (x.word === undefined || typeof x.word === "boolean")
     && (x.image === undefined || (str(x.image, 400_000) && /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(x.image)))
     && (x.source === undefined || validSource(x.source)) && (x.action === undefined || validAction(x.action)) && (x.longAction === undefined || validAction(x.longAction))
     && (x.rules === undefined || (Array.isArray(x.rules) && x.rules.length <= 6 && x.rules.every((r) => r && str(r.op, 12) && !!r.op && str(r.value, 60) && color(r.color) && (r.hide === undefined || typeof r.hide === "boolean"))));

@@ -10,6 +10,8 @@
 .cw-block.cw-size-s { flex-grow: .6; } .cw-block.cw-size-l { flex-grow: 1.8; }
 .cw-label { max-width: 100%; font-size: max(12px, calc(var(--label) * var(--card-text, 1))); line-height: 1.28; color: #e3d8de; }
 .cw-number { flex: none; max-width: 100%; font-size: max(12px, calc(var(--font) * var(--card-text, 1))); font-weight: 700; line-height: 1.14; color: var(--block-color); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* No value right now is quieter than one. */
+.cw-number[data-none] { color: var(--muted); font-size: max(12px, calc(var(--font) * .6 * var(--card-text, 1))); font-weight: 500; }
 .cw-number small { font-size: .5em; font-weight: 550; color: var(--muted); margin-left: 2px; }
 .cw-number small[data-sign] { margin-left: 0; }
 .cw-text-value, .cw-number[data-words] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); overflow: hidden; white-space: normal; overflow-wrap: normal; text-overflow: ellipsis; line-height: 1.28; }
@@ -48,11 +50,14 @@
 .cw-graph .net-graph { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: calc((var(--mark) + var(--pad-y)) * var(--card-text, 1)); }
 .cw-graph[data-look="line"] .net-graph { position: static; order: 1; flex: 1 1 0; width: auto; min-width: 0; height: calc(var(--mark) * var(--card-text, 1)); }
 .cw-graph[data-look="line"] .cw-number { order: 2; }
+.cw-graph .net-graph[data-sketch] { fill: none; stroke: color-mix(in srgb, var(--muted) 45%, transparent); stroke-width: 1.4; }
+.cw-graph .net-graph[data-sketch] path { vector-effect: non-scaling-stroke; }
 .cw-graph .net-graph polygon { fill: color-mix(in srgb, var(--block-color) 18%, transparent); }
 .cw-graph .net-graph polyline { fill: none; stroke: var(--block-color); stroke-width: 1.4; vector-effect: non-scaling-stroke; }
 .cw-image { padding: 0; }
 .cw-image img { width: 100%; height: 100%; object-fit: cover; }
 button.cw-block { align-items: center; text-align: center; border: 1px solid color-mix(in srgb, var(--block-color) 40%, #ffffff1a); }
+.cw-block[role="button"] { cursor: pointer; }
 button.cw-block:active { background: color-mix(in srgb, var(--block-color) 22%, transparent); }
 .cw-button-label { max-width: 100%; font-weight: 650; font-size: max(12px, calc(var(--font) * var(--card-text, 1))); line-height: 1.2; }
 button.cw-block small { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: max(12px, calc(13px * var(--card-text, 1))); color: #d9ccd4; }
@@ -65,6 +70,16 @@ button.cw-block small { max-width: 100%; overflow: hidden; white-space: nowrap; 
 .cw-toggle.on .cw-switch > span { transform: translateX(calc(var(--switch) * .77)); }
 /* Without room for a switch the surface says that it is on. */
 .cw-toggle.on:not(:has(.cw-switch)) { border-color: var(--block-color); background: color-mix(in srgb, var(--block-color) 24%, transparent); }
+@media (forced-colors: active) {
+  /* Backgrounds are taken away here: a switch still shows its place, and a ring its track. */
+  .cw-switch { box-sizing: border-box; border: 1px solid CanvasText; background: Canvas; forced-color-adjust: none; }
+  .cw-switch > span { background: CanvasText; margin: -1px; }
+  .cw-toggle.on .cw-switch { background: Highlight; }
+  .cw-toggle.on .cw-switch > span { background: HighlightText; }
+  .cw-toggle.on:not(:has(.cw-switch)) { border-color: Highlight; outline: 2px solid Highlight; outline-offset: -3px; }
+  .cw-ring-track { stroke: GrayText; stroke-width: 3; }
+  .cw-ring-fill, .cw-graph .net-graph polyline { stroke: CanvasText; }
+}
 .cw-picker { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .cw-picker select, .cw-picker input { min-height: 46px; flex: 1 1 180px; }
 .cw-picker-label { flex-basis: 100%; font-size: max(12px, calc(13px * var(--font-scale))); color: var(--muted); }

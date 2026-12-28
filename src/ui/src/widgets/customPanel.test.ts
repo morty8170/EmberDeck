@@ -149,3 +149,68 @@ describe("panelPlan", () => {
     expect(panelPlan([], wish, { width: 300, height: 200 }).faces).toEqual([]);
   });
 });
+
+/** What the editor's shelf and its ready-made widgets give a widget with one tap each, with the names they bring. */
+const shelf = (de: boolean): Record<string, [Part[], Wish]> => {
+  const cpu = value(de ? "Prozessor" : "Processor", "888", "%", "ring"), gpu = value(de ? "Grafik" : "Graphics", "888", "%", "ring"), ram = value("RAM", "888", "%", "ring"), long = value(de ? "Arbeitsspeicher" : "Graphics memory", "888", "%", "ring"), down = value("Download", de ? "88,8" : "88.8", "Mbit/s", "graph");
+  const heat = value(de ? "Wärme" : "Heat", "888", "°C"), mute: Part = { type: "button", text: de ? "Mikro stumm" : "Mute mic", sign: true };
+  return {
+    rings: [[cpu, gpu, ram], { layout: "row" }],
+    example: [[cpu, gpu, ram, down, mute], { layout: "row" }],
+    pc: [[cpu, gpu, ram, heat, down], { layout: "row" }],
+    named: [[cpu, gpu, long, down, mute], { layout: "row" }],
+    game: [[{ type: "value", label: "FPS", text: "888" }, gpu, { ...heat, type: "ring" }, { type: "toggle", text: de ? "Mikro stumm" : "Mute mic" }, { type: "toggle", text: de ? "Nicht stören" : "Do not disturb" }], { layout: "row" }],
+  };
+};
+/** Names stand whole, whatever else had to go. */
+const cut = (plan: PanelPlan) => plan.faces.filter((face) => !face.whole).length;
+const cards = range(96, 1468, 28).flatMap((width) => range(48, 600, 24).map((height) => ({ width, height })));
+
+describe("the names the shelf gives", () => {
+  it("equal rings stay equal: all of them a ring, or none", () => {
+    for (const de of languages) for (const [name, [parts, wish]] of Object.entries(shelf(de))) for (const room of cards) {
+      const { faces } = panelPlan(parts, wish, room), rings = faces.filter((_, i) => parts[i]!.type === "ring");
+      expect(new Set(rings.map((face) => `${face.look} ${face.mark > 0} ${!!face.bare}`)).size, `${name} ${room.width}x${room.height}: ${rings.map((face) => `${face.look} ${face.mark} ${face.bare}`).join(" | ")}`).toBe(1);
+    }
+  });
+  it("a larger card never cuts a name that a smaller one shows, from the smallest card five parts can be read on", () => {
+    const less: string[] = [];
+    for (const de of languages) for (const [name, [parts, wish]] of Object.entries(shelf(de))) {
+      // A name of the person's own may be as long as it likes.
+      if (name === "named") continue;
+      const widths = range(222, 1468, 14), heights = range(84, 600, 12), lost = widths.map((width) => heights.map((height) => cut(panelPlan(parts, wish, { width, height }))));
+      widths.forEach((width, i) => heights.forEach((height, j) => { if ((i && lost[i]![j]! > lost[i - 1]![j]!) || (j && lost[i]![j]! > lost[i]![j - 1]!)) less.push(`${de ? "de" : "en"} ${name} ${width}x${height}: ${lost[i]![j]}`); }));
+    }
+    expect(less).toEqual([]);
+  });
+});
+
+it("large rings side by side keep their rings when only one of the names is too long", () => {
+  const [parts, wish] = shelf(true).named!;
+  for (const room of [{ width: 460, height: 120 }, { width: 470, height: 135 }, { width: 530, height: 185 }]) {
+    const { faces } = panelPlan(parts, wish, room);
+    // Where the name can stand whole beside smaller rings, in more rows, it does.
+    for (const face of faces.slice(0, 3)) expect([`${room.width}`, face.mark > (faces[2]!.whole ? 30 : 70), !!face.bare]).toEqual([`${room.width}`, true, false]);
+  }
+});
+it("a switch is never wider than its part", () => {
+  const seen = new Set<string>();
+  for (const de of languages) for (const [parts, wish] of [shelf(de).game!, [shelf(de).game![0].slice(3), { layout: "row" }], [shelf(de).game![0].slice(3), { layout: "column" }]] as [Part[], Wish][]) for (const room of cards) {
+    const plan = panelPlan(parts, wish, room), weight = parts.length, widths = plan.tracks ? places(plan, room).widths : parts.map(() => (wish.layout === "row" ? (room.width - plan.gap * (weight - 1)) / weight : room.width));
+    plan.faces.forEach((face, i) => {
+      if (parts[i]!.type !== "toggle" || !face.mark) return;
+      seen.add(face.look);
+      expect(face.mark * 1.77, `${room.width}x${room.height} ${face.look}`).toBeLessThanOrEqual(widths[i]! - 2 * plan.pad[0] + .1);
+    });
+  }
+  expect([...seen].sort()).toEqual(["side", "stack"]);
+});
+
+it("a small part never has larger letters than a usual one, nor a large one smaller", () => {
+  const ring = (size?: Part["size"]) => value("Prozessor", "888", "%", "ring", size), number = (size?: Part["size"]) => value("Ping", "888", "ms", "value", size);
+  for (const make of [ring, number]) for (const layout of ["row", "column", "grid"] as const) for (let count = 2; count <= 12; count++) for (const room of [{ width: 780, height: 150 }, { width: 460, height: 236 }, { width: 334, height: 137 }]) {
+    const font = (size?: Part["size"]) => { const { faces } = panelPlan(Array.from({ length: count }, (_, i) => make(i ? undefined : size)), { layout, columns: 3 }, room); return faces[0]!.look === faces[1]!.look ? faces[0]!.font / faces[1]!.font : 1; };
+    expect(font("s"), `${layout} ${count} ${room.width} small`).toBeLessThanOrEqual(1.001);
+    expect(font("l"), `${layout} ${count} ${room.width} large`).toBeGreaterThanOrEqual(.97);
+  }
+});

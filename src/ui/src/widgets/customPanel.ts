@@ -60,15 +60,20 @@ function valueFit(p: Part, room: number, most: number, least: number) {
   return font;
 }
 
-/** A block that shows something, in `w` × `h` px inside its margin (`only`: a value in this look). Its unit goes before
- * its value is cut. */
-function reading(p: Part, w: number, h: number, only?: Face["look"]): Face {
+/** A look asked for: that of a value; of a ring also "dial", the ring above or below its caption with the number in it, and
+ * "side", the same with the caption beside it. "stack" and "line" are the number without its ring. */
+type Look = Face["look"] | "dial";
+/** A block that shows something, in `w` × `h` px inside its margin (`only`: in this look). Its unit goes before its value is
+ * cut. */
+function reading(p: Part, w: number, h: number, only?: Look): Face {
   const full = shown(p, w, h, only);
-  if (full.whole || !p.unit) return full;
+  return full.whole || !p.unit ? full : unitless(p, w, h, only);
+}
+function unitless(p: Part, w: number, h: number, only?: Look): Face {
   const bare = shown({ ...p, unit: undefined }, w, h, only);
   return { ...bare, bare: true, good: bare.good - .3 };
 }
-function shown(p: Part, w: number, h: number, only?: Face["look"]): Face {
+function shown(p: Part, w: number, h: number, only?: Look): Face {
   const caption = clamp(12, Math.min(8.6 + .04 * w, 10 + (p.alone ? .045 : .03) * h), p.alone ? 30 : 20), top = p.alone ? 220 : p.size === "l" ? 168 : 120, share = p.alone ? .6 : .46;
   const face = (part: Partial<Face> & Pick<Face, "font" | "whole">): Face => ({ look: "stack", label: 12, lines: 1, mark: 0, ...part, good: part.good ?? Math.min(part.font / 18, 1.6) - (part.whole ? 0 : 1) });
   if (p.type === "image") return face({ font: 13, whole: true, good: 1.2 });
@@ -90,13 +95,16 @@ function shown(p: Part, w: number, h: number, only?: Face["look"]): Face {
   }
 
   // One line: caption at the left, value at the right; a graph stands between them, a bar below.
-  const line = (): Face => {
+  const line = (least = false): Face => {
     const bar = p.type === "bar" ? clamp(4, .1 * h, 16) : 0, tall = bar ? h - bar - clamp(3, .06 * h, 10) : h;
-    let small = p.label ? clamp(12, .4 * tall, p.type === "bar" ? caption : 17) : 12;
+    let small = p.label && !least ? clamp(12, .4 * tall, p.type === "bar" ? caption : 17) : 12;
     if (p.label && em(p.label) * small > .55 * w) small = 12;
     const own = p.label ? em(p.label) * small + 10 : 0, most = Math.min(tall / NUMBER, p.type === "bar" ? 64 : 34);
     const words = p.words ? wordsFit(p.text, w - own, tall, Math.min(most, 22), 13) : null, font = words?.font ?? valueFit(p, w - own, most, 13);
-    const whole = own < w && tall >= 12 * LINE && (words ? words.whole : own + across(p, font) <= w && font * 1.05 <= tall), free = w - own - across(p, font) - 14;
+    const whole = own < w && tall >= 12 * LINE && (words ? words.whole : own + across(p, font) <= w && font * 1.05 <= tall);
+    // A higher block has larger captions, but never at the price of its value or its unit.
+    if (!whole && small > 12) return line(true);
+    const free = w - own - across(p, font) - 14;
     return face({ look: "line", label: small, font, lines: words?.lines ?? 1, mark: bar || (p.type === "graph" && free > 36 ? Math.min(.8 * h, 40) : 0), whole });
   };
   /** The value under its caption, as large as `most` and calm beside its margins; small ones may use all of the width. */
@@ -111,22 +119,28 @@ function shown(p: Part, w: number, h: number, only?: Face["look"]): Face {
   }
   if (p.type === "ring") {
     // On a flat block the ring takes the whole height and the caption stands beside it.
-    const beside = !!p.label && w > 1.9 * h, mark = beside ? Math.min(h, p.alone ? 460 : 300) : Math.min(w, rest, p.alone ? 460 : 340);
+    const dial = !only || only === "dial" || only === "side", beside = !!p.label && (only ? only === "side" : w > 1.9 * h), mark = beside ? Math.min(h, p.alone ? 460 : 300) : Math.min(w, rest, p.alone ? 460 : 340);
     const font = valueFit(p, .68 * mark, .27 * mark, 1), side = beside ? wordsFit(p.label!, w - mark - 14, h, clamp(12, .17 * h, 30), 12) : null;
-    if (font >= (beside ? 16 : 12) && (side?.whole ?? titled)) return face({ look: beside ? "side" : "stack", label: side?.font ?? named.label, font, mark, whole: true, good: Math.min(mark / 60, 1.6) });
+    const captioned = side?.whole ?? titled;
+    if (dial && font >= (beside ? 16 : 12) && (captioned || only)) return face({ look: beside ? "side" : "stack", label: side?.font ?? named.label, font, mark, whole: captioned, good: Math.min(mark / 60, 1.6) - (captioned ? 0 : 1) });
     // Too small to hold its number it is a sign in front of it, or the number stands alone.
     const sign = clamp(14, h, 60), room = w - sign - 10, title = wordsFit(p.label || " ", room, 16, 12, 12), value = below(Math.min(.5 * h, (h - (p.label ? 17 : 0)) / NUMBER), room);
-    if (title.whole && value >= 13 && across(p, value) <= room && (p.label ? 17 : 0) + value * NUMBER <= h + .5) return face({ look: "sign", font: value, mark: sign, whole: true });
+    if ((!only || only === "sign") && title.whole && value >= 13 && across(p, value) <= room && (p.label ? 17 : 0) + value * NUMBER <= h + .5) return face({ look: "sign", font: value, mark: sign, whole: true });
   }
   if (p.type === "graph") {
     // The curve keeps the lower part for itself, no number stands on it.
     const font = below(Math.min(.3 * h, top)), mark = rest - font * NUMBER - 4, whole = titled && across(p, font) <= w && mark >= Math.max(20, .28 * h);
-    return whole ? face({ ...named, font, mark, whole }) : line();
+    if (whole) return face({ ...named, font, mark, whole });
+    // Without room for its curve it is a number like the others.
+    const flat = line();
+    if (flat.whole || only) return flat;
   }
   const words = p.words ? wordsFit(p.text, w, rest, Math.min(share * h, 10 + .1 * w, p.alone ? 90 : 44), 13) : null;
   const font = words?.font ?? below(Math.min(share * h, rest / NUMBER, top));
   const whole = titled && (words ? words.whole : across(p, font) <= w && head + font * NUMBER <= h + .5);
   const stack = face({ ...named, font, lines: words?.lines ?? 1, whole });
+  // A look the block has no room for is none: its number would stand there without what was asked for.
+  if (only && only !== "stack" && only !== "line") return { ...stack, whole: false };
   if (only ? only === "stack" : whole && h >= 44) return stack;
   const flat = line();
   return only || flat.whole || !whole ? flat : stack;
@@ -144,7 +158,8 @@ function control(p: Part, w: number, h: number, only?: Face["look"]): Face {
     return words.whole || !note ? face("stack", words) : face("stack", wordsFit(p.text, w, h, most, 12), 0, true);
   }
   const beside = clamp(14, h < 44 ? .4 * h : .3 * h, 34), side = face("side", wordsFit(p.text, w - beside * 1.77 - Math.min(.4 * beside, 10), h, most, 12), beside);
-  const high = clamp(16, .26 * h, 44), stack = face("stack", wordsFit(p.text, w, h - high - 5, most, 12), high);
+  // Never wider than two thirds of its part: a switch is 1.77 times as wide as high.
+  const high = clamp(16, Math.min(.26 * h, .37 * w), 44), over = wordsFit(p.text, w, h - high - 5, most, 12), stack = face("stack", high * 1.77 > w ? { ...over, whole: false } : over, high);
   if (only ? only === "stack" : stack.whole && (!side.whole || stack.font > 1.45 * side.font)) return stack;
   // Without room for a switch its surface alone says that it is on.
   return !only && side.whole ? side : face("line", wordsFit(p.text, w, h, most, 12));
@@ -163,6 +178,18 @@ function draw(parts: readonly Part[], places: readonly PanelRoom[], [sides, ends
       if (all.every((i) => (same[i].whole && !same[i].bare) || !faces[i].whole) || (type === "toggle" && look === "line")) { faces = same; break; }
     }
   }
+  // Rings of one size are one rank: all of them a ring in the same place, or none.
+  const kind = (face: Face) => `${face.look} ${face.mark > 0} ${!!face.bare}`;
+  for (const size of ["s", "m", "l"] as const) {
+    const all = parts.flatMap((p, i) => (p.type === "ring" && (p.size ?? "m") === size ? [i] : []));
+    if (new Set(all.map((i) => kind(faces[i]))).size <= 1) continue;
+    let best: { faces: Face[]; lost: number } | null = null;
+    for (const make of [reading, unitless]) for (const look of ["dial", "side", "sign", "stack", "line"] as const) {
+      const same = all.map((i) => (make === reading ? shown : unitless)(parts[i], ...inside(i), look)), lost = same.filter((face) => !face.whole || face.bare).length;
+      if (new Set(same.map(kind)).size === 1 && (!best || lost < best.lost)) best = { faces: same, lost };
+    }
+    if (best) all.forEach((i, n) => { faces[i] = best.faces[n]; });
+  }
   const level = (list: Face[], key: "font" | "label" | "mark") => { const least = Math.min(...list.map((face) => face[key])); for (const face of list) face[key] = least; };
   const of = (test: (p: Part, face: Face) => boolean) => faces.filter((face, i) => test(parts[i], face));
   for (const side of [true, false]) level(of((p, face) => !pressed(p) && !!p.label && (face.look === "side") === side), "label");
@@ -172,6 +199,8 @@ function draw(parts: readonly Part[], places: readonly PanelRoom[], [sides, ends
   for (const size of ["s", "m", "l"] as const) {
     for (const ring of [true, false]) level(of((p, face) => (p.size ?? "m") === size && !p.words && !pressed(p) && p.type !== "text" && p.type !== "image" && (p.type === "ring" && (face.look === "side" || (face.look === "stack" && face.mark > 0))) === ring), "font");
   }
+  // Where every part has an equal place a small one alone in its rank would get the largest letters.
+  for (const [i, small] of faces.entries()) if (parts[i].size === "s") for (const [j, usual] of faces.entries()) if ((parts[j].size ?? "m") === "m" && parts[j].type === parts[i].type && usual.look === small.look && !pressed(parts[j]) && !parts[i].words && !parts[j].words) small.font = Math.min(small.font, usual.font);
   return faces;
 }
 
@@ -195,7 +224,10 @@ function filled(count: number, cols: number): Raster {
  * arranged like a smaller one). Before it is measured: as in the builder. */
 export function panelPlan(blocks: readonly Part[], wish: Pick<CustomWidget, "layout" | "columns">, room: PanelRoom): PanelPlan {
   const count = blocks.length, parts = count === 1 ? blocks.map((block) => ({ ...block, alone: true })) : blocks, target = room.target ?? 32, known = room.width > 0 && room.height > 0, { width, height } = known ? room : { width: 320, height: 200 };
-  const gap = clamp(4, Math.min(.0215 * width, 2 + .04 * height), 14), buttons = parts.every(pressed);
+  const gap = clamp(4, Math.min(.0215 * width, 2 + .04 * height), 14), buttons = parts.every(pressed), rings = parts.some((p) => p.type === "ring");
+  // A ring that became a number has lost something, too; three of them more than one large ring whose caption is cut, but less
+  // than a small one with a cut caption.
+  const loss = (face: Face, i: number) => (face.whole && !face.bare ? 0 : parts[i].type !== "ring" || !face.mark || face.whole ? 1 : face.mark >= 70 ? .9 : 1.6) + (parts[i].type === "ring" && !face.mark ? .5 : 0);
   const judge = (places: PanelRoom[]) => {
     const least = { width: Math.min(...places.map((place) => place.width)), height: Math.min(...places.map((place) => place.height)) };
     const pad = [clamp(3, Math.min(.06 * least.width, .3 * least.height), 14), clamp(2, .09 * least.height, 14)] as const, faces = draw(parts, places, pad);
@@ -206,20 +238,20 @@ export function panelPlan(blocks: readonly Part[], wish: Pick<CustomWidget, "lay
     // to hit is worse than two names that are.
     const gone = parts.filter((p, i) => !pressed(p) && !p.words && !faces[i].whole && (em(p.text) * 13 > places[i].width - 2 * pad[0] || places[i].height < 13 * NUMBER)).length;
     const tiny = parts.some((p, i) => pressed(p) && Math.min(places[i].width, places[i].height) < .8 * target);
-    return { pad, faces, strip, lost: faces.filter((face) => !face.whole || face.bare).length + 2 * gone + 2 * Number(small) + Number(tiny), score: Math.min(...good) + .2 * sum(good) / count - (strip > 1 ? .5 * Math.log(strip) + .1 : 0) - (small ? .6 : 0) };
+    return { pad, faces, strip, clean: !gone && !small && faces.every((face) => face.whole && !face.bare), lost: sum(faces.map(loss)) + 2 * gone + 2 * Number(small) + Number(tiny), score: Math.min(...good) + .2 * sum(good) / count - (strip > 1 ? .5 * Math.log(strip) + .1 : 0) - (small ? .6 : 0) };
   };
   if (!count) return { tracks: null, spans: [], gap, pad: [6, 6], faces: [] };
   const inRaster = ({ tracks, rows, spans }: Raster) => spans.map((span) => ({ width: (width - gap * (tracks - 1)) / tracks * span + gap * (span - 1), height: (height - gap * (rows - 1)) / rows }));
   const raster = wish.layout === "grid" ? built(parts, wish.columns ?? 2) : null, total = sum(parts.map(weight)), free = gap * (count - 1);
   const own = judge(raster ? inRaster(raster) : parts.map((p) => (wish.layout === "row" ? { width: (width - free) * weight(p) / total, height } : { width, height: (height - free) * weight(p) / total })));
   const kept: PanelPlan = { tracks: raster?.tracks ?? null, spans: raster?.spans ?? [], gap, pad: own.pad, faces: own.faces };
-  if (!known || count < 2 || (!own.lost && own.strip <= 1)) return kept;
+  if (!known || count < 2 || (own.clean && own.strip <= 1)) return kept;
   let best: { plan: PanelPlan; lost: number; cost: number; score: number } | null = null;
   for (let cols = 1; cols <= count; cols++) {
     const other = filled(count, cols), { tracks, spans } = other, tried = judge(inRaster(other));
     // A last row with fewer, wider blocks looks less even; most of all buttons, which should be equal. One more block that
     // reads whole is not worth it.
-    const uneven = new Set(spans).size > 1, cost = tried.lost + (uneven ? 1.5 : 0), score = tried.score - (uneven ? (buttons ? .3 : .12) : 0);
+    const uneven = new Set(spans).size > 1, cost = tried.lost + (uneven ? (count <= 6 && rings ? .25 : 1.5) : 0), score = tried.score - (uneven ? (buttons ? .3 : .12) : 0);
     if (!best || cost < best.cost || (cost === best.cost && score > best.score + 1e-6)) best = { plan: { tracks, spans, gap, pad: tried.pad, faces: tried.faces }, lost: tried.lost, cost, score };
   }
   return best && (best.lost < own.lost || (best.lost === own.lost && best.score > own.score + .1)) ? best.plan : kept;

@@ -42,6 +42,8 @@ function signOf({ action, longAction, source }: Block): LucideIcon | undefined {
 const words: Record<string, readonly [string, string]> = { playing: [msg("läuft"), msg("pausiert")], micMuted: [msg("stumm"), msg("an")], muted: [msg("stumm"), msg("an")], dnd: [msg("an"), msg("aus")] };
 const capital = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
 
+/** A value, however it looks: with an action it is a button. */
+const valued = (type: Block["type"]) => ["value", "ring", "bar", "graph"].includes(type);
 /** The block as it shows now, or null when a rule hides it. */
 function showBlock(block: Block, ctx: Context): Shown | null {
   const reading = readSource(block.source, ctx), { color, hide } = applyRules(block.rules, reading);
@@ -65,7 +67,7 @@ function showBlock(block: Block, ctx: Context): Shown | null {
     : away ? [t("Nicht erreichbar"), t("Offline")] : [device ? controlState(device) : reading.words ? capital(reading.text ?? "") : on ? t("An") : t("Aus")];
   const both = source && "field" in source ? words[source.field] : undefined, Sign = button ? signOf(block) : undefined;
   const longest = (list: readonly string[]) => list.reduce((a, b) => (nameWidth(b, 1) > nameWidth(a, 1) ? b : a));
-  const piece: Piece = { type, label, text: widest ?? text, unit, size: block.size, ...(widest === null ? { words: true } : {}), ...(Sign ? { sign: true } : {}), ...(away ? { away } : {}), ...(type === "value" && (block.action || block.longAction) ? { tap: true } : {}),
+  const piece: Piece = { type, label, text: widest ?? text, unit, size: block.size, ...(widest === null ? { words: true } : {}), ...(Sign ? { sign: true } : {}), ...(away ? { away } : {}), ...(valued(type) && (block.action || block.longAction) ? { tap: true } : {}),
     states: button ? states.map((s) => digits(s, reading.value)) : states.length === 1 ? [longest([states[0], ...(both ? both.map((w) => capital(t(w))) : [t("An"), t("Aus")])])] : states };
   return { block, piece, text, unit, states, tone: color ?? block.color, on, Sign, away: away || (!source ? false : value === "—"),
     fraction: Math.max(0, Math.min(1, reading.value == null ? 0 : (reading.value - (block.min ?? 0)) / ((block.max ?? 100) - (block.min ?? 0) || 1))) };
@@ -167,7 +169,7 @@ function BlockView({ shown, cell, height = 0, plain, history, execute, onRead }:
     {type === "bar" && signed && <span className="cwd-bar"><i style={{ width: `${shown.fraction * 100}%` }} /></span>}
   </>;
   const all = [label, withUnit(text, unit)].filter(Boolean).join(": ");
-  if (!plain && (block.action || block.longAction) && type === "value") return <button type="button" className="cwd-cell cwd-tile" {...props} aria-label={all || blockLabels[type]} {...press} onKeyDown={key}>{content}</button>;
+  if (!plain && (block.action || block.longAction) && valued(type)) return <button type="button" className="cwd-cell cwd-tile" {...props} aria-label={all || blockLabels[type]} {...press} onKeyDown={key}>{content}</button>;
   if (!plain && cell?.cut && onRead) return <button type="button" className="cwd-cell" {...props} aria-label={all} aria-haspopup="dialog" onClick={(event) => onRead(event.currentTarget)}>{content}</button>;
   return <div className="cwd-cell" {...props} title={cell?.cut ? all : undefined}>{content}</div>;
 }

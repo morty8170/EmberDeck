@@ -263,8 +263,8 @@ describe("the arrangement of a built widget", () => {
     for (const type of ["ring", "bar", "graph"] as const) for (const [width, height] of [[90, 86], [146, 86], [79, 89], [262, 420]]) expect(sign(type, width, height).mark, `${type} ${width}x${height}`).toBeGreaterThan(0);
   });
 
-  it("a value with an action has a surface of its own: at least a finger high, its number whole inside", () => {
-    const list = [{ ...number(), tap: true }, { ...number("CPU", "888", "%"), tap: true }], plain = [number(), number("CPU", "888", "%")];
+  it.each(["value", "ring", "bar", "graph"] as const)("a %s with an action has a surface of its own: at least a finger high, its number whole inside", (type) => {
+    const plain = [number(), number("CPU", "888", "%")].map((piece) => ({ ...piece, type })), list = plain.map((piece) => ({ ...piece, tap: true }));
     for (const [width, height] of [[90, 100], [146, 60], [146, 140], [260, 200]]) {
       const room = { width, height, scale: 1 }, plan = arrange(list, { layout: "column" }, room);
       if (!plan.card) for (const row of plan.rows) expect(row.height).toBeGreaterThanOrEqual(43.5);
