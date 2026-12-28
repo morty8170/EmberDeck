@@ -176,6 +176,9 @@ powershell -File scripts/Test-Installer.ps1                # … installed, repa
   `npm run build`) checks the phone page in WebKit at iPhone and iPad sizes as a Home Screen web app against a built-in
   demo PC: pairing, every widget live, no app bridge, safe areas. It needs no network and uses demo data only; without
   Playwright's WebKit (`npx playwright install webkit`) it is skipped.
+- **Too old a device (opt-in)**: `npx playwright test e2e/too-old.spec.ts` (in `src/ui`, after `npm run build`) starts
+  the phone page in WebKit and Chromium as an engine without lookbehind in regular expressions sees it: the notice
+  `E-BROWSER-OLD`, `E-LOAD-FAILED` only for a file that does not arrive, and an unchanged normal start.
 - The scripts close the copies of EmberDeck they start through their window (`scripts/showcase/Close-Host.ps1`), not with
   `Stop-Process`: a killed copy leaves its frame measurement, an ETW session, running in Windows until the next restart,
   and with enough of them no EmberDeck on the PC can measure frames any more.

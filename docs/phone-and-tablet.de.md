@@ -1107,7 +1107,7 @@ scannen.
 | --- | --- | --- | --- |
 | `E-BOOT-ERROR` | **EmberDeck konnte nicht starten.** | Die Seite ist angekommen, aber ihr Start ist im Browser gescheitert. | Neu laden. Hilft das nicht: Browser aktualisieren und Werbeblocker oder Datensparmodus für die Seite ausschalten; unter Android die [EmberDeck-App](#die-emberdeck-app-android) nutzen. |
 | `E-BOOT-TIMEOUT` | **EmberDeck lädt nicht.** | Die Seite kam an, ihre Dateien aber nicht binnen 15 Sekunden; meist ist die Verbindung schwach oder hängt. Startet die Seite doch noch, erfährt der PC nichts davon. | Neu laden. Im WLAN: Handy und PC im selben WLAN, näher an den Router. Per Kabel: Kabel steckt, **USB-Verbindung erlauben** am PC an. Läuft EmberDeck? |
-| `E-BROWSER-OLD` | **Dieser Browser ist zu alt für EmberDeck.** | Dem Browser fehlt, was die Seite braucht. | Browser aktualisieren (auf iPhone und iPad: iOS bzw. iPadOS) und neu laden. Unterstützt ist iOS ab 17; unter Android die [EmberDeck-App](#die-emberdeck-app-android) nutzen. |
+| `E-BROWSER-OLD` | **Dieser Browser ist zu alt für EmberDeck.** Auf iPhone und iPad: **Das System dieses Geräts ist zu alt für EmberDeck.** | Dem Browser fehlt, was die Seite braucht, oder er kann ihre Dateien nicht lesen. Auf iPhone und iPad hängt jeder Browser am System. | iPhone und iPad: auf iOS bzw. iPadOS 17 oder neuer aktualisieren (**Einstellungen → Allgemein → Softwareupdate**) und neu laden. Ein Gerät, das sich nicht auf Version 17 aktualisieren lässt, etwa ein iPad, das bei iPadOS 15 endet, kann EmberDeck nicht anzeigen. Andere: Browser aktualisieren (Chrome 122 oder neuer) und neu laden; unter Android die [EmberDeck-App](#die-emberdeck-app-android) nutzen. |
 | `E-LOAD-TIMEOUT` | **EmberDeck lädt ungewöhnlich lange.** | Die Hauptdatei des Dashboards ist nach 15 Sekunden noch nicht da; die Seite wartet weiter. Kommt sie doch noch und startet die Seite, erfährt der PC nichts davon (ein langsamer Start ist kein Fehler). | **Neu laden** hilft oft. Im WLAN: Handy und PC im selben Netz, meist ist das WLAN schwach. Am Kabel: Steckt es noch? |
 | `E-LOAD-FAILED` | **EmberDeck ließ sich nicht laden. Bitte die Seite neu laden.** | Die Dateien des Dashboards ließen sich nicht laden, auch nachdem die Seite selbst neu geladen hat. | Neu laden. Bleibt es so, ist die Verbindung unzuverlässig: im WLAN das WLAN prüfen, am Kabel das Kabel und **USB-Verbindung erlauben** am PC. |
 | `E-INIT-TIMEOUT` | **PC antwortet nicht** | Die Verbindung zum PC steht, aber EmberDeck am PC hat binnen 15 Sekunden keine Daten geschickt. | **Neu verbinden** tippen. Hat der PC gerade erst gestartet, kurz warten; sonst EmberDeck am PC neu starten. |
@@ -1179,7 +1179,9 @@ Ehrliche Liste dessen, was diese Funktion nicht kann (auch in [BUGS.md](../BUGS.
   Kamera können deshalb etwas anders aussehen als am echten Gerät. Ein vor Version 0.35 gekoppeltes Gerät kann einen
   neutralen Rahmen haben, bis es sich wieder verbindet. Teilt sich EmberDeck den Bildschirm des Geräts mit einer anderen
   App, kann das Bild seinen Teil für den ganzen Bildschirm halten.
-- Braucht iOS bzw. iPadOS 17 (empfohlen 18.4) oder Android 10 mit Android System WebView 122.
+- Braucht iOS bzw. iPadOS 17 (empfohlen 18.4) oder Android 10 mit Android System WebView 122. Ein iPhone oder iPad unter
+  Version 16.4 kann die Seite gar nicht starten und zeigt `E-BROWSER-OLD`; ab 16.4 bis vor 17 ist es nicht unterstützt
+  und nicht getestet.
 - `adb` wird nicht mitgeliefert (EmberDeck findet deins oder lädt Googles auf deinen Klick); „Wireless Debugging“ wird
   nicht unterstützt. USB ist in einem Android-Emulator ausprobiert, noch nicht mit einem echten Android-Handy.
 - Bis zu 16 Verbindungen zugleich und bis zu 8 Geräte-Layouts. Im Browser kann ein Handy mit mehreren PCs gekoppelt sein
