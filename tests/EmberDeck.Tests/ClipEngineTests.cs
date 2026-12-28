@@ -212,15 +212,15 @@ public sealed class ClipEngineTests(ITestOutputHelper output) : IDisposable
         using var tone = new QuietTone(free[0]);
         using var source = new SoundOutputs().Open(free[0], (_, _, _) => packets++, _ => { });
         Assert.True(SpinWait.SpinUntil(() => packets > 20, 5000));
-        // Windows really lists us …
+        // Windows really lists us, under the number the rule goes by …
         using (var enumerator = new NAudio.CoreAudioApi.MMDeviceEnumerator()) using (var device = enumerator.GetDevice(free[0]))
         {
             var sessions = device.AudioSessionManager.Sessions;
-            Assert.Contains(Enumerable.Range(0, sessions.Count), i => sessions[i].GetProcessID == Environment.ProcessId);
+            Assert.Contains(Enumerable.Range(0, sessions.Count), i => AudioService.Own(sessions[i].GetProcessID));
         }
-        // … and neither the mixer nor the sleep timer does.
-        Assert.Empty(AudioService.PlayingSessions(e => e.GetDevice(free[0])));
-        Assert.DoesNotContain(new AudioService().Read()["sessions"]!.AsArray(), s => s!["pid"]!.GetValue<uint>() == Environment.ProcessId);
+        // … and the mixer does not. The sleep timer asks for the output Windows plays on, and there no test may listen.
+        using var audio = new AudioService();
+        Assert.DoesNotContain(audio.Read()["sessions"]!.AsArray(), s => s!["pid"]!.ToString() == $"{Environment.ProcessId}");
     }
 
     [CaptureDeviceFact]

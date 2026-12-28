@@ -3,7 +3,6 @@ using System.Runtime.InteropServices;
 using EmberDeck.Services;
 using EmberDeck.Services.Capture;
 using EmberDeck.Services.Capture.Interop;
-using NAudio.CoreAudioApi.Interfaces;
 
 namespace EmberDeck.Tests;
 
@@ -313,15 +312,12 @@ public sealed class ReplayAudioTests : IDisposable
     public void EmberDeck_leaves_its_own_sound_session_out_of_the_mixer()
     {
         uint own = (uint)Environment.ProcessId, other = own + 4, windows = 0;
-        Assert.Equal((false, true, true), (AudioService.InMixer(own), AudioService.InMixer(other), AudioService.InMixer(windows)));
-        const AudioSessionState plays = AudioSessionState.AudioSessionStateActive, rests = AudioSessionState.AudioSessionStateInactive;
-        Assert.Equal((false, true, false), (AudioService.IsMusic(own, plays), AudioService.IsMusic(other, plays), AudioService.IsMusic(windows, plays)));
-        Assert.False(AudioService.IsMusic(other, rests));
-        // Real sessions need a sound card, so ClipEngineTests check them only on request. That mixer and sleep timer ask at all, whatever
-        // they are rebuilt into, is checked here.
+        Assert.Equal((true, false, false), (AudioService.Own(own), AudioService.Own(other), AudioService.Own(windows)));
+        // Real sessions need a sound card, so ClipEngineTests look at them only on request. That the mixer (it leaves ours out) and the
+        // sleep timer (it takes ours for no music) really ask is checked here, whichever way the file reads its sessions.
         var code = CatchScanner.Mask(Repository.Read("src/EmberDeck/Services/AudioService.cs"));
-        Assert.Matches(@"\bif \(!InMixer\(", code);
-        Assert.Matches(@"\bif \(!IsMusic\(", code);
+        Assert.Matches(@"\bif \(Own\(", code);
+        Assert.Matches(@"(\|\| |&& !)Own\(", code);
     }
 
     /// <summary>Windows' AAC decoder.</summary>
