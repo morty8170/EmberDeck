@@ -3,6 +3,7 @@
 // validation and the tests can use it.
 import { localWritesAllowed } from "./localWrites";
 import type { WidgetConfig, WidgetKind } from "./types";
+import { validCaptureKeys } from "./capture/captureGrammar";
 import { classicClockFaces, clockHandStyles, validClockFields, validTimeZone } from "./clock/clockConfig";
 
 /* ---------------- shapes ---------------- */
@@ -164,7 +165,8 @@ export function validFeatureConfig(kind: WidgetKind, c: WidgetConfig): boolean {
     && oneOf(c.marketCurrency, ["EUR", "USD", "GBP", "CHF"]) && oneOf(c.marketRange, ["1d", "7d", "30d", "1y"])
     && only(["github"], ["githubRepos", "githubShow", "githubRefresh"]) && list(c.githubRepos, limits.repos, validRepo) && unique(c.githubRepos?.map((r) => r.toLowerCase()))
     && list(c.githubShow, githubParts.length, (p: string) => (githubParts as readonly string[]).includes(p)) && unique(c.githubShow) && num(c.githubRefresh, 5, 1440)
-    && only(["friends"], ["friendsFilter", "friendFavorites"]) && oneOf(c.friendsFilter, ["all", "online", "playing"]) && list(c.friendFavorites, limits.favorites, steamId) && unique(c.friendFavorites);
+    && only(["friends"], ["friendsFilter", "friendFavorites"]) && oneOf(c.friendsFilter, ["all", "online", "playing"]) && list(c.friendFavorites, limits.favorites, steamId) && unique(c.friendFavorites)
+    && only(["capture"], ["captureKeys"]) && validCaptureKeys(c.captureKeys);
 }
 
 /* ---------------- clock ---------------- */

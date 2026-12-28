@@ -104,8 +104,8 @@ const allScopes = [...new Set([...Object.keys(previewScopeKeys), "friends", "win
 /** "Nur ansehen" with the data areas of a new device, and every right (the grants named in common-brief's rights model;
  * a page that does not know one yet ignores it). */
 const rights = {
-  view: { name: "Demo-Pixel", tier: "view", scopes: viewScopes, haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false },
-  all: { name: "Demo-Pixel", tier: "launch", scopes: allScopes, haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true },
+  view: { name: "Demo-Pixel", tier: "view", scopes: viewScopes, haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false, files: false },
+  all: { name: "Demo-Pixel", tier: "launch", scopes: allScopes, haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true, files: true },
 } as const;
 type Rights = keyof typeof rights;
 
@@ -475,6 +475,7 @@ const sweepEntries: Entry[] = [...entries, ...([
   { label: "notifications:two", kind: "notifications", config: {}, state: messages(2) }, { label: "notifications:many", kind: "notifications", config: {}, state: messages(20) },
   { label: "photos:none", kind: "photos", config: {} }, { label: "photos:missing", kind: "photos", config: demoConfig.photos!, state: noPictures() },
   { label: "photos:empty", kind: "photos", config: demoConfig.photos!, state: noPictures(true) },
+  { label: "photos:screenshots", kind: "photos", config: demoConfig.photos!, state: answer("photos.list", { found: false, exists: true, unsupported: 0, missing: 0, items: [], kept: true }) },
   { label: "photos:unreadable", kind: "photos", config: demoConfig.photos!, state: answer("photos.list", { found: true, missing: 0, items: [{ url: "data:image/png;base64,AA==", name: "Demo", date: 0 }] }) },
   { label: "photos:info", kind: "photos", config: { ...demoConfig.photos, photoInfo: true }, state: fullFolder },
   { label: "photos:contain", kind: "photos", config: { ...demoConfig.photos, photoFit: "contain" } },

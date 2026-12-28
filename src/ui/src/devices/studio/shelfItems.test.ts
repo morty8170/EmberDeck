@@ -5,6 +5,7 @@ import { sampleCustom } from "../../custom";
 import { nameWidth } from "../../evenRow";
 import { setLanguage, t } from "../../i18n";
 import { newWidget, widgetCatalog } from "../../profile";
+import { neverOnDevices } from "../../remote/remoteSupport";
 import type { Page, Widget, WidgetConfig, WidgetKind } from "../../types";
 import { presetOf } from "../layout/sizes";
 import { usualSide, type Form } from "../layout/types";
@@ -22,8 +23,10 @@ beforeEach(() => setLanguage("de"));
 afterAll(() => setLanguage("de"));
 
 describe("the boards", () => {
-  it("have every widget kind exactly once and no board of favourites", () => {
-    expect(Object.values(kindsOn).flat().sort()).toEqual([...kinds].sort());
+  it("have every widget kind a device can show exactly once and no board of favourites", () => {
+    // "Vom Handy" stays on the PC for good: here it would only be a card that never shows anything.
+    expect([...neverOnDevices]).toEqual(["phone"]);
+    expect(Object.values(kindsOn).flat().sort()).toEqual(kinds.filter((kind) => !neverOnDevices.has(kind)).sort());
     expect(Object.keys(boardNames)).toEqual(["pc", "time", "media", "system", "control", "more"]);
   });
 
@@ -44,7 +47,7 @@ describe("the boards", () => {
     languages.forEach((language, i) => {
       setLanguage(language);
       const all = Object.values(kindBoards()).flat();
-      kinds.forEach((kind, k) => expect(findItems(all, named[1 - i][k]).map((item) => item.kind), `${language}: ${named[1 - i][k]}`).toContain(kind));
+      kinds.forEach((kind, k) => neverOnDevices.has(kind) || expect(findItems(all, named[1 - i][k]).map((item) => item.kind), `${language}: ${named[1 - i][k]}`).toContain(kind));
     });
   });
 
@@ -55,6 +58,11 @@ describe("the boards", () => {
       ["de", "Helligkeit", ["controls"]], ["en", "brightness", ["controls"]], ["de", "Regen", ["weather"]], ["en", "forecast", ["weather"]], ["de", "Weltzeit", ["clock"]], ["en", "world clock", ["clock"]],
       ["de", "WLAN", ["network"]], ["en", "wifi", ["network"]], ["de", "Spiele", ["game", "friends", "shortcuts"]], ["en", "games", ["game", "friends", "shortcuts"]],
       ["de", "RAM", ["sensors"]], ["en", "RAM", ["sensors", "photos"]],
+      // A newer kind (HDR, capture) comes to what was found before, never in its place.
+      ["de", "Foto", ["photos"]], ["en", "Foto", ["photos"]], ["de", "Fotos", ["photos"]], ["en", "photos", ["photos"]],
+      ["de", "Mitteilung", ["notifications", "dnd"]], ["de", "Mitteilungen", ["notifications", "dnd"]], ["en", "notifications", ["notifications", "dnd"]],
+      ["de", "Bildschirme", ["controls", "oled", "hdr"]], ["en", "screens", ["controls", "oled", "hdr", "capture"]], ["de", "Display", ["controls", "oled", "hdr"]], ["en", "display", ["controls", "oled", "hdr"]],
+      ["de", "dunkel", ["controls", "oled"]], ["en", "dark", ["controls", "oled"]], ["de", "smart", ["homecontrols", "calendar", "controls", "custom"]],
       // Nothing is spelled that way: what is closest.
       ["de", "Discrod", ["discord"]], ["en", "volme", ["volume"]],
     ] as const) {
@@ -83,6 +91,11 @@ describe("a widget on the shelf", () => {
     const { fresh, others } = pcItems(pages, new Set(["d"]));
     expect(fresh.map(({ id, name }) => [id, name])).toEqual([["pc:d", "Zuhause"]]);
     expect(others.map(({ id }) => id)).toEqual(["pc:a", "pc:c"]);
+  });
+
+  it("from the PC is left out when no device ever shows its kind, new or not", () => {
+    const pages = [page(made("phone", "a"), made("clock", "b"), made("phone", "c", { title: "Mein Handy" }))], { fresh, others } = pcItems(pages, new Set(["c"]));
+    expect([fresh, others.map(({ id }) => id)]).toEqual([[], ["pc:b"]]);
   });
 
   it("is on the device when one of its kind is; a certain one only with its name and parts", () => {

@@ -348,6 +348,15 @@ describe("a still picture", () => {
     expect(drawn({ storage: {}, discord: { ready: true } }, "weather.read", "feeds.read")).toEqual([]);
   });
 
+  it("leaves a card that stays on the PC as the device shows it, and draws no shape over it", () => {
+    const card = (kind: string) => `<div gs-id="w-${kind}"><div class="widget-body"><button class="remote-placeholder" data-kind="${kind === "phone" ? "pc-only" : "not-shared"}">Hinweis</button></div></div>`;
+    const copy = document.createElement("div"), widgets = (["phone", "storage"] as const).map((kind) => ({ ...newWidget(kind), id: `w-${kind}` }));
+    copy.innerHTML = card("phone") + card("storage");
+    drawUnknown(copy, widgets, { sensors: [] } as never, new Set());
+    expect(copy.querySelector('[gs-id="w-phone"]')?.textContent).toBe("Hinweis");
+    expect(copy.querySelector('[gs-id="w-storage"] .widget-body > svg')).not.toBeNull();
+  });
+
   it("changes only what is different when it is taken anew", () => {
     const tree = (time: string, more = "") => { const made = document.createElement("div"); made.innerHTML = `<div class="card" data-at="${time}"><img src="https://example.com/cover"><b>${time}</b>${more}</div>`; return made; };
     const shown = copyAgain(tree("15:22")), cover = shown.querySelector("img"), hours = shown.querySelector("b")!.firstChild;

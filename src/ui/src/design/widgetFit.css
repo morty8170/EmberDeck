@@ -99,7 +99,7 @@
     .r2-batteries[data-view=one] .battery-bar {display:none}
   }
   @container deck-widget (height < 121px) {
-    :is([data-widget-kind=batteries],[data-widget-kind=powerplan],[data-widget-kind=storage],[data-widget-kind=agents]) > & {
+    :is([data-widget-kind=batteries],[data-widget-kind=powerplan],[data-widget-kind=storage],[data-widget-kind=agents],[data-widget-kind=hdr],[data-widget-kind=capture],[data-widget-kind=phone]) > & {
       .widget-title-bar {display:none}
       .widget-body {padding:4px 8px}
     }

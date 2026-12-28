@@ -77,6 +77,35 @@ describe("phone page around the dashboard", () => {
     expect(rule(".remote-sheet-open:not(:focus-visible)")).toContain("clip-path: inset(50%)");
   });
 
+  it("a pairing that waited for this page pairs once: whoever forgets the device later is not paired again by it", async () => {
+    let state = fakeLink({ state: "unpaired" as LinkState["state"], paired: false, attemptsFailed: 0 }).get();
+    const heard = new Set<() => void>(), pair = vi.fn();
+    const link: RemoteLink = { ...fakeLink({}), get: () => state, subscribe: (fn) => { heard.add(fn); return () => { heard.delete(fn); }; }, pair };
+    const now = (patch: Partial<LinkState>) => act(async () => { state = { ...state, ...patch }; heard.forEach((fn) => fn()); });
+    await render(<RemoteApp link={link} pairSecret={null} device={device} held={{ secret: "AAAAAAAAAAAAAAAAAAAAAA", name: "Demo", go: true, again: true }} />, { strict: false });
+    expect(pair).toHaveBeenCalledOnce();
+    await now({ state: "open", paired: true });
+    await now({ state: "unpaired", paired: false });
+    expect(document.querySelector(".remote-pair form")).not.toBeNull();
+    expect(pair).toHaveBeenCalledOnce();
+  });
+
+  it("gives an iPhone's Home Screen app the room iOS counts twice", async () => {
+    vi.stubGlobal("innerWidth", 402); vi.stubGlobal("innerHeight", 812); vi.stubGlobal("screen", { width: 402, height: 874 });
+    const real = window.getComputedStyle.bind(window);
+    const edges = vi.spyOn(globalThis, "getComputedStyle").mockImplementation((element) => {
+      const style = real(element);
+      // The probe of the free edges (screenReport.ts freeEdges).
+      if ((element as HTMLElement).style?.visibility === "hidden") return { getPropertyValue: (name: string) => (name === "padding-top" ? "62px" : "0px") } as CSSStyleDeclaration;
+      return style;
+    });
+    const root = document.documentElement;
+    try {
+      await render(<RemoteApp link={fakeLink({ state: "unpaired" as LinkState["state"], paired: false })} pairSecret={null} device={device} />);
+      expect(root.style.getPropertyValue("--safe-top")).toBe("0px");
+    } finally { edges.mockRestore(); root.style.removeProperty("--safe-top"); root.style.backgroundColor = ""; }
+  });
+
   it("speaks the device's language on the pairing screen, before the PC's profile is there", async () => {
     const start = async (saved: string | null, browser: string) => {
       vi.stubGlobal("navigator", { ...globalThis.navigator, language: browser });

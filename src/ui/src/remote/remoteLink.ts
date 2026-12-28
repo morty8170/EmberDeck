@@ -50,6 +50,8 @@ export interface LinkState {
   pcControl: boolean | null;
   discordControl: boolean | null;
   agentApprovals: boolean | null;
+  /** "Dateien an den PC senden" (0.36); null or missing: not known, so not allowed. */
+  files?: boolean | null;
   /** The versionCode of the Android app's APK in the PC's EmberDeck, as its `ready` says (null or missing: not said). */
   appShipped?: number | null;
   /** Whether plugging the phone in updates an older app by itself ("App automatisch aktualisieren" on the PC). */
@@ -126,7 +128,7 @@ function writeSeen(time: number) { try { globalThis.localStorage?.setItem(seenKe
 const tiers: readonly RemoteTierName[] = ["view", "control", "launch"];
 /** What the PC says about this device's rights (the ready frame, or the preview's `{t:"scopes"}` frame), checked field by
  * field: anything that is not of the right type counts as not known. */
-export function rightsOf(info: { tier?: unknown; scopes?: unknown; name?: unknown; haScripts?: unknown; pcActions?: unknown; pcControl?: unknown; discordControl?: unknown; agentApprovals?: unknown }) {
+export function rightsOf(info: { tier?: unknown; scopes?: unknown; name?: unknown; haScripts?: unknown; pcActions?: unknown; pcControl?: unknown; discordControl?: unknown; agentApprovals?: unknown; files?: unknown }) {
   const flag = (value: unknown) => (typeof value === "boolean" ? value : null);
   return {
     scopes: parseScopes(info.scopes),
@@ -137,6 +139,7 @@ export function rightsOf(info: { tier?: unknown; scopes?: unknown; name?: unknow
     pcControl: flag(info.pcControl),
     discordControl: flag(info.discordControl),
     agentApprovals: flag(info.agentApprovals),
+    files: flag(info.files),
   };
 }
 
@@ -195,7 +198,7 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
   const known = !!credentials || keyPending || !!handover;
   const s = store({
     role: "remote", state: known ? "connecting" : "unpaired", paired: known, pairing: false, compare: null, problem: null,
-    scopes: null, secure: null, tier: null, name: null, haScripts: null, pcActions: null, pcControl: null, discordControl: null, agentApprovals: null,
+    scopes: null, secure: null, tier: null, name: null, haScripts: null, pcActions: null, pcControl: null, discordControl: null, agentApprovals: null, files: null,
     lastConnected: readSeen(), everOpen: false, attemptsFailed: 0, awaySince: known ? now() : null, identify: null,
     vpn: home && credentials ? keptRoute() : null,
   });
@@ -354,12 +357,12 @@ export function createPreviewLink(page: Parameters<typeof createPreviewTransport
   const open = transport.ready();
   const s = store({
     role: "preview", state: open ? "open" : "closed", paired: true, pairing: false, compare: null, problem: null,
-    scopes: null, secure: null, tier: null, name: null, haScripts: null, pcActions: null, pcControl: null, discordControl: null, agentApprovals: null,
+    scopes: null, secure: null, tier: null, name: null, haScripts: null, pcActions: null, pcControl: null, discordControl: null, agentApprovals: null, files: null,
     lastConnected: null, everOpen: open, attemptsFailed: 0, awaySince: null, identify: null,
   });
   transport.onMessage((data) => {
     const frame = data as { t?: unknown; page?: unknown; scopes?: unknown; insets?: unknown; tier?: unknown; name?: unknown; haScripts?: unknown; pcActions?: unknown;
-      pcControl?: unknown; discordControl?: unknown; agentApprovals?: unknown } | null;
+      pcControl?: unknown; discordControl?: unknown; agentApprovals?: unknown; files?: unknown } | null;
     if (!frame || typeof frame !== "object") return;
     // The paired device's rights as the device has them (a "Nur ansehen" preview shows volumes read-only, launch tiles and
     // PC actions follow their right). Never a secure link: a preview is no USB session, and since ruling R44 the tier

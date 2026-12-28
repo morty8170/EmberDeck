@@ -12,6 +12,11 @@ export const enDevices35: Record<string, string> = {
   "Verbunden im WLAN": "Connected over Wi-Fi",
   "Verbunden im WLAN, mit der EmberDeck-App": "Connected over Wi-Fi, with the EmberDeck app",
   "Mehr anzeigen": "Show more",
+  // The switch for a phone's notifications on the PC (devices/RightsPart.tsx PhoneNoticesSwitch)
+  "Mitteilungen dieses Handys zeigen": "Show this phone's notifications",
+  "Mitteilungen dieses Tablets zeigen": "Show this tablet's notifications",
+  "Was dort ankommt, erscheint auch am PC. Welche Apps, wählst du in der EmberDeck-App.": "What arrives there also appears on the PC. You choose the apps in the EmberDeck app.",
+  "Braucht das Recht „Bedienen“.": "Needs the right “Control”.",
   "Weniger anzeigen": "Show less",
   "Gilt für {n} Geräte": "Applies to {n} devices",
   "Was du hier änderst, ändert sich auch auf {names}.": "What you change here also changes on {names}.",

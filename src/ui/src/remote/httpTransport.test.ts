@@ -5,7 +5,7 @@ import { authMac, closeMac, commandMac, fromB64u, readyMac, sessionKey } from ".
 import vector from "./protocol-vector-v1.json";
 import type { TransportState } from "../transportTypes";
 import type { SocketLike } from "./socketTransport";
-import { createDeviceTransport, httpBase, httpTransport, MAX_QUEUED, SHORT_SESSION_MS, type ReaderLike, type ResponseLike } from "./httpTransport";
+import { createDeviceTransport, httpBase, httpTransport, MAX_QUEUED, RETURN_AFTER_MS, RETURN_HTTP_MS, SHORT_SESSION_MS, type ReaderLike, type ResponseLike } from "./httpTransport";
 
 const K = fromB64u(vector.deviceKey);
 const creds = { device: "dev-1", key: vector.deviceKey };
@@ -801,6 +801,135 @@ describe("device transport: WebSocket with HTTP fallback", () => {
     expect(host.signIns()).toBe(2);
     t.close();
     expect(page.listeners.size).toBe(0);
+  });
+
+  /** The page lies in the background for `ms` with its timers asleep, as on a locked iPhone, and comes back. */
+  const away = (ms: number) => { show("hidden"); vi.setSystemTime(Date.now() + ms); show("visible"); };
+
+  it("back after a while in the background: HTTP is tried beside the socket's check, and is there long before the socket is given up", async () => {
+    const host = new FakeHost();
+    const t = start(host);
+    const states: TransportState[] = [];
+    t.onState((s) => states.push(s));
+    await settle();
+    signInSocket(FakeSocket.all[0]);
+    away(RETURN_AFTER_MS + 1000);
+    await settle();
+    expect(states.at(-1)).toBe("connecting"); // the old data is marked at once
+    vi.advanceTimersByTime(RETURN_HTTP_MS - 1);
+    await settle();
+    expect(host.tries).toBe(0);
+    vi.advanceTimersByTime(1);
+    await settle();
+    expect(t.kind).toBe("http");
+    expect(states.at(-1)).toBe("open");
+    expect(states).not.toContain("closed");
+    // One session on the PC beside the dead socket, and the socket gets its chance again later.
+    expect(host.signIns()).toBe(1);
+    await keepAlive(host, 60_000);
+    expect(FakeSocket.all).toHaveLength(2);
+    t.close();
+  });
+
+  it("a socket that answers in time stays, and a short look away starts nothing", async () => {
+    const host = new FakeHost();
+    const t = start(host);
+    await settle();
+    signInSocket(FakeSocket.all[0]);
+    away(RETURN_AFTER_MS + 1000);
+    vi.advanceTimersByTime(200);
+    FakeSocket.all[0].serverSend({ t: "pong" });
+    vi.advanceTimersByTime(5_000);
+    await settle();
+    expect([t.kind, host.tries]).toEqual(["socket", 0]);
+    away(RETURN_AFTER_MS - 1000);
+    vi.advanceTimersByTime(RETURN_HTTP_MS + 100);
+    await settle();
+    expect(host.tries).toBe(0);
+    t.close();
+  });
+
+  it("a new socket that hangs after the return does not cost seconds either", async () => {
+    const host = new FakeHost();
+    const t = start(host);
+    await settle();
+    // The link was gone before the page went away: the socket connects anew on the return and hangs (the Safari symptom).
+    FakeSocket.all[0].serverClose(1006);
+    away(RETURN_AFTER_MS + 1000);
+    vi.advanceTimersByTime(RETURN_HTTP_MS);
+    await settle();
+    expect(t.kind).toBe("http");
+    t.close();
+  });
+
+  it("gone again at once, still pairing, or closed: no attempt", async () => {
+    const host = new FakeHost();
+    const t = start(host);
+    await settle();
+    signInSocket(FakeSocket.all[0]);
+    away(RETURN_AFTER_MS + 1000);
+    show("hidden");
+    vi.advanceTimersByTime(RETURN_HTTP_MS + 10);
+    await settle();
+    expect(host.tries).toBe(0);
+    away(RETURN_AFTER_MS + 1000);
+    t.close();
+    vi.advanceTimersByTime(RETURN_HTTP_MS + 10);
+    await settle();
+    const pairing = start(host, { pairSecret: vector.secretS, name: vector.name });
+    await settle();
+    away(RETURN_AFTER_MS + 1000);
+    vi.advanceTimersByTime(RETURN_HTTP_MS + 10);
+    await settle();
+    expect(host.tries).toBe(0);
+    pairing.close();
+  });
+
+  it("removed on the PC, or a page from before an update: back in front it signs in nowhere with the old key", async () => {
+    for (const [ended, end] of [["unpaired", (socket: FakeSocket) => socket.serverClose(4403)],
+      ["outdated", (socket: FakeSocket) => socket.serverSend({ t: "ready", tier: "view", scopes: [], cap: "c", secure: false, layout: null, appVersion: "9.9.10" })]] as const) {
+      FakeSocket.all = [];
+      const host = new FakeHost();
+      const t = start(host);
+      const states: TransportState[] = [];
+      t.onState((s) => states.push(s));
+      await settle();
+      if (ended === "unpaired") signInSocket(FakeSocket.all[0]); else FakeSocket.all[0].serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+      end(FakeSocket.all[0]);
+      await settle();
+      expect(states.at(-1)).toBe(ended);
+      const sockets = FakeSocket.all.length;
+      away(RETURN_AFTER_MS + 1000);
+      vi.advanceTimersByTime(RETURN_HTTP_MS + 10);
+      await settle();
+      expect([ended, host.tries, FakeSocket.all.length, t.kind, states.at(-1)]).toEqual([ended, 0, sockets, "socket", ended]);
+      t.close();
+    }
+  });
+
+  it("notices a return that no visibility change announced: the clock jumped, or the page came back from the browser's history", async () => {
+    const others = new Map<string, (event: { persisted?: boolean }) => void>();
+    vi.stubGlobal("addEventListener", (name: string, fn: (event: { persisted?: boolean }) => void) => { others.set(name, fn); });
+    vi.stubGlobal("removeEventListener", (name: string) => { others.delete(name); });
+    for (const back of ["clock", "pageshow"]) {
+      FakeSocket.all = [];
+      const host = new FakeHost();
+      const t = start(host);
+      const states: TransportState[] = [];
+      t.onState((s) => states.push(s));
+      await settle();
+      signInSocket(FakeSocket.all[0]);
+      vi.advanceTimersByTime(6_000);
+      expect(states.at(-1)).toBe("open");
+      vi.setSystemTime(Date.now() + 60_000);
+      if (back === "clock") vi.advanceTimersByTime(5_000); else { others.get("pageshow")!({ persisted: false }); expect(states.at(-1)).toBe("open"); others.get("pageshow")!({ persisted: true }); }
+      expect([back, states.at(-1)]).toEqual([back, "connecting"]);
+      vi.advanceTimersByTime(RETURN_HTTP_MS);
+      await settle();
+      expect([back, t.kind]).toEqual([back, "http"]);
+      t.close();
+      expect(others.has("pageshow")).toBe(false);
+    }
   });
 
   it("after promote, init is asked again and the new image base is used", async () => {

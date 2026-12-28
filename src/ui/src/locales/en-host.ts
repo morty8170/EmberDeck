@@ -164,6 +164,7 @@ export const enHost: Record<string, string> = {
   "Videos dürfen höchstens 600 MB groß sein.": "Videos may be at most 600 MB.",
   "Bilder dürfen höchstens 40 MB groß sein.": "Pictures may be at most 40 MB.",
   "In diesem Ordner liegen keine Bilder.": "There are no pictures in this folder.",
+  "In diesem Ordner liegen nur Bildschirmfotos. Wähle dafür genau ihren Ordner.": "There are only screenshots in this folder. To show them, choose exactly their folder.",
   // Sensors, FPS, games
   "Der CPU-Sensordienst liefert noch keinen Messwert.": "The CPU sensor service has no reading yet.",
   "Der CPU-Sensordienst ist gestoppt. „Dienst starten“ startet ihn wieder.": "The CPU sensor service is stopped. “Start service” starts it again.",

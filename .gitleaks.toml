@@ -79,6 +79,14 @@ paths = ['''src/ui/src/remote/protocol-vector-v1\.json''']
 targetRules = ["generic-api-key"]
 
 [[allowlists]]
+description = "upload-vectors.json is the shared test vector of the file upload from a phone or tablet (RemoteUploadKeyTests, the phone page's and the Android app's tests): the session of protocol-vector-v1.json and two keys derived from it and from fixed byte runs (0x40..0x5f). Public test data, never a real device key; only these exact values, so anything else in the file is still reported."
+condition = "AND"
+paths = ['''tests/EmberDeck\.Tests/Fixtures/upload-vectors\.json''']
+regexTarget = "secret"
+regexes = ['''^(feFetBRH0qc2VmU1g-GCseXdgrNwC1Ez0vMXv--Zbfk|DSUKmhUfebOdeGGODAKgFT5MJrDHFwscTMJQmDBYEh4|8xHZdTX_TwQ0CGjzLQkeV7Lvyy3aeKT_kDkXxUdY488|QECG_HUUukFYMX8emUqMB3UYJYy-WQuBqmynT9pqASs|XnIJUA16LKCmm3BDiS2-Gf9aYRXVIl-k7dgd8DVeL8s)$''']
+targetRules = ["generic-api-key"]
+
+[[allowlists]]
 description = "local-addresses.json is the one table for the host's SafeHttp.LooksLocal and the interface's looksLocalFeed (LocalAddressTests, localAddresses.test.ts): samples from every private, CGNAT and IPv4-in-IPv6 range; the values are artificial."
 paths = ['''tests/EmberDeck\.Tests/local-addresses\.json''']
 targetRules = ["emberdeck-private-network-address"]
