@@ -81,6 +81,27 @@ foreach ($look in $looks | Where-Object { $_[0] -in 'phone-dark-de', 'small-dark
     if (Open-Setup) { Find-Node @('Still off on the PC.', 'Am PC noch aus.') 20 -Prefix | Out-Null; Take 'mitteilungen-8-am-pc-aus' $look[0] }
 }
 Pc "/right?$device,true" | Out-Null
+# ---------- the phone has no room, a fault in the app ----------
+foreach ($look in $looks | Where-Object { $_[0] -in 'phone-light-en', 'small-dark-de-140', 'small-light-de-200', 'phone-dark-de-turned-140' }) {
+    Set-Look $look
+    $block = "run-as $AndroidPackage mkdir no_backup/sharing.json.new"; $free = "run-as $AndroidPackage rmdir no_backup/sharing.json.new"
+    if (-not ((Sharing-File) -match '"on"') -and (Open-Setup)) { Tap $textOn | Out-Null }
+    # What the listener writes when EmberDeck could not read the app twice.
+    Shell "run-as $AndroidPackage sh -c 'echo {\\\"state\\\":\\\"bad\\\"} > no_backup/sharing-note.json'" | Out-Null
+    if ((Open-Setup) -and (Find-Node @('Paused because of a fault', 'Wegen eines Fehlers') 8 -Prefix)) { Take 'mitteilungen-9-stoerung' $look[0] } else { Check "Bild: Störung, $($look[0])" $false }
+    Shell "$block" | Out-Null
+    Tap $textOn | Out-Null
+    if (Find-Node @('Off. The phone', 'Aus. Der Speicher') 8 -Prefix) { Take 'mitteilungen-10-aus-ohne-platz' $look[0] } else { Check "Bild: ohne Platz aus, $($look[0])" $false }
+    Tap $textOn | Out-Null
+    if (Find-Node @('Off. The phone', 'Aus. Der Speicher') 8 -Prefix) { Take 'mitteilungen-11-nicht-gespeichert' $look[0] } else { Check "Bild: nicht gespeichert, $($look[0])" $false }
+    Shell "$free" | Out-Null
+    # Neither written nor deleted: the folder itself is closed.
+    Tap $textOn | Out-Null
+    Shell "run-as $AndroidPackage chmod 500 no_backup" | Out-Null
+    Tap $textOn | Out-Null
+    if (Find-Node @('This could not be saved', 'Das ließ sich nicht') 8 -Prefix) { Take 'mitteilungen-12-geht-nicht-aus' $look[0] } else { Check "Bild: geht nicht aus, $($look[0])" $false }
+    Shell "run-as $AndroidPackage chmod 700 no_backup" | Out-Null
+}
 
 # ---------- share ----------
 $one = "share|$(File-Uri 'Urlaub am See 2026-08-14.jpg' 3400000)"

@@ -875,9 +875,11 @@ Seite von Android, die fragt, ob EmberDeck Mitteilungen lesen darf.
 
 - **Du wählst die Apps**; am Anfang ist keine gewählt. Zuerst geht nur der Name der App an den PC; **Absender und Text**
   wählst du selbst. Lautlose Mitteilungen gehen nur, wenn du **Auch lautlose** einschaltest.
-- **Was auf dem Handy bleibt:** Einmalcodes und Passwörter, alles von Apps für Codes und Passwörter, dein Arbeitsprofil,
-  Musik, Anrufe und andere laufende Anzeigen, und was eine App als geheim oder nur für dieses Handy kennzeichnet. Codes
-  erkennt die App an Wörtern: Einer kann durchrutschen, und eine harmlose Nachricht kann zurückbleiben.
+- **Was auf dem Handy bleibt:** Einmalcodes und Passwörter, alles von Apps, deren Name sagt, dass sie für Codes oder
+  Passwörter da sind, dein Arbeitsprofil, Musik, Anrufe und andere laufende Anzeigen, und was eine App als geheim oder
+  nur für dieses Handy kennzeichnet. Codes erkennt die App an Wörtern: Einer kann durchrutschen, und eine harmlose
+  Nachricht kann zurückbleiben. Eine App für Codes oder Passwörter, die nur einen Markennamen trägt, sieht in der Liste
+  aus wie jede andere: Wähle sie nicht.
 - Alles geht **verschlüsselt** an den PC, über das Kabel, das WLAN oder das private VPN, auch bei geschlossener App. Im
   Mobilfunk versucht die App die WLAN-Adresse des PCs nicht. Die App hebt nichts auf: Was du liest oder wegwischst,
   verschwindet auch am PC, und was du weggewischt hast, während der PC aus war, kommt nie an.

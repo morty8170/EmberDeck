@@ -895,9 +895,10 @@ Android's own page, which asks whether EmberDeck may read notifications.
 
 - **You choose the apps**; none is chosen at first. At the beginning only the name of the app goes to the PC; **Sender
   and text** is a choice of yours. Silent notifications go only if you switch **Silent ones too** on.
-- **What stays on the phone:** one-time codes and passwords, everything of apps for codes and passwords, your work
-  profile, music, calls and other ongoing displays, notifications an app marks as secret or for this phone only. The app
-  recognises a code by its wording, so one can be missed, and a harmless message can stay behind.
+- **What stays on the phone:** one-time codes and passwords, everything of apps whose name says that they are for codes
+  or passwords, your work profile, music, calls and other ongoing displays, notifications an app marks as secret or for
+  this phone only. The app recognises a code by its wording, so one can be missed, and a harmless message can stay
+  behind. A code or password app that has only a brand for a name looks like any other in the list: do not choose it.
 - Everything goes to the PC **encrypted**, over the cable, the Wi-Fi or the private VPN, also while the app is closed.
   On mobile data the app does not try the PC's Wi-Fi address. The app keeps no copy: what you read or swipe away
   disappears on the PC too, and what you dismissed while the PC was off never arrives.

@@ -145,6 +145,7 @@ function Pattern-Sha([long]$size) {
     }
     return [EmberDeckSharePattern]::Sha($size)
 }
+function Pieces { @((Pc '/requests') -split "`n" | Where-Object { $_ -match '/api/upload 200' }).Count }
 function Received { @((Pc '/received') -split "`n" | Where-Object { $_ } | ForEach-Object { $p = $_ -split "`t"; [pscustomobject]@{ name = $p[0]; size = [long]$p[1]; sha = $p[2] } }) }
 function File-Uri([string]$name, [long]$size, [string]$extra = '') { "content://$probe.files/$([Uri]::EscapeDataString($name))?size=$size$extra" }
 
@@ -176,7 +177,7 @@ function Start-FakePc([string]$device, [string]$key) {
     New-Item -ItemType Directory -Force $classes, (Join-Path $run 'received') | Out-Null
     $app = Join-Path $AndroidRepo 'android'
     $sources = @(Get-ChildItem -LiteralPath (Join-Path $app 'src') -Recurse -Filter *.java | Where-Object { [IO.File]::ReadAllText($_.FullName) -notmatch '(?m)^\s*import\s+android\.' }) +
-        @(Get-ChildItem -LiteralPath (Join-Path $app 'test\io') -Recurse -Filter *.java | Where-Object Name -in 'FakePc.java', 'ModelPc.java', 'Expect.java')
+        @(Get-ChildItem -LiteralPath (Join-Path $app 'test\io') -Recurse -Filter *.java | Where-Object Name -in 'FakePc.java', 'ModelPc.java', 'SlowPc.java', 'Expect.java')
     $list = Join-Path $run 'pc-sources.txt'
     [IO.File]::WriteAllLines($list, @($sources | ForEach-Object { '"' + $_.FullName.Replace('\', '/') + '"' }), $utf8)
     Invoke-Tool (Join-Path $jdk 'bin\javac.exe') @('--release', '17', '-encoding', 'UTF-8', '-d', $classes, "@$list") | Out-Null
@@ -227,6 +228,8 @@ try {
     Adb @('install', '-r', $Apk) | Out-Null
     Adb @('install', '-r', (Build-ShareProbe)) | Out-Null
     Shell "pm grant $probe android.permission.POST_NOTIFICATIONS" | Out-Null
+    # Android keeps the access of an app that was uninstalled: from an earlier run it would answer the question by itself.
+    Shell "cmd notification disallow_listener $listener" | Out-Null
     $device = 'bench-' + (New-RandomSecret).Substring(0, 16)
     Start-FakePc $device (New-RandomSecret)
     Set-Cable
@@ -400,7 +403,7 @@ try {
         Tap @('Send', 'Senden') 10 | Out-Null
         Start-Sleep -Milliseconds 400
         # Still on its way when the PC goes? Otherwise this would prove nothing.
-        $during = @((Pc '/requests') -split "`n" | Where-Object { $_ -match '/api/upload 200' }).Count
+        $during = Pieces
         $before = (Received).Count
         Pc '/away?true' | Out-Null
         $waits = Find-Node @('Connection interrupted. It continues by itself.', 'Verbindung unterbrochen. Geht von selbst weiter.') 15
@@ -428,6 +431,42 @@ try {
         $button = $button -and (Wait-Until { (Front) -notmatch 'ShareActivity' } 8)
         Pc '/away?false' | Out-Null
         Check 'Abbrechen: einmal Zurück ist nur ein Hinweis, zweimal bricht ab, der Knopf auch ohne PC; nichts Halbes kommt an' ($stays -and $back -and $button -and -not (@(Received | ForEach-Object name) -match 'abbruch')) "Hinweis $stays, Zurück $back, Knopf $button"
+        # Android builds the window anew when light turns to dark or the text size changes: the same transfer, seen and ended there.
+        Shell 'cmd uimode night no' | Out-Null
+        Do-Probe "share|$(File-Uri 'nacht.jpg' 900000000)"
+        Tap @('Send', 'Senden') 10 | Out-Null
+        Start-Sleep 1
+        Shell 'cmd uimode night yes' | Out-Null
+        Start-Sleep 2
+        $first = Pieces
+        $goesOn = Wait-Until { (Pieces) -gt $first } 5
+        # Nothing can be read off the screen while the percentage moves, so the PC goes away for the tap on "Cancel".
+        Pc '/away?true' | Out-Null
+        $same = Find-Node @('Connection interrupted. It continues by itself.', 'Verbindung unterbrochen. Geht von selbst weiter.') 15
+        $screen = Texts
+        Tap @('Cancel', 'Abbrechen') 5 | Out-Null
+        $gone = Wait-Until { (Front) -notmatch 'ShareActivity' } 8
+        $then = Pieces
+        Pc '/away?false' | Out-Null
+        # A transfer nobody sees would find the PC again within some seconds.
+        Start-Sleep 12
+        $after = Pieces
+        Check 'Dunkel geschaltet mitten im Senden: dasselbe Senden steht da, und Abbrechen beendet es' ([bool]($goesOn -and $same -and $gone -and $after -eq $then)) "Stücke $first, nach dem Abbrechen $then und 12 s später $after; Bildschirm: $screen"
+        $before = (Received).Count
+        Do-Probe "share|$(File-Uri 'abend.jpg' 250000000)"
+        Tap @('Send', 'Senden') 10 | Out-Null
+        Start-Sleep -Milliseconds 700
+        $size = (Shell 'settings get system font_scale').Trim()
+        Shell 'cmd uimode night no; settings put system font_scale 1.3' | Out-Null
+        $done = Find-Node @('Arrived on the PC', 'Am PC angekommen') 90
+        Shell "cmd uimode night yes; settings put system font_scale $(if ($size -match '^[\d.]+$') { $size } else { '1.0' })" | Out-Null
+        Start-Sleep 3
+        $still = Find-Node @('Arrived on the PC', 'Am PC angekommen') 5
+        $evening = @(Received | Select-Object -Skip $before)
+        Check 'Hell, dunkel und Schriftgröße gewechselt: die Datei kommt einmal an, und „angekommen“ bleibt stehen' ([bool]($done -and $still -and $evening.Count -eq 1 -and $evening[0].sha -eq (Pattern-Sha 250000000))) "angekommen $([bool]$done), danach noch da $([bool]$still), $($evening.Count) Datei(en); Bildschirm: $(Texts)"
+        Tap @('Done', 'Fertig') | Out-Null
+        Shell 'cmd uimode night no' | Out-Null
+        Wait-Until { (Front) -notmatch 'ShareActivity' } 8 | Out-Null
         Pc '/files?false' | Out-Null
         Do-Probe "share|$(File-Uri 'recht.jpg' 10)"
         Tap @('Send', 'Senden') 10 | Out-Null
@@ -517,6 +556,41 @@ try {
         Check 'Androids Zugriff entzogen: beim nächsten Öffnen verschwindet alles am PC, sonst wird nichts gesendet' ($there -and (Wait-Until { (Shown).Count -eq 0 } 20) -and (Pc '/log') -notmatch '"app"') "vorher da $there"
         Shell "cmd notification allow_listener $listener" | Out-Null
 
+        # Something that sends one byte a second holds the cable's port while the person switches it off.
+        Switch-On
+        $there = Wait-Until { (Shown).Count -ge 1 } 15
+        # The page is on the cable first, so the app's own check of the cable is what meets it.
+        $cable = Wait-Until { (Page '(document.readyState === "complete" && location.hostname)') -eq '127.0.0.1' } 90
+        Shell 'input keyevent KEYCODE_HOME' | Out-Null
+        Adb @('reverse', '--remove-all') | Out-Null
+        Adb @('reverse', "tcp:$Port", "tcp:$(Pc '/slow')") | Out-Null
+        Start-Sleep 2
+        Open-App
+        $wifi = $cable -and (Wait-Until { (Page '(document.readyState === "complete" && location.hostname)') -match '^\d' -and (Page 'location.hostname') -ne '127.0.0.1' } 60)
+        Check 'Etwas Fremdes tropft am Kabel: die Seite kommt trotzdem über das WLAN' $wifi "vorher am Kabel $cable; $(Texts)"
+        if ($wifi) { Page 'window.EmberDeckApp.openNotificationSetup(); true' | Out-Null }
+        Tap $textOn 10 | Out-Null
+        Check 'Dabei ausgeschaltet: der Abschied kommt über das WLAN an' ($there -and (Wait-Until { (Shown).Count -eq 0 } 25)) "vorher da $there, jetzt $((Shown).Count)"
+        Adb @('reverse', '--remove-all') | Out-Null
+        Set-Cable
+        Shell 'input keyevent KEYCODE_BACK; input keyevent KEYCODE_HOME' | Out-Null
+        Open-App
+        Wait-Until { (Page '(document.readyState === "complete" && location.hostname)') -eq '127.0.0.1' } 90 | Out-Null
+
+        # No room on the phone: switching off must work all the same, and the screen says what became of it.
+        Switch-On
+        Wait-Until { (Shown).Count -ge 1 } 15 | Out-Null
+        $on = (Sharing-File) -match '"on"'
+        # A folder where the new file should go: nothing can be written, the old file can still be deleted.
+        Shell "run-as $AndroidPackage mkdir no_backup/sharing.json.new" | Out-Null
+        Page 'window.EmberDeckApp.openNotificationSetup(); true' | Out-Null
+        Find-Node $textPc 10 | Out-Null
+        Tap $textOn | Out-Null
+        $told = Find-Node @('Off. The phone', 'Aus. Der Speicher') 8 -Prefix
+        if ($Pictures) { Shot (Join-Path $run 'speicher-voll.png') }
+        Check 'Speicher voll, ausgeschaltet: es ist aus, und der Bildschirm sagt, was am PC stehen bleibt' ([bool]($on -and $told -and (Sharing-File) -notmatch '"on"')) "vorher an $on; $(Texts)"
+        Shell "run-as $AndroidPackage rmdir no_backup/sharing.json.new; input keyevent KEYCODE_BACK" | Out-Null
+
         # Another PC: no yes goes along.
         Switch-On
         Wait-Until { (Shown).Count -ge 1 } 15 | Out-Null
@@ -561,7 +635,12 @@ try {
         foreach ($p in $probe, $AndroidPackage) { Invoke-Tool $adbExe @('-s', $serial, 'uninstall', $p) -AllowFailure -Quiet | Out-Null }
         Invoke-Tool $adbExe @('-s', $serial, 'reverse', '--remove-all') -AllowFailure -Quiet | Out-Null
         Invoke-Tool $adbExe @('-s', $serial, 'forward', '--remove-all') -AllowFailure -Quiet | Out-Null
-        if ($startedEmulator -and -not $KeepEmulator) { Invoke-Tool $adbExe @('-s', $serial, 'emu', 'kill') -AllowFailure -Quiet | Out-Null; Say 'Emulator beendet' }
+        if ($startedEmulator -and -not $KeepEmulator) {
+            Invoke-Tool $adbExe @('-s', $serial, 'emu', 'kill') -AllowFailure -Quiet | Out-Null
+            # It stays in adb's list for some seconds: a run started right now would take it for a running one.
+            Wait-Until { -not ((Invoke-Tool $adbExe @('devices') -Quiet) -match [regex]::Escape($serial)) } 60 | Out-Null
+            Say 'Emulator beendet'
+        }
     }
     foreach ($leftover in 'probe', 'pc', 'received', 'page.html') { Remove-Item -LiteralPath (Join-Path $run $leftover) -Recurse -Force -ErrorAction SilentlyContinue }
 }

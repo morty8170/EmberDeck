@@ -204,7 +204,27 @@ public sealed class AndroidBuildTests
         Assert.Contains("FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY", share);
         Assert.DoesNotContain("saveKey", share);
         Assert.DoesNotContain("clearKey", share);
+        // Android builds the window anew in the middle (light and dark, text size, language): the new one takes the running
+        // transfer over and can end it. Without a window that takes it over nothing goes on unseen.
+        Assert.Matches(@"onRetainNonConfigurationInstance\(\) \{\s*return transfer;", share);
+        Assert.Contains("(Transfer) getLastNonConfigurationInstance()", share);
+        Assert.Matches(@"if \(isFinishing\(\) \|\| !isChangingConfigurations\(\)\) \{\s*(//[^\n]*\s*)?transfer\.stop\(\);", share);
     }
+
+    [Fact]
+    public void Every_request_of_the_app_ends_as_a_whole()
+    {
+        // A read time-out begins anew with every byte: whoever holds the cable's port or the PC's Wi-Fi address could keep a
+        // request open, and with it the listener's only thread or every later check of the cable.
+        const string folder = "android/src/io/github/morty8170/emberdeck/";
+        foreach (var source in Directory.GetFiles(Path.Combine(Repository.Root, folder.Replace('/', Path.DirectorySeparatorChar)), "*.java"))
+        {
+            var code = File.ReadAllText(source);
+            var answers = Regex.Matches(code, @"\.getResponseCode\(\)").Count;
+            Assert.True(Regex.Matches(code, @"new (PcHttp\.)?Limit\(").Count == answers, Path.GetFileName(source));
+        }
+    }
+
     [Fact]
     public void A_cable_without_a_good_proof_gives_the_page_no_key_and_no_cable_request()
     {
