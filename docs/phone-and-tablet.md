@@ -640,8 +640,8 @@ update switches it on. It needs **Control**, and **View only** switches it off.
 - **When something is refused, the phone says where to allow it.** A widget or button whose right or data area is off
   shows **Not shared with this device** (**Für dieses Gerät nicht freigegeben**) and the way to it on the PC: **Phone &
   tablet**, the device's name, **Settings**, **Rights** and the name of the right or data area. Every dashboard widget
-  works on a device behind its right or data area, except the card **From your phone** (**Vom Handy**), which stays on the PC;
-  a part that belongs to managing EmberDeck says **This part stays on the PC.** (**Dieser Teil bleibt am PC.**).
+  works on a device behind its right or data area, except the cards **From your phone** (**Vom Handy**) and **Capture**
+  (**Aufnahme**), which stay on the PC; a part that belongs to managing EmberDeck says **This part stays on the PC.** (**Dieser Teil bleibt am PC.**).
 - Videos and web wallpapers are not shown on phones.
 - The phone shows a small dot for the connection state and a discreet note **Unencrypted (home network)**
   (**Unverschlüsselt (Heimnetz)**) in a slim strip above the cards; over the [remote access](remote-access.md) it says **Over VPN – encrypted

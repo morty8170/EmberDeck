@@ -28,12 +28,14 @@ const release = (version: string, de: string[], en: string[], details?: { de: Re
 export const releases: Release[] = [
   release("0.36.0", [
     "Fotos und Dateien schickst du jetzt vom Handy direkt an deinen PC. Das neue Widget „Vom Handy“ zeigt sie, und auch die Mitteilungen deines Android-Handys.",
+    "Neues Widget „Aufnahme“: ein Screenshot von jedem Bildschirm, mit einem Tipp. Er ist gleich gespeichert und kopiert.",
     "Eigene Widgets baust du jetzt direkt auf dem Dashboard: lang drücken, „Widget bearbeiten“, dann antippen, was du sehen willst. Sie sehen auch ruhiger aus.",
     "Neues Widget „HDR“: Schalte HDR für jeden Bildschirm mit einem Tipp an und aus, auch vom Handy oder Tablet.",
     "Was du selbst baust, startet sofort. Willst du lieber gefragt werden, schalte „Jedes Mal fragen“ ein.",
     "Der Audiomixer zeigt nur noch dein Spiel und was du wirklich hörst, jede App genau einmal. Soll eine immer da sein, tippe oben rechts am Mixer und dann auf die App.",
   ], [
     "Send photos and files from your phone straight to your PC. The new “From your phone” widget shows them, and the notifications of your Android phone, too.",
+    "New “Capture” widget: a screenshot of any screen, with one tap. It is saved and copied at once.",
     "Build your own widgets right on the dashboard: hold one, tap “Edit widget”, then tap what you want to see. They look calmer, too.",
     "New “HDR” widget: switch HDR of each screen on and off with one tap, also from your phone or tablet.",
     "What you build yourself starts at once. If you would rather be asked, switch on “Ask every time”.",
@@ -45,6 +47,7 @@ export const releases: Release[] = [
         "In der EmberDeck-App für Android geht es auch aus jeder anderen App: Teilen, dann „An den PC“.",
         "Vom Handy: Das Widget zeigt die neuesten Fotos, ein Tipp öffnet den Ordner. Welche Apps Mitteilungen schicken, wählst du in der EmberDeck-App. Ein Tipp auf eine Mitteilung zeigt den ganzen Text. Einmalcodes und dein Arbeitsprofil bleiben auf dem Handy; Codes erkennt die App an Wörtern, also nicht jeden. EmberDeck speichert keine Mitteilung, und bei gesperrtem Windows siehst du nur App-Namen und Anzahl.",
         "Mitteilungen vom Handy sind aus, bis du sie am PC, in der App und in Android erlaubst. Stecke das Handy vorher einmal per USB-Kabel an, dann bekommt die App ihr Update.",
+        "Aufnahme: Wähl in der Karte deine Bildschirme, jeder wird eine eigene Taste. Die letzten Aufnahmen siehst du auf dem Deck und kannst sie kopieren, öffnen oder löschen. Ordner und Tastenkürzel stehen in den Einstellungen unter „Aufnahme“. EmberDeck lädt nichts hoch.",
         "HDR: Das neue Widget zeigt für jeden Bildschirm einen Schalter, benannt danach, wo er steht. Kann ein Bildschirm kein HDR, steht das da. Beim Umschalten kann er kurz dunkel werden, das macht Windows. Ein Handy oder Tablet braucht dafür das Recht „PC-Steuerung“.",
         "Eigene Widgets: acht fertige zum Loslegen, eine Suche, die Alltagswörter versteht, und Symbole für deine Knöpfe. Zustände stehen auf Wunsch in Worten da statt als 1 und 0.",
         "iPhone und iPad koppeln: Fotografiere in EmberDeck einfach den Code am PC. Abtippen geht weiter. Das Foto bleibt auf dem Gerät.",
@@ -83,6 +86,7 @@ export const releases: Release[] = [
         "With the EmberDeck app for Android it works from any other app, too: Share, then “To the PC”.",
         "From your phone: the widget shows the newest photos, and a tap opens the folder. You choose in the EmberDeck app which apps send notifications. A tap on a notification shows the whole text. One-time codes and your work profile stay on the phone; the app recognises codes by their wording, so not every one. EmberDeck saves no notification, and while Windows is locked you see only app names and how many there are.",
         "Notifications from your phone are off until you allow them on the PC, in the app and in Android. Plug the phone in with a USB cable once before, then the app gets its update.",
+        "Capture: choose your screens on the card, and each becomes a key of its own. The deck shows the last captures, and you can copy, open or delete them there. Folder and keyboard shortcut are in the settings under “Capture”. EmberDeck uploads nothing.",
         "HDR: the new widget shows a switch for every screen, named by where it stands. If a screen has no HDR, it says so. The screen can go dark for a moment while Windows switches. A phone or tablet needs the right “PC controls” for it.",
         "Your own widgets: eight ready-made ones to start from, a search that understands everyday words, and symbols for your buttons. If you like, states stand there in words instead of 1 and 0.",
         "Pairing an iPhone or iPad: in EmberDeck, just photograph the code on the PC. Typing it still works. The photo stays on the device.",

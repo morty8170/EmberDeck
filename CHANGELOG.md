@@ -22,6 +22,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
   EmberDeck never opens a file and never overwrites one. The card **From your phone** (**Vom Handy**) shows the newest photos,
   and a tap opens the folder. Over Wi-Fi the files are not encrypted; an iPhone or iPad can send them at home only.
   [Files from the phone to the PC](docs/phone-and-tablet.md#files-from-the-phone-to-the-pc).
+- **Screenshots with one tap.** The new **Capture** widget (**Aufnahme**) takes a picture of a whole screen. Every screen you
+  choose becomes a key of its own, named by where it stands. The picture is saved as a PNG file and copied, so you can paste
+  it right away; the last 24 captures can be copied, opened, shown in their folder or deleted on the deck. A keyboard shortcut
+  and the buttons of your own widgets can take one as well. Folder, copying and keyboard shortcut are under **Settings →
+  Capture** (**Einstellungen → Aufnahme**) and belong to this PC, never to a profile or an export. EmberDeck uploads nothing.
+  [Pages and widgets](docs/user-guide.md#pages-and-widgets).
 - **HDR with one tap.** The new **HDR** widget has a switch for every screen that supports it, named by where the screen
   stands (**Left**, **Links**). A phone or tablet with the right **PC controls** (**PC-Steuerung**) can use it as well, also
   one that had this right before the update. A screen without HDR, one with a mirrored picture or one whose HDR Windows
@@ -81,6 +87,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 - **While the PC is off**, the page on an iPhone or iPad says what to check and offers **Try again** (**Erneut versuchen**).
   The icon on the Home Screen is meant to open EmberDeck even then, and after the phone was locked the connection should
   return sooner; neither has been tried on a real device yet.
+- **A screenshot of a screen under OLED protection** shows what is on it instead of a black picture.
 - **Going back to an older version costs less from now on.** A tile, a part of your own widget, a hotkey or a shortcut that
   only a newer version knows stays in the profile and waits for it; there EmberDeck says **Needs a newer EmberDeck.**
   (**Braucht ein neueres EmberDeck.**). Before, the whole card, shortcut or all hotkeys were lost.

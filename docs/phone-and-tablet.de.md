@@ -625,8 +625,8 @@ es ein. Es braucht **Bedienen**, und **Nur ansehen** schaltet es aus.
 - **Was abgelehnt wird, sagt am Handy, wo man es freigibt.** Ein Widget oder Knopf, dessen Recht oder Datenbereich aus
   ist, zeigt **Für dieses Gerät nicht freigegeben** und den Weg dorthin am PC: **Handy & Tablet**, der Name des Geräts,
   **Einstellungen**, **Rechte** und der Name des Rechts oder Datenbereichs. Jedes Dashboard-Widget funktioniert auf
-  einem Gerät hinter seinem Recht oder Datenbereich, außer der Karte **Vom Handy**, die am PC bleibt; ein Teil, der zur
-  Verwaltung von EmberDeck gehört, sagt **Dieser Teil bleibt am PC.**
+  einem Gerät hinter seinem Recht oder Datenbereich, außer den Karten **Vom Handy** und **Aufnahme**, die am PC
+  bleiben; ein Teil, der zur Verwaltung von EmberDeck gehört, sagt **Dieser Teil bleibt am PC.**
 - Videos und Web-Wallpaper werden auf dem Handy nicht gezeigt.
 - Das Handy zeigt einen kleinen Punkt für den Verbindungszustand und einen dezenten Hinweis **Unverschlüsselt
   (Heimnetz)** in einem schmalen Streifen über den Karten; über den [Fernzugriff](remote-access.md) heißt er **Über VPN –
