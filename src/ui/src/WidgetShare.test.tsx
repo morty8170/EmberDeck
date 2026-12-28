@@ -48,7 +48,7 @@ beforeEach(() => {
   deck.value = {
     profile: defaultProfile(),
     snapshot: { sensors: [], oledActive: false, monitors: [], haStatus: "Nicht eingerichtet", codex: { status: "", sessions: [] }, claude: { status: "", sessions: [] } },
-    run: vi.fn(async (method: string) => method === "json.import" ? structuredClone(imported) : method === "json.export" ? true : undefined),
+    run: vi.fn(async (method: string) => method === "json.import" ? { file: 1, data: structuredClone(imported) } : method === "json.export" ? true : undefined),
     update: vi.fn(), toast: vi.fn(),
   };
 });

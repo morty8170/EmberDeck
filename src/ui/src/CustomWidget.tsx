@@ -336,9 +336,9 @@ export function CustomWidgetEditor({ initial, onSave, onClose }: { initial: Cust
   // with the reason (widgetShare.ts).
   const [importing, setImporting] = useState<WidgetImport | null>(null);
   const importTemplate = async () => {
-    const data = await run("json.import", { kind: "widget" });
-    if (!data) return;
-    const checked = checkWidgetImport(data, { shortcuts: profile.shortcuts, audioProfiles: profile.settings.audioProfiles ?? [] });
+    const read = await run("json.import", { kind: "widget" });
+    if (!read) return;
+    const checked = checkWidgetImport(read.data, { shortcuts: profile.shortcuts, audioProfiles: profile.settings.audioProfiles ?? [] });
     if (!checked.ok) return toast(t(checked.reason));
     setImporting(checked.widget);
   };
