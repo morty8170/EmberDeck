@@ -18,6 +18,7 @@ public sealed class ForeignStepsTests : IDisposable
 
     private static JsonNode J(string json) => JsonNode.Parse(json)!;
     private static Step S(string json) => Step.Parse(J(json));
+    private static StepEntry E(string json) => StepEntry.Parse(J(json));
     private const string Script = """{"type":"script","target":"C:\\Tools\\a.ps1"}""", Keys = """{"type":"hotkey","target":"CTRL+T"}""", Page = """{"type":"url","target":"https://example.com/"}""",
         Next = """{"type":"media","target":"next"}""";
     private static JsonNode Profile(params string[] shortcuts) => J($$"""{"version":1,"layouts":{},"shortcuts":[{{string.Join(',', shortcuts)}}]}""");
@@ -26,7 +27,7 @@ public sealed class ForeignStepsTests : IDisposable
     /// <summary>An import that was taken over: the file was read, then the profile that holds it was saved.</summary>
     private static ForeignSteps Import(ForeignSteps list, JsonNode file, JsonNode? own = null)
     {
-        list.Arrived(file, own);
+        list.Arrived(file, own is null ? [] : [own]);
         list.Kept(file);
         return list;
     }
@@ -36,7 +37,7 @@ public sealed class ForeignStepsTests : IDisposable
     {
         var list = List();
         Assert.False(list.Contains(S(Script)));
-        list.Arrived(Profile(Script, Next), null);
+        list.Arrived(Profile(Script, Next), []);
         // Not saved yet: a start in between asks already.
         Assert.True(list.Contains(S(Script)));
         Assert.False(File.Exists(Store));
@@ -88,7 +89,9 @@ public sealed class ForeignStepsTests : IDisposable
     [Fact]
     public void A_keyboard_shortcut_of_the_file_counts_and_a_value_that_is_only_shown_does_not()
     {
-        Assert.True(Import(List(), J("""{"settings":{"hotkeys":{"discordMute":"CTRL+ALT+M"}}}""")).Contains(S("""{"type":"discord","target":"mute"}""")));
+        Assert.True(Import(List(), J("""{"settings":{"hotkeys":{"enabled":true,"bindings":{"discordMute":"Ctrl+Alt+N"}}}}""")).Contains(S("""{"type":"discord","target":"mute"}""")));
+        // Every profile holds the suggested keys, switched off: they do nothing, so a button of one's own never asks because of them.
+        Assert.False(Import(List(), J("""{"settings":{"hotkeys":{"enabled":false,"bindings":{"discordDeafen":"Ctrl+Alt+N"}}}}""")).Contains(S("""{"type":"discord","target":"deafen"}""")));
         // A ring that shows a lamp switches nothing: neither foreign, nor a proof that switching it is the person's own.
         var shown = J("""{"layouts":{"standard":[{"widgets":[{"kind":"custom","config":{"custom":{"blocks":[{"source":{"kind":"ha","entity":"script.gate"}},{"source":{"kind":"formula","vars":{"a":{"kind":"ha","entity":"light.desk"}}}}]}}}]}]}}""");
         Assert.False(Import(List(), shown).Contains(S("""{"type":"ha","target":"script.gate","value":"on"}""")));
@@ -115,6 +118,9 @@ public sealed class ForeignStepsTests : IDisposable
     [InlineData(Script, """{"type":"script","target":"C:\\Tools\\b.ps1"}""")]
     [InlineData(Script, """{"type":"script","target":"C:\\Tools\\a.ps1","arguments":"-x"}""")]
     [InlineData(Script, """{"type":"script","target":"C:\\Tools\\a.ps1","workingDirectory":"C:\\Other"}""")]
+    // Windows keeps these folders apart: a long s and the micro sign are other letters.
+    [InlineData("""{"type":"app","target":"C:\\Tool\u017F\\a.exe"}""", """{"type":"app","target":"C:\\Tools\\a.exe"}""")]
+    [InlineData("""{"type":"app","target":"C:\\\u00B5\\a.exe"}""", """{"type":"app","target":"C:\\\u03BC\\a.exe"}""")]
     [InlineData("""{"type":"text","target":"Hallo"}""", """{"type":"text","target":"hallo"}""")]
     [InlineData("""{"type":"ha","target":"light.desk","value":"on"}""", """{"type":"ha","target":"light.desk","value":"off"}""")]
     public void What_does_something_else_is_not_the_same(string file, string start) => Assert.False(Import(List(), Profile(file)).Contains(S(start)));
@@ -146,7 +152,7 @@ public sealed class ForeignStepsTests : IDisposable
     public void A_yes_takes_the_steps_off_the_list_for_good()
     {
         var list = Import(List(), Profile(Chain(Script, Keys), Page));
-        list.Agreed([S(Script), S(Next), S(Keys)]);
+        list.Agreed(E(Chain(Script, Next, Keys)));
         foreach (var now in new[] { list, List() })
         {
             Assert.False(now.Contains(S(Script)));
@@ -156,8 +162,8 @@ public sealed class ForeignStepsTests : IDisposable
         // Also before the profile was saved: saving it does not bring it back.
         File.Delete(Store);
         list = List();
-        list.Arrived(Profile(Script), null);
-        list.Agreed([S(Script)]);
+        list.Arrived(Profile(Script), []);
+        list.Agreed(E(Script));
         list.Kept(Profile(Script));
         Assert.False(list.Contains(S(Script)));
     }
@@ -166,7 +172,7 @@ public sealed class ForeignStepsTests : IDisposable
     public void A_cancelled_import_leaves_nothing_behind()
     {
         var list = List();
-        list.Arrived(Profile(Script, Keys), null);
+        list.Arrived(Profile(Script, Keys), []);
         list.Dismiss();
         Assert.False(list.Contains(S(Script)));
         // Built by the person afterwards: their own.
@@ -174,8 +180,8 @@ public sealed class ForeignStepsTests : IDisposable
         Assert.False(list.Contains(S(Script)));
         Assert.False(File.Exists(Store));
         // Only the import that was cancelled: a widget that waits in the builder stays foreign.
-        list.Arrived(J("""{"custom":{"blocks":[{"action":{"kind":"url","url":"https://example.com/"}}]}}"""), null);
-        list.Arrived(Profile(Script), null);
+        list.Arrived(J("""{"custom":{"blocks":[{"action":{"kind":"url","url":"https://example.com/"}}]}}"""), []);
+        list.Arrived(Profile(Script), []);
         list.Dismiss();
         Assert.True(list.Contains(S(Page)));
         Assert.False(list.Contains(S(Script)));
@@ -190,7 +196,7 @@ public sealed class ForeignStepsTests : IDisposable
     public void Only_what_the_saved_profile_holds_goes_onto_the_list()
     {
         var list = List();
-        list.Arrived(Profile(Script, Keys, Page), null);
+        list.Arrived(Profile(Script, Keys, Page), []);
         list.Kept(Profile(Next));
         Assert.False(File.Exists(Store));
         list.Kept(Profile(Page));
@@ -224,6 +230,87 @@ public sealed class ForeignStepsTests : IDisposable
     }
 
     [Fact]
+    public void What_stands_in_any_saved_profile_is_the_persons_own()
+    {
+        // Exported from one profile and read while another is shown: the one it came from never asks because of it.
+        var other = Profile(Script, Chain(Next, Keys, Page));
+        var list = List();
+        list.Arrived(Profile(Script, Chain(Next, Keys, Page)), [Profile(), other]);
+        list.Kept(Profile(Script, Chain(Next, Keys, Page)));
+        Assert.False(list.Contains(S(Script)));
+        Assert.False(list.Contains(E(Chain(Next, Keys, Page))));
+        Assert.False(File.Exists(Store));
+        // A state nobody can walk through (a field given twice, by hand) proves nothing and spoils nothing.
+        list.Arrived(Profile(Page), [J("""{"a":{"b":1,"b":2}}"""), Profile(Keys)]);
+        Assert.True(list.Contains(S(Page)));
+    }
+
+    [Fact]
+    public void A_chain_is_known_as_a_whole()
+    {
+        var list = List();
+        list.Arrived(Profile(Chain(Keys, Page)), [Profile(Keys, Page)]);
+        list.Kept(Profile(Chain(Keys, Page)));
+        foreach (var now in new[] { list, List() })
+        {
+            Assert.True(now.Contains(E(Chain(Keys, Page))));
+            foreach (var mine in new[] { Chain(Page, Keys), Chain(Keys, Page, Next), Chain(Keys), Keys, Page }) Assert.False(now.Contains(E(mine)), mine);
+        }
+        // One of quiet steps only never asks, so it is not kept.
+        File.Delete(Store);
+        Assert.False(Import(List(), Profile(Chain(Next, Next))).Contains(E(Chain(Next, Next))));
+        // With a step this version cannot read, a later one that can still knows it.
+        const string odd = """{"type":"file","target":"C:\\Texts\\plan.docm"}""";
+        list = List();
+        list.Arrived(Profile(Chain(Keys, odd)), [Profile(Keys, odd)]);
+        list.Kept(Profile(Chain(Keys, odd)));
+        var later = E(Chain(Keys, """{"type":"file","target":"C:\\Texts\\plan.pdf"}"""));
+        later = later with { Steps = [later.Steps[0], later.Steps[1] with { Target = "C:\\Texts\\plan.docm" }] };
+        Assert.True(list.Contains(later));
+    }
+
+    [Fact]
+    public void What_no_saved_profile_holds_any_more_is_forgotten()
+    {
+        var now = new DateTime(2026, 12, 28, 12, 0, 0, DateTimeKind.Utc);
+        ForeignSteps Start() => new(Store) { Clock = () => now };
+        var list = Import(Start(), Profile(Script, Chain(Keys, Page)));
+        var backup = Profile(Script, Chain(Keys, Page));
+        // Deleted by the person: a backup still brings it back, and so does "undo" for a day.
+        list.Forget([Profile(), backup]);
+        now += TimeSpan.FromHours(23);
+        list.Forget([Profile()]);
+        Assert.True(list.Contains(S(Script)));
+        now += TimeSpan.FromHours(2);
+        list.Forget([Profile(Script)]);
+        Assert.True(list.Contains(S(Script)));
+        Assert.False(list.Contains(S(Keys)));
+        Assert.False(list.Contains(E(Chain(Keys, Page))));
+        Assert.Single(Kept());
+        // Built again by the person: their own. A state that cannot be walked through is passed over.
+        list.Forget([J("""{"a":{"b":1,"b":2}}"""), Profile(Keys)]);
+        list.Kept(Profile(Keys, Script));
+        Assert.False(list.Contains(S(Keys)));
+        // After a restart nothing can be undone any more, so it goes at once; what is still there stays.
+        list = Start();
+        list.Forget([Profile(Script)]);
+        Assert.True(list.Contains(S(Script)));
+        list = Start();
+        list.Forget([Profile(Keys)]);
+        Assert.False(list.Contains(S(Script)));
+        Assert.False(List().Contains(S(Script)));
+    }
+
+    [Fact]
+    public void A_step_an_older_version_could_not_read_is_not_forgotten_while_it_is_there()
+    {
+        const string odd = """{"type":"file","target":"C:\\Texts\\plan.docm","value":5}""";
+        var list = Import(List(), Profile(odd));
+        list = List();
+        list.Forget([Profile(odd)]);
+        Assert.Single(Kept());
+    }
+    [Fact]
     public void Thousands_of_harmless_steps_push_nothing_off_the_list()
     {
         static string Flood(int count) => string.Join(',', Enumerable.Range(0, count).Select(i => $$"""{"type":"url","target":"https://example.com/{{i}}"}"""));
@@ -236,10 +323,10 @@ public sealed class ForeignStepsTests : IDisposable
             Assert.True(now.Contains(S("""{"type":"url","target":"https://example.com/7"}""")));
         }
         // More than that in one file: refused as a whole, before the interface gets it.
-        Assert.Equal(ForeignSteps.TooMany, Assert.Throws<InvalidDataException>(() => list.Arrived(Profile(Keys, Flood(ForeignSteps.MaxInFile)), null)).Message);
+        Assert.Equal(ForeignSteps.TooMany, Assert.Throws<InvalidDataException>(() => list.Arrived(Profile(Keys, Flood(ForeignSteps.MaxInFile)), [])).Message);
         Assert.False(list.Contains(S(Keys)));
         // Quiet ones do not count: nobody is asked about them.
-        list.Arrived(Profile([.. Enumerable.Range(0, 6000).Select(i => $$"""{"type":"timer","target":"t{{i}}","value":5}""")]), null);
+        list.Arrived(Profile([.. Enumerable.Range(0, 6000).Select(i => $$"""{"type":"timer","target":"t{{i}}","value":5}""")]), []);
     }
 
     [Theory]
@@ -250,7 +337,7 @@ public sealed class ForeignStepsTests : IDisposable
     {
         // The interface would take the last one, whatever the host had read.
         var list = List();
-        Assert.Equal(ForeignSteps.Unclear, Assert.Throws<InvalidDataException>(() => list.Arrived(J(file), null)).Message);
+        Assert.Equal(ForeignSteps.Unclear, Assert.Throws<InvalidDataException>(() => list.Arrived(J(file), [])).Message);
         Assert.False(list.Contains(S(Script)));
     }
 
@@ -280,7 +367,7 @@ public sealed class ForeignStepsTests : IDisposable
         {
             Import(list, Profile(Keys));
             Assert.True(list.Contains(S(Keys)));
-            list.Agreed([S(Page)]);
+            list.Agreed(E(Page));
         }
         foreach (var later in new[] { list, List() })
         {
@@ -344,5 +431,32 @@ public sealed class ForeignStepsTests : IDisposable
             Assert.Matches($@"\{{ ""{Regex.Escape(command)}"", args => .*(SaveProfile\(|ForSlot\()", window);
         Assert.Matches(@"private object\? SaveProfile\(JsonNode node\) \{ Foreign\.Kept\(node\);", window);
         Assert.Matches(@"private string ForSlot\(JsonNode args\)[\s\S]{0,120}Foreign\.Kept\(", window);
+    }
+
+    [Fact]
+    public void The_window_connects_the_rule_at_every_place()
+    {
+        // Lost in a merge, each of these lines brings back what the rule ends, and nothing else would notice: own shortcuts ask on
+        // every phone, an own export or a cancelled import makes own things ask, a yes never reaches the profile.
+        var window = Repository.ReadMainWindow();
+        void Holds(string method, string line)
+        {
+            var at = Regex.Match(window, @"^    private [^\r\n(=]*\b" + method + @"\(", RegexOptions.Multiline);
+            Assert.True(at.Success, method);
+            var end = window.IndexOf("\n    private ", at.Index + 1, StringComparison.Ordinal);
+            Assert.True(window[at.Index..(end < 0 ? window.Length : end)].Contains(line, StringComparison.Ordinal), $"{method}: {line}");
+        }
+        Holds("RemoteHooks", "Question = entry => Steps.Question(entry),");
+        Holds("ImportProfile", "Foreign.Arrived(profile, OwnProfiles());");
+        Holds("ImportJson", "Foreign.Arrived(widget, OwnProfiles());");
+        Holds("ImportTheme", "Foreign.Arrived(theme, OwnProfiles());");
+        Holds("OwnProfiles", "new ProfileReferences().Collect(_profile?.ToJsonString() ?? \"{}\")?.Profiles()");
+        Holds("DismissImport", "Foreign.Dismiss();");
+        Holds("PruneUnused", "Foreign.Forget(saved.Profiles());");
+        Holds("BuildSteps", "new StepActions(StepServices()), Foreign, LaunchConfirmation.Ask,");
+        Holds("BuildSteps", "runner.Agreed += yes => Emit(\"agreed\", new { id = yes.Id, steps = ");
+        Holds("BuildSteps", "off = yes.Off });");
+        // One list for all of them.
+        Assert.Single(Regex.Matches(window, @"new ForeignSteps\("));
     }
 }

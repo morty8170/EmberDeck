@@ -14,6 +14,9 @@ public partial class MainWindow
     /// <summary>What came from somebody else's file: every file with actions goes past it before the interface gets it, and every
     /// profile that is stored.</summary>
     private ForeignSteps Foreign => _foreign.Value;
+    /// <summary>Every saved profile: the shown one, the others and the backups. What stands in one of them without a mark is the
+    /// person's own, whichever profile they read the file into. While one cannot be read, only the shown one counts.</summary>
+    private IEnumerable<JsonNode> OwnProfiles() => new ProfileReferences().Collect(_profile?.ToJsonString() ?? "{}")?.Profiles() ?? (_profile is null ? [] : [_profile]);
     private object DismissImport() { Foreign.Dismiss(); return true; }
     private string ForSlot(JsonNode args)
     {

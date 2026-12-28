@@ -538,12 +538,16 @@ actions, optionally in groups. For safety:
 - A shortcut from somebody else's file asks once, before its first start, on the PC or on the phone or tablet you start it
   from, and shows everything it does. After **Run** (**Ausführen**) it counts as your own; after **Cancel** (**Abbrechen**)
   it asks again next time. Steps that can do no harm (music, volume, brightness, a view, a timer, a Windows page and the
-  like) do not ask. A step you move into another shortcut takes this along; one you change is your own.
+  like) do not ask. A step or shortcut you move or copy takes this along; one you change is your own. Several steps that you
+  have already, but in an order or combination that came from the file, ask as well.
+- A yes counts in all your profiles. What you delete without ever agreeing to it is forgotten once no profile and no daily
+  backup holds it any more; if you build exactly the same thing before that, it asks once.
 - Shortcuts marked before 0.36 (imported ones, and those with the old **Confirm before running**) go on asking every time.
   EmberDeck cannot tell the two apart; **Don't ask again** (**Nicht mehr fragen**) ends it with one tap.
 - Games that were added by hand in an imported profile ask before their first start.
-- The question says why it asks and lists the kind of action, the program with its full path, the complete arguments and the
-  start folder. Names that come with the profile, such as its label, an audio profile, a theme or a Discord channel, are marked
+- The question says why it asks and lists what happens, the program with its full path, the complete arguments and the
+  start folder. Where only some of the steps came from a file, those are marked **(from the file)** (**(aus der Datei)**). Names and
+  words that come with the profile, such as its label, an audio profile, a theme or a Discord channel, are marked
   **(from the profile)** (**(vom Profil)**). In a text that is typed, `[Enter]` marks
   where the Enter key is pressed. Hidden or direction-changing characters are shown as `[U+…]`, and characters outside plain ASCII in paths
   and arguments are highlighted. **Cancel** (**Abbrechen**) is preselected; after it nothing starts, and a short message
@@ -768,7 +772,8 @@ screen** or **Both**.
   autostart and hooks come back.
 - If a profile file cannot be read (for example after a disk problem), EmberDeck does not overwrite it. When the
   previous version of the file can be read, it loads that one, says so and keeps the unreadable file. Otherwise it
-  offers the previous version, the daily backups, your other profiles, **Import file …** or a fresh start. If the
+  offers the previous version, the daily backups, your other profiles, **Import file …** or a fresh start. Hotkeys from
+  such a file come switched off, because a key press asks nobody. If the
   interface itself could not finish starting, it saves nothing and offers **Reload** (**Neu laden**).
 - If saving fails (for example a full disk), **Settings** in the menu bar shows a red mark until a save works again;
   EmberDeck tries again every 30 seconds.

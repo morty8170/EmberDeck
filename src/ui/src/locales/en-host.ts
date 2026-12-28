@@ -12,8 +12,8 @@ export const enHost: Record<string, string> = {
   "Das kann diese Version von EmberDeck noch nicht.": "This version of EmberDeck cannot do that yet.",
   "Dieser Shortcut läuft gerade noch.": "This shortcut is still running.",
   "Das Skript hat sich geändert. Bitte noch einmal tippen.": "The script has changed. Please tap again.",
-  "Diese Datei enthält zu viele Aktionen. Es wurde nichts übernommen.": "This file contains too many actions. Nothing was taken over.",
-  "Diese Datei ist beschädigt: Ein Feld steht doppelt darin. Es wurde nichts übernommen.": "This file is damaged: one field appears in it twice. Nothing was taken over.",
+  "Diese Datei enthält zu viele Aktionen. Es wurde nichts übernommen.": "This file contains too many actions. Nothing was imported.",
+  "Diese Datei ist beschädigt. Es wurde nichts übernommen.": "This file is damaged. Nothing was imported.",
   // Both also stand in the interface's own texts (en.ts); keep the English in step.
   "Dieses Audioprofil gibt es nicht mehr.": "This audio profile no longer exists.",
   "OLED-Schutz: kein Zielmonitor.": "OLED protection: no target monitor.",

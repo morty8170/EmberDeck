@@ -128,6 +128,8 @@ public sealed class RemoteCommandsLaunchTests
         public bool WithDiscordHook = true;
         /// <summary>The quiet start fails (a program that is gone): it must be reported already.</summary>
         public bool RunFails;
+        /// <summary>Instead of only recording: the real runner.</summary>
+        public Func<JsonObject, StepConsent?, Task>? Run;
         public JsonNode? Profile = JsonNode.Parse(ProfileJson);
         public JsonObject State = new();
 
@@ -162,6 +164,7 @@ public sealed class RemoteCommandsLaunchTests
             {
                 Saved.Add(action.ToJsonString(Json));
                 Consents.Add(consent);
+                if (Run != null) return Run(action, consent);
                 return RunFails ? Task.FromException(new InvalidOperationException("Programm oder Skript nicht gefunden. Bitte im Shortcut den vollständigen Pfad neu wählen.")) : Task.CompletedTask;
             } : null,
         });
@@ -214,6 +217,35 @@ public sealed class RemoteCommandsLaunchTests
     }
 
     /* ---------------- every kind of saved tile ---------------- */
+
+    /// <summary>A switch that takes a moment, as Home Assistant can.</summary>
+    private sealed class SlowSwitch : IStepActions
+    {
+        public readonly TaskCompletionSource Answer = new();
+        public readonly List<string> Began = [];
+        public Task CheckAsync(Step step, StepOrigin origin) => Task.CompletedTask;
+        public async Task<IReadOnlyList<string>> RunAsync(Step step, StepOrigin origin, CancellationToken cancel) { Began.Add(step.Target); await Answer.Task; return []; }
+        public string? NameOf(string kind, string target) => null;
+    }
+
+    [Fact]
+    public async Task Another_button_of_a_built_widget_does_not_wait_for_the_first()
+    {
+        // Lamp, then scene, while Home Assistant has not answered yet: both of them. Only the same button once more is refused.
+        var host = new Host();
+        var slow = new SlowSwitch();
+        var runner = new StepRunner(slow, host.Foreign, (_, _, _) => throw new InvalidOperationException("asked on the PC"), () => false);
+        host.Run = async (action, consent) => (await runner.RunAsync(action, StepOrigin.Device, () => true, consent)).ThrowIfFailed();
+        var table = host.Table();
+        var phone = new Caller(RemoteTier.Launch, haScripts: true);
+        Task<JsonNode?> Tap(string block) => table.RunAsync(phone, "custom.run", A($$"""{"widget":"w-custom","block":"{{block}}"}"""));
+        var lamp = Tap("b-light");
+        var scene = Tap("b-scene");
+        Assert.Equal(["light.desk", "scene.movie"], slow.Began);
+        Assert.Equal(StepRunner.Busy, (await Assert.ThrowsAsync<StartCancelledException>(() => Tap("b-light"))).Message);
+        slow.Answer.SetResult();
+        await Task.WhenAll(lamp, scene);
+    }
 
     [Fact]
     public async Task KeyComboTileStartsFromDevice()
@@ -534,7 +566,7 @@ public sealed class RemoteCommandsLaunchTests
             Assert.Equal(NotGranted, (await Refused(table, new Caller(tier), "custom.run", Block("w-custom", "b-page"))).Message);
         Assert.Empty(host.Calls);
         Assert.Equal("true", Answer(await table.RunAsync(Launcher, "custom.run", A(Block("w-custom", "b-page")))));
-        Assert.Equal("""{"id":"builder-url","label":"Seite","type":"url","target":"https://example.com/page"}""", Assert.Single(host.Saved));
+        Assert.Equal("""{"id":"builder-custom:w-custom/b-page/tap","label":"Seite","type":"url","target":"https://example.com/page"}""", Assert.Single(host.Saved));
         Assert.Equal(["d1|custom.run|url"], host.Reports);
         // Not while Windows is locked.
         host.Locked = true;
@@ -547,7 +579,7 @@ public sealed class RemoteCommandsLaunchTests
         var host = new Host();
         var table = host.Table();
         await table.RunAsync(Launcher, "custom.run", A(Block("w-custom", "b-page", ""","url":"https://evil.example/","action":{"kind":"shortcut","id":"sc-script"},"entity":"lock.front" """)));
-        Assert.Equal("""{"id":"builder-url","label":"Seite","type":"url","target":"https://example.com/page"}""", Assert.Single(host.Saved));
+        Assert.Equal("""{"id":"builder-custom:w-custom/b-page/tap","label":"Seite","type":"url","target":"https://example.com/page"}""", Assert.Single(host.Saved));
         host.Saved.Clear();
         // A shortcut action is the saved tile (any kind); the hold action ("long") is the block's other one.
         await table.RunAsync(Launcher, "custom.run", A(Block("w-custom", "b-keys")));
@@ -577,15 +609,15 @@ public sealed class RemoteCommandsLaunchTests
         // A crafted "confirmed" without the token starts nothing.
         await Assert.ThrowsAsync<RemoteRefused>(() => table.RunAsync(Launcher, "custom.run", A(Block("w-custom", "b-imported", ""","confirmed":true"""))));
         await table.RunAsync(Launcher, "custom.run", A(Confirm(Block("w-custom", "b-imported"), TokenOf(question))));
-        Assert.Equal(["""{"id":"builder-url","label":"Fremd","type":"url","target":"https://example.com/imported","confirm":true}"""], host.Saved);
+        Assert.Equal(["""{"id":"builder-custom:w-custom/b-imported/tap","label":"Fremd","type":"url","target":"https://example.com/imported","confirm":true}"""], host.Saved);
         // An imported Home Assistant block: its entity in the question; switched only with the token.
         var fan = await table.RunAsync(Launcher, "custom.run", A(Block("w-custom", "b-fan")));
         Assert.Equal("""{"ask":{"label":"Lüfter","every":true,"kind":"ha"}}""", Plain(fan));
-        Assert.Contains(Loc.T("Entität", "Entity") + ": fan.office", RowsOf(fan));
+        Assert.Contains(Loc.T("Gerät", "Device") + ": fan.office", RowsOf(fan));
         await Assert.ThrowsAsync<RemoteRefused>(() => table.RunAsync(Launcher, "custom.run", A(Block("w-custom", "b-fan", ""","confirmed":true"""))));
         Assert.Empty(host.Calls);
         await table.RunAsync(Launcher, "custom.run", A(Confirm(Block("w-custom", "b-fan"), TokenOf(fan))));
-        Assert.Equal("""{"id":"builder-ha","label":"Lüfter","type":"ha","target":"fan.office","value":"toggle","confirm":true}""", host.Saved[1]);
+        Assert.Equal("""{"id":"builder-custom:w-custom/b-fan/tap","label":"Lüfter","type":"ha","target":"fan.office","value":"toggle","confirm":true}""", host.Saved[1]);
     }
 
     [Fact]
@@ -594,7 +626,7 @@ public sealed class RemoteCommandsLaunchTests
         var host = new Host();
         var table = host.Table();
         await table.RunAsync(Launcher, "custom.run", A(Block("w-custom", "b-light")));
-        Assert.Equal("""{"id":"builder-ha","label":"Licht","type":"ha","target":"light.desk","value":"toggle"}""", Assert.Single(host.Saved));
+        Assert.Equal("""{"id":"builder-custom:w-custom/b-light/tap","label":"Licht","type":"ha","target":"light.desk","value":"toggle"}""", Assert.Single(host.Saved));
         // Scenes and scripts only with the device's grant; locks never; without the data area nothing.
         Assert.Equal(NotGranted, (await Refused(table, Launcher, "custom.run", Block("w-custom", "b-scene"))).Message);
         await table.RunAsync(new Caller(RemoteTier.Launch, haScripts: true), "custom.run", A(Block("w-custom", "b-scene")));
@@ -713,7 +745,7 @@ public sealed class RemoteCommandsLaunchTests
         var table = host.Table();
         Assert.Equal(NotGranted, (await Refused(table, Launcher, "custom.run", Block("w-custom2", "b-dmute"))).Message);
         await table.RunAsync(new Caller(RemoteTier.Launch, discordControl: true), "custom.run", A(Block("w-custom2", "b-dmute")));
-        Assert.Equal("""{"id":"builder-deck","label":"Discord","type":"discord","target":"mute"}""", Assert.Single(host.Saved));
+        Assert.Equal("""{"id":"builder-custom:w-custom2/b-dmute/tap","label":"Discord","type":"discord","target":"mute"}""", Assert.Single(host.Saved));
         Assert.Equal(["d1|discord|mute"], host.Reports);
         Assert.Equal(PcOnly, (await Refused(table, Launcher, "custom.run", Block("w-custom2", "b-view"))).Message);
     }

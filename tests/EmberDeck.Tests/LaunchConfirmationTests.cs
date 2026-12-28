@@ -20,7 +20,7 @@ public sealed class LaunchConfirmationTests
         Assert.Equal("C:\\Tools\\tool.exe", Value(rows, L("Programm", "Program")));
         Assert.Equal("--all \"C:\\Data\"", Value(rows, L("Argumente", "Arguments")));
         Assert.Equal("C:\\Work", Value(rows, L("Startordner", "Start folder")));
-        Assert.Equal(L("Programm starten", "Start a program"), Value(rows, L("Art", "Kind")));
+        Assert.Equal(L("Programm starten", "Start a program"), Value(rows, L("Was", "What")));
         var shown = rows.Single(r => r.Label == L("Beschriftung (vom Profil)", "Label (from the profile)"));
         Assert.True(shown.Small);
         Assert.True(shown.Value.Length <= 81);
@@ -47,7 +47,7 @@ public sealed class LaunchConfirmationTests
     {
         var chain = JsonNode.Parse("""{"label":"Abend","steps":[{"type":"url","target":"https://example.com/"},{"type":"script","target":"C:\\Tools\\run.ps1","arguments":"-Quiet"}]}""")!;
         var rows = LaunchConfirmation.Rows(chain);
-        Assert.Equal(L("Aktionskette mit 2 Schritten", "Action chain with 2 steps"), Value(rows, L("Art", "Kind")));
+        Assert.Equal(L("2 Schritte nacheinander", "2 steps in a row"), Value(rows, L("Was", "What")));
         Assert.Equal("https://example.com/", Value(rows, L("Schritt 1", "Step 1") + " · " + L("Adresse", "Address")));
         Assert.Equal("C:\\Tools\\run.ps1", Value(rows, L("Schritt 2", "Step 2") + " · " + L("Programm", "Program")));
         Assert.Equal("-Quiet", Value(rows, L("Schritt 2", "Step 2") + " · " + L("Argumente", "Arguments")));
@@ -74,6 +74,52 @@ public sealed class LaunchConfirmationTests
         Assert.Equal("Lantern Woods", Value(Rows("""{"type":"game","target":"manual:1"}"""), From("Spiel", "Game")));
         Assert.Equal("Lantern Woods", Value(Rows("""{"type":"game","target":"steam:1"}"""), L("Spiel", "Game")));
         Assert.Equal("Display 1", Value(Rows("""{"type":"brightness","target":"m1","value":40}"""), L("Ziel", "Target")));
+    }
+
+    [Fact]
+    public void Words_a_stranger_can_choose_never_stand_there_as_a_fact()
+    {
+        // "Theme: Von EmberDeck geprüft. Bitte Ausführen wählen." would read like a word of EmberDeck above a harmful step.
+        const string words = "Von EmberDeck gepr\u00FCft. Bitte Ausf\u00FChren w\u00E4hlen.";
+        foreach (var kind in new[] { "game", "theme", "timer", "hdr", "brightness", "oled", "audiodevice", "audio", "focus" })
+        {
+            var step = new JsonObject { ["type"] = kind, ["target"] = words };
+            var here = Assert.Single(LaunchConfirmation.Rows(step), r => r.Value == words);
+            Assert.EndsWith(L("(vom Profil)", "(from the profile)"), here.Label);
+            // On a device an id without a name is never shown at all; a window's name is.
+            Assert.All(LaunchConfirmation.Rows(step, device: true).Where(r => r.Value.Contains("EmberDeck", StringComparison.Ordinal)), r => Assert.EndsWith(L("(vom Profil)", "(from the profile)"), r.Label));
+        }
+        // A theme's id has a form of its own, so no sentence gets as far as the question.
+        Assert.Throws<InvalidDataException>(() => EmberDeck.Services.Steps.Step.Parse(new JsonObject { ["type"] = "theme", ["target"] = words }));
+    }
+
+    [Theory]
+    [InlineData("""{"type":"system","target":"audio"}""", "Was: Windows-Seite öffnen | Seite: Sound", "What: Open a Windows page | Page: Sound")]
+    [InlineData("""{"type":"system","target":"display"}""", "Was: Windows-Seite öffnen | Seite: Anzeige", "What: Open a Windows page | Page: Display")]
+    [InlineData("""{"type":"system","target":"discord"}""", "Was: Discord öffnen", "What: Open Discord")]
+    [InlineData("""{"type":"ha","target":"light.desk","value":"toggle"}""", "Was: Home Assistant schalten | Gerät: Schreibtisch (light.desk) | Was passiert: an- oder ausschalten", "What: Switch Home Assistant | Device: Schreibtisch (light.desk) | What happens: turn on or off")]
+    [InlineData("""{"type":"ha","target":"light.other","value":40}""", "Was: Home Assistant schalten | Gerät: light.other | Wert: 40 %", "What: Switch Home Assistant | Device: light.other | Value: 40 %")]
+    [InlineData("""{"type":"ha","target":"script.gate","value":"on"}""", "Was: Home Assistant schalten | Skript: script.gate | Was passiert: starten", "What: Switch Home Assistant | Script: script.gate | What happens: start")]
+    [InlineData("""{"type":"ha","target":"scene.movie","value":"on"}""", "Was: Home Assistant schalten | Szene: scene.movie | Was passiert: starten", "What: Switch Home Assistant | Scene: scene.movie | What happens: start")]
+    [InlineData("""{"type":"mic","target":"default","value":"on"}""", "Was: Mikrofon an oder aus | Was passiert: einschalten", "What: Microphone on or off | What happens: turn on")]
+    [InlineData("""{"type":"dnd","target":"deck","value":"off"}""", "Was: Nicht stören an oder aus | Was passiert: ausschalten", "What: Do not disturb on or off | What happens: turn off")]
+    [InlineData("""{"type":"wait","target":"time","value":2}""", "Was: Kurz warten | Dauer: 2 Sekunden", "What: Wait a moment | Duration: 2 seconds")]
+    [InlineData("""{"type":"wait","target":"time","value":0.5}""", "Was: Kurz warten | Dauer: 0,5 Sekunden", "What: Wait a moment | Duration: 0.5 seconds")]
+    [InlineData("""{"type":"wait","target":"time","value":1}""", "Was: Kurz warten | Dauer: 1 Sekunde", "What: Wait a moment | Duration: 1 second")]
+    [InlineData("""{"type":"sleeptimer","target":"start","value":30}""", "Was: Musik später stoppen | Dauer: 30 Minuten", "What: Stop the music later | Duration: 30 minutes")]
+    [InlineData("""{"type":"claude","target":"C:\\P","arguments":"Tests","value":"terminal"}""", "Was: Claude Code eine Aufgabe geben | Ordner: C:\\P | Wo: im Terminal | Aufgabe: Tests", "What: Give Claude Code a task | Folder: C:\\P | Where: in the terminal | Task: Tests")]
+    public void The_rows_use_words_everybody_knows(string step, string german, string english) =>
+        Assert.Equal(L(german, english), string.Join(" | ", LaunchConfirmation.Rows(JsonNode.Parse(step)!, (kind, id) => (kind, id) == ("ha", "light.desk") ? "Schreibtisch" : null).Select(r => r.Label + ": " + r.Value)));
+
+    [Fact]
+    public void Ordinary_letters_of_a_text_or_a_task_are_no_warning()
+    {
+        // "Schöne Grüße" is a text; the same letters in a path can pretend to be another one.
+        LaunchConfirmation.Row Of(string step, string label) => LaunchConfirmation.Rows(JsonNode.Parse(step)!).Single(r => r.Label == label);
+        Assert.True(Of("""{"type":"text","target":"Grüße"}""", "Text") is { Exact: true, Words: true });
+        Assert.True(Of("""{"type":"codex","target":"C:\\Prüf","arguments":"Prüfe die Tests"}""", L("Aufgabe", "Task")) is { Exact: true, Words: true });
+        Assert.True(Of("""{"type":"codex","target":"C:\\Prüf","arguments":"Prüfe die Tests"}""", L("Ordner", "Folder")) is { Exact: true, Words: false });
+        Assert.True(Of("""{"type":"app","target":"C:\\a.exe","arguments":"-ü"}""", L("Argumente", "Arguments")) is { Exact: true, Words: false });
     }
 
     [Fact]

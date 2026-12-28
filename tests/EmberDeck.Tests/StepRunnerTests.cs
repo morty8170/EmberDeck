@@ -289,7 +289,7 @@ public sealed class StepRunnerTests : IDisposable
         var rows = _asked[0].Rows.Select(r => r.Label + ": " + r.Value).ToList();
         string S(int n, string de, string en, string value) => Loc.T($"Schritt {n} · {de}", $"Step {n} · {en}") + ": " + value;
         Assert.Contains(S(1, "Audioprofil (vom Profil)", "Audio profile (from the profile)", "Headset"), rows);
-        Assert.Contains(S(2, "Art", "Kind", Loc.T("Lautstärke einstellen", "Set the volume")), rows);
+        Assert.Contains(S(2, "Was", "What", Loc.T("Lautstärke einstellen", "Set the volume")), rows);
         Assert.Contains(S(2, "Wert", "Value", "40 %"), rows);
         Assert.Contains(S(3, "Text", "Text", "Hallo[Enter]Welt"), rows);
         Assert.Contains(S(4, "Text", "Text", "a[Tab]b"), rows);

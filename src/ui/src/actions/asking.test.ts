@@ -71,9 +71,15 @@ describe("taking over a file", () => {
   it("leaves what the person has already, but not what only an earlier import or an old mark put there", () => {
     const own = ownWork([single(script), chain(next, keys)]);
     expect(foreign(single(script), own)).toEqual(single(script));
-    expect(foreign(chain(keys, script), own)).toEqual(chain(keys, script));
-    // One strange step in it: that one, and so the whole.
-    expect(foreign(chain(keys, { type: "url", target: "https://example.com/" }), own)).toMatchObject({ imported: true, steps: [keys, { imported: true }] });
+    expect(foreign(chain(next, keys), own)).toEqual(chain(next, keys));
+    // The same steps in another order or combination are the stranger's work: the whole and each step, whatever the person has.
+    for (const other of [chain(keys, script), chain(keys, next), chain(next, keys, script), chain(next, keys, { type: "wait", target: "time", value: 1 }), chain(keys, { type: "url", target: "https://example.com/" })]) {
+      const taken = foreign(other, own);
+      expect(taken, JSON.stringify(other)).toMatchObject({ confirm: true, imported: true });
+      expect(taken.steps!.every((step) => step.imported === true && step.confirm === true)).toBe(true);
+    }
+    // A chain of one step is that step.
+    expect(foreign(chain(script), own)).toEqual(chain(script));
     for (const there of [foreign(single(script)), { ...single(script), confirm: true }, foreign(chain(script)), { ...chain(script), confirm: true }, chain({ ...script, imported: true })])
       expect(cameFromFile(foreign(single(script), ownWork([there]))), JSON.stringify(there)).toBe(true);
     // Arguments of a kind that has none do nothing; those of a program do.
@@ -120,43 +126,74 @@ describe("taking over a file", () => {
 });
 
 describe("changing a foreign shortcut", () => {
+  /** The profile as it is saved, with these shortcuts. */
+  const saved = (...shortcuts: Asking[]) => ({ shortcuts, actions: [] as Action[] });
+  it("a step or shortcut that is moved or copied stays foreign", () => {
+    const list = foreign(chain(next, script)), one = foreign({ ...single(script), id: "f" });
+    // Into a chain of the person's own, and into a new one.
+    for (const before of [chain(keys), undefined]) {
+      const mixed = { ...chain(keys, { ...script, ...list.steps![1] }), id: "own" };
+      keepForeign(mixed, saved(list, ...before ? [{ ...before, id: "own" }] : []));
+      expect(mixed).toEqual({ ...chain(keys, { ...script, confirm: true, imported: true }), id: "own" });
+    }
+    // A copy of the whole, of one action, and an action of a widget made into a shortcut.
+    const copy = { ...structuredClone(list), id: "copy" }, twin = { ...structuredClone(one), id: "twin", label: "Anders" };
+    keepForeign(copy, saved(list));
+    expect(copy).toEqual({ ...list, id: "copy" });
+    keepForeign(twin, saved(one));
+    expect(twin).toMatchObject({ confirm: true, imported: true });
+    const page = { kind: "url", url: "https://example.com/", confirm: true, imported: true } as unknown as Action, tile = { id: "p", ...fromAction(page)! };
+    keepForeign(tile, { shortcuts: [], actions: [page] });
+    expect(tile).toMatchObject({ confirm: true, imported: true });
+    // Built by the person themself, without a mark: their own, even if a file brought the same (the host's list knows better).
+    const mine = { ...single(script), id: "mine" };
+    keepForeign(mine, saved(one));
+    expect(mine).toEqual({ ...single(script), id: "mine" });
+  });
+  it("an own step beside a quiet one out of a file does not ask", () => {
+    const tile = foreign(single(next)), mixed = { ...chain({ ...next, imported: true, confirm: true }, script), id: "s" };
+    keepForeign(mixed, saved(tile));
+    expect(mixed).toEqual({ ...chain({ ...next, imported: true, confirm: true }, script), id: "s" });
+    expect([asksOnce(mixed), everyTime(mixed)]).toEqual([false, false]);
+    expect(asksOnce({ ...mixed, steps: [next, { ...script, imported: true }] })).toBe(true);
+  });
   it("a new name, symbol, order or switch is no yes", () => {
     const before = foreign(single(script)), named = { ...before, label: "Anders", icon: "x", confirm: undefined, imported: undefined } as Asking;
-    keepForeign(named, before);
+    keepForeign(named, saved(before));
     expect(named).toMatchObject({ confirm: true, imported: true });
     const list = foreign(chain(next, script)), turned = { ...structuredClone(list), steps: structuredClone([script, next]) };
-    keepForeign(turned, list);
-    expect(turned).toMatchObject({ imported: true, steps: [{ imported: true }, { imported: true }] });
+    keepForeign(turned, saved(list));
+    expect(turned).toMatchObject({ steps: [{ confirm: true, imported: true }, { confirm: true, imported: true }] });
     setEveryTime(turned, true);
-    keepForeign(turned, list);
+    keepForeign(turned, saved(list));
     expect([everyTime(turned), cameFromFile(turned)]).toEqual([true, true]);
   });
   it("a step that does something else is the person's own, the others stay foreign", () => {
     const before = foreign(chain(keys, script)), after = structuredClone(before);
     after.steps![0].target = "CTRL+W";
-    keepForeign(after, before);
-    expect(after).toMatchObject({ confirm: true, imported: true, steps: [{ type: "hotkey", target: "CTRL+W" }, { imported: true }] });
-    expect(after.steps![0].imported).toBeUndefined();
+    keepForeign(after, saved(before));
+    // The combination is the person's now, the step that stayed is not. An older version asks for a chain with any marked step.
+    expect(after).toEqual({ ...chain({ ...keys, target: "CTRL+W" }, { ...script, confirm: true, imported: true }) });
     after.steps![1].target = "C:\\Tools\\mine.cmd";
-    keepForeign(after, before);
+    keepForeign(after, saved(before));
     expect(after).toEqual(chain({ ...keys, target: "CTRL+W" }, { ...script, target: "C:\\Tools\\mine.cmd" }));
     // One action likewise; the switch the person had on stays.
     const one = foreign(single(script));
     setEveryTime(one, true);
     const changed = { ...one, target: "C:\\Tools\\mine.cmd" };
-    keepForeign(changed, one);
+    keepForeign(changed, saved(one));
     expect(changed).toEqual({ ...single(script), target: "C:\\Tools\\mine.cmd", confirm: true });
   });
   it("one marked only as a whole stays foreign step by step, and an old mark stays what it is", () => {
     const before = { ...chain(keys, script), confirm: true, imported: true } as Asking, after = chain(keys, { ...script, target: "C:\\Tools\\mine.cmd" });
-    keepForeign(after, before);
-    expect(after).toMatchObject({ imported: true, steps: [{ imported: true }, { type: "script" }] });
+    keepForeign(after, saved(before));
+    expect(after).toEqual(chain({ ...keys, confirm: true, imported: true }, { ...script, target: "C:\\Tools\\mine.cmd" }));
     const old = { ...single(script), confirm: true };
     const kept = structuredClone(old);
-    keepForeign(kept, old);
+    keepForeign(kept, saved(old));
     expect(kept).toEqual(old);
     const fresh = single(script);
-    keepForeign(fresh, undefined);
+    keepForeign(fresh, saved());
     expect(fresh).toEqual(single(script));
   });
 });
@@ -168,8 +205,11 @@ describe("a yes", () => {
     const one = foreign(single(script)), other = foreign(chain(script, keys)), actions = [{ kind: "url", url: "https://example.com/", confirm: true, imported: true }, { kind: "ha", entity: "light.desk", confirm: true, imported: true }] as unknown as Action[];
     agree({ shortcuts: [one, other], actions }, yes(one));
     expect(one).toEqual(single(script));
-    // The chain holds something nobody has seen yet.
-    expect(other).toMatchObject({ confirm: true, imported: true, steps: [script, { ...keys, imported: true }] });
+    // The chain as a whole is something nobody has seen yet; in one the person built, the step is lifted.
+    expect(other).toEqual(foreign(chain(script, keys)));
+    const mixed = chain({ ...script, confirm: true, imported: true }, { ...keys, confirm: true, imported: true });
+    agree({ shortcuts: [mixed], actions: [] }, yes(foreign(single(script))));
+    expect(mixed).toEqual(chain(script, { ...keys, confirm: true, imported: true }));
     expect(actions.every((a) => (a as { imported?: boolean }).imported)).toBe(true);
     agree({ shortcuts: [one, other], actions }, yes(other));
     expect(other).toEqual(chain(script, keys));

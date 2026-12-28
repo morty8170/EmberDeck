@@ -50,7 +50,7 @@ public sealed class ChainAudioStepTests
         Assert.Equal(["default out-headset", """set {"volume":0.2,"deviceId":"out-speakers"}"""], fake.Calls);
         // The question names the profiles, not their ids.
         var rows = fake.Asked!;
-        Assert.Equal(L("Audioprofil anwenden", "Apply an audio profile"), rows.Single(r => r.Label == L("Schritt 1", "Step 1") + " · " + L("Art", "Kind")).Value);
+        Assert.Equal(L("Audioprofil anwenden", "Apply an audio profile"), rows.Single(r => r.Label == L("Schritt 1", "Step 1") + " · " + L("Was", "What")).Value);
         Assert.Equal("Headset", rows.Single(r => r.Label == L("Schritt 1", "Step 1") + " · " + L("Audioprofil (vom Profil)", "Audio profile (from the profile)")).Value);
         Assert.Equal("Quiet", rows.Single(r => r.Label == L("Schritt 2", "Step 2") + " · " + L("Audioprofil (vom Profil)", "Audio profile (from the profile)")).Value);
         Assert.DoesNotContain(rows, r => r.Value.Contains("p-headset", StringComparison.Ordinal));

@@ -221,7 +221,7 @@ public static class NativeDialog
     /// in sight. The last button gets the focus.</summary>
     public static ScrollViewer Fill(Window window, FrameworkElement content, Palette colors, params Button[] buttons) => Fill(window, content, colors, null, buttons);
 
-    /// <param name="beside">Stands on the left of the answers, or above them in a narrow window; always in sight, too.</param>
+    /// <param name="beside">Stands on the left of the answers, or above them where both do not fit into one line; always in sight, too.</param>
     public static ScrollViewer Fill(Window window, FrameworkElement content, Palette colors, FrameworkElement? beside, Button[] buttons)
     {
         var scroll = new ScrollViewer
@@ -252,10 +252,7 @@ public static class NativeDialog
         var footer = new Border { BorderBrush = colors.CardEdge, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(24, 12, 24, 14), Child = row };
         if (beside != null)
         {
-            var narrow = window.Width < 600;
-            var line = new DockPanel { LastChildFill = false };
-            DockPanel.SetDock(beside, narrow ? Dock.Top : Dock.Left);
-            DockPanel.SetDock(row, narrow ? Dock.Bottom : Dock.Right);
+            var line = new BesideOrAbove();
             footer.Child = line;
             line.Children.Add(beside);
             line.Children.Add(row);
@@ -270,6 +267,38 @@ public static class NativeDialog
         window.Content = root;
         window.Loaded += (_, _) => buttons[^1].Focus();
         return scroll;
+    }
+
+    /// <summary>Two parts in one line, the first on the left and the second on the right, or below each other where the line is too
+    /// short for the words in it.</summary>
+    private sealed class BesideOrAbove : System.Windows.Controls.Panel
+    {
+        private const double Gap = 10;
+        private bool _beside;
+        protected override Size MeasureOverride(Size room)
+        {
+            foreach (UIElement part in InternalChildren) part.Measure(new Size(double.PositiveInfinity, room.Height));
+            Size first = InternalChildren[0].DesiredSize, second = InternalChildren[1].DesiredSize;
+            _beside = first.Width + Gap + second.Width <= room.Width;
+            if (_beside) return new Size(first.Width + Gap + second.Width, Math.Max(first.Height, second.Height));
+            foreach (UIElement part in InternalChildren) part.Measure(room);
+            return new Size(Math.Max(InternalChildren[0].DesiredSize.Width, InternalChildren[1].DesiredSize.Width), InternalChildren[0].DesiredSize.Height + InternalChildren[1].DesiredSize.Height);
+        }
+        protected override Size ArrangeOverride(Size room)
+        {
+            UIElement first = InternalChildren[0], second = InternalChildren[1];
+            if (_beside)
+            {
+                first.Arrange(new Rect(0, 0, first.DesiredSize.Width, room.Height));
+                second.Arrange(new Rect(Math.Max(0, room.Width - second.DesiredSize.Width), 0, second.DesiredSize.Width, room.Height));
+            }
+            else
+            {
+                first.Arrange(new Rect(0, 0, room.Width, first.DesiredSize.Height));
+                second.Arrange(new Rect(0, first.DesiredSize.Height, room.Width, second.DesiredSize.Height));
+            }
+            return room;
+        }
     }
 
     /// <summary>A slim scroll bar in the dialog's colours instead of Windows' light one: only the thumb shows; a click

@@ -224,7 +224,12 @@ describe("shortcuts and menu bar (DashboardSettings)", () => {
     const every = () => getByRole("switch", "Jedes Mal fragen") as HTMLInputElement;
     const free = () => expect([every().disabled, every().checked]).toEqual([false, false]);
     for (const type of ["Programm", "Ordner", "Webseite", "Tasten", "Skript", "Windows"]) { await click(getByRole("radio", type)); free(); }
-    expect(document.querySelector(".shortcut-editor")!.textContent).toContain("Vor jedem Start siehst du, was gleich passiert.");
+    // One line of the same height, whatever the switch says: nothing jumps under the finger.
+    const says = () => every().closest("label")!.querySelector("small")!.textContent;
+    expect(says()).toBe("Startet sofort.");
+    await click(every());
+    expect(says()).toBe("Zeigt vor jedem Start, was gleich passiert.");
+    await click(every());
     await click(getByRole("radio", "Programm"));
     await type(getByRole("textbox", "Name"), "Kette");
     await click(getByRole("button", "Erweitert"));
@@ -261,7 +266,7 @@ describe("shortcuts and menu bar (DashboardSettings)", () => {
   });
 
   it("says calmly that a shortcut came from a file, and a new name or the switch is no yes", async () => {
-    const line = "Aus einer Datei: fragt beim ersten Start einmal.", shown = () => document.querySelector(".shortcut-editor")!.textContent!.includes(line);
+    const line = "Aus einer Datei: fragt nur beim ersten Start.", shown = () => document.querySelector(".shortcut-editor")!.textContent!.includes(line);
     fakeDeck.profile.shortcuts = [{ id: "f", label: "Fremd", type: "app", target: "", confirm: true, imported: true, steps: [{ type: "url", target: "https://example.com", imported: true }, { type: "hotkey", target: "CTRL+T", imported: true }] } as unknown as Shortcut];
     await render(<ShortcutSettings />);
     const open = () => click(document.querySelector(".shortcut-card")!);

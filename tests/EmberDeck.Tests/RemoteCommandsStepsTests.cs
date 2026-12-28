@@ -284,7 +284,7 @@ public sealed class RemoteCommandsStepsTests
         Assert.Equal(PcOnly, await Refused(marked));
         Assert.Equal(PcOnly, await Refused(Chain(Next, marked)));
         Assert.Equal(PcOnly, await Refused(Chain(text)[..^1] + ""","confirm":true,"imported":true}"""));
-        _foreign.Arrived(JsonNode.Parse(text)!, null);
+        _foreign.Arrived(JsonNode.Parse(text)!, []);
         Assert.Equal(PcOnly, await Refused(text));
         Assert.Equal(PcOnly, await Refused(Chain(Next, text)));
         _foreign.Dismiss();
@@ -309,7 +309,7 @@ public sealed class RemoteCommandsStepsTests
         Assert.Equal(" all", Why(await Start(page[..^1] + ""","confirm":true,"imported":true}""")));
         Assert.Equal("true all", Why(await Start(page[..^1] + ""","confirm":true,"imported":"always"}""")));
         // Only the host knows of it, or only one step came from the file.
-        _foreign.Arrived(JsonNode.Parse(page)!, null);
+        _foreign.Arrived(JsonNode.Parse(page)!, []);
         Assert.Equal(" all", Why(await Start(page)));
         var question = await Start(Chain(keys, page));
         Assert.Equal(" part", Why(question));

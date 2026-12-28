@@ -11,8 +11,8 @@ namespace EmberDeck.Tests;
 public sealed class StepAskTests : IDisposable
 {
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "EmberDeck.Ask." + Guid.NewGuid().ToString("N"));
-    private readonly ForeignSteps _foreign;
-    private readonly StepRunner _runner;
+    private ForeignSteps _foreign = null!;
+    private StepRunner _runner = null!;
     /// <summary>A script file that is there, and the step that starts it.</summary>
     private readonly string _script, Script;
     public StepAskTests()
@@ -21,6 +21,12 @@ public sealed class StepAskTests : IDisposable
         _script = Path.Combine(_folder, "demo.cmd");
         File.WriteAllText(_script, "rem");
         Script = new JsonObject { ["type"] = "script", ["target"] = _script }.ToJsonString();
+        Fresh();
+    }
+    /// <summary>A host whose list knows nothing.</summary>
+    private void Fresh()
+    {
+        File.Delete(Path.Combine(_folder, "foreign-steps.json"));
         _foreign = new ForeignSteps(Path.Combine(_folder, "foreign-steps.json"));
         _runner = new StepRunner(_fake, _foreign, (title, rows, why) => { _asked.Add((title, rows, why)); _whileAsking?.Invoke(); return _answer; }, () => false, (_, _) => Task.CompletedTask);
         _runner.Agreed += _agreed.Add;
@@ -50,11 +56,13 @@ public sealed class StepAskTests : IDisposable
         if (imported != null) entry["imported"] = imported;
         return entry;
     }
-    private void FromFile(params JsonObject[] entries)
+    private static JsonObject Profile(params JsonObject[] entries) => new() { ["shortcuts"] = new JsonArray([.. entries.Select(e => e.DeepClone())]) };
+    private void FromFile(params JsonObject[] entries) => FromFileBeside(new(), entries);
+    /// <summary>An import that was taken over, beside what the person has already.</summary>
+    private void FromFileBeside(JsonObject own, params JsonObject[] entries)
     {
-        var file = new JsonObject { ["shortcuts"] = new JsonArray([.. entries.Select(e => e.DeepClone())]) };
-        _foreign.Arrived(file, null);
-        _foreign.Kept(file);
+        _foreign.Arrived(Profile(entries), [own]);
+        _foreign.Kept(Profile(entries));
     }
     /// <summary>A tap: how often it asked, and whether it ran.</summary>
     private async Task<(int Asked, bool Ran)> Tap(JsonObject entry)
@@ -142,6 +150,7 @@ public sealed class StepAskTests : IDisposable
             // The yes on the PC, or on the device, once: then the interface lifts its mark and the list has let go.
             foreach (var device in new[] { false, true })
             {
+                Fresh();
                 entry = Import();
                 if (device) Assert.Equal((asks, true), await Device(entry, yes: true));
                 else Assert.Equal((asks ? 1 : 0, true), await Tap(entry));
@@ -166,9 +175,12 @@ public sealed class StepAskTests : IDisposable
         Assert.False(why.Whole);
         Assert.Equal(["script"], why.Foreign.Select(s => s.Kind));
         // All of it is shown, not only the foreign step.
-        Assert.Equal(3, _asked[0].Rows.Count(r => r.Label.EndsWith(Loc.T("· Art", "· Kind"), StringComparison.Ordinal)));
+        Assert.Equal(3, _asked[0].Rows.Count(r => r.Label.EndsWith(Loc.T("· Was", "· What"), StringComparison.Ordinal) || r.Label.EndsWith(Loc.T("· Was (aus der Datei)", "· What (from the file)"), StringComparison.Ordinal)));
+        // And that one is named: the person can see what to look at.
+        Assert.Equal(Loc.T("Schritt 2 · Was (aus der Datei)", "Step 2 · What (from the file)"), Assert.Single(_asked[0].Rows, r => r.Label.Contains(Loc.T("aus der Datei", "from the file"), StringComparison.Ordinal)).Label);
         Assert.Equal((0, true), await Tap(Chain(Keys, Script, Next)));
         // The same by the mark of the step alone, wherever it was moved to; a new name, symbol or order is no yes.
+        Fresh();
         var moved = Chain(Keys, Script.TrimEnd('}') + ""","imported":true}""");
         moved["label"] = "Anders"; moved["icon"] = "x"; moved["id"] = "s2";
         _answer = new(false);
@@ -192,6 +204,92 @@ public sealed class StepAskTests : IDisposable
         Assert.Equal((0, true), await Tap(Marked(Chain(Next, Next), true)));
     }
 
+    /// <summary>WIN+R, CTRL+V, ENTER: each harmless, together they run what is in the clipboard.</summary>
+    [Theory]
+    [InlineData("list")]
+    [InlineData("mark")]
+    [InlineData("both")]
+    public async Task A_strangers_chain_of_steps_the_person_has_already_asks_until_a_yes_with_either_layer_alone(string layer)
+    {
+        const string run = """{"type":"hotkey","target":"WIN+R"}""", paste = """{"type":"hotkey","target":"CTRL+V"}""", enter = """{"type":"hotkey","target":"ENTER"}""";
+        var own = Profile(J(run), J(paste), J(enter));
+        var wait = """{"type":"wait","target":"time","value":1}""";
+        var chain = Chain(run, wait, paste, enter);
+        // What the interface makes of it: the whole is marked; each step alone is the person's own.
+        JsonObject Taken() => layer == "list" ? chain.DeepClone().AsObject() : Marked(chain.DeepClone().AsObject(), true);
+        if (layer != "mark") FromFileBeside(own, chain);
+        _answer = new(false);
+        for (var tap = 0; tap < 2; tap++) Assert.Equal((1, false), await Tap(Taken()));
+        Assert.True(_asked[^1].Why is { Whole: true, EveryTime: false, Foreign.Count: 3 });
+        Assert.DoesNotContain(_asked[^1].Rows, r => r.Label.Contains(Loc.T("aus der Datei", "from the file"), StringComparison.Ordinal));
+        Assert.Equal(Loc.T("Mehrere Schritte ausführen?", "Run several steps?"), _asked[^1].Title);
+        Assert.Equal((true, false), await Device(Taken()));
+        // The person's own tiles, and a chain of their own out of the same steps, stay quiet.
+        foreach (var mine in new[] { J(run), J(paste), J(enter), Chain(paste, enter), Chain(run, paste, enter) }) Assert.Equal((0, true), await Tap(mine));
+        _answer = new(true);
+        Assert.Equal((1, true), await Tap(Taken()));
+        Assert.Equal((0, true), await Tap(chain));
+        Assert.Equal((0, true), await Tap(Taken()));
+        // The same chain once more in a profile of their own is the person's.
+        FromFileBeside(Profile(chain), chain);
+        Assert.Equal((0, true), await Tap(chain));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_yes_to_the_tiles_of_a_file_is_none_to_its_chain(bool marked)
+    {
+        const string run = """{"type":"hotkey","target":"WIN+R"}""", paste = """{"type":"hotkey","target":"CTRL+V"}""";
+        JsonObject Of(JsonObject entry) => marked ? Marked(entry, true) : entry;
+        FromFile(J(run), J(paste), Chain(run, paste));
+        Assert.Equal((1, true), await Tap(Of(J(run))));
+        Assert.Equal((1, true), await Tap(Of(J(paste))));
+        _answer = new(false);
+        Assert.Equal((1, false), await Tap(Of(Chain(run, paste))));
+        // The other way round the yes to the chain showed both steps.
+        FromFile(J(run), J(paste), Chain(run, paste));
+        _answer = new(true);
+        Assert.Equal((1, true), await Tap(Of(Chain(run, paste))));
+        Assert.Equal((0, true), await Tap(Of(J(run))));
+        Assert.Equal((0, true), await Tap(Of(J(paste))));
+    }
+
+    [Fact]
+    public async Task An_own_step_beside_a_quiet_one_out_of_a_file_does_not_ask()
+    {
+        // "Next track" out of a file never asks, so its mark stays; the script beside it was built by the person.
+        FromFile(J(Next));
+        var foreign = Next.TrimEnd('}') + ""","confirm":true,"imported":true}""";
+        Assert.Equal((0, true), await Tap(Chain(foreign, Script)));
+        Assert.Equal((false, true), await Device(Chain(foreign, Script)));
+        // The whole chain out of a file is something else.
+        Assert.Equal((1, true), await Tap(Marked(Chain(foreign, Keys), true)));
+    }
+
+    [Fact]
+    public async Task A_yes_counts_in_every_profile_that_holds_the_same()
+    {
+        // Two profiles carry the mark (one is a copy of the other, or an older backup): the yes was given in one of them.
+        var entry = Marked(J(Script), true);
+        var chain = Marked(Chain(Keys, Script), true);
+        Assert.Equal((1, true), await Tap(entry));
+        Assert.Equal((0, true), await Tap(entry));
+        Assert.Equal((false, true), await Device(entry));
+        // Only what was seen: the keys of the chain were not.
+        Assert.Equal((1, true), await Tap(chain));
+        Assert.Equal((0, true), await Tap(chain));
+        Assert.Equal((0, true), await Tap(Marked(J(Keys), true)));
+        // After a restart, too; without the list the marks count again.
+        var file = Path.Combine(_folder, "foreign-steps.json");
+        StepRunner Restarted() => new(_fake, new ForeignSteps(file), (_, _, _) => _answer, () => false);
+        Assert.Null(Restarted().Question(StepEntry.Parse(entry)));
+        File.Delete(file);
+        Assert.NotNull(Restarted().Question(StepEntry.Parse(entry)));
+        // The same thing out of a new file of a stranger is foreign again.
+        FromFile(J(Script));
+        Assert.Equal((1, true), await Tap(entry));
+    }
     [Theory]
     [InlineData("\"x\"")]
     [InlineData("1")]
@@ -225,6 +323,7 @@ public sealed class StepAskTests : IDisposable
         if (run) Assert.Equal(ticked, _agreed[0].Off);
         // Without the switch there is no such box, so nobody can have ticked it.
         _agreed.Clear();
+        Fresh();
         await Tap(Marked(J(Script), true));
         if (run) Assert.False(Assert.Single(_agreed).Off);
     }

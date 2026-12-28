@@ -38,7 +38,7 @@ const typed = (s: string) => s.length <= 500 && !/[\p{Cc}\u2028\u2029\u061C\u200
 const kinds: Record<string, [target: (target: string) => boolean, value: Check | Record<string, Check>]> = {
   app: [() => true, none], script: [() => true, none], folder: [() => true, none], url: [webPage, none],
   package: [(t) => /^[A-Za-z0-9.-]{3,50}_[a-z0-9]{13}![A-Za-z0-9._-]{1,64}$/.test(t), none],
-  game: [id, none], audio: [id, none], theme: [id, none],
+  game: [id, none], audio: [id, none], theme: [(t) => /^[\w:-]{1,64}$/.test(t), none],
   file: [(t) => t.lastIndexOf(":") <= 1 && /\.[^.\\/]+$/.test(t) && fileTypes.includes(t.slice(t.lastIndexOf(".") + 1).toLowerCase()), none],
   focus: [(t) => /^[^\\/:*?"<>|\p{C}]{1,100}$/u.test(t), none],
   tool: [anyOf("taskmgr explorer downloads recyclebin calculator keyboard control"), none],

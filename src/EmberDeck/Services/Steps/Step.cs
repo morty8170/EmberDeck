@@ -80,7 +80,7 @@ public sealed partial record Step(StepRow Row, string Target, string? Word, doub
     }
 
     /// <summary>What the step does, whatever way it is written (<see cref="ForeignSteps"/> knows it by this): a path in its full
-    /// form without case and slash direction, the start folder that counts, the address that is opened, the keys that are
+    /// form without the case of A to Z and slash direction, the start folder that counts, the address that is opened, the keys that are
     /// pressed. Not the marks.</summary>
     internal string Content => new JsonArray(Kind, Kind switch
     {
@@ -95,7 +95,9 @@ public sealed partial record Step(StepRow Row, string Target, string? Word, doub
     {
         try { path = Path.GetFullPath(path.Trim()); }
         catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException) { /* no path at all: as it is written */ }
-        return Path.TrimEndingDirectorySeparator(path).ToUpperInvariant();
+        // Only A to Z: Windows keeps folders apart that ToUpperInvariant makes the same (a long s and an S), and in doubt a path is
+        // another one.
+        return string.Concat(Path.TrimEndingDirectorySeparator(path).Select(c => char.IsAsciiLetterLower(c) ? (char)(c - 32) : c));
     }
 
     private static void CheckTarget(string kind, string target)
@@ -120,7 +122,8 @@ public sealed partial record Step(StepRow Row, string Target, string? Word, doub
             case "focus" when !ProgramName(target):
             case "powerplan" when target != "next" && !Guid.TryParseExact(target, "D", out _):
             case "ha" when HaValue(target) == HaLevel.Never:
-            case "game" or "theme" or "timer" or "audio" or "hdr" or "brightness" or "oled" or "audiodevice" when target.Length > 300 || target.Any(char.IsControl):
+            case "theme" when !ThemeId().IsMatch(target):
+            case "game" or "timer" or "audio" or "hdr" or "brightness" or "oled" or "audiodevice" when target.Length > 300 || target.Any(char.IsControl):
                 throw Incomplete();
         }
     }
@@ -199,6 +202,8 @@ public sealed partial record Step(StepRow Row, string Target, string? Word, doub
     [GeneratedRegex(@"\A[A-Za-z0-9.\-]{3,50}_[a-z0-9]{13}![A-Za-z0-9.\-_]{1,64}\z", RegexOptions.CultureInvariant)] private static partial Regex PackageId();
     [GeneratedRegex(@"\Aspotify:(playlist|album|artist|track|episode):[A-Za-z0-9]{1,64}\z", RegexOptions.CultureInvariant)] private static partial Regex SpotifyUri();
     [GeneratedRegex(@"\A\s*https?:[\\/]{2}[^\\/]", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)] private static partial Regex WebAddress();
+    /// <summary>A built-in theme ("preset:cats") or an own one, as themes.ts checks its id.</summary>
+    [GeneratedRegex(@"\A[A-Za-z0-9_:-]{1,64}\z", RegexOptions.CultureInvariant)] private static partial Regex ThemeId();
     [GeneratedRegex(@"\A[a-z_]{1,40}\.[a-z0-9_]{1,200}\z", RegexOptions.CultureInvariant)] private static partial Regex Entity();
     [GeneratedRegex(@"\A[0-9]{15,21}\z", RegexOptions.CultureInvariant)] private static partial Regex Snowflake();
 }

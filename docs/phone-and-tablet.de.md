@@ -1168,8 +1168,9 @@ Ehrliche Liste dessen, was diese Funktion nicht kann (auch in [BUGS.md](../BUGS.
 - Keine Vollbild-Funktion auf dem iPhone; die Bildschirmausrichtung lässt sich unter iOS nicht sperren (nutze die
   Rotationssperre des Systems).
 - Ein iPhone lässt sich nur per WLAN anbinden, nicht per Kabel.
-- Ein Gerät mit **Programme und Shortcuts starten** startet Skripte, Tastenkürzel und Aktionsketten ohne die Rückfrage
-  des PCs (markierte und importierte Kacheln fragen am Gerät). Netzwerkordner starten nie vom Gerät. Beschriftungen,
+- Ein Gerät mit **Programme und Shortcuts starten** startet sofort, was du selbst gebaut hast, auch Skripte, Tastenkürzel und
+  mehrere Schritte nacheinander. Nur eine Kachel mit **Jedes Mal fragen** und eine aus einer fremden Datei vor ihrem ersten
+  Start fragen, am Gerät. Netzwerkordner starten nie vom Gerät. Beschriftungen,
   Werte und Datenquellen eines eigenen Widgets (nie seine Ziele) erreichen auch ein Gerät ohne dieses Recht, das das
   Widget dann nur als Platzhalter zeigt.
 - Fenster zwischen Monitoren verschieben, Rückfragen der KI-Agenten, Dateiänderungen und andere Werkzeuge in

@@ -7,7 +7,7 @@ import { AppWindow, ArrowRight, AudioLines, BatteryCharging, Bell, BellOff, Blue
 import { msg, t } from "../i18n";
 import "../locales/en-steps";
 import { searchScore } from "../search";
-import { cameFromFile, partsOf, type Asking } from "./asking";
+import { foreignParts, type Asking } from "./asking";
 
 /** What a kind does when it came from somebody else's file: it asks once, before its first start, or it is quiet. The person's own
  * never ask (asking.ts). */
@@ -187,4 +187,4 @@ export function searchActions(query: string, entries: readonly Entry[] = catalog
 
 /** Whether this entry came from a file and holds something that asks for that, once, before its first start: for the calm line in
  * the editors. The host decides (StepRunner.Question). */
-export const asksOnce = (shortcut: Asking) => cameFromFile(shortcut) && partsOf(shortcut).some((step) => step.type !== "system" && entryOf(step)?.fromFile !== "quiet");
+export const asksOnce = (shortcut: Asking) => foreignParts(shortcut).some((step) => step.type !== "system" && entryOf(step)?.fromFile !== "quiet");

@@ -15,6 +15,10 @@ internal static class StepNames
     /// launcher or a service.</summary>
     internal static bool FromProfile(string kind, string id) => kind is "audio" or "theme" or "discord" || (kind == "game" && id.StartsWith("manual:", StringComparison.Ordinal));
 
+    /// <summary>The kinds whose target can be any words, so that a stranger can write a sentence there; the others have a form of
+    /// their own that is checked (<see cref="Step.Parse"/>) or must be there on the PC before anything asks.</summary>
+    internal static bool FreeWords(string kind) => kind is not ("app" or "script" or "file" or "folder" or "url" or "package" or "hotkey" or "system" or "ha" or "spotify" or "powerplan" or "claude" or "codex");
+
     /// <summary>The name, or null where none is known. <paramref name="id"/>: the step's target; for "discord" the channel.</summary>
     public static string? Of(string kind, string id, JsonNode? profile, JsonObject state) => (kind, id) switch
     {
@@ -23,6 +27,7 @@ internal static class StepNames
         ("hdr" or "brightness" or "oled", _) => Named(Remote.RemoteCommandTable.Displays(state, null, false, own => own)["monitors"], MonitorId(id, state) ?? id, "label"),
         ("audiodevice", _) => Named(Field(state["audio"], "devices"), id, "name"),
         ("powerplan", _) => Named(Field(state["powerPlan"], "plans"), id, "name"),
+        ("ha", _) => Named(state["haControls"], id, "name"),
         ("audio", _) => Named(Field(Field(profile, "settings"), "audioProfiles"), id, "name"),
         ("theme", _) => Named(Field(Field(profile, "settings"), "themes"), id, "name"),
         ("discord", _) => Entry(Field(Field(profile, "settings"), "discordFavorites"), id) is { } channel && Step.Text(channel["name"]) is { Length: > 0 } name

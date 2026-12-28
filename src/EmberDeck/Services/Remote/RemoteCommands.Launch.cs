@@ -90,7 +90,7 @@ public sealed partial class RemoteCommandTable
         if (!entry.Chain && entry.Steps[0].Kind == "power") ask["action"] = entry.Steps[0].Target;
         var games = entry.Steps.Any(s => s.Kind == "game") ? await GameTitles() : null;
         var (profile, state) = (_savedProfile(), _hooks.Snapshot());
-        ask["rows"] = Rows(LaunchConfirmation.Rows(start, (kind, id) => kind == "game" ? games?.GetValueOrDefault(id) : StepNames.Of(kind, id, profile, state), device: true));
+        ask["rows"] = Rows(LaunchConfirmation.Rows(start, (kind, id) => kind == "game" ? games?.GetValueOrDefault(id) : StepNames.Of(kind, id, profile, state), device: true, why.Marks(entry)));
         return ask;
     }
 
@@ -307,7 +307,7 @@ public sealed partial class RemoteCommandTable
             case "power":
                 return await StartBlock(c, key, action, label);
             case "audio":
-                if (Asks(action, label)) return await StartBlock(c, key, action, label);
+                if (Asks(key, action, label)) return await StartBlock(c, key, action, label);
                 Needs(c, RemoteScopes.Media);
                 var profile = SavedAudioProfile(Text(action["profile"])) ?? throw RemoteRefused.NotGranted();
                 ReportBlock(c, RemoteTrail.AudioProfile);
@@ -321,16 +321,17 @@ public sealed partial class RemoteCommandTable
     }
 
     /// <summary>A block's action as the entry of one step it is (<see cref="WidgetAction"/>), with the rules, questions and rights
-    /// of a shortcut that does the same; null for one that is broken.</summary>
-    private static JsonObject? BlockEntry(JsonObject action, string label)
+    /// of a shortcut that does the same; null for one that is broken. Its id is the button's own (<paramref name="key"/>), because one
+    /// id runs once at a time: another button must not wait for it.</summary>
+    private static JsonObject? BlockEntry(string key, JsonObject action, string label)
     {
         if (WidgetAction.AsStep(action) is not { } step) return null;
-        step["id"] = "builder-" + Text(action["kind"]);
+        step["id"] = "builder-" + key; // the interface knows a button by the beginning (asking.ts)
         step["label"] = label;
         return DeviceStart(step);
     }
-    private Task<JsonNode?> StartBlock(Call c, string key, JsonObject action, string label) => StartSaved(c, "custom.run", key, BlockEntry(action, label) ?? throw RemoteRefused.PcOnly(), block: true);
-    private bool Asks(JsonObject action, string label) => BlockEntry(action, label) is { } start && _hooks.Question(StepEntry.Parse(start)) is not null;
+    private Task<JsonNode?> StartBlock(Call c, string key, JsonObject action, string label) => StartSaved(c, "custom.run", key, BlockEntry(key, action, label) ?? throw RemoteRefused.PcOnly(), block: true);
+    private bool Asks(string key, JsonObject action, string label) => BlockEntry(key, action, label) is { } start && _hooks.Question(StepEntry.Parse(start)) is not null;
 
     /// <summary>Reports a block that acts outside EmberDeck without a hook of its own (a home switch, an audio profile, the
     /// sleep timer, the microphones), before the host acts: what kind of thing it switches, never the block's label.</summary>
@@ -358,7 +359,7 @@ public sealed partial class RemoteCommandTable
     private async Task<JsonNode?> DeckAction(Call c, string key, JsonObject block, string label)
     {
         var action = Text(block["action"]) ?? "";
-        if (action is "discordMute" or "discordDeafen" or "lock" or "displayOff" || (action is "micMute" or "sleepTimer" || DeckMedia.ContainsKey(action)) && Asks(block, label))
+        if (action is "discordMute" or "discordDeafen" or "lock" or "displayOff" || (action is "micMute" or "sleepTimer" || DeckMedia.ContainsKey(action)) && Asks(key, block, label))
             return await StartBlock(c, key, block, label);
         if (DeckMedia.TryGetValue(action, out var media))
         {

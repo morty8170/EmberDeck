@@ -5,6 +5,7 @@ import { GripVertical, Minus, Lock, AppWindow, ChevronRight, FileCode2, FolderOp
 import { dockLabels, type DockItem, type Shortcut } from "../types";
 import { useDeckActions, useProfile } from "../DeckContext";
 import { uid } from "../profile";
+import { actionsOf } from "../actions/actionsOf";
 import { everyTime, keepForeign, setEveryTime } from "../actions/asking";
 import { asksOnce } from "../actions/catalogue";
 import { useRadioGroup } from "../radioGroup";
@@ -103,7 +104,7 @@ export function ShortcutSettings() {
         const next: Shortcut = { ...draft, label: draft.label.trim(), steps };
         // Steps make a chain; a Windows page has none (the profile check would take it for an imported one).
         if (steps && next.type === "system") Object.assign(next, { type: "app", target: "" });
-        keepForeign(next, saved);
+        keepForeign(next, { shortcuts: profile.shortcuts, actions: actionsOf(profile) });
         update((p) => {
           const i = p.shortcuts.findIndex((s) => s.id === draft.id);
           if (i < 0) p.shortcuts.push(next);
@@ -159,8 +160,8 @@ export function ShortcutSettings() {
             {draft.type === "hotkey" && <small id="shortcut-keys" className="muted">{t("Tasten mit + verbinden: Buchstaben, Ziffern, F1–F24, Ctrl/Alt/Shift/Win (auch RCtrl, RAlt, RShift), Up/Down/Left/Right, Home/End/PgUp/PgDn, Ins/Del, Tab, Space, Backspace, Num0–Num9, PlayPause, NextTrack, PrevTrack, VolumeUp, VolumeDown, Mute.")}</small>}
           </label>
         )}
-        <Toggle label={t("Jedes Mal fragen")} checked={every} onChange={setEvery} detail={t("Vor jedem Start siehst du, was gleich passiert.")} />
-        {!every && asksOnce(now) && <p className="muted editor-hint">{t("Aus einer Datei: fragt beim ersten Start einmal.")}</p>}
+        <Toggle label={t("Jedes Mal fragen")} checked={every} onChange={setEvery}
+          detail={every ? t("Zeigt vor jedem Start, was gleich passiert.") : asksOnce(now) ? t("Aus einer Datei: fragt nur beim ersten Start.") : t("Startet sofort.")} />
         <div className="button-row">
           <button className="secondary-button" onClick={async () => { const icon = await run("icon.pick"); if (icon) setDraft({ ...draft, icon }); }}>
             <ImageIcon size={18} />{t("Eigenes Icon")}</button>

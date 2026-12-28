@@ -1191,9 +1191,9 @@ Honest list of what this feature cannot do (also in [BUGS.md](../BUGS.md)):
 - No full-screen function on the iPhone; the screen orientation cannot be locked on iOS (set the system rotation lock
   instead).
 - An iPhone can only be connected over Wi-Fi, not by cable.
-- A device with **Start programs and shortcuts** starts scripts, key combinations and action chains without the PC's
-  question (marked and imported tiles ask on the device). Network folders never start from a device. A built widget's
-  labels, values and data sources (never its targets) also reach a device without that right, which shows the widget
+- A device with **Start programs and shortcuts** starts what you built yourself at once, also scripts, key combinations and
+  several steps in a row. Only a tile with **Ask every time** (**Jedes Mal fragen**), and one from somebody else's file before its
+  first start, ask, on the device. Network folders never start from a device. A built widget's labels, values and data sources (never its targets) also reach a device without that right, which shows the widget
   only as a placeholder.
 - Moving windows between monitors, the questions of AI agents, file changes and other tools of AI requests, "allow for
   this session" and Discord's text channels, messages and volumes stay on the PC.

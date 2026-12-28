@@ -24,7 +24,8 @@ export function LoadErrorDialog({ reason }: { reason: string }) {
   // The unreadable file is copied to a name that is never rotated before anything replaces it.
   const preserve = async () => { const kept = await run("profile.preserve"); return kept !== undefined; };
   /** Reads a state, keeps the unreadable file, then loads the state tolerantly. A file from elsewhere asks before its
-   *  actions run, like any import. */
+   *  actions run, like any import; its keyboard shortcuts come switched off, because a key press asks nobody (an ordinary import
+   *  keeps those of this PC, which cannot be read here). */
   const take = async (read: () => Promise<SavedProfile | null | undefined>, done: (repairs: number) => string, imported = false) => {
     const saved = await read();
     if (!saved) return;
@@ -33,9 +34,11 @@ export function LoadErrorDialog({ reason }: { reason: string }) {
     if (!(await preserve())) return drop();
     try {
       const { profile, repairs } = loadRepairedProfile(saved);
+      const keys = imported && profile.settings.hotkeys?.enabled ? profile.settings.hotkeys : undefined;
+      if (keys) keys.enabled = false;
       if (!replace(imported ? markImportedActions(profile) : profile)) return drop();
       clearLoadError();
-      toast(done(repairs.length));
+      toast(done(repairs.length) + (keys ? ` ${t("Tastenkürzel daraus sind ausgeschaltet.")}` : ""));
     }
     catch (error) { drop(); toast(t("Auch diese Sicherung ist nicht lesbar: {message}", { message: profileErrorText(error) })); }
   };

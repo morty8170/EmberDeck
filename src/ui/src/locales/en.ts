@@ -1810,6 +1810,7 @@ export const en: Record<string, string> = {
   "Profil „{name}“ übernommen.": "Profile “{name}” loaded.",
   "Aus Datei": "From a file",
   "Profil aus der Datei übernommen. Shortcuts daraus fragen beim ersten Start einmal.": "Profile loaded from the file. Its shortcuts ask once, at their first start.",
+  "Tastenkürzel daraus sind ausgeschaltet.": "Its hotkeys are switched off.",
   "Datei importieren …": "Import file …",
   "Ansicht {name}": "View {name}",
   "Widget {name}": "Widget {name}",

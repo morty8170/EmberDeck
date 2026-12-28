@@ -39,7 +39,11 @@ public sealed class StepFailedException(int number, string name, Exception reaso
 /// <summary>Why a start asks first: <paramref name="EveryTime"/>, the person's switch "Jedes Mal fragen"; <paramref name="Foreign"/>,
 /// the steps that came from somebody else's file and were not agreed to yet; <paramref name="Whole"/>, whether these are all that
 /// ask, or stand among the person's own.</summary>
-public sealed record StepQuestion(bool EveryTime, IReadOnlyList<Step> Foreign, bool Whole);
+public sealed record StepQuestion(bool EveryTime, IReadOnlyList<Step> Foreign, bool Whole)
+{
+    /// <summary>Which steps the question names as coming from a file; null where that is all of them, or none.</summary>
+    internal Func<int, bool>? Marks(StepEntry entry) => Whole || Foreign.Count == 0 ? null : i => Foreign.Contains(entry.Steps[i]);
+}
 /// <summary>The answer on the PC; <paramref name="StopAsking"/>: "Nicht mehr fragen" was ticked.</summary>
 public sealed record StepAnswer(bool Run, bool StopAsking = false);
 /// <summary>A yes the interface has to hear of (event "agreed"): these steps are the person's own now, and with
@@ -79,8 +83,9 @@ public sealed class StepRunner(IStepActions actions, ForeignSteps foreign, Func<
     public StepQuestion? Question(StepEntry entry)
     {
         var risky = entry.Steps.Where(s => s.Row.FromFile == FromFile.Asks).ToList();
-        var came = risky.Where(s => s.Mark.Imported || foreign.Contains(s)).ToList();
-        if (came.Count == 0 && entry.Mark.Imported) came = risky;
+        // As a whole, or a step the person put among their own.
+        var came = foreign.Contains(entry) || (entry.Mark.Imported && !foreign.Settled(entry)) ? risky
+            : risky.Where(s => foreign.Contains(s) || (s.Mark.Imported && !foreign.Settled(s))).ToList();
         return entry.EveryTime || came.Count > 0 ? new StepQuestion(entry.EveryTime, came, came.Count == risky.Count) : null;
     }
 
@@ -224,14 +229,14 @@ public sealed class StepRunner(IStepActions actions, ForeignSteps foreign, Func<
         else
         {
             consent = StepConsent.For(entry);
-            var title = entry.Chain ? Loc.T("Aktionskette ausführen?", "Run action chain?") : Loc.T("Aktion ausführen?", "Run action?");
-            var answer = ask(title, LaunchConfirmation.Rows(entry, actions.NameOf), question);
+            var title = entry.Steps.Count > 1 ? Loc.T("Mehrere Schritte ausführen?", "Run several steps?") : Loc.T("Aktion ausführen?", "Run action?");
+            var answer = ask(title, LaunchConfirmation.Rows(entry, actions.NameOf, question), question);
             if (!answer.Run) throw new StartCancelledException(Cancelled);
             off = answer.StopAsking && question.EveryTime;
         }
         // Changed while the question was open: the yes was to something else, and the next tap asks about what stands there now.
         if (!entry.Steps.Select((step, i) => consent!.Holds(i, step)).All(same => same)) throw new InvalidOperationException(Changed);
-        if (question.Foreign.Count > 0) foreign.Agreed(entry.Steps);
+        if (question.Foreign.Count > 0) foreign.Agreed(entry);
         if (question.Foreign.Count > 0 || off) Agreed?.Invoke(new StepAgreement(entry.Id, entry.Steps, off));
         return consent;
     }
