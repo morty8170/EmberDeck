@@ -46,6 +46,7 @@ import { endSeason, remembering, seasonNews } from "./season";
 import { keepingEntries, sharingEntries } from "./sharedEntries";
 import { detectLanguage, isLanguage, language as activeLanguage, locale, msg, setLanguage, t, type Language } from "./i18n";
 import { isAppControlMessage, openSecuritySettings } from "./security";
+import { cancelledMessages } from "./startCancelled";
 import { pruneWidgetStorage } from "./widgetStorage";
 import { setAppRepository } from "./appRepository";
 import { addBreadcrumb } from "./report/breadcrumbs";
@@ -258,6 +259,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
         const text = refusal === "not-shared" && refusalText ? refusalText(method)
           : error instanceof Error ? error.message : t("Aktion fehlgeschlagen.");
         if (options?.failed) { options.failed(text); return undefined; }
+        if (cancelledMessages.includes(text)) { showToast(text); return undefined; }
         // "Problem melden" remembers which action failed (the command's name, never the message).
         addBreadcrumb("host", "failed", method);
         // Windows refused a start: one tap leads to what is blocked and what can be done. Other errors offer a report,

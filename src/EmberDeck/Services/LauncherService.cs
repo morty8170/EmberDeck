@@ -131,10 +131,30 @@ public static class LauncherService
         var png = GameService.ExeIcon(path);
         return png is { Length: > 0 and < 500_000 } ? "data:image/png;base64," + Convert.ToBase64String(png) : null;
     }
+    /// <summary>What the file dialog of the shortcut editor offers ("file.pick"): for a program only what an "app" shortcut
+    /// can start, for a script any file (Windows' file association runs it).</summary>
+    internal static string PickFilter(string? kind) => kind == "script"
+        ? Loc.T("Skripte", "Scripts") + "|*.ps1;*.bat;*.cmd;*.vbs;*.ahk|" + Loc.T("Alle Dateien", "All files") + "|*.*"
+        : Loc.T("Programme", "Programs") + "|*.exe";
+    /// <summary>A file a "script" (or else a program) can start: a full path on a drive, for a program an EXE. Says what to
+    /// choose instead; up to 0.35.2 the file dialog offered links and batch files for a program too, so saved tiles can
+    /// still name one. Never touches the file.</summary>
+    internal static void RequireStartable(string? kind, string path)
+    {
+        RequireDrivePath(path, "Programm");
+        if (kind == "script") return;
+        switch (Path.GetExtension(path).ToLowerInvariant())
+        {
+            case ".exe": return;
+            case ".lnk" or ".url": throw new InvalidDataException("Verknüpfungen (.lnk, .url) kann EmberDeck nicht starten. Bitte im Shortcut die EXE-Datei des Programms wählen.");
+            case ".bat" or ".cmd": throw new InvalidDataException("Stapeldateien (.bat, .cmd) startet EmberDeck nur als Skript. Bitte im Shortcut „Skript“ wählen.");
+            default: throw new InvalidDataException("Programme müssen EXE-Dateien sein. Skripte als Skript konfigurieren.");
+        }
+    }
     /// <summary>The host's structured question (LaunchConfirmation), never the raw profile JSON.</summary>
     private static void Confirm(Func<string, IReadOnlyList<LaunchConfirmation.Row>, bool> ask, string title, IReadOnlyList<LaunchConfirmation.Row> rows)
     {
-        if (!ask(title, rows)) throw new OperationCanceledException("Aktion abgebrochen.");
+        if (!ask(title, rows)) throw new StartCancelledException("Aktion abgebrochen.");
     }
     private static Task ExecuteAsync(JsonNode action)
     {
@@ -147,16 +167,15 @@ public static class LauncherService
             case "folder":
                 // Network folders are allowed, but only after the confirmation in RunAsync (RequiresConfirmation).
                 if (!IsNetworkPath(target)) RequireDrivePath(target, "Ordner");
-                if (!Directory.Exists(target)) throw new DirectoryNotFoundException("Ordner nicht gefunden.");
+                if (!Directory.Exists(target)) throw new InvalidOperationException("Ordner nicht gefunden.");
                 Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); break;
             case "app":
             case "script":
-                RequireDrivePath(target, "Programm");
+                RequireStartable(action["type"]!.GetValue<string>(), target);
                 var workingDirectory = action["workingDirectory"]?.GetValue<string>();
                 if (!string.IsNullOrWhiteSpace(workingDirectory)) RequireDrivePath(workingDirectory, "Startordner");
-                if (!File.Exists(target)) throw new FileNotFoundException("Bitte vollständigen Programmpfad wählen.");
-                var extension = Path.GetExtension(target).ToLowerInvariant();
-                if (action["type"]!.GetValue<string>() == "app" && extension != ".exe") throw new InvalidDataException("Programme müssen EXE-Dateien sein. Skripte als Skript konfigurieren.");
+                // Not a FileNotFoundException: CommandErrors words that one in general, because it can come from Windows.
+                if (!File.Exists(target)) throw new InvalidOperationException("Programm oder Skript nicht gefunden. Bitte im Shortcut den vollständigen Pfad neu wählen.");
                 var start = new ProcessStartInfo(target) { UseShellExecute = true, Arguments = action["arguments"]?.GetValue<string>() ?? "", WorkingDirectory = string.IsNullOrWhiteSpace(workingDirectory) ? Path.GetDirectoryName(target)! : workingDirectory };
                 Process.Start(start); break;
             case "hotkey":

@@ -39,7 +39,7 @@ public sealed partial class GameService
         if (!_confirmManual.Contains(game.Id)) return;
         var path = JsonSerializer.Deserialize<string[]>(game.Executables)?.FirstOrDefault() ?? "";
         var rows = LaunchConfirmation.GameRows(game.Title, path);
-        if (!(ask ?? (r => LaunchConfirmation.Ask(Loc.T("Spiel starten?", "Start game?"), r)))(rows)) throw new OperationCanceledException("Aktion abgebrochen.");
+        if (!(ask ?? (r => LaunchConfirmation.Ask(Loc.T("Spiel starten?", "Start game?"), r)))(rows)) throw new StartCancelledException("Aktion abgebrochen.");
         _confirmManual.Remove(game.Id);
     }
 

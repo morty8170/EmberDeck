@@ -52,6 +52,11 @@ public static partial class AppControl
         if (!repeat) Recorded?.Invoke();
         return true;
     }
+    /// <summary>Where a refused start belongs in "Sicherheit & Kompatibilität", by the command that failed, on the PC or from
+    /// a phone or tablet: "programs" for shortcut, game and music tiles and built widgets' blocks; anything else that fails
+    /// this way is a library EmberDeck itself loads.</summary>
+    public static string FeatureOf(string? command) =>
+        command is "shortcut.run" or "shortcut.start" or "custom.run" or "games.launch" or "media.launch" or "media.resume" or "steam.open" ? "programs" : "modules";
     public static Block[] Recent() => Blocks.Values.OrderByDescending(b => b.Time).ToArray();
     /// <summary>A new check found the feature working again: the old block no longer applies.</summary>
     public static void Forget(string feature) => Blocks.TryRemove(feature, out _);

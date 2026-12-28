@@ -10,7 +10,7 @@ public static class CommandErrors
     public static string Describe(Exception error, string command)
     {
         if (AppControl.Blocked(error)) return AppControl.Describe(error);
-        if (Own(error)) return error.Message;
+        if (error is StartCancelledException || Own(error)) return error.Message;
         return error switch
         {
             UnauthorizedAccessException => "Windows verweigert den Zugriff auf die Datei oder den Ordner.",

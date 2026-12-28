@@ -11,6 +11,10 @@ using Size = System.Windows.Size;
 
 namespace EmberDeck.Services;
 
+/// <summary>The person said no to the host's question before a start: nothing was started. An answer, not a failure: the
+/// interface shows the text without offering a report (startCancelled.ts), and nothing goes into the log.</summary>
+public sealed class StartCancelledException(string message) : OperationCanceledException(message);
+
 /// <summary>
 /// The host's own question before an action, chain or imported game starts something. It shows fixed fields that the
 /// host fills itself (kind, program with its full path, the complete arguments, start folder, whether it came from an

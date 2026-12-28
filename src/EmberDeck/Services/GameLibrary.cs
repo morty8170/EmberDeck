@@ -201,7 +201,7 @@ public sealed partial class GameService
         if (System.Windows.MessageBox.Show(Loc.T($"EmberDeck kennt für „{game.Title}“ keinen offiziellen Start und hat diese Datei gefunden:\n\n{target}\n\nDamit starten? Die Antwort wird gemerkt.",
                 $"EmberDeck knows no official way to start “{game.Title}” and found this file:\n\n{target}\n\nStart with it? The answer is remembered."),
                 Loc.T("Spiel starten", "Start game"), System.Windows.MessageBoxButton.OKCancel, System.Windows.MessageBoxImage.Question, System.Windows.MessageBoxResult.Cancel) != System.Windows.MessageBoxResult.OK)
-            throw new OperationCanceledException("Start abgebrochen.");
+            throw new StartCancelledException("Start abgebrochen.");
         _launchConfirmations.Remember(game.Id, target);
     }
 

@@ -125,8 +125,11 @@ public partial class MainWindow
     private object? PickFile(JsonNode args)
     {
         var kind = Arg.OptStr(args, "kind");
-        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = (kind == "script" ? Loc.T("Skripte", "Scripts") + "|*.ps1;*.bat;*.cmd;*.vbs;*.ahk" : Loc.T("Programme und Verknüpfungen", "Programs and shortcuts") + "|*.exe;*.lnk;*.url;*.bat;*.cmd") + "|" + Loc.T("Alle Dateien", "All files") + "|*.*", DereferenceLinks = false };
-        return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = LauncherService.PickFilter(kind), DereferenceLinks = false };
+        if (dialog.ShowDialog(this) != true) return null;
+        // Windows lists links to matching files whatever the filter says, and any name can be typed.
+        LauncherService.RequireStartable(kind, dialog.FileName);
+        return dialog.FileName;
     }
     private static object? IconFromFile(JsonNode args) => LauncherService.IconFromFile(Arg.Str(args, "path", ""));
     /// <summary>A picture for a shortcut icon (scaled to 256 px) or a widget builder image (args.size, at most 1024 px).</summary>

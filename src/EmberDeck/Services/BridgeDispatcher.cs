@@ -88,13 +88,14 @@ public sealed partial class BridgeDispatcher(BridgeCommands commands, Action<str
     }
 
     /// <summary>A command that failed: logged with its name (never other text), a start Windows refused is remembered,
-    /// and the interface gets a text it can show.</summary>
+    /// and the interface gets a text it can show. A question the person answered with no is no failure: only the text.</summary>
     public void Fail(string? id, string? method, Exception error)
     {
-        Log.Error("command", error, CommandName(method, error));
-        // A start Windows refused is remembered for "Sicherheit & Kompatibilität": programs from shortcut, game and
-        // music tiles; anything else that fails this way is a library EmberDeck itself loads.
-        AppControl.Record(method is "shortcut.run" or "games.launch" or "media.launch" or "media.resume" ? "programs" : "modules", error);
+        if (error is not StartCancelledException)
+        {
+            Log.Error("command", error, CommandName(method, error));
+            AppControl.Record(AppControl.FeatureOf(method), error);
+        }
         respond(id, null, CommandErrors.Describe(error, CommandName(method, error)));
     }
 

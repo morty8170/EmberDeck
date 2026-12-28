@@ -1130,6 +1130,38 @@ public sealed class RemoteServerTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_start_from_a_device_that_windows_blocked_is_filed_under_programs()
+    {
+        // Like the same tile on the PC (BridgeDispatcher): "Sicherheit & Kompatibilität" names the program, not a library.
+        var file = "probe-" + Guid.NewGuid().ToString("N") + ".exe";
+        var host = new BridgeCommands();
+        foreach (var name in RemoteCommandTable.Names.Append("shortcut.run"))
+            host.Add(name, _ => name == "shortcut.run" ? throw LauncherStartTests.Blocked(file) : (object?)true);
+        var profile = JsonNode.Parse("""
+            { "version": 1, "layouts": { "standard": [ { "id": "p", "name": "Start", "widgets": [ { "id": "w", "kind": "shortcuts", "x": 0, "y": 0, "w": 3, "h": 2, "config": {} } ] } ] },
+              "shortcuts": [ { "id": "s", "label": "Werkzeug", "type": "app", "target": "C:\\Tools\\tool.exe" } ], "settings": {} }
+            """);
+        var table = RemoteCommandTable.Build(host, () => profile, new RemoteHostHooks
+        {
+            Snapshot = () => [], ImageBase = caller => ((RemoteSession)caller).ImageBase, Demand = (_, _, _) => { }, Spectrum = (_, _) => { }, Ping = (_, _) => { },
+            Watch = (_, _) => { }, SessionLocked = () => false, Version = "9.9.9",
+        });
+        Assert.True(_devices.Remove(DeviceId));
+        _devices.Add(Device(RemoteTier.Launch));
+        var server = AsLan(new RemoteServer(_hub, table, _devices, _ui.Run, RemoteStatic.Load(Wwwroot()), Pictures()));
+        _servers.Add(server);
+        Assert.Equal(RemoteStartResult.Ok, await server.StartAsync(Lan));
+        try
+        {
+            var signedIn = await SignIn(server);
+            await signedIn.Command("c1", "shortcut.start", """{"id":"s"}""");
+            Assert.Equal(AppControl.Message, (await signedIn.Client.Next())!["error"]!.GetValue<string>());
+            Assert.Equal("programs", Assert.Single(AppControl.Recent(), block => block.File == file).Feature);
+        }
+        finally { AppControl.Forget("programs"); }
+    }
+
+    [Fact]
     public async Task Command_of_closed_session_is_dropped()
     {
         var server = await Start();

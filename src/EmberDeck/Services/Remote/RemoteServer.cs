@@ -973,7 +973,11 @@ public sealed partial class RemoteServer : IAsyncDisposable
                 }
                 catch (Exception ex)
                 {
-                    if (ex is not RemoteRefused) Log.Error("remote-command", ex, name);
+                    if (ex is not (RemoteRefused or StartCancelledException))
+                    {
+                        Log.Error("remote-command", ex, name);
+                        AppControl.Record(AppControl.FeatureOf(name), ex);
+                    }
                     session.Respond(id, null, CommandErrors.Describe(ex, name));
                 }
             }).ConfigureAwait(false);

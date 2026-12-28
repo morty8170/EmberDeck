@@ -76,7 +76,7 @@ public sealed class ChainAudioStepTests
     public async Task CancellingTheQuestionChangesNothing()
     {
         var fake = new Fake { Answer = false };
-        await Assert.ThrowsAsync<OperationCanceledException>(() => LauncherService.RunAsync(Chain("p-headset"), fake.Steps(JsonNode.Parse(Dashboard)), fake.Ask));
+        await Assert.ThrowsAsync<StartCancelledException>(() => LauncherService.RunAsync(Chain("p-headset"), fake.Steps(JsonNode.Parse(Dashboard)), fake.Ask));
         Assert.Empty(fake.Applied);
         Assert.Empty(fake.Calls);
     }

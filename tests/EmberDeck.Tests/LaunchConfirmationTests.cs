@@ -62,7 +62,7 @@ public sealed class LaunchConfirmationTests
         var imported = new GameEntry("manual:00000000000000aa", "Lantern Woods", "Manuell", "C:\\Windows", "[\"C:\\\\Windows\\\\notepad.exe\"]", "");
         var own = imported with { Id = "manual:00000000000000bb", Title = "Own" };
         IReadOnlyList<LaunchConfirmation.Row>? asked = null;
-        Assert.Throws<OperationCanceledException>(() => games.ConfirmImported(imported, rows => { asked = rows; return false; }));
+        Assert.Throws<StartCancelledException>(() => games.ConfirmImported(imported, rows => { asked = rows; return false; }));
         Assert.Equal("C:\\Windows\\notepad.exe", Value(asked!, L("Programm", "Program")));
         Assert.Equal("Lantern Woods", Value(asked!, L("Titel (vom Profil)", "Title (from the profile)")));
         games.ConfirmImported(imported, _ => true);
@@ -80,7 +80,7 @@ public sealed class LaunchConfirmationTests
         var refused = await Assert.ThrowsAsync<EmberDeck.Services.Remote.RemoteRefused>(() => games.LaunchAsync("manual:00000000000000aa", EmberDeck.Services.Remote.RemoteRefused.PcOnly));
         Assert.Equal("Nur am PC möglich.", refused.Message);
         // Still unconfirmed: the PC asks on its own next start.
-        Assert.Throws<OperationCanceledException>(() => games.ConfirmImported(
+        Assert.Throws<StartCancelledException>(() => games.ConfirmImported(
             new GameEntry("manual:00000000000000aa", "Lantern Woods", "Manuell", "C:\\Windows", "[\"C:\\\\Windows\\\\notepad.exe\"]", ""), _ => false));
     }
 }
