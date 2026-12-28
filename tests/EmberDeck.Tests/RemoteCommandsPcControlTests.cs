@@ -96,6 +96,8 @@ public sealed class RemoteCommandsPcControlTests
         public RemoteScopes Scopes => scopes;
         public RemoteHandles Handles { get; } = new();
         public bool Secure => false;
+        /// <summary>The session ended: the device left, or its rights were changed on the PC.</summary>
+        public bool Gone { get; set; }
     }
 
     /// <summary>A host table with every remote command; each records its call and answers true or a set answer.</summary>
@@ -116,6 +118,8 @@ public sealed class RemoteCommandsPcControlTests
              {"id":"MON-P","state":"unsupported","place":"deck","number":3}]
             """;
         public int HdrReads;
+        /// <summary>The PC's HDR service in place of the recorded answers.</summary>
+        public HdrService? Hdr;
         public JsonNode? Profile = JsonNode.Parse(ProfileJson);
         public JsonObject State = JsonNode.Parse($$"""
             {"oledActive":false,"dashboardDeviceName":"\\\\.\\DISPLAY3",
@@ -144,6 +148,13 @@ public sealed class RemoteCommandsPcControlTests
                 SessionLocked = () => Locked,
                 Session = () => Locked ? SessionPresence.LockedHere: SessionPresence.Unlocked,
                 Hdr = () => { HdrReads++; return Task.FromResult(JsonNode.Parse(HdrState)!.AsArray()); },
+                SwitchHdr = async (id, on, still) =>
+                {
+                    if (Hdr != null) return (await Hdr.SetAsync(id, on, still)).ToJson();
+                    var args = new JsonObject { ["id"] = id, ["on"] = on };
+                    Calls.Add(("display.hdr", args));
+                    return Answers["display.hdr"](args) as JsonNode;
+                },
                 PcAction = (caller, action) => PcActionReports.Add(action),
                 PcControl = (caller, what) => Reports.Add($"{caller.Device.Id}|{what}|{Calls.Count}"),
             });
@@ -267,13 +278,50 @@ public sealed class RemoteCommandsPcControlTests
     {
         var host = new Host();
         // The real service refuses before it would ask a screen to switch.
-        var hdr = new HdrService(new Mirrored());
-        host.Answers["display.hdr"] = args => hdr.SetAsync(Str(args["id"])!, true).GetAwaiter().GetResult();
+        host.Hdr = new HdrService(new Mirrored());
         var table = host.Table();
         var phone = new Caller(RemoteTier.Control);
         var id = Str((await table.RunAsync(phone, "display.list", A("""{"widget":"w-hdr","hdr":true}""")))!["monitors"]![1]!["id"]);
         var error = await Assert.ThrowsAsync<HdrException>(() => table.RunAsync(phone, "display.hdr", A($$"""{"widget":"w-hdr","id":"{{id}}","on":true}""")));
         Assert.Equal("HDR geht nicht, solange zwei Bildschirme dasselbe Bild zeigen.", CommandErrors.Describe(error, "display.hdr"));
+    }
+
+    /// <summary>Two screens in memory; a switch stays until the test lets go.</summary>
+    private sealed class HeldScreens : IDisplayColor
+    {
+        public readonly ManualResetEventSlim Started = new(), Go = new();
+        public readonly List<string> Sent = [];
+        private HdrState _a = HdrState.Off, _b = HdrState.Off;
+        public DisplayColors Read() => new([new(MonitorA, _a), new(MonitorB, _b)]);
+        public int Set(string id, bool on)
+        {
+            lock (Sent) Sent.Add(id);
+            Started.Set();
+            Go.Wait(TimeSpan.FromSeconds(20));
+            if (id == MonitorA) _a = on ? HdrState.On : HdrState.Off; else _b = on ? HdrState.On : HdrState.Off;
+            return 0;
+        }
+    }
+
+    [Theory]
+    [InlineData(true, LockedText)]
+    [InlineData(false, NotGranted)]
+    public async Task A_tap_on_hdr_that_waits_is_not_sent_once_windows_is_locked_or_the_device_lost_its_session(bool locked, string sentence)
+    {
+        var screens = new HeldScreens();
+        var host = new Host { Hdr = new HdrService(screens, _ => Task.CompletedTask) };
+        var table = host.Table();
+        var phone = new Caller(RemoteTier.Control);
+        var monitors = (await table.RunAsync(phone, "display.list", A("""{"widget":"w-hdr","hdr":true}""")))!["monitors"]!;
+        Task<JsonNode?> Tap(int screen) => table.RunAsync(phone, "display.hdr", A($$"""{"widget":"w-hdr","id":"{{Str(monitors[screen]!["id"])}}","on":true}"""));
+        var first = Tap(1);
+        Assert.True(screens.Started.Wait(TimeSpan.FromSeconds(20)));
+        var second = Tap(0);
+        if (locked) host.Locked = true; else phone.Gone = true;
+        screens.Go.Set();
+        await first.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Equal(sentence, (await Assert.ThrowsAsync<RemoteRefused>(() => second.WaitAsync(TimeSpan.FromSeconds(20)))).Message);
+        Assert.Equal([MonitorA], screens.Sent);
     }
 
     [Fact]

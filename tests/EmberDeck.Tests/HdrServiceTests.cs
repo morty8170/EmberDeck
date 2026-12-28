@@ -467,6 +467,49 @@ public sealed class HdrServiceTests
         public int Set(string id, bool on) => throw new InvalidOperationException("nothing to switch");
     }
 
+    /* ---------------- what stays known ---------------- */
+
+    [Fact]
+    public async Task AScreenWithoutHdrStaysOneWhileWindowsDoesNotSay()
+    {
+        var screens = new FakeScreens(On(One), new DisplayColor(Two, HdrState.Unsupported));
+        var service = Service(screens);
+        await service.ReadAsync();
+        foreach (var silent in new DisplayColor[][] { [], [new(One, HdrState.Unknown), new(Two, HdrState.Unknown)] })
+        {
+            screens.Now(silent);
+            await service.ReadAsync();
+            Assert.Equal((HdrState.Unknown, HdrState.Unsupported), (service.Of(One).State, service.Of(Two).State));
+        }
+        // Also for the list nobody has an answer for; and only as long as Windows says nothing else.
+        Assert.Equal("""[{"id":"screen-1","state":"unknown"},{"id":"screen-2","state":"unsupported"}]""", service.Unreadable([One, Two]).ToJsonString());
+        screens.Now(On(One), Off(Two)); // HDR switched on in the screen's own menu
+        await service.ReadAsync();
+        screens.Now();
+        await service.ReadAsync();
+        Assert.Equal(HdrState.Unknown, service.Of(Two).State);
+    }
+
+    [Fact]
+    public async Task ATapIsAskedOnceMoreRightBeforeItIsSent()
+    {
+        using var hold = new ManualResetEventSlim();
+        var screens = new FakeScreens(Off(One), Off(Two)) { HoldSet = hold };
+        var service = Service(screens);
+        var running = service.SetAsync(One, true);
+        Assert.True(screens.SetStarted.Wait(Soon));
+        var allowed = true;
+        var waiting = service.SetAsync(Two, true, () => { if (!allowed) throw new UnauthorizedAccessException("not any more"); });
+        allowed = false;
+        hold.Set();
+        await running.WaitAsync(Soon);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => waiting.WaitAsync(Soon));
+        Assert.Equal([(One, true)], screens.Sent);
+        Assert.Equal(new HdrScreen(Two, HdrState.Off), service.Of(Two));
+        allowed = true;
+        Assert.Equal(HdrState.On, (await service.SetAsync(Two, true, () => Assert.True(allowed)).WaitAsync(Soon)).State);
+    }
+
     /* ---------------- sleep, quitting ---------------- */
 
     [Fact]

@@ -10,7 +10,7 @@ internal static class HdrScreens
     /// <summary><c>[{ id, state, reason?, busy?, place, number, main? }]</c> in the order the screens stand in, EmberDeck's own
     /// last; null before the first read.</summary>
     /// <param name="deckId">The screen the deck is visible on right now, else null.</param>
-    /// <param name="states"><see cref="HdrService.State"/>, or <see cref="Unreadable"/>.</param>
+    /// <param name="states"><see cref="HdrService.State"/>, or <see cref="HdrService.Unreadable"/>.</param>
     public static JsonArray? View(IReadOnlyList<MonitorInfo> monitors, string? deckId, Func<IEnumerable<string>, JsonArray?> states)
     {
         var places = CaptureScreens.Places(monitors, deckId);
@@ -25,10 +25,8 @@ internal static class HdrScreens
         return screens;
     }
 
-    /// <summary>Nobody knows: never the last state, and never "off".</summary>
-    public static JsonArray Unreadable(IEnumerable<string> ids) => new([.. ids.Select(id => (JsonNode)new HdrScreen(id, HdrState.Unknown).ToJson())]);
-
-    /// <summary>Asks Windows now and at most <paramref name="limit"/> long; without an answer every screen is unknown.</summary>
+    /// <summary>Asks Windows now and at most <paramref name="limit"/> long; without an answer every screen that could be
+    /// switched is unknown.</summary>
     public static async Task<JsonArray> ReadAsync(HdrService hdr, IReadOnlyList<MonitorInfo> monitors, string? deckId, TimeSpan limit)
     {
         try
@@ -38,6 +36,32 @@ internal static class HdrScreens
         }
         catch (TimeoutException) { /* said below */ }
         catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("hdr", ex); }
-        return View(monitors, deckId, Unreadable)!;
+        return View(monitors, deckId, hdr.Unreadable)!;
+    }
+}
+
+/// <summary>The screens the HDR card stands on. A screen is dark while its HDR is switched and Windows may leave it out of its
+/// list then: the card would lose the switch that was just tapped, name the others anew, and the next tap would hit another
+/// screen. So the list and EmberDeck's own screen stay what they were when the switch began, until a list was read that no
+/// switch disturbed. One that Windows never comes back from holds nothing. UI thread only.</summary>
+internal sealed class HdrDesk(HdrService hdr)
+{
+    private IReadOnlyList<MonitorInfo> _monitors = [];
+    private string? _deckId;
+    private int? _calm;
+
+    /// <summary>The connected monitors as just read.</summary>
+    /// <param name="calm"><see cref="HdrService.Calm"/> from before the read.</param>
+    public void Seen(IReadOnlyList<MonitorInfo> monitors, int? calm)
+    {
+        if (calm == null || calm != hdr.Calm) return;
+        _monitors = monitors; _calm = calm;
+    }
+
+    /// <param name="deck">The screen the deck is visible on right now, else null; asked only while no list is held.</param>
+    public (IReadOnlyList<MonitorInfo> Monitors, string? DeckId) Now(Func<string?> deck)
+    {
+        if (_calm != null && _calm == hdr.Calm) _deckId = deck();
+        return (_monitors, _deckId);
     }
 }

@@ -81,6 +81,10 @@ public sealed class RemoteHostHooks
     /// <summary>HDR of the PC's screens as Windows says it now (<see cref="HdrScreens.ReadAsync"/>), for "display.list". Null: a
     /// device learns nothing about it.</summary>
     public Func<Task<JsonArray>>? Hdr { get; init; }
+    /// <summary>Switches HDR of one screen (its Windows id, on or off) and answers what was read afterwards. A tap may wait
+    /// behind another switch: the action is called right before Windows gets it and throws <see cref="RemoteRefused"/> when it
+    /// must not happen any more. Null: HDR stays on the PC.</summary>
+    public Func<string, bool, Action, Task<JsonNode?>>? SwitchHdr { get; init; }
     /// <summary>Runs a saved entry a device started that the PC itself would ask about (a script, a key combination, an
     /// action chain, arguments, another start folder, a tile marked "Vor dem Ausführen bestätigen"), built anew from the
     /// saved profile, without the PC's question: the device asked where the entry is marked (Android app plan, lane L8b;

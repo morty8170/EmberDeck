@@ -50,7 +50,7 @@ public sealed class HdrScreensTests
 
     [Fact]
     public void WithoutAnAnswerEveryScreenIsUnknownButStillNamed() =>
-        Assert.Equal("""{"id":"id-1","state":"unknown","place":"only","number":1,"main":true}""", Lines(HdrScreens.View([Right], null, HdrScreens.Unreadable)));
+        Assert.Equal("""{"id":"id-1","state":"unknown","place":"only","number":1,"main":true}""", Lines(HdrScreens.View([Right], null, Usual().Unreadable)));
 
     [Fact]
     public async Task ADeviceGetsWhatWindowsSaysNow()
@@ -82,6 +82,122 @@ public sealed class HdrScreensTests
         Assert.Equal("unknown", (await HdrScreens.ReadAsync(hdr, [Right], null, TimeSpan.FromSeconds(20)))[0]!["state"]!.GetValue<string>());
     }
 
+    /// <summary>Screens that stay in the switch until the test lets go.</summary>
+    private sealed class Slow(params DisplayColor[] screens) : IDisplayColor
+    {
+        private DisplayColor[] _now = screens;
+        public readonly ManualResetEventSlim Started = new(), Go = new();
+        public DisplayColors Read() => new(_now);
+        public int Set(string id, bool on)
+        {
+            Started.Set();
+            Go.Wait(TimeSpan.FromSeconds(20));
+            _now = [.. _now.Select(s => s.Id == id ? s with { State = on ? HdrState.On : HdrState.Off } : s)];
+            return 0;
+        }
+    }
+    private static (Slow, HdrService, HdrDesk) Dark(TimeSpan? limit = null)
+    {
+        var slow = new Slow(new("id-1", HdrState.Off), new("id-2", HdrState.On), new("id-3", HdrState.Unsupported));
+        var hdr = new HdrService(slow, _ => Task.CompletedTask, limit);
+        return (slow, hdr, new HdrDesk(hdr));
+    }
+    /// <summary>What the card is told: id, place and state of each screen in its order.</summary>
+    private static string Card(HdrService hdr, HdrDesk desk, string? deck)
+    {
+        var (monitors, deckId) = desk.Now(() => deck);
+        return string.Join(", ", HdrScreens.View(monitors, deckId, hdr.State)!.Select(s => $"{s!["id"]} {s["place"]} {s["state"]}{(s["busy"] != null ? " busy" : "")}"));
+    }
+
+    [Fact]
+    public async Task WhileAScreenIsDarkEveryScreenKeepsItsPlace()
+    {
+        var (slow, hdr, desk) = Dark();
+        await hdr.ReadAsync();
+        desk.Seen([Right, Left, Deck], hdr.Calm);
+        Assert.Equal("id-2 left on, id-1 right off, id-3 deck unsupported", Card(hdr, desk, Deck.Id));
+        var change = hdr.SetAsync("id-1", true);
+        Assert.True(slow.Started.Wait(TimeSpan.FromSeconds(20)));
+        const string dark = "id-2 left on, id-1 right off busy, id-3 deck unsupported";
+        // Windows leaves the dark screen out, then all but EmberDeck's, then that one as well (nobody knows where it is).
+        foreach (var (left, deck) in new[] { (new[] { Left, Deck }, (string?)Deck.Id), ([Deck], Deck.Id), ([Left], null), ([], null) })
+        {
+            desk.Seen(left, hdr.Calm);
+            Assert.Equal(dark, Card(hdr, desk, deck));
+        }
+        var before = hdr.Calm; // a list whose reading began while it was dark …
+        slow.Go.Set();
+        await change.WaitAsync(TimeSpan.FromSeconds(20));
+        const string done = "id-2 left on, id-1 right on, id-3 deck unsupported";
+        Assert.Equal(done, Card(hdr, desk, null));
+        desk.Seen([Left], before); // … and ended afterwards says nothing either
+        Assert.Equal(done, Card(hdr, desk, null));
+        // The first one read after the switch counts: here a screen was really unplugged meanwhile.
+        desk.Seen([Right, Deck], hdr.Calm);
+        Assert.Equal("id-1 only on, id-3 deck unsupported", Card(hdr, desk, Deck.Id));
+        desk.Seen([Right, Left], hdr.Calm);
+        Assert.Equal("id-2 left on, id-1 right on", Card(hdr, desk, null));
+    }
+
+    [Fact]
+    public async Task ASwitchThatWasGivenUpNoLongerHoldsTheList()
+    {
+        var (slow, hdr, desk) = Dark(TimeSpan.FromMilliseconds(50));
+        await hdr.ReadAsync();
+        desk.Seen([Right, Left, Deck], hdr.Calm);
+        await Assert.ThrowsAsync<HdrException>(() => hdr.SetAsync("id-1", true));
+        desk.Seen([Left, Deck], hdr.Calm);
+        Assert.Equal("id-2 only on, id-3 deck unsupported", Card(hdr, desk, Deck.Id));
+        slow.Go.Set();
+    }
+
+    [Fact]
+    public async Task WithoutAnAnswerAScreenThatCannotStaysOne()
+    {
+        using var hold = new ManualResetEventSlim();
+        var hanging = false;
+        var hdr = new HdrService(new Color(() => { if (hanging) hold.Wait(TimeSpan.FromSeconds(20)); return new DisplayColors([new("id-1", HdrState.On), new("id-3", HdrState.Unsupported)]); }));
+        await hdr.ReadAsync();
+        hanging = true;
+        Assert.Equal(["unknown", "unsupported"], (await HdrScreens.ReadAsync(hdr, [Right, Deck], Deck.Id, TimeSpan.FromMilliseconds(50))).Select(s => s!["state"]!.GetValue<string>()));
+        hold.Set();
+    }
+
+    [Fact]
+    public void ATestBuildNeverSwitchesARealScreen()
+    {
+        // The whole choice: a Debug build only with the word, a Release build always. The service is built with it.
+        var window = Repository.Read("src/EmberDeck/MainWindow.Hdr.cs").ReplaceLineEndings("\n");
+        Assert.Contains("""
+            #if DEBUG
+                private static bool MaySwitchHdr() => Environment.GetCommandLineArgs().Contains("--hdr-switch");
+            #else
+                private static bool MaySwitchHdr() => true;
+            #endif
+            """.ReplaceLineEndings("\n"), window);
+        Assert.Contains("_hdr = new(WindowsDisplayColor.ForScreens(MaySwitchHdr()));", window);
+        // Nothing that starts a host by itself passes the word. (The artifact check names it to keep it out of a release.)
+        string[] folders = ["scripts", "src/ui/e2e", "src/ui/showcase", "tests"], own = ["Test-ReleaseArtifacts.ps1", "HdrScreensTests.cs"];
+        var named = folders.SelectMany(folder => Directory.EnumerateFiles(Path.Combine(Repository.Root, folder), "*", SearchOption.AllDirectories))
+            .Where(file => Path.GetExtension(file) is ".ps1" or ".psm1" or ".mjs" or ".js" or ".ts" or ".tsx" or ".cs" or ".json" && !file.Split('\\', '/').Any(part => part is "bin" or "obj" or "node_modules"))
+            .Where(file => !own.Contains(Path.GetFileName(file)) && File.ReadAllText(file).Contains("hdr-switch", StringComparison.OrdinalIgnoreCase));
+        Assert.Empty(named);
+    }
+
+    [Fact]
+    public void TheWindowReadsItOnlyWhileACardShowsIt()
+    {
+        var window = Repository.Read("src/EmberDeck/MainWindow.Hdr.cs");
+        Assert.Contains("if (!_closed && _demand.Active(\"hdr\") && ", window); // pushed
+        Assert.Contains("if (!_demand.Active(\"hdr\")) return;", window); // read with the regular update
+        // A device's picture on the PC asks by command, the PC controls get their own list.
+        Assert.Contains("Arg.Flag(args, \"hdr\")\n        ? RemoteCommandTable.HdrDisplays(await HdrForDeviceAsync(),", Repository.Read("src/EmberDeck/MainWindow.PcControl.cs").ReplaceLineEndings("\n"));
+        // Every list of the card goes through the desk that stands still while a screen is dark, with the count from before the read.
+        Assert.DoesNotContain("_lastMonitors, DeckScreenId()", window);
+        Assert.Contains("var calm = _hdr.Calm;", Repository.Read("src/EmberDeck/MainWindow.Window.cs"));
+        Assert.Contains("_hdrDesk.Seen(monitors, calm);", Repository.Read("src/EmberDeck/MainWindow.Window.cs"));
+    }
+
     [Fact]
     public void TheWindowReadsItForTheCardAndForDevices()
     {
@@ -89,6 +205,7 @@ public sealed class HdrScreensTests
         Assert.Contains("await CollectHdrAsync(state);", Repository.Read("src/EmberDeck/MainWindow.Poll.cs"));
         Assert.Contains("{ \"display.hdr\", async args => await SetHdrAsync(args) }", Repository.Read("src/EmberDeck/MainWindow.Bridge.cs"));
         Assert.Contains("Hdr = HdrForDeviceAsync", Repository.Read("src/EmberDeck/MainWindow.Remote.cs"));
+        Assert.Contains("SwitchHdr = SwitchHdrForDeviceAsync", Repository.Read("src/EmberDeck/MainWindow.Remote.cs"));
         Assert.Contains("hdr", DemandService.Topics);
     }
 }

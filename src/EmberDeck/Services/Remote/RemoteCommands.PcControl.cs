@@ -205,13 +205,20 @@ public sealed partial class RemoteCommandTable
 
     /// <summary>HDR of exactly one screen on or off (never "the other way": a request that comes twice or late must not turn it
     /// round), by a handle of this session and for an HDR card on the device's dashboard. Whether the screen can is the host's
-    /// to know (HdrService); its answer is what was read afterwards, with the handle instead of the id.</summary>
+    /// to know (HdrService); its answer is what was read afterwards, with the handle instead of the id. A tap that waited behind
+    /// another switch is checked again right before Windows gets it: not while the PC is locked, not for a session that ended
+    /// (as it does with every change of the device's rights).</summary>
     private async Task<JsonNode?> SwitchHdr(Call c)
     {
         Offering(c, "hdr", null);
         var screen = Resolve(c, MonitorHandle, "id");
         var on = Arg.Bool(c.Args, "on");
-        var answer = await Changing(c, on ? "hdr on" : "hdr off", null, () => Host("display.hdr", new() { ["id"] = screen, ["on"] = on }));
+        var change = _hooks.SwitchHdr ?? throw RemoteRefused.PcOnly();
+        var answer = await Changing(c, on ? "hdr on" : "hdr off", null, () => change(screen, on, () =>
+        {
+            if (_hooks.SessionLocked()) throw RemoteRefused.Locked();
+            if (c.Caller.Gone) throw RemoteRefused.NotGranted();
+        }));
         return Pick(answer, "state", "reason", "busy") is { } kept ? With(kept, "id", c.Caller.Handles.Handle(MonitorHandle, screen)) : null;
     }
 

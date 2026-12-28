@@ -122,6 +122,8 @@ public sealed class HdrService(IDisplayColor color, Func<TimeSpan, Task>? pause 
         public string Id { get; } = id;
         public int Epoch { get; } = epoch;
         public bool On;
+        /// <summary>Throws when whoever tapped last may no longer switch.</summary>
+        public Action? Still;
         public Task<HdrScreen> Done = null!;
     }
 
@@ -141,6 +143,8 @@ public sealed class HdrService(IDisplayColor color, Func<TimeSpan, Task>? pause 
     /// <summary>Cancelled once the running switch is given up: whoever waits behind it is told as well.</summary>
     private CancellationTokenSource _noAnswer = new();
     private int _switches, _epoch;
+    /// <summary>The screens that cannot do HDR, as Windows last said: that does not end because it says nothing for a while.</summary>
+    private readonly HashSet<string> _without = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>A state, or whether a screen is being switched, is different now. Raised on any thread.</summary>
     public event Action? Changed;
@@ -169,10 +173,19 @@ public sealed class HdrService(IDisplayColor color, Func<TimeSpan, Task>? pause 
         {
             if (Switching || switches != _switches) return _last ?? read;
             changed = !Same(_last, read);
-            _last = read;
+            Learn(read);
         }
         if (changed) Raise();
         return read;
+    }
+
+    /// <summary>The known state from here on. Under _gate.</summary>
+    private void Learn(DisplayColors read)
+    {
+        _last = read;
+        foreach (var screen in read.Screens)
+            if (screen.State == HdrState.Unsupported) _without.Add(screen.Id);
+            else if (screen.State != HdrState.Unknown) _without.Remove(screen.Id);
     }
 
     private static bool Same(DisplayColors? a, DisplayColors b) => a != null && a.Error == b.Error && a.Screens.SequenceEqual(b.Screens);
@@ -185,9 +198,9 @@ public sealed class HdrService(IDisplayColor color, Func<TimeSpan, Task>? pause 
             var busy = Is(_running?.Id, id);
             if (busy && _stuck) return new HdrScreen(id, HdrState.Unknown);
             var screen = _last?.Screens.FirstOrDefault(s => Is(s.Id, id));
-            if (screen != null) return new HdrScreen(id, screen.State, screen.Reason, busy);
+            if (screen is { State: not HdrState.Unknown }) return new HdrScreen(id, screen.State, screen.Reason, busy);
             // No screen at all because no driver knows colours; otherwise it is asked again, never taken for "off".
-            return new HdrScreen(id, _last is { Error: Win32Code.NotSupported } ? HdrState.Unsupported : HdrState.Unknown, HdrReason.None, busy);
+            return new HdrScreen(id, _last is { Error: Win32Code.NotSupported } || _without.Contains(id) ? HdrState.Unsupported : HdrState.Unknown, HdrReason.None, busy);
         }
     }
 
@@ -198,11 +211,24 @@ public sealed class HdrService(IDisplayColor color, Func<TimeSpan, Task>? pause 
         return new JsonArray([.. ids.Select(id => (JsonNode)Of(id).ToJson())]);
     }
 
+    /// <summary>In place of <see cref="State"/> while nobody knows: never the last state and never "off". Only a screen that
+    /// cannot do HDR stays one.</summary>
+    public JsonArray Unreadable(IEnumerable<string> ids)
+    {
+        lock (_gate) return new JsonArray([.. ids.Select(id => (JsonNode)new HdrScreen(id, _without.Contains(id) ? HdrState.Unsupported : HdrState.Unknown).ToJson())]);
+    }
+
+    /// <summary>Another number after every switch, null while one runs: what Windows tells about its screens counts only when
+    /// this was the same before and after asking (<see cref="HdrDesk"/>).</summary>
+    public int? Calm { get { lock (_gate) return Switching ? null : _switches; } }
+
     private static bool Is(string? a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Switches HDR of exactly this screen on or off (never "the other way": a tap that comes twice or late must not
     /// turn it round). The answer is the state read afterwards; <see cref="HdrException"/> says why it did not work.</summary>
-    public async Task<HdrScreen> SetAsync(string id, bool on)
+    /// <param name="still">Asked right before the switch goes to Windows, on another thread, because a tap may have waited
+    /// behind others: throws when it must not happen any more (the PC is locked, the device lost its right).</param>
+    public async Task<HdrScreen> SetAsync(string id, bool on, Action? still = null)
     {
         Wish wish;
         lock (_gate)
@@ -216,7 +242,7 @@ public sealed class HdrService(IDisplayColor color, Func<TimeSpan, Task>? pause 
                 // Seen here even when every caller has given up waiting.
                 _ = added.Done.ContinueWith(done => _ = done.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
             }
-            wish.On = on;
+            wish.On = on; wish.Still = still;
         }
         return await wish.Done.ConfigureAwait(false);
     }
@@ -261,18 +287,18 @@ public sealed class HdrService(IDisplayColor color, Func<TimeSpan, Task>? pause 
     {
         try
         {
-            bool on;
+            bool on; Action? still;
             lock (_gate)
             {
                 Remove(wish);
                 if (Dropped(wish)) throw HdrException.For(HdrProblem.NotSwitched);
-                on = wish.On; _running = wish; _switches++;
+                on = wish.On; still = wish.Still; _running = wish; _switches++;
             }
             Raise();
             DisplayColors? seen = null;
             try
             {
-                await SwitchAsync(wish, on, read => seen = read).ConfigureAwait(false);
+                await SwitchAsync(wish, on, still, read => seen = read).ConfigureAwait(false);
             }
             finally
             {
@@ -280,7 +306,7 @@ public sealed class HdrService(IDisplayColor color, Func<TimeSpan, Task>? pause 
                 {
                     _running = null; _switches++;
                     if (_stuck) { _stuck = false; _noAnswer = new CancellationTokenSource(); }
-                    if (seen != null) _last = seen;
+                    if (seen != null) Learn(seen);
                 }
                 Raise();
             }
@@ -292,7 +318,7 @@ public sealed class HdrService(IDisplayColor color, Func<TimeSpan, Task>? pause 
     private void Remove(Wish wish) { if (_waiting.GetValueOrDefault(wish.Id) == wish) _waiting.Remove(wish.Id); }
     private bool Dropped(Wish wish) => _ended || wish.Epoch != _epoch;
 
-    private async Task SwitchAsync(Wish wish, bool on, Action<DisplayColors> seen)
+    private async Task SwitchAsync(Wish wish, bool on, Action? still, Action<DisplayColors> seen)
     {
         var target = on ? HdrState.On : HdrState.Off;
         var before = color.Read();
@@ -300,6 +326,7 @@ public sealed class HdrService(IDisplayColor color, Func<TimeSpan, Task>? pause 
         var screen = Find(before, wish.Id);
         if (screen?.State == target) return;
         if (Refusal(screen, before.Error, on) is { } refusal) throw Failed(refusal, screen?.Error ?? before.Error);
+        still?.Invoke();
         // Also when this look took so long that the wish was given up: the person was told so.
         lock (_gate) if (Dropped(wish) || _stuck) throw HdrException.For(HdrProblem.NotSwitched);
 

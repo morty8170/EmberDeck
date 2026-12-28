@@ -118,6 +118,8 @@ public sealed class RemoteSession : IRemoteCaller
     /// <summary>A close was asked for or has happened: nothing more goes out, and the server and the command table refuse
     /// every further command of this session (a command must not take a lease after the session gave its leases back).</summary>
     public bool IsClosed { get { lock (_gate) return _closeCode != null; } }
+    /// <inheritdoc/>
+    public bool Gone => IsClosed;
     /// <summary>Visibility or size changed (raised on the thread that read the vis frame).</summary>
     public event Action? Changed;
 
