@@ -7,8 +7,11 @@ using Microsoft.Win32;
 
 namespace EmberDeck.Services;
 
-/// <summary>A running game: what the dashboard shows, and every process of that game whose frames count for FPS.</summary>
-public sealed record RunningGame(object Info, int[] Pids);
+/// <summary>A running game: what the dashboard shows (<paramref name="Info"/>, the only part that leaves the host), and
+/// every process of that game whose frames count for FPS.</summary>
+/// <param name="MonitorId">Exactly the <see cref="MonitorInfo.Id"/> of the monitor the game's largest window is on; the
+/// last one known while it has no window (minimised, loading), null while unknown.</param>
+public sealed record RunningGame(object Info, int[] Pids, string Id, string Title, string? MonitorId);
 
 // Which game is running, on any PC and with any launcher. Three tiers, best first:
 //  1. a process inside a known game: Steam, Epic, Ubisoft, the Console library, or Windows' own list of recognised
@@ -20,39 +23,62 @@ public sealed record RunningGame(object Info, int[] Pids);
 // while its process runs, also minimised or while loading without a window.
 public sealed partial class GameService
 {
-    internal sealed record ProcessView(int Pid, string Name, string? Path, long Created, bool Window, bool Foreground, bool Fullscreen, int Fps);
+    internal sealed record ProcessView(int Pid, string Name, string? Path, long Created, bool Window, bool Foreground, bool Fullscreen, int Fps, IntPtr Monitor = default, long Area = 0);
     internal sealed record Detection(GameEntry Game, int Pid, long Created, int Tier);
 
     private GameEntry[] _detectOnly = [];
     private DateTimeOffset _detectRefreshed;
     private Detection? _current;
     private (string Id, DateTimeOffset At)? _launched;
-    private RunningGame? _runningGame;
+    private volatile RunningGame? _runningGame;
     private DateTimeOffset _scannedGames;
 
-    /// <summary>The running game, scanned at most every 3 s. <paramref name="presenting"/>: frames per process in the
-    /// last second (FpsService), used to find the rendering process and unknown fullscreen games; asked only while
-    /// <see cref="FramesNeeded"/> says so (a game runs, or a program covers its screen in the foreground).</summary>
-    public RunningGame? Running(Func<IReadOnlyDictionary<int, int>> presenting)
+    /// <summary>Frames per process in the last second (FpsService), used to find the rendering process and unknown
+    /// fullscreen games; asked only while <see cref="FramesNeeded"/> says so (a game runs, or a program covers its screen
+    /// in the foreground).</summary>
+    public Func<IReadOnlyDictionary<int, int>> Presenting { get; set; } = () => new Dictionary<int, int>();
+
+    /// <summary>The running game, scanned at most every 3 s. While a lease (<see cref="Watch"/>) scans, this waits for
+    /// that scan and takes its result.</summary>
+    public RunningGame? Running()
     {
-        if (DateTimeOffset.UtcNow - _scannedGames < TimeSpan.FromSeconds(3)) return _runningGame;
-        _scannedGames = DateTimeOffset.UtcNow;
-        var known = Known();
+        lock (_scanGate) return _clock.GetUtcNow() - _scannedGames < TimeSpan.FromSeconds(3) ? _runningGame : ScanNow();
+    }
+
+    /// <summary>One scan, only under <see cref="_scanGate"/>. One that throws or gets no complete window list changes
+    /// nothing: what ran before still counts as running, and nobody is told anything.</summary>
+    private RunningGame? ScanNow()
+    {
+        _scannedGames = _clock.GetUtcNow();
+        var known = _sight.Known();
         var launched = _launched is { } last && DateTimeOffset.UtcNow - last.At < TimeSpan.FromMinutes(5) ? last.Id : null;
-        var processes = Snapshot();
+        if (_sight.Processes() is not { } processes) return _runningGame;
         var foreground = processes.FirstOrDefault(p => p.Foreground);
-        if (FramesNeeded(_current != null, foreground, Environment.ProcessId) != FrameLevel.None) processes = WithFrames(processes, presenting());
-        var detection = Pick(processes, known, _current, launched, RunningSteamApp(), ProcessTitle);
+        if (FramesNeeded(_current != null, foreground, Environment.ProcessId) != FrameLevel.None) processes = WithFrames(processes, Presenting());
+        var detection = Pick(processes, known, _current, launched, _sight.SteamApp(), ProcessTitle);
         // What the frame counter listens to until the next scan: everything for a game, the kernel's flips for a
         // program in full screen (an unknown game there is noticed), nothing otherwise.
         Frames = FramesNeeded(detection != null, foreground, Environment.ProcessId);
+        FramesWanted?.Invoke(Frames);
+        var before = _runningGame;
+        var running = detection == null ? null : Describe(detection, processes, before);
         // A game that ended may have changed its library entry (last played): read the libraries again.
         if (detection == null && _current != null) _refreshed = default;
         _current = detection;
-        if (detection == null) return _runningGame = null;
+        _runningGame = running;
+        if (Differs(before, running)) Report(running);
+        return running;
+    }
+
+    private RunningGame Describe(Detection detection, List<ProcessView> processes, RunningGame? before)
+    {
         var game = detection.Game;
         var name = processes.FirstOrDefault(p => p.Pid == detection.Pid)?.Name ?? "";
-        return _runningGame = new RunningGame(new { game.Id, game.Title, game.Source, artwork = Artwork(game), process = name }, Family(processes, detection));
+        var family = Family(processes, detection);
+        // Minimised or loading: the monitor it was on last. The next game starts without one.
+        var monitor = MonitorOf(processes, family, detection.Pid) is var handle and not 0 ? _sight.MonitorId(handle) : null;
+        return new RunningGame(new { game.Id, game.Title, game.Source, artwork = _sight.Artwork(game), process = name }, family, game.Id, game.Title,
+            monitor ?? (before?.Id == game.Id ? before.MonitorId : null));
     }
 
     /// <summary>The graphics events frame measuring needs after the last scan (FpsService.Want); all until the first.</summary>
@@ -310,9 +336,10 @@ public sealed partial class GameService
     private static readonly ImageCache Images = new(ImageInfo);
 
     /// <summary>Processes with their windows; frames are added afterwards only when needed (<see cref="WithFrames"/>).</summary>
-    private static List<ProcessView> Snapshot()
+    /// <returns>null when Windows broke off the window list: "no window" would then be a guess.</returns>
+    private static List<ProcessView>? Snapshot()
     {
-        var windows = TopWindows(out var foreground);
+        if (TopWindows(out var foreground) is not { } windows) return null;
         var list = new List<ProcessView>();
         // The list the activity reader already took in this update; only processes not seen before are opened.
         var processes = ProcessList.Current();
@@ -322,8 +349,8 @@ public sealed partial class GameService
             {
                 if (pid <= 4) continue;
                 var (path, created) = Images.Get(pid, name);
-                var window = windows.TryGetValue(pid, out var fullscreen);
-                list.Add(new ProcessView(pid, name, path, created, window, pid == foreground, fullscreen, 0));
+                var window = windows.TryGetValue(pid, out var view);
+                list.Add(new ProcessView(pid, name, path, created, window, pid == foreground, view.Full, 0, view.Monitor, view.Area));
             }
             Images.Keep(processes.Select(p => p.Pid).ToHashSet());
         }
@@ -344,14 +371,15 @@ public sealed partial class GameService
         finally { CloseHandle(handle); }
     }
 
-    /// <summary>Visible top-level windows per process (owned, tool, cloaked and tiny windows excluded) and whether one
-    /// of them covers its whole monitor; plus the process of the foreground window.</summary>
-    private static Dictionary<int, bool> TopWindows(out int foreground)
+    /// <summary>Visible top-level windows per process (owned, tool, cloaked and tiny windows excluded): whether one of them
+    /// covers its whole monitor, and the monitor and size of the largest; plus the process of the foreground window. Null
+    /// when Windows did not finish the list.</summary>
+    private static Dictionary<int, WindowView>? TopWindows(out int foreground)
     {
-        var result = new Dictionary<int, bool>();
+        var result = new Dictionary<int, WindowView>();
         GetWindowThreadProcessId(GetForegroundWindow(), out var foregroundPid);
         foreground = (int)foregroundPid;
-        EnumWindows((hwnd, _) =>
+        var complete = EnumWindows((hwnd, _) =>
         {
             if (!IsWindowVisible(hwnd) || GetWindow(hwnd, GwOwner) != IntPtr.Zero) return true;
             if ((GetWindowLongPtr(hwnd, GwlExStyle).ToInt64() & WsExToolWindow) != 0) return true;
@@ -359,25 +387,36 @@ public sealed partial class GameService
             if (!GetWindowRect(hwnd, out var rect) || rect.Right - rect.Left < 160 || rect.Bottom - rect.Top < 120) return true;
             GetWindowThreadProcessId(hwnd, out var pid);
             var monitor = MonitorFromWindow(hwnd, MonitorDefaultToNearest);
-            var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+            var info = new MonitorArea { Size = Marshal.SizeOf<MonitorArea>() };
             var full = GetMonitorInfo(monitor, ref info) && rect.Left <= info.Monitor.Left && rect.Top <= info.Monitor.Top && rect.Right >= info.Monitor.Right && rect.Bottom >= info.Monitor.Bottom;
-            result[(int)pid] = result.TryGetValue((int)pid, out var before) ? before || full : full;
+            var view = new WindowView(full, monitor, (long)(rect.Right - rect.Left) * (rect.Bottom - rect.Top));
+            result[(int)pid] = result.TryGetValue((int)pid, out var before) ? before.With(view) : view;
             return true;
         }, IntPtr.Zero);
-        return result;
+        if (complete) return result;
+        Log.Warn("games-window-list", new System.ComponentModel.Win32Exception());
+        return null;
+    }
+
+    /// <summary>The id MonitorService gives this monitor, read fresh; null when the handle is no longer valid (the
+    /// screens changed since the window list was read).</summary>
+    private static string? MonitorIdOf(IntPtr monitor)
+    {
+        var info = new MonitorArea { Size = Marshal.SizeOf<MonitorArea>() };
+        return GetMonitorInfo(monitor, ref info) ? MonitorService.IdOf(info.Device) : null;
     }
 
     private const uint ProcessQueryLimitedInformation = 0x1000, GwOwner = 4, MonitorDefaultToNearest = 2;
     private const int GwlExStyle = -20, DwmwaCloaked = 14;
     private const long WsExToolWindow = 0x80;
     [StructLayout(LayoutKind.Sequential)] private struct Rect { public int Left, Top, Right, Bottom; }
-    [StructLayout(LayoutKind.Sequential)] private struct MonitorInfo { public int Size; public Rect Monitor, Work; public uint Flags; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct MonitorArea { public int Size; public Rect Monitor, Work; public uint Flags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Device; }
     private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr state);
     [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] private static extern bool QueryFullProcessImageName(IntPtr process, int flags, StringBuilder name, ref int size);
     [DllImport("kernel32.dll", SetLastError = true)] private static extern bool GetProcessTimes(IntPtr process, out long creation, out long exit, out long kernel, out long user);
     [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
-    [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr state);
+    [DllImport("user32.dll", SetLastError = true)] private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr state);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hwnd, uint command);
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtr(IntPtr hwnd, int index);
@@ -385,6 +424,6 @@ public sealed partial class GameService
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorArea info);
     [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int size);
 }
