@@ -1,0 +1,607 @@
+using System.Text;
+using System.Text.Json.Nodes;
+using EmberDeck.Services;
+using EmberDeck.Services.Ancs;
+using static EmberDeck.Tests.FakeIPhone;
+
+namespace EmberDeck.Tests;
+
+/// <summary>The iPhone's notifications from the first look for the phone to the inbox, with a phone that exists only here and a
+/// clock that moves only when told: order of the subscriptions, one request at a time, what is asked for and what never is,
+/// silence, a lost link, a new connection, and the person's choice of apps. No Bluetooth anywhere.</summary>
+public sealed class AncsServiceTests : IAsyncDisposable
+{
+    private readonly ManualTime _clock = new();
+    private readonly SessionLock _session = new(() => SessionPresence.Unlocked, watch: false);
+    private readonly PhoneInbox _inbox;
+    private readonly AncsApps _apps = new();
+    private readonly FakeIPhone _phone = new();
+    private readonly AncsService _service;
+
+    public AncsServiceTests()
+    {
+        _inbox = new PhoneInbox(_session, _clock, _ => { });
+        _service = new AncsService(_phone.Connect, _inbox, _apps, _clock);
+        _apps.Set("com.example.chat", AncsRule.WithText);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _service.DisposeAsync();
+        _inbox.Dispose();
+        _session.Dispose();
+    }
+
+    private static async Task Until(Func<bool> condition, string what)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (!condition())
+        {
+            if (watch.Elapsed > TimeSpan.FromSeconds(20)) Assert.Fail("Timed out waiting for: " + what);
+            await Task.Delay(2);
+        }
+    }
+
+    /// <summary>Moves the clock in steps until the condition holds; never more than <paramref name="most"/>.</summary>
+    private async Task<TimeSpan> After(Func<bool> condition, string what, TimeSpan? step = null, TimeSpan? most = null)
+    {
+        var by = step ?? TimeSpan.FromSeconds(1);
+        var passed = TimeSpan.Zero;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
+        {
+            // Time for the work the last step set off: it is done when somebody waits for the clock again (the inbox does while
+            // it holds something).
+            for (var i = 0; i < 50; i++)
+            {
+                if (condition()) return passed;
+                // At least a moment: also a request that is being answered right now waits for the clock.
+                if (i > 1 && _clock.Waiting > (Items().Count > 0 ? 1 : 0)) break;
+                await Task.Delay(1);
+            }
+            if (passed > (most ?? TimeSpan.FromHours(1)) || watch.Elapsed > TimeSpan.FromSeconds(30)) Assert.Fail("Did not happen: " + what);
+            _clock.Advance(by);
+            passed += by;
+        }
+    }
+
+    private async Task Ready()
+    {
+        _service.Start();
+        await Until(() => _service.State == AncsState.Ready, "ready");
+    }
+
+    private JsonArray Items() => _inbox.View()["items"]!.AsArray();
+    private string[] Titles() => [.. Items().Select(i => i!["title"]?.GetValue<string>() ?? "-").Order(StringComparer.Ordinal)];
+    private JsonNode Titled(string title) => Items().Single(i => i!["title"]?.GetValue<string>() == title)!;
+    private Task Shows(params string[] titles) => Until(() => Titles().SequenceEqual(titles.Order(StringComparer.Ordinal)), string.Join(",", titles));
+    private static long Alert(JsonNode item) => item["alert"]!.GetValue<long>();
+    private static Note Chat(string title, string message = "Essen um sieben?", byte flags = 0, byte category = 4, string subtitle = "", string date = "20261228T170000") =>
+        new("com.example.chat", title, message, subtitle, date, category, flags);
+
+    /// <summary>The attributes asked of any notification so far.</summary>
+    private byte[] AttributesAsked() => [.. _phone.Asked().Where(r => r[0] == 0).Select(r => r[5]).Distinct().Order()];
+
+    /* ---------------- the start ---------------- */
+
+    [Fact]
+    public async Task Nothing_happens_until_somebody_starts_it()
+    {
+        _phone.Add(Chat("Da"));
+        _clock.Advance(TimeSpan.FromHours(1));
+        await Task.Delay(30);
+        Assert.Equal(0, _phone.Links);
+        Assert.Equal(AncsState.Off, _service.State);
+        Assert.Equal(0, _clock.Waiting);
+    }
+
+    [Fact]
+    public async Task Answers_are_subscribed_before_the_events_which_come_at_once()
+    {
+        _phone.Add(Chat("Da"));
+        await Ready();
+        await Shows("Da");
+        Assert.Equal(["open", "subscribe Data", "subscribe Notifications"], _phone.Lines());
+        // Starting twice makes no second connection.
+        _service.Start();
+        await Task.Delay(20);
+        Assert.Equal(1, _phone.Links);
+    }
+
+    [Theory]
+    [InlineData(AncsLinkResult.NoBluetooth, AncsState.NoBluetooth)]
+    [InlineData(AncsLinkResult.RadioOff, AncsState.RadioOff)]
+    [InlineData(AncsLinkResult.NotPaired, AncsState.NotPaired)]
+    [InlineData(AncsLinkResult.NotShared, AncsState.NotShared)]
+    [InlineData(AncsLinkResult.Unreachable, AncsState.Looking)]
+    [InlineData(AncsLinkResult.Failed, AncsState.Failed)]
+    public async Task Each_reason_why_it_does_not_work_has_its_own_state_and_it_goes_on_by_itself(AncsLinkResult result, AncsState state)
+    {
+        _phone.Opens = result;
+        _service.Start();
+        await Until(() => _phone.Links == 1 && _phone.Open == 0 && _service.State == state, state.ToString());
+        _phone.Opens = AncsLinkResult.Ok;
+        await After(() => _service.State == AncsState.Ready, "ready again");
+        Assert.Equal(1, _phone.Open);
+    }
+
+    [Fact]
+    public async Task An_iphone_that_does_not_share_is_connected_but_never_ready()
+    {
+        _phone.Subscribes = AncsLinkResult.NotShared;
+        var states = new List<AncsState>();
+        _service.Changed += () => { lock (states) states.Add(_service.State); };
+        _service.Start();
+        await Until(() => _service.State == AncsState.NotShared, "not shared");
+        lock (states) Assert.DoesNotContain(AncsState.Ready, states);
+        Assert.Equal(0, _phone.Open);
+    }
+
+    [Fact]
+    public async Task The_pauses_between_tries_grow_and_stay_at_a_minute()
+    {
+        _phone.Opens = AncsLinkResult.Unreachable;
+        _service.Start();
+        await Until(() => _phone.Links == 1, "first");
+        var pauses = new List<double>();
+        for (var links = 1; links < 8; links++) pauses.Add((await After(() => _phone.Links > links, "try " + links)).TotalSeconds);
+        Assert.Equal([1, 2, 5, 15, 30, 60, 60], pauses);
+    }
+
+    [Fact]
+    public async Task After_standby_it_looks_at_once()
+    {
+        _phone.Opens = AncsLinkResult.Unreachable;
+        _service.Start();
+        await After(() => _phone.Links == 6, "six tries");
+        _phone.Opens = AncsLinkResult.Ok;
+        await Until(() => _clock.Waiting > 0, "the pause");
+        _service.Wake();
+        await Until(() => _service.State == AncsState.Ready, "ready without waiting");
+    }
+
+    [Fact]
+    public async Task A_link_that_throws_is_only_a_failed_try()
+    {
+        _phone.Throws = new InvalidOperationException("Geheimer Text im Fehler");
+        _service.Start();
+        await Until(() => _service.State == AncsState.Failed, "failed");
+        _phone.Throws = null;
+        await After(() => _service.State == AncsState.Ready, "ready");
+    }
+
+    /* ---------------- what arrives ---------------- */
+
+    [Theory]
+    [InlineData(20, false)]
+    [InlineData(20, true)]
+    [InlineData(1, false)]
+    [InlineData(182, true)]
+    public async Task A_notification_arrives_with_name_title_text_and_kind(int piece, bool later)
+    {
+        (_phone.PieceSize, _phone.AnswersLater) = (piece, later);
+        await Ready();
+        _phone.Add(Chat("Familie", "Grüße 👋\num sieben?", subtitle: "Oma"));
+        await Shows("Familie");
+        var item = Items().Single()!;
+        Assert.Equal(("Chat", "social", "Oma · Grüße 👋 um sieben?"), (item["app"]!.GetValue<string>(), item["kind"]!.GetValue<string>(), item["text"]!.GetValue<string>()));
+        Assert.Equal(_clock.GetUtcNow(), item["at"]!.GetValue<DateTimeOffset>());
+        Assert.True(Alert(item) > 0);
+    }
+
+    [Fact]
+    public async Task What_was_there_already_is_listed_with_the_phones_time_and_without_a_banner()
+    {
+        _phone.Add(Chat("Vorhin", date: "20261228T150000"));
+        _phone.Add(Chat("Ohne Zeit", date: "?"));
+        await Ready();
+        await Shows("Ohne Zeit", "Vorhin");
+        Assert.Equal(new DateTimeOffset(2026, 12, 28, 15, 0, 0, TimeSpan.Zero), Titled("Vorhin")["at"]!.GetValue<DateTimeOffset>());
+        Assert.Equal(_clock.GetUtcNow(), Titled("Ohne Zeit")["at"]!.GetValue<DateTimeOffset>());
+        Assert.All(Items(), i => Assert.Equal(0, Alert(i!)));
+    }
+
+    [Fact]
+    public async Task Quiet_on_the_phone_is_quiet_here_and_a_change_raises_no_second_banner()
+    {
+        await Ready();
+        _phone.Add(Chat("Leise", flags: 1));
+        var uid = _phone.Add(Chat("Laut"));
+        await Shows("Laut", "Leise");
+        Assert.Equal(0, Alert(Titled("Leise")));
+        Assert.True(Alert(Titled("Laut")) > 0);
+        var id = Titled("Laut")["id"]!.GetValue<string>();
+        _phone.Change(uid, Chat("Geändert"));
+        await Shows("Geändert", "Leise");
+        Assert.Equal(0, Alert(Titled("Geändert")));
+        Assert.Equal(id, Titled("Geändert")["id"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Removed_on_the_phone_disappears_here_also_while_its_text_is_still_being_fetched()
+    {
+        await Ready();
+        var uid = _phone.Add(Chat("Weg"));
+        await Shows("Weg");
+        _phone.Remove(uid);
+        await Shows();
+        // Dismissed at the very moment its text is asked for: the answer still comes.
+        uint racing = 0;
+        _phone.OnRequest = request =>
+        {
+            if (request[0] != 0 || request[5] != 1) return;
+            _phone.OnRequest = null;
+            _phone.Raw([2, 0, 4, 0, (byte)racing, (byte)(racing >> 8), (byte)(racing >> 16), (byte)(racing >> 24)]);
+        };
+        racing = _phone.Add(Chat("Schnell weg"), tell: false);
+        _phone.Raw([0, 0, 4, 1, (byte)racing, (byte)(racing >> 8), (byte)(racing >> 16), (byte)(racing >> 24)]);
+        _phone.Add(Chat("Danach"));
+        await Shows("Danach");
+    }
+
+    [Fact]
+    public async Task Changed_while_its_text_is_being_fetched_shows_the_newer_text_and_keeps_its_banner()
+    {
+        await Ready();
+        uint uid = 0;
+        _phone.OnRequest = request =>
+        {
+            if (request[0] != 0 || request[5] != 5 && request[5] != 1) return;
+            _phone.OnRequest = null;
+            _phone.Change(uid, Chat("Neuer"));
+        };
+        uid = _phone.Add(Chat("Alt"), tell: false);
+        _phone.Raw([0, 0, 4, 1, (byte)uid, (byte)(uid >> 8), 0, 0]);
+        await Shows("Neuer");
+        Assert.True(Alert(Titled("Neuer")) > 0);
+    }
+
+    [Fact]
+    public async Task A_notification_gone_before_it_was_asked_for_is_skipped()
+    {
+        await Ready();
+        // The phone refuses (0xA2) what it does not have any more.
+        _phone.Raw([0, 0, 4, 1, 9, 9, 9, 9]);
+        _phone.Add(Chat("Danach"));
+        await Shows("Danach");
+        Assert.Equal(AncsState.Ready, _service.State);
+    }
+
+    [Fact]
+    public async Task A_ringing_phone_is_not_shown_and_not_even_asked_about()
+    {
+        await Ready();
+        _phone.Add(Chat("Anna ruft an", category: 1));
+        _phone.Add(Chat("Verpasst", category: 2));
+        await Shows("Verpasst");
+        Assert.Equal("missed", Titled("Verpasst")["kind"]!.GetValue<string>());
+        Assert.Equal(2, _phone.Asked().Count(r => r[0] == 0));
+    }
+
+    [Fact]
+    public async Task Another_program_asking_the_same_phone_does_not_disturb()
+    {
+        _phone.Before.AddRange([[0, 1, 2, 3, 4, 0, 40, 0, 99, 111, 109], [.. "irgendein anderer Text"u8], [0]]);
+        await Ready();
+        for (var i = 0; i < 5; i++) _phone.Add(Chat("Nr " + i));
+        await Shows("Nr 0", "Nr 1", "Nr 2", "Nr 3", "Nr 4");
+    }
+
+    [Fact]
+    public async Task A_flood_is_worked_off_one_by_one_and_only_the_newest_stay()
+    {
+        for (var i = 0; i < 300; i++) _phone.Add(Chat("Alt " + i, date: "20261228T100000"));
+        await Ready();
+        // What rings now comes before the long list of old ones.
+        _phone.Add(Chat("Neu"));
+        await Until(() => Titles().Contains("Neu"), "the new one");
+        await Until(() => Items().Count == PhoneInbox.MaxPerPhone, "full");
+        Assert.Contains("Neu", Titles());
+    }
+
+    /* ---------------- the person's choice ---------------- */
+
+    [Fact]
+    public async Task An_app_nobody_chose_is_only_named_in_the_choice_and_its_texts_are_never_asked_for()
+    {
+        await Ready();
+        _phone.Add(new Note("com.example.mail", "Rechnung", "Anbei"));
+        await Until(() => _apps.List().Any(a => a.Name == "Mail"), "named");
+        Assert.Contains(new AncsApp("com.example.mail", "Mail", AncsRule.Never), _apps.List());
+        await Task.Delay(30);
+        Assert.Empty(Items());
+        // Only which app it is: neither title nor text ever crossed the air.
+        Assert.Equal([0], AttributesAsked());
+    }
+
+    [Fact]
+    public async Task Name_only_never_asks_for_a_text()
+    {
+        _apps.Set("com.example.chat", AncsRule.NameOnly);
+        await Ready();
+        _phone.Add(Chat("Familie"));
+        await Until(() => Items().Count == 1, "shown");
+        var item = Items().Single()!;
+        Assert.Equal("Chat", item["app"]!.GetValue<string>());
+        Assert.Null(item["title"]);
+        Assert.Null(item["text"]);
+        Assert.Equal([0, 5], AttributesAsked());
+    }
+
+    [Fact]
+    public async Task Choosing_an_app_brings_what_is_there_and_taking_it_back_removes_it_at_once()
+    {
+        await Ready();
+        _phone.Add(new Note("com.example.mail", "Rechnung", "Anbei"));
+        _phone.Add(Chat("Familie"));
+        await Shows("Familie");
+        await Until(() => _apps.List().Count == 2, "both named");
+        _apps.Set("com.example.mail", AncsRule.WithText);
+        await Shows("Familie", "Rechnung");
+        // It is no news: no banner for what lay there before.
+        Assert.Equal(0, Alert(Titled("Rechnung")));
+        _apps.Set("com.example.chat", AncsRule.NameOnly);
+        // At once, before anything is asked again: no text of it is left.
+        Assert.DoesNotContain("Familie", _inbox.View().ToJsonString(), StringComparison.Ordinal);
+        await Until(() => Items().Count == 2, "back as a name only");
+        _apps.Set("com.example.mail", AncsRule.Never);
+        Assert.DoesNotContain("Rechnung", _inbox.View().ToJsonString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Taking_an_app_back_also_works_while_the_phone_is_away()
+    {
+        await Ready();
+        _phone.Add(Chat("Familie"));
+        await Shows("Familie");
+        _phone.Opens = AncsLinkResult.Unreachable;
+        _phone.WalkAway();
+        await Until(() => _service.State == AncsState.Looking, "away");
+        // Still there to read.
+        Assert.Equal(["Familie"], Titles());
+        _apps.Set("com.example.chat", AncsRule.Never);
+        Assert.Empty(Items());
+    }
+
+    [Fact]
+    public async Task Codes_and_authenticator_apps_are_never_shown()
+    {
+        _phone.Names["com.example.authenticator"] = "Example Authenticator";
+        _apps.Set("com.example.authenticator", AncsRule.WithText);
+        await Ready();
+        _phone.Add(Chat("Bank", "Dein Code: 123456"));
+        _phone.Add(new Note("com.example.authenticator", "Anmeldung", "Bitte bestätigen"));
+        var uid = _phone.Add(Chat("Harmlos"));
+        await Shows("Harmlos");
+        // Not even offered in the choice.
+        _phone.Names["com.example.vault"] = "Passwort-Tresor";
+        _phone.Add(new Note("com.example.vault", "Neu", "Bitte bestätigen"));
+        _phone.Add(Chat("Danach"));
+        await Shows("Danach", "Harmlos");
+        Assert.DoesNotContain(_apps.List(), a => a.Id == "com.example.vault");
+        // One that turns into a code goes.
+        _phone.Change(uid, Chat("Harmlos", "123456 ist dein Bestätigungscode"));
+        await Shows("Danach");
+    }
+
+    [Fact]
+    public async Task An_app_without_a_name_is_shown_as_app()
+    {
+        _phone.Names.Remove("com.example.chat");
+        await Ready();
+        _phone.Add(Chat("Familie"));
+        await Shows("Familie");
+        Assert.Equal("App", Items().Single()!["app"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task The_name_of_an_app_is_asked_for_once()
+    {
+        await Ready();
+        for (var i = 0; i < 4; i++) _phone.Add(Chat("Nr " + i));
+        await Shows("Nr 0", "Nr 1", "Nr 2", "Nr 3");
+        Assert.Single(_phone.Asked(), r => r[0] == 1);
+    }
+
+    /* ---------------- silence, loss, another connection ---------------- */
+
+    [Fact]
+    public async Task One_lost_answer_is_asked_for_again()
+    {
+        await Ready();
+        _phone.Mute = 1;
+        _phone.Add(Chat("Familie"));
+        await Until(() => _phone.Asked().Length == 1, "asked");
+        await After(() => Titles().SequenceEqual(["Familie"]), "second try", most: TimeSpan.FromSeconds(10));
+        Assert.Equal(1, _phone.Links);
+    }
+
+    [Fact]
+    public async Task Three_requests_without_an_answer_start_the_connection_anew()
+    {
+        await Ready();
+        _phone.Mute = 3;
+        _phone.Add(Chat("Eins"));
+        _phone.Add(Chat("Zwei"));
+        await Until(() => _phone.Asked().Length == 1, "asked");
+        await After(() => Titles().SequenceEqual(["Eins", "Zwei"]), "over a new connection");
+        Assert.Equal(2, _phone.Links);
+        Assert.Equal(1, _phone.Open);
+    }
+
+    [Fact]
+    public async Task A_silent_link_is_asked_now_and_then_and_a_dead_one_is_found_out()
+    {
+        await Ready();
+        await After(() => _phone.Asked().Length > 0, "a question", step: TimeSpan.FromSeconds(10));
+        // A question that shows nothing of anybody: the name of an app every iPhone has.
+        Assert.Equal(1, _phone.Asked()[0][0]);
+        Assert.Equal(1, _phone.Links);
+        _phone.Mute = int.MaxValue;
+        await After(() => _phone.Links == 2, "found out", step: TimeSpan.FromSeconds(5), most: TimeSpan.FromMinutes(10));
+    }
+
+    [Fact]
+    public async Task After_a_new_connection_nothing_is_there_twice_and_what_is_gone_goes()
+    {
+        await Ready();
+        _phone.Add(Chat("Bleibt", date: "20261228T170501"));
+        _phone.Add(Chat("Gelesen am Handy", date: "20261228T170502"));
+        _phone.Add(Chat("Hier gelöscht", date: "20261228T170503"));
+        await Shows("Bleibt", "Gelesen am Handy", "Hier gelöscht");
+        var id = Titled("Bleibt")["id"]!.GetValue<string>();
+        _inbox.Delete(Titled("Hier gelöscht")["id"]!.GetValue<string>());
+        _inbox.MarkRead();
+        _phone.RemoveQuietly("Gelesen am Handy");
+        _phone.WalkAway();
+        await After(() => _phone.Links == 2 && _service.State == AncsState.Ready, "again");
+        // Until the phone has listed what it has, the old ones stay readable; then they are put right.
+        await After(() => Titles().SequenceEqual(["Bleibt"]), "put right");
+        Assert.Equal(id, Titled("Bleibt")["id"]!.GetValue<string>());
+        Assert.True(Titled("Bleibt")["read"]!.GetValue<bool>());
+        _phone.Add(Chat("Neu"));
+        await Shows("Bleibt", "Neu");
+        Assert.True(Alert(Titled("Neu")) > 0);
+    }
+
+    [Fact]
+    public async Task A_number_of_the_connection_before_means_nothing_in_the_next()
+    {
+        await Ready();
+        var old = _phone.Add(Chat("Bleibt"));
+        await Shows("Bleibt");
+        _phone.WalkAway();
+        await After(() => _phone.Links == 2 && _service.State == AncsState.Ready, "again");
+        await After(() => _phone.Asked().Count(r => r[0] == 0 && r[5] == 1) == 2, "listed again");
+        _phone.Raw([2, 0, 4, 0, (byte)old, (byte)(old >> 8), 0, 0]);
+        await Task.Delay(30);
+        Assert.Equal(["Bleibt"], Titles());
+    }
+
+    [Fact]
+    public async Task A_link_that_drops_again_and_again_is_not_hammered()
+    {
+        await Ready();
+        for (var links = 1; links < 5; links++)
+        {
+            _phone.WalkAway();
+            var pause = await After(() => _phone.Links > links && _service.State == AncsState.Ready, "again");
+            Assert.True(pause >= TimeSpan.FromSeconds(new[] { 1, 2, 5, 15 }[links - 1]), $"{links}: {pause}");
+        }
+        // One that held for a while starts from the beginning.
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        await Task.Delay(20);
+        _phone.WalkAway();
+        Assert.True(await After(() => _phone.Links == 6, "again") <= TimeSpan.FromSeconds(2));
+    }
+
+    /* ---------------- the end ---------------- */
+
+    [Fact]
+    public async Task Stopping_takes_everything_away_and_can_be_undone()
+    {
+        await Ready();
+        _phone.Add(Chat("Familie"));
+        await Shows("Familie");
+        _inbox.Put("android:x", [new PhoneItem("k", "Chat", "message", "Vom anderen Handy", null, _clock.GetUtcNow(), false)]);
+        await _service.StopAsync();
+        Assert.Equal(AncsState.Off, _service.State);
+        Assert.Equal(0, _phone.Open);
+        Assert.Equal(["Vom anderen Handy"], Titles());
+        var links = _phone.Links;
+        _phone.Add(Chat("Danach"));
+        _clock.Advance(TimeSpan.FromHours(1));
+        await Task.Delay(30);
+        Assert.Equal(links, _phone.Links);
+        Assert.Equal(["Vom anderen Handy"], Titles());
+        await _service.StopAsync();
+        await Ready();
+        await Shows("Danach", "Familie", "Vom anderen Handy");
+    }
+
+    [Fact]
+    public async Task Stopping_does_not_wait_for_a_phone_that_does_not_answer()
+    {
+        await Ready();
+        _phone.Mute = int.MaxValue;
+        _phone.Add(Chat("Familie"));
+        await Until(() => _phone.Asked().Length > 0, "asked");
+        await _service.StopAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(0, _phone.Open);
+    }
+
+    [Fact]
+    public async Task Stopping_does_not_wait_for_a_call_into_windows_that_never_returns()
+    {
+        _phone.Hangs = true;
+        _service.Start();
+        await Until(() => _phone.Links == 1, "opening");
+        await _service.StopAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal((0, AncsState.Off), (_phone.Open, _service.State));
+    }
+
+    [Fact]
+    public async Task A_phone_that_invents_apps_does_not_fill_the_memory()
+    {
+        _phone.PieceSize = 512;
+        await Ready();
+        for (var i = 0; i < 300; i++) _phone.Names["com.example.i" + i] = "I" + i;
+        for (var i = 0; i < 300; i++)
+        {
+            var uid = _phone.Add(new Note("com.example.i" + i, "T", "M"));
+            var asked = i + 1;
+            await Until(() => _phone.Asked().Count(r => r[0] == 1) >= asked, "name " + i);
+            _phone.Remove(uid);
+        }
+        Assert.InRange(_service.NamesHeld, 1, 256);
+        Assert.True(_apps.List().Count <= AncsApps.MaxSeen);
+    }
+
+    /* ---------------- the choice by itself ---------------- */
+
+    [Fact]
+    public void The_choice_starts_with_never_and_knows_what_it_has_seen()
+    {
+        var apps = new AncsApps();
+        var changes = 0;
+        apps.Changed += () => changes++;
+        Assert.Equal(AncsRule.Never, apps.RuleFor("com.example.new"));
+        apps.Seen("com.example.new", "Neu\u202E\n");
+        apps.Seen("com.example.a", null);
+        Assert.Equal([new AncsApp("com.example.a", "com.example.a", AncsRule.Never), new AncsApp("com.example.new", "Neu", AncsRule.Never)], apps.List());
+        // Seeing an app changes nothing of the choice.
+        Assert.Equal(0, changes);
+        apps.Set("com.example.new", AncsRule.WithText);
+        apps.Set("com.example.new", AncsRule.WithText);
+        Assert.Equal(1, changes);
+        Assert.Equal(AncsRule.WithText, apps.RuleFor("com.example.new"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => apps.Set("com.example.new", (AncsRule)7));
+        // Hundreds of apps: chosen ones never fall out of the list.
+        for (var i = 0; i < 400; i++) apps.Seen("com.example.n" + i, "N" + i);
+        Assert.Equal(AncsApps.MaxSeen, apps.List().Count);
+        Assert.Contains(apps.List(), a => a.Id == "com.example.new");
+    }
+
+    /* ---------------- the real link stays off ---------------- */
+
+    [Fact]
+    public void The_real_link_is_named_nowhere_but_in_its_own_file_and_only_that_file_knows_bluetooth()
+    {
+        var host = Path.Combine(Repository.Root, "src", "EmberDeck");
+        var own = "WinRtAncsLink.cs";
+        foreach (var file in Directory.EnumerateFiles(host, "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains(@"\obj\", StringComparison.Ordinal) && Path.GetFileName(f) != own))
+        {
+            var text = File.ReadAllText(file);
+            // Nobody makes one: "experimental" and off until the trial with a real iPhone.
+            Assert.False(text.Contains("new WinRtAncsLink", StringComparison.Ordinal), file);
+            if (file.Contains(@"\Ancs\", StringComparison.Ordinal)) Assert.False(text.Contains("Windows.Devices", StringComparison.Ordinal), file);
+        }
+        var link = File.ReadAllText(Path.Combine(host, "Services", "Ancs", own));
+        // It neither looks for devices around the PC nor makes the PC visible, and never pairs.
+        foreach (var never in new[] { "Advertisement", "DeviceWatcher", "GattServiceProvider", "PairAsync", "FromBluetoothAddress" }) Assert.DoesNotContain(never, link, StringComparison.Ordinal);
+        // Unsubscribing could silence another program that reads the same phone.
+        Assert.DoesNotContain("DescriptorValue.None", link, StringComparison.Ordinal);
+        foreach (var test in Directory.EnumerateFiles(Path.Combine(Repository.Root, "tests", "EmberDeck.Tests"), "*.cs").Where(f => Path.GetFileName(f) != "AncsServiceTests.cs"))
+            Assert.False(File.ReadAllText(test).Contains("WinRtAncsLink", StringComparison.Ordinal), test);
+    }
+}
