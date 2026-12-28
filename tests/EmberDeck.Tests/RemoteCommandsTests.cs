@@ -870,6 +870,35 @@ public sealed class RemoteCommandsTests
     }
 
     [Fact]
+    public async Task One_audio_command_takes_several_sessions_by_their_handles()
+    {
+        var host = new Host();
+        var table = host.Table();
+        var phone = new Caller(RemoteTier.Control);
+        var device = phone.Handles.Handle(RemoteHandles.AudioDevice, AudioDevice);
+        var session = phone.Handles.Handle(RemoteHandles.AudioSession, AudioSession);
+        var second = phone.Handles.Handle(RemoteHandles.AudioSession, "second");
+        await table.RunAsync(phone, "audio.set", A($$"""{"sessions":[{"deviceId":"{{device}}","sessionId":"{{session}}","volume":0.25,"path":"x"},{"deviceId":"{{device}}","sessionId":"{{second}}"}],"mute":false,"deviceId":"{{device}}"}"""));
+        Assert.Equal(new JsonObject
+        {
+            ["sessions"] = new JsonArray(new JsonObject { ["deviceId"] = AudioDevice, ["sessionId"] = AudioSession, ["volume"] = 0.25f }, new JsonObject { ["deviceId"] = AudioDevice, ["sessionId"] = "second" }),
+            ["mute"] = false,
+        }.ToJsonString(), host.Only("audio.set").Args.ToJsonString());
+        Assert.Empty(host.Reports);
+
+        // One wrong entry refuses the whole command: nothing half done.
+        string One(string d, string s, string more = "") => $$"""{"sessions":[{"deviceId":"{{device}}","sessionId":"{{session}}"},{"deviceId":"{{d}}","sessionId":"{{s}}"{{more}}}]}""";
+        var stranger = new Caller(RemoteTier.Control).Handles.Handle(RemoteHandles.AudioSession, AudioSession);
+        foreach (var wrong in new[] { One(device, "second"), One(device, device), One(session, session), One(device, stranger), One(device, second, ""","volume":2"""), One(device, second, """, "volume":"x" """),
+            """{"sessions":[]}""", """{"sessions":{}}""", """{"sessions":[1]}""", $$"""{"sessions":[{"deviceId":"{{device}}"}]}""",
+            $$"""{"sessions":[{{string.Join(',', Enumerable.Repeat($$"""{"deviceId":"{{device}}","sessionId":"{{session}}"}""", 65))}}]}""" })
+            await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(phone, "audio.set", A(wrong)));
+        Assert.Single(host.Calls);
+        // Looking on is not enough for it.
+        await Assert.ThrowsAsync<RemoteRefused>(() => table.RunAsync(new Caller(RemoteTier.View), "audio.set", A(One(device, session))));
+    }
+
+    [Fact]
     public async Task A_device_never_unmutes_the_pcs_microphone_without_a_report()
     {
         // Final review H-M2: the microphone tile (direct on phones) opens a muted microphone with "audio.set" mute:false –
