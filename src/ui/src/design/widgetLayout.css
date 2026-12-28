@@ -170,8 +170,9 @@
   & .widget-open::after {translate:0 -.1em}
   & .mix-count {margin-left:auto;padding-left:8px;font-weight:650;color:var(--accent)}
   & .widget-open:has(.mix-count)::after {margin-left:0}
-  @container deck-widget (width >= 214px) {--beside:122px}
-  @container deck-widget (width >= 262px) {--beside:185px}
+  /* "+N", "›" and the sign grow with the text: 122 and 185 px at the usual size. */
+  @container deck-widget (width >= 214px) {--beside:calc(87px + 35px * var(--font-scale))}
+  @container deck-widget (width >= 262px) {--beside:calc(115px + 70px * var(--font-scale))}
   @container deck-widget (width < 262px) {
     & .widget-title-bar:has(.mix-count) {gap:0}
     & .widget-open:has(.mix-count) {gap:4px;margin-inline-end:0}
