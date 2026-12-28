@@ -165,12 +165,12 @@ describe("the typical device while none is paired", () => {
   it("shows what a device paired now would show, and everything as long as the PC has not said it", async () => {
     // A phone full of locks was the first thing a new user saw ("PC-Steuerung", "Shortcuts": "Für dieses Gerät nicht freigegeben").
     await open([]);
-    const all = { tier: "launch", haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true };
+    const all = { tier: "launch", haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true, files: true };
     expect([room.rights, room.scopes]).toEqual([{ name: "", ...all }, scopeNames]);
     // The still pictures of its pages show the same.
     expect(room.studio.device.grants).toEqual({ rights: room.rights, scopes: room.scopes });
     // The PC says what a new device may do; changed there, it is read again.
-    host.defaults = { tier: "control", scopes: ["system", "media"], haScripts: false, pcActions: true, pcControl: true, discordControl: false, agentApprovals: false } satisfies DeviceDefaults;
+    host.defaults = { tier: "control", scopes: ["system", "media"], haScripts: false, pcActions: true, pcControl: true, discordControl: false, agentApprovals: false, files: false } satisfies DeviceDefaults;
     await tell([]);
     expect(room.rights).toMatchObject({ tier: "control", pcActions: true, pcControl: true, discordControl: false });
     expect(room.scopes).toEqual(["system", "media"]);

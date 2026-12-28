@@ -72,11 +72,14 @@ export function currentDevice(): DeviceInfo {
   });
 }
 
-/** iOS keeps a home-screen app's storage apart from Safari's: pairing in Safari would not reach the home-screen app, so
- * the page asks to add it to the home screen first and to pair there with the short code (decision A6). Spike S2 (on the
- * user's devices) may show that the QR fragment survives "Zum Home-Bildschirm"; then this switch turns the step off. */
-export const FRAGMENT_REACHES_HOME_SCREEN = false;
-export const needsHomeScreen = (info: DeviceInfo) => !FRAGMENT_REACHES_HOME_SCREEN && (info.platform === "iphone" || info.platform === "ipad") && !info.standalone;
+/** Whether the icon may carry the QR code's secret to the Home Screen app, so that nothing has to be photographed or typed
+ * there (homeIcon.ts). Off until a test on iOS 18, 26 and 27 has shown that the fragment of the manifest's start_url reaches
+ * the app. Switching it on needs `manifest-src 'self' data:` in remote.html and in RemoteSecurity.Headers, too
+ * (homeIcon.test.ts holds that together). */
+export const FRAGMENT_REACHES_HOME_SCREEN: boolean = false;
+/** iOS keeps a home-screen app's storage apart from Safari's: a pairing made in Safari would not reach the home-screen app,
+ * so the page asks to add it to the home screen first, and the pairing happens there (decision A6). */
+export const needsHomeScreen = (info: DeviceInfo) => (info.platform === "iphone" || info.platform === "ipad") && !info.standalone;
 
 /** The pre-filled name of this device (product names, not translated). */
 export const defaultDeviceName = (info: DeviceInfo): string | null =>

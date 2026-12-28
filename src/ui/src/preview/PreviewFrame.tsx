@@ -93,7 +93,7 @@ export function PreviewFrame({ device, layoutId, size, orientation, scopes, righ
     return () => { window.clearTimeout(timer); window.cancelAnimationFrame(paint); created.dispose(); host.current = null; };
   }, [store, attempt]);
   const scopeKey = scopes.join(",");
-  const rightsKey = rights ? `${rights.name}|${rights.tier}|${rights.haScripts}|${rights.pcActions}|${rights.pcControl}|${rights.discordControl}|${rights.agentApprovals}` : "";
+  const rightsKey = rights ? `${rights.name}|${rights.tier}|${rights.haScripts}|${rights.pcActions}|${rights.pcControl}|${rights.discordControl}|${rights.agentApprovals}|${rights.files}` : "";
   const insetsKey = `${insets.top},${insets.right},${insets.bottom},${insets.left}`;
   useEffect(() => { host.current?.configure(latest.current); }, [device, profile, layoutId, scopeKey, rightsKey, version, app, insetsKey, stage]);
   useEffect(() => { onFrame?.(ready ? frame.current : null); }, [ready, onFrame]);

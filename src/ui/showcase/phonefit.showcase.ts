@@ -104,8 +104,8 @@ const allScopes = [...new Set([...Object.keys(previewScopeKeys), "friends", "win
 /** "Nur ansehen" with the data areas of a new device, and every right (the grants named in common-brief's rights model;
  * a page that does not know one yet ignores it). */
 const rights = {
-  view: { name: "Demo-Pixel", tier: "view", scopes: viewScopes, haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false },
-  all: { name: "Demo-Pixel", tier: "launch", scopes: allScopes, haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true },
+  view: { name: "Demo-Pixel", tier: "view", scopes: viewScopes, haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false, files: false },
+  all: { name: "Demo-Pixel", tier: "launch", scopes: allScopes, haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true, files: true },
 } as const;
 type Rights = keyof typeof rights;
 
@@ -247,6 +247,9 @@ const house = (haStatus = "Verbunden") => () => ({ patch: { haStatus, haControls
 const builtEntries: Entry[] = Object.entries<Omit<Entry, "label" | "kind">>({
   text: { config: built("row", [{ type: "text", label: de ? "Heute" : "Today", text: texts[6] }]) },
   story: { config: built("row", [{ type: "text", text: story }]) },
+  // As the host sends a block only a later version knows (Services/NewerValues.cs).
+  newer: { config: built("row", [{ type: "newer" as never, label: "HDR" }, parts.heat]) },
+  "newer-one": { config: built("row", [{ type: "newer" as never, label: de ? "Bildschirm im Arbeitszimmer" : "Screen in the study" }]) },
   value: { config: built("row", [parts.heat]) },
   number: { config: built("row", [parts.meter]) },
   ring: { config: built("row", [parts.cpu]) },
@@ -437,6 +440,7 @@ const sweepEntries: Entry[] = [...entries, ...([
   { label: "timer:sleep-paused", kind: "timer", config: { timerMode: "sleep" }, state: asleep({ paused: true, endsAt: null }) },
   { label: "timer:sleep-track", kind: "timer", config: { timerMode: "sleep" }, state: asleep({ mode: "track", left: 131, total: 214 }) },
   { label: "shortcuts:none", kind: "shortcuts", config: {}, state: someStarts(0) }, ...[1, 2, 5, 8, 14].map((n): Entry => ({ label: `shortcuts:${n}`, kind: "shortcuts", config: {}, state: someStarts(n) })),
+  { label: "controls:newer", kind: "controls", config: { controlTiles: ["later" as never] } },
   { label: "controls:2", kind: "controls", config: { controlTiles: ["volume", "mic"] } }, { label: "controls:actions", kind: "controls", config: { controlTiles: ["mic", "lock", "sleep", "shutdown", "restart"] } },
   { label: "controls:8", kind: "controls", config: { controlTiles: ["volume", "oled", "mic", "dnd", "lock", "sleep", "powerplan", "brightness"] } }, { label: "controls:view", kind: "controls", config: {}, state: viewer },
   { label: "controls:on", kind: "controls", config: {}, state: () => ({ ...cover(2, true, "demo-1")(), ...microphone(true)(), settings: { dnd: true } }) },
@@ -473,6 +477,7 @@ const sweepEntries: Entry[] = [...entries, ...([
   { label: "notifications:two", kind: "notifications", config: {}, state: messages(2) }, { label: "notifications:many", kind: "notifications", config: {}, state: messages(20) },
   { label: "photos:none", kind: "photos", config: {} }, { label: "photos:missing", kind: "photos", config: demoConfig.photos!, state: noPictures() },
   { label: "photos:empty", kind: "photos", config: demoConfig.photos!, state: noPictures(true) },
+  { label: "photos:screenshots", kind: "photos", config: demoConfig.photos!, state: answer("photos.list", { found: false, exists: true, unsupported: 0, missing: 0, items: [], kept: true }) },
   { label: "photos:unreadable", kind: "photos", config: demoConfig.photos!, state: answer("photos.list", { found: true, missing: 0, items: [{ url: "data:image/png;base64,AA==", name: "Demo", date: 0 }] }) },
   { label: "photos:info", kind: "photos", config: { ...demoConfig.photos, photoInfo: true }, state: fullFolder },
   { label: "photos:contain", kind: "photos", config: { ...demoConfig.photos, photoFit: "contain" } },

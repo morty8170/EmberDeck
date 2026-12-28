@@ -1,0 +1,542 @@
+{
+  "description": "POST /api/app/notify, version 1. Shared by the host's tests (RemoteNotifyCryptoTests) and the Android app's. Everything follows from byte runs; no real key, person or message. HMAC is HMAC-SHA256 over the UTF-8 parts joined with one LF; base64url without padding; data = AES-256-GCM cipher text followed by the 16-byte tag.",
+  "limits": {
+    "bodyBytes": 65536,
+    "plainBytes": 48000,
+    "notices": 32,
+    "gone": 64,
+    "app": 40,
+    "title": 80,
+    "text": 300,
+    "ageSeconds": 86400
+  },
+  "device": "dev-NotifyVector0001",
+  "steps": {
+    "K": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+    "Kn": "GOiDytjU-y8vupwHK2NjaUYohLNYQfZioFRFKm_mb3U",
+    "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+    "Kq": "3ZL_EE_oXesKAIn9S8cIuvzeIIukI4DrGQvir7fuIqQ",
+    "Ka": "hpVpNUeSL2m8JgpOdsgDLahHcRPf_jBdfsa91xk-hWU",
+    "Ki": "dhglV3-3-MuEnyYw2IR-pwpHr8DxzIs8Zu15fiXRFMI"
+  },
+  "ids": [
+    {
+      "android": "0|com.example.chat|7|family|10123",
+      "id": "9WqKC36bSoQhk7GvDfijqQ"
+    },
+    {
+      "android": "0|com.example.mail|42|null|10124",
+      "id": "A3yqHylmaGFaUtmwQpKODw"
+    }
+  ],
+  "requests": [
+    {
+      "name": "hello",
+      "what": "the first message of a listener process: an epoch the phone made up, nothing in it",
+      "aad": "emberdeck-notify-request-v1\ndev-NotifyVector0001\nYGFiY2RlZmdoaWprbG1ubw\n1",
+      "plain": "{}",
+      "body": {
+        "v": 1,
+        "device": "dev-NotifyVector0001",
+        "epoch": "YGFiY2RlZmdoaWprbG1ubw",
+        "seq": 1,
+        "nonce": "oKGio6Slpqeoqaqr",
+        "data": "8VkDMw_HJg85-apZoW9Br2_c"
+      }
+    },
+    {
+      "name": "full",
+      "what": "the whole list, sent first under a new epoch",
+      "aad": "emberdeck-notify-request-v1\ndev-NotifyVector0001\nQEFCQ0RFRkdISUpLTE1OTw\n1",
+      "plain": "{\"all\":true,\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"message\",\"title\":\"Familie\",\"text\":\"Essen um sieben? Grüße \uD83D\uDC4B\",\"age\":4},{\"id\":\"A3yqHylmaGFaUtmwQpKODw\",\"app\":\"Mail\",\"kind\":\"mail\",\"age\":900,\"quiet\":true}]}",
+      "body": {
+        "v": 1,
+        "device": "dev-NotifyVector0001",
+        "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+        "seq": 1,
+        "nonce": "sLGys7S1tre4ubq7",
+        "data": "HqJ9ie762Yjpdl7BMoeP7PwAart85eiAmqkg-X9BbTgr1YCv3zxpWbHLYQ_N4frVJGi_lOZ1ybCQfJ5pHa90JJ7XYHp_LNL61p-ArqKGQ-qLNf_Dexax9aI7UyxFDx3dliStWhTvIlTdhWf_xXvJxLw_9nxQb4PvdpDOX7coSsD-cfJl3Pul-FrjJ2KBQeksJZt0dvhkXVhi0yGWcc1jrOsTMGRBJ-ET2NGTRM0kj397YwwNeihOBGu8kynq0skWfmPHA9xkxkQ2NjnoekeTVZFjFmpgFxIXVbEn0iwdEMDinrb6Bpp8PeCF5h-gHaSOm4CISPBH"
+      }
+    },
+    {
+      "name": "change",
+      "what": "one changed notice, one that is gone",
+      "aad": "emberdeck-notify-request-v1\ndev-NotifyVector0001\nQEFCQ0RFRkdISUpLTE1OTw\n2",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"message\",\"title\":\"Familie\",\"text\":\"Sagte \\\"halb acht\\\" \\\\o/\",\"age\":0}],\"gone\":[\"A3yqHylmaGFaUtmwQpKODw\"]}",
+      "body": {
+        "v": 1,
+        "device": "dev-NotifyVector0001",
+        "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+        "seq": 2,
+        "nonce": "wMHCw8TFxsfIycrL",
+        "data": "tgOZDqaVxGQh1XdbbbeRdifTfYGGuXruZHsaJs6IGVpd6gcBCc326mH5lZvZxj5FEfLh9TqtI9n-bjGyLsieYURIUauX667tEztfSdjL_KcS_HZT3pp4KmiwjTDMTTpWAbstVdmzFBgP1rNdZ6R5iVDyFN6D0pKbyy6wtqaAsU6IL313o2c3vJck4kyjAfCXVNCtqZLRnt1vSbwNem7arLvAEYUBuuqsUmlqRTZ4gQ4Q4jMPUdQ"
+      }
+    },
+    {
+      "name": "farewell",
+      "what": "sharing was switched off on the phone: an empty whole list",
+      "aad": "emberdeck-notify-request-v1\ndev-NotifyVector0001\nQEFCQ0RFRkdISUpLTE1OTw\n9007199254740991",
+      "plain": "{\"all\":true,\"list\":[]}",
+      "body": {
+        "v": 1,
+        "device": "dev-NotifyVector0001",
+        "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+        "seq": 9007199254740991,
+        "nonce": "0NHS09TV1tfY2drb",
+        "data": "a3wjRsgacoY1V6R4S4eSKJstPgia0kruVxaak-3u4B0DVgA9TGU"
+      }
+    }
+  ],
+  "answers": [
+    {
+      "name": "again",
+      "to": "hello",
+      "aad": "emberdeck-notify-answer-v1\ndev-NotifyVector0001\nYGFiY2RlZmdoaWprbG1ubw\n1\noKGio6Slpqeoqaqr",
+      "plain": "{\"code\":\"again\",\"epoch\":\"QEFCQ0RFRkdISUpLTE1OTw\",\"next\":1}",
+      "body": {
+        "v": 1,
+        "nonce": "EBESExQVFhcYGRob",
+        "data": "_8X8FurqyOE1XJWiL_EB8w5eq-EpHIDzzcics9xasDnMH-YqZ4pSAdiwENEGxaOad0WoicbVKu-4wmP_HSGZP7yYU8zL9Lf1zGo"
+      }
+    },
+    {
+      "name": "ok",
+      "to": "full",
+      "aad": "emberdeck-notify-answer-v1\ndev-NotifyVector0001\nQEFCQ0RFRkdISUpLTE1OTw\n1\nsLGys7S1tre4ubq7",
+      "plain": "{\"code\":\"ok\",\"epoch\":\"QEFCQ0RFRkdISUpLTE1OTw\",\"next\":2}",
+      "body": {
+        "v": 1,
+        "nonce": "ICEiIyQlJicoKSor",
+        "data": "2LWYHzcNszfVaVTkK8O9yOhzbcDFHEp6IbVuR2sHfjjbu3n4IYj78uMQa_2_ChEPqJ6gXxMhSRyG6KpURVbswsc0LKqk14I"
+      }
+    },
+    {
+      "name": "slow",
+      "to": "change",
+      "aad": "emberdeck-notify-answer-v1\ndev-NotifyVector0001\nQEFCQ0RFRkdISUpLTE1OTw\n2\nwMHCw8TFxsfIycrL",
+      "plain": "{\"code\":\"slow\",\"epoch\":\"QEFCQ0RFRkdISUpLTE1OTw\",\"next\":3,\"wait\":10}",
+      "body": {
+        "v": 1,
+        "nonce": "MDEyMzQ1Njc4OTo7",
+        "data": "DHpqTQ3ICbuD_UmcXyIdIq5YyRKAtmdR1_jjieGkUh6cLJDPfO7rqUh4S5rzwIKdsNm1VybtcuyeM2ohtTPIypmxUkgtyZ8ALO0bQKNSI0nnxI0"
+      }
+    },
+    {
+      "name": "off",
+      "to": "change",
+      "aad": "emberdeck-notify-answer-v1\ndev-NotifyVector0001\nQEFCQ0RFRkdISUpLTE1OTw\n2\nwMHCw8TFxsfIycrL",
+      "plain": "{\"code\":\"off\",\"epoch\":\"QEFCQ0RFRkdISUpLTE1OTw\",\"next\":3}",
+      "body": {
+        "v": 1,
+        "nonce": "UFFSU1RVVldYWVpb",
+        "data": "LoUJsUYs0rY804yPUjeQqIKrpcABC65bDN_VxMlCNayZLmAsJ_336D71NOVZqC_um9pA_dROAwXtqkRdkNM1pRtgbovr3Lv-"
+      }
+    },
+    {
+      "name": "bad",
+      "to": "change",
+      "aad": "emberdeck-notify-answer-v1\ndev-NotifyVector0001\nQEFCQ0RFRkdISUpLTE1OTw\n2\nwMHCw8TFxsfIycrL",
+      "plain": "{\"code\":\"bad\",\"epoch\":\"QEFCQ0RFRkdISUpLTE1OTw\",\"next\":3}",
+      "body": {
+        "v": 1,
+        "nonce": "cHFyc3R1dnd4eXp7",
+        "data": "LcPGJtccziyRCDpreSkG3C3K6qSIGoxxUU9wu42bT_isRKCV70oC1Nydi8sKRMN9dllQnA2oy5SeO5zSX_kKd3Rv55kvJ-zB"
+      }
+    }
+  ],
+  "messages": [
+    {
+      "what": "nothing in it: the question whether the PC wants notices",
+      "code": "ok",
+      "plain": "{}"
+    },
+    {
+      "what": "all false is the same as no all",
+      "code": "ok",
+      "plain": "{\"all\":false,\"gone\":[\"A3yqHylmaGFaUtmwQpKODw\"]}"
+    },
+    {
+      "what": "null is the same as not there",
+      "code": "ok",
+      "plain": "{\"all\":null,\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"message\",\"age\":4,\"title\":null,\"text\":null,\"quiet\":null}],\"gone\":null}"
+    },
+    {
+      "what": "an empty title and text",
+      "code": "ok",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"message\",\"age\":4,\"title\":\"\",\"text\":\"\"}]}"
+    },
+    {
+      "what": "fields this version does not know",
+      "code": "ok",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"message\",\"age\":4,\"new\":{\"a\":1} }],\"new\":[1]}"
+    },
+    {
+      "what": "a kind this version does not know",
+      "code": "ok",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"newer\",\"age\":4}]}"
+    },
+    {
+      "what": "an age below 0 counts as 0",
+      "code": "ok",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"message\",\"age\":-5}]}"
+    },
+    {
+      "what": "an age above a day counts as a day",
+      "code": "ok",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"message\",\"age\":86401}]}"
+    },
+    {
+      "what": "a text that is too long is cut, not refused",
+      "code": "ok",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"message\",\"age\":4,\"text\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]}"
+    },
+    {
+      "what": "the same id twice: the later one counts",
+      "code": "ok",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"message\",\"age\":4},{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"message\",\"age\":4}]}"
+    },
+    {
+      "what": "no object",
+      "code": "bad",
+      "plain": "[]"
+    },
+    {
+      "what": "no JSON",
+      "code": "bad",
+      "plain": "{"
+    },
+    {
+      "what": "a field twice",
+      "code": "bad",
+      "plain": "{\"list\":[],\"list\":[]}"
+    },
+    {
+      "what": "a whole list without a list",
+      "code": "bad",
+      "plain": "{\"all\":true}"
+    },
+    {
+      "what": "a whole list with removed ones",
+      "code": "bad",
+      "plain": "{\"all\":true,\"list\":[],\"gone\":[]}"
+    },
+    {
+      "what": "all is neither true nor false",
+      "code": "bad",
+      "plain": "{\"all\":1,\"list\":[]}"
+    },
+    {
+      "what": "list is no list",
+      "code": "bad",
+      "plain": "{\"list\":{}}"
+    },
+    {
+      "what": "null in the list",
+      "code": "bad",
+      "plain": "{\"list\":[null]}"
+    },
+    {
+      "what": "a removed one is no id",
+      "code": "bad",
+      "plain": "{\"gone\":[\"abc\"]}"
+    },
+    {
+      "what": "no id",
+      "code": "bad",
+      "plain": "{\"list\":[{ \"app\":\"Chat\",\"kind\":\"message\",\"age\":4 }]}"
+    },
+    {
+      "what": "an id of 15 bytes",
+      "code": "bad",
+      "plain": "{\"list\":[{\"id\":\"AAECAwQFBgcICQoLDA0O\",\"app\":\"Chat\",\"kind\":\"message\",\"age\":4 }]}"
+    },
+    {
+      "what": "no app",
+      "code": "bad",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"kind\":\"message\",\"age\":4}]}"
+    },
+    {
+      "what": "an empty app",
+      "code": "bad",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"\",\"kind\":\"message\",\"age\":4}]}"
+    },
+    {
+      "what": "no kind",
+      "code": "bad",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"age\":4}]}"
+    },
+    {
+      "what": "no age",
+      "code": "bad",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"message\"}]}"
+    },
+    {
+      "what": "age as text",
+      "code": "bad",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"message\",\"age\":\"4\"}]}"
+    },
+    {
+      "what": "age not written as a whole number",
+      "code": "bad",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"message\",\"age\":4.0}]}"
+    },
+    {
+      "what": "title is a number",
+      "code": "bad",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"message\",\"age\":4,\"title\":7}]}"
+    },
+    {
+      "what": "quiet as text",
+      "code": "bad",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"message\",\"age\":4,\"quiet\":\"true\"}]}"
+    },
+    {
+      "what": "half a character in a text",
+      "code": "bad",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"message\",\"age\":4,\"text\":\"\\ud800\"}]}"
+    },
+    {
+      "what": "half a character in a field's name",
+      "code": "bad",
+      "plain": "{\"\\ud800\":1}"
+    },
+    {
+      "what": "an age beyond 64 bits",
+      "code": "bad",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"message\",\"age\":99999999999999999999}]}"
+    },
+    {
+      "what": "an age beyond 64 bits below 0",
+      "code": "bad",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"message\",\"age\":-99999999999999999999}]}"
+    },
+    {
+      "what": "a field twice inside a field this version does not know",
+      "code": "ok",
+      "plain": "{\"new\":{\"a\":1,\"a\":2}}"
+    },
+    {
+      "what": "half a character inside a field this version does not know",
+      "code": "ok",
+      "plain": "{\"new\":{\"\\ud800\":\"\\ud800\"}}"
+    }
+  ],
+  "refusedRequests": [
+    {
+      "what": "one bit of the cipher text changed",
+      "body": {
+        "v": 1,
+        "device": "dev-NotifyVector0001",
+        "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+        "seq": 2,
+        "nonce": "wMHCw8TFxsfIycrL",
+        "data": "twOZDqaVxGQh1XdbbbeRdifTfYGGuXruZHsaJs6IGVpd6gcBCc326mH5lZvZxj5FEfLh9TqtI9n-bjGyLsieYURIUauX667tEztfSdjL_KcS_HZT3pp4KmiwjTDMTTpWAbstVdmzFBgP1rNdZ6R5iVDyFN6D0pKbyy6wtqaAsU6IL313o2c3vJck4kyjAfCXVNCtqZLRnt1vSbwNem7arLvAEYUBuuqsUmlqRTZ4gQ4Q4jMPUdQ"
+      }
+    },
+    {
+      "what": "one bit of the tag changed",
+      "body": {
+        "v": 1,
+        "device": "dev-NotifyVector0001",
+        "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+        "seq": 2,
+        "nonce": "wMHCw8TFxsfIycrL",
+        "data": "tgOZDqaVxGQh1XdbbbeRdifTfYGGuXruZHsaJs6IGVpd6gcBCc326mH5lZvZxj5FEfLh9TqtI9n-bjGyLsieYURIUauX667tEztfSdjL_KcS_HZT3pp4KmiwjTDMTTpWAbstVdmzFBgP1rNdZ6R5iVDyFN6D0pKbyy6wtqaAsU6IL313o2c3vJck4kyjAfCXVNCtqZLRnt1vSbwNem7arLvAEYUBuuqsUmlqRTZ4gQ4Q4jMPUdU"
+      }
+    },
+    {
+      "what": "cut after the first 20 bytes",
+      "body": {
+        "v": 1,
+        "device": "dev-NotifyVector0001",
+        "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+        "seq": 2,
+        "nonce": "wMHCw8TFxsfIycrL",
+        "data": "tgOZDqaVxGQh1XdbbbeRdifTfYE"
+      }
+    },
+    {
+      "what": "only 15 bytes",
+      "body": {
+        "v": 1,
+        "device": "dev-NotifyVector0001",
+        "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+        "seq": 2,
+        "nonce": "wMHCw8TFxsfIycrL",
+        "data": "AAECAwQFBgcICQoLDA0O"
+      }
+    },
+    {
+      "what": "sent as another device",
+      "body": {
+        "v": 1,
+        "device": "dev-NotifyVector0002",
+        "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+        "seq": 2,
+        "nonce": "wMHCw8TFxsfIycrL",
+        "data": "tgOZDqaVxGQh1XdbbbeRdifTfYGGuXruZHsaJs6IGVpd6gcBCc326mH5lZvZxj5FEfLh9TqtI9n-bjGyLsieYURIUauX667tEztfSdjL_KcS_HZT3pp4KmiwjTDMTTpWAbstVdmzFBgP1rNdZ6R5iVDyFN6D0pKbyy6wtqaAsU6IL313o2c3vJck4kyjAfCXVNCtqZLRnt1vSbwNem7arLvAEYUBuuqsUmlqRTZ4gQ4Q4jMPUdQ"
+      }
+    },
+    {
+      "what": "moved to another epoch",
+      "body": {
+        "v": 1,
+        "device": "dev-NotifyVector0001",
+        "epoch": "YGFiY2RlZmdoaWprbG1ubw",
+        "seq": 2,
+        "nonce": "wMHCw8TFxsfIycrL",
+        "data": "tgOZDqaVxGQh1XdbbbeRdifTfYGGuXruZHsaJs6IGVpd6gcBCc326mH5lZvZxj5FEfLh9TqtI9n-bjGyLsieYURIUauX667tEztfSdjL_KcS_HZT3pp4KmiwjTDMTTpWAbstVdmzFBgP1rNdZ6R5iVDyFN6D0pKbyy6wtqaAsU6IL313o2c3vJck4kyjAfCXVNCtqZLRnt1vSbwNem7arLvAEYUBuuqsUmlqRTZ4gQ4Q4jMPUdQ"
+      }
+    },
+    {
+      "what": "another number",
+      "body": {
+        "v": 1,
+        "device": "dev-NotifyVector0001",
+        "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+        "seq": 3,
+        "nonce": "wMHCw8TFxsfIycrL",
+        "data": "tgOZDqaVxGQh1XdbbbeRdifTfYGGuXruZHsaJs6IGVpd6gcBCc326mH5lZvZxj5FEfLh9TqtI9n-bjGyLsieYURIUauX667tEztfSdjL_KcS_HZT3pp4KmiwjTDMTTpWAbstVdmzFBgP1rNdZ6R5iVDyFN6D0pKbyy6wtqaAsU6IL313o2c3vJck4kyjAfCXVNCtqZLRnt1vSbwNem7arLvAEYUBuuqsUmlqRTZ4gQ4Q4jMPUdQ"
+      }
+    },
+    {
+      "what": "another nonce",
+      "body": {
+        "v": 1,
+        "device": "dev-NotifyVector0001",
+        "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+        "seq": 2,
+        "nonce": "wcLDxMXGx8jJysvM",
+        "data": "tgOZDqaVxGQh1XdbbbeRdifTfYGGuXruZHsaJs6IGVpd6gcBCc326mH5lZvZxj5FEfLh9TqtI9n-bjGyLsieYURIUauX667tEztfSdjL_KcS_HZT3pp4KmiwjTDMTTpWAbstVdmzFBgP1rNdZ6R5iVDyFN6D0pKbyy6wtqaAsU6IL313o2c3vJck4kyjAfCXVNCtqZLRnt1vSbwNem7arLvAEYUBuuqsUmlqRTZ4gQ4Q4jMPUdQ"
+      }
+    },
+    {
+      "what": "nonce of 16 bytes",
+      "body": {
+        "v": 1,
+        "device": "dev-NotifyVector0001",
+        "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+        "seq": 2,
+        "nonce": "wMHCw8TFxsfIycrLzM3Ozw",
+        "data": "tgOZDqaVxGQh1XdbbbeRdifTfYGGuXruZHsaJs6IGVpd6gcBCc326mH5lZvZxj5FEfLh9TqtI9n-bjGyLsieYURIUauX667tEztfSdjL_KcS_HZT3pp4KmiwjTDMTTpWAbstVdmzFBgP1rNdZ6R5iVDyFN6D0pKbyy6wtqaAsU6IL313o2c3vJck4kyjAfCXVNCtqZLRnt1vSbwNem7arLvAEYUBuuqsUmlqRTZ4gQ4Q4jMPUdQ"
+      }
+    },
+    {
+      "what": "number 0",
+      "body": {
+        "v": 1,
+        "device": "dev-NotifyVector0001",
+        "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+        "seq": 0,
+        "nonce": "wMHCw8TFxsfIycrL",
+        "data": "tgOZDqaVxGQh1XdbbbeRdifTfYGGuXruZHsaJs6IGVpd6gcBCc326mH5lZvZxj5FEfLh9TqtI9n-bjGyLsieYURIUauX667tEztfSdjL_KcS_HZT3pp4KmiwjTDMTTpWAbstVdmzFBgP1rNdZ6R5iVDyFN6D0pKbyy6wtqaAsU6IL313o2c3vJck4kyjAfCXVNCtqZLRnt1vSbwNem7arLvAEYUBuuqsUmlqRTZ4gQ4Q4jMPUdQ"
+      }
+    },
+    {
+      "what": "number as text",
+      "body": {
+        "v": 1,
+        "device": "dev-NotifyVector0001",
+        "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+        "seq": "2",
+        "nonce": "wMHCw8TFxsfIycrL",
+        "data": "tgOZDqaVxGQh1XdbbbeRdifTfYGGuXruZHsaJs6IGVpd6gcBCc326mH5lZvZxj5FEfLh9TqtI9n-bjGyLsieYURIUauX667tEztfSdjL_KcS_HZT3pp4KmiwjTDMTTpWAbstVdmzFBgP1rNdZ6R5iVDyFN6D0pKbyy6wtqaAsU6IL313o2c3vJck4kyjAfCXVNCtqZLRnt1vSbwNem7arLvAEYUBuuqsUmlqRTZ4gQ4Q4jMPUdQ"
+      }
+    },
+    {
+      "what": "number above 2^53 - 1",
+      "body": {
+        "v": 1,
+        "device": "dev-NotifyVector0001",
+        "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+        "seq": 9007199254740992,
+        "nonce": "wMHCw8TFxsfIycrL",
+        "data": "tgOZDqaVxGQh1XdbbbeRdifTfYGGuXruZHsaJs6IGVpd6gcBCc326mH5lZvZxj5FEfLh9TqtI9n-bjGyLsieYURIUauX667tEztfSdjL_KcS_HZT3pp4KmiwjTDMTTpWAbstVdmzFBgP1rNdZ6R5iVDyFN6D0pKbyy6wtqaAsU6IL313o2c3vJck4kyjAfCXVNCtqZLRnt1vSbwNem7arLvAEYUBuuqsUmlqRTZ4gQ4Q4jMPUdQ"
+      }
+    },
+    {
+      "what": "base64 with padding",
+      "body": {
+        "v": 1,
+        "device": "dev-NotifyVector0001",
+        "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+        "seq": 2,
+        "nonce": "wMHCw8TFxsfIycrL",
+        "data": "tgOZDqaVxGQh1XdbbbeRdifTfYGGuXruZHsaJs6IGVpd6gcBCc326mH5lZvZxj5FEfLh9TqtI9n-bjGyLsieYURIUauX667tEztfSdjL_KcS_HZT3pp4KmiwjTDMTTpWAbstVdmzFBgP1rNdZ6R5iVDyFN6D0pKbyy6wtqaAsU6IL313o2c3vJck4kyjAfCXVNCtqZLRnt1vSbwNem7arLvAEYUBuuqsUmlqRTZ4gQ4Q4jMPUdQ="
+      }
+    },
+    {
+      "what": "another version",
+      "body": {
+        "v": 2,
+        "device": "dev-NotifyVector0001",
+        "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+        "seq": 2,
+        "nonce": "wMHCw8TFxsfIycrL",
+        "data": "tgOZDqaVxGQh1XdbbbeRdifTfYGGuXruZHsaJs6IGVpd6gcBCc326mH5lZvZxj5FEfLh9TqtI9n-bjGyLsieYURIUauX667tEztfSdjL_KcS_HZT3pp4KmiwjTDMTTpWAbstVdmzFBgP1rNdZ6R5iVDyFN6D0pKbyy6wtqaAsU6IL313o2c3vJck4kyjAfCXVNCtqZLRnt1vSbwNem7arLvAEYUBuuqsUmlqRTZ4gQ4Q4jMPUdQ"
+      }
+    },
+    {
+      "what": "version as text",
+      "body": {
+        "v": "1",
+        "device": "dev-NotifyVector0001",
+        "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+        "seq": 2,
+        "nonce": "wMHCw8TFxsfIycrL",
+        "data": "tgOZDqaVxGQh1XdbbbeRdifTfYGGuXruZHsaJs6IGVpd6gcBCc326mH5lZvZxj5FEfLh9TqtI9n-bjGyLsieYURIUauX667tEztfSdjL_KcS_HZT3pp4KmiwjTDMTTpWAbstVdmzFBgP1rNdZ6R5iVDyFN6D0pKbyy6wtqaAsU6IL313o2c3vJck4kyjAfCXVNCtqZLRnt1vSbwNem7arLvAEYUBuuqsUmlqRTZ4gQ4Q4jMPUdQ"
+      }
+    },
+    {
+      "what": "a field too many",
+      "body": {
+        "v": 1,
+        "device": "dev-NotifyVector0001",
+        "epoch": "QEFCQ0RFRkdISUpLTE1OTw",
+        "seq": 2,
+        "nonce": "wMHCw8TFxsfIycrL",
+        "data": "tgOZDqaVxGQh1XdbbbeRdifTfYGGuXruZHsaJs6IGVpd6gcBCc326mH5lZvZxj5FEfLh9TqtI9n-bjGyLsieYURIUauX667tEztfSdjL_KcS_HZT3pp4KmiwjTDMTTpWAbstVdmzFBgP1rNdZ6R5iVDyFN6D0pKbyy6wtqaAsU6IL313o2c3vJck4kyjAfCXVNCtqZLRnt1vSbwNem7arLvAEYUBuuqsUmlqRTZ4gQ4Q4jMPUdQ",
+        "extra": 1
+      }
+    },
+    {
+      "what": "a field missing",
+      "body": {
+        "v": 1,
+        "device": "dev-NotifyVector0001",
+        "seq": 2,
+        "nonce": "wMHCw8TFxsfIycrL",
+        "data": "tgOZDqaVxGQh1XdbbbeRdifTfYGGuXruZHsaJs6IGVpd6gcBCc326mH5lZvZxj5FEfLh9TqtI9n-bjGyLsieYURIUauX667tEztfSdjL_KcS_HZT3pp4KmiwjTDMTTpWAbstVdmzFBgP1rNdZ6R5iVDyFN6D0pKbyy6wtqaAsU6IL313o2c3vJck4kyjAfCXVNCtqZLRnt1vSbwNem7arLvAEYUBuuqsUmlqRTZ4gQ4Q4jMPUdQ"
+      }
+    }
+  ],
+  "refusedAnswers": [
+    {
+      "what": "one bit changed",
+      "to": "full",
+      "body": {
+        "v": 1,
+        "nonce": "ICEiIyQlJicoKSor",
+        "data": "2bWYHzcNszfVaVTkK8O9yOhzbcDFHEp6IbVuR2sHfjjbu3n4IYj78uMQa_2_ChEPqJ6gXxMhSRyG6KpURVbswsc0LKqk14I"
+      }
+    },
+    {
+      "what": "the answer to another request",
+      "to": "change",
+      "body": {
+        "v": 1,
+        "nonce": "ICEiIyQlJicoKSor",
+        "data": "2LWYHzcNszfVaVTkK8O9yOhzbcDFHEp6IbVuR2sHfjjbu3n4IYj78uMQa_2_ChEPqJ6gXxMhSRyG6KpURVbswsc0LKqk14I"
+      }
+    },
+    {
+      "what": "the request sent back",
+      "to": "full",
+      "body": {
+        "v": 1,
+        "nonce": "sLGys7S1tre4ubq7",
+        "data": "HqJ9ie762Yjpdl7BMoeP7PwAart85eiAmqkg-X9BbTgr1YCv3zxpWbHLYQ_N4frVJGi_lOZ1ybCQfJ5pHa90JJ7XYHp_LNL61p-ArqKGQ-qLNf_Dexax9aI7UyxFDx3dliStWhTvIlTdhWf_xXvJxLw_9nxQb4PvdpDOX7coSsD-cfJl3Pul-FrjJ2KBQeksJZt0dvhkXVhi0yGWcc1jrOsTMGRBJ-ET2NGTRM0kj397YwwNeihOBGu8kynq0skWfmPHA9xkxkQ2NjnoekeTVZFjFmpgFxIXVbEn0iwdEMDinrb6Bpp8PeCF5h-gHaSOm4CISPBH"
+      }
+    }
+  ]
+}

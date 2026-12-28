@@ -153,6 +153,13 @@ export function usePairing({ remote, onSetUp, onLeave, kind: given, pairedId, re
   const used = win.state === "used" || win.state === "declined" || win.state === "dropped";
   useEffect(() => { if (used) setStep((now) => (now === "scan" || now === "home" ? "code" : now)); }, [used]);
 
+  // The phone's own page says which screen it shows: on to the same one, once per word and never back.
+  const phoneAt = apple && win.state === "open" ? status?.pairingStep ?? null : null;
+  useEffect(() => {
+    if (phoneAt === "home") setStep((now) => (now === "scan" ? "home" : now));
+    else if (phoneAt === "code") setStep((now) => (now === "scan" || now === "home" ? "code" : now));
+  }, [phoneAt]);
+
   const choose = (next: Kind, plugged = false) => {
     setKind(next); setLast(next); setFromCable(plugged); setWithTool(false); setSlipped(false); setPicked(null);
     // A phone on the cable has USB debugging on already.

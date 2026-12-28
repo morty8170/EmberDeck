@@ -99,6 +99,6 @@ describe("widget builder system values", () => {
     // Network values are only read while something shows them, so a built widget with a rate asks for them.
     const rate = { layout: "row" as const, blocks: [{ id: "n", type: "value" as const, source: { kind: "network" as const, field: "down" as const } }] };
     expect(demandsOf(rate)).toEqual(["network"]);
-    expect(validCustom({ layout: "row", blocks: [{ id: "x", type: "value", source: { kind: "system", field: "secret" } }] })).toBe(false);
+    expect(validCustom({ layout: "row", blocks: [{ id: "x", type: "value", source: { kind: "system", field: "not a name" } }] })).toBe(false);
   });
 });

@@ -66,7 +66,10 @@ dashboard and reconnects by itself.
   buttons, and **+N** opens what does not fit in a sheet. Tablets show the buttons as on the PC. See
   [Direct controls](#direct-controls).
 - If the PC is off or asleep, the phone says so calmly (for example **PC is asleep or off · last connected 22:14**)
-  and keeps trying; when the PC is back it continues without you doing anything.
+  and keeps trying; when the PC is back it continues without you doing anything. **Try again** (**Erneut versuchen**)
+  tries at once. The icon on an iPhone or iPad is meant to open EmberDeck even while the PC is off: once you have
+  opened EmberDeck from the Home Screen at home, iOS may keep its page. (It may also clear it at any time; then its own
+  error page shows until the PC is back.)
 - After an EmberDeck update, the phone reloads itself (**EmberDeck was updated – reloading in 5 s**).
 - The phone normally keeps one live connection (WebSocket) to the PC. If it cannot be opened (Safari on iPhone and iPad
   sometimes leaves it hanging), the page switches by itself to a slower connection over plain HTTP requests and tries
@@ -118,7 +121,7 @@ or the USB cable. Later you change it under **Settings → Phone & tablet → De
 page names, and for a single device under **Phone & tablet → device → Settings → Rights**. The page also says
 **Unencrypted over Wi-Fi – only on your own home network. Safest over the USB cable with the EmberDeck app.** (**Im WLAN
 unverschlüsselt – nur im eigenen Heimnetz. Am sichersten per USB-Kabel mit der EmberDeck-App.**). A silent installation
-takes `/DEVICERIGHTS=control,launch,haScripts,pcActions,pcControl,discord,approvals,data` with the rights you want
+takes `/DEVICERIGHTS=control,launch,haScripts,pcActions,pcControl,discord,approvals,files,data` with the rights you want
 (`view` for none of them); EmberDeck takes the value over on its first start. The value is kept for the Windows account
 that runs the installer: a silent installation started by an administrator who is not the user leaves it with the
 administrator's account, so the user's EmberDeck starts with everything allowed. Only a new installation asks or uses
@@ -154,7 +157,7 @@ For **Phone & tablet** the setup then has these steps:
    (**Trotzdem weiter**) goes on without it. For Android the step also says when you can unplug the cable. If the home
    network does not work, **I only use the cable** (**Ich nutze nur das Kabel**) goes on without it.
 5. **iPhone and iPad: pairing.** These, too, are the steps of [Pair a device](#on-an-iphone-or-ipad), one at a time:
-   scan the code, add EmberDeck to the Home Screen, open it there and enter the short code. **Pair later** (**Später
+   scan the code, add EmberDeck to the Home Screen, open it there and photograph the code. **Pair later** (**Später
    koppeln**) skips it. **Pair another device** (**Weiteres Gerät koppeln**) pairs the next one right after the first.
 6. **This is how it looks** (**So sieht es aus**): choose what the device shows: **Same as the PC** (**Wie am PC**; for
    **Phone & tablet** alone it is **Default pages**, **Standardseiten**) or a template. Beside it you see the device
@@ -197,6 +200,14 @@ device, EmberDeck offers it when a device pairs). At the end the window **Phone 
 paired. **Later** (**Später**) shows the card once more after 7 days, and **Later** on that card ends it;
 **Not interested** (**Kein Interesse**) hides it for good. **Settings → Phone & tablet** is always there.
 
+### Rights after updating from a version before 0.36
+
+Version 0.36 adds the right **Send files to the PC** (**Dateien an den PC senden**). On its first start a device you paired
+before gets it only if it was allowed everything, every right and every data area. The same goes for the default for new
+devices. If you restricted anything, all of it stays exactly as it is, and you switch the new right on yourself under
+**Phone & tablet → device → Settings → Rights** (**Handy & Tablet → Gerät → Einstellungen → Rechte**). This happens once:
+what you switch off afterwards stays off.
+
 ### Rights after updating from a version before 0.31
 
 Since version 0.31 phones and tablets may do everything by default, **also the ones paired before**. On the first start
@@ -214,7 +225,7 @@ until it is done; removing a device always works.
 
 Pairing connects one phone or tablet to this PC. You do it once per device.
 
-<p align="center"><img src="media/remote-settings-pair.webp" width="80%" alt="Pairing dialog on the PC for an iPhone, step 1 of 4, Scan the code: a QR code with the time it stays valid and the address 192.0.2.10 port 47823 to type into Safari instead (demo values)"></p>
+<p align="center"><img src="media/remote-settings-pair.webp" width="80%" alt="Pairing dialog on the PC for an iPhone, step 1 of 4, Scan the code: a QR code and the address 192.0.2.10 port 47823 to type into Safari instead (demo values)"></p>
 
 On the PC choose **Pair a device** (**Gerät koppeln**) under **Settings → Phone & tablet**, **Pair a device…** in the
 menu of EmberDeck's icon next to the clock, or **+** in the window **Phone & tablet**.
@@ -231,14 +242,21 @@ second screen, the dialog offers **Switch on** (**Einschalten**). Your dashboard
 No cable is needed; the PC and the device have to be on the same Wi-Fi.
 
 1. **Scan the code** (**Code scannen**): point the camera at the QR code and tap the link, or type the address beside it
-   into Safari. The QR code is valid for **120 seconds** (the dialog counts down) and works once; **Show a new code**
-   (**Neuen Code zeigen**) makes a new one.
-2. **Add to Home Screen** (**Zum Home-Bildschirm**): tap **Share** in Safari, choose **Add to Home Screen** and open
-   EmberDeck from there. The page on the device says so too (**First to the Home Screen**, **Erst zum
-   Home-Bildschirm**). Do not pair in Safari itself: the Home Screen app does not share the browser's data, so a pairing
-   made there is not kept.
-3. **Enter the code** (**Code eingeben**): type the **short code** from the PC into EmberDeck on the device. It is valid
-   for **10 minutes**.
+   into Safari.
+2. **Add to Home Screen** (**Zum Home-Bildschirm**): the page on the device (**First to the Home Screen**, **Erst zum
+   Home-Bildschirm**) names the buttons of its browser. In Safari on iOS 26 and later: tap **…**, then **Share**, scroll
+   down to **Add to Home Screen**, leave **Open as Web App** on and tap **Add**. On iOS 17 and 18, **Share** is in the bar
+   at the bottom; on an iPad it is at the top. Then open EmberDeck from the Home Screen. Do not pair in Safari itself:
+   the Home Screen app does not share the browser's data, so a pairing made there is not kept.
+3. **Photograph the code** (**Code fotografieren**): the PC shows the same QR code once more. In EmberDeck on the device
+   tap **Photograph the code** and take a picture of it (or choose one you took). The picture is read on the device and
+   never leaves it. Or type the **short code** beside it.
+
+Both codes are valid for **10 minutes** and work once; **Show a new code** (**Neuen Code zeigen**) makes new ones. While
+the dialog is open, it turns to the page that fits as the device gets there.
+
+If EmberDeck opens in the browser instead of as an app, the icon was added without **Open as Web App**: delete it and add
+it once more.
 
 ### On an Android phone or tablet
 
@@ -525,19 +543,25 @@ These are the rights, in the order in which every list of them shows them:
 | **Home Assistant scripts and scenes** (**Home-Assistant-Skripte und Szenen**) | Scripts and scenes from the smart home tiles. |
 | **Start programs and shortcuts** (**Programme und Shortcuts starten**) | Every kind of saved shortcut tile, the blocks of built widgets, games, starting or resuming a music app, Steam's window and a Steam friend's chat or profile, see [Starting programs from the phone](#starting-programs-from-the-phone). |
 | **PC actions** (**PC-Aktionen**) | Lock, displays off, sleep, hibernate, sign out, restart and shut down, see below; and [installing an EmberDeck update](#installing-an-emberdeck-update-from-the-device) the PC has ready. |
-| **PC controls** (**PC-Steuerung**) | The brightness of the PC's monitors, **Do not disturb**, the power plan, OLED protection, the kitchen timer and bringing PC windows to the front. |
+| **PC controls** (**PC-Steuerung**) | The brightness of the PC's monitors, **Do not disturb**, the power plan, OLED protection, the kitchen timer, bringing PC windows to the front, HDR and capture. |
 | **Control Discord** (**Discord bedienen**) | The PC's microphone and sound in Discord, muting a person in the call for the PC only, looking through your servers and their voice channels, joining one of them or a favourite, leaving the call (and rejoining it within 60 seconds) and saving or removing favourites. |
 | **AI approvals** (**KI-Freigaben**) | Allowing or declining requests of Claude Code and Codex. |
+| **Send files to the PC** (**Dateien an den PC senden**) | Sending photos and other files to the PC, only into a folder of their own. |
 
 Every right but **Control** needs **Control**: switching one on switches **Control** on, and switching **Control** off
 is **View only**, which switches every other right off (the data areas stay as they are). **By default a new device may
 do everything**: the installer and the setup start with everything allowed, and the pairing dialog ticks the default
-rights, so there you untick what a device should not do. The update to this version raised every paired device once, see
-[Rights after updating](#rights-after-updating-from-a-version-before-031).
+rights, so there you untick what a device should not do. What an update does to devices you paired before: [Rights after
+updating](#rights-after-updating-from-a-version-before-036).
+
+**Show this phone's notifications** (**Mitteilungen dieses Handys zeigen**) stands apart, below these answers in the
+settings of a device that uses the EmberDeck app. It is off for every device until you switch it on there, for this one
+device. The installer, the setup and the pairing dialog do not ask for it, **Allow everything** does not include it, and no
+update switches it on. It needs **Control**, and **View only** switches it off.
 
 > [!WARNING]
 > Over Wi-Fi the connection is unencrypted. With rights that act on the PC (starting programs and shortcuts, PC actions,
-> PC controls, Discord, AI approvals), someone who can read **and** change your Wi-Fi traffic can change the page and
+> PC controls, Discord, AI approvals, sending files), someone who can read **and** change your Wi-Fi traffic can change the page and
 > trigger them with that device's key: shortcuts, scripts, PC actions and AI approvals. Over the USB cable nothing goes
 > through the Wi-Fi, and the EmberDeck app checks the cable before it uses its key; without the cable the app uses the
 > Wi-Fi like a browser. Use rights like these only on your own home network, and turn off what a device does not need.
@@ -610,7 +634,8 @@ rights, so there you untick what a device should not do. The update to this vers
   favourites. With **Start programs and shortcuts** and the data area **Games** a friend's Steam chat or profile opens
   on the PC. Favourites and the Steam setup are changed on the PC only.
 - **Never from a phone:** settings, the profile, credentials, updates (apart from
-  [installing one the PC has ready](#installing-an-emberdeck-update-from-the-device)), files, pairing and rights.
+  [installing one the PC has ready](#installing-an-emberdeck-update-from-the-device)), files (apart from sending some with **Send files to the PC**), pairing
+  and rights.
 - **When something is refused, the phone says where to allow it.** A widget or button whose right or data area is off
   shows **Not shared with this device** (**Für dieses Gerät nicht freigegeben**) and the way to it on the PC: **Phone &
   tablet**, the device's name, **Settings**, **Rights** and the name of the right or data area. Every dashboard widget
@@ -1081,7 +1106,8 @@ liegt.**).
 
 Every start notice on the phone has **Show diagnostics** (**Diagnose anzeigen**), and the page's address with `#diag` at
 the end (for example `http://<PC address>:47823/#diag`) opens the same view. It shows the browser and its version,
-**Browser recent enough**, **Secure context** (**no (normal on Wi-Fi)**), cable or Wi-Fi, whether the **Connection to
+**Browser recent enough**, whether it was **Opened from the Home Screen**, the size of the page and of the screen, the
+**Free edges**, **Secure context** (**no (normal on Wi-Fi)**), cable or Wi-Fi, whether the **Connection to
 the PC (WebSocket)** is reachable and, under **Saved errors**, the codes with stage and time. It pairs nothing, signs in
 nothing and sends nothing (it only opens the PC's connection and closes it again at once), and it also works on browsers
 too old for the dashboard. **Back to EmberDeck** leaves it. The phone keeps at most five codes, only code, stage and
@@ -1106,9 +1132,11 @@ Start with [Not working?](#not-working): it runs the checks and names the steps 
 | Guest network, "AP isolation" | Guest networks and routers with client isolation stop devices from talking to each other. Put both in the main network or turn the isolation off. |
 | Mesh Wi-Fi with several subnets | If phone and PC get addresses in different ranges, the firewall rule (local subnet only) and the server do not reach across. Connect both to the same router or node, or use the Android app on the USB cable. |
 | Mobile data | The phone must use the Wi-Fi of your home network; the PC is not reachable from the internet, on purpose. On the road, the optional [remote access over a private VPN](remote-access.md) reaches the PC without opening it to the internet. |
-| **Address changed** (**Adresse geändert**) | The server listens on one address. When the PC gets a new one, the server starts again on the new address by itself, but paired phones still look for the old one. **iPhone and iPad:** pair them again (in the Home Screen app with the code). **Android app:** plug the phone in by USB once and open the app, then it gets the new address without a new pairing. The window **Phone & tablet** and the settings say so. Giving the PC a fixed address in your router avoids this. |
+| **Address changed** (**Adresse geändert**) | The server listens on one address. When the PC gets a new one, the server starts again on the new address by itself, but paired phones still look for the old one. **iPhone and iPad:** delete the EmberDeck icon and pair again; an icon keeps the address it was made with. **Android app:** plug the phone in by USB once and open the app, then it gets the new address without a new pairing. The window **Phone & tablet** and the settings say so. Giving the PC a fixed address in your router avoids this. |
 | **No Wi-Fi or LAN found** (**Kein WLAN oder LAN gefunden**) | EmberDeck only uses private addresses of real network adapters, never virtual ones (Hyper-V, WSL, Docker, VPN). If the PC's network card is shared through a Hyper-V external switch, its address sits on a virtual adapter and EmberDeck finds none; this is a known limit. |
-| The iPhone does not pair | Use the Home Screen app and the short code, not the browser link. See [Pairing a device](#pairing-a-device). |
+| The iPhone does not pair | Pair in the Home Screen app, with a photo of the code or the short code, not in the browser. See [On an iPhone or iPad](#on-an-iphone-or-ipad). |
+| Safari warns that the connection is not secure | There is no HTTPS on the home network, so this is normal for EmberDeck's address. Continue there anyway, but not on other people's networks. |
+| **This code belongs to another address** (**Dieser Code gehört zu einer anderen Adresse**) | The icon was made with another address of the PC, or the code is another PC's. Delete the icon and scan the code with the Camera app. |
 | The phone goes dark | See [Keeping the screen awake](#keeping-the-screen-awake). |
 | The port is in use or reserved | Another program uses `47823`, or Windows reserved it. EmberDeck names this and does not move to another port by itself. In **Settings → Phone & tablet**, **Change port** (**Port ändern**) beside the status opens **Advanced: port and network adapter**. Choose another port, then allow the firewall rule again (**Allow**, **Freigeben**: the rule is made for one port) and pair the devices again. |
 | USB: **Allow on the phone** (**Am Handy erlauben**) | The phone asks whether to allow USB debugging from this PC. Confirm it there (**Always allow**). Nothing shows up at all: use a data cable and check that USB debugging is on. |
@@ -1126,12 +1154,12 @@ Start with [Not working?](#not-working): it runs the checks and names the steps 
 The phone shows a start code on its notice (**Code: …**); a refused page shows a reason code (**Grund / Reason: …**).
 Choose the code in **Not working?** under **Error message with a code** to get the steps for it. A start notice
 (`E-BOOT-…`, `E-BROWSER-OLD`) removes the one-time pairing code of a QR link from the address, so it does not stay in
-the browser history; after **Reload**, pair with the short code or scan a new QR code.
+the browser history; after **Reload**, scan the QR code again or pair with the short code.
 
 | Code | What the phone says | Meaning | What to do |
 | --- | --- | --- | --- |
 | `E-BOOT-ERROR` | **EmberDeck could not start.** | The page arrived, but its start failed in the browser. | Reload. If that does not help: update the browser and turn off an ad blocker or data saver for the page; on Android use the [EmberDeck app](#the-emberdeck-app-android). |
-| `E-BOOT-TIMEOUT` | **EmberDeck does not load.** | The page arrived, but its files did not within 15 seconds; usually a weak or stuck connection. If the page still starts, the PC is not told. | Reload. Over Wi-Fi: phone and PC on the same Wi-Fi, closer to the router. Over the cable: cable plugged in and **Allow the USB connection** (**USB-Verbindung erlauben**) on at the PC. Is EmberDeck running? |
+| `E-BOOT-TIMEOUT` | **EmberDeck does not load.** | The page arrived, but its files did not within 15 seconds; usually a weak or stuck connection. Or the browser had kept the page and the PC does not answer. If the page still starts, the PC is not told. | Reload. Over Wi-Fi: phone and PC on the same Wi-Fi, closer to the router. Over the cable: cable plugged in and **Allow the USB connection** (**USB-Verbindung erlauben**) on at the PC. Is EmberDeck running? |
 | `E-BROWSER-OLD` | **This browser is too old for EmberDeck.** On iPhone and iPad: **This device's system is too old for EmberDeck.** | The browser lacks what the page needs, or cannot read its files. On iPhone and iPad every browser depends on the system. | iPhone and iPad: update to iOS or iPadOS 17 or later (**Settings → General → Software Update**), then reload. A device that cannot be updated to version 17, such as an iPad that ends at iPadOS 15, cannot show EmberDeck. Others: update the browser (Chrome 122 or later) and reload; on Android use the [EmberDeck app](#the-emberdeck-app-android). |
 | `E-LOAD-TIMEOUT` | **EmberDeck is taking unusually long to load.** | The dashboard's main file has not arrived after 15 seconds; the page keeps waiting. If it still arrives and the page starts, the PC is not told (a slow start is no failure). | **Reload** often helps. Over Wi-Fi: phone and PC on the same network, a weak Wi-Fi is the usual cause. Over the cable: is it still plugged in? |
 | `E-LOAD-FAILED` | **EmberDeck could not be loaded. Please reload the page.** | The dashboard's files failed to load, also after the page reloaded itself. | Reload. If it stays like this, the connection is unreliable: over Wi-Fi check the Wi-Fi, over the cable the cable and **Allow the USB connection** (**USB-Verbindung erlauben**) at the PC. |

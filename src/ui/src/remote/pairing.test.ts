@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { b64u, fromB64u } from "./protocol";
-import { decodeManualCode, formatManualCode, socketUrl, takePairSecret } from "./pairing";
+import { codeCaret, decodeManualCode, formatManualCode, socketUrl, takePairSecret } from "./pairing";
 
 const vector = JSON.parse(readFileSync(join(__dirname, "protocol-vector-v1.json"), "utf8")) as { manualCode: string; manualCodeBytes: string; secretS: string };
 
@@ -36,6 +36,16 @@ describe("manual code", () => {
   it("formats what is typed in groups of four", () => {
     expect(formatManualCode("60rk4csm6m")).toBe("60RK-4CSM-6M");
     expect(formatManualCode("60RK-4CSM-6MV3-EE1S-XX")).toBe("60RK-4CSM-6MV3-EE1S");
+  });
+});
+
+describe("the cursor in the code", () => {
+  it("stays behind the character that was typed or before the one that was removed, whatever dashes come and go", () => {
+    const code = "60RK-4CSM-6MV3-EE1S";
+    // After n characters: at the end of a group before its dash.
+    expect([0, 1, 4, 5, 8, 9, 16].map((n) => codeCaret(code, n))).toEqual([0, 1, 4, 6, 9, 11, 19]);
+    expect(codeCaret("60R", 3)).toBe(3);
+    expect(codeCaret("60R", 9)).toBe(3);
   });
 });
 

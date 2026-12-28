@@ -31,7 +31,7 @@ Default folder: `%LOCALAPPDATA%\EmberDeck` (test copies: their own folder via `-
 | `profile.json`, `backups\`, `profiles\` | Layouts, appearance, shortcuts (paths, arguments), widget settings, backups | Your Windows user profile |
 | `remote.json` | Only with the optional phone and tablet display: how you use EmberDeck (second screen, phone and tablet, both), whether the server is on, its port, the network adapter you chose (its Windows id, only if you chose one), whether it starts hidden, whether the USB connection is allowed and the `adb` EmberDeck uses: the folder you chose or that of its own download (`tools\platform-tools`), with the SHA-256 checksums of `adb.exe` and its two DLLs; the default rights for new devices, whether the EmberDeck app is updated automatically, and the marker and card count of the one-time raise of the rights. Never part of `profile.json`, exports, backups or reports | Your Windows user profile |
 | `remote-grants.json` | Only with the optional phone and tablet display: the default rights for new devices and which state of the rights the data folder has seen (so the one-time raise never runs twice, also after going back to an older version). No secret. Never part of `profile.json`, exports, backups or reports | Your Windows user profile |
-| `remote-devices.bin` | Only with the optional phone and tablet display: the paired devices with name, kind (phone or tablet), key, rights and data areas, layout assignment, the look you chose for it and the side this PC shows first, the platform (iOS or Android) and the screen the device last reported (its size, the size and the free edges of the page in portrait and in landscape, and whether a browser's bars stand around it), the last client line it sent (for example "app 1.0.0 · WebView 124", display only), the PC's Wi-Fi address last given to the Android app over the cable, and when it was paired and last seen | Windows DPAPI (only this account on this PC) |
+| `remote-devices.bin` | Only with the optional phone and tablet display: the paired devices with name, kind (phone or tablet), key, rights and data areas (and which state of the rights the list has seen), layout assignment, the look you chose for it and the side this PC shows first, the platform (iOS or Android) and the screen the device last reported (its size, the size and the free edges of the page in portrait and in landscape, and whether a browser's bars stand around it), the last client line it sent (for example "app 1.0.0 · WebView 124", display only), the PC's Wi-Fi address last given to the Android app over the cable, and when it was paired and last seen | Windows DPAPI (only this account on this PC) |
 | `tools\` | Only after you asked for it, with **Load the Android tool** (**Android-Werkzeug laden**), with **Download** (**Jetzt laden**) in **Pair a device** (**Gerät koppeln**), or by allowing the USB connection yourself (**Allow the USB connection**, **USB-Verbindung erlauben**) while no `adb` was found: Google's Android SDK Platform-Tools for the USB mode (`tools\platform-tools`: `adb.exe`, its two DLLs and Google's notice file), checked and pinned as described [below](#phone-and-tablet-optional-local-server). Removed when EmberDeck is uninstalled | Your Windows user profile |
 | `tray-hint.txt` | Only the word "shown": the one-time Windows notification that EmberDeck keeps running in the notification area (its window closed while phones and tablets are served) was shown | Your Windows user profile |
 | `home-assistant.json` | Address, chosen entities, state rules and, if you confirmed one, the SHA-256 fingerprint of your Home Assistant's certificate with its address | Your Windows user profile |
@@ -149,10 +149,13 @@ for connections from your own home network. It is described in [Phone and tablet
 
 - **Where it listens:** on one private address of a real network adapter (never a VPN or virtual adapter) and one port
   (default `47823`), only while Windows calls that network **Private**; it stops within 5 seconds otherwise. When the
-  PC gets a new address, the server moves to it and the settings say that iPhone and iPad need pairing again and an Android phone needs the cable once. A Windows
+  PC gets a new address, the server moves to it and the settings say that iPhone and iPad need a new icon and pairing again and an Android phone needs the cable once. A Windows
   Firewall rule named **EmberDeck Remote Display** allows TCP port `47823` for the private profile and the local subnet
   only, for EmberDeck's program. EmberDeck creates it after you confirm (or the installer, for all users, if you chose
   a phone or tablet).
+- **The page in the browser:** the browser of a phone or tablet may keep EmberDeck's page (its start page, scripts and
+  manifest, none of your data). It is meant to let the icon open while the PC is off. A photo of the pairing code is
+  read on the device and never sent.
 - **No encryption:** the connection is plain HTTP on your home network, also when a phone uses the slower HTTP
   connection instead of the live one (Safari). Pairing and every command are signed, but the content that the phone
   shows can be read by anyone who can read your Wi-Fi traffic.
@@ -193,9 +196,11 @@ for connections from your own home network. It is described in [Phone and tablet
   Home Assistant), **Home Assistant scripts and scenes**, **Start programs and shortcuts** (every kind of saved shortcut
   tile, built widgets, games, music apps, Steam), **PC actions** (lock, displays off, sleep, hibernate, sign out,
   restart, shut down), **PC controls** (monitor brightness, do not disturb, power plan, OLED protection, kitchen timer,
-  bringing windows to the front), **Control Discord** (microphone, sound, muting a person in the call for the PC only,
+  bringing windows to the front, HDR, capture), **Control Discord** (microphone, sound, muting a person in the call for the PC only,
   looking through your servers and their voice channels, joining or leaving one, saving and removing favourite voice
-  channels) and **AI approvals** (allowing or declining requests of Claude Code and Codex). Without **Control** a device
+  channels), **AI approvals** (allowing or declining requests of Claude Code and Codex) and **Send files to the PC** (photos
+  and other files, only into a folder of their own). Whether the PC shows a phone's notifications is none of these: a
+  switch of its own per device, off until you turn it on, in no default and never switched on by an update. Without **Control** a device
   only looks (**View only**, **Nur ansehen**). The PC shows no Windows notification for what a device does, not even
   when it switches the microphone on. Starts, PC actions, PC controls (the brightness slider and the timer's **One more
   minute** button bundled within 30 seconds), Discord actions, answers to AI requests, new tasks, ticks and notes,
@@ -204,9 +209,10 @@ for connections from your own home network. It is described in [Phone and tablet
   text; music, volume, muting, the audio device, looking through Discord's servers and channels, and the sleep timer and
   smart home from their own widgets leave none. If a device should not do something, take that right away from it or
   remove it on the PC. Over Wi-Fi these commands travel unencrypted like everything else there. The first start of the
-  version that brought these rights gave every paired device all of them once and said so. Never from a device:
-  settings, anything else in the profile, credentials, updates (apart from installing one the PC has ready), files,
-  pairing and rights; no thermostats, locks, alarms or cameras.
+  version that brought these rights gave every paired device all of them once and said so; **Send files to the PC** came
+  later and went only to devices that were allowed everything. Never from a device:
+  settings, anything else in the profile, credentials, updates (apart from installing one the PC has ready), files (apart
+  from sending some with that right), pairing and rights; no thermostats, locks, alarms or cameras.
 - **The device's own rights:** when it connects, a device is told its own name as stored on the PC and what it may
   do (its rights and data areas), so it can show them in its sheet and say where on the PC something refused is
   allowed. Nothing about other devices. Over Wi-Fi the name can be read like everything
@@ -253,8 +259,8 @@ for connections from your own home network. It is described in [Phone and tablet
   access](remote-access.md)). `remote.json` keeps
   the switch and, only if you enter it, the PC's Tailscale name (`….ts.net`). The EmberDeck app keeps the address for on
   the road beside its Wi-Fi address, and so does a paired page in a browser, in that page's storage beside its pairing key,
-  until you turn the remote access off. While it is on, the browser may also keep EmberDeck's page itself, so its icon
-  opens away from home; that page holds none of your data. If the PC is updated while the phone is on the road, the page
+  until you turn the remote access off. The page the browser keeps opens away from home, too; it holds none of your
+  data. If the PC is updated while the phone is on the road, the page
   opens at the VPN address with a one-time handover, which lives in the address for a moment and is removed at once, and
   keeps a separate credential of the same device there. The problem report holds only states and yes/no flags for all
   this, never the address or the name.

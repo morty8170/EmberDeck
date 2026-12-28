@@ -181,6 +181,14 @@ powershell -File scripts/Test-Installer.ps1                # … installed, repa
   `npm run build`) checks the phone page in WebKit at iPhone and iPad sizes as a Home Screen web app against a built-in
   demo PC: pairing, every widget live, no app bridge, safe areas. It needs no network and uses demo data only; without
   Playwright's WebKit (`npx playwright install webkit`) it is skipped.
+- **Pairing an iPhone or iPad in WebKit (opt-in)**: `npx playwright test e2e/webkit-pairing.spec.ts` (in `src/ui`,
+  after `npm run build`) checks the way to the Home Screen for each browser, pairing with a photo of the code, a refused
+  code, a socket that hangs, a kept page that meets an updated PC and a cold start with the PC off, at iPhone and iPad
+  sizes in both languages. What only iOS does (adding the icon, the camera, sockets after the lock screen) needs a real
+  device. `node scripts/make-start-images.mjs` draws the start pictures for the screens of iPhone and iPad.
+- **Pairing on the PC (opt-in)**: `npx playwright test e2e/pair-pc.spec.ts` (in `src/ui`, after `npm run build`)
+  measures the steps for an iPhone and an iPad in the pairing dialog and in the first setup, in Edge with demo data: eight
+  PC sizes, both languages, text at 100, 120 and 140 %.
 - **Too old a device (opt-in)**: `npx playwright test e2e/too-old.spec.ts` (in `src/ui`, after `npm run build`) starts
   the phone page in WebKit and Chromium as an engine without lookbehind in regular expressions sees it: the notice
   `E-BROWSER-OLD`, `E-LOAD-FAILED` only for a file that does not arrive, and an unchanged normal start.

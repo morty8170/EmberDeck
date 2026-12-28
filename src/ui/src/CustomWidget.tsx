@@ -1,6 +1,6 @@
 // Widget builder: the rendered widget and its editor (no code; blocks, data, actions and rules by tapping).
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { ArrowDown, ArrowUp, Copy, Download, ImagePlus, Plus, Save, Trash2, Upload, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CircleFadingArrowUp, Copy, Download, ImagePlus, Plus, Save, Trash2, Upload, X } from "lucide-react";
 import { useDeckActions, useInbox, useProfile, useSnapshot, useSnapshotOf } from "./DeckContext";
 import type { Snapshot } from "./types";
 import { ChoiceChips, ConfirmActions, Dialog } from "./dialogs";
@@ -12,10 +12,11 @@ import { usePingDemand } from "./pingDemand";
 import { useDemand } from "./featureHooks";
 import { useHaCatalog } from "./haInterest";
 import { demandsOf } from "./custom";
-import { actionLabel, applyRules, blockLabels, blockTypes, formatReading, isOnOffSource, markImportedCustom, readSource, usesPing, validCustom,
-  type Action, type Block, type BlockType, type Context, type CustomWidget, type DataSource, type Reading, type Rule } from "./custom";
+import { actionLabel, applyRules, blockLabels, blockTypeName, blockTypes, drawnCustom, formatReading, isOnOffSource, markImportedCustom, newerAction, newerBlock, readSource, usesPing, validCustom,
+  type Action, type Block, type BlockType, type Context, type CustomWidget, type DataSource, type DrawnBlock, type Reading, type Rule } from "./custom";
 import { labels, msg, t } from "./i18n";
 import { lazyPart } from "./lazyPart";
+import { needsNewer } from "./newer";
 import { num, unitText, withUnit } from "./numberFormat";
 import { runShortcut } from "./runShortcut";
 import { useApplyAudioProfile } from "./AudioProfilesPanel";
@@ -37,7 +38,8 @@ export function useActionRunner() {
   const applyAudio = useApplyAudioProfile();
   const [ask, setAsk] = useState<{ title: string; subtitle: string; label: string; danger: boolean; go: () => void } | null>(null);
   const execute = (action: Action | undefined) => {
-    if (!action) return;
+    // One of a later version never runs, not even in part (newer.ts).
+    if (!action || newerAction(action)) return;
     switch (action.kind) {
       case "deck": window.dispatchEvent(new CustomEvent(deckActionEvent, { detail: action.action })); return;
       case "shortcut": {
@@ -91,9 +93,9 @@ export function usePress(onTap: (() => void) | undefined, onLong: (() => void) |
 }
 
 /** A block with what it shows now. `part`: the same for the arrangement, a number at its widest. */
-interface Shown { block: Block; reading: Reading; text: string; color?: string; part: Part }
+interface Shown { block: DrawnBlock; reading: Reading; text: string; color?: string; part: Part }
 /** Null when a rule hides the block. */
-function showBlock(block: Block, ctx: Context): Shown | null {
+function showBlock(block: DrawnBlock, ctx: Context): Shown | null {
   const reading = readSource(block.source, ctx), { color, hide } = applyRules(block.rules, reading);
   if (hide) return null;
   const { type, size, label } = block, value = formatReading(block, reading), unit = reading.value != null && !reading.textual ? block.unit : undefined;
@@ -105,7 +107,7 @@ function showBlock(block: Block, ctx: Context): Shown | null {
   // Room for the digits a number will soon have: "9" for "100", "7.4" for "12.3". A time never gets longer.
   const number = type !== "text" && (text === "—" || /^[-+−]?\d[\d.,:]*(\s[ap]\.?\s?m\.?)?$/i.test(text));
   const digits = text === "—" ? "888" : (reading.value == null ? "" : "8".repeat(Math.max(0, (block.decimals ? 2 : 3) - String(Math.trunc(Math.abs(reading.value))).length))) + text.replace(/\d/g, "8");
-  return { block, reading, color, text, part: { type, size, label, unit, ...(number ? { text: digits } : { text, words: true }) } };
+  return { block, reading, color, text, part: { type, size, label, unit, ...(number ? { text: digits } : { text, words: true }), ...(block.newer ? { sign: true } : {}) } };
 }
 
 function BlockView({ shown: { block, reading, color, text, part }, face, span, history, execute }: { shown: Shown; face: Face; span?: number; history: number[]; execute: (action: Action | undefined) => void }) {
@@ -117,7 +119,10 @@ function BlockView({ shown: { block, reading, color, text, part }, face, span, h
   const label = block.label && <span className="cw-label">{block.label}</span>;
   const number = <strong className="cw-number" data-words={part.words}>{text}{part.unit && !face.bare && <small data-sign={part.unit === "%" || undefined}>{unitText(part.unit)}</small>}</strong>;
   switch (block.type) {
-    case "text": return <div {...props}>{label}<span className="cw-text-value">{text}</span></div>;
+    case "text":
+      // Of a later version, on a card too small for the sentence: a sign, not pieces of words.
+      if (block.newer && !face.whole) return <div {...props} data-cut={undefined} data-sign role="img" aria-label={whole}>{!face.bare && label}<CircleFadingArrowUp aria-hidden="true" /></div>;
+      return <div {...props}>{!face.bare && label}<span className="cw-text-value">{text}</span></div>;
     case "value": {
       // A value with an action is operable like a button (keyboard, screen reader) but keeps the value's look:
       // Enter or Space runs the tap action, or the long-press action when only that one is set.
@@ -173,8 +178,8 @@ export function useBlockData(custom: CustomWidget): { ctx: Context; history: Rec
   return { ctx, history: history.current };
 }
 /** A built widget on the PC and in the builder; a phone or tablet draws it for its own card (widgets/CustomDevice.tsx). */
-export function CustomWidgetView({ custom }: { custom: CustomWidget }) {
-  const root = useRef<HTMLDivElement>(null), room = usePanelRoom(root);
+export function CustomWidgetView({ custom: saved }: { custom: CustomWidget }) {
+  const custom = drawnCustom(saved), root = useRef<HTMLDivElement>(null), room = usePanelRoom(root);
   const { ctx, history } = useBlockData(custom);
   const { execute, dialog } = useActionRunner();
   const blocks = custom.blocks.flatMap((block) => showBlock(block, ctx) ?? []), plan = panelPlan(blocks.map((shown) => shown.part), custom, room);
@@ -250,7 +255,9 @@ export function ActionPicker({ label, value, onChange }: { label: string; value?
   const profile = useProfile();
   const haControls = useHaCatalog();
   const audioProfiles = profile.settings.audioProfiles ?? [];
-  const kind = value?.kind ?? "";
+  // An action of a later version stays until another one is chosen here (newer.ts).
+  const newer = newerAction(value), kind = newer ? "newer" : value?.kind ?? "";
+  if (newer) value = undefined;
   return <div className="cw-picker"><span className="cw-picker-label">{label}</span>
     <select aria-label={label} value={kind} onChange={(e) => {
       const k = e.target.value;
@@ -258,6 +265,7 @@ export function ActionPicker({ label, value, onChange }: { label: string; value?
         : k === "ha" ? { kind: "ha", entity: haControls[0]?.id ?? "" } : k === "url" ? { kind: "url", url: "https://" }
         : k === "audio" ? { kind: "audio", profile: audioProfiles[0]?.id ?? "" } : { kind: "power", action: "lock" });
     }}>
+      {newer && <option value="newer">{t(needsNewer)}</option>}
       <option value="">{t("Keine")}</option><option value="deck">{t("EmberDeck-Aktion")}</option><option value="shortcut">{t("Shortcut")}</option>
       <option value="ha">{t("Home Assistant schalten")}</option><option value="url">{t("Webseite öffnen")}</option><option value="power">{t("PC-Aktion")}</option>
       <option value="audio" disabled={!audioProfiles.length && kind !== "audio"}>{audioProfiles.length ? t("Audioprofil") : t("Audioprofil (erst im Mixer anlegen)")}</option>
@@ -338,7 +346,9 @@ export function CustomWidgetEditor({ initial, onSave, onClose }: { initial: Cust
     setImporting(null);
     // The template opens in the builder (nothing runs and nothing is saved yet). Its Home Assistant and web actions
     // keep asking before each run until they are chosen again here.
-    setDraft(markImportedCustom(structuredClone(widget.custom))); setSelected(widget.custom.blocks[0].id); toast(t("„{name}“ geladen. Aktionen der Bausteine vor dem Speichern prüfen.", { name: widget.name }));
+    const custom = structuredClone(widget.custom);
+    markImportedCustom(custom);
+    setDraft(custom); setSelected(widget.custom.blocks[0].id); toast(t("„{name}“ geladen. Aktionen der Bausteine vor dem Speichern prüfen.", { name: widget.name }));
   };
   // Export: web links keep scheme, host and path only (no query, fragment or sign-in data).
   const shortenLinks = linksToShorten(draft);
@@ -359,20 +369,20 @@ export function CustomWidgetEditor({ initial, onSave, onClose }: { initial: Cust
           onChange={(columns) => setDraft({ ...draft, columns })} />}
         <h4>{t("Bausteine")}</h4>
         <div className="builder-blocks">
-          {draft.blocks.map((b) => <button key={b.id} className={b.id === selected ? "active" : ""} onClick={() => setSelected(b.id)}>{blockLabels[b.type]}{b.label ? ` · ${b.label}` : ""}</button>)}
+          {draft.blocks.map((b) => <button key={b.id} className={b.id === selected ? "active" : ""} onClick={() => setSelected(b.id)}>{blockTypeName(b.type)}{b.label ? ` · ${b.label}` : ""}</button>)}
         </div>
         <div className="builder-add">{blockTypes.map((t) => <button key={t} className="secondary-button" onClick={() => add(t)}><Plus size={15} />{blockLabels[t]}</button>)}</div>
       </div>
     </div>
     {block && <div className="builder-block">
       <div className="builder-block-head">
-        <h4>{blockLabels[block.type]}</h4>
+        <h4>{blockTypeName(block.type)}</h4>
         <button className="icon-button small" aria-label={t("Baustein nach vorn")} onClick={() => move(-1)}><ArrowUp size={16} /></button>
         <button className="icon-button small" aria-label={t("Baustein nach hinten")} onClick={() => move(1)}><ArrowDown size={16} /></button>
         <button className="icon-button small" aria-label={t("Baustein kopieren")} onClick={() => { const copy = { ...structuredClone(block), id: uid() }; setDraft((d) => ({ ...d, blocks: [...d.blocks, copy].slice(0, 12) })); setSelected(copy.id); }}><Copy size={16} /></button>
         <button className="icon-button small" aria-label={t("Baustein löschen")} disabled={draft.blocks.length === 1} onClick={() => { setDraft((d) => ({ ...d, blocks: d.blocks.filter((b) => b.id !== selected) })); setSelected(draft.blocks.find((b) => b.id !== selected)?.id ?? ""); }}><Trash2 size={16} /></button>
       </div>
-      <div className="builder-fields">
+      {newerBlock(block) ? <p className="info-box">{t(needsNewer)}</p> : <div className="builder-fields">
         <label className="field">{t("Beschriftung")}<input value={block.label ?? ""} maxLength={60} onChange={(e) => setBlock({ label: e.target.value || undefined })} /></label>
         {block.type === "text" && <label className="field">{t("Text (")}{"{wert}"} {" "}{t("= Datenwert)")}<input value={block.text ?? ""} maxLength={200} onChange={(e) => setBlock({ text: e.target.value })} /></label>}
         {block.type !== "image" && <div className="field">{t("Daten")}<SourcePicker value={block.source} onChange={(source) => setBlock({ source })} /></div>}
@@ -392,7 +402,7 @@ export function CustomWidgetEditor({ initial, onSave, onClose }: { initial: Cust
         {(block.type === "button" || block.type === "toggle" || block.type === "value") && <ActionPicker label={t("Lang drücken")} value={block.longAction} onChange={(longAction) => setBlock({ longAction })} />}
         {block.type !== "image" && <><h4>{t("Regeln")}</h4><RulesEditor rules={block.rules ?? []} onOff={isOnOffSource(block.source)} onChange={(rules) => setBlock({ rules: rules.length ? rules : undefined })} /></>}
         {block.action && <p className="muted">{t("Aktion:")}{" "}{actionLabel(block.action, profile.shortcuts, profile.settings.audioProfiles)}</p>}
-      </div>
+      </div>}
     </div>}
     <div className="section-divider" />
     <div className="theme-actions">

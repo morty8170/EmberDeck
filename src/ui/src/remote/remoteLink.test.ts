@@ -376,13 +376,13 @@ describe("socket link", () => {
     const link = createSocketLink(options);
     await flush();
     last().serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
-    last().serverSend({ t: "ready", tier: "control", scopes: ["system"], layout: null, appVersion: "9.9.9", name: "Demo-Pixel", pcControl: true, discordControl: true, agentApprovals: true });
-    expect(link.get()).toMatchObject({ pcControl: true, discordControl: true, agentApprovals: true });
+    last().serverSend({ t: "ready", tier: "control", scopes: ["system"], layout: null, appVersion: "9.9.9", name: "Demo-Pixel", pcControl: true, discordControl: true, agentApprovals: true, files: true });
+    expect(link.get()).toMatchObject({ pcControl: true, discordControl: true, agentApprovals: true, files: true });
     last().serverClose(1006);
     vi.advanceTimersByTime(1000);
     last().serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
-    last().serverSend({ t: "ready", tier: "control", scopes: ["system"], layout: null, appVersion: "9.9.9", name: "Demo-Pixel", pcControl: false, discordControl: "yes", agentApprovals: 1 });
-    expect(link.get()).toMatchObject({ pcControl: false, discordControl: null, agentApprovals: null });
+    last().serverSend({ t: "ready", tier: "control", scopes: ["system"], layout: null, appVersion: "9.9.9", name: "Demo-Pixel", pcControl: false, discordControl: "yes", agentApprovals: 1, files: "true" });
+    expect(link.get()).toMatchObject({ pcControl: false, discordControl: null, agentApprovals: null, files: null });
   });
 
   it("runs over HTTP when Safari's socket hangs, with the same link state", async () => {

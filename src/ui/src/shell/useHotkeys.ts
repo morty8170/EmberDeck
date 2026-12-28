@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent } from "react";
 import { call, nativeAvailable, subscribe } from "../bridge";
 import { useDeckActions, useSnapshotStore } from "../DeckContext";
-import { setHotkeyStatus } from "../hotkeys";
+import { isHotkeyAction, setHotkeyStatus } from "../hotkeys";
 import { hostRole } from "../transport";
 import type { Mode, Profile } from "../types";
 import { runHotkeyAction } from "./hotkeyActions";
@@ -20,7 +20,8 @@ export function useHotkeys({ ready, profile, mode, selectMode, startPower }: {
   const { run, toast, update } = useDeckActions();
   const store = useSnapshotStore();
   const hotkeySettings = profile.settings.hotkeys;
-  const hotkeyKey = JSON.stringify(hotkeySettings?.enabled ? hotkeySettings.bindings : {});
+  // A binding for an action of a later version stays in the profile, but takes no key from Windows (newer.ts).
+  const hotkeyKey = JSON.stringify(Object.fromEntries(Object.entries(hotkeySettings?.enabled ? hotkeySettings.bindings : {}).filter(([action]) => isHotkeyAction(action))));
   useEffect(() => {
     // Global hotkeys are the PC's keyboard: registered by the panel only, never by a phone or the preview.
     if (!ready || !nativeAvailable() || hostRole() !== "panel") return;

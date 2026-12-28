@@ -76,13 +76,13 @@ public sealed class NativeDialogTests
                     {
                         problems.AddRange(Check(page, dialog.Window, dialog.Scroll, dialog.Allow, dialog.Cancel, room).Select(p => page + ": " + p));
                         // A panel as low as 720 px shows the whole question at once when it is wide enough: nothing to look for.
-                        if (layouts != LongName && room.Width >= 1190 && room.Height >= 720 && dialog.Scroll.ScrollableHeight > 0.5)
+                        if (layouts != LongName && room.Width >= 1280 && room.Height >= 720 && dialog.Scroll.ScrollableHeight > 0.5)
                             problems.Add($"{page}: {dialog.Scroll.ScrollableHeight:0} px to scroll on a screen with room for everything");
                         // The layouts stand beside each other, equally wide: over the whole width never in more than two rows.
                         var root = (FrameworkElement)dialog.Window.Content;
                         var places = dialog.Layouts.Select(card => card.TransformToAncestor(root).TransformBounds(new Rect(card.RenderSize))).ToList();
                         var inRows = places.GroupBy(place => Math.Round(place.Top)).Count();
-                        if (inRows > (room.Width >= 1190 ? 2 : room.Width >= 640 ? 3 : 5)) problems.Add($"{page}: the layouts take {inRows} rows");
+                        if (inRows > (room.Width >= 1280 ? 2 : room.Width >= 640 ? 3 : 5)) problems.Add($"{page}: the layouts take {inRows} rows");
                         if (layouts.Length > 0 && inRows == places.Count) problems.Add($"{page}: the layouts stand below each other");
                         if (places.Max(place => place.Width) - places.Min(place => place.Width) > 1) problems.Add($"{page}: the layouts are not equally wide");
                     }

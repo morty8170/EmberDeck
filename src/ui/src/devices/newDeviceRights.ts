@@ -11,7 +11,7 @@ import { scopeNames } from "../remote/scopes";
 export interface DeviceGrants { scopes: readonly PreviewScope[]; rights: PreviewRights }
 export const everythingGranted: DeviceGrants = {
   scopes: scopeNames,
-  rights: { name: "", tier: "launch", haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true },
+  rights: { name: "", tier: "launch", haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true, files: true },
 };
 
 /** An answer of "remote.defaults" that is a set of rights (a host that does not know the command answers something else). */

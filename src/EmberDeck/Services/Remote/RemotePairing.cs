@@ -8,7 +8,8 @@ namespace EmberDeck.Services.Remote;
 public enum PairResult { Ok, Wrong, Closed, Locked }
 
 /// <summary>A pairing window as the PC shows it. <paramref name="QrSecretB64"/> goes into the QR code's fragment
-/// (#pair=…, 128 bits, valid until <paramref name="Expires"/>, 120 s); <paramref name="ManualCode"/> is typed on the
+/// (#pair=…, 128 bits, valid until <paramref name="Expires"/>: 120 s, or as long as the manual code for an iPhone or iPad);
+/// <paramref name="ManualCode"/> is typed on the
 /// device (80 bits, XXXX-XXXX-XXXX-XXXX, valid until <see cref="ManualExpires"/>, 10 minutes). The device uses the QR
 /// secret's bytes, or the manual code's 10 decoded bytes (Crockford base32), as S in the pair proof.</summary>
 public sealed record PairingOffer(string QrSecretB64, string ManualCode, DateTimeOffset Expires)
@@ -41,8 +42,9 @@ public sealed record PendingPair(string Name, string Via, byte[] Key, string Com
 }
 
 /// <summary>
-/// Pairing of phones and tablets (E8, SR-09, SR-10). One window at a time, opened only on the PC: a QR secret (120 s)
-/// and a manual code (10 minutes). The first right proof uses the window up; nothing is stored until the host confirms
+/// Pairing of phones and tablets (E8, SR-09, SR-10). One window at a time, opened only on the PC: a QR secret (120 s; for
+/// an iPhone or iPad, whose Home Screen app photographs the code after the page was added there, as long as the manual
+/// code) and a manual code (10 minutes). The first right proof uses the window up; nothing is stored until the host confirms
 /// (<see cref="Confirm"/>). Wrong proofs count per source address (the connection's remote address; a tailnet peer, a
 /// device in the LAN, the cable's 127.0.0.1): the sixth wrong proof of a source closes the window for that source, and
 /// three windows closed that way for the same source within 15 minutes lock that source out for 15 minutes – so one
@@ -125,11 +127,14 @@ public sealed class RemotePairing
     /// <paramref name="cable"/> the window also holds a one-time cable secret (<see cref="PairingOffer.CableSecretB64"/>);
     /// <paramref name="cableName"/> is the name adb gave the device (shown and stored for a pairing with that secret);
     /// <paramref name="cableVia"/> says who uses the secret: "cable" (no app named) or "app" (the EmberDeck app), and the
-    /// pairing is named so.</summary>
+    /// pairing is named so. <paramref name="qrAsLongAsCode"/>: the QR secret holds as long as the manual code that stands
+    /// beside it (never together with a cable secret, which always runs out after <see cref="QrLifetime"/>).</summary>
     /// <exception cref="InvalidOperationException">Too many wrong proofs (German message for the interface).</exception>
-    /// <exception cref="ArgumentException">A way over the cable other than "cable" or "app".</exception>
-    public PairingOffer Start(DateTimeOffset now, bool cable = false, string? cableName = null, string cableVia = RemotePairVia.Cable)
+    /// <exception cref="ArgumentException">A way over the cable other than "cable" or "app", or a long QR secret beside a
+    /// cable secret.</exception>
+    public PairingOffer Start(DateTimeOffset now, bool cable = false, string? cableName = null, string cableVia = RemotePairVia.Cable, bool qrAsLongAsCode = false)
     {
+        if (cable && qrAsLongAsCode) throw new ArgumentException("A window with a cable secret keeps its QR secret short.", nameof(qrAsLongAsCode));
         if (cableVia is not (RemotePairVia.Cable or RemotePairVia.App)) throw new ArgumentException("A pairing over the cable is named cable or app.", nameof(cableVia));
         lock (_gate)
         {
@@ -139,8 +144,9 @@ public sealed class RemotePairing
             var manual = _random(RemoteCrypto.ManualCodeBytes);
             var wire = cable ? _random(QrSecretBytes) : null;
             var id = ++_windows;
-            _window = new Window(id, qr.ToArray(), now + QrLifetime, manual.ToArray(), now + ManualLifetime, wire?.ToArray(), cable ? cableName : null, cable ? cableVia : null);
-            var offer = new PairingOffer(RemoteCrypto.B64Url(qr), RemoteCrypto.Base32Code(manual), now + QrLifetime)
+            var qrExpires = now + (qrAsLongAsCode ? ManualLifetime : QrLifetime);
+            _window = new Window(id, qr.ToArray(), qrExpires, manual.ToArray(), now + ManualLifetime, wire?.ToArray(), cable ? cableName : null, cable ? cableVia : null);
+            var offer = new PairingOffer(RemoteCrypto.B64Url(qr), RemoteCrypto.Base32Code(manual), qrExpires)
             {
                 ManualExpires = now + ManualLifetime,
                 CableSecretB64 = wire is null ? null : RemoteCrypto.B64Url(wire),

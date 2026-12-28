@@ -27,7 +27,7 @@ describe("profile check messages", () => {
     const p = defaultProfile();
     expect(() => validateProfile({ ...copy(p), settings: { ...copy(p).settings, accent: "rot" } })).toThrow(expect.objectContaining({ path: { setting: "accent" } }));
     const q = copy(p);
-    (q.shortcuts[1] as { type: string }).type = "virus";
+    (q.shortcuts[1] as { type: string }).type = "vi rus";
     expect(() => validateProfile(q)).toThrow(expect.objectContaining({ path: { shortcut: 1 } }));
   });
 });

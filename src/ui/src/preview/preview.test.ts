@@ -269,7 +269,7 @@ describe("preview frame between panel and phone page", () => {
     const { ask, replies, host, config, frame } = setUp({ scopes: ["system"], rights });
     await ask("init");
     // The rights of their own of E10 go with it (ruling R15), off unless the device holds them.
-    const none = { pcControl: false, discordControl: false, agentApprovals: false };
+    const none = { pcControl: false, discordControl: false, agentApprovals: false, files: false };
     expect(replies()[0]).toEqual({ t: "scopes", scopes: ["system"], name: "Testgerät", tier: "view", haScripts: false, pcActions: false, ...none });
     frame.posted.length = 0;
     host.configure({ ...config, rights: { ...rights, tier: "control" } });

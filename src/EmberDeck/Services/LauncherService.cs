@@ -24,6 +24,8 @@ public static class LauncherService
     /// <param name="remember">Whether an answered key combination counts as confirmed for this run (<see cref="ConfirmedBefore"/>).</param>
     internal static async Task RunAsync(JsonNode action, AudioSteps? audio, Func<string, IReadOnlyList<LaunchConfirmation.Row>, bool>? ask = null, bool remember = true)
     {
+        // Before anything asks or runs: of a chain not even the steps known here (NewerValues).
+        if (NewerValues.InShortcut(action)) throw new InvalidOperationException("Braucht ein neueres EmberDeck.");
         ask ??= LaunchConfirmation.Ask;
         if (action["steps"] is JsonArray steps)
         {

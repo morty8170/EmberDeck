@@ -1,0 +1,159 @@
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace EmberDeck.Services;
+
+/// <summary>Texts of a phone's notifications before anybody sees them: whoever wrote them is unknown, so nothing in them may
+/// turn the writing direction around, hide itself or grow without end.</summary>
+public static class PhoneText
+{
+    private const int Joiner = 0x200D, EmojiLook = 0xFE0F, Keycap = 0x20E3;
+
+    /// <summary><paramref name="text"/> on one line: line breaks, tabs and control characters become one space, direction,
+    /// invisible and private characters go (what holds an emoji together stays), at most <paramref name="limit"/> UTF-16 units
+    /// with "…" at the end when it was longer, never through a character. Null when nothing is left to see, also when only
+    /// marks without a letter are.</summary>
+    public static string? Clean(string? text, int limit)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        if (string.IsNullOrEmpty(text)) return null;
+        var kept = new StringBuilder(Math.Min(text.Length, 1024));
+        bool afterSymbol = false, afterEmoji = false, perhapsKeycap = false, seen = false;
+        // A half character comes out of here as U+FFFD, which is dropped like one a phone sent.
+        foreach (var rune in text.EnumerateRunes())
+        {
+            var category = Rune.GetUnicodeCategory(rune);
+            if (rune.Value == Joiner && afterEmoji) { kept.Append(rune.ToString()); afterSymbol = afterEmoji = false; continue; }
+            if (rune.Value == EmojiLook)
+            {
+                // Once behind a symbol; behind a digit only when the frame of a keycap follows.
+                if (afterSymbol) kept.Append(rune.ToString());
+                else perhapsKeycap = kept.Length > 0 && kept[^1] is (>= '0' and <= '9') or '#' or '*';
+                afterSymbol = false;
+                continue;
+            }
+            if (perhapsKeycap && rune.Value == Keycap) kept.Append((char)EmojiLook);
+            perhapsKeycap = false;
+            if (Rune.IsWhiteSpace(rune) || category is UnicodeCategory.Control)
+            {
+                if (kept.Length > 0 && kept[^1] != ' ') kept.Append(' ');
+                afterSymbol = afterEmoji = false;
+                continue;
+            }
+            if (category is UnicodeCategory.Format or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned or UnicodeCategory.Surrogate || ShowsNothing(rune.Value)) continue;
+            kept.Append(rune.ToString());
+            seen |= category is not (UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark);
+            afterSymbol = afterEmoji = category is UnicodeCategory.OtherSymbol or UnicodeCategory.ModifierSymbol;
+        }
+        if (!seen) return null;
+        var clean = kept.ToString().Trim(' ', (char)Joiner);
+        return clean.Length <= limit ? clean : Cut(clean, limit - 1) + "…";
+    }
+
+    /// <summary>Letters, marks and symbols by their category, but nothing to see: blank letters, the joiner and variation
+    /// marks, the empty note head, U+FFFD for what could not be read.</summary>
+    private static bool ShowsNothing(int c) => c is 0x115F or 0x1160 or 0x3164 or 0xFFA0 or 0x2800 or 0xFFFD or 0x034F or 0x17B4 or 0x17B5
+        or (>= 0x180B and <= 0x180F) or (>= 0xFE00 and <= 0xFE0F) or 0x1D159 or (>= 0xE0100 and <= 0xE01EF);
+
+    /// <summary>The front of <paramref name="text"/> in at most <paramref name="room"/> units: whole characters as a person
+    /// sees them, or, when even the first is larger, whole code points.</summary>
+    private static string Cut(string text, int room)
+    {
+        var end = 0;
+        while (end < text.Length && StringInfo.GetNextTextElementLength(text, end) is var size && end + size <= room) end += size;
+        if (end == 0)
+        {
+            end = Math.Min(room, text.Length);
+            if (end > 0 && char.IsHighSurrogate(text[end - 1])) end--;
+        }
+        return text[..end].TrimEnd();
+    }
+}
+
+/// <summary>
+/// The guess what is a one-time code or a password, for a phone that cannot hold them back itself (iPhone; the Android app
+/// decides on the phone, by the same rule: contract-notify, section 11): 4 to 8 digits, also written in small groups, or
+/// capitals mixed with digits, together with a telling word anywhere in the notification; or a text that is digits and nothing
+/// else. In doubt it is one. It is a guess from words: it can miss one, and it can hold back a harmless message.
+/// </summary>
+public static partial class OneTimeCode
+{
+    /// <summary>What makes digits a code, anywhere in a word; as <see cref="Plain"/> spells it, in small letters.</summary>
+    private static readonly string[] Parts = Spelled(
+        "code", "kennwort", "passwor", "einmal", "bestätig", "bestaetig", "verif", "authenti", "login", "log-in", "log in", "anmeld", "einlogg", "sign-in", "sign in",
+        "zugang", "freigabe", "freischalt", "transaktionsnummer", "sicherheit", "security", "confirm", "one-time", "one time", "onetime",
+        "códig", "codice", "mot de passe", "contraseñ", "parol", "wachtwoord", "inlog", "hasło", "şifre", "doğrulama", "lösenord", "passord", "adgangskod", "koodi", "κωδικ",
+        "код", "парол", "验证码", "驗證碼", "校验码", "动态码", "密码", "密碼", "認証", "コード", "パスワード", "暗証", "인증", "비밀번호", "رمز", "קוד");
+    /// <summary>The same as whole words only ("Tristan", "Spinat" and "Enclave" are none).</summary>
+    private static readonly HashSet<string> Whole = [.. Spelled(
+        "pin", "puk", "tan", "mtan", "smstan", "pushtan", "phototan", "chiptan", "apptan", "qrtan", "etan", "itan", "otp", "totp", "2fa", "mfa", "kod", "kodu", "kode", "koden", "clave", "senha", "heslo", "jelszó")];
+    /// <summary>Apps for codes and passwords, by the words such apps carry in their own name.</summary>
+    private static readonly string[] SecretParts = Spelled("authenticat", "authentif", "passwor", "passwd", "kennwort", "passkey", "keychain");
+    private static readonly HashSet<string> SecretWhole = [.. Spelled("otp", "totp", "hotp", "2fa", "mfa")];
+
+    /// <summary>Whether the parts of one notification (title, subtitle, text; the text last) together look like a code. Pass
+    /// them uncut, the word may stand far behind the digits; if the end is missing already, ask <see cref="Perhaps"/>.</summary>
+    public static bool In(params string?[] texts)
+    {
+        ArgumentNullException.ThrowIfNull(texts);
+        var plain = texts.Select(Plain).ToArray();
+        if (!plain.Any(LooksLikeCode)) return false;
+        // Who wrote may be a phone number; a text that is digits alone is a code.
+        return plain.Any(Telling) || (LooksLikeCode(plain[^1]) && !plain[^1].Any(char.IsLetter));
+    }
+
+    /// <summary>The same for texts whose end is missing: the telling word may stand there, so digits that could be a code are
+    /// enough.</summary>
+    public static bool Perhaps(params string?[] texts)
+    {
+        ArgumentNullException.ThrowIfNull(texts);
+        return texts.Select(Plain).Any(LooksLikeCode);
+    }
+
+    /// <summary>An authenticator or password app, by words in its identifier or name: nothing of it is shown at all. One that
+    /// has only a brand for a name is not recognised.</summary>
+    public static bool App(string id, string? name) => new[] { id, name }.Select(n => Plain(n).ToLowerInvariant()).Any(n =>
+        SecretParts.Any(p => n.Contains(p, StringComparison.Ordinal))
+        || InWords(n).Any(w => SecretWhole.Contains(w) || (w.EndsWith("pass", StringComparison.Ordinal) && !w.EndsWith("ompass", StringComparison.Ordinal))));
+
+    /// <summary>One spelling, so that nothing hides behind another: no invisible characters, wide, framed and other digits as
+    /// plain ones, letters without their marks.</summary>
+    private static string Plain(string? text)
+    {
+        if (PhoneText.Clean(text, int.MaxValue) is not { } clean) return "";
+        var kept = new StringBuilder(clean.Length);
+        foreach (var rune in clean.Normalize(NormalizationForm.FormKD).EnumerateRunes())
+            if (Rune.GetUnicodeCategory(rune) is not (UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark)) kept.Append(rune.ToString());
+        return kept.ToString().Normalize(NormalizationForm.FormC);
+    }
+
+    private static string[] Spelled(params string[] words) => [.. words.Select(w => Plain(w).ToLowerInvariant())];
+
+    private static bool LooksLikeCode(string plain) => Digits().IsMatch(plain) || Mixed().IsMatch(plain);
+
+    private static bool Telling(string plain)
+    {
+        // "photoTAN", "appTAN" and whatever a bank thinks of next, told from "Tristan" by the capitals.
+        if (NewTan().IsMatch(plain)) return true;
+        var small = plain.ToLowerInvariant();
+        return Parts.Any(p => small.Contains(p, StringComparison.Ordinal)) || InWords(small).Any(Whole.Contains);
+    }
+
+    private static IEnumerable<string> InWords(string plain) => Word().Matches(plain).Select(m => m.Value);
+
+    // Every repetition is bounded, so a long text costs no more than its length.
+    // Between groups: a space, a point, or any dash (the minus sign is none by its category).
+    [GeneratedRegex(@"(?<!\d)(?:\d{4,8}|\d{2,4}(?:[ .\p{Pd}\u2212]\d{2,4}){1,3}|\d(?:[ .\p{Pd}\u2212]\d){3,7})(?!\d)", RegexOptions.CultureInvariant)]
+    private static partial Regex Digits();
+
+    /// <summary>A group such as 4F7K2Q: 4 to 10 capitals and digits, both of them.</summary>
+    [GeneratedRegex(@"(?<![\p{L}\d])(?=\p{Lu}{0,9}\d)(?=\d{0,9}\p{Lu})[\p{Lu}\d]{4,10}(?![\p{L}\d])", RegexOptions.CultureInvariant)]
+    private static partial Regex Mixed();
+
+    [GeneratedRegex(@"\p{Ll}TAN(?!\p{L})", RegexOptions.CultureInvariant)]
+    private static partial Regex NewTan();
+
+    [GeneratedRegex(@"[\p{L}\d]+", RegexOptions.CultureInvariant)]
+    private static partial Regex Word();
+}

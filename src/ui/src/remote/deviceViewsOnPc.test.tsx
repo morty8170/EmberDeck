@@ -31,7 +31,7 @@ const pcCards = JSON.parse(/ViewCardsJson = """([\s\S]*?)"""/.exec(readFileSync(
 const ofCard: Record<string, WidgetKind> = { "agents.requests": "agents", "agents.decide": "agents", "ha.events": "calendar", "display.list": "oled", "oled.toggle": "oled" };
 
 /** Every right a device can have. */
-const everything: Partial<LinkState> = { tier: "launch", haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true, scopes: [...scopeNames] };
+const everything: Partial<LinkState> = { tier: "launch", haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true, files: true, scopes: [...scopeNames] };
 function link(rights: Partial<LinkState>): RemoteLink {
   const state = { role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null, secure: false, name: "Testgerät",
     lastConnected: null, everOpen: true, attemptsFailed: 0, identify: null, ...everything, ...rights } as LinkState;

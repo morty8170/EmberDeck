@@ -141,10 +141,24 @@ describe("while the PC is near", () => {
     expect(reload).toHaveBeenCalledOnce();
   });
 
-  it("does nothing without the remote access, away from home, on the road itself, in the preview and in the app", async () => {
+  it("renews what the browser keeps without the remote access, too: the icon has to open while the PC sleeps", async () => {
+    state = { ...state, vpn: null, vpnOpen: false };
+    await show();
+    await later(PRELOAD_AFTER_MS + 10);
+    expect(preload).toHaveBeenCalledOnce();
+    // No other address to ask the policy about.
+    expect(allows).not.toHaveBeenCalled();
+    // Again with the next connection, so a page that stays open for weeks keeps up with the PC.
+    await set({ state: "closed" });
+    await set({ state: "open" });
+    await later(PRELOAD_AFTER_MS + 10);
+    expect(preload).toHaveBeenCalledTimes(2);
+  });
+
+  it("does nothing while the remote access is away for a moment, away from home, on the road itself, in the preview and in the app", async () => {
     // ("vpnOpen": the PC keeps the way, but its remote access is away for a moment. Fetched now, its start page would take the
     // place of the good one in the browser.)
-    for (const patch of [{ vpn: null }, { vpnOpen: false }, { state: "connecting" }, { road: true }, { paired: false }, { role: "preview" }] as Partial<LinkState>[]) {
+    for (const patch of [{ vpnOpen: false }, { state: "connecting" }, { road: true }, { paired: false }, { role: "preview" }] as Partial<LinkState>[]) {
       const before = state;
       state = { ...state, ...patch };
       await show();
@@ -182,6 +196,19 @@ describe("the page that fits the PC after an update", () => {
     expect(fetched.mock.calls.map(([path]) => path)).toEqual([...START_FILES, ...START_FILES, ...START_FILES]);
   });
 
+  it("renews the address the icon opens, when that is where the page runs, and no other", async () => {
+    const happy = (window as unknown as { happyDOM: { setURL(u: string): void } }).happyDOM, before = location.href;
+    try {
+      happy.setURL("http://192.0.2.10:47823/?home");
+      await refreshStart();
+      expect(fetched.mock.calls.map(([path]) => path)).toEqual([...START_FILES, "/?home"]);
+      fetched.mockClear();
+      happy.setURL("http://192.0.2.10:47823/?something=else");
+      await refreshStart();
+      expect(fetched.mock.calls.map(([path]) => path)).toEqual(START_FILES);
+    } finally { happy.setURL(before); }
+  });
+
   it("comes from home as the PC has it now, when the PC answers there", async () => {
     const open = await renewal(link({ handover: () => { throw new Error("not needed"); } }), async () => true, page);
     expect(page.reload).not.toHaveBeenCalled();
@@ -202,11 +229,19 @@ describe("the page that fits the PC after an update", () => {
     expect(page.reload).not.toHaveBeenCalled();
   });
 
-  it("does not wait for a file that hangs", async () => {
-    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => undefined)));
-    const done = vi.fn();
-    void refreshStart().then(done);
-    await vi.advanceTimersByTimeAsync(5_000);
-    expect(done).toHaveBeenCalledOnce();
+  it("does not wait for a file that hangs, and says whether the PC gave the page", async () => {
+    const asks = async (answer: (path: string) => Promise<unknown>) => {
+      vi.stubGlobal("fetch", vi.fn(answer));
+      const done = vi.fn();
+      void refreshStart().then(done);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(done).toHaveBeenCalledOnce();
+      return done.mock.calls[0][0];
+    };
+    const file = { arrayBuffer: async () => new ArrayBuffer(0) }, never = new Promise(() => undefined);
+    expect(await asks(() => never)).toBe(false);
+    expect(await asks(async () => { throw new TypeError("offline"); })).toBe(false);
+    expect(await asks((path) => (path === "/" ? Promise.resolve(file) : never))).toBe(true);
+    expect(await asks(async () => file)).toBe(true);
   });
 });

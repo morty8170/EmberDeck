@@ -6,7 +6,7 @@
 import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
 import { AppWindow, BellOff, Blocks, Globe, HeadphoneOff, Headphones, House, LayoutDashboard, Lock, MicOff, MonitorOff, Play, SkipBack, SkipForward, Timer, Zap, type LucideIcon } from "lucide-react";
 import { useBlockData, usePress } from "../CustomWidget";
-import { applyRules, blockLabels, formatReading, readSource, type Action, type Block, type Context, type CustomWidget } from "../custom";
+import { applyRules, blockLabels, drawnCustom, formatReading, readSource, type Action, type Block, type Context, type CustomWidget } from "../custom";
 import { nameWidth } from "../evenRow";
 import { controlState, domainIcons, RateGraph } from "../extraWidgets";
 import { cardTextScale, useCardSize } from "../featureHooks";
@@ -172,8 +172,8 @@ function BlockView({ shown, cell, height = 0, plain, history, execute, onRead }:
   return <div className="cwd-cell" {...props} title={cell?.cut ? all : undefined}>{content}</div>;
 }
 
-function Built({ custom, title }: { custom: CustomWidget; title?: string }) {
-  const root = useRef<HTMLDivElement>(null), opener = useRef<HTMLElement | null>(null), more = useRef<HTMLButtonElement>(null);
+function Built({ custom: sent, title }: { custom: CustomWidget; title?: string }) {
+  const custom = drawnCustom(sent), root = useRef<HTMLDivElement>(null), opener = useRef<HTMLElement | null>(null), more = useRef<HTMLButtonElement>(null);
   const room = useRoom(root), card = useCardSize(root);
   const { ctx, history } = useBlockData(custom);
   const { execute, dialog } = useDeviceBlocks();
