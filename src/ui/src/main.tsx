@@ -12,6 +12,7 @@ import "./styles/index";
 import "./styles/remote-settings.css";
 import "./design/views.css";
 // These overrides target the desktop panel only.
+import "./styles/own-widget.css";
 import "./design/widgets.css";
 import "./design/panelCards.css";
 

@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using EmberDeck.Services;
+using EmberDeck.Services.Remote;
 using EmberDeck.Services.Steps;
 
 namespace EmberDeck.Tests;
@@ -31,9 +32,10 @@ public sealed class StepRunnerTests : IDisposable
             Checked.Add(step.Target);
             return step.Target == MissingAt ? Task.FromException(Failure) : Task.CompletedTask;
         }
-        public async Task<IReadOnlyList<string>> RunAsync(Step step, StepOrigin origin, CancellationToken cancel)
+        public Action? Still;
+        public async Task<IReadOnlyList<string>> RunAsync(Step step, StepOrigin origin, CancellationToken cancel, Action? still = null)
         {
-            Origin = origin;
+            Origin = origin; Still = still;
             lock (Ran) Most = Math.Max(Most, ++_now);
             try
             {
@@ -240,6 +242,21 @@ public sealed class StepRunnerTests : IDisposable
         Assert.True(runner.Cancel("s1"));
         Assert.Throws<StartCancelledException>((await run.WaitAsync(TimeSpan.FromSeconds(10))).ThrowIfFailed);
         Assert.Empty(_fake.Ran);
+    }
+
+    [Fact]
+    public async Task A_step_that_waits_can_ask_again_whether_a_device_may_go_on()
+    {
+        await Runner().RunAsync(J(Next), StepOrigin.Device, Allowed);
+        var still = _fake.Still!;
+        still();
+        _allowed = false;
+        Assert.Equal("Für dieses Gerät nicht freigegeben.", Assert.Throws<RemoteRefused>(still).Message);
+        _locked = true;
+        Assert.Equal("Der PC ist gesperrt.", Assert.Throws<RemoteRefused>(still).Message);
+        // Not on the PC itself: Windows says there what a locked session may do.
+        await Runner().RunAsync(J(Next), StepOrigin.Panel);
+        _fake.Still!();
     }
 
     [Fact]

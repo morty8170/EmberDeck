@@ -3,6 +3,7 @@
 import "../../locales/en-studio";
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { Trash2 } from "lucide-react";
+import { keepStill } from "../../editor/hand";
 import { t } from "../../i18n";
 import type { Drag, Gesture } from "./drag";
 import { Paper, StillWidget } from "./Still";
@@ -17,15 +18,11 @@ export function HandLayer() {
   const root = useRef<HTMLDivElement>(null), ghost = useRef<HTMLDivElement>(null), device = studio.device.info?.id ?? studio.device.form;
   // Another device on the stage (the one shown was removed on the PC): nothing in the hand is meant for that one.
   useLayoutEffect(() => drag.mountLayer({ root: root.current!, ghost: () => ghost.current }), [drag, device]);
-  // Once something is in the hand a finger no longer scrolls the list it came from. The handler has to be there before the
-  // touch begins; until the hold is over the list scrolls as usual, which ends the wait.
   useEffect(() => {
-    const around = root.current!.parentElement!;
-    const touch = (event: TouchEvent) => { if (drag.busy() && event.cancelable) event.preventDefault(); };
+    const around = root.current!.parentElement!, still = keepStill(around, () => drag.busy());
     const menu = (event: Event) => { if (drag.waits()) event.preventDefault(); };
-    around.addEventListener("touchmove", touch, { passive: false });
     around.addEventListener("contextmenu", menu);
-    return () => { around.removeEventListener("touchmove", touch); around.removeEventListener("contextmenu", menu); };
+    return () => { still(); around.removeEventListener("contextmenu", menu); };
   }, [drag]);
 
   const carry = gesture?.what === "card" ? gesture : null, spot = carry?.phase === "drag" ? carry.spot : null, full = spot?.at === "stage" ? !spot.plan : spot?.at === "page" && !spot.room;

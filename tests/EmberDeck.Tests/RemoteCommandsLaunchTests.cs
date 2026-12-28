@@ -224,7 +224,7 @@ public sealed class RemoteCommandsLaunchTests
         public readonly TaskCompletionSource Answer = new();
         public readonly List<string> Began = [];
         public Task CheckAsync(Step step, StepOrigin origin) => Task.CompletedTask;
-        public async Task<IReadOnlyList<string>> RunAsync(Step step, StepOrigin origin, CancellationToken cancel) { Began.Add(step.Target); await Answer.Task; return []; }
+        public async Task<IReadOnlyList<string>> RunAsync(Step step, StepOrigin origin, CancellationToken cancel, Action? still = null) { Began.Add(step.Target); await Answer.Task; return []; }
         public string? NameOf(string kind, string target) => null;
     }
 
@@ -820,13 +820,13 @@ public sealed class RemoteCommandsLaunchTests
     {
         const string custom = """
         { "layout": "grid", "columns": 3, "secret": "D:\\Daten\\secret.txt", "blocks": [
-          { "id": "b1", "type": "button", "label": "Tasten", "color": "#ff9b8f", "action": { "kind": "shortcut", "id": "sc-keys" }, "longAction": { "kind": "url", "url": "https://example.com/?token=abc" } },
+          { "id": "b1", "type": "button", "label": "Tasten", "color": "#ff9b8f", "sign": "D:\\Daten\\secret.txt", "word": "secret", "action": { "kind": "shortcut", "id": "sc-keys" }, "longAction": { "kind": "url", "url": "https://example.com/?token=abc" } },
           { "id": "b2", "type": "ring", "label": "CPU", "unit": "%", "min": 0, "max": 100, "source": { "kind": "sensor", "id": "/gpu-nvidia/0/load/0" },
             "rules": [ { "op": ">", "value": "80", "color": "#ff0000", "note": "x" } ] },
           { "id": "b3", "type": "toggle", "label": "Licht", "source": { "kind": "ha", "entity": "light.desk" }, "action": { "kind": "ha", "entity": "lock.front", "confirm": true } },
           { "id": "b4", "type": "value", "source": { "kind": "formula", "expr": "a + b", "vars": { "a": { "kind": "media", "field": "progress" }, "b": { "kind": "ha", "entity": "sensor.room" } } } },
           { "id": "b5", "type": "button", "label": "Aus", "action": { "kind": "power", "action": "shutdown" }, "longAction": { "kind": "audio", "profile": "ap1" } },
-          { "id": "b6", "type": "button", "label": "Mikro", "action": { "kind": "deck", "action": "micMute" } },
+          { "id": "b6", "type": "button", "label": "Mikro", "sign": "micOff", "word": true, "action": { "kind": "deck", "action": "micMute" } },
           { "id": "b7", "type": "image", "image": "data:image/png;base64,iVBORw0KGgo=" },
           { "id": "b8", "type": "image", "image": "https://example.com/picture.png" },
           { "type": "text", "text": "ohne Kennung" }
@@ -846,7 +846,8 @@ public sealed class RemoteCommandsLaunchTests
         // Actions only as what they are: the PC action's and the builder action's fixed name, never a target, an id, an
         // entity, a profile or an address.
         Assert.Contains(""","action":{"kind":"power","action":"shutdown"},"longAction":{"kind":"audio"}}""", all);
-        Assert.Contains(""","action":{"kind":"deck","action":"micMute"}}""", all);
+        // The button's symbol by its name and whether a state is said in a word; anything else in these fields stays on the PC.
+        Assert.Contains("""{"id":"b6","type":"button","label":"Mikro","sign":"micOff","word":true,"action":{"kind":"deck","action":"micMute"}}""", all);
         Assert.Contains(""","image":"data:image/png;base64,iVBORw0KGgo="}""", all);
         foreach (var never in new[] { "sc-keys", "example.com", "token", "lock.front", "ap1", "secret", "confirm", "note", "ohne Kennung" })
             Assert.DoesNotContain(never, all);

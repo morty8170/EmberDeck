@@ -11,7 +11,9 @@ public interface IStepActions
     /// deleted audio profile). Changes nothing, and never touches a network path: nobody has seen its address yet.</summary>
     Task CheckAsync(Step step, StepOrigin origin);
     /// <summary>Runs the step; the answer names audio devices that were skipped (normally none).</summary>
-    Task<IReadOnlyList<string>> RunAsync(Step step, StepOrigin origin, CancellationToken cancel);
+    /// <param name="still">For a step that waits before it does something (HDR, one screen after the other): asked again right
+    /// before, on any thread; throws when a device's run may not go on.</param>
+    Task<IReadOnlyList<string>> RunAsync(Step step, StepOrigin origin, CancellationToken cancel, Action? still = null);
     /// <summary>The name of what a step only names by its id (a screen, an audio profile, a channel), for the question; null
     /// when none is known.</summary>
     string? NameOf(string kind, string target);
@@ -186,7 +188,7 @@ public sealed class StepRunner(IStepActions actions, ForeignSteps foreign, Func<
                 else
                 {
                     if (shown != null && !shown.Holds(i, step)) throw new InvalidOperationException(Changed);
-                    var missing = await actions.RunAsync(step, origin, cancel);
+                    var missing = await actions.RunAsync(step, origin, cancel, () => StillAllowed(origin, allowed));
                     skipped.AddRange(missing);
                     if (missing.Count > 0) { results.Add(new StepResult(i, step.Kind, StepState.Partial)); Report(entry, i, StepState.Partial); continue; }
                 }

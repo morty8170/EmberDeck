@@ -189,8 +189,9 @@ describe("parts that load when first needed", () => {
       const sources = import.meta.glob<string>("./**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true });
       const silent = Object.entries(sources).filter(([file, text]) => !/\.test\.tsx?$/.test(file) && /lazyPart\(.*frame: \(\) => null \}/.test(text)).map(([file]) => file);
       // The note about the Android app is an extra line above the page, not a card. Without its part the layout editor's drag
-      // works as GridStack does it, and the tools beside the card, from the same file, say that it is missing.
-      expect(silent).toEqual(["./Grid.tsx", "./remote/RemoteApp.tsx"]);
+      // works as GridStack does it, and the tools beside the card, from the same file, say that it is missing. The pencil on
+      // a card is one of several ways into its editor; the card's menu, from the same file, says that it is missing.
+      expect(silent).toEqual(["./Grid.tsx", "./editor/lazyEditor.tsx", "./remote/RemoteApp.tsx"]);
     });
   });
 

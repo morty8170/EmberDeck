@@ -7,7 +7,7 @@ import type { Block, CustomWidget } from "../custom";
 import { setLanguage } from "../i18n";
 import { defaultProfile } from "../profile";
 import { emptySnapshot } from "../snapshotStore";
-import { allByRole, cleanup, click, getByRole, queryByRole, render } from "../test/dom";
+import { allByRole, cleanup, click, getByRole, queryByRole, render, settle } from "../test/dom";
 import { fakeDeck } from "../test/fakeDeck";
 import type { Snapshot } from "../types";
 import { CustomDevice } from "./CustomDevice";
@@ -80,6 +80,28 @@ describe("a built widget on a device's card", () => {
     // A value with an action but no name of its own is at least called a value.
     await on(146, 90, built([{ ...next("button"), type: "value" } as Omit<Block, "id">]));
     expect(buttons().map((el) => el.getAttribute("aria-label"))).toEqual(["Wert"]);
+  });
+
+  it("a button carries the symbol the person chose on the PC, and the usual one where this version does not know it", async () => {
+    const with_ = (sign?: string) => built([{ ...button("Mikro stumm"), ...(sign ? { sign } : {}) }]), drawn = () => card().querySelector(".cwd-sign")!.classList;
+    await on(160, 120, with_());
+    expect(drawn()).toContain("lucide-mic-off");
+    await on(160, 120, with_("star"));
+    await settle();
+    expect(drawn()).toContain("lucide-star");
+    for (const unknown of ["hologram", "constructor"]) {
+      await on(160, 120, with_(unknown));
+      await settle();
+      expect(drawn(), unknown).toContain("lucide-mic-off");
+    }
+  });
+
+  it("a state is a word where the person has it in words, on a button too", async () => {
+    const state: Omit<Block, "id"> = { type: "value", label: "Ruhe", source: { kind: "deck", field: "dnd" } };
+    await on(200, 140, built([state]));
+    expect(card().textContent).toContain("0");
+    await on(200, 140, built([{ ...state, word: true }]));
+    expect([card().textContent!.includes("Aus"), card().textContent!.includes("0")]).toEqual([true, false]);
   });
 
   it("a button says what its data read below its name, and nothing else about it changes", async () => {

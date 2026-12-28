@@ -691,8 +691,8 @@ PC's music apps) and the Steam friends card start things on the PC:
   channels are shown by name, and of a text that is typed only its length, because others in the Wi-Fi could read along. The
   answer counts once and only for a short time; for a tile from a file, a yes on the device is enough for good. **Ask every
   time** is switched on and off on the PC only.
-- **A shortcut needs the rights of every step.** Music and sound need the data area **Media** (**Medien**), brightness, OLED
-  protection, **Do not disturb**, the power plan, the view, a timer or a window need **PC controls** (**PC-Steuerung**),
+- **A shortcut needs the rights of every step.** Music and sound need the data area **Media** (**Medien**), brightness, HDR,
+  OLED protection, **Do not disturb**, the power plan, the view, a timer or a window need **PC controls** (**PC-Steuerung**),
   locking and shutting down need **PC actions** (**PC-Aktionen**), and so on, as in the widgets that do the same. If one is
   missing, nothing of the shortcut starts. If you remove the device or change its rights while a shortcut runs, it stops.
 - **To stop a shortcut a device started,** switch off at the PC the way the device came in by: phones and tablets as a whole,

@@ -237,7 +237,7 @@ export type Commands = {
   "network.ping": { args: { enabled: boolean } & LeaseHolder; result: true };
   "weather.search": { args: { name: string }; result: Place[] };
   "weather.read": { args: Profile["settings"]["weather"]; result: Weather };
-  "shortcut.run": { args: Shortcut | Pick<Shortcut, "type" | "target">; result: true };
+  "shortcut.run": { args: Shortcut | Pick<Shortcut, "type" | "target"> | (StepFields & { id: string; label: string }); result: true };
   /** A saved shortcut by its id only: the host reads type, target, arguments, start folder, script, keys and steps from
    * the saved profile. The panel may use it; a phone or tablet only with the tier "Programme starten" (over USB and
    * Wi-Fi, R44; widgets/shortcutStart.ts), every kind of tile (lane L8b). A tile with "Jedes Mal fragen"

@@ -3,6 +3,7 @@
 export const enLaunch: Record<string, string> = {
   // The question before a start with "Jedes Mal fragen", or one out of a file (widgets/DeviceAsk.tsx).
   "„{label}“ starten?": "Start “{label}”?",
+  "Home-Assistant-Aktion ausführen?": "Run Home Assistant action?",
   "Startet ein Programm am PC.": "Starts a program on the PC.",
   "Öffnet einen Ordner am PC.": "Opens a folder on the PC.",
   "Öffnet eine Webseite am PC.": "Opens a web page on the PC.",

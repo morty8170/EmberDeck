@@ -74,7 +74,7 @@ export interface AppInfo { version: string; firstRun: boolean; portable: boolean
 /** A change that would make the profile larger than the host saves is refused right away with a clear reason
  * (otherwise every following autosave would fail). */
 function checkedSize(profile: Profile): Profile {
-  if (profileTooLarge(profile)) throw new Error(msg("Das Profil wäre größer als 2 MB und könnte nicht gespeichert werden. Große Shortcut-Icons, Bilder im Widget-Baukasten oder lange Notizen verkleinern."));
+  if (profileTooLarge(profile)) throw new Error(msg("Das Profil wäre größer als 2 MB und könnte nicht gespeichert werden. Große Shortcut-Icons, Bilder in eigenen Widgets oder lange Notizen verkleinern."));
   return profile;
 }
 
