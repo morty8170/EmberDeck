@@ -86,6 +86,17 @@ public sealed class SpeedTestTests : IDisposable
         List<(double Seconds, long Bytes)> samples = [(0, 0)];
         for (var i = 1; i * 0.05 <= end + 1e-9; i++) samples.Add((i * 0.05, i * 0.05 >= moved - 1e-9 ? 4_000_000 : 0));
         Assert.InRange(SpeedTestRunner.RateOf(samples), 16, 65); // 4 MB in two seconds
+        Assert.InRange(SpeedTestRunner.RateOf(samples, confirmed: 4_000_000), 16, 65); // an upload the server confirmed
+    }
+
+    /// <summary>Written bytes prove nothing: 1 MB goes into the send buffers at once, then the line takes 3 Mbit/s. Only what the
+    /// server confirmed counts for the whole time, or a slow upload would look faster than it is.</summary>
+    [Fact]
+    public void Bytes_that_wait_in_the_send_buffers_do_not_make_an_upload_faster()
+    {
+        List<(double Seconds, long Bytes)> samples = [(0, 0)];
+        for (var i = 1; i <= 48; i++) samples.Add((i * 0.25, 1_000_000 + i * 93_750));
+        Assert.Equal(3, SpeedTestRunner.RateOf(samples, confirmed: 4_300_000), 1);
     }
 
     /* ---------------- a whole test against a fake server ---------------- */
