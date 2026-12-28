@@ -118,7 +118,7 @@ or the USB cable. Later you change it under **Settings → Phone & tablet → De
 page names, and for a single device under **Phone & tablet → device → Settings → Rights**. The page also says
 **Unencrypted over Wi-Fi – only on your own home network. Safest over the USB cable with the EmberDeck app.** (**Im WLAN
 unverschlüsselt – nur im eigenen Heimnetz. Am sichersten per USB-Kabel mit der EmberDeck-App.**). A silent installation
-takes `/DEVICERIGHTS=control,launch,haScripts,pcActions,pcControl,discord,approvals,data` with the rights you want
+takes `/DEVICERIGHTS=control,launch,haScripts,pcActions,pcControl,discord,approvals,files,data` with the rights you want
 (`view` for none of them); EmberDeck takes the value over on its first start. The value is kept for the Windows account
 that runs the installer: a silent installation started by an administrator who is not the user leaves it with the
 administrator's account, so the user's EmberDeck starts with everything allowed. Only a new installation asks or uses
@@ -196,6 +196,14 @@ becomes a layout of its own for the device paired in this run, and replaces that
 device, EmberDeck offers it when a device pairs). At the end the window **Phone & tablet** opens with the device you
 paired. **Later** (**Später**) shows the card once more after 7 days, and **Later** on that card ends it;
 **Not interested** (**Kein Interesse**) hides it for good. **Settings → Phone & tablet** is always there.
+
+### Rights after updating from a version before 0.36
+
+Version 0.36 adds the right **Send files to the PC** (**Dateien an den PC senden**). On its first start a device you paired
+before gets it only if it was allowed everything, every right and every data area. The same goes for the default for new
+devices. If you restricted anything, all of it stays exactly as it is, and you switch the new right on yourself under
+**Phone & tablet → device → Settings → Rights** (**Handy & Tablet → Gerät → Einstellungen → Rechte**). This happens once:
+what you switch off afterwards stays off.
 
 ### Rights after updating from a version before 0.31
 
@@ -525,19 +533,25 @@ These are the rights, in the order in which every list of them shows them:
 | **Home Assistant scripts and scenes** (**Home-Assistant-Skripte und Szenen**) | Scripts and scenes from the smart home tiles. |
 | **Start programs and shortcuts** (**Programme und Shortcuts starten**) | Every kind of saved shortcut tile, the blocks of built widgets, games, starting or resuming a music app, Steam's window and a Steam friend's chat or profile, see [Starting programs from the phone](#starting-programs-from-the-phone). |
 | **PC actions** (**PC-Aktionen**) | Lock, displays off, sleep, hibernate, sign out, restart and shut down, see below; and [installing an EmberDeck update](#installing-an-emberdeck-update-from-the-device) the PC has ready. |
-| **PC controls** (**PC-Steuerung**) | The brightness of the PC's monitors, **Do not disturb**, the power plan, OLED protection, the kitchen timer and bringing PC windows to the front. |
+| **PC controls** (**PC-Steuerung**) | The brightness of the PC's monitors, **Do not disturb**, the power plan, OLED protection, the kitchen timer, bringing PC windows to the front, HDR and capture. |
 | **Control Discord** (**Discord bedienen**) | The PC's microphone and sound in Discord, muting a person in the call for the PC only, looking through your servers and their voice channels, joining one of them or a favourite, leaving the call (and rejoining it within 60 seconds) and saving or removing favourites. |
 | **AI approvals** (**KI-Freigaben**) | Allowing or declining requests of Claude Code and Codex. |
+| **Send files to the PC** (**Dateien an den PC senden**) | Sending photos and other files to the PC, only into a folder of their own. |
 
 Every right but **Control** needs **Control**: switching one on switches **Control** on, and switching **Control** off
 is **View only**, which switches every other right off (the data areas stay as they are). **By default a new device may
 do everything**: the installer and the setup start with everything allowed, and the pairing dialog ticks the default
-rights, so there you untick what a device should not do. The update to this version raised every paired device once, see
-[Rights after updating](#rights-after-updating-from-a-version-before-031).
+rights, so there you untick what a device should not do. What an update does to devices you paired before: [Rights after
+updating](#rights-after-updating-from-a-version-before-036).
+
+**Show this phone's notifications** (**Mitteilungen dieses Handys zeigen**) stands apart, below these answers in the
+settings of a device that uses the EmberDeck app. It is off for every device until you switch it on there, for this one
+device. The installer, the setup and the pairing dialog do not ask for it, **Allow everything** does not include it, and no
+update switches it on. It needs **Control**, and **View only** switches it off.
 
 > [!WARNING]
 > Over Wi-Fi the connection is unencrypted. With rights that act on the PC (starting programs and shortcuts, PC actions,
-> PC controls, Discord, AI approvals), someone who can read **and** change your Wi-Fi traffic can change the page and
+> PC controls, Discord, AI approvals, sending files), someone who can read **and** change your Wi-Fi traffic can change the page and
 > trigger them with that device's key: shortcuts, scripts, PC actions and AI approvals. Over the USB cable nothing goes
 > through the Wi-Fi, and the EmberDeck app checks the cable before it uses its key; without the cable the app uses the
 > Wi-Fi like a browser. Use rights like these only on your own home network, and turn off what a device does not need.
@@ -610,7 +624,8 @@ rights, so there you untick what a device should not do. The update to this vers
   favourites. With **Start programs and shortcuts** and the data area **Games** a friend's Steam chat or profile opens
   on the PC. Favourites and the Steam setup are changed on the PC only.
 - **Never from a phone:** settings, the profile, credentials, updates (apart from
-  [installing one the PC has ready](#installing-an-emberdeck-update-from-the-device)), files, pairing and rights.
+  [installing one the PC has ready](#installing-an-emberdeck-update-from-the-device)), files (apart from sending some with **Send files to the PC**), pairing
+  and rights.
 - **When something is refused, the phone says where to allow it.** A widget or button whose right or data area is off
   shows **Not shared with this device** (**Für dieses Gerät nicht freigegeben**) and the way to it on the PC: **Phone &
   tablet**, the device's name, **Settings**, **Rights** and the name of the right or data area. Every dashboard widget

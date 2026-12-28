@@ -198,10 +198,12 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   Abdeckungen und Mediaplayer in Home Assistant), **Home-Assistant-Skripte und Szenen**, **Programme und Shortcuts
   starten** (jede Art gespeicherter Shortcut-Kachel, eigene Widgets, Spiele, Musik-Apps, Steam), **PC-Aktionen**
   (Sperren, Bildschirme aus, Energiesparen, Ruhezustand, Abmelden, Neu starten, Herunterfahren), **PC-Steuerung**
-  (Monitorhelligkeit, Nicht stören, Energiesparplan, OLED-Schutz, Küchentimer, Fenster nach vorne holen), **Discord
-  bedienen** (Mikrofon, Ton, eine Person im Gespräch nur für den PC stummschalten, deine Server und ihre Sprachkanäle
-  ansehen, einem Kanal beitreten oder ihn verlassen, Lieblings-Sprachkanäle merken und entfernen) und **KI-Freigaben**
-  (Anfragen von Claude Code und Codex annehmen oder ablehnen). Ohne **Bedienen** sieht ein Gerät nur zu (**Nur
+  (Monitorhelligkeit, Nicht stören, Energiesparplan, OLED-Schutz, Küchentimer, Fenster nach vorne holen, HDR, Aufnahme),
+  **Discord bedienen** (Mikrofon, Ton, eine Person im Gespräch nur für den PC stummschalten, deine Server und ihre Sprachkanäle
+  ansehen, einem Kanal beitreten oder ihn verlassen, Lieblings-Sprachkanäle merken und entfernen), **KI-Freigaben**
+  (Anfragen von Claude Code und Codex annehmen oder ablehnen) und **Dateien an den PC senden** (Fotos und andere Dateien,
+  nur in einen eigenen Ordner). Ob der PC die Mitteilungen eines Handys zeigt, gehört nicht dazu: ein eigener Schalter je
+  Gerät, aus, bis du ihn einschaltest, in keinem Standard und von keinem Update eingeschaltet. Ohne **Bedienen** sieht ein Gerät nur zu (**Nur
   ansehen**). Der PC zeigt keine Windows-Mitteilung, wenn ein Gerät etwas auslöst, auch nicht beim Einschalten des
   Mikrofons. Starts, PC-Aktionen, PC-Steuerung (Helligkeitsregler und der Knopf **Eine Minute mehr** des Timers
   gebündelt innerhalb von 30 Sekunden), Discord-Aktionen, Antworten auf KI-Anfragen, neue Aufgaben, Haken und Notizen,
@@ -211,8 +213,8 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   Discord-Servern und ihren Kanälen sowie Sleep-Timer und Smart Home aus ihren eigenen Widgets hinterlassen keine. Soll
   ein Gerät etwas nicht dürfen, nimm ihm am PC das Recht oder entferne es. Über WLAN gehen diese Befehle wie alles dort
   unverschlüsselt. Der erste Start der Version, die diese Rechte brachte, hat jedem gekoppelten Gerät einmalig alle
-  gegeben und das gesagt. Nie vom Gerät: Einstellungen, alles andere im Profil, Zugangsdaten, Updates (außer eines zu
-  installieren, das am PC bereitliegt), Dateien, Kopplung und Rechte; keine Thermostate, Schlösser, Alarmanlagen oder
+  gegeben und das gesagt; **Dateien an den PC senden** kam später und ging nur an Geräte, die alles durften. Nie vom Gerät: Einstellungen, alles andere im Profil, Zugangsdaten, Updates (außer eines zu
+  installieren, das am PC bereitliegt), Dateien (außer welche mit diesem Recht zu senden), Kopplung und Rechte; keine Thermostate, Schlösser, Alarmanlagen oder
   Kameras.
 - **Die eigenen Rechte des Geräts:** Beim Verbinden erfährt ein Gerät seinen am PC gespeicherten Namen und was es darf
   (seine Rechte und Datenbereiche), damit es sie im Geräte-Blatt zeigen und sagen kann, wo am PC etwas Abgelehntes

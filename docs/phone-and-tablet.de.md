@@ -119,7 +119,7 @@ WLAN oder per USB-Kabel. Später änderst du ihn unter **Einstellungen → Handy
 Geräte**, das die Seite nennt, und für ein einzelnes Gerät unter **Handy & Tablet → Gerät → Einstellungen → Rechte**.
 Die Seite sagt außerdem **Im WLAN unverschlüsselt – nur im eigenen Heimnetz. Am sichersten per USB-Kabel mit der
 EmberDeck-App.** Eine stille Installation nimmt
-`/DEVICERIGHTS=control,launch,haScripts,pcActions,pcControl,discord,approvals,data` mit den gewünschten Rechten (`view`
+`/DEVICERIGHTS=control,launch,haScripts,pcActions,pcControl,discord,approvals,files,data` mit den gewünschten Rechten (`view`
 für keines davon); EmberDeck übernimmt den Wert beim ersten Start. Der Wert bleibt beim Windows-Konto, das den Installer
 ausführt: Startet ein Administrator, der nicht der Nutzer ist, die stille Installation, liegt er bei dessen Konto, und
 beim Nutzer ist zu Beginn alles erlaubt. Nur eine Neuinstallation fragt danach oder nutzt ihn; ein Update lässt die
@@ -195,6 +195,13 @@ diesem Durchlauf gekoppelte Gerät und ersetzt dessen bisheriges Layout (ohne ge
 Koppeln an). Am Ende öffnet sich das Fenster **Handy & Tablet** mit dem gekoppelten Gerät. **Später** zeigt die Karte
 nach 7 Tagen noch einmal, **Später** auf dieser Karte beendet sie; **Kein Interesse** blendet sie dauerhaft aus.
 **Einstellungen → Handy & Tablet** gibt es immer.
+
+### Rechte nach dem Update von einer Version vor 0.36
+
+Version 0.36 bringt das Recht **Dateien an den PC senden**. Beim ersten Start bekommt es ein schon gekoppeltes Gerät nur,
+wenn es alles durfte: jedes Recht und jeden Datenbereich. Dasselbe gilt für den Standard für neue Geräte. Hast du etwas
+eingeschränkt, bleibt alles genau, wie es ist, und du schaltest das neue Recht selbst ein, unter **Handy & Tablet →
+Gerät → Einstellungen → Rechte**. Das passiert einmal: Was du danach ausschaltest, bleibt aus.
 
 ### Rechte nach dem Update von einer Version vor 0.31
 
@@ -508,20 +515,25 @@ Das sind die Rechte, in der Reihenfolge, in der sie überall stehen:
 | **Home-Assistant-Skripte und Szenen** | Skripte und Szenen aus den Smart-Home-Kacheln. |
 | **Programme und Shortcuts starten** | Jede Art gespeicherter Shortcut-Kachel, die Blöcke eigener Widgets, Spiele, eine Musik-App starten oder fortsetzen, das Steam-Fenster und Chat oder Profil eines Steam-Freunds, siehe [Programme vom Handy starten](#programme-vom-handy-starten). |
 | **PC-Aktionen** | Sperren, Bildschirme aus, Energiesparen, Ruhezustand, Abmelden, Neu starten und Herunterfahren, siehe unten; außerdem [ein EmberDeck-Update installieren](#ein-emberdeck-update-vom-gerät-installieren), das am PC bereitliegt. |
-| **PC-Steuerung** | Helligkeit der Monitore des PCs, **Nicht stören**, Energiesparplan, OLED-Schutz, Küchentimer und Fenster des PCs nach vorne holen. |
+| **PC-Steuerung** | Helligkeit der Monitore des PCs, **Nicht stören**, Energiesparplan, OLED-Schutz, Küchentimer, Fenster des PCs nach vorne holen, HDR und Aufnahme. |
 | **Discord bedienen** | Mikrofon und Ton des PCs in Discord, eine Person im Gespräch nur für den PC stummschalten, deine Server und ihre Sprachkanäle ansehen, einem davon oder einem Favoriten beitreten, das Gespräch verlassen (und binnen 60 Sekunden wieder beitreten) und Favoriten merken oder entfernen. |
 | **KI-Freigaben** | Anfragen von Claude Code und Codex annehmen oder ablehnen. |
+| **Dateien an den PC senden** | Fotos und andere Dateien an den PC senden, nur in einen eigenen Ordner. |
 
 Jedes Recht außer **Bedienen** braucht **Bedienen**: Wer eines einschaltet, schaltet **Bedienen** mit ein, und
 **Bedienen** aus ist **Nur ansehen**, das jedes andere Recht ausschaltet (die Datenbereiche bleiben, wie sie sind).
 **Standardmäßig darf ein neues Gerät alles**: In Installer und Einrichtung ist zuerst alles erlaubt, und der
-Kopplungsdialog hakt die Standardrechte vor; dort wählst du ab, was ein Gerät nicht darf. Das Update auf diese Version
-hat jedes gekoppelte Gerät einmal hochgesetzt, siehe [Rechte nach dem
-Update](#rechte-nach-dem-update-von-einer-version-vor-031).
+Kopplungsdialog hakt die Standardrechte vor; dort wählst du ab, was ein Gerät nicht darf. Was ein Update mit schon
+gekoppelten Geräten macht: [Rechte nach dem Update](#rechte-nach-dem-update-von-einer-version-vor-036).
+
+**Mitteilungen dieses Handys zeigen** steht für sich, unter diesen Antworten in den Einstellungen eines Geräts, das die
+EmberDeck-App nutzt. Es ist bei jedem Gerät aus, bis du es dort für dieses eine Gerät einschaltest. Installer,
+Einrichtung und Kopplungsdialog fragen nicht danach, **Alles erlauben** schließt es nicht ein, und kein Update schaltet
+es ein. Es braucht **Bedienen**, und **Nur ansehen** schaltet es aus.
 
 > [!WARNING]
 > Über WLAN ist die Verbindung unverschlüsselt. Mit Rechten, die am PC wirken (Programme und Shortcuts starten,
-> PC-Aktionen, PC-Steuerung, Discord, KI-Freigaben), kann jemand, der deinen WLAN-Verkehr mitlesen **und** verändern
+> PC-Aktionen, PC-Steuerung, Discord, KI-Freigaben, Dateien senden), kann jemand, der deinen WLAN-Verkehr mitlesen **und** verändern
 > kann, die Seite verändern und sie mit dem Schlüssel dieses Geräts auslösen: Tastenkürzel, Skripte, PC-Aktionen und
 > KI-Freigaben. Über das USB-Kabel geht nichts durchs WLAN, und die EmberDeck-App prüft das Kabel, bevor sie ihren
 > Schlüssel nutzt; ohne Kabel nutzt die App das WLAN wie ein Browser. Nutze solche Rechte nur im eigenen Heimnetz und
@@ -595,8 +607,8 @@ Update](#rechte-nach-dem-update-von-einer-version-vor-031).
   Favoriten. Mit **Programme und Shortcuts starten** und dem Datenbereich **Spiele** öffnet sich Chat oder Profil eines
   Freunds in Steam am PC. Favoriten und die Steam-Einrichtung änderst du nur am PC.
 - **Nie vom Handy:** Einstellungen, das Profil, Zugangsdaten, Updates (außer
-  [eines installieren, das am PC bereitliegt](#ein-emberdeck-update-vom-gerät-installieren)), Dateien, Kopplung und
-  Rechte.
+  [eines installieren, das am PC bereitliegt](#ein-emberdeck-update-vom-gerät-installieren)), Dateien (außer
+  welche zu senden, mit **Dateien an den PC senden**), Kopplung und Rechte.
 - **Was abgelehnt wird, sagt am Handy, wo man es freigibt.** Ein Widget oder Knopf, dessen Recht oder Datenbereich aus
   ist, zeigt **Für dieses Gerät nicht freigegeben** und den Weg dorthin am PC: **Handy & Tablet**, der Name des Geräts,
   **Einstellungen**, **Rechte** und der Name des Rechts oder Datenbereichs. Jedes Dashboard-Widget funktioniert auf
