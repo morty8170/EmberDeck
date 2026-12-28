@@ -69,6 +69,8 @@ export interface SocketLike {
 export type SocketTransport = HostTransport & {
   /** Waiting for its next attempt: now instead of after the pause (false: it is connected or connecting, or it ended). */
   hurry?(): boolean;
+  /** The page is back although no visibility change said so: checks the link, or connects at once. */
+  wake?(): void;
   close(): void; setCredentials(c: SocketCredentials): void;
   /** Sends a control frame without MAC on the signed-in session ("diag"); false while no session is open. */
   control(frame: { t: string }): boolean;
@@ -384,6 +386,7 @@ export function socketTransport(url: string, initial: SocketCredentials, options
       connect();
       return true;
     },
+    wake: onVisibility,
     onMessage(handler) { messageHandler = handler; },
     ready: () => credentials !== null,
     onState(fn) {

@@ -67,7 +67,9 @@ export type HttpTransport = HostTransport & {
   control(frame: { t: string }): boolean;
 };
 
+type Listens = (name: string, handler: (event: { persisted?: boolean }) => void) => void;
 type Env = {
+  addEventListener?: Listens; removeEventListener?: Listens;
   document?: { visibilityState?: string; addEventListener?: (n: string, h: () => void) => void; removeEventListener?: (n: string, h: () => void) => void };
 };
 
@@ -492,7 +494,15 @@ export const MAX_QUEUED = 64;
 /** A transport that was replaced still delivers the answers to calls it carried, at most this long. */
 const DRAIN_MS = 20_000;
 
-type Inner = HostTransport & { close(): void; control(frame: { t: string }): boolean; hurry?(): boolean };
+/** Away for this long, the page counts the return as one from the lock screen: iOS has ended its sockets by then, often without
+ * a word, and may leave the next one hanging. */
+export const RETURN_AFTER_MS = 8_000;
+/** Then HTTP is tried beside the socket's own check (3 s) and its new attempt (4 s) already after this long. */
+export const RETURN_HTTP_MS = 600;
+/** How often the clock is looked at: a jump says that the page slept without a visibility change. */
+const CLOCK_MS = 5_000;
+
+type Inner = HostTransport & { close(): void; control(frame: { t: string }): boolean; hurry?(): boolean; wake?(): void };
 /** One inner transport: what it carries (ids of calls sent over it and not answered yet, each until the bridge gives up
  * on it) and how to stop listening. */
 interface Slot { kind: "socket" | "http"; t: Inner; http: HttpTransport | null; inflight: Map<string, number>; stop: () => void; drainTimer?: ReturnType<typeof setTimeout>;
@@ -528,6 +538,9 @@ function answerId(data: unknown): string | null {
  *   is loaded from the other address but the PC's pictures (SocketOptions.pictures), and only a PC that shows the device's key
  *   counts (its ready MAC): whatever else answers there neither gets the link nor ends the pairing. On the road home is asked
  *   again whenever the page comes back to the front, and every HOME_EVERY_MS while it stays there.
+ * - Back from the lock screen (RETURN_AFTER_MS away): the socket checks itself, and HTTP is tried beside it after RETURN_HTTP_MS
+ *   instead of after 7 s; the first link that proves itself takes over, the other one ends. The return counts, too, when only
+ *   the clock or the browser's history says it (pageshow).
  * Calls made while the link is not open wait here and go out over whichever link opens next (a switch while CONNECTING
  * loses none); calls the bridge has given up on meanwhile do not go out late. A replaced link still delivers the answers
  * to the calls it carried, then ends; an HTTP session that is left is ended on the PC at once (bye). Every new session
@@ -569,6 +582,11 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
   let otherTimer: ReturnType<typeof setTimeout> | undefined;
   let homeTimer: ReturnType<typeof setTimeout> | undefined;
   let otherMisses = 0;
+  /** The attempt over HTTP after a return, since when the page is away, and when it came back last. */
+  let returnTimer: ReturnType<typeof setTimeout> | undefined;
+  let hiddenAt = 0, cameBack = 0;
+  /** When the clock was looked at last, and what looks at it. */
+  let looked = 0, clock: ReturnType<typeof setInterval> | undefined;
 
   const setState = (s: TransportState) => {
     if (state === s) return;
@@ -869,7 +887,13 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
     const hidden = env.document?.visibilityState === "hidden";
     primary?.http?.visibilityChanged();
     stopOthers();
-    if (hidden) { clearTimeout(probeTimer); return; }
+    clearTimeout(returnTimer);
+    if (hidden) { hiddenAt = Date.now(); clearTimeout(probeTimer); return; }
+    cameBack = looked = Date.now();
+    if (hiddenAt && cameBack - hiddenAt >= RETURN_AFTER_MS) returnTimer = setTimeout(() => {
+      if (state !== "open" && primary?.url === url) tryHttp();
+    }, RETURN_HTTP_MS);
+    hiddenAt = 0;
     // Home first when the page comes back on the road; without a link, every way after a moment.
     if (primary && primary.url !== url && state !== "unpaired" && state !== "outdated") tryOther([url], true);
     if (state === "connecting" || state === "closed") armOther(OTHER_WAY_MS);
@@ -879,14 +903,26 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
     drop(candidate);
     trySocket();
   };
+  /** Back although no visibility change said so. */
+  const wake = () => {
+    if (closed || env.document?.visibilityState === "hidden" || Date.now() - cameBack < 1_000) return;
+    hiddenAt = Date.now() - RETURN_AFTER_MS;
+    onVisibility();
+    primary?.t.wake?.();
+  };
+  const onPageShow = (event: { persisted?: boolean }) => { if (event.persisted) wake(); };
+  const lookAtClock = () => { const now = Date.now(), slept = now - looked >= CLOCK_MS + RETURN_AFTER_MS; looked = now; if (slept) wake(); };
   const listen = () => {
     if (listening) return;
     listening = true;
     env.document?.addEventListener?.("visibilitychange", onVisibility);
+    env.addEventListener?.("pageshow", onPageShow);
+    looked = Date.now();
+    clock = setInterval(lookAtClock, CLOCK_MS);
   };
 
   function stopAll() {
-    clearTimeout(connectTimer); clearTimeout(candidateTimer); clearTimeout(probeTimer); clearTimeout(homeTimer);
+    clearTimeout(connectTimer); clearTimeout(candidateTimer); clearTimeout(probeTimer); clearTimeout(homeTimer); clearTimeout(returnTimer);
     stopOthers();
     for (const slot of [primary, candidate, ...draining]) if (slot) closeSlot(slot);
     primary = candidate = null;
@@ -929,6 +965,8 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
       closed = true;
       listening = false;
       env.document?.removeEventListener?.("visibilitychange", onVisibility);
+      env.removeEventListener?.("pageshow", onPageShow);
+      clearInterval(clock);
       stopAll();
       setState("closed");
     },
