@@ -465,7 +465,11 @@ public sealed class UsageModeTests
         Assert.Contains("await _remote.StopAsync(\"update\");", main, StringComparison.Ordinal);
         // An update that did not happen (declined in Windows' question) brings the server back at once, not only after minutes.
         Assert.Contains("await _updates.NotInstalledAsync(UpdateTakeover);", main, StringComparison.Ordinal);
-        Assert.Contains("_remoteStopping ??= _remote.StopAsync(\"stopped\")", main, StringComparison.Ordinal);
+        Assert.Contains("private void BeginRemoteStop() => _remoteStopping ??= StopRemoteAsync();", main, StringComparison.Ordinal);
+        // The devices first, then what they were sending: no unfinished file stays.
+        var stop = main[main.IndexOf("private async Task StopRemoteAsync()", StringComparison.Ordinal)..];
+        stop = stop[..stop.IndexOf("\n    }", StringComparison.Ordinal)];
+        Assert.Matches("(?s)await _remote\\.StopAsync\\(\"stopped\"\\).*finally.*_remoteUploads\\.Dispose", stop);
         // The close starts it (overlapping the flush) and waits for it without holding the UI thread; the end removes every
         // session with its leases before the services go, and never blocks.
         Assert.Contains("BeginRemoteStop(); // the devices get their bye while the interface saves", main, StringComparison.Ordinal);

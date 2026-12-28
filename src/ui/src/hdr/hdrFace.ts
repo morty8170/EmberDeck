@@ -66,14 +66,15 @@ function drawn(look: HdrFace["look"], names: readonly (readonly string[])[], wor
   return { look, icon, toggle, name, small: small(name), space, side, text, wording };
 }
 
-/** The size of the letters that decides between two looks: symbol and switch above the texts only where that brings something. */
-const letters = ({ look, name }: Cell) => look === "corner" ? name - .5 : name;
+/** The size of the letters that decides between two looks: the one that does not suit the shape of the place only where that
+ * brings something, all in a line in a tall place for example. */
+const letters = ({ look, name }: Cell, w: number, h: number) => look === (w >= h * 1.9 ? "row" : "stack") ? name : name - .5;
 
 /** What a place of this size shows: the switch, whole names, the symbol, then the largest letters. */
 function cell(names: readonly (readonly string[])[], words: readonly string[], w: number, h: number, room: HdrRoom, toggles: readonly boolean[] = [true, false]): Cell {
   for (const toggle of toggles) for (const short of [false, true]) for (const icon of [true, false]) {
     const found = (["row", "stack", "corner"] as const).flatMap((look) => drawn(look, names, words, w, h, room, { icon, toggle, short }) ?? []);
-    if (found.length) return found.reduce((a, b) => letters(b) > letters(a) + .01 ? b : a);
+    if (found.length) return found.reduce((a, b) => letters(b, w, h) > letters(a, w, h) + .01 ? b : a);
   }
   // Too narrow for a word at all: what is left ends in "…".
   return { look: "stack", icon: 0, toggle: 0, name: NAME, small: SMALL, space: 2, side: 4, text: w - 8, wording: names.map((some) => some.length - 1) };
@@ -92,7 +93,7 @@ export function hdrFace(names: readonly (readonly string[])[], words: readonly s
       if (chip ? shown < 1 || shown >= count : places < count || (rows - 1) * cols >= count) continue;
       const cw = (width - (cols - 1) * gap) / cols, ch = (height - (rows - 1) * gap) / rows, face = cell(names, words, cw, ch, room);
       // At last, where the letters are alike: no empty place, rather below each other than side by side, not too flat.
-      const next = [shown, +(face.toggle > 0), +!face.wording.some(Boolean), +(face.icon > 0), Math.round(letters(face) * 2), chip ? 0 : shown - places, -cols, Math.min(ch, cw / 3.2)], other = next.findIndex((value, i) => Math.abs(value - (rank[i] ?? -99)) > .01);
+      const next = [shown, +(face.toggle > 0), +!face.wording.some(Boolean), +(face.icon > 0), Math.round(letters(face, cw, ch) * 2), chip ? 0 : shown - places, -cols, Math.min(ch, cw / 3.2)], other = next.findIndex((value, i) => Math.abs(value - (rank[i] ?? -99)) > .01);
       if (best && (other < 0 || next[other] < rank[other])) continue;
       best = { ...face, cols, rows, shown, chip, chipSize: chip && chip !== "cell" ? FINGER : 0, width: cw, height: ch };
       rank = next;

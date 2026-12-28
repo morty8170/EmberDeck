@@ -126,6 +126,10 @@ describe("the room of the HDR card", () => {
     expect(lost).toEqual([]);
   });
 
+  it("puts the symbol above the texts in a tall place and beside them in a flat one", () => {
+    expect([face(1, 163, 260).look, face(2, 163, 550).look, face(1, 340, 90).look, face(2, 340, 143).look]).toEqual(["stack", "stack", "row", "row"]);
+  });
+
   it("gives larger letters to a larger text size where there is room", () => {
     expect(face(2, 500, 260, 1.4).name).toBeGreaterThan(face(2, 500, 260).name);
   });
