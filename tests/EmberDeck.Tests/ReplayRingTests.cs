@@ -165,6 +165,8 @@ public sealed class ReplayRingTests
             var last = ring.LastAt!.Value;
             using var cut = ring.Take(last - 3 * Second, last);
             var numbers = Numbers(cut);
+            // This writer has no clock: while this thread is held up, all that was asked for may have become too old.
+            if (numbers.Length == 0) { Assert.True(ring.FirstAt > last, "an empty cut although the ring still reaches back so far"); continue; }
             Assert.Equal(Enumerable.Range(numbers[0], numbers.Length), numbers);
             Assert.Equal((0, last / Step), (numbers[0] % 10, numbers[^1]));
             cuts++;

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using EmberDeck.Services;
 using EmberDeck.Services.Capture;
@@ -215,9 +216,9 @@ public sealed class ReplayAudioTests : IDisposable
         if (whileAsking) _outputs.Confuses = new InvalidCastException("odd"); else _outputs.Refuses = new InvalidCastException("odd");
         _outputs.Last!.End(null);
         Assert.True(Wait(() => _lost == 1));
+        Assert.True(Wait(() => _ring.LastAt != null)); // the first piece takes about 300 ms
         var before = _ring.LastAt!.Value;
-        await Task.Delay(700);
-        Assert.True(_ring.LastAt!.Value - before > 400 * Ms, "no silence any more");
+        Assert.True(Wait(() => _ring.LastAt!.Value - before > 400 * Ms), "no silence any more");
         (_outputs.Confuses, _outputs.Refuses) = (null, null);
         Assert.True(Wait(() => _outputs.Count == 2));
         Assert.Equal(1, _lost);
@@ -241,12 +242,18 @@ public sealed class ReplayAudioTests : IDisposable
     {
         _outputs.EndsAtOnce = true;
         using var audio = Begin(SynchApi.Now);
-        await Task.Delay(500);
-        Assert.InRange(_outputs.Tries, 2, 12); // once every 100 ms here
+        // Once every 100 ms here, however long this PC really takes for the waiting.
+        var since = Stopwatch.StartNew();
+        int Most() => (int)(since.ElapsedMilliseconds / 100) + 2;
+        Assert.True(Wait(() => _outputs.Tries >= 4));
+        await Task.Delay(200);
+        var tries = _outputs.Tries;
+        Assert.InRange(tries, 4, Most());
         // Windows reports each of our own tries as a change, too.
-        var before = _outputs.Tries;
+        since.Restart();
         for (var i = 0; i < 50; i++) { audio.DeviceChanged(); await Task.Delay(10); }
-        Assert.InRange(_outputs.Tries - before, 2, 18);
+        var more = _outputs.Tries - tries;
+        Assert.InRange(more, 2, Most());
         Assert.Equal(1, _lost);
         // Another output is worth a try at once.
         _outputs.EndsAtOnce = false; _outputs.Now = "headset";
@@ -292,11 +299,10 @@ public sealed class ReplayAudioTests : IDisposable
         var audio = Begin(SynchApi.Now);
         Assert.True(Wait(() => _outputs.Last != null));
         var output = _outputs.Last!;
-        output.Slow = 700;
+        output.Slow = 1500;
         Thread.Sleep(150);
-        var before = Environment.TickCount64;
         audio.Dispose();
-        Assert.True(Environment.TickCount64 - before < 300);
+        Assert.False(output.Closed, "the end waited for the output");
         var last = _ring.LastAt;
         output.Tone(SynchApi.Now, 4800);
         Assert.True(Wait(() => output.Closed)); // it is closed all the same

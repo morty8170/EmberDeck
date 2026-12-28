@@ -130,6 +130,7 @@ internal sealed class VideoEncoder : IDisposable
     /// taken for the encoder's.</remarks>
     public D3D11.Texture2D? FreeTexture()
     {
+        if (_over) return null; // after a Stop that gave up, whoever hangs in the driver still has the lock
         lock (_gate)
         {
             if (_over) return null;
@@ -254,16 +255,12 @@ internal sealed class VideoEncoder : IDisposable
     }
     private bool End()
     {
-        var drains = false;
-        lock (_gate)
-        {
-            var working = !_over;
-            _over = true;
-            if (working)
-                try { _encoder.Send(MfTransform.Message.EndOfStream); _encoder.Send(MfTransform.Message.Drain); drains = true; }
-                catch (COMException ex) { _error ??= ex; }
-        }
-        // Not under the lock: what still comes out goes to the ring.
+        bool working, drains = false;
+        lock (_gate) { working = !_over; _over = true; }
+        // From here on nobody else sends. Not under the lock: a tick that waits for it would hang with the driver, too.
+        if (working)
+            try { _encoder.Send(MfTransform.Message.EndOfStream); _encoder.Send(MfTransform.Message.Drain); drains = true; }
+            catch (COMException ex) { _error ??= ex; }
         var clean = drains && _drained.Wait(DrainTime) && _error == null;
         Release();
         return clean;

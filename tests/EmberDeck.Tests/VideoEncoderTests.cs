@@ -131,10 +131,30 @@ public sealed class VideoEncoderTests
             Assert.InRange(Environment.TickCount64 - before, 0, 3000);
             Assert.False(bench.Encoder.Stop()); // asked again it does not wait again
             Assert.False(bench.Encoder.TrySend(bench.Device.CreateTexture(new(320, 180, Dxgi.Format.Nv12, D3D11.Bind.RenderTarget)), Step));
+            var ask = Task.Run(bench.Encoder.FreeTexture);
+            Assert.True(ask.Wait(2000), "FreeTexture hangs with the driver");
+            Assert.Null(ask.Result);
         }
         finally { never.Set(); }
         Assert.True(pacer.Join(5000));
         Assert.True(Wait(() => script.ShutDown)); // when the driver wakes up after all, everything is let go
+    }
+
+    [MediaFoundationFact]
+    public void A_tick_in_the_moment_of_the_end_does_not_hang_with_the_driver()
+    {
+        for (var round = 0; round < 10; round++)
+        {
+            using var never = new ManualResetEventSlim();
+            using var bench = new Bench(new ScriptedEncoder(Size.Fps) { StuckInEnd = never });
+            Assert.True(bench.Send(0));
+            var pacer = new Thread(() => { while (bench.Encoder.FreeTexture() != null) { } }) { IsBackground = true };
+            pacer.Start();
+            var stop = Task.Run(bench.Encoder.Stop);
+            try { Assert.True(pacer.Join(1000), $"round {round}: the tick hangs until the driver answers"); } // sooner than Stop gives up
+            finally { never.Set(); }
+            Assert.True(stop.Wait(5000));
+        }
     }
 
     [MediaFoundationFact]
