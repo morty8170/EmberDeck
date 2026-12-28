@@ -92,17 +92,17 @@ function Test-AndroidLogicRun([int]$ExitCode) {
     [pscustomobject]@{ ok = $false; skipped = $false; message = "scripts/android/Test-AndroidLogic.ps1 failed (exit code $ExitCode). A release does not ship an app whose logic tests fail." }
 }
 
-# The app on the emulator (scripts/android/Test-AndroidApp.ps1, exit code 2 = no emulator on this PC). It never passes
-# silently: without an emulator the release needs -SkipAndroidE2E "<reason>" ($SkipReason; $null when not given), and the
+# The app on the emulator ($Bench: scripts/android/Test-AndroidApp.ps1 for page, cable and pairing, Test-AndroidShare.ps1
+# for notifications and files; exit code 2 = no emulator on this PC). It never passes silently: without an emulator the release needs -SkipAndroidE2E "<reason>" ($SkipReason; $null when not given), and the
 # reason is kept with the release notes.
-function Test-AndroidE2ERun($ExitCode, $SkipReason) {
+function Test-AndroidE2ERun($ExitCode, $SkipReason, [string]$Bench = 'Test-AndroidApp.ps1') {
     if ($null -ne $SkipReason) {
         if (-not "$SkipReason".Trim()) { return [pscustomobject]@{ ok = $false; skipped = $false; message = '-SkipAndroidE2E needs a reason (for example: no emulator on this PC, tested on a real phone instead).' } }
         return [pscustomobject]@{ ok = $true; skipped = $true; message = "emulator test skipped on purpose: $("$SkipReason".Trim())" }
     }
-    if ($ExitCode -eq 0) { return [pscustomobject]@{ ok = $true; skipped = $false; message = 'Test-AndroidApp.ps1 passed on the emulator' } }
-    if ($ExitCode -eq 2) { return [pscustomobject]@{ ok = $false; skipped = $false; message = 'There is no Android emulator on this PC, so the app was not tested. Install it (scripts/android/Install-AndroidToolchain.ps1) or run again with -SkipAndroidE2E "<reason>" (the reason is kept with the release notes).' } }
-    [pscustomobject]@{ ok = $false; skipped = $false; message = "scripts/android/Test-AndroidApp.ps1 failed (exit code $ExitCode). A release does not ship an app that fails on the emulator." }
+    if ($ExitCode -eq 0) { return [pscustomobject]@{ ok = $true; skipped = $false; message = "$Bench passed on the emulator" } }
+    if ($ExitCode -eq 2) { return [pscustomobject]@{ ok = $false; skipped = $false; message = "There is no Android emulator on this PC, so the app was not tested ($Bench). Install it (scripts/android/Install-AndroidToolchain.ps1) or run again with -SkipAndroidE2E `"<reason>`" (the reason is kept with the release notes)." } }
+    [pscustomobject]@{ ok = $false; skipped = $false; message = "scripts/android/$Bench failed (exit code $ExitCode). A release does not ship an app that fails on the emulator." }
 }
 
 # The APK of a release build: present, and the program carries it (the gate's artifact check verified signature with the

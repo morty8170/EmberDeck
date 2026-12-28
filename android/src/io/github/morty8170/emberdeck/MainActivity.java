@@ -1701,14 +1701,15 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             showSetup(getString(lanWrong ? R.string.setup_wifi_invalid : R.string.setup_vpn_invalid), lanInput, vpnInput);
             return;
         }
-        boolean samePc = Connection.typedKeepsKey(profile, p);
-        if (!samePc) {
+        // After a launch the fields hold that PC's addresses: a tap on "Connect" keeps the key, but proves nothing.
+        boolean proven = Connection.typedProves(profile, p, store.launchOpen());
+        if (!Connection.typedKeepsKey(profile, p)) {
             store.clearKey();
+            store.setLaunchOpen(false);
         }
         profile = p;
         store.saveProfile(p);
-        store.setLaunchOpen(false);
-        if (samePc) {
+        if (proven) {
             store.addressesProven(store.loadKey(), p);
         }
         NoticeShare.poke(this);

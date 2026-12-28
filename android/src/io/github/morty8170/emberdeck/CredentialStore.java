@@ -146,7 +146,7 @@ final class CredentialStore {
 
     /** The PC named its address for on the road to the page it signed in. */
     synchronized void roadNamed(String vpn) {
-        sharing.road(loadKey(), vpn);
+        sharing.road(loadKey(), vpn, !launchOpen());
     }
 
     Handover share() {

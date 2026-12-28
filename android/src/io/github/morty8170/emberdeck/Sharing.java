@@ -117,9 +117,12 @@ final class Sharing {
         }
     }
 
-    /** The PC named its address for on the road (null: none any more) to the page it signed in. */
-    synchronized void road(String[] key, String vpn) {
-        if (key == null) {
+    /**
+     * The PC named its address for on the road (null: none any more) to the page it signed in. {@code proven} as in
+     * switchOn: while a launch's addresses are open, the page may be another PC's.
+     */
+    synchronized void road(String[] key, String vpn, boolean proven) {
+        if (key == null || !proven) {
             return;
         }
         Handover before = now();

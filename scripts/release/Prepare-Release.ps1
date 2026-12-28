@@ -19,8 +19,8 @@
 #         -NoTour "<reason>"   release without a what's-new tour although the interface changed visibly (step 2)
 #         -SkipAndroidE2E "<reason>"   no emulator test of the Android app (step 3b); without an emulator the release
 #                      is blocked instead of passing silently. The app's four checks: APK built and signed with the
-#                      release certificate, versionCode raised (certificate unchanged), Test-AndroidLogic.ps1 and
-#                      Test-AndroidApp.ps1 green. -DryRun lists and runs them as well.
+#                      release certificate, versionCode raised (certificate unchanged), Test-AndroidLogic.ps1 green,
+#                      Test-AndroidApp.ps1 and Test-AndroidShare.ps1 green. -DryRun lists and runs them as well.
 #         -Fresh       reuse nothing: every test and the screen fit run again
 #         -DryRun      trial run without -Version: sets no version, moves no changelog, stages and commits nothing,
 #                      writes no gate record and no release notes; the gate builds into artifacts/dry-run/ (without
@@ -231,7 +231,8 @@ Step '3b/5 Android app (APK, logic tests, emulator test)'
 #   1. APK built and signed with the release certificate (Build.ps1 -Installer + the gate's artifact check)
 #   2. versionCode raised when android/** or the APK build steps changed since the last tag; certificate unchanged
 #   3. scripts/android/Test-AndroidLogic.ps1 green
-#   4. scripts/android/Test-AndroidApp.ps1 green on the emulator (or -SkipAndroidE2E "<reason>", never a silent pass)
+#   4. scripts/android/Test-AndroidApp.ps1 (page, cable, pairing) and Test-AndroidShare.ps1 (notifications, files, with a
+#      restart of the phone) green on the emulator (or -SkipAndroidE2E "<reason>", never a silent pass)
 $apkPath = 'artifacts/android/EmberDeck.apk'
 $apkFile = Join-Path $root $apkPath
 $apkShipped = Join-Path $root 'artifacts/publish/android/EmberDeck.apk'
@@ -247,9 +248,10 @@ $logicRun = Test-AndroidLogicRun $LASTEXITCODE
 if (-not $logicRun.ok) { throw $logicRun.message }
 Write-Host "Android 3/4 logic tests: $($logicRun.message)" -ForegroundColor Green
 $skipE2E = $PSBoundParameters.ContainsKey('SkipAndroidE2E')
-$e2eExit = 0
-if (-not $skipE2E) {
-    # The emulator test runs the Debug host of this working copy as it is. The gate's .NET tests built that host before
+$e2eRun = $null
+if ($skipE2E) { $e2eRun = Test-AndroidE2ERun 0 $SkipAndroidE2E }
+else {
+    # Test-AndroidApp.ps1 runs the Debug host of this working copy as it is. The gate's .NET tests built that host before
     # its release build rebuilt the interface, so it still served a page of the old version; a page whose version
     # differs from the host's is "outdated" and never connects (0.31.0). Build both again, as Test-UI.ps1 and
     # Test-Fit.ps1 do, so host and page carry the new version.
@@ -257,10 +259,15 @@ if (-not $skipE2E) {
     if ($LASTEXITCODE) { throw 'Interface build for the Android emulator test failed.' }
     dotnet build src/EmberDeck/EmberDeck.csproj --nologo -v:q
     if ($LASTEXITCODE) { throw 'Debug host build for the Android emulator test failed.' }
+    # One after the other, each with an emulator of its own; Test-AndroidShare.ps1 needs no EmberDeck (a stand-in PC).
     powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android/Test-AndroidApp.ps1
-    $e2eExit = $LASTEXITCODE
+    $e2eRun = Test-AndroidE2ERun $LASTEXITCODE $null 'Test-AndroidApp.ps1'
+    if ($e2eRun.ok) {
+        powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android/Test-AndroidShare.ps1 -Reboot
+        $e2eRun = Test-AndroidE2ERun $LASTEXITCODE $null 'Test-AndroidShare.ps1'
+        if ($e2eRun.ok) { $e2eRun.message = 'Test-AndroidApp.ps1 and Test-AndroidShare.ps1 passed on the emulator' }
+    }
 }
-$e2eRun = Test-AndroidE2ERun $e2eExit $(if ($skipE2E) { $SkipAndroidE2E } else { $null })
 if (-not $e2eRun.ok) { throw $e2eRun.message }
 if ($e2eRun.skipped) {
     Write-Warning "Android 4/4 emulator test: $($e2eRun.message)"

@@ -116,9 +116,11 @@ export function earlyPairs(): TextPair[] {
 }
 
 // ---- The EmberDeck app for Android and Windows' own setup texts ----
-/** The app's texts (res/values and values-de). */
+/** The app's texts (res/values and values-de) as the phone shows them: Android writes an apostrophe as \' and "&" as &amp;. */
 export function androidPairs(): TextPair[] {
-  const strings = (file: string) => new Map([...read(file).matchAll(/<string name="(\w+)"[^>]*>([\s\S]*?)<\/string>/g)].map((m) => [m[1], m[2]]));
+  const signs: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "\\n": "\n" };
+  const shown = (text: string) => text.replace(/&(?:amp|lt|gt);|\\[\s\S]/g, (sign) => signs[sign] ?? sign.slice(1));
+  const strings = (file: string) => new Map([...read(file).matchAll(/<string name="(\w+)"[^>]*>([\s\S]*?)<\/string>/g)].map((m) => [m[1], shown(m[2])]));
   const english = strings("android/res/values/strings.xml"), german = strings("android/res/values-de/strings.xml");
   return [...english].map(([name, text]) => ({ where: `android/res/values/strings.xml (${name})`, german: german.get(name) ?? text, english: text }));
 }
