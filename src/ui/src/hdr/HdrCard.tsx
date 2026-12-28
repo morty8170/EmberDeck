@@ -44,15 +44,18 @@ export function HdrCard() {
   return <Screens able={able} without={without} tap={tap} />;
 }
 
-/** No switch at all. The reason stands there wherever all of it fits (the PC's usual empty state leaves it out on every low
- * card); where it does not, it is in the tooltip and still read out. A device's empty state sees to that itself. */
+/** No switch at all. The reason stands there wherever all of it fits, in the smallest letters at last (the PC's usual empty state
+ * leaves it out on every low card); where it does not, it is in the tooltip and still read out. A device's empty state sees to
+ * that itself. */
 function NoneCan({ title, detail }: { title: string; detail: string }) {
   const box = useRef<HTMLDivElement>(null);
   const fit = useCallback(() => {
     const el = box.current, state = el?.firstElementChild;
     if (!el || !state) return;
-    el.dataset.says = "all";
-    if (state.scrollHeight > el.clientHeight + 1) el.dataset.says = "title";
+    for (const says of ["all", "small", "title"]) {
+      el.dataset.says = says;
+      if (state.scrollHeight <= el.clientHeight + 1) return;
+    }
   }, []);
   // After every render on purpose: the texts and the text size may change without the card's size.
   useLayoutEffect(fit);

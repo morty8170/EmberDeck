@@ -131,8 +131,14 @@ describe("the HDR card on the PC", () => {
     await onPanel([left("unsupported"), right("unsupported"), deck()], { width: 330, height: 148 });
     // Too low for it: out of sight, but still in the tooltip and read out.
     expect([box().dataset.says, box().title]).toEqual(["title", box().querySelector("span")!.textContent]);
+    cleanup();
+    // A larger card may be granted larger letters: they give way before the reason does.
+    content.mockImplementation(function (this: HTMLElement) { return this.closest<HTMLElement>(".hdr-none")?.dataset.says === "small" ? 140 : 170; });
+    await onPanel([left("unsupported"), right("unsupported"), deck()], { width: 330, height: 148 });
+    expect(box().dataset.says).toBe("small");
     const css = readFileSync(join(__dirname, "hdrCard.css"), "utf8");
-    expect(css).toMatch(/\.hdr-none\[data-says=all\] \.empty-state > span \{display:block/);
+    expect(css).toMatch(/\.hdr-none:is\(\[data-says=all\],\[data-says=small\]\) \.empty-state > span \{display:block/);
+    expect(css).toMatch(/\.hdr-none\[data-says=small\] \.empty-state > span \{font-size:12px/);
     expect(css).toMatch(/\.hdr-none\[data-says=title\] \.empty-state > span \{display:block;position:absolute;[^}]*clip-path/);
   });
 
