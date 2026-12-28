@@ -3,7 +3,6 @@
 import type { Action, CustomWidget } from "../custom";
 import { allPages } from "../deviceLayouts";
 import type { Profile } from "../types";
-import type { StepFields } from "./stepCheck";
 
 /** The id a button of a built widget runs by. One id runs once at a time, so it is the button's own: the second lamp never waits for
  * the first. The host builds the same for a device (RemoteCommands.Launch.cs, BlockEntry). */
@@ -12,7 +11,7 @@ export const buttonRun = (widget: string, block: string, long: boolean) => `buil
 export const cardRun = (widget: string) => `builder-${widget}/long`;
 
 /** An action with the id it runs by; a template runs nothing and has none. */
-export interface Button { id?: string; action: Action & Pick<StepFields, "confirm" | "imported"> }
+export interface Button { id?: string; action: Action }
 
 export function buttonsOf(profile: Profile): Button[] {
   const found: Button[] = [];

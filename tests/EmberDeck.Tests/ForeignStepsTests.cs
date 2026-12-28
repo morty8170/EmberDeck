@@ -495,7 +495,7 @@ public sealed class ForeignStepsTests : IDisposable
         Holds("DismissImport", "Foreign.Dismiss();");
         Holds("PruneUnused", "Foreign.Forget(saved.Profiles());");
         Holds("BuildSteps", "new StepActions(StepServices()), Foreign, LaunchConfirmation.Ask,");
-        Holds("BuildSteps", "runner.Agreed += yes => Emit(\"agreed\", new { id = yes.Id, steps = ");
+        Holds("BuildSteps", "\n        runner.Agreed += yes => Emit(\"agreed\", new { id = yes.Id, steps = ");
         Holds("BuildSteps", "off = yes.Off });");
         // One list for all of them.
         Assert.Single(Regex.Matches(window, @"new ForeignSteps\("));

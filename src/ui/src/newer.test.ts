@@ -85,7 +85,7 @@ describe("a profile with values of a later version", () => {
     const { profile, repairs } = loadRepairedProfile(copy(p));
     expect(repairs).toEqual([]);
     expect(profile.deviceLayouts![0].pages).toEqual(pages);
-    expect(markImportedActions(profile).deviceLayouts![0].pages![0].widgets[1].config.longPress).toMatchObject({ confirm: true });
+    expect(markImportedActions(profile).deviceLayouts![0].pages![0].widgets[1].config.longPress).toMatchObject({ confirm: true, imported: true });
   });
 
   it.each(Object.entries(newerBlocks))("keeps a built widget and a template with an unknown %s", (_name, block) => {
@@ -99,9 +99,10 @@ describe("a profile with values of a later version", () => {
     expect(repairs).toEqual([]);
     // The hotkeys of an import stay behind as before; everything else is there.
     expect(merged.layouts.standard[0].widgets[0].config).toEqual({ controlTiles: ["volume", "hdr", "mic"] });
-    expect(merged.shortcuts.map((s) => [s.id, s.confirm])).toEqual([["sc-page", true], ["sc-kind", true], ["sc-bare", true], ["sc-chain", true]]);
-    expect(merged.shortcuts[3].steps).toEqual(shortcuts[3].steps);
-    expect(merged.layouts.standard[0].widgets[1].config.longPress).toEqual({ kind: "capture", what: "screen", confirm: true });
+    const marks = { confirm: true, imported: true };
+    expect(merged.shortcuts.map((s) => [s.id, s.confirm, s.imported])).toEqual([["sc-page", true, true], ["sc-kind", true, true], ["sc-bare", true, true], ["sc-chain", true, true]]);
+    expect(merged.shortcuts[3].steps).toEqual(shortcuts[3].steps!.map((step) => ({ ...step, ...marks })));
+    expect(merged.layouts.standard[0].widgets[1].config.longPress).toEqual({ kind: "capture", what: "screen", ...marks });
   });
 });
 
@@ -200,15 +201,16 @@ describe("a widget file with values of a later version", () => {
     const p = defaultProfile();
     p.settings.widgetTemplates = [{ id: "t", name: "T", custom: built(newerBlocks.holdAction, dial) }];
     // An action a later version keeps in a field of its own is marked, too: that version then asks before it runs.
-    expect(markImportedActions(p).settings.widgetTemplates![0].custom.blocks).toEqual([{ ...newerBlocks.holdAction, longAction: { kind: "capture", confirm: true } },
-      { ...dial, turn: { ...dial.turn, confirm: true }, more: [{ press: { kind: "app", target: "x", confirm: true } }] }]);
+    const marks = { confirm: true, imported: true };
+    expect(markImportedActions(p).settings.widgetTemplates![0].custom.blocks).toEqual([{ ...newerBlocks.holdAction, action: { kind: "deck", action: "dnd", ...marks }, longAction: { kind: "capture", ...marks } },
+      { ...dial, turn: { ...dial.turn, ...marks }, more: [{ press: { kind: "app", target: "x", ...marks } }] }]);
   });
 
   it("gets the mark on every action, wherever a later version keeps one, and on no source", () => {
-    const light = { kind: "ha", entity: "light.desk" }, marked = { ...light, confirm: true };
-    const parts = (action: object) => ({
+    const light = { kind: "ha", entity: "light.desk" }, marks = { confirm: true, imported: true }, marked = { ...light, ...marks };
+    const parts = (action: object, own: object = {}) => ({
       // A known block, source, action and rule with a further field, and the same in a block of an unknown type.
-      double: { id: "b1", type: "button", action: { kind: "deck", action: "dnd", then: action }, doubleAction: action },
+      double: { id: "b1", type: "button", action: { kind: "deck", action: "dnd", then: action, ...own }, doubleAction: action },
       source: { id: "b2", type: "value", source: { kind: "network", field: "ping", tap: action }, rules: [{ op: ">", value: "5", run: action }] },
       formula: { id: "b3", type: "value", source: { kind: "formula", expr: "a", vars: { a: { kind: "phone", field: "battery", tap: action } } } },
       dial: { id: "b4", type: "dial", source: { kind: "phone", tap: action }, rules: [{ op: ">=", value: "5", run: action }], turn: action },
@@ -217,8 +219,8 @@ describe("a widget file with values of a later version", () => {
     p.settings.widgetTemplates = [{ id: "t", name: "T", custom: built(...Object.values(copy(parts(light)))) }];
     p.layouts.standard[0].widgets = [place("w-hold", "clock", 0, { longPress: { kind: "deck", action: "dnd", then: copy(light) } })];
     const done = markImportedActions(p);
-    expect(done.settings.widgetTemplates![0].custom.blocks).toEqual(Object.values(parts(marked)));
-    expect(done.layouts.standard[0].widgets[0].config.longPress).toEqual({ kind: "deck", action: "dnd", then: marked });
+    expect(done.settings.widgetTemplates![0].custom.blocks).toEqual(Object.values(parts(marked, marks)));
+    expect(done.layouts.standard[0].widgets[0].config.longPress).toEqual({ kind: "deck", action: "dnd", then: marked, ...marks });
   });
 
   it("is refused for the same dangers as a known one", () => {

@@ -44,6 +44,10 @@ describe("the catalogue", () => {
       expect(entry.words.length, entry.id).toBeGreaterThan(3);
     }
   });
+  it("knows the kinds the types name", () => {
+    const type = /export type StepKind = ([^;]+);/.exec(readFileSync(join(__dirname, "../types.ts"), "utf8"))?.[1] ?? "";
+    expect([...type.matchAll(/"(\w+)"/g)].map((m) => m[1]).sort()).toEqual([...stepKinds].sort());
+  });
   it("finds the entry of every step", () => {
     for (const step of cases.valid) expect(entryOf(step)?.kind, JSON.stringify(step)).toBe(step.type);
     expect(entryOf({ type: "volume", target: "up" })?.id).toBe("volume:up");

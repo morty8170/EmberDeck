@@ -10,7 +10,7 @@
 import type { Action } from "../custom";
 import type { Button } from "./actionsOf";
 import { fromAction } from "./fromAction";
-import { stepKinds, type StepFields } from "./stepCheck";
+import { stepProblem, type StepFields } from "./stepCheck";
 
 type Marks = Pick<StepFields, "confirm" | "imported">;
 /** A shortcut, or a step or action on its own. */
@@ -55,12 +55,12 @@ const whole = (entry: Asking) => partsOf(entry).map(doing).join("\n");
 /** What the person has already. An entry with any mark is no proof that it is their own, and neither is a step this version cannot
  * read: it can differ in what is not understood here. */
 export interface Own { steps: ReadonlySet<string>; chains: ReadonlySet<string>; everyTime: ReadonlySet<string> }
-export function ownWork(shortcuts: readonly Asking[], actions: readonly (Action & Marks)[] = []): Own {
+export function ownWork(shortcuts: readonly Asking[], actions: readonly Action[] = []): Own {
   const steps = new Set<string>(), chains = new Set<string>(), asks = new Set<string>();
   for (const entry of [...shortcuts, ...actions.flatMap((action) => fromAction(action) ?? [])]) {
     if (everyTime(entry)) asks.add(whole(entry));
     if (entry.confirm || marked(entry)) continue;
-    const mine = partsOf(entry).filter((step) => !step.confirm && !marked(step) && (step.type === "system" || stepKinds.includes(step.type)));
+    const mine = partsOf(entry).filter((step) => !step.confirm && !marked(step) && (step.type === "system" || !stepProblem(step)));
     for (const step of mine) steps.add(doing(step));
     if (mine.length === partsOf(entry).length) chains.add(whole(entry));
   }
@@ -78,7 +78,7 @@ export function markForeign(entry: Asking, own: Own): void {
 
 /** The same for a button or long press of a built widget. One that names a shortcut has nothing of its own to mark; one only a later
  * version knows could do anything, so it is marked for that version to ask. */
-export function markForeignAction(action: Action & Marks, own: Own): void {
+export function markForeignAction(action: Action, own: Own): void {
   const step = fromAction(action), does = step && doing(step);
   if (action.kind === "shortcut" || (does && own.steps.has(does))) return lift(action);
   action.confirm = true;
@@ -88,7 +88,7 @@ export function markForeignAction(action: Action & Marks, own: Own): void {
 /** Saving an entry the person changed, moved or copied (`there`: the profile before). A step that still does what a foreign one did
  * stays foreign, whatever else is new about it, and takes its mark along from another shortcut or widget; one that does something
  * else is their own. The whole stays foreign as long as it does the same. */
-export function keepForeign(next: Asking, there: { shortcuts: readonly Asking[]; actions: readonly (Action & Marks)[] }): void {
+export function keepForeign(next: Asking, there: { shortcuts: readonly Asking[]; actions: readonly Action[] }): void {
   const every = everyTime(next), before = there.shortcuts.find((entry) => entry.id === next.id);
   const all = [...there.shortcuts, ...there.actions.flatMap((action) => fromAction(action) ?? [])];
   const steps = new Set(all.flatMap(foreignParts).map(doing)), wholes = new Set(all.filter(marked).map(whole));

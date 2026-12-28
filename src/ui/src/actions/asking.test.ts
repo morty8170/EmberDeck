@@ -83,8 +83,8 @@ describe("taking over a file", () => {
     for (const there of [foreign(single(script)), { ...single(script), confirm: true }, foreign(chain(script)), { ...chain(script), confirm: true }, chain({ ...script, imported: true })])
       expect(cameFromFile(foreign(single(script), ownWork([there]))), JSON.stringify(there)).toBe(true);
     // What this version cannot read is never the person's own: it can differ in what is not understood here.
-    const newer = { type: "teleport", target: "x" };
-    for (const entry of [single(newer), chain(newer, keys)]) expect(foreign(entry, ownWork([entry])), JSON.stringify(entry)).toMatchObject({ confirm: true, imported: true });
+    for (const newer of [{ type: "teleport", target: "x" }, { type: "power", target: "hybridSleep" }, { type: "file", target: "C:\\Texts\\plan.docm" }, { type: "volume", target: "output", value: "loud" }])
+      for (const entry of [single(newer), chain(newer, keys)]) expect(foreign(entry, ownWork([entry])), JSON.stringify(entry)).toMatchObject({ confirm: true, imported: true });
     expect(foreign(single({ type: "system", target: "audio" }), ownWork([single({ type: "system", target: "audio" })]))).toEqual(single({ type: "system", target: "audio" }));
     // Arguments of a kind that has none do nothing; those of a program do.
     expect(cameFromFile(foreign(single({ ...keys, arguments: "x" }), own))).toBe(false);

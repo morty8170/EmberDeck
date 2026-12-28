@@ -30,7 +30,7 @@ function plainStep(action: Action): StepFields | undefined {
 
 /** The step that does what a button or long press of a built widget does, with its marks (asking.ts); undefined for a shortcut,
  * which has its own. */
-export function fromAction(action: Action & Pick<StepFields, "confirm" | "imported">): StepFields | undefined {
+export function fromAction(action: Action): StepFields | undefined {
   const step = plainStep(action);
   return step && { ...step, ...(action.confirm === undefined ? {} : { confirm: action.confirm }), ...(action.imported === undefined ? {} : { imported: action.imported }) };
 }

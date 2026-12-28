@@ -38,7 +38,7 @@ describe.each(ways)("a profile file in the $name", ({ open, button }) => {
     answers({ "profile.import": file() });
     await take();
     expect(fakeDeck.profile.shortcuts.map((s) => s.label)).toEqual(["Fremd"]);
-    expect(fakeDeck.profile.shortcuts[0].confirm).toBe(true);
+    expect(fakeDeck.profile.shortcuts[0]).toMatchObject({ confirm: true, imported: true });
     expect(dismissed()).toBe(0);
   });
   it("that cannot be read is dismissed once", async () => {
@@ -63,6 +63,18 @@ describe.each(ways)("a profile file in the $name", ({ open, button }) => {
     await take();
     expect(fakeDeck.profile.settings.hotkeys?.enabled ?? false).toBe(false);
   });
+});
+
+it("asks about nothing the person has already: the settings compare with the shown profile, the recovery has none to compare with", async () => {
+  for (const [{ open, button }, marks] of [[ways[0], [undefined, undefined]], [ways[1], [true, true]]] as const) {
+    cleanup();
+    fakeDeck.reset();
+    fakeDeck.profile.shortcuts = [{ id: "mine", label: "Meins", type: "url", target: "https://example.com/" }];
+    answers({ "profile.import": file() });
+    await open(); await settle(); await click(getByRole("button", button)); await settle();
+    const [{ label, confirm, imported }] = fakeDeck.profile.shortcuts;
+    expect([label, confirm, imported]).toEqual(["Fremd", ...marks]);
+  }
 });
 
 describe("the recovery dialog", () => {

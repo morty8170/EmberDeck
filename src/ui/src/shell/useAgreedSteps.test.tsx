@@ -18,7 +18,7 @@ vi.mock("../DeckContext", async (original) => ({ ...(await original<object>()), 
 import { defaultProfile, newWidget } from "../profile";
 import { cleanup, render } from "../test/dom";
 import { fakeDeck } from "../test/fakeDeck";
-import type { Profile, Shortcut } from "../types";
+import type { Profile } from "../types";
 import { useAgreedSteps } from "./useAgreedSteps";
 
 function Probe() { useAgreedSteps(); return null; }
@@ -32,14 +32,14 @@ afterEach(cleanup);
 
 describe("a yes to the host's question", () => {
   it("lifts the mark of a shortcut, a button, a long press and a template, on every page, and is no undo step", async () => {
-    const page = () => ({ kind: "url" as const, url: target, confirm: true, imported: true });
+    const page = () => ({ kind: "url" as const, url: target, confirm: true, imported: true as const });
     const custom = () => ({ layout: "row" as const, blocks: [{ id: "b", type: "button" as const, action: page(), longAction: page() }] });
     const widgets = () => { const own = newWidget("custom"), clock = newWidget("clock"); own.config.custom = custom(); clock.config.longPress = page(); return [own, clock]; };
     const profile = defaultProfile();
     profile.layouts.gaming[0].widgets = widgets();
     profile.deviceLayouts = [{ id: "d", name: "Demo", form: "phone", mode: "custom", hidden: [], pages: [{ id: "p", name: "Start", widgets: widgets() }] }];
     profile.settings.widgetTemplates = [{ id: "t", name: "Demo", custom: custom() }];
-    profile.shortcuts = [{ id: "s", label: "Demo", type: "url", target, confirm: true, imported: true } as Shortcut];
+    profile.shortcuts = [{ id: "s", label: "Demo", type: "url", target, confirm: true, imported: true }];
     await render(<Probe />);
     await agreed({ id: "s", steps: [{ type: "url", target }], off: false });
     expect(JSON.stringify(profile).match(/"imported"/g)).toHaveLength(9);

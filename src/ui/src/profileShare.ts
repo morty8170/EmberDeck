@@ -80,8 +80,8 @@ function clearTarget(shortcut: Omit<ShortcutStep, "type"> & { type: string }, ti
 const sharedDevice = (flow: "Render" | "Capture"): AudioDeviceRef => ({ id: "shared", name: flow === "Render" ? t("Ausgabegerät") : t("Mikrofon") });
 
 /** An action of a built widget or a long press, for sharing: a web link keeps only scheme, host and path (the same rule
- * as the widget export, widgetShare.ts), a Home Assistant entity is emptied (the button stays; it asks before it runs
- * after an import anyway). Undefined drops an address that cannot be read as http(s) and an action of an unknown kind. */
+ * as the widget export, widgetShare.ts), a Home Assistant entity is emptied (the button stays). Where it came from stays
+ * behind: whoever takes the file over marks it anew. Undefined drops an address that cannot be read as http(s) and an action of an unknown kind. */
 function shareableAction(action: Action | undefined): Action | undefined {
   if (!action || !Object.hasOwn(actionKeys, action.kind)) return undefined;
   only(action, ["kind", "confirm", actionKeys[action.kind]]);
@@ -120,7 +120,7 @@ const offeredPingTargets = ["8.8.8.8", "9.9.9.9"];
 /**
  * A copy for sharing (community, help forum, another person): layouts, appearance, themes and widget settings stay;
  * left out are the device settings above (weather place, monitor id, hotkeys, game processes), an own ping address,
- * program paths, arguments and addresses of shortcuts, notes, checklists, picture folders (picture frame and the
+ * program paths, arguments and addresses of shortcuts, the programs a shortcut card follows, notes, checklists, picture folders (picture frame and the
  * background of Standby), news feed addresses (they can contain access
  * parameters), GitHub repositories, Steam and Discord favourites, the audio devices of audio profiles (their Windows name
  * and id; name, view, volumes and apps of a profile stay), the battery devices chosen for a widget, Home Assistant
@@ -158,7 +158,7 @@ export function shareableProfile(profile: Profile): Profile {
     for (const w of page.widgets) {
       const c = w.config;
       delete c.notes; delete c.lists; delete c.photoSource; delete c.newsFeeds; delete c.githubRepos;
-      delete c.friendFavorites; delete c.haEntities; delete c.monitorId; delete c.pinnedSession; delete c.batteryDevices;
+      delete c.friendFavorites; delete c.haEntities; delete c.monitorId; delete c.pinnedSession; delete c.batteryDevices; delete c.programs;
       clearCustom(c.custom);
       const long = shareableAction(c.longPress);
       if (long) c.longPress = long; else delete c.longPress;

@@ -315,8 +315,8 @@ describe("import safety and sharing", () => {
     p.deviceLayouts = [customLayout("c1", [own])];
     const marked = markImportedActions(copy(p));
     const [a, b] = marked.deviceLayouts![0].pages![0].widgets;
-    expect(a.config.longPress).toMatchObject({ confirm: true });
-    expect(b.config.longPress).toMatchObject({ confirm: true });
+    expect(a.config.longPress).toMatchObject({ confirm: true, imported: true });
+    expect(b.config.longPress).toMatchObject({ confirm: true, imported: true });
   });
   it("share export keeps layouts and cleans their widgets like the panel's", () => {
     const p = defaultProfile();
