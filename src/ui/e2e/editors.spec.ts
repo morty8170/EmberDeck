@@ -1,0 +1,193 @@
+import { chromium, expect, test, type Browser, type Page } from "@playwright/test";
+import { closeBrowser } from "./closeBrowser";
+import { area, edit, hold, layer, letGo, middle, open } from "../showcase/editorRig";
+import type { Profile } from "../src/types";
+
+// The editor of an own widget in the built interface (dist) in Edge, the engine of WebView2, with a real finger of the browser,
+// the mouse and the keyboard alone. Demo data only (showcase/editorRig.ts).
+test.setTimeout(180_000);
+let browser: Browser;
+test.beforeAll(async () => { browser = await chromium.launch({ channel: "msedge", headless: true }); });
+test.afterAll(async () => { await closeBrowser(browser); });
+
+const look = { lang: "de" } as const, own = '[gs-id="demo-custom"]';
+/** The own widget as it is saved now. */
+const saved = (page: Page) => page.evaluate(() => (window as unknown as { savedProfile: Profile }).savedProfile.layouts.standard[0].widgets.find((w) => w.id === "demo-custom")!.config);
+const labels = async (page: Page) => (await saved(page)).custom!.blocks.map((b) => b.label);
+const before = ["Prozessor", "Grafik", "Arbeitsspeicher", "Download", "Mikro stumm"];
+const focused = (page: Page) => page.evaluate(() => { const e = document.activeElement as HTMLElement | null; return !e || e === document.body ? "" : e.getAttribute("aria-label") ?? (e as HTMLInputElement).labels?.[0]?.textContent ?? e.closest("label, [data-tile]")?.textContent ?? e.className; });
+
+test("a finger: long press, menu, a slow tap adds, „Fertig“ once, and it is saved", async () => {
+  const { page, cdp, errors, close } = await open(browser, 1540, 720, look);
+  const at = async (selector: string) => { const [x, y] = await middle(page, selector); return [{ x, y, id: 1, radiusX: 4, radiusY: 4, force: 1 }]; };
+  const press = async (selector: string, ms: number) => { await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: await at(selector) }); await page.waitForTimeout(ms); await letGo(cdp); await page.waitForTimeout(350); };
+  // A short tap on the card opens nothing.
+  await press(`${own} .cw-ring`, 80);
+  await expect(page.locator(".card-menu")).toHaveCount(0);
+  await press(`${own} .cw-ring`, 750);
+  await expect(page.locator(".card-menu")).toBeVisible();
+  await press('.card-menu button:has-text("Widget bearbeiten")', 80);
+  await expect(layer(page)).toBeVisible();
+  // One card, not two: its place in the dashboard is empty.
+  await expect(page.locator(".cw-block[data-block=cpu]")).toHaveCount(1);
+  await expect(page.locator(`${own} .widget-lifted`)).toHaveCount(1);
+  await press(".we-areas > button:nth-child(3)", 80);
+  // Older people and cold fingers press this long.
+  for (const ms of [80, 400, 900]) await press('[data-tile="network:ping"]', ms);
+  await page.waitForTimeout(700);
+  expect(await labels(page)).toEqual([...before, "Ping", "Ping", "Ping"]);
+  await press(".we-done", 80);
+  await expect(layer(page)).toHaveCount(0);
+  await expect(page.locator(`${own} .cw-block`)).toHaveCount(8);
+  expect(errors).toEqual([]);
+  await close();
+});
+
+test("dragging: from the shelf to a place, sorting, the bin, and Escape changes nothing", async () => {
+  const { page, cdp, close } = await open(browser, 1540, 720, look);
+  await edit(page);
+  await expect(layer(page)).toBeVisible();
+  await area(page, 2);
+  await page.waitForTimeout(400);
+  const [x, y] = await middle(page, '[data-part="gpu"]');
+  await hold(cdp, await middle(page, '[data-tile="network:ping"]'), [x - 30, y]);
+  await letGo(cdp);
+  await page.waitForTimeout(800);
+  expect(await labels(page)).toEqual(["Prozessor", "Ping", "Grafik", "Arbeitsspeicher", "Download", "Mikro stumm"]);
+  // Sorted with the mouse; Escape puts it back.
+  const drag = async (end: () => Promise<void>) => { const [a, b] = await middle(page, '[data-part="cpu"]'), [c, d] = await middle(page, '[data-part="mic"]'); await page.mouse.move(a, b); await page.mouse.down(); await page.mouse.move(c + 20, d, { steps: 12 }); await page.waitForTimeout(250); await end(); await page.waitForTimeout(700); };
+  await drag(async () => { await page.keyboard.press("Escape"); await page.mouse.up(); });
+  expect((await labels(page))[0]).toBe("Prozessor");
+  await drag(() => page.mouse.up());
+  expect((await labels(page)).at(-1)).toBe("Prozessor");
+  await expect(layer(page)).toBeVisible();
+  await hold(cdp, await middle(page, '[data-part="gpu"]'), await middle(page, ".we-list"));
+  const [bx, by] = await middle(page, ".we-bin");
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: bx, y: by, id: 1 }] });
+  await page.waitForTimeout(200);
+  await letGo(cdp);
+  await page.waitForTimeout(700);
+  expect(await labels(page)).not.toContain("Grafik");
+  await close();
+});
+
+test("the keyboard alone: menu key, search, Enter, sorting, and the focus never gets lost", async () => {
+  const { page, close } = await open(browser, 1540, 720, look);
+  await page.locator(`${own} button.cw-block`).focus();
+  await page.keyboard.press("Shift+F10");
+  await expect(page.locator(".card-menu")).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(layer(page)).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(await focused(page)).toContain("Was willst du sehen?");
+  await page.keyboard.type("ping");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(600);
+  expect(await labels(page)).toEqual([...before, "Ping"]);
+  await page.keyboard.press("Escape");
+  // Search, areas, tiles, undo, … : few stops to the widget's first part.
+  let stops = 0;
+  while (!(await focused(page)).startsWith("Prozessor, Teil 1") && stops < 12) { await page.keyboard.press("Tab"); stops++; }
+  expect(stops).toBeLessThanOrEqual(8);
+  await page.keyboard.press("Shift+ArrowRight");
+  await page.waitForTimeout(600);
+  expect((await labels(page)).slice(0, 2)).toEqual(["Grafik", "Prozessor"]);
+  expect(await focused(page)).toContain("Prozessor, Teil 2");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(150);
+  expect(await focused(page)).toBe("Name des Teils");
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(150);
+  expect(await focused(page)).toContain("Prozessor, Teil 2");
+  await page.keyboard.press("Delete");
+  await page.waitForTimeout(150);
+  expect(await focused(page)).toContain("Teil 2 von 5");
+  await page.keyboard.press("Control+z");
+  await page.waitForTimeout(600);
+  expect(await labels(page)).toContain("Prozessor");
+  await page.keyboard.press("Escape");
+  await expect(layer(page)).toHaveCount(0);
+  await page.waitForTimeout(200);
+  expect(await page.evaluate((own) => !!document.activeElement?.closest(own), own), "back on the card").toBe(true);
+  await close();
+});
+
+test("with movement the card flies out and back, and one press on „Fertig“ is enough at any moment", async () => {
+  const { page, errors, close } = await open(browser, 1540, 720, { ...look, moves: true });
+  for (const wait of [0, 60, 400]) {
+    await edit(page);
+    await expect(layer(page)).toBeVisible();
+    await page.waitForTimeout(wait);
+    await page.locator(".we-done").click();
+    await expect(layer(page)).toHaveCount(0, { timeout: 1500 });
+    await expect(page.locator(`${own} .cw-block`)).toHaveCount(5);
+  }
+  expect(errors).toEqual([]);
+  await close();
+});
+
+test("while the layout is arranged: the pencil, and its undo leaves what was arranged alone", async () => {
+  const { page, close } = await open(browser, 1540, 720, look);
+  await page.locator('button[aria-label="Einstellungen"]').click();
+  await page.locator('.settings-actions button:has-text("Layout anpassen")').click();
+  await expect(page.locator(".card-pencil")).toHaveCount(1);
+  await page.locator(".card-pencil").click();
+  await expect(layer(page)).toBeVisible();
+  await area(page, 2);
+  await page.locator('[data-tile="network:ping"]').click();
+  await page.locator('.we-head button[aria-label="Rückgängig"]').click();
+  await page.waitForTimeout(600);
+  expect(await labels(page)).toEqual(before);
+  await expect(page.locator('.we-head button[aria-label="Rückgängig"]')).toBeDisabled();
+  await page.locator(".we-done").click();
+  await expect(layer(page)).toHaveCount(0);
+  await expect(page.locator(".card-pencil")).toHaveCount(1);
+  await close();
+});
+
+test("in „Handy & Tablet“ the card is the phone's own picture, and a change goes to that device only", async () => {
+  const { page, errors, close } = await open(browser, 1540, 720, look);
+  await page.evaluate(() => (window as unknown as { __showcaseSetRemote(patch: unknown): void }).__showcaseSetRemote({ usage: "devices" }));
+  await expect(page.locator('.phone-studio [data-card]').first()).toBeVisible({ timeout: 30_000 });
+  // The demo device's first page with the own widget on it.
+  const card = page.locator('.phone-studio [data-card][aria-label*="Mein PC"]').first();
+  for (let i = 0; i < 6 && !(await card.count()); i++) { await page.locator(".phone-studio [data-drop-page]").nth(i).click(); await page.waitForTimeout(700); }
+  await card.dblclick();
+  await page.locator('.card-settings button:has-text("Widget bearbeiten")').click();
+  await expect(layer(page)).toBeVisible();
+  // Its parts are found in the picture the phone's page drew.
+  await expect(page.locator(".we-card .still[data-ready]")).toHaveCount(1, { timeout: 20_000 });
+  await expect.poll(() => page.locator("[data-part]").count(), { timeout: 20_000 }).toBeGreaterThanOrEqual(5);
+  await page.waitForTimeout(600);
+  if (process.env.EMBERDECK_EDITORS_STUDIO) await page.screenshot({ path: process.env.EMBERDECK_EDITORS_STUDIO });
+  await area(page, 2);
+  await page.locator('[data-tile="network:ping"]').click();
+  await expect.poll(() => page.evaluate(() => { const all = (window as unknown as { savedProfile: Profile }).savedProfile.deviceLayouts ?? []; return all.flatMap((l) => l.pages ?? []).flatMap((p) => p.widgets).filter((w) => w.kind === "custom").map((w) => w.config.custom!.blocks.at(-1)!.label); }), { timeout: 5000 }).toContain("Ping");
+  expect(await labels(page), "the PC's own card stays").toEqual(before);
+  await expect(layer(page)).toBeVisible();
+  await page.locator('.we-head button[aria-label="Rückgängig"]').click();
+  await expect(page.locator('.we-head button[aria-label="Rückgängig"]')).toBeDisabled();
+  await page.locator(".we-done").click();
+  await expect(layer(page)).toHaveCount(0);
+  await expect(page.locator(".phone-studio")).toBeVisible();
+  expect(errors).toEqual([]);
+  await close();
+});
+
+test("a new own widget from the library opens on the ready-made ones and takes one with one tap", async () => {
+  const { page, close } = await open(browser, 1540, 720, look);
+  await page.evaluate(() => { window.dispatchEvent(new CustomEvent("emberdeck:edit-widget", { detail: { id: "nobody" } })); });
+  await expect(layer(page)).toHaveCount(0);
+  await page.locator('button[aria-label="Einstellungen"]').click();
+  await page.locator('.settings-actions button:has-text("Layout anpassen")').click();
+  await page.locator('.edit-bar button:has-text("Widget")').first().click();
+  await page.locator(".library-search input").fill("Eigenes Widget");
+  await page.locator("[data-entry]").first().click();
+  await page.locator('.library-dialog .primary-button').last().click();
+  await expect(layer(page)).toBeVisible();
+  await expect(page.locator(".we-template").first()).toBeVisible();
+  await page.locator('.we-template[aria-label*="Internet"]').click();
+  await expect(page.locator('.we-card [data-block]')).toHaveCount(3);
+  await expect(page.locator('.we-title input')).toHaveValue("Internet");
+  await close();
+});
