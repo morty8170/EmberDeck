@@ -318,6 +318,7 @@ public sealed class RemoteHubTests : IDisposable
         // The same when the server drops a session whose socket is gone.
         Assert.True(_hub.Remove(b));
         Assert.True(b.IsClosed);                              // its commands are refused from now on
+        Assert.True(((IRemoteCaller)b).Gone);                 // and one that still waits for its turn does not happen (HDR)
         Assert.False(_hub.Remove(b));
         Assert.False(_demand.Active("sensors"));
         Assert.False(_spectrum.Leased(holderB));

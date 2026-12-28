@@ -24,6 +24,7 @@ vi.mock("./featureHooks", async (original) => ({
 }));
 
 import { defaultProfile, newWidget } from "./profile";
+import { settle } from "./test/dom";
 import { DiscordWidget, WidgetContent } from "./widgets";
 
 const snapshot = (extra: Partial<Snapshot> = {}): Snapshot => ({
@@ -59,6 +60,14 @@ describe("Discord card and the Discord demand", () => {
   });
 });
 
+describe("the HDR card and the demand for the screens", () => {
+  it("keeps the PC reading HDR while the card is shown", async () => {
+    await render(<WidgetContent widget={newWidget("hdr")} />, snapshot({ hdr: [{ id: "demo-1", state: "off", place: "only", number: 1, main: true }] }));
+    await settle();
+    expect(container.querySelector("[role=switch]")).not.toBeNull();
+    expect(demand.topics).toContain("hdr");
+  });
+});
 describe("hardware card and the sensor demand", () => {
   it("asks the host for every sensor update while it is shown", async () => {
     await render(<WidgetContent widget={sensors()} />, snapshot());

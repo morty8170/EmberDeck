@@ -21,6 +21,11 @@ public sealed class MonitorPlacementTests
         Assert.NotEqual(before, MonitorService.Layout([main, Portrait with { Scale = 1 }]));              // scaling changed
         Assert.NotEqual(before, MonitorService.Layout([main, Portrait with { Width = 1920, Height = 1080 }])); // rotated
         Assert.NotEqual(before, MonitorService.Layout([main]));                                           // unplugged
+        // OLED protection stays through a display change that moved nothing (HDR on another screen, colours, refresh rate).
+        Assert.True(OledService.Outlasts(before, [main, Portrait]));
+        Assert.False(OledService.Outlasts(before, [main]));
+        Assert.False(OledService.Outlasts(before, [main, Portrait with { Scale = 1 }]));
+        Assert.False(OledService.Outlasts(null, [main, Portrait]));
     }
 
     [Theory]

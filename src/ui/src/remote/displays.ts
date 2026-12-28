@@ -9,7 +9,8 @@ import { startPolling } from "../polling";
 import type { Monitor } from "../types";
 import { useWidgetArgs } from "../widgetContext";
 
-export interface DisplayEntry { id: string; label: string; primary: boolean; panel: boolean }
+/** The last six only when asked for with { hdr: true }: the words of the HDR card (hdr/hdrStates.ts). */
+export interface DisplayEntry { id: string; label: string; primary: boolean; panel: boolean; hdr?: string; reason?: string; busy?: boolean; place?: string; number?: number; main?: boolean }
 export interface DisplayList { monitors: DisplayEntry[]; oledActive: boolean; oledTarget: string | null }
 
 const entry = (value: unknown): value is DisplayEntry => {

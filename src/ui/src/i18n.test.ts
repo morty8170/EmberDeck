@@ -39,6 +39,7 @@ import "./locales/en-device-frame";
 import "./locales/en-grid-drop";
 import "./locales/en-steps";
 import "./locales/en-hdr";
+import "./locales/en-screens";
 import "./locales/en-capture";
 import "./locales/en-phone";
 

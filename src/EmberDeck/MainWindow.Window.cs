@@ -347,8 +347,9 @@ public partial class MainWindow
         if (_closed) return;
         Try("taskbar", ApplyTaskbar);
         // A failed monitor read keeps the last list and does not move the window (an empty list would hide it).
+        var calm = _hdr.Calm;
         var monitors = Try("monitors", () => MonitorService.Read(), null);
-        if (monitors != null) { _lastMonitors = monitors; KeepOnPanel(monitors); }
+        if (monitors != null) { _lastMonitors = monitors; _hdrDesk.Seen(monitors, DeckScreenId(), calm, _hdr.Calm); KeepOnPanel(monitors); }
         Try("view-brightness", ApplyHeldBrightness);
     }
     /// <summary>Shows the deck (notification-area icon, hotkey, a second start, a notice). A panel that counted as missing
@@ -451,8 +452,11 @@ public partial class MainWindow
     // ---------- Windows compatibility: display changes, standby and the panel monitor ----------
     private void DisplayChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() =>
     {
-        _oled.Stop(); RestoreDisplay(); _cursorGuard.Reinstall();
         var monitors = MonitorService.Read();
+        // Nothing moved (HDR of a screen, its colours or refresh rate): OLED protection on another screen stays on.
+        if (_oled.Outlasts(monitors)) KeepOnPanel(monitors);
+        else { _oled.Stop(); RestoreDisplay(); }
+        _cursorGuard.Reinstall();
         // A monitor plugged in or removed (or a new resolution): how many there are now.
         Breadcrumbs.Add("display", "monitors", monitors.Length.ToString(System.Globalization.CultureInfo.InvariantCulture));
         Emit("monitors", monitors);
@@ -460,6 +464,8 @@ public partial class MainWindow
     private void PowerChanged(object sender, PowerModeChangedEventArgs e)
     {
         Breadcrumbs.Add("power", e.Mode switch { PowerModes.Suspend => "suspend", PowerModes.Resume => "resume", _ => "status" }, e.Mode == PowerModes.StatusChange ? (OnBattery() ? "battery" : "mains") : null);
+        // A tap on HDR that still waits for its turn must not switch a screen after the sleep.
+        if (e.Mode == PowerModes.Suspend) _hdr.DropWaiting();
         if (e.Mode == PowerModes.Resume) Dispatcher.BeginInvoke(() => _ = ResumeAsync());
         // Charger plugged in or pulled: the update's pace follows (5 s on battery).
         else if (e.Mode == PowerModes.StatusChange) Dispatcher.BeginInvoke(UpdateDeckVisibility);
