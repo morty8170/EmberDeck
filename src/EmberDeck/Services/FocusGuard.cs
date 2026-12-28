@@ -125,9 +125,15 @@ public sealed class FocusGuard : IDisposable
 
     private void OnForeground(IntPtr hook, uint eventType, IntPtr window, int objectId, int childId, uint thread, uint time)
     {
-        if (objectId != 0 || !IsForeign(window)) return;
+        if (objectId == 0 && IsForeign(window)) CameToFront(window);
+    }
+
+    /// <summary>Windows calls this: an error of whoever listens would end EmberDeck, because nobody above could catch it.</summary>
+    internal void CameToFront(IntPtr window)
+    {
         LastForeign = window;
-        Foreign?.Invoke(window);
+        try { Foreign?.Invoke(window); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("focus-guard", ex); }
     }
 
     public void Dispose() { if (_hook != IntPtr.Zero) UnhookWinEvent(_hook); }

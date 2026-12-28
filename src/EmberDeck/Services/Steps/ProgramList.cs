@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices.ComTypes;
 using System.Security.Cryptography;
 using System.Text;
@@ -93,7 +94,8 @@ public sealed class ProgramList(Func<IReadOnlyList<ProgramLink>> links, Func<Tas
         try { return read(); }
         catch (Exception ex) when (Expected(ex)) { Log.Swallow("program-list", ex); return null; }
     }
-    private static bool Expected(Exception ex) => ex is IOException or UnauthorizedAccessException or InvalidOperationException or COMException or ArgumentException or System.ComponentModel.Win32Exception;
+    /// <summary>What Windows and its COM objects say when something cannot be read (a cast: the object lacks an interface).</summary>
+    internal static bool Expected(Exception ex) => ex is IOException or UnauthorizedAccessException or InvalidOperationException or COMException or InvalidCastException or ArgumentException or System.ComponentModel.Win32Exception;
 
     private static readonly string[] Removers = ["uninstall", "deinstall", "entfernen"];
     /// <summary>A link to a program that can start as a step; null for anything else (a manual, a web page, an uninstaller, a
@@ -138,23 +140,49 @@ public sealed class ProgramList(Func<IReadOnlyList<ProgramLink>> links, Func<Tas
 /// <summary>Where the list comes from on this PC: the Start menu of the person and of all users, and the packaged apps.</summary>
 public static class InstalledPrograms
 {
-    public static IReadOnlyList<ProgramLink> StartMenu()
+    public static IReadOnlyList<ProgramLink> StartMenu() => StartMenu([Environment.GetFolderPath(Environment.SpecialFolder.Programs), Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms)]);
+    internal static IReadOnlyList<ProgramLink> StartMenu(IReadOnlyList<string> folders) => OnShellThread(() => ReadLinks(folders));
+
+    /// <summary>Runs this on a thread of its own: the shell's link object belongs to a single-threaded apartment.
+    /// An error there goes back to the caller; left to the thread it would end EmberDeck.</summary>
+    internal static T OnShellThread<T>(Func<T> read)
     {
-        IReadOnlyList<ProgramLink> found = [];
-        // The shell's link object belongs to a single-threaded apartment.
-        var thread = new Thread(() => found = ReadLinks([Environment.GetFolderPath(Environment.SpecialFolder.Programs), Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms)])) { IsBackground = true };
+        T found = default!;
+        ExceptionDispatchInfo? error = null;
+        var thread = new Thread(() =>
+        {
+            try { found = read(); }
+            catch (Exception ex) { error = ExceptionDispatchInfo.Capture(ex); }
+        }) { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         thread.Join();
+        error?.Throw();
         return found;
+    }
+
+    private const int MaxDepth = 6;
+    /// <summary>The link files of a folder and the folders in it. One folder that cannot be listed costs only itself, and one
+    /// that is only a pointer (a junction) is not entered: it may lead back up, round in a circle or to the network.</summary>
+    private static IEnumerable<string> LinkFiles(string folder, int depth = 0)
+    {
+        var files = new List<string>();
+        var folders = new List<string>();
+        try
+        {
+            foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos("*", new EnumerationOptions { IgnoreInaccessible = true }))
+                if (entry is FileInfo) { if (entry.Extension.Equals(".lnk", StringComparison.OrdinalIgnoreCase)) files.Add(entry.FullName); }
+                else if (depth < MaxDepth && !entry.Attributes.HasFlag(FileAttributes.ReparsePoint)) folders.Add(entry.FullName);
+        }
+        catch (Exception ex) when (ProgramList.Expected(ex)) { Log.Swallow("program-folder", ex); }
+        return files.Concat(folders.SelectMany(f => LinkFiles(f, depth + 1)));
     }
 
     /// <summary>The links below these folders, read as they stand: nothing is resolved, searched or contacted.</summary>
     internal static IReadOnlyList<ProgramLink> ReadLinks(IEnumerable<string> folders)
     {
-        var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, MaxRecursionDepth = 6 };
         var found = new List<ProgramLink>();
-        foreach (var file in folders.Where(f => f.Length > 0 && !LauncherService.IsNetworkPath(f) && Directory.Exists(f)).SelectMany(f => Directory.EnumerateFiles(f, "*.lnk", options)).Take(3000))
+        foreach (var file in folders.Where(f => f.Length > 0 && !LauncherService.IsNetworkPath(f) && Directory.Exists(f)).SelectMany(f => LinkFiles(f)).Take(3000))
         {
             object? link = null;
             try
@@ -166,7 +194,7 @@ public static class InstalledPrograms
                 found.Add(new ProgramLink(Path.GetFileNameWithoutExtension(file), Read(t => shell.GetPath(t, t.Capacity, IntPtr.Zero, 4)), // SLGP_RAWPATH
                     Read(t => shell.GetArguments(t, t.Capacity)), Read(t => shell.GetWorkingDirectory(t, t.Capacity))));
             }
-            catch (Exception ex) when (ex is COMException or IOException or UnauthorizedAccessException or ArgumentException) { /* a damaged link: skipped */ }
+            catch (Exception ex) when (ProgramList.Expected(ex)) { /* a damaged link, or one the shell's object does not read: skipped */ }
             finally { if (link != null) Marshal.FinalReleaseComObject(link); }
         }
         return found;
@@ -203,7 +231,7 @@ public static class InstalledPrograms
     private static async Task<IReadOnlyList<Windows.ApplicationModel.Core.AppListEntry>> EntriesAsync(Package package)
     {
         try { return await package.GetAppListEntriesAsync(); }
-        catch (Exception ex) when (ex is COMException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { return []; }
+        catch (Exception ex) when (ProgramList.Expected(ex)) { return []; }
     }
 
     [ComImport, Guid("00021401-0000-0000-C000-000000000046")] private class ShellLink;

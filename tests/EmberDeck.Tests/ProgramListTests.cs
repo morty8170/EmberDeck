@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json.Nodes;
 using EmberDeck.Services;
 using EmberDeck.Services.Steps;
@@ -9,10 +10,14 @@ namespace EmberDeck.Tests;
 public sealed class ProgramListTests : IDisposable
 {
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "EmberDeck.Programs." + Guid.NewGuid().ToString("N"));
-    private readonly List<string> _icons = [];
+    private readonly List<string> _icons = [], _junctions = [];
     private int _reads;
     public ProgramListTests() => Directory.CreateDirectory(_folder);
-    public void Dispose() => Directory.Delete(_folder, true);
+    public void Dispose()
+    {
+        foreach (var link in _junctions) Directory.Delete(link); // on its own: only the pointer goes, never what it points to
+        Directory.Delete(_folder, true);
+    }
 
     private string Exe(string name) { var path = Path.Combine(_folder, name); File.WriteAllText(path, ""); return path; }
     private ProgramList List(IEnumerable<ProgramLink> links, IEnumerable<ProgramPackage>? packages = null, IEnumerable<OpenProgram>? open = null) => new(
@@ -108,23 +113,76 @@ public sealed class ProgramListTests : IDisposable
         Assert.Equal([null, null, null], contexts);
     }
 
-    [Fact]
-    public async Task One_source_that_fails_does_not_take_the_other_with_it()
+    [Theory]
+    [InlineData(typeof(UnauthorizedAccessException))]
+    [InlineData(typeof(InvalidCastException))] // what a COM object says that lacks an interface
+    public async Task One_source_that_fails_does_not_take_the_other_with_it(Type kind)
     {
         var exe = Exe("tool.exe");
-        var list = new ProgramList(() => [new("Tool", exe, "", "")], () => throw new UnauthorizedAccessException(), () => [], _ => null, _ => Task.FromResult<byte[]?>(null));
-        Assert.Equal(["Tool"], Names(JsonOptions.Node(await list.ReadAsync())));
+        Exception Error() => (Exception)Activator.CreateInstance(kind)!;
+        var noApps = new ProgramList(() => [new("Tool", exe, "", "")], () => throw Error(), () => throw Error(), _ => null, _ => Task.FromResult<byte[]?>(null));
+        Assert.Equal(["Tool"], Names(JsonOptions.Node(await noApps.ReadAsync())));
+        var noLinks = new ProgramList(() => throw Error(), () => Task.FromResult<IReadOnlyList<ProgramPackage>>([new("Notes", "Example.Notes_8wekyb3d8bbwe!App")]), () => [], _ => null, _ => Task.FromResult<byte[]?>(null));
+        Assert.Equal(["Notes"], Names(JsonOptions.Node(await noLinks.ReadAsync())));
+    }
+
+    /// <summary>A link of the test's own; its target is not looked for.</summary>
+    private static void Link(string file, string target, string arguments = "", string folder = "")
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
+        dynamic made = shell.CreateShortcut(file);
+        made.TargetPath = target; made.Arguments = arguments; made.WorkingDirectory = folder;
+        made.Save();
+    }
+    /// <summary>A folder that is only a pointer to another one; needs no administrator rights.</summary>
+    private void Junction(string link, string target)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(link)!);
+        using var mklink = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/c mklink /J \"{link}\" \"{target}\"")
+        { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true })!;
+        Assert.True(mklink.WaitForExit(10_000) && mklink.ExitCode == 0, "no junction could be made here");
+        _junctions.Add(link);
+    }
+
+    [Fact]
+    public async Task A_folder_that_points_to_itself_costs_only_itself()
+    {
+        // Anybody may make one in the own Start menu; listing it fails. Through StartMenu's own thread, where nothing else
+        // would catch the error: there it would end EmberDeck.
+        string exe = Exe("tool.exe"), menu = Path.Combine(_folder, "menu"), all = Path.Combine(_folder, "all"), root = Path.Combine(_folder, "root");
+        Link(Path.Combine(menu, "A", "Before.lnk"), exe, "1");
+        Junction(Path.Combine(menu, "B"), Path.Combine(menu, "B"));
+        Link(Path.Combine(menu, "C", "Deep", "After.lnk"), exe, "2");
+        Junction(root, root); // the Start menu's folder itself
+        Link(Path.Combine(all, "All.lnk"), exe, "3");
+        var list = new ProgramList(() => InstalledPrograms.StartMenu([menu, root, all]), () => Task.FromResult<IReadOnlyList<ProgramPackage>>([]), () => [], _ => null, _ => Task.FromResult<byte[]?>(null));
+        Assert.Equal(["After", "All", "Before"], Names(JsonOptions.Node(await list.ReadAsync())));
+    }
+
+    [Fact]
+    public void A_folder_that_points_somewhere_else_is_not_entered()
+    {
+        // It may lead to the network, to a whole drive or back up again.
+        string menu = Path.Combine(_folder, "menu"), other = Path.Combine(_folder, "other");
+        Link(Path.Combine(menu, "Here.lnk"), @"C:\EmberDeck-Example\here.exe");
+        Link(Path.Combine(other, "There.lnk"), @"C:\EmberDeck-Example\there.exe");
+        Junction(Path.Combine(menu, "Pointer"), other);
+        Assert.Equal(["Here"], InstalledPrograms.StartMenu([menu]).Select(l => l.Name));
+    }
+
+    [Fact]
+    public void An_error_on_the_shell_thread_reaches_whoever_asked()
+    {
+        Assert.Equal("STA", InstalledPrograms.OnShellThread(() => Thread.CurrentThread.GetApartmentState().ToString()));
+        Assert.Throws<IOException>(() => InstalledPrograms.OnShellThread<int>(() => throw new IOException()));
     }
 
     [Fact]
     public void A_link_is_read_without_following_it()
     {
-        // A link of the test's own, with variables, arguments and a start folder; its target does not exist and is not looked for.
-        var link = Path.Combine(_folder, "Tool.lnk");
-        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
-        dynamic made = shell.CreateShortcut(link);
-        made.TargetPath = @"C:\EmberDeck-Example\tool.exe"; made.Arguments = "--new"; made.WorkingDirectory = @"C:\EmberDeck-Example";
-        made.Save();
+        // With variables, arguments and a start folder; its target does not exist.
+        Link(Path.Combine(_folder, "Tool.lnk"), @"C:\EmberDeck-Example\tool.exe", "--new", @"C:\EmberDeck-Example");
         Assert.Equal(new ProgramLink("Tool", @"C:\EmberDeck-Example\tool.exe", "--new", @"C:\EmberDeck-Example"), InstalledPrograms.ReadLinks([_folder]).Single());
         // A damaged one is skipped.
         File.WriteAllText(Path.Combine(_folder, "Broken.lnk"), "x");
