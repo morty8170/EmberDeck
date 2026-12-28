@@ -23,7 +23,8 @@
       & > svg {grid-area:i;width:var(--tile-icon);height:var(--tile-icon);margin-bottom:var(--tile-under);stroke-width:1.8;color:var(--accent)}
       & > span {grid-area:n;display:block;min-width:0;max-width:100%;margin:-.08em 0;padding:.08em 0;overflow:hidden;font-size:var(--tile-font);font-weight:620;line-height:1.17;letter-spacing:-.01em;white-space:nowrap;text-overflow:ellipsis;&:has(>.fit-label) {width:100%}}
       & > small {grid-area:s;display:block;min-width:0;max-width:100%;margin:calc(1px - .08em) 0 -.08em;padding:.08em 0;overflow:hidden;font-size:var(--tile-small);font-weight:480;line-height:1.17;color:var(--u-dim);white-space:nowrap;text-overflow:ellipsis;&:has(>.fit-label) {width:100%}}
-      & .fit-label {display:block;min-height:1.17em;margin:-.08em 0;padding:.08em 0;overflow:hidden;text-overflow:ellipsis}
+      /* A word for a state is chosen so that it fits, and never ends in "…", not for a hundredth of a px either. */
+      & .fit-label {display:block;min-height:1.17em;margin:-.08em 0;padding:.08em 0;overflow:hidden;text-overflow:clip}
       &:disabled {opacity:.5}
     }
     /* Two lines, broken between words only; the symbols stand on one line. */
@@ -78,7 +79,7 @@
     display:flex;align-items:baseline;gap:10px;min-width:0;font-size:var(--view-font);line-height:1.35;white-space:nowrap;overflow:hidden;
     & > strong {flex:none;font-weight:640} & > span {flex:none;color:var(--u-dim)} & > em {flex:1 1 0;min-width:0;font-style:normal;color:var(--u-dim);& > .fit-label {display:block;overflow:hidden;text-overflow:ellipsis}}
   }
-  & .cap-actions {width:100%;height:100%}
+  & .cap-actions {width:100%;height:100%;column-gap:8px} /* as CaptureParts.tsx divides them */
   & .cap-strip-row {display:grid;gap:8px}
   & .cap-card .cap-old {padding:5px;&[aria-pressed=true] {border:2px solid var(--accent)}}
 
