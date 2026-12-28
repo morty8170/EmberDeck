@@ -100,9 +100,9 @@ export function PartDetail({ block, custom, things, room, change, onBack, onSwap
       {type !== "image" && (sizes.length > 0 ? <><h3>{t("Größe")}</h3><Choices label={t("Größe")} value={size} onChange={(next) => set({ size: next === "m" ? undefined : next })} options={sizes.map((id) => ({ id, label: { s: t("Klein"), m: t("Mittel"), l: t("Groß") }[id] }))} /></>
         : custom.blocks.length > 1 && <p className="we-hint">{t("Für andere Größen ist hier kein Platz: Alle Teile sind gleich groß.")}</p>)}
 
-      {counts && !ownRules && <SwitchRow label={t("Rot, wenn es zu viel wird")} detail={limit === null ? undefined : t("Rot ab {limit}", { limit: withUnit(formatReading({ decimals: limit % 1 ? 1 : 0 }, { value: limit, text: null }), block.unit) })}
+      {counts && !ownRules && <SwitchRow label={t("Rot, wenn es zu viel wird")} detail={limit === null ? undefined : t("Rot über {limit}", { limit: withUnit(formatReading({ decimals: limit % 1 ? 1 : 0 }, { value: limit, text: null }), block.unit) })}
         checked={limit !== null} onChange={(on) => change((b) => withWarning(b, on, b.unit === "°C" ? 85 : b.unit === "%" || !b.unit ? 90 : Math.round((range.max ?? 100) * .8)))}>
-        {limit !== null && <StepRow label={t("Rot ab")} text={withUnit(formatReading({ decimals: limit % 1 ? 1 : 0 }, { value: limit, text: null }), block.unit)} less={limit > 0} onLess={() => change((b) => withLimit(b, Math.max(0, limit - limitStep(b, limit - 1))))} onMore={() => change((b) => withLimit(b, limit + limitStep(b, limit)))} />}
+        {limit !== null && <StepRow label={t("Rot über")} text={withUnit(formatReading({ decimals: limit % 1 ? 1 : 0 }, { value: limit, text: null }), block.unit)} less={limit > 0} onLess={() => change((b) => withLimit(b, Math.max(0, limit - limitStep(b, limit - 1))))} onMore={() => change((b) => withLimit(b, limit + limitStep(b, limit)))} />}
       </SwitchRow>}
       {ownRules && <Fold title={t("Eigene Regeln ({n})", { n: block.rules!.length })} open><Rules rules={block.rules!} onOff={isOnOffSource(source)} onChange={(rules) => set({ rules: rules.length ? rules : undefined })} /></Fold>}
 

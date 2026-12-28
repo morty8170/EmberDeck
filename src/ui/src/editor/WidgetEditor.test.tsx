@@ -142,7 +142,7 @@ describe("a part", () => {
     expect(block("cpu")).toEqual({ ...cpu, type: "bar" });
     await click(getByRole("radio", "Groß"));
     expect(block("cpu")).toEqual({ ...cpu, type: "bar", size: "l" });
-    await press("Rot ab verringern");
+    await press("Rot über verringern");
     expect(block("cpu").rules).toEqual([{ op: ">", value: "85", color: "#ff9b8f" }]);
     await click(getByRole("switch", "Rot, wenn es zu viel wird"));
     expect(block("cpu")).not.toHaveProperty("rules");
