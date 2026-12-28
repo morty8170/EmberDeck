@@ -1,0 +1,352 @@
+// The editor of an own widget: at the right the widget itself, at the left the shelf with everything it can show or do, or
+// the part that is open. Every tap counts at once and is saved by itself; "Rückgängig" goes back step by step, but never
+// behind the moment the editor opened. What it stands on (the panel or a device) comes in from outside (`port`).
+import "../locales/en-editors";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { Blocks, Clock, LayoutTemplate, Monitor, Music, Plus, Trash2, ToggleRight, Wifi } from "lucide-react";
+import { useBlockData } from "../CustomWidget";
+import { useDeckActions, useHistory, useProfile, useSnapshotOf } from "../DeckContext";
+import { formatReading, markImportedCustom, readSource, sampleCustom, type Block, type CustomWidget, type WidgetTemplate } from "../custom";
+import { useRemoveTemplate } from "../dialogs/removeTemplate";
+import { useHaCatalog } from "../haInterest";
+import { t } from "../i18n";
+import { newId } from "../ids";
+import { withUnit } from "../numberFormat";
+import { openSettingsTab } from "../IntegrationGuide";
+import type { Widget, WidgetConfig } from "../types";
+import { cardTextScale } from "../featureHooks";
+import { checkWidgetImport, shareableTemplate, type WidgetImport } from "../widgetShare";
+import { WidgetImportPreview } from "../WidgetImportPreview";
+import { Bench, type CardFace } from "./Bench";
+import { createCarry, type Carried } from "./carry";
+import { NameInput } from "./controls";
+import { EditorShell } from "./EditorShell";
+import { ownSteps, type Kept } from "./ownSteps";
+import type { Box } from "./places";
+import { Shelf, type Area, type ShelfBoard } from "./Shelf";
+import { addPart, changePart, copyPart, maxParts, movePart, removePart } from "./custom/customDoc";
+import { PartDetail, partName, thingOfAction, thingOfSource } from "./custom/PartDetail";
+import { swapped, untouched, type SwapWhat } from "./custom/swap";
+import { boardsOf, findThings, hasDiscord, hasHome, sensorsBoard, thingsOf, webAddress, type AreaId, type Thing } from "./custom/things";
+import { Templates } from "./custom/Templates";
+import { templateLimit, WidgetDetail } from "./custom/WidgetDetail";
+import { readyMade } from "./custom/widgetDraft";
+
+export interface EditorPort {
+  /** The widget as it is saved now. */
+  widget: Widget;
+  face: (shown: Widget) => CardFace;
+  write: (change: (config: WidgetConfig) => void) => void;
+  undo: () => void;
+  redo: () => void;
+  /** Its empty place in the dashboard: where it comes from and goes back to. */
+  slot: () => HTMLElement | null;
+  /** The steps where they are not in the app's own history: a typical phone nobody has paired yet. */
+  steps?: Kept;
+  /** Why some parts have no place on the card. */
+  hiddenTitle: string;
+}
+export interface WidgetEditorProps { port: EditorPort; at?: "templates"; from?: Element | null; onClose: () => void }
+
+type Left = { view: "shelf"; instead?: { part: string; what: SwapWhat } } | { view: "part"; id: string } | { view: "widget" };
+type Trial = { name: string; custom: CustomWidget };
+const guestId = "guest", none: CustomWidget = { layout: "row", blocks: [] };
+const areas = (): (Area & { id: AreaId | "templates" })[] => [{ id: "templates", name: t("Vorlagen"), icon: LayoutTemplate }, { id: "pc", name: t("PC"), icon: Monitor }, { id: "net", name: t("Internet"), icon: Wifi }, { id: "music", name: t("Musik"), icon: Music },
+  { id: "time", name: t("Zeit"), icon: Clock }, { id: "buttons", name: t("Knöpfe"), icon: ToggleRight }];
+const calm = () => !!document.querySelector(".app.reduce-motion, .app.game-running") || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/** The keyboard moves about the page now (inputKind.ts): only then the focus goes along with what opens and closes. */
+const byKeyboard = () => document.documentElement.hasAttribute("data-ring");
+
+/** What the shelf can offer on this PC. */
+function useShop() {
+  const snapshot = useSnapshotOf("sensors", "haStatus", "discord"), ha = useHaCatalog(), profile = useProfile(), audioProfiles = profile.settings.audioProfiles;
+  // The names and kinds decide what is offered; the values come with the tiles.
+  const key = JSON.stringify([snapshot.sensors.map((s) => [s.id, s.name, s.group, s.unit, s.kind, s.value === null]), snapshot.haStatus, !!snapshot.discord?.ready, ha.map((c) => [c.id, c.name]), profile.shortcuts.map((s) => [s.id, s.label]), audioProfiles]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => { const shop = { snapshot, shortcuts: profile.shortcuts, audioProfiles: audioProfiles ?? [], ha }; return { shop, things: thingsOf(shop), ready: readyMade(shop) }; }, [key]);
+}
+
+export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
+  const { widget } = port, { run, toast } = useDeckActions(), profile = useProfile(), deck: Kept = useHistory(), history = port.steps ?? deck, { shop, things, ready } = useShop(), removeTemplate = useRemoveTemplate();
+  const own = profile.settings.widgetTemplates ?? [], saved = widget.config.custom ?? none, title = widget.config.title ?? "";
+
+  /* ---------- the widget and its steps ---------- */
+  // An empty one is never saved: until something is in it again, only the editor knows that it is empty.
+  const [blank, setBlank] = useState(!saved.blocks.length), [trial, setTrial] = useState<Trial | null>(null);
+  const doc = blank ? { ...none, layout: saved.layout } : saved, latest = useRef(doc);
+  useLayoutEffect(() => { latest.current = doc; });
+  const [steps, setSteps] = useState({ history, back: 0, forth: 0 });
+  if (steps.history !== history) setSteps({ ...ownSteps(steps.history, history, steps), history });
+  const [changed, setChanged] = useState(false), [said, say] = useState("");
+  /** Several changes right after one another each start from the one before. */
+  const put = (next: CustomWidget, config?: (config: WidgetConfig) => void) => {
+    if (next === latest.current && !config) return;
+    latest.current = next;
+    setTrial(null);
+    setChanged(true);
+    setBlank(!next.blocks.length);
+    if (next.blocks.length) port.write((c) => { c.custom = structuredClone(next); config?.(c); });
+  };
+  /** The message about a change that takes much with it: its way back, as long as nothing newer was changed. */
+  const undoable = (text: string, before: CustomWidget, after: CustomWidget, name: string) => toast(text, { label: t("Rückgängig"), run: () => {
+    if (!after.blocks.length) { setBlank(false); return; }
+    port.write((c) => { if (same(c.custom, after)) { c.custom = structuredClone(before); if (name) c.title = name; else delete c.title; } });
+  } });
+  const flush = () => { (document.activeElement as HTMLElement | null)?.blur?.(); };
+  const undo = () => { flush(); if (trial) setTrial(null); else if (blank && saved.blocks.length) { setBlank(false); say(t("Rückgängig gemacht")); } else if (steps.back) { port.undo(); say(t("Rückgängig gemacht")); } };
+  const redo = () => { if (steps.forth && !blank) { port.redo(); say(t("Wiederholt")); } };
+
+  /* ---------- the left side ---------- */
+  const fresh = untouched(doc, [sampleCustom(), ...ready.map((r) => r.custom), ...own.map((o) => o.custom)]);
+  const [left, setLeft] = useState<Left>({ view: "shelf" }), [area, setArea] = useState<AreaId | "templates">(at === "templates" || fresh ? "templates" : "pc"), [query, setQuery] = useState(""), [swapArea, setSwapArea] = useState<AreaId>("pc"), [asking, setAsking] = useState<Thing | null>(null);
+  const [glow, setGlow] = useState<string | null>(null);
+  const open = left.view === "part" ? doc.blocks.find((b) => b.id === left.id) : undefined, instead = left.view === "shelf" && left.instead && doc.blocks.some((b) => b.id === left.instead!.part) ? left.instead : undefined;
+  const shelf = () => { setLeft({ view: "shelf" }); setAsking(null); };
+  const full = doc.blocks.length >= maxParts, nameOf = (block: Block) => partName(block, things);
+  const fullText = () => t("Mehr als {n} Teile passen nicht. Entferne erst eins.", { n: maxParts });
+  useEffect(() => { if (!glow) return; const timer = window.setTimeout(() => setGlow(null), 1600); return () => window.clearTimeout(timer); }, [glow]);
+
+  const shapes = useRef(new Map<string, Thing>());
+  shapes.current = new Map(things.map((thing) => [thing.id, thing]));
+  /** The part a thing becomes. A picture is asked for first; without one nothing is added. */
+  const partOf = async (thing: Thing, input?: string): Promise<Block | null> => {
+    const made = thing.make(input);
+    if (thing.asks !== "image") return { id: newId(), ...made };
+    const image = await run("icon.pick", { size: 384 });
+    return typeof image === "string" && image ? { id: newId(), ...made, image } : null;
+  };
+  const add = async (thing: Thing, index?: number, input?: string) => {
+    if (latest.current.blocks.length >= maxParts) { toast(fullText()); return; }
+    if (thing.asks === "url" && input === undefined) { setQuery(""); setArea("buttons"); setLeft({ view: "shelf" }); setAsking(thing); return; }
+    const block = await partOf(thing, input), next = block && addPart(latest.current, block, index);
+    if (!next) return;
+    put(next);
+    setGlow(block.id);
+    say(t("„{name}“ hinzugefügt, Platz {n} von {all}", { name: nameOf(block), n: next.blocks.indexOf(block) + 1, all: next.blocks.length }));
+  };
+  const take = (id: string, input?: string) => {
+    const thing = shapes.current.get(id);
+    if (!thing) return;
+    if (!instead) { void add(thing, undefined, input); return; }
+    if (thing.asks === "url" && input === undefined) { setQuery(""); setAsking(thing); return; }
+    const { part, what } = instead;
+    put(changePart(latest.current, part, (block) => {
+      const was = what === "source" ? thingOfSource(things, block.source) : what === "action" ? thingOfAction(things, block.action, block.type) : undefined;
+      const next = swapped(block, was?.make(), thing.make(input), what);
+      for (const key of Object.keys(block)) delete (block as unknown as Record<string, unknown>)[key];
+      Object.assign(block, next);
+    }));
+    setAsking(null);
+    setQuery("");
+    setLeft({ view: "part", id: part });
+    say(thing.name);
+  };
+  /** Where the shelf was left: it is there again just so. */
+  const shelfPlace = useRef({ key: "", top: 0 });
+  const focusOn = (selector: string) => { if (byKeyboard()) window.setTimeout(() => document.querySelector<HTMLElement>(`.we-layer ${selector}`)?.focus()); };
+  const focusPart = (id: string | undefined) => focusOn(id ? `[data-part="${CSS.escape(id)}"]` : ".we-search input");
+  const remove = (id: string) => {
+    const before = latest.current, i = before.blocks.findIndex((b) => b.id === id);
+    if (i < 0) return;
+    const name = nameOf(before.blocks[i]), after = removePart(before, id);
+    put(after);
+    if (left.view === "part") shelf();
+    undoable(t("„{name}“ entfernt.", { name }), before, after, title);
+    say(t("„{name}“ entfernt.", { name }));
+    focusPart((after.blocks[i] ?? after.blocks[i - 1])?.id);
+  };
+  const move = (id: string, by: number) => {
+    const from = latest.current.blocks.findIndex((b) => b.id === id), next = movePart(latest.current, id, from + by), n = next.blocks.findIndex((b) => b.id === id);
+    if (next === latest.current) return;
+    put(next);
+    say(t("Platz {n} von {all}", { n: n + 1, all: next.blocks.length }));
+  };
+  const openPart = (id: string) => { setTrial(null); setAsking(null); setLeft({ view: "part", id }); focusOn(".we-left .we-name input, .we-left .we-detail > footer button:not(:disabled)"); };
+
+  /* ---------- ready-made ones, files ---------- */
+  const names = new Set([...ready, ...own].map(({ name }) => name));
+  const apply = ({ name, custom }: Trial) => {
+    const before = latest.current, next: CustomWidget = { ...structuredClone(custom), blocks: custom.blocks.map((b) => ({ ...structuredClone(b), id: newId() })) };
+    // A name the person gave stays; one that came with a template goes with it.
+    const renames = !title.trim() || names.has(title);
+    put(next, renames ? (config) => { config.title = name.slice(0, 60); } : undefined);
+    say(t("Vorlage „{name}“ übernommen", { name }));
+    if (before.blocks.length && !untouched(before, [sampleCustom(), ...ready.map((r) => r.custom), ...own.map((o) => o.custom)])) undoable(t("Vorlage „{name}“ übernommen", { name }), before, next, title);
+  };
+  const chooseTemplate = (template: Trial) => { if (fresh || trial?.custom === template.custom) apply(template); else { setTrial(template); say(t("So sähe es aus. Noch ist nichts geändert.")); } };
+  const [importing, setImporting] = useState<WidgetImport | null>(null);
+  const load = async () => {
+    const data = await run("json.import", { kind: "widget" });
+    if (!data) return;
+    const checked = checkWidgetImport(data, { shortcuts: profile.shortcuts, audioProfiles: profile.settings.audioProfiles ?? [] });
+    if (checked.ok) setImporting(checked.widget); else toast(t(checked.reason));
+  };
+  const { update } = useDeckActions();
+  const keep = () => {
+    const name = title.trim() || t("Mein Widget");
+    update((p) => { const list = p.settings.widgetTemplates ?? []; if (list.length < templateLimit) p.settings.widgetTemplates = [...list, { id: newId(), name: name.slice(0, 60), custom: structuredClone(latest.current) }]; }, { history: false });
+    toast(t("„{name}“ ist jetzt eine Vorlage.", { name }));
+  };
+  const saveFile = async () => {
+    const name = title.trim() || "Widget", file = shareableTemplate(name, latest.current);
+    if ("error" in file) { toast(t(file.error)); return; }
+    if (await run("json.export", { kind: "widget", name, data: file.data }) && file.shortened) toast(t("Gesichert. Webadressen gekürzt: {n} (ohne Parameter, Anker und Anmeldedaten).", { n: file.shortened }));
+  };
+
+  /* ---------- something in the hand ---------- */
+  const bench = useRef<{ boxes: readonly Box[]; card: HTMLElement | null }>({ boxes: [], card: null }), ghost = useRef<HTMLDivElement>(null), layer = () => document.querySelector<HTMLElement>(".we-layer");
+  const inWindow = (id: string): DOMRect | null => { const { boxes, card } = bench.current, box = boxes.find((b) => b.id === id), own = card?.getBoundingClientRect(); return box && own ? new DOMRect(own.left + box.x, own.top + box.y, box.w, box.h) : null; };
+  const ports = {
+    layer, ghost: () => ghost.current, bench: () => layer()?.querySelector(".we-right")?.getBoundingClientRect() ?? null, bin: () => layer()?.querySelector(".we-bin")?.getBoundingClientRect() ?? null, reduced: calm,
+    boxes: () => { const own = bench.current.card?.getBoundingClientRect(); return own ? latest.current.blocks.flatMap((b) => { const box = bench.current.boxes.find((one) => one.id === b.id); return box ? [{ ...box, x: own.left + box.x, y: own.top + box.y }] : []; }) : []; },
+    // Places are counted among the parts that show; the ones a rule hides keep theirs.
+    drop: ({ what, part }: { what: Thing | null; part: string | null }, index: number) => { const place = realPlace(latest.current, part, index); if (part) { const next = movePart(latest.current, part, place); if (next !== latest.current) put(next); } else if (what) void add(what, place); },
+    remove: ({ part }: { part: string | null }) => { if (part) remove(part); },
+    landing: ({ part }: { part: string | null }) => inWindow(part ?? guestId),
+  };
+  const latestPorts = useRef(ports);
+  useLayoutEffect(() => { latestPorts.current = ports; });
+  /** `index` among the parts drawn now, as a place among all others. */
+  const realPlace = (custom: CustomWidget, part: string | null, index: number) => {
+    const others = custom.blocks.filter((b) => b.id !== part), shown = others.filter((b) => bench.current.boxes.some((box) => box.id === b.id)), next = shown[index];
+    return next ? others.indexOf(next) : others.length;
+  };
+  const [carry] = useState(() => createCarry<Thing | null>(() => latestPorts.current));
+  const held: Carried<Thing | null> | null = useSyncExternalStore(carry.subscribe, carry.get);
+  useEffect(() => () => { carry.cancel(); }, [carry]);
+  const picture = (Icon: Thing["icon"], name: string): ReactNode => <span className="we-ghost-tile"><Icon size={26} aria-hidden="true" /><span>{name}</span></span>;
+  const liftThing = (event: PointerEvent, id: string, tile: HTMLElement) => { if (!instead) carry.press(event, tile, () => { const thing = shapes.current.get(id); return thing ? { what: thing, part: null, picture: picture(thing.icon, thing.name) } : null; }, () => take(id), true); };
+  const liftPart = (event: PointerEvent, id: string, _surface: HTMLElement, tap: () => void) => { if (!trial) carry.press(event, null, () => { const block = latest.current.blocks.find((b) => b.id === id); return block ? { what: null, part: id, picture: picture((thingOfSource(things, block.source) ?? thingOfAction(things, block.action))?.icon ?? Blocks, nameOf(block)) } : null; }, tap); };
+
+  /* ---------- what the card shows now ---------- */
+  let custom = trial?.custom ?? doc;
+  if (held && !trial && held.index !== null) {
+    const place = realPlace(doc, held.part, held.index);
+    if (held.part) custom = movePart(doc, held.part, place);
+    else if (held.what && !full) custom = addPart(doc, { id: guestId, ...held.what.make() }, place) ?? doc;
+  }
+  const guest = held && held.index !== null ? held.part ?? guestId : null, empty = !custom.blocks.length;
+  const shown: Widget = { ...widget, config: { ...widget.config, custom: empty ? undefined : custom, ...(trial && (!title.trim() || names.has(title)) ? { title: trial.name } : {}) } };
+  const face = port.face(shown);
+
+  /* ---------- out of the dashboard and back ---------- */
+  const leaving = useRef(false), keyboard = useRef(byKeyboard());
+  const fly = (back: boolean): Animation | null => {
+    const card = layer()?.querySelector<HTMLElement>(".we-card"), slot = port.slot()?.getBoundingClientRect(), own = card?.getBoundingClientRect();
+    if (!card?.animate || !slot?.width || !own?.width || calm() || keyboard.current) return null;
+    const there = { transform: `translate(${slot.left - own.left}px, ${slot.top - own.top}px) scale(${slot.width / own.width}, ${slot.height / own.height})` }, here = { transform: "none" };
+    return card.animate(back ? [here, there] : [there, here], { duration: back ? 190 : 260, easing: "cubic-bezier(.23,1,.32,1)", fill: back ? "forwards" : "none" });
+  };
+  const done = () => {
+    // Once is enough, whatever is going on: a drag ends, what was typed is written.
+    if (leaving.current) return;
+    leaving.current = true;
+    carry.cancel();
+    flush();
+    if (blank && saved.blocks.length) toast(t("Ohne Inhalt geht es nicht. Dein Widget ist wie vorher."));
+    layer()?.toggleAttribute("data-leaving", true);
+    const way = fly(true);
+    if (!way) { onClose(); return; }
+    // Once: a second call would close an editor that was opened again right after.
+    let over = false;
+    const end = () => { if (!over) { over = true; onClose(); } };
+    way.onfinish = way.oncancel = end;
+    window.setTimeout(end, 400);
+  };
+  const enter = useEffectEvent(() => { fly(false); if (!keyboard.current) layer()?.focus({ preventScroll: true }); });
+  const id = widget.id;
+  useEffect(() => {
+    enter();
+    return () => {
+      // The keyboard goes on where it came from; the card itself is there again, drawn anew.
+      window.setTimeout(() => {
+        const item = document.querySelector(`.workspace [gs-id="${CSS.escape(id)}"]`), back = from instanceof HTMLElement && from.isConnected && from !== document.body ? from : item?.querySelector<HTMLElement>(".card-pencil") ?? item?.querySelector<HTMLElement>(":scope > .widget");
+        if (!back || (document.activeElement && document.activeElement !== document.body)) return;
+        if (back.tabIndex < 0 && !back.hasAttribute("tabindex")) back.tabIndex = -1;
+        back.focus({ preventScroll: true });
+      });
+    };
+  }, [from, id]);
+  const onEscape = () => {
+    if (carry.cancel()) return true;
+    if (asking) { setAsking(null); return true; }
+    if (query) { setQuery(""); return true; }
+    if (trial) { setTrial(null); return true; }
+    if (instead) { setLeft({ view: "part", id: instead.part }); return true; }
+    if (left.view !== "shelf") { const part = left.view === "part" ? left.id : undefined; shelf(); focusPart(part); return true; }
+    return false;
+  };
+
+  const partRoom = () => {
+    const cw = bench.current.card?.querySelector<HTMLElement>(".cw"), scale = cw ? cardTextScale(cw) || 1 : 1;
+    return { width: (cw?.clientWidth ?? 0) / scale, height: (cw?.clientHeight ?? 0) / scale, target: (window.matchMedia?.("(any-pointer: coarse)").matches ? 44 : 32) / scale };
+  };
+  return <EditorShell icon={Blocks} title={t("Eigenes Widget")} changed={changed} canUndo={!!trial || steps.back > 0 || (blank && saved.blocks.length > 0)} canRedo={steps.forth > 0 && !blank} onUndo={undo} onRedo={redo} onDone={done} onEscape={onEscape} said={said}
+    settings={{ label: t("Ganzes Widget einstellen"), open: left.view === "widget", onToggle: () => { if (left.view === "widget") shelf(); else { setTrial(null); setLeft({ view: "widget" }); } } }}
+    left={(places, head) => <>
+      {left.view === "widget" ? <WidgetDetail custom={doc} empty={blank} templates={own.length} onBack={shelf} onKeep={keep} onExport={() => void saveFile()}
+        onLayout={(layout, columns) => { const { columns: _old, ...rest } = latest.current; put({ ...rest, layout, ...(layout === "grid" ? { columns: columns ?? 2 } : {}) }); }} />
+        : open ? <PartDetail key={open.id} block={open} custom={doc} things={things} room={partRoom()} full={full} onBack={() => { shelf(); focusPart(open.id); }} onRemove={() => remove(open.id)} onMove={(by) => move(open.id, by)}
+          change={(change) => put(changePart(latest.current, open.id, (block) => { const next = change(structuredClone(block)); for (const key of Object.keys(block)) delete (block as unknown as Record<string, unknown>)[key]; Object.assign(block, next); }))}
+          onCopy={() => { const made = copyPart(latest.current, open.id); if (!made) { toast(fullText()); return; } put(made.doc); setGlow(made.id); setLeft({ view: "part", id: made.id }); say(t("Kopiert")); }}
+          onPicture={() => void run("icon.pick", { size: 384 }).then((image) => { if (typeof image === "string" && image) put(changePart(latest.current, open.id, (block) => { block.image = image; })); })}
+          onSwap={(what) => { setQuery(""); setSwapArea(what === "action" || what === "longAction" ? "buttons" : thingOfSource(things, open.source)?.area ?? "pc"); setLeft({ view: "shelf", instead: { part: open.id, what } }); }} />
+        : <CustomShelf places={places} head={head} things={things} area={instead ? swapArea : area} place={shelfPlace} onArea={(next) => { if (instead) setSwapArea(next as AreaId); else setArea(next as AreaId); setAsking(null); }} query={query} onQuery={setQuery} full={full && !instead} fullText={fullText()} onTake={take} onLift={liftThing} focusSearch={byKeyboard()}
+          talks={hasDiscord(shop)} home={hasHome(shop)} asking={asking} onAnswer={(input) => { const thing = asking!; setAsking(null); take(thing.id, input); }} onNoAnswer={() => setAsking(null)}
+          instead={instead && { what: instead.what, title: insteadTitle(instead.what, nameOf(doc.blocks.find((b) => b.id === instead.part)!)), onBack: () => { setAsking(null); setLeft({ view: "part", id: instead.part }); } }}
+          templates={<Templates own={own} ready={ready} shape={face.width / face.height} onTake={chooseTemplate} onFile={() => void load()} onDelete={(template: WidgetTemplate) => removeTemplate(template)}
+            onEmpty={() => { const before = latest.current; if (!before.blocks.length) { setArea("pc"); return; } put({ ...none }); setArea("pc"); undoable(t("Leer. Tippe an, was du sehen willst."), before, none, title); }} />} />}
+      {/* The one place that removes something, always the same. */}
+      {held?.part && <div className="we-bin" data-over={held.bin || undefined}><Trash2 size={22} aria-hidden="true" />{t("Hier loslassen zum Entfernen")}</div>}
+    </>}
+    right={(places) => <Bench face={face} parts={custom.blocks.map((block) => ({ id: block.id, name: nameOf(block) }))} selected={trial ? null : open?.id ?? instead?.part ?? null} fresh={glow} guest={guest} boxesRef={bench} hiddenTitle={port.hiddenTitle}
+      onTap={(part) => { if (!trial) openPart(part); }} onLift={liftPart} onMove={move} onRemove={(part) => { if (!trial) remove(part); }}
+      above={<div className="we-title"><span aria-hidden="true">{t("Name")}</span><NameInput label={t("Name des Widgets")} value={title} maxLength={60} placeholder={t("Eigenes Widget")} onWrite={(text) => { setChanged(true); port.write((config) => { if (text.trim()) config.title = text; else delete config.title; }); }} /></div>}
+      empty={empty && <div className="we-empty"><Plus size={34} aria-hidden="true" /><strong>{places.upright ? t("Tippe unten an, was du sehen willst.") : t("Tippe links an, was du sehen willst.")}</strong></div>}
+      below={trial ? <div className="we-trial"><p>{t("So sähe es aus.")}</p><button type="button" className="we-quiet" onClick={() => setTrial(null)}>{t("Zurück")}</button><button type="button" className="we-quiet we-yes" onClick={() => apply(trial)}>{t("Übernehmen")}</button></div>
+        : !places.flat && <p className="we-lead">{held ? (held.bin ? t("Loslassen entfernt es.") : held.index !== null ? t("Loslassen legt es hier ab.") : t("Zieh es auf dein Widget.")) : empty ? t("Dein Widget auf dem Dashboard bleibt so lange wie vorher.") : open || instead ? t("Zieh die Teile, um sie zu sortieren.") : places.upright ? t("Unten antippen fügt hinzu. Ein Teil antippen ändert es.") : t("Links antippen fügt hinzu. Ein Teil antippen ändert es.")}</p>} />}>
+    {held && createPortal(<div ref={ghost} className="we-ghost" aria-hidden="true">{held.picture}</div>, layer() ?? document.body)}
+    {importing && <WidgetImportPreview widget={importing} onCancel={() => setImporting(null)} onLoad={() => { const { name, custom: made } = importing; setImporting(null); apply({ name, custom: markImportedCustom(structuredClone(made)) }); }} />}
+  </EditorShell>;
+}
+
+const insteadTitle = (what: SwapWhat, name: string) => (what === "longAction" ? t("Lang drücken auf „{name}“", { name }) : what === "action" ? t("Was soll „{name}“ tun?", { name }) : t("Anderer Wert für „{name}“", { name }));
+
+/** The shelf filled for an own widget. It asks the host only for what its area shows (useBlockData), and only while it is
+ * there. */
+function CustomShelf({ things, area, query, instead, templates, talks, home, asking, onAnswer, onNoAnswer, fullText, ...shelf }: Omit<Parameters<typeof Shelf<Thing>>[0], "areas" | "boards" | "placeholder" | "lineOf" | "before" | "nothing" | "instead"> & {
+  things: readonly Thing[]; area: AreaId | "templates"; instead?: { what: SwapWhat; title: string; onBack: () => void }; templates: ReactNode; talks: boolean; home: boolean; asking: Thing | null; onAnswer: (input: string) => void; onNoAnswer: () => void; fullText: string;
+}) {
+  const acts = instead?.what === "action" || instead?.what === "longAction";
+  const fits = instead ? things.filter((thing) => { const made = thing.make(); return acts ? !!made.action : !!made.source && made.type !== "button" && (made.type !== "toggle" || made.source.kind === "ha") && !(instead.what.startsWith("var:") && made.source.kind === "formula"); }) : things;
+  const offered = areas().filter(({ id }) => (instead ? id !== "templates" && fits.some((thing) => thing.area === id) : true)), now = offered.some(({ id }) => id === area) ? area : offered[0]?.id ?? "pc";
+  const boards: ShelfBoard<Thing>[] = query ? [{ title: t("Gefunden"), things: findThings(fits, query), first: 24 }] : now === "templates" ? [] : boardsOf(fits, now).map((board) => (board.title === sensorsBoard() ? { ...board, first: 8 } : board));
+  if (!query && !instead && now === "buttons" && boards.length && (!home || !talks)) boards[boards.length - 1] = { ...boards.at(-1)!, note: <p className="we-hint">{!home && !talks ? t("Mit Home Assistant oder Discord kommen hier mehr Knöpfe dazu. Beides ist freiwillig.") : home ? t("Mit Discord kommen hier mehr Knöpfe dazu. Das ist freiwillig.") : t("Mit Home Assistant kommen hier mehr Knöpfe dazu. Das ist freiwillig.")}{" "}
+    <button type="button" className="we-link" onClick={() => openSettingsTab("integrations")}>{t("Einrichten")}</button></p> };
+  const visible = boards.flatMap((board) => board.things.slice(0, board.first ?? board.things.length)), { ctx } = useBlockData({ layout: "row", blocks: visible.flatMap((thing) => { const made = thing.make(); return made.source ? [{ ...made, id: thing.id, type: "value" as const }] : []; }) });
+  const lineOf = (thing: Thing) => {
+    const made = thing.make();
+    if (made.type === "button" || made.type === "text" || made.type === "image") return thing.line;
+    if (made.source?.kind === "formula") return undefined;
+    const reading = readSource(made.source, ctx), text = reading.text === null && reading.value === null ? t("gerade kein Wert") : made.type === "toggle" ? (reading.value === 1 ? t("An") : t("Aus")) : withUnit(formatReading(made, reading), reading.value !== null && !reading.textual ? made.unit : undefined);
+    return thing.line ? `${text} · ${thing.line}` : text;
+  };
+  const url = things.find((thing) => thing.asks === "url");
+  return <Shelf {...shelf} areas={offered} area={now} query={query} boards={asking ? [] : boards} lineOf={lineOf} instead={instead} placeholder={acts ? t("Was soll der Knopf tun?") : t("Was willst du sehen?")}
+    before={<>{shelf.full && <p className="we-hint" role="status">{fullText}</p>}{asking ? <UrlForm onAnswer={onAnswer} onBack={onNoAnswer} /> : now === "templates" && templates}</>}
+    nothing={<><p>{t("Versuch ein anderes Wort, oder nimm eins davon:")}</p><div className="we-starts">{!instead || !acts ? <button type="button" className="we-quiet" onClick={() => { shelf.onQuery(""); shelf.onArea("pc"); }}>{t("Alle Messwerte zeigen")}</button> : null}
+      {url && (!instead || acts) && <button type="button" className="we-quiet" onClick={() => { shelf.onQuery(""); shelf.onTake(url.id); }}>{t("Webseite öffnen")}</button>}</div></>} />;
+}
+
+function UrlForm({ onAnswer, onBack }: { onAnswer: (url: string) => void; onBack: () => void }) {
+  const [typed, setTyped] = useState(""), [wrong, setWrong] = useState(false);
+  const go = () => { const url = webAddress(typed); if (url) onAnswer(url); else setWrong(true); };
+  return <form className="we-form" onSubmit={(event) => { event.preventDefault(); go(); }}>
+    <h3>{t("Welche Webseite?")}</h3>
+    <label className="we-field"><span>{t("Adresse")}</span><input className="we-input" autoFocus inputMode="url" value={typed} maxLength={2000} placeholder="example.com" autoComplete="off" spellCheck={false} aria-invalid={wrong || undefined} onChange={(event) => { setTyped(event.target.value); setWrong(false); }} /></label>
+    {wrong && <p className="we-wrong" role="alert">{t("Das ist keine Webadresse. Sie sieht zum Beispiel so aus: example.com")}</p>}
+    <div className="we-starts"><button type="button" className="we-quiet" onClick={onBack}>{t("Zurück")}</button><button type="submit" className="we-quiet we-yes" disabled={!typed.trim()}>{t("Hinzufügen")}</button></div>
+  </form>;
+}

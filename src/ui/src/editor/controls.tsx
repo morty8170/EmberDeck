@@ -1,0 +1,103 @@
+// Small controls the editors share: text that is typed (one pause is one step), a row with minus and plus, a switch, one of a
+// few, a card that shows what is chosen and opens the shelf. Every target is at least 44 px (editor.css).
+import "../locales/en-editors";
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { ChevronRight, Minus, Pencil, Plus, type LucideIcon } from "lucide-react";
+import { deferredWriter, type DeferredWriter } from "../deferredWrite";
+import { evenRow, nameWidth } from "../evenRow";
+import { useFlushOnExit } from "../exitFlush";
+import { t } from "../i18n";
+import { useRadioGroup } from "../radioGroup";
+
+/** The longest word of a name, in em: its letters get smaller before it would break (editor.css, --word). */
+export const longestWord = (name: string) => ({ "--word": Math.max(...name.split(/[\s-]+/).map((word) => nameWidth(word, 1) * 1.04)).toFixed(2) }) as CSSProperties;
+
+/** Text while it is typed: written after a short pause, when the field is left, when it goes away and when EmberDeck closes.
+ * What changes elsewhere ("Rückgängig") takes its place while nothing waits. */
+export function useTyped(value: string, write: (text: string) => void) {
+  const [text, setText] = useState(value), [known, setKnown] = useState(value), latest = useRef(write), waiting = useRef(false);
+  const writer = useRef<DeferredWriter<string> | null>(null);
+  latest.current = write;
+  writer.current ??= deferredWriter((next) => { waiting.current = false; latest.current(next); });
+  if (value !== known) { setKnown(value); if (!waiting.current) setText(value); }
+  const flush = () => writer.current!.flush();
+  useLayoutEffect(() => () => writer.current?.flush(), []);
+  useFlushOnExit(flush);
+  return { text, flush, set: (next: string) => { waiting.current = true; setText(next); writer.current!.set(next); } };
+}
+type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange">;
+export function TypedInput({ value, onWrite, inputRef, ...props }: InputProps & { value: string; onWrite: (text: string) => void; inputRef?: RefObject<HTMLInputElement | null> }) {
+  const { text, set, flush } = useTyped(value, onWrite);
+  return <input {...props} ref={inputRef} value={text} autoComplete="off" spellCheck={false} onChange={(event) => set(event.target.value)} onBlur={flush}
+    onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); flush(); event.currentTarget.blur(); } }} />;
+}
+/** A name that is a field at the same time, with a pencil that says so. */
+export function NameInput({ label, ...props }: Parameters<typeof TypedInput>[0] & { label: string }) {
+  return <label className="we-name"><TypedInput {...props} aria-label={label} /><Pencil size={18} aria-hidden="true" /></label>;
+}
+export function Field({ label, children }: { label: string; children: ReactNode }) {
+  return <label className="we-field"><span>{label}</span>{children}</label>;
+}
+
+/** − value +. */
+export function StepRow({ label, text, onLess, onMore, less = true, more = true }: { label: string; text: string; onLess: () => void; onMore: () => void; less?: boolean; more?: boolean }) {
+  return <div className="we-steps" role="group" aria-label={label}>
+    <button type="button" aria-label={t("{label} verringern", { label })} disabled={!less} onClick={onLess}><Minus size={20} aria-hidden="true" /></button>
+    <output aria-live="polite">{text}</output>
+    <button type="button" aria-label={t("{label} erhöhen", { label })} disabled={!more} onClick={onMore}><Plus size={20} aria-hidden="true" /></button>
+  </div>;
+}
+export function SwitchRow({ label, detail, checked, onChange, children }: { label: string; detail?: string; checked: boolean; onChange: (on: boolean) => void; children?: ReactNode }) {
+  const id = useId();
+  return <div className="we-switch-row">
+    <label><span><strong>{label}</strong>{detail && <small id={id}>{detail}</small>}</span>
+      <input type="checkbox" role="switch" aria-label={label} aria-describedby={detail ? id : undefined} checked={checked} onChange={(event) => onChange(event.target.checked)} /></label>
+    {children}
+  </div>;
+}
+export interface Choice<T extends string | number> { id: T; label: string; picture?: ReactNode }
+/** One of a few: names in one bar, or with a picture above each name. */
+export function Choices<T extends string | number>({ label, options, value, onChange, columns }: { label: string; options: readonly Choice<T>[]; value: T | undefined; onChange: (id: T) => void; columns?: number }) {
+  const group = useRadioGroup(options.map((option) => option.id), value), pictures = options.some((option) => option.picture);
+  return <div className={pictures ? "we-looks" : "we-choices even-row"} role="radiogroup" aria-label={label} onKeyDown={group.onKeyDown}
+    style={pictures ? { "--n": columns ?? options.length } as CSSProperties : evenRow(options.map((option) => option.label), columns)}>
+    {options.map(({ id, label: name, picture }, i) => <button key={id} type="button" role="radio" aria-label={name} aria-checked={id === value} tabIndex={group.tabIndex(i)} onClick={() => { if (id !== value) onChange(id); }}>
+      {picture && <span className="we-look-picture" aria-hidden="true">{picture}</span>}<span style={longestWord(name)}>{name}</span></button>)}
+  </div>;
+}
+/** What is chosen now; a tap opens the shelf for something else in its place. */
+export function ChosenCard({ icon: Icon, name, line, onChange, action }: { icon: LucideIcon; name: string; line?: string; onChange: () => void; action: string }) {
+  return <button type="button" className="we-chosen" aria-label={`${action}: ${name}`} onClick={onChange}>
+    <Icon size={24} aria-hidden="true" /><span><strong>{name}</strong>{line && <small>{line}</small>}</span><ChevronRight size={20} aria-hidden="true" />
+  </button>;
+}
+export function Fold({ title, open, children }: { title: string; open?: boolean; children: ReactNode }) {
+  return <details className="we-fold" open={open}><summary><span>{title}</span><ChevronRight size={20} aria-hidden="true" /></summary><div>{children}</div></details>;
+}
+
+/** One Tab stop for a list of tiles; the arrow keys go to the nearest tile that way, Home and End to the ends. Put it on the
+ * element around them; the tiles carry data-tile. */
+export function tileKeys(event: KeyboardEvent<HTMLElement>) {
+  const { key } = event, tiles = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-tile]")], from = tiles.indexOf((event.target as HTMLElement).closest<HTMLElement>("[data-tile]")!);
+  if (from < 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const at = tiles[from].getBoundingClientRect(), middle = at.left + at.width / 2;
+  const line = (down: boolean) => {
+    const rows = tiles.map((tile) => ({ tile, box: tile.getBoundingClientRect() })).filter(({ box }) => (down ? box.top >= at.bottom - 4 : box.bottom <= at.top + 4));
+    const edge = down ? Math.min(...rows.map(({ box }) => box.top)) : Math.max(...rows.map(({ box }) => box.top));
+    return rows.filter(({ box }) => Math.abs(box.top - edge) < 8).sort((a, b) => Math.abs(a.box.left + a.box.width / 2 - middle) - Math.abs(b.box.left + b.box.width / 2 - middle))[0]?.tile;
+  };
+  const to = key === "ArrowRight" ? tiles[from + 1] : key === "ArrowLeft" ? tiles[from - 1] : key === "ArrowDown" ? line(true) : key === "ArrowUp" ? line(false) : key === "Home" ? tiles[0] : key === "End" ? tiles.at(-1) : undefined;
+  if (!to && !["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp", "Home", "End"].includes(key)) return;
+  event.preventDefault();
+  if (!to) return;
+  for (const tile of tiles) tile.tabIndex = tile === to ? 0 : -1;
+  to.focus();
+  to.scrollIntoView?.({ block: "nearest" });
+}
+/** After every drawing exactly one tile is the Tab stop: the one it was, else the first. */
+export function useOneStop(box: RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const tiles = [...box.current?.querySelectorAll<HTMLElement>("[data-tile]") ?? []], now = tiles.find((tile) => tile === document.activeElement) ?? tiles.find((tile) => tile.tabIndex === 0 && tile.dataset.stop === "") ?? tiles[0];
+    for (const tile of tiles) { tile.tabIndex = tile === now ? 0 : -1; if (tile === now) tile.dataset.stop = ""; else delete tile.dataset.stop; }
+  });
+}

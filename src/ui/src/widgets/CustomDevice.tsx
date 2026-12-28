@@ -60,7 +60,7 @@ function showBlock(block: Block, ctx: Context): Shown | null {
   // A switch says its state in a word, the same as the switch tiles; a button what its source reads.
   const device = source?.kind === "ha" && ctx.snapshot.haStatus === "Verbunden" ? ctx.snapshot.haControls?.find((c) => c.id === source.entity) : undefined;
   const away = toggle && source?.kind === "ha" && (!device || device.state === "unavailable" || device.state === "unknown");
-  const on = reading.value === 1 || reading.text === "on" || (toggle && (device?.state === "open" || device?.state === "playing"));
+  const on = reading.value === 1 || (toggle && (device?.state === "open" || device?.state === "playing"));
   const states = button ? (source && value.trim() ? [withUnit(value, unit)] : []) : !toggle || !source ? []
     : away ? [t("Nicht erreichbar"), t("Offline")] : [device ? controlState(device) : reading.words ? capital(reading.text ?? "") : on ? t("An") : t("Aus")];
   const both = source && "field" in source ? words[source.field] : undefined, Sign = button ? signOf(block) : undefined;
@@ -139,7 +139,7 @@ function BlockView({ shown, cell, height = 0, plain, history, execute, onRead }:
   const { block, piece, text, unit, states, on, away, Sign } = shown, { type } = block, { label } = piece;
   const press = usePress(block.action ? () => execute(block.action, block, false) : undefined, block.longAction ? () => execute(block.longAction, block, true) : undefined);
   const control = type === "button" || type === "toggle", story = isStory(piece), whole = cell?.cut ? undefined : "", face = cell?.button;
-  const props = { "data-type": type, "data-look": cell?.look ?? (story ? "stack" : "line"), "data-away": away || undefined, "data-story": story ? (cell?.lines === 1 ? "line" : "") : undefined, "data-low": face?.low || undefined,
+  const props = { "data-type": type, "data-look": cell?.look ?? (story ? "stack" : "line"), "data-block": cell ? block.id : undefined, "data-away": away || undefined, "data-story": story ? (cell?.lines === 1 ? "line" : "") : undefined, "data-low": face?.low || undefined,
     style: { "--tone": shown.tone, ...(cell ? { width: px(cell.width), height: px(height), "--font": px(cell.font), "--lines": cell.lines, "--unit": px(cell.unit), "--label": px(cell.label),
       "--label-lines": cell.labelLines, "--mark": px(cell.mark), ...(cell.over || cell.amid || cell.below ? { "--over": px(cell.over), "--amid": px(cell.amid), "--below": px(cell.below) } : {}) } : {}), ...(face ? { "--state": px(face.state), "--pad": px(face.pad), "--space": px(face.space), "--wide": px(face.wide), "--tall": px(face.tall) } : {}) } as CSSProperties };
   // Enter or Space on a block that only knows a long press runs that one.

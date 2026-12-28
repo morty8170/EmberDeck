@@ -1,5 +1,5 @@
 /* Widget builder, own Discord avatar, Gaming page covers, integration guides, portrait raster note. */
-/* A built widget on the PC and in the builder's preview. widgets/customPanel.ts places the blocks and works out --gap,
+/* An own widget on the PC and in its editor. widgets/customPanel.ts places the blocks and works out --gap,
    --pad-x, --pad-y, --label, --font and --mark from the card's room and the words: px at the normal text size,
    --card-text is the person's. */
 .cw { height: 100%; min-height: 0; display: flex; align-items: stretch; gap: calc(var(--gap) * var(--card-text, 1)); }
@@ -53,6 +53,7 @@ button.cw-block { align-items: center; text-align: center; border: 1px solid col
 button.cw-block:active { background: color-mix(in srgb, var(--block-color) 22%, transparent); }
 .cw-button-label { max-width: 100%; font-weight: 650; font-size: max(12px, calc(var(--font) * var(--card-text, 1))); line-height: 1.2; }
 button.cw-block small { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: max(12px, calc(13px * var(--card-text, 1))); color: #d9ccd4; }
+.cw-sign { flex: none; width: calc(var(--mark) * var(--card-text, 1)); height: calc(var(--mark) * var(--card-text, 1)); margin-bottom: 6px; color: var(--block-color); stroke-width: 1.75; }
 .cw-toggle { --switch: calc(var(--mark) * var(--card-text, 1)); gap: clamp(5px, calc(var(--switch) * .4), 10px); }
 .cw-toggle[data-look="side"] { flex-direction: row; }
 .cw-switch { flex: none; position: relative; width: calc(var(--switch) * 1.77); height: var(--switch); border-radius: 99px; background: #ffffff26; transition: background .2s; }
@@ -61,31 +62,11 @@ button.cw-block small { max-width: 100%; overflow: hidden; white-space: nowrap; 
 .cw-toggle.on .cw-switch > span { transform: translateX(calc(var(--switch) * .77)); }
 /* Without room for a switch the surface says that it is on. */
 .cw-toggle.on:not(:has(.cw-switch)) { border-color: var(--block-color); background: color-mix(in srgb, var(--block-color) 24%, transparent); }
-.builder { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 14px; }
-.app .dialog.wide.builder-dialog { width: min(1300px, 100%); }
-.builder-preview { min-height: 200px; }
-.builder-card { height: 220px; border-radius: var(--card-radius); border: 1px solid #ffffff26; background: #0f1a2be8; container-type: size; container-name: deck-widget; display: flex; flex-direction: column; overflow: hidden; }
-.builder-card .widget-body { padding: 14px; }
-.builder-blocks, .builder-add { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
-.builder-blocks button { min-height: 44px; padding: 6px 12px; border-radius: 12px; background: #ffffff0a; border: 1px solid #ffffff1c; }
-.builder-blocks button.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
-.builder-add button { min-height: 44px; display: flex; align-items: center; gap: 4px; padding: 6px 10px; }
-.builder-block { margin-top: 12px; padding: 12px; border-radius: 16px; background: #ffffff06; border: 1px solid #ffffff14; }
-.builder-block-head { display: flex; align-items: center; gap: 6px; }
-.builder-block-head h4 { flex: 1; margin: 0; }
-.builder-fields { display: grid; gap: 10px; margin-top: 8px; }
 .cw-picker { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .cw-picker select, .cw-picker input { min-height: 46px; flex: 1 1 180px; }
 .cw-picker-label { flex-basis: 100%; font-size: max(12px, calc(13px * var(--font-scale))); color: var(--muted); }
-.cw-formula { flex-basis: 100%; display: grid; gap: 8px; }
-.cw-var { display: flex; align-items: center; gap: 8px; }
-.cw-var > strong { width: 22px; text-align: center; color: var(--accent); }
-.cw-rules { display: grid; gap: 6px; }
-.cw-rule { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.cw-rule select, .cw-rule input:not([type=color]) { min-height: 44px; }
-.cw-rule input:not([type=color]) { width: 90px; }
 .builder-open { margin: 6px 0 12px; display: flex; align-items: center; gap: 8px; min-height: 52px; }
-@media (max-width: 900px) { .builder { grid-template-columns: minmax(0, 1fr); } }.net-rate strong { white-space: nowrap; }
+.net-rate strong { white-space: nowrap; }
 
 /* Own Discord profile picture in the Discord card (round like in Discord). */
 .discord-avatar.has-picture { background: none; box-shadow: none; padding: 0; overflow: hidden; border-radius: 50%; }

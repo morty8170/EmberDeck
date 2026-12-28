@@ -31,7 +31,7 @@ describe("exporting a built widget", () => {
   });
 
   it("does not export an address it cannot read", () => {
-    expect(shareableTemplate("Status", widget("https://"))).toEqual({ error: "Eine Webadresse im Widget ist ungültig. Bitte im Baukasten korrigieren." });
+    expect(shareableTemplate("Status", widget("https://"))).toEqual({ error: "Eine Webadresse im Widget ist ungültig. Bitte dort korrigieren." });
   });
 });
 

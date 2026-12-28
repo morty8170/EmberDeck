@@ -21,6 +21,8 @@ import { WidgetBoundary } from "./ErrorBoundary";
 import { t } from "./i18n";
 import { hostRole } from "./transport";
 import { WidgetFrame } from "./widgetContext";
+import { editorKind, editWidget, showsPencil } from "./editor/entrances";
+import { CardMenu, CardPencil, type MenuAt } from "./editor/lazyEditor";
 
 // The editor's tools come with the first edit: a phone or tablet never edits a layout.
 const CardTools = lazyPart(notOnPhone("CardTools.tsx", () => import("./CardTools").then((m) => m.CardTools)), {
@@ -29,7 +31,7 @@ const CardTools = lazyPart(notOnPhone("CardTools.tsx", () => import("./CardTools
 /** What can be done here, for a moment when the editor opens. */
 const EditHint = lazyPart(notOnPhone("CardTools.tsx", () => import("./CardTools").then((m) => m.EditHint)), { frame: () => null });
 /** The editor's parts and styles, ahead of its first use (the way there leads through the settings). */
-export const preloadEditor = () => { CardTools.preload(); };
+export const preloadEditor = () => { CardTools.preload(); CardPencil.preload(); };
 /** What a card in the hand does to the others; until it is there GridStack pushes them down where there is room. */
 const DropMark = lazyPart(notOnPhone("CardTools.tsx", () => import("./CardTools").then((m) => m.DropMark)), { frame: () => null });
 
@@ -60,6 +62,8 @@ export function WidgetGrid({
   onConfigure,
   onAskRemove,
   onOpenWidget,
+  lifted,
+  quiet = false,
 }: {
   page: Page;
   editing: boolean;
@@ -72,6 +76,10 @@ export function WidgetGrid({
   onConfigure: (id: string) => void;
   onAskRemove?: (widget: Widget) => void;
   onOpenWidget: (widget: Widget) => void;
+  /** This card is in its editor (editor/): its place stays, empty, so it is drawn only once. */
+  lifted?: string;
+  /** Only to look at (the Standby view): no menu on a long press. */
+  quiet?: boolean;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const grid = useRef<GridStack | null>(null);
@@ -343,7 +351,15 @@ export function WidgetGrid({
   const { execute, dialog } = useActionRunner();
   const hold = useRef<{ timer: number; x: number; y: number; fired: boolean } | null>(null);
   const cancelHold = () => { if (hold.current) window.clearTimeout(hold.current.timer); };
-  return (
+  // A card with an editor of its own has a small menu there instead, unless the person gave its long press something to do.
+  const [menu, setMenu] = useState<MenuAt | null>(null);
+  const menuFor = (target: EventTarget, at: { x: number; y: number }): MenuAt | null => {
+    const id = (target as Element).closest?.(".grid-stack-item")?.getAttribute("gs-id"), widget = page.widgets.find((w) => w.id === id);
+    return widget && !device && !editing && !quiet && editorKind(widget.kind) && !widget.config.longPress && !(target as Element).closest("[data-hold]") ? { id: widget.id, name: labelOf(widget), ...at } : null;
+  };
+  // The menu stands beside the grid, not in it: what is tapped there is no press on a card.
+  return (<>
+    {menu && <CardMenu at={menu} onClose={() => setMenu(null)} onEdit={() => editWidget({ id: menu.id })} onSettings={() => onConfigure(menu.id)} />}
     <div
       ref={root}
       className={`grid-stack ${editing ? "editing" : ""} ${portrait ? "portrait" : ""}`}
@@ -356,17 +372,22 @@ export function WidgetGrid({
         const id = (event.target as Element).closest?.(".grid-stack-item")?.getAttribute("gs-id");
         // On the press, not on a click: a touch in the editor is replayed as mouse events and never clicks.
         if (editing) { setPicked(id ?? null); return; }
-        const action = page.widgets.find((w) => w.id === id)?.config.longPress;
-        if (!action || newerAction(action)) { hold.current = null; return; }
+        const own = page.widgets.find((w) => w.id === id)?.config.longPress, action = newerAction(own) ? undefined : own, wanted = event.button ? null : menuFor(event.target, { x: event.clientX, y: event.clientY });
+        if (!action && !wanted) { hold.current = null; return; }
         const state = { x: event.clientX, y: event.clientY, fired: false, timer: 0 };
-        state.timer = window.setTimeout(() => { state.fired = true; navigator.vibrate?.(15); execute(action); }, 600);
+        state.timer = window.setTimeout(() => { state.fired = true; navigator.vibrate?.(15); if (action) execute(action); else setMenu(wanted); }, 600);
         hold.current = state;
       }}
       onPointerMove={(event) => { const h = hold.current; if (h && Math.hypot(event.clientX - h.x, event.clientY - h.y) > 12) cancelHold(); }}
       onPointerUp={cancelHold}
       onPointerCancel={cancelHold}
       onClickCapture={(event) => { if (hold.current?.fired) { event.stopPropagation(); event.preventDefault(); hold.current = null; } }}
-      onContextMenu={(event) => { if (editing || hold.current) event.preventDefault(); }}
+      onContextMenu={(event) => {
+        // The right mouse button and the menu key; a finger's long press comes here too, a moment before its own timer.
+        const wanted = (event.nativeEvent as PointerEvent).pointerType === "touch" ? null : menuFor(event.target, { x: event.clientX, y: event.clientY });
+        if (wanted) setMenu(wanted);
+        if (editing || hold.current || wanted) event.preventDefault();
+      }}
     >
       {dialog}
       {invalid.length > 0 && <p className="grid-portrait-note invalid" role="alert">
@@ -416,7 +437,7 @@ export function WidgetGrid({
             data-invalid={invalid.includes(widget.id) || undefined}
             onFocus={editing ? () => setPicked(widget.id) : undefined}
           >
-            <GlassSurface className={`grid-stack-item-content widget ${widget.config.hideTitle ? "no-title" : ""}`} role="article" aria-label={label} tabIndex={editing ? 0 : undefined}
+            {widget.id === lifted ? <div className="grid-stack-item-content widget-lifted" aria-hidden="true" /> : <GlassSurface className={`grid-stack-item-content widget ${widget.config.hideTitle ? "no-title" : ""}`} role="article" aria-label={label} tabIndex={editing ? 0 : undefined}
               data-card={widget.config.cardStyle} style={widget.config.accent ? { "--accent": widget.config.accent } as CSSProperties : undefined}>
               <header className="widget-title-bar widget-drag-handle" inert={editing}>
                 {/* A phone or the preview has no large panels to open (they belong to the PC): a plain title there. */}
@@ -436,7 +457,8 @@ export function WidgetGrid({
               <div className="widget-body" inert={editing}>
                 <WidgetBoundary><WidgetFrame widget={widget}><WidgetContent widget={widget} onOpen={()=>onOpenWidget(widget)} /></WidgetFrame></WidgetBoundary>
               </div>
-            </GlassSurface>
+            </GlassSurface>}
+            {showsPencil({ kind: widget.kind, role, editing }) && widget.id !== lifted && <CardPencil label={label} onEdit={() => editWidget({ id: widget.id })} />}
             {widget.id === selected && <CardTools place={place} others={[...places].flatMap(([id, p]) => id === widget.id ? [] : [p])}
               cols={cols} rows={rows} gap={gap} label={label} onConfigure={() => onConfigure(widget.id)} onRemove={onAskRemove ? () => onAskRemove(widget) : undefined} />}
           </div>
@@ -446,5 +468,5 @@ export function WidgetGrid({
       {editing && <DropMark key={`${page.id} ${structure} ${shownColumns} ${gap} ${portrait}`} grid={grid} places={places} cols={cols} rows={rows} factor={unit.factor} least={minCells.current} />}
       {editing && shown.length > 0 && <EditHint />}
     </div>
-  );
+  </>);
 }

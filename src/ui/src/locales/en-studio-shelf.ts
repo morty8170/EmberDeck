@@ -5,7 +5,6 @@ import { en } from "./en";
 
 export const enStudioShelf: Record<string, string> = {
   "Suche leeren": "Clear search",
-  "Mein PC": "My PC",
   "Steuern": "Control",
   "Widget suchen": "Search widgets",
   "Größe der Widgets": "Widget size",

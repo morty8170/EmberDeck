@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("./DeckContext", async (original) => ({ ...(await original<object>()), ...(await import("./test/fakeDeck")).fakeDeckHooks }));
 
 import type { CustomWidget } from "./custom";
-import { ActionPicker, CustomWidgetEditor, CustomWidgetView } from "./CustomWidget";
+import { ActionPicker, CustomWidgetView } from "./CustomWidget";
 import { ShortcutSettings } from "./dialogs/DashboardSettings";
 import { WidgetSettings } from "./dialogs";
 import { WidgetGrid } from "./Grid";
@@ -111,25 +111,6 @@ describe("a built widget with a block of a later version", () => {
     expect(text()).toContain(`Bild${sentence}`);
     for (const button of document.querySelectorAll("button")) await click(button);
     expect(JSON.stringify(sent)).not.toContain("custom.run");
-  });
-
-  it("keeps it in the builder: named, movable, without fields that would change it", async () => {
-    const onSave = vi.fn();
-    await render(<CustomWidgetEditor initial={custom} onSave={onSave} onClose={vi.fn()} />);
-    const chips = () => [...document.querySelectorAll<HTMLButtonElement>(".builder-blocks button")];
-    expect(chips().map((b) => b.textContent)).toEqual(["Knopf · Mikro", "Knopf · Bild", "Verlauf · HDR", `${sentence} · Regler`]);
-    for (const chip of chips().slice(1)) {
-      await click(chip);
-      expect(document.querySelector(".builder-fields")).toBeNull();
-      expect(document.querySelector(".builder-block")!.textContent).toContain(sentence);
-    }
-    await click(getByRole("button", "Baustein nach vorn"));
-    await click(getByRole("button", "Baustein kopieren"));
-    await click(chips()[0]);
-    expect(document.querySelector(".builder-fields")).not.toBeNull();
-    await click(getByRole("button", "Übernehmen"));
-    const [b1, b2, b3, b4] = custom.blocks;
-    expect(onSave).toHaveBeenCalledExactlyOnceWith({ layout: "column", blocks: [b1, b2, b4, b3, { ...b4, id: expect.any(String) }] });
   });
 
   it("is listed in the preview of a file before it is loaded", async () => {

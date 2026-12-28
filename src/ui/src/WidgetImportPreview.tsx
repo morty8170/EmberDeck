@@ -1,15 +1,26 @@
-// Widget builder → Import: what a widget file reads and does, shown before anything is loaded (widgetShare.ts).
-// Nothing runs and nothing is saved here. "In den Baukasten laden" opens the widget in the builder, where its Home
-// Assistant and web actions keep asking before each run until they are chosen again.
+// The editor of own widgets → "Aus Datei laden": what a widget file reads and does, shown before anything is loaded
+// (widgetShare.ts). Nothing runs and nothing is saved here. "Laden" takes it into the editor, where its Home Assistant and web
+// actions keep asking before each run until they are chosen again.
 import { useProfile } from "./DeckContext";
 import { ConfirmActions, Dialog } from "./dialogs";
 import { blockTypeName } from "./custom";
 import { hotkeyActions, type HotkeyAction } from "./hotkeys";
-import { t } from "./i18n";
+import { labels, msg, t } from "./i18n";
 import { needsNewer } from "./newer";
-import { sourceFields, sourceKinds } from "./CustomWidget";
 import { powerTitles as powerTitleOf } from "./power";
 import type { PreviewAction, PreviewSource, WidgetImport } from "./widgetShare";
+
+const sourceKinds = labels({ sensor: msg("Sensor"), media: msg("Medien"), ha: msg("Home Assistant"), network: msg("Netzwerk"), time: msg("Zeit"), discord: msg("Discord"), audio: msg("Audio"), game: msg("Spiel"), deck: msg("EmberDeck"), system: msg("System"), formula: msg("Formel") });
+const sourceFields: Record<string, [string, string][]> = {
+  media: [["title", msg("Titel")], ["artist", msg("Interpret")], ["album", msg("Album")], ["progress", msg("Fortschritt %")], ["playing", msg("Läuft (1/0)")]],
+  network: [["down", msg("Download Mbit/s")], ["up", msg("Upload Mbit/s")], ["ping", msg("Ping ms")]],
+  time: [["time", msg("Uhrzeit")], ["date", msg("Datum")], ["weekday", msg("Wochentag")], ["seconds", msg("Sekunden")]],
+  discord: [["channel", msg("Sprachkanal")], ["members", msg("Teilnehmer")], ["speaking", msg("Wer spricht")], ["muted", msg("Mikro stumm")]],
+  audio: [["volume", msg("Lautstärke %")], ["micMuted", msg("Mikro stumm (1/0)")]],
+  game: [["title", msg("Laufendes Spiel")], ["fps", msg("FPS")], ["low1", msg("1 %-Low")]],
+  deck: [["unread", msg("Ungelesene Meldungen")], ["pending", msg("Offene Freigaben")], ["dnd", msg("Nicht stören (1/0)")]],
+  system: [["storageUsed", msg("Laufwerk C: belegt %")], ["storageFree", msg("Laufwerk C: frei GB")], ["battery", msg("Niedrigster Akku %")], ["powerPlan", msg("Energiesparplan")], ["sleepLeft", msg("Sleep-Timer Minuten")]],
+};
 
 /** PC action names by id; an id from a file may be unknown. */
 const powerTitles: Record<string, string | undefined> = powerTitleOf;
@@ -58,6 +69,6 @@ export function WidgetImportPreview({ widget, onCancel, onLoad }: { widget: Widg
         </li>;
       })}</ul> : <p className="muted">{t("Keine. Die Vorlage zeigt nur Werte an.")}</p>}
     </div>
-    <ConfirmActions label={t("In den Baukasten laden")} onCancel={onCancel} onConfirm={onLoad} />
+    <ConfirmActions label={t("Laden")} onCancel={onCancel} onConfirm={onLoad} />
   </Dialog>;
 }

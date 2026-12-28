@@ -36,7 +36,6 @@ export const enStudio: Record<string, string> = {
   "Hier ist kein Platz": "No room here",
   "Zieh ein Widget hierher oder tippe links auf eins.": "Drag a widget here or tap one on the left.",
   // ---- Messages ----
-  "„{name}“ entfernt.": "“{name}” removed.",
   "Seitdem hast du schon etwas anderes geändert. „Rückgängig“ oben rechts geht Schritt für Schritt zurück.": "You have changed something else since then. “Undo” at the top right goes back step by step.",
   "Beende erst das Bearbeiten am PC mit „Fertig“.": "First finish editing on the PC with “Done”.",
   "Dieses Handy hat jetzt eine eigene Anordnung. Dein PC bleibt, wie er ist.": "This phone now has its own arrangement. Your PC stays as it is.",
