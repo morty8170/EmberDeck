@@ -82,6 +82,9 @@ public sealed class AncsServiceTests : IAsyncDisposable
     /// <summary>The attributes asked of any notification so far.</summary>
     private byte[] AttributesAsked() => [.. _phone.Asked().Where(r => r[0] == 0).Select(r => r[5]).Distinct().Order()];
 
+    /// <summary>A request for what a notification says; its text is the first thing it names.</summary>
+    private static bool AsksText(byte[] request) => request[0] == 0 && request[5] == 3;
+
     /* ---------------- the start ---------------- */
 
     [Fact]
@@ -229,7 +232,7 @@ public sealed class AncsServiceTests : IAsyncDisposable
         uint racing = 0;
         _phone.OnRequest = request =>
         {
-            if (request[0] != 0 || request[5] != 1) return;
+            if (!AsksText(request)) return;
             _phone.OnRequest = null;
             _phone.Raw([2, 0, 4, 0, (byte)racing, (byte)(racing >> 8), (byte)(racing >> 16), (byte)(racing >> 24)]);
         };
@@ -248,7 +251,7 @@ public sealed class AncsServiceTests : IAsyncDisposable
         var between = Array.Empty<string>();
         _phone.OnAnswer = request =>
         {
-            if (request[0] != 0 || request[5] != 1) return;
+            if (!AsksText(request)) return;
             // The first answer still says "Alt"; when the second is on its way, "Alt" must not have been shown.
             if (++texts == 1) _phone.Change(uid, Chat("Neuer"));
             else between = Titles();
@@ -441,7 +444,7 @@ public sealed class AncsServiceTests : IAsyncDisposable
         service.Start();
         await Until(() => service.State == AncsState.Ready, "ready");
         // Changed already, but nobody has been told yet.
-        _phone.OnAnswer = request => { if (request[0] == 0 && request[5] == 1) { _phone.OnAnswer = null; apps.Rule = AncsRule.Never; } };
+        _phone.OnAnswer = request => { if (AsksText(request)) { _phone.OnAnswer = null; apps.Rule = AncsRule.Never; } };
         _phone.Add(Chat("Familie"));
         await Until(() => apps.Rule == AncsRule.Never, "its text is on the way");
         _phone.Add(new Note("com.example.mail", "Danach", "Anbei"));
@@ -474,9 +477,9 @@ public sealed class AncsServiceTests : IAsyncDisposable
         await Until(() => _phone.Asked().Count(r => r[0] == 0 && r[5] == 0) >= 256 && _apps.List().Any(a => a.Name == "Mail"), "looked at");
         await Until(() => _clock.Waiting > 0, "at rest");
         _apps.Set("com.example.mail", AncsRule.WithText);
-        await Until(() => _phone.Asked().Count(r => r[0] == 0 && r[5] == 1) >= 256, "all that are remembered");
+        await Until(() => _phone.Asked().Count(AsksText) >= 256, "all that are remembered");
         await Task.Delay(100);
-        Assert.Equal(256, _phone.Asked().Count(r => r[0] == 0 && r[5] == 1));
+        Assert.Equal(256, _phone.Asked().Count(AsksText));
     }
 
     [Fact]
@@ -494,7 +497,7 @@ public sealed class AncsServiceTests : IAsyncDisposable
         Assert.Empty(Items());
         _phone.WalkAway();
         await After(() => _phone.Links == 2 && _service.State == AncsState.Ready, "again");
-        await Until(() => _phone.Asked().Count(r => r[0] == 0 && r[5] == 1) == 80, "all listed again");
+        await Until(() => _phone.Asked().Count(AsksText) == 80, "all listed again");
         _phone.Add(Chat("Neu"));
         await Shows("Neu");
     }
@@ -637,9 +640,159 @@ public sealed class AncsServiceTests : IAsyncDisposable
         var id = Titled("Bleibt")["id"]!.GetValue<string>();
         _phone.WalkAway();
         _phone.Mute = 2;
-        await After(() => { Assert.Equal(["Bleibt"], Titles()); return _phone.Links == 2 && _phone.Asked().Count(r => r[0] == 0 && r[5] == 1) == 2; }, "listed again", most: TimeSpan.FromMinutes(2));
+        await After(() => { Assert.Equal(["Bleibt"], Titles()); return _phone.Links == 2 && _phone.Asked().Count(AsksText) == 2; }, "listed again", most: TimeSpan.FromMinutes(2));
         await After(() => { Assert.Equal(["Bleibt"], Titles()); return _clock.GetUtcNow().Minute >= 8; }, "long after", step: TimeSpan.FromSeconds(5), most: TimeSpan.FromMinutes(5));
         Assert.Equal(id, Titled("Bleibt")["id"]!.GetValue<string>());
+    }
+
+    /// <summary>The iPhone has not named them yet, so nobody knows that they are gone.</summary>
+    [Fact]
+    public async Task After_a_new_connection_notifications_without_an_answer_keep_their_place_read_and_deleted()
+    {
+        await Ready();
+        _phone.Add(Chat("Bleibt", date: "20261228T170501"));
+        _phone.Add(Chat("Hier gelöscht", date: "20261228T170502"));
+        await Shows("Bleibt", "Hier gelöscht");
+        _inbox.MarkRead();
+        _inbox.Delete(Titled("Hier gelöscht")["id"]!.GetValue<string>());
+        var id = Titled("Bleibt")["id"]!.GetValue<string>();
+        _phone.WalkAway();
+        // About notifications the phone says nothing for a while; what every iPhone answers it does answer.
+        _phone.OnRequest = request => { if (request[0] == 0) _phone.Mute = 1; };
+        await After(() => _phone.Links == 2 && _phone.Asked().Count(r => r[0] == 0) > 12, "asked in vain", most: TimeSpan.FromMinutes(5));
+        for (var i = 0; i < 24; i++) { _clock.Advance(TimeSpan.FromSeconds(5)); await Task.Delay(5); Assert.Equal(["Bleibt"], Titles()); }
+        _phone.OnRequest = null;
+        var asked = _phone.Asked().Length;
+        await After(() => _phone.Asked().Length > asked + 5, "answered at last", step: TimeSpan.FromSeconds(10), most: TimeSpan.FromMinutes(12));
+        await After(() => _clock.Waiting > 1, "at rest");
+        Assert.Equal(["Bleibt"], Titles());
+        Assert.Equal((id, true), (Titled("Bleibt")["id"]!.GetValue<string>(), Titled("Bleibt")["read"]!.GetValue<bool>()));
+        Assert.Equal(2, _phone.Links);
+    }
+
+    /// <summary>A long text over a slow link: what counts is that pieces come, not when the last one does.</summary>
+    [Theory]
+    [InlineData(700)]
+    [InlineData(400)]
+    [InlineData(200)]
+    public async Task A_slow_link_brings_a_long_text_all_the_same(int bytesPerSecond)
+    {
+        _phone.PieceSize = 100;
+        _phone.Pace = (_clock, bytesPerSecond);
+        _phone.Add(Chat("Kurz", flags: 1));
+        _phone.Add(Chat("Lang", new string('x', 4000)));
+        await Ready();
+        await After(() => Titles().SequenceEqual(["Kurz", "Lang"]), "both", step: TimeSpan.FromMilliseconds(250), most: TimeSpan.FromMinutes(3));
+        Assert.Equal(1, _phone.Links);
+    }
+
+    /// <summary>One that is too slow even for that holds up nothing and does not cost the connection.</summary>
+    [Fact]
+    public async Task What_takes_too_long_keeps_nothing_else_away()
+    {
+        _phone.PieceSize = 50;
+        _phone.Pace = (_clock, 100);
+        _phone.Add(Chat("Kurz", flags: 1));
+        _phone.Add(Chat("Lang", new string('x', 4000)));
+        await Ready();
+        await After(() => Titles().SequenceEqual(["Kurz"]), "the short one", step: TimeSpan.FromMilliseconds(500), most: TimeSpan.FromMinutes(5));
+        var until = _clock.GetUtcNow() + TimeSpan.FromMinutes(3);
+        await After(() => _clock.GetUtcNow() > until, "a while", step: TimeSpan.FromSeconds(3), most: TimeSpan.FromMinutes(4));
+        Assert.Equal((1, "Kurz"), (_phone.Links, string.Join(",", Titles())));
+    }
+
+    /// <summary>Only the service's own code for an unknown notification means that it is gone.</summary>
+    [Theory]
+    [InlineData(0x0F, AncsState.NotShared)]
+    [InlineData(0x05, AncsState.NotShared)]
+    [InlineData(0xA0, AncsState.Failed)]
+    public async Task An_iphone_that_refuses_everything_is_not_called_ready(byte code, AncsState state)
+    {
+        _phone.Refuses = _ => code;
+        _phone.Add(Chat("Da"));
+        _service.Start();
+        await Until(() => _service.State == state, state.ToString());
+        Assert.Empty(Items());
+        // It goes on trying, with pauses, and as soon as the phone talks nothing is lost.
+        await After(() => _phone.Links > 3, "tried again", most: TimeSpan.FromMinutes(2));
+        _phone.Refuses = null;
+        await After(() => Titles().SequenceEqual(["Da"]), "shown", most: TimeSpan.FromMinutes(3));
+    }
+
+    [Fact]
+    public async Task One_notification_refused_with_a_strange_code_is_not_forgotten()
+    {
+        await Ready();
+        _phone.Refuses = request => AsksText(request) ? (byte)0x0E : null;
+        _phone.Add(Chat("Familie"));
+        await After(() => _phone.Asked().Count(AsksText) >= 3, "asked three times");
+        Assert.Empty(Items());
+        _phone.Refuses = null;
+        await After(() => Titles().SequenceEqual(["Familie"]), "later", step: TimeSpan.FromSeconds(10), most: TimeSpan.FromMinutes(6));
+        Assert.Equal(1, _phone.Links);
+    }
+
+    /// <summary>Some program writes such characters into its texts. They look like the beginning of somebody else's answer; the same
+    /// answer once more shows that they are not.</summary>
+    [Theory]
+    [InlineData("Hallo \u0001 Welt", "Hallo Welt")]
+    [InlineData("\u0000\u0002\u0000\u0007x", "x")]
+    public async Task A_text_with_control_characters_is_shown_without_waiting(string message, string shown)
+    {
+        await Ready();
+        _phone.Add(Chat("Familie", message));
+        await Shows("Familie");
+        Assert.Equal(shown, Items().Single()!["text"]!.GetValue<string>());
+        Assert.Equal(2, _phone.Asked().Count(AsksText));
+    }
+
+    [Fact]
+    public async Task A_stream_of_new_ones_without_an_answer_keeps_no_good_one_away()
+    {
+        await Ready();
+        var odd = new HashSet<uint>();
+        _phone.OnRequest = request => { lock (odd) if (request[0] == 0 && odd.Contains(BitConverter.ToUInt32(request, 1))) _phone.Mute = 1; };
+        void Odd(int i)
+        {
+            var uid = _phone.Add(Chat("Stumm " + i), tell: false);
+            lock (odd) odd.Add(uid);
+            _phone.Raw([0, 0, 4, 1, (byte)uid, (byte)(uid >> 8), 0, 0]);
+        }
+        Odd(0);
+        await Until(() => _phone.Asked().Length == 1, "asked");
+        _phone.Add(Chat("Gut", flags: 1));
+        for (var i = 1; i < 12 && !Titles().Contains("Gut"); i++)
+        {
+            Odd(i);
+            Odd(100 + i);
+            for (var s = 0; s < 8; s++) { _clock.Advance(TimeSpan.FromSeconds(1)); await Task.Delay(8); }
+        }
+        Assert.Equal(["Gut"], Titles());
+    }
+
+    /// <summary>Another program asks for the same notification, but only for the front of its text. Taken for mine, the word that
+    /// tells a code would be missing.</summary>
+    [Fact]
+    public async Task Another_programs_shorter_answer_about_the_same_notification_is_not_mine()
+    {
+        await Ready();
+        const string text = "482913 ist für dich, bitte gib das niemandem weiter: dein Einmalkennwort";
+        uint uid = 0;
+        _phone.OnAnswer = request =>
+        {
+            if (!AsksText(request)) return;
+            _phone.OnAnswer = null;
+            // It asked once, so it gets one answer.
+            _phone.OnRequest = _ => { _phone.OnRequest = null; _phone.Before.Clear(); };
+            var message = Encoding.UTF8.GetBytes(text)[..50];
+            _phone.Before.Add([0, .. BitConverter.GetBytes(Volatile.Read(ref uid)), 1, 4, 0, .. "Bank"u8, 2, 0, 0, 3, 50, 0, .. message, 5, 15, 0, .. "20261228T170000"u8]);
+        };
+        uid = _phone.Add(Chat("Bank", text), tell: false);
+        _phone.Raw([0, 0, 4, 1, (byte)uid, (byte)(uid >> 8), 0, 0]);
+        _phone.Add(Chat("Danach", flags: 1));
+        await Shows("Danach");
+        await Task.Delay(30);
+        Assert.Equal(["Danach"], Titles());
     }
 
     [Fact]
@@ -650,7 +803,7 @@ public sealed class AncsServiceTests : IAsyncDisposable
         await Shows("Bleibt");
         _phone.WalkAway();
         await After(() => _phone.Links == 2 && _service.State == AncsState.Ready, "again");
-        await After(() => _phone.Asked().Count(r => r[0] == 0 && r[5] == 1) == 2, "listed again");
+        await After(() => _phone.Asked().Count(AsksText) == 2, "listed again");
         _phone.Raw([2, 0, 4, 0, (byte)old, (byte)(old >> 8), 0, 0]);
         await Task.Delay(30);
         Assert.Equal(["Bleibt"], Titles());

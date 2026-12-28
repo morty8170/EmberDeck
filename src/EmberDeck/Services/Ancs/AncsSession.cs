@@ -7,14 +7,18 @@ namespace EmberDeck.Services.Ancs;
 /// <para>Rules: a ringing phone is not shown; what was there before the connection, what is silent on the iPhone and a later
 /// change raise no banner; one-time codes and authenticator apps are never shown; what the iPhone takes away goes here too,
 /// also while its text is still on the way. The iPhone is only read: no action is ever sent to it.</para>
-/// <para>A request without an answer is repeated once; then something harmless is asked. Three in a row without an answer mean
-/// that the connection is dead although nobody said so. If only the one notification is never answered, it waits: it is tried
-/// again right away, then every few minutes, behind all others. A silent connection is asked the harmless thing now and then.
-/// Nothing from the phone is logged.</para>
+/// <para>An answer has time as long as pieces come. A request without one is repeated once; then something harmless is asked.
+/// Three in a row without any answer mean that the connection is dead although nobody said so; three refused in a row, that the
+/// iPhone does not talk to this PC. If only the one notification is never answered, it waits: it is tried again right away, then
+/// every few minutes, behind all others. A silent connection is asked the harmless thing now and then. Nothing from the phone is
+/// logged.</para>
 /// </summary>
 internal sealed class AncsSession(IAncsLink link, AncsShown shown, IAncsApps apps, TimeProvider clock)
 {
-    private static readonly TimeSpan AnswerTime = TimeSpan.FromSeconds(5), WriteTime = TimeSpan.FromSeconds(10);
+    /// <summary>So long after the last piece nothing more comes, and so long an answer may take in all: a long text over a slow
+    /// link. The iPhone sends one answer after the other, so a piece of somebody else's also says that mine is still to come.</summary>
+    private static readonly TimeSpan AnswerTime = TimeSpan.FromSeconds(5), AnswerMost = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan WriteTime = TimeSpan.FromSeconds(10);
     /// <summary>After this long without another old one the iPhone has listed what it has.</summary>
     private static readonly TimeSpan ListTime = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan SilenceTime = TimeSpan.FromMinutes(5);
@@ -53,15 +57,19 @@ internal sealed class AncsSession(IAncsLink link, AncsShown shown, IAncsApps app
     private TaskCompletionSource _signal = New();
     private Open? _open;
     private long _order, _heard, _listing;
+    /// <summary>When the last piece of any answer came.</summary>
+    private long _piece;
     private int _unanswered;
-    private bool _lost, _listed;
+    /// <summary>The error code of the last request, if the iPhone refused it.</summary>
+    private byte? _refused;
+    private bool _lost, _listed, _longest;
 
     internal int NamesHeld => _names.Count;
 
     private static TaskCompletionSource New() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    /// <summary>Subscribes and works until the connection is lost (<see cref="AncsLinkResult.Unreachable"/>) or did not come
-    /// about.</summary>
+    /// <summary>Subscribes and works until the connection is lost (<see cref="AncsLinkResult.Unreachable"/>), did not come about, or
+    /// brings nothing because the iPhone refuses every request.</summary>
     /// <param name="ready">Called once both subscriptions stand: from now on notifications come.</param>
     public async Task<AncsLinkResult> RunAsync(Action ready, CancellationToken stop)
     {
@@ -77,7 +85,8 @@ internal sealed class AncsSession(IAncsLink link, AncsShown shown, IAncsApps app
             lock (_gate) _heard = _listing = clock.GetTimestamp();
             ready();
             await WorkAsync(stop).ConfigureAwait(false);
-            return AncsLinkResult.Unreachable;
+            // Bluetooth's own codes say that this PC may not read or write (not encrypted, not paired for good); the others are the service's.
+            lock (_gate) return _unanswered < MaxUnanswered || _refused is not { } code ? AncsLinkResult.Unreachable : code < 0x80 ? AncsLinkResult.NotShared : AncsLinkResult.Failed;
         }
         finally
         {
@@ -143,7 +152,11 @@ internal sealed class AncsSession(IAncsLink link, AncsShown shown, IAncsApps app
 
     private void OnData(byte[] piece)
     {
-        lock (_gate) if (_open is { } open && open.Answer.Feed(piece)) open.Done.TrySetResult(true);
+        lock (_gate)
+        {
+            _piece = _heard = clock.GetTimestamp();
+            if (_open is { } open && open.Answer.Feed(piece)) open.Done.TrySetResult(true);
+        }
     }
 
     private void Lose()
@@ -173,17 +186,21 @@ internal sealed class AncsSession(IAncsLink link, AncsShown shown, IAncsApps app
                 if (_lost) return;
                 if (_signal.Task.IsCompleted) _signal = New();
                 signal = _signal.Task;
-                // What rings now comes before a long list of old ones, and one that was not answered behind them all.
-                next = _known.Values.Where(k => k.Waiting && Pause(k) <= TimeSpan.Zero).OrderBy(k => k.Missed).ThenBy(k => k.Quiet).ThenByDescending(k => k.Order).FirstOrDefault();
+                // What rings now comes before a long list of old ones, and one that was not answered behind them all. Every second
+                // turn belongs to the one that waits longest: a stream of new ones keeps none away for ever.
+                var waiting = _known.Values.Where(k => k.Waiting && Pause(k) <= TimeSpan.Zero).OrderBy(k => k.Missed);
+                next = (_longest ? waiting.ThenBy(k => k.Order) : waiting.ThenBy(k => k.Quiet).ThenByDescending(k => k.Order)).FirstOrDefault();
+                if (next != null) _longest = !_longest;
                 version = next?.Version ?? 0;
                 if (next != null) next.Waiting = false;
                 rest = SilenceTime - clock.GetElapsedTime(_heard);
                 var listing = ListTime - clock.GetElapsedTime(_listing);
-                listed = next == null && !_listed && listing <= TimeSpan.Zero;
+                // One the iPhone listed and has not said a word about yet may be any of those from before: so long they all stay.
+                listed = next == null && !_listed && listing <= TimeSpan.Zero && !_known.Values.Any(k => k is { Existing: true, Waiting: true, Placed: false });
                 if (listed) _listed = true;
                 else if (rest > TimeSpan.Zero)
                 {
-                    if (!_listed && listing < rest) rest = listing;
+                    if (!_listed && listing > TimeSpan.Zero && listing < rest) rest = listing;
                     foreach (var pause in _known.Values.Where(k => k.Waiting).Select(Pause)) if (pause < rest) rest = pause;
                 }
             }
@@ -283,9 +300,11 @@ internal sealed class AncsSession(IAncsLink link, AncsShown shown, IAncsApps app
     /// <summary>One request and its answer. The answer may come before the write has returned.</summary>
     private async Task<(Outcome Outcome, AncsAnswer? Answer)> AskAsync(AncsRequest request, CancellationToken stop)
     {
+        byte[]? doubtful = null;
         for (var tries = 0; tries < 2; tries++)
         {
-            var open = new Open(new AncsAnswer(request), new(TaskCreationOptions.RunContinuationsAsynchronously));
+            var open = new Open(new AncsAnswer(request, doubtful), new(TaskCreationOptions.RunContinuationsAsynchronously));
+            var begun = clock.GetTimestamp();
             lock (_gate)
             {
                 if (_lost) return (Outcome.None, null);
@@ -295,16 +314,58 @@ internal sealed class AncsSession(IAncsLink link, AncsShown shown, IAncsApps app
             {
                 var write = await link.WriteAsync(request.Command, stop).WaitAsync(WriteTime, clock, stop).ConfigureAwait(false);
                 if (!write.Arrived) { Lose(); return (Outcome.None, null); }
-                if (write.Error != null) { Heard(); return (Outcome.Refused, null); }
-                if (!await open.Done.Task.WaitAsync(AnswerTime, clock, stop).ConfigureAwait(false)) return (Outcome.None, null);
+                if (write.Error == AncsRequest.Unknown) { Heard(); return (Outcome.Refused, null); }
+                // Any other code does not say that it is gone.
+                if (write.Error is { } code) { Unanswered(code); return (Outcome.None, null); }
+                if (!await ArrivedAsync(open, stop).ConfigureAwait(false)) return (Outcome.None, null);
                 Heard();
-                return (Outcome.Answered, open.Answer);
+                if (open.Answer.Complete) return (Outcome.Answered, open.Answer);
+                // Once more: the same answer again is the phone's own.
+                doubtful = open.Answer.Doubtful;
             }
-            catch (TimeoutException) { if (++_unanswered >= MaxUnanswered) Lose(); }
+            catch (TimeoutException)
+            {
+                bool silent;
+                lock (_gate) silent = _piece < begun;
+                if (silent) Unanswered(null);
+                else
+                {
+                    Heard();
+                    // Too slow for this one: asked again it would only stand behind itself.
+                    if (clock.GetElapsedTime(begun) >= AnswerMost) return (Outcome.None, null);
+                }
+            }
             finally { lock (_gate) _open = null; }
         }
         return (Outcome.None, null);
     }
 
-    private void Heard() { lock (_gate) { _unanswered = 0; _heard = clock.GetTimestamp(); } }
+    /// <summary>Waits until the answer is there (false: the connection is lost).</summary>
+    /// <exception cref="TimeoutException">No piece any more, or too many.</exception>
+    private async Task<bool> ArrivedAsync(Open open, CancellationToken stop)
+    {
+        var begun = clock.GetTimestamp();
+        while (true)
+        {
+            TimeSpan rest;
+            lock (_gate) rest = AnswerTime - clock.GetElapsedTime(Math.Max(begun, _piece));
+            if (AnswerMost - clock.GetElapsedTime(begun) is var most && most < rest) rest = most;
+            if (rest <= TimeSpan.Zero && !open.Done.Task.IsCompleted) throw new TimeoutException();
+            try { return await open.Done.Task.WaitAsync(rest > TimeSpan.Zero ? rest : TimeSpan.Zero, clock, stop).ConfigureAwait(false); }
+            catch (TimeoutException) { /* a piece may have come meanwhile */ }
+        }
+    }
+
+    private void Heard() { lock (_gate) { _unanswered = 0; _refused = null; _heard = clock.GetTimestamp(); } }
+
+    /// <summary>Nothing came, or the iPhone refused (<paramref name="code"/>).</summary>
+    private void Unanswered(byte? code)
+    {
+        lock (_gate)
+        {
+            _refused = code;
+            if (++_unanswered < MaxUnanswered) return;
+        }
+        Lose();
+    }
 }
