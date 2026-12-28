@@ -132,7 +132,7 @@ internal sealed class CaptureService : IAsyncDisposable
             var path = _files.Finish(target);
             return (_library.Add(one.Id, CaptureKind.Shot, path, one.At, one.Width, one.Height, null, one.Black, one.Preview), default);
         }
-        catch (Exception ex) when (ex is CaptureException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) // of any kind: the picture exists, so it waits instead of being lost
         {
             if (target != null) _files.Discard(target);
             Log.Swallow("capture-save", ex);
@@ -224,10 +224,10 @@ internal sealed class CaptureService : IAsyncDisposable
         CapturedPicture? picture = null;
         try
         {
+            picture = CaptureImages.Read(waiting.Picture.Png);
             var (item, error) = Save(waiting.Picture);
             if (item != null)
             {
-                picture = CaptureImages.Read(waiting.Picture.Png);
                 result = Done(waiting.Picture, item, picture);
                 ITimer? timer = null;
                 lock (_gate) if (_waiting?.Picture.Id == item.Id) (_waiting, timer, _over) = (null, _over, null);

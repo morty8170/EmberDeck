@@ -21,6 +21,7 @@ public sealed class CaptureServiceTests : IAsyncLifetime
     private readonly List<JsonObject> _states = [];
     private SessionPresence _session = SessionPresence.Unlocked;
     private long? _free = 1L << 40;
+    private bool _odd;
     private string? _front;
 
     public CaptureServiceTests()
@@ -37,7 +38,7 @@ public sealed class CaptureServiceTests : IAsyncLifetime
         world.Screens([Left, Right]);
         return world;
     }
-    private CaptureService Service(ICaptureWorld world) => new(_engine, _config, new CaptureFiles(_ => _free, _ => _folders.Pictures, () => []), _library, _shell, world, _clock);
+    private CaptureService Service(ICaptureWorld world) => new(_engine, _config, new CaptureFiles(_ => _odd ? throw new InvalidOperationException("odd") : _free, _ => _folders.Pictures, () => []), _library, _shell, world, _clock);
     public Task InitializeAsync() => Task.CompletedTask;
     public async Task DisposeAsync() { await _service.DisposeAsync(); _folders.Dispose(); }
 
@@ -180,6 +181,19 @@ public sealed class CaptureServiceTests : IAsyncLifetime
         Assert.Equal((800, 400), (_shell.Copied!.Width, _shell.Copied.Height));
         Assert.False(await _service.RetryAsync()); // nothing waits any more
         Assert.Single(_library.List());
+    }
+
+    [Fact]
+    public async Task An_error_nobody_has_thought_of_loses_no_picture_either()
+    {
+        _odd = true;
+        Assert.Equal(CaptureError.Failed, (await _service.ShotAsync("screen:main", CaptureOrigin.Card)).Error);
+        Assert.Equal("failed", (string?)At(_service.State(), "waiting.error"));
+        Assert.False(await _service.RetryAsync());
+        Assert.NotNull(_service.State()["waiting"]);
+        _odd = false;
+        Assert.True(await _service.RetryAsync());
+        Assert.Single(Files());
     }
 
     [Fact]

@@ -55,7 +55,10 @@ internal sealed partial class CaptureLibrary
     /// <param name="preview">JPEG, <see cref="SmallEdge"/>.</param>
     public CaptureItem Add(string id, CaptureKind kind, string path, DateTimeOffset at, int width, int height, double? seconds, bool black, byte[] preview)
     {
-        var (bytes, written) = Look(path) ?? (0, 0);
+        (long, long)? look = null;
+        try { look = Look(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow("capture-look", ex); } // saved is saved; the next look asks again
+        var (bytes, written) = look ?? (0, 0);
         var entry = new Entry(id, kind, path, at.ToUnixTimeMilliseconds(), width, height, seconds, bytes, written, black);
         WritePreview(id, false, preview);
         Entry[] gone;

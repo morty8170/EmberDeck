@@ -235,6 +235,16 @@ public sealed class CaptureLibraryTests : IDisposable
         Assert.Equal(new[] { Preview(Id(1)), Preview(Id(1), ".large"), other }.Order(), Directory.GetFiles(Path.Combine(_folders.Data, "captures")).Order());
     }
 
+    [Fact]
+    public void A_saved_capture_joins_the_list_even_if_windows_does_not_describe_its_file()
+    {
+        var refused = Path.Combine(_folders.Pictures, "a|b.png"); // stands for a drive that has just stopped answering
+        Assert.IsType<IOException>(Record.Exception(() => File.GetAttributes(refused)));
+        var library = Library();
+        library.Add(Id(1), CaptureKind.Shot, refused, At, 8, 4, null, false, [1]);
+        Assert.Equal((1, true), (library.Count, Assert.Single(library.List()).Away)); // not "deleted"
+    }
+
     // ---- pictures ----
 
     [Fact]
