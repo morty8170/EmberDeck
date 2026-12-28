@@ -84,7 +84,7 @@ export const startBudget = { js: 1_571_000, css: 530_500 };
  * CSS 721,192; the panel's start stays within its budget). JS +7,000 (0.36, that web app together with the three kinds,
  * the two new rights and the tolerance for newer profiles; measured JS 2,145,285).
  * JS +16,000 and CSS +6,500 (0.36: the HDR card, which a phone loads with the first such card (hdr/), with its sheet and its
- * states; measured JS 2,160,260, CSS 727,041). */
+ * states; measured JS 2,160,279, CSS 727,168). */
 export const remoteBudget = { js: 2_163_000, css: 728_000 };
 
 /**
