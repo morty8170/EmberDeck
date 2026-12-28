@@ -43,7 +43,7 @@ internal sealed class CaptureService : IAsyncDisposable
     private CaptureItem? _last;
     private bool _retrying, _closed;
     private int _holds;
-    private long _breaks;
+    private long _breaks, _since;
     private string _sent;
     /// <summary>The looks at the state are numbered: of two at the same time the later one counts, whichever ends first.</summary>
     private long _looks, _sentLook;
@@ -52,7 +52,7 @@ internal sealed class CaptureService : IAsyncDisposable
     public CaptureService(ICaptureEngine engine, CaptureConfig config, CaptureFiles files, CaptureLibrary library, ICaptureShell shell, ICaptureWorld world, TimeProvider clock)
     {
         (_engine, _config, _files, _library, _shell, _world, _clock) = (engine, config, files, library, shell, world, clock);
-        _breaks = world.Breaks;
+        (_breaks, _since) = (world.Breaks, Now());
         _sent = State().ToJsonString();
         world.Changed += WorldChanged;
         library.Changed += LibraryChanged;
@@ -286,7 +286,7 @@ internal sealed class CaptureService : IAsyncDisposable
             // A picture of a chat must not lie open on the deck after the break, however late the news of it comes.
             var another = breaks > _breaks;
             if (!unlocked || another) (_last, _result) = (null, null);
-            if (another) _breaks = breaks;
+            if (another) (_breaks, _since) = (breaks, Now());
             // The person is back: what they have deleted meanwhile is forgotten also by a deck that runs for weeks.
             if (another && unlocked && !_closed) Track(Task.Run(_library.Forget));
         }
@@ -370,7 +370,7 @@ internal sealed class CaptureService : IAsyncDisposable
             state = new CaptureState(ability, ability == CaptureAbility.Ok ? CaptureAbility.Unchecked : ability,
                 CaptureScreens.View(monitors, deck, choices.Screens), CaptureScreens.Missing(monitors, choices.Screens), Replay(choices, monitors, deck, game?.MonitorId), game?.InFront == true,
                 newest == null ? null : new CaptureBusy(CaptureKind.Shot, newest.Key, newest.At, newest.Seen && unlocked && newest.Breaks == breaks ? newest.Id : null), _result,
-                _waiting is { } w && unlocked ? new CaptureWaiting(CaptureKind.Shot, w.Picture.Key, w.Until.ToUnixTimeMilliseconds(), w.Error) : null, _last, count);
+                _waiting is { } w && unlocked ? new CaptureWaiting(CaptureKind.Shot, w.Picture.Key, w.Until.ToUnixTimeMilliseconds(), w.Error) : null, _last, _since, count);
         }
         return JsonSerializer.SerializeToNode(state, JsonOptions.Default)!.AsObject();
     }
@@ -382,6 +382,20 @@ internal sealed class CaptureService : IAsyncDisposable
         var seconds = _holds > 0 ? _holds : CaptureNeeds.Usual;
         var memory = screen == null ? 0 : CaptureSizes.ShownMemory(CaptureSizes.For(screen.Width, screen.Height, CaptureSizes.Used(screen.Width, screen.Height, choices.Quality, seconds, _world.InstalledMemory)), seconds);
         return new CaptureReplay(choices.Mode, choices.Asked, ReplayState.Off, choices.Crashed ? ReplayReason.Crashed : null, null, null, _holds, null, null, choices.Microphone, memory);
+    }
+
+    /// <summary>The settings as the person sees them: folders by a short name, sizes for the screen clips would come from.</summary>
+    public CaptureSettings Settings(CaptureHotkeyStatus status)
+    {
+        var (choices, monitors, deck) = (_config.Current, _world.Monitors, _world.DeckMonitorId);
+        int holds; lock (_gate) holds = _holds;
+        var seconds = holds > 0 ? holds : CaptureNeeds.Usual;
+        var screen = CaptureScreens.ForClips(choices.ClipScreen, _world.Game?.MonitorId, monitors, deck, choices.Screens);
+        var used = screen == null ? choices.Quality : CaptureSizes.Used(screen.Width, screen.Height, choices.Quality, seconds, _world.InstalledMemory);
+        int Clip(CaptureQuality quality) => screen == null ? 0 : CaptureSizes.ShownMegabytes(CaptureSizes.ClipBytes(CaptureSizes.For(screen.Width, screen.Height, quality), CaptureNeeds.Usual));
+        return new CaptureSettings(choices.Mode, choices.ClipScreen, choices.Quality, used, choices.Sound, choices.Microphone, choices.Copy, seconds,
+            Enum.GetValues<CaptureQuality>().ToDictionary(CaptureWords.Word, Clip), screen == null ? 0 : CaptureSizes.ShownMemory(CaptureSizes.For(screen.Width, screen.Height, used), seconds),
+            _files.Describe(CaptureKind.Shot, choices.ShotFolder), _files.Describe(CaptureKind.Clip, choices.ClipFolder), choices.Hotkeys, status);
     }
 
     /* ---------------- the end ---------------- */

@@ -493,6 +493,28 @@ public sealed class CaptureServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_state_says_since_when_a_picture_may_lie_open()
+    {
+        // A card also has places for earlier captures: it leaves out what is older than the last break.
+        long Since() => (long)At(_service.State(), "since")!;
+        var start = _clock.GetUtcNow().ToUnixTimeMilliseconds();
+        Assert.Equal(start, Since());
+        _clock.Forward(TimeSpan.FromMinutes(5));
+        await _service.ShotAsync("screen:main", CaptureOrigin.Card);
+        Assert.Equal(start, Since()); // a capture changes nothing
+        Session(SessionPresence.LockedHere);
+        Assert.Equal(start + 300_000, Since());
+        _clock.Forward(TimeSpan.FromHours(9));
+        Session(SessionPresence.Unlocked);
+        Assert.Equal(start + 300_000 + 9 * 3_600_000, Since());
+        Assert.True((long)_library.List()[0].At < Since());
+        // Sleep and other news of Windows are no break of their own.
+        _clock.Forward(TimeSpan.FromMinutes(1));
+        _world.Battery(true); _world.Lights(false); _world.Lights(true);
+        Assert.Equal(start + 300_000 + 9 * 3_600_000, Since());
+    }
+
+    [Fact]
     public async Task A_picture_finished_after_locking_is_saved_but_not_shown()
     {
         var taken = new TaskCompletionSource<CapturedPicture>();

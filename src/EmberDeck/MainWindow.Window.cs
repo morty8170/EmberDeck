@@ -29,6 +29,7 @@ public partial class MainWindow
             _captureWorld.Lights(screensOn);
             Dispatcher.BeginInvoke(UpdateDeckVisibility);
         }
+        if (message == HotkeyService.WmHotkey && _hotkeys.CaptureAction(wParam) == HotkeyService.CapturePress.Shot) { handled = true; _capture.ShotAsync(null, Services.Capture.CaptureOrigin.Key).Forget("capture"); return IntPtr.Zero; }
         if (message == HotkeyService.WmHotkey && _hotkeys.Action(wParam) is { } action) { handled = true; Emit("hotkey", new { action }); return IntPtr.Zero; }
         if (message == WindowFrame.WmSysCommand && SystemCommand(WindowFrame.SysCommand(wParam))) { handled = true; return IntPtr.Zero; }
         // A forced end sends WM_ENDSESSION without the query; false means another program cancelled it.
@@ -350,7 +351,7 @@ public partial class MainWindow
         Try("taskbar", ApplyTaskbar);
         // A failed monitor read keeps the last list and does not move the window (an empty list would hide it).
         var monitors = Try("monitors", () => MonitorService.Read(), null);
-        if (monitors != null) { _lastMonitors = monitors; _captureWorld.Screens(monitors); KeepOnPanel(monitors); TellCaptureDeck(); }
+        if (monitors != null) { _lastMonitors = monitors; _captureWorld.Screens(monitors); KeepOnPanel(monitors); TellCaptureDeck(); TellCaptureGame(); }
         Try("view-brightness", ApplyHeldBrightness);
     }
     /// <summary>Shows the deck (notification-area icon, hotkey, a second start, a notice). A panel that counted as missing

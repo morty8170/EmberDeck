@@ -40,7 +40,7 @@
 :root[data-ultra] .app:not([data-style=flat])[data-cards=glass] :is([data-widget-kind=controls],[data-widget-kind=shortcuts]) .widget:not([data-card]) :is(.deck-tile:not(.on),.shortcut-button){
  background:var(--u-tile,var(--u-well));color:var(--u-ink);border:1px solid var(--u-edge);box-shadow:none;border-radius:clamp(9px,calc(var(--card-radius) - 7px),26px)
 }
-:root[data-ultra=classic] .app:not([data-style=flat],[data-card-color])[data-cards=glass] .grid-stack :is([data-widget-kind=controls],[data-widget-kind=shortcuts]) .widget:not([data-card]){
+:root[data-ultra=classic] .app:not([data-style=flat],[data-card-color])[data-cards=glass] .grid-stack :is([data-widget-kind=controls],[data-widget-kind=shortcuts],[data-widget-kind=capture]) .widget:not([data-card]){
  --neon-frame:none;background:none;box-shadow:none;border-color:transparent;
   & > .surface-decor {display:none}
 }

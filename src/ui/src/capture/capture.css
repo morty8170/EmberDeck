@@ -1,0 +1,110 @@
+/* The capture card (CaptureCard.tsx) and the view of the last captures. Every size comes from capturePlan.ts, evenGrid.ts and
+   capturePlaces.ts through style and the --tile and --view values; nothing here asks for the card's size and no state changes one.
+   The surfaces are the deck's own tiles (design/dashboard.css); here only what lies in them. */
+:root[data-ultra] .app {
+  & .widget-body:has(> .cap-card) {padding:0}
+  & .cap-card {box-sizing:border-box;width:100%;height:100%;padding:clamp(8px,8.3cqh,14px);--cap-gap:8px;--cap-card-round:var(--card-radius)}
+  & .cap-room {position:relative;width:100%;height:100%;column-gap:var(--cap-gap);& > * {position:absolute;box-sizing:border-box}}
+  & .cap-card .deck-tile, & .quiet-layer .deck-tile {
+    box-sizing:border-box;min-width:0;min-height:0;padding:0;border:1px solid var(--u-edge);box-shadow:none;background:var(--u-tile,var(--u-well));color:var(--u-ink);
+    &:focus-visible {outline:2px solid var(--control-focus,var(--accent));outline-offset:-3px}
+  }
+
+  /* ---- Tiles with a symbol, a name and a line ---- */
+  & .cap-tiles {
+    --tile-template:"i" "n" "s"/minmax(0,1fr);--tile-align:center;--tile-under:var(--tile-space);--card-radius:min(var(--cap-card-round,22px),var(--tile-corner));
+    display:grid;column-gap:var(--cap-gap,8px);align-content:stretch;
+    &:not([data-look=stack]) {--tile-align:start;--tile-under:0px}
+    &[data-look=row] {--tile-template:"i n" "i s"/auto minmax(0,var(--tile-text))}
+    &[data-look=row]:not([data-state]) {--tile-template:"i n"/auto minmax(0,var(--tile-text))}
+    &[data-look=low] {--tile-template:"i s" "n n"/auto minmax(0,1fr)}
+    & > .deck-tile {
+      display:grid;grid-template:var(--tile-template);place-content:center;align-items:center;justify-items:var(--tile-align);gap:0 var(--tile-space);padding:0 var(--tile-side);border-radius:var(--card-radius);text-align:var(--tile-align);
+      & > svg {grid-area:i;width:var(--tile-icon);height:var(--tile-icon);margin-bottom:var(--tile-under);stroke-width:1.8;color:var(--accent)}
+      & > span {grid-area:n;display:block;min-width:0;max-width:100%;margin:-.08em 0;padding:.08em 0;overflow:hidden;font-size:var(--tile-font);font-weight:620;line-height:1.17;letter-spacing:-.01em;white-space:nowrap;text-overflow:ellipsis;&:has(>.fit-label) {width:100%}}
+      & > small {grid-area:s;display:block;min-width:0;max-width:100%;margin:calc(1px - .08em) 0 -.08em;padding:.08em 0;overflow:hidden;font-size:var(--tile-small);font-weight:480;line-height:1.17;color:var(--u-dim);white-space:nowrap;text-overflow:ellipsis;&:has(>.fit-label) {width:100%}}
+      & .fit-label {display:block;min-height:1.17em;margin:-.08em 0;padding:.08em 0;overflow:hidden;text-overflow:ellipsis}
+      &:disabled {opacity:.5}
+    }
+    /* Two lines, broken between words only; the symbols stand on one line. */
+    &[data-lines="2"] > .deck-tile > span {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;margin:0;padding:0;line-height:1.25;white-space:normal;text-wrap:balance;overflow-wrap:normal}
+    &[data-lines="2"][data-look=stack] > .deck-tile {align-content:start;padding-top:var(--tile-top)}
+    &:not([data-state]) > .deck-tile > small {display:none}
+    &[data-look=low] > .deck-tile > small {justify-self:end;margin:-.08em 0;text-align:end}
+    &[data-look=row] > .deck-tile > small {width:calc(100% + var(--tile-spare));max-width:none}
+    &[data-slim] > .cap-more {grid-area:1/-2/-1/-1;grid-template:"i" "n"/minmax(0,1fr);justify-items:center;padding:0 2px;& > svg {width:20px;height:20px;margin-bottom:2px} & > span {font-size:max(13px,min(var(--tile-font),17px))} & > small {display:none}}
+  }
+  /* How a key stands is always a word; the symbol only goes with it. */
+  & .cap-key[data-tone=rest] > svg {color:var(--u-dim)}
+  & .cap-card .cap-key[data-tone=wrong], & .quiet-layer .cap-key[data-tone=wrong] {border-color:var(--danger);& > svg {color:var(--danger)}}
+  /* What it took, in the key itself: whole, with a solid strip for the words below. */
+  & .cap-tiles > .cap-key[data-picture] {
+    grid-template:minmax(0,1fr) 22px/minmax(0,1fr);place-content:stretch;padding:0;gap:0;background:#0b0b12 /* keep-color */;
+    & > .cap-picture {grid-area:1/1;width:100%;height:100%;margin:0;object-fit:contain;color:#fff9 /* keep-color */}
+    & > .cap-strip {
+      grid-area:2/1;display:flex;align-items:center;justify-content:center;gap:5px;width:100%;height:22px;margin:0;padding:0 6px;box-sizing:border-box;background:var(--u-base);color:var(--u-ink);font-size:12px;line-height:22px;
+      & > svg {flex:none;width:14px;height:14px;stroke-width:2.6;color:var(--accent)}
+      & > .fit-label {flex:0 1 auto;margin:0;padding:0}
+    }
+  }
+
+  /* ---- The last picture ---- */
+  & .cap-picture {display:block;box-sizing:border-box;max-width:100%;max-height:100%;object-fit:contain;border-radius:min(8px,var(--cap-round,8px))}
+  & svg.cap-picture {width:36px;height:36px;color:var(--u-dim)}
+  & .cap-last {
+    --card-radius:min(var(--cap-card-round),var(--cap-round));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--view-gap);padding:var(--view-pad);border-radius:var(--card-radius);
+    &[data-beside] {flex-direction:row}
+    & > .cap-slot {flex:none;display:grid;place-items:center;width:var(--view-wide);height:var(--view-high);min-width:0;min-height:0;& > img {width:auto;height:auto;max-width:var(--view-wide);max-height:var(--view-high)} & > .lucide:not(.cap-picture) {width:min(44%,40px);height:auto;max-height:72%;stroke-width:1.7;color:var(--accent)}}
+    & > .cap-words {
+      flex:none;display:grid;width:var(--view-text);line-height:1.25;text-align:center;white-space:nowrap;
+      & > strong {font-size:var(--view-font);font-weight:620;letter-spacing:-.01em}
+      & > small {font-size:var(--view-small);font-weight:480;color:var(--u-dim)}
+    }
+    &[data-beside] > .cap-words {text-align:start}
+  }
+  & .cap-old {--card-radius:min(var(--cap-card-round),var(--cap-round,12px));display:grid;place-items:center;padding:5px;border-radius:var(--card-radius);overflow:hidden}
+  & .cap-card :is(div.cap-old) {opacity:.55}
+  /* A place that waits for its first picture. */
+  & .cap-card :is(.cap-last,.cap-shot)[data-empty] {border:1.5px dashed color-mix(in srgb,var(--u-ink) 24%,transparent);background:none;color:var(--u-dim);& .lucide {color:var(--u-dim)}}
+
+  /* ---- The page: picture, words, actions, earlier ones ---- */
+  & .cap-page {border-radius:var(--cap-card-round);background:var(--cap-page,transparent);& > * {position:absolute;box-sizing:border-box;margin:0}}
+  & .cap-shot {
+    display:grid;place-items:center;padding:0;border:0;border-radius:12px;background:none;color:var(--u-ink);overflow:hidden;
+    &:focus-visible {outline:2px solid var(--control-focus,var(--accent));outline-offset:-2px}
+    &.cap-older {align-content:center;gap:10px;background:var(--u-tile,var(--u-well));font-size:calc(var(--view-font)*1.1);font-weight:600;& > .lucide {width:44px;height:44px;stroke-width:1.6;color:var(--accent)}}
+  }
+  & .cap-info {
+    display:flex;align-items:baseline;gap:10px;min-width:0;font-size:var(--view-font);line-height:1.35;white-space:nowrap;overflow:hidden;
+    & > strong {flex:none;font-weight:640} & > span {flex:none;color:var(--u-dim)} & > em {flex:1 1 0;min-width:0;font-style:normal;color:var(--u-dim);& > .fit-label {display:block;overflow:hidden;text-overflow:ellipsis}}
+  }
+  & .cap-actions {width:100%;height:100%}
+  & .cap-strip-row {display:grid;gap:8px;& > .cap-old[aria-pressed=true] {border:2px solid var(--accent)}}
+
+  /* ---- The view in its quiet layer ---- */
+  & .cap-view-stage {display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:12px;height:clamp(120px,calc(100dvh - 330px*max(1,var(--font-scale))),300px);& > .cap-picture {justify-self:center;max-height:clamp(120px,calc(100dvh - 330px*max(1,var(--font-scale))),300px)}}
+  & .cap-view-go {display:grid;place-items:center;width:44px;height:64px;min-width:0;min-height:0;padding:0;border:0;border-radius:14px;background:var(--u-tile,var(--u-well));color:var(--u-ink);&:disabled {opacity:.35} & > svg {width:22px;height:22px}}
+  & .quiet-layer .cap-view-info {display:flex;justify-content:space-between;gap:12px;margin:12px 0 0;color:var(--u-ink);& > :nth-child(2) {color:var(--u-dim)}}
+  & .quiet-layer .cap-view-note {margin:6px 0 0;color:var(--u-dim)}
+  & .cap-view-acts {height:max(60px,calc(58px*var(--font-scale)));margin-top:12px}
+  & .cap-view-none {display:grid;justify-items:center;gap:10px;padding:24px 0;text-align:center;& > svg {width:40px;height:40px;color:var(--u-dim)}}
+  & .cap-all {
+    --tile-font:max(13px,min(15px*var(--font-scale),19px));--tile-small:max(12px,min(13px*var(--font-scale),16px));--tile-icon:26px;--tile-space:5px;--tile-side:6px;--tile-corner:16px;--tile-top:0px;--tile-spare:0px;
+    grid-template-columns:repeat(auto-fit,minmax(max(120px,calc(118px*var(--font-scale))),1fr));grid-auto-rows:max(88px,calc(86px*var(--font-scale)));gap:8px;
+  }
+}
+/* Classic: keys and picture are cards of their own, without a common one around them. */
+:root[data-ultra=classic] .app:not([data-style=flat],[data-card-color])[data-cards=glass] .grid-stack [data-widget-kind=capture] .widget:not([data-card]) .cap-card {
+  padding:0;--cap-gap:var(--card-gap);--cap-page:var(--u-base);
+  & .deck-tile:not([data-tone=wrong],[data-empty],[aria-pressed=true]) {border-color:transparent}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .app:not(.reduce-motion,[data-gaming]) :is(.cap-slot,.cap-key,.cap-shot) > img.cap-picture {animation:cap-in .16s ease-out}
+  @keyframes cap-in {from {opacity:0}}
+}
+/* A Windows contrast theme takes the colours: edges say where a tile is, the words how it stands. */
+@media (forced-colors:active) {
+  :root[data-ultra] .app :is(.cap-card .deck-tile,.quiet-layer .deck-tile,.cap-shot,.cap-view-go) {border:1px solid ButtonText;&:disabled {border-color:GrayText}}
+  :root[data-ultra] .app .cap-card .cap-key[data-tone=wrong] {border:2px solid Highlight}
+  :root[data-ultra] .app .cap-strip-row > [aria-pressed=true] {border:2px solid Highlight}
+}

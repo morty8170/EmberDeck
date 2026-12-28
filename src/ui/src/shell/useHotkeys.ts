@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent } from "react";
 import { call, nativeAvailable, subscribe } from "../bridge";
 import { useDeckActions, useSnapshotStore } from "../DeckContext";
-import { isHotkeyAction, setHotkeyStatus } from "../hotkeys";
+import { keyInProfile, setHotkeyStatus } from "../hotkeys";
 import { hostRole } from "../transport";
 import type { Mode, Profile } from "../types";
 import { runHotkeyAction } from "./hotkeyActions";
@@ -21,14 +21,14 @@ export function useHotkeys({ ready, profile, mode, selectMode, startPower }: {
   const store = useSnapshotStore();
   const hotkeySettings = profile.settings.hotkeys;
   // A binding for an action of a later version stays in the profile, but takes no key from Windows (newer.ts).
-  const hotkeyKey = JSON.stringify(Object.fromEntries(Object.entries(hotkeySettings?.enabled ? hotkeySettings.bindings : {}).filter(([action]) => isHotkeyAction(action))));
+  const hotkeyKey = JSON.stringify(Object.fromEntries(Object.entries(hotkeySettings?.enabled ? hotkeySettings.bindings : {}).filter(([action]) => keyInProfile(action))));
   useEffect(() => {
     // Global hotkeys are the PC's keyboard: registered by the panel only, never by a phone or the preview.
     if (!ready || !nativeAvailable() || hostRole() !== "panel") return;
     // A refusal is logged by the host ("command"); the shortcut settings then keep the last status they know.
     void call("hotkeys.set", { bindings: JSON.parse(hotkeyKey) }).then(setHotkeyStatus).catch(() => undefined);
   }, [ready, hotkeyKey]);
-  const onAction = useEffectEvent((action: string) => runHotkeyAction(action, { snapshot: store.get(), profile, mode, run, toast, update, selectMode }));
+  const onAction = useEffectEvent((action: string) => runHotkeyAction(action, { snapshot: store.get(), profile, mode, run, toast, update, selectMode, store }));
   const onLock = useEffectEvent(() => startPower("lock"));
   useEffect(() => subscribe("hotkey", ({ action }) => onAction(action)), []);
   useEffect(() => {

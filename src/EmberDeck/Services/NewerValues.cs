@@ -19,7 +19,7 @@ internal static class NewerValues
     private static readonly FrozenSet<string> RuleOps = Names(">", "<", "=", "!=");
     private static readonly FrozenSet<string> PowerActions = Names("lock", "sleep", "displayoff", "hibernate", "logoff", "restart", "shutdown");
     private static readonly FrozenSet<string> DeckActions = Names("micMute", "dnd", "oled", "mediaToggle", "mediaNext", "mediaPrevious", "discordMute", "discordDeafen", "nextView",
-        "viewStandard", "viewGaming", "viewMedia", "viewDiscord", "viewDevelopment", "viewStandby", "toggleWindow", "lock", "displayOff", "sleepTimer", "powerPlanNext");
+        "viewStandard", "viewGaming", "viewMedia", "viewDiscord", "viewDevelopment", "viewStandby", "toggleWindow", "lock", "displayOff", "sleepTimer", "powerPlanNext", "captureShot");
     /// <summary>A block's data sources with their fields; null: the source names itself what it reads.</summary>
     private static readonly FrozenDictionary<string, FrozenSet<string>?> Sources = new Dictionary<string, FrozenSet<string>?>
     {

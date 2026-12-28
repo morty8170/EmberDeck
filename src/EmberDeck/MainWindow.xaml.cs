@@ -164,6 +164,7 @@ public partial class MainWindow : Window
             // Taps on the full-screen panel do not take the focus from the program in front (see FocusGuard).
             _focus = new FocusGuard(handle); HwndSource.FromHwnd(handle)?.AddHook(_focus.Hook);
             _focus.Moved += TellCaptureGame;
+            _captureCommands.RegisterKeys();
             LauncherService.BeforeKeys = () => _focus?.GiveBackForeground() == true;
             // Edge swipes on the touch panel belong to the dashboard, not to the Windows taskbar or notification centre.
             if (!EdgeGestures.DisableWhenFullscreen(handle)) Log.Error("edge-gestures", new InvalidOperationException("Windows hat das Abschalten der Randgesten abgelehnt."));
@@ -182,7 +183,7 @@ public partial class MainWindow : Window
             EndRemote(); // every session gets bye "stopped" and is removed with its leases before the services below go
             _closed = true; _timer.Stop(); _placement.Stop(); DisplayPower.Unregister(_displayPower); _spectrum.Dispose(); _audio.Dispose(); SystemEvents.DisplaySettingsChanged -= DisplayChanged; SystemEvents.PowerModeChanged -= PowerChanged;
             _sleep.Dispose(); _kitchen.Dispose(); DisposeHardwareDetails(); _batteries.Dispose(); _feeds.Dispose(); _markets.Dispose(); _github.Dispose(); _steam.Dispose(); _spotify.Dispose();
-            _oled.Dispose(); RestoreViewBrightness(); _discord.Restore(); _discordConnection.Dispose(); _cursorGuard.Dispose(); _fps.Dispose(); _hotkeys.Clear(); _codex.Dispose(); _claude.Dispose(); _ha.Dispose(); _games.Dispose(); _updates.Dispose(); _usageStats.Dispose(); _tray?.Dispose(); _showWait?.Unregister(null); _showSignal?.Dispose();
+            _oled.Dispose(); RestoreViewBrightness(); _discord.Restore(); _discordConnection.Dispose(); _cursorGuard.Dispose(); _fps.Dispose(); _hotkeys.Clear(); _hotkeys.ClearCapture(); _codex.Dispose(); _claude.Dispose(); _ha.Dispose(); _games.Dispose(); _updates.Dispose(); _usageStats.Dispose(); _tray?.Dispose(); _showWait?.Unregister(null); _showSignal?.Dispose();
             if (!_polling) _hardware.Dispose(); Browser.Dispose();
             TaskbarService.ShowHidden(); // taskbars hidden on the panel come back when EmberDeck closes
             LauncherService.BeforeKeys = null; _focus?.Dispose();

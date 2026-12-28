@@ -819,9 +819,8 @@ export interface Snapshot {
   speedtest?: import("./widgets/hardware/hardwareTypes").SpeedTestState;
   /** HDR of each monitor (0.36, the hdr lane's host service; `id` as in `monitors`). Never sent to a phone or tablet. */
   hdr?: { id: string; state: "on" | "off" | "unsupported" | "blocked" | "mirrored" | "unknown" }[];
-  /** What the capture service keeps ready and did last (0.36, the capture lane declares its shape). Never sent to a phone or
-   * tablet. */
-  capture?: object;
+  /** Captures ("Aufnahme"): the screens, what is being taken, how the last one ended. Never sent to a phone or tablet. */
+  capture?: import("./capture/captureTypes").CaptureState;
   /** Notifications that came from the phone (0.36, the notices lane declares their shape). They stay in the memory of this PC
    * and never go to any device. */
   phone?: object;

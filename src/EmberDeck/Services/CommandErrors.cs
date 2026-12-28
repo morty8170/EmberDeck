@@ -11,6 +11,7 @@ public static class CommandErrors
     {
         if (AppControl.Blocked(error)) return AppControl.Describe(error);
         if (error is StartCancelledException || Own(error)) return error.Message;
+        if (error is Capture.CaptureException capture) return Describe(capture.Error);
         return error switch
         {
             UnauthorizedAccessException => "Windows verweigert den Zugriff auf die Datei oder den Ordner.",
@@ -22,6 +23,15 @@ public static class CommandErrors
             _ => $"Das hat nicht geklappt ({command}, Code 0x{error.HResult:X8}).",
         };
     }
+
+    /// <summary>A capture somebody wanted to open, copy or delete.</summary>
+    private static string Describe(Capture.CaptureError error) => error switch
+    {
+        Capture.CaptureError.Gone or Capture.CaptureError.NoScreen => "Die Aufnahme ist gerade nicht erreichbar.",
+        Capture.CaptureError.Refused => "Windows lässt das gerade nicht zu.",
+        Capture.CaptureError.Full => "Das Laufwerk ist voll.",
+        _ => "Das hat nicht geklappt.",
+    };
 
     /// <summary>Thrown by EmberDeck itself with one of its own texts (not by Windows or a library).</summary>
     private static bool Own(Exception error) =>

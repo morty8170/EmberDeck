@@ -15,6 +15,7 @@ public partial class MainWindow
     private CaptureLibrary _captures = null!;
     private CaptureService _capture = null!;
     private CapturePace _capturePace = null!;
+    private CaptureCommands _captureCommands = null!;
 
     /// <summary>Wires captures (constructor, after InitRemote).</summary>
     private void InitCapture()
@@ -28,7 +29,10 @@ public partial class MainWindow
         _captureConfig = new CaptureConfig();
         _photos.ShotFolder = () => _captureConfig.Current.ShotFolder; // frames and slideshow then also know ours by name in that folder
         _captures = new CaptureLibrary(shell);
-        _capture = new CaptureService(new CaptureEngine(), _captureConfig, new CaptureFiles(), _captures, shell, _captureWorld, TimeProvider.System);
+        var files = new CaptureFiles();
+        _capture = new CaptureService(new CaptureEngine(), _captureConfig, files, _captures, shell, _captureWorld, TimeProvider.System);
+        _captureCommands = new CaptureCommands(_capture, _captures, _captureConfig, files, _captureWorld, shell, PickCaptureFolder,
+            keys => { var (shot, clip) = _hotkeys.SetCapture(keys.Shot, keys.Clip); return new CaptureHotkeyStatus(shot, clip); }, () => _capture.ProfileChanged(_profile));
         _capture.ProfileChanged(_profile);
         _capturePace = new CapturePace(() => Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["capture"] = _capture.State() }); }), TimeProvider.System);
         _capture.Changed += _capturePace.Signal;
@@ -52,6 +56,12 @@ public partial class MainWindow
         if (_closed) return;
         var game = _games.Current;
         _captureWorld.Playing(game == null ? null : (game.Title, game.MonitorId ?? "", _focus?.LastForeign is { } front and not 0 && game.Pids.Contains(WinUser.ProcessOf(front))));
+    }
+
+    private string? PickCaptureFolder()
+    {
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = Loc.T("Ordner für Aufnahmen", "Folder for captures") };
+        return dialog.ShowDialog(this) == true ? dialog.FolderName : null;
     }
 
     /// <summary>Closing: a picture that is being saved gets five seconds.</summary>

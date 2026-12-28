@@ -29,6 +29,7 @@ internal sealed class FakeShell : ICaptureShell
     public bool CopyFile(string path) { if (!ClipboardFree) return false; Did.Add("file " + Path.GetFileName(path)); return true; }
     public void Open(string path) => Did.Add("open " + Path.GetFileName(path));
     public void Reveal(string path) => Did.Add("reveal " + Path.GetFileName(path));
+    public void OpenFolder(string path) => Did.Add("folder " + Path.GetFileName(path));
 }
 
 /// <summary>A clock that stands still until the test moves it; timers fire on the way.</summary>

@@ -22,7 +22,7 @@ internal static partial class CaptureNeeds
     {
         if ((config as JsonObject)?["captureKeys"] is not JsonArray { Count: >= 1 and <= MostKeys } given) return UsualKeys;
         var keys = given.Select(Text).ToArray();
-        // One entry that is none, or the same key twice: the interface repairs the whole field, so it does not count here either.
+        // One entry that is none, or the same key twice: the interface does not take such a field, so it does not count here either.
         if (keys.Any(key => key is not { Length: <= LongestKey }) || keys.Distinct(StringComparer.Ordinal).Count() != keys.Length) return UsualKeys;
         var known = keys.OfType<string>().Where(IsKey).ToArray();
         return known.Length > 0 ? known : UsualKeys;

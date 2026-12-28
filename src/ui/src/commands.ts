@@ -8,6 +8,7 @@
 import type { AppInfo } from "./DeckContext";
 import type { UiErrorReport } from "./errorReport";
 import type { AudioProfile, AudioProfileResult } from "./audioProfiles";
+import type { CaptureItem, CaptureSettings } from "./capture/captureTypes";
 import type { FeedCheck, SymbolHit } from "./FeatureSettings";
 import type { PowerPlanState, SleepTimerState } from "./featureConfig";
 import type { DemandTopic } from "./featureHooks";
@@ -395,6 +396,29 @@ export type Commands = {
   "speedtest.history": { args: None; result: SpeedTestHistory };
   "power.plans": { args: None; result: PowerPlanState };
   "power.setPlan": { args: { id: string }; result: PowerPlanState };
+  // ---- captures (capture/, host MainWindow.Capture.cs): pictures and files stay on the PC, only ids travel ----
+  /** Takes a screenshot; answers at once, the state key "capture" says the rest. `key`: "screen:…" of a card, else the screen of
+   * the window in front. */
+  "capture.shot": { args: { key?: string }; result: true };
+  /** Saves the picture that could not be saved; false: still not. */
+  "capture.retry": { args: None; result: boolean };
+  /** The last 24, newest first. */
+  "capture.list": { args: None; result: { items: CaptureItem[] } };
+  /** "open": with the program Windows uses for it; "folder": in Explorer. */
+  "capture.open": { args: { id: string; how: "open" | "folder" }; result: true };
+  /** False: another program holds the clipboard. */
+  "capture.copy": { args: { id: string }; result: boolean };
+  /** Into the recycle bin; false: there is none for it and it is still there. `permanent`: for good, only after a yes to that. */
+  "capture.delete": { args: { id: string; permanent?: boolean }; result: boolean };
+  /** Asks for a folder with Windows' own dialog (or goes back to Windows' folder) and saves what waits; null: cancelled. */
+  "capture.folder": { args: { kind: "shot" | "clip"; reset?: boolean }; result: CaptureSettings | null };
+  /** That folder in Explorer. */
+  "capture.openFolder": { args: { kind: "shot" | "clip" }; result: true };
+  /** The key of a connected screen for a card, a new one when no card has chosen it before. */
+  "capture.screen": { args: { monitorId: string }; result: { key: string } };
+  /** What holds for every capture on this PC (capture.json, never the profile). */
+  "capture.settings": { args: None; result: CaptureSettings };
+  "capture.configure": { args: { copy?: boolean; hotkeys?: { shot: string | null } }; result: CaptureSettings };
   // ---- picture frame and sleep timer ----
   "photos.pickFolder": { args: None; result: { id: string; name: string; kind: "folder" | "files" } | null };
   "photos.pickFiles": { args: None; result: { id: string; name: string; kind: "folder" | "files" } | null };
