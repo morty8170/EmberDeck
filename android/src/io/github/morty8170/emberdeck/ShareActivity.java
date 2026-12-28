@@ -313,14 +313,18 @@ public final class ShareActivity extends Activity {
         column.setPadding(side, side, side, SheetViews.dp(this, 20));
         title = SheetViews.title(this, "");
         title.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        column.addView(title);
         ScrollView scroll = new ScrollView(this);
+        // On a turned small phone the list may end between two files: the bar says that there is more (it shows only then).
+        scroll.setScrollbarFadingEnabled(false);
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        scroll.addView(content);
-        LinearLayout.LayoutParams middle = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        middle.topMargin = SheetViews.dp(this, 12);
-        column.addView(scroll, middle);
+        // The title scrolls along: with large text on a turned phone it would leave no room for the files.
+        LinearLayout above = new LinearLayout(this);
+        above.setOrientation(LinearLayout.VERTICAL);
+        above.addView(title);
+        above.addView(content, SheetViews.wide(this, 12));
+        scroll.addView(above);
+        column.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         actions = new LinearLayout(this);
         first = SheetViews.button(this, "", false, null);
         second = SheetViews.button(this, "", true, null);

@@ -216,7 +216,7 @@ try {
         if (-not (Wait-Until { $script:serial = @((Invoke-Tool $adbExe @('devices') -Quiet) | Where-Object { $_ -match '^(emulator-\d+)\s+device$' } | ForEach-Object { $Matches[1] }) | Select-Object -First 1; [bool]$script:serial } 240)) { throw 'Emulator erschien nicht in adb devices' }
     }
     if (-not (Wait-Until { (Shell 'getprop sys.boot_completed').Trim() -eq '1' } 360)) { throw 'Emulator bootete nicht in 6 Minuten' }
-    Shell 'input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; settings put secure immersive_mode_confirmations confirmed; settings put system accelerometer_rotation 0; settings put system user_rotation 0' | Out-Null
+    Shell 'input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; settings put secure immersive_mode_confirmations confirmed; wm user-rotation lock 0' | Out-Null
     Say "Android $((Shell 'getprop ro.build.version.release').Trim()) auf $serial"
 
     # ---------- app, test app, PC ----------
@@ -631,7 +631,7 @@ try {
     }
     if ($fakePc -and -not $fakePc.HasExited) { Stop-Process -Id $fakePc.Id -Force -ErrorAction SilentlyContinue }
     if ($serial) {
-        Shell 'settings put system font_scale 1.0; cmd uimode night no; wm size reset; wm density reset; settings put system user_rotation 0' | Out-Null
+        Shell 'settings put system font_scale 1.0; cmd uimode night no; wm size reset; wm density reset; wm user-rotation lock 0; wm fixed-to-user-rotation default' | Out-Null
         foreach ($p in $probe, $AndroidPackage) { Invoke-Tool $adbExe @('-s', $serial, 'uninstall', $p) -AllowFailure -Quiet | Out-Null }
         Invoke-Tool $adbExe @('-s', $serial, 'reverse', '--remove-all') -AllowFailure -Quiet | Out-Null
         Invoke-Tool $adbExe @('-s', $serial, 'forward', '--remove-all') -AllowFailure -Quiet | Out-Null

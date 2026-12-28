@@ -14,11 +14,20 @@ $looks = @(
     @('small-light-de-turned', $small, 'no', 'de-DE', '1.0', 1), @('phone-dark-de-turned-140', $phone, 'yes', 'de-DE', '1.4', 1),
     @('tablet-light-de', $tablet, 'no', 'de-DE', '1.0', 0), @('tablet-dark-en-turned', $tablet, 'yes', 'en-US', '1.0', 1)
 )
+# The home screen sets the rotation back to upright when it comes to the front, and now and then it stays so: held here.
 function Set-Look($look) {
-    Shell "wm size $($look[1][0]); wm density $($look[1][1]); cmd uimode night $($look[2]); settings put system font_scale $($look[4]); settings put system user_rotation $($look[5]); cmd locale set-app-locales $AndroidPackage --locales $($look[3])" | Out-Null
+    Shell "wm size $($look[1][0]); wm density $($look[1][1]); cmd uimode night $($look[2]); settings put system font_scale $($look[4]); wm user-rotation lock $($look[5]); wm fixed-to-user-rotation $(if ($look[5]) { 'enabled' } else { 'default' }); cmd locale set-app-locales $AndroidPackage --locales $($look[3])" | Out-Null
     Start-Sleep 2
 }
-function Take([string]$state, [string]$look) { Start-Sleep -Milliseconds 700; Shot (Join-Path $Pictures "$state--$look.png") }
+# A picture says itself whether the screen was turned: a phone that stayed upright must not count as looked at turned.
+function Take([string]$state, [string]$look) {
+    Start-Sleep -Milliseconds 700
+    $file = Join-Path $Pictures "$state--$look.png"
+    Shot $file
+    $image = [Drawing.Image]::FromFile($file)
+    try { $wide = $image.Width -gt $image.Height } finally { $image.Dispose() }
+    if ($wide -ne ($look -like '*turned*')) { Check "Bild: $state, $look steht richtig herum" $false }
+}
 function Open-Setup {
     Shell "input keyevent KEYCODE_HOME" | Out-Null
     Open-App
@@ -82,13 +91,17 @@ foreach ($look in $looks | Where-Object { $_[0] -in 'phone-dark-de', 'small-dark
 }
 Pc "/right?$device,true" | Out-Null
 # ---------- the phone has no room, a fault in the app ----------
+Shell "run-as $AndroidPackage cp no_backup/sharing.json no_backup/kept.json" | Out-Null
 foreach ($look in $looks | Where-Object { $_[0] -in 'phone-light-en', 'small-dark-de-140', 'small-light-de-200', 'phone-dark-de-turned-140' }) {
     Set-Look $look
+    # Every look begins with sharing on and one app chosen, as it was before this part.
+    Shell "run-as $AndroidPackage cp no_backup/kept.json no_backup/sharing.json" | Out-Null
+    if (-not (Open-Setup)) { Check "Bild: Mitteilungen, $($look[0])" $false; continue }
+    Start-Sleep 4
     $block = "run-as $AndroidPackage mkdir no_backup/sharing.json.new"; $free = "run-as $AndroidPackage rmdir no_backup/sharing.json.new"
-    if (-not ((Sharing-File) -match '"on"') -and (Open-Setup)) { Tap $textOn | Out-Null }
     # What the listener writes when EmberDeck could not read the app twice.
-    Shell "run-as $AndroidPackage sh -c 'echo {\\\"state\\\":\\\"bad\\\"} > no_backup/sharing-note.json'" | Out-Null
-    if ((Open-Setup) -and (Find-Node @('Paused because of a fault', 'Wegen eines Fehlers') 8 -Prefix)) { Take 'mitteilungen-9-stoerung' $look[0] } else { Check "Bild: Störung, $($look[0])" $false }
+    Shell "run-as $AndroidPackage sh -c 'echo eyJzdGF0ZSI6ImJhZCJ9 | base64 -d > no_backup/sharing-note.json'" | Out-Null
+    if (Find-Node @('Paused because of a fault', 'Wegen eines Fehlers') 8 -Prefix) { Take 'mitteilungen-9-stoerung' $look[0] } else { Check "Bild: Störung, $($look[0])" $false }
     Shell "$block" | Out-Null
     Tap $textOn | Out-Null
     if (Find-Node @('Off. The phone', 'Aus. Der Speicher') 8 -Prefix) { Take 'mitteilungen-10-aus-ohne-platz' $look[0] } else { Check "Bild: ohne Platz aus, $($look[0])" $false }
