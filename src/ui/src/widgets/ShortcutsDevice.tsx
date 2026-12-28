@@ -8,7 +8,7 @@ import type { Shortcut } from "../types";
 import { DeviceAskDialog } from "./deviceParts";
 import { useDeviceStart } from "./deviceStart";
 import { EvenTiles, type EvenTile } from "./direct/EvenTiles";
-import { shortcutIcon } from "./Shortcuts";
+import { ShortcutIcon } from "./Shortcuts";
 import { startShortcut } from "./shortcutStart";
 
 /** Why the PC refused a start, then in fewer letters for a narrow tile, nothing rather than half a word. */
@@ -20,7 +20,7 @@ export function ShortcutsDevice({ shortcuts }: { shortcuts: readonly Shortcut[] 
     const { id, label } = shortcut, reason = refused.get(id);
     return { names: [label], node: <button key={id} type="button" className="shortcut-button" data-id={id} title={reason ? `${label} · ${reason}` : label} aria-label={label}
       aria-description={reason} data-refused={!!reason || undefined} onClick={() => void start(id, label, (token) => startShortcut(id, token))}>
-      {shortcutIcon(shortcut)}<span>{label}</span>{reason && <small><FitLabel options={wordings(reason)} /></small>}
+      <ShortcutIcon shortcut={shortcut} /><span>{label}</span>{reason && <small><FitLabel options={wordings(reason)} /></small>}
     </button> };
   });
   return <>

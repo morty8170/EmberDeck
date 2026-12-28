@@ -118,7 +118,7 @@ describe("Shortcuts card on the panel", () => {
   it("lays out what fits and names what “Alle” shows, with the group; it follows the card's size", async () => {
     size = { width: 200, height: 44 };
     const open = vi.fn();
-    const host = await render(<ShortcutsWidget group="Spiele" onOpen={open} />);
+    const host = await render(<ShortcutsWidget config={{ shortcutGroup: "Spiele" }} onOpen={open} />);
     const grid = host.querySelector<HTMLElement>(".quick-shortcuts")!;
     expect(grid.style.gridTemplateColumns).toBe("repeat(2, minmax(0, 1fr))");
     expect(tiles()).toEqual(["Spiel 1"]);
@@ -157,7 +157,7 @@ describe("Shortcuts card on the panel", () => {
   });
 
   it("the dialog behind “Alle” shows the card's group only, or every shortcut", async () => {
-    await render(<ShortcutsWidget expanded group="Spiele" />);
+    await render(<ShortcutsWidget expanded config={{ shortcutGroup: "Spiele" }} />);
     expect(tiles()).toEqual(["Spiel 1", "Spiel 2", "Spiel 3", "Spiel 4", "Spiel 5"]);
     cleanup();
     await render(<ShortcutsWidget expanded />);
@@ -171,7 +171,7 @@ describe("Shortcuts widget with a group", () => {
     const listen = (event: Event) => opened.push((event as CustomEvent<string>).detail);
     window.addEventListener("emberdeck:open-settings", listen);
     try {
-      await render(<ShortcutsWidget group="Leer" />);
+      await render(<ShortcutsWidget config={{ shortcutGroup: "Leer" }} />);
       expect(document.body.textContent).toContain("Keine Shortcuts in der Gruppe Leer");
       expect(queryByRole("button", "Audio")).toBeNull();
       await click(getByRole("button", "Shortcuts bearbeiten"));
@@ -182,7 +182,7 @@ describe("Shortcuts widget with a group", () => {
   it("says on a phone only that there are none: it sets nothing up", async () => {
     asRole("remote");
     try {
-      await render(<ShortcutsWidget group="Leer" />);
+      await render(<ShortcutsWidget config={{ shortcutGroup: "Leer" }} />);
       expect(document.body.textContent).toBe("Keine Shortcuts in der Gruppe LeerAm PC einrichten.");
       cleanup();
       fakeDeck.reset({ profile: profileWith([]) });
@@ -193,7 +193,7 @@ describe("Shortcuts widget with a group", () => {
   });
 
   it("lists the group's shortcuts and no empty state when the group has some", async () => {
-    await render(<ShortcutsWidget group="Spiele" />);
+    await render(<ShortcutsWidget config={{ shortcutGroup: "Spiele" }} />);
     expect(getByRole("button", "Example game")).toBeTruthy();
     expect(queryByRole("button", "Audio")).toBeNull();
     expect(document.body.textContent).not.toContain("Keine Shortcuts in der Gruppe");
@@ -201,7 +201,7 @@ describe("Shortcuts widget with a group", () => {
 
   it("keeps the general empty state when there are no shortcuts at all", async () => {
     fakeDeck.reset({ profile: profileWith([]) });
-    await render(<ShortcutsWidget group="Leer" />);
+    await render(<ShortcutsWidget config={{ shortcutGroup: "Leer" }} />);
     expect(document.body.textContent).toContain("Platz für deine Favoriten");
     expect(document.body.textContent).not.toContain("Keine Shortcuts in der Gruppe");
   });

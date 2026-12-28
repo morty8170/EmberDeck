@@ -194,8 +194,8 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
   // The open dialog, with the group of the shortcuts card whose "Alle" opened it. Every other way to a dialog – menu bar,
   // hotkeys, from one dialog to the next, closing – goes through setPanel, which knows no group: it never outlives its dialog.
   // The same for `fromStudio`: settings that a link in the dialog "Handy & Tablet" opened, which stays open below them.
-  const [{ panel, shortcutGroup, fromStudio }, setOpenPanel] = useState<{ panel: Panel; shortcutGroup?: string; fromStudio?: boolean }>({ panel: reopen ? "settings" : null });
-  const setPanel = useCallback((next: Panel) => setOpenPanel((open) => open.panel === next && !open.shortcutGroup ? open : { panel: next }), []);
+  const [{ panel, shortcutCard, fromStudio }, setOpenPanel] = useState<{ panel: Panel; shortcutCard?: Widget["config"]; fromStudio?: boolean }>({ panel: reopen ? "settings" : null });
+  const setPanel = useCallback((next: Panel) => setOpenPanel((open) => open.panel === next && !open.shortcutCard ? open : { panel: next }), []);
   // Settings opened on a given section (tour, help links); the dialog is re-created when it changes.
   const [settingsTab, setSettingsTab] = useState(reopen ?? "");
   const [widgetId, setWidgetId] = useState("");
@@ -301,7 +301,7 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
     // The network card opens the network's detail view with the speed test (widgets/hardware/).
     if (kind === "network") return openHardwareDetail({ section: "network" });
     setAudioFrom(kind === "mixer" ? widget.id : null);
-    if (kind === "shortcuts") return setOpenPanel({ panel: "shortcuts", shortcutGroup: widget.config.shortcutGroup });
+    if (kind === "shortcuts") return setOpenPanel({ panel: "shortcuts", shortcutCard: widget.config });
     const panels = { media: "media", sensors: "hardware", mixer: "audio",
       discord: "discord", agents: "agents", notifications: "notifications", limits: "agents", audiodevices: "audio",
       volume: "audio", controls: "audio" } as const;
@@ -661,7 +661,7 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
         onEarlierTour={tour.startEarlierTour}
         onRerunSetup={() => { Setup.preload(); void rerun.start(); }}
         onEditLayout={() => void editLayout()}
-        onQuit={() => setQuitAsk(true)} audioFrom={audioFrom} shortcutGroup={shortcutGroup} onAudioClosed={() => setAudioFrom(null)} onRequest={setRequestKey}
+        onQuit={() => setQuitAsk(true)} audioFrom={audioFrom} shortcutCard={shortcutCard} onAudioClosed={() => setAudioFrom(null)} onRequest={setRequestKey}
         centerPrefer={center.prefer} centerOpenCount={center.openCount} fromStudio={fromStudio && !center.main && !setupOpen} />
       {editAsk && <EditTargetDialog target={editAsk} onClose={() => setEditAsk(null)} onPanel={editPanelLayout}
         onDevice={editDeviceLayout} onPair={() => { setEditAsk(null); openPairing(); }} />}

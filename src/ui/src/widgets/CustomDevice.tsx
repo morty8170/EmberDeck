@@ -5,7 +5,8 @@
 // text's colour unless the block or one of its rules gives them one; the accent is for what is on, running or filled.
 import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
 import { AppWindow, BellOff, Blocks, Globe, HeadphoneOff, Headphones, House, LayoutDashboard, Lock, MicOff, MonitorOff, Play, SkipBack, SkipForward, Timer, Zap, type LucideIcon } from "lucide-react";
-import { signs, useBlockData, usePress } from "../CustomWidget";
+import { useBlockData, usePress } from "../CustomWidget";
+import { signs } from "../editor/lateSigns";
 import { applyRules, blockLabels, drawnCustom, formatReading, readSource, type Action, type Block, type Context, type CustomWidget } from "../custom";
 import { nameWidth } from "../evenRow";
 import { controlState, domainIcons, RateGraph } from "../extraWidgets";

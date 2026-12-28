@@ -45,7 +45,7 @@ export function keepDeviceSettings(imported: Profile, current: Profile): { profi
  * behind, on a known kind as on an unknown one (newer.ts). A new field that may be shared belongs into these lists. */
 const only = (value: object, keys: readonly string[]) => { for (const key of Object.keys(value)) if (!keys.includes(key)) delete (value as Record<string, unknown>)[key]; };
 const customKeys = ["layout", "columns", "blocks"], ruleKeys = ["op", "value", "color", "hide"];
-const blockKeys = ["id", "type", "label", "text", "source", "unit", "decimals", "min", "max", "size", "color", "image", "action", "longAction", "rules"];
+const blockKeys = ["id", "type", "label", "text", "source", "unit", "decimals", "min", "max", "size", "color", "image", "sign", "word", "action", "longAction", "rules"];
 /** What each kind has beside its kind; every source not named here has a field. */
 const actionKeys: Record<Action["kind"], string> = { deck: "action", power: "action", shortcut: "id", ha: "entity", url: "url", audio: "profile" };
 const sourceKeys: Partial<Record<DataSource["kind"], readonly string[]>> = { sensor: ["id"], ha: ["entity"], formula: ["expr", "vars"] };
@@ -61,7 +61,7 @@ const openWords: Record<string, string> = { hdr: "all", brightness: "all", oled:
 const staysOpen = ({ type, target }: { type: string; target: string }) => openTargets.has(type) || (Object.hasOwn(openWords, type) && openWords[type] === target)
   || (type === "theme" && target.startsWith("preset:")) || (type === "powerplan" && windowsPlans.includes(target.toLowerCase()));
 /** What a step has, and what only a tile has: free words the person sees and shares knowingly. */
-const stepKeys = ["type", "target", "value", "confirm"], shortcutKeys = [...stepKeys, "id", "label", "icon", "group", "steps"];
+const stepKeys = ["type", "target", "value", "confirm"], shortcutKeys = [...stepKeys, "id", "label", "icon", "sign", "own", "group", "steps"];
 /** The Windows tiles: only tiles, never a step, so the check of steps does not know them. */
 const windowsTiles = ["audio", "display", "discord"];
 function clearTarget(shortcut: Omit<ShortcutStep, "type"> & { type: string }, tile: boolean): void {

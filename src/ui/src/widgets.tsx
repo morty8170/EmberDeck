@@ -147,7 +147,7 @@ export function WidgetContent({ widget, onOpen }: { widget: Widget; onOpen?: () 
     case "agents":
       return <AgentWidget widget={widget} onOpen={onOpen} />;
     case "shortcuts":
-      return <ShortcutsWidget onOpen={onOpen} group={widget.config.shortcutGroup} />;
+      return <ShortcutsWidget onOpen={onOpen} config={widget.config} />;
     case "oled":
       return <OledWidget widget={widget} />;
     case "discord":

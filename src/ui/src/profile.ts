@@ -40,6 +40,7 @@ import { everyPageFine } from "./finePages";
 import {validGameSettings} from "./gameLibrary";
 import {compareVersions, withToursOffered} from "./onboarding/newsTour";
 import {newId} from "./ids";
+import { maxOnCard, maxShortcuts } from "./shortcutCards";
 import {visualizerStyles} from "./bars";
 import {coarseUnit, unitOf, toFinePage, type GridUnit} from "./gridUnit";
 
@@ -654,6 +655,7 @@ const configChecks: [field: string, bad: (c: Widget["config"], w: Widget) => boo
   ["showDate", (c) => c.showDate !== undefined && typeof c.showDate !== "boolean"],
   ["limitsAgent", (c) => c.limitsAgent !== undefined && !["codex", "claude"].includes(c.limitsAgent)],
   ["shortcutGroup", (c) => c.shortcutGroup !== undefined && (typeof c.shortcutGroup !== "string" || c.shortcutGroup.length > 60)],
+  ["shortcutIds", (c, w) => c.shortcutIds !== undefined && (w.kind !== "shortcuts" || !Array.isArray(c.shortcutIds) || c.shortcutIds.length > maxOnCard || !c.shortcutIds.every((id) => typeof id === "string" && id.length <= 100))],
   ["programs", (c, w) => c.programs !== undefined && (w.kind !== "shortcuts" || !Array.isArray(c.programs) || c.programs.length > 20 || !c.programs.every(validProgram))],
   ["haEntities", (c) => c.haEntities !== undefined && (!Array.isArray(c.haEntities) || c.haEntities.length > 24 || c.haEntities.some((e) => typeof e !== "string" || e.length > 200))],
   ["timerDnd", (c) => c.timerDnd !== undefined && typeof c.timerDnd !== "boolean"],
@@ -905,11 +907,13 @@ function checkProfile(value: unknown, repairs: Repairs | null): Profile {
   where = { setting: "weather" };
   if (!validWeather(s.weather)) fix(msg("Ungültiger Wetterstandort."), "setting:weather", () => reset("weather"));
   where = {};
-  if (p.shortcuts.length > 100) fix(msg("Zu viele Shortcuts."), "shortcuts", () => { p.shortcuts.splice(100); });
+  if (p.shortcuts.length > maxShortcuts) fix(msg("Zu viele Shortcuts."), "shortcuts", () => { p.shortcuts.splice(maxShortcuts); });
   for (let i = 0; i < p.shortcuts.length; i++) {
     const shortcut = p.shortcuts[i];
     where = { shortcut: i };
     if (invalidShortcutBase(shortcut) || invalidShortcutDetails(shortcut)) { fix(msg("Ungültiger Shortcut."), "shortcut", () => { p.shortcuts.splice(i--, 1); }); continue; }
+    if (shortcut.sign !== undefined && !nameLike(shortcut.sign)) fix(msg("Ungültiges Shortcut-Icon."), "shortcut-icon", () => { delete shortcut.sign; });
+    if (shortcut.own !== undefined && shortcut.own !== true) fix(msg("Ungültiger Shortcut."), "shortcut", () => { delete shortcut.own; });
     if (invalidIcon(shortcut)) fix(msg("Ungültiges Shortcut-Icon."), "shortcut-icon", () => { delete shortcut.icon; });
     if (invalidSteps(shortcut)) { fix(msg("Ungültige Aktionskette."), "shortcut", () => { p.shortcuts.splice(i--, 1); }); continue; }
     // A Windows tile with steps: up to 0.35.2 an import did not mark it, and the editor could save one, too. The two cannot

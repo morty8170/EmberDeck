@@ -17,7 +17,7 @@ import { MediaAppIcon } from "../NowPlaying";
 import type { EarlierTour } from "../onboarding/newsTour";
 import { addBreadcrumb } from "../report/breadcrumbs";
 import { hostRole } from "../transport";
-import { modeLabels, modes, type Mode, type Page, type Usage } from "../types";
+import { modeLabels, modes, type Mode, type Page, type Usage, type WidgetConfig } from "../types";
 import { MediaWidget, ShortcutsWidget } from "../widgets";
 import { HardwareDetailHost } from "../widgets/hardware/hardwareDetailParts";
 import { HardwareDialog } from "./HardwareDialog";
@@ -43,7 +43,7 @@ export const settingsPreloadMs = 1500;
 
 export function PanelDialogs({
   panel, onPanel, mode, page, onSelectMode, onPage, settingsTab, onSettingsTab, onStartTour, onNewsTour, onEarlierTour, onRerunSetup,
-  onEditLayout, onQuit, audioFrom, onAudioClosed, shortcutGroup, onRequest, centerPrefer = null, centerOpenCount = 0, fromStudio = false, usage = null,
+  onEditLayout, onQuit, audioFrom, onAudioClosed, shortcutCard, onRequest, centerPrefer = null, centerOpenCount = 0, fromStudio = false, usage = null,
 }: {
   panel: Panel;
   onPanel: (panel: Panel) => void;
@@ -70,7 +70,8 @@ export function PanelDialogs({
   audioFrom: string | null;
   onAudioClosed: () => void;
   /** The group of the shortcuts card whose "Alle" opened the dialog (none: every shortcut). */
-  shortcutGroup?: string;
+  /** The card whose "Alle" was tapped. */
+  shortcutCard?: WidgetConfig;
   /** An approval chosen in the notification centre. */
   onRequest: (key: string) => void;
   /** "Handy & Tablet" as a dialog: the device to choose (after pairing) and how often it was asked for while open. */
@@ -101,7 +102,7 @@ export function PanelDialogs({
           <Icon size={30}/><span>{value === "standard" ? t("Start") : modeLabels[value]}</span></button>;
       })}</div>
     </Dialog>}
-    {panel === "shortcuts" && <Dialog icon={<Zap size={24}/>} title={shortcutGroup ? t("Shortcuts: {name}", { name: shortcutGroup }) : t("Alle Shortcuts")} onClose={close}><ShortcutsWidget expanded group={shortcutGroup} /></Dialog>}
+    {panel === "shortcuts" && <Dialog icon={<Zap size={24}/>} title={shortcutCard?.shortcutIds ? t("Shortcuts") : shortcutCard?.shortcutGroup ? t("Shortcuts: {name}", { name: shortcutCard.shortcutGroup }) : t("Alle Shortcuts")} onClose={close}><ShortcutsWidget expanded config={shortcutCard} /></Dialog>}
     {panel === "hardware" && <HardwareDialog onClose={close} />}
     {/* A row of a hardware card or the network card's title (widgets/hardware/detailTarget.ts). */}
     <HardwareDetailHost />

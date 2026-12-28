@@ -1,0 +1,73 @@
+// Changing the buttons of a shortcuts card. All shortcuts of a profile lie in one list; a card has a choice of its own from the
+// first change of which buttons it shows or in which order (`shortcutIds`), so no other card changes with it. Changing a button
+// itself changes it wherever it stands. Every function changes a copy of the profile the way one step of the history does. Pure.
+import { actionsOf } from "../../actions/actionsOf";
+import { keepForeign } from "../../actions/asking";
+import { allPages } from "../../deviceLayouts";
+import { cardShortcuts, maxOnCard, maxShortcuts } from "../../shortcutCards";
+import type { Profile, Shortcut, WidgetConfig } from "../../types";
+
+/** The whole profile and the card in it that is changed. */
+export interface Draft { profile: Profile; config: WidgetConfig }
+
+/** From now on the card has a choice of its own. A group it had stays: an older EmberDeck shows that. */
+function chosen({ profile, config }: Draft): string[] {
+  return config.shortcutIds ??= cardShortcuts(profile.shortcuts, config).map(({ id }) => id);
+}
+const place = (index: number | undefined, count: number) => Math.max(0, Math.min(index ?? count, count));
+
+/** Whether the profile and the card have room for one more. */
+export const hasRoom = ({ profile, config }: Draft) => profile.shortcuts.length < maxShortcuts && cardShortcuts(profile.shortcuts, config).length < maxOnCard;
+
+export function addShortcut(draft: Draft, made: Shortcut, index?: number): void {
+  const ids = chosen(draft), { shortcutGroup: group } = draft.config;
+  draft.profile.shortcuts.push(group && !made.own ? { ...made, group } : made);
+  ids.splice(place(index, ids.length), 0, made.id);
+}
+/** One that is there already, on this card as well. */
+export function showShortcut(draft: Draft, id: string, index?: number): void {
+  const ids = chosen(draft);
+  if (!ids.includes(id)) ids.splice(place(index, ids.length), 0, id);
+}
+export function moveShortcut(draft: Draft, id: string, to: number): void {
+  const ids = chosen(draft), from = ids.indexOf(id);
+  if (from < 0) return;
+  ids.splice(from, 1);
+  ids.splice(place(to, ids.length), 0, id);
+}
+
+/** The cards that show it, the pages for a program and the buttons and long presses that start it. */
+export function placesOf(profile: Profile, id: string): { cards: number; programs: number; actions: number } {
+  const cards = allPages(profile).flatMap((page) => page.widgets).filter((widget) => widget.kind === "shortcuts");
+  return {
+    cards: cards.filter(({ config }) => cardShortcuts(profile.shortcuts, config).some((one) => one.id === id)).length,
+    programs: cards.reduce((sum, { config }) => sum + (config.programs ?? []).filter((program) => program.shortcuts.includes(id)).length, 0),
+    actions: actionsOf(profile).filter((action) => action.kind === "shortcut" && action.id === id).length,
+  };
+}
+/** An entry goes only when it stands nowhere any more. */
+export function dropUnused(profile: Profile, id: string): void {
+  const { cards, programs, actions } = placesOf(profile, id);
+  if (!cards && !programs && !actions) profile.shortcuts = profile.shortcuts.filter((one) => one.id !== id);
+}
+export function removeShortcut(draft: Draft, id: string): void {
+  const ids = chosen(draft), at = ids.indexOf(id);
+  if (at < 0) return;
+  ids.splice(at, 1);
+  dropUnused(draft.profile, id);
+}
+/** A copy of it, beside it. */
+export function copyShortcut(draft: Draft, id: string, newId: string): void {
+  const own = draft.profile.shortcuts.find((one) => one.id === id), at = chosen(draft).indexOf(id);
+  if (own && at >= 0) addShortcut(draft, { ...structuredClone(own), id: newId }, at + 1);
+}
+
+/** Changes what a button is. `before`: the profile as it was: what came from somebody else's file stays foreign, whatever else is
+ * new about it (actions/asking.ts). */
+export function changeShortcut(profile: Profile, before: Profile, id: string, change: (shortcut: Shortcut) => Shortcut): void {
+  const at = profile.shortcuts.findIndex((one) => one.id === id);
+  if (at < 0) return;
+  const next = change(structuredClone(profile.shortcuts[at]!));
+  keepForeign(next, { shortcuts: before.shortcuts, actions: actionsOf(before) });
+  profile.shortcuts[at] = next;
+}

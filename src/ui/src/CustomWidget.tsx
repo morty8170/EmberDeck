@@ -15,7 +15,7 @@ import { useHaCatalog } from "./haInterest";
 import { demandsOf } from "./custom";
 import { applyRules, drawnCustom, formatReading, newerAction, readSource, usesPing, type Action, type Block, type Context, type CustomWidget, type DrawnBlock, type Reading } from "./custom";
 import { t } from "./i18n";
-import { lazyModule, lazyPart, useModule } from "./lazyPart";
+import { lazyPart, useModule } from "./lazyPart";
 import { needsNewer } from "./newer";
 import { unitText, withUnit } from "./numberFormat";
 import { runShortcut } from "./runShortcut";
@@ -26,6 +26,7 @@ import { px, usePanelRoom } from "./widgets/panelRoom";
 import { useRecentReadings } from "./widgets/recentReadings";
 import { SketchContext, WidgetIdContext } from "./widgetContext";
 import { editWidget } from "./editor/entrances";
+import { signs } from "./editor/lateSigns";
 import type { LucideIcon } from "lucide-react";
 
 /** Runs an action of a part, or a card's long press: a shortcut as its tile does, everything else as the step that does the same.
@@ -147,8 +148,6 @@ export function useBlockData(custom: CustomWidget): { ctx: Context; history: Rec
   }, [snapshot.time]); // eslint-disable-line react-hooks/exhaustive-deps
   return { ctx, history: history.current };
 }
-/** The symbols buttons can carry load with the first widget that has one. */
-export const signs = lazyModule(() => import("./editor/signs"));
 /** A built widget on the PC and in the builder; a phone or tablet draws it for its own card (widgets/CustomDevice.tsx). */
 export function CustomWidgetView({ custom: saved }: { custom: CustomWidget }) {
   const custom = drawnCustom(saved), root = useRef<HTMLDivElement>(null), room = usePanelRoom(root);

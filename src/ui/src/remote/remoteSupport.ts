@@ -120,7 +120,7 @@ export const remoteVariants = {
  * music apps, the friends widget opens Steam. What the person wants to be asked about, or a file brought, asks on the device first
  * (lane L8b, widgets/DeviceAsk.tsx). */
 export const remoteLaunch: Partial<Record<WidgetKind, LiveKind>> = {
-  shortcuts: live([], ["shortcut.start"], ["shortcutGroup"]),
+  shortcuts: live([], ["shortcut.start"], ["shortcutGroup", "shortcutIds"]),
   game: live(["games"], ["games.library", "games.cover", "games.launch"], []),
   // A block runs by widget and block id ("custom.run"; the host checks each action's own data area and right); its
   // values need their data areas and only show with them. The leases of the values it shows: demand.set, network.ping.

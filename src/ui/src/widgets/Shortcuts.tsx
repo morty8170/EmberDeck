@@ -5,19 +5,28 @@ import { ExternalLink, Gamepad2, LayoutGrid, Monitor, Settings2 } from "lucide-r
 import { useDeckActions, useProfile } from "../DeckContext";
 import { t } from "../i18n";
 import { openSettingsTab } from "../IntegrationGuide";
-import { inCard, lazyPart } from "../lazyPart";
+import { signs } from "../editor/lateSigns";
+import { inCard, lazyPart, useModule } from "../lazyPart";
 import { runShortcut } from "../runShortcut";
+import { cardShortcuts } from "../shortcutCards";
 import { hostRole } from "../transport";
-import type { Shortcut } from "../types";
+import type { Shortcut, WidgetConfig } from "../types";
 import { Empty } from "./Basics";
 import { Nothing } from "./Nothing";
 
 /** The tiles on a phone or tablet (loaded only there). */
 const ShortcutsDevice = lazyPart(() => import("./ShortcutsDevice").then((m) => m.ShortcutsDevice), inCard);
 
-/** A shortcut's own picture, or a symbol for what it opens. */
-export const shortcutIcon = ({ icon, type }: Shortcut) => icon ? <img src={icon} alt="" />
-  : type === "system" ? <Monitor size={23} /> : type === "url" ? <ExternalLink size={23} /> : <Gamepad2 size={23} />;
+/** A shortcut's own picture, the symbol it carries, or one for what it opens. */
+export function ShortcutIcon({ shortcut: { icon, sign, type } }: { shortcut: Shortcut }) {
+  const loaded = useModule(!icon && sign ? signs : null), Sign = loaded?.signIcon(sign), waits = !icon && !!sign && !loaded, [late, setLate] = useState(false);
+  useEffect(() => { if (!waits) return; const timer = window.setTimeout(() => setLate(true), 800); return () => window.clearTimeout(timer); }, [waits]);
+  if (icon) return <img src={icon} alt="" />;
+  if (Sign) return <Sign size={23} />;
+  const Usual = type === "system" ? Monitor : type === "url" ? ExternalLink : Gamepad2;
+  // The symbols load with the first card that has one: for a moment its place stays free, so no other one shows for a blink.
+  return <Usual size={23} style={waits && !late ? { visibility: "hidden" } : undefined} />;
+}
 
 /** A tile's width with room for its name: under the symbol, and beside it (two low rows on a card wide enough for two such
  * tiles, design/details.css); and the narrowest one. */
@@ -54,13 +63,13 @@ export function shortcutGrid(count: number, width: number, height: number, gapX:
   return { cols, rows: Math.min(Math.ceil(count / cols), maxRows) };
 }
 
-/** `group`: only the shortcuts of this group – on the card and in the dialog its "Alle" opens (`expanded`). */
-export function ShortcutsWidget({ expanded = false, onOpen, group }: { expanded?: boolean; onOpen?: () => void; group?: string }) {
+/** `config`: which ones this card shows (shortcutCards.ts), also in the dialog its "Alle" opens (`expanded`). */
+export function ShortcutsWidget({ expanded = false, onOpen, config = {} }: { expanded?: boolean; onOpen?: () => void; config?: Pick<WidgetConfig, "shortcutIds" | "shortcutGroup"> }) {
   const { run } = useDeckActions();
   const profile = useProfile();
   // The widget shows as many shortcuts as fit (at least 44 px high in two short rows, otherwise 60 px); "Alle" only
   // appears when some do not fit.
-  const all = group ? profile.shortcuts.filter((s) => (s.group ?? "") === group) : profile.shortcuts;
+  const all = cardShortcuts(profile.shortcuts, config), group = config.shortcutIds ? undefined : config.shortcutGroup;
   const box = useRef<HTMLDivElement>(null);
   const device = hostRole() !== "panel";
   // `beside`: low tiles with the name beside the symbol (design/details.css).
@@ -108,7 +117,7 @@ export function ShortcutsWidget({ expanded = false, onOpen, group }: { expanded?
           aria-label={shortcut.label}
           onClick={() => void runShortcut(run, shortcut)}
         >
-          {shortcutIcon(shortcut)}
+          <ShortcutIcon shortcut={shortcut} />
           <span>{shortcut.label}</span>
         </button>
       ))}

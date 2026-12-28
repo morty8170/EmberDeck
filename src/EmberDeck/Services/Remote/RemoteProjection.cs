@@ -49,7 +49,9 @@ public static partial class RemoteProjection
         if (!views.Contains("standard")) shown["standard"] = new JsonArray();
         var output = new JsonObject { ["version"] = Scalar(source["version"]) ?? 1, ["layouts"] = shown };
         if (assigned != null) output["deviceLayouts"] = new JsonArray(DeviceLayout(assigned, ctx));
-        output["shortcuts"] = Each(source["shortcuts"], s => Shortcut(s, ctx)) ?? [];
+        // One that belongs to one place only (a program's page, a button of an own widget) stays on the PC unless a card shows it.
+        var chosen = new[] { shown, output["deviceLayouts"] }.SelectMany(Cards).SelectMany(w => w["config"]?["shortcutIds"] as JsonArray ?? []).Select(Str).ToHashSet(StringComparer.Ordinal);
+        output["shortcuts"] = Each(source["shortcuts"], s => IsOwn(s) && !chosen.Contains(Str(s["id"])) ? null : Shortcut(s, ctx)) ?? [];
         var settings = Settings(source["settings"], ctx);
         if (RemoteDevice.DesignOrNull(interfaceDesign) is { } design) settings["interfaceDesign"] = design;
         output["settings"] = settings;
@@ -410,13 +412,25 @@ public static partial class RemoteProjection
         return kept;
     }
 
+    /// <summary>Every widget below, wherever its pages lie.</summary>
+    private static IEnumerable<JsonObject> Cards(JsonNode? node) => node switch
+    {
+        JsonObject o when o["widgets"] is JsonArray widgets => widgets.OfType<JsonObject>(),
+        JsonObject o => o.SelectMany(p => Cards(p.Value)),
+        JsonArray a => a.SelectMany(Cards),
+        _ => [],
+    };
+    private static bool IsOwn(JsonNode shortcut) => shortcut["own"] is JsonValue own && own.TryGetValue<bool>(out var yes) && yes;
+
     private static JsonNode? Shortcut(JsonNode node, Ctx ctx)
     {
         // Never the target, arguments, folder, steps or type: only what the tile shows.
         if (node is not JsonObject s || Str(s["id"]) is not { } id) return null;
         var shortcut = new JsonObject { ["id"] = id, ["label"] = Str(s["label"]) ?? "" };
         if (Str(s["icon"]) is { } icon && (DataImage(icon, 700_000) ?? Image(icon, ctx)) is { } shown) shortcut["icon"] = shown;
+        if (Str(s["sign"]) is { } sign && SignName().IsMatch(sign)) shortcut["sign"] = sign;
         if (Str(s["group"]) is { } group) shortcut["group"] = group;
+        if (IsOwn(s)) shortcut["own"] = true;
         return shortcut;
     }
 
