@@ -304,7 +304,15 @@ public sealed class ProfileStore(string? directory = null)
             stream.Write(Encoding.UTF8.GetBytes(text));
             stream.Flush(true);
         }
-        if (File.Exists(path)) File.Replace(temp, path, Path.Combine(_directory, "profile.backup.json")); else File.Move(temp, path);
+        // Whoever reads one of the two files at this moment (a scanner, EmberDeck itself: RemoteFolderSources) keeps Windows from
+        // swapping them. Nothing has changed then, and a few milliseconds later it works.
+        for (var tries = 0; ; tries++)
+            try
+            {
+                if (File.Exists(path)) File.Replace(temp, path, Path.Combine(_directory, "profile.backup.json")); else File.Move(temp, path);
+                break;
+            }
+            catch (IOException ex) when (tries < 10 && (ex.HResult & 0xFFFF) is 32 or 1175 or 1176) { Thread.Sleep(20); }
         Report.Breadcrumbs.Add("profile", "saved");
     }
     /// <summary>Profile setting "uiScale" (1–2) zooms the whole interface like Windows display scaling.

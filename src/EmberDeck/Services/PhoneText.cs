@@ -73,24 +73,30 @@ public static class PhoneText
 
 /// <summary>
 /// The guess what is a one-time code or a password, for a phone that cannot hold them back itself (iPhone; the Android app
-/// decides on the phone, by the same rule: contract-notify, section 11): 4 to 8 digits, also written in small groups, or
-/// capitals mixed with digits, together with a telling word anywhere in the notification; or a text that is digits and nothing
-/// else. In doubt it is one. It is a guess from words: it can miss one, and it can hold back a harmless message.
+/// decides on the phone, by the same rule: contract-notify, section 11, and the shared list one-time-codes.json): 4 to 8
+/// digits, also written in small groups, or letters mixed with digits, together with a telling word anywhere in the
+/// notification; or a text that is digits and nothing else. In doubt it is one. It is a guess from words: it can miss one, and
+/// it can hold back a harmless message.
 /// </summary>
 public static partial class OneTimeCode
 {
     /// <summary>What makes digits a code, anywhere in a word; as <see cref="Plain"/> spells it, in small letters.</summary>
     private static readonly string[] Parts = Spelled(
         "code", "kennwort", "passwor", "einmal", "bestätig", "bestaetig", "verif", "authenti", "login", "log-in", "log in", "anmeld", "einlogg", "sign-in", "sign in",
-        "zugang", "freigabe", "freischalt", "transaktionsnummer", "sicherheit", "security", "confirm", "one-time", "one time", "onetime",
+        "zugang", "freigabe", "freischalt", "aktivier", "activat", "transaktionsnummer", "sicherheit", "security", "confirm", "one-time", "one time", "onetime", "passkey", "token",
         "códig", "codice", "mot de passe", "contraseñ", "parol", "wachtwoord", "inlog", "hasło", "şifre", "doğrulama", "lösenord", "passord", "adgangskod", "koodi", "κωδικ",
         "код", "парол", "验证码", "驗證碼", "校验码", "动态码", "密码", "密碼", "認証", "コード", "パスワード", "暗証", "인증", "비밀번호", "رمز", "קוד");
     /// <summary>The same as whole words only ("Tristan", "Spinat" and "Enclave" are none).</summary>
     private static readonly HashSet<string> Whole = [.. Spelled(
-        "pin", "puk", "tan", "mtan", "smstan", "pushtan", "phototan", "chiptan", "apptan", "qrtan", "etan", "itan", "otp", "totp", "2fa", "mfa", "kod", "kodu", "kode", "koden", "clave", "senha", "heslo", "jelszó")];
+        "pin", "puk", "tan", "mtan", "smstan", "pushtan", "phototan", "fototan", "chiptan", "apptan", "qrtan", "etan", "itan", "mobiletan", "mobiltan", "otp", "totp", "2fa", "mfa", "kod", "kodu", "kode", "koden", "clave", "senha", "heslo", "jelszó")];
     /// <summary>Apps for codes and passwords, by the words such apps carry in their own name.</summary>
     private static readonly string[] SecretParts = Spelled("authenticat", "authentif", "passwor", "passwd", "kennwort", "passkey", "keychain");
     private static readonly HashSet<string> SecretWhole = [.. Spelled("otp", "totp", "hotp", "2fa", "mfa")];
+    /// <summary>What stands before "pass" in the name of a ticket, a document or an ordinary word. Such an app keeps no passwords,
+    /// and "pass" alone is no such name either.</summary>
+    private static readonly HashSet<string> OtherPass = [.. Spelled(
+        "boarding", "game", "ski", "season", "saison", "battle", "day", "tages", "monats", "jahres", "city", "travel", "tour", "event", "guest", "gäste", "visitor", "museum", "museums", "kultur",
+        "ferien", "freizeit", "sport", "fitness", "class", "bus", "bahn", "rail", "reise", "impf", "mutter", "notfall", "by", "eng", "over", "under", "tres", "com", "kom", "encom")];
 
     /// <summary>Whether the parts of one notification (title, subtitle, text; the text last) together look like a code. Pass
     /// them uncut, the word may stand far behind the digits; if the end is missing already, ask <see cref="Perhaps"/>.</summary>
@@ -111,11 +117,11 @@ public static partial class OneTimeCode
         return texts.Select(Plain).Any(LooksLikeCode);
     }
 
-    /// <summary>An authenticator or password app, by words in its identifier or name: nothing of it is shown at all. One that
-    /// has only a brand for a name is not recognised.</summary>
+    /// <summary>An authenticator or password app, by words in its identifier or name: nothing of it is shown at all, and it cannot
+    /// be chosen. One that has only a brand for a name is not recognised.</summary>
     public static bool App(string id, string? name) => new[] { id, name }.Select(n => Plain(n).ToLowerInvariant()).Any(n =>
         SecretParts.Any(p => n.Contains(p, StringComparison.Ordinal))
-        || InWords(n).Any(w => SecretWhole.Contains(w) || (w.EndsWith("pass", StringComparison.Ordinal) && !w.EndsWith("ompass", StringComparison.Ordinal))));
+        || InWords(n).Any(w => SecretWhole.Contains(w) || (w.Length > 4 && w.EndsWith("pass", StringComparison.Ordinal) && !OtherPass.Contains(w[..^4]))));
 
     /// <summary>One spelling, so that nothing hides behind another: no invisible characters, wide, framed and other digits as
     /// plain ones, letters without their marks.</summary>
@@ -130,7 +136,7 @@ public static partial class OneTimeCode
 
     private static string[] Spelled(params string[] words) => [.. words.Select(w => Plain(w).ToLowerInvariant())];
 
-    private static bool LooksLikeCode(string plain) => Digits().IsMatch(plain) || Mixed().IsMatch(plain);
+    private static bool LooksLikeCode(string plain) => Digits().IsMatch(plain) || Mixed().IsMatch(plain) || Changing().Matches(plain).Any(m => !Measure().IsMatch(m.Value));
 
     private static bool Telling(string plain)
     {
@@ -140,20 +146,35 @@ public static partial class OneTimeCode
         return Parts.Any(p => small.Contains(p, StringComparison.Ordinal)) || InWords(small).Any(Whole.Contains);
     }
 
-    private static IEnumerable<string> InWords(string plain) => Word().Matches(plain).Select(m => m.Value);
+    /// <summary>The words of a text in both readings: "2fa" with its digit, and the letters alone ("OTP123456", "PIN4711").</summary>
+    private static IEnumerable<string> InWords(string plain) => Word().Matches(plain).Concat(Letters().Matches(plain)).Select(m => m.Value);
 
     // Every repetition is bounded, so a long text costs no more than its length.
-    // Between groups: a space, a point, or any dash (the minus sign is none by its category).
-    [GeneratedRegex(@"(?<!\d)(?:\d{4,8}|\d{2,4}(?:[ .\p{Pd}\u2212]\d{2,4}){1,3}|\d(?:[ .\p{Pd}\u2212]\d){3,7})(?!\d)", RegexOptions.CultureInvariant)]
+    // Between groups: a space, a point, or a slash or any dash (the minus sign is none by its category), these with or without a
+    // space on each side.
+    private const string Between = @"(?:[ .]| ?[/\p{Pd}\u2212] ?)";
+    [GeneratedRegex(@"(?<!\d)(?:\d{4,8}|\d{2,4}(?:" + Between + @"\d{2,4}){1,3}|\d(?:" + Between + @"\d){3,7})(?!\d)", RegexOptions.CultureInvariant)]
     private static partial Regex Digits();
 
     /// <summary>A group such as 4F7K2Q: 4 to 10 capitals and digits, both of them.</summary>
     [GeneratedRegex(@"(?<![\p{L}\d])(?=\p{Lu}{0,9}\d)(?=\d{0,9}\p{Lu})[\p{Lu}\d]{4,10}(?![\p{L}\d])", RegexOptions.CultureInvariant)]
     private static partial Regex Mixed();
 
+    /// <summary>A group such as a1b2c3 or ab12cd: 4 to 10 Latin letters and digits that change from one to the other twice at least.
+    /// Once is a model or an amount ("Telefon15", "100euro").</summary>
+    [GeneratedRegex(@"(?<![\p{L}\d])(?=[A-Za-z0-9]{4,10}(?![\p{L}\d]))(?:[A-Za-z]+[0-9]+[A-Za-z]|[0-9]+[A-Za-z]+[0-9])[A-Za-z0-9]*", RegexOptions.CultureInvariant)]
+    private static partial Regex Changing();
+
+    /// <summary>A time or a size: 19h30, 10x15.</summary>
+    [GeneratedRegex(@"^[0-9]+[hHxX][0-9]+$", RegexOptions.CultureInvariant)]
+    private static partial Regex Measure();
+
     [GeneratedRegex(@"\p{Ll}TAN(?!\p{L})", RegexOptions.CultureInvariant)]
     private static partial Regex NewTan();
 
     [GeneratedRegex(@"[\p{L}\d]+", RegexOptions.CultureInvariant)]
     private static partial Regex Word();
+
+    [GeneratedRegex(@"\p{L}+", RegexOptions.CultureInvariant)]
+    private static partial Regex Letters();
 }

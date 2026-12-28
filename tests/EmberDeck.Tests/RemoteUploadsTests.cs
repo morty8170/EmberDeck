@@ -31,10 +31,10 @@ public sealed class RemoteUploadsTests : IDisposable
 
     private string Target => Path.Combine(_root, "Eingang");
 
-    private RemoteUploads Make(Func<RemoteFolderRules?>? rules = null, Action<string>? mark = null, TimeSpan? patience = null, RemoteUploadFolder? folder = null) =>
+    private RemoteUploads Make(Func<RemoteFolderRules?>? rules = null, Action<string>? mark = null, TimeSpan? patience = null, RemoteUploadFolder? folder = null, Action<FileStream>? flush = null) =>
         new(folder ?? new RemoteUploadFolder(Path.Combine(_root, RemoteUploadFolder.FileName), () => Target, rules ?? (() => new([], _exactly))), Find)
         {
-            Mark = mark ?? RemoteUploadDisk.Mark, NamePatience = patience ?? TimeSpan.FromSeconds(20),
+            Mark = mark ?? RemoteUploadDisk.Mark, NamePatience = patience ?? TimeSpan.FromSeconds(20), Flush = flush ?? (file => file.Flush(true)),
             Right = _ => true, Free = _ => _free, Clock = () => _now, Write = (area, line) => { lock (_log) _log.Add(area + "|" + line); }, Saved = path => { lock (_saved) _saved.Add(path); },
         };
 
@@ -748,6 +748,37 @@ public sealed class RemoteUploadsTests : IDisposable
         await phone.Pieces(upload, Content(9));
         Assert.Null(Word(await phone.End(upload, Content(9))));
         Assert.Equal([RemoteUploadName.UnfinishedPrefix + upload + ".part"], then!);
+        Assert.Equal(["a.jpg"], Files());
+    }
+
+    /// <summary>People delete the photo from the phone when it says "done". So the bytes are on the drive before the file gets its
+    /// mark and its name, and the name before the phone hears of it: after a power cut the file would still be called like an
+    /// unfinished one, and the next start deletes those.</summary>
+    [Fact]
+    public async Task Bytes_and_name_are_on_the_drive_before_the_phone_hears_done()
+    {
+        var steps = new List<string>();
+        using var uploads = Make(mark: file => { steps.Add("mark"); RemoteUploadDisk.Mark(file); }, flush: file => { steps.Add("flush " + Files().Single()); file.Flush(true); });
+        var phone = new Phone(uploads, Device());
+        var upload = await phone.Begin("a.jpg", 9);
+        await phone.Pieces(upload, Content(9));
+        Assert.Empty(steps);
+        Assert.Null(Word(await phone.End(upload, Content(9))));
+        Assert.Equal(["flush " + RemoteUploadName.UnfinishedPrefix + upload + ".part", "mark", "flush a.jpg"], steps);
+    }
+
+    /// <summary>A drive that does not take the bytes: no file. One that only fails after the name: the file is there, and the phone
+    /// must not send it a second time.</summary>
+    [Fact]
+    public async Task A_drive_that_cannot_be_flushed_costs_the_file_only_before_it_has_its_name()
+    {
+        var fails = 1;
+        using var uploads = Make(flush: file => { if (--fails == 0) throw Error(112); file.Flush(true); });
+        var phone = new Phone(uploads, Device());
+        Assert.Equal("space", Word(await phone.Send("a.jpg", Content(9))));
+        Assert.Empty(Files());
+        fails = 2;
+        Assert.Equal("a.jpg", (string?)(await phone.Send("a.jpg", Content(9)))["name"]);
         Assert.Equal(["a.jpg"], Files());
     }
 

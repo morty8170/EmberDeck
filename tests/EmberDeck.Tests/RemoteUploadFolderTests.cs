@@ -536,12 +536,60 @@ public sealed class RemoteUploadFolderTests : IDisposable
     [InlineData("\"..\\Mit Leerzeichen\\..\\Basis\\Empfang\\los.py\" --x", "C:\\Anderswo")]
     [InlineData("\"..\\O'Neil\\..\\Basis\\Empfang\\los.py\"", "C:\\Anderswo")]
     [InlineData("-x a.txt \"Empfang\\los.py\"", null)]
+    // Several in one word: a class path, commands one after the other, a list, a block.
+    [InlineData("-cp lib\\a.jar;Empfang\\b.jar", "C:\\Basis")]
+    [InlineData("-cp \"Mit Leerzeichen\\a.jar;Empfang\\b.jar\"", "C:\\Basis")]
+    [InlineData("-cp C:\\Java\\a.jar;Empfang\\b.jar", "C:\\Basis")]
+    [InlineData("--module-path=lib;--script=Empfang\\los.js", "C:\\Basis")]
+    [InlineData("-Command \"cd x;.\\Empfang\\los.ps1\"", "C:\\Basis")]
+    [InlineData("-Command \"if(1){.\\Empfang\\los.ps1}\"", "C:\\Basis")]
+    [InlineData("-Command \"a|.\\Empfang\\los.ps1|b\"", "C:\\Basis")]
+    [InlineData("/c cd x&Empfang\\los.bat&exit", "C:\\Basis")]
+    [InlineData("a.py,Empfang\\los.py,b.py", "C:\\Basis")]
+    [InlineData("$(Empfang\\los.ps1)", "C:\\Basis")]
     public void A_script_named_from_the_start_folder_counts(string arguments, string? start)
     {
         var shortcut = new JsonObject { ["type"] = "app", ["target"] = "C:\\Basis\\python.exe", ["arguments"] = arguments };
         if (start != null) shortcut["workingDirectory"] = start;
         File.WriteAllText(Path.Combine(_root, "profile.json"), new JsonObject { ["shortcuts"] = new JsonArray(shortcut) }.ToJsonString());
         Assert.Contains("C:\\Basis\\Empfang", Sources().Exactly, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>A folder may be called like this as well, so the word as it stands still counts.</summary>
+    [Theory]
+    [InlineData("-File .\\a;b\\los.ps1", "C:\\Basis\\a;b")]
+    [InlineData("\"R & D\\los.py\"", "C:\\Basis\\R & D")]
+    [InlineData("Neu(1)\\los.py", "C:\\Basis\\Neu(1)")]
+    public void A_folder_whose_name_holds_one_of_these_characters_counts_too(string arguments, string folder)
+    {
+        var shortcut = new JsonObject { ["type"] = "app", ["target"] = "C:\\Basis\\python.exe", ["arguments"] = arguments };
+        File.WriteAllText(Path.Combine(_root, "profile.json"), new JsonObject { ["shortcuts"] = new JsonArray(shortcut) }.ToJsonString());
+        Assert.Contains(folder, Sources().Exactly, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>A page opened with an encoded address: its percent signs name no variable, however many they are.</summary>
+    [Fact]
+    public void A_long_web_address_in_a_shortcut_does_not_stop_receiving()
+    {
+        var address = "--app=https://example.com/explore?left=" + string.Concat(Enumerable.Repeat("%7B%22a", 1_000));
+        var shortcuts = new JsonArray([.. Enumerable.Range(0, 20).Select(_ => new JsonObject { ["type"] = "app", ["target"] = "C:\\Browser\\b.exe", ["arguments"] = address + " %SystemDrive%\\Empfang\\los.py" })]);
+        File.WriteAllText(Path.Combine(_root, "profile.json"), new JsonObject { ["shortcuts"] = shortcuts }.ToJsonString());
+        var watch = Stopwatch.StartNew();
+        Assert.Contains(Environment.GetEnvironmentVariable("SystemDrive") + "\\Empfang", Sources().Exactly, StringComparer.OrdinalIgnoreCase);
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(1));
+    }
+
+    /// <summary>LauncherService lets Windows put the variables in; a difference would be a way around the rules.</summary>
+    [Fact]
+    public void Variables_are_put_in_as_windows_does()
+    {
+        var random = new Random(36);
+        string[] parts = ["%", "%", "%", "SystemDrive", "systemdrive", "OS", "os", " ", "a", "\\", "=", ":", "ß", "%SystemRoot%", "%%"];
+        for (var i = 0; i < 20_000; i++)
+        {
+            var text = string.Concat(Enumerable.Range(0, random.Next(1, 14)).Select(_ => parts[random.Next(parts.Length)]));
+            Assert.Equal((text, Environment.ExpandEnvironmentVariables(text)), (text, RemoteFolderSources.Expanded(text, new())));
+        }
     }
 
     /// <summary>What Windows cannot open for another program's sake: EmberDeck's own saving swaps the file, and a reader that
@@ -566,10 +614,19 @@ public sealed class RemoteUploadFolderTests : IDisposable
     [InlineData("variables", "profile.json")]
     [InlineData("programs", "profile.json")]
     [InlineData("broken characters", "profile.json")]
+    [InlineData("one name again and again", "profile.json")]
     public void A_foreign_profile_cannot_fill_the_memory(string kind, string name)
     {
-        // As long as Windows lets one be; six characters of a profile stand for it.
+        // As long as Windows lets one be; six characters of a profile stand for it. Only for this case: every program a later
+        // test starts would inherit it.
+        if (kind != "variables") { Foreign(kind, name); return; }
         Environment.SetEnvironmentVariable("ED_LG", new string('x', 30_000));
+        try { Foreign(kind, name); }
+        finally { Environment.SetEnvironmentVariable("ED_LG", null); }
+    }
+
+    private void Foreign(string kind, string name)
+    {
         string Many(string text, int length) => string.Concat(Enumerable.Repeat(text, length / text.Length));
         string[] arguments = kind switch
         {
@@ -584,16 +641,19 @@ public sealed class RemoteUploadFolderTests : IDisposable
         Make("profiles");
         var json = new JsonObject { ["version"] = 1, ["layouts"] = new JsonObject(), ["steps"] = new JsonArray([.. steps]) }.ToJsonString();
         if (kind == "broken characters") json = json[..^1] + ",\"x\":[" + Many("\"\\ud83d\",", 1_000_000) + "0]}";
+        // No reader of EmberDeck keeps a name twice; such a file can only be put there by hand. It starts nothing, so it refuses nothing.
+        var again = kind == "one name again and again";
+        if (again) json = json[..^1] + ",\"x\":{" + Many("\"arguments\":\"\",", 1_200_000) + "\"target\":\"C:\\\\Empfang\\\\a.exe\"}}";
         File.WriteAllText(Path.Combine(_root, name), json);
         var sources = new RemoteFolderSources(_root, _root, () => "", () => []);
         var before = GC.GetAllocatedBytesForCurrentThread();
         var watch = Stopwatch.StartNew();
-        Assert.Null(sources.Read());
+        Assert.Equal(again, sources.Read() != null);
         Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(2));
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 200_000_000);
         // Not read again each time.
         watch.Restart();
-        Assert.Null(sources.Read());
+        Assert.Equal(again, sources.Read() != null);
         Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromMilliseconds(500));
     }
 

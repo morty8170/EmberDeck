@@ -83,6 +83,8 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
     public Func<RemoteDevice, bool> Right { get; init; } = RemoteFilesRight.Of;
     /// <summary>Free bytes in a folder (tests: a drive of any size).</summary>
     public Func<string, long?> Free { get; init; } = RemoteUploadDisk.Free;
+    /// <summary>Everything written so far goes to the drive itself, not only to Windows.</summary>
+    public Action<FileStream> Flush { get; init; } = file => file.Flush(true);
     /// <summary>Marks a finished file as coming from outside, before it gets its name.</summary>
     public Action<string> Mark { get; init; } = RemoteUploadDisk.Mark;
     /// <summary>How long a complete file waits for another program that is in the way (of the file, or of the saved profile the
@@ -246,10 +248,12 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
         if (ask.Size > RemoteUploadKey.MaxFileSize) return Refused(session, "size");
         await SweepAsync().ConfigureAwait(false);
         var device = session.Device.Id;
+        // Everything that takes time comes before the lock all devices share.
+        var name = RemoteUploadName.Clean(ask.Name, ask.Type);
         while (true)
         {
-            // Both before the lock all devices share: an upload that is just getting its name keeps its turn for a while, and
-            // the rules may take a moment to read.
+            // These two as well: an upload that is just getting its name keeps its turn for a while, and the rules may take a moment
+            // to read.
             if (Known() is { } known)
             {
                 if (known.Size != ask.Size) throw Arg.Invalid("size");
@@ -262,7 +266,7 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
             try
             {
                 if (Known() != null) continue;
-                return await MakeAsync(session, ask, target).ConfigureAwait(false);
+                return await MakeAsync(session, ask, name, target).ConfigureAwait(false);
             }
             finally { _beginning.Release(); }
         }
@@ -284,7 +288,7 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
     }
 
     /// <summary>A new upload with its unfinished file, or the word why not. One at a time.</summary>
-    private async Task<JsonObject> MakeAsync(RemoteSession session, Ask ask, RemoteFolderFacts target)
+    private async Task<JsonObject> MakeAsync(RemoteSession session, Ask ask, string name, RemoteFolderFacts target)
     {
         var device = session.Device.Id;
         if (_ended) return Word("folder");
@@ -292,7 +296,7 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
         if (Room(device, ask.Size, target, free, out var leaving) is { } word) return Refused(session, word);
         foreach (var old in leaving) await DropAsync(old).ConfigureAwait(false);
 
-        var upload = new Upload(RemoteCrypto.B64Url(RemoteCrypto.Random(RemoteUploadKey.IdBytes)), device, ask.Once, ask.Size, RemoteUploadName.Clean(ask.Name, ask.Type), target) { Heard = Clock() };
+        var upload = new Upload(RemoteCrypto.B64Url(RemoteCrypto.Random(RemoteUploadKey.IdBytes)), device, ask.Once, ask.Size, name, target) { Heard = Clock() };
         try { upload.File = RemoteUploadDisk.Create(upload.Unfinished); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -408,7 +412,7 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
     {
         if (RemoteCrypto.B64Url(upload.Hash.GetHashAndReset()) != sha256) return "sum";
         // On the drive before the device hears "done": people delete the photo from the phone then.
-        upload.File!.Flush(true);
+        Flush(upload.File!);
         var waited = Stopwatch.StartNew();
         for (var pause = 25; ; pause = Math.Min(2 * pause, 400))
         {
@@ -443,6 +447,10 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
             if (Path.Exists(path)) continue;
             try { RemoteUploadDisk.Rename(upload.File!, path); }
             catch (IOException ex) when (!Held(ex) && Path.Exists(path)) { continue; }
+            // The name as well, before the device hears "done": after a power cut the file would still be called like an unfinished
+            // one, and the next start deletes those. It has its name now, so nothing here takes it back.
+            try { Flush(upload.File!); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow(Area, ex); }
             upload.File!.Dispose();
             upload.File = null;
             (upload.SavedAs, upload.Sha256, upload.State) = (name, sha256, UploadState.Finished);

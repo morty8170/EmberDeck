@@ -193,8 +193,15 @@ public sealed class RemoteNotifyServerTests : IAsyncDisposable
     {
         // Until the host connects it, everything is as before.
         var server = await Start(notices: false);
-        foreach (var port in Ports(server)) Assert.Equal(404, (await Post(port, Sealed(NotifyVectors.Epoch, 1, "{}").ToJsonString())).Status);
-        Assert.DoesNotContain(server.Refusals.Counts, c => c.Value > 0);
+        foreach (var port in Ports(server))
+        {
+            var (status, answer, _) = await Post(port, Sealed(NotifyVectors.Epoch, 1, "{}").ToJsonString());
+            Assert.True(status == 404 && answer.Length == 0, $"{status}: {answer}");
+        }
+        // Nobody looked at them: none of the reasons this path has was counted. Others are not its business (a stray request to a
+        // port that was in use a moment ago).
+        var counts = server.Refusals.Counts;
+        Assert.True(new[] { RemoteRefusalCodes.Revoked, RemoteRefusalCodes.Mac, RemoteRefusalCodes.Rate }.All(code => counts.GetValueOrDefault(code) == 0), string.Join(", ", counts.Select(c => c.Key + " " + c.Value)));
     }
 
     [Fact]

@@ -102,6 +102,26 @@ public sealed class RemoteUploadNameTests
         }
     }
 
+    /// <summary>Thousands of accents in the wrong order take Windows time with the square of their number; 30,000 fit into one
+    /// command and took up to 743 ms, while every other device waited to begin.</summary>
+    [Fact]
+    public void Endless_accents_take_no_time_and_the_ending_stays()
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        for (var i = 0; i < 20; i++)
+        {
+            var name = RemoteUploadName.Clean("a" + string.Concat(Enumerable.Repeat("\u0301\u0316", 15_000)) + ".jpg", null);
+            Assert.EndsWith(".jpg", name, StringComparison.Ordinal);
+            Assert.InRange(name.Length, 5, RemoteUploadName.MaxLength);
+        }
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(1));
+        // Only its end is looked at: the last part of a path, and never half a character.
+        Assert.Equal("a.jpg", RemoteUploadName.Clean(new string('x', 5_000) + "/a.jpg", null));
+        Assert.Equal(new string('é', RemoteUploadName.MaxLength - 4) + ".jpg", RemoteUploadName.Clean(new string('é', 5_000) + ".jpg", null));
+        Assert.DoesNotContain(RemoteUploadName.Clean(string.Concat(Enumerable.Repeat("📷", 1_000)) + ".jpg", null), c => c == '\uFFFD');
+        Assert.Equal((RemoteUploadName.MaxLength - 4) / 2, RemoteUploadName.Clean(string.Concat(Enumerable.Repeat("📷", 1_000)) + ".jpg", null).EnumerateRunes().Count(r => r.Value == 0x1F4F7));
+    }
+
     [Fact]
     public void A_long_name_keeps_its_ending_and_no_half_character()
     {
