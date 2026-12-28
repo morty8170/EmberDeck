@@ -172,8 +172,10 @@
     replaceRoot(root, box);
   }
 
+  /* The last word on this start: it also replaces a notice that only said it takes long (E-BOOT-TIMEOUT). */
   function tooOld() {
     html.setAttribute("data-boot", "old");
+    shown = false;
     show("E-BROWSER-OLD");
   }
 
@@ -242,7 +244,8 @@
     var codes = row(texts.codes, lines.length ? "" : texts.none);
     for (i = 0; i < lines.length; i++) codes.appendChild(el("span", "display:block;font-family:ui-monospace,Consolas,monospace;font-weight:400", lines[i]));
     box.appendChild(list);
-    box.appendChild(el("p", "margin:0 0 16px;max-width:30em;color:#c4c7ce", texts.help));
+    /* On a browser that is too old checking the connection helps nobody: what is needed instead. */
+    box.appendChild(el("p", "margin:0 0 16px;max-width:30em;color:#c4c7ce", modern ? texts.help : texts["E-BROWSER-OLD"][1]));
     box.appendChild(button(PRIMARY_CSS, texts.back, function () {
       window.location.replace(window.location.pathname);
     }));

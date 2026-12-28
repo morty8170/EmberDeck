@@ -189,6 +189,9 @@ describe("boot.js", () => {
     withoutLookbehind(() => runBoot(undefined, "192.0.2.20", { hash: "#diag" }));
     const labels = [...document.querySelectorAll("#root dt")];
     expect(labels.find((dt) => dt.textContent === "Browser aktuell genug")?.nextElementSibling?.textContent).toBe("nein");
+    // It says what is needed instead of sending the person to check the connection.
+    expect(document.querySelector("#root main")?.textContent).toContain("Chrome 122");
+    expect(document.querySelector("#root main")?.textContent).not.toContain("prüft die Verbindung");
   });
 
   it("does not turn away a browser for what only the look needs (container queries, color-mix, relative colours)", () => {
@@ -231,6 +234,15 @@ describe("boot.js", () => {
     expect(event.defaultPrevented).toBe(true); // the entry shows no notice of its own
     expect(notice()?.textContent).toContain("Code: E-BROWSER-OLD");
     expect(document.documentElement.getAttribute("data-boot")).toBe("old");
+  });
+
+  it("replaces the notice that the start takes long once the interface's file turns out to be unreadable", () => {
+    runBoot();
+    vi.advanceTimersByTime(BOOT_TIMEOUT_MS + 100);
+    expect(notice()?.textContent).toContain("Code: E-BOOT-TIMEOUT");
+    window.dispatchEvent(new Event(TOO_OLD_EVENT, { cancelable: true }));
+    expect(document.querySelectorAll("#root [role=alert]")).toHaveLength(1);
+    expect(notice()?.textContent).toContain("Code: E-BROWSER-OLD");
   });
 
   it("asks an iPhone or iPad to update iOS, every other phone the browser", () => {
