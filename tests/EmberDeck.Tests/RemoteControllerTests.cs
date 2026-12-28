@@ -501,6 +501,13 @@ public sealed partial class RemoteControllerTests : IDisposable
         Assert.Null(controller.Status().PairingStep);
         _server.Serve(false, RemotePairSteps.Code);
         Assert.Null(controller.Status().PairingStep);
+
+        // Nor does one whose time is over: a page still open somewhere raises nothing any more.
+        controller.StartPairing();
+        _clock += RemotePairing.ManualLifetime + TimeSpan.FromSeconds(1);
+        raised = 0;
+        _server.Serve(false, RemotePairSteps.Home);
+        Assert.Equal(0, raised);
     }
 
     [Fact]
