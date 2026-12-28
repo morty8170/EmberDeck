@@ -3,7 +3,7 @@
 import type { Profile, ShortcutStep } from "./types";
 import type { AudioDeviceRef } from "./audioProfiles";
 import { allPages } from "./deviceLayouts";
-import { blockTypes, newerAction, sourceNames, type Action, type CustomWidget, type DataSource } from "./custom";
+import { sourceNames, type Action, type CustomWidget, type DataSource } from "./custom";
 import { msg, t } from "./i18n";
 import { actionKinds, unknownName } from "./newer";
 import { shareableUrl } from "./widgetShare";
@@ -43,16 +43,19 @@ export function keepDeviceSettings(imported: Profile, current: Profile): { profi
 
 /** Shortcut types whose target is a path or address on this PC (paths often contain the Windows user name). */
 const localTargets: string[] = ["app", "folder", "script", "url"];
-/** Whether a value of a later version is personal is not known here: only its kind and what every one has stays (newer.ts). */
+/** Leaves the fields this version knows. Whether a further one of a later version is personal is not known here, so it stays
+ * behind, on a known kind as on an unknown one (newer.ts). A new field that may be shared belongs into these lists. */
 const only = (value: object, keys: readonly string[]) => { for (const key of Object.keys(value)) if (!keys.includes(key)) delete (value as Record<string, unknown>)[key]; };
 const shortcutKeys = ["id", "label", "type", "target", "icon", "group", "confirm", "steps"];
+const customKeys = ["layout", "columns", "blocks"], ruleKeys = ["op", "value", "color", "hide"];
 const blockKeys = ["id", "type", "label", "text", "source", "unit", "decimals", "min", "max", "size", "color", "image", "action", "longAction", "rules"];
+/** What each kind has beside its kind; every source not named here has a field. */
+const actionKeys: Record<Action["kind"], string> = { deck: "action", power: "action", shortcut: "id", ha: "entity", url: "url", audio: "profile" };
+const sourceKeys: Partial<Record<DataSource["kind"], readonly string[]>> = { sensor: ["id"], ha: ["entity"], formula: ["expr", "vars"] };
 function clearTarget<T extends Omit<ShortcutStep, "type"> & { type: string }>(shortcut: T): T {
   const newer = unknownName(shortcut.type, actionKinds);
-  if (newer) only(shortcut, shortcutKeys);
+  only(shortcut, shortcutKeys);
   if (newer || localTargets.includes(shortcut.type)) shortcut.target = "";
-  delete shortcut.arguments;
-  delete shortcut.workingDirectory;
   return shortcut;
 }
 
@@ -64,9 +67,10 @@ const sharedDevice = (flow: "Render" | "Capture"): AudioDeviceRef => ({ id: "sha
  * as the widget export, widgetShare.ts), a Home Assistant entity is emptied (the button stays; it asks before it runs
  * after an import anyway). Undefined drops an address that cannot be read as http(s) and an action of an unknown kind. */
 function shareableAction(action: Action | undefined): Action | undefined {
-  if (action && newerAction(action) && action.kind !== "deck" && action.kind !== "power") return undefined;
-  if (action?.kind === "ha") action.entity = "";
-  if (action?.kind === "url") {
+  if (!action || !Object.hasOwn(actionKeys, action.kind)) return undefined;
+  only(action, ["kind", "confirm", actionKeys[action.kind]]);
+  if (action.kind === "ha") action.entity = "";
+  if (action.kind === "url") {
     const link = shareableUrl(action.url);
     if (!link) return undefined;
     action.url = link.url;
@@ -76,13 +80,17 @@ function shareableAction(action: Action | undefined): Action | undefined {
 /** The same for a source; undefined for one of an unknown kind. */
 function shareableSource(source: DataSource | undefined): DataSource | undefined {
   if (!source || !Object.hasOwn(sourceNames, source.kind)) return undefined;
+  only(source, ["kind", ...(sourceKeys[source.kind] ?? ["field"])]);
   if (source.kind === "ha") source.entity = "";
   if (source.kind === "formula") for (const [name, value] of Object.entries(source.vars ?? {})) if (!shareableSource(value)) delete source.vars[name];
   return source;
 }
 function clearCustom(custom: CustomWidget | undefined): void {
-  for (const block of custom?.blocks ?? []) {
-    if (!blockTypes.includes(block.type)) only(block, blockKeys);
+  if (!custom) return;
+  only(custom, customKeys);
+  for (const block of custom.blocks) {
+    only(block, blockKeys);
+    block.rules?.forEach((rule) => only(rule, ruleKeys));
     if (!shareableSource(block.source)) delete block.source;
     const action = shareableAction(block.action), long = shareableAction(block.longAction);
     if (action) block.action = action; else delete block.action;

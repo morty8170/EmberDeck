@@ -1,7 +1,7 @@
 // An own widget as the PC draws it: values, rings, graphs, buttons and switches with data and actions of the person's choice. It
 // is put together in editor/.
 import { useContext, useEffect, useRef, useState, type CSSProperties } from "react";
-import { Plus } from "lucide-react";
+import { CircleFadingArrowUp, Plus } from "lucide-react";
 import { useDeckActions, useInbox, useProfile, useSnapshot } from "./DeckContext";
 import type { Snapshot } from "./types";
 import { ConfirmActions, Dialog } from "./dialogs";
@@ -12,7 +12,7 @@ import { usePingDemand } from "./pingDemand";
 import { useDemand } from "./featureHooks";
 import { useHaCatalog } from "./haInterest";
 import { demandsOf } from "./custom";
-import { applyRules, drawnCustom, formatReading, newerAction, readSource, usesPing, type Action, type Block, type Context, type CustomWidget, type Reading } from "./custom";
+import { applyRules, drawnCustom, formatReading, newerAction, readSource, usesPing, type Action, type Context, type CustomWidget, type DrawnBlock, type Reading } from "./custom";
 import { t } from "./i18n";
 import { lazyModule, lazyPart, useModule } from "./lazyPart";
 import { needsNewer } from "./newer";
@@ -94,9 +94,9 @@ export function usePress(onTap: (() => void) | undefined, onLong: (() => void) |
 }
 
 /** A block with what it shows now. `part`: the same for the arrangement, a number at its widest. */
-interface Shown { block: Block; reading: Reading; text: string; color?: string; part: Part }
+interface Shown { block: DrawnBlock; reading: Reading; text: string; color?: string; part: Part }
 /** Null when a rule hides the block. */
-function showBlock(block: Block, ctx: Context): Shown | null {
+function showBlock(block: DrawnBlock, ctx: Context): Shown | null {
   const reading = readSource(block.source, ctx), { color, hide } = applyRules(block.rules, reading);
   if (hide) return null;
   const { type, size, label } = block, value = formatReading(block, reading), unit = reading.value != null && !reading.textual ? block.unit : undefined;
@@ -108,7 +108,7 @@ function showBlock(block: Block, ctx: Context): Shown | null {
   // Room for the digits a number will soon have: "9" for "100", "7.4" for "12.3". A time never gets longer.
   const number = type !== "text" && (text === "—" || /^[-+−]?\d[\d.,:]*(\s[ap]\.?\s?m\.?)?$/i.test(text));
   const digits = text === "—" ? "888" : (reading.value == null ? "" : "8".repeat(Math.max(0, (block.decimals ? 2 : 3) - String(Math.trunc(Math.abs(reading.value))).length))) + text.replace(/\d/g, "8");
-  return { block, reading, color, text, part: { type, size, label, unit, ...(number ? { text: digits } : { text, words: true }) } };
+  return { block, reading, color, text, part: { type, size, label, unit, ...(number ? { text: digits } : { text, words: true }), ...(block.newer ? { sign: true } : {}) } };
 }
 
 /** The parts of a widget as the arrangement sees them, for the editor (which sizes change something). */
@@ -125,7 +125,10 @@ function BlockView({ shown: { block, reading, color, text, part }, face, span, h
   const label = block.label && <span className="cw-label">{block.label}</span>;
   const number = <strong className="cw-number" data-words={part.words}>{text}{part.unit && !face.bare && <small data-sign={part.unit === "%" || undefined}>{unitText(part.unit)}</small>}</strong>;
   switch (block.type) {
-    case "text": return <div {...props}>{label}<span className="cw-text-value">{text}</span></div>;
+    case "text":
+      // Of a later version, on a card too small for the sentence: a sign, not pieces of words.
+      if (block.newer && !face.whole) return <div {...props} data-cut={undefined} data-sign role="img" aria-label={whole}>{!face.bare && label}<CircleFadingArrowUp aria-hidden="true" /></div>;
+      return <div {...props}>{!face.bare && label}<span className="cw-text-value">{text}</span></div>;
     case "value": {
       // A value with an action is operable like a button (keyboard, screen reader) but keeps the value's look:
       // Enter or Space runs the tap action, or the long-press action when only that one is set.

@@ -1,5 +1,5 @@
 // What the shelf of an own widget offers: every value, switch and button there is, each complete from the first moment
-// (look, unit, range, warning, name, symbol). Pure data over what the PC knows now; the shelf draws it (CustomLeft.tsx).
+// (look, unit, range, warning, name, symbol). Pure data over what the PC knows now; the shelf draws it (Shelf.tsx).
 import "../../locales/en-editors";
 import { Activity, BatteryMedium, Bell, BellOff, Calculator, CalendarDays, CircuitBoard, Clock, Cpu, Disc3, Download, Fan, Gamepad2, Gauge, Globe, HardDrive, Hourglass, Image, MemoryStick, MessageCircle, MicOff, Music, Percent, Play, ShieldAlert,
   Thermometer, Timer, Type, Upload, UserRound, Users, Volume2, Zap, type LucideIcon } from "lucide-react";

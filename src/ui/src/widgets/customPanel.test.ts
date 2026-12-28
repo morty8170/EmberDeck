@@ -77,6 +77,31 @@ describe("panelPlan", () => {
     expect(panelPlan([button], wish, { width: 206, height: 80 }).faces[0]).toMatchObject({ whole: true, bare: false });
   });
 
+  it("gives a block of a later version a sign where its sentence would be cut, and its name where that stands whole", () => {
+    const seen = new Set<string>();
+    for (const de of languages) for (const count of [1, 2, 4]) for (const width of range(40, 460, 30)) for (const height of range(24, 236, 20)) {
+      const later: Part = { type: "text", label: de ? "Bildschirm" : "Screen", text: de ? "Braucht ein neueres EmberDeck." : "Needs a newer EmberDeck.", words: true, sign: true };
+      const plan = panelPlan(Array.from({ length: count }, () => later), { layout: "grid", columns: 2 }, { width, height }), at = places(plan, { width, height });
+      for (const [i, face] of plan.faces.entries()) {
+        const room = [at.widths[i]! - 2 * plan.pad[0], at.height - 2 * plan.pad[1]], head = face.bare ? 0 : 12 * 1.28 + 2;
+        seen.add(face.whole ? "whole" : face.bare ? "sign" : "sign and name");
+        // Whole, or a sign that stands inside the block below the name.
+        expect([de, count, width, height, face.whole ? face.mark === 0 : face.mark >= 14 || face.mark >= Math.min(...room) - .1, face.whole || (face.mark <= room[0]! + .1 && head + face.mark <= room[1]! + .1)]).toEqual([de, count, width, height, true, true]);
+      }
+    }
+    expect([...seen].sort()).toEqual(["sign", "sign and name", "whole"]);
+    // A name with a word that never fits leaves the block to the sentence.
+    const long: Part = { type: "text", label: "Arbeitszimmerbeleuchtung", text: "Braucht ein neueres EmberDeck.", words: true, sign: true };
+    expect(panelPlan([long], { layout: "row" }, { width: 102, height: 210 }).faces[0]).toMatchObject({ whole: true, bare: true, mark: 0 });
+    // A long name goes small before the sentence goes, and one that a flatter card shows does not go on a higher one.
+    const named = (label: string, text: string): Part => ({ type: "text", label, text, words: true, sign: true });
+    for (const later of [named("Bildschirm im Arbeitszimmer", "Braucht ein neueres EmberDeck."), named("Screen in the study", "Needs a newer EmberDeck.")]) for (const width of range(105, 460, 5)) {
+      expect([later.label, width, panelPlan([later], { layout: "row" }, { width, height: 106 }).faces[0]!.whole]).toEqual([later.label, width, true]);
+      const whole = range(40, 236, 6).map((height) => panelPlan([later], { layout: "row" }, { width, height }).faces[0]!.whole);
+      expect([later.label, width, whole.includes(true) && whole.slice(whole.indexOf(true)).every(Boolean)]).toEqual([later.label, width, true]);
+    }
+  });
+
   it("keeps even rows where uneven ones would only save one caption", () => {
     const parts = Array.from({ length: 12 }, (_, i) => (i % 4 < 3 ? value("CPU", "888", "%") : value("Speicher", "888", "%", "bar")));
     for (const [width, height] of [[283, 149], [346, 149], [226, 153]]) expect(new Set(panelPlan(parts, { layout: "grid", columns: 4 }, { width: width!, height: height! }).spans).size).toBe(1);

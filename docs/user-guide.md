@@ -754,8 +754,9 @@ screen** or **Both**.
   unknown widgets and dock entries are left out, invalid settings go back to their defaults, and a message
   says how many entries were changed. The original file is kept as `profile.unreadable-….json` in the data folder.
   Smaller things a newer version added stay in the profile and wait for it: a tile of the PC controls is not shown, a
-  block of a built widget and a hotkey say **Needs a newer EmberDeck.**, a shortcut keeps its tile and says so when
-  tapped, and an action chain with such a step does not start at all.
+  block of a built widget and a hotkey say **Needs a newer EmberDeck.** (on a card too small for the words the block
+  shows an arrow in a circle), a shortcut keeps its tile and says so when tapped, and an action chain with such a step
+  does not start at all.
   A setting that is missing altogether gets its default; a message about an invalid profile names the view, page,
   widget and field. A profile saved by a newer version says so once at start.
 - **Help & info → Remove EmberDeck → Remove EmberDeck completely** (installed copies only, asks first and names the

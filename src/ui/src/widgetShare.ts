@@ -3,7 +3,7 @@
 // is loaded, a preview lists the name, the blocks, the data sources and every action (Home Assistant entity, web page,
 // PC action, EmberDeck action, shortcut, audio profile). A file with invalid or dangerous content is refused with the
 // reason, never taken over in part.
-import { newerAction, newerBlock, newerSource, validCustom, type Action, type Block, type CustomWidget, type DataSource } from "./custom";
+import { newerAction, newerSource, ruleOps, validCustom, type Action, type Block, type CustomWidget, type DataSource } from "./custom";
 import { msg } from "./i18n";
 
 /* ---------- export ---------- */
@@ -18,28 +18,29 @@ export function shareableUrl(url: string): { url: string; shortened: boolean } |
   return { url: shortened ? `${parsed.protocol}//${parsed.host}${parsed.pathname}` : url, shortened };
 }
 
-const actionsOf = (block: Block) => [block.action, block.longAction].filter((a): a is Action => !!a);
-
-/** Every text of a block of a later version with the object it stands in, at any depth, but the words it shows: which of its
- * other fields hold an address is not known here (newer.ts). */
-function textsIn(holder: object): { holder: Record<string, string>; key: string; text: string }[] {
-  return Object.entries(holder).flatMap(([key, value]) => typeof value === "string" ? (key === "label" || key === "text" ? [] : [{ holder: holder as Record<string, string>, key, text: value }])
+type Held = { holder: Record<string, string>; key: string; text: string };
+/** Every text in an object with the one it stands in, at any depth. `but`: fields of the object itself to leave out; a
+ * nested one of the same name counts. */
+function textsIn(holder: object, but: readonly string[] = []): Held[] {
+  return Object.entries(holder).flatMap(([key, value]) => but.includes(key) ? [] : typeof value === "string" ? [{ holder: holder as Record<string, string>, key, text: value }]
     : value && typeof value === "object" ? textsIn(value as object) : []);
 }
+/** Every text of a built widget that may be an address: all but the words a block shows and what a known rule compares with.
+ * Which further fields of a later version hold one is not known here, also not in a part this version knows (newer.ts). */
+const textsOf = (custom: CustomWidget): Held[] => [...textsIn(custom, ["blocks"]), ...custom.blocks.flatMap((block) => [...textsIn(block, ["label", "text", "rules"]),
+  ...(block.rules ?? []).flatMap((rule) => textsIn(rule, ruleOps.includes(rule.op) ? ["value"] : []))])];
 const isLink = (text: string) => /^\s*https?:/i.test(text);
-/** The web links of a block and where they stand. */
-const linksOf = (block: Block) => (newerBlock(block) ? textsIn(block).filter(({ text }) => isLink(text))
-  : textsIn(actionsOf(block).filter((a) => a.kind === "url")).filter(({ key }) => key === "url"));
+const linksOf = (custom: CustomWidget) => textsOf(custom).filter(({ text }) => isLink(text));
 
 /** How many web links an export would shorten (for the hint in the builder). */
-export const linksToShorten = (custom: CustomWidget) => custom.blocks.flatMap(linksOf).filter(({ text }) => shareableUrl(text)?.shortened).length;
+export const linksToShorten = (custom: CustomWidget) => linksOf(custom).filter(({ text }) => shareableUrl(text)?.shortened).length;
 
 /** What the file holds: the template with shortened web links, and how many were shortened; or why it cannot be
  * exported (a text key, translated where shown). */
 export function shareableTemplate(name: string, custom: CustomWidget): { data: { name: string; custom: CustomWidget }; shortened: number } | { error: string } {
   const copy = structuredClone(custom);
   let shortened = 0;
-  for (const { holder, key, text } of copy.blocks.flatMap(linksOf)) {
+  for (const { holder, key, text } of linksOf(copy)) {
     const link = shareableUrl(text);
     if (!link) return { error: msg("Eine Webadresse im Widget ist ungültig. Bitte dort korrigieren.") };
     if (link.shortened) { holder[key] = link.url; shortened++; }
@@ -113,21 +114,19 @@ export function checkWidgetImport(data: unknown, here: { shortcuts: readonly { i
       : link.username || link.password ? msg("Eine Webadresse der Vorlage enthält einen Namen oder ein Passwort vor dem Host. Sie wird nicht geladen.") : null;
   };
   const badEntity = msg("Eine Home-Assistant-Entität der Vorlage ist ungültig. Sie wird nicht geladen.");
+  // Every address and entity passes the check, also one in a field of a later version.
+  for (const { key, text } of textsOf(custom)) {
+    const reason = isLink(text) ? badLink(text) : key === "entity" && !entity(text) ? badEntity : null;
+    if (reason) return { ok: false, reason };
+  }
   for (const block of custom.blocks) {
     sourcesOf(block.source, sources);
-    // What a later version would do with its own fields is not known here: every address and entity in them passes the same check.
-    for (const { key, text } of newerBlock(block) ? textsIn(block) : []) {
-      const reason = isLink(text) ? badLink(text) : key === "entity" && !entity(text) ? badEntity : null;
-      if (reason) return { ok: false, reason };
-    }
     for (const [action, long] of [[block.action, false], [block.longAction, true]] as const) {
       if (!action) continue;
       if (newerAction(action)) {
         actions.push({ block, long, kind: action.kind, detail: action.kind === "deck" || action.kind === "power" ? action.action : "", newer: true });
         continue;
       }
-      const reason = action.kind === "url" ? badLink(action.url) : action.kind === "ha" && !entity(action.entity) ? badEntity : null;
-      if (reason) return { ok: false, reason };
       const detail = action.kind === "deck" || action.kind === "power" ? action.action : action.kind === "ha" ? action.entity
         : action.kind === "url" ? action.url : action.kind === "shortcut" ? action.id : action.profile;
       const missing = action.kind === "shortcut" ? !here.shortcuts.some((s) => s.id === action.id)
@@ -135,6 +134,5 @@ export function checkWidgetImport(data: unknown, here: { shortcuts: readonly { i
       actions.push({ block, long, kind: action.kind, detail, ...(missing ? { missing } : {}) });
     }
   }
-  if (sources.some((source) => source.kind === "ha" && !entity(source.detail))) return { ok: false, reason: badEntity };
   return { ok: true, widget: { name: file.name, custom, sources, actions } };
 }

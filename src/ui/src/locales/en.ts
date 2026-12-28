@@ -1696,7 +1696,7 @@ export const en: Record<string, string> = {
   "Vollbild": "full screen",
   "Spieleprozesse": "game processes",
   "Wetterort": "weather location",
-  "Das Profil wäre größer als 2 MB und könnte nicht gespeichert werden. Große Shortcut-Icons, Bilder in eigenen Widgets oder lange Notizen verkleinern.": "The profile would be larger than 2 MB and could not be saved. Make large shortcut icons, widget builder pictures or long notes smaller.",
+  "Das Profil wäre größer als 2 MB und könnte nicht gespeichert werden. Große Shortcut-Icons, Bilder in eigenen Widgets oder lange Notizen verkleinern.": "The profile would be larger than 2 MB and could not be saved. Make large shortcut icons, pictures in custom widgets or long notes smaller.",
   "Zusammenfassung der früheren Anfrage": "Summary of the earlier request",
   "Gilt ab dem nächsten Laden des Hintergrunds.": "Applies the next time the background loads.",
   "Online-Zugriff für diesen Web-Hintergrund erlauben": "Allow online access for this web background",

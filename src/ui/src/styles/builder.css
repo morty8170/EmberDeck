@@ -16,6 +16,9 @@
 .cw-text-value { font-size: max(12px, calc(var(--font) * var(--card-text, 1))); font-weight: 600; color: var(--block-color); }
 /* Too little room in any arrangement: the value stays whole, words end with "…", never inside a line. */
 .cw-block[data-cut] :is(.cw-label, .cw-button-label, .cw-number[data-words]) { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* A block of a later version without room for its sentence. */
+.cw-text[data-sign] { align-items: center; text-align: center; }
+.cw-text[data-sign] svg { flex: none; width: calc(var(--mark) * var(--card-text, 1)); height: calc(var(--mark) * var(--card-text, 1)); color: var(--accent); }
 /* A caption narrower than one letter does not show at all, rather than a stroke of it. */
 .cw-block[data-cut] .cw-label { clip-path: inset(0 0 0 calc((10px - 100%) * 99)); }
 /* One line: the caption at the left, the value at the right. */

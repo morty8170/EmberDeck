@@ -308,7 +308,7 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
       below={trial ? <div className="we-trial"><p>{t("So sähe es aus.")}</p><button type="button" className="we-quiet" onClick={() => setTrial(null)}>{t("Zurück")}</button><button type="button" className="we-quiet we-yes" onClick={() => apply(trial)}>{t("Übernehmen")}</button></div>
         : !places.flat && <p className="we-lead">{held ? (held.bin ? t("Loslassen entfernt es.") : held.index !== null ? t("Loslassen legt es hier ab.") : t("Zieh es auf dein Widget.")) : empty ? t("Dein Widget auf dem Dashboard bleibt so lange wie vorher.") : open || instead ? t("Zieh die Teile, um sie zu sortieren.") : places.upright ? t("Unten antippen fügt hinzu. Ein Teil antippen ändert es.") : t("Links antippen fügt hinzu. Ein Teil antippen ändert es.")}</p>} />}>
     {held && createPortal(<div ref={ghost} className="we-ghost" aria-hidden="true">{held.picture}</div>, layer() ?? document.body)}
-    {importing && <WidgetImportPreview widget={importing} onCancel={() => setImporting(null)} onLoad={() => { const { name, custom: made } = importing; setImporting(null); apply({ name, custom: markImportedCustom(structuredClone(made)) }); }} />}
+    {importing && <WidgetImportPreview widget={importing} onCancel={() => setImporting(null)} onLoad={() => { const { name, custom: made } = importing; setImporting(null); const custom = structuredClone(made); markImportedCustom(custom); apply({ name, custom }); }} />}
   </EditorShell>;
 }
 

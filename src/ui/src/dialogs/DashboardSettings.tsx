@@ -24,10 +24,11 @@ const shortcutTypes: { type: Shortcut["type"]; label: string; hint: string; Icon
   { type: "system", label: msg("Windows"), hint: msg("Windows-Einstellung öffnen"), Icon: Monitor },
 ];
 for (const item of shortcutTypes) localize(item, ["label", "hint"]);
-/** A start folder that is not the program's own makes the host ask every time (LauncherService.RequiresConfirmation). */
+/** A start folder that is not the program's own makes the host ask every time (LauncherService.RequiresConfirmation). A
+ * shortcut of a later version may have no target. */
 function ownStartFolder({ target, workingDirectory }: Shortcut) {
   const folder = workingDirectory?.trim().replace(/[\\/]+$/, "");
-  return !!folder && folder.toLowerCase() !== target.trim().replace(/\//g, "\\").replace(/\\[^\\]*$/, "").toLowerCase();
+  return !!folder && folder.toLowerCase() !== (target ?? "").trim().replace(/\//g, "\\").replace(/\\[^\\]*$/, "").toLowerCase();
 }
 const systemTargets = [["audio", msg("Sound")], ["display", msg("Anzeige")], ["discord", msg("Discord")]] as const;
 function ShortcutGlyph({ shortcut, size = 24 }: { shortcut: Pick<Shortcut, "type" | "icon">; size?: number }) {
