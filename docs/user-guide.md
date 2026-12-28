@@ -409,8 +409,8 @@ PC's dashboard, or for one device in the window **Phone & tablet**; a phone or t
 - The card's settings have **Edit widget**, too.
 - A new one from **Add widget** (**Widget hinzufügen**) opens at once with the ready-made widgets.
 
-**How it works.** The dashboard steps back, your real widget stands at the right, the shelf at the left (on an upright
-screen the widget is above and the shelf below).
+**How it works.** The dashboard steps back, your real widget stands at the right, the shelf at the left. On an upright
+screen, and for a very wide widget, the widget is above and the shelf below.
 
 - **Tap something on the shelf** and it is in the widget. The tiles show what the value is right now. The search
   understands everyday words in English and German.
@@ -422,6 +422,8 @@ screen the widget is above and the shelf below).
   zum Entfernen**). Nothing needs dragging: the arrows and the bin of an open part do the same.
 - **With the keyboard** arrows go from tile to tile, Enter adds, Shift and the arrows sort a part, Delete removes it,
   Ctrl+Z goes a step back and Escape closes one thing after the other.
+- On and off are shown in words (**On**, **Muted**), also who speaks in Discord. A widget from before 0.36 keeps its 1 and
+  0 until you switch on **In words** (**In Worten**) for that part.
 - Everything counts at once and is saved by itself. Undo goes back step by step, but never behind the moment you opened
   the editor. An empty widget is not saved: the one from before stays.
 
@@ -435,7 +437,8 @@ A widget holds up to twelve parts.
 too narrow for it, the parts move into other rows, in the same order, instead of being cut off.
 
 **Templates.** Eight ready-made widgets and your own ones. Where you have already built something, a template first only
-shows itself; **Apply** (**Übernehmen**) takes it, and **Undo** in the message brings yours back. **Keep as a template**
+shows itself. **Apply** (**Übernehmen**), **Done** (**Fertig**) or simply going on with it takes it, **Back** (**Zurück**)
+leaves it, and **Undo** in the message brings yours back. **Keep as a template**
 (**Als Vorlage merken**) keeps the widget as it is now.
 
 **Files.** Save a widget as `*.emberdeck-widget.json` or load one:
