@@ -925,6 +925,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
     {
         try
         {
+            Task? files = null;
             await _runOnUi(async () =>
             {
                 if (session.IsClosed) return;
@@ -962,6 +963,14 @@ public sealed partial class RemoteServer : IAsyncDisposable
                     return;
                 }
 
+                // Photos and files for the PC (RemoteServer.Upload.cs): allowed here, done elsewhere, awaited below.
+                if (Uploads is { } uploads && RemoteUploads.Handles(method))
+                {
+                    if (uploads.Allows(stored)) files = FilesAsync(uploads, session, id, method, a);
+                    else session.Respond(id, null, RemoteRefused.NotGranted().Message);
+                    return;
+                }
+
                 var name = RemoteCommandTable.Names.Contains(method, StringComparer.Ordinal) ? method : "unbekannt";
                 try
                 {
@@ -981,6 +990,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
                     session.Respond(id, null, CommandErrors.Describe(ex, name));
                 }
             }).ConfigureAwait(false);
+            if (files != null) await files.ConfigureAwait(false);
         }
         catch (Exception ex) { Log.Info(Area, "command: " + ex.GetType().Name); }
     }
@@ -1357,7 +1367,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
                 else if (server._hub.Sessions.Count(s => s.Device.Id == device.Id) < MaxSessionsPerDevice)
                 {
                     admitted = new RemoteSession(RemoteCrypto.B64Url(RemoteCrypto.Random(12)), device, SessionSendAsync, SessionCloseAsync, _viewport,
-                        secure: binding.Loopback) { Listener = RemoteListeners.Of(binding), Sign = _auth.Sign, VpnKey = _auth.VpnKeyUsed };
+                        secure: binding.Loopback) { Listener = RemoteListeners.Of(binding), Sign = _auth.Sign, VpnKey = _auth.VpnKeyUsed, FromHome = fromHome };
                     // Ready goes first: whatever the hub publishes comes after it. The remote access's address follows, signed.
                     admitted.SendControl(ReadyFrame(device, admitted, appShipped, _auth.ReadyMac));
                     if (server.SaysVpn(_client != null || _road) && server.VpnFrame(admitted) is { } vpn) admitted.SendControl(vpn);
