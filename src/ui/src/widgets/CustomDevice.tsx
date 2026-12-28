@@ -5,13 +5,14 @@
 // text's colour unless the block or one of its rules gives them one; the accent is for what is on, running or filled.
 import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
 import { AppWindow, BellOff, Blocks, Globe, HeadphoneOff, Headphones, House, LayoutDashboard, Lock, MicOff, MonitorOff, Play, SkipBack, SkipForward, Timer, Zap, type LucideIcon } from "lucide-react";
-import { useBlockData, usePress } from "../CustomWidget";
+import { signs, useBlockData, usePress } from "../CustomWidget";
 import { applyRules, blockLabels, drawnCustom, formatReading, readSource, type Action, type Block, type Context, type CustomWidget } from "../custom";
 import { nameWidth } from "../evenRow";
 import { controlState, domainIcons, RateGraph } from "../extraWidgets";
 import { cardTextScale, useCardSize } from "../featureHooks";
 import type { HotkeyAction } from "../hotkeys";
 import { msg, t } from "../i18n";
+import { useModule } from "../lazyPart";
 import { unitText, withUnit } from "../numberFormat";
 import { powerActions } from "../PowerWidget";
 import { arrange, isStory, type Cell, type Piece, type Plan, type Room } from "./customArrange";
@@ -44,8 +45,8 @@ const capital = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slic
 
 /** A value, however it looks: with an action it is a button. */
 const valued = (type: Block["type"]) => ["value", "ring", "bar", "graph"].includes(type);
-/** The block as it shows now, or null when a rule hides it. */
-function showBlock(block: Block, ctx: Context): Shown | null {
+/** The block as it shows now, or null when a rule hides it. `chosen`: the symbol the person gave it. */
+function showBlock(block: Block, ctx: Context, chosen?: LucideIcon): Shown | null {
   const reading = readSource(block.source, ctx), { color, hide } = applyRules(block.rules, reading);
   if (hide) return null;
   const { type, source } = block, button = type === "button", toggle = type === "toggle", pressed = button || toggle, value = formatReading(block, reading);
@@ -65,7 +66,7 @@ function showBlock(block: Block, ctx: Context): Shown | null {
   const on = reading.value === 1 || (toggle && (device?.state === "open" || device?.state === "playing"));
   const states = button ? (source && value.trim() ? [withUnit(value, unit)] : []) : !toggle || !source ? []
     : away ? [t("Nicht erreichbar"), t("Offline")] : [device ? controlState(device) : reading.words ? capital(reading.text ?? "") : on ? t("An") : t("Aus")];
-  const both = source && "field" in source ? words[source.field] : undefined, Sign = button ? signOf(block) : undefined;
+  const both = source && "field" in source ? words[source.field] : undefined, Sign = button ? chosen ?? signOf(block) : undefined;
   const longest = (list: readonly string[]) => list.reduce((a, b) => (nameWidth(b, 1) > nameWidth(a, 1) ? b : a));
   const piece: Piece = { type, label, text: widest ?? text, unit, size: block.size, ...(widest === null ? { words: true } : {}), ...(Sign ? { sign: true } : {}), ...(away ? { away } : {}), ...(valued(type) && (block.action || block.longAction) ? { tap: true } : {}),
     states: button ? states.map((s) => digits(s, reading.value)) : states.length === 1 ? [longest([states[0], ...(both ? both.map((w) => capital(t(w))) : [t("An"), t("Aus")])])] : states };
@@ -184,7 +185,8 @@ function Built({ custom: sent, title }: { custom: CustomWidget; title?: string }
   const { execute, dialog } = useDeviceBlocks();
   const [open, setOpen] = useState(false);
   const show = (from: HTMLElement | null) => { opener.current = from; setOpen(true); };
-  const blocks = custom.blocks.flatMap((block) => showBlock(block, ctx) ?? []), pieces = blocks.map((b) => b.piece);
+  const icons = useModule(custom.blocks.some((block) => block.sign) ? signs : null);
+  const blocks = custom.blocks.flatMap((block) => showBlock(block, ctx, icons?.signIcon(block.sign)) ?? []), pieces = blocks.map((b) => b.piece);
   // The same card gets the same arrangement; it is worked out anew only when something it counts with changed.
   const last = useRef<{ key: string; plan: Plan } | null>(null);
   const key = JSON.stringify([pieces, custom.layout, custom.columns, room, !room.em]);

@@ -31,8 +31,8 @@ export interface Face { look: "stack" | "side" | "sign" | "line"; label: number;
 /** `tracks`: columns of the raster in which each block takes its `spans`; null: one row or column, as built. `gap`: between
  * blocks beside and below each other; `pad`: the margin inside a surface, at its sides and above and below; what stands on the
  * card itself keeps half of it. Each follows its own side of the card only: a higher card never makes a column narrower.
- * `lost`: what has no room. */
-export interface PanelPlan { tracks: number | null; spans: number[]; gap: readonly [number, number]; pad: readonly [number, number]; faces: Face[]; lost: Lost }
+ * `lost`: what has no room. `rows`: the heights of the rows where they are not equal. */
+export interface PanelPlan { tracks: number | null; rows?: readonly number[]; spans: number[]; gap: readonly [number, number]; pad: readonly [number, number]; faces: Face[]; lost: Lost }
 /** `target`: the least side of a button (a finger's 44 px where the PC has a touch screen). */
 export interface PanelRoom { width: number; height: number; target?: number }
 
@@ -322,6 +322,17 @@ function filled(count: number, cols: number): Raster {
   return { tracks, rows: Math.ceil(count / cols), spans: Array.from({ length: count }, (_, i) => tracks / (i < count - last ? cols : last)) };
 }
 
+/** `raised` px for each row with a button, the others share the rest of `height` (without the gaps). Null where equal rows are as
+ * high anyway, or where a number would not stand in the others. */
+function raise(parts: readonly Part[], { tracks, rows, spans }: Raster, height: number, raised: number): number[] | null {
+  if (height / rows >= raised) return null;
+  const taps = Array.from({ length: rows }, () => false);
+  let row = 0, used = 0;
+  spans.forEach((span, i) => { if (used + span > tracks) { row++; used = 0; } used += span; if (pressed(parts[i]!)) taps[row] = true; });
+  const high = taps.filter(Boolean).length, rest = (height - high * raised) / (rows - high);
+  return high && high < rows && rest >= .8 * VALUE ? taps.map((tap) => (tap ? raised : rest)) : null;
+}
+
 /** The blocks' places and sizes on a card with `room` px for them (at the normal text size: with larger letters a card is
  * arranged like a smaller one). Before it is measured: as it was built. */
 export function panelPlan(blocks: readonly Part[], wish: Pick<CustomWidget, "layout" | "columns">, room: PanelRoom): PanelPlan {
@@ -335,16 +346,29 @@ export function panelPlan(blocks: readonly Part[], wish: Pick<CustomWidget, "lay
     return { pad, faces, lost, strip, score: Math.min(...good) + .2 * sum(good) / count - (strip > 1 ? .5 * Math.log(strip) + .1 : 0) };
   };
   if (!count) return { tracks: null, spans: [], gap, pad: [6, 6], faces: [], lost: [0, 0, 0, 0, 0, 0, 0] };
-  const inRaster = ({ tracks, rows, spans }: Raster) => spans.map((span) => ({ width: (width - beside * (tracks - 1)) / tracks * span + beside * (span - 1), height: (height - below * (rows - 1)) / rows }));
+  const inRaster = ({ tracks, rows, spans }: Raster, heights?: readonly number[]) => {
+    let row = 0, used = 0;
+    return spans.map((span) => {
+      if (used + span > tracks) { row++; used = 0; }
+      used += span;
+      return { width: (width - beside * (tracks - 1)) / tracks * span + beside * (span - 1), height: heights?.[row] ?? (height - below * (rows - 1)) / rows };
+    });
+  };
+  /** A raster with equal rows, and with higher ones for its buttons where those would be too low: for a symbol and the name, for a
+   * finger, at least for hitting it. */
+  const ways = (raster: Raster) => [undefined, ...[Math.max(52, target), target, .82 * target].flatMap((raised) => { const rows = raise(parts, raster, height - below * (raster.rows - 1), raised); return rows ? [rows] : []; })].map((rows) => ({ rows, ...judge(inRaster(raster, rows)) }));
   const raster = wish.layout === "grid" ? built(parts, wish.columns ?? 2) : null, total = sum(parts.map(weight));
-  const own = judge(raster ? inRaster(raster) : parts.map((p) => (wish.layout === "row" ? { width: (width - beside * (count - 1)) * weight(p) / total, height } : { width, height: (height - below * (count - 1)) * weight(p) / total })));
-  const kept: PanelPlan = { tracks: raster?.tracks ?? null, spans: raster?.spans ?? [], gap, pad: own.pad, faces: own.faces, lost: own.lost };
+  const own: ReturnType<typeof judge> & { rows?: readonly number[] } = raster ? ways(raster).reduce((a, b) => (fewer(b.lost, a.lost) < 0 ? b : a)) : judge(parts.map((p) => (wish.layout === "row" ? { width: (width - beside * (count - 1)) * weight(p) / total, height } : { width, height: (height - below * (count - 1)) * weight(p) / total })));
+  const kept: PanelPlan = { tracks: raster?.tracks ?? null, ...(own.rows ? { rows: own.rows } : {}), spans: raster?.spans ?? [], gap, pad: own.pad, faces: own.faces, lost: own.lost };
   if (!measured || count < 2 || (own.strip <= 1 && !own.lost.some(Boolean) && !own.faces.some((one) => one.look === "sign"))) return kept;
   let best: { plan: PanelPlan; score: number } | null = null;
   for (let cols = 1; cols <= count; cols++) {
     // A last row with fewer, wider blocks looks less even; most of all buttons, which should be equal.
-    const other = filled(count, cols), { tracks, spans } = other, tried = judge(inRaster(other)), score = tried.score - (new Set(spans).size > 1 ? (buttons ? .3 : .12) : 0), more = best ? fewer(tried.lost, best.plan.lost) : -1;
-    if (more < 0 || (!more && score > best!.score + 1e-6)) best = { plan: { tracks, spans, gap, pad: tried.pad, faces: tried.faces, lost: tried.lost }, score };
+    const other = filled(count, cols), { tracks, spans } = other;
+    for (const { rows, pad, faces, lost, score: made } of ways(other)) {
+      const score = made - (new Set(spans).size > 1 ? (buttons ? .3 : .12) : 0) - (rows ? .12 : 0), more = best ? fewer(lost, best.plan.lost) : -1;
+      if (more < 0 || (!more && score > best!.score + 1e-6)) best = { plan: { tracks, ...(rows ? { rows } : {}), spans, gap, pad, faces, lost }, score };
+    }
   }
   const more = fewer(best!.plan.lost, own.lost);
   return more < 0 || (!more && best!.score > own.score + .1) ? best!.plan : kept;

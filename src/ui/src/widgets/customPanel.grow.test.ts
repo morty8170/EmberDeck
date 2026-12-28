@@ -37,13 +37,13 @@ for (const target of [32, 44]) for (const de of [true, false]) describe(`${targe
     }));
     expect(less).toEqual([]);
   });
-  // A symbol says less than a name or a ring does: it may give way to one of those, never to nothing.
+  // A symbol says less than a name or a ring does: it may give way to one of those, or to a button a finger can hit, never to nothing.
   it.each(["five", "eight", "twelve", "game", "music"])("nor does a button lose its symbol or a switch its look for nothing: %s", (name) => {
     const [parts, wish] = widgets(de)[name]!, less: string[] = [];
-    const seen = widths.map((width) => heights.map((height) => { const plan = panelPlan(parts, wish, { width, height, target }); return { fair: !plan.lost[0], worth: named(plan) + signs(parts, plan), symbols: symbols(parts, plan) }; }));
+    const seen = widths.map((width) => heights.map((height) => { const plan = panelPlan(parts, wish, { width, height, target }); return { fair: !plan.lost[0], worth: named(plan) + signs(parts, plan), low: plan.lost[2], symbols: symbols(parts, plan) }; }));
     widths.forEach((width, i) => heights.forEach((height, j) => {
       const now = seen[i]![j]!;
-      for (const was of [seen[i - 1]?.[j], seen[i]![j - 1]]) if (was?.fair && now.worth <= was.worth && now.symbols < was.symbols) less.push(`${width}x${height}: ${was.symbols} > ${now.symbols}`);
+      for (const was of [seen[i - 1]?.[j], seen[i]![j - 1]]) if (was?.fair && now.worth <= was.worth && now.low >= was.low && now.symbols < was.symbols) less.push(`${width}x${height}: ${was.symbols} > ${now.symbols}`);
     }));
     expect(less).toEqual([]);
   });

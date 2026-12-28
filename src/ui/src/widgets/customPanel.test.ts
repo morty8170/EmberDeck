@@ -23,7 +23,8 @@ function places(plan: PanelPlan, { width, height }: PanelRoom) {
   const tracks = plan.tracks!;
   let lines = 1, used = 0;
   for (const span of plan.spans) { if (used + span > tracks) { lines++; used = 0; } used += span; }
-  return { lines, height: (height - plan.gap[1] * (lines - 1)) / lines, widths: plan.spans.map((span) => (width - plan.gap[0] * (tracks - 1)) / tracks * span + plan.gap[0] * (span - 1)) };
+  const heights = plan.rows ?? Array.from({ length: lines }, () => (height - plan.gap[1] * (lines - 1)) / lines);
+  return { lines, height: Math.min(...heights), heights, widths: plan.spans.map((span) => (width - plan.gap[0] * (tracks - 1)) / tracks * span + plan.gap[0] * (span - 1)) };
 }
 const missing = (plan: PanelPlan) => plan.faces.filter((face) => !face.whole || face.bare).length;
 
@@ -133,6 +134,21 @@ describe("panelPlan", () => {
     expect(wrong).toEqual([]);
   });
 
+  it("a row with a button takes the height that rows of values can spare, so a finger hits it", () => {
+    const shelf = [value("Prozessor", "888", "%", "ring"), value("Grafik", "888", "%", "ring"), value("Arbeitsspeicher", "888", "%", "ring"), value("Download", "88,8", "Mbit/s", "graph"), { type: "button", text: "Mikro stumm", sign: true } as Part];
+    // The room of cards of 2 × 2 and 3 × 2 at 1540 × 720.
+    for (const [width, height] of [[206, 135], [336, 135]] as const) {
+      const room = { width, height, target: 44 }, plan = panelPlan(shelf, { layout: "row" }, room), at = places(plan, room), equal = (height - plan.gap[1] * (at.lines - 1)) / at.lines;
+      expect(plan.lost.slice(0, 1), `${width}x${height}`).toEqual([0]);
+      expect(at.heights.at(-1), `${width}x${height}, equal rows would be ${equal.toFixed(0)}`).toBeGreaterThanOrEqual(43.9);
+      expect(at.heights.reduce((a, b) => a + b, 0) + plan.gap[1] * (at.lines - 1), "all of the card").toBeCloseTo(height, 1);
+    }
+    // On the 2 × 3 card at 800 × 480 more height for the button would cut a name.
+    expect(places(panelPlan(shelf, { layout: "row" }, { width: 102, height: 128, target: 44 }), { width: 102, height: 128 }).heights.at(-1)).toBeGreaterThan(36);
+    // With room for everybody the rows stay equal.
+    const large = panelPlan(shelf, { layout: "row" }, { width: 240, height: 420, target: 44 });
+    expect(large.rows).toBeUndefined();
+  });
   it("writes nothing below 12 px, one size for one rank, and fills its rows", () => {
     for (const de of languages) for (const [name, [parts, wish]] of Object.entries(built(de))) for (const width of range(104, 1468, 62)) for (const height of range(62, 544, 34)) {
       const plan = panelPlan(parts, wish, { width, height }), at = `${name} ${width}x${height}`, numbers = plan.faces.filter((_, i) => parts[i].type === "value");

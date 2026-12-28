@@ -148,7 +148,7 @@ export function useBlockData(custom: CustomWidget): { ctx: Context; history: Rec
   return { ctx, history: history.current };
 }
 /** The symbols buttons can carry load with the first widget that has one. */
-const signs = lazyModule(() => import("./editor/signs"));
+export const signs = lazyModule(() => import("./editor/signs"));
 /** A built widget on the PC and in the builder; a phone or tablet draws it for its own card (widgets/CustomDevice.tsx). */
 export function CustomWidgetView({ custom: saved }: { custom: CustomWidget }) {
   const custom = drawnCustom(saved), root = useRef<HTMLDivElement>(null), room = usePanelRoom(root);
@@ -157,7 +157,7 @@ export function CustomWidgetView({ custom: saved }: { custom: CustomWidget }) {
   const execute = (block: Block, long: boolean) => runs(long ? block.longAction : block.action, buttonRun(widget, block.id, long), block.label?.trim() ?? "");
   const icons = useModule(custom.blocks.some((b) => b.sign) ? signs : null);
   const blocks = custom.blocks.flatMap((block) => showBlock(block, ctx) ?? []), plan = panelPlan(blocks.map((shown) => shown.part), custom, room);
-  return <div ref={root} className={`cw cw-layout-${plan.tracks ? "grid" : custom.layout}`} data-alone={blocks.length === 1 || undefined} data-one={(plan.tracks ? plan.tracks === 1 : custom.layout === "column") || undefined} style={{ "--cw-columns": plan.tracks ?? 1, "--gap-x": px(plan.gap[0]), "--gap-y": px(plan.gap[1]), "--pad-x": px(plan.pad[0]), "--pad-y": px(plan.pad[1]) } as CSSProperties}>
+  return <div ref={root} className={`cw cw-layout-${plan.tracks ? "grid" : custom.layout}`} data-alone={blocks.length === 1 || undefined} data-one={(plan.tracks ? plan.tracks === 1 : custom.layout === "column") || undefined} style={{ "--cw-columns": plan.tracks ?? 1, gridTemplateRows: plan.rows?.map((row) => `minmax(0, ${Math.round(row * 10) / 10}fr)`).join(" "), "--gap-x": px(plan.gap[0]), "--gap-y": px(plan.gap[1]), "--pad-x": px(plan.pad[0]), "--pad-y": px(plan.pad[1]) } as CSSProperties}>
     {blocks.map((shown, i) => <BlockView key={shown.block.id} shown={shown} face={plan.faces[i]} span={plan.spans[i]} history={history[shown.block.id] ?? []} sign={icons?.signIcon(shown.block.sign)} execute={execute} />)}
   </div>;
 }
