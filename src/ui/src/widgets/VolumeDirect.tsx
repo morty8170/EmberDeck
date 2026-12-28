@@ -47,10 +47,12 @@ export function VolumeCard() {
   const quiet = muted && !level.dragging;
   const Icon = quiet ? VolumeX : shown < 1 ? Volume : shown < 50 ? Volume1 : Volume2;
   // Under the number: which output it is (while calls go to another one: that this moves only this one), or what a muted one
-  // is set to. No word of it is broken; where there is room for one
-  // line only, it is there whole or not at all.
-  const line = quiet ? percent(shown) : only?.only ? `${t("Ausgabe")}, ${t("nur {name}", { name: only.name })}` : deviceNameParts(output?.name ?? "").main;
-  const em = lines === 1 ? textEm(line, 600, font) : Math.max(...parts(line).map((word) => textEm(word, 600, font))), long = em * 12 > under;
+  // is set to. No word of it is broken, nor what comes after the comma where that fits; where there is room for one line only,
+  // it is there whole or not at all.
+  const both = !quiet && only?.only ? [`${t("Ausgabe")},`, t("nur {name}", { name: only.name })] : null, wide = (texts: string[]) => Math.max(...texts.map((text) => textEm(text, 600, font)));
+  const whole = both && lines > 1 && wide(both) * 12 <= under ? both : null;
+  const line = whole ? whole.map((text) => text.replaceAll(" ", "\u00a0")).join(" ") : quiet ? percent(shown) : both?.join(" ") ?? deviceNameParts(output?.name ?? "").main;
+  const em = wide(whole ?? (lines === 1 ? [line] : parts(line))), long = em * 12 > under;
   const muteLabel = muted ? t("{name}: Stummschaltung aufheben", { name: t("Ausgabe") }) : t("{name} stummschalten", { name: t("Ausgabe") });
   const step = (way: -1 | 1) => <button type="button" className="level-button"
     aria-label={way < 0 ? t("{label} verringern", { label: t("Lautstärke") }) : t("{label} erhöhen", { label: t("Lautstärke") })}

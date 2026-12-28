@@ -26,8 +26,10 @@ import "./mixerDirect.css";
 const normalSize = { width: 260, height: 180 };
 
 /** One channel. `row`: symbol, name and value beside each other, else one below the other. `lead`: before them a mute button,
- * a symbol, both ("whole": a row of the sheet) or nothing; without the button a tap anywhere on the channel mutes. `bare`: no room for the name, `cut`: LevelName. */
-function Channel({ channel, axis, row, lead, bare, cut, onHold }: { channel: MixChannel; axis: LevelAxis; row: boolean; lead?: "button" | "symbol" | "whole"; bare?: boolean; cut?: boolean; onHold?: () => void }) {
+ * a symbol, both ("whole": a row of the sheet) or nothing; without the button a tap anywhere on the channel mutes. `bare`: no room for the name, `cut`: LevelName.
+ * `icon`: a program's icon besides the button; above each other the other channels keep its place free, so the numbers stay on
+ * one line. */
+function Channel({ channel, axis, row, lead, icon, bare, cut, onHold }: { channel: MixChannel; axis: LevelAxis; row: boolean; lead?: "button" | "symbol" | "whole"; icon?: boolean; bare?: boolean; cut?: boolean; onHold?: () => void }) {
   const { set } = useChannel(channel);
   const level = useLevel({ axis, pct: Math.round(channel.volume * 100), mute: channel.mute, label: channel.label, onHold,
     setVolume: (volume) => set({ volume }), setMute: (mute) => set({ mute }) });
@@ -41,6 +43,7 @@ function Channel({ channel, axis, row, lead, bare, cut, onHold }: { channel: Mix
       {/* A program has its icon, while it is muted the crossed speaker; in the sheet the button says that. */}
       {lead === "symbol" && <span className="mix-sign" aria-hidden="true">{channel.program && !muted ? <ProgramSign program={channel.program} /> : <Sign className="level-symbol" />}</span>}
       {lead === "whole" && channel.program && <ProgramSign program={channel.program} />}
+      {icon && (channel.program || !row) && <span className="mix-icon" aria-hidden="true">{channel.program && <ProgramSign program={channel.program} />}</span>}
       {!bare && <span className="mix-label" title={channel.whole}><LevelName name={loose(name)} cut={cut} /></span>}
       {channel.detail && <small className="mix-detail">{channel.detail}</small>}
       <LevelValue level={level} />
@@ -86,10 +89,10 @@ export function MixerCard({ widget }: { widget: Widget }) {
   const shown = [...chosen.filter((c) => c.kind === "output"), ...seats.flatMap((key) => channels.filter((c) => c.key === key)), ...chosen.filter((c) => c.kind === "input")];
   const px = (value: number) => `${Math.round(value * 10) / 10}px`;
   return <div ref={root} className="fit-box mix-card" data-more={place} {...touch.on} style={{ "--gap": px(form.gap), "--cols": form.cols, "--rows": form.rows, "--name": px(form.name),
-    "--lines": form.lines, "--keep": form.look === "stack" && form.cols > 1 ? form.lines : 1, "--value": px(form.value), "--symbol": px(form.symbol), "--side": px(form.side), "--space": px(form.space) } as CSSProperties}>
+    "--lines": form.lines, "--keep": form.look === "stack" && form.cols > 1 ? form.lines : 1, "--value": px(form.value), "--symbol": px(form.symbol), "--icon": px(form.icon ?? 0), "--side": px(form.side), "--space": px(form.space) } as CSSProperties}>
     {!output ? <DeviceEmpty icon={VolumeX} title={t("Kein Gerät")} detail={audioError || t("Kein aktives Ausgabegerät.")} /> : <ul className="mix-levels" aria-label={t("Lautstärken")}>
       {shown.map((channel) => <li key={channel.key}><Channel channel={channel} axis={form.axis} row={form.look === "row"}
-        lead={form.buttons ? "button" : form.symbol ? "symbol" : undefined} bare={!form.name} cut={form.cut > 0} onHold={showAll} /></li>)}
+        lead={form.buttons ? "button" : form.symbol ? "symbol" : undefined} icon={!!form.icon && room > 0} bare={!form.name} cut={form.cut > 0} onHold={showAll} /></li>)}
       {hidden > 0 && place !== "title" && <li><PlusChip ref={more} count={hidden} onOpen={showAll} /></li>}
     </ul>}
     {output && !hidden && !head && <button ref={more} type="button" className="level-button level-tucked" aria-label={t("Mixer öffnen")} onClick={showAll}><SlidersVertical /></button>}

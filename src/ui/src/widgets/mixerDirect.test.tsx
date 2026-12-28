@@ -18,6 +18,21 @@ const raise = (el: HTMLElement) => el.dataset.axis === "x" ? drag(el, [0, 100], 
 beforeEach(() => { localStorage.clear(); forgetHintsForTests(); onOpen.mockReset(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); asRole("panel"); });
 
+describe("the volume card's line", () => {
+  it("never breaks between “nur” and the output it moves", async () => {
+    const audio = testAudio(), devices = [{ ...audio.devices[0], name: "Gaming (Demo Headset)" }, { ...audio.devices[1], name: "Chat (Demo Headset)", communications: true }, audio.devices[3]];
+    await showAudio("volume", { width: 100, height: 300, audio: { ...audio, devices } });
+    const line = document.querySelector<HTMLElement>(".volume-under")!;
+    expect(line.textContent).toBe("Ausgabe, nur\u00a0Gaming");
+    expect(line.querySelector(".level-part")).toBeNull();
+    // Its letters follow the longer of both pieces.
+    const wide = Number(line.style.getPropertyValue("--em"));
+    cleanup();
+    await showAudio("volume", { width: 100, height: 300, audio: { ...audio, devices: [{ ...devices[0], name: "Game (Demo Headset)" }, devices[1], devices[2]] } });
+    expect(Number(document.querySelector<HTMLElement>(".volume-under")!.style.getPropertyValue("--em"))).toBeLessThan(wide);
+  });
+});
+
 describe("the mixer card on a phone", () => {
   it("shows every channel where they fit; dragging one sets its volume, tapping it mutes it", async () => {
     await showAudio("mixer", { width: 300, height: 150 });
@@ -105,6 +120,30 @@ describe("the mixer card on a phone", () => {
     expect(names()).toEqual(["Ausgabe", "Testspiel", "Firefox", "Spotify", "Mikro"]);
     await say([play, music, web, { ...chat, title: "Alarm" }]);
     expect(names()).toEqual(["Ausgabe", "Testspiel", "Firefox", "Spotify", "Alarm", "Mikro"]);
+  });
+
+  it("sits in its first order whatever size it was measured with before anybody saw it", async () => {
+    const audio = testAudio();
+    // Only the music plays now, so it would get one of the two places of a small card.
+    const sessions = audio.sessions.map((s) => ({ ...s, game: undefined, heard: s.name === "Spotify" ? "now" as const : "recent" as const }));
+    let small = false;
+    await showAudio("mixer", { height: 150, audio: { sessions }, width1: () => ((small ||= document.querySelectorAll(".mix-channel").length === 3) ? 300 : 150) });
+    expect(small).toBe(true);
+    expect(names()).toEqual(["Ausgabe", "Discord", "Firefox", "Spotify", "Testspiel", "Mikro"]);
+  });
+
+  it("keeps the programs' icons on a card with buttons, and the numbers on one line", async () => {
+    await showAudio("mixer", { form: "tablet", controlMode: "buttons", width: 1100, height: 500 });
+    const faces = [...document.querySelectorAll(".mix-card .mix-face")];
+    expect(faces).toHaveLength(6);
+    expect(faces.every((face) => face.querySelector(".level-button"))).toBe(true);
+    // The output and the microphone have an empty place there: their one symbol is on the button.
+    expect(faces.map((face) => !!face.querySelector(".mix-app"))).toEqual([false, true, true, true, true, false]);
+    expect(faces.every((face) => face.querySelector(".mix-icon"))).toBe(true);
+    // Nothing plays: no empty places.
+    cleanup();
+    await showAudio("mixer", { form: "tablet", controlMode: "buttons", width: 1100, height: 500, audio: { sessions: [] } });
+    expect(document.querySelector(".mix-card .mix-icon")).toBeNull();
   });
 
   it("changes nothing but levels while a finger is on it and for three seconds after", async () => {

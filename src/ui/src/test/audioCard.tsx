@@ -45,15 +45,17 @@ export interface AudioCardOptions {
   role?: HostRole; form?: DeviceLayout["form"]; tier?: RemoteTierName; width?: number; height?: number; controlMode?: DeviceLayout["controlMode"]; audio?: Partial<Audio>;
   /** The card shows its title line. */
   titled?: boolean;
+  /** Its width every time it is asked for, where that changes. */
+  width1?: () => number;
 }
 export const onOpen = vi.fn();
 /** The widget in a card with `width` × `height` px of room, on a page of `role` (a device with a layout of `form`). */
-export async function showAudio(kind: WidgetKind, { role = "remote", form = "phone", tier = "control", width = 150, height = 150, controlMode, audio, titled }: AudioCardOptions = {}) {
+export async function showAudio(kind: WidgetKind, { role = "remote", form = "phone", tier = "control", width = 150, height = 150, controlMode, audio, titled, width1 }: AudioCardOptions = {}) {
   asRole(role);
   const profile = defaultProfile();
   if (role !== "panel") profile.deviceLayouts = [{ ...newDeviceLayout(form, "Gerät"), ...(controlMode ? { controlMode } : {}) }];
   fakeDeck.reset({ profile, snapshot: normalizeSnapshot({ audio: { ...testAudio(), ...audio } } as unknown as Partial<Snapshot>) });
-  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(width1 ?? (() => width));
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(height);
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(titled ? 44 : 0);
   const content = <div className="app"><div className="grid-stack-item-content"><div className="widget-title-bar" /><div className="widget-body">

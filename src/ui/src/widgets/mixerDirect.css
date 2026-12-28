@@ -30,6 +30,7 @@
 .mix-sign { order: -1; display: grid; place-items: center; width: var(--symbol); height: var(--symbol); }
 .mix-sign > * { width: 100%; height: 100%; }
 .mix-sign > .mix-app { --app: var(--symbol); }
+.mix-icon { order: -1; width: var(--icon); height: var(--icon); --app: var(--icon); }
 .mix-face > strong { order: -1; font-size: var(--value); }
 .mix-face > .level-word { font-size: calc(var(--value) * .73); line-height: 1.37; }
 .mix-label { box-sizing: border-box; max-width: 100%; min-height: calc(var(--keep, 1) * 1.2em + .2em); margin-block: -.1em; padding-block: .1em; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical;
@@ -40,6 +41,7 @@
 /* Beside each other: a row. */
 .row > .mix-face { grid-template: auto / minmax(0, 1fr) auto; place-items: center start; column-gap: var(--space); row-gap: 0; text-align: start;
   &:has(> :is(.mix-sign, .level-button)) { grid-template-columns: auto minmax(0, 1fr) auto; }
+  &:has(> .mix-icon) { grid-template-columns: auto auto minmax(0, 1fr) auto; }
   & > :is(.mix-sign, .level-button) { order: -1; margin: 0; }
   & > strong { order: 1; justify-self: end; }
 }

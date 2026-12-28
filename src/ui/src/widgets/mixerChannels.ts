@@ -1,7 +1,7 @@
 // What every mixer has in common (the PC's card and large mixer in Audio.tsx, the phone's and tablet's in MixerDirect.tsx):
 // its channels from the live data, who sits where from one state to the next, and the peace while somebody touches it. The
 // rule behind it is mixer.ts.
-import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useDeckActions, useSnapshotOf } from "../DeckContext";
 import { t } from "../i18n";
 import { choiceOf, inOrder, isShown, level, outputLine, programs, reopen, seat, spread, type MixerChoice, type Program as App, type Seats } from "../mixer";
@@ -99,13 +99,20 @@ export const seatsOf = (id: string): Seats => memory.get(id) ?? [];
 export const forgetSeats = () => memory.clear();
 /** The seats of a mixer from one state to the next. `from`: the card whose seats it begins with; `keep`: the mixer is that card,
  * so they are remembered for it. `key`: what may change them besides the programs (the places, the choice of all apps); a new
- * one closes the gaps; null: the card has no size yet, nobody sits. While the mixer rests nobody comes or goes. */
+ * one closes the gaps, but a size nobody saw (a card is measured more than once before its first frame) counts for nothing;
+ * null: the card has no size yet, nobody sits. While the mixer rests nobody comes or goes. */
 export function useSeats(from: string, key: string | null, resting: boolean, next: (before: Seats) => Seats, keep: boolean): Seats {
   const [first] = useState(() => reopen(seatsOf(from)));
   const last = useRef<{ key: string; seats: Seats } | null>(null);
-  const same = last.current?.key === key, before = last.current?.seats ?? first;
+  const seen = useRef(false);
+  const same = last.current?.key === key, before = same || seen.current ? last.current?.seats ?? first : first;
   const seats = resting && same ? before : last.current && !same ? reopen(next(before)) : next(before);
   useLayoutEffect(() => { if (key === null) return; last.current = { key, seats }; if (keep) memory.set(from, seats); });
+  useEffect(() => {
+    if (key === null) return;
+    const frame = requestAnimationFrame(() => { seen.current = true; });
+    return () => cancelAnimationFrame(frame);
+  }, [key]);
   return seats;
 }
 
