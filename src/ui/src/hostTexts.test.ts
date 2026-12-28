@@ -88,6 +88,8 @@ describe("German texts of the host", () => {
     ["Services/FeedService.cs", "kein channel", "caught at once: the interface gets „Kein gültiger RSS- oder Atom-Feed.“"],
     ["Services/FeedService.cs", "unbekanntes Format", "caught at once, as above"],
     ["Services/PeripheralBatteryService.cs", "kopfhörer", "looked for in a device's name, never shown"],
+    ["Services/PhoneText.cs", "bestätig", "looked for in a phone's notification to hold back one-time codes, never shown"],
+    ["Services/PhoneText.cs", "lösenord", "looked for in a phone's notification, as above"],
     ["Services/TimerService.cs", "{} Minuten sind um.", "in both languages side by side"],
     ["Services/Remote/AdbLocator.cs", "adb darf nicht als Server", "a mistake in the code: the call is not in the list of allowed ones"],
     ["Services/Remote/AdbLocator.cs", "adb-Option ohne gültigen Wert.", "a mistake in the code, as above"],
