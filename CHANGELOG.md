@@ -141,6 +141,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
   sides after the phone was turned back upright.
 - **A timer rings** also in the rare case that another timer is paused or ends at the same moment.
 - **Saving** could fail for a moment while another program read the profile.
+- **An export with Leave out personal data** (**Persönliches weglassen**) could still hold notes and addresses from pages of a
+  phone or tablet layout that are no longer shown.
+- **A text with half an emoji**, for example cut off by another program, kept the profile from being saved or a file from being
+  imported.
 - **Frame rate measurement:** ending it at a bad moment could close EmberDeck.
 
 ### Security
