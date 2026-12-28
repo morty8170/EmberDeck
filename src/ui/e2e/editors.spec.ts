@@ -120,7 +120,8 @@ for (const [width, height] of [[800, 480], [1024, 600], [1540, 720], [1920, 480]
 
 test("a key for another view closes the editor, and the dashboard is an ordinary one again", async () => {
   const { page, errors, close } = await open(browser, 1540, 720, look);
-  const ask = (action: string) => page.evaluate((detail) => { window.dispatchEvent(new CustomEvent("emberdeck:action", { detail })); }, action);
+  // The host's event: a key, or a button that changes the view.
+  const ask = (action: string) => page.evaluate((name) => { (window as unknown as { __showcaseHotkey: (action: string) => void }).__showcaseHotkey(name); }, action);
   await edit(page);
   await expect(layer(page)).toBeVisible();
   await ask("viewGaming");

@@ -21,6 +21,7 @@ import { cardTextScale } from "../featureHooks";
 import { checkWidgetImport, shareableTemplate, type WidgetImport } from "../widgetShare";
 import { lastReadings } from "../widgets/recentReadings";
 import { WidgetImportPreview } from "../WidgetImportPreview";
+import { readWidgetFile, type WidgetFile } from "./widgetFile";
 import { Bench, type CardFace } from "./Bench";
 import { createCarry, type Carried } from "./carry";
 import { keepStill } from "./hand";
@@ -111,7 +112,7 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
   }, [notice]);
   // Whether the profile took a change is known once it is drawn: it refuses what is too large (and says so itself). Only then it
   // is called saved, and said.
-  const [importing, setImporting] = useState<WidgetImport | null>(null);
+  const [importing, setImporting] = useState<{ file: WidgetFile; widget: WidgetImport } | null>(null);
   const waiting = useRef<{ was: Widget; then?: () => void; /** So many steps are taken back as soon as it is there. */ back?: number } | null>(null), [, look] = useReducer((n: number) => n + 1, 0);
   /** The way back to them goes along with "Fertig", whatever was tapped since, but not once that step was taken back. `begun`: the
    * next one, from "Leer anfangen" until the first part is there. */
@@ -128,7 +129,8 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
     const made = waiting.current;
     waiting.current = null;
     if (!made) return;
-    if (!importing) { if (made.was === widget) dismiss(); else file.current.read = false; }
+    if (made.was === widget) arriving.current?.dismiss();
+    arriving.current = null;
     if (made.was === widget) {
       settled.current = null;
       if (blank) begun.current ??= gone.current.find(({ at }) => at > steps.back) ?? null;
@@ -142,11 +144,10 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
     if (made.back) stepBack(made.back);
   });
   useLayoutEffect(() => { taken(); });
-  /** The host has read a file and waits: it hears when nothing of it is taken over, so nothing the person builds later asks because
-   * of it. Once the profile holds the widget, the host sees that by itself. */
-  const file = useRef({ read: false, closed: false }), dismiss = () => { if (file.current.read) { file.current.read = false; void run("import.dismiss"); } };
-  const leave = useEffectEvent(() => { file.current.closed = true; dismiss(); });
-  useEffect(() => { file.current.closed = false; return () => leave(); }, []);
+  /** The file whose widget is on its way into the profile; once that holds it, the host sees it by itself. */
+  const arriving = useRef<WidgetFile | null>(null), closed = useRef(false);
+  const leave = useEffectEvent(() => { closed.current = true; importing?.file.dismiss(); arriving.current?.dismiss(); });
+  useEffect(() => { closed.current = false; return () => leave(); }, []);
   /** Several changes right after one another each start from the one before. `then`: once it counts. */
   const put = (next: CustomWidget, then?: () => void, config?: (config: WidgetConfig) => void) => {
     if (next === latest.current && !config) return;
@@ -275,14 +276,13 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
     if (fresh) apply(shown); else { setNotice(null); setTrial(shown); say(`${t("So sähe es aus.")} ${t("Es gilt, sobald du weitermachst. „Zurück“ lässt alles, wie es war.")}`); }
   };
   const load = async () => {
-    const data = await run("json.import", { kind: "widget" });
-    if (!data) return;
-    file.current.read = true;
-    if (file.current.closed) { dismiss(); return; }
-    const checked = checkWidgetImport(data, { shortcuts: profile.shortcuts, audioProfiles: profile.settings.audioProfiles ?? [] });
-    if (!checked.ok) { dismiss(); setNotice({ text: t(checked.reason) }); return; }
+    const file = await readWidgetFile(run);
+    if (!file) return;
+    if (closed.current) { file.dismiss(); return; }
+    const checked = checkWidgetImport(file.data, { shortcuts: profile.shortcuts, audioProfiles: profile.settings.audioProfiles ?? [] });
+    if (!checked.ok) { file.dismiss(); setNotice({ text: t(checked.reason) }); return; }
     markImportedCustom(checked.widget.custom, ownWork(profile.shortcuts, actionsOf(profile)));
-    setImporting(checked.widget);
+    setImporting({ file, widget: checked.widget });
   };
   const { update } = useDeckActions();
   const keep = () => {
@@ -440,7 +440,7 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
       below={!held && notice ? <div className="we-foot we-notice"><span>{notice.text}</span>{notice.undo && <button type="button" className="we-link" onClick={() => undo(notice.undo!.steps)}>{t("Rückgängig")}</button>}</div>
         : !places.flat && <p className="we-foot we-lead">{held ? (held.bin ? t("Loslassen entfernt es.") : lands !== null ? t("Loslassen legt es hier ab.") : t("Zieh es auf dein Widget.")) : trial ? t("Es gilt, sobald du weitermachst. „Zurück“ lässt alles, wie es war.") : full && left.view === "shelf" && !instead && area !== "templates" ? fullText() : empty ? t("Dein Widget auf dem Dashboard bleibt so lange wie vorher.") : open || instead ? t("Zieh die Teile, um sie zu sortieren.") : places.upright ? t("Unten antippen fügt hinzu. Ein Teil antippen ändert es.") : t("Links antippen fügt hinzu. Ein Teil antippen ändert es.")}</p>} />}>
     {held && createPortal(<div ref={ghost} className="we-ghost" aria-hidden="true">{held.picture}</div>, layer() ?? document.body)}
-    {importing && <WidgetImportPreview widget={importing} onCancel={() => { setImporting(null); dismiss(); }} onLoad={() => { setImporting(null); apply({ name: importing.name, custom: freshIds(importing.custom) }); }} />}
+    {importing && <WidgetImportPreview widget={importing.widget} onCancel={() => { setImporting(null); importing.file.dismiss(); }} onLoad={() => { setImporting(null); arriving.current = importing.file; apply({ name: importing.widget.name, custom: freshIds(importing.widget.custom) }); }} />}
   </EditorShell>;
 }
 

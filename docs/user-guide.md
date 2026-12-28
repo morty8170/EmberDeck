@@ -420,6 +420,8 @@ screen, and for a very wide widget, the widget is above and the shelf below.
   that show another colour or hide the part. A part whose look has no room on this card says so and shows its number.
 - **Button or switch** (**Knopf oder Schalter**, under **More settings**): a switch shows whether something is on, and its tap
   may do something else than what it shows, for example show a lamp and open a web page.
+- **Ask every time** (**Jedes Mal fragen**, under **More settings**): what you built starts at once, also a restart. With this
+  switch EmberDeck shows before every run what is about to happen, for the tap and for the long press separately.
 - **Drag** to put something in a certain place, to sort the parts, or onto **Let go here to remove it** (**Hier loslassen
   zum Entfernen**). Nothing needs dragging: the arrows and the bin of an open part do the same.
 - **With the keyboard** arrows go from tile to tile, Enter adds, Shift and the arrows sort a part, Delete removes it,
@@ -455,7 +457,8 @@ leaves it. A message then says that your widget was replaced, and **Undo** in it
 - A file is refused, not loaded in part, when it is not a valid template, when a text contains hidden control or
   direction characters, when a web address has a name or password before the host, or when a Home Assistant entity
   is not a valid entity ID.
-- Home Assistant and web actions from a file ask before every run until you choose them again in the editor.
+- Actions from a file that could do harm (Home Assistant, web pages, Discord, PC actions that end the session and the like)
+  ask once, before their first run; the preview says which ones. After **Run** (**Ausführen**) they count as your own.
 
 ## Themes and backgrounds
 
@@ -606,10 +609,10 @@ full screen switched off; full screen on the panel stays without a title bar and
 
 **PC actions** can lock the PC, sleep, turn the screens off, hibernate, sign out, restart and shut down. Lock, sleep,
 hibernate, sign out, restart and shut down always ask first in the **PC actions** widget, the
-**PC controls**, the menu bar and on the buttons of your own widgets; a shortcut asks only with **Ask every time**. The
+**PC controls** and the menu bar; a shortcut and a button of your own widgets ask only with **Ask every time**. The
 confirm button only works after about half a second and **Cancel** (**Abbrechen**) is preselected, so a double tap cannot
-confirm by accident. Only **Displays off** (**Bildschirme aus**) runs at once, because any input wakes the screens. A global lock hotkey stays immediate, like
-<kbd>Win</kbd>+<kbd>L</kbd>.
+confirm by accident. Only **Displays off** (**Bildschirme aus**) runs at once, because any input wakes the screens. A
+global lock hotkey stays immediate, like <kbd>Win</kbd>+<kbd>L</kbd>.
 
 **Settings → Hotkeys** turns global hotkeys on (they are off by default) and assigns key combinations, for example to
 mute the microphone, toggle do not disturb or OLED protection, control media, mute Discord, switch views, show and
