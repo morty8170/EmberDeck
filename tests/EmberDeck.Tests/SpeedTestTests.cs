@@ -76,6 +76,18 @@ public sealed class SpeedTestTests : IDisposable
         Assert.Null(CloudflareSpeedProvider.ParseServerTiming("cfRequestDuration;dur=99999999"));
     }
 
+    /// <summary>An upload that fits into Windows' send buffers is written in one go; after that only the server's answers are
+    /// missing. Nine out of ten windows are empty then, and the result was 0 Mbit/s for a line that had taken every byte.</summary>
+    [Theory]
+    [InlineData(0.05, 2.0)] // written at once, answered after two seconds
+    [InlineData(1.95, 2.0)] // a line that stood still and moved everything at the end
+    public void A_rate_is_never_below_what_really_went_over_the_line(double moved, double end)
+    {
+        List<(double Seconds, long Bytes)> samples = [(0, 0)];
+        for (var i = 1; i * 0.05 <= end + 1e-9; i++) samples.Add((i * 0.05, i * 0.05 >= moved - 1e-9 ? 4_000_000 : 0));
+        Assert.InRange(SpeedTestRunner.RateOf(samples), 16, 65); // 4 MB in two seconds
+    }
+
     /* ---------------- a whole test against a fake server ---------------- */
 
     private static readonly SpeedTestOptions Quick = new()

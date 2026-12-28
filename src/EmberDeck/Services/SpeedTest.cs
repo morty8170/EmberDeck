@@ -547,21 +547,24 @@ public sealed class SpeedTestRunner(ISpeedTestProvider provider, HttpClient tran
 
     /// <summary>The rate of a direction in Mbit/s from its cumulative samples: the 90th percentile of the rates over a
     /// sliding window (a third of the time, between 0.5 and 1 s), so the slow start of the connections does not pull it
-    /// down and one burst does not lift it. Shorter than half a second: everything over the whole time.</summary>
+    /// down and one burst does not lift it. Never less than everything over the whole time: when the bytes went in one go (an upload
+    /// that fits into the send buffers, a line that stood still), nine of ten windows are empty and would say 0. Shorter than half a
+    /// second: everything over the whole time.</summary>
     public static double RateOf(IReadOnlyList<(double Seconds, long Bytes)> samples)
     {
         if (samples.Count < 2) return 0;
         var duration = samples[^1].Seconds - samples[0].Seconds;
         if (duration <= 0) return 0;
-        if (duration < 0.5) return (samples[^1].Bytes - samples[0].Bytes) * 8 / duration / 1_000_000;
+        var average = (samples[^1].Bytes - samples[0].Bytes) * 8 / duration / 1_000_000;
+        if (duration < 0.5) return average;
         var window = Math.Clamp(duration / 3, 0.5, 1.0);
         var rates = new List<double>();
         foreach (var (seconds, bytes) in samples)
             if (seconds - samples[0].Seconds >= window - 1e-9)
                 rates.Add((bytes - BytesAt(samples, seconds - window)) * 8 / window / 1_000_000);
-        if (rates.Count == 0) return (samples[^1].Bytes - samples[0].Bytes) * 8 / duration / 1_000_000;
+        if (rates.Count == 0) return average;
         var sorted = rates.Order().ToArray();
-        return sorted[(int)Math.Ceiling(0.9 * sorted.Length) - 1];
+        return Math.Max(average, sorted[(int)Math.Ceiling(0.9 * sorted.Length) - 1]);
     }
 
     /// <summary>The rate of the last second in Mbit/s (the live value while a direction runs), null before a second.</summary>
