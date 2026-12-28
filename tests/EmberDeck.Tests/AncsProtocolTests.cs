@@ -103,7 +103,7 @@ public sealed class AncsProtocolTests
         var mine = Answer(7, Full);
         foreach (var other in new[]
         {
-            Answer(8, Full), Answer(7, (0, "com.example.app")), Answer(7, (1, "x"), (1, "x")), [1, .. "com.example.app"u8, 0, 0, 1, 0, 65], [2, 7, 0, 0, 0], [0], [],
+            Answer(8, (1, "Fremd"), (2, "Fremd"), (3, "Fremd"), (5, "Fremd")), Answer(7, (0, "com.example.app")), Answer(7, (1, "x"), (1, "x")), [1, .. "com.example.app"u8, 0, 0, 1, 0, 65], [2, 7, 0, 0, 0], [0], [],
         })
         {
             // Before mine, whole or in pieces.

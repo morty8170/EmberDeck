@@ -244,15 +244,20 @@ public sealed class AncsServiceTests : IAsyncDisposable
     {
         await Ready();
         uint uid = 0;
-        _phone.OnRequest = request =>
+        var texts = 0;
+        var between = Array.Empty<string>();
+        _phone.OnAnswer = request =>
         {
-            if (request[0] != 0 || request[5] != 5 && request[5] != 1) return;
-            _phone.OnRequest = null;
-            _phone.Change(uid, Chat("Neuer"));
+            if (request[0] != 0 || request[5] != 1) return;
+            // The first answer still says "Alt"; when the second is on its way, "Alt" must not have been shown.
+            if (++texts == 1) _phone.Change(uid, Chat("Neuer"));
+            else between = Titles();
         };
         uid = _phone.Add(Chat("Alt"), tell: false);
         _phone.Raw([0, 0, 4, 1, (byte)uid, (byte)(uid >> 8), 0, 0]);
         await Shows("Neuer");
+        Assert.Equal(2, texts);
+        Assert.Empty(between);
         Assert.True(Alert(Titled("Neuer")) > 0);
     }
 

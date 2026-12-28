@@ -33,6 +33,8 @@ internal sealed class FakeIPhone
     public List<byte[]> Between { get; } = [];
     /// <summary>Called with every request before it is answered.</summary>
     public Action<byte[]>? OnRequest { get; set; }
+    /// <summary>Called with every request when its answer is made up already but not on its way yet.</summary>
+    public Action<byte[]>? OnAnswer { get; set; }
     public Exception? Throws { get; set; }
     /// <summary>Opening never returns, whatever is asked of it, as a call into Windows can.</summary>
     public bool Hangs { get; set; }
@@ -189,6 +191,7 @@ internal sealed class FakeIPhone
                 if (phone.Mute > 0) { phone.Mute--; return new AncsWrite(true); }
                 var (answer, error) = phone.AnswerTo(command);
                 if (error != null) return new AncsWrite(true, error);
+                phone.OnAnswer?.Invoke(command);
                 if (phone.AnswersLater) _ = Task.Run(async () => { await Task.Delay(5, CancellationToken.None); Send(answer!); }, CancellationToken.None);
                 else { await Task.Yield(); Send(answer!); }
                 return new AncsWrite(true);
