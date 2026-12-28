@@ -78,10 +78,14 @@ function clearCustom(custom: CustomWidget | undefined): void {
   }
 }
 
+/** The public servers the settings offer for the ping (MoreSettings.tsx); an own address may belong to the home network. */
+const offeredPingTargets = ["8.8.8.8", "9.9.9.9"];
+
 /**
  * A copy for sharing (community, help forum, another person): layouts, appearance, themes and widget settings stay;
- * left out are the device settings above (weather place, monitor id, hotkeys, game processes), program paths, arguments
- * and addresses of shortcuts, notes, checklists, picture frame folders, news feed addresses (they can contain access
+ * left out are the device settings above (weather place, monitor id, hotkeys, game processes), an own ping address,
+ * program paths, arguments and addresses of shortcuts, notes, checklists, picture folders (picture frame and the
+ * background of Standby), news feed addresses (they can contain access
  * parameters), GitHub repositories, Steam and Discord favourites, the audio devices of audio profiles (their Windows name
  * and id; name, view, volumes and apps of a profile stay), the battery devices chosen for a widget, Home Assistant
  * entities (also in built widgets, their templates and long-press actions, whose web links keep only scheme, host and
@@ -102,6 +106,8 @@ export function shareableProfile(profile: Profile): Profile {
   delete s.backgroundMedia;
   delete s.beforeSeason?.look?.backgroundMedia;
   for (const theme of s.themes ?? []) delete theme.values.backgroundMedia;
+  delete s.standby?.photoSource;
+  if (s.pingTarget && !offeredPingTargets.includes(s.pingTarget)) delete s.pingTarget;
   for (const shortcut of p.shortcuts) {
     clearTarget(shortcut);
     shortcut.steps?.forEach(clearTarget);

@@ -532,8 +532,9 @@ actions, optionally in groups. For safety:
   keys go to the program you used before EmberDeck (for example the game or editor in front), not to EmberDeck.
 - Shortcuts from an imported profile ask every time, on the PC and on a phone or tablet, until you switch off
   **Confirm before running** (**Vor dem Ausführen bestätigen**) for each of them (scripts, programs with arguments
-  and multi-step actions keep asking). Only buttons that do nothing but open
-  a Windows page (sound, display, Discord) open at once. Games that were added by hand in an imported profile ask before
+  and multi-step actions keep asking). Only buttons that do nothing but open one of EmberDeck's fixed Windows targets
+  (such as sound, display or Discord) open at once. A **Windows** button that an earlier version saved together with
+  several steps counts as imported and asks as well. Games that were added by hand in an imported profile ask before
   their first start.
 - The confirmation lists the kind of action, the program with its full path, the complete arguments and the start
   folder, and says when the action comes from an imported profile. The profile's label only appears small and marked
@@ -734,7 +735,7 @@ screen** or **Both**.
   Export and import a profile as a file; exports never contain tokens or passwords.
   **Leave out personal data** (on by default) makes an export for sharing without weather location, monitor, hotkeys,
   program paths and addresses of shortcuts, notes, checklists, picture folders, feed addresses, repositories,
-  favourites, the names of your audio devices, the battery devices chosen for a widget and Home Assistant devices (also
+  favourites, an own ping address, the names of your audio devices, the battery devices chosen for a widget and Home Assistant devices (also
   in built widgets, templates and long-press actions, whose web addresses keep only scheme, host and path); switched
   off, the export is a complete backup for yourself. [Audio profiles](#audio-profiles) stay in the shared file with
   their name, view and volumes; on the other PC, set the devices as wanted and press the refresh button of the profile.

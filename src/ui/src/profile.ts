@@ -896,8 +896,8 @@ function checkProfile(value: unknown, repairs: Repairs | null): Profile {
     if (invalidShortcutBase(shortcut) || invalidShortcutDetails(shortcut)) { fix(msg("Ungültiger Shortcut."), "shortcut", () => { p.shortcuts.splice(i--, 1); }); continue; }
     if (invalidIcon(shortcut)) fix(msg("Ungültiges Shortcut-Icon."), "shortcut-icon", () => { delete shortcut.icon; });
     if (invalidSteps(shortcut)) { fix(msg("Ungültige Aktionskette."), "shortcut", () => { p.shortcuts.splice(i--, 1); }); continue; }
-    // A Windows tile with steps: the editor makes none, so it came with a file, and up to 0.35.2 an import did not mark it.
-    // It is an ordinary chain (its own target never counted) that asks, whichever way the profile got here.
+    // A Windows tile with steps: up to 0.35.2 an import did not mark it, and the editor could save one, too. The two cannot
+    // be told apart, so it becomes an ordinary chain (its own target never counted) that asks, whichever way it got here.
     if (shortcut.type === "system" && shortcut.steps) Object.assign(shortcut, { type: "app", target: "", confirm: true });
   }
   return structuredClone(p);

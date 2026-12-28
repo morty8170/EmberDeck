@@ -413,7 +413,8 @@ then, if you like, uninstall with **Also delete settings, dashboards and saved c
 
 - **Profile export:** layouts, appearance, shortcuts. Without tokens and without the Home Assistant connection. With
   **Leave out personal data** (default) also without weather location, monitor id, hotkeys, game processes, program
-  paths, arguments and addresses of shortcuts, notes, checklists, picture frame folders, news feed addresses, GitHub
+  paths, arguments and addresses of shortcuts, notes, checklists, picture folders (picture frame and the background of
+  Standby), an own ping address, news feed addresses, GitHub
   repositories, Steam and Discord favourites, names and ids of the audio devices in audio profiles, battery devices
   chosen for a widget, Home Assistant entities (also in built widgets, widget templates and long-press actions), game
   library settings and an own background; web addresses in built widgets, templates and long-press actions keep only

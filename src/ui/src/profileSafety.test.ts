@@ -159,6 +159,18 @@ describe("export for sharing", () => {
     expect(validateProfile(copy(shared)).settings.themes).toHaveLength(1);
     expect(p.settings.themes[0].values.backgroundMedia).toEqual(own("probe-two.jpg")); // the profile itself is unchanged
   });
+  it("leaves out Standby's picture folder and an own ping address, an offered public one stays", () => {
+    const p = defaultProfile();
+    p.settings.standby = { template: "photoFrame", background: "photo", photoSource: { id: "0123456789abcdef", name: "Probe Folder", kind: "folder" } };
+    p.settings.pingTarget = "192.0.2.1";
+    const shared = shareableProfile(p);
+    for (const secret of ["Probe Folder", "0123456789abcdef", "192.0.2.1"]) expect(JSON.stringify(shared)).not.toContain(secret);
+    expect(shared.settings.standby).toEqual({ template: "photoFrame", background: "photo" });
+    expect(() => validateProfile(copy(shared))).not.toThrow();
+    expect(p.settings.standby.photoSource?.name).toBe("Probe Folder"); // the profile itself is unchanged
+    p.settings.pingTarget = "9.9.9.9";
+    expect(shareableProfile(p).settings.pingTarget).toBe("9.9.9.9");
+  });
   it("also cleans built widgets, their templates and long-press actions like the widget export", () => {
     const p = defaultProfile();
     const custom = (): CustomWidget => ({ layout: "row", blocks: [
