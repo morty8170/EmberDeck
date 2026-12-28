@@ -21,7 +21,7 @@
  * +4,000 (0.35: the prefixed properties iOS 17 needs, about 2.6 kB, vite.config.ts, and the solid surfaces of the Glass
  * design with less transparency; measured 525,026). CSS +1,500 (0.35.3: every hover and focus rule asks for the last input,
  * inputStates.ts; measured 529,597). Not raised for the three kinds of 0.36 (HDR, capture, "Vom Handy": names, symbols and
- * sizes; their cards load when first shown): measured JS 1,541,568 before and 1,543,751 after, CSS 529,680 both times. */
+ * sizes; their cards load when first shown): measured JS 1,541,568 before and 1,543,751 after, CSS 529,680 and 529,730. */
 export const startBudget = { js: 1_571_000, css: 530_500 };
 /** The phone page: the panel's interface plus pairing, connection screens and the socket protocol (HMAC). About 10 %
  * above its first build (December 2026: JS 1,548,386, CSS 495,080; the panel's start then: JS 1,510,794). It loads
@@ -77,7 +77,7 @@ export const startBudget = { js: 1_571_000, css: 530_500 };
  * after a break in the connection, askAgain.ts; measured JS 2,101,488, CSS 714,989).
  * CSS +2,000 (0.35.3: every hover and focus rule asks for the last input, inputStates.ts; measured 717,083).
  * Not raised for the three kinds of 0.36: a phone loads their names, symbols and sizes, not their cards (notOnPhoneParts);
- * measured JS 2,072,017 before and 2,074,538 after, CSS 717,285 both times. */
+ * measured JS 2,072,017 before and 2,074,538 after, CSS 717,285 and 717,363. */
 export const remoteBudget = { js: 2_103_000, css: 718_000 };
 
 /**
