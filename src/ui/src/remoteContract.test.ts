@@ -126,6 +126,8 @@ describe("phone page and the host's device rules", () => {
     const projection = stripComments(readFileSync(join(remoteDir, "RemoteProjection.cs"), "utf8")), start = projection.indexOf("private static JsonObject? AudioSession("), part = projection.slice(start, projection.indexOf("private static JsonNode? Media("));
     const told = new Set([...part.matchAll(/"([a-zA-Z]+)"/g)].map((m) => m[1]));
     expect([...told].sort()).toEqual(sessions.filter((field) => field !== "pid" && field !== "mic"));
+    // One command of the mixer never names more sessions than the host takes.
+    expect(/const SESSIONS = (\d+);/.exec(readFileSync(join(__dirname, "widgets/mixerChannels.ts"), "utf8"))![1]).toBe(/const int MaxSessions = (\d+);/.exec(service)![1]);
   });
 
   it("the preview cuts the live data to exactly the host's state keys, per data area", () => {
