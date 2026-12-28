@@ -383,7 +383,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
     private const string Navigation = "Sec-Fetch-Mode: navigate\nSec-Fetch-Dest: document\n";
 
     /// <summary>The checks of 0.1 option (a) through a real listener: <paramref name="host"/> on <paramref name="port"/>.</summary>
-    private static async Task AssertCrossSiteNavigationRule(int port, string host)
+    private static async Task AssertCrossSiteNavigationRule(int port, string host, string cache)
     {
         Task<RawResponse> Request(string path, string extra, string method = "GET") =>
             Raw(port, $"{method} {path} HTTP/1.1\nHost: {host}\nConnection: close\n{extra}");
@@ -393,7 +393,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
             var page = await Request("/", $"Sec-Fetch-Site: {site}\n{Navigation}");
             Assert.True(page.Status == 200, $"{site}: {page.Status}");
             AssertSecurityHeaders(page, host);
-            Assert.Equal("no-store", page.Headers["Cache-Control"]);
+            Assert.Equal(cache, page.Headers["Cache-Control"]);
             Assert.StartsWith("text/html", page.Headers["Content-Type"]);
         }
         Assert.Equal(200, (await Request("/", $"Sec-Fetch-Site: cross-site\n{Navigation}", "HEAD")).Status);
@@ -431,7 +431,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
     public async Task Cross_site_navigation_to_root_passes_but_nothing_else()
     {
         var server = await Start();
-        await AssertCrossSiteNavigationRule(server.Binding!.Port, HostOf(server));
+        await AssertCrossSiteNavigationRule(server.Binding!.Port, HostOf(server), "private, max-age=31536000");
     }
 
     /// <summary>The same rule on the USB mode's loopback listener, with the phone's Host (127.0.0.1, adb reverse).</summary>
@@ -441,7 +441,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
         var server = await Start();
         Assert.Equal(RemoteStartResult.Ok, await server.StartLoopbackAsync(0));
         var port = server.LoopbackBinding!.Port;
-        await AssertCrossSiteNavigationRule(port, "127.0.0.1:" + port);
+        await AssertCrossSiteNavigationRule(port, "127.0.0.1:" + port, "no-store");
     }
 
     /// <summary>A 403 to a document navigation is the fixed help page: German and English, the reason code, no script and
@@ -744,7 +744,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
         var page = await Get(server, "/");
         Assert.Equal(200, page.Status);
         Assert.StartsWith("text/html", page.Headers["Content-Type"]);
-        Assert.Equal("no-store", page.Headers["Cache-Control"]);
+        Assert.Equal("private, max-age=31536000", page.Headers["Cache-Control"]);
         AssertSecurityHeaders(page, HostOf(server));
 
         var script = await Get(server, "/assets/remote-Ab12Cd34.js?v=1");
@@ -761,7 +761,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
 
         var manifest = await Get(server, "/manifest.webmanifest");
         Assert.Equal("application/manifest+json", manifest.Headers["Content-Type"]);
-        Assert.Equal("no-store", manifest.Headers["Cache-Control"]);
+        Assert.Equal("private, max-age=31536000", manifest.Headers["Cache-Control"]);
         Assert.Equal("image/png", (await Get(server, "/icons/icon-192.png")).Headers["Content-Type"]);
         Assert.Equal(200, (await Raw(server, $"HEAD / HTTP/1.1\nHost: {HostOf(server)}\nConnection: close\n")).Status);
     }
@@ -1140,8 +1140,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
         // Like the same tile on the PC (BridgeDispatcher): "Sicherheit & Kompatibilität" names the program, not a library.
         var file = "probe-" + Guid.NewGuid().ToString("N") + ".exe";
         var host = new BridgeCommands();
-        foreach (var name in RemoteCommandTable.Names.Append("shortcut.run"))
-            host.Add(name, _ => name == "shortcut.run" ? throw LauncherStartTests.Blocked(file) : (object?)true);
+        foreach (var name in RemoteCommandTable.Names) host.Add(name, _ => (object?)true);
         var profile = JsonNode.Parse("""
             { "version": 1, "layouts": { "standard": [ { "id": "p", "name": "Start", "widgets": [ { "id": "w", "kind": "shortcuts", "x": 0, "y": 0, "w": 3, "h": 2, "config": {} } ] } ] },
               "shortcuts": [ { "id": "s", "label": "Werkzeug", "type": "app", "target": "C:\\Tools\\tool.exe" } ], "settings": {} }
@@ -1149,7 +1148,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
         var table = RemoteCommandTable.Build(host, () => profile, new RemoteHostHooks
         {
             Snapshot = () => [], ImageBase = caller => ((RemoteSession)caller).ImageBase, Demand = (_, _, _) => { }, Spectrum = (_, _) => { }, Ping = (_, _) => { },
-            Watch = (_, _) => { }, SessionLocked = () => false, Version = "9.9.9",
+            Watch = (_, _) => { }, SessionLocked = () => false, Version = "9.9.9", Question = _ => null, RunSaved = (_, _, _) => Task.FromException(LauncherStartTests.Blocked(file)),
         });
         Assert.True(_devices.Remove(DeviceId));
         _devices.Add(Device(RemoteTier.Launch));
@@ -1164,6 +1163,56 @@ public sealed class RemoteServerTests : IAsyncDisposable
             Assert.Equal("programs", Assert.Single(AppControl.Recent(), block => block.File == file).Feature);
         }
         finally { AppControl.Forget("programs"); }
+    }
+
+    [Fact]
+    public async Task A_refusal_inside_a_shortcut_is_an_answer_and_no_fault_in_the_log()
+    {
+        // The right was taken away, or the PC locked, between two steps: a protection that worked.
+        Exception reason = CommandErrors.Thrown(RemoteRefused.NotGranted());
+        var host = new BridgeCommands();
+        foreach (var name in RemoteCommandTable.Names.Append("shortcut.run")) host.Add(name, _ => (object?)true);
+        var profile = JsonNode.Parse("""
+            { "version": 1, "layouts": { "standard": [ { "id": "p", "name": "Start", "widgets": [ { "id": "w", "kind": "shortcuts", "x": 0, "y": 0, "w": 3, "h": 2, "config": {} } ] } ] },
+              "shortcuts": [ { "id": "s", "label": "Zwei", "type": "app", "target": "", "steps": [ { "type": "speedtest", "target": "start" }, { "type": "speedtest", "target": "start" } ] } ], "settings": {} }
+            """);
+        var table = RemoteCommandTable.Build(host, () => profile, new RemoteHostHooks
+        {
+            Snapshot = () => [], ImageBase = caller => ((RemoteSession)caller).ImageBase, Demand = (_, _, _) => { }, Spectrum = (_, _) => { }, Ping = (_, _) => { },
+            Watch = (_, _) => { }, SessionLocked = () => false, Version = "9.9.9",
+            Question = _ => null, RunSaved = (_, _, _) => throw new EmberDeck.Services.Steps.StepFailedException(2, "Speedtest", reason),
+        });
+        Assert.True(_devices.Remove(DeviceId));
+        _devices.Add(Device(RemoteTier.Launch, RemoteScopes.All));
+        var server = AsLan(new RemoteServer(_hub, table, _devices, _ui.Run, RemoteStatic.Load(Wwwroot()), Pictures()));
+        _servers.Add(server);
+        Assert.Equal(RemoteStartResult.Ok, await server.StartAsync(Lan));
+        // Only this test has a failed step reach the log from a device.
+        static int Faults()
+        {
+            var path = AppPaths.FilePath("emberdeck.log");
+            if (!File.Exists(path)) return 0;
+            using var reader = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+            return reader.ReadToEnd().Split('\n').Count(l => l.Contains("\"area\":\"remote-command\"", StringComparison.Ordinal) && l.Contains("StepFailedException", StringComparison.Ordinal));
+        }
+        var before = Faults();
+        var signedIn = await SignIn(server);
+        async Task<string> Error(string id)
+        {
+            await signedIn.Command(id, "shortcut.start", """{"id":"s"}""");
+            return (await signedIn.Client.Next())!["error"]!.GetValue<string>();
+        }
+        // The device still reads which step it was.
+        Assert.Equal("Schritt 2 („Speedtest“): Für dieses Gerät nicht freigegeben.", await Error("c1"));
+        reason = CommandErrors.Thrown(RemoteRefused.Locked());
+        Assert.Equal("Schritt 2 („Speedtest“): Der PC ist gesperrt.", await Error("c2"));
+        reason = new StartCancelledException("Aktion abgebrochen.");
+        Assert.Equal("Schritt 2 („Speedtest“): Aktion abgebrochen.", await Error("c3"));
+        Assert.Equal(before, Faults());
+        // A step that really failed is still written down.
+        reason = new IOException();
+        await Error("c4");
+        Assert.Equal(before + 1, Faults());
     }
 
     [Fact]
@@ -1245,6 +1294,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
     [InlineData("pcControl")]
     [InlineData("discordControl")]
     [InlineData("agentApprovals")]
+    [InlineData("files")]
     public async Task A_revoked_new_right_closes_without_using_it(string right)
     {
         // Review T0, Important 1: the check before every command compares every right (RemoteDeviceStore.SameRights), so
@@ -1253,12 +1303,13 @@ public sealed class RemoteServerTests : IAsyncDisposable
         RemoteDevice With(bool on) => Device(RemoteTier.Control) with
         {
             PcControl = right == "pcControl" && on, DiscordControl = right == "discordControl" && on, AgentApprovals = right == "agentApprovals" && on,
+            Files = right == "files" && on,
         };
         Assert.True(_devices.Update(With(true)));
         var server = await Start();
         var signedIn = await SignIn(server);
         Assert.True(signedIn.Ready[right]!.GetValue<bool>());
-        foreach (var other in new[] { "pcControl", "discordControl", "agentApprovals" }.Where(o => o != right))
+        foreach (var other in new[] { "pcControl", "discordControl", "agentApprovals", "files" }.Where(o => o != right))
             Assert.False(signedIn.Ready[other]!.GetValue<bool>(), other);
         Assert.True(_devices.Update(With(false)));
         await signedIn.Command("c1", "media.apps");
@@ -1267,6 +1318,23 @@ public sealed class RemoteServerTests : IAsyncDisposable
         Assert.Equal(0, HostCalls("media.apps"));
         var again = await SignIn(server);
         Assert.False(again.Ready[right]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task The_switch_for_a_phones_notifications_ends_the_session_and_is_not_told_to_the_page()
+    {
+        // The page cannot switch it on and needs no word about it: the app hears it from the PC when it sends. A change
+        // still ends the session like every other right, so the phone signs in again and asks at once.
+        Assert.True(_devices.Update(Device(RemoteTier.Control)));
+        var server = await Start();
+        var signedIn = await SignIn(server);
+        Assert.False(signedIn.Ready.ContainsKey("phoneNotices"));
+        Assert.True(_devices.Update(Device(RemoteTier.Control) with { PhoneNotices = true }));
+        await signedIn.Command("c1", "media.apps");
+        Assert.Empty(await signedIn.Client.UntilClosed());
+        Assert.Equal(WebSocketCloseStatus.NormalClosure, signedIn.Client.CloseStatus);
+        Assert.Equal(0, HostCalls("media.apps"));
+        Assert.DoesNotContain("otice", (await SignIn(server)).Ready.ToJsonString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1883,9 +1951,10 @@ public sealed class RemoteServerTests : IAsyncDisposable
         Assert.Contains("img-src 'self' data: blob:;", page.Headers["Content-Security-Policy"]);
     }
 
-    /// <summary>A home-screen icon opens the address of home; on the road only the browser's own store can start it.</summary>
+    /// <summary>A home-screen icon opens the address of home: with the PC asleep, or on the road, only the browser's own store
+    /// can start it. The page of the VPN address and the one over the cable are never kept.</summary>
     [Fact]
-    public async Task Only_while_the_remote_access_runs_the_browser_keeps_the_start_of_the_page_at_home()
+    public async Task The_browser_keeps_the_start_of_the_page_at_home_and_of_no_other()
     {
         var root = Wwwroot();
         File.WriteAllText(Path.Combine(root, "remote.html"), File.ReadAllText(Path.Combine(root, "remote.html")).Replace("<head>", "<head><script src=\"/assets/boot.js\"></script>"));
@@ -1904,7 +1973,9 @@ public sealed class RemoteServerTests : IAsyncDisposable
             Assert.Equal(RemoteStatic.ImmutableCache, (await Get(server, "/assets/remote-Ab12Cd34.js")).Headers["Cache-Control"]);
             Assert.Equal("no-store", (await Get(server, "/missing")).Headers["Cache-Control"]);
         }
-        await Expect("no-store");
+        await Expect("private, max-age=31536000");
+        // The icon's own address and the pairing screens' hints are the same page.
+        Assert.Equal("private, max-age=31536000", (await Get(server, "/?home")).Headers["Cache-Control"]);
         server.VpnBindable = address => address.Equals(IPAddress.Loopback);
         Assert.Equal(RemoteStartResult.Ok, await server.StartVpnAsync(new RemoteBinding(IPAddress.Loopback, 0, false) { Vpn = true }));
         await Expect("private, max-age=31536000");
@@ -1912,7 +1983,30 @@ public sealed class RemoteServerTests : IAsyncDisposable
         var vpnHost = "127.0.0.1:" + server.VpnBinding!.Port;
         Assert.Equal("no-store", (await Raw(server.VpnBinding.Port, $"GET / HTTP/1.1\nHost: {vpnHost}\nConnection: close\n")).Headers["Cache-Control"]);
         await server.StopVpnAsync("stopped");
-        await Expect("no-store");
+        await Expect("private, max-age=31536000");
+        Assert.Equal(RemoteStartResult.Ok, await server.StartLoopbackAsync(0));
+        var usb = server.LoopbackBinding!.Port;
+        foreach (var path in new[] { "/", "/assets/boot.js", "/manifest.webmanifest" })
+            Assert.Equal("no-store", (await Raw(usb, $"GET {path} HTTP/1.1\nHost: 127.0.0.1:{usb}\nConnection: close\n")).Headers["Cache-Control"]);
+        // A refusal is never kept in the page's place.
+        Assert.Equal("no-store", (await Get(server, "/", "evil.example:" + server.Binding!.Port)).Headers["Cache-Control"]);
+    }
+
+    /// <summary>The page of a device that is not paired yet asks for itself with the screen it shows. Exactly two words count;
+    /// the answer is the same page either way.</summary>
+    [Fact]
+    public async Task The_pages_own_hint_how_far_the_pairing_is_carries_two_fixed_words_only()
+    {
+        var server = await Start();
+        var served = new List<string?>();
+        server.DocumentServed += d => { lock (served) served.Add(d.Step); };
+        var plain = await Get(server, "/");
+        foreach (var target in new[] { "/?step=home", "/?step=code", "/?step=done", "/?step=home&x=1", "/?STEP=home", "/?step=%68ome", "/?home" })
+        {
+            var page = await Get(server, target);
+            Assert.Equal((200, plain.Body), (page.Status, page.Body));
+        }
+        lock (served) Assert.Equal([null, "home", "code", null, null, null, null, null], served);
     }
 
     [Fact]
@@ -2816,6 +2910,9 @@ public sealed class RemoteServerTests : IAsyncDisposable
     [Fact]
     public async Task Session_secrets_never_reach_the_log()
     {
+        // Also lines the log's limits hold back: other tests use them up, and a leak would then not be in the file.
+        var offered = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        Log.Offered += offered.Enqueue;
         var server = await Start();
         var ws = await SignIn(server);
         var http = await HttpSignIn(server);
@@ -2830,7 +2927,9 @@ public sealed class RemoteServerTests : IAsyncDisposable
         await Post(server, "/api/cmd", CommandFrame(http.SessionKey, 1, "c2", "media.apps"), http.Session);
         await Eventually(() => _hub.Count == 0, "both sessions closed");
 
-        var text = new StringBuilder();
+        Log.Offered -= offered.Enqueue;
+        Assert.NotEmpty(offered);
+        var text = new StringBuilder().AppendJoin('\n', offered);
         foreach (var name in new[] { "emberdeck.log", "emberdeck.log.1" })
         {
             var path = AppPaths.FilePath(name);

@@ -31,7 +31,7 @@ Standardordner `%LOCALAPPDATA%\EmberDeck` (Testkopien: eigener Ordner über `--d
 | `profile.json`, `backups\`, `profiles\` | Layouts, Darstellung, Shortcuts (Pfade, Argumente), Widget-Einstellungen, Sicherungen | Benutzerprofil (NTFS-Rechte des Kontos) |
 | `remote.json` | Nur mit der freiwilligen Handy- und Tablet-Anzeige: wie du EmberDeck nutzt (zweiter Bildschirm, Handy und Tablet, beides), ob der Server an ist, sein Port, der gewählte Netzwerkadapter (seine Windows-Kennung, nur wenn du einen gewählt hast), ob es unsichtbar startet, ob die USB-Verbindung erlaubt ist und welches `adb` EmberDeck nutzt: der von dir gewählte Ordner oder der seines eigenen Downloads (`tools\platform-tools`), mit den SHA-256-Prüfsummen von `adb.exe` und seinen zwei DLLs; die Standardrechte für neue Geräte, ob die EmberDeck-App automatisch aktualisiert wird, sowie Marke und Kartenzähler der einmaligen Anhebung der Rechte. Nie Teil von `profile.json`, Exporten, Sicherungen oder Berichten | Benutzerprofil |
 | `remote-grants.json` | Nur mit der freiwilligen Handy- und Tablet-Anzeige: die Standardrechte für neue Geräte und welchen Stand der Rechte der Datenordner kennt (damit die einmalige Anhebung nie zweimal läuft, auch nach dem Zurückgehen auf eine ältere Version). Kein Geheimnis. Nie Teil von `profile.json`, Exporten, Sicherungen oder Berichten | Benutzerprofil |
-| `remote-devices.bin` | Nur mit der freiwilligen Handy- und Tablet-Anzeige: die gekoppelten Geräte mit Name, Art (Handy oder Tablet), Schlüssel, Rechten und Datenbereichen, Layout-Zuordnung, dem dafür gewählten Design und der Ausrichtung, die dieser PC zuerst zeigt, der zuletzt gemeldeten Plattform (iOS oder Android) und dem zuletzt gemeldeten Bildschirm (Größe, Größe und freie Ränder der Seite im Hoch- und im Querformat und ob Leisten eines Browsers um sie stehen), der letzten Client-Zeile des Geräts (zum Beispiel „app 1.0.0 · WebView 124“, nur zur Anzeige), der WLAN-Adresse des PCs, die die Android-App zuletzt über das Kabel bekam, und wann sie gekoppelt und zuletzt gesehen wurden | Windows DPAPI (nur dieses Konto auf diesem PC) |
+| `remote-devices.bin` | Nur mit der freiwilligen Handy- und Tablet-Anzeige: die gekoppelten Geräte mit Name, Art (Handy oder Tablet), Schlüssel, Rechten und Datenbereichen (und welchen Stand der Rechte die Liste kennt), Layout-Zuordnung, dem dafür gewählten Design und der Ausrichtung, die dieser PC zuerst zeigt, der zuletzt gemeldeten Plattform (iOS oder Android) und dem zuletzt gemeldeten Bildschirm (Größe, Größe und freie Ränder der Seite im Hoch- und im Querformat und ob Leisten eines Browsers um sie stehen), der letzten Client-Zeile des Geräts (zum Beispiel „app 1.0.0 · WebView 124“, nur zur Anzeige), der WLAN-Adresse des PCs, die die Android-App zuletzt über das Kabel bekam, und wann sie gekoppelt und zuletzt gesehen wurden | Windows DPAPI (nur dieses Konto auf diesem PC) |
 | `tools\` | Nur auf deinen Wunsch, mit **Android-Werkzeug laden**, mit **Jetzt laden** unter **Gerät koppeln** oder wenn du die USB-Verbindung selbst erlaubst (**USB-Verbindung erlauben**) und kein `adb` gefunden wird: Googles Android SDK Platform-Tools für den USB-Modus (`tools\platform-tools`: `adb.exe`, seine zwei DLLs und Googles Hinweisdatei), geprüft und festgehalten wie [unten](#handy-und-tablet-freiwilliger-lokaler-server) beschrieben. Wird beim Deinstallieren entfernt | Benutzerprofil |
 | `tray-hint.txt` | Nur das Wort „shown“: Die einmalige Windows-Mitteilung, dass EmberDeck im Infobereich weiterläuft (Fenster geschlossen, während Handys und Tablets bedient werden), wurde gezeigt | Benutzerprofil |
 | `home-assistant.json` | Adresse, gewählte Entitäten, Zustandsregeln und, falls du eines bestätigt hast, der SHA-256-Fingerabdruck des Zertifikats deines Home Assistant mit dessen Adresse | Benutzerprofil |
@@ -58,7 +58,8 @@ Standardordner `%LOCALAPPDATA%\EmberDeck` (Testkopien: eigener Ordner über `--d
 | `taskbar-previous.txt` | Vorheriger Windows-Wert „Taskleiste auf allen Bildschirmen“ | Benutzerprofil |
 | `discord-moved.json` | Fensterkennung, Prozess-ID und Startzeit eines von EmberDeck verschobenen Discord-Fensters, bis es zurückgelegt ist (damit ein Absturz es nicht „immer im Vordergrund“ lässt) | Benutzerprofil |
 | `game-launch-confirmed.json` | Spiele, deren erratene Startdatei du bestätigt hast, mit dem Pfad dieser Datei | Benutzerprofil |
-| `sleep-volumes.json` | Nur während der Sleep-Timer die Musik ausblendet: die Lautstärke jeder spielenden App, geordnet nach der Audiositzungskennung von Windows (sie enthält den Programmpfad), damit die Lautstärken zurückgesetzt werden können. Nach dem Ausblenden gelöscht; bleibt nur liegen, wenn EmberDeck währenddessen endet, und wird dann beim nächsten Start genutzt und gelöscht | Benutzerprofil |
+| `foreign-steps.json` | Nur, wenn du eine fremde Datei übernommen hast: welchen ihrer Aktionen du noch nicht zugestimmt hast, damit sie vor dem ersten Start fragen. Je ein nicht umkehrbarer Fingerabdruck (HMAC-SHA-256), keine Pfade, Tasten oder Texte; nach deinem Ja steht dort, dass du zugestimmt hast, und er verschwindet, sobald kein Profil und keine Sicherung die Aktion mehr enthält. Den Schlüssel dafür schützt Windows für dein Benutzerkonto (DPAPI) | Benutzerprofil |
+| `sleep-volumes.json` | Nur während der Sleep-Timer die Musik ausblendet: die Lautstärke jeder App, die leiser wird, und ihr Ausgabegerät, geordnet nach der Audiositzungskennung von Windows (sie enthält den Programmpfad), damit die Lautstärken zurückgesetzt werden können. Nach dem Ausblenden gelöscht; bleibt nur liegen, wenn EmberDeck währenddessen endet, und wird dann beim nächsten Start genutzt und gelöscht | Benutzerprofil |
 | `view-brightness.json` | Nur solange eine Ansicht mit eigener Panel-Helligkeit zu sehen ist (etwa ein dunkler Standby): die Windows-Gerätekennung dieses Monitors, seine Helligkeit von vorher und die von EmberDeck gesetzte, damit die frühere Helligkeit zurückkommen kann. Gelöscht, sobald sie zurück ist; bleibt nur liegen, wenn EmberDeck in so einer Ansicht endet, und wird dann beim nächsten Start genutzt | Benutzerprofil |
 | `running.marker` | Die Prozessnummer des laufenden EmberDeck. Beim normalen Beenden gelöscht; liegt sie beim nächsten Start noch da, endete der letzte Lauf nicht normal | Benutzerprofil |
 
@@ -71,6 +72,13 @@ Arbeitsspeicher, Netzwerk-Raten und Ping) nur im Arbeitsspeicher, nie auf der Pl
 EmberDeck neu. Die Top-Programme (Programmnamen mit Prozessoranteil, Arbeitsspeicher und Grafiklast) werden nur
 gelesen, solange eine solche Ansicht offen ist, und nur bis zur nächsten Messung behalten; nie Pfade, Befehlszeilen
 oder Fenstertitel.
+
+Für den **Audiomixer** sieht EmberDeck viermal pro Sekunde nach, wie laut jedes Programm mit laufendem Ton gerade ist.
+Das ist eine Zahl je Programm, die Windows liefert, nie der Ton selbst; EmberDeck merkt sich nur, ob und wann etwas zu
+hören war, für ein paar Minuten und nur im Arbeitsspeicher. Dass du ein Programm in EmberDeck stummgeschaltet hast, merkt
+es sich, bis du es wieder laut stellst oder schließt, damit es im Mixer stehen bleibt; auch das nur im Arbeitsspeicher und
+höchstens, bis EmberDeck endet. Um ein Gespräch zu erkennen, sieht es außerdem, ob ein Programm ein Mikrofon benutzt, nie
+was das Mikrofon aufnimmt. Nichts davon wird gespeichert oder protokolliert.
 
 **Akku-Abfragen.** Solange ein Widget **Akkus** zu sehen ist oder eines davon vor leeren Akkus warnt, liest EmberDeck die
 Stände, die Windows kennt. Kennt Windows keinen, kann EmberDeck Akku-Abfragen an unterstützte Funkempfänger und Geräte an
@@ -154,9 +162,12 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
 - **Wo es lauscht:** an einer privaten Adresse eines echten Netzwerkadapters (nie eines VPN- oder virtuellen Adapters)
   und einem Port (Standard `47823`), nur solange Windows das Netzwerk als **Privat** führt; sonst stoppt es binnen
   5 Sekunden. Bekommt der PC eine neue Adresse, zieht der Server dorthin um, und die Einstellungen sagen, dass
-  iPhone und iPad neu gekoppelt werden müssen und ein Android-Handy einmal ans Kabel muss. Eine Windows-Firewall-Regel **EmberDeck Remote Display** erlaubt
+  iPhone und iPad ein neues Symbol und eine neue Kopplung brauchen und ein Android-Handy einmal ans Kabel muss. Eine Windows-Firewall-Regel **EmberDeck Remote Display** erlaubt
   TCP-Port `47823` nur für das private Profil und das lokale Subnetz, nur für EmberDecks Programm. EmberDeck legt sie
   nach deiner Bestätigung an (oder der Installer bei „für alle Benutzer“, wenn du „Handy & Tablet“ gewählt hast).
+- **Die Seite im Browser:** Der Browser eines Handys oder Tablets darf EmberDecks Seite behalten (Startseite, Skripte und
+  Manifest, keine deiner Daten). Das soll das Symbol auch dann öffnen, wenn der PC aus ist. Ein Foto des
+  Kopplungscodes wird auf dem Gerät gelesen und nie verschickt.
 - **Keine Verschlüsselung:** Die Verbindung ist einfaches HTTP im Heimnetz, auch wenn ein Handy statt der
   Live-Verbindung die langsamere HTTP-Verbindung nutzt (Safari). Kopplung und jeder Befehl sind signiert, aber den
   Inhalt, den das Handy zeigt, kann mitlesen, wer deinen WLAN-Verkehr lesen kann.
@@ -174,7 +185,10 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   oder einem Token und alle Bilder bleiben am PC. **Steam-Freunde** sendet, wer online ist und was gespielt wird, mit
   den Favoriten; **Fenster** sendet die Titel offener Fenster für einen Fensterwechsler auf dem Dashboard des Geräts
   und, nur zusammen mit **System** und solange eine Hardware-Detail-Ansicht offen ist, die Namen der Programme mit der
-  meisten Prozessor-, Speicher- und Grafiklast (Programmnamen verraten wie Fenstertitel, was jemand tut). Monitore,
+  meisten Prozessor-, Speicher- und Grafiklast (Programmnamen verraten wie Fenstertitel, was jemand tut). Zu **Medien**
+  gehören die Programme im Audiomixer: Name, Symbol, Lautstärke und ob sie eben zu hören waren, und die Namen derer, die
+  du in einem Mixer behalten oder aus ihm fernhalten willst, aber nie, dass ein Programm das Mikrofon benutzt, und welches
+  dein Spiel ist, nur zusammen mit **Spiele**. Monitore,
   Fenster, Anfragen und Discords Server und Kanäle werden nur über Platzhalter benannt, die nur diese Sitzung nutzen
   kann. Bilder wie Album-Cover und Spielgrafiken kommen über Adressen, die nur diese Sitzung nutzen kann.
   **Standardmäßig bekommt ein neues Gerät jeden Datenbereich** (in Installer und Kopplungsdialog lässt sich **Alle
@@ -198,10 +212,12 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   Abdeckungen und Mediaplayer in Home Assistant), **Home-Assistant-Skripte und Szenen**, **Programme und Shortcuts
   starten** (jede Art gespeicherter Shortcut-Kachel, eigene Widgets, Spiele, Musik-Apps, Steam), **PC-Aktionen**
   (Sperren, Bildschirme aus, Energiesparen, Ruhezustand, Abmelden, Neu starten, Herunterfahren), **PC-Steuerung**
-  (Monitorhelligkeit, Nicht stören, Energiesparplan, OLED-Schutz, Küchentimer, Fenster nach vorne holen), **Discord
-  bedienen** (Mikrofon, Ton, eine Person im Gespräch nur für den PC stummschalten, deine Server und ihre Sprachkanäle
-  ansehen, einem Kanal beitreten oder ihn verlassen, Lieblings-Sprachkanäle merken und entfernen) und **KI-Freigaben**
-  (Anfragen von Claude Code und Codex annehmen oder ablehnen). Ohne **Bedienen** sieht ein Gerät nur zu (**Nur
+  (Monitorhelligkeit, Nicht stören, Energiesparplan, OLED-Schutz, Küchentimer, Fenster nach vorne holen, HDR, Aufnahme),
+  **Discord bedienen** (Mikrofon, Ton, eine Person im Gespräch nur für den PC stummschalten, deine Server und ihre Sprachkanäle
+  ansehen, einem Kanal beitreten oder ihn verlassen, Lieblings-Sprachkanäle merken und entfernen), **KI-Freigaben**
+  (Anfragen von Claude Code und Codex annehmen oder ablehnen) und **Dateien an den PC senden** (Fotos und andere Dateien,
+  nur in einen eigenen Ordner). Ob der PC die Mitteilungen eines Handys zeigt, gehört nicht dazu: ein eigener Schalter je
+  Gerät, aus, bis du ihn einschaltest, in keinem Standard und von keinem Update eingeschaltet. Ohne **Bedienen** sieht ein Gerät nur zu (**Nur
   ansehen**). Der PC zeigt keine Windows-Mitteilung, wenn ein Gerät etwas auslöst, auch nicht beim Einschalten des
   Mikrofons. Starts, PC-Aktionen, PC-Steuerung (Helligkeitsregler und der Knopf **Eine Minute mehr** des Timers
   gebündelt innerhalb von 30 Sekunden), Discord-Aktionen, Antworten auf KI-Anfragen, neue Aufgaben, Haken und Notizen,
@@ -211,8 +227,8 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   Discord-Servern und ihren Kanälen sowie Sleep-Timer und Smart Home aus ihren eigenen Widgets hinterlassen keine. Soll
   ein Gerät etwas nicht dürfen, nimm ihm am PC das Recht oder entferne es. Über WLAN gehen diese Befehle wie alles dort
   unverschlüsselt. Der erste Start der Version, die diese Rechte brachte, hat jedem gekoppelten Gerät einmalig alle
-  gegeben und das gesagt. Nie vom Gerät: Einstellungen, alles andere im Profil, Zugangsdaten, Updates (außer eines zu
-  installieren, das am PC bereitliegt), Dateien, Kopplung und Rechte; keine Thermostate, Schlösser, Alarmanlagen oder
+  gegeben und das gesagt; **Dateien an den PC senden** kam später und ging nur an Geräte, die alles durften. Nie vom Gerät: Einstellungen, alles andere im Profil, Zugangsdaten, Updates (außer eines zu
+  installieren, das am PC bereitliegt), Dateien (außer welche mit diesem Recht zu senden), Kopplung und Rechte; keine Thermostate, Schlösser, Alarmanlagen oder
   Kameras.
 - **Die eigenen Rechte des Geräts:** Beim Verbinden erfährt ein Gerät seinen am PC gespeicherten Namen und was es darf
   (seine Rechte und Datenbereiche), damit es sie im Geräte-Blatt zeigen und sagen kann, wo am PC etwas Abgelehntes
@@ -236,7 +252,10 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   die Hauptversion des Android System WebView (EmberDeck sagt damit Bescheid, wenn die App ihr Update braucht, und
   **Problem melden** nennt sie; für Rechte zählen sie nie). EmberDeck installiert und aktualisiert sie nur per USB-Kabel
   mit `adb`; die App-Datei liegt EmberDeck bei und wird vor jeder Installation gegen eine in EmberDeck eingebaute
-  Prüfsumme geprüft. Seriennummern und Modelle der Geräte bleiben am PC.
+  Prüfsumme geprüft. Seriennummern und Modelle der Geräte bleiben am PC. Mitteilungen liest sie nur, wenn du das in der
+  App und in Android erlaubst; dann bewahrt sie die Auswahl deiner Apps, die Adressen des PCs und einen eigenen, vom
+  Kopplungsschlüssel abgeleiteten Schlüssel auf, nie den Text einer Mitteilung. Dateien liest sie nur, wenn du sie
+  auswählst oder teilst, und bewahrt keine auf.
 - **Problembericht:** Sein Abschnitt **Handy & Tablet** enthält nur feste Wörter und Zahlen, zum Beispiel Nutzungsart,
   an oder aus, die Art der Bindung (keine, Heimnetz, Loopback), Zustand und Grund, Firewall-Regel, Netzwerkkategorie, ob
   die Adresse gewechselt hat, den Zustand von USB und `adb`, woher `adb` stammt (gewählter Ordner, EmberDecks Download,
@@ -433,10 +452,10 @@ Dienst bis zu seinem Ablauf stehen.
   weglassen** (Standard) zusätzlich ohne Wetterort, Monitor-ID, Tastenkürzel, Spieleprozesse, Programmpfade, Argumente
   und Adressen der Shortcuts, Notizen, Checklisten, Bilderordner (Bilderrahmen und Hintergrund von Standby), eine eigene
   Ping-Adresse, Feed-Adressen, GitHub-Repositories, Steam- und Discord-Favoriten, Namen und Kennungen der Audiogeräte in Audioprofilen, für ein Widget gewählte Akku-Geräte,
-  Home-Assistant-Entitäten (auch in Baukasten-Widgets, Widget-Vorlagen und Lang-Drücken-Aktionen),
+  für einen Audiomixer ausgewählte Apps, Home-Assistant-Entitäten (auch in Baukasten-Widgets, Widget-Vorlagen und Lang-Drücken-Aktionen),
   Spielebibliothek-Einstellungen und eigenen Hintergrund; Webadressen in Baukasten-Widgets, Vorlagen und
   Lang-Drücken-Aktionen behalten nur Schema, Host und Pfad. Selbst vergebene Namen (Seiten, Shortcuts, Audioprofile) und
-  die App-Namen in Audioprofilen und Mixer-Widgets bleiben. Ausgeschaltet ist der Export eine vollständige Kopie des
+  die App-Namen in Audioprofilen bleiben. Ausgeschaltet ist der Export eine vollständige Kopie des
   Profils mit all diesen Werten.
 - **Problem melden** (Einstellungen, und **Problem melden** im Menü des Symbols im Infobereich): nur wenn du ihn
   anforderst, als Textdatei in deinem Ordner **Downloads** gespeichert und im Explorer gezeigt; nichts wird hochgeladen

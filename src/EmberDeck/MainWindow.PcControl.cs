@@ -78,6 +78,9 @@ public partial class MainWindow
         return true;
     }
 
-    /// <summary>The monitors for the PC controls (a device gets them as handles, RemoteCommands.PcControl.cs).</summary>
-    private object DisplayList() => RemoteCommandTable.Displays(_publisher.Snapshot, null, false, id => id);
+    /// <summary>The monitors for the PC controls or, with "hdr", for the HDR card in a device's picture on the PC (a device gets
+    /// them as handles, RemoteCommands.PcControl.cs).</summary>
+    private async Task<object> DisplayListAsync(JsonNode args) => Arg.Flag(args, "hdr")
+        ? RemoteCommandTable.HdrDisplays(await HdrForDeviceAsync(), _publisher.Snapshot, id => id)
+        : RemoteCommandTable.Displays(_publisher.Snapshot, null, false, id => id);
 }

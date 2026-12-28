@@ -97,12 +97,6 @@ public sealed class SafetyTests : IDisposable
         Assert.Contains("accept",CodexAdapter.FileApprovalChoices(new JsonArray(new JsonObject{["path"]="C:\\project\\file.txt",["diff"]="real diff"})));
     }
     [Theory]
-    [InlineData("script","",true)]
-    [InlineData("hotkey","",true)]
-    [InlineData("app","-Command Remove-Item example",true)]
-    [InlineData("app","",false)]
-    public void ScriptCommandsCannotBypassReviewByUsingAppType(string type,string arguments,bool expected)=>Assert.Equal(expected,LauncherService.RequiresConfirmation(new JsonObject{["type"]=type,["arguments"]=arguments}));
-    [Theory]
     [InlineData(@"\\attacker.example\share\tool.exe")]
     [InlineData(@"//attacker.example/share/tool.exe")]
     [InlineData(@"\\?\C:\Windows\System32\cmd.exe")]
@@ -147,27 +141,11 @@ public sealed class SafetyTests : IDisposable
     {
         // The path check comes before File.Exists, so Windows never contacts (and authenticates to) the host.
         var action = new JsonObject { ["type"] = "app", ["target"] = @"\\emberdeck-test.invalid\share\tool.exe" };
-        var error = await Assert.ThrowsAsync<InvalidDataException>(() => LauncherService.RunAsync(action));
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => TestSteps.RunAsync(action));
         Assert.Contains("Netzwerkadressen", error.Message);
         var start = new JsonObject { ["type"] = "app", ["target"] = Path.Combine(Environment.SystemDirectory, "notepad.exe"), ["workingDirectory"] = @"\\emberdeck-test.invalid\share", ["confirm"] = false };
-        Assert.True(LauncherService.RequiresConfirmation(start));
+        Assert.Contains("Netzwerkadressen", (await Assert.ThrowsAsync<InvalidDataException>(() => TestSteps.RunAsync(start))).Message);
     }
-    [Theory]
-    [InlineData(@"C:\Tools\tool.exe", null, false)]
-    [InlineData(@"C:\Tools\tool.exe", @"C:\Tools", false)]
-    [InlineData(@"C:\Tools\tool.exe", @"C:\Tools\", false)]
-    [InlineData(@"C:\Tools\tool.exe", @"C:\Users\Public\Downloads", true)]
-    public void ForeignStartFolderNeedsConfirmation(string target, string? workingDirectory, bool expected)
-    {
-        var action = new JsonObject { ["type"] = "app", ["target"] = target };
-        if (workingDirectory != null) action["workingDirectory"] = workingDirectory;
-        Assert.Equal(expected, LauncherService.RequiresConfirmation(action));
-    }
-    [Theory]
-    [InlineData(@"\\server.example\share", true)]
-    [InlineData(@"/\server.example\share", true)]
-    [InlineData(@"C:\Users\Public\Documents", false)]
-    public void NetworkFoldersNeedConfirmation(string target, bool expected) => Assert.Equal(expected, LauncherService.RequiresConfirmation(new JsonObject { ["type"] = "folder", ["target"] = target }));
     [Theory]
     [InlineData("https://cdn.discordapp.com/avatars/1/a.png", true)]
     [InlineData("https://discordapp.com/a.png", true)]

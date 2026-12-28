@@ -228,7 +228,7 @@ describe("custom widget", () => {
     expect(blocks[1].getAttribute("role")).toBe("button");
     expect(blocks[1].tabIndex).toBe(0);
     await act(async () => { blocks[1].dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
-    expect(run).toHaveBeenCalledWith("ha.toggle", { entity: "light.desk" });
+    expect(run).toHaveBeenCalledWith("shortcut.run", expect.objectContaining({ type: "ha", target: "light.desk", value: "toggle" }));
   });
 });
 
@@ -240,6 +240,12 @@ describe("picture frame", () => {
     expect(text()).toContain("Keine passenden Bilder");
     expect(text()).toContain("„Urlaub“ enthält 3 Bilder");
     expect(text()).not.toContain("verschoben");
+  });
+  it("says that screenshots were left out, and how they can be shown after all", async () => {
+    setDeck({ run: async (method) => method === "photos.list" ? { found: false, exists: true, unsupported: 2, missing: 0, items: [], kept: true } : undefined });
+    await render(<WidgetContent widget={frame()} />);
+    expect(text()).toContain("In „Urlaub“ liegen Bildschirmfotos. Um sie zu zeigen, wähle genau ihren Ordner.");
+    expect(text()).not.toContain("enthält");
   });
   it("still says moved or renamed when the folder is gone", async () => {
     setDeck({ run: async (method) => method === "photos.list" ? { found: false, exists: false, unsupported: 0, missing: 0, items: [] } : undefined });

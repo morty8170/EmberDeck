@@ -24,11 +24,12 @@ import { cardStyleLabels, cardStyles } from "../themes";
 import { powerActions } from "../PowerWidget";
 import { useRadioGroup } from "../radioGroup";
 import { SleepFadeSetting } from "../SleepTimer";
-import { ActionPicker, CustomWidgetEditor } from "../CustomWidget";
-import { sampleCustom } from "../custom";
+import { ActionPicker } from "../CustomWidget";
+import { editorKind, editWidget } from "../editor/entrances";
 import { sensorDisplaySeconds, sensorDisplaySteps } from "../sensorDisplay";
 import { useHaCatalog } from "../haInterest";
 import { labels, msg, t } from "../i18n";
+import { shownTiles } from "../newer";
 import { num, withUnit } from "../numberFormat";
 import { emWidth } from "../textWidth";
 import { colorName, widgetAccents } from "../colorName";
@@ -41,6 +42,8 @@ import { usePanelTarget } from "./raster";
 import { highlightLabel } from "./searchHit";
 import { addBreadcrumb } from "../report/breadcrumbs";
 import { hostRole } from "../transport";
+import { choiceOf } from "../mixer";
+import { MixerApps } from "../widgets/mixerAppsParts";
 import { visualizerLabels, visualizerStyles } from "../bars";
 
 /** Window event: open the settings of one card on the Start pages and mark an option (the settings search, for options
@@ -141,13 +144,13 @@ function WidgetOptions({ widget, draft, setDraft, preview, place }: {
   const profile = useProfile();
   const snapshot = useSnapshotOf("claude", "codex", "dashboardDeviceName", "monitors", "sensors");
   const [search, setSearch] = useState("");
-  const tiles = draft.controlTiles ?? defaultControlTiles;
+  // Tiles of a later version stay chosen beside the ones offered here (newer.ts).
+  const tiles = shownTiles(draft);
   const toggleTile = (id: ControlTile) => {
-    const next = tiles.includes(id) ? tiles.filter((x) => x !== id) : [...tiles, id];
-    if (!next.length) return toast(t("Mindestens eine Kachel bleibt."));
+    const all = draft.controlTiles ?? defaultControlTiles, next = tiles.includes(id) ? all.filter((x) => x !== id) : [...all, id];
+    if (!shownTiles({ controlTiles: next }).length) return toast(t("Mindestens eine Kachel bleibt."));
     setDraft({ ...draft, controlTiles: next.join() === defaultControlTiles.join() ? undefined : next });
   };
-  const [builder, setBuilder] = useState(false);
   const hotkeyRadios = useRadioGroup(hotkeyLetters, String.fromCharCode(draft.hotkey ?? 79));
   const spec = widgetCatalog[widget.kind];
   const sensorOptions = widget.kind === "sensors" && <>
@@ -207,16 +210,12 @@ function WidgetOptions({ widget, draft, setDraft, preview, place }: {
           {tiles.includes(id) && <span className="tile-order">{tiles.indexOf(id) + 1}</span>}{controlTileLabels[id]}</button>)}
       </div>
     </div>}
-    {widget.kind === "mixer" && <ChoiceChips label={t("Apps im Mixer")} value={draft.mixerMode ?? "smart"} columns={2}
-      options={[["smart", t("Nur Wichtiges")], ["all", t("Alle Apps")]] as const}
-      onChange={(mixerMode) => setDraft({ ...draft, mixerMode: mixerMode === "smart" ? undefined : mixerMode })} />}
-    {widget.kind === "mixer" && <p className="muted">{t("Einzelne Apps blendest du direkt am Widget über „Apps im Mixer wählen“ ein oder aus.")}</p>}
+    {widget.kind === "mixer" && <div className="field"><span className="field-label">{t("Apps im Mixer")}</span>
+      <MixerApps card={widget.id} choice={choiceOf(draft)} onChange={({ mode, pinned, hidden }) => setDraft({ ...draft, mixerMode: mode === "all" ? mode : undefined, mixerPinned: pinned?.length ? pinned : undefined, mixerHidden: hidden?.length ? hidden : undefined })} /></div>}
     {widget.kind === "power" && <ChoiceChips label={t("Aktion")} value={draft.powerAction ?? "group"} columns={4}
       options={[["group", t("Alle als Gruppe")], ...Object.entries(powerActions).map(([id, a]) => [id, a.title] as const)] as const}
       onChange={(action) => setDraft({ ...draft, powerAction: action === "group" ? undefined : action as import("../power").PowerAction })} />}
-    {widget.kind === "custom" && <button className="primary-button builder-open" onClick={() => setBuilder(true)}><Blocks size={18} />{t("Im Baukasten bearbeiten")}</button>}
-    {builder && <CustomWidgetEditor initial={draft.custom ?? sampleCustom()} onClose={() => setBuilder(false)}
-      onSave={(custom) => { setDraft({ ...draft, custom }); setBuilder(false); }} />}
+    {editorKind(widget.kind) && <button className="primary-button builder-open" onClick={() => editWidget({ id: widget.id, device: !place })}><Blocks size={18} />{t("Widget bearbeiten")}</button>}
     {widget.kind === "sensors" && (
       <>
         <ChoiceChips label={t("Darstellung")} value={draft.display ?? "bars"}

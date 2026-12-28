@@ -193,6 +193,42 @@ public sealed partial class RemoteProjectionTests
         Assert.Equal(deviceHandle, RemoteProjection.Patch(state, All, handles, Base)["audio"]!["devices"]![0]!["id"]!.GetValue<string>());
     }
 
+    /// <summary>What the mixer needs reaches a device: heard, the session that leads, name, icon and the program a part
+    /// belongs to. That a program uses the microphone never does, and which one is the game only with "Spiele".</summary>
+    [Fact]
+    public void Audio_tells_a_device_what_is_heard_but_never_who_uses_the_microphone()
+    {
+        const string icon = "0123456789abcdef0123456789abcdef";
+        var state = O($$"""
+            {"audio":{"levels":true,"outputSelection":"in-app",
+              "devices":[{"id":"out","name":"Kopfhörer","flow":"Render","volume":0.5,"mute":false,"active":false,"communications":true}],
+              "sessions":[{"id":"s1","deviceId":"out","name":"webpart","pid":4242,"volume":1,"mute":false,"playing":true,"heard":"now","lead":true,"mic":true,
+                "title":"Blue Chat","icon":"https://icons.emberdeck.local/{{icon}}","owner":"chat","helper":true,"game":true,"path":"C:\\Apps\\chat.exe"},
+                {"id":"s2","deviceId":"out","name":"Systemklänge","pid":0,"volume":1,"mute":false,"playing":false,"system":true}]}
+            }
+            """);
+        var audio = RemoteProjection.Snapshot(state, All, new RemoteHandles(), Base)["audio"]!;
+        Assert.Equal(["devices", "levels", "sessions"], audio.AsObject().Select(p => p.Key).Order());
+        Assert.True(audio["levels"]!.GetValue<bool>());
+        Assert.True(audio["devices"]![0]!["communications"]!.GetValue<bool>());
+        var session = audio["sessions"]![0]!.AsObject();
+        Assert.Equal(["deviceId", "game", "heard", "helper", "icon", "id", "lead", "mute", "name", "owner", "playing", "title", "volume"], session.Select(p => p.Key).Order());
+        Assert.Equal(("now", "Blue Chat", "chat", "/m/CAP/icons/" + icon),
+            (session["heard"]!.GetValue<string>(), session["title"]!.GetValue<string>(), session["owner"]!.GetValue<string>(), session["icon"]!.GetValue<string>()));
+        Assert.True(audio["sessions"]![1]!["system"]!.GetValue<bool>());
+        // Without the data area "Spiele" nobody learns that it is a game.
+        var without = RemoteProjection.Patch(state, All & ~RemoteScopes.Games, new RemoteHandles(), Base)["audio"]!["sessions"]![0]!.AsObject();
+        Assert.False(without.ContainsKey("game"));
+        Assert.Equal("Blue Chat", without["title"]!.GetValue<string>());
+        // An icon from anywhere else than the icon store, and a name that is a path: nothing.
+        foreach (var bad in new[] { "https://example.com/a.png", "https://games.emberdeck.local/k.jpg", "data:image/png;base64,AAAA", @"C:\Apps\chat.exe" })
+        {
+            state["audio"]!["sessions"]![0]!["icon"] = bad; state["audio"]!["sessions"]![0]!["title"] = @"C:\Apps\chat.exe"; state["audio"]!["sessions"]![0]!["owner"] = @"C:\Apps\chat.exe";
+            var cleaned = RemoteProjection.Snapshot(state, All, new RemoteHandles(), Base)["audio"]!["sessions"]![0]!;
+            Assert.Null(cleaned["icon"]); Assert.Null(cleaned["title"]); Assert.Null(cleaned["owner"]);
+        }
+    }
+
     [Fact]
     public void Scope_off_removes_calendar_and_notes()
     {
@@ -356,6 +392,26 @@ public sealed partial class RemoteProjectionTests
         Assert.Equal("xmas", projected["style"]?.GetValue<string>());
         Assert.Equal("xmas", projected["background"]?.GetValue<string>());
         Assert.False(projected.ContainsKey("beforeSeason"));
+    }
+
+    [Fact]
+    public void HDR_capture_and_what_comes_from_the_phone_never_reach_a_device()
+    {
+        // 0.36: three states of the PC alone. Not even a device that may see everything gets one of them, neither with the
+        // whole state nor with a change; the screens a capture card names stay on the PC as well.
+        foreach (var key in new[] { "hdr", "capture", "phone" })
+        {
+            Assert.Contains(key, RemoteFieldPolicy.NeverSnapshotKeys.AsEnumerable());
+            Assert.False(RemoteFieldPolicy.SnapshotKeys.ContainsKey(key));
+            var state = new JsonObject { ["time"] = "t", [key] = new JsonObject { ["title"] = WindowCanary } };
+            Assert.Equal(["time"], RemoteProjection.Snapshot(state, All, new RemoteHandles(), Base).Select(p => p.Key));
+            Assert.Equal(["time"], RemoteProjection.Patch(state, All, new RemoteHandles(), Base).Select(p => p.Key));
+        }
+        Assert.Contains("captureKeys", RemoteFieldPolicy.NeverWidgetConfigKeys.AsEnumerable());
+        var profile = Profile(Widget("w1", "capture", """{"title":"Clips","captureKeys":["screen:0123456789abcdef","clip:30"]}"""));
+        var card = FirstWidget(RemoteProjection.Profile(profile, All, new RemoteHandles(), Base, null));
+        Assert.Equal("capture", card["kind"]?.GetValue<string>());
+        Same("""{"title":"Clips"}""", card["config"]);
     }
 
     [Fact]

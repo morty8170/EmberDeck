@@ -6,6 +6,7 @@ import { notCoarse } from "../layoutEdit";
 import { uid } from "../profile";
 import type { Columns } from "../gridUnit";
 import { fitDevicePages, resolveDeviceLayout } from "../deviceLayouts";
+import { neverOnDevices } from "../remote/remoteSupport";
 import type { DeviceLayout, Page, Profile, Widget } from "../types";
 
 /** Ids of every widget on the panel's Start pages (what an automatic layout follows). */
@@ -47,12 +48,12 @@ export function keepOwnRasters(profile: Profile) {
   for (const layout of profile.deviceLayouts ?? []) if (layout.mode === "custom" && layout.columns === undefined) layout.columns = profile.settings.columns;
 }
 
-/** The PC widgets offered once to an own layout ("Neu vom PC"): Start widgets it has not seen yet. An automatic layout
- * shows them by itself; an own layout without a list (made before this was tracked) offers nothing. */
+/** The PC widgets offered once to an own layout ("Neu vom PC"): Start widgets it has not seen yet, without those no device
+ * ever shows. An automatic layout shows them by itself; an own layout without a list (made before this was tracked) offers nothing. */
 export function newPanelWidgets(profile: Profile, layout: DeviceLayout | null): Widget[] {
   if (layout?.mode !== "custom" || !layout.seenPanelWidgets) return [];
   const seen = new Set(layout.seenPanelWidgets);
-  return profile.layouts.standard.flatMap((page) => page.widgets.filter((w) => !seen.has(w.id)));
+  return profile.layouts.standard.flatMap((page) => page.widgets.filter((w) => !seen.has(w.id) && !neverOnDevices.has(w.kind)));
 }
 
 /** The seen list with `ids` added, keeping only widgets the Start pages still have (so it never outgrows the profile's

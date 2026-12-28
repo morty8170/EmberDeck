@@ -12,6 +12,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using EmberDeck.Services;
 using EmberDeck.Services.Remote;
+using EmberDeck.Services.Steps;
 using Color = System.Windows.Media.Color;
 using Drawing = System.Drawing;
 using Size = System.Windows.Size;
@@ -76,13 +77,13 @@ public sealed class NativeDialogTests
                     {
                         problems.AddRange(Check(page, dialog.Window, dialog.Scroll, dialog.Allow, dialog.Cancel, room).Select(p => page + ": " + p));
                         // A panel as low as 720 px shows the whole question at once when it is wide enough: nothing to look for.
-                        if (layouts != LongName && room.Width >= 1190 && room.Height >= 720 && dialog.Scroll.ScrollableHeight > 0.5)
+                        if (layouts != LongName && room.Width >= 1280 && room.Height >= 720 && dialog.Scroll.ScrollableHeight > 0.5)
                             problems.Add($"{page}: {dialog.Scroll.ScrollableHeight:0} px to scroll on a screen with room for everything");
                         // The layouts stand beside each other, equally wide: over the whole width never in more than two rows.
                         var root = (FrameworkElement)dialog.Window.Content;
                         var places = dialog.Layouts.Select(card => card.TransformToAncestor(root).TransformBounds(new Rect(card.RenderSize))).ToList();
                         var inRows = places.GroupBy(place => Math.Round(place.Top)).Count();
-                        if (inRows > (room.Width >= 1190 ? 2 : room.Width >= 640 ? 3 : 5)) problems.Add($"{page}: the layouts take {inRows} rows");
+                        if (inRows > (room.Width >= 1280 ? 2 : room.Width >= 640 ? 3 : 5)) problems.Add($"{page}: the layouts take {inRows} rows");
                         if (layouts.Length > 0 && inRows == places.Count) problems.Add($"{page}: the layouts stand below each other");
                         if (places.Max(place => place.Width) - places.Min(place => place.Width) > 1) problems.Add($"{page}: the layouts are not equally wide");
                     }
@@ -103,7 +104,10 @@ public sealed class NativeDialogTests
                 ["type"] = "app", ["target"] = @"C:\Program Files\A rather long company folder name\Another folder\tool" + (i == 11 ? "\u202E" : "") + ".exe",
                 ["arguments"] = "--profile \"Evening\" --output C:\\Data\\Export", ["workingDirectory"] = @"C:\Program Files\A rather long company folder name",
             });
-        var rows = LaunchConfirmation.Rows(new JsonObject { ["label"] = "Abend", ["steps"] = steps, ["confirm"] = true });
+        var rows = LaunchConfirmation.Rows(new JsonObject { ["label"] = "Abend", ["steps"] = steps });
+        // The person's own switch (with the box), a file, both, and a game (no reason of its own).
+        var foreign = Step.Parse(JsonNode.Parse("""{"type":"url","target":"https://example.com/"}"""));
+        StepQuestion?[] reasons = [new(true, [], false), new(false, [foreign], true), new(true, [foreign], false), null];
         var few = LaunchConfirmation.GameRows("Lantern Woods", @"D:\Games\Lantern Woods\lantern.exe");
         var problems = new List<string>();
         InBothLanguages(language =>
@@ -113,13 +117,26 @@ public sealed class NativeDialogTests
                 {
                     var room = Rooms[i];
                     var look = Looks[i % Looks.Length];
+                    var why = shown == few ? null : reasons[(i / 2) % 3];
                     var page = $"start-{room.Width:0}x{room.Height:0}-{shown.Count}-{language}-{look.Name}";
-                    var dialog = LaunchConfirmation.Build(Loc.T("Aktion ausführen?", "Run action?"), shown, owner: null, Palette(look.Page, look.Ink, look.Muted, look.Accent), room);
+                    var dialog = LaunchConfirmation.Build(Loc.T("Aktion ausführen?", "Run action?"), shown, owner: null, Palette(look.Page, look.Ink, look.Muted, look.Accent), room, why);
                     try
                     {
                         // Paths have no place to break between words: they wrap anywhere, so only the other texts are asked for whole words.
                         problems.AddRange(Check(page, dialog.Window, dialog.Scroll, dialog.Run, dialog.Cancel, room).Select(p => page + ": " + p));
                         if (shown == few && room.Height >= 720 && dialog.Scroll.ScrollableHeight > 0.5) problems.Add($"{page}: {dialog.Scroll.ScrollableHeight:0} px to scroll");
+                        Assert.Equal(why is { EveryTime: true }, dialog.Stop != null);
+                        if (dialog.Stop is { } stop)
+                        {
+                            // Empty, a finger's size, wholly in sight and beside or above the answers, never under them.
+                            Assert.False(stop.IsChecked);
+                            var root = (FrameworkElement)dialog.Window.Content;
+                            Rect Place(FrameworkElement part) => part.TransformToAncestor(root).TransformBounds(new Rect(part.RenderSize));
+                            // Side by side they may touch.
+                            bool Covers(Rect one, Rect other) { one.Intersect(other); return !one.IsEmpty && one.Width > 1 && one.Height > 1; }
+                            if (!new Rect(root.RenderSize).Contains(Place(stop)) || stop.ActualHeight < 44) problems.Add($"{page}: the box stands at {Place(stop)}");
+                            if (Covers(Place(stop), Place(dialog.Run)) || Covers(Place(stop), Place(dialog.Cancel))) problems.Add($"{page}: the box covers an answer");
+                        }
                         Assert.True(dialog.Cancel.IsDefault && dialog.Cancel.IsCancel);
                         Assert.False(dialog.Run.IsDefault || dialog.Run.IsCancel);
                     }
@@ -136,6 +153,106 @@ public sealed class NativeDialogTests
             dialog.Window.Close();
             Assert.All(marked, run => Assert.Equal((Colors.Gold, Colors.Black), (Of(run.Background), Of(run.Foreground))));
             Assert.NotEmpty(marked);
+        });
+    }
+
+    [Fact]
+    public void The_question_says_why_it_asks_and_what_to_do()
+    {
+        var foreign = Step.Parse(JsonNode.Parse("""{"type":"url","target":"https://example.com/"}"""));
+        var seen = new Dictionary<string, (string Text, bool Box)>();
+        InBothLanguages(language =>
+        {
+            foreach (var (name, why) in new (string, StepQuestion?)[] { ("switch", new(true, [], false)), ("file", new(false, [foreign], true)), ("part", new(false, [foreign], false)), ("both", new(true, [foreign], true)), ("game", null) })
+            {
+                var dialog = LaunchConfirmation.Build("Test", [], owner: null, NativeDialog.Ember, new Size(1920, 1032), why);
+                seen[name + " " + language] = (string.Join(" | ", Logical(dialog.Window).OfType<TextBlock>().Select(t => t.Text).Where(t => t.Length > 0)), dialog.Stop != null);
+                dialog.Window.Close();
+            }
+        });
+        // The mark behind the switch can also be an import from before 0.36: the sentence is true for both, and both are worth a look.
+        const string check = "Bitte prüfe, was gleich passiert. Im Zweifel: Abbrechen.", checkEn = "Please check what is about to happen. If in doubt, cancel.";
+        Assert.Equal(("EmberDeck fragt hier jedes Mal. | " + check + " | Nicht mehr fragen", true), seen["switch de"]);
+        Assert.Equal(("EmberDeck asks here every time. | " + checkEn + " | Don't ask again", true), seen["switch en"]);
+        Assert.Equal(("Kommt aus einer Datei. EmberDeck fragt nur beim ersten Mal. | " + check, false), seen["file de"]);
+        Assert.Equal(("Came from a file. EmberDeck asks only the first time. | " + checkEn, false), seen["file en"]);
+        Assert.Equal(("Ein Teil kommt aus einer Datei. EmberDeck fragt nur beim ersten Mal. | " + check, false), seen["part de"]);
+        Assert.Equal(("Came from a file. EmberDeck asks here every time. | " + checkEn + " | Don't ask again", true), seen["both en"]);
+        Assert.Equal((check, false), seen["game de"]);
+    }
+
+    [Fact]
+    public void The_box_stands_beside_the_answers_wherever_there_is_room()
+    {
+        // 800 x 480 at 140 %: 539 px for the window. A line of its own there costs a fifth of what can be seen of the entry.
+        var problems = new List<string>();
+        InBothLanguages(language =>
+        {
+            foreach (var (room, beside) in new[] { (new Size(800 / 1.4, 480 / 1.4), true), (new Size(800, 480), true), (new Size(1540, 720), true), (new Size(400, 800), false) })
+            {
+                var dialog = LaunchConfirmation.Build("Test", [], owner: null, NativeDialog.Ember, room, new StepQuestion(true, [], false));
+                try
+                {
+                    Check($"box-{room.Width:0}-{language}", dialog.Window, dialog.Scroll, dialog.Run, dialog.Cancel, room);
+                    var root = (FrameworkElement)dialog.Window.Content;
+                    double Middle(FrameworkElement part) => part.TransformToAncestor(root).TransformBounds(new Rect(part.RenderSize)) is var place ? place.Top + place.Height / 2 : 0;
+                    if (Math.Abs(Middle(dialog.Stop!) - Middle(dialog.Run)) < 4 != beside) problems.Add($"{room.Width:0} {language}: the box at {Middle(dialog.Stop!):0}, the answers at {Middle(dialog.Run):0}");
+                }
+                finally { dialog.Window.Close(); }
+            }
+        });
+        Assert.Empty(problems);
+    }
+
+    [Fact]
+    public void Only_what_hides_or_pretends_stands_out_in_a_text()
+    {
+        Sta(() =>
+        {
+            // An "ü" is no warning in a text, and neither is a word of another alphabet; a Cyrillic letter inside "example" is.
+            foreach (var (typed, expected) in new[]
+            {
+                ("Schöne Grüße – „bis später“ \U0001F600", ""), ("Schöne\u200B Grüße", "[U+200B]"), ("https://ex\u0430mple.com öffnen", "\u0430"),
+                ("\u041F\u0440\u0438\u0432\u0435\u0442, \u0395\u03BB\u03BB\u03AC\u03B4\u03B1", ""), ("p\u043Ewer\u0455hell", "\u043E|\u0455"), ("\uFF45xample", "\uFF45"),
+            })
+            {
+                var rows = LaunchConfirmation.Rows(new JsonObject { ["type"] = "text", ["target"] = typed });
+                var dialog = LaunchConfirmation.Build("Test", rows, owner: null, NativeDialog.Ember, new Size(1920, 1032));
+                var marked = Logical(dialog.Window).OfType<Run>().Where(run => run.Background != null).Select(run => run.Text).Distinct().ToList();
+                dialog.Window.Close();
+                Assert.Equal((typed, expected), (typed, string.Join("|", marked)));
+            }
+        });
+    }
+
+    /// <summary>The pictures for the owner, drawn off-screen; only with EMBERDECK_DIALOG_PICTURES.</summary>
+    [Fact]
+    public void Pictures_of_the_question_in_its_typical_cases()
+    {
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("EMBERDECK_DIALOG_PICTURES"))) return;
+        static StepEntry Entry(string json) => StepEntry.Parse(JsonNode.Parse(json));
+        var one = Entry("""{"label":"Sicherung","type":"script","target":"C:\\Tools\\backup.ps1"}""");
+        var five = Entry("""{"label":"Feierabend","type":"app","target":"","steps":[{"type":"media","target":"toggle"},{"type":"discord","target":"join","value":"123456789012345678"},{"type":"text","target":"Bis morgen!\n"},{"type":"wait","target":"time","value":2},{"type":"power","target":"shutdown"}]}""");
+        var path = Entry("""{"label":"Musik","type":"app","target":"C:\\Program Files\\A rather long company folder name\\Another folder\\tool\u202Efdp.exe","arguments":"--profile \"Evening\" --output C:\\Data\\Export\\2026 --quiet","workingDirectory":"C:\\Data"}""");
+        var light = Entry("""{"label":"Licht","type":"ha","target":"light.desk","value":"toggle"}""");
+        var words = Entry("""{"label":"Gruß","type":"text","target":"Schöne Grüße, bis später!\n"}""");
+        string? Name(string kind, string id) => kind switch { "discord" => "Lounge (Demo-Server)", "ha" => "Schreibtischlampe", _ => null };
+        InBothLanguages(language =>
+        {
+            foreach (var (name, entry, why) in new[]
+            {
+                ("schalter", one, new StepQuestion(true, [], false)), ("fremd", one, new StepQuestion(false, one.Steps, true)), ("fuenf-schritte", five, new StepQuestion(false, five.Steps, true)),
+                ("fuenf-schritte-schalter", five, new StepQuestion(true, [], false)), ("langer-pfad", path, new StepQuestion(false, path.Steps, true)), ("teil", five, new StepQuestion(false, [five.Steps[4]], false)),
+                ("windows", Entry("""{"label":"Ton","type":"system","target":"audio"}"""), new StepQuestion(true, [], false)), ("licht", light, new StepQuestion(false, light.Steps, true)), ("text", words, new StepQuestion(true, [], false)),
+            })
+                foreach (var look in Looks.Where(l => l.Name is "ember" or "light"))
+                    foreach (var (size, room) in new[] { ("1540x720", new Size(1540, 720)), ("1540x720-140", new Size(1540 / 1.4, 720 / 1.4)), ("480x800", new Size(480, 800)), ("800x480-140", new Size(800 / 1.4, 480 / 1.4)) })
+                    {
+                        var title = entry.Steps.Count > 1 ? Loc.T("Mehrere Schritte ausführen?", "Run several steps?") : Loc.T("Aktion ausführen?", "Run action?");
+                        var dialog = LaunchConfirmation.Build(title, LaunchConfirmation.Rows(entry, Name, why), owner: null, Palette(look.Page, look.Ink, look.Muted, look.Accent), room, why);
+                        try { Assert.Empty(Check($"frage-{name}-{size}-{language}-{look.Name}", dialog.Window, dialog.Scroll, dialog.Run, dialog.Cancel, room)); }
+                        finally { dialog.Window.Close(); }
+                    }
         });
     }
 

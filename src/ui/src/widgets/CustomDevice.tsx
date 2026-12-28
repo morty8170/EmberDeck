@@ -5,13 +5,14 @@
 // text's colour unless the block or one of its rules gives them one; the accent is for what is on, running or filled.
 import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
 import { AppWindow, BellOff, Blocks, Globe, HeadphoneOff, Headphones, House, LayoutDashboard, Lock, MicOff, MonitorOff, Play, SkipBack, SkipForward, Timer, Zap, type LucideIcon } from "lucide-react";
-import { useBlockData, usePress } from "../CustomWidget";
-import { applyRules, blockLabels, formatReading, readSource, type Action, type Block, type Context, type CustomWidget } from "../custom";
+import { signs, useBlockData, usePress } from "../CustomWidget";
+import { applyRules, blockLabels, drawnCustom, formatReading, readSource, type Action, type Block, type Context, type CustomWidget } from "../custom";
 import { nameWidth } from "../evenRow";
 import { controlState, domainIcons, RateGraph } from "../extraWidgets";
 import { cardTextScale, useCardSize } from "../featureHooks";
 import type { HotkeyAction } from "../hotkeys";
 import { msg, t } from "../i18n";
+import { useModule } from "../lazyPart";
 import { unitText, withUnit } from "../numberFormat";
 import { powerActions } from "../PowerWidget";
 import { arrange, isStory, type Cell, type Piece, type Plan, type Room } from "./customArrange";
@@ -42,8 +43,10 @@ function signOf({ action, longAction, source }: Block): LucideIcon | undefined {
 const words: Record<string, readonly [string, string]> = { playing: [msg("läuft"), msg("pausiert")], micMuted: [msg("stumm"), msg("an")], muted: [msg("stumm"), msg("an")], dnd: [msg("an"), msg("aus")] };
 const capital = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
 
-/** The block as it shows now, or null when a rule hides it. */
-function showBlock(block: Block, ctx: Context): Shown | null {
+/** A value, however it looks: with an action it is a button. */
+const valued = (type: Block["type"]) => ["value", "ring", "bar", "graph"].includes(type);
+/** The block as it shows now, or null when a rule hides it. `chosen`: the symbol the person gave it. */
+function showBlock(block: Block, ctx: Context, chosen?: LucideIcon): Shown | null {
   const reading = readSource(block.source, ctx), { color, hide } = applyRules(block.rules, reading);
   if (hide) return null;
   const { type, source } = block, button = type === "button", toggle = type === "toggle", pressed = button || toggle, value = formatReading(block, reading);
@@ -60,16 +63,19 @@ function showBlock(block: Block, ctx: Context): Shown | null {
   // A switch says its state in a word, the same as the switch tiles; a button what its source reads.
   const device = source?.kind === "ha" && ctx.snapshot.haStatus === "Verbunden" ? ctx.snapshot.haControls?.find((c) => c.id === source.entity) : undefined;
   const away = toggle && source?.kind === "ha" && (!device || device.state === "unavailable" || device.state === "unknown");
-  const on = reading.value === 1 || reading.text === "on" || (toggle && (device?.state === "open" || device?.state === "playing"));
+  const on = reading.value === 1 || (toggle && (device?.state === "open" || device?.state === "playing"));
   const states = button ? (source && value.trim() ? [withUnit(value, unit)] : []) : !toggle || !source ? []
     : away ? [t("Nicht erreichbar"), t("Offline")] : [device ? controlState(device) : reading.words ? capital(reading.text ?? "") : on ? t("An") : t("Aus")];
-  const both = source && "field" in source ? words[source.field] : undefined, Sign = button ? signOf(block) : undefined;
+  const both = source && "field" in source ? words[source.field] : undefined, Sign = button ? chosen ?? signOf(block) : undefined;
   const longest = (list: readonly string[]) => list.reduce((a, b) => (nameWidth(b, 1) > nameWidth(a, 1) ? b : a));
-  const piece: Piece = { type, label, text: widest ?? text, unit, size: block.size, ...(widest === null ? { words: true } : {}), ...(Sign ? { sign: true } : {}), ...(away ? { away } : {}), ...(type === "value" && (block.action || block.longAction) ? { tap: true } : {}),
+  const piece: Piece = { type, label, text: widest ?? text, unit, size: block.size, ...(widest === null ? { words: true } : {}), ...(Sign ? { sign: true } : {}), ...(away ? { away } : {}), ...(valued(type) && (block.action || block.longAction) ? { tap: true } : {}),
     states: button ? states.map((s) => digits(s, reading.value)) : states.length === 1 ? [longest([states[0], ...(both ? both.map((w) => capital(t(w))) : [t("An"), t("Aus")])])] : states };
   return { block, piece, text, unit, states, tone: color ?? block.color, on, Sign, away: away || (!source ? false : value === "—"),
     fraction: Math.max(0, Math.min(1, reading.value == null ? 0 : (reading.value - (block.min ?? 0)) / ((block.max ?? 100) - (block.min ?? 0) || 1))) };
 }
+
+/** The blocks of a widget as the arrangement of a device sees them, for the editor. `open`: one that counts as if it showed. */
+export const devicePieces = (custom: CustomWidget, ctx: Context, open?: string) => custom.blocks.flatMap((block) => { const shown = showBlock(block.id === open ? { ...block, rules: undefined } : block, ctx); return shown ? [{ id: block.id, piece: shown.piece }] : []; });
 
 /** A text wider than the arrangement counted with gets smaller until it is whole; what would need less than 12 px ends in
  * "…". Names, their states and labels keep one size each. */
@@ -139,7 +145,7 @@ function BlockView({ shown, cell, height = 0, plain, history, execute, onRead }:
   const { block, piece, text, unit, states, on, away, Sign } = shown, { type } = block, { label } = piece;
   const press = usePress(block.action ? () => execute(block.action, block, false) : undefined, block.longAction ? () => execute(block.longAction, block, true) : undefined);
   const control = type === "button" || type === "toggle", story = isStory(piece), whole = cell?.cut ? undefined : "", face = cell?.button;
-  const props = { "data-type": type, "data-look": cell?.look ?? (story ? "stack" : "line"), "data-away": away || undefined, "data-story": story ? (cell?.lines === 1 ? "line" : "") : undefined, "data-low": face?.low || undefined,
+  const props = { "data-type": type, "data-look": cell?.look ?? (story ? "stack" : "line"), "data-block": cell ? block.id : undefined, "data-away": away || undefined, "data-story": story ? (cell?.lines === 1 ? "line" : "") : undefined, "data-low": face?.low || undefined,
     style: { "--tone": shown.tone, ...(cell ? { width: px(cell.width), height: px(height), "--font": px(cell.font), "--lines": cell.lines, "--unit": px(cell.unit), "--label": px(cell.label),
       "--label-lines": cell.labelLines, "--mark": px(cell.mark), ...(cell.over || cell.amid || cell.below ? { "--over": px(cell.over), "--amid": px(cell.amid), "--below": px(cell.below) } : {}) } : {}), ...(face ? { "--state": px(face.state), "--pad": px(face.pad), "--space": px(face.space), "--wide": px(face.wide), "--tall": px(face.tall) } : {}) } as CSSProperties };
   // Enter or Space on a block that only knows a long press runs that one.
@@ -167,19 +173,20 @@ function BlockView({ shown, cell, height = 0, plain, history, execute, onRead }:
     {type === "bar" && signed && <span className="cwd-bar"><i style={{ width: `${shown.fraction * 100}%` }} /></span>}
   </>;
   const all = [label, withUnit(text, unit)].filter(Boolean).join(": ");
-  if (!plain && (block.action || block.longAction) && type === "value") return <button type="button" className="cwd-cell cwd-tile" {...props} aria-label={all || blockLabels[type]} {...press} onKeyDown={key}>{content}</button>;
+  if (!plain && (block.action || block.longAction) && valued(type)) return <button type="button" className="cwd-cell cwd-tile" {...props} aria-label={all || blockLabels[type]} {...press} onKeyDown={key}>{content}</button>;
   if (!plain && cell?.cut && onRead) return <button type="button" className="cwd-cell" {...props} aria-label={all} aria-haspopup="dialog" onClick={(event) => onRead(event.currentTarget)}>{content}</button>;
   return <div className="cwd-cell" {...props} title={cell?.cut ? all : undefined}>{content}</div>;
 }
 
-function Built({ custom, title }: { custom: CustomWidget; title?: string }) {
-  const root = useRef<HTMLDivElement>(null), opener = useRef<HTMLElement | null>(null), more = useRef<HTMLButtonElement>(null);
+function Built({ custom: sent, title }: { custom: CustomWidget; title?: string }) {
+  const custom = drawnCustom(sent), root = useRef<HTMLDivElement>(null), opener = useRef<HTMLElement | null>(null), more = useRef<HTMLButtonElement>(null);
   const room = useRoom(root), card = useCardSize(root);
   const { ctx, history } = useBlockData(custom);
   const { execute, dialog } = useDeviceBlocks();
   const [open, setOpen] = useState(false);
   const show = (from: HTMLElement | null) => { opener.current = from; setOpen(true); };
-  const blocks = custom.blocks.flatMap((block) => showBlock(block, ctx) ?? []), pieces = blocks.map((b) => b.piece);
+  const icons = useModule(custom.blocks.some((block) => block.sign) ? signs : null);
+  const blocks = custom.blocks.flatMap((block) => showBlock(block, ctx, icons?.signIcon(block.sign)) ?? []), pieces = blocks.map((b) => b.piece);
   // The same card gets the same arrangement; it is worked out anew only when something it counts with changed.
   const last = useRef<{ key: string; plan: Plan } | null>(null);
   const key = JSON.stringify([pieces, custom.layout, custom.columns, room, !room.em]);

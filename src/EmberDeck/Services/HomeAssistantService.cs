@@ -315,7 +315,7 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
     private void FailCalls()
     {
         foreach (var id in _calls.Keys)
-            if (_calls.TryRemove(id, out var waiter)) waiter.TrySetException(new InvalidOperationException("Home Assistant ist nicht verbunden."));
+            if (_calls.TryRemove(id, out var waiter)) waiter.TrySetException(CommandErrors.Thrown(new InvalidOperationException("Home Assistant ist nicht verbunden.")));
     }
 
     // Retry waits: 4, 8, 16, 30 s … with ±20 % jitter. The count starts again only once the current states were

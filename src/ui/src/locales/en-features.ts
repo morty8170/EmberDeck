@@ -3,6 +3,7 @@
 // the catalog in en.ts; the same rules apply (src/i18n.test.ts).
 export const enFeatures: Record<string, string> = {
   // ---- Clock, notes, checklists, picture frame, sleep timer ----
+  "PC": "PC", // an area of the editors and of what a shortcut can do
   "Analoguhr, {time}": "Analog clock, {time}",
   "Zeitzone": "Time zone",
   "Wie dieser PC": "Same as this PC",
@@ -139,6 +140,12 @@ export const enFeatures: Record<string, string> = {
   "Sterne, Downloads, Issues, Pull Requests und Builds deiner Repositories.": "Stars, downloads, issues, pull requests and builds of your repositories.",
   "Steam-Freunde": "Steam friends",
   "Wer online ist und was gerade gespielt wird.": "Who is online and what is being played.",
+  "HDR": "HDR",
+  "HDR deiner Bildschirme an- und ausschalten.": "Switch HDR of your screens on and off.",
+  "Aufnahme": "Capture",
+  "Screenshots und die letzten Sekunden als Clip speichern.": "Save screenshots and the last seconds as a clip.",
+  "Vom Handy": "From your phone",
+  "Mitteilungen und Fotos von deinem Handy.": "Notifications and photos from your phone.",
   // ---- Widget library: what a widget needs (optional services) ----
   "Optional: {what}": "Optional: {what}",
   "SteamGridDB für fehlende Cover": "SteamGridDB for missing covers",
@@ -589,12 +596,15 @@ export const enFeatures: Record<string, string> = {
   "Keine passenden Bilder": "No suitable pictures",
   "„{name}“ enthält {n} Bilder in einem Format, das der Bilderrahmen nicht zeigt (z. B. HEIC oder TIFF). Unterstützt: JPG, PNG, WebP, GIF, BMP, AVIF.": "“{name}” holds {n} pictures in a format the picture frame does not show (such as HEIC or TIFF). Supported: JPG, PNG, WebP, GIF, BMP, AVIF.",
   "Der Ordner „{name}“ enthält keine unterstützten Bilder (JPG, PNG, WebP, GIF, BMP, AVIF).": "The folder “{name}” holds no supported pictures (JPG, PNG, WebP, GIF, BMP, AVIF).",
+  "In „{name}“ liegen Bildschirmfotos. EmberDeck zeigt sie nur am PC.": "“{name}” holds screenshots. EmberDeck shows them only on the PC.",
+  "In „{name}“ liegen Bildschirmfotos. Um sie zu zeigen, wähle genau ihren Ordner.": "“{name}” holds screenshots. To show them, choose exactly their folder.",
   "Laufwerk C: belegt %": "Drive C: used %",
   "Laufwerk C: frei GB": "Drive C: free GB",
   "Niedrigster Akku %": "Lowest battery %",
   "Sleep-Timer Minuten": "Sleep timer minutes",
   "Sleep-Timer 30 Minuten an/aus": "Sleep timer 30 minutes on/off",
   "Sleep-Timer 30 Minuten starten": "Start a 30-minute sleep timer",
+  "Dieses Theme gibt es gerade nicht.": "This theme is not available right now.",
   "Nächster Energiesparplan": "Next power plan",
   "+{n} weitere": "+{n} more",
   "Alltag": "Everyday",

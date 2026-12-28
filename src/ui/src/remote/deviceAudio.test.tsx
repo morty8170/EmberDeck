@@ -12,6 +12,7 @@ import { act, type ReactNode } from "react";
 import type { RemoteTierName } from "../commands";
 import { setLanguage } from "../i18n";
 import { normalizeSnapshot } from "../snapshotStore";
+import { appSet } from "../test/audioCard";
 import { cssRules } from "../test/cssRules";
 import { cleanup, click, getByRole, key, queryByRole, render } from "../test/dom";
 import { setTransport } from "../transport";
@@ -35,7 +36,7 @@ const snapshot = (mute = false): Snapshot => normalizeSnapshot({
     sessions: [
       { id: "hSESSIONSPIEL0001", name: "Testspiel", deviceId: OUT, volume: 1, mute: false, playing: true },
       { id: "hSESSIONMUSIK0002", name: "Spotify", deviceId: OUT, volume: 0.6, mute: false, playing: true },
-      { id: "hSESSIONCHAT00003", name: "Discord", deviceId: OUT, volume: 0.9, mute: false, playing: false },
+      { id: "hSESSIONCHAT00003", name: "Discord", deviceId: OUT, volume: 0.9, mute: false, playing: true },
       { id: "hSESSIONWEB000004", name: "Firefox", deviceId: OUT, volume: 0.4, mute: false, playing: true },
     ],
   },
@@ -73,7 +74,8 @@ afterEach(() => { cleanup(); onDevice("panel"); });
 describe("the mixer card", () => {
   it("“+N” opens the PC's large mixer on the PC", async () => {
     onDevice("panel");
-    await show("mixer");
+    await render(<WidgetContent widget={{ ...widget("mixer"), config: { hideTitle: true } }} onOpen={onOpen} />);
+    // No room at all in a test: the card without a title line has "+N" as a strip (with one, MixerHead.tsx says it).
     await click(getByRole("button", /weitere im Mixer öffnen$/));
     expect(onOpen).toHaveBeenCalledTimes(1);
     expect(sheet()).toBeNull();
@@ -85,19 +87,20 @@ describe("the mixer card", () => {
     await openSheet();
     expect(onOpen).not.toHaveBeenCalled();
     const dialog = sheet()!;
-    // Output, the four apps the card's choice shows and the microphone, each with its bar and the device it plays on.
-    expect([...dialog.querySelectorAll(".mix-label")].map((n) => n.textContent)).toEqual(["Ausgabe", "Testspiel", "Spotify", "Discord", "Firefox", "Mikro"]);
-    expect(dialog.querySelector(".mix-detail")?.textContent).toBe("Testgerät");
+    // Output, the four apps the card's choice shows and the microphone, each with its bar.
+    expect([...dialog.querySelectorAll(".mix-label")].map((n) => n.textContent)).toEqual(["Ausgabe", "Discord", "Firefox", "Spotify", "Testspiel", "Mikro"]);
+    // One output: nothing to say about it.
+    expect(dialog.querySelector(".mix-detail")).toBeNull();
     const spotify = getByRole("slider", "Spotify Lautstärke", dialog);
     expect(spotify.getAttribute("aria-valuenow")).toBe("60");
     await key(spotify, "ArrowRight");
     await key(spotify, "PageDown");
     expect(calls()).toEqual([
-      { deviceId: OUT, sessionId: "hSESSIONMUSIK0002", volume: 0.61 },
-      { deviceId: OUT, sessionId: "hSESSIONMUSIK0002", volume: 0.51 },
+      appSet("hSESSIONMUSIK0002", 0.61),
+      appSet("hSESSIONMUSIK0002", 0.51),
     ]);
     await click(getByRole("button", "Firefox stummschalten", dialog));
-    expect(calls().at(-1)).toEqual({ deviceId: OUT, sessionId: "hSESSIONWEB000004", mute: true });
+    expect(calls().at(-1)).toEqual(appSet("hSESSIONWEB000004", { mute: true }));
     await click(getByRole("button", "Schließen", dialog));
     expect(sheet()).toBeNull();
     expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
@@ -185,7 +188,7 @@ describe("the sideways bar and scrolling (review U3, I2)", () => {
     await pointer(spotify, "pointermove", 260, 12);
     expect(level()).toBe("80");
     await pointer(spotify, "pointerup", 260, 12);
-    expect(calls().at(-1)).toEqual({ deviceId: OUT, sessionId: "hSESSIONMUSIK0002", volume: 0.8 });
+    expect(calls().at(-1)).toEqual(appSet("hSESSIONMUSIK0002", 0.8));
     const sent = calls().length;
     // The row has a mute button: a tap beside it neither mutes nor jumps to a level.
     await pointer(spotify, "pointerdown", 150, 10);
@@ -210,7 +213,7 @@ describe("the sideways bar and scrolling (review U3, I2)", () => {
     await mouse("pointerdown", 220, 1);
     await mouse("pointermove", 260, 1);
     await mouse("pointerup", 260, 0);
-    expect(calls().at(-1)).toEqual({ deviceId: OUT, sessionId: "hSESSIONMUSIK0002", volume: 0.8 });
+    expect(calls().at(-1)).toEqual(appSet("hSESSIONMUSIK0002", 0.8));
   });
 
   it("with “Nur ansehen” a scroll over a bar says nothing; only a sideways drag gets the hint", async () => {

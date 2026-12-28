@@ -33,8 +33,8 @@ export interface MixRoom extends TileRoom { buttons: boolean | "asked" }
 /** Sizes in px, the same for every tile of a card: the name's letters and its lines, the symbol (0: no room for one), left
  * and right of the content and between its parts. `cut`: names that do not fit whole even so. */
 interface Face { name: number; lines: number; cut: number; symbol: number; side: number; space: number }
-/** `value`: the letters of the number. */
-export interface MixFace extends Face { value: number }
+/** `value`: the letters of the number; `icon`: a program's icon beside the mute button, where that costs nothing else. */
+export interface MixFace extends Face { value: number; icon?: number }
 /** "row": symbol, name and value beside each other; "stack": one below the other. `gap`: between the channels and around
  * them. `more`: where "+N" stands – in the title line, beside the channels, in the last place, or with one channel only on
  * its surface, "under" the rest or "after" it. */
@@ -97,7 +97,7 @@ function stackFace(w: number, h: number, names: readonly Name[], scale: number, 
     // The value is the largest thing: the symbol only where it hardly gets smaller for it.
     const bare = Math.min(wide / VALUE, high * .36, topmost(whole - text.lines * text.name * 1.2), 110), signed = Math.min(bare, room / 1.76, (room - SIGN) / 1.14);
     const symbol = !buttons && signed >= Math.max(17, bare * .9), value = symbol ? signed : bare, cost = 100 * text.cut + (value < 15 ? 50 : 0) + 6 * Math.max(0, 1.3 * text.name - value) + 8 * Math.max(0, Math.log(want / text.name) - .2) + order;
-    if (cost < least) { least = cost; best = { ...text, value: Math.max(value, 13), symbol: symbol ? Math.max(SIGN, value * .62) : 0, side: edge, space: 0 }; }
+    if (cost < least) { least = cost; best = { ...text, value: Math.max(value, 13), symbol: symbol ? Math.max(SIGN, value * .62) : 0, side: edge, space: 0, ...(buttons && signed >= bare && { icon: Math.max(SIGN, value * .62) }) }; }
     if (cost === order) break;
   }
   return best!;
@@ -108,16 +108,17 @@ function rowFace(w: number, h: number, names: readonly Name[], scale: number, bu
   const want = Math.min(between(13, 10 + .075 * h, 26) * scale, (h - 4) / 1.2), lines = h - 4 >= 2 * LETTERS * 1.2 ? 2 : 1;
   const full = { value: between(15, Math.min(h * .36 * Math.min(scale, 1.3), w * .15), 64), sign: between(SIGN, h * .4, 48), side: between(6, Math.min(h * .17, w * .07), 26), space: between(6, Math.min(h * .12, w * .05), 16) };
   let best: MixFace | null = null, least = Infinity;
-  // Before a name is cut off or gets small letters the symbol and the margins shrink, then the symbol goes (a narrow row has
-  // none at all), then the number shrinks. All as small as it may be is only for a name that would be cut off otherwise: a
+  // Before a name is cut off or gets small letters the symbol and the margins shrink, then the number with them, then the
+  // symbol goes (a narrow row has none at all), then the number shrinks alone. All as small as it may be is only for a name that would be cut off otherwise: a
   // high row wants large names, which must never cost it its number.
-  for (const [value, sign, room, price] of [[1, 1, 1, 0], [.9, .75, .8, .5], [1, 0, 1, 2], [.85, 0, .8, 2.5], [.7, 0, .5, 5], [.55, 0, .3, 8], [0, 0, 0, 40]]) {
+  for (const [value, sign, room, price] of [[1, 1, 1, 0], [.9, .75, .8, .5], [.7, .6, .5, 3], [1, 0, 1, 8], [.85, 0, .8, 8.5], [.7, 0, .5, 10], [.55, 0, .3, 12], [0, 0, 0, 40]]) {
     if (sign && !buttons && w < SIGNED * larger(scale)) continue;
     const face = { value: Math.max(15, full.value * value), symbol: buttons ? FINGER : sign && Math.max(SIGN, full.sign * sign), side: Math.max(5, full.side * room), space: Math.max(5, full.space * room) };
     const wide = w - 2 - 2 * face.side - face.space - face.value * VALUE - (face.symbol && face.symbol + face.space), letters = Math.min(want, face.value * .9), good = Math.min(letters, Math.max(14, face.value * .5)), one = fitNames(names, wide, letters, 1);
     // One line in good letters, else two lines that fit the height; never as large as the value.
     const text = one.cut || one.name < good ? fitNames(names, wide, Math.min(letters, (h - 4) / 2.4), lines) : one, cost = 100 * text.cut + Math.max(0, good - text.name) + price;
-    if (cost < least) { least = cost; best = { ...text, ...face }; }
+    const icon = between(SIGN, h * .34, 34), beside = buttons && fitNames(names, wide - icon - face.space, text.name, text.lines);
+    if (cost < least) { least = cost; best = { ...text, ...face, ...(beside && !beside.cut && beside.name >= text.name && { icon }) }; }
   }
   return best!;
 }

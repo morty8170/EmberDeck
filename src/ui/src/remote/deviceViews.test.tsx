@@ -9,8 +9,9 @@ import { fakeDeck } from "../test/fakeDeck";
 import { act } from "react";
 import { demoSnapshot } from "../../showcase/demo-data";
 import { setLanguage } from "../i18n";
+import { defaultProfile, newWidget } from "../profile";
 import { emptySnapshot } from "../snapshotStore";
-import { MIC, OUT, sets, sheet, testAudio } from "../test/audioCard";
+import { appSet, MIC, OUT, sets, sheet, testAudio } from "../test/audioCard";
 import { allByRole, cleanup, click, getByRole, key, nameOf, queryByRole, render } from "../test/dom";
 import type { RemoteTierName } from "../commands";
 import { setTransport } from "../transport";
@@ -108,8 +109,8 @@ describe("the mixer of the Discord view on a device", () => {
   };
 
   it.each([
-    ["de", ["Master-Lautstärke", "Testspiel Lautstärke", "Spotify Lautstärke", "Discord Lautstärke", "Firefox Lautstärke", "Mikrofon-Lautstärke"], "Discord stummschalten"],
-    ["en", ["Master volume", "Testspiel volume", "Spotify volume", "Discord volume", "Firefox volume", "Microphone volume"], "Mute Discord"],
+    ["de", ["Ausgabe, Testgerät", "Testspiel Lautstärke", "Discord Lautstärke", "Firefox Lautstärke", "Spotify Lautstärke", "Mikrofon-Lautstärke"], "Discord stummschalten"],
+    ["en", ["Output, Testgerät", "Testspiel volume", "Discord volume", "Firefox volume", "Spotify volume", "Microphone volume"], "Mute Discord"],
   ] as const)("has the overall volume, every running app and the microphone, each with its own mute (%s)", async (language, names, mute) => {
     setLanguage(language);
     during();
@@ -128,18 +129,18 @@ describe("the mixer of the Discord view on a device", () => {
     await show("discord");
     await key(getByRole("slider", "Discord Lautstärke", mixer()), "ArrowRight");
     await click(getByRole("button", "Spotify stummschalten", mixer()));
-    await key(getByRole("slider", "Master-Lautstärke", mixer()), "ArrowDown");
+    await key(getByRole("slider", "Ausgabe, Testgerät", mixer()), "ArrowDown");
     await click(getByRole("button", "Mikro stummschalten", mixer()));
     expect(sets()).toEqual([
-      { deviceId: OUT, sessionId: "hSESSIONCHAT00003", volume: 0.91 },
-      { deviceId: OUT, sessionId: "hSESSIONMUSIK0002", mute: true },
+      appSet("hSESSIONCHAT00003", 0.91),
+      appSet("hSESSIONMUSIK0002", { mute: true }),
       { deviceId: OUT, volume: 0.49 },
       { deviceId: MIC, mute: true },
     ]);
   });
 
   it("opens every channel with one tap where a small screen has no room for all", async () => {
-    const more = Array.from({ length: 8 }, (_, i) => ({ ...audio.sessions[0], id: `hSESSIONMEHR0000${i}`, name: `Demo-App ${i + 1}` }));
+    const more = Array.from({ length: 8 }, (_, i) => ({ ...audio.sessions[0], id: `hSESSIONMEHR0000${i}`, name: `Demo-App ${i + 1}`, title: `Demo-App ${i + 1}`, game: false }));
     during([...audio.sessions, ...more]);
     // A small phone held sideways in a browser.
     room(302, 218);
@@ -151,7 +152,16 @@ describe("the mixer of the Discord view on a device", () => {
     const open = sheet("Dein Audiomixer")!;
     expect(sliders(open)).toHaveLength(14);
     await click(getByRole("button", "Demo-App 8 stummschalten", open));
-    expect(sets()).toEqual([{ deviceId: OUT, sessionId: "hSESSIONMEHR00007", mute: true }]);
+    expect(sets()).toEqual([appSet("hSESSIONMEHR00007", { mute: true })]);
+  });
+
+  it("shows the programs chosen on the device's own mixer card", async () => {
+    const profile = defaultProfile();
+    profile.layouts.standard[0].widgets = [{ ...newWidget("mixer", 0, 0), id: "own", config: { mixerHidden: ["Discord"] } }];
+    fakeDeck.reset({ profile, snapshot: { ...snapshot, audio } as unknown as Snapshot });
+    room(351, 287);
+    await show("discord");
+    expect(sliders(mixer())).toEqual(["Ausgabe, Testgerät", "Testspiel Lautstärke", "Firefox Lautstärke", "Spotify Lautstärke", "Mikrofon-Lautstärke"]);
   });
 
   it("only shows the levels with “Nur ansehen”: a touch says so and sends nothing", async () => {

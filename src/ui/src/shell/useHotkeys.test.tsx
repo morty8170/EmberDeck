@@ -27,12 +27,10 @@ import type { Mode, Profile } from "../types";
 import { useEditorKeys, useHotkeys } from "./useHotkeys";
 
 const press = (action: string) => act(async () => { for (const handler of host.handlers) handler({ action }); });
-const builder = (action: string) => act(async () => { window.dispatchEvent(new CustomEvent("emberdeck:action", { detail: action })); });
 
 let selectMode: ReturnType<typeof vi.fn<(mode: Mode) => void>>;
-let startPower: ReturnType<typeof vi.fn<(action: "lock") => void>>;
 function Hotkeys({ profile, mode = "standard", ready = true }: { profile: Profile; mode?: Mode; ready?: boolean }) {
-  useHotkeys({ ready, profile, mode, selectMode, startPower });
+  useHotkeys({ ready, profile, mode, selectMode });
   return null;
 }
 function withBindings(enabled: boolean, bindings: Record<string, string>) {
@@ -46,7 +44,6 @@ beforeEach(() => {
   host.handlers.clear();
   fakeDeck.reset();
   selectMode = vi.fn();
-  startPower = vi.fn();
 });
 afterEach(cleanup);
 
@@ -65,6 +62,15 @@ describe("useHotkeys", () => {
     expect(host.calls.at(-1)).toEqual(["hotkeys.set", { bindings: {} }]);
   });
 
+  it("takes no key for an action of a later version, which stays in the profile", async () => {
+    const profile = withBindings(true, { hdrToggle: "Ctrl+Alt+F8", micMute: "Ctrl+Alt+F9", constructor: "Ctrl+Alt+F10" });
+    await render(<Hotkeys profile={profile} />);
+    expect(host.calls).toEqual([["hotkeys.set", { bindings: { micMute: "Ctrl+Alt+F9" } }], ["hotkeys.set", { bindings: { micMute: "Ctrl+Alt+F9" } }]]);
+    await press("hdrToggle");
+    expect(fakeDeck.actions.run).not.toHaveBeenCalled();
+    expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
+  });
+
   it("runs a press with the view and profile of that moment", async () => {
     const profile = withBindings(true, {});
     await render(<Hotkeys profile={profile} mode="standard" />);
@@ -77,12 +83,9 @@ describe("useHotkeys", () => {
     expect(fakeDeck.actions.run).toHaveBeenLastCalledWith("media.control", { action: "toggle" });
   });
 
-  it("runs builder buttons like hotkeys, but a tap on lock asks first", async () => {
+  it("does what a button or shortcut sends back through the host, also while no hotkey is set", async () => {
     await render(<Hotkeys profile={withBindings(false, {})} />);
-    await builder("lock");
-    expect(startPower).toHaveBeenCalledWith("lock");
-    expect(fakeDeck.actions.run).not.toHaveBeenCalled();
-    await builder("dnd");
+    await press("dnd");
     expect(fakeDeck.profile.settings.dnd).toBe(true);
     // The global hotkey locks at once, like Win+L.
     await press("lock");
@@ -93,8 +96,6 @@ describe("useHotkeys", () => {
     await render(<Hotkeys profile={withBindings(false, {})} />);
     cleanup();
     expect(host.handlers.size).toBe(0);
-    await builder("lock");
-    expect(startPower).not.toHaveBeenCalled();
   });
 });
 

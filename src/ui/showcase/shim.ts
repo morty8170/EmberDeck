@@ -18,7 +18,7 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
     "profiles.confirm", "profiles.rename", "profiles.delete", "backups.list", "backups.read", "fonts.list", ...(demo.forward ?? [])]);
   const listeners: ((event: { data: unknown }) => void)[] = [];
   const pendingInit = new Set<string>();
-  const state = { version: "", gaming: false, fresh: false, playing: true, media: true, volume: 0.62, mute: false, mic: false, oled: false, spectrum: 0, dropped: 0, calls: [] as string[], verbose: 0,
+  const state = { version: "", gaming: false, fresh: false, playing: true, media: true, volume: 0.62, mute: false, mic: false, oled: false, spectrum: 0, dropped: 0, calls: [] as string[], verbose: 0, apps: {} as Record<string, { volume?: number; mute?: boolean }>,
     plan: demo.features.powerPlan.active, sleep: null as null | { endsAt: number; total: number; mode: string; fade: number; paused: number | null },
     // The phone pictures: a fuller Discord call, and the kitchen timers by widget id (timer.read, as TimerService.Read).
     crowd: false, timers: {} as Record<string, { duration: number; end: number | null; remaining: number; dndSet: boolean }>,
@@ -93,6 +93,8 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
     else if (base.media) { base.media.playing = state.playing; base.media.position = 96 + (state.playing ? t : 0); base.media.positionAt = Date.now(); }
     const out = base.audio.devices.find((d: any) => d.id === "demo-speakers"); if (out) { out.volume = state.volume; out.mute = state.mute; }
     const mic = base.audio.devices.find((d: any) => d.id === "demo-mic"); if (mic) mic.mute = state.mic;
+    // What was set on the mixer: every session named in a command (state.apps by session id).
+    for (const s of base.audio.sessions) Object.assign(s, state.apps[s.id]);
     if (base.fps) base.fps.value = Math.round(144 + Math.sin(t) * 6);
     base.network.downBytes = Math.round(3_150_000 + Math.sin(t / 2) * 900_000);
     // An installed copy that is up to date (the showcase never asks GitHub).
@@ -167,7 +169,8 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
       case "media.apps": return [{ id: "demo-player", name: "Demo-Player", icon: null, running: true }];
       case "media.control": if (args?.action === "play" || args?.action === "pause" || args?.action === "toggle") state.playing = !state.playing; return true;
       case "audio.set":
-        if (args?.deviceId === "demo-mic" && typeof args.mute === "boolean") state.mic = args.mute;
+        if (Array.isArray(args?.sessions)) for (const { sessionId, volume } of args.sessions) state.apps[sessionId] = { ...state.apps[sessionId], ...(typeof volume === "number" ? { volume } : {}), ...(typeof args.mute === "boolean" ? { mute: args.mute } : {}) };
+        else if (args?.deviceId === "demo-mic" && typeof args.mute === "boolean") state.mic = args.mute;
         else { if (typeof args?.volume === "number") state.volume = args.volume; if (typeof args?.mute === "boolean") state.mute = args.mute; }
         return true;
       case "oled.toggle": state.oled = !state.oled; return true;
@@ -176,8 +179,15 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
       case "discord.action": return args?.action === "servers" ? { guilds: [{ id: "3001", name: "Demo server" }] } : args?.action === "channels" ? { channels: [{ id: "2001", name: "Game night", type: 2 }, { id: "2002", name: "Lounge", type: 2 }] } : true;
       case "discord.windows": return [];
       case "display.brightness": return 70;
+      // HDR: only the demo's own state changes. A device asks for it with "hdr" (RemoteCommands.PcControl.cs).
+      case "display.hdr": {
+        const screen = (demo.snapshot.hdr ?? []).find((s: any) => s.id === args?.id);
+        if (screen) { screen.state = args?.on ? "on" : "off"; emit({ event: "patch", data: { hdr: structuredClone(demo.snapshot.hdr) } }); }
+        return screen ? { id: screen.id, state: screen.state } : null;
+      }
       // A phone's or tablet's monitor list (RemoteCommands.PcControl.cs): handles and "Display 2", EmberDeck on the second.
-      case "display.list": return { monitors: [{ id: "demo-1", label: "Display 1", primary: true, panel: false }, { id: "demo-2", label: "Display 2", primary: false, panel: true }],
+      case "display.list": if (args?.hdr) return { monitors: (demo.snapshot.hdr ?? []).map(({ state: hdr, ...s }: any) => ({ ...s, hdr, label: `Display ${s.number}`, primary: !!s.main, panel: s.place === "deck" })), oledActive: state.oled, oledTarget: null };
+        return { monitors: [{ id: "demo-1", label: "Display 1", primary: true, panel: false }, { id: "demo-2", label: "Display 2", primary: false, panel: true }],
         oledActive: state.oled, oledTarget: "demo-1" };
       case "wallpaper.list": return { available: false, items: [] };
       case "diagnostics.export": return { saved: null };
@@ -343,14 +353,14 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
         return remoteChanged();
       case "remote.vpn.firewall": remote.vpn.firewall = args?.action === "remove" ? "missing" : "ok"; return remoteChanged();
       case "remote.pair.start":
-        remote.pairing = { ...remote.demoPairing, expires: new Date(Date.now() + 120_000).toISOString(), manualExpires: new Date(Date.now() + 600_000).toISOString() };
+        remote.pairing = { ...remote.demoPairing, expires: new Date(Date.now() + 600_000).toISOString(), manualExpires: new Date(Date.now() + 600_000).toISOString() };
         return remoteChanged();
       case "remote.pair.cancel": remote.pairing = null; return remoteChanged();
       case "remote.device.set": {
         const device = remote.devices.find((d: any) => d.id === args?.id);
-        if (device) for (const key of ["name", "tier", "scopes", "haScripts", "pcActions", "pcControl", "discordControl", "agentApprovals", "layoutId", "interfaceDesign", "preferredOrientation"]) if (args[key] !== undefined) device[key] = args[key];
+        if (device) for (const key of ["name", "tier", "scopes", "haScripts", "pcActions", "pcControl", "discordControl", "agentApprovals", "files", "phoneNotices", "layoutId", "interfaceDesign", "preferredOrientation"]) if (args[key] !== undefined) device[key] = args[key];
         // As the host: "Nur ansehen" turns every right of its own off.
-        if (device?.tier === "view") Object.assign(device, { haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false });
+        if (device?.tier === "view") Object.assign(device, { haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false, files: false, phoneNotices: false });
         return remoteChanged();
       }
       // The rights new devices get (demo: everything), and the closing of the card about the update's one-time raise.
@@ -417,6 +427,8 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
   w.__showcaseSetFresh = (on: boolean) => { state.fresh = on; emit({ event: "snapshot", data: snapshot() }); };
   /** A fuller Discord call (more people than a phone card shows, one muted for the PC's user only), or the usual one. */
   w.__showcaseSetCrowd = (on: boolean) => { state.crowd = on; emit({ event: "snapshot", data: snapshot() }); };
+  // A key for another view, or a button that changes it.
+  w.__showcaseHotkey = (action: string) => { emit({ event: "hotkey", data: { action } }); };
   /** The demo kitchen timers by widget id (what timer.read answers). */
   w.__showcaseSetTimers = (timers: typeof state.timers) => { state.timers = structuredClone(timers); };
   /** Changes the demo "Handy & Tablet" status (for example the usage) and tells the page, as the host would. */

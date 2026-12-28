@@ -14,7 +14,7 @@ type Slots = ProfileSlotList;
 
 /** Every way back in one place: the previous version of the file, the daily backups, the other profiles and a file. */
 export function LoadErrorDialog({ reason }: { reason: string }) {
-  const { run, replace, clearLoadError, toast } = useDeckActions();
+  const { run, replace, clearLoadError, toast, fileDone } = useDeckActions();
   const [backups, setBackups] = useState<{ id: string }[] | null>(null);
   const [slots, setSlots] = useState<Slots["items"]>([]);
   useEffect(() => {
@@ -24,17 +24,27 @@ export function LoadErrorDialog({ reason }: { reason: string }) {
   // The unreadable file is copied to a name that is never rotated before anything replaces it.
   const preserve = async () => { const kept = await run("profile.preserve"); return kept !== undefined; };
   /** Reads a state, keeps the unreadable file, then loads the state tolerantly. A file from elsewhere asks before its
-   *  actions run, like any import. */
+   *  actions run, like any import; its keyboard shortcuts come switched off, because a key press asks nobody (an ordinary import
+   *  keeps those of this PC, which cannot be read here). */
   const take = async (read: () => Promise<SavedProfile | null | undefined>, done: (repairs: number) => string, imported = false) => {
     const saved = await read();
-    if (!saved || !(await preserve())) return;
+    if (!saved) return;
+    if (!(await preserve())) return;
     try {
       const { profile, repairs } = loadRepairedProfile(saved);
+      const keys = imported && profile.settings.hotkeys?.enabled ? profile.settings.hotkeys : undefined;
+      if (keys) keys.enabled = false;
       if (!replace(imported ? markImportedActions(profile) : profile)) return;
       clearLoadError();
-      toast(done(repairs.length));
+      toast(done(repairs.length) + (keys ? ` ${t("Tastenkürzel daraus sind ausgeschaltet.")}` : ""));
     }
     catch (error) { toast(t("Auch diese Sicherung ist nicht lesbar: {message}", { message: profileErrorText(error) })); }
+  };
+  const takeFile = async () => {
+    const read = await run("profile.import");
+    if (!read) return;
+    await take(async () => read.data, (count) => repaired(t("Profil aus der Datei übernommen. Shortcuts daraus fragen beim ersten Start einmal."), count), true);
+    fileDone(read.file);
   };
   const repaired = (text: string, count: number) => count ? `${text} ${t("{count} ungültige Einträge wurden ausgelassen oder auf den Standard gesetzt.", { count })}` : text;
   const restore = (day: string) => take(() => run("backups.read", { day }), (count) => count
@@ -61,7 +71,7 @@ export function LoadErrorDialog({ reason }: { reason: string }) {
     </>}
     <h3>{t("Aus Datei")}</h3>
     <div className="help-actions">
-      <button className="secondary-button" onClick={() => void take(() => run("profile.import"), (count) => repaired(t("Profil aus der Datei übernommen. Shortcuts fragen vor dem ersten Start nach.") , count), true)}>
+      <button className="secondary-button" onClick={() => void takeFile()}>
         <FileUp size={18} />{t("Datei importieren …")}</button>
     </div>
     <h3>{t("Neu beginnen")}</h3>

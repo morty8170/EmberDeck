@@ -264,24 +264,6 @@ public sealed class WindowsCompatibilityTests
         });
     }
 
-    /// <summary>A keyboard shortcut tile asks once per combination and run; "always ask", other action types and
-    /// arguments keep asking.</summary>
-    [Fact]
-    public void KeyboardShortcutTilesAskOncePerRun()
-    {
-        var hotkey = System.Text.Json.Nodes.JsonNode.Parse("""{"type":"hotkey","target":"CTRL+SHIFT+F9"}""")!;
-        Assert.True(LauncherService.RequiresConfirmation(hotkey));
-        Assert.False(LauncherService.ConfirmedBefore(hotkey));
-        LauncherService.RememberConfirmed(hotkey);
-        Assert.True(LauncherService.ConfirmedBefore(hotkey));
-        Assert.False(LauncherService.ConfirmedBefore(System.Text.Json.Nodes.JsonNode.Parse("""{"type":"hotkey","target":"CTRL+SHIFT+F10"}""")!));
-        var always = System.Text.Json.Nodes.JsonNode.Parse("""{"type":"hotkey","target":"CTRL+SHIFT+F9","confirm":true}""")!;
-        Assert.False(LauncherService.ConfirmedBefore(always));
-        var script = System.Text.Json.Nodes.JsonNode.Parse("""{"type":"script","target":"CTRL+SHIFT+F9"}""")!;
-        LauncherService.RememberConfirmed(script);
-        Assert.False(LauncherService.ConfirmedBefore(script));
-    }
-
     /// <summary>The troubleshooting report names edition, build, architecture, hardware makers and touch, but only as
     /// short known values: no model names or other free text from the registry.</summary>
     [Fact]

@@ -28,7 +28,8 @@ import { test, chromium, type Browser, type CDPSession, type Frame, type Page } 
 import fs from "node:fs/promises";
 import path from "node:path";
 import { installShim } from "./shim";
-import { demoBundle } from "./demo-data";
+import { appIcons, demoBundle, headsetSound } from "./demo-data";
+import { hdrStates } from "./panelEntries";
 import { defaultProfile, newWidget, profileSchema, widgetCatalog } from "../src/profile";
 import { resolveDeviceLayout } from "../src/deviceLayouts";
 import { allCapabilities, applyPreset, presets } from "../src/onboarding/presets";
@@ -104,8 +105,8 @@ const allScopes = [...new Set([...Object.keys(previewScopeKeys), "friends", "win
 /** "Nur ansehen" with the data areas of a new device, and every right (the grants named in common-brief's rights model;
  * a page that does not know one yet ignores it). */
 const rights = {
-  view: { name: "Demo-Pixel", tier: "view", scopes: viewScopes, haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false },
-  all: { name: "Demo-Pixel", tier: "launch", scopes: allScopes, haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true },
+  view: { name: "Demo-Pixel", tier: "view", scopes: viewScopes, haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false, files: false },
+  all: { name: "Demo-Pixel", tier: "launch", scopes: allScopes, haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true, files: true },
 } as const;
 type Rights = keyof typeof rights;
 
@@ -247,6 +248,9 @@ const house = (haStatus = "Verbunden") => () => ({ patch: { haStatus, haControls
 const builtEntries: Entry[] = Object.entries<Omit<Entry, "label" | "kind">>({
   text: { config: built("row", [{ type: "text", label: de ? "Heute" : "Today", text: texts[6] }]) },
   story: { config: built("row", [{ type: "text", text: story }]) },
+  // As the host sends a block only a later version knows (Services/NewerValues.cs).
+  newer: { config: built("row", [{ type: "newer" as never, label: "HDR" }, parts.heat]) },
+  "newer-one": { config: built("row", [{ type: "newer" as never, label: de ? "Bildschirm im Arbeitszimmer" : "Screen in the study" }]) },
   value: { config: built("row", [parts.heat]) },
   number: { config: built("row", [parts.meter]) },
   ring: { config: built("row", [parts.cpu]) },
@@ -306,10 +310,11 @@ const soundApps = de ? ["Demo-Player", "Skyline Drift", "Browser", "Sprachchat",
   : ["Demo Player", "Skyline Drift", "Browser", "Voice Chat", "Music", "Video Editing Studio", "Podcast", "Radio", "Recorder", "Game Launcher", "Video Conference", "Alarm Clock"];
 const longSoundApps = de ? ["Demo-Aufnahmestudio Professional", "The Long Road Beyond the Northern Mountains", "Bildschirmübertragung"]
   : ["Demo Recording Studio Professional", "The Long Road Beyond the Northern Mountains", "Videoconferencing"];
+const soundIcons = [appIcons.player, appIcons.game, appIcons.browser, appIcons.chat];
 const sound = ({ outputs = outputNames.slice(0, 2), apps = soundApps.slice(0, 4), volume = .62, mute = false }: { outputs?: string[]; apps?: string[]; volume?: number; mute?: boolean } = {}) => () => ({ patch: { audio: {
   devices: [...outputs.map((name, i) => ({ id: `pf-out-${i}`, name, flow: "Render", volume, mute, active: i === 0 })),
     { id: "pf-mic", name: de ? "Mikrofon (Demo Headset)" : "Microphone (Demo Headset)", flow: "Capture", volume: .8, mute, active: true }],
-  sessions: apps.map((name, i) => ({ id: `pf-app-${i}`, deviceId: "pf-out-0", name, pid: 100 + i, volume: [.8, .65, .4, 1, .05, .3][i % 6], mute: mute && i % 2 === 0, playing: true })) } } });
+  levels: true, sessions: apps.map((name, i) => ({ id: `pf-app-${i}`, deviceId: "pf-out-0", name, title: name, icon: soundIcons[i] ?? null, pid: 100 + i, volume: [.8, .65, .4, 1, .05, .3][i % 6], mute: mute && i % 2 === 0, playing: true, heard: "now", game: i === 1 })) } } });
 /** The PC's microphone muted, or none at all (null). */
 const microphone = (mute: boolean | null) => () => ({ patch: { audio: { ...bundle.snapshot.audio,
   devices: bundle.snapshot.audio!.devices.flatMap((d) => (d.flow !== "Capture" ? [d] : mute === null ? [] : [{ ...d, mute }])) } } });
@@ -436,6 +441,7 @@ const sweepEntries: Entry[] = [...entries, ...([
   { label: "timer:sleep-paused", kind: "timer", config: { timerMode: "sleep" }, state: asleep({ paused: true, endsAt: null }) },
   { label: "timer:sleep-track", kind: "timer", config: { timerMode: "sleep" }, state: asleep({ mode: "track", left: 131, total: 214 }) },
   { label: "shortcuts:none", kind: "shortcuts", config: {}, state: someStarts(0) }, ...[1, 2, 5, 8, 14].map((n): Entry => ({ label: `shortcuts:${n}`, kind: "shortcuts", config: {}, state: someStarts(n) })),
+  { label: "controls:newer", kind: "controls", config: { controlTiles: ["later" as never] } },
   { label: "controls:2", kind: "controls", config: { controlTiles: ["volume", "mic"] } }, { label: "controls:actions", kind: "controls", config: { controlTiles: ["mic", "lock", "sleep", "shutdown", "restart"] } },
   { label: "controls:8", kind: "controls", config: { controlTiles: ["volume", "oled", "mic", "dnd", "lock", "sleep", "powerplan", "brightness"] } }, { label: "controls:view", kind: "controls", config: {}, state: viewer },
   { label: "controls:on", kind: "controls", config: {}, state: () => ({ ...cover(2, true, "demo-1")(), ...microphone(true)(), settings: { dnd: true } }) },
@@ -446,9 +452,13 @@ const sweepEntries: Entry[] = [...entries, ...([
   { label: "micmute:view", kind: "micmute", config: {}, state: viewer }, { label: "dnd:on", kind: "dnd", config: {}, state: () => ({ settings: { dnd: true } }) },
   { label: "oled:on", kind: "oled", config: {}, state: cover(2, true, "demo-1") }, { label: "oled:missing", kind: "oled", config: {}, state: cover(1) },
   { label: "oled:choose", kind: "oled", config: {}, state: cover(3) },
+  ...hdrStates().map(({ name, hdr }): Entry => ({ label: `hdr:${name}`, kind: "hdr", config: {}, state: answer("display.list", hdr && { oledActive: false, oledTarget: null,
+    monitors: hdr.map(({ state, ...screen }) => ({ ...screen, hdr: state, label: `Display ${screen.number}`, primary: !!screen.main, panel: screen.place === "deck" })) }) })),
+  { label: "hdr:view", kind: "hdr", config: {}, state: viewer },
   { label: "volume:muted", kind: "volume", config: {}, state: sound({ mute: true }) }, { label: "volume:full", kind: "volume", config: {}, state: sound({ outputs: longOutputs, volume: 1 }) },
   { label: "volume:none", kind: "volume", config: {}, state: sound({ outputs: [], apps: [] }) }, { label: "volume:view", kind: "volume", config: {}, state: viewer },
   { label: "mixer:quiet", kind: "mixer", config: {}, state: sound({ apps: [] }) }, ...[1, 2, 6, 12].map((n): Entry => ({ label: `mixer:${n}`, kind: "mixer", config: {}, state: sound({ apps: soundApps.slice(0, n) }) })),
+  { label: "mixer:headset", kind: "mixer", config: {}, state: () => ({ patch: { audio: headsetSound(true, de) } }) }, { label: "volume:headset", kind: "volume", config: {}, state: () => ({ patch: { audio: headsetSound(true, de) } }) },
   { label: "mixer:muted", kind: "mixer", config: {}, state: sound({ mute: true }) }, { label: "mixer:long", kind: "mixer", config: {}, state: sound({ outputs: longOutputs, apps: longSoundApps }) },
   { label: "mixer:none", kind: "mixer", config: {}, state: sound({ outputs: [], apps: [] }) },
   ...[1, 3, 6].map((n): Entry => ({ label: `audiodevices:${n}`, kind: "audiodevices", config: {}, state: sound({ outputs: outputNames.slice(0, n) }) })),
@@ -471,6 +481,7 @@ const sweepEntries: Entry[] = [...entries, ...([
   { label: "notifications:two", kind: "notifications", config: {}, state: messages(2) }, { label: "notifications:many", kind: "notifications", config: {}, state: messages(20) },
   { label: "photos:none", kind: "photos", config: {} }, { label: "photos:missing", kind: "photos", config: demoConfig.photos!, state: noPictures() },
   { label: "photos:empty", kind: "photos", config: demoConfig.photos!, state: noPictures(true) },
+  { label: "photos:screenshots", kind: "photos", config: demoConfig.photos!, state: answer("photos.list", { found: false, exists: true, unsupported: 0, missing: 0, items: [], kept: true }) },
   { label: "photos:unreadable", kind: "photos", config: demoConfig.photos!, state: answer("photos.list", { found: true, missing: 0, items: [{ url: "data:image/png;base64,AA==", name: "Demo", date: 0 }] }) },
   { label: "photos:info", kind: "photos", config: { ...demoConfig.photos, photoInfo: true }, state: fullFolder },
   { label: "photos:contain", kind: "photos", config: { ...demoConfig.photos, photoFit: "contain" } },

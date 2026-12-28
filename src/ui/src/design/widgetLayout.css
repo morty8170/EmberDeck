@@ -56,55 +56,151 @@
     & .widget .tile-grid .deck-tile .deck-tile-text small {font-size:clamp(13px,min(11cqw,15cqh,calc(12.5px * var(--font-scale))),24px)}
     & .widget .tile-grid .deck-tile .deck-tile-icon svg {width:clamp(25px,min(18cqw,27cqh),72px);height:clamp(25px,min(18cqw,27cqh),72px)}
   }
-  /* Keep each fader on its 0–100 scale. Only the name and percent switch positions at low heights. */
-  & .widget .mixer-board.fit {container:board / size}
-  & .widget .mixer-board.fit .mix-strips {gap:clamp(4px,1.3cqw,8px);padding-bottom:0;justify-content:safe center}
-  & .widget .mixer-board.fit .mix-strips > :is(.mix-strip,.mix-more) {min-width:0;max-width:clamp(88px,46cqh,142px);flex:1 1 0;padding:clamp(5px,3cqh,16px) 5px;
-    background:var(--u-well);border:1px solid transparent;border-radius:clamp(10px,6cqh,18px);gap:clamp(4px,3cqh,14px)}
-  & .widget .mixer-board.fit .mix-strips > .mix-more {max-width:124px;border-color:var(--u-edge);place-content:center}
-  & .widget .mixer-board.fit .mix-strips > .kind-output {border-color:color-mix(in srgb,var(--accent) 48%,transparent)}
-  /* The whole channel width remains draggable, even with a narrow level indicator. */
-  & .mixer-board .fader-track {width:clamp(28px,42%,48px);border-radius:11px;box-shadow:none;background:color-mix(in srgb,currentColor 12%,transparent)}
-  & .mixer-board .mix-strip:not(.muted) .fader-fill {background:var(--accent)}
-  & .mixer-board .mix-strip .fader-knob {background:var(--accent-ink);height:3px;inset-inline:16%}
-  & .mixer-board .mix-strip .mix-name {line-height:1.2}
-  & .mixer-board.fit .mix-strip .fader > output {font-size:clamp(15px,min(13cqh,calc(21px * var(--font-scale))),30px)}
-  & .mixer-board.fit .mix-name {font-size:clamp(13px,min(9cqh,calc(14px * var(--font-scale))),20px)}
-  & .widget .mixer-board.fit .mix-name {container:mix-name / inline-size}
-  & .widget .mixer-board.fit .mix-title {font-size:clamp(12px,24cqi,1em);hyphens:none}
-  & .widget .mixer-board.fit .mix-title:not(.long) {display:block;white-space:nowrap}
-  /* Never larger than the name above it, which gets smaller on a narrow strip. */
-  & .widget .mixer-board.fit .mix-name small {font-size:clamp(12px,24cqi,.86em);line-height:1.2}
+}
+
+/* ---------- The mixer card on the PC (widgets/Audio.tsx). Every strip has one arrangement: icon and number beside each other,
+   the fader on its 0–100 scale, the mute button, the name. What a lower board leaves out, never what a larger one does. The
+   whole width of a strip stays draggable, also with a narrow level. ---------- */
+:root[data-ultra] .app .mixer-board {
+  & .fader-track {width:clamp(28px,42%,48px);border-radius:11px;box-shadow:none;background:color-mix(in srgb,currentColor 12%,transparent)}
+  & .mix-strip:not(.muted) .fader-fill {background:var(--accent)}
+  & .mix-strip .fader-knob {background:var(--accent-ink);height:3px;inset-inline:16%}
+  /* The output is a little lighter than the rest: a frame would look chosen. */
+  & .mix-strips > .mix-strip.kind-output {border-color:transparent;background:color-mix(in srgb,var(--u-base),var(--u-ink) 11.5%)}
+  /* A place whose program left, until a new one takes it. */
+  & .mix-free {min-width:0;border-radius:clamp(10px,6cqh,18px);background:color-mix(in srgb,var(--u-ink) 2.5%,transparent)}
+  & .fader {container:strip / inline-size;align-items:stretch}
+  & .fader > output {display:flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap}
+  & .fader > output small {font-size:max(12px,.55em)}
+  & .mix-app, & .mix-state {width:1em;height:1em}
+  & .mix-state {display:none;place-items:center;flex:none;color:var(--accent)}
+  & .mix-state > svg {width:100%;height:100%}
+  & .muted .mix-state {color:var(--danger)}
+  /* A name is as large as its longest word allows, down to 12 px. It takes whole words only, as many as its lines hold; the
+     tooltip has the rest. Its box is a little wider than the strip's content, as the words may be. */
+  & .mix-name {container:mix-name / inline-size;line-height:1.2}
+  & .mix-title.long {display:block;-webkit-line-clamp:none;white-space:normal;hyphens:none;margin:0 -5px;padding:0 0 .06em;max-height:2.46em;font-size:clamp(12px,min(24cqi,(100cqi + 8px) / var(--word)),1em)}
+  & .mix-title.long:has(+ small) {max-height:1.34em;padding-bottom:.1em;margin-bottom:-.1em}
+  & .mix-word {display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:top;line-height:1.36;margin-block:-.08em}
+  & .mix-word.soft {white-space:normal;hyphens:manual;line-height:1.18;margin-block:0;padding-bottom:.1em}
+  & .mix-name .mix-line {margin-inline:-5px;max-width:calc(100% + 10px);padding-bottom:.16em;line-height:1.25;font-size:clamp(12px,min(20cqi,(100cqi + 8px) / var(--line)),.86em)}
+}
+:root[data-ultra] .app .widget .mixer-board.fit {
+  container:board / size;
+  & .mix-strips {--most:clamp(88px,max(46cqh,16cqw),142px);display:grid;grid-template:minmax(0,1fr) / repeat(var(--slots),minmax(0,var(--most)));justify-content:center;gap:clamp(4px,1.3cqw,8px);padding-bottom:0}
+  & .mix-strips > :is(.mix-strip,.mix-more) {min-width:0;max-width:none;padding:clamp(5px,3cqh,16px) 5px;background:var(--u-well);border:1px solid transparent;border-radius:clamp(10px,6cqh,18px);gap:clamp(4px,3cqh,14px)}
+  & .mix-strips > .mix-strip {grid-template-columns:minmax(0,1fr)}
+  & .mix-strips > .kind-output {background:color-mix(in srgb,var(--u-base),var(--u-ink) 11.5%)}
+  & .fader-hit {min-height:30px}
+  & .mix-strips > .mix-more {border-color:var(--u-edge);place-content:center}
+  /* Nothing plays: one calm sentence in the free places. */
+  & .mix-quiet {grid-row:1;align-self:center;margin:0;text-align:center;text-wrap:balance;color:var(--u-dim);font-size:max(13px,calc(16px * var(--card-text)));line-height:1.35}
+  & .fader > output {font-size:clamp(14px,min(32cqi,18cqh,calc(21px * var(--font-scale))),30px)}
+  & .mix-name {height:2.5em;font-size:clamp(13px,min(9cqh,calc(14px * var(--font-scale))),20px)}
+  & .mix-line {display:block}
+  @container board (width < 256px) {& .mix-strip .mix-name {font-size:max(12px,calc(13px * var(--card-text)))}}
+  /* With an icon beside it the number is as large as before without its "%"; a fader has no other unit. */
+  @container strip (width < 130px) {& .mix-number small {display:none}}
+  @container board (height >= 300px) {& .fader > output {font-size:clamp(14px,min(32cqi,10cqh,calc(36px * var(--font-scale))),40px)}}
   @container board (height >= 205px) {
-    & .widget .mixer-board.fit .mix-strip {grid-template-rows:minmax(0,1fr) 44px auto}
-    & .widget .mixer-board.fit .mix-strip .mix-mute {display:inline-flex;height:44px;min-height:44px;align-items:center;justify-content:center}
-    & .widget .mixer-board.fit .mix-strip .mix-name {height:2.5em}
-    & .widget .mixer-board.fit .mix-strip .mix-name small {display:block}
-    & .widget .mixer-board.fit .mix-title.long {-webkit-line-clamp:2}
+    & .mix-strip {grid-template-rows:minmax(0,1fr) 44px auto}
+    & .mix-strip .mix-mute {display:inline-flex;height:44px;min-height:44px;align-items:center;justify-content:center}
   }
+  /* No button for it: a muted channel has the crossed speaker in the icon's place. */
   @container board (height < 205px) {
-    & .widget .mixer-board.fit .mix-strip {grid-template-rows:minmax(0,1fr) auto}
-    & .widget .mixer-board.fit .mix-strip .mix-mute, & .widget .mixer-board.fit .mix-strip .mix-name small {display:none}
-    & .widget .mixer-board.fit .mix-strip .mix-name {height:1.25em}
-    & .widget .mixer-board.fit .mix-strip .mix-title {display:block;white-space:nowrap}
-    & .widget .mixer-board.fit .mix-strip .fader {gap:4px}
+    & .mix-strip {grid-template-rows:minmax(0,1fr) auto}
+    & .mix-strip .mix-mute {display:none}
+    & .mix-strip .fader {gap:4px}
+    & .mix-strip .fader-hit {padding-bottom:6px;margin-bottom:-6px}
+    & .muted .mix-state {display:grid}
+    & .muted .mix-app {display:none}
+  }
+  @container board (height < 121px) {
+    & .mix-strip .mix-name {height:1.34em}
+    & .mix-strip .mix-title.long {max-height:1.32em;padding-bottom:.1em;font-size:clamp(12px,min(24cqi,(100cqi + 8px) / var(--whole)),1em)}
+    & .mix-word.soft {white-space:nowrap}
+    & .mix-line {display:none}
   }
   @container board (height < 96px) {
-    & .widget .mixer-board.fit .mix-strips > :is(.mix-strip,.mix-more) {padding:3px 2px;gap:2px}
-    & .widget .mixer-board.fit .mix-strip .fader {position:relative;min-height:0}
-    & .widget .mixer-board.fit .mix-strip .fader > output {display:block;position:absolute;inset:auto;top:50%;transform:translateY(-50%);z-index:1;pointer-events:none;background:var(--surface);border-radius:6px;padding:2px 3px;color:var(--u-ink);font-size:max(13px,calc(14px * var(--card-text)))}
-    & .widget .mixer-board.fit .mix-strip .fader-knob {display:none}
-    & .widget .mixer-board.fit .mix-strip .fader-track {width:100%;border-radius:7px}
-    & .widget .mixer-board.fit .mix-strip .mix-name {font-size:max(12px,calc(13px * var(--card-text)))}
-    /* A single line ends in "…" inside its own box: no room needed beside it, and these strips have none. */
-    & .widget .mixer-board.fit .mix-strip :is(.mix-name,.mix-title) {margin-inline:0;padding-inline:0}
-    & .widget .mixer-board.fit .mix-strips > .mix-more {display:flex;align-items:center;justify-content:center;gap:2px}
-    & .widget .mixer-board.fit .mix-more small {display:none}
-    & .widget .mixer-board.fit .mix-more strong {font-size:max(13px,calc(18px * var(--card-text)))}
+    & .mix-strips > :is(.mix-strip,.mix-more) {padding:3px 2px;gap:2px}
+    & .mix-strip .fader {position:relative;min-height:0;align-items:center}
+    & .mix-strip .fader > output {position:absolute;inset:auto;top:50%;transform:translateY(-50%);z-index:1;pointer-events:none;background:var(--surface);border-radius:6px;padding:2px 3px;color:var(--u-ink);font-size:max(13px,calc(14px * var(--card-text)))}
+    & .mix-strip :is(.fader-knob,.mix-app) {display:none}
+    & .mix-strip .fader-track {width:100%;border-radius:7px}
+    /* Too low for a finger: the whole strip is the fader, with its name. */
+    & .mix-strip {--foot:calc(5px + 1.34*max(12px,13px*var(--card-text)))}
+    & .mix-strip .fader-hit {position:absolute;inset:-3px -2px calc(-1*var(--foot));padding:3px 2px var(--foot);width:auto;margin:0;min-height:0;box-sizing:border-box}
+    & .mix-strip .mix-name {font-size:max(12px,calc(13px * var(--card-text)))}
+    /* These strips have no room beside their names. */
+    & .mix-strip :is(.mix-name,.mix-title) {margin-inline:0;padding-inline:0}
+    & .mix-strip .mix-title.long {font-size:clamp(12px,min(24cqi,100cqi / var(--whole)),1em)}
+    & .mix-strips > .mix-more {display:flex;align-items:center;justify-content:center;gap:2px}
+    & .mix-more small {display:none}
+    & .mix-more strong {font-size:max(13px,calc(18px * var(--card-text)))}
   }
-  & .dialog .mixer-board:not(.fit) > .mix-strips > .mix-strip {flex:1 0 clamp(98px,calc(84px * var(--font-scale)),132px);max-width:146px;padding-inline:8px}
-  & .dialog .mixer-board:not(.fit) .mix-name small {white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere;line-height:1.13}
-  & .dialog .mixer-board:not(.fit) > .mix-strips {justify-content:safe center}
+  /* The smallest card has no names: the sign on the level says which channel it is. */
+  @container board (height < 60px) {
+    & .mix-strip {grid-template-rows:minmax(0,1fr);--foot:3px}
+    & .mix-strip .mix-name {display:none}
+    & .mix-strip .fader > output {gap:4px}
+    & :is(.kind-output,.kind-input) .mix-state, & .kind-app:not(.muted) .mix-app {display:grid}
+  }
+  /* The second line is there whole or not at all. */
+  @container mix-name (width < 60px) {& .mix-line {display:none}}
+  /* A low, wide card: number and name left, the fader right and as high as the card. */
+  &[data-lying] {
+    & .mix-strips {--most:280px}
+    & .mix-strips > .mix-strip {grid-template:minmax(0,1fr) minmax(0,1fr) / minmax(0,1fr) 64px;gap:6px;padding:8px 12px 8px 14px}
+    & .mix-strip .fader {display:contents}
+    & .mix-strip .fader > output {grid-area:1/1;align-self:end;justify-content:flex-start;gap:9px;font-size:max(13px,min(calc(28px * var(--card-text)),calc((100cqw/var(--slots) - 120px)/3.3)))}
+    & .mix-number small {display:inline}
+    & .mix-strip .fader-hit {grid-area:1/2/span 2;height:100%;padding:0;margin:0}
+    & .mix-strip .mix-name {grid-area:2/1;align-items:flex-start;text-align:left;margin:0 -8px 0 0;padding:0 8px 0 0;font-size:max(13px,calc(16px * var(--card-text)));height:auto}
+    /* The same 8 px beside its words, all to the right: there is only the gap before the fader. */
+    & .mix-name > * {margin-inline:0 -8px;max-width:calc(100% + 8px)}
+  }
+}
+/* The title line: "+N" before the "›", which stands level with the button. The title is as large as its room allows. */
+:root[data-ultra] .app .grid-stack [data-widget-kind=mixer] {
+  & .widget-title-bar {--beside:104px}
+  & .widget-heading-text {font-size:clamp(12px,calc((100cqw - var(--beside)) / var(--title,6)),1em)}
+  & .widget-open::after {translate:0 -.1em}
+  & .mix-count {margin-left:auto;padding-left:8px;font-weight:650;color:var(--accent)}
+  & .widget-open:has(.mix-count)::after {margin-left:0}
+  /* What stands beside the title; "+N" (up to two digits) and "›" grow with the text. */
+  @container deck-widget (width >= 214px) {& .widget-title-bar {--beside:calc(87px + 28px * var(--font-scale))}}
+  @container deck-widget (width >= 262px) {& .widget-title-bar {--beside:calc(120px + 43px * var(--font-scale))}}
+  @container deck-widget (width < 262px) {
+    & .widget-title-bar:has(.mix-count) {gap:0}
+    & .widget-open:has(.mix-count) {gap:4px;margin-inline-end:0}
+    & .widget-open:has(.mix-count) > svg {display:none}
+    & .widget-open:has(.mix-count)::after {content:none}
+    & .mix-count {padding-left:2px}
+  }
+  @container deck-widget (width < 214px) {
+    & .widget-title-bar {gap:3px;padding-inline:8px}
+    & .widget-heading {gap:5px;font-size:max(13px,calc(14px * var(--card-text)))}
+    & .widget-heading > svg {display:none}
+    & .widget-open::after {font-size:max(13px,calc(19px * var(--card-text)))}
+    & .widget-body {padding-inline:7px}
+  }
+}
+/* On a low card the button's target ends with the title line, so it does not lie over the strips below it. */
+@container deck-widget (height < 150px) {
+  :root[data-ultra] .app:not([data-role=device]) .grid-stack [data-widget-kind=mixer] .widget-options {height:32px;min-height:32px}
+}
+/* The large mixer. */
+:root[data-ultra] .app .mixer-board.large {
+  & > .mix-strips {justify-content:safe center}
+  & > .mix-strips > :is(.mix-strip,.mix-free) {flex:1 0 clamp(98px,calc(84px * var(--font-scale)),132px);max-width:146px}
+  & > .mix-strips > .mix-strip {padding:12px 8px;gap:8px;grid-template-columns:minmax(0,1fr)}
+  & > .mix-strips > .mix-free {border-radius:18px}
+  & .fader > output {font-size:clamp(14px,min(26cqi,calc(28px * var(--font-scale))),36px)}
+  & .mix-name {height:3.7em}
+  & .mix-name .mix-line {white-space:normal}
+  & .mixer-choices {flex:none;display:grid;grid-template-columns:1fr 1fr;gap:10px;width:min(100%,calc(470px * var(--font-scale)));margin:0 auto}
+  & .mixer-choices:has(> :only-child) {grid-template-columns:1fr;width:min(100%,calc(235px * var(--font-scale)))}
+  & .mixer-choices > button {display:flex;align-items:center;justify-content:center;gap:8px;margin:0;min-height:48px}
 }
 
 :root[data-ultra] .app {
@@ -187,35 +283,6 @@
 }
 
 :root[data-ultra] .app {
-  @container deck-widget (width < 214px) {
-    & .grid-stack [data-widget-kind=mixer] .widget-title-bar {gap:3px;padding-inline:8px}
-    & .grid-stack [data-widget-kind=mixer] .widget-heading {gap:5px;font-size:max(13px,calc(14px * var(--card-text)))}
-    & .grid-stack [data-widget-kind=mixer] .widget-heading svg {display:none}
-    & .grid-stack [data-widget-kind=mixer] .widget-open::after {font-size:max(13px,calc(19px * var(--card-text)))}
-    & .grid-stack [data-widget-kind=mixer] .widget-body {padding-inline:7px}
-  }
-  /* On a low card the gear's target ends with the title line, so it does not lie over "+N" below it. */
-  @container deck-widget (height < 150px) {
-    &:not([data-role=device]) .grid-stack [data-widget-kind=mixer] .widget-options {height:32px;min-height:32px}
-  }
-  @container board (width < 256px) {
-    & .widget .mixer-board.fit .mix-strips > .mix-more {max-width:60px}
-    & .widget .mixer-board.fit .mix-strip .mix-name {font-size:max(12px,calc(13px * var(--card-text)))}
-  }
-  @container board (height >= 96px) and (height < 205px) {
-    & .widget .mixer-board.fit .mix-strip .mix-name {height:2.5em}
-    & .widget .mixer-board.fit .mix-strip .mix-title.long {display:-webkit-box;white-space:normal;-webkit-line-clamp:2}
-    & .widget .mixer-board.fit .mix-strip .mix-name small {display:block}
-  }
-  @container board (height >= 96px) and (height < 121px) {
-    & .widget .mixer-board.fit .mix-strip .mix-name {height:1.25em}
-    & .widget .mixer-board.fit .mix-strip .mix-title.long {display:block;white-space:nowrap}
-    & .widget .mixer-board.fit .mix-strip .mix-name small {display:none}
-    /* The percentage as on lower and on higher cards. */
-    & .widget .mixer-board.fit .mix-strip .fader > output {display:block}
-  }
-}
-:root[data-ultra] .app {
   @container sensor-row (height >= 215px) and (84px <= width < 146px){
     & .widget .default-sensors.graphs:not(:has(.sensor-range,.sensor-issue,.sensor-symbol + .sensor-caption)) .sensor-type {display:flex;align-items:center;gap:6px;color:var(--muted);font-size:max(13px,calc(15px * var(--card-text)));font-weight:600;margin-bottom:5px}
     & .sensor-type svg {color:var(--accent);width:18px;height:18px}
@@ -224,9 +291,5 @@
   @container deck-widget (height >= 280px){
     & .widget .default-sensors.graphs .sensor-row {--graph:clamp(48px,24cqh,130px)}
     & .widget .network-widget .net-ping > span {font-size:clamp(14px,calc(14px * var(--font-scale)),22px)}
-  }
-  @container board (width < 255px) and (height >= 121px) {
-    & .widget .mixer-board.fit .mix-strips:has(.mix-more) .mix-strip .mix-name small {display:none}
-    & .widget .mixer-board.fit .mix-strips:has(.mix-more) .mix-strip .mix-name {height:1.25em}
   }
 }

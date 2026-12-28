@@ -9,7 +9,7 @@ import { useSyncExternalStore } from "react";
 import { vi } from "vitest";
 import type { DeckActions, DeckStatus } from "../DeckContext";
 import { commit, defaultProfile, redo, restartHistory, undo, validateProfile, type History } from "../profile";
-import { takeOver } from "../profileHistory";
+import { applyQuietly, takeOver } from "../profileHistory";
 import { createSnapshotStore, emptySnapshot } from "../snapshotStore";
 import type { Profile, Snapshot } from "../types";
 
@@ -30,10 +30,11 @@ function createActions() {
   return {
     run: vi.fn<Run>(async () => undefined),
     toast,
-    update: vi.fn((change: (p: Profile) => void) => {
+    // Every change is a step here, but one marked `history: false` stays none, as in DeckContext.
+    update: vi.fn((change: (p: Profile) => void, options?: { history?: boolean }) => {
       const next = structuredClone(history.present);
       change(next);
-      try { setHistory(commit(history, validateProfile(next))); }
+      try { const checked = validateProfile(next); setHistory(options?.history === false ? applyQuietly(history, checked, change, validateProfile) : commit(history, checked)); }
       catch (error) { toast((error as Error).message); }
     }),
     replace: vi.fn((profile: Profile) => {
@@ -60,6 +61,7 @@ function createActions() {
     }),
     clearLoadError: vi.fn(),
     dismissToast: vi.fn(),
+    fileDone: vi.fn<(file: number) => void>(),
     setSnapshot: vi.fn((snapshot: Snapshot) => store.set(snapshot)),
     patchSnapshot: vi.fn((patch: Partial<Snapshot>) => store.set({ ...store.get(), ...patch })),
   };

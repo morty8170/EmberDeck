@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Text.RegularExpressions;
 
 namespace EmberDeck.Services.Remote;
 
@@ -37,10 +38,24 @@ public static partial class RemoteProjection
         return kept;
     }
 
+    /// <summary>Shaped like a name of EmberDeck's own (newer.ts, nameLike).</summary>
+    [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9_.:-]{0,39}\z")]
+    private static partial Regex SignName();
+
     private static JsonObject? BuiltBlock(JsonNode? node, Ctx ctx)
     {
         if (node is not JsonObject source || Pick(source, "id", "type", "label", "text", "unit", "decimals", "min", "max", "size", "color") is not { } block
             || Str(block["id"]) is null) return null;
+        // Of a later version: its name and a type of no block, so the device says that it needs a newer EmberDeck.
+        if (NewerValues.InBlock(source))
+        {
+            var named = Pick(source, "id", "type", "label", "size")!;
+            named["type"] = NewerValues.Placeholder;
+            return named;
+        }
+        // The button's symbol by its name in the interface's list (editor/signs.ts), and whether a state is said in a word.
+        if (Str(source["sign"]) is { } sign && SignName().IsMatch(sign)) block["sign"] = sign;
+        if (source["word"] is JsonValue word && word.TryGetValue<bool>(out var said)) block["word"] = said;
         // Embedded pictures only (the builder stores nothing else).
         if (DataImage(Str(source["image"]), 400_000) is { } picture) block["image"] = picture;
         if (BlockSource(source["source"], ctx, 0) is { } data) block["source"] = data;

@@ -58,7 +58,10 @@ export type WidgetKind =
   | "news"
   | "markets"
   | "github"
-  | "friends";
+  | "friends"
+  | "hdr"
+  | "capture"
+  | "phone";
 /** "brightness": the PC's monitors (DDC/CI), one slider each (widgets/Brightness.tsx). */
 export const controlTiles = ["volume", "oled", "mic", "dnd", "lock", "sleep", "restart", "shutdown", "powerplan", "brightness"] as const;
 export type ControlTile = (typeof controlTiles)[number];
@@ -94,6 +97,9 @@ export interface WidgetConfig {
   limitsAgent?: "codex" | "claude";
   /** Shortcuts: only one group. */
   shortcutGroup?: string;
+  /** Shortcuts: which ones the card shows while a program is in front (`exe` lower case, without ".exe"); missing or empty = off.
+   * Names programs of this PC: never sent to a device, never part of a profile for sharing. */
+  programs?: { exe: string; name: string; shortcuts: string[] }[];
   /** Home Assistant switches widget: entity ids in display order. */
   haEntities?: string[];
   /** Timer: switch on "Nicht stören" while running. */
@@ -185,6 +191,9 @@ export interface WidgetConfig {
   /** Steam friends widget: who is listed and favourite friends (SteamID64). */
   friendsFilter?: "all" | "online" | "playing";
   friendFavorites?: string[];
+  /** Capture widget: its keys in the order they were chosen (capture/captureGrammar.ts explains each); missing = the main
+   * screen and the last 30 seconds. A key only a newer version knows is kept and not shown. */
+  captureKeys?: string[];
 }
 export type InterfaceDesign = "classic" | "glass";
 /** How cards look: glass (default), solid surface, clear (only content) or a thin outline. */
@@ -276,21 +285,31 @@ export interface Page {
    * from before 0.35. Editing state of the PC, never sent to a device. */
   follow?: "portrait" | "landscape" | "both";
 }
+/** What a step of a shortcut can do. Targets and values of each: actions/stepCheck.ts; the host's table: Services/Steps/StepTable.cs. */
+export type StepKind = "app" | "package" | "folder" | "url" | "script" | "hotkey" | "game" | "file" | "focus" | "tool" | "settings" | "text" | "capture"
+  | "media" | "spotify" | "volume" | "mic" | "audiodevice" | "audio" | "sleeptimer" | "hdr" | "brightness" | "oled" | "dnd" | "powerplan" | "power" | "view"
+  | "theme" | "timer" | "speedtest" | "emberdeck" | "discord" | "ha" | "claude" | "codex" | "wait";
 export interface Shortcut {
   id: string;
   label: string;
-  type: "app" | "folder" | "url" | "hotkey" | "script" | "system";
+  /** A pause ("wait") is only a step, a Windows page ("system") only a tile. */
+  type: Exclude<StepKind, "wait"> | "system";
   target: string;
+  /** Belongs to the kind: a number, "on", "off", "toggle" or a word. */
+  value?: string | number;
   arguments?: string;
   workingDirectory?: string;
+  /** "Jedes Mal fragen", and beside `imported` the mark of a file's entry for older versions (actions/asking.ts). */
   confirm?: boolean;
+  /** Came from a file and asks once, before its first start; "always": the switch is on as well. */
+  imported?: true | "always";
   icon?: string;
   group?: string;
   steps?: ShortcutStep[];
 }
-/** One step of an action chain: a shortcut action without id and label, or "audio" with the id of a saved audio
- * profile (settings.audioProfiles) as target, applied by the host like "audio.profile". */
-export type ShortcutStep = Omit<Shortcut, "id" | "label" | "type"> & { type: Shortcut["type"] | "audio" };
+/** One step of an action chain: what a shortcut does, without id and label. "audio" has the id of a saved audio profile
+ * (settings.audioProfiles) as target, applied by the host like "audio.profile". */
+export type ShortcutStep = Omit<Shortcut, "id" | "label" | "type"> & { type: StepKind };
 /** "Bedienung" of a phone or tablet layout (widgets/direct/controlStyle.ts): "auto" follows the device (phones start
  * with the direct controls, tablets with the buttons as on the PC), "direct" always uses them, "buttons" keeps the
  * buttons as long as they fit the card. The card size stays the safety net in every mode. */
@@ -587,18 +606,37 @@ export interface AudioDevice {
   volume: number;
   mute: boolean;
   active: boolean;
-  /** Default microphone for calls (Windows "communications" role); can differ from the default one (`active`). */
+  /** Default device for calls (Windows "communications" role); can differ from the default one (`active`). An output:
+   * the default one then moves everything but calls. */
   communications?: boolean;
 }
 export interface AudioSession {
   id: string;
   deviceId: string;
   name: string;
-  /** Windows reports the session as playing right now. */
+  /** Windows reports a running stream; it can be silent. */
   playing?: boolean;
+  /** Missing on phones and tablets. */
   pid: number;
   volume: number;
   mute: boolean;
+  /** The program made a sound (or is in a call) at most 30 s ago ("now") or 5 minutes ago ("recent"); "recent" also as
+   * long as it is silenced by EmberDeck. Without `levels` it is what was heard before they went away. */
+  heard?: "now" | "recent";
+  /** Of all sessions of its program the one heard last: its volume is the program's. */
+  lead?: boolean;
+  /** The program uses a microphone in a call. Never sent to phones and tablets. */
+  mic?: boolean;
+  /** Readable name and icon address of the program (of `owner`, if there is one). "Web-App" is a host text: show with t(). */
+  title?: string;
+  icon?: string;
+  /** Process name of the program this one is a part of (a web view, a helper process). */
+  owner?: string;
+  /** Windows' system sounds / a program of Windows itself. */
+  system?: boolean;
+  helper?: boolean;
+  /** Belongs to the running game; on a device only with the data area "Spiele". */
+  game?: boolean;
 }
 export interface Media {
   available: boolean;
@@ -763,7 +801,9 @@ export interface Snapshot {
   sensorsStale?: boolean;
   /** The activity reading (foreground, idle time) did not answer three updates in a row; the values are old. */
   activityStale?: boolean;
-  audio?: { devices: AudioDevice[]; sessions: AudioSession[] };
+  /** `levels`: the host reads levels, so a session without `heard` is silent. Missing: nobody knows, a running stream
+   * (`playing`) has to stand in. */
+  audio?: { devices: AudioDevice[]; sessions: AudioSession[]; levels?: true };
   audioError?: string;
   media?: Media;
   mediaError?: string;
@@ -790,8 +830,9 @@ export interface Snapshot {
   /** `processes`: only the entries of settings.gameProcesses that run now (lower case, without ".exe", sorted), never
    * the names of all programs. Read only while such names are set, from a process list at most 10 s old (game detection
    * reads one every few seconds). `foreground` and `idleSeconds` come with every update (the mode triggers and
-   * "Entwicklung" compare against `foreground`). `attention` is "normal" while EmberDeck's own deck is in front. */
-  activity?: { foreground: string; idleSeconds: number; processes: string[]; attention?: "normal" | "busy" | "fullscreen" | "presentation" | "quiet" | "unknown" };
+   * "Entwicklung" compare against `foreground`). `attention` is "normal" while EmberDeck's own deck is in front. `front`: the program
+   * in front for cards that follow it (WidgetConfig.programs), lower case without ".exe"; null while none does. */
+  activity?: { foreground: string; idleSeconds: number; processes: string[]; front?: string | null; attention?: "normal" | "busy" | "fullscreen" | "presentation" | "quiet" | "unknown" };
   resources?: { workingSetMB: number; cpuSeconds: number };
   /** Updates from the GitHub releases (host UpdateService). Error texts are German host texts. */
   update?: UpdateState;
@@ -811,6 +852,15 @@ export interface Snapshot {
   processes?: import("./widgets/hardware/hardwareTypes").ProcessTop;
   /** The speed test's state, from the first test of this run on (host SpeedTestService). */
   speedtest?: import("./widgets/hardware/hardwareTypes").SpeedTestState;
+  /** HDR of each screen while a card shows it (demand "hdr", host HdrScreens): left to right, EmberDeck's own last; `id` as in
+   * `monitors`. Missing: not read yet. Never sent to a phone or tablet, which asks "display.list". */
+  hdr?: import("./hdr/hdrStates").HdrScreenState[];
+  /** What the capture service keeps ready and did last (0.36, the capture lane declares its shape). Never sent to a phone or
+   * tablet. */
+  capture?: object;
+  /** Notifications that came from the phone (0.36, the notices lane declares their shape). They stay in the memory of this PC
+   * and never go to any device. */
+  phone?: object;
 }
 /** An EmberDeck part Windows may stop: "restart" (EmberDeck.exe: start, autostart, after updates), "cpuSensor" (the
  * service for CPU temperature and FPS), "uninstaller", "update" (the update installer), "modules" (libraries

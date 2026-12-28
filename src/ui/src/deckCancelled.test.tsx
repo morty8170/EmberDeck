@@ -18,6 +18,7 @@ vi.mock("./bridge", async (original) => ({
 }));
 
 import { DeckProvider, useDeckActions, useToastState, type DeckActions } from "./DeckContext";
+import { needsNewer } from "./newer";
 import { cancelledMessages } from "./startCancelled";
 import type { ToastItem } from "./toastQueue";
 
@@ -45,16 +46,19 @@ it("says that a start was cancelled without offering a report", async () => {
     await act(async () => { await actions!.run("games.launch", { id: "g" }); });
     return toasts.at(-1)!;
   };
-  for (const text of ["Aktion abgebrochen.", "Start abgebrochen."]) {
+  for (const text of ["Aktion abgebrochen.", "Start abgebrochen.", "Dieser Shortcut läuft gerade noch."]) {
     const shown = await launch(text);
     expect(shown.text).toBe(text);
     expect(shown.errorKey).toBeUndefined();
   }
+  // The same for a shortcut of a later version (newer.ts): the sentence says all there is to do.
+  expect(await launch("Braucht ein neueres EmberDeck.")).toMatchObject({ text: "Braucht ein neueres EmberDeck." });
+  expect(toasts.at(-1)!.errorKey).toBeUndefined();
   expect(await launch("Unbekannter Aktionstyp.")).toMatchObject({ text: "Unbekannter Aktionstyp.", errorKey: "games.launch" });
 });
 
 it("knows exactly the texts the host cancels a start with", () => {
   const host = csharpTexts("src/EmberDeck").map(({ text }) => text);
   expect(cancelledMessages.length).toBeGreaterThan(0);
-  expect(cancelledMessages.filter((text) => !host.includes(text))).toEqual([]);
+  expect([...cancelledMessages, needsNewer].filter((text) => !host.includes(text))).toEqual([]);
 });

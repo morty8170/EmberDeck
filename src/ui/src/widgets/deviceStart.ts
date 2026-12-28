@@ -3,7 +3,7 @@
 // that one tile calmly with that reason instead of a message on every tap and is said once to a screen reader (`notice`,
 // a live text); a tile refused for this device also names, once, where on the PC the right is switched on (R43,
 // RefusalTextContext). A later start of that tile that works takes the mark away again. Any other error (the PC is
-// locked) is said once per tap. A start the PC marked "Vor dem Ausführen bestätigen" (lane L8b) answers with a question
+// locked) is said once per tap. A start with "Jedes Mal fragen", or one out of a file (lane L8b), answers with a question
 // instead: `question` holds it until the person answers on the device (DeviceAsk.tsx), and only "yes" sends the same ids
 // again with the question's single-use token. One start per tile at a time: a double tap sends once. The device center's
 // preview shows the tiles but never sends a start (only a phone does).

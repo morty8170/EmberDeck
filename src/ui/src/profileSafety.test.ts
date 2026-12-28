@@ -2,6 +2,7 @@
 // export for sharing leaves personal values out.
 import { describe, expect, it } from "vitest";
 import { defaultProfile, loadRepairedProfile, newWidget, repairProfile, validateProfile } from "./profile";
+import { newDeviceLayout } from "./deviceLayouts";
 import { autosaveAllowed } from "./loadState";
 import { keepDeviceSettings, shareableProfile } from "./profileShare";
 import { currentValues } from "./themes";
@@ -29,7 +30,7 @@ describe("tolerant loading", () => {
     p.settings.columns = 4 as never;
     p.settings.modeThemes = { gaming: "missing-theme" };
     p.layouts.standard[0].widgets[0].config.title = "x".repeat(61);
-    p.shortcuts.push({ id: "s", label: "Tool", type: "teleport" as never, target: "x" });
+    p.shortcuts.push({ id: "s", label: "Tool", type: 5 as never, target: "x" });
     p.settings.fontScale = 1.2;
     const { profile, repairs } = repairProfile(p);
     expect(profile.settings.dockItems).toEqual(["views", "settings"]);
@@ -148,6 +149,18 @@ describe("export for sharing", () => {
     expect(loaded.repairs).toEqual([]);
     expect(loaded.profile.settings.audioProfiles).toEqual(shared.settings.audioProfiles);
     expect(p.settings.audioProfiles[0].output).toEqual(speaker); // the profile itself is unchanged
+  });
+  it("leaves out which programs a mixer shows or hides, also in a phone's layout; how it chooses stays", () => {
+    const p = defaultProfile(), mixer = () => ({ ...newWidget("mixer", 0, 0), config: { mixerMode: "all" as const, mixerPinned: ["ProbePlayer"], mixerHidden: ["ProbeDating"] } });
+    p.layouts.development[0].widgets = [mixer()];
+    p.deviceLayouts = [newDeviceLayout("phone", "Gerät")];
+    p.deviceLayouts[0].mode = "custom";
+    p.deviceLayouts[0].pages = [{ id: "d1", name: "Ton", widgets: [mixer()] }];
+    const shared = shareableProfile(p);
+    expect(JSON.stringify(shared)).not.toContain("Probe");
+    expect([shared.layouts.development[0], shared.deviceLayouts![0].pages![0]].map((page) => page.widgets[0].config)).toEqual([{ mixerMode: "all" }, { mixerMode: "all" }]);
+    expect(() => validateProfile(copy(shared))).not.toThrow();
+    expect(p.layouts.development[0].widgets[0].config.mixerPinned).toEqual(["ProbePlayer"]); // the profile itself is unchanged
   });
   it("leaves out an own background picture, also the one kept in an own theme", () => {
     const p = defaultProfile(), own = (name: string) => ({ type: "image" as const, url: `https://media.emberdeck.local/${name}`, name });

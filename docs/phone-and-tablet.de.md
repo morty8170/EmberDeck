@@ -68,7 +68,10 @@ es dein Dashboard und verbindet sich von selbst neu.
   auf eine Knopfreihe, und **+N** öffnet, was nicht passt, in einem Blatt. Tablets zeigen die Knöpfe wie am PC. Siehe
   [Direkte Bedienung](#direkte-bedienung).
 - Ist der PC aus oder schläft, sagt das Handy es ruhig (zum Beispiel **PC schläft oder ist aus · zuletzt verbunden
-  22:14**) und versucht es weiter; ist der PC zurück, geht es ohne Zutun weiter.
+  22:14**) und versucht es weiter; ist der PC zurück, geht es ohne Zutun weiter. **Erneut versuchen** versucht es
+  sofort. Das Symbol auf iPhone und iPad soll EmberDeck auch öffnen, solange der PC aus ist: Hast du EmberDeck zu Hause
+  einmal vom Home-Bildschirm geöffnet, darf iOS die Seite behalten. (Es darf sie auch jederzeit löschen; dann steht dort
+  seine eigene Fehlerseite, bis der PC zurück ist.)
 - Nach einem EmberDeck-Update lädt das Handy selbst neu (**EmberDeck wurde aktualisiert – lädt neu in 5 s**).
 - Normalerweise hält das Handy eine Live-Verbindung (WebSocket) zum PC. Lässt sie sich nicht öffnen (Safari auf iPhone
   und iPad lässt sie manchmal hängen), wechselt die Seite von selbst auf eine langsamere Verbindung über einfache
@@ -119,7 +122,7 @@ WLAN oder per USB-Kabel. Später änderst du ihn unter **Einstellungen → Handy
 Geräte**, das die Seite nennt, und für ein einzelnes Gerät unter **Handy & Tablet → Gerät → Einstellungen → Rechte**.
 Die Seite sagt außerdem **Im WLAN unverschlüsselt – nur im eigenen Heimnetz. Am sichersten per USB-Kabel mit der
 EmberDeck-App.** Eine stille Installation nimmt
-`/DEVICERIGHTS=control,launch,haScripts,pcActions,pcControl,discord,approvals,data` mit den gewünschten Rechten (`view`
+`/DEVICERIGHTS=control,launch,haScripts,pcActions,pcControl,discord,approvals,files,data` mit den gewünschten Rechten (`view`
 für keines davon); EmberDeck übernimmt den Wert beim ersten Start. Der Wert bleibt beim Windows-Konto, das den Installer
 ausführt: Startet ein Administrator, der nicht der Nutzer ist, die stille Installation, liegt er bei dessen Konto, und
 beim Nutzer ist zu Beginn alles erlaubt. Nur eine Neuinstallation fragt danach oder nutzt ihn; ein Update lässt die
@@ -153,7 +156,7 @@ Für **Handy & Tablet** folgen diese Schritte:
    weiter. Bei Android sagt der Schritt auch, wann du das Kabel abziehen kannst. Klappt es mit dem Heimnetz nicht, geht
    es mit **Ich nutze nur das Kabel** ohne weiter.
 5. **iPhone und iPad: koppeln.** Auch das sind die Schritte aus [Gerät koppeln](#mit-iphone-oder-ipad), einer nach dem
-   anderen: Code scannen, EmberDeck auf den Home-Bildschirm legen, es dort öffnen und den kurzen Code eingeben. **Später
+   anderen: Code scannen, EmberDeck auf den Home-Bildschirm legen, es dort öffnen und den Code fotografieren. **Später
    koppeln** überspringt das. **Weiteres Gerät koppeln** koppelt gleich nach dem ersten das nächste.
 6. **So sieht es aus**: Wähle, was das Gerät zeigt: **Wie am PC** (bei **Handy & Tablet** allein heißt es
    **Standardseiten**) oder eine Vorlage. Daneben siehst du das Gerät mit seiner echten Seite, in der typischen Größe
@@ -196,6 +199,13 @@ Koppeln an). Am Ende öffnet sich das Fenster **Handy & Tablet** mit dem gekoppe
 nach 7 Tagen noch einmal, **Später** auf dieser Karte beendet sie; **Kein Interesse** blendet sie dauerhaft aus.
 **Einstellungen → Handy & Tablet** gibt es immer.
 
+### Rechte nach dem Update von einer Version vor 0.36
+
+Version 0.36 bringt das Recht **Dateien an den PC senden**. Beim ersten Start bekommt es ein schon gekoppeltes Gerät nur,
+wenn es alles durfte: jedes Recht und jeden Datenbereich. Dasselbe gilt für den Standard für neue Geräte. Hast du etwas
+eingeschränkt, bleibt alles genau, wie es ist, und du schaltest das neue Recht selbst ein, unter **Handy & Tablet →
+Gerät → Einstellungen → Rechte**. Das passiert einmal: Was du danach ausschaltest, bleibt aus.
+
 ### Rechte nach dem Update von einer Version vor 0.31
 
 Seit Version 0.31 dürfen Handys und Tablets standardmäßig alles, **auch die vorher gekoppelten**. Beim ersten Start nach
@@ -212,7 +222,7 @@ einmal.**, bis es erledigt ist; ein Gerät entfernen geht immer.
 
 Beim Koppeln verbindest du ein Handy oder Tablet mit diesem PC. Das machst du einmal je Gerät.
 
-<p align="center"><img src="media/remote-settings-pair.webp" width="80%" alt="Kopplungsdialog am PC für ein iPhone, Schritt 1 von 4, Code scannen: ein QR-Code mit seiner Restlaufzeit und die Adresse 192.0.2.10 Port 47823, die man stattdessen in Safari eintippt (Demowerte, englische Oberfläche)"></p>
+<p align="center"><img src="media/remote-settings-pair.webp" width="80%" alt="Kopplungsdialog am PC für ein iPhone, Schritt 1 von 4, Code scannen: ein QR-Code und die Adresse 192.0.2.10 Port 47823, die man stattdessen in Safari eintippt (Demowerte, englische Oberfläche)"></p>
 
 Wähle am PC **Gerät koppeln** unter **Einstellungen → Handy & Tablet**, **Gerät koppeln…** im Menü des
 EmberDeck-Symbols neben der Uhr oder **+** im Fenster **Handy & Tablet**.
@@ -228,12 +238,21 @@ bietet der Dialog **Einschalten** an. Dein Dashboard am PC bleibt, wie es ist.
 Du brauchst kein Kabel; PC und Gerät müssen im selben WLAN sein.
 
 1. **Code scannen**: Halte die Kamera auf den QR-Code und tippe auf den Link, oder tippe die Adresse daneben in Safari
-   ein. Der QR-Code gilt **120 Sekunden** (der Dialog zählt herunter) und funktioniert einmal; **Neuen Code zeigen**
-   erzeugt einen neuen.
-2. **Zum Home-Bildschirm**: Tippe in Safari auf **Teilen**, wähle **Zum Home-Bildschirm** und öffne EmberDeck von dort.
-   Die Seite am Gerät sagt das auch (**Erst zum Home-Bildschirm**). Koppele nicht in Safari selbst: Die
-   Home-Bildschirm-App teilt keine Daten mit dem Browser, eine dort gemachte Kopplung bliebe nicht erhalten.
-3. **Code eingeben**: Tippe den **kurzen Code** vom PC in EmberDeck auf dem Gerät ein. Er gilt **10 Minuten**.
+   ein.
+2. **Zum Home-Bildschirm**: Die Seite am Gerät (**Erst zum Home-Bildschirm**) nennt die Knöpfe seines Browsers. In
+   Safari ab iOS 26: Tippe auf **…**, dann auf **Teilen**, scrolle zu **Zum Home-Bildschirm**, lass **Als Web-App
+   öffnen** an und tippe auf **Hinzufügen**. Bei iOS 17 und 18 steht **Teilen** in der Leiste unten, am iPad oben. Öffne
+   EmberDeck danach vom Home-Bildschirm. Koppele nicht in Safari selbst: Die Home-Bildschirm-App teilt keine Daten mit
+   dem Browser, eine dort gemachte Kopplung bliebe nicht erhalten.
+3. **Code fotografieren**: Der PC zeigt denselben QR-Code noch einmal. Tippe in EmberDeck auf dem Gerät auf **Code
+   fotografieren** und mache ein Bild davon (oder wähle eines aus). Das Bild wird auf dem Gerät gelesen und verlässt es
+   nie. Oder tippe den **kurzen Code** daneben ein.
+
+Beide Codes gelten **10 Minuten** und funktionieren einmal; **Neuen Code zeigen** erzeugt neue. Solange der Dialog offen
+ist, blättert er zu der Seite, bei der das Gerät gerade ist.
+
+Geht EmberDeck im Browser auf statt als App, wurde das Symbol ohne **Als Web-App öffnen** hinzugefügt: Lösche es und füge
+es noch einmal hinzu.
 
 ### Mit Android-Handy oder -Tablet
 
@@ -462,10 +481,11 @@ Was jedes Widget direkt bedient:
 | **Discord** (freiwillig, Recht **Discord bedienen**) | Der Kanal, die Personen im Gespräch und drei Knöpfe, die nie wandern: das Mikrofon des PCs, sein Ton und **Verlassen**. Auf dich tippen: Mikrofon des PCs aus oder an. Auf eine andere Person tippen: für dich am PC stummschalten (Discords lokale Stummschaltung, die anderen hören sie weiter; noch einmal tippen, um sie zu hören). **+N** öffnet alle, mit denselben Tipps. Die Meldung nach dem Verlassen bietet **Wieder beitreten**, und etwa eine Minute lang steht das verlassene Gespräch als Erstes bei den Favoriten. Ohne Gespräch: deine Lieblings-Sprachkanäle als Kacheln zum Beitreten. Der Name oben öffnet das Discord-Menü, in jeder Größe und auch im Gespräch; ebenso **Alle Server** neben den Favoriten und der dritte Knopf, **Beitreten**. Das Menü zeigt das Gespräch, deine Favoriten und alle deine Server (ab 13 mit **Server suchen**). Ein Server führt zu seinen Sprachkanälen: **Beitreten** oder **Wechseln**, und der Stern merkt einen Kanal als Favorit (**Noch keine Favoriten. Öffne einen Server und tippe beim Sprachkanal auf den Stern.**). **Favoriten nicht geladen** heißt: Der PC hat nicht geantwortet, ein Tipp versucht es noch einmal. Ohne das Recht bleiben die Personen sichtbar, ohne die Knöpfe und das Menü, und ein Tipp auf eine sagt, wo es sich freigeben lässt. |
 | **Medien** (Recht **Bedienen**) | Cover antippen: Wiedergabe oder Pause. Über die Karte wischen: nächster oder vorheriger Titel. Titel oder den Knopf **⋯** (**Mehr**) antippen: ein Blatt mit Album und App, Zeitleiste, Zufall und Wiederholen, wo der Player sie anbietet, und mit der freiwilligen Spotify-Anbindung Herz, **Als Nächstes** und **Spotify-Bibliothek**. Lautstärke und Windows-Ausgabegerät bleiben bei den Widgets **Lautstärke**, **Audiomixer** und **Audiogerät**. |
 | **Lautstärke** (Recht **Bedienen**) | Die ganze Karte ist der Regler: darauf ziehen für die Lautstärke (hoch und runter, auf einer breiten Karte seitwärts), antippen zum Stummschalten, halten für den Mixer. Wo Platz ist, hat der Mixer einen eigenen Knopf. Mit **Knöpfe** hat die Karte statt des Tippens die Knöpfe −, Stumm, + und Mixer. |
-| **Audiomixer** (Recht **Bedienen**) | Jeder Kanal ist ein Regler: darauf ziehen für die Lautstärke, antippen zum Stummschalten, halten für alle Kanäle in einem Blatt. Die Ausgabe steht zuerst, das Mikrofon zuletzt; so viele, wie passen, stehen ganz da, **+N** öffnet alle. Mit **Knöpfe** hat jeder Kanal einen eigenen Stumm-Knopf. Windows liefert keine App-Symbole, daher zeigt ein Kanal den Anfangsbuchstaben seiner App. Auch die Ansichten **Medien** und **Discord Stream** haben diesen Mixer. |
+| **Audiomixer** (Recht **Bedienen**) | Jeder Kanal ist ein Regler: darauf ziehen für die Lautstärke, antippen zum Stummschalten, halten für alle Kanäle in einem Blatt. Er zeigt dasselbe wie am PC: die Ausgabe, dein Spiel (mit dem Datenbereich **Spiele**), was du hörst und das Mikrofon. So viele, wie passen, stehen ganz da, **+N** öffnet alle. Mit **Knöpfe** hat jeder Kanal einen eigenen Stumm-Knopf. Welche Apps er zeigt, wählst du am PC in den Einstellungen der Karte unter **Handy & Tablet**. Auch die Ansichten **Medien** und **Discord Stream** haben diesen Mixer. |
 | **Mikro stumm** (Recht **Bedienen**), **Nicht stören** und **OLED-Schutz** (Recht **PC-Steuerung**) | Die ganze Karte ist der Schalter. |
 | **Audiogerät** (Recht **Bedienen**) | Jede Ausgabe ist eine Kachel, die aktive trägt ein Häkchen: eine andere antippen, und sie wird der Windows-Standard. Wo Platz ist, stehen auch die Mikrofone da. Die kleinste Karte wechselt mit einem Tipp zwischen zwei Ausgaben; bei mehr öffnet sie die Liste. Halten oder **+N** zeigt alle Ausgaben und Mikrofone. |
 | **Home-Schalter** (freiwillig Home Assistant; Recht **Bedienen** und Datenbereich **Smart Home**) | Jedes Gerät ist eine Kachel: antippen schaltet, hoch oder runter ziehen dimmt ein Licht, bewegt eine Abdeckung oder stellt die Stufe eines Ventilators bzw. die Lautstärke eines Players, lange drücken zeigt Details. Ein Skript oder eine Szene startet mit einem Tipp (mit **Home-Assistant-Skripte und Szenen**). **+N** öffnet alle Geräte. Thermostate nur zum Ansehen. |
+| **HDR** (Recht **PC-Steuerung**) | Ein Schalter für jeden Bildschirm des PCs, der HDR kann, benannt danach, wo er steht (**Links**). Bei nur einem ist die ganze Karte der Schalter. **+N** öffnet die Bildschirme, die nicht passen. |
 | **PC-Steuerung** (Recht **PC-Steuerung**) | Gleich große Kacheln. Auf Helligkeit oder Lautstärke ziehen stellt sie ein, antippen öffnet alle Monitore oder den Mixer; **Nicht stören** oder OLED-Schutz antippen schaltet; den Energiesparplan antippen für den nächsten, lange drücken (oder **Alle Energiepläne**) für die Liste. Die Lautstärke-Kachel folgt **Bedienen**, und Sperren, Energiesparen, Neu starten und Herunterfahren brauchen **PC-Aktionen** und fragen weiter vorher. **+N** öffnet die Kacheln, die nicht passen. |
 | **Energieplan** (Recht **PC-Steuerung**) | Jeder Plan ist ein Knopf, der aktive trägt ein Häkchen. Eine Karte mit Platz für nur einen Knopf wechselt mit einem Tipp zum nächsten Plan; halten zeigt alle. |
 | **Timer** und der Musik-Sleep-Timer | Den Ring antippen: starten, anhalten oder fortsetzen. Vor dem Start daran drehen: die Minuten (eine Umdrehung ist eine Stunde, wie bei einem Küchenwecker; der Sleep-Timer geht in 5-Minuten-Schritten). Eine Karte mit Platz hat Knöpfe neben oder unter dem Ring: **Starten** und **Eigene Zeit**, während der Timer läuft **Pause** und **Zurücksetzen** (beim Sleep-Timer **Beenden**), auf größeren Karten auch Zeiten zur Auswahl und weitere Minuten. Auf einer kleinen Karte ist die ganze Karte der Knopf; lange drücken zeigt alle Knöpfe in einem Blatt. **Eigene Zeit** öffnet ein Blatt für eine Länge auf die Sekunde genau (beim Sleep-Timer Stunden und Minuten) mit deinen letzten fünf eigenen Zeiten, die ein Tipp wieder startet. Ist am PC **Alarm wiederholen, bis ich ihn beende** eingeschaltet, wiederholt ein abgelaufener Küchentimer seinen Ton, bis du die Karte antippst (**Alarm beenden**) oder 30 Minuten vergangen sind (das Beenden braucht **PC-Steuerung**; ohne sie verstummt nur dieses Gerät). Der Küchentimer braucht **PC-Steuerung**, der Sleep-Timer **Bedienen**. |
@@ -508,20 +528,25 @@ Das sind die Rechte, in der Reihenfolge, in der sie überall stehen:
 | **Home-Assistant-Skripte und Szenen** | Skripte und Szenen aus den Smart-Home-Kacheln. |
 | **Programme und Shortcuts starten** | Jede Art gespeicherter Shortcut-Kachel, die Blöcke eigener Widgets, Spiele, eine Musik-App starten oder fortsetzen, das Steam-Fenster und Chat oder Profil eines Steam-Freunds, siehe [Programme vom Handy starten](#programme-vom-handy-starten). |
 | **PC-Aktionen** | Sperren, Bildschirme aus, Energiesparen, Ruhezustand, Abmelden, Neu starten und Herunterfahren, siehe unten; außerdem [ein EmberDeck-Update installieren](#ein-emberdeck-update-vom-gerät-installieren), das am PC bereitliegt. |
-| **PC-Steuerung** | Helligkeit der Monitore des PCs, **Nicht stören**, Energiesparplan, OLED-Schutz, Küchentimer und Fenster des PCs nach vorne holen. |
+| **PC-Steuerung** | Helligkeit der Monitore des PCs, **Nicht stören**, Energiesparplan, OLED-Schutz, Küchentimer, Fenster des PCs nach vorne holen, HDR und Aufnahme. |
 | **Discord bedienen** | Mikrofon und Ton des PCs in Discord, eine Person im Gespräch nur für den PC stummschalten, deine Server und ihre Sprachkanäle ansehen, einem davon oder einem Favoriten beitreten, das Gespräch verlassen (und binnen 60 Sekunden wieder beitreten) und Favoriten merken oder entfernen. |
 | **KI-Freigaben** | Anfragen von Claude Code und Codex annehmen oder ablehnen. |
+| **Dateien an den PC senden** | Fotos und andere Dateien an den PC senden, nur in einen eigenen Ordner. |
 
 Jedes Recht außer **Bedienen** braucht **Bedienen**: Wer eines einschaltet, schaltet **Bedienen** mit ein, und
 **Bedienen** aus ist **Nur ansehen**, das jedes andere Recht ausschaltet (die Datenbereiche bleiben, wie sie sind).
 **Standardmäßig darf ein neues Gerät alles**: In Installer und Einrichtung ist zuerst alles erlaubt, und der
-Kopplungsdialog hakt die Standardrechte vor; dort wählst du ab, was ein Gerät nicht darf. Das Update auf diese Version
-hat jedes gekoppelte Gerät einmal hochgesetzt, siehe [Rechte nach dem
-Update](#rechte-nach-dem-update-von-einer-version-vor-031).
+Kopplungsdialog hakt die Standardrechte vor; dort wählst du ab, was ein Gerät nicht darf. Was ein Update mit schon
+gekoppelten Geräten macht: [Rechte nach dem Update](#rechte-nach-dem-update-von-einer-version-vor-036).
+
+**Mitteilungen dieses Handys zeigen** steht für sich, unter diesen Antworten in den Einstellungen eines Geräts, das die
+EmberDeck-App nutzt. Es ist bei jedem Gerät aus, bis du es dort für dieses eine Gerät einschaltest. Installer,
+Einrichtung und Kopplungsdialog fragen nicht danach, **Alles erlauben** schließt es nicht ein, und kein Update schaltet
+es ein. Es braucht **Bedienen**, und **Nur ansehen** schaltet es aus.
 
 > [!WARNING]
 > Über WLAN ist die Verbindung unverschlüsselt. Mit Rechten, die am PC wirken (Programme und Shortcuts starten,
-> PC-Aktionen, PC-Steuerung, Discord, KI-Freigaben), kann jemand, der deinen WLAN-Verkehr mitlesen **und** verändern
+> PC-Aktionen, PC-Steuerung, Discord, KI-Freigaben, Dateien senden), kann jemand, der deinen WLAN-Verkehr mitlesen **und** verändern
 > kann, die Seite verändern und sie mit dem Schlüssel dieses Geräts auslösen: Tastenkürzel, Skripte, PC-Aktionen und
 > KI-Freigaben. Über das USB-Kabel geht nichts durchs WLAN, und die EmberDeck-App prüft das Kabel, bevor sie ihren
 > Schlüssel nutzt; ohne Kabel nutzt die App das WLAN wie ein Browser. Nutze solche Rechte nur im eigenen Heimnetz und
@@ -595,8 +620,8 @@ Update](#rechte-nach-dem-update-von-einer-version-vor-031).
   Favoriten. Mit **Programme und Shortcuts starten** und dem Datenbereich **Spiele** öffnet sich Chat oder Profil eines
   Freunds in Steam am PC. Favoriten und die Steam-Einrichtung änderst du nur am PC.
 - **Nie vom Handy:** Einstellungen, das Profil, Zugangsdaten, Updates (außer
-  [eines installieren, das am PC bereitliegt](#ein-emberdeck-update-vom-gerät-installieren)), Dateien, Kopplung und
-  Rechte.
+  [eines installieren, das am PC bereitliegt](#ein-emberdeck-update-vom-gerät-installieren)), Dateien (außer
+  welche zu senden, mit **Dateien an den PC senden**), Kopplung und Rechte.
 - **Was abgelehnt wird, sagt am Handy, wo man es freigibt.** Ein Widget oder Knopf, dessen Recht oder Datenbereich aus
   ist, zeigt **Für dieses Gerät nicht freigegeben** und den Weg dorthin am PC: **Handy & Tablet**, der Name des Geräts,
   **Einstellungen**, **Rechte** und der Name des Rechts oder Datenbereichs. Jedes Dashboard-Widget funktioniert auf
@@ -643,18 +668,28 @@ Widgets, die Spielebibliothek, eine ruhende Medienkarte (**Weiterhören** und di
 Steam-Freunde Dinge am PC:
 
 - **Jede Art gespeicherter Shortcut-Kachel:** Programme (auch mit Argumenten oder anderem Startordner), Ordner,
-  Webseiten, Tastenkürzel, Skripte, Aktionsketten, Windows-Einstellungen und importierte Einträge sowie die Blöcke
+  Webseiten, Tastenkürzel, Skripte, mehrere Schritte nacheinander, Windows-Einstellungen und importierte Einträge sowie die Blöcke
   eigener Widgets (jeder Block nach den Regeln seines eigenen Widgets). Das Handy sendet nur IDs; Ziel, Argumente,
   Startordner, Skript, Tasten und Schritte nimmt der PC aus seinem eigenen gespeicherten Profil.
-- **Markierte Kacheln fragen am Gerät.** Eine Kachel mit **Vor dem Ausführen bestätigen** und jeder importierte Eintrag
-  fragen zuerst am Gerät, mit denselben Angaben wie die Rückfrage des PCs (Programm, Argumente, Startordner, Adresse,
-  Schritte einer Kette, Herkunft; versteckte und richtungsändernde Zeichen sichtbar), zum Beispiel **Aktion
-  ausführen?**. Die Antwort gilt einmal und nur kurz. Andere Skripte, Tastenkürzel, Argumente und Ketten starten vom
-  Gerät ohne Rückfrage am PC: Die Person steht am Gerät.
-- **Bleibt am PC:** Netzwerkordner und ein markierter Eintrag, dessen Angaben eine Adresse von EmberDeck selbst oder
-  eine `file:`-Adresse enthielten; eine solche Kachel sagt **Nur am PC möglich.**
+- **Was du selbst gebaut hast, startet sofort.** Eine Kachel mit **Jedes Mal fragen** und eine aus einer Datei vor ihrem
+  ersten Start fragen am Gerät, mit denselben Angaben wie die Frage des PCs (was passiert, Programm, Argumente, Startordner,
+  Adresse, jeder Schritt; versteckte und richtungsändernde Zeichen sichtbar) und dem Grund. Bildschirme, Audiogeräte, Spiele
+  und Kanäle stehen dort mit ihrem Namen, von einem Text zum Eintippen nur die Länge, weil im WLAN jemand mitlesen könnte. Die
+  Antwort gilt einmal und nur kurz; bei einer Kachel aus einer Datei genügt ein Ja am Gerät für immer. **Jedes Mal fragen**
+  schaltest du nur am PC ein und aus.
+- **Ein Shortcut braucht die Rechte jedes Schritts.** Musik und Ton brauchen den Datenbereich **Medien**; Helligkeit, HDR,
+  OLED-Schutz, **Nicht stören**, Energiesparplan, Ansicht, Timer und Fenster brauchen **PC-Steuerung**; Sperren und
+  Herunterfahren brauchen **PC-Aktionen**, und so weiter, wie in den Widgets, die dasselbe tun. Fehlt eines, startet nichts
+  davon. Entfernst du das Gerät oder änderst seine Rechte, während ein Shortcut läuft, hört er auf.
+- **Einen Shortcut anhalten, den ein Gerät gestartet hat:** Schalte am PC den Zugang aus, über den das Gerät kam: Handys und
+  Tablets insgesamt, das USB-Kabel oder den VPN-Zugang. Er endet vor seinem nächsten Schritt, in einer Pause innerhalb einer
+  Sekunde. Eine nur getrennte Verbindung hält ihn nicht an, weil auch ein Handy sie trennt, das einschläft.
+- **Bleibt am PC:** Netzwerkordner, das Theme wechseln, EmberDeck ein- oder ausblenden, Aufgaben für Claude Code oder Codex,
+  ein Text zum Eintippen aus einer fremden Datei (lies ihn zuerst am PC) und ein Eintrag, der fragt und
+  dessen Angaben eine Adresse von EmberDeck selbst oder eine `file:`-Adresse enthielten; eine solche Kachel sagt **Nur am PC möglich.**
 - Nie bei gesperrtem Windows (**Der PC ist gesperrt.**). Der PC zeigt dafür keine Mitteilung; eine Zeile im lokalen
-  Protokoll nennt die Art des Starts und eine verkürzte Geräte-Kennung.
+  Protokoll nennt die Art des Starts und eine verkürzte Geräte-Kennung, dazu je eine Zeile für jeden Schritt, der ein eigenes
+  Recht braucht.
 - Alle Kacheln einer Karte sind gleich groß und füllen sie, mit lesbaren Namen. Was nicht hineinpasst, liegt hinter
   **+N**; ein Tipp darauf öffnet alle.
 
@@ -867,9 +902,49 @@ das Kabel wieder geht (kurz schwarzer Bildschirm). Eine Kopplung, die beim Abzie
 einem neuen **Öffnen und koppeln** ebenfalls einmal neu und leert ihren Zwischenspeicher: So kommt die Kopplungsseite
 frisch über das Kabel.
 
+### Mitteilungen des Handys am PC
+
+Seit App 1.2 kann der PC zeigen, was auf dem Handy ankommt. Das ist aus, bis du dreimal Ja sagst: am PC (das Recht
+**Mitteilungen dieses Handys zeigen** des Geräts), auf dem eigenen Bildschirm der App **Mitteilungen am PC** und auf der
+Seite von Android, die fragt, ob EmberDeck Mitteilungen lesen darf.
+
+- **Du wählst die Apps**; am Anfang ist keine gewählt. Zuerst geht nur der Name der App an den PC; **Absender und Text**
+  wählst du selbst. Lautlose Mitteilungen gehen nur, wenn du **Auch lautlose** einschaltest.
+- **Was auf dem Handy bleibt:** Einmalcodes und Passwörter, alles von Apps, deren Name sagt, dass sie für Codes oder
+  Passwörter da sind, dein Arbeitsprofil, Musik, Anrufe und andere laufende Anzeigen, was eine App als geheim oder nur
+  für dieses Handy kennzeichnet, und was du in Androids Einstellungen für eine einzelne App auf dem Sperrbildschirm
+  ausblendest. Codes erkennt die App an Wörtern: Einer kann durchrutschen, und eine harmlose
+  Nachricht kann zurückbleiben. Eine App für Codes oder Passwörter, die nur einen Markennamen trägt, sieht in der Liste
+  aus wie jede andere: Wähle sie nicht.
+- Alles geht **verschlüsselt** an den PC, über das Kabel, das WLAN oder das private VPN, auch bei geschlossener App. Im
+  Mobilfunk versucht die App die WLAN-Adresse des PCs nicht. Die App hebt nichts auf: Was du liest oder wegwischst,
+  verschwindet auch am PC, und was du weggewischt hast, während der PC aus war, kommt nie an.
+- **Es gilt für einen PC.** Koppelst du das Handy mit einem anderen PC oder vergisst du die Kopplung, ist es wieder aus,
+  und die Auswahl der Apps ist weg.
+- **Ausschalten** geht auch ohne den PC: Ist er nicht erreichbar, führt **PC nicht erreichbar** zum selben Bildschirm.
+  Was schon auf dem PC steht, verschwindet dort, sobald dein Handy ihn wieder erreicht, spätestens nach 24 Stunden.
+
+Der Bildschirm sagt, wie es steht, zum Beispiel, dass das Recht am PC noch aus ist. Ist der Schalter auf der Seite von
+Android grau, öffne die App-Info von EmberDeck, tippe oben rechts auf das Menü und wähle **Eingeschränkte Einstellungen
+zulassen**; hat EmberDeck die App über das Kabel installiert, ist das nicht nötig. Android 10 erlaubt es auf Handys mit
+wenig Arbeitsspeicher nicht.
+
+### Dateien vom Handy an den PC
+
+**Teilen → An den PC** schickt Fotos, Videos und andere Dateien aus jeder App an den gekoppelten PC, auch wenn die Seite
+von EmberDeck zu ist. Die App zeigt erst Namen und Größen und sendet erst nach einem Tipp auf **Senden**. Nach einer
+kurzen Unterbrechung geht es von selbst weiter, und **Am PC angekommen** steht erst da, wenn der PC bewiesen hat, dass
+er jedes Byte hat. Lass das Fenster bis dahin offen. Das Gerät braucht das Recht, Dateien zu senden. Links und bloße
+Texte sind keine Dateien, dafür wird EmberDeck nicht angeboten. Auf der Seite öffnet sich wie im Browser die Fotoauswahl
+oder die Dateiauswahl von Android. Im WLAN sind Dateien nicht verschlüsselt, wie alles andere dort; am Kabel bleiben sie
+zwischen Handy und PC.
+
 ### Was die App am Handy darf
 
-Sie fragt nur nach dem Netzwerk und seinem Zustand (Android-Berechtigungen **Internet** und Netzwerkstatus). Sie lädt
+Sie fragt nur nach dem Netzwerk und seinem Zustand (Android-Berechtigungen **Internet** und Netzwerkstatus). Das Lesen
+von Mitteilungen gehört nicht dazu: Das erlaubst nur du, in den Einstellungen von Android. Von deinen Dateien sieht sie
+nur, was du auswählst oder teilst. Die Namen der Apps in deinem App-Menü sieht sie, damit du wählen kannst; die Liste
+verlässt das Handy nie. Sie lädt
 nichts als die eigene Seite des PCs (am Kabel `http://127.0.0.1:<Port>`, nie über den Namen `localhost`; im WLAN eine
 private Adresse; unterwegs die Adresse oder der `.ts.net`-Name des PCs in deinem privaten VPN), schaltet die
 Safe-Browsing-Abfragen und Nutzungsdaten der WebView ab, und nichts von ihr wird gesichert oder auf ein anderes Handy
@@ -901,6 +976,7 @@ klappt nicht?**):
 | `E-APP-HTTP` | App-Bildschirm, PC | EmberDeck auf dem PC hat die Seite für dieses Handy abgelehnt (mit dem HTTP-Status). | Siehe [Fehlercodes](#fehlercodes) und **Es klappt nicht?** am PC. |
 | `E-APP-WEBVIEW-OLD` | App-Bildschirm, PC | Das Android System WebView des Handys ist älter als 122. | Im Play Store **Android System WebView** (und Chrome) aktualisieren (**Play Store öffnen**), dann die App neu öffnen. |
 | `E-APP-RENDERER` | PC | Die Anzeige der App ist abgestürzt; die App hat sie von selbst neu gestartet (ohne eigenen Bildschirm). | Die App schließen und neu öffnen; kommt es wieder vor, das Android System WebView aktualisieren. |
+| `E-APP-NOTICE` | App-Bildschirm, PC | EmberDeck am PC konnte die Mitteilungen der App zweimal nicht lesen; die App sendet vorerst keine. | Handy anstecken, damit die App aktualisiert wird, dann in der App **Mitteilungen am PC** aus- und wieder einschalten. |
 
 **Es klappt nicht?** am PC kennt jeden Code dieser Tabelle mit seinen Schritten: einen am Handy abgelesenen Code unter
 **Fehlermeldung mit Code** wählen; die Installationscodes nennt der PC selbst. Ohne PC-Adresse zeigt die App
@@ -1054,7 +1130,8 @@ EmberDeck kann prüfen, woran es liegt.**
 
 Jeder Startfehler-Hinweis am Handy hat **Diagnose anzeigen**, und die Adresse der Seite mit `#diag` am Ende (zum
 Beispiel `http://<Adresse des PCs>:47823/#diag`) öffnet dieselbe Ansicht. Sie zeigt Browser und Version, **Browser
-aktuell genug**, **Sicherer Kontext** (**nein (im WLAN normal)**), USB-Kabel oder WLAN, ob die **Verbindung zum PC
+aktuell genug**, ob sie **Vom Home-Bildschirm geöffnet** wurde, die Größe von Seite und Bildschirm, die **Freien
+Ränder**, **Sicherer Kontext** (**nein (im WLAN normal)**), USB-Kabel oder WLAN, ob die **Verbindung zum PC
 (WebSocket)** erreichbar ist, und unter **Gespeicherte Fehler** die Codes mit Stufe und Zeit. Sie koppelt nichts, meldet
 nichts an und sendet nichts (sie öffnet nur die Verbindung zum PC und schließt sie sofort wieder) und läuft auch auf
 Browsern, die für das Dashboard zu alt sind. **Zurück zu EmberDeck** verlässt sie. Das Handy behält höchstens fünf
@@ -1080,9 +1157,11 @@ Nach Symptom:
 | Gast-WLAN, „AP-Isolation“ | Gast-Netze und Router mit Client-Isolation hindern Geräte daran, miteinander zu sprechen. Setze beide in das Hauptnetz oder schalte die Isolation aus. |
 | Mesh-WLAN mit mehreren Subnetzen | Bekommen Handy und PC Adressen aus verschiedenen Bereichen, reichen Firewall-Regel (nur lokales Subnetz) und Server nicht hinüber. Verbinde beide mit demselben Router bzw. Knoten, oder nutze die Android-App am USB-Kabel. |
 | Mobile Daten | Das Handy muss das WLAN deines Heimnetzes nutzen; der PC ist aus dem Internet absichtlich nicht erreichbar. Unterwegs erreicht der freiwillige [Fernzugriff über ein privates VPN](remote-access.md) den PC, ohne ihn ins Internet zu öffnen. |
-| **Adresse geändert** | Der Server hört an einer Adresse. Bekommt der PC eine neue, startet der Server von selbst an der neuen Adresse, aber gekoppelte Handys suchen noch die alte. **iPhone und iPad:** neu koppeln (in der Home-Bildschirm-App mit dem Code). **Android-App:** das Handy einmal per USB anstecken und die App öffnen, dann bekommt sie die neue Adresse ohne neue Kopplung. Das Fenster **Handy & Tablet** und die Einstellungen sagen es. Eine feste Adresse für den PC im Router vermeidet das. |
+| **Adresse geändert** | Der Server hört an einer Adresse. Bekommt der PC eine neue, startet der Server von selbst an der neuen Adresse, aber gekoppelte Handys suchen noch die alte. **iPhone und iPad:** das EmberDeck-Symbol löschen und neu koppeln; ein Symbol behält die Adresse, mit der es entstanden ist. **Android-App:** das Handy einmal per USB anstecken und die App öffnen, dann bekommt sie die neue Adresse ohne neue Kopplung. Das Fenster **Handy & Tablet** und die Einstellungen sagen es. Eine feste Adresse für den PC im Router vermeidet das. |
 | **Kein WLAN oder LAN gefunden** | EmberDeck nutzt nur private Adressen echter Netzwerkadapter, nie virtueller (Hyper-V, WSL, Docker, VPN). Teilt der PC seine Netzwerkkarte über einen externen Hyper-V-Switch, liegt seine Adresse auf einem virtuellen Adapter, und EmberDeck findet keine; das ist eine bekannte Grenze. |
-| Das iPhone koppelt nicht | Nutze die Home-Bildschirm-App und den kurzen Code, nicht den Link aus dem Browser. Siehe [Gerät koppeln](#gerät-koppeln). |
+| Das iPhone koppelt nicht | Koppele in der Home-Bildschirm-App, mit einem Foto des Codes oder dem kurzen Code, nicht im Browser. Siehe [Mit iPhone oder iPad](#mit-iphone-oder-ipad). |
+| Safari warnt vor einer nicht sicheren Verbindung | Im Heimnetz gibt es kein HTTPS, deshalb ist das bei EmberDecks Adresse normal. Dort trotzdem fortfahren, in fremden Netzen nicht. |
+| **Dieser Code gehört zu einer anderen Adresse** | Das Symbol entstand mit einer anderen Adresse des PCs, oder der Code gehört zu einem anderen PC. Lösche das Symbol und scanne den Code mit der Kamera-App. |
 | Das Handy wird dunkel | Siehe [Bildschirm wach halten](#bildschirm-wach-halten). |
 | Der Port ist belegt oder reserviert | Ein anderes Programm nutzt `47823`, oder Windows hat ihn reserviert. EmberDeck nennt das und weicht nicht von selbst auf einen anderen Port aus. In **Einstellungen → Handy & Tablet** öffnet **Port ändern** neben dem Zustand den Teil **Erweitert: Port und Netzwerkadapter**. Wähle einen anderen Port, gib die Firewall-Regel danach erneut frei (**Freigeben**: die Regel gilt für einen Port) und koppele die Geräte neu. |
 | USB: **Am Handy erlauben** | Das Handy fragt, ob es USB-Debugging von diesem PC erlauben soll. Bestätige dort (**Immer zulassen**). Erscheint gar nichts: ein Datenkabel nutzen und prüfen, ob USB-Debugging an ist. |
@@ -1100,13 +1179,13 @@ Nach Symptom:
 Das Handy zeigt auf seinem Hinweis einen Startcode (**Code: …**); eine abgewiesene Seite zeigt einen Grundcode
 (**Grund / Reason: …**). Wähle den Code in **Es klappt nicht?** unter **Fehlermeldung mit Code**, dann bekommst du die
 Schritte dazu. Ein Starthinweis (`E-BOOT-…`, `E-BROWSER-OLD`) entfernt den Einmal-Code eines QR-Links aus der Adresse,
-damit er nicht im Browserverlauf bleibt; nach **Neu laden** mit dem kurzen Code koppeln oder einen neuen QR-Code
-scannen.
+damit er nicht im Browserverlauf bleibt; nach **Neu laden** den QR-Code noch einmal scannen oder mit dem kurzen Code
+koppeln.
 
 | Code | Was das Handy sagt | Bedeutung | Was tun |
 | --- | --- | --- | --- |
 | `E-BOOT-ERROR` | **EmberDeck konnte nicht starten.** | Die Seite ist angekommen, aber ihr Start ist im Browser gescheitert. | Neu laden. Hilft das nicht: Browser aktualisieren und Werbeblocker oder Datensparmodus für die Seite ausschalten; unter Android die [EmberDeck-App](#die-emberdeck-app-android) nutzen. |
-| `E-BOOT-TIMEOUT` | **EmberDeck lädt nicht.** | Die Seite kam an, ihre Dateien aber nicht binnen 15 Sekunden; meist ist die Verbindung schwach oder hängt. Startet die Seite doch noch, erfährt der PC nichts davon. | Neu laden. Im WLAN: Handy und PC im selben WLAN, näher an den Router. Per Kabel: Kabel steckt, **USB-Verbindung erlauben** am PC an. Läuft EmberDeck? |
+| `E-BOOT-TIMEOUT` | **EmberDeck lädt nicht.** | Die Seite kam an, ihre Dateien aber nicht binnen 15 Sekunden; meist ist die Verbindung schwach oder hängt. Oder der Browser hatte die Seite behalten, und der PC antwortet nicht. Startet die Seite doch noch, erfährt der PC nichts davon. | Neu laden. Im WLAN: Handy und PC im selben WLAN, näher an den Router. Per Kabel: Kabel steckt, **USB-Verbindung erlauben** am PC an. Läuft EmberDeck? |
 | `E-BROWSER-OLD` | **Dieser Browser ist zu alt für EmberDeck.** Auf iPhone und iPad: **Das System dieses Geräts ist zu alt für EmberDeck.** | Dem Browser fehlt, was die Seite braucht, oder er kann ihre Dateien nicht lesen. Auf iPhone und iPad hängt jeder Browser am System. | iPhone und iPad: auf iOS bzw. iPadOS 17 oder neuer aktualisieren (**Einstellungen → Allgemein → Softwareupdate**) und neu laden. Ein Gerät, das sich nicht auf Version 17 aktualisieren lässt, etwa ein iPad, das bei iPadOS 15 endet, kann EmberDeck nicht anzeigen. Andere: Browser aktualisieren (Chrome 122 oder neuer) und neu laden; unter Android die [EmberDeck-App](#die-emberdeck-app-android) nutzen. |
 | `E-LOAD-TIMEOUT` | **EmberDeck lädt ungewöhnlich lange.** | Die Hauptdatei des Dashboards ist nach 15 Sekunden noch nicht da; die Seite wartet weiter. Kommt sie doch noch und startet die Seite, erfährt der PC nichts davon (ein langsamer Start ist kein Fehler). | **Neu laden** hilft oft. Im WLAN: Handy und PC im selben Netz, meist ist das WLAN schwach. Am Kabel: Steckt es noch? |
 | `E-LOAD-FAILED` | **EmberDeck ließ sich nicht laden. Bitte die Seite neu laden.** | Die Dateien des Dashboards ließen sich nicht laden, auch nachdem die Seite selbst neu geladen hat. | Neu laden. Bleibt es so, ist die Verbindung unzuverlässig: im WLAN das WLAN prüfen, am Kabel das Kabel und **USB-Verbindung erlauben** am PC. |
@@ -1158,10 +1237,10 @@ Ehrliche Liste dessen, was diese Funktion nicht kann (auch in [BUGS.md](../BUGS.
 - Keine Vollbild-Funktion auf dem iPhone; die Bildschirmausrichtung lässt sich unter iOS nicht sperren (nutze die
   Rotationssperre des Systems).
 - Ein iPhone lässt sich nur per WLAN anbinden, nicht per Kabel.
-- Ein Gerät mit **Programme und Shortcuts starten** startet Skripte, Tastenkürzel und Aktionsketten ohne die Rückfrage
-  des PCs (markierte und importierte Kacheln fragen am Gerät). Netzwerkordner starten nie vom Gerät. Beschriftungen,
-  Werte und Datenquellen eines eigenen Widgets (nie seine Ziele) erreichen auch ein Gerät ohne dieses Recht, das das
-  Widget dann nur als Platzhalter zeigt.
+- Ein Gerät mit **Programme und Shortcuts starten** startet sofort, was du selbst gebaut hast, auch Skripte, Tastenkürzel und
+  mehrere Schritte nacheinander. Nur eine Kachel mit **Jedes Mal fragen** und eine aus einer Datei vor ihrem ersten Start
+  fragen, am Gerät. Netzwerkordner starten nie vom Gerät. Beschriftungen, Werte und Datenquellen eines eigenen Widgets (nie
+  seine Ziele) erreichen auch ein Gerät ohne dieses Recht, das das Widget dann nur als Platzhalter zeigt.
 - Fenster zwischen Monitoren verschieben, Rückfragen der KI-Agenten, Dateiänderungen und andere Werkzeuge in
   KI-Anfragen, „für diese Sitzung erlauben“ sowie Textkanäle, Nachrichten und Lautstärken von Discord bleiben am PC.
 - **Nicht stören** vom Handy braucht die laufende Oberfläche von EmberDeck am PC, und ein vom Handy gestarteter

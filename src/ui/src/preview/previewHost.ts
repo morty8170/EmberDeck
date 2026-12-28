@@ -30,8 +30,8 @@ export const defaultPreviewScopes: readonly PreviewScope[] = ["system", "media",
 /** The state's keys per data area, exactly the host's for a device (RemoteFieldPolicy.SnapshotKeys; remoteContract.test.ts
  * compares both). Everything else stays on the PC (window titles and idle time, security, updates, monitors, the OLED
  * cover, the panel's device name, Home Assistant's check lines, EmberDeck's own resources); only the clock is always
- * there. Within the keys the preview passes the panel's values, except drive labels, the connection name and battery
- * device names (below):
+ * there. Within the keys the preview passes the panel's values, except drive labels, the connection name, battery
+ * device names and two marks of the mixer's programs (below):
  * the sensor ids keep the structure the device gets too (RemoteProjection.SensorId), so the hardware card shows the same
  * (hardwareProjection.test.tsx). Other values (agent sessions, Home Assistant entities …) are the panel's (BUGS.md). */
 export const previewScopeKeys: Readonly<Record<PreviewScope, readonly (keyof Snapshot)[]>> = {
@@ -78,20 +78,23 @@ const leaseCommands: ReadonlySet<string> = new Set<Command>(["demand.set", "audi
 const HOLDER = "preview";
 
 /** Values the host's projection changes within the keys in a way a card shows (ruling R46): the device gets no drive
- * label (it shows the model or kind), no connection name and no battery device names (it shows the kind). The same input
- * gives the same object, so the preview still sends only what changed. */
-const reduced = new WeakMap<object, unknown>();
+ * label (it shows the model or kind), no connection name and no battery device names (it shows the kind); of the mixer's
+ * programs it never learns which one uses the microphone, and which one is the game only with that data area. The same
+ * input gives the same object (kept apart with and without the games), so the preview still sends only what changed. */
+const reduced = { games: new WeakMap<object, unknown>(), others: new WeakMap<object, unknown>() };
 const unnamed = (list: unknown) => Array.isArray(list) ? list.map((item) => ({ ...(item as object), name: "" })) : list;
-const deviceValue: Partial<Record<keyof Snapshot, (value: Record<string, unknown>) => unknown>> = {
+const without = (value: object, ...keys: string[]) => Object.fromEntries(Object.entries(value).filter(([key]) => !keys.includes(key)));
+const deviceValue: Partial<Record<keyof Snapshot, (value: Record<string, unknown>, games: boolean) => unknown>> = {
   storage: (storage) => Array.isArray(storage.drives) ? { ...storage, drives: storage.drives.map((drive) => ({ ...(drive as object), label: "" })) } : storage,
-  network: (network) => Object.fromEntries(Object.entries(network).filter(([key]) => key !== "name")),
+  network: (network) => without(network, "name"),
+  audio: (audio, games) => Array.isArray(audio.sessions) ? { ...audio, sessions: audio.sessions.map((session) => without(session as object, "mic", ...(games ? [] : ["game"]))) } : audio,
   batteries: (batteries) => ({ ...batteries, devices: unnamed(batteries.devices), unsupported: unnamed(batteries.unsupported) }),
 };
 
 /** The state as the device would see it: only the keys of its data areas. */
 export function previewSnapshot(snapshot: Snapshot, scopes: readonly PreviewScope[]): Partial<Snapshot> {
   const out: Record<string, unknown> = {};
-  const all = snapshot as unknown as Record<string, unknown>;
+  const all = snapshot as unknown as Record<string, unknown>, games = scopes.includes("games"), known = games ? reduced.games : reduced.others;
   for (const key of [...previewAlwaysKeys, ...scopes.flatMap((scope) => previewScopeKeys[scope] ?? [])]) {
     const value = all[key];
     if (value === undefined) continue;
@@ -99,8 +102,8 @@ export function previewSnapshot(snapshot: Snapshot, scopes: readonly PreviewScop
     if (second && !scopes.includes(second)) continue;
     const reduce = deviceValue[key];
     if (!reduce || !value || typeof value !== "object") { out[key] = value; continue; }
-    if (!reduced.has(value)) reduced.set(value, reduce(value as Record<string, unknown>));
-    out[key] = reduced.get(value);
+    if (!known.has(value)) known.set(value, reduce(value as Record<string, unknown>, games));
+    out[key] = known.get(value);
   }
   return out as Partial<Snapshot>;
 }
@@ -113,10 +116,11 @@ export function previewProfile(profile: Profile, layoutId: string | null): Profi
 
 /** The rights of the paired device the preview shows, as its own ready frame names them: its tier (launch tiles live with
  * "Programme und Shortcuts starten", over Wi-Fi too since R44), its stored name and its rights of their own ("PC-Aktionen",
- * R42; "PC-Steuerung", "Discord bedienen", "KI-Freigaben", E10, ruling R15) – so the preview shows the same widgets and the
+ * R42; "PC-Steuerung", "Discord bedienen", "KI-Freigaben", E10, ruling R15; "Dateien an den PC senden") – so the preview shows the same widgets and the
  * same way to a refused right (R43) as the device. */
 export interface PreviewRights {
   name: string; tier: RemoteTierName; haScripts: boolean; pcActions: boolean; pcControl?: boolean; discordControl?: boolean; agentApprovals?: boolean;
+  files?: boolean;
 }
 
 export interface PreviewConfig {
@@ -168,7 +172,7 @@ const isRequest = (data: unknown): data is Request =>
 const sameScopes = (a: readonly PreviewScope[], b: readonly PreviewScope[]) => a.length === b.length && a.every((scope) => b.includes(scope));
 const sameRights = (a?: PreviewRights, b?: PreviewRights) =>
   a === b || (!!a && !!b && a.name === b.name && a.tier === b.tier && a.haScripts === b.haScripts && a.pcActions === b.pcActions
-    && a.pcControl === b.pcControl && a.discordControl === b.discordControl && a.agentApprovals === b.agentApprovals);
+    && a.pcControl === b.pcControl && a.discordControl === b.discordControl && a.agentApprovals === b.agentApprovals && a.files === b.files);
 const noInsets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 const sameInsets = (a: Insets = noInsets, b: Insets = noInsets) => a.top === b.top && a.right === b.right && a.bottom === b.bottom && a.left === b.left;
 
@@ -189,7 +193,8 @@ export function createPreviewHost(deps: PreviewHostDeps, initial: PreviewConfig)
     const rights = config.rights;
     return rights
       ? { t: "scopes", scopes: config.scopes, name: rights.name, tier: rights.tier, haScripts: rights.haScripts, pcActions: rights.pcActions,
-        pcControl: rights.pcControl === true, discordControl: rights.discordControl === true, agentApprovals: rights.agentApprovals === true }
+        pcControl: rights.pcControl === true, discordControl: rights.discordControl === true, agentApprovals: rights.agentApprovals === true,
+        files: rights.files === true }
       : { t: "scopes", scopes: config.scopes };
   };
 

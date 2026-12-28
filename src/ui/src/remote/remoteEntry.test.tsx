@@ -4,9 +4,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import vector from "./protocol-vector-v1.json";
 
-const started = vi.hoisted(() => ({ calls: [] as { secret: string | null; role: string }[] }));
+const started = vi.hoisted(() => ({ calls: [] as { secret: string | null; role: string; held?: unknown }[] }));
 vi.mock("./RemoteApp", () => ({
-  startRemote: (_root: HTMLElement, link: { get(): { role: string } }, secret: string | null) => { started.calls.push({ secret, role: link.get().role }); },
+  startRemote: (_root: HTMLElement, link: { get(): { role: string } }, secret: string | null, held: unknown) => { started.calls.push({ secret, role: link.get().role, ...(held ? { held } : {}) }); },
 }));
 
 // The pairing secret of the shared test vector (invented bytes 0x20…0x2f).
@@ -54,5 +54,30 @@ describe("remote entry at load", () => {
     expect(getTransport().kind).toBe("socket");
     expect(localWritesAllowed()).toBe(true);
     expect(started.calls).toEqual([{ secret, role: "remote" }]);
+  });
+
+  it("takes a pairing it loaded anew for out of the storage at once; a code scanned just now wins", async () => {
+    const wait = () => sessionStorage.setItem("emberdeck.remote.pairing", JSON.stringify({ secret, name: "Demo-iPhone", go: true, again: true, at: Date.now() }));
+    wait();
+    at("http://192.0.2.10:47823/?home");
+    await import("../remoteMain");
+    await flush();
+    expect(started.calls).toEqual([{ secret: null, role: "remote", held: { secret, name: "Demo-iPhone", go: true, again: true } }]);
+    expect(sessionStorage.getItem("emberdeck.remote.pairing")).toBeNull();
+    vi.resetModules(); started.calls = [];
+    wait();
+    at(`http://192.0.2.10:47823/#pair=${secret}`);
+    await import("../remoteMain");
+    await flush();
+    expect(started.calls).toEqual([{ secret, role: "remote" }]);
+    expect(sessionStorage.getItem("emberdeck.remote.pairing")).toBeNull();
+    // Never at the panel's origin: its storage is the panel's.
+    vi.resetModules(); started.calls = [];
+    wait();
+    at("https://emberdeck.local/remote.html");
+    await import("../remoteMain");
+    await flush();
+    expect(sessionStorage.getItem("emberdeck.remote.pairing")).not.toBeNull();
+    sessionStorage.clear();
   });
 });

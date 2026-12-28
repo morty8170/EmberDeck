@@ -20,8 +20,9 @@
    APK ist gebaut und mit dem Release-Zertifikat signiert (die Artefaktprüfung des Gates verlangt sie, ihr SHA-256 muss
    im Programm stehen), (2) `android/version.properties` ist erhöht, wenn sich `android/**` oder die APK prägenden
    Eingaben (`Build-Apk.ps1`, `AndroidTools.ps1`) seit dem letzten Tag geändert haben, und das Zertifikat ist das vom
-   letzten Tag, (3) `scripts/android/Test-AndroidLogic.ps1`, (4) `scripts/android/Test-AndroidApp.ps1` im Emulator. Ohne
-   Emulator wird das Release blockiert, nie still bestanden; nur `-SkipAndroidE2E "<Begründung>"` lässt es weiter, die
+   letzten Tag, (3) `scripts/android/Test-AndroidLogic.ps1`, (4) im Emulator nacheinander
+   `scripts/android/Test-AndroidApp.ps1` (Seite, Kabel, Kopplung) und `scripts/android/Test-AndroidShare.ps1 -Reboot`
+   (Mitteilungen und Dateien, auch nach einem Neustart des Handys). Ohne Emulator wird das Release blockiert, nie still bestanden; nur `-SkipAndroidE2E "<Begründung>"` lässt es weiter, die
    Begründung steht danach in `artifacts/release-notes/v<x.y.z>.no-android-e2e.txt` und im Gate-Nachweis
    (`android=passed|e2e-skipped`), den `Publish-Release.ps1` verlangt. Einzelheiten unter [Android-App](#android-app).
 3. Diff, Release Notes und Dateien prüfen, `Release <x.y.z>` committen. `scripts/Test-UI.ps1` und
@@ -133,7 +134,7 @@ Der Workflow `build.yml` baut bei Tags `v*` zusätzlich eine unabhängige Gegenp
 | --- | --- |
 | `EmberDeck-Setup-<version>.exe` | Installer für Menschen: gebrandete Oberfläche (WPF, .NET Framework 4.8, auf jedem Windows 10/11 vorhanden), enthält die Inno-Engine, startet EmberDeck danach ohne Adminrechte in die Einrichtung. |
 | `EmberDeck-Setup.exe` | Byte-gleiche Kopie von `EmberDeck-Setup-<version>.exe` mit festem Namen. Der Button „Download for Windows“ in beiden READMEs zeigt auf `releases/latest/download/EmberDeck-Setup.exe`, damit der Download sofort startet; GitHub leitet diese Adresse nur bei gleichbleibendem Dateinamen auf das neueste Release um. Nur in echten Releases (nicht `-TestBuild`). |
-| `EmberDeck-Setup-<version>-silent.exe` | Die Inno-Setup-Engine allein, für stille Installationen und IT (`/VERYSILENT`, `/CURRENTUSER`, `/ALLUSERS`, `/DIR=`, `/TASKS=desktopicon,autostart`, `/LOG=`; für Handy und Tablet `/REMOTE=1` und `/DEVICERIGHTS=control,launch,haScripts,pcActions,pcControl,discord,approvals,data` bzw. `view`, nur bei einer Neuinstallation; der Wert landet in `HKCU` des Kontos, das die Engine ausführt – erhöht von einem anderen Administrator gestartet also in dessen Registry, und EmberDeck des Nutzers startet mit allen Rechten, BUGS.md). |
+| `EmberDeck-Setup-<version>-silent.exe` | Die Inno-Setup-Engine allein, für stille Installationen und IT (`/VERYSILENT`, `/CURRENTUSER`, `/ALLUSERS`, `/DIR=`, `/TASKS=desktopicon,autostart`, `/LOG=`; für Handy und Tablet `/REMOTE=1` und `/DEVICERIGHTS=control,launch,haScripts,pcActions,pcControl,discord,approvals,files,data` bzw. `view`, nur bei einer Neuinstallation; der Wert landet in `HKCU` des Kontos, das die Engine ausführt – erhöht von einem anderen Administrator gestartet also in dessen Registry, und EmberDeck des Nutzers startet mit allen Rechten, BUGS.md). |
 | `EmberDeck-<version>-sbom.cdx.json` | Software-Stückliste (CycloneDX) des Programmordners, erzeugt mit syft. |
 | `SHA256SUMS.txt` | Prüfsummen aller Dateien. Prüfen: `Get-FileHash -Algorithm SHA256 <Datei>`. |
 | `SHA256SUMS.txt.sig` | Signatur der Prüfsummenliste (ECDSA P-256 über SHA-256, Base64) mit dem Update-Schlüssel; der Updater in der App installiert nur damit. |
@@ -186,8 +187,10 @@ Für eine neue Version: `<Version>` und `package.json` erhöhen, `CHANGELOG.md` 
   erzeugen:** Android nimmt ein Update nur mit demselben Schlüssel an; ohne ihn muss jedes Handy die App entfernen und
   neu koppeln.
 - Prüfungen: `scripts/android/Test-AndroidLogic.ps1` (reine Java-Tests, auch in CI), `scripts/android/Test-AndroidApp.ps1`
-  (Emulator-Prüfstand mit Debug-Host und eigenem Datenordner; `-Wifi`, `-UseHostCommands`; Exit 2 = kein Emulator,
-  nie ein stilles Bestehen). Die Artefaktprüfung (`Test-ReleaseArtifacts.ps1`) verlangt das festgelegte Zertifikat, eine
+  (Emulator-Prüfstand mit Debug-Host und eigenem Datenordner; `-Wifi`, `-UseHostCommands`),
+  `scripts/android/Test-AndroidShare.ps1` (Emulator-Prüfstand für Mitteilungen am PC, „An den PC“ und die Dateiauswahl der
+  Seite, mit einem nachgebauten PC statt EmberDeck; `-Reboot`, `-Pictures <Ordner>`). Bei beiden heißt Exit 2: kein
+  Emulator, nie ein stilles Bestehen. Die Artefaktprüfung (`Test-ReleaseArtifacts.ps1`) verlangt das festgelegte Zertifikat, eine
   nicht debugfähige APK, den `versionCode` aus `version.properties` und dass das Programm genau den SHA-256 der APK
   nennt; `Prepare-Release.ps1` hält an, wenn das Zertifikat vom letzten Tag abweicht oder sich die Eingaben der APK
   ohne höheren `versionCode` geändert haben (Schritt 3b oben).

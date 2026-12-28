@@ -29,6 +29,17 @@ export function formatManualCode(text: string): string {
   return chars.replace(/(.{4})(?=.)/g, "$1-");
 }
 
+/** Where the cursor stands in the formatted code after `before` of its characters (dashes do not count). */
+export const codeCaret = (formatted: string, before: number): number =>
+  Math.min(before > 0 ? before + Math.floor((before - 1) / 4) : 0, formatted.length);
+
+/** The QR code's secret in an address fragment (#pair=<base64url of 16 bytes>), or null. */
+export function pairSecretOf(hash: string): string | null {
+  const secret = /^#pair=([A-Za-z0-9_-]{22})$/.exec(hash)?.[1];
+  if (!secret) return null;
+  try { return fromB64u(secret).length === 16 ? secret : null; } catch { return null; }
+}
+
 /**
  * The QR code's secret from the fragment `#pair=<base64url>`, or null. Any pair fragment is removed from the address at
  * once (also a broken one), so the secret stays neither in the history nor in a home-screen bookmark.
@@ -40,10 +51,11 @@ export function takePairSecret(page: {
   const hash = page.location.hash;
   if (!hash.startsWith("#pair=")) return null;
   try { page.history.replaceState(null, "", page.location.pathname + page.location.search); } catch { /* history unavailable: the secret expires anyway */ }
-  const secret = /^#pair=([A-Za-z0-9_-]{22})$/.exec(hash)?.[1];
-  if (!secret) return null;
-  try { return fromB64u(secret).length === 16 ? secret : null; } catch { return null; }
+  return pairSecretOf(hash);
 }
+
+/** The query of the address a Home Screen icon opens (manifest.webmanifest start_url). */
+export const ICON_SEARCH = "?home";
 
 /** The page came over the USB cable: the phone's own 127.0.0.1, which adb reverse brings to the PC (EmberDeck's USB
  * assistant opens it there with a one-time #pair= secret). */

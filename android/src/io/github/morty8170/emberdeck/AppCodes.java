@@ -5,7 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Codes the app itself produced (E-APP-UNREACHABLE, E-APP-CABLE-PROOF, E-APP-HTTP, E-APP-RENDERER, E-APP-WEBVIEW-OLD),
+ * Codes the app itself produced (E-APP-UNREACHABLE, E-APP-CABLE-PROOF, E-APP-HTTP, E-APP-RENDERER, E-APP-WEBVIEW-OLD, E-APP-NOTICE),
  * at most the last five, each with its time only. The page reads them through info() and reports them to the PC like its
  * start codes. Kept for the app's process (in memory, nothing on disk). Pure Java.
  */
@@ -17,6 +17,8 @@ final class AppCodes {
     static final String HTTP = "E-APP-HTTP";
     static final String RENDERER = "E-APP-RENDERER";
     static final String WEBVIEW_OLD = "E-APP-WEBVIEW-OLD";
+    /** The PC refused a message with notifications twice: a fault in the app, sharing pauses until it starts again. */
+    static final String NOTICE = "E-APP-NOTICE";
     private static final int LIMIT = 5;
     private static final ArrayDeque<Entry> ENTRIES = new ArrayDeque<>();
 

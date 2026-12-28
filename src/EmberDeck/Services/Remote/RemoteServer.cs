@@ -630,13 +630,13 @@ public sealed partial class RemoteServer : IAsyncDisposable
         }
         if (!_files.TryGet(path, out var file)) { Status(response, StatusCodes.Status404NotFound); return; }
         response.ContentType = file.ContentType;
-        response.Headers.CacheControl = file.Immutable ? RemoteStatic.ImmutableCache : RoadOf(binding) != null && RemoteStatic.IsStartFile(path) ? RemoteStatic.StartCache : "no-store";
+        response.Headers.CacheControl = file.Immutable ? RemoteStatic.ImmutableCache : !binding.Vpn && !binding.Loopback && RemoteStatic.IsStartFile(path) ? RemoteStatic.StartCache : "no-store";
         var (body, encoding) = file.For(request.Headers.AcceptEncoding);
         if (file.Compressible) response.Headers.Vary = "Accept-Encoding";
         if (encoding != null) response.Headers.ContentEncoding = encoding;
         response.ContentLength = body.Length;
         if (get) await response.Body.WriteAsync(body, context.RequestAborted).ConfigureAwait(false);
-        if (get && route == RemoteRouteClasses.Doc) NoteDocument(RemoteListeners.Of(binding));
+        if (get && route == RemoteRouteClasses.Doc) NoteDocument(RemoteListeners.Of(binding), RemotePairSteps.Of(raw));
     }
 
     /// <summary>The VPN listener as the pages of <paramref name="binding"/>'s listener may use it on the road: only the LAN
@@ -728,9 +728,9 @@ public sealed partial class RemoteServer : IAsyncDisposable
         catch (Exception ex) { Log.Info(Area, "refused handler: " + ex.GetType().Name); }
     }
 
-    private void NoteDocument(string listener)
+    private void NoteDocument(string listener, string? step)
     {
-        var served = RefusalLog.Served(listener);
+        var served = RefusalLog.Served(listener) with { Step = step };
         try { DocumentServed?.Invoke(served); }
         catch (Exception ex) { Log.Info(Area, "document handler: " + ex.GetType().Name); }
     }
@@ -928,6 +928,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
     {
         try
         {
+            Task? files = null;
             await _runOnUi(async () =>
             {
                 if (session.IsClosed) return;
@@ -965,6 +966,14 @@ public sealed partial class RemoteServer : IAsyncDisposable
                     return;
                 }
 
+                // Photos and files for the PC (RemoteServer.Upload.cs): allowed here, done elsewhere, awaited below.
+                if (Uploads is { } uploads && RemoteUploads.Handles(method))
+                {
+                    if (uploads.Allows(stored)) files = FilesAsync(uploads, session, id, method, a);
+                    else session.Respond(id, null, RemoteRefused.NotGranted().Message);
+                    return;
+                }
+
                 var name = RemoteCommandTable.Names.Contains(method, StringComparer.Ordinal) ? method : "unbekannt";
                 try
                 {
@@ -976,7 +985,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
                 }
                 catch (Exception ex)
                 {
-                    if (ex is not (RemoteRefused or StartCancelledException))
+                    if (!RemoteRefused.IsAnswer(ex))
                     {
                         Log.Error("remote-command", ex, name);
                         AppControl.Record(AppControl.FeatureOf(name), ex);
@@ -984,6 +993,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
                     session.Respond(id, null, CommandErrors.Describe(ex, name));
                 }
             }).ConfigureAwait(false);
+            if (files != null) await files.ConfigureAwait(false);
         }
         catch (Exception ex) { Log.Info(Area, "command: " + ex.GetType().Name); }
     }
@@ -1360,7 +1370,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
                 else if (server._hub.Sessions.Count(s => s.Device.Id == device.Id) < MaxSessionsPerDevice)
                 {
                     admitted = new RemoteSession(RemoteCrypto.B64Url(RemoteCrypto.Random(12)), device, SessionSendAsync, SessionCloseAsync, _viewport,
-                        secure: binding.Loopback) { Listener = RemoteListeners.Of(binding), Sign = _auth.Sign, VpnKey = _auth.VpnKeyUsed };
+                        secure: binding.Loopback) { Listener = RemoteListeners.Of(binding), Sign = _auth.Sign, VpnKey = _auth.VpnKeyUsed, FromHome = fromHome };
                     // Ready goes first: whatever the hub publishes comes after it. The remote access's address follows, signed.
                     admitted.SendControl(ReadyFrame(device, admitted, appShipped, _auth.ReadyMac));
                     if (server.SaysVpn(_client != null || _road) && server.VpnFrame(admitted) is { } vpn) admitted.SendControl(vpn);

@@ -185,6 +185,29 @@ public sealed class HomeAssistantConnectionTests : IDisposable
         Assert.Equal("Verbunden", ha.Status);
     }
 
+    /// <summary>The step of a shortcut names the state it wants instead of switching over, so running it twice changes
+    /// nothing; only for the devices the home switches know, never a lock.</summary>
+    [Fact]
+    public async Task OnAndOffAreCallsOfTheirOwn()
+    {
+        await using var server = Server();
+        var (ha, _, _) = Start(server.Url);
+        await FakeScope.Until(() => ha.Status == "Verbunden" && server.EntityEvents == 1);
+        await ha.TurnAsync("light.desk", true);
+        await ha.TurnAsync("light.desk", false);
+        Assert.Equal(["homeassistant.turn_on", "homeassistant.turn_off"], server.Received.Where(m => m["type"]?.GetValue<string>() == "call_service").Select(m => $"{m["domain"]}.{m["service"]}"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => ha.TurnAsync("light.unknown", true));
+        // Known before the first step of a shortcut runs.
+        Assert.Null(ha.SwitchProblem("light.desk"));
+        Assert.Equal("Unbekannte oder nicht schaltbare Entität.", ha.SwitchProblem("light.unknown"));
+        await ha.ConfigureAsync(new JsonObject { ["enabled"] = false }, null);
+        Assert.Equal("Home Assistant ist nicht verbunden.", ha.SwitchProblem("light.desk"));
+        Assert.Equal(("cover", "close_cover"), HomeAssistantService.TurnCall("cover.blind", false));
+        Assert.Equal(("media_player", "media_play"), HomeAssistantService.TurnCall("media_player.room", true));
+        foreach (var never in new[] { "lock.front", "alarm_control_panel.home", "climate.room", "script.evening", "camera.door" })
+            Assert.Throws<InvalidOperationException>(() => HomeAssistantService.TurnCall(never, true));
+    }
+
     [Fact]
     public void ARefusedSubscriptionLogsOnlyHomeAssistantsCodeWord()
     {
@@ -234,6 +257,18 @@ public sealed class HomeAssistantConnectionTests : IDisposable
         ha.CallTimeout = TimeSpan.FromMilliseconds(300);
         server.CallResult = _ => null; // no answer at all
         Assert.Equal("Home Assistant hat nicht rechtzeitig geantwortet.", (await Assert.ThrowsAsync<InvalidOperationException>(() => ha.ToggleAsync("light.desk"))).Message);
+    }
+
+    [Fact]
+    public async Task ACallThatLosesItsConnectionSaysSoInWordsThePersonReads()
+    {
+        await using var server = Server();
+        var (ha, _, _) = Start(server.Url);
+        await FakeScope.Until(() => server.EntityEvents == 1 && ha.Status == "Verbunden");
+        server.CallResult = call => { _ = server.Sessions.Single().CloseAsync(); return null; };
+        var lost = await Assert.ThrowsAsync<InvalidOperationException>(() => ha.ToggleAsync("light.desk"));
+        Assert.Equal("Home Assistant ist nicht verbunden.", lost.Message);
+        Assert.Equal(lost.Message, CommandErrors.Describe(lost, "ha.toggle"));
     }
 
     [Fact]

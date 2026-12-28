@@ -132,6 +132,9 @@ public sealed class RemoteCommandsTests
             LaunchGame = id => { if (AskingGames.Contains(id)) throw RemoteRefused.PcOnly(); Games.Add(id); return Task.FromResult<string?>("Lantern Woods"); },
             Launched = (caller, method, what) => Reports.Add($"{caller.Device.Id}|{method}|{what}"),
             PcAction = (caller, action) => PcReports.Add($"{caller.Device.Id}|{action}|{Calls.Count(c => c.Name == "power.action")}"),
+            // The one way a saved entry starts (its own tests: RemoteCommandsLaunchTests, RemoteCommandsStepsTests).
+            Question = entry => entry.EveryTime ? new EmberDeck.Services.Steps.StepQuestion(true, [], false) : null,
+            RunSaved = (_, action, _) => { Calls.Add(("saved", (JsonObject)action.DeepClone())); return Task.CompletedTask; },
         });
 
         public (string Name, JsonObject Args) Only(string name) => Assert.Single(Calls, c => c.Name == name);
@@ -296,7 +299,7 @@ public sealed class RemoteCommandsTests
         var table = host.Table();
         var wifi = new Caller(RemoteTier.Launch, secure: false);
         foreach (var (method, args) in Starts) await table.RunAsync(wifi, method, A(args));
-        Assert.Equal(["shortcut.run", "media.launch", "media.resume", "steam.open"], host.Calls.Select(c => c.Name));
+        Assert.Equal(["saved", "media.launch", "media.resume", "steam.open"], host.Calls.Select(c => c.Name));
         Assert.Equal(["steam:730"], host.Games);
         Assert.Equal(5, host.Reports.Count);
         // The same device over the USB link (loopback, secure) starts them as before.
@@ -307,24 +310,22 @@ public sealed class RemoteCommandsTests
     [Fact]
     public async Task Launch_over_wifi_keeps_every_other_limit()
     {
-        // R44 drops only the USB requirement: without the level, while Windows is locked, for tiles the PC would ask
-        // about, without shortcut tiles on the device's dashboard and for games the PC would ask about, nothing starts.
+        // R44 drops only the USB requirement: without the level, while Windows is locked, for a network folder, for a tile that
+        // asks first, without shortcut tiles on the device's dashboard and for games the PC would ask about, nothing starts.
         var host = new Host();
         var table = host.Table();
         foreach (var tier in new[] { RemoteTier.View, RemoteTier.Control })
             foreach (var (method, args) in Starts)
                 Assert.Equal(NotGranted, (await Refused(table, new Caller(tier, secure: false), method, args)).Message);
         var wifi = new Caller(RemoteTier.Launch, secure: false);
-        // (This table has no RemoteHostHooks.RunSaved: what the PC would ask about stays on the PC; with it, every kind
-        // starts from a device – RemoteCommandsLaunchTests, lane L8b.)
-        foreach (var id in new[] { "sc-args", "sc-script", "sc-keys", "sc-chain", "sc-imported", "sc-other-folder", "sc-share" })
-            Assert.Equal(PcOnly, (await Refused(table, wifi, "shortcut.start", $$"""{"id":"{{id}}"}""")).Message);
+        Assert.Equal(PcOnly, (await Refused(table, wifi, "shortcut.start", """{"id":"sc-share"}""")).Message);
+        Assert.NotNull((await table.RunAsync(wifi, "shortcut.start", A("""{"id":"sc-imported"}""")))!["ask"]);
         Assert.Equal(NotGranted, (await Refused(table, new Caller(RemoteTier.Launch, layoutId: "custom-1", secure: false), "shortcut.start", """{"id":"sc1"}""")).Message);
         host.AskingGames.Add("imported:1");
         Assert.Equal(PcOnly, (await Refused(table, wifi, "games.launch", """{"id":"imported:1"}""")).Message);
         // The payload's target never counts, over Wi-Fi either.
         await table.RunAsync(wifi, "shortcut.start", A("""{"id":"sc1","target":"C:\\Windows\\System32\\cmd.exe","arguments":"/c evil"}"""));
-        Assert.Equal("""{"id":"sc1","label":"Editor","type":"app","target":"C:\\Tools\\editor.exe"}""", host.Only("shortcut.run").Args.ToJsonString());
+        Assert.Equal("""{"id":"sc1","label":"Editor","type":"app","target":"C:\\Tools\\editor.exe"}""", host.Only("saved").Args.ToJsonString());
         host.Locked = true;
         foreach (var (method, args) in Starts)
             Assert.Equal(LockedText, (await Refused(table, wifi, method, args)).Message);
@@ -374,16 +375,24 @@ public sealed class RemoteCommandsTests
     }
 
     [Fact]
-    public async Task Shortcut_with_arguments_refused_remote()
+    public async Task A_table_that_cannot_say_whether_something_asks_asks_about_everything()
     {
-        // A table without the host's quiet start (RemoteHostHooks.RunSaved, lane L8b) starts only entries the PC would
-        // start without asking: arguments, scripts, keys, chains, another start folder and an imported entry ("confirm")
-        // stay on the PC, network folders and broken entries always (RemoteCommandsLaunchTests has the start with it).
+        // Network folders and broken entries stay on the PC, whatever else is wired.
         var host = new Host();
         var table = host.Table();
         var usb = new Caller(RemoteTier.Launch, secure: true);
-        foreach (var id in new[] { "sc-args", "sc-script", "sc-keys", "sc-chain", "sc-imported", "sc-other-folder", "sc-share", "sc-odd", "sc-empty" })
+        foreach (var id in new[] { "sc-share", "sc-odd", "sc-empty" })
             Assert.Equal(PcOnly, (await Refused(table, usb, "shortcut.start", $$"""{"id":"{{id}}"}""")).Message);
+        // Forgotten RemoteHostHooks.Question: nothing starts unseen.
+        var started = 0;
+        var forgotten = RemoteCommandTable.Build(host.Commands(), () => host.Profile, new RemoteHostHooks
+        {
+            Snapshot = () => [], ImageBase = _ => "/m/CAP", Demand = (_, _, _) => { }, Spectrum = (_, _) => { }, Ping = (_, _) => { }, Watch = (_, _) => { },
+            SessionLocked = () => false, RunSaved = (_, _, _) => { started++; return Task.CompletedTask; },
+        });
+        foreach (var id in new[] { "sc1", "sc-web", "sc-script", "sc-system" })
+            Assert.NotNull((await forgotten.RunAsync(usb, "shortcut.start", A($$"""{"id":"{{id}}"}""")))!["ask"]);
+        Assert.Equal(0, started);
         Assert.Empty(host.Calls);
         Assert.Empty(host.Reports);
 
@@ -404,7 +413,7 @@ public sealed class RemoteCommandsTests
         var table = host.Table();
         var usb = new Caller(RemoteTier.Launch, secure: true);
         await table.RunAsync(usb, "shortcut.start", A("""{"id":"sc1","target":"C:\\Windows\\System32\\cmd.exe","type":"script","arguments":"/c evil","workingDirectory":"C:\\Windows"}"""));
-        var run = host.Only("shortcut.run").Args;
+        var run = host.Only("saved").Args;
         Assert.Equal("""{"id":"sc1","label":"Editor","type":"app","target":"C:\\Tools\\editor.exe"}""", run.ToJsonString());
         Assert.DoesNotContain("cmd.exe", run.ToJsonString());
         Assert.Equal(["d1|shortcut.start|app"], host.Reports);
@@ -834,9 +843,11 @@ public sealed class RemoteCommandsTests
     [Fact]
     public async Task Demand_topics_need_their_data_area_and_are_all_classified()
     {
-        Assert.Equal(DemandService.Topics.Order(StringComparer.Ordinal), RemoteCommandTable.DemandTopics.Order(StringComparer.Ordinal));
+        // "hdr" is the panel's alone: a device asks "display.list" for it, with the right "PC-Steuerung".
+        Assert.Equal(DemandService.Topics.Except(["hdr"]).Order(StringComparer.Ordinal), RemoteCommandTable.DemandTopics.Order(StringComparer.Ordinal));
         var host = new Host();
         var table = host.Table();
+        await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(new Caller(RemoteTier.Launch, RemoteScopes.All), "demand.set", A("""{"topic":"hdr","enabled":true}""")));
         Assert.Equal(NotGranted, (await Refused(table, new Caller(RemoteTier.View, RemoteScopes.Default & ~RemoteScopes.Agents), "demand.set", """{"topic":"agents","enabled":true}""")).Message);
         Assert.Equal(NotGranted, (await Refused(table, new Caller(RemoteTier.View), "demand.set", """{"topic":"discord","enabled":true}""")).Message);
         Assert.Equal(NotGranted, (await Refused(table, new Caller(RemoteTier.View, RemoteScopes.Default & ~RemoteScopes.System), "demand.set", """{"topic":"sensors","enabled":true}""")).Message);
@@ -867,6 +878,35 @@ public sealed class RemoteCommandsTests
             await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(phone, "audio.default", A($$"""{"deviceId":{{System.Text.Json.JsonSerializer.Serialize(wrong)}}}""")));
         await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(phone, "audio.set", A($$"""{"deviceId":"{{device}}","sessionId":"{{device}}","volume":0.5}""")));
         Assert.Equal(2, host.Calls.Count);
+    }
+
+    [Fact]
+    public async Task One_audio_command_takes_several_sessions_by_their_handles()
+    {
+        var host = new Host();
+        var table = host.Table();
+        var phone = new Caller(RemoteTier.Control);
+        var device = phone.Handles.Handle(RemoteHandles.AudioDevice, AudioDevice);
+        var session = phone.Handles.Handle(RemoteHandles.AudioSession, AudioSession);
+        var second = phone.Handles.Handle(RemoteHandles.AudioSession, "second");
+        await table.RunAsync(phone, "audio.set", A($$"""{"sessions":[{"deviceId":"{{device}}","sessionId":"{{session}}","volume":0.25,"path":"x"},{"deviceId":"{{device}}","sessionId":"{{second}}"}],"mute":false,"deviceId":"{{device}}"}"""));
+        Assert.Equal(new JsonObject
+        {
+            ["sessions"] = new JsonArray(new JsonObject { ["deviceId"] = AudioDevice, ["sessionId"] = AudioSession, ["volume"] = 0.25f }, new JsonObject { ["deviceId"] = AudioDevice, ["sessionId"] = "second" }),
+            ["mute"] = false,
+        }.ToJsonString(), host.Only("audio.set").Args.ToJsonString());
+        Assert.Empty(host.Reports);
+
+        // One wrong entry refuses the whole command: nothing half done.
+        string One(string d, string s, string more = "") => $$"""{"sessions":[{"deviceId":"{{device}}","sessionId":"{{session}}"},{"deviceId":"{{d}}","sessionId":"{{s}}"{{more}}}]}""";
+        var stranger = new Caller(RemoteTier.Control).Handles.Handle(RemoteHandles.AudioSession, AudioSession);
+        foreach (var wrong in new[] { One(device, "second"), One(device, device), One(session, session), One(device, stranger), One(device, second, ""","volume":2"""), One(device, second, """, "volume":"x" """),
+            """{"sessions":[]}""", """{"sessions":{}}""", """{"sessions":[1]}""", $$"""{"sessions":[{"deviceId":"{{device}}"}]}""",
+            $$"""{"sessions":[{{string.Join(',', Enumerable.Repeat($$"""{"deviceId":"{{device}}","sessionId":"{{session}}"}""", 65))}}]}""" })
+            await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(phone, "audio.set", A(wrong)));
+        Assert.Single(host.Calls);
+        // Looking on is not enough for it.
+        await Assert.ThrowsAsync<RemoteRefused>(() => table.RunAsync(new Caller(RemoteTier.View), "audio.set", A(One(device, session))));
     }
 
     [Fact]
@@ -1056,6 +1096,9 @@ public sealed class RemoteCommandsTests
         var answer = await table.RunAsync(phone, "photos.list", A("""{"id":"0123456789abcdef"}"""));
         Assert.Equal("/m/CAP/photos/0123456789abcdef/a%20b.jpg", answer!["items"]![0]!["url"]!.GetValue<string>());
         Assert.Equal(NotGranted, (await Refused(table, phone, "photos.list", """{"id":"fedcba9876543210"}""")).Message);
+        // Captures the PC shows in a frame of its own stay there: neither address nor name goes out.
+        host.Answers["photos.list"] = _ => JsonNode.Parse("""{"found":true,"items":[{"url":"https://photos.emberdeck.local/0123456789abcdef/Secret%202026-12-28%2020-14-05.png","name":"Secret 2026-12-28 20-14-05","date":1,"onPc":true}]}""");
+        Assert.Equal("""{"found":false,"items":[],"kept":true}""", (await table.RunAsync(phone, "photos.list", A("""{"id":"0123456789abcdef"}""")))!.ToJsonString());
     }
 
     [Fact]

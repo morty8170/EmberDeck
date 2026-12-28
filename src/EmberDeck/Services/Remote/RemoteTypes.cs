@@ -114,7 +114,8 @@ public sealed record RemoteDevice(
     public bool PcActions { get; init; }
 
     /// <summary>"PC-Steuerung" (E10): with at least <see cref="RemoteTier.Control"/>, brightness, "Nicht stören", power
-    /// plan, OLED protection, kitchen timer and window switcher. Off for a stored device without the field.</summary>
+    /// plan, OLED protection, kitchen timer, window switcher, HDR and capture. Off for a stored device without the
+    /// field.</summary>
     public bool PcControl { get; init; }
 
     /// <summary>"Discord bedienen" (E10): with at least <see cref="RemoteTier.Control"/>, microphone, sound, looking through
@@ -125,6 +126,16 @@ public sealed record RemoteDevice(
     /// <summary>"KI-Freigaben" (E10): with at least <see cref="RemoteTier.Control"/>, allow or deny the requests of Claude
     /// Code and Codex. Off for a stored device without the field.</summary>
     public bool AgentApprovals { get; init; }
+
+    /// <summary>"Dateien an den PC senden" (0.36): with at least <see cref="RemoteTier.Control"/>, send files into the one
+    /// folder of their own on the PC. Off for a stored device without the field.</summary>
+    public bool Files { get; init; }
+
+    /// <summary>"Mitteilungen dieses Handys zeigen" (0.36): the PC takes the notifications this phone sends and shows them. A
+    /// switch of its own in the device's settings: off for every device, in no default, not in the installer or the pairing
+    /// dialog, not part of "Alles erlauben" (it is not in <see cref="RemoteDefaults"/> at all), and no update switches it on.
+    /// Counts from <see cref="RemoteTier.Control"/> on like every right of its own.</summary>
+    public bool PhoneNotices { get; init; }
 
     /// <summary>Optional design override for this pairing, independent of the shared layout.</summary>
     public string? InterfaceDesign { get; init; }
@@ -236,4 +247,10 @@ public interface IRemoteCaller
     /// <summary>True over loopback (USB mode) or, later, TLS. Since ruling R44 no command depends on it (starting tiles
     /// works over Wi-Fi too); the page shows it ("Unverschlüsselt (Heimnetz)") and keeps the screen on over USB.</summary>
     bool Secure { get; }
+    /// <summary>The session is over: the device left, or its rights were changed on the PC (which ends its sessions). What
+    /// still waits for its turn then no longer happens.</summary>
+    bool Gone => false;
+    /// <summary>The way the device came in by (<see cref="RemoteListeners"/>), said by the server's own listener,
+    /// never by the device: once it is switched off at the PC, what the device started ends (RemoteController.StaysOn).</summary>
+    string Listener => Secure ? RemoteListeners.Loopback : RemoteListeners.Lan;
 }

@@ -36,6 +36,7 @@ import { openSettingsTab } from "../../IntegrationGuide";
 import { openDeviceCenter, openPairing, openPairingEvent } from "../openDeviceCenter";
 import { openStudioAt } from "./openAt";
 import { soon } from "../../test/soon";
+import { editWidget } from "../../editor/entrances";
 
 const phone: RemoteDeviceInfo = {
   id: "dev-phone-0001", name: "Testgerät", form: "phone", tier: "view", scopes: ["system"], haScripts: false, pcActions: false, layoutId: null,
@@ -400,5 +401,22 @@ describe("\"Layout anpassen\" by the usage", () => {
     await act(async () => { openDeviceCenter(); });
     await settle();
     expect([chosenDevice(), half(), fakeDeck.recorder]).toEqual(["Demo-Tab", "Einstellungen", null]);
+  });
+});
+
+describe("the editor of an own widget over the window", () => {
+  const layout = (id: string, form: "phone" | "tablet"): DeviceLayout => ({ id, name: id, form, mode: "custom", hidden: [], seenPanelWidgets: [], pages: [{ id: `${id}-1`, name: "Eigene", widgets: [{ ...newWidget("custom"), id: `${id}-own` }] }] });
+  const editor = () => document.querySelector(".we-layer");
+  it("closes when another device is chosen, so nothing goes to the wrong pages, and stays closed", async () => {
+    const shown = await renderApp(statusOf("devices", [{ ...phone, layoutId: "dl-p" }, { ...tablet, layoutId: "dl-t" }]), { layouts: [layout("dl-p", "phone"), layout("dl-t", "tablet")] });
+    await soon(() => expect(mainView(shown)).not.toBeNull());
+    await act(async () => { editWidget({ id: "dl-p-own", device: true }); });
+    await soon(() => expect(editor()).not.toBeNull());
+    const choose = (name: string) => click([...document.querySelectorAll(".st-device")].find((b) => b.textContent!.includes(name))!);
+    await choose("Demo-Tab");
+    expect([chosenDevice(), editor()]).toEqual(["Demo-Tab", null]);
+    await choose("Testgerät");
+    await settle();
+    expect([chosenDevice(), editor()]).toEqual(["Testgerät", null]);
   });
 });

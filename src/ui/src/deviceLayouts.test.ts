@@ -1,6 +1,7 @@
 // Device layouts (phone and tablet) in the profile: resolution, checks like the panel's pages, import safety.
 import { describe, expect, it } from "vitest";
-import { allPages, deviceFontScale, fitDevicePages, newDeviceLayout, phoneMinSize, resolveDeviceLayout } from "./deviceLayouts";
+import { actionsOf } from "./actions/actionsOf";
+import { allPages, deviceFontScale, fitDevicePages, newDeviceLayout, phoneMinSize, resolveDeviceLayout, storedPages } from "./deviceLayouts";
 import { portraitLayout } from "./portrait";
 import { defaultProfile, markImportedActions, newWidget, repairProfile, validateProfile, widgetCatalog } from "./profile";
 import { shareableProfile } from "./profileShare";
@@ -315,8 +316,8 @@ describe("import safety and sharing", () => {
     p.deviceLayouts = [customLayout("c1", [own])];
     const marked = markImportedActions(copy(p));
     const [a, b] = marked.deviceLayouts![0].pages![0].widgets;
-    expect(a.config.longPress).toMatchObject({ confirm: true });
-    expect(b.config.longPress).toMatchObject({ confirm: true });
+    expect(a.config.longPress).toMatchObject({ confirm: true, imported: true });
+    expect(b.config.longPress).toMatchObject({ confirm: true, imported: true });
   });
   it("share export keeps layouts and cleans their widgets like the panel's", () => {
     const p = defaultProfile();
@@ -330,6 +331,23 @@ describe("import safety and sharing", () => {
     expect(w.config.longPress).toEqual({ kind: "url", url: "https://example.com/admin" });
     expect(w.config.haEntities).toBeUndefined();
     expect(JSON.stringify(shared)).not.toContain("SECRETKEY");
+  });
+  it("both reach the pages a layout still holds while it shows the Start dashboard", () => {
+    // No such page is shown, but the check of a profile keeps it, and so does a file.
+    const p = defaultProfile(), rest = page("own-1", ["own-w1", "own-w2"]), light = { kind: "ha", entity: "switch.example" } as const, [built, notes] = rest.widgets;
+    Object.assign(built, { kind: "custom", config: { longPress: { ...light }, custom: { layout: "row", blocks: [{ id: "b", type: "button", action: { ...light } }] } } });
+    Object.assign(notes, { kind: "notes", config: { notes: [{ id: "n", title: "Privat", text: "SECRETNOTE" }] } });
+    p.deviceLayouts = [{ ...newDeviceLayout("phone", "P"), pages: [rest] }];
+    const kept = repairProfile(copy(p));
+    expect([kept.repairs, kept.profile.deviceLayouts![0].mode, kept.profile.deviceLayouts![0].pages]).toEqual([[], "auto", [rest]]);
+    expect(allPages(p).some((one) => one.id === "own-1")).toBe(false);
+    expect(storedPages(p).map((one) => one.id)).toEqual([...allPages(p).map((one) => one.id), "own-1"]);
+    expect(actionsOf(p)).toHaveLength(2);
+    const { config } = markImportedActions(copy(p)).deviceLayouts![0].pages![0].widgets[0];
+    expect([config.longPress, config.custom!.blocks[0].action]).toEqual([{ ...light, confirm: true, imported: true }, { ...light, confirm: true, imported: true }]);
+    const shared = shareableProfile(p);
+    expect(JSON.stringify(shared)).not.toMatch(/SECRETNOTE|switch\.example/);
+    expect(shared.deviceLayouts![0].pages![0].widgets.map((w) => w.id)).toEqual(["own-w1", "own-w2"]);
   });
 });
 

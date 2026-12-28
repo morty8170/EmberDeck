@@ -10,7 +10,7 @@ import type { Snapshot, Widget, WidgetKind } from "../../types";
 /** The command a widget's card gets its content from; the others live from the state the page has anyway. */
 export const readBy: Readonly<Partial<Record<WidgetKind, string>>> = {
   weather: "weather.read", calendar: "ha.events", news: "feeds.read", markets: "markets.quotes", github: "github.repos", photos: "photos.list", friends: "steam.friends",
-  windows: "windows.list", game: "games.library", notifications: "notifications.list", oled: "display.list",
+  windows: "windows.list", game: "games.library", notifications: "notifications.list", oled: "display.list", hdr: "display.list",
 };
 
 const ink = (d: string, o = .3) => `<path d="${d}" fill="currentColor" opacity="${o}"/>`;
@@ -57,7 +57,10 @@ function shapeOf(kind: WidgetKind): SVGElement | null {
 export function drawUnknown(copy: HTMLElement, widgets: readonly Widget[], snapshot: Snapshot, told: ReadonlySet<string>) {
   for (const widget of widgets) {
     if (hasContent(widget, snapshot, told)) continue;
-    const body = copy.querySelector(`[gs-id="${CSS.escape(widget.id)}"] .widget-body`), shape = body && shapeOf(widget.kind);
+    const body = copy.querySelector(`[gs-id="${CSS.escape(widget.id)}"] .widget-body`);
+    // A card that stays on the PC says so already: a shape there would promise what the device never shows.
+    if (body?.querySelector('.remote-placeholder[data-kind="pc-only"]')) continue;
+    const shape = body && shapeOf(widget.kind);
     if (shape) body.replaceChildren(shape.cloneNode(true));
   }
 }

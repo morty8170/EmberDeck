@@ -31,11 +31,19 @@ import "./locales/en-devices35";
 import "./locales/en-start35";
 import "./locales/en-cards-play";
 import "./locales/en-pair35";
+import "./locales/en-webapp";
 import "./locales/en-power-plan";
 import "./locales/en-limits-device";
 import "./locales/en-cards-info";
 import "./locales/en-device-frame";
 import "./locales/en-grid-drop";
+import "./locales/en-mixer-apps";
+import "./locales/en-editors";
+import "./locales/en-steps";
+import "./locales/en-hdr";
+import "./locales/en-screens";
+import "./locales/en-capture";
+import "./locales/en-phone";
 
 // Every t()/msg() text in the sources, with the same rules the catalog follows: a plain string literal (a
 // template without ${} counts), nothing computed. Computed texts (t(someVariable)) are host texts or data.
@@ -170,6 +178,9 @@ describe("t()", () => {
     expect(t("Spotify ist nicht installiert.")).toBe("Spotify is not installed.");
     // A variable part that is itself a known text is translated, too.
     expect(t("Ordner: Laufwerk Q:\\ ist nicht vorhanden.")).toBe("Folder: drive Q:\\ does not exist.");
+    // The reason inside a failed step is a text of its own, also one with a variable part.
+    expect(t("Schritt 2 („Louder“): Kein Ausgabegerät gefunden.")).toBe("Step 2 (“Louder”): No output device found.");
+    expect(t("Schritt 1 („Open a folder“): Ordner: Laufwerk Q:\\ ist nicht vorhanden.")).toBe("Step 1 (“Open a folder”): Folder: drive Q:\\ does not exist.");
   });
   it("makes labels and data fields follow the language", () => {
     const names = labels({ a: "Abbrechen" });

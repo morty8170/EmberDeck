@@ -181,6 +181,14 @@ powershell -File scripts/Test-Installer.ps1                # … installed, repa
   `npm run build`) checks the phone page in WebKit at iPhone and iPad sizes as a Home Screen web app against a built-in
   demo PC: pairing, every widget live, no app bridge, safe areas. It needs no network and uses demo data only; without
   Playwright's WebKit (`npx playwright install webkit`) it is skipped.
+- **Pairing an iPhone or iPad in WebKit (opt-in)**: `npx playwright test e2e/webkit-pairing.spec.ts` (in `src/ui`,
+  after `npm run build`) checks the way to the Home Screen for each browser, pairing with a photo of the code, a refused
+  code, a socket that hangs, a kept page that meets an updated PC and a cold start with the PC off, at iPhone and iPad
+  sizes in both languages. What only iOS does (adding the icon, the camera, sockets after the lock screen) needs a real
+  device. `node scripts/make-start-images.mjs` draws the start pictures for the screens of iPhone and iPad.
+- **Pairing on the PC (opt-in)**: `npx playwright test e2e/pair-pc.spec.ts` (in `src/ui`, after `npm run build`)
+  measures the steps for an iPhone and an iPad in the pairing dialog and in the first setup, in Edge with demo data: eight
+  PC sizes, both languages, text at 100, 120 and 140 %.
 - **Too old a device (opt-in)**: `npx playwright test e2e/too-old.spec.ts` (in `src/ui`, after `npm run build`) starts
   the phone page in WebKit and Chromium as an engine without lookbehind in regular expressions sees it: the notice
   `E-BROWSER-OLD`, `E-LOAD-FAILED` only for a file that does not arrive, and an unchanged normal start.
@@ -299,6 +307,7 @@ powershell -File scripts/android/Install-AndroidToolchain.ps1   # JDK 21 + Andro
 powershell -File scripts/android/Build-Apk.ps1 -Debug           # debuggable APK in android/out/
 powershell -File scripts/android/Test-AndroidLogic.ps1          # pure Java tests (also in CI)
 powershell -File scripts/android/Test-AndroidApp.ps1            # emulator bench; -Wifi, -UseHostCommands; exit 2 = skipped
+powershell -File scripts/android/Test-AndroidShare.ps1          # emulator bench: notifications and files; -Reboot, -Pictures
 ```
 
 The tools go to `-Sdk`, `EMBERDECK_ANDROID_SDK` or the folder `EmberDeck-android-sdk` beside the repository; nothing is
@@ -423,7 +432,7 @@ dock and layout code: 100 changed lines or 8 files) and the new minor version ha
 and the release security gate, builds the installer, SBOM, checksums and the update signature, and writes the release
 notes to `artifacts/release-notes/v<version>.md`. The Android app belongs to every release: Prepare-Release checks that
 the APK is built and signed with the release certificate, that `android/version.properties` was raised when the app
-changed, and runs the app's logic tests and the emulator test; without an emulator the release is blocked unless
+changed, and runs the app's logic tests and both emulator tests; without an emulator the release is blocked unless
 `-SkipAndroidE2E "<reason>"` is given. Nothing is pushed. Publishing is a separate, explicit step
 (`scripts/release/Publish-Release.ps1`) that creates a **draft** GitHub release; the version tag only appears when the
 draft is published. Details: [docs/RELEASE.md](RELEASE.md).

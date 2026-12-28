@@ -125,7 +125,7 @@ phone itself knows about the connection. The usual causes:
   the same home network and reach each other.
 - **The PC sleeps or is off**, or EmberDeck is not running.
 - **Address changed** (**Adresse geändert**): the PC got a new address. The server moves to it by itself, but the
-  devices still look for the old one: pair an iPhone or iPad again; plug an Android phone with the EmberDeck app in by USB
+  devices still look for the old one: on an iPhone or iPad, delete the EmberDeck icon and pair again; plug an Android phone with the EmberDeck app in by USB
   once and open the app, then it gets the new address without a new pairing. A fixed address for the PC in the router
   helps for good.
 - **No Wi-Fi or LAN found** (**Kein WLAN oder LAN gefunden**): EmberDeck only uses real network adapters; behind a

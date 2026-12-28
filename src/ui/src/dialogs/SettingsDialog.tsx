@@ -98,7 +98,7 @@ export function SettingsDialog({
    *  to the other sections of this window, so its links work like the tabs: each time, also after going back. */
   help?: React.ReactNode | ((openSection: (tab: string) => void) => React.ReactNode);
 }) {
-  const { update, replace, run, toast } = useDeckActions();
+  const { update, replace, run, toast, fileDone } = useDeckActions();
   const profile = useProfile();
   const snapshot = useSnapshotOf("dashboardDeviceName", "haCheck", "haStatus", "monitors", "security");
   // A target opens its section at the top; without one the window comes back where it was left, scrolled as it was.
@@ -679,15 +679,17 @@ export function SettingsDialog({
                     if (imported) {
                       try {
                         // Tolerant like loading; this PC keeps its panel, hotkeys, game processes and weather place.
-                        const { profile: loaded, repairs } = loadRepairedProfile(imported);
+                        const { profile: loaded, repairs } = loadRepairedProfile(imported.data);
                         const { profile: merged, kept } = keepDeviceSettings(loaded, profile);
-                        if (!replace(markImportedActions(merged))) return;
-                        const notes = [t("Profil importiert. Importierte Shortcuts fragen vor dem Ausführen nach – abschaltbar pro Shortcut.")];
+                        if (!replace(markImportedActions(merged, profile))) return;
+                        const notes = [t("Profil importiert. Shortcuts daraus fragen beim ersten Start einmal.")];
                         if (kept.length) notes.push(t("Von diesem PC behalten: {list}.", { list: kept.map((key) => t(deviceSettingNames[key])).join(", ") }));
                         if (repairs.length) notes.push(t("{count} ungültige Einträge wurden ausgelassen oder auf den Standard gesetzt.", { count: repairs.length }));
                         toast(notes.join(" "));
                       } catch (error) {
                         toast(t((error as Error).message));
+                      } finally {
+                        fileDone(imported.file);
                       }
                     }
                   }}

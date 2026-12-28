@@ -23,6 +23,7 @@ import { useDeckActions, useProfile } from "../DeckContext";
 import { defaultProfile, newWidget, validateProfile } from "../profile";
 import { sampleCustom } from "../custom";
 import type { Page, Profile, Snapshot, Widget } from "../types";
+import { editWidgetEvent, type EditRequest } from "../editor/entrances";
 import { WidgetLibrary } from "./WidgetLibrary";
 import { quickOptions, quickOptionsFor, registerQuickOption, withQuickOptions } from "./libraryOptions";
 import { presenceFrom, presenceKey, setupState } from "./librarySetup";
@@ -362,5 +363,28 @@ describe("quick options", () => {
     // The analog design is stored the way older versions read it.
     expect(withQuickOptions("clock", { showDate: false }, { design: "analog" })).toEqual({ showDate: false, clockStyle: "analog" });
     expect(withQuickOptions("clock", { clockDesign: "flip" }, { design: "digital" })).toEqual({});
+  });
+});
+
+describe("a new own widget", () => {
+  const asked: EditRequest[] = [], hear = (event: Event) => { asked.push((event as CustomEvent<EditRequest>).detail); };
+  beforeEach(() => { asked.length = 0; window.addEventListener(editWidgetEvent, hear); });
+  afterEach(() => window.removeEventListener(editWidgetEvent, hear));
+  const add = async (name: RegExp) => {
+    await click(option(/^Eigenes Widget/));
+    await settleChoice();
+    await click(getByRole("button", name));
+    await act(async () => { await new Promise((done) => setTimeout(done, 20)); });
+  };
+  it("opens its editor at once, with the ready-made ones first", async () => {
+    await open(profileWith([]));
+    await add(/^Hinzufügen/);
+    expect(asked).toMatchObject([{ id: added().id, at: "templates" }]);
+  });
+  it("does so on a new page too, when this one has no room", async () => {
+    await open(profileWith([at("clock", "c", 0, 0, 12, 6)]));
+    await add(/^Auf neuer Seite hinzufügen/);
+    expect(asked).toMatchObject([{ id: fakeDeck.profile.layouts.standard[1]!.widgets[0]!.id, at: "templates" }]);
+    expect(pageShown).toHaveBeenCalledWith(1);
   });
 });

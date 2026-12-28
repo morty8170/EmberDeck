@@ -40,6 +40,8 @@ public sealed class RemoteDeviceStore
     /// <summary>The file exists but could not be read for a passing reason (locked by another program, access): every
     /// use tries again, and nothing is written over the unread file until it was read.</summary>
     private bool _unreadable;
+    /// <summary>Behind <see cref="GrantsVersion"/>; only ever raised, and written with the list.</summary>
+    private int _grantsVersion;
 
     /// <summary>remote-devices.bin in this copy's data folder.</summary>
     public RemoteDeviceStore() : this(AppPaths.FilePath(FileName)) { }
@@ -50,7 +52,35 @@ public sealed class RemoteDeviceStore
     public RemoteDeviceStore(string path)
     {
         _path = path;
-        (_devices, _unreadable) = Read(path);
+        (_devices, _unreadable, _grantsVersion) = Read(path);
+    }
+
+    /// <summary>
+    /// Which version of the device rights this list has reached ("grantsVersion" in the file, RemoteConfig.CurrentGrantsVersion):
+    /// a third witness beside remote.json and remote-grants.json, so losing both never makes a step give a device back what
+    /// the person switched off (T34). Kept with the list and not read from its fields: a sign-in while a step is pending
+    /// writes the new fields too, and must not count as the step. A list without the number is one of 0.31 to 0.35 when it
+    /// knows "pcControl" (2), else an older one (1). No list: the current version, there is nothing to change.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The file cannot be read right now (German message).</exception>
+    public int GrantsVersion
+    {
+        get
+        {
+            lock (_gate)
+            {
+                EnsureReadable();
+                return _grantsVersion;
+            }
+        }
+    }
+
+    /// <summary>remote.json or remote-grants.json say that the devices are at <paramref name="version"/> already (an older
+    /// EmberDeck in between dropped the number from the list): the next write of the list says so again. Writes nothing
+    /// itself, never lowers, and works while the file cannot be read.</summary>
+    public void KnowGrantsVersion(int version)
+    {
+        lock (_gate) _grantsVersion = Math.Max(_grantsVersion, version);
     }
 
     /// <exception cref="InvalidOperationException">The file cannot be read right now (German message).</exception>
@@ -207,8 +237,10 @@ public sealed class RemoteDeviceStore
     /// <summary>Changes every paired device at once (one write: all or none), e.g. the one-time raise of the rights (F2).
     /// <paramref name="change"/> may not change a device's id; each result is cleaned like <see cref="Update"/>. Returns how
     /// many devices' rights changed (<see cref="SameRights"/>); nothing is written when none did.</summary>
+    /// <param name="change">What each device becomes.</param>
+    /// <param name="grantsVersion">The <see cref="GrantsVersion"/> the list has afterwards, in the same write; 0: as before.</param>
     /// <exception cref="InvalidOperationException">The file cannot be read right now (German message).</exception>
-    public int ChangeAll(Func<RemoteDevice, RemoteDevice> change)
+    public int ChangeAll(Func<RemoteDevice, RemoteDevice> change, int grantsVersion = 0)
     {
         ArgumentNullException.ThrowIfNull(change);
         lock (_gate)
@@ -223,7 +255,9 @@ public sealed class RemoteDeviceStore
                 if (!SameRights(clean, device)) changed++;
                 next.Add(clean);
             }
-            if (changed > 0) Commit(next);
+            var reached = Math.Max(_grantsVersion, grantsVersion);
+            if (changed > 0) Commit(next, reached);
+            _grantsVersion = reached;
             return changed;
         }
     }
@@ -259,9 +293,11 @@ public sealed class RemoteDeviceStore
     }
 
     /// <summary>Writes <paramref name="next"/>, then makes it the current list. Called under the lock.</summary>
-    private void Commit(List<RemoteDevice> next)
+    private void Commit(List<RemoteDevice> next) => Commit(next, _grantsVersion);
+
+    private void Commit(List<RemoteDevice> next, int grantsVersion)
     {
-        Write(next);
+        Write(next, grantsVersion);
         _devices = next;
     }
 
@@ -270,9 +306,10 @@ public sealed class RemoteDeviceStore
     private void EnsureReadable()
     {
         if (!_unreadable) return;
-        var (devices, unreadable) = Read(_path);
+        var (devices, unreadable, grantsVersion) = Read(_path);
         if (unreadable) throw new InvalidOperationException("Die Liste der gekoppelten Geräte ist gerade nicht lesbar. Bitte versuche es gleich noch einmal.");
         _devices = devices;
+        _grantsVersion = Math.Max(_grantsVersion, grantsVersion);
         _unreadable = false;
     }
 
@@ -333,6 +370,8 @@ public sealed class RemoteDeviceStore
             PcControl = GrantsApply(device.Tier) && device.PcControl,
             DiscordControl = GrantsApply(device.Tier) && device.DiscordControl,
             AgentApprovals = GrantsApply(device.Tier) && device.AgentApprovals,
+            Files = GrantsApply(device.Tier) && device.Files,
+            PhoneNotices = GrantsApply(device.Tier) && device.PhoneNotices,
             LayoutId = ValidLayoutId(device.LayoutId),
             InterfaceDesign = RemoteDevice.DesignOrNull(device.InterfaceDesign),
             PreferredOrientation = RemoteDevice.OrientationOrNull(device.PreferredOrientation),
@@ -344,7 +383,7 @@ public sealed class RemoteDeviceStore
     }
 
     /// <summary>The grants of their own (Home Assistant scripts, "PC-Aktionen", "PC-Steuerung", "Discord bedienen",
-    /// "KI-Freigaben") count only from "Bedienen" on; under "Nur ansehen" they are stored off, so they never come back by
+    /// "KI-Freigaben", "Dateien an den PC senden", "Mitteilungen dieses Handys zeigen") count only from "Bedienen" on; under "Nur ansehen" they are stored off, so they never come back by
     /// themselves with a later "Bedienen".</summary>
     public static bool GrantsApply(RemoteTier tier) => tier >= RemoteTier.Control;
 
@@ -357,7 +396,17 @@ public sealed class RemoteDeviceStore
         ArgumentNullException.ThrowIfNull(a);
         ArgumentNullException.ThrowIfNull(b);
         return a.Tier == b.Tier && a.Scopes == b.Scopes && a.HaScripts == b.HaScripts && a.PcActions == b.PcActions
-            && a.PcControl == b.PcControl && a.DiscordControl == b.DiscordControl && a.AgentApprovals == b.AgentApprovals;
+            && a.PcControl == b.PcControl && a.DiscordControl == b.DiscordControl && a.AgentApprovals == b.AgentApprovals
+            && a.Files == b.Files && a.PhoneNotices == b.PhoneNotices;
+    }
+
+    /// <summary>Whether <paramref name="device"/>, as its session knew it, is still paired with exactly these rights. A list
+    /// that cannot be read allows nothing.</summary>
+    public bool Holds(RemoteDevice device)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        try { return Find(device.Id) is { } stored && SameRights(stored, device); }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException) { return false; }
     }
 
     /// <summary>The name of a device that sent none.</summary>
@@ -370,7 +419,7 @@ public sealed class RemoteDeviceStore
     private static RemoteTier? ParseTier(string? text) => text switch { "view" => RemoteTier.View, "control" => RemoteTier.Control, "launch" => RemoteTier.Launch, _ => null };
 
     /// <summary>Writes <paramref name="devices"/> completely or not at all (called under the lock). No devices → no file.</summary>
-    private void Write(List<RemoteDevice> devices)
+    private void Write(List<RemoteDevice> devices, int grantsVersion)
     {
         if (devices.Count == 0)
         {
@@ -391,6 +440,8 @@ public sealed class RemoteDeviceStore
                 ["pcControl"] = d.PcControl,
                 ["discordControl"] = d.DiscordControl,
                 ["agentApprovals"] = d.AgentApprovals,
+                ["files"] = d.Files,
+                ["phoneNotices"] = d.PhoneNotices,
                 ["layoutId"] = d.LayoutId,
                 ["interfaceDesign"] = d.InterfaceDesign,
                 ["preferredOrientation"] = d.PreferredOrientation,
@@ -401,7 +452,7 @@ public sealed class RemoteDeviceStore
                 ["pairedAt"] = d.PairedAt,
                 ["lastSeen"] = d.LastSeen,
             });
-        var plain = Encoding.UTF8.GetBytes(new JsonObject { ["version"] = 1, ["devices"] = list }.ToJsonString());
+        var plain = Encoding.UTF8.GetBytes(new JsonObject { ["version"] = 1, ["grantsVersion"] = grantsVersion, ["devices"] = list }.ToJsonString());
         try { AtomicFile.WriteAllBytes(_path, ProtectedData.Protect(plain, Entropy, DataProtectionScope.CurrentUser)); }
         finally { CryptographicOperations.ZeroMemory(plain); }
     }
@@ -411,19 +462,20 @@ public sealed class RemoteDeviceStore
     /// <c>Unreadable</c>, the file stays as it is. Cannot be decrypted or parsed (another user or PC, damage, too large) →
     /// moved aside as "&lt;file&gt;.broken" and no devices; if it cannot be moved, it counts as unreadable (tried again
     /// later, never written over). Only the error's type and code are logged, never a name, id or key.
+    /// <c>GrantsVersion</c>: see <see cref="GrantsVersion"/>; 1 while unreadable (the next read raises it).
     /// </summary>
-    private static (List<RemoteDevice> Devices, bool Unreadable) Read(string path)
+    private static (List<RemoteDevice> Devices, bool Unreadable, int GrantsVersion) Read(string path)
     {
         byte[] blob;
         try
         {
-            if (!File.Exists(path)) return ([], false);
+            if (!File.Exists(path)) return ([], false, RemoteConfig.CurrentGrantsVersion);
             blob = new FileInfo(path).Length > FileLimit ? [] : File.ReadAllBytes(path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Log.Error("remote-devices", ex);
-            return ([], true);
+            return ([], true, 1);
         }
         try
         {
@@ -438,7 +490,9 @@ public sealed class RemoteDeviceStore
                 foreach (var entry in list)
                     if (devices.Count < MaxDevices && entry is JsonObject item && Parse(item) is { } device && !devices.Exists(d => d.Id == device.Id))
                         devices.Add(device);
-                return (devices, false);
+                var grants = root["grantsVersion"] is JsonValue grantsValue && grantsValue.TryGetValue<int>(out var said) && said >= 1 ? said
+                    : list.Any(entry => entry is JsonObject item && item.ContainsKey("pcControl")) ? 2 : 1;
+                return (devices, false, grants);
             }
             finally { CryptographicOperations.ZeroMemory(plain); }
         }
@@ -448,12 +502,12 @@ public sealed class RemoteDeviceStore
             try
             {
                 File.Move(path, path + ".broken", true);
-                return ([], false);
+                return ([], false, RemoteConfig.CurrentGrantsVersion);
             }
             catch (Exception move) when (move is IOException or UnauthorizedAccessException)
             {
                 Log.Error("remote-devices-broken", move);
-                return ([], true);
+                return ([], true, 1);
             }
         }
     }
@@ -484,6 +538,7 @@ public sealed class RemoteDeviceStore
             ValidLayoutId(Text("layoutId")), viewport, key, pairedAt, lastSeen)
         {
             PcActions = Granted("pcActions"), PcControl = Granted("pcControl"), DiscordControl = Granted("discordControl"), AgentApprovals = Granted("agentApprovals"),
+            Files = Granted("files"), PhoneNotices = Granted("phoneNotices"),
             InterfaceDesign = RemoteDevice.DesignOrNull(Text("interfaceDesign")),
             PreferredOrientation = RemoteDevice.OrientationOrNull(Text("preferredOrientation")),
             LastClient = CleanClient(Text("lastClient")),

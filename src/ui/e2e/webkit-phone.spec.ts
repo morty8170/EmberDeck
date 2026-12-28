@@ -5,7 +5,7 @@
 // speaks protocol v1 like the host (challenge, pairing by the short code with the comparison code, sign-in, signed
 // commands, the ready frame's MAC) and answers with the invented demo data of showcase/shim.ts and demo-data.ts.
 // Checked per device: pairing by the short code in the Home Screen app, every widget kind live with demo data (no
-// placeholder, no crashed widget, no widget the page could not place, no page scroll), cards outside the safe areas of
+// placeholder but the calm tile of a kind that stays on the PC, no crashed widget, no widget the page could not place, no page scroll), cards outside the safe areas of
 // the notch and the home indicator, the approval card's measurement of a cut command ("Ganzen Text zeigen" before
 // "Zulassen"), the approval card at every phone or tablet size of preview/deviceSizes.ts and on a small phone turned in a
 // browser, upright and turned, at text sizes 1 and 1.4, small and over the whole page (its buttons whole inside the card,
@@ -29,6 +29,7 @@ import { minFontScale, phoneMinSize, resolveDeviceLayout } from "../src/deviceLa
 import { deviceSizes, oriented } from "../src/preview/deviceSizes";
 import { bezelGeometry } from "../src/preview/bezel";
 import { previewProfile, previewSnapshot, type PreviewScope } from "../src/preview/previewHost";
+import { widgetAvailability } from "../src/remote/remoteSupport";
 import { PROTOCOL_VERSION, authMac, b64u, commandMac, compareCode, deviceKey, pairProof, readyMac, sessionKey } from "../src/remote/protocol";
 import type { DeviceLayout, Page as DeckPage, Profile, Widget, WidgetConfig, WidgetKind } from "../src/types";
 import { setLanguage } from "../src/i18n";
@@ -149,9 +150,13 @@ function demoProfile(form: "phone" | "tablet", pages: DeckPage[], fontScale = 1,
 
 // ---- The demo PC: protocol v1 over the routed socket, the demo data of the showcase shim ----
 const allScopes: PreviewScope[] = ["system", "media", "weather", "games", "homeAssistant", "agents", "calendar", "notes", "photos", "notifications", "discordVoice", "friends", "windows"];
-interface Rights { tier: "view" | "control" | "launch"; scopes: PreviewScope[]; haScripts: boolean; pcActions: boolean; pcControl: boolean; discordControl: boolean; agentApprovals: boolean }
-const everything: Rights = { tier: "launch", scopes: allScopes, haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true };
-const viewOnly: Rights = { ...everything, tier: "view", haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false };
+interface Rights { tier: "view" | "control" | "launch"; scopes: PreviewScope[]; haScripts: boolean; pcActions: boolean; pcControl: boolean; discordControl: boolean; agentApprovals: boolean; files: boolean }
+const everything: Rights = { tier: "launch", scopes: allScopes, haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true, files: true };
+const viewOnly: Rights = { ...everything, tier: "view", haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false, files: false };
+/** The kinds that stay on the PC whatever the device may do (remote/remoteSupport.ts; its test names each of them): the page
+ * shows their calm tile. One that gets its card for devices has to be live here from then on. */
+const onPcOnly = (Object.keys(widgetCatalog) as WidgetKind[]).filter((kind) => widgetAvailability(newWidget(kind), allScopes,
+  { launch: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true, files: true }) === "pc-only");
 /** Approval requests (deviceInbox.ts DeviceRequest): a command under the 100 characters the card counts as long, so only
  * the card's own measurement can find it cut on a small card, and a short one. */
 const requests = [
@@ -250,7 +255,7 @@ class DemoPc {
         Ks = sessionKey(K, nonceS, f.nonceC);
         const r = this.rights;
         send({ t: "ready", appVersion, tier: r.tier, scopes: r.scopes, secure: false, name: "Demo", layout: "wk-layout", haScripts: r.haScripts, pcActions: r.pcActions,
-          pcControl: r.pcControl, discordControl: r.discordControl, agentApprovals: r.agentApprovals, mac: readyMac(K, nonceS, f.nonceC) });
+          pcControl: r.pcControl, discordControl: r.discordControl, agentApprovals: r.agentApprovals, files: r.files, mac: readyMac(K, nonceS, f.nonceC) });
         this.readies++;
         return;
       }
@@ -334,8 +339,9 @@ async function serve(context: BrowserContext, pc: DemoPc) {
 
 // ---- Measuring (runs in the page) ----
 /** What a person would see as broken on the shown page: page scroll, a crashed widget, a placeholder (all rights are
- * given), a widget the page could not place, a card outside the screen or inside the safe areas given. */
-function problems(insets: { top: number; right: number; bottom: number; left: number }): string[] {
+ * given) on any kind but those of `onPcOnly`, which have to show theirs, a widget the page could not place, a card outside the
+ * screen or inside the safe areas given. */
+function problems({ insets, onPcOnly }: { insets: { top: number; right: number; bottom: number; left: number }; onPcOnly: string[] }): string[] {
   const found: string[] = [];
   const vw = innerWidth, vh = innerHeight, doc = document.documentElement;
   if (Math.min(vw, vh) < 600 && document.querySelector(".device-island, .device-island-slot, .media-island"))
@@ -348,7 +354,9 @@ function problems(insets: { top: number; right: number; bottom: number; left: nu
     const kind = item.dataset.widgetKind, id = item.getAttribute("gs-id");
     const card = (item.querySelector(".grid-stack-item-content") ?? item).getBoundingClientRect();
     if (/Widget konnte nicht angezeigt werden|Dieser Bereich konnte nicht angezeigt werden/.test(item.textContent ?? "")) found.push(`${kind} ${id}: crashed`);
-    if (item.querySelector(".remote-placeholder")) found.push(`${kind} ${id}: placeholder with every right`);
+    const tile = item.querySelector<HTMLElement>(".remote-placeholder"), stays = onPcOnly.includes(kind!);
+    if (tile && !stays) found.push(`${kind} ${id}: placeholder with every right`);
+    if (stays && tile?.dataset.kind !== "pc-only") found.push(`${kind} ${id}: does not say that it stays on the PC`);
     // The timer's ring is drawn in its own px: a box of another shape would distort it (its ends are half circles).
     const dial = item.querySelector<SVGSVGElement>(".timer-ring > svg"), ring = dial?.getBoundingClientRect(), drawn = dial?.viewBox.baseVal;
     if (ring && drawn && Math.abs(ring.width / ring.height - drawn.width / drawn.height) > .02)
@@ -599,7 +607,7 @@ for (const target of targets) {
         for (const w of pages[index].widgets) await expect(page.locator(`.grid-stack-item[gs-id="${w.id}"]`), `${w.kind} on page ${index + 1}`).toBeVisible({ timeout: 10_000 });
         await settle(page);
         await page.waitForTimeout(600);
-        found.push(...(await page.evaluate(problems, target.insets)).map((p) => `page ${index + 1}: ${p}`));
+        found.push(...(await page.evaluate(problems, { insets: target.insets, onPcOnly })).map((p) => `page ${index + 1}: ${p}`));
         await shot(`2-page${index + 1}`);
       }
       test.info().annotations.push({ type: "pages", description: `${pages.length} pages, ${pages.flatMap((p) => p.widgets).length} widgets` });
@@ -698,7 +706,7 @@ for (const target of targets) {
       test.setTimeout(240_000);
       await pair();
       const { page, pc } = s, left: string[] = [];
-      const rows: WidgetKind[][] = [["media", "controls", "checklist"], ["sensors", "timer", "discord"]];
+      const rows: WidgetKind[][] = [["media", "controls", "checklist"], ["sensors", "timer", "discord"], ["hdr"]];
       const neutral = async () => {
         await page.touchscreen.tap(2, target.height / 2);
         await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); });

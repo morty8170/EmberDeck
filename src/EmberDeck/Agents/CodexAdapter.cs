@@ -83,6 +83,8 @@ public sealed class CodexAdapter : IDisposable
     private readonly ExecutableCache _executable;
     /// <summary>Whether the Codex CLI was found (cached; <paramref name="renew"/> searches again).</summary>
     public bool Installed(bool renew = false) => _executable.Get(renew) != null;
+    /// <summary>Why no task can start here at all, or null.</summary>
+    internal string? StartProblem() => _agentsOff ? AgentStart.Refusal().Message : (_executable.Get() ?? _executable.Get(renew: true)) == null ? "Codex CLI ist nicht installiert oder nicht im PATH." : null;
     public JsonNode Snapshot()
     {
         lock (_stateGate) return JsonOptions.Node(new { status = Status, connectionId = _connectionId, account = _account?.DeepClone(), limits = _limits?.DeepClone(), limitsAt = _limitsAt, models = _models?.DeepClone(), sessions = _sessions.Values.Select(x => x.DeepClone()).ToArray() });

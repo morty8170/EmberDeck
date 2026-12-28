@@ -16,21 +16,24 @@ import {backgroundCatalog} from "./Backgrounds";
 import {cardStyles, presetTheme, validColor, validColors, validDecor, validFont, validMedia, validTheme} from "./themes";
 import {legacyPresets} from "./themePacks";
 import {tidyBeforeSeason} from "./season";
-import {controlTiles, styleIds, updateModes} from "./types";
-import {isHotkeyAction, validCombo} from "./hotkeys";
+import {styleIds, updateModes} from "./types";
+import {validCombo} from "./hotkeys";
+import {actionKinds, bindingLimit, nameLike, tileLimit, unknownName} from "./newer";
 import {isPowerAction} from "./power";
 import {markImportedAction, markImportedCustom, sampleCustom, validAction, validCustom, validTemplate, type WidgetTemplate} from "./custom";
 import {validOnboarding} from "./onboarding/validate";
 import {validPlacement} from "./portrait";
 import {validMixerList} from "./mixer";
-import {keepAudioProfiles, validAudioProfiles} from "./audioProfiles";
+import {actionsOf} from "./actions/actionsOf";
+import {markForeign, ownWork} from "./actions/asking";
+import {keepAudioProfiles, usualApps, validAudioProfiles} from "./audioProfiles";
 import {validModeTriggers} from "./modeTriggers";
 import {isLanguage, localize, msg, t} from "./i18n";
 import {markImportedFeeds, validFeatureConfig} from "./featureConfig";
 import { repairClockConfig } from "./clock/clockConfig";
 import { repairStandbyDesign, validStandbyDesign } from "./standby/standbyDesign";
 import {appRepository} from "./appRepository";
-import {allPages, invalidDeviceLayoutFields, maxDeviceLayouts, validDeviceLayoutHead} from "./deviceLayouts";
+import {allPages, invalidDeviceLayoutFields, maxDeviceLayouts, storedPages, validDeviceLayoutHead} from "./deviceLayouts";
 import {widenOldStrips} from "./oldStrips";
 import { alignDeviceEntries } from "./sharedEntries";
 import { everyPageFine } from "./finePages";
@@ -164,7 +167,7 @@ export const widgetCatalog: Record<
   volume: { name: msg("Lautstärke"), description: msg("Lautstärke direkt einstellen; der Name öffnet den Mixer."), minW: 2, minH: 2, w: 2, h: 2 },
   micmute: { name: msg("Mikro stumm"), description: msg("Windows-Mikrofon mit einem Tipp stumm schalten."), minW: 2, minH: 2, w: 2, h: 2 },
   dnd: { name: msg("Nicht stören"), description: msg("Pop-up-Meldungen mit einem Tipp pausieren."), minW: 2, minH: 2, w: 2, h: 2 },
-  custom: { name: msg("Eigenes Widget"), description: msg("Im Baukasten zusammenstellen: Werte, Ringe, Verläufe, Knöpfe und Schalter mit eigenen Daten."), minW: 2, minH: 2, w: 4, h: 2 },
+  custom: { name: msg("Eigenes Widget"), description: msg("Selbst zusammenstellen: Werte, Ringe, Verläufe, Knöpfe und Schalter mit eigenen Daten."), minW: 2, minH: 2, w: 4, h: 2 },
   power: { name: msg("PC-Aktionen"), description: msg("Sperren, Energiesparen, Neustart, Herunterfahren: als Gruppe oder einzelne Kachel."), minW: 2, minH: 2, w: 4, h: 2 },
   notes: { name: msg("Notizen"), description: msg("Mehrere Notizen direkt auf dem Dashboard schreiben, speichert von selbst."), minW: 2, minH: 2, w: 4, h: 3 },
   checklist: { name: msg("Checkliste"), description: msg("Aufgaben abhaken, ordnen und mehrere Listen führen."), minW: 2, minH: 2, w: 4, h: 3 },
@@ -176,6 +179,9 @@ export const widgetCatalog: Record<
   markets: { name: msg("Kurse"), description: msg("Kryptowährungen und Aktien beobachten, mit Verlauf."), minW: 2, minH: 2, w: 4, h: 3, needs: msg("Kursdienste im Internet") },
   github: { name: msg("GitHub"), description: msg("Sterne, Downloads, Issues, Pull Requests und Builds deiner Repositories."), minW: 2, minH: 2, w: 4, h: 3, needs: msg("GitHub im Internet") },
   friends: { name: msg("Steam-Freunde"), description: msg("Wer online ist und was gerade gespielt wird."), minW: 3, minH: 2, w: 4, h: 3, needs: msg("kostenloser Steam-Schlüssel") },
+  hdr: { name: msg("HDR"), description: msg("HDR deiner Bildschirme an- und ausschalten."), minW: 2, minH: 2, w: 4, h: 2 },
+  capture: { name: msg("Aufnahme"), description: msg("Screenshots und die letzten Sekunden als Clip speichern."), minW: 2, minH: 2, w: 4, h: 3 },
+  phone: { name: msg("Vom Handy"), description: msg("Mitteilungen und Fotos von deinem Handy."), minW: 2, minH: 2, w: 5, h: 2 },
 };
 for (const entry of Object.values(widgetCatalog)) localize(entry, ["name", "description", "needs"]);
 export const uid = () => newId();
@@ -191,7 +197,7 @@ export function minSize(kind: WidgetKind, unit: GridUnit = coarseUnit): { w: num
 /** Only cards with a compact presentation can use a half row below the coarse minimum. */
 export const fineMinH: Partial<Record<WidgetKind, number>> = {
   clock: 3, sensors: 3, network: 3, volume: 3, micmute: 3, dnd: 3, oled: 3, agents: 3,
-  storage: 3, powerplan: 3, photos: 3, weather: 3,
+  storage: 3, powerplan: 3, photos: 3, weather: 3, hdr: 3, capture: 3,
 };
 export function newWidget(kind: WidgetKind, x = 0, y = 0, unit: GridUnit = coarseUnit): Widget {
   const spec = widgetCatalog[kind];
@@ -345,7 +351,7 @@ export function withMinimumSizes(value: unknown): unknown {
  * since all of them load through loadSavedProfile or loadRepairedProfile. A profile from a newer version (a higher
  * number) is not migrated backwards. A profile made from the defaults (firstRunProfile) starts at the current number,
  * so its first reload does not run these against choices already made in the setup. */
-export const profileSchema = 12;
+export const profileSchema = 13;
 const migrations: [schema: number, run: (profile: Profile) => void][] = [
   [1, migrateBefore026],
   // Weather switched on without a place showed the weather at 0° N, 0° E as "Mein Standort": off until one is chosen.
@@ -389,6 +395,16 @@ const migrations: [schema: number, run: (profile: Profile) => void][] = [
   // 0.35: every page lies in the extra fine raster (24 × 12), on the PC and on the devices. Nothing moves; a coarser raster
   // chosen afterwards stays (finePages.ts).
   [12, (profile) => everyPageFine(profile)],
+  // 0.36: "Nur Wichtiges" shows the game and what is heard; a pin means "always there". Under the rule before, a pin on a
+  // well-known program changed nothing on such a card and only came about by switching it off and on again, so it goes once.
+  // Pins on other programs stay, and all pins of a card on "Alle Apps".
+  [13, (profile) => {
+    for (const page of allPages(profile)) for (const { kind, config } of page.widgets) {
+      if (kind !== "mixer" || config.mixerMode === "all" || !Array.isArray(config.mixerPinned)) continue;
+      const kept = config.mixerPinned.filter((name) => typeof name !== "string" || !usualApps.test(name.trim()));
+      if (kept.length) config.mixerPinned = kept; else delete config.mixerPinned;
+    }
+  }],
 ];
 /** The one-time card about the Claude limits (migration 4): a profile last saved by 0.26.0 or earlier (or before the
  * version stamp existed), not a setup in progress, with "Claude-Limits automatisch aktualisieren" never chosen. A
@@ -538,7 +554,9 @@ const settingRules: SettingRule[] = [
   ["backgroundMedia", (s) => validMedia(s.backgroundMedia)],
   ["hotkeys", (s) => s.hotkeys === undefined || (typeof s.hotkeys === "object" && s.hotkeys !== null && typeof s.hotkeys.enabled === "boolean"
     && typeof s.hotkeys.bindings === "object" && s.hotkeys.bindings !== null
-    && Object.entries(s.hotkeys.bindings).every(([action, combo]) => isHotkeyAction(action) && validCombo(combo)))],
+    && Object.keys(s.hotkeys.bindings).length <= bindingLimit
+    // An action of a later version keeps its keys (shell/useHotkeys.ts registers only known ones).
+    && Object.entries(s.hotkeys.bindings).every(([action, combo]) => nameLike(action) && validCombo(combo)))],
   ["clock24", (s) => s.clock24 === undefined || typeof s.clock24 === "boolean"],
   ["widgetTemplates", (s) => s.widgetTemplates === undefined || (Array.isArray(s.widgetTemplates) && s.widgetTemplates.length <= 40 && s.widgetTemplates.every(validTemplate)),
     (s) => { s.widgetTemplates = keepValid<WidgetTemplate>(s.widgetTemplates, validTemplate, 40); }],
@@ -623,6 +641,10 @@ function clampPlace(w: Widget, unit: GridUnit): boolean {
   Object.assign(w, next);
   return true;
 }
+/** A program with its own shortcuts on a card: a name as Windows shows it running, never a path. */
+const validProgram = (p: NonNullable<Widget["config"]["programs"]>[number]) => !!p && typeof p === "object" && typeof p.exe === "string" && /^[^\\/:*?"<>|\p{C}]{1,100}$/u.test(p.exe)
+  && typeof p.name === "string" && p.name.length > 0 && p.name.length <= 100
+  && Array.isArray(p.shortcuts) && p.shortcuts.length <= 100 && p.shortcuts.every((id) => typeof id === "string" && id.length <= 100);
 /** One check per widget setting, named by its key, so an error can say which field is wrong (never its content). */
 const configChecks: [field: string, bad: (c: Widget["config"], w: Widget) => boolean][] = [
   ["title", (c) => c.title !== undefined && (typeof c.title !== "string" || c.title.length > 60)],
@@ -642,6 +664,7 @@ const configChecks: [field: string, bad: (c: Widget["config"], w: Widget) => boo
   ["showDate", (c) => c.showDate !== undefined && typeof c.showDate !== "boolean"],
   ["limitsAgent", (c) => c.limitsAgent !== undefined && !["codex", "claude"].includes(c.limitsAgent)],
   ["shortcutGroup", (c) => c.shortcutGroup !== undefined && (typeof c.shortcutGroup !== "string" || c.shortcutGroup.length > 60)],
+  ["programs", (c, w) => c.programs !== undefined && (w.kind !== "shortcuts" || !Array.isArray(c.programs) || c.programs.length > 20 || !c.programs.every(validProgram))],
   ["haEntities", (c) => c.haEntities !== undefined && (!Array.isArray(c.haEntities) || c.haEntities.length > 24 || c.haEntities.some((e) => typeof e !== "string" || e.length > 200))],
   ["timerDnd", (c) => c.timerDnd !== undefined && typeof c.timerDnd !== "boolean"],
   ["timerRepeat", (c) => c.timerRepeat !== undefined && typeof c.timerRepeat !== "boolean"],
@@ -655,7 +678,7 @@ const configChecks: [field: string, bad: (c: Widget["config"], w: Widget) => boo
   ["mixerMode", (c) => c.mixerMode !== undefined && !["smart", "all"].includes(c.mixerMode)],
   ["mixerPinned", (c) => !validMixerList(c.mixerPinned)],
   ["mixerHidden", (c) => !validMixerList(c.mixerHidden)],
-  ["controlTiles", (c) => c.controlTiles !== undefined && (!Array.isArray(c.controlTiles) || c.controlTiles.length < 1 || c.controlTiles.length > controlTiles.length || new Set(c.controlTiles).size !== c.controlTiles.length || c.controlTiles.some((x) => !(controlTiles as readonly string[]).includes(x)))],
+  ["controlTiles", (c) => c.controlTiles !== undefined && (!Array.isArray(c.controlTiles) || c.controlTiles.length < 1 || c.controlTiles.length > tileLimit || new Set(c.controlTiles).size !== c.controlTiles.length || !c.controlTiles.every(nameLike))],
 ];
 /** The first invalid setting of a widget, or undefined when all are valid. */
 function invalidConfig(w: Widget): string | undefined {
@@ -663,17 +686,20 @@ function invalidConfig(w: Widget): string | undefined {
   for (const [field, bad] of configChecks) if (bad(c, w)) return field;
   return validFeatureConfig(w.kind, c) ? undefined : "config";
 }
-const shortcutTypes = ["app", "folder", "url", "hotkey", "script", "system"];
+/** The kind and target of a shortcut or step: a known kind (but `not`) with a target, or one of a later version, which may do
+ * without a target (newer.ts). */
+const validKind = ({ type, target }: { type: string; target?: string }, not: string) => typeof target === "string" && type !== not && actionKinds.includes(type)
+  || unknownName(type, actionKinds) && (target === undefined || (typeof target === "string" && target.length <= 2000));
 const invalidShortcutBase = (shortcut: Shortcut) => !shortcut || typeof shortcut !== "object" || typeof shortcut.id !== "string" || typeof shortcut.label !== "string" ||
-  typeof shortcut.target !== "string" || !shortcutTypes.includes(shortcut.type);
+  !validKind(shortcut, "wait");
 const invalidShortcutDetails = (shortcut: Shortcut) =>
   (shortcut.arguments !== undefined && (typeof shortcut.arguments !== "string" || shortcut.arguments.length > 2000)) ||
   (shortcut.workingDirectory !== undefined && (typeof shortcut.workingDirectory !== "string" || shortcut.workingDirectory.length > 260)) ||
   (shortcut.confirm !== undefined && typeof shortcut.confirm !== "boolean") ||
-  shortcut.target.length > 2000;
+  shortcut.target?.length > 2000;
 const invalidIcon = (shortcut: Shortcut) => !!shortcut.icon && (shortcut.icon.length > 700_000 || !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(shortcut.icon));
 const invalidSteps = (shortcut: Shortcut) => shortcut.steps !== undefined && (!Array.isArray(shortcut.steps) || shortcut.steps.length < 1 || shortcut.steps.length > 12 ||
-  shortcut.steps.some((step) => !step || step.steps !== undefined || typeof step.target !== "string" || !["app", "folder", "url", "hotkey", "script", "audio"].includes(step.type)
+  shortcut.steps.some((step) => !step || step.steps !== undefined || !validKind(step, "system")
     // An audio profile step names the profile by its id (settings.audioProfiles).
     || (step.type === "audio" && (step.target.length < 1 || step.target.length > 64))));
 
@@ -911,23 +937,23 @@ export function repairProfile(value: unknown): { profile: Profile; repairs: Repa
   const profile = checkProfile(structuredClone(value), repairs);
   return { profile: validateProfile(profile), repairs };
 }
-/** A profile file can come from someone else: its shortcuts start programs, scripts and key presses, its widgets
- * switch Home Assistant entities and open web pages. After an import each shortcut asks for the Windows
- * confirmation first (switchable off per shortcut once checked), and Home Assistant and web actions of widgets and
- * saved widget templates ask in the dashboard. News feeds in the home network wait for a confirmation in the widget.
- * System shortcuts without steps only open fixed Windows pages and stay as they are. Games added by hand start an EXE
- * too: the host asks before their first start. */
-export function markImportedActions(profile: Profile): Profile {
-  for (const shortcut of profile.shortcuts) if (shortcut.type !== "system" || shortcut.steps) shortcut.confirm = true;
+/** A profile file can come from someone else: its shortcuts start programs, scripts and key presses, its widgets do the same with
+ * their buttons and long presses. Each gets the marks and asks once, before its first start, unless `current`, the profile the person
+ * uses now, has the same already (actions/asking.ts; what is harmless never asks, that is the host's table). News feeds in the home
+ * network wait for a confirmation in the widget. System shortcuts without steps only open fixed Windows pages and stay as they are.
+ * Games added by hand start an EXE too: the host asks before their first start. */
+export function markImportedActions(profile: Profile, current?: Profile): Profile {
+  const own = ownWork(current?.shortcuts ?? [], current && actionsOf(current));
+  for (const shortcut of profile.shortcuts) if (shortcut.type !== "system" || shortcut.steps) markForeign(shortcut, own);
   for (const game of profile.settings.games?.manual ?? []) game.confirm = true;
-  // Also the own pages of device layouts: their actions came with the file too.
-  for (const page of allPages(profile))
+  // Also the pages of device layouts, shown or not: their actions came with the file too.
+  for (const page of storedPages(profile))
     for (const w of page.widgets) {
-      if (w.config.custom) markImportedCustom(w.config.custom);
-      markImportedAction(w.config.longPress);
+      if (w.config.custom) markImportedCustom(w.config.custom, own);
+      markImportedAction(w.config.longPress, own);
       if (w.config.newsFeeds) markImportedFeeds(w.config.newsFeeds);
     }
-  for (const t of profile.settings.widgetTemplates ?? []) markImportedCustom(t.custom);
+  for (const t of profile.settings.widgetTemplates ?? []) markImportedCustom(t.custom, own);
   return profile;
 }
 export function overlaps(

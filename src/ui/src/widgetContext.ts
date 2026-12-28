@@ -14,6 +14,10 @@ export const WidgetIdContext = createContext<string | null>(null);
  * data has anyway; the readers (useDemand, usePingDemand) and Spotify stay off. */
 export const StillPreviewContext = createContext(false);
 
+/** True in the editor of an own widget: a curve that has no values yet shows a quiet drawing of one in their place, so a
+ * ready-made widget looks as it will. Never on the dashboard. */
+export const SketchContext = createContext(false);
+
 /** Phone and tablet: decides per widget whether it is shown or a calm surface instead (children = the widget). */
 export type WidgetGate = ComponentType<{ widget: Widget; children: ReactNode }>;
 export const WidgetGateContext = createContext<WidgetGate | null>(null);

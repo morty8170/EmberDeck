@@ -9,7 +9,7 @@ quoted in the [German README](../README.de.md).
 - [Pages and widgets](#pages-and-widgets)
 - [Hardware details and speed test](#hardware-details-and-speed-test)
 - [Editing the layout](#editing-the-layout)
-- [The widget builder](#the-widget-builder)
+- [Your own widgets](#your-own-widgets)
 - [Themes and backgrounds](#themes-and-backgrounds)
 - [Automatic views](#automatic-views)
 - [Shortcuts, PC actions and hotkeys](#shortcuts-pc-actions-and-hotkeys)
@@ -141,7 +141,7 @@ portrait changes and arranges the pages automatically again.
 | **Hardware** | Pick any sensor; numbers, bars or graph; **Warning threshold for % and °C** (clock, fan and other units never warn). Many sensors scroll inside the card; other GPU sensors are named by themselves, for example "GPU Core · Temperature"; when the sensors fail, the card says why. Values and temperatures grow with the size of each CPU, GPU and RAM card. CPU, GPU and RAM show the model, for example "Ryzen 7 7800X3D", "RTX 4070" or "32 GB DDR5-6000", shortened by whole words on smaller cards (**Show model names**, **Modellnamen zeigen**, on by default; read locally). **Show min/max temperature** (**Min/Max-Temperatur zeigen**, off by default) adds the lowest and highest value of each temperature since EmberDeck started, for example "↓ 38 · ↑ 81"; **Reset min/max** (**Min/Max zurücksetzen**) in the same settings starts over. While no card with sensors is on screen, the sensors are read only every 15 seconds, so a short peak in between can be missed; the values are kept in memory only and start over with every start of EmberDeck. **Show every** (**Anzeige alle**) 2, 4, 6 or 10 seconds only thins out the display; while the card is shown the sensors are measured every 2 seconds. Values older than 10 seconds (a sensor reading that hangs) are greyed and dated. A tap on a row opens its [detail view](#hardware-details-and-speed-test) |
 | **Network** | Download, upload, ping and packet loss (the ping only runs while it is on screen; its target is set under **Settings → Appearance → Formats → Ping target**). On the PC the card's title opens the network's [detail view with the speed test](#hardware-details-and-speed-test) |
 | **Media** | Any Windows media session; optionally the weather while nothing plays (**Show weather while nothing plays**, off by default, also offered on the idle card). **Visualizer** (off by default) adds a live spectrum behind the title and buttons while music plays, in the colours of the cover: bars, line, blocks or wave. Like the media page's spectrum and the audio island, it also runs with **Reduce motion** |
-| **Audio mixer** | Output, the apps you adjust and the microphone; **Choose apps in the mixer** on the widget shows or hides apps, **+N** opens the full mixer, the mouse wheel changes the volume |
+| **Audio mixer** | Output, your game, what you hear and the microphone; the button at the top right pins or hides apps, the title opens the full mixer, the mouse wheel changes the volume |
 | **Audio device** | Switch the default output with one tap. A row is never cut off at the card's edge: a small card shows compact one-line rows, and when even those do not all fit, **+N more** (**+N weitere**) pages through the rest |
 | **Volume**, **Mute mic**, **Do not disturb** | Single tiles. **Volume** sets the volume right on the tile: tap or drag the bar, on wider tiles also **−** and **+** (5 % steps); a change unmutes a muted output, and the tile's name opens the mixer. **Mute mic** also mutes the microphone Windows uses for calls (communications device) when it is a different one, and shows **On** only when both are muted |
 | **PC controls** | Your choice of tiles: volume, OLED protection, mute mic, do not disturb, lock, sleep, restart, shut down, power plan, brightness (**Brightness**, **Helligkeit**: one slider per monitor over DDC/CI; a monitor without DDC/CI says so) |
@@ -165,21 +165,31 @@ portrait changes and arranges the pages automatically again.
 | **Calendar**, **Home switches** | Need [Home Assistant](integrations.md#home-assistant). When not all chosen switches fit, **+N** opens a list of all of them; when the events cannot be fetched, the calendar keeps the last ones marked "not updated" |
 | **Discord** | Needs the [Discord integration](integrations.md#discord) |
 | **AI Center**, **Usage limits** | Need [Codex or Claude Code](integrations.md#ai-coding-agents-codex-and-claude-code) (optional); the limits show whether they last until the reset at the current pace, one row per agent and one column per period (very flat cards show only the numbers). Approvals of Claude sessions in your own terminal can optionally be answered on the panel too. **AI Center** is at least 4 × 2; lower cards leave out the task text and then the limits, the open button always stays |
-| **Custom widget** | See [the widget builder](#the-widget-builder) |
+| **Custom widget** | See [your own widgets](#your-own-widgets) |
 
 If a widget's data source is missing, the widget says so and how to fix it. It never shows invented values. Widgets
 that need an optional integration show a large **Guide and setup** (**Anleitung und Einrichtung**) button that opens
 its [guide page](integrations.md).
 
-The **Audio mixer** widget shows what people usually adjust: the output, the running game, voice chat, music players,
-browsers, anything that is playing right now and the microphone. Background programs such as RGB or wallpaper tools
-stay out. **Essentials only** (**Nur Wichtiges**) or **All apps** (**Alle Apps**) is chosen in the widget's settings;
-**Choose apps in the mixer** (**Apps im Mixer wählen**) at the top right of the widget shows or hides single apps.
-Strips that do not fit completely are behind **+N**, which opens the full mixer; the output always stays on the card,
-and the microphone from three strips on. The full mixer shows the same app choice as the widget; **Show all apps**
-(**Alle Apps zeigen**) shows the hidden ones as well. Opened from the menu bar, it uses the choice of the mixer widget
-on the current page. An app that Windows plays on another output (set in the Windows app volume settings, for example
-Discord on a headset) has its own strip with that device below its name. Changes made outside EmberDeck (volume keys,
+The **Audio mixer** widget shows only what counts right now: the output, your running game, every app you hear or have
+heard in the last five minutes (an app in a call counts, too, while nobody speaks) and the microphone. An app that is
+merely open stays out, and so do background programs such as RGB or wallpaper tools. Every app is there once, with its own
+name and icon, however many outputs it plays on; its fader moves all of them together. An app keeps its place until it
+leaves, and while you touch the mixer nothing on it changes places. An app you muted here stays until you unmute it or
+close it, so you find it again.
+
+The button at the top right of the widget (**Choose apps in the mixer**, **Apps im Mixer wählen**) opens the list of
+apps beside the card. Tap an app to keep it there all the time (**Pinned**, **Angeheftet**) or, if it is on the card, to
+keep it away (**Stays hidden**, **Bleibt weg**); the next tap goes back to automatic. **Essentials only**
+(**Nur Wichtiges**) is the choice described above, **All apps** (**Alle Apps**) shows every app that can make sound. The
+same list is in the widget's settings, also for the mixer of a phone or tablet.
+
+The output is always first, the microphone last once there is room for four strips. How many apps have no room says **+N**
+in the title, which opens the full mixer; there **Show all apps** (**Alle Apps zeigen**) shows the hidden ones as well,
+and a second line names the outputs an app plays on if that is not only the usual one. Opened from the menu bar, it uses
+the choice of the mixer widget on the current page. If Windows sends calls to another output, as headset software often
+sets it up, the first fader says which one it moves, for example "Gaming only". On low cards the level moves with your
+finger instead of jumping to it, so a tap by accident changes nothing. Changes made outside EmberDeck (volume keys,
 Windows settings, an app that starts playing) show up right away.
 
 ### Clock designs
@@ -357,7 +367,7 @@ The library shows each widget before you add it, as it will look on your dashboa
 - **Find a widget.** On the left are the search field (typos and other words are fine, for example "lautstarke" or
   "sound"; opened with the mouse or the keyboard, the field takes the cursor), behind the filter button the categories
   **All** (**Alle**),
-  **Custom** (**Eigene**: your templates from the widget builder first, then **Custom widget**), **Time & info**
+  **Custom** (**Eigene**: your own templates first, then **Custom widget**), **Time & info**
   (**Zeit & Info**), **System**, **Media & audio** (**Medien & Audio**), **Control** (**Steuerung**), **Smart home**
   (**Smart Home**), **Games** (**Spiele**) and **AI & development** (**KI & Entwicklung**), and the list. Widgets that use
   an optional service say so (for example **Optional: Home Assistant**). The largest free area of the page is given in
@@ -396,35 +406,69 @@ drag onto the device, see [cards and pages](phone-and-tablet.md#cards-and-pages)
   <img src="media/widget-library-small.webp" width="40%" alt="The library on a small 800 by 480 panel: the preview of the Timer as a page of its own with sizes, the page map and the kind of timer">
 </p>
 
-## The widget builder
+## Your own widgets
 
-**Custom widget** lets you build a widget without code:
+**Custom widget** (**Eigenes Widget**) shows what you choose and does what you choose, without code. You edit it on the
+PC's dashboard, or for one device in the window **Phone & tablet**; a phone or tablet itself never edits.
 
-- **Blocks:** text, value, ring, bar, history graph, image, button and switch.
-- **Arrangement** (**Anordnung**): **Side by side** (**Nebeneinander**), **Stacked** (**Untereinander**) or **Grid**
-  (**Raster**). It stays as long as every block can be read. On a card too flat or too narrow for it, the blocks move
-  into other rows, in the same order, instead of being cut off.
-- **Data:** sensors, media, Home Assistant, network, time, Discord, audio, the running game, EmberDeck itself,
-  **System** (drive usage and free space, battery level, power plan, sleep timer) and simple formulas.
-- **Rules:** change a colour or hide a block above or below a threshold. For on/off values (playing, muted, do not
-  disturb) a rule offers **on (1)** and **off (0)**, which work in every interface language.
-- **Actions:** on tap or long press, for example run a shortcut, toggle a Home Assistant entity or apply an
-  [audio profile](#audio-profiles). The same actions are available for a long press on any card (widget settings).
+**Ways in.** In everyday use the dashboard has no edit buttons:
 
-Save a widget as a template, and export or import it as `*.emberdeck-widget.json`:
+- Hold the widget, right-click it or press the menu key, then tap **Edit widget** (**Widget bearbeiten**). If the card or
+  one of its parts has a long press of its own, that one runs instead; use one of the other ways then.
+- While you [customise the layout](#editing-the-layout), a pencil stands on the card.
+- The card's settings have **Edit widget**, too.
+- A new one from **Add widget** (**Widget hinzufügen**) opens at once with the ready-made widgets.
 
-- **Export** (**Exportieren**) shortens web links to their address and path: parameters after `?`, anchors after `#`
-  and a name or password before the host are left out, so a shared file does not carry access keys. The builder says
-  how many links it shortens.
-- **Import** (**Importieren**) first shows a preview: the widget's name, its blocks, the data it reads (sensors,
-  media, Home Assistant entities …) and every action with what it does (switch a Home Assistant entity, open a web
-  page, a PC action, an EmberDeck action, a shortcut or audio profile that is missing on this PC). Nothing runs or is
-  saved until you tap **Load into the builder** (**In den Baukasten laden**).
+**How it works.** The dashboard steps back, your real widget stands at the right, the shelf at the left. On an upright
+screen, and for a very wide widget, the widget is above and the shelf below.
+
+- **Tap something on the shelf** and it is in the widget. The tiles show what the value is right now. The search
+  understands everyday words in English and German.
+- **Tap a part of the widget** to change it: its name, its look (**Number**, **Ring**, **Bar**, **History**), its size,
+  or **Red when it gets too much** (**Rot, wenn es zu viel wird**) with a limit you set with − and +. **More settings**
+  (**Mehr einstellen**) has the value it reads, unit, decimals, range, colour, what a tap and a long press do, and rules
+  that show another colour or hide the part. A part whose look has no room on this card says so and shows its number.
+- **Button or switch** (**Knopf oder Schalter**, under **More settings**): a switch shows whether something is on, and its tap
+  may do something else than what it shows, for example show a lamp and open a web page.
+- **Ask every time** (**Jedes Mal fragen**, under **More settings**): what you built starts at once, also a restart. With this
+  switch EmberDeck shows before every run what is about to happen, for the tap and for the long press separately.
+- **Drag** to put something in a certain place, to sort the parts, or onto **Let go here to remove it** (**Hier loslassen
+  zum Entfernen**). Nothing needs dragging: the arrows and the bin of an open part do the same.
+- **With the keyboard** arrows go from tile to tile, Enter adds, Shift and the arrows sort a part, Delete removes it,
+  Ctrl+Z goes a step back and Escape closes one thing after the other.
+- On and off are shown in words (**On**, **Muted**), also on a button, inside a text and for who speaks in Discord. A
+  widget from before 0.36 keeps its 1 and 0 until you switch on **In words** (**In Worten**) for that part.
+- Everything counts at once and is saved by itself. Undo goes back step by step, but never behind the moment you opened
+  the editor. An empty widget is not saved: the one from before stays.
+
+**Values and buttons:** sensors, network, media, sound, Discord, the running game, time, EmberDeck itself, drives,
+battery, power plan, sleep timer, Home Assistant and a value you calculate yourself; buttons and switches for EmberDeck,
+music, the PC, Discord, your shortcuts, [audio profiles](#audio-profiles), Home Assistant and web pages; text and pictures.
+A widget holds up to twelve parts.
+
+**The whole widget** (the button beside **Done**): the arrangement (**Anordnung**), **Side by side** (**Nebeneinander**),
+**Stacked** (**Untereinander**) or **Grid** (**Raster**). It stays as long as every part has room in it. On a card too flat
+or too narrow for that, the parts move into other rows, in the same order, instead of being cut off.
+
+**Templates.** Eight ready-made widgets and your own ones. Where you have already built something, a template first only
+shows itself. **Apply** (**Übernehmen**), **Done** (**Fertig**) or simply going on with it takes it, **Back** (**Zurück**)
+leaves it. A message then says that your widget was replaced, and **Undo** in it brings yours back, also after **Done**.
+**Keep as a template** (**Als Vorlage merken**) keeps the widget as it is now.
+
+**Files.** Save a widget as `*.emberdeck-widget.json` or load one:
+
+- **Save as a file** (**Als Datei sichern**) shortens web links to their address and path: parameters after `?`, anchors
+  after `#` and a name or password before the host are left out, so a shared file does not carry access keys. A message
+  says how many links were shortened.
+- **Load from a file** (**Aus Datei laden**) first shows a preview: the widget's name, its parts, the data it reads
+  (sensors, media, Home Assistant entities …) and every action with what it does (switch a Home Assistant entity, open a
+  web page, a PC action, an EmberDeck action, a shortcut or audio profile that is missing on this PC). Nothing is in your
+  widget until you tap **Load** (**Laden**), and loading runs nothing.
 - A file is refused, not loaded in part, when it is not a valid template, when a text contains hidden control or
   direction characters, when a web address has a name or password before the host, or when a Home Assistant entity
   is not a valid entity ID.
-- Home Assistant and web actions from an imported widget ask before every run until you choose them again in the
-  builder.
+- Actions from a file that could do harm (Home Assistant, web pages, Discord, PC actions that end the session and the like)
+  ask once, before their first run; the preview says which ones. After **Run** (**Ausführen**) they count as your own.
 
 ## Themes and backgrounds
 
@@ -527,27 +571,47 @@ actions, optionally in groups. For safety:
 - Programs and scripts need a full path on a local drive; network and device paths are refused. A program is always an
   `.exe` file: EmberDeck does not start link files (`.lnk`, `.url`), and batch files (`.bat`, `.cmd`) belong under
   **Script** (**Skript**).
-- Scripts, programs with arguments and a changed start folder ask for confirmation.
-- A key combination asks once per combination each time EmberDeck runs; a multi-step action asks every time. The
-  keys go to the program you used before EmberDeck (for example the game or editor in front), not to EmberDeck.
-- Shortcuts from an imported profile ask every time, on the PC and on a phone or tablet, until you switch off
-  **Confirm before running** (**Vor dem Ausführen bestätigen**) for each of them (scripts, programs with arguments
-  and multi-step actions keep asking). Only buttons that do nothing but open one of EmberDeck's fixed Windows targets
-  (such as sound, display or Discord) open at once. A **Windows** button that an earlier version saved together with
-  several steps counts as imported and asks as well. Games that were added by hand in an imported profile ask before
-  their first start.
-- The confirmation lists the kind of action, the program with its full path, the complete arguments and the start
-  folder, and says when the action comes from an imported profile. The profile's label only appears small and marked
-  as such. Hidden or direction-changing characters are shown as `[U+…]`, and characters outside plain ASCII in paths
-  and arguments are highlighted. **Abbrechen** (Cancel) is preselected; after it nothing starts, and a short message
-  says so.
+- What you built yourself starts at once, whatever it does. To see every time what is about to happen, switch on **Ask every
+  time** (**Jedes Mal fragen**) in the shortcut. The question on the PC then has a box **Don't ask again** (**Nicht mehr
+  fragen**): tick it and choose **Run** (**Ausführen**), and the switch is off again.
+- Several steps are checked together before the first one runs (for example whether the file, the game or the smart home
+  device is there), and if the shortcut asks, it asks one question for all of them. The steps then run in order; the
+  first one that fails ends the run, and the message names it. A shortcut that is still running does not start a second
+  time; only louder, quieter and the next or previous one count every quick tap.
+- An **HDR** step (**HDR on or off**, **HDR an oder aus**) switches one screen or all of them. To turn all of them over: if
+  every screen that supports HDR is on, all go off, otherwise all go on. Screens that cannot are passed over; only if none
+  can does the step fail. A chosen screen that is off or not connected ends the shortcut with a message, and no other screen
+  is switched instead. After you moved it to another port, choose it again in the shortcut.
+- Keys go to the program you used before EmberDeck (for example the game or editor in front), not to EmberDeck.
+- A shortcut from a file asks once, before its first start, on the PC or on the phone or tablet you start it from, and shows
+  everything it does. After **Run** (**Ausführen**) it counts as your own, in all your profiles; after **Cancel**
+  (**Abbrechen**) it asks again next time. Steps that can do no harm (music, volume, brightness, HDR, a view, a timer, a
+  Windows page and the like) do not ask.
+- A step or shortcut you move or copy takes this along; one you change is your own. Several steps that you have already, but
+  in an order or combination that came from the file, ask as well.
+- EmberDeck cannot see who made a file or who built a step. So a file you saved yourself asks once, too, when you read it on
+  another PC, and so does something you build that does exactly the same as a step from a file you have not agreed to yet.
+  What you deleted counts for this until no profile and no daily backup holds it any more.
+- Shortcuts marked before 0.36 (imported ones, and those with the old **Confirm before running**) go on asking every time.
+  EmberDeck cannot tell the two apart; **Don't ask again** (**Nicht mehr fragen**) ends it with one tap.
+- Buttons of widgets for PC actions and Discord that came from a file before 0.36 were never marked. They count as your own and
+  start at once, also from a phone or tablet that may use them. If you do not trust such a widget, choose the action again in the
+  builder or remove it.
+- Games that were added by hand in an imported profile ask before their first start.
+- The question says why it asks and lists what happens, the program with its full path, the complete arguments and the
+  start folder. Where only some of the steps came from a file, those are marked **(from the file)** (**(aus der Datei)**).
+  Names and words that come with the profile, such as its label, an audio profile, a theme or a Discord channel, are marked
+  **(from the profile)** (**(vom Profil)**). In a text that is typed, `[Enter]` marks where the Enter key is pressed.
+- Hidden or direction-changing characters are shown as `[U+…]`. In paths, addresses and arguments every character outside
+  plain ASCII is highlighted; in a text to type, only a letter of another alphabet that stands in for a Latin one.
+  **Cancel** (**Abbrechen**) is preselected; after it nothing starts, and a short message says so.
 - News feeds of an imported profile that point into your home network (a name without a dot, `.local` and similar, or
   a private IP address) are not fetched until you press **Allow fetching** in the widget.
 
 A key combination joins keys with `+`, for example `Ctrl+Shift+M`, `Alt+Left` or `RCtrl+Num7` (up to five keys).
 Allowed are letters, digits, `F1`–`F24`, `Ctrl`/`Alt`/`Shift`/`Win` (also `RCtrl`, `RAlt`, `RShift`), the arrow keys
 `Up`/`Down`/`Left`/`Right`, `Home`/`End`/`PgUp`/`PgDn`, `Ins`/`Del`, `Tab`, `Space`, `Backspace`, `Enter`, `Esc`,
-`PrintScreen`, `Pause`, the number pad `Num0`–`Num9`, `NumPlus`, `NumMinus`, `NumMultiply`, `NumDivide`, `NumDecimal`
+`PrintScreen`, `Pause`, `ScrollLock`, the number pad `Num0`–`Num9`, `NumPlus`, `NumMinus`, `NumMultiply`, `NumDivide`, `NumDecimal`
 and the media keys `PlayPause`, `NextTrack`, `PrevTrack`, `Stop`, `VolumeUp`, `VolumeDown`, `Mute`. Punctuation keys are
 left out because they sit in different places on different keyboard layouts. EmberDeck sends the keys with their real
 scan codes, so games that read the keyboard directly see them too. Windows does not let keys through to a window that
@@ -561,12 +625,11 @@ setup before you choose a screen, the window **Phone & tablet** when EmberDeck r
 full screen switched off; full screen on the panel stays without a title bar and starts there directly.
 
 **PC actions** can lock the PC, sleep, turn the screens off, hibernate, sign out, restart and shut down. Lock, sleep,
-hibernate, sign out, restart and shut down always ask first, wherever you start them: the **PC actions** widget, the
-**PC controls**, the menu bar and buttons from the widget builder. The confirm button only works after about half a
-second and **Cancel** (**Abbrechen**) is preselected, so a double tap cannot confirm by
-accident. Only **Displays off**
-(**Bildschirme aus**) runs at once, because any input wakes the screens. A global lock hotkey stays immediate, like
-<kbd>Win</kbd>+<kbd>L</kbd>.
+hibernate, sign out, restart and shut down always ask first in the **PC actions** widget, the
+**PC controls** and the menu bar; a shortcut and a button of your own widgets ask only with **Ask every time**. The
+confirm button only works after about half a second and **Cancel** (**Abbrechen**) is preselected, so a double tap cannot
+confirm by accident. Only **Displays off** (**Bildschirme aus**) runs at once, because any input wakes the screens. A
+global lock hotkey stays immediate, like <kbd>Win</kbd>+<kbd>L</kbd>.
 
 **Settings → Hotkeys** turns global hotkeys on (they are off by default) and assigns key combinations, for example to
 mute the microphone, toggle do not disturb or OLED protection, control media, mute Discord, switch views, show and
@@ -593,8 +656,9 @@ Windows games list and games you added yourself.
 
 ## Audio, media and notifications
 
-- **Mixer** in the menu bar: master volume with large one-percent buttons, volume per program, output devices,
-  microphones and [audio profiles](#audio-profiles). With a mouse, the wheel over a fader changes the volume.
+- **Mixer** in the menu bar: a fader for the output, each app and the microphone, below them the output devices,
+  microphones, [audio profiles](#audio-profiles) and a link to the Windows volume mixer. With a mouse, the wheel over a
+  fader changes the volume.
 - **Media:** any app that reports to Windows (music players, browsers, video players) can be controlled. Shuffle,
   repeat and seeking appear when the player supports them. With several players at once (for example Spotify and a
   video in the browser), the Media view shows one button per player; tap one to show and control it instead of the
@@ -630,10 +694,9 @@ little quieter) or "Speakers". Open the **Mixer** in the menu bar; below the dev
 - A profile sets the output and the microphone as Windows default for everything, including calls, then the volumes.
 - **With view** (**Bei Ansicht**) applies a profile automatically when the dashboard switches to that view, for
   example a headset profile for **Gaming**. Each view can have one profile; nothing changes when EmberDeck starts.
-- In the widget builder, and for a long press on any card, **Audio profile** is available as an action.
+- In your own widgets, and for a long press on any card, **Audio profile** is available as an action.
 - In a shortcut's multi-step action (**Settings → Shortcuts → Advanced**), **Add as step** (**Als Schritt anhängen**)
-  adds a profile as a step. The chain asks once and names the profile; devices that were missing are named after the
-  chain has run. A chain that names a deleted profile does not start.
+  adds a profile as a step. This does not ask; devices that were missing are named after the chain has run. A chain that names a deleted profile does not start.
 - A device that is not connected is skipped and named, and so is an app that has no sound at that moment. A device
   whose Windows ID changed (for example after a driver update) is found by its exact name.
 - The refresh button saves the current state into an existing profile; deleting asks once more.
@@ -735,7 +798,7 @@ screen** or **Both**.
   Export and import a profile as a file; exports never contain tokens or passwords.
   **Leave out personal data** (on by default) makes an export for sharing without weather location, monitor, hotkeys,
   program paths and addresses of shortcuts, notes, checklists, picture folders, feed addresses, repositories,
-  favourites, an own ping address, the names of your audio devices, the battery devices chosen for a widget and Home Assistant devices (also
+  favourites, an own ping address, the names of your audio devices, the battery devices chosen for a widget, the apps chosen for an audio mixer and Home Assistant devices (also
   in built widgets, templates and long-press actions, whose web addresses keep only scheme, host and path); switched
   off, the export is a complete backup for yourself. [Audio profiles](#audio-profiles) stay in the shared file with
   their name, view and volumes; on the other PC, set the devices as wanted and press the refresh button of the profile.
@@ -751,8 +814,12 @@ screen** or **Both**.
   profiles. Even **Reset everything** keeps connections and credentials (Home Assistant, Discord, Spotify, Steam, API
   keys); remove them under **Settings → Integrations**.
 - A profile, backup or import with values this version does not know (for example from a newer version) still opens:
-  unknown widgets, dock entries and shortcuts are left out, invalid settings go back to their defaults, and a message
+  unknown widgets and dock entries are left out, invalid settings go back to their defaults, and a message
   says how many entries were changed. The original file is kept as `profile.unreadable-….json` in the data folder.
+  Smaller things a newer version added stay in the profile and wait for it: a tile of the PC controls is not shown, a
+  block of a built widget and a hotkey say **Needs a newer EmberDeck.** (on a card too small for the words the block
+  shows an arrow in a circle), a shortcut keeps its tile and says so when tapped, and an action chain with such a step
+  does not start at all.
   A setting that is missing altogether gets its default; a message about an invalid profile names the view, page,
   widget and field. A profile saved by a newer version says so once at start.
 - **Help & info → Remove EmberDeck → Remove EmberDeck completely** (installed copies only, asks first and names the
@@ -762,7 +829,8 @@ screen** or **Both**.
   autostart and hooks come back.
 - If a profile file cannot be read (for example after a disk problem), EmberDeck does not overwrite it. When the
   previous version of the file can be read, it loads that one, says so and keeps the unreadable file. Otherwise it
-  offers the previous version, the daily backups, your other profiles, **Import file …** or a fresh start. If the
+  offers the previous version, the daily backups, your other profiles, **Import file …** or a fresh start. Hotkeys from
+  such a file come switched off, because a key press asks nobody. If the
   interface itself could not finish starting, it saves nothing and offers **Reload** (**Neu laden**).
 - If saving fails (for example a full disk), **Settings** in the menu bar shows a red mark until a save works again;
   EmberDeck tries again every 30 seconds.

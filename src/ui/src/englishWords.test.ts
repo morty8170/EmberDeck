@@ -60,9 +60,9 @@ function withGermanName(texts: readonly TextPair[], names: readonly TextPair[]) 
   });
 }
 
-/** What stays short: the set phrase for news, an answer in the user's own voice and the texts of the usage question, which
+/** What stays short: the set phrases for news and for the box that ends a question, an answer in the user's own voice and the texts of the usage question, which
  * docs/usage-consent-text.md keeps word for word. */
-const keptShort = /\bwhat's[ -]new\b|\bI'm already in\b|\bGlad you're on board\b|\bThe community numbers can't be reached\b/gi;
+const keptShort = /\bwhat's[ -]new\b|\bdon't ask again\b|\bI'm already in\b|\bGlad you're on board\b|\bThe community numbers can't be reached\b/gi;
 const shortForm = /\b[a-z]+n't\b|\bI'm\b|\b(?:I|you|we|they)'(?:re|ve|ll|d)\b|\b(?:it|that|what|who|where|there|here|he|she|let)'(?:s|ll|d)\b/i;
 const withShortForm = (texts: readonly TextPair[]) => texts.filter(({ english }) => shortForm.test(english.replace(keptShort, ""))).map(({ where, english }) => `${where}: ${english}`);
 
@@ -70,6 +70,8 @@ describe("English texts", () => {
   it("hold no German word", () => {
     // A word both languages use belongs to `shared` in test/shownTexts.ts.
     expect(pairs.length).toBeGreaterThan(5000);
+    // The names of the steps stand in a table of their own form.
+    expect(windows.filter(({ where }) => where.includes("/StepTable.cs:")).length).toBeGreaterThan(80);
     expect(withGermanWord(pairs, pairs)).toEqual([]);
   });
 
@@ -85,6 +87,10 @@ describe("English texts", () => {
   it("use curly quotation marks, as the German ones do, and a straight apostrophe", () => {
     // The installer's few texts stand in Windows' own setup dialogs: straight marks there, in both languages.
     expect(pairs.filter(({ where, english }) => (where.startsWith("installer/") ? /[‘’“”]/ : /["‘’]/).test(english)).map(({ where, english }) => `${where}: ${english}`)).toEqual([]);
+    // Android's own spelling (\' and &amp;) is read as the phone shows it.
+    const android = androidPairs();
+    expect(android.filter(({ german, english }) => /\\|&\w+;/.test(german + english)).map(({ where }) => where)).toEqual([]);
+    expect(android.filter(({ english }) => /[a-z]'s\b/.test(english)).length).toBeGreaterThan(3);
   });
 
   it("write their words out instead of using short forms", () => {

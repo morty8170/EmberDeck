@@ -77,18 +77,20 @@ describe("an update keeps the profile", () => {
 
   it("cards at the smallest sizes of 0.34 keep their size, coarse and fine", () => {
     // The minimum sizes of 0.34 (width × height, 12 × 6); fine pages allowed 3 rows for the kinds named there.
-    const small: Record<WidgetKind, [number, number]> = { game: [3, 2], clock: [2, 2], weather: [2, 2], sensors: [3, 2], media: [3, 2], mixer: [3, 2], controls: [3, 2], agents: [4, 3],
+    const small: Partial<Record<WidgetKind, [number, number]>> = { game: [3, 2], clock: [2, 2], weather: [2, 2], sensors: [3, 2], media: [3, 2], mixer: [3, 2], controls: [3, 2], agents: [4, 3],
       shortcuts: [3, 1], oled: [2, 2], discord: [3, 2], notifications: [3, 2], limits: [3, 2], audiodevices: [3, 2], homecontrols: [3, 2], network: [2, 2], timer: [2, 2], calendar: [3, 2],
       windows: [3, 2], volume: [2, 2], micmute: [2, 2], dnd: [2, 2], custom: [2, 2], power: [2, 2], notes: [2, 2], checklist: [2, 2], photos: [2, 2], storage: [2, 2], batteries: [2, 2],
       powerplan: [2, 2], news: [3, 1], markets: [2, 2], github: [2, 2], friends: [3, 2] };
     const fineRows: Partial<Record<WidgetKind, number>> = { clock: 3, sensors: 3, network: 3, volume: 3, micmute: 3, dnd: 3 };
-    expect(Object.keys(small).sort()).toEqual(Object.keys(widgetCatalog).sort());
+    // The kinds that came later (0.36) have no size of 0.34 to keep.
+    const later: WidgetKind[] = ["hdr", "capture", "phone"];
+    expect([...Object.keys(small), ...later].sort()).toEqual(Object.keys(widgetCatalog).sort());
     const custom = { custom: { layout: "row" as const, blocks: [{ id: "b", type: "value" as const, label: "Ping", source: { kind: "network" as const, field: "ping" as const } }] } };
     const saved = profile034();
     const kinds = Object.keys(small) as WidgetKind[];
     // One view holds at most twelve pages: four cards on a page, the fine twin of each page in another view.
     const pages = (fine: boolean) => Array.from({ length: Math.ceil(kinds.length / 4) }, (_, page) => ({ id: `${fine ? "fine" : "coarse"}${page}`, name: `Page ${page}`, ...(fine ? { fine: true as const } : {}),
-      widgets: kinds.slice(page * 4, page * 4 + 4).map((kind, i) => { const [w, h] = small[kind], unit = fine ? 2 : 1; return { id: `${fine ? "fine" : "coarse"}-${kind}`, kind, x: (i % 2) * 6 * unit, y: Math.floor(i / 2) * 3 * unit,
+      widgets: kinds.slice(page * 4, page * 4 + 4).map((kind, i) => { const [w, h] = small[kind]!, unit = fine ? 2 : 1; return { id: `${fine ? "fine" : "coarse"}-${kind}`, kind, x: (i % 2) * 6 * unit, y: Math.floor(i / 2) * 3 * unit,
         w: w * unit, h: fine ? fineRows[kind] ?? h * 2 : h, config: kind === "custom" ? custom : {} }; }) }));
     saved.layouts.standard = pages(false);
     saved.layouts.media = pages(true);

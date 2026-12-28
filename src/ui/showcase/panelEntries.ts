@@ -4,8 +4,8 @@
 import { clockDesigns, clockDials, withDesign, withFace } from "../src/clock/clockConfig";
 import { sampleCustom, type Block, type CustomWidget, type DataSource } from "../src/custom";
 import { widgetCatalog } from "../src/profile";
-import { controlTiles, type Notification, type PendingRequest, type Profile, type Shortcut, type WidgetConfig, type WidgetKind } from "../src/types";
-import type { DemoBundle } from "./demo-data";
+import { controlTiles, type Notification, type PendingRequest, type Profile, type Shortcut, type Snapshot, type WidgetConfig, type WidgetKind } from "../src/types";
+import { appIcons, headsetSound, type DemoBundle } from "./demo-data";
 
 /** What the page is told instead of the demo data. */
 export interface State {
@@ -34,6 +34,23 @@ export interface Entry {
   settings?: Partial<Profile["settings"]>;
   /** A state beside the usual one: left out by -Quick. */
   extra?: true;
+}
+
+/** The HDR card with one screen to five, and in every state the host has a word for (HdrService); null: not read yet. */
+export function hdrStates(): { name: string; hdr: NonNullable<Snapshot["hdr"]> | null }[] {
+  type Screen = NonNullable<Snapshot["hdr"]>[number];
+  const at = (id: number, place: Screen["place"], state: Screen["state"], more: Partial<Screen> = {}): Screen => ({ id: `demo-${id}`, number: id, place, state, ...more });
+  const deck = at(9, "deck", "unsupported"), left = at(1, "left", "off"), many = (count: number, state = (i: number): Screen["state"] => i % 2 ? "off" : "on") => Array.from({ length: count }, (_, i) => at(i + 1, "number", state(i), i === 3 ? { main: true } : {}));
+  return [
+    { name: "one", hdr: [at(1, "only", "off", { main: true })] }, { name: "one-on", hdr: [at(1, "only", "on", { main: true })] }, { name: "one-deck", hdr: [at(1, "only", "on", { main: true }), deck] },
+    { name: "one-busy", hdr: [at(1, "only", "off", { main: true, busy: true })] }, { name: "one-policy", hdr: [at(1, "only", "blocked", { main: true, reason: "policy" })] },
+    { name: "three", hdr: [left, at(2, "middle", "on", { main: true }), at(3, "right", "off"), deck] }, { name: "five", hdr: [...many(5), deck] }, { name: "five-off", hdr: many(5, () => "off") },
+    { name: "busy", hdr: [at(1, "left", "on", { busy: true }), at(2, "right", "off", { main: true }), deck] }, { name: "paused", hdr: [at(1, "left", "blocked", { reason: "windows" }), at(2, "right", "on", { main: true }), deck] },
+    { name: "policy", hdr: [at(1, "left", "blocked", { reason: "policy" }), at(2, "right", "blocked", { main: true, reason: "policy" })] }, { name: "mirrored", hdr: [at(1, "top", "mirrored", { main: true }), at(2, "bottom", "on")] },
+    { name: "unknown", hdr: [left, at(2, "right", "unknown", { main: true }), deck] },
+    { name: "none", hdr: [at(1, "only", "unsupported", { main: true }), deck] }, { name: "none-three", hdr: [at(1, "left", "unsupported"), at(2, "middle", "unsupported", { main: true }), at(3, "right", "unsupported"), deck] },
+    { name: "loading", hdr: null }, { name: "no-screen", hdr: [] },
+  ];
 }
 
 export function panelEntries(bundle: DemoBundle, lang: "de" | "en"): Entry[] {
@@ -93,6 +110,15 @@ export function panelEntries(bundle: DemoBundle, lang: "de" | "en"): Entry[] {
       { type: "toggle", label: de ? "Stehlampe" : "Floor lamp", source: { kind: "ha", entity: "light.desk" }, action: { kind: "ha", entity: "light.desk" } },
       { type: "toggle", label: de ? "Ventilator" : "Fan", source: { kind: "ha", entity: "switch.fan" }, action: { kind: "ha", entity: "switch.fan" } },
       { type: "button", label: de ? "PC sperren" : "Lock the PC", action: { kind: "power", action: "lock" } }]),
+    // What the editor's shelf gives with one tap each (src/editor/custom/things.ts), and one of its ready-made widgets.
+    built("shelf", { layout: "row" }, [{ type: "ring", label: de ? "Prozessor" : "Processor", source: cpu, unit: "%", min: 0, max: 100 }, { type: "ring", label: de ? "Grafik" : "Graphics", source: gpu, unit: "%", min: 0, max: 100 }, { type: "ring", label: de ? "Arbeitsspeicher" : "Memory", source: ram, unit: "%", min: 0, max: 100 },
+      { type: "graph", label: "Download", source: { kind: "network", field: "down" }, unit: "Mbit/s", decimals: 1 }, { type: "button", label: de ? "Mikro stumm" : "Mute mic", sign: "micOff", action: { kind: "deck", action: "micMute" } }]),
+    built("game", { layout: "row" }, [{ type: "value", label: "FPS", source: { kind: "game", field: "fps" } }, { type: "ring", label: de ? "Grafik" : "Graphics", source: gpu, unit: "%", min: 0, max: 100 }, { type: "ring", label: de ? "Wärme" : "Heat", source: heat, unit: "°C", min: 0, max: 100 },
+      { type: "toggle", label: de ? "Mikro stumm" : "Mute mic", source: { kind: "audio", field: "micMuted" }, action: { kind: "deck", action: "micMute" } }, { type: "toggle", label: de ? "Nicht stören" : "Do not disturb", source: { kind: "deck", field: "dnd" }, action: { kind: "deck", action: "dnd" } }]),
+    // Blocks and tiles only a later version knows (src/newer.ts).
+    built("newer", { layout: "row" }, [{ type: "button", label: "HDR", action: { kind: "later" } as never }, { type: "value", label: "CPU", source: cpu, unit: "%" }]),
+    built("newer-one", { layout: "row" }, [{ type: "later" as never, label: de ? "Bildschirm im Arbeitszimmer" : "Screen in the study" }]),
+    { label: "controls:newer", kind: "controls", config: { controlTiles: ["later" as never] } },
     // Every kind of block with long words, and as many as a card in daily use may have.
     built("mixed", { layout: "grid", columns: 2 }, [{ type: "image", label: de ? "Farbverlauf" : "Gradient", image: `data:image/png;base64,${gradient}` },
       { type: "text", text: de ? "Heute Abend Sicherung starten und Lüfter reinigen" : "Start the backup tonight and clean the fans" },
@@ -122,7 +148,10 @@ export function panelEntries(bundle: DemoBundle, lang: "de" | "en"): Entry[] {
   /** Sound with names as long as Windows' and programs' own: the first output plays, one channel per program. */
   const sound = (outputs: string[], apps: string[]) => patch({ audio: {
     devices: [...outputs.map((name, i) => ({ ...devices[0], id: i ? `long-${i}` : devices[0].id, name, active: !i })), { ...devices[2], name: de ? "Mikrofon (Demo Headset Pro Wireless)" : "Microphone (Demo Headset Pro Wireless)" }],
-    sessions: apps.map((name, i) => ({ ...sessions[0], id: `long-app-${i}`, name, pid: 300 + i, volume: [.8, .65, .4, 1, .05, .3][i % 6], mute: i === 2 })) } });
+    levels: true, sessions: apps.map((name, i) => ({ ...sessions[0], id: `long-app-${i}`, name, title: name, icon: i % 2 ? null : sessions[0].icon, pid: 300 + i, volume: [.8, .65, .4, 1, .05, .3][i % 6], mute: i === 2 })) } });
+  /** Programs of one output, all heard; names of one and two words, one without an icon. */
+  const programs = ([["Skyline Drift", appIcons.game], ["Demo Chat", appIcons.chat], ["Musik", appIcons.player], ["Browser", appIcons.browser], [de ? "Aufnahmestudio" : "Recording Studio", null], ["Podcast", null]] as const)
+    .map(([title, icon], i) => ({ ...sessions[0], id: `app-${i}`, name: title, title: de || title !== "Musik" ? title : "Music", icon, pid: 400 + i, volume: [.65, .8, .5, 1, .35, .05][i], game: i === 0, mic: i === 1 }));
   const longOutputs = de ? ["Digitalausgang mit Raumklang (Demo High Definition Audio)", "Kopfhörer im Wohnzimmer (Demo Headset Pro Wireless)", "Lautsprecher (Demo Audio)"]
     : ["Digital Output with Virtual Surround (Demo High Definition Audio)", "Living Room Headphones (Demo Headset Pro Wireless)", "Speakers (Demo Audio)"];
   const longApps = de ? ["Demo-Aufnahmestudio Professional", "The Long Road Beyond the Northern Mountains", "Bildschirmübertragung", "Musik"] : ["Demo Recording Studio Professional", "The Long Road Beyond the Northern Mountains", "Videoconferencing", "Music"];
@@ -147,7 +176,15 @@ export function panelEntries(bundle: DemoBundle, lang: "de" | "en"): Entry[] {
     ...[1, 2, 4, 8].map((count) => ({ label: `discord:favorites-${count}`, kind: "discord" as const, config: {}, state: patch({ discord: { ...snapshot.discord, voice: null }, discordSpeaking: [] }),
       settings: { discordFavorites: times(count, (i) => ({ id: `22${i}`, name: (de ? ["Allgemein", "Spieleabend", "Musik", "Besprechung Projektgruppe", "Lernen", "Kino", "Ruheraum", "Werkstatt am Samstag"] : ["General", "Game night", "Music", "Project group meeting", "Study", "Cinema", "Quiet room", "Saturday workshop"])[i], guildId: "3001", guildName: "Demo server" })) } })),
     { label: "discord:setup", kind: "discord", config: {}, state: patch({ discord: { ready: false }, discordSpeaking: [] }) },
-    { label: "mixer:many", kind: "mixer", config: { mixerMode: "all" }, state: patch({ audio: { devices, sessions: [...sessions, ...["Videokonferenz", "Browser", "Mail", "Music production suite"].map((name, i) => ({ ...sessions[0], id: `more-${i}`, name, pid: 200 + i, volume: .2 + i * .2 }))] } }) },
+    // The mixer: a headset program with a game, a call and music; the same silent; one, two and six programs; muted; without a
+    // microphone, a title line, any output; every program with "all apps", the system sounds among them.
+    { label: "mixer:headset", kind: "mixer", config: {}, state: patch({ audio: headsetSound(true, de) }) }, { label: "mixer:quiet", kind: "mixer", config: {}, state: patch({ audio: headsetSound(false, de) }) },
+    { label: "mixer:headset-all", kind: "mixer", config: { mixerMode: "all" }, state: patch({ audio: headsetSound(true, de) }) }, { label: "mixer:untitled", kind: "mixer", config: { hideTitle: true }, state: patch({ audio: headsetSound(true, de) }) },
+    ...[1, 2, 6].map((n) => ({ label: `mixer:${n}`, kind: "mixer" as const, config: {}, state: patch({ audio: { levels: true, devices, sessions: programs.slice(0, n) } }) })),
+    { label: "mixer:muted", kind: "mixer", config: {}, state: patch({ audio: { levels: true, devices: devices.map((d) => ({ ...d, mute: true })), sessions: programs.slice(0, 3).map((s, i) => ({ ...s, mute: i !== 1 })) } }) },
+    { label: "mixer:quiet-alone", kind: "mixer", config: {}, state: patch({ audio: { levels: true, devices: devices.filter((d) => d.flow === "Render").slice(0, 1), sessions: [] } }) },
+    { label: "mixer:none", kind: "mixer", config: {}, state: patch({ audio: { levels: true, devices: [], sessions: [] } }) },
+    { label: "mixer:many", kind: "mixer", config: { mixerMode: "all" }, state: patch({ audio: { levels: true, devices, sessions: [...sessions, ...["Videokonferenz", "Mail", "Music production suite"].map((name, i) => ({ ...sessions[0], id: `more-${i}`, name, title: name, icon: null, pid: 200 + i, volume: .2 + i * .2 }))] } }) },
     { label: "mixer:long", kind: "mixer", config: { mixerMode: "all" }, state: sound(longOutputs, longApps) }, { label: "audiodevices:long", kind: "audiodevices", config: {}, state: sound(longOutputs, []) },
     { label: "audiodevices:many", kind: "audiodevices", config: {}, state: patch({ audio: { sessions, devices: [...devices, ...[de ? "Lautsprecher (USB-Audio, 7.1)" : "Speakers (USB audio, 7.1)", "HDMI (Display 1)", "Studio monitor", "Bluetooth headset"]
       .map((name, i) => ({ ...devices[1], id: `more-${i}`, name }))] } }) },
@@ -180,6 +217,7 @@ export function panelEntries(bundle: DemoBundle, lang: "de" | "en"): Entry[] {
     // Windows names its power plans in its own language; a person adds more of them.
     ...[3, 7].map((count) => ({ label: `powerplan:${count}`, kind: "powerplan" as const, config: {}, state: patch({ powerPlan: { active: `plan-${count - 1}`, error: null, plans: (de ? ["Ausbalanciert", "Energiesparmodus", "Höchstleistung", "Ultimative Leistung", "Leise am Abend", "Spielen", "Videoschnitt und Rendern"]
       : ["Balanced", "Power saver", "High performance", "Ultimate Performance", "Quiet evenings", "Gaming", "Video editing and rendering"]).slice(0, count).map((name, i) => ({ id: `plan-${i}`, name, builtIn: i < 4 })) } }) })),
+    ...hdrStates().map(({ name, hdr }) => ({ label: `hdr:${name}`, kind: "hdr" as const, config: {}, state: patch({ hdr }) })),
     { label: "limits:manual", kind: "limits", config: {}, settings: { claudeLimitsAuto: false } },
     { label: "agents:idle", kind: "agents", config: { agent: "codex" }, state: patch({ codex: { ...snapshot.codex, sessions: [] } }) },
     { label: "agents:long", kind: "agents", config: { agent: "codex" }, state: patch({ codex: { ...snapshot.codex, sessions: [{ ...snapshot.codex.sessions[0], step: "commandExecution", output: `${snapshot.codex.sessions[0].output}\n\n${story}\n\n${story}`,
@@ -187,6 +225,7 @@ export function panelEntries(bundle: DemoBundle, lang: "de" | "en"): Entry[] {
     { label: "agents:none", kind: "agents", config: { agent: "claude" }, state: patch({ claude: { ...snapshot.claude, sessions: [], limits: null, status: "Nicht verbunden", installed: false } }) },
     ...(["agents", "notifications"] as const).map((kind) => ({ label: `${kind}:asking`, kind, config: kind === "agents" ? { agent: "codex" as const } : {}, state: () => ({ requests: [{ key: "request-1", agent: "Codex", connectionId: "demo",
       sessionId: snapshot.codex.sessions[0].id, project: "Demo", method: "item/commandExecution/requestApproval", payload: { command: "npm test" }, choices: ["accept", "decline"], createdAt: new Date().toISOString(), stale: false }] }) })),
+    { label: "photos:screenshots", kind: "photos", config: photos, state: answer("photos.list", { found: false, exists: true, unsupported: 0, missing: 0, items: [], kept: true }) },
     { label: "photos:none", kind: "photos", config: {} }, { label: "github:none", kind: "github", config: {} },
     { label: "weather:none", kind: "weather", config: {}, settings: { weather: { enabled: false, name: "", latitude: 0, longitude: 0, unit: "celsius" } } },
     { label: "weather:offline", kind: "weather", config: {}, state: () => ({ fails: ["weather.read"] }) },

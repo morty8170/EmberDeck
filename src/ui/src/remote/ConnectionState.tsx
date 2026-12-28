@@ -5,8 +5,8 @@
 // screen, a dropped link; the dashboard marks its data as old meanwhile, RemoteApp.tsx); "PC schläft oder ist aus ·
 // zuletzt verbunden HH:MM" only after two failed attempts or ASLEEP_AFTER_MS without a link (the transport keeps trying,
 // 5 s up to every 30 s, and at once when the phone comes back to the front; one failed try that the HTTP fallback or the
-// way on the road mends at once says nothing); still away after NEW_ADDRESS_ATTEMPTS attempts or NEW_ADDRESS_AFTER_MS, the card asks whether
-// the PC has a new address and keeps the device sheet in reach; after an EmberDeck update on the PC "EmberDeck wurde
+// way on the road mends at once says nothing), with "Erneut versuchen"; still away after NEW_ADDRESS_ATTEMPTS attempts or
+// NEW_ADDRESS_AFTER_MS, the card asks for the likely reasons (the PC off, another Wi-Fi, a new address) and keeps the device sheet in reach; after an EmberDeck update on the PC "EmberDeck wurde
 // aktualisiert – lädt neu in 5 s" (E23, at most two reloads a minute; at once when this page showed nothing yet, as after a
 // start from the browser's own store; on the road the PC's VPN address opens instead, road.ts renewal). A removed device is handled by the pairing screen.
 // Open, but the PC's first data (init) still missing INIT_TIMEOUT_MS after the PC opened the session (its `ready`; also
@@ -16,12 +16,14 @@
 // answers, the PC is awake and only EmberDeck's link hangs, so the card says "PC antwortet nicht" with "Neu verbinden"
 // instead (a PC that sleeps or is off answers nothing at all). Every card that needs the PC's side names the next step
 // there ("Es klappt nicht?") and the way to the diagnosis view (PcHelp.tsx); E-INIT-TIMEOUT is kept for the PC (bootLog.ts).
+import "../locales/en-webapp";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { CloudOff, LoaderCircle, Lock, LockOpen, MonitorOff, RefreshCw } from "lucide-react";
 import { useSnapshot } from "../DeckContext";
 import { locale, t } from "../i18n";
 import { appBridge } from "./appBridge";
 import { BOOT_CODES, INIT_TIMEOUT_MS } from "./bootCodes";
+import { currentDevice } from "./device";
 import { noteBootFailure } from "./bootLog";
 import { PcHelp } from "./PcHelp";
 import { mayReload } from "./reloadGuard";
@@ -110,12 +112,30 @@ function usePcAnswers(asleep: boolean, attempts: number, probe: () => Promise<bo
   return asleep && answers;
 }
 
-/** `onSheet`: opens the device sheet (kept in reach under a long-away card); `sheetOpen`: the sheet is open, so no card
+/** How long "Erneut versuchen" says that it does. */
+export const RETRY_SHOWN_MS = 2_000;
+function RetryButton({ onRetry }: { onRetry: () => void }) {
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!busy) return;
+    const timer = window.setTimeout(() => setBusy(false), RETRY_SHOWN_MS);
+    return () => window.clearTimeout(timer);
+  }, [busy]);
+  return <button className="primary-button" aria-busy={busy} onClick={() => { if (busy) return; setBusy(true); onRetry(); }}>
+    <RefreshCw size={17} className={busy ? "spin" : undefined} aria-hidden="true" />{t("Erneut versuchen")}</button>;
+}
+
+/** What to do about a new address of the PC: the app gets it over the cable; an icon keeps the one it was made with. */
+const newAddressText = () => (appBridge() ? t("Hat der PC eine neue Adresse? Stecke das Handy einmal per USB-Kabel am PC an, dann bekommt die App sie.")
+  : currentDevice().standalone ? t("Hat der PC eine neue Adresse? Dann lösche dieses EmberDeck-Symbol und kopple am PC neu (Einstellungen → Handy & Tablet → Gerät koppeln).")
+    : t("Hat der PC eine neue Adresse? Dann am PC neu koppeln (Einstellungen → Handy & Tablet → Gerät koppeln)."));
+
+/** `onRetry`: tries the link anew at once; `onSheet`: opens the device sheet (kept in reach under a long-away card); `sheetOpen`: the sheet is open, so no card
  * covers it; `onCover`: told whether a card covers the dashboard now (RemoteApp makes the dashboard inert meanwhile);
  * `ready`: the PC's first data is there (DeckContext; undefined: not watched); `probe`: asks whether EmberDeck on the PC
  * answers at all (default: one of its small files); `renew`: after an update on the PC (default: a reload). */
-export function ConnectionState({ reload = reloadPage, onSheet, sheetOpen = false, onCover, ready, probe = pageAnswers, renew }: {
-  reload?: () => void; onSheet?: () => void; sheetOpen?: boolean; onCover?: (covered: boolean) => void; ready?: boolean; probe?: () => Promise<boolean>; renew?: Renew;
+export function ConnectionState({ reload = reloadPage, onRetry, onSheet, sheetOpen = false, onCover, ready, probe = pageAnswers, renew }: {
+  reload?: () => void; onRetry?: () => void; onSheet?: () => void; sheetOpen?: boolean; onCover?: (covered: boolean) => void; ready?: boolean; probe?: () => Promise<boolean>; renew?: Renew;
 }) {
   const link = useLinkState();
   const initOverdue = useInitOverdue(!!link && link.role === "remote" && link.state === "open" && ready === false, link?.sessionAt);
@@ -160,9 +180,15 @@ export function ConnectionState({ reload = reloadPage, onSheet, sheetOpen = fals
     title={lastConnected ? t("PC schläft oder ist aus · zuletzt verbunden {time}", { time: timeOf(lastConnected) }) : t("PC schläft oder ist aus")}
     detail={t("EmberDeck verbindet sich wieder, sobald der PC erreichbar ist.")}>
     {(link.vpn || onRoad) && <p className="remote-card-hint">{t("Unterwegs? Dann muss das VPN auf diesem Gerät verbunden sein.")}</p>}
-    {newAddress && <p className="remote-card-hint">{appBridge() ? t("Hat der PC eine neue Adresse? Stecke das Handy einmal per USB-Kabel am PC an, dann bekommt die App sie.")
-      : t("Hat der PC eine neue Adresse? Dann am PC neu koppeln (Einstellungen → Handy & Tablet → Gerät koppeln).")}</p>}
-    {newAddress && onSheet && <button className="secondary-button" onClick={onSheet}>{t("Dieses Gerät")}</button>}
+    {newAddress && <ul className="remote-card-reasons">
+      <li>{t("Ist der PC an und wach?")}</li>
+      {!link.secure && <li>{t("Ist dieses Gerät im selben WLAN wie der PC?")}</li>}
+      <li>{newAddressText()}</li>
+    </ul>}
+    <div className="remote-card-buttons">
+      {onRetry && <RetryButton onRetry={onRetry} />}
+      {newAddress && onSheet && <button className="secondary-button" onClick={onSheet}>{t("Dieses Gerät")}</button>}
+    </div>
     {newAddress && <PcHelp />}
   </Card>;
   else if (away && everOpen) notice = <p className="remote-banner" role="status"><LoaderCircle size={15} className="spin" aria-hidden="true" />

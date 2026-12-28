@@ -1,5 +1,5 @@
-// The pairing window as the dialog follows it. The host opens it (remote.pair.start: a QR code valid for 120 seconds and
-// once, and a short code for the Home Screen app for 10 minutes), checks what a device sends, and asks in its own Windows
+// The pairing window as the dialog follows it. The host opens it (remote.pair.start: a QR code and a short code, both for 10
+// minutes and once – the camera reads the QR code first, then the Home Screen app photographs it), checks what a device sends, and asks in its own Windows
 // dialog before anything is saved. A device that used the window ends it; the status then says that the PC asks, and what
 // came of the question (`pairingState`). Leaving the way ends the window, once – also when the dialog goes away with its
 // window.
@@ -7,8 +7,6 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import type { RemoteStatus } from "../../commands";
 import { useDeckActions } from "../../DeckContext";
 
-/** How long a QR code is valid. */
-export const QR_SECONDS = 120;
 const secondsUntil = (until: string | undefined, now: number) => {
   const end = until ? Date.parse(until) : Number.NaN;
   return Number.isNaN(end) ? 0 : Math.max(0, Math.ceil((end - now) / 1000));
@@ -93,7 +91,7 @@ export function usePairWindow({ status, take, wanted, paired }: {
   const state: PairWindowState = asking ? "starting" : pairing ? "open" : failed ? "failed" : shown ? usedState(status) ?? "ended" : "closed";
   return {
     state, pairing, start, cancel, adopt,
-    qrLeft: Math.min(QR_SECONDS, secondsUntil(pairing?.expires, now)),
+    qrLeft: secondsUntil(pairing?.expires, now),
     codeLeft: secondsUntil(pairing?.manualExpires, now),
   };
 }

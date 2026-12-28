@@ -52,6 +52,36 @@ export const games = ([
 ] as const).map((g, i) => ({ ...g, hero: gameArt(g.colors[0], g.colors[1], g.colors[2], g.motif, 1600, 700, i + 1), cover: gameArt(g.colors[0], g.colors[1], g.colors[2], g.motif, 600, 900, i + 1) }));
 
 const now = () => Date.now();
+/** Icons of invented programs (own drawings): a rounded tile with one plain sign. */
+const appIcon = (color: string, sign: string) => svg(`<rect width="64" height="64" rx="16" fill="${color}"/><g fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">${sign}</g>`, 64, 64);
+export const appIcons = {
+  game: gameArt("#1b1f4a", "#ff7a59", "#ffd28a", "sun", 64, 64, 1),
+  chat: appIcon("#5b6ee8", '<path d="M16 20h32v20H32l-9 8v-8h-7z"/>'),
+  player: appIcon("#1f9d6b", '<path d="M26 44V20l20-4v24"/><circle cx="21" cy="44" r="5"/><circle cx="41" cy="40" r="5"/>'),
+  browser: appIcon("#2f7fd1", '<circle cx="32" cy="32" r="16"/><path d="M16 32h32M32 16c9 10 9 22 0 32c-9-10-9-22 0-32"/>'),
+  launcher: appIcon("#4a5568", '<path d="M20 44c0-12 6-22 14-26c6 6 8 16 4 24l-8 2z"/><circle cx="33" cy="30" r="3"/>'),
+};
+type DemoSession = NonNullable<Snapshot["audio"]>["sessions"][number];
+/** A PC with a headset program: outputs of its own for games, calls and music, every program with sessions on several of them.
+ * `playing`: a game, a call and music; else the same programs, silent. The mixer shows three of them, or none. */
+export function headsetSound(playing: boolean, de: boolean): NonNullable<Snapshot["audio"]> {
+  const own = "Demo Virtual Audio", name = (part: string) => `Demo Headset - ${part} (${own})`;
+  const out = (id: string, part: string, volume: number, more: object = {}) => ({ id, name: name(part), flow: "Render" as const, volume, mute: false, active: false, ...more });
+  const heard = playing ? { playing: true, heard: "now" as const, lead: true } : {};
+  let pid = 200;
+  const on = (devices: string[], app: Pick<DemoSession, "name" | "title" | "icon" | "volume">, main?: string, more: object = {}): DemoSession[] =>
+    devices.map((deviceId) => ({ id: `${app.name}-${deviceId}`, deviceId, pid: pid++, mute: false, playing: false, ...app, ...(deviceId === main ? { ...heard, ...more } : {}) }));
+  return { levels: true,
+    devices: [out("hs-game", "Gaming", .7, { active: true }), out("hs-chat", "Chat", .55, { communications: true }), out("hs-media", de ? "Medien" : "Media", .4),
+      { id: "hs-real", name: de ? "Kopfhörer (Demo Funk-Headset)" : "Headphones (Demo Wireless Headset)", flow: "Render", volume: 1, mute: false, active: false },
+      { id: "hs-mic", name: name(de ? "Mikrofon" : "Microphone"), flow: "Capture", volume: .8, mute: false, active: true }],
+    sessions: [...on(playing ? ["hs-game"] : [], { name: "skyline-drift", title: "Skyline Drift", icon: appIcons.game, volume: .65 }, "hs-game", { game: true }),
+      ...on(["hs-game", "hs-media", "hs-real"], { name: "demo-launcher", title: "Demo Launcher", icon: appIcons.launcher, volume: 1 }),
+      ...on(["hs-game", "hs-chat", "hs-real"], { name: "demo-chat", title: "Demo Chat", icon: appIcons.chat, volume: .8 }, "hs-chat", { mic: true }),
+      ...on(["hs-game", "hs-media"], { name: "demo-browser", title: "Demo Browser", icon: appIcons.browser, volume: .6 }),
+      ...on(["hs-game", "hs-media"], { name: "demo-player", title: "Demo Player", icon: appIcons.player, volume: .5 }, "hs-media"),
+      ...["hs-game", "hs-chat", "hs-media", "hs-real"].map((deviceId): DemoSession => ({ id: `system-${deviceId}`, deviceId, name: "Systemklänge", pid: 0, volume: 1, mute: false, playing: false, system: true }))] };
+}
 const agent = (_name: string, plan: string, sessions: AgentState["sessions"], used: [number, number]): AgentState => ({
   status: "Verbunden",
   installed: true,
@@ -102,6 +132,11 @@ export const sensorGaming: Record<string, number> = {
   "windows/ram/load": 58, "windows/ram/used": 18.6, "/intelcpu/0/temperature/16": 64,
 };
 
+/** HDR of the demo's screens: two that can, one of them on, and EmberDeck's own, which cannot (nothing is ever switched). */
+export const demoHdr = (): NonNullable<Snapshot["hdr"]> => [
+  { id: "demo-1", state: "on", place: "left", number: 1, main: true }, { id: "demo-3", state: "off", place: "right", number: 3 }, { id: "demo-2", state: "unsupported", place: "deck", number: 2 },
+];
+
 export function demoSnapshot(gaming = false): Snapshot {
   const game = games[0];
   return {
@@ -113,16 +148,17 @@ export function demoSnapshot(gaming = false): Snapshot {
     game: gaming ? { id: game.id, title: game.title, source: "Demo", process: "skyline-drift", artwork: game.hero } : undefined,
     fps: gaming ? { value: 144, low1: 118, low01: 97, frameTime: 6.9, frames: Array.from({ length: 60 }, (_, i) => 6.9 + Math.sin(i / 3) * .6 + (i % 17 === 0 ? 2.4 : 0)), status: null, source: "service", needsPermission: false } : undefined,
     audio: {
+      levels: true,
       devices: [
         { id: "demo-speakers", name: "Speakers", flow: "Render", volume: .62, mute: false, active: true },
         { id: "demo-headset", name: "Headset", flow: "Render", volume: .48, mute: false, active: false },
         { id: "demo-mic", name: "Microphone", flow: "Capture", volume: .8, mute: false, active: true },
       ],
       sessions: [
-        { id: "demo-s1", deviceId: "demo-speakers", name: "Demo-Player", pid: 101, volume: .8, mute: false, playing: true },
-        { id: "demo-s2", deviceId: "demo-speakers", name: "Skyline Drift", pid: 102, volume: .65, mute: false, playing: true },
-        { id: "demo-s3", deviceId: "demo-speakers", name: "Browser", pid: 103, volume: .4, mute: true },
-        { id: "demo-s4", deviceId: "demo-speakers", name: "Systemklänge", pid: 104, volume: .3, mute: false },
+        { id: "demo-s1", deviceId: "demo-speakers", name: "Demo-Player", title: "Demo-Player", icon: appIcons.player, pid: 101, volume: .8, mute: false, playing: true, heard: "now" },
+        { id: "demo-s2", deviceId: "demo-speakers", name: "skyline-drift", title: "Skyline Drift", icon: appIcons.game, pid: 102, volume: .65, mute: false, playing: true, heard: "now", game: gaming },
+        { id: "demo-s3", deviceId: "demo-speakers", name: "demo-browser", title: "Browser", icon: appIcons.browser, pid: 103, volume: .4, mute: true, playing: true, heard: "recent" },
+        { id: "demo-s4", deviceId: "demo-speakers", name: "Systemklänge", pid: 0, volume: .3, mute: false, system: true },
       ],
     },
     media: {
@@ -144,6 +180,7 @@ export function demoSnapshot(gaming = false): Snapshot {
       { id: "\\\\.\\DISPLAY2", deviceName: "\\\\.\\DISPLAY2", primary: false, x: 2560, y: 0, width: 1280, height: 720, scale: 1 },
     ],
     dashboardDeviceName: "\\\\.\\DISPLAY2",
+    hdr: demoHdr(),
     haStatus: "Verbunden",
     haControls: [
       // Dimmable (65 %): on a phone its tile is dragged up and down for the brightness (widgets/HomeDirect.tsx).
@@ -311,8 +348,8 @@ const defaultScopes = ["system", "media", "weather", "games", "homeAssistant", "
 /** Every data area (remote/scopes.ts), as "everything allowed" grants them. */
 const allScopes = [...defaultScopes, "calendar", "notes", "photos", "notifications", "discordVoice", "friends", "windows"];
 /** The rights of their own, all granted (the default for new devices and after the one-time raise of the update). */
-const everything = { haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true };
-const nothingMore = { haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false };
+const everything = { haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true, files: true };
+const nothingMore = { haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false, files: false };
 export const demoRemote = () => ({
   usage: "panel", enabled: true, listening: false, address: "192.0.2.10", port: 47823, interfaceId: null as string | null,
   reason: null as string | null, firewall: "ok", category: "private", isolated: false, startHidden: true,
@@ -333,7 +370,7 @@ export const demoRemote = () => ({
     // The EmberDeck app on the USB cable (its own 127.0.0.1 page): connected and secure, "Programme und Shortcuts
     // starten" off.
     { id: "demo-device-pixel", name: "Demo-Pixel", form: "phone", tier: "control", scopes: allScopes, ...everything, layoutId: null as string | null,
-      viewport: demoScreens.pixel, connected: true, secure: true, pairedAt: "", lastSeen: "", pairedDaysAgo: 3, seenMinutesAgo: 0, lastClient: "app 1.0.0 · WebView 140" as string | null },
+      viewport: demoScreens.pixel, connected: true, secure: true, pairedAt: "", lastSeen: "", pairedDaysAgo: 3, seenMinutesAgo: 0, lastClient: "app 1.0.0 · WebView 140" as string | null, phoneNotices: false },
   ],
   /** What remote.defaults answers: new devices may do everything (the installer's and the setup's preselection). */
   deviceDefaults: { tier: "launch", scopes: allScopes, ...everything },

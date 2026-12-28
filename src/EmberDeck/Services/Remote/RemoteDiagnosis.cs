@@ -439,6 +439,9 @@ public static class RemoteAppSteps
         new(AndroidAppCodes.Renderer, [Retry, Browser], false,
             "Die Anzeige der App ist abgestürzt; die App hat sie neu gestartet. Kommt es wieder vor, die Android System WebView aktualisieren.",
             "The app's display crashed; the app started it again. If it happens again, update the Android System WebView."),
+        new(AndroidAppCodes.Notice, [Install, Retry], false,
+            "EmberDeck am PC konnte die Mitteilungen der App nicht lesen, deshalb sendet sie keine mehr. Das Handy per USB anschließen und die App neu installieren, die Kopplung bleibt. Dann in der App „Mitteilungen am PC“ aus- und wieder einschalten.",
+            "EmberDeck on the PC could not read the app's notifications, so the app sends none any more. Connect the phone over USB and install the app again, the pairing stays. Then turn “Notifications on the PC” off and on again in the app."),
     ];
 
     /// <summary>The step of a code of the EmberDeck app.</summary>

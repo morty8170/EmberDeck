@@ -95,4 +95,10 @@ describe("own device layouts", () => {
     expect(newPanelWidgets(profile, { ...layout, seenPanelWidgets: undefined })).toEqual([]);
     expect(newPanelWidgets(profile, null)).toEqual([]);
   });
+
+  it("never offers a card that stays on the PC for good", () => {
+    const profile = profileWith();
+    profile.layouts.standard[0].widgets.push(widget("w-phone", "phone", 0, 3, 5, 2), widget("w-timer", "timer", 8, 0, 4, 3));
+    expect(newPanelWidgets(profile, profile.deviceLayouts![0]).map((w) => w.id)).toEqual(["w-timer"]);
+  });
 });

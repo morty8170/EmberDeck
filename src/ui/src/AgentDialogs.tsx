@@ -18,7 +18,8 @@ import { useDeckActions, useInbox, useProfile, useSnapshot, useSnapshotOf } from
 import { ChoiceChips, ChoiceList, Dialog, Toggle } from "./dialogs";
 import { lazyPart } from "./lazyPart";
 import { notOnPhone } from "./notOnPhone";
-import { stepLabel, AgentBadge, MixerWidget, RateLimit, DiscordWidget, DiscordServerIcon } from "./widgets";
+import { stepLabel, AgentBadge, RateLimit, DiscordWidget, DiscordServerIcon } from "./widgets";
+import { LargeMixer } from "./widgets/Audio";
 import type { PendingRequest, Widget } from "./types";
 import { SourceIcon, SwipeToDelete, relativeTime } from "./NotificationBanner";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -728,19 +729,16 @@ export function NotificationCenterDialog({
     </Dialog>
   );
 }
+/** The large mixer; `selection`: the mixer card whose choice of programs it shows. */
 export function AudioDialog({ onClose, selection }: { onClose: () => void; selection?: Widget }) {
-  const [everything, setEverything] = useState(false);
   return (
     <Dialog
       icon={<SlidersVertical size={24} />}
       title={t("Dein Audiomixer")}
-      subtitle={t("Lautstärke je Programm, Ausgabegerät und Mikrofon.")}
       onClose={onClose}
       wide
     >
-      <MixerWidget devices selection={everything ? undefined : selection}
-        below={selection && <button className="text-button mixer-all-toggle" aria-pressed={everything} onClick={() => setEverything((v) => !v)}>
-          {everything ? t("Nur die Auswahl des Widgets zeigen") : t("Alle Apps zeigen")}</button>} />
+      <LargeMixer selection={selection} />
     </Dialog>
   );
 }

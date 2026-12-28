@@ -93,8 +93,8 @@ export const enTroubleshoot: Record<string, string> = {
   "EmberDeck findet keine private Adresse eines echten Netzwerkadapters. Den PC mit dem Heimnetz verbinden; eine über einen Hyper-V-Switch geteilte Netzwerkkarte erkennt EmberDeck nicht.":
     "EmberDeck finds no private address of a real network adapter. Connect the PC to the home network; a network card shared through a Hyper-V switch is not recognised.",
   "Adresse des PCs geändert": "The PC's address changed",
-  "Gekoppelte Geräte suchen den PC noch unter der alten Adresse. Neu koppeln oder den neuen QR-Code scannen; dauerhaft hilft eine feste Adresse für den PC im Router.":
-    "Paired devices still look for the PC at the old address. Pair again or scan the new QR code; a fixed address for the PC in the router helps for good.",
+  "Gekoppelte Geräte suchen den PC noch unter der alten Adresse. Auf dem iPhone oder iPad das EmberDeck-Symbol löschen und neu koppeln; dauerhaft hilft eine feste Adresse für den PC im Router.":
+    "Paired devices still look for the PC at the old address. On the iPhone or iPad, delete the EmberDeck icon and pair again; a fixed address for the PC in the router helps for good.",
   "Port belegt oder reserviert": "Port in use or reserved",
   "Ein anderes Programm benutzt den Port, oder Windows hat ihn reserviert. Unter „Handy & Tablet → Erweitert“ einen anderen Port wählen, die Firewall erneut freigeben und neu koppeln.":
     "Another program uses the port, or Windows reserved it. Choose another port under “Phone & tablet → Advanced”, allow the firewall again and pair again.",
@@ -177,14 +177,17 @@ export const enTroubleshoot: Record<string, string> = {
     "Reload the page on the phone. If a notice with a code appears, choose it here as “Error message with a code”.",
   "Browser aktualisieren": "Update the browser",
   "Neu koppeln": "Pair again",
-  "Der QR-Code gilt 120 Sekunden, der kurze Code 10 Minuten und jeweils nur einmal. Eine neue Kopplung starten und den neuen Code benutzen.":
-    "The QR code is valid for 120 seconds, the short code for 10 minutes, each only once. Start a new pairing and use the new code.",
+  "Beide Codes gelten 10 Minuten und nur einmal. Eine neue Kopplung starten und den neuen Code benutzen.":
+    "Both codes are valid for 10 minutes and only once. Start a new pairing and use the new code.",
   "Vergleichscode am PC bestätigen": "Confirm the comparison code on the PC",
   "Zeigt das Handy einen Vergleichscode, fragt der PC in einem eigenen Windows-Fenster nach. Es liegt manchmal hinter anderen Fenstern. Dort den gleichen Code bestätigen.":
     "When the phone shows a comparison code, the PC asks in a Windows window of its own. It sometimes lies behind other windows. Confirm the same code there.",
   "iPhone und iPad: über den Home-Bildschirm": "iPhone and iPad: through the Home Screen",
-  "Auf iPhone und iPad erst „Zum Home-Bildschirm“ wählen, die Seite von dort öffnen und mit dem kurzen Code koppeln, nicht über den QR-Link im Browser.":
-    "On iPhone and iPad, first choose “Add to Home Screen”, open the page from there and pair with the short code, not through the QR link in the browser.",
+  "Auf iPhone und iPad EmberDeck erst zum Home-Bildschirm hinzufügen und von dort öffnen. Dann den Code am PC fotografieren oder den kurzen Code eintippen. Im Browser gekoppelt bleibt die Kopplung nicht erhalten.":
+    "On iPhone and iPad, first add EmberDeck to the Home Screen and open it from there. Then photograph the code on the PC or type the short code. A pairing made in the browser does not last.",
+  "Safari warnt vor der Seite": "Safari warns about the page",
+  "Warnt Safari, dass die Verbindung nicht sicher ist? Im Heimnetz gibt es kein HTTPS, deshalb ist das bei dieser Adresse normal. Dort trotzdem fortfahren, in fremden Netzen nicht.":
+    "Does Safari warn that the connection is not secure? There is no HTTPS on the home network, so this is normal for this address. Continue anyway there, but not on other people's networks.",
   "PC wach halten": "Keep the PC awake",
   "Schläft der PC oder ist er im Energiesparmodus, kann das Handy ihn nicht erreichen. Den PC wecken; das Handy verbindet sich dann von selbst.":
     "When the PC sleeps or is in power saving mode, the phone cannot reach it. Wake the PC; the phone then connects by itself.",

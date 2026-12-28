@@ -210,6 +210,20 @@ public sealed class DiscordProtocolTests
         Assert.Equal(["token-1", "token-2"], tokens);
     }
 
+    [Theory]
+    [InlineData(4006, "Discord verweigert die Berechtigung.")]
+    [InlineData(1000, "Discord hat die Aktion abgelehnt.")]
+    public async Task WhatDiscordRefusesIsSaidInWordsThePersonReads(int code, string starts)
+    {
+        using var scope = Scope(Token());
+        await using var fake = new FakeDiscord { Refuse = command => command == "SELECT_VOICE_CHANNEL" ? new JsonObject { ["code"] = code, ["message"] = "refused" } : null };
+        using var discord = new DiscordConnection { PipePrefix = fake.Prefix };
+        var refused = await Assert.ThrowsAnyAsync<InvalidDataException>(() => discord.ActionAsync(new JsonObject { ["action"] = "join", ["id"] = "900" }));
+        Assert.StartsWith(starts, refused.Message);
+        // Not "Das hat nicht geklappt" with a number.
+        Assert.Equal(refused.Message, CommandErrors.Describe(refused, "discord.action"));
+    }
+
     /* ---------------- the time of a call ---------------- */
 
     [Fact]
@@ -321,6 +335,8 @@ internal sealed class FakeDiscord : IAsyncDisposable
     /// a closed pipe with the reason when <see cref="CloseOnRefusal"/> (4003, token revoked).</summary>
     public Func<string, JsonObject?>? RefuseToken { get; set; }
     public bool CloseOnRefusal { get; set; }
+    /// <summary>Discord's ERROR answer to this command, or null to carry it out.</summary>
+    public Func<string, JsonObject?>? Refuse { get; init; }
     public JsonNode? Pong { get; private set; }
     /// <summary>The voice channel the account is in (GET_SELECTED_VOICE_CHANNEL).</summary>
     public JsonObject? Voice { get; set; }
@@ -378,6 +394,11 @@ internal sealed class FakeDiscord : IAsyncDisposable
             {
                 if (CloseOnRefusal) { await WriteAsync(pipe, 2, refusal); return; }
                 await WriteAsync(pipe, 1, new { cmd = command, nonce = frame["nonce"]!.GetValue<string>(), evt = "ERROR", data = refusal });
+                continue;
+            }
+            if (Refuse?.Invoke(command) is { } no)
+            {
+                await WriteAsync(pipe, 1, new { cmd = command, nonce = frame["nonce"]!.GetValue<string>(), evt = "ERROR", data = no });
                 continue;
             }
             object? data = command switch
