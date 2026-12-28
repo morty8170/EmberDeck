@@ -625,8 +625,8 @@ es ein. Es braucht **Bedienen**, und **Nur ansehen** schaltet es aus.
 - **Was abgelehnt wird, sagt am Handy, wo man es freigibt.** Ein Widget oder Knopf, dessen Recht oder Datenbereich aus
   ist, zeigt **Für dieses Gerät nicht freigegeben** und den Weg dorthin am PC: **Handy & Tablet**, der Name des Geräts,
   **Einstellungen**, **Rechte** und der Name des Rechts oder Datenbereichs. Jedes Dashboard-Widget funktioniert auf
-  einem Gerät hinter seinem Recht oder Datenbereich; nur ein Teil, der zur Verwaltung von EmberDeck gehört, sagt
-  **Dieser Teil bleibt am PC.**
+  einem Gerät hinter seinem Recht oder Datenbereich, außer der Karte **Vom Handy**, die am PC bleibt; ein Teil, der zur
+  Verwaltung von EmberDeck gehört, sagt **Dieser Teil bleibt am PC.**
 - Videos und Web-Wallpaper werden auf dem Handy nicht gezeigt.
 - Das Handy zeigt einen kleinen Punkt für den Verbindungszustand und einen dezenten Hinweis **Unverschlüsselt
   (Heimnetz)** in einem schmalen Streifen über den Karten; über den [Fernzugriff](remote-access.md) heißt er **Über VPN –
@@ -923,6 +923,9 @@ Seite von Android, die fragt, ob EmberDeck Mitteilungen lesen darf.
   und die Auswahl der Apps ist weg.
 - **Ausschalten** geht auch ohne den PC: Ist er nicht erreichbar, führt **PC nicht erreichbar** zum selben Bildschirm.
   Was schon auf dem PC steht, verschwindet dort, sobald dein Handy ihn wieder erreicht, spätestens nach 24 Stunden.
+
+Am PC stehen sie auf der Karte **Vom Handy**. Eine neue erscheint außerdem als ruhige Meldung von EmberDeck, ohne Ton, aber
+nicht, solange **Nicht stören** an ist oder ein Spiel läuft. Löschst du eine am PC, bleibt sie auf dem Handy.
 
 Der Bildschirm sagt, wie es steht, zum Beispiel, dass das Recht am PC noch aus ist. Ist der Schalter auf der Seite von
 Android grau, öffne die App-Info von EmberDeck, tippe oben rechts auf das Menü und wähle **Eingeschränkte Einstellungen
@@ -1241,6 +1244,8 @@ Ehrliche Liste dessen, was diese Funktion nicht kann (auch in [BUGS.md](../BUGS.
   Startbilder und die schnellere Rückkehr nach dem Sperrbildschirm sind mit automatischen Tests und in der Safari-Engine
   (WebKit) am PC geprüft, noch nicht auf einem echten iPhone oder iPad.
 - HDR am PC vom Gerät aus umzuschalten ist mit nachgestellten Bildschirmen geprüft, noch nicht mit einem echten.
+- Die Mitteilungen eines Handys am PC (nur mit der EmberDeck-App) sind im Emulator mit Android 15 ausprobiert, noch nicht mit
+  einem echten Handy.
 - Ein Gerät mit **Programme und Shortcuts starten** startet sofort, was du selbst gebaut hast, auch Skripte, Tastenkürzel und
   mehrere Schritte nacheinander. Nur eine Kachel mit **Jedes Mal fragen** und eine aus einer Datei vor ihrem ersten Start
   fragen, am Gerät. Netzwerkordner starten nie vom Gerät. Beschriftungen, Werte und Datenquellen eines eigenen Widgets (nie

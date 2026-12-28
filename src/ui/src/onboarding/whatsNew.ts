@@ -27,11 +27,13 @@ const release = (version: string, de: string[], en: string[], details?: { de: Re
 
 export const releases: Release[] = [
   release("0.36.0", [
+    "Neues Widget „Vom Handy“: Dein PC zeigt die Mitteilungen deines Android-Handys. Welche Apps, wählst du in der EmberDeck-App.",
     "Eigene Widgets baust du jetzt direkt auf dem Dashboard: lang drücken, „Widget bearbeiten“, dann antippen, was du sehen willst. Sie sehen auch ruhiger aus.",
     "Neues Widget „HDR“: Schalte HDR für jeden Bildschirm mit einem Tipp an und aus, auch vom Handy oder Tablet.",
     "Was du selbst baust, startet sofort. Willst du lieber gefragt werden, schalte „Jedes Mal fragen“ ein.",
     "Der Audiomixer zeigt nur noch dein Spiel und was du wirklich hörst, jede App genau einmal. Soll eine immer da sein, tippe oben rechts am Mixer und dann auf die App.",
   ], [
+    "New “From your phone” widget: your PC shows the notifications of your Android phone. You choose the apps in the EmberDeck app.",
     "Build your own widgets right on the dashboard: hold one, tap “Edit widget”, then tap what you want to see. They look calmer, too.",
     "New “HDR” widget: switch HDR of each screen on and off with one tap, also from your phone or tablet.",
     "What you build yourself starts at once. If you would rather be asked, switch on “Ask every time”.",
@@ -39,6 +41,8 @@ export const releases: Release[] = [
   ], {
     de: {
       added: [
+        "Vom Handy: Ein Tipp auf eine Mitteilung zeigt den ganzen Text. Einmalcodes und dein Arbeitsprofil bleiben auf dem Handy; Codes erkennt die App an Wörtern, also nicht jeden. EmberDeck speichert keine Mitteilung, und bei gesperrtem Windows siehst du nur App-Namen und Anzahl.",
+        "Mitteilungen vom Handy sind aus, bis du sie am PC, in der App und in Android erlaubst. Stecke das Handy vorher einmal per USB-Kabel an, dann bekommt die App ihr Update.",
         "HDR: Das neue Widget zeigt für jeden Bildschirm einen Schalter, benannt danach, wo er steht. Kann ein Bildschirm kein HDR, steht das da. Beim Umschalten kann er kurz dunkel werden, das macht Windows. Ein Handy oder Tablet braucht dafür das Recht „PC-Steuerung“.",
         "Eigene Widgets: acht fertige zum Loslegen, eine Suche, die Alltagswörter versteht, und Symbole für deine Knöpfe. Zustände stehen auf Wunsch in Worten da statt als 1 und 0.",
         "iPhone und iPad koppeln: Fotografiere in EmberDeck einfach den Code am PC. Abtippen geht weiter. Das Foto bleibt auf dem Gerät.",
@@ -72,6 +76,8 @@ export const releases: Release[] = [
     },
     en: {
       added: [
+        "From your phone: a tap on a notification shows the whole text. One-time codes and your work profile stay on the phone; the app recognises codes by their wording, so not every one. EmberDeck saves no notification, and while Windows is locked you see only app names and how many there are.",
+        "Notifications from your phone are off until you allow them on the PC, in the app and in Android. Plug the phone in with a USB cable once before, then the app gets its update.",
         "HDR: the new widget shows a switch for every screen, named by where it stands. If a screen has no HDR, it says so. The screen can go dark for a moment while Windows switches. A phone or tablet needs the right “PC controls” for it.",
         "Your own widgets: eight ready-made ones to start from, a search that understands everyday words, and symbols for your buttons. If you like, states stand there in words instead of 1 and 0.",
         "Pairing an iPhone or iPad: in EmberDeck, just photograph the code on the PC. Typing it still works. The photo stays on the device.",

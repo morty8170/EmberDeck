@@ -8,6 +8,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 
 ### Added
 
+- **Your Android phone's notifications on the deck.** The new card **From your phone** (**Vom Handy**) shows what arrives on
+  the phone, and a new notification also appears as a quiet message of EmberDeck, not while **Do not disturb** (**Nicht
+  stören**) is on or a game runs. You choose the apps in the EmberDeck app; one-time codes as far as the app recognises them,
+  your work profile and hidden notifications stay on the phone. Everything is encrypted on the way and kept in memory only,
+  and while Windows is locked the card shows only app names and numbers. Off until you allow it on the PC, in the app and in
+  Android. It needs app 1.2: plug the phone in once by USB cable, and the app gets its update.
+  [Notifications of the phone on the PC](docs/phone-and-tablet.md#notifications-of-the-phone-on-the-pc).
 - **HDR with one tap.** The new **HDR** widget has a switch for every screen that supports it, named by where the screen
   stands (**Left**, **Links**). A phone or tablet with the right **PC controls** (**PC-Steuerung**) can use it as well, also
   one that had this right before the update. A screen without HDR, one with a mirrored picture or one whose HDR Windows
@@ -93,6 +100,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 - **EmberDeck app for Android:** the set-up screen and **PC not reachable** (**PC nicht erreichbar**) were cut off on both
   sides after the phone was turned back upright.
 - **A timer rings** also in the rare case that another timer is paused or ends at the same moment.
+- **Saving** could fail for a moment while another program read the profile.
 - **Frame rate measurement:** ending it at a bad moment could close EmberDeck.
 
 ### Security

@@ -640,8 +640,8 @@ update switches it on. It needs **Control**, and **View only** switches it off.
 - **When something is refused, the phone says where to allow it.** A widget or button whose right or data area is off
   shows **Not shared with this device** (**Für dieses Gerät nicht freigegeben**) and the way to it on the PC: **Phone &
   tablet**, the device's name, **Settings**, **Rights** and the name of the right or data area. Every dashboard widget
-  works on a device behind its right or data area; only a part that belongs to managing EmberDeck says **This part stays
-  on the PC.** (**Dieser Teil bleibt am PC.**).
+  works on a device behind its right or data area, except the card **From your phone** (**Vom Handy**), which stays on the PC;
+  a part that belongs to managing EmberDeck says **This part stays on the PC.** (**Dieser Teil bleibt am PC.**).
 - Videos and web wallpapers are not shown on phones.
 - The phone shows a small dot for the connection state and a discreet note **Unencrypted (home network)**
   (**Unverschlüsselt (Heimnetz)**) in a slim strip above the cards; over the [remote access](remote-access.md) it says **Over VPN – encrypted
@@ -942,6 +942,9 @@ Android's own page, which asks whether EmberDeck may read notifications.
   of apps is gone.
 - **Switching it off** works without the PC too: while the PC cannot be reached, **PC not reachable** offers the same
   screen. What is already on the PC disappears as soon as the phone reaches it again, after 24 hours at the latest.
+
+On the PC they stand on the card **From your phone** (**Vom Handy**). A new one also appears as EmberDeck's own quiet
+message, without a sound, but not while **Do not disturb** is on or a game runs. Deleting one on the PC leaves it on the phone.
 
 The screen says how it stands, for example that the right is still off on the PC. If the switch on Android's page is
 grey, open EmberDeck's app info, tap the menu at the top right and choose **Allow restricted settings**; that is not
@@ -1260,6 +1263,7 @@ Honest list of what this feature cannot do (also in [BUGS.md](../BUGS.md)):
   pictures and the quicker return after the lock screen were checked with automated tests and in Safari's engine (WebKit) on
   the PC, not yet on a real iPhone or iPad.
 - Switching the PC's HDR from a device was checked with simulated screens, not yet with a real one.
+- A phone's notifications on the PC (EmberDeck app only) were tried in the Android 15 emulator, not yet with a real phone.
 - A device with **Start programs and shortcuts** starts what you built yourself at once, also scripts, key combinations and
   several steps in a row. Only a tile with **Ask every time** (**Jedes Mal fragen**), and one from a file before its first
   start, ask, on the device. Network folders never start from a device. A built widget's labels, values and data sources
