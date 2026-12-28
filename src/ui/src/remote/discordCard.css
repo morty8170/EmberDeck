@@ -62,7 +62,7 @@
 .discord-card[data-low] .discord-key { border-radius: 22px; }
 /* (On the very lowest one they reach up under the feet of the name's letters, a clear strip of a finger's target.) */
 .discord-card[data-low] .discord-keys { margin-top: calc(var(--lap) * -1); }
-.discord-card[data-low] .discord-key { border-top: var(--lap) solid transparent; background-clip: padding-box; }
+.discord-card[data-low] .discord-key { padding-top: var(--lap); background-clip: content-box; }
 
 /* The people: places of one size, each with the avatar, its green ring while the person speaks, and the name. */
 .discord-main { grid-area: m; flex: none; width: var(--main-w); height: var(--main-h); display: flex; align-items: center; justify-content: center; }

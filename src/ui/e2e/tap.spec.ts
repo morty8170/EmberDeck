@@ -19,9 +19,11 @@ test.afterAll(async () => { await closeBrowser(browser); });
 
 const cards: [WidgetKind, number, number, number, number, WidgetConfig?][] = [
   ["controls", 0, 0, 6, 6], ["shortcuts", 6, 0, 6, 6], ["media", 12, 0, 6, 6], ["sensors", 18, 0, 6, 6],
-  ["weather", 0, 6, 5, 6], ["timer", 5, 6, 5, 6], ["homecontrols", 10, 6, 5, 6, { haEntities: ["light.desk", "light.ceiling", "switch.fan"] }],
-  ["checklist", 15, 6, 4, 6, { lists: [{ id: "list", title: "Heute", items: [{ id: "a", text: "Pflanzen", done: false }, { id: "b", text: "Paket", done: true }] }] }],
-  ["mixer", 19, 6, 5, 6],
+  ["weather", 0, 6, 4, 6], ["timer", 4, 6, 4, 6], ["homecontrols", 8, 6, 4, 6, { haEntities: ["light.desk", "light.ceiling", "switch.fan"] }],
+  ["checklist", 12, 6, 4, 6, { lists: [{ id: "list", title: "Heute", items: [{ id: "a", text: "Pflanzen", done: false }, { id: "b", text: "Paket", done: true }] }] }],
+  ["mixer", 16, 6, 4, 6],
+  // Its arrows show for a finger only while it is down.
+  ["photos", 20, 6, 4, 6, { photoSource: { id: "demo-photos", name: "Demo", kind: "folder" }, photoSeconds: 3600, photoTransition: "none" }],
 ];
 async function open(forcedColors: "active" | "none" = "none") {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, forcedColors });
