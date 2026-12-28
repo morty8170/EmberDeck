@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LOAD_TIMEOUT_MS } from "./bootCodes";
 import { BOOT_LOG_KEY } from "./bootLog";
+import { soon } from "../test/soon";
 
 // The interface's file never arrives, unless a test lets it (`file.arrive`; the entries of earlier tests may wait on the
 // same file and start with it).
@@ -52,7 +53,7 @@ describe("the interface's file hangs", () => {
     // The file arrives: the interface starts, and this load's E-LOAD-TIMEOUT is never reported.
     const startRemote = vi.fn();
     file.arrive({ startRemote });
-    await vi.waitFor(() => expect(document.documentElement.getAttribute("data-boot")).toBe("mounted"));
+    await soon(() => expect(document.documentElement.getAttribute("data-boot")).toBe("mounted"));
     expect(startRemote).toHaveBeenCalled();
     expect(JSON.parse(localStorage.getItem(BOOT_LOG_KEY)!)).toEqual([earlier]);
   });

@@ -205,7 +205,7 @@ describe("the same list or note on the PC and on phones and tablets with pages o
 
   describe("in the running interface", () => {
     beforeEach(resetHost);
-    afterEach(cleanup);
+    afterEach(() => { cleanup(); vi.useRealTimers(); });
 
     it("an entry from the phone is on the PC and on the tablet, saved in one go", async () => {
       await open([phone({ layoutId: "dl-own" })], { from: shared() });
@@ -222,12 +222,15 @@ describe("the same list or note on the PC and on phones and tablets with pages o
     const Cards = ({ of }: { of: "list" | "notes" }) => allPages(useProfile()).flatMap((p) => p.widgets).filter((w) => [`pc-${of}`, `phone-${of}`].includes(w.id))
       .map((w) => <section key={w.id} id={w.id}>{of === "list" ? <ChecklistWidget widget={w} /> : <NotesWidget widget={w} />}</section>);
     const on = (id: string) => document.getElementById(id)!;
-    const pause = (ms: number) => act(async () => { await new Promise((done) => setTimeout(done, ms)); });
+    // Stepped: on a busy PC the moment after the last key was over before the test looked at what is not saved yet.
+    const stepped = () => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const pause = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 
     it("nothing is lost while a card of the same list is being typed in on the PC", async () => {
       await open([phone({ layoutId: "dl-own" })], { from: shared(), show: <Cards of="list" /> });
       const milk = () => allByRole("textbox", on("pc-list")).find((field) => (field as HTMLInputElement).value.startsWith("Milch"))!;
       await click(getByRole("button", "Liste bearbeiten", on("pc-list")));
+      stepped();
       await type(milk(), "Milch, 2 l");
       await bread("phone-list", "l1");
       await type(milk(), "Milch, 3 l");
@@ -241,6 +244,7 @@ describe("the same list or note on the PC and on phones and tablets with pages o
     it("nor while a note is", async () => {
       await open([phone({ layoutId: "dl-own" })], { from: shared(), show: <Cards of="notes" /> });
       await click(getByRole("button", "Idee bearbeiten", on("pc-notes")));
+      stepped();
       await type(getByRole("textbox", "Notiztext"), "Text, weiter");
       await now(() => send("device.entry", { op: "note", widget: "phone-notes", note: { id: "n9", title: "", text: "Vom Handy" } } satisfies DeviceEntry));
       await type(getByRole("textbox", "Notiztext"), "Text, fertig");

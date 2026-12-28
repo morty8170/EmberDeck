@@ -30,6 +30,7 @@ import { setTransport, webviewTransport } from "./transport";
 import { MediaWidget, WidgetContent } from "./widgets";
 import { ClockFace } from "./clock/ClockFace";
 import { CustomWidgetView } from "./CustomWidget";
+import { soon } from "./test/soon";
 
 const emptySnapshot = (): Snapshot => ({
   sensors: [], oledActive: false, monitors: [], haStatus: "Nicht eingerichtet",
@@ -251,7 +252,7 @@ describe("picture frame", () => {
       setDeck({ run: async () => undefined });
       await render(<WidgetContent widget={widget("photos")} />);
       // (The card of a device is a part of its own, loaded where one shows it.)
-      await vi.waitFor(async () => { await act(async () => { await Promise.resolve(); }); expect(text()).toContain("Am PC einrichten."); });
+      await soon(async () => { await act(async () => { await Promise.resolve(); }); expect(text()).toContain("Am PC einrichten."); });
       expect([...container.querySelectorAll("button")].map((b) => b.textContent)).not.toContain("Ordner wählen");
     } finally { setTransport(webviewTransport(), "panel"); }
   });
@@ -289,7 +290,7 @@ describe("news widget", () => {
     /** Taps the headline and, in its details, the way to the article. */
     const follow = async () => {
       // (The list is a part of its own, loaded where a card shows it.)
-      await vi.waitFor(async () => { await act(async () => { await Promise.resolve(); }); expect(container.querySelector(".fit-cell")).not.toBeNull(); });
+      await soon(async () => { await act(async () => { await Promise.resolve(); }); expect(container.querySelector(".fit-cell")).not.toBeNull(); });
       const headline = [...container.querySelectorAll<HTMLButtonElement>(".fit-cell")].find((b) => b.textContent?.includes("Schlagzeile"))!;
       await act(async () => { headline.click(); });
       const article = [...document.querySelectorAll<HTMLButtonElement>(".widget-sheet button")].find((b) => b.textContent === "Im Browser öffnen")!;

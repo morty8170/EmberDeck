@@ -15,6 +15,7 @@ import { defaultProfile } from "./profile";
 import { fakeDeck } from "./test/fakeDeck";
 import { cleanup, render, settle } from "./test/dom";
 import type { Onboarding } from "./types";
+import { soon } from "./test/soon";
 
 async function start(onboarding: Onboarding) {
   const profile = defaultProfile();
@@ -24,7 +25,7 @@ async function start(onboarding: Onboarding) {
   vi.stubGlobal("reportError", vi.fn());
   await render(<App />);
   await settle();
-  await vi.waitFor(() => expect(document.querySelector(".setup [role=alert]")).not.toBeNull());
+  await soon(() => expect(document.querySelector(".setup [role=alert]")).not.toBeNull());
   return document.querySelector<HTMLElement>(".setup [role=alert]")!;
 }
 const button = (scope: HTMLElement, name: string) => [...scope.querySelectorAll("button")].find((b) => b.textContent === name);

@@ -30,6 +30,7 @@ import { cleanup, click, focus, getByRole, key, queryByRole, render, settle } fr
 import { scopeNames } from "../remote/scopes";
 import { Setup } from "./Setup";
 import { firstRunProfile } from "./state";
+import { soon } from "../test/soon";
 
 const primary = { id: "D1", deviceName: "\\\\.\\DISPLAY1", primary: true, x: 0, y: 0, width: 2560, height: 1440, scale: 1 } as Monitor;
 const panel = { id: "D2", deviceName: "\\\\.\\DISPLAY2", primary: false, x: 2560, y: 0, width: 1280, height: 720, scale: 1 } as Monitor;
@@ -307,7 +308,7 @@ describe("pair step", () => {
     await render(setup());
     await click(later()!);
     expect(onboarding()?.step).toBe("devicelayout");
-    await vi.waitFor(() => expect(calls("remote.pair.cancel")).toHaveLength(1));
+    await soon(() => expect(calls("remote.pair.cancel")).toHaveLength(1));
   });
 
   it("does not start a pairing while the PC is not reachable", async () => {
@@ -700,7 +701,7 @@ describe("Später einrichten", () => {
     answers["remote.configure"] = status();
     await render(setup());
     await click(getByRole("button", "Später einrichten"));
-    await vi.waitFor(() => expect(fakeDeck.actions.toast).toHaveBeenCalledWith(hint));
+    await soon(() => expect(fakeDeck.actions.toast).toHaveBeenCalledWith(hint));
     expect(calls("remote.usage")).toEqual([{ usage: "devices" }]);
     expect(calls("remote.configure")).toEqual([{ enabled: true, startHidden: true }]);
     expect(onboarding()?.setup).toBe("skipped");
