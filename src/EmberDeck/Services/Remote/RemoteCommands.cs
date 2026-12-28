@@ -23,6 +23,9 @@ public sealed class RemoteRefused(string message) : InvalidOperationException(me
     /// "PC-Aktionen".</summary>
     public static RemoteRefused NotGranted() => new RemoteRefused("Für dieses Gerät nicht freigegeben.");
 
+    /// <summary>A shortcut or block a later version saved (<see cref="NewerValues"/>): nothing of it runs, on the PC neither.</summary>
+    public static RemoteRefused NeedsNewer() => new RemoteRefused("Braucht ein neueres EmberDeck.");
+
     /// <summary>A start while the Windows session is locked or not at this screen: nobody at the PC would see it.</summary>
     public static RemoteRefused Locked() => new RemoteRefused("Der PC ist gesperrt.");
 
@@ -881,7 +884,7 @@ public static partial class RemoteDashboard
         entities.OfType<string>().Where(entity => entity.Length <= 255 && EntityPattern().IsMatch(entity)).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>The entities of a built widget's Home Assistant values (a formula's variables two levels deep, as the
-    /// builder allows).</summary>
+    /// builder allows); none of a block of a later version, which shows nothing.</summary>
     private static IEnumerable<string?> BuiltWidgetEntities(JsonNode? custom)
     {
         IEnumerable<string?> Of(JsonNode? source, int depth) =>
@@ -889,7 +892,7 @@ public static partial class RemoteDashboard
             : Text(s["kind"]) == "ha" ? [Text(s["entity"])]
             : Text(s["kind"]) == "formula" && s["vars"] is JsonObject vars ? vars.SelectMany(v => Of(v.Value, depth + 1))
             : [];
-        return ((custom as JsonObject)?["blocks"] as JsonArray ?? []).OfType<JsonObject>().SelectMany(block => Of(block["source"], 0));
+        return ((custom as JsonObject)?["blocks"] as JsonArray ?? []).OfType<JsonObject>().Where(block => !NewerValues.InBlock(block)).SelectMany(block => Of(block["source"], 0));
     }
 
     /// <summary>Keeps of a projected state's "haControls" the entities of <paramref name="entities"/> and the calendars
