@@ -27,9 +27,9 @@ export interface PcOnlyKind { support: "pc-only"; /** Why, for readers of the co
 export type KindSupport = LiveKind | PcOnlyKind;
 
 /** A right of the device that makes a kind live or gives it more (rights model): the tier "Programme starten"
- * ("launch") or a right of its own – "PC-Aktionen", "PC-Steuerung", "Discord bedienen", "KI-Freigaben". Every right of
- * its own needs the tier "Bedienen". */
-export type DeviceRight = "launch" | "pcActions" | "pcControl" | "discordControl" | "agentApprovals";
+ * ("launch") or a right of its own – "PC-Aktionen", "PC-Steuerung", "Discord bedienen", "KI-Freigaben", "Dateien an den PC senden". Every
+ * right of its own needs the tier "Bedienen". */
+export type DeviceRight = "launch" | "pcActions" | "pcControl" | "discordControl" | "agentApprovals" | "files";
 /** What the device holds of each right (missing: not held). `launch`: the tier "Programme starten". */
 export type DeviceGrants = Partial<Record<DeviceRight, boolean>>;
 
@@ -140,7 +140,7 @@ export const remotePcActions: Partial<Record<WidgetKind, LiveKind>> = {
 };
 
 /** With the device's own right "PC-Steuerung" (E10; the tier "Bedienen" at least): brightness, "Nicht stören", power
- * plan, OLED protection, kitchen timer and window switcher (RemoteCommands.PcControl.cs, lane L8a). Each change names the
+ * plan, OLED protection, kitchen timer and window switcher, from 0.36 on HDR and capture (RemoteCommands.PcControl.cs, lane L8a). Each change names the
  * widget; the PC takes what the widget saved there (monitor, emergency key, "Nicht stören" of the timer) from its profile,
  * refuses everything while Windows is locked and shows who changed it. Window titles need the data area windows, the
  * power plan the data area system (its state). The PC controls' volume and microphone tiles need the data area media
@@ -174,9 +174,14 @@ export const remoteAgentApprovals: Partial<Record<WidgetKind, LiveKind>> = {
   agents: live(["agents"], ["demand.set", "agents.requests", "agents.decide"], ["agent"]),
 };
 
+/** With the device's own right "Dateien an den PC senden" (0.36; the tier "Bedienen" at least) no kind becomes live: the
+ * page itself sends, from its menu. 0.36 base: the files lane adds a kind here if its card offers sending. */
+export const remoteFiles: Partial<Record<WidgetKind, LiveKind>> = {};
+
 /** Each right's table, in the order a kind's entry is looked up. */
 export const remoteGranted: Readonly<Record<DeviceRight, Partial<Record<WidgetKind, LiveKind>>>> = {
   launch: remoteLaunch, pcActions: remotePcActions, pcControl: remotePcControl, discordControl: remoteDiscordControl, agentApprovals: remoteAgentApprovals,
+  files: remoteFiles,
 };
 const rights = Object.keys(remoteGranted) as DeviceRight[];
 

@@ -12,6 +12,8 @@ export interface LoadFailureEnv {
   root: HTMLElement | null;
   storage: Pick<Storage, "getItem" | "setItem"> | undefined;
   reload: () => void;
+  /** Asks the PC for the start page anew before a reload (road.ts refreshStart); false: it did not answer. */
+  renew?: () => Promise<boolean>;
   /** The page's language ("de…" shows German). */
   language: string;
   now: number;
@@ -87,9 +89,16 @@ export function showStartNotice(root: HTMLElement, notice: StartNotice) {
   noteBootFailure(notice.code, Date.now());
 }
 
-/** Reloads when allowed, else shows the notice in `root`. Returns what it did. */
+/** Reloads when allowed, else shows the notice in `root`. Returns what it did. A page the browser kept can start while the PC is
+ * off: a reload would then end in the browser's own error page, so with `renew` it only follows an answer of the PC. */
 export function handleLoadFailure(env: LoadFailureEnv): "reloaded" | "notice" {
-  if (mayReload(env.storage, env.now)) { env.reload(); return "reloaded"; }
+  if (!mayReload(env.storage, env.now)) { showLoadFailure(env); return "notice"; }
+  if (env.renew) void env.renew().then((there) => { if (there) env.reload(); else showLoadFailure(env); });
+  else env.reload();
+  return "reloaded";
+}
+
+function showLoadFailure(env: LoadFailureEnv) {
   const german = env.language.toLowerCase().startsWith("de");
   if (env.root && !tooOldShown(env.error)) {
     markBoot("failed", env.root.ownerDocument);
@@ -103,11 +112,10 @@ export function handleLoadFailure(env: LoadFailureEnv): "reloaded" | "notice" {
       detail,
       code: BOOT_CODES.loadFailed,
       button: german ? "Neu laden" : "Reload",
-      onButton: () => env.reload(),
+      onButton: () => { if (env.renew) void env.renew().then(env.reload); else env.reload(); },
       help: startHelp(german),
     });
   }
-  return "notice";
 }
 
 /** The interface's file takes unusually long (E-LOAD-TIMEOUT): a notice with "Neu laden", while the page keeps waiting

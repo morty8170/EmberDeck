@@ -150,13 +150,13 @@ function demoProfile(form: "phone" | "tablet", pages: DeckPage[], fontScale = 1,
 
 // ---- The demo PC: protocol v1 over the routed socket, the demo data of the showcase shim ----
 const allScopes: PreviewScope[] = ["system", "media", "weather", "games", "homeAssistant", "agents", "calendar", "notes", "photos", "notifications", "discordVoice", "friends", "windows"];
-interface Rights { tier: "view" | "control" | "launch"; scopes: PreviewScope[]; haScripts: boolean; pcActions: boolean; pcControl: boolean; discordControl: boolean; agentApprovals: boolean }
-const everything: Rights = { tier: "launch", scopes: allScopes, haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true };
-const viewOnly: Rights = { ...everything, tier: "view", haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false };
+interface Rights { tier: "view" | "control" | "launch"; scopes: PreviewScope[]; haScripts: boolean; pcActions: boolean; pcControl: boolean; discordControl: boolean; agentApprovals: boolean; files: boolean }
+const everything: Rights = { tier: "launch", scopes: allScopes, haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true, files: true };
+const viewOnly: Rights = { ...everything, tier: "view", haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false, files: false };
 /** The kinds that stay on the PC whatever the device may do (remote/remoteSupport.ts; its test names each of them): the page
  * shows their calm tile. One that gets its card for devices has to be live here from then on. */
 const onPcOnly = (Object.keys(widgetCatalog) as WidgetKind[]).filter((kind) => widgetAvailability(newWidget(kind), allScopes,
-  { launch: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true }) === "pc-only");
+  { launch: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true, files: true }) === "pc-only");
 /** Approval requests (deviceInbox.ts DeviceRequest): a command under the 100 characters the card counts as long, so only
  * the card's own measurement can find it cut on a small card, and a short one. */
 const requests = [
@@ -255,7 +255,7 @@ class DemoPc {
         Ks = sessionKey(K, nonceS, f.nonceC);
         const r = this.rights;
         send({ t: "ready", appVersion, tier: r.tier, scopes: r.scopes, secure: false, name: "Demo", layout: "wk-layout", haScripts: r.haScripts, pcActions: r.pcActions,
-          pcControl: r.pcControl, discordControl: r.discordControl, agentApprovals: r.agentApprovals, mac: readyMac(K, nonceS, f.nonceC) });
+          pcControl: r.pcControl, discordControl: r.discordControl, agentApprovals: r.agentApprovals, files: r.files, mac: readyMac(K, nonceS, f.nonceC) });
         this.readies++;
         return;
       }

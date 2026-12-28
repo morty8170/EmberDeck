@@ -29,6 +29,7 @@ import { sampleCustom } from "../custom";
 import { sensorDisplaySeconds, sensorDisplaySteps } from "../sensorDisplay";
 import { useHaCatalog } from "../haInterest";
 import { labels, msg, t } from "../i18n";
+import { shownTiles } from "../newer";
 import { num, withUnit } from "../numberFormat";
 import { emWidth } from "../textWidth";
 import { colorName, widgetAccents } from "../colorName";
@@ -141,10 +142,11 @@ function WidgetOptions({ widget, draft, setDraft, preview, place }: {
   const profile = useProfile();
   const snapshot = useSnapshotOf("claude", "codex", "dashboardDeviceName", "monitors", "sensors");
   const [search, setSearch] = useState("");
-  const tiles = draft.controlTiles ?? defaultControlTiles;
+  // Tiles of a later version stay chosen beside the ones offered here (newer.ts).
+  const tiles = shownTiles(draft);
   const toggleTile = (id: ControlTile) => {
-    const next = tiles.includes(id) ? tiles.filter((x) => x !== id) : [...tiles, id];
-    if (!next.length) return toast(t("Mindestens eine Kachel bleibt."));
+    const all = draft.controlTiles ?? defaultControlTiles, next = tiles.includes(id) ? all.filter((x) => x !== id) : [...all, id];
+    if (!shownTiles({ controlTiles: next }).length) return toast(t("Mindestens eine Kachel bleibt."));
     setDraft({ ...draft, controlTiles: next.join() === defaultControlTiles.join() ? undefined : next });
   };
   const [builder, setBuilder] = useState(false);

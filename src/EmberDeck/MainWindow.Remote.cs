@@ -53,6 +53,7 @@ public partial class MainWindow
 #endif
         // The installer's choice of what phones and tablets may do goes into remote.json before the controller reads it.
         AppInfo.TakeInstallerDeviceRights();
+        InitRemoteFiles();
         _remoteServer = CreateRemoteServer();
         _remote = new RemoteController(_remoteServer, _remoteHub, _remoteDevices, network, new FirewallRule(),
             Environment.ProcessPath ?? "", AppPaths.Isolated, usb: usb, download: download) { Clients = _remoteClients, ShippedApp = _androidApk };
@@ -89,6 +90,7 @@ public partial class MainWindow
         // The phone learns, over Wi-Fi and on the road too, which app version plugging in the cable brings.
         AppShipped = () => _remote.AppForDevices(),
         Clients = _remoteClients,
+        Uploads = _remoteUploads,
     });
 
     /// <summary>A step of the server on the UI thread, in the dispatcher's order; completes when the step is done.</summary>
@@ -151,7 +153,11 @@ public partial class MainWindow
     };
 
     /// <summary>The window runs: the server starts if the usage, the switch and the network allow it.</summary>
-    private void StartRemote() => _remote.Start().Forget("remote-start");
+    private void StartRemote()
+    {
+        StartRemoteFiles();
+        _remote.Start().Forget("remote-start");
+    }
 
     private RemoteStatus RemoteStatusNow() => _remote.Status();
 
@@ -382,7 +388,14 @@ public partial class MainWindow
 
     /// <summary>EmberDeck closes: every device gets bye "stopped" (started with the close, so it overlaps the flush). The
     /// stop runs on the thread pool, never on the UI thread.</summary>
-    private void BeginRemoteStop() => _remoteStopping ??= _remote.StopAsync("stopped");
+    private void BeginRemoteStop() => _remoteStopping ??= StopRemoteAsync();
+
+    /// <summary>The devices first, then what they were sending: no unfinished file stays.</summary>
+    private async Task StopRemoteAsync()
+    {
+        try { await _remote.StopAsync("stopped").ConfigureAwait(false); }
+        finally { await Task.Run(_remoteUploads.Dispose).ConfigureAwait(false); }
+    }
 
     /// <summary>The close waits for the devices' bye without holding the UI thread, at most <see cref="RemoteStopWait"/>.</summary>
     private async Task RemoteStoppedAsync()

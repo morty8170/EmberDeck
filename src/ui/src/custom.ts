@@ -7,6 +7,7 @@ import type { Notification, Snapshot } from "./types";
 import { labels, locale, msg, t } from "./i18n";
 import { en } from "./locales/en";
 import { newId } from "./ids";
+import { nameLike, needsNewer } from "./newer";
 
 export const blockTypes = ["text", "value", "ring", "bar", "graph", "image", "button", "toggle"] as const;
 export type BlockType = (typeof blockTypes)[number];
@@ -24,6 +25,18 @@ export type DataSource =
   | { kind: "deck"; field: "unread" | "pending" | "dnd" }
   | { kind: "system"; field: SystemField }
   | { kind: "formula"; expr: string; vars: Record<string, DataSource> };
+/** What each source reads: its fields, or null for one that names what it reads itself. */
+export const sourceNames: Record<DataSource["kind"], readonly string[] | null> = {
+  sensor: null, ha: null, formula: null,
+  media: ["title", "artist", "album", "progress", "playing"],
+  network: ["down", "up", "ping"],
+  time: ["time", "date", "weekday", "seconds"],
+  discord: ["channel", "members", "speaking", "muted"],
+  audio: ["volume", "micMuted"],
+  game: ["title", "fps", "low1"],
+  deck: ["unread", "pending", "dnd"],
+  system: ["storageUsed", "storageFree", "battery", "powerPlan", "sleepLeft"],
+};
 export type Action =
   | { kind: "deck"; action: HotkeyAction }
   | { kind: "shortcut"; id: string }
@@ -35,8 +48,7 @@ export type Action =
   | { kind: "audio"; profile: string };
 /** System values of the newer readers: system drive used % / free GB, the lowest wireless battery %, the active power
  * plan and the minutes left on the sleep timer. */
-export const systemFields = ["storageUsed", "storageFree", "battery", "powerPlan", "sleepLeft"] as const;
-export type SystemField = (typeof systemFields)[number];
+export type SystemField = "storageUsed" | "storageFree" | "battery" | "powerPlan" | "sleepLeft";
 /** Host readers a built widget needs while it is shown (drives, batteries, power plans and network values are only
  * read on demand; sensors follow every update and Discord's voice state is checked only while something shows them). */
 export function demandsOf(custom: CustomWidget): ("storage" | "batteries" | "power" | "network" | "sensors" | "discord")[] {
@@ -53,6 +65,7 @@ export function demandsOf(custom: CustomWidget): ("storage" | "batteries" | "pow
   return [...(fields.has("storageUsed") || fields.has("storageFree") ? ["storage" as const] : []), ...(fields.has("battery") ? ["batteries" as const] : []), ...(fields.has("powerPlan") ? ["power" as const] : []), ...(fields.has("network") ? ["network" as const] : []),
     ...(fields.has("sensors") ? ["sensors" as const] : []), ...(fields.has("discord") ? ["discord" as const] : [])];
 }
+export const ruleOps: readonly string[] = [">", "<", "=", "!="];
 export interface Rule { op: ">" | "<" | "=" | "!="; value: string; color?: string; hide?: boolean }
 export interface Block {
   id: string;
@@ -172,7 +185,32 @@ export function readSource(source: DataSource | undefined, ctx: Context, depth =
       for (const [name, src] of Object.entries(source.vars)) vars[name] = readSource(src, ctx, depth + 1).value;
       return num(evaluate(source.expr, vars));
     }
+    // A source of a later version (its block is not drawn, drawnCustom).
+    default: return { value: null, text: null };
   }
+}
+
+/* ---------- values of a later version (newer.ts) ---------- */
+/** A source this version cannot read, also inside a formula. */
+export const newerSource = (s: DataSource | undefined): boolean => !!s && (s.kind === "formula" ? Object.values(s.vars ?? {}).some(newerSource)
+  : !Object.hasOwn(sourceNames, s.kind) || ("field" in s && sourceNames[s.kind]?.includes(s.field) === false));
+/** An action this version does not know: it never runs, wherever it stands. */
+export const newerAction = (a: Action | undefined): boolean => !!a && (a.kind === "deck" ? !isHotkeyAction(a.action)
+  : a.kind === "power" ? !isPowerAction(a.action) : !["shortcut", "ha", "url", "audio"].includes(a.kind));
+/** A block with anything in it this version does not know. */
+export const newerBlock = (b: Block): boolean => !blockTypes.includes(b.type) || newerSource(b.source) || newerAction(b.action) || newerAction(b.longAction)
+  || !!b.rules?.some((r) => !ruleOps.includes(r.op));
+/** What a block is called by its type. */
+export const blockTypeName = (type: BlockType) => blockTypes.includes(type) ? blockLabels[type] : t(needsNewer);
+/** `newer`: stands for one this version does not know. */
+export type DrawnBlock = Block & { newer?: true };
+/** The widget as this version draws it: a block it does not know is a quiet text that says so, without data or action; an unknown
+ * arrangement or size is the usual one. The widget itself stays as it is. */
+export function drawnCustom(custom: CustomWidget): CustomWidget & { blocks: DrawnBlock[] } {
+  return { ...custom, layout: ["row", "column", "grid"].includes(custom.layout) ? custom.layout : "row", blocks: custom.blocks.map((b) => {
+    const size = b.size && ["s", "m", "l"].includes(b.size) ? b.size : undefined;
+    return newerBlock(b) ? { id: b.id, type: "text", label: b.label, size, color: "var(--muted)", text: t(needsNewer), newer: true } : size === b.size ? b : { ...b, size };
+  }) };
 }
 
 /* ---------- formulas: + - * / ( ), numbers and variable names; no code is executed ---------- */
@@ -239,66 +277,75 @@ const color = (v: unknown) => v === undefined || (typeof v === "string" && /^#[\
 function validSource(s: unknown, depth = 0): boolean {
   const x = s as Record<string, unknown>;
   if (!x || typeof x !== "object") return false;
-  const field = (...allowed: string[]) => allowed.includes(x.field as string);
   switch (x.kind) {
     case "sensor": return str(x.id, 300);
-    case "media": return field("title", "artist", "album", "progress", "playing");
     case "ha": return str(x.entity, 200);
-    case "network": return field("down", "up", "ping");
-    case "time": return field("time", "date", "weekday", "seconds");
-    case "discord": return field("channel", "members", "speaking", "muted");
-    case "audio": return field("volume", "micMuted");
-    case "game": return field("title", "fps", "low1");
-    case "deck": return field("unread", "pending", "dnd");
-    case "system": return field(...systemFields);
     case "formula": return depth < 2 && str(x.expr, 200) && !!x.vars && typeof x.vars === "object" && Object.keys(x.vars as object).length <= 6
       && Object.entries(x.vars as object).every(([k, v]) => /^[A-Za-z_]\w{0,19}$/.test(k) && validSource(v, depth + 1));
-    default: return false;
+    // Kinds and fields of a later version pass by their shape (newerSource).
+    default: return nameLike(x.kind) && (!Object.hasOwn(sourceNames, x.kind) || nameLike(x.field));
   }
 }
 export function validAction(a: unknown): boolean {
   const x = a as Record<string, unknown>;
   if (!x || typeof x !== "object") return false;
   switch (x.kind) {
-    case "deck": return typeof x.action === "string" && isHotkeyAction(x.action);
+    case "deck":
+    case "power": return nameLike(x.action);
     case "shortcut": return str(x.id, 100);
     case "ha": return str(x.entity, 200) && (x.confirm === undefined || typeof x.confirm === "boolean");
     case "url": return typeof x.url === "string" && x.url.length <= 2000 && /^https?:\/\//i.test(x.url) && (x.confirm === undefined || typeof x.confirm === "boolean");
-    case "power": return isPowerAction(x.action);
     case "audio": return typeof x.profile === "string" && x.profile.length > 0 && x.profile.length <= 64;
-    default: return false;
+    // A kind of a later version (newerAction): kept, never run.
+    default: return nameLike(x.kind) && (x.confirm === undefined || typeof x.confirm === "boolean");
   }
 }
 function validBlock(b: unknown): boolean {
   const x = b as Block;
-  return !!x && typeof x === "object" && str(x.id, 64) && blockTypes.includes(x.type)
+  return !!x && typeof x === "object" && str(x.id, 64) && nameLike(x.type)
     && (x.label === undefined || str(x.label, 60)) && (x.text === undefined || str(x.text, 200)) && (x.unit === undefined || str(x.unit, 12))
     && (x.decimals === undefined || (Number.isInteger(x.decimals) && x.decimals >= 0 && x.decimals <= 3))
     && (x.min === undefined || Number.isFinite(x.min)) && (x.max === undefined || Number.isFinite(x.max))
-    && (x.size === undefined || ["s", "m", "l"].includes(x.size)) && color(x.color)
-    && (x.image === undefined || (x.image.length <= 400_000 && /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(x.image)))
+    && (x.size === undefined || nameLike(x.size)) && color(x.color)
+    && (x.image === undefined || (str(x.image, 400_000) && /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(x.image)))
     && (x.source === undefined || validSource(x.source)) && (x.action === undefined || validAction(x.action)) && (x.longAction === undefined || validAction(x.longAction))
-    && (x.rules === undefined || (Array.isArray(x.rules) && x.rules.length <= 6 && x.rules.every((r) => r && [">", "<", "=", "!="].includes(r.op) && str(r.value, 60) && color(r.color) && (r.hide === undefined || typeof r.hide === "boolean"))));
+    && (x.rules === undefined || (Array.isArray(x.rules) && x.rules.length <= 6 && x.rules.every((r) => r && str(r.op, 12) && !!r.op && str(r.value, 60) && color(r.color) && (r.hide === undefined || typeof r.hide === "boolean"))));
 }
 export function validCustom(c: unknown): c is CustomWidget {
   const x = c as CustomWidget;
-  return !!x && typeof x === "object" && ["row", "column", "grid"].includes(x.layout) && (x.columns === undefined || (Number.isInteger(x.columns) && x.columns >= 1 && x.columns <= 6))
+  return !!x && typeof x === "object" && nameLike(x.layout) && (x.columns === undefined || (Number.isInteger(x.columns) && x.columns >= 1 && x.columns <= 6))
     && Array.isArray(x.blocks) && x.blocks.length >= 1 && x.blocks.length <= 12 && x.blocks.every(validBlock);
 }
-/** Actions from an imported file that switch something in Home Assistant or open a web page ask before each run
- * (the file and its button labels may come from someone else). Choosing the action again in the builder drops it. */
-export function markImportedAction(a: Action | undefined): void {
-  if (a && (a.kind === "ha" || a.kind === "url")) a.confirm = true;
+/** Everything with a kind in a further field of a later version, at any depth: which of them are actions is not known here. */
+function markInside(value: unknown): void {
+  if (!value || typeof value !== "object") return;
+  if (nameLike((value as { kind?: unknown }).kind)) (value as { confirm?: boolean }).confirm = true;
+  Object.values(value).forEach(markInside);
 }
-export function markImportedCustom(c: CustomWidget): CustomWidget {
-  for (const b of c.blocks) { markImportedAction(b.action); markImportedAction(b.longAction); }
-  return c;
+/** Actions from an imported file that switch something in Home Assistant or open a web page ask before each run
+ * (the file and its button labels may come from someone else). Choosing the action again in the builder drops it. An
+ * action of a later version is marked as well, so that version asks. */
+export function markImportedAction(a: Action | undefined): void {
+  if (!a) return;
+  Object.values(a).forEach(markInside);
+  if (a.kind === "ha" || a.kind === "url" || newerAction(a)) (a as { confirm?: boolean }).confirm = true;
+}
+/** A source has a kind, too, but runs nothing: only what else stands in it is marked. */
+function markInSource(s: DataSource | undefined): void {
+  for (const [key, value] of Object.entries(s ?? {})) if (s!.kind === "formula" && key === "vars") Object.values(value as object).forEach(markInSource); else markInside(value);
+}
+export function markImportedCustom({ blocks, ...more }: CustomWidget): void {
+  markInside(more);
+  for (const { source, action, longAction, ...rest } of blocks) {
+    markInSource(source); markImportedAction(action); markImportedAction(longAction);
+    markInside(Object.values(rest));
+  }
 }
 export const validTemplate = (t: unknown): t is WidgetTemplate => {
   const x = t as WidgetTemplate;
   return !!x && typeof x === "object" && str(x.id, 64) && typeof x.name === "string" && x.name.length > 0 && x.name.length <= 60 && validCustom(x.custom);
 };
-export const actionLabel = (a: Action | undefined, shortcuts: { id: string; label: string }[], audioProfiles: { id: string; name: string }[] = []) => !a ? t("Keine")
+export const actionLabel = (a: Action | undefined, shortcuts: { id: string; label: string }[], audioProfiles: { id: string; name: string }[] = []) => !a ? t("Keine") : newerAction(a) ? t(needsNewer)
   : a.kind === "deck" ? hotkeyActions[a.action] : a.kind === "shortcut" ? t("Shortcut: {label}", { label: shortcuts.find((s) => s.id === a.id)?.label ?? t("fehlt") })
   : a.kind === "audio" ? t("Audioprofil: {name}", { name: audioProfiles.find((p) => p.id === a.profile)?.name ?? t("fehlt") })
   : a.kind === "ha" ? t("Home Assistant: {entity}", { entity: a.entity }) : a.kind === "url" ? t("Webseite: {url}", { url: a.url })

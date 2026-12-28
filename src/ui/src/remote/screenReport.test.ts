@@ -2,7 +2,7 @@
 // held, and nothing about its screen while the page shows less than the device has (keyboard, split window, zoom).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Insets } from "../shell/useSwipes";
-import { pageReport, SECOND_LOOK_MS, SIZE_SETTLE_MS, sizeReporter, type ScreenEnv, type VisFrame } from "./screenReport";
+import { pageReport, SECOND_LOOK_MS, SIZE_SETTLE_MS, sizeReporter, statusBarTwice, type ScreenEnv, type VisFrame } from "./screenReport";
 
 const none: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 /** A page of this size on this screen, with nothing in its way. */
@@ -28,6 +28,28 @@ describe("the screen a page reports", () => {
     // iOS keeps its screen upright, Android turns it: both say the same screen, and the page says how it is held.
     expect(pageReport(env([852, 393], [393, 852]), () => turned)).toEqual({ w: 852, h: 393, screen: { w: 393, h: 852, ...turned, bars: false } });
     expect(pageReport(env([852, 393], [852, 393]), () => turned)).toEqual({ w: 852, h: 393, screen: { w: 852, h: 393, ...turned, bars: false } });
+  });
+
+  it("from the home screen of an iPhone that takes its status bar off the page and still asks for that room: the whole screen", () => {
+    // WebKit bug 313800 (iOS 26): the page begins below the status bar, 62 px shorter, and env(safe-area-inset-top) says 62.
+    homeScreen();
+    const edges = { top: 62, right: 0, bottom: 34, left: 0 };
+    expect(pageReport(env([402, 812], [402, 874]), () => edges)).toEqual({ w: 402, h: 874, screen: { w: 402, h: 874, ...edges, bars: false } });
+    // In the browser the same numbers are the browser's own bars.
+    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X)", maxTouchPoints: 5, standalone: false });
+    expect(pageReport(env([402, 812], [402, 874]), () => edges).h).toBe(812);
+  });
+
+  it("counts the status bar twice only where the numbers fit exactly", () => {
+    const screen = { width: 402, height: 874 };
+    expect(statusBarTwice(402, 812, screen, 62)).toBe(true);
+    expect(statusBarTwice(402, 811, screen, 62)).toBe(true); // rounding
+    expect(statusBarTwice(402, 874, screen, 62)).toBe(false); // as it should be
+    expect(statusBarTwice(402, 812, screen, 0)).toBe(false); // nothing kept free: nothing twice
+    expect(statusBarTwice(402, 790, screen, 62)).toBe(false); // something else is in the way
+    expect(statusBarTwice(874, 340, screen, 62)).toBe(false); // turned
+    expect(statusBarTwice(375, 812, screen, 62)).toBe(false); // not the whole width
+    expect(statusBarTwice(402, 812, undefined, 62)).toBe(false);
   });
 
   it("in a browser: what its bars leave, and that there are bars", () => {

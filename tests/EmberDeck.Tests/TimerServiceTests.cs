@@ -304,4 +304,44 @@ public sealed class TimerServiceTests
         Assert.Equal(["k1", "k4"], TimerService.RepeatingIds(profile).Order(StringComparer.Ordinal));
         Assert.Empty(TimerService.RepeatingIds(null));
     }
+
+    /// <summary>One timer that remembers when it is to fire next; one arming can be held on its way (a thread that is
+    /// interrupted right there).</summary>
+    private sealed class SlowTimer : TimeProvider, ITimer
+    {
+        public TimeSpan Due = Timeout.InfiniteTimeSpan;
+        public int Hold;
+        public readonly ManualResetEventSlim Held = new(), GoOn = new();
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) => this;
+        public bool Change(TimeSpan dueTime, TimeSpan period)
+        {
+            if (Interlocked.Exchange(ref Hold, 0) == 1) { Held.Set(); GoOn.Wait(); }
+            Due = dueTime;
+            return true;
+        }
+        public void Dispose() { }
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    [Fact]
+    public void A_timer_started_while_another_one_ends_is_not_forgotten()
+    {
+        // Pausing the only timer plans "no check any more"; a timer started at that very moment plans its own. Whichever
+        // thread arms the timer last, the check for the one that runs must stay planned, or it would never ring.
+        var hang = TimeSpan.FromSeconds(60); // only ends a test that hangs
+        var time = new SlowTimer();
+        using var service = new TimerService(() => Start, time: time);
+        service.Start("t1", wantsDnd: false, dndOn: false);
+        time.Hold = 1;
+        var pause = new Thread(() => service.Pause("t1")) { IsBackground = true };
+        pause.Start();
+        Assert.True(time.Held.Wait(hang));
+        var start = new Thread(() => service.Start("t2", wantsDnd: false, dndOn: false)) { IsBackground = true };
+        start.Start();
+        // It either comes through or waits for the other thread.
+        Assert.True(SpinWait.SpinUntil(() => (start.ThreadState & (ThreadState.Stopped | ThreadState.WaitSleepJoin)) != 0, hang));
+        time.GoOn.Set();
+        Assert.True(pause.Join(hang) && start.Join(hang));
+        Assert.Equal(TimeSpan.FromMinutes(1), time.Due);
+    }
 }

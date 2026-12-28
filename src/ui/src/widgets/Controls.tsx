@@ -1,7 +1,7 @@
 // PC controls: the large touch tile, the single switches (volume, microphone, do not disturb, OLED protection) and
 // the card that combines the chosen tiles.
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { Bell, BellOff, Mic, MicOff, Minus, Plus, Volume2, VolumeX } from "lucide-react";
+import { Bell, BellOff, Mic, MicOff, Minus, Plus, SlidersHorizontal, Volume2, VolumeX } from "lucide-react";
 import { micMuteCalls, microphones, mixerSelection, volumeStep } from "../mixer";
 import { TileGrid, usePowerTiles } from "../PowerWidget";
 import { useLinkState } from "../remote/useLink";
@@ -14,12 +14,13 @@ import { FitLabel } from "../FitLabel";
 import { inCard, lazyPart } from "../lazyPart";
 import { hostRole } from "../transport";
 import type { ControlTile, Widget, WidgetKind } from "../types";
-import { defaultControlTiles } from "../types";
 import { t, tIn } from "../i18n";
+import { needsNewer, shownTiles } from "../newer";
 import { percent } from "../numberFormat";
 import { useWidgetArgs } from "../widgetContext";
 import { micNormalSize, MixerSheet, VolumeCard } from "./audioDirectParts";
 import { useControlStyle, type CardSize } from "./direct/controlStyle";
+import { Nothing } from "./Nothing";
 import { VolumeSlider } from "./VolumeSlider";
 import { controlsNormalSize, pcTileNormalSize, useDirectGuard } from "./pcDirect";
 import "./pcControl.css";
@@ -188,7 +189,11 @@ export function DndTile({ solo = false }: { solo?: boolean }) {
  * PC actions among them need the grant "PC-Aktionen" (R42) as in their own widget: without it they show calm and
  * unavailable and a touch says where to allow it, instead of asking first and then being refused. */
 export function ControlsWidget({ widget, onOpen }: { widget: Widget; onOpen?: () => void }) {
-  const tiles = widget.config.controlTiles ?? defaultControlTiles;
+  // Tiles of a later version do not show; a card with nothing else says why it is empty.
+  return shownTiles(widget.config).length ? <ControlCard widget={widget} onOpen={onOpen} /> : <Nothing icon={SlidersHorizontal} title={t(needsNewer)} />;
+}
+function ControlCard({ widget, onOpen }: { widget: Widget; onOpen?: () => void }) {
+  const tiles = shownTiles(widget.config);
   const { tile, dialog } = usePowerTiles();
   const pcActions = usePcActionsHeld();
   // A phone or tablet: equal tiles that fill the card, "+N" for the rest (PcControlDirect.tsx, loaded only there); on a

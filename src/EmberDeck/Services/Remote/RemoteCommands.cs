@@ -23,6 +23,9 @@ public sealed class RemoteRefused(string message) : InvalidOperationException(me
     /// "PC-Aktionen".</summary>
     public static RemoteRefused NotGranted() => new RemoteRefused("Für dieses Gerät nicht freigegeben.");
 
+    /// <summary>A shortcut or block a later version saved (<see cref="NewerValues"/>): nothing of it runs, on the PC neither.</summary>
+    public static RemoteRefused NeedsNewer() => new RemoteRefused("Braucht ein neueres EmberDeck.");
+
     /// <summary>A start while the Windows session is locked or not at this screen: nobody at the PC would see it.</summary>
     public static RemoteRefused Locked() => new RemoteRefused("Der PC ist gesperrt.");
 
@@ -140,6 +143,8 @@ public sealed partial class RemoteCommandTable
         DiscordControl,
         /// <summary>"KI-Freigaben" (<see cref="RemoteDevice.AgentApprovals"/>).</summary>
         AgentApprovals,
+        /// <summary>"Dateien an den PC senden" (<see cref="RemoteDevice.Files"/>).</summary>
+        Files,
     }
 
     private sealed record Entry(RemoteTier Tier, RemoteScopes Scopes, Func<RemoteCommandTable, Call, Task<JsonNode?>> Run, Grant Grant = Grant.None);
@@ -226,7 +231,7 @@ public sealed partial class RemoteCommandTable
         ["github.details"] = View(RemoteScopes.None, async (t, c) => await t.Host("github.details", t.DetailArgs(c))),
         ["github.stars"] = View(RemoteScopes.None, async (t, c) => await t.Host("github.stars", new() { ["repo"] = t.SavedRepo(c) })),
         ["spotify.read"] = View(RemoteScopes.Media, async (t, c) => await t.Host("spotify.read", SpotifyRead(c.Args))),
-        ["photos.list"] = View(RemoteScopes.Photos, async (t, c) => await t.Host("photos.list", new() { ["id"] = t.PhotoSource(c) })),
+        ["photos.list"] = View(RemoteScopes.Photos, async (t, c) => PhotoService.ForDevice(await t.Host("photos.list", new() { ["id"] = t.PhotoSource(c) }))),
         // Appointments of the Home Assistant calendars: both data areas.
         ["ha.events"] = View(RemoteScopes.HomeAssistant | RemoteScopes.Calendar, async (t, c) => await t.Host("ha.events", t.CalendarArgs(c))),
         // The hardware detail views (0.34): the hour of history of one group (graphics adapters as in the sensor ids) and
@@ -397,6 +402,7 @@ public sealed partial class RemoteCommandTable
         Grant.PcControl => device.PcControl,
         Grant.DiscordControl => device.DiscordControl,
         Grant.AgentApprovals => device.AgentApprovals,
+        Grant.Files => device.Files,
         _ => false,
     };
 
@@ -889,7 +895,7 @@ public static partial class RemoteDashboard
         entities.OfType<string>().Where(entity => entity.Length <= 255 && EntityPattern().IsMatch(entity)).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>The entities of a built widget's Home Assistant values (a formula's variables two levels deep, as the
-    /// builder allows).</summary>
+    /// builder allows); none of a block of a later version, which shows nothing.</summary>
     private static IEnumerable<string?> BuiltWidgetEntities(JsonNode? custom)
     {
         IEnumerable<string?> Of(JsonNode? source, int depth) =>
@@ -897,7 +903,7 @@ public static partial class RemoteDashboard
             : Text(s["kind"]) == "ha" ? [Text(s["entity"])]
             : Text(s["kind"]) == "formula" && s["vars"] is JsonObject vars ? vars.SelectMany(v => Of(v.Value, depth + 1))
             : [];
-        return ((custom as JsonObject)?["blocks"] as JsonArray ?? []).OfType<JsonObject>().SelectMany(block => Of(block["source"], 0));
+        return ((custom as JsonObject)?["blocks"] as JsonArray ?? []).OfType<JsonObject>().Where(block => !NewerValues.InBlock(block)).SelectMany(block => Of(block["source"], 0));
     }
 
     /// <summary>Keeps of a projected state's "haControls" the entities of <paramref name="entities"/> and the calendars

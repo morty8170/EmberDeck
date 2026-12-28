@@ -86,7 +86,7 @@ describe("the simple cards on the panel", () => {
 
 describe("on a phone or tablet", () => {
   it("are the only kinds that stay on the PC, whatever the device may do, but for HDR with its right", () => {
-    const everything = { launch: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true };
+    const everything = { launch: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true, files: true };
     expect([supportOf(newWidget("hdr"), everything).support, supportOf(newWidget("hdr"), { ...everything, pcControl: false }).support, rightFor(newWidget("hdr"))]).toEqual(["live", "pc-only", "pcControl"]);
     const staying = kinds.filter((kind) => kind !== "hdr");
     for (const kind of staying) {

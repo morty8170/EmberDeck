@@ -65,6 +65,15 @@ describe("useHotkeys", () => {
     expect(host.calls.at(-1)).toEqual(["hotkeys.set", { bindings: {} }]);
   });
 
+  it("takes no key for an action of a later version, which stays in the profile", async () => {
+    const profile = withBindings(true, { hdrToggle: "Ctrl+Alt+F8", micMute: "Ctrl+Alt+F9", constructor: "Ctrl+Alt+F10" });
+    await render(<Hotkeys profile={profile} />);
+    expect(host.calls).toEqual([["hotkeys.set", { bindings: { micMute: "Ctrl+Alt+F9" } }], ["hotkeys.set", { bindings: { micMute: "Ctrl+Alt+F9" } }]]);
+    await press("hdrToggle");
+    expect(fakeDeck.actions.run).not.toHaveBeenCalled();
+    expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
+  });
+
   it("runs a press with the view and profile of that moment", async () => {
     const profile = withBindings(true, {});
     await render(<Hotkeys profile={profile} mode="standard" />);

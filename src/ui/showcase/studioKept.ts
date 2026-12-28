@@ -50,9 +50,9 @@ function fromBefore(p: Profile) {
   p.deviceLayouts = loadSavedProfile(old).deviceLayouts;
 }
 /** The switches of a device's rights in their order, with the words of the pairing on the PC and of the installer. */
-const rightNames = ["Bedienen", "Home-Assistant-Skripte und Szenen", "Programme und Shortcuts starten", "PC-Aktionen", "PC-Steuerung", "Discord bedienen", "KI-Freigaben"];
+const rightNames = ["Bedienen", "Home-Assistant-Skripte und Szenen", "Programme und Shortcuts starten", "PC-Aktionen", "PC-Steuerung", "Discord bedienen", "KI-Freigaben", "Dateien an den PC senden"];
 const areaNames = ["System", "Medien", "Wetter", "Spiele", "Smart Home", "KI-Agenten", "Kalender", "Notizen", "Fotos", "Meldungen", "Discord-Sprachkanal", "Steam-Freunde", "Fenster"];
-const grants = ["haScripts", "pcActions", "pcControl", "discordControl", "agentApprovals"];
+const grants = ["haScripts", "pcActions", "pcControl", "discordControl", "agentApprovals", "files"];
 const groups = { look: "device-controls", standby: "device-standby", rights: "device-rights", layout: "device-layout", device: "device-manage" } as const;
 type Group = keyof typeof groups;
 const more = ".st-top-end button[aria-haspopup=dialog]", question = "[role=dialog]:not(:has(.phone-studio))", short = { timeout: 4000 };
@@ -472,7 +472,7 @@ export async function walkKept(rig: StudioRig, part: KeptPart, look: Look, note:
       const body = await answer(0);
       return await until(rights, { tier: "launch", on: grants, areas: 13 }) ?? ((await body.innerText()).includes(said("Im WLAN ist die Verbindung unverschlüsselt. Nur im eigenen Heimnetz einschalten.")) ? null : "it does not say that Wi-Fi is not encrypted");
     });
-    await check("its rights one by one: seven in their order, and the thirteen data areas", "phone", async () => {
+    await check("its rights one by one: eight in their order, and the thirteen data areas", "phone", async () => {
       const body = await answer(2), [may, show] = [body.locator(".rights-list").first(), body.locator(".rights-list").nth(1)], names = await switches(may), areas = await switches(show);
       if (names.join() !== rightNames.map((name) => said(name)).join()) return `the rights are ${names.join(", ")}`;
       if (areas.join() !== areaNames.map((name) => said(name)).join()) return `the data areas are ${areas.join(", ")}`;
@@ -719,10 +719,10 @@ export async function walkKept(rig: StudioRig, part: KeptPart, look: Look, note:
       await settingsPage();
       const box = await fold("Standardrechte für neue Geräte"), answers = box.getByRole("radiogroup", { name: said("Was darf ein neues Gerät?"), exact: true }).getByRole("radio");
       const rightsNow = async () => { const d = await native<Record<string, unknown>>("remote.defaults"); return [d.tier, grants.filter((key) => d[key] === true).length, (d.scopes as string[]).length]; };
-      for (const [index, want] of [[1, ["view", 0, 13]], [0, ["launch", 5, 13]]] as const) { await answers.nth(index).click(short); const wrong = await until(rightsNow, want); if (wrong) return wrong; }
+      for (const [index, want] of [[1, ["view", 0, 13]], [0, ["launch", 6, 13]]] as const) { await answers.nth(index).click(short); const wrong = await until(rightsNow, want); if (wrong) return wrong; }
       await answers.nth(2).click(short);
       const count = await box.getByRole("switch").count();
-      return count === 20 ? null : `${count} switches instead of 7 and 13`;
+      return count === 21 ? null : `${count} switches instead of 8 and 13`;
     });
     await check("the settings page: one device removed after a question, then all of them; their layouts stay", "phone", async () => {
       await settingsPage();

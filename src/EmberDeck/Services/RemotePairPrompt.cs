@@ -47,11 +47,12 @@ public static class RemotePairPrompt
     private const int TextLimit = 80;
 
     /// <summary>The rights that need "Bedienen" (ticking one ticks it).</summary>
-    private static readonly string[] NeedControl = ["haScripts", "launch", "pcActions", "pcControl", "discord", "approvals"];
+    private static readonly string[] NeedControl = ["haScripts", "launch", "pcActions", "pcControl", "discord", "approvals", "files"];
 
     /// <summary>The boxes in the order of the rights model (dialog, device settings, installer and setup use the same
     /// words): "Bedienen", "Home-Assistant-Skripte und Szenen", "Programme und Shortcuts starten", "PC-Aktionen",
-    /// "PC-Steuerung", "Discord bedienen", "KI-Freigaben", then "Alle Datenbereiche".</summary>
+    /// "PC-Steuerung", "Discord bedienen", "KI-Freigaben", "Dateien an den PC senden", then "Alle Datenbereiche". "Mitteilungen
+    /// dieses Handys zeigen" is not asked here: a switch of its own in the device's settings, off for every new device.</summary>
     public static IReadOnlyList<Right> Rights =>
     [
         new("control", Loc.T("Bedienen", "Control"), Loc.T("Musik, Lautstärke, Audiogerät, Sleep-Timer, Smart Home, Aufgaben und Notizen", "Music, volume, audio device, sleep timer, smart home, tasks and notes")),
@@ -61,11 +62,13 @@ public static class RemotePairPrompt
         new("pcActions", Loc.T("PC-Aktionen", "PC actions"),
             Loc.T("Sperren, Energie sparen, Abmelden, Neustart, Herunterfahren, EmberDeck aktualisieren", "Lock, displays off, sleep, hibernate, sign out, restart, shut down, update EmberDeck")),
         new("pcControl", Loc.T("PC-Steuerung", "PC controls"),
-            Loc.T("Helligkeit, „Nicht stören“, Energiesparplan, OLED-Schutz, Küchentimer, Fensterwechsler", "Brightness, “Do not disturb”, power plan, OLED protection, kitchen timer, window switcher")),
+            Loc.T("Helligkeit, „Nicht stören“, Energiesparplan, OLED-Schutz, Küchentimer, Fensterwechsler, HDR, Aufnahme",
+                "Brightness, “Do not disturb”, power plan, OLED protection, kitchen timer, window switcher, HDR, capture")),
         new("discord", Loc.T("Discord bedienen", "Control Discord"), Loc.T("Mikrofon, Ton, Server und Sprachkanäle ansehen, beitreten oder verlassen", "Microphone, sound, browse servers and voice channels, join or leave")),
         new("approvals", Loc.T("KI-Freigaben", "AI approvals"), Loc.T("Anfragen von Claude Code und Codex annehmen oder ablehnen", "Allow or deny requests from Claude Code and Codex"),
-            Loc.T("Im WLAN gehen Befehle und Pfade der Anfragen unverschlüsselt übers Netz – nur im eigenen Heimnetz, am sichersten per USB-Kabel mit der EmberDeck-App.",
-                "Over Wi‑Fi the commands and paths of the requests travel unencrypted – only on your own home network, safest over the USB cable with the EmberDeck app.")),
+            Loc.T("Im WLAN gehen Befehle und Pfade der Anfragen unverschlüsselt übers Netz.", "Over Wi‑Fi the commands and paths of the requests travel unencrypted.")),
+        new("files", Loc.T("Dateien an den PC senden", "Send files to the PC"),
+            Loc.T("Fotos und andere Dateien in einen eigenen Ordner", "Photos and other files into a folder of their own")),
         new("data", Loc.T("Alle Datenbereiche", "All data areas"),
             Loc.T("Auch Kalender, Notizen, Fotos, Meldungen, Discord, Steam-Freunde, Fenster", "Also calendar, notes, photos, notifications, Discord, Steam friends, windows")),
     ];
@@ -129,6 +132,7 @@ public static class RemotePairPrompt
         if (d.PcControl) ticked.Add("pcControl");
         if (d.DiscordControl) ticked.Add("discord");
         if (d.AgentApprovals) ticked.Add("approvals");
+        if (d.Files) ticked.Add("files");
         if (d.Scopes == RemoteScopes.All) ticked.Add("data");
         return ticked;
     }
@@ -214,12 +218,12 @@ public static class RemotePairPrompt
         public (RemoteDefaults Grants, string? LayoutChoice)? Answer(bool? allowed) => Result(allowed, TickedNow, Defaults, LayoutIndex, Choices);
     }
 
-    /// <summary>The widths of the question: everything beside each other, below each other, and from where on the boxes
-    /// stand in two columns.</summary>
-    private const double Wide = 1170, Normal = 760, TwoColumns = 640;
+    /// <summary>The widths of the question: everything beside each other (the boxes in three columns, so all nine are in sight on
+    /// a panel 720 px high), below each other, and from where on the boxes then stand in two columns.</summary>
+    private const double Wide = 1260, Normal = 760, TwoColumns = 640;
 
     /// <summary>Builds the question without showing it: a short headline, the comparison code and the device's facts on
-    /// one card, "Was darf dieses Gerät?" as boxes in two columns (preselected from <paramref name="defaults"/>) with the
+    /// one card, "Was darf dieses Gerät?" as boxes in three or two columns (preselected from <paramref name="defaults"/>) with the
     /// note about Wi-Fi, the layouts as choice cards, then "Zulassen" and "Abbrechen" (default and cancel button, focused
     /// when the window opens). <paramref name="colors"/>: the theme's, or Windows' while a contrast theme is on.
     /// <paramref name="room"/>: the work area of the screen it opens on (<see cref="NativeDialog.Room"/>).</summary>
@@ -236,9 +240,10 @@ public static class RemotePairPrompt
             "Only allow it if it is your device and it shows the same comparison code."), 14, colors.Muted);
         intro.Margin = new Thickness(0, 4, 0, 16);
 
-        // Rights: one box each, two columns in the order of the rights model (row by row, as Tab goes), one on a narrow screen.
+        // Rights: one box each in the order of the rights model (row by row, as Tab goes): three columns beside the code, two
+        // below it, one on a narrow screen.
         var boxes = Rights.Select(right => CheckCard(right, colors)).ToList();
-        var grid = Beside(boxes, place.Width >= TwoColumns ? 2 : 1);
+        var grid = Beside(boxes, wide ? 3 : place.Width >= TwoColumns ? 2 : 1);
         var ticked = Ticked(defaults);
         var syncing = false;
         void Show(IReadOnlySet<string> next)

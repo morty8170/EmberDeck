@@ -38,6 +38,13 @@ const internal = new Set([
   // ProcessSampler: the regular update logs it ("poll-fail-processes"); the detail views show "Die Programmliste ist
   // gerade nicht lesbar." instead.
   "NtQuerySystemInformation: list keeps growing",
+  // Services/Capture: every failure in there comes out as a CaptureException with a word of its own (CaptureError).
+  "Not a PNG.",
+  "The picture is too large.",
+  "The file is too large.",
+  "This Windows has no IDXGIAdapter1.",
+  "The device has no IDXGIDevice.",
+  "The file cannot be read any further.",
 ]);
 
 describe("host texts", () => {
@@ -88,6 +95,8 @@ describe("German texts of the host", () => {
     ["Services/FeedService.cs", "kein channel", "caught at once: the interface gets „Kein gültiger RSS- oder Atom-Feed.“"],
     ["Services/FeedService.cs", "unbekanntes Format", "caught at once, as above"],
     ["Services/PeripheralBatteryService.cs", "kopfhörer", "looked for in a device's name, never shown"],
+    ["Services/PhoneText.cs", "bestätig", "looked for in a phone's notification to hold back one-time codes, never shown"],
+    ["Services/PhoneText.cs", "lösenord", "looked for in a phone's notification, as above"],
     ["Services/TimerService.cs", "{} Minuten sind um.", "in both languages side by side"],
     ["Services/Remote/AdbLocator.cs", "adb darf nicht als Server", "a mistake in the code: the call is not in the list of allowed ones"],
     ["Services/Remote/AdbLocator.cs", "adb-Option ohne gültigen Wert.", "a mistake in the code, as above"],

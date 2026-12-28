@@ -16,7 +16,7 @@ import { RightsArt } from "./SetupArt";
 
 const sameRights = (a: DeviceDefaults, b: DeviceDefaults) =>
   a.tier === b.tier && a.haScripts === b.haScripts && a.pcActions === b.pcActions && a.pcControl === b.pcControl
-  && a.discordControl === b.discordControl && a.agentApprovals === b.agentApprovals
+  && a.discordControl === b.discordControl && a.agentApprovals === b.agentApprovals && a.files === b.files
   && a.scopes.length === b.scopes.length && a.scopes.every((scope) => b.scopes.includes(scope));
 
 export function RightsStep({ kind, beforeNext }: {

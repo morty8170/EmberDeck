@@ -78,9 +78,14 @@ export const startBudget = { js: 1_571_000, css: 530_500 };
  * CSS +2,000 (0.35.3: every hover and focus rule asks for the last input, inputStates.ts; measured 717,083).
  * Not raised for the three kinds of 0.36: a phone loads their names, symbols and sizes, not their cards (notOnPhoneParts);
  * measured JS 2,072,017 before and 2,074,875 after, CSS 717,285 and 717,388.
- * CSS +5,000 (0.36: the HDR card, which a phone loads with the first such card (hdr/), 5.2 kB with its sheet and its states;
- * measured JS 2,087,767, CSS 722,552; the panel's start JS 1,545,142, CSS 529,755, within its budget). */
-export const remoteBudget = { js: 2_103_000, css: 723_000 };
+ * JS +37,000 and CSS +4,500 (0.36, the web app on iPhone and iPad: reading the PC's code from a photo, a part of
+ * 39 kB with the QR decoder that loads with the first photo only but is counted here like every part a phone loads; the way
+ * to the Home Screen for each browser, the held pairing, the quicker return and their English texts; measured JS 2,139,199,
+ * CSS 721,192; the panel's start stays within its budget). JS +7,000 (0.36, that web app together with the three kinds,
+ * the two new rights and the tolerance for newer profiles; measured JS 2,145,285).
+ * JS +14,000 and CSS +5,500 (0.36: the HDR card, which a phone loads with the first such card (hdr/), with its sheet and its
+ * states; measured JS 2,158,899, CSS 726,661). */
+export const remoteBudget = { js: 2_161_000, css: 727_000 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path

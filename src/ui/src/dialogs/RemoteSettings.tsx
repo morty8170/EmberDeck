@@ -154,12 +154,12 @@ function RemoteHints({ status, actions, alone = false }: { status: RemoteStatus;
     </div>}
     {!status.listening && status.reason === "addressChanged" && <div className="info-box remote-hint" role="note">
       <strong>{t("Adresse geändert")}</strong>
-      <p>{t("Der Server startet von selbst wieder, sobald eine private Adresse da ist. Ist es eine neue, koppelst du iPhone und iPad neu und steckst ein Android-Handy einmal per USB an. Dauerhaft hilft eine feste Adresse für den PC im Router.")}</p>
+      <p>{t("Der Server startet von selbst wieder, sobald eine private Adresse da ist. Ist es eine neue, löschst du auf iPhone und iPad das EmberDeck-Symbol und koppelst neu; ein Android-Handy steckst du einmal per USB an. Dauerhaft hilft eine feste Adresse für den PC im Router.")}</p>
     </div>}
     {/* Back on another address (ruling R21): the same hint as in the device centre, until the next pairing. */}
     {status.listening && status.addressChangedAt && <div className="info-box remote-hint" role="note">
       <strong>{t("Adresse geändert")}</strong>
-      <p>{t("Die Adresse des PCs hat sich geändert. iPhone und iPad koppelst du neu. Ein Android-Handy einmal per USB anstecken, dann kennt die App die neue Adresse.")}</p>
+      <p>{t("Die Adresse des PCs hat sich geändert. Auf iPhone und iPad das EmberDeck-Symbol löschen und neu koppeln. Ein Android-Handy einmal per USB anstecken, dann kennt die App die neue Adresse.")}</p>
       {alone && <button className="secondary-button" onClick={openPairing}><QrCode size={16} aria-hidden="true" />{t("Gerät koppeln")}</button>}
     </div>}
   </>;

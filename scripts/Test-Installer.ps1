@@ -229,7 +229,7 @@ try {
         if (-not $box) { return $null }
         $box.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On
     }
-    $rightNames = 'Bedienen', 'Home-Assistant-Skripte und Szenen', 'Programme und Shortcuts starten', 'PC-Aktionen', 'PC-Steuerung', 'Discord bedienen', 'KI-Freigaben', 'Alle Datenbereiche'
+    $rightNames = 'Bedienen', 'Home-Assistant-Skripte und Szenen', 'Programme und Shortcuts starten', 'PC-Aktionen', 'PC-Steuerung', 'Discord bedienen', 'KI-Freigaben', 'Dateien an den PC senden', 'Alle Datenbereiche'
     $unchecked = @($rightNames | Where-Object { (Get-Toggled $window $_) -ne $true })
     Check 'Selbst wählen zeigt jedes Recht, alle an' ($unchecked.Count -eq 0) ($unchecked -join ', ')
     # "Bedienen" off and on again brings the individual choices back (here: "PC-Aktionen" was off before).

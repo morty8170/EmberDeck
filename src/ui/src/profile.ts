@@ -16,8 +16,9 @@ import {backgroundCatalog} from "./Backgrounds";
 import {cardStyles, presetTheme, validColor, validColors, validDecor, validFont, validMedia, validTheme} from "./themes";
 import {legacyPresets} from "./themePacks";
 import {tidyBeforeSeason} from "./season";
-import {controlTiles, styleIds, updateModes} from "./types";
-import {isHotkeyAction, validCombo} from "./hotkeys";
+import {styleIds, updateModes} from "./types";
+import {validCombo} from "./hotkeys";
+import {actionKinds, bindingLimit, nameLike, tileLimit, unknownName} from "./newer";
 import {isPowerAction} from "./power";
 import {markImportedAction, markImportedCustom, sampleCustom, validAction, validCustom, validTemplate, type WidgetTemplate} from "./custom";
 import {validOnboarding} from "./onboarding/validate";
@@ -541,7 +542,9 @@ const settingRules: SettingRule[] = [
   ["backgroundMedia", (s) => validMedia(s.backgroundMedia)],
   ["hotkeys", (s) => s.hotkeys === undefined || (typeof s.hotkeys === "object" && s.hotkeys !== null && typeof s.hotkeys.enabled === "boolean"
     && typeof s.hotkeys.bindings === "object" && s.hotkeys.bindings !== null
-    && Object.entries(s.hotkeys.bindings).every(([action, combo]) => isHotkeyAction(action) && validCombo(combo)))],
+    && Object.keys(s.hotkeys.bindings).length <= bindingLimit
+    // An action of a later version keeps its keys (shell/useHotkeys.ts registers only known ones).
+    && Object.entries(s.hotkeys.bindings).every(([action, combo]) => nameLike(action) && validCombo(combo)))],
   ["clock24", (s) => s.clock24 === undefined || typeof s.clock24 === "boolean"],
   ["widgetTemplates", (s) => s.widgetTemplates === undefined || (Array.isArray(s.widgetTemplates) && s.widgetTemplates.length <= 40 && s.widgetTemplates.every(validTemplate)),
     (s) => { s.widgetTemplates = keepValid<WidgetTemplate>(s.widgetTemplates, validTemplate, 40); }],
@@ -658,7 +661,7 @@ const configChecks: [field: string, bad: (c: Widget["config"], w: Widget) => boo
   ["mixerMode", (c) => c.mixerMode !== undefined && !["smart", "all"].includes(c.mixerMode)],
   ["mixerPinned", (c) => !validMixerList(c.mixerPinned)],
   ["mixerHidden", (c) => !validMixerList(c.mixerHidden)],
-  ["controlTiles", (c) => c.controlTiles !== undefined && (!Array.isArray(c.controlTiles) || c.controlTiles.length < 1 || c.controlTiles.length > controlTiles.length || new Set(c.controlTiles).size !== c.controlTiles.length || c.controlTiles.some((x) => !(controlTiles as readonly string[]).includes(x)))],
+  ["controlTiles", (c) => c.controlTiles !== undefined && (!Array.isArray(c.controlTiles) || c.controlTiles.length < 1 || c.controlTiles.length > tileLimit || new Set(c.controlTiles).size !== c.controlTiles.length || !c.controlTiles.every(nameLike))],
 ];
 /** The first invalid setting of a widget, or undefined when all are valid. */
 function invalidConfig(w: Widget): string | undefined {
@@ -666,17 +669,20 @@ function invalidConfig(w: Widget): string | undefined {
   for (const [field, bad] of configChecks) if (bad(c, w)) return field;
   return validFeatureConfig(w.kind, c) ? undefined : "config";
 }
-const shortcutTypes = ["app", "folder", "url", "hotkey", "script", "system"];
+/** The kind and target of a shortcut or step: a known kind (but `not`) with a target, or one of a later version, which may do
+ * without a target (newer.ts). */
+const validKind = ({ type, target }: { type: string; target?: string }, not: string) => typeof target === "string" && type !== not && actionKinds.includes(type)
+  || unknownName(type, actionKinds) && (target === undefined || (typeof target === "string" && target.length <= 2000));
 const invalidShortcutBase = (shortcut: Shortcut) => !shortcut || typeof shortcut !== "object" || typeof shortcut.id !== "string" || typeof shortcut.label !== "string" ||
-  typeof shortcut.target !== "string" || !shortcutTypes.includes(shortcut.type);
+  !validKind(shortcut, "audio");
 const invalidShortcutDetails = (shortcut: Shortcut) =>
   (shortcut.arguments !== undefined && (typeof shortcut.arguments !== "string" || shortcut.arguments.length > 2000)) ||
   (shortcut.workingDirectory !== undefined && (typeof shortcut.workingDirectory !== "string" || shortcut.workingDirectory.length > 260)) ||
   (shortcut.confirm !== undefined && typeof shortcut.confirm !== "boolean") ||
-  shortcut.target.length > 2000;
+  shortcut.target?.length > 2000;
 const invalidIcon = (shortcut: Shortcut) => !!shortcut.icon && (shortcut.icon.length > 700_000 || !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(shortcut.icon));
 const invalidSteps = (shortcut: Shortcut) => shortcut.steps !== undefined && (!Array.isArray(shortcut.steps) || shortcut.steps.length < 1 || shortcut.steps.length > 12 ||
-  shortcut.steps.some((step) => !step || step.steps !== undefined || typeof step.target !== "string" || !["app", "folder", "url", "hotkey", "script", "audio"].includes(step.type)
+  shortcut.steps.some((step) => !step || step.steps !== undefined || !validKind(step, "system")
     // An audio profile step names the profile by its id (settings.audioProfiles).
     || (step.type === "audio" && (step.target.length < 1 || step.target.length > 64))));
 

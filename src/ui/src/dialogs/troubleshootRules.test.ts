@@ -238,7 +238,7 @@ describe("Es klappt nicht?: symptoms without a finding", () => {
     expect(steps(status(), "pairing")[0].action).toBe("pair");
   });
   it("'Zugriff verweigert' without a known refusal: typing the address, on Android the app", () => {
-    expect(ids(status(), "refused", "wlan", "iphone")).toEqual(["type-address"]);
+    expect(ids(status(), "refused", "wlan", "iphone")).toEqual(["type-address", "safari-warns"]);
     expect(ids(status(), "refused", "usb", "android")).toEqual(["android-app"]);
     expect(ids(status(), "refused", "wlan", "android")).toEqual(["android-app"]);
   });
@@ -246,6 +246,15 @@ describe("Es klappt nicht?: symptoms without a finding", () => {
     const list = steps(status(), "pc-silent", "wlan", "iphone");
     expect(list.map((s) => s.id)).toEqual(["pc-awake", "network-check"]);
     expect(list.every((s) => s.verify)).toBe(true);
+  });
+  it("an iPhone or iPad that never gets the page: Safari may warn about plain HTTP, others do not hear of it", () => {
+    for (const symptom of ["timeout", "blank", "refused"] as const) {
+      const never = status({ diagnostics: diagnostics({ refusals: { counts, total: 0, last: null, documentServed: { loopback: null, lan: null } } }) });
+      expect([symptom, ids(never, symptom, "wlan", "ipad").includes("safari-warns")]).toEqual([symptom, true]);
+      expect([symptom, ids(never, symptom, "wlan", "android").includes("safari-warns")]).toEqual([symptom, false]);
+    }
+    const there = status({ diagnostics: diagnostics({ refusals: { counts, total: 0, last: null, documentServed: { loopback: null, lan: ago(1) } } }) });
+    expect(ids(there, "blank", "wlan", "iphone")).not.toContain("safari-warns");
   });
   it("every step once, every action one the dialog knows", () => {
     const all = steps(found([["phone-reached", "not-reached"], ["firewall-rule", "rule-missing"]]), "timeout", "wlan", "android");

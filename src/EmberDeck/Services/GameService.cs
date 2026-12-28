@@ -310,7 +310,12 @@ public sealed partial class GameService : IDisposable
         return games.ToArray();
     }
 
-    public void Dispose() => _http.Dispose();
+    /// <summary>Ends every lease and all reports at once; a scan that still waits for Windows is not waited for.</summary>
+    public void Dispose()
+    {
+        lock (_leaseGate) { _disposed = true; StopWatching(); }
+        _http.Dispose();
+    }
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int RowCallback(IntPtr state, int count, IntPtr values, IntPtr names);
     [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)] private static extern int sqlite3_open_v2([MarshalAs(UnmanagedType.LPUTF8Str)] string path, out IntPtr db, int flags, IntPtr vfs);

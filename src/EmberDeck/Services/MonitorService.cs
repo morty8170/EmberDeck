@@ -16,12 +16,19 @@ public static class MonitorService
         var touch = TouchMonitors();
         return Screen.AllScreens.Select(screen =>
         {
-            var device = new DisplayDevice { Size = Marshal.SizeOf<DisplayDevice>() };
-            var id = EnumDisplayDevices(screen.DeviceName, 0, ref device, 1) && !string.IsNullOrEmpty(device.DeviceId) ? device.DeviceId : screen.DeviceName;
+            var id = IdOf(screen.DeviceName);
             var b = screen.Bounds;
             var monitor = MonitorFromPoint(new PointNative { X = b.X + b.Width / 2, Y = b.Y + b.Height / 2 }, 2);
             return new MonitorInfo(id, screen.DeviceName, screen.Primary, b.X, b.Y, b.Width, b.Height, ScaleOf(b.X + b.Width / 2, b.Y + b.Height / 2), b.Height > b.Width, touch.Contains(monitor));
         }).ToArray();
+    }
+
+    /// <summary>The <see cref="MonitorInfo.Id"/> of the screen with this name (<c>\\.\DISPLAY1</c>): the device path of its
+    /// first monitor, or the name itself when Windows names none.</summary>
+    internal static string IdOf(string deviceName)
+    {
+        var device = new DisplayDevice { Size = Marshal.SizeOf<DisplayDevice>() };
+        return EnumDisplayDevices(deviceName, 0, ref device, 1) && !string.IsNullOrEmpty(device.DeviceId) ? device.DeviceId : deviceName;
     }
 
     /// <summary>Monitors that a touch digitizer is mapped to, as Windows reports it (read-only, no rights needed). The

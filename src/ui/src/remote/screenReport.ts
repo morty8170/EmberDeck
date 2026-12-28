@@ -46,10 +46,18 @@ function wholeScreen(env: ScreenEnv, w: number, h: number, bars: boolean): { w: 
   return covers && across <= 1.05 && along <= 1.05 ? { w: Math.round(width), h: Math.round(height) } : null;
 }
 
+/** iOS 26 can take the status bar off a Home Screen app's page and still tell it to keep that room free (WebKit bug 313800,
+ * open; reported, not seen here): the page begins below the bar, is that much shorter than the screen, and would leave the
+ * same gap once more. True only where the numbers say exactly that; on a page as high as the screen nothing is twice. */
+export function statusBarTwice(w: number, h: number, screen: { width?: number; height?: number } | undefined, top: number): boolean {
+  const width = screen?.width ?? 0, height = screen?.height ?? 0, short = Math.min(width, height), long = Math.max(width, height);
+  return top > 0 && short > 0 && h > w && Math.abs(w - short) <= 1 && Math.abs(long - h - top) <= 1;
+}
+
 const sides = ["top", "right", "bottom", "left"] as const;
 /** The free edges of the page right now, asked of the browser itself: the interface's own --safe-* (remote.css) are not
  * there yet when the page signs in. */
-function freeEdges(): Insets {
+export function freeEdges(): Insets {
   const edges = { top: 0, right: 0, bottom: 0, left: 0 };
   if (typeof document === "undefined" || typeof getComputedStyle !== "function" || typeof document.createElement !== "function") return edges;
   const probe = document.createElement("div");
@@ -65,14 +73,19 @@ function freeEdges(): Insets {
 let calm: { across: number; w: number; h: number } | null = null;
 
 export function pageReport(env: ScreenEnv = page(), edges: () => Insets = freeEdges): PageReport {
-  const w = env.innerWidth ?? 0, h = env.innerHeight ?? 0, across = env.document?.documentElement?.clientWidth || w;
+  const w = env.innerWidth ?? 0;
+  let h = env.innerHeight ?? 0;
+  const across = env.document?.documentElement?.clientWidth || w;
   // Somebody types (Android shortens the page for its keyboard) or has zoomed in: the size from before, unless the device
   // was turned meanwhile.
   if (isTextField(env.document?.activeElement as FocusTarget | null | undefined) || zoomedIn(env))
     return calm?.across === across ? { w: calm.w, h: calm.h } : { w, h };
+  // For the PC's picture of it such a page is the whole screen, with the status bar's edge once.
+  const { platform, standalone } = currentDevice();
+  if (platform === "iphone" && standalone && statusBarTwice(w, h, env.screen, edges().top)) h = Math.max(env.screen!.width!, env.screen!.height!);
   calm = { across, w, h };
   if (env.document?.visibilityState === "hidden") return { w, h };
-  const bars = !currentDevice().standalone && appBridge() === null;
+  const bars = !standalone && appBridge() === null;
   const whole = wholeScreen(env, w, h, bars);
   return whole ? { w, h, screen: { ...whole, ...edges(), bars } } : { w, h };
 }

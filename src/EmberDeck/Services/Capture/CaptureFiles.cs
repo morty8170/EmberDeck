@@ -12,6 +12,12 @@ namespace EmberDeck.Services.Capture;
 /// <param name="Extension">".png" or ".mp4".</param>
 internal sealed record CaptureTarget(string PartPath, string Folder, string Name, int Number, string Extension);
 
+/// <summary>Where screenshots lie.</summary>
+/// <param name="Usual">EmberDeck's own folder; null when Windows knows none.</param>
+/// <param name="Chosen">The person's own folder now, or null.</param>
+/// <param name="Used">Whether a screenshot was ever saved here. Until then no name says anything: every picture is somebody else's.</param>
+internal sealed record ShotPlaces(string? Usual, string? Chosen, bool Used);
+
 /// <summary>Where captures go and what they are called. Nothing is ever overwritten, no half file gets a real name, no path or
 /// title comes from outside this PC, and every failure becomes a <see cref="CaptureException"/> without a path. May wait for a
 /// slow drive, so never on the dashboard's thread.</summary>
@@ -24,7 +30,7 @@ internal sealed partial class CaptureFiles(Func<string, long?>? freeSpace = null
     private const int LongestTitle = 80, LongestPath = 259;
     /// <summary>With a longer one there would be no room for a name.</summary>
     public const int LongestFolder = 200;
-    /// <summary>Below this nothing is saved. Twice a clip's size has to fit as well.</summary>
+    /// <summary>Below this nothing is saved. Twice a clip's size has to fit as well. What a device asks for counts as a clip.</summary>
     private const long ClipSpace = Report.CategoryChecks.LowSpaceBytes, ShotSpace = 100_000_000;
 
     private readonly Func<string, long?> _freeSpace = freeSpace ?? FreeSpace;
@@ -128,18 +134,72 @@ internal sealed partial class CaptureFiles(Func<string, long?>? freeSpace = null
         });
     }
 
+    /* ---------------- never on a device ---------------- */
+
+    /// <summary>Where screenshots lie right now.</summary>
+    /// <param name="chosen">The person's own folder now, or null.</param>
+    /// <param name="root">The data folder.</param>
+    internal static ShotPlaces Places(string? chosen, string? root = null)
+    {
+        string? usual;
+        try { usual = new CaptureFiles().Folder(CaptureKind.Shot, null); }
+        catch (CaptureException) { usual = null; /* nothing of ours can lie there */ }
+        return new ShotPlaces(usual, chosen, File.Exists(Path.Combine(root ?? AppPaths.Root, CaptureLibrary.FileName)));
+    }
+
+    /// <summary>A screenshot a device must not get to see, wherever a folder of pictures is shown to it (picture frame,
+    /// slideshow): it may take one, and it knows the second. Ours is what carries our note, so nobody has to know which folder
+    /// the person had chosen last year, and pictures of others stay where they are. Another program that saves one again drops
+    /// the note: where screenshots lie, the name is enough. May read the beginning of the file.</summary>
+    internal static bool StaysOnThePc(string file, ShotPlaces shots)
+    {
+        if (OurPart().IsMatch(Path.GetFileName(file))) return true; // still being written: the note may not be in it yet
+        var named = IsShotName(file);
+        var among = LiesAmong(file, shots);
+        if (named && among && shots.Used) return true;
+        // Only what could be one is opened, so a folder of holidays is read as fast as ever.
+        return (named || among) && (HasNote(file) ?? (named && shots.Used));
+    }
+
+    /// <summary>In EmberDeck's own folder, however deep, or directly in the person's: that may be all their pictures.</summary>
+    private static bool LiesAmong(string file, ShotPlaces shots) => (shots.Usual != null && GameService.IsInside(file, shots.Usual))
+        || (shots.Chosen != null && string.Equals(Path.GetDirectoryName(file), Path.TrimEndingDirectorySeparator(shots.Chosen), StringComparison.OrdinalIgnoreCase));
+
+    /// <returns>Null: nobody knows. Another program holds it, or it lies only in the cloud: whoever looks into those one by one
+    /// downloads a whole folder.</returns>
+    private static bool? HasNote(string file)
+    {
+        if (!file.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) return false;
+        try
+        {
+            if ((File.GetAttributes(file) & NotHere) != 0) return null;
+            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);
+            Span<byte> start = stackalloc byte[CaptureImages.NoteWithin];
+            return CaptureImages.IsOurs(start[..stream.ReadAtLeast(start, start.Length, throwOnEndOfStream: false)]);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow("capture-note", ex); return null; }
+    }
+    /// <summary>Windows fetches such a file when it is opened or read (…_OFFLINE, …_RECALL_ON_OPEN, …_RECALL_ON_DATA_ACCESS).</summary>
+    private const FileAttributes NotHere = FileAttributes.Offline | (FileAttributes)0x00040000 | (FileAttributes)0x00400000;
+
+    /// <summary>Whether a picture is called like one of our screenshots or a copy of one ("… - Copy.png"), of any kind a frame
+    /// shows. Other programs give such names, too.</summary>
+    internal static bool IsShotName(string file) => OurShot().IsMatch(Path.GetFileName(file));
+    [GeneratedRegex(@"\A.+ [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}-[0-9]{2}-[0-9]{2}(?![0-9]).*\.(?:png|jpe?g|webp|gif|bmp|avif)\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex OurShot();
+
     /* ---------------- writing ---------------- */
 
     /// <summary>Checks the drive, takes a free name and makes the empty file to write into.</summary>
     /// <param name="own">The person's folder or null. Only EmberDeck's own is made when it is missing.</param>
     /// <param name="bytes">About how large it will be.</param>
-    public CaptureTarget Reserve(CaptureKind kind, string? own, string? game, DateTime local, long bytes)
+    /// <param name="byDevice">A phone or tablet asked for it: it has to leave as much room as a clip, so it cannot fill the drive.</param>
+    public CaptureTarget Reserve(CaptureKind kind, string? own, string? game, DateTime local, long bytes, bool byDevice = false)
     {
         var folder = Folder(kind, own);
         try { LauncherService.RequireDrivePath(folder, "Ordner"); }
         catch (InvalidDataException ex) { throw new CaptureException(CaptureError.Gone, ex); }
         if (own != null && !Directory.Exists(folder)) throw new CaptureException(CaptureError.Gone);
-        var needed = kind == CaptureKind.Clip ? Math.Max(ClipSpace, 2 * bytes) : ShotSpace;
+        var needed = kind == CaptureKind.Clip || byDevice ? Math.Max(ClipSpace, 2 * bytes) : ShotSpace;
         if (_freeSpace(folder) < needed) throw new CaptureException(CaptureError.Full);
         if (own == null) Creating(() => Directory.CreateDirectory(folder));
 

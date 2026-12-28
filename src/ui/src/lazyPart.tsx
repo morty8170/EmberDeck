@@ -52,7 +52,7 @@ export interface LazyPartOptions<P = object> {
 /** For a part of a widget's card, which is empty without it. */
 export const inCard = { askAgain: true, frame: (content: ReactNode, state: PartState) => (state === "failed" ? content : null) };
 
-/** How every part and module of this page is loaded, in the order they were made. */
+/** How every part and module of this page is loaded, in the order they were made (but those only used beside the PC). */
 const loads = new Set<() => Promise<unknown>>();
 /** Fetches every part and module there is, one after the other, also those the fetched ones bring along: a phone on the road
  * cannot fetch them later (remote/road.ts). Quiet: what does not load now is asked for as usual when it is needed. */
@@ -126,9 +126,10 @@ export interface LazyModule<T> {
 
 /** A module most starts never need that is not a component, for example the release notes (onboarding/releaseNotes.ts):
  * loaded once, the first time it is asked for. A file that cannot be loaded is reported like a part's (main.tsx) and
- * asked for again on the next ask; the caller decides what shows meanwhile. Tests wait for it like for a part. */
-export function lazyModule<T>(load: () => Promise<T>): LazyModule<T> {
-  loads.add(load);
+ * asked for again on the next ask; the caller decides what shows meanwhile. Tests wait for it like for a part.
+ * `nearPcOnly`: of no use without the PC in reach, so no device fetches it ahead for the road (preloadParts). */
+export function lazyModule<T>(load: () => Promise<T>, { nearPcOnly = false }: { nearPcOnly?: boolean } = {}): LazyModule<T> {
+  if (!nearPcOnly) loads.add(load);
   let loaded: T | null = null;
   let pending: Promise<T> | null = null;
   // How often in a row the file was missing: only the first miss is reported.

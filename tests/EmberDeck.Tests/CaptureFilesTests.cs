@@ -221,6 +221,19 @@ public sealed class CaptureFilesTests : IDisposable
         Assert.Empty(Directory.GetFiles(_root, "*", SearchOption.AllDirectories));
     }
 
+    [Theory] [InlineData(1L << 30, 1000, true)] [InlineData((1L << 30) - 1, 1000, false)] [InlineData(1_300_000_000L, 700_000_000, false)] [InlineData(null, 1000, true)]
+    public void A_device_has_to_leave_as_much_room_for_a_picture_as_for_a_clip(long? free, long bytes, bool fits)
+    {
+        _free = free;
+        var act = () => _files.Reserve(CaptureKind.Shot, null, null, At, bytes, byDevice: true);
+        if (fits) _files.Discard(act()); else Assert.Equal(CaptureError.Full, Refused(() => act()));
+    }
+
+    [Theory]
+    [InlineData(@"C:\a\Screenshot 2026-12-28 20-14-05.png", true)] [InlineData(@"C:\a\Star Miner 2026-12-28 20-14-05 2.png", true)] [InlineData(@"Größe 東京 2026-12-28 20-14-05 - Kopie.PNG", true)]
+    [InlineData(@"C:\a 2026-12-28 20-14-05\Beach.png", false)] [InlineData("Holiday 2026-12-28 20-14-05.jpg", true)] [InlineData("Holiday 2026-12-28 20-14-05 - Copy.webp", true)] [InlineData("Holiday 2026-12-28 20-14-05.mp4", false)] [InlineData("Holiday 2026-12-28 20-14-051.png", false)] [InlineData("Holiday 2026-12-28.png", false)] [InlineData("2026-12-28 20-14-05.png", false)]
+    public void A_picture_that_could_be_a_screenshot_is_known_by_its_name(string file, bool ours) => Assert.Equal(ours, CaptureFiles.IsShotName(file));
+
     [Fact]
     public void The_same_clip_can_go_to_another_folder_after_a_failure()
     {
