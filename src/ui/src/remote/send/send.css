@@ -42,6 +42,7 @@
 .send-act { grid-area: act; display: grid; place-items: center; min-width: max(44px, 6.6em); min-height: 44px; }
 .app .send-act > button { width: 100%; min-height: 44px; display: grid; place-items: center; padding: 0 6px; border: 0; border-radius: 12px; background: color-mix(in srgb, var(--u-ink) 9%, transparent); color: var(--u-ink); font: inherit; font-size: max(13px, .93em); font-weight: 600; cursor: pointer; }
 .app .send-act > button:active { background: color-mix(in srgb, var(--u-ink) 18%, transparent); }
+.app .send-act > button:disabled { background: transparent; color: var(--u-dim); cursor: default; }
 .send-act > button > svg { display: none; }
 .send-act > svg { color: var(--state-ok); }
 .send-bar { grid-area: bar; height: 4px; margin-top: 5px; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, var(--u-ink) 13%, transparent); }
@@ -62,11 +63,11 @@
 @media (max-height: 480px) and (min-width: 560px) {
   .widget-sheet.send-sheet[data-placement="bottom"] { width: min(100%, 860px); max-height: calc(100dvh - var(--safe-top, 0px) - 8px); }
   .send-sheet .widget-sheet-head { padding: 0 0 6px; }
-  .send[data-list] { grid-template-columns: minmax(0, 6fr) minmax(0, 7fr); gap: 0 22px; }
-  .send[data-list] .send-top { position: sticky; top: 0; align-self: start; gap: 8px; }
+  [data-placement="bottom"] .send[data-list] { grid-template-columns: minmax(0, 6fr) minmax(0, 7fr); gap: 0 22px; }
+  [data-placement="bottom"] .send[data-list] .send-top { position: sticky; top: 0; align-self: start; gap: 8px; }
   .send-picks { --even-pad: 42px; }
   .app .send-picks > .send-pick { min-height: 46px; padding: 4px 6px; gap: 8px; border-radius: 14px; }
-  .send-row:first-child { border-top: 0; padding-top: 2px; }
+  [data-placement="bottom"] .send-row:first-child { border-top: 0; padding-top: 2px; }
   .send-sheet .widget-sheet-foot { padding-top: 6px; }
   .app .send-foot { min-height: 44px; }
   @container send (width < 44em) {
@@ -74,6 +75,12 @@
     .send-told, .send-says { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr); }
     .send-pick > svg { width: 20px; height: 20px; }
   }
+}
+
+/* A contrast theme of the system takes fills away (design/contrast.css): the progress keeps an edge and the highlight colour. */
+@media (forced-colors: active) {
+  .send-bar { forced-color-adjust: none; background: Canvas; outline: 1px solid CanvasText; }
+  .send-bar::after { background: Highlight; }
 }
 
 @media (prefers-reduced-motion: no-preference) {

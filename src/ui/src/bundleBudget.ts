@@ -85,8 +85,9 @@ export const startBudget = { js: 1_571_000, css: 530_500 };
  * the two new rights and the tolerance for newer profiles; measured JS 2,145,285). JS +25,500 and CSS +8,000 (0.36, photos and
  * files to the PC, remote/send: 20.8 kB of script and 6.0 kB of styles in a part that loads when the person opens it, never
  * ahead for the road, but is counted here like every part a phone loads; the start itself grew by 4.7 kB and 0.9 kB for the
- * menu row and what the transport tells apart; measured JS 2,170,829, CSS 728,297). */
-export const remoteBudget = { js: 2_172_500, css: 729_500 };
+ * menu row and what the transport tells apart; measured JS 2,170,829, CSS 728,297). JS +2,500 (0.36, the menu's way to the
+ * phone's notifications in the Android app, remote/NoticeEntry.tsx with its texts; measured JS 2,173,304). */
+export const remoteBudget = { js: 2_175_000, css: 729_500 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path

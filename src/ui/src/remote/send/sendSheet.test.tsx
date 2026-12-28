@@ -200,6 +200,25 @@ describe("the sheet", () => {
 });
 
 describe("while the sheet is closed", () => {
+  it("without the right nothing offers another try, which could only fail; with it again, all of it is there", async () => {
+    pc.twist = (seen) => (seen.what === "files.begin" ? { result: { error: "space" } } : undefined);
+    await page(true);
+    await pick("Fotos", file("a.jpg"), file("b.jpg"));
+    await done();
+    pc.twist = () => undefined;
+    await change({ files: false });
+    now += 1_000;
+    const again = () => [...document.querySelectorAll<HTMLButtonElement>(".send-act > button")];
+    expect(again().map((button) => button.disabled)).toEqual([true, true]);
+    expect(document.querySelector(".send-foot")!.textContent).toBe("Fertig");
+    await change({ files: true });
+    now += 1_000;
+    expect(again().map((button) => button.disabled)).toEqual([false, false]);
+    await click(getByRole("button", "Alle noch mal"));
+    await done();
+    expect(said()[0]).toBe("Angekommen");
+  });
+
   it("a small sign says how far it is and leads back; the end is said in a message", async () => {
     pc.hold = true;
     await page(true);

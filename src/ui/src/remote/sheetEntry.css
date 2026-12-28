@@ -1,0 +1,12 @@
+/* fixed-colors */
+/* What a phone or tablet sends to the PC, on top of its menu (SendEntry.tsx, in the app NoticeEntry.tsx), in the colours of its
+   sheet (design/mobile.css): filled rows, at the same place whether they open something or say why they cannot. */
+.remote-sheet .sheet-entry { box-sizing: border-box; display: flex; flex-direction: row; align-items: center; gap: 14px; min-height: 68px; margin: 0; padding: 10px 14px; border: 0; border-radius: 16px;
+  background: var(--m-well); color: var(--m-ink); font: inherit; text-align: start; }
+.sheet-entry > svg { flex: none; color: var(--m-action); }
+.sheet-entry > svg:last-child:not(:first-child) { color: var(--m-sub); }
+.sheet-entry > span { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.sheet-entry strong { font-size: max(15px, calc(16px * var(--font-scale))); font-weight: 650; line-height: 1.25; }
+.sheet-entry small { color: var(--m-sub); font-size: max(13px, calc(14px * var(--font-scale))); line-height: 1.35; overflow-wrap: anywhere; }
+section.sheet-entry > svg { color: var(--m-sub); }
+button.sheet-entry:active { background: color-mix(in srgb, var(--m-ink) 16%, var(--m-surface)); }

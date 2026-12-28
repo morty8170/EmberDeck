@@ -124,9 +124,14 @@ class DemoPc {
 }
 
 const types: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".webmanifest": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webp": "image/webp" };
-async function open(browser: Browser, pc: DemoPc, width: number, height: number, scale = 1): Promise<{ context: BrowserContext; page: Page }> {
+/** `app`: the page runs in the EmberDeck app 1.2, with what its bridge says about the phone's notifications. */
+async function open(browser: Browser, pc: DemoPc, width: number, height: number, scale = 1, app?: "on" | "off"): Promise<{ context: BrowserContext; page: Page }> {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, hasTouch: true, locale: pc.look.language === "de" ? "de-DE" : "en-GB" });
   await context.addInitScript(([key, value]) => { try { localStorage.setItem(key, value); } catch { /* no storage */ } }, [`emberdeck.remote.${origin}`, JSON.stringify({ device: deviceId, key: b64u(K) })] as const);
+  if (app) await context.addInitScript(([key, notices]) => {
+    const asked: string[] = [];
+    Object.assign(window, { asked, EmberDeckApp: { info: () => JSON.stringify({ api: 1, version: "1.2.0", code: 20, webview: "140", via: "wifi", notices }), loadKey: () => key, saveKey: () => true, openNotificationSetup: () => { asked.push("notices"); } } });
+  }, [JSON.stringify({ device: deviceId, key: b64u(K) }), app] as const);
   await context.route("**/*", async (route) => {
     const url = new URL(route.request().url());
     if (url.origin !== origin) return route.abort();
@@ -152,30 +157,50 @@ function faults(): string[] {
   if (box.left < -.5 || box.right > innerWidth + .5 || box.top < -.5 || box.bottom > innerHeight + .5) found.push(`the sheet leaves the screen: ${[box.left, box.top, box.right, box.bottom].map(Math.round)}`);
   const body = sheet.querySelector<HTMLElement>(".widget-sheet-body") ?? sheet;
   if (body.scrollWidth > body.clientWidth + 1) found.push(`it scrolls sideways: ${body.scrollWidth} > ${body.clientWidth}`);
-  if (sheet.matches(".send-sheet") && body.clientHeight < 90) found.push(`only ${body.clientHeight} px are left for the list`);
-  for (const el of sheet.querySelectorAll<HTMLElement>(sheet.matches(".send-sheet") ? "button" : ".send-entry")) {
+  if (sheet.querySelector(".send-list") && body.clientHeight < 90) found.push(`only ${body.clientHeight} px are left for the list`);
+  for (const el of sheet.querySelectorAll<HTMLElement>(sheet.matches(".send-sheet") ? "button" : ".sheet-entry")) {
     if (!shown(el)) continue;
     const r = el.getBoundingClientRect();
     if (r.width < 43.5 || r.height < 43.5) found.push(`"${name(el)}" is ${Math.round(r.width)}x${Math.round(r.height)}`);
     if (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) found.push(`"${name(el)}" runs out of its button`);
     if (r.left < box.left - .5 || r.right > box.right + .5) found.push(`"${name(el)}" leaves the sheet`);
   }
-  // The list beside the buttons: these stay in sight, so they have to fit.
-  const top = sheet.querySelector(".send-top")?.getBoundingClientRect(), list = sheet.querySelector(".send-list")?.getBoundingClientRect();
-  if (top && list && list.left > top.right && top.height > body.clientHeight + 1) found.push(`the side beside the list is ${Math.round(top.height)} px high, there are ${body.clientHeight}`);
+  // The list beside the buttons: these stay in sight, so they have to fit, or their end comes into sight with the list's.
+  const side = sheet.querySelector(".send-top"), top = side?.getBoundingClientRect(), list = sheet.querySelector(".send-list")?.getBoundingClientRect();
+  if (side && top && list && list.left > top.right && top.height > body.clientHeight + 1) {
+    const first = sheet.querySelector(".send-top > *")!.getBoundingClientRect(), before = body.scrollTop;
+    if (first.bottom > body.getBoundingClientRect().bottom + .5) found.push("not even the first thing beside the list is in sight");
+    body.scrollTop = body.scrollHeight;
+    if (side.getBoundingClientRect().bottom > body.getBoundingClientRect().bottom + 1) found.push(`the side beside the list is ${Math.round(top.height)} px high, there are ${body.clientHeight}, and its end cannot be reached`);
+    body.scrollTop = before;
+  }
   const picks = [...sheet.querySelectorAll(".send-pick")].map((el) => el.getBoundingClientRect());
   if (picks.length === 2 && Math.abs(picks[0].width - picks[1].width) > 1) found.push("the two buttons are not equally wide");
-  for (const el of sheet.querySelectorAll<HTMLElement>(".send-word, .send-hint, .send-told strong, .send-says > p:not(.send-room), .send-name > span:last-child, .send-entry small, .widget-sheet-title"))
+  for (const el of sheet.querySelectorAll<HTMLElement>(".send-word, .send-hint, .send-told strong, .send-says > p:not(.send-room), .send-name > span:last-child, .sheet-entry :is(strong, small), .widget-sheet-title"))
     if (shown(el) && (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).display !== "inline" || el.scrollHeight > el.clientHeight + 2 && getComputedStyle(el).overflow !== "visible")) found.push(`"${name(el)}" is cut off`);
-  for (const el of sheet.querySelectorAll<HTMLElement>(".send-word, .send-hint, .send-says > p, .send-entry small")) if (parseFloat(getComputedStyle(el).fontSize) < 12) found.push(`"${name(el)}" is smaller than 12 px`);
+  for (const el of sheet.querySelectorAll<HTMLElement>(".send-word, .send-hint, .send-says > p, .sheet-entry small")) if (parseFloat(getComputedStyle(el).fontSize) < 12) found.push(`"${name(el)}" is smaller than 12 px`);
   const rows = [...sheet.querySelectorAll(".send-row")].map((el) => el.getBoundingClientRect().height);
-  if (rows.length && Math.max(...rows) - Math.min(...rows) > 1.2) found.push(`rows of different heights: ${rows.map((h) => h.toFixed(1))}`);
+  // (Beside the buttons the first row begins without a line and stands a little higher, in every state.)
+  const alike = top && list && list.left > top.right ? rows.slice(1) : rows;
+  if (alike.length && Math.max(...alike) - Math.min(...alike) > 1.2 || rows[0] > alike[0] + 1.2) found.push(`rows of different heights: ${rows.map((h) => h.toFixed(1))}`);
   for (const row of sheet.querySelectorAll(".send-row")) {
     const n = row.querySelector(".send-name")!.getBoundingClientRect(), a = row.querySelector(".send-act")!.getBoundingClientRect();
     if (n.right > a.left + .5) found.push("a name runs under its button");
     if (n.width < 60) found.push(`a name has only ${Math.round(n.width)} px`);
   }
   return found;
+}
+/** The page has drawn itself for its new size: the sheet stands where it belongs, and nothing has moved for a few frames. */
+async function drawn(): Promise<void> {
+  const frame = () => new Promise((resolve) => requestAnimationFrame(resolve)), end = performance.now() + 5_000;
+  const now = () => [...document.querySelectorAll(".send-sheet, .remote-sheet, :is(.send-sheet, .remote-sheet) *")].map((el) => { const r = el.getBoundingClientRect(); return `${r.left},${r.top},${r.width},${r.height}`; }).join();
+  const side = Math.min(innerWidth, innerHeight) >= 600 && innerWidth > innerHeight;
+  for (let before = "", same = 0; same < 4 && performance.now() < end;) {
+    await frame();
+    const next = now(), sheet = document.querySelector<HTMLElement>(".send-sheet");
+    same = next === before && (!sheet || (sheet.dataset.placement === "side") === side) ? same + 1 : 0;
+    before = next;
+  }
 }
 /** Where everything of the sheet stands. */
 const places = () => Object.fromEntries([".send-pick", ".send-told", ".send-told strong", ".send-row:nth-child(1)", ".send-row:nth-child(2)", ".send-row:nth-child(1) .send-act", ".send-row:nth-child(2) .send-act", ".send-foot", ".widget-sheet-head"].flatMap((selector) => {
@@ -199,7 +224,7 @@ for (const [engineName, engine] of [["Chromium", chromium], ["WebKit", webkit]] 
   /** Every size, text size and design for what the sheet shows right now. */
   const wear = async (page: Page, design: Look["design"], text: number) => {
     pc.show({ design, text });
-    await expect.poll(() => page.evaluate(() => [document.documentElement.dataset.ultra, document.querySelector<HTMLElement>(".app")!.style.getPropertyValue("--font-scale")]).then(([d, s]) => d === design && Math.abs(Number(s) - text) < .02)).toBe(true);
+    await expect.poll(() => page.evaluate(() => [document.documentElement.dataset.ultra, document.querySelector<HTMLElement>(".app")!.style.getPropertyValue("--font-scale")]).then(([d, s]) => d === design && Math.abs(Number(s) - text * 1.06) < .002)).toBe(true);
   };
   const looks = (["classic", "glass"] as const).flatMap((design) => [.7, 1, 1.4].map((text) => [design, text] as const));
   /** `as`: only in the look it has right now (without a link the PC cannot give it another one). */
@@ -210,6 +235,7 @@ for (const [engineName, engine] of [["Chromium", chromium], ["WebKit", webkit]] 
       for (const [width, height] of sizes) {
         await page.setViewportSize({ width, height });
         await page.waitForTimeout(60);
+        await page.evaluate(drawn);
         for (const fault of await page.evaluate(faults)) found.push(`${state} ${width}x${height} ${design} ${text}: ${fault}`);
         if (design === "classic" ? text !== .7 : text === 1) await page.screenshot({ path: path.join(out, `${engineName}-${pc.look.language}-${state}-${design}-${text}-${width}x${height}.png`), animations: "disabled" });
       }
@@ -365,6 +391,52 @@ for (const [engineName, engine] of [["Chromium", chromium], ["WebKit", webkit]] 
     await context.close();
   });
 
+  if (engineName === "Chromium") for (const language of ["de", "en"] as const) test(`in the app the menu leads to the phone's notifications (${language})`, async () => {
+    test.setTimeout(300_000);
+    pc.look.language = language;
+    const found: string[] = [];
+    for (const notices of ["off", "on"] as const) {
+      const { context, page } = await open(browser!, pc, 390, 844, 1, notices);
+      await page.locator(".remote-sheet-open").click();
+      await expect(page.locator(".remote-sheet > .sheet-entry, .remote-sheet .sheet-entry")).toHaveCount(2);
+      if (notices === "off") found.push(...await everywhere(page, "app-menu"));
+      else await page.screenshot({ path: path.join(out, `Chromium-${language}-app-menu-on.png`), animations: "disabled" });
+      await page.locator("button.notice-entry").click();
+      expect(await page.evaluate(() => (window as unknown as { asked: string[] }).asked)).toEqual(["notices"]);
+      await context.close();
+    }
+    expect(found).toEqual([]);
+  });
+
+  if (engineName === "Chromium") test("in a contrast theme of the system the progress and every button can still be seen", async () => {
+    test.setTimeout(120_000);
+    const { context, page } = await open(browser!, pc, 390, 844);
+    await page.emulateMedia({ forcedColors: "active" });
+    await page.locator(".remote-sheet-open").click();
+    await page.screenshot({ path: path.join(out, "contrast-menu.png"), animations: "disabled" });
+    await page.locator("button.send-entry").click();
+    pc.budget = 6 * PIECE;
+    await pick(page);
+    await expect(page.locator(".send-row[data-state=saved]")).toHaveCount(1);
+    await expect(page.locator(".send-row[data-state=active] .send-word")).toHaveText(/0,8 /);
+    await page.screenshot({ path: path.join(out, "contrast-running.png"), animations: "disabled" });
+    const seen = await page.evaluate(() => {
+      // The colour that is really seen: a see-through one on what lies below it.
+      const pen = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d")!;
+      const on = (...colors: string[]) => { for (const color of colors) { pen.fillStyle = color; pen.fillRect(0, 0, 1, 1); } const [r, g, b] = pen.getImageData(0, 0, 1, 1).data; return .2126 * r + .7152 * g + .0722 * b; };
+      const bar = document.querySelector(".send-row[data-state=active] .send-bar")!, sheet = getComputedStyle(document.querySelector(".send-sheet")!).backgroundColor, rest = getComputedStyle(bar).backgroundColor;
+      return { done: Math.abs(on(sheet, rest, getComputedStyle(bar, "::after").backgroundColor) - on(sheet, rest)), edge: getComputedStyle(bar).outlineStyle,
+        flat: [...document.querySelectorAll<HTMLElement>(".send-sheet button")].filter((el) => parseFloat(getComputedStyle(el).borderTopWidth) < 1).map((el) => el.textContent) };
+    });
+    expect(seen.done).toBeGreaterThan(60);
+    expect(seen.edge).toBe("solid");
+    expect(seen.flat).toEqual([]);
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".send-sign")).toBeVisible();
+    await page.screenshot({ path: path.join(out, "contrast-sign.png"), animations: "disabled" });
+    await context.close();
+  });
+
   if (engineName === "Chromium") test("every theme, light and dark", async () => {
     test.setTimeout(240_000);
     const { context, page } = await open(browser!, pc, 390, 844);
@@ -404,6 +476,11 @@ test("pictures for the docs", async () => {
   await page.waitForTimeout(500);
   await shot(page, "3 Fertig.png");
   await context.close();
+  const inApp = await open(browser, pc, 390, 844, 2, "off");
+  await inApp.page.waitForTimeout(1_500);
+  await inApp.page.locator(".remote-sheet-open").click();
+  await shot(inApp.page, "5 Menue in der Android-App.png");
+  await inApp.context.close();
   pc.look = { ...pc.look, form: "tablet" };
   const tablet = await open(browser, pc, 1180, 820, 2);
   await tablet.page.waitForTimeout(1_500);

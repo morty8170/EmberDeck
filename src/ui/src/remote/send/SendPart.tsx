@@ -95,7 +95,7 @@ function SendSheet({ queue, onClose }: { queue: SendQueue; onClose: () => void }
   ].join(" ");
   // What it may say next, unseen: the line keeps the room of the longest, so the rows below never move.
   const wanted = rows.filter((row) => row.state !== "cancelled"), rooms = [keepOpenText(), linkLostText(), savedText(wanted.length, wanted[0]?.name ?? "", "EmberDeck")];
-  const foot = busy ? { name: t("Alle abbrechen"), run: queue.cancelAll } : unsent > 1 ? { name: t("Alle noch mal"), run: () => queue.again() } : { name: t("Fertig"), run: onClose };
+  const foot = busy ? { name: t("Alle abbrechen"), run: queue.cancelAll } : unsent > 1 && allowed ? { name: t("Alle noch mal"), run: () => queue.again() } : { name: t("Fertig"), run: onClose };
   const footGuard = useGuard(foot.name);
 
   return <WidgetSheet className="send-sheet" title={t("An den PC senden")} icon={<MonitorUp size={22} />} onClose={onClose}
@@ -113,7 +113,7 @@ function SendSheet({ queue, onClose }: { queue: SendQueue; onClose: () => void }
           <div className="send-says"><p role="status">{now.text}</p>{rooms.map((room, i) => <p key={i} className="send-room" aria-hidden="true">{room}</p>)}</div>
         </div>}
       </div>
-      {rows.length > 0 && <ul ref={list} className="send-list">{rows.map((row) => <FileRow key={row.id} row={row} queue={queue} />)}</ul>}
+      {rows.length > 0 && <ul ref={list} className="send-list">{rows.map((row) => <FileRow key={row.id} row={row} queue={queue} allowed={allowed} />)}</ul>}
     </div>
   </WidgetSheet>;
 }
@@ -144,7 +144,8 @@ const iconOf = (type: string) => (type.startsWith("image/") ? Image : type.start
 /** The last letters of a name always show: they hold its number and its ending. */
 const TAIL = 9;
 
-const FileRow = memo(function FileRow({ row, queue }: { row: Row; queue: SendQueue }) {
+/** `allowed`: without the right another try could only fail. */
+const FileRow = memo(function FileRow({ row, queue, allowed }: { row: Row; queue: SendQueue; allowed: boolean }) {
   const { id, name, state, sent, size } = row, Icon = iconOf(row.type), letters = [...name], cut = letters.length > TAIL * 2 ? letters.length - TAIL : letters.length;
   const guard = useGuard(state), open = state === "queued" || state === "active", again = state === "cancelled" || (state === "failed" && row.why !== "size");
   const done = size ? sent / size : 0;
@@ -154,7 +155,7 @@ const FileRow = memo(function FileRow({ row, queue }: { row: Row; queue: SendQue
     <span className="send-word">{rowWord(row)}</span>
     <span className="send-act">
       {open && <button type="button" aria-label={t("„{name}“ abbrechen", { name })} onClick={() => guard(() => queue.cancel(id))}><X size={20} aria-hidden="true" /><span>{t("Abbrechen")}</span></button>}
-      {again && <button type="button" aria-label={t("„{name}“ noch mal senden", { name })} onClick={() => guard(() => queue.again(id))}><RotateCcw size={20} aria-hidden="true" /><span>{t("Noch mal")}</span></button>}
+      {again && <button type="button" disabled={!allowed} aria-label={t("„{name}“ noch mal senden", { name })} onClick={() => guard(() => queue.again(id))}><RotateCcw size={20} aria-hidden="true" /><span>{t("Noch mal")}</span></button>}
       {state === "saved" && <Check role="img" aria-label={t("Angekommen")} aria-hidden={false} size={24} strokeWidth={2.4} />}
     </span>
     <span className="send-bar" style={{ "--done": done } as CSSProperties}

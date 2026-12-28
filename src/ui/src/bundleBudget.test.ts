@@ -79,7 +79,7 @@ describe("start budget", () => {
     // 2,101,488, CSS 714,989), with the covers a few at a time, and for the hover and focus rules that ask for the last
     // input (0.35.3, measured CSS 717,083) and for the photo of the pairing code and the way to the Home Screen on an iPhone
     // and iPad (0.36, measured JS 2,139,199, CSS 721,192); a further raise needs a measurement.
-    expect(remoteBudget.js).toBeLessThanOrEqual(2_172_500);
+    expect(remoteBudget.js).toBeLessThanOrEqual(2_175_000);
     expect(remoteBudget.css).toBeLessThanOrEqual(729_500);
     expect(entryBudgets.remote).toMatchObject(remoteBudget);
   });

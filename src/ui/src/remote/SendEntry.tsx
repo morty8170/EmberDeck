@@ -10,7 +10,7 @@ import { deviceGrants, rightWay, wayText } from "./grants";
 import { openUploads } from "./send/openUploads";
 import { useSendLine } from "./send/sendLine";
 import { useLink, useLinkState } from "./useLink";
-import "./sendEntry.css";
+import "./sheetEntry.css";
 
 const sendPart = lazyModule(() => import("./send/SendPart"), { nearPcOnly: true });
 
@@ -22,13 +22,13 @@ export function SendRow({ onOpen }: { onOpen: () => void }) {
   const near = state.state === "open" || (state.state === "connecting" && state.attemptsFailed === 0);
   const why = line ? null : !deviceGrants(state).files ? wayText(state, rightWay(state, "files")) : !near ? t("Geht, sobald der PC verbunden ist.") : state.road ? t("Dateien senden geht zu Hause im WLAN.") : null;
   const text = <><strong>{t("An den PC senden")}</strong><small role={load === "failed" ? "alert" : undefined}>{why ?? (load === "failed" ? t("Das konnte nicht geladen werden. Prüfe die Verbindung zum PC.") : line ?? t("Fotos und Dateien"))}</small></>;
-  if (why) return <section className="send-entry"><MonitorUp size={24} strokeWidth={1.8} aria-hidden="true" /><span>{text}</span></section>;
+  if (why) return <section className="sheet-entry send-entry"><MonitorUp size={24} strokeWidth={1.8} aria-hidden="true" /><span>{text}</span></section>;
   const open = () => {
     if (load === "loading") return;
     setLoad("loading");
     sendPart().then(onOpen, () => setLoad("failed"));
   };
-  return <button type="button" className="send-entry" aria-busy={load === "loading"} onClick={open}>
+  return <button type="button" className="sheet-entry send-entry" aria-busy={load === "loading"} onClick={open}>
     <MonitorUp size={24} strokeWidth={1.8} aria-hidden="true" /><span>{text}</span>
     {load === "loading" ? <LoaderCircle className="spin" size={20} aria-hidden="true" /> : <ChevronRight size={20} aria-hidden="true" />}
   </button>;

@@ -919,7 +919,8 @@ frisch über das Kabel.
 
 Seit App 1.2 kann der PC zeigen, was auf dem Handy ankommt. Das ist aus, bis du dreimal Ja sagst: am PC (das Recht
 **Mitteilungen dieses Handys zeigen** des Geräts), auf dem eigenen Bildschirm der App **Mitteilungen am PC** und auf der
-Seite von Android, die fragt, ob EmberDeck Mitteilungen lesen darf.
+Seite von Android, die fragt, ob EmberDeck Mitteilungen lesen darf. Zum Bildschirm der App kommst du über das Menü unten
+links auf der Seite: **Mitteilungen am PC zeigen**.
 
 - **Du wählst die Apps**; am Anfang ist keine gewählt. Zuerst geht nur der Name der App an den PC; **Absender und Text**
   wählst du selbst. Lautlose Mitteilungen gehen nur, wenn du **Auch lautlose** einschaltest.

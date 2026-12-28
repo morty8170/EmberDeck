@@ -941,7 +941,8 @@ the cable.
 
 Since app 1.2 the PC can show what arrives on the phone. It is off until you say yes three times: on the PC (the
 device's right **Show this phone's notifications**), on the app's own screen **Notifications on the PC** and on
-Android's own page, which asks whether EmberDeck may read notifications.
+Android's own page, which asks whether EmberDeck may read notifications. To get to the app's screen, open the menu at the
+bottom left of the page and tap **Show notifications on the PC** (**Mitteilungen am PC zeigen**).
 
 - **You choose the apps**; none is chosen at first. At the beginning only the name of the app goes to the PC; **Sender
   and text** is a choice of yours. Silent notifications go only if you switch **Silent ones too** on.

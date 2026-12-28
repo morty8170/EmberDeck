@@ -10,10 +10,11 @@ import { evenRow } from "../evenRow";
 import { t } from "../i18n";
 import { registerOverlay } from "../overlayStack";
 import { modeLabels } from "../types";
-import { browserSupported, type Platform } from "./device";
+import { browserSupported, currentDevice, type Platform } from "./device";
 import { changeText, grantLabels, scopeLabels, tierLabels } from "./grants";
 import "./grants.css";
 import { KeepAwakeHelp, type WakeLock } from "./KeepAwakeHelp";
+import { NoticeRow } from "./NoticeEntry";
 import { scopeNames } from "./scopes";
 import { SendRow } from "./SendEntry";
 import { useLinkState } from "./useLink";
@@ -91,6 +92,7 @@ export function DeviceSheet({ nav, onClose, onForget, onSend, platform, wake }: 
       </header>
       <OldBrowserNotice />
       {onSend && <SendRow onOpen={onSend} />}
+      {onForget && <NoticeRow form={currentDevice().form} />}
       {nav.pages.length > 1 && <section>
         <h3>{t("Seite")}</h3>
         <div className="remote-sheet-choices even-row" style={evenRow(nav.pages.map(pageName))}>
