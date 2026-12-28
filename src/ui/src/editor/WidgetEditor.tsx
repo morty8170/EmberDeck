@@ -30,10 +30,12 @@ import { EditorShell } from "./EditorShell";
 import { ownSteps, type Kept } from "./ownSteps";
 import { inOneRow, lineAt, type Box } from "./places";
 import { Shelf, type Area, type ShelfBoard } from "./Shelf";
+import { UrlForm } from "./forms";
+import { byKeyboard, calm, focusOn, focusPart, keepFocus, layerOf as layer, useWay } from "./way";
 import { addPart, changePart, copyPart, maxParts, movePart, removePart, sameParts, sizesThatCount } from "./custom/customDoc";
 import { PartDetail, partName, thingOfAction, thingOfSource } from "./custom/PartDetail";
 import { swapped, untouched, type SwapWhat } from "./custom/swap";
-import { boardsOf, findThings, hasDiscord, hasHome, onShelf, sensorsBoard, thingsOf, webAddress, type AreaId, type Thing } from "./custom/things";
+import { boardsOf, findThings, hasDiscord, hasHome, onShelf, sensorsBoard, thingsOf, type AreaId, type Thing } from "./custom/things";
 import { Templates } from "./custom/Templates";
 import { templateLimit, WidgetDetail } from "./custom/WidgetDetail";
 import { readyMade } from "./custom/widgetDraft";
@@ -74,12 +76,8 @@ interface Asking { thing: Thing; index?: number }
 const guestId = "guest", none: CustomWidget = { layout: "row", blocks: [] };
 const areas = (): (Area & { id: AreaId | "templates" })[] => [{ id: "templates", name: t("Vorlagen"), icon: LayoutTemplate }, { id: "pc", name: t("PC"), icon: Monitor }, { id: "net", name: t("Internet"), icon: Wifi }, { id: "music", name: t("Musik"), icon: Music },
   { id: "time", name: t("Zeit"), icon: Clock }, { id: "buttons", name: t("Knöpfe"), icon: ToggleRight }];
-const calm = () => !!document.querySelector(".app.reduce-motion, .app.game-running") || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const freshIds = (custom: CustomWidget): CustomWidget => ({ ...structuredClone(custom), blocks: custom.blocks.map((b) => ({ ...structuredClone(b), id: newId() })) });
-/** The keyboard moves about the page now (inputKind.ts): only then the focus goes along with what opens and closes. */
-const byKeyboard = () => document.documentElement.hasAttribute("data-ring");
-
 /** What the shelf can offer on this PC. */
 function useShop() {
   const snapshot = useSnapshotOf("sensors", "haStatus", "discord"), ha = useHaCatalog(), profile = useProfile(), audioProfiles = profile.settings.audioProfiles;
@@ -146,8 +144,8 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
   useLayoutEffect(() => { taken(); });
   /** The file whose widget is on its way into the profile; once that holds it, the host sees it by itself. */
   const arriving = useRef<WidgetFile | null>(null), closed = useRef(false);
-  const leave = useEffectEvent(() => { closed.current = true; importing?.file.dismiss(); arriving.current?.dismiss(); });
-  useEffect(() => { closed.current = false; return () => leave(); }, []);
+  const dropFiles = useEffectEvent(() => { closed.current = true; importing?.file.dismiss(); arriving.current?.dismiss(); });
+  useEffect(() => { closed.current = false; return () => dropFiles(); }, []);
   /** Several changes right after one another each start from the one before. `then`: once it counts. */
   const put = (next: CustomWidget, then?: () => void, config?: (config: WidgetConfig) => void) => {
     if (next === latest.current && !config) return;
@@ -221,19 +219,6 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
   const backTo = (part: string, what: SwapWhat) => { setAsking(null); setQuery(""); setLeft({ view: "part", id: part, back: what }); focusOn(`[data-swap="${what}"]`); };
   /** Where the shelf was left: it is there again just so. */
   const shelfPlace = useRef({ key: "", top: 0 });
-  const focusOn = (selector: string) => { if (byKeyboard()) window.setTimeout(() => document.querySelector<HTMLElement>(`.we-layer ${selector}`)?.focus()); };
-  const focusPart = (id: string | undefined) => focusOn(id ? `[data-part="${CSS.escape(id)}"]` : ".we-search input");
-  /** A step back or forth may take the part the keyboard stands on: then it stands on the one at the same place, or in the
-   * search when none is left. */
-  const keepFocus = () => {
-    if (!byKeyboard()) return;
-    const all = () => [...document.querySelectorAll<HTMLElement>(".we-layer [data-part]")], at = all().indexOf(document.activeElement as HTMLElement);
-    window.setTimeout(() => {
-      const now = document.activeElement, list = all();
-      if (now && now !== document.body && !now.matches(".we-layer, :disabled")) return;
-      (list[Math.min(Math.max(0, at), list.length - 1)] ?? document.querySelector<HTMLElement>(".we-layer .we-search input"))?.focus();
-    });
-  };
   const remove = (id: string, over?: Notice | null) => {
     const before = latest.current, i = before.blocks.findIndex((b) => b.id === id);
     if (i < 0) return;
@@ -298,7 +283,7 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
   };
 
   /* ---------- something in the hand ---------- */
-  const bench = useRef<{ boxes: readonly Box[]; card: HTMLElement | null }>({ boxes: [], card: null }), ghost = useRef<HTMLDivElement>(null), layer = () => document.querySelector<HTMLElement>(".we-layer");
+  const bench = useRef<{ boxes: readonly Box[]; card: HTMLElement | null }>({ boxes: [], card: null }), ghost = useRef<HTMLDivElement>(null);
   const inWindow = (id: string): DOMRect | null => { const { boxes, card } = bench.current, box = boxes.find((b) => b.id === id), own = card?.getBoundingClientRect(); return box && own ? new DOMRect(own.left + box.x, own.top + box.y, box.w, box.h) : null; };
   const ports = {
     layer, ghost: () => ghost.current, bench: () => layer()?.querySelector(".we-right")?.getBoundingClientRect() ?? null, bin: () => layer()?.querySelector(".we-bin")?.getBoundingClientRect() ?? null, reduced: calm,
@@ -345,13 +330,7 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
   const face = port.face(shown);
 
   /* ---------- out of the dashboard and back ---------- */
-  const leaving = useRef(false), keyboard = useRef(byKeyboard());
-  const fly = (back: boolean): Animation | null => {
-    const card = layer()?.querySelector<HTMLElement>(".we-card"), slot = port.slot()?.getBoundingClientRect(), own = card?.getBoundingClientRect();
-    if (!card?.animate || !slot?.width || !own?.width || calm() || keyboard.current) return null;
-    const there = { transform: `translate(${slot.left - own.left}px, ${slot.top - own.top}px) scale(${slot.width / own.width}, ${slot.height / own.height})` }, here = { transform: "none" };
-    return card.animate(back ? [here, there] : [there, here], { duration: back ? 190 : 260, easing: "cubic-bezier(.23,1,.32,1)", fill: back ? "forwards" : "none" });
-  };
+  const { leaving, leave } = useWay({ id: widget.id, from, slot: port.slot, onClose });
   const done = () => {
     // Once is enough, whatever is going on: a drag ends, what was typed is written.
     if (leaving.current) return;
@@ -365,14 +344,7 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
     const last = lost && now.blocks.length && !sameParts(now, lost.before) ? { text: lost.text, undo: { ...lost, after: now, steps: 0 } } : lately;
     if (blank && !trial) { if (saved.blocks.length) toast(t("Ohne Inhalt geht es nicht. Dein Widget ist wie vorher.")); }
     else if (last?.undo) toast(last.text, { label: t("Rückgängig"), run: () => putBack(last.undo!) });
-    layer()?.toggleAttribute("data-leaving", true);
-    const way = fly(true);
-    if (!way) { onClose(); return; }
-    // Once: a second call would close an editor that was opened again right after.
-    let over = false;
-    const end = () => { if (!over) { over = true; onClose(); } };
-    way.onfinish = way.oncancel = end;
-    window.setTimeout(end, 400);
+    leave();
   };
   /** Unless the widget was changed meanwhile; then it says so. What it takes away can come again: nobody loses anything here. */
   const putBack = ({ before, after, title: was, named }: Back) => {
@@ -383,20 +355,6 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
       else toast(t("Das Widget wurde seitdem schon wieder geändert."));
     });
   };
-  const enter = useEffectEvent(() => { fly(false); if (!keyboard.current) layer()?.focus({ preventScroll: true }); });
-  const id = widget.id;
-  useEffect(() => {
-    enter();
-    return () => {
-      // The keyboard goes on where it came from; the card itself is there again, drawn anew.
-      window.setTimeout(() => {
-        const item = document.querySelector(`.workspace [gs-id="${CSS.escape(id)}"]`), back = from instanceof HTMLElement && from.isConnected && from !== document.body ? from : item?.querySelector<HTMLElement>(".card-pencil") ?? item?.querySelector<HTMLElement>(":scope > .widget");
-        if (!back || (document.activeElement && document.activeElement !== document.body)) return;
-        if (back.tabIndex < 0 && !back.hasAttribute("tabindex")) back.tabIndex = -1;
-        back.focus({ preventScroll: true });
-      });
-    };
-  }, [from, id]);
   const onEscape = () => {
     if (carry.cancel()) return true;
     if (asking) { setAsking(null); return true; }
@@ -471,15 +429,4 @@ function CustomShelf({ things, area, query, instead, templates, talks, home, ask
     before={asking ? <UrlForm onAnswer={onAnswer} onBack={onNoAnswer} /> : now === "templates" && templates}
     nothing={<><p>{t("Versuch ein anderes Wort, oder nimm eins davon:")}</p><div className="we-starts">{!instead || !acts ? <button type="button" className="we-quiet" onClick={() => { shelf.onQuery(""); shelf.onArea("pc"); }}>{t("Alle Messwerte zeigen")}</button> : null}
       {url && (!instead || acts) && <button type="button" className="we-quiet" onClick={() => { shelf.onQuery(""); shelf.onTake(url.id); }}>{t("Webseite öffnen")}</button>}</div></>} />;
-}
-
-function UrlForm({ onAnswer, onBack }: { onAnswer: (url: string) => void; onBack: () => void }) {
-  const [typed, setTyped] = useState(""), [wrong, setWrong] = useState(false);
-  const go = () => { const url = webAddress(typed); if (url) onAnswer(url); else setWrong(true); };
-  return <form className="we-form" onSubmit={(event) => { event.preventDefault(); go(); }}>
-    <h3>{t("Welche Webseite?")}</h3>
-    <label className="we-field"><span>{t("Adresse")}</span><input className="we-input" autoFocus inputMode="url" value={typed} maxLength={2000} placeholder="example.com" autoComplete="off" spellCheck={false} aria-invalid={wrong || undefined} onChange={(event) => { setTyped(event.target.value); setWrong(false); }} /></label>
-    {wrong && <p className="we-wrong" role="alert">{t("Das ist keine Webadresse. Sie sieht zum Beispiel so aus: example.com")}</p>}
-    <div className="we-starts"><button type="button" className="we-quiet" onClick={onBack}>{t("Zurück")}</button><button type="submit" className="we-quiet we-yes" disabled={!typed.trim()}>{t("Hinzufügen")}</button></div>
-  </form>;
 }
