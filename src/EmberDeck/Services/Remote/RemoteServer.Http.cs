@@ -202,6 +202,8 @@ public sealed partial class RemoteServer
             await AppProofAsync(context, binding).ConfigureAwait(false);
             return;
         }
+        // The app's notifications (RemoteServer.Notify.cs), on every listener: a native call too.
+        if (path == NotifyPath && Notices is { } notices) { await NotifyAsync(context, notices, binding).ConfigureAwait(false); return; }
         if (path is not ("/api/session" or "/api/auth" or "/api/stream" or "/api/cmd")) { Status(response, StatusCodes.Status404NotFound); return; }
         // Origin was checked against this page already when sent; here it must be sent (every POST of a script carries
         // it), and Sec-Fetch-Site, when sent, must be same-origin (not "none": a navigation or another page's form).

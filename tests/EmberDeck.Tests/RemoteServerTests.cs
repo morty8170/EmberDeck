@@ -2819,6 +2819,9 @@ public sealed class RemoteServerTests : IAsyncDisposable
     [Fact]
     public async Task Session_secrets_never_reach_the_log()
     {
+        // Also lines the log's limits hold back: other tests use them up, and a leak would then not be in the file.
+        var offered = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        Log.Offered += offered.Enqueue;
         var server = await Start();
         var ws = await SignIn(server);
         var http = await HttpSignIn(server);
@@ -2833,7 +2836,9 @@ public sealed class RemoteServerTests : IAsyncDisposable
         await Post(server, "/api/cmd", CommandFrame(http.SessionKey, 1, "c2", "media.apps"), http.Session);
         await Eventually(() => _hub.Count == 0, "both sessions closed");
 
-        var text = new StringBuilder();
+        Log.Offered -= offered.Enqueue;
+        Assert.NotEmpty(offered);
+        var text = new StringBuilder().AppendJoin('\n', offered);
         foreach (var name in new[] { "emberdeck.log", "emberdeck.log.1" })
         {
             var path = AppPaths.FilePath(name);
