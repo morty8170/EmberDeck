@@ -297,6 +297,31 @@ public sealed class RemoteServerUploadTests : IAsyncLifetime
 
     /* ---------------- whole files ---------------- */
 
+    /// <summary>No stand-in on either side: the app's Java code (HostRun.java) sends to this server.</summary>
+    [AndroidJdkFact]
+    public async Task The_android_apps_own_code_sends_files_to_this_host()
+    {
+        await Start();
+        using var app = AndroidAppRun.Begin(DeviceId("A"), RemoteCrypto.B64Url(Key("A")), $"http://127.0.0.1:{_server.Binding!.Port}/");
+        int[] sizes = [0, 1, Full, Full + 1, 5 * Full + 77];
+        Assert.Equal("done 5 Eingang", await app.Ask("files " + string.Join(' ', sizes)));
+        foreach (var size in sizes) Assert.Equal(AndroidAppRun.Content(size), File.ReadAllBytes(Path.Combine(Target, $"Bild \u00FC\U0001F4F7 {size}.jpg")));
+        Assert.Equal(5, Files().Length);
+
+        // The listener stops in the middle and comes back on the same port: the app goes on by itself.
+        const int big = 60_000_000;
+        var port = _server.Binding!.Port;
+        var going = app.Ask("files " + big);
+        while (!Files().Any(f => f.EndsWith(".part", StringComparison.Ordinal))) await Task.Delay(20);
+        await Task.Delay(150);
+        Assert.False(going.IsCompleted);
+        await _server.StopAsync("stopped");
+        await Task.Delay(500);
+        Assert.Equal(RemoteStartResult.Ok, await _server.StartAsync(new RemoteBinding(IPAddress.Loopback, port, false)));
+        Assert.Equal("done 1 Eingang", await going);
+        Assert.Equal(AndroidAppRun.Content(big), File.ReadAllBytes(Path.Combine(Target, $"Bild \u00FC\U0001F4F7 {big}.jpg")));
+    }
+
     [Fact]
     public async Task Two_hundred_megabytes_arrive_whole()
     {
