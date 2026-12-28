@@ -649,16 +649,17 @@ Steam-Freunde Dinge am PC:
 - **Markierte Kacheln fragen am Gerät.** Eine Kachel mit **Vor dem Ausführen bestätigen** und jeder importierte Eintrag
   fragen zuerst am Gerät, mit denselben Angaben wie die Rückfrage des PCs (Programm, Argumente, Startordner, Adresse,
   Schritte einer Kette; versteckte und richtungsändernde Zeichen sichtbar), zum Beispiel **Aktion
-  ausführen?**. Die Antwort gilt einmal und nur kurz. Andere Skripte, Tastenkürzel, Argumente und Ketten starten vom
+  ausführen?**. Bildschirme, Audiogeräte und Kanäle stehen dort mit ihrem Namen, von einem Text zum Eintippen nur die
+  Länge, weil im WLAN jemand mitlesen könnte. Die Antwort gilt einmal und nur kurz. Andere Skripte, Tastenkürzel, Argumente und Ketten starten vom
   Gerät ohne Rückfrage am PC: Die Person steht am Gerät. Ein Shortcut, der mit Energiesparen, Ruhezustand, Abmelden, Neu
   starten oder Herunterfahren endet, fragt am Gerät jedes Mal.
 - **Ein Shortcut braucht die Rechte jedes Schritts.** Musik und Ton brauchen den Datenbereich **Medien**; Helligkeit,
   OLED-Schutz, **Nicht stören**, Energiesparplan, Ansicht, Timer und Fenster brauchen **PC-Steuerung**; Sperren und
   Herunterfahren brauchen **PC-Aktionen**, und so weiter, wie in den Widgets, die dasselbe tun. Fehlt eines, startet nichts
   davon. Entfernst du das Gerät oder änderst seine Rechte, während ein Shortcut läuft, hört er auf.
-- **Bleibt am PC:** Netzwerkordner, das Theme wechseln, EmberDeck ein- oder ausblenden, Aufgaben für Claude Code oder Codex
-  und ein markierter Eintrag, dessen Angaben eine Adresse von EmberDeck selbst oder
-  eine `file:`-Adresse enthielten; eine solche Kachel sagt **Nur am PC möglich.**
+- **Bleibt am PC:** Netzwerkordner, das Theme wechseln, EmberDeck ein- oder ausblenden, Aufgaben für Claude Code oder Codex,
+  ein markierter oder importierter Eintrag, der einen Text eintippt (lies ihn zuerst am PC), und ein markierter Eintrag,
+  dessen Angaben eine Adresse von EmberDeck selbst oder eine `file:`-Adresse enthielten; eine solche Kachel sagt **Nur am PC möglich.**
 - Nie bei gesperrtem Windows (**Der PC ist gesperrt.**). Der PC zeigt dafür keine Mitteilung; eine Zeile im lokalen
   Protokoll nennt die Art des Starts und eine verkürzte Geräte-Kennung, dazu je eine Zeile für jeden Schritt, der ein eigenes
   Recht braucht.

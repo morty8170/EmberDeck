@@ -530,6 +530,7 @@ actions, optionally in groups. For safety:
 - Scripts, key combinations, programs with arguments, a changed start folder and network folders ask once. EmberDeck
   remembers your answer on this PC for exactly this content: change anything about it, or the script file itself, and it
   asks again. Everything else, such as opening a website or an audio profile, does not ask.
+  To be asked every time, switch on **Confirm before running** (**Vor dem Ausführen bestätigen**) in the shortcut.
 - Several steps are checked together before the first one runs (for example whether the file, the game or the smart home
   device is there) and ask one question for all of them, or none when no step needs one. The steps then run in order; the
   first one that fails ends the run, and the message names it. A shortcut that is still running does not start a second
