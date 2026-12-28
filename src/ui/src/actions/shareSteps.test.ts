@@ -58,3 +58,36 @@ it("has a decision for every kind", () => {
   }
   expect(new Set(cases.valid.map((c) => c.type)).size).toBe(stepKinds.length);
 });
+
+/** Exports a tile or a step that was changed by hand or damaged: the app writes none of these. */
+const exported = (tile: object) => {
+  const profile = defaultProfile();
+  profile.shortcuts = [{ id: "one", label: "Demo", ...tile }] as unknown as Shortcut[];
+  return shareableProfile(profile).shortcuts[0] as unknown as Record<string, unknown> & { steps: Record<string, unknown>[] };
+};
+
+it("keeps of a step only what a step has", () => {
+  // A tile's name, group and symbol are free words the person shares knowingly; a step has none.
+  const step = { type: "teleport", target: "x", label: "Kim", group: "Kim", icon: "Kim", id: "Kim", steps: [{ type: "app", target: "C:\\Kim\\a.exe" }] };
+  expect(exported({ type: "app", target: "", steps: [step] }).steps[0]).toEqual({ type: "teleport", target: "" });
+  const nested = { type: "media", target: "next", steps: [{ type: "text", target: "Kim" }] };
+  expect(exported({ type: "app", target: "", steps: [nested] }).steps[0]).toEqual({ type: "media", target: "next" });
+});
+
+it("keeps a mark only when it is one", () => {
+  for (const confirm of ["Kim", { kim: 1 }, ["Kim"], 1, null]) {
+    expect(exported({ type: "media", target: "next", confirm }), JSON.stringify(confirm)).toEqual({ id: "one", label: "Demo", type: "media", target: "next" });
+    expect(exported({ type: "app", target: "", steps: [{ type: "media", target: "next", confirm }] }).steps[0]).toEqual({ type: "media", target: "next" });
+  }
+  for (const confirm of [true, false]) {
+    expect(exported({ type: "media", target: "next", confirm }).confirm).toBe(confirm);
+    expect(exported({ type: "app", target: "", steps: [{ type: "media", target: "next", confirm }] }).steps[0].confirm).toBe(confirm);
+  }
+});
+
+it("keeps of a Windows tile only which one it is", () => {
+  for (const target of ["audio", "display", "discord"]) expect(exported({ type: "system", target, value: "Kim" })).toEqual({ id: "one", label: "Demo", type: "system", target });
+  expect(exported({ type: "system", target: "Kim" }).target).toBe("");
+  // It is a tile only, never a step.
+  expect(exported({ type: "app", target: "", steps: [{ type: "system", target: "audio", value: "Kim" }] }).steps[0]).toEqual({ type: "system", target: "" });
+});
