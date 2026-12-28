@@ -26,6 +26,11 @@ function Open-Setup {
     Page 'window.EmberDeckApp.openNotificationSetup(); true' | Out-Null
     return [bool](Find-Node $textPc 12)
 }
+# The app somebody shares from; the launcher itself never turns, so for the turned looks Android's settings lie below.
+function Go-Below($look) {
+    Shell 'input keyevent KEYCODE_HOME' | Out-Null
+    if ($look[5]) { Shell 'am start -W -a android.settings.SETTINGS' | Out-Null; Start-Sleep 2 }
+}
 function Scroll-Down { Shell 'input swipe 300 900 300 250 250' | Out-Null; Start-Sleep -Milliseconds 800 }
 
 # ---------- notifications: off ----------
@@ -83,7 +88,7 @@ $many = "share|$(File-Uri 'Urlaub am See 2026-08-14.jpg' 3400000)|$(File-Uri 'Vi
     "$(File-Uri 'Rechnung.pdf' 180000)|$(File-Uri 'IMG_0001.jpg' 2900000)|$(File-Uri 'IMG_0002.jpg' 2900000)|$(File-Uri 'IMG_0003.jpg' 2900000)|$(File-Uri 'IMG_0004.jpg' 2900000)"
 foreach ($look in $looks) {
     Set-Look $look
-    Shell 'input keyevent KEYCODE_HOME' | Out-Null
+    Go-Below $look
     Do-Probe $one
     if (Find-Node @('Send to your PC?', 'An deinen PC senden?') 12) { Start-Sleep 1; Take 'teilen-1-eine' $look[0] } else { Check "Bild: Teilen, $($look[0])" $false }
     Tap @('Send', 'Senden') 8 | Out-Null
@@ -99,7 +104,7 @@ foreach ($look in $looks) {
 }
 foreach ($look in $looks | Where-Object { $_[0] -in 'phone-light-en', 'phone-dark-de', 'small-light-de-200', 'small-light-de-turned' }) {
     Set-Look $look
-    Shell 'input keyevent KEYCODE_HOME' | Out-Null
+    Go-Below $look
     Do-Probe "share|$(File-Uri 'Video vom Hafenfest.mp4' 900000000)|$(File-Uri 'IMG_0002.jpg' 2900000)"
     Tap @('Send', 'Senden') 12 | Out-Null
     Start-Sleep 2
@@ -136,6 +141,7 @@ Pc '/away?false' | Out-Null
 foreach ($look in $looks | Where-Object { $_[0] -in 'phone-light-en', 'small-dark-de-140', 'small-light-de-200', 'small-light-de-turned' }) {
     Shell "pm clear $AndroidPackage" | Out-Null
     Set-Look $look
+    Go-Below $look
     Open-App
     Find-Node @('Connect to your PC', 'Mit dem PC verbinden') 20 | Out-Null
     Take 'einrichten' $look[0]

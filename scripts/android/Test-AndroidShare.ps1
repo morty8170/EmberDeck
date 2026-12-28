@@ -86,7 +86,8 @@ function Wait-Until([scriptblock]$condition, [int]$seconds) {
 }
 
 # ---------- the screen ----------
-function Screen { Shell 'uiautomator dump /sdcard/share-ui.xml >/dev/null 2>&1; cat /sdcard/share-ui.xml' }
+# The old file goes first: while something moves, uiautomator writes none, and an old one would show what was before.
+function Screen { Shell 'rm -f /sdcard/share-ui.xml; uiautomator dump /sdcard/share-ui.xml >/dev/null 2>&1; cat /sdcard/share-ui.xml 2>/dev/null' }
 # The first node whose text or description is one of these (or starts with it, -Prefix); $null after $seconds.
 function Find-Node([string[]]$texts, [int]$seconds = 10, [switch]$Prefix, [string]$Class) {
     $until = (Get-Date).AddSeconds($seconds)
@@ -294,9 +295,13 @@ try {
             Shell "am start-user -w $work" | Out-Null
             Shell "pm install-existing --user $work $probe; pm grant --user $work $probe android.permission.POST_NOTIFICATIONS" | Out-Null
             Pc '/clear' | Out-Null
-            Shell "am start -W --user $work -n $probe/.Probe --es do 'post|GEHEIM=GEHEIM'" | Out-Null
-            Start-Sleep 6
-            $posted = (Shell 'dumpsys notification --noredact') -match "UserHandle\{$work\}"
+            # A new profile takes a while: only a notification that is really shown there proves anything.
+            $posted = Wait-Until {
+                Shell "am start -W --user $work -n $probe/.Probe --es do 'post|GEHEIM=GEHEIM'" | Out-Null
+                Start-Sleep 2
+                [bool]((Shell 'dumpsys notification --noredact') -match "NotificationRecord.*UserHandle\{$work\}")
+            } 40
+            Start-Sleep 5
             Check 'Arbeitsprofil: seine Mitteilungen bleiben auf dem Handy' ($posted -and (Pc '/log') -notmatch 'GEHEIM' -and (Shown).Count -eq 0) "dort gezeigt $posted"
             Shell "pm remove-user $work" | Out-Null
         } else { Say "kein Arbeitsprofil möglich: $made" }
@@ -304,9 +309,8 @@ try {
         # ---------- without the app ----------
         Shell 'input keyevent KEYCODE_HOME' | Out-Null
         Start-Sleep 1
-        Shell "am kill $AndroidPackage" | Out-Null
-        Start-Sleep 2
-        $gone = -not (Process-Id $AndroidPackage)
+        # Android ends only a process it counts as background by now, so this is asked until it does.
+        $gone = Wait-Until { Shell "am kill $AndroidPackage" | Out-Null; Start-Sleep 1; -not (Process-Id $AndroidPackage) } 30
         Do-Probe 'post|Oma=Bis gleich'
         Check 'App geschlossen, ihr Prozess weg: Mitteilungen kommen weiter an' ($gone -and (Wait-Until { (Shown) -contains 'Chat|Oma|Bis gleich' } 12)) "Prozess weg $gone"
         Adb @('reverse', '--remove-all') | Out-Null
@@ -392,22 +396,38 @@ try {
         }
         Check 'Pfade, eigene und fremde Adressen, Netzadressen: nichts davon wird gelesen' ($refusedAll -and (Received).Count -eq $before)
         # The PC goes away in the middle and comes back.
-        Do-Probe "share|$(File-Uri 'gross.jpg' 60000000)"
+        Do-Probe "share|$(File-Uri 'gross.jpg' 250000000)"
         Tap @('Send', 'Senden') 10 | Out-Null
         Start-Sleep -Milliseconds 400
+        # Still on its way when the PC goes? Otherwise this would prove nothing.
+        $during = @((Pc '/requests') -split "`n" | Where-Object { $_ -match '/api/upload 200' }).Count
+        $before = (Received).Count
         Pc '/away?true' | Out-Null
         $waits = Find-Node @('Connection interrupted. It continues by itself.', 'Verbindung unterbrochen. Geht von selbst weiter.') 15
+        if (-not $waits) { Shot (Join-Path $run 'unterbrochen.png') }
+        $half = (Received).Count -eq $before
         Pc '/away?false' | Out-Null
         $done = Find-Node @('Arrived on the PC', 'Am PC angekommen') 90
         $big = @(Received | Where-Object name -eq 'gross.jpg')[0]
-        Check 'PC mitten im Senden weg und wieder da: geht von selbst weiter, die Datei stimmt' ([bool]($waits -and $done -and $big.sha -eq (Pattern-Sha 60000000))) "gewartet $([bool]$waits)"
+        Check 'PC mitten im Senden weg und wieder da: geht von selbst weiter, die Datei stimmt' ([bool]($waits -and $half -and $done -and $big.sha -eq (Pattern-Sha 250000000))) "gewartet $([bool]$waits), angekommen $([bool]$done), $($big.size) Bytes, PC weg nach $during Stücken, noch unfertig $half"
         Tap @('Done', 'Fertig') | Out-Null
-        Do-Probe "share|$(File-Uri 'abbruch.jpg' 400000000)"
+        # Two ways out: back twice while it is moving, and the button while the PC is away.
+        Do-Probe "share|$(File-Uri 'abbruch.jpg' 900000000)"
         Tap @('Send', 'Senden') 10 | Out-Null
         Start-Sleep 1
-        Tap @('Cancel', 'Abbrechen') 10 | Out-Null
-        Start-Sleep 4
-        Check 'Abbrechen: nichts Halbes am PC, das Fenster ist zu' (-not (@(Received | ForEach-Object name) -contains 'abbruch.jpg') -and (Front) -notmatch 'ShareActivity')
+        Shell 'input keyevent KEYCODE_BACK' | Out-Null
+        Start-Sleep -Milliseconds 300
+        $stays = (Front) -match 'ShareActivity'
+        Shell 'input keyevent KEYCODE_BACK; input keyevent KEYCODE_BACK' | Out-Null
+        $back = Wait-Until { (Front) -notmatch 'ShareActivity' } 8
+        Do-Probe "share|$(File-Uri 'abbruch2.jpg' 900000000)"
+        Tap @('Send', 'Senden') 10 | Out-Null
+        Start-Sleep 1
+        Pc '/away?true' | Out-Null
+        $button = Tap @('Cancel', 'Abbrechen') 20
+        $button = $button -and (Wait-Until { (Front) -notmatch 'ShareActivity' } 8)
+        Pc '/away?false' | Out-Null
+        Check 'Abbrechen: einmal Zurück ist nur ein Hinweis, zweimal bricht ab, der Knopf auch ohne PC; nichts Halbes kommt an' ($stays -and $back -and $button -and -not (@(Received | ForEach-Object name) -match 'abbruch')) "Hinweis $stays, Zurück $back, Knopf $button"
         Pc '/files?false' | Out-Null
         Do-Probe "share|$(File-Uri 'recht.jpg' 10)"
         Tap @('Send', 'Senden') 10 | Out-Null

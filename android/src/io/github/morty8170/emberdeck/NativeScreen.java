@@ -136,13 +136,17 @@ final class NativeScreen {
         ScrollView scroll = new ScrollView(c);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(c.getColor(R.color.background));
-        FrameLayout centre = new FrameLayout(c);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
         int max = dp(c, 520);
-        int width = c.getResources().getDisplayMetrics().widthPixels;
-        if (width > max) {
-            lp.width = max;
-        }
+        // Measured anew with every width: the screen stays when the phone is turned (MainActivity handles that itself).
+        FrameLayout centre = new FrameLayout(c) {
+            @Override
+            protected void onMeasure(int widthSpec, int heightSpec) {
+                int width = View.MeasureSpec.getSize(widthSpec);
+                column.getLayoutParams().width = width > max ? max : ViewGroup.LayoutParams.MATCH_PARENT;
+                super.onMeasure(widthSpec, heightSpec);
+            }
+        };
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
         centre.addView(column, lp);
         scroll.addView(centre, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         return scroll;
