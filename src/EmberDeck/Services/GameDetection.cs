@@ -10,7 +10,9 @@ namespace EmberDeck.Services;
 /// <summary>A running game: what the dashboard shows (<paramref name="Info"/>, the only part that leaves the host), and
 /// every process of that game whose frames count for FPS.</summary>
 /// <param name="MonitorId">Exactly the <see cref="MonitorInfo.Id"/> of the monitor the game's largest window is on; the
-/// last one known while it has no window (minimised, loading), null while unknown.</param>
+/// last one known while it has no window (minimised, loading) or its monitor is gone, null while unknown. It may name a
+/// monitor that is not connected, for a moment also only the screen (<c>\\.\DISPLAY1</c>) when Windows names no monitor for
+/// it: compare it with the connected ones before acting on it.</param>
 public sealed record RunningGame(object Info, int[] Pids, string Id, string Title, string? MonitorId);
 
 // Which game is running, on any PC and with any launcher. Three tiers, best first:

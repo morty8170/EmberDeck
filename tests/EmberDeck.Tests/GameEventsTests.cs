@@ -127,6 +127,20 @@ public sealed class GameEventsTests
     }
 
     [Fact]
+    public void AMonitorUnpluggedDuringTheGameIsNoEventUntilTheGameIsOnAnotherOne()
+    {
+        using var pc = new Pc();
+        pc.Shows(Playing(Lantern, screen: 2));
+        pc.Update();
+        pc.Shows(Playing(Lantern, screen: 9));      // the window is still there, its monitor is not
+        Assert.Equal(Right, pc.Update()!.MonitorId);
+        Assert.Single(pc.Events);
+        pc.Shows(Playing(Lantern, screen: 1));
+        pc.Update();
+        Assert.Equal([Right, Left], pc.Events.Select(e => e?.MonitorId));
+    }
+
+    [Fact]
     public void TheNextGameDoesNotInheritTheMonitorOfTheOneBefore()
     {
         using var pc = new Pc();
@@ -293,6 +307,26 @@ public sealed class GameEventsTests
         pc.WaitForScans(2);
         Assert.Equal(1, pc.MostAtOnce);
         Assert.Single(pc.Events);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ALeaseThatEndsWhileItWaitsForAnotherScanDoesNotScanAnymore(bool closing)
+    {
+        using var pc = new Pc();
+        using var answer = new ManualResetEventSlim();
+        pc.Look = () => { answer.Wait(Patience); return [Desktop]; };
+        var update = Task.Run(pc.Games.Running);
+        Assert.True(SpinWait.SpinUntil(() => pc.Scans == 1, Patience));
+        using var lease = pc.Games.Watch();
+        // Its timer exists just before it waits for the update's scan, and goes when it is over.
+        Assert.True(SpinWait.SpinUntil(() => pc.Clock.Timers == 1, Patience));
+        if (closing) pc.Games.Dispose(); else lease.Dispose();
+        answer.Set();
+        await update.WaitAsync(Patience);
+        Assert.True(SpinWait.SpinUntil(() => pc.Clock.Timers == 0, Patience));
+        Assert.Equal(1, pc.Scans);
     }
 
     [Fact]
