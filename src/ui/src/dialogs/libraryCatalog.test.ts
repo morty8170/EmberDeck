@@ -43,4 +43,26 @@ describe("library categories", () => {
     expect(filterEntries(entries, "uhr", "games")).toEqual([]);
     expect(filterEntries(entries, "uhr", "info")[0].kind).toBe("clock");
   });
+
+  it("find the widget people mean first; one that came later (HDR, capture, from your phone) stands behind it", () => {
+    for (const [language, query, wanted] of [
+      ["de", "Helligkeit", ["oled", "controls"]], ["de", "hell", ["oled", "controls"]], ["de", "dunkel", ["oled"]], ["de", "Display", ["oled"]], ["de", "Bildschirm", ["oled"]], ["de", "Bildschirme", ["oled"]], ["de", "screens", ["oled"]],
+      ["en", "brightness", ["oled", "controls"]], ["en", "dark", ["oled"]], ["en", "display", ["oled"]], ["en", "screen", ["oled"]], ["en", "screens", ["oled"]],
+      ["de", "Mitteilung", ["notifications"]], ["de", "Mitteilungen", ["notifications"]], ["en", "notifications", ["notifications"]],
+      ["de", "Foto", ["photos"]], ["de", "Fotos", ["photos"]], ["en", "photo", ["photos"]], ["en", "photos", ["photos"]], ["en", "slideshow", ["photos"]], ["en", "Bilderrahmen", ["photos"]],
+      // A typo changes nothing about it.
+      ["de", "Helligkiet", ["oled", "controls"]], ["en", "phots", ["photos"]],
+      // What is meant by its own words stands first itself.
+      ["de", "Screenshot", ["capture"]], ["en", "clip", ["capture"]], ["de", "Aufnahme", ["capture"]], ["de", "HDR", ["hdr"]], ["de", "Handy", ["phone"]], ["en", "phone", ["phone"]],
+    ] as const) {
+      setLanguage(language);
+      // By category as libraryEntries gives them, and by name as the library lists them: the same come first.
+      const entries = libraryEntries(), byName = [...entries].sort((a, b) => a.name.localeCompare(b.name));
+      for (const list of [entries, byName]) expect(filterEntries(list, query, "all").slice(0, wanted.length).map((e) => e.kind).sort(), `${language}: ${query}`).toEqual([...wanted].sort());
+    }
+    // Nothing that was found before is lost, and without a search the list keeps its order.
+    setLanguage("de");
+    for (const nothing of ["", " ", "-"]) expect(filterEntries(libraryEntries(), nothing, "all")).toEqual(libraryEntries());
+    expect(filterEntries(libraryEntries(), "Mitteilungen", "all").map((e) => e.kind)).toEqual(["notifications", "phone", "dnd"]);
+  });
 });
