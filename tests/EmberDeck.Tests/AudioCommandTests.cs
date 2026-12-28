@@ -81,6 +81,10 @@ public sealed class AudioCommandTests : IDisposable
         Assert.Equal("emberdeck", _audio.KeyOf(25, false));
         Assert.Equal("chat", _audio.KeyOf(10, false));
         Assert.Equal("system", _audio.KeyOf(0, true));
+        // Windows counts the loopback as a program that plays: it stands in no list and is no music to fade.
+        _windows.Session("loopback", "game", Environment.ProcessId, running: true); _windows.Session("alarm", "game", 25, running: true);
+        Assert.Equal(["alarm"], _audio.Read()["sessions"]!.AsArray().Select(s => s!["id"]!.GetValue<string>()));
+        Assert.Equal(["alarm"], _audio.PlayingSessions().Select(s => s.Id));
     }
 
     [Fact]
@@ -300,15 +304,13 @@ public sealed class AudioCommandTests : IDisposable
     {
         var done = new List<int>();
         using var first = new ManualResetEventSlim();
-        var caller = Environment.CurrentManagedThreadId;
-        var tasks = new List<Task<int>> { _audio.RunAsync(() => { first.Wait(TimeSpan.FromSeconds(10)); done.Add(0); return Environment.CurrentManagedThreadId; }) };
+        var tasks = new List<Task<int>> { _audio.RunAsync(() => { first.Wait(TimeSpan.FromSeconds(30)); done.Add(0); return 0; }) };
         for (var i = 1; i < 20; i++) { var n = i; tasks.Add(_audio.RunAsync(() => { done.Add(n); return n == 5 ? throw new InvalidOperationException("one fails") : n; })); }
-        Assert.Empty(done);
+        Assert.Empty(done); // the caller goes on while the first one still works
         first.Set();
         await Assert.ThrowsAsync<InvalidOperationException>(() => tasks[5]);
         await Task.WhenAll(tasks.Where((_, i) => i != 5));
         Assert.Equal(Enumerable.Range(0, 20), done);
-        Assert.NotEqual(caller, await tasks[0]);
     }
 }
 

@@ -108,17 +108,19 @@ public sealed class AudioService : IDisposable
     }
     private Entry? EntryOf(int pid)
     {
-        if (_programs.Of(pid) is not { } program || program.Name.Equals(AudioEngine, StringComparison.OrdinalIgnoreCase)) return null;
+        if (Own((uint)pid) || _programs.Of(pid) is not { } program || program.Name.Equals(AudioEngine, StringComparison.OrdinalIgnoreCase)) return null;
         var game = _game.Pids;
         var ownerPlays = program.Owner is { } owner && game.Contains(owner.Pid);
         // The game is no part of the program that started it, whatever their names say.
         if (game.Contains(pid) && !ownerPlays) return new Entry(program with { Owner = null }, true);
         return new Entry(program, ownerPlays);
     }
+    /// <summary>EmberDeck's own session. While the visualizer runs it listens to the output, and Windows counts that as a
+    /// program that plays: it must neither stand in the mixer nor look like music to the sleep timer.</summary>
+    internal static bool Own(uint processId) => processId == (uint)Environment.ProcessId;
     /// <summary>What belongs together: the program's process name in lower case, one key for all system sounds; null (nobody
-    /// listens) for a process that has ended, for Windows' audio engine and for EmberDeck's own process, which plays nothing
-    /// and only listens for the visualizer.</summary>
-    internal string? KeyOf(int pid, bool system) => system ? SystemKey : pid == Environment.ProcessId ? null : EntryOf(pid)?.Key;
+    /// listens) for a process that has ended, for Windows' audio engine and for EmberDeck's own process.</summary>
+    internal string? KeyOf(int pid, bool system) => system ? SystemKey : EntryOf(pid)?.Key;
 
     /// <summary>Devices of both directions and the app sessions of every active output. The device of the communications
     /// role (Discord, Teams) can differ from the default one; it is marked: a microphone so mute covers both, an output
@@ -137,7 +139,7 @@ public sealed class AudioService : IDisposable
         foreach (var session in picture.Sessions)
         {
             var entry = session.System ? null : EntryOf(session.Pid);
-            // Its program ended just now: only this entry is missing.
+            // Its program ended just now (only this entry is missing), or it is none of its own.
             if (entry == null && !session.System) continue;
             var node = new JsonObject
             {
@@ -230,7 +232,7 @@ public sealed class AudioService : IDisposable
         try
         {
             var picture = _windows.Read();
-            return [.. picture.Sessions.Where(s => s.Running && !s.System && (s.Output == picture.Usual[DataFlow.Render] || Fades(s))).Select(s => new SleepVolume(s.Output, s.Id, s.Volume))];
+            return [.. picture.Sessions.Where(s => s.Running && !s.System && !Own((uint)s.Pid) && (s.Output == picture.Usual[DataFlow.Render] || Fades(s))).Select(s => new SleepVolume(s.Output, s.Id, s.Volume))];
         }
         catch (System.Runtime.InteropServices.COMException ex) { Log.Error("audio-sessions", ex); return []; }
     }
