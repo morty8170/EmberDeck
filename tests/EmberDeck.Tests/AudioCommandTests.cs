@@ -268,6 +268,66 @@ public sealed class AudioCommandTests : IDisposable
         Assert.Equal(afterAnHour, Text(Session("m"), "heard"));
     }
 
+    private string? AfterAnHour() { _time.Advance(TimeSpan.FromHours(1)); return Text(Session("m"), "heard"); }
+
+    /// <summary>What the person silenced here stays on the card: also when its stream stops or begins anew on another output.</summary>
+    [Theory]
+    [InlineData("""{"sessions":[{"deviceId":"game","sessionId":"m"}],"mute":true}""")]
+    [InlineData("""{"sessions":[{"deviceId":"game","sessionId":"m","volume":0}]}""")]
+    public void Silenced_here_stays_until_it_is_opened_again(string command)
+    {
+        HeardMusic();
+        _audio.Set(J(command));
+        _audio.Listening.Keep([]);
+        Assert.Equal("recent", AfterAnHour());
+        // Another volume does not open a muted one; its next stream is silent, too.
+        var silent = _windows.Of("m");
+        _windows.End("m"); _audio.Read(); _windows.Session("m", "stream", 11, running: true, volume: silent.Volume, mute: silent.Mute);
+        Assert.Equal("recent", AfterAnHour());
+        // Opened here while nothing plays: it stays as long as something that was just heard, then it goes.
+        _audio.Set(J("""{"sessions":[{"deviceId":"stream","sessionId":"m","volume":0.5}],"mute":false}"""));
+        Assert.Equal("recent", Text(Session("m"), "heard"));
+        _time.Advance(TimeSpan.FromMinutes(4)); Assert.Equal("recent", Text(Session("m"), "heard"));
+        Assert.Null(AfterAnHour());
+    }
+
+    [Fact]
+    public void Silenced_here_and_opened_in_windows_or_closed_has_no_right_any_more()
+    {
+        HeardMusic();
+        _audio.Set(J("""{"sessions":[{"deviceId":"game","sessionId":"m"}],"mute":true}"""));
+        _audio.Listening.Keep([]);
+        Assert.Equal("recent", AfterAnHour());
+        _windows.End("m"); _windows.Session("m", "game", 11, volume: 0.8f); // somebody else unmuted it
+        Assert.Equal("recent", Text(Session("m"), "heard"));
+        Assert.Null(AfterAnHour());
+
+        HeardMusic("n");
+        _audio.Set(J("""{"sessions":[{"deviceId":"game","sessionId":"n"}],"mute":true}"""));
+        _audio.Listening.Keep([]);
+        _windows.End("m"); _windows.End("n"); _processes.Remove(11);
+        _time.Advance(TimeSpan.FromHours(1)); _audio.Read();
+        // Started again, still muted by Windows: it does not come back by itself.
+        _processes.Add(11, "music", product: "Loud Music"); _windows.Session("m", "game", 11, running: true, mute: true);
+        Assert.Null(Text(Session("m"), "heard"));
+    }
+    private void HeardMusic(string id = "m")
+    {
+        _windows.Session(id, "game", 11, running: true);
+        _audio.Listening.Keep([new Kept("music", "game", id) { Running = true, Sound = true }]);
+        _time.Advance(TimeSpan.FromSeconds(6));
+    }
+
+    [Fact]
+    public void A_louder_volume_does_not_open_a_muted_program()
+    {
+        HeardMusic();
+        _audio.Set(J("""{"sessions":[{"deviceId":"game","sessionId":"m"}],"mute":true}"""));
+        _audio.Set(J("""{"sessions":[{"deviceId":"game","sessionId":"m","volume":0.9}]}"""));
+        _audio.Listening.Keep([]);
+        Assert.Equal("recent", AfterAnHour());
+    }
+
     /* ---------------- default device ---------------- */
 
     [Fact]

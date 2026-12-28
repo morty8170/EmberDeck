@@ -33,8 +33,8 @@ internal sealed class AudioHeard(Func<TimeSpan> clock)
         public TimeSpan? Last;
         public TimeSpan? MicrophoneSince;
         public IReadOnlyList<Stream> Playing = [];
-        /// <summary>Outputs on which the person silenced it in EmberDeck while it ran there.</summary>
-        public readonly HashSet<string> Silenced = new(StringComparer.Ordinal);
+        /// <summary>The person silenced it in EmberDeck: its processes then, and when. Null: not, or no longer.</summary>
+        public (IReadOnlyCollection<int> Processes, TimeSpan At)? Silenced;
         public string? Lead;
         public Sound Told;
     }
@@ -68,7 +68,6 @@ internal sealed class AudioHeard(Func<TimeSpan> clock)
                 if (Call(memory, now)) memory.Last = now;
                 memory.MicrophoneSince = microphones.Contains(program) ? memory.MicrophoneSince ?? now : null;
                 memory.Playing = byProgram.GetValueOrDefault(program) ?? [];
-                memory.Silenced.RemoveWhere(output => !memory.Playing.Any(s => s.Output == output));
             }
         }
     }
@@ -82,7 +81,7 @@ internal sealed class AudioHeard(Func<TimeSpan> clock)
             var now = clock();
             var memory = Of(program);
             var heard = Heard(memory, now) != null;
-            memory.Silenced.Clear();
+            memory.Silenced = null;
             if (memory.Lead != session && !memory.Playing.Any(s => s.Session == memory.Lead)) memory.Lead = session;
             if (heard) { memory.Last = now; return; }
             var second = (long)Math.Floor(now.TotalSeconds);
@@ -94,17 +93,40 @@ internal sealed class AudioHeard(Func<TimeSpan> clock)
         }
     }
 
-    /// <summary>The person muted the program in EmberDeck or pulled it to 0 %. While its stream there runs it stays
-    /// "recent", or nobody could unmute it on the card. Only a program that was heard and runs gets this right.</summary>
-    public void Silenced(string program, string output)
+    /// <summary>The time of this clock, for <see cref="SilencedBefore"/>.</summary>
+    public TimeSpan Now => clock();
+
+    /// <summary>The person muted the program in EmberDeck or pulled it to 0 %. It stays "recent" until it is audible,
+    /// <see cref="Opened"/> or <see cref="Ended"/>, whatever its streams do (the next video, another output): who muted it on
+    /// the card finds it there to unmute it. Only a program that was heard gets this right.</summary>
+    public void Silenced(string program, IReadOnlyCollection<int> processes)
     {
         lock (_gate)
-            if (_programs.TryGetValue(program, out var memory) && Heard(memory, clock()) != null && memory.Playing.Any(s => s.Output == output)) memory.Silenced.Add(output);
+            if (_programs.TryGetValue(program, out var memory) && Heard(memory, clock()) != null) memory.Silenced = (processes, clock());
+    }
+    /// <summary>No longer silenced, although nothing sounds yet: from here on like something that was heard a moment ago.</summary>
+    public void Opened(string program)
+    {
+        lock (_gate)
+        {
+            if (!_programs.TryGetValue(program, out var memory) || memory.Silenced == null) return;
+            var last = clock() - NowFor - TimeSpan.FromMilliseconds(1);
+            memory.Silenced = null;
+            if (memory.Last < last) memory.Last = last;
+        }
+    }
+    /// <summary>The silenced program was closed: started again, it does not come back by itself.</summary>
+    public void Ended(string program) { lock (_gate) if (_programs.TryGetValue(program, out var memory)) memory.Silenced = null; }
+    /// <summary>The programs silenced before <paramref name="seen"/>; a look at Windows from that moment says nothing about
+    /// the ones silenced since.</summary>
+    public IReadOnlyList<(string Program, IReadOnlyCollection<int> Processes)> SilencedBefore(TimeSpan seen)
+    {
+        lock (_gate) return [.. _programs.Where(p => p.Value.Silenced?.At <= seen).Select(p => (p.Key, p.Value.Silenced!.Value.Processes))];
     }
 
     public Sound State(string program)
     {
-        lock (_gate) return _programs.TryGetValue(program, out var memory) ? Now(memory, clock()) : default;
+        lock (_gate) return _programs.TryGetValue(program, out var memory) ? StateOf(memory, clock()) : default;
     }
 
     /// <summary>Time until the state of a program changes although nothing happens (now, recently, not any more; a call after
@@ -120,7 +142,7 @@ internal sealed class AudioHeard(Func<TimeSpan> clock)
                 var moments = _programs.Values.SelectMany(m => new[]
                 {
                     Call(m, now) ? null : m.Last + NowFor + TimeSpan.FromMilliseconds(1),
-                    Call(m, now) || m.Silenced.Count > 0 ? null : m.Last + HeardFor + TimeSpan.FromMilliseconds(1),
+                    Call(m, now) || m.Silenced != null ? null : m.Last + HeardFor + TimeSpan.FromMilliseconds(1),
                     m.Playing.Count > 0 ? m.MicrophoneSince + CallAfter : null,
                 }).Where(at => at > now).ToList();
                 return moments.Count == 0 ? null : moments.Min()! - now;
@@ -137,7 +159,7 @@ internal sealed class AudioHeard(Func<TimeSpan> clock)
             var moved = false;
             foreach (var (program, memory) in _programs.ToArray())
             {
-                var state = Now(memory, now);
+                var state = StateOf(memory, now);
                 if (state != memory.Told) { memory.Told = state; moved = true; }
                 // Never heard and nothing runs: forgotten. One with a leading session stays (its volume must not jump).
                 if (state == default && memory.Playing.Count == 0 && memory.MicrophoneSince == null) _programs.Remove(program);
@@ -153,6 +175,6 @@ internal sealed class AudioHeard(Func<TimeSpan> clock)
     }
     private static bool Call(Memory memory, TimeSpan now) => memory.Playing.Count > 0 && memory.MicrophoneSince is { } since && now - since >= CallAfter;
     private static string? Heard(Memory memory, TimeSpan now) =>
-        Call(memory, now) || now - memory.Last <= NowFor ? "now" : now - memory.Last <= HeardFor || memory.Silenced.Count > 0 ? "recent" : null;
-    private static Sound Now(Memory memory, TimeSpan now) => new(Heard(memory, now), Call(memory, now), memory.Lead);
+        Call(memory, now) || now - memory.Last <= NowFor ? "now" : now - memory.Last <= HeardFor || memory.Silenced != null ? "recent" : null;
+    private static Sound StateOf(Memory memory, TimeSpan now) => new(Heard(memory, now), Call(memory, now), memory.Lead);
 }

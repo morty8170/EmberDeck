@@ -133,7 +133,9 @@ public sealed class AudioService : IDisposable
     /// the process number and the file never leave the PC (RemoteProjection).</summary>
     private JsonNode ReadWindows()
     {
+        var seen = _heard.Now;
         var picture = _windows.Read();
+        CheckSilenced(picture, seen);
         var devices = new JsonArray(); var sessions = new JsonArray();
         foreach (var device in picture.Devices)
             devices.Add((JsonNode)new JsonObject
@@ -170,6 +172,18 @@ public sealed class AudioService : IDisposable
         if (Listening.Reads) state["levels"] = true;
         return state;
     }
+
+    /// <summary>What the person silenced here stays on the card until somebody opens it, here or in Windows, or closes it.</summary>
+    private void CheckSilenced(AudioPicture picture, TimeSpan seen)
+    {
+        foreach (var (program, processes) in _heard.SilencedBefore(seen))
+        {
+            var here = picture.Sessions.Where(s => KeyOf(s.Pid, s.System) == program).ToList();
+            if (!processes.Any(pid => KeyOf(pid, false) == program)) _heard.Ended(program);
+            else if (here.Count > 0 && here.All(s => Open(s.Volume, s.Mute))) _heard.Opened(program);
+        }
+    }
+    private static bool Open(float volume, bool mute) => !mute && volume >= AudioHeard.Zero;
 
     /// <summary>Changes run one after another in the order they came (every step of a drag is one), off the caller's thread;
     /// one that fails does not stop the next.</summary>
@@ -292,6 +306,7 @@ public sealed class AudioService : IDisposable
     {
         var wanted = requests.ToLookup(r => (r.Output, r.Session), r => r.Volume);
         var reached = 0;
+        var silenced = new List<(string Program, int[] Processes)>(); var open = new List<string>();
         _windows.Change([.. requests.Select(r => r.Output).Distinct()], sessions =>
         {
             var changes = new List<AudioChange>();
@@ -301,16 +316,23 @@ public sealed class AudioService : IDisposable
                 reached += here.Count;
                 if (mute == true) _mutes.Mute(program.Key, here);
                 var opened = mute == false ? _mutes.Unmute(program.Key, here, UsualOutputs) : [];
+                bool silences = mute == true, anyOpen = false;
                 foreach (var session in here)
                 {
                     var volume = wanted[(session.Output, session.Id)].Last();
                     bool? silent = mute == true || opened.Contains(session.Id) ? mute : null;
-                    if (mute == true || volume < AudioHeard.Zero) _heard.Silenced(program.Key, session.Output);
+                    silences |= volume < AudioHeard.Zero;
+                    anyOpen |= Open(volume ?? session.Volume, silent ?? session.Mute);
                     changes.Add(new AudioChange(session.Output, session.Id, volume, silent == session.Mute ? null : silent));
                 }
+                if (anyOpen) open.Add(program.Key);
+                else if (silences) silenced.Add((program.Key, [.. here.Select(s => s.Pid).Distinct()]));
             }
             return changes;
         });
+        // Only now, so that no reading from before the change takes it back.
+        foreach (var (program, processes) in silenced) _heard.Silenced(program, processes);
+        foreach (var program in open) _heard.Opened(program);
         return reached;
     }
     private IReadOnlyList<string> UsualOutputs() =>

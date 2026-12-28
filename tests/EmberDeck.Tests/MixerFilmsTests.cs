@@ -108,10 +108,21 @@ public sealed class MixerFilmsTests
             stage.Play(Music, "out"); var video = stage.Play(Browser, "out", volume: 0.4f); stage.Pass(6); stage.Mark("both play");
             stage.Send("mute", Browser, mute: true); stage.Pass(600); stage.Mark("muted for ten minutes");
             // Windows remembers the mute of a program: its next stream begins with it.
-            video.End(); stage.Pass(4); stage.Mark("closed"); stage.Pass(20);
-            stage.Play(Browser, "out", volume: 0.4f, mute: true); stage.Pass(6); stage.Mark("opened again");
+            video.End(); stage.Quit(Browser); stage.Pass(11); stage.Mark("closed"); stage.Pass(20);
+            stage.Program(Browser); stage.Play(Browser, "out", volume: 0.4f, mute: true); stage.Pass(6); stage.Mark("opened again");
             // From the list of programs: pinned, then unmuted on the card.
             stage.Send("unmute", Browser, mute: false); stage.Pass(6); stage.Mark("unmuted");
+        }),
+        ("muted, then the next video", stage =>
+        {
+            Plain(stage);
+            stage.Play(Music, "out"); var video = stage.Play(Browser, "out", volume: 0.4f); stage.Pass(6); stage.Mark("both play");
+            stage.Send("mute", Browser, mute: true); stage.Pass(600); stage.Mark("muted for ten minutes");
+            // The browser closes its stream and opens another one, which Windows mutes as well.
+            video.Stop(); stage.Pass(3); video.End(); stage.Pass(8); stage.Mark("between two videos");
+            video = stage.Play(Browser, "out", volume: 0.4f, mute: true); stage.Pass(600); stage.Mark("the next video");
+            video.Stop(); stage.Pass(600); stage.Mark("paused for ten minutes");
+            stage.Send("unmute", Browser, mute: false); stage.Pass(60); stage.Mark("unmuted, still paused"); stage.Pass(250); stage.Mark("five minutes later");
         }),
         ("kept from before the update", stage =>
         {

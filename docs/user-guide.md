@@ -175,7 +175,8 @@ The **Audio mixer** widget shows only what counts right now: the output, your ru
 heard in the last five minutes (an app in a call counts, too, while nobody speaks) and the microphone. An app that is
 merely open stays out, and so do background programs such as RGB or wallpaper tools. Every app is there once, with its own
 name and icon, however many outputs it plays on; its fader moves all of them together. An app keeps its place until it
-leaves, and while you touch the mixer nothing on it changes places.
+leaves, and while you touch the mixer nothing on it changes places. An app you muted here stays until you unmute it or
+close it, so you find it again.
 
 The button at the top right of the widget (**Choose apps in the mixer**, **Apps im Mixer wählen**) opens the list of
 apps beside the card. Tap an app to keep it there all the time (**Pinned**, **Angeheftet**) or, if it is on the card, to

@@ -324,6 +324,35 @@ describe("the hard moments, played by the real host", () => {
       unmuted: row9("Loud Music", "Quick Browser", "_") });
   });
 
+  it("muted, then the next video: stays in its place until it is unmuted, then as long as anything that was just heard", async () => {
+    const { seen, faults } = await play("muted, then the next video", { each: async ({ tap, sends }) => {
+      if (!tap) return;
+      await click(getByRole("button", tap === "mute" ? "Quick Browser stummschalten" : "Quick Browser: Stummschaltung aufheben"));
+      expect(sent().at(-1)).toEqual(sends);
+    } });
+    expect(faults).toEqual([]);
+    const both = row9("Loud Music", "Quick Browser", "_");
+    expect(seen).toEqual({ "both play": both, "muted for ten minutes": both, "between two videos": both, "the next video": both, "paused for ten minutes": both, "unmuted, still paused": both, "five minutes later": row9("Loud Music", "_", "_") });
+  });
+
+  it("a finger on the volume tile never sets headphones that connect while it moves", async () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 100, height: 40, right: 100, bottom: 40, x: 0, y: 0, toJSON: () => ({}) } as DOMRect);
+    const at = (mark: string) => film("Bluetooth in the middle").find((one) => one.mark === mark)!;
+    fakeDeck.reset({ snapshot: { ...emptySnapshot, ...audio(at("before")) } as Snapshot });
+    await render(<div className="app"><WidgetContent widget={{ ...newWidget("volume", 0, 0), id: "vol" }} onOpen={onOpen} /></div>);
+    const bar = () => getByRole("slider", "Lautstärke"), level = () => bar().getAttribute("aria-valuenow");
+    const finger = (type: string, x: number) => act(async () => { bar().dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: 20, pointerId: 3, button: 0, pointerType: "touch" })); });
+    await finger("pointerdown", 30); await finger("pointermove", 40);
+    await act(async () => { fakeDeck.actions.patchSnapshot(audio(at("connected"))); });
+    await finger("pointermove", 60);
+    expect(level()).toBe("60");
+    await finger("pointerup", 60);
+    expect(level()).toBe("80");
+    // A new touch belongs to them.
+    await finger("pointerdown", 50); await finger("pointerup", 50);
+    expect(sent()).toEqual([{ deviceId: "out", volume: .4 }, { deviceId: "bt", volume: .5 }]);
+  });
+
   it("a finger on “Ausgabe” never sets another output than the one it began with: headphones that connect keep their volume", async () => {
     tracks(150);
     const out = () => row().querySelector<HTMLElement>(".kind-output [role=slider]")!, level = () => out().getAttribute("aria-valuenow");

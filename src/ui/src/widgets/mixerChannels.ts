@@ -14,6 +14,8 @@ export interface Program extends App { ended?: "waits" | "over" }
 
 /** The list of programs rests while a finger is on a fader and this long after; a program without a session waits as long. */
 export const REST_MS = 3000;
+/** One muted here stays through the pause between two videos: a browser closes its stream and opens the next one later. */
+const MUTED_MS = 10_000;
 /** Sessions one command may name (host). */
 const SESSIONS = 64;
 
@@ -80,13 +82,13 @@ export function programChannel(program: Program, touch: Touch, usual?: string, d
   return { key: program.key, kind: "app", name: programName(program), spoken, whole: detail ? `${spoken}, ${detail}` : spoken, detail, label: t("{name} Lautstärke", { name: spoken }), ...level(program.sessions, usual), program, starts: touch.starts };
 }
 
-/** Calls `over` with each of these keys once it was among them for REST_MS. */
-function useWaiting(keys: readonly string[], over: (key: string) => void) {
+/** Calls `over` with the key of each of these programs once it was among them long enough. */
+function useWaiting(list: readonly Program[], over: (key: string) => void) {
   const timers = useRef(new Map<string, number>());
   useLayoutEffect(() => {
     const now = timers.current;
-    for (const [key, timer] of now) if (!keys.includes(key)) { window.clearTimeout(timer); now.delete(key); }
-    for (const key of keys) if (!now.has(key)) now.set(key, window.setTimeout(() => over(key), REST_MS));
+    for (const [key, timer] of now) if (!list.some((p) => p.key === key)) { window.clearTimeout(timer); now.delete(key); }
+    for (const { key, mute } of list) if (!now.has(key)) now.set(key, window.setTimeout(() => over(key), mute ? MUTED_MS : REST_MS));
   });
   useLayoutEffect(() => { const now = timers.current; return () => { for (const timer of now.values()) window.clearTimeout(timer); now.clear(); }; }, []);
 }
@@ -103,7 +105,7 @@ export function useMixer(choice: MixerChoice) {
   const before = same ? last.current!.apps.map((p): Program => live.find((now) => now.key === p.key) ?? { ...p, ended: p.ended ?? "waits" }) : [];
   const waiting = before.filter((p) => p.ended === "waits"), apps: Program[] = resting ? before : inOrder([...live.filter((p) => isShown(p, choice)), ...waiting], choice);
   useLayoutEffect(() => { last.current = { key, apps }; });
-  useWaiting(waiting.map((p) => p.key), (gone) => {
+  useWaiting(waiting, (gone) => {
     if (last.current) last.current.apps = last.current.apps.map((p) => p.key === gone && p.ended ? { ...p, ended: "over" } : p);
     refresh();
   });

@@ -154,11 +154,11 @@ public sealed class AudioHeardTests
     }
 
     [Fact]
-    public void Silenced_here_stays_until_it_is_audible_again_or_the_stream_ends()
+    public void Silenced_here_stays_until_it_is_audible_again_opened_or_ended_whatever_its_stream_does()
     {
-        Streams(On("browser"), On("music"));
-        MakeHeard("browser"); MakeHeard("music");
-        _heard.Silenced("browser", "out"); _heard.Silenced("music", "out");
+        Streams(On("browser"), On("music"), On("video"));
+        MakeHeard("browser"); MakeHeard("music"); MakeHeard("video");
+        foreach (var program in new[] { "browser", "music", "video" }) _heard.Silenced(program, [1]);
         Wait(3600);
         Assert.Equal("recent", _heard.State("browser").Heard);
         Assert.Equal("recent", _heard.State("music").Heard);
@@ -166,25 +166,32 @@ public sealed class AudioHeardTests
         _heard.Reading("music", "music@out", true);
         Assert.Equal("now", _heard.State("music").Heard);
         Wait(301); Assert.Null(_heard.State("music").Heard);
-        // The stream ends: nothing left to unmute.
-        Streams(On("music"));
-        Assert.Null(_heard.State("browser").Heard);
-        // It does not come back with the next silent stream.
-        Streams(On("browser"));
-        Assert.Null(_heard.State("browser").Heard);
+        // The stream stops, for a moment or for hours, and another one begins.
+        Streams(); Wait(3600); Assert.Equal("recent", _heard.State("browser").Heard);
+        Streams(On("browser")); Wait(3600); Assert.Equal("recent", _heard.State("browser").Heard);
+        Assert.Null(_heard.NextChange); // time alone changes nothing
+        // Opened: like something that was heard a moment ago. Ended: nothing is left to unmute.
+        _heard.Opened("browser"); Assert.Equal("recent", _heard.State("browser").Heard);
+        Wait(269); Assert.Equal("recent", _heard.State("browser").Heard);
+        Wait(2); Assert.Null(_heard.State("browser").Heard);
+        _heard.Ended("video"); Assert.Null(_heard.State("video").Heard);
     }
 
     [Fact]
-    public void Silencing_what_was_not_heard_or_does_not_run_gives_no_place()
+    public void Silencing_what_was_not_heard_gives_no_place_and_a_look_from_before_ends_none()
     {
         Streams(On("quiet"));
-        _heard.Silenced("quiet", "out");
+        _heard.Silenced("quiet", [1]);
         Assert.Null(_heard.State("quiet").Heard);
         MakeHeard("quiet");
-        Streams();
-        _heard.Silenced("quiet", "out");
+        Streams(); // paused, and still on the card
+        var before = _heard.Now; Wait(1);
+        _heard.Silenced("quiet", [1]);
         Wait(301);
-        Assert.Null(_heard.State("quiet").Heard);
+        Assert.Equal("recent", _heard.State("quiet").Heard);
+        // A reading that began before the mute does not know of it yet.
+        Assert.Empty(_heard.SilencedBefore(before));
+        Assert.Equal("quiet", Assert.Single(_heard.SilencedBefore(_heard.Now)).Program);
     }
 
     [Fact]

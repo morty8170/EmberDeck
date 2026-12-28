@@ -608,7 +608,7 @@ export interface AudioSession {
   volume: number;
   mute: boolean;
   /** The program made a sound (or is in a call) at most 30 s ago ("now") or 5 minutes ago ("recent"); "recent" also as
-   * long as it runs silenced by EmberDeck. Only meaningful while the audio state has `levels`. */
+   * long as it is silenced by EmberDeck. Only meaningful while the audio state has `levels`. */
   heard?: "now" | "recent";
   /** Of all sessions of its program the one heard last: its volume is the program's. */
   lead?: boolean;
