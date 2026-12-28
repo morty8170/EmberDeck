@@ -10,7 +10,7 @@ import { LINK_LOST } from "../bridgeCore";
 import { timeoutFor } from "../layoutRules";
 import type { HostRequest, HostTransport, TransportState } from "../transportTypes";
 import { newId } from "../ids";
-import { authMac, b64u, closeMac, commandMac, fromB64u, linkSession, randomBytes, readyMac, sameMac, sessionKey, vpnMac, CloseCode, PROTOCOL_VERSION, type LinkSession } from "./protocol";
+import { authMac, b64u, closeMac, commandMac, fromB64u, linkSession, randomBytes, readyMac, sameMac, sessionKey, vpnMac, CloseCode, PROTOCOL_VERSION, type KeptSession, type LinkSession } from "./protocol";
 import type { Credentials } from "./credentials";
 import { sizeReporter } from "./screenReport";
 import { backoffMs, buildVersion, deviceHello, socketTransport, type ReadyInfo, type SocketCredentials, type SocketOptions, type SocketTransport } from "./socketTransport";
@@ -77,7 +77,7 @@ type Env = {
 };
 
 type Outgoing = { cmd: HostRequest } | { frame: Record<string, unknown> };
-interface Session { id: string; Ks: Uint8Array; seq: number; link: LinkSession }
+interface Session extends KeptSession { id: string; Ks: Uint8Array; seq: number }
 
 /** The page's origin for the socket URL (ws://host/ws -> http://host). */
 export function httpBase(socketUrl: string): string {
@@ -178,9 +178,15 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
     }).catch(() => undefined); // unreachable: the PC ends the session after the grace anyway
   }
 
+  /** The session is over: its key goes with it. */
+  function dropSession() {
+    session?.end();
+    session = null;
+  }
+
   function endSession() {
     const s = session;
-    session = null;
+    dropSession();
     if (s) sendBye(s.id);
   }
 
@@ -189,7 +195,7 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
     stopped = true;
     clearTimeout(retryTimer);
     detach();
-    session = null;
+    dropSession();
     setState("unpaired");
     options.onUnpaired?.(undefined, true);
   }
@@ -198,14 +204,14 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
     stopped = true;
     clearTimeout(retryTimer);
     detach();
-    session = null;
+    dropSession();
     setState("outdated");
   }
 
   /** The host ended the session (close frame or a refused sign-in) with the socket's close code. `proven`: the session
    * it ends was opened by a host that proved itself with the device's key (its ready MAC). */
   function onClose(code: number, proven = false) {
-    session = null;
+    dropSession();
     detach();
     if (stopped) return;
     if (code === CloseCode.BadAuth || code === CloseCode.Revoked || code === CloseCode.PairingClosed) {
@@ -261,7 +267,7 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
     const { session: id, ...rest } = ready;
     const info = rest as ReadyInfo;
     if (pageVersion && info.appVersion !== pageVersion) { outdated(); return null; } // a reload loads the matching page
-    session = { id: id as string, Ks, seq: 0, link: linkSession(Ks) };
+    session = { id: id as string, Ks, seq: 0, ...linkSession(Ks) };
     return info;
   }
 
@@ -304,7 +310,7 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
           if (!info) return;
         }
         if (await attach(current, info) === "done") return;
-        session = null;
+        dropSession();
       }
       throw new Error("no session");
     } catch {
@@ -396,7 +402,7 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
         // 202 taken; 409 (seq) and 429 (rate) dropped like on the socket (no answer comes); a closing session sends its
         // close frame on the stream. 401: the session ended on the PC.
         if ((status === 409 || status === 429) && "cmd" in item) options.onDropped?.(item.cmd.id);
-        if (status === 401) { session = null; lost(); return; }
+        if (status === 401) { dropSession(); lost(); return; }
       }
     } finally { if (pumping === current) pumping = -1; }
   }

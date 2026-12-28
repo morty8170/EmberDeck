@@ -7,14 +7,14 @@ import { amountText, rowWord, share, shortName, sizeText, told } from "./words";
 
 afterEach(() => setLanguage("de"));
 let id = 0;
-const row = (patch: Partial<Row> = {}): Row => ({ id: ++id, name: "IMG_0001.jpg", size: 3_200_000, type: "image/jpeg", state: "queued", sent: 0, phase: "sending", why: null, savedAs: null, folder: null, ...patch });
+const row = (patch: Partial<Row> = {}): Row => ({ id: ++id, name: "IMG_0001.jpg", size: 3_200_000, type: "image/jpeg", state: "queued", sent: 0, phase: "sending", ending: false, why: null, savedAs: null, folder: null, before: false, ...patch });
 const saved = (patch: Partial<Row> = {}) => row({ state: "saved", sent: 3_200_000, savedAs: "IMG_0001.jpg", folder: "EmberDeck", ...patch });
 const failed = (why: Row["why"], patch: Partial<Row> = {}) => row({ state: "failed", why, ...patch });
-const list = (...rows: Row[]): Sending => ({ rows, busy: rows.some((r) => r.state === "queued" || r.state === "active"), reloaded: false });
+const list = (...rows: Row[]): Sending => ({ rows, busy: rows.some((r) => r.state === "queued" || r.state === "active"), stoppable: true, reloaded: null });
 
 describe("while files are on their way", () => {
   it("counts them, and says what a phone needs", () => {
-    expect(told(list(row({ state: "active" })))).toEqual({ tone: "busy", title: "Wird gesendet", text: "Lass EmberDeck offen, bis alles da ist." });
+    expect(told(list(row({ state: "active" })))).toEqual({ tone: "busy", title: "Wird gesendet", text: "Lass EmberDeck offen und den Bildschirm an, bis alles da ist." });
     expect(told(list(saved(), row({ state: "active" }), row())).title).toBe("1 von 3 gesendet");
     // One the person took out does not count.
     expect(told(list(saved(), row({ state: "cancelled" }), row({ state: "active" }))).title).toBe("1 von 2 gesendet");
@@ -49,6 +49,20 @@ describe("when it is over", () => {
     expect(told(list(saved(), failed("space"), failed("space"))).text).toBe("Am PC ist nicht genug Platz frei.");
     expect(told(list(failed("read"), failed("failed"))).text).toBe("2 Dateien wurden nicht gesendet.");
     expect(told(list(failed("read"), failed("read"))).text).toBe("2 Dateien wurden nicht gesendet.");
+  });
+  it("after the page was loaded anew says how many are there and what to do", () => {
+    const anew = (total: number, saved: number) => told({ ...list(), reloaded: { total, saved } });
+    expect(anew(60, 12)).toEqual({ tone: "bad", title: "Nicht alles gesendet", text: "12 von 60 sind angekommen. Wähle die übrigen noch einmal aus." });
+    expect(anew(60, 0)).toEqual({ tone: "bad", title: "Nicht gesendet", text: "Die 60 Dateien sind nicht angekommen. Wähle sie noch einmal aus." });
+    expect(anew(1, 0)).toEqual({ tone: "bad", title: "Nicht gesendet", text: "Die Datei ist nicht angekommen. Wähle sie noch einmal aus." });
+    setLanguage("en");
+    expect(anew(60, 12).text).toBe("12 of 60 have arrived. Choose the rest again.");
+  });
+  it("does not name a folder for what was there before: nobody has said it anew", () => {
+    const before = saved({ savedAs: null, folder: null, before: true });
+    expect(rowWord(before)).toBe("Schon am PC");
+    expect(told(list(saved(), before)).text).toBe("Alles ist am PC angekommen.");
+    expect(told(list(before)).text).toBe("Alles ist am PC angekommen.");
   });
   it("says nothing more when the person took everything out", () => {
     expect(told(list(row({ state: "cancelled" })))).toEqual({ tone: "none", title: "Abgebrochen", text: "" });

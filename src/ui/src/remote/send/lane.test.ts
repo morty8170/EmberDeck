@@ -149,6 +149,18 @@ describe("asking the PC", () => {
   });
 });
 
+/** Whoever still holds the session after `end` gets no key of it. */
+function endsWith(end: () => void) {
+  const session = transport.session()!, key = b64u(session.uploadKey(UPLOAD));
+  expect(b64u(session.uploadKey(UPLOAD))).toBe(key);
+  end();
+  const after = [session.uploadKey(UPLOAD), session.uploadKey(UPLOAD)].map(b64u);
+  // Not the key, and not one that anybody could know (one made of a wiped key, all zeros): with it a "saved" could be forged.
+  expect(after).not.toContain(key);
+  expect(after).not.toContain(b64u(uploadKey(new Uint8Array(32), UPLOAD)));
+  expect(after[0]).not.toBe(after[1]);
+}
+
 describe("the session that signs", () => {
   it("stays the same while its link lives, also while the page checks it, and is another one after a new sign-in", async () => {
     const pc = await atHome();
@@ -174,13 +186,17 @@ describe("the session that signs", () => {
     expect(b64u(second!.uploadKey(UPLOAD))).toBe(live(HOME).at(-1)!.key());
     expect(b64u(second!.uploadKey(UPLOAD))).not.toBe(b64u(first!.uploadKey(UPLOAD)));
   });
+  it("gives nothing of its key away any more once its link has ended", async () => {
+    await atHome();
+    endsWith(() => transport.close());
+  });
 
   it("an answer over the link that was replaced names that link's session, not the one in charge", async () => {
     start();
     await later(OTHER_WAY_MS);
     const road = live(ROAD)[0];
     road.signIn();
-    const asked = transport.ask("files.status", { upload: UPLOAD });
+    const before = transport.session(), key = b64u(before!.uploadKey(UPLOAD)), asked = transport.ask("files.status", { upload: UPLOAD });
     // Back at home: the page moves its link there while the PC still answers over the VPN.
     transport.lookHome();
     await later(0);
@@ -191,7 +207,8 @@ describe("the session that signs", () => {
     const answer = await asked;
     expect(answer).toMatchObject({ outcome: "answered", result: { error: "road" } });
     if (answer.outcome !== "answered") return;
-    expect(b64u(answer.session.uploadKey(UPLOAD))).toBe(road.key());
+    expect(answer.session).toBe(before);
+    expect(key).toBe(road.key());
     expect(transport.session()).not.toBe(answer.session);
     expect(b64u(transport.session()!.uploadKey(UPLOAD))).toBe(home.key());
   });
@@ -302,6 +319,10 @@ describe("over HTTP", () => {
     const asked = transport.ask("files.status", { upload: UPLOAD });
     await later(0);
     expect(await asked).toEqual({ outcome: "lost" });
+  });
+  it("gives nothing of its key away any more once its link has ended", async () => {
+    await overHttp();
+    endsWith(() => transport.close());
   });
   it("has no session while its stream is gone, and the same one when it is attached again", async () => {
     const pc = await overHttp();

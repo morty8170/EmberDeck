@@ -82,6 +82,10 @@ for (const [name, engine] of [["Chromium", chromium], ["WebKit", webkit]] as con
     page = await context.newPage();
     page.on("pageerror", (error) => console.log(`${name}: ${error.message}`));
     if (init) await page.addInitScript(init);
+    await load();
+  }
+  /** The page starts, or starts again (the tab keeps what it has noted). */
+  async function load() {
     const key = createHash("sha256").update("send bench").digest("base64url");
     await page.route(`${origin}/`, (route) => route.fulfill({ contentType: "text/html", body: `<!doctype html><meta charset="utf-8"><script type="application/json" id="key">{"device":"dev-BBBBBBBBBBBBBBBBBBBB","key":"${key}"}</script><input type="file" multiple><script src="/client.js"></script>` }));
     await page.route(`${origin}/client.js`, (route) => route.fulfill({ contentType: "text/javascript", body: script }));
@@ -140,6 +144,21 @@ for (const [name, engine] of [["Chromium", chromium], ["WebKit", webkit]] as con
     await over();
     expect((await rows()).map((row) => row.state)).toEqual(["saved", "saved"]);
     expect(await received()).toEqual(whole(["Film.mp4", "Film.mp4"], ["Notiz.txt", "Notiz.txt"]));
+  });
+
+  test("the page is loaded anew in the middle: it says how many are there, and when all is picked again nothing arrives twice", async () => {
+    await open();
+    await pick("Notiz.txt", "IMG_0001.jpg", "Film.mp4", "leer.txt");
+    await expect.poll(() => page.evaluate(() => window.bench.queue.get().rows[2]?.sent ?? 0), { timeout: 60_000, intervals: [20] }).toBeGreaterThan(5 * MB);
+    await load();
+    expect(await page.evaluate(() => window.bench.queue.get().reloaded)).toEqual({ total: 4, saved: 2 });
+    // The PC hears that nothing more comes for the one in the middle.
+    await expect.poll(async () => (await tell("files")).files, { timeout: 20_000 }).toHaveLength(2);
+    await pick("Film.mp4", "leer.txt", "IMG_0001.jpg", "Notiz.txt");
+    await over();
+    expect(await page.evaluate(() => window.bench.queue.get().rows.map(({ name, state, before }) => ({ name, state, before })))).toEqual([
+      { name: "Film.mp4", state: "saved", before: false }, { name: "leer.txt", state: "saved", before: false }, { name: "IMG_0001.jpg", state: "saved", before: true }, { name: "Notiz.txt", state: "saved", before: true }]);
+    expect(await received()).toEqual(whole(["Film.mp4", "Film.mp4"], ["IMG_0001.jpg", "IMG_0001.jpg"], ["Notiz.txt", "Notiz.txt"], ["leer.txt", "leer.txt"]));
   });
 
   test("cancelled in the middle: nothing of it stays on the PC, and the next file goes on", async () => {

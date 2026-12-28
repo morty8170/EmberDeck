@@ -31,9 +31,7 @@
 .send-list { container: send-list / inline-size; list-style: none; padding: 0; }
 .send-row { display: grid; grid-template: "kind name act" auto "kind word act" auto "kind bar bar" 4px / 24px minmax(0, 1fr) auto; align-items: center; gap: 1px 12px; padding: 9px 0 10px; border-top: 1px solid var(--u-edge); }
 .send-kind { grid-area: kind; color: var(--accent); }
-.send-name { grid-area: name; display: flex; min-width: 0; font-weight: 560; white-space: pre; }
-.send-name > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.send-name > span:last-child { flex: none; }
+.send-name { grid-area: name; position: relative; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 560; white-space: pre; }
 .send-word { grid-area: word; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--u-dim); font-size: max(12px, .87em); font-variant-numeric: tabular-nums; }
 .send-row[data-state="failed"] :is(.send-kind, .send-word) { color: var(--danger); }
 .send-row:is([data-state="queued"], [data-state="cancelled"]) .send-kind { color: var(--u-dim); }
@@ -55,9 +53,11 @@
   .send-act > button > span { display: none; }
 }
 
+.send-feet { --even-gap: 10px; --even-text: max(14px, calc(15px * var(--font-scale, 1))); --even-pad: 28px; }
 .app .send-foot { width: 100%; min-height: 48px; display: grid; place-items: center; padding: 8px 14px; border: 0; border-radius: 16px; font: inherit; font-size: max(14px, calc(15px * var(--font-scale, 1))); font-weight: 620; cursor: pointer; }
 .app .send-foot.secondary-button { background: color-mix(in srgb, var(--u-ink) 9%, transparent); color: var(--u-ink); }
 .app .send-foot.primary-button { background: var(--accent); color: var(--accent-ink); }
+.app .send-foot:disabled { color: var(--u-dim); cursor: default; }
 
 /* A phone held sideways: the list stands beside the buttons, so there is room for more than one file. */
 @media (max-height: 480px) and (min-width: 560px) {

@@ -722,11 +722,15 @@ von Apple; du kannst mehrere auf einmal wählen. EmberDeck liest nur, was du aus
 - Jede Datei hat eine Zeile mit Name, Größe, Fortschritt und **Abbrechen**. Sie gehen nacheinander.
 - Du kannst das Blatt schließen, während Dateien unterwegs sind. Ein kleiner Ring unten rechts zeigt den Fortschritt und
   öffnet das Blatt wieder.
-- **Lass EmberDeck offen**, bis alles da ist. Schläft das Handy ein, ist das WLAN weg oder startet EmberDeck am PC neu,
-  macht das Senden Pause und geht von selbst weiter, sobald sich beide wieder sehen. Wurde die Seite selbst neu geladen,
-  bittet sie dich, die übrigen Dateien noch einmal auszuwählen.
+- **Lass EmberDeck offen und den Bildschirm an**, bis alles da ist; ein iPhone sperrt sich nach einer Weile selbst.
+  Schläft das Handy ein, ist das WLAN weg oder startet EmberDeck am PC neu, macht das Senden Pause und geht von selbst
+  weiter, sobald sich beide wieder sehen.
+- Wurde die Seite selbst neu geladen, zum Beispiel weil das Handy den Speicher brauchte, sind die ausgewählten Dateien dort
+  weg. Sie sagt dann, wie viele angekommen sind, und bittet dich, die übrigen noch einmal auszuwählen. Du kannst einfach
+  alle auswählen: Was schon am PC ist, wird ausgelassen.
 - Am Ende nennt das Blatt den Ordner am PC. Das sagt EmberDeck erst, wenn der PC die ganze Datei bestätigt hat.
-- Was nicht angekommen ist, sagt warum, mit **Noch mal**.
+- Was nicht angekommen ist, sagt warum, mit **Noch mal**. Es bleibt stehen, auch wenn du das Blatt schließt, bis du es
+  noch einmal sendest oder auf **Fertig** tippst.
 
 Die Dateien liegen am PC in einem eigenen Ordner, `Downloads\EmberDeck`, wenn du keinen anderen wählst. EmberDeck
 kennzeichnet sie als von außen kommend, öffnet sie nie und überschreibt nie eine, die schon da ist. Eine Datei darf bis zu

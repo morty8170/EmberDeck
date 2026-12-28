@@ -213,6 +213,9 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
   let readySent = false;
   // A new key the app did not take yet (it refuses a key access while the cable is not proven, appBridge.ts): kept for
   // this page load only and saved again at the next sign-in – never in the page's own storage (integration B7).
+  /** Photos and files on their way hear when this device is not paired any more. */
+  const forgotten = new Set<(byPerson: boolean) => void>();
+  const endFiles = (byPerson: boolean) => { for (const fn of [...forgotten]) fn(byPerson); };
   let unsaved: Credentials | null = null;
   // A handover still to be redeemed (it ends with the PC's answer or its refusal).
   let redeeming = !!handover;
@@ -242,6 +245,7 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
       // can come from anything that answers (a program on the cable's port, the network), and must not cost the pairing.
       // Kept, it is tried again on the next load; a new pairing replaces it (integration I1, B13).
       if (forget) clearCredentials();
+      if (removed) endFiles(false);
       // A refused handover is no removed device: the page asks for pairing with the reason "handover".
       const refusedHandover = redeeming;
       redeeming = false;
@@ -299,6 +303,7 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
   if (keyPending) setTimeout(askForKey, keyRetryMs);
   const files: FileLink = {
     base: httpBase(options.url),
+    onForgotten(fn) { forgotten.add(fn); return () => { forgotten.delete(fn); }; },
     ask: transport.ask,
     session: transport.session,
     open: () => s.get().state === "open",
@@ -324,6 +329,7 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
       transport.setCredentials({ pairSecret: secret, name });
     },
     forget() {
+      endFiles(true);
       keyPending = false;
       unsaved = null;
       clearCredentials();

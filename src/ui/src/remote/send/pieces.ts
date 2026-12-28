@@ -3,6 +3,7 @@
 // crypto.subtle, so all of it is the page's own SHA-256, in slices short enough that the dashboard never waits for them. The
 // numbers and texts are fixed together with the host (RemoteUploadKey.cs) and the app; the shared vectors hold all three
 // together (pieces.test.ts).
+import { sha256 } from "@noble/hashes/sha2.js";
 import { b64u, hmacParts } from "../protocol";
 
 /** Every piece has this many bytes; only the last one of a file may be shorter. */
@@ -47,4 +48,13 @@ export async function feed(bytes: Uint8Array, hashes: readonly { update(part: Ui
     const part = bytes.subarray(at, at + STEP);
     for (const hash of hashes) hash.update(part);
   }
+}
+
+/** The checksum of a whole file, read piece by piece; null when this phone cannot read it. */
+export async function sumOf(file: Pick<File, "size" | "slice">, clock?: Partial<Clock>): Promise<string | null> {
+  const hash = sha256.create();
+  try {
+    for (let at = 0; at < file.size; at += PIECE) await feed(new Uint8Array(await file.slice(at, at + PIECE).arrayBuffer()), [hash], clock);
+  } catch { return null; } // deleted, changed, or still in a cloud
+  return b64u(hash.digest());
 }

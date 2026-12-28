@@ -41,12 +41,18 @@ function whyText(why: Why, name: string | null, count: number): string {
 export const savedText = (count: number, name: string, folder: string | null) =>
   folder === null ? t("Alles ist am PC angekommen.") : count === 1 ? withNames(msg("„{name}“ ist am PC im Ordner „{folder}“."), { name: shortName(name), folder })
     : withNames(msg("{n} Dateien sind am PC im Ordner „{folder}“."), { n: String(count), folder });
-export const keepOpenText = () => t("Lass EmberDeck offen, bis alles da ist.");
+export const keepOpenText = () => t("Lass EmberDeck offen und den Bildschirm an, bis alles da ist.");
 export const linkLostText = () => t("Verbindung unterbrochen. Geht von selbst weiter.");
 
 export interface Told { tone: "busy" | "paused" | "good" | "bad" | "none"; title: string; text: string }
 /** The whole list in a title and one sentence. */
-export function told({ rows, busy }: Sending): Told {
+export function told({ rows, busy, reloaded }: Sending): Told {
+  if (reloaded) {
+    const { total, saved } = reloaded;
+    return { tone: "bad", title: saved ? t("Nicht alles gesendet") : t("Nicht gesendet"),
+      text: saved ? t("{saved} von {total} sind angekommen. Wähle die übrigen noch einmal aus.", { saved, total }) : total === 1 ? t("Die Datei ist nicht angekommen. Wähle sie noch einmal aus.")
+        : t("Die {total} Dateien sind nicht angekommen. Wähle sie noch einmal aus.", { total }) };
+  }
   const wanted = rows.filter((row) => row.state !== "cancelled"), saved = wanted.filter((row) => row.state === "saved"), lost = wanted.filter((row) => row.state === "failed");
   if (busy) {
     const phase = rows.find((row) => row.state === "active")?.phase ?? "sending", paused = phase === "link" || phase === "road" || phase === "waiting";
@@ -57,14 +63,14 @@ export function told({ rows, busy }: Sending): Told {
     const why = lost.every((row) => row.why === lost[0].why) ? lost[0].why! : "failed";
     return { tone: "bad", title: saved.length ? t("Nicht alles gesendet") : t("Nicht gesendet"), text: whyText(why, lost.length === 1 ? lost[0].name : null, lost.length) };
   }
-  if (saved.length) return { tone: "good", title: t("Angekommen"), text: savedText(saved.length, saved[0].savedAs ?? saved[0].name, saved[0].folder) };
+  if (saved.length) return { tone: "good", title: t("Angekommen"), text: savedText(saved.length, saved[0].savedAs ?? saved[0].name, saved.some((row) => row.before) ? null : saved[0].folder) };
   return { tone: "none", title: t("Abgebrochen"), text: "" };
 }
 
 export function rowWord(row: Row): string {
   switch (row.state) {
     case "queued": return t("Wartet");
-    case "saved": return sizeText(row.size);
+    case "saved": return row.before ? t("Schon am PC") : sizeText(row.size);
     case "cancelled": return t("Abgebrochen");
     case "failed": return row.why === "size" ? t("Größer als 4 GB") : row.why === "read" ? t("Nicht lesbar") : t("Nicht gesendet");
     case "active": break;

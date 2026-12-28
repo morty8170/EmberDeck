@@ -27,6 +27,8 @@ export class TestPc implements FileLane {
   road = false;
   looks: number[] = [];
   private current: LinkSession | null = null;
+  /** Ends the session in charge as the transport does: whoever still holds it gets no key of it. */
+  private over = () => undefined as void;
   private keys = new Map<LinkSession, Uint8Array>();
   private made = 0;
   private listeners = new Set<() => void>();
@@ -34,13 +36,15 @@ export class TestPc implements FileLane {
 
   // ---- the link ----
   signIn() {
-    const Ks = new Uint8Array(32).fill(100 + ++this.made);
-    this.current = linkSession(Ks);
-    this.keys.set(this.current, Ks);
+    this.over();
+    const Ks = new Uint8Array(32).fill(100 + ++this.made), { link, end } = linkSession(Ks.slice());
+    this.current = link;
+    this.over = end;
+    this.keys.set(link, Ks);
     this.isOpen = true;
     this.changed();
   }
-  goAway() { this.isOpen = false; this.current = null; this.changed(); }
+  goAway() { this.over(); this.isOpen = false; this.current = null; this.changed(); }
   /** Back in front: the page checks the link, its session still lives. */
   check(open: boolean) { this.isOpen = open; this.changed(); }
   /** The link moves to the VPN address, or back home (each time a new session). */
@@ -51,6 +55,10 @@ export class TestPc implements FileLane {
   onRoad() { return this.road; }
   lookHome() { this.looks.push(this.now()); }
   onChange(fn: () => void) { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; }
+  private forgotten = new Set<(byPerson: boolean) => void>();
+  onForgotten(fn: (byPerson: boolean) => void) { this.forgotten.add(fn); return () => { this.forgotten.delete(fn); }; }
+  /** The pairing ends: by the person here, or at the PC. */
+  forget(byPerson: boolean) { for (const fn of [...this.forgotten]) fn(byPerson); this.goAway(); }
 
   // ---- what it was asked ----
   asked(what: Seen["what"]) { return this.seen.filter((s) => s.what === what); }

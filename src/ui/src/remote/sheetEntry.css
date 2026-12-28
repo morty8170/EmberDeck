@@ -6,8 +6,9 @@
 .sheet-entry > svg { color: var(--m-action); }
 .sheet-entry > svg:last-child:not(:first-child) { color: var(--m-sub); }
 .sheet-entry > span { min-width: 0; display: grid; gap: 2px; }
-.sheet-entry strong { font-size: max(15px, calc(16px * var(--font-scale))); font-weight: 650; line-height: 1.25; }
-.sheet-entry small { color: var(--m-sub); font-size: max(13px, calc(14px * var(--font-scale))); line-height: 1.35; overflow-wrap: anywhere; }
+/* (They grow with the text size, but never beyond the title of this sheet, 21px.) */
+.sheet-entry strong { font-size: clamp(15px, calc(16px * var(--font-scale)), 19px); font-weight: 650; line-height: 1.25; }
+.sheet-entry small { color: var(--m-sub); font-size: clamp(13px, calc(14px * var(--font-scale)), 16.5px); line-height: 1.35; overflow-wrap: anywhere; }
 section.sheet-entry > svg { color: var(--m-sub); }
 .remote-sheet button.sheet-entry { grid-template-columns: auto minmax(0, 1fr) auto; }
 button.sheet-entry:active { background: color-mix(in srgb, var(--m-ink) 16%, var(--m-surface)); }

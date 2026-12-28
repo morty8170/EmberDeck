@@ -217,8 +217,9 @@ for connections from your own home network. It is described in [Phone and tablet
   profile export. The phone itself keeps the key of its own pairing in the browser storage of that page, or in the
   EmberDeck app's own storage, so that it can reconnect (anyone who uses that phone can use the pairing until you remove
   the device on the PC); your PC's settings are not stored there. While you send files to the PC, the page reads only
-  what you picked and keeps a random number for each unfinished file until its tab is closed, never a name or a part of
-  the file. The installer leaves its rights choice in your
+  what you picked. Until everything has arrived, or its tab is closed, it keeps in case it is loaded anew: a random number
+  for the unfinished file, how many files there are and how many have arrived, and of each arrived one its size and a short
+  checksum, never a name or a part of the file. The installer leaves its rights choice in your
   Windows registry (`HKCU\Software\EmberDeck`, value `DeviceRights`, a list of words) until EmberDeck's first start
   takes it over and removes it. Nothing about this is sent to the internet.
 - **The EmberDeck app (Android, optional):** the app collects nothing and talks only to your PC: it loads nothing but

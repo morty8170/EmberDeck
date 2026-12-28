@@ -30,7 +30,7 @@ function start(file = testFile(2 * PIECE + 1000)): Run {
   run();
   return { file, sender, end: () => end, progress, again: run, get phases() { return progress.map((p) => p.phase).filter((phase, i, all) => phase !== all[i - 1]); } };
 }
-const saved = (name = "IMG_0001.jpg", folder: string | null = "EmberDeck") => ({ end: "saved", name, folder });
+const saved = (name = "IMG_0001.jpg", folder: string | null = "EmberDeck") => ({ end: "saved", name, folder, sha256: expect.stringMatching(/^[\w-]{43}$/) as string });
 const failed = (why = "failed") => ({ end: "failed", why });
 /** The PC has the file, whole and once. */
 function arrived(file: TestFile, copies = 1) {
@@ -464,6 +464,14 @@ describe("the link goes down in the middle", () => {
     expect(pc.story).toBe("begin status cancel begin 0#1 end");
     expect(run.end()).toEqual(saved());
   });
+  it("believes the proof that was the last thing the link brought: its key is gone by the time it is looked at", async () => {
+    const ask = pc.ask.bind(pc);
+    pc.ask = async (method, args) => { const said = await ask(method, args); if (method === "files.end") pc.goAway(); return said; };
+    const run = start(testFile(10));
+    await later(0);
+    expect(run.end()).toEqual(saved());
+    expect(pc.story).toBe("begin 0#1 end");
+  });
   it("the right is taken away: the new session refuses, and this is no lost link", async () => {
     pc.twist = (seen) => (seen.what === "files.status" ? { refused: true } : undefined);
     pc.hold = true;
@@ -707,7 +715,7 @@ describe("cancelled by the person", () => {
 });
 
 describe("ids of open uploads, for a page that is loaded anew", () => {
-  const kept = () => JSON.parse(sessionStorage.getItem("emberdeck.remote.send") ?? "[]") as string[];
+  const kept = () => (JSON.parse(sessionStorage.getItem("emberdeck.remote.send") ?? "{\"uploads\":[]}") as { uploads: string[] }).uploads;
   beforeEach(() => {
     const store = new Map<string, string>();
     vi.stubGlobal("sessionStorage", { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => { store.set(key, value); }, removeItem: (key: string) => { store.delete(key); } });

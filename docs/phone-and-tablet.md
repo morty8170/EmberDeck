@@ -739,11 +739,15 @@ what you pick.
 - Each file has a row with its name, its size, how far it is and **Cancel** (**Abbrechen**). They go one after the other.
 - You can close the sheet while files are on their way. A small ring at the bottom right shows the progress and opens the
   sheet again.
-- **Keep EmberDeck open** until everything has arrived. If the phone sleeps, the Wi-Fi drops or EmberDeck on the PC
-  restarts, sending pauses and goes on by itself as soon as both see each other again. If the page itself was loaded anew,
-  it asks you to choose the remaining files again.
+- **Keep EmberDeck open and the screen on** until everything has arrived; an iPhone locks itself after a while. If the
+  phone sleeps, the Wi-Fi drops or EmberDeck on the PC restarts, sending pauses and goes on by itself as soon as both see
+  each other again.
+- If the page itself was loaded anew, for example because the phone needed its memory, the files you picked are gone from
+  it. It then says how many have arrived and asks you to choose the rest again. You can simply choose all of them: what is
+  on the PC already is left out.
 - At the end the sheet names the folder on the PC. EmberDeck says so only when the PC has confirmed the whole file.
-- What did not arrive says why, with **Again** (**Noch mal**).
+- What did not arrive says why, with **Again** (**Noch mal**). It stays, also when you close the sheet, until you send it
+  again or tap **Done** (**Fertig**).
 
 The files lie in a folder of their own on the PC, `Downloads\EmberDeck` unless you choose another one. EmberDeck marks them
 as coming from outside, never opens them and never overwrites one that is already there. A file may have up to 4 GB, and

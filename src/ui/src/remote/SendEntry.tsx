@@ -7,7 +7,7 @@ import { ChevronRight, LoaderCircle, MonitorUp } from "lucide-react";
 import { t } from "../i18n";
 import { lazyModule, useModule } from "../lazyPart";
 import { deviceGrants, rightWay, wayText } from "./grants";
-import { openUploads } from "./send/openUploads";
+import { isLeft, kept } from "./send/openUploads";
 import { useSendLine } from "./send/sendLine";
 import { useLink, useLinkState } from "./useLink";
 import "./sheetEntry.css";
@@ -41,7 +41,7 @@ export function SendHost({ open, onOpen, onClose }: { open: boolean; onOpen: () 
   if (open && !wanted) setWanted(true);
   // The page was loaded anew while files were on their way: that part tells the PC and the person.
   const connected = state?.state === "open";
-  useEffect(() => { if (connected && openUploads().length) setWanted(true); }, [connected]);
+  useEffect(() => { if (connected && isLeft(kept())) setWanted(true); }, [connected]);
   const part = useModule(wanted ? sendPart : null);
   return part && link?.files ? <part.SendPart files={link.files} open={open} onOpen={onOpen} onClose={onClose} /> : null;
 }

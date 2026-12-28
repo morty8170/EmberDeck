@@ -10,6 +10,7 @@ import type { LinkState, RemoteLink } from "../remoteLink";
 import { SendHost, SendRow } from "../SendEntry";
 import { RemoteLinkContext } from "../useLink";
 import type { FileLink } from "./lane";
+import { FileName, middle } from "./FileName";
 import { TestPc, testFile } from "./testPc";
 
 let pc: TestPc, state: LinkState, listeners: Set<() => void>, link: RemoteLink, now: number;
@@ -111,7 +112,7 @@ describe("the sheet", () => {
     await pick("Fotos", file("IMG_0001.jpg", 2_400_000), file("Film.mp4", 12_000_000, "video/mp4"));
     await done();
     expect(rows()).toEqual(["IMG_0001.jpg – 0,0 von 2,4 MB", "Film.mp4 – Wartet"]);
-    expect(said()).toEqual(["0 von 2 gesendet", "Lass EmberDeck offen, bis alles da ist."]);
+    expect(said()).toEqual(["0 von 2 gesendet", "Lass EmberDeck offen und den Bildschirm an, bis alles da ist."]);
     expect(getByRole("progressbar", "IMG_0001.jpg").getAttribute("aria-valuenow")).toBe("0");
     pc.hold = false;
     for (const answer of pc.held.splice(0)) answer();
@@ -261,17 +262,137 @@ describe("while the sheet is closed", () => {
   });
 });
 
+describe("what did not arrive", () => {
+  const failing = async (...names: string[]) => {
+    pc.twist = (seen) => (seen.what === "files.begin" && seen.args!.name !== "a.jpg" ? { result: { error: "folder" } } : undefined);
+    await page(true);
+    await pick("Fotos", ...names.map((name) => file(name)));
+    await done();
+    now += 1_000;
+  };
+  it("is still there after the sheet was closed: the sign leads back to it", async () => {
+    await failing("a.jpg", "b.jpg", "c.jpg");
+    await click(getByRole("button", "Schließen"));
+    expect(closed).toHaveBeenCalled();
+    await page(false);
+    const sign = document.querySelector<HTMLElement>(".send-sign")!;
+    expect([sign.dataset.tone, nameOf(sign)]).toEqual(["bad", "An den PC senden: Nicht alles gesendet"]);
+    await page(true);
+    expect(rows()).toEqual(["a.jpg – 10 B", "b.jpg – Nicht gesendet", "c.jpg – Nicht gesendet"]);
+  });
+  it("goes with \"Fertig\", which stands beside \"Alle noch mal\"", async () => {
+    await failing("a.jpg", "b.jpg", "c.jpg");
+    expect([...document.querySelectorAll(".send-foot")].map((button) => button.textContent)).toEqual(["Fertig", "Alle noch mal"]);
+    await click(getByRole("button", "Fertig"));
+    expect(closed).toHaveBeenCalled();
+    await page(false);
+    expect(document.querySelector(".send-sign")).toBeNull();
+  });
+  it("a single file has the same foot, which keeps its place while the file is on its way", async () => {
+    pc.hold = true;
+    await page(true);
+    await pick("Fotos", file("b.jpg"));
+    await done();
+    expect([...document.querySelectorAll<HTMLElement>(".send-foot")].map((button) => button.style.visibility)).toEqual(["hidden"]);
+    pc.hold = false;
+    pc.held.shift()!();
+    await done();
+    expect([...document.querySelectorAll<HTMLElement>(".send-foot")].map((button) => [button.textContent, button.style.visibility])).toEqual([["Fertig", ""]]);
+  });
+});
+
+describe("while the PC gives a file its name", () => {
+  it("there is nothing to cancel, in the row and for all", async () => {
+    let answer = () => undefined as void;
+    const ask = pc.ask.bind(pc);
+    pc.ask = async (method, args) => { const said = await ask(method, args); if (method === "files.end") await new Promise<void>((resolve) => { answer = resolve; }); return said; };
+    await page(true);
+    await pick("Fotos", file("a.jpg"), file("b.jpg"));
+    await done();
+    now += 1_000;
+    await click(getByRole("button", "Alle abbrechen"));
+    expect(rows()).toEqual(["a.jpg – Wird gespeichert", "b.jpg – Abgebrochen"]);
+    expect(queryByRole("button", "„a.jpg“ abbrechen")).toBeNull();
+    expect(getByRole("button", "Alle abbrechen").hasAttribute("disabled")).toBe(true);
+    answer();
+    await done();
+    expect(said()).toEqual(["Angekommen", "„a.jpg“ ist am PC im Ordner „EmberDeck“."]);
+  });
+});
+
+describe("the focus after the sheet", () => {
+  it("goes to the sign that takes its place, else to the page's menu", async () => {
+    pc.hold = true;
+    const menu = document.body.appendChild(Object.assign(document.createElement("button"), { className: "remote-sheet-open" }));
+    await page(true);
+    await page(false);
+    await settle();
+    expect(document.activeElement).toBe(menu);
+    await page(true);
+    await pick("Fotos", file("a.jpg"));
+    await done();
+    await page(false);
+    await settle();
+    expect(document.activeElement).toBe(document.querySelector(".send-sign"));
+    menu.remove();
+  });
+});
+
+describe("a long name", () => {
+  /** Every letter 10 px wide. */
+  const width = (text: string) => [...text].length * 10;
+  it("loses only its middle, and its ending follows the dots at once", () => {
+    const name = "Urlaub an der See mit allen (Kopie).jpeg";
+    expect(middle(name, 400, width)).toBe(name);
+    expect(middle(name, 399, width)).toBe("Urlaub an der See mit allen (…pie).jpeg");
+    expect(middle(name, 200, width)).toBe("Urlaub an…pie).jpeg");
+    // No room for anything: one letter and the ending (the style cuts the rest).
+    expect(middle(name, 20, width)).toBe("U…pie).jpeg");
+    expect(middle("IMG_1.jpg", 20, width)).toBe("IMG_1.jpg");
+    expect(middle("🎉".repeat(30) + ".jpg", 150, width)).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+  });
+  it("is read out whole", async () => {
+    await render(<FileName name="IMG_0001.jpg" />);
+    expect(document.querySelector(".send-name")!.textContent).toBe("IMG_0001.jpg");
+    expect(document.querySelector(".send-name [aria-hidden]")).toBeNull();
+  });
+});
+
 describe("a page that was loaded anew while files were on their way", () => {
-  it("says it once, with the way to pick them again, and the PC hears that nothing more comes", async () => {
-    sessionStorage.setItem("emberdeck.remote.send", JSON.stringify(["QEFCQ0RFRkdISUpLTE1OTw"]));
+  const left = (uploads: string[], total = 60, saved = 12) => { sessionStorage.setItem("emberdeck.remote.send", JSON.stringify({ uploads, total, saved, sums: [] })); };
+  const text = "12 von 60 sind angekommen. Wähle die übrigen noch einmal aus.";
+  it.each([["an upload was open", ["QEFCQ0RFRkdISUpLTE1OTw"]], ["it was between two files", []]])("says how many arrived when %s", async (_, uploads) => {
+    left(uploads);
     await page(false);
     await done();
-    const [text, action] = toast.mock.calls[0] as [string, { label: string }];
-    expect(text).toBe("Die Seite wurde neu geladen. Bitte die übrigen Dateien noch einmal auswählen.");
-    expect(action.label).toBe("Auswählen");
-    expect(pc.asked("files.cancel")).toHaveLength(1);
-    await page(true);
-    expect(document.querySelector(".send-hint")!.textContent).toContain("Die Seite wurde neu geladen.");
+    const [said, action] = toast.mock.calls[0] as [string, { label: string }];
+    expect([said, action.label]).toEqual([text, "Auswählen"]);
+    expect(pc.asked("files.cancel")).toHaveLength(uploads.length);
     expect(toast).toHaveBeenCalledOnce();
+  });
+  it("the sign stays until the person has picked the rest or is done with it; closing the sheet is neither", async () => {
+    left([]);
+    await page(false);
+    await done();
+    const sign = () => document.querySelector<HTMLElement>(".send-sign");
+    expect([sign()!.dataset.tone, nameOf(sign()!)]).toEqual(["bad", "An den PC senden: Nicht alles gesendet"]);
+    await page(true);
+    expect(said()).toEqual(["Nicht alles gesendet", text]);
+    expect(getByRole("button", "Fotos").hasAttribute("disabled")).toBe(false);
+    await click(getByRole("button", "Schließen"));
+    await page(false);
+    expect(sign()).not.toBeNull();
+    await page(true);
+    now += 1_000;
+    await click(getByRole("button", "Fertig"));
+    await page(false);
+    expect(sign()).toBeNull();
+    expect(sessionStorage.getItem("emberdeck.remote.send")).toBeNull();
+  });
+  it("the menu says it, too", async () => {
+    left([]);
+    await render(<RemoteLinkContext.Provider value={link}><div className="app"><SendRow onOpen={vi.fn()} /><SendHost open={false} onOpen={opened} onClose={closed} /></div></RemoteLinkContext.Provider>);
+    await done();
+    expect(document.querySelector(".send-entry")!.textContent).toContain("Nicht alles gesendet");
   });
 });

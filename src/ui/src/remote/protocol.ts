@@ -59,7 +59,14 @@ export const uploadKey = (Ks: Uint8Array, upload: string) => hmacParts(Ks, "uplo
 /** A signed-in session as the rest of the page may use it: all it gives away of its key are the keys of uploads. The same
  * object as long as the session lives, so comparing two tells whether it is still the same one. */
 export interface LinkSession { uploadKey(upload: string): Uint8Array }
-export const linkSession = (Ks: Uint8Array): LinkSession => ({ uploadKey: (upload) => uploadKey(Ks, upload) });
+/** What the transport keeps of it. `end`: the session is over and its key is wiped, whoever still holds `link`. From then on that
+ * gives out random keys that fit nothing: one made of the wiped key would be known to everybody, and with it somebody else could
+ * say "saved". */
+export interface KeptSession { link: LinkSession; end(): void }
+export function linkSession(Ks: Uint8Array): KeptSession {
+  let over = false;
+  return { link: { uploadKey: (upload) => (over ? randomBytes(32) : uploadKey(Ks, upload)) }, end() { over = true; Ks.fill(0); } };
+}
 /** The host's close frame on the HTTP stream, signed with the session key (RemoteServer.Http.cs CloseMac): only such a
  * close may let the device forget its key (integration review M-1). */
 export const closeMac = (Ks: Uint8Array, code: number) => b64u(hmacParts(Ks, "close", code));

@@ -2,7 +2,7 @@
 // stands and a row for each file. It can be closed while it goes on; then a small sign with the progress stays at the bottom
 // right, beside the page dots, and leads back. Nothing in the sheet changes its place while files are on their way: every row
 // has the same height in every state, its button the same width, and the line on top keeps the room of its longest sentence.
-import { memo, useEffect, useRef, useSyncExternalStore, type ChangeEvent, type CSSProperties } from "react";
+import { memo, useEffect, useRef, useSyncExternalStore, type ChangeEvent, type CSSProperties, type RefObject } from "react";
 import { ArrowUp, Check, File as FileIcon, Film, Image, MonitorUp, Music2, Pause, RotateCcw, TriangleAlert, X } from "lucide-react";
 import { useDeckActions } from "../../DeckContext";
 import { evenRow } from "../../evenRow";
@@ -14,6 +14,7 @@ import { WidgetSheet } from "../../widgets/sheet/WidgetSheet";
 import { deviceGrants, rightWay, wayText } from "../grants";
 import { onVpnRoute } from "../route";
 import { useLinkState } from "../useLink";
+import { FileName } from "./FileName";
 import { postPiece, type FileLane, type FileLink } from "./lane";
 import { setSendLine } from "./sendLine";
 import { sendQueue, type Row, type SendQueue } from "./sendQueue";
@@ -38,10 +39,11 @@ const SEEN_MS = 60_000;
 export function SendPart({ files, open, onOpen, onClose }: { files: FileLink; open: boolean; onOpen: () => void; onClose: () => void }) {
   const queue = queueOf(files), sending = useSyncExternalStore(queue.subscribe, queue.get);
   const { toast } = useDeckActions();
-  const { rows, busy, reloaded } = sending, now = told(sending), some = rows.length > 0;
+  const { rows, busy, reloaded } = sending, now = told(sending), some = rows.length > 0 || !!reloaded;
+  const waiting = rows.some((row) => row.state === "queued" || row.state === "active" || row.state === "failed");
 
-  useEffect(() => { setSendLine(some ? now.title : null); }, [some, now.title]);
-  useEffect(() => () => setSendLine(null), []);
+  useEffect(() => { setSendLine(some ? now.title : null, waiting); }, [some, now.title, waiting]);
+  useEffect(() => () => setSendLine(null, false), []);
 
   // The end is said in a message when nobody looks at the sheet. (Nothing for a list the person took out.)
   const wasBusy = useRef(busy), saidAnew = useRef(false);
@@ -53,8 +55,8 @@ export function SendPart({ files, open, onOpen, onClose }: { files: FileLink; op
   useEffect(() => {
     if (!reloaded || saidAnew.current) return;
     saidAnew.current = true;
-    if (!open) toast(t("Die Seite wurde neu geladen. Bitte die übrigen Dateien noch einmal auswählen."), { label: t("Auswählen"), run: onOpen });
-  }, [reloaded, open, onOpen, toast]);
+    if (!open) toast(now.text, { label: t("Auswählen"), run: onOpen });
+  }, [reloaded, open, onOpen, toast, now.text]);
   const fades = some && !busy && !open && now.tone !== "bad";
   useEffect(() => {
     if (!fades) return;
@@ -65,6 +67,9 @@ export function SendPart({ files, open, onOpen, onClose }: { files: FileLink; op
   if (open) return <SendSheet queue={queue} onClose={() => { onClose(); queue.tidy(); }} />;
   return some ? <SendSign told={now} share={share(sending)} onOpen={onOpen} /> : null;
 }
+
+/** Where the focus goes when the sheet closes: to the sign that takes its place, else to the menu it was opened from. */
+const opener: RefObject<HTMLElement | null> = { get current() { return document.querySelector<HTMLElement>(".send-sign") ?? document.querySelector<HTMLElement>(".remote-sheet-open"); } };
 
 const RING = 2 * Math.PI * 15;
 function SendSign({ told: { tone, title }, share: part, onOpen }: { told: Told; share: number; onOpen: () => void }) {
@@ -78,7 +83,7 @@ function SendSign({ told: { tone, title }, share: part, onOpen }: { told: Told; 
 
 function SendSheet({ queue, onClose }: { queue: SendQueue; onClose: () => void }) {
   const sending = useSyncExternalStore(queue.subscribe, queue.get), state = useLinkState();
-  const { rows, busy, reloaded } = sending, now = told(sending);
+  const { rows, busy, stoppable, reloaded } = sending, now = told(sending), some = rows.length > 0 || !!reloaded;
   const allowed = deviceGrants(state).files, road = !!state?.road;
   const unsent = rows.filter((row) => row.state === "failed" && row.why !== "size").length;
 
@@ -86,28 +91,27 @@ function SendSheet({ queue, onClose }: { queue: SendQueue; onClose: () => void }
   const list = useRef<HTMLUListElement>(null);
   useEffect(() => { list.current?.querySelector('[data-state="active"]')?.scrollIntoView?.({ block: "nearest" }); }, []);
 
-  const hint = [
-    ...(reloaded ? [t("Die Seite wurde neu geladen. Bitte die übrigen Dateien noch einmal auswählen.")] : []),
-    ...(!allowed ? [wayText(state, rightWay(state, "files"))] : road ? [t("Dateien senden geht zu Hause im WLAN.")] : [
-      ...(reloaded ? [] : [t("Alles landet am PC in einem eigenen Ordner.")]),
-      ...(state?.secure === false && !onVpnRoute() ? [t("Im WLAN gehen Dateien unverschlüsselt zum PC.")] : []),
-    ]),
-  ].join(" ");
+  const hint = !allowed ? wayText(state, rightWay(state, "files")) : road ? t("Dateien senden geht zu Hause im WLAN.")
+    : [t("Alles landet am PC in einem eigenen Ordner."), ...(state?.secure === false && !onVpnRoute() ? [t("Im WLAN gehen Dateien unverschlüsselt zum PC.")] : [])].join(" ");
   // What it may say next, unseen: the line keeps the room of the longest, so the rows below never move.
   const wanted = rows.filter((row) => row.state !== "cancelled"), rooms = [keepOpenText(), linkLostText(), savedText(wanted.length, wanted[0]?.name ?? "", "EmberDeck")];
-  const foot = busy ? { name: t("Alle abbrechen"), run: queue.cancelAll } : unsent > 1 && allowed ? { name: t("Alle noch mal"), run: () => queue.again() } : { name: t("Fertig"), run: onClose };
-  const footGuard = useGuard(foot.name);
+  // Closing the sheet keeps what did not arrive; "Fertig" is the person's word that it is dealt with.
+  const done = { name: t("Fertig"), run: () => { queue.clear(); onClose(); } };
+  const feet = busy ? [{ name: t("Alle abbrechen"), run: queue.cancelAll }] : unsent > 1 && allowed ? [done, { name: t("Alle noch mal"), run: () => queue.again() }] : [done];
+  const names = feet.map((foot) => foot.name), footGuard = useGuard(names.join());
 
-  return <WidgetSheet className="send-sheet" title={t("An den PC senden")} icon={<MonitorUp size={22} />} onClose={onClose}
-    foot={rows.length > 1 && <button type="button" className={`send-foot ${busy ? "secondary-button" : "primary-button"}`} onClick={() => footGuard(foot.run)}>{foot.name}</button>}>
+  // (A single file has its own button to cancel it. The foot keeps its place meanwhile, so nothing moves when it is over.)
+  return <WidgetSheet className="send-sheet" title={t("An den PC senden")} icon={<MonitorUp size={22} />} returnFocus={opener} onClose={onClose}
+    foot={some && <div className="even-row send-feet" style={evenRow(names)}>{feet.map(({ name, run }, i) => <button key={name} type="button" className={`send-foot ${busy || i < feet.length - 1 ? "secondary-button" : "primary-button"}`}
+      disabled={busy && !stoppable} style={{ visibility: busy && rows.length === 1 ? "hidden" : undefined }} onClick={() => footGuard(run)}>{name}</button>)}</div>}>
     <div className="send" data-list={rows.length > 0 || undefined}>
       <div className="send-top">
         {allowed && <div className="even-row send-picks" style={evenRow([t("Fotos"), t("Dateien")])}>
           <Picker name={t("Fotos")} icon={Image} accept="image/*,video/*" disabled={road} onPick={queue.add} />
           <Picker name={t("Dateien")} icon={FileIcon} disabled={road} onPick={queue.add} />
         </div>}
-        {(!rows.length || !allowed || road) && <p className="send-hint">{hint}</p>}
-        {rows.length > 0 && <div className="send-told" data-tone={now.tone}>
+        {(!some || !allowed || road) && <p className="send-hint">{hint}</p>}
+        {some && <div className="send-told" data-tone={now.tone}>
           <span className="send-mark" aria-hidden="true">{now.tone === "good" ? <Check size={22} strokeWidth={2.6} /> : now.tone === "bad" ? <TriangleAlert size={20} /> : now.tone === "paused" ? <Pause size={20} /> : now.tone === "none" ? <X size={20} /> : <ArrowUp size={20} />}</span>
           <strong>{now.title}</strong>
           <div className="send-says"><p role="status">{now.text}</p>{rooms.map((room, i) => <p key={i} className="send-room" aria-hidden="true">{room}</p>)}</div>
@@ -141,17 +145,15 @@ function useGuard(state: string) {
 }
 
 const iconOf = (type: string) => (type.startsWith("image/") ? Image : type.startsWith("video/") ? Film : type.startsWith("audio/") ? Music2 : FileIcon);
-/** The last letters of a name always show: they hold its number and its ending. */
-const TAIL = 9;
 
 /** `allowed`: without the right another try could only fail. */
 const FileRow = memo(function FileRow({ row, queue, allowed }: { row: Row; queue: SendQueue; allowed: boolean }) {
-  const { id, name, state, sent, size } = row, Icon = iconOf(row.type), letters = [...name], cut = letters.length > TAIL * 2 ? letters.length - TAIL : letters.length;
-  const guard = useGuard(state), open = state === "queued" || state === "active", again = state === "cancelled" || (state === "failed" && row.why !== "size");
+  const { id, name, state, sent, size } = row, Icon = iconOf(row.type);
+  const guard = useGuard(state), open = state === "queued" || (state === "active" && !row.ending), again = state === "cancelled" || (state === "failed" && row.why !== "size");
   const done = size ? sent / size : 0;
   return <li className="send-row" data-state={state}>
     <Icon className="send-kind" size={22} strokeWidth={1.8} aria-hidden="true" />
-    <span className="send-name" title={name}><span>{letters.slice(0, cut).join("")}</span><span>{letters.slice(cut).join("")}</span></span>
+    <FileName name={name} />
     <span className="send-word">{rowWord(row)}</span>
     <span className="send-act">
       {open && <button type="button" aria-label={t("„{name}“ abbrechen", { name })} onClick={() => guard(() => queue.cancel(id))}><X size={20} aria-hidden="true" /><span>{t("Abbrechen")}</span></button>}

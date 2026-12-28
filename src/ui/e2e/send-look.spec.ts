@@ -9,6 +9,7 @@
 import { test, expect, chromium, webkit, type Browser, type BrowserContext, type Page, type Route, type WebSocketRoute } from "@playwright/test";
 import { existsSync, readFileSync } from "node:fs";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { installShim } from "../showcase/shim";
 import { demoBundle } from "../showcase/demo-data";
@@ -26,7 +27,7 @@ const scopes: PreviewScope[] = ["system", "media", "weather", "games", "homeAssi
 test.skip(!existsSync(path.join(dist, "remote.html")), "npm run build first.");
 
 // ---- The demo profile ----
-interface Look { language: "de" | "en"; text: number; design: "classic" | "glass"; form: "phone" | "tablet"; theme?: StyleId; scheme?: "dark" | "light"; pages?: number }
+interface Look { language: "de" | "en"; text: number; design: "classic" | "glass"; form: "phone" | "tablet"; theme?: StyleId; scheme?: "dark" | "light"; pages?: number; motion?: boolean }
 /** A calm dashboard: clock, weather, music and the next dates. */
 function demoPages(count: number): DeckPage[] {
   const cards: [WidgetKind, [number, number, number, number], [number, number, number, number]][] = [
@@ -36,7 +37,7 @@ function demoPages(count: number): DeckPage[] {
 }
 function profileOf(look: Look): Profile {
   const p = defaultProfile();
-  Object.assign(p.settings, { language: look.language, interfaceDesign: look.design, autoMode: false, reducedMotion: true, schema: profileSchema,
+  Object.assign(p.settings, { language: look.language, interfaceDesign: look.design, autoMode: false, reducedMotion: !look.motion, schema: profileSchema,
     weather: { enabled: true, name: "Sampletown", latitude: 50, longitude: 10, unit: "celsius" },
     onboarding: { setup: "done", tour: { done: ["basics"], dismissed: true }, community: { done: true } } });
   if (look.theme) applyStyle(p.settings, look.theme, look.scheme);
@@ -175,8 +176,19 @@ function faults(): string[] {
     body.scrollTop = before;
   }
   const picks = [...sheet.querySelectorAll(".send-pick")].map((el) => el.getBoundingClientRect());
-  if (picks.length === 2 && Math.abs(picks[0].width - picks[1].width) > 1) found.push("the two buttons are not equally wide");
-  for (const el of sheet.querySelectorAll<HTMLElement>(".send-word, .send-hint, .send-told strong, .send-says > p:not(.send-room), .send-name > span:last-child, .sheet-entry :is(strong, small), .widget-sheet-title"))
+  const feet = [...sheet.querySelectorAll(".send-foot")].map((el) => el.getBoundingClientRect());
+  for (const pair of [picks, feet]) if (pair.length === 2 && Math.abs(pair[0].width - pair[1].width) > 1) found.push("two buttons beside each other are not equally wide");
+  // A long name: its ending follows the dots at once, and it uses the room there is.
+  for (const el of sheet.querySelectorAll<HTMLElement>(".send-name > [aria-hidden]")) {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const room = el.parentElement!.getBoundingClientRect(), text = range.getBoundingClientRect();
+    if (text.right > room.right + .5) found.push(`"${el.textContent}" runs out of its room by ${Math.round(text.right - room.right)} px`);
+    if (room.right - text.right > 2 * parseFloat(getComputedStyle(el).fontSize)) found.push(`"${el.textContent}" leaves ${Math.round(room.right - text.right)} px unused`);
+  }
+  const title = sheet.querySelector("h2"), entry = sheet.querySelector(".sheet-entry strong");
+  if (title && entry && parseFloat(getComputedStyle(entry).fontSize) > parseFloat(getComputedStyle(title).fontSize)) found.push("an entry is larger than the menu's title");
+  for (const el of sheet.querySelectorAll<HTMLElement>(".send-word, .send-hint, .send-told strong, .send-says > p:not(.send-room), .send-name, .sheet-entry :is(strong, small), .widget-sheet-title"))
     if (shown(el) && (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).display !== "inline" || el.scrollHeight > el.clientHeight + 2 && getComputedStyle(el).overflow !== "visible")) found.push(`"${name(el)}" is cut off`);
   for (const el of sheet.querySelectorAll<HTMLElement>(".send-word, .send-hint, .send-says > p, .sheet-entry small")) if (parseFloat(getComputedStyle(el).fontSize) < 12) found.push(`"${name(el)}" is smaller than 12 px`);
   const rows = [...sheet.querySelectorAll(".send-row")].map((el) => el.getBoundingClientRect().height);
@@ -279,6 +291,18 @@ for (const [engineName, engine] of [["Chromium", chromium], ["WebKit", webkit]] 
     await expect(page.locator(".send-told strong")).toHaveText(word("Angekommen", "Arrived"));
     found.push(...await everywhere(page, "done"));
 
+    // The page is loaded anew between two files: the sign is there and leads to what is left to do.
+    pc.budget = 3 * PIECE;
+    await pick(page);
+    await expect(page.locator(".send-row[data-state=saved]")).toHaveCount(1);
+    await page.reload();
+    const sign = page.locator(".send-sign");
+    await expect(sign).toHaveAccessibleName(word("An den PC senden: Nicht alles gesendet", "Send to the PC: Not everything was sent"), { timeout: 60_000 });
+    await sign.click();
+    await expect(page.locator(".send-told [role=status]")).toHaveText(word("1 von 4 sind angekommen. Wähle die übrigen noch einmal aus.", "1 of 4 have arrived. Choose the rest again."));
+    found.push(...await everywhere(page, "reloaded"));
+    pc.go(Infinity);
+
     pc.refuse = "space";
     await pick(page, 3);
     await expect(page.locator(".send-row[data-state=failed]")).toHaveCount(3);
@@ -289,6 +313,10 @@ for (const [engineName, engine] of [["Chromium", chromium], ["WebKit", webkit]] 
     await expect(page.locator(".send-pick")).toHaveCount(0, { timeout: 20_000 });
     found.push(...await everywhere(page, "no-right"));
     await page.keyboard.press("Escape");
+    await expect(sign).toBeVisible();
+    await sign.click();
+    await page.getByRole("button", { name: word("Fertig", "Done"), exact: true }).click();
+    await expect(sign).toHaveCount(0);
     await menu();
     await expect(page.locator("section.send-entry")).toBeVisible();
     found.push(...await everywhere(page, "menu-no-right"));
@@ -320,6 +348,16 @@ for (const [engineName, engine] of [["Chromium", chromium], ["WebKit", webkit]] 
       pc.go(Infinity);
       await expect(page.locator(".send-told")).toHaveAttribute("data-tone", "good", { timeout: 60_000 });
       expect(await page.evaluate(places), `${at}: all have arrived`).toEqual(start);
+      // One file alone: its foot is there from the beginning.
+      pc.budget = PIECE;
+      await pick(page, 1);
+      await expect(page.locator(".send-row")).toHaveCount(1);
+      await expect(page.getByRole("progressbar")).toBeVisible();
+      await page.evaluate(drawn);
+      const one = await page.evaluate(places);
+      pc.go(Infinity);
+      await expect(page.locator(".send-told")).toHaveAttribute("data-tone", "good", { timeout: 60_000 });
+      expect(await page.evaluate(places), `${at}: the only one has arrived`).toEqual(one);
       await context.close();
     }
   });
@@ -435,6 +473,65 @@ for (const [engineName, engine] of [["Chromium", chromium], ["WebKit", webkit]] 
     await expect(page.locator(".send-sign")).toBeVisible();
     await page.screenshot({ path: path.join(out, "contrast-sign.png"), animations: "disabled" });
     await context.close();
+  });
+
+  if (engineName === "Chromium") test("on a phone with a sixth of this PC's speed the dashboard stays usable while files go out", async () => {
+    test.setTimeout(300_000);
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), "emberdeck-look-")), film = path.join(folder, "Film vom Strand.mp4");
+    await fs.writeFile(film, Buffer.alloc(60 * 1024 * 1024, 7));
+    pc.look = { ...pc.look, motion: true, pages: 3 };
+    const { context, page } = await open(browser!, pc, 390, 844);
+    // The PC answers a piece at once, in the page: the phone then hashes without a break, which is the worst case for the
+    // dashboard. (And the test tool cannot write out every piece on the page's own thread, as it does with a real request:
+    // that alone made about three gaps in four pieces.)
+    await page.evaluate(() => {
+      const real = window.fetch;
+      window.fetch = async (input, init) => {
+        if (!String(input).endsWith("/api/upload")) return real(input, init);
+        const next = Number((init!.headers as Record<string, string>)["X-ED-Offset"]) + (init!.body as Uint8Array).length;
+        return new Response(JSON.stringify({ next }), { status: 200, headers: { "Content-Type": "application/json" } });
+      };
+      const calm = { gaps: [] as number[], pictures: 0, since: 0 };
+      let last = performance.now();
+      const picture = () => { const now = performance.now(); calm.gaps.push(now - last); calm.pictures++; last = now; requestAnimationFrame(picture); };
+      requestAnimationFrame(picture);
+      Object.assign(window, { calm });
+    });
+    await (await context.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: 6 });
+    const start = () => page.evaluate(() => { const c = (window as any).calm; c.gaps = []; c.pictures = 0; c.since = performance.now(); });
+    const read = (what: string) => page.evaluate((name) => { const c = (window as any).calm, seconds = (performance.now() - c.since) / 1000, late = c.gaps.filter((g: number) => g > 50); return { name, seconds, late: late.length, longest: Math.max(...c.gaps), pictures: c.pictures / seconds }; }, what);
+    const seen: Awaited<ReturnType<typeof read>>[] = [];
+    await page.waitForTimeout(3_000);
+    await start();
+    await page.waitForTimeout(8_000);
+    seen.push(await read("dashboard, nothing sent"));
+    await page.locator(".remote-sheet-open").click();
+    await page.locator("button.send-entry").click();
+    await expect(page.locator(".send-pick").first()).toBeVisible();
+    await page.waitForTimeout(1_500);
+    await start();
+    await page.waitForTimeout(8_000);
+    seen.push(await read("sheet open, nothing sent"));
+    const input = page.locator('.send input[type="file"]').first(), over = () => expect(page.locator(".send-told")).toHaveAttribute("data-tone", "good", { timeout: 120_000 });
+    await input.setInputFiles(film);
+    await expect(page.getByRole("progressbar")).toBeVisible();
+    await start();
+    await over();
+    seen.push(await read("sheet open, 60 MB going out"));
+    await input.setInputFiles(film);
+    await expect(page.getByRole("progressbar")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".send-sign")).toBeVisible();
+    await page.waitForTimeout(500);
+    await start();
+    await expect(page.locator(".send-sign")).toHaveAttribute("data-tone", "good", { timeout: 120_000 });
+    seen.push(await read("sheet closed, 60 MB going out"));
+    for (const s of seen) console.log(`six times slower, ${s.name}: ${s.seconds.toFixed(1)} s, ${s.pictures.toFixed(0)} pictures a second, ${s.late} gaps over 50 ms, longest ${s.longest.toFixed(0)} ms`);
+    // (Single gaps say little: the same code varied by a factor of two between rounds. The pictures a second hardly do.)
+    expect(seen[2].pictures).toBeGreaterThan(seen[1].pictures * .6);
+    expect(seen[3].pictures).toBeGreaterThan(seen[0].pictures * .6);
+    await context.close();
+    await fs.rm(folder, { recursive: true, force: true });
   });
 
   if (engineName === "Chromium") test("every theme, light and dark", async () => {

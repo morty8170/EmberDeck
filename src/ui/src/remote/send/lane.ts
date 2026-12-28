@@ -18,6 +18,8 @@ export interface FileLane {
   lookHome(): void;
   /** Tells every change of the above; returns the function that stops it. */
   onChange(fn: () => void): () => void;
+  /** Tells when this device is not paired any more: forgotten here by the person, or refused by the PC. */
+  onForgotten(fn: (byPerson: boolean) => void): () => void;
   post(headers: Record<string, string>, body: Uint8Array<ArrayBuffer>, signal: AbortSignal): Promise<PieceAnswer>;
 }
 /** What the page's link itself offers for it (RemoteLink.files); how pieces are posted loads with the part that sends them.

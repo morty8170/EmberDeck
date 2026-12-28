@@ -19,10 +19,11 @@ import { feed, MAX_FILE, PIECE, pieceMac, savedProof, sentName, type Clock } fro
 /** Why a file did not arrive: "refused" (this device may not send files), "space" and "folder" (the PC takes none right now),
  * "size" (over 4 GB), "read" (this phone cannot read it), "failed" (anything else). */
 export type Why = "refused" | "space" | "folder" | "size" | "read" | "failed";
-export type End = { end: "saved"; name: string; folder: string | null } | { end: "failed"; why: Why } | { end: "cancelled" };
+export type End = { end: "saved"; name: string; folder: string | null; sha256: string } | { end: "failed"; why: Why } | { end: "cancelled" };
 /** "waiting": the PC has its hands full for a moment; "link": it goes on by itself once the PC answers; "road": at home. */
 export type Phase = "sending" | "saving" | "waiting" | "link" | "road";
-export interface Progress { sent: number; phase: Phase }
+/** `ending`: the PC was asked to give it its name and has not said what became of it, so it may be there already. */
+export interface Progress { sent: number; phase: Phase; ending: boolean }
 export type SendableFile = Pick<File, "name" | "size" | "type" | "slice">;
 
 export interface FileSender {
@@ -62,19 +63,20 @@ export function sendFile(file: SendableFile, lane: FileLane, tell: (progress: Pr
   let asked = false;
   /** Away from home with this upload: the PC may have forgotten it meanwhile, which is nobody's fault. */
   let wasAway = false;
+  let ending = false;
   let stop = new AbortController(), beginning: ReturnType<FileLane["ask"]> | null = null;
 
   let told: Progress | null = null;
   const say = (phase: Phase) => {
-    if (told?.phase === phase && told.sent === pos) return;
-    told = { sent: pos, phase };
+    if (told?.phase === phase && told.sent === pos && told.ending === ending) return;
+    told = { sent: pos, phase, ending };
     tell(told);
   };
 
   /** Back to the start of the file, without an upload. */
   function reset() {
     if (upload) dropUpload(upload);
-    once = newOnce(); upload = bound = null; unsure = asked = wasAway = false;
+    once = newOnce(); upload = bound = null; unsure = asked = wasAway = ending = false;
     attempt = pos = 0; hash = sha256.create(); piece = ahead = null;
   }
   /** The PC is told that nothing more comes (it may not hear it: it forgets the upload by itself after an hour). */
@@ -252,10 +254,13 @@ export function sendFile(file: SendableFile, lane: FileLane, tell: (progress: Pr
   }
 
   async function finish(): Promise<End | null> {
+    ending = true;
     say("saving");
     const sum = b64u(hash.clone().digest());
-    const reply = await ask("files.end", { upload, sha256: sum });
+    // (Taken before asking: the link may end with this answer, and its key with it.)
+    const key = lane.session()?.uploadKey(upload!), reply = await ask("files.end", { upload, sha256: sum });
     if (!isReply(reply)) return reply;
+    if (reply.word) ending = false;
     switch (reply.word) {
       case null: break;
       case "unknown": case "sum": case "write": return startOver();
@@ -265,13 +270,13 @@ export function sendFile(file: SendableFile, lane: FileLane, tell: (progress: Pr
     }
     const { name, folder, proof } = reply.said;
     if (typeof name !== "string" || (folder !== null && typeof folder !== "string")) return failed("failed");
-    if (!sameMac(proof, savedProof(reply.session.uploadKey(upload!), sum, name))) {
+    if (!key || !sameMac(proof, savedProof(key, sum, name))) {
       if (++proofs > 1) return failed("failed");
       unsure = true;
       return null;
     }
     reset();
-    return { end: "saved", name, folder };
+    return { end: "saved", name, folder, sha256: sum };
   }
 
   async function go(): Promise<End> {
