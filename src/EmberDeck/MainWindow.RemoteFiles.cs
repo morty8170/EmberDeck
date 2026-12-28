@@ -5,8 +5,8 @@ using EmberDeck.Services.Report;
 namespace EmberDeck;
 
 // Photos and files from phones and tablets: what receives them (RemoteUploads), where they go (RemoteUploadFolder) and what
-// arrived (RemoteReceived). No command of the interface yet; the right says no to every device until it exists
-// (RemoteFilesRight).
+// arrived (RemoteReceived). A device needs the right "Dateien an den PC senden" (RemoteFilesRight). The card that shows them:
+// MainWindow.Phone.cs.
 public partial class MainWindow
 {
     private readonly RemoteReceived _remoteReceived = new();
@@ -32,7 +32,7 @@ public partial class MainWindow
     /// removed or loses the right loses its uploads at once.</summary>
     private void StartRemoteFiles()
     {
-        _remote.Changed += () => _remoteUploads.CheckRightsAsync().Forget("remote-file");
+        _remoteDevices.RightsChanged += () => _remoteUploads.CheckRightsAsync().Forget("remote-file");
         Task.Run(_remoteUploads.CleanLeftovers).Forget("remote-file");
     }
 }

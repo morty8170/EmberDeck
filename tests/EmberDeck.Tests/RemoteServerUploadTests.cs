@@ -33,6 +33,8 @@ public sealed class RemoteServerUploadTests : IAsyncLifetime
     private readonly RemoteServer _server;
     private readonly System.Collections.Concurrent.ConcurrentBag<IDisposable> _open = [];
     private bool _allowed = true, _listReadable = true;
+    /// <summary>What the PC said to the last session that signed in over the WebSocket.</summary>
+    private JsonObject? _ready;
     private long _free = 100L << 30;
 
     public RemoteServerUploadTests()
@@ -158,7 +160,8 @@ public sealed class RemoteServerUploadTests : IAsyncLifetime
         var nonceS = (string)(await Receive(socket))!["nonceS"]!;
         var nonceC = RemoteCrypto.B64Url(RemoteCrypto.Random(16));
         await SendFrame(socket, new JsonObject { ["t"] = "auth", ["device"] = DeviceId(device), ["nonceC"] = nonceC, ["mac"] = RemoteCrypto.B64Url(RemoteCrypto.Hmac(Key(device), "auth", nonceS, nonceC)) });
-        Assert.Equal("ready", (string)(await Receive(socket))!["t"]!);
+        _ready = await Receive(socket);
+        Assert.Equal("ready", (string)_ready!["t"]!);
         return new Link(RemoteCrypto.Hmac(Key(device), "sess", nonceS, nonceC), host, frame => SendFrame(socket, frame), () => Receive(socket), socket.Abort);
     }
 
@@ -430,6 +433,24 @@ public sealed class RemoteServerUploadTests : IAsyncLifetime
         Assert.StartsWith("Ungültige Anfrage", (string)(await link.Command("files.begin", "{\"size\":\"x\"}"))["error"]!);
         Assert.Equal("Nur am PC möglich.", (string)(await link.Command("files.open", new { }))["error"]!);
         Assert.Empty(Files());
+    }
+
+    /// <summary>Page and app send only after a true "files". It says what a command would say now, not only that the switch is on:
+    /// an EmberDeck that takes no files never promises to.</summary>
+    [Fact]
+    public async Task The_ready_frame_says_whether_a_file_may_come()
+    {
+        await Start();
+        await SignIn();
+        Assert.True((bool)_ready!["files"]!);
+        _allowed = false;
+        await SignIn();
+        Assert.False((bool)_ready!["files"]!);
+        await using var server = Make(null);
+        await Start(server);
+        Assert.True(_devices.Update(_devices.Find(DeviceId("A"))! with { Files = true }));
+        await SignIn(listener: server.Binding);
+        Assert.False((bool)_ready!["files"]!);
     }
 
     [Fact]

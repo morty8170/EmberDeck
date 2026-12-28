@@ -361,9 +361,9 @@ public sealed partial class RemoteProjectionTests
     [Fact]
     public void HDR_capture_and_what_comes_from_the_phone_never_reach_a_device()
     {
-        // 0.36: three states of the PC alone. Not even a device that may see everything gets one of them, neither with the
+        // 0.36: states of the PC alone. Not even a device that may see everything gets one of them, neither with the
         // whole state nor with a change; the screens a capture card names stay on the PC as well.
-        foreach (var key in new[] { "hdr", "capture", "phone" })
+        foreach (var key in new[] { "hdr", "capture", "phone", "files" })
         {
             Assert.Contains(key, RemoteFieldPolicy.NeverSnapshotKeys.AsEnumerable());
             Assert.False(RemoteFieldPolicy.SnapshotKeys.ContainsKey(key));

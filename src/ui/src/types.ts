@@ -822,9 +822,10 @@ export interface Snapshot {
   /** What the capture service keeps ready and did last (0.36, the capture lane declares its shape). Never sent to a phone or
    * tablet. */
   capture?: object;
-  /** Notifications that came from the phone (0.36, the notices lane declares their shape). They stay in the memory of this PC
-   * and never go to any device. */
-  phone?: object;
+  /** The notifications of phones (0.36). They stay in the memory of this PC and never go to any device or into a report. */
+  phone?: import("./phone/phoneState").PhoneNotices;
+  /** The files phones and tablets sent, from the first card that shows them on (demand "files"). Never to a device either. */
+  files?: import("./phone/phoneState").PhoneFiles;
 }
 /** An EmberDeck part Windows may stop: "restart" (EmberDeck.exe: start, autostart, after updates), "cpuSensor" (the
  * service for CPU temperature and FPS), "uninstaller", "update" (the update installer), "modules" (libraries

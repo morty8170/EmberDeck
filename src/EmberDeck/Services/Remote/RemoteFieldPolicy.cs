@@ -157,7 +157,7 @@ public static partial class RemoteFieldPolicy
     private static readonly FrozenSet<string> CoreNeverSnapshotKeys = new[]
     {
         "activity", "activityStale", "security", "securityError", "monitors", "dashboardDeviceName", "oledActive", "haCheck",
-        "update", "resources", "titleBar", "hdr", "capture", "phone",
+        "update", "resources", "titleBar", "hdr", "capture", "phone", "files",
     }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>State keys that depend on a right of the device instead of a data area. The host makes them for each device

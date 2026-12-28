@@ -18,9 +18,10 @@ internal sealed record RemoteReceivedFile(string Id, string Name, long Size, Dat
 internal sealed class RemoteReceived
 {
     /// <summary>Files in the list, and pictures kept with it, at most.</summary>
-    public const int Kept = 100, Pictures = 12;
-    /// <summary>Files looked at after a restart, at most: the folder may be a large one.</summary>
-    private const int LookedAt = 500;
+    public const int Kept = 500, Pictures = 12;
+    /// <summary>Files looked at after a restart, at most: the folder may be a large one, and hold much that never came from a
+    /// phone.</summary>
+    private const int LookedAt = 1000;
 
     /// <param name="Tried">Its picture was made, or there is none.</param>
     private sealed record Entry(string Path, RemoteReceivedFile File, byte[]? Preview, bool Tried = false);
@@ -58,26 +59,30 @@ internal sealed class RemoteReceived
         await MakeMissingAsync().ConfigureAwait(false);
     }
 
-    /// <summary>After a start: the newest received files of the folder, recognised by EmberDeck's own mark, so nothing else that
-    /// lies there is shown. Never throws, makes no folder.</summary>
-    public Task RestoreAsync(string folder) => Task.Run(async () =>
+    /// <summary>After a start, and when another folder was chosen: the newest received files of the folder, recognised by
+    /// EmberDeck's own mark, so nothing else that lies there is shown. What lies in another folder leaves the list. Their
+    /// pictures follow with <see cref="WantAsync"/>. Reads the drive; never throws, makes no folder.</summary>
+    public void Restore(string folder)
     {
         List<Entry> found = [];
         try
         {
-            if (LauncherService.IsNetworkPath(folder) || !Directory.Exists(folder)) return;
-            foreach (var file in new DirectoryInfo(folder).EnumerateFiles().OrderByDescending(f => f.LastWriteTimeUtc).Take(LookedAt))
+            if (!LauncherService.IsNetworkPath(folder) && Directory.Exists(folder))
             {
-                if (found.Count >= Pictures) break;
-                if (!file.Name.StartsWith(RemoteUploadName.UnfinishedPrefix, StringComparison.OrdinalIgnoreCase) && RemoteUploadDisk.Marked(file.FullName))
-                    found.Add(Of(file.FullName, file.Length, file.LastWriteTimeUtc));
+                // Where it really lies: what arrives is known by that path, too (RemoteUploadFolder).
+                folder = RemoteUploadDisk.Real(folder) ?? folder;
+                foreach (var file in new DirectoryInfo(folder).EnumerateFiles().OrderByDescending(f => f.LastWriteTimeUtc).Take(LookedAt))
+                {
+                    if (found.Count >= Kept) break;
+                    if (!file.Name.StartsWith(RemoteUploadName.UnfinishedPrefix, StringComparison.OrdinalIgnoreCase) && RemoteUploadDisk.Marked(file.FullName))
+                        found.Add(Of(file.FullName, file.Length, file.LastWriteTimeUtc));
+                }
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow("remote-file", ex); }
-        if (found.Count == 0) return;
+        lock (_gate) _files = [.. _files.Where(e => string.Equals(Path.GetDirectoryName(e.Path), Path.TrimEndingDirectorySeparator(folder), StringComparison.OrdinalIgnoreCase))];
         Take(found, arrived: false);
-        await MakeMissingAsync().ConfigureAwait(false);
-    });
+    }
 
     /// <summary>The newest files, without those the person has deleted, moved or renamed since.</summary>
     public IReadOnlyList<RemoteReceivedFile> List()

@@ -42,6 +42,34 @@ public sealed class RemoteUploadFolderTests : IDisposable
         Assert.False(File.Exists(ChoiceFile));
     }
 
+    /// <summary>The card and the settings say why nothing is received before anybody sends something. Looking makes no folder:
+    /// it stays away until the first file comes.</summary>
+    [Fact]
+    public void Whether_it_takes_files_can_be_asked_without_making_it()
+    {
+        Assert.Equal(RemoteFolderState.Missing, Folder().Now());
+        var downloads = Make("Downloads");
+        Assert.Equal(RemoteFolderState.Fine, Folder().Now());
+        _below = [downloads];
+        Assert.Equal(RemoteFolderState.Refused, Folder().Now());
+        _below = [];
+        _rulesReadable = false;
+        Assert.Equal(RemoteFolderState.Unknown, Folder().Now());
+        _rulesReadable = true;
+        Assert.False(Directory.Exists(Standard));
+        // The same answers as for a file, once it is there or another one was chosen.
+        Make("Downloads/EmberDeck");
+        File.WriteAllText(Path.Combine(Standard, "Setup.exe"), "x");
+        Assert.Equal(RemoteFolderState.Programs, Folder().Now());
+        var own = Make("Fotos");
+        Folder().Choose(own);
+        Assert.Equal(RemoteFolderState.Fine, Folder().Now());
+        Assert.Equal(RemoteFolderState.NoMark, Folder(path => RemoteUploadDisk.Look(path) is { } facts ? facts with { KeepsMarks = false } : null).Now());
+        Directory.Delete(own);
+        Assert.Equal(RemoteFolderState.Missing, Folder().Now());
+        Assert.False(Directory.Exists(own));
+    }
+
     [Fact]
     public void A_choice_is_kept_in_the_hosts_own_file_and_can_be_taken_back()
     {

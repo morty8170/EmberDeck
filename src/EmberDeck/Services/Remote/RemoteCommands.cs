@@ -151,7 +151,7 @@ public sealed partial class RemoteCommandTable
     /// <summary>A "Programme starten" entry that also needs <paramref name="grant"/>.</summary>
     private static Entry Launch(RemoteScopes scopes, Grant grant, Func<RemoteCommandTable, Call, Task<JsonNode?>> run) => new(RemoteTier.Launch, scopes, run, grant);
 
-    /// <summary>Data area per demand topic (DemandService.Topics; a test keeps both lists equal).</summary>
+    /// <summary>Data area per demand topic (DemandService.Topics; a test compares both lists: "files" is the panel's alone).</summary>
     private static readonly FrozenDictionary<string, RemoteScopes> DemandScopes = new Dictionary<string, RemoteScopes>
     {
         ["storage"] = RemoteScopes.System,

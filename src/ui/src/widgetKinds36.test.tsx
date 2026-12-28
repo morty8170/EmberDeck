@@ -127,10 +127,11 @@ describe("the state of the three", () => {
   it("is checked like every other: a wrong type is left out instead of reaching the card", () => {
     const warned: string[] = [];
     setContractWarning((key) => warned.push(key));
-    const wrong = normalizeSnapshot({ hdr: {}, capture: [], phone: "x" } as unknown as Partial<Snapshot>);
-    expect([wrong.hdr, wrong.capture, wrong.phone]).toEqual([undefined, undefined, undefined]);
-    expect(warned).toEqual(["hdr", "capture", "phone"]);
-    const right = normalizeSnapshot({ hdr: [{ id: "demo-1", state: "off" }], capture: {}, phone: {} });
-    expect([right.hdr, right.capture, right.phone]).toEqual([[{ id: "demo-1", state: "off" }], {}, {}]);
+    const wrong = normalizeSnapshot({ hdr: {}, capture: [], phone: "x", files: [] } as unknown as Partial<Snapshot>);
+    expect([wrong.hdr, wrong.capture, wrong.phone, wrong.files]).toEqual([undefined, undefined, undefined, undefined]);
+    expect(warned).toEqual(["hdr", "capture", "phone", "files"]);
+    const phone = { way: "ready" as const, locked: false, count: 0, items: [] };
+    const right = normalizeSnapshot({ hdr: [{ id: "demo-1", state: "off" }], capture: {}, phone });
+    expect([right.hdr, right.capture, right.phone]).toEqual([[{ id: "demo-1", state: "off" }], {}, phone]);
   });
 });

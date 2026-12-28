@@ -5,13 +5,13 @@ using System.Security.Cryptography;
 namespace EmberDeck.Services.Remote;
 
 /// <summary>Whether a device has the right "Dateien an den PC senden". One place, so nothing else needs to know how the right
-/// is kept. It says no until <c>RemoteDevice.Files</c> exists (0.36 base lane); from then on it is that flag.</summary>
+/// is kept.</summary>
 internal static class RemoteFilesRight
 {
     public static bool Of(RemoteDevice device)
     {
         ArgumentNullException.ThrowIfNull(device);
-        return false;
+        return device.Files;
     }
 }
 

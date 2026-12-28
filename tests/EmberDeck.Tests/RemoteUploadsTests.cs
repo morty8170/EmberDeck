@@ -112,12 +112,16 @@ public sealed class RemoteUploadsTests : IDisposable
 
     /* ---------------- the right ---------------- */
 
+    /// <summary>"Dateien an den PC senden" as it is kept with the device: no other right stands in for it.</summary>
     [Fact]
-    public void Nobody_may_send_files_until_the_right_exists()
+    public void Only_the_right_for_files_lets_a_device_send()
     {
         using var uploads = new RemoteUploads(new RemoteUploadFolder(Path.Combine(_root, "x.json"), () => Target, () => new([], [])), Find);
-        var everything = Device(tier: RemoteTier.Launch) with { Scopes = RemoteScopes.All, HaScripts = true, PcActions = true, PcControl = true, DiscordControl = true, AgentApprovals = true };
-        Assert.False(uploads.Allows(everything));
+        var everythingElse = Device(tier: RemoteTier.Launch) with { Scopes = RemoteScopes.All, HaScripts = true, PcActions = true, PcControl = true, DiscordControl = true, AgentApprovals = true, PhoneNotices = true };
+        Assert.False(uploads.Allows(everythingElse));
+        Assert.True(uploads.Allows(everythingElse with { Files = true }));
+        Assert.True(uploads.Allows(Device() with { Files = true }));
+        Assert.False(uploads.Allows(Device(tier: RemoteTier.View) with { Files = true }));
     }
 
     [Theory]
@@ -689,7 +693,7 @@ public sealed class RemoteUploadsTests : IDisposable
     {
         var files = Repository.Read("src/EmberDeck/MainWindow.RemoteFiles.cs").Replace("\r\n", "\n");
         var start = files[files.IndexOf("private void StartRemoteFiles()", StringComparison.Ordinal)..];
-        Assert.Contains("_remote.Changed += () => _remoteUploads.CheckRightsAsync()", start, StringComparison.Ordinal);
+        Assert.Contains("_remoteDevices.RightsChanged += () => _remoteUploads.CheckRightsAsync()", start, StringComparison.Ordinal);
         Assert.Contains("Task.Run(_remoteUploads.CleanLeftovers)", start, StringComparison.Ordinal);
         // What arrived reaches the card's list, and the chosen adb folder the rules.
         Assert.Contains("Saved = path => _remoteReceived.AddAsync(path).Forget(", files, StringComparison.Ordinal);

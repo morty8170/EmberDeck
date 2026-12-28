@@ -90,11 +90,20 @@ internal sealed class RemoteUploadFolder(string file, Func<string> standard, Fun
 
     /// <summary>The folder for a new file, or null when it takes none right now; <paramref name="state"/> says why. The standard
     /// folder is made; a chosen one that is gone is not, and nothing goes elsewhere instead.</summary>
-    public RemoteFolderFacts? Open(out RemoteFolderState state)
+    public RemoteFolderFacts? Open(out RemoteFolderState state) => Open(make: true, out state);
+
+    /// <summary>Whether a file could come now, for the card and the settings on the PC. Makes no folder.</summary>
+    public RemoteFolderState Now()
+    {
+        Open(make: false, out var state);
+        return state;
+    }
+
+    private RemoteFolderFacts? Open(bool make, out RemoteFolderState state)
     {
         try
         {
-            state = Chosen() is { } chosen ? Check(chosen, out var facts) : Standard(out facts);
+            state = Chosen() is { } chosen ? Check(chosen, out var facts) : Standard(make, out facts);
             return facts;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
@@ -105,7 +114,7 @@ internal sealed class RemoteUploadFolder(string file, Func<string> standard, Fun
         }
     }
 
-    private RemoteFolderState Standard(out RemoteFolderFacts? facts)
+    private RemoteFolderState Standard(bool make, out RemoteFolderFacts? facts)
     {
         facts = null;
         var folder = standard();
@@ -116,6 +125,7 @@ internal sealed class RemoteUploadFolder(string file, Func<string> standard, Fun
             // Looked at before it is made: no empty folder stays where none is allowed.
             if (Path.GetDirectoryName(folder) is not { } parent || RemoteUploadDisk.Real(parent) is not { } real) return RemoteFolderState.Missing;
             if (Allowed(Path.Combine(real, Path.GetFileName(folder))) is var allowed and not RemoteFolderState.Fine) return allowed;
+            if (!make) return RemoteFolderState.Fine;
             Directory.CreateDirectory(folder);
         }
         var state = Check(folder, out facts);

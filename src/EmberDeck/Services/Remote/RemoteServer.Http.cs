@@ -145,7 +145,7 @@ public sealed partial class RemoteServer
     /// ("Handy &amp; Tablet → &lt;name&gt; → Einstellungen → Rechte", R43) and shows its rights read-only in its sheet; and,
     /// when this EmberDeck ships the app, its version code and the automatic update (<c>appShipped</c>, <c>appAutoUpdate</c>,
     /// <see cref="AppShipped"/>, read by the caller before it takes the session lock: <see cref="AppShippedNow"/>).</summary>
-    private static JsonObject ReadyFrame(RemoteDevice device, RemoteSession session, RemoteShippedApp? appShipped, string? mac)
+    private JsonObject ReadyFrame(RemoteDevice device, RemoteSession session, RemoteShippedApp? appShipped, string? mac)
     {
         var ready = ReadyFields(device, session);
         if (appShipped is { } shipped)
@@ -163,7 +163,7 @@ public sealed partial class RemoteServer
     internal static string CloseMac(byte[] sessionKey, int code) =>
         RemoteCrypto.B64Url(RemoteCrypto.Hmac(sessionKey, "close", code.ToString(System.Globalization.CultureInfo.InvariantCulture)));
 
-    private static JsonObject ReadyFields(RemoteDevice device, RemoteSession session) => new()
+    private JsonObject ReadyFields(RemoteDevice device, RemoteSession session) => new()
     {
         ["t"] = "ready",
         ["tier"] = RemoteStatusView.TierText(device.Tier),
@@ -175,7 +175,7 @@ public sealed partial class RemoteServer
         ["discordControl"] = device.DiscordControl,
         ["agentApprovals"] = device.AgentApprovals,
         // "phoneNotices" is not among them: the page can do nothing with it, the app hears it when it sends.
-        ["files"] = device.Files,
+        ["files"] = Uploads?.Allows(device) == true,
         ["cap"] = session.ImageCap,
         ["secure"] = session.Secure,
         ["layout"] = device.LayoutId,
