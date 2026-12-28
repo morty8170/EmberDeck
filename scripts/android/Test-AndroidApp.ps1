@@ -1411,6 +1411,9 @@ try {
         Invoke-Tool $adbExe @('-s', $serial, 'forward', '--remove-all') -AllowFailure -Quiet | Out-Null
         if ($startedEmulator -and -not $KeepEmulator) {
             Invoke-Tool $adbExe @('-s', $serial, 'emu', 'kill') -AllowFailure -Quiet | Out-Null
+            # It stays in adb's list for some seconds: a run started right now (Test-AndroidShare.ps1 in a release) would take
+            # it for a running one.
+            for ($try = 0; $try -lt 60 -and ((Invoke-Tool $adbExe @('devices') -Quiet) -match [regex]::Escape($serial)); $try++) { Start-Sleep -Seconds 1 }
             Say 'Emulator beendet'
         }
     }
