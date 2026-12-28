@@ -293,6 +293,10 @@
   .app .we-layer :is(.we-icon, .we-done, .we-steps > button, .we-looks > button, .we-name > input) { border: 1px solid ButtonBorder; }
   /* Backgrounds are taken away here; what says something with its colour keeps it, in the colours of the contrast theme. */
   .we-mini-bar i i { background: Highlight; forced-color-adjust: none; }
+  /* As on the card (styles/own-widget.css): the track of a ring stays, thinner than what is filled. */
+  .we-mini-ring circle { stroke: GrayText; stroke-width: 3; }
+  .we-mini-ring circle + circle { stroke: CanvasText; stroke-width: 9; }
+  .we-mini-graph polyline { stroke: CanvasText; }
   .app .we-switch-row input[role="switch"] { background: Canvas; border-color: CanvasText; forced-color-adjust: none; }
   .app .we-switch-row input[role="switch"]::after { background: CanvasText; }
   .app .we-switch-row input[role="switch"]:checked { background: Highlight; outline: none; }
