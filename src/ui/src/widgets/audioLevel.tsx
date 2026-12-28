@@ -17,6 +17,7 @@ import type { WidgetKind } from "../types";
 import { parts, type LevelAxis } from "./audioShape";
 import { controlModeOf, useControlStyleInfo, type CardSize } from "./direct/controlStyle";
 import { useDirectGesture } from "./direct/useDirectGesture";
+import { useTapTarget } from "./tapTarget";
 import "./audioLevel.css";
 
 const HOLD_MS = 1500, SEND_MS = 140;
@@ -91,8 +92,10 @@ export function useLevel({ target, pct, mute, label, axis, unmutes, setVolume, s
   } });
   const muted = (heldMute ?? mute) && !(unmutes && dragging);
   const toggle = () => { if (allowed()) { holdMute(!muted); if (sends()) setMute(!muted); } };
-  const touched: typeof surface = { ...surface, onPointerDown: (event) => { held.current = target; surface.onPointerDown(event); } };
-  return { surface: touched, slider, axis, dragging, muted, mayControl, controlHint, value, shown: mayControl ? dragValue ?? value : pct, commit, toggle };
+  // A button on the surface is touched on the surface, too.
+  const finger = useTapTarget(target), touched: typeof surface = { ...surface, onPointerDown: (event) => { held.current = target; finger.down(); surface.onPointerDown(event); } };
+  return { surface: touched, slider, axis, dragging, muted, mayControl, controlHint, value, shown: mayControl ? dragValue ?? value : pct,
+    toggle: finger.tap(toggle), /** For a button that sets this level. */ set: (v: number) => finger.tap(() => commit(v)) };
 }
 export type Level = ReturnType<typeof useLevel>;
 

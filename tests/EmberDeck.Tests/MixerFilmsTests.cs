@@ -145,6 +145,19 @@ public sealed class MixerFilmsTests
             stage.Unplug("bt"); stage.Unplug("btmic"); stage.Usual("out"); stage.Usual("mic"); stage.Pass(0.25); stage.Mark("battery empty");
             stage.Play(Music, "out", volume: 0.4f); stage.Play(Chat, "out", sounds: false, volume: 0.6f); stage.Talk(Chat, "mic"); stage.Pass(12); stage.Mark("back");
         }),
+        ("one renewal fails", stage =>
+        {
+            Restarting(stage);
+            // Windows' audio service was restarted by a driver: the first try comes too early.
+            stage.Fail(1); stage.Restart(); stage.Pass(1); stage.Mark("not back yet"); stage.Pass(5); stage.Mark("back"); stage.Pass(60); stage.Mark("a minute later");
+        }),
+        ("renewals fail for a while", stage =>
+        {
+            Restarting(stage);
+            stage.Fail(5); stage.Restart(); stage.Pass(7); stage.Mark("still trying");
+            // Now nobody knows any more: what runs counts, as without levels.
+            stage.Pass(8); stage.Mark("given up"); stage.Pass(60); stage.Mark("back"); stage.Pass(300); stage.Mark("later");
+        }),
         ("another output", stage =>
         {
             Plain(stage); stage.Output("tv", "Demo Fernseher (Demo Grafik)", volume: 0.2f);
@@ -159,6 +172,14 @@ public sealed class MixerFilmsTests
     {
         stage.Output("out", "Lautsprecher (Demo Audio)", volume: 0.3f); stage.Output("mic", "Mikrofon (Demo Headset)", capture: true, volume: 0.8f);
         stage.Usual("out"); stage.Usual("mic"); stage.SystemSounds("out");
+    }
+
+    /// <summary>Music plays, a video was just heard, one program is muted, and a launcher keeps a silent stream open.</summary>
+    private static void Restarting(MixerStage stage)
+    {
+        Plain(stage);
+        stage.Play(HarborWeb, "out", sounds: false); stage.Play(Music, "out"); var video = stage.Play(Browser, "out"); stage.Play(Messenger, "out"); stage.Pass(6);
+        video.Stop(); stage.Send("mute", Messenger, mute: true); stage.Pass(40); stage.Mark("before");
     }
 
     /// <summary>A PC with a headset program: five outputs of its own beside the real one, calls on "Chat", and everything goes
@@ -199,9 +220,10 @@ public sealed class MixerFilmsTests
     internal static IEnumerable<int> Programs => Enumerable.Range(Chat, HarborGame - Chat + 1);
 }
 
-/// <summary>An invented PC for one film: outputs, programs and sounds, told by the real <see cref="AudioService"/>. Time passes
-/// in quarters of a second, as the levels are read; every state that differs from the last one is an entry of the film.</summary>
-internal sealed class MixerStage : IDisposable
+/// <summary>An invented PC for one film: outputs, programs and sounds, told by the real <see cref="AudioService"/>, which renews
+/// its subscriptions as it does with Windows. Time passes in quarters of a second, as the levels are read; every state that
+/// differs from the last one is an entry of the film.</summary>
+internal sealed class MixerStage : IDisposable, IAudioWatch
 {
     /// <summary>A program's session on an output, or on a microphone.</summary>
     public sealed class Stream(MixerStage stage, string id, int pid, string output, bool microphone)
@@ -214,7 +236,7 @@ internal sealed class MixerStage : IDisposable
         public void Start(bool sounds = true) { Sounds = sounds; Run(true); }
         public void Stop() => Run(false);
         private void Run(bool running) { Running = running; if (!microphone) stage._windows.Run(id, running); stage._audio.Listening.RunningChanged(); }
-        public void End() { stage._streams.Remove(this); if (!microphone) stage._windows.End(id); stage.Renew(); }
+        public void End() { Running = false; stage._streams.Remove(this); if (!microphone) stage._windows.End(id); stage._audio.Listening.RunningChanged(); stage.Tell(); }
     }
     private sealed class Listened(Stream stream, string program, FakeAudio windows) : IListenSession
     {
@@ -223,7 +245,7 @@ internal sealed class MixerStage : IDisposable
         public string Output => stream.Output;
         public bool Microphone => stream.Microphone;
         public bool Running => stream.Running;
-        public bool? Audible() => AudioHeard.Audible(stream.Sounds ? 0.3f : 0, windows.Of(Id).Volume, windows.Of(Id).Mute);
+        public bool? Audible() => stream.Running && AudioHeard.Audible(stream.Sounds ? 0.3f : 0, windows.Of(Id).Volume, windows.Of(Id).Mute);
     }
 
     private readonly FakeAudio _windows = new();
@@ -233,44 +255,55 @@ internal sealed class MixerStage : IDisposable
     private readonly List<Stream> _streams = [];
     private readonly Dictionary<string, string> _told = [];
     private string? _devices;
+    private bool _levels = true;
     private double _at;
-    private int _ids;
+    private int _ids, _failures;
     public readonly List<JsonObject> Film = [];
 
     public MixerStage()
     {
         foreach (var pid in MixerFilmsTests.Programs) Program(pid);
         _audio = new AudioService(_windows, _processes.Programs(), _time);
+        _audio.Watch(this);
     }
-    public void Dispose() => _audio.Dispose();
+    private bool _over;
+    public void Dispose() { if (_over) return; _over = true; _audio.Dispose(); }
 
     public void Program(int pid) { var (process, title, parent) = MixerFilmsTests.ProgramOf(pid); _processes.Add(pid, process, product: title, parent: parent); }
-    public void Output(string id, string name, bool capture = false, float volume = 0.5f) { _windows.Device(id, capture, name: name, volume: volume); Renew(); }
+    public void Output(string id, string name, bool capture = false, float volume = 0.5f) { _windows.Device(id, capture, name: name, volume: volume); Tell(); }
     /// <summary>Windows' default device for everything, or (<paramref name="calls"/>) for everything but calls.</summary>
     public void Usual(string id, string? calls = null) { _windows.SetDefault(id, Role.Console); _windows.SetDefault(id, Role.Multimedia); _windows.SetDefault(calls ?? id, Role.Communications); }
     /// <summary>The person taps this output in the large mixer.</summary>
-    public void Choose(string id) { _audio.SetDefault(id); Renew(); }
-    public void Unplug(string id) { _streams.RemoveAll(s => s.Output == id); _windows.Unplug(id); Renew(); }
+    public void Choose(string id) { _audio.SetDefault(id); Tell(); }
+    public void Unplug(string id) { foreach (var stream in _streams.Where(s => s.Output == id).ToList()) { stream.Running = false; _streams.Remove(stream); } _windows.Unplug(id); _audio.Listening.RunningChanged(); Tell(); }
     public void SystemSounds(string output) { var id = $"s{++_ids}"; _windows.Session(id, output, 0, system: true); }
     public Stream Open(int pid, string output, float volume = 1, bool mute = false)
     {
         var stream = new Stream(this, $"s{++_ids}", pid, output, false);
         _windows.Session(stream.Id, output, pid, volume: volume, mute: mute);
-        _streams.Add(stream); Renew();
+        _streams.Add(stream); Tell();
         return stream;
     }
     public Stream Play(int pid, string output, bool sounds = true, float volume = 1, bool mute = false) { var stream = Open(pid, output, volume, mute); stream.Start(sounds); return stream; }
-    public Stream Talk(int pid, string microphone) { var stream = new Stream(this, $"t{++_ids}", pid, microphone, true) { Running = true }; _streams.Add(stream); Renew(); return stream; }
+    public Stream Talk(int pid, string microphone) { var stream = new Stream(this, $"t{++_ids}", pid, microphone, true) { Running = true }; _streams.Add(stream); Tell(); return stream; }
     public void Quit(int pid) { foreach (var stream in _streams.Where(s => s.Pid == pid).ToList()) stream.End(); _processes.Remove(pid); }
-    public void Game(string? title, params int[] pids) { _audio.SetGame(title, pids); Renew(); }
+    public void Game(string? title, params int[] pids) => _audio.SetGame(title, pids);
+    /// <summary>The next renewals of the subscriptions fail.</summary>
+    public void Fail(int renewals) => _failures = renewals;
+    /// <summary>Windows' audio service is gone and comes back: its sessions stay.</summary>
+    public void Restart() => Tell();
 
-    /// <summary>What the watcher does after a session, a device or the game came or went.</summary>
-    private void Renew()
+    /// <summary>Windows says that a session or a device came or went.</summary>
+    private void Tell() => _audio.WindowsChanged(structural: true);
+    public bool Complete { get; private set; }
+    /// <summary>What the watcher does then (AudioWatcher.Renew).</summary>
+    void IAudioWatch.Renew()
     {
         _audio.Listening.Release();
-        _audio.Listening.Keep([.. _streams.Select(s => (Stream: s, Key: _audio.KeyOf(s.Pid, false))).Where(s => s.Key != null).Select(s => new Listened(s.Stream, s.Key!, _windows))]);
+        Complete = _failures == 0;
+        if (!Complete) _failures--;
+        if (Complete) _audio.Listening.Keep([.. _streams.Select(s => (Stream: s, Key: _audio.KeyOf(s.Pid, false))).Where(s => s.Key != null).Select(s => new Listened(s.Stream, s.Key!, _windows))]);
     }
-
     public void Pass(double seconds) { for (var i = 0; i < seconds * 4; i++) { _time.Advance(TimeSpan.FromMilliseconds(250)); _at += 0.25; Shoot(); } }
     /// <summary>A moment the interface's test looks at.</summary>
     public void Mark(string name) => Film.Add(new JsonObject { ["at"] = _at, ["mark"] = name });
@@ -283,7 +316,7 @@ internal sealed class MixerStage : IDisposable
         Shoot();
     }
 
-    /// <summary>Only what is new: the devices when one changed, each session that came or changed, the ids of the ended ones.</summary>
+    /// <summary>Only what is new: whether levels are read, the devices when one changed, each session that came or changed, the ids of the ended ones.</summary>
     private void Shoot()
     {
         var state = _audio.Read();
@@ -292,7 +325,7 @@ internal sealed class MixerStage : IDisposable
         var sessions = state["sessions"]!.AsArray().ToDictionary(s => s!["id"]!.GetValue<string>(), s => s!.ToJsonString());
         if (sessions.Where(s => _told.GetValueOrDefault(s.Key) != s.Value).Select(s => JsonNode.Parse(s.Value)).ToArray() is { Length: > 0 } changed) entry["sessions"] = new JsonArray(changed);
         if (_told.Keys.Except(sessions.Keys).Select(id => (JsonNode)id).ToArray() is { Length: > 0 } gone) entry["gone"] = new JsonArray(gone);
-        Assert.True(state["levels"]!.GetValue<bool>());
+        if ((state["levels"]?.GetValue<bool>() ?? false) is var levels && levels != _levels) entry["levels"] = _levels = levels;
         _told.Clear();
         foreach (var (id, text) in sessions) _told[id] = text;
         if (entry.Count > 1) Film.Add(entry);

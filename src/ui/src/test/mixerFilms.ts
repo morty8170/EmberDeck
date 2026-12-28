@@ -5,22 +5,23 @@ import { join } from "node:path";
 import type { AudioDevice, AudioSession } from "../types";
 
 /** Only what is new since the entry before: the devices when one changed, sessions that came or changed, the ids of ended ones. */
-interface Entry { at: number; devices?: AudioDevice[]; sessions?: AudioSession[]; gone?: string[]; mark?: string; tap?: "mute" | "unmute"; sends?: object }
+interface Entry { at: number; /** Whether the host reads levels; at first it does. */ levels?: boolean; devices?: AudioDevice[]; sessions?: AudioSession[]; gone?: string[]; mark?: string; tap?: "mute" | "unmute"; sends?: object }
 const films = JSON.parse(readFileSync(join(__dirname, "mixer-films.json"), "utf8")) as { name: string; film: Entry[] }[];
 export const filmNames = films.map((one) => one.name);
 
 /** `wait`: ms since the picture before. `mark`: a moment to look at; `tap`: what the person does there, and what that sends. */
-export interface Picture extends Pick<Entry, "at" | "mark" | "tap" | "sends"> { wait: number; devices: AudioDevice[]; sessions: AudioSession[] }
+export interface Picture extends Pick<Entry, "at" | "mark" | "tap" | "sends"> { wait: number; levels?: true; devices: AudioDevice[]; sessions: AudioSession[] }
 export function film(name: string): Picture[] {
   const sessions = new Map<string, AudioSession>();
-  let devices: AudioDevice[] = [], last = 0;
+  let devices: AudioDevice[] = [], levels = true, last = 0;
   return films.find((one) => one.name === name)!.film.map((entry) => {
     devices = entry.devices ?? devices;
+    levels = entry.levels ?? levels;
     for (const id of entry.gone ?? []) sessions.delete(id);
     for (const session of entry.sessions ?? []) sessions.set(session.id, session);
     const wait = (entry.at - last) * 1000;
     last = entry.at;
-    return { at: entry.at, wait, devices, sessions: [...sessions.values()], mark: entry.mark, tap: entry.tap, sends: entry.sends };
+    return { at: entry.at, wait, levels: levels || undefined, devices, sessions: [...sessions.values()], mark: entry.mark, tap: entry.tap, sends: entry.sends };
   });
 }
 

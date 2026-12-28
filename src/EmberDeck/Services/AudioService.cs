@@ -21,21 +21,26 @@ public sealed class AudioService : IDisposable
     private readonly AudioPrograms _programs;
     private readonly AudioHeard _heard;
     private readonly AudioMutes _mutes = new();
-    private readonly Lock _cacheGate = new(), _orderGate = new();
+    private readonly Lock _cacheGate = new(), _orderGate = new(), _renewing = new();
     private JsonNode? _cached;
     private IAudioWatch? _watcher;
     private Debounce? _debounce;
     private volatile bool _renew;
     private volatile Game _game = new(null, []);
     private Task _last = Task.CompletedTask;
+    private readonly TimeProvider _time;
     private readonly ITimer _again;
+    /// <summary>Since when the watcher fails; null: it works.</summary>
+    private long? _failing;
+    /// <summary>Windows' audio service restarts within seconds (a driver, a headset program). So long what was known stays.</summary>
+    internal static readonly TimeSpan Patience = TimeSpan.FromSeconds(8);
 
     private sealed record Game(string? Title, HashSet<int> Pids);
 
     public AudioService() : this(new CoreAudio(), AudioPrograms.ForWindows(), TimeProvider.System) { }
     internal AudioService(IAudioWindows windows, AudioPrograms programs, TimeProvider time)
     {
-        _windows = windows; _programs = programs; _read = ReadWindows; Freshness = new();
+        _windows = windows; _programs = programs; _read = ReadWindows; _time = time; Freshness = new();
         var start = time.GetTimestamp();
         _heard = new AudioHeard(() => time.GetElapsedTime(start));
         Listening = new AudioListening(_heard, time, () => { Freshness.Changed(); _debounce?.Poke(); });
@@ -54,27 +59,41 @@ public sealed class AudioService : IDisposable
 
     /// <summary>Starts listening to Windows for audio changes (on a thread-pool thread). Until that works, and whenever
     /// a part cannot be subscribed, <see cref="Current"/> reads every time as before.</summary>
-    public void Watch() => Watch(new AudioWatcher(structural => { if (structural) _renew = true; Freshness.Changed(); _debounce?.Poke(); }, Listening, KeyOf));
+    public void Watch() => Watch(new AudioWatcher(WindowsChanged, Listening, KeyOf));
+    /// <summary>Windows reported a change; <paramref name="structural"/>: devices or sessions came or went.</summary>
+    internal void WindowsChanged(bool structural) { if (structural) _renew = true; Freshness.Changed(); _debounce?.Poke(); }
     internal void Watch(IAudioWatch watcher)
     {
         if (_watcher != null) return;
-        _debounce = new Debounce(TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(500), Settle);
-        _watcher = watcher;
+        _debounce = new Debounce(TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(500), Settle, _time);
+        _watcher = watcher; Listening.Begin();
         _renew = true; _debounce.Poke();
     }
     private void Settle()
     {
         if (_watcher is not { } watcher) return;
-        if (_renew)
-        {
-            _renew = false; watcher.Renew(); Freshness.Watching = watcher.Complete;
-            // Windows' audio service is not up yet or was just restarted: nothing would tell when it is back.
-            if (!watcher.Complete) _again.Change(AudioFreshness.SafetyNet, Timeout.InfiniteTimeSpan);
-            // Something may have changed while the subscriptions were renewed.
-            Freshness.Changed();
-        }
+        // A change that comes during a renewal begins the next burst on another thread.
+        lock (_renewing)
+            if (_renew)
+            {
+                _renew = false; watcher.Renew(); Freshness.Watching = watcher.Complete;
+                if (watcher.Complete) _failing = null;
+                else
+                {
+                    // Windows' audio service is not up yet or was just restarted: nothing would tell when it is back. By time,
+                    // not by count: events of the restart itself renew as well.
+                    var failing = _time.GetElapsedTime(_failing ??= _time.GetTimestamp());
+                    if (failing >= Patience) Listening.Lost();
+                    _again.Change(NextTry(failing), Timeout.InfiniteTimeSpan);
+                }
+                // Something may have changed while the subscriptions were renewed.
+                Freshness.Changed();
+            }
         if (Freshness.Unread) Changed?.Invoke();
     }
+    /// <summary>After about 1, 2 and 5 seconds, then every 30.</summary>
+    private static TimeSpan NextTry(TimeSpan failing) =>
+        failing < TimeSpan.FromSeconds(1) ? TimeSpan.FromSeconds(1) : failing < TimeSpan.FromSeconds(3) ? TimeSpan.FromSeconds(2) : failing < Patience ? TimeSpan.FromSeconds(5) : AudioFreshness.SafetyNet;
 
     /// <summary>The audio state for the regular update: read again only when Windows reported a change, when nothing
     /// is watched, or at the latest every 30 s (safety net); otherwise the last state.</summary>
@@ -179,8 +198,10 @@ public sealed class AudioService : IDisposable
         foreach (var (program, processes) in _heard.SilencedBefore(seen))
         {
             var here = picture.Sessions.Where(s => KeyOf(s.Pid, s.System) == program).ToList();
-            if (!processes.Any(pid => KeyOf(pid, false) == program)) _heard.Ended(program);
-            else if (here.Count > 0 && here.All(s => Open(s.Volume, s.Mute))) _heard.Opened(program);
+            if (here.Count == 0) { if (!processes.Any(pid => KeyOf(pid, false) == program)) _heard.Ended(program); }
+            else if (here.All(s => Open(s.Volume, s.Mute))) _heard.Opened(program);
+            // A browser may play through another process from now on.
+            else _heard.RunsIn(program, [.. processes.Where(pid => KeyOf(pid, false) == program).Union(here.Select(s => s.Pid))]);
         }
     }
     private static bool Open(float volume, bool mute) => !mute && volume >= AudioHeard.Zero;

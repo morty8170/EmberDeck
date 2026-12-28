@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 import { act } from "react";
 import { appSet, cardStyle, controlHint, drag, hold, MIC, onOpen, sets, sheet, showAudio, testAudio } from "../test/audioCard";
-import { cleanup, click, getByRole, key, queryByRole } from "../test/dom";
+import { cleanup, click, fingerTap, getByRole, key, queryByRole } from "../test/dom";
 import { fakeDeck } from "../test/fakeDeck";
 import { film, filmNames, watcher, type Picture } from "../test/mixerFilms";
 import { asRole } from "../test/roles";
@@ -131,6 +131,22 @@ describe("the mixer card on a phone", () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it("in the open sheet a new program comes after the others, not into the row of one that left", async () => {
+    await showAudio("mixer", { width: 300, height: 150 });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const audio = testAudio(), [play, music, chat, web] = audio.sessions, rows = () => names(sheet("Dein Audiomixer")!);
+      const say = (sessions: typeof audio.sessions) => act(async () => { fakeDeck.actions.patchSnapshot({ audio: { ...audio, sessions } }); });
+      await act(async () => { (getByRole("button", "Mixer öffnen") as HTMLElement).click(); });
+      expect(rows()).toEqual(everyone);
+      await say([play, music, web]);
+      await act(async () => { vi.advanceTimersByTime(3000); });
+      expect(rows()).toEqual(["Ausgabe", "Testspiel", "Firefox", "Spotify", "Mikro"]);
+      await say([play, music, web, { ...chat, name: "Alarm", title: "Alarm" }]);
+      expect(rows()).toEqual(["Ausgabe", "Testspiel", "Firefox", "Spotify", "Alarm", "Mikro"]);
+    } finally { vi.useRealTimers(); }
+  });
+
   it("sits in its first order whatever size it was measured with before anybody saw it", async () => {
     const audio = testAudio();
     // Only the music plays now, so it would get one of the two places of a small card.
@@ -249,7 +265,7 @@ describe("the mixer card with its buttons", () => {
 
 describe("the hard moments, played by the real host", () => {
   /** What a device is told: never which program uses the microphone. */
-  const told = ({ devices, sessions }: Picture) => ({ levels: true as const, devices, sessions: sessions.map((s) => ({ ...s, mic: undefined })) });
+  const told = ({ levels, devices, sessions }: Picture) => ({ levels, devices, sessions: sessions.map((s) => ({ ...s, mic: undefined })) });
   const say = (picture: Picture) => act(async () => { fakeDeck.actions.patchSnapshot({ audio: told(picture) }); });
   const pass = (ms: number) => act(async () => { vi.advanceTimersByTime(ms); });
   afterEach(() => { vi.useRealTimers(); });
@@ -269,6 +285,28 @@ describe("the hard moments, played by the real host", () => {
       cleanup();
       vi.useRealTimers();
     }
+  });
+
+  it.each([["the volume card", "volume", false, "Ausgabe stummschalten"], ["the mixer's output", "mixer", false, "Ausgabe stummschalten"], ["the volume card's button", "volume", true, "Ausgabe stummschalten"],
+    ["the mixer's button", "mixer", true, "Ausgabe stummschalten"], ["“−”", "volume", true, "Lautstärke verringern"], ["“+”", "volume", true, "Lautstärke erhöhen"]] as const)("a tap on %s never reaches headphones that connect under it", async (_, kind, buttons, name) => {
+    const at = (mark: string) => film("Bluetooth in the middle").find((picture) => picture.mark === mark)!;
+    await showAudio(kind, { audio: told(at("before")), ...(buttons ? { controlMode: "buttons" as const, width: 500, height: 400 } : {}) });
+    await fingerTap(getByRole("button", name), () => say(at("connected")));
+    expect(sets()).toEqual([]);
+    // What the card shows is theirs, and so is the next tap.
+    expect(queryByRole("button", "Ausgabe: Stummschaltung aufheben")).toBeNull();
+    await fingerTap(getByRole("button", name));
+    expect(sets()).toHaveLength(1);
+    expect(sets()[0]).toMatchObject({ deviceId: "bt" });
+  });
+
+  it("a tap that would mute never opens another microphone that takes over under the finger", async () => {
+    const mics = (first: boolean) => { const [out, , , mic] = testAudio().devices; return { levels: true as const, sessions: [], devices: [out, { ...mic, active: first }, { ...mic, id: "btmic", active: !first, mute: true }] }; };
+    await showAudio("micmute", { audio: mics(true) });
+    await fingerTap(getByRole("button", /^Mikro/), () => act(async () => { fakeDeck.actions.patchSnapshot({ audio: mics(false) }); }));
+    expect(sets()).toEqual([]);
+    await fingerTap(getByRole("button", /^Mikro/));
+    expect(sets()).toEqual([{ deviceId: "btmic", mute: false }]);
   });
 
   it.each([["the volume card", "volume", ".volume-level"], ["the mixer's output", "mixer", ".mix-channel"]] as const)("a finger on %s never sets headphones that connect while it moves", async (_, kind, surface) => {

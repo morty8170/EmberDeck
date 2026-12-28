@@ -8,7 +8,7 @@ vi.mock("../DeckContext", async (original) => ({ ...(await original<object>()), 
 import { AudioDialog } from "../AgentDialogs";
 import { defaultProfile, loadSavedProfile, newWidget } from "../profile";
 import { emptySnapshot } from "../snapshotStore";
-import { allByRole, cleanup, click, getByRole, key, nameOf, queryByRole, render, settle } from "../test/dom";
+import { allByRole, cleanup, click, fingerTap, getByRole, key, nameOf, queryByRole, render, settle } from "../test/dom";
 import { fakeDeck } from "../test/fakeDeck";
 import { film, filmNames, watcher, type Picture } from "../test/mixerFilms";
 import { call, game, just, microphone, now, output, plain, scenarios, session, virtual, type MixerScenario } from "../test/mixerScenarios";
@@ -19,7 +19,8 @@ import { MixerHead } from "./MixerHead";
 
 const onOpen = vi.fn();
 let widget: Widget;
-const audio = ({ devices, sessions }: Pick<MixerScenario, "devices" | "sessions">) => ({ audio: { devices, sessions, levels: true } }) as unknown as Partial<Snapshot>;
+/** `levels`: a film says whether the host reads them, else it does. */
+const audio = (told: Pick<MixerScenario, "devices" | "sessions"> & { levels?: true }) => ({ audio: { devices: told.devices, sessions: told.sessions, levels: "levels" in told ? told.levels : true } }) as unknown as Partial<Snapshot>;
 /** The card as Grid draws it, with `width` px for its strips. */
 async function show(scenario: Pick<MixerScenario, "devices" | "sessions">, { width = 660, height = 240, config = {} as WidgetConfig } = {}) {
   widget = { ...newWidget("mixer", 0, 0), id: "mix", config };
@@ -165,6 +166,18 @@ describe("the mixer card on the PC", () => {
   });
 });
 
+it("gives the letters of a name only the room they have: where it has no margins, their size does not count on them", () => {
+  const css = readFileSync(join(__dirname, "../design/widgetLayout.css"), "utf8"), rules = css.slice(css.indexOf("/* A name is as large as")).split("}");
+  // 8 px more than the box, as its margins are outside of it; on a low, wide card there are none.
+  expect(rules.filter((rule) => /100cqi \+ /.test(rule)).map((rule) => /100cqi \+ var\(--beyond,8px\)/.test(rule))).toEqual([true, true, true]);
+  expect(css.slice(css.indexOf("&[data-lying]")).split("}").find((rule) => rule.includes(".mix-name {"))).toContain("--beyond:0px");
+});
+
+it("never squeezes the tiles of the list: each row is as high as its two lines, and the list scrolls", () => {
+  const css = readFileSync(join(__dirname, "mixerApps.css"), "utf8");
+  expect(css.split("}").find((rule) => rule.includes(".mixer-apps-list {") && rule.includes("display: grid"))).toContain("grid-auto-rows: max-content");
+});
+
 it("keeps room for “+N” beside its title on the title line, not on the card: a card cannot ask for its own width", () => {
   const css = readFileSync(join(__dirname, "../design/widgetLayout.css"), "utf8"), title = css.slice(css.indexOf("/* The title line:"), css.indexOf("/* On a low card the button"));
   expect(title.match(/--beside:/g)).toHaveLength(3);
@@ -190,6 +203,82 @@ describe("a touch on the mixer", () => {
     expect(places()).toContain("Edge");
     await act(async () => { vi.advanceTimersByTime(200); });
     expect(places()).toEqual(["Ausgabe", "Discord", "Spotify", "_", "Mikro"]);
+  });
+
+  it("gives no place away under the finger, however important somebody else becomes", async () => {
+    fake();
+    tracks(150);
+    // Three places: the output and two programs.
+    const [edge, spot, dis] = [session("msedge", "out", just), music(), session("Discord", "out", just)];
+    await show({ devices: plain, sessions: [edge, spot, dis] }, { width: 206 });
+    const before = places();
+    expect(before).toEqual(["Ausgabe", "Discord", "Spotify"]);
+    await pointer(fader("Spotify Lautstärke"), "pointerdown", 50);
+    await then({ devices: plain, sessions: [{ ...edge, ...call }, spot, dis] });
+    expect(places()).toEqual(before);
+    await pointer(fader("Spotify Lautstärke"), "pointerup", 50);
+    await act(async () => { vi.advanceTimersByTime(3100); });
+    expect(places()).toEqual(["Ausgabe", "Edge", "Spotify"]);
+  });
+
+  it("a turn of the wheel is a touch as well: nobody comes or goes for three seconds", async () => {
+    fake();
+    const [edge, spot, dis] = [session("msedge", "out", now), music(), session("Discord", "out", call)];
+    await show({ devices: plain, sessions: [edge, spot] });
+    const before = places();
+    await act(async () => { fader("Spotify Lautstärke").dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -100 })); });
+    expect(sent().at(-1)).toMatchObject({ sessions: [{ volume: .52 }] });
+    await then({ devices: plain, sessions: [edge, spot, dis] });
+    expect(places()).toEqual(before);
+    await act(async () => { vi.advanceTimersByTime(3100); });
+    expect(places()).toContain("Discord");
+  });
+
+  it("a choice in the list counts at once, also right after a touch", async () => {
+    fake();
+    await show({ devices: plain, sessions: [music(), session("msedge", "out", now), session("steam")] });
+    await key(fader("Spotify Lautstärke"), "ArrowUp");
+    await act(async () => { fakeDeck.actions.update((p) => { p.layouts.standard[0].widgets[0].config = { mixerHidden: ["msedge"], mixerPinned: ["steam"] }; }); });
+    await render(<Card />);
+    expect(places()).not.toContain("Edge");
+    expect(places()).toContain("Steam");
+  });
+
+  it("a tap on mute belongs to what the finger came down on: headphones that become the output meanwhile stay audible", async () => {
+    const phones = output("bt", "Kopfhörer (Demo Buds)", { active: true, communications: true });
+    await show({ devices: plain, sessions: [] });
+    await fingerTap(getByRole("button", "Ausgabe stummschalten"), () => then({ devices: [{ ...plain[0], active: false, communications: false }, phones, plain[1]], sessions: [] }));
+    expect(sent()).toEqual([]);
+    // The next tap is for them, and so is the keyboard, also after a finger that slid away from the button before.
+    await fingerTap(getByRole("button", "Ausgabe stummschalten"));
+    expect(sent()).toEqual([{ deviceId: "bt", mute: true }]);
+    await act(async () => { getByRole("button", "Ausgabe stummschalten").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 8 })); });
+    await then({ devices: plain, sessions: [] });
+    await click(getByRole("button", "Ausgabe stummschalten"));
+    expect(sent().at(-1)).toEqual({ deviceId: "out", mute: true });
+  });
+
+  it("a stream that opens during a drag gets the level the finger sets, not a part of it", async () => {
+    tracks(100);
+    const one = music({ volume: .4, lead: true }), next = session("Spotify", "out", { ...now, volume: .8 });
+    const levels = () => (sent().at(-1) as { sessions: { volume: number }[] }).sessions.map((s) => s.volume);
+    await show({ devices: plain, sessions: [one] });
+    await pointer(fader("Spotify Lautstärke"), "pointerdown", 20);
+    expect(levels()).toEqual([.8]);
+    // The next song begins at the volume Windows remembers for the program.
+    await then({ devices: plain, sessions: [{ ...one, volume: .8 }, next] });
+    await pointer(fader("Spotify Lautstärke"), "pointerup", 20);
+    expect(levels()).toEqual([.8, .8]);
+    await pointer(fader("Spotify Lautstärke"), "pointerdown", 60);
+    expect(levels()).toEqual([.4, .4]);
+    // The same when it comes while everything is at 0.
+    cleanup();
+    await show({ devices: plain, sessions: [one] });
+    await pointer(fader("Spotify Lautstärke"), "pointerdown", 100);
+    await then({ devices: plain, sessions: [{ ...one, volume: 0 }, { ...next, volume: 0 }] });
+    await pointer(fader("Spotify Lautstärke"), "pointerup", 100);
+    await pointer(fader("Spotify Lautstärke"), "pointerdown", 50);
+    expect(levels()).toEqual([.5, .5]);
   });
 
   it("on a low fader a tap changes nothing, and the level goes with the finger: 12 px are 10 %", async () => {
@@ -282,6 +371,11 @@ describe("the hard moments, played by the real host", () => {
     // Its sounds count for the launcher only until it is known as a game; then the silent launcher is gone.
     "a launcher with a silent stream": { launcher: quiet, "game not known yet": row9("Harbor", "_", "_"), "game known": row9("Harbor Tales", "_", "_"), "a minute later": row9("Harbor Tales", "_", "_") },
     "Bluetooth in the middle": Object.fromEntries(["before", "connected", "sound moved", "later", "battery empty", "back"].map((mark) => [mark, row9("Loud Music", "Blue Chat", "_")])),
+    // Windows' audio service restarts: nobody notices one failed try, and after some seconds without levels the launcher's
+    // open stream counts until they are back.
+    "one renewal fails": Object.fromEntries(["before", "not back yet", "back", "a minute later"].map((mark) => [mark, row9("Loud Music", "Paper Messenger", "Quick Browser")])),
+    "renewals fail for a while": { ...Object.fromEntries(["before", "still trying", "back"].map((mark) => [mark, row9("Loud Music", "Paper Messenger", "Quick Browser")])), "given up": row9("Loud Music", "Paper Messenger", "Quick Browser", "Harbor"),
+      later: row9("Loud Music", "Paper Messenger", "_") },
     "another output": Object.fromEntries(["before", "chosen", "sound moved", "later"].map((mark) => [mark, row9("Loud Music", "Quick Browser", "_")])),
   };
   it.each(Object.keys(wanted))("%s", async (name) => {
@@ -335,7 +429,11 @@ describe("the hard moments, played by the real host", () => {
     expect(seen).toEqual({ "both play": both, "muted for ten minutes": both, "between two videos": both, "the next video": both, "paused for ten minutes": both, "unmuted, still paused": both, "five minutes later": row9("Loud Music", "_", "_") });
   });
 
+  /** Every look at the clock is 200 ms later, so each step of a drag would be sent. */
+  const slowly = () => { let time = 1000; vi.spyOn(performance, "now").mockImplementation(() => (time += 200)); };
+
   it("a finger on the volume tile never sets headphones that connect while it moves", async () => {
+    slowly();
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 100, height: 40, right: 100, bottom: 40, x: 0, y: 0, toJSON: () => ({}) } as DOMRect);
     const at = (mark: string) => film("Bluetooth in the middle").find((one) => one.mark === mark)!;
     fakeDeck.reset({ snapshot: { ...emptySnapshot, ...audio(at("before")) } as Snapshot });
@@ -353,8 +451,30 @@ describe("the hard moments, played by the real host", () => {
     expect(sent()).toEqual([{ deviceId: "out", volume: .4 }, { deviceId: "bt", volume: .5 }]);
   });
 
+  it.each(["Lautstärke verringern", "Lautstärke erhöhen"])("a tap on “%s” of the volume tile never reaches headphones that connect under it", async (name) => {
+    const at = (mark: string) => film("Bluetooth in the middle").find((one) => one.mark === mark)!;
+    fakeDeck.reset({ snapshot: { ...emptySnapshot, ...audio(at("before")) } as Snapshot });
+    await render(<div className="app"><WidgetContent widget={{ ...newWidget("volume", 0, 0), id: "vol" }} onOpen={onOpen} /></div>);
+    await fingerTap(getByRole("button", name), () => act(async () => { fakeDeck.actions.patchSnapshot(audio(at("connected"))); }));
+    expect(sent()).toEqual([]);
+    await fingerTap(getByRole("button", name));
+    expect(sent()).toHaveLength(1);
+    expect(sent()[0]).toMatchObject({ deviceId: "bt" });
+  });
+
+  it("a tap that would mute never opens another microphone that takes over under the finger", async () => {
+    const mics = (first: boolean) => ({ devices: [plain[0], microphone({ active: first }), microphone({ id: "btmic", name: "Headset (Demo Buds)", active: !first, mute: true })], sessions: [] });
+    fakeDeck.reset({ snapshot: { ...emptySnapshot, ...audio(mics(true)) } as Snapshot });
+    await render(<div className="app"><WidgetContent widget={{ ...newWidget("micmute", 0, 0), id: "mic" }} onOpen={onOpen} /></div>);
+    await fingerTap(getByRole("button", /^Mikro/), () => act(async () => { fakeDeck.actions.patchSnapshot(audio(mics(false))); }));
+    expect(sent()).toEqual([]);
+    await fingerTap(getByRole("button", /^Mikro/));
+    expect(sent()).toEqual([{ deviceId: "btmic", mute: false }]);
+  });
+
   it("a finger on “Ausgabe” never sets another output than the one it began with: headphones that connect keep their volume", async () => {
     tracks(150);
+    slowly();
     const out = () => row().querySelector<HTMLElement>(".kind-output [role=slider]")!, level = () => out().getAttribute("aria-valuenow");
     await play("Bluetooth in the middle", { each: async ({ mark }) => {
       if (mark === "before") await pointer(out(), "pointerdown", 55);

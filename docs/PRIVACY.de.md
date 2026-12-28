@@ -75,8 +75,10 @@ oder Fenstertitel.
 
 Für den **Audiomixer** sieht EmberDeck viermal pro Sekunde nach, wie laut jedes Programm mit laufendem Ton gerade ist.
 Das ist eine Zahl je Programm, die Windows liefert, nie der Ton selbst; EmberDeck merkt sich nur, ob und wann etwas zu
-hören war, für ein paar Minuten und nur im Arbeitsspeicher. Um ein Gespräch zu erkennen, sieht es außerdem, ob ein
-Programm ein Mikrofon benutzt, nie was das Mikrofon aufnimmt. Nichts davon wird gespeichert oder protokolliert.
+hören war, für ein paar Minuten und nur im Arbeitsspeicher. Dass du ein Programm in EmberDeck stummgeschaltet hast, merkt
+es sich, bis du es wieder laut stellst oder schließt, damit es im Mixer stehen bleibt; auch das nur im Arbeitsspeicher und
+höchstens, bis EmberDeck endet. Um ein Gespräch zu erkennen, sieht es außerdem, ob ein Programm ein Mikrofon benutzt, nie
+was das Mikrofon aufnimmt. Nichts davon wird gespeichert oder protokolliert.
 
 **Akku-Abfragen.** Solange ein Widget **Akkus** zu sehen ist oder eines davon vor leeren Akkus warnt, liest EmberDeck die
 Stände, die Windows kennt. Kennt Windows keinen, kann EmberDeck Akku-Abfragen an unterstützte Funkempfänger und Geräte an
@@ -184,8 +186,9 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   den Favoriten; **Fenster** sendet die Titel offener Fenster für einen Fensterwechsler auf dem Dashboard des Geräts
   und, nur zusammen mit **System** und solange eine Hardware-Detail-Ansicht offen ist, die Namen der Programme mit der
   meisten Prozessor-, Speicher- und Grafiklast (Programmnamen verraten wie Fenstertitel, was jemand tut). Zu **Medien**
-  gehören die Programme im Audiomixer: Name, Symbol, Lautstärke und ob sie eben zu hören waren, aber nie, dass ein
-  Programm das Mikrofon benutzt, und welches dein Spiel ist, nur zusammen mit **Spiele**. Monitore,
+  gehören die Programme im Audiomixer: Name, Symbol, Lautstärke und ob sie eben zu hören waren, und die Namen derer, die
+  du in einem Mixer behalten oder aus ihm fernhalten willst, aber nie, dass ein Programm das Mikrofon benutzt, und welches
+  dein Spiel ist, nur zusammen mit **Spiele**. Monitore,
   Fenster, Anfragen und Discords Server und Kanäle werden nur über Platzhalter benannt, die nur diese Sitzung nutzen
   kann. Bilder wie Album-Cover und Spielgrafiken kommen über Adressen, die nur diese Sitzung nutzen kann.
   **Standardmäßig bekommt ein neues Gerät jeden Datenbereich** (in Installer und Kopplungsdialog lässt sich **Alle
@@ -449,10 +452,10 @@ Dienst bis zu seinem Ablauf stehen.
   weglassen** (Standard) zusätzlich ohne Wetterort, Monitor-ID, Tastenkürzel, Spieleprozesse, Programmpfade, Argumente
   und Adressen der Shortcuts, Notizen, Checklisten, Bilderordner (Bilderrahmen und Hintergrund von Standby), eine eigene
   Ping-Adresse, Feed-Adressen, GitHub-Repositories, Steam- und Discord-Favoriten, Namen und Kennungen der Audiogeräte in Audioprofilen, für ein Widget gewählte Akku-Geräte,
-  Home-Assistant-Entitäten (auch in Baukasten-Widgets, Widget-Vorlagen und Lang-Drücken-Aktionen),
+  für einen Audiomixer ausgewählte Apps, Home-Assistant-Entitäten (auch in Baukasten-Widgets, Widget-Vorlagen und Lang-Drücken-Aktionen),
   Spielebibliothek-Einstellungen und eigenen Hintergrund; Webadressen in Baukasten-Widgets, Vorlagen und
   Lang-Drücken-Aktionen behalten nur Schema, Host und Pfad. Selbst vergebene Namen (Seiten, Shortcuts, Audioprofile) und
-  die App-Namen in Audioprofilen und Mixer-Widgets bleiben. Ausgeschaltet ist der Export eine vollständige Kopie des
+  die App-Namen in Audioprofilen bleiben. Ausgeschaltet ist der Export eine vollständige Kopie des
   Profils mit all diesen Werten.
 - **Problem melden** (Einstellungen, und **Problem melden** im Menü des Symbols im Infobereich): nur wenn du ihn
   anforderst, als Textdatei in deinem Ordner **Downloads** gespeichert und im Explorer gezeigt; nichts wird hochgeladen

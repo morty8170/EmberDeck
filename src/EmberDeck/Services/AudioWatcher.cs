@@ -12,6 +12,20 @@ internal interface IAudioWatch : IDisposable
     void Renew();
 }
 
+/// <summary>What the watcher asks of one of Windows' sessions.</summary>
+internal interface IWatchedSession : IDisposable
+{
+    string Id { get; }
+    int Pid { get; }
+    bool System { get; }
+    bool Running { get; }
+    /// <summary>Its level; NotSupportedException when it has none.</summary>
+    float Peak { get; }
+    float Volume { get; }
+    bool Mute { get; }
+    void Subscribe(IAudioSessionEventsHandler events);
+}
+
 /// <summary>
 /// Listens to Windows for audio changes instead of asking every 2 seconds: devices (added, removed, enabled, new
 /// default), endpoint volume and mute, and the app sessions of every active output (new session, volume, mute,
@@ -20,7 +34,7 @@ internal interface IAudioWatch : IDisposable
 /// sessions of the microphones: of those only the state is read (is it in use), never a level or a sound, and no stream
 /// is opened. Session notifications need a multithreaded apartment, so everything here runs on thread-pool threads. When any
 /// part cannot be subscribed, <see cref="Complete"/> is false: the poll keeps reading every time as before, no levels are
-/// read, and <see cref="AudioService"/> tries again every 30 s.
+/// read, and <see cref="AudioService"/> tries again.
 /// </summary>
 internal sealed class AudioWatcher : IAudioWatch
 {
@@ -81,7 +95,6 @@ internal sealed class AudioWatcher : IAudioWatch
             {
                 // Half a subscription would leave parts silent: drop it, the poll reads every time instead.
                 ReleaseLocked(keepClient: true);
-                _listening.Lost();
                 Log.Error("audio-watch", ex);
             }
         }
@@ -94,7 +107,7 @@ internal sealed class AudioWatcher : IAudioWatch
         var list = manager.Sessions;
         for (var i = 0; i < list.Count; i++)
         {
-            var kept = new Kept(list[i], device.ID, microphone, _changed, _listening.RunningChanged);
+            var kept = new Kept(new WindowsSession(list[i]), device.ID, microphone, _changed, _listening.RunningChanged);
             _sessions.Add(kept);
             kept.Start(_program);
         }
@@ -121,12 +134,25 @@ internal sealed class AudioWatcher : IAudioWatch
 
     public void Dispose() { lock (_gate) { _disposed = true; _listening.Release(); ReleaseLocked(keepClient: false); } }
 
+    private sealed class WindowsSession(AudioSessionControl session) : IWatchedSession
+    {
+        private AudioMeterInformation? _meter;
+        public string Id => session.GetSessionInstanceIdentifier;
+        public int Pid => (int)session.GetProcessID;
+        public bool System => session.IsSystemSoundsSession;
+        public bool Running => session.State == AudioSessionState.AudioSessionStateActive;
+        public float Peak => (_meter ??= session.AudioMeterInformation).MasterPeakValue;
+        public float Volume => session.SimpleAudioVolume.Volume;
+        public bool Mute => session.SimpleAudioVolume.Mute;
+        public void Subscribe(IAudioSessionEventsHandler events) => session.RegisterEventClient(events);
+        public void Dispose() => session.Dispose();
+    }
+
     /// <summary>One session kept open, with its notifications: volume, mute and playing state are changes, an ended session
     /// also renews the subscriptions. Of a microphone's session only "in use or not" counts.</summary>
-    private sealed class Kept(AudioSessionControl session, string output, bool microphone, Action<bool> changed, Action runningChanged) : IListenSession, IAudioSessionEventsHandler, IDisposable
+    internal sealed class Kept(IWatchedSession session, string output, bool microphone, Action<bool> changed, Action runningChanged) : IListenSession, IAudioSessionEventsHandler, IDisposable
     {
         private volatile bool _running;
-        private AudioMeterInformation? _meter;
         public string Id { get; private set; } = "";
         public string Program { get; private set; } = "";
         public string Output => output;
@@ -136,13 +162,13 @@ internal sealed class AudioWatcher : IAudioWatch
         public void Start(Func<int, bool, string?> program)
         {
             // Subscribed first: a change after this read arrives as a notification.
-            session.RegisterEventClient(this);
+            session.Subscribe(this);
             try
             {
-                Id = session.GetSessionInstanceIdentifier;
-                var pid = (int)session.GetProcessID;
-                Program = program(pid, pid == 0 || session.IsSystemSoundsSession) ?? "";
-                _running = session.State == AudioSessionState.AudioSessionStateActive;
+                Id = session.Id;
+                var pid = session.Pid;
+                Program = program(pid, pid == 0 || session.System) ?? "";
+                _running = session.Running;
             }
             catch (Exception ex) when (AudioService.SessionGone(ex)) { /* it ended just now: nobody listens to it */ }
         }
@@ -151,9 +177,9 @@ internal sealed class AudioWatcher : IAudioWatch
         {
             try
             {
-                var peak = (_meter ??= session.AudioMeterInformation).MasterPeakValue;
+                var peak = session.Peak;
                 // Silent: volume and mute need no look.
-                return AudioHeard.Audible(peak, 1, false) && AudioHeard.Audible(peak, session.SimpleAudioVolume.Volume, session.SimpleAudioVolume.Mute);
+                return AudioHeard.Audible(peak, 1, false) && AudioHeard.Audible(peak, session.Volume, session.Mute);
             }
             catch (NotSupportedException) { return null; /* this session has no level */ }
             catch (Exception ex) when (AudioService.SessionGone(ex)) { return false; /* it ended just now */ }

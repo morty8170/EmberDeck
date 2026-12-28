@@ -72,8 +72,10 @@ and only kept for the next reading; never paths, command lines or window titles.
 
 For the **Audio mixer** EmberDeck looks at how loud each program with a running audio stream is, four times a second. It
 is one number per program that Windows provides, never the sound itself; EmberDeck only notes whether something could be
-heard and when, for a few minutes and in memory only. To recognise a call it also sees whether a program is using a
-microphone, never what the microphone picks up. Nothing of this is saved or logged.
+heard and when, for a few minutes and in memory only. That you muted a program in EmberDeck it remembers until you unmute
+or close the program, so that it stays in the mixer; also in memory only, and at the latest until EmberDeck ends. To
+recognise a call it also sees whether a program is using a microphone, never what the microphone picks up. Nothing of
+this is saved or logged.
 
 **Battery queries.** While a **Batteries** widget is shown, or one of them warns about low batteries, EmberDeck reads the
 levels Windows knows. Where Windows has none, it may send battery queries to supported wireless receivers and devices on
@@ -174,8 +176,9 @@ for connections from your own home network. It is described in [Phone and tablet
   play, with the favourites; **Windows** sends the titles of open windows for a window switcher on the device's
   dashboard and, only together with **System** and while a hardware detail view is open, the names of the programs with
   the most processor, memory and graphics load (program names tell what someone does, like window titles). **Media**
-  includes the programs in the audio mixer: name, icon, volume and whether they were heard just now, but never that a
-  program uses the microphone, and which one is your game only together with **Games**. Monitors,
+  includes the programs in the audio mixer: name, icon, volume and whether they were heard just now, and the names of
+  those you chose to keep in a mixer or away from it, but never that a program uses the microphone, and which one is your
+  game only together with **Games**. Monitors,
   windows, requests and Discord's servers and channels are named only by stand-ins that only that session can use.
   Pictures such as album covers and game art are served through addresses that only that session can use. **By default a
   new device gets every data area** (you can turn off **All data areas** in the installer and the pairing dialog; then
@@ -433,10 +436,10 @@ then, if you like, uninstall with **Also delete settings, dashboards and saved c
   paths, arguments and addresses of shortcuts, notes, checklists, picture folders (picture frame and the background of
   Standby), an own ping address, news feed addresses, GitHub
   repositories, Steam and Discord favourites, names and ids of the audio devices in audio profiles, battery devices
-  chosen for a widget, Home Assistant entities (also in built widgets, widget templates and long-press actions), game
+  chosen for a widget, the apps chosen for an audio mixer, Home Assistant entities (also in built widgets, widget templates and long-press actions), game
   library settings and an own background; web addresses in built widgets, templates and long-press actions keep only
   scheme, host and path. Names you gave yourself (pages, shortcuts, audio profiles) and the app names in audio profiles
-  and mixer widgets stay. Switched off, the export is a complete copy of the profile with all of these.
+  stay. Switched off, the export is a complete copy of the profile with all of these.
 - **Report a problem** (*Problem melden*, Settings, and **Report a problem** in the tray icon's menu): only when you
   ask for it, saved as a text file in your **Downloads** folder and shown in Explorer; nothing is uploaded or sent.
   The preview shows exactly the text of the file. It is built from fixed fields (versions, states, counts, error types

@@ -42,6 +42,8 @@ describe("which programs a mixer shows", () => {
   it("takes a running stream for “heard” only where the host cannot read levels", () => {
     expect(shown(scenarios.quietStreams, true)).toEqual([]);
     expect(shown(scenarios.quietStreams, false)).toEqual(["Some App", "Steam"]);
+    // What was heard before the levels went away still was.
+    expect(names(mixer([session("msedge", "out", just), session("Spotify")], {}, false))).toEqual(["Edge"]);
   });
 
   it("shows a pinned program although it is also hidden, and one of Windows' own when pinned", () => {
@@ -89,6 +91,14 @@ describe("when places are short", () => {
     expect([2, 3, 4, 5, 6].map((places) => text(scenarios[id], places))).toEqual(wanted);
   });
 
+  it("what was heard a moment ago comes before a pin that is silent, and a pin that sounds before everything", () => {
+    const [edge, steam] = [session("msedge", "out", just), session("steam")], choice = { pinned: ["steam"] };
+    const seated = (...sessions: AudioSession[]) => seat([], mixer(sessions, choice), choice, 1);
+    expect(seated(edge, steam)).toEqual(["msedge"]);
+    expect(seated({ ...edge, ...now, ...game }, { ...steam, ...now })).toEqual(["steam"]);
+    // Only what is silent and not pinned counts less.
+    expect(names(byImportance(mixer([session("Spotify"), steam, edge], { ...choice, mode: "all" }), choice, []))).toEqual(["Edge", "Steam", "Spotify"]);
+  });
   it("without a title line “+N” is a strip and takes the last program's place when it is needed", () => {
     expect([2, 3, 4, 5].map((places) => text(scenarios.headsetGame, places, { titled: false }))).toEqual(["+3", "Skyline Drift, +2", "Skyline Drift, Mikro, +2", "Skyline Drift, Discord, Spotify, Mikro"]);
   });

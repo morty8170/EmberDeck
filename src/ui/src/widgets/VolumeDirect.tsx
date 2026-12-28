@@ -56,7 +56,7 @@ export function VolumeCard() {
   const muteLabel = muted ? t("{name}: Stummschaltung aufheben", { name: t("Ausgabe") }) : t("{name} stummschalten", { name: t("Ausgabe") });
   const step = (way: -1 | 1) => <button type="button" className="level-button"
     aria-label={way < 0 ? t("{label} verringern", { label: t("Lautstärke") }) : t("{label} erhöhen", { label: t("Lautstärke") })}
-    disabled={mayControl && shown === (way < 0 ? 0 : 100)} onClick={() => level.commit(Math.round(volumeStep(level.value / 100, way) * 100))}>{way < 0 ? <Minus /> : <Plus />}</button>;
+    disabled={mayControl && shown === (way < 0 ? 0 : 100)} onClick={level.set(Math.round(volumeStep(level.value / 100, way) * 100))}>{way < 0 ? <Minus /> : <Plus />}</button>;
   const mixerButton = <button ref={mixer} type="button" className={`level-button volume-mixer${more ? "" : " level-tucked"}`} aria-label={t("Mixer öffnen")}
     title={t("Mixer öffnen")} onClick={openMixer}><SlidersVertical />{words && <span>{t("Mixer")}</span>}</button>;
   return <div ref={root} className="volume-card">

@@ -31,6 +31,9 @@ internal sealed class AudioListening : IDisposable
     /// <summary>Held while levels are read, so the watcher never releases a session in the middle of a reading. Windows'
     /// notifications must not take it: releasing a session waits for them.</summary>
     private readonly Lock _reading = new();
+    /// <summary>Held from the look at the running sessions until it is told, so an older look never overtakes a newer one
+    /// (Windows notifies on several threads). Nothing under it waits for Windows.</summary>
+    private readonly Lock _looking = new();
     private readonly Lock _schedule = new();
     private volatile IReadOnlyList<IListenSession>? _sessions;
     private volatile bool _reads;
@@ -46,6 +49,10 @@ internal sealed class AudioListening : IDisposable
     /// <summary>Levels are read: what is not marked as heard is silent. Otherwise nobody knows.</summary>
     public bool Reads => _reads;
 
+    /// <summary>Watching begins: levels will be read, and until somebody knows better nothing is heard. So no silent open
+    /// stream stands in for the first seconds.</summary>
+    public void Begin() => _reads = true;
+
     /// <summary>The sessions from now on.</summary>
     public void Keep(IReadOnlyList<IListenSession> sessions)
     {
@@ -57,20 +64,23 @@ internal sealed class AudioListening : IDisposable
     /// known stays, a call has no break.</summary>
     public void Release() { lock (_reading) _sessions = null; }
 
-    /// <summary>The sessions cannot be watched: no levels, no streams.</summary>
+    /// <summary>The sessions cannot be watched, and not only for a moment (AudioService.Patience): no levels, no streams.</summary>
     public void Lost()
     {
         lock (_reading) { _sessions = null; _reads = false; }
-        _heard.Streams([], []);
+        lock (_looking) _heard.Streams([], []);
         Report(false);
     }
 
     /// <summary>A stream started or stopped. Called on Windows' notification threads: short, without a call to Windows.</summary>
     public void RunningChanged()
     {
-        if (_sessions is not { } sessions) return;
-        _heard.Streams([.. sessions.Where(s => s.Running && !s.Microphone).Select(s => new AudioHeard.Stream(s.Program, s.Output, s.Id))],
-            [.. sessions.Where(s => s.Running && s.Microphone).Select(s => s.Program).Distinct()]);
+        lock (_looking)
+        {
+            if (_sessions is not { } sessions) return;
+            _heard.Streams([.. sessions.Where(s => s.Running && !s.Microphone).Select(s => new AudioHeard.Stream(s.Program, s.Output, s.Id))],
+                [.. sessions.Where(s => s.Running && s.Microphone).Select(s => s.Program).Distinct()]);
+        }
         Report(false);
     }
 

@@ -79,11 +79,11 @@
   /* A name is as large as its longest word allows, down to 12 px. It takes whole words only, as many as its lines hold; the
      tooltip has the rest. Its box is a little wider than the strip's content, as the words may be. */
   & .mix-name {container:mix-name / inline-size;line-height:1.2}
-  & .mix-title.long {display:block;-webkit-line-clamp:none;white-space:normal;hyphens:none;margin:0 -5px;padding:0 0 .06em;max-height:2.46em;font-size:clamp(12px,min(24cqi,(100cqi + 8px) / var(--word)),1em)}
+  & .mix-title.long {display:block;-webkit-line-clamp:none;white-space:normal;hyphens:none;margin:0 -5px;padding:0 0 .06em;max-height:2.46em;font-size:clamp(12px,min(24cqi,(100cqi + var(--beyond,8px)) / var(--word)),1em)}
   & .mix-title.long:has(+ small) {max-height:1.34em;padding-bottom:.1em;margin-bottom:-.1em}
   & .mix-word {display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:top;line-height:1.36;margin-block:-.08em}
   & .mix-word.soft {white-space:normal;hyphens:manual;line-height:1.18;margin-block:0;padding-bottom:.1em}
-  & .mix-name .mix-line {margin-inline:-5px;max-width:calc(100% + 10px);padding-bottom:.16em;line-height:1.25;font-size:clamp(12px,min(20cqi,(100cqi + 8px) / var(--line)),.86em)}
+  & .mix-name .mix-line {margin-inline:-5px;max-width:calc(100% + 10px);padding-bottom:.16em;line-height:1.25;font-size:clamp(12px,min(20cqi,(100cqi + var(--beyond,8px)) / var(--line)),.86em)}
 }
 :root[data-ultra] .app .widget .mixer-board.fit {
   container:board / size;
@@ -120,7 +120,7 @@
   }
   @container board (height < 121px) {
     & .mix-strip .mix-name {height:1.34em}
-    & .mix-strip .mix-title.long {max-height:1.32em;padding-bottom:.1em;font-size:clamp(12px,min(24cqi,(100cqi + 8px) / var(--whole)),1em)}
+    & .mix-strip .mix-title.long {max-height:1.32em;padding-bottom:.1em;font-size:clamp(12px,min(24cqi,(100cqi + var(--beyond,8px)) / var(--whole)),1em)}
     & .mix-word.soft {white-space:nowrap}
     & .mix-strip .mix-line {display:none}
   }
@@ -159,7 +159,7 @@
     & .mix-strip .fader > output {grid-area:1/1;align-self:end;justify-content:flex-start;gap:9px;font-size:max(13px,min(calc(28px * var(--card-text)),calc((100cqw/var(--slots) - 120px)/3.3)))}
     & .mix-number small {display:inline}
     & .mix-strip .fader-hit {grid-area:1/2/span 2;height:100%;padding:0;margin:0}
-    & .mix-strip .mix-name {grid-area:2/1;align-items:flex-start;text-align:left;margin:0;padding:0;font-size:max(13px,calc(16px * var(--card-text)));height:auto}
+    & .mix-strip .mix-name {--beyond:0px;grid-area:2/1;align-items:flex-start;text-align:left;margin:0;padding:0;font-size:max(13px,calc(16px * var(--card-text)));height:auto}
     & .mix-strip .mix-name > * {margin-inline:0;max-width:100%}
   }
 }

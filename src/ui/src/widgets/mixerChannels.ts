@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { useDeckActions, useSnapshotOf } from "../DeckContext";
 import { t } from "../i18n";
-import { choiceOf, inOrder, isShown, level, outputLine, programs, reopen, seat, spread, type MixerChoice, type Program as App, type Seats } from "../mixer";
+import { choiceOf, inOrder, isShown, level, outputLine, programs, reopen, seat, seatClosed, spread, type MixerChoice, type Program as App, type Seats } from "../mixer";
 import { useControlHint, useMayControl } from "../remote/deviceControl";
 import type { AudioDevice, Widget } from "../types";
 
@@ -137,12 +137,12 @@ export function useSeats(from: string, key: string | null, resting: boolean, nex
 }
 
 /** Every program of a mixer that has room for all (the PC's window, the sheet of a phone or tablet), in the order of the card it
- * belongs to; null is a place that became free. Without a card it shows "Nur Wichtiges". `everything`: all apps, also hidden
- * ones, for as long as it is open. */
-export function useWholeMixer(card: Widget | undefined) {
+ * belongs to; null is a place that became free (never with `closed`). Without a card it shows "Nur Wichtiges". `everything`: all
+ * apps, also hidden ones, for as long as it is open. */
+export function useWholeMixer(card: Widget | undefined, closed = false) {
   const [everything, setEverything] = useState(false), own = choiceOf(card?.config), choice: MixerChoice = everything ? { mode: "all", pinned: own.pinned } : own;
   const mixer = useMixer(choice), { apps, resting } = mixer;
-  const seats = useSeats(card?.id ?? "", String(everything), resting, (before) => seat(before, apps, choice, Infinity), false);
+  const seats = useSeats(card?.id ?? "", String(everything), resting, (before) => (closed ? seatClosed : seat)(before, apps, choice, Infinity), false);
   return { ...mixer, seated: seats.map((key) => apps.find((p) => p.key === key) ?? null), everything, toggle: () => setEverything((v) => !v) };
 }
 
@@ -172,7 +172,9 @@ export function useChannel(channel: MixChannel) {
     if (change.volume !== undefined) {
       const known = starts?.get(channel.key), start = known && known.from === channel.from ? known : { from: channel.from, shown: channel.volume, volumes: new Map<string, number>() };
       starts?.set(channel.key, start);
-      for (const s of sessions) if (!start.volumes.has(s.id)) start.volumes.set(s.id, s.volume);
+      // One that opened during the drag has what the finger set by then: taken back to where the drag began.
+      const since = channel.volume < .005 ? null : start.shown / channel.volume;
+      for (const s of sessions) if (!start.volumes.has(s.id)) start.volumes.set(s.id, since === null ? start.shown : s.volume * since);
       volumes = spread(sessions.map((s) => start.volumes.get(s.id)!), start.shown, change.volume);
     }
     void run("audio.set", { sessions: sessions.map(({ deviceId: on, id }, i) => ({ deviceId: on, sessionId: id, ...(volumes ? { volume: volumes[i] } : {}) })), ...(change.mute === undefined ? {} : { mute: change.mute }) });

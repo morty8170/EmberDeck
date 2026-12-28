@@ -17,6 +17,7 @@ import { Empty } from "./Basics";
 import { MixerAppsPanel } from "./mixerAppsParts";
 import { microphoneChannel, outputChannel, programChannel, setMore, useChannel, useMixer, useSeats, useWholeMixer, type MixChannel } from "./mixerChannels";
 import { ProgramSign } from "./ProgramSign";
+import { useTapTarget } from "./tapTarget";
 
 /** A device name as words of their own (styles/new-widgets.css): lines break only between words, and a single word wider
  * than the card ends with "…" instead of breaking inside it ("Speak|ers" on a narrow card). Spaces stay text. */
@@ -139,7 +140,7 @@ function StripName({ channel: { name, detail }, em, room = Infinity, lines = 1 }
  * many it may take. */
 interface StripProps { channel: MixChannel; em: (text: string) => number; room?: number; lines?: number }
 function MixStrip({ channel, em, room, lines }: StripProps) {
-  const { set, refuse, mayControl } = useChannel(channel), { mute, kind, program, spoken: name } = channel;
+  const { set, refuse, mayControl } = useChannel(channel), { mute, kind, program, spoken: name } = channel, finger = useTapTarget(channel.key);
   const Icon = kind === "input" ? (mute ? MicOff : Mic) : mute ? VolumeX : Volume2;
   return (
     <div className={`mix-strip kind-${kind}${mute ? " muted" : ""}`} title={channel.whole}>
@@ -148,7 +149,7 @@ function MixStrip({ channel, em, room, lines }: StripProps) {
       <Fader target={channel.key} label={channel.label} value={channel.volume} onCommit={(volume) => set({ volume })} disabled={!mayControl} onRefused={refuse}
         sign={<>{program && <ProgramSign program={program} />}<span className="mix-state"><Icon /></span></>} />
       <button className="icon-button mix-mute" aria-pressed={mute} aria-disabled={!mayControl || undefined} aria-label={mute ? t("{name}: Stummschaltung aufheben", { name }) : t("{name} stummschalten", { name })}
-        onClick={() => set({ mute: !mute })}><Icon size={22} /></button>
+        onPointerDown={finger.down} onClick={finger.tap(() => set({ mute: !mute }))}><Icon size={22} /></button>
       <StripName channel={channel} em={em} room={room} lines={lines} />
     </div>
   );

@@ -115,6 +115,11 @@ internal sealed class AudioHeard(Func<TimeSpan> clock)
             if (memory.Last < last) memory.Last = last;
         }
     }
+    /// <summary>The silenced program goes on in these processes.</summary>
+    public void RunsIn(string program, IReadOnlyCollection<int> processes)
+    {
+        lock (_gate) if (_programs.TryGetValue(program, out var memory) && memory.Silenced is { } silenced) memory.Silenced = (processes, silenced.At);
+    }
     /// <summary>The silenced program was closed: started again, it does not come back by itself.</summary>
     public void Ended(string program) { lock (_gate) if (_programs.TryGetValue(program, out var memory)) memory.Silenced = null; }
     /// <summary>The programs silenced before <paramref name="seen"/>; a look at Windows from that moment says nothing about

@@ -83,6 +83,15 @@ export function getByRole(role: string, name?: string | RegExp, scope: ParentNod
 }
 
 export async function click(element: Element) { await act(async () => { (element as HTMLElement).click(); }); await settle(); }
+/** A finger's tap; `meanwhile` happens while it is down. */
+export async function fingerTap(element: Element, meanwhile?: () => unknown) {
+  const pointer = (type: string) => act(async () => { element.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 8, isPrimary: true, pointerType: "touch", button: 0 })); });
+  await pointer("pointerdown");
+  await meanwhile?.();
+  await pointer("pointerup");
+  await act(async () => { element.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 })); });
+  await settle();
+}
 export async function key(element: Element, value: string) {
   await act(async () => { element.dispatchEvent(new KeyboardEvent("keydown", { key: value, bubbles: true, cancelable: true })); });
 }

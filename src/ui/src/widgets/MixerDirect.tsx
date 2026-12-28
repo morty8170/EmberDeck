@@ -8,7 +8,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Re
 import { createPortal } from "react-dom";
 import { ChevronRight, LockKeyhole, Mic, MicOff, SlidersVertical, Volume2, VolumeX } from "lucide-react";
 import { t } from "../i18n";
-import { byImportance, channelOrder, choiceOf, outputsOf, reopen, seat } from "../mixer";
+import { byImportance, channelOrder, choiceOf, outputsOf, seatClosed } from "../mixer";
 import { useControlHint, useMayControl } from "../remote/deviceControl";
 import type { Widget } from "../types";
 import { LevelName, LevelSurface, LevelValue, useLevel, useLevelStyle } from "./audioLevel";
@@ -56,7 +56,7 @@ const placeOf = ({ program, key, kind }: MixChannel) => program ? `app ${key}` :
 
 /** Every channel of the mixer as long rows: the programs of the card's choice, or all apps. */
 export function MixerSheet({ selection, returnFocus, onClose }: { selection?: Widget; returnFocus?: RefObject<HTMLElement | null>; onClose: () => void }) {
-  const { devices, output, mic, audioError, seated, touch, everything, toggle } = useWholeMixer(selection);
+  const { devices, output, mic, audioError, seated, touch, everything, toggle } = useWholeMixer(selection, true);
   const channels = output && [outputChannel(output, devices), ...seated.flatMap((p) => p ? [programChannel(p, touch, output.id, outputsOf(p, devices).join(", ") || undefined)] : []), ...(mic ? [microphoneChannel(mic)] : [])];
   const mayControl = useMayControl();
   const hint = useControlHint();
@@ -88,7 +88,7 @@ export function MixerCard({ widget }: { widget: Widget }) {
   const { hidden, more: place } = form;
   // The surfaces fill the card, so a gap closes here: the order stays, the width changes.
   const chosen = channels.slice(0, form.shown), room = chosen.filter((c) => c.kind === "app").length;
-  const seats = useSeats(widget.id, width > 0 ? String(room) : null, resting, (before) => reopen(seat(before.filter((key) => apps.some((p) => p.key === key)), apps, choice, room)), true);
+  const seats = useSeats(widget.id, width > 0 ? String(room) : null, resting, (before) => seatClosed(before, apps, choice, room), true);
   const shown = [...chosen.filter((c) => c.kind === "output"), ...seats.flatMap((key) => channels.filter((c) => c.key === key)), ...chosen.filter((c) => c.kind === "input")];
   const px = (value: number) => `${Math.round(value * 10) / 10}px`;
   return <div ref={root} className="fit-box mix-card" data-more={place} {...touch.on} style={{ "--gap": px(form.gap), "--cols": form.cols, "--rows": form.rows, "--name": px(form.name),

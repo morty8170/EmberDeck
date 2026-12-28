@@ -336,6 +336,21 @@ public sealed class RemoteProjectionDataTests
         Assert.Empty(RemoteProjection.Friends(null)["friends"]!.AsArray());
     }
 
+    /// <summary>The programs a mixer always or never shows are names of programs, also of ones that are not open.</summary>
+    [Fact]
+    public void The_chosen_programs_of_a_mixer_go_only_with_the_media_data_area()
+    {
+        var profile = JsonNode.Parse(ProfileJson)!;
+        const string mixer = """{ "id": "w-mixer", "kind": "mixer", "x": 0, "y": 8, "w": 4, "h": 2, "config": { "mixerMode": "all", "mixerPinned": ["ProbePlayer"], "mixerHidden": ["ProbeDating"] } }""";
+        profile["layouts"]!["standard"]![0]!["widgets"]!.AsArray().Add(JsonNode.Parse(mixer));
+        JsonNode Sent(RemoteScopes scopes) => RemoteProjection.Profile(profile, scopes, new RemoteHandles(), Base, null);
+        JsonObject Config(RemoteScopes scopes) => Sent(scopes)["layouts"]!["standard"]![0]!["widgets"]!.AsArray().Single(w => w!["id"]!.GetValue<string>() == "w-mixer")!["config"]!.AsObject();
+        Assert.DoesNotContain("Probe", Sent(RemoteScopes.Default & ~RemoteScopes.Media).ToJsonString());
+        Assert.Equal("all", Config(RemoteScopes.Default & ~RemoteScopes.Media)["mixerMode"]!.GetValue<string>());
+        var with = Config(RemoteScopes.Default | RemoteScopes.Media);
+        Assert.Equal(("ProbePlayer", "ProbeDating"), (with["mixerPinned"]![0]!.GetValue<string>(), with["mixerHidden"]![0]!.GetValue<string>()));
+    }
+
     [Fact]
     public void Favourite_friends_go_only_with_the_friends_data_area()
     {

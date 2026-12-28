@@ -311,6 +311,26 @@ public sealed class AudioCommandTests : IDisposable
         _processes.Add(11, "music", product: "Loud Music"); _windows.Session("m", "game", 11, running: true, mute: true);
         Assert.Null(Text(Session("m"), "heard"));
     }
+    /// <summary>A browser may play the next video from another of its processes.</summary>
+    [Fact]
+    public void Silenced_here_goes_on_when_the_program_plays_from_another_process()
+    {
+        HeardMusic();
+        _audio.Set(J("""{"sessions":[{"deviceId":"game","sessionId":"m"}],"mute":true}"""));
+        _audio.Listening.Keep([]);
+        _time.Advance(TimeSpan.FromSeconds(40));
+        _processes.Add(41, "music", product: "Loud Music");
+        _windows.End("m"); _windows.Session("next", "game", 41, running: true, mute: true); _processes.Remove(11);
+        Assert.Equal("recent", Text(Session("next"), "heard"));
+        // No session for a while, but its new process lives.
+        _windows.End("next"); _audio.Read();
+        _windows.Session("m", "game", 41, mute: true);
+        Assert.Equal("recent", AfterAnHour());
+        // Closed, and seen so: over.
+        _windows.End("m"); _processes.Remove(41); _audio.Read();
+        _processes.Add(41, "music", product: "Loud Music"); _windows.Session("m", "game", 41, running: true, mute: true);
+        Assert.Null(Text(Session("m"), "heard"));
+    }
     private void HeardMusic(string id = "m")
     {
         _windows.Session(id, "game", 11, running: true);

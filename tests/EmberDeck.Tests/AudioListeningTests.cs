@@ -141,6 +141,55 @@ public sealed class AudioListeningTests : IDisposable
     }
 
     [Fact]
+    public void Before_the_first_sessions_are_known_nothing_is_heard_instead_of_everything()
+    {
+        _listening.Begin();
+        Assert.True(_listening.Reads);
+        Pass(60);
+        Assert.Equal((0, 0), (_changes, _time.Waiting));
+    }
+
+    /// <summary>A microphone session whose look can be held in the middle.</summary>
+    private sealed class HeldMicrophone : IListenSession
+    {
+        public readonly ManualResetEventSlim Looked = new(), Go = new();
+        private int _looks;
+        public volatile bool Uses = true;
+        public string Id => "mic"; public string Program => "chat"; public string Output => "mic"; public bool Microphone => true;
+        public bool Running
+        {
+            get
+            {
+                var uses = Uses;
+                if (Interlocked.Increment(ref _looks) == Held) { Looked.Set(); Go.Wait(TimeSpan.FromSeconds(30)); }
+                return uses;
+            }
+        }
+        public int Held = int.MaxValue;
+        public int Looks => _looks;
+        public bool? Audible() => null;
+    }
+
+    /// <summary>Windows notifies on several threads. A look from before the call ended must not be told after it.</summary>
+    [Fact]
+    public async Task An_older_look_at_the_streams_never_comes_after_a_newer_one()
+    {
+        var chat = new Session("chat") { Running = true }; var microphone = new HeldMicrophone();
+        _listening.Keep([chat, microphone]);
+        // Each look asks twice, first for the streams, then for the microphones: it is held in the second.
+        microphone.Held = microphone.Looks + 2;
+        var older = Task.Run(_listening.RunningChanged);
+        Assert.True(microphone.Looked.Wait(TimeSpan.FromSeconds(30)));
+        microphone.Uses = false;
+        var newer = Task.Run(_listening.RunningChanged);
+        await Task.WhenAny(newer, Task.Delay(300)); // it waits for the older one, or is done
+        microphone.Go.Set();
+        await Task.WhenAll(older, newer);
+        Pass(12);
+        Assert.False(_heard.State("chat").Mic);
+    }
+
+    [Fact]
     public void Sessions_that_have_no_level_at_all_take_the_mark_away()
     {
         var music = new Session("music") { Running = true, Sound = null };

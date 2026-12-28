@@ -33,11 +33,12 @@ export interface Program {
 }
 
 /** Every program with a session, in Windows' order. `levels`: the host reads levels. Without them a running stream stands for
- * "heard"; never decided by "nobody is heard", which is what a quiet evening looks like. */
+ * "heard" as well (what was heard before still counts); never decided by "nobody is heard", which is what a quiet evening
+ * looks like. */
 export function programs(sessions: readonly AudioSession[], levels = true): Program[] {
   const found = new Map<string, Program>();
   for (const s of sessions) {
-    const save = (s.owner ?? s.name).trim().slice(0, LETTERS), key = s.system ? "system" : appKey(save), own = appKey(s.name), heard = levels ? s.heard : s.playing ? "now" : undefined;
+    const save = (s.owner ?? s.name).trim().slice(0, LETTERS), key = s.system ? "system" : appKey(save), own = appKey(s.name), heard = !levels && s.playing ? "now" : s.heard;
     let p = found.get(key);
     if (!p) found.set(key, p = { key, names: [appKey(save)], save, title: s.title || save, icon: s.icon, sessions: [], mic: false, mute: false, game: false, helper: helper.test(save), system: !!s.system });
     p.sessions.push(s);
@@ -106,6 +107,10 @@ export function seat(before: Seats, apps: readonly Program[], choice: MixerChoic
 }
 /** When a card is opened anew (another page and back) its gaps close; the order stays. */
 export const reopen = (before: Seats): Seats => before.filter((key) => key !== null);
+/** The same without gaps, for a phone's or tablet's card and its sheet, where one is closed at once: a new program comes after
+ * the ones that stay, not to where one left. */
+export const seatClosed = (before: Seats, apps: readonly Program[], choice: MixerChoice, room: number): Seats =>
+  reopen(seat(before.filter((key) => apps.some((p) => p.key === key)), apps, choice, room));
 /** Who gets a place first when a card has to say how many fit (a phone's or tablet's): the ones `seat` would keep. */
 export function byImportance(apps: readonly Program[], choice: MixerChoice, before: Seats): Program[] {
   const at = (p: Program) => { const i = before.indexOf(p.key); return i < 0 ? before.length + apps.indexOf(p) : i; };
