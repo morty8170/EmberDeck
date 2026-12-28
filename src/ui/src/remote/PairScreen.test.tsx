@@ -3,6 +3,7 @@
 // the EmberDeck app; its browser shows the way to it. Invented names and codes.
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { preloadParts } from "../lazyPart";
 import vector from "./protocol-vector-v1.json";
 import { cleanup, click, getByRole, queryByRole, render, settle, type } from "../test/dom";
 import type { DeviceInfo } from "./device";
@@ -11,11 +12,12 @@ import type { LinkState, RemoteLink } from "./remoteLink";
 import type { HeldPair } from "./heldPair";
 import { PairScreen, PAIR_CONNECT_MS } from "./PairScreen";
 import type { PhotoResult } from "./qrPhoto";
+import { RELOAD_KEY } from "./reloadGuard";
 import { RemoteLinkContext } from "./useLink";
 
 /** What the photo shows (reading one: qrPhoto.test.ts). */
-const photo = vi.hoisted(() => ({ result: null as unknown, read: [] as unknown[][] }));
-vi.mock("./qrPhoto", () => ({ readPhoto: async (...args: unknown[]) => { photo.read.push(args); return photo.result as PhotoResult; } }));
+const photo = vi.hoisted(() => ({ result: null as unknown, read: [] as unknown[][], loaded: 0 }));
+vi.mock("./qrPhoto", () => (photo.loaded++, { readPhoto: async (...args: unknown[]) => { photo.read.push(args); return photo.result as PhotoResult; } }));
 
 function fakeLink(patch: Partial<LinkState> = {}) {
   const state = { role: "remote", state: "unpaired", paired: false, pairing: false, compare: null, problem: null, scopes: null, secure: null,
@@ -37,6 +39,12 @@ const asked = vi.fn(async (_path: string) => { throw new TypeError("offline"); }
 
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); for (const fn of [used, reload, asked]) fn.mockClear(); answers.mockReset().mockResolvedValue(true); vi.stubGlobal("fetch", asked); });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+// First in this file: a module is loaded once only.
+it("leaves the reader for photos out of what every device fetches ahead for the road: whoever pairs is near the PC", async () => {
+  await preloadParts();
+  expect(photo.loaded).toBe(0);
+});
 
 describe("pairing screen", () => {
   it("pairs with the short code and the device's name", async () => {
@@ -277,6 +285,21 @@ describe("an iPhone or iPad photographs the code on the PC", () => {
     expect(next.pair).toHaveBeenCalledExactlyOnceWith(vector.secretS, "iPhone");
   });
 
+  it("stays on the page when the PC does not answer by then: a reload would end in the browser's own error page", async () => {
+    answers.mockResolvedValue(false);
+    const link = fakeLink();
+    await show(link, null);
+    await take({ secret: vector.secretS }, () => {
+      const seen = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+      document.dispatchEvent(new Event("visibilitychange"));
+      seen.mockRestore();
+    });
+    expect(reload).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(HELD)).toBeNull();
+    // The usual attempt says what is wrong (the link's own words).
+    expect(link.pair).toHaveBeenCalledExactlyOnceWith(vector.secretS, "iPhone");
+  });
+
   it("says what is wrong with the photo, and the code can still be typed", async () => {
     const link = fakeLink();
     await show(link, null);
@@ -379,6 +402,53 @@ describe("a pairing whose socket hangs (Safari after the background)", () => {
   it("does not fall back to the wheel while it tries again and again", async () => {
     await show(fakeLink({ pairing: true, state: "connecting", attemptsFailed: 2 }), null);
     expect(queryByRole("alert")?.textContent).toContain("Der PC antwortet gerade nicht.");
+  });
+});
+
+describe("a page the browser kept, and the PC has another one by now (an update or an older version; THREAT_MODEL T22)", () => {
+  const safari: DeviceInfo = { platform: "iphone", form: "phone", standalone: false };
+  const entry = (name: string) => `<script type="module" crossorigin src="/assets/${name}.js"></script>`;
+  const pcHas = (name: string) => asked.mockImplementation((async () => new Response(`<!doctype html><html><head>${entry(name)}</head></html>`)) as never);
+  beforeEach(() => { document.head.insertAdjacentHTML("beforeend", entry("remote-Old12345")); });
+  afterEach(() => { document.head.querySelector("script[src*=Old12345]")?.remove(); asked.mockReset().mockImplementation(async () => { throw new TypeError("offline"); }); });
+
+  it("loads the PC's page once, and the scanned code waits for it without pairing by itself", async () => {
+    pcHas("remote-New67890");
+    const link = fakeLink();
+    await show(link, vector.secretS, safari);
+    await settle();
+    expect(reload).toHaveBeenCalledOnce();
+    expect(kept()).toMatchObject({ secret: vector.secretS, name: "iPhone", go: false, again: false });
+    expect(link.pair).not.toHaveBeenCalled();
+  });
+
+  it("offers the code again on the page that comes then: the way to the Home Screen first, then a tap", async () => {
+    const link = fakeLink();
+    await show(link, null, safari, { secret: vector.secretS, name: "Küche", go: false, again: false });
+    expect(link.pair).not.toHaveBeenCalled();
+    await click(getByRole("button", "Im Browser fortfahren"));
+    expect(document.querySelector(".remote-pair-qr")?.textContent).toContain("QR-Code erkannt.");
+    expect((getByRole("textbox", "Name dieses Geräts") as HTMLInputElement).value).toBe("Küche");
+    await click(getByRole("button", "Koppeln"));
+    expect(link.pair).toHaveBeenCalledExactlyOnceWith(vector.secretS, "Küche");
+  });
+
+  it("stays when it is the PC's page, when the PC does not say, and when it has loaded anew twice already", async () => {
+    pcHas("remote-Old12345");
+    await show(fakeLink(), vector.secretS, safari);
+    await settle();
+    cleanup();
+    asked.mockImplementation((async () => new Response("busy", { status: 503 })) as never);
+    await show(fakeLink(), vector.secretS, safari);
+    await settle();
+    cleanup();
+    pcHas("remote-New67890");
+    sessionStorage.setItem(RELOAD_KEY, JSON.stringify([Date.now() - 2_000, Date.now() - 1_000]));
+    await show(fakeLink(), vector.secretS, safari);
+    await settle();
+    expect(asked.mock.calls.length).toBeGreaterThanOrEqual(3);
+    expect(reload).not.toHaveBeenCalled();
+    expect(kept()).toBeNull();
   });
 });
 

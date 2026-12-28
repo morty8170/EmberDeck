@@ -229,11 +229,19 @@ describe("the page that fits the PC after an update", () => {
     expect(page.reload).not.toHaveBeenCalled();
   });
 
-  it("does not wait for a file that hangs", async () => {
-    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => undefined)));
-    const done = vi.fn();
-    void refreshStart().then(done);
-    await vi.advanceTimersByTimeAsync(5_000);
-    expect(done).toHaveBeenCalledOnce();
+  it("does not wait for a file that hangs, and says whether the PC gave the page", async () => {
+    const asks = async (answer: (path: string) => Promise<unknown>) => {
+      vi.stubGlobal("fetch", vi.fn(answer));
+      const done = vi.fn();
+      void refreshStart().then(done);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(done).toHaveBeenCalledOnce();
+      return done.mock.calls[0][0];
+    };
+    const file = { arrayBuffer: async () => new ArrayBuffer(0) }, never = new Promise(() => undefined);
+    expect(await asks(() => never)).toBe(false);
+    expect(await asks(async () => { throw new TypeError("offline"); })).toBe(false);
+    expect(await asks((path) => (path === "/" ? Promise.resolve(file) : never))).toBe(true);
+    expect(await asks(async () => file)).toBe(true);
   });
 });

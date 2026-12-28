@@ -8,7 +8,6 @@ import { useEffect, useRef } from "react";
 import { cablePage } from "./pairing";
 import { appBridge } from "./appBridge";
 import { mayReload } from "./reloadGuard";
-import { refreshStart } from "./road";
 
 export type PairStep = "home" | "code";
 const WAIT_MS = 5_000;
@@ -31,8 +30,8 @@ export async function askForPage(step: PairStep | null, own: string | undefined,
 const ownEntry = () => document.querySelector<HTMLScriptElement>("script[type=module][src]")?.src;
 const sessionStore = () => { try { return globalThis.sessionStorage; } catch { return undefined; } };
 
-/** Tells the PC the screen shown, once each. `outdated`: the PC has another page; it loads after that (at most twice a minute,
- * reloadGuard.ts), so what must outlive the reload is kept there. */
+/** Tells the PC the screen shown, once each. `outdated`: the PC has another page; keeps what must outlive the reload and loads
+ * it (called at most twice a minute, reloadGuard.ts). */
 export function usePairStep(step: PairStep | null, shown: boolean, outdated: () => void) {
   const latest = useRef(outdated);
   latest.current = outdated;
@@ -40,9 +39,7 @@ export function usePairStep(step: PairStep | null, shown: boolean, outdated: () 
     if (!shown || appBridge() || cablePage(location)) return;
     let live = true;
     void askForPage(step, ownEntry()).then((page) => {
-      if (!live || page !== "other" || !mayReload(sessionStore(), Date.now())) return;
-      latest.current();
-      void refreshStart().finally(() => location.reload());
+      if (live && page === "other" && mayReload(sessionStore(), Date.now())) latest.current();
     });
     return () => { live = false; };
   }, [step, shown]);

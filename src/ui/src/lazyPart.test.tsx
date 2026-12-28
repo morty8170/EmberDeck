@@ -266,6 +266,18 @@ describe("modules that load when first needed (data such as the release notes)",
     setTransport({ ...webviewTransport(), ready: () => true }, "panel");
   });
 
+  it("is fetched for the road with all the others, unless it is only ever used beside the PC", async () => {
+    // (A list of its own: the other tests' parts stay out of it.)
+    vi.resetModules();
+    const fresh = await import("./lazyPart");
+    const usual = vi.fn(async () => "a"), near = vi.fn(async () => "b");
+    fresh.lazyModule(usual);
+    const get = fresh.lazyModule(near, { nearPcOnly: true });
+    await fresh.preloadParts();
+    expect([usual.mock.calls.length, near.mock.calls.length]).toEqual([1, 0]);
+    expect(await get()).toBe("b");
+  });
+
   it("loads ahead of time on preload, without an unhandled failure", async () => {
     vi.stubGlobal("reportError", vi.fn());
     const load = vi.fn<() => Promise<{ notes: string[] }>>().mockRejectedValueOnce(new Error("missing")).mockResolvedValueOnce({ notes: ["Neu"] });

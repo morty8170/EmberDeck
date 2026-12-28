@@ -9,6 +9,7 @@
 import "../locales/en-webapp";
 import type { ReactNode } from "react";
 import { CircleEllipsis, Share, SquarePlus, ToggleRight } from "lucide-react";
+import { Marked } from "../dialogs/Marked";
 import { t } from "../i18n";
 import { BrandMark } from "../Splash";
 import type { Platform } from "./device";
@@ -30,12 +31,15 @@ export function homeBrowser(userAgent: string, platform: Platform, sideways = fa
   return webApp ? { way: "menu", webApp, ...(sideways ? { turned: true } : {}) } : { way: "bar", webApp };
 }
 
-export interface HomeStep { icon: ReactNode; text: string; note?: string }
+/** `sign`: what the last button named in the text and in the note looks like, where the row shows another one. */
+export interface HomeStep { icon: ReactNode; text: string; note?: string; sign?: ReactNode }
 const SIZE = 22;
 
 export function homeSteps({ way, webApp, turned }: HomeBrowser): HomeStep[] {
   const share: HomeStep = way === "menu"
-    ? { icon: <CircleEllipsis size={SIZE} />, text: turned ? t("Tippe auf **…** und dann auf **Teilen**.") : t("Tippe unten auf **…** und dann auf **Teilen**."), note: t("Kein **…** da? Dann tippe gleich auf **Teilen**.") }
+    ? { icon: <CircleEllipsis size={SIZE} />, text: turned ? t("Tippe auf **…** und dann auf **Teilen**.") : t("Tippe unten auf **…** und dann auf **Teilen**."), note: t("Kein **…** da? Dann tippe gleich auf **Teilen**."),
+      // Safari shows it without its name.
+      sign: <Share size="1.1em" aria-hidden="true" /> }
     : { icon: <Share size={SIZE} />, text: way === "bar" ? t("Tippe unten auf **Teilen**.") : way === "top" ? t("Tippe oben auf **Teilen**.") : t("Tippe auf **Teilen**, meist neben der Adresse.") };
   return [
     share,
@@ -45,3 +49,9 @@ export function homeSteps({ way, webApp, turned }: HomeBrowser): HomeStep[] {
     { icon: <BrandMark size={SIZE + 1} />, text: t("Öffne **EmberDeck** auf dem Home-Bildschirm.") },
   ];
 }
+
+/** The steps as rows of a list: on the device and in the PC's dialog the same. */
+export const HomeStepRows = ({ browser }: { browser: HomeBrowser }) => <>{homeSteps(browser).map(({ icon, text, note, sign }) => <li key={text}>
+  <span aria-hidden="true">{icon}</span>
+  <span><Marked text={text} sign={sign} />{note && <small><Marked text={note} sign={sign} /></small>}</span>
+</li>)}</>;

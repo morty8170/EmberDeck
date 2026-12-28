@@ -114,9 +114,12 @@ export function useRoadReady({ allows, reload, preload }: RoadTools = roadTools)
 export const START_FILES = ["/", "/assets/boot.js", "/manifest.webmanifest"];
 /** The icon's address is the same page, but the browser keeps it as one of its own. */
 const startFiles = () => { try { return location.pathname === "/" && location.search === ICON_SEARCH ? [...START_FILES, "/" + ICON_SEARCH] : START_FILES; } catch { return START_FILES; } };
-export async function refreshStart() {
-  const all = Promise.allSettled(startFiles().map((path) => fetch(path, { cache: "no-cache", credentials: "omit" }).then((answer) => answer.arrayBuffer())));
+/** True when the PC gave the page itself: only then may the page that is open now make way for it. */
+export async function refreshStart(): Promise<boolean> {
+  let there = false;
+  const all = Promise.allSettled(startFiles().map((path) => fetch(path, { cache: "no-cache", credentials: "omit" }).then((answer) => { if (path === "/") there = true; return answer.arrayBuffer(); })));
   await Promise.race([all, new Promise((resolve) => setTimeout(resolve, 5_000))]);
+  return there;
 }
 
 /** How this page gets the one that fits the PC's version, or null when neither way is open right now. What a start needs is

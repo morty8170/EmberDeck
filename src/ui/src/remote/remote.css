@@ -276,6 +276,9 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .remote-guide ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; text-align: left; max-width: 360px; }
 .remote-guide li { display: flex; gap: 12px; align-items: center; color: #d8dce4; }
 .remote-guide li svg { flex-shrink: 0; color: var(--accent); }
+/* What the page is about and what went wrong, above the form; beside it on a phone held sideways (design/mobile.css). */
+.remote-pair-told { display: flex; flex-direction: column; align-items: center; gap: 16px; max-width: 100%; }
+.remote-pair .remote-pair-problem { text-align: start; }
 /* The photo of the PC's code above the typed one (iPhone and iPad): one main button, a quiet line, then the fields. */
 .remote-pair form .primary-button, .remote-pair form .secondary-button { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 50px; font-size: 16px; }
 .remote-pair form .secondary-button { border: 0; border-radius: 12px; background: #2f2d38; color: #f1f1f3; font-weight: 600; }
@@ -285,8 +288,10 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .remote-pair-say svg { flex: none; margin-top: 2px; }
 .remote-pair .remote-pair-or { max-width: none; font-size: 14px; text-align: center; }
 /* The way to the Home Screen (HomeScreenGuide.tsx). It stands at the top of a phone's page: Safari's sheets cover the lower
-   half while the person follows it. The arrow points at the edge with the first button, at the bottom right for "…". */
-.remote-guide[data-way] { justify-content: flex-start; gap: 12px; padding-top: calc(var(--safe-top) + 18px); }
+   half while the person follows it (stronger than the centred pairing screen of design/details.css). The arrow points at the
+   edge with the first button, at the bottom right for "…". */
+:root[data-ultra] .remote-guide[data-way] { justify-content: flex-start; padding-top: calc(var(--safe-top) + 18px); }
+.remote-guide[data-way] { gap: 12px; }
 .remote-guide-steps { display: flex; flex-direction: column; align-items: center; gap: 14px; width: min(100%, 400px); }
 .remote-guide[data-way] h1 { display: flex; align-items: center; justify-content: center; gap: 10px; max-width: 100%; white-space: normal; text-align: start; }
 .remote-guide[data-way] h1 svg { flex: none; }
@@ -295,6 +300,8 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .remote-guide[data-way] li > span:first-child { display: grid; flex: none; place-items: center; width: 26px; height: 1.4em; }
 .remote-guide[data-way] li > span:last-child { min-width: 0; text-wrap: pretty; }
 .remote-guide[data-way] li strong { color: #fff; font-weight: 650; }
+.marked-sign { white-space: nowrap; }
+.marked-sign svg { margin-inline-start: .3em; color: var(--accent); vertical-align: -.16em; }
 .remote-guide[data-way] li small { display: block; color: #b6bcc8; font-size: 14px; }
 .remote-guide .remote-guide-note { max-width: none; color: #ffd093; text-wrap: pretty; }
 .remote-guide .remote-guide-note strong { font-weight: 650; }

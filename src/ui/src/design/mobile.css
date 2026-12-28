@@ -143,15 +143,21 @@
   }
   /* A phone held sideways: the pairing's form and the reasons of a PC that is away stand beside what they belong to. */
   @media (max-height:540px) and (min-width:560px) {
-    .remote-pair:has(form):not(:has(.remote-pair-problem)) {
-      display:grid;grid-template-columns:minmax(0,260px) minmax(0,355px);grid-template-rows:1fr auto 1fr;
+    .remote-pair:has(form) {
+      display:grid;grid-template-columns:minmax(0,260px) minmax(0,355px);grid-template-rows:1fr auto auto 1fr;
       align-items:center;justify-items:center;justify-content:center;gap:8px 24px;
       padding-block:max(8px,var(--safe-top)) max(8px,var(--safe-bottom));
+      >.remote-pair-told {grid-area:2/1;gap:8px}
+      >form {grid-area:1/2/5/3;padding:15px;gap:9px}
+      >.remote-pair-say {grid-area:3/1;width:100%}
+      h1 {font-size:22px}
     }
-    .remote-pair:has(form)>svg {align-self:end}
-    .remote-pair:has(form)>h1 {grid-column:1;align-self:start;font-size:22px}
-    .remote-pair:has(form)>form {grid-column:2;grid-row:1/4;padding:15px;gap:9px}
-    .remote-pair:has(form)>.remote-pair-say {grid-column:1;align-self:start;width:100%}
+    /* What went wrong needs more lines: the mark gives way, and the way on, the form, stays at the top beside them. */
+    .remote-pair:has(form):has(.remote-pair-problem) {
+      grid-template-columns:minmax(0,340px) minmax(0,355px);
+      >.remote-pair-told>svg {display:none}
+      >form {align-self:start}
+    }
     .remote-overlay .remote-card:has(.remote-card-reasons) {
       display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:center;gap:8px 24px;width:100%;max-width:780px;padding:16px 20px;
       >svg {grid-area:1/1;justify-self:center}

@@ -891,7 +891,8 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
     if (hidden) { hiddenAt = Date.now(); clearTimeout(probeTimer); return; }
     cameBack = looked = Date.now();
     if (hiddenAt && cameBack - hiddenAt >= RETURN_AFTER_MS) returnTimer = setTimeout(() => {
-      if (state !== "open" && primary?.url === url) tryHttp();
+      // (Removed on the PC, or a page from before an update: signing in is over until the page pairs or loads anew.)
+      if ((state === "connecting" || state === "closed") && primary?.url === url) tryHttp();
     }, RETURN_HTTP_MS);
     hiddenAt = 0;
     // Home first when the page comes back on the road; without a link, every way after a moment.

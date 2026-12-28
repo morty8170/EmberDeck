@@ -31,8 +31,8 @@ import { useLinkState } from "./useLink";
 
 /** Only a browser on Android shows it: not part of what an iPhone, an iPad or the app loads. */
 const AndroidAppPage = lazyPart(() => import("./AndroidApp").then((m) => m.AndroidAppPage));
-/** Finding a QR code on a photo, with the first photo. */
-const photoReader = lazyModule(() => import("./qrPhoto"));
+/** Finding a QR code on a photo, with the first photo and never before: a paired device has no use for it. */
+const photoReader = lazyModule(() => import("./qrPhoto"), { nearPcOnly: true });
 
 /** What went wrong with a refused pairing and what to do next (3.3); without a reason the general sentence. */
 function refusedText(reason: PairReason | null | undefined): string {
@@ -112,7 +112,10 @@ export function PairScreen({ link, secret: qrSecret, device, onSecretUsed, cable
 
   const apple = device.platform === "iphone" || device.platform === "ipad";
   const guide = needsHomeScreen(device) && !guideDone;
-  usePairStep(apple ? guide ? "home" : "code" : null, !appOnly && !state?.pairing, () => { if (secret) holdPair({ secret, name, go: false, again: false }, Date.now()); });
+  usePairStep(apple ? guide ? "home" : "code" : null, !appOnly && !state?.pairing, () => {
+    if (secret) holdPair({ secret, name, go: false, again: false }, Date.now());
+    reload();
+  });
 
   // No answer to the very first word, neither the number nor a refusal: the socket hangs, or the PC is away.
   const silent = !!state?.pairing && !state.compare && state.state === "connecting" && state.attemptsFailed === 0;
@@ -146,11 +149,14 @@ export function PairScreen({ link, secret: qrSecret, device, onSecretUsed, cable
     setReading(true);
     setError("");
     const result = await photoReader().then(({ readPhoto }) => readPhoto(file, location.origin), () => null);
+    const secretRead = result && "secret" in result ? result.secret : null;
+    // Never loaded anew without the PC: the browser's own error page would take the place of this one.
+    const anew = !!secretRead && left.current && await answers();
     setReading(false);
     if (!result) { setError(t("Das konnte nicht geladen werden. Prüfe die Verbindung zum PC.")); return; }
     if ("problem" in result) { setError(photoText(result.problem, device.standalone)); return; }
     const called = name.trim().slice(0, NAME_MAX) || (defaultDeviceName(device) ?? t("Mein Gerät"));
-    if (left.current && holdPair({ secret: result.secret, name: called, go: true, again: true }, Date.now())) { reload(); return; }
+    if (anew && holdPair({ secret: result.secret, name: called, go: true, again: true }, Date.now())) { reload(); return; }
     pairWith(result.secret, called);
   };
 
@@ -215,15 +221,17 @@ export function PairScreen({ link, secret: qrSecret, device, onSecretUsed, cable
   };
   const photo = apple && !secret;
   return <main className="remote-pair">
-    <BrandMark size={44} />
-    <h1>{t("Mit dem PC koppeln")}</h1>
-    <OldBrowserNotice />
-    {/* 4403 from the PC: removed there, expired, or never known (a saved pairing from another PC or data folder) – the PC
-        cannot tell these apart, so the text does not claim a removal. */}
-    {problem === "removed" && <p className="remote-pair-problem" role="alert"><TriangleAlert size={17} aria-hidden="true" />{t("Nicht mit diesem PC gekoppelt – neu koppeln")}</p>}
-    {problem === "refused" && <p className="remote-pair-problem" role="alert"><TriangleAlert size={17} aria-hidden="true" />
-      {refusedText(state?.pairReason)}</p>}
-    {problem === "refused" && <PcHelp />}
+    <div className="remote-pair-told">
+      <BrandMark size={44} />
+      <h1>{t("Mit dem PC koppeln")}</h1>
+      <OldBrowserNotice />
+      {/* 4403 from the PC: removed there, expired, or never known (a saved pairing from another PC or data folder) – the PC
+          cannot tell these apart, so the text does not claim a removal. */}
+      {problem === "removed" && <p className="remote-pair-problem" role="alert"><TriangleAlert size={17} aria-hidden="true" />{t("Nicht mit diesem PC gekoppelt – neu koppeln")}</p>}
+      {problem === "refused" && <p className="remote-pair-problem" role="alert"><TriangleAlert size={17} aria-hidden="true" />
+        {refusedText(state?.pairReason)}</p>}
+      {problem === "refused" && <PcHelp />}
+    </div>
     <form onSubmit={submit} noValidate>
       {photo && <>
         <button type="button" className="primary-button" aria-busy={reading} onClick={() => { left.current = false; if (!reading) picker.current?.click(); }}>

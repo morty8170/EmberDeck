@@ -885,6 +885,28 @@ describe("device transport: WebSocket with HTTP fallback", () => {
     pairing.close();
   });
 
+  it("removed on the PC, or a page from before an update: back in front it signs in nowhere with the old key", async () => {
+    for (const [ended, end] of [["unpaired", (socket: FakeSocket) => socket.serverClose(4403)],
+      ["outdated", (socket: FakeSocket) => socket.serverSend({ t: "ready", tier: "view", scopes: [], cap: "c", secure: false, layout: null, appVersion: "9.9.10" })]] as const) {
+      FakeSocket.all = [];
+      const host = new FakeHost();
+      const t = start(host);
+      const states: TransportState[] = [];
+      t.onState((s) => states.push(s));
+      await settle();
+      if (ended === "unpaired") signInSocket(FakeSocket.all[0]); else FakeSocket.all[0].serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+      end(FakeSocket.all[0]);
+      await settle();
+      expect(states.at(-1)).toBe(ended);
+      const sockets = FakeSocket.all.length;
+      away(RETURN_AFTER_MS + 1000);
+      vi.advanceTimersByTime(RETURN_HTTP_MS + 10);
+      await settle();
+      expect([ended, host.tries, FakeSocket.all.length, t.kind, states.at(-1)]).toEqual([ended, 0, sockets, "socket", ended]);
+      t.close();
+    }
+  });
+
   it("notices a return that no visibility change announced: the clock jumped, or the page came back from the browser's history", async () => {
     const others = new Map<string, (event: { persisted?: boolean }) => void>();
     vi.stubGlobal("addEventListener", (name: string, fn: (event: { persisted?: boolean }) => void) => { others.set(name, fn); });

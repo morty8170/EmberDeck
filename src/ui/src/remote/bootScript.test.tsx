@@ -159,8 +159,8 @@ describe("boot.js", () => {
     expect(reload).toHaveBeenCalledOnce();
     expect(notice()?.textContent).toContain("Code: E-BOOT-ERROR");
     vi.setSystemTime(Date.now() + 61_000);
-    // A PC that does not answer now holds nothing up for long.
-    fetched.mockImplementation(() => new Promise(() => undefined));
+    // The page came and this script hangs: that holds nothing up for long.
+    fetched.mockImplementation((path) => (path === "/" ? Promise.resolve({}) : new Promise(() => undefined)));
     await missing();
     expect(reload).toHaveBeenCalledOnce();
     await vi.advanceTimersByTimeAsync(5_000);
@@ -170,6 +170,34 @@ describe("boot.js", () => {
     await missing("127.0.0.1");
     expect(reload).toHaveBeenCalledTimes(2);
     expect(notice()?.textContent).toContain("Code: E-BOOT-ERROR");
+  });
+
+  it("a script of the kept page is gone and the PC does not answer: it says so and never loads anew, which would leave nothing on the screen", async () => {
+    const reload = vi.spyOn(window.location, "reload").mockImplementation(() => undefined);
+    const start = async (answer: (path: string) => Promise<unknown>) => {
+      sessionStorage.clear();
+      document.body.innerHTML = body;
+      for (const [type, listener, options] of added.splice(0)) window.removeEventListener(type, listener, options);
+      vi.stubGlobal("fetch", vi.fn(answer));
+      runBoot();
+      const script = document.createElement("script");
+      document.body.append(script);
+      script.dispatchEvent(new Event("error"));
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    // Refused: at once, also when nothing is heard of the other file.
+    await start((path) => (path === "/" ? Promise.reject(new TypeError("offline")) : new Promise(() => undefined)));
+    expect(notice()?.textContent).toContain("Code: E-BOOT-TIMEOUT");
+    // What it may be, in the words of a page whose files do not come.
+    expect(notice()?.textContent).toContain("Die Seite kam an, ihre Dateien aber nicht.");
+    expect(notice()?.textContent).toContain("Läuft EmberDeck am PC?");
+    // Asleep: silent.
+    await start(() => new Promise(() => undefined));
+    expect(notice()).toBeNull();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(notice()?.textContent).toContain("Code: E-BOOT-TIMEOUT");
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(reload).not.toHaveBeenCalled();
   });
 
   it("says E-BROWSER-OLD on a browser without what the interface needs, in English for an English phone", () => {

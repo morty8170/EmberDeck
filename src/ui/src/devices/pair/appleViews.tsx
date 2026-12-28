@@ -5,9 +5,8 @@ import "../../locales/en-remote-pc";
 import "../../locales/en-webapp";
 import { LockOpen, RefreshCw, Settings2, ShieldCheck, Wifi, WifiOff } from "lucide-react";
 import type { RemoteStatus } from "../../commands";
-import { Marked } from "../../dialogs/Marked";
 import { locale, t } from "../../i18n";
-import { homeSteps } from "../../remote/homeSteps";
+import { HomeStepRows } from "../../remote/homeSteps";
 import { PairingQr } from "../../remote/PairingQr";
 import type { DeviceKind } from "../deviceKind";
 import { firewallHint, notListeningReason, switchedOff } from "../statusLine";
@@ -91,6 +90,12 @@ function QrPicture({ win }: { win: PairWindow }) {
   </div></div>;
 }
 
+/** The address, which breaks before its port where it has to. */
+function AddressText({ origin }: { origin: string }) {
+  const port = /:\d+$/.exec(origin)?.[0] ?? "";
+  return <p className="device-pair-address">{origin.slice(0, origin.length - port.length)}{port && <><wbr />{port}</>}</p>;
+}
+
 /** The short code in one line; where that is too narrow, in two halves. */
 function CodeText({ code }: { code: string }) {
   const groups = code.split("-"), half = Math.ceil(groups.length / 2), rest = groups.slice(half).join("-");
@@ -114,7 +119,7 @@ export function appleView(step: AppleStep, context: AppleContext): StepView {
           <Note icon={<Wifi size={18} />}>{t("PC und {device} brauchen dasselbe WLAN.", { device })}</Note>
           <Note icon={<LockOpen size={18} />}>{t("Unverschlüsselt im WLAN – nur im eigenen Heimnetz nutzen")}</Note>
         </> : <Note icon={<ShieldCheck size={18} />}>{t("Dein {device} muss dafür mit Tailscale verbunden sein.", { device })}</Note>}
-        {origin && <div className="pairing-typed"><p>{t("Oder tippe diese Adresse in Safari ein:")}</p><p className="device-pair-address">{origin}</p></div>}
+        {origin && <div className="pairing-typed"><p>{t("Oder tippe diese Adresse in Safari ein:")}</p><AddressText origin={origin} /></div>}
       </>,
       next: onward,
     };
@@ -123,8 +128,7 @@ export function appleView(step: AppleStep, context: AppleContext): StepView {
     id: "home", title: t("Zum Home-Bildschirm"),
     lead: t("So startet EmberDeck wie eine App."),
     picture: <PairScene name="home" kind={look} />,
-    more: <ol className="pairing-rows">{homeSteps({ way: look === "ipad" ? "top" : "menu", webApp: true }).map((step) =>
-      <li key={step.text}><span aria-hidden="true">{step.icon}</span><span><Marked text={step.text} />{step.note && <small><Marked text={step.note} /></small>}</span></li>)}</ol>,
+    more: <ol className="pairing-rows"><HomeStepRows browser={{ way: look === "ipad" ? "top" : "menu", webApp: true }} /></ol>,
     next: onward,
   };
   if (win.state === "used") return compareView({ device, look, again: win.start, againLabel: t("Neuen Code zeigen") });
@@ -133,7 +137,7 @@ export function appleView(step: AppleStep, context: AppleContext): StepView {
   if (!valid && !coming) return {
     id: "code-over", title: t("Code fotografieren"), symptom: "pairing", alert: true,
     lead: win.state === "failed" ? t("Das hat nicht geklappt.") : t("Der Code ist abgelaufen."),
-    picture: <PairScene name="code" kind={look} problem />,
+    picture: <PairScene name="photo" kind={look} problem />,
     more: <p className="pairing-say">{t("Mit einem neuen Code geht es weiter.")}</p>,
     next: { label: t("Neuen Code zeigen"), run: win.start },
   };

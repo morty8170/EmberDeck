@@ -1,6 +1,7 @@
 // How an iPhone or iPad gets to EmberDeck and back to it, in Safari's engine (Playwright's WebKit) with the REAL built phone
 // page (dist/remote.html): the way to the Home Screen in the browser, pairing in the Home Screen app with a photo of the
-// PC's QR code or the typed code, a socket that hangs, and a cold start while the PC is off. What only iOS itself does –
+// PC's QR code or the typed code, a code the PC refuses, a socket that hangs, a cold start while the PC is off, and a kept page
+// that meets an updated PC. What only iOS itself does –
 // adding to the Home Screen, the camera, sockets that die behind the lock screen – cannot be seen here.
 // Every screen is measured at iPhone and iPad sizes in German and English (nothing cut off, nothing beside the page, targets
 // of 44 px) and pictured in artifacts/webkit-pairing (invented values only). Nothing reaches a network.
@@ -113,7 +114,7 @@ const broken = (selector: string) => {
     if (/^(P|SPAN|H1|SMALL|BUTTON|STRONG|LI)$/.test(el.tagName) && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).display !== "inline") found.push(`${name(el)} is cut off`);
     if (/^(BUTTON|INPUT)$/.test(el.tagName) && (r.height < 43.5 || r.width < 43.5)) found.push(`${name(el)} is ${Math.round(r.width)}x${Math.round(r.height)}`);
   }
-  const parts = shown.filter((el) => el.matches("h1, li, button, input, .remote-guide-arrow, form > p, main > p, .remote-card > *"));
+  const parts = shown.filter((el) => el.matches("h1, li, button, input, .remote-guide-arrow, form > p, main > p, .remote-pair-told > *, .remote-pair-say > *, .remote-card > *"));
   parts.forEach((a, i) => { for (const b of parts.slice(i + 1)) {
     if (a.contains(b) || b.contains(a)) continue;
     const r = a.getBoundingClientRect(), s = b.getBoundingClientRect();
@@ -156,6 +157,9 @@ test("the way to the Home Screen names the buttons this browser has, whole at ev
     expect(page.url()).toBe(fromIcon ? `${origin}/?home` : `${origin}/`);
     await expect.poll(() => pc.asked).toContain("?step=home");
     const label = `${language}-${agent}-${size}`;
+    // At the top of a phone's page: the browser's own sheet comes up from the bottom while the person follows the steps.
+    const top = (await guide.locator(".remote-guide-steps").boundingBox())!.y;
+    if (sizes === phones && !sideways && top > 26) found.push(`${label}: the steps begin at ${Math.round(top)} px`);
     found.push(...(await page.evaluate(broken, ".remote-guide")).map((what) => `${label}: ${what}`));
     await page.screenshot({ path: path.join(out, `guide-${label}.png`) });
     await context.close();
@@ -207,6 +211,66 @@ test("the pairing screen of the Home Screen app is whole at every size in both l
   expect(found).toEqual([]);
 });
 
+test("a refused code, a PC that is silent and a device the PC removed: whole at every size, and the way on is in sight", async () => {
+  test.setTimeout(600_000);
+  const found: string[] = [];
+  for (const language of ["de", "en"] as const) for (const [device, ua] of [["iphone", agents.app], ["ipad", agents.padApp]] as const) {
+    setLanguage(language);
+    const pc = new PairingPc(), sizes = apps.filter(([, agent]) => agent === ua), [, , width, height, screen] = sizes[0];
+    const { page, context } = await open({ ua, width, height, screen, standalone: true, language }, pc);
+    const look = async (state: string) => {
+      for (const [size, , width, height] of sizes) {
+        await page.setViewportSize({ width, height });
+        await page.waitForTimeout(120);
+        const label = `${language}-${device}-${state}-${size}`;
+        found.push(...(await page.evaluate(broken, ".remote-pair")).map((what) => `${label}: ${what}`));
+        await page.screenshot({ path: path.join(out, `${label}.png`) });
+        if (state === "silent") continue;
+        // The photo of the new code is the way on.
+        const button = (await page.getByRole("button", { name: t("Code fotografieren") }).boundingBox())!, told = (await page.locator(".remote-pair-problem").boundingBox())!;
+        if (height > 600 || width > height ? button.y + button.height > height : false) found.push(`${label}: the photo button is out of sight (${Math.round(button.y)} of ${height})`);
+        if (width > height && height < 540) {
+          const title = (await page.getByRole("heading").boundingBox())!, form = (await page.locator(".remote-pair form").boundingBox())!;
+          if (told.x + told.width > form.x || title.x + title.width > form.x) found.push(`${label}: what is wrong does not stand beside the form`);
+          if (Math.abs(title.x + title.width / 2 - (told.x + told.width / 2)) > 30) found.push(`${label}: the title does not stand above what is wrong`);
+        } else if (told.y + told.height > button.y) found.push(`${label}: what is wrong stands below the button`);
+      }
+      await page.setViewportSize({ width, height });
+    };
+    await page.goto(`${origin}/?home`);
+    const type = async () => { await page.getByRole("textbox", { name: t("Code vom PC") }).fill("ABCD-EFGH-JKMN-PQRS"); await page.getByRole("button", { name: t("Koppeln"), exact: true }).click(); };
+    await expect(page.getByRole("button", { name: t("Code fotografieren") })).toBeVisible({ timeout: 20_000 });
+    await type();
+    await expect(page.locator(".remote-pair-problem")).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator(".remote-pair form")).toBeVisible();
+    await look("refused");
+    // Every socket silent from now on: the one new load does not help either.
+    pc.silent = 99;
+    await type();
+    await expect(page.locator(".remote-pair-problem")).toContainText(t("Der PC antwortet gerade nicht. Ist er wach, läuft EmberDeck dort und ist das Koppeln noch geöffnet?"), { timeout: 40_000 });
+    await look("silent");
+    await context.close();
+    // A key the PC does not know any more.
+    const stranger = new PairingPc(), removed = await open({ ua, width, height, screen, standalone: true, language }, null, async (c) => {
+      await c.addInitScript((o) => { try { localStorage.setItem(`emberdeck.remote.${o}`, JSON.stringify({ device: "demo-9", key: "A".repeat(43) })); } catch { /* the blank page has none */ } }, origin);
+      await c.route("**/*", async (route) => { const file = fileOf(new URL(route.request().url()).pathname); try { await route.fulfill({ status: 200, body: await fs.readFile(file), contentType: types[path.extname(file)] ?? "application/octet-stream" }); } catch { await route.fulfill({ status: 404, body: "" }); } });
+      await c.routeWebSocket(`${origin.replace("http", "ws")}/ws`, (ws) => { ws.send(JSON.stringify({ t: "challenge", v: PROTOCOL_VERSION, nonceS: b64u(crypto.getRandomValues(new Uint8Array(16))) })); ws.onMessage(() => { void ws.close({ code: 4403, reason: "revoked" }); }); });
+    });
+    expect(stranger.pairings).toEqual([]);
+    await removed.page.goto(`${origin}/?home`);
+    if (await removed.page.locator(".remote-pair-problem").waitFor({ timeout: 15_000 }).then(() => true, () => false)) {
+      for (const [size, , width, height] of sizes) {
+        await removed.page.setViewportSize({ width, height });
+        await removed.page.waitForTimeout(120);
+        found.push(...(await removed.page.evaluate(broken, ".remote-pair")).map((what) => `${language}-${device}-removed-${size}: ${what}`));
+        await removed.page.screenshot({ path: path.join(out, `${language}-${device}-removed-${size}.png`) });
+      }
+    } else found.push(`${language}-${device}: the removed device does not hear of it`);
+    await removed.context.close();
+  }
+  expect(found).toEqual([]);
+});
+
 test("a photo of the PC's code pairs the Home Screen app: no character typed, both screens show the number, the key is kept", async () => {
   for (const [size, ua, width, height, screen] of [apps[2], apps[7]]) {
     const pc = new PairingPc();
@@ -246,17 +310,86 @@ test("a socket that hangs does not end the pairing: the page loads anew once and
 /** The files as the PC serves them at home (RemoteStatic: the start may stay in the browser, hashed files for good), from a
  * real server on a loopback address that is not the cable's: Playwright's own answers would never be kept. */
 async function pcAtHome() {
+  // Another version of EmberDeck: the same interface, every script under another name (as its content's hash would give it).
+  const scripts = (await fs.readdir(path.join(dist, "assets"))).filter((name) => /-[A-Za-z0-9_-]{8}\.js$/.test(name));
+  const next = new Map(scripts.map((name) => [name, name.replace(/.{3}\.js$/, "Neu.js")])), before = new Map([...next].map(([name, later]) => [later, name]));
+  expect(before.size).toBe(scripts.length);
+  const names = new RegExp(scripts.map((name) => name.replace(/[.-]/g, "\\$&")).join("|"), "g");
+  /** `updated`: it runs the other version. `keepsScripts`: false for a browser that let its scripts go. */
+  const pc = { updated: false, keepsScripts: true, pages: 0 };
   const server = http.createServer((request, response) => {
-    const pathname = new URL(request.url!, "http://127.0.0.2").pathname, file = fileOf(pathname);
+    const url = new URL(request.url!, "http://127.0.0.2"), { pathname } = url, asked = pathname.split("/").at(-1)!;
+    const file = pc.updated && /\.js$/.test(asked) && asked !== "boot.js" ? path.join(dist, "assets", before.get(asked) ?? "gone") : fileOf(pathname);
+    if (pathname === "/" && !url.searchParams.has("step")) pc.pages++;
     fs.readFile(file).then((body) => {
-      const start = ["/", "/assets/boot.js", "/manifest.webmanifest"].includes(pathname);
+      const start = ["/", "/assets/boot.js", "/manifest.webmanifest"].includes(pathname), hashed = /-[A-Za-z0-9_-]{8}\.[a-z0-9]+$/.test(pathname);
+      const whole = pc.updated && /\.(js|html)$/.test(file) ? Buffer.from(body.toString("utf8").replace(names, (name) => next.get(name)!)) : body;
       response.writeHead(200, { "Content-Type": types[path.extname(file)] ?? "application/octet-stream",
-        "Cache-Control": /-[A-Za-z0-9_-]{8}\.[a-z0-9]+$/.test(pathname) ? "private, max-age=31536000, immutable" : start ? "private, max-age=31536000" : "no-store" }).end(body);
+        "Cache-Control": hashed && pc.keepsScripts ? "private, max-age=31536000, immutable" : start ? "private, max-age=31536000" : "no-store" }).end(whole);
     }, () => { response.writeHead(404).end(); });
   });
   await new Promise<void>((ready) => server.listen(0, "127.0.0.2", ready));
-  return { at: `http://127.0.0.2:${(server.address() as { port: number }).port}`, off: () => new Promise<void>((done) => { server.closeAllConnections(); server.close(() => done()); }) };
+  return { pc, at: `http://127.0.0.2:${(server.address() as { port: number }).port}`, off: () => new Promise<void>((done) => { server.closeAllConnections(); server.close(() => done()); }) };
 }
+
+const entryNow = (page: Page) => page.evaluate(() => document.querySelector<HTMLScriptElement>("script[type=module][src]")?.src.split("/").at(-1) ?? "");
+
+test("a page the browser kept meets an updated PC: it loads the PC's page once, and the code just scanned is still there", async () => {
+  test.setTimeout(120_000);
+  const home = await pcAtHome(), secret = b64u(crypto.getRandomValues(new Uint8Array(16)));
+  const { page, context } = await open({ ua: agents.safari26, width: 390, height: 664, screen: [390, 844], standalone: false }, null);
+  await page.goto(home.at);
+  await expect(page.locator(".remote-guide")).toBeVisible({ timeout: 20_000 });
+  const old = await entryNow(page);
+  // The PC gets an update; days later its code is scanned.
+  home.pc.updated = true;
+  const loads: string[] = [];
+  page.on("load", () => loads.push(page.url()));
+  await page.goto("about:blank");
+  loads.length = 0;
+  await page.goto(`${home.at}/#pair=${secret}`);
+  await expect.poll(() => entryNow(page).catch(() => ""), { timeout: 20_000 }).toMatch(/Neu\.js$/);
+  expect(await entryNow(page)).not.toBe(old);
+  await expect(page.locator(".remote-guide")).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("button", { name: "Im Browser fortfahren" }).click();
+  await expect(page.getByText("QR-Code erkannt.")).toBeVisible();
+  await page.waitForTimeout(1_500);
+  // The kept page, then the PC's one: no third load.
+  expect(loads).toHaveLength(2);
+  expect(page.url()).toBe(`${home.at}/`);
+  expect(await page.evaluate(() => sessionStorage.getItem("emberdeck.remote.pairing"))).toBeNull();
+  await context.close();
+  await home.off();
+});
+
+test("the browser kept the page but not its scripts: from an updated PC it loads anew, and with the PC off it says so", async () => {
+  test.setTimeout(120_000);
+  const home = await pcAtHome();
+  home.pc.keepsScripts = false;
+  const { page, context } = await open({ ua: agents.app, width: 390, height: 844, screen: [390, 844], standalone: true }, null);
+  await page.goto(`${home.at}/?home`);
+  await expect(page.locator(".remote-pair form")).toBeVisible({ timeout: 20_000 });
+  home.pc.updated = true;
+  await page.goto("about:blank");
+  await page.goto(`${home.at}/?home`);
+  await expect(page.locator(".remote-pair form")).toBeVisible({ timeout: 20_000 });
+  expect(await entryNow(page)).toMatch(/Neu\.js$/);
+  await context.close();
+  // Another device, and the PC goes off.
+  const other = await open({ ua: agents.app, width: 390, height: 844, screen: [390, 844], standalone: true }, null), notice = other.page.locator("#root [role=alert]");
+  await other.page.goto(`${home.at}/?home`);
+  await expect(other.page.locator(".remote-pair form")).toBeVisible({ timeout: 20_000 });
+  await home.off();
+  await other.page.goto("about:blank");
+  await other.page.goto(`${home.at}/?home`);
+  await expect(notice).toContainText("Code: E-BOOT-TIMEOUT", { timeout: 20_000 });
+  await expect(notice).toContainText("Läuft EmberDeck am PC?");
+  // It stays: no reload into the browser's own error page.
+  await other.page.waitForTimeout(6_000);
+  await expect(notice).toBeVisible();
+  await other.page.screenshot({ path: path.join(out, "off-without-scripts.png") });
+  await other.context.close();
+});
 
 test("with the PC off the icon still opens EmberDeck, which says so calmly and tries again", async () => {
   test.setTimeout(240_000);

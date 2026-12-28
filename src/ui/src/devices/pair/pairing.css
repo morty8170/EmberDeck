@@ -100,6 +100,8 @@
   .pairing-rows li > span:last-child {min-width:0;text-wrap:pretty}
   .pairing-rows small {display:block;color:var(--u-dim);font-size:var(--pair-small)}
   .pairing-rows strong {font-weight:660}
+  .marked-sign {white-space:nowrap}
+  .marked-sign svg {margin-inline-start:.3em;color:var(--accent);vertical-align:-.16em}
   .pairing-rows.numbered li > span:first-child {--dot:max(26px,calc(1.46 * var(--pair-small)));width:var(--dot);height:var(--dot);min-height:0;margin-top:calc((1.46 * var(--pair-text) - var(--dot)) / 2);border:1.5px solid var(--accent);border-radius:50%;color:var(--u-ink);font-size:var(--pair-small);font-weight:640;line-height:1}
   .pairing-code-box {display:grid;gap:4px;color:var(--u-dim);font-size:var(--pair-small)}
   .pairing-code-box small {font-size:inherit}

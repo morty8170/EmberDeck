@@ -9,7 +9,7 @@ import { Marked } from "../dialogs/Marked";
 import { t } from "../i18n";
 import { BrandMark } from "../Splash";
 import type { Platform } from "./device";
-import { homeBrowser, homeSteps } from "./homeSteps";
+import { HomeStepRows, homeBrowser } from "./homeSteps";
 import { useScreenShape } from "./orientation";
 
 const seenKey = "emberdeck.remote.guideSeen";
@@ -40,10 +40,7 @@ export function HomeScreenGuide({ platform, onContinue, fromIcon = false, userAg
     <div className="remote-guide-steps">
       <h1><BrandMark size={30} />{t("Erst zum Home-Bildschirm")}</h1>
       {note ? <p className="remote-guide-note" role={fromIcon ? "alert" : undefined}><Marked text={note} /></p> : <p>{t("So startet EmberDeck wie eine App.")}</p>}
-      <ol>{homeSteps(browser).map((step) => <li key={step.text}>
-        <span aria-hidden="true">{step.icon}</span>
-        <span><Marked text={step.text} />{step.note && <small><Marked text={step.note} /></small>}</span>
-      </li>)}</ol>
+      <ol><HomeStepRows browser={browser} /></ol>
       <button className="secondary-button" onClick={onContinue}>{t("Im Browser fortfahren")}</button>
     </div>
     {(browser.way === "menu" && !browser.turned || browser.way === "bar") && <span className="remote-guide-arrow" aria-hidden="true"><ArrowDown size={30} /></span>}

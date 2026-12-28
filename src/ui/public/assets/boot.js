@@ -14,7 +14,9 @@
  *   load counts at once, and any other uncaught error only if the entry is still not further after TIMEOUT_MS (a passing
  *   error while the interface still loads never replaces the start screen).
  *   At home the browser keeps this page (RemoteStatic.StartCache) and may start an older one whose script files are gone
- *   after an update: then it asks for the start anew and loads it, once a minute at most, before the notice shows.
+ *   after an update: then it asks for the start anew and loads it, once a minute at most, before the notice shows. A PC that
+ *   does not answer (it is off, and the icon opened the kept page) leaves this page where it is, with E-BOOT-TIMEOUT: a
+ *   reload would end in the browser's own error page.
  * - The entry never ran within 15 s (its file is missing or hangs): E-BOOT-TIMEOUT. Once it runs it signals
  *   data-boot="module" and watches its own load (E-LOAD-TIMEOUT, remoteMain.tsx).
  * The texts fit the way: an iPhone or iPad updates iOS (every browser there is Safari's engine), others the browser; they
@@ -311,7 +313,7 @@
   }
 
   /* This page may come from the browser's own store (never over the cable). A reload renews the page, but not always this
-   * script beside it, so both are asked for anew first; a PC that does not answer holds that up for 5 s at most. */
+   * script beside it, so both are asked for anew first, for 5 s at most. Only a PC that gave the page is loaded from. */
   function loadsAnew() {
     if (wire || onPanel()) return false;
     try {
@@ -319,13 +321,18 @@
       if (now - Number(window.sessionStorage.getItem("emberdeck.remote.anew") || 0) < 60000) return false;
       window.sessionStorage.setItem("emberdeck.remote.anew", String(now));
     } catch (e) { return false; }
-    var gone = false, waiting = 2;
-    function reload() { if (!gone) { gone = true; window.location.reload(); } }
-    function came() { if (--waiting === 0) reload(); }
-    if (typeof window.fetch !== "function") { reload(); return true; }
-    window.fetch("/", { cache: "no-cache", credentials: "omit" }).then(came, came);
+    var over = false, waiting = 2, there = false;
+    function end() {
+      if (over) return;
+      over = true;
+      if (there) window.location.reload();
+      else if (!settled()) show("E-BOOT-TIMEOUT");
+    }
+    function came() { if (--waiting === 0) end(); }
+    if (typeof window.fetch !== "function") return false;
+    window.fetch("/", { cache: "no-cache", credentials: "omit" }).then(function () { there = true; came(); }, end);
     window.fetch("/assets/boot.js", { cache: "no-cache", credentials: "omit" }).then(came, came);
-    window.setTimeout(reload, 5000);
+    window.setTimeout(end, 5000);
     return true;
   }
 

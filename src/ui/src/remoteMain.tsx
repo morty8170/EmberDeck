@@ -84,7 +84,7 @@ if (link && role !== "inert") {
       // must not show E-BOOT-ERROR for the report first.
       markBoot("failed");
       if (typeof reportError === "function") reportError(error);
-      handleLoadFailure({ root: root(), storage, reload: () => { void refreshStart().finally(() => location.reload()); }, language: german ? "de" : "en", now: Date.now(), cable, error });
+      handleLoadFailure({ root: root(), storage, reload: () => location.reload(), renew: refreshStart, language: german ? "de" : "en", now: Date.now(), cable, error });
     });
 } else if (!tooOld) {
   // A frame at the panel's origin that is neither the preview nor a phone: it shows nothing, not even the loading text.

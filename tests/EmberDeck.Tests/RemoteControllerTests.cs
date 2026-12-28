@@ -1386,6 +1386,9 @@ public sealed partial class RemoteControllerTests : IDisposable
         Assert.True(controller.Status().Usb!.Listening);
         var status = controller.StartPairing();
         Assert.StartsWith("http://127.0.0.1:47823/#pair=", status.Pairing!.Url);
+        // Nobody scans it twice there, so its long secret stays short-lived (THREAT_MODEL T20).
+        Assert.Equal(T0 + RemotePairing.QrLifetime, status.Pairing.Expires);
+        Assert.Equal(T0 + RemotePairing.ManualLifetime, status.Pairing.ManualExpires);
     }
 
     /* ---------------- devices ---------------- */

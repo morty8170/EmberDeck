@@ -176,6 +176,8 @@ describe("pairing dialog: iPhone and iPad", () => {
     expect(text()).toContain("PC und iPad brauchen dasselbe WLAN.");
     expect(text()).toContain("Unverschlüsselt im WLAN – nur im eigenen Heimnetz nutzen");
     expect(document.querySelector(".device-pair-address")!.textContent).toBe("http://192.0.2.20:47823");
+    // Too narrow for one line, the address breaks before its port, never inside it.
+    expect(document.querySelector(".device-pair-address wbr")!.nextSibling!.textContent).toBe(":47823");
     // No clock runs down: both codes hold for ten minutes, and the page says until when.
     const until = new Date(Date.now() + 600_000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
     expect(text()).toContain(`Der Code gilt bis ${until}.`);
@@ -302,6 +304,9 @@ describe("pairing dialog: iPhone and iPad", () => {
     expect(text()).toContain("Der Code ist abgelaufen.");
     expect(document.querySelector(".device-pair-code")).toBeNull();
     expect(getByRole("alert").textContent).toContain("Der Code ist abgelaufen.");
+    // The step is about a photo, and so is its picture.
+    expect(title()).toBe("Code fotografieren");
+    expect(document.querySelector(".pair-scene")!.getAttribute("data-scene")).toBe("photo");
     await press("Neuen Code zeigen");
     expect(calls("remote.pair.start")).toHaveLength(2);
     expect(document.querySelector(".device-pair-code")!.textContent).toBe("ABCD-EFGH-JKMN-PQRS");

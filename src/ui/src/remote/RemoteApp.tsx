@@ -75,7 +75,7 @@ export function RemoteApp({ link, pairSecret, held: kept = null, device = curren
   // So is a pairing that waited for this page over a reload: only the first pairing screen goes on with it.
   const [held, setHeld] = useState(kept);
   useEffect(() => { if (state.paired) setHeld(null); }, [state.paired]);
-  useFullHeight(device);
+  useFullHeight(device, state.paired);
   // A command refused for this device names the way to the switch on the PC, with the rights it has right now (R43).
   const refusal = useCallback((method: string) => refusedText(link.get(), commandWay(method, link.get())), [link]);
   // The Android app's back closes what is open on top, from the pairing screen on (appBack.ts). Not in the preview.
