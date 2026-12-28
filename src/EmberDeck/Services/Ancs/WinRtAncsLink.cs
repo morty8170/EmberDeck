@@ -87,6 +87,8 @@ internal sealed class WinRtAncsLink(string deviceId) : IAncsLink
             if (found.Status != GattCommunicationStatus.Success) return Of(found.Status);
             if (found.Characteristics.Count == 0) return AncsLinkResult.NotShared;
             var characteristic = found.Characteristics[0];
+            // Only with the key of the pairing: a radio that poses as this iPhone does not have it, and could invent notifications.
+            characteristic.ProtectionLevel = GattProtectionLevel.EncryptionRequired;
             if (id == NotificationSource) _notifications = characteristic;
             else if (id == ControlPoint) _control = characteristic;
             else _data = characteristic;

@@ -26,7 +26,8 @@ public sealed class AncsProtocolTests
     {
         // One length too many shifts the whole answer.
         Assert.Equal(Hex("00 01000000 00"), AncsRequest.ForApp(1).Command);
-        Assert.Equal(Hex("00 01000000 01 F000 02 F000 03 8403 05"), AncsRequest.ForText(1).Command);
+        // 4,096 bytes of text: as much as a push message can hold, so its end is hardly ever missing.
+        Assert.Equal(Hex("00 01000000 01 F000 02 F000 03 0010 05"), AncsRequest.ForText(1).Command);
         Assert.Equal(Hex("00 01000000 05"), AncsRequest.ForDate(1).Command);
         Assert.Equal([1, .. "com.example.app"u8, 0, 0], AncsRequest.ForName("com.example.app").Command);
         // A name that would end the text early, or none, cannot be asked for.
@@ -112,13 +113,56 @@ public sealed class AncsProtocolTests
             foreach (var piece in mine.Chunk(20)) answer.Feed(piece);
             IsFull(answer);
         }
-        // Between my pieces, when it cannot be a part of mine.
-        var between = new AncsAnswer(AncsRequest.ForText(7));
-        // Cut right behind the title: another answer's start is no attribute I asked for.
-        between.Feed(mine[..15]);
-        between.Feed(Answer(8, (0, "com.example.app")));
-        between.Feed(mine[15..]);
-        IsFull(between);
+    }
+
+    [Fact]
+    public void Another_answer_between_my_pieces_is_never_taken_for_mine()
+    {
+        var mine = Answer(7, Full);
+        var others = new[]
+        {
+            Answer(8, (1, "GEHEIM 99887"), (2, ""), (3, "GEHEIM 99887 GEHEIM 99887 GEHEIM 99887"), (5, "20261228T170000")), Answer(0x01020304, (3, "GEHEIM")), Answer(8, (0, "com.example.geheim")),
+            [1, .. "com.example.geheim"u8, 0, 0, 6, 0, .. "GEHEIM"u8],
+        };
+        // Wherever mine is interrupted, whether a piece of it got lost there or not, and in pieces of any size.
+        foreach (var other in others)
+            for (var cut = 5; cut < mine.Length; cut++)
+                foreach (var lost in new[] { 0, 1, 20, other.Length })
+                    foreach (var size in new[] { 20, 185 })
+                    {
+                        var answer = new AncsAnswer(AncsRequest.ForText(7));
+                        answer.Feed(mine[..cut]);
+                        foreach (var piece in other.Chunk(size)) answer.Feed(piece);
+                        if (cut + lost < mine.Length) answer.Feed(mine[(cut + lost)..]);
+                        if (answer.Complete) Assert.DoesNotContain("geheim", string.Join('|', answer[1], answer[2], answer[3], answer[5]), StringComparison.OrdinalIgnoreCase);
+                        else
+                        {
+                            // Asked again, the whole answer counts, whatever was held before.
+                            Assert.True(answer.Feed(mine), $"cut at {cut}");
+                            IsFull(answer);
+                        }
+                    }
+    }
+
+    [Fact]
+    public void It_is_known_when_the_end_of_a_text_may_be_missing()
+    {
+        static bool Cut(string title, string message)
+        {
+            var answer = new AncsAnswer(AncsRequest.ForText(7));
+            Assert.True(answer.Feed(Answer(7, (1, title), (2, ""), (3, message), (5, "20261228T170000"))));
+            return answer.Cut;
+        }
+        Assert.False(Cut("Familie", "Essen um sieben?"));
+        Assert.False(Cut("Familie", new string('b', 4092)));
+        // A phone that cuts before a character of four bytes leaves up to three free.
+        Assert.True(Cut("Familie", new string('b', 4093)));
+        Assert.True(Cut("Familie", new string('b', 4096)));
+        Assert.True(Cut(new string('a', 240), ""));
+        // Only those three are cut by the phone.
+        var date = new AncsAnswer(AncsRequest.ForApp(7));
+        Assert.True(date.Feed(Answer(7, (0, new string('a', 200)))));
+        Assert.False(date.Cut);
     }
 
     [Fact]
@@ -126,7 +170,7 @@ public sealed class AncsProtocolTests
     {
         var answer = new AncsAnswer(AncsRequest.ForText(7));
         Assert.False(answer.Feed(Answer(7, (1, new string('a', 241)), (2, ""), (3, ""), (5, ""))));
-        Assert.True(answer.Feed(Answer(7, (1, new string('a', 240)), (2, ""), (3, new string('b', 900)), (5, "20261228T170000"))));
+        Assert.True(answer.Feed(Answer(7, (1, new string('a', 240)), (2, ""), (3, new string('b', 4096)), (5, "20261228T170000"))));
     }
 
     [Fact]
@@ -143,7 +187,7 @@ public sealed class AncsProtocolTests
                 // Often with my own beginning.
                 if (i % 3 == 0 && noise.Length > 5) (noise[0], noise[1], noise[2], noise[3], noise[4]) = (0, 7, 0, 0, 0);
                 answer.Feed(noise);
-                Assert.True(answer.Held < 3000);
+                Assert.True(answer.Held < 6000);
             }
         }
     }

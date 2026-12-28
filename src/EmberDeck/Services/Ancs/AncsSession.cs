@@ -7,8 +7,10 @@ namespace EmberDeck.Services.Ancs;
 /// <para>Rules: a ringing phone is not shown; what was there before the connection, what is silent on the iPhone and a later
 /// change raise no banner; one-time codes and authenticator apps are never shown; what the iPhone takes away goes here too,
 /// also while its text is still on the way. The iPhone is only read: no action is ever sent to it.</para>
-/// <para>A request without an answer is repeated once; three in a row mean that the connection is dead although nobody said
-/// so. A silent one is asked something harmless now and then. Nothing from the phone is logged.</para>
+/// <para>A request without an answer is repeated once; then something harmless is asked. Three in a row without an answer mean
+/// that the connection is dead although nobody said so. If only the one notification is never answered, it waits: it is tried
+/// again right away, then every few minutes, behind all others. A silent connection is asked the harmless thing now and then.
+/// Nothing from the phone is logged.</para>
 /// </summary>
 internal sealed class AncsSession(IAncsLink link, AncsShown shown, IAncsApps apps, TimeProvider clock)
 {
@@ -17,6 +19,9 @@ internal sealed class AncsSession(IAncsLink link, AncsShown shown, IAncsApps app
     private static readonly TimeSpan ListTime = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan SilenceTime = TimeSpan.FromMinutes(5);
     private const int MaxUnanswered = 3;
+    /// <summary>So often a notification is tried at once; after that with this pause.</summary>
+    private const int MaxMissed = 3;
+    private static readonly TimeSpan MissedTime = TimeSpan.FromMinutes(5);
     /// <summary>Notifications of one connection kept in mind; the inbox shows far fewer.</summary>
     private const int MaxKnown = 256, MaxNames = 256;
     /// <summary>Its name is asked for to see whether the connection lives; every iPhone has it, and it tells nothing.</summary>
@@ -31,6 +36,9 @@ internal sealed class AncsSession(IAncsLink link, AncsShown shown, IAncsApps app
         public bool Quiet, Existing, Waiting, Shown, Placed;
         /// <summary>Counts the events: an answer to an older one is not shown.</summary>
         public int Version;
+        /// <summary>Tries without an answer, and since when the last one is over.</summary>
+        public int Missed;
+        public long MissedAt;
         public long Order;
         public DateTimeOffset Came;
         public string? AppId, Key;
@@ -126,6 +134,7 @@ internal sealed class AncsSession(IAncsLink link, AncsShown shown, IAncsApps app
             known.Category = e.Category;
             known.Waiting = true;
             known.Version++;
+            known.Missed = 0;
             known.Order = ++_order;
             if (_known.Count > MaxKnown) Forget(_known.Values.MinBy(k => k.Order)!);
             _signal.TrySetResult();
@@ -164,17 +173,24 @@ internal sealed class AncsSession(IAncsLink link, AncsShown shown, IAncsApps app
                 if (_lost) return;
                 if (_signal.Task.IsCompleted) _signal = New();
                 signal = _signal.Task;
-                // What rings now comes before a long list of old ones.
-                next = _known.Values.Where(k => k.Waiting).OrderBy(k => k.Quiet).ThenByDescending(k => k.Order).FirstOrDefault();
+                // What rings now comes before a long list of old ones, and one that was not answered behind them all.
+                next = _known.Values.Where(k => k.Waiting && Pause(k) <= TimeSpan.Zero).OrderBy(k => k.Missed).ThenBy(k => k.Quiet).ThenByDescending(k => k.Order).FirstOrDefault();
                 version = next?.Version ?? 0;
                 if (next != null) next.Waiting = false;
                 rest = SilenceTime - clock.GetElapsedTime(_heard);
                 var listing = ListTime - clock.GetElapsedTime(_listing);
                 listed = next == null && !_listed && listing <= TimeSpan.Zero;
                 if (listed) _listed = true;
-                else if (!_listed && listing < rest && rest > TimeSpan.Zero) rest = listing;
+                else if (rest > TimeSpan.Zero)
+                {
+                    if (!_listed && listing < rest) rest = listing;
+                    foreach (var pause in _known.Values.Where(k => k.Waiting).Select(Pause)) if (pause < rest) rest = pause;
+                }
             }
-            if (next != null) await FetchAsync(next, version, stop).ConfigureAwait(false);
+            if (next != null)
+            {
+                if (!await FetchAsync(next, version, stop).ConfigureAwait(false)) await MissedAsync(next, version, stop).ConfigureAwait(false);
+            }
             else if (listed) shown.Listed();
             else if (rest <= TimeSpan.Zero) await AskAsync(AncsRequest.ForName(EveryIPhoneHas), stop).ConfigureAwait(false);
             else
@@ -183,41 +199,59 @@ internal sealed class AncsSession(IAncsLink link, AncsShown shown, IAncsApps app
         }
     }
 
-    /// <summary>Finds out what one notification is, as far as the person allows, and shows it.</summary>
-    private async Task FetchAsync(Known known, int version, CancellationToken stop)
+    /// <summary>How long a notification without an answer still waits. Inside the lock.</summary>
+    private TimeSpan Pause(Known known) => known.Missed < MaxMissed ? TimeSpan.Zero : MissedTime - clock.GetElapsedTime(known.MissedAt);
+
+    /// <summary>No answer about one notification: it is not forgotten. Whether it is this one or the whole connection shows a
+    /// question every iPhone answers.</summary>
+    private async Task MissedAsync(Known known, int version, CancellationToken stop)
+    {
+        lock (_gate)
+        {
+            if (_lost) return;
+            known.Waiting = true;
+            if (known.Version == version) (known.Missed, known.MissedAt) = (known.Missed + 1, clock.GetTimestamp());
+        }
+        await AskAsync(AncsRequest.ForName(EveryIPhoneHas), stop).ConfigureAwait(false);
+    }
+
+    /// <summary>Finds out what one notification is, as far as the person allows, and shows it. False when the phone did not
+    /// answer.</summary>
+    private async Task<bool> FetchAsync(Known known, int version, CancellationToken stop)
     {
         if (known.AppId is not { } app)
         {
             var (outcome, answer) = await AskAsync(AncsRequest.ForApp(known.Uid), stop).ConfigureAwait(false);
             app = answer?[AncsRequest.AppId] ?? "";
-            // Refused: it is gone already. No answer: the next event or connection brings it again.
-            if (outcome == Outcome.Refused || (outcome == Outcome.Answered && (app.Length == 0 || app.Contains('\0', StringComparison.Ordinal)))) Drop(known);
-            if (outcome != Outcome.Answered || app.Length == 0 || app.Contains('\0', StringComparison.Ordinal)) return;
+            if (outcome == Outcome.None) return false;
+            // Refused: it is gone already.
+            if (app.Length == 0) { Drop(known); return true; }
             known.AppId = app;
         }
         if (!_names.TryGetValue(app, out var name))
         {
             var (outcome, answer) = await AskAsync(AncsRequest.ForName(app), stop).ConfigureAwait(false);
-            if (outcome == Outcome.None) return;
+            if (outcome == Outcome.None) return false;
             // No iPhone has this many apps that speak up; one that invents them does not fill the memory.
             if (_names.Count >= MaxNames) _names.Clear();
             _names[app] = name = answer?[AncsRequest.DisplayName];
         }
-        if (OneTimeCode.App(app, name)) { Hide(known); return; }
+        if (OneTimeCode.App(app, name)) { Hide(known); return true; }
         apps.Seen(app, name);
-        var rule = apps.RuleFor(app);
-        lock (_gate) known.Rule = rule;
-        if (rule == AncsRule.Never) { Hide(known); return; }
+        AncsRule rule;
+        // Read and noted under the lock of Again(): a choice made in between is either read here or found there.
+        lock (_gate) known.Rule = rule = apps.RuleFor(app);
+        if (rule == AncsRule.Never) { Hide(known); return true; }
 
         var (got, text) = await AskAsync(rule == AncsRule.WithText ? AncsRequest.ForText(known.Uid) : AncsRequest.ForDate(known.Uid), stop).ConfigureAwait(false);
-        if (got == Outcome.Refused) Drop(known);
-        if (got != Outcome.Answered || text == null) return;
+        if (got == Outcome.None) return false;
+        if (text == null) { Drop(known); return true; }
         string? title = text[AncsRequest.Title], subtitle = text[AncsRequest.Subtitle], message = text[AncsRequest.Message], date = text[AncsRequest.Date];
-        if (OneTimeCode.In(title, subtitle, message)) { Hide(known); return; }
+        if (text.Cut ? OneTimeCode.Perhaps(title, subtitle, message) : OneTimeCode.In(title, subtitle, message)) { Hide(known); return true; }
         lock (_gate)
         {
             // Gone, or changed again, while it was on the way.
-            if (!_known.TryGetValue(known.Uid, out var now) || now != known || known.Version != version) return;
+            if (!_known.TryGetValue(known.Uid, out var now) || now != known || known.Version != version) return true;
             if (!known.Placed)
             {
                 if (known.Existing && AncsDate.Read(date, clock.LocalTimeZone) is { } at) known.Came = at;
@@ -228,6 +262,7 @@ internal sealed class AncsSession(IAncsLink link, AncsShown shown, IAncsApps app
             known.Shown = true;
             shown.Put(new PhoneItem(known.Key, name ?? "", AncsCategory.Kind(known.Category), title, Joined(subtitle, message), known.Came, known.Quiet), app, rule, print);
         }
+        return true;
     }
 
     private static string? Joined(string? subtitle, string? message) =>

@@ -30,7 +30,7 @@ internal sealed class FakeIPhone
     public bool AnswersLater { get; set; }
     /// <summary>Pieces of another program's answer: sent before each answer, and between its pieces.</summary>
     public List<byte[]> Before { get; } = [];
-    public List<byte[]> Between { get; } = [];
+    public byte[][] Between { get; set; } = [];
     /// <summary>Called with every request before it is answered.</summary>
     public Action<byte[]>? OnRequest { get; set; }
     /// <summary>Called with every request when its answer is made up already but not on its way yet.</summary>

@@ -55,17 +55,20 @@ internal sealed class AncsRequest
     public const byte AppId = 0, Title = 1, Subtitle = 2, Message = 3, Date = 5;
     /// <summary>The one attribute of an app.</summary>
     public const byte DisplayName = 0;
-    /// <summary>Bytes asked for at most: enough for what the inbox keeps, also with four bytes a character for most of it.</summary>
-    private const ushort TitleBytes = 240, MessageBytes = 900;
+    /// <summary>Bytes asked for at most: far more than the inbox keeps, because the word that tells a one-time code may stand at
+    /// the end. A push message holds 4,096 bytes; the phone sends only as much as there is.</summary>
+    private const ushort TitleBytes = 240, MessageBytes = 4096;
     /// <summary>What an attribute that is asked for without a limit may have; longer is not an answer.</summary>
     private const ushort PlainBytes = 256;
 
     private readonly Dictionary<byte, ushort> _expected;
+    private readonly HashSet<byte> _limited;
 
     private AncsRequest(byte[] header, params (byte Id, ushort? Most)[] attributes)
     {
         Header = header;
         _expected = attributes.ToDictionary(a => a.Id, a => a.Most ?? PlainBytes);
+        _limited = [.. attributes.Where(a => a.Most != null).Select(a => a.Id)];
         var command = new List<byte>(header);
         foreach (var (id, most) in attributes)
         {
@@ -82,6 +85,9 @@ internal sealed class AncsRequest
     public byte[] Header { get; }
     /// <summary>The attributes the answer must have, each with its largest length in bytes.</summary>
     public IReadOnlyDictionary<byte, ushort> Expected => _expected;
+
+    /// <summary>Whether a value of this length was probably cut by the phone; it may stop before a character of four bytes.</summary>
+    public bool Cuts(byte attribute, int length) => _limited.Contains(attribute) && length > _expected[attribute] - 4;
 
     /// <summary>Which app a notification is of. Nothing it says.</summary>
     public static AncsRequest ForApp(uint uid) => new(Notification(uid), (AppId, null));
@@ -106,12 +112,17 @@ internal sealed class AncsRequest
 
 /// <summary>
 /// Puts the answer to one request together. It comes in pieces without a header, and other programs may ask the same phone at
-/// the same time and get their answers on the same stream: a piece that cannot belong here is skipped. What it holds never
-/// grows beyond the largest answer possible.
+/// the same time and get their answers on the same stream. They may ask for apps the person did not choose here, so nothing of
+/// theirs may get in: whatever does not continue this answer ends what is held, and only its beginning starts it anew (asked
+/// again, if need be). An answer's beginning is known by its first bytes: no text holds such low ones. What it holds never grows
+/// beyond the largest answer possible.
 /// </summary>
 internal sealed class AncsAnswer(AncsRequest request)
 {
     private enum Fit { Foreign, More, Whole }
+
+    /// <summary>Bytes below this are commands, attributes and the upper halves of numbers and lengths, never text (a tab is 9).</summary>
+    private const byte FirstText = 8;
 
     private readonly Dictionary<byte, string> _values = [];
     private byte[] _held = [];
@@ -119,6 +130,8 @@ internal sealed class AncsAnswer(AncsRequest request)
     public bool Complete { get; private set; }
     /// <summary>The text of an attribute once <see cref="Complete"/>; null when it was not asked for.</summary>
     public string? this[byte attribute] => _values.GetValueOrDefault(attribute);
+    /// <summary>Title, subtitle or text came as long as was asked for: its end is probably missing.</summary>
+    public bool Cut { get; private set; }
     internal int Held => _held.Length;
 
     /// <summary>The next piece from the phone; true once the answer is complete.</summary>
@@ -126,9 +139,13 @@ internal sealed class AncsAnswer(AncsRequest request)
     {
         if (Complete || piece.Length == 0) return Complete;
         if (Try([.. _held, .. piece])) return Complete;
-        // It does not continue what is here. Perhaps it begins anew, and what is here was the end of somebody else's; if not,
-        // it is somebody else's itself.
-        if (_held.Length > 0) Try(piece);
+        // It does not continue what is here. Somebody else's answer came between, or what is here was somebody else's: what
+        // follows cannot be told apart any more.
+        if (_held.Length > 0)
+        {
+            _held = [];
+            Try(piece);
+        }
         return Complete;
     }
 
@@ -147,6 +164,7 @@ internal sealed class AncsAnswer(AncsRequest request)
         var common = Math.Min(header.Length, bytes.Length);
         if (!bytes[..common].SequenceEqual(header[..common])) return Fit.Foreign;
         _values.Clear();
+        Cut = false;
         var at = header.Length;
         while (_values.Count < request.Expected.Count)
         {
@@ -157,9 +175,11 @@ internal sealed class AncsAnswer(AncsRequest request)
             var length = BinaryPrimitives.ReadUInt16LittleEndian(bytes[(at + 1)..]);
             if (length > most) return Fit.Foreign;
             at += 3;
+            if (bytes.Slice(at, Math.Min(length, bytes.Length - at)).IndexOfAnyInRange((byte)0, (byte)(FirstText - 1)) >= 0) return Fit.Foreign;
             if (at + length > bytes.Length) return Fit.More;
             // The phone cuts at a byte: a broken last character becomes U+FFFD, which the inbox drops.
             _values[id] = Encoding.UTF8.GetString(bytes.Slice(at, length));
+            Cut |= request.Cuts(id, length);
             at += length;
         }
         return at == bytes.Length ? Fit.Whole : Fit.Foreign;
