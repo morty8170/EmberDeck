@@ -59,6 +59,22 @@ public sealed class RemoteNotifyCryptoTests
         Assert.Null(RemoteNotifyCrypto.Read([]));
     }
 
+    /// <summary>JSON may spell half a character (<c>\ud800</c>): the parser takes it and throws only when the text is read.</summary>
+    [Theory]
+    [InlineData("device")]
+    [InlineData("epoch")]
+    [InlineData("nonce")]
+    [InlineData("data")]
+    public void Half_a_character_is_refused_and_throws_nothing(string field)
+    {
+        var good = Request();
+        var text = good.ToJsonString();
+        string value = $"\"{field}\":\"{good[field]!.GetValue<string>()}\"", name = $"\"{field}\":";
+        Assert.Contains(value, text, StringComparison.Ordinal);
+        Assert.Null(RemoteNotifyCrypto.Read(JsonNode.Parse(text.Replace(value, name + "\"\\ud800\"", StringComparison.Ordinal))!.AsObject()));
+        Assert.Null(RemoteNotifyCrypto.Read(JsonNode.Parse(text.Replace(name, "\"\\ud800\":", StringComparison.Ordinal))!.AsObject()));
+    }
+
     [Fact]
     public void Another_devices_key_opens_nothing() => Assert.Null(Taken(Request("""{"list":[]}"""), NotifyVectors.Run(1, 32)));
 

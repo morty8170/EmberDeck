@@ -144,6 +144,163 @@
       }
     }
   ],
+  "messages": [
+    {
+      "what": "nothing in it: the question whether the PC wants notices",
+      "code": "ok",
+      "plain": "{}"
+    },
+    {
+      "what": "all false is the same as no all",
+      "code": "ok",
+      "plain": "{\"all\":false,\"gone\":[\"A3yqHylmaGFaUtmwQpKODw\"]}"
+    },
+    {
+      "what": "null is the same as not there",
+      "code": "ok",
+      "plain": "{\"all\":null,\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"message\",\"age\":4,\"title\":null,\"text\":null,\"quiet\":null}],\"gone\":null}"
+    },
+    {
+      "what": "an empty title and text",
+      "code": "ok",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"message\",\"age\":4,\"title\":\"\",\"text\":\"\"}]}"
+    },
+    {
+      "what": "fields this version does not know",
+      "code": "ok",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"message\",\"age\":4,\"new\":{\"a\":1} }],\"new\":[1]}"
+    },
+    {
+      "what": "a kind this version does not know",
+      "code": "ok",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"newer\",\"age\":4}]}"
+    },
+    {
+      "what": "an age below 0 counts as 0",
+      "code": "ok",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"message\",\"age\":-5}]}"
+    },
+    {
+      "what": "an age above a day counts as a day",
+      "code": "ok",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"message\",\"age\":86401}]}"
+    },
+    {
+      "what": "a text that is too long is cut, not refused",
+      "code": "ok",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"message\",\"age\":4,\"text\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]}"
+    },
+    {
+      "what": "the same id twice: the later one counts",
+      "code": "ok",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"message\",\"age\":4},{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"message\",\"age\":4}]}"
+    },
+    {
+      "what": "no object",
+      "code": "bad",
+      "plain": "[]"
+    },
+    {
+      "what": "no JSON",
+      "code": "bad",
+      "plain": "{"
+    },
+    {
+      "what": "a field twice",
+      "code": "bad",
+      "plain": "{\"list\":[],\"list\":[]}"
+    },
+    {
+      "what": "a whole list without a list",
+      "code": "bad",
+      "plain": "{\"all\":true}"
+    },
+    {
+      "what": "a whole list with removed ones",
+      "code": "bad",
+      "plain": "{\"all\":true,\"list\":[],\"gone\":[]}"
+    },
+    {
+      "what": "all is neither true nor false",
+      "code": "bad",
+      "plain": "{\"all\":1,\"list\":[]}"
+    },
+    {
+      "what": "list is no list",
+      "code": "bad",
+      "plain": "{\"list\":{}}"
+    },
+    {
+      "what": "null in the list",
+      "code": "bad",
+      "plain": "{\"list\":[null]}"
+    },
+    {
+      "what": "a removed one is no id",
+      "code": "bad",
+      "plain": "{\"gone\":[\"abc\"]}"
+    },
+    {
+      "what": "no id",
+      "code": "bad",
+      "plain": "{\"list\":[{ \"app\":\"Chat\",\"kind\":\"message\",\"age\":4 }]}"
+    },
+    {
+      "what": "an id of 15 bytes",
+      "code": "bad",
+      "plain": "{\"list\":[{\"id\":\"AAECAwQFBgcICQoLDA0O\",\"app\":\"Chat\",\"kind\":\"message\",\"age\":4 }]}"
+    },
+    {
+      "what": "no app",
+      "code": "bad",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"kind\":\"message\",\"age\":4}]}"
+    },
+    {
+      "what": "an empty app",
+      "code": "bad",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"\",\"kind\":\"message\",\"age\":4}]}"
+    },
+    {
+      "what": "no kind",
+      "code": "bad",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"age\":4}]}"
+    },
+    {
+      "what": "no age",
+      "code": "bad",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"message\"}]}"
+    },
+    {
+      "what": "age as text",
+      "code": "bad",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"message\",\"age\":\"4\"}]}"
+    },
+    {
+      "what": "age not written as a whole number",
+      "code": "bad",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"message\",\"age\":4.0}]}"
+    },
+    {
+      "what": "title is a number",
+      "code": "bad",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"message\",\"age\":4,\"title\":7}]}"
+    },
+    {
+      "what": "quiet as text",
+      "code": "bad",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"message\",\"age\":4,\"quiet\":\"true\"}]}"
+    },
+    {
+      "what": "half a character in a text",
+      "code": "bad",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"message\",\"age\":4,\"text\":\"\\ud800\"}]}"
+    },
+    {
+      "what": "half a character in a field's name",
+      "code": "bad",
+      "plain": "{\"\\ud800\":1}"
+    }
+  ],
   "refusedRequests": [
     {
       "what": "one bit of the cipher text changed",

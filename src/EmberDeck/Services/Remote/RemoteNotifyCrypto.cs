@@ -96,12 +96,12 @@ public static class RemoteNotifyCrypto
                 || !RemoteCrypto.TryFromB64Url(Text(body["data"]), out var data) || data.Length is < TagBytes or > MaxPlain + TagBytes) return null;
             return new NotifyRequest(device, epoch, seq, nonce, nonceBytes, data);
         }
-        // A field given twice shows only when the object is first asked.
-        catch (ArgumentException) { return null; }
+        // A field given twice (ArgumentException) or half a character (InvalidOperationException) shows only when it is read.
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return null; }
     }
 
-    /// <summary>The message of a request, or null when it was not sealed with this device's key or anything of it was
-    /// changed.</summary>
+    /// <summary>The message of a request (read it with <see cref="NotifyMessage.Read"/>), or null when it was not sealed with
+    /// this device's key or anything of it was changed.</summary>
     public static byte[]? Open(byte[] deviceKey, NotifyRequest request)
     {
         ArgumentNullException.ThrowIfNull(deviceKey);

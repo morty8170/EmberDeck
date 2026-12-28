@@ -60,7 +60,7 @@ internal static class NotifyPhone
 /// The shared test vectors of POST /api/app/notify (tests/EmberDeck.Tests/Fixtures/notify-vectors.json): the host's tests and
 /// the Android app's tests read the same file. Everything in it follows from byte runs (0, 1, 2 …), nothing is a real key,
 /// person or message. <see cref="Build"/> makes the file; RemoteNotifyCryptoTests fails when it no longer matches. Written
-/// again with EMBERDECK_WRITE_VECTORS=1 – only for a new version of the contract, never to make a test pass.
+/// again with EMBERDECK_WRITE_VECTORS=1 – only when the contract changes, never to make a test pass.
 /// </summary>
 internal static class NotifyVectors
 {
@@ -127,6 +127,7 @@ internal static class NotifyVectors
                 new JsonObject { ["android"] = mailKey, ["id"] = mail }),
             ["requests"] = requests,
             ["answers"] = answers,
+            ["messages"] = Messages(chat, mail),
             ["refusedRequests"] = RefusedRequests(byName["change"]),
             ["refusedAnswers"] = RefusedAnswers(byName, answers),
         };
@@ -152,6 +153,48 @@ internal static class NotifyVectors
             ["plain"] = answer.ToText(),
             ["body"] = RemoteNotifyCrypto.SealAnswer(DeviceKey, request, answer, Run(nonce, 12)),
         };
+    }
+
+    /// <summary>Texts inside a request that opened, each with the PC's word for it: "ok", or "bad" for the whole message.</summary>
+    private static JsonArray Messages(string id, string other)
+    {
+        string Notice(string rest) => $$"""{"list":[{"id":"{{id}}",{{rest}}}]}""";
+        const string needed = "\"app\":\"Chat\",\"kind\":\"message\",\"age\":4";
+        (string What, string Code, string Plain)[] all =
+        [
+            ("nothing in it: the question whether the PC wants notices", NotifyCodes.Ok, "{}"),
+            ("all false is the same as no all", NotifyCodes.Ok, $$"""{"all":false,"gone":["{{other}}"]}"""),
+            ("null is the same as not there", NotifyCodes.Ok, $$"""{"all":null,"list":[{"id":"{{id}}",{{needed}},"title":null,"text":null,"quiet":null}],"gone":null}"""),
+            ("an empty title and text", NotifyCodes.Ok, Notice(needed + ",\"title\":\"\",\"text\":\"\"")),
+            ("fields this version does not know", NotifyCodes.Ok, $$"""{"list":[{"id":"{{id}}",{{needed}},"new":{"a":1} }],"new":[1]}"""),
+            ("a kind this version does not know", NotifyCodes.Ok, Notice("\"app\":\"Chat\",\"kind\":\"newer\",\"age\":4")),
+            ("an age below 0 counts as 0", NotifyCodes.Ok, Notice("\"app\":\"Chat\",\"kind\":\"message\",\"age\":-5")),
+            ("an age above a day counts as a day", NotifyCodes.Ok, Notice("\"app\":\"Chat\",\"kind\":\"message\",\"age\":86401")),
+            ("a text that is too long is cut, not refused", NotifyCodes.Ok, Notice(needed + $",\"text\":\"{new string('a', RemoteNotifyCrypto.TextLimit + 1)}\"")),
+            ("the same id twice: the later one counts", NotifyCodes.Ok, $$"""{"list":[{"id":"{{id}}",{{needed}}},{"id":"{{id}}",{{needed}}}]}"""),
+            ("no object", NotifyCodes.Bad, "[]"),
+            ("no JSON", NotifyCodes.Bad, "{"),
+            ("a field twice", NotifyCodes.Bad, """{"list":[],"list":[]}"""),
+            ("a whole list without a list", NotifyCodes.Bad, """{"all":true}"""),
+            ("a whole list with removed ones", NotifyCodes.Bad, """{"all":true,"list":[],"gone":[]}"""),
+            ("all is neither true nor false", NotifyCodes.Bad, """{"all":1,"list":[]}"""),
+            ("list is no list", NotifyCodes.Bad, """{"list":{}}"""),
+            ("null in the list", NotifyCodes.Bad, """{"list":[null]}"""),
+            ("a removed one is no id", NotifyCodes.Bad, """{"gone":["abc"]}"""),
+            ("no id", NotifyCodes.Bad, $$"""{"list":[{ {{needed}} }]}"""),
+            ("an id of 15 bytes", NotifyCodes.Bad, $$"""{"list":[{"id":"{{RemoteCrypto.B64Url(Run(0, 15))}}",{{needed}} }]}"""),
+            ("no app", NotifyCodes.Bad, Notice("\"kind\":\"message\",\"age\":4")),
+            ("an empty app", NotifyCodes.Bad, Notice("\"app\":\"\",\"kind\":\"message\",\"age\":4")),
+            ("no kind", NotifyCodes.Bad, Notice("\"app\":\"Chat\",\"age\":4")),
+            ("no age", NotifyCodes.Bad, Notice("\"app\":\"Chat\",\"kind\":\"message\"")),
+            ("age as text", NotifyCodes.Bad, Notice("\"app\":\"Chat\",\"kind\":\"message\",\"age\":\"4\"")),
+            ("age not written as a whole number", NotifyCodes.Bad, Notice("\"app\":\"Chat\",\"kind\":\"message\",\"age\":4.0")),
+            ("title is a number", NotifyCodes.Bad, Notice(needed + ",\"title\":7")),
+            ("quiet as text", NotifyCodes.Bad, Notice(needed + ",\"quiet\":\"true\"")),
+            ("half a character in a text", NotifyCodes.Bad, Notice(needed + ",\"text\":\"\\ud800\"")),
+            ("half a character in a field's name", NotifyCodes.Bad, "{\"\\ud800\":1}"),
+        ];
+        return new JsonArray([.. all.Select(x => (JsonNode)new JsonObject { ["what"] = x.What, ["code"] = x.Code, ["plain"] = x.Plain })]);
     }
 
     /// <summary>The "change" request with one thing wrong each: the PC takes none of them.</summary>
