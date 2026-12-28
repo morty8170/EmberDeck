@@ -25,8 +25,16 @@ public sealed class PhotoService
     /// <summary>A folder (top level and up to two levels of sub-folders) or a list of single files.</summary>
     public sealed record Source(string? Folder, string[]? Files, string Name, DateTimeOffset Added);
 
-    public PhotoService(string? path = null)
+    /// <summary>EmberDeck's own folder for screenshots.</summary>
+    private readonly Func<string?> _captures;
+    /// <summary>The person's own folder for screenshots, if there is one: a frame that shows a folder above it leaves them out on
+    /// the PC as well. Devices get no screenshot without this, too (<see cref="Capture.CaptureFiles.StaysOnThePc"/>).</summary>
+    internal Func<string?> ShotFolder { get; set; } = () => null;
+
+    public PhotoService(string? path = null) : this(path, Capture.CaptureFiles.UsualShots) { }
+    internal PhotoService(string? path, Func<string?> captures)
     {
+        _captures = captures;
         _path = path ?? AppPaths.FilePath("photos.json");
         _sources = Load(_path, out _unreadable);
     }
@@ -68,7 +76,7 @@ public sealed class PhotoService
         if (dialog.ShowDialog(owner) != true) return null;
         var folder = dialog.FolderName;
         LauncherService.RequireDrivePath(folder, "Ordner");
-        var count = Pictures(folder, out _).Count;
+        var count = Pictures(folder, out _, except: Private(folder)).Count;
         if (count == 0) throw new InvalidDataException("In diesem Ordner liegen keine Bilder.");
         return Register(new Source(folder, null, Path.GetFileName(Path.TrimEndingDirectorySeparator(folder)), DateTimeOffset.UtcNow), "folder", count);
     }
@@ -107,20 +115,46 @@ public sealed class PhotoService
         var exists = source.Folder != null ? Directory.Exists(source.Folder) : source.Files!.Any(File.Exists);
         var truncated = false;
         var files = source.Folder != null
-            ? (exists ? Pictures(source.Folder, out truncated).ToArray() : [])
+            ? (exists ? Pictures(source.Folder, out truncated, except: Private(source.Folder)).ToArray() : [])
             : source.Files!.Where(File.Exists).ToArray();
         var unsupported = source.Folder != null && exists && files.Length == 0 ? CountUnsupported(source.Folder) : 0;
         var missing = source.Files == null ? 0 : source.Files.Length - files.Length;
         var root = source.Folder ?? "";
+        var captures = _captures();
         var items = files.Select(file =>
         {
             DateTimeOffset date;
             try { date = File.GetLastWriteTimeUtc(file); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { date = DateTimeOffset.MinValue; }
             var relative = source.Folder != null ? Path.GetRelativePath(root, file) : Array.IndexOf(source.Files!, file).ToString();
-            return new { url = Url(id, relative), name = Path.GetFileNameWithoutExtension(file), date = date.ToUnixTimeMilliseconds() };
+            return new { url = Url(id, relative), name = Path.GetFileNameWithoutExtension(file), date = date.ToUnixTimeMilliseconds(),
+                onPc = source.Folder != null && Capture.CaptureFiles.StaysOnThePc(file, captures) };
         }).ToArray();
         return new { found = items.Length > 0, exists, unsupported, missing, items, truncated };
     }
+
+    /// <summary>The answer of <see cref="List"/> as a device gets it: without the pictures marked "onPc", so that it learns not
+    /// even their names (a game's title). The same ones <see cref="Handed"/> leaves out.</summary>
+    internal static JsonNode? ForDevice(JsonNode? listing)
+    {
+        if (listing is not JsonObject answer || answer["items"] is not JsonArray items) return listing;
+        var theirs = items.Where(item => item is JsonObject picture && picture["onPc"] is JsonValue mark && mark.TryGetValue<bool>(out var stays) && stays).ToArray();
+        foreach (var item in theirs) items.Remove(item);
+        foreach (var item in items) (item as JsonObject)?.Remove("onPc");
+        if (theirs.Length > 0 && items.Count == 0) answer["found"] = false;
+        return answer;
+    }
+
+    /// <summary>Screenshots of EmberDeck below a folder that a frame shows: somebody who wants their holidays on the deck does not
+    /// want yesterday's chat there. Whoever chooses exactly the folder of the screenshots gets them.</summary>
+    private Func<string, bool> Private(string frame)
+    {
+        var (usual, own) = (_captures(), ShotFolder());
+        if (usual != null && (Same(frame, usual) || GameService.IsInside(frame, usual))) usual = null;
+        if (own != null && Same(frame, own)) own = null;
+        return file => (usual != null && GameService.IsInside(file, usual))
+            || (own != null && Capture.CaptureFiles.IsShotName(file) && Same(Path.GetDirectoryName(file)!, own));
+    }
+    private static bool Same(string a, string b) => string.Equals(Path.TrimEndingDirectorySeparator(a), Path.TrimEndingDirectorySeparator(b), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Picture formats Windows cameras and phones produce that the frame does not show.</summary>
     internal static readonly string[] OtherImageTypes = [".heic", ".heif", ".tif", ".tiff", ".jxl", ".dng", ".raw", ".cr2", ".cr3", ".nef", ".arw", ".orf", ".rw2", ".psd"];
@@ -164,7 +198,7 @@ public sealed class PhotoService
     /// <summary>
     /// For the phone display (RemotePictures): the pictures of a source exactly as <see cref="List"/> hands them out, as
     /// the address part after the host ("&lt;id&gt;/&lt;encoded path&gt;") with its file. A picture of a folder that is or
-    /// lies below a link (junction, symbolic link) is left out. Null for an unknown source. Reads the folder: call off the
+    /// lies below a link (junction, symbolic link) is left out, and so is a screenshot of EmberDeck. Null for an unknown source. Reads the folder: call off the
     /// UI thread.
     /// </summary>
     internal IReadOnlyDictionary<string, string>? Handed(string id)
@@ -178,8 +212,10 @@ public sealed class PhotoService
         {
             if (!Directory.Exists(source.Folder)) return handed;
             var linked = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-            foreach (var file in Pictures(source.Folder, out _))
+            var captures = _captures();
+            foreach (var file in Pictures(source.Folder, out _, except: Private(source.Folder)))
             {
+                if (Capture.CaptureFiles.StaysOnThePc(file, captures)) continue;
                 var relative = Path.GetRelativePath(source.Folder, file);
                 if (!BelowLink(source.Folder, relative, linked)) handed[Url(id, relative)[prefix.Length..]] = file;
             }
@@ -233,7 +269,7 @@ public sealed class PhotoService
             // "Urlaub...2024.png" is a normal name. The canonical check below stays the real guard.
             if (relative.Split(['\\', '/']).Any(segment => segment.TrimEnd('.', ' ').Length == 0) || Path.IsPathRooted(relative)) return null;
             file = Path.GetFullPath(Path.Combine(source.Folder, relative));
-            if (!GameService.IsInside(file, source.Folder)) return null;
+            if (!GameService.IsInside(file, source.Folder) || Private(source.Folder)(file)) return null;
         }
         else
         {
@@ -245,13 +281,14 @@ public sealed class PhotoService
 
     /// <summary>Pictures of a folder in name order, at most <see cref="MaxPictures"/>: the search stops after that many
     /// (instead of listing a huge folder completely first), and <paramref name="truncated"/> says that there are more.</summary>
-    internal static List<string> Pictures(string folder, out bool truncated, int max = MaxPictures)
+    /// <param name="except">Pictures that are not even counted.</param>
+    internal static List<string> Pictures(string folder, out bool truncated, int max = MaxPictures, Func<string, bool>? except = null)
     {
         truncated = false;
         var options = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 2, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.Hidden | FileAttributes.System };
         try
         {
-            var found = Directory.EnumerateFiles(folder, "*", options).Where(f => ImageTypes.Contains(Path.GetExtension(f).ToLowerInvariant())).Take(max + 1).ToList();
+            var found = Directory.EnumerateFiles(folder, "*", options).Where(f => ImageTypes.Contains(Path.GetExtension(f).ToLowerInvariant()) && except?.Invoke(f) != true).Take(max + 1).ToList();
             truncated = found.Count > max;
             return found.Take(max).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
         }

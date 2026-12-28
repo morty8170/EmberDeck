@@ -24,7 +24,7 @@ internal sealed partial class CaptureFiles(Func<string, long?>? freeSpace = null
     private const int LongestTitle = 80, LongestPath = 259;
     /// <summary>With a longer one there would be no room for a name.</summary>
     public const int LongestFolder = 200;
-    /// <summary>Below this nothing is saved. Twice a clip's size has to fit as well.</summary>
+    /// <summary>Below this nothing is saved. Twice a clip's size has to fit as well. What a device asks for counts as a clip.</summary>
     private const long ClipSpace = Report.CategoryChecks.LowSpaceBytes, ShotSpace = 100_000_000;
 
     private readonly Func<string, long?> _freeSpace = freeSpace ?? FreeSpace;
@@ -128,18 +128,38 @@ internal sealed partial class CaptureFiles(Func<string, long?>? freeSpace = null
         });
     }
 
+    /* ---------------- never on a device ---------------- */
+
+    /// <summary>EmberDeck's own folder for screenshots, or null when Windows knows none.</summary>
+    internal static string? UsualShots()
+    {
+        try { return new CaptureFiles().Folder(CaptureKind.Shot, null); }
+        catch (CaptureException) { return null; /* nothing of ours can lie there */ }
+    }
+
+    /// <summary>A screenshot a device must not get to see, wherever a folder of pictures is shown to it (picture frame,
+    /// slideshow): it may take one, and it knows the second. Everything in EmberDeck's own folder, and everywhere else what has a
+    /// name as we give it. So nobody has to know which folder the person has chosen, today or last year.</summary>
+    /// <param name="usual"><see cref="UsualShots"/>.</param>
+    internal static bool StaysOnThePc(string file, string? usual) => IsShotName(file) || (usual != null && GameService.IsInside(file, usual));
+
+    /// <summary>Whether a file is called like one of our screenshots or a copy of one ("… - Copy.png").</summary>
+    internal static bool IsShotName(string file) => OurShot().IsMatch(Path.GetFileName(file));
+    [GeneratedRegex(@"\A.+ [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}-[0-9]{2}-[0-9]{2}(?![0-9]).*\.png\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex OurShot();
+
     /* ---------------- writing ---------------- */
 
     /// <summary>Checks the drive, takes a free name and makes the empty file to write into.</summary>
     /// <param name="own">The person's folder or null. Only EmberDeck's own is made when it is missing.</param>
     /// <param name="bytes">About how large it will be.</param>
-    public CaptureTarget Reserve(CaptureKind kind, string? own, string? game, DateTime local, long bytes)
+    /// <param name="byDevice">A phone or tablet asked for it: it has to leave as much room as a clip, so it cannot fill the drive.</param>
+    public CaptureTarget Reserve(CaptureKind kind, string? own, string? game, DateTime local, long bytes, bool byDevice = false)
     {
         var folder = Folder(kind, own);
         try { LauncherService.RequireDrivePath(folder, "Ordner"); }
         catch (InvalidDataException ex) { throw new CaptureException(CaptureError.Gone, ex); }
         if (own != null && !Directory.Exists(folder)) throw new CaptureException(CaptureError.Gone);
-        var needed = kind == CaptureKind.Clip ? Math.Max(ClipSpace, 2 * bytes) : ShotSpace;
+        var needed = kind == CaptureKind.Clip || byDevice ? Math.Max(ClipSpace, 2 * bytes) : ShotSpace;
         if (_freeSpace(folder) < needed) throw new CaptureException(CaptureError.Full);
         if (own == null) Creating(() => Directory.CreateDirectory(folder));
 
