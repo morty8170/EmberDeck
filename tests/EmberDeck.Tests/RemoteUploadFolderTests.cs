@@ -1,0 +1,393 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json.Nodes;
+using EmberDeck.Services;
+using EmberDeck.Services.Remote;
+
+namespace EmberDeck.Tests;
+
+/// <summary>Where files from a phone may go. A device chooses the name and the content of a file, so nothing may be started
+/// or read by name in that folder; the choice is the person's on the PC, in a file of the host, never in a profile.</summary>
+public sealed class RemoteUploadFolderTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("emberdeck-upload-folder-").FullName;
+    private List<string> _below = [], _exactly = [];
+    private bool _rulesReadable = true;
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* left to Windows */ }
+    }
+
+    private string Make(string name) => Directory.CreateDirectory(Path.Combine(_root, name)).FullName;
+    private string ChoiceFile => Path.Combine(_root, RemoteUploadFolder.FileName);
+    private string Standard => Path.Combine(_root, "Downloads", "EmberDeck");
+
+    private RemoteUploadFolder Folder(Func<string, RemoteFolderFacts?>? look = null) =>
+        new(ChoiceFile, () => Standard, () => _rulesReadable ? new RemoteFolderRules(_below, _exactly) : null) { Look = look ?? RemoteUploadDisk.Look };
+
+    [Fact]
+    public void Without_a_choice_it_is_the_standard_folder_made_when_it_is_needed()
+    {
+        Make("Downloads");
+        var folder = Folder();
+        Assert.Equal(Standard, folder.Current);
+        Assert.False(Directory.Exists(Standard));
+        var open = folder.Open();
+        Assert.NotNull(open);
+        Assert.Equal(Standard, open.Path, ignoreCase: true);
+        Assert.True(open.KeepsMarks);
+        Assert.True(Directory.Exists(Standard));
+        Assert.False(File.Exists(ChoiceFile));
+    }
+
+    [Fact]
+    public void A_choice_is_kept_in_the_hosts_own_file_and_can_be_taken_back()
+    {
+        var own = Make("Fotos");
+        Assert.Equal(RemoteFolderState.Fine, Folder().Choose(own));
+        Assert.Equal(own, Folder().Current, ignoreCase: true);
+        Assert.Equal(own, Folder().Open()!.Path, ignoreCase: true);
+        Assert.Equal(["folder"], JsonNode.Parse(File.ReadAllText(ChoiceFile))!.AsObject().Select(p => p.Key));
+        Assert.Equal(RemoteFolderState.Fine, Folder().Choose(null));
+        Assert.Equal(Standard, Folder().Current);
+    }
+
+    [Theory]
+    [InlineData("{")]
+    [InlineData("[]")]
+    [InlineData("{\"folder\":7}")]
+    [InlineData("{\"folder\":\"\"}")]
+    [InlineData("{\"folder\":\"Fotos\"}")]
+    [InlineData("{\"folder\":\"C:\\\\a\",\"folder\":\"C:\\\\b\"}")]
+    [InlineData("{\"folder\":\"C:\\\\\\ud83d\"}")]
+    [InlineData("{\"folder\":\"\\\\\\\\server\\\\share\"}")]
+    public void A_damaged_choice_counts_as_none(string text)
+    {
+        File.WriteAllText(ChoiceFile, text);
+        Assert.Equal(Standard, Folder().Current);
+    }
+
+    [Fact]
+    public void A_refused_choice_changes_nothing()
+    {
+        var own = Make("Fotos");
+        Assert.Equal(RemoteFolderState.Fine, Folder().Choose(own));
+        _exactly = [Make("Tools")];
+        Assert.Equal(RemoteFolderState.Refused, Folder().Choose(_exactly[0]));
+        Assert.Equal(own, Folder().Current, ignoreCase: true);
+    }
+
+    [Fact]
+    public void A_folder_and_everything_below_it_is_refused_but_not_its_neighbour()
+    {
+        var tools = Make("Tools");
+        Make("Tools/a/b");
+        _below = [tools];
+        Assert.Equal(RemoteFolderState.Refused, Folder().Choose(tools));
+        Assert.Equal(RemoteFolderState.Refused, Folder().Choose(Path.Combine(tools, "a", "b")));
+        Assert.Equal(RemoteFolderState.Refused, Folder().Choose(tools.ToUpperInvariant()));
+        Assert.Equal(RemoteFolderState.Refused, Folder().Choose(tools + "\\"));
+        Assert.Equal(RemoteFolderState.Refused, Folder().Choose(Path.Combine(tools, "..", "Tools", "a")));
+        Assert.Equal(RemoteFolderState.Fine, Folder().Choose(Make("ToolsNew")));
+        // Above is fine: the default folder's parents hold everything.
+        Assert.Equal(RemoteFolderState.Fine, Folder().Choose(_root));
+    }
+
+    [Fact]
+    public void A_folder_something_starts_from_is_refused_exactly_and_below_it_is_allowed()
+    {
+        var downloads = Make("Downloads");
+        _exactly = [downloads.ToUpperInvariant() + "\\"];
+        Assert.Equal(RemoteFolderState.Refused, Folder().Choose(downloads));
+        Assert.Equal(RemoteFolderState.Fine, Folder().Choose(Make("Downloads/EmberDeck")));
+        Folder().Choose(null);
+        // A shortcut to a program in Downloads leaves the standard folder alone.
+        Assert.NotNull(Folder().Open());
+    }
+
+    [Fact]
+    public void A_folder_whose_path_has_a_part_with_a_dot_in_front_is_refused()
+    {
+        Assert.Equal(RemoteFolderState.Refused, Folder().Choose(Make(".claude/hooks")));
+        Assert.Equal(RemoteFolderState.Refused, Folder().Choose(Make("projekt/.git")));
+        Assert.Equal(RemoteFolderState.Fine, Folder().Choose(Make("a.b")));
+    }
+
+    [Fact]
+    public void A_folder_that_holds_a_program_is_refused_as_a_choice_only()
+    {
+        foreach (var ending in "exe com scr dll ocx cpl msi bat cmd ps1 psm1 vbs js wsf hta py ahk".Split(' '))
+        {
+            var folder = Make("mit-" + ending);
+            File.WriteAllText(Path.Combine(folder, "A." + ending.ToUpperInvariant()), "");
+            Assert.Equal((ending, RemoteFolderState.Programs), (ending, Folder().Choose(folder)));
+        }
+        var own = Make("Fotos");
+        File.WriteAllText(Path.Combine(own, "a.jpg"), "");
+        File.WriteAllText(Path.Combine(Make("Fotos/unter"), "a.exe"), "");
+        Assert.Equal(RemoteFolderState.Fine, Folder().Choose(own));
+        // A received program does not stop receiving.
+        File.WriteAllText(Path.Combine(own, "b.exe"), "");
+        Assert.NotNull(Folder().Open());
+    }
+
+    /// <summary>A shortcut made or imported later points into the receiving folder: receiving stops, also in the middle.</summary>
+    [Fact]
+    public void The_rules_are_read_anew_each_time()
+    {
+        var own = Make("Fotos");
+        var folder = Folder();
+        Assert.Equal(RemoteFolderState.Fine, folder.Choose(own));
+        var open = folder.Open()!;
+        Assert.NotNull(folder.Again(open));
+        _exactly = [own];
+        Assert.Null(folder.Open());
+        Assert.Null(folder.Again(open));
+        _exactly = [];
+        Assert.NotNull(folder.Again(open));
+        _rulesReadable = false;
+        Assert.Null(folder.Open());
+        Assert.Null(folder.Again(open));
+        Assert.Equal(RemoteFolderState.Refused, folder.Choose(own));
+    }
+
+    [Fact]
+    public void An_upload_keeps_its_folder_when_another_one_is_chosen_but_not_when_it_was_replaced()
+    {
+        string first = Make("eins"), second = Make("zwei");
+        var folder = Folder();
+        folder.Choose(first);
+        var open = folder.Open()!;
+        folder.Choose(second);
+        Assert.Equal(first, folder.Again(open)!.Path, ignoreCase: true);
+        Directory.Delete(first);
+        Assert.Null(folder.Again(open));
+        Junction(first, second);
+        Assert.Null(folder.Again(open));
+    }
+
+    [Fact]
+    public void Network_paths_links_and_missing_folders_are_refused()
+    {
+        var folder = Folder();
+        foreach (var path in new[] { "\\\\server\\share\\x", "//server/share", "\\\\?\\C:\\x", "\\\\.\\C:\\x" }) Assert.Equal((path, RemoteFolderState.Network), (path, folder.Choose(path)));
+        foreach (var path in new[] { "", " ", "Fotos", "\\Fotos", "C:Fotos" }) Assert.Equal((path, RemoteFolderState.Missing), (path, folder.Choose(path)));
+        Assert.Equal(RemoteFolderState.Missing, folder.Choose(Path.Combine(_root, "gibt es nicht")));
+        var file = Path.Combine(_root, "datei.txt");
+        File.WriteAllText(file, "");
+        Assert.Equal(RemoteFolderState.Missing, folder.Choose(file));
+        var link = Path.Combine(_root, "link");
+        Junction(link, Make("ziel"));
+        Assert.Equal(RemoteFolderState.Link, folder.Choose(link));
+        // A link above it is resolved: what counts is where the folder really lies.
+        var below = Make("ziel/unter");
+        _exactly = [below];
+        Assert.Equal(RemoteFolderState.Refused, folder.Choose(Path.Combine(link, "unter")));
+        _exactly = [];
+        Assert.Equal(RemoteFolderState.Fine, folder.Choose(Path.Combine(link, "unter")));
+        Assert.Equal(below, folder.Current, ignoreCase: true);
+    }
+
+    [Fact]
+    public void A_rule_given_as_link_means_where_it_leads()
+    {
+        var target = Make("ziel");
+        var link = Path.Combine(_root, "programme");
+        Junction(link, target);
+        _exactly = [link];
+        Assert.Equal(RemoteFolderState.Refused, Folder().Choose(target));
+        (_exactly, _below) = ([], [link]);
+        Assert.Equal(RemoteFolderState.Refused, Folder().Choose(Make("ziel/unter")));
+    }
+
+    [Fact]
+    public void Short_names_and_letters_for_folders_do_not_get_around_a_rule()
+    {
+        var programs = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        _below = [programs];
+        var shorter = new StringBuilder(300);
+        if (GetShortPathName(programs, shorter, 300) > 0 && !shorter.ToString().Equals(programs, StringComparison.OrdinalIgnoreCase))
+            Assert.Equal(RemoteFolderState.Refused, Folder().Choose(shorter.ToString()));
+
+        var tools = Make("Tools");
+        _below = [tools];
+        var used = DriveInfo.GetDrives().Select(d => d.Name[0]).ToHashSet();
+        var letter = "QRTUVWXY".First(c => !used.Contains(c)) + ":";
+        // 8: no window is told about it.
+        Assert.True(DefineDosDevice(8, letter, tools));
+        try { Assert.Equal(RemoteFolderState.Refused, Folder().Choose(letter + "\\")); }
+        finally { Assert.True(DefineDosDevice(8 | 2 | 4, letter, tools)); }
+    }
+
+    [Fact]
+    public void A_drive_that_cannot_keep_the_mark_is_refused()
+    {
+        var own = Make("Fotos");
+        var folder = Folder(path => RemoteUploadDisk.Look(path) is { } facts ? facts with { KeepsMarks = false } : null);
+        Assert.Equal(RemoteFolderState.NoMark, folder.Choose(own));
+        Make("Downloads");
+        Assert.Null(folder.Open());
+    }
+
+    [Fact]
+    public void A_chosen_folder_that_is_gone_is_not_made_again_and_nothing_goes_elsewhere()
+    {
+        var own = Make("Fotos");
+        Folder().Choose(own);
+        Assert.NotNull(Folder().Open());
+        Directory.Delete(own);
+        Make("Downloads");
+        Assert.Null(Folder().Open());
+        Assert.False(Directory.Exists(own));
+        Assert.False(Directory.Exists(Standard));
+    }
+
+    [Fact]
+    public void The_standard_folder_is_not_even_made_where_it_is_not_allowed()
+    {
+        var downloads = Make("Downloads");
+        _below = [downloads];
+        Assert.Null(Folder().Open());
+        Assert.False(Directory.Exists(Standard));
+        _below = [];
+        Assert.NotNull(Folder().Open());
+    }
+
+    /* ---------------- the disk ---------------- */
+
+    [Fact]
+    public void Windows_itself_reads_the_mark_as_from_the_internet_and_it_survives_the_rename()
+    {
+        var file = Path.Combine(_root, "a.part");
+        File.WriteAllText(file, "x");
+        Assert.False(RemoteUploadDisk.Marked(file));
+        RemoteUploadDisk.Mark(file);
+        var final = Path.Combine(_root, "Grüße 📷.jpg");
+        File.Move(file, final);
+        Assert.True(RemoteUploadDisk.Marked(final));
+        Assert.Equal(3, ZoneOf(final));
+        Assert.Equal("x", File.ReadAllText(final));
+        // A file from a browser has a mark, too, but not ours.
+        var other = Path.Combine(_root, "b.jpg");
+        File.WriteAllText(other, "x");
+        File.WriteAllText(other + ":Zone.Identifier", "[ZoneTransfer]\r\nZoneId=3\r\n");
+        Assert.Equal(3, ZoneOf(other));
+        Assert.False(RemoteUploadDisk.Marked(other));
+    }
+
+    [Fact]
+    public void The_free_space_is_the_drives()
+    {
+        var free = RemoteUploadDisk.Free(_root);
+        Assert.NotNull(free);
+        Assert.InRange(Math.Abs(free.Value - new DriveInfo(Path.GetPathRoot(_root)!).AvailableFreeSpace), 0, 4L << 30);
+        Assert.Null(RemoteUploadDisk.Free(Path.Combine(_root, "gibt es nicht")));
+    }
+
+    /* ---------------- where the rules come from ---------------- */
+
+    private RemoteFolderRules Sources(string? path = "", params string[] more) => new RemoteFolderSources(_root, Make("programm"), () => path, () => more).Read()!;
+
+    [Fact]
+    public void The_folders_of_windows_and_emberdeck_are_refused_with_everything_below()
+    {
+        var below = Sources().Below;
+        foreach (var folder in new[]
+        {
+            _root, Path.Combine(_root, "programm"), Environment.GetFolderPath(Environment.SpecialFolder.Windows), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+            Path.GetDirectoryName(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData))!, Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu), Environment.GetFolderPath(Environment.SpecialFolder.Startup),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu), Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup),
+        }.Where(f => f.Length > 0)) Assert.Contains(folder, below, StringComparer.OrdinalIgnoreCase);
+        // An empty entry would refuse everything or nothing.
+        Assert.DoesNotContain(below, string.IsNullOrWhiteSpace);
+    }
+
+    [Fact]
+    public void Home_desktop_downloads_the_drive_and_the_search_path_are_refused_themselves()
+    {
+        var exactly = Sources("C:\\Werkzeug;;.;bin;\"C:\\Mit Anführung\";\\\\server\\share").Exactly;
+        foreach (var folder in new[]
+        {
+            Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.Windows))!, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), EmberDeck.Services.Report.ReportFiles.Folder(), "C:\\Werkzeug", "C:\\Mit Anführung",
+        }) Assert.Contains(folder, exactly, StringComparer.OrdinalIgnoreCase);
+        Assert.All(exactly, folder => Assert.True(Path.IsPathFullyQualified(folder) && !LauncherService.IsNetworkPath(folder), folder));
+    }
+
+    [Fact]
+    public void Every_place_a_profile_starts_something_from_is_refused_in_every_saved_profile()
+    {
+        File.WriteAllText(Path.Combine(_root, "profile.json"), """
+            {"version":1,"layouts":{},"shortcuts":[
+              {"id":"a","type":"app","target":"C:\\Apps\\Eins\\a.exe"},
+              {"id":"b","type":"script","target":"C:\\Apps\\Zwei\\los.egal","workingDirectory":"C:\\Apps\\Drei"},
+              {"id":"c","steps":[{"type":"url","target":"https://example.com/x.exe"},{"type":"app","target":"C:/Apps/Vier/a.EXE"}]},
+              {"id":"d","type":"folder","target":"C:\\Bilder\\Handy"},
+              {"id":"e","type":"app","target":"\\\\server\\share\\a.exe"},
+              {"id":"f","type":"hotkey","target":"CTRL+C"}],
+             "pages":[{"widgets":[{"config":{"longPress":{"type":"app","target":"C:\\Apps\\Fünf\\a.exe"},"custom":{"blocks":[{"action":{"kind":"run","path":"C:\\Apps\\Sechs\\b.ps1"}}]}}}]}],
+             "settings":{"games":{"manual":[{"id":"m","title":"M","path":"C:\\Apps\\Sieben\\spiel.exe"}]},"background":{"path":"C:\\Bilder\\Wand\\b.jpg"}}}
+            """);
+        File.WriteAllText(Path.Combine(Make("profiles"), "abc.json"), """{"version":1,"layouts":{},"shortcuts":[{"id":"a","type":"app","target":"C:\\Apps\\Acht\\a.exe"}]}""");
+        File.WriteAllText(Path.Combine(_root, "profiles", "kaputt.json"), "{");
+        var exactly = Sources(null, "C:\\Projekte\\Neun", "", "\\\\server\\x", "C:\\Tools\\adb").Exactly;
+        foreach (var name in new[] { "Eins", "Zwei", "Drei", "Vier", "Fünf", "Sechs", "Sieben", "Acht" }) Assert.Contains("C:\\Apps\\" + name, exactly, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("C:\\Projekte\\Neun", exactly, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("C:\\Tools\\adb", exactly, StringComparer.OrdinalIgnoreCase);
+        // Opening a folder starts nothing from it: a shortcut to the receiving folder is the first thing people make.
+        Assert.DoesNotContain(exactly, folder => folder.StartsWith("C:\\Bilder", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void A_profile_that_changes_is_read_again_and_one_that_cannot_be_read_refuses()
+    {
+        var file = Path.Combine(_root, "profile.json");
+        void Save(string folder) => File.WriteAllText(file, new JsonObject { ["shortcuts"] = new JsonArray(new JsonObject { ["type"] = "app", ["target"] = "C:\\" + folder + "\\a.exe" }) }.ToJsonString());
+        var sources = new RemoteFolderSources(_root, _root, () => "", () => []);
+        Save("Eins");
+        Assert.Contains("C:\\Eins", sources.Read()!.Exactly);
+        Save("Zweiter");
+        var again = sources.Read()!.Exactly;
+        Assert.Contains("C:\\Zweiter", again);
+        Assert.DoesNotContain("C:\\Eins", again);
+        using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            // Known already and unchanged: fine. Not known: no rules, so nothing is received.
+            Assert.Contains("C:\\Zweiter", sources.Read()!.Exactly);
+            Assert.Null(new RemoteFolderSources(_root, _root, () => "", () => []).Read());
+        }
+        Assert.Null(new RemoteFolderSources(_root, _root, () => "", () => throw new IOException()).Read());
+    }
+
+    /* ---------------- helpers ---------------- */
+
+    private static void Junction(string link, string target)
+    {
+        using var run = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/c mklink /J \"{link}\" \"{target}\"") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true })!;
+        run.WaitForExit();
+        Assert.Equal(0, run.ExitCode);
+    }
+
+    /// <summary>The zone as Windows' own reader sees it (what SmartScreen and Explorer ask).</summary>
+    private static int ZoneOf(string file)
+    {
+        var reader = Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("0968e258-16c7-4dba-aa86-462dd61e31a3"))!)!;
+        try
+        {
+            ((System.Runtime.InteropServices.ComTypes.IPersistFile)reader).Load(file, 0);
+            return (int)((IZoneIdentifier)reader).GetId();
+        }
+        finally { Marshal.ReleaseComObject(reader); }
+    }
+
+    [ComImport, Guid("cd45f185-1b21-48e2-967b-ead743a8914e"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IZoneIdentifier { uint GetId(); void SetId(uint zone); void Remove(); }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern uint GetShortPathName(string path, StringBuilder result, uint size);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)][return: MarshalAs(UnmanagedType.Bool)] private static extern bool DefineDosDevice(uint flags, string name, string target);
+}
