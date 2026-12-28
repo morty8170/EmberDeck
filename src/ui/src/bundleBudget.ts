@@ -82,8 +82,12 @@ export const startBudget = { js: 1_571_000, css: 530_500 };
  * 39 kB with the QR decoder that loads with the first photo only but is counted here like every part a phone loads; the way
  * to the Home Screen for each browser, the held pairing, the quicker return and their English texts; measured JS 2,139,199,
  * CSS 721,192; the panel's start stays within its budget). JS +7,000 (0.36, that web app together with the three kinds,
- * the two new rights and the tolerance for newer profiles; measured JS 2,145,285). */
-export const remoteBudget = { js: 2_147_000, css: 721_500 };
+ * the two new rights and the tolerance for newer profiles; measured JS 2,145,285). JS +12,000 and CSS +1,000 (0.36, the
+ * steps of a shortcut merged on top: what a step may hold and where it came from, actions/stepCheck.ts and asking.ts, about
+ * 9 kB that profile.ts, custom.ts and App.tsx bring along though a phone never imports a file, and the question of a device
+ * with its rows, widgets/DeviceAsk.tsx; measured JS 2,157,455, CSS 721,805; the panel's start stays within its budget. The
+ * 9 kB can go again once the widget editor has a part of its own: then the marks need no place in shared modules). */
+export const remoteBudget = { js: 2_159_000, css: 722_500 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path

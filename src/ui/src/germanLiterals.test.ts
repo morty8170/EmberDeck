@@ -26,6 +26,9 @@ const allowed: [string, RegExp][] = [
   // The same for the values, buttons and ready-made widgets of the editor's shelf (editor/custom).
   ["editor/custom/things.ts", /^[a-zäöüß0-9 ]+$/],
   ["editor/custom/widgetDraft.ts", /^[a-zäöüß0-9 ]+$/],
+  // And for what a shortcut can do (words): the names people see are msg() texts beside them.
+  ["actions/catalogue.ts", /^[a-zäöüß0-9 ]+$/],
+  ["startCancelled.ts", /^Dieser Shortcut läuft gerade noch\.$/], // StartCancelledException, compared as it is
   ["security.ts", /^(Windows hat den Programmstart|Update nicht installiert)/], // host texts compared as they are
   ["hardware/SpeedTest.tsx", /^((Cloudflare|LibreSpeed) hat die Messung abgelehnt \(HTTP 403\)\. Wähle |Zu viele Anfragen\. Warte etwas oder)/], // SpeedTestService's errors, compared as they are
   ["agentStatus.ts", /^Bereit \(pausiert\)$/], // Codex status as the host sends it (compared, shown through t())

@@ -1,5 +1,6 @@
 // Widget builder: blocks (text, value, ring, bar, graph, image, button, switch) bound to live data and actions.
 // Pure logic only (no React), so the profile validation and the tests can use it.
+import { markForeignAction, ownWork, type Own } from "./actions/asking";
 import { hotkeyActions, isHotkeyAction, type HotkeyAction } from "./hotkeys";
 import { isPowerAction, powerTitles, type PowerAction } from "./power";
 import { microphones } from "./mixer";
@@ -37,15 +38,15 @@ export const sourceNames: Record<DataSource["kind"], readonly string[] | null> =
   deck: ["unread", "pending", "dnd"],
   system: ["storageUsed", "storageFree", "battery", "powerPlan", "sleepLeft"],
 };
-export type Action =
+/** The marks say when it asks, as on a shortcut: with "Jedes Mal fragen" every time, from a file once (actions/asking.ts). */
+export type Action = { confirm?: boolean; imported?: true | "always" } & (
   | { kind: "deck"; action: HotkeyAction }
   | { kind: "shortcut"; id: string }
-  // confirm: set on actions from an imported file (profile, widget template); they ask before running.
-  | { kind: "ha"; entity: string; confirm?: boolean }
-  | { kind: "url"; url: string; confirm?: boolean }
+  | { kind: "ha"; entity: string }
+  | { kind: "url"; url: string }
   | { kind: "power"; action: PowerAction }
   // A saved audio profile (settings.audioProfiles) by its id.
-  | { kind: "audio"; profile: string };
+  | { kind: "audio"; profile: string });
 /** System values of the newer readers: system drive used % / free GB, the lowest wireless battery %, the active power
  * plan and the minutes left on the sleep timer. */
 export type SystemField = "storageUsed" | "storageFree" | "battery" | "powerPlan" | "sleepLeft";
@@ -296,16 +297,17 @@ function validSource(s: unknown, depth = 0): boolean {
 }
 export function validAction(a: unknown): boolean {
   const x = a as Record<string, unknown>;
-  if (!x || typeof x !== "object") return false;
+  // `imported` may hold anything: a damaged mark still counts as one (actions/asking.ts) and costs nothing.
+  if (!x || typeof x !== "object" || (x.confirm !== undefined && typeof x.confirm !== "boolean")) return false;
   switch (x.kind) {
     case "deck":
     case "power": return nameLike(x.action);
     case "shortcut": return str(x.id, 100);
-    case "ha": return str(x.entity, 200) && (x.confirm === undefined || typeof x.confirm === "boolean");
-    case "url": return typeof x.url === "string" && x.url.length <= 2000 && /^https?:\/\//i.test(x.url) && (x.confirm === undefined || typeof x.confirm === "boolean");
+    case "ha": return str(x.entity, 200);
+    case "url": return typeof x.url === "string" && x.url.length <= 2000 && /^https?:\/\//i.test(x.url);
     case "audio": return typeof x.profile === "string" && x.profile.length > 0 && x.profile.length <= 64;
     // A kind of a later version (newerAction): kept, never run.
-    default: return nameLike(x.kind) && (x.confirm === undefined || typeof x.confirm === "boolean");
+    default: return nameLike(x.kind);
   }
 }
 function validBlock(b: unknown): boolean {
@@ -328,25 +330,26 @@ export function validCustom(c: unknown): c is CustomWidget {
 /** Everything with a kind in a further field of a later version, at any depth: which of them are actions is not known here. */
 function markInside(value: unknown): void {
   if (!value || typeof value !== "object") return;
-  if (nameLike((value as { kind?: unknown }).kind)) (value as { confirm?: boolean }).confirm = true;
+  if (nameLike((value as { kind?: unknown }).kind)) Object.assign(value, { confirm: true, imported: true });
   Object.values(value).forEach(markInside);
 }
-/** Actions from an imported file that switch something in Home Assistant or open a web page ask before each run
- * (the file and its button labels may come from someone else). Choosing the action again in the builder drops it. An
- * action of a later version is marked as well, so that version asks. */
-export function markImportedAction(a: Action | undefined): void {
+/** Taking over an action of a file, which may come from someone else, labels included: every kind gets the marks and asks before its
+ * first run, unless the person has the same already (`own`, actions/asking.ts). Choosing the action again in the builder drops them.
+ * One of a later version, or inside a field only that version knows, is marked as well, so that version asks. */
+export function markImportedAction(a: Action | undefined, own: Own): void {
   if (!a) return;
   Object.values(a).forEach(markInside);
-  if (a.kind === "ha" || a.kind === "url" || newerAction(a)) (a as { confirm?: boolean }).confirm = true;
+  markForeignAction(a, own);
 }
 /** A source has a kind, too, but runs nothing: only what else stands in it is marked. */
 function markInSource(s: DataSource | undefined): void {
   for (const [key, value] of Object.entries(s ?? {})) if (s!.kind === "formula" && key === "vars") Object.values(value as object).forEach(markInSource); else markInside(value);
 }
-export function markImportedCustom({ blocks, ...more }: CustomWidget): void {
+/** The same for a whole widget. Without `own` nothing in it counts as the person's. */
+export function markImportedCustom({ blocks, ...more }: CustomWidget, own: Own = ownWork([])): void {
   markInside(more);
   for (const { source, action, longAction, ...rest } of blocks) {
-    markInSource(source); markImportedAction(action); markImportedAction(longAction);
+    markInSource(source); markImportedAction(action, own); markImportedAction(longAction, own);
     markInside(Object.values(rest));
   }
 }

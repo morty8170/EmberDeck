@@ -9,4 +9,15 @@
     <color name="on_accent">#FF101114</color>
     <color name="field">#FF1B1C21</color>
     <color name="field_line">#FF3A3B44</color>
+
+    <!-- The screens that belong to Android itself (notifications on the PC, "Share to EmberDeck") follow the phone's light
+         or dark setting: these are the light ones, values-night the dark ones (the page's own colours again). -->
+    <color name="sheet">#FFF8F7F5</color>
+    <color name="sheet_text">#FF1B1C21</color>
+    <color name="sheet_muted">#FF5A5C66</color>
+    <color name="sheet_line">#FF85827B</color>
+    <color name="sheet_field">#FFFFFFFF</color>
+    <color name="sheet_accent">#FFAF3A1A</color>
+    <color name="sheet_fill">#FFAF3A1A</color>
+    <color name="sheet_on_fill">#FFFFFFFF</color>
 </resources>

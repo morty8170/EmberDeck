@@ -331,7 +331,7 @@ describe("files", () => {
     await pause(950);
     await press("Laden");
     expect(labels()).toEqual(["Licht", "Aus"]);
-    expect(blocks()[0].action).toEqual({ kind: "ha", entity: "light.living_room", confirm: true });
+    expect(blocks()[0].action).toEqual({ kind: "ha", entity: "light.living_room", confirm: true, imported: true });
   });
   it("with something dangerous are refused with the reason", async () => {
     await open();

@@ -83,17 +83,19 @@ public sealed class AndroidBuildTests
         var meta = application.Elements("meta-data").ToDictionary(m => (string)m.Attribute(android + "name")!, m => (string)m.Attribute(android + "value")!);
         Assert.Equal("false", meta["android.webkit.WebView.EnableSafeBrowsing"]);
         Assert.Equal("true", meta["android.webkit.WebView.MetricsOptOut"]);
-        // One exported activity, for the launcher only. EmberDeck's OPEN (addresses, pairing code) has its own entrance
-        // that only the adb shell may start: android.permission.DUMP is held by the shell and granted to no store app.
-        // The only other activity restarts the app's process after a cable gap: not exported, its own process, no filter.
-        var activity = manifest.Descendants("activity").Single(a => (string?)a.Attribute(android + "exported") == "true");
-        Assert.Equal(".MainActivity", (string?)activity.Attribute(android + "name"));
-        var restart = manifest.Descendants("activity").Single(a => (string?)a.Attribute(android + "exported") != "true");
-        Assert.Equal(".Restart", (string?)restart.Attribute(android + "name"));
+        // Exported: the launcher's activity, and "Share to EmberDeck". EmberDeck's OPEN (addresses, pairing code) has its
+        // own entrance that only the adb shell may start: android.permission.DUMP is held by the shell and granted to no
+        // store app. The others are the app's own: the restart after a cable gap and the choice of notifications.
+        XElement Activity(string name) => manifest.Descendants("activity").Single(a => (string?)a.Attribute(android + "name") == name);
+        Assert.Equal([".MainActivity", ".NoticeSetupActivity", ".Restart", ".ShareActivity"],
+            manifest.Descendants("activity").Select(a => (string)a.Attribute(android + "name")!).Order(StringComparer.Ordinal).ToArray());
+        Assert.Equal([".MainActivity", ".ShareActivity"], manifest.Descendants("activity")
+            .Where(a => (string?)a.Attribute(android + "exported") == "true").Select(a => (string)a.Attribute(android + "name")!).Order(StringComparer.Ordinal).ToArray());
+        var activity = Activity(".MainActivity");
+        var restart = Activity(".Restart");
         Assert.Equal("false", (string?)restart.Attribute(android + "exported"));
         Assert.Equal(":restart", (string?)restart.Attribute(android + "process"));
         Assert.Empty(restart.Descendants("intent-filter"));
-        Assert.Equal(2, manifest.Descendants("activity").Count());
         Assert.Equal(["android.intent.action.MAIN"],
             activity.Descendants("action").Select(a => (string)a.Attribute(android + "name")!).Distinct().ToArray());
         var entrance = manifest.Descendants("activity-alias").Single();
@@ -114,6 +116,113 @@ public sealed class AndroidBuildTests
         Assert.Contains("handleIntent(getIntent(), state == null);", code);
         Assert.Contains("Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY", code);
         Assert.Contains("!fromPc(intent) || !ACTION_OPEN.equals(intent.getAction())", code);
+    }
+
+    [Fact]
+    public void Nothing_runs_or_listens_in_the_app_but_the_notification_listener()
+    {
+        var manifest = XDocument.Parse(Repository.Read("android/AndroidManifest.xml"));
+        XNamespace android = "http://schemas.android.com/apk/res/android";
+        string? Of(XElement e, string name) => (string?)e.Attribute(android + name);
+        // One service: Android's own binding for a notification listener, which nobody but the system may use. It has a
+        // process of its own, so the restart after a cable gap (Restart ends the main process) never meets it.
+        var service = manifest.Descendants("service").Single();
+        Assert.Equal(".NoticeListener", Of(service, "name"));
+        Assert.Equal("android.permission.BIND_NOTIFICATION_LISTENER_SERVICE", Of(service, "permission"));
+        Assert.Equal("false", Of(service, "exported"));
+        Assert.Equal(":listener", Of(service, "process"));
+        Assert.Null(service.Attribute(android + "foregroundServiceType"));
+        Assert.Equal(["android.service.notification.NotificationListenerService"], service.Descendants("action").Select(a => Of(a, "name")!).ToArray());
+        // One receiver, for the app's own word to that process; no boot receiver, no provider.
+        var receiver = manifest.Descendants("receiver").Single();
+        Assert.Equal(".NoticePoke", Of(receiver, "name"));
+        Assert.Equal("false", Of(receiver, "exported"));
+        Assert.Equal(":listener", Of(receiver, "process"));
+        Assert.Empty(receiver.Descendants("intent-filter"));
+        Assert.Empty(manifest.Descendants("provider"));
+        // The choice of notifications is opened by the app only; a page can ask for it, never answer it.
+        var setup = manifest.Descendants("activity").Single(a => Of(a, "name") == ".NoticeSetupActivity");
+        Assert.Equal("false", Of(setup, "exported"));
+        Assert.Empty(setup.Descendants("intent-filter"));
+        // Sharing takes files (never a link or a text), in a process of its own.
+        var share = manifest.Descendants("activity").Single(a => Of(a, "name") == ".ShareActivity");
+        Assert.Equal(":share", Of(share, "process"));
+        Assert.Equal(["android.intent.action.SEND", "android.intent.action.SEND_MULTIPLE"],
+            share.Descendants("action").Select(a => Of(a, "name")!).Order(StringComparer.Ordinal).ToArray());
+        Assert.DoesNotContain("text/plain", share.Descendants("intent-filter").Single(f => f.Descendants("action").Any(a => Of(a, "name") == "android.intent.action.SEND"))
+            .Descendants("data").Select(d => Of(d, "mimeType")));
+        Assert.All(share.Descendants("data"), d => Assert.Null(d.Attribute(android + "scheme")));
+        // The apps to choose from: those with a symbol in the launcher, not every package.
+        Assert.Equal(["android.intent.action.MAIN"], manifest.Descendants("queries").Single().Descendants("action").Select(a => Of(a, "name")!).ToArray());
+        Assert.Empty(manifest.Descendants("queries").Descendants("package"));
+        // The built APK is read back for the same (a merged or hand-made manifest cannot slip through).
+        var tools = Repository.Read("scripts/android/AndroidTools.ps1");
+        Assert.Contains("$AndroidComponents", tools);
+        Assert.Contains("'xmltree'", tools);
+    }
+
+    [Fact]
+    public void Notifications_need_a_yes_on_the_phone_that_no_page_can_give()
+    {
+        const string folder = "android/src/io/github/morty8170/emberdeck/";
+        var bridge = Repository.Read(folder + "AppBridge.java");
+        var store = Repository.Read(folder + "CredentialStore.java");
+        // The page may open the app's own screen, nothing more: no method switches sharing on or names an app.
+        Assert.Matches(@"public void openNotificationSetup\(\) \{[\s\S]*?activity\.pageShown\(\)", bridge);
+        Assert.DoesNotContain("switchOn(", bridge);
+        Assert.DoesNotContain("ShareChoice", bridge);
+        // First the hand-over file, then the key: a new PC never meets the yes that was meant for the old one.
+        Assert.Matches(@"boolean saveKey\(String device, String key\) \{[\s\S]*?keyChanging\(new String\[\] \{device, key\}\)[\s\S]*?\.commit\(\);", store);
+        Assert.Matches(@"void clearKey\(\) \{[\s\S]*?keyChanging\(null\)[\s\S]*?remove\(DEVICE\)", store);
+        // The listener never gets the device key, never touches the WebView and never logs what it reads.
+        var listener = Repository.Read(folder + "NoticeListener.java");
+        foreach (var forbidden in new[] { "CredentialStore(", "WebView", "getLargeIcon", "EXTRA_LARGE_ICON", "EXTRA_PICTURE", "EXTRA_MESSAGES", "CompanionDeviceManager", "startForeground" })
+            Assert.DoesNotContain(forbidden, listener);
+        foreach (var file in new[] { "NoticeListener", "NotifyCourier", "NotifyCrypto", "NotificationFilter", "HandoverFile", "PcSession", "FileSender" })
+            Assert.DoesNotMatch(@"Log\.[a-z]+\(", Repository.Read(folder + file + ".java"));
+        // Taps through a window of another app do not count where something is allowed.
+        Assert.Contains("setFilterTouchesWhenObscured(true)", Repository.Read(folder + "NoticeSetupActivity.java"));
+        Assert.Contains("setFilterTouchesWhenObscured(true)", Repository.Read(folder + "ShareActivity.java"));
+    }
+
+    [Fact]
+    public void Files_go_only_from_a_page_the_app_trusts_or_after_a_tap_on_send()
+    {
+        const string folder = "android/src/io/github/morty8170/emberdeck/";
+        var code = Repository.Read(folder + "MainActivity.java");
+        Assert.Matches(@"public boolean onShowFileChooser\([\s\S]*?!pageShown\(\) \|\| keyReadToken\(\) < 0", code);
+        // Answered exactly once, also when nothing was chosen, the picker is missing or the WebView is replaced.
+        Assert.Contains("answerFiles(null);", code);
+        Assert.Matches(@"onRenderProcessGone\([\s\S]*?answerFiles\(null\);", code);
+        // Setting a WebChromeClient must not give the page dialogs it never had.
+        Assert.Matches(@"onJsAlert\([\s\S]*?result\.cancel\(\);\s*return true;", code);
+        // The page itself still reads neither files nor content addresses.
+        Assert.Contains("s.setAllowFileAccess(false);", code);
+        Assert.Contains("s.setAllowContentAccess(false);", code);
+        var share = Repository.Read(folder + "ShareActivity.java");
+        Assert.Contains("FileRules.allowed(", share);
+        Assert.Contains("FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY", share);
+        Assert.DoesNotContain("saveKey", share);
+        Assert.DoesNotContain("clearKey", share);
+        // Android builds the window anew in the middle (light and dark, text size, language): the new one takes the running
+        // transfer over and can end it. Without a window that takes it over nothing goes on unseen.
+        Assert.Matches(@"onRetainNonConfigurationInstance\(\) \{\s*return transfer;", share);
+        Assert.Contains("(Transfer) getLastNonConfigurationInstance()", share);
+        Assert.Matches(@"if \(isFinishing\(\) \|\| !isChangingConfigurations\(\)\) \{\s*(//[^\n]*\s*)?transfer\.stop\(\);", share);
+    }
+
+    [Fact]
+    public void Every_request_of_the_app_ends_as_a_whole()
+    {
+        // A read time-out begins anew with every byte: whoever holds the cable's port or the PC's Wi-Fi address could keep a
+        // request open, and with it the listener's only thread or every later check of the cable.
+        const string folder = "android/src/io/github/morty8170/emberdeck/";
+        foreach (var source in Directory.GetFiles(Path.Combine(Repository.Root, folder.Replace('/', Path.DirectorySeparatorChar)), "*.java"))
+        {
+            var code = File.ReadAllText(source);
+            var answers = Regex.Matches(code, @"\.getResponseCode\(\)").Count;
+            Assert.True(Regex.Matches(code, @"new (PcHttp\.)?Limit\(").Count == answers, Path.GetFileName(source));
+        }
     }
 
     [Fact]

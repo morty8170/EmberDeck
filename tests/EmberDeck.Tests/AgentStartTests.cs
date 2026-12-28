@@ -74,6 +74,25 @@ public sealed class AgentStartTests : IDisposable
     }
 
     [Fact]
+    public void A_shortcut_learns_beforehand_that_no_task_can_start()
+    {
+        string Pipe() => "EmberDeck.Tests.Observe." + Guid.NewGuid().ToString("N");
+        using var claudeOff = new ClaudeAdapter(new RequestBroker(_directory), new NotificationCenter(_directory), Pipe(), agentsOff: true, findExecutable: CountingSearch);
+        using var codexOff = new CodexAdapter(new RequestBroker(_directory), new NotificationCenter(_directory), _directory, agentsOff: true, CountingSearch);
+        Assert.Equal(AgentStart.Refusal().Message, claudeOff.StartProblem());
+        Assert.Equal(AgentStart.Refusal().Message, codexOff.StartProblem());
+        using var claudeGone = new ClaudeAdapter(new RequestBroker(_directory), new NotificationCenter(_directory), Pipe(), agentsOff: false, findExecutable: () => null);
+        using var codexGone = new CodexAdapter(new RequestBroker(_directory), new NotificationCenter(_directory), _directory, agentsOff: false, () => null);
+        Assert.Equal("Claude Code ist nicht installiert.", claudeGone.StartProblem());
+        Assert.Equal("Codex CLI ist nicht installiert oder nicht im PATH.", codexGone.StartProblem());
+        // Only found, never started: the file does not exist.
+        using var claude = new ClaudeAdapter(new RequestBroker(_directory), new NotificationCenter(_directory), Pipe(), agentsOff: false, findExecutable: () => "claude-not-there.exe");
+        using var codex = new CodexAdapter(new RequestBroker(_directory), new NotificationCenter(_directory), _directory, agentsOff: false, () => "codex-not-there.exe");
+        Assert.Null(claude.StartProblem());
+        Assert.Null(codex.StartProblem());
+    }
+
+    [Fact]
     public void Adapters_without_the_switch_keep_working_as_before()
     {
         using var claude = new ClaudeAdapter(new RequestBroker(_directory), new NotificationCenter(_directory), "EmberDeck.Tests.Observe." + Guid.NewGuid().ToString("N"), agentsOff: false, findExecutable: CountingSearch);

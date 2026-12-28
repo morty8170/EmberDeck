@@ -125,7 +125,6 @@ export const enEditors: Record<string, string> = {
   "Ohne Namen": "No name",
   "Ohne Wert": "Without a value",
   "Passt es so nicht auf die Karte, ordnet EmberDeck die Teile von selbst.": "When this does not fit the card, EmberDeck arranges the parts by itself.",
-  "PC": "PC",
   "Play / Pause": "Play / Pause",
   "Platz {n} von {all}": "Place {n} of {all}",
   "Prozessor-Temperatur": "Processor temperature",
