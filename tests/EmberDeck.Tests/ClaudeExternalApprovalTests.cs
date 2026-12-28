@@ -228,19 +228,18 @@ public sealed class ClaudeExternalApprovalTests : IDisposable
 
         // A server that never confirms: the script stops waiting after a moment instead of holding Claude for minutes.
         // It holds the pipe until the script is gone, so only the script itself can end the wait (within RunScript's minute): once
-        // the request is not even read, once it is read and nothing comes back.
-        foreach (var reads in new[] { false, true })
+        // the request does not even get out, once it is out and nothing comes back. For that the pipe has room for it: Windows
+        // takes it at once, however late this test gets its turn, and it can still be read when the script has gone.
+        foreach (var room in new[] { 0, 65_536 })
         {
             var silent = "EmberDeck.Tests.FakeApprove." + Guid.NewGuid().ToString("N");
-            await using var mute = new NamedPipeServerStream(silent, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-            var taken = Task.Run(async () =>
-            {
-                await mute.WaitForConnectionAsync();
-                using var reader = new StreamReader(mute, new UTF8Encoding(false), false, 8192, true);
-                return reads ? await reader.ReadLineAsync() : "";
-            });
+            await using var mute = new NamedPipeServerStream(silent, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, room, 0);
+            var connected = mute.WaitForConnectionAsync(); // before the script starts
             Assert.Equal("", (await RunScript("Claude-Approve.ps1", ["-PipeName", silent], Permission(id))).Trim());
-            Assert.Equal(reads, (await taken.WaitAsync(Hang.Limit))!.Contains("git push", StringComparison.Ordinal));
+            await connected.WaitAsync(Hang.Limit);
+            if (room == 0) continue;
+            using var reader = new StreamReader(mute, new UTF8Encoding(false), false, 8192, true);
+            Assert.Contains("git push", await reader.ReadLineAsync().WaitAsync(Hang.Limit), StringComparison.Ordinal);
         }
     }
 
