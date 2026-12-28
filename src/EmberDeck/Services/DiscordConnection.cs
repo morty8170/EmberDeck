@@ -686,6 +686,8 @@ public sealed partial class DiscordConnection : IDisposable
     // Own and Console entries are never mixed: an own client id also requires an own secret.
     private static string? Credential(string name) => CredentialStore.Read(name, consoleFallback: !CredentialStore.HasOwn("discord-id"));
 
+    /// <summary>Why Discord can never answer here, or null: no application is saved. Not whether Discord runs right now.</summary>
+    internal static string? NotSetUp => Credential("discord-id") != null ? null : "Discord-Anwendung in den Einstellungen unter Integrationen hinterlegen.";
     public static object Status() => new
     {
         configured = CredentialStore.HasOwn("discord-id") && CredentialStore.HasOwn("discord-secret"),

@@ -197,6 +197,11 @@ public sealed class HomeAssistantConnectionTests : IDisposable
         await ha.TurnAsync("light.desk", false);
         Assert.Equal(["homeassistant.turn_on", "homeassistant.turn_off"], server.Received.Where(m => m["type"]?.GetValue<string>() == "call_service").Select(m => $"{m["domain"]}.{m["service"]}"));
         await Assert.ThrowsAsync<InvalidOperationException>(() => ha.TurnAsync("light.unknown", true));
+        // Known before the first step of a shortcut runs.
+        Assert.Null(ha.SwitchProblem("light.desk"));
+        Assert.Equal("Unbekannte oder nicht schaltbare Entität.", ha.SwitchProblem("light.unknown"));
+        await ha.ConfigureAsync(new JsonObject { ["enabled"] = false }, null);
+        Assert.Equal("Home Assistant ist nicht verbunden.", ha.SwitchProblem("light.desk"));
         Assert.Equal(("cover", "close_cover"), HomeAssistantService.TurnCall("cover.blind", false));
         Assert.Equal(("media_player", "media_play"), HomeAssistantService.TurnCall("media_player.room", true));
         foreach (var never in new[] { "lock.front", "alarm_control_panel.home", "climate.room", "script.evening", "camera.door" })

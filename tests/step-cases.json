@@ -88,6 +88,8 @@
     { "type": "text", "target": "" },
     { "type": "text", "target": "bell \u0007" },
     { "type": "text", "target": "turned \u202Etxt" },
+    { "type": "text", "target": "echo hi\u2028calc" },
+    { "type": "text", "target": "echo hi\u2029" },
     { "type": "capture", "target": "video" },
     { "type": "capture", "target": "replay", "value": 30 },
     { "type": "media", "target": "seek" },

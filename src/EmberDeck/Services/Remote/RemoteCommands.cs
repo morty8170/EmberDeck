@@ -81,8 +81,9 @@ public sealed class RemoteHostHooks
     /// <summary>Runs a saved entry a device started that the PC itself would ask about (a script, a key combination, an
     /// action chain, arguments, another start folder, a tile marked "Vor dem Ausführen bestätigen"), built anew from the
     /// saved profile, without the PC's question: the device asked where the entry is marked (Android app plan, lane L8b;
-    /// RemoteCommands.Launch.cs, LauncherService.RunFromDeviceAsync). Null: such entries stay on the PC.</summary>
-    public Func<JsonObject, Task>? RunSaved { get; init; }
+    /// RemoteCommands.Launch.cs, StepRunner). It ends once the device is removed or its rights change. Null: such entries stay
+    /// on the PC.</summary>
+    public Func<IRemoteCaller, JsonObject, Task>? RunSaved { get; init; }
     /// <summary>Called before a Discord action runs, with the action ("mute", "join", "favorite on" …); looking through servers
     /// and channels is none. Null: Discord stays on the PC.</summary>
     public Action<IRemoteCaller, string>? DiscordAction { get; init; }

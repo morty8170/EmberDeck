@@ -20,14 +20,14 @@ const homeLevel = (entity: string) => {
 };
 const home: Check = (v, target) => { const level = homeLevel(target); return level === 1 ? v === "on" : onOff(v, target) || (level === 3 && whole(0, 100)(v, target)); };
 
-/** The file types "Datei öffnen" opens: nothing that can carry a program, a macro or a link. */
+/** The file types "Datei öffnen" opens: no program, link, web page or Office file made for macros (Step.cs FileTypes). */
 export const fileTypes = "txt md log csv json pdf docx xlsx pptx odt ods odp rtf png jpg jpeg webp gif bmp heic mp3 wav flac m4a ogg mp4 mkv mov webm avi".split(" ");
 
 const key = /^(CTRL|STRG|LCTRL|RCTRL|ALT|LALT|RALT|ALTGR|SHIFT|LSHIFT|RSHIFT|WIN|ENTER|ESC|TAB|SPACE|BACKSPACE|UP|DOWN|LEFT|RIGHT|HOME|END|PGUP|PAGEUP|PGDN|PAGEDOWN|INS|INSERT|DEL|DELETE|PRINTSCREEN|PAUSE|SCROLLLOCK|NUM(MULTIPLY|PLUS|MINUS|DECIMAL|DIVIDE|\d)|PLAYPAUSE|NEXTTRACK|PREVTRACK|STOP|VOLUMEUP|VOLUMEDOWN|MUTE|[A-Z0-9]|F([1-9]|1\d|2[0-4]))$/i;
 /** A key combination the host can press (LauncherService.KeySequence): up to five keys, "CTRL+SHIFT+M". */
 export const validKeys = (keys: string) => { const all = keys.split("+").map((k) => k.trim()); return all.length <= 5 && all.every((k) => key.test(k)); };
 const webPage = (address: string) => { try { return /^https?:$/.test(new URL(address).protocol); } catch { return false; } };
-const typed = (s: string) => s.length <= 500 && !/[\p{Cc}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/u.test(s.replace(/[\n\t]/g, ""));
+const typed = (s: string) => s.length <= 500 && !/[\p{Cc}\u2028\u2029\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/u.test(s.replace(/[\n\t]/g, ""));
 
 /** Per kind: which targets it takes, and the value for them (by target where that differs). */
 const kinds: Record<string, [target: (target: string) => boolean, value: Check | Record<string, Check>]> = {

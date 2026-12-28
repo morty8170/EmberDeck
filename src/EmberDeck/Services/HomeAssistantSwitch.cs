@@ -15,6 +15,13 @@ public sealed partial class HomeAssistantService
         _ => throw new InvalidOperationException("Diese Steuerung gibt es für dieses Gerät nicht."),
     };
 
+    /// <summary>Why this device cannot be switched right now, or null. Sends nothing.</summary>
+    internal string? SwitchProblem(string entity)
+    {
+        if (_socket?.State != WebSocketState.Open) return "Home Assistant ist nicht verbunden.";
+        lock (_controlsGate) return _controls.ContainsKey(entity) ? null : "Unbekannte oder nicht schaltbare Entität.";
+    }
+
     public async Task TurnAsync(string entity, bool on)
     {
         var (domain, service) = TurnCall(entity, on);

@@ -36,13 +36,24 @@ public partial class MainWindow
             Panel = action => Emit("hotkey", new { action }),
             Theme = id => Emit("theme", new { id }),
             PackageInstalled = InstalledPrograms.InstalledAsync,
+            GameReady = (id, origin) => _games.RequireStartableAsync(id, origin == StepOrigin.Device ? RemoteRefused.PcOnly : null),
+            HaProblem = _ha.SwitchProblem,
+            NotSetUp = what => what switch
+            {
+                "spotify" => _spotify.NotLinked,
+                "discord" => DiscordConnection.NotSetUp,
+                "claude" => _claude.StartProblem(),
+                "codex" => _codex.StartProblem(),
+                _ => null,
+            },
+            OledActive = () => _oled.Active,
         };
     }
 
     private async Task<object> RunShortcutAsync(JsonNode args) => await RunStepsAsync(args, StepOrigin.Panel);
-    private async Task<object> RunStepsAsync(JsonNode entry, StepOrigin origin)
+    private async Task<object> RunStepsAsync(JsonNode entry, StepOrigin origin, Func<bool>? allowed = null)
     {
-        (await Steps.RunAsync(entry, origin)).ThrowIfFailed();
+        (await Steps.RunAsync(entry, origin, allowed)).ThrowIfFailed();
         return true;
     }
 
@@ -52,8 +63,9 @@ public partial class MainWindow
         await RunShortcutAsync(LauncherService.SavedShortcut(_profile, Arg.Str(args, "id")) ?? throw new InvalidOperationException("Diesen Shortcut gibt es nicht mehr."));
 
     /// <summary>RemoteHostHooks.RunSaved: a saved entry a device started, built anew by the remote table from the saved
-    /// profile. It runs like a tap on the PC but never asks there (the device asked where it has to be asked).</summary>
-    private Task RunSavedFromDeviceAsync(JsonObject action) => RunStepsAsync(action, StepOrigin.Device);
+    /// profile. It runs like a tap on the PC but never asks there (the device asked where it has to be asked),
+    /// and it ends once the device is removed or its rights change.</summary>
+    private Task RunSavedFromDeviceAsync(IRemoteCaller caller, JsonObject action) => RunStepsAsync(action, StepOrigin.Device, () => _remoteDevices.Holds(caller.Device));
 
     /* ---------------- shortcuts for a program ---------------- */
 

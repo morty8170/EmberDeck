@@ -15,7 +15,7 @@ internal static class TestSteps
         Host = (name, _) => throw Escaped(name), State = () => [], Profile = profile ?? (() => null), Audio = () => throw Escaped("audio"),
         AudioProfile = audio ?? (_ => throw Escaped("audio profile")), Keys = _ => throw Escaped("keys"), Type = _ => throw Escaped("text"),
         Start = _ => throw Escaped("start"), Game = (_, _) => throw Escaped("game"), HaTurn = (_, _) => throw Escaped("home"), Panel = _ => throw Escaped("panel"), Theme = _ => throw Escaped("theme"),
-        PackageInstalled = _ => throw Escaped("apps"),
+        PackageInstalled = _ => throw Escaped("apps"), GameReady = (_, _) => throw Escaped("games"), HaProblem = _ => throw Escaped("home"), NotSetUp = _ => null, OledActive = () => false,
     };
 
     /// <summary>A tap on the PC; approvals go to a file of its own that is never read again.</summary>

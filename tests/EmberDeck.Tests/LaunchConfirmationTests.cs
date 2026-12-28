@@ -24,7 +24,9 @@ public sealed class LaunchConfirmationTests
         var shown = rows.Single(r => r.Label == L("Beschriftung (vom Profil)", "Label (from the profile)"));
         Assert.True(shown.Small);
         Assert.True(shown.Value.Length <= 81);
-        Assert.Contains(rows, r => r.Label == L("Herkunft", "Origin"));
+        // The mark is set on imported entries and by the person: the host cannot tell which, so it names both.
+        Assert.Equal(L("Importiert oder von dir so eingestellt", "Imported, or set that way by you"), Value(rows, L("Fragt jedes Mal", "Asks every time")));
+        Assert.DoesNotContain(rows, r => r.Label == L("Herkunft", "Origin"));
         Assert.DoesNotContain(rows, r => r.Value.Contains("\"id\"") || r.Value.Contains("icon"));
     }
 
@@ -50,7 +52,7 @@ public sealed class LaunchConfirmationTests
         Assert.Equal("https://example.com/", Value(rows, L("Schritt 1", "Step 1") + " · " + L("Adresse", "Address")));
         Assert.Equal("C:\\Tools\\run.ps1", Value(rows, L("Schritt 2", "Step 2") + " · " + L("Programm", "Program")));
         Assert.Equal("-Quiet", Value(rows, L("Schritt 2", "Step 2") + " · " + L("Argumente", "Arguments")));
-        Assert.DoesNotContain(rows, r => r.Label == L("Herkunft", "Origin"));
+        Assert.DoesNotContain(rows, r => r.Label == L("Fragt jedes Mal", "Asks every time"));
     }
 
     [Fact]
@@ -79,6 +81,10 @@ public sealed class LaunchConfirmationTests
         games.SetManual(JsonNode.Parse("""{"settings":{"games":{"manual":[{"id":"manual:00000000000000aa","title":"Lantern Woods","path":"C:\\Windows\\notepad.exe","confirm":true}]}}}"""));
         var refused = await Assert.ThrowsAsync<EmberDeck.Services.Remote.RemoteRefused>(() => games.LaunchAsync("manual:00000000000000aa", EmberDeck.Services.Remote.RemoteRefused.PcOnly));
         Assert.Equal("Nur am PC möglich.", refused.Message);
+        // A shortcut learns the same before its first step runs, and nothing asks or starts for it.
+        Assert.Equal("Nur am PC möglich.", (await Assert.ThrowsAsync<EmberDeck.Services.Remote.RemoteRefused>(() => games.RequireStartableAsync("manual:00000000000000aa", EmberDeck.Services.Remote.RemoteRefused.PcOnly))).Message);
+        await games.RequireStartableAsync("manual:00000000000000aa");
+        Assert.Equal("Spiel nicht gefunden.", (await Assert.ThrowsAsync<InvalidOperationException>(() => games.RequireStartableAsync("manual:00000000000000ff"))).Message);
         // Still unconfirmed: the PC asks on its own next start.
         Assert.Throws<StartCancelledException>(() => games.ConfirmImported(
             new GameEntry("manual:00000000000000aa", "Lantern Woods", "Manuell", "C:\\Windows", "[\"C:\\\\Windows\\\\notepad.exe\"]", ""), _ => false));

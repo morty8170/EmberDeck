@@ -20,6 +20,8 @@ public sealed class StepRunnerTests : IDisposable
         public string? FailsAt, MissingAt;
         public Exception Failure = new InvalidOperationException("Kein Ausgabegerät gefunden.");
         public Func<Task>? During;
+        /// <summary>The step goes on until somebody cancels it (a screen that switches, a file that is written).</summary>
+        public bool UntilCancelled;
         public StepOrigin? Origin;
         /// <summary>How many steps ran at the same time at most.</summary>
         public int Most;
@@ -36,6 +38,7 @@ public sealed class StepRunnerTests : IDisposable
             try
             {
                 if (During != null) await During();
+                if (UntilCancelled) await Task.Delay(Timeout.Infinite, cancel);
                 if (step.Target == FailsAt) throw Failure;
                 lock (Ran) Ran.Add(step.Target);
             }
@@ -48,10 +51,15 @@ public sealed class StepRunnerTests : IDisposable
     private readonly Fake _fake = new();
     private readonly List<(string Title, IReadOnlyList<LaunchConfirmation.Row> Rows, bool Remembered)> _asked = [];
     private readonly List<double> _waits = [];
-    private bool _answer = true, _locked;
+    private bool _answer = true, _locked, _allowed = true;
+    /// <summary>What happens on the PC while the question is open.</summary>
+    private Action? _whileAsking;
+    /// <summary>What happens during a pause.</summary>
+    private Action? _whileWaiting;
 
-    private StepRunner Runner() => new(_fake, new StepApprovals(Store), (title, rows, remembered) => { _asked.Add((title, rows, remembered)); return _answer; },
-        () => _locked, (time, cancel) => { _waits.Add(time.TotalSeconds); return cancel.IsCancellationRequested ? Task.FromCanceled(cancel) : Task.CompletedTask; });
+    private StepRunner Runner() => new(_fake, new StepApprovals(Store), (title, rows, remembered) => { _asked.Add((title, rows, remembered)); _whileAsking?.Invoke(); return _answer; },
+        () => _locked, (time, cancel) => { _waits.Add(time.TotalSeconds); _whileWaiting?.Invoke(); return cancel.IsCancellationRequested ? Task.FromCanceled(cancel) : Task.CompletedTask; });
+    private bool Allowed() => _allowed;
     private static JsonObject J(string json) => JsonNode.Parse(json)!.AsObject();
     private static JsonObject Chain(params string[] steps) => new() { ["id"] = "s1", ["label"] = "Demo", ["type"] = "app", ["target"] = "", ["steps"] = new JsonArray([.. steps.Select(s => JsonNode.Parse(s))]) };
     private const string Next = """{"type":"media","target":"next"}""", Previous = """{"type":"media","target":"previous"}""", Toggle = """{"type":"media","target":"toggle"}""",
@@ -139,7 +147,7 @@ public sealed class StepRunnerTests : IDisposable
         await Runner().RunAsync(J("""{"type":"app","target":"C:\\Tools\\a.exe","arguments":"-a","workingDirectory":"C:\\Other"}"""), StepOrigin.Panel);
         Assert.Equal(7, _asked.Count);
         // The file holds hashes only.
-        Assert.All(JsonNode.Parse(File.ReadAllText(Store))!.AsArray(), h => Assert.Matches("^[0-9A-F]{64}$", h!.GetValue<string>()));
+        Assert.All(Kept(Store), h => Assert.Matches("^[0-9A-F]{64}$", h));
     }
 
     [Fact]
@@ -235,7 +243,7 @@ public sealed class StepRunnerTests : IDisposable
     [Fact]
     public async Task A_device_start_never_asks_on_the_pc_and_never_counts_as_a_yes_there()
     {
-        await Runner().RunAsync(J(Keys), StepOrigin.Device);
+        await Runner().RunAsync(J(Keys), StepOrigin.Device, Allowed);
         Assert.Empty(_asked);
         Assert.Equal(StepOrigin.Device, _fake.Origin);
         Assert.False(File.Exists(Store));
@@ -247,7 +255,7 @@ public sealed class StepRunnerTests : IDisposable
     public async Task A_device_run_stops_when_windows_is_locked_in_between()
     {
         _fake.During = () => { _locked = true; return Task.CompletedTask; };
-        var run = await Runner().RunAsync(Chain(Next, Previous), StepOrigin.Device);
+        var run = await Runner().RunAsync(Chain(Next, Previous), StepOrigin.Device, Allowed);
         Assert.Equal(["next"], _fake.Ran);
         Assert.EndsWith("Der PC ist gesperrt.", Assert.Throws<StepFailedException>(run.ThrowIfFailed).Message);
         // On the PC itself the lock ends nothing (a chain may lock and be done).
@@ -293,6 +301,138 @@ public sealed class StepRunnerTests : IDisposable
         Assert.Equal(1, _fake.Most);
     }
 
+    [Theory]
+    [InlineData("""{"id":"h","type":"hdr","target":"all","value":"toggle"}""")]
+    [InlineData("""{"id":"c","type":"capture","target":"replay"}""")]
+    [InlineData("""{"id":"g","type":"game","target":"steam:4711"}""")]
+    [InlineData("""{"id":"o","type":"oled","target":"auto","value":"toggle"}""")]
+    public async Task A_second_tap_on_any_other_single_action_starts_nothing_while_it_runs(string json)
+    {
+        var gate = new TaskCompletionSource();
+        _fake.During = () => gate.Task;
+        var runner = Runner();
+        var first = runner.RunAsync(J(json), StepOrigin.Panel);
+        var second = runner.RunAsync(J(json), StepOrigin.Panel);
+        gate.SetResult();
+        Assert.Equal(StepRunner.Busy, (await Assert.ThrowsAsync<StartCancelledException>(() => second.WaitAsync(TimeSpan.FromSeconds(10)))).Message);
+        (await first).ThrowIfFailed();
+        Assert.Single(_fake.Ran);
+    }
+
+    [Theory]
+    [InlineData("""{"id":"x","type":"hdr","target":"all","value":"on"}""", 1)]
+    [InlineData("""{"id":"x","type":"capture","target":"replay"}""", 1)]
+    [InlineData("""{"id":"x","type":"volume","target":"up","value":2}""", 3)]
+    public async Task A_single_action_can_be_cancelled_and_so_can_the_taps_that_wait_behind_it(string json, int taps)
+    {
+        _fake.UntilCancelled = true;
+        var runner = Runner();
+        var all = Enumerable.Range(0, taps).Select(_ => runner.RunAsync(J(json), StepOrigin.Panel)).ToList();
+        Assert.True(runner.Cancel("x"));
+        foreach (var run in all)
+            Assert.IsType<StartCancelledException>(await Record.ExceptionAsync(async () => (await run.WaitAsync(TimeSpan.FromSeconds(10))).ThrowIfFailed()));
+        Assert.Empty(_fake.Ran);
+        Assert.False(runner.Cancel("x"));
+        // Over: the next tap runs again.
+        _fake.UntilCancelled = false;
+        (await runner.RunAsync(J(json), StepOrigin.Panel)).ThrowIfFailed();
+        Assert.Single(_fake.Ran);
+    }
+
+    [Fact]
+    public async Task A_tap_that_waits_its_turn_ends_at_once_even_when_the_one_that_runs_cannot()
+    {
+        var gate = new TaskCompletionSource();
+        _fake.During = () => gate.Task;
+        var runner = Runner();
+        var louder = J("""{"id":"v","type":"volume","target":"up","value":2}""");
+        var first = runner.RunAsync(louder, StepOrigin.Panel);
+        var second = runner.RunAsync(louder, StepOrigin.Panel);
+        Assert.True(runner.Cancel("v"));
+        await Assert.ThrowsAsync<StartCancelledException>(() => second.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.False(first.IsCompleted);
+        gate.SetResult();
+        (await first).ThrowIfFailed();
+        Assert.Single(_fake.Ran);
+    }
+
+    [Fact]
+    public async Task Cancelling_ends_a_pause_at_once()
+    {
+        var runner = new StepRunner(_fake, new StepApprovals(Store), (_, _, _) => true, () => false);
+        var run = runner.RunAsync(Chain("""{"type":"wait","target":"time","value":30}""", Next), StepOrigin.Panel);
+        Assert.True(runner.Cancel("s1"));
+        Assert.Throws<StartCancelledException>((await run.WaitAsync(TimeSpan.FromSeconds(10))).ThrowIfFailed);
+        Assert.Empty(_fake.Ran);
+    }
+
+    [Fact]
+    public async Task A_script_too_large_to_read_asks_every_time_and_never_starts_when_it_was_replaced()
+    {
+        var script = Path.Combine(_folder, "large.ps1");
+        void Write(long length) { using var file = File.Create(script); file.SetLength(length); }
+        Write(16_000_001);
+        var tile = new JsonObject { ["type"] = "script", ["target"] = script };
+        for (var i = 0; i < 2; i++) (await Runner().RunAsync(tile, StepOrigin.Panel)).ThrowIfFailed();
+        Assert.Equal([false, false], _asked.Select(a => a.Remembered));
+        Assert.Equal(2, _fake.Ran.Count);
+        _whileAsking = () => Write(16_000_002);
+        var run = await Runner().RunAsync(tile, StepOrigin.Panel);
+        Assert.Equal(StepRunner.Changed, Assert.Throws<InvalidOperationException>(run.ThrowIfFailed).Message);
+        Assert.Equal(2, _fake.Ran.Count);
+    }
+
+    [Fact]
+    public async Task A_device_that_was_removed_or_lost_a_right_ends_its_run_also_during_a_pause()
+    {
+        _whileWaiting = () => _allowed = false;
+        var run = await Runner().RunAsync(Chain(Next, """{"type":"wait","target":"time","value":30}""", Previous), StepOrigin.Device, Allowed);
+        Assert.EndsWith("Für dieses Gerät nicht freigegeben.", Assert.Throws<StepFailedException>(run.ThrowIfFailed).Message);
+        Assert.Equal(["next"], _fake.Ran);
+        Assert.True(_waits.Sum() <= 1, "the pause went on for " + _waits.Sum() + " s");
+        // The whole pause when nothing changes; on the PC it is one wait.
+        _whileWaiting = null; _allowed = true; _waits.Clear();
+        (await Runner().RunAsync(Chain(Wait, Next), StepOrigin.Device, Allowed)).ThrowIfFailed();
+        Assert.Equal(1.5, _waits.Sum());
+        // Nobody can forget the check.
+        await Assert.ThrowsAsync<ArgumentNullException>(() => Runner().RunAsync(J(Next), StepOrigin.Device));
+    }
+
+    [Fact]
+    public async Task A_no_to_a_question_of_the_step_itself_is_an_answer_and_no_failure()
+    {
+        // A game from an imported profile asks for itself, in the middle of a chain.
+        _fake.FailsAt = "steam:1";
+        _fake.Failure = new StartCancelledException("Aktion abgebrochen.");
+        var run = await Runner().RunAsync(Chain(Next, """{"type":"game","target":"steam:1"}""", Previous), StepOrigin.Panel);
+        Assert.Same(_fake.Failure, Record.Exception(run.ThrowIfFailed));
+        Assert.Equal([StepState.Done, StepState.Skipped, StepState.Skipped], run.Steps.Select(s => s.State));
+        Assert.Equal(["next"], _fake.Ran);
+    }
+
+    private static List<string> Kept(string file) => [.. JsonNode.Parse(File.ReadAllText(file))!["yes"]!.AsArray().Select(h => h!.GetValue<string>())];
+
+    [Fact]
+    public async Task What_is_kept_cannot_be_guessed_from_the_file()
+    {
+        // A short text could be found by trying: the fingerprint needs a key that only this Windows account can read.
+        var text = J("""{"type":"text","target":"483920"}""");
+        await Runner().RunAsync(text, StepOrigin.Panel);
+        var here = Assert.Single(Kept(Store));
+        var other = Path.Combine(_folder, "other.json");
+        await new StepRunner(_fake, new StepApprovals(other), (_, _, _) => true, () => false).RunAsync(text, StepOrigin.Panel);
+        Assert.NotEqual(here, Assert.Single(Kept(other)));
+        // The key does not lie there openly, and without it every answer is gone: it asks again.
+        var saved = JsonNode.Parse(File.ReadAllText(Store))!;
+        Assert.True(Convert.FromBase64String(saved["key"]!.GetValue<string>()).Length > 64);
+        saved["key"] = Convert.ToBase64String(new byte[32]);
+        File.WriteAllText(Store, saved.ToJsonString());
+        await Runner().RunAsync(text, StepOrigin.Panel);
+        Assert.Equal(2, _asked.Count);
+        await Runner().RunAsync(text, StepOrigin.Panel);
+        Assert.Equal(2, _asked.Count);
+    }
+
     [Fact]
     public async Task Devices_an_audio_profile_did_not_find_are_named_once_everything_ran()
     {
@@ -305,13 +445,14 @@ public sealed class StepRunnerTests : IDisposable
     [Fact]
     public async Task The_question_names_every_step_and_says_when_the_answer_is_kept()
     {
-        await Runner().RunAsync(Chain("""{"type":"audio","target":"p1"}""", """{"type":"volume","target":"output","value":40}""", """{"type":"text","target":"Hallo\nWelt"}"""), StepOrigin.Panel);
+        await Runner().RunAsync(Chain("""{"type":"audio","target":"p1"}""", """{"type":"volume","target":"output","value":40}""", """{"type":"text","target":"Hallo\nWelt"}""", """{"type":"text","target":"a\tb"}"""), StepOrigin.Panel);
         var rows = _asked[0].Rows.Select(r => r.Label + ": " + r.Value).ToList();
         string S(int n, string de, string en, string value) => Loc.T($"Schritt {n} · {de}", $"Step {n} · {en}") + ": " + value;
         Assert.Contains(S(1, "Audioprofil (vom Profil)", "Audio profile (from the profile)", "Headset"), rows);
         Assert.Contains(S(2, "Art", "Kind", Loc.T("Lautstärke einstellen", "Set the volume")), rows);
         Assert.Contains(S(2, "Wert", "Value", "40 %"), rows);
-        Assert.Contains(S(3, "Text", "Text", "Hallo[U+000A]Welt"), rows);
+        Assert.Contains(S(3, "Text", "Text", "Hallo[Enter]Welt"), rows);
+        Assert.Contains(S(4, "Text", "Text", "a[Tab]b"), rows);
         Assert.True(_asked[0].Remembered);
     }
 }

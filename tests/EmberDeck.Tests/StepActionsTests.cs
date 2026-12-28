@@ -30,6 +30,8 @@ public sealed class StepActionsTests : IDisposable
           "settings": { "dnd": true, "audioProfiles": [ { "id": "p1", "name": "Headset", "output": { "id": "gone", "name": "USB DAC (unplugged)" } } ] } }
         """)!;
     private Func<string, bool> _package = _ => true;
+    private bool _oled;
+    private readonly Dictionary<string, string> _problems = [];
 
     public StepActionsTests() => Directory.CreateDirectory(_folder);
     public void Dispose() => Directory.Delete(_folder, true);
@@ -48,6 +50,8 @@ public sealed class StepActionsTests : IDisposable
         HaTurn = (entity, on) => { _calls.Add($"ha {entity} {on}"); return Task.CompletedTask; },
         Panel = action => _calls.Add("panel " + action), Theme = id => _calls.Add("theme " + id),
         PackageInstalled = id => Task.FromResult(_package(id)),
+        GameReady = async (id, origin) => { await Task.Yield(); if (_problems.TryGetValue("game " + origin, out var game)) throw new InvalidOperationException(game); },
+        HaProblem = _problems.GetValueOrDefault, NotSetUp = _problems.GetValueOrDefault, OledActive = () => _oled,
         Hdr = hdr ?? new StepNotThereYet(),
         Capture = capture ?? new StepNotThereYet(),
     });
@@ -76,8 +80,9 @@ public sealed class StepActionsTests : IDisposable
     [InlineData("""{"type":"sleeptimer","target":"stop"}""", "sleep.cancel {}")]
     [InlineData("""{"type":"brightness","target":"MON-A","value":40}""", """display.brightness {"id":"MON-A","value":40}""")]
     [InlineData("""{"type":"oled","target":"auto","value":"toggle"}""", """oled.toggle {"id":"MON-A","key":79,"exitOnInput":false}""")]
-    [InlineData("""{"type":"dnd","target":"deck","value":"toggle"}""", """dnd.set {"on":false}""")]
+    [InlineData("""{"type":"dnd","target":"deck","value":"toggle"}""", "panel dnd")]
     [InlineData("""{"type":"dnd","target":"deck","value":"on"}""", """dnd.set {"on":true}""")]
+    [InlineData("""{"type":"dnd","target":"deck","value":"off"}""", """dnd.set {"on":false}""")]
     [InlineData("""{"type":"power","target":"lock"}""", """power.action {"action":"lock"}""")]
     [InlineData("""{"type":"power","target":"displayoff"}""", """power.action {"action":"displayoff"}""")]
     [InlineData("""{"type":"view","target":"gaming"}""", "panel viewGaming")]
@@ -120,7 +125,8 @@ public sealed class StepActionsTests : IDisposable
     public async Task On_and_off_do_nothing_where_it_is_so_already()
     {
         await Run("""{"type":"oled","target":"auto","value":"off"}""");
-        _state["oledActive"] = true;
+        // As it is right now, not as the state has it: that one follows up to two seconds later, and "on" would switch off.
+        _oled = true;
         await Run("""{"type":"oled","target":"auto","value":"on"}""");
         Assert.Empty(_calls);
         await Run("""{"type":"oled","target":"auto","value":"off"}""");
@@ -256,6 +262,62 @@ public sealed class StepActionsTests : IDisposable
         Assert.Null(Actions().NameOf("audio", "gone"));
     }
 
+    [Theory]
+    [InlineData("""{"type":"ha","target":"light.gone","value":"on"}""", "light.gone", StepOrigin.Panel)]
+    [InlineData("""{"type":"game","target":"steam:0"}""", "game Panel", StepOrigin.Panel)]
+    [InlineData("""{"type":"game","target":"steam:0"}""", "game Device", StepOrigin.Device)]
+    [InlineData("""{"type":"spotify","target":"spotify:playlist:abc"}""", "spotify", StepOrigin.Panel)]
+    [InlineData("""{"type":"discord","target":"mute"}""", "discord", StepOrigin.Panel)]
+    [InlineData("""{"type":"claude","target":"FOLDER","arguments":"Run"}""", "claude", StepOrigin.Panel)]
+    [InlineData("""{"type":"codex","target":"FOLDER","arguments":"Run"}""", "codex", StepOrigin.Panel)]
+    [InlineData("""{"type":"oled","target":"MON-X","value":"on"}""", null, StepOrigin.Panel)]
+    [InlineData("""{"type":"oled","target":"MON-X","value":"toggle"}""", null, StepOrigin.Panel)]
+    public async Task What_is_known_beforehand_stops_a_chain_before_it_asks_or_runs(string step, string? problem, StepOrigin origin)
+    {
+        if (problem != null) _problems[problem] = "Geht hier nicht.";
+        var asked = 0;
+        var runner = new StepRunner(Actions(), new StepApprovals(Path.Combine(_folder, "yes.json")), (_, _, _) => { asked++; return true; }, () => false, (_, _) => Task.CompletedTask);
+        var chain = new JsonObject { ["id"] = "s", ["steps"] = new JsonArray(JsonNode.Parse("""{"type":"hotkey","target":"CTRL+T"}"""), JsonNode.Parse(step.Replace("FOLDER", _folder.Replace(@"\", @"\\")))) };
+        var error = await Assert.ThrowsAsync<StepFailedException>(() => runner.RunAsync(chain, origin, () => true));
+        Assert.Equal(problem == null ? "OLED-Schutz: kein Zielmonitor." : "Geht hier nicht.", error.InnerException!.Message);
+        Assert.StartsWith("Schritt 2 („", error.Message);
+        Assert.Equal(0, asked);
+        Assert.Empty(_calls);
+    }
+
+    [Fact]
+    public void Discord_and_spotify_are_set_up_or_they_are_not()
+    {
+        // Stand-in credentials in memory; nothing asks Discord or Spotify.
+        using var scope = new FakeScope();
+        var config = Path.Combine(_folder, "spotify.json");
+        using var spotify = new SpotifyService(config);
+        Assert.Equal("Spotify ist nicht verbunden.", spotify.NotLinked);
+        Assert.StartsWith("Discord-Anwendung in den Einstellungen", DiscordConnection.NotSetUp);
+        File.WriteAllText(config, new JsonObject { ["clientId"] = new string('a', 32) }.ToJsonString());
+        scope.Secrets["spotify-refresh"] = "placeholder";
+        scope.Secrets["discord-id"] = "123456789012345678";
+        Assert.Null(spotify.NotLinked);
+        Assert.Null(DiscordConnection.NotSetUp);
+    }
+
+    [Fact]
+    public async Task An_oled_cover_that_only_has_to_go_off_needs_no_monitor()
+    {
+        _oled = true;
+        await Run("""{"type":"oled","target":"MON-X","value":"toggle"}""");
+        await Run("""{"type":"oled","target":"MON-X","value":"off"}""");
+        Assert.Equal(["oled.toggle {}", "oled.toggle {}"], _calls);
+    }
+
+    [Fact]
+    public async Task A_game_from_a_device_is_started_as_one()
+    {
+        // Otherwise the game could ask on the PC, where nobody may be.
+        await Run("""{"type":"game","target":"steam:4711"}""", StepOrigin.Device);
+        Assert.Equal(["game steam:4711 Device"], _calls);
+    }
+
     private sealed class Lane : IStepHdr, IStepCapture
     {
         public readonly List<string> Did = [];
@@ -289,7 +351,6 @@ public sealed class StepActionsTests : IDisposable
         foreach (var node in JsonNode.Parse(Repository.Read("tests/step-cases.json"))!["valid"]!.AsArray().Where(n => n!["type"]!.GetValue<string>() is not ("wait" or "app" or "script" or "file" or "folder" or "audio" or "audiodevice")))
         {
             var before = _calls.Count + _started.Count + lane.Did.Count;
-            _state["oledActive"] = false;
             await Actions(lane, lane).RunAsync(Step.Parse(node), StepOrigin.Panel, CancellationToken.None);
             Assert.True(_calls.Count + _started.Count + lane.Did.Count > before || node!["value"]?.ToString() is "on" or "off", node!.ToJsonString());
         }
@@ -302,5 +363,7 @@ public sealed class StepActionsTests : IDisposable
         // Each character down and up; the line break is the Enter key; an emoji is its two halves.
         Assert.Equal([((ushort)0, 'Ä', false), ((ushort)0, 'Ä', true), ((ushort)0x0D, '\0', false), ((ushort)0x0D, '\0', true)], keys.Take(4));
         Assert.Equal(["\uD83D", "\uD83D", "\uDE00", "\uDE00"], keys.Skip(4).Select(k => k.Character.ToString()));
+        // Only a line break is Enter: these two look like nothing and would run a line in a terminal.
+        Assert.DoesNotContain(LauncherService.TextSequence("dir\u2028x\u2029"), k => k.Key == 0x0D);
     }
 }

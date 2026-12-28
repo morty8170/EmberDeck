@@ -119,7 +119,7 @@ public sealed class RemoteTrailTests : IDisposable
         {
             Snapshot = () => state, ImageBase = _ => "/m/CAP", Demand = (_, _, _) => { }, Spectrum = (_, _) => { }, Ping = (_, _) => { }, Watch = (_, _) => { },
             SessionLocked = () => _locked, Session = () => SessionPresence.Unlocked,
-            LaunchGame = _ => Task.CompletedTask, RunSaved = _ => Task.CompletedTask,
+            LaunchGame = _ => Task.CompletedTask, RunSaved = (_, _) => Task.CompletedTask,
             Launched = real.Launched, PcAction = real.PcAction, PcControl = real.PcControl, DiscordAction = real.DiscordAction, Entry = real.Entry,
         });
     }

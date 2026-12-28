@@ -101,8 +101,8 @@ public sealed partial class RemoteCommandTable
     /// come first (<see cref="StepRight"/>), so a shortcut is no way around one that is switched off and never stops half
     /// way because of it. An entry that always asks – marked, or one that ends the Windows session – answers with the
     /// question until the device confirms it with its token (<see cref="Confirmed"/>, `key`: the tile or block). The start is
-    /// reported before anything runs, with the entry's kind only, and what the log names on its own (a PC action, a
-    /// microphone, Discord) also from within a chain.</summary>
+    /// reported before anything runs, with the entry's kind only, and what the log names on its own (a PC action, PC control,
+    /// Home Assistant, a microphone, Discord) also from within a chain (<see cref="ReportStep"/>).</summary>
     private async Task<JsonNode?> StartSaved(Call c, string method, string key, JsonObject start)
     {
         var entry = StepEntry.Parse(start);
@@ -116,7 +116,7 @@ public sealed partial class RemoteCommandTable
         foreach (var step in entry.Steps) ReportStep(c, method, step);
         if (system) return await Host("system.open", new() { ["name"] = Text(start["target"]) });
         if (quiet) return await Host("shortcut.run", start);
-        await _hooks.RunSaved!(start);
+        await _hooks.RunSaved!(c.Caller, start);
         return true;
     }
 
@@ -147,21 +147,37 @@ public sealed partial class RemoteCommandTable
         (StepNeeds.HomeAssistant, RemoteScopes.HomeAssistant), (StepNeeds.Games, RemoteScopes.Games), (StepNeeds.Discord, RemoteScopes.DiscordVoice),
     ];
 
-    /// <summary>The line of its own a step leaves in the log, as the widget that does the same.</summary>
+    /// <summary>The line of its own a step leaves in the log, as the widget that does the same (threat model T31a). Decided by
+    /// the right its row needs, not by its kind, so a new kind of step with a right of its own always leaves one.</summary>
     private void ReportStep(Call c, string method, Step step)
     {
-        switch (step.Kind)
+        var needs = step.Row.Needs;
+        if (needs.HasFlag(StepNeeds.PcActions)) _hooks.PcAction?.Invoke(c.Caller, step.Target);
+        if (needs.HasFlag(StepNeeds.Discord)) _hooks.DiscordAction?.Invoke(c.Caller, step.Target);
+        if (needs.HasFlag(StepNeeds.HomeAssistant)) _hooks.Launched?.Invoke(c.Caller, method, RemoteTrail.HomeAssistant);
+        if (needs.HasFlag(StepNeeds.PcControl)) _hooks.PcControl?.Invoke(c.Caller, PcControlWord(step));
+        if (step.Kind == "mic")
         {
-            case "power": _hooks.PcAction?.Invoke(c.Caller, step.Target); break;
-            case "discord": _hooks.DiscordAction?.Invoke(c.Caller, step.Target); break;
-            case "mic":
-                var microphones = (Field(_hooks.Snapshot()["audio"], "devices") as JsonArray ?? []).OfType<JsonObject>()
-                    .Where(d => Text(d["flow"]) == "Capture" && (Flag(d["active"]) == true || Flag(d["communications"]) == true)).ToList();
-                var on = step.Word == "toggle" ? microphones.All(d => Flag(d["mute"]) == true) : step.Word == "on";
-                _hooks.Launched?.Invoke(c.Caller, method, on ? RemoteTrail.MicrophoneOn : RemoteTrail.MicrophoneOff);
-                break;
+            var microphones = (Field(_hooks.Snapshot()["audio"], "devices") as JsonArray ?? []).OfType<JsonObject>()
+                .Where(d => Text(d["flow"]) == "Capture" && (Flag(d["active"]) == true || Flag(d["communications"]) == true)).ToList();
+            var on = TurnsOn(step, !microphones.All(d => Flag(d["mute"]) == true));
+            _hooks.Launched?.Invoke(c.Caller, method, on ? RemoteTrail.MicrophoneOn : RemoteTrail.MicrophoneOff);
         }
     }
+
+    /// <summary>The words of RemoteCommands.PcControl.cs for the same change; a kind without one is named by itself (every kind
+    /// is a word of the log).</summary>
+    private string PcControlWord(Step step) => step.Kind switch
+    {
+        "dnd" => TurnsOn(step, Flag(Field(Field(_savedProfile(), "settings"), "dnd")) == true) ? "dnd on" : "dnd off",
+        "oled" => TurnsOn(step, Flag(_hooks.Snapshot()["oledActive"]) == true) ? "oled on" : "oled off",
+        "powerplan" => "power plan",
+        "focus" => "window to front",
+        "timer" => "timer.start",
+        "capture" => step.Target == "screenshot" ? "screenshot" : "clip saved",
+        _ => step.Kind,
+    };
+    private static bool TurnsOn(Step step, bool now) => step.Word == "toggle" ? !now : step.Word == "on";
 
     /* ---------------- the device's question (ruling R20) ---------------- */
 

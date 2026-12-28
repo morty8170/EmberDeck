@@ -12,14 +12,18 @@ public sealed partial record Step(StepRow Row, string Target, string? Word, doub
 {
     public string Kind => Row.Kind;
 
-    /// <summary>File types "Datei öffnen" opens: texts, tables, pictures, sound and film. Never one that can carry a
-    /// program, a macro or a link; those are "Skript ausführen", which binds the answer to the file's content.</summary>
+    /// <summary>File types "Datei öffnen" opens: texts, tables, pictures, sound and film. Never a program, a link, a web page
+    /// or an Office file made for macros; those are "Skript ausführen", which binds the answer to the file's content. The answer
+    /// here holds for the path only, and an OpenDocument or RTF file can hold active content its own program asks about.</summary>
     internal static readonly IReadOnlySet<string> FileTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         ".txt", ".md", ".log", ".csv", ".json", ".pdf", ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp", ".rtf",
         ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".heic", ".mp3", ".wav", ".flac", ".m4a", ".ogg",
         ".mp4", ".mkv", ".mov", ".webm", ".avi",
     };
+
+    /// <summary>A step that goes one further from where things are: each quick tap counts.</summary>
+    public bool CountsEachTap => (Kind, Target) is ("volume", "up" or "down") or ("media", "next" or "previous") or ("powerplan" or "view", "next");
 
     private static readonly string[] Switches = ["on", "off", "toggle"];
 
@@ -107,9 +111,10 @@ public sealed partial record Step(StepRow Row, string Target, string? Word, doub
     internal static Uri WebPage(string target) =>
         Uri.TryCreate(target, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" ? uri : throw new InvalidDataException("Nur HTTP- und HTTPS-Webseiten sind erlaubt.");
 
-    /// <summary>What can be typed: no control character but line break and tab, and none that turns the direction of the
-    /// text around (the question could not show it honestly).</summary>
-    private static bool Typed(string text) => text.All(c => !(char.IsControl(c) && c is not ('\n' or '\t'))
+    /// <summary>What can be typed: no control character but line break and tab, no other line or paragraph separator (a
+    /// program could take one for Enter), and none that turns the direction of the text around (the question could not show it
+    /// honestly).</summary>
+    private static bool Typed(string text) => text.All(c => !(char.IsControl(c) && c is not ('\n' or '\t')) && c is not ('\u2028' or '\u2029')
         && c is not ('\u061C' or '\u200E' or '\u200F' or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069')));
 
     /// <summary>What a Home Assistant entity accepts here.</summary>

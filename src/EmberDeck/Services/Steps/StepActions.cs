@@ -54,6 +54,16 @@ internal sealed class StepServices
     public required Action<string> Theme { get; init; }
     /// <summary>Whether Windows has an app with this id for the person now.</summary>
     public required Func<string, Task<bool>> PackageInstalled { get; init; }
+    /// <summary>Throws the reason a game cannot start (not in the library, nothing to start; from a device also one that would
+    /// ask on the PC first). Starts and asks nothing.</summary>
+    public required Func<string, StepOrigin, Task> GameReady { get; init; }
+    /// <summary>Why a Home Assistant device cannot be switched now (not connected, not there), or null.</summary>
+    public required Func<string, string?> HaProblem { get; init; }
+    /// <summary>Why nothing works with "spotify", "discord", "claude" or "codex" (not set up, not installed), or null.</summary>
+    public required Func<string, string?> NotSetUp { get; init; }
+    /// <summary>Whether the OLED cover is on right now; the state only learns it with its next update, up to two seconds
+    /// later.</summary>
+    public required Func<bool> OledActive { get; init; }
     public IStepHdr Hdr { get; init; } = new StepNotThereYet();
     public IStepCapture Capture { get; init; } = new StepNotThereYet();
 }
@@ -105,10 +115,17 @@ internal sealed class StepActions(StepServices host) : IStepActions
                 if (!File.Exists(step.Target)) throw new InvalidOperationException("Datei nicht gefunden. Bitte im Shortcut neu wählen.");
                 break;
             case "folder" when LauncherService.IsNetworkPath(step.Target): break; // looked at after the question only (RunAsync)
-            case "folder" or "claude" or "codex":
-                LauncherService.RequireDrivePath(step.Target, "Ordner");
-                if (!Directory.Exists(step.Target)) throw new InvalidOperationException("Ordner nicht gefunden.");
+            case "folder": LocalFolder(step.Target); break;
+            case "claude" or "codex":
+                LocalFolder(step.Target);
+                SetUp(step.Kind);
                 break;
+            case "game": await host.GameReady(step.Target, origin); break;
+            // Set up at all; whether the app answers is seen when its turn comes, because an earlier step may start it.
+            case "discord" or "spotify": SetUp(step.Kind); break;
+            case "ha": if (host.HaProblem(step.Target) is { } noHome) throw new InvalidOperationException(noHome); break;
+            case "oled": if (!host.OledActive() && step.Word != "off") OledCover(step.Target); break;
+            // "focus" is not looked at here: an earlier step may open that window.
             case "package":
                 if (!await host.PackageInstalled(step.Target)) throw new InvalidOperationException("Diese App ist auf diesem PC nicht mehr installiert.");
                 break;
@@ -166,7 +183,9 @@ internal sealed class StepActions(StepServices host) : IStepActions
                 break;
             case "brightness": await BrightnessAsync(step); break;
             case "oled": await OledAsync(step); break;
-            case "dnd": await host.Host("dnd.set", new() { ["on"] = Wanted(step.Word!, Flag(host.Profile()?["settings"]?["dnd"])) }); break;
+            // Switched over by the panel, which knows the state right now; the saved profile follows it a moment later.
+            case "dnd" when step.Word == "toggle": host.Panel("dnd"); break;
+            case "dnd": await host.Host("dnd.set", new() { ["on"] = step.Word == "on" }); break;
             case "powerplan": await host.Host("power.setPlan", new() { ["id"] = await PlanAsync(target) }); break;
             case "power": await host.Host("power.action", new() { ["action"] = target }); break;
             // The panel switches its view as for a keyboard shortcut (hotkeyActions.ts).
@@ -197,6 +216,13 @@ internal sealed class StepActions(StepServices host) : IStepActions
         }
         return [];
     }
+
+    private static void LocalFolder(string path)
+    {
+        LauncherService.RequireDrivePath(path, "Ordner");
+        if (!Directory.Exists(path)) throw new InvalidOperationException("Ordner nicht gefunden.");
+    }
+    private void SetUp(string what) { if (host.NotSetUp(what) is { } missing) throw new InvalidOperationException(missing); }
 
     private static bool Flag(JsonNode? node) => node is JsonValue v && v.TryGetValue<bool>(out var on) && on;
     private static bool Wanted(string word, bool now) => word == "toggle" ? !now : word == "on";
@@ -262,19 +288,21 @@ internal sealed class StepActions(StepServices host) : IStepActions
         if (done == 0 && refused != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(refused);
     }
 
-    /// <summary>Like the keyboard shortcut (oled.ts oledTarget): the first OLED tile's monitor and emergency key, else the only
-    /// monitor besides the dashboard's.</summary>
     private async Task OledAsync(Step step)
     {
-        var state = host.State();
-        var active = Flag(state["oledActive"]);
+        var active = host.OledActive();
         if (Wanted(step.Word!, active) == active) return;
-        if (active) { await host.Host("oled.toggle", []); return; }
+        await host.Host("oled.toggle", active ? [] : OledCover(step.Target));
+    }
+    /// <summary>What covers the screen, like the keyboard shortcut (oled.ts oledTarget): the first OLED tile's monitor and
+    /// emergency key, else the only monitor besides the dashboard's.</summary>
+    private JsonObject OledCover(string wanted)
+    {
         var tile = Widgets().FirstOrDefault(w => Step.Text(w["kind"]) == "oled")?["config"];
-        var wished = step.Target != "auto" ? step.Target : Step.Text(tile?["monitorId"]);
-        var target = Step.Text(Remote.RemoteCommandTable.Displays(state, wished, true, id => id)["oledTarget"]) ?? throw new InvalidOperationException("OLED-Schutz: kein Zielmonitor.");
+        var wished = wanted != "auto" ? wanted : Step.Text(tile?["monitorId"]);
+        var target = Step.Text(Remote.RemoteCommandTable.Displays(host.State(), wished, true, id => id)["oledTarget"]) ?? throw new InvalidOperationException("OLED-Schutz: kein Zielmonitor.");
         var key = tile?["hotkey"] is JsonValue k && k.TryGetValue<int>(out var saved) && saved is >= 65 and <= 90 ? saved : DefaultOledKey;
-        await host.Host("oled.toggle", new() { ["id"] = target, ["key"] = key, ["exitOnInput"] = Flag(tile?["exitOnInput"]) });
+        return new() { ["id"] = target, ["key"] = key, ["exitOnInput"] = Flag(tile?["exitOnInput"]) };
     }
 
     /// <summary>The widgets on the panel's pages.</summary>

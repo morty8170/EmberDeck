@@ -5,8 +5,8 @@ namespace EmberDeck.Services.Steps;
 
 /// <summary>
 /// Tells the panel at once which program is in front, for shortcut cards that show other buttons for a program
-/// (<c>config.programs</c> of a shortcuts widget). Off by default: while no card on the panel has such a list, nothing is
-/// looked up, kept or told. Only the program's name, never a window title; the panel only (the state key "activity" never
+/// (<c>config.programs</c> of a shortcuts widget). Off by default: while no card on the panel has such a list, or none is on
+/// the screen, nothing is looked up, kept or told. Only the program's name, never a window title; the panel only (the state key "activity" never
 /// reaches a device). Runs on the UI thread (FocusGuard's hook).
 /// </summary>
 /// <param name="nameOf">The program a window belongs to, or null.</param>
@@ -14,10 +14,19 @@ namespace EmberDeck.Services.Steps;
 public sealed class ProgramInFront(Func<IntPtr, string?> nameOf, Action<string> changed)
 {
     private IntPtr _window;
-    private bool _wanted;
+    private bool _wanted, _shown;
 
     /// <summary>The program in front, while a card wants to know.</summary>
     public string? Current { get; private set; }
+
+    /// <summary>Whether such a card is on the screen right now (the card says so; until it does, it is not).</summary>
+    public void Show(bool visible)
+    {
+        if (visible == _shown) return;
+        _shown = visible;
+        Current = null;
+        Look(_window);
+    }
 
     /// <summary>A saved profile: whether a shortcuts card on the panel has buttons for a program.</summary>
     public void Follow(JsonNode? profile)
@@ -34,7 +43,7 @@ public sealed class ProgramInFront(Func<IntPtr, string?> nameOf, Action<string> 
     public void Look(IntPtr window)
     {
         _window = window;
-        if (!_wanted || window == IntPtr.Zero || nameOf(window) is not { Length: > 0 } name) return;
+        if (!_wanted || !_shown || window == IntPtr.Zero || nameOf(window) is not { Length: > 0 } name) return;
         name = ActivityService.Normalize(name);
         if (name == Current) return;
         Current = name;

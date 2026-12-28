@@ -49,8 +49,9 @@ public static class LaunchConfirmation
             }
         }
         else { rows.AddRange(StepRows(action, nameOf)); AddLabel(rows, action); }
-        if (action["confirm"] is JsonValue imported && imported.TryGetValue<bool>(out var marked) && marked)
-            rows.Add(new Row(Loc.T("Herkunft", "Origin"), Loc.T("Aus einem importierten Profil (noch nicht bestätigt)", "From an imported profile (not confirmed yet)"), Exact: false));
+        // One mark for both: set on everything imported, and by the person for a shortcut of their own.
+        if (action["confirm"] is JsonValue asks && asks.TryGetValue<bool>(out var marked) && marked)
+            rows.Add(new Row(Loc.T("Fragt jedes Mal", "Asks every time"), Loc.T("Importiert oder von dir so eingestellt", "Imported, or set that way by you"), Exact: false));
         return rows;
     }
 
@@ -109,11 +110,14 @@ public static class LaunchConfirmation
                 "ha" => Loc.T("Entität", "Entity"),
                 "app" or "script" or "system" or "package" or "focus" => Loc.T("Programm", "Program"),
                 _ => known is null ? Loc.T("Programm", "Program") : Loc.T("Ziel", "Target"),
-            }, Visible(nameOf?.Invoke(type, target) ?? target));
+            }, type == "text" ? Keys(target) : Visible(nameOf?.Invoke(type, target) ?? target));
         if (known != null && ValueText(step["value"]) is { Length: > 0 } value) yield return new Row(Loc.T("Wert", "Value"), Visible(ValueWithUnit(known.Value, value)), Exact: false);
         if (Text(step, "arguments") is { Length: > 0 } arguments) yield return new Row(type is "claude" or "codex" ? Loc.T("Aufgabe", "Task") : Loc.T("Argumente", "Arguments"), Visible(arguments));
         if (Text(step, "workingDirectory") is { Length: > 0 } folder) yield return new Row(Loc.T("Startordner", "Start folder"), Visible(folder));
     }
+
+    /// <summary>A text that is typed: a line break presses Enter, which runs a line in a terminal, so it is named as the key.</summary>
+    private static string Keys(string text) => string.Join("[Enter]", text.Split('\n').Select(line => string.Join("[Tab]", line.Split('\t').Select(Visible))));
 
     private static string ValueText(JsonNode? value) => value is JsonValue v ? v.TryGetValue<string>(out var text) ? text : v.ToJsonString() : "";
     private static string ValueWithUnit(Steps.StepValue kind, string value) => (kind, value) switch

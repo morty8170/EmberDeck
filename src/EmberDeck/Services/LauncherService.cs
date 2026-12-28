@@ -104,7 +104,7 @@ public static class LauncherService
     }
     /// <summary>Key 0: the character itself (each half of an emoji on its own); Enter and Tab as their keys.</summary>
     internal static (ushort Key, char Character, bool Up)[] TextSequence(string text) =>
-        [.. text.ReplaceLineEndings("\n").SelectMany(c => c switch { '\n' => Press(0x0D, '\0'), '\t' => Press(0x09, '\0'), _ => Press(0, c) })];
+        [.. text.Replace("\r\n", "\n").SelectMany(c => c switch { '\n' => Press(0x0D, '\0'), '\t' => Press(0x09, '\0'), _ => Press(0, c) })];
     private static (ushort, char, bool)[] Press(ushort key, char character) => [(key, character, false), (key, character, true)];
     private static async Task ToForegroundAsync()
     {

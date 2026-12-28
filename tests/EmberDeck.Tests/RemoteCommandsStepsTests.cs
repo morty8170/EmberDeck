@@ -25,6 +25,7 @@ public sealed class RemoteCommandsStepsTests
     }
 
     private readonly List<string> _saved = [], _reports = [], _calls = [];
+    private readonly List<IRemoteCaller> _callers = [];
     private SessionPresence _presence = SessionPresence.Unlocked;
     private bool _discordHook = true;
 
@@ -55,8 +56,8 @@ public sealed class RemoteCommandsStepsTests
             ImageBase = _ => "/m/CAP", Demand = (_, _, _) => { }, Spectrum = (_, _) => { }, Ping = (_, _) => { }, Watch = (_, _) => { },
             SessionLocked = () => false, Session = () => _presence,
             Launched = (_, method, what) => _reports.Add($"{method}|{what}"), PcAction = (_, action) => _reports.Add($"pc|{action}"),
-            DiscordAction = _discordHook ? (_, action) => _reports.Add($"discord|{action}") : null,
-            RunSaved = action => { _saved.Add(action.ToJsonString()); return Task.CompletedTask; },
+            PcControl = (_, what) => _reports.Add($"control|{what}"), DiscordAction = _discordHook ? (_, action) => _reports.Add($"discord|{action}") : null,
+            RunSaved = (caller, action) => { _callers.Add(caller); _saved.Add(action.ToJsonString()); return Task.CompletedTask; },
         });
     }
     private async Task<string> Refused(string entry, Caller? caller = null) => (await Assert.ThrowsAsync<RemoteRefused>(() => Start(entry, caller))).Message;
@@ -163,6 +164,61 @@ public sealed class RemoteCommandsStepsTests
         Assert.Equal("discord|mute", _reports[^1]);
         _discordHook = false; _tables.Clear();
         Assert.Equal(PcOnly, await Refused("""{"type":"discord","target":"mute"}"""));
+    }
+
+    [Theory]
+    [InlineData("""{"type":"dnd","target":"deck","value":"on"}""", "control|dnd on")]
+    [InlineData("""{"type":"dnd","target":"deck","value":"off"}""", "control|dnd off")]
+    [InlineData("""{"type":"dnd","target":"deck","value":"toggle"}""", "control|dnd on")]
+    [InlineData("""{"type":"brightness","target":"all","value":0}""", "control|brightness")]
+    [InlineData("""{"type":"oled","target":"auto","value":"on"}""", "control|oled on")]
+    [InlineData("""{"type":"oled","target":"auto","value":"off"}""", "control|oled off")]
+    [InlineData("""{"type":"oled","target":"auto","value":"toggle"}""", "control|oled on")]
+    [InlineData("""{"type":"powerplan","target":"next"}""", "control|power plan")]
+    [InlineData("""{"type":"focus","target":"editor"}""", "control|window to front")]
+    [InlineData("""{"type":"timer","target":"auto","value":10}""", "control|timer.start")]
+    [InlineData("""{"type":"view","target":"gaming"}""", "control|view")]
+    [InlineData("""{"type":"hdr","target":"all","value":"on"}""", "control|hdr")]
+    [InlineData("""{"type":"capture","target":"screenshot"}""", "control|screenshot")]
+    [InlineData("""{"type":"capture","target":"replay"}""", "control|clip saved")]
+    [InlineData("""{"type":"ha","target":"script.open_gate","value":"on"}""", "shortcut.start|home assistant")]
+    public async Task What_a_chain_changes_on_the_pc_is_in_the_log_as_from_its_own_widget(string step, string line)
+    {
+        await Start(Chain(Next, step));
+        Assert.Equal(["shortcut.start|chain", line], _reports);
+    }
+
+    [Fact]
+    public async Task Every_row_that_needs_a_right_of_its_own_leaves_a_line_with_a_known_word()
+    {
+        // A new kind of step cannot be forgotten: without a line, nothing on the PC would tell of it (T31a).
+        var cases = JsonNode.Parse(Repository.Read("tests/step-cases.json"))!["valid"]!.AsArray();
+        const StepNeeds own = StepNeeds.PcControl | StepNeeds.PcActions | StepNeeds.Discord | StepNeeds.HomeAssistant;
+        var rows = StepTable.Rows.Where(r => (r.Needs & own) != 0 && !r.Needs.HasFlag(StepNeeds.PcOnly)).ToList();
+        Assert.True(rows.Count > 25);
+        foreach (var row in rows)
+        {
+            var step = new JsonObject { ["type"] = row.Kind, ["target"] = row.Target ?? cases.First(c => c!["type"]!.GetValue<string>() == row.Kind)!["target"]!.GetValue<string>() };
+            JsonNode? value = row.Value switch { StepValue.None => null, StepValue.Percent => 40, StepValue.TimerMinutes => 10, StepValue.Channel => "123456789012345678", _ => "on" };
+            if (value != null) step["value"] = value;
+            _reports.Clear();
+            var answer = await Start(Chain(Next, step.ToJsonString()));
+            if (answer is JsonObject question) await Start(Chain(Next, step.ToJsonString()), extra: $$""","confirmed":true,"token":"{{question["ask"]!["token"]!.GetValue<string>()}}" """);
+            Assert.True(_reports.Count == 2, row + " left " + string.Join(", ", _reports));
+            var lines = new List<string>();
+            new RemoteTrail((_, line) => lines.Add(line)).PcControl(new Caller(), _reports[1].Split('|')[1]);
+            Assert.False(lines[0].EndsWith("other", StringComparison.Ordinal), row.ToString());
+        }
+    }
+
+    [Fact]
+    public async Task The_run_knows_which_device_it_is_for()
+    {
+        // The window asks before each step whether this device is still paired with these rights (RemoteDeviceStore.Holds).
+        var caller = new Caller();
+        await Start(Chain(Next), caller);
+        Assert.Same(caller, Assert.Single(_callers));
+        Assert.Contains("RunStepsAsync(action, StepOrigin.Device, () => _remoteDevices.Holds(caller.Device))", Repository.ReadMainWindow());
     }
 
     [Fact]
