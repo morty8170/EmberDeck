@@ -22,3 +22,5 @@ export function screenNames({ place, number }: ScreenAt): string[] {
   }
 }
 export const screenName = (screen: ScreenAt) => screenNames(screen)[0];
+/** The same in a sentence or a list, where "EmberDeck" alone would read as the program. */
+export const screenInText = (screen: ScreenAt) => screen.place === "deck" ? t("EmberDeck-Bildschirm") : screenName(screen);

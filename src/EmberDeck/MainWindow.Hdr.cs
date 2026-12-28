@@ -7,9 +7,8 @@ namespace EmberDeck;
 public partial class MainWindow
 {
     private readonly HdrService _hdr = new(WindowsDisplayColor.ForScreens(MaySwitchHdr()));
-    private HdrDesk? _desk;
     /// <summary>The screens of the card (KeepPlaced hands it every list that was read).</summary>
-    private HdrDesk _hdrDesk => _desk ??= new HdrDesk(_hdr);
+    private readonly HdrDesk _hdrDesk = new();
 
     // Debug builds never switch a real screen by themselves: a test host clicks through every card, and HDR makes the
     // person's screens dark. "--hdr-switch" allows it for a trial by hand.
@@ -36,18 +35,10 @@ public partial class MainWindow
         if (HdrOfMonitors(Stale("hdr")) is { } screens) state["hdr"] = screens;
     }
 
-    private JsonArray? HdrOfMonitors(bool silent = false)
-    {
-        var (monitors, deckId) = _hdrDesk.Now(DeckScreenId);
-        return HdrScreens.View(monitors, deckId, silent ? _hdr.Unreadable : _hdr.State);
-    }
+    private JsonArray? HdrOfMonitors(bool silent = false) => HdrScreens.View(_hdrDesk.Monitors, _hdrDesk.DeckId, silent ? _hdr.Unreadable : _hdr.State);
 
     /// <summary>For a phone or tablet (RemoteHostHooks.Hdr) and its picture on the PC: read now, whether or not a card shows here.</summary>
-    private Task<JsonArray> HdrForDeviceAsync()
-    {
-        var (monitors, deckId) = _hdrDesk.Now(DeckScreenId);
-        return HdrScreens.ReadAsync(_hdr, monitors, deckId, TimeSpan.FromSeconds(4));
-    }
+    private Task<JsonArray> HdrForDeviceAsync() => HdrScreens.ReadAsync(_hdr, _hdrDesk.Monitors, _hdrDesk.DeckId, TimeSpan.FromSeconds(4));
 
     /// <summary>A tap on a phone or tablet (RemoteHostHooks.SwitchHdr): as "display.hdr", but asked once more right before Windows
     /// gets it.</summary>

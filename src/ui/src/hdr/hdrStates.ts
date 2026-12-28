@@ -26,19 +26,29 @@ export const isOn = (screen: HdrScreenState) => screen.state === "on" || held(sc
 
 /** The word below the name, the longest wording first. */
 export function hdrWords(screen: HdrScreenState): string[] {
-  if (screen.busy) return [t("Schaltet um …"), t("Moment …"), "…"];
+  if (screen.busy) return [t("Schaltet um …"), t("Moment …"), t("Moment")];
   switch (screen.state) {
     case "on": return [t("HDR an")];
     case "off": return [t("HDR aus")];
     case "unsupported": return [t("Kann kein HDR"), t("Kein HDR")];
     case "blocked": return held(screen) ? [t("Pausiert von Windows"), t("Pausiert")] : [t("Vom Administrator gesperrt"), tIn("hdr", "Gesperrt")];
-    case "mirrored": return [t("Nicht bei doppeltem Bild"), t("Doppelt")];
+    case "mirrored": return [t("Nicht bei doppeltem Bild"), t("Gespiegelt"), t("Doppelt")];
     default: return [t("Gerade nicht erkennbar"), t("Unklar")];
   }
 }
 /** What can stand below a name at the shortest: the card leaves room for all of it on every switch, so no state changes a size
  * and none is cut off. */
-export const shortWords = () => [t("HDR aus"), t("HDR an"), t("Pausiert"), tIn("hdr", "Gesperrt"), t("Doppelt"), t("Unklar")];
+export const shortWords = () => [t("HDR aus"), t("HDR an"), t("Pausiert"), tIn("hdr", "Gesperrt"), t("Doppelt"), t("Unklar"), t("Moment")];
+
+/** What is true of all of them, for the card that is one button: that one is being switched, how many are on where every one
+ * says so, the word they share; otherwise null. Never "0 on" about screens nobody can read. */
+export function wordsOfAll(screens: readonly HdrScreenState[]): string[] | null {
+  const busy = screens.find((s) => s.busy);
+  if (busy) return hdrWords(busy);
+  if (screens.every(({ state }) => state === "on" || state === "off")) return [t("{n} von {count} an", { n: screens.filter(isOn).length, count: screens.length })];
+  const words = hdrWords(screens[0]);
+  return screens.every((s) => hdrWords(s)[0] === words[0]) ? words : null;
+}
 
 /** Why a screen that waits cannot be switched: the sentences of the host (HdrService.cs). */
 export function whyNot({ state }: HdrScreenState): string {

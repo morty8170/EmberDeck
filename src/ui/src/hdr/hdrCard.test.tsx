@@ -2,11 +2,14 @@
 // HDR, its words in every state, an answer at once, the way back when it fails, and nothing sent that is not allowed. Invented
 // screens; nothing is switched.
 import { act } from "react";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 import { newDeviceLayout } from "../deviceLayouts";
+import { WidgetSettings } from "../dialogs";
 import { setLanguage } from "../i18n";
-import { defaultProfile } from "../profile";
+import { defaultProfile, newWidget } from "../profile";
 import type { LinkState, RemoteLink } from "../remote/remoteLink";
 import { RemoteGate } from "../remote/RemoteWidgets";
 import { RemoteLinkContext } from "../remote/useLink";
@@ -15,9 +18,10 @@ import { fakeDeck } from "../test/fakeDeck";
 import { allByRole, cleanup, click, getByRole, nameOf, queryByRole, render, settle } from "../test/dom";
 import { asRole } from "../test/roles";
 import type { HostRole } from "../transport";
-import type { Snapshot, Widget } from "../types";
+import { controlTiles, type Snapshot, type Widget } from "../types";
 import { clearRefused, RefusalTextContext, WidgetFrame, WidgetGateContext } from "../widgetContext";
 import { WidgetContent } from "../widgets";
+import { hdrScreen } from "./hdrStates";
 
 type Screens = NonNullable<Snapshot["hdr"]>;
 type Screen = Screens[number];
@@ -84,30 +88,52 @@ describe("the HDR card on the PC", () => {
     expect(switches()).toHaveLength(1);
     expect(document.querySelector(".hdr-card")!.hasAttribute("data-one")).toBe(true);
     expect(switches()[0].textContent).toContain("HauptbildschirmHDR aus");
-    // The other one is no switch: in the card's name, and as a line where there is room for it.
-    expect(getByRole("group").getAttribute("aria-label")).toBe("HDR. EmberDeck: kann kein HDR");
-    cleanup();
-    await onPanel([screen("a", "off", { main: true }), deck()], { width: 420, height: 260 });
-    expect(document.querySelector(".hdr-quiet")?.textContent).toBe("EmberDeck: kann kein HDR");
-    expect(switches()).toHaveLength(1);
+    // The other one is no switch: in the card's name, and as a line where there is room for it. It is a screen that cannot,
+    // never the program: "EmberDeck: kann kein HDR" was read that way.
+    expect(getByRole("group").getAttribute("aria-label")).toBe("HDR. Der EmberDeck-Bildschirm kann kein HDR");
+    const line = async (width: number, height: number, hdr: Screens = [screen("a", "off", { main: true }), deck()]) => {
+      cleanup();
+      await onPanel(hdr, { width, height });
+      expect(switches()).toHaveLength(hdr.length > 2 ? 2 : 1);
+      return document.querySelector(".hdr-quiet")?.textContent;
+    };
+    expect([await line(420, 260), await line(220, 200)]).toEqual(["Der EmberDeck-Bildschirm kann kein HDR", "EmberDeck-Bildschirm: kein HDR"]);
+    expect(await line(420, 260, [left("off"), right("on"), screen("c", "unsupported", { place: "middle" }), deck()])).toBe("Mitte, EmberDeck-Bildschirm: kann kein HDR");
+    setLanguage("en");
+    expect(await line(420, 260)).toBe("The EmberDeck screen has no HDR");
   });
 
   it("keeps the line out of a card without room for it, but in its tooltip and its name", async () => {
     await onPanel([left("off"), right("off"), deck()], { width: 170, height: 96 });
     expect(document.querySelector(".hdr-quiet")).toBeNull();
     const group = getByRole("group");
-    expect([group.title, group.getAttribute("aria-label")]).toEqual(["EmberDeck: kann kein HDR", "HDR. EmberDeck: kann kein HDR"]);
+    expect([group.title, group.getAttribute("aria-label")]).toEqual(["Der EmberDeck-Bildschirm kann kein HDR", "HDR. Der EmberDeck-Bildschirm kann kein HDR"]);
   });
 
   it("says calmly that no screen can, and which ones were looked at", async () => {
     await onPanel([left("unsupported"), right("unsupported"), deck()]);
     const empty = document.querySelector(".empty-state")!;
     expect(empty.querySelector("strong")?.textContent).toBe("Kein Bildschirm kann HDR");
-    expect(empty.querySelector("span")?.textContent).toBe("Geprüft: Links, Rechts, EmberDeck. Bei manchen muss HDR erst im eigenen Menü eingeschaltet werden.");
+    expect(empty.querySelector("span")?.textContent).toBe("Geprüft: Links, Rechts, EmberDeck-Bildschirm. Bei manchen Bildschirmen musst du HDR zuerst im Menü des Bildschirms einschalten.");
     expect(document.querySelectorAll("button")).toHaveLength(0);
     cleanup();
     await onPanel([screen("a", "unsupported")]);
     expect(document.querySelector(".empty-state strong")?.textContent).toBe("Dein Bildschirm kann kein HDR");
+  });
+
+  it("shows the reason wherever all of it fits, and never leaves it out silently", async () => {
+    // The usual empty state of the PC hides it on every card below 260 px, however much room there is.
+    const content = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(120), box = () => document.querySelector<HTMLElement>(".hdr-none")!;
+    await onPanel([left("unsupported"), right("unsupported"), deck()], { width: 330, height: 148 });
+    expect([box().dataset.says, box().title]).toEqual(["all", box().querySelector("span")!.textContent]);
+    cleanup();
+    content.mockReturnValue(170);
+    await onPanel([left("unsupported"), right("unsupported"), deck()], { width: 330, height: 148 });
+    // Too low for it: out of sight, but still in the tooltip and read out.
+    expect([box().dataset.says, box().title]).toEqual(["title", box().querySelector("span")!.textContent]);
+    const css = readFileSync(join(__dirname, "hdrCard.css"), "utf8");
+    expect(css).toMatch(/\.hdr-none\[data-says=all\] \.empty-state > span \{display:block/);
+    expect(css).toMatch(/\.hdr-none\[data-says=title\] \.empty-state > span \{display:block;position:absolute;[^}]*clip-path/);
   });
 
   it("has a calm sentence while nothing is read yet, and when there is no screen", async () => {
@@ -127,6 +153,32 @@ describe("the HDR card on the PC", () => {
       setLanguage(language);
       await onPanel([left("off"), right(state, reason ? { reason } : {})], { width: 700, height: 300 });
       expect(document.querySelectorAll(".hdr-screen small")[1].textContent).toBe(word);
+      cleanup();
+    }
+  });
+
+  it("keeps a word only a newer PC knows as not known, never as off", async () => {
+    expect(hdrScreen("a", "dimmed", { place: "left", number: 1 })?.state).toBe("unknown");
+    await onPanel([left("dimmed" as Screen["state"]), right("on")], { width: 700, height: 300 });
+    expect(states()).toEqual(["RechtsHDR an: true"]);
+    expect(document.querySelector(".hdr-screen small")!.textContent).toBe("Gerade nicht erkennbar");
+  });
+
+  it("says something while it switches at every size, and speaks the place first", async () => {
+    const every: [Screen["state"], Partial<Screen>, string][] = [["off", { busy: true }, "Schaltet um …"], ["mirrored", {}, "Nicht bei doppeltem Bild"], ["unknown", {}, "Gerade nicht erkennbar"], ["blocked", { reason: "policy" }, "Vom Administrator gesperrt"], ["blocked", { reason: "windows" }, "Pausiert von Windows"], ["on", {}, "HDR an"]];
+    for (const [width, height] of sizes) {
+      await onPanel([left("on"), right("off")], { width, height });
+      for (const [state, more, whole] of every) {
+        await push([left("on"), right(state, more)]);
+        const place = document.querySelectorAll(".hdr-screen")[1], at = `${state} on ${width}x${height}`;
+        if (!place) continue; // one button for both
+        const word = place.querySelector("small")!.textContent!, name = nameOf(place);
+        expect(word, at).toMatch(/\p{L}{2}/u);
+        expect(name, at).toMatch(/^Rechts, /);
+        expect(name.endsWith(whole), `${at}: ${name}`).toBe(true);
+        // What stands there is part of what is spoken (WCAG 2.5.3).
+        expect(name.toLowerCase(), at).toContain(word.toLowerCase());
+      }
       cleanup();
     }
   });
@@ -151,6 +203,28 @@ describe("the HDR card on the PC", () => {
     await click(waiting);
     expect(fakeDeck.actions.toast.mock.calls).toEqual([[sentence]]);
     expect(sent("display.hdr")).toEqual([]);
+  });
+});
+
+/** From the smallest card of a small window to a large one (the card's room, not the card). */
+const sizes = [[98, 70], [100, 106], [133, 105], [165, 74], [165, 130], [230, 74], [263, 74], [344, 122], [348, 143], [474, 143], [710, 337]] as const;
+describe("the sizes of the card", () => {
+  it.each(["de", "en"] as const)("are the same in every state (%s)", async (language) => {
+    setLanguage(language);
+    const every: [Screen["state"], Partial<Screen>][] = [["on", {}], ["off", {}], ["off", { busy: true }], ["on", { busy: true }], ["blocked", { reason: "policy" }], ["blocked", { reason: "windows" }], ["mirrored", {}], ["unknown", {}]];
+    const several = (state: Screen["state"], more: Partial<Screen>): Screens => five().map((s) => ({ ...s, state, ...more }));
+    const kinds: ((state: Screen["state"], more: Partial<Screen>) => Screens)[] = [(state, more) => [screen("a", state, more), deck()], (state, more) => [left(state, more), right("on")], (state, more) => [left(state, more), right(state, more), deck()], several];
+    for (const [width, height] of sizes) for (const hdr of kinds) {
+      const shapes = new Set<string>();
+      await onPanel(hdr("on", {}), { width, height });
+      for (const [state, more] of every) {
+        await push(hdr(state, more));
+        const card = document.querySelector<HTMLElement>(".hdr-card")!;
+        shapes.add(JSON.stringify([card.getAttribute("style"), card.dataset, card.querySelectorAll(".hdr-screen").length, card.querySelectorAll(".hdr-icon").length, card.querySelector(".hdr-quiet")?.textContent]));
+      }
+      cleanup();
+      expect([...shapes], `${hdr("on", {}).length} on ${width}x${height}`).toHaveLength(1);
+    }
   });
 });
 
@@ -222,7 +296,7 @@ describe("more screens than fit", () => {
     await click(more);
     const sheet = getByRole("dialog");
     expect(allByRole("switch", sheet).map(nameOf)).toEqual([4, 1, 2, 3, 5].map((n) => `Bildschirm ${n}, HDR aus`));
-    expect(sheet.textContent).toContain("EmberDeckKann kein HDR");
+    expect(sheet.textContent).toContain("EmberDeck-BildschirmKann kein HDR");
     await click(allByRole("switch", sheet)[4]);
     expect(sent("display.hdr")).toEqual([{ id: "s5", on: true }]);
     // It stays open: with several screens somebody may want the next one.
@@ -236,6 +310,29 @@ describe("more screens than fit", () => {
     expect(all.textContent).toBe("HDR1 von 2 an");
     await click(all);
     expect(allByRole("switch", getByRole("dialog"))).toHaveLength(2);
+  });
+
+  it.each([
+    ["both off", [left("off"), right("off")], ["0 von 2 an"], "HDR, 0 von 2 an. Alle zeigen"],
+    // "0 von 2 an" about screens nobody can read was a claim: they may well be on.
+    ["not readable", [left("unknown"), right("unknown")], ["Gerade nicht erkennbar", "Unklar"], /^HDR, (Unklar, )?Gerade nicht erkennbar\. Alle zeigen$/],
+    ["blocked", [left("blocked", { reason: "policy" }), right("blocked", { reason: "policy" })], ["Vom Administrator gesperrt", "Gesperrt"], /^HDR, (Gesperrt, )?Vom Administrator gesperrt\. Alle zeigen$/],
+    ["held back", [left("blocked", { reason: "windows" }), right("blocked", { reason: "windows" })], ["Pausiert von Windows", "Pausiert"], /^HDR, (Pausiert, )?Pausiert von Windows\. Alle zeigen$/],
+    ["on and not readable", [left("on"), right("unknown")], ["Alle zeigen"], "HDR. Alle zeigen"],
+    ["off and duplicated", [left("off"), right("mirrored")], ["Alle zeigen"], "HDR. Alle zeigen"],
+    ["one switching", [left("on"), right("off", { busy: true })], ["Schaltet um …", "Moment …", "Moment"], /^HDR, (Moment( …)?, )?Schaltet um …\. Alle zeigen$/],
+  ] as [string, Screens, string[], string | RegExp][])("that button says what is true of all of them: %s", async (_, hdr, words, name) => {
+    await onPanel(hdr, { width: 98, height: 70 });
+    const all = getByRole("button", name);
+    expect(words).toContain(all.querySelector("small")!.textContent);
+  });
+
+  it("shows on that button that a screen from its list is being switched", async () => {
+    answers["display.hdr"] = () => new Promise(() => undefined);
+    await onPanel([left("on"), right("off")], { width: 98, height: 70 });
+    await click(getByRole("button", "HDR, 1 von 2 an. Alle zeigen"));
+    await click(allByRole("switch", getByRole("dialog"))[0]);
+    expect(getByRole("button", /^HDR, .*Schaltet um …\. Alle zeigen$/)).not.toBeNull();
   });
 
   it("keeps the order the screens stand in where all of them fit", async () => {
@@ -285,6 +382,42 @@ describe("the HDR card on a phone or tablet", () => {
     expect(states()).toEqual(["LinksHDR aus: false", "RechtsHDR an: true"]);
   });
 
+  it("says that nobody answered instead of claiming that there is no screen", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await onDevice();
+    const says = () => document.querySelector(".device-empty strong")?.textContent;
+    expect(says()).toBe("Wird gelesen …");
+    await act(async () => { await vi.advanceTimersByTimeAsync(16_000); });
+    expect(says()).toBe("PC antwortet nicht");
+    answers["display.list"] = () => told([left("off", { id: "h1" }), right("on", { id: "h2" })]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(5200); });
+    expect(states()).toEqual(["LinksHDR aus: false", "RechtsHDR an: true"]);
+    // An answer that really names no screen is another matter.
+    answers["display.list"] = () => told([]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(5200); });
+    expect(says()).toBe("Kein Bildschirm gefunden");
+  });
+
+  it("asks the PC only while somebody can see it", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    answers["display.list"] = () => told([left("off", { id: "h1" }), right("on", { id: "h2" })]);
+    await onDevice();
+    const asked = () => sent("display.list").length, wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    const first = asked();
+    await wait(10_500);
+    expect(asked()).toBe(first + 2);
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+    await wait(60_000);
+    expect(asked()).toBe(first + 2);
+    hidden.mockReturnValue(false);
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(asked()).toBe(first + 3);
+    cleanup();
+    await wait(60_000);
+    expect(asked()).toBe(first + 3);
+  });
+
   it("is the usual calm tile without the right, and asks the PC for nothing", async () => {
     for (const rights of [{ pcControl: false }, { tier: "view" as const }]) {
       await onDevice("remote", rights);
@@ -309,5 +442,31 @@ describe("the HDR card on a phone or tablet", () => {
     await click(getByRole("button", /weitere anzeigen$/));
     expect(document.querySelector(".widget-sheet")).not.toBeNull();
     expect(allByRole("switch", getByRole("dialog"))).toHaveLength(5);
+  });
+});
+
+describe("what the card leaves out on purpose", () => {
+  it("has no settings of its own and no tile in the PC controls", async () => {
+    expect(controlTiles).not.toContain("hdr");
+    expect(newWidget("hdr").config).toEqual({});
+    asRole("panel");
+    const profile = defaultProfile();
+    profile.layouts.standard = [{ id: "p1", name: "Start", widgets: [widget] }];
+    fakeDeck.reset({ profile });
+    await render(<WidgetSettings mode="standard" pageId="p1" widget={widget} onClose={vi.fn()} onPage={vi.fn()} />);
+    expect(document.querySelector(".u-primary")!.textContent).toBe("");
+  });
+
+  it("switches only what was tapped, and nothing back when it goes away", async () => {
+    answers["display.hdr"] = (args) => ({ id: args.id, state: args.on ? "on" : "off" });
+    await onPanel([left("off"), right("on")]);
+    await click(switches()[0]);
+    await push([left("on"), right("off")]);
+    cleanup();
+    expect(fakeDeck.actions.run.mock.calls.filter(([method]) => method === "display.hdr").map(([, args]) => args)).toEqual([{ id: "left", on: true }]);
+    // The two commands it knows, and no word about games.
+    const code = readdirSync(__dirname).filter((file) => /\.tsx?$/.test(file) && !file.includes(".test.")).map((file) => readFileSync(join(__dirname, file), "utf8")).join("\n");
+    expect([...new Set([...code.matchAll(/run\("([\w.]+)"/g)].map(([, method]) => method))].sort()).toEqual(["display.hdr", "display.list"]);
+    expect(code).not.toMatch(/\bgames?\b|spiel/i);
   });
 });

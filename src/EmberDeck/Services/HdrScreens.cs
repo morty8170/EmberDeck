@@ -40,28 +40,28 @@ internal static class HdrScreens
     }
 }
 
-/// <summary>The screens the HDR card stands on. A screen is dark while its HDR is switched and Windows may leave it out of its
-/// list then: the card would lose the switch that was just tapped, name the others anew, and the next tap would hit another
-/// screen. So the list and EmberDeck's own screen stay what they were when the switch began, until a list was read that no
-/// switch disturbed. One that Windows never comes back from holds nothing. UI thread only.</summary>
-internal sealed class HdrDesk(HdrService hdr)
+/// <summary>The screens the HDR card stands on. A screen is dark while its HDR is switched, some only once Windows says that it
+/// is done, and Windows may leave a dark one out of its list: the card would lose the switch that was just tapped, name the
+/// others anew, and the next tap would hit another screen. So the list, and which screen is EmberDeck's own, stay what they
+/// were when the switch began, and for a few more looks only a list with all of them counts. UI thread only.</summary>
+internal sealed class HdrDesk
 {
-    private IReadOnlyList<MonitorInfo> _monitors = [];
-    private string? _deckId;
-    private int? _calm;
+    /// <summary>So many looks after a switch (one every 2 s) a missing screen is dark, not gone.</summary>
+    internal const int Settling = 4;
+    private int _calm, _looks;
+    public IReadOnlyList<MonitorInfo> Monitors { get; private set; } = [];
+    /// <summary>The screen the deck is visible on, else null.</summary>
+    public string? DeckId { get; private set; }
 
-    /// <summary>The connected monitors as just read.</summary>
-    /// <param name="calm"><see cref="HdrService.Calm"/> from before the read.</param>
-    public void Seen(IReadOnlyList<MonitorInfo> monitors, int? calm)
+    /// <summary>A look at the connected monitors.</summary>
+    /// <param name="before"><see cref="HdrService.Calm"/> from before the look and, as <paramref name="after"/>, from after it:
+    /// null or two different ones mean that a switch disturbed it.</param>
+    public void Seen(IReadOnlyList<MonitorInfo> monitors, string? deckId, int? before, int? after)
     {
-        if (calm == null || calm != hdr.Calm) return;
-        _monitors = monitors; _calm = calm;
-    }
-
-    /// <param name="deck">The screen the deck is visible on right now, else null; asked only while no list is held.</param>
-    public (IReadOnlyList<MonitorInfo> Monitors, string? DeckId) Now(Func<string?> deck)
-    {
-        if (_calm != null && _calm == hdr.Calm) _deckId = deck();
-        return (_monitors, _deckId);
+        if (before is not { } calm || before != after) return;
+        if (calm != _calm) (_calm, _looks) = (calm, 0);
+        // (0: nothing was switched yet.)
+        if (calm > 0 && _looks++ < Settling && (deckId != DeckId || Monitors.Any(old => monitors.All(m => m.Id != old.Id)))) return;
+        Monitors = monitors; DeckId = deckId;
     }
 }

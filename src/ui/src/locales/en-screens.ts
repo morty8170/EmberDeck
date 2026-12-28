@@ -5,7 +5,7 @@ import { en } from "./en";
 export const enScreens: Record<string, string> = {
   "Hauptbildschirm@screen": "Main screen", "Bildschirm@screen": "Screen",
   "Links": "Left", "Mitte": "Middle", "Rechts": "Right", "Oben": "Top", "Unten": "Bottom",
-  "Bildschirm {n}": "Screen {n}", "Nr. {n}": "No. {n}",
+  "Bildschirm {n}": "Screen {n}", "Nr. {n}": "No. {n}", "EmberDeck-Bildschirm": "EmberDeck screen",
 };
 
 for (const [german, english] of Object.entries(enScreens)) if (!(german in en)) en[german] = english;

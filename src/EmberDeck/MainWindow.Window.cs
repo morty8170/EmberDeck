@@ -349,7 +349,7 @@ public partial class MainWindow
         // A failed monitor read keeps the last list and does not move the window (an empty list would hide it).
         var calm = _hdr.Calm;
         var monitors = Try("monitors", () => MonitorService.Read(), null);
-        if (monitors != null) { _lastMonitors = monitors; _hdrDesk.Seen(monitors, calm); KeepOnPanel(monitors); }
+        if (monitors != null) { _lastMonitors = monitors; _hdrDesk.Seen(monitors, DeckScreenId(), calm, _hdr.Calm); KeepOnPanel(monitors); }
         Try("view-brightness", ApplyHeldBrightness);
     }
     /// <summary>Shows the deck (notification-area icon, hotkey, a second start, a notice). A panel that counted as missing

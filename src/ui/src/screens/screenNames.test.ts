@@ -1,7 +1,7 @@
 // The names of the PC's screens by where they stand (screenNames.ts), the same for every card that names one.
 import { afterEach, describe, expect, it } from "vitest";
 import { setLanguage } from "../i18n";
-import { screenName, screenNames, type ScreenPlace } from "./screenNames";
+import { screenInText, screenName, screenNames, type ScreenPlace } from "./screenNames";
 
 afterEach(() => setLanguage("de"));
 
@@ -20,6 +20,13 @@ describe("the name of a screen", () => {
     expect(short()).toEqual([["Hauptbildschirm", "Bildschirm"], ["Bildschirm 3", "Nr. 3"], ["EmberDeck", "Deck"]]);
     setLanguage("en");
     expect(short()).toEqual([["Main screen", "Screen"], ["Screen 3", "No. 3"], ["EmberDeck", "Deck"]]);
+  });
+
+  it("names EmberDeck's own screen as a screen wherever the name is part of a sentence or a list", () => {
+    const text = () => places.map((place) => screenInText({ place, number: 3 }));
+    expect(text()).toEqual([...all().slice(0, -1), "EmberDeck-Bildschirm"]);
+    setLanguage("en");
+    expect(text()).toEqual([...all().slice(0, -1), "EmberDeck screen"]);
   });
 
   it("falls back to its number for a place only a newer version knows", () => {

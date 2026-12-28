@@ -35,10 +35,10 @@ function usePanelScreens(on: boolean): [HdrScreenState[] | null, Put] {
 const withAnswer = (screen: HdrScreenState, answer: Answer | undefined): HdrScreenState =>
   answer ? { ...screen, reason: undefined, busy: undefined, ...answer } : screen;
 
-/** Asked from a device. */
-function useAskedScreens(on: boolean): [HdrScreenState[] | null, Put] {
+/** Asked from a device. The last value: nobody has answered for a while. */
+function useAskedScreens(on: boolean): [HdrScreenState[] | null, Put, boolean] {
   const { run } = useDeckActions(), args = useWidgetArgs();
-  const [screens, setScreens] = useState<HdrScreenState[] | null>(null);
+  const [screens, setScreens] = useState<HdrScreenState[] | null>(null), [unanswered, setUnanswered] = useState(false);
   // An answer to a question from before a switch tells the state from before it.
   const turn = useRef(0), silent = useRef(0);
   useEffect(() => {
@@ -49,20 +49,24 @@ function useAskedScreens(on: boolean): [HdrScreenState[] | null, Put] {
       void Promise.resolve(run("display.list", args({ hdr: true }, ["hdr"]), { quiet: true })).then((answer) => {
         if (!live || asked !== turn.current) return;
         const list = displayList(answer);
-        if (list) { silent.current = 0; setScreens(list.monitors.flatMap((m) => hdrScreen(m.id, m.hdr, m) ?? [])); }
-        else if (++silent.current >= SILENT) setScreens((old) => old?.map((s) => s.state === "unsupported" ? s : { ...s, state: "unknown", reason: undefined, busy: undefined }) ?? []);
+        if (list) { silent.current = 0; setUnanswered(false); setScreens(list.monitors.flatMap((m) => hdrScreen(m.id, m.hdr, m) ?? [])); }
+        else if (++silent.current >= SILENT) {
+          setUnanswered(true);
+          setScreens((old) => old && old.map((s) => s.state === "unsupported" ? s : { ...s, state: "unknown", reason: undefined, busy: undefined }));
+        }
       });
     }, READ_MS);
     return () => { live = false; stop(); };
   }, [on, run, args]);
-  return [screens, (answer) => { turn.current++; setScreens((old) => old?.map((s) => s.id === answer.id ? withAnswer(s, answer) : s) ?? old); }];
+  return [screens, (answer) => { turn.current++; setScreens((old) => old?.map((s) => s.id === answer.id ? withAnswer(s, answer) : s) ?? old); }, unanswered];
 }
 
-/** `screens`: null until the first answer; a screen that was just tapped is `busy` and stands where the tap put it (`on`). */
-export function useHdr(): { screens: (HdrScreenState & { on: boolean })[] | null; tap: (screen: HdrScreenState) => void } {
+/** `screens`: null until the first answer (`unanswered`: the PC was asked several times and never said anything); a screen that
+ * was just tapped is `busy` and stands where the tap put it (`on`). */
+export function useHdr(): { screens: (HdrScreenState & { on: boolean })[] | null; unanswered: boolean; tap: (screen: HdrScreenState) => void } {
   const { run } = useDeckActions(), args = useWidgetArgs(), guard = useDirectGuard();
   const [device] = useState(() => hostRole() !== "panel");
-  const [here, putHere] = usePanelScreens(!device), [asked, putAsked] = useAskedScreens(device);
+  const [here, putHere] = usePanelScreens(!device), [asked, putAsked, unanswered] = useAskedScreens(device);
   const screens = device ? asked : here, put = useRef<Put>(putHere);
   put.current = device ? putAsked : putHere;
   const [wanted, setWanted] = useState<Readonly<Record<string, boolean>>>({});
@@ -81,5 +85,5 @@ export function useHdr(): { screens: (HdrScreenState & { on: boolean })[] | null
       setWanted(({ [id]: _, ...rest }) => rest);
     });
   };
-  return { screens: screens?.map((s) => s.id in wanted ? { ...s, busy: true, on: wanted[s.id] } : { ...s, on: isOn(s) }) ?? null, tap };
+  return { screens: screens?.map((s) => s.id in wanted ? { ...s, busy: true, on: wanted[s.id] } : { ...s, on: isOn(s) }) ?? null, unanswered, tap };
 }
