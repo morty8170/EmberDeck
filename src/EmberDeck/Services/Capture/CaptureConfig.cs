@@ -54,16 +54,38 @@ internal sealed class CaptureConfig
     private readonly object _gate = new();
     /// <summary>Changes made while the file could not be read; they go on top of it once it can.</summary>
     private readonly List<Func<CaptureChoices, CaptureChoices>> _waiting = [];
-    private bool _unread;
+    private volatile bool _unread;
     private volatile CaptureChoices _current;
 
     public CaptureConfig(string? path = null)
     {
         _path = path ?? AppPaths.FilePath("capture.json");
-        _current = Load() ?? new CaptureChoices();
+        var read = Load();
+        _unread = read == null;
+        _current = read ?? new CaptureChoices();
     }
 
-    public CaptureChoices Current => _current;
+    /// <summary>What counts now. Ask again each time instead of keeping it: a file that another program held at the start is read
+    /// as soon as it is free.</summary>
+    public CaptureChoices Current
+    {
+        get
+        {
+            if (_unread) lock (_gate) Readable();
+            return _current;
+        }
+    }
+
+    /// <summary>Whether the file has been read, if need be now. Changes made until then go on top of it and are written.</summary>
+    private bool Readable()
+    {
+        if (!_unread) return true;
+        if (Load() is not { } read) return false;
+        _current = _waiting.Aggregate(read, (so, next) => Checked(next(so), out _));
+        _unread = false; // last: who sees it does not take the lock
+        if (_waiting.Count > 0) { _waiting.Clear(); Save(); }
+        return true;
+    }
 
     /// <summary>Changes the choices and writes them. Whatever the change gives is checked like the file.</summary>
     /// <returns>False: it stands for this run, but could not be written. Whoever switches something off for the person has to say so.</returns>
@@ -71,24 +93,23 @@ internal sealed class CaptureConfig
     {
         lock (_gate)
         {
-            if (_unread)
-            {
-                // Never put defaults over a file that is only held by another program right now.
-                _waiting.Add(change);
-                if (Load() is not { } read) { _current = Checked(change(_current), out _); return false; }
-                _current = _waiting.Aggregate(read, (so, next) => Checked(next(so), out _));
-                _waiting.Clear();
-            }
-            else _current = Checked(change(_current), out _);
-            return Save();
+            var readable = Readable();
+            _current = Checked(change(_current), out _);
+            if (readable) return Save();
+            // Never put defaults over a file that is only held by another program right now.
+            _waiting.Add(change);
+            return false;
         }
     }
 
     /// <summary>The key of a connected screen for a card; a new one when no card has chosen this screen before.</summary>
+    /// <exception cref="CaptureException">The file with the known keys cannot be read right now. A second key for a screen would
+    /// push out the one that saved cards use.</exception>
     public string ScreenKey(MonitorInfo screen, IReadOnlyList<MonitorInfo> monitors, DateTimeOffset now)
     {
         lock (_gate)
         {
+            if (!Readable()) throw new CaptureException(CaptureError.Failed);
             foreach (var (known, monitor) in CaptureScreens.Connected(_current.Screens, monitors)) if (monitor.Id == screen.Id) return known;
             var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(8)).ToLowerInvariant();
             Update(c => c with { Screens = c.Screens.ToImmutableDictionary().Add(key, new SavedScreen(screen.Id, now)) });
@@ -102,6 +123,7 @@ internal sealed class CaptureConfig
     {
         lock (_gate)
         {
+            if (!Readable()) return 0;
             var unused = _current.Screens.Where(s => s.Key != _current.ClipScreen && now - s.Value.Added > ProfileReferences.Grace && !used(s.Key)).Select(s => s.Key).ToArray();
             if (unused.Length > 0) Update(c => c with { Screens = c.Screens.ToImmutableDictionary().RemoveRange(unused) });
             return unused.Length;
@@ -114,8 +136,8 @@ internal sealed class CaptureConfig
     private CaptureChoices? Load()
     {
         JsonObject? json;
-        try { json = AtomicFile.TryReadJson(_path, "capture-config"); _unread = false; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("capture-config", ex); _unread = true; return null; }
+        try { json = AtomicFile.TryReadJson(_path, "capture-config"); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { if (!_unread) Log.Error("capture-config", ex); return null; } // logged once, not at every look
         if (json == null) return new CaptureChoices();
         try { return Read(json); }
         catch (ArgumentException ex) { Log.Error("capture-config-broken", ex); return new CaptureChoices(); } // the same field twice
@@ -135,7 +157,7 @@ internal sealed class CaptureConfig
         }
         T Word<T>(string name, T missing) where T : struct, Enum => Field(name, missing, n => CaptureWords.Read<T>(Text(n)) is { } value ? (true, value) : (false, missing));
         bool Flag(string name, bool missing) => Field(name, missing, n => n is JsonValue v && v.TryGetValue<bool>(out var value) ? (true, value) : (false, missing));
-        string? Folder(string name) => Field<string?>(name, null, n => (n == null || Text(n) != null, Text(n)));
+        string? Folder(string name) => Field<string?>(name, null, n => (n == null || Text(n) != null, CaptureFiles.Whole(Text(n)) ?? Text(n)));
         var read = new CaptureChoices
         {
             Mode = Word("mode", usual.Mode), LastMode = Word("lastMode", usual.LastMode), Asked = Flag("asked", usual.Asked), Crashed = Flag("crashed", usual.Crashed),
@@ -164,7 +186,7 @@ internal sealed class CaptureConfig
             LastMode = c.LastMode is CaptureMode.Games or CaptureMode.Always ? c.LastMode : CaptureMode.Games,
             ClipScreen = c.ClipScreen == Auto || IsHex(c.ClipScreen) ? c.ClipScreen : Auto,
             Quality = Enum.IsDefined(c.Quality) ? c.Quality : CaptureQuality.Normal,
-            ShotFolder = IsFolder(c.ShotFolder) ? c.ShotFolder : null, ClipFolder = IsFolder(c.ClipFolder) ? c.ClipFolder : null,
+            ShotFolder = CaptureFiles.Whole(c.ShotFolder), ClipFolder = CaptureFiles.Whole(c.ClipFolder),
             Hotkeys = new CaptureHotkeys(Combination(c.Hotkeys.Shot), Combination(c.Hotkeys.Clip)),
             AreaHints = Math.Clamp(c.AreaHints, 0, MostHints),
             Encoder = c.Encoder is { Card.Length: > 0 and <= LongestText, Size.Length: > 0 and <= LongestText } ? c.Encoder : null,
@@ -198,8 +220,4 @@ internal sealed class CaptureConfig
         : new(Text(json["card"]) ?? "", Text(json["size"]) ?? "", json["ok"] is JsonValue ok && ok.TryGetValue<bool>(out var value) && value);
     internal static bool IsHex(string text) => text.Length == 16 && text.All(char.IsAsciiHexDigitLower);
     private static string? Combination(string? text) => text != null && HotkeyService.TryParse(text, out _, out _) ? text : null;
-    /// <summary>Null or a whole path on a drive letter. Whether the drive is there is asked when something is written: a drive
-    /// that is unplugged today is not forgotten.</summary>
-    private static bool IsFolder(string? path) => path == null || (path.Length is >= 3 and <= CaptureFiles.LongestFolder && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] == '\\'
-        && path.IndexOfAny(Path.GetInvalidPathChars()) < 0 && path.IndexOf(':', 2) < 0);
 }

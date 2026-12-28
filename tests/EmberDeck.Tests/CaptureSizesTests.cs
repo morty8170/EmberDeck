@@ -64,6 +64,13 @@ public sealed class CaptureSizesTests
         Assert.Equal(GB / 2, CaptureSizes.RingLimit(-1));
     }
 
+    [Fact]
+    public void The_ring_takes_two_seconds_more_and_five_percent()
+    {
+        // (16,718,400 + 192,000 bits) x 32 s / 8 x 1.05
+        Assert.Equal(71_023_680, CaptureSizes.RingBytes(CaptureSizes.For(3440, 1440, CaptureQuality.Normal), 30));
+    }
+
     [Theory]
     [InlineData(4, 3440, 1440, 30, "Full", "Full")] [InlineData(4, 3440, 1440, 120, "Full", "Full")] [InlineData(4, 2560, 1440, 300, "Full", "Normal")] [InlineData(4, 3440, 1440, 300, "Full", "Small")] [InlineData(4, 1920, 1080, 300, "Normal", "Normal")]
     [InlineData(8, 3440, 1440, 120, "Full", "Full")] [InlineData(8, 3440, 1440, 300, "Full", "Normal")] [InlineData(32, 3440, 1440, 300, "Full", "Normal")] [InlineData(32, 2560, 1440, 300, "Full", "Full")]

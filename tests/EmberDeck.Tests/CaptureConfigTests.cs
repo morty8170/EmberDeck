@@ -146,6 +146,68 @@ public sealed class CaptureConfigTests : IDisposable
         Assert.Single(kept.Screens);
     }
 
+    /// <summary>The choices of a file that another program held while EmberDeck started.</summary>
+    private CaptureConfig ReadWhileHeld(Action<CaptureConfig>? meanwhile = null)
+    {
+        File.WriteAllText(FilePath, Whole);
+        using var held = new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.None);
+        var config = new CaptureConfig(FilePath);
+        meanwhile?.Invoke(config);
+        return config;
+    }
+
+    [Fact]
+    public void A_file_that_was_held_at_the_start_counts_as_soon_as_it_is_free()
+    {
+        var read = ReadWhileHeld().Current;
+        Assert.Equal((CaptureMode.Games, @"D:\Clips", 1), (read.Mode, read.ClipFolder, read.Screens.Count));
+    }
+
+    [Fact]
+    public void A_change_made_while_the_file_was_held_is_written_once_it_is_free()
+    {
+        var config = ReadWhileHeld(c => Assert.False(c.Update(now => now.With(CaptureMode.Off))));
+        Assert.Equal((CaptureMode.Off, @"D:\Clips"), (config.Current.Mode, config.Current.ClipFolder));
+        var written = new CaptureConfig(FilePath).Current;
+        Assert.Equal((CaptureMode.Off, @"D:\Clips"), (written.Mode, written.ClipFolder));
+    }
+
+    [Fact]
+    public void A_screen_keeps_its_key_when_the_file_was_held()
+    {
+        Assert.Equal("0123456789abcdef", ReadWhileHeld().ScreenKey(Panel("one"), [Panel("one")], Now));
+        Assert.Equal(["0123456789abcdef"], new CaptureConfig(FilePath).Current.Screens.Keys);
+    }
+
+    [Fact]
+    public void No_key_is_made_up_while_nobody_knows_the_old_ones()
+    {
+        var config = ReadWhileHeld(c =>
+        {
+            Assert.Equal(CaptureError.Failed, Assert.Throws<CaptureException>(() => c.ScreenKey(Panel("one"), [Panel("one")], Now)).Error);
+            Assert.Equal(0, c.Prune(_ => false, Now.AddDays(9)));
+        });
+        Assert.Equal(["0123456789abcdef"], config.Current.Screens.Keys);
+    }
+
+    [Fact]
+    public void Unused_screens_go_also_after_the_file_was_held()
+    {
+        var config = ReadWhileHeld(c => c.Update(now => now with { ClipScreen = "auto" }));
+        Assert.Equal(1, config.Prune(_ => false, Now.AddDays(9)));
+    }
+
+    [Theory]
+    [InlineData("D:/Clips/Games", @"D:\Clips\Games")] [InlineData(@"D:\Clips\..\Games", @"D:\Games")]
+    public void The_same_folder_written_another_way_is_kept(string written, string folder)
+    {
+        var read = With("clipFolder", written);
+        Assert.Equal((folder, CaptureMode.Games), (read.ClipFolder, read.Mode)); // no damage
+        var config = new CaptureConfig(FilePath);
+        config.Update(c => c with { ShotFolder = written });
+        Assert.Equal(folder, config.Current.ShotFolder);
+    }
+
     [Fact]
     public void A_profile_changes_nothing_here()
     {

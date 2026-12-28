@@ -143,17 +143,78 @@ public sealed class ReplayMachineTests
 
     // ---- rows 5 and 6: something else is wanted ----
 
-    public static TheoryData<string> Row5 => ["screen", "quality", "sound", "microphone", "more"];
-    [Theory, MemberData(nameof(Row5))]
-    public void Row_5_starts_again_with_the_new_plan(string what)
+    public static TheoryData<string> Row5 => ["screen", "smaller", "larger", "sound", "microphone", "more"];
+    private static ReplayWish Other(string what) => what switch
     {
-        var wish = what switch { "screen" => Always with { MonitorId = "two" }, "quality" => Always with { Quality = CaptureQuality.Full }, "sound" => Always with { Sound = false },
-            "microphone" => Always with { Microphone = true }, _ => Always with { Seconds = 60 } };
-        var before = Run(Always);
+        "screen" => Always with { MonitorId = "two" }, "smaller" => Always with { Quality = CaptureQuality.Small }, "larger" => Always with { Quality = CaptureQuality.Full },
+        "sound" => Always with { Sound = false }, "microphone" => Always with { Microphone = true }, _ => Always with { Seconds = 60 },
+    };
+    private void StartsWith(ReplayWish wish, int before)
+    {
         var step = Next(wish);
         Assert.Equal((ReplayOrder.Start, ReplayState.Starting, null), Of(step));
         Assert.Equal(new ReplayPlan(wish.MonitorId!, wish.Seconds, wish.Quality, wish.Sound, wish.Microphone), step.Plan);
-        Assert.NotEqual(before.Run, step.Run);
+        Assert.NotEqual(before, step.Run);
+    }
+
+    [Theory, MemberData(nameof(Row5))]
+    public void Row_5_starts_again_with_the_new_plan(string what) => StartsWith(Other(what), Run(Always).Run);
+
+    [Theory, MemberData(nameof(Row5))]
+    public void Row_5_wins_over_row_7_after_the_last_try(string what)
+    {
+        GiveUp();
+        StartsWith(Other(what), _last.Run);
+    }
+
+    [Theory, MemberData(nameof(Row5))]
+    public void Row_5_does_not_wait_for_the_next_try_of_the_old_plan(string what)
+    {
+        foreach (var news in new[] { ReplayNews.Failed, ReplayNews.DriverReset, ReplayNews.Busy })
+        {
+            Next(Always); News(news);
+            Assert.NotNull(Next(Always).Due);
+            StartsWith(Other(what), _last.Run);
+            Next(Always with { Mode = CaptureMode.Off }); // forgets the failures
+            // Also when the change and the failure come together.
+            Next(Always); News(news);
+            StartsWith(Other(what), _last.Run);
+            Next(Always with { Mode = CaptureMode.Off });
+        }
+    }
+
+    [Fact]
+    public void A_change_is_one_more_try_and_not_five()
+    {
+        // A change can come by itself (a driver that resets takes the game's screen away), so it must not start an endless row.
+        GiveUp();
+        var wish = Other("smaller");
+        Next(wish); News(ReplayNews.Failed);
+        Assert.Equal((ReplayOrder.Drop, ReplayState.Failed, ReplayReason.Failed), Of(Next(wish)));
+        Assert.Null(_last.Due);
+        _machine.Retry(_now);
+        Assert.Equal(ReplayOrder.Start, Next(wish).Order);
+        News(ReplayNews.Failed);
+        Assert.Equal(_now + TimeSpan.FromSeconds(1), Next(wish).Due);
+    }
+
+    [Fact]
+    public void Fewer_seconds_are_no_reason_to_try_earlier()
+    {
+        Next(Always); News(ReplayNews.Failed); Next(Always);
+        var due = _last.Due;
+        var fewer = Always with { Seconds = 15 };
+        Assert.Equal((ReplayOrder.Keep, ReplayState.Failed, ReplayReason.Driver), Of(Next(fewer)));
+        Assert.Equal(due, _last.Due);
+        Assert.Equal(ReplayOrder.Keep, Next(Always).Order); // and back
+        Assert.Equal(15, Next(fewer, 1).Plan!.Seconds);
+    }
+
+    private void GiveUp()
+    {
+        Next(Always);
+        for (var i = 0; i < 6; i++) { News(ReplayNews.Failed); Next(Always); Next(Always, 60); }
+        Assert.Equal((ReplayState.Failed, ReplayReason.Failed, null), (_last.State, _last.Reason, _last.Due));
     }
 
     [Fact]
@@ -221,9 +282,7 @@ public sealed class ReplayMachineTests
     [Fact]
     public void Switching_off_and_on_forgets_the_failures()
     {
-        Next(Always);
-        for (var i = 0; i < 6; i++) { News(ReplayNews.Failed); Next(Always); Next(Always, 60); }
-        Assert.Equal(ReplayReason.Failed, _last.Reason);
+        GiveUp();
         Next(Always with { Mode = CaptureMode.Off });
         Assert.Equal(ReplayOrder.Start, Next(Always).Order);
     }
@@ -231,8 +290,7 @@ public sealed class ReplayMachineTests
     [Fact]
     public void A_lock_does_not_forget_them()
     {
-        Next(Always);
-        for (var i = 0; i < 6; i++) { News(ReplayNews.Failed); Next(Always); Next(Always, 60); }
+        GiveUp();
         Next(Always with { Locked = true });
         Assert.Equal((ReplayOrder.Keep, ReplayState.Failed, ReplayReason.Failed), Of(Next(Always)));
     }
@@ -311,6 +369,16 @@ public sealed class ReplayMachineTests
     {
         Run(Always); News(ReplayNews.ScreenGone); Next(Always);
         Assert.Equal(ReplayState.Held, Next(Always, 59).State);
+        Assert.Equal((ReplayOrder.Start, ReplayState.Starting, null), Of(Next(Always, 1)));
+    }
+
+    [Fact]
+    public void A_screen_that_is_gone_before_the_first_picture_is_asked_for_again_after_the_60_seconds()
+    {
+        Next(Always); News(ReplayNews.ScreenGone);
+        Assert.Equal((ReplayOrder.Drop, ReplayState.Paused, ReplayReason.NoScreen), Of(Next(Always)));
+        Assert.Equal(_now + TimeSpan.FromSeconds(60), _last.Due); // nothing else would ask again
+        Assert.Equal((ReplayOrder.Keep, ReplayState.Paused, ReplayReason.NoScreen), Of(Next(Always, 59)));
         Assert.Equal((ReplayOrder.Start, ReplayState.Starting, null), Of(Next(Always, 1)));
     }
 

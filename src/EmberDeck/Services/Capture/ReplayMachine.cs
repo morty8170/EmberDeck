@@ -87,23 +87,28 @@ internal sealed class ReplayMachine
             return _gone ? paused with { Due = _goneAt + Hold } : paused;
         }
 
+        // 5: something else is wanted than what runs, or than what has failed. That starts at once and waits for no try of the old
+        // plan, but it is one more try and not five: a change can come by itself, for example when a driver that resets takes the
+        // screen away and gives it back, and then it would never end.
+        var plan = new ReplayPlan(wish.MonitorId!, wish.Seconds, wish.Quality, wish.Sound, wish.Microphone);
+        var other = _plan == null || _plan with { Seconds = plan.Seconds } != plan || plan.Seconds > _plan.Seconds;
+
         // 7: the engine has failed.
-        if (_failed is { } failed)
+        if (_failed is { } failed && !other)
         {
             if (failed.Again is not { } again) return Drop(ReplayState.Failed, failed.Reason);
             if (now < again) return Drop(ReplayState.Failed, failed.Reason) with { Due = again };
         }
 
-        // 5 and 8: start, also when something else is wanted than what runs, or when only held seconds are there.
-        var plan = new ReplayPlan(wish.MonitorId!, wish.Seconds, wish.Quality, wish.Sound, wish.Microphone);
-        if (_has is Has.Nothing or Has.Frozen || _plan == null || _plan with { Seconds = plan.Seconds } != plan || plan.Seconds > _plan.Seconds)
+        // 5 and 8: start, also when only held seconds are there.
+        if (other || _has is Has.Nothing or Has.Frozen)
         {
             _has = Has.Starting; _plan = plan; _run++;
             _failed = null; _noPicture = false;
             return new(ReplayOrder.Start, ReplayState.Starting, null, plan, _run);
         }
         // 6: fewer seconds are enough.
-        var trim = plan.Seconds < _plan.Seconds;
+        var trim = plan.Seconds < _plan!.Seconds;
         _plan = plan;
         var (state, reason) = _noPicture ? (ReplayState.Failed, ReplayReason.NoPicture) : (_has == Has.Running ? ReplayState.Running : ReplayState.Starting, (ReplayReason?)null);
         return new(trim ? ReplayOrder.Trim : ReplayOrder.Keep, state, reason, trim ? plan : null, _run);

@@ -17,6 +17,12 @@ public sealed class MediaFoundationFactAttribute : FactAttribute
     public MediaFoundationFactAttribute() { if (!Here) Skip = "This Windows has no Media Foundation (Media Feature Pack, or the feature of Windows Server)."; }
 }
 
+/// <summary>A test that needs Windows' screen capture. A Windows Server without a desktop comes without it.</summary>
+public sealed class ScreenCaptureFactAttribute : FactAttribute
+{
+    public ScreenCaptureFactAttribute() { if (!GraphicsCaptureSession.IsSupported()) Skip = "This Windows has no screen capture (Windows Server without a desktop)."; }
+}
+
 /// <summary>Every COM table against Windows' own software parts: the renderer WARP, the software H.264 encoder, the AAC encoder,
 /// the MP4 writer and reader. No screen is captured, no graphics card is needed.</summary>
 public sealed class CaptureInteropTests
@@ -318,9 +324,16 @@ public sealed class CaptureInteropTests
     }
 
     [Fact]
+    public void A_lost_handle_captures_nothing()
+    {
+        // Windows takes monitor 0 for all screens together.
+        Assert.Throws<ArgumentException>(() => GraphicsCapture.ForMonitor(0));
+        Assert.Throws<ArgumentException>(() => GraphicsCapture.ForWindow(0));
+    }
+
+    [ScreenCaptureFact]
     public void A_window_of_the_test_can_be_named_for_capture_and_the_border_switched_off()
     {
-        if (!GraphicsCaptureSession.IsSupported()) return; // Windows Server without a desktop
         // Windows names only visible ones. It lies far outside every screen, and no picture of it is taken.
         var window = CreateWindowExW(0x08000080 /* WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW */, "Static", "EmberDeck test", 0x90000000 /* WS_POPUP | WS_VISIBLE */, -32000, -32000, 320, 200, 0, 0, 0, 0);
         Assert.NotEqual(0, window);
@@ -328,9 +341,6 @@ public sealed class CaptureInteropTests
         {
             var item = GraphicsCapture.ForWindow(window);
             Assert.True(item.Size is { Width: >= 0, Height: >= 0 });
-            // Windows takes monitor 0 for all screens together.
-            Assert.Throws<ArgumentException>(() => GraphicsCapture.ForMonitor(0));
-            Assert.Throws<ArgumentException>(() => GraphicsCapture.ForWindow(0));
             Assert.Throws<COMException>(() => GraphicsCapture.ForMonitor(window)); // a window is no screen
             var (device, context) = Warp();
             using (device) using (context)

@@ -130,6 +130,20 @@ public sealed class CaptureFilesTests : IDisposable
     }
 
     [Fact]
+    public void Every_folder_that_passes_the_try_is_kept_by_the_settings()
+    {
+        var own = Own("Clips");
+        var config = new CaptureConfig(Path.Combine(_root, "capture.json"));
+        foreach (var written in new[] { own, own.Replace('\\', '/'), own + '\\', own + ".", Path.Combine(own, "..", "Clips") })
+        {
+            _files.Test(written);
+            config.Update(c => c with { ClipFolder = null });
+            config.Update(c => c with { ClipFolder = written });
+            Assert.Equal(own, Path.TrimEndingDirectorySeparator(config.Current.ClipFolder ?? "not kept: " + written));
+        }
+    }
+
+    [Fact]
     public void A_folder_that_takes_no_files_is_refused()
     {
         var own = Own("Locked");
@@ -229,6 +243,26 @@ public sealed class CaptureFilesTests : IDisposable
         Assert.Equal(1, _files.CleanUp([own]));
         Assert.All(ours, file => Assert.False(File.Exists(file)));
         Assert.All(theirs, file => Assert.True(File.Exists(file), file));
+    }
+
+    [Fact]
+    public void Windows_folders_on_a_server_are_not_looked_at()
+    {
+        // The same rule refuses "\\?\C:\" and "\\server\", so no test has to ask the network.
+        var file = Path.Combine(Own(@"Server\EmberDeck"), $"Clip {Stamp}.part.mp4");
+        File.WriteAllText(file, "x");
+        var files = new CaptureFiles(_ => _free, _ => @"\\?\" + Path.Combine(_root, "Server"), () => []);
+        Assert.Equal(CaptureError.Gone, Refused(() => files.Reserve(CaptureKind.Clip, null, null, At, 10)));
+        Assert.Equal(0, files.CleanUp([]));
+        Assert.True(File.Exists(file));
+    }
+
+    [Fact]
+    public void Not_found_while_making_a_file_is_a_refusal_and_elsewhere_a_failure()
+    {
+        Assert.Equal(CaptureError.Refused, Refused(() => CaptureFiles.Creating<bool>(() => throw new FileNotFoundException())));
+        Assert.Equal(CaptureError.Gone, Refused(() => CaptureFiles.Creating<bool>(() => throw new DirectoryNotFoundException())));
+        Assert.Equal(CaptureError.Failed, CaptureFiles.ErrorOf(new FileNotFoundException()));
     }
 
     public static TheoryData<int, string> Codes => new()

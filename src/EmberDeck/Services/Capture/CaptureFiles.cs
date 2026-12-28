@@ -100,12 +100,24 @@ internal sealed partial class CaptureFiles(Func<string, long?>? freeSpace = null
     private static bool Below(string folder, string? root) =>
         !string.IsNullOrWhiteSpace(root) && (Path.TrimEndingDirectorySeparator(folder) + '\\').StartsWith(Path.TrimEndingDirectorySeparator(root) + '\\', StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>An own folder as it is kept: a whole path on a drive letter, written as Windows writes it ("D:/a/../Clips" is
+    /// "D:\Clips"). Null when it is none. The one rule for <see cref="Test"/> and for capture.json, so nothing that passes the try
+    /// is dropped afterwards. Whether the drive is there is asked when something is written: one that is unplugged today is not
+    /// forgotten.</summary>
+    internal static string? Whole(string? folder)
+    {
+        static bool OnDrive(string path) => path.Length >= 3 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] is '\\' or '/';
+        if (folder == null || folder.Length > LongestPath || !OnDrive(folder) || folder.IndexOfAny(Path.GetInvalidPathChars()) >= 0 || folder.IndexOf(':', 2) >= 0) return null;
+        var whole = Path.GetFullPath(folder); // a device name in it gives "\\.\NUL"
+        return whole.Length <= LongestFolder && OnDrive(whole) ? whole : null;
+    }
+
     /// <summary>Tries a folder the person has just chosen by writing a small file, which is gone again afterwards.</summary>
     /// <exception cref="InvalidDataException">No whole path on a drive; the message is one for the interface.</exception>
     public void Test(string folder)
     {
         LauncherService.RequireDrivePath(folder, "Ordner");
-        if (folder.Length > LongestFolder) throw new CaptureException(CaptureError.Refused);
+        folder = Whole(folder) ?? throw new CaptureException(CaptureError.Refused);
         if (!Directory.Exists(folder)) throw new CaptureException(CaptureError.Gone);
         Creating(() =>
         {
@@ -173,9 +185,10 @@ internal sealed partial class CaptureFiles(Func<string, long?>? freeSpace = null
         foreach (var kind in new[] { CaptureKind.Shot, CaptureKind.Clip })
             try { folders.Add(Folder(kind, null)); }
             catch (CaptureException) { /* Windows knows no such folder, so nothing of ours lies there */ }
-        folders.AddRange(ownFolders.OfType<string>().Where(folder => !LauncherService.IsNetworkPath(folder)));
+        folders.AddRange(ownFolders.OfType<string>());
         var removed = 0;
-        foreach (var folder in folders.Distinct(StringComparer.OrdinalIgnoreCase))
+        // Nothing of ours lies on a server, also where Windows' own folders were moved to one. Asking one that does not answer takes long.
+        foreach (var folder in folders.Where(folder => !LauncherService.IsNetworkPath(folder)).Distinct(StringComparer.OrdinalIgnoreCase))
             try
             {
                 if (!Directory.Exists(folder)) continue;
@@ -212,7 +225,7 @@ internal sealed partial class CaptureFiles(Func<string, long?>? freeSpace = null
     }
 
     /// <summary>Makes something new. Windows' folder protection refuses that also with "file not found", although the folder is there.</summary>
-    private static T Creating<T>(Func<T> make)
+    internal static T Creating<T>(Func<T> make)
     {
         try { return make(); }
         catch (FileNotFoundException ex) { throw new CaptureException(CaptureError.Refused, ex); }
