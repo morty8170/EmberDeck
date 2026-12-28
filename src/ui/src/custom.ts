@@ -1,5 +1,6 @@
 // Widget builder: blocks (text, value, ring, bar, graph, image, button, switch) bound to live data and actions.
 // Pure logic only (no React), so the profile validation and the tests can use it.
+import { markForeignAction, ownWork, type Own } from "./actions/asking";
 import { hotkeyActions, isHotkeyAction, type HotkeyAction } from "./hotkeys";
 import { isPowerAction, powerTitles, type PowerAction } from "./power";
 import { microphones } from "./mixer";
@@ -37,15 +38,15 @@ export const sourceNames: Record<DataSource["kind"], readonly string[] | null> =
   deck: ["unread", "pending", "dnd"],
   system: ["storageUsed", "storageFree", "battery", "powerPlan", "sleepLeft"],
 };
-export type Action =
+/** The marks say when it asks, as on a shortcut: with "Jedes Mal fragen" every time, from a file once (actions/asking.ts). */
+export type Action = { confirm?: boolean; imported?: true | "always" } & (
   | { kind: "deck"; action: HotkeyAction }
   | { kind: "shortcut"; id: string }
-  // confirm: set on actions from an imported file (profile, widget template); they ask before running.
-  | { kind: "ha"; entity: string; confirm?: boolean }
-  | { kind: "url"; url: string; confirm?: boolean }
+  | { kind: "ha"; entity: string }
+  | { kind: "url"; url: string }
   | { kind: "power"; action: PowerAction }
   // A saved audio profile (settings.audioProfiles) by its id.
-  | { kind: "audio"; profile: string };
+  | { kind: "audio"; profile: string });
 /** System values of the newer readers: system drive used % / free GB, the lowest wireless battery %, the active power
  * plan and the minutes left on the sleep timer. */
 export type SystemField = "storageUsed" | "storageFree" | "battery" | "powerPlan" | "sleepLeft";
@@ -81,6 +82,10 @@ export interface Block {
   size?: "s" | "m" | "l";
   color?: string;
   image?: string;
+  /** A button's line symbol by its name (editor/signs.ts); without one it looks as before. */
+  sign?: string;
+  /** A state is said in its word ("On", "Muted", who speaks) instead of 1 and 0. The shelf of the editor sets it (editor/custom/things.ts). */
+  word?: boolean;
   action?: Action;
   longAction?: Action;
   rules?: Rule[];
@@ -103,7 +108,8 @@ export const sampleCustom = (): CustomWidget => ({ layout: "row", blocks: [
 /* ---------- reading data ---------- */
 /** `textual`: a name or title ("1999", "007"), shown as it is; its number only serves the rules. `words`: every spelling
  * of a state ("läuft" and "playing"), so a text rule keeps working after a language change. */
-export type Reading = { value: number | null; text: string | null; textual?: boolean; words?: string[] };
+/** `wide`: the longer word of a state that knows two, so nothing jumps when it changes. */
+export type Reading = { value: number | null; text: string | null; textual?: boolean; words?: string[]; wide?: string };
 export type Context = { snapshot: Snapshot; notifications: Notification[]; pending: number; dnd: boolean; now: Date };
 const num = (value: number | null | undefined): Reading => ({ value: value ?? null, text: value == null ? null : String(value) });
 /** Plain decimal numbers only: "0x10" or "1e3" stay text. */
@@ -116,7 +122,7 @@ const word = (de: string) => ({ text: t(de), words: [de, en[de] ?? de] });
 /** What Home Assistant reports for a device it cannot reach or whose state it does not know. */
 const missing: Record<string, string> = { unavailable: msg("Nicht erreichbar"), unknown: msg("Unbekannt") };
 /** A 1/0 state with its word. */
-const state = (on: boolean, yes: string, no: string): Reading => ({ value: on ? 1 : 0, ...word(on ? yes : no) });
+const state = (on: boolean, yes: string, no: string): Reading => ({ value: on ? 1 : 0, ...word(on ? yes : no), wide: t(yes).length > t(no).length ? t(yes) : t(no) });
 export function readSource(source: DataSource | undefined, ctx: Context, depth = 0): Reading {
   if (!source) return { value: null, text: null };
   const s = ctx.snapshot;
@@ -265,7 +271,10 @@ export function applyRules(rules: Rule[] | undefined, reading: Reading): { color
   }
   return { color, hide };
 }
-export function formatReading(block: Pick<Block, "decimals" | "unit">, r: Reading) {
+const capital = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
+/** `wide`: at its widest, for the arrangement. */
+export function formatReading(block: Pick<Block, "decimals" | "unit" | "word">, r: Reading, wide = false) {
+  if (block.word && r.text != null) return r.words ? capital((wide && r.wide) || r.text) : r.text;
   if (r.textual && r.text != null) return r.text;
   if (r.value != null) return r.value.toLocaleString(locale(), { minimumFractionDigits: block.decimals ?? 0, maximumFractionDigits: block.decimals ?? 0 });
   return r.text ?? "—";
@@ -288,16 +297,17 @@ function validSource(s: unknown, depth = 0): boolean {
 }
 export function validAction(a: unknown): boolean {
   const x = a as Record<string, unknown>;
-  if (!x || typeof x !== "object") return false;
+  // `imported` may hold anything: a damaged mark still counts as one (actions/asking.ts) and costs nothing.
+  if (!x || typeof x !== "object" || (x.confirm !== undefined && typeof x.confirm !== "boolean")) return false;
   switch (x.kind) {
     case "deck":
     case "power": return nameLike(x.action);
     case "shortcut": return str(x.id, 100);
-    case "ha": return str(x.entity, 200) && (x.confirm === undefined || typeof x.confirm === "boolean");
-    case "url": return typeof x.url === "string" && x.url.length <= 2000 && /^https?:\/\//i.test(x.url) && (x.confirm === undefined || typeof x.confirm === "boolean");
+    case "ha": return str(x.entity, 200);
+    case "url": return typeof x.url === "string" && x.url.length <= 2000 && /^https?:\/\//i.test(x.url);
     case "audio": return typeof x.profile === "string" && x.profile.length > 0 && x.profile.length <= 64;
     // A kind of a later version (newerAction): kept, never run.
-    default: return nameLike(x.kind) && (x.confirm === undefined || typeof x.confirm === "boolean");
+    default: return nameLike(x.kind);
   }
 }
 function validBlock(b: unknown): boolean {
@@ -307,6 +317,7 @@ function validBlock(b: unknown): boolean {
     && (x.decimals === undefined || (Number.isInteger(x.decimals) && x.decimals >= 0 && x.decimals <= 3))
     && (x.min === undefined || Number.isFinite(x.min)) && (x.max === undefined || Number.isFinite(x.max))
     && (x.size === undefined || nameLike(x.size)) && color(x.color)
+    && (x.sign === undefined || nameLike(x.sign)) && (x.word === undefined || typeof x.word === "boolean")
     && (x.image === undefined || (str(x.image, 400_000) && /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(x.image)))
     && (x.source === undefined || validSource(x.source)) && (x.action === undefined || validAction(x.action)) && (x.longAction === undefined || validAction(x.longAction))
     && (x.rules === undefined || (Array.isArray(x.rules) && x.rules.length <= 6 && x.rules.every((r) => r && str(r.op, 12) && !!r.op && str(r.value, 60) && color(r.color) && (r.hide === undefined || typeof r.hide === "boolean"))));
@@ -319,25 +330,26 @@ export function validCustom(c: unknown): c is CustomWidget {
 /** Everything with a kind in a further field of a later version, at any depth: which of them are actions is not known here. */
 function markInside(value: unknown): void {
   if (!value || typeof value !== "object") return;
-  if (nameLike((value as { kind?: unknown }).kind)) (value as { confirm?: boolean }).confirm = true;
+  if (nameLike((value as { kind?: unknown }).kind)) Object.assign(value, { confirm: true, imported: true });
   Object.values(value).forEach(markInside);
 }
-/** Actions from an imported file that switch something in Home Assistant or open a web page ask before each run
- * (the file and its button labels may come from someone else). Choosing the action again in the builder drops it. An
- * action of a later version is marked as well, so that version asks. */
-export function markImportedAction(a: Action | undefined): void {
+/** Taking over an action of a file, which may come from someone else, labels included: every kind gets the marks and asks before its
+ * first run, unless the person has the same already (`own`, actions/asking.ts). Choosing the action again in the builder drops them.
+ * One of a later version, or inside a field only that version knows, is marked as well, so that version asks. */
+export function markImportedAction(a: Action | undefined, own: Own): void {
   if (!a) return;
   Object.values(a).forEach(markInside);
-  if (a.kind === "ha" || a.kind === "url" || newerAction(a)) (a as { confirm?: boolean }).confirm = true;
+  markForeignAction(a, own);
 }
 /** A source has a kind, too, but runs nothing: only what else stands in it is marked. */
 function markInSource(s: DataSource | undefined): void {
   for (const [key, value] of Object.entries(s ?? {})) if (s!.kind === "formula" && key === "vars") Object.values(value as object).forEach(markInSource); else markInside(value);
 }
-export function markImportedCustom({ blocks, ...more }: CustomWidget): void {
+/** The same for a whole widget. Without `own` nothing in it counts as the person's. */
+export function markImportedCustom({ blocks, ...more }: CustomWidget, own: Own = ownWork([])): void {
   markInside(more);
   for (const { source, action, longAction, ...rest } of blocks) {
-    markInSource(source); markImportedAction(action); markImportedAction(longAction);
+    markInSource(source); markImportedAction(action, own); markImportedAction(longAction, own);
     markInside(Object.values(rest));
   }
 }

@@ -17,12 +17,13 @@ public partial class MainWindow
         Patch(new JsonObject { ["powerPlan"] = node.DeepClone() });
         return node;
     }
-    private object? SaveProfile(JsonNode node) { var json = node.ToJsonString(); _slots.DailyBackup(); _profiles.Save(json); _profile = node.DeepClone(); Loc.Apply(_profile); _tray?.UpdateTexts(); ShowInTaskbar = TaskbarButton; ApplyUiScale(); ApplyTaskbar(); PruneUnused(json); _discordConnection.TextEnabled = _profile?["settings"]?["discordText"]?.GetValue<bool>() == true; _games.SetManual(_profile); ActivityService.Watch(_profile); _capture.ProfileChanged(_profile); ApplyAgentSettings(); ApplyBatterySettings(); _remoteHub.PublishProfile(_profile); _deviceEntries?.Saved(_profile); return true; }
-    /// <summary>At most once an hour: forgets own backgrounds and picture frame folders that no saved profile state
+    private object? SaveProfile(JsonNode node) { Foreign.Kept(node); var json = node.ToJsonString(); _slots.DailyBackup(); _profiles.Save(json); _profile = node.DeepClone(); Loc.Apply(_profile); _tray?.UpdateTexts(); ShowInTaskbar = TaskbarButton; ApplyUiScale(); ApplyTaskbar(); PruneUnused(json); _discordConnection.TextEnabled = _profile?["settings"]?["discordText"]?.GetValue<bool>() == true; _games.SetManual(_profile); ActivityService.Watch(_profile); _capture.ProfileChanged(_profile); _programInFront?.Follow(_profile); ApplyAgentSettings(); ApplyBatterySettings(); _remoteHub.PublishProfile(_profile); _deviceEntries?.Saved(_profile); return true; }
+    /// <summary>At most once an hour: forgets own backgrounds, picture frame folders and foreign steps that no saved profile state
     /// (other profiles, backups, kept unreadable profiles) uses any more. Nothing is removed when one is unreadable.</summary>
     private void PruneUnused(string json)
     {
         if (!_references.Due(DateTime.UtcNow) || _references.Collect(json) is not { } saved) return;
+        Foreign.Forget(saved.Profiles());
         _backgrounds.Prune(saved);
         _photos.Prune(saved);
         _captureConfig.Prune(key => saved.Uses("screen:" + key), DateTimeOffset.UtcNow);
@@ -54,14 +55,19 @@ public partial class MainWindow
         var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "EmberDeck-Widget|*.json" };
         if (dialog.ShowDialog(this) != true) return null;
         if (new FileInfo(dialog.FileName).Length > 600_000) throw new InvalidDataException("Vorlage überschreitet 600 KB.");
-        return JsonNode.Parse(File.ReadAllText(dialog.FileName), documentOptions: new() { MaxDepth = 16 });
+        var widget = JsonNode.Parse(File.ReadAllText(dialog.FileName), documentOptions: new() { MaxDepth = 16 });
+        if (widget == null) return null;
+        // With the file's number: the interface names it when it is done with it ("import.dismiss").
+        return new { file = Foreign.Arrived(widget, OwnProfiles()), data = widget };
     }
     private object? ImportTheme()
     {
         var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "EmberDeck-Theme|*.json" };
         if (dialog.ShowDialog(this) != true) return null;
         if (new FileInfo(dialog.FileName).Length > 200_000) throw new InvalidDataException("Theme überschreitet 200 KB.");
-        return JsonNode.Parse(File.ReadAllText(dialog.FileName), documentOptions: new() { MaxDepth = 8 });
+        var theme = JsonNode.Parse(File.ReadAllText(dialog.FileName), documentOptions: new() { MaxDepth = 8 });
+        if (theme != null) Foreign.Arrived(theme, OwnProfiles());
+        return theme;
     }
     private object TouchEnded() { _cursorGuard.TouchEnded(); return true; }
     /// <summary>"Diagnosebericht speichern": the quick report of "Problem melden" (no area, no texts; redacted, see
@@ -90,7 +96,8 @@ public partial class MainWindow
         var dialog = new Microsoft.Win32.OpenFileDialog { Filter = Loc.T("EmberDeck-Profil", "EmberDeck profile") + "|*.json" };
         if (dialog.ShowDialog(this) != true) return null;
         if (new FileInfo(dialog.FileName).Length > 2_000_000) throw new InvalidDataException("Profil überschreitet 2 MB.");
-        return ProfileStore.Validate(File.ReadAllText(dialog.FileName));
+        var profile = ProfileStore.Validate(File.ReadAllText(dialog.FileName));
+        return new { file = Foreign.Arrived(profile, OwnProfiles()), data = profile };
     }
     private async Task<object> LaunchGameAsync(JsonNode args) { await _games.LaunchAsync(Arg.Str(args, "id")); return true; }
     private object DeleteNotification(JsonNode args)

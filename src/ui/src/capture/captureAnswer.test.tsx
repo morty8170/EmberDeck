@@ -1,15 +1,15 @@
 // A screenshot taken with a button that stands on no capture card: the deck's message says how it ended, once, and only while no capture
-// card on the page says it. And what the action "Screenshot" of own widgets and long presses asks the host for.
+// card on the page says it.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 import { keyInProfile } from "../hotkeys";
-import { runHotkeyAction, type HotkeyContext } from "../shell/hotkeyActions";
 import { createSnapshotStore, emptySnapshot, type SnapshotStore } from "../snapshotStore";
 import { cleanup, render } from "../test/dom";
 import { fakeDeck } from "../test/fakeDeck";
 import { answerCapture } from "./captureAnswer";
 import { CaptureCard } from "./CaptureCard";
 import type { CaptureState } from "./captureTypes";
+import { useShotAnswer } from "./shotAnswer";
 
 const NOW = 1_800_000_000_000, id = "1".repeat(32);
 const state = (more: Partial<CaptureState> = {}): CaptureState => ({ shots: "ok", clips: "unchecked", screens: [{ monitor: "a", place: "only", number: 1, key: null, main: true }], missing: [], game: false, busy: null, result: null, waiting: null,
@@ -54,11 +54,21 @@ describe("the answer for a button without a capture card", () => {
   });
 });
 
-it("the action takes the screen of the window in front, and its key is never one of the profile", async () => {
-  const run = vi.fn(async () => true);
-  runHotkeyAction("captureShot", { run: run as unknown as HotkeyContext["run"], toast, store } as unknown as HotkeyContext);
-  expect(run.mock.calls).toEqual([["capture.shot", {}]]);
+it("belongs to every button that takes a screenshot, and to none that failed or does something else", async () => {
+  fakeDeck.reset({ snapshot: { ...emptySnapshot, capture: state() } });
+  const answers: ReturnType<typeof useShotAnswer>[] = [], Button = () => { answers.push(useShotAnswer()); return null; };
+  await render(<Button />);
+  toast = fakeDeck.actions.toast as unknown as typeof toast;
+  const tell = (more: Partial<CaptureState>) => fakeDeck.actions.patchSnapshot({ capture: state(more) });
   vi.useRealTimers();
+  vi.spyOn(Date, "now").mockReturnValue(NOW);
+  answers.at(-1)!({ type: "capture", target: "replay" }, Promise.resolve(true));
+  answers.at(-1)!({ type: "url", target: "https://example.com" }, Promise.resolve(true));
+  answers.at(-1)!({ type: "capture", target: "screenshot" }, Promise.resolve(undefined));
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  tell({ result: { key: "shot", at: NOW + 1, id } });
+  expect(toast).not.toHaveBeenCalled();
+  answers.at(-1)!({ type: "multi", steps: [{ type: "url", target: "https://example.com" }, { type: "capture", target: "screenshot" }] }, Promise.resolve(true));
   // The answer comes with a part that loads now; the end of the capture is told again until it listens.
   await vi.waitFor(() => { tell({ result: { key: "shot", at: NOW + 60_000, id } }); expect(toast.mock.calls).toEqual([["Screenshot gespeichert"]]); });
   expect([keyInProfile("captureShot"), keyInProfile("dnd")]).toEqual([false, true]);

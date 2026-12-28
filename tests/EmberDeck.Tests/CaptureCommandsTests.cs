@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using EmberDeck.Services;
 using EmberDeck.Services.Capture;
+using EmberDeck.Services.Steps;
 
 namespace EmberDeck.Tests;
 
@@ -25,6 +26,7 @@ public sealed class CaptureCommandsTests : IAsyncLifetime
     /// <summary>What the person chooses in Windows' dialog.</summary>
     private string? _picked;
     private int _dialogs, _changes;
+    private bool _remote;
 
     public CaptureCommandsTests()
     {
@@ -35,7 +37,7 @@ public sealed class CaptureCommandsTests : IAsyncLifetime
     }
     private void Start(bool testCopy)
     {
-        _world = new CaptureWorld(() => SessionPresence.Unlocked, testCopy, () => null, () => false, 32L << 30);
+        _world = new CaptureWorld(() => SessionPresence.Unlocked, testCopy, () => null, () => _remote, 32L << 30);
         _world.Screens([Left, Right]);
         _service = new CaptureService(_engine, _config, _files, _library, _shell, _world, _clock);
         _commands = new CaptureCommands(_service, _library, _config, _files, _world, _shell, () => { _dialogs++; return _picked; }, keys => { _asked.Add(keys); return new CaptureHotkeyStatus(keys.Shot == null ? null : keys.Shot == "Ctrl+Alt+F8" ? "belegt" : "ok"); },
@@ -215,6 +217,27 @@ public sealed class CaptureCommandsTests : IAsyncLifetime
         await Assert.ThrowsAsync<CaptureException>(() => _commands.ConfigureAsync(Args(new { hotkeys = new { shot = "Ctrl+Alt+F9" } })));
         Assert.Equal((0, 0, 0), (_dialogs, _engine.Asked.Count, _asked.Count));
         Assert.Empty(_shell.Did);
+    }
+
+    /// <summary>The step "capture" of a shortcut: from the PC like the keyboard shortcut, from a device without the PC's clipboard.</summary>
+    [Fact]
+    public async Task A_shortcut_takes_a_screenshot_and_waits_for_the_file()
+    {
+        var step = new CaptureStep(_service, _world);
+        Assert.Null(step.Unavailable("screenshot"));
+        await step.CaptureAsync("screenshot", StepOrigin.Panel, CancellationToken.None);
+        Assert.Equal((1, 1), (_library.Count, _shell.Did.Count(did => did == "picture")));
+        await step.CaptureAsync("screenshot", StepOrigin.Device, CancellationToken.None);
+        Assert.Equal((2, 1), (_library.Count, _shell.Did.Count(did => did == "picture")));
+
+        // The last seconds come with the clips.
+        Assert.Equal(StepTable.NotThereYet, step.Unavailable("replay"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => step.CaptureAsync("replay", StepOrigin.Panel, CancellationToken.None));
+        _free = 0;
+        Assert.Equal(CaptureError.Full, (await Assert.ThrowsAsync<CaptureException>(() => step.CaptureAsync("screenshot", StepOrigin.Panel, CancellationToken.None))).Error);
+        _remote = true;
+        Assert.Equal(CaptureStep.NotRemote, step.Unavailable("screenshot"));
+        Assert.Equal(2, _library.Count);
     }
 
     [Theory]

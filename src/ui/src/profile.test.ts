@@ -1,4 +1,10 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, it, expect } from "vitest";
+import { actionsOf, buttonRun, buttonsOf } from "./actions/actionsOf";
+import { agree, everyTime } from "./actions/asking";
+import type { StepFields } from "./actions/stepCheck";
+import type { Action, Block } from "./custom";
 import {
   autoTextScale,
   commit,
@@ -14,7 +20,117 @@ import {
 } from "./profile";
 import { detectMode, nextMode, type ModeState } from "./modes";
 import { fitVoiceGrid } from "./voice";
-import type { Snapshot } from "./types";
+import type { Profile, Shortcut, ShortcutStep, Snapshot } from "./types";
+
+const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
+const cases = JSON.parse(readFileSync(join(__dirname, "../../../tests/step-cases.json"), "utf8")) as { valid: StepFields[]; actions: { action: Action }[] };
+
+/** A profile with an action in every place that can hold one. */
+const everyPlace = (action: Action): Profile => {
+  const profile = defaultProfile(), block = (id: string): Block => ({ id, type: "button", action: copy(action), longAction: copy(action) });
+  const custom = (id: string) => ({ layout: "row" as const, blocks: [block(id)] });
+  const card = (id: string, config: object) => ({ ...newWidget("custom", 0, 0), id, config });
+  profile.layouts.standard[0].widgets = [card("w1", { custom: custom("b1"), longPress: copy(action) })];
+  profile.layouts.gaming[0].widgets = [card("w2", { custom: custom("b2") })];
+  profile.settings.widgetTemplates = [{ id: "t1", name: "Vorlage", custom: custom("b3") }];
+  profile.deviceLayouts = [{ id: "l1", name: "Tablet", form: "tablet", mode: "custom", hidden: [], pages: [{ id: "p1", name: "Seite", widgets: [card("w3", { custom: custom("b4"), longPress: copy(action) })] }] }];
+  return profile;
+};
+
+describe("what a file brings asks once", () => {
+  it.each(cases.actions.filter(({ action }) => action.kind !== "shortcut").map(({ action }) => [JSON.stringify(action), action] as const))("%s, wherever it stands", (_, action) => {
+    const taken = markImportedActions(everyPlace(action));
+    expect(actionsOf(taken)).toEqual(Array.from({ length: 10 }, () => ({ ...action, confirm: true, imported: true })));
+    // It survives saving and loading.
+    expect(loadRepairedProfile(copy(taken))).toMatchObject({ repairs: [], profile: { settings: { widgetTemplates: taken.settings.widgetTemplates } } });
+  });
+  it("whatever marks the file has itself", () => {
+    const light = { kind: "ha", entity: "light.desk" } as const, tile = { id: "s", label: "S", type: "script" as const, target: "C:\\Tools\\a.cmd" };
+    for (const marks of [{}, { confirm: false }, { imported: false }, { confirm: true, imported: "always" }, { imported: 5 }]) {
+      const file = everyPlace({ ...light, ...marks } as Action);
+      file.shortcuts = [{ ...tile, ...marks } as Shortcut];
+      const taken = markImportedActions(file);
+      expect([taken.shortcuts[0], ...actionsOf(taken)].map(({ confirm, imported }) => [confirm, imported]), JSON.stringify(marks)).toEqual(Array.from({ length: 11 }, () => [true, true]));
+    }
+  });
+  it("but not what the person has already, and their switch stays on", () => {
+    const light = { kind: "ha", entity: "light.desk" } as const, page = { kind: "url", url: "https://example.com/" } as const;
+    const mine = everyPlace(light);
+    mine.shortcuts = [{ id: "a", label: "A", type: "url", target: page.url }, { id: "b", label: "B", type: "script", target: "C:\\Tools\\a.cmd", confirm: true }];
+    const file = everyPlace(light);
+    file.layouts.standard[0].widgets[0].config.longPress = { ...page };
+    file.layouts.gaming[0].widgets[0].config.longPress = { kind: "power", action: "lock" };
+    file.shortcuts = [{ id: "x", label: "X", type: "script", target: "C:\\Tools\\a.cmd" }, { id: "y", label: "Y", type: "script", target: "C:\\Tools\\b.cmd" }];
+    const taken = markImportedActions(file, mine);
+    expect(taken.layouts.standard[0].widgets[0].config.longPress).toEqual(page);
+    expect(taken.settings.widgetTemplates![0].custom.blocks[0].action).toEqual(light);
+    expect(taken.layouts.gaming[0].widgets[0].config.longPress).toEqual({ kind: "power", action: "lock", confirm: true, imported: true });
+    expect(taken.shortcuts.map(({ confirm, imported }) => [confirm, imported])).toEqual([[true, "always"], [true, true]]);
+  });
+  it("until the person says yes to it, and the box beside the answers ends the switch only there", () => {
+    const taken = loadRepairedProfile(copy(markImportedActions(everyPlace({ kind: "ha", entity: "light.desk" })))).profile;
+    for (const { action } of buttonsOf(taken)) action.imported = "always";
+    agree({ shortcuts: taken.shortcuts, buttons: buttonsOf(taken) }, { id: buttonRun("w1", "b1", false), steps: [{ type: "ha", target: "light.desk", value: "toggle" }], off: true });
+    const [first, ...others] = buttonsOf(taken).filter(({ id }) => id !== undefined).sort((a) => a.id === buttonRun("w1", "b1", false) ? -1 : 0);
+    expect(first.action).toEqual({ kind: "ha", entity: "light.desk" });
+    for (const { action } of others) expect(action).toEqual({ kind: "ha", entity: "light.desk", confirm: true });
+    expect(everyTime({ type: "ha", target: "light.desk", confirm: others[0].action.confirm })).toBe(true);
+  });
+  it("and a mark that is damaged costs nothing", () => {
+    for (const imported of [true, "always", false, null, 5, "x", {}]) {
+      const file = everyPlace({ kind: "power", action: "lock", imported } as unknown as Action);
+      file.shortcuts = [{ id: "s", label: "S", type: "url", target: "https://example.com/", imported, steps: [{ type: "url", target: "https://example.com/", imported }] } as unknown as Shortcut];
+      const { profile, repairs } = loadRepairedProfile(copy(file));
+      expect([repairs, profile.shortcuts, actionsOf(profile)], JSON.stringify(imported)).toEqual([[], copy(file.shortcuts), copy(actionsOf(file))]);
+    }
+  });
+  it.each(cases.actions.map(({ action }) => [JSON.stringify(action), action] as const))("%s with a switch that is neither on nor off is refused", (_, action) => {
+    expect(() => validateProfile(copy(everyPlace({ ...action, confirm: true } as Action)))).not.toThrow();
+    expect(() => validateProfile(copy(everyPlace({ ...action, confirm: "ja" } as unknown as Action)))).toThrow();
+  });
+});
+
+describe("a shortcut in a profile", () => {
+  const load = (shortcut: object) => { const p = defaultProfile(); p.shortcuts = [shortcut as Shortcut]; const { profile, repairs } = loadRepairedProfile(copy(p)); return { repairs, shortcut: profile.shortcuts[0] }; };
+  it.each(cases.valid.map((step) => [JSON.stringify(step), step] as const))("%s is kept as it is", (_, step) => {
+    const chain = { id: "c", label: "C", type: "app", target: "", steps: [step, step] }, tile = { id: "s", label: "S", ...step };
+    expect(load(chain)).toEqual({ repairs: [], shortcut: chain });
+    // A pause alone is no shortcut.
+    expect(load(tile)).toEqual(step.type === "wait" ? { repairs: ["shortcut"], shortcut: undefined } : { repairs: [], shortcut: tile });
+  });
+  it("with a step still to choose again stays, for the person to finish", () => {
+    for (const step of [{ type: "game", target: "" }, { type: "volume", target: "output", value: 500 }, { type: "hdr", target: "" }]) {
+      const chain = { id: "c", label: "C", type: "app", target: "", steps: [step] };
+      expect(load(chain)).toEqual({ repairs: [], shortcut: chain });
+    }
+  });
+  it("has the types of the table", () => {
+    // Checked by the compiler: every kind stands in one of the two lists, "wait" only as a step.
+    const step: ShortcutStep = { type: "wait", target: "time", value: 2 }, tile: Shortcut = { id: "h", label: "H", type: "hdr", target: "all", value: "toggle", imported: "always", confirm: true };
+    // @ts-expect-error a pause alone is no shortcut
+    const wrong: Shortcut = { id: "w", label: "W", type: "wait", target: "time" };
+    expect([step.type, tile.type, wrong.type]).toEqual(["wait", "hdr", "wait"]);
+  });
+});
+
+describe("the shortcuts of the program in front", () => {
+  const list = (programs: unknown, kind: "shortcuts" | "clock" = "shortcuts") => {
+    const p = defaultProfile();
+    p.layouts.standard[0].widgets = [{ ...newWidget(kind, 0, 0), id: "w", config: { programs } as never }];
+    return p;
+  };
+  const entry = { exe: "editor", name: "Editor", shortcuts: ["a"] };
+  it("are kept with their card", () => {
+    for (const good of [[], [entry], Array.from({ length: 20 }, (_, i) => ({ ...entry, exe: `p${i}` })), [{ ...entry, shortcuts: [] }]])
+      expect(loadRepairedProfile(copy(list(good)))).toMatchObject({ repairs: [], profile: { layouts: { standard: [{ widgets: [{ config: { programs: good } }] }] } } });
+  });
+  it("are refused when they are anything else", () => {
+    const bad = [{}, "editor", [null], [{ ...entry, exe: "" }], [{ ...entry, exe: "C:\\Tools\\editor" }], [{ ...entry, exe: "a/b" }], [{ ...entry, exe: "x".repeat(101) }], [{ ...entry, name: "" }], [{ ...entry, name: "x".repeat(101) }],
+      [{ ...entry, shortcuts: "a" }], [{ ...entry, shortcuts: [5] }], [{ ...entry, shortcuts: Array.from({ length: 101 }, () => "a") }], Array.from({ length: 21 }, () => entry)];
+    for (const programs of bad) expect(() => validateProfile(copy(list(programs))), JSON.stringify(programs).slice(0, 80)).toThrow();
+    expect(() => validateProfile(copy(list([entry], "clock")))).toThrow();
+  });
+});
 
 describe("imported profiles", () => {
   it("makes every imported program, script and hotkey shortcut ask first, system pages excepted", () => {
@@ -54,7 +170,7 @@ describe("imported profiles", () => {
     // Nothing was left out, so nothing is reported.
     expect(loadRepairedProfile(file()).repairs).toEqual([]);
   });
-  it("makes Home Assistant and web actions of imported widgets and templates ask, other actions unchanged", () => {
+  it("makes the actions of imported widgets and templates ask", () => {
     const profile = defaultProfile();
     profile.layouts.standard[0].widgets[0].config.longPress = { kind: "url", url: "https://example.com/" };
     const custom = { layout: "row" as const, blocks: [
@@ -63,11 +179,11 @@ describe("imported profiles", () => {
     ] };
     profile.settings.widgetTemplates = [{ id: "t1", name: "Vorlage", custom }];
     const imported = markImportedActions(validateProfile(JSON.parse(JSON.stringify(profile))));
-    expect(imported.layouts.standard[0].widgets[0].config.longPress).toEqual({ kind: "url", url: "https://example.com/", confirm: true });
+    expect(imported.layouts.standard[0].widgets[0].config.longPress).toEqual({ kind: "url", url: "https://example.com/", confirm: true, imported: true });
     const blocks = imported.settings.widgetTemplates![0].custom.blocks;
-    expect(blocks[0].action).toEqual({ kind: "ha", entity: "switch.beispiel", confirm: true });
-    expect(blocks[1].action).toEqual({ kind: "deck", action: "dnd" });
-    expect(blocks[1].longAction).toEqual({ kind: "url", url: "https://example.org/", confirm: true });
+    expect(blocks[0].action).toEqual({ kind: "ha", entity: "switch.beispiel", confirm: true, imported: true });
+    expect(blocks[1].action).toEqual({ kind: "deck", action: "dnd", confirm: true, imported: true });
+    expect(blocks[1].longAction).toEqual({ kind: "url", url: "https://example.org/", confirm: true, imported: true });
     // The mark survives saving and loading again; a wrong type is refused.
     expect(validateProfile(JSON.parse(JSON.stringify(imported))).settings.widgetTemplates![0].custom.blocks[0].action).toEqual(blocks[0].action);
     const bad = JSON.parse(JSON.stringify(imported)); bad.settings.widgetTemplates[0].custom.blocks[0].action.confirm = "ja";

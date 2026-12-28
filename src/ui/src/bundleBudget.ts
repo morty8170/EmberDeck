@@ -82,10 +82,15 @@ export const startBudget = { js: 1_571_000, css: 530_500 };
  * 39 kB with the QR decoder that loads with the first photo only but is counted here like every part a phone loads; the way
  * to the Home Screen for each browser, the held pairing, the quicker return and their English texts; measured JS 2,139,199,
  * CSS 721,192; the panel's start stays within its budget). JS +7,000 (0.36, that web app together with the three kinds,
- * the two new rights and the tolerance for newer profiles; measured JS 2,145,285). JS +3,000 and CSS +500 (0.36, the capture
- * card: a phone loads none of it, only what both pages share – the host's sentences in English, one action name, the card's kind
- * in two lists of the tiles' surface; measured JS 2,147,292, CSS 721,551). */
-export const remoteBudget = { js: 2_150_000, css: 722_000 };
+ * the two new rights and the tolerance for newer profiles; measured JS 2,145,285). JS +12,000 and CSS +1,000 (0.36, the
+ * steps of a shortcut merged on top: what a step may hold and where it came from, actions/stepCheck.ts and asking.ts, about
+ * 9 kB that profile.ts, custom.ts and App.tsx bring along though a phone never imports a file, and the question of a device
+ * with its rows, widgets/DeviceAsk.tsx; measured JS 2,157,455, CSS 721,805; the panel's start stays within its budget. The
+ * 9 kB can go again once the widget editor has a part of its own: then the marks need no place in shared modules).
+ * JS +16,000 and CSS +6,500 (0.36: the HDR card, which a phone loads with the first such card (hdr/), with its sheet and its
+ * states; measured JS 2,171,786, CSS 727,476). Not raised for the capture card: it is the PC's
+ * (notOnPhoneParts), a phone loads only its texts of the host and one action's name; measured JS 2,163,619, CSS 720,198. */
+export const remoteBudget = { js: 2_175_000, css: 729_000 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path
@@ -114,14 +119,16 @@ export const notOnPhoneParts: readonly { module: string; why: string }[] = [
   { module: "widgets/DiscordPanel.tsx", why: "the Discord card of a page on the PC (widgets/Discord.tsx): a device has a card of its own (remote/DiscordCard.tsx)" },
   { module: "GuidePage.tsx", why: "the guide pages of the optional integrations (guidePages.tsx): opened from the settings and from cards of the PC only" },
   { module: "widgets/HomePanel.tsx", why: "the home switches of a page on the PC (extraWidgets.tsx): a device has tiles of its own (widgets/direct/EvenTiles.tsx, widgets/HomeDirect.tsx)" },
-  { module: "hdr/HdrCard.tsx", why: "the HDR card of a page on the PC (widgets.tsx): a device shows that it stays on the PC (0.36 base)" },
   { module: "capture/CaptureCard.tsx", why: "the capture card of a page on the PC (widgets.tsx): a device shows that it stays on the PC" },
   { module: "capture/CaptureLayers.tsx", why: "what the capture card opens (capture/CaptureCard.tsx): the PC's, as the card" },
   { module: "capture/CaptureCardSettings.tsx", why: "the capture card's own settings (dialogs/WidgetSettings.tsx): a card is set up on the PC" },
   { module: "capture/CaptureSettings.tsx", why: "the settings area \"Aufnahme\": a device never opens the settings" },
-  { module: "capture/captureAnswer.ts", why: "how a screenshot ended, for a button on the PC (shell/hotkeyActions.ts): a device runs none of these actions" },
+  { module: "capture/captureAnswer.ts", why: "how a screenshot ended, for a button on the PC (capture/shotAnswer.ts): a device gets the host's answer" },
   { module: "phone/PhoneCard.tsx", why: "\"Vom Handy\" (widgets.tsx): what a phone sent stays on the PC and never goes to a device" },
   { module: "CardTools.tsx", why: "the tools of a card in the layout editor (Grid.tsx): the panel's; a device never edits a layout" },
+  { module: "editor/PanelEditor.tsx", why: "the editor of own widgets (editor/): App opens it on the PC only; a device never edits" },
+  { module: "editor/StudioEditor.tsx", why: "the same editor over the window \"Handy & Tablet\" (devices/studio/Studio.tsx): the PC's" },
+  { module: "editor/CardWays.tsx", why: "the ways into that editor on a card (Grid.tsx): the panel's menu and pencil" },
   { module: "standby/StandbyBackdrop.tsx", why: "the Standby view's own background and photo note (0.34): App shows them in the panel's Standby only; a device shows its views as cards (remote/DeviceViews.tsx)" },
 ];
 

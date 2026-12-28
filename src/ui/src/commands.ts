@@ -30,11 +30,13 @@ import type { CalendarResult, WindowEntry } from "./extraWidgets";
 import type { KitchenTimers } from "./kitchenTimer";
 import type { NativeLook } from "./shell/nativeLook";
 import type { DisplayList } from "./remote/displays";
+import type { HdrScreenState } from "./hdr/hdrStates";
 import type { MusicApp } from "./NowPlaying";
 import type { Listing as PhotoListing } from "./PhotoFrame";
 import type { Device, Playlist, SpotifyPlayer, Stale, Track } from "./Spotify";
 import type { PlaylistItems } from "./spotifyPlaylist";
 import type { FriendsResult } from "./SteamFriends";
+import type { StepFields } from "./actions/stepCheck";
 import type { WallpaperItem } from "./ThemeSettings";
 import type { Channel, DiscordMessage, Messages, Server } from "./DiscordText";
 import type {
@@ -49,6 +51,8 @@ type SpotifyLink = { connected?: false };
 
 /** A profile as saved on disk (profile.json, a profile slot, a daily backup, a file). The host only checks that it is
  * JSON with `version: 1` and `layouts`; the interface repairs or checks it (loadRepairedProfile) before it uses it. */
+/** A file the host has read, not checked yet, and its number for "import.dismiss". */
+export interface ReadFile<T = unknown> { file: number; data: T }
 export type SavedProfile = { version: 1; layouts: object; [field: string]: unknown };
 /** The profile slots (ProfileSlots.List): the active one and all of them in order. */
 export type ProfileSlotList = { active: string | null; items: { id: string; name: string; /** Kept automatically before a reset, a new setup or a restore. */ auto?: boolean }[] };
@@ -94,16 +98,19 @@ export type MediaAction = "toggle" | "next" | "previous" | "seek" | "shuffle" | 
 export type DiscordVoiceAction = "join" | "leave" | "mute" | "deafen";
 /** A voice channel the PC saved as a favourite, as a phone or tablet gets it (`id`: a handle of its session). */
 export interface DiscordFavorite { id: string; name: string; guildName: string }
-/** What a phone or tablet asks about before a start the PC marked "Vor dem Ausführen bestätigen" (imported entries are
- * marked; RemoteCommands.Launch.cs, lane L8b): the kind of tile or action, never a target. */
-export type DeviceAskKind = "app" | "folder" | "url" | "hotkey" | "script" | "system" | "chain" | "ha" | "power" | "audio";
+/** What a phone or tablet asks about before a start with "Jedes Mal fragen", or one that came from a file
+ * (RemoteCommands.Launch.cs): "chain", or any kind of the host's table (Services/Steps/StepTable.cs), also one
+ * this page does not know; never a target. */
+export type DeviceAskKind = string;
 /** One line of the question as the PC's own question shows it (LaunchConfirmation.Rows, in the host's words): `exact`
- * a path, arguments or an address (hidden and direction characters already as [U+XXXX]); `small` text from the profile. */
+ * a path, arguments or an address (hidden and direction characters already as [U+XXXX]); `small` text from the profile.
+ * Never a typed text or an id of the PC: those by their name (threat model T2). */
 export interface DeviceAskRow { label: string; value: string; exact: boolean; small: boolean }
 /** The host's answer instead of a start: the device asks with the PC's rows (ruling R20), then sends the same ids again
  * with `confirmed: true` and the single-use `token` (valid about a minute, for this session and this unchanged entry).
- * `steps` with "chain", `action` (a PC action's id) with "power"; no rows for a PC action. */
-export interface DeviceAsk { ask: { label: string; kind: DeviceAskKind; steps?: number; action?: string; rows?: DeviceAskRow[]; token: string } }
+ * `steps` with "chain", `action` (a PC action's id) with "power". Why it asks: `every`, the person's switch; `file`, all of what
+ * asks came from a file, or a part. */
+export interface DeviceAsk { ask: { label: string; kind: DeviceAskKind; every?: boolean; file?: "all" | "part"; steps?: number; action?: string; rows?: DeviceAskRow[]; token: string } }
 export type SpotifyPart = "player" | "queue" | "playlists" | "liked" | "recent" | "devices" | "search";
 /** The finer Home Assistant controls the host knows (HomeAssistantControls.ControlCall). */
 export type HaFineAction = "off" | "brightness" | "colorTemp" | "percentage" | "open" | "close" | "stop" | "position" | "temperature" | "hvacMode" | "playPause" | "next" | "previous" | "volume";
@@ -186,7 +193,10 @@ export type Commands = {
   "profile.flushed": { args: None; result: true };
   /** False when the save dialog was cancelled. */
   "profile.export": { args: Profile; result: boolean };
-  "profile.import": { args: None; result: SavedProfile | null };
+  "profile.import": { args: None; result: ReadFile<SavedProfile> | null };
+  /** The file with this number ("profile.import", "json.import") is not taken over: cancelled, refused by the interface's check, or
+   * dropped. What stands in it does not count as foreign then (host: ForeignSteps). */
+  "import.dismiss": { args: { file: number }; result: true };
   // ---- backgrounds, themes, fonts, hotkeys ----
   "background.pick": { args: { kind: "image" | "video" }; result: BackgroundMedia | null };
   "background.pickFolder": { args: None; result: BackgroundMedia | null };
@@ -197,7 +207,7 @@ export type Commands = {
   "theme.export": { args: Theme; result: boolean };
   "json.export": { args: { kind: "widget"; name: string; data: unknown }; result: boolean };
   /** The file's JSON, checked by the interface; null when the dialog was cancelled. */
-  "json.import": { args: { kind: "widget" }; result: unknown };
+  "json.import": { args: { kind: "widget" }; result: ReadFile | null };
   "theme.import": { args: None; result: unknown };
   /** Per action "ok", "belegt" (taken by another program) or "ungültig". */
   "hotkeys.set": { args: { bindings: Record<string, string> }; result: Record<string, string> };
@@ -228,10 +238,10 @@ export type Commands = {
   "network.ping": { args: { enabled: boolean } & LeaseHolder; result: true };
   "weather.search": { args: { name: string }; result: Place[] };
   "weather.read": { args: Profile["settings"]["weather"]; result: Weather };
-  "shortcut.run": { args: Shortcut | Pick<Shortcut, "type" | "target">; result: true };
+  "shortcut.run": { args: Shortcut | Pick<Shortcut, "type" | "target"> | (StepFields & { id: string; label: string }); result: true };
   /** A saved shortcut by its id only: the host reads type, target, arguments, start folder, script, keys and steps from
    * the saved profile. The panel may use it; a phone or tablet only with the tier "Programme starten" (over USB and
-   * Wi-Fi, R44; widgets/shortcutStart.ts), every kind of tile (lane L8b). A tile marked "Vor dem Ausführen bestätigen"
+   * Wi-Fi, R44; widgets/shortcutStart.ts), every kind of tile (lane L8b). A tile with "Jedes Mal fragen"
    * answers a device with a question (DeviceAsk) until it sends the id again with `confirmed`. */
   "shortcut.start": { args: { id: string; confirmed?: boolean; token?: string }; result: true | DeviceAsk };
   /** A block of a built widget by widget and block id (`long`: its hold action): phones and tablets with "Programme
@@ -294,7 +304,9 @@ export type Commands = {
   "oled.toggle": { args: { id?: string; key?: number; exitOnInput?: boolean }; result: boolean };
   /** The PC's monitors for the PC controls ("Display 2", which is the main one, which EmberDeck is on) and the OLED
    * cover; a phone or tablet gets handles as ids and, naming its OLED widget, the monitor that widget would cover. */
-  "display.list": { args: { widget?: string } | undefined; result: DisplayList };
+  "display.list": { args: { widget?: string; hdr?: boolean } | undefined; result: DisplayList };
+  /** HDR of exactly this screen on or off; the answer is what was read afterwards. While it runs the state key "hdr" says `busy`. */
+  "display.hdr": { args: { id: string; on: boolean }; result: Pick<HdrScreenState, "id" | "state" | "reason" | "busy"> };
   /** "Nicht stören" from a phone or tablet: the host asks the panel to switch it in the profile (event "dnd"). */
   "dnd.set": { args: { on: boolean }; result: true };
   // ---- the kitchen timers (host TimerService, MainWindow.PcControl.cs; a device names its widget instead of the id) ----
@@ -658,6 +670,12 @@ export type Events = {
   "timers": KitchenTimers;
   /** A kitchen timer or a phone asks the panel to switch "Nicht stören" on or off (it belongs to the profile). */
   "dnd": { on: boolean };
+  /** The step "Theme wechseln" of a shortcut asks the panel for a theme by its id (shell/useThemeStep.ts). */
+  "theme": { id: string };
+  /** The person said yes to the question before a start, on the PC or on a device. `steps`: everything the question showed, as the
+   * host read it, without marks; what came from a file among it is their own now. `off`: "Nicht mehr fragen" was ticked, so the
+   * switch of the entry `id` goes off (shell/useAgreedSteps.ts). */
+  "agreed": { id: string | null; steps: StepFields[]; off: boolean };
   /** A phone or tablet adds to a card or ticks a task: write it into the profile and save at once, the device's answer waits
    * for that (devices/deviceEntries.ts). */
   "device.entry": DeviceEntry;

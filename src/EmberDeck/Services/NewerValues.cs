@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using EmberDeck.Services.Steps;
 
 namespace EmberDeck.Services;
 
@@ -6,15 +7,14 @@ namespace EmberDeck.Services;
 /// Values a later version may have saved in the profile: a kind of shortcut or step, a part of a built widget this version
 /// does not know. The interface keeps them in the file and says "Braucht ein neueres EmberDeck." where they stand
 /// (newer.ts); the host never starts anything of such a shortcut and sends a device nothing of such a block but its name.
-/// Anything not on these lists counts, whatever it looks like. The lists are the interface's (newer.test.ts compares them).
+/// Anything not on these lists counts, whatever it looks like. The lists are the interface's (newer.test.ts compares them); the
+/// kinds of a shortcut and of a step are those of <see cref="StepTable"/>.
 /// </summary>
 internal static class NewerValues
 {
     /// <summary>The type a device gets in place of such a block's: none of the builder's, so its page shows the sentence.</summary>
     public const string Placeholder = "newer";
 
-    /// <summary>Kinds of a shortcut and of a step ("system" is no step, "audio" no shortcut: there they are wrong, not new).</summary>
-    private static readonly FrozenSet<string> ActionKinds = Names("app", "folder", "url", "hotkey", "script", "system", "audio");
     private static readonly FrozenSet<string> BlockTypes = Names("text", "value", "ring", "bar", "graph", "image", "button", "toggle");
     private static readonly FrozenSet<string> RuleOps = Names(">", "<", "=", "!=");
     private static readonly FrozenSet<string> PowerActions = Names("lock", "sleep", "displayoff", "hibernate", "logoff", "restart", "shutdown");
@@ -39,7 +39,8 @@ internal static class NewerValues
     /// <summary>A shortcut of a kind this version does not know or with a step of one. A chain with such a step never starts,
     /// not even in part.</summary>
     public static bool InShortcut(JsonNode? shortcut) => shortcut is JsonObject action
-        && (Unknown(action["type"], ActionKinds) || (action["steps"] as JsonArray ?? []).Any(step => Unknown((step as JsonObject)?["type"], ActionKinds)));
+        && (UnknownKind(action["type"]) || (action["steps"] as JsonArray ?? []).Any(step => UnknownKind((step as JsonObject)?["type"])));
+    private static bool UnknownKind(JsonNode? node) => Text(node) is { Length: > 0 } name && !StepTable.KnownKind(name);
 
     /// <summary>A block of a built widget with any part this version does not know.</summary>
     public static bool InBlock(JsonObject block) =>

@@ -88,7 +88,8 @@ public sealed class RemoteSession : IRemoteCaller
     public RemoteHandles Handles { get; } = new();
     public bool Secure { get; }
     /// <summary>The listener the session came through (<see cref="RemoteListeners"/>: "loopback", "lan" or the remote
-    /// access's "vpn"), for the phone's start reports only; by default from <see cref="Secure"/>.</summary>
+    /// access's "vpn"), for the phone's start reports and for ending what the device started once that way is switched off
+    /// (RemoteController.StaysOn); by default from <see cref="Secure"/>.</summary>
     public string Listener
     {
         get => _listener ?? (Secure ? RemoteListeners.Loopback : RemoteListeners.Lan);
@@ -121,6 +122,8 @@ public sealed class RemoteSession : IRemoteCaller
     /// <summary>A close was asked for or has happened: nothing more goes out, and the server and the command table refuse
     /// every further command of this session (a command must not take a lease after the session gave its leases back).</summary>
     public bool IsClosed { get { lock (_gate) return _closeCode != null; } }
+    /// <inheritdoc/>
+    public bool Gone => IsClosed;
     /// <summary>Visibility or size changed (raised on the thread that read the vis frame).</summary>
     public event Action? Changed;
 

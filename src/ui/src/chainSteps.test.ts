@@ -1,5 +1,5 @@
 // The chain step "Audioprofil" of a shortcut: the editor adds {"type":"audio","target":<profile id>}, the profile check
-// accepts it, and the host (LauncherService) handles exactly this kind; its execution is tested in ChainAudioStepTests.cs.
+// accepts it, and the host (Services/Steps) handles exactly this kind; its execution is tested in ChainAudioStepTests.cs.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -44,11 +44,12 @@ describe("audio profile step of an action chain", () => {
   });
 
   it("is a step kind the host knows, taken from the saved profile like audio.profile", () => {
-    const host = readFileSync(join(__dirname, "../../EmberDeck/Services/LauncherService.cs"), "utf8");
-    expect(host).toMatch(/IsAudioStep\(JsonNode step\) => Str\(step\["type"\]\) == "audio"/);
-    expect(host).toContain('Str(step["target"])');
+    const steps = (file: string) => readFileSync(join(__dirname, "../../EmberDeck/Services/Steps", file), "utf8");
+    expect(steps("StepTable.cs")).toMatch(/new\("audio", null, /);
+    expect(steps("StepActions.cs")).toContain("AudioProfile.Saved(host.Profile(), id)");
     const window = mainWindowSource();
-    expect(window).toMatch(/AudioProfile\.Saved\(_profile, id\)/);
+    expect(window).toMatch(/Profile = \(\) => _profile,/);
+    expect(window).toMatch(/AudioProfile = ApplyAudioStepAsync,/);
     expect(window).toMatch(/ApplyAudioStepAsync\(JsonNode profile\) => await AudioWorkAsync\(\(\) => _audio\.ApplyProfileResult\(profile\)\)/);
   });
 });

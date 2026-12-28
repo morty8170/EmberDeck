@@ -154,9 +154,4 @@
     &.on > svg {color:var(--accent)}
     &.missing {opacity:.85}
   }
-
-  /* A built widget: captions, tracks and the empty part of a ring in the card's own colours. */
-  & .cw .cw-label {color:var(--u-dim)}
-  & .cw .cw-ring-track {stroke:var(--u-edge)}
-  & .cw .cw-track {background:var(--u-edge)}
 }

@@ -18,6 +18,10 @@ public sealed class RemoteRefused(string message) : InvalidOperationException(me
     /// app plan, E10: RemoteCommands.Data.cs, RemoteCommands.PcControl.cs).</summary>
     public static RemoteRefused PcOnly() => new RemoteRefused("Nur am PC möglich.");
 
+    /// <summary>An answer to the device and no fault of EmberDeck: a refusal or a "no", also as the reason why a step of a shortcut
+    /// did not run (PC locked or a right taken away in between).</summary>
+    internal static bool IsAnswer(Exception error) => error is RemoteRefused or StartCancelledException or Steps.StepFailedException { InnerException: RemoteRefused or StartCancelledException };
+
     /// <summary>On the allowlist, but not for this device: its tier ("Nur ansehen"), a data area it lacks, something
     /// that is not on its dashboard, a Home Assistant script or scene without the grant, a PC action without the grant
     /// "PC-Aktionen".</summary>
@@ -28,6 +32,9 @@ public sealed class RemoteRefused(string message) : InvalidOperationException(me
 
     /// <summary>A start while the Windows session is locked or not at this screen: nobody at the PC would see it.</summary>
     public static RemoteRefused Locked() => new RemoteRefused("Der PC ist gesperrt.");
+
+    /// <summary>What asks first was not asked, too long ago, or what stands behind it has changed since.</summary>
+    internal static RemoteRefused AskAgain() => new RemoteRefused("Die Rückfrage gilt nicht mehr. Bitte noch einmal tippen.");
 
     // "update.install" (RemoteCommands.Update.cs): why the update a device confirmed does not start.
     /// <summary>Not the version this PC offers now (a newer one came, it was taken back, it is loading again).</summary>
@@ -81,11 +88,19 @@ public sealed class RemoteHostHooks
     public Action<IRemoteCaller, string>? PcAction { get; init; }
     /// <summary>Called before something of "PC-Steuerung" changes, with what ("brightness", "oled on", "timer.start" …).</summary>
     public Action<IRemoteCaller, string>? PcControl { get; init; }
-    /// <summary>Runs a saved entry a device started that the PC itself would ask about (a script, a key combination, an
-    /// action chain, arguments, another start folder, a tile marked "Vor dem Ausführen bestätigen"), built anew from the
-    /// saved profile, without the PC's question: the device asked where the entry is marked (Android app plan, lane L8b;
-    /// RemoteCommands.Launch.cs, LauncherService.RunFromDeviceAsync). Null: such entries stay on the PC.</summary>
-    public Func<JsonObject, Task>? RunSaved { get; init; }
+    /// <summary>HDR of the PC's screens as Windows says it now (<see cref="HdrScreens.ReadAsync"/>), for "display.list". Null: a
+    /// device learns nothing about it.</summary>
+    public Func<Task<JsonArray>>? Hdr { get; init; }
+    /// <summary>Switches HDR of one screen (its Windows id, on or off) and answers what was read afterwards. A tap may wait
+    /// behind another switch: the action is called right before Windows gets it and throws <see cref="RemoteRefused"/> when it
+    /// must not happen any more. Null: HDR stays on the PC.</summary>
+    public Func<string, bool, Action, Task<JsonNode?>>? SwitchHdr { get; init; }
+    /// <summary>Runs a saved entry a device started, built anew from the saved profile (RemoteCommands.Launch.cs, StepRunner),
+    /// without a question on the PC: with the yes given on the device where the entry asks. It ends once the device is removed or
+    /// its rights change. Null: nothing saved starts from a device.</summary>
+    public Func<IRemoteCaller, JsonObject, Steps.StepConsent?, Task>? RunSaved { get; init; }
+    /// <summary>Why an entry asks before it starts, or null (StepRunner.Question). Without it everything asks (fail-closed).</summary>
+    public Func<Steps.StepEntry, Steps.StepQuestion?> Question { get; init; } = _ => new Steps.StepQuestion(true, [], false);
     /// <summary>Called before a Discord action runs, with the action ("mute", "join", "favorite on" …); looking through servers
     /// and channels is none. Null: Discord stays on the PC.</summary>
     public Action<IRemoteCaller, string>? DiscordAction { get; init; }
@@ -151,7 +166,8 @@ public sealed partial class RemoteCommandTable
     /// <summary>A "Programme starten" entry that also needs <paramref name="grant"/>.</summary>
     private static Entry Launch(RemoteScopes scopes, Grant grant, Func<RemoteCommandTable, Call, Task<JsonNode?>> run) => new(RemoteTier.Launch, scopes, run, grant);
 
-    /// <summary>Data area per demand topic (DemandService.Topics; a test keeps both lists equal).</summary>
+    /// <summary>Data area per demand topic (DemandService.Topics without "hdr", which only the panel holds; a test keeps both
+    /// lists equal).</summary>
     private static readonly FrozenDictionary<string, RemoteScopes> DemandScopes = new Dictionary<string, RemoteScopes>
     {
         ["storage"] = RemoteScopes.System,

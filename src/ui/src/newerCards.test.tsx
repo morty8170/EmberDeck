@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("./DeckContext", async (original) => ({ ...(await original<object>()), ...(await import("./test/fakeDeck")).fakeDeckHooks }));
 
 import type { CustomWidget } from "./custom";
-import { ActionPicker, CustomWidgetEditor, CustomWidgetView, useActionRunner } from "./CustomWidget";
+import { ActionPicker, CustomWidgetView, useActionRunner } from "./CustomWidget";
 import { ShortcutSettings } from "./dialogs/DashboardSettings";
 import { WidgetSettings } from "./dialogs";
 import { WidgetGrid } from "./Grid";
@@ -85,16 +85,13 @@ describe("a built widget with a block of a later version", () => {
   ] } as unknown as CustomWidget;
 
   it("shows the sentence there, and only the other block is a button", async () => {
-    const events: string[] = [], listener = (event: Event) => { events.push((event as CustomEvent<string>).detail); };
-    window.addEventListener("emberdeck:action", listener);
     await render(<CustomWidgetView custom={custom} />);
     expect([...document.querySelectorAll(".cw-block")].map((block) => block.textContent)).toEqual(["Mikro", `Bild${sentence}`, `HDR${sentence}`, `Regler${sentence}`]);
     expect(allByRole("button").map((b) => b.textContent)).toEqual(["Mikro"]);
     await click(document.querySelectorAll(".cw-block")[1]);
-    expect(events).toEqual([]);
+    expect(fakeDeck.actions.run).not.toHaveBeenCalled();
     await click(getByRole("button", "Mikro"));
-    expect(events).toEqual(["micMute"]);
-    window.removeEventListener("emberdeck:action", listener);
+    expect(fakeDeck.actions.run.mock.calls.map(([method, step]) => [method, (step as { type: string }).type])).toEqual([["shortcut.run", "mic"]]);
     setLanguage("en");
     cleanup();
     await render(<CustomWidgetView custom={custom} />);
@@ -130,25 +127,6 @@ describe("a built widget with a block of a later version", () => {
     expect(JSON.stringify(sent)).not.toContain("custom.run");
   });
 
-  it("keeps it in the builder: named, movable, without fields that would change it", async () => {
-    const onSave = vi.fn();
-    await render(<CustomWidgetEditor initial={custom} onSave={onSave} onClose={vi.fn()} />);
-    const chips = () => [...document.querySelectorAll<HTMLButtonElement>(".builder-blocks button")];
-    expect(chips().map((b) => b.textContent)).toEqual(["Knopf · Mikro", "Knopf · Bild", "Verlauf · HDR", `${sentence} · Regler`]);
-    for (const chip of chips().slice(1)) {
-      await click(chip);
-      expect(document.querySelector(".builder-fields")).toBeNull();
-      expect(document.querySelector(".builder-block")!.textContent).toContain(sentence);
-    }
-    await click(getByRole("button", "Baustein nach vorn"));
-    await click(getByRole("button", "Baustein kopieren"));
-    await click(chips()[0]);
-    expect(document.querySelector(".builder-fields")).not.toBeNull();
-    await click(getByRole("button", "Übernehmen"));
-    const [b1, b2, b3, b4] = custom.blocks;
-    expect(onSave).toHaveBeenCalledExactlyOnceWith({ layout: "column", blocks: [b1, b2, b4, b3, { ...b4, id: expect.any(String) }] });
-  });
-
   it("is listed in the preview of a file before it is loaded", async () => {
     const checked = checkWidgetImport({ name: "Neu", custom: { ...custom, blocks: [...custom.blocks, { id: "b5", type: "button", label: "Umschalten", action: { kind: "deck", action: "hdrToggle" }, source: { kind: "constructor", field: "find" } }] } }, { shortcuts: [], audioProfiles: [] });
     if (!checked.ok) throw new Error(checked.reason);
@@ -163,16 +141,13 @@ describe("a built widget with a block of a later version", () => {
 describe("the runner of every action", () => {
   // Cards and widgets do not hand it such an action today; whoever calls it next may.
   it("runs none of a later version, not even in part", async () => {
-    const heard = vi.fn();
-    window.addEventListener("emberdeck:action", heard);
-    const Run = ({ action }: { action: unknown }) => { const { execute, dialog } = useActionRunner(); return <><button onClick={() => execute(action as never)}>los</button>{dialog}</>; };
-    const tap = async (action: unknown) => { await render(<Run action={action} />); await click(getByRole("button", "los")); const asked = document.querySelector("[role=dialog]"); cleanup(); return !!asked; };
-    for (const action of [{ kind: "capture" }, { kind: "deck", action: "hdrToggle" }, { kind: "power", action: "hybridSleep" }, { kind: "power", action: "constructor" }]) expect([action, await tap(action)]).toEqual([action, false]);
-    expect([heard.mock.calls, fakeDeck.actions.run.mock.calls, fakeDeck.actions.toast.mock.calls]).toEqual([[], [], []]);
+    const Run = ({ action }: { action: unknown }) => { const execute = useActionRunner(); return <button onClick={() => execute(action as never, "x", "Demo")}>los</button>; };
+    const tap = async (action: unknown) => { await render(<Run action={action} />); await click(getByRole("button", "los")); cleanup(); };
+    for (const action of [{ kind: "capture" }, { kind: "deck", action: "hdrToggle" }, { kind: "power", action: "hybridSleep" }, { kind: "power", action: "constructor" }]) await tap(action);
+    expect([fakeDeck.actions.run.mock.calls, fakeDeck.actions.toast.mock.calls]).toEqual([[], []]);
     // The same with known ones, so the test would notice.
-    expect([await tap({ kind: "deck", action: "dnd" }), await tap({ kind: "power", action: "displayoff" }), await tap({ kind: "power", action: "sleep" })]).toEqual([false, false, true]);
-    expect([heard.mock.calls.length, fakeDeck.actions.run.mock.calls]).toEqual([1, [["power.action", { action: "displayoff" }]]]);
-    window.removeEventListener("emberdeck:action", heard);
+    for (const action of [{ kind: "deck", action: "dnd" }, { kind: "power", action: "sleep" }]) await tap(action);
+    expect(fakeDeck.actions.run.mock.calls).toEqual([["shortcut.run", { type: "dnd", target: "deck", value: "toggle", id: "x", label: "Demo" }], ["shortcut.run", { type: "power", target: "sleep", id: "x", label: "Demo" }]]);
   });
 });
 
@@ -181,16 +156,14 @@ describe("a long press of a later version", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const vibrate = vi.fn();
     Object.defineProperty(navigator, "vibrate", { value: vibrate, configurable: true });
-    const heard = vi.fn();
-    window.addEventListener("emberdeck:action", heard);
     const hold = async (longPress: unknown) => {
       const profile = start(widget("clock", longPress ? { longPress } : {}));
       await render(<WidgetGrid page={profile.layouts.standard[0]} editing={false} gap={12} columns={12} orientation="landscape" onLayout={vi.fn()} onConfigure={vi.fn()} onOpenWidget={vi.fn()} />);
       const card = document.querySelector("[gs-id]")!, menu = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
       await act(async () => { card.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); vi.advanceTimersByTime(700); });
       await act(async () => { card.dispatchEvent(menu); });
-      const seen = [vibrate.mock.calls.length, heard.mock.calls.length, menu.defaultPrevented];
-      cleanup(); vibrate.mockClear(); heard.mockClear();
+      const seen = [vibrate.mock.calls.length, fakeDeck.actions.run.mock.calls.length, menu.defaultPrevented];
+      cleanup(); vibrate.mockClear();
       return seen;
     };
     const none = await hold(undefined);
@@ -198,7 +171,6 @@ describe("a long press of a later version", () => {
     expect(await hold({ kind: "capture", what: "screen" })).toEqual(none);
     expect(await hold({ kind: "deck", action: "hdrToggle" })).toEqual(none);
     expect(await hold({ kind: "deck", action: "micMute" })).toEqual([1, 1, true]);
-    window.removeEventListener("emberdeck:action", heard);
   });
 
   it("stands in the picker as what it is and gives way only to another choice", async () => {
@@ -235,8 +207,8 @@ describe("a hotkey for an action of a later version", () => {
 });
 
 describe("a shortcut of a later version", () => {
-  const newer = [{ id: "s1", label: "HDR", type: "hdr", target: "all", value: "toggle" }, { id: "s2", label: "Ruhe", type: "relax" },
-    { id: "s3", label: "Abend", type: "app", target: "", steps: [{ type: "url", target: "https://example.com/" }, { type: "wait", target: "time", value: 2 }] }] as unknown as Shortcut[];
+  const newer = [{ id: "s1", label: "Beamen", type: "teleport", target: "all", value: "toggle" }, { id: "s2", label: "Ruhe", type: "relax" },
+    { id: "s3", label: "Abend", type: "app", target: "", steps: [{ type: "url", target: "https://example.com/" }, { type: "dim", target: "time", value: 2 }] }] as unknown as Shortcut[];
   beforeEach(() => { const profile = defaultProfile(); profile.shortcuts = structuredClone(newer); fakeDeck.reset({ profile }); });
 
   it("keeps its tile; the host answers the tap", async () => {
@@ -254,6 +226,21 @@ describe("a shortcut of a later version", () => {
       await type(getByRole("textbox", "Name"), name);
       await click(getByRole("button", "Speichern"));
       expect(fakeDeck.profile.shortcuts[i]).toEqual({ ...newer[i], label: name });
+    }
+  });
+
+  it("and one this version runs, but this editor cannot choose yet, keeps what it does as well", async () => {
+    const profile = defaultProfile(), known = [{ id: "s1", label: "HDR", type: "hdr", target: "all", value: "toggle" },
+      { id: "s2", label: "Abend", type: "app", target: "", steps: [{ type: "url", target: "https://example.com/" }, { type: "wait", target: "time", value: 2 }] }] as unknown as Shortcut[];
+    profile.shortcuts = structuredClone(known);
+    fakeDeck.reset({ profile });
+    await render(<ShortcutSettings />);
+    for (const [i, name] of ["Bildschirm", "Feierabend"].entries()) {
+      await click(document.querySelectorAll(".shortcut-card")[i]);
+      expect(document.body.textContent).not.toContain(sentence);
+      await type(getByRole("textbox", "Name"), name);
+      await click(getByRole("button", "Speichern"));
+      expect(fakeDeck.profile.shortcuts[i]).toEqual({ ...known[i], label: name });
     }
   });
 

@@ -19,5 +19,7 @@ export function useRecentReadings<T>(key: string, empty: () => T): { current: T;
   });
   return readings;
 }
+/** What a card kept a moment ago, for looking only: the editor shows the curve its card has. */
+export const lastReadings = <T,>(key: string): T | null => { const last = recent.get(key); return last && Date.now() - last.at < RECENT_MS ? last.value as T : null; };
 /** Each test starts without them (test/dom.tsx). */
 export const forgetReadings = () => recent.clear();

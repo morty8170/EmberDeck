@@ -342,11 +342,12 @@ public static partial class RemoteFieldPolicy
 
     /// <summary>Widget fields that never go to a device: agent sessions and monitors by id, OLED and hotkey behaviour,
     /// "Nicht stören" of the PC, built widgets and hold actions (addresses, shortcuts, programs), the PC's battery
-    /// notification, Steam friends' ids and the capture card's keys (no device shows that card yet).</summary>
+    /// notification, Steam friends' ids, the programs a shortcut card follows and the capture card's keys (no device shows that
+    /// card yet).</summary>
     private static readonly FrozenSet<string> CoreNeverWidgetConfigKeys = new[]
     {
         "pinnedSession", "monitorId", "exitOnInput", "hotkey", "timerDnd", "timerRepeat", "custom", "longPress", "batteryNotify", "friendFavorites",
-        "captureKeys",
+        "captureKeys", "programs",
     }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>The words a sensor id may keep on its way to a device (ruling R46, E11 relaxed for the data area System):

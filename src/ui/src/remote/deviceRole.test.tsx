@@ -230,7 +230,7 @@ describe("the dashboard on a device", () => {
   it("remote role sends no hotkeys.set", async () => {
     setDeck();
     function Probe() {
-      useHotkeys({ ready: true, profile: deck.value.profile as Profile, mode: "standard", selectMode: () => undefined, startPower: () => undefined });
+      useHotkeys({ ready: true, profile: deck.value.profile as Profile, mode: "standard", selectMode: () => undefined });
       return null;
     }
     asRole("panel");

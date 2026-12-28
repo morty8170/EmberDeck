@@ -3,14 +3,9 @@
 import type { DeckActions } from "../DeckContext";
 import { isHotkeyAction } from "../hotkeys";
 import { t } from "../i18n";
-import { lazyModule } from "../lazyPart";
 import { micMuteCalls, microphones } from "../mixer";
-import { notOnPhone } from "../notOnPhone";
 import { oledTarget } from "../oled";
-import type { SnapshotStore } from "../snapshotStore";
 import { modes, type Mode, type Profile, type Snapshot } from "../types";
-
-const captureAnswer = lazyModule(notOnPhone("capture/captureAnswer.ts", () => import("../capture/captureAnswer")), { nearPcOnly: true });
 
 export type HotkeyContext = {
   /** The live data at the moment of the press. */
@@ -21,14 +16,12 @@ export type HotkeyContext = {
   toast: DeckActions["toast"];
   update: DeckActions["update"];
   selectMode: (mode: Mode) => void;
-  /** The live data as it changes, for an action that ends later. */
-  store?: SnapshotStore;
 };
 
 const views: Record<string, Mode> = { viewStandard: "standard", viewGaming: "gaming", viewMedia: "media", viewDiscord: "discord", viewDevelopment: "development", viewStandby: "standby" };
 
 /** Runs the action `action` (unknown names do nothing). */
-export function runHotkeyAction(action: string, { snapshot, profile, mode, run, toast, update, selectMode, store }: HotkeyContext): void {
+export function runHotkeyAction(action: string, { snapshot, profile, mode, run, toast, update, selectMode }: HotkeyContext): void {
   if (!isHotkeyAction(action)) return;
   if (views[action]) return selectMode(views[action]);
   switch (action) {
@@ -55,12 +48,6 @@ export function runHotkeyAction(action: string, { snapshot, profile, mode, run, 
     case "toggleWindow": return void run("window.toggle");
     case "lock": return void run("power.action", { action: "lock" });
     case "displayOff": return void run("power.action", { action: "displayoff" });
-    case "captureShot": {
-      // The key of a capture card on the page says how it ended, else the deck's message does.
-      const since = Date.now();
-      void run("capture.shot", {}).then((asked) => { if (asked && store) void captureAnswer().then((m) => m.answerCapture(store, since, toast)).catch(() => undefined); });
-      return;
-    }
     case "sleepTimer":
       if (snapshot.sleepTimer?.active) { void run("sleep.cancel"); toast(t("Sleep-Timer beendet.")); }
       else void run("sleep.start", { mode: "time", minutes: 30, fade: 60 }).then((r) => { if (r) toast(t("Die Musik stoppt in {n} Minuten.", { n: 30 })); });

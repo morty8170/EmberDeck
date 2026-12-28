@@ -11,6 +11,7 @@
 //   hand.
 import { flushSync } from "react-dom";
 import type { PointerEvent as ReactPointerEvent } from "react";
+import { followHand, pressHand, type Point } from "../../editor/hand";
 import type { WidgetKind } from "../../types";
 import { boxesOf, placeOf } from "../layout/follow";
 import { addToPage, dropMove, dropNew, moveToPage, nothingKnown, pageOf, planMove, planNew, planResize, widgetOf, type Known, type NewWidget, type Plan } from "../layout/model";
@@ -19,10 +20,11 @@ import { sameSize, type Box, type PageSet, type Place, type Side, type Size } fr
 import type { StageFrame, StageGeometry } from "./stageFrame";
 import type { Still } from "./stillLab";
 
-export const HOLD_MS = 250;
+export { HOLD_MS } from "../../editor/hand";
+
 /** Resting this long on a page in the list turns the stage to it. */
 export const REST_MS = 400;
-const MOUSE_SLOP = 5, TOUCH_SLOP = 9, GRIP_SLOP = 3;
+const MOUSE_SLOP = 5, GRIP_SLOP = 3;
 /** A finger would cover the card: it is held a little above. */
 const FINGER_LIFT = 18;
 /** Another place counts once the hand stayed there this long: a quick move across the page does not shuffle every card. */
@@ -97,7 +99,6 @@ export interface StagePlace {
   picture(id: string): Still | null;
 }
 
-interface Point { x: number; y: number }
 interface Edges { left: number; top: number; right: number; bottom: number }
 interface Running {
   stop(): void;
@@ -143,74 +144,16 @@ export function createDrag(ports: () => DragPorts) {
   const calm = () => !!layer?.root.closest(".reduce-motion") || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 
   /* ---------- from a press to a gesture ---------- */
-  /** Waits until a press is a gesture. `hold`: a finger has to rest first; moving away before that ends it. */
+  /** Waits until a press is a gesture (editor/hand.ts). `hold`: a finger has to rest first. */
   const press = (event: PointerEvent, source: HTMLElement | null, slop: number, hold: boolean, start: (at: Point, touch: boolean, from: Point) => void) => {
     if (event.button !== 0 || !event.isPrimary) return;
     // Whatever is still on its way to its place is there now: the hand never waits.
     running?.finish?.();
     if (running) return;
     pressed?.();
-    const id = event.pointerId, touch = event.pointerType === "touch", rests = hold && touch, from = { x: event.clientX, y: event.clientY };
-    let at = from, timer = 0;
-    const stop = () => {
-      window.clearTimeout(timer);
-      if (source) delete source.dataset.stHold;
-      window.removeEventListener("pointermove", move, true);
-      window.removeEventListener("pointerup", over, true);
-      window.removeEventListener("pointercancel", over, true);
-      pressed = null;
-    };
-    const go = () => { stop(); start(at, touch, from); };
-    const move = (e: PointerEvent) => {
-      if (e.pointerId !== id) return;
-      at = { x: e.clientX, y: e.clientY };
-      if (Math.hypot(at.x - from.x, at.y - from.y) > (rests ? TOUCH_SLOP : slop)) (rests ? stop : go)();
-    };
-    const over = (e: PointerEvent) => { if (e.pointerId === id) stop(); };
-    window.addEventListener("pointermove", move, true);
-    window.addEventListener("pointerup", over, true);
-    window.addEventListener("pointercancel", over, true);
-    pressed = stop;
-    if (rests) { if (source) source.dataset.stHold = ""; timer = window.setTimeout(go, HOLD_MS); }
+    pressed = pressHand(event, source, { slop, hold, start, over: () => { pressed = null; } });
   };
-
-  /** What every gesture hears: its pointer, Escape, a window out of sight. Gives back the end of it. */
-  const listen = (pointer: number, on: { move(at: Point): void; up(): void; cancel(): void }) => {
-    const move = (event: PointerEvent) => {
-      if (event.pointerId !== pointer) return;
-      const last = event.getCoalescedEvents?.().at(-1) ?? event;
-      on.move({ x: last.clientX || event.clientX, y: last.clientY || event.clientY });
-    };
-    const up = (event: PointerEvent) => { if (event.pointerId === pointer) { on.move({ x: event.clientX, y: event.clientY }); on.up(); } };
-    const cancel = (event: PointerEvent) => { if (event.pointerId === pointer) on.cancel(); };
-    const key = (event: KeyboardEvent) => { if (event.key === "Escape") { event.preventDefault(); event.stopImmediatePropagation(); on.cancel(); } };
-    const hidden = () => { if (document.hidden) on.cancel(); };
-    let over = false;
-    // The click that ends a gesture belongs to nothing. It comes right after the button goes up, which may be long after the
-    // gesture's end (Escape); the next press has a click of its own.
-    const click = new AbortController(), guard = { capture: true, signal: click.signal };
-    const released = (event: PointerEvent) => { if (event.pointerId === pointer) window.setTimeout(() => click.abort(), 30); };
-    try { layer?.root.setPointerCapture(pointer); } catch { /* the pointer is gone already */ }
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", cancel);
-    window.addEventListener("keydown", key, true);
-    window.addEventListener("click", (event) => { event.preventDefault(); event.stopPropagation(); }, guard);
-    window.addEventListener("pointerup", released, guard);
-    window.addEventListener("pointercancel", released, guard);
-    window.addEventListener("pointerdown", () => { if (over) click.abort(); }, guard);
-    document.addEventListener("visibilitychange", hidden);
-    return () => {
-      if (over) return;
-      over = true;
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", cancel);
-      window.removeEventListener("keydown", key, true);
-      document.removeEventListener("visibilitychange", hidden);
-      try { layer?.root.releasePointerCapture(pointer); } catch { /* released */ }
-    };
-  };
+  const listen = (pointer: number, on: { move(at: Point): void; up(): void; cancel(): void }) => followHand(pointer, layer?.root, on);
 
   /* ---------- a widget in the hand ---------- */
   /** Its upper left corner in the window, drawn at `scale`. */

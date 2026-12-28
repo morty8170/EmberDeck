@@ -1,10 +1,14 @@
 // Dashboard sections of the settings: the shortcuts with their editor, and the targets of the menu bar.
 import "../locales/en-settings35";
+import "../locales/en-editors";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { GripVertical, Minus, Lock, AppWindow, ChevronRight, FileCode2, FolderOpen, Globe, Image as ImageIcon, Keyboard, Monitor, Pencil, Plus, Trash2 } from "lucide-react";
 import { dockLabels, type DockItem, type Shortcut } from "../types";
 import { useDeckActions, useProfile } from "../DeckContext";
 import { uid } from "../profile";
+import { actionsOf } from "../actions/actionsOf";
+import { everyTime, keepForeign, setEveryTime } from "../actions/asking";
+import { asksOnce } from "../actions/catalogue";
 import { useRadioGroup } from "../radioGroup";
 import { ChainAudioSteps } from "../ChainAudioSteps";
 import { dockIcons } from "../shell/Dock";
@@ -24,11 +28,14 @@ const shortcutTypes: { type: Shortcut["type"]; label: string; hint: string; Icon
   { type: "system", label: msg("Windows"), hint: msg("Windows-Einstellung öffnen"), Icon: Monitor },
 ];
 for (const item of shortcutTypes) localize(item, ["label", "hint"]);
-/** A start folder that is not the program's own makes the host ask every time (LauncherService.RequiresConfirmation). A
- * shortcut of a later version may have no target. */
-function ownStartFolder({ target, workingDirectory }: Shortcut) {
-  const folder = workingDirectory?.trim().replace(/[\\/]+$/, "");
-  return !!folder && folder.toLowerCase() !== (target ?? "").trim().replace(/\//g, "\\").replace(/\\[^\\]*$/, "").toLowerCase();
+/** The draft with the steps typed so far; half typed ones count as none and are named when it is saved. */
+function withSteps(draft: Shortcut, chain: string): Shortcut {
+  let steps: Shortcut["steps"];
+  try {
+    const typed: unknown = chain.trim() ? JSON.parse(chain) : undefined;
+    if (Array.isArray(typed) && typed.every((s) => s && typeof s === "object" && typeof s.type === "string" && (s.target === undefined || typeof s.target === "string"))) steps = typed;
+  } catch { /* half typed */ }
+  return { ...structuredClone(draft), steps };
 }
 const systemTargets = [["audio", msg("Sound")], ["display", msg("Anzeige")], ["discord", msg("Discord")]] as const;
 function ShortcutGlyph({ shortcut, size = 24 }: { shortcut: Pick<Shortcut, "type" | "icon">; size?: number }) {
@@ -73,11 +80,15 @@ export function ShortcutSettings() {
       setConfirmDelete(false);
       setDraft(null);
     };
-    // The host can remember a confirmed hotkey for this run. Keep its explicit "always ask" choice editable.
-    const forced = draft.type === "script" || !!chain.trim() || !!draft.arguments?.trim() || ownStartFolder(draft)
-      || (draft.type === "folder" && /^[\\/]{2}/.test(target.trim()));
-    const confirmHint = forced ? t("Immer aktiv bei Skripten, Startargumenten, eigenem Arbeitsverzeichnis, Netzwerkordnern und Aktionsketten.")
-      : draft.type === "hotkey" ? t("Ausgeschaltet fragt EmberDeck auf diesem PC einmal pro Tastenkombination und App-Start.") : undefined;
+    // The person's own never asks unless they want it to, whatever it does.
+    const now = withSteps(draft, chain), every = everyTime(now);
+    const setEvery = (on: boolean) => {
+      const next = withSteps(draft, chain), typed = JSON.stringify(next.steps);
+      setEveryTime(next, on);
+      setDraft({ ...next, steps: draft.steps });
+      // A step can carry the switch of an older version.
+      if (JSON.stringify(next.steps) !== typed) setChain(JSON.stringify(next.steps, null, 2));
+    };
     const setType = (type: Shortcut["type"]) => {
       if (type === draft.type) return;
       targets.current[draft.type] = draft.target;
@@ -99,6 +110,7 @@ export function ShortcutSettings() {
         const next: Shortcut = { ...draft, label: draft.label.trim(), steps };
         // Steps make a chain; a Windows page has none (the profile check would take it for an imported one).
         if (steps && next.type === "system") Object.assign(next, { type: "app", target: "" });
+        keepForeign(next, { shortcuts: profile.shortcuts, actions: actionsOf(profile) });
         update((p) => {
           const i = p.shortcuts.findIndex((s) => s.id === draft.id);
           if (i < 0) p.shortcuts.push(next);
@@ -132,7 +144,7 @@ export function ShortcutSettings() {
             </button>
           ))}
         </div>
-        <p className="muted editor-hint" aria-live="polite">{type && !newerShortcut(draft) ? type.hint : t(needsNewer)}</p>
+        <p className="muted editor-hint" aria-live="polite">{newerShortcut(draft) ? t(needsNewer) : type?.hint}</p>
         {type && (draft.type === "system" ? (
           <div className="shortcut-types compact" role="radiogroup" aria-label={t("Windows-Aktion")} onKeyDown={targetRadios.onKeyDown}>
             {systemTargets.map(([value, label], index) => (
@@ -154,8 +166,8 @@ export function ShortcutSettings() {
             {draft.type === "hotkey" && <small id="shortcut-keys" className="muted">{t("Tasten mit + verbinden: Buchstaben, Ziffern, F1–F24, Ctrl/Alt/Shift/Win (auch RCtrl, RAlt, RShift), Up/Down/Left/Right, Home/End/PgUp/PgDn, Ins/Del, Tab, Space, Backspace, Num0–Num9, PlayPause, NextTrack, PrevTrack, VolumeUp, VolumeDown, Mute.")}</small>}
           </label>
         ))}
-        <Toggle label={t("Vor dem Ausführen bestätigen")} disabled={forced} checked={forced || (draft.confirm ?? false)} onChange={(confirm) => setDraft({ ...draft, confirm })}
-          detail={confirmHint} />
+        <Toggle label={t("Jedes Mal fragen")} checked={every} onChange={setEvery}
+          detail={every ? t("Zeigt vor jedem Start, was gleich passiert.") : asksOnce(now) ? t("Aus einer Datei: fragt nur beim ersten Start.") : t("Startet sofort.")} />
         <div className="button-row">
           <button className="secondary-button" onClick={async () => { const icon = await run("icon.pick"); if (icon) setDraft({ ...draft, icon }); }}>
             <ImageIcon size={18} />{t("Eigenes Icon")}</button>

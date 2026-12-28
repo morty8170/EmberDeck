@@ -6,8 +6,8 @@ import { isCaptureKey } from "./capture/captureGrammar";
 import { allPages } from "./deviceLayouts";
 import { sourceNames, type Action, type CustomWidget, type DataSource } from "./custom";
 import { msg, t } from "./i18n";
-import { actionKinds, unknownName } from "./newer";
 import { shareableUrl } from "./widgetShare";
+import { stepProblem } from "./actions/stepCheck";
 
 /** Settings bound to this PC: the panel (monitor id, full screen), global hotkeys, game processes and the weather place. */
 export const deviceSettings = ["displayId", "fullscreen", "hotkeys", "gameProcesses", "weather"] as const;
@@ -42,22 +42,38 @@ export function keepDeviceSettings(imported: Profile, current: Profile): { profi
   return { profile, kept };
 }
 
-/** Shortcut types whose target is a path or address on this PC (paths often contain the Windows user name). */
-const localTargets: string[] = ["app", "folder", "script", "url"];
 /** Leaves the fields this version knows. Whether a further one of a later version is personal is not known here, so it stays
  * behind, on a known kind as on an unknown one (newer.ts). A new field that may be shared belongs into these lists. */
 const only = (value: object, keys: readonly string[]) => { for (const key of Object.keys(value)) if (!keys.includes(key)) delete (value as Record<string, unknown>)[key]; };
-const shortcutKeys = ["id", "label", "type", "target", "icon", "group", "confirm", "steps"];
 const customKeys = ["layout", "columns", "blocks"], ruleKeys = ["op", "value", "color", "hide"];
 const blockKeys = ["id", "type", "label", "text", "source", "unit", "decimals", "min", "max", "size", "color", "image", "action", "longAction", "rules"];
 /** What each kind has beside its kind; every source not named here has a field. */
 const actionKeys: Record<Action["kind"], string> = { deck: "action", power: "action", shortcut: "id", ha: "entity", url: "url", audio: "profile" };
 const sourceKeys: Partial<Record<DataSource["kind"], readonly string[]>> = { sensor: ["id"], ha: ["entity"], formula: ["expr", "vars"] };
-function clearTarget<T extends Omit<ShortcutStep, "type"> & { type: string }>(shortcut: T): T {
-  const newer = unknownName(shortcut.type, actionKinds);
-  only(shortcut, shortcutKeys);
-  if (newer || localTargets.includes(shortcut.type)) shortcut.target = "";
-  return shortcut;
+/** Kinds of a shortcut or step whose target means the same on every PC and says nothing about its person. */
+const openTargets = new Set(["hotkey", "audio", "package", "settings", "tool", "capture", "media", "volume", "mic", "sleeptimer", "dnd", "power", "view", "speedtest", "emberdeck", "discord", "wait"]);
+/** The power plans Windows ships (PowerPlanService.cs); an own plan's id belongs to one PC. */
+const windowsPlans = ["next", "381b4222-f694-41f0-9685-ff5bb260df2e", "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c", "a1841308-3541-4fab-bc81-f71556f20b4a", "e9a42b02-d5df-448d-aa00-03f14749eb61"];
+/** The words some kinds take instead of a screen or a timer. */
+const openWords: Record<string, string> = { hdr: "all", brightness: "all", oled: "auto", timer: "auto" };
+/** The rest names a path, an address, a text, a device, a home, a channel or a person: emptied, and so is what a kind of a newer
+ * version holds, or a known one that is not complete (nobody can say what stands there). An empty target stays in the profile
+ * as a step to choose again; the host never runs it. */
+const staysOpen = ({ type, target }: { type: string; target: string }) => openTargets.has(type) || (Object.hasOwn(openWords, type) && openWords[type] === target)
+  || (type === "theme" && target.startsWith("preset:")) || (type === "powerplan" && windowsPlans.includes(target.toLowerCase()));
+/** What a step has, and what only a tile has: free words the person sees and shares knowingly. */
+const stepKeys = ["type", "target", "value", "confirm"], shortcutKeys = [...stepKeys, "id", "label", "icon", "group", "steps"];
+/** The Windows tiles: only tiles, never a step, so the check of steps does not know them. */
+const windowsTiles = ["audio", "display", "discord"];
+function clearTarget(shortcut: Omit<ShortcutStep, "type"> & { type: string }, tile: boolean): void {
+  const all = shortcut as unknown as Record<string, unknown>;
+  only(shortcut, tile ? shortcutKeys : stepKeys);
+  if (typeof all.confirm !== "boolean") delete all.confirm;
+  // The steps of a chain are looked at one by one.
+  const keeps = tile && shortcut.type === "system" ? windowsTiles.includes(shortcut.target) : staysOpen(shortcut) && !stepProblem({ ...shortcut, steps: undefined });
+  if (!keeps) shortcut.target = "";
+  // A Windows tile has no value; that of a Discord button is the channel's number (which button it was stays).
+  if (!keeps || shortcut.type === "system" || shortcut.type === "discord") delete all.value;
 }
 
 /** An audio device in a profile for sharing: only which one it was, output or microphone. The profile keeps its parts, so
@@ -65,8 +81,8 @@ function clearTarget<T extends Omit<ShortcutStep, "type"> & { type: string }>(sh
 const sharedDevice = (flow: "Render" | "Capture"): AudioDeviceRef => ({ id: "shared", name: flow === "Render" ? t("Ausgabegerät") : t("Mikrofon") });
 
 /** An action of a built widget or a long press, for sharing: a web link keeps only scheme, host and path (the same rule
- * as the widget export, widgetShare.ts), a Home Assistant entity is emptied (the button stays; it asks before it runs
- * after an import anyway). Undefined drops an address that cannot be read as http(s) and an action of an unknown kind. */
+ * as the widget export, widgetShare.ts), a Home Assistant entity is emptied (the button stays). Where it came from stays
+ * behind: whoever takes the file over marks it anew. Undefined drops an address that cannot be read as http(s) and an action of an unknown kind. */
 function shareableAction(action: Action | undefined): Action | undefined {
   if (!action || !Object.hasOwn(actionKeys, action.kind)) return undefined;
   only(action, ["kind", "confirm", actionKeys[action.kind]]);
@@ -105,7 +121,7 @@ const offeredPingTargets = ["8.8.8.8", "9.9.9.9"];
 /**
  * A copy for sharing (community, help forum, another person): layouts, appearance, themes and widget settings stay;
  * left out are the device settings above (weather place, monitor id, hotkeys, game processes), an own ping address,
- * program paths, arguments and addresses of shortcuts, notes, checklists, picture folders (picture frame and the
+ * program paths, arguments and addresses of shortcuts, the programs a shortcut card follows, notes, checklists, picture folders (picture frame and the
  * background of Standby), news feed addresses (they can contain access
  * parameters), GitHub repositories, Steam and Discord favourites, the audio devices of audio profiles (their Windows name
  * and id; name, view, volumes and apps of a profile stay), the battery devices and the screens (for screenshots) chosen for a widget, Home Assistant
@@ -130,8 +146,8 @@ export function shareableProfile(profile: Profile): Profile {
   delete s.standby?.photoSource;
   if (s.pingTarget && !offeredPingTargets.includes(s.pingTarget)) delete s.pingTarget;
   for (const shortcut of p.shortcuts) {
-    clearTarget(shortcut);
-    shortcut.steps?.forEach(clearTarget);
+    clearTarget(shortcut, true);
+    shortcut.steps?.forEach((step) => clearTarget(step, false));
   }
   for (const audio of s.audioProfiles ?? []) {
     if (audio.output) audio.output = sharedDevice("Render");
@@ -143,7 +159,7 @@ export function shareableProfile(profile: Profile): Profile {
     for (const w of page.widgets) {
       const c = w.config;
       delete c.notes; delete c.lists; delete c.photoSource; delete c.newsFeeds; delete c.githubRepos;
-      delete c.friendFavorites; delete c.haEntities; delete c.monitorId; delete c.pinnedSession; delete c.batteryDevices;
+      delete c.friendFavorites; delete c.haEntities; delete c.monitorId; delete c.pinnedSession; delete c.batteryDevices; delete c.programs;
       // A screen chosen for screenshots is one of this PC: elsewhere the card begins with the main one.
       if (c.captureKeys) c.captureKeys = [...new Set(c.captureKeys.map((key) => key.startsWith("screen:") && isCaptureKey(key) ? "screen:main" : key))];
       clearCustom(c.custom);

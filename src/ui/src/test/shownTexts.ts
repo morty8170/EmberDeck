@@ -55,9 +55,11 @@ const csharp = (folder: string) => filesIn(folder, /\.cs$/);
 const literal = String.raw`(\$@|@\$|\$|@)?"((?:[^"\\\n]|\\.)*)"`;
 const unescape = (raw: string) => raw.replace(/\\(?:u([0-9a-fA-F]{4})|([\s\S]))/g, (_, hex: string | undefined, sign: string) =>
   hex ? String.fromCharCode(parseInt(hex, 16)) : sign === "n" ? "\n" : sign === "t" ? "\t" : sign);
-/** Texts that stand side by side in both languages: Loc.T(de, en), w.T(de, en), L.T(de, en) and new(de, en). */
+/** A row of the host's table of steps (StepTable.cs): its last two texts are the name in both languages. */
+const stepRow = String.raw`\bnew\((?="[a-z]+", (?:null|"[a-z]+"), "[a-z]+", StepNeeds\.)`;
+/** Texts that stand side by side in both languages: Loc.T(de, en), w.T(de, en), L.T(de, en), new(de, en) and the steps' names. */
 export function csharpPairs(): TextPair[] {
-  const call = new RegExp(String.raw`(?:\b(?:Loc|L|w)\.T|\bnew)\(\s*${literal}\s*,\s*${literal}\s*\)`, "g");
+  const call = new RegExp(String.raw`(?:(?:\b(?:Loc|L|w)\.T|\bnew)\(\s*|${stepRow}[^\n]*StepValue\.\w+,\s*)${literal}\s*,\s*${literal}\s*\)`, "g");
   return [...csharp("src/EmberDeck"), ...csharp("src/EmberDeck.Setup")].flatMap((file) => {
     const source = read(file);
     return [...source.matchAll(call)].map((m) => ({ where: at(file, source, m.index), german: unescape(m[2]), english: unescape(m[4]) }));
@@ -77,13 +79,13 @@ function calls(source: string, start: RegExp): [number, number][] {
     return [m.index, i];
   });
 }
-/** `paired`: in a call with the other language beside it (Loc.T, w.T, L.T); `logged`: only written to the log (Log.*);
+/** `paired`: in a call with the other language beside it (Loc.T, w.T, L.T, a row of the steps); `logged`: only written to the log (Log.*);
  * `part`: joined with + to a longer text, or cut where a value of an interpolated string holds a string of its own. */
 export interface CsharpText extends ShownText { paired: boolean; logged: boolean; part: boolean }
 /** Every string of a C# folder outside comments, each value of an interpolated one as "{}". */
 export function csharpTexts(folder: string): CsharpText[] {
   return csharp(folder).flatMap((file) => {
-    const source = read(file), pairs = calls(source, /\b(?:Loc|L|w)\.T\(/g), logs = calls(source, /\bLog\.\w+\(/g);
+    const source = read(file), pairs = [...calls(source, /\b(?:Loc|L|w)\.T\(/g), ...calls(source, new RegExp(stepRow, "g"))], logs = calls(source, /\bLog\.\w+\(/g);
     const inside = (spans: [number, number][], index: number) => spans.some(([from, to]) => index > from && index < to);
     return [...source.matchAll(new RegExp(literal, "g"))].flatMap((m) => {
       const line = source.slice(source.lastIndexOf("\n", m.index) + 1, m.index);

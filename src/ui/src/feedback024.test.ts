@@ -76,6 +76,10 @@ describe("bridge timeouts", () => {
     for (const method of ["background.pick", "photos.pickFolder", "profile.import", "profile.export", "diagnostics.export", "games.scanFolder", "icon.pick"])
       expect(timeoutFor(method)).toBe(600_000);
     expect(timeoutFor("games.library")).toBe(90_000);
+    // A shortcut asks inside its own call, and its pauses may last a minute after that.
+    expect(timeoutFor("shortcut.run")).toBe(600_000);
+    // Not from a phone: a call made without a connection waits as long as this and would start something minutes later.
+    expect(timeoutFor("shortcut.start")).toBe(90_000);
   });
 });
 

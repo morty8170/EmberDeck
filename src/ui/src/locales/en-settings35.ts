@@ -26,7 +26,6 @@ export const enSettings35: Record<string, string> = {
   "Spotify bleibt verbunden. Der Hinweis unten betrifft nur das erneute Anmelden.": "Spotify stays connected. The note below is only about signing in again.",
   "{on} von {n} Spielen schalten auf Gaming. Antippen zum Ändern.": "{on} of {n} games switch to Gaming. Tap to change.",
   "Diesen Shortcut löschen?": "Delete this shortcut?",
-  "Immer aktiv bei Skripten, Startargumenten, eigenem Arbeitsverzeichnis, Netzwerkordnern und Aktionsketten.": "Always on for scripts, launch arguments, a custom working directory, network folders and action chains.",
   // ---- Seiten & Profile: after a switch or a restored backup (MoreSettings.tsx) ----
   "Es gilt wieder dein bisheriges Profil. Was du seit dem Wechsel geändert hast, ist nicht dabei.": "Your previous profile applies again. What you changed since the switch is not included.",
   "Seitdem hast du schon etwas anderes geändert. Den Stand davor findest du unter „Seiten & Profile“ als „Vor der Wiederherstellung …“.": "You have already changed something else since. You will find the state from before under “Pages & profiles” as “Before restoring …”.",
@@ -207,7 +206,7 @@ export const enSettings35: Record<string, string> = {
   "Pop-ups, Ton, Nicht stören": "Pop-ups, sound, do not disturb",
   "Profil angelegt: eine Kopie der aktuellen Einrichtung.": "Profile created: a copy of the current setup.",
   "Profil gewechselt.": "Profile switched.",
-  "Profil importiert. Importierte Shortcuts fragen vor dem Ausführen nach – abschaltbar pro Shortcut.": "Profile imported. Imported shortcuts ask before they run – can be switched off per shortcut.",
+  "Profil importiert. Shortcuts daraus fragen beim ersten Start einmal.": "Profile imported. Its shortcuts ask once, at their first start.",
   "Profile werden gelesen …": "Reading profiles …",
   "Profilname": "Profile name",
   "Programm wählen": "Choose program",

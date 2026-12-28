@@ -24,17 +24,27 @@ export function LoadErrorDialog({ reason }: { reason: string }) {
   // The unreadable file is copied to a name that is never rotated before anything replaces it.
   const preserve = async () => { const kept = await run("profile.preserve"); return kept !== undefined; };
   /** Reads a state, keeps the unreadable file, then loads the state tolerantly. A file from elsewhere asks before its
-   *  actions run, like any import. */
-  const take = async (read: () => Promise<SavedProfile | null | undefined>, done: (repairs: number) => string, imported = false) => {
-    const saved = await read();
-    if (!saved || !(await preserve())) return;
+   *  actions run, like any import; its keyboard shortcuts come switched off, because a key press asks nobody (an ordinary import
+   *  keeps those of this PC, which cannot be read here). `file`: the number of such a file. */
+  const take = async (read: () => Promise<SavedProfile | null | undefined>, done: (repairs: number) => string, file?: number) => {
+    const saved = await read(), imported = file !== undefined;
+    if (!saved) return;
+    // Not taken over after all: what stands in the file does not count as foreign.
+    const drop = () => { if (imported) void run("import.dismiss", { file }); };
+    if (!(await preserve())) return drop();
     try {
       const { profile, repairs } = loadRepairedProfile(saved);
-      if (!replace(imported ? markImportedActions(profile) : profile)) return;
+      const keys = imported && profile.settings.hotkeys?.enabled ? profile.settings.hotkeys : undefined;
+      if (keys) keys.enabled = false;
+      if (!replace(imported ? markImportedActions(profile) : profile)) return drop();
       clearLoadError();
-      toast(done(repairs.length));
+      toast(done(repairs.length) + (keys ? ` ${t("Tastenkürzel daraus sind ausgeschaltet.")}` : ""));
     }
-    catch (error) { toast(t("Auch diese Sicherung ist nicht lesbar: {message}", { message: profileErrorText(error) })); }
+    catch (error) { drop(); toast(t("Auch diese Sicherung ist nicht lesbar: {message}", { message: profileErrorText(error) })); }
+  };
+  const takeFile = async () => {
+    const read = await run("profile.import");
+    if (read) await take(async () => read.data, (count) => repaired(t("Profil aus der Datei übernommen. Shortcuts daraus fragen beim ersten Start einmal."), count), read.file);
   };
   const repaired = (text: string, count: number) => count ? `${text} ${t("{count} ungültige Einträge wurden ausgelassen oder auf den Standard gesetzt.", { count })}` : text;
   const restore = (day: string) => take(() => run("backups.read", { day }), (count) => count
@@ -61,7 +71,7 @@ export function LoadErrorDialog({ reason }: { reason: string }) {
     </>}
     <h3>{t("Aus Datei")}</h3>
     <div className="help-actions">
-      <button className="secondary-button" onClick={() => void take(() => run("profile.import"), (count) => repaired(t("Profil aus der Datei übernommen. Shortcuts fragen vor dem ersten Start nach.") , count), true)}>
+      <button className="secondary-button" onClick={() => void takeFile()}>
         <FileUp size={18} />{t("Datei importieren …")}</button>
     </div>
     <h3>{t("Neu beginnen")}</h3>

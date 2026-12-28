@@ -24,6 +24,8 @@ import {markImportedAction, markImportedCustom, sampleCustom, validAction, valid
 import {validOnboarding} from "./onboarding/validate";
 import {validPlacement} from "./portrait";
 import {validMixerList} from "./mixer";
+import {actionsOf} from "./actions/actionsOf";
+import {markForeign, ownWork} from "./actions/asking";
 import {keepAudioProfiles, validAudioProfiles} from "./audioProfiles";
 import {validModeTriggers} from "./modeTriggers";
 import {isLanguage, localize, msg, t} from "./i18n";
@@ -165,7 +167,7 @@ export const widgetCatalog: Record<
   volume: { name: msg("Lautstärke"), description: msg("Lautstärke direkt einstellen; der Name öffnet den Mixer."), minW: 2, minH: 2, w: 2, h: 2 },
   micmute: { name: msg("Mikro stumm"), description: msg("Windows-Mikrofon mit einem Tipp stumm schalten."), minW: 2, minH: 2, w: 2, h: 2 },
   dnd: { name: msg("Nicht stören"), description: msg("Pop-up-Meldungen mit einem Tipp pausieren."), minW: 2, minH: 2, w: 2, h: 2 },
-  custom: { name: msg("Eigenes Widget"), description: msg("Im Baukasten zusammenstellen: Werte, Ringe, Verläufe, Knöpfe und Schalter mit eigenen Daten."), minW: 2, minH: 2, w: 4, h: 2 },
+  custom: { name: msg("Eigenes Widget"), description: msg("Selbst zusammenstellen: Werte, Ringe, Verläufe, Knöpfe und Schalter mit eigenen Daten."), minW: 2, minH: 2, w: 4, h: 2 },
   power: { name: msg("PC-Aktionen"), description: msg("Sperren, Energiesparen, Neustart, Herunterfahren: als Gruppe oder einzelne Kachel."), minW: 2, minH: 2, w: 4, h: 2 },
   notes: { name: msg("Notizen"), description: msg("Mehrere Notizen direkt auf dem Dashboard schreiben, speichert von selbst."), minW: 2, minH: 2, w: 4, h: 3 },
   checklist: { name: msg("Checkliste"), description: msg("Aufgaben abhaken, ordnen und mehrere Listen führen."), minW: 2, minH: 2, w: 4, h: 3 },
@@ -629,6 +631,10 @@ function clampPlace(w: Widget, unit: GridUnit): boolean {
   Object.assign(w, next);
   return true;
 }
+/** A program with its own shortcuts on a card: a name as Windows shows it running, never a path. */
+const validProgram = (p: NonNullable<Widget["config"]["programs"]>[number]) => !!p && typeof p === "object" && typeof p.exe === "string" && /^[^\\/:*?"<>|\p{C}]{1,100}$/u.test(p.exe)
+  && typeof p.name === "string" && p.name.length > 0 && p.name.length <= 100
+  && Array.isArray(p.shortcuts) && p.shortcuts.length <= 100 && p.shortcuts.every((id) => typeof id === "string" && id.length <= 100);
 /** One check per widget setting, named by its key, so an error can say which field is wrong (never its content). */
 const configChecks: [field: string, bad: (c: Widget["config"], w: Widget) => boolean][] = [
   ["title", (c) => c.title !== undefined && (typeof c.title !== "string" || c.title.length > 60)],
@@ -648,6 +654,7 @@ const configChecks: [field: string, bad: (c: Widget["config"], w: Widget) => boo
   ["showDate", (c) => c.showDate !== undefined && typeof c.showDate !== "boolean"],
   ["limitsAgent", (c) => c.limitsAgent !== undefined && !["codex", "claude"].includes(c.limitsAgent)],
   ["shortcutGroup", (c) => c.shortcutGroup !== undefined && (typeof c.shortcutGroup !== "string" || c.shortcutGroup.length > 60)],
+  ["programs", (c, w) => c.programs !== undefined && (w.kind !== "shortcuts" || !Array.isArray(c.programs) || c.programs.length > 20 || !c.programs.every(validProgram))],
   ["haEntities", (c) => c.haEntities !== undefined && (!Array.isArray(c.haEntities) || c.haEntities.length > 24 || c.haEntities.some((e) => typeof e !== "string" || e.length > 200))],
   ["timerDnd", (c) => c.timerDnd !== undefined && typeof c.timerDnd !== "boolean"],
   ["timerRepeat", (c) => c.timerRepeat !== undefined && typeof c.timerRepeat !== "boolean"],
@@ -674,7 +681,7 @@ function invalidConfig(w: Widget): string | undefined {
 const validKind = ({ type, target }: { type: string; target?: string }, not: string) => typeof target === "string" && type !== not && actionKinds.includes(type)
   || unknownName(type, actionKinds) && (target === undefined || (typeof target === "string" && target.length <= 2000));
 const invalidShortcutBase = (shortcut: Shortcut) => !shortcut || typeof shortcut !== "object" || typeof shortcut.id !== "string" || typeof shortcut.label !== "string" ||
-  !validKind(shortcut, "audio");
+  !validKind(shortcut, "wait");
 const invalidShortcutDetails = (shortcut: Shortcut) =>
   (shortcut.arguments !== undefined && (typeof shortcut.arguments !== "string" || shortcut.arguments.length > 2000)) ||
   (shortcut.workingDirectory !== undefined && (typeof shortcut.workingDirectory !== "string" || shortcut.workingDirectory.length > 260)) ||
@@ -920,23 +927,23 @@ export function repairProfile(value: unknown): { profile: Profile; repairs: Repa
   const profile = checkProfile(structuredClone(value), repairs);
   return { profile: validateProfile(profile), repairs };
 }
-/** A profile file can come from someone else: its shortcuts start programs, scripts and key presses, its widgets
- * switch Home Assistant entities and open web pages. After an import each shortcut asks for the Windows
- * confirmation first (switchable off per shortcut once checked), and Home Assistant and web actions of widgets and
- * saved widget templates ask in the dashboard. News feeds in the home network wait for a confirmation in the widget.
- * System shortcuts without steps only open fixed Windows pages and stay as they are. Games added by hand start an EXE
- * too: the host asks before their first start. */
-export function markImportedActions(profile: Profile): Profile {
-  for (const shortcut of profile.shortcuts) if (shortcut.type !== "system" || shortcut.steps) shortcut.confirm = true;
+/** A profile file can come from someone else: its shortcuts start programs, scripts and key presses, its widgets do the same with
+ * their buttons and long presses. Each gets the marks and asks once, before its first start, unless `current`, the profile the person
+ * uses now, has the same already (actions/asking.ts; what is harmless never asks, that is the host's table). News feeds in the home
+ * network wait for a confirmation in the widget. System shortcuts without steps only open fixed Windows pages and stay as they are.
+ * Games added by hand start an EXE too: the host asks before their first start. */
+export function markImportedActions(profile: Profile, current?: Profile): Profile {
+  const own = ownWork(current?.shortcuts ?? [], current && actionsOf(current));
+  for (const shortcut of profile.shortcuts) if (shortcut.type !== "system" || shortcut.steps) markForeign(shortcut, own);
   for (const game of profile.settings.games?.manual ?? []) game.confirm = true;
   // Also the own pages of device layouts: their actions came with the file too.
   for (const page of allPages(profile))
     for (const w of page.widgets) {
-      if (w.config.custom) markImportedCustom(w.config.custom);
-      markImportedAction(w.config.longPress);
+      if (w.config.custom) markImportedCustom(w.config.custom, own);
+      markImportedAction(w.config.longPress, own);
       if (w.config.newsFeeds) markImportedFeeds(w.config.newsFeeds);
     }
-  for (const t of profile.settings.widgetTemplates ?? []) markImportedCustom(t.custom);
+  for (const t of profile.settings.widgetTemplates ?? []) markImportedCustom(t.custom, own);
   return profile;
 }
 export function overlaps(

@@ -9,6 +9,8 @@ public static class CommandErrors
 {
     public static string Describe(Exception error, string command)
     {
+        // Names the step and holds the text of its reason already (also of a start Windows blocked).
+        if (error is Steps.StepFailedException) return error.Message;
         if (AppControl.Blocked(error)) return AppControl.Describe(error);
         if (error is StartCancelledException || Own(error)) return error.Message;
         if (error is Capture.CaptureException capture) return Describe(capture.Error);
@@ -32,6 +34,14 @@ public static class CommandErrors
         Capture.CaptureError.Full => "Das Laufwerk ist voll.",
         _ => "Das hat nicht geklappt.",
     };
+
+    /// <summary>For an error with a text of EmberDeck that nobody throws here because it is handed on (a waiting call, the end of a
+    /// run): without this <see cref="Describe"/> would take it for one of .NET, because the library throws it first.</summary>
+    public static T Thrown<T>(T error) where T : Exception
+    {
+        try { throw error; }
+        catch (T) { return error; }
+    }
 
     /// <summary>Thrown by EmberDeck itself with one of its own texts (not by Windows or a library).</summary>
     private static bool Own(Exception error) =>
