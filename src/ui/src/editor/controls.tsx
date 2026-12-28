@@ -6,38 +6,46 @@ import { ChevronRight, Minus, Pencil, Plus, type LucideIcon } from "lucide-react
 import { deferredWriter, type DeferredWriter } from "../deferredWrite";
 import { evenRow, nameWidth } from "../evenRow";
 import { useFlushOnExit } from "../exitFlush";
-import { t } from "../i18n";
+import { locale, t } from "../i18n";
 import { useRadioGroup } from "../radioGroup";
 
 /** The longest word of a name, in em: its letters get smaller before it would break (editor.css, --word). */
 export const longestWord = (name: string) => ({ "--word": Math.max(...name.split(/[\s-]+/).map((word) => nameWidth(word, 1) * 1.04)).toFixed(2) }) as CSSProperties;
 
-/** Text while it is typed: written after a short pause, when the field is left, when it goes away and when EmberDeck closes.
- * What changes elsewhere ("Rückgängig") takes its place while nothing waits. */
-export function useTyped(value: string, write: (text: string) => void) {
-  const [text, setText] = useState(value), [known, setKnown] = useState(value), latest = useRef(write), waiting = useRef(false);
+const fields = new Set<() => void>();
+/** Everything that still waits for its pause is written now: before a step back, and before the editor closes. */
+export const writeTyped = () => { for (const flush of [...fields]) flush(); };
+/** Text (or a colour) while it is typed: written after a short pause, when the field is left, when it goes away and when
+ * EmberDeck closes. What changes elsewhere ("Rückgängig") takes its place while nothing waits, but never something that only
+ * means the `same` as what stands there ("2," while the 5 is still to come). */
+export function useTyped(value: string, write: (text: string) => void, same?: (typed: string, value: string) => boolean) {
+  const [text, setText] = useState(value), [known, setKnown] = useState(value), latest = useRef(write), waiting = useRef(false), inside = useRef(false);
   const writer = useRef<DeferredWriter<string> | null>(null);
   // Nothing is written that is there already: no step for it.
   latest.current = (next) => { if (next !== value) write(next); };
   writer.current ??= deferredWriter((next) => { waiting.current = false; latest.current(next); });
-  if (value !== known) { setKnown(value); if (!waiting.current) setText(value); }
+  if (value !== known) { setKnown(value); if (!waiting.current && !(inside.current && same?.(text, value))) setText(value); }
   const flush = () => writer.current!.flush();
-  useLayoutEffect(() => () => writer.current?.flush(), []);
+  useLayoutEffect(() => { const own = () => writer.current?.flush(); fields.add(own); return () => { fields.delete(own); own(); }; }, []);
   useFlushOnExit(flush);
-  return { text, flush, set: (next: string) => { waiting.current = true; setText(next); writer.current!.set(next); } };
+  return { text, flush, set: (next: string) => { waiting.current = true; setText(next); writer.current!.set(next); },
+    enter: () => { inside.current = true; }, leave: () => { inside.current = false; flush(); if (same?.(text, value)) setText(value); } };
 }
+/** A number as a person of this language writes it. */
+export const decimalText = (value: number) => String(value).replace(".", (1.1).toLocaleString(locale()).charAt(1));
 type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange">;
 /** `check`: what is wrong with a text, or null. A wrong one is never written: the field says why, and has the old text again
- * once it is left. Escape takes back what was typed, before it does anything else. */
-export function TypedInput({ value, onWrite, inputRef, check, ...props }: InputProps & { value: string; onWrite: (text: string) => void; inputRef?: RefObject<HTMLInputElement | null>; check?: (text: string) => string | null }) {
+ * once it is left. `same`: what is typed and what is kept mean the same (useTyped). Escape takes back what was typed, before
+ * it does anything else. */
+export function TypedInput({ value, onWrite, inputRef, check, same, ...props }: InputProps & { value: string; onWrite: (text: string) => void; inputRef?: RefObject<HTMLInputElement | null>; check?: (text: string) => string | null; same?: (typed: string, value: string) => boolean }) {
   const id = useId(), [wrong, setWrong] = useState<string | null>(null), [kept, setKept] = useState(false), start = useRef(value), shown = useRef(false);
-  const { text, set, flush } = useTyped(value, (next) => { const issue = check?.(next) ?? null; if (shown.current) setWrong(issue); if (!issue) onWrite(next); });
+  const { text, set, flush, enter, leave } = useTyped(value, (next) => { const issue = check?.(next) ?? null; if (shown.current) setWrong(issue); if (!issue) onWrite(next); }, same);
   useEffect(() => { shown.current = true; return () => { shown.current = false; }; }, []);
   const back = (to: string) => { set(to); flush(); setWrong(null); };
   return <>
-    <input {...props} ref={inputRef} value={text} autoComplete="off" spellCheck={false} aria-invalid={wrong !== null || undefined} aria-describedby={wrong !== null || kept ? id : undefined} onFocus={() => { start.current = value; }}
+    <input {...props} ref={inputRef} value={text} autoComplete="off" spellCheck={false} aria-invalid={wrong !== null || undefined} aria-describedby={wrong !== null || kept ? id : undefined} onFocus={() => { start.current = value; enter(); }}
       onChange={(event) => { const next = event.target.value; setKept(false); if (wrong !== null && !check?.(next)) setWrong(null); set(next); }}
-      onBlur={() => { flush(); if (check?.(text)) { back(value); setKept(true); } }}
+      onBlur={() => { leave(); if (check?.(text)) { back(value); setKept(true); } }}
       onKeyDown={(event) => {
         if (event.key === "Enter") { event.preventDefault(); flush(); }
         if (event.key === "Escape" && text !== start.current) { event.preventDefault(); event.stopPropagation(); back(start.current); }
@@ -48,6 +56,12 @@ export function TypedInput({ value, onWrite, inputRef, check, ...props }: InputP
 /** A name that is a field at the same time, with a pencil that says so. */
 export function NameInput({ label, ...props }: Parameters<typeof TypedInput>[0] & { label: string }) {
   return <label className="we-name"><TypedInput {...props} aria-label={label} /><Pencil size={18} aria-hidden="true" /></label>;
+}
+/** A colour of the person's own. The picker tells every movement of the pointer: the field follows at once, the widget gets the
+ * colour after a pause, as one step. */
+export function ColorField({ label, value, onWrite, className, on }: { label: string; value: string; onWrite: (color: string) => void; className?: string; on?: boolean }) {
+  const { text, set, flush } = useTyped(value, onWrite);
+  return <label className={className} style={{ "--own": text } as CSSProperties} data-on={on ? "" : undefined}><input type="color" aria-label={label} value={text} onChange={(event) => set(event.target.value)} onBlur={flush} /></label>;
 }
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="we-field"><span>{label}</span>{children}</label>;

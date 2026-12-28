@@ -12,6 +12,7 @@ import { t } from "../i18n";
 import { isTextField } from "../keyboardFocus";
 import { isTopOverlay, keepTabInside, registerOverlay } from "../overlayStack";
 import { editorPlaces, type EditorPlaces, type Size } from "./places";
+import { quietAt } from "./hand";
 import "./editor.css";
 
 export interface EditorShellProps {
@@ -43,9 +44,10 @@ export interface EditorShellProps {
 /** What was changed is saved by itself; here it says so. */
 function Saved() {
   const saving = useSaving(), failed = saving === "Nicht gespeichert", busy = saving === "Speichert …", Icon = failed ? CloudOff : busy ? LoaderCircle : Check;
-  // All its words lie on each other, so the place is always as wide as the longest and nothing beside it moves.
+  // All its words lie on each other, so the place is always as wide as the longest and nothing beside it moves. In a narrow
+  // window only the symbol shows, but never when something was not saved (editor.css).
   const now = saving || "Gespeichert";
-  return <span className="we-saved" data-failed={failed || undefined}><Icon size={17} aria-hidden="true" /><span>{["Gespeichert", "Speichert …", "Nicht gespeichert"].map((text) => <span key={text} data-off={text !== now || undefined}>{t(text)}</span>)}</span></span>;
+  return <span className="we-saved" data-failed={failed || undefined} title={t(now)}><span className="sr-only" role="status">{failed ? t(now) : ""}</span><Icon size={17} aria-hidden="true" /><span className="we-saved-words" aria-hidden={failed || undefined}>{["Gespeichert", "Speichert …", "Nicht gespeichert"].map((text) => <span key={text} data-off={text !== now || undefined}>{t(text)}</span>)}</span></span>;
 }
 
 export function EditorShell({ icon: Icon, title, card: { width: cardWidth, height: cardHeight }, changed, saves, canUndo, canRedo, onUndo, onRedo, settings, onDone, onEscape, said, left, right, children }: EditorShellProps) {
@@ -93,7 +95,7 @@ export function EditorShell({ icon: Icon, title, card: { width: cardWidth, heigh
       <button type="button" className="we-icon" aria-label={t("Rückgängig")} title={t("Rückgängig")} data-off={!changed || undefined} disabled={!canUndo} onClick={onUndo}><Undo2 size={21} aria-hidden="true" /></button>
       <button type="button" className="we-icon" aria-label={t("Wiederholen")} title={t("Wiederholen")} data-off={!canRedo || undefined} disabled={!canRedo} onClick={onRedo}><Redo2 size={21} aria-hidden="true" /></button>
       {settings && <button type="button" className="we-icon" aria-label={settings.label} title={settings.label} aria-pressed={settings.open} onClick={settings.onToggle}><Settings2 size={21} aria-hidden="true" /></button>}
-      <button type="button" className="we-done" onClick={onDone}>{t("Fertig")}</button>
+      <button type="button" className="we-done" onClick={(event) => { if (event.detail) quietAt({ x: event.clientX, y: event.clientY }, ".we-layer:not([data-leaving])"); onDone(); }}>{t("Fertig")}</button>
     </header>
     <DialogBoundary>
       <aside className="we-left">{left(places, head)}</aside>

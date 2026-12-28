@@ -48,6 +48,21 @@ export function pressHand(event: PointerEvent, source: HTMLElement | null, { slo
   return stop;
 }
 
+/** A second tap right after the one that closed something must not hit what lies below: presses near that place do nothing for a
+ * moment. One that began in it is taken to its end. `free`: what may be pressed all the same (it was opened again). */
+export function quietAt(place: Point, free = "", ms = 650) {
+  const until = performance.now() + ms, near = (event: MouseEvent) => Math.hypot(event.clientX - place.x, event.clientY - place.y) < 60, over = new AbortController();
+  let held = false;
+  const take = (event: MouseEvent) => {
+    if (event.type === "pointerdown" ? performance.now() < until && near(event) && !(free && event.target instanceof Element && event.target.closest(free)) : held) { event.preventDefault(); event.stopImmediatePropagation(); if (event.type === "pointerdown") held = true; }
+    if (event.type === "click" && held) held = false;
+    if (performance.now() >= until && !held) over.abort();
+  };
+  // The click of the tap that closed it is on its way already: only what begins from now on counts.
+  for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "contextmenu"] as const) window.addEventListener(type, take, { capture: true, signal: over.signal });
+  window.setTimeout(() => { if (!held) over.abort(); else window.setTimeout(() => over.abort(), 1000); }, ms);
+}
+
 /** Once something is in the hand (`busy`), a finger no longer scrolls the list it came from: else the browser takes the movement
  * and ends the gesture. The handler has to be there before the touch begins, on something around the list; until the hold is over
  * the list scrolls as usual. Gives back the end of it. */

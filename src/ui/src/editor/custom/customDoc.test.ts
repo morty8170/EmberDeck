@@ -110,6 +110,9 @@ describe("the sizes offered", () => {
     expect(sizesThatCount(parts, { layout: "grid", columns: 2 }, { width: 780, height: 339 }, 0)).toEqual(["m", "l"]);
     expect(sizesThatCount(parts, { layout: "grid", columns: 1 }, { width: 334, height: 600 }, 0)).toEqual([]);
   });
+  it("are none for a part that is not on the card, whatever the others do", () => {
+    for (const count of [2, 5, 9, 12]) expect(sizesThatCount(Array.from({ length: count }, () => part()), { layout: "row" }, { width: 340, height: 137 }, -1), `${count}`).toEqual([]);
+  });
   it("are none where every size looks the same", () => {
     expect(sizes(12)).toEqual([]);
     expect(sizes(1)).toEqual([]);

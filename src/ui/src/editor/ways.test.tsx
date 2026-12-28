@@ -123,3 +123,33 @@ describe("a card in its editor", () => {
     expect([drawn.mounts, drawn.now]).toEqual([2, 1]);
   });
 });
+
+describe("the press that closes the menu", () => {
+  const press = async (on: Element) => {
+    await act(async () => { on.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, isPrimary: true })); });
+    // The surface stays until the finger is up, so nothing below it gets the rest of the press.
+    const still = !!document.querySelector(".menu-shield");
+    await act(async () => { on.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, cancelable: true })); (on as HTMLElement).click(); });
+    await settle();
+    return still;
+  };
+  it("lies on a surface of its own over the whole dashboard, and is over with it", async () => {
+    await grid(page(widget("custom", "own", 0)));
+    await hold("own");
+    const shield = document.querySelector(".menu-shield")!;
+    // Below the menu, above everything else.
+    expect(shield.compareDocumentPosition(menu()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(await press(shield)).toBe(true);
+    expect([menu(), document.querySelector(".menu-shield"), asked]).toEqual([null, null, []]);
+  });
+  it("is over too when the finger slides away, and Escape closes the menu at once", async () => {
+    await grid(page(widget("custom", "own", 0)));
+    await hold("own");
+    const shield = document.querySelector(".menu-shield")!;
+    await act(async () => { shield.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 })); shield.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); await new Promise((done) => setTimeout(done, 120)); });
+    expect(document.querySelector(".menu-shield")).toBeNull();
+    await hold("own");
+    await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    expect([menu(), document.querySelector(".menu-shield")]).toEqual([null, null]);
+  });
+});

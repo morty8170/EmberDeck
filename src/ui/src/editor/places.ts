@@ -1,7 +1,8 @@
 // Geometry of the editors: the part a finger means, where something carried lands, and how a window is divided. Pure.
 import type { Point } from "./hand";
 
-export interface Box { id: string; x: number; y: number; w: number; h: number }
+/** `plain`: a ring, bar or curve the card has no room for: it shows only the number. */
+export interface Box { id: string; x: number; y: number; w: number; h: number; plain?: boolean }
 
 const outside = (from: number, length: number, at: number) => Math.max(from - at, 0, at - from - length);
 const distance = (box: Box, { x, y }: Point) => Math.hypot(outside(box.x, box.w, x), outside(box.y, box.h, y));

@@ -1,7 +1,7 @@
 // Something else in place of what a part shows or does: what the person set by hand stays.
 import { describe, expect, it } from "vitest";
 import { validCustom, type Block } from "../../custom";
-import { swapped, untouched } from "./swap";
+import { asButton, asSwitch, swapped, untouched } from "./swap";
 
 const cpu: Omit<Block, "id"> = { type: "ring", label: "Prozessor", source: { kind: "sensor", id: "windows/cpu/load" }, unit: "%", min: 0, max: 100, rules: [{ op: ">", value: "90", color: "#ff9b8f" }] };
 const heat: Omit<Block, "id"> = { type: "value", label: "Prozessor-Temperatur", source: { kind: "sensor", id: "/cpu/t" }, unit: "°C", rules: [{ op: ">", value: "85", color: "#ff9b8f" }] };
@@ -38,9 +38,22 @@ describe("another action", () => {
     expect(swapped(block(mute), mute, lock, "action")).toEqual({ id: "b", ...lock });
     expect(swapped(block(mute, { label: "Psst", sign: "star" }), mute, lock, "action")).toEqual({ id: "b", ...lock, label: "Psst", sign: "star" });
   });
-  it("turns a button into a switch and back, with what the switch shows", () => {
+  it("turns a button into a switch where the choice is one", () => {
     expect(swapped(block(mute), mute, dnd, "action")).toEqual({ id: "b", ...dnd });
-    expect(swapped(block(dnd), dnd, lock, "action")).toEqual({ id: "b", ...lock });
+  });
+  it("leaves a switch a switch: its state, name and look stay, only the tap is another one", () => {
+    expect(swapped(block(dnd), dnd, lock, "action")).toEqual({ ...block(dnd), action: lock.action });
+    // One ready-made switch for another brings its own state; a state the person chose stays.
+    const mic: Omit<Block, "id"> = { type: "toggle", label: "Mikro stumm", source: { kind: "audio", field: "micMuted" }, action: { kind: "deck", action: "micMute" } };
+    expect(swapped(block(dnd), dnd, mic, "action")).toEqual({ id: "b", ...mic });
+    const own = block(dnd, { label: "Lampe", source: { kind: "ha", entity: "light.a" } });
+    expect(swapped(own, dnd, mic, "action")).toEqual({ ...own, action: mic.action });
+  });
+  it("is a button or a switch as the person says, and nothing else of it changes", () => {
+    expect(asButton(block(dnd, { size: "l", color: "#112233" }), "bellOff")).toEqual({ id: "b", type: "button", label: "Nicht stören", sign: "bellOff", action: dnd.action, size: "l", color: "#112233" });
+    expect(asSwitch(block(mute, { longAction: lock.action }), { kind: "audio", field: "micMuted" })).toEqual({ id: "b", type: "toggle", label: "Mikro stumm", source: { kind: "audio", field: "micMuted" }, action: mute.action, longAction: lock.action });
+    // A value it showed already is what the switch shows.
+    expect(asSwitch(block(lock, { source: dnd.source }), undefined).source).toEqual(dnd.source);
   });
   it("on a long press, or on a value, adds only the action", () => {
     expect(swapped(block(mute), mute, lock, "longAction")).toEqual({ ...block(mute), longAction: lock.action });

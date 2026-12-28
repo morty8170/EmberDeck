@@ -1,6 +1,6 @@
 // "Etwas anderes" in place of what a part shows or does. What came by itself (name, symbol, unit, warning) comes anew with the
 // choice; what the person set by hand stays. Pure.
-import type { Block, CustomWidget } from "../../custom";
+import type { Block, CustomWidget, DataSource } from "../../custom";
 import { lookOf, sameParts, warningOf, withLook } from "./customDoc";
 
 type Made = Omit<Block, "id">;
@@ -24,15 +24,25 @@ export function swapped(block: Block, was: Made | undefined, made: Made, what: S
     return withLook(next, lookOf(block)!);
   }
   if (!action) return next;
+  // A switch stays one: what it shows is a choice of its own. Only one ready-made switch in place of another brings its state.
+  if (block.type === "toggle" && (made.type !== "toggle" || JSON.stringify(block.source) !== JSON.stringify(was?.source))) return { ...next, action };
   if (block.type !== "button" && block.type !== "toggle") return { ...next, action };
-  const symbol = block.type === "toggle" || !block.sign || block.sign === was?.sign;
-  // A button and a switch become one another as the choice wants it.
-  if (made.type === "toggle") { delete next.sign; next.source = source; } else if (block.type === "toggle") delete next.source;
-  next.type = made.type;
   next.action = action;
   if (named || !block.label) next.label = made.label;
-  if (made.type === "button" && symbol) { delete next.sign; if (made.sign) next.sign = made.sign; }
+  if (made.type === "toggle") { delete next.sign; next.type = "toggle"; next.source = source; return next; }
+  if (!block.sign || block.sign === was?.sign) { delete next.sign; if (made.sign) next.sign = made.sign; }
   return next;
+}
+/** A switch as a button that does the same. */
+export function asButton(block: Block, sign: string | undefined): Block {
+  const { source: _state, word: _word, ...next } = structuredClone(block);
+  return { ...next, type: "button", ...(sign ? { sign } : {}) };
+}
+/** A button as a switch that does the same. `state`: what the shelf's switch for this action shows; else what stood on the
+ * button, or nothing until the person chooses it. */
+export function asSwitch(block: Block, state: DataSource | undefined): Block {
+  const { sign: _sign, ...next } = structuredClone(block), source = state ?? next.source;
+  return { ...next, type: "toggle", ...(source ? { source: structuredClone(source) } : {}) };
 }
 
 /** Nothing in it was made by hand: it is empty, or just as one of the ready-made ones. */

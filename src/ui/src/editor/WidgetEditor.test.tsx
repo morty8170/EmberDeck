@@ -207,6 +207,7 @@ describe("a part", () => {
     await typed("Voll bei", "50,5");
     await press("Nachkommastellen erhöhen");
     await type(document.querySelector('input[aria-label="Eigene Farbe"]')!, "#112233");
+    await pause();
     expect(block("cpu")).toMatchObject({ unit: "Pkt", max: 50.5, decimals: 1, color: "#112233" });
     await press("Akzent");
     expect(block("cpu")).not.toHaveProperty("color");
@@ -285,7 +286,8 @@ describe("ready-made widgets", () => {
     await click(getByRole("button", "Vorlage „Internet“"));
     expect(ids()).toEqual(["cpu", "ping", "mute"]);
     expect(part("Upload")).toBeTruthy();
-    await press("Zurück");
+    // The one above the widget; a picture of a ready-made one has a button of that name, too.
+    await click(getByRole("button", "Zurück", document.querySelector(".we-trial")!));
     expect(part("Upload")).toBeFalsy();
     await click(getByRole("button", "Vorlage „Internet“"));
     await press("Übernehmen");
@@ -851,4 +853,326 @@ it("speaks English with the interface", async () => {
   const text = document.querySelector(".we-layer")!.textContent! + [...document.querySelectorAll(".we-layer [aria-label]")].map(nameOf).join(" ");
   // What the person named stays as it is.
   expect(text.replaceAll("Mikro stumm", "").replaceAll("Prozessor", "").replaceAll("Lampe", "").replaceAll("Mein PC", "")).not.toMatch(/[äöüß]|\b(und|der|die|das|ist|nicht)\b/);
+});
+
+/* ---------- what the second review found ---------- */
+const colour = async (label: string, ...values: string[]) => { for (const value of values) await type(document.querySelector(`input[type="color"][aria-label="${label}"]`)!, value); };
+const many = (n: number) => Array.from({ length: n }, (_, i) => `#11${(16 + i).toString(16)}33`);
+const headUndo = () => getByRole("button", "Rückgängig", document.querySelector(".we-head")!) as HTMLButtonElement;
+
+describe("a colour chosen in the picker", () => {
+  it("is one step however far the pointer goes, and everything before it can still be taken back", async () => {
+    await open();
+    await area("Internet");
+    await click(tile("Upload"));
+    await click(part("Prozessor"));
+    await more();
+    const steps = fakeDeck.history.past.length;
+    await colour("Eigene Farbe", ...many(40));
+    // It shows at once; the profile hears of it after a pause.
+    expect(document.querySelector<HTMLInputElement>('input[aria-label="Eigene Farbe"]')!.value).toBe("#113733");
+    expect(fakeDeck.history.past.length).toBe(steps);
+    await pause();
+    expect([block("cpu").color, fakeDeck.history.past.length]).toEqual(["#113733", steps + 1]);
+    while (!headUndo().disabled) await click(headUndo());
+    expect([block("cpu"), labels()]).toEqual([cpu, ["Prozessor", "Ping", "Mikro stumm"]]);
+  });
+  it("taken back before its pause is over does not come again", async () => {
+    await open();
+    await click(part("Prozessor"));
+    await more();
+    await colour("Eigene Farbe", "#114433");
+    await ctrl("z");
+    await pause();
+    expect(block("cpu")).toEqual(cpu);
+  });
+  it("of a rule too, and it is not lost when the editor closes right after", async () => {
+    const rules = [{ op: "<" as const, value: "5", color: "#445566" }];
+    await open({ layout: "row", blocks: [{ ...cpu, rules }, ping] });
+    await click(part("Prozessor"));
+    const steps = fakeDeck.history.past.length;
+    await colour("Farbe", ...many(10));
+    await press("Fertig");
+    expect([block("cpu").rules, fakeDeck.history.past.length]).toEqual([[{ ...rules[0], color: "#111933" }], steps + 1]);
+  });
+});
+
+describe("a number typed slowly", () => {
+  const slow = async (name: string, ...texts: string[]) => { await focus(field(name)); for (const text of texts) { await type(field(name), text); await pause(); } };
+  it("keeps its comma while it is typed, and shows with the comma of the language", async () => {
+    await open();
+    await click(part("Prozessor"));
+    await more();
+    await slow("Voll bei", "2", "2,");
+    expect(field("Voll bei").value).toBe("2,");
+    await slow("Voll bei", "2,5");
+    expect(block("cpu").max).toBe(2.5);
+    await blur(field("Voll bei"));
+    expect(field("Voll bei").value).toBe("2,5");
+    cleanup();
+    setLanguage("en");
+    await open({ layout: "row", blocks: [{ ...cpu, max: 50.5 }, ping] });
+    await click(part("Prozessor"));
+    await more();
+    expect(field("Full at").value).toBe("50.5");
+  });
+  it("so does a unit with a space in it", async () => {
+    await open();
+    await click(part("Ping"));
+    await more();
+    const unit = () => [...document.querySelectorAll(".we-field")].find((f) => f.textContent!.startsWith("Einheit"))!.querySelector("input")!;
+    await focus(unit());
+    await type(unit(), "pro ");
+    await pause();
+    expect(unit().value).toBe("pro ");
+    await type(unit(), "pro s");
+    await pause();
+    expect(block("ping").unit).toBe("pro s");
+  });
+});
+
+describe("a place on the widget", () => {
+  const show = async () => { await open(three(), { title: "Kiste" }); await area("Vorlagen"); await click(getByRole("button", "Vorlage „Internet“")); };
+  it("counts among the parts that show, also while a ready-made one is only tried", async () => {
+    await show();
+    await area("Zeit");
+    await drag(tile("Uhrzeit"), 1015, 250);
+    expect(labels()).toEqual(["Download", "Upload", "Ping", "Uhrzeit"]);
+    cleanup();
+    await show();
+    await area("Zeit");
+    await drag(tile("Uhrzeit"), 815, 250);
+    expect(labels()).toEqual(["Download", "Uhrzeit", "Upload", "Ping"]);
+  });
+  it("is kept while the web address for it is typed", async () => {
+    await open();
+    await area("Knöpfe");
+    await drag(tile("Webseite öffnen"), 705, 250);
+    await type(document.querySelector(".we-form input")!, "example.com");
+    await act(async () => { document.querySelector("form")!.requestSubmit(); });
+    await settle();
+    expect(labels()).toEqual(["Example", "Prozessor", "Ping", "Mikro stumm"]);
+  });
+});
+
+describe("a switch", () => {
+  const lamp: Block = { id: "lamp", type: "toggle", label: "Lampe", source: { kind: "ha", entity: "light.demo" }, action: { kind: "ha", entity: "light.demo" } };
+  it("can run anything and goes on showing its own state", async () => {
+    await open({ layout: "row", blocks: [lamp, ping] });
+    await click(part("Lampe"));
+    await click(getByRole("button", /^Etwas anderes tun/));
+    await click(tile("Nächste Ansicht"));
+    expect(block("lamp")).toEqual({ ...lamp, action: { kind: "deck", action: "nextView" } });
+  });
+  it("becomes a button and back only where that is chosen", async () => {
+    await open({ layout: "row", blocks: [lamp, mute] });
+    await click(part("Lampe"));
+    await more();
+    await click(getByRole("radio", "Knopf"));
+    expect(block("lamp")).toEqual({ id: "lamp", type: "button", label: "Lampe", sign: "light", action: lamp.action });
+    await click(getByRole("radio", "Schalter"));
+    expect(block("lamp")).toEqual(lamp);
+    await press("Zurück zur Auswahl");
+    await click(part("Mikro stumm"));
+    await more();
+    await click(getByRole("radio", "Schalter"));
+    expect(block("mute")).toEqual({ id: "mute", type: "toggle", label: "Mikro stumm", source: { kind: "audio", field: "micMuted" }, action: mute.action });
+  });
+  it("says its state in the opened part with the word of its tile, never 0 or 1", async () => {
+    const quiet: Block = { id: "dnd", type: "toggle", label: "Nicht stören", source: { kind: "deck", field: "dnd" }, action: { kind: "deck", action: "dnd" } };
+    await open({ layout: "row", blocks: [quiet, { id: "mic", type: "value", label: "Mikro", source: { kind: "audio", field: "micMuted" } }] });
+    await click(part("Nicht stören"));
+    await more();
+    expect(getByRole("button", /^Anderer Wert: Nicht stören/).querySelector("small")!.textContent).toBe("Aus");
+  });
+});
+
+it("no two tiles of an area look the same and do different things", async () => {
+  await open();
+  await area("Knöpfe");
+  const names = allByRole("button").filter((b) => b.dataset.tile).map((b) => b.querySelector(".we-tile-name")!.textContent);
+  expect(names.filter((name, i) => names.indexOf(name) !== i)).toEqual([]);
+  expect(names).toEqual(expect.arrayContaining(["Mikro stumm", "Nicht stören"]));
+  // A button that does something else stays a button.
+  await click(part("Mikro stumm"));
+  await click(getByRole("button", /^Etwas anderes tun/));
+  await click(tile("Nicht stören"));
+  expect(block("mute")).toEqual({ id: "mute", type: "button", label: "Nicht stören", sign: "bellOff", action: { kind: "deck", action: "dnd" } });
+});
+
+describe("a widget that is replaced", () => {
+  const show = async () => { await open(three(), { title: "Kiste" }); await area("Vorlagen"); await click(getByRole("button", "Vorlage „Internet“")); };
+  const mine = ["cpu", "ping", "mute"];
+  it("says so when a tile takes over the ready-made one, and one tap leads all the way back", async () => {
+    await show();
+    // It is true before the tap as well.
+    expect(foot()).toBe("Es gilt, sobald du weitermachst. „Zurück“ lässt alles, wie es war.");
+    await area("Zeit");
+    await click(tile("Uhrzeit"));
+    expect(message()).toBe("Vorlage „Internet“ übernommen, „Uhrzeit“ hinzugefügt.");
+    await back();
+    expect([ids(), own().config.title]).toEqual([mine, "Kiste"]);
+  });
+  it("says so when a part of the ready-made one is dragged, moved or removed", async () => {
+    await show();
+    await spot("pointerdown", 750, 250, document.querySelector(".we-hits")!);
+    await spot("pointermove", 760, 250);
+    await spot("pointermove", 1010, 250);
+    await pause(120);
+    await spot("pointerup", 1010, 250);
+    await pause(60);
+    expect([labels(), message()]).toEqual([["Upload", "Ping", "Download"], "Vorlage „Internet“ übernommen"]);
+    await back();
+    expect(ids()).toEqual(mine);
+    cleanup();
+    await show();
+    await key(part("Upload"), "Delete");
+    expect([labels(), message()]).toEqual([["Download", "Ping"], "Vorlage „Internet“ übernommen, „Upload“ entfernt."]);
+    await back();
+    expect(ids()).toEqual(mine);
+  });
+  it("still leads back after „Fertig“, whatever was tapped since", async () => {
+    await show();
+    await area("Zeit");
+    await click(tile("Uhrzeit"));
+    await click(tile("Datum"));
+    expect(message()).toBeNull();
+    await press("Fertig");
+    expect(toasts()).toEqual(["Vorlage „Internet“ übernommen"]);
+    await act(async () => { fakeDeck.actions.toast.mock.calls.at(-1)![1]!.run(); });
+    expect([ids(), own().config.title]).toEqual([mine, "Kiste"]);
+  });
+  it("after „Leer anfangen“ as well, in the editor and after it", async () => {
+    await open();
+    await area("Vorlagen");
+    await press("Leer anfangen");
+    await area("Zeit");
+    await click(tile("Uhrzeit"));
+    expect(message()).toBe("Neu angefangen, „Uhrzeit“ hinzugefügt.");
+    await click(tile("Datum"));
+    await press("Fertig");
+    expect(toasts()).toEqual(["Neu angefangen"]);
+    await act(async () => { fakeDeck.actions.toast.mock.calls.at(-1)![1]!.run(); });
+    expect(ids()).toEqual(mine);
+  });
+  it("says nothing once it was taken back", async () => {
+    await show();
+    await press("Übernehmen");
+    await click(headUndo());
+    await press("Fertig");
+    expect([ids(), toasts()]).toEqual([mine, []]);
+  });
+});
+
+it("a part a rule hides opens on a card with equal places too, with the sizes it would have", async () => {
+  await open({ layout: "grid", columns: 2, blocks: [cpu, hidden, ping, mute, { ...ping, id: "p2", label: "Zwei" }] });
+  await click(part("Leise"));
+  expect(field("Name des Teils").value).toBe("Leise");
+  expect(document.querySelector(".we-body")!.textContent).not.toContain("Alle Teile sind gleich groß");
+  expect(allByRole("radio").map(nameOf)).toEqual(expect.arrayContaining(["Mittel", "Groß"]));
+});
+
+describe("a look without room on this card", () => {
+  it("is said below the looks, and only then", async () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) { return this.classList.contains("cw") ? 150 : 800; });
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) { return this.classList.contains("cw") ? 44 : 700; });
+    await open({ layout: "row", blocks: [cpu, { ...ping, label: "Reaktionszeit" }] });
+    await click(part("Prozessor"));
+    await pause(20);
+    const body = () => document.querySelector(".we-body")!.textContent;
+    expect(document.querySelector('.we-card [data-block="cpu"] .cw-dial')).toBeNull();
+    expect(body()).toContain("Für „Ring“ ist auf dieser Karte kein Platz. Auf einer größeren erscheint er.");
+    await click(getByRole("radio", "Zahl"));
+    await pause(20);
+    expect(body()).not.toContain("kein Platz. Auf");
+  });
+  it("is not said where the ring stands on the card", async () => {
+    await open();
+    await click(part("Prozessor"));
+    await pause(20);
+    expect(document.querySelector('.we-card [data-block="cpu"] .cw-dial')).not.toBeNull();
+    expect(document.querySelector(".we-body")!.textContent).not.toContain("kein Platz. Auf");
+  });
+});
+
+describe("„Nicht gespeichert“", () => {
+  it("is said once to a screen reader, and stands there in words", async () => {
+    await open();
+    await area("Internet");
+    await click(tile("Upload"));
+    const told = () => document.querySelector('.we-status [role="status"]')!.textContent;
+    expect(told()).toBe("");
+    await act(async () => { fakeDeck.setSaving("Nicht gespeichert"); });
+    expect([state(), told()]).toEqual(["Nicht gespeichert", "Nicht gespeichert"]);
+    expect(document.querySelector<HTMLElement>(".we-saved")!.title).toBe("Nicht gespeichert");
+  });
+});
+
+it("a ready-made widget is one button, with nothing to press inside it", async () => {
+  const errors = vi.spyOn(console, "error");
+  await open();
+  await area("Vorlagen");
+  expect(document.querySelectorAll("button button, button [role=switch]")).toHaveLength(0);
+  expect(allByRole("button").filter((b) => nameOf(b).startsWith("Vorlage „"))).not.toHaveLength(0);
+  expect(errors.mock.calls.map(([text]) => String(text)).filter((text) => text.includes("descendant"))).toEqual([]);
+});
+
+it("a narrow search says „Suchen“ instead of half a question", async () => {
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) { return this.classList.contains("we-search") ? 190 : 800; });
+  await open();
+  const input = document.querySelector<HTMLInputElement>(".we-search input")!;
+  expect([input.placeholder, input.labels![0]!.textContent]).toEqual(["Suchen", "Was willst du sehen?"]);
+});
+
+describe("the shelf", () => {
+  it("comes back scrolled as it was left", async () => {
+    await open();
+    await area("PC");
+    const list = () => document.querySelector<HTMLElement>(".we-list")!;
+    await act(async () => { list().scrollTop = 140; list().dispatchEvent(new Event("scroll")); });
+    await click(part("Prozessor"));
+    await press("Zurück zur Auswahl");
+    expect(list().scrollTop).toBe(140);
+    await area("Zeit");
+    expect(list().scrollTop).toBe(0);
+  });
+  it("says short that there is no value, and names its switches in the plural", async () => {
+    await open();
+    await area("PC");
+    expect(tile("FPS").querySelector("small")!.textContent).toBe("kein Wert");
+    cleanup();
+    setLanguage("en");
+    await open();
+    await click(getByRole("radio", "Buttons"));
+    expect([...document.querySelectorAll(".we-board h3")].map((h) => h.textContent)).toContain("Switches");
+  });
+});
+
+describe("the keyboard's place after going back", () => {
+  it("is the part at the same place, or the search when none is left", async () => {
+    await open(three(), { title: "Kiste" });
+    keyboard();
+    await area("Vorlagen");
+    await click(getByRole("button", "Vorlage „Internet“"));
+    await press("Übernehmen");
+    await pause(20);
+    expect(focused()?.dataset.part).toBe(blocks()[0].id);
+    await focus(part("Upload"));
+    await ctrl("z", focused()!);
+    await pause(20);
+    expect(focused()?.dataset.part).toBe("ping");
+    await ctrl("y", focused()!);
+    await pause(20);
+    expect(nameOf(focused()!)).toContain("Upload");
+  });
+  it("is not lost when a ready-made one is left again", async () => {
+    await open(three(), { title: "Kiste" });
+    keyboard();
+    await area("Vorlagen");
+    await click(getByRole("button", "Vorlage „Internet“"));
+    await focus(part("Ping"));
+    await key(focused()!, "Escape");
+    await pause(20);
+    expect(focused()?.dataset.part).toBe("mute");
+  });
 });

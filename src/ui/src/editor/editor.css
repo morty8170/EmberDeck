@@ -22,13 +22,14 @@
 .we-head { grid-area: 1 / 1 / 2 / 3; display: flex; align-items: center; gap: 6px; min-height: 64px; min-width: 0; margin: 0 calc(var(--we-gap) * -1); padding: 0 var(--we-gap); background: var(--s-bg); }
 .we-kind { flex: none; color: var(--accent); margin: 0 6px 0 4px; }
 .we-head h1 { font-size: max(19px, calc(23px * var(--t))); font-weight: 680; letter-spacing: -.02em; line-height: 1.15; white-space: nowrap; }
-.we-head-search { flex: 1 1 0; min-width: 0; display: flex; justify-content: center; }
+/* Beside the title, above the shelf it belongs to. */
+.we-head-search { flex: 1 1 0; min-width: 0; display: flex; justify-content: flex-start; margin-left: 8px; }
 .we-head-search .we-search { width: min(100%, 420px); padding: 0 8px; }
 /* Its place is there from the first moment, as wide as the longest of its words. */
 .we-status { flex: none; display: flex; justify-content: flex-end; min-width: 0; }
 .we-status[data-off] { visibility: hidden; }
-.we-saved > span { display: grid; }
-.we-saved > span > span { grid-area: 1 / 1; }
+.we-saved-words { display: grid; }
+.we-saved-words > span { grid-area: 1 / 1; }
 .we-saved [data-off] { visibility: hidden; }
 .we-saved { display: flex; align-items: center; gap: 6px; padding-right: 6px; color: var(--u-dim); font-size: max(13px, calc(13.5px * var(--t))); white-space: nowrap; }
 .we-saved[data-failed] { color: var(--danger); font-weight: 600; }
@@ -114,7 +115,8 @@
 
 /* Ready-made widgets, drawn as the card draws them and never shrunk, so names and captions are as large as text is. */
 .we-templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); gap: 14px; }
-.app .we-template { width: 100%; min-width: 0; display: block; padding: 0; border: 0; border-radius: var(--we-round); background: none; color: var(--u-ink); text-align: left; }
+.we-template-place { position: relative; min-width: 0; color: var(--u-ink); text-align: left; }
+.app .we-template { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: var(--we-round); background: none; }
 .we-template-card { display: block; min-height: calc(112px + 24px * var(--t)); max-height: 240px; width: 100%; }
 .app .we-template-card > .widget { position: relative; display: block; width: 100%; height: 100%; min-height: inherit; border: 1px solid var(--we-line); border-radius: var(--we-round); background: var(--we-tile); box-shadow: none; overflow: hidden; container: deck-widget / size; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .we-template-card .widget-body { position: absolute; inset: calc(12px + 20px * var(--t)) 0 0; display: block; padding: 5px 12px 11px; }
@@ -260,7 +262,7 @@
 .we-layer[data-upright] .we-head { grid-area: 1 / 1; }
 .we-layer[data-upright] .we-right { grid-area: 2 / 1; max-height: var(--we-most); padding-bottom: 14px; }
 .we-layer[data-upright] .we-left { grid-area: 3 / 1; }
-@media (max-width: 1000px) { .we-saved > span { display: none; } }
+@media (max-width: 1000px) { .we-saved:not([data-failed]) > .we-saved-words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .we-saved[data-failed] [data-off] { display: none; } }
 @media (max-width: 700px) { .we-head h1 { font-size: 18px; } .app .we-done { min-width: 84px; padding: 0 16px; } }
 
 /* The app's messages stand over the widget. */
@@ -282,7 +284,7 @@
 @media (hover: hover) {
   .app .we-layer :is(.we-tile:not([aria-disabled]), .we-quiet, .we-chosen):hover { background: var(--we-press); }
   .app .we-layer :is(.we-icon, .we-areas > button:not([aria-checked="true"]), .we-choices > button:not([aria-checked="true"])):hover { background: var(--we-press); color: var(--u-ink); }
-  .app .we-layer .we-template:hover .widget { border-color: var(--control-line); }
+  .app .we-layer .we-template-place:hover .widget { border-color: var(--control-line); }
 }
 @media (forced-colors: active) {
   .app .we-layer :is([aria-checked="true"], .we-icon[aria-pressed="true"], .we-hits > .we-part[aria-pressed="true"]) { outline: 3px solid Highlight; outline-offset: -2px; }

@@ -7,6 +7,8 @@ import { memo, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent,
 import { createPortal } from "react-dom";
 import { ArrowLeft, Plus, type LucideIcon } from "lucide-react";
 import { SearchField } from "../devices/studio/ui";
+import { nameWidth } from "../evenRow";
+import { useElementSize } from "../featureHooks";
 import { t } from "../i18n";
 import { useRadioGroup } from "../radioGroup";
 import { longestWord, tileKeys, useOneStop } from "./controls";
@@ -77,7 +79,10 @@ export function Shelf<T extends ShelfThing>({ places, head, areas, area, onArea,
     if (event.key === "Enter" && query && first) { event.preventDefault(); setUsed(query); onTake(first.id); }
     if (event.key === "ArrowDown") { event.preventDefault(); list.current?.querySelector<HTMLElement>("[data-tile]")?.focus(); }
   };
-  const field = <div className="we-search" data-idle={idle || undefined} onKeyDown={onSearchKey}><SearchField ref={search} value={query} onChange={(text) => { setUsed(""); onQuery(text); }} label={placeholder} /></div>;
+  // Where the question has no room it is one word, never half a question. 62: the symbol and the margins of the field.
+  const box = useRef<HTMLDivElement>(null), { width } = useElementSize(box), [font, setFont] = useState(16);
+  useLayoutEffect(() => { if (search.current) setFont(parseFloat(getComputedStyle(search.current).fontSize) || 16); }, [width]);
+  const field = <div ref={box} className="we-search" data-idle={idle || undefined} onKeyDown={onSearchKey}><SearchField ref={search} value={query} onChange={(text) => { setUsed(""); onQuery(text); }} label={placeholder} placeholder={width && nameWidth(placeholder, 1) * font + 62 > width ? t("Suchen") : placeholder} /></div>;
   return <div className="we-shelf" data-instead={instead ? "" : undefined}>
     {instead && <div className="we-instead"><button type="button" className="we-icon" aria-label={t("Zurück")} title={t("Zurück")} onClick={instead.onBack}><ArrowLeft size={22} aria-hidden="true" /></button><h2>{instead.title}</h2></div>}
     {places.flat && head ? createPortal(field, head) : field}

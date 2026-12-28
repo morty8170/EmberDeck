@@ -7,7 +7,7 @@ import type { Action, Block, DataSource } from "../../custom";
 import type { HaControl } from "../../haControls";
 import { defaultSensorIds, graphicsTemperature, processorTemperature } from "../../hardware";
 import { hotkeyActions, type HotkeyAction } from "../../hotkeys";
-import { msg, t } from "../../i18n";
+import { msg, t, tIn } from "../../i18n";
 import { powerActionIds, powerTitles, type PowerAction } from "../../power";
 import { fold } from "../../search";
 import type { Profile, Sensor, Snapshot } from "../../types";
@@ -33,6 +33,10 @@ export interface Thing {
   icon: LucideIcon;
   /** Tells it apart from one with the same name. */
   line?: string;
+  /** Its symbol where it becomes a button. */
+  sign?: string;
+  /** A button that does what the switch with this id does: the shelf shows one of the two (onShelf). */
+  twin?: string;
   /** Needs something from the person first: a web address, a picture. */
   asks?: "url" | "image";
   /** The part without its id. `input`: the web address. */
@@ -109,7 +113,7 @@ const talk = (): Thing[] => [
 
 /* ---------- switches and buttons ---------- */
 const press = (id: string, board: string, name: string, sign: string, words: string, action: Action): Thing =>
-  ({ id, area: "buttons", board, name, icon: signIcon(sign)!, words, make: () => ({ type: "button", label: name.slice(0, 60), sign, action: structuredClone(action) }) });
+  ({ id, area: "buttons", board, name, icon: signIcon(sign)!, sign, words, make: () => ({ type: "button", label: name.slice(0, 60), sign, action: structuredClone(action) }) });
 const toggle = (id: string, board: string, name: string, icon: LucideIcon, words: string, source: DataSource, action: Action): Thing =>
   ({ id, area: "buttons", board, name, icon, words, make: () => ({ type: "toggle", label: name.slice(0, 60), source, action: structuredClone(action) }) });
 const deck = (action: HotkeyAction, board: string, sign: string, words: string) => press(`deck:${action}`, board, hotkeyActions[action], sign, words, { kind: "deck", action });
@@ -138,11 +142,11 @@ const buttons = ({ shortcuts, audioProfiles, ha }: Shop, talks: boolean, home: b
   deck("mediaToggle", boards.media, "play", "musik start stopp play pause music"),
   deck("mediaNext", boards.media, "next", "weiter lied song überspringen next skip track"),
   ...audioProfiles.map(({ id, name }) => ({ ...press(`audio:${id}`, boards.media, name, "headphones", "ton ausgabe audioprofil sound profile output", { kind: "audio", profile: id }), line: t("Audioprofil") })),
-  ...(["discordMute", "discordDeafen"] as const).map((action) => deck(action, talks ? boards.discord : boards.deck, action === "discordMute" ? "micOff" : "deafen", "gespräch mute deafen voice")),
+  ...(["discordMute", "discordDeafen"] as const).map((action) => ({ ...(talks && action === "discordMute" ? { twin: "discord:mute" } : {}), ...deck(action, talks ? boards.discord : boards.deck, action === "discordMute" ? "micOff" : "deafen", "gespräch mute deafen voice") })),
   ...powerActionIds.map((action) => press(`power:${action}`, boards.pc, powerTitles[action], ...power[action], { kind: "power", action })),
   { ...deck("powerPlanNext", boards.pc, "zap", "strom energiesparplan nächster leistung power plan next"), ...called(t("Energieplan wechseln"), "zap", "powerPlanNext") },
-  deck("micMute", boards.pc, "micOff", "mikrofon microphone mute"),
-  deck("dnd", boards.deck, "bellOff", "ruhe meldungen aus do not disturb quiet"),
+  { ...deck("micMute", boards.pc, "micOff", "mikrofon microphone mute"), twin: "switch:mic" },
+  { ...deck("dnd", boards.deck, "bellOff", "ruhe meldungen aus do not disturb quiet"), twin: "switch:dnd" },
   { ...deck("sleepTimer", boards.deck, "timer", "einschlafen schlafen dreißig 30 minuten an aus sleep minutes"), ...called(t("Sleep-Timer"), "timer", "sleepTimer"), line: t("30 Minuten") },
   deck("oled", boards.deck, "monitor", "einbrennen schwarz bildschirm burn-in black screen"),
   deck("nextView", boards.deck, "eye", "wechseln umschalten next view switch"),
@@ -154,7 +158,7 @@ const buttons = ({ shortcuts, audioProfiles, ha }: Shop, talks: boolean, home: b
   deck("viewStandby", boards.deck, "moon", "ruhe view"),
   { ...deck("toggleWindow", boards.deck, "app", "fenster verstecken zeigen einblenden hide show window"), ...called(t("EmberDeck ausblenden"), "app", "toggleWindow") },
   ...shortcuts.map(({ id, label }) => press(`shortcut:${id}`, boards.shortcuts, label, "app", "shortcut app programm starten öffnen program launch open", { kind: "shortcut", id })),
-  ...(home ? ha.map(({ id, name, domain }) => ({ ...toggle(`ha:${id}`, boards.home, name, signIcon(homeSigns[domain] ?? "home")!, `home assistant zuhause licht lampe schalter light switch ${domain}`, { kind: "ha", entity: id }, { kind: "ha", entity: id }),
+  ...(home ? ha.map(({ id, name, domain }) => ({ sign: homeSigns[domain] ?? "home", ...toggle(`ha:${id}`, boards.home, name, signIcon(homeSigns[domain] ?? "home")!, `home assistant zuhause licht lampe schalter light switch ${domain}`, { kind: "ha", entity: id }, { kind: "ha", entity: id }),
     ...(domain === "scene" || domain === "script" ? { make: () => ({ type: "button" as const, label: name.slice(0, 60), sign: homeSigns[domain], action: { kind: "ha" as const, entity: id } }) } : {}) })) : []),
   { id: "url", area: "buttons", board: boards.more, name: t("Webseite öffnen"), icon: Globe, words: "internet internetseite link adresse browser video website page address", asks: "url",
     make: (url = "https://example.com") => ({ type: "button", label: siteName(url), sign: "globe", action: { kind: "url", url } }) },
@@ -180,11 +184,18 @@ export function thingsOf(shop: Shop): Thing[] {
   return [...measured(shop.snapshot), ...fixed(), ...(talks ? talk() : []), ...buttons(shop, talks, hasHome(shop))].filter((thing) => talks || !thing.id.startsWith("discord"));
 }
 
+/** What the shelf shows of things that do the same: the switch, which also tells how it stands, or for something that only acts
+ * (a button, a tap, a long press) the button. */
+export function onShelf(things: readonly Thing[], acts: boolean): Thing[] {
+  const switches = new Set(things.flatMap(({ twin }) => twin ?? []));
+  return things.filter(({ id, twin }) => (acts ? !switches.has(id) : !twin));
+}
+
 /* ---------- boards and search ---------- */
 export interface Board { title: string; things: Thing[] }
 export const boardsOf = (things: readonly Thing[], area: AreaId): Board[] => Object.values(boards).flatMap((title) => {
   const own = things.filter((thing) => thing.area === area && thing.board === title);
-  return own.length ? [{ title: t(title), things: own }] : [];
+  return own.length ? [{ title: title === boards.switches ? tIn("shelf", "Schalter") : t(title), things: own }] : [];
 });
 export const sensorsBoard = () => t(boards.sensors);
 

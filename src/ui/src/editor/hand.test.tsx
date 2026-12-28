@@ -1,6 +1,6 @@
 // From a press to a tap or a drag (hand.ts), with pointer events as the browser sends them.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { followHand, HOLD_MS, pressHand, type PressOptions } from "./hand";
+import { followHand, HOLD_MS, pressHand, quietAt, type PressOptions } from "./hand";
 
 const events: string[] = [];
 let tile: HTMLButtonElement;
@@ -81,5 +81,34 @@ describe("a gesture", () => {
     follow();
     fire("pointercancel", 0, 0);
     expect(events).toContain("cancel");
+  });
+});
+
+describe("a second tap right after the one that closed something", () => {
+  /** A whole tap as the browser sends it. */
+  const tap = (x: number, y: number) => { fire("pointerdown", x, y, {}, tile); fire("pointerup", x, y, {}, tile); tile.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: x, clientY: y, detail: 1 })); };
+  const pressed: string[] = [], clicks = () => events.filter((event) => event === "click").length;
+  beforeEach(() => { pressed.length = 0; tile.addEventListener("pointerdown", () => pressed.push("down")); });
+  it("does nothing at that place for a moment, also when it comes late in it", () => {
+    quietAt({ x: 100, y: 100 });
+    for (const wait of [0, 150, 380]) { vi.advanceTimersByTime(wait); tap(104, 97); }
+    expect([clicks(), pressed]).toEqual([0, []]);
+    vi.advanceTimersByTime(700);
+    tap(104, 97);
+    expect([clicks(), pressed]).toEqual([1, ["down"]]);
+  });
+  it("counts everywhere else, and at once", () => {
+    quietAt({ x: 100, y: 100 });
+    tap(400, 300);
+    expect([clicks(), pressed]).toEqual([1, ["down"]]);
+  });
+  it("a finger still down when the moment ends presses nothing either", () => {
+    quietAt({ x: 100, y: 100 });
+    vi.advanceTimersByTime(600);
+    fire("pointerdown", 100, 100, {}, tile);
+    vi.advanceTimersByTime(300);
+    fire("pointerup", 100, 100, {}, tile);
+    click();
+    expect([clicks(), pressed]).toEqual([0, []]);
   });
 });

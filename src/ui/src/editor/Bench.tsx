@@ -3,7 +3,7 @@
 // nearest part, so small parts need no targets that lie on each other; for keyboard and screen reader every part is a button
 // of its own at its place.
 import "../locales/en-editors";
-import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { WidgetGrid } from "../Grid";
 import { useDashboardArea } from "../dialogs/LibraryPreview";
 import { t } from "../i18n";
@@ -35,6 +35,8 @@ export function usePanelFace(widget: Widget, raster: Raster, gap: number, slot: 
 
 /** The parts drawn below `root`, also inside the picture of a device's card, which stands in a shadow root. */
 const drawnParts = (root: HTMLElement) => [root, ...[...root.querySelectorAll<HTMLElement>(".still-paper")].flatMap((paper) => paper.shadowRoot ?? [])].flatMap((tree) => [...tree.querySelectorAll<HTMLElement>("[data-block]")]);
+/** The ring, bar or curve of a value, as the PC (CustomWidget.tsx) or a device (CustomDevice.tsx) draws it. */
+const drawnSign = ".cw-ring > svg, .cw-dial, .cw-bar > .cw-track, .cw-graph > .net-graph, .cwd-dial, .cwd-bar, .cwd-plot";
 /** The places of the parts, in px of the card as it is shown. Read after every drawing and when a part changes its size. */
 function useBoxes(card: RefObject<HTMLElement | null>, width: number, height: number, drawn: CardFace["drawn"], parts: string) {
   const [view, setView] = useState<{ boxes: readonly Box[]; ready: boolean; of: string }>({ boxes: [], ready: false, of: "" }), asked = useRef({ drawn, parts });
@@ -48,7 +50,7 @@ function useBoxes(card: RefObject<HTMLElement | null>, width: number, height: nu
       const id = part.dataset.block!, r = part.getBoundingClientRect();
       if (seen.has(id) || !r.width) return [];
       seen.add(id);
-      return [{ id, x: Math.round((r.left - own.left) * kx), y: Math.round((r.top - own.top) * ky), w: Math.round(r.width * kx), h: Math.round(r.height * ky) }];
+      return [{ id, x: Math.round((r.left - own.left) * kx), y: Math.round((r.top - own.top) * ky), w: Math.round(r.width * kx), h: Math.round(r.height * ky), ...(part.querySelector(drawnSign) ? {} : { plain: true }) }];
     });
     const now = { boxes: next, ready: asked.current.drawn(root), of: asked.current.parts };
     setView((old) => (JSON.stringify(old) === JSON.stringify(now) ? old : now));
@@ -85,6 +87,8 @@ export interface BenchProps {
   onLift: (event: PointerEvent, id: string, surface: HTMLElement, tap: () => void) => void;
   onMove: (id: string, by: number) => void;
   onRemove: (id: string) => void;
+  /** The parts that show without their ring, bar or curve, once the card is drawn as it is now. */
+  onPlain: (ids: readonly string[]) => void;
   /** Why some parts have no place on the card now ("Gerade ausgeblendet"). */
   hiddenTitle: string;
   above?: ReactNode;
@@ -92,7 +96,7 @@ export interface BenchProps {
   /** Lies over an empty card. */
   empty?: ReactNode;
 }
-export function Bench({ face, parts, selected, fresh, guest, line, boxesRef, onTap, onLift, onMove, onRemove, hiddenTitle, above, below, empty }: BenchProps) {
+export function Bench({ face, parts, selected, fresh, guest, line, boxesRef, onTap, onLift, onMove, onRemove, onPlain, hiddenTitle, above, below, empty }: BenchProps) {
   const room = useRef<HTMLDivElement>(null), card = useRef<HTMLDivElement>(null), [space, setSpace] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
     const element = room.current!;
@@ -105,6 +109,8 @@ export function Bench({ face, parts, selected, fresh, guest, line, boxesRef, onT
   const scale = space.w && space.h ? Math.min(MOST, space.w / face.width, space.h / face.height) : 0, width = Math.round(face.width * scale), height = Math.round(face.height * scale);
   const { boxes, ready } = useBoxes(card, width, height, face.drawn, parts.map(({ id }) => id).join(" ")), row = useRef<readonly string[]>([]);
   useLayoutEffect(() => { boxesRef.current = { boxes, card: card.current }; });
+  const plain = ready ? boxes.flatMap((box) => (box.plain ? [box.id] : [])).join(" ") : null, tell = useEffectEvent(onPlain);
+  useEffect(() => { if (plain !== null) tell(plain ? plain.split(" ") : []); }, [plain]);
   // Every part is on the card or in the row below it. Until the card is drawn as it is now, the row stays as it was.
   const shown = parts.filter((part) => boxes.some((box) => box.id === part.id)), hidden = parts.filter((part) => part.id !== guest && (ready ? !shown.includes(part) : row.current.includes(part.id)));
   useLayoutEffect(() => { row.current = hidden.map(({ id }) => id); });

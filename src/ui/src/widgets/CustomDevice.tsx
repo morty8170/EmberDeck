@@ -73,6 +73,9 @@ function showBlock(block: Block, ctx: Context): Shown | null {
     fraction: Math.max(0, Math.min(1, reading.value == null ? 0 : (reading.value - (block.min ?? 0)) / ((block.max ?? 100) - (block.min ?? 0) || 1))) };
 }
 
+/** The blocks of a widget as the arrangement of a device sees them, for the editor. `open`: one that counts as if it showed. */
+export const devicePieces = (custom: CustomWidget, ctx: Context, open?: string) => custom.blocks.flatMap((block) => { const shown = showBlock(block.id === open ? { ...block, rules: undefined } : block, ctx); return shown ? [{ id: block.id, piece: shown.piece }] : []; });
+
 /** A text wider than the arrangement counted with gets smaller until it is whole; what would need less than 12 px ends in
  * "…". Names, their states and labels keep one size each. */
 function settle(root: HTMLElement) {

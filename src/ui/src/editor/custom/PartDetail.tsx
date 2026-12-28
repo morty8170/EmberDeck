@@ -1,21 +1,20 @@
 // One part of an own widget, opened at the left where the shelf was: its name, how it looks (with its real value), how large,
 // when it turns red, or what a tap does. Everything needed seldom stands below "Mehr". A choice counts at once.
 import "../../locales/en-editors";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChartSpline, CircleHelp, Copy, ImagePlus, Plus, Trash2, X } from "lucide-react";
-import { partsOf, useBlockData } from "../../CustomWidget";
+import { useBlockData } from "../../CustomWidget";
 import { useProfile } from "../../DeckContext";
-import { actionLabel, formatReading, isOnOffSource, newerBlock, readSource, type Action, type Block, type CustomWidget, type DataSource, type Rule } from "../../custom";
+import { actionLabel, formatReading, isOnOffSource, newerBlock, readSource, type Action, type Block, type Context, type CustomWidget, type DataSource, type Rule } from "../../custom";
 import { RateGraph } from "../../extraWidgets";
 import { t } from "../../i18n";
 import { needsNewer } from "../../newer";
 import { unitText, withUnit } from "../../numberFormat";
-import type { PanelRoom } from "../../widgets/customPanel";
-import { Choices, ChosenCard, Field, Fold, NameInput, StepRow, SwitchRow, TypedInput } from "../controls";
+import { Choices, ChosenCard, ColorField, decimalText, Field, Fold, NameInput, StepRow, SwitchRow, TypedInput } from "../controls";
 import { signNames } from "../signNames";
 import { signIcon, signs } from "../signs";
-import { isNumber, limitStep, lookOf, sizesThatCount, warnColor, warningOf, withLimit, withLook, withWarning, type Look } from "./customDoc";
-import type { SwapWhat } from "./swap";
+import { isNumber, limitStep, lookOf, warnColor, warningOf, withLimit, withLook, withWarning, type Look } from "./customDoc";
+import { asButton, asSwitch, type SwapWhat } from "./swap";
 import { sameAction, siteName, webAddress, type Thing } from "./things";
 
 /** The thing of the shelf that shows the same value or does the same. */
@@ -41,8 +40,10 @@ export interface PartDetailProps {
   block: Block;
   custom: CustomWidget;
   things: readonly Thing[];
-  /** The room the parts have on the card. */
-  room: PanelRoom;
+  /** The sizes that change something for it on its card. */
+  sizesOf: (ctx: Context) => NonNullable<Block["size"]>[];
+  /** The card has no room for its ring, bar or curve and shows only the number. */
+  plain?: boolean;
   change: (change: (block: Block) => Block) => void;
   onBack: () => void;
   onSwap: (what: SwapWhat) => void;
@@ -60,7 +61,7 @@ export interface PartDetailProps {
 }
 const wrongAddress = (text: string) => (webAddress(text) ? null : t("Das ist keine Webadresse. Sie sieht zum Beispiel so aus: example.com"));
 const numberIn = (text: string) => (text.trim() ? Number(text.trim().replace(",", ".")) : NaN), wrongNumber = (text: string) => (Number.isFinite(numberIn(text)) ? null : t("Das ist keine Zahl."));
-export function PartDetail({ block, custom, things, room, change, onBack, onSwap, onPicture, onCopy, onRemove, onMove, full, across, curve, back }: PartDetailProps) {
+export function PartDetail({ block, custom, things, sizesOf, plain, change, onBack, onSwap, onPicture, onCopy, onRemove, onMove, full, across, curve, back }: PartDetailProps) {
   const profile = useProfile(), look = lookOf(block), newer = newerBlock(block), { type, source } = block;
   const { ctx, history } = useBlockData({ layout: "row", blocks: newer ? [] : [{ ...block, ...(look ? { type: "graph" } : {}) }] });
   const [symbols, showSymbols] = useState(false), body = useRef<HTMLDivElement>(null);
@@ -68,7 +69,7 @@ export function PartDetail({ block, custom, things, room, change, onBack, onSwap
   const at = custom.blocks.findIndex((b) => b.id === block.id), reading = newer ? { value: null, text: null } : readSource(source, ctx), pressed = type === "button" || type === "toggle";
   const set = (patch: Partial<Block>) => change((b) => { const next = { ...b, ...patch }; for (const key of Object.keys(patch) as (keyof Block)[]) if (patch[key] === undefined) delete next[key]; return next; });
   const range = withLook(block, "ring", reading.value), fraction = Math.max(0, Math.min(1, reading.value == null ? 0 : (reading.value - (range.min ?? 0)) / ((range.max ?? 100) - (range.min ?? 0) || 1)));
-  const all = newer ? [] : partsOf(custom, ctx), sizes = newer ? [] : sizesThatCount(all.map(({ part }) => part), custom, room, all.findIndex(({ id }) => id === block.id));
+  const sizes = newer ? [] : sizesOf(ctx);
   // The size it is drawn in now, when several look the same.
   const size = sizes.includes(block.size ?? "m") ? block.size ?? "m" : sizes.includes("m") ? "m" : sizes[0];
   const warning = warningOf(block), limit = warning && warning !== "own" ? warning.limit : null;
@@ -80,8 +81,12 @@ export function PartDetail({ block, custom, things, room, change, onBack, onSwap
   const shown = thingOfSource(things, source), does = thingOfAction(things, block.action, type), long = thingOfAction(things, block.longAction);
   const named = (action: Action | undefined) => (action?.kind === "url" ? siteName(action.url) : actionLabel(action, profile.shortcuts, profile.settings.audioProfiles));
   const Sign = (type === "button" && signIcon(block.sign)) || does?.icon || shown?.icon || CircleHelp;
-  const sourceCard = (what: SwapWhat, from: DataSource | undefined, action: string) => { const thing = thingOfSource(things, from), now = readSource(from, ctx);
-    return <ChosenCard icon={thing?.icon ?? CircleHelp} name={thing?.name ?? (from?.kind === "ha" ? from.entity : from ? t("Gerade nicht da") : t("Nichts"))} line={now.text !== null ? withUnit(formatReading({ decimals: 0 }, now), from === source ? block.unit : undefined) : undefined} action={action} what={what} onChange={() => onSwap(what)} />; };
+  const looks = { value: t("Zahl"), ring: t("Ring"), bar: t("Balken"), graph: t("Verlauf") };
+  // What only knows on and off says so in a word, as its tile on the shelf does: a switch "An" or "Aus", a value its own.
+  const lineOf = (from: DataSource | undefined) => { const now = readSource(from, ctx); if (now.text === null) return undefined; if (type === "toggle" && now.words && now.value !== null) return now.value === 1 ? t("An") : t("Aus");
+    return withUnit(formatReading({ decimals: 0, word: !!now.words }, now), from === source && !now.words ? block.unit : undefined); };
+  const sourceCard = (what: SwapWhat, from: DataSource | undefined, action: string) => { const thing = thingOfSource(things, from);
+    return <ChosenCard icon={thing?.icon ?? CircleHelp} name={thing?.name ?? (from?.kind === "ha" ? from.entity : from ? t("Gerade nicht da") : t("Nichts"))} line={lineOf(from)} action={action} what={what} onChange={() => onSwap(what)} />; };
   return <div className="we-detail">
     <header>
       <button type="button" className="we-icon we-back" aria-label={t("Zurück zur Auswahl")} title={t("Zurück zur Auswahl")} onClick={onBack}><ArrowLeft size={22} aria-hidden="true" /></button>
@@ -94,7 +99,8 @@ export function PartDetail({ block, custom, things, room, change, onBack, onSwap
 
       {look && kinds.length > 0 && <><h3>{t("Aussehen")}</h3>
         <Choices label={t("Aussehen")} value={look} onChange={(next) => change((b) => withLook(b, next, reading.value))} options={kinds.map((id) => ({
-          id, label: { value: t("Zahl"), ring: t("Ring"), bar: t("Balken"), graph: t("Verlauf") }[id], picture: <LookPicture look={id} text={formatReading({ decimals: 0 }, reading)} unit={block.unit} fraction={fraction} history={curve?.length ? curve : history[block.id] ?? []} /> }))} /></>}
+          id, label: looks[id], picture: <LookPicture look={id} text={formatReading({ decimals: 0 }, reading)} unit={block.unit} fraction={fraction} history={curve?.length ? curve : history[block.id] ?? []} /> }))} />
+        {plain && look !== "value" && <p className="we-hint">{t("Für „{look}“ ist auf dieser Karte kein Platz. Auf einer größeren erscheint er.", { look: looks[look] })}</p>}</>}
       {look === "value" && spoken && <SwitchRow label={t("In Worten")} detail={formatReading({ word: true }, reading)} checked={!!block.word} onChange={(on) => set({ word: on || undefined })} />}
 
       {type === "text" && <><h3>{t("Text")}</h3>
@@ -123,17 +129,19 @@ export function PartDetail({ block, custom, things, room, change, onBack, onSwap
 
       <Fold title={t("Mehr einstellen")} open={(back && !back.startsWith("var:") && !(back === "action" && pressed) && !(back === "source" && type === "text")) || undefined}>
         {look && source?.kind !== "formula" && <div className="we-group"><h4>{t("Welcher Wert")}</h4>{sourceCard("source", source, t("Anderer Wert"))}</div>}
+        {pressed && <div className="we-group"><h4>{t("Knopf oder Schalter")}</h4><Choices label={t("Knopf oder Schalter")} value={type as "button" | "toggle"} options={[{ id: "button", label: t("Knopf") }, { id: "toggle", label: t("Schalter") }]}
+          onChange={(next) => change((b) => (next === "button" ? asButton(b, thingOfAction(things, b.action, "button")?.sign) : asSwitch(b, thingOfAction(things, b.action, "toggle")?.make().source)))} /></div>}
         {type === "toggle" && <div className="we-group"><h4>{t("Zeigt an, ob")}</h4>{sourceCard("source", source, t("Anderer Wert"))}</div>}
         {type === "button" && <div className="we-group"><h4>{t("Wert auf dem Knopf")}</h4>{sourceCard("source", source, t("Anderer Wert"))}{source && <button type="button" className="we-quiet" onClick={() => set({ source: undefined })}><X size={18} aria-hidden="true" />{t("Ohne Wert")}</button>}</div>}
         {look && <div className="we-pair">
-          <Field label={t("Einheit")}><TypedInput value={block.unit ?? ""} maxLength={12} onWrite={(unit) => set({ unit: unit.trim() || undefined })} /></Field>
+          <Field label={t("Einheit")}><TypedInput value={block.unit ?? ""} maxLength={12} same={(a, b) => a.trim() === b} onWrite={(unit) => set({ unit: unit.trim() || undefined })} /></Field>
           <div className="we-field" role="group" aria-label={t("Nachkommastellen")}><span>{t("Nachkommastellen")}</span><StepRow label={t("Nachkommastellen")} text={String(block.decimals ?? 0)} less={!!block.decimals} more={(block.decimals ?? 0) < 3} onLess={() => set({ decimals: (block.decimals ?? 0) - 1 || undefined })} onMore={() => set({ decimals: (block.decimals ?? 0) + 1 })} /></div>
         </div>}
         {(look === "ring" || look === "bar") && <div className="we-pair">{(["min", "max"] as const).map((key) => <Field key={key} label={key === "min" ? t("Leer bei") : t("Voll bei")}>
-          <TypedInput aria-label={key === "min" ? t("Leer bei") : t("Voll bei")} inputMode="decimal" value={String(block[key] ?? (key === "min" ? 0 : 100))} check={wrongNumber} onWrite={(typed) => set({ [key]: numberIn(typed) })} /></Field>)}</div>}
+          <TypedInput aria-label={key === "min" ? t("Leer bei") : t("Voll bei")} inputMode="decimal" value={decimalText(block[key] ?? (key === "min" ? 0 : 100))} check={wrongNumber} same={(a, b) => numberIn(a) === numberIn(b)} onWrite={(typed) => set({ [key]: numberIn(typed) })} /></Field>)}</div>}
         {type !== "image" && <div className="we-color"><span>{t("Farbe")}</span>
           <button type="button" aria-pressed={!block.color} onClick={() => set({ color: undefined })}>{t("Akzent")}</button>
-          <label style={{ "--own": block.color ?? profile.settings.accent } as CSSProperties} data-on={block.color ? "" : undefined}><input type="color" aria-label={t("Eigene Farbe")} value={block.color ?? profile.settings.accent} onChange={(event) => set({ color: event.target.value })} /></label></div>}
+          <ColorField label={t("Eigene Farbe")} value={block.color ?? profile.settings.accent} on={!!block.color} onWrite={(color) => set({ color })} /></div>}
         {look && <div className="we-group"><h4>{t("Beim Tippen")}</h4><ChosenCard icon={does?.icon ?? CircleHelp} name={block.action ? does?.name ?? named(block.action) : t("Nichts")} action={t("Etwas anderes tun")} what="action" onChange={() => onSwap("action")} />
           {block.action && <button type="button" className="we-quiet" onClick={() => set({ action: undefined })}><X size={18} aria-hidden="true" />{t("Nichts tun")}</button>}</div>}
         {(look || pressed) && <div className="we-group"><h4>{t("Lang drücken")}</h4><ChosenCard icon={long?.icon ?? CircleHelp} name={block.longAction ? long?.name ?? named(block.longAction) : t("Nichts")} action={t("Beim langen Drücken etwas anderes tun")} what="longAction" onChange={() => onSwap("longAction")} />
@@ -162,7 +170,7 @@ function Rules({ rules, onOff, onChange }: { rules: Rule[]; onOff: boolean; onCh
       : <TypedInput aria-label={t("Vergleichswert")} value={rule.value} maxLength={60} onWrite={(value) => put(i, { ...rule, value })} />}
     <select aria-label={t("Dann")} value={rule.hide ? "hide" : "color"} onChange={(event) => { const { hide: _hide, color, ...rest } = rule; put(i, event.target.value === "hide" ? { ...rest, hide: true } : { ...rest, color: color ?? warnColor }); }}>
       <option value="color">{t("Farbe zeigen")}</option><option value="hide">{t("ausblenden")}</option></select>
-    {!rule.hide && <label className="we-swatch" style={{ "--own": rule.color ?? warnColor } as CSSProperties}><input type="color" aria-label={t("Farbe")} value={rule.color ?? warnColor} onChange={(event) => put(i, { ...rule, color: event.target.value })} /></label>}
+    {!rule.hide && <ColorField className="we-swatch" label={t("Farbe")} value={rule.color ?? warnColor} onWrite={(color) => put(i, { ...rule, color })} />}
     <button type="button" className="we-icon" aria-label={t("Regel entfernen")} title={t("Regel entfernen")} onClick={() => onChange(rules.filter((_, j) => j !== i))}><X size={18} aria-hidden="true" /></button>
   </div>)}
     {rules.length < 6 && <button type="button" className="we-quiet" onClick={() => onChange([...rules, onOff ? { op: "=", value: "1", color: warnColor } : { op: ">", value: "80", color: warnColor }])}><Plus size={18} aria-hidden="true" />{t("Noch eine Regel")}</button>}

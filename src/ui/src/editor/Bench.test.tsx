@@ -9,7 +9,7 @@ const parts = [{ id: "a", name: "Ping" }, { id: "b", name: "Upload" }, { id: "c"
 /** A card that shows these parts; `now`: whether its picture is the one of this moment. */
 const face = (ids: string[], now = true): CardFace => ({ width: 400, height: 100, drawn: () => now, draw: () => <div className="cw">{ids.map((id) => <i key={id} data-block={id} />)}</div> });
 const boxes = { current: { boxes: [], card: null } };
-const bench = (over: Partial<BenchProps>) => render(<Bench face={face(["a", "b", "c"])} parts={parts} selected={null} fresh={null} guest={null} boxesRef={boxes} hiddenTitle="Gerade ausgeblendet:" onTap={vi.fn()} onLift={vi.fn()} onMove={vi.fn()} onRemove={vi.fn()} {...over} />);
+const bench = (over: Partial<BenchProps>) => render(<Bench face={face(["a", "b", "c"])} parts={parts} selected={null} fresh={null} guest={null} boxesRef={boxes} hiddenTitle="Gerade ausgeblendet:" onTap={vi.fn()} onLift={vi.fn()} onMove={vi.fn()} onRemove={vi.fn()} onPlain={vi.fn()} {...over} />);
 const below = () => [...document.querySelectorAll<HTMLElement>(".we-hidden .we-chip")].map((chip) => chip.textContent), all = () => allByRole("button").filter((b) => b.dataset.part).map((b) => nameOf(b).split(",")[0]).sort();
 
 beforeEach(() => {
@@ -50,4 +50,13 @@ it("shows a line where something lands on a picture that cannot make room, and n
   expect([line.style.left, line.style.height]).toEqual(["210px", "80px"]);
   expect(document.querySelector("[data-guest]")).toBeNull();
   await act(async () => undefined);
+});
+
+it("tells which parts show without their ring, bar or curve, on the PC and in a device's picture, and only once the card is the one of now", async () => {
+  const told: (readonly string[])[] = [], onPlain = (ids: readonly string[]) => { told.push(ids); };
+  const drawn = (now: boolean): CardFace => ({ width: 400, height: 100, drawn: () => now, draw: () => <div className="cw"><div className="cw-block cw-ring" data-block="a"><div className="cw-dial" /></div><div className="cw-block cw-ring" data-block="b" /><div data-block="c"><span className="cwd-bar" /></div></div> });
+  await bench({ face: drawn(false), onPlain });
+  expect(told).toEqual([]);
+  await bench({ face: drawn(true), onPlain });
+  expect(told.at(-1)).toEqual(["b"]);
 });

@@ -95,9 +95,10 @@ export function limitStep({ unit }: Pick<Block, "unit">, limit: number): number 
 
 /* ---------- sizes ---------- */
 /** Which sizes change something for a part in this card: the place it gets. With many parts there are rows of equal places,
- * where a size counts no more; a raster of the person's own only knows a double place. None when nothing would change. */
+ * where a size counts no more; a raster of the person's own only knows a double place. None when nothing would change, or when
+ * the part is not among them (`at` below 0). */
 export function sizesThatCount(parts: readonly Part[], wish: Pick<CustomWidget, "layout" | "columns">, room: PanelRoom, at: number): Size[] {
-  if (parts.length < 2) return [];
+  if (parts.length < 2 || !parts[at]) return [];
   const place = (size: Size) => {
     const { tracks, spans } = panelPlan(parts.map((part, i) => (i === at ? { ...part, size } : part)), wish, room);
     return !tracks ? size : wish.layout === "grid" && tracks === (wish.columns ?? 2) ? `${spans[at]}` : "equal";

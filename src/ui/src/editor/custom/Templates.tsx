@@ -5,14 +5,16 @@ import { useRef, useState } from "react";
 import { Blocks, FilePlus2, FolderOpen, MoreHorizontal, Trash2 } from "lucide-react";
 import { CustomWidgetView } from "../../CustomWidget";
 import type { CustomWidget, WidgetTemplate } from "../../custom";
-import { Popover } from "../../devices/studio/ui";
 import { t } from "../../i18n";
 import { SketchContext } from "../../widgetContext";
+import { Menu } from "../Menu";
 
-function Card({ id, name, custom, shape, full, onTake }: { id: string; name: string; custom: CustomWidget; shape: number; full?: boolean; onTake: () => void }) {
-  return <button type="button" className="we-template" data-tile={id} data-full={full || undefined} tabIndex={-1} aria-label={t("Vorlage „{name}“", { name })} onClick={onTake}>
-    <span className="we-template-card" inert aria-hidden="true" style={{ aspectRatio: shape }}><span className="widget"><span className="we-template-name"><Blocks size={15} />{name}</span><span className="widget-body"><SketchContext.Provider value={true}><CustomWidgetView custom={custom} /></SketchContext.Provider></span></span></span>
-  </button>;
+function Card({ id, name, custom, shape, onTake }: { id: string; name: string; custom: CustomWidget; shape: number; onTake: () => void }) {
+  // The widget is only a picture; the button lies over it, so nothing that can be pressed stands inside another.
+  return <div className="we-template-place">
+    <div className="we-template-card" inert aria-hidden="true" style={{ aspectRatio: shape }}><div className="widget"><span className="we-template-name"><Blocks size={15} />{name}</span><div className="widget-body"><SketchContext.Provider value={true}><CustomWidgetView custom={custom} /></SketchContext.Provider></div></div></div>
+    <button type="button" className="we-template" data-tile={id} tabIndex={-1} aria-label={t("Vorlage „{name}“", { name })} onClick={onTake} />
+  </div>;
 }
 
 export interface TemplatesProps {
@@ -38,8 +40,8 @@ export function Templates({ own, ready, shape, onTake, onEmpty, onFile, onDelete
       <button type="button" className="we-icon" aria-label={t("Mehr zu „{name}“", { name: template.name })} aria-haspopup="dialog" onClick={(event) => { anchor.current = event.currentTarget; setMenu(template); }}><MoreHorizontal size={20} aria-hidden="true" /></button>
     </div>)}</div></section>}
     <section className="we-board"><h3>{t("Fertige Widgets")}</h3><div className="we-templates">{ready.map((template) => <Card key={template.id} id={`ready:${template.id}`} name={template.name} custom={template.custom} shape={drawn} onTake={() => onTake(template)} />)}</div></section>
-    <Popover open={!!menu} anchor={anchor} label={menu?.name ?? ""} onClose={() => setMenu(null)} className="we-menu">
-      <button type="button" data-autofocus onClick={() => { const gone = menu!; setMenu(null); onDelete(gone); }}><Trash2 size={20} aria-hidden="true" />{t("Vorlage löschen")}</button>
-    </Popover>
+    {menu && <Menu anchor={anchor} label={menu.name} onClose={() => setMenu(null)} className="we-menu">
+      <button type="button" data-autofocus onClick={() => { setMenu(null); onDelete(menu); }}><Trash2 size={20} aria-hidden="true" />{t("Vorlage löschen")}</button>
+    </Menu>}
   </>;
 }

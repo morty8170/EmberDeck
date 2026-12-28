@@ -9,12 +9,13 @@ vi.mock("../devices/studio/Still", async (original) => ({ ...(await original<obj
   <div className="still" data-now={still.fresh ? "2" : "3"}><div className="still-paper" data-drawn="2">{(still.blocks ?? config.custom?.blocks.map((b) => b.id) ?? []).map((id) => <i key={id} data-block={id} />)}</div></div> }));
 
 import type { RemoteDeviceInfo, RemoteStatus } from "../commands";
-import type { Block } from "../custom";
+import type { Block, Context } from "../custom";
 import { StudioRoomContext, useStudioRoom, type StudioRoom } from "../devices/studio/store";
 import { defaultProfile, newWidget } from "../profile";
 import { allByRole, cleanup, click, getByRole, nameOf, render, settle } from "../test/dom";
 import { fakeDeck } from "../test/fakeDeck";
-import { StudioEditor } from "./StudioEditor";
+import { emptySnapshot } from "../snapshotStore";
+import { sizesOnDevice, StudioEditor } from "./StudioEditor";
 
 const phone: RemoteDeviceInfo = { id: "dev-phone-0001", name: "Testgerät", form: "phone", tier: "view", scopes: ["system"], haScripts: false, pcActions: false, layoutId: null,
   viewport: { w: 393, h: 852, dpr: 3 }, connected: true, secure: false, pairedAt: "2026-12-01T10:00:00Z", lastSeen: "2026-12-13T10:00:00Z" };
@@ -96,5 +97,31 @@ describe("the phone's own picture", () => {
     await spot("pointerup", 905, 250);
     await settle();
     expect(device()).toEqual(["Zweiter", "Ping"]);
+  });
+});
+
+describe("the sizes on a device's card", () => {
+  const ctx = { snapshot: { ...emptySnapshot, network: { connected: true, pingInternet: 14 } }, notifications: [], pending: 0, dnd: false, now: new Date(0) } as unknown as Context;
+  /** The picture of the card, `width` × `height` px inside. */
+  const card = (width: number, height: number) => {
+    const root = document.createElement("div"), paper = root.appendChild(document.createElement("div")), device = document.createElement("div");
+    paper.className = "still-paper";
+    device.className = "cw-device";
+    Object.defineProperties(device, { clientWidth: { value: width }, clientHeight: { value: height } });
+    paper.attachShadow({ mode: "open" }).append(device);
+    return root;
+  };
+  const custom = { layout: "row" as const, blocks: ["Ping", "Zweiter", "Dritter"].map((label, i) => block(`b${i}`, label)) };
+  it("are those its own arrangement draws in another way", () => {
+    for (const [width, height] of [[320, 90], [340, 150], [360, 60], [160, 160]] as const) {
+      const offered = sizesOnDevice(custom, ctx, "b0", card(width, height));
+      // Offered is what differs: asked again with that size chosen, the usual one is another picture.
+      if (offered.length) expect(offered).toContain("m");
+      expect(offered).not.toHaveLength(1);
+    }
+    expect(sizesOnDevice(custom, ctx, "b0", card(700, 200))).toEqual(["s", "m", "l"]);
+  });
+  it("are none without a picture, for a part that is not there, or for the only one", () => {
+    expect([sizesOnDevice(custom, ctx, "b0", null), sizesOnDevice(custom, ctx, "nobody", card(320, 90)), sizesOnDevice({ ...custom, blocks: custom.blocks.slice(0, 1) }, ctx, "b0", card(320, 90))]).toEqual([[], [], []]);
   });
 });

@@ -65,6 +65,8 @@ export function PhoneStudio(props: StudioProps) {
   usePlaces(root);
   // "Widget bearbeiten" of a card on the device. Another device or half ends it.
   const [work, setWork] = useState<(EditRequest & { on: string }) | null>(null), on = `${half} ${studio.device.info?.id ?? studio.device.form}`;
+  // It closes with its device: coming back to that one opens nothing.
+  if (work && work.on !== on) setWork(null);
   useWindowEvent<EditRequest>(editWidgetEvent, (request) => { if (request.device) setWork({ ...request, on }); });
   // Ctrl+Z and Ctrl+Y (or Ctrl+Shift+Z) count for the device's pages, wherever the focus is, except in a text field or
   // while another window lies over this one.
@@ -88,7 +90,7 @@ export function PhoneStudio(props: StudioProps) {
       <PagesRail />
       <BottomBar />
       <HandLayer />
-      {work?.on === on && <LazyStudioEditor key={work.id} id={work.id} from={work.from} onClose={() => setWork(null)} />}
+      {work && <LazyStudioEditor key={work.id} id={work.id} from={work.from} onClose={() => setWork(null)} />}
     </div>
   </StudioContext.Provider></StudioRoomContext.Provider>;
 }

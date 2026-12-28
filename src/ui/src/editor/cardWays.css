@@ -1,5 +1,7 @@
 /* The ways into an editor on a card of the PC (CardWays.tsx): the menu of a long press, and the pencil while the layout is
    arranged. The pencil lies inside its card, so it is clear which one it belongs to. */
+/* Takes the press that closes a menu, so it does nothing else (Menu.tsx). */
+.app .menu-shield { position: fixed; inset: 0; z-index: 319; touch-action: none; }
 .app .card-menu { display: grid; gap: 2px; min-width: 232px; padding: 8px; }
 .card-menu-name { padding: 6px 12px 8px; color: var(--u-dim); font-size: max(13px, calc(13px * var(--font-scale))); font-weight: 600; overflow-wrap: anywhere; }
 .app :is(.card-menu, .we-menu) > button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 0 14px; border: 0; border-radius: 13px; background: none; color: var(--u-ink); font-size: max(15px, calc(15px * var(--font-scale))); font-weight: 600; text-align: left; }
