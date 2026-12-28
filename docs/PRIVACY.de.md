@@ -228,7 +228,9 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   eigene Seiten, Textgröße und Standby-Einstellungen; keine Geheimnisse) gehören zu `profile.json` und können in einem
   Profil-Export stehen. Das Handy selbst behält den Schlüssel seiner eigenen Kopplung im Browserspeicher dieser Seite
   oder im eigenen Speicher der EmberDeck-App, um sich neu zu verbinden (wer das Handy benutzt, kann die Kopplung nutzen,
-  bis du das Gerät am PC entfernst); die Einstellungen deines PCs liegen dort nicht. Der Installer legt seine
+  bis du das Gerät am PC entfernst); die Einstellungen deines PCs liegen dort nicht. Beim Senden von Dateien an den PC
+  liest die Seite nur, was du ausgewählt hast, und merkt sich zu jeder unfertigen Datei eine Zufallsnummer, bis ihr Tab
+  geschlossen wird, nie einen Namen oder einen Teil der Datei. Der Installer legt seine
   Rechte-Wahl in deiner Windows-Registry ab (`HKCU\Software\EmberDeck`, Wert `DeviceRights`, eine Wortliste), bis
   EmberDecks erster Start sie übernimmt und entfernt. Nichts davon geht ins Internet.
 - **Die EmberDeck-App (Android, freiwillig):** Die App sammelt nichts und spricht nur mit deinem PC: Sie lädt nichts als
