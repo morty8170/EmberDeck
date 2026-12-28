@@ -202,6 +202,26 @@ public sealed class AudioHeardTests
         Assert.Equal("chat@b", _heard.State("chat").Lead);
     }
 
+    /// <summary>A game that bears the name of the launcher that started it counts as a part of it until it is known as a game.</summary>
+    [Fact]
+    public void What_was_heard_goes_with_the_session_when_it_turns_out_to_be_another_programs()
+    {
+        Streams(On("launcher", "out", "web"), On("launcher", "out", "game"));
+        for (var i = 0; i < 4; i++) { if (i > 0) Wait(1); _heard.Reading("launcher", "game", true); }
+        Assert.True(_heard.Moved());
+        Streams(On("launcher", "out", "web"), On("game", "out", "game"));
+        Assert.Equal((null, null), (_heard.State("launcher").Heard, _heard.State("launcher").Lead));
+        Assert.Equal(("now", "game"), (_heard.State("game").Heard, _heard.State("game").Lead));
+        Assert.True(_heard.Moved());
+        Wait(31); Assert.Equal("recent", _heard.State("game").Heard);
+
+        // What the launcher itself was heard with stays its own.
+        Streams(On("shop", "out", "video"), On("shop", "out", "play"));
+        for (var i = 0; i < 4; i++) { Wait(1); _heard.Reading("shop", "video", true); }
+        Streams(On("shop", "out", "video"), On("play", "out", "play"));
+        Assert.Equal(("now", null), (_heard.State("shop").Heard, _heard.State("play").Heard));
+    }
+
     [Fact]
     public void It_knows_when_something_changes_by_time_alone()
     {

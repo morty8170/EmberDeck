@@ -1,24 +1,26 @@
 // What every mixer has in common (the PC's card and large mixer in Audio.tsx, the phone's and tablet's in MixerDirect.tsx):
 // its channels from the live data, who sits where from one state to the next, and the peace while somebody touches it. The
 // rule behind it is mixer.ts.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { useDeckActions, useSnapshotOf } from "../DeckContext";
 import { t } from "../i18n";
 import { choiceOf, inOrder, isShown, level, outputLine, programs, reopen, seat, spread, type MixerChoice, type Program as App, type Seats } from "../mixer";
 import { useControlHint, useMayControl } from "../remote/deviceControl";
 import type { AudioDevice, Widget } from "../types";
 
-/** `ended`: it closed while the mixer was touched; its fader stays for that long and does nothing. */
-export interface Program extends App { ended?: true }
+/** `ended`: its last session is gone, and its fader does nothing. It "waits" a moment, because Windows closes a program's
+ * sessions and opens new ones when its output changes (headphones that connect); then it is "over" and leaves. */
+export interface Program extends App { ended?: "waits" | "over" }
 
-/** The list of programs rests while a finger is on a fader and this long after. */
+/** The list of programs rests while a finger is on a fader and this long after; a program without a session waits as long. */
 export const REST_MS = 3000;
 /** Sessions one command may name (host). */
 const SESSIONS = 64;
 
 /** What stood there when the finger came down: every step of a drag is reckoned from it, so going to 0 and back loses
- * nothing. */
-interface Start { shown: number; volumes: Map<string, number> }
+ * nothing. `from`: the session whose level was `shown`; with another one it is reckoned anew, so what the finger sets is
+ * always what is shown afterwards. */
+interface Start { from?: string; shown: number; volumes: Map<string, number> }
 export interface Touch {
   /** Somebody touches the mixer or did a moment ago. */
   held: boolean;
@@ -64,7 +66,7 @@ export const spokenName = (p: Pick<Program, "title" | "system">) => programName(
 export interface MixChannel {
   key: string; kind: "output" | "app" | "input";
   name: string; /** Its name for a screen reader. */ spoken: string; /** The tooltip. */ whole: string; /** The line under it. */ detail?: string; /** The slider's name. */ label: string;
-  volume: number; mute: boolean;
+  volume: number; mute: boolean; /** The session whose level it is. */ from?: string;
   deviceId?: string; program?: Program; starts?: Touch["starts"];
 }
 export function outputChannel(output: AudioDevice, devices: readonly AudioDevice[]): MixChannel {
@@ -78,18 +80,34 @@ export function programChannel(program: Program, touch: Touch, usual?: string, d
   return { key: program.key, kind: "app", name: programName(program), spoken, whole: detail ? `${spoken}, ${detail}` : spoken, detail, label: t("{name} Lautstärke", { name: spoken }), ...level(program.sessions, usual), program, starts: touch.starts };
 }
 
+/** Calls `over` with each of these keys once it was among them for REST_MS. */
+function useWaiting(keys: readonly string[], over: (key: string) => void) {
+  const timers = useRef(new Map<string, number>());
+  useLayoutEffect(() => {
+    const now = timers.current;
+    for (const [key, timer] of now) if (!keys.includes(key)) { window.clearTimeout(timer); now.delete(key); }
+    for (const key of keys) if (!now.has(key)) now.set(key, window.setTimeout(() => over(key), REST_MS));
+  });
+  useLayoutEffect(() => { const now = timers.current; return () => { for (const timer of now.values()) window.clearTimeout(timer); now.clear(); }; }, []);
+}
+
 /** The live data of a mixer with this choice: output, microphone and the programs it shows. While it is touched the programs
- * stay as they were, only their levels go on; one that ended meanwhile has no sessions left. A new choice counts at once. */
+ * stay as they were, only their levels go on; one without a session waits a moment before it leaves. A new choice counts at
+ * once. `told`: the PC has said something about its audio. */
 export function useMixer(choice: MixerChoice) {
-  const { audio, audioError } = useSnapshotOf("audio", "audioError"), touch = useTouch(), key = JSON.stringify(choice);
+  const { audio, audioError } = useSnapshotOf("audio", "audioError"), touch = useTouch(), key = JSON.stringify(choice), [, refresh] = useReducer((n: number) => n + 1, 0);
   const devices = useMemo(() => audio?.devices ?? [], [audio]);
   const live = useMemo(() => programs(audio?.sessions ?? [], audio?.levels === true), [audio]);
-  const last = useRef<{ key: string; apps: Program[] } | null>(null);
-  const resting = touch.held && last.current?.key === key;
-  const apps: Program[] = resting ? last.current!.apps.map((p) => live.find((now) => now.key === p.key) ?? { ...p, ended: true })
-    : inOrder(live.filter((p) => isShown(p, choice)), choice);
+  const last = useRef<{ key: string; apps: Program[] } | null>(null), same = last.current?.key === key, resting = touch.held && same;
+  /** The ones from before, as they are now. */
+  const before = same ? last.current!.apps.map((p): Program => live.find((now) => now.key === p.key) ?? { ...p, ended: p.ended ?? "waits" }) : [];
+  const waiting = before.filter((p) => p.ended === "waits"), apps: Program[] = resting ? before : inOrder([...live.filter((p) => isShown(p, choice)), ...waiting], choice);
   useLayoutEffect(() => { last.current = { key, apps }; });
-  return { devices, output: devices.find((d) => d.active && d.flow === "Render"), mic: devices.find((d) => d.active && d.flow === "Capture"), audioError, apps, touch, resting };
+  useWaiting(waiting.map((p) => p.key), (gone) => {
+    if (last.current) last.current.apps = last.current.apps.map((p) => p.key === gone && p.ended ? { ...p, ended: "over" } : p);
+    refresh();
+  });
+  return { devices, output: devices.find((d) => d.active && d.flow === "Render"), mic: devices.find((d) => d.active && d.flow === "Capture"), audioError, told: !!audio || !!audioError, apps, touch, resting };
 }
 
 /** Who sat where on each card, for as long as the page lives: a card that is shown again begins with the same order. Nothing is
@@ -99,14 +117,14 @@ export const seatsOf = (id: string): Seats => memory.get(id) ?? [];
 export const forgetSeats = () => memory.clear();
 /** The seats of a mixer from one state to the next. `from`: the card whose seats it begins with; `keep`: the mixer is that card,
  * so they are remembered for it. `key`: what may change them besides the programs (the places, the choice of all apps); a new
- * one closes the gaps, but a size nobody saw (a card is measured more than once before its first frame) counts for nothing;
- * null: the card has no size yet, nobody sits. While the mixer rests nobody comes or goes. */
+ * one, and a card that is shown again, close the gaps, but a size nobody saw (a card is measured more than once before its
+ * first frame) counts for nothing; null: the card has no size yet, nobody sits. While the mixer rests nobody comes or goes. */
 export function useSeats(from: string, key: string | null, resting: boolean, next: (before: Seats) => Seats, keep: boolean): Seats {
   const [first] = useState(() => reopen(seatsOf(from)));
   const last = useRef<{ key: string; seats: Seats } | null>(null);
   const seen = useRef(false);
   const same = last.current?.key === key, before = same || seen.current ? last.current?.seats ?? first : first;
-  const seats = resting && same ? before : last.current && !same ? reopen(next(before)) : next(before);
+  const seats = !same ? reopen(next(before)) : resting ? before : next(before);
   useLayoutEffect(() => { if (key === null) return; last.current = { key, seats }; if (keep) memory.set(from, seats); });
   useEffect(() => {
     if (key === null) return;
@@ -150,7 +168,7 @@ export function useChannel(channel: MixChannel) {
     const sessions = [...program.sessions].sort((a, b) => Number(!!b.playing) - Number(!!a.playing)).slice(0, SESSIONS);
     let volumes: number[] | undefined;
     if (change.volume !== undefined) {
-      const start = starts?.get(channel.key) ?? { shown: channel.volume, volumes: new Map<string, number>() };
+      const known = starts?.get(channel.key), start = known && known.from === channel.from ? known : { from: channel.from, shown: channel.volume, volumes: new Map<string, number>() };
       starts?.set(channel.key, start);
       for (const s of sessions) if (!start.volumes.has(s.id)) start.volumes.set(s.id, s.volume);
       volumes = spread(sessions.map((s) => start.volumes.get(s.id)!), start.shown, change.volume);

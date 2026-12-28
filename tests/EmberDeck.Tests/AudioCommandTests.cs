@@ -323,9 +323,9 @@ internal sealed class FakeAudio : IAudioWindows
     public readonly List<string> Walks = [], DeviceSets = [], DefaultSets = [];
     public int Reads;
 
-    public void Device(string id, bool capture = false, bool active = false, bool talk = false)
+    public void Device(string id, bool capture = false, bool active = false, bool talk = false, string? name = null, float volume = 0.5f)
     {
-        _devices.Add(new AudioEndpoint(id, id + " (Example)", capture ? DataFlow.Capture : DataFlow.Render, 0.5f, false));
+        _devices.Add(new AudioEndpoint(id, name ?? id + " (Example)", capture ? DataFlow.Capture : DataFlow.Render, volume, false));
         var flow = capture ? DataFlow.Capture : DataFlow.Render;
         if (active) _defaults[(flow, Role.Console)] = _defaults[(flow, Role.Multimedia)] = id;
         if (talk) _defaults[(flow, Role.Communications)] = id;
@@ -333,6 +333,9 @@ internal sealed class FakeAudio : IAudioWindows
     public void Session(string id, string output, int pid, bool running = false, float volume = 1, bool mute = false, bool system = false) =>
         _sessions.Add(new AudioSessionView(id, output, pid, system, running, volume, mute));
     public AudioSessionView Of(string id) => _sessions.Single(s => s.Id == id);
+    public void Run(string id, bool running) { var i = _sessions.FindIndex(s => s.Id == id); _sessions[i] = _sessions[i] with { Running = running }; }
+    public void End(string id) => _sessions.RemoveAll(s => s.Id == id);
+    public void Unplug(string id) { _devices.RemoveAll(d => d.Id == id); _sessions.RemoveAll(s => s.Output == id); }
 
     public AudioPicture Read() { Reads++; return new AudioPicture([.. _devices], [.. _sessions], Defaults(Role.Multimedia), Defaults(Role.Communications)); }
     private Dictionary<DataFlow, string?> Defaults(Role role) => new[] { DataFlow.Render, DataFlow.Capture }.ToDictionary(flow => flow, flow => Default(flow, role));

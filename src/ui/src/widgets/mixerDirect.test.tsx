@@ -8,6 +8,7 @@ import { act } from "react";
 import { appSet, cardStyle, controlHint, drag, hold, MIC, onOpen, sets, sheet, showAudio, testAudio } from "../test/audioCard";
 import { cleanup, click, getByRole, key, queryByRole } from "../test/dom";
 import { fakeDeck } from "../test/fakeDeck";
+import { film, filmNames, watcher, type Picture } from "../test/mixerFilms";
 import { asRole } from "../test/roles";
 import { forgetHintsForTests } from "./direct/OnceHint";
 
@@ -116,12 +117,18 @@ describe("the mixer card on a phone", () => {
 
   it("keeps the order when a program leaves and another one comes; the gap closes", async () => {
     await showAudio("mixer", { width: 300, height: 150 });
-    const audio = testAudio(), [play, music, chat, web] = audio.sessions;
-    const say = (sessions: typeof audio.sessions) => act(async () => { fakeDeck.actions.patchSnapshot({ audio: { ...audio, sessions } }); });
-    await say([play, music, web]);
-    expect(names()).toEqual(["Ausgabe", "Testspiel", "Firefox", "Spotify", "Mikro"]);
-    await say([play, music, web, { ...chat, title: "Alarm" }]);
-    expect(names()).toEqual(["Ausgabe", "Testspiel", "Firefox", "Spotify", "Alarm", "Mikro"]);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const audio = testAudio(), [play, music, chat, web] = audio.sessions;
+      const say = (sessions: typeof audio.sessions) => act(async () => { fakeDeck.actions.patchSnapshot({ audio: { ...audio, sessions } }); });
+      await say([play, music, web]);
+      expect(names()).toEqual(everyone);
+      // Without a session it waits three seconds before it leaves: it may only change its output.
+      await act(async () => { vi.advanceTimersByTime(3000); });
+      expect(names()).toEqual(["Ausgabe", "Testspiel", "Firefox", "Spotify", "Mikro"]);
+      await say([play, music, web, { ...chat, title: "Alarm" }]);
+      expect(names()).toEqual(["Ausgabe", "Testspiel", "Firefox", "Spotify", "Alarm", "Mikro"]);
+    } finally { vi.useRealTimers(); }
   });
 
   it("sits in its first order whatever size it was measured with before anybody saw it", async () => {
@@ -237,6 +244,52 @@ describe("the mixer card with its buttons", () => {
     await showAudio("mixer", { form: "tablet", width: 90, height: 80 });
     expect(cardStyle()).toBe("direct");
     expect(getByRole("button", "Ausgabe stummschalten").classList.contains("level-tap")).toBe(true);
+  });
+});
+
+describe("the hard moments, played by the real host", () => {
+  /** What a device is told: never which program uses the microphone. */
+  const told = ({ devices, sessions }: Picture) => ({ levels: true as const, devices, sessions: sessions.map((s) => ({ ...s, mic: undefined })) });
+  const say = (picture: Picture) => act(async () => { fakeDeck.actions.patchSnapshot({ audio: told(picture) }); });
+  const pass = (ms: number) => act(async () => { vi.advanceTimersByTime(ms); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it.each(filmNames)("%s: nobody stands there twice, changes the order or blinks, on a small card and on one with room for all", async (name) => {
+    for (const options of [{ width: 300, height: 150 }, { width: 150, height: 150 }]) {
+      const [first, ...rest] = film(name), watch = watcher();
+      await showAudio("mixer", { ...options, audio: told(first) });
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      watch.look(first, names() as string[]);
+      for (const picture of rest) {
+        await pass(picture.wait);
+        await say(picture);
+        watch.look(picture, names() as string[]);
+      }
+      expect(watch.faults, JSON.stringify(options)).toEqual([]);
+      cleanup();
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([["the volume card", "volume", ".volume-level"], ["the mixer's output", "mixer", ".mix-channel"]] as const)("a finger on %s never sets headphones that connect while it moves", async (_, kind, surface) => {
+    const at = (mark: string) => film("Bluetooth in the middle").find((picture) => picture.mark === mark)!, el = document.getElementsByClassName(surface.slice(1)) as HTMLCollectionOf<HTMLElement>;
+    await showAudio(kind, { audio: told(at("before")) });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, x: 0, y: 0, toJSON: () => ({}) });
+    const finger = (type: string, y: number) => act(async () => { el[0].dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: 50, clientY: y, pointerId: 6, isPrimary: true, pointerType: "touch", button: 0 })); });
+    const level = () => el[0].querySelector("[role=slider]")!.getAttribute("aria-valuenow");
+    await finger("pointerdown", 80); await finger("pointermove", 60); await pass(200);
+    expect([level(), sets()]).toEqual(["50", [{ deviceId: "out", volume: .5 }]]);
+    // One more step is still on its way when they connect.
+    await finger("pointermove", 55); await say(at("connected")); await pass(200);
+    await finger("pointermove", 40); await pass(200);
+    expect(level()).toBe("70");
+    await finger("pointerup", 40); await pass(200);
+    expect(level()).toBe("80");
+    expect(sets().filter((args) => (args as { deviceId: string }).deviceId !== "out")).toEqual([]);
+    // A new touch belongs to them.
+    await finger("pointerdown", 40); await finger("pointermove", 60); await finger("pointerup", 60);
+    expect(sets().at(-1)).toEqual({ deviceId: "bt", volume: .6 });
   });
 });
 

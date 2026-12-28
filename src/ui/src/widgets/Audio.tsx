@@ -55,12 +55,13 @@ const LOW_TRACK = 100;
 const WAY = 120, SLACK = 4;
 /** Vertical touch fader: drag anywhere on the track; arrow keys, Page Up/Down and Home/End work too.
  *  While dragging, the volume is sent at most every 140 ms so the change is audible right away. `disabled` (a device
- *  that may only look): a touch calls onRefused, which says why. `sign`: what stands beside the number. */
-function Fader({ label, value, sign, onCommit, disabled = false, onRefused }: { label: string; value: number; sign?: ReactNode; onCommit: (value: number) => void; disabled?: boolean; onRefused?: () => void }) {
+ *  that may only look): a touch calls onRefused, which says why. `sign`: what stands beside the number. `target`: whose level
+ *  it is. A drag sets only the one it began on: headphones that become the output meanwhile keep their volume. */
+function Fader({ target, label, value, sign, onCommit, disabled = false, onRefused }: { target: string; label: string; value: number; sign?: ReactNode; onCommit: (value: number) => void; disabled?: boolean; onRefused?: () => void }) {
   const [draft, setDraft] = useState(value);
   const latest = useRef(draft);
   latest.current = draft;
-  const dragging = useRef(false);
+  const dragging = useRef(false), held = useRef(target);
   /** Where the finger came down on a low fader, and the level then; `moved`: it has begun to change it. */
   const from = useRef<{ y: number; value: number; moved: boolean } | null>(null);
   const sent = useRef(0);
@@ -69,7 +70,7 @@ function Fader({ label, value, sign, onCommit, disabled = false, onRefused }: { 
   const clamp = (v: number) => Math.min(1, Math.max(0, Math.round(v * 100) / 100));
   const at = (y: number) => { const r = track.current!.getBoundingClientRect(); return clamp((r.bottom - y) / r.height); };
   const down = (y: number) => {
-    dragging.current = true;
+    dragging.current = true; held.current = target;
     from.current = track.current!.getBoundingClientRect().height < LOW_TRACK ? { y, value: draft, moved: false } : null;
     if (!from.current) { const v = at(y); setDraft(v); send(v, true); }
   };
@@ -79,7 +80,7 @@ function Fader({ label, value, sign, onCommit, disabled = false, onRefused }: { 
     const v = start ? clamp(start.value + (start.y - y) / WAY) : at(y);
     setDraft(v); send(v);
   };
-  const send = (v: number, force = false) => { const now = performance.now(); if (force || now - sent.current > 140) { sent.current = now; onCommit(v); } };
+  const send = (v: number, force = false) => { const now = performance.now(); if (held.current === target && (force || now - sent.current > 140)) { sent.current = now; onCommit(v); } };
   const set = (v: number) => { const next = clamp(v); setDraft(next); onCommit(next); };
   // Mouse wheel: 2 % per notch. A native listener, because React's wheel handler is passive and the page must not
   // scroll or swipe while the volume changes.
@@ -107,7 +108,7 @@ function Fader({ label, value, sign, onCommit, disabled = false, onRefused }: { 
         aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-valuetext={percent(pct)} aria-disabled={disabled || undefined}
         onPointerDown={(e) => { if (e.button > 0) return; if (disabled) { onRefused?.(); return; } e.currentTarget.setPointerCapture(e.pointerId); down(e.clientY); }}
         onPointerMove={(e) => { if (dragging.current) move(e.clientY); }}
-        onPointerUp={() => { if (!dragging.current) return; dragging.current = false; if (from.current?.moved !== false) send(latest.current, true); }}
+        onPointerUp={() => { if (!dragging.current) return; dragging.current = false; if (held.current !== target) setDraft(value); else if (from.current?.moved !== false) send(latest.current, true); }}
         onPointerCancel={() => { dragging.current = false; setDraft(value); }}
         onKeyDown={(e) => {
           if (disabled) return;
@@ -144,7 +145,7 @@ function MixStrip({ channel, em, room, lines }: StripProps) {
     <div className={`mix-strip kind-${kind}${mute ? " muted" : ""}`} title={channel.whole}>
       {/* The speaker or microphone beside the number shows only where nothing else says it: muted without a button for it, and
           on the smallest card, which has no names (widgetLayout.css). */}
-      <Fader label={channel.label} value={channel.volume} onCommit={(volume) => set({ volume })} disabled={!mayControl} onRefused={refuse}
+      <Fader target={channel.key} label={channel.label} value={channel.volume} onCommit={(volume) => set({ volume })} disabled={!mayControl} onRefused={refuse}
         sign={<>{program && <ProgramSign program={program} />}<span className="mix-state"><Icon /></span></>} />
       <button className="icon-button mix-mute" aria-pressed={mute} aria-disabled={!mayControl || undefined} aria-label={mute ? t("{name}: Stummschaltung aufheben", { name }) : t("{name} stummschalten", { name })}
         onClick={() => set({ mute: !mute })}><Icon size={22} /></button>
@@ -175,7 +176,7 @@ const LYING = 280, LYING_FROM = 180;
  * until it leaves (mixer.ts). What has no room is counted in the title line (MixerHead.tsx), which opens the large mixer. */
 function MixerBoard({ widget, onOpen, untitled }: MixerProps) {
   const choice = choiceOf(widget.config), titled = !untitled && !widget.config.hideTitle;
-  const { devices, output, mic, audioError, apps, touch, resting } = useMixer(choice);
+  const { devices, output, mic, audioError, told, apps, touch, resting } = useMixer(choice);
   const board = useRef<HTMLDivElement>(null), strips = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState<{ capacity: number; width: number; height: number; gap: number } | null>(null);
   const em = useNameWidth(room !== null);
@@ -194,13 +195,14 @@ function MixerBoard({ widget, onOpen, untitled }: MixerProps) {
   }, [output?.id, fontScale]);
   // Not measured yet (before the first frame): the smallest card.
   const capacity = room?.capacity ?? 2, hasMic = !!mic;
-  const seats = useSeats(widget.id, room && `${capacity} ${titled} ${hasMic}`, resting, (before) => card(apps, choice, capacity, hasMic, titled, before).seats, true);
+  const seats = useSeats(widget.id, room && `${capacity} ${titled}`, resting, (before) => card(apps, choice, capacity, hasMic, titled, before).seats, true);
   const { slots, more, mic: micShown } = card(apps, choice, capacity, hasMic, titled, seats), strip = !titled && more > 0;
   const count = output && titled ? more : 0;
   // Only the card on its page has the title line that Grid draws; a preview of it elsewhere has not.
   useLayoutEffect(() => { if (board.current?.closest(".grid-stack-item")) setMore(widget.id, count); });
   useEffect(() => () => setMore(widget.id, 0), [widget.id]);
-  if (!output) return <NoOutput error={audioError} />;
+  // Before the PC's first word about its audio the card is empty: nothing is wrong yet.
+  if (!output) return told && <NoOutput error={audioError} />;
   const inner = slots - 1 - (micShown ? 1 : 0) - (strip ? 1 : 0), quiet = !apps.length && inner >= 2;
   const each = room ? (room.width - room.gap * (slots - 1)) / slots : 0, lying = !!room && room.height >= 96 && room.height < 205 && each >= LYING_FROM;
   // What the line under the output has: its strip (as wide as --most lets it be) without the padding, on a lying one without the fader, too.

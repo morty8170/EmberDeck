@@ -4,10 +4,11 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original<object>()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 import { AudioDialog } from "../AgentDialogs";
-import { defaultProfile, newWidget } from "../profile";
+import { defaultProfile, loadSavedProfile, newWidget } from "../profile";
 import { emptySnapshot } from "../snapshotStore";
 import { allByRole, cleanup, click, getByRole, key, nameOf, queryByRole, render, settle } from "../test/dom";
 import { fakeDeck } from "../test/fakeDeck";
+import { film, filmNames, watcher, type Picture } from "../test/mixerFilms";
 import { call, game, just, microphone, now, output, plain, scenarios, session, virtual, type MixerScenario } from "../test/mixerScenarios";
 import { asRole } from "../test/roles";
 import type { AudioSession, Snapshot, Widget, WidgetConfig } from "../types";
@@ -45,6 +46,8 @@ const tracks = (height: number) => vi.spyOn(HTMLElement.prototype, "getBoundingC
   return { top: 100 - height, bottom: 100, height, left: 0, right: 20, width: 20, x: 0, y: 100 - height, toJSON: () => ({}) } as DOMRect;
 });
 const music = (extra: Partial<AudioSession> = {}) => session("Spotify", "out", { ...now, volume: .5, ...extra });
+/** Three seconds pass (the test has fake timers): so long a program without a session waits before it leaves. */
+const fake = () => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }), wait = () => act(async () => { vi.advanceTimersByTime(3000); });
 
 beforeEach(() => { asRole("panel"); onOpen.mockReset(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
@@ -69,28 +72,58 @@ describe("the mixer card on the PC", () => {
   });
 
   it("keeps an empty, faint place where a program left, hidden from screen readers, and nobody moves", async () => {
+    fake();
     const [spot, edge, dis] = [music(), session("msedge", "out", now), session("Discord", "out", call)];
     await show({ devices: plain, sessions: [spot, edge, dis] });
     expect(places()).toEqual(["Ausgabe", "Discord", "Edge", "Spotify", "Mikro"]);
     await then({ devices: plain, sessions: [spot, dis] });
+    // It may only be on its way to another output: its fader stays for a moment and does nothing.
+    await click(getByRole("button", "Edge stummschalten"));
+    expect(sent()).toEqual([]);
+    expect(places()).toEqual(["Ausgabe", "Discord", "Edge", "Spotify", "Mikro"]);
+    await wait();
     expect(places()).toEqual(["Ausgabe", "Discord", "_", "Spotify", "Mikro"]);
     expect(row().querySelector(".mix-free")?.getAttribute("aria-hidden")).toBe("true");
     await then({ devices: plain, sessions: [spot, dis, session("Skyline-Win64", "out", { ...now, ...game })] });
     expect(places()).toEqual(["Ausgabe", "Discord", "Skyline Drift", "Spotify", "Mikro"]);
   });
 
+  it("moves nobody when the microphone is gone for a moment, as when headphones change", async () => {
+    fake();
+    const [spot, edge, dis] = [music(), session("msedge", "out", now), session("Discord", "out", call)];
+    await show({ devices: plain, sessions: [spot, edge, dis] });
+    await then({ devices: plain, sessions: [spot, edge] });
+    await wait();
+    await then({ devices: [plain[0]], sessions: [spot, edge] });
+    expect(places()).toEqual(["Ausgabe", "_", "Edge", "Spotify", "_"]);
+    await then({ devices: plain, sessions: [spot, edge] });
+    expect(places()).toEqual(["Ausgabe", "_", "Edge", "Spotify", "Mikro"]);
+  });
+
   it("closes the gap when the page is shown again, in the same order", async () => {
+    fake();
     const [spot, edge, dis] = [music(), session("msedge", "out", now), session("Discord", "out", call)];
     await show({ devices: plain, sessions: [edge, spot] });
     await then({ devices: plain, sessions: [edge, spot, dis] });
     await then({ devices: plain, sessions: [spot, dis] });
+    await wait();
     expect(places()).toEqual(["Ausgabe", "_", "Spotify", "Discord", "Mikro"]);
     await render(<div />);
     await render(<Card />);
     expect(places()).toEqual(["Ausgabe", "Spotify", "Discord", "_", "Mikro"]);
   });
 
+  it("leaves no gap for a program that ended while another page was shown", async () => {
+    const [spot, edge, dis] = [music(), session("msedge", "out", now), session("Discord", "out", call)];
+    await show({ devices: plain, sessions: [edge, spot] });
+    await then({ devices: plain, sessions: [edge, spot, dis] });
+    await render(<div />);
+    await then({ devices: plain, sessions: [spot, dis] });
+    expect(places()).toEqual(["Ausgabe", "Spotify", "Discord", "_", "Mikro"]);
+  });
+
   it("counts what has no room in the title line, for the eye and for a screen reader", async () => {
+    fake();
     // Three places: the output and two programs.
     await show(scenarios.headsetGame, { width: 206 });
     expect(places()).toEqual(["Ausgabe", "Skyline Drift", "Discord"]);
@@ -99,6 +132,7 @@ describe("the mixer card on the PC", () => {
     await click(title);
     expect(onOpen).toHaveBeenCalledTimes(1);
     await then({ devices: virtual, sessions: [] });
+    await wait();
     expect(getByRole("button", "Audiomixer öffnen").querySelector(".mix-count")).toBeNull();
   });
 
@@ -119,15 +153,19 @@ describe("the mixer card on the PC", () => {
     expect(row().querySelector(".kind-output .mix-app")).toBeNull();
   });
 
-  it("says so when there is no output", async () => {
+  it("says so when there is no output, and nothing at all before the PC has told anything", async () => {
     await show({ devices: [], sessions: [] });
     expect(document.querySelector(".widget-body")?.textContent).toContain("Audio nicht verfügbar");
+    await act(async () => { fakeDeck.actions.patchSnapshot({ audio: undefined }); });
+    expect(document.querySelector(".widget-body")?.textContent).toBe("");
+    await act(async () => { fakeDeck.actions.patchSnapshot({ audioError: "Der Dienst antwortet nicht." }); });
+    expect(document.querySelector(".widget-body")?.textContent).toContain("Der Dienst antwortet nicht.");
   });
 });
 
 describe("a touch on the mixer", () => {
   it("changes nothing on the card while the finger is down and for three seconds after; the levels go on", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    fake();
     tracks(150);
     const spot = music(), edge = session("msedge", "out", now);
     await show({ devices: plain, sessions: [spot, edge] });
@@ -173,7 +211,7 @@ describe("a touch on the mixer", () => {
   });
 
   it("sends one command for every session of a program, in the proportions from before the touch", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    fake();
     const one = session("obs64", "out", { ...now, volume: .4, lead: true }), two = session("obs64", "o2", { volume: 1 }), refs = [one, two].map((s) => ({ deviceId: s.deviceId, sessionId: s.id }));
     const after = (a: number, b: number) => ({ devices: plain, sessions: [{ ...one, volume: a }, { ...two, volume: b }] });
     await show(after(.4, 1));
@@ -199,6 +237,109 @@ describe("a touch on the mixer", () => {
     await click(getByRole("button", "Spotify stummschalten"));
     await click(getByRole("button", "Ausgabe stummschalten"));
     expect(sent()).toEqual([{ sessions: [{ deviceId: "out", sessionId: one.id }, { deviceId: "o2", sessionId: two.id }], mute: true }, { deviceId: "out", mute: true }]);
+  });
+
+  it("unmutes with every session, running or not: the PC knows which ones were muted here", async () => {
+    const [one, two, three] = [music({ mute: true }), session("Spotify", "o2", { mute: true }), session("Spotify", "o3")];
+    await show({ devices: plain, sessions: [two, one, three] });
+    await click(getByRole("button", "Spotify: Stummschaltung aufheben"));
+    expect(sent()).toEqual([{ sessions: [one, two, three].map(({ deviceId, id }) => ({ deviceId, sessionId: id })), mute: false }]);
+  });
+});
+
+describe("the hard moments, played by the real host", () => {
+  const row9 = (...names: string[]) => ["Ausgabe", ...names, "Mikro"], quiet = row9("Gerade spielt keine App.");
+  /** Plays a film on the card; `each`: what else happens at a picture. */
+  async function play(name: string, { each, ...options }: { width?: number; config?: WidgetConfig; each?: (picture: Picture) => Promise<void> | void } = {}) {
+    fake();
+    const watch = watcher();
+    for (const [i, picture] of film(name).entries()) {
+      await act(async () => { vi.advanceTimersByTime(picture.wait); });
+      await (i ? then(picture) : show(picture, options));
+      await each?.(picture);
+      watch.look(picture, places(), Number(row().style.getPropertyValue("--slots")));
+    }
+    return watch;
+  }
+  /** What stands on the card at each mark; a program that stays has the same place in all of them. */
+  const wanted: Record<string, Record<string, string[]>> = {
+    headset: { quiet, music: row9("Loud Music", "_", "_"), call: row9("Loud Music", "Blue Chat", "_"), game: row9("Loud Music", "Blue Chat", "Skyline Drift"), "next song": row9("Loud Music", "Blue Chat", "Skyline Drift"),
+      loading: row9("Loud Music", "Blue Chat", "Skyline Drift"), "call over": row9("Loud Music", "Blue Chat", "Skyline Drift"), "call long over": row9("Loud Music", "_", "Skyline Drift"), "game over": row9("Loud Music", "_", "_"), "quiet again": quiet },
+    // The outputs go and come: nobody blinks.
+    "headset, streaming mode": Object.fromEntries(["before", "outputs gone", "on the real headset", "outputs back", "streaming"].map((mark) => [mark, row9("Skyline Drift", "Loud Music", "Blue Chat")])),
+    "a call in the browser": { music: row9("Loud Music", "_", "_"), "just joined": row9("Loud Music", "_", "_"), call: row9("Loud Music", "Quick Browser", "_"), "ten minutes later": row9("_", "Quick Browser", "_"), "call over": row9("_", "Quick Browser", "_"),
+      "another tab": row9("_", "Quick Browser", "_"), "long over": quiet },
+    "a ping during music": { music: row9("Loud Music", "_", "_"), ping: row9("Loud Music", "_", "_"), later: row9("Loud Music", "_", "_") },
+    "two games": { "first game, silent": row9("Skyline Drift", "_", "_"), "second game": row9("Skyline Drift", "Harvest Kingdom", "_"), call: row9("Skyline Drift", "Harvest Kingdom", "Blue Chat"), "first game closed": row9("_", "Harvest Kingdom", "Blue Chat") },
+    // Its sounds count for the launcher only until it is known as a game; then the silent launcher is gone.
+    "a launcher with a silent stream": { launcher: quiet, "game not known yet": row9("Harbor", "_", "_"), "game known": row9("Harbor Tales", "_", "_"), "a minute later": row9("Harbor Tales", "_", "_") },
+    "Bluetooth in the middle": Object.fromEntries(["before", "connected", "sound moved", "later", "battery empty", "back"].map((mark) => [mark, row9("Loud Music", "Blue Chat", "_")])),
+    "another output": Object.fromEntries(["before", "chosen", "sound moved", "later"].map((mark) => [mark, row9("Loud Music", "Quick Browser", "_")])),
+  };
+  it.each(Object.keys(wanted))("%s", async (name) => {
+    const { seen, faults } = await play(name);
+    expect(faults).toEqual([]);
+    expect(seen).toEqual(wanted[name]);
+  });
+
+  it.each(filmNames)("%s: with few places, and with all apps, nobody stands there twice, moves or blinks either", async (name) => {
+    for (const options of [{ width: 276 }, { width: 206 }, { width: 900, config: { mixerMode: "all" as const } }]) {
+      expect((await play(name, options)).faults, JSON.stringify(options)).toEqual([]);
+      cleanup();
+    }
+  });
+
+  it("kept from before the update: the pin that changed nothing is gone, the other one is always there", async () => {
+    const old = defaultProfile();
+    old.settings.schema = 12;
+    old.layouts.standard = [{ id: "p1", name: "Seite 1", widgets: [{ ...newWidget("mixer", 0, 0), config: { mixerPinned: ["steam", "Backup"] } }] }];
+    const { config } = loadSavedProfile(JSON.parse(JSON.stringify(old))).layouts.standard[0].widgets[0];
+    const { seen, faults } = await play("kept from before the update", { config });
+    expect(faults).toEqual([]);
+    expect(seen).toEqual({ quiet: row9("Night Backup", "_", "_"), music: row9("Night Backup", "Loud Music", "_"), closed: row9("_", "Loud Music", "_"), "open again": row9("Night Backup", "Loud Music", "_") });
+  });
+
+  it("restarted while muted: stays while it runs, comes back only when wanted, and one tap makes it audible", async () => {
+    const { seen, faults } = await play("restarted while muted", { each: async ({ tap, sends }) => {
+      if (tap === "unmute") {
+        // Not on the card: a tap on its tile in the list pins it.
+        expect(places()).toEqual(row9("Loud Music", "_", "_"));
+        await act(async () => { fakeDeck.actions.update((p) => { p.layouts.standard[0].widgets[0].config = { mixerPinned: ["browser"] }; }); });
+        await render(<Card />);
+      }
+      if (!tap) return;
+      await click(getByRole("button", tap === "mute" ? "Quick Browser stummschalten" : "Quick Browser: Stummschaltung aufheben"));
+      expect(sent().at(-1)).toEqual(sends);
+    } });
+    expect(faults).toEqual([]);
+    expect(seen).toEqual({ "both play": row9("Loud Music", "Quick Browser", "_"), "muted for ten minutes": row9("Loud Music", "Quick Browser", "_"), closed: row9("Loud Music", "_", "_"), "opened again": row9("Loud Music", "_", "_"),
+      unmuted: row9("Loud Music", "Quick Browser", "_") });
+  });
+
+  it("a finger on “Ausgabe” never sets another output than the one it began with: headphones that connect keep their volume", async () => {
+    tracks(150);
+    const out = () => row().querySelector<HTMLElement>(".kind-output [role=slider]")!, level = () => out().getAttribute("aria-valuenow");
+    await play("Bluetooth in the middle", { each: async ({ mark }) => {
+      if (mark === "before") await pointer(out(), "pointerdown", 55);
+      if (mark === "connected") { await pointer(out(), "pointermove", 25); expect(level()).toBe("50"); }
+      if (mark === "sound moved") { await pointer(out(), "pointermove", 10); await pointer(out(), "pointerup", 10); expect(level()).toBe("80"); }
+      // A new touch belongs to the new output.
+      if (mark === "later") { await pointer(out(), "pointerdown", 40); await pointer(out(), "pointerup", 40); }
+    } });
+    expect(sent()).toEqual([{ deviceId: "out", volume: .3 }, { deviceId: "bt", volume: .4 }, { deviceId: "bt", volume: .4 }]);
+  });
+
+  it("a finger on a program that begins anew on the other output sets the level it shows, not a multiple of it", async () => {
+    tracks(150);
+    const song = () => fader("Loud Music Lautstärke");
+    await play("Bluetooth in the middle", { each: async ({ mark, sessions }) => {
+      if (mark === "before") await pointer(song(), "pointerdown", 40);
+      if (mark !== "sound moved") return;
+      const [before, now] = sessions.filter((s) => s.name === "music");
+      await pointer(song(), "pointerup", 25);
+      await pointer(song(), "pointerdown", 25);
+      expect(sent().at(-1)).toEqual({ sessions: [{ deviceId: "bt", sessionId: now.id, volume: .5 }, { deviceId: "out", sessionId: before.id, volume: .2 }] });
+    } });
   });
 });
 
@@ -305,6 +446,17 @@ describe("the large mixer on the PC", () => {
     expect(places()).toEqual(["Ausgabe", "Spotify", "Discord", "Mikro"]);
     await click(getByRole("button", "Weniger Apps zeigen"));
     expect(places()).toEqual(["Ausgabe", "Spotify", "Mikro"]);
+  });
+
+  it.each(filmNames)("%s, played by the real host: nobody stands there twice, moves or blinks", async (name) => {
+    fake();
+    const watch = watcher();
+    for (const [i, picture] of film(name).entries()) {
+      await act(async () => { vi.advanceTimersByTime(picture.wait); });
+      await (i ? act(async () => { fakeDeck.actions.patchSnapshot(audio(picture)); }) : large(picture));
+      watch.look(picture, places(), row().children.length);
+    }
+    expect(watch.faults).toEqual([]);
   });
 
   it("opens the list of the card it belongs to, over the window", async () => {

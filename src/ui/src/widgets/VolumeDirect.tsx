@@ -35,7 +35,7 @@ export function VolumeCard() {
   const latest = useRef(output);
   latest.current = output;
   const level = useLevel({
-    axis, pct: Math.round((output?.volume ?? 0) * 100), mute: !!output?.mute, label: t("Lautstärke"), unmutes: true, onHold: openMixer,
+    target: output?.id, axis, pct: Math.round((output?.volume ?? 0) * 100), mute: !!output?.mute, label: t("Lautstärke"), unmutes: true, onHold: openMixer,
     // Like Windows: changing a muted output's volume unmutes it.
     setVolume: (volume) => { const o = latest.current; if (o) void run("audio.set", { deviceId: o.id, volume, ...(o.mute ? { mute: false } : {}) }); },
     setMute: (mute) => { if (output) void run("audio.set", { deviceId: output.id, mute }); },

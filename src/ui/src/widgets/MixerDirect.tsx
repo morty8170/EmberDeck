@@ -31,7 +31,7 @@ const normalSize = { width: 260, height: 180 };
  * one line. */
 function Channel({ channel, axis, row, lead, icon, bare, cut, onHold }: { channel: MixChannel; axis: LevelAxis; row: boolean; lead?: "button" | "symbol" | "whole"; icon?: boolean; bare?: boolean; cut?: boolean; onHold?: () => void }) {
   const { set } = useChannel(channel);
-  const level = useLevel({ axis, pct: Math.round(channel.volume * 100), mute: channel.mute, label: channel.label, onHold,
+  const level = useLevel({ target: channel.key, axis, pct: Math.round(channel.volume * 100), mute: channel.mute, label: channel.label, onHold,
     setVolume: (volume) => set({ volume }), setMute: (mute) => set({ mute }) });
   const name = channel.spoken, { muted } = level, button = lead === "button" || lead === "whole";
   // Named after the state shown (flipped at once), not only the pushed one.
@@ -51,6 +51,9 @@ function Channel({ channel, axis, row, lead, icon, bare, cut, onHold }: { channe
   </LevelSurface>;
 }
 
+/** The output and the microphone keep their place when another device takes over, so nothing jumps under a finger on them. */
+const placeOf = ({ program, key, kind }: MixChannel) => program ? `app ${key}` : kind;
+
 /** Every channel of the mixer as long rows: the programs of the card's choice, or all apps. */
 export function MixerSheet({ selection, returnFocus, onClose }: { selection?: Widget; returnFocus?: RefObject<HTMLElement | null>; onClose: () => void }) {
   const { devices, output, mic, audioError, seated, touch, everything, toggle } = useWholeMixer(selection);
@@ -61,7 +64,7 @@ export function MixerSheet({ selection, returnFocus, onClose }: { selection?: Wi
     returnFocus={returnFocus} onClose={onClose}>
     {!mayControl && <p className="device-mixer-hint" role="note"><LockKeyhole size={16} aria-hidden="true" />{hint}</p>}
     {!channels ? <p className="muted">{audioError || t("Kein aktives Ausgabegerät.")}</p>
-      : <ul className="mix-rows" aria-label={t("Lautstärken")} {...touch.on}>{channels.map((channel) => <li key={channel.key}><Channel channel={channel} axis="x" row lead="whole" /></li>)}</ul>}
+      : <ul className="mix-rows" aria-label={t("Lautstärken")} {...touch.on}>{channels.map((channel) => <li key={placeOf(channel)}><Channel channel={channel} axis="x" row lead="whole" /></li>)}</ul>}
     {channels && <button type="button" className="text-button mixer-all-toggle" onClick={toggle}>{everything ? t("Weniger Apps zeigen") : t("Alle Apps zeigen")}</button>}
     {channels && selection && <p className="mix-hint">{t("Apps auswählen: am PC unter „Handy & Tablet“")}</p>}
   </WidgetSheet>;
@@ -91,7 +94,7 @@ export function MixerCard({ widget }: { widget: Widget }) {
   return <div ref={root} className="fit-box mix-card" data-more={place} {...touch.on} style={{ "--gap": px(form.gap), "--cols": form.cols, "--rows": form.rows, "--name": px(form.name),
     "--lines": form.lines, "--keep": form.look === "stack" && form.cols > 1 ? form.lines : 1, "--value": px(form.value), "--symbol": px(form.symbol), "--icon": px(form.icon ?? 0), "--side": px(form.side), "--space": px(form.space) } as CSSProperties}>
     {!output ? <DeviceEmpty icon={VolumeX} title={t("Kein Gerät")} detail={audioError || t("Kein aktives Ausgabegerät.")} /> : <ul className="mix-levels" aria-label={t("Lautstärken")}>
-      {shown.map((channel) => <li key={channel.key}><Channel channel={channel} axis={form.axis} row={form.look === "row"}
+      {shown.map((channel) => <li key={placeOf(channel)}><Channel channel={channel} axis={form.axis} row={form.look === "row"}
         lead={form.buttons ? "button" : form.symbol ? "symbol" : undefined} icon={!!form.icon && room > 0} bare={!form.name} cut={form.cut > 0} onHold={showAll} /></li>)}
       {hidden > 0 && place !== "title" && <li><PlusChip ref={more} count={hidden} onOpen={showAll} /></li>}
     </ul>}

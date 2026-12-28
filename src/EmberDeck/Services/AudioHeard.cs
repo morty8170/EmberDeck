@@ -53,6 +53,14 @@ internal sealed class AudioHeard(Func<TimeSpan> clock)
         {
             var now = clock();
             var byProgram = playing.GroupBy(s => s.Program, StringComparer.Ordinal).ToDictionary(g => g.Key, g => (IReadOnlyList<Stream>)[.. g], StringComparer.Ordinal);
+            // The session heard last counts for another program from now on (it was taken for a part of the launcher that
+            // started it, and is the game): what was heard goes with it, or the silent launcher would stay for minutes.
+            foreach (var (program, streams) in byProgram)
+                if (_programs.FirstOrDefault(p => p.Key != program && streams.Any(s => s.Session == p.Value.Lead)) is { Key: { } other, Value: { } memory })
+                {
+                    _programs.Remove(other); _programs[program] = memory;
+                    memory.Told = default;
+                }
             foreach (var program in byProgram.Keys.Concat(microphones)) _ = Of(program);
             foreach (var (program, memory) in _programs)
             {

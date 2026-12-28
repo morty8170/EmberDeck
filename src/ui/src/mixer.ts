@@ -147,13 +147,13 @@ export function closedApps(open: readonly Program[], choice: MixerChoice): Progr
   return inOrder([...closed.values()], {});
 }
 
-type Level = Pick<AudioSession, "volume" | "mute" | "playing" | "lead"> & Partial<Pick<AudioSession, "deviceId">>;
-/** The one level of an entry: the session heard last (the host marks it), else the loudest running one, else the one on the
- * usual output, else the loudest. Muted: every running one is. */
-export function level(sessions: readonly Level[], usual?: string): { volume: number; mute: boolean } {
+type Level = Pick<AudioSession, "volume" | "mute" | "playing" | "lead"> & Partial<Pick<AudioSession, "id" | "deviceId">>;
+/** The one level of an entry and the session it is `from`: the one heard last (the host marks it), else the loudest running
+ * one, else the one on the usual output, else the loudest. Muted: every running one is. */
+export function level(sessions: readonly Level[], usual?: string): { volume: number; mute: boolean; from?: string } {
   const loudest = (list: readonly Level[]) => list.length ? list.reduce((a, b) => (b.volume > a.volume ? b : a)) : undefined;
   const running = sessions.filter((s) => s.playing), lead = sessions.find((s) => s.lead) ?? loudest(running) ?? loudest(sessions.filter((s) => s.deviceId === usual)) ?? loudest(sessions);
-  return { volume: lead?.volume ?? 0, mute: running.length ? running.every((s) => s.mute) : !!lead?.mute };
+  return { volume: lead?.volume ?? 0, mute: running.length ? running.every((s) => s.mute) : !!lead?.mute, from: lead?.id };
 }
 /** New volumes in the proportions of `start`, when the level shown then was `shown`; from 0 all get the new one. */
 export const spread = (start: readonly number[], shown: number, target: number): number[] =>

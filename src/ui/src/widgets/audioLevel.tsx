@@ -2,7 +2,8 @@
 // mixer (MixerDirect.tsx). The surface is the slider – its fill is the value, from below on a high one and from the left on
 // a wide one – and a tap mutes. What a change shows at once, what the PC gets of it and how often is the same for all:
 // - A change stays on the surface until Windows confirms it (at most HOLD_MS).
-// - While the finger moves, at most one volume per SEND_MS goes to the PC, the last one always.
+// - While the finger moves, at most one volume per SEND_MS goes to the PC, the last one always. All of them go to what the
+//   finger came down on: headphones that become the output meanwhile keep their volume, and are shown when it lifts.
 // - Without the tier "Bedienen" a touch names the way to it and sends nothing; the device centre's preview never sends.
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useDeckActions, useProfile } from "../DeckContext";
@@ -46,6 +47,8 @@ function useHeld<T>(pushed: T): [T | null, (value: T) => void] {
 }
 
 export interface LevelOptions {
+  /** Whose level it is (an output, a program): a finger sets only the one it came down on. */
+  target?: string;
   /** What the PC says: percent and mute. */
   pct: number;
   mute: boolean;
@@ -61,19 +64,20 @@ export interface LevelOptions {
   onChanged?: () => void;
 }
 
-export function useLevel({ pct, mute, label, axis, unmutes, setVolume, setMute, onHold, onChanged }: LevelOptions) {
+export function useLevel({ target, pct, mute, label, axis, unmutes, setVolume, setMute, onHold, onChanged }: LevelOptions) {
   const { toast } = useDeckActions();
   const mayControl = useMayControl();
   const controlHint = useControlHint();
   const [heldVolume, holdVolume] = useHeld(pct);
   const [heldMute, holdMute] = useHeld(mute);
-  const latest = useRef(setVolume);
-  latest.current = setVolume;
-  const send = useMemo(() => throttleLatest((v: number) => latest.current(v / 100), SEND_MS), []);
+  const latest = useRef({ target, setVolume }), held = useRef(target);
+  latest.current = { target, setVolume };
+  const send = useMemo(() => throttleLatest((v: number) => { if (held.current === latest.current.target) latest.current.setVolume(v / 100); }, SEND_MS), []);
   useEffect(() => () => send.cancel(), [send]);
   const allowed = () => { if (!mayControl) toast(controlHint); return mayControl; };
   const value = heldVolume ?? pct;
   const commit = (v: number) => {
+    if (dragging && held.current !== target) return;
     if (!allowed()) return;
     onChanged?.();
     holdVolume(v);
@@ -87,7 +91,8 @@ export function useLevel({ pct, mute, label, axis, unmutes, setVolume, setMute, 
   } });
   const muted = (heldMute ?? mute) && !(unmutes && dragging);
   const toggle = () => { if (allowed()) { holdMute(!muted); if (sends()) setMute(!muted); } };
-  return { surface, slider, axis, dragging, muted, mayControl, controlHint, value, shown: mayControl ? dragValue ?? value : pct, commit, toggle };
+  const touched: typeof surface = { ...surface, onPointerDown: (event) => { held.current = target; surface.onPointerDown(event); } };
+  return { surface: touched, slider, axis, dragging, muted, mayControl, controlHint, value, shown: mayControl ? dragValue ?? value : pct, commit, toggle };
 }
 export type Level = ReturnType<typeof useLevel>;
 
