@@ -1,9 +1,10 @@
 // What a profile carries that belongs to this PC or to the person, not to the layout. One list for both directions:
 // an import keeps this PC's device settings, and an export "for sharing" leaves them out together with personal content.
 import type { Profile, ShortcutStep } from "./types";
+import type { AudioDeviceRef } from "./audioProfiles";
 import { allPages } from "./deviceLayouts";
 import type { Action, CustomWidget, DataSource } from "./custom";
-import { msg } from "./i18n";
+import { msg, t } from "./i18n";
 import { shareableUrl } from "./widgetShare";
 
 /** Settings bound to this PC: the panel (monitor id, full screen), global hotkeys, game processes and the weather place. */
@@ -48,6 +49,10 @@ function clearTarget<T extends Omit<ShortcutStep, "type"> & { type: string }>(sh
   return shortcut;
 }
 
+/** An audio device in a profile for sharing: only which one it was, output or microphone. The profile keeps its parts, so
+ * applying it elsewhere says what was not found, and its refresh button fills in the devices of that PC. */
+const sharedDevice = (flow: "Render" | "Capture"): AudioDeviceRef => ({ id: "shared", name: flow === "Render" ? t("Ausgabegerät") : t("Mikrofon") });
+
 /** An action of a built widget or a long press, for sharing: a web link keeps only scheme, host and path (the same rule
  * as the widget export, widgetShare.ts), a Home Assistant entity is emptied (the button stays; it asks before it runs
  * after an import anyway). Undefined drops an address that cannot be read as http(s). */
@@ -77,9 +82,10 @@ function clearCustom(custom: CustomWidget | undefined): void {
  * A copy for sharing (community, help forum, another person): layouts, appearance, themes and widget settings stay;
  * left out are the device settings above (weather place, monitor id, hotkeys, game processes), program paths, arguments
  * and addresses of shortcuts, notes, checklists, picture frame folders, news feed addresses (they can contain access
- * parameters), GitHub repositories, Steam and Discord favourites, Home Assistant entities (also in built widgets, their
- * templates and long-press actions, whose web links keep only scheme, host and path), the game library settings and an
- * own background picture or video (its file is not part of the export anyway), also in own themes and in the look from
+ * parameters), GitHub repositories, Steam and Discord favourites, the audio devices of audio profiles (their Windows name
+ * and id; name, view, volumes and apps of a profile stay), the battery devices chosen for a widget, Home Assistant
+ * entities (also in built widgets, their templates and long-press actions, whose web links keep only scheme, host and
+ * path), the game library settings and an own background picture or video (its file is not part of the export anyway), also in own themes and in the look from
  * before the Christmas theme.
  */
 export function shareableProfile(profile: Profile): Profile {
@@ -100,12 +106,17 @@ export function shareableProfile(profile: Profile): Profile {
     clearTarget(shortcut);
     shortcut.steps?.forEach(clearTarget);
   }
+  for (const audio of s.audioProfiles ?? []) {
+    if (audio.output) audio.output = sharedDevice("Render");
+    if (audio.input) audio.input = sharedDevice("Capture");
+    for (const device of audio.devices ?? []) Object.assign(device, sharedDevice(device.flow));
+  }
   // Device layouts (phone, tablet) travel along; the widgets on their own pages are cleaned like the panel's.
   for (const page of allPages(p))
     for (const w of page.widgets) {
       const c = w.config;
       delete c.notes; delete c.lists; delete c.photoSource; delete c.newsFeeds; delete c.githubRepos;
-      delete c.friendFavorites; delete c.haEntities; delete c.monitorId; delete c.pinnedSession;
+      delete c.friendFavorites; delete c.haEntities; delete c.monitorId; delete c.pinnedSession; delete c.batteryDevices;
       clearCustom(c.custom);
       const long = shareableAction(c.longPress);
       if (long) c.longPress = long; else delete c.longPress;

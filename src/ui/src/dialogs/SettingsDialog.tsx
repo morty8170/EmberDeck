@@ -660,7 +660,7 @@ export function SettingsDialog({
               <div data-tour="profile-export">
               <Toggle label={t("Persönliches weglassen")} checked={shareExport} onChange={setShareExport}
                 detail={shareExport
-                  ? t("Zum Teilen: ohne Wetterort, Monitor, Tastenkürzel, Programmpfade und Adressen der Shortcuts, Notizen, Checklisten, Bilderordner, Feed-Adressen, Repositories, Favoriten und Home-Assistant-Geräte.")
+                  ? t("Zum Teilen: ohne Wetterort, Monitor, Tastenkürzel, Programmpfade und Adressen der Shortcuts, Notizen, Checklisten, Bilderordner, Feed-Adressen, Repositories, Favoriten, Audio- und Home-Assistant-Geräte.")
                   : t("Vollständige Sicherung mit allen persönlichen Werten. Nur für dich selbst, nicht weitergeben.")} />
               </div>
               <div className="button-row">

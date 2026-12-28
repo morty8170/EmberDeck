@@ -123,6 +123,32 @@ describe("export for sharing", () => {
     expect(p.settings.weather.name).toBe("Zuhause"); // the profile itself is unchanged
     for (const mode of modes) expect(shared.layouts[mode].length).toBe(p.layouts[mode].length);
   });
+  it("replaces the devices of audio profiles and leaves out the chosen battery devices, the rest stays usable", () => {
+    const p = defaultProfile();
+    const speaker = { id: "{0.0.0.00000000}.{probe-out}", name: "Probe Speakers" }, mic = { id: "{0.0.1.00000000}.{probe-in}", name: "Probe Microphone" };
+    p.settings.audioProfiles = [
+      { id: "ap1", name: "Headset", mode: "gaming", output: speaker, input: mic, apps: [{ name: "player", volume: .4 }],
+        devices: [{ ...speaker, flow: "Render", volume: .5, mute: false }, { ...mic, flow: "Capture", volume: .8 }] },
+      { id: "ap2", name: "Leise", apps: [{ name: "player", volume: .1 }] },
+    ];
+    p.shortcuts = [{ id: "k", label: "Kette", type: "app", target: "", steps: [{ type: "audio", target: "ap1" }] }];
+    const batteries = { ...newWidget("batteries", 0, 0), w: 4, h: 3 };
+    batteries.config.batteryDevices = ["bt:probe-battery"];
+    p.layouts.development[0].widgets = [batteries];
+    const shared = shareableProfile(p), text = JSON.stringify(shared);
+    for (const secret of ["probe-out", "probe-in", "Probe Speakers", "Probe Microphone", "probe-battery"]) expect(text).not.toContain(secret);
+    // Which parts a profile sets stays, so its refresh button fills in the devices of the other PC.
+    const [headset, quiet] = shared.settings.audioProfiles!;
+    const out = { id: "shared", name: "Ausgabegerät" }, input = { id: "shared", name: "Mikrofon" };
+    expect(headset).toEqual({ id: "ap1", name: "Headset", mode: "gaming", output: out, input, apps: [{ name: "player", volume: .4 }],
+      devices: [{ ...out, flow: "Render", volume: .5, mute: false }, { ...input, flow: "Capture", volume: .8 }] });
+    expect(quiet).toEqual(p.settings.audioProfiles[1]);
+    // The chain still finds its profile after an import, and nothing is dropped on the way.
+    const loaded = loadRepairedProfile(copy(shared));
+    expect(loaded.repairs).toEqual([]);
+    expect(loaded.profile.settings.audioProfiles).toEqual(shared.settings.audioProfiles);
+    expect(p.settings.audioProfiles[0].output).toEqual(speaker); // the profile itself is unchanged
+  });
   it("leaves out an own background picture, also the one kept in an own theme", () => {
     const p = defaultProfile(), own = (name: string) => ({ type: "image" as const, url: `https://media.emberdeck.local/${name}`, name });
     p.settings.backgroundMedia = own("probe-one.jpg");

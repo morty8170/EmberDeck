@@ -119,7 +119,7 @@ export function assignMode(list: AudioProfile[], id: string, mode: Mode | undefi
 export function audioProfileMessage(name: string, result: AudioProfileResult | null | undefined): { text: string; vars: Record<string, string> }[] {
   const out: { text: string; vars: Record<string, string> }[] = [{ text: msg("Audioprofil „{name}“ angewendet."), vars: { name } }];
   if (!result) return out;
-  if (result.missing.length) out.push({ text: msg("Nicht gefunden: {list}."), vars: { list: result.missing.join(", ") } });
+  if (result.missing.length) out.push({ text: msg("Nicht gefunden: {list}."), vars: { list: [...new Set(result.missing)].join(", ") } });
   if (result.idle.length) out.push({ text: msg("Ohne Ton übersprungen: {list}."), vars: { list: result.idle.join(", ") } });
   if (result.failed.length) out.push({ text: msg("Windows hat abgelehnt: {list}."), vars: { list: result.failed.join(", ") } });
   return out;

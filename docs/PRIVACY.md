@@ -414,10 +414,11 @@ then, if you like, uninstall with **Also delete settings, dashboards and saved c
 - **Profile export:** layouts, appearance, shortcuts. Without tokens and without the Home Assistant connection. With
   **Leave out personal data** (default) also without weather location, monitor id, hotkeys, game processes, program
   paths, arguments and addresses of shortcuts, notes, checklists, picture frame folders, news feed addresses, GitHub
-  repositories, Steam and Discord favourites, Home Assistant entities (also in built widgets, widget templates and
-  long-press actions), game library settings and an own background; web addresses in built widgets, templates and
-  long-press actions keep only scheme, host and path. Switched off, the export is a complete copy of the profile with
-  all of these.
+  repositories, Steam and Discord favourites, names and ids of the audio devices in audio profiles, battery devices
+  chosen for a widget, Home Assistant entities (also in built widgets, widget templates and long-press actions), game
+  library settings and an own background; web addresses in built widgets, templates and long-press actions keep only
+  scheme, host and path. Names you gave yourself (pages, shortcuts, audio profiles) and the app names in audio profiles
+  and mixer widgets stay. Switched off, the export is a complete copy of the profile with all of these.
 - **Report a problem** (*Problem melden*, Settings, and **Report a problem** in the tray icon's menu): only when you
   ask for it, saved as a text file in your **Downloads** folder and shown in Explorer; nothing is uploaded or sent.
   The preview shows exactly the text of the file. It is built from fixed fields (versions, states, counts, error types

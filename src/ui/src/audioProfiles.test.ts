@@ -70,6 +70,8 @@ describe("audio profiles", () => {
       "Audioprofil „{name}“ angewendet.", "Nicht gefunden: {list}.", "Ohne Ton übersprungen: {list}.", "Windows hat abgelehnt: {list}.",
     ]);
     expect(audioProfileMessage("Desk", { applied: 3, missing: [], idle: [], failed: [] })).toHaveLength(1);
+    // A device that is both the output and has a volume of its own is named once.
+    expect(audioProfileMessage("Desk", { applied: 0, missing: ["Ausgabegerät", "Mikrofon", "Ausgabegerät", "Mikrofon"], idle: [], failed: [] })[1].vars.list).toBe("Ausgabegerät, Mikrofon");
   });
 
   it("is a button and long-press action, and survives the profile check", () => {
