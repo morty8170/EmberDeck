@@ -10,7 +10,7 @@
 import type { Action } from "../custom";
 import type { Button } from "./actionsOf";
 import { fromAction } from "./fromAction";
-import type { StepFields } from "./stepCheck";
+import { stepKinds, type StepFields } from "./stepCheck";
 
 type Marks = Pick<StepFields, "confirm" | "imported">;
 /** A shortcut, or a step or action on its own. */
@@ -52,14 +52,15 @@ export function doing({ type, target, value, arguments: words, workingDirectory 
 }
 const whole = (entry: Asking) => partsOf(entry).map(doing).join("\n");
 
-/** What the person has already. An entry with any mark is no proof that it is their own. */
+/** What the person has already. An entry with any mark is no proof that it is their own, and neither is a step this version cannot
+ * read: it can differ in what is not understood here. */
 export interface Own { steps: ReadonlySet<string>; chains: ReadonlySet<string>; everyTime: ReadonlySet<string> }
 export function ownWork(shortcuts: readonly Asking[], actions: readonly (Action & Marks)[] = []): Own {
   const steps = new Set<string>(), chains = new Set<string>(), asks = new Set<string>();
   for (const entry of [...shortcuts, ...actions.flatMap((action) => fromAction(action) ?? [])]) {
     if (everyTime(entry)) asks.add(whole(entry));
     if (entry.confirm || marked(entry)) continue;
-    const mine = partsOf(entry).filter((step) => !step.confirm && !marked(step));
+    const mine = partsOf(entry).filter((step) => !step.confirm && !marked(step) && (step.type === "system" || stepKinds.includes(step.type)));
     for (const step of mine) steps.add(doing(step));
     if (mine.length === partsOf(entry).length) chains.add(whole(entry));
   }

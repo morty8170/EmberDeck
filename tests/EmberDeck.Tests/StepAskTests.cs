@@ -252,19 +252,21 @@ public sealed class StepAskTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_yes_to_the_tiles_of_a_file_is_none_to_its_chain(bool marked)
+    [InlineData("list")]
+    [InlineData("mark")]
+    [InlineData("both")]
+    public async Task A_yes_to_the_tiles_of_a_file_is_none_to_its_chain(string layer)
     {
         const string run = """{"type":"hotkey","target":"WIN+R"}""", paste = """{"type":"hotkey","target":"CTRL+V"}""";
-        JsonObject Of(JsonObject entry) => marked ? Marked(entry, true) : entry;
-        FromFile(J(run), J(paste), Chain(run, paste));
+        JsonObject Of(JsonObject entry) => layer == "list" ? entry : Marked(entry, true);
+        void Import() { Fresh(); if (layer != "mark") FromFile(J(run), J(paste), Chain(run, paste)); }
+        Import();
         Assert.Equal((1, true), await Tap(Of(J(run))));
         Assert.Equal((1, true), await Tap(Of(J(paste))));
         _answer = new(false);
         Assert.Equal((1, false), await Tap(Of(Chain(run, paste))));
         // The other way round the yes to the chain showed both steps.
-        FromFile(J(run), J(paste), Chain(run, paste));
+        Import();
         _answer = new(true);
         Assert.Equal((1, true), await Tap(Of(Chain(run, paste))));
         Assert.Equal((0, true), await Tap(Of(J(run))));

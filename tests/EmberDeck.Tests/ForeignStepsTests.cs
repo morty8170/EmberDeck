@@ -149,6 +149,15 @@ public sealed class ForeignStepsTests : IDisposable
         var later = S("""{"type":"file","target":"C:\\Texts\\plan.pdf"}""") with { Target = "C:\\Texts\\plan.docm" };
         Assert.True(list.Contains(later));
         Assert.False(list.Contains(later with { Target = "C:\\Texts\\other.docm" }));
+        // One in the person's own profile proves nothing: it can differ in what this version does not understand.
+        foreach (var own in new[] { Profile(odd), Profile(Chain(Keys, odd)) })
+        {
+            File.Delete(Store);
+            Assert.True(Import(List(), Profile(odd.Replace("}", ""","path":"C:\\Other"}""", StringComparison.Ordinal)), own).Contains(later));
+        }
+        File.Delete(Store);
+        var chain = E(Chain(Keys, """{"type":"file","target":"C:\\Texts\\plan.pdf"}"""));
+        Assert.True(Import(List(), Profile(Chain(Keys, odd)), Profile(Chain(Keys, odd))).Contains(chain with { Steps = [chain.Steps[0], later] }));
     }
 
     [Fact]
@@ -331,11 +340,15 @@ public sealed class ForeignStepsTests : IDisposable
     [Fact]
     public void A_step_an_older_version_could_not_read_is_not_forgotten_while_it_is_there()
     {
-        const string odd = """{"type":"file","target":"C:\\Texts\\plan.docm","value":5}""";
-        var list = Import(List(), Profile(odd));
-        list = List();
-        list.Forget([Profile(odd)]);
-        Assert.Single(Kept());
+        const string odd = """{"type":"file","target":"C:\\Texts\\plan.pdf","value":5}""", now = """{"type":"file","target":"C:\\Texts\\plan.pdf"}""";
+        Import(List(), Profile(odd));
+        // Still unread, and read by a version that can.
+        foreach (var there in new[] { odd, now })
+        {
+            List().Forget([Profile(there)]);
+            Assert.Single(Kept());
+            Assert.True(List().Contains(S(now)));
+        }
     }
 
     [Fact]

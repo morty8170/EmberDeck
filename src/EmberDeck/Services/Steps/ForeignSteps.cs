@@ -40,7 +40,8 @@ public sealed class ForeignSteps(string path)
 
     /// <summary>A file was read and goes to the interface next. Throws, and remembers nothing, when nobody could say what stands in
     /// it. <paramref name="own"/>: every saved profile (the shown one, the others, the backups); what the person has in one of them
-    /// already is not foreign, unless it is marked there. (What stands on the list from an earlier import stays on it.)</summary>
+    /// already is not foreign, unless it is marked there, or this version cannot read it: then it could be something else. (What
+    /// stands on the list from an earlier import stays on it.)</summary>
     public void Arrived(JsonNode file, IEnumerable<JsonNode> own)
     {
         HashSet<string> found;
@@ -48,8 +49,8 @@ public sealed class ForeignSteps(string path)
         try { found = [.. Contents(file).Select(c => c.Content)]; }
         catch (ArgumentException ex) { Log.Error("import-field-twice", ex); throw new InvalidDataException(Unclear); }
         if (found.Count > 0)
-            foreach (var (content, _, marked) in own.SelectMany(Saved))
-                if (!marked) found.Remove(content);
+            foreach (var (content, loose, marked) in own.SelectMany(Saved))
+                if (!marked && content != loose) found.Remove(content);
         if (found.Count > MaxInFile) throw new InvalidDataException(TooMany);
         lock (_gate) _waiting.Add(found);
     }
