@@ -5,6 +5,7 @@ import { DeckProvider } from "./DeckContext";
 import { RootBoundary } from "./ErrorBoundary";
 import { call, nativeAvailable, setListenerErrorHandler } from "./bridge";
 import { createReporter } from "./errorReport";
+import "./inputKind";
 import { watchKeyboardFocus } from "./keyboardFocus";
 import { addBreadcrumb } from "./report/breadcrumbs";
 import "./styles/index";

@@ -232,7 +232,7 @@
 .photo-nav { position: absolute; top: 0; bottom: 0; width: 30%; min-width: 44px; max-width: 120px; display: grid; align-items: center; background: none; border: 0; color: #fff /* keep-color */; opacity: 0; transition: opacity .2s; }
 .photo-nav.prev { left: 0; justify-items: start; padding-left: 6px; }
 .photo-nav.next { right: 0; justify-items: end; padding-right: 6px; }
-.photo-nav:focus-visible, .photo-frame.show:hover .photo-nav { opacity: .85; }
+.photo-nav:focus-visible, .photo-frame.show:is(:hover, :active) .photo-nav { opacity: .85; }
 .photo-nav svg { filter: drop-shadow(0 1px 3px #000a) /* keep-color */; }
 .photo-info { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 12px 8px; background: linear-gradient(transparent, #000000b0) /* keep-color */; color: #fff /* keep-color */; display: flex; flex-direction: column; gap: 1px; }
 .photo-info strong { font-size: max(13px, calc(14px * var(--font-scale))); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

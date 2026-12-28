@@ -61,6 +61,14 @@ button:disabled {
   opacity: 0.35;
   cursor: default;
 }
+/* A tap leaves nothing behind: no grey flash of the browser on links, summaries and labels, and no frame of the browser's own
+   on what a script gives the focus to afterwards (inputKind.ts). */
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+:where(:root:not([data-ring])) :focus {
+  outline: none;
+}
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,

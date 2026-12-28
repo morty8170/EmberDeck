@@ -43,7 +43,7 @@
   & .dialog .account-limits>p,& .dialog .account-limits>small{margin:0;color:var(--u-dim)}
   & .dialog .agent-center .task-compose{border:none;margin-top:12px;padding-top:0;gap:14px}
   & .dialog .agent-center .task-compose .input-action{border:1px solid var(--u-edge);background:var(--ed-field);border-radius:var(--ed-inset);align-items:center;padding-right:3px}
-  & .dialog .agent-center .task-compose .input-action:focus-within{outline:2px solid var(--accent);outline-offset:1px}
+  & .dialog .agent-center .task-compose .input-action:has(:focus-visible){outline:2px solid var(--control-focus);outline-offset:1px}
   & .dialog .agent-center .task-compose .input-action input{background:none;border:0;box-shadow:none;outline:0}
   & .dialog .agent-center .task-compose textarea{background:var(--ed-field);border-color:var(--u-edge);border-radius:var(--ed-inset);min-height:92px}
   & .dialog .agent-center .choice-chips button{border:1px solid var(--u-edge);background:transparent;color:var(--u-ink);min-height:44px}

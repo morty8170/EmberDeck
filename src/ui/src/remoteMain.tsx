@@ -11,6 +11,7 @@
 //   It never falls back to the WebView2 transport.
 // - The start is signalled on <html data-boot> (remote/bootCodes.ts) for public/assets/boot.js, which shows a notice with
 //   a code when the entry never runs; the entry itself says when the interface's file takes too long (E-LOAD-TIMEOUT).
+import "./inputKind";
 import { blockLocalWrites } from "./localWrites";
 import { setTransport } from "./transport";
 import { bootGerman, bootState, LOAD_TIMEOUT_MS, markBoot } from "./remote/bootCodes";
