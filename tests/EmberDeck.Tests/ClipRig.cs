@@ -228,6 +228,10 @@ internal sealed class TestReplay : IDisposable
     /// <summary><c>Late</c> is a part of <c>Skipped</c>: the thread woke up too late although the tick before had ended in time, so the
     /// PC was busy.</summary>
     public int Ticks, Skipped, Late, Lost, Drawn, NoTexture;
+    /// <summary>Ticks whose work took longer than a tick, in ms: fetching the picture, the notes of this test, the converter, the encoder.</summary>
+    public readonly System.Collections.Concurrent.ConcurrentQueue<(double Fetch, double Notes, double Convert, double Send)> Slow = new();
+    private long _noted, _converted;
+    public string Slowest => $"{Slow.Count} ticks took too long" + (Slow.IsEmpty ? "" : ", on average " + FormattableString.Invariant($"fetch {Slow.Average(s => s.Fetch):0.0}, notes of the test {Slow.Average(s => s.Notes):0.0}, converter {Slow.Average(s => s.Convert):0.0}, encoder {Slow.Average(s => s.Send):0.0} ms"));
     public readonly long Start;
     /// <summary>For the tick of each new picture: when Windows showed it on the screen.</summary>
     public readonly System.Collections.Concurrent.ConcurrentDictionary<long, long> Shown = new();
@@ -285,7 +289,10 @@ internal sealed class TestReplay : IDisposable
                 var late = (SynchApi.Now - at) * Size.Fps / TimeSpan.TicksPerSecond;
                 if (late > 0) { Skipped += (int)late; if (ended <= at) Late += (int)late; n += late; at = Start + n * TimeSpan.TicksPerSecond / Size.Fps; }
                 if (_source.Broken is { } broken) throw broken;
-                if (_source.Next(at) is { } frame)
+                var began = SynchApi.Now;
+                var next = _source.Next(at);
+                var fetched = _noted = _converted = SynchApi.Now;
+                if (next is { } frame)
                 {
                     // The card may still read a picture that was just drawn: it goes back when the next one is there.
                     if (Encoder.FreeTexture() is { } into) { shown?.Dispose(); shown = frame; Draw(frame, into, at); last = into; Drawn++; Shown[at] = frame.At; }
@@ -293,8 +300,10 @@ internal sealed class TestReplay : IDisposable
                 }
                 if (last == null) continue;
                 Ticks++;
+                var drawn = SynchApi.Now;
                 if (!Encoder.TrySend(last, at, _wait)) Skipped++;
                 ended = SynchApi.Now;
+                if (ended - began > TimeSpan.TicksPerSecond / Size.Fps) Slow.Enqueue(((fetched - began) / 1e4, (_noted - fetched) / 1e4, (_converted - _noted) / 1e4, (ended - drawn) / 1e4));
             }
             foreach (var note in _notes) Keep(note);
             shown?.Dispose();
@@ -304,8 +313,10 @@ internal sealed class TestReplay : IDisposable
     private void Draw(WgcFrame frame, D3D11.Texture2D into, long at)
     {
         Note(frame.Texture, at);
+        _noted = SynchApi.Now;
         if (!_targets.TryGetValue(into, out var target)) _targets[into] = target = _converter.Around(into);
         _converter.Convert(frame.Texture, frame.Width, frame.Height, target);
+        _converted = SynchApi.Now;
     }
 
     public sealed record Saved(long Zero, int Pictures, double Milliseconds, double Waited, long Bytes);

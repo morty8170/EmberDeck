@@ -96,7 +96,7 @@ public sealed class ClipEngineTests(ITestOutputHelper output) : IDisposable
         using (var me = Process.GetCurrentProcess()) Say($"memory of the engine without the ring {(me.PrivateMemorySize64 - before - replay.Pictures.Allocated - replay.Sound.Allocated) / 1e6:0} MB");
         Say($"ticks {replay.Ticks}, skipped {replay.Skipped} (late {replay.Late}, while saving {replay.Skipped - skippedBefore}); processor {used * 100:0.0} % of one core = {used * 100 / Environment.ProcessorCount:0.00} % of the PC; ring {replay.Pictures.Allocated / 1e6:0.0} + {replay.Sound.Allocated / 1e6:0.0} MB");
         replay.Dispose();
-        Say($"stop {replay.Milliseconds:0} ms, encoder drained {replay.Clean}");
+        Say($"stop {replay.Milliseconds:0} ms, encoder drained {replay.Clean}; {replay.Slowest}");
         Assert.True(replay.Clean);
 
         var scale = choice.Size.Width / (double)width;
@@ -163,7 +163,7 @@ public sealed class ClipEngineTests(ITestOutputHelper output) : IDisposable
             using var replay = new TestReplay(window, new(encoder, CaptureSizes.For(3440, 1440, CaptureQuality.Full), CaptureQuality.Full), 15, null, wait);
             await Task.Delay(10_000);
             replay.Dispose();
-            Say($"encoder {encoder.Name}, wait {wait} ms: {replay.Ticks} ticks at 3440x1440, skipped {replay.Skipped} (late {replay.Late}), stop {replay.Milliseconds:0} ms, drained {replay.Clean}");
+            Say($"encoder {encoder.Name}, wait {wait} ms: {replay.Ticks} ticks at 3440x1440, skipped {replay.Skipped} (late {replay.Late}), stop {replay.Milliseconds:0} ms, drained {replay.Clean}; {replay.Slowest}");
             Assert.Null(replay.Failure); Assert.True(replay.Clean);
             // What the encoder did not take. That this thread woke up late says something about a busy PC, not about the encoder.
             Assert.True(replay.Ticks > 500 && (wait == 0 || replay.Skipped - replay.Late <= 1), $"{encoder.Name}: {replay.Skipped} of {replay.Ticks}, {replay.Late} late");
