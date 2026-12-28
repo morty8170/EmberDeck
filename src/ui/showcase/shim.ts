@@ -288,6 +288,10 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
       case "capture.copy": case "capture.open": return true;
       case "capture.retry": return false;
       case "capture.folder": return null;
+      case "capture.openFolder": return true;
+      case "capture.settings": return structuredClone(captures.settings);
+      case "capture.configure": Object.assign(captures.settings, { copy: args?.copy ?? captures.settings.copy }, args?.hotkeys ? { hotkeys: { shot: args.hotkeys.shot, clip: null }, hotkeyStatus: args.hotkeys.shot ? { shot: "ok" } : {} } : {}); return structuredClone(captures.settings);
+      case "capture.screen": return { key: captures.state.screens.find((screen) => screen.monitor === args?.monitorId)?.key };
       case "photos.list": return demo.features.photos;
       case "photos.info": return { name: demo.features.photos.items.find((p: any) => p.url === args?.url)?.name ?? "", taken: null };
       case "photos.pickFolder": case "photos.pickFiles": case "games.pick": return null;
@@ -439,6 +443,8 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
   w.__showcaseSetGaming = (on: boolean) => { state.gaming = on; emit({ event: "snapshot", data: snapshot() }); };
   /** Pauses or resumes the demo track. */
   w.__showcaseSetPlaying = (on: boolean) => { state.playing = on; emit({ event: "snapshot", data: snapshot() }); };
+  /** Changes the demo's capture state (a running capture, one that is not saved, other screens …), as the host would tell it. */
+  w.__showcaseSetCapture = (more: Record<string, unknown>) => captureNow(more);
   /** Removes or restores the media session (no session: no music island). */
   w.__showcaseSetMedia = (on: boolean) => { state.media = on; emit({ event: "snapshot", data: snapshot() }); };
   /** Shows a copy without Home Assistant and Discord, or the fully connected demo again. */

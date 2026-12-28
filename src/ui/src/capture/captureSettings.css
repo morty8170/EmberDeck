@@ -16,12 +16,14 @@
   border: 1px dashed var(--u-edge); border-radius: 14px; background: none; color: var(--u-dim); text-align: start; & > strong { flex: none; color: var(--accent); font-weight: 600; }
 }
 .cap-choice > .text-button { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; }
+.app .cap-settings > h3 { margin: 24px 0 10px; }
+.app .cap-settings > .cap-folder + .muted, .app .cap-settings > .hotkey-list + .muted { margin-top: 10px; }
 .app .cap-folder {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 16px; background: var(--u-tile, var(--u-well));
   & > span { flex: 1 1 180px; min-width: 0; display: grid; gap: 2px; & > small { color: var(--u-dim); overflow-wrap: anywhere; } }
   & > button { flex: 0 1 auto; min-height: 44px; min-width: max(96px, calc(92px * var(--font-scale))); }
 }
 .app .cap-folder .cap-folder-gone { color: var(--danger); }
-.app .cap-recent { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; }
+.app .cap-recent { display: inline-flex; align-items: center; gap: 8px; margin-top: 16px; }
 .app .cap-view-dialog { width: min(640px, calc(100vw - 24px)); }
 @media (forced-colors: active) { .app .screen-tile[aria-pressed=true] { border: 3px solid Highlight; } }
