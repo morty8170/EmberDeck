@@ -7,7 +7,9 @@ namespace EmberDeck.Services;
 /// Listens to Windows for audio changes instead of asking every 2 seconds: devices (added, removed, enabled, new
 /// default), endpoint volume and mute, and the app sessions of every active output (new session, volume, mute,
 /// playing or not, ended). It only reports that something changed; <see cref="AudioService"/> reads the state then.
-/// Session notifications need a multithreaded apartment, so everything here runs on thread-pool threads. When any
+/// The sessions it keeps open are also what <see cref="AudioListening"/> takes its levels from, together with the
+/// sessions of the microphones: of those only the state is read (is it in use), never a level or a sound, and no stream
+/// is opened. Session notifications need a multithreaded apartment, so everything here runs on thread-pool threads. When any
 /// part cannot be subscribed, <see cref="Complete"/> is false and the poll keeps reading every time as before.
 /// </summary>
 internal sealed class AudioWatcher : IDisposable
@@ -17,13 +19,17 @@ internal sealed class AudioWatcher : IDisposable
     private MMDeviceEnumerator? _enumerator;
     private MMDeviceNotificationClient? _client;
     private readonly List<MMDevice> _devices = [];
-    private readonly List<AudioSessionControl> _sessions = [];
-    private readonly SessionEvents _events;
+    private readonly List<Kept> _sessions = [];
+    private readonly AudioListening _listening;
+    private readonly Func<int, bool, string?> _program;
     private bool _disposed;
 
     /// <param name="changed">Called on a Windows audio thread with <c>true</c> when devices or sessions came or went
     /// (the subscriptions have to be renewed) and <c>false</c> for volume, mute or playing changes. Must not block.</param>
-    public AudioWatcher(Action<bool> changed) { _changed = changed; _events = new(changed); }
+    /// <param name="listening">Takes the sessions after every renewal.</param>
+    /// <param name="program">The key of a session's program by process number and "system sounds" (AudioService.KeyOf); null
+    /// when nobody listens to it.</param>
+    public AudioWatcher(Action<bool> changed, AudioListening listening, Func<int, bool, string?> program) { _changed = changed; _listening = listening; _program = program; }
 
     /// <summary>Every part is subscribed: changes arrive as notifications.</summary>
     public bool Complete { get; private set; }
@@ -35,6 +41,8 @@ internal sealed class AudioWatcher : IDisposable
         lock (_gate)
         {
             if (_disposed) return;
+            // First no reading touches the sessions any more, then they go.
+            _listening.Release();
             ReleaseLocked(keepClient: true);
             try
             {
@@ -52,25 +60,33 @@ internal sealed class AudioWatcher : IDisposable
                     {
                         _devices.Add(device);
                         device.AudioEndpointVolume.OnVolumeNotification += _ => _changed(false);
-                        if (flow != DataFlow.Render) continue;
-                        var manager = device.AudioSessionManager;
-                        manager.OnSessionCreated += (_, _) => _changed(true);
-                        var list = manager.Sessions;
-                        for (var i = 0; i < list.Count; i++)
-                        {
-                            var session = list[i];
-                            _sessions.Add(session);
-                            session.RegisterEventClient(_events);
-                        }
+                        if (flow == DataFlow.Render) KeepSessions(device, microphone: false);
+                        // Without them only the sign of a call is missing, not the whole watch.
+                        else try { KeepSessions(device, microphone: true); } catch (Exception ex) when (AudioService.SessionGone(ex)) { Log.Swallow("audio-watch-microphone", ex); }
                     }
                 Complete = true;
+                _listening.Keep([.. _sessions.Where(s => s.Program.Length > 0)]);
             }
             catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException or ArgumentException or UnauthorizedAccessException)
             {
                 // Half a subscription would leave parts silent: drop it, the poll reads every time instead.
                 ReleaseLocked(keepClient: true);
+                _listening.Lost();
                 Log.Error("audio-watch", ex);
             }
+        }
+    }
+
+    private void KeepSessions(MMDevice device, bool microphone)
+    {
+        var manager = device.AudioSessionManager;
+        manager.OnSessionCreated += (_, _) => _changed(true);
+        var list = manager.Sessions;
+        for (var i = 0; i < list.Count; i++)
+        {
+            var kept = new Kept(list[i], device.ID, microphone, _changed, _listening.RunningChanged);
+            _sessions.Add(kept);
+            kept.Start(_program);
         }
     }
 
@@ -93,19 +109,59 @@ internal sealed class AudioWatcher : IDisposable
         catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException or ObjectDisposedException) { /* a device or session that vanished cannot be released again */ }
     }
 
-    public void Dispose() { lock (_gate) { _disposed = true; ReleaseLocked(keepClient: false); } }
+    public void Dispose() { lock (_gate) { _disposed = true; _listening.Release(); ReleaseLocked(keepClient: false); } }
 
-    /// <summary>One handler for every session: volume, mute and playing state are changes, an ended session also
-    /// renews the subscriptions.</summary>
-    private sealed class SessionEvents(Action<bool> changed) : IAudioSessionEventsHandler
+    /// <summary>One session kept open, with its notifications: volume, mute and playing state are changes, an ended session
+    /// also renews the subscriptions. Of a microphone's session only "in use or not" counts.</summary>
+    private sealed class Kept(AudioSessionControl session, string output, bool microphone, Action<bool> changed, Action runningChanged) : IListenSession, IAudioSessionEventsHandler, IDisposable
     {
-        public void OnVolumeChanged(float volume, bool isMuted) => changed(false);
+        private volatile bool _running;
+        private AudioMeterInformation? _meter;
+        public string Id { get; private set; } = "";
+        public string Program { get; private set; } = "";
+        public string Output => output;
+        public bool Microphone => microphone;
+        public bool Running => _running;
+
+        public void Start(Func<int, bool, string?> program)
+        {
+            // Subscribed first: a change after this read arrives as a notification.
+            session.RegisterEventClient(this);
+            try
+            {
+                Id = session.GetSessionInstanceIdentifier;
+                var pid = (int)session.GetProcessID;
+                Program = program(pid, pid == 0 || session.IsSystemSoundsSession) ?? "";
+                _running = session.State == AudioSessionState.AudioSessionStateActive;
+            }
+            catch (Exception ex) when (AudioService.SessionGone(ex)) { /* it ended just now: nobody listens to it */ }
+        }
+
+        public bool? Audible()
+        {
+            try
+            {
+                var peak = (_meter ??= session.AudioMeterInformation).MasterPeakValue;
+                // Silent: volume and mute need no look.
+                return AudioHeard.Audible(peak, 1, false) && AudioHeard.Audible(peak, session.SimpleAudioVolume.Volume, session.SimpleAudioVolume.Mute);
+            }
+            catch (NotSupportedException) { return null; /* this session has no level */ }
+            catch (Exception ex) when (AudioService.SessionGone(ex)) { return false; /* it ended just now */ }
+        }
+
+        public void OnVolumeChanged(float volume, bool isMuted) { if (!microphone) changed(false); }
         public void OnDisplayNameChanged(string displayName) { }
         public void OnIconPathChanged(string iconPath) { }
         public void OnChannelVolumeChanged(uint channelCount, IntPtr newVolumes, uint channelIndex) { }
         public void OnGroupingParamChanged(ref Guid groupingId) { }
-        public void OnStateChanged(AudioSessionState state) => changed(state == AudioSessionState.AudioSessionStateExpired);
-        public void OnSessionDisconnected(AudioSessionDisconnectReason disconnectReason) => changed(true);
+        public void OnStateChanged(AudioSessionState state)
+        {
+            _running = state == AudioSessionState.AudioSessionStateActive;
+            runningChanged();
+            if (!microphone) changed(state == AudioSessionState.AudioSessionStateExpired);
+        }
+        public void OnSessionDisconnected(AudioSessionDisconnectReason disconnectReason) { _running = false; runningChanged(); changed(true); }
+        public void Dispose() => session.Dispose();
     }
 }
 

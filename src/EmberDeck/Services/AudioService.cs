@@ -1,22 +1,51 @@
 using NAudio.CoreAudioApi;
-using System.Diagnostics;
 
 namespace EmberDeck.Services;
 
+/// <summary>
+/// Windows audio for the dashboard: devices, the sessions of every active output with the program behind them and
+/// whether a person hears it, and the commands that change volume, mute and the default device. Windows itself is behind
+/// <see cref="IAudioWindows"/>, so all of this is tested without a real device.
+/// </summary>
 public sealed class AudioService : IDisposable
 {
+    /// <summary>At most this many sessions in one command.</summary>
+    internal const int MaxSessions = 64;
+    /// <summary>All system sounds together; no process has this key (System itself plays nothing).</summary>
+    private const string SystemKey = "system";
+    /// <summary>Windows' own audio engine: never a program of its own.</summary>
+    private const string AudioEngine = "audiodg";
+
     private readonly Func<JsonNode> _read;
-    private readonly Lock _cacheGate = new();
+    private readonly IAudioWindows _windows;
+    private readonly AudioPrograms _programs;
+    private readonly AudioHeard _heard;
+    private readonly AudioMutes _mutes = new();
+    private readonly Lock _cacheGate = new(), _orderGate = new();
     private JsonNode? _cached;
     private AudioWatcher? _watcher;
     private Debounce? _debounce;
     private volatile bool _renew;
+    private volatile Game _game = new(null, []);
+    private Task _last = Task.CompletedTask;
 
-    public AudioService() { _read = ReadWindows; Freshness = new(); }
+    private sealed record Game(string? Title, HashSet<int> Pids);
+
+    public AudioService() : this(new CoreAudio(), AudioPrograms.ForWindows(), TimeProvider.System) { }
+    internal AudioService(IAudioWindows windows, AudioPrograms programs, TimeProvider time)
+    {
+        _windows = windows; _programs = programs; _read = ReadWindows; Freshness = new();
+        var start = time.GetTimestamp();
+        _heard = new AudioHeard(() => time.GetElapsedTime(start));
+        Listening = new AudioListening(_heard, time, () => { Freshness.Changed(); _debounce?.Poke(); });
+    }
     /// <summary>For tests: another source of the audio state and another clock.</summary>
-    internal AudioService(Func<JsonNode> read, Func<DateTimeOffset> clock) { _read = read; Freshness = new(clock); }
+    internal AudioService(Func<JsonNode> read, Func<DateTimeOffset> clock) : this() { _read = read; Freshness = new(clock); }
     internal AudioFreshness Freshness { get; }
-
+    /// <summary>The levels: which sessions sound (fed by the watcher).</summary>
+    internal AudioListening Listening { get; }
+    /// <summary>The address of a program's icon by its file (IconStore.Address); without it no icons are sent.</summary>
+    public Func<string, string?>? Icon { get; set; }
     /// <summary>Raised on a thread-pool thread about 100 ms after Windows reported audio changes that no read covered
     /// yet (a volume key, another default device, an app that starts playing).</summary>
     public event Action? Changed;
@@ -27,7 +56,7 @@ public sealed class AudioService : IDisposable
     {
         if (_watcher != null) return;
         _debounce = new Debounce(TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(500), Settle);
-        _watcher = new AudioWatcher(structural => { if (structural) _renew = true; Freshness.Changed(); _debounce?.Poke(); });
+        _watcher = new AudioWatcher(structural => { if (structural) _renew = true; Freshness.Changed(); _debounce?.Poke(); }, Listening, KeyOf);
         _renew = true; _debounce.Poke();
     }
     private void Settle()
@@ -59,83 +88,119 @@ public sealed class AudioService : IDisposable
         return node;
     }
 
-    /// <summary>Devices of both directions and the app sessions of every active output. The microphone of the
-    /// communications role (Discord, Teams) can differ from the default one; it is marked so mute covers both.</summary>
-    private static JsonNode ReadWindows()
+    /// <summary>The running game (GameService): its processes and the title EmberDeck knows. Another game is a change.</summary>
+    public void SetGame(string? title, IReadOnlyCollection<int> pids)
     {
-        using var enumerator = new MMDeviceEnumerator();
-        var active = DefaultId(enumerator, DataFlow.Render, Role.Multimedia);
-        var microphone = DefaultId(enumerator, DataFlow.Capture, Role.Multimedia);
-        var talk = DefaultId(enumerator, DataFlow.Capture, Role.Communications);
-        var devices = new List<object>(); var sessions = new List<object>();
-        foreach (var flow in new[] { DataFlow.Render, DataFlow.Capture })
-            foreach (var device in enumerator.EnumerateAudioEndPoints(flow, DeviceState.Active))
-                using (device)
-                {
-                    devices.Add(new { id = device.ID, name = device.FriendlyName, flow = flow.ToString(), volume = device.AudioEndpointVolume.MasterVolumeLevelScalar, mute = device.AudioEndpointVolume.Mute, active = device.ID == (flow == DataFlow.Render ? active : microphone), communications = flow == DataFlow.Capture && device.ID == talk });
-                    // Apps can be routed to another output (Windows app volume settings): their sessions are listed too.
-                    if (flow != DataFlow.Render) continue;
-                    var list = device.AudioSessionManager.Sessions;
-                    for (var i = 0; i < list.Count; i++)
-                    {
-                        // A program that ends during the read loses only its own entry, not the whole audio state.
-                        try
-                        {
-                            using var session = list[i];
-                            var pid = session.GetProcessID;
-                            var name = session.DisplayName;
-                            if (pid != 0) { using var process = Process.GetProcessById((int)pid); name = process.ProcessName; } else name = "Systemklänge";
-                            sessions.Add(new { id = session.GetSessionInstanceIdentifier, deviceId = device.ID, name, pid, volume = session.SimpleAudioVolume.Volume, mute = session.SimpleAudioVolume.Mute, playing = session.State == NAudio.CoreAudioApi.Interfaces.AudioSessionState.AudioSessionStateActive });
-                        }
-                        catch (Exception ex) when (SessionGone(ex)) { /* see above: only this entry is missing */ }
-                    }
-                }
-        return JsonOptions.Node(new { devices, sessions, outputSelection = "in-app" });
-    }
-    /// <summary>Errors of a session whose program ended or whose stream went away while it was read.</summary>
-    internal static bool SessionGone(Exception ex) => ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception or System.Runtime.InteropServices.COMException;
-    private static string? DefaultId(MMDeviceEnumerator enumerator, DataFlow flow, Role role)
-    {
-        try { using var device = enumerator.GetDefaultAudioEndpoint(flow, role); return device.ID; }
-        catch (System.Runtime.InteropServices.COMException) { return null; }
+        var before = _game;
+        if (before.Title == title && before.Pids.SetEquals(pids)) return;
+        _game = new Game(title, [.. pids]);
+        Freshness.Changed();
+        // A part of the game may count for another program from now on: the watcher asks again.
+        if (_debounce is { } debounce) { _renew = true; debounce.Poke(); }
+        else Changed?.Invoke();
     }
 
+    /// <summary>A session's program as the mixer shows it.</summary>
+    private sealed record Entry(AudioProgram Program, bool Game)
+    {
+        public AudioProgram Whole => Program.Owner ?? Program;
+        public string Key => Whole.Name.Trim().ToLowerInvariant();
+    }
+    private Entry? EntryOf(int pid)
+    {
+        if (_programs.Of(pid) is not { } program || program.Name.Equals(AudioEngine, StringComparison.OrdinalIgnoreCase)) return null;
+        var game = _game.Pids;
+        var ownerPlays = program.Owner is { } owner && game.Contains(owner.Pid);
+        // The game is no part of the program that started it, whatever their names say.
+        if (game.Contains(pid) && !ownerPlays) return new Entry(program with { Owner = null }, true);
+        return new Entry(program, ownerPlays);
+    }
+    /// <summary>What belongs together: the program's process name in lower case, one key for all system sounds; null (nobody
+    /// listens) for a process that has ended, for Windows' audio engine and for EmberDeck's own process, which plays nothing
+    /// and only listens for the visualizer.</summary>
+    internal string? KeyOf(int pid, bool system) => system ? SystemKey : pid == Environment.ProcessId ? null : EntryOf(pid)?.Key;
+
+    /// <summary>Devices of both directions and the app sessions of every active output. The device of the communications
+    /// role (Discord, Teams) can differ from the default one; it is marked: a microphone so mute covers both, an output
+    /// because the default one then moves everything but calls. Optional fields are only there when they say something;
+    /// the process number and the file never leave the PC (RemoteProjection).</summary>
+    private JsonNode ReadWindows()
+    {
+        var picture = _windows.Read();
+        var devices = new JsonArray(); var sessions = new JsonArray();
+        foreach (var device in picture.Devices)
+            devices.Add((JsonNode)new JsonObject
+            {
+                ["id"] = device.Id, ["name"] = device.Name, ["flow"] = device.Flow.ToString(), ["volume"] = device.Volume, ["mute"] = device.Mute,
+                ["active"] = device.Id == picture.Usual[device.Flow], ["communications"] = device.Id == picture.Calls[device.Flow],
+            });
+        foreach (var session in picture.Sessions)
+        {
+            var entry = session.System ? null : EntryOf(session.Pid);
+            // Its program ended just now: only this entry is missing.
+            if (entry == null && !session.System) continue;
+            var node = new JsonObject
+            {
+                ["id"] = session.Id, ["deviceId"] = session.Output, ["name"] = entry?.Program.Name ?? "Systemklänge", ["pid"] = session.Pid,
+                ["volume"] = session.Volume, ["mute"] = session.Mute, ["playing"] = session.Running,
+            };
+            var sound = _heard.State(entry?.Key ?? SystemKey);
+            if (sound.Heard != null) node["heard"] = sound.Heard;
+            if (sound.Lead == session.Id) node["lead"] = true;
+            if (sound.Mic) node["mic"] = true;
+            if (entry == null) node["system"] = true;
+            else
+            {
+                node["title"] = entry.Game && _game.Title is { Length: > 0 } title ? title : entry.Whole.Title;
+                if (entry.Whole.Path is { } path && Icon?.Invoke(path) is { } icon) node["icon"] = icon;
+                if (entry.Program.Owner is { } owner) node["owner"] = owner.Name;
+                if (entry.Whole.Windows) node["helper"] = true;
+                if (entry.Game) node["game"] = true;
+            }
+            sessions.Add((JsonNode)node);
+        }
+        var state = new JsonObject { ["devices"] = devices, ["sessions"] = sessions, ["outputSelection"] = "in-app" };
+        if (Listening.Reads) state["levels"] = true;
+        return state;
+    }
+
+    /// <summary>Changes run one after another in the order they came (every step of a drag is one), off the caller's thread;
+    /// one that fails does not stop the next.</summary>
+    internal Task<T> RunAsync<T>(Func<T> work)
+    {
+        lock (_orderGate)
+        {
+            var next = _last.ContinueWith(_ => work(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+            _last = next;
+            return next;
+        }
+    }
+
+    /// <summary>Errors of a session whose program ended or whose stream went away while it was read.</summary>
+    internal static bool SessionGone(Exception ex) => ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception or System.Runtime.InteropServices.COMException;
+
     /// <summary>
-    /// Makes an active endpoint the Windows default for all roles (console, multimedia, communications).
-    /// Uses IPolicyConfig, the interface behind the Windows sound settings; there is no public API for this. Because
-    /// the interface is undocumented, the result is read back: a call that did nothing is reported, not hidden.
+    /// Makes an active endpoint the Windows default: for everything, but an output while calls go to another one only for
+    /// everything else, so a split between game and calls survives. The Windows interface for this is undocumented
+    /// (CoreAudio.SetDefault), so the result is read back: a call that did nothing is reported, not hidden.
     /// </summary>
     public void SetDefault(string deviceId)
     {
-        DataFlow? flowOf = null;
-        using (var enumerator = new MMDeviceEnumerator())
-        {
-            foreach (var flow in new[] { DataFlow.Render, DataFlow.Capture })
-                foreach (var device in enumerator.EnumerateAudioEndPoints(flow, DeviceState.Active))
-                    using (device) if (device.ID == deviceId) flowOf = flow;
-            if (flowOf == null) throw new InvalidOperationException("Audiogerät ist nicht aktiv oder nicht vorhanden.");
-        }
-        var policy = (IPolicyConfig)new PolicyConfigClient();
-        try
-        {
-            for (var role = 0; role <= 2; role++)
-            {
-                var result = policy.SetDefaultEndpoint(deviceId, role);
-                if (result != 0) throw new InvalidOperationException($"Windows hat das Audiogerät abgelehnt (0x{result:X8}).");
-            }
-        }
-        finally { System.Runtime.InteropServices.Marshal.ReleaseComObject(policy); }
-        using var check = new MMDeviceEnumerator();
-        VerifyDefault(deviceId, role => DefaultId(check, flowOf.Value, role));
+        if (_windows.FlowOf(deviceId) is not { } flow) throw new InvalidOperationException("Audiogerät ist nicht aktiv oder nicht vorhanden.");
+        var split = flow == DataFlow.Render && _windows.Default(flow, Role.Communications) is { } calls && calls != _windows.Default(flow, Role.Multimedia);
+        Role[] roles = split ? [Role.Console, Role.Multimedia] : AllRoles;
+        foreach (var role in roles) _windows.SetDefault(deviceId, role);
+        VerifyDefault(deviceId, role => _windows.Default(flow, role), roles: roles);
     }
+    private static readonly Role[] AllRoles = [Role.Console, Role.Multimedia, Role.Communications];
 
-    /// <summary>Checks that Windows reports <paramref name="deviceId"/> as the default for every role, a few times
+    /// <summary>Checks that Windows reports <paramref name="deviceId"/> as the default for every role that was set, a few times
     /// shortly one after another; otherwise logs which roles stayed different and throws.</summary>
-    internal static void VerifyDefault(string deviceId, Func<Role, string?> current, int attempts = 5, Action? wait = null)
+    internal static void VerifyDefault(string deviceId, Func<Role, string?> current, int attempts = 5, Action? wait = null, IReadOnlyList<Role>? roles = null)
     {
         for (var attempt = 1; ; attempt++)
         {
-            var missing = new[] { Role.Console, Role.Multimedia, Role.Communications }.Where(role => current(role) != deviceId).ToList();
+            var missing = (roles ?? AllRoles).Where(role => current(role) != deviceId).ToList();
             if (missing.Count == 0) return;
             if (attempt >= attempts)
             {
@@ -149,6 +214,7 @@ public sealed class AudioService : IDisposable
     public void Dispose()
     {
         _debounce?.Dispose();
+        Listening.Dispose();
         if (_watcher is not { } watcher) return;
         _watcher = null;
         // Release the subscriptions on a thread-pool thread (where they were made); do not hold up closing for long.
@@ -156,63 +222,34 @@ public sealed class AudioService : IDisposable
         catch (AggregateException ex) { Log.Error("audio-watch", ex); }
     }
 
-    [System.Runtime.InteropServices.ComImport, System.Runtime.InteropServices.Guid("870af99c-171d-4f9e-af0d-e63df40c2bc9")]
-    private class PolicyConfigClient { }
+    /// <summary>The app sessions the sleep timer fades out: what plays on the default output (no system sounds), and on
+    /// other outputs only what a person hears, so music there fades too, but no call and none of the tools that pass
+    /// everything on to the real headset (its sound would be lowered twice).</summary>
+    internal IReadOnlyList<SleepVolume> PlayingSessions()
+    {
+        try
+        {
+            var picture = _windows.Read();
+            return [.. picture.Sessions.Where(s => s.Running && !s.System && (s.Output == picture.Usual[DataFlow.Render] || Fades(s))).Select(s => new SleepVolume(s.Output, s.Id, s.Volume))];
+        }
+        catch (System.Runtime.InteropServices.COMException ex) { Log.Error("audio-sessions", ex); return []; }
+    }
+    private bool Fades(AudioSessionView session) =>
+        EntryOf(session.Pid) is { } entry && !entry.Whole.Windows && !AudioPrograms.BackgroundTool(entry.Whole.Name) && _heard.State(entry.Key) is { Heard: not null, Mic: false };
 
-    // Vtable order matters: the unused slots before SetDefaultEndpoint must stay in place.
-    [System.Runtime.InteropServices.ComImport, System.Runtime.InteropServices.Guid("f8679f50-850a-41cf-9c72-430f290290c8"),
-     System.Runtime.InteropServices.InterfaceType(System.Runtime.InteropServices.ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IPolicyConfig
-    {
-        [System.Runtime.InteropServices.PreserveSig] int GetMixFormat(IntPtr a, IntPtr b);
-        [System.Runtime.InteropServices.PreserveSig] int GetDeviceFormat(IntPtr a, int b, IntPtr c);
-        [System.Runtime.InteropServices.PreserveSig] int ResetDeviceFormat(IntPtr a);
-        [System.Runtime.InteropServices.PreserveSig] int SetDeviceFormat(IntPtr a, IntPtr b, IntPtr c);
-        [System.Runtime.InteropServices.PreserveSig] int GetProcessingPeriod(IntPtr a, int b, IntPtr c, IntPtr d);
-        [System.Runtime.InteropServices.PreserveSig] int SetProcessingPeriod(IntPtr a, IntPtr b);
-        [System.Runtime.InteropServices.PreserveSig] int GetShareMode(IntPtr a, IntPtr b);
-        [System.Runtime.InteropServices.PreserveSig] int SetShareMode(IntPtr a, IntPtr b);
-        [System.Runtime.InteropServices.PreserveSig] int GetPropertyValue(IntPtr a, IntPtr b, IntPtr c);
-        [System.Runtime.InteropServices.PreserveSig] int SetPropertyValue(IntPtr a, IntPtr b, IntPtr c);
-        [System.Runtime.InteropServices.PreserveSig] int SetDefaultEndpoint([System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPWStr)] string deviceId, int role);
-        [System.Runtime.InteropServices.PreserveSig] int SetEndpointVisibility([System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPWStr)] string deviceId, int visible);
-    }
-    /// <summary>Volumes of the app sessions that are playing on the default output (no system sounds), for the sleep
-    /// timer's fade-out; empty when Windows reports none.</summary>
-    public List<(string Id, float Volume)> PlayingSessions()
-    {
-        var result = new List<(string, float)>();
-        try
-        {
-            using var enumerator = new MMDeviceEnumerator();
-            using var device = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
-            var list = device.AudioSessionManager.Sessions;
-            for (var i = 0; i < list.Count; i++)
-            {
-                using var session = list[i];
-                if (session.GetProcessID == 0 || session.State != NAudio.CoreAudioApi.Interfaces.AudioSessionState.AudioSessionStateActive) continue;
-                result.Add((session.GetSessionInstanceIdentifier, session.SimpleAudioVolume.Volume));
-            }
-        }
-        catch (System.Runtime.InteropServices.COMException ex) { Log.Error("audio-sessions", ex); }
-        return result;
-    }
-    /// <summary>Sets session volumes by id on the default output; sessions that ended meanwhile are skipped.</summary>
-    public void SetSessionVolumes(IReadOnlyDictionary<string, float> volumes)
+    /// <summary>Sets session volumes on their outputs; sessions that ended meanwhile are skipped.</summary>
+    internal void SetSessionVolumes(IReadOnlyList<SleepVolume> volumes)
     {
         try
         {
-            using var enumerator = new MMDeviceEnumerator();
-            using var device = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
-            var list = device.AudioSessionManager.Sessions;
-            for (var i = 0; i < list.Count; i++)
-            {
-                using var session = list[i];
-                if (volumes.TryGetValue(session.GetSessionInstanceIdentifier, out var volume)) session.SimpleAudioVolume.Volume = Math.Clamp(volume, 0, 1);
-            }
+            var usual = volumes.Any(v => v.Output == null) ? _windows.Default(DataFlow.Render, Role.Multimedia) : null;
+            var wanted = volumes.Where(v => (v.Output ?? usual) != null).ToLookup(v => (Output: (v.Output ?? usual)!, v.Id), v => v.Volume);
+            _windows.Change([.. wanted.Select(w => w.Key.Output).Distinct()],
+                sessions => sessions.Where(s => wanted.Contains((s.Output, s.Id))).Select(s => new AudioChange(s.Output, s.Id, wanted[(s.Output, s.Id)].Last(), null)));
         }
         catch (System.Runtime.InteropServices.COMException ex) { Log.Error("audio-sessions", ex); }
     }
+
     /// <summary>Applies a saved audio profile (see <see cref="AudioProfile"/>) and reports skipped and refused steps.</summary>
     public object ApplyProfile(JsonNode profile)
     {
@@ -221,25 +258,58 @@ public sealed class AudioService : IDisposable
     }
     /// <summary>The same with the result as it is, for the chain step "Audioprofil" of a shortcut (LauncherService).</summary>
     internal AudioProfile.Result ApplyProfileResult(JsonNode profile) => AudioProfile.Apply(profile, Read, SetDefault, Set);
+
+    /// <summary>Volume and mute of a device (<c>deviceId</c>), of one session (also <c>sessionId</c>) or of all sessions of a
+    /// program at once (<c>sessions: [{ deviceId, sessionId, volume? }], mute?</c>). Reads nothing afterwards.</summary>
     public void Set(JsonNode args)
     {
-        using var enumerator = new MMDeviceEnumerator(); using var device = enumerator.GetDevice(args["deviceId"]!.GetValue<string>());
-        var volume = args["volume"]?.GetValue<float>(); var mute = args["mute"]?.GetValue<bool>();
-        if (volume is not null && (!float.IsFinite(volume.Value) || volume < 0 || volume > 1)) throw new ArgumentOutOfRangeException(nameof(args), "Lautstärke muss zwischen 0 und 1 liegen.");
-        if (args["sessionId"]?.GetValue<string>() is string sessionId)
-        {
-            var sessions = device.AudioSessionManager.Sessions;
-            for (var i = 0; i < sessions.Count; i++)
-            {
-                using var session = sessions[i];
-                if (session.GetSessionInstanceIdentifier != sessionId) continue;
-                if (volume.HasValue) session.SimpleAudioVolume.Volume = volume.Value;
-                if (mute.HasValue) session.SimpleAudioVolume.Mute = mute.Value;
-                return;
-            }
-            throw new InvalidOperationException("Audiositzung ist nicht mehr aktiv.");
-        }
-        if (volume.HasValue) device.AudioEndpointVolume.MasterVolumeLevelScalar = volume.Value;
-        if (mute.HasValue) device.AudioEndpointVolume.Mute = mute.Value;
+        bool? mute = args["mute"] is null ? null : Arg.Bool(args, "mute");
+        if (args["sessions"] is { } several) { SetSessions(Wanted(several), mute); return; }
+        var device = Arg.Str(args, "deviceId");
+        var volume = Level(args);
+        if (Arg.OptStr(args, "sessionId") is not { } session) _windows.SetDevice(device, volume, mute);
+        else if (SetSessions([new Request(device, session, volume)], mute) == 0) throw new InvalidOperationException("Audiositzung ist nicht mehr aktiv.");
     }
+
+    private readonly record struct Request(string Output, string Session, float? Volume);
+    private static List<Request> Wanted(JsonNode several)
+    {
+        if (several is not JsonArray { Count: > 0 and <= MaxSessions } list) throw Arg.Invalid("sessions");
+        return [.. list.Select(one => one is JsonObject ? new Request(Arg.Str(one, "deviceId"), Arg.Str(one, "sessionId"), Level(one)) : throw Arg.Invalid("sessions"))];
+    }
+    private static float? Level(JsonNode args) => Arg.OptNumber(args, "volume") is not { } volume ? null
+        : volume is >= 0 and <= 1 ? (float)volume : throw new ArgumentOutOfRangeException(nameof(args), "Lautstärke muss zwischen 0 und 1 liegen.");
+
+    /// <summary>One walk over each output; sessions that ended are left out. How many were there.</summary>
+    private int SetSessions(List<Request> requests, bool? mute)
+    {
+        var wanted = requests.ToLookup(r => (r.Output, r.Session), r => r.Volume);
+        var reached = 0;
+        _windows.Change([.. requests.Select(r => r.Output).Distinct()], sessions =>
+        {
+            var changes = new List<AudioChange>();
+            foreach (var program in sessions.Where(s => wanted.Contains((s.Output, s.Id))).GroupBy(s => KeyOf(s.Pid, s.System) ?? s.Id))
+            {
+                List<AudioSessionView> here = [.. program];
+                reached += here.Count;
+                if (mute == true) _mutes.Mute(program.Key, here);
+                var opened = mute == false ? _mutes.Unmute(program.Key, here, UsualOutputs) : [];
+                foreach (var session in here)
+                {
+                    var volume = wanted[(session.Output, session.Id)].Last();
+                    bool? silent = mute == true || opened.Contains(session.Id) ? mute : null;
+                    if (mute == true || volume < AudioHeard.Zero) _heard.Silenced(program.Key, session.Output);
+                    changes.Add(new AudioChange(session.Output, session.Id, volume, silent == session.Mute ? null : silent));
+                }
+            }
+            return changes;
+        });
+        return reached;
+    }
+    private IReadOnlyList<string> UsualOutputs() =>
+        [.. new[] { Role.Multimedia, Role.Communications }.Select(role => _windows.Default(DataFlow.Render, role)).OfType<string>().Distinct()];
 }
+
+/// <summary>The volume of a session before the sleep timer's fade. <paramref name="Output"/> is null in files of versions before
+/// 0.36, which knew the default output only.</summary>
+public sealed record SleepVolume(string? Output, string Id, float Volume);
