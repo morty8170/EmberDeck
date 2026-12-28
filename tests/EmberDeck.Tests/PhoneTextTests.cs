@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using EmberDeck.Services;
 
 namespace EmberDeck.Tests;
@@ -55,75 +56,17 @@ public sealed class PhoneTextTests
         Assert.Equal("a b", PhoneText.Clean("a" + (char)0xD83D + " b", 80));
     }
 
-    [Theory]
-    [InlineData("Dein Code: 123456", true)]
-    [InlineData("123 456 ist dein Bestätigungscode", true)]
-    [InlineData("123-456 is your verification code", true)]
-    [InlineData("G-123456 is your login code", true)]
-    [InlineData("Your OTP is 4711", true)]
-    [InlineData("TAN 87654321 für 12,00 EUR", true)]
-    [InlineData("PIN: 0815", true)]
-    [InlineData("Einmalpasswort 998877", true)]
-    [InlineData("Code\u200B: 12\u200B34\u200B56", true)]
-    [InlineData("Votre code est 445566", true)]
-    [InlineData("Tu código es 445566", true)]
-    [InlineData("Essen um 19:30?", false)]
-    [InlineData("Dein Paket 123456 kommt heute", false)]
-    [InlineData("Der Code liegt auf dem Tisch", false)]
-    [InlineData("Shopping am 24122026", false)]
-    [InlineData("Code 12 34 56", true)]
-    [InlineData("Code 1 2 3 4 5 6", true)]
-    [InlineData("Code 12345678 10 Minuten", true)]
-    [InlineData("Dein Code liegt bei Paket 123456789012", false)]
-    // The banks' own spellings of TAN.
-    [InlineData("photoTAN 123456", true)]
-    [InlineData("Deine photoTAN: 123456", true)]
-    [InlineData("appTAN 123456", true)]
-    [InlineData("pushTAN 123456", true)]
-    [InlineData("phototan 123456", true)]
-    [InlineData("QR-TAN 123456", true)]
-    [InlineData("neueTAN 123456", true)]
-    [InlineData("Tristan kommt 2026 wieder", false)]
-    [InlineData("Tanja bringt 1299 Spinat", false)]
-    // Every kind of hyphen, a point, marks and wide or framed digits between or as digits.
-    [InlineData("Code 123\u2011456", true)]
-    [InlineData("Code 12\u201012\u201012", true)]
-    [InlineData("Code 123\u2013456", true)]
-    [InlineData("Code 123\u2014456", true)]
-    [InlineData("Code 123\u2212456", true)]
-    [InlineData("Code 123.456", true)]
-    [InlineData("Code 12\u034F34\u034F56", true)]
-    [InlineData("Code 1\uFE0F\u20E32\uFE0F\u20E33\uFE0F\u20E34\uFE0F\u20E3", true)]
-    [InlineData("Code \uFF11\uFF12\uFF13\uFF14", true)]
-    [InlineData("Code \u0661\u0662\u0663\u0664", true)]
-    // Capitals and digits mixed.
-    [InlineData("Your code is A1B2C3", true)]
-    [InlineData("Shop Code: 4F7K2Q", true)]
-    [InlineData("Der Code liegt im Haus B2", false)]
-    // The words of other languages.
-    [InlineData("Votre mot de passe : 445566", true)]
-    [InlineData("V\u00E9rifiez avec 445566", true)]
-    [InlineData("Tu clave es 445566", true)]
-    [InlineData("Tu contrase\u00F1a es 445566", true)]
-    [InlineData("Sua senha: 445566", true)]
-    [InlineData("Je wachtwoord: 445566", true)]
-    [InlineData("Freigabe 445566", true)]
-    [InlineData("Dein Zugang: 445566", true)]
-    [InlineData("Ihre Transaktionsnummer 445566", true)]
-    [InlineData("Kod: 445566", true)]
-    [InlineData("Twoje has\u0142o 445566", true)]
-    [InlineData("Do\u011Frulama \u015Fifresi 445566", true)]
-    [InlineData("\u0412\u0430\u0448 \u043A\u043E\u0434 445566", true)]
-    [InlineData("\u9A8C\u8BC1\u7801 445566", true)]
-    [InlineData("\u8A8D\u8A3C\u30B3\u30FC\u30C9 445566", true)]
-    [InlineData("\uC778\uC99D\uBC88\uD638 445566", true)]
-    // A text that is a code and nothing else needs no word.
-    [InlineData("445566", true)]
-    [InlineData("445 566.", true)]
-    [InlineData("Wir sind 2026 da", false)]
-    [InlineData(null, false)]
-    public void A_group_of_digits_with_a_telling_word_is_a_code(string? text, bool code) => Assert.Equal(code, OneTimeCode.In(null, text));
+    /// <summary>One list for both sides: the Android app decides on the phone, this for the iPhone. Whoever adds a spelling adds it
+    /// there, so the two cannot drift apart (contract-notify.md, section 11; NotificationFilterTest reads the same file).</summary>
+    private static JsonNode Shared => JsonNode.Parse(Repository.Read("tests/EmberDeck.Tests/Fixtures/one-time-codes.json"))!;
 
+    [Fact]
+    public void A_group_of_digits_with_a_telling_word_is_a_code()
+    {
+        var texts = Shared["texts"]!.AsArray();
+        Assert.True(texts.Count > 100);
+        Assert.Empty(texts.Where(c => OneTimeCode.In((string?)c!["title"], (string?)c["text"]) != (bool)c["code"]!).Select(c => c!.ToJsonString()));
+    }
     [Fact]
     public void The_word_and_the_digits_may_stand_in_different_parts_and_far_apart()
     {
@@ -144,25 +87,18 @@ public sealed class PhoneTextTests
     [InlineData(null, false)]
     public void Of_a_text_whose_end_is_missing_the_digits_are_enough(string? text, bool code) => Assert.Equal(code, OneTimeCode.Perhaps("Chat", text));
 
-    [Theory]
-    [InlineData("com.example.authenticator", "Schlüssel", true)]
-    [InlineData("com.example.app", "Example Authenticator", true)]
-    [InlineData("com.example.passwords", null, true)]
-    [InlineData("com.example.app", "Passwort-Tresor", true)]
-    [InlineData("com.example.app", "Mein Passkey", true)]
-    [InlineData("org.example.totp", "X", true)]
-    [InlineData("com.example.x", "2FA Schl\u00FCssel", true)]
-    [InlineData("com.example.mypass", "X", true)]
-    [InlineData("com.example.compass", "Kompass", false)]
-    [InlineData("com.example.passage", "Passage", false)]
-    [InlineData("com.example.chat", "Chat", false)]
-    public void Authenticator_and_password_apps_are_known_by_name(string id, string? name, bool secret) => Assert.Equal(secret, OneTimeCode.App(id, name));
-
+    /// <summary>Of such an app nothing is shown, and it cannot even be chosen. So a ticket or a document that is called "…pass" must
+    /// not count as one.</summary>
+    [Fact]
+    public void Authenticator_and_password_apps_are_known_by_name() =>
+        Assert.Empty(Shared["apps"]!.AsArray().Where(a => OneTimeCode.App((string)a!["id"]!, (string?)a["name"]) != (bool)a["secret"]!).Select(a => a!.ToJsonString()));
     [Fact]
     public void A_very_long_text_is_judged_quickly()
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        Assert.False(OneTimeCode.In("Code " + string.Concat(Enumerable.Repeat("1 2- ", 20_000))));
+        Assert.False(OneTimeCode.In("Code " + string.Concat(Enumerable.Repeat("1 2-- ", 20_000))));
+        Assert.False(OneTimeCode.In("Code " + string.Concat(Enumerable.Repeat("a1b2c3d4", 20_000))));
+        Assert.False(OneTimeCode.In("Code " + string.Concat(Enumerable.Repeat("12 / - ", 20_000))));
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5));
     }
 }

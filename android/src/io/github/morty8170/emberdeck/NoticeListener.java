@@ -1,13 +1,13 @@
 package io.github.morty8170.emberdeck;
 
 import android.app.Notification;
+import android.app.NotificationChannel;
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Resources;
 import android.net.ConnectivityManager;
 import android.net.Network;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
@@ -299,10 +299,10 @@ public final class NoticeListener extends NotificationListenerService implements
             p.importance = ranking.getImportance();
             // "Do not disturb" on the phone: listed at the PC, but without a banner there either.
             p.quietUpdate = !ranking.matchesInterruptionFilter();
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                // The person hid it on the lock screen in Android's settings.
-                p.secret |= ranking.getLockscreenVisibilityOverride() == Notification.VISIBILITY_SECRET;
-            }
+            // The person hides this kind of notification of this app on the lock screen. Not getLockscreenVisibilityOverride:
+            // that may also answer for the whole phone, when its lock screen shows no notifications at all.
+            NotificationChannel channel = ranking.getChannel();
+            p.secret |= channel != null && channel.getLockscreenVisibility() == Notification.VISIBILITY_SECRET;
         }
         p.quietUpdate |= quietUpdates.contains(p.key);
         return p;

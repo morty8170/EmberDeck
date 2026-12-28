@@ -314,6 +314,14 @@ final class Connection {
         return lan && vpn;
     }
 
+    /**
+     * Whether typed addresses are also proven to be the paired PC's, so the notifications may go there. Not while the
+     * profile comes from a launch whose PC has proved nothing yet: then the launch filled the fields, not the person.
+     */
+    static boolean typedProves(Profile trusted, Profile typed, boolean launchOpen) {
+        return !launchOpen && typedKeepsKey(trusted, typed);
+    }
+
     /** The cable address of a port. */
     static String cableUrl(int port) {
         return "http://127.0.0.1:" + port + "/";
