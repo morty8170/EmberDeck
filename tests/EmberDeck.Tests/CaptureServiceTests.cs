@@ -25,6 +25,8 @@ public sealed class CaptureServiceTests : IAsyncLifetime
     private string? _front;
     /// <summary>Something that happens exactly while the service asks where the session is, or whether it is a remote one.</summary>
     private Action? _asking, _askingRemote;
+    /// <summary>A drive that does not answer while the service asks how much is free.</summary>
+    private Action? _drive;
 
     public CaptureServiceTests()
     {
@@ -40,7 +42,7 @@ public sealed class CaptureServiceTests : IAsyncLifetime
         world.Screens([Left, Right]);
         return world;
     }
-    private CaptureService Service(ICaptureWorld world) => new(_engine, _config, new CaptureFiles(_ => _odd ? throw new InvalidOperationException("odd") : _free, _ => _folders.Pictures, () => []), _library, _shell, world, _clock);
+    private CaptureService Service(ICaptureWorld world) => new(_engine, _config, new CaptureFiles(_ => { _drive?.Invoke(); return _odd ? throw new InvalidOperationException("odd") : _free; }, _ => _folders.Pictures, () => []), _library, _shell, world, _clock);
     public Task InitializeAsync() => Task.CompletedTask;
     public async Task DisposeAsync() { await _service.DisposeAsync(); _folders.Dispose(); }
 
@@ -342,6 +344,81 @@ public sealed class CaptureServiceTests : IAsyncLifetime
             Assert.True(_service.State()["last"] == null && _service.State()["result"] == null, $"moment {moment}: {_service.State()}");
         }
         Assert.True(moments >= 4, $"{moments} moments");
+    }
+
+    [Fact]
+    public async Task While_it_is_still_being_saved_a_break_takes_the_picture_off_the_card()
+    {
+        using var asked = new ManualResetEventSlim(); using var go = new ManualResetEventSlim();
+        _drive = () => { asked.Set(); go.Wait(10_000); };
+        var shot = _service.ShotAsync("screen:main", CaptureOrigin.Card);
+        Assert.True(asked.Wait(10_000));
+        Assert.NotNull(At(_service.State(), "busy.id"));
+        _session = SessionPresence.LockedHere; // Windows is locked, but the news of it has not come yet
+        Assert.Null(At(_service.State(), "busy.id"));
+        _world.Session();
+        Assert.Null(At(_states[^1], "busy.id"));
+        Session(SessionPresence.Unlocked);
+        var back = _service.State();
+        Assert.Null(At(back, "busy.id"));
+        Assert.Equal("screen:main", (string?)At(back, "busy.key")); // it still works on it, and that may be seen
+        go.Set();
+        Assert.Null((await shot).Error);
+    }
+
+    [Fact]
+    public async Task A_picture_that_arrives_after_a_break_never_comes_onto_the_card()
+    {
+        var taken = new TaskCompletionSource<CapturedPicture>();
+        _engine.Take = _ => taken.Task;
+        var shot = _service.ShotAsync("screen:main", CaptureOrigin.Card);
+        Session(SessionPresence.LockedHere); Session(SessionPresence.Unlocked);
+        taken.SetResult(FakeEngine.Plain(10, 10, 5, 5, 5));
+        Assert.Null((await shot).Error);
+        lock (_states) Assert.All(_states, state => Assert.Null(At(state, "busy.id")));
+
+        // The next one has nothing to do with that break.
+        await _service.ShotAsync("screen:main", CaptureOrigin.Card);
+        lock (_states) Assert.Contains(_states, state => At(state, "busy.id") != null);
+    }
+
+    [Fact]
+    public async Task Whoever_was_away_during_a_capture_finds_nothing_in_the_clipboard()
+    {
+        var taken = new TaskCompletionSource<CapturedPicture>();
+        _engine.Take = _ => taken.Task;
+        var shot = _service.ShotAsync("screen:main", CaptureOrigin.Card);
+        Session(SessionPresence.LockedHere); Session(SessionPresence.Unlocked);
+        taken.SetResult(FakeEngine.Plain(10, 10, 5, 5, 5));
+        Assert.Equal((null, null), ((await shot).Error, (await shot).Copied));
+        Assert.Empty(_shell.Did);
+    }
+
+    [Fact]
+    public async Task Nothing_is_copied_while_windows_is_locked_although_nobody_has_said_so_yet()
+    {
+        var taken = new TaskCompletionSource<CapturedPicture>();
+        _engine.Take = _ => taken.Task;
+        var shot = _service.ShotAsync("screen:main", CaptureOrigin.Card);
+        _session = SessionPresence.LockedHere;
+        taken.SetResult(FakeEngine.Plain(10, 10, 5, 5, 5));
+        Assert.Equal((null, null), ((await shot).Error, (await shot).Copied));
+        Assert.Empty(_shell.Did);
+    }
+
+    [Fact]
+    public async Task Devices_never_take_all_places_from_the_person()
+    {
+        var taken = new TaskCompletionSource<CapturedPicture>();
+        _engine.Take = _ => taken.Task;
+        Task<CaptureResult> Tap(CaptureOrigin origin) => _service.ShotAsync("screen:main", origin);
+        var theirs = Enumerable.Range(0, 4).Select(_ => Tap(CaptureOrigin.Device)).ToArray();
+        Assert.Equal([CaptureError.TooFast, CaptureError.TooFast], (await Task.WhenAll(theirs[2..]).WaitAsync(TimeSpan.FromSeconds(10))).Select(r => r.Error!.Value));
+        var own = new[] { CaptureOrigin.Card, CaptureOrigin.Key, CaptureOrigin.Step }.Select(Tap).ToArray();
+        Assert.Equal(CaptureError.TooFast, (await own[2]).Error); // four altogether
+        taken.SetResult(FakeEngine.Plain(10, 10, 5, 5, 5));
+        Assert.All(await Task.WhenAll([.. theirs[..2], .. own[..2]]), r => Assert.Null(r.Error));
+        Assert.Null((await Tap(CaptureOrigin.Device)).Error); // the places are free again
     }
 
     [Fact]

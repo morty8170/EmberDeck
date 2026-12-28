@@ -13,11 +13,13 @@ internal sealed class CaptureService : IAsyncDisposable
     public const string NoKey = "shot";
     /// <summary>A finger that drums must not fill the memory: a picture of a large screen has 30 MB.</summary>
     private const int MostAtOnce = 4;
+    /// <summary>So many of them for all devices together: while a drive hangs, a phone must not take every place from the person.</summary>
+    private const int MostByDevices = 2;
     private static readonly TimeSpan CloseLimit = TimeSpan.FromSeconds(5);
 
     /// <summary>A capture on its way.</summary>
     /// <param name="breaks"><see cref="ICaptureWorld.Breaks"/> when it was asked for.</param>
-    private sealed class Running(string id, string key, long at, long breaks) { public string Id => id; public string Key => key; public long At => at; public long Breaks => breaks; public bool Seen; }
+    private sealed class Running(string id, string key, long at, long breaks, bool byDevice) { public bool ByDevice => byDevice; public string Id => id; public string Key => key; public long At => at; public long Breaks => breaks; public bool Seen; }
     /// <summary>A finished picture and everything its file needs. Kept as a PNG: that is small, and it can be written again.</summary>
     /// <param name="ByDevice">A phone or tablet asked: the clipboard stays as it is, more room stays on the drive, and nothing of
     /// the person's makes way for it.</param>
@@ -80,14 +82,14 @@ internal sealed class CaptureService : IAsyncDisposable
         if (screen == null) return Task.FromResult(Say(new CaptureResult(key, now.ToUnixTimeMilliseconds(), Error: CaptureError.NoScreen), breaks));
 
         var game = _world.Game is { } playing && playing.MonitorId == screen.Id ? playing.Title : null;
-        var one = new Running(CaptureLibrary.NewId(), key, now.ToUnixTimeMilliseconds(), breaks);
+        var one = new Running(CaptureLibrary.NewId(), key, now.ToUnixTimeMilliseconds(), breaks, origin == CaptureOrigin.Device);
         Task<CaptureResult> task;
         lock (_gate)
         {
             if (_closed) return Task.FromResult(new CaptureResult(key, one.At, Error: CaptureError.Failed));
-            if (_running.Count >= MostAtOnce) return Task.FromResult(new CaptureResult(key, one.At, Error: CaptureError.TooFast));
+            if (_running.Count >= MostAtOnce || (one.ByDevice && _running.Count(r => r.ByDevice) >= MostByDevices)) return Task.FromResult(new CaptureResult(key, one.At, Error: CaptureError.TooFast));
             Begin(one);
-            task = Task.Run(() => ShootAsync(one, screen, game, now, origin == CaptureOrigin.Device));
+            task = Task.Run(() => ShootAsync(one, screen, game, now));
             Track(task);
         }
         Touch();
@@ -101,7 +103,7 @@ internal sealed class CaptureService : IAsyncDisposable
         if (_result is { Error: not null } said && said.Key == one.Key) _result = null;
     }
 
-    private async Task<CaptureResult> ShootAsync(Running one, MonitorInfo screen, string? game, DateTimeOffset at, bool byDevice)
+    private async Task<CaptureResult> ShootAsync(Running one, MonitorInfo screen, string? game, DateTimeOffset at)
     {
         CaptureResult result;
         var (kept, saved) = (false, false);
@@ -114,8 +116,8 @@ internal sealed class CaptureService : IAsyncDisposable
             _library.Show(one.Id, preview);
             one.Seen = true;
             Touch();
-            var finished = new Finished(one.Id, one.Key, at, CaptureImages.Png(picture), picture.Width, picture.Height, CaptureImages.IsBlack(small), preview, game, byDevice);
-            var (item, error) = Save(finished, byDevice);
+            var finished = new Finished(one.Id, one.Key, at, CaptureImages.Png(picture), picture.Width, picture.Height, CaptureImages.IsBlack(small), preview, game, one.ByDevice);
+            var (item, error) = Save(finished, one.ByDevice);
             kept = saved = item != null;
             if (item == null) { kept = Wait(finished, error); result = Result(finished, error: error); }
             else result = Done(finished, item, picture, one.Breaks);
@@ -233,7 +235,7 @@ internal sealed class CaptureService : IAsyncDisposable
             if (_waiting == null || _retrying || _closed) return false;
             waiting = _waiting;
             _retrying = true;
-            one = new Running(waiting.Picture.Id, waiting.Picture.Key, Now(), breaks) { Seen = true };
+            one = new Running(waiting.Picture.Id, waiting.Picture.Key, Now(), breaks, byDevice: false) { Seen = true };
             Begin(one);
             task = Task.Run(() => Again(waiting, one));
             Track(task);
@@ -358,6 +360,7 @@ internal sealed class CaptureService : IAsyncDisposable
     {
         // The world and the settings have locks of their own: asked before ours is taken.
         var (monitors, deck, choices, unlocked) = (_world.Monitors, _world.DeckMonitorId, _config.Current, _world.Unlocked);
+        var breaks = _world.Breaks;
         var ability = _world.TestCopy ? CaptureAbility.TestCopy : _world.RemoteSession ? CaptureAbility.RemoteSession : CaptureAbility.Ok;
         var (count, game) = (_library.Count, _world.Game);
         CaptureState state;
@@ -366,7 +369,7 @@ internal sealed class CaptureService : IAsyncDisposable
             var newest = _running.Count > 0 ? _running[^1] : null;
             state = new CaptureState(ability, ability == CaptureAbility.Ok ? CaptureAbility.Unchecked : ability,
                 CaptureScreens.View(monitors, deck, choices.Screens), CaptureScreens.Missing(monitors, choices.Screens), Replay(choices, monitors, deck, game?.MonitorId), game?.InFront == true,
-                newest == null ? null : new CaptureBusy(CaptureKind.Shot, newest.Key, newest.At, newest.Seen ? newest.Id : null), _result,
+                newest == null ? null : new CaptureBusy(CaptureKind.Shot, newest.Key, newest.At, newest.Seen && unlocked && newest.Breaks == breaks ? newest.Id : null), _result,
                 _waiting is { } w && unlocked ? new CaptureWaiting(CaptureKind.Shot, w.Picture.Key, w.Until.ToUnixTimeMilliseconds(), w.Error) : null, _last, count);
         }
         return JsonSerializer.SerializeToNode(state, JsonOptions.Default)!.AsObject();
