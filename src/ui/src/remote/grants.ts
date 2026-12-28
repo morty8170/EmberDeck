@@ -75,10 +75,11 @@ export const controlCommands: ReadonlySet<string> = new Set([
 export const launchCommands: ReadonlySet<string> = new Set(["shortcut.start", "custom.run", "games.launch", "media.launch", "media.resume", "steam.open"]);
 
 /** Why a widget shows a calm surface instead of itself (German, a msg() key): a part of a live widget the host keeps on
- * the PC ("Nur am PC möglich." for its data: what belongs to managing EmberDeck), or an unknown kind. Since the rights
- * model every dashboard widget works on a device behind its own right or data area (E10) – a kind that needs a right
- * shows the way to it – so this short line is the only reason left. */
+ * the PC ("Nur am PC möglich." for its data: what belongs to managing EmberDeck). Since the rights model nearly every
+ * dashboard widget works on a device behind its own right or data area (E10) – a kind that needs a right shows the way to it. */
 export const pcOnlyReason = msg("Dieser Teil bleibt am PC.");
+/** The same for a card that stays there as a whole ("pc-only" in remoteSupport.ts without a right for it), or an unknown kind. */
+export const pcOnlyCard = msg("Diese Karte bleibt am PC.");
 
 /** Where on the PC a refused right is switched on: the switches that are off under the device's "Rechte" (German, as msg()
  * keys), in their order there – what it may do, then what it may show. A widget missing both names both (review M-5);
@@ -173,8 +174,8 @@ export type WidgetShown = { kind: "live" } | { kind: "pc-only"; reason: string }
 /** What the device draws for a widget: itself, the reason it stays on the PC, or the way to the right it lacks. `refusal`:
  * the host refused the widget's data (widgetContext.ts). */
 export function widgetShown(widget: Widget, state: LinkState | null, refusal: Refusal | null = null): WidgetShown {
-  const shown = refusal ?? widgetAvailability(widget, state?.scopes ?? null, deviceGrants(state));
+  const own = widgetAvailability(widget, state?.scopes ?? null, deviceGrants(state)), shown = refusal ?? own;
   if (shown === "live") return { kind: "live" };
-  if (shown === "pc-only") return { kind: "pc-only", reason: t(pcOnlyReason) };
+  if (shown === "pc-only") return { kind: "pc-only", reason: t(own === "pc-only" ? pcOnlyCard : pcOnlyReason) };
   return { kind: "not-shared", way: widgetWay(widget, state) };
 }

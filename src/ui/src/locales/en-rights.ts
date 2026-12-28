@@ -15,6 +15,7 @@ export const enRights: Record<string, string> = {
   "Nicht freigegeben": "Not shared",
   // ---- Why a widget stays on the PC ----
   "Dieser Teil bleibt am PC.": "This part stays on the PC.",
+  "Diese Karte bleibt am PC.": "This card stays on the PC.",
   // ---- The switches of the rights model (pairing dialog, a device's settings, the defaults, installer, setup) ----
   "Home-Assistant-Skripte und Szenen": "Home Assistant scripts and scenes",
   "Programme und Shortcuts starten": "Start programs and shortcuts",

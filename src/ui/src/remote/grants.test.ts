@@ -142,9 +142,12 @@ describe("the way to a refused command", () => {
     expect(deviceGrants(all)).toEqual({ launch: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true });
     expect(deviceGrants(state({ tier: "view", pcControl: true, agentApprovals: true }))).toEqual({ launch: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false });
     expect(deviceGrants(null)).toEqual({ launch: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false });
-    // A part that stays on the PC says so briefly (no long list of reasons any more).
+    // What stays on the PC says so briefly (no long list of reasons any more): a whole card for itself, else the part.
     const unknown = { id: "w-x", kind: "nonsense", x: 0, y: 0, w: 1, h: 1, config: {} } as unknown as Widget;
-    expect(widgetShown(unknown, all)).toEqual({ kind: "pc-only", reason: "Dieser Teil bleibt am PC." });
+    for (const card of [unknown, kind("phone")]) expect(widgetShown(card, all)).toEqual({ kind: "pc-only", reason: "Diese Karte bleibt am PC." });
+    expect(widgetShown(kind("clock"), all, "pc-only")).toEqual({ kind: "pc-only", reason: "Dieser Teil bleibt am PC." });
+    setLanguage("en");
+    expect(widgetShown(kind("phone"), all)).toEqual({ kind: "pc-only", reason: "This card stays on the PC." });
   });
 
   it("grants launching with the tier alone (R44) and PC actions only with “Bedienen”", () => {

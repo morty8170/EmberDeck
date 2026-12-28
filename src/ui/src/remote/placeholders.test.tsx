@@ -14,7 +14,7 @@ import { cleanup, click, getByRole, queryByRole, render } from "../test/dom";
 import { emptySnapshot } from "../snapshotStore";
 import { setLanguage } from "../i18n";
 import { setTransport, webviewTransport } from "../transport";
-import { pcOnlyReason } from "./grants";
+import { pcOnlyCard, pcOnlyReason } from "./grants";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { remoteKinds, rightFor } from "./remoteSupport";
 import { RemoteGate } from "./RemoteWidgets";
@@ -66,10 +66,11 @@ describe("widgets on a device", () => {
     expect(remoteKinds().length).toBeGreaterThan(20);
     const pcOnly = remoteKinds().filter(([name, entry]) => entry.support === "pc-only" && !rightFor(widget(name as WidgetKind))).map(([name]) => name);
     expect(pcOnly.sort()).toEqual(["capture", "hdr", "phone"]);
-    expect(pcOnlyReason).toBe("Dieser Teil bleibt am PC.");
+    // A whole card says so for itself; the other sentence is for a part of a live one.
+    expect([pcOnlyCard, pcOnlyReason]).toEqual(["Diese Karte bleibt am PC.", "Dieser Teil bleibt am PC."]);
     for (const [kind, name] of [["hdr", "HDR"], ["capture", "Aufnahme"], ["phone", "Vom Handy"]] as const) {
       await onPhone(widget(kind), ["system", "media", "notifications", "photos"], { name: "Testgerät", tier: "launch", pcActions: true, pcControl: true });
-      expect([kind, placeholder()?.dataset.kind, placeholder()?.getAttribute("aria-label")]).toEqual([kind, "pc-only", `${name} – Auf dem PC verfügbar. Dieser Teil bleibt am PC.`]);
+      expect([kind, placeholder()?.dataset.kind, placeholder()?.getAttribute("aria-label")]).toEqual([kind, "pc-only", `${name} – Auf dem PC verfügbar. Diese Karte bleibt am PC.`]);
       cleanup();
     }
     // A kind a right makes live names the way instead.
