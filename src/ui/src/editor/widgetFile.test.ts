@@ -4,15 +4,15 @@ import type { Run } from "../DeckContext";
 import { readWidgetFile } from "./widgetFile";
 
 it("lets go of the file it was asked about, once, and of no other", async () => {
-  const files = [{ name: "A" }, { name: "B" }], run = vi.fn(async (method: string) => (method === "json.import" ? files.shift() : true));
+  const files = [{ file: 4, data: { name: "A" } }, { file: 5, data: { name: "B" } }], run = vi.fn(async (method: string, _args?: unknown) => (method === "json.import" ? files.shift() : true));
   const a = await readWidgetFile(run as unknown as Run), b = await readWidgetFile(run as unknown as Run);
   expect([a!.data, b!.data]).toEqual([{ name: "A" }, { name: "B" }]);
-  const dismissed = () => run.mock.calls.filter(([method]) => method === "import.dismiss").length;
+  const dismissed = () => run.mock.calls.filter(([method]) => method === "import.dismiss").map(([, args]) => args);
   a!.dismiss();
   a!.dismiss();
-  expect(dismissed()).toBe(1);
+  expect(dismissed()).toEqual([{ file: 4 }]);
   b!.dismiss();
-  expect(dismissed()).toBe(2);
+  expect(dismissed()).toEqual([{ file: 4 }, { file: 5 }]);
 });
 it("has nothing to let go of when no file was chosen", async () => {
   const run = vi.fn(async () => null);

@@ -57,7 +57,7 @@ public partial class MainWindow
         { "profile.flushed", _ => Flushed() },
         { "profile.export", args => ExportProfile(args) },
         { "profile.import", _ => ImportProfile() },
-        { "import.dismiss", _ => DismissImport() },
+        { "import.dismiss", args => DismissImport(args) },
         { "background.pick", async args => await _backgrounds.PickAsync(this, Arg.Str(args, "kind", "image")) },
         { "background.pickFolder", _ => _backgrounds.PickFolder(this) },
         { "background.folder", _ => _backgrounds.Slides() },

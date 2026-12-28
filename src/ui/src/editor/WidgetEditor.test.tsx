@@ -317,7 +317,8 @@ describe("ready-made widgets", () => {
 describe("files", () => {
   const file = { name: "Wohnzimmer", custom: { layout: "row", blocks: [{ id: "f1", type: "toggle", label: "Licht", source: { kind: "ha", entity: "light.living_room" }, action: { kind: "ha", entity: "light.living_room" } },
     { id: "f2", type: "button", label: "Aus", action: { kind: "power", action: "shutdown" }, longAction: { kind: "shortcut", id: "s-foreign" } }] } };
-  const load = async (data: unknown) => { fakeDeck.actions.run.mockImplementation(async (method) => (method === "json.import" ? structuredClone(data) : undefined)); await area("Vorlagen"); await press("Aus Datei laden"); };
+  let read = 0;
+  const load = async (data: unknown) => { fakeDeck.actions.run.mockImplementation(async (method) => (method === "json.import" ? { file: ++read, data: structuredClone(data) } : undefined)); await area("Vorlagen"); await press("Aus Datei laden"); };
   it("show what they read and do before anything is loaded; what they switch asks from then on", async () => {
     await open();
     await load(file);
@@ -342,7 +343,8 @@ describe("files", () => {
     await press("Laden");
     expect(blocks().map((b) => b.action?.imported)).toEqual([true, undefined, true]);
   });
-  const dismissed = () => fakeDeck.actions.run.mock.calls.filter(([method]) => method === "import.dismiss").length;
+  /** How often a file was let go, always the one read last here. */
+  const dismissed = () => { const calls = fakeDeck.actions.run.mock.calls.filter(([method]) => method === "import.dismiss"); for (const [, args] of calls) expect(args).toEqual({ file: read }); return calls.length; };
   it("tell the host when nothing of them was taken over: cancelled, refused, or the editor went meanwhile", async () => {
     await open();
     await load(file);

@@ -49,6 +49,8 @@ type SpotifyLink = { connected?: false };
 
 /** A profile as saved on disk (profile.json, a profile slot, a daily backup, a file). The host only checks that it is
  * JSON with `version: 1` and `layouts`; the interface repairs or checks it (loadRepairedProfile) before it uses it. */
+/** A file the host has read, not checked yet, and its number for "import.dismiss". */
+export interface ReadFile<T = unknown> { file: number; data: T }
 export type SavedProfile = { version: 1; layouts: object; [field: string]: unknown };
 /** The profile slots (ProfileSlots.List): the active one and all of them in order. */
 export type ProfileSlotList = { active: string | null; items: { id: string; name: string; /** Kept automatically before a reset, a new setup or a restore. */ auto?: boolean }[] };
@@ -189,10 +191,10 @@ export type Commands = {
   "profile.flushed": { args: None; result: true };
   /** False when the save dialog was cancelled. */
   "profile.export": { args: Profile; result: boolean };
-  "profile.import": { args: None; result: SavedProfile | null };
-  /** The file just read ("profile.import", "json.import") is not taken over: cancelled, or refused by the interface's check. What
-   * stands in it does not count as foreign then (host: ForeignSteps). */
-  "import.dismiss": { args: None; result: true };
+  "profile.import": { args: None; result: ReadFile<SavedProfile> | null };
+  /** The file with this number ("profile.import", "json.import") is not taken over: cancelled, refused by the interface's check, or
+   * dropped. What stands in it does not count as foreign then (host: ForeignSteps). */
+  "import.dismiss": { args: { file: number }; result: true };
   // ---- backgrounds, themes, fonts, hotkeys ----
   "background.pick": { args: { kind: "image" | "video" }; result: BackgroundMedia | null };
   "background.pickFolder": { args: None; result: BackgroundMedia | null };
@@ -203,7 +205,7 @@ export type Commands = {
   "theme.export": { args: Theme; result: boolean };
   "json.export": { args: { kind: "widget"; name: string; data: unknown }; result: boolean };
   /** The file's JSON, checked by the interface; null when the dialog was cancelled. */
-  "json.import": { args: { kind: "widget" }; result: unknown };
+  "json.import": { args: { kind: "widget" }; result: ReadFile | null };
   "theme.import": { args: None; result: unknown };
   /** Per action "ok", "belegt" (taken by another program) or "ungültig". */
   "hotkeys.set": { args: { bindings: Record<string, string> }; result: Record<string, string> };
