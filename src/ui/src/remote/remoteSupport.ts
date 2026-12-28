@@ -107,6 +107,9 @@ export const remoteSupport: Record<WidgetKind, KindSupport> = {
   friends: live(["friends"], ["steam.friends"], ["friendsFilter", "friendFavorites"]),
 };
 
+/** Kinds no phone or tablet ever shows, whatever its rights: nobody is offered them for one (the studio's shelf, "Neu vom PC"). */
+export const neverOnDevices: ReadonlySet<WidgetKind> = new Set<WidgetKind>(["phone"]);
+
 /** Kinds whose support depends on their configuration. */
 export const remoteVariants = {
   "timer:sleep": live(["media"], ["sleep.start", "sleep.extend", "sleep.pause", "sleep.resume", "sleep.cancel"], ["timerMode"]),

@@ -51,7 +51,9 @@ describe("HDR, capture and the phone's card in the tables", () => {
       setLanguage(language);
       for (const [query, kind] of [["hdr", "hdr"], ["Bildschirmfoto", "capture"], ["Screenshot", "capture"], ["replay", "capture"], ["Aufnahme", "capture"], ["capture", "capture"], ["iPhone", "phone"], ["Android", "phone"], ["Handy", "phone"]] as const) {
         expect(library(query), `library, ${language}: ${query}`).toContain(kind);
-        expect(shelf(query), `shelf, ${language}: ${query}`).toContain(kind);
+        // The shelf of a phone or tablet offers no card that stays on the PC for good.
+        if (kind === "phone") expect(shelf(query), `shelf, ${language}: ${query}`).not.toContain(kind);
+        else expect(shelf(query), `shelf, ${language}: ${query}`).toContain(kind);
       }
     }
   });
@@ -107,7 +109,10 @@ describe("a profile with them", () => {
     const { profile, repairs } = loadRepairedProfile(file(p));
     expect(repairs).toEqual([]);
     expect(cards(profile)).toEqual(cards(p));
-    expect(cards(shareableProfile(profile))).toEqual(cards(p));
+    // 0.36 base: the capture lane decides here what a shared profile makes of a chosen screen ("screen:<16 hex>" means
+    // something on this PC only), so this says nothing about it.
+    const shared = { captureKeys: ["window:front", "clip:30"] };
+    expect(cards(shareableProfile(withCards(shared)))).toEqual([["h", {}], ["c", shared], ["p", {}]]);
   });
 
   it("refuses broken capture keys, and keys on any other card", () => {

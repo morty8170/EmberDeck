@@ -9,6 +9,7 @@ import { setupState, type Presence } from "../../dialogs/librarySetup";
 import { nameWidth } from "../../evenRow";
 import { labels, msg, t } from "../../i18n";
 import { widgetCatalog } from "../../profile";
+import { neverOnDevices } from "../../remote/remoteSupport";
 import { fold, searchScore } from "../../search";
 import type { Page, Widget, WidgetConfig, WidgetKind } from "../../types";
 import { widgetName } from "../HiddenWidgets";
@@ -21,33 +22,35 @@ type KindBoard = Exclude<BoardId, "pc">;
 export const boardNames: Readonly<Record<BoardId, string>> = labels({
   pc: msg("Mein PC"), time: msg("Zeit & Info"), media: msg("Medien"), system: msg("System"), control: msg("Steuern"), more: msg("Mehr"),
 });
-/** Every widget kind stands on exactly one board, what most people look for first at the front. A new kind needs its place here. */
+/** Every widget kind stands on exactly one board, what most people look for first at the front. A new kind needs its place here,
+ * unless no device ever shows it (neverOnDevices). */
 export const kindsOn: Readonly<Record<KindBoard, readonly WidgetKind[]>> = {
-  time: ["clock", "weather", "calendar", "timer", "notes", "checklist", "news", "markets", "notifications", "phone"],
+  time: ["clock", "weather", "calendar", "timer", "notes", "checklist", "news", "markets", "notifications"],
   media: ["media", "volume", "mixer", "audiodevices", "discord", "photos", "capture"],
   system: ["sensors", "network", "storage", "batteries", "powerplan"],
   control: ["shortcuts", "controls", "micmute", "dnd", "power", "oled", "hdr", "windows"],
   more: ["homecontrols", "game", "friends", "limits", "agents", "github", "custom"],
 };
 /** Words people look for that no name or description has, German and English, with the name in the other language (search.ts
- * knows more for the same thing). */
+ * knows more for the same thing). Where one kind has a word, those that only mean much the same are no longer found (findItems):
+ * a word of a new kind that people also use for an older one belongs to both. */
 const alsoCalled: Readonly<Partial<Record<WidgetKind, string>>> = {
   clock: "uhrzeit alarm weltzeit world", weather: "regen rain vorhersage forecast temperatur temperature",
   calendar: "termine events appointments geburtstag birthday", timer: "wecker countdown stoppuhr stopwatch alarm zeit time",
   notes: "text", checklist: "todo einkaufsliste shopping list", news: "schlagzeilen headlines", markets: "bitcoin aktien stocks",
   notifications: "meldungen messages", media: "lied song cover spotify",
   volume: "lautstärke volume ton sound laut leise lauter louder stumm mute", mixer: "audiomixer lautstärke volume ton sound stumm mute",
-  audiodevices: "audiogerät device kopfhörer headphones lautsprecher speakers output", photos: "bilder pictures slideshow",
+  audiodevices: "audiogerät device kopfhörer headphones lautsprecher speakers output", photos: "foto fotos photo photos bilder pictures slideshow",
   sensors: "system cpu gpu ram prozessor processor grafikkarte graphics card arbeitsspeicher memory temperatur temperature lüfter fan",
   network: "system wlan wifi internet speed",
   storage: "system festplatte disk speicher space", batteries: "system akku battery laden charge", powerplan: "system strom energie performance",
-  shortcuts: "apps programme programs starten open", controls: "pc steuerung controls schalter switches helligkeit brightness stumm mute",
+  shortcuts: "apps programme programs starten open", controls: "pc steuerung controls schalter switches helligkeit brightness bildschirme screens display dunkel dark stumm mute",
   micmute: "mikrofon microphone stumm mute", dnd: "nicht stören do not disturb ruhe fokus quiet focus silence",
-  power: "aktionen actions ausschalten shutdown neustart restart sleep sperren lock", oled: "schutz protection bildschirm screen schwarz black einbrennen",
+  power: "aktionen actions ausschalten shutdown neustart restart sleep sperren lock", oled: "schutz protection bildschirm screen bildschirme screens display dunkel dark schwarz black einbrennen",
   windows: "fenster windows programme programs apps", homecontrols: "licht lights lampe lamps steckdose plugs szene scenes heizung heating",
   game: "spiele games steam fps", friends: "online spiele games", limits: "nutzungslimits ki ai claude codex usage tokens",
   agents: "ki ai claude codex chat", custom: "eigenes custom baukasten builder selbst own home assistant",
-  hdr: "kontrast contrast", capture: "aufnahme capture bildschirmfoto foto aufnehmen aufzeichnen record video replay", phone: "vom handy from your phone smartphone iphone android dateien files",
+  hdr: "bildschirme screens display kontrast contrast", capture: "aufnahme capture bildschirmfoto aufnehmen aufzeichnen record video replay",
 };
 
 /* ---------- items ---------- */
@@ -101,10 +104,10 @@ export function kindBoards(templates: readonly Template[] = [], own: Configs = {
   boards.more.push(...templates.map((template) => ({ ...certainItem(`template:${template.id}`, "custom", template.name, { title: template.name, custom: template.custom }), template })));
   return boards;
 }
-/** The widgets of the PC's Start pages as they are set there, each once; `fresh`: the ids of those that came since this
- * device got its own pages. */
+/** The widgets of the PC's Start pages as they are set there, each once and without those no device ever shows; `fresh`: the
+ * ids of those that came since this device got its own pages. */
 export function pcItems(pages: readonly Page[], fresh: ReadonlySet<string>): { fresh: ShelfItem[]; others: ShelfItem[] } {
-  const seen = new Set<string>(), all = pages.flatMap((page) => page.widgets).sort((a, b) => Number(fresh.has(b.id)) - Number(fresh.has(a.id)));
+  const seen = new Set<string>(), all = pages.flatMap((page) => page.widgets).filter(({ kind }) => !neverOnDevices.has(kind)).sort((a, b) => Number(fresh.has(b.id)) - Number(fresh.has(a.id)));
   const once = all.filter(({ kind, config }) => { const key = `${kind} ${JSON.stringify(config)}`; return !seen.has(key) && !!seen.add(key); });
   const made = (isNew: boolean) => once.filter((widget) => fresh.has(widget.id) === isNew).map((widget) => certainItem(`pc:${widget.id}`, widget.kind, widgetName(widget), widget.config));
   return { fresh: made(true), others: made(false) };
