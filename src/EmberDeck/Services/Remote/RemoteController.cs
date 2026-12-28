@@ -1358,8 +1358,9 @@ public sealed partial class RemoteController : IDisposable
 /// <c>quiet</c> together at the end of that time (on the thread pool), and so on while changes keep coming. The last change
 /// is always followed by a raise that comes after it. <see cref="Signal"/> never waits or blocks (any thread).
 /// </summary>
-internal sealed class RaiseThrottle(TimeSpan quiet, Action raise)
+internal sealed class RaiseThrottle(TimeSpan quiet, Action raise, TimeProvider? time = null)
 {
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
     // 0: quiet; 1: raised within the last quiet time; 2: and another change came since.
     private int _state;
 
@@ -1384,7 +1385,7 @@ internal sealed class RaiseThrottle(TimeSpan quiet, Action raise)
     {
         while (true)
         {
-            await Task.Delay(quiet).ConfigureAwait(false);
+            await Task.Delay(quiet, _time).ConfigureAwait(false);
             // Nothing came since the last raise: quiet again. Else raise once more; the mark is cleared first, so a change
             // during that raise brings another one.
             if (Interlocked.CompareExchange(ref _state, 0, 1) == 1) return;

@@ -1859,19 +1859,24 @@ public sealed partial class RemoteControllerTests : IDisposable
     /// after the quiet time – so the host builds the status with the adapter list on its UI thread a few times, not
     /// fifteen. Signal never waits.</summary>
     [Fact]
-    public async Task A_burst_of_changes_is_raised_at_once_and_once_more_after_the_quiet_time()
+    public void A_burst_of_changes_is_raised_at_once_and_once_more_after_the_quiet_time()
     {
+        var quiet = TimeSpan.FromMilliseconds(300);
+        var time = new SteppedTime();
         var raised = 0;
-        var throttle = new RaiseThrottle(TimeSpan.FromMilliseconds(300), () => Interlocked.Increment(ref raised));
+        var throttle = new RaiseThrottle(quiet, () => Interlocked.Increment(ref raised), time);
         for (var i = 0; i < 50; i++) throttle.Signal();
         Assert.Equal(1, Volatile.Read(ref raised));
-        await Eventually(() => Volatile.Read(ref raised) == 2, "the bundled rest");
-        await Task.Delay(700);
+        time.Advance(quiet - TimeSpan.FromMilliseconds(1));
+        Assert.Equal(1, Volatile.Read(ref raised));
+        time.Advance(TimeSpan.FromMilliseconds(1));
+        Assert.Equal(2, Volatile.Read(ref raised)); // the bundled rest
+        time.Advance(quiet * 3);
         Assert.Equal(2, Volatile.Read(ref raised));
         // A single change later: raised at once, nothing after it.
         throttle.Signal();
         Assert.Equal(3, Volatile.Read(ref raised));
-        await Task.Delay(700);
+        time.Advance(quiet * 3);
         Assert.Equal(3, Volatile.Read(ref raised));
     }
 

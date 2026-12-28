@@ -290,30 +290,30 @@ public sealed class ReportContextTests
     public void An_announced_end_that_never_comes_sets_the_marker_again()
     {
         static bool Marked() => File.Exists(AppPaths.FilePath("running.marker"));
-        static bool Within(TimeSpan limit, Func<bool> condition)
-        {
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            while (clock.Elapsed < limit) { if (condition()) return true; Thread.Sleep(20); }
-            return condition();
-        }
+        var time = new SteppedTime();
+        var almost = RunMarker.RearmAfter - TimeSpan.FromMilliseconds(1);
         // Asked (WPF's own window or the deck window), then cancelled where EmberDeck hears no WM_ENDSESSION false:
         // after the grace time the marker is back, so a later crash still counts.
         RunMarker.End();
         RunMarker.Begin("AB12", new DateTimeOffset(2026, 12, 13, 8, 0, 0, TimeSpan.Zero), "0.26.0");
-        RunMarker.SessionEnding(TimeSpan.FromMilliseconds(50));
+        RunMarker.SessionEnding(RunMarker.RearmAfter, time);
+        time.Advance(almost);
         Assert.False(Marked());
-        Assert.True(Within(TimeSpan.FromSeconds(5), Marked));
+        time.Advance(TimeSpan.FromMilliseconds(1));
+        Assert.True(Marked());
         Assert.True(RunMarker.Begin("CD34", new DateTimeOffset(2026, 12, 13, 9, 0, 0, TimeSpan.Zero), "0.26.1"));
         Assert.Equal("AB12", RunMarker.Previous?.Session);
         // WM_ENDSESSION true came: the end is certain, nothing is written back.
-        RunMarker.SessionEnding(TimeSpan.FromMilliseconds(50));
+        RunMarker.SessionEnding(RunMarker.RearmAfter, time);
         RunMarker.SessionEnded();
-        Assert.False(Within(TimeSpan.FromMilliseconds(400), Marked));
+        time.Advance(RunMarker.RearmAfter * 2);
+        Assert.False(Marked());
         // A normal end cancels the grace time too.
         RunMarker.Begin("EF56", new DateTimeOffset(2026, 12, 13, 10, 0, 0, TimeSpan.Zero), "0.26.1");
-        RunMarker.SessionEnding(TimeSpan.FromMilliseconds(50));
+        RunMarker.SessionEnding(RunMarker.RearmAfter, time);
         RunMarker.End();
-        Assert.False(Within(TimeSpan.FromMilliseconds(400), Marked));
+        time.Advance(RunMarker.RearmAfter * 2);
+        Assert.False(Marked());
     }
 
     [Fact]

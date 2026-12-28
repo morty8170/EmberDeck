@@ -230,14 +230,10 @@ public sealed class HomeAssistantConnectionTests : IDisposable
         var toggle = server.Received.Last(m => m["type"]?.GetValue<string>() == "call_service");
         Assert.Equal(("homeassistant", "toggle", "light.desk"), (toggle["domain"]!.GetValue<string>(), toggle["service"]!.GetValue<string>(), toggle["target"]!["entity_id"]!.GetValue<string>()));
 
-        var timeout = HomeAssistantService.CallTimeout;
-        try
-        {
-            HomeAssistantService.CallTimeout = TimeSpan.FromMilliseconds(300);
-            server.CallResult = _ => null; // no answer at all
-            Assert.Equal("Home Assistant hat nicht rechtzeitig geantwortet.", (await Assert.ThrowsAsync<InvalidOperationException>(() => ha.ToggleAsync("light.desk"))).Message);
-        }
-        finally { HomeAssistantService.CallTimeout = timeout; }
+        // Only this service's limit: as a static one it also cut off the calls of tests running at the same time.
+        ha.CallTimeout = TimeSpan.FromMilliseconds(300);
+        server.CallResult = _ => null; // no answer at all
+        Assert.Equal("Home Assistant hat nicht rechtzeitig geantwortet.", (await Assert.ThrowsAsync<InvalidOperationException>(() => ha.ToggleAsync("light.desk"))).Message);
     }
 
     [Fact]
