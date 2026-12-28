@@ -718,6 +718,31 @@ If it does not work out, the card says why and offers the version again. There i
 while EmberDeck is open on the device, in the browser or in the app. Looking for updates, the update mode and the
 release notes stay on the PC. More about [updates](user-guide.md#updates).
 
+### Sending photos and files to the PC
+
+Photos and files go from the phone or tablet straight to your PC, without a cable, a cloud or an account. Open the menu
+at the bottom left and tap **Send to the PC** (**An den PC senden**). **Photos** (**Fotos**) and **Files** (**Dateien**)
+open the device's own chooser, on an iPhone and iPad Apple's; you can pick several at once. EmberDeck reads nothing but
+what you pick.
+
+- Each file has a row with its name, its size, how far it is and **Cancel** (**Abbrechen**). They go one after the other.
+- You can close the sheet while files are on their way. A small ring at the bottom right shows the progress and opens the
+  sheet again.
+- **Keep EmberDeck open** until everything has arrived. If the phone sleeps, the Wi-Fi drops or EmberDeck on the PC
+  restarts, sending pauses and goes on by itself as soon as both see each other again. If the page itself was loaded anew,
+  it asks you to choose the remaining files again.
+- At the end the sheet names the folder on the PC. EmberDeck says so only when the PC has confirmed the whole file.
+- What did not arrive says why, with **Again** (**Noch mal**).
+
+The files lie in a folder of their own on the PC, `Downloads\EmberDeck` unless you choose another one. EmberDeck marks them
+as coming from outside, never opens them and never overwrites one that is already there. A file may have up to 4 GB, and
+1 GB always stays free on the PC's drive. It also works while Windows is locked.
+
+The device needs the right **Send files to the PC** (**Dateien an den PC senden**); without it, the menu says where to turn
+it on at the PC. On your Wi-Fi the files are **not encrypted**, like everything else there. Away from home, an iPhone or
+iPad cannot send files with the page you use at home: it says so before you pick anything, and files that were on their way
+wait until you are back. In the EmberDeck app it works on the road, too.
+
 ## Switching the mode
 
 **Settings → Display & devices** (**Anzeige & Geräte**, formerly **Windows & monitor**) has **Show EmberDeck on**

@@ -702,6 +702,30 @@ Karte erscheint nur, solange EmberDeck auf dem Gerät offen ist, im Browser oder
 Update-Modus ändern und die Versionshinweise lesen geht nur am PC. Mehr zu [Updates](user-guide.md#updates) (Anleitung
 auf Englisch).
 
+### Fotos und Dateien an den PC senden
+
+Fotos und Dateien gehen vom Handy oder Tablet direkt an deinen PC, ohne Kabel, Cloud oder Konto. Öffne unten links das
+Menü und tippe auf **An den PC senden**. **Fotos** und **Dateien** öffnen die Auswahl des Geräts, auf iPhone und iPad die
+von Apple; du kannst mehrere auf einmal wählen. EmberDeck liest nur, was du auswählst.
+
+- Jede Datei hat eine Zeile mit Name, Größe, Fortschritt und **Abbrechen**. Sie gehen nacheinander.
+- Du kannst das Blatt schließen, während Dateien unterwegs sind. Ein kleiner Ring unten rechts zeigt den Fortschritt und
+  öffnet das Blatt wieder.
+- **Lass EmberDeck offen**, bis alles da ist. Schläft das Handy ein, ist das WLAN weg oder startet EmberDeck am PC neu,
+  macht das Senden Pause und geht von selbst weiter, sobald sich beide wieder sehen. Wurde die Seite selbst neu geladen,
+  bittet sie dich, die übrigen Dateien noch einmal auszuwählen.
+- Am Ende nennt das Blatt den Ordner am PC. Das sagt EmberDeck erst, wenn der PC die ganze Datei bestätigt hat.
+- Was nicht angekommen ist, sagt warum, mit **Noch mal**.
+
+Die Dateien liegen am PC in einem eigenen Ordner, `Downloads\EmberDeck`, wenn du keinen anderen wählst. EmberDeck
+kennzeichnet sie als von außen kommend, öffnet sie nie und überschreibt nie eine, die schon da ist. Eine Datei darf bis zu
+4 GB groß sein, und am PC bleibt immer 1 GB frei. Es geht auch, während Windows gesperrt ist.
+
+Das Gerät braucht das Recht **Dateien an den PC senden**; ohne es sagt das Menü, wo du es am PC einschaltest. Im WLAN sind
+die Dateien **nicht verschlüsselt**, wie alles andere dort. Unterwegs kann ein iPhone oder iPad mit der Seite von zu Hause
+keine Dateien senden: Das sagt es, bevor du etwas auswählst, und Dateien, die schon unterwegs waren, warten, bis du zurück
+bist. In der EmberDeck-App geht es auch unterwegs.
+
 ## Umschalten
 
 **Einstellungen → Anzeige & Geräte** (früher **Windows & Monitor**) hat **EmberDeck zeigen auf**: **Zweiter

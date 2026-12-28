@@ -159,6 +159,8 @@ describe("the session that signs", () => {
     // The check of the link: nothing is sent meanwhile, but the session is the same.
     expect(states.at(-1)).toBe("connecting");
     expect(transport.session()).toBe(first);
+    expect(await transport.ask("files.status", { upload: UPLOAD })).toEqual({ outcome: "lost" });
+    expect(pc.asked("files.status")).toEqual([]);
     await later(0);
     expect(states.at(-1)).toBe("open");
     expect(transport.session()).toBe(first);

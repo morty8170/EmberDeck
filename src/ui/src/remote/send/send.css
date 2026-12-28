@@ -1,0 +1,94 @@
+/* fixed-colors */
+/* Photos and files for the PC (SendPart.tsx), in the shared sheet (widgets/sheet/sheet.css, whose body is the only part that
+   scrolls). Lengths in em follow the text size, so a phone with large letters takes the narrow form by itself. */
+.send-sheet .widget-sheet-body { container: send / inline-size; font-size: max(13px, calc(15px * var(--font-scale, 1))); }
+.send { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 16px; padding-bottom: 6px; color: var(--u-ink); line-height: 1.35; }
+.send :is(p, ul) { margin: 0; }
+.send-top { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 14px; }
+
+/* The two ways to pick. */
+.send-picks { --even-gap: 10px; --even-text: 1em; --even-pad: 60px; }
+.app .send-picks > .send-pick { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 60px; padding: 8px 14px; border: 0; border-radius: 16px;
+  background: color-mix(in srgb, var(--u-ink) 9%, transparent); color: var(--u-ink); font: inherit; font-weight: 620; cursor: pointer; }
+.send-pick > svg { flex: none; color: var(--accent); }
+.app .send-picks > .send-pick:active { background: color-mix(in srgb, var(--u-ink) 18%, transparent); }
+.app .send-picks > .send-pick:disabled { color: var(--u-dim); cursor: default; }
+.send-pick:disabled > svg { color: inherit; }
+.send-hint { color: var(--u-dim); font-size: max(13px, .93em); line-height: 1.45; text-wrap: pretty; }
+
+/* How it stands: a word and one sentence. The sentences it may say next stand unseen in the same place (SendPart.tsx). */
+.send-told { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 2px 12px; }
+.send-mark { grid-row: 1 / span 2; align-self: start; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+.send-told[data-tone="paused"] .send-mark, .send-told[data-tone="none"] .send-mark { background: color-mix(in srgb, var(--u-ink) 10%, transparent); color: var(--u-dim); }
+.send-told[data-tone="good"] .send-mark { background: color-mix(in srgb, var(--state-ok) 20%, transparent); color: var(--state-ok); }
+.send-told[data-tone="bad"] .send-mark { background: color-mix(in srgb, var(--danger) 18%, transparent); color: var(--danger); }
+.send-told > strong { font-size: 1.13em; font-weight: 650; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.send-says { grid-column: 2; display: grid; align-items: start; }
+.send-says > p { grid-area: 1 / 1; color: var(--u-dim); font-size: max(13px, .93em); line-height: 1.4; overflow-wrap: anywhere; }
+.send-says > .send-room { visibility: hidden; }
+
+/* A row for each file: symbol, name and word, its button, and below them how far it is. As high in every state. */
+.send-list { container: send-list / inline-size; list-style: none; padding: 0; }
+.send-row { display: grid; grid-template: "kind name act" auto "kind word act" auto "kind bar bar" 4px / 24px minmax(0, 1fr) auto; align-items: center; gap: 1px 12px; padding: 9px 0 10px; border-top: 1px solid var(--u-edge); }
+.send-kind { grid-area: kind; color: var(--accent); }
+.send-name { grid-area: name; display: flex; min-width: 0; font-weight: 560; white-space: pre; }
+.send-name > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.send-name > span:last-child { flex: none; }
+.send-word { grid-area: word; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--u-dim); font-size: max(12px, .87em); font-variant-numeric: tabular-nums; }
+.send-row[data-state="failed"] :is(.send-kind, .send-word) { color: var(--danger); }
+.send-row:is([data-state="queued"], [data-state="cancelled"]) .send-kind { color: var(--u-dim); }
+.send-row[data-state="cancelled"] .send-name { color: var(--u-dim); }
+/* (The width of the longer word in both languages: a button that changes never moves the name.) */
+.send-act { grid-area: act; display: grid; place-items: center; min-width: max(44px, 6.6em); min-height: 44px; }
+.app .send-act > button { width: 100%; min-height: 44px; display: grid; place-items: center; padding: 0 6px; border: 0; border-radius: 12px; background: color-mix(in srgb, var(--u-ink) 9%, transparent); color: var(--u-ink); font: inherit; font-size: max(13px, .93em); font-weight: 600; cursor: pointer; }
+.app .send-act > button:active { background: color-mix(in srgb, var(--u-ink) 18%, transparent); }
+.send-act > button > svg { display: none; }
+.send-act > svg { color: var(--state-ok); }
+.send-bar { grid-area: bar; height: 4px; margin-top: 5px; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, var(--u-ink) 13%, transparent); }
+.send-bar::after { content: ""; display: block; height: 100%; border-radius: inherit; background: var(--accent); transform: scaleX(var(--done, 0)); transform-origin: 0 0; }
+.send-row:not([data-state="active"]) .send-bar { visibility: hidden; }
+/* Large letters or a narrow list: the button shows its symbol, the name keeps the room (its whole name stays for a screen reader). */
+@container send-list (width < 21em) {
+  .send-act { min-width: 44px; }
+  .send-act > button > svg { display: block; }
+  .send-act > button > span { display: none; }
+}
+
+.app .send-foot { width: 100%; min-height: 48px; display: grid; place-items: center; padding: 8px 14px; border: 0; border-radius: 16px; font: inherit; font-size: max(14px, calc(15px * var(--font-scale, 1))); font-weight: 620; cursor: pointer; }
+.app .send-foot.secondary-button { background: color-mix(in srgb, var(--u-ink) 9%, transparent); color: var(--u-ink); }
+.app .send-foot.primary-button { background: var(--accent); color: var(--accent-ink); }
+
+/* A phone held sideways: the list stands beside the buttons, so there is room for more than one file. */
+@media (max-height: 480px) and (min-width: 560px) {
+  .widget-sheet.send-sheet[data-placement="bottom"] { width: min(100%, 860px); max-height: calc(100dvh - var(--safe-top, 0px) - 8px); }
+  .send-sheet .widget-sheet-head { padding: 0 0 6px; }
+  .send[data-list] { grid-template-columns: minmax(0, 6fr) minmax(0, 7fr); gap: 0 22px; }
+  .send[data-list] .send-top { position: sticky; top: 0; align-self: start; gap: 8px; }
+  .send-picks { --even-pad: 42px; }
+  .app .send-picks > .send-pick { min-height: 46px; padding: 4px 6px; gap: 8px; border-radius: 14px; }
+  .send-row:first-child { border-top: 0; padding-top: 2px; }
+  .send-sheet .widget-sheet-foot { padding-top: 6px; }
+  .app .send-foot { min-height: 44px; }
+  @container send (width < 44em) {
+    .send-mark { display: none; }
+    .send-told, .send-says { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr); }
+    .send-pick > svg { width: 20px; height: 20px; }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .app:not(.reduce-motion) :is(.send-bar::after, .send-sign circle) { transition: transform 200ms linear, stroke-dashoffset 200ms linear; }
+}
+
+/* The sign while the sheet is closed: at the bottom right, as the menu's button at the left, on the band of the page dots. */
+.app .send-sign { position: fixed; right: calc(var(--safe-right, 0px) + 8px); bottom: calc(var(--safe-bottom, 0px) + 1px); z-index: var(--z-banner); display: grid; place-items: center; width: 46px; height: 44px; padding: 0; border: 0; border-radius: 14px;
+  background: transparent; color: var(--m-ink); cursor: pointer; }
+.send-sign > svg { grid-area: 1 / 1; filter: drop-shadow(0 1px 3px #0002); }
+.send-sign > svg:first-child { width: 36px; height: 36px; fill: none; stroke: currentColor; stroke-width: 3; rotate: -90deg; }
+.send-sign circle:first-child { opacity: .28; }
+.send-sign circle:last-child { stroke-linecap: round; }
+.send-sign[data-tone="paused"] circle:last-child { opacity: .6; }
+.app .send-sign:active { background: var(--m-edge); }
+/* It steps aside like the menu's button (design/mobile.css), and the dots of many pages leave it its place. */
+.remote-standby:has([role="dialog"], [role="alertdialog"], .remote-overlay, .device-island.open, .remote-saver, .remote-rotate, .device-update) .send-sign { visibility: hidden; }
+:root[data-device][data-ultra] .app[data-role="device"]:has(.send-sign) .page-dots:has(button:nth-child(5)) { margin-right: 52px; padding-right: 0; }

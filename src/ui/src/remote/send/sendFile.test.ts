@@ -441,6 +441,29 @@ describe("the link goes down in the middle", () => {
     expect(pc.story).toBe("begin status 0#1 end");
     expect(run.end()).toEqual(saved());
   });
+  /** A file whose first piece takes a second to read (a photo that is still coming out of its cloud). */
+  const slowly = (size: number) => { const file = testFile(size); return { ...file, slice: (from = 0, to = size) => ({ arrayBuffer: async () => { await new Promise((resolve) => setTimeout(resolve, 1_000)); return file.slice(from, to).arrayBuffer(); } }) as Blob }; };
+  it.each([
+    ["the session changes", () => pc.signIn(), "begin status 0#1 end"], ["the page goes to the back", () => { turn("hidden"); setTimeout(() => turn("visible"), 5_000); }, "begin status 0#1 end"],
+    ["the link moves to the road", () => { pc.move(true); setTimeout(() => pc.move(false), 5_000); }, "begin status 0#1 end"],
+  ])("%s while the phone still reads the piece: it does not go out like that", async (_, what, story) => {
+    const run = start(slowly(10) as TestFile);
+    await later(500);
+    what();
+    await later(600);
+    await later(20_000);
+    expect(pc.story).toBe(story);
+    expect(run.end()).toEqual(saved());
+  });
+  it("believes no PC that has a piece which was never sent", async () => {
+    pc.twist = (seen, count) => (seen.what === "files.status" && count === 1 ? { result: { next: 10 } } : undefined);
+    const run = start(slowly(10) as TestFile);
+    await later(500);
+    pc.signIn();
+    await later(20_000);
+    expect(pc.story).toBe("begin status cancel begin 0#1 end");
+    expect(run.end()).toEqual(saved());
+  });
   it("the right is taken away: the new session refuses, and this is no lost link", async () => {
     pc.twist = (seen) => (seen.what === "files.status" ? { refused: true } : undefined);
     pc.hold = true;

@@ -82,8 +82,11 @@ export const startBudget = { js: 1_571_000, css: 530_500 };
  * 39 kB with the QR decoder that loads with the first photo only but is counted here like every part a phone loads; the way
  * to the Home Screen for each browser, the held pairing, the quicker return and their English texts; measured JS 2,139,199,
  * CSS 721,192; the panel's start stays within its budget). JS +7,000 (0.36, that web app together with the three kinds,
- * the two new rights and the tolerance for newer profiles; measured JS 2,145,285). */
-export const remoteBudget = { js: 2_147_000, css: 721_500 };
+ * the two new rights and the tolerance for newer profiles; measured JS 2,145,285). JS +25,500 and CSS +8,000 (0.36, photos and
+ * files to the PC, remote/send: 20.8 kB of script and 6.0 kB of styles in a part that loads when the person opens it, never
+ * ahead for the road, but is counted here like every part a phone loads; the start itself grew by 4.7 kB and 0.9 kB for the
+ * menu row and what the transport tells apart; measured JS 2,170,829, CSS 728,297). */
+export const remoteBudget = { js: 2_172_500, css: 729_500 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path
