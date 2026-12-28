@@ -569,8 +569,9 @@ public sealed class AncsServiceTests : IAsyncDisposable
         Volatile.Write(ref odd, uid);
         _phone.Raw([0, 0, 4, 1, (byte)uid, (byte)(uid >> 8), 0, 0]);
         await Until(() => _phone.Asked().Length == 1, "asked");
-        _phone.Add(Chat("Danach"));
-        await After(() => Titles().SequenceEqual(["Danach"]), "the next one", most: TimeSpan.FromSeconds(30));
+        // A silent one would stand behind it; now it comes first, right after the two tries of the odd one.
+        _phone.Add(Chat("Danach", flags: 1));
+        Assert.InRange(await After(() => Titles().SequenceEqual(["Danach"]), "the next one"), TimeSpan.Zero, TimeSpan.FromSeconds(15));
         Assert.True(await After(() => _phone.Asked().Length > 25, "a long time", step: TimeSpan.FromSeconds(20), most: TimeSpan.FromHours(3)) > TimeSpan.FromMinutes(15));
         // The connection is fine: it is not thrown away for one odd notification.
         Assert.Equal(1, _phone.Links);
