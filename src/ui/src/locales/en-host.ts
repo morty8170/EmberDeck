@@ -183,6 +183,9 @@ export const enHost: Record<string, string> = {
   // Why HDR of a screen was not switched (HdrService.cs).
   "Dieser Bildschirm ist gerade aus oder nicht angeschlossen.": "This screen is off or not connected right now.",
   "Dieser Bildschirm kann kein HDR.": "This screen does not support HDR.",
+  // The same for a shortcut (Steps/StepHdr.cs).
+  "Dieser Bildschirm ist gerade aus oder nicht angeschlossen. Hast du ihn umgesteckt, wähle ihn im Shortcut neu.": "This screen is off or not connected right now. If you moved it to another port, choose it again in the shortcut.",
+  "Kein Bildschirm kann HDR.": "No screen supports HDR.",
   "HDR ist auf diesem PC gesperrt.": "HDR is blocked on this PC.",
   "Windows lässt HDR gerade nicht zu, zum Beispiel im Akkubetrieb.": "Windows does not allow HDR right now, for example on battery.",
   "HDR geht nicht, solange zwei Bildschirme dasselbe Bild zeigen.": "HDR does not work while two screens show the same picture.",

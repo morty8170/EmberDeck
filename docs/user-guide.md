@@ -534,11 +534,15 @@ actions, optionally in groups. For safety:
   device is there), and if the shortcut asks, it asks one question for all of them. The steps then run in order; the
   first one that fails ends the run, and the message names it. A shortcut that is still running does not start a second
   time; only louder, quieter and the next or previous one count every quick tap.
+- An **HDR** step (**HDR on or off**, **HDR an oder aus**) switches one screen or all of them. To turn all of them over: if
+  every screen that supports HDR is on, all go off, otherwise all go on. Screens that cannot are passed over; only if none
+  can does the step fail. A chosen screen that is off or not connected ends the shortcut with a message, and no other screen
+  is switched instead. After you moved it to another port, choose it again in the shortcut.
 - Keys go to the program you used before EmberDeck (for example the game or editor in front), not to EmberDeck.
 - A shortcut from a file asks once, before its first start, on the PC or on the phone or tablet you start it from, and shows
   everything it does. After **Run** (**Ausführen**) it counts as your own, in all your profiles; after **Cancel**
-  (**Abbrechen**) it asks again next time. Steps that can do no harm (music, volume, brightness, a view, a timer, a Windows
-  page and the like) do not ask.
+  (**Abbrechen**) it asks again next time. Steps that can do no harm (music, volume, brightness, HDR, a view, a timer, a
+  Windows page and the like) do not ask.
 - A step or shortcut you move or copy takes this along; one you change is your own. Several steps that you have already, but
   in an order or combination that came from the file, ask as well.
 - EmberDeck cannot see who made a file or who built a step. So a file you saved yourself asks once, too, when you read it on

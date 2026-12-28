@@ -180,7 +180,10 @@ public sealed class RemoteCommandsStepsTests
     [InlineData("""{"type":"focus","target":"editor"}""", "control|window to front")]
     [InlineData("""{"type":"timer","target":"auto","value":10}""", "control|timer.start")]
     [InlineData("""{"type":"view","target":"gaming"}""", "control|view")]
-    [InlineData("""{"type":"hdr","target":"all","value":"on"}""", "control|hdr")]
+    [InlineData("""{"type":"hdr","target":"all","value":"on"}""", "control|hdr on")]
+    [InlineData("""{"type":"hdr","target":"all","value":"off"}""", "control|hdr off")]
+    // Which way it goes is only known once the screens are read.
+    [InlineData("""{"type":"hdr","target":"all","value":"toggle"}""", "control|hdr")]
     [InlineData("""{"type":"capture","target":"screenshot"}""", "control|screenshot")]
     [InlineData("""{"type":"capture","target":"replay"}""", "control|clip saved")]
     [InlineData("""{"type":"ha","target":"script.open_gate","value":"on"}""", "shortcut.start|home assistant")]

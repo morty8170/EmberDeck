@@ -677,7 +677,7 @@ Steam-Freunde Dinge am PC:
   und Kanäle stehen dort mit ihrem Namen, von einem Text zum Eintippen nur die Länge, weil im WLAN jemand mitlesen könnte. Die
   Antwort gilt einmal und nur kurz; bei einer Kachel aus einer Datei genügt ein Ja am Gerät für immer. **Jedes Mal fragen**
   schaltest du nur am PC ein und aus.
-- **Ein Shortcut braucht die Rechte jedes Schritts.** Musik und Ton brauchen den Datenbereich **Medien**; Helligkeit,
+- **Ein Shortcut braucht die Rechte jedes Schritts.** Musik und Ton brauchen den Datenbereich **Medien**; Helligkeit, HDR,
   OLED-Schutz, **Nicht stören**, Energiesparplan, Ansicht, Timer und Fenster brauchen **PC-Steuerung**; Sperren und
   Herunterfahren brauchen **PC-Aktionen**, und so weiter, wie in den Widgets, die dasselbe tun. Fehlt eines, startet nichts
   davon. Entfernst du das Gerät oder änderst seine Rechte, während ein Shortcut läuft, hört er auf.
