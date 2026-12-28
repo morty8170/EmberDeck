@@ -17,8 +17,8 @@ const labels = async (page: Page) => (await saved(page)).custom!.blocks.map((b) 
 const before = ["Prozessor", "Grafik", "Arbeitsspeicher", "Download", "Mikro stumm"];
 const focused = (page: Page) => page.evaluate(() => { const e = document.activeElement as HTMLElement | null; return !e || e === document.body ? "" : e.getAttribute("aria-label") ?? (e as HTMLInputElement).labels?.[0]?.textContent ?? e.closest("label, [data-tile]")?.textContent ?? e.className; });
 
-test("a finger: long press, menu, a slow tap adds, „Fertig“ once, and it is saved", async () => {
-  const { page, cdp, errors, close } = await open(browser, 1540, 720, look);
+for (const [width, height] of [[1540, 720], [800, 480], [600, 1024]] as const) test(`a finger: long press, menu, a slow tap adds, „Fertig“ once, and it is saved, at ${width} x ${height}`, async () => {
+  const { page, cdp, errors, close } = await open(browser, width, height, look);
   const at = async (selector: string) => { const [x, y] = await middle(page, selector); return [{ x, y, id: 1, radiusX: 4, radiusY: 4, force: 1 }]; };
   const press = async (selector: string, ms: number) => { await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: await at(selector) }); await page.waitForTimeout(ms); await letGo(cdp); await page.waitForTimeout(350); };
   // A short tap on the card opens nothing.
@@ -36,6 +36,12 @@ test("a finger: long press, menu, a slow tap adds, „Fertig“ once, and it is 
   for (const ms of [80, 400, 900]) await press('[data-tile="network:ping"]', ms);
   await page.waitForTimeout(700);
   expect(await labels(page)).toEqual([...before, "Ping", "Ping", "Ping"]);
+  // A part of the card opens under the finger, takes another look, and the arrow leads back.
+  await press('[data-part="gpu"]', 80);
+  await expect(page.locator('input[aria-label="Name des Teils"]')).toHaveValue("Grafik");
+  await press('.we-looks > button[aria-label="Balken"]', 80);
+  await expect.poll(async () => (await saved(page)).custom!.blocks.find((b) => b.id === "gpu")!.type).toBe("bar");
+  await press(".we-back", 80);
   await press(".we-done", 80);
   await expect(layer(page)).toHaveCount(0);
   await expect(page.locator(`${own} .cw-block`)).toHaveCount(8);

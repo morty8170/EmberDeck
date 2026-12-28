@@ -86,6 +86,13 @@ it("a unit stands below its number where there is room, the same way on all valu
   expect(plan.faces.map((face) => !!face.under)).toEqual([true, true, false]);
   expect(panelPlan([value("Wärme", "888", "°C"), value("Ping", "888", "ms")], { layout: "row" }, { width: 460, height: 50 }).faces.map((face) => !!face.under)).toEqual([false, false]);
 });
+it("a name too long for its place anyway does not cost the switch its look nor the button its symbol", () => {
+  const lamp: Part = { type: "toggle", text: "Wohnzimmerbeleuchtung" }, scene: Part = { type: "button", text: "Arbeitszimmerbeleuchtung", sign: true };
+  for (const [width, height] of [[142, 137], [146, 180], [142, 236]] as const) {
+    const { faces } = panelPlan([lamp, scene], { layout: "row" }, { width, height });
+    expect(faces.map((face) => [face.mark > 0, face.whole, face.read]), `${width}x${height}`).toEqual([[true, false, true], [true, false, true]]);
+  }
+});
 it("one long name of the person's own costs neither the rings nor the other names", () => {
   const long = value("Arbeitszimmerbeleuchtung", "888", "%", "ring"), others = widgets(true).three![0].slice(0, 2);
   const { faces } = panelPlan([...others, long], { layout: "row" }, { width: 460, height: 150 });

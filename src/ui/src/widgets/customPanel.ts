@@ -221,11 +221,12 @@ function text(p: Part, w: number, h: number): Face {
 const naming = (p: Part, w: number, h: number) => (room: number, high: number) => said(p.text, room, high, clamp(13, Math.max(Math.min(.42 * h, 24), 9 + .1 * Math.min(w, 1.6 * h)), 34), LEAST, LONG);
 const control = (w: number, h: number, look: Face["look"], name: Words & { read: boolean }, mark = 0, bare = false): Face =>
   face({ look, ...name, mark, bare, good: Math.min(name.font / 16, 1.5) - (name.read ? 0 : 1) - Math.max(0, .4 * Math.log(h / w / 1.4)) });
+/** A name with a symbol or switch beside it is no worse off than `alone`. */
+const stays = (name: Words & { read: boolean }, alone: Words) => name.whole || (name.read && !alone.whole);
 function button(p: Part, w: number, h: number): Face {
   const note = p.note ? Math.max(12, Math.min(16, .14 * h)) * LINE : 0, words = naming(p, w, h);
-  const mark = clamp(18, .3 * (h - note), 44), rest = h - note - mark - 6, signed = p.sign && rest >= LEAST * LINE ? words(w, rest) : null;
-  if (signed?.whole) return control(w, h, "stack", signed, mark);
-  const name = words(w, h - note);
+  const mark = clamp(18, .3 * (h - note), 44), rest = h - note - mark - 6, signed = p.sign && rest >= LEAST * LINE ? words(w, rest) : null, name = words(w, h - note);
+  if (signed && stays(signed, name)) return control(w, h, "stack", signed, mark);
   return name.read || !note ? control(w, h, "stack", name) : control(w, h, "stack", words(w, h), 0, true);
 }
 /** A switch is 1.77 times as wide as high. */
@@ -233,10 +234,10 @@ const SWITCH = 1.77;
 /** A switch above its name (never wider than two thirds of its part), or beside it, as large as is calm there and smaller before
  * its name would be cut. Null: also the least one has no room. */
 function toggle(p: Part, w: number, h: number, look: "stack" | "side"): Face | null {
-  const above = look === "stack", least = above ? 16 : 14, words = naming(p, w, h);
+  const above = look === "stack", least = above ? 16 : 14, words = naming(p, w, h), alone = words(w, h);
   for (let mark = above ? clamp(least, Math.min(.26 * h, .37 * w), 44) : clamp(least, h < 44 ? .4 * h : .3 * h, 34); ; mark = Math.max(least, .92 * mark)) {
     const name = above ? words(w, h - mark - 5) : words(w - mark * SWITCH - Math.min(.4 * mark, 10), h);
-    if (name.whole && (!above || mark * SWITCH <= w)) return control(w, h, look, name, mark);
+    if (stays(name, alone) && (!above || mark * SWITCH <= w)) return control(w, h, look, name, mark);
     if (mark === least) return null;
   }
 }
