@@ -14,6 +14,7 @@ import { invalidNodes, rasterSize } from "./layoutEdit";
 import { pageColumns, unitOf, type Columns } from "./gridUnit";
 import { GlassSurface } from "./GlassSurface";
 import { newerAction } from "./custom";
+import { cardRun } from "./actions/actionsOf";
 import { useActionRunner } from "./CustomWidget";
 import { DiscordServerIcon, WidgetContent, WidgetIcon } from "./widgets";
 import { MediaAppIcon } from "./NowPlaying";
@@ -348,7 +349,7 @@ export function WidgetGrid({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page.widgets, scale, places]);
   // Long press on a card runs its configured action (widget setting "Lang drücken auf die Karte").
-  const { execute, dialog } = useActionRunner();
+  const execute = useActionRunner();
   const hold = useRef<{ timer: number; x: number; y: number; fired: boolean } | null>(null);
   const cancelHold = () => { if (hold.current) window.clearTimeout(hold.current.timer); };
   // A card with an editor of its own has a small menu there instead, unless the person gave its long press something to do.
@@ -372,10 +373,10 @@ export function WidgetGrid({
         const id = (event.target as Element).closest?.(".grid-stack-item")?.getAttribute("gs-id");
         // On the press, not on a click: a touch in the editor is replayed as mouse events and never clicks.
         if (editing) { setPicked(id ?? null); return; }
-        const own = page.widgets.find((w) => w.id === id)?.config.longPress, action = newerAction(own) ? undefined : own, wanted = event.button ? null : menuFor(event.target, { x: event.clientX, y: event.clientY });
+        const card = page.widgets.find((w) => w.id === id), own = card?.config.longPress, action = newerAction(own) ? undefined : own, wanted = event.button ? null : menuFor(event.target, { x: event.clientX, y: event.clientY });
         if (!action && !wanted) { hold.current = null; return; }
         const state = { x: event.clientX, y: event.clientY, fired: false, timer: 0 };
-        state.timer = window.setTimeout(() => { state.fired = true; navigator.vibrate?.(15); if (action) execute(action); else setMenu(wanted); }, 600);
+        state.timer = window.setTimeout(() => { state.fired = true; navigator.vibrate?.(15); if (action) execute(action, cardRun(card!.id), labelOf(card!)); else setMenu(wanted); }, 600);
         hold.current = state;
       }}
       onPointerMove={(event) => { const h = hold.current; if (h && Math.hypot(event.clientX - h.x, event.clientY - h.y) > 12) cancelHold(); }}
@@ -389,7 +390,6 @@ export function WidgetGrid({
         if (editing || hold.current || wanted) event.preventDefault();
       }}
     >
-      {dialog}
       {invalid.length > 0 && <p className="grid-portrait-note invalid" role="alert">
         {t("Dort ist kein Platz: Das Widget würde über den Rand oder unter seine Mindestgröße geschoben. Erst ein anderes Widget verkleinern oder verschieben.")}
       </p>}

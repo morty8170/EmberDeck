@@ -1,5 +1,6 @@
 // Dashboard sections of the settings: the shortcuts with their editor, and the targets of the menu bar.
 import "../locales/en-settings35";
+import "../locales/en-editors";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { GripVertical, Minus, Lock, AppWindow, ChevronRight, FileCode2, FolderOpen, Globe, Image as ImageIcon, Keyboard, Monitor, Pencil, Plus, Trash2 } from "lucide-react";
 import { dockLabels, type DockItem, type Shortcut } from "../types";

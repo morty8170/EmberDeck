@@ -4,6 +4,12 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original<object>()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 vi.mock("../decorThrottle", () => ({ startDecorThrottle: () => ({ setPaused: () => undefined, stop: () => undefined }) }));
+/** The host's event "hotkey": a key for another view, or a button that changes it. */
+const pressed = vi.hoisted(() => new Set<(data: { action: string }) => void>());
+vi.mock("../bridge", async (original) => {
+  const real = await original<typeof import("../bridge")>();
+  return { ...real, subscribe: (event: string, handler: (data: never) => void) => { if (event !== "hotkey") return real.subscribe(event as never, handler as never); pressed.add(handler as never); return () => { pressed.delete(handler as never); }; } };
+});
 const styleProto = CSSStyleDeclaration.prototype as unknown as { [Symbol.iterator]?: () => Iterator<string> };
 styleProto[Symbol.iterator] ??= function* (this: CSSStyleDeclaration) { for (let i = 0; i < this.length; i++) yield this.item(i); };
 
@@ -25,7 +31,7 @@ async function open(autoMode = false) {
   await render(<App />);
 }
 const edit = async (id = "own") => { await act(async () => { editWidget({ id }); }); await settle(); };
-const ask = async (action: string) => { await act(async () => { window.dispatchEvent(new CustomEvent("emberdeck:action", { detail: action })); }); await settle(); };
+const ask = async (action: string) => { await act(async () => { for (const handler of pressed) handler({ action }); }); await settle(); };
 const layer = () => document.querySelector(".we-layer"), workspace = () => document.querySelector<HTMLElement>(".workspace")!, view = () => workspace().dataset.view;
 const wait = (ms: number) => act(async () => { await new Promise((done) => setTimeout(done, ms)); });
 

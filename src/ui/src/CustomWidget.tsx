@@ -4,7 +4,8 @@ import { useContext, useEffect, useRef, useState, type CSSProperties } from "rea
 import { CircleFadingArrowUp, Plus } from "lucide-react";
 import { useDeckActions, useInbox, useProfile, useSnapshot } from "./DeckContext";
 import type { Snapshot } from "./types";
-import { ConfirmActions, Dialog } from "./dialogs";
+import { buttonRun } from "./actions/actionsOf";
+import { fromAction } from "./actions/fromAction";
 import { RateGraph } from "./extraWidgets";
 import { hotkeyActions, type HotkeyAction } from "./hotkeys";
 import { powerActionIds, powerTitles } from "./power";
@@ -12,13 +13,12 @@ import { usePingDemand } from "./pingDemand";
 import { useDemand } from "./featureHooks";
 import { useHaCatalog } from "./haInterest";
 import { demandsOf } from "./custom";
-import { applyRules, drawnCustom, formatReading, newerAction, readSource, usesPing, type Action, type Context, type CustomWidget, type DrawnBlock, type Reading } from "./custom";
+import { applyRules, drawnCustom, formatReading, newerAction, readSource, usesPing, type Action, type Block, type Context, type CustomWidget, type DrawnBlock, type Reading } from "./custom";
 import { t } from "./i18n";
 import { lazyModule, lazyPart, useModule } from "./lazyPart";
 import { needsNewer } from "./newer";
 import { unitText, withUnit } from "./numberFormat";
 import { runShortcut } from "./runShortcut";
-import { useApplyAudioProfile } from "./AudioProfilesPanel";
 import { hostRole } from "./transport";
 import { Empty } from "./widgets/Basics";
 import { panelPlan, type Face, type Part } from "./widgets/customPanel";
@@ -28,57 +28,21 @@ import { SketchContext, WidgetIdContext } from "./widgetContext";
 import { editWidget } from "./editor/entrances";
 import type { LucideIcon } from "lucide-react";
 
-export const deckActionEvent = "emberdeck:action";
-
-const confirmPower = new Set(["lock", "sleep", "hibernate", "logoff", "restart", "shutdown"]);
-
-/** Runs an action of a block (or a widget's long press). Returns a power action that still needs confirmation. */
+/** Runs an action of a part, or a card's long press: a shortcut as its tile does, everything else as the step that does the same.
+ * The host asks where it has to (actions/asking.ts), nothing asks here. `id`: the button's own (actions/actionsOf.ts). */
 export function useActionRunner() {
-  const profile = useProfile();
-  const { run, toast } = useDeckActions();
-  const applyAudio = useApplyAudioProfile();
-  const [ask, setAsk] = useState<{ title: string; subtitle: string; label: string; danger: boolean; go: () => void } | null>(null);
-  const execute = (action: Action | undefined) => {
+  const { shortcuts } = useProfile(), { run } = useDeckActions();
+  return (action: Action | undefined, id: string, label: string) => {
     // One of a later version never runs, not even in part (newer.ts).
     if (!action || newerAction(action)) return;
-    switch (action.kind) {
-      case "deck": window.dispatchEvent(new CustomEvent(deckActionEvent, { detail: action.action })); return;
-      case "shortcut": {
-        const shortcut = profile.shortcuts.find((s) => s.id === action.id);
-        if (shortcut) void runShortcut(run, shortcut);
-        return;
-      }
-      case "ha": {
-        const go = () => void run("ha.toggle", { entity: action.entity });
-        if (action.confirm) setAsk({ title: t("Home-Assistant-Aktion ausführen?"), subtitle: t("Aus einer importierten Datei: {entity}", { entity: action.entity }), label: t("Ausführen"), danger: false, go });
-        else go();
-        return;
-      }
-      case "url": {
-        const go = () => void run("shortcut.run", { id: "builder-url", label: t("Webseite"), type: "url", target: action.url });
-        if (action.confirm) setAsk({ title: t("Webseite öffnen?"), subtitle: t("Aus einer importierten Datei: {url}", { url: action.url }), label: t("Öffnen"), danger: false, go });
-        else go();
-        return;
-      }
-      case "power": {
-        const go = () => void run("power.action", { action: action.action });
-        if (confirmPower.has(action.action)) setAsk({ title: `${powerTitles[action.action]}?`, subtitle: t("Nicht gespeicherte Arbeit in anderen Programmen kann verloren gehen."), label: powerTitles[action.action], danger: true, go });
-        else go();
-        return;
-      }
-      case "audio": {
-        const target = profile.settings.audioProfiles?.find((p) => p.id === action.profile);
-        if (target) void applyAudio(target);
-        else toast(t("Dieses Audioprofil gibt es nicht mehr."));
-        return;
-      }
+    if (action.kind === "shortcut") {
+      const shortcut = shortcuts.find((s) => s.id === action.id);
+      if (shortcut) void runShortcut(run, shortcut);
+      return;
     }
+    const step = fromAction(action);
+    if (step) void run("shortcut.run", { ...step, id, label: label || (action.kind === "url" ? t("Webseite") : "") });
   };
-  const dialog = ask && <Dialog title={ask.title} subtitle={ask.subtitle} onClose={() => setAsk(null)}>
-    <ConfirmActions label={ask.label} danger={ask.danger} onCancel={() => setAsk(null)} onConfirm={() => { const a = ask; setAsk(null); a.go(); }} />
-
-  </Dialog>;
-  return { execute, dialog };
 }
 
 /** Long press (550 ms) on an element; the click that ends a long press is swallowed. */
@@ -115,12 +79,12 @@ function showBlock(block: DrawnBlock, ctx: Context, always = false): Shown | nul
  * as if it showed, also while a rule hides it. */
 export const partsOf = (custom: CustomWidget, ctx: Context, open?: string) => custom.blocks.flatMap((block) => { const shown = showBlock(block, ctx, block.id === open); return shown ? [{ id: block.id, part: shown.part }] : []; });
 
-function BlockView({ shown: { block, reading, color, text, part }, face, span, history, sign: Sign, execute }: { shown: Shown; face: Face; span?: number; history: number[]; sign?: LucideIcon; execute: (action: Action | undefined) => void }) {
-  const press = usePress(block.action ? () => execute(block.action) : undefined, block.longAction ? () => execute(block.longAction) : undefined), sketch = useContext(SketchContext);
+function BlockView({ shown: { block, reading, color, text, part }, face, span, history, sign: Sign, execute }: { shown: Shown; face: Face; span?: number; history: number[]; sign?: LucideIcon; execute: (block: Block, long: boolean) => void }) {
+  const press = usePress(block.action ? () => execute(block, false) : undefined, block.longAction ? () => execute(block, true) : undefined), sketch = useContext(SketchContext);
   const whole = [block.label, withUnit(text, part.unit)].filter(Boolean).join(": "), action = block.action ?? block.longAction;
   // A value with an action is operable like a button (keyboard, screen reader), however it looks: Enter or Space runs the tap
   // action, or the long-press action when only that one is set.
-  const operable = action && { role: "button", tabIndex: 0, "aria-label": whole, ...press, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); execute(action); } } };
+  const operable = action && { role: "button", tabIndex: 0, "aria-label": whole, ...press, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); execute(block, !block.action); } } };
   const props = { className: `cw-block cw-${block.type} cw-size-${block.size ?? "m"}`, "data-look": face.look, "data-cut": !face.whole || undefined, "data-under": face.under || undefined, "data-tap": part.tap || undefined, "data-rows": (face.rows ?? 0) > 1 || undefined, "data-story": (block.type === "text" && text.length > 24) || undefined,
     // The editor finds its parts by the id; a long press of a part's own is not the card's (Grid.tsx).
     "data-block": block.id, "data-hold": block.longAction ? "" : undefined, title: face.whole && !face.bare ? undefined : whole,
@@ -189,12 +153,12 @@ const signs = lazyModule(() => import("./editor/signs"));
 export function CustomWidgetView({ custom: saved }: { custom: CustomWidget }) {
   const custom = drawnCustom(saved), root = useRef<HTMLDivElement>(null), room = usePanelRoom(root);
   const { ctx, history } = useBlockData(custom);
-  const { execute, dialog } = useActionRunner();
+  const runs = useActionRunner(), widget = useContext(WidgetIdContext) ?? "";
+  const execute = (block: Block, long: boolean) => runs(long ? block.longAction : block.action, buttonRun(widget, block.id, long), block.label?.trim() ?? "");
   const icons = useModule(custom.blocks.some((b) => b.sign) ? signs : null);
   const blocks = custom.blocks.flatMap((block) => showBlock(block, ctx) ?? []), plan = panelPlan(blocks.map((shown) => shown.part), custom, room);
   return <div ref={root} className={`cw cw-layout-${plan.tracks ? "grid" : custom.layout}`} data-alone={blocks.length === 1 || undefined} data-one={(plan.tracks ? plan.tracks === 1 : custom.layout === "column") || undefined} style={{ "--cw-columns": plan.tracks ?? 1, "--gap-x": px(plan.gap[0]), "--gap-y": px(plan.gap[1]), "--pad-x": px(plan.pad[0]), "--pad-y": px(plan.pad[1]) } as CSSProperties}>
     {blocks.map((shown, i) => <BlockView key={shown.block.id} shown={shown} face={plan.faces[i]} span={plan.spans[i]} history={history[shown.block.id] ?? []} sign={icons?.signIcon(shown.block.sign)} execute={execute} />)}
-    {dialog}
   </div>;
 }
 

@@ -3,6 +3,9 @@
 import "../../locales/en-editors";
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChartSpline, CircleHelp, Copy, ImagePlus, Plus, Trash2, X } from "lucide-react";
+import { everyTime, withEveryTime } from "../../actions/asking";
+import { asksOnce } from "../../actions/catalogue";
+import { fromAction } from "../../actions/fromAction";
 import { useBlockData } from "../../CustomWidget";
 import { useProfile } from "../../DeckContext";
 import { actionLabel, formatReading, isOnOffSource, newerBlock, readSource, type Action, type Block, type Context, type CustomWidget, type DataSource, type Rule } from "../../custom";
@@ -14,7 +17,7 @@ import { Choices, ChosenCard, ColorField, decimalText, Field, Fold, NameInput, S
 import { signNames } from "../signNames";
 import { signIcon, signs } from "../signs";
 import { isNumber, limitStep, lookOf, warnColor, warningOf, withLimit, withLook, withWarning, type Look } from "./customDoc";
-import { asButton, asSwitch, type SwapWhat } from "./swap";
+import { asButton, asSwitch, instead, type SwapWhat } from "./swap";
 import { sameAction, siteName, webAddress, type Thing } from "./things";
 
 /** The thing of the shelf that shows the same value or does the same. */
@@ -34,6 +37,16 @@ function LookPicture({ look, text, unit, fraction, history }: { look: Look; text
   // Its own last values; until there are some a symbol, never an invented curve.
   if (look === "graph") return <span className="we-mini-graph">{history.length > 2 ? <RateGraph values={[...history]} /> : <ChartSpline size={40} strokeWidth={1.6} />}</span>;
   return number;
+}
+
+/** Whether what a tap or a long press does asks before it starts. The person's own never does unless they want it; a shortcut has this
+ * switch itself. */
+function AskSwitch({ action, onChange }: { action: Action | undefined; onChange: (action: Action) => void }) {
+  const step = action && fromAction(action);
+  if (!step) return null;
+  const every = everyTime(step);
+  return <SwitchRow label={t("Jedes Mal fragen")} checked={every} onChange={(on) => onChange(withEveryTime(action, on))}
+    detail={every ? t("Zeigt vor jedem Start, was gleich passiert.") : asksOnce(step) ? t("Aus einer Datei: fragt nur beim ersten Start.") : t("Startet sofort.")} />;
 }
 
 export interface PartDetailProps {
@@ -116,7 +129,7 @@ export function PartDetail({ block, custom, things, sizesOf, plain, change, onBa
 
       {pressed && <><h3>{t("Das passiert beim Tippen")}</h3>
         <ChosenCard icon={does?.icon ?? Sign} name={does?.name ?? (block.action ? named(block.action) : t("Nichts"))} line={block.action?.kind === "url" ? block.action.url.replace(/^https?:\/\//, "") : does?.line ?? (type === "toggle" ? t("Schaltet an und aus") : undefined)} action={t("Etwas anderes tun")} what="action" onChange={() => onSwap("action")} />
-        {block.action?.kind === "url" && <Field label={t("Adresse")}><TypedInput aria-label={t("Adresse")} value={block.action.url} maxLength={2000} inputMode="url" check={wrongAddress} onWrite={(typed) => set({ action: { kind: "url", url: webAddress(typed)! } })} /></Field>}</>}
+        {block.action?.kind === "url" && <Field label={t("Adresse")}><TypedInput aria-label={t("Adresse")} value={block.action.url} maxLength={2000} inputMode="url" check={wrongAddress} onWrite={(typed) => set({ action: instead(block.action, { kind: "url", url: webAddress(typed)! }) })} /></Field>}</>}
 
       {type !== "image" && (sizes.length > 0 ? <><h3>{t("Größe")}</h3><Choices label={t("Größe")} value={size} onChange={(next) => set({ size: next === "m" ? undefined : next })} options={sizes.map((id) => ({ id, label: { s: t("Klein"), m: t("Mittel"), l: t("Groß") }[id] }))} /></>
         : custom.blocks.length > 1 && <p className="we-hint">{t("Für andere Größen ist hier kein Platz: Alle Teile sind gleich groß.")}</p>)}
@@ -131,6 +144,7 @@ export function PartDetail({ block, custom, things, sizesOf, plain, change, onBa
 
       <Fold title={t("Mehr einstellen")} open={(back && !back.startsWith("var:") && !(back === "action" && pressed) && !(back === "source" && type === "text")) || undefined}>
         {look && source?.kind !== "formula" && <div className="we-group"><h4>{t("Welcher Wert")}</h4>{sourceCard("source", source, t("Anderer Wert"))}</div>}
+        {pressed && <AskSwitch action={block.action} onChange={(action) => set({ action })} />}
         {pressed && <div className="we-group"><h4>{t("Knopf oder Schalter")}</h4><Choices label={t("Knopf oder Schalter")} value={type as "button" | "toggle"} options={[{ id: "button", label: t("Knopf") }, { id: "toggle", label: t("Schalter") }]}
           onChange={(next) => change((b) => (next === "button" ? asButton(b, thingOfAction(things, b.action, "button")?.sign) : asSwitch(b, thingOfAction(things, b.action, "toggle")?.make().source)))} /></div>}
         {type === "toggle" && <div className="we-group"><h4>{t("Zeigt an, ob")}</h4>{sourceCard("source", source, t("Anderer Wert"))}</div>}
@@ -145,8 +159,10 @@ export function PartDetail({ block, custom, things, sizesOf, plain, change, onBa
           <button type="button" aria-pressed={!block.color} onClick={() => set({ color: undefined })}>{t("Akzent")}</button>
           <ColorField label={t("Eigene Farbe")} value={block.color ?? profile.settings.accent} on={!!block.color} onWrite={(color) => set({ color })} /></div>}
         {look && <div className="we-group"><h4>{t("Beim Tippen")}</h4><ChosenCard icon={does?.icon ?? CircleHelp} name={block.action ? does?.name ?? named(block.action) : t("Nichts")} action={t("Etwas anderes tun")} what="action" onChange={() => onSwap("action")} />
+          <AskSwitch action={block.action} onChange={(action) => set({ action })} />
           {block.action && <button type="button" className="we-quiet" onClick={() => set({ action: undefined })}><X size={18} aria-hidden="true" />{t("Nichts tun")}</button>}</div>}
         {(look || pressed) && <div className="we-group"><h4>{t("Lang drücken")}</h4><ChosenCard icon={long?.icon ?? CircleHelp} name={block.longAction ? long?.name ?? named(block.longAction) : t("Nichts")} action={t("Beim langen Drücken etwas anderes tun")} what="longAction" onChange={() => onSwap("longAction")} />
+          <AskSwitch action={block.longAction} onChange={(longAction) => set({ longAction })} />
           {block.longAction && <button type="button" className="we-quiet" onClick={() => set({ longAction: undefined })}><X size={18} aria-hidden="true" />{t("Nichts tun")}</button>}</div>}
         {type !== "image" && !ownRules && <button type="button" className="we-quiet" onClick={() => set({ rules: [...(block.rules ?? []), isOnOffSource(source) ? { op: "=", value: "1", color: warnColor } : { op: "<", value: "10", color: warnColor }] })}><Plus size={18} aria-hidden="true" />{t("Eigene Regel")}</button>}
       </Fold>

@@ -323,7 +323,7 @@ describe("files", () => {
     await load(file);
     const page = () => document.body.textContent!;
     expect(page()).toContain("Widget „Wohnzimmer“ importieren?");
-    for (const text of ["Home Assistant: light.living_room", "Home Assistant schalten: light.living_room", "PC-Aktion: Herunterfahren", "Shortcut fehlt auf diesem PC, der Knopf tut nichts."]) expect(page()).toContain(text);
+    for (const text of ["Home Assistant: light.living_room", "Home Assistant schalten: light.living_room (fragt beim ersten Mal)", "PC-Aktion: Herunterfahren (fragt beim ersten Mal)", "Shortcut fehlt auf diesem PC, der Knopf tut nichts."]) expect(page()).toContain(text);
     expect(ids()).toEqual(["cpu", "ping", "mute"]);
     // A double tap cannot load it: the button arms after a moment.
     await press("Laden");
@@ -332,6 +332,44 @@ describe("files", () => {
     await press("Laden");
     expect(labels()).toEqual(["Licht", "Aus"]);
     expect(blocks()[0].action).toEqual({ kind: "ha", entity: "light.living_room", confirm: true, imported: true });
+  });
+  it("say nothing about asking where nothing asks: what does no harm, and what the person has already", async () => {
+    await open({ layout: "row", blocks: [cpu, { id: "own", type: "button", label: "Tisch", action: { kind: "ha", entity: "light.desk" } }] });
+    await load({ name: "Demo", custom: { layout: "row", blocks: [{ id: "a", type: "button", label: "Leiser", action: { kind: "deck", action: "mediaNext" } }, { id: "b", type: "button", label: "Licht", action: { kind: "ha", entity: "light.desk" } }, { id: "c", type: "button", label: "Reden", action: { kind: "deck", action: "discordDeafen" } }] } });
+    const lines = [...document.querySelectorAll(".import-preview ul:last-of-type li")].map((li) => [li.querySelector("strong")!.textContent, !!li.querySelector("small")]);
+    expect(lines).toEqual([["Knopf „Leiser“ · tippen", false], ["Knopf „Licht“ · tippen", false], ["Knopf „Reden“ · tippen", true]]);
+    await pause(950);
+    await press("Laden");
+    expect(blocks().map((b) => b.action?.imported)).toEqual([true, undefined, true]);
+  });
+  const dismissed = () => fakeDeck.actions.run.mock.calls.filter(([method]) => method === "import.dismiss").length;
+  it("tell the host when nothing of them was taken over: cancelled, refused, or the editor went meanwhile", async () => {
+    await open();
+    await load(file);
+    expect(dismissed()).toBe(0);
+    await press("Abbrechen");
+    expect(dismissed()).toBe(1);
+    fakeDeck.actions.run.mockClear();
+    await load({ name: "", custom: {} });
+    expect(dismissed()).toBe(1);
+    fakeDeck.actions.run.mockClear();
+    await load(file);
+    cleanup();
+    expect(dismissed()).toBe(1);
+  });
+  it("and when the profile does not take the widget, but not once it is saved", async () => {
+    await open();
+    await load(file);
+    await pause(950);
+    fakeDeck.actions.update.mockImplementationOnce(() => undefined);
+    await press("Laden");
+    expect([ids(), dismissed()]).toEqual([["cpu", "ping", "mute"], 1]);
+    fakeDeck.actions.run.mockClear();
+    await load(file);
+    await pause(950);
+    await press("Laden");
+    cleanup();
+    expect([labels(), dismissed()]).toEqual([["Licht", "Aus"], 0]);
   });
   it("with something dangerous are refused with the reason", async () => {
     await open();
@@ -514,7 +552,6 @@ describe("dragging inside the editor", () => {
 
 describe("what a part can do", () => {
   it.each(["Zahl", "Ring", "Balken", "Verlauf"])("a tap and a long press chosen here work on the card, as %s", async (look) => {
-    const ran: string[] = [], hear = (event: Event) => { ran.push((event as CustomEvent<string>).detail); };
     await open({ layout: "row", blocks: structuredClone([cpu, ping]) });
     await click(part("Prozessor"));
     if (look !== "Ring") await click(getByRole("radio", look));
@@ -524,11 +561,58 @@ describe("what a part can do", () => {
     expect(block("cpu").action).toEqual({ kind: "deck", action: "nextView" });
     const custom = own().config.custom!;
     cleanup();
-    window.addEventListener("emberdeck:action", hear);
+    fakeDeck.actions.run.mockClear();
     await render(<CustomWidgetView custom={custom} />);
     await click(getByRole("button", /^Prozessor/));
-    window.removeEventListener("emberdeck:action", hear);
-    expect(ran).toEqual(["nextView"]);
+    expect(fakeDeck.actions.run.mock.calls.map(([method, step]) => [method, (step as { type: string; target: string }).type, (step as { target: string }).target])).toEqual([["shortcut.run", "view", "next"]]);
+  });
+  const every = (at = 0) => allByRole("switch").filter((s) => s.getAttribute("aria-label") === "Jedes Mal fragen")[at] as HTMLInputElement | undefined, line = (at = 0) => every(at)!.closest("label")!.querySelector("small")!.textContent;
+  it("starts at once, and asks every time only where the person wants that, for a tap and for a long press", async () => {
+    await open({ layout: "row", blocks: [{ id: "off", type: "button", label: "Aus", action: { kind: "power", action: "shutdown" }, longAction: { kind: "power", action: "restart" } }, ping] });
+    await click(part("Aus"));
+    await more();
+    expect([every(0)!.checked, line(0), every(1)!.checked, line(1)]).toEqual([false, "Startet sofort.", false, "Startet sofort."]);
+    await click(every(0)!);
+    expect(block("off").action).toEqual({ kind: "power", action: "shutdown", confirm: true });
+    expect(block("off").longAction).toEqual({ kind: "power", action: "restart" });
+    expect(line(0)).toBe("Zeigt vor jedem Start, was gleich passiert.");
+    await click(every(1)!);
+    await click(every(0)!);
+    expect([block("off").action, block("off").longAction]).toEqual([{ kind: "power", action: "shutdown" }, { kind: "power", action: "restart", confirm: true }]);
+  });
+  it("says calmly that it came from a file, and the switch changes nothing about that", async () => {
+    await open({ layout: "row", blocks: [{ id: "lamp", type: "button", label: "Lampe", action: { kind: "ha", entity: "light.desk", confirm: true, imported: true } }, { id: "next", type: "button", label: "Weiter", action: { kind: "deck", action: "mediaNext", confirm: true, imported: true } }] });
+    await click(part("Lampe"));
+    await more();
+    expect([every()!.checked, line()]).toEqual([false, "Aus einer Datei: fragt nur beim ersten Start."]);
+    await click(every()!);
+    expect(block("lamp").action).toEqual({ kind: "ha", entity: "light.desk", confirm: true, imported: "always" });
+    await click(every()!);
+    expect(block("lamp").action).toEqual({ kind: "ha", entity: "light.desk", confirm: true, imported: true });
+    await press("Zurück zur Auswahl");
+    await click(part("Weiter"));
+    await more();
+    expect(line()).toBe("Startet sofort.");
+  });
+  it("keeps the switch when it does something else from now on; where it came from goes with the old action", async () => {
+    await open({ layout: "row", blocks: [{ id: "off", type: "button", label: "Aus", action: { kind: "power", action: "restart", confirm: true } }, { id: "lamp", type: "button", label: "Lampe", action: { kind: "ha", entity: "light.desk", confirm: true, imported: true } }] });
+    for (const name of ["Aus", "Lampe"]) {
+      await click(part(name));
+      await click(getByRole("button", /^Etwas anderes tun/));
+      await click(tile("Sperren"));
+      await press("Zurück zur Auswahl");
+    }
+    expect(blocks().map((b) => b.action)).toEqual([{ kind: "power", action: "lock", confirm: true }, { kind: "power", action: "lock" }]);
+  });
+  it("offers no switch where there is nothing to ask about: no action, and a shortcut has its own", async () => {
+    await open({ layout: "row", blocks: [cpu, { id: "s", type: "button", label: "Chat", action: { kind: "shortcut", id: "gone" } }] });
+    await click(part("Prozessor"));
+    await more();
+    expect(every()).toBeUndefined();
+    await press("Zurück zur Auswahl");
+    await click(part("Chat"));
+    await more();
+    expect(every()).toBeUndefined();
   });
   it("its warning can be set while there is no value, and stays the usual switch", async () => {
     await open({ layout: "row", blocks: [{ id: "fps", type: "value", label: "FPS", source: { kind: "game", field: "fps" }, rules: [{ op: ">", value: "90", color: "#ff9b8f" }] }, ping] });

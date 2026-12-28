@@ -2,7 +2,7 @@
 // GridStack, no layout): a long press or right click opens a small menu, the pencil stands only while the layout is arranged,
 // a card in its editor is drawn once, and a phone knows none of it.
 import { act } from "react";
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original<object>()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 const drawn = vi.hoisted(() => ({ mounts: 0, now: 0, renders: {} as Record<string, number> }));
 vi.mock("../widgets", async (original) => {
@@ -67,12 +67,9 @@ describe("a long press on an own widget", () => {
     expect(menu()).toBeNull();
   });
   it("still runs what the person gave it, without a menu", async () => {
-    const ran = vi.fn();
-    window.addEventListener("emberdeck:action", ran);
-    onTestFinished(() => window.removeEventListener("emberdeck:action", ran));
     await grid(page(widget("custom", "own", 0, { longPress: { kind: "deck", action: "nextView" } })));
     await hold("own");
-    expect(ran).toHaveBeenCalledTimes(1);
+    expect(fakeDeck.actions.run.mock.calls).toEqual([["shortcut.run", { type: "view", target: "next", id: "builder-own/long", label: "own" }]]);
     expect(menu()).toBeNull();
   });
   it("neither does the right mouse button open one there", async () => {

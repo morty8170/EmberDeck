@@ -1,15 +1,22 @@
 // "Etwas anderes" in place of what a part shows or does. What came by itself (name, symbol, unit, warning) comes anew with the
 // choice; what the person set by hand stays. Pure.
-import type { Block, CustomWidget, DataSource } from "../../custom";
+import { everyTime, withEveryTime } from "../../actions/asking";
+import { fromAction } from "../../actions/fromAction";
+import type { Action, Block, CustomWidget, DataSource } from "../../custom";
 import { lookOf, sameParts, warningOf, withLook } from "./customDoc";
 
 type Made = Omit<Block, "id">;
 /** What is replaced: the value, what a tap or a long press does, or one value of a sum. */
 export type SwapWhat = "source" | "action" | "longAction" | `var:${string}`;
 
+/** Another action in place of one. "Jedes Mal fragen" belongs to the button and stays; that it came from a file goes with the old one. */
+export function instead(old: Action | undefined, next: Action): Action {
+  const was = old && fromAction(old);
+  return was && everyTime(was) && fromAction(next) ? withEveryTime(next, true) : next;
+}
 /** `was`: what the shelf would make of what the part has now (then its name and symbol are the ones that came by themselves). */
 export function swapped(block: Block, was: Made | undefined, made: Made, what: SwapWhat): Block {
-  const next = structuredClone(block), { source, action } = structuredClone(made), named = !!was && block.label === was.label;
+  const next = structuredClone(block), { source, action: chosen } = structuredClone(made), action = chosen && instead(what === "longAction" ? block.longAction : block.action, chosen), named = !!was && block.label === was.label;
   if (what.startsWith("var:")) {
     if (next.source?.kind === "formula" && source) next.source.vars[what.slice(4)] = source;
     return next;

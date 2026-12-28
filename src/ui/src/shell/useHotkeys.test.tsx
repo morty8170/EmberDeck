@@ -27,12 +27,10 @@ import type { Mode, Profile } from "../types";
 import { useEditorKeys, useHotkeys } from "./useHotkeys";
 
 const press = (action: string) => act(async () => { for (const handler of host.handlers) handler({ action }); });
-const builder = (action: string) => act(async () => { window.dispatchEvent(new CustomEvent("emberdeck:action", { detail: action })); });
 
 let selectMode: ReturnType<typeof vi.fn<(mode: Mode) => void>>;
-let startPower: ReturnType<typeof vi.fn<(action: "lock") => void>>;
 function Hotkeys({ profile, mode = "standard", ready = true }: { profile: Profile; mode?: Mode; ready?: boolean }) {
-  useHotkeys({ ready, profile, mode, selectMode, startPower });
+  useHotkeys({ ready, profile, mode, selectMode });
   return null;
 }
 function withBindings(enabled: boolean, bindings: Record<string, string>) {
@@ -46,7 +44,6 @@ beforeEach(() => {
   host.handlers.clear();
   fakeDeck.reset();
   selectMode = vi.fn();
-  startPower = vi.fn();
 });
 afterEach(cleanup);
 
@@ -86,12 +83,9 @@ describe("useHotkeys", () => {
     expect(fakeDeck.actions.run).toHaveBeenLastCalledWith("media.control", { action: "toggle" });
   });
 
-  it("runs builder buttons like hotkeys, but a tap on lock asks first", async () => {
+  it("does what a button or shortcut sends back through the host, also while no hotkey is set", async () => {
     await render(<Hotkeys profile={withBindings(false, {})} />);
-    await builder("lock");
-    expect(startPower).toHaveBeenCalledWith("lock");
-    expect(fakeDeck.actions.run).not.toHaveBeenCalled();
-    await builder("dnd");
+    await press("dnd");
     expect(fakeDeck.profile.settings.dnd).toBe(true);
     // The global hotkey locks at once, like Win+L.
     await press("lock");
@@ -102,8 +96,6 @@ describe("useHotkeys", () => {
     await render(<Hotkeys profile={withBindings(false, {})} />);
     cleanup();
     expect(host.handlers.size).toBe(0);
-    await builder("lock");
-    expect(startPower).not.toHaveBeenCalled();
   });
 });
 

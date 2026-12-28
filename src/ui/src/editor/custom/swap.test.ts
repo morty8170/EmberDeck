@@ -1,6 +1,6 @@
 // Something else in place of what a part shows or does: what the person set by hand stays.
 import { describe, expect, it } from "vitest";
-import { validCustom, type Block } from "../../custom";
+import { validCustom, type Action, type Block } from "../../custom";
 import { asButton, asSwitch, swapped, untouched } from "./swap";
 
 const cpu: Omit<Block, "id"> = { type: "ring", label: "Prozessor", source: { kind: "sensor", id: "windows/cpu/load" }, unit: "%", min: 0, max: 100, rules: [{ op: ">", value: "90", color: "#ff9b8f" }] };
@@ -59,9 +59,15 @@ describe("another action", () => {
     expect(swapped(block(mute), mute, lock, "longAction")).toEqual({ ...block(mute), longAction: lock.action });
     expect(swapped(block(cpu), cpu, lock, "action")).toEqual({ ...block(cpu), action: lock.action });
   });
-  it("asks no more once it was chosen here", () => {
-    const imported = block({ type: "button", label: "Licht", action: { kind: "ha", entity: "light.a", confirm: true } });
-    expect(swapped(imported, undefined, { type: "button", label: "Licht", action: { kind: "ha", entity: "light.a" } }, "action").action).toEqual({ kind: "ha", entity: "light.a" });
+  it("no longer comes from a file once it was chosen here; the switch \"Jedes Mal fragen\" is the button's and stays", () => {
+    const chosen = { type: "button" as const, label: "Licht", action: { kind: "ha" as const, entity: "light.a" } }, after = (marks: Partial<Action>, what: "action" | "longAction" = "action") => swapped(block({ type: "button", label: "Licht", [what]: { kind: "ha", entity: "light.b", ...marks } }), undefined, chosen, what)[what];
+    for (const what of ["action", "longAction"] as const) {
+      expect(after({ confirm: true, imported: true }, what)).toEqual(chosen.action);
+      expect(after({ confirm: true, imported: "always" }, what)).toEqual({ ...chosen.action, confirm: true });
+      expect(after({ confirm: true }, what)).toEqual({ ...chosen.action, confirm: true });
+    }
+    // A shortcut has the switch itself.
+    expect(swapped(block({ type: "button", label: "Licht", action: { ...chosen.action, confirm: true } }), undefined, { type: "button", label: "Chat", action: { kind: "shortcut", id: "s" } }, "action").action).toEqual({ kind: "shortcut", id: "s" });
   });
 });
 it("every result is one the profile takes", () => {

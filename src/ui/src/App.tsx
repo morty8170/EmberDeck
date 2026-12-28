@@ -481,7 +481,7 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
     if (action === "start") setEditing(false);
   }, [mode, selectMode, openSettings, centerIsMain, setPanel]);
   // Global hotkeys, builder buttons and long presses (shell/useHotkeys.ts, actions in shell/hotkeyActions.ts).
-  useHotkeys({ ready, profile, mode, selectMode, startPower });
+  useHotkeys({ ready, profile, mode, selectMode });
   useAudioProfileForMode(mode);
   // Panel brightness per view (DDC/CI), set once when the view changes (shell/useDisplay.ts); with the usage "devices"
   // none (the main monitor keeps its own), and a brightness set on the panel goes back on the switch.
