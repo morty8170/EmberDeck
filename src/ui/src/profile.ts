@@ -33,7 +33,7 @@ import {markImportedFeeds, validFeatureConfig} from "./featureConfig";
 import { repairClockConfig } from "./clock/clockConfig";
 import { repairStandbyDesign, validStandbyDesign } from "./standby/standbyDesign";
 import {appRepository} from "./appRepository";
-import {invalidDeviceLayoutFields, maxDeviceLayouts, storedPages, validDeviceLayoutHead} from "./deviceLayouts";
+import {allPages, invalidDeviceLayoutFields, maxDeviceLayouts, storedPages, validDeviceLayoutHead} from "./deviceLayouts";
 import {widenOldStrips} from "./oldStrips";
 import { alignDeviceEntries } from "./sharedEntries";
 import { everyPageFine } from "./finePages";
