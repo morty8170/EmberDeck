@@ -16,6 +16,7 @@ import { addWidget } from "../src/devices/layout/model";
 import { presetOf, type PresetId } from "../src/devices/layout/sizes";
 import { otherSide, usualSide, type Form, type Side } from "../src/devices/layout/types";
 import { widgetCatalog } from "../src/profile";
+import { neverOnDevices } from "../src/remote/remoteSupport";
 import type { Profile, WidgetKind } from "../src/types";
 
 const env = process.env, lang: Language = env.EMBERDECK_SHOWCASE_LANG === "en" ? "en" : "de", port = env.EMBERDECK_SHOWCASE_PORT ?? "9870";
@@ -607,12 +608,12 @@ async function cardNow(kind: WidgetKind, want: { w: number; h: number }): Promis
     ...(await rig.probe("issues")).filter((issue) => issue.where === "card on the device"), ...errorsNow(),
   ];
 }
-/** Each one from the shelf onto an empty page: small and large with a click, medium dragged into a corner, the large ones on
+/** Each one the shelf offers (all but those no device ever shows) from there onto an empty page: small and large with a click, medium dragged into a corner, the large ones on
  * the turned side. It lands as it should, is saved, and fits on both sides; a picture of the device each time. */
 test("kinds", async () => {
   test.skip(!wanted("kinds"));
   test.setTimeout(120 * 60_000);
-  const size = [1920, 1040] as const, chosen = quick ? kinds.filter((_, i) => i % 5 === 0) : kinds;
+  const size = [1920, 1040] as const, offered = kinds.filter((kind) => !neverOnDevices.has(kind)), chosen = quick ? offered.filter((_, i) => i % 5 === 0) : offered;
   const as = (form: Form, side: string, scene: string): Case => ({ part: "kinds", scene, look: lookName(plainLook), size: size.join("x"), form, side });
   const device = async (at: Case) => {
     const box = await rig.page.locator(".st-stage .preview-device").boundingBox(), file = fileOf(at);
@@ -657,7 +658,7 @@ test("kinds", async () => {
     console.log(`kinds ${form} ${kind}: ${((Date.now() - start) / 1000).toFixed(1)} s`);
   }
 });
-/** The settings of every kind in the left column, rolled through from top to bottom: in a usual window, and in the smallest
+/** The settings of every kind (also of those the shelf does not offer: pages copied from the PC may have one) in the left column, rolled through from top to bottom: in a usual window, and in the smallest
  * one with large text. */
 test("kinds, their settings", async () => {
   test.skip(!wanted("kinds"));
@@ -665,8 +666,10 @@ test("kinds, their settings", async () => {
   const { page } = rig, own = (issue: Issue) => ["left column", "menu", "dialog"].includes(issue.where) || issue.problem.startsWith("error");
   const jobs = mine(([[plainLook, [1280, 720]], [{ design: "glass", scheme: "light", text: 1.4 }, [800, 480]]] as const).filter((_, i) => !quick || i === 1)
     .flatMap(([look, size]) => kinds.filter((_, i) => !quick || i % 5 === 0).map((kind) => ({ look, size, kind }))), ({ look, size, kind }) => `kinds settings ${lookName(look)} ${kind} ${size.join("x")}`);
-  // Three to a page: all of them have room, and every page is one tap away.
-  const pages = pagesOf("phone", lang, Array.from({ length: Math.ceil(kinds.length / 3) }, (_, i) => [`${i + 1}`, kinds.slice(i * 3, i * 3 + 3).map((kind) => [kind, "small"] as const), "both"] as const));
+  // As few to a page as the twelve pages of a device allow (profile.ts leaves out a thirteenth): all of them have room, and
+  // every page is one tap away.
+  const each = Math.ceil(kinds.length / 12);
+  const pages = pagesOf("phone", lang, Array.from({ length: Math.ceil(kinds.length / each) }, (_, i) => [`${i + 1}`, kinds.slice(i * each, (i + 1) * each).map((kind) => [kind, "small"] as const), "both"] as const));
   let now = "";
   for (const { look, size, kind } of jobs) {
     const at = (scene: string): Case => ({ part: "kinds", scene, look: lookName(look), size: size.join("x"), form: "phone", side: "portrait" }), key = lookName(look);
@@ -676,7 +679,7 @@ test("kinds, their settings", async () => {
         await rig.use({ look, usage: "devices", devices: ownDevices(), layouts: [ownLayout("phone", pages), ownLayout("tablet", tabletPages(lang))] });
         now = key;
       }
-      const index = Math.floor(kinds.indexOf(kind) / 3), entry = page.locator(pageButton).nth(index);
+      const index = Math.floor(kinds.indexOf(kind) / each), entry = page.locator(pageButton).nth(index);
       if ((await entry.getAttribute("aria-current")) !== "page") await rig.press(pageButton, index);
       await rig.drawn();
       await page.locator(`.st-over [data-card="${pages[index].widgets.find((widget) => widget.kind === kind)!.id}"]`).evaluate((el: HTMLElement) => { el.click(); });
