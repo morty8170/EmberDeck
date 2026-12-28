@@ -73,7 +73,7 @@ describe("built widgets on a device", () => {
     expect(placeholder()).toBeNull();
     expect(getByRole("button", "Tasten")).not.toBeNull();
     expect([...document.querySelectorAll(".cwd-value")].map((value) => value.textContent)).toContain("Hallo");
-    // No class of the PC's view (styles/builder.css): its text ends after its own lines, which cut the "PM" below a time.
+    // No class of the PC's view (styles/own-widget.css): its text ends after its own lines, which cut the "PM" below a time.
     expect([...document.querySelectorAll(".cw-device [class*='cw-']")].map((part) => part.className)).toEqual([]);
   });
 

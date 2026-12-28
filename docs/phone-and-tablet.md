@@ -499,6 +499,7 @@ What each widget does with direct controls:
 | **Mute mic** (right **Control**), **Do not disturb** and **OLED protection** (right **PC controls**) | The whole card is the switch. |
 | **Audio device** (right **Control**) | Every output is a tile, the active one has a check mark: tap another one and it becomes the Windows default. Where there is room, the microphones stand there too. The smallest card switches between two outputs with a tap; with more it opens the list. Hold the card, or tap **+N**, for all outputs and microphones. |
 | **Home switches** (optional Home Assistant; right **Control** and the data area **Smart home**) | Each device is a tile: tap to switch it, drag up or down to dim a light, move a cover or set a fan's speed or a player's volume, hold for details. A script or scene starts with a tap (with **Home Assistant scripts and scenes**). **+N** opens all devices. Thermostats are shown read-only. |
+| **HDR** (right **PC controls**) | One switch per screen of the PC that supports HDR, named by where it stands (**Left**, **Links**). One such screen: the whole card is the switch. **+N** opens the screens that do not fit. |
 | **PC controls** (right **PC controls**) | Tiles of equal size. Drag on brightness or volume to set it, tap it for every monitor or for the mixer; tap **Do not disturb** or OLED protection to switch it; tap the power plan for the next one, hold it (or use **All power plans**, **Alle Energiepläne**) for the list. The volume tile follows **Control**, and lock, sleep, restart and shut down need **PC actions** and still ask first. **+N** opens the tiles that do not fit. |
 | **Power plan** (right **PC controls**) | Every plan is a button, the active one has a check mark. A card with room for one button goes to the next plan with a tap; hold it for all of them. |
 | **Timer** and the music sleep timer | Tap the ring: start, pause or go on. Turn it before the start: the minutes (one turn is an hour, like a kitchen timer; the sleep timer goes in steps of 5 minutes). A card with room has buttons beside or below the ring: **Start** (**Starten**) and **Own time** (**Eigene Zeit**), while the timer runs **Pause** and **Reset** (**Zurücksetzen**; the sleep timer: **Stop**, **Beenden**), on larger cards also lengths to choose from and more minutes. On a small card the whole card is the button; hold it for all buttons in a sheet. **Own time** opens a sheet for a length down to the second (the sleep timer: hours and minutes) with your last five own times to start again with one tap. With **Repeat the alarm until I end it** (**Alarm wiederholen, bis ich ihn beende**) set on the PC, a kitchen timer that has run out repeats its tone until you tap the card (**End alarm**, **Alarm beenden**) or 30 minutes have passed (ending it needs **PC controls**; without it the tap silences only this device). The kitchen timer needs **PC controls**, the sleep timer **Control**. |
@@ -690,8 +691,8 @@ PC's music apps) and the Steam friends card start things on the PC:
   channels are shown by name, and of a text that is typed only its length, because others in the Wi-Fi could read along. The
   answer counts once and only for a short time; for a tile from a file, a yes on the device is enough for good. **Ask every
   time** is switched on and off on the PC only.
-- **A shortcut needs the rights of every step.** Music and sound need the data area **Media** (**Medien**), brightness, OLED
-  protection, **Do not disturb**, the power plan, the view, a timer or a window need **PC controls** (**PC-Steuerung**),
+- **A shortcut needs the rights of every step.** Music and sound need the data area **Media** (**Medien**), brightness, HDR,
+  OLED protection, **Do not disturb**, the power plan, the view, a timer or a window need **PC controls** (**PC-Steuerung**),
   locking and shutting down need **PC actions** (**PC-Aktionen**), and so on, as in the widgets that do the same. If one is
   missing, nothing of the shortcut starts. If you remove the device or change its rights while a shortcut runs, it stops.
 - **To stop a shortcut a device started,** switch off at the PC the way the device came in by: phones and tablets as a whole,
@@ -932,7 +933,7 @@ Android's own page, which asks whether EmberDeck may read notifications.
   and text** is a choice of yours. Silent notifications go only if you switch **Silent ones too** on.
 - **What stays on the phone:** one-time codes and passwords, everything of apps whose name says that they are for codes
   or passwords, your work profile, music, calls and other ongoing displays, notifications an app marks as secret or for
-  this phone only. The app recognises a code by its wording, so one can be missed, and a harmless message can stay
+  this phone only, and what you hide on the lock screen for a single app in Android's settings. The app recognises a code by its wording, so one can be missed, and a harmless message can stay
   behind. A code or password app that has only a brand for a name looks like any other in the list: do not choose it.
 - Everything goes to the PC **encrypted**, over the cable, the Wi-Fi or the private VPN, also while the app is closed.
   On mobile data the app does not try the PC's Wi-Fi address. The app keeps no copy: what you read or swipe away

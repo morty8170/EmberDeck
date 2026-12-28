@@ -87,6 +87,10 @@ describe("English texts", () => {
   it("use curly quotation marks, as the German ones do, and a straight apostrophe", () => {
     // The installer's few texts stand in Windows' own setup dialogs: straight marks there, in both languages.
     expect(pairs.filter(({ where, english }) => (where.startsWith("installer/") ? /[‘’“”]/ : /["‘’]/).test(english)).map(({ where, english }) => `${where}: ${english}`)).toEqual([]);
+    // Android's own spelling (\' and &amp;) is read as the phone shows it.
+    const android = androidPairs();
+    expect(android.filter(({ german, english }) => /\\|&\w+;/.test(german + english)).map(({ where }) => where)).toEqual([]);
+    expect(android.filter(({ english }) => /[a-z]'s\b/.test(english)).length).toBeGreaterThan(3);
   });
 
   it("write their words out instead of using short forms", () => {

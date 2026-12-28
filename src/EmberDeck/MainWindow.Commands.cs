@@ -55,8 +55,9 @@ public partial class MainWindow
         if (dialog.ShowDialog(this) != true) return null;
         if (new FileInfo(dialog.FileName).Length > 600_000) throw new InvalidDataException("Vorlage überschreitet 600 KB.");
         var widget = JsonNode.Parse(File.ReadAllText(dialog.FileName), documentOptions: new() { MaxDepth = 16 });
-        if (widget != null) Foreign.Arrived(widget, OwnProfiles());
-        return widget;
+        if (widget == null) return null;
+        // With the file's number: the interface names it when it is done with it ("import.dismiss").
+        return new { file = Foreign.Arrived(widget, OwnProfiles()), data = widget };
     }
     private object? ImportTheme()
     {
@@ -95,8 +96,7 @@ public partial class MainWindow
         if (dialog.ShowDialog(this) != true) return null;
         if (new FileInfo(dialog.FileName).Length > 2_000_000) throw new InvalidDataException("Profil überschreitet 2 MB.");
         var profile = ProfileStore.Validate(File.ReadAllText(dialog.FileName));
-        Foreign.Arrived(profile, OwnProfiles());
-        return profile;
+        return new { file = Foreign.Arrived(profile, OwnProfiles()), data = profile };
     }
     private async Task<object> LaunchGameAsync(JsonNode args) { await _games.LaunchAsync(Arg.Str(args, "id")); return true; }
     private object DeleteNotification(JsonNode args)

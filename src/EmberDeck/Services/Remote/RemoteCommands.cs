@@ -88,6 +88,13 @@ public sealed class RemoteHostHooks
     public Action<IRemoteCaller, string>? PcAction { get; init; }
     /// <summary>Called before something of "PC-Steuerung" changes, with what ("brightness", "oled on", "timer.start" …).</summary>
     public Action<IRemoteCaller, string>? PcControl { get; init; }
+    /// <summary>HDR of the PC's screens as Windows says it now (<see cref="HdrScreens.ReadAsync"/>), for "display.list". Null: a
+    /// device learns nothing about it.</summary>
+    public Func<Task<JsonArray>>? Hdr { get; init; }
+    /// <summary>Switches HDR of one screen (its Windows id, on or off) and answers what was read afterwards. A tap may wait
+    /// behind another switch: the action is called right before Windows gets it and throws <see cref="RemoteRefused"/> when it
+    /// must not happen any more. Null: HDR stays on the PC.</summary>
+    public Func<string, bool, Action, Task<JsonNode?>>? SwitchHdr { get; init; }
     /// <summary>Runs a saved entry a device started, built anew from the saved profile (RemoteCommands.Launch.cs, StepRunner),
     /// without a question on the PC: with the yes given on the device where the entry asks. It ends once the device is removed or
     /// its rights change. Null: nothing saved starts from a device.</summary>
@@ -159,7 +166,8 @@ public sealed partial class RemoteCommandTable
     /// <summary>A "Programme starten" entry that also needs <paramref name="grant"/>.</summary>
     private static Entry Launch(RemoteScopes scopes, Grant grant, Func<RemoteCommandTable, Call, Task<JsonNode?>> run) => new(RemoteTier.Launch, scopes, run, grant);
 
-    /// <summary>Data area per demand topic (DemandService.Topics; a test compares both lists: "files" is the panel's alone).</summary>
+    /// <summary>Data area per demand topic (DemandService.Topics without "hdr" and "files", which only the panel holds; a test keeps
+    /// both lists equal).</summary>
     private static readonly FrozenDictionary<string, RemoteScopes> DemandScopes = new Dictionary<string, RemoteScopes>
     {
         ["storage"] = RemoteScopes.System,

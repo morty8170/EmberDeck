@@ -86,8 +86,10 @@ export const startBudget = { js: 1_571_000, css: 530_500 };
  * steps of a shortcut merged on top: what a step may hold and where it came from, actions/stepCheck.ts and asking.ts, about
  * 9 kB that profile.ts, custom.ts and App.tsx bring along though a phone never imports a file, and the question of a device
  * with its rows, widgets/DeviceAsk.tsx; measured JS 2,157,455, CSS 721,805; the panel's start stays within its budget. The
- * 9 kB can go again once the widget editor has a part of its own: then the marks need no place in shared modules). */
-export const remoteBudget = { js: 2_159_000, css: 722_500 };
+ * 9 kB can go again once the widget editor has a part of its own: then the marks need no place in shared modules).
+ * JS +16,000 and CSS +6,500 (0.36: the HDR card, which a phone loads with the first such card (hdr/), with its sheet and its
+ * states; measured JS 2,171,786, CSS 727,476). */
+export const remoteBudget = { js: 2_175_000, css: 729_000 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path
@@ -116,13 +118,15 @@ export const notOnPhoneParts: readonly { module: string; why: string }[] = [
   { module: "widgets/DiscordPanel.tsx", why: "the Discord card of a page on the PC (widgets/Discord.tsx): a device has a card of its own (remote/DiscordCard.tsx)" },
   { module: "GuidePage.tsx", why: "the guide pages of the optional integrations (guidePages.tsx): opened from the settings and from cards of the PC only" },
   { module: "widgets/HomePanel.tsx", why: "the home switches of a page on the PC (extraWidgets.tsx): a device has tiles of its own (widgets/direct/EvenTiles.tsx, widgets/HomeDirect.tsx)" },
-  { module: "hdr/HdrCard.tsx", why: "the HDR card of a page on the PC (widgets.tsx): a device shows that it stays on the PC (0.36 base)" },
   { module: "capture/CaptureCard.tsx", why: "the capture card of a page on the PC (widgets.tsx): a device shows that it stays on the PC (0.36 base)" },
   { module: "phone/PhoneCard.tsx", why: "\"Vom Handy\" (widgets.tsx): what a phone sent stays on the PC and never goes to a device" },
   { module: "phone/PhoneDesk.tsx", why: "a phone's notification as a message on the PC's deck (App.tsx): no device ever gets one" },
   { module: "phone/PhoneSheet.tsx", why: "the whole texts of a phone's notifications (phone/PhoneDesk.tsx): App has it on the PC only" },
   { module: "phone/PhoneSettings.tsx", why: "the settings of \"Vom Handy\" (FeatureSettings.tsx): a device never shows that card" },
   { module: "CardTools.tsx", why: "the tools of a card in the layout editor (Grid.tsx): the panel's; a device never edits a layout" },
+  { module: "editor/PanelEditor.tsx", why: "the editor of own widgets (editor/): App opens it on the PC only; a device never edits" },
+  { module: "editor/StudioEditor.tsx", why: "the same editor over the window \"Handy & Tablet\" (devices/studio/Studio.tsx): the PC's" },
+  { module: "editor/CardWays.tsx", why: "the ways into that editor on a card (Grid.tsx): the panel's menu and pencil" },
   { module: "standby/StandbyBackdrop.tsx", why: "the Standby view's own background and photo note (0.34): App shows them in the panel's Standby only; a device shows its views as cards (remote/DeviceViews.tsx)" },
 ];
 

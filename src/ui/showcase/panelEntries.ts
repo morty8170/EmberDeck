@@ -72,6 +72,22 @@ export function phoneStates(de: boolean): { name: string; part: Required<Pick<Sn
     { name: "emoji", part: { phone: phone([notice(1, "Chat", "message", "👨‍👩‍👧 Familie", "🎉🎂🥳 Heute Abend! 🍕"), notice(2, "Chat", "message", "🐈", "👍🏽")]), files: files(photos(3)) } },
   ];
 }
+/** The HDR card with one screen to five, and in every state the host has a word for (HdrService); null: not read yet. */
+export function hdrStates(): { name: string; hdr: NonNullable<Snapshot["hdr"]> | null }[] {
+  type Screen = NonNullable<Snapshot["hdr"]>[number];
+  const at = (id: number, place: Screen["place"], state: Screen["state"], more: Partial<Screen> = {}): Screen => ({ id: `demo-${id}`, number: id, place, state, ...more });
+  const deck = at(9, "deck", "unsupported"), left = at(1, "left", "off"), many = (count: number, state = (i: number): Screen["state"] => i % 2 ? "off" : "on") => Array.from({ length: count }, (_, i) => at(i + 1, "number", state(i), i === 3 ? { main: true } : {}));
+  return [
+    { name: "one", hdr: [at(1, "only", "off", { main: true })] }, { name: "one-on", hdr: [at(1, "only", "on", { main: true })] }, { name: "one-deck", hdr: [at(1, "only", "on", { main: true }), deck] },
+    { name: "one-busy", hdr: [at(1, "only", "off", { main: true, busy: true })] }, { name: "one-policy", hdr: [at(1, "only", "blocked", { main: true, reason: "policy" })] },
+    { name: "three", hdr: [left, at(2, "middle", "on", { main: true }), at(3, "right", "off"), deck] }, { name: "five", hdr: [...many(5), deck] }, { name: "five-off", hdr: many(5, () => "off") },
+    { name: "busy", hdr: [at(1, "left", "on", { busy: true }), at(2, "right", "off", { main: true }), deck] }, { name: "paused", hdr: [at(1, "left", "blocked", { reason: "windows" }), at(2, "right", "on", { main: true }), deck] },
+    { name: "policy", hdr: [at(1, "left", "blocked", { reason: "policy" }), at(2, "right", "blocked", { main: true, reason: "policy" })] }, { name: "mirrored", hdr: [at(1, "top", "mirrored", { main: true }), at(2, "bottom", "on")] },
+    { name: "unknown", hdr: [left, at(2, "right", "unknown", { main: true }), deck] },
+    { name: "none", hdr: [at(1, "only", "unsupported", { main: true }), deck] }, { name: "none-three", hdr: [at(1, "left", "unsupported"), at(2, "middle", "unsupported", { main: true }), at(3, "right", "unsupported"), deck] },
+    { name: "loading", hdr: null }, { name: "no-screen", hdr: [] },
+  ];
+}
 
 export function panelEntries(bundle: DemoBundle, lang: "de" | "en"): Entry[] {
   const de = lang === "de";
@@ -130,6 +146,11 @@ export function panelEntries(bundle: DemoBundle, lang: "de" | "en"): Entry[] {
       { type: "toggle", label: de ? "Stehlampe" : "Floor lamp", source: { kind: "ha", entity: "light.desk" }, action: { kind: "ha", entity: "light.desk" } },
       { type: "toggle", label: de ? "Ventilator" : "Fan", source: { kind: "ha", entity: "switch.fan" }, action: { kind: "ha", entity: "switch.fan" } },
       { type: "button", label: de ? "PC sperren" : "Lock the PC", action: { kind: "power", action: "lock" } }]),
+    // What the editor's shelf gives with one tap each (src/editor/custom/things.ts), and one of its ready-made widgets.
+    built("shelf", { layout: "row" }, [{ type: "ring", label: de ? "Prozessor" : "Processor", source: cpu, unit: "%", min: 0, max: 100 }, { type: "ring", label: de ? "Grafik" : "Graphics", source: gpu, unit: "%", min: 0, max: 100 }, { type: "ring", label: de ? "Arbeitsspeicher" : "Memory", source: ram, unit: "%", min: 0, max: 100 },
+      { type: "graph", label: "Download", source: { kind: "network", field: "down" }, unit: "Mbit/s", decimals: 1 }, { type: "button", label: de ? "Mikro stumm" : "Mute mic", sign: "micOff", action: { kind: "deck", action: "micMute" } }]),
+    built("game", { layout: "row" }, [{ type: "value", label: "FPS", source: { kind: "game", field: "fps" } }, { type: "ring", label: de ? "Grafik" : "Graphics", source: gpu, unit: "%", min: 0, max: 100 }, { type: "ring", label: de ? "Wärme" : "Heat", source: heat, unit: "°C", min: 0, max: 100 },
+      { type: "toggle", label: de ? "Mikro stumm" : "Mute mic", source: { kind: "audio", field: "micMuted" }, action: { kind: "deck", action: "micMute" } }, { type: "toggle", label: de ? "Nicht stören" : "Do not disturb", source: { kind: "deck", field: "dnd" }, action: { kind: "deck", action: "dnd" } }]),
     // Blocks and tiles only a later version knows (src/newer.ts).
     built("newer", { layout: "row" }, [{ type: "button", label: "HDR", action: { kind: "later" } as never }, { type: "value", label: "CPU", source: cpu, unit: "%" }]),
     built("newer-one", { layout: "row" }, [{ type: "later" as never, label: de ? "Bildschirm im Arbeitszimmer" : "Screen in the study" }]),
@@ -222,6 +243,7 @@ export function panelEntries(bundle: DemoBundle, lang: "de" | "en"): Entry[] {
     ...[3, 7].map((count) => ({ label: `powerplan:${count}`, kind: "powerplan" as const, config: {}, state: patch({ powerPlan: { active: `plan-${count - 1}`, error: null, plans: (de ? ["Ausbalanciert", "Energiesparmodus", "Höchstleistung", "Ultimative Leistung", "Leise am Abend", "Spielen", "Videoschnitt und Rendern"]
       : ["Balanced", "Power saver", "High performance", "Ultimate Performance", "Quiet evenings", "Gaming", "Video editing and rendering"]).slice(0, count).map((name, i) => ({ id: `plan-${i}`, name, builtIn: i < 4 })) } }) })),
     ...phoneStates(de).map(({ name, part, config = {} }) => ({ label: `phone:${name}`, kind: "phone" as const, config, state: patch(part) })),
+    ...hdrStates().map(({ name, hdr }) => ({ label: `hdr:${name}`, kind: "hdr" as const, config: {}, state: patch({ hdr }) })),
     { label: "limits:manual", kind: "limits", config: {}, settings: { claudeLimitsAuto: false } },
     { label: "agents:idle", kind: "agents", config: { agent: "codex" }, state: patch({ codex: { ...snapshot.codex, sessions: [] } }) },
     { label: "agents:long", kind: "agents", config: { agent: "codex" }, state: patch({ codex: { ...snapshot.codex, sessions: [{ ...snapshot.codex.sessions[0], step: "commandExecution", output: `${snapshot.codex.sessions[0].output}\n\n${story}\n\n${story}`,

@@ -42,7 +42,7 @@ export function shareableTemplate(name: string, custom: CustomWidget): { data: {
   let shortened = 0;
   for (const { holder, key, text } of linksOf(copy)) {
     const link = shareableUrl(text);
-    if (!link) return { error: msg("Eine Webadresse im Widget ist ungültig. Bitte im Baukasten korrigieren.") };
+    if (!link) return { error: msg("Eine Webadresse im Widget ist ungültig. Bitte dort korrigieren.") };
     if (link.shortened) { holder[key] = link.url; shortened++; }
   }
   return { data: { name, custom: copy }, shortened };

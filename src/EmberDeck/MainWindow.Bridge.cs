@@ -57,7 +57,7 @@ public partial class MainWindow
         { "profile.flushed", _ => Flushed() },
         { "profile.export", args => ExportProfile(args) },
         { "profile.import", _ => ImportProfile() },
-        { "import.dismiss", _ => DismissImport() },
+        { "import.dismiss", args => DismissImport(args) },
         { "background.pick", async args => await _backgrounds.PickAsync(this, Arg.Str(args, "kind", "image")) },
         { "background.pickFolder", _ => _backgrounds.PickFolder(this) },
         { "background.folder", _ => _backgrounds.Slides() },
@@ -142,7 +142,8 @@ public partial class MainWindow
         { "display.viewBrightness", async args => await ViewBrightnessAsync(Arg.Str(args, "id"), Arg.OptUInt(args, "value")).WaitAsync(TimeSpan.FromSeconds(10)) },
         { "oled.toggle", async args => await ToggleOledAsync(args) },
         // ---- "PC-Steuerung" (MainWindow.PcControl.cs): monitors, "Nicht stören" of a device, the kitchen timers ----
-        { "display.list", _ => DisplayList() },
+        { "display.list", async args => await DisplayListAsync(args) },
+        { "display.hdr", async args => await SetHdrAsync(args) },
         { "dnd.set", args => AskDnd(args) },
         { "timer.read", _ => _kitchen.Read() },
         { "timer.start", args => StartKitchenTimer(args) },

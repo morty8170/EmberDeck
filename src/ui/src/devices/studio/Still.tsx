@@ -150,7 +150,7 @@ export function Paper({ still, scale, now = false }: { still: Still; scale: numb
     if (old) renewCopy(old, tree); else root.append(tree);
     // Its layout belongs to this turn's time.
     void element.offsetWidth;
-    element.dataset.drawn = "";
+    element.dataset.drawn = `${still.taken}`;
   }), [still, now]);
   return <div ref={box} className="still-paper" style={{ width: still.width, height: still.height, transform: scale === 1 ? undefined : `scale(${scale})` }} />;
 }
@@ -180,7 +180,9 @@ export function StillWidget({ device, kind, config, size, side, fine = false, sc
   const still = useStill(order, seen), cell = useCell(device, side, fine);
   useEffect(() => { if (still && still.room === order?.room) learnCell(cellKey(device, side, fine), still.cell); }, [still, order?.room, device, side, fine]);
   const width = (w * cell.w - stillGap) * scale, height = (h * cell.h - stillGap) * scale;
-  return <div ref={box} className={`still ${className}`} inert aria-hidden="true" data-kind={kind} data-ready={still ? "" : undefined} style={{ ...style, width, height, "--still": scale } as CSSProperties}>
+  // The picture of these very settings, not the one before that stays until then (editor/StudioEditor.tsx).
+  const now = still && order && stillNow(order.key) === still ? `${still.taken}` : undefined;
+  return <div ref={box} className={`still ${className}`} inert aria-hidden="true" data-kind={kind} data-ready={still ? "" : undefined} data-now={now} style={{ ...style, width, height, "--still": scale } as CSSProperties}>
     <span className="still-wait"><WidgetIcon kind={kind} /></span>
     {still && <Paper still={still} scale={width / still.width} />}
   </div>;

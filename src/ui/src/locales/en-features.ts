@@ -3,6 +3,7 @@
 // the catalog in en.ts; the same rules apply (src/i18n.test.ts).
 export const enFeatures: Record<string, string> = {
   // ---- Clock, notes, checklists, picture frame, sleep timer ----
+  "PC": "PC", // an area of the editors and of what a shortcut can do
   "Analoguhr, {time}": "Analog clock, {time}",
   "Zeitzone": "Time zone",
   "Wie dieser PC": "Same as this PC",

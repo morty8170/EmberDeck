@@ -115,6 +115,10 @@ export const demoPhone = (de = false): Required<Pick<Snapshot, "phone" | "files"
       list: ["demo-lantern", "demo-tide", "demo-orchard"].map((id, i) => ({ id, name: `IMG_20${41 - i}.jpg`, kind: "photo" as const, size: 2_400_000, at: at(i + 3), picture: true })) },
   };
 };
+/** HDR of the demo's screens: two that can, one of them on, and EmberDeck's own, which cannot (nothing is ever switched). */
+export const demoHdr = (): NonNullable<Snapshot["hdr"]> => [
+  { id: "demo-1", state: "on", place: "left", number: 1, main: true }, { id: "demo-3", state: "off", place: "right", number: 3 }, { id: "demo-2", state: "unsupported", place: "deck", number: 2 },
+];
 
 export function demoSnapshot(gaming = false): Snapshot {
   const game = games[0];
@@ -159,6 +163,7 @@ export function demoSnapshot(gaming = false): Snapshot {
     ],
     dashboardDeviceName: "\\\\.\\DISPLAY2",
     ...demoPhone(),
+    hdr: demoHdr(),
     haStatus: "Verbunden",
     haControls: [
       // Dimmable (65 %): on a phone its tile is dragged up and down for the brightness (widgets/HomeDirect.tsx).

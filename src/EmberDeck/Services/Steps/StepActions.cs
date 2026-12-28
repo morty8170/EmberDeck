@@ -2,15 +2,15 @@ using System.Diagnostics;
 
 namespace EmberDeck.Services.Steps;
 
-/// <summary>Switching HDR of a monitor (its id, or "all") for the step "hdr"; the HDR lane brings the real one.</summary>
+/// <summary>Switching HDR for the step "hdr" (<see cref="StepHdr"/>). A monitor is its id as saved, or "all"; a value is "on",
+/// "off" or "toggle".</summary>
 public interface IStepHdr
 {
-    /// <summary>Why it cannot be done (a host text), or null. Reads only.</summary>
-    string? Unavailable(string target);
-    /// <param name="monitor">A monitor's id, or "all".</param>
-    /// <param name="value">"on", "off" or "toggle".</param>
-    /// <param name="cancel">Ends the wait for the screen.</param>
-    Task SetAsync(string monitor, string value, CancellationToken cancel);
+    /// <summary>Throws why it cannot be done (a host text). Reads only.</summary>
+    Task CheckAsync(string monitor, string value);
+    /// <param name="still">Asked right before Windows gets each switch, on any thread: throws when it must not happen any more.</param>
+    /// <param name="cancel">Ends the wait for the screens; what has not reached Windows by then is not switched.</param>
+    Task SetAsync(string monitor, string value, Action still, CancellationToken cancel);
 }
 
 /// <summary>Taking a screenshot or saving the last seconds for the step "capture"; the capture lane brings the real one.</summary>
@@ -24,11 +24,10 @@ public interface IStepCapture
     Task CaptureAsync(string what, StepOrigin origin, CancellationToken cancel);
 }
 
-/// <summary>Until those lanes are merged: said before anything runs.</summary>
-public sealed class StepNotThereYet : IStepHdr, IStepCapture
+/// <summary>Until that lane is merged: said before anything runs.</summary>
+public sealed class StepNotThereYet : IStepCapture
 {
     public string? Unavailable(string target) => StepTable.NotThereYet;
-    public Task SetAsync(string monitor, string value, CancellationToken cancel) => throw new InvalidOperationException(StepTable.NotThereYet);
     public Task CaptureAsync(string what, StepOrigin origin, CancellationToken cancel) => throw new InvalidOperationException(StepTable.NotThereYet);
 }
 
@@ -66,7 +65,7 @@ internal sealed class StepServices
     /// <summary>Whether the OLED cover is on right now; the state only learns it with its next update, up to two seconds
     /// later.</summary>
     public required Func<bool> OledActive { get; init; }
-    public IStepHdr Hdr { get; init; } = new StepNotThereYet();
+    public required IStepHdr Hdr { get; init; }
     public IStepCapture Capture { get; init; } = new StepNotThereYet();
 }
 
@@ -141,12 +140,12 @@ internal sealed class StepActions(StepServices host) : IStepActions
             case "brightness": Monitors(step.Target); break;
             case "powerplan": await PlanAsync(step.Target); break;
             case "timer": Timer(step.Target); break;
-            case "hdr": if (host.Hdr.Unavailable(HdrTarget(step.Target)) is { } noHdr) throw new InvalidOperationException(noHdr); break;
+            case "hdr": await host.Hdr.CheckAsync(step.Target, step.Word!); break;
             case "capture": if (host.Capture.Unavailable(step.Target) is { } noCapture) throw new InvalidOperationException(noCapture); break;
         }
     }
 
-    public async Task<IReadOnlyList<string>> RunAsync(Step step, StepOrigin origin, CancellationToken cancel)
+    public async Task<IReadOnlyList<string>> RunAsync(Step step, StepOrigin origin, CancellationToken cancel, Action? still = null)
     {
         var target = step.Target;
         switch (step.Kind)
@@ -170,7 +169,7 @@ internal sealed class StepActions(StepServices host) : IStepActions
             case "hotkey": await host.Keys(target); break;
             case "text": await host.Type(target); break;
             case "capture": await host.Capture.CaptureAsync(target, origin, cancel); break;
-            case "hdr": await host.Hdr.SetAsync(HdrTarget(target), step.Word!, cancel); break;
+            case "hdr": await host.Hdr.SetAsync(target, step.Word!, still ?? (() => { }), cancel); break;
             case "media":
                 if (await host.Host("media.control", new() { ["action"] = target }) is JsonValue took && took.TryGetValue<bool>(out var accepted) && !accepted)
                     throw new InvalidOperationException("Der Player hat das nicht angenommen.");
@@ -284,8 +283,6 @@ internal sealed class StepActions(StepServices host) : IStepActions
         List<string> ids = target == "all" ? [.. StepNames.MonitorIds(host.State())] : StepNames.MonitorId(target, host.State()) is { } id ? [id] : [];
         return ids.Count > 0 ? ids : throw new InvalidOperationException("Der Monitor ist nicht angeschlossen.");
     }
-    /// <summary>HDR takes exact ids only. One that is not connected goes on as it is: HdrService says what is wrong with it.</summary>
-    private string HdrTarget(string target) => target == "all" ? target : StepNames.MonitorId(target, host.State()) ?? target;
 
     /// <summary>All screens: one that cannot be dimmed does not keep the others from it; an error only when none could.</summary>
     private async Task BrightnessAsync(Step step)

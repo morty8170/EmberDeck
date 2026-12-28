@@ -4,7 +4,8 @@ import { useDeckActions, useDeckStatus, useInbox, useProfile, useSnapshot } from
 import { call, nativeAvailable } from "./bridge";
 import { preloadEditor, useOrientation, WidgetGrid } from "./Grid";
 import { useEditSession } from "./editSession";
-import { changePage, panelTarget, type LayoutTarget } from "./layoutTarget";
+import { pageColumns } from "./gridUnit";
+import { changePage, panelTarget, withWidgetConfig, type LayoutTarget } from "./layoutTarget";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { widgetCatalog } from "./profile";
 import { defaultFontScale, deviceFontScale, deviceIslandOn, resolveDeviceLayout, shownDeviceLayout } from "./deviceLayouts";
@@ -79,6 +80,8 @@ import { ClaudeLimitsCard, useClaudeLimitsNotice } from "./shell/ClaudeLimitsNot
 import { useSetupRerun, useTour } from "./shell/useTour";
 import { useUsagePrompt } from "./usage/useUsagePrompt";
 import { dotInSight, usePages } from "./shell/usePages";
+import { editWidgetEvent, type EditRequest } from "./editor/entrances";
+import { LazyPanelEditor } from "./editor/lazyEditor";
 import { useEdgeSwipe, usePageSwipe } from "./shell/useSwipes";
 import { Dock } from "./shell/Dock";
 import { WindowGrip } from "./shell/WindowGrip";
@@ -175,7 +178,10 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
   // Seiten → Standby, never from the Standby view itself). Back to Start whenever the editor closes.
   const [editView, setEditView] = useState<"standard" | "standby">("standard");
   // Undo and Redo belong to the layout editor: its history starts when it opens and is dropped when it closes.
-  useEffect(() => { setEditingHistory(editing); }, [editing, setEditingHistory]);
+  // A widget in an editor of its own (editor/, "Widget bearbeiten"): its steps are kept the same way. Opened out of the
+  // layout editor the history goes on, and the editor counts its own (ownSteps.ts).
+  const [work, setWork] = useState<EditRequest | null>(null), arranging = editing || !!work;
+  useEffect(() => { setEditingHistory(arranging); }, [arranging, setEditingHistory]);
   // On the studio's stage: the Start view on the page it asks for, whatever the automatic views would do now.
   const onStage = device && stage !== null;
   // The view shown and the automatic change between views, also by time window (shell/useAutoMode.ts). A device layout
@@ -183,7 +189,7 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
   // (the PC no longer answers their cards, RemoteDashboard.Views.cs).
   const autoViews = deviceLayout?.autoViews !== false;
   const viewSettings = useMemo(() => autoViews ? profile.settings : { ...profile.settings, autoMode: false }, [profile.settings, autoViews]);
-  const { mode: ownMode, selectMode: showMode } = useAutoMode(viewSettings, editing || onStage);
+  const { mode: ownMode, selectMode: showMode } = useAutoMode(viewSettings, arranging || onStage);
   const mode: Mode = onStage || !autoViews ? "standard" : ownMode;
   // After a language change the interface is mounted again; the settings section it was made in stays open.
   const [reopen] = useState(takeReopen);
@@ -266,10 +272,10 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
   // Standby's own choice the whole content also drifts slowly. Not while its page is edited (the editor needs it still
   // and bright). A device does shift and dimming itself for every view (remote/Standby.tsx), so not twice here.
   const standbyTick = useStandbyClock(mode, !!profile.settings.evening?.enabled);
-  const careMode: Mode = editing ? "standard" : mode;
+  const careMode: Mode = arranging ? "standard" : mode;
   const shift = device ? undefined : standbyShift(standbyTick, careMode);
   const dimmed = !device && nightDim(standbyTick, careMode);
-  const drift = standbyView && !editing && standby.drift ? standbyDrift(standbyTick) : undefined;
+  const drift = standbyView && !arranging && standby.drift ? standbyDrift(standbyTick) : undefined;
   // An own background of the Standby view (black, gradient, photos) covers the theme's; the album cover lies over either.
   const standbyBackdrop = standbyView && (standby.background !== "theme" || standby.cover);
   const wallpaperCovered = centerMain || (standbyView && standby.background !== "theme");
@@ -285,10 +291,10 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
   const showStartPage = useEffectEvent(() => { if (deviceLayout?.startPage) goToPage(deviceLayout.startPage); });
   useEffect(() => { if (device && ready && !onStage) showStartPage(); }, [device, ready, onStage]);
   // Swipes between the pages of the Start view and from the screen edges (shell/useSwipes.ts).
-  const pageSwipeHandlers = usePageSwipe(!editing && !centerMain && pages.length >= 2, (direction) => goToPage(safePageIndex + direction));
+  const pageSwipeHandlers = usePageSwipe(!arranging && !centerMain && pages.length >= 2, (direction) => goToPage(safePageIndex + direction));
   // A device has no PC dialogs to open: its sheet opens with a long press on the rim (remote/RemoteApp.tsx). "Handy &
   // Tablet" as the main view has its own bars: no notifications or views from the screen edges over it.
-  const edgeSwipe = useEdgeSwipe(editing || !!panel || device || centerMain, setPanel);
+  const edgeSwipe = useEdgeSwipe(arranging || !!panel || device || centerMain, setPanel);
   // Stable handlers for the memoised grid and view pages (new functions on every render would render them again).
   const onOpenWidget = useCallback((widget: Widget) => {
     if (device) return;
@@ -323,10 +329,12 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
   const [popup, setPopup] = useNotificationPopup(ready, notifications, profile.settings);
   useReadNotices(!device && panel === "notifications", notifications);
   // Ctrl+Z / Ctrl+Y in the layout editor, Escape leaves it (shell/useHotkeys.ts).
-  useEditorKeys(editing, !!panel || !!widgetId || !!requestKey || !!removal, setEditing);
+  useEditorKeys(editing, !!panel || !!widgetId || !!requestKey || !!removal || !!work, setEditing);
   const selectMode = useCallback((value: Mode) => {
     showMode(value);
     setEditing(false);
+    // Another view was asked for (a key anywhere in Windows): the editor of a card makes way like the layout editor.
+    setWork(null);
   }, [showMode]);
   const openSettings = useCallback((tab: string) => { setSettingsTab(tab); setPanel("settings"); }, [setPanel]);
   const closeSettings = () => { setPanel(null); setSettingsTab(""); };
@@ -386,7 +394,7 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
   const rerun = useSetupRerun(profile, closeSettings);
   // Updates and the community invitation, never over the setup, the tour, another card or edit mode (shell/useOffers.ts),
   // nor while what's new waits for its release notes (tour.newsPending, a few ms).
-  const idle = !device && !setupOpen && !tour.tourRun && !tour.newsPending && !editing;
+  const idle = !device && !setupOpen && !tour.tourRun && !tour.newsPending && !arranging;
   const calm = idle && tour.hint === null;
   // One rule for the cards that come before an update (`tour.hint`: the tour offer and what's new): they step aside while
   // nobody can see them (EmberDeck starts hidden for phones and tablets alone), and the design question, which waits for an
@@ -410,7 +418,7 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
     // Not over an open dialog or the pairing (the settings, "Handy & Tablet"): it waits until they are closed.
     free: offersCalm && !updates.autoUpdate && !updates.updateNotice && !limitsNotice.notice && mode !== "standby" && !oledActive && panel === null && !center.pairing,
     start: (usage) => { Setup.preload(); return rerun.start({ usage }); } });
-  const community = useCommunityOffer(profile.settings.onboarding, { ready: ready && !device, blocked: blocked || device, setupOpen, editing,
+  const community = useCommunityOffer(profile.settings.onboarding, { ready: ready && !device, blocked: blocked || device, setupOpen, editing: arranging,
     busy: setupOpen || !!tour.tourRun || tour.hint !== null || limitsNotice.notice || remoteOffer.notice || usagePrompt.pending,
     free: offersCalm && !updates.autoUpdate && !updates.updateNotice && !remoteOffer.notice });
   // Settings sections and guide pages asked for from anywhere (shell/useWindowEvents.ts).
@@ -426,6 +434,27 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
     setWidgetFocus(focus);
     setWidgetId(id);
   });
+  // "Widget bearbeiten" from anywhere on the PC: its page comes into view, then the card is lifted out of it.
+  useWindowEvent<EditRequest>(editWidgetEvent, (request) => {
+    if (device || request.device) return;
+    const here = page.widgets.some((w) => w.id === request.id), index = startTarget.pages.findIndex((pg) => pg.widgets.some((w) => w.id === request.id));
+    if (!here && index < 0) return;
+    setPanel(null); setWidgetId(""); setWidgetFocus("");
+    if (!here) { if (mode !== "standard") selectMode("standard"); goToPage(index); }
+    setWork(request);
+  });
+  const worked = work ? page.widgets.find((w) => w.id === work.id) : undefined;
+  // It is gone (another profile, a backup): so is its editor. A page that is only on its way into view has it in a moment.
+  const everywhere = work ? pages.some((pg) => pg.widgets.some((w) => w.id === work.id)) || startTarget.pages.some((pg) => pg.widgets.some((w) => w.id === work.id)) : true;
+  // Nor does it wait unseen: once it was there and its page went, or never came, the dashboard is an ordinary one again.
+  const workSeen = useRef<EditRequest | null>(null), shownWork = !!worked;
+  useEffect(() => {
+    if (!work) return;
+    if (shownWork) { workSeen.current = work; return; }
+    if (!everywhere || workSeen.current === work) { setWork(null); return; }
+    const timer = window.setTimeout(() => setWork(null), 2000);
+    return () => window.clearTimeout(timer);
+  }, [work, shownWork, everywhere]);
   const [guide, setGuide] = useGuideRequest();
   const centerIsMain = center.main;
   const tourAction = useCallback((action: TourAction) => {
@@ -454,7 +483,7 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
     if (action === "start") setEditing(false);
   }, [mode, selectMode, openSettings, centerIsMain, setPanel]);
   // Global hotkeys, builder buttons and long presses (shell/useHotkeys.ts, actions in shell/hotkeyActions.ts).
-  useHotkeys({ ready, profile, mode, selectMode, startPower });
+  useHotkeys({ ready, profile, mode, selectMode });
   useAudioProfileForMode(mode);
   // Panel brightness per view (DDC/CI), set once when the view changes (shell/useDisplay.ts); with the usage "devices"
   // none (the main monitor keeps its own), and a brightness set on the panel goes back on the switch.
@@ -517,7 +546,7 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
     >
       <div ref={wallpaper} className={`dashboard-wallpaper wall-motion ${wallpaperPaused ? "paused" : ""} ${mediaCover ? "has-cover" : ""} ${wallpaperCovered ? "standby-covered" : ""}`} data-own={ownBackground(backgroundPreview ? wall : look) ? "" : undefined}><StableWallpaper values={wall} paused={wallpaperPaused} hidden={!pageVisible || wallpaperCovered} cover={mediaCover} scheme={scheme}/></div>
       {standbyBackdrop && <StandbyBackdrop look={standby} reducedTransparency={profile.settings.reducedTransparency} />}
-      <div className={`workspace ${dimmed ? "night-dim" : ""}`} data-view={mode} style={shift} inert={setupOpen || undefined}
+      <div className={`workspace ${dimmed ? "night-dim" : ""}`} data-view={mode} style={shift} inert={setupOpen || !!worked || undefined}
         // A black Standby (OLED): the menu bar recedes until it is used (standby/standbyStage.css).
         data-quiet={standbyView && !editing && standby.background === "black" ? "" : undefined}>
         {/* Only without the Windows title bar (borderless full screen on the panel, shell/WindowGrip.tsx). */}
@@ -549,7 +578,7 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
           : standbyGrid ? <StandbyStage drift={drift} background={standby.background}>
             {/* The Standby page: one fine page (24 × 12). Outside the editor it never writes. */}
             <StableWidgetGrid key={`standby:${page.id}:${orientation}`} page={page} editing={editing} gap={profile.settings.gap} columns={24}
-              orientation={orientation} onLayout={editing ? onLayout : noLayout} onConfigure={setWidgetId} onAskRemove={askRemoveWidget} onOpenWidget={onOpenWidget} />
+              orientation={orientation} onLayout={editing ? onLayout : noLayout} onConfigure={setWidgetId} onAskRemove={askRemoveWidget} onOpenWidget={onOpenWidget} lifted={worked?.id} quiet={!editing} />
             {standby.background === "photo" && !standby.photoSource && !editing && <StandbyPhotoHint />}
             {page.widgets.length === 0 && editing && <div className="empty-dashboard">
               <LayoutDashboard size={42} strokeWidth={1} />
@@ -571,6 +600,7 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
             onConfigure={setWidgetId}
             onAskRemove={askRemoveWidget}
             onOpenWidget={onOpenWidget}
+            lifted={worked?.id}
           />
           {/* On the device itself. The PC's studio has its own words over an empty page, its small picture none. */}
           {page.widgets.length === 0 && role === "remote" && (
@@ -663,6 +693,9 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
           focus={widgetFocus}
         />
       )}
+      {work && worked && <LazyPanelEditor key={work.id} widget={worked} at={work.at} from={work.from} raster={{ ...target.raster, columns: pageColumns(page, target.raster.columns) }} gap={target.gap}
+        write={(change) => target.write((all) => withWidgetConfig(all, work.id, change))}
+        onClose={() => setWork(null)} />}
       {activeRequest && (
         <RequestDialog
           key={activeRequest.key}
@@ -723,7 +756,7 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
       {quitAsk && <QuitDialog onClose={() => setQuitAsk(false)} />}
       {guide && <GuidePages topic={guide} onClose={() => setGuide(null)} />}
       {/* While OLED protection blacks out another monitor and no OLED tile is on screen, the way back is here. */}
-      {oledNoticeVisible({ active: oledActive, editing, overlayOpen: panel !== null || !!widget || !!guide, mode,
+      {oledNoticeVisible({ active: oledActive, editing, overlayOpen: panel !== null || !!widget || !!guide || !!work, mode,
         widgets: page.widgets, gamingQuick: profile.settings.pages?.gamingQuick ?? true, standbyDesigned: standbyGrid }) && <div className="oled-banner" role="status">
         <span>{t("OLED-Schutz aktiv: Der andere Bildschirm ist schwarz.")}</span>
         <button className="secondary-button" onClick={() => void run("oled.toggle", {})}>{t("OLED-Schutz beenden")}</button>

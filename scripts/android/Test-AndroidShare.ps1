@@ -190,10 +190,12 @@ function Start-FakePc([string]$device, [string]$key) {
 }
 function Set-Cable { Adb @('reverse', "tcp:$Port", "tcp:$Port") | Out-Null }
 
+# The emulated phone's gateway is the emulator's alias of this PC: the stand-in for its Wi-Fi address.
+function Get-WifiAddress { [regex]::Match((Shell 'ip route show table all'), 'default via (\d+(?:\.\d+){3}) dev wlan').Groups[1].Value }
+
 # The PC's launch with a pairing; the bench's page stores the key in the app itself.
 function Pair-App([switch]$Lan) {
-    # The emulated phone's gateway is the emulator's alias of this PC: the stand-in for its Wi-Fi address.
-    $alias = [regex]::Match((Shell 'ip route show table all'), 'default via (\d+(?:\.\d+){3}) dev wlan').Groups[1].Value
+    $alias = Get-WifiAddress
     if ($Lan -and -not $alias) { throw 'Der Emulator hat kein WLAN' }
     $extra = if ($Lan) { " --es lan 'http://${alias}:$Port/'" } else { '' }
     Shell "am start -W -n $AndroidPackage/.OpenFromPc -a $AndroidPackage.OPEN --es url 'http://127.0.0.1:$Port/#pair=$((New-RandomSecret).Substring(0, 32))'$extra" | Out-Null
@@ -291,6 +293,23 @@ try {
         Check 'Wird aus einer gezeigten Mitteilung eine mit Code, verschwindet sie am PC' (Wait-Until { -not ((Shown) -match 'Familie') } 10)
         Do-Probe 'dropall'
         Check 'Weggewischt am Handy: weg am PC' (Wait-Until { (Shown).Count -eq 0 } 10)
+        # The lock screen. That it shows no notifications at all says nothing about a single one; hiding one kind of one app does.
+        Shell 'settings put secure lock_screen_show_notifications 0' | Out-Null
+        Do-Probe 'post|Familie=Ohne Sperrbildschirm'
+        Check 'Der Sperrbildschirm zeigt gar keine Mitteilungen: am PC kommen sie trotzdem an' (Wait-Until { (Shown) -match 'Ohne Sperrbildschirm' } 10) "$((Shown) -join ' / ')"
+        Shell 'settings put secure lock_screen_show_notifications 1; locksettings set-pin 1470' | Out-Null
+        Shell "am start -W -a android.settings.CHANNEL_NOTIFICATION_SETTINGS --es android.provider.extra.APP_PACKAGE $probe --es android.provider.extra.CHANNEL_ID hidden" | Out-Null
+        # The choice is there only with a safe lock screen, so the phone has a PIN for a moment; it stands further down.
+        Shell 'input swipe 500 1900 500 500 300; input swipe 500 1900 500 500 300' | Out-Null
+        Start-Sleep 1
+        $hides = (Tap @('Lock screen', 'Sperrbildschirm') 10) -and (Tap @('Don', 'Keine Benachrichtigungen', 'Benachrichtigungen nicht') 6 -Prefix)
+        if (-not $hides) { Shot (Join-Path $run 'sperrbildschirm.png') }
+        Shell 'locksettings clear --old 1470; input keyevent KEYCODE_HOME' | Out-Null
+        Pc '/clear' | Out-Null
+        Do-Probe 'post|hidden|Oma=Danach'
+        $after = Wait-Until { (Shown) -match 'Danach' } 10
+        Check 'Für eine App auf dem Sperrbildschirm ausgeblendet: bleibt auf dem Handy' ($hides -and $after -and (Pc '/log') -notmatch 'GEHEIM') "ausgeblendet $hides, danach gesendet $after"
+        Do-Probe 'dropall'
         # Another user's notifications (a work profile) are looked at as well where the image lets one be made.
         $made = Shell 'pm create-user --profileOf 0 --managed Work'
         if ($made -match 'user id (\d+)') {
@@ -308,6 +327,18 @@ try {
             Check 'Arbeitsprofil: seine Mitteilungen bleiben auf dem Handy' ($posted -and (Pc '/log') -notmatch 'GEHEIM' -and (Shown).Count -eq 0) "dort gezeigt $posted"
             Shell "pm remove-user $work" | Out-Null
         } else { Say "kein Arbeitsprofil möglich: $made" }
+
+        # ---------- a launch from another PC that proves nothing ----------
+        # Its addresses fill the fields of the set-up screen; a tap on "Connect" must not send the notifications there.
+        # Another place in the emulator's own network, where nobody answers.
+        $foreign = "$((Get-WifiAddress) -replace '\d+$', '77'):$($Port + 10)"
+        Shell "am start -W -n $AndroidPackage/.OpenFromPc -a $AndroidPackage.OPEN --es url 'http://127.0.0.1:$($Port + 10)/' --es lan 'http://$foreign/'" | Out-Null
+        $tapped = (Tap @('Change Wi-Fi address', 'WLAN-Adresse ändern') 90) -and [bool](Find-Node @($foreign) 10) -and (Tap @('Connect', 'Verbinden') 10)
+        Start-Sleep 3
+        $file = Sharing-File
+        Check 'Start von einem fremden PC, dann „Verbinden“: die Mitteilungen gehen weiter nur an den eigenen' ($tapped -and $file -match '"on"' -and $file -notmatch [regex]::Escape($foreign)) "getippt $tapped, fremde Adresse in der Datei $($file -match [regex]::Escape($foreign))"
+        Pair-App -Lan | Out-Null
+        Wait-Until { (Page '(document.readyState === "complete" && location.hostname)') -eq '127.0.0.1' } 90 | Out-Null
 
         # ---------- without the app ----------
         Shell 'input keyevent KEYCODE_HOME' | Out-Null
@@ -582,14 +613,14 @@ try {
         Wait-Until { (Shown).Count -ge 1 } 15 | Out-Null
         $on = (Sharing-File) -match '"on"'
         # A folder where the new file should go: nothing can be written, the old file can still be deleted.
-        Shell "run-as $AndroidPackage mkdir no_backup/sharing.json.new" | Out-Null
+        Shell "run-as $AndroidPackage mkdir -p no_backup/sharing.json.new/x" | Out-Null
         Page 'window.EmberDeckApp.openNotificationSetup(); true' | Out-Null
         Find-Node $textPc 10 | Out-Null
         Tap $textOn | Out-Null
         $told = Find-Node @('Off. The phone', 'Aus. Der Speicher') 8 -Prefix
         if ($Pictures) { Shot (Join-Path $run 'speicher-voll.png') }
         Check 'Speicher voll, ausgeschaltet: es ist aus, und der Bildschirm sagt, was am PC stehen bleibt' ([bool]($on -and $told -and (Sharing-File) -notmatch '"on"')) "vorher an $on; $(Texts)"
-        Shell "run-as $AndroidPackage rmdir no_backup/sharing.json.new; input keyevent KEYCODE_BACK" | Out-Null
+        Shell "run-as $AndroidPackage rm -r no_backup/sharing.json.new; input keyevent KEYCODE_BACK" | Out-Null
 
         # Another PC: no yes goes along.
         Switch-On

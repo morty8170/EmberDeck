@@ -18,11 +18,18 @@ const file = (): Profile => {
   profile.settings.hotkeys = { enabled: true, bindings: { discordMute: "Ctrl+Alt+N", lock: "Ctrl+Alt+L" } };
   return profile;
 };
+/** As the host hands a file over: with its number. */
+const read = (data: unknown) => ({ file: 7, data });
 const broken = { version: 1, layouts: 5 };
 /** The host's answers; everything else is `true`. */
 const answers = (over: Record<string, unknown>) => fakeDeck.actions.run.mockImplementation(async (method: string) =>
   method in over ? over[method] : method === "backups.list" ? [{ id: "2026-12-27" }] : method === "profiles.list" ? undefined : true);
-const dismissed = () => fakeDeck.actions.run.mock.calls.filter(([method]) => method === "import.dismiss").length;
+/** How often the file was dismissed, always by its number: another one may have been read meanwhile. */
+const dismissed = () => {
+  const calls = fakeDeck.actions.run.mock.calls.filter(([method]) => method === "import.dismiss");
+  for (const [, args] of calls) expect(args).toEqual({ file: 7 });
+  return calls.length;
+};
 
 const ways = [
   { name: "settings", open: () => render(<SettingsDialog actions={null} onClose={vi.fn()} mode="standard" initialTab="layouts" />), button: "Importieren" },
@@ -35,20 +42,20 @@ afterEach(cleanup);
 describe.each(ways)("a profile file in the $name", ({ open, button }) => {
   const take = async () => { await open(); await settle(); await click(getByRole("button", button)); await settle(); };
   it("that is taken over is never dismissed", async () => {
-    answers({ "profile.import": file() });
+    answers({ "profile.import": read(file()) });
     await take();
     expect(fakeDeck.profile.shortcuts.map((s) => s.label)).toEqual(["Fremd"]);
     expect(fakeDeck.profile.shortcuts[0]).toMatchObject({ confirm: true, imported: true });
     expect(dismissed()).toBe(0);
   });
   it("that cannot be read is dismissed once", async () => {
-    answers({ "profile.import": broken });
+    answers({ "profile.import": read(broken) });
     await take();
     expect(fakeDeck.profile.shortcuts.map((s) => s.label)).not.toContain("Fremd");
     expect(dismissed()).toBe(1);
   });
   it("that is not taken over is dismissed once", async () => {
-    answers({ "profile.import": file() });
+    answers({ "profile.import": read(file()) });
     fakeDeck.actions.replace.mockImplementation(() => false);
     await take();
     expect(dismissed()).toBe(1);
@@ -59,7 +66,7 @@ describe.each(ways)("a profile file in the $name", ({ open, button }) => {
     expect(dismissed()).toBe(0);
   });
   it("never switches the keyboard shortcuts of somebody else on: a key press asks nobody", async () => {
-    answers({ "profile.import": file() });
+    answers({ "profile.import": read(file()) });
     await take();
     expect(fakeDeck.profile.settings.hotkeys?.enabled ?? false).toBe(false);
   });
@@ -70,7 +77,7 @@ it("asks about nothing the person has already: the settings compare with the sho
     cleanup();
     fakeDeck.reset();
     fakeDeck.profile.shortcuts = [{ id: "mine", label: "Meins", type: "url", target: "https://example.com/" }];
-    answers({ "profile.import": file() });
+    answers({ "profile.import": read(file()) });
     await open(); await settle(); await click(getByRole("button", button)); await settle();
     const [{ label, confirm, imported }] = fakeDeck.profile.shortcuts;
     expect([label, confirm, imported]).toEqual(["Fremd", ...marks]);
@@ -79,7 +86,7 @@ it("asks about nothing the person has already: the settings compare with the sho
 
 describe("the recovery dialog", () => {
   it("keeps the keys of a file switched off and says so, and leaves those of an own backup alone", async () => {
-    answers({ "profile.import": file(), "backups.read": file() });
+    answers({ "profile.import": read(file()), "backups.read": file() });
     await render(<LoadErrorDialog reason="x" />);
     await settle();
     await click(getByRole("button", "Datei importieren …"));
@@ -93,7 +100,7 @@ describe("the recovery dialog", () => {
     expect(dismissed()).toBe(0);
   });
   it("dismisses a file when the unreadable profile could not be kept", async () => {
-    answers({ "profile.import": file(), "profile.preserve": undefined });
+    answers({ "profile.import": read(file()), "profile.preserve": undefined });
     await render(<LoadErrorDialog reason="x" />);
     await settle();
     await click(getByRole("button", "Datei importieren …"));

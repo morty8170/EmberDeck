@@ -50,6 +50,31 @@ public sealed class ForeignStepsTests : IDisposable
     private List<string> Kept() => [.. J(File.ReadAllText(Store))["foreign"]!.AsArray().Select(h => h!.GetValue<string>())];
 
     [Fact]
+    public void A_dismissed_file_is_the_one_that_is_named_whichever_was_read_last()
+    {
+        // A second widget loaded over the first in the builder: the first one goes, though the second has been read by then.
+        var list = List();
+        var first = list.Arrived(Profile(Page, Next, Chain(Next, Keys)), []);
+        var second = list.Arrived(Profile(Script), []);
+        Assert.NotEqual(first, second);
+        list.Dismiss(first);
+        Assert.True(list.Contains(S(Script)));
+        Assert.False(list.Contains(S(Page)));
+        Assert.False(list.Contains(E(Chain(Next, Keys))));
+        // Named twice, or a number nobody has: nothing else goes.
+        list.Dismiss(first);
+        list.Dismiss(0);
+        list.Dismiss(second + 1);
+        Assert.True(list.Contains(S(Script)));
+        // What both hold stays with the other one.
+        var third = list.Arrived(Profile(Script), []);
+        list.Dismiss(third);
+        Assert.True(list.Contains(S(Script)));
+        list.Dismiss(second);
+        Assert.False(list.Contains(S(Script)));
+    }
+
+    [Fact]
     public void What_stands_in_the_file_as_foreign_and_as_agreed_is_foreign()
     {
         // EmberDeck never writes both; after a repair by hand or a mixed-up copy it asks once too often, not once too little.
@@ -219,22 +244,20 @@ public sealed class ForeignStepsTests : IDisposable
     public void A_cancelled_import_leaves_nothing_behind()
     {
         var list = List();
-        list.Arrived(Profile(Script, Keys), []);
-        list.Dismiss();
+        list.Dismiss(list.Arrived(Profile(Script, Keys), []));
         Assert.False(list.Contains(S(Script)));
         // Built by the person afterwards: their own.
         list.Kept(Profile(Script));
         Assert.False(list.Contains(S(Script)));
         Assert.False(File.Exists(Store));
         // Only the import that was cancelled: a widget that waits in the builder stays foreign.
-        list.Arrived(J("""{"custom":{"blocks":[{"action":{"kind":"url","url":"https://example.com/"}}]}}"""), []);
-        list.Arrived(Profile(Script), []);
-        list.Dismiss();
+        var widget = list.Arrived(J("""{"custom":{"blocks":[{"action":{"kind":"url","url":"https://example.com/"}}]}}"""), []);
+        list.Dismiss(list.Arrived(Profile(Script), []));
         Assert.True(list.Contains(S(Page)));
         Assert.False(list.Contains(S(Script)));
         // Nothing there to cancel, or after it was saved: no effect.
         list.Kept(Profile(Page));
-        list.Dismiss(); list.Dismiss();
+        list.Dismiss(widget); list.Dismiss(widget);
         Assert.True(list.Contains(S(Page)));
         Assert.True(List().Contains(S(Page)));
     }
@@ -499,11 +522,11 @@ public sealed class ForeignStepsTests : IDisposable
             Assert.True(window[at.Index..(end < 0 ? window.Length : end)].Contains(line, StringComparison.Ordinal), $"{method}: {line}");
         }
         Holds("RemoteHooks", "Question = entry => Steps.Question(entry),");
-        Holds("ImportProfile", "Foreign.Arrived(profile, OwnProfiles());");
-        Holds("ImportJson", "Foreign.Arrived(widget, OwnProfiles());");
+        Holds("ImportProfile", "return new { file = Foreign.Arrived(profile, OwnProfiles()), data = profile };");
+        Holds("ImportJson", "return new { file = Foreign.Arrived(widget, OwnProfiles()), data = widget };");
         Holds("ImportTheme", "Foreign.Arrived(theme, OwnProfiles());");
         Holds("OwnProfiles", "new ProfileReferences().Collect(_profile?.ToJsonString() ?? \"{}\")?.Profiles()");
-        Holds("DismissImport", "Foreign.Dismiss();");
+        Holds("DismissImport", "Foreign.Dismiss(Arg.Int(args, \"file\", 0));");
         Holds("PruneUnused", "Foreign.Forget(saved.Profiles());");
         Holds("BuildSteps", "new StepActions(StepServices()), Foreign, LaunchConfirmation.Ask,");
         Holds("BuildSteps", "\n        runner.Agreed += yes => Emit(\"agreed\", new { id = yes.Id, steps = ");

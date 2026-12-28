@@ -17,7 +17,7 @@ public partial class MainWindow
     /// <summary>Every saved profile: the shown one, the others and the backups. What stands in one of them without a mark is the
     /// person's own, whichever profile they read the file into. While one cannot be read, only the shown one counts.</summary>
     private IEnumerable<JsonNode> OwnProfiles() => new ProfileReferences().Collect(_profile?.ToJsonString() ?? "{}")?.Profiles() ?? (_profile is null ? [] : [_profile]);
-    private object DismissImport() { Foreign.Dismiss(); return true; }
+    private object DismissImport(JsonNode args) { Foreign.Dismiss(Arg.Int(args, "file", 0)); return true; }
     private string ForSlot(JsonNode args)
     {
         var profile = Arg.Node(args, "profile");
@@ -70,6 +70,7 @@ public partial class MainWindow
                 _ => null,
             },
             OledActive = () => _oled.Active,
+            Hdr = new StepHdr(_hdr),
         };
     }
 

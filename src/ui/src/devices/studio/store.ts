@@ -417,6 +417,8 @@ export function useStudioRoom({ prefer = null, openCount = 0, onSettings }: Stud
   });
 
   return {
+    /** Of a typical screen, whose steps are not in the profile's history; undefined: they are. */
+    steps: sample ? steps ?? noSteps : undefined,
     studio, remote, status, devices, device, choice, half, setHalf, group, setGroup, edit, layout, shown, apply, undo, redo, canUndo, canRedo, frame, size, display, undoAction,
     ...pageActions, drag, hand, dropPage, /** That page has room for what is in the hand. */ dropRoom, onSettings,
     sizeChoice: view.size, setSize: (next: DeviceSizeId | null) => changeView({ size: next }),
@@ -446,6 +448,7 @@ export function useStudioRoom({ prefer = null, openCount = 0, onSettings }: Stud
     },
   };
 }
+const noSteps = { past: [], present: null, future: [] };
 export type StudioRoom = ReturnType<typeof useStudioRoom>;
 
 export const StudioRoomContext = createContext<StudioRoom | null>(null);

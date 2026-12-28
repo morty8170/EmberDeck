@@ -3,7 +3,10 @@
 // its pages at the right, the sides and the chosen card's tools below. Turning the device moves nothing but the device.
 import "../../locales/en-remote-pc";
 import "../../locales/en-studio";
-import { useEffect, useEffectEvent, useInsertionEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { useEffect, useEffectEvent, useInsertionEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { editWidgetEvent, type EditRequest } from "../../editor/entrances";
+import { LazyStudioEditor } from "../../editor/lazyEditor";
+import { useWindowEvent } from "../../shell/useWindowEvents";
 import { t } from "../../i18n";
 import { isTextField } from "../../keyboardFocus";
 import { topOverlay } from "../../overlayStack";
@@ -60,6 +63,11 @@ export function PhoneStudio(props: StudioProps) {
   const { openCount } = props;
   useEffect(() => { if (openCount) root.current?.focus({ preventScroll: true }); }, [openCount]);
   usePlaces(root);
+  // "Widget bearbeiten" of a card on the device. Another device or half ends it.
+  const [work, setWork] = useState<(EditRequest & { on: string }) | null>(null), on = `${half} ${studio.device.info?.id ?? studio.device.form}`;
+  // It closes with its device: coming back to that one opens nothing.
+  if (work && work.on !== on) setWork(null);
+  useWindowEvent<EditRequest>(editWidgetEvent, (request) => { if (request.device) setWork({ ...request, on }); });
   // Ctrl+Z and Ctrl+Y (or Ctrl+Shift+Z) count for the device's pages, wherever the focus is, except in a text field or
   // while another window lies over this one.
   const steps = useEffectEvent((event: KeyboardEvent) => {
@@ -82,6 +90,7 @@ export function PhoneStudio(props: StudioProps) {
       <PagesRail />
       <BottomBar />
       <HandLayer />
+      {work && <LazyStudioEditor key={work.id} id={work.id} from={work.from} onClose={() => setWork(null)} />}
     </div>
   </StudioContext.Provider></StudioRoomContext.Provider>;
 }

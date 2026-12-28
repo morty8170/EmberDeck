@@ -30,6 +30,7 @@ import type { CalendarResult, WindowEntry } from "./extraWidgets";
 import type { KitchenTimers } from "./kitchenTimer";
 import type { NativeLook } from "./shell/nativeLook";
 import type { DisplayList } from "./remote/displays";
+import type { HdrScreenState } from "./hdr/hdrStates";
 import type { MusicApp } from "./NowPlaying";
 import type { Listing as PhotoListing } from "./PhotoFrame";
 import type { Device, Playlist, SpotifyPlayer, Stale, Track } from "./Spotify";
@@ -50,6 +51,8 @@ type SpotifyLink = { connected?: false };
 
 /** A profile as saved on disk (profile.json, a profile slot, a daily backup, a file). The host only checks that it is
  * JSON with `version: 1` and `layouts`; the interface repairs or checks it (loadRepairedProfile) before it uses it. */
+/** A file the host has read, not checked yet, and its number for "import.dismiss". */
+export interface ReadFile<T = unknown> { file: number; data: T }
 export type SavedProfile = { version: 1; layouts: object; [field: string]: unknown };
 /** The profile slots (ProfileSlots.List): the active one and all of them in order. */
 export type ProfileSlotList = { active: string | null; items: { id: string; name: string; /** Kept automatically before a reset, a new setup or a restore. */ auto?: boolean }[] };
@@ -190,10 +193,10 @@ export type Commands = {
   "profile.flushed": { args: None; result: true };
   /** False when the save dialog was cancelled. */
   "profile.export": { args: Profile; result: boolean };
-  "profile.import": { args: None; result: SavedProfile | null };
-  /** The file just read ("profile.import", "json.import") is not taken over: cancelled, or refused by the interface's check. What
-   * stands in it does not count as foreign then (host: ForeignSteps). */
-  "import.dismiss": { args: None; result: true };
+  "profile.import": { args: None; result: ReadFile<SavedProfile> | null };
+  /** The file with this number ("profile.import", "json.import") is not taken over: cancelled, refused by the interface's check, or
+   * dropped. What stands in it does not count as foreign then (host: ForeignSteps). */
+  "import.dismiss": { args: { file: number }; result: true };
   // ---- backgrounds, themes, fonts, hotkeys ----
   "background.pick": { args: { kind: "image" | "video" }; result: BackgroundMedia | null };
   "background.pickFolder": { args: None; result: BackgroundMedia | null };
@@ -204,7 +207,7 @@ export type Commands = {
   "theme.export": { args: Theme; result: boolean };
   "json.export": { args: { kind: "widget"; name: string; data: unknown }; result: boolean };
   /** The file's JSON, checked by the interface; null when the dialog was cancelled. */
-  "json.import": { args: { kind: "widget" }; result: unknown };
+  "json.import": { args: { kind: "widget" }; result: ReadFile | null };
   "theme.import": { args: None; result: unknown };
   /** Per action "ok", "belegt" (taken by another program) or "ungültig". */
   "hotkeys.set": { args: { bindings: Record<string, string> }; result: Record<string, string> };
@@ -235,7 +238,7 @@ export type Commands = {
   "network.ping": { args: { enabled: boolean } & LeaseHolder; result: true };
   "weather.search": { args: { name: string }; result: Place[] };
   "weather.read": { args: Profile["settings"]["weather"]; result: Weather };
-  "shortcut.run": { args: Shortcut | Pick<Shortcut, "type" | "target">; result: true };
+  "shortcut.run": { args: Shortcut | Pick<Shortcut, "type" | "target"> | (StepFields & { id: string; label: string }); result: true };
   /** A saved shortcut by its id only: the host reads type, target, arguments, start folder, script, keys and steps from
    * the saved profile. The panel may use it; a phone or tablet only with the tier "Programme starten" (over USB and
    * Wi-Fi, R44; widgets/shortcutStart.ts), every kind of tile (lane L8b). A tile with "Jedes Mal fragen"
@@ -306,7 +309,9 @@ export type Commands = {
   "oled.toggle": { args: { id?: string; key?: number; exitOnInput?: boolean }; result: boolean };
   /** The PC's monitors for the PC controls ("Display 2", which is the main one, which EmberDeck is on) and the OLED
    * cover; a phone or tablet gets handles as ids and, naming its OLED widget, the monitor that widget would cover. */
-  "display.list": { args: { widget?: string } | undefined; result: DisplayList };
+  "display.list": { args: { widget?: string; hdr?: boolean } | undefined; result: DisplayList };
+  /** HDR of exactly this screen on or off; the answer is what was read afterwards. While it runs the state key "hdr" says `busy`. */
+  "display.hdr": { args: { id: string; on: boolean }; result: Pick<HdrScreenState, "id" | "state" | "reason" | "busy"> };
   /** "Nicht stören" from a phone or tablet: the host asks the panel to switch it in the profile (event "dnd"). */
   "dnd.set": { args: { on: boolean }; result: true };
   // ---- the kitchen timers (host TimerService, MainWindow.PcControl.cs; a device names its widget instead of the id) ----
