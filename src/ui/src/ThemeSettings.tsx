@@ -200,7 +200,7 @@ function ViewTheme({ mode, scheme }: { mode: Mode; scheme: Scheme }) {
 
 /** Style gallery, adjustments, saving the current look, per-view themes, import/export and the automatic accent. */
 export function ThemeSettings({ mode }: { mode: Mode }) {
-  const { update, run, toast } = useDeckActions();
+  const { update, run, toast, fileDone } = useDeckActions();
   const profile = useProfile();
   const s = profile.settings;
   const [name, setName] = useState("");
@@ -236,11 +236,12 @@ export function ThemeSettings({ mode }: { mode: Mode }) {
     }) });
   };
   const importTheme = async () => {
-    const theme = await run("theme.import");
-    if (!theme) return;
-    const candidate = { ...(theme as Theme), id: uid() };
-    if (!validTheme(candidate)) return toast(t("Diese Datei ist kein gültiges EmberDeck-Theme."));
-    update((p) => { p.settings.themes = [...(p.settings.themes ?? []), candidate].slice(-30); });
+    const read = await run("theme.import");
+    if (!read) return;
+    const candidate = { ...(read.data as Theme), id: uid() }, valid = validTheme(candidate);
+    if (valid) update((p) => { p.settings.themes = [...(p.settings.themes ?? []), candidate].slice(-30); });
+    fileDone(read.file);
+    if (!valid) return toast(t("Diese Datei ist kein gültiges EmberDeck-Theme."));
     toast(available(candidate.values) ? t("„{name}“ importiert.", { name: candidate.name })
       : t("„{name}“ ist importiert und erscheint hier ab dem 1. Dezember.", { name: candidate.name }));
   };

@@ -60,6 +60,7 @@ function createActions() {
     }),
     clearLoadError: vi.fn(),
     dismissToast: vi.fn(),
+    fileDone: vi.fn<(file: number) => void>(),
     setSnapshot: vi.fn((snapshot: Snapshot) => store.set(snapshot)),
     patchSnapshot: vi.fn((patch: Partial<Snapshot>) => store.set({ ...store.get(), ...patch })),
   };
