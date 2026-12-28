@@ -252,6 +252,8 @@ public sealed partial class ClaudeAdapter : IDisposable
     /// <summary>A task EmberDeck started headless is still running.</summary>
     internal bool HasActiveWork() { lock (_gate) return _runs.Count > 0; }
 
+    /// <summary>Why no task can start here at all, or null.</summary>
+    internal string? StartProblem() => _agentsOff ? AgentStart.Refusal().Message : (_executable.Get() ?? _executable.Get(renew: true)) == null ? "Claude Code ist nicht installiert." : null;
     public string Launch(JsonNode args)
     {
         if (_agentsOff) throw AgentStart.Refusal();

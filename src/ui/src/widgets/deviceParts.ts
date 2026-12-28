@@ -3,7 +3,7 @@
 // plays. The panel never renders them.
 import { lazyPart } from "../lazyPart";
 
-/** The question before a start the PC marked "Vor dem Ausführen bestätigen" (DeviceAsk.tsx). */
+/** The question before a start with "Jedes Mal fragen", or one out of a file (DeviceAsk.tsx). */
 export const DeviceAskDialog = lazyPart(() => import("./DeviceAsk").then((m) => m.DeviceAskDialog));
 /** The media card while nothing plays: resume or open a music app on the PC (DeviceMusic.tsx). */
 export const DeviceMusic = lazyPart(() => import("./DeviceMusic").then((m) => m.DeviceMusic));

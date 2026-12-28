@@ -71,6 +71,7 @@ public sealed partial class RemoteController
         {
             var rule = _firewall.CheckVpn(Config.Port, _exe);
             lock (_gate) _vpnRule = rule;
+            if (rule != true) SwitchedOff(RemoteListeners.Vpn);
             if (rule != true && _server?.VpnBinding != null) await StopVpn("stopped", RemoteReasons.NoFirewallRule).ConfigureAwait(false);
             else Raise();
         });

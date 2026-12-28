@@ -61,5 +61,16 @@ public sealed class ProfileReferences(string? directory = null)
     public sealed class Saved(IReadOnlyList<string> texts)
     {
         public bool Uses(string token) => texts.Any(text => text.Contains(token, StringComparison.Ordinal));
+        /// <summary>The same as JSON, one after the other; a damaged one is passed over.</summary>
+        public IEnumerable<JsonNode> Profiles()
+        {
+            foreach (var text in texts)
+            {
+                JsonNode? profile = null;
+                try { profile = JsonNode.Parse(text); }
+                catch (JsonException) { /* kept as it is; nothing can be read from it */ }
+                if (profile != null) yield return profile;
+            }
+        }
     }
 }
