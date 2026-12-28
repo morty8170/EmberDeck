@@ -181,17 +181,63 @@ public sealed class NetworkWatchTests(ITestOutputHelper output)
         Assert.Equal([NetworkWatch.Settle, NetworkWatch.Settle * 2], network.Reports);
     }
 
-    [Fact]
-    public void A_report_whose_reading_fails_is_made_up_for_by_the_next_check()
+    [Theory]
+    [InlineData(false)] // Windows said it, no check has seen it yet
+    [InlineData(true)]  // a check had already seen it: the next one finds no difference to what it knows
+    public void A_report_whose_reading_fails_is_made_up_for_by_the_next_check(bool checkSawIt)
     {
         var network = new FakeNetwork();
         using var watch = network.Watch();
         watch.Watch(true);
         network.Time.RunWaiting();
-        network.Change("{eth}|other|Private");
-        network.Handler!();
+        network.Change("{eth}|address|Public");
+        if (checkSawIt) network.Time.Pass(NetworkWatch.Check);
+        else network.Handler!();
         network.Time.Advance(NetworkWatch.Settle);
         network.DuringRead = () => throw new InvalidOperationException("test");
+        network.Time.RunWaiting(); // the report
+        Assert.Null(network.DuringRead);
+        Assert.Empty(network.Reports);
+        network.Time.Pass(Long);
+        Assert.Equal([NetworkWatch.Check * (checkSawIt ? 2 : 1) + NetworkWatch.Settle], network.Reports);
+    }
+
+    [Fact]
+    public void A_listener_that_fails_is_not_told_again_and_again()
+    {
+        var network = new FakeNetwork();
+        using var watch = network.Watch();
+        watch.Changed += () => throw new InvalidOperationException("test");
+        watch.Watch(true);
+        network.Handler!();
+        network.Time.Pass(Long);
+        Assert.Equal([NetworkWatch.Settle], network.Reports);
+    }
+
+    [Fact]
+    public void A_change_right_after_switching_on_is_reported()
+    {
+        // The controller reads the network right after it has switched the watch on. What changes from then on must be
+        // reported, also when no thread was free for a check yet.
+        var network = new FakeNetwork();
+        using var watch = network.Watch();
+        watch.Watch(true);
+        network.Change("{eth}|address|Public");
+        network.Time.Pass(Long);
+        Assert.Equal([NetworkWatch.Check + NetworkWatch.Settle], network.Reports);
+    }
+
+    [Fact]
+    public void A_first_reading_that_fails_does_not_hide_a_change()
+    {
+        // Nobody knows what the network was like: the next check has it looked at once more, and only once.
+        var network = new FakeNetwork();
+        using var watch = network.Watch();
+        network.DuringRead = () => throw new InvalidOperationException("test");
+        watch.Watch(true);
+        network.Time.RunWaiting();
+        Assert.Null(network.DuringRead);
+        network.Change("{eth}|address|Public");
         network.Time.Pass(Long);
         Assert.Equal([NetworkWatch.Check + NetworkWatch.Settle], network.Reports);
     }
@@ -364,6 +410,60 @@ public sealed class NetworkWatchTests(ITestOutputHelper output)
         network.Time.Pass(Long);
         Assert.Empty(network.Reports);
     }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void A_reading_of_an_earlier_watch_does_not_cost_the_next_one_a_change(bool report, bool changeBeforeItEnds)
+    {
+        var network = new FakeNetwork();
+        using var watch = network.Watch();
+        watch.Watch(true);
+        network.Time.RunWaiting();
+        if (report) network.Handler!();
+        network.Time.Advance(report ? NetworkWatch.Settle : NetworkWatch.Check);
+        var earlier = network.Time.Take();
+        // On a thread of its own: a lock lets its own thread in again and would hide the fault.
+        using var reads = new ManualResetEventSlim();
+        using var goOn = new ManualResetEventSlim();
+        network.DuringRead = () => { reads.Set(); goOn.Wait(Hang); };
+        var other = new Thread(() => earlier()) { IsBackground = true };
+        other.Start();
+        Assert.True(reads.Wait(Hang));
+        void End() { goOn.Set(); Assert.True(other.Join(Hang)); }
+
+        watch.Watch(false);
+        watch.Watch(true);
+        var on = network.Time.Passed;
+        network.Time.RunWaiting();
+        if (!changeBeforeItEnds) End();
+        network.Change("{eth}|address|Public");
+        if (changeBeforeItEnds) End();
+        network.Time.Pass(Long);
+        Assert.Equal([on + NetworkWatch.Check + NetworkWatch.Settle], network.Reports);
+    }
+
+    [Fact]
+    public void An_older_reading_of_the_adapters_does_not_replace_a_newer_one()
+    {
+        // A slow reading that began before a change must not become the kept list after a newer one has been read.
+        NetworkWatch.Adapter Lan(byte d) => Adapter("{eth}", "Ethernet", "Intel(R) Ethernet Connection", [V4(192, 168, 0, d)]);
+        NetworkWatch.Adapter Vpn(byte d) => Adapter("{ts}", "Tailscale", "Tailscale Tunnel", [V4(100, 64, 0, d)]);
+        var reading = 0;
+        NetworkWatch? watch = null;
+        using var made = watch = new NetworkWatch(() => "", _ => { }, new HeldTime(), () =>
+        {
+            if (++reading > 1) return [Lan(2), Vpn(2)];
+            Assert.Equal(V4(192, 168, 0, 2), watch!.LanAddresses().Single().Address); // the newer one, meanwhile
+            return [Lan(1), Vpn(1)];
+        });
+        watch.LanAddresses();
+        Assert.Equal(V4(192, 168, 0, 2), watch.LanAddresses().Single().Address);
+        Assert.Equal(V4(100, 64, 0, 2), watch.Tailnet().Addresses.Single().Address);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(-3600)] // the PC's clock was set back meanwhile

@@ -70,32 +70,39 @@ public sealed class NetworkWatch : INetworkWatch, IDisposable
     private static readonly Guid NetworkListManagerClass = new("DCB00C01-570F-4A9B-8D69-199FDBA5723B");
 
     private readonly object _gate = new();
-    /// <summary>One reading at a time: a check that began before a change must not come after the report of it and take the
-    /// older state for another change.</summary>
-    private readonly object _reading = new();
     private ITimer? _check;
     /// <summary>The changes on their way to a report; one per time of watching, so whatever still runs for an earlier one
-    /// finds that it is over.</summary>
+    /// finds that it is over.
+    /// <para>It is also the lock for one reading at a time: a check that began before a change must not come after the report
+    /// of it and take the older state for another change. A reading of an earlier watch therefore never holds up the next
+    /// one, which would have nothing to compare with until its second check.</para></summary>
     private Debounce? _settle;
+    /// <summary>The network as last read, for the checks to compare; null before the first reading of this watch.</summary>
     private string? _seen;
+    /// <summary><see cref="_seen"/> after a reading that failed: unlike every network, so the next check has it reported.</summary>
+    private const string Unread = "unread";
     private bool _watching;
     private IReadOnlyList<(string Id, string Name, IPAddress Address)>? _addresses;
     private TailnetInfo? _tailnet;
     private long _addressesAt;
+    /// <summary>The readings of the adapters in the order they began, and the one that is kept.</summary>
+    private long _readings, _keptReading;
     private static int _comFailureLogged;
     /// <summary>Tests: stand-ins for the adapters with their profiles and for Windows' address-change event.</summary>
     private readonly Func<string>? _fingerprint;
     private readonly Action<Action?>? _addressChanges;
     private readonly TimeProvider _time = TimeProvider.System;
+    private readonly Func<IEnumerable<Adapter>> _adapters = Adapters;
 
     public NetworkWatch() { }
 
     /// <summary>Tests: <paramref name="fingerprint"/> stands for the adapters and their profiles as the checks compare them;
     /// <paramref name="addressChanges"/> for <see cref="NetworkChange.NetworkAddressChanged"/> (it gets the handler when
-    /// watching starts and null when it ends).</summary>
-    internal NetworkWatch(Func<string> fingerprint, Action<Action?> addressChanges, TimeProvider? time = null)
+    /// watching starts and null when it ends); <paramref name="adapters"/> for the adapters as Windows lists them.</summary>
+    internal NetworkWatch(Func<string> fingerprint, Action<Action?> addressChanges, TimeProvider? time = null, Func<IEnumerable<Adapter>>? adapters = null)
     {
         _time = time ?? TimeProvider.System;
+        _adapters = adapters ?? Adapters;
         _fingerprint = fingerprint;
         _addressChanges = addressChanges;
     }
@@ -128,19 +135,23 @@ public sealed class NetworkWatch : INetworkWatch, IDisposable
 
     private bool StillGoodLocked() => _watching || _time.GetElapsedTime(_addressesAt) < KeepUnwatched;
 
-    /// <summary>Reads the adapters now and keeps the list (and the Tailscale adapter).</summary>
+    /// <summary>Reads the adapters now and keeps the list (and the Tailscale adapter), unless a reading that began later
+    /// has already been kept: its list is the newer one.</summary>
     private IReadOnlyList<(string Id, string Name, IPAddress Address)> ReadAddresses()
     {
         IReadOnlyList<(string Id, string Name, IPAddress Address)> found;
         TailnetInfo tailnet;
+        long reading;
+        lock (_gate) reading = ++_readings;
         try
         {
-            var adapters = Adapters().ToList();
+            var adapters = _adapters().ToList();
             found = Filter(adapters);
             tailnet = TailnetFilter(adapters);
         }
         catch (NetworkInformationException ex) { Log.Info("network-watch", "adapters: " + ex.GetType().Name); found = []; tailnet = TailnetInfo.None; }
-        lock (_gate) { _addresses = found; _tailnet = tailnet; _addressesAt = _time.GetTimestamp(); }
+        lock (_gate)
+            if (reading > _keptReading) { _keptReading = reading; _addresses = found; _tailnet = tailnet; _addressesAt = _time.GetTimestamp(); }
         return found;
     }
 
@@ -261,6 +272,7 @@ public sealed class NetworkWatch : INetworkWatch, IDisposable
 
     public void Watch(bool on)
     {
+        Debounce? settle = null;
         lock (_gate)
         {
             if (on == _watching) return;
@@ -272,9 +284,8 @@ public sealed class NetworkWatch : INetworkWatch, IDisposable
                 _addresses = null;
                 if (_addressChanges != null) _addressChanges(AddressChanged);
                 else NetworkChange.NetworkAddressChanged += OnAddressChanged;
-                Debounce? settle = null;
                 settle = _settle = new Debounce(Settle, SettleAtMost, () => Report(settle!), _time);
-                _check = _time.CreateTimer(_ => Compare(settle), null, TimeSpan.Zero, Check);
+                _check = _time.CreateTimer(_ => Compare(settle), null, Check, Check);
             }
             else
             {
@@ -286,6 +297,9 @@ public sealed class NetworkWatch : INetworkWatch, IDisposable
                 _seen = null;
             }
         }
+        // What the checks compare with is read before this returns, not when a thread is free: whoever switched the watch on
+        // reads the network next, and every change after that must be found.
+        if (settle != null) Compare(settle);
     }
 
     private void OnAddressChanged(object? sender, EventArgs e) => AddressChanged();
@@ -314,7 +328,7 @@ public sealed class NetworkWatch : INetworkWatch, IDisposable
 
     private void Compare(Debounce settle)
     {
-        if (!Monitor.TryEnter(_reading)) return; // the last check still runs, or a report reads
+        if (!Monitor.TryEnter(settle)) return; // the last check still runs, or a report reads
         try
         {
             var now = Fingerprint();
@@ -325,8 +339,12 @@ public sealed class NetworkWatch : INetworkWatch, IDisposable
                 _seen = now;
             }
         }
-        catch (Exception ex) { Log.Info("network-watch", "check: " + ex.GetType().Name); }
-        finally { Monitor.Exit(_reading); }
+        catch (Exception ex)
+        {
+            Log.Info("network-watch", "check: " + ex.GetType().Name);
+            lock (_gate) if (_settle == settle) _seen ??= Unread;
+        }
+        finally { Monitor.Exit(settle); }
     }
 
     /// <summary>The changes have settled: reads the network once more, so the checks compare with what is reported, and
@@ -335,10 +353,15 @@ public sealed class NetworkWatch : INetworkWatch, IDisposable
     {
         try
         {
-            lock (_reading)
+            lock (settle)
             {
                 // A check that was reading until now may have signalled the change this report is about; it is read below.
                 settle.Clear();
+                lock (_gate)
+                {
+                    if (_settle != settle) return;
+                    _seen = Unread; // stays when the reading fails: the change is still to be told
+                }
                 var now = Fingerprint();
                 lock (_gate)
                 {
