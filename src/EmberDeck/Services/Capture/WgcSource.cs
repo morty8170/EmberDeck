@@ -64,14 +64,24 @@ internal sealed class WgcSource : IDisposable
     private static readonly Lazy<DispatcherQueue> Items = new(() => DispatcherQueueController.CreateOnDedicatedThread().DispatcherQueue);
 
     private readonly CaptureDevice _on;
+    /// <summary>For the few fields and the waiting pictures; the callback of Windows takes it.</summary>
     private readonly object _gate = new();
+    /// <summary>For ending a session and starting the next one. Never taken by a callback, which could be what such an end waits
+    /// for. Taken before <see cref="_gate"/>.</summary>
+    private readonly object _life = new();
+    private readonly Options _options;
     private readonly AutoResetEvent _arrived = new(false);
     private readonly FrameQueue<WgcFrame> _pictures = new(Waiting);
     private readonly GraphicsCaptureItem _item;
-    private readonly Direct3D11CaptureFramePool _pool;
-    private readonly GraphicsCaptureSession _session;
+    /// <summary>Windows gives one session to a pool, so both are renewed together.</summary>
+    private Direct3D11CaptureFramePool? _pool;
+    private GraphicsCaptureSession? _session;
+    /// <summary>Counts them: a late callback of an earlier pool changes nothing.</summary>
+    private int _run;
     private SizeInt32 _size;
     private bool _hdr, _disposed;
+    /// <summary>Size or kind of the pictures have changed: they come right again with a new session.</summary>
+    private bool _again;
     private volatile bool _gone;
     private volatile Exception? _broken;
 
@@ -84,22 +94,27 @@ internal sealed class WgcSource : IDisposable
 
     private WgcSource(CaptureDevice on, Func<GraphicsCaptureItem> create, Options options)
     {
-        _on = on; _hdr = options.Hdr;
+        _on = on; _options = options; _hdr = options.Hdr;
         _item = Create(create);
         _size = _item.Size;
         if (_size.Width <= 0 || _size.Height <= 0) throw new CaptureException(CaptureError.NoPicture);
-        _pool = Direct3D11CaptureFramePool.CreateFreeThreaded(on.Wrapped, PixelFormat, Buffers, _size);
         try
         {
-            _session = _pool.CreateCaptureSession(_item);
-            _session.IsCursorCaptureEnabled = options.Pointer;
-            GraphicsCapture.TrySetBorder(_session, false);
-            if (options.Interval is { } interval) GraphicsCapture.TrySetInterval(_session, interval);
             _item.Closed += Closed;
-            _pool.FrameArrived += Arrived;
-            _session.StartCapture();
+            Start(_run, PixelFormat, _size);
         }
         catch { Dispose(); throw; }
+    }
+
+    private void Start(int run, DirectXPixelFormat format, SizeInt32 size)
+    {
+        var pool = _pool = Direct3D11CaptureFramePool.CreateFreeThreaded(_on.Wrapped, format, Buffers, size);
+        pool.FrameArrived += (from, _) => Arrived(from, run);
+        var session = _session = pool.CreateCaptureSession(_item);
+        session.IsCursorCaptureEnabled = _options.Pointer;
+        GraphicsCapture.TrySetBorder(session, false);
+        if (_options.Interval is { } interval) GraphicsCapture.TrySetInterval(session, interval);
+        session.StartCapture();
     }
 
     /// <param name="monitor">HMONITOR, never 0.</param>
@@ -122,19 +137,47 @@ internal sealed class WgcSource : IDisposable
 
     /// <summary>The latest picture not after this moment; null when nothing new was shown.</summary>
     /// <param name="until">By <see cref="SynchApi.Now"/>.</param>
-    public WgcFrame? Next(long until) { lock (_gate) return _disposed ? null : _pictures.Take(until); }
+    public WgcFrame? Next(long until)
+    {
+        Renew();
+        lock (_gate) return _disposed || _again ? null : _pictures.Take(until);
+    }
 
-    /// <summary>After HDR was switched on or off: the other kind of pictures, without starting anew.</summary>
+    /// <summary>After HDR was switched on or off: the other kind of pictures.</summary>
     public void Switch(bool hdr)
     {
         lock (_gate)
         {
             if (_disposed || _hdr == hdr) return;
             _hdr = hdr;
-            _pictures.Clear();
-            _pool.Recreate(_on.Wrapped, PixelFormat, Buffers, _size);
+            _again = true;
         }
+        Renew();
     }
+
+    /// <summary>A new session after a change. Other buffers alone are not enough: Windows sends the next picture only when
+    /// something moves, so a still screen would have none; a session always begins with one.</summary>
+    private void Renew()
+    {
+        lock (_gate) if (!_again || _disposed) return;
+        lock (_life)
+            try
+            {
+                SizeInt32 size; DirectXPixelFormat format; int run;
+                lock (_gate)
+                {
+                    if (!_again || _disposed) return;
+                    _pictures.Clear();
+                    (_again, run, size, format) = (false, ++_run, _size, PixelFormat);
+                }
+                Stop();
+                Start(run, format, size);
+            }
+            // The driver was reset, or the screen has gone meanwhile: said by Broken, like everything a callback runs into.
+            catch (Exception ex) when (ex is not OutOfMemoryException) { _broken = ex; Log.Swallow("capture-frame", ex); }
+    }
+
+    private void Stop() { _session?.Dispose(); _pool?.Dispose(); (_session, _pool) = (null, null); }
 
     private DirectXPixelFormat PixelFormat => _hdr ? DirectXPixelFormat.R16G16B16A16Float : DirectXPixelFormat.B8G8R8A8UIntNormalized;
 
@@ -152,24 +195,22 @@ internal sealed class WgcSource : IDisposable
     private void Closed(GraphicsCaptureItem item, object args) { _gone = true; Wake(); }
 
     /// <summary>On a thread of Windows: nothing may escape from here.</summary>
-    private void Arrived(Direct3D11CaptureFramePool pool, object args)
+    private void Arrived(Direct3D11CaptureFramePool pool, int run)
     {
         try
         {
             lock (_gate)
             {
-                if (_disposed) return;
+                if (_disposed || run != _run) return;
                 while (pool.TryGetNextFrame() is { } frame)
                 {
                     var size = frame.ContentSize;
-                    if (size.Width == _size.Width && size.Height == _size.Height) { _pictures.Add(new WgcFrame(frame), frame.SystemRelativeTime.Ticks); continue; }
+                    if (!_again && size.Width == _size.Width && size.Height == _size.Height) { _pictures.Add(new WgcFrame(frame), frame.SystemRelativeTime.Ticks); continue; }
                     frame.Dispose();
                     if (size.Width <= 0 || size.Height <= 0) continue;
-                    // Another resolution or a window that was made larger: this picture would be cut off, the next one is whole.
-                    _size = size;
-                    _pictures.Clear();
-                    pool.Recreate(_on.Wrapped, PixelFormat, Buffers, size);
-                    return;
+                    // Another resolution or a window that was made larger: this picture is cut off. Whoever asks for the next one
+                    // starts anew, not this callback.
+                    if (size.Width != _size.Width || size.Height != _size.Height) (_size, _again) = (size, true);
                 }
             }
         }
@@ -184,17 +225,18 @@ internal sealed class WgcSource : IDisposable
 
     public void Dispose()
     {
-        lock (_gate)
+        lock (_life)
         {
-            if (_disposed) return;
-            _disposed = true;
-            _pictures.Clear();
+            lock (_gate)
+            {
+                if (_disposed) return;
+                _disposed = true;
+                _pictures.Clear();
+            }
+            // Outside the inner lock: a callback that waits for it has to be able to end.
+            _item.Closed -= Closed;
+            Stop();
+            _arrived.Dispose();
         }
-        // Outside the lock: a callback that waits for it has to be able to end.
-        _item.Closed -= Closed;
-        _pool.FrameArrived -= Arrived;
-        _session?.Dispose();
-        _pool.Dispose();
-        _arrived.Dispose();
     }
 }

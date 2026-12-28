@@ -66,6 +66,7 @@ internal sealed class ColourWindow : IDisposable
         [.. Enumerable.Range(0, count).Select(i => (picture.Height / 2 * picture.Width + (2 * i + 1) * picture.Width / (2 * count)) * 4).Select(at => ((int)picture.Pixels[at + 2], (int)picture.Pixels[at + 1], (int)picture.Pixels[at]))];
 }
 
+[Collection(DesktopCollection.Name)]
 public sealed class CaptureWindowTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private static readonly (int, int, int)[] Expected = [.. ColourWindow.Colours.Select(c => ((int)c.R, (int)c.G, (int)c.B))];
@@ -95,6 +96,30 @@ public sealed class CaptureWindowTests(Xunit.Abstractions.ITestOutputHelper outp
     }
 
     [CaptureWindowFact]
+    public void A_picture_that_stands_still_comes_again_after_every_change()
+    {
+        // Windows sends a new picture only when something moves. After HDR or the resolution was switched nothing has to.
+        using var window = new ColourWindow();
+        using var on = Card();
+        using var source = WgcSource.OfWindow(on, window.Handle, new());
+        source.Wait(TimeSpan.FromSeconds(1), default)!.Dispose();
+        Thread.Sleep(200); source.Next(long.MaxValue)?.Dispose(); // all is quiet
+        var missing = new List<string>();
+        for (var i = 0; i < 10; i++)
+        {
+            source.Switch(i % 2 == 0);
+            using (var after = source.Wait(TimeSpan.FromSeconds(1), default)) if (after == null) missing.Add("switched " + i);
+            var width = 640 + (i % 2 == 0 ? 200 : 0);
+            window.Resize(width, 320);
+            var watch = Stopwatch.StartNew(); var there = false;
+            while (!there && watch.ElapsedMilliseconds < 1000) { using var after = source.Wait(TimeSpan.FromMilliseconds(200), default); there = after?.Width == source.Size.Width && after.Texture.Describe().Width == after.Width && source.Size.Width != (i % 2 == 0 ? 640 : 840); }
+            if (!there) missing.Add("resized " + i);
+        }
+        Assert.Empty(missing);
+        Assert.Null(source.Broken);
+    }
+
+    [CaptureWindowFact]
     public void It_goes_on_after_another_picture_kind_and_another_size_and_says_when_the_window_is_gone()
     {
         using var window = new ColourWindow();
@@ -104,15 +129,15 @@ public sealed class CaptureWindowTests(Xunit.Abstractions.ITestOutputHelper outp
         using (var first = source.Wait(TimeSpan.FromSeconds(1), default)) Assert.InRange(first!.At, before - 10_000_000, SynchApi.Now + 1_000_000); // the same clock
 
         window.Show((255, 0, 0), (0, 0, 255));
-        Assert.Equal([(255, 0, 0), (0, 0, 255)], Until(p => ColourWindow.Read(p, 2)[0] == (255, 0, 0), null));
+        Assert.Equal([(255, 0, 0), (0, 0, 255)], Until("other colours", p => ColourWindow.Read(p, 2)[0] == (255, 0, 0), null));
 
         source.Switch(true);
         window.Show((0, 255, 0), (0, 0, 0));
-        Assert.Equal([(0, 255, 0), (0, 0, 0)], Until(p => ColourWindow.Read(p, 2)[0] == (0, 255, 0), 1));
+        Assert.Equal([(0, 255, 0), (0, 0, 0)], Until("half floats", p => ColourWindow.Read(p, 2)[0] == (0, 255, 0), 1));
 
         var size = source.Size;
         window.Resize(960, 320);
-        Assert.Equal([(0, 255, 0), (0, 0, 0)], Until(p => p.Width > size.Width, 1));
+        Assert.Equal([(0, 255, 0), (0, 0, 0)], Until("larger", p => p.Width > size.Width, 1));
         Assert.True(source.Size.Width > size.Width);
 
         Assert.False(source.Gone);
@@ -125,12 +150,12 @@ public sealed class CaptureWindowTests(Xunit.Abstractions.ITestOutputHelper outp
         Assert.Null(source.Wait(TimeSpan.FromSeconds(5), default));
         Assert.Null(source.Broken);
 
-        (int, int, int)[] Until(Func<CapturedPicture, bool> there, double? white)
+        (int, int, int)[] Until(string what, Func<CapturedPicture, bool> there, double? white)
         {
-            for (var tries = 0; tries < 30; tries++)
+            for (var tries = 0; tries < 6; tries++)
                 try { var picture = ScreenshotTaker.Read(on, source, white, default); if (there(picture)) return ColourWindow.Read(picture, 2); }
                 catch (CaptureException ex) when (ex.Error == CaptureError.NoPicture) { /* nothing new was drawn yet */ }
-            throw new TimeoutException("The new picture never came.");
+            throw new TimeoutException($"The new picture never came: {what}, {source.Size}, {source.Broken?.Message}");
         }
     }
 
