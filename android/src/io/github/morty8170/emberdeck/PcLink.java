@@ -51,6 +51,11 @@ final class PcLink {
         return why;
     }
 
+    /** There was a session and it is gone: the next one may take a while. */
+    boolean lost() {
+        return session != null && !session.isOpen();
+    }
+
     /** The open session, or a new one; null when there is none (see why) or the person cancelled. */
     PcSession session() throws InterruptedException {
         PcSession open = usable();

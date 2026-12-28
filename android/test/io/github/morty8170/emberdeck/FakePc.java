@@ -9,6 +9,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -39,6 +40,7 @@ final class FakePc implements AutoCloseable {
         long seq;
         volatile OutputStream stream;
         volatile boolean closed;
+        volatile boolean silent;
 
         Session(String id, String device, byte[] key) {
             this.id = id;
@@ -85,7 +87,7 @@ final class FakePc implements AutoCloseable {
     final List<String> pieceFaults = new ArrayList<>();
     /** The same for commands, "files.end drop": "drop" (done, but no answer and the session ends), "429", "error", "wrong-proof", or a word of the contract. */
     final List<String> commandFaults = new ArrayList<>();
-    /** The same for a sign-in: "503" at /api/session; "4408", "4401", "4403", "4429", "bad-mac" at /api/auth. */
+    /** The same for a sign-in: "503" at /api/session; "4408", "4401", "4403", "4429", "bad-mac", "silent-stream" (the stream never answers) at /api/auth. */
     final List<String> signInFaults = new ArrayList<>();
     final List<String> commands = new ArrayList<>();
     final List<String> hellos = new ArrayList<>();
@@ -308,7 +310,9 @@ final class FakePc implements AutoCloseable {
             return;
         }
         String id = Macs.random(random, 16);
-        sessions.put(id, new Session(id, device, Macs.hmac(key, "sess", open[0], nonceC)));
+        Session s = new Session(id, device, Macs.hmac(key, "sess", open[0], nonceC));
+        s.silent = "silent-stream".equals(fault);
+        sessions.put(id, s);
         String mac = "bad-mac".equals(fault) ? Macs.random(random, 32) : Macs.text(Macs.hmac(key, "ready", open[0], nonceC));
         answer(x, 200, "{\"t\":\"ready\",\"tier\":\"" + tier + "\",\"scopes\":[],\"name\":\"Testger\\u00E4t\"" + (mayFiles ? ",\"files\":true" : "") + ",\"mac\":\"" + mac + "\",\"session\":\"" + id + "\"}");
     }
@@ -329,6 +333,9 @@ final class FakePc implements AutoCloseable {
             return;
         }
         body(x);
+        if (s.silent) {
+            return;
+        }
         note(x, "200");
         x.getResponseHeaders().set("Content-Type", "text/event-stream; charset=utf-8");
         x.sendResponseHeaders(200, 0);
@@ -582,6 +589,9 @@ final class FakePc implements AutoCloseable {
                 }
                 case "/received" -> out = pc.received();
                 case "/fault" -> pc.pieceFaults.add(value);
+                // Something that never finishes an answer, for the cable's port: answers with its own port. One byte a second,
+                // because the app's shortest time-out for a single wait is two.
+                case "/slow" -> out = Integer.toString(URI.create(new SlowPc(SlowPc.Way.HEAD, 1000).base()).getPort());
                 case "/shown" -> out = String.join("\n", pc.notices.shown(value).values());
                 case "/log" -> {
                     synchronized (pc.notices) {

@@ -252,6 +252,112 @@ final class FileSenderTest {
         }
     }
 
+    private static int stored(Setup s) {
+        synchronized (s.pc.requests) {
+            return (int) s.pc.requests.stream().filter("POST /api/upload 200"::equals).count();
+        }
+    }
+
+    void testTryAgainAfterTheUploadWasGivenUpSendsEveryPieceOnce() throws Exception {
+        try (Setup s = new Setup()) {
+            Bytes f = file("a.jpg", 900_000);
+            s.pc.pieceFaults.addAll(List.of("mac", "mac"));
+            FileSender sender = new FileSender(s.link, f, s.phone, (sent, size, waiting) -> { });
+            Expect.equal("failed", sender.run().word(), "the wrong MAC twice in a row");
+            arrived(s, sender.run(), "a.jpg", f.bytes, "try again");
+            Expect.equal(4, stored(s), "four pieces, none of them twice");
+            Expect.equal(2, s.pc.begun, "one new upload");
+        }
+        // The PC dropped the upload in the middle, and at the very end.
+        for (String where : new String[] {"piece", "files.end space", "files.end folder"}) {
+            try (Setup s = new Setup()) {
+                Bytes f = file("a.jpg", 900_000);
+                boolean[] once = {false};
+                if (!where.equals("piece")) {
+                    s.pc.commandFaults.add(where);
+                }
+                FileSender sender = new FileSender(s.link, f, s.phone, (sent, size, waiting) -> {
+                    if (where.equals("piece") && sent > 300_000 && !once[0]) {
+                        once[0] = true;
+                        s.pc.pieceFaults.add("space");
+                    }
+                });
+                String word = sender.run().word();
+                Expect.that(word.equals("space") || word.equals("folder"), where + ": " + word);
+                int before = stored(s);
+                arrived(s, sender.run(), "a.jpg", f.bytes, where + ", try again");
+                Expect.equal(4, stored(s) - before, where + ": four pieces");
+                Expect.equal(2, s.pc.begun, where + ": one new upload, not two");
+            }
+        }
+    }
+
+    void testAFileWithoutAnEndIsNotReadForever() throws Exception {
+        try (Setup s = new Setup()) {
+            long[] read = {0};
+            FileSender.Source endless = new FileSender.Source() {
+                @Override
+                public String name() {
+                    return "endless";
+                }
+
+                @Override
+                public String type() {
+                    return null;
+                }
+
+                @Override
+                public long size() {
+                    return -1;
+                }
+
+                @Override
+                public InputStream open() {
+                    return new InputStream() {
+                        @Override
+                        public int read() {
+                            return 0;
+                        }
+
+                        @Override
+                        public int read(byte[] b, int off, int len) throws IOException {
+                            read[0] += len;
+                            if (read[0] > UploadKeys.LARGEST + 10L * UploadKeys.PIECE) {
+                                throw new IOException("the test stops here");
+                            }
+                            return len;
+                        }
+                    };
+                }
+            };
+            Expect.equal("size", new FileSender(s.link, endless, s.phone, (sent, size, waiting) -> { }).run().word(), "more than 4 GB is all that has to be known");
+            Expect.that(s.pc.commands.isEmpty(), "the PC is not even asked");
+        }
+    }
+
+    void testWhoeverDripsOnTheCableDoesNotHoldTheFilesUp() throws Exception {
+        try (Setup s = new Setup(); SlowPc slow = new SlowPc(SlowPc.Way.HEAD, 1000)) {
+            s.phone.ways.add(0, slow.base());
+            s.link.cable = slow.base();
+            Bytes f = file("a", 10);
+            FileSender.Result[] r = new FileSender.Result[1];
+            long ms = SlowPc.took(() -> r[0] = s.send(f), 10_000);
+            Expect.that(ms < 7000, "over the Wi-Fi after a few seconds: " + ms);
+            arrived(s, r[0], "a", f.bytes, "over the next way");
+        }
+    }
+
+    void testAStreamThatNeverOpensIsGivenUpLikeEveryOtherRequest() throws Exception {
+        try (Setup s = new Setup()) {
+            s.pc.signInFaults.add("silent-stream");
+            Bytes f = file("a", 10);
+            FileSender.Result[] r = new FileSender.Result[1];
+            long ms = SlowPc.took(() -> r[0] = s.send(f), 25_000);
+            Expect.that(ms < 16_000, "the next try after twelve seconds: " + ms);
+            arrived(s, r[0], "a", f.bytes, "with the next session");
+        }
+    }
+
     void testNotNowIsNoStumble() throws Exception {
         try (Setup s = new Setup()) {
             for (int i = 0; i < 40; i++) {
@@ -279,6 +385,36 @@ final class FileSenderTest {
             });
             arrived(s, sender.run(), "a.jpg", f.bytes, "restarted");
             Expect.equal(2, f.opened, "from the start, by itself");
+        }
+    }
+
+    void testALinkThatBreaksBetweenTwoPiecesIsSaidAtOnce() throws Exception {
+        try (Setup s = new Setup()) {
+            boolean[] waiting = {false};
+            List<Boolean> said = new ArrayList<>();
+            s.phone.onPause = () -> {
+                said.add(waiting[0]);
+                s.pc.away = false;
+            };
+            boolean[] once = {false};
+            Bytes f = file("a.jpg", 900_000);
+            FileSender sender = new FileSender(s.link, f, s.phone, (sent, size, waits) -> {
+                waiting[0] = waits;
+                if (sent > 300_000 && !once[0]) {
+                    once[0] = true;
+                    s.pc.away = true;
+                    s.pc.endSessions();
+                    try {
+                        // Time for the app to notice it by the stream, before the next piece.
+                        Thread.sleep(300);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+            });
+            arrived(s, sender.run(), "a.jpg", f.bytes, "goes on by itself");
+            Expect.that(!said.isEmpty() && said.get(0), "while it looks for the PC the screen says that it waits: " + said);
+            Expect.that(!waiting[0], "and in the end no more");
         }
     }
 

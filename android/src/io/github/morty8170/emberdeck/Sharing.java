@@ -24,6 +24,16 @@ final class Sharing {
         long wall();
     }
 
+    /** How sharing ended. */
+    enum Ended {
+        /** Off, and the PC is told as soon as it can be reached (also when nothing was on). */
+        FAREWELL,
+        /** Off, but there was no room for the farewell: the PC forgets by itself after a day. */
+        SILENT,
+        /** The file could be neither written nor deleted: it is still on. */
+        STILL_ON
+    }
+
     private final Disk disk;
     private final SecureRandom random = new SecureRandom();
 
@@ -42,6 +52,8 @@ final class Sharing {
     /**
      * The person's yes on the app's own screen. {@code key}: {device, key} of the pairing; {@code proven}: the profile's
      * network addresses are the paired PC's (otherwise only the cable, until a cable proof brings them).
+     * False: it could not be kept (no room). Then nothing is shared at all: the choice before it may allow what the
+     * person just took back.
      */
     synchronized boolean switchOn(String[] key, Profile profile, boolean proven, ShareChoice choice) {
         if (key == null || profile == null || !Handover.validDevice(key[0]) || Macs.bytes(key[1], 32) == null) {
@@ -53,11 +65,27 @@ final class Sharing {
         if (!proven && before.on() != null && before.fits(key[0], shareKey)) {
             ways = before.on().ways();
         }
-        return write(before, before.switchedOn(new Handover.On(key[0], shareKey, ways, choice)));
+        if (write(before, before.switchedOn(new Handover.On(key[0], shareKey, ways, choice)))) {
+            return true;
+        }
+        if (before.on() != null) {
+            switchOff();
+        }
+        return false;
     }
 
-    /** Switched off, or no reason to share any more: from this write on nothing but the farewell can be sent. */
-    synchronized boolean switchOff() {
+    /**
+     * Switched off, or no reason to share any more: from this write on nothing but the farewell can be sent. Without room
+     * for the farewell the file goes, which needs none: without it nothing is sent at all.
+     */
+    synchronized Ended switchOff() {
+        if (farewell()) {
+            return Ended.FAREWELL;
+        }
+        return disk.write(null) ? Ended.SILENT : Ended.STILL_ON;
+    }
+
+    private boolean farewell() {
         Handover before = now();
         return write(before, before.ended(disk.wall(), Macs.random(random, 12)));
     }
@@ -69,11 +97,12 @@ final class Sharing {
     }
 
     /**
-     * Called before another key is stored or the key goes ({@code next} null). False: the file could not be written, and
-     * then the key must stay as it is - first the file, then the key, so a new PC never meets a yes meant for the old one.
+     * Called before another key is stored or the key goes ({@code next} null): first the file, then the key, so a new PC
+     * never meets a yes meant for the old one. False with another key: the file could not be written, and then the key must
+     * stay as it is. A key that goes goes in any case; then false means that only the next opening of the app ends sharing.
      */
     synchronized boolean keyChanging(String[] next) {
-        return fits(next) || switchOff();
+        return fits(next) || (next == null ? switchOff() != Ended.STILL_ON : farewell());
     }
 
     private boolean fits(String[] key) {

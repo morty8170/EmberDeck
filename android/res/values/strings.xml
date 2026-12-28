@@ -31,6 +31,9 @@
     <string name="notices_switch">Show on the PC</string>
     <string name="notices_off">Off. Nothing goes to the PC.</string>
     <string name="notices_off_ask">Off. Android asks once whether EmberDeck may read notifications.</string>
+    <string name="notices_no_room">Off. The phone’s storage is full, so this could not be saved. Free some space, then switch it on again.</string>
+    <string name="notices_off_untold">Off. The phone’s storage is full, so the PC could not be told: what is already there disappears after 24 hours at the latest.</string>
+    <string name="notices_still_on">This could not be saved, so nothing has changed yet. Restart the phone and try again.</string>
     <string name="notices_denied">Android has not allowed it yet. If the switch there is grey: open EmberDeck’s app info, tap the menu at the top right and choose “Allow restricted settings”.</string>
     <string name="notices_no_app">On. Choose at least one app below.</string>
     <string name="notices_on">On. Encrypted on the way to your PC.</string>

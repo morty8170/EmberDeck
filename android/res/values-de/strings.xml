@@ -28,6 +28,9 @@
     <string name="notices_switch">Am PC zeigen</string>
     <string name="notices_off">Aus. An den PC geht nichts.</string>
     <string name="notices_off_ask">Aus. Android fragt einmal, ob EmberDeck Mitteilungen lesen darf.</string>
+    <string name="notices_no_room">Aus. Der Speicher des Handys ist voll, deshalb ließ sich das nicht speichern. Mach etwas Platz frei und schalte es dann wieder ein.</string>
+    <string name="notices_off_untold">Aus. Der Speicher des Handys ist voll, deshalb weiß der PC nichts davon: Was schon dort steht, verschwindet spätestens nach 24 Stunden.</string>
+    <string name="notices_still_on">Das ließ sich nicht speichern, es gilt noch wie vorher. Starte das Handy neu und versuche es noch einmal.</string>
     <string name="notices_denied">Android hat es noch nicht erlaubt. Ist der Schalter dort grau: Öffne die App-Info von EmberDeck, tippe oben rechts auf das Menü und wähle „Eingeschränkte Einstellungen zulassen“.</string>
     <string name="notices_no_app">An. Wähle unten mindestens eine App.</string>
     <string name="notices_on">An. Auf dem Weg zum PC verschlüsselt.</string>

@@ -119,6 +119,7 @@ final class CredentialStore {
         return prefs.edit().putString(DEVICE, device).putString(KEY, key).commit();
     }
 
+    /** The person forgets the PC: sharing ends first, if need be without a farewell, and the key goes in any case. */
     synchronized void clearKey() {
         sharing.keyChanging(null);
         prefs.edit().remove(DEVICE).remove(KEY).apply();
@@ -152,13 +153,13 @@ final class CredentialStore {
         return sharing.now();
     }
 
-    /** The person's yes and choice on the app's own screen; false when it could not be kept. */
+    /** The person's yes and choice on the app's own screen; false when it could not be kept (then nothing is shared). */
     synchronized boolean shareOn(ShareChoice choice) {
         return sharing.switchOn(loadKey(), loadProfile(), !launchOpen(), choice);
     }
 
-    void shareOff() {
-        sharing.switchOff();
+    Sharing.Ended shareOff() {
+        return sharing.switchOff();
     }
 
     /** See Sharing.opened: true when the app has to send the farewell itself. */

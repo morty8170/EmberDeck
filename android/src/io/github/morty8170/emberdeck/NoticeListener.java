@@ -205,7 +205,7 @@ public final class NoticeListener extends NotificationListenerService implements
 
     @Override
     public NotifyCourier.Reply send(String base, String body) {
-        return NoticeShare.send(call, base, body);
+        return NotifyCourier.post(call, base, body);
     }
 
     @Override

@@ -15,7 +15,10 @@ final class SharingTest {
     private static final class Disk implements Sharing.Disk {
         String file;
         String done;
+        /** No room for a file; an old one can still be deleted. */
         boolean full;
+        /** Not even that. */
+        boolean stuck;
         long wall = 1000;
         final List<String> writes = new ArrayList<>();
 
@@ -26,7 +29,7 @@ final class SharingTest {
 
         @Override
         public boolean write(String text) {
-            if (full) {
+            if (stuck || (full && text != null)) {
                 return false;
             }
             file = text;
@@ -99,8 +102,42 @@ final class SharingTest {
         sharing.switchOn(A, HOME, true, CHOICE);
         disk.full = true;
         Expect.that(!sharing.keyChanging(B), "first the file, then the key: a new PC must never meet the old yes");
+        Expect.that(sharing.now().on() != null, "the pairing stays, and what belongs to it");
         disk.full = false;
         Expect.that(sharing.keyChanging(B), "later");
+    }
+
+    void testAForgottenPairingSharesNothingAlsoWithoutRoomForTheFarewell() {
+        sharing.switchOn(A, HOME, true, CHOICE);
+        disk.full = true;
+        Expect.that(sharing.keyChanging(null), "the key may go");
+        Expect.equal(Handover.EMPTY, sharing.now(), "nothing is shared any more; the PC forgets by itself after a day");
+    }
+
+    void testSwitchingOffAlwaysStopsContent() {
+        sharing.switchOn(A, HOME, true, CHOICE);
+        Expect.equal(Sharing.Ended.FAREWELL, sharing.switchOff(), "the ordinary way");
+        sharing.switchOn(A, HOME, true, CHOICE);
+        disk.full = true;
+        Expect.equal(Sharing.Ended.SILENT, sharing.switchOff(), "no room: off all the same, but the PC is not told");
+        Expect.that(sharing.now().on() == null, "off");
+        disk.full = false;
+        sharing.switchOn(A, HOME, true, CHOICE);
+        disk.stuck = true;
+        Expect.equal(Sharing.Ended.STILL_ON, sharing.switchOff(), "nothing helps: the screen must say so");
+        Expect.that(!sharing.keyChanging(null), "and nobody is told that it worked");
+        disk.stuck = false;
+        disk.full = true;
+        sharing.opened(null, true);
+        Expect.that(sharing.now().on() == null, "the next opening of the app puts it right, also without room");
+    }
+
+    void testAChoiceThatCannotBeKeptEndsSharing() {
+        sharing.switchOn(A, HOME, true, CHOICE);
+        disk.full = true;
+        Expect.that(!sharing.switchOn(A, HOME, true, new ShareChoice(List.of(), false, false)), "an app was unticked, but there is no room");
+        Expect.that(sharing.now().on() == null, "the old choice must not go on: the person took it back");
+        Expect.that(!sharing.switchOn(A, HOME, true, CHOICE) && sharing.now().on() == null, "switching on without room: stays off");
     }
 
     void testOpeningTheAppPutsThingsRight() {

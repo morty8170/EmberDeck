@@ -99,6 +99,10 @@ final class FileSender {
                 if (size > UploadKeys.LARGEST) {
                     return ended("size");
                 }
+                if (link.lost()) {
+                    // Noticed between two requests: said before the PC is looked for, which may take minutes.
+                    progress.at(pos, size, true);
+                }
                 PcSession now = link.session();
                 if (now == null) {
                     return cancelled ? leave("cancelled") : ended(link.why());
@@ -138,9 +142,28 @@ final class FileSender {
             link.allow();
             session.command("files.cancel", "{\"upload\":\"" + upload + "\"}", 5000);
         }
-        upload = null;
-        shut();
+        fresh();
         return ended(word);
+    }
+
+    /** The PC dropped this upload: the next one, if there is one, begins with the first byte. */
+    private Result dropped(String word) {
+        fresh();
+        return ended(word);
+    }
+
+    /** Nothing of the upload before counts any more: a new wish, the file from its start. */
+    private void fresh() {
+        upload = null;
+        once = null;
+        key = null;
+        askWhere = false;
+        pos = 0;
+        held = 0;
+        number = 0;
+        sum = null;
+        whole = null;
+        shut();
     }
 
     /* ---------------- reading ---------------- */
@@ -177,14 +200,17 @@ final class FileSender {
         }
     }
 
-    /** The real size, by reading the file once: the other app did not know it, or said something else. */
+    /**
+     * The real size, by reading the file once: the other app did not know it, or said something else. Beyond the largest
+     * file there is nothing more to learn, and another app's stream may have no end.
+     */
     private long measure() throws Unreadable {
         measured = true;
         long count = 0;
         progress.at(0, -1, false);
         in = opened();
         int n;
-        while (!cancelled && (n = read(in, piece, 0, piece.length)) >= 0) {
+        while (!cancelled && count <= UploadKeys.LARGEST && (n = read(in, piece, 0, piece.length)) >= 0) {
             count += n;
         }
         shut();
@@ -352,8 +378,7 @@ final class FileSender {
                 return startOver();
             case "space":
             case "rights":
-                upload = null;
-                return ended(word);
+                return dropped(word);
             case "not-now":
                 if (++notNow > NOT_NOW_LIMIT) {
                     return ended("failed");
@@ -415,8 +440,7 @@ final class FileSender {
                     return stumble();
                 case "space":
                 case "folder":
-                    upload = null;
-                    return ended(error);
+                    return dropped(error);
                 default:
                     return leave("failed");
             }
@@ -472,16 +496,7 @@ final class FileSender {
     }
 
     private Result startOver() {
-        upload = null;
-        once = null;
-        key = null;
-        askWhere = false;
-        pos = 0;
-        held = 0;
-        number = 0;
-        sum = null;
-        whole = null;
-        shut();
+        fresh();
         if (++restarts > RESTART_LIMIT) {
             restarts = 0;
             return ended("failed");

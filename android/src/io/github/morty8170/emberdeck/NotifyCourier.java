@@ -1,5 +1,6 @@
 package io.github.morty8170.emberdeck;
 
+import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -133,6 +134,13 @@ final class NotifyCourier {
 
     NotifyCourier(World world) {
         this.world = world;
+    }
+
+    /** One request to the PC over real HTTP, with the contract's limits. */
+    static Reply post(PcHttp.Call call, String base, String body) {
+        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        PcHttp.Answer answer = PcHttp.post(call, base, NotifyCrypto.PATH, new String[] {"Content-Type", "application/json"}, bytes, bytes.length, 2000, 5000, 1024);
+        return new Reply(answer.stood(), answer.status(), answer.body());
     }
 
     /* ---------------- events ---------------- */

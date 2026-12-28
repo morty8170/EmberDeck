@@ -77,6 +77,8 @@ public final class NoticeSetupActivity extends Activity {
     private boolean asked;
     private boolean denied;
     private boolean setting;
+    /** Something could not be kept because the phone has no room: the sentence that says what became of it, or 0. */
+    private int noRoom;
 
     private Switch on;
     private TextView state;
@@ -151,8 +153,10 @@ public final class NoticeSetupActivity extends Activity {
             return;
         }
         denied = false;
+        noRoom = 0;
         if (!wanted) {
-            store.shareOff();
+            Sharing.Ended ended = store.shareOff();
+            noRoom = ended == Sharing.Ended.SILENT ? R.string.notices_off_untold : ended == Sharing.Ended.STILL_ON ? R.string.notices_still_on : 0;
             NoticeShare.poke(this);
         } else if (NoticeShare.allowed(this)) {
             switchOn();
@@ -164,9 +168,10 @@ public final class NoticeSetupActivity extends Activity {
     }
 
     private void switchOn() {
-        if (store.shareOn(choice())) {
-            NoticeShare.poke(this);
-        }
+        // Without room for the new choice sharing is off: the old one may allow what was just taken back.
+        boolean kept = store.shareOn(choice());
+        noRoom = kept ? 0 : store.share().on() == null ? R.string.notices_no_room : R.string.notices_still_on;
+        NoticeShare.poke(this);
     }
 
     /** Something about the choice changed; while sharing is on it counts at once. */
@@ -216,6 +221,8 @@ public final class NoticeSetupActivity extends Activity {
             text = getString(R.string.notices_unsupported);
         } else if (!paired) {
             text = getString(R.string.notices_not_paired);
+        } else if (noRoom != 0) {
+            text = getString(noRoom);
         } else if (denied) {
             text = getString(R.string.notices_denied);
         } else if (!sharing) {

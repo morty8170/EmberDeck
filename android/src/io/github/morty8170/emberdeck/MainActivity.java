@@ -48,9 +48,7 @@ import android.widget.FrameLayout;
 import android.widget.Toast;
 
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.Proxy;
@@ -1082,30 +1080,37 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
      * Never a kept-alive connection: one opened through adb reverse outlives the cable rule and would still answer.
      */
     private static boolean probe(String url) {
-        HttpURLConnection c = null;
+        HttpURLConnection c;
         try {
             c = open(url);
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
+        try (PcHttp.Limit time = new PcHttp.Limit(c, 2L * PROBE_TIMEOUT_MS)) {
             c.setRequestMethod("HEAD");
             return c.getResponseCode() == 200;
         } catch (IOException | RuntimeException e) {
             return false;
         } finally {
-            if (c != null) {
-                c.disconnect();
-            }
+            PcHttp.disconnect(c);
         }
     }
 
     /**
      * The cable proof (CableProof) against http://127.0.0.1:port: PROOF_OK only for EmberDeck holding this device's key;
-     * PROOF_BUSY for 429, 503 or a timeout; PROOF_FOREIGN for a wrong MAC, 404 or any other answer; PROOF_GONE when
-     * nothing answers.
+     * PROOF_BUSY for 429, 503 or a timeout (also of the whole: something that sends a byte now and then must not hold
+     * every later check up); PROOF_FOREIGN for a wrong MAC, 404 or any other answer; PROOF_GONE when nothing answers.
      */
     private int prove(int port, String[] key) {
         String nonce = CableProof.newNonce(random);
-        HttpURLConnection c = null;
+        HttpURLConnection c;
         try {
             c = open(Connection.cableUrl(port) + CableProof.PATH.substring(1));
+        } catch (IOException | RuntimeException e) {
+            return PROOF_GONE;
+        }
+        PcHttp.Limit time = new PcHttp.Limit(c, 2L * PROBE_TIMEOUT_MS);
+        try {
             c.setRequestMethod("POST");
             c.setDoOutput(true);
             c.setRequestProperty("Content-Type", "application/json");
@@ -1118,16 +1123,15 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             if (status == 429 || status == 503) {
                 return PROOF_BUSY;
             }
-            String answer = status == 200 ? read(c.getInputStream(), 1024) : null;
+            String answer = status == 200 ? PcHttp.read(c.getInputStream(), 1024, time) : null;
             return CableProof.verify(key[1], nonce, status, answer) ? PROOF_OK : PROOF_FOREIGN;
         } catch (SocketTimeoutException e) {
             return PROOF_BUSY;
         } catch (IOException | RuntimeException e) {
-            return PROOF_GONE;
+            return time.over() ? PROOF_BUSY : PROOF_GONE;
         } finally {
-            if (c != null) {
-                c.disconnect();
-            }
+            time.close();
+            PcHttp.disconnect(c);
         }
     }
 
@@ -1139,21 +1143,6 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         c.setInstanceFollowRedirects(false);
         c.setUseCaches(false);
         return c;
-    }
-
-    private static String read(InputStream in, int limit) throws IOException {
-        try (InputStream stream = in) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buffer = new byte[256];
-            int n;
-            while ((n = stream.read(buffer)) > 0) {
-                if (out.size() + n > limit) {
-                    return null;
-                }
-                out.write(buffer, 0, n);
-            }
-            return new String(out.toByteArray(), StandardCharsets.UTF_8);
-        }
     }
 
     private void watchNetwork() {

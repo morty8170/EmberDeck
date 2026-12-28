@@ -11,13 +11,12 @@ import android.net.NetworkCapabilities;
 import android.os.Build;
 import android.os.SystemClock;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * The Android side of sharing notifications that the main process and the listener both need: Android's own access, the
- * ways to the PC right now, one request, and the word to the listener that something changed.
+ * ways to the PC right now, and the word to the listener that something changed.
  */
 final class NoticeShare {
     private NoticeShare() {
@@ -76,12 +75,6 @@ final class NoticeShare {
                 || !can.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR));
     }
 
-    static NotifyCourier.Reply send(PcHttp.Call call, String base, String body) {
-        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-        PcHttp.Answer answer = PcHttp.post(call, base, NotifyCrypto.PATH, new String[] {"Content-Type", "application/json"}, bytes, bytes.length, 2000, 5000, 1024);
-        return new NotifyCourier.Reply(answer.stood(), answer.status(), answer.body());
-    }
-
     /**
      * The app was opened (its own thread; may take a few seconds). Puts sharing in step with the pairing and with Android's
      * access (Sharing.opened) and tells the listener. Without access there is no listener any more: then the farewell goes
@@ -129,7 +122,7 @@ final class NoticeShare {
 
             @Override
             public NotifyCourier.Reply send(String base, String body) {
-                return NoticeShare.send(call, base, body);
+                return NotifyCourier.post(call, base, body);
             }
 
             @Override

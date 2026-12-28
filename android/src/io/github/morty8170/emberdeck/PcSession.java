@@ -127,11 +127,18 @@ final class PcSession {
     /** Opens the stream (it must be there before the first command) and reads it in a thread of its own. */
     private boolean listen() {
         InputStream in;
+        HttpURLConnection c;
         try {
-            HttpURLConnection c = PcHttp.open(base, "/api/stream", CONNECT_MS, STREAM_MS);
-            synchronized (lock) {
-                stream = c;
-            }
+            c = PcHttp.open(base, "/api/stream", CONNECT_MS, STREAM_MS);
+        } catch (IOException | RuntimeException e) {
+            close();
+            return false;
+        }
+        synchronized (lock) {
+            stream = c;
+        }
+        // Until it is open it is a request like every other one; only then may it last.
+        try (PcHttp.Limit time = new PcHttp.Limit(c, CONNECT_MS + SIGN_IN_MS)) {
             c.setRequestMethod("POST");
             c.setDoOutput(true);
             c.setFixedLengthStreamingMode(2);
@@ -144,6 +151,7 @@ final class PcSession {
                 return false;
             }
             in = c.getInputStream();
+            time.check();
         } catch (IOException | RuntimeException e) {
             close();
             return false;

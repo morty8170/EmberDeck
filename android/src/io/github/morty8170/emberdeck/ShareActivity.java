@@ -39,9 +39,11 @@ import java.util.List;
  * (":share"), so neither the WebView nor the restart after a cable gap can end a transfer, and only reads the pairing. Any
  * app on the phone can start it with anything: only content: addresses of others are read (FileRules), names and sizes are
  * shown but never trusted, nothing goes out without the tap. The window stays open while it sends: the other app's
- * permission to read lasts exactly as long.
+ * permission to read lasts exactly as long. Android builds the window anew in the middle (light and dark, text size,
+ * language): what is sent belongs to {@link Transfer}, which goes along to the new window. Without a window nothing is
+ * sent.
  */
-public final class ShareActivity extends Activity implements PcLink.Phone {
+public final class ShareActivity extends Activity {
     /** More than anybody chooses by hand; an app that names more gets these. */
     private static final int MOST = 500;
     private static final int NAMED = 4;
@@ -50,15 +52,9 @@ public final class ShareActivity extends Activity implements PcLink.Phone {
     private static final int WIDEST = 480;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private final Object waiting = new Object();
-    private final List<Shared> files = new ArrayList<>();
     private CredentialStore store;
-    private Shipment shipment;
-    private boolean sending;
-    private boolean wasHidden;
-    private boolean hidden;
+    private Transfer transfer;
     private long backAt;
-    private boolean woken;
 
     private TextView title;
     private LinearLayout content;
@@ -69,19 +65,126 @@ public final class ShareActivity extends Activity implements PcLink.Phone {
     private ProgressBar bar;
     private TextView status;
 
+    /**
+     * The files of one share and their way to the PC, for as long as there is a window: the one that is built anew takes it
+     * over with everything (what goes, how far, how it ended) and can cancel it. Main thread, except where it says so.
+     */
+    private static final class Transfer implements PcLink.Phone {
+        final Context app;
+        final List<Shared> files = new ArrayList<>();
+        private final Handler ui = new Handler(Looper.getMainLooper());
+        private final Object waiting = new Object();
+        private boolean woken;
+        /** The window that shows it; null for the moment between two. */
+        ShareActivity window;
+        Shipment shipment;
+        /** Names and sizes were asked for. */
+        boolean asked;
+        boolean sending;
+        boolean cancelling;
+        /** The last word of the run that is on or over; null: none yet. */
+        Shipment.State last;
+        boolean hidden;
+        boolean wasHidden;
+
+        Transfer(Context app) {
+            this.app = app;
+        }
+
+        void askNames() {
+            new Thread(() -> {
+                for (Shared f : files) {
+                    f.ask();
+                }
+                ui.post(() -> {
+                    asked = true;
+                    if (window != null) {
+                        window.ask();
+                    }
+                });
+            }, "shared-names").start();
+        }
+
+        void start(String[] pairing, Profile profile) {
+            sending = true;
+            last = null;
+            if (shipment == null) {
+                PcLink link = new PcLink(this, pairing, PcSession.hello(BuildInfo.BRIDGE_API, BuildInfo.VERSION_NAME, webView()));
+                link.cable = Connection.cableUrl(profile.port());
+                shipment = new Shipment(link, this, files, state -> ui.post(() -> at(state)));
+            }
+            new Thread(shipment::run, "to-the-pc").start();
+        }
+
+        private void at(Shipment.State state) {
+            last = state;
+            if (state.finished()) {
+                sending = false;
+            }
+            if (window != null) {
+                window.show(state);
+            }
+        }
+
+        void stop() {
+            if (shipment != null) {
+                shipment.cancel();
+            }
+        }
+
+        /* the sender's phone (its thread) */
+
+        @Override
+        public List<String> ways() {
+            List<String> out = new ArrayList<>(3);
+            Profile p = CredentialStore.fromAnotherProcess(app).loadProfile();
+            if (p != null) {
+                out.add(Connection.cableUrl(p.port()));
+                out.addAll(Connection.networkWays(p));
+            }
+            return out;
+        }
+
+        @Override
+        public long now() {
+            return SystemClock.elapsedRealtime();
+        }
+
+        @Override
+        public void pause(long ms) throws InterruptedException {
+            long until = SystemClock.elapsedRealtime() + ms;
+            synchronized (waiting) {
+                woken = false;
+                long left;
+                while (!woken && (left = until - SystemClock.elapsedRealtime()) > 0) {
+                    waiting.wait(left);
+                }
+            }
+        }
+
+        @Override
+        public void wake() {
+            synchronized (waiting) {
+                woken = true;
+                waiting.notifyAll();
+            }
+        }
+    }
+
     /** One shared file; what the other app says about it is asked once, in the background. */
-    private final class Shared implements FileSender.Source {
+    private static final class Shared implements FileSender.Source {
+        final ContentResolver resolver;
         final Uri uri;
         String name;
         String type;
         long size = -1;
 
-        Shared(Uri uri) {
+        Shared(ContentResolver resolver, Uri uri) {
+            this.resolver = resolver;
             this.uri = uri;
         }
 
         void ask() {
-            ContentResolver resolver = getContentResolver();
             try (Cursor c = resolver.query(uri, new String[] {OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE}, null, null, null)) {
                 if (c != null && c.moveToFirst()) {
                     int n = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
@@ -112,7 +215,7 @@ public final class ShareActivity extends Activity implements PcLink.Phone {
 
         @Override
         public InputStream open() throws IOException {
-            InputStream in = getContentResolver().openInputStream(uri);
+            InputStream in = resolver.openInputStream(uri);
             if (in == null) {
                 throw new FileNotFoundException();
             }
@@ -131,12 +234,34 @@ public final class ShareActivity extends Activity implements PcLink.Phone {
         }
         setContentView(frame());
         fitWidth();
-        for (Uri uri : shared(getIntent())) {
-            if (files.size() < MOST && FileRules.allowed(uri.getScheme(), uri.getAuthority(), getPackageName())) {
-                files.add(new Shared(uri));
+        transfer = (Transfer) getLastNonConfigurationInstance();
+        boolean fresh = transfer == null;
+        if (fresh) {
+            transfer = new Transfer(getApplicationContext());
+            for (Uri uri : shared(getIntent())) {
+                if (transfer.files.size() < MOST && FileRules.allowed(uri.getScheme(), uri.getAuthority(), getPackageName())) {
+                    transfer.files.add(new Shared(transfer.app.getContentResolver(), uri));
+                }
             }
         }
-        if (files.isEmpty()) {
+        transfer.window = this;
+        if (transfer.sending) {
+            // Built anew in the middle: the same transfer, where it is by now, and the button that ends it.
+            sendingWindow();
+            if (transfer.last != null) {
+                show(transfer.last);
+            }
+            if (transfer.cancelling) {
+                cancel();
+            }
+            return;
+        }
+        if (transfer.last != null) {
+            sendingWindow();
+            finished(transfer.last);
+            return;
+        }
+        if (transfer.files.isEmpty()) {
             say(R.string.share_not_sent, getString(R.string.share_nothing), false);
             return;
         }
@@ -147,12 +272,16 @@ public final class ShareActivity extends Activity implements PcLink.Phone {
         title.setText(R.string.share_title);
         buttons(R.string.share_cancel, v -> finish(), R.string.share_send, v -> send());
         second.setEnabled(false);
-        new Thread(() -> {
-            for (Shared f : files) {
-                f.ask();
-            }
-            ui.post(this::ask);
-        }, "shared-names").start();
+        if (transfer.asked) {
+            ask();
+        } else if (fresh) {
+            transfer.askNames();
+        }
+    }
+
+    @Override
+    public Object onRetainNonConfigurationInstance() {
+        return transfer;
     }
 
     @SuppressWarnings("deprecation")
@@ -257,6 +386,7 @@ public final class ShareActivity extends Activity implements PcLink.Phone {
         if (isFinishing() || isDestroyed()) {
             return;
         }
+        List<Shared> files = transfer.files;
         content.removeAllViews();
         int named = files.size() == NAMED + 1 ? NAMED + 1 : Math.min(files.size(), NAMED);
         for (int i = 0; i < named; i++) {
@@ -289,10 +419,14 @@ public final class ShareActivity extends Activity implements PcLink.Phone {
     private void send() {
         String[] pairing = store.loadKey();
         Profile profile = store.loadProfile();
-        if (sending || pairing == null || profile == null) {
+        if (transfer.sending || pairing == null || profile == null) {
             return;
         }
-        sending = true;
+        sendingWindow();
+        transfer.start(pairing, profile);
+    }
+
+    private void sendingWindow() {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         title.setText(R.string.share_sending);
         content.removeAllViews();
@@ -312,13 +446,6 @@ public final class ShareActivity extends Activity implements PcLink.Phone {
         buttons(0, null, R.string.share_cancel, v -> cancel());
         second.setBackground(first.getBackground().getConstantState().newDrawable());
         second.setTextColor(first.getTextColors());
-        if (shipment == null) {
-            PcLink link = new PcLink(this, pairing, PcSession.hello(BuildInfo.BRIDGE_API, BuildInfo.VERSION_NAME, webView()));
-            link.cable = Connection.cableUrl(profile.port());
-            shipment = new Shipment(link, this, files, state -> ui.post(() -> show(state)));
-        }
-        Shipment job = shipment;
-        new Thread(job::run, "to-the-pc").start();
     }
 
     private static String webView() {
@@ -331,13 +458,14 @@ public final class ShareActivity extends Activity implements PcLink.Phone {
 
     private void cancel() {
         second.setEnabled(false);
-        shipment.cancel();
+        transfer.cancelling = true;
+        transfer.stop();
         // Another app whose file never ends or never comes must not hold the window open.
         ui.postDelayed(this::finish, CANCEL_MS);
     }
 
     private void show(Shipment.State s) {
-        if (isFinishing() || isDestroyed() || !sending) {
+        if (isFinishing() || isDestroyed()) {
             return;
         }
         if (s.finished()) {
@@ -356,15 +484,14 @@ public final class ShareActivity extends Activity implements PcLink.Phone {
     }
 
     private void finished(Shipment.State s) {
-        sending = false;
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if ("cancelled".equals(s.stop())) {
             finish();
             return;
         }
         // Android froze the app while it was hidden: that is no answer of the PC, so it simply goes on.
-        if ("away".equals(s.stop()) && wasHidden && !hidden) {
-            wasHidden = false;
+        if ("away".equals(s.stop()) && transfer.wasHidden && !transfer.hidden) {
+            transfer.wasHidden = false;
             restoreSecond();
             send();
             return;
@@ -436,21 +563,29 @@ public final class ShareActivity extends Activity implements PcLink.Phone {
     @Override
     protected void onStart() {
         super.onStart();
-        hidden = false;
-        wake();
+        if (transfer != null) {
+            transfer.hidden = false;
+            transfer.wake();
+        }
     }
 
     @Override
     protected void onStop() {
-        hidden = true;
-        wasHidden = true;
+        if (transfer != null && !isChangingConfigurations()) {
+            transfer.hidden = true;
+            transfer.wasHidden = true;
+        }
         super.onStop();
     }
 
     @Override
     protected void onDestroy() {
-        if (shipment != null && isFinishing()) {
-            shipment.cancel();
+        if (transfer != null && transfer.window == this) {
+            transfer.window = null;
+            if (isFinishing() || !isChangingConfigurations()) {
+                // No window will show it any more: nothing goes on unseen.
+                transfer.stop();
+            }
         }
         super.onDestroy();
     }
@@ -460,52 +595,13 @@ public final class ShareActivity extends Activity implements PcLink.Phone {
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
         long now = SystemClock.uptimeMillis();
-        if (!sending) {
+        if (transfer == null || !transfer.sending) {
             finish();
         } else if (now - backAt < BACK_MS) {
             cancel();
         } else {
             backAt = now;
             Toast.makeText(this, R.string.share_back_again, Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    /* ---------------- the sender's phone (its thread) ---------------- */
-
-    @Override
-    public List<String> ways() {
-        List<String> out = new ArrayList<>(3);
-        Context app = getApplicationContext();
-        Profile p = CredentialStore.fromAnotherProcess(app).loadProfile();
-        if (p != null) {
-            out.add(Connection.cableUrl(p.port()));
-            out.addAll(Connection.networkWays(p));
-        }
-        return out;
-    }
-
-    @Override
-    public long now() {
-        return SystemClock.elapsedRealtime();
-    }
-
-    @Override
-    public void pause(long ms) throws InterruptedException {
-        long until = SystemClock.elapsedRealtime() + ms;
-        synchronized (waiting) {
-            woken = false;
-            long left;
-            while (!woken && (left = until - SystemClock.elapsedRealtime()) > 0) {
-                waiting.wait(left);
-            }
-        }
-    }
-
-    @Override
-    public void wake() {
-        synchronized (waiting) {
-            woken = true;
-            waiting.notifyAll();
         }
     }
 }
