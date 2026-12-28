@@ -176,6 +176,9 @@ export const widgetCatalog: Record<
   markets: { name: msg("Kurse"), description: msg("Kryptowährungen und Aktien beobachten, mit Verlauf."), minW: 2, minH: 2, w: 4, h: 3, needs: msg("Kursdienste im Internet") },
   github: { name: msg("GitHub"), description: msg("Sterne, Downloads, Issues, Pull Requests und Builds deiner Repositories."), minW: 2, minH: 2, w: 4, h: 3, needs: msg("GitHub im Internet") },
   friends: { name: msg("Steam-Freunde"), description: msg("Wer online ist und was gerade gespielt wird."), minW: 3, minH: 2, w: 4, h: 3, needs: msg("kostenloser Steam-Schlüssel") },
+  hdr: { name: msg("HDR"), description: msg("HDR deiner Bildschirme an- und ausschalten."), minW: 2, minH: 2, w: 4, h: 2 },
+  capture: { name: msg("Aufnahme"), description: msg("Screenshots und die letzten Sekunden als Clip speichern."), minW: 2, minH: 2, w: 4, h: 3 },
+  phone: { name: msg("Vom Handy"), description: msg("Mitteilungen und Fotos von deinem Handy."), minW: 2, minH: 2, w: 5, h: 2 },
 };
 for (const entry of Object.values(widgetCatalog)) localize(entry, ["name", "description", "needs"]);
 export const uid = () => newId();
@@ -191,7 +194,7 @@ export function minSize(kind: WidgetKind, unit: GridUnit = coarseUnit): { w: num
 /** Only cards with a compact presentation can use a half row below the coarse minimum. */
 export const fineMinH: Partial<Record<WidgetKind, number>> = {
   clock: 3, sensors: 3, network: 3, volume: 3, micmute: 3, dnd: 3, oled: 3, agents: 3,
-  storage: 3, powerplan: 3, photos: 3, weather: 3,
+  storage: 3, powerplan: 3, photos: 3, weather: 3, hdr: 3, capture: 3,
 };
 export function newWidget(kind: WidgetKind, x = 0, y = 0, unit: GridUnit = coarseUnit): Widget {
   const spec = widgetCatalog[kind];

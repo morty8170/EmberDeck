@@ -23,10 +23,10 @@ export const boardNames: Readonly<Record<BoardId, string>> = labels({
 });
 /** Every widget kind stands on exactly one board, what most people look for first at the front. A new kind needs its place here. */
 export const kindsOn: Readonly<Record<KindBoard, readonly WidgetKind[]>> = {
-  time: ["clock", "weather", "calendar", "timer", "notes", "checklist", "news", "markets", "notifications"],
-  media: ["media", "volume", "mixer", "audiodevices", "discord", "photos"],
+  time: ["clock", "weather", "calendar", "timer", "notes", "checklist", "news", "markets", "notifications", "phone"],
+  media: ["media", "volume", "mixer", "audiodevices", "discord", "photos", "capture"],
   system: ["sensors", "network", "storage", "batteries", "powerplan"],
-  control: ["shortcuts", "controls", "micmute", "dnd", "power", "oled", "windows"],
+  control: ["shortcuts", "controls", "micmute", "dnd", "power", "oled", "hdr", "windows"],
   more: ["homecontrols", "game", "friends", "limits", "agents", "github", "custom"],
 };
 /** Words people look for that no name or description has, German and English, with the name in the other language (search.ts
@@ -47,6 +47,7 @@ const alsoCalled: Readonly<Partial<Record<WidgetKind, string>>> = {
   windows: "fenster windows programme programs apps", homecontrols: "licht lights lampe lamps steckdose plugs szene scenes heizung heating",
   game: "spiele games steam fps", friends: "online spiele games", limits: "nutzungslimits ki ai claude codex usage tokens",
   agents: "ki ai claude codex chat", custom: "eigenes custom baukasten builder selbst own home assistant",
+  hdr: "kontrast contrast", capture: "aufnahme capture bildschirmfoto foto aufnehmen aufzeichnen record video replay", phone: "vom handy from your phone smartphone iphone android dateien files",
 };
 
 /* ---------- items ---------- */

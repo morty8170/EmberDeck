@@ -20,7 +20,8 @@
  * device pages and their limit of twelve; measured 1,570,747) – to be measured again when the lanes are merged. CSS
  * +4,000 (0.35: the prefixed properties iOS 17 needs, about 2.6 kB, vite.config.ts, and the solid surfaces of the Glass
  * design with less transparency; measured 525,026). CSS +1,500 (0.35.3: every hover and focus rule asks for the last input,
- * inputStates.ts; measured 529,597). */
+ * inputStates.ts; measured 529,597). Not raised for the three kinds of 0.36 (HDR, capture, "Vom Handy": names, symbols and
+ * sizes; their cards load when first shown): measured JS 1,541,568 before and 1,543,751 after, CSS 529,680 both times. */
 export const startBudget = { js: 1_571_000, css: 530_500 };
 /** The phone page: the panel's interface plus pairing, connection screens and the socket protocol (HMAC). About 10 %
  * above its first build (December 2026: JS 1,548,386, CSS 495,080; the panel's start then: JS 1,510,794). It loads
@@ -74,7 +75,9 @@ export const startBudget = { js: 1_571_000, css: 530_500 };
  * English texts, loaded when there is one but counted here like every part a phone loads, and what the page says while the
  * PC installs it; the covers of a large game library a few at a time, widgets/deviceCovers.tsx; what is asked for again
  * after a break in the connection, askAgain.ts; measured JS 2,101,488, CSS 714,989).
- * CSS +2,000 (0.35.3: every hover and focus rule asks for the last input, inputStates.ts; measured 717,083). */
+ * CSS +2,000 (0.35.3: every hover and focus rule asks for the last input, inputStates.ts; measured 717,083).
+ * Not raised for the three kinds of 0.36: a phone loads their names, symbols and sizes, not their cards (notOnPhoneParts);
+ * measured JS 2,072,017 before and 2,074,538 after, CSS 717,285 both times. */
 export const remoteBudget = { js: 2_103_000, css: 718_000 };
 
 /**
@@ -104,6 +107,9 @@ export const notOnPhoneParts: readonly { module: string; why: string }[] = [
   { module: "widgets/DiscordPanel.tsx", why: "the Discord card of a page on the PC (widgets/Discord.tsx): a device has a card of its own (remote/DiscordCard.tsx)" },
   { module: "GuidePage.tsx", why: "the guide pages of the optional integrations (guidePages.tsx): opened from the settings and from cards of the PC only" },
   { module: "widgets/HomePanel.tsx", why: "the home switches of a page on the PC (extraWidgets.tsx): a device has tiles of its own (widgets/direct/EvenTiles.tsx, widgets/HomeDirect.tsx)" },
+  { module: "hdr/HdrCard.tsx", why: "the HDR card of a page on the PC (widgets.tsx): a device shows that it stays on the PC (0.36 base)" },
+  { module: "capture/CaptureCard.tsx", why: "the capture card of a page on the PC (widgets.tsx): a device shows that it stays on the PC (0.36 base)" },
+  { module: "phone/PhoneCard.tsx", why: "\"Vom Handy\" (widgets.tsx): what a phone sent stays on the PC and never goes to a device" },
   { module: "CardTools.tsx", why: "the tools of a card in the layout editor (Grid.tsx): the panel's; a device never edits a layout" },
   { module: "standby/StandbyBackdrop.tsx", why: "the Standby view's own background and photo note (0.34): App shows them in the panel's Standby only; a device shows its views as cards (remote/DeviceViews.tsx)" },
 ];

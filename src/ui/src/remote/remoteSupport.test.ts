@@ -37,9 +37,10 @@ describe("remote support of widget kinds", () => {
   });
 
   it("makes every kind live on a device in the target, each behind its right or data area (E10)", () => {
-    // Nothing stays "pc-only" by design: a kind that is pc-only for every device has an entry in a right's table.
+    // A kind that is pc-only for every device has an entry in a right's table. The exceptions: what a phone sent to the PC
+    // ("phone") is shown on no device, for good; HDR and capture have no card for devices yet (0.36, their lanes bring it).
     const unreachable = kinds.filter((kind) => remoteSupport[kind].support === "pc-only" && !target().some(([k, , right]) => k === kind && right));
-    expect(unreachable).toEqual([]);
+    expect(unreachable).toEqual(["capture", "hdr", "phone"]);
     // The rights model of the plan, right by right.
     const kindsOf = (table: Partial<Record<WidgetKind, LiveKind>>) => Object.keys(table).sort();
     // Starting: saved tiles, games, built widgets, music apps (media, lane L8b), Steam profile and chat (friends, lane L8c).

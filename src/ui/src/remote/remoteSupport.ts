@@ -8,7 +8,8 @@
 //
 // The Android app plan's rights model (E10): every dashboard widget works on the phone, each behind its own right or data
 // area (lanes L8a–c); "pc-only" is left for kinds that only a right makes live (they show the way to it) and for parts of
-// a widget that stay on the PC.
+// a widget that stay on the PC. The one kind that stays there as a whole is "phone": what a phone sent to this PC is shown to
+// no other device. "hdr" and "capture" stay there until their cards for devices exist (0.36).
 import type { Command } from "../commands";
 import type { Widget, WidgetConfig, WidgetKind } from "../types";
 import type { Scope } from "./scopes";
@@ -93,6 +94,9 @@ export const remoteSupport: Record<WidgetKind, KindSupport> = {
   dnd: pcOnly("do-not-disturb of the PC needs the right \"PC-Steuerung\": see remotePcControl"),
   power: pcOnly("the PC actions need the device's own grant \"PC-Aktionen\" (R42): see remotePcActions"),
   powerplan: pcOnly("switching the PC's power plan needs the right \"PC-Steuerung\": see remotePcControl"),
+  hdr: pcOnly("0.36 base: the hdr lane brings the card for devices, with the right \"PC-Steuerung\" (remotePcControl)"),
+  capture: pcOnly("0.36 base: the capture lane brings the card for devices, with the right \"PC-Steuerung\" (remotePcControl)"),
+  phone: pcOnly("a phone's notifications and files are shown on this PC only, for good: no device ever gets them"),
   // The data areas decide (E10): usage limits belong to the AI agents, Windows notifications and Steam friends have
   // their own.
   // The usage limits come with the agents' state (two windows each, never plan or account; lane L8c).

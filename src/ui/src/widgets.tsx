@@ -11,6 +11,7 @@ import {
   Blocks,
   Bot,
   CalendarDays,
+  Camera,
   ChartCandlestick,
   Clock3,
   CloudSun,
@@ -26,6 +27,7 @@ import {
   Music2,
   Newspaper,
   Power,
+  Smartphone,
   StickyNote,
   Sun,
   Timer,
@@ -56,6 +58,8 @@ import { NotificationsWidget } from "./widgets/Notifications";
 import { SensorWidget } from "./widgets/Sensors";
 import { ShortcutsWidget } from "./widgets/Shortcuts";
 import { WeatherWidget } from "./widgets/Weather";
+import { inCard, lazyPart } from "./lazyPart";
+import { notOnPhone } from "./notOnPhone";
 import type { Widget, WidgetKind } from "./types";
 
 // Everything that moved to widgets/ stays reachable from here, so existing imports keep working.
@@ -71,6 +75,11 @@ export { NotificationsWidget } from "./widgets/Notifications";
 export { ShortcutsWidget } from "./widgets/Shortcuts";
 export { weatherLabel, WeatherWidget } from "./widgets/Weather";
 export { defaultControlTiles } from "./types";
+
+/** The cards of 0.36, each loaded when it is first shown. A phone or tablet never draws one of them (remote/remoteSupport.ts). */
+const HdrCard = lazyPart(notOnPhone("hdr/HdrCard.tsx", () => import("./hdr/HdrCard").then((m) => m.HdrCard)), inCard);
+const CaptureCard = lazyPart(notOnPhone("capture/CaptureCard.tsx", () => import("./capture/CaptureCard").then((m) => m.CaptureCard)), inCard);
+const PhoneCard = lazyPart(notOnPhone("phone/PhoneCard.tsx", () => import("./phone/PhoneCard").then((m) => m.PhoneCard)), inCard);
 
 const icons: Record<WidgetKind, ComponentType<{ size?: number; strokeWidth?: number }>> = {
   game: Gamepad2,
@@ -107,6 +116,9 @@ const icons: Record<WidgetKind, ComponentType<{ size?: number; strokeWidth?: num
   markets: ChartCandlestick,
   github: GitBranch,
   friends: Users,
+  hdr: Sun,
+  capture: Camera,
+  phone: Smartphone,
 };
 export function WidgetIcon({ kind }: { kind: WidgetKind }) {
   const Icon = icons[kind];
@@ -182,5 +194,11 @@ export function WidgetContent({ widget, onOpen }: { widget: Widget; onOpen?: () 
       return <WindowsWidget />;
     case "notifications":
       return <NotificationsWidget onOpen={onOpen} />;
+    case "hdr":
+      return <HdrCard />;
+    case "capture":
+      return <CaptureCard />;
+    case "phone":
+      return <PhoneCard />;
   }
 }
