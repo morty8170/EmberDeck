@@ -146,7 +146,7 @@ portrait changes and arranges the pages automatically again.
 | **Volume**, **Mute mic**, **Do not disturb** | Single tiles. **Volume** sets the volume right on the tile: tap or drag the bar, on wider tiles also **−** and **+** (5 % steps); a change unmutes a muted output, and the tile's name opens the mixer. **Mute mic** also mutes the microphone Windows uses for calls (communications device) when it is a different one, and shows **On** only when both are muted |
 | **PC controls** | Your choice of tiles: volume, OLED protection, mute mic, do not disturb, lock, sleep, restart, shut down, power plan, brightness (**Brightness**, **Helligkeit**: one slider per monitor over DDC/CI; a monitor without DDC/CI says so) |
 | **PC actions** | Lock, sleep, screens off, hibernate, sign out, restart, shut down; narrow tiles use a shorter name instead of breaking a word |
-| **Shortcuts** | Programs, folders, websites, key combinations, scripts |
+| **Shortcuts** | Your buttons: apps, games, pages, folders, keys, texts, sound, screens, PC and more, also several steps in a row ([shortcuts](#shortcuts-pc-actions-and-hotkeys)). Each card can have its own choice, and on request other buttons while a certain program is in front |
 | **Windows** | Bring open programs to the front or move them to a screen |
 | **Timer** | Countdown with presets (5, 15, 25 and 45 minutes, **+** adds a minute), an [own time](#kitchen-timer-own-time-and-repeating-alarm) down to the second, optionally with do not disturb and a repeating alarm, or the [music sleep timer](#music-sleep-timer). The countdown runs in EmberDeck itself: it reports when it runs out even while another view or page is shown or the interface reloads, and a phone or tablet shows the same timer. No Pomodoro cycle with breaks |
 | **Games** | Installed games, the running game; **Library** opens the [game library](#game-library) |
@@ -556,8 +556,22 @@ screen on its panel, never from a window (a second EmberDeck copy in a window ne
 
 ## Shortcuts, PC actions and hotkeys
 
-**Settings → Shortcuts** manages buttons for programs, folders, websites, key combinations, scripts and multi-step
-actions, optionally in groups. For safety:
+You set up shortcuts on the PC's dashboard, in the same way as [your own widgets](#your-own-widgets): hold the **Shortcuts**
+card, right-click it or press the menu key; or use **Settings → Shortcuts**. A phone or tablet itself never edits.
+
+- **Choose from the shelf:** apps and games, opening (web pages, folders, files, Windows settings, windows), keys and texts,
+  captures, sound, screens, PC, EmberDeck and, if they are set up, Discord, Home Assistant, Claude Code and Codex (all
+  optional). The search understands everyday words in English and German.
+- **Name and symbol** come by themselves: a program shows its own icon, everything else a line symbol. Both can be changed.
+- **Keys:** press the combination you want, or pick a ready-made one such as **Copy** (**Kopieren**).
+- **Several things in a row** are cards you sort, up to twelve, with a pause between them if you like. Locking, restarting,
+  shutting down and turning the screens off can only be the last step.
+- **A card has its own choice of buttons.** A button that stands on several cards is one shortcut: change it once, and it
+  changes everywhere.
+- **Other buttons for a program** (off by default, in the card's settings): while a program you choose is in front, the card
+  shows the buttons you set up for it. It works on the PC; phones and tablets show the normal ones.
+
+What starts, and when EmberDeck asks:
 
 - Programs and scripts need a full path on a local drive; network and device paths are refused. A program is always an
   `.exe` file: EmberDeck does not start link files (`.lnk`, `.url`), and batch files (`.bat`, `.cmd`) belong under
@@ -708,8 +722,8 @@ little quieter) or "Speakers". Open the **Mixer** in the menu bar; below the dev
 - **With view** (**Bei Ansicht**) applies a profile automatically when the dashboard switches to that view, for
   example a headset profile for **Gaming**. Each view can have one profile; nothing changes when EmberDeck starts.
 - In your own widgets, and for a long press on any card, **Audio profile** is available as an action.
-- In a shortcut's multi-step action (**Settings → Shortcuts → Advanced**), **Add as step** (**Als Schritt anhängen**)
-  adds a profile as a step. This does not ask; devices that were missing are named after the chain has run. A chain that names a deleted profile does not start.
+- In a [shortcut](#shortcuts-pc-actions-and-hotkeys), **Apply an audio profile** (**Audioprofil anwenden**) is a step like any
+  other. This does not ask; devices that were missing are named after the chain has run. A chain that names a deleted profile does not start.
 - A device that is not connected is skipped and named, and so is an app that has no sound at that moment. A device
   whose Windows ID changed (for example after a driver update) is found by its exact name.
 - The refresh button saves the current state into an existing profile; deleting asks once more.
@@ -949,7 +963,7 @@ The groups and their sections:
 | Dashboard | Pages & profiles | Pages, profiles, backups, export and import |
 | Dashboard | Fixed pages | What the Gaming, Media and Discord views show, the panel's brightness per view; the Standby's template, **Customise**, background and drift |
 | Dashboard | Menu bar | Which 2 to 7 buttons the bottom bar shows, including lock, sleep, restart and shut down; sorted by dragging, with the arrow keys or by position |
-| Dashboard | Shortcuts | Programs, folders, websites, scripts; deleting one asks first (files on the PC stay) |
+| Dashboard | Shortcuts | The way to the shortcuts of your cards, and those that stand on no card; files on the PC always stay |
 | System | Display & devices | Where EmberDeck shows (second screen, phone & tablet, or both), screen, full screen, brightness, taskbar button, taskbar on the panel, autostart |
 | System | Phone & tablet | Optional, off by default: on/off, status with its reason, the way to the window **Phone & tablet**, paired devices, pairing; under **More settings**: default rights for new devices, **Over USB (Android)** (**Per USB (Android)**, [guide](phone-and-tablet.md#android-over-usb)), on the road, address, firewall rule, port and network adapter, start hidden ([guide](phone-and-tablet.md)) |
 | System | Hotkeys | Global key combinations |

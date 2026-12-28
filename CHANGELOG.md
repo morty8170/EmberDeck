@@ -39,6 +39,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 - **Take a screenshot or save a clip from a phone or tablet** with the right **PC controls** (**PC-Steuerung**), also from a
   device that had this right before the update. The files stay on the PC: the device sees no picture, no name and no folder,
   and clips are switched on at the PC only.
+- **Shortcuts can do almost everything EmberDeck can.** Start an installed app or a game, open a web page, a folder, a file or a
+  Windows setting, bring a window to the front, press keys or type a text, take a screenshot, control music, volume,
+  microphone and audio device, HDR, brightness, OLED protection, do not disturb and power plan, lock or shut down the PC,
+  change the view or the theme, start a timer or a speed test. With Discord, Home Assistant, Claude Code or Codex set up (all
+  optional), their actions are there as well.
+- **Other buttons while a certain program is in front** (optional, off by default). Switch it on in the settings of the
+  **Shortcuts** card and choose the programs. It works on the PC; phones and tablets show the card's normal buttons.
 - **HDR with one tap.** The new **HDR** widget has a switch for every screen that supports it, named by where the screen
   stands (**Left**, **Links**). A phone or tablet with the right **PC controls** (**PC-Steuerung**) can use it as well, also
   one that had this right before the update. A screen without HDR, one with a mirrored picture or one whose HDR Windows
@@ -55,6 +62,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 
 ### Changed
 
+- **You set up shortcuts right on the dashboard,** the same way as your own widgets: hold the **Shortcuts** card, choose from
+  the shelf at the left, and the button is on your card. Name and symbol come by themselves and can be changed. You press a key
+  combination instead of typing its name, and several steps in a row are cards you sort, with a pause between them if you
+  like. Each card can have its own choice of buttons. Your shortcuts and groups stay.
+  [Shortcuts](docs/user-guide.md#shortcuts-pc-actions-and-hotkeys).
 - **You build your own widgets right on the dashboard.** Hold a custom widget and tap **Edit widget** (**Widget
   bearbeiten**): everything it can show stands on a shelf at the left, your real widget at the right. Tap to add, tap a part
   to change it, drag to sort. Every change is saved at once, and undo goes back step by step. It works for the widgets of a
