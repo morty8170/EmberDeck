@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using EmberDeck.Services;
 using EmberDeck.Services.Capture;
 using EmberDeck.Services.Capture.Interop;
+using NAudio.CoreAudioApi.Interfaces;
 
 namespace EmberDeck.Tests;
 
@@ -18,13 +19,21 @@ public sealed class ReplayAudioTests : IDisposable
     private sealed class Outputs : ISoundOutputs
     {
         public volatile string? Now = "speakers";
-        public volatile Exception? Refuses;
+        public volatile Exception? Refuses, Confuses;
+        /// <summary>Opening one takes until this is set.</summary>
+        public volatile ManualResetEventSlim? Door;
+        /// <summary>Every one is over as soon as it is open.</summary>
+        public volatile bool EndsAtOnce;
+        public volatile int Tries;
         public readonly List<Source> Opened = [];
-        public string? Current() => Now;
+        public string? Current() => Confuses is { } why ? throw why : Now;
         public ISoundSource Open(string id, SoundPacket packet, Action<Exception?> ended)
         {
+            Tries++;
+            Door?.Wait();
             if (Refuses is { } why) throw why;
             var source = new Source(id, packet, ended);
+            if (EndsAtOnce) { ended(null); return source; }
             lock (Opened) Opened.Add(source);
             return source;
         }
@@ -150,10 +159,112 @@ public sealed class ReplayAudioTests : IDisposable
         Assert.Equal((1, 1), (_lost, _outputs.Count));
         _outputs.Refuses = null;
         Assert.True(Wait(() => _outputs.Count == 2));
-        // A second loss is a new one.
+        // A second loss is a new one, once there was sound for a while.
+        await Task.Delay(300);
         _outputs.Refuses = new InvalidOperationException("again");
         _outputs.Last!.End(null);
         Assert.True(Wait(() => _lost == 2));
+    }
+
+    [MediaFoundationFact]
+    public async Task A_tap_does_not_wait_for_an_output_that_opens_slowly_or_never()
+    {
+        using var door = new ManualResetEventSlim();
+        _outputs.Door = door;
+        var start = SynchApi.Now;
+        var audio = Begin(start);
+        try
+        {
+            Assert.True(Wait(() => _outputs.Tries == 1));
+            await Task.Delay(300);
+            var tap = SynchApi.Now;
+            var done = audio.CompleteAsync(tap);
+            Assert.True(await Task.WhenAny(done, Task.Delay(1500)) == done, "the tap waits for the output");
+            Assert.True(_ring.LastAt!.Value + 213_333 >= tap); // with silence up to the tap
+            var before = Environment.TickCount64;
+            audio.Dispose();
+            Assert.InRange(Environment.TickCount64 - before, 0, 1000);
+        }
+        finally { door.Set(); }
+        Assert.True(Wait(() => _outputs.Last is { Closed: true })); // too late: it is closed again
+    }
+
+    [MediaFoundationFact]
+    public async Task A_tap_does_not_wait_for_an_output_that_closes_slowly()
+    {
+        using var audio = Begin(SynchApi.Now);
+        Assert.True(Wait(() => _outputs.Last != null));
+        var old = _outputs.Last!;
+        old.Slow = 2500;
+        _outputs.Now = "headset";
+        audio.DeviceChanged();
+        await Task.Delay(200);
+        var done = audio.CompleteAsync(SynchApi.Now);
+        Assert.True(await Task.WhenAny(done, Task.Delay(1500)) == done, "the tap waits for the output");
+        Assert.False(old.Closed);
+        Assert.True(Wait(() => _outputs.Last!.Id == "headset"));
+    }
+
+    [MediaFoundationTheory]
+    [InlineData(true)] [InlineData(false)]
+    public async Task Whatever_an_output_throws_costs_only_its_sound(bool whileAsking)
+    {
+        using var audio = Begin(SynchApi.Now);
+        Assert.True(Wait(() => _outputs.Count == 1));
+        await Task.Delay(300);
+        if (whileAsking) _outputs.Confuses = new InvalidCastException("odd"); else _outputs.Refuses = new InvalidCastException("odd");
+        _outputs.Last!.End(null);
+        Assert.True(Wait(() => _lost == 1));
+        var before = _ring.LastAt!.Value;
+        await Task.Delay(700);
+        Assert.True(_ring.LastAt!.Value - before > 400 * Ms, "no silence any more");
+        (_outputs.Confuses, _outputs.Refuses) = (null, null);
+        Assert.True(Wait(() => _outputs.Count == 2));
+        Assert.Equal(1, _lost);
+    }
+
+    [MediaFoundationFact]
+    public async Task Whoever_is_told_about_the_loss_cannot_stop_the_silence()
+    {
+        _outputs.Now = null;
+        var start = SynchApi.Now;
+        using var audio = new ReplayAudio(_ring, _outputs, start, () => { if (Interlocked.Increment(ref _lost) == 1) throw new DivideByZeroException(); }, TimeSpan.FromMilliseconds(100));
+        Assert.True(Wait(() => _lost == 1));
+        await Task.Delay(600);
+        await audio.CompleteAsync(SynchApi.Now);
+        Assert.True(_ring.LastAt!.Value - start > 500 * Ms);
+        Assert.Equal(1, _lost);
+    }
+
+    [MediaFoundationFact]
+    public async Task An_output_that_ends_at_once_is_opened_again_with_a_pause()
+    {
+        _outputs.EndsAtOnce = true;
+        using var audio = Begin(SynchApi.Now);
+        await Task.Delay(500);
+        Assert.InRange(_outputs.Tries, 2, 12); // once every 100 ms here
+        // Windows reports each of our own tries as a change, too.
+        var before = _outputs.Tries;
+        for (var i = 0; i < 50; i++) { audio.DeviceChanged(); await Task.Delay(10); }
+        Assert.InRange(_outputs.Tries - before, 2, 18);
+        Assert.Equal(1, _lost);
+        // Another output is worth a try at once.
+        _outputs.EndsAtOnce = false; _outputs.Now = "headset";
+        audio.DeviceChanged();
+        Assert.True(Wait(() => _outputs.Last?.Id == "headset"));
+    }
+
+    [MediaFoundationFact]
+    public async Task When_the_sound_itself_breaks_taps_are_answered_and_the_output_is_closed()
+    {
+        _ring.Add([1], long.MaxValue / 2); // nothing fits behind this
+        using var audio = Begin(SynchApi.Now);
+        Assert.True(Wait(() => _outputs.Last is { Closed: true }));
+        Assert.Equal(1, _lost);
+        var done = audio.CompleteAsync(SynchApi.Now + 60_000 * Ms);
+        Assert.True(await Task.WhenAny(done, Task.Delay(1000)) == done);
+        await Task.Delay(300);
+        Assert.Equal(1, _outputs.Tries); // nobody listens any more
     }
 
     [MediaFoundationFact]
@@ -195,9 +306,16 @@ public sealed class ReplayAudioTests : IDisposable
     [Fact]
     public void EmberDeck_leaves_its_own_sound_session_out_of_the_mixer()
     {
-        Assert.True(AudioService.Own((uint)Environment.ProcessId));
-        Assert.False(AudioService.Own(0)); // Windows' own sounds
-        Assert.False(AudioService.Own((uint)Environment.ProcessId + 4));
+        uint own = (uint)Environment.ProcessId, other = own + 4, windows = 0;
+        Assert.Equal((false, true, true), (AudioService.InMixer(own), AudioService.InMixer(other), AudioService.InMixer(windows)));
+        const AudioSessionState plays = AudioSessionState.AudioSessionStateActive, rests = AudioSessionState.AudioSessionStateInactive;
+        Assert.Equal((false, true, false), (AudioService.IsMusic(own, plays), AudioService.IsMusic(other, plays), AudioService.IsMusic(windows, plays)));
+        Assert.False(AudioService.IsMusic(other, rests));
+        // Real sessions need a sound card, so ClipEngineTests check them only on request. That mixer and sleep timer ask at all, whatever
+        // they are rebuilt into, is checked here.
+        var code = CatchScanner.Mask(Repository.Read("src/EmberDeck/Services/AudioService.cs"));
+        Assert.Matches(@"\bif \(!InMixer\(", code);
+        Assert.Matches(@"\bif \(!IsMusic\(", code);
     }
 
     /// <summary>Windows' AAC decoder.</summary>

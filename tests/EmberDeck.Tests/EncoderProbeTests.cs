@@ -1,5 +1,6 @@
 using EmberDeck.Services;
 using EmberDeck.Services.Capture;
+using EmberDeck.Services.Capture.Interop;
 
 namespace EmberDeck.Tests;
 
@@ -102,6 +103,32 @@ public sealed class EncoderProbeTests : IDisposable
     }
 
     [Fact]
+    public void What_a_busy_moment_gave_is_used_now_but_never_kept()
+    {
+        // A game runs: only the small size passes.
+        var busy = new Bench("A") { Says = (_, size) => size.Fps == 60 ? BenchResult.Slow : BenchResult.Good };
+        Assert.Equal(CaptureQuality.Small, Ask(busy, CaptureQuality.Normal).Choice!.Quality);
+        Assert.Equal(CaptureQuality.Normal, Ask(new Bench("A"), CaptureQuality.Normal).Choice!.Quality);
+        File.Delete(File_);
+        // Or the first card is busy and the second one helps out.
+        Assert.Equal("B", Ask(new Bench("A", "B") { Says = (card, _) => card == "A" ? BenchResult.Slow : BenchResult.Good }).Choice!.Encoder.Name);
+        Assert.Equal("A", Ask(new Bench("A", "B")).Choice!.Encoder.Name);
+    }
+
+    [Fact]
+    public void An_encoder_that_cannot_make_clips_is_passed_over_for_good()
+    {
+        var bench = new Bench("A", "B") { Says = (card, _) => card == "A" ? BenchResult.Unusable : BenchResult.Good };
+        var answer = Ask(bench);
+        Assert.Equal(["A 3440x1440@60", "B 3440x1440@60"], bench.Asked); // another size changes nothing about it
+        var again = new Bench("A", "B");
+        Assert.Equal(answer, Ask(again));
+        Assert.Empty(again.Asked);
+        Assert.Equal(CaptureAbility.NoEncoder, Ask(new Bench("C") { Says = (_, _) => BenchResult.Unusable }).Ability);
+        Assert.False(Config().Current.Encoder!.Ok);
+    }
+
+    [Fact]
     public void A_card_that_is_taken_by_others_says_nothing_about_this_PC()
     {
         Assert.Equal(new ProbeAnswer(CaptureAbility.Unchecked, null), Ask(new Bench("A") { Says = (_, _) => BenchResult.Unavailable }));
@@ -128,6 +155,14 @@ public sealed class EncoderProbeTests : IDisposable
         Assert.False(File.Exists(Marker));
         Assert.Throws<DivideByZeroException>(() => Ask(new Bench("B") { Says = (_, _) => throw new DivideByZeroException() }));
         Assert.False(File.Exists(Marker)); // an orderly end, too
+    }
+
+    [Fact]
+    public void The_fine_clock_for_the_try_can_be_asked_for_and_given_back()
+    {
+        using var one = TimeApi.Fine();
+        Assert.NotNull(one);
+        using (var two = TimeApi.Fine()) two!.Dispose(); // twice is once
     }
 
     // ---- the marker ----

@@ -23,7 +23,8 @@ public sealed class Mp4WriterTests : IDisposable
     private sealed class Several(params IDisposable[] all) : IDisposable { public void Dispose() { foreach (var one in all) one.Dispose(); } }
 
     /// <summary>Grey pictures, one step brighter each time, and a tone that begins exactly with second 1 of the sound.</summary>
-    private static Kept Record(int pictures, long soundStart, double soundSeconds, int keep = 60)
+    /// <param name="busy">Pictures full of noise: a file as large as that of a game.</param>
+    private static Kept Record(int pictures, long soundStart, double soundSeconds, int keep = 60, bool busy = false)
     {
         var (device, context) = D3D11.CreateDevice(null, video: false);
         var ring = new ReplayRing(keep, pictures: true);
@@ -33,6 +34,7 @@ public sealed class Mp4WriterTests : IDisposable
         {
             var nv12 = new byte[Size.Width * Size.Height * 3 / 2];
             nv12.AsSpan(0, Size.Width * Size.Height).Fill(Grey(i)); nv12.AsSpan(Size.Width * Size.Height).Fill(128);
+            if (busy) new Random(i).NextBytes(nv12.AsSpan(0, Size.Width * Size.Height));
             using var source = device.CreateTexture(new(Size.Width, Size.Height, Dxgi.Format.Nv12, D3D11.Bind.ShaderResource), nv12, Size.Width);
             D3D11.Texture2D? free = null;
             Assert.True(SpinWait.SpinUntil(() => (free = encoder.FreeTexture()) != null, 5000));
@@ -88,6 +90,31 @@ public sealed class Mp4WriterTests : IDisposable
         // And when there is nothing else, there is no empty sound track either.
         Mp4Writer.Write(Part("early"), kept.PictureType, pictures.Items, Fps, kept.SoundType, [.. sound.Items.Where(s => s.Time < pictures.Items[0].Time)], default);
         Assert.Equal((60, false), (Decode(Part("early")).Pictures.Count, Decode(Part("early")).HasSound));
+    }
+
+    /// <summary>Windows' writer waits for sound that belongs to a picture. When there is none it has to be told, or it waits for ever.</summary>
+    [MediaFoundationFact]
+    public void Missing_sound_never_stops_the_writer()
+    {
+        using var kept = Record(900, Start, 31, busy: true);
+        using var pictures = kept.Pictures.Take(0, long.MaxValue);
+        using var sound = kept.Sound.Take(0, long.MaxValue);
+        // Which second of sound is there: it ends 3 s early, 20 s early, right after the start, has a hole, begins late.
+        foreach (var (name, there, seconds) in new (string, Func<double, bool>, double)[] { ("3 s", t => t < 27, 27), ("20 s", t => t < 10, 10), ("start", t => t < .3, .3), ("hole", t => t is < 5 or > 25, 10), ("late", t => t > 12, 18) })
+        {
+            RingItem[] some = [.. sound.Items.Where(s => there((s.Time - Start) / (double)Second))];
+            Exception? failure = null;
+            var writer = new Thread(() => { try { Mp4Writer.Write(Part(name), kept.PictureType, pictures.Items, Fps, kept.SoundType, some, default); } catch (Exception ex) { failure = ex; } }) { IsBackground = true };
+            writer.Start();
+            Assert.True(writer.Join(8000), $"{name}: the writer hangs");
+            Assert.Null(failure);
+            var clip = Decode(Part(name));
+            Assert.Equal(900, clip.Pictures.Count);
+            Assert.InRange(clip.Pictures[^1].Time, 899 * Second / Fps - 3000, 899 * Second / Fps + 3000);
+            Assert.InRange(clip.Sound.Length / 48000.0, seconds - .1, seconds + .1);
+            // What is there stays in its place.
+            Assert.InRange(clip.SoundAt, some[0].Time - Start - 3000, some[0].Time - Start + 3000);
+        }
     }
 
     [MediaFoundationFact]

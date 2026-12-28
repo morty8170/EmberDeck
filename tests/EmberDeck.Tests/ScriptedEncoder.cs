@@ -6,7 +6,7 @@ namespace EmberDeck.Tests;
 
 /// <summary>An encoder that behaves like the one of a graphics card (asynchronous: it asks for pictures and reports finished ones
 /// as events) but works with Windows' software encoder, so the real <c>VideoEncoder</c> runs on every PC. It can also misbehave.</summary>
-internal sealed class ScriptedEncoder : ScriptedEncoder.ITransform, ScriptedEncoder.IEvents, ScriptedEncoder.IShutdown
+internal sealed class ScriptedEncoder : ScriptedEncoder.ITransform, ScriptedEncoder.IEvents, ScriptedEncoder.IShutdown, ICustomQueryInterface
 {
     private const int NotImplemented = unchecked((int)0x80004001);
     private readonly MfTransform.Transform _inner;
@@ -29,7 +29,18 @@ internal sealed class ScriptedEncoder : ScriptedEncoder.ITransform, ScriptedEnco
     public bool RefusesSize { get; init; }
     /// <summary>Every third picture it asked for is refused after all.</summary>
     public bool Moody { get; init; }
-    private int _offered;
+    /// <summary>It hands pictures out in another order than they were shown, as with pictures that need a later one.</summary>
+    public bool Backwards { get; init; }
+    /// <summary>It works like an old encoder that has no events.</summary>
+    public bool NoEvents { get; init; }
+    /// <summary>The driver went away: the encoder says so when it is given a picture.</summary>
+    public bool Breaks { get; init; }
+    /// <summary>The driver does not come back from taking a picture, or from being told to end, until this is set.</summary>
+    public ManualResetEventSlim? StuckInPicture { get; init; }
+    public ManualResetEventSlim? StuckInEnd { get; init; }
+    public volatile bool IsStuck;
+    private void Stay(ManualResetEventSlim? until) { if (until == null) return; IsStuck = true; until.Wait(); }
+    private int _offered, _delivered;
     public int Inputs => _inputs;
     public bool Drained => _drained > 0;
     public bool ShutDown { get; private set; }
@@ -62,6 +73,7 @@ internal sealed class ScriptedEncoder : ScriptedEncoder.ITransform, ScriptedEnco
             using (var buffer = MfApi.CreateBuffer(Math.Max(_inner.DescribeOutput().Size, 1 << 20))) sample.Add(buffer);
             if (_inner.Take(sample, out _) != MfTransform.Output.Sample) { sample.Dispose(); return; }
             if (OneKeyFrame && sample.Time > _first) sample.KeyFrame = false;
+            if (Backwards) sample.Time += _delivered++ % 2 == 0 ? sample.Duration : -sample.Duration;
             _made.Enqueue(sample);
             Raise(MfObjects.EventType.HaveOutput);
         }
@@ -71,6 +83,8 @@ internal sealed class ScriptedEncoder : ScriptedEncoder.ITransform, ScriptedEnco
     int ITransform.ProcessInput(uint stream, nint given, uint flags)
     {
         if (Moody && _offered++ % 3 == 2) return MfApi.NotAccepting;
+        if (Breaks) return Dxgi.DeviceRemoved;
+        Stay(StuckInPicture);
         var number = _inputs++;
         if (number == FailsAt) { Raise(MfObjects.EventType.HaveOutput, Dxgi.DeviceRemoved); return 0; }
         if (KeepsPictures) { Marshal.AddRef(given); _held.Add(given); }
@@ -98,7 +112,7 @@ internal sealed class ScriptedEncoder : ScriptedEncoder.ITransform, ScriptedEnco
         switch ((MfTransform.Message)message)
         {
             case MfTransform.Message.StartOfStream: _inner.Send(MfTransform.Message.StartOfStream); for (var i = 0; i < Credits; i++) Raise(MfObjects.EventType.NeedInput); break;
-            case MfTransform.Message.Drain: if (Hangs) break; _inner.Send(MfTransform.Message.Drain); Fetch(); _drained++; Raise(MfObjects.EventType.DrainComplete); break;
+            case MfTransform.Message.Drain: Stay(StuckInEnd); if (Hangs) break; _inner.Send(MfTransform.Message.Drain); Fetch(); _drained++; Raise(MfObjects.EventType.DrainComplete); break;
             case MfTransform.Message.SetD3DManager: Assert.NotEqual(0, value); break;
             default: _inner.Send((MfTransform.Message)message); break;
         }
@@ -120,6 +134,11 @@ internal sealed class ScriptedEncoder : ScriptedEncoder.ITransform, ScriptedEnco
         made = 0;
         try { return _events.TryTake(out made, flags == 0 ? Timeout.Infinite : 0) ? 0 : ShutDown ? MfApi.Shutdown : MfApi.NoEvents; }
         catch (InvalidOperationException) { return MfApi.Shutdown; }
+    }
+    CustomQueryInterfaceResult ICustomQueryInterface.GetInterface(ref Guid iid, out nint pointer)
+    {
+        pointer = 0;
+        return NoEvents && iid == typeof(IEvents).GUID ? CustomQueryInterfaceResult.Failed : CustomQueryInterfaceResult.NotHandled;
     }
     int IShutdown.Shutdown()
     {

@@ -11,7 +11,8 @@ internal static class Mp4Writer
     /// <param name="partPath">Ends with ".mp4". An existing file is replaced. After a failure or a stop a half one is left for
     /// <see cref="CaptureFiles.Discard"/>.</param>
     /// <param name="pictures">In the order of their times, a key frame first. The file starts with it.</param>
-    /// <param name="sound">Pieces from before the first picture are left out.</param>
+    /// <param name="sound">Pieces from before the first picture are left out. It may begin late, end early or have holes: those are
+    /// silent.</param>
     /// <exception cref="CaptureException">With the reason for the person.</exception>
     public static void Write(string partPath, MfObjects.MediaType pictureType, IReadOnlyList<RingItem> pictures, int fps, MfObjects.MediaType? soundType, IReadOnlyList<RingItem> sound, CancellationToken cancel)
     {
@@ -29,16 +30,23 @@ internal static class Mp4Writer
             var pictureStream = writer.AddStream(pictureType);
             uint? soundStream = soundType != null && heard < sound.Count ? writer.AddStream(soundType) : null;
             writer.Begin();
+            var heardUntil = zero;
             for (var i = 0; i < pictures.Count; i++)
             {
                 cancel.ThrowIfCancellationRequested();
-                for (; soundStream is { } stream && heard < sound.Count && sound[heard].Time <= pictures[i].Time; heard++) Put(writer, stream, sound[heard], zero, AacTime);
+                if (soundStream is { } stream)
+                {
+                    for (; heard < sound.Count && sound[heard].Time <= pictures[i].Time; heard++) { Put(writer, stream, sound[heard], zero, AacTime); heardUntil = sound[heard].Time; }
+                    if (pictures[i].Time - heardUntil >= Missing) { heardUntil = pictures[i].Time; writer.Skip(stream, heardUntil - zero); }
+                }
                 Put(writer, pictureStream, pictures[i], zero, i + 1 < pictures.Count ? pictures[i + 1].Time - pictures[i].Time : TimeSpan.TicksPerSecond / fps);
             }
             writer.Finish();
         }
         catch (Exception ex) when (ex is COMException or InvalidOperationException) { throw new CaptureException(CaptureFiles.ErrorOf(ex), ex); }
     }
+    /// <summary>Without sound for so long the writer is told that there is none; it would wait for it.</summary>
+    private const long Missing = TimeSpan.TicksPerSecond / 2;
     private const long AacTime = AacEncoder.Block * TimeSpan.TicksPerSecond / SoundTrack.Rate;
 
     private static void Put(MfReadWrite.SinkWriter writer, uint stream, RingItem item, long zero, long duration)

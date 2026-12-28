@@ -83,7 +83,7 @@ public sealed class AudioService : IDisposable
                         {
                             using var session = list[i];
                             var pid = session.GetProcessID;
-                            if (Own(pid)) continue;
+                            if (!InMixer(pid)) continue;
                             var name = session.DisplayName;
                             if (pid != 0) { using var process = Process.GetProcessById((int)pid); name = process.ProcessName; } else name = "Systemklänge";
                             sessions.Add(new { id = session.GetSessionInstanceIdentifier, deviceId = device.ID, name, pid, volume = session.SimpleAudioVolume.Volume, mute = session.SimpleAudioVolume.Mute, playing = session.State == NAudio.CoreAudioApi.Interfaces.AudioSessionState.AudioSessionStateActive });
@@ -93,9 +93,12 @@ public sealed class AudioService : IDisposable
                 }
         return JsonOptions.Node(new { devices, sessions, outputSelection = "in-app" });
     }
-    /// <summary>EmberDeck's own session. While clips are kept ready it listens to the output, and Windows counts that as a program
-    /// that plays: it must neither stand in the mixer nor look like music to the sleep timer.</summary>
-    internal static bool Own(uint processId) => processId == (uint)Environment.ProcessId;
+    /// <summary>Which sessions the mixer lists: all but EmberDeck's own. While clips are kept ready it listens to the output, and Windows
+    /// counts that as a program that plays.</summary>
+    internal static bool InMixer(uint processId) => processId != (uint)Environment.ProcessId;
+    /// <summary>Which sessions are music for the sleep timer: programs that play, but not Windows' own sounds and not EmberDeck.</summary>
+    internal static bool IsMusic(uint processId, NAudio.CoreAudioApi.Interfaces.AudioSessionState state) =>
+        processId != 0 && InMixer(processId) && state == NAudio.CoreAudioApi.Interfaces.AudioSessionState.AudioSessionStateActive;
     /// <summary>Errors of a session whose program ended or whose stream went away while it was read.</summary>
     internal static bool SessionGone(Exception ex) => ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception or System.Runtime.InteropServices.COMException;
     private static string? DefaultId(MMDeviceEnumerator enumerator, DataFlow flow, Role role)
@@ -183,19 +186,20 @@ public sealed class AudioService : IDisposable
     }
     /// <summary>Volumes of the app sessions that are playing on the default output (no system sounds), for the sleep
     /// timer's fade-out; empty when Windows reports none.</summary>
-    public List<(string Id, float Volume)> PlayingSessions()
+    public List<(string Id, float Volume)> PlayingSessions() => PlayingSessions(e => e.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia));
+    /// <summary>For the tests: on another output.</summary>
+    internal static List<(string Id, float Volume)> PlayingSessions(Func<MMDeviceEnumerator, MMDevice> on)
     {
         var result = new List<(string, float)>();
         try
         {
             using var enumerator = new MMDeviceEnumerator();
-            using var device = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+            using var device = on(enumerator);
             var list = device.AudioSessionManager.Sessions;
             for (var i = 0; i < list.Count; i++)
             {
                 using var session = list[i];
-                var pid = session.GetProcessID;
-                if (pid == 0 || Own(pid) || session.State != NAudio.CoreAudioApi.Interfaces.AudioSessionState.AudioSessionStateActive) continue;
+                if (!IsMusic(session.GetProcessID, session.State)) continue;
                 result.Add((session.GetSessionInstanceIdentifier, session.SimpleAudioVolume.Volume));
             }
         }

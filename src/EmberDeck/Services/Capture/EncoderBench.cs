@@ -53,33 +53,42 @@ internal sealed class EncoderBench : IEncoderBench
         return null;
     }
 
-    public BenchResult Try(EncoderCandidate encoder, EncodedSize size, CancellationToken cancel)
+    public BenchResult Try(EncoderCandidate encoder, EncodedSize size, CancellationToken cancel) =>
+        Try(() => Device(encoder.Card), (device, made, failed) => VideoEncoder.Open(encoder, device, size, made, failed), size, cancel);
+
+    /// <summary>The same for any encoder: the tests have one that misbehaves.</summary>
+    internal BenchResult Try(Func<(D3D11.Device Device, D3D11.Context Context)?> on, Func<D3D11.Device, EncodedBytes, Action<Exception>, VideoEncoder> open, EncodedSize size, CancellationToken cancel)
     {
         Last = default;
         using var media = MfApi.TryStart();
         if (media == null) return BenchResult.Unavailable;
         try
         {
-            if (Device(encoder.Card) is not var (device, context)) return BenchResult.Unavailable;
+            if (on() is not var (device, context)) return BenchResult.Unavailable;
             // Some drivers look for finished pictures only at every tick of Windows' clock, 64 times a second. At the pace of a
             // recording that is enough, but here it would hide how fast the card is.
             using var ticks = TimeApi.Fine();
-            using (device) using (context) return Run(encoder, device, context, size, cancel);
+            using (device) using (context) return Run(open, device, context, size, cancel);
         }
         catch (COMException ex) when (ex.HResult == MfApi.InvalidMediaType) { return BenchResult.Refused; }
         catch (COMException ex) { Log.Swallow("capture-encoder-try", ex); return BenchResult.Unavailable; }
+        catch (InvalidOperationException ex) { Log.Swallow("capture-encoder-try", ex); return BenchResult.Unusable; } // thrown by us: it breaks a rule
     }
 
-    private BenchResult Run(EncoderCandidate encoder, D3D11.Device device, D3D11.Context context, EncodedSize size, CancellationToken cancel)
+    private BenchResult Run(Func<D3D11.Device, EncodedBytes, Action<Exception>, VideoEncoder> open, D3D11.Device device, D3D11.Context context, EncodedSize size, CancellationToken cancel)
     {
         var made = 0;
-        long firstAt = 0, lastAt = 0;
+        long firstAt = 0, lastAt = 0, newest = long.MinValue;
+        var mixed = false;
         TimeSpan firstWork = default, lastWork = default;
         Exception? failure = null;
         using var progress = new AutoResetEvent(false);
-        using var it = VideoEncoder.Open(encoder, device, size, (_, _, _) =>
+        using var it = open(device, (_, time, _) =>
         {
             made++;
+            // The ring takes pictures only in their order; every recording would fail.
+            mixed |= time <= newest;
+            newest = time;
             if (made == WarmUp) (firstAt, firstWork) = (SynchApi.Now, Environment.CpuUsage.TotalTime);
             if (made == Pictures) (lastAt, lastWork) = (SynchApi.Now, Environment.CpuUsage.TotalTime);
             progress.Set();
@@ -101,6 +110,7 @@ internal sealed class EncoderBench : IEncoderBench
                 else progress.WaitOne(5);
             }
             var ended = it.Stop();
+            if (mixed || failure is InvalidOperationException) return BenchResult.Unusable;
             if (failure != null || !ended || made < Pictures) { if (failure != null) Log.Swallow("capture-encoder-try", failure); return BenchResult.Unavailable; }
         }
         finally { foreach (var pattern in patterns) pattern.Dispose(); }

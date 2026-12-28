@@ -18,10 +18,10 @@ public sealed class VideoEncoderTests
         public readonly ConcurrentQueue<(long Time, bool Key, int Length)> Made = new();
         public readonly ConcurrentQueue<Exception> Failures = new();
         public readonly VideoEncoder Encoder;
-        public Bench(ScriptedEncoder script, EncodedBytes? made = null)
+        public Bench(ScriptedEncoder script, EncodedBytes? made = null, Action<Exception>? failed = null, IDisposable? owner = null)
         {
             (Device, Context) = D3D11.CreateDevice(null, video: false);
-            Encoder = new VideoEncoder(script.AsTransform(), null, Device, Size, made ?? ((bytes, time, key) => Made.Enqueue((time, key, bytes.Length))), Failures.Enqueue);
+            Encoder = new VideoEncoder(script.AsTransform(), owner, Device, Size, made ?? ((bytes, time, key) => Made.Enqueue((time, key, bytes.Length))), failed ?? Failures.Enqueue);
         }
         /// <summary>Sends a new picture as the pacer does; false after two seconds.</summary>
         public bool Send(long time)
@@ -110,6 +110,69 @@ public sealed class VideoEncoderTests
         before = Environment.TickCount64;
         Assert.False(bench.Encoder.Stop());
         Assert.True(Environment.TickCount64 - before < 3000);
+    }
+
+    [MediaFoundationTheory]
+    [InlineData(true)] [InlineData(false)]
+    public void A_driver_that_never_comes_back_does_not_hold_up_the_end(bool inPicture)
+    {
+        using var never = new ManualResetEventSlim();
+        var script = new ScriptedEncoder(Size.Fps) { StuckInPicture = inPicture ? never : null, StuckInEnd = inPicture ? null : never };
+        using var bench = new Bench(script);
+        var pacer = new Thread(() => bench.Send(0));
+        pacer.Start();
+        try
+        {
+            Assert.True(Wait(() => inPicture ? script.IsStuck : !pacer.IsAlive));
+            var before = Environment.TickCount64;
+            var stop = Task.Run(bench.Encoder.Stop);
+            Assert.True(stop.Wait(4000), "Stop hangs with the driver");
+            Assert.False(stop.Result);
+            Assert.InRange(Environment.TickCount64 - before, 0, 3000);
+            Assert.False(bench.Encoder.Stop()); // asked again it does not wait again
+            Assert.False(bench.Encoder.TrySend(bench.Device.CreateTexture(new(320, 180, Dxgi.Format.Nv12, D3D11.Bind.RenderTarget)), Step));
+        }
+        finally { never.Set(); }
+        Assert.True(pacer.Join(5000));
+        Assert.True(Wait(() => script.ShutDown)); // when the driver wakes up after all, everything is let go
+    }
+
+    [MediaFoundationFact]
+    public void Whoever_is_told_about_a_failure_cannot_end_EmberDeck()
+    {
+        var told = 0;
+        using var bench = new Bench(new ScriptedEncoder(Size.Fps) { Breaks = true }, failed: _ => { told++; throw new DivideByZeroException(); });
+        Assert.False(bench.Encoder.TrySend(bench.Encoder.FreeTexture()!, 0, 1000));
+        Assert.Equal(1, told);
+        Assert.False(bench.Encoder.Stop());
+    }
+
+    private sealed class Sulky : IDisposable { public void Dispose() => throw new DivideByZeroException(); }
+    [MediaFoundationFact]
+    public void A_mistake_while_letting_go_cannot_end_EmberDeck()
+    {
+        using var bench = new Bench(new ScriptedEncoder(Size.Fps), owner: new Sulky());
+        Assert.True(bench.Send(0));
+        Assert.False(bench.Encoder.Stop());
+    }
+
+    // ---- the self-test ----
+
+    private static BenchResult Judge(ScriptedEncoder script)
+    {
+        using var media = MfApi.TryStart()!;
+        return new EncoderBench().Try(() => D3D11.CreateDevice(null, video: false), (device, made, failed) => new VideoEncoder(script.AsTransform(), null, device, Size, made, failed), Size, default);
+    }
+
+    [MediaFoundationFact]
+    public void The_self_test_finds_an_encoder_that_no_ring_would_take()
+    {
+        Assert.Equal(BenchResult.Unusable, Judge(new ScriptedEncoder(Size.Fps) { Backwards = true }));
+        Assert.Equal(BenchResult.Unusable, Judge(new ScriptedEncoder(Size.Fps) { NoEvents = true }));
+        // Software: whether it is good or costly depends on this PC, but it does what it should.
+        Assert.Contains(Judge(new ScriptedEncoder(Size.Fps)), new[] { BenchResult.Good, BenchResult.Slow, BenchResult.Costly });
+        Assert.Equal(BenchResult.Refused, Judge(new ScriptedEncoder(Size.Fps) { RefusesSize = true }));
+        Assert.Equal(BenchResult.Unavailable, Judge(new ScriptedEncoder(Size.Fps) { FailsAt = 3 }));
     }
 
     [MediaFoundationFact]

@@ -8,10 +8,11 @@ namespace EmberDeck.Services.Capture;
 /// <param name="Name">Maker, model and driver version as numbers: another driver is another candidate.</param>
 internal sealed record EncoderCandidate(long Card, Guid Encoder, string Name);
 
-/// <summary>How a try ended: <see cref="Refused"/> the size is too large for it, <see cref="Costly"/> it works on the processor,
+/// <summary>How a try ended: <see cref="Refused"/> the size is too large for it, <see cref="Unusable"/> it does not work as clips
+/// need it (pictures in another order, no events), at any size, <see cref="Costly"/> it works on the processor,
 /// <see cref="Slow"/> not fast enough right now, <see cref="Unavailable"/> it did not run at all (other programs use all its
 /// places, the driver restarted).</summary>
-internal enum BenchResult { Good, Refused, Costly, Slow, Unavailable }
+internal enum BenchResult { Good, Refused, Unusable, Costly, Slow, Unavailable }
 
 /// <summary>The part of the probe that touches graphics cards.</summary>
 internal interface IEncoderBench
@@ -54,17 +55,16 @@ internal sealed class EncoderProbe(CaptureConfig config, StartMarker marker, IEn
                 var said = Try(encoders[i], size, cancel);
                 if (said == BenchResult.Good)
                 {
-                    // An encoder before it that was only taken gets its chance again next time.
-                    if (!taken) Remember(encoders.Take(i + 1), sizes[0].Size, size, ok: true);
+                    // Taken or slow before it may be the game that runs right now: true for today, not for ever. The better one gets its
+                    // chance again next time.
+                    if (!taken && !slow) Remember(encoders.Take(i + 1), sizes[0].Size, size, ok: true);
                     return new(CaptureAbility.Ok, new EncoderChoice(encoders[i], size, used));
                 }
                 slow |= said == BenchResult.Slow;
-                if (said is not (BenchResult.Unavailable or BenchResult.Costly)) continue;
                 taken |= said == BenchResult.Unavailable;
-                break; // a smaller picture changes nothing about either
+                if (said is not (BenchResult.Refused or BenchResult.Slow)) break; // a smaller picture changes nothing about the others
             }
         if (taken) return new(CaptureAbility.Unchecked, null);
-        // Slow may be the game that runs right now: true for today, not for ever.
         if (!slow) Remember(encoders, sizes[0].Size, sizes[0].Size, ok: false);
         return new(CaptureAbility.NoEncoder, null);
     }

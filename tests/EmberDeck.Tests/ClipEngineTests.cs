@@ -218,7 +218,8 @@ public sealed class ClipEngineTests(ITestOutputHelper output) : IDisposable
             var sessions = device.AudioSessionManager.Sessions;
             Assert.Contains(Enumerable.Range(0, sessions.Count), i => sessions[i].GetProcessID == Environment.ProcessId);
         }
-        // … and the mixer does not.
+        // … and neither the mixer nor the sleep timer does.
+        Assert.Empty(AudioService.PlayingSessions(e => e.GetDevice(free[0])));
         Assert.DoesNotContain(new AudioService().Read()["sessions"]!.AsArray(), s => s!["pid"]!.GetValue<uint>() == Environment.ProcessId);
     }
 

@@ -16,7 +16,7 @@ internal sealed class VideoEncoder : IDisposable
     public const int Textures = 4;
     /// <summary>Without a key frame for so many seconds the kept seconds would never end and never could be cut.</summary>
     private const int LongestGroup = 3;
-    private static readonly TimeSpan DrainTime = TimeSpan.FromSeconds(1), EndTime = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan DrainTime = TimeSpan.FromSeconds(1), EndTime = TimeSpan.FromMilliseconds(500), MostToStop = DrainTime + EndTime;
 
     private sealed class Slot(D3D11.Texture2D texture) { public readonly D3D11.Texture2D Texture = texture; public int Own; public bool Sent; }
 
@@ -37,7 +37,8 @@ internal sealed class VideoEncoder : IDisposable
     private volatile bool _over;
     private Slot? _last;
     private int _next, _sinceKey;
-    private bool _ended, _clean;
+    private readonly Lock _ending = new();
+    private bool? _clean;
 
     /// <summary>Loads the encoder that <see cref="EncoderProbe"/> has chosen. Media Foundation has to be started.</summary>
     /// <param name="device">On the same card. It is protected for several threads here.</param>
@@ -195,7 +196,12 @@ internal sealed class VideoEncoder : IDisposable
         }
     }
     private int _told;
-    private void Fail(Exception ex) { if (Interlocked.Exchange(ref _told, 1) == 0) _failed(ex); }
+    private void Fail(Exception ex)
+    {
+        if (Interlocked.Exchange(ref _told, 1) != 0) return;
+        try { _failed(ex); }
+        catch (Exception mistake) { Log.Error("capture-encoder-failed", mistake); } // at the top of a thread it would end EmberDeck
+    }
 
     private void Fetch()
     {
@@ -223,24 +229,44 @@ internal sealed class VideoEncoder : IDisposable
     }
 
     /// <summary>Lets the pictures on their way come out and ends the encoder. A driver that does not answer costs one and a half
-    /// seconds, no more. Not from the encoder's own calls: it would wait for itself.</summary>
+    /// seconds, no more, whichever call it hangs in; what it holds is let go when it answers after all. Not from the encoder's own
+    /// calls: it would wait for itself.</summary>
     /// <returns>False when it had failed or did not end in order.</returns>
     public bool Stop()
     {
+        lock (_ending)
+        {
+            if (_clean is { } known) return known;
+            // Every call can hang in the driver, also the one the caller of TrySend is still in: none of them on this thread.
+            var clean = false;
+            var ending = new Thread(() =>
+            {
+                try { clean = End(); }
+                catch (Exception ex) { Log.Error("capture-encoder-end", ex); } // at the top of a thread it would end EmberDeck
+            }) { IsBackground = true, Name = "EmberDeck encoder end" };
+            ending.SetApartmentState(ApartmentState.MTA);
+            ending.Start();
+            var ended = ending.Join(MostToStop);
+            _over = true; // when it hangs: whoever comes back from the driver sends nothing more
+            _clean = ended && clean;
+            return _clean.Value;
+        }
+    }
+    private bool End()
+    {
+        var drains = false;
         lock (_gate)
         {
-            if (_ended) return _clean;
-            _ended = true;
             var working = !_over;
             _over = true;
             if (working)
-                try { _encoder.Send(MfTransform.Message.EndOfStream); _encoder.Send(MfTransform.Message.Drain); _clean = true; }
+                try { _encoder.Send(MfTransform.Message.EndOfStream); _encoder.Send(MfTransform.Message.Drain); drains = true; }
                 catch (COMException ex) { _error ??= ex; }
         }
         // Not under the lock: what still comes out goes to the ring.
-        _clean = _clean && _drained.Wait(DrainTime) && _error == null;
+        var clean = drains && _drained.Wait(DrainTime) && _error == null;
         Release();
-        return _clean;
+        return clean;
     }
 
     private void Release()
