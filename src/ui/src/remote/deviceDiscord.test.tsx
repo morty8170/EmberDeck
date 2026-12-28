@@ -20,7 +20,7 @@ import { asRole } from "../test/roles";
 import { setTransport } from "../transport";
 import type { DiscordState, Profile, Snapshot, Widget, WidgetKind } from "../types";
 import { WidgetContent } from "../widgets";
-import { deviceNameParts } from "../widgets/Audio";
+import { deviceNameParts } from "../mixer";
 import { forgetWayBackForTests } from "../widgets/DiscordCallDirect";
 import { setSelfMuteFlip } from "../widgets/discordSelfMute";
 import { clearRefused, WidgetFrame, WidgetGateContext } from "../widgetContext";

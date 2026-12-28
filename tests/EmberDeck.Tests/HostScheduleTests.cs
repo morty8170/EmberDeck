@@ -51,6 +51,7 @@ public sealed class HostScheduleTests
     [InlineData("sensors")]
     [InlineData("discord")]
     [InlineData("processes")]
+    [InlineData("hdr")]
     public void NewDemandTopicsAreAccepted(string topic)
     {
         var now = Start;

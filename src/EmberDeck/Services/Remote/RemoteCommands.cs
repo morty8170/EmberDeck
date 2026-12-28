@@ -88,6 +88,13 @@ public sealed class RemoteHostHooks
     public Action<IRemoteCaller, string>? PcAction { get; init; }
     /// <summary>Called before something of "PC-Steuerung" changes, with what ("brightness", "oled on", "timer.start" …).</summary>
     public Action<IRemoteCaller, string>? PcControl { get; init; }
+    /// <summary>HDR of the PC's screens as Windows says it now (<see cref="HdrScreens.ReadAsync"/>), for "display.list". Null: a
+    /// device learns nothing about it.</summary>
+    public Func<Task<JsonArray>>? Hdr { get; init; }
+    /// <summary>Switches HDR of one screen (its Windows id, on or off) and answers what was read afterwards. A tap may wait
+    /// behind another switch: the action is called right before Windows gets it and throws <see cref="RemoteRefused"/> when it
+    /// must not happen any more. Null: HDR stays on the PC.</summary>
+    public Func<string, bool, Action, Task<JsonNode?>>? SwitchHdr { get; init; }
     /// <summary>Runs a saved entry a device started, built anew from the saved profile (RemoteCommands.Launch.cs, StepRunner),
     /// without a question on the PC: with the yes given on the device where the entry asks. It ends once the device is removed or
     /// its rights change. Null: nothing saved starts from a device.</summary>
@@ -159,7 +166,8 @@ public sealed partial class RemoteCommandTable
     /// <summary>A "Programme starten" entry that also needs <paramref name="grant"/>.</summary>
     private static Entry Launch(RemoteScopes scopes, Grant grant, Func<RemoteCommandTable, Call, Task<JsonNode?>> run) => new(RemoteTier.Launch, scopes, run, grant);
 
-    /// <summary>Data area per demand topic (DemandService.Topics; a test keeps both lists equal).</summary>
+    /// <summary>Data area per demand topic (DemandService.Topics without "hdr", which only the panel holds; a test keeps both
+    /// lists equal).</summary>
     private static readonly FrozenDictionary<string, RemoteScopes> DemandScopes = new Dictionary<string, RemoteScopes>
     {
         ["storage"] = RemoteScopes.System,
@@ -647,14 +655,26 @@ public sealed partial class RemoteCommandTable
         return act;
     }
 
-    /// <summary>Volume and mute of an output, input or program, named by the session's handles.</summary>
+    /// <summary>Volume and mute of an output, input or program, named by the session's handles; of a program with several
+    /// sessions all of them in one command ("sessions"). One wrong handle refuses the whole command.</summary>
     private static JsonObject AudioSet(Call c)
     {
-        var set = new JsonObject { ["deviceId"] = Resolve(c, RemoteHandles.AudioDevice, "deviceId") };
-        if (c.Args["sessionId"] is not null) set["sessionId"] = Resolve(c, RemoteHandles.AudioSession, "sessionId");
-        if (Arg.OptNumber(c.Args, "volume") is { } volume) set["volume"] = double.IsFinite(volume) && volume is >= 0 and <= 1 ? (float)volume : throw Arg.Invalid("volume");
+        JsonObject set;
+        if (c.Args["sessions"] is { } several)
+        {
+            if (several is not JsonArray { Count: > 0 and <= AudioService.MaxSessions } list) throw Arg.Invalid("sessions");
+            set = new JsonObject { ["sessions"] = new JsonArray([.. list.Select(one => (JsonNode)AudioTarget(c, one as JsonObject ?? throw Arg.Invalid("sessions"), session: true))]) };
+        }
+        else set = AudioTarget(c, c.Args, session: c.Args["sessionId"] is not null);
         if (c.Args["mute"] is not null) set["mute"] = Arg.Bool(c.Args, "mute");
         return set;
+    }
+    private static JsonObject AudioTarget(Call c, JsonObject args, bool session)
+    {
+        var target = new JsonObject { ["deviceId"] = Resolve(c, args, RemoteHandles.AudioDevice, "deviceId") };
+        if (session) target["sessionId"] = Resolve(c, args, RemoteHandles.AudioSession, "sessionId");
+        if (Arg.OptNumber(args, "volume") is { } volume) target["volume"] = double.IsFinite(volume) && volume is >= 0 and <= 1 ? (float)volume : throw Arg.Invalid("volume");
+        return target;
     }
 
     /// <summary>"audio.set" of a device. Unmuting a microphone of the snapshot (a Capture device that is not known to be
@@ -663,7 +683,7 @@ public sealed partial class RemoteCommandTable
     private async Task<JsonNode?> SetAudio(Call c)
     {
         var set = AudioSet(c);
-        if (set["mute"] is JsonValue mute && !mute.GetValue<bool>() && set["sessionId"] is null
+        if (set["mute"] is JsonValue mute && !mute.GetValue<bool>() && set["sessionId"] is null && set["sessions"] is null
             && (Field(_hooks.Snapshot()["audio"], "devices") as JsonArray ?? []).OfType<JsonObject>()
                 .Any(d => Text(d["id"]) == Text(set["deviceId"]) && Text(d["flow"]) == "Capture" && Flag(d["mute"]) != false))
             _hooks.Launched?.Invoke(c.Caller, "audio.set", RemoteTrail.MicrophoneOn);
@@ -672,8 +692,9 @@ public sealed partial class RemoteCommandTable
 
     /// <summary>The Windows id behind a handle this session handed out; a Windows id itself, a handle of another kind
     /// or of another session is an invalid request.</summary>
-    private static string Resolve(Call c, string kind, string field) =>
-        c.Caller.Handles.TryResolve(kind, Arg.Str(c.Args, field), out var real) ? real : throw Arg.Invalid(field);
+    private static string Resolve(Call c, string kind, string field) => Resolve(c, c.Args, kind, field);
+    private static string Resolve(Call c, JsonObject args, string kind, string field) =>
+        c.Caller.Handles.TryResolve(kind, Arg.Str(args, field), out var real) ? real : throw Arg.Invalid(field);
 
     /// <summary>An entity on the device's dashboard; scripts and scenes (they can do anything in the home) only with
     /// the device's own grant.</summary>

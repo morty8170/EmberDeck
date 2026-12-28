@@ -121,8 +121,8 @@ public sealed class PolishTests : IDisposable
     {
         var path = Path.Combine(_directory, "sleep-volumes.json");
         Assert.Null(SleepTimerService.LoadVolumes(path));
-        SleepTimerService.SaveVolumes(path, new Dictionary<string, float> { ["spotify"] = 0.8f });
-        Assert.Equal(0.8f, SleepTimerService.LoadVolumes(path)!["spotify"]);
+        SleepTimerService.SaveVolumes(path, [new SleepVolume("speakers", "music", 0.8f)]);
+        Assert.Equal([new SleepVolume("speakers", "music", 0.8f)], SleepTimerService.LoadVolumes(path)!);
         SleepTimerService.SaveVolumes(path, null);
         Assert.False(File.Exists(path));
     }

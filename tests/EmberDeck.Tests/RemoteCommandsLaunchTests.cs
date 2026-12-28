@@ -224,7 +224,7 @@ public sealed class RemoteCommandsLaunchTests
         public readonly TaskCompletionSource Answer = new();
         public readonly List<string> Began = [];
         public Task CheckAsync(Step step, StepOrigin origin) => Task.CompletedTask;
-        public async Task<IReadOnlyList<string>> RunAsync(Step step, StepOrigin origin, CancellationToken cancel) { Began.Add(step.Target); await Answer.Task; return []; }
+        public async Task<IReadOnlyList<string>> RunAsync(Step step, StepOrigin origin, CancellationToken cancel, Action? still = null) { Began.Add(step.Target); await Answer.Task; return []; }
         public string? NameOf(string kind, string target) => null;
     }
 

@@ -3,7 +3,7 @@
 // reports devices it did not find, apps without sound and steps Windows refused. A profile can belong to one view:
 // switching to that view applies it.
 import { msg } from "./i18n";
-import { appGroups, appKey, mixerApps } from "./mixer";
+import { appKey } from "./mixer";
 import { modes, type AudioDevice, type AudioSession, type Mode } from "./types";
 
 export type AudioDeviceRef = { id: string; name: string };
@@ -27,11 +27,27 @@ export const audioProfileLimits = { profiles: 12, name: 60, devices: 16, apps: 3
 export type CaptureParts = { output: boolean; input: boolean; volumes: boolean; apps: boolean };
 export type AudioProfileResult = { applied: number; missing: string[]; idle: string[]; failed: string[] };
 
+/** The programs a profile saves although they are silent right now: voice chat, music players, browsers, recording. */
+export const usualApps = /^(discord(ptb|canary)?|teamspeak|ts3client_win(32|64)|mumble|zoom|ms-teams|teams|slack|skype|telegram|whatsapp|signal|spotify|applemusic|music\.ui|deezer|tidal|vlc|foobar2000|musicbee|aimp|itunes|amazon ?music|youtube ?music|qobuz|winamp|mpc-hc(64)?|potplayer(mini)?64|chrome|msedge|firefox|opera|opera_gx|brave|vivaldi|arc|obs(64)?|steam)$/i;
+/** Background tools: never saved, even while they play. */
+const tools = /rgb|wallpaper|lively|nvcontainer|nvidia|radeon|amdrs|steelseries|sonar|razer|synapse|icue|corsair|logi|ghub|armoury|aura|nahimic|realtek|dolby|sonic ?studio|systemklänge|system sounds|audiodg|explorer|shellexperiencehost|searchhost|widgets|gamebar|xboxpcapp/i;
+/** Every program a profile saves, with its sessions. Not the mixer's rule (mixer.ts), which goes by what is
+ * heard at the moment: a profile is meant for later. */
+function savedApps(sessions: readonly AudioSession[]): AudioSession[][] {
+  const playing = new Set(sessions.filter((s) => s.playing).map((s) => appKey(s.name))), groups = new Map<string, AudioSession[]>();
+  for (const s of sessions) {
+    const key = appKey(s.name);
+    if (usualApps.test(key) || (playing.has(key) && !tools.test(key))) groups.set(key, [...(groups.get(key) ?? []), s]);
+  }
+  // One value per program: of the output Windows names first.
+  return [...groups.values()].map((group) => group.filter((s) => s.deviceId === group[0].deviceId));
+}
+
 const level = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 100) / 100;
 const ref = (d: AudioDevice): AudioDeviceRef => ({ id: d.id, name: d.name });
 
 /** A profile from the current audio state: the parts chosen, device volumes of the default output and microphone,
- * and the apps the mixer shows by default (no RGB tools or driver helpers). */
+ * and the apps people adjust (no RGB tools or driver helpers). */
 export function captureAudioProfile(audio: { devices: AudioDevice[]; sessions: AudioSession[] } | undefined, name: string, parts: CaptureParts, id: string): AudioProfile {
   const devices = audio?.devices ?? [];
   const output = devices.find((d) => d.flow === "Render" && d.active);
@@ -44,15 +60,7 @@ export function captureAudioProfile(audio: { devices: AudioDevice[]; sessions: A
     if (levels.length) profile.devices = levels;
   }
   if (parts.apps) {
-    const shown = mixerApps((audio?.sessions ?? []).filter((s) => s.pid !== 0), { mode: "smart" }).shown;
-    const seen = new Set<string>();
-    const apps: AudioAppLevel[] = [];
-    for (const group of appGroups(shown)) {
-      const key = appKey(group[0].name);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      apps.push({ name: group[0].name, volume: level(Math.max(...group.map((s) => s.volume))), mute: group.every((s) => s.mute) });
-    }
+    const apps = savedApps((audio?.sessions ?? []).filter((s) => s.pid !== 0)).map((group): AudioAppLevel => ({ name: group[0].name, volume: level(Math.max(...group.map((s) => s.volume))), mute: group.every((s) => s.mute) }));
     if (apps.length) profile.apps = apps.slice(0, audioProfileLimits.apps);
   }
   return profile;

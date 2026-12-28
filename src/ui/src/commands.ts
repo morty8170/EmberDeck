@@ -29,6 +29,7 @@ import type { CalendarResult, WindowEntry } from "./extraWidgets";
 import type { KitchenTimers } from "./kitchenTimer";
 import type { NativeLook } from "./shell/nativeLook";
 import type { DisplayList } from "./remote/displays";
+import type { HdrScreenState } from "./hdr/hdrStates";
 import type { MusicApp } from "./NowPlaying";
 import type { Listing as PhotoListing } from "./PhotoFrame";
 import type { Device, Playlist, SpotifyPlayer, Stale, Track } from "./Spotify";
@@ -192,8 +193,8 @@ export type Commands = {
   /** False when the save dialog was cancelled. */
   "profile.export": { args: Profile; result: boolean };
   "profile.import": { args: None; result: ReadFile<SavedProfile> | null };
-  /** The file with this number ("profile.import", "json.import") is not taken over: cancelled, refused by the interface's check, or
-   * dropped. What stands in it does not count as foreign then (host: ForeignSteps). */
+  /** The interface is done with the file of this number ("profile.import", "json.import", "theme.import"). What no saved profile holds
+   * of it does not count as foreign any more (host: ForeignSteps). Sent by `fileDone` (DeckContext), after a save. */
   "import.dismiss": { args: { file: number }; result: true };
   // ---- backgrounds, themes, fonts, hotkeys ----
   "background.pick": { args: { kind: "image" | "video" }; result: BackgroundMedia | null };
@@ -206,7 +207,7 @@ export type Commands = {
   "json.export": { args: { kind: "widget"; name: string; data: unknown }; result: boolean };
   /** The file's JSON, checked by the interface; null when the dialog was cancelled. */
   "json.import": { args: { kind: "widget" }; result: ReadFile | null };
-  "theme.import": { args: None; result: unknown };
+  "theme.import": { args: None; result: ReadFile | null };
   /** Per action "ok", "belegt" (taken by another program) or "ungültig". */
   "hotkeys.set": { args: { bindings: Record<string, string> }; result: Record<string, string> };
   "power.action": { args: { action: PowerAction }; result: boolean };
@@ -223,7 +224,9 @@ export type Commands = {
   "backups.read": { args: { day: string }; result: SavedProfile };
   "profiles.read": { args: { id: string }; result: SavedProfile };
   // ---- audio and media ----
-  "audio.set": { args: { deviceId: string; sessionId?: string; volume?: number; mute?: boolean }; result: true };
+  /** A device, one session of it, or all sessions of a program in one command (at most 64; ended ones are skipped, no
+   * error when all are gone). Unmuting: send every session of the program, the host picks those EmberDeck muted. */
+  "audio.set": { args: { deviceId: string; sessionId?: string; volume?: number; mute?: boolean } | { sessions: { deviceId: string; sessionId: string; volume?: number }[]; mute?: boolean }; result: true };
   "cursor.touch": { args: None; result: true };
   "audio.default": { args: { deviceId: string }; result: true };
   /** Applies output, microphone and volumes in this order (audioProfilePayload). */
@@ -302,7 +305,9 @@ export type Commands = {
   "oled.toggle": { args: { id?: string; key?: number; exitOnInput?: boolean }; result: boolean };
   /** The PC's monitors for the PC controls ("Display 2", which is the main one, which EmberDeck is on) and the OLED
    * cover; a phone or tablet gets handles as ids and, naming its OLED widget, the monitor that widget would cover. */
-  "display.list": { args: { widget?: string } | undefined; result: DisplayList };
+  "display.list": { args: { widget?: string; hdr?: boolean } | undefined; result: DisplayList };
+  /** HDR of exactly this screen on or off; the answer is what was read afterwards. While it runs the state key "hdr" says `busy`. */
+  "display.hdr": { args: { id: string; on: boolean }; result: Pick<HdrScreenState, "id" | "state" | "reason" | "busy"> };
   /** "Nicht stören" from a phone or tablet: the host asks the panel to switch it in the profile (event "dnd"). */
   "dnd.set": { args: { on: boolean }; result: true };
   // ---- the kitchen timers (host TimerService, MainWindow.PcControl.cs; a device names its widget instead of the id) ----

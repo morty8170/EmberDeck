@@ -82,6 +82,15 @@ final class NotificationFilterTest {
         }
     }
 
+    void testBesideAWordMeansThreeWordsOnEitherSide() {
+        Expect.that(!passes(chat("Bank", "Code eins zwei 123:456")), "the third word before");
+        Expect.that(passes(chat("Bank", "Code eins zwei drei 123:456")), "the fourth");
+        Expect.that(!passes(chat("Bank", "123:456 eins zwei Code")), "the third word behind");
+        Expect.that(passes(chat("Bank", "123:456 eins zwei drei Code")), "the fourth");
+        Expect.that(!passes(chat("Dein Code", "123:456 gilt kurz")), "title and text are read one after the other");
+        Expect.that(!passes(chat("Code eins zwei drei vier", "123:456")), "a text without a letter");
+    }
+
     void testDigitsNobodyElseKnowsAndHalvesOfCharacters() {
         // Beyond the shared list: digits outside the first 65,536 characters, and half a character between two groups.
         String adlam = new String(Character.toChars(0x1E951)) + new String(Character.toChars(0x1E952)) + new String(Character.toChars(0x1E953)) + new String(Character.toChars(0x1E954));
@@ -94,6 +103,10 @@ final class NotificationFilterTest {
         Expect.that(passes(chat("Bank", "Code " + Expect.times("1 2-- ", 100_000))), "no code in there");
         Expect.that(passes(chat("Bank", "Code " + Expect.times("a1b2c3d4", 100_000))), "one endless word is no code");
         Expect.that(passes(chat("Bank", "Code " + Expect.times("12 / - ", 100_000))), "two signs between the groups");
+        String far = "Code eins zwei drei vier ";
+        Expect.that(passes(chat("Bank", far + Expect.times("1,2,3,4 x x x x ", 20_000))), "groups far from the word");
+        Expect.that(passes(chat("Bank", far + Expect.times("12(", 60_000))), "one endless row of brackets");
+        Expect.that(passes(chat("Bank", far + Expect.times("1", 300_000))), "one endless number");
         Expect.that(System.nanoTime() - from < 3_000_000_000L, "in proportion to its length");
     }
 

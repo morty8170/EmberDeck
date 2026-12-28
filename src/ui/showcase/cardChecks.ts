@@ -61,7 +61,7 @@ export function cardIssues(): CardIssue[] {
       if (sliced) add("text cut", label);
       else if (wide && !shortened) add("text cut", label + " (sideways)");
       if ((wide || hidden) && shortened) {
-        const whole = [...document.querySelectorAll("[title],[aria-label]")].some((e) => e.contains(el) && `${e.getAttribute("title") ?? ""} ${e.getAttribute("aria-label") ?? ""}`.includes(text));
+        const whole = [...document.querySelectorAll("[title],[aria-label]")].some((e) => e.contains(el) && `${e.getAttribute("title") ?? ""} ${e.getAttribute("aria-label") ?? ""}`.includes(text.replaceAll("\u00ad", "")));
         if (!whole) add("shortened without full text", label);
       }
     }

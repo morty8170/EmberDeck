@@ -843,9 +843,11 @@ public sealed class RemoteCommandsTests
     [Fact]
     public async Task Demand_topics_need_their_data_area_and_are_all_classified()
     {
-        Assert.Equal(DemandService.Topics.Order(StringComparer.Ordinal), RemoteCommandTable.DemandTopics.Order(StringComparer.Ordinal));
+        // "hdr" is the panel's alone: a device asks "display.list" for it, with the right "PC-Steuerung".
+        Assert.Equal(DemandService.Topics.Except(["hdr"]).Order(StringComparer.Ordinal), RemoteCommandTable.DemandTopics.Order(StringComparer.Ordinal));
         var host = new Host();
         var table = host.Table();
+        await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(new Caller(RemoteTier.Launch, RemoteScopes.All), "demand.set", A("""{"topic":"hdr","enabled":true}""")));
         Assert.Equal(NotGranted, (await Refused(table, new Caller(RemoteTier.View, RemoteScopes.Default & ~RemoteScopes.Agents), "demand.set", """{"topic":"agents","enabled":true}""")).Message);
         Assert.Equal(NotGranted, (await Refused(table, new Caller(RemoteTier.View), "demand.set", """{"topic":"discord","enabled":true}""")).Message);
         Assert.Equal(NotGranted, (await Refused(table, new Caller(RemoteTier.View, RemoteScopes.Default & ~RemoteScopes.System), "demand.set", """{"topic":"sensors","enabled":true}""")).Message);
@@ -876,6 +878,35 @@ public sealed class RemoteCommandsTests
             await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(phone, "audio.default", A($$"""{"deviceId":{{System.Text.Json.JsonSerializer.Serialize(wrong)}}}""")));
         await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(phone, "audio.set", A($$"""{"deviceId":"{{device}}","sessionId":"{{device}}","volume":0.5}""")));
         Assert.Equal(2, host.Calls.Count);
+    }
+
+    [Fact]
+    public async Task One_audio_command_takes_several_sessions_by_their_handles()
+    {
+        var host = new Host();
+        var table = host.Table();
+        var phone = new Caller(RemoteTier.Control);
+        var device = phone.Handles.Handle(RemoteHandles.AudioDevice, AudioDevice);
+        var session = phone.Handles.Handle(RemoteHandles.AudioSession, AudioSession);
+        var second = phone.Handles.Handle(RemoteHandles.AudioSession, "second");
+        await table.RunAsync(phone, "audio.set", A($$"""{"sessions":[{"deviceId":"{{device}}","sessionId":"{{session}}","volume":0.25,"path":"x"},{"deviceId":"{{device}}","sessionId":"{{second}}"}],"mute":false,"deviceId":"{{device}}"}"""));
+        Assert.Equal(new JsonObject
+        {
+            ["sessions"] = new JsonArray(new JsonObject { ["deviceId"] = AudioDevice, ["sessionId"] = AudioSession, ["volume"] = 0.25f }, new JsonObject { ["deviceId"] = AudioDevice, ["sessionId"] = "second" }),
+            ["mute"] = false,
+        }.ToJsonString(), host.Only("audio.set").Args.ToJsonString());
+        Assert.Empty(host.Reports);
+
+        // One wrong entry refuses the whole command: nothing half done.
+        string One(string d, string s, string more = "") => $$"""{"sessions":[{"deviceId":"{{device}}","sessionId":"{{session}}"},{"deviceId":"{{d}}","sessionId":"{{s}}"{{more}}}]}""";
+        var stranger = new Caller(RemoteTier.Control).Handles.Handle(RemoteHandles.AudioSession, AudioSession);
+        foreach (var wrong in new[] { One(device, "second"), One(device, device), One(session, session), One(device, stranger), One(device, second, ""","volume":2"""), One(device, second, """, "volume":"x" """),
+            """{"sessions":[]}""", """{"sessions":{}}""", """{"sessions":[1]}""", $$"""{"sessions":[{"deviceId":"{{device}}"}]}""",
+            $$"""{"sessions":[{{string.Join(',', Enumerable.Repeat($$"""{"deviceId":"{{device}}","sessionId":"{{session}}"}""", 65))}}]}""" })
+            await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(phone, "audio.set", A(wrong)));
+        Assert.Single(host.Calls);
+        // Looking on is not enough for it.
+        await Assert.ThrowsAsync<RemoteRefused>(() => table.RunAsync(new Caller(RemoteTier.View), "audio.set", A(One(device, session))));
     }
 
     [Fact]

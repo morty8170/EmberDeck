@@ -100,6 +100,7 @@ public partial class MainWindow : Window
             paused > 0 ? "Die Wiedergabe wurde pausiert." : "Es lief keine Wiedergabe, die pausiert werden konnte.", "normal"));
         InitPcControl();
         InitHardwareDetails();
+        InitHdr();
         _requests.Changed += () => Dispatcher.BeginInvoke(() => Emit("requests", _requests.Read()));
         _notifications.Changed += () => Dispatcher.BeginInvoke(() => Emit("notifications", _notifications.Read()));
         // Security & compatibility: a finished check goes out at once and updates the notices about blocked parts;
@@ -111,7 +112,8 @@ public partial class MainWindow : Window
         _spectrum.Bands += bands => Dispatcher.BeginInvoke(() => { Emit("spectrum", bands); _remoteHub.PublishEvent("spectrum", bands); });
         // Audio changes reported by Windows (volume keys, another default device, an app starting) go out at once; the
         // regular update then reads audio only every 30 s as a safety net (AudioService.Current).
-        _audio.Changed += () => Dispatcher.BeginInvoke(() => { if (!_closed) PushAudio(); });
+        _audio.Icon = _icons.Address;
+        _audio.Changed += () => Dispatcher.BeginInvoke(() => PushAudioAsync().Forget("audio-push"));
         _audio.Watch();
         // Discord events: speaking is pushed as a tiny patch; member or channel changes re-read the voice state.
         _discordConnection.SpeakingChanged += () => Dispatcher.BeginInvoke(() =>
@@ -180,7 +182,7 @@ public partial class MainWindow : Window
             EndRemote(); // every session gets bye "stopped" and is removed with its leases before the services below go
             _closed = true; _timer.Stop(); _placement.Stop(); DisplayPower.Unregister(_displayPower); _spectrum.Dispose(); _audio.Dispose(); SystemEvents.DisplaySettingsChanged -= DisplayChanged; SystemEvents.PowerModeChanged -= PowerChanged;
             _sleep.Dispose(); _kitchen.Dispose(); DisposeHardwareDetails(); _batteries.Dispose(); _feeds.Dispose(); _markets.Dispose(); _github.Dispose(); _steam.Dispose(); _spotify.Dispose();
-            _oled.Dispose(); RestoreViewBrightness(); _discord.Restore(); _discordConnection.Dispose(); _cursorGuard.Dispose(); _fps.Dispose(); _hotkeys.Clear(); _codex.Dispose(); _claude.Dispose(); _ha.Dispose(); _games.Dispose(); _updates.Dispose(); _usageStats.Dispose(); _tray?.Dispose(); _showWait?.Unregister(null); _showSignal?.Dispose();
+            _hdr.End(); _oled.Dispose(); RestoreViewBrightness(); _discord.Restore(); _discordConnection.Dispose(); _cursorGuard.Dispose(); _fps.Dispose(); _hotkeys.Clear(); _codex.Dispose(); _claude.Dispose(); _ha.Dispose(); _games.Dispose(); _updates.Dispose(); _usageStats.Dispose(); _tray?.Dispose(); _showWait?.Unregister(null); _showSignal?.Dispose();
             if (!_polling) _hardware.Dispose(); Browser.Dispose();
             TaskbarService.ShowHidden(); // taskbars hidden on the panel come back when EmberDeck closes
             LauncherService.BeforeKeys = null; ActivityService.Front = null; _focus?.Dispose();

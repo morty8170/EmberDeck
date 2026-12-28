@@ -141,7 +141,7 @@ portrait changes and arranges the pages automatically again.
 | **Hardware** | Pick any sensor; numbers, bars or graph; **Warning threshold for % and °C** (clock, fan and other units never warn). Many sensors scroll inside the card; other GPU sensors are named by themselves, for example "GPU Core · Temperature"; when the sensors fail, the card says why. Values and temperatures grow with the size of each CPU, GPU and RAM card. CPU, GPU and RAM show the model, for example "Ryzen 7 7800X3D", "RTX 4070" or "32 GB DDR5-6000", shortened by whole words on smaller cards (**Show model names**, **Modellnamen zeigen**, on by default; read locally). **Show min/max temperature** (**Min/Max-Temperatur zeigen**, off by default) adds the lowest and highest value of each temperature since EmberDeck started, for example "↓ 38 · ↑ 81"; **Reset min/max** (**Min/Max zurücksetzen**) in the same settings starts over. While no card with sensors is on screen, the sensors are read only every 15 seconds, so a short peak in between can be missed; the values are kept in memory only and start over with every start of EmberDeck. **Show every** (**Anzeige alle**) 2, 4, 6 or 10 seconds only thins out the display; while the card is shown the sensors are measured every 2 seconds. Values older than 10 seconds (a sensor reading that hangs) are greyed and dated. A tap on a row opens its [detail view](#hardware-details-and-speed-test) |
 | **Network** | Download, upload, ping and packet loss (the ping only runs while it is on screen; its target is set under **Settings → Appearance → Formats → Ping target**). On the PC the card's title opens the network's [detail view with the speed test](#hardware-details-and-speed-test) |
 | **Media** | Any Windows media session; optionally the weather while nothing plays (**Show weather while nothing plays**, off by default, also offered on the idle card). **Visualizer** (off by default) adds a live spectrum behind the title and buttons while music plays, in the colours of the cover: bars, line, blocks or wave. Like the media page's spectrum and the audio island, it also runs with **Reduce motion** |
-| **Audio mixer** | Output, the apps you adjust and the microphone; **Choose apps in the mixer** on the widget shows or hides apps, **+N** opens the full mixer, the mouse wheel changes the volume |
+| **Audio mixer** | Output, your game, what you hear and the microphone; the button at the top right pins or hides apps, the title opens the full mixer, the mouse wheel changes the volume |
 | **Audio device** | Switch the default output with one tap. A row is never cut off at the card's edge: a small card shows compact one-line rows, and when even those do not all fit, **+N more** (**+N weitere**) pages through the rest |
 | **Volume**, **Mute mic**, **Do not disturb** | Single tiles. **Volume** sets the volume right on the tile: tap or drag the bar, on wider tiles also **−** and **+** (5 % steps); a change unmutes a muted output, and the tile's name opens the mixer. **Mute mic** also mutes the microphone Windows uses for calls (communications device) when it is a different one, and shows **On** only when both are muted |
 | **PC controls** | Your choice of tiles: volume, OLED protection, mute mic, do not disturb, lock, sleep, restart, shut down, power plan, brightness (**Brightness**, **Helligkeit**: one slider per monitor over DDC/CI; a monitor without DDC/CI says so) |
@@ -171,15 +171,25 @@ If a widget's data source is missing, the widget says so and how to fix it. It n
 that need an optional integration show a large **Guide and setup** (**Anleitung und Einrichtung**) button that opens
 its [guide page](integrations.md).
 
-The **Audio mixer** widget shows what people usually adjust: the output, the running game, voice chat, music players,
-browsers, anything that is playing right now and the microphone. Background programs such as RGB or wallpaper tools
-stay out. **Essentials only** (**Nur Wichtiges**) or **All apps** (**Alle Apps**) is chosen in the widget's settings;
-**Choose apps in the mixer** (**Apps im Mixer wählen**) at the top right of the widget shows or hides single apps.
-Strips that do not fit completely are behind **+N**, which opens the full mixer; the output always stays on the card,
-and the microphone from three strips on. The full mixer shows the same app choice as the widget; **Show all apps**
-(**Alle Apps zeigen**) shows the hidden ones as well. Opened from the menu bar, it uses the choice of the mixer widget
-on the current page. An app that Windows plays on another output (set in the Windows app volume settings, for example
-Discord on a headset) has its own strip with that device below its name. Changes made outside EmberDeck (volume keys,
+The **Audio mixer** widget shows only what counts right now: the output, your running game, every app you hear or have
+heard in the last five minutes (an app in a call counts, too, while nobody speaks) and the microphone. An app that is
+merely open stays out, and so do background programs such as RGB or wallpaper tools. Every app is there once, with its own
+name and icon, however many outputs it plays on; its fader moves all of them together. An app keeps its place until it
+leaves, and while you touch the mixer nothing on it changes places. An app you muted here stays until you unmute it or
+close it, so you find it again.
+
+The button at the top right of the widget (**Choose apps in the mixer**, **Apps im Mixer wählen**) opens the list of
+apps beside the card. Tap an app to keep it there all the time (**Pinned**, **Angeheftet**) or, if it is on the card, to
+keep it away (**Stays hidden**, **Bleibt weg**); the next tap goes back to automatic. **Essentials only**
+(**Nur Wichtiges**) is the choice described above, **All apps** (**Alle Apps**) shows every app that can make sound. The
+same list is in the widget's settings, also for the mixer of a phone or tablet.
+
+The output is always first, the microphone last once there is room for four strips. How many apps have no room says **+N**
+in the title, which opens the full mixer; there **Show all apps** (**Alle Apps zeigen**) shows the hidden ones as well,
+and a second line names the outputs an app plays on if that is not only the usual one. Opened from the menu bar, it uses
+the choice of the mixer widget on the current page. If Windows sends calls to another output, as headset software often
+sets it up, the first fader says which one it moves, for example "Gaming only". On low cards the level moves with your
+finger instead of jumping to it, so a tap by accident changes nothing. Changes made outside EmberDeck (volume keys,
 Windows settings, an app that starts playing) show up right away.
 
 ### Clock designs
@@ -568,11 +578,15 @@ actions, optionally in groups. For safety:
   device is there), and if the shortcut asks, it asks one question for all of them. The steps then run in order; the
   first one that fails ends the run, and the message names it. A shortcut that is still running does not start a second
   time; only louder, quieter and the next or previous one count every quick tap.
+- An **HDR** step (**HDR on or off**, **HDR an oder aus**) switches one screen or all of them. To turn all of them over: if
+  every screen that supports HDR is on, all go off, otherwise all go on. Screens that cannot are passed over; only if none
+  can does the step fail. A chosen screen that is off or not connected ends the shortcut with a message, and no other screen
+  is switched instead. After you moved it to another port, choose it again in the shortcut.
 - Keys go to the program you used before EmberDeck (for example the game or editor in front), not to EmberDeck.
 - A shortcut from a file asks once, before its first start, on the PC or on the phone or tablet you start it from, and shows
   everything it does. After **Run** (**Ausführen**) it counts as your own, in all your profiles; after **Cancel**
-  (**Abbrechen**) it asks again next time. Steps that can do no harm (music, volume, brightness, a view, a timer, a Windows
-  page and the like) do not ask.
+  (**Abbrechen**) it asks again next time. Steps that can do no harm (music, volume, brightness, HDR, a view, a timer, a
+  Windows page and the like) do not ask.
 - A step or shortcut you move or copy takes this along; one you change is your own. Several steps that you have already, but
   in an order or combination that came from the file, ask as well.
 - EmberDeck cannot see who made a file or who built a step. So a file you saved yourself asks once, too, when you read it on
@@ -580,6 +594,9 @@ actions, optionally in groups. For safety:
   What you deleted counts for this until no profile and no daily backup holds it any more.
 - Shortcuts marked before 0.36 (imported ones, and those with the old **Confirm before running**) go on asking every time.
   EmberDeck cannot tell the two apart; **Don't ask again** (**Nicht mehr fragen**) ends it with one tap.
+- Buttons of widgets for PC actions and Discord that came from a file before 0.36 were never marked. They count as your own and
+  start at once, also from a phone or tablet that may use them. If you do not trust such a widget, choose the action again in the
+  builder or remove it.
 - Games that were added by hand in an imported profile ask before their first start.
 - The question says why it asks and lists what happens, the program with its full path, the complete arguments and the
   start folder. Where only some of the steps came from a file, those are marked **(from the file)** (**(aus der Datei)**).
@@ -639,8 +656,9 @@ Windows games list and games you added yourself.
 
 ## Audio, media and notifications
 
-- **Mixer** in the menu bar: master volume with large one-percent buttons, volume per program, output devices,
-  microphones and [audio profiles](#audio-profiles). With a mouse, the wheel over a fader changes the volume.
+- **Mixer** in the menu bar: a fader for the output, each app and the microphone, below them the output devices,
+  microphones, [audio profiles](#audio-profiles) and a link to the Windows volume mixer. With a mouse, the wheel over a
+  fader changes the volume.
 - **Media:** any app that reports to Windows (music players, browsers, video players) can be controlled. Shuffle,
   repeat and seeking appear when the player supports them. With several players at once (for example Spotify and a
   video in the browser), the Media view shows one button per player; tap one to show and control it instead of the
@@ -780,7 +798,7 @@ screen** or **Both**.
   Export and import a profile as a file; exports never contain tokens or passwords.
   **Leave out personal data** (on by default) makes an export for sharing without weather location, monitor, hotkeys,
   program paths and addresses of shortcuts, notes, checklists, picture folders, feed addresses, repositories,
-  favourites, an own ping address, the names of your audio devices, the battery devices chosen for a widget and Home Assistant devices (also
+  favourites, an own ping address, the names of your audio devices, the battery devices chosen for a widget, the apps chosen for an audio mixer and Home Assistant devices (also
   in built widgets, templates and long-press actions, whose web addresses keep only scheme, host and path); switched
   off, the export is a complete backup for yourself. [Audio profiles](#audio-profiles) stay in the shared file with
   their name, view and volumes; on the other PC, set the devices as wanted and press the refresh button of the profile.

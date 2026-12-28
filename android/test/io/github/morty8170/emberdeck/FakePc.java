@@ -338,22 +338,25 @@ final class FakePc implements AutoCloseable {
         }
         note(x, "200");
         x.getResponseHeaders().set("Content-Type", "text/event-stream; charset=utf-8");
-        x.sendResponseHeaders(200, 0);
-        OutputStream out = x.getResponseBody();
-        out.write((":" + " ".repeat(2048) + "\n\n").getBytes(StandardCharsets.UTF_8));
-        // A dashboard's own frames: the app must pass them by.
-        out.write(("data: {\"t\":\"state\",\"s\":\"" + "x".repeat(200_000) + "\"}\n\ndata: {\"id\":\"someone-else\",\"result\":{\"next\":7}}\n\n").getBytes(StandardCharsets.UTF_8));
-        out.flush();
-        s.stream = out;
+        // The phone's first command may come before the first bytes are out: its answer waits here until they are.
+        synchronized (s) {
+            x.sendResponseHeaders(200, 0);
+            OutputStream out = x.getResponseBody();
+            s.stream = out;
+            out.write((":" + " ".repeat(2048) + "\n\n").getBytes(StandardCharsets.UTF_8));
+            // A dashboard's own frames: the app must pass them by.
+            out.write(("data: {\"t\":\"state\",\"s\":\"" + "x".repeat(200_000) + "\"}\n\ndata: {\"id\":\"someone-else\",\"result\":{\"next\":7}}\n\n").getBytes(StandardCharsets.UTF_8));
+            out.flush();
+        }
     }
 
     private void send(Session s, String json) throws IOException {
-        OutputStream out = s.stream;
-        if (out == null) {
-            end(s);
-            return;
-        }
-        synchronized (out) {
+        synchronized (s) {
+            OutputStream out = s.stream;
+            if (out == null) {
+                end(s);
+                return;
+            }
             out.write((":\n\ndata: " + json + "\n\n").getBytes(StandardCharsets.UTF_8));
             out.flush();
         }

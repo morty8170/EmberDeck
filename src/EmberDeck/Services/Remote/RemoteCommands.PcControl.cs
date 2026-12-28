@@ -3,8 +3,8 @@ using System.Text.RegularExpressions;
 
 namespace EmberDeck.Services.Remote;
 
-// "PC-Steuerung" on the phone (Android app plan, lane L8a): brightness, "Nicht stören", power plan, OLED protection, kitchen
-// timer and window switcher. Each entry that changes something needs the device's right besides its tier, written as
+// "PC-Steuerung" on the phone (Android app plan, lane L8a): brightness, HDR, "Nicht stören", power plan, OLED protection,
+// kitchen timer and window switcher. Each entry that changes something needs the device's right besides its tier, written as
 //   entries["name"] = Control(RemoteScopes.X, Grant.PcControl, (t, c) => …);
 // (remoteContract.test.ts reads that form); the reads are "Nur ansehen" entries, their data areas decide (window titles
 // need RemoteScopes.Windows). The core adds these with Add, so a name of the core or of another part fails at start.
@@ -38,7 +38,8 @@ public sealed partial class RemoteCommandTable
         // ---- reads ("Nur ansehen"): every paired device, its data areas decide ----
         // The PC's monitors as handles with plain labels, the OLED cover and the monitor the named widget would cover; only
         // for a device whose dashboard shows PC controls or OLED protection.
-        entries["display.list"] = View(RemoteScopes.None, (t, c) => Done(t.DisplayList(c)));
+        // With "hdr" HDR of the screens for the HDR card, which needs the right as well (HdrList).
+        entries["display.list"] = View(RemoteScopes.None, async (t, c) => Arg.Flag(c.Args, "hdr") ? await t.HdrList(c) : t.DisplayList(c));
         // The kitchen timers of the device's own dashboard.
         entries["timer.read"] = View(RemoteScopes.None, async (t, c) => KitchenTimers(await t.Host("timer.read", []), t.KitchenTimerIds(c)));
         // Window titles leave the PC only with the data area "Fenster", and only for a window switcher on its dashboard.
@@ -46,6 +47,7 @@ public sealed partial class RemoteCommandTable
         // ---- changes ("Bedienen" with the right "PC-Steuerung") ----
         // Without "value" it reads the monitor's brightness (DDC/CI), which changes nothing and is not reported.
         entries["display.brightness"] = Control(RemoteScopes.None, Grant.PcControl, (t, c) => t.Brightness(c));
+        entries["display.hdr"] = Control(RemoteScopes.None, Grant.PcControl, (t, c) => t.SwitchHdr(c));
         entries["oled.toggle"] = Control(RemoteScopes.None, Grant.PcControl, (t, c) => t.ToggleOled(c));
         entries["dnd.set"] = Control(RemoteScopes.None, Grant.PcControl, (t, c) => t.SetDnd(c));
         entries["power.setPlan"] = Control(RemoteScopes.System, Grant.PcControl, (t, c) => t.SetPowerPlan(c));
@@ -108,6 +110,43 @@ public sealed partial class RemoteCommandTable
         };
     }
 
+    /// <summary>"display.list" with "hdr" for a device: how HDR of each screen stands right now, for an HDR card on its
+    /// dashboard. Unlike the plain list this needs "PC-Steuerung" with at least "Bedienen", also to look at. It is read for this
+    /// answer (never the state, which has it only while the PC shows it) and names the screens by handles and places.</summary>
+    private async Task<JsonNode?> HdrList(Call c)
+    {
+        if (!Permits(c.Caller, RemoteTier.Control, RemoteScopes.None, Grant.PcControl)) throw RemoteRefused.NotGranted();
+        Offering(c, "hdr", null);
+        var screens = await (_hooks.Hdr ?? throw RemoteRefused.PcOnly())();
+        return HdrDisplays(screens, _hooks.Snapshot(), real => c.Caller.Handles.Handle(MonitorHandle, real));
+    }
+
+    /// <summary>The list with the words of the HDR card (<paramref name="screens"/>: <see cref="HdrScreens"/>), in the order the
+    /// screens stand in: <c>{ id, label, primary, panel, hdr, reason?, busy?, place, number, main? }</c> each.</summary>
+    internal static JsonObject HdrDisplays(JsonArray screens, JsonObject state, Func<string, string> idOf)
+    {
+        var primary = (state["monitors"] as JsonArray ?? []).OfType<JsonObject>().Where(m => Flag(m["primary"]) == true).Select(m => Text(m["id"])).ToHashSet(StringComparer.Ordinal);
+        return new JsonObject
+        {
+            ["monitors"] = Each(screens, screen =>
+            {
+                if (Text(screen["id"]) is not { Length: > 0 } id) return null;
+                var shown = new JsonObject
+                {
+                    ["id"] = idOf(id),
+                    ["label"] = "Display " + (Number(screen["number"]) ?? 0).ToString("0", System.Globalization.CultureInfo.InvariantCulture),
+                    ["primary"] = primary.Contains(id),
+                    ["panel"] = Text(screen["place"]) == "deck",
+                    ["hdr"] = Text(screen["state"]),
+                };
+                foreach (var (key, value) in Pick(screen, "reason", "busy", "place", "number", "main")!) shown[key] = value?.DeepClone();
+                return shown;
+            }),
+            ["oledActive"] = Flag(state["oledActive"]) == true,
+            ["oledTarget"] = null,
+        };
+    }
+
     /// <summary>"Display 2" for "\\.\DISPLAY2" (how Windows and the OLED tile name it); otherwise by its place.</summary>
     private static string DisplayLabel(string? deviceName, int index) =>
         "Display " + (deviceName != null && DisplayNumber().Match(deviceName) is { Success: true } number
@@ -162,6 +201,25 @@ public sealed partial class RemoteCommandTable
         if (c.Args["value"] is null) return await Host("display.brightness", new() { ["id"] = monitor });
         var value = Arg.OptNumber(c.Args, "value") is { } given && double.IsFinite(given) && given is >= 0 and <= 100 ? (uint)Math.Round(given) : throw Arg.Invalid("value");
         return await Changing(c, "brightness", monitor, () => Host("display.brightness", new() { ["id"] = monitor, ["value"] = value }));
+    }
+
+    /// <summary>HDR of exactly one screen on or off (never "the other way": a request that comes twice or late must not turn it
+    /// round), by a handle of this session and for an HDR card on the device's dashboard. Whether the screen can is the host's
+    /// to know (HdrService); its answer is what was read afterwards, with the handle instead of the id. A tap that waited behind
+    /// another switch is checked again right before Windows gets it: not while the PC is locked, not for a session that ended
+    /// (as it does with every change of the device's rights).</summary>
+    private async Task<JsonNode?> SwitchHdr(Call c)
+    {
+        Offering(c, "hdr", null);
+        var screen = Resolve(c, MonitorHandle, "id");
+        var on = Arg.Bool(c.Args, "on");
+        var change = _hooks.SwitchHdr ?? throw RemoteRefused.PcOnly();
+        var answer = await Changing(c, on ? "hdr on" : "hdr off", null, () => change(screen, on, () =>
+        {
+            if (_hooks.SessionLocked()) throw RemoteRefused.Locked();
+            if (c.Caller.Gone) throw RemoteRefused.NotGranted();
+        }));
+        return Pick(answer, "state", "reason", "busy") is { } kept ? With(kept, "id", c.Caller.Handles.Handle(MonitorHandle, screen)) : null;
     }
 
     /// <summary>OLED protection: on with the widget's saved monitor, emergency key and "end on input" (the PC controls'

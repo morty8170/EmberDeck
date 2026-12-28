@@ -88,7 +88,7 @@ function useShop() {
 }
 
 export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
-  const { widget } = port, { run, toast } = useDeckActions(), profile = useProfile(), deck: Kept = useHistory(), history = port.steps ?? deck, { shop, things, ready } = useShop(), removeTemplate = useRemoveTemplate();
+  const { widget } = port, { run, toast, fileDone } = useDeckActions(), profile = useProfile(), deck: Kept = useHistory(), history = port.steps ?? deck, { shop, things, ready } = useShop(), removeTemplate = useRemoveTemplate();
   const own = profile.settings.widgetTemplates ?? [], saved = widget.config.custom ?? none, title = widget.config.title ?? "";
 
   /* ---------- the widget and its steps ---------- */
@@ -127,7 +127,9 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
     const made = waiting.current;
     waiting.current = null;
     if (!made) return;
-    if (made.was === widget) arriving.current?.dismiss();
+    // In the profile now, or not taken by it. A typical phone nobody has paired is not part of the profile, and what stands on it could
+    // still get there: its file goes on waiting.
+    if (made.was === widget || !port.steps) arriving.current?.done();
     arriving.current = null;
     if (made.was === widget) {
       settled.current = null;
@@ -142,9 +144,9 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
     if (made.back) stepBack(made.back);
   });
   useLayoutEffect(() => { taken(); });
-  /** The file whose widget is on its way into the profile; once that holds it, the host sees it by itself. */
+  /** The file whose widget is on its way into the profile. */
   const arriving = useRef<WidgetFile | null>(null), closed = useRef(false);
-  const dropFiles = useEffectEvent(() => { closed.current = true; importing?.file.dismiss(); arriving.current?.dismiss(); });
+  const dropFiles = useEffectEvent(() => { closed.current = true; importing?.file.done(); arriving.current?.done(); });
   useEffect(() => { closed.current = false; return () => dropFiles(); }, []);
   /** Several changes right after one another each start from the one before. `then`: once it counts. */
   const put = (next: CustomWidget, then?: () => void, config?: (config: WidgetConfig) => void) => {
@@ -261,11 +263,11 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
     if (fresh) apply(shown); else { setNotice(null); setTrial(shown); say(`${t("So sähe es aus.")} ${t("Es gilt, sobald du weitermachst. „Zurück“ lässt alles, wie es war.")}`); }
   };
   const load = async () => {
-    const file = await readWidgetFile(run);
+    const file = await readWidgetFile(run, fileDone);
     if (!file) return;
-    if (closed.current) { file.dismiss(); return; }
+    if (closed.current) { file.done(); return; }
     const checked = checkWidgetImport(file.data, { shortcuts: profile.shortcuts, audioProfiles: profile.settings.audioProfiles ?? [] });
-    if (!checked.ok) { file.dismiss(); setNotice({ text: t(checked.reason) }); return; }
+    if (!checked.ok) { file.done(); setNotice({ text: t(checked.reason) }); return; }
     markImportedCustom(checked.widget.custom, ownWork(profile.shortcuts, actionsOf(profile)));
     setImporting({ file, widget: checked.widget });
   };
@@ -398,7 +400,7 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
       below={!held && notice ? <div className="we-foot we-notice"><span>{notice.text}</span>{notice.undo && <button type="button" className="we-link" onClick={() => undo(notice.undo!.steps)}>{t("Rückgängig")}</button>}</div>
         : !places.flat && <p className="we-foot we-lead">{held ? (held.bin ? t("Loslassen entfernt es.") : lands !== null ? t("Loslassen legt es hier ab.") : t("Zieh es auf dein Widget.")) : trial ? t("Es gilt, sobald du weitermachst. „Zurück“ lässt alles, wie es war.") : full && left.view === "shelf" && !instead && area !== "templates" ? fullText() : empty ? t("Dein Widget auf dem Dashboard bleibt so lange wie vorher.") : open || instead ? t("Zieh die Teile, um sie zu sortieren.") : places.upright ? t("Unten antippen fügt hinzu. Ein Teil antippen ändert es.") : t("Links antippen fügt hinzu. Ein Teil antippen ändert es.")}</p>} />}>
     {held && createPortal(<div ref={ghost} className="we-ghost" aria-hidden="true">{held.picture}</div>, layer() ?? document.body)}
-    {importing && <WidgetImportPreview widget={importing.widget} onCancel={() => { setImporting(null); importing.file.dismiss(); }} onLoad={() => { setImporting(null); arriving.current = importing.file; apply({ name: importing.widget.name, custom: freshIds(importing.widget.custom) }); }} />}
+    {importing && <WidgetImportPreview widget={importing.widget} onCancel={() => { setImporting(null); importing.file.done(); }} onLoad={() => { setImporting(null); arriving.current = importing.file; apply({ name: importing.widget.name, custom: freshIds(importing.widget.custom) }); }} />}
   </EditorShell>;
 }
 
