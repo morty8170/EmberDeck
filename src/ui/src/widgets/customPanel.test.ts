@@ -121,6 +121,18 @@ describe("panelPlan", () => {
     }
   });
 
+  it("never cuts the digits of a number where another arrangement only sets the lines a little closer: half of 21 is a wrong number", () => {
+    const wrong: string[] = [];
+    for (const count of [6, 8, 9, 10, 12]) for (let width = 96; width <= 240; width += 6) for (let height = 60; height <= 160; height += 4) {
+      const parts = Array.from({ length: count }, () => value("CPU", "888", "%")), clipped = (cols: number) => (width - Math.max(4, .0215 * width) * (cols - 1)) / cols - 3 < 24;
+      const plan = panelPlan(parts, { layout: "grid", columns: 4 }, { width, height, target: 44 }), at = places(plan, { width, height });
+      // Rows of three or fewer that keep the digits apart: at least 12 px for each line, the figures are 10 px high.
+      const other = [3, 2, 1].some((cols) => !clipped(cols) && (height - Math.max(4, 2 + .04 * height) * (Math.ceil(count / cols) - 1)) / Math.ceil(count / cols) >= 16);
+      if (other && Math.min(...at.widths) - plan.pad[0] < 20.5) wrong.push(`${count} in ${width}x${height}: ${Math.min(...at.widths).toFixed(0)} px`);
+    }
+    expect(wrong).toEqual([]);
+  });
+
   it("writes nothing below 12 px, one size for one rank, and fills its rows", () => {
     for (const de of languages) for (const [name, [parts, wish]] of Object.entries(built(de))) for (const width of range(104, 1468, 62)) for (const height of range(62, 544, 34)) {
       const plan = panelPlan(parts, wish, { width, height }), at = `${name} ${width}x${height}`, numbers = plan.faces.filter((_, i) => parts[i].type === "value");

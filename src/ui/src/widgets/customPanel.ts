@@ -243,8 +243,8 @@ function toggle(p: Part, w: number, h: number, look: "stack" | "side"): Face | n
 }
 
 /* ---------- all blocks of an arrangement ---------- */
-/** How many blocks of an arrangement lack something, the most important first: a number that says nothing at all or a button
- * far too small to hit; a name, value or unit that is cut; the room a button should have; its bar; its ring; its curve; the
+/** How many blocks of an arrangement lack something, the most important first: a number that is cut or a button far too small to
+ * hit (each counts more than all numbers in lines a little too low); a name, value or unit that is cut; the room a button should have; its bar; its ring; its curve; the
  * symbol of a button or the look of a switch. */
 export type Lost = readonly [gone: number, cut: number, small: number, bars: number, rings: number, curves: number, symbols: number];
 const fewer = (a: Lost, b: Lost) => { for (const [i, own] of a.entries()) if (own !== b[i]) return own - b[i]!; return 0; };
@@ -270,7 +270,8 @@ function draw(parts: readonly Part[], places: readonly PanelRoom[], [sides, ends
   for (const rank of ranks) { const own = values.filter((i) => parts[i]!.type === "ring" && parts[i]!.unit && (parts[i]!.size ?? "m") === rank); if (own.some((i) => faces[i]!.bare)) for (const i of own) faces[i] = { ...faces[i]!, bare: true, under: false }; }
 
   const reach = (i: number) => (pressed(parts[i]!) ? Math.min(places[i]!.width, places[i]!.height) / target : 1);
-  const gone = parts.filter((p, i) => { const [w, h] = inside(i); return reach(i) < .8 || (valued(p) && !p.words && (em(p.text) * VALUE > w || h < VALUE * NUMBER - .4)); }).length;
+  // Half of its digits is a wrong number: one such block weighs more than all whose line is only a little low.
+  const gone = sum(parts.map((p, i) => { const [w, h] = inside(i), number = valued(p) && !p.words; return reach(i) < .8 || (number && (em(p.text) * VALUE > w || h < .8 * VALUE)) ? parts.length + 1 : number && h < VALUE * NUMBER - .4 ? 1 : 0; }));
   const cut = faces.filter((one) => !one.read || one.bare).length, small = parts.filter((_, i) => reach(i) < 1).length, plain = gone + cut + small > 0;
   const bars = of((p) => p.type === "bar"), rings = of((p) => p.type === "ring"), curves = of((p) => p.type === "graph"), lost: [number, number, number] = [bars.length, rings.length, curves.length];
   const put = (list: readonly number[], made: readonly (Face | null)[]) => { list.forEach((i, n) => { if (made[n]) faces[i] = made[n]; }); return made.filter((one) => !one).length; };
