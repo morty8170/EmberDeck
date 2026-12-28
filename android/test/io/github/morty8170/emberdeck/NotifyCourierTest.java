@@ -626,6 +626,25 @@ final class NotifyCourierTest {
         }
     }
 
+    void testItSaysWhenEveryEventMatters() {
+        ModelPc pc = new ModelPc();
+        Phone phone = sharing(pc);
+        Expect.that(phone.courier.eager(), "a new listener is unsure");
+        phone.pass(MINUTE);
+        Expect.that(!phone.courier.eager(), "all is well: only the chosen apps matter");
+        phone.ways.put(LAN_A, Way.REFUSED);
+        phone.post("a", "1");
+        phone.pass(MINUTE);
+        Expect.that(phone.courier.eager(), "something is unsent");
+        phone.ways.put(LAN_A, Way.FINE);
+        phone.pass(10 * MINUTE);
+        phone.file = phone.file.ended(phone.wall(), "n1");
+        phone.ways.put(LAN_A, Way.REFUSED);
+        phone.courier.handoverChanged();
+        phone.pass(MINUTE);
+        Expect.that(phone.courier.eager(), "a farewell is open");
+    }
+
     void testARemovedDeviceNeverMakesThePhoneForget() {
         ModelPc pc = new ModelPc();
         Phone phone = sharing(pc);

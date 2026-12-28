@@ -32,7 +32,10 @@ final class AppBridge {
         this.activity = activity;
     }
 
-    /** {api, version, code, webview, via, codes:[{code, at}]} as JSON. */
+    /**
+     * {api, version, code, webview, via, notices, codes:[{code, at}]} as JSON. notices (app 1.2): whether this phone shows
+     * its notifications on the PC: "on", "off" or "none" (this phone cannot).
+     */
     @JavascriptInterface
     public String info() {
         try {
@@ -42,6 +45,7 @@ final class AppBridge {
             o.put("code", BuildInfo.VERSION_CODE);
             o.put("webview", activity.webViewVersion());
             o.put("via", activity.via());
+            o.put("notices", activity.noticesWord());
             JSONArray codes = new JSONArray();
             for (AppCodes.Entry entry : AppCodes.recent()) {
                 codes.put(new JSONObject().put("code", entry.code()).put("at", entry.at()));
@@ -126,6 +130,7 @@ final class AppBridge {
             boolean saved = activity.store().saveKey(device, key);
             if (saved) {
                 activity.keySaved(document);
+                NoticeShare.poke(activity);
             }
             return saved;
         } catch (JSONException | RuntimeException e) {
@@ -141,6 +146,8 @@ final class AppBridge {
      */
     @JavascriptInterface
     public boolean setVpn(String url) {
+        // The page calls this after its sign-in: the listener looks whether the PC has everything (NoticeShare.poke).
+        NoticeShare.poke(activity);
         Profile current = activity.profile();
         Profile next = Connection.withSessionVpn(current, url);
         if (next == current) {
@@ -158,6 +165,20 @@ final class AppBridge {
         int document = activity.keyWriteToken();
         if (document >= 0 && activity.writeProven(document)) {
             activity.store().clearKey();
+            NoticeShare.poke(activity);
         }
+    }
+
+    /**
+     * App 1.2: opens the app's own screen where the person chooses which notifications the PC shows. The page can ask for
+     * the screen and nothing more: what is switched on there, and for which apps, only a tap on that screen decides.
+     */
+    @JavascriptInterface
+    public void openNotificationSetup() {
+        activity.runOnUiThread(() -> {
+            if (activity.pageShown()) {
+                activity.openNoticeSetup();
+            }
+        });
     }
 }

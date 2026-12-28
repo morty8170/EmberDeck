@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dark versions of the sheet colours (values/colors.xml): the same as the phone page and the app's other screens. -->
+<resources>
+    <color name="sheet">#FF17181C</color>
+    <color name="sheet_text">#FFF1F1F3</color>
+    <color name="sheet_muted">#FFC4C7CE</color>
+    <color name="sheet_line">#FF73767F</color>
+    <color name="sheet_field">#FF202127</color>
+    <color name="sheet_accent">#FFFF7A59</color>
+    <color name="sheet_fill">#FFFF7A59</color>
+    <color name="sheet_on_fill">#FF101114</color>
+</resources>

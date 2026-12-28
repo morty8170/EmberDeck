@@ -142,6 +142,15 @@ final class SharingTest {
         Expect.equal(Handover.EMPTY, sharing.now(), "gone");
     }
 
+    void testAFarewellTheAppSentItselfGoesAtOnce() {
+        sharing.switchOn(A, HOME, true, CHOICE);
+        sharing.switchOff();
+        sharing.farewellOver("another");
+        Expect.that(sharing.now().bye() != null, "another number");
+        sharing.farewellOver(sharing.now().bye().number());
+        Expect.equal(null, disk.file, "the file is gone with it");
+    }
+
     void testEveryFarewellHasItsOwnNumber() {
         sharing.switchOn(A, HOME, true, CHOICE);
         sharing.switchOff();

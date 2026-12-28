@@ -62,6 +62,12 @@ final class Sharing {
         return write(before, before.ended(disk.wall(), Macs.random(random, 12)));
     }
 
+    /** The app itself brought the farewell with this number to its end. */
+    synchronized void farewellOver(String number) {
+        Handover before = now();
+        write(before, before.without(number));
+    }
+
     /**
      * Called before another key is stored or the key goes ({@code next} null). False: the file could not be written, and
      * then the key must stay as it is - first the file, then the key, so a new PC never meets a yes meant for the old one.

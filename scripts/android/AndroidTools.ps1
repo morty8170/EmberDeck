@@ -9,6 +9,10 @@ $AndroidPackage = 'io.github.morty8170.emberdeck'
 $AndroidKeyAlias = 'emberdeck'
 # The only permissions the app may ask for (Build-Apk.ps1 and the release artifact check refuse any other).
 $AndroidPermissions = @('android.permission.INTERNET', 'android.permission.ACCESS_NETWORK_STATE')
+# Everything in the app that Android can start, and whether other apps may (read back from the built APK, so nothing slips
+# in unseen): the launcher's activity, the adb entrance, "Share to EmberDeck"; the rest is the app's or the system's own.
+$AndroidComponents = @('activity MainActivity exported', 'activity NoticeSetupActivity', 'activity Restart', 'activity ShareActivity exported',
+    'activity-alias OpenFromPc exported', 'receiver NoticePoke', 'service NoticeListener')
 
 # The SDK folder with platforms\android-35 and build-tools\35.0.0: -Sdk, EMBERDECK_ANDROID_SDK, the folder
 # "EmberDeck-android-sdk" beside the repository, then ANDROID_HOME / ANDROID_SDK_ROOT (GitHub's Windows runners).
@@ -157,6 +161,18 @@ function Get-ApkFacts([string]$SdkDir, [string]$Jdk, [string]$Apk) {
     $verify = Invoke-Tool (Join-Path $Jdk 'bin\java.exe') @('-jar', (Join-Path $tools 'lib\apksigner.jar'), 'verify', '--print-certs', '--min-sdk-version', '29', $Apk) -AllowFailure -Quiet
     $verified = $LASTEXITCODE -eq 0
     $certs = @([regex]::Matches(($verify -join "`n"), 'Signer #\d+ certificate SHA-256 digest: ([0-9a-f]{64})') | ForEach-Object { $_.Groups[1].Value })
+    # The manifest as it is in the APK: "E: service (line=…)" followed by its attributes, one per line.
+    $components = New-Object System.Collections.Generic.List[string]
+    $kind = $null; $name = ''; $exported = $false
+    $tree = (Invoke-Tool (Join-Path $tools 'aapt2.exe') @('dump', 'xmltree', '--file', 'AndroidManifest.xml', $Apk) -Quiet) + 'E: end'
+    foreach ($line in $tree) {
+        if ($line -match '^\s*E: (\S+)') {
+            if ($kind) { $components.Add(("$kind $name" + $(if ($exported) { ' exported' } else { '' }))) }
+            $kind = if ($Matches[1] -in 'activity', 'activity-alias', 'service', 'receiver', 'provider') { $Matches[1] } else { $null }
+            $name = ''; $exported = $false
+        } elseif ($kind -and $line -match ':name\(0x[0-9a-f]+\)="([^"]+)"') { $name = $Matches[1].Replace("$AndroidPackage.", '').TrimStart('.') }
+        elseif ($kind -and $line -match ':exported\(0x[0-9a-f]+\)=true') { $exported = $true }
+    }
     Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
     $zip = [IO.Compression.ZipFile]::OpenRead($Apk)
     try {
@@ -172,6 +188,7 @@ function Get-ApkFacts([string]$SdkDir, [string]$Jdk, [string]$Apk) {
         minSdk      = [regex]::Match($badging, "(?m)^(?:min)?[sS]dkVersion:'(\d+)'").Groups[1].Value
         targetSdk   = [regex]::Match($badging, "(?m)^targetSdkVersion:'(\d+)'").Groups[1].Value
         permissions = @([regex]::Matches($badging, "(?m)^uses-permission: name='([^']+)'") | ForEach-Object { $_.Groups[1].Value })
+        components  = @($components | Sort-Object)
         debuggable  = $badging -match '(?m)^application-debuggable'
         verified    = $verified
         certSha256  = if ($verified -and $certs.Count -eq 1) { $certs[0] } else { $null }
@@ -191,6 +208,8 @@ function Test-ApkFacts($Facts, $Version, [switch]$Release) {
     if ($Facts.targetSdk -ne '35') { $problems.Add("targetSdk ist '$($Facts.targetSdk)', erwartet 35") }
     $extra = @($Facts.permissions | Where-Object { $_ -notin $AndroidPermissions })
     if ($extra.Count) { $problems.Add("Nicht erlaubte Berechtigung: $($extra -join ', ')") }
+    $parts = @(Compare-Object $AndroidComponents @($Facts.components) | ForEach-Object { "$(if ($_.SideIndicator -eq '=>') { 'zu viel' } else { 'fehlt' }): $($_.InputObject)" })
+    if ($parts.Count) { $problems.Add("Bestandteile der App anders als erwartet: $($parts -join ', ')") }
     if (-not $Facts.verified -or -not $Facts.certSha256) { $problems.Add('Signatur ungültig oder nicht genau ein Unterzeichner (apksigner verify)') }
     if (-not $Facts.arscStored) { $problems.Add('resources.arsc ist komprimiert (Android 11+ verweigert die Installation)') }
     if (-not $Facts.hasDex) { $problems.Add('classes.dex fehlt') }

@@ -1,12 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- EmberDeck's Android app: a full-screen WebView for the phone page of EmberDeck on the PC.
      versionCode/versionName and minSdk/targetSdk come from scripts/android/Build-Apk.ps1 (android/version.properties).
-     Only two permissions: the network (the PC's page) and its state (to try again at once when the network changes). -->
+     Only two permissions: the network (the PC's page) and its state (to try again at once when the network changes).
+     Reading notifications is no permission of this list: the person allows it in Android's own settings, and only for the
+     service .NoticeListener. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="io.github.morty8170.emberdeck">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- The apps to choose from in "Notifications on the PC": those with a symbol in the launcher. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
 
     <!-- Nothing of the app is backed up or moved to another phone (the pairing key belongs to this phone). -->
     <application
@@ -70,5 +80,70 @@
             android:process=":restart"
             android:taskAffinity=""
             android:theme="@style/EmberDeck" />
+
+        <!-- "Notifications on the PC" (app 1.2): what the person allows and for which apps. Only the app itself opens it. -->
+        <activity
+            android:name=".NoticeSetupActivity"
+            android:exported="false"
+            android:label="@string/notices_title"
+            android:theme="@style/EmberDeck.Sheet"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- "Share to EmberDeck" (app 1.2): files other apps offer, sent to the paired PC after a tap on "Send". Exported
+             because the share sheet of every app starts it; it takes content: addresses only and trusts nothing it is told.
+             A process of its own, so a restart after a cable gap never ends a transfer. No text/plain for one item: a link
+             or a text is no file. -->
+        <activity
+            android:name=".ShareActivity"
+            android:autoRemoveFromRecents="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:exported="true"
+            android:label="@string/share_label"
+            android:process=":share"
+            android:taskAffinity=""
+            android:theme="@style/EmberDeck.Send">
+            <intent-filter android:label="@string/share_label">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="application/*" />
+                <data android:mimeType="font/*" />
+                <data android:mimeType="text/csv" />
+                <data android:mimeType="text/calendar" />
+                <data android:mimeType="text/vcard" />
+                <data android:mimeType="text/x-vcard" />
+                <data android:mimeType="text/markdown" />
+            </intent-filter>
+            <intent-filter android:label="@string/share_label">
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+
+        <!-- Reads Android's notifications for the PC (app 1.2). Only the system can bind it, and only after the person allowed
+             it in Android's settings. A process of its own: Restart ends the main process and must not meet this one.
+             Ongoing notifications never reach it; which others leave the phone decides NotificationFilter. -->
+        <service
+            android:name=".NoticeListener"
+            android:exported="false"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+            android:process=":listener">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.notification.disabled_filter_types"
+                android:value="ongoing" />
+        </service>
+
+        <!-- The app's word to that process: look again. Not exported, carries nothing. -->
+        <receiver
+            android:name=".NoticePoke"
+            android:exported="false"
+            android:process=":listener" />
     </application>
 </manifest>

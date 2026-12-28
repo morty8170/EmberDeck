@@ -12,4 +12,28 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>
+
+    <!-- "Notifications on the PC" and "Share to EmberDeck": light or dark like the phone (values-night). -->
+    <style name="EmberDeck.Sheet" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/sheet</item>
+        <item name="android:colorBackground">@color/sheet</item>
+        <item name="android:colorAccent">@color/sheet_accent</item>
+        <item name="android:textColorPrimary">@color/sheet_text</item>
+        <item name="android:textColorSecondary">@color/sheet_muted</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+
+    <style name="EmberDeck.Send" parent="android:Theme.Material.Light.Dialog">
+        <item name="android:windowBackground">@drawable/sheet_window</item>
+        <item name="android:colorAccent">@color/sheet_accent</item>
+        <item name="android:textColorPrimary">@color/sheet_text</item>
+        <item name="android:textColorSecondary">@color/sheet_muted</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowCloseOnTouchOutside">false</item>
+        <item name="android:windowMinWidthMinor">92%</item>
+        <item name="android:windowMinWidthMajor">60%</item>
+    </style>
 </resources>

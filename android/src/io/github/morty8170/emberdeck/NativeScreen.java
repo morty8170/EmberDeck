@@ -36,6 +36,9 @@ final class NativeScreen {
         void changeAddress();
 
         void openStore();
+
+        /** The screen for notifications on the PC (NoticeSetupActivity). */
+        void openNoticeSetup();
     }
 
     private NativeScreen() {
@@ -99,9 +102,10 @@ final class NativeScreen {
 
     /**
      * The page is not shown: E-APP-UNREACHABLE (no way answers), E-APP-CABLE-PROOF (the cable's port answered, but not
-     * as this PC) or E-APP-HTTP with the status EmberDeck answered. Tried again every 5 seconds.
+     * as this PC) or E-APP-HTTP with the status EmberDeck answered. Tried again every 5 seconds. While notifications are
+     * shared ({@code sharing}) their screen is reachable from here too: taking a yes back must not need the PC.
      */
-    static View unreachable(Context c, Actions actions, String code, int status) {
+    static View unreachable(Context c, Actions actions, String code, int status, boolean sharing) {
         LinearLayout column = column(c);
         boolean http = AppCodes.HTTP.equals(code);
         column.addView(title(c, c.getString(http ? R.string.http_error_title : R.string.unreachable_title)));
@@ -112,6 +116,9 @@ final class NativeScreen {
         column.addView(code(c, code));
         column.addView(button(c, c.getString(R.string.unreachable_retry), true, v -> actions.retryNow()));
         column.addView(button(c, c.getString(R.string.unreachable_change), false, v -> actions.changeAddress()));
+        if (sharing) {
+            column.addView(button(c, c.getString(R.string.notices_title), false, v -> actions.openNoticeSetup()));
+        }
         return frame(c, column);
     }
 

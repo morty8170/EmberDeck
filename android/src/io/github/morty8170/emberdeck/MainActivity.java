@@ -3,6 +3,7 @@ package io.github.morty8170.emberdeck;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
+import android.content.ClipData;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -19,6 +20,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.Process;
 import android.os.SystemClock;
+import android.provider.MediaStore;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -27,10 +29,14 @@ import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.webkit.JsPromptResult;
+import android.webkit.JsResult;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ServiceWorkerClient;
 import android.webkit.ServiceWorkerController;
 import android.webkit.ServiceWorkerWebSettings;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -52,7 +58,9 @@ import java.net.SocketTimeoutException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -210,6 +218,11 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
      * loads it, until its page loads (pairingUsed) or it is too old (carriedPairUsable).
      */
     private static volatile CredentialStore.PendingPair carriedInProcess;
+    /** The page's file input that waits for an answer (Chrome.onShowFileChooser); answered exactly once (answerFiles). */
+    private ValueCallback<Uri[]> fileInput;
+    private static final int PICK_FILES = 1;
+    /** E-APP-NOTICE is noted once per process (noticesOpened). */
+    private static volatile boolean noticeFaultNoted;
 
     /** Debug builds only (logcat tag EmberDeckApp, read by Test-AndroidApp.ps1): the way decisions, pairing codes hidden. */
     private void trace(String what) {
@@ -305,6 +318,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             web.onResume();
         }
         connectIfWanted();
+        noticesOpened();
     }
 
     @Override
@@ -455,6 +469,8 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         if (!next.equals(profile)) {
             profile = next;
             store.saveProfile(next);
+            // Whose addresses these are is open until the cable proves it (addressesProven): sharing keeps its own.
+            store.setLaunchOpen(true);
         }
         // The PC sends a pairing launch once more when nothing reached it after 10 s (integration B5): a repeat of a
         // launch this process still waits to load, or whose pairing page is loading or shown, keeps that pairing.
@@ -592,6 +608,9 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
                 }
             }
             boolean cable = result == PROOF_OK && counts;
+            if (cable && key != null) {
+                addressesProven(key, p);
+            }
             // Still overtaken: the cable answered, but no proof counts yet - like a busy PC.
             int proof = result == PROOF_OK && !counts ? PROOF_BUSY : result;
             String found = cable ? Connection.cableUrl(p.port()) : null;
@@ -991,6 +1010,8 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
                 good = noteProof(ticket, key, proof);
                 if (proof != PROOF_OK) {
                     markGap("check: cable " + proof);
+                } else if (good) {
+                    addressesProven(key, p);
                 }
                 // A page without a proof to lose (a pairing launch's page before it stored its own key) gets back what
                 // navigate() gave it as soon as the cable answers: it is never left unproven for good.
@@ -1223,6 +1244,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         web.addJavascriptInterface(new AppBridge(this), "EmberDeckApp");
         web.setWebViewClient(new Client());
+        web.setWebChromeClient(new Chrome());
         refuseServiceWorkers();
         web.setVisibility(View.INVISIBLE);
         root.addView(web, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -1408,6 +1430,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
                 origin = null;
                 trust = TRUST_NONE;
                 pendingLoad = null;
+                answerFiles(null);
                 root.removeView(web);
                 web.destroy();
                 web = null;
@@ -1416,6 +1439,115 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             }
             return true;
         }
+    }
+
+    /**
+     * App 1.2: only for the page's file input. A page without a WebChromeClient never got a dialog of its own; setting one
+     * must not give it any, so every one of them is refused here.
+     */
+    private final class Chrome extends WebChromeClient {
+        /**
+         * "Send files to the PC" in EmberDeck's page: Android's photo picker or its file dialog, chosen by the person there.
+         * Only for a page this activity trusts with the key; the page gets nothing but what was chosen, for this one time.
+         */
+        @Override
+        public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+            answerFiles(null);
+            if (!pageShown() || keyReadToken() < 0) {
+                callback.onReceiveValue(null);
+                return true;
+            }
+            fileInput = callback;
+            pickFiles(FileRules.types(params.getAcceptTypes()), params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
+            return true;
+        }
+
+        @Override
+        public boolean onJsAlert(WebView view, String url, String message, JsResult result) {
+            result.cancel();
+            return true;
+        }
+
+        @Override
+        public boolean onJsConfirm(WebView view, String url, String message, JsResult result) {
+            result.cancel();
+            return true;
+        }
+
+        @Override
+        public boolean onJsPrompt(WebView view, String url, String message, String defaultValue, JsPromptResult result) {
+            result.cancel();
+            return true;
+        }
+
+        @Override
+        public boolean onJsBeforeUnload(WebView view, String url, String message, JsResult result) {
+            // The app itself leaves the page (another way, a restart): nothing may hold it back.
+            result.confirm();
+            return true;
+        }
+    }
+
+    /** The page's file input hears this once: what was chosen, or null (nothing chosen, no picker, page or WebView gone). */
+    private void answerFiles(Uri[] chosen) {
+        ValueCallback<Uri[]> waiting = fileInput;
+        fileInput = null;
+        if (waiting != null) {
+            waiting.onReceiveValue(chosen);
+        }
+    }
+
+    private void pickFiles(List<String> types, boolean several) {
+        Intent pick = FileRules.onlyMedia(types) ? photoPicker(types, several) : null;
+        if (pick == null) {
+            pick = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, several);
+            pick.setType(types.size() == 1 ? types.get(0) : "*/*");
+            if (types.size() > 1) {
+                pick.putExtra(Intent.EXTRA_MIME_TYPES, types.toArray(new String[0]));
+            }
+        }
+        try {
+            startActivityForResult(pick, PICK_FILES);
+        } catch (ActivityNotFoundException e) {
+            answerFiles(null);
+        }
+    }
+
+    /** Android's photo picker (13 and newer; it needs no permission), or null: then the file dialog. */
+    private Intent photoPicker(List<String> types, boolean several) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return null;
+        }
+        Intent pick = new Intent(MediaStore.ACTION_PICK_IMAGES);
+        if (several) {
+            pick.putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, MediaStore.getPickImagesMaxLimit());
+        }
+        if (types.size() == 1) {
+            pick.setType(types.get(0));
+        }
+        return pick.resolveActivity(getPackageManager()) == null ? null : pick;
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != PICK_FILES) {
+            return;
+        }
+        List<Uri> chosen = new ArrayList<>();
+        if (result == RESULT_OK && data != null) {
+            ClipData several = data.getClipData();
+            for (int i = 0; several != null && i < several.getItemCount(); i++) {
+                chosen.add(several.getItemAt(i).getUri());
+            }
+            if (several == null) {
+                chosen.add(data.getData());
+            }
+        }
+        // What a picker answers is as little to be trusted as any other app.
+        chosen.removeIf(uri -> uri == null || !FileRules.allowed(uri.getScheme(), uri.getAuthority(), getPackageName()));
+        trace("files chosen: " + chosen.size());
+        answerFiles(chosen.isEmpty() ? null : chosen.toArray(new Uri[0]));
     }
 
     /**
@@ -1473,7 +1605,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         blankPage();
         noteOnce(code);
         if (screenKind != UNREACHABLE || !code.equals(screenCode)) {
-            show(NativeScreen.unreachable(this, this, code, status), UNREACHABLE, code);
+            show(NativeScreen.unreachable(this, this, code, status, store.share().on() != null), UNREACHABLE, code);
         }
     }
 
@@ -1580,11 +1712,17 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             showSetup(getString(lanWrong ? R.string.setup_wifi_invalid : R.string.setup_vpn_invalid), lanInput, vpnInput);
             return;
         }
-        if (!Connection.typedKeepsKey(profile, p)) {
+        boolean samePc = Connection.typedKeepsKey(profile, p);
+        if (!samePc) {
             store.clearKey();
         }
         profile = p;
         store.saveProfile(p);
+        store.setLaunchOpen(false);
+        if (samePc) {
+            store.addressesProven(store.loadKey(), p);
+        }
+        NoticeShare.poke(this);
         hideScreen();
         connect();
     }
@@ -1611,6 +1749,41 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
                 // no store and no browser: the text says what to do
             }
         }
+    }
+
+    /* ---------------- sharing notifications (app 1.2) ---------------- */
+
+    /** The cable proved with {@code key} that the PC of this profile is the paired one (any thread). */
+    private void addressesProven(String[] key, Profile p) {
+        if (key != null && store.launchOpen()) {
+            store.addressesProven(key, p);
+            NoticeShare.poke(this);
+        }
+    }
+
+    /** The app is in front again: sharing is put in step, and the listener looks whether the PC has everything. */
+    private void noticesOpened() {
+        android.content.Context app = getApplicationContext();
+        CredentialStore pairing = store;
+        Thread opened = new Thread(() -> {
+            NoticeShare.opened(app, pairing);
+            if (!noticeFaultNoted && pairing.share().on() != null && "bad".equals(new HandoverFile(app).note().state())) {
+                noticeFaultNoted = true;
+                AppCodes.note(AppCodes.NOTICE, System.currentTimeMillis());
+            }
+        }, "notices-opened");
+        opened.setDaemon(true);
+        opened.start();
+    }
+
+    /** For the page (AppBridge.info): "on", "off", or "none" when this phone cannot share notifications. */
+    String noticesWord() {
+        return !NoticeShare.supported(this) ? "none" : store.share().on() != null && NoticeShare.allowed(this) ? "on" : "off";
+    }
+
+    @Override
+    public void openNoticeSetup() {
+        startActivity(new Intent(this, NoticeSetupActivity.class));
     }
 
     /* ---------------- window and bridge ---------------- */
@@ -1738,6 +1911,8 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             profile = next;
         }
         store.saveProfile(next);
+        store.roadNamed(next.vpn());
+        NoticeShare.poke(this);
         trace("profile: address for on the road " + (next.vpn() == null ? "removed" : "kept"));
         return true;
     }

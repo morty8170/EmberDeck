@@ -88,6 +88,9 @@ export const enAppPc: Record<string, string> = {
   "Die Anzeige der App ist abgestürzt": "The app's display crashed",
   "Die App einmal schließen und neu öffnen. Kommt es wieder vor, die Android-WebView im Play Store aktualisieren.":
     "Close the app once and open it again. If it happens again, update the Android WebView in the Play Store.",
+  "Die App sendet keine Mitteilungen mehr": "The app sends no notifications any more",
+  "EmberDeck am PC konnte die Mitteilungen der App nicht lesen. Das Handy per USB anschließen, damit die App aktualisiert wird, dann dort „Mitteilungen am PC“ aus- und wieder einschalten.":
+    "EmberDeck on the PC could not read the app's notifications. Connect the phone with the USB cable so the app is updated, then turn “Notifications on the PC” off and on again there.",
   // ---- The app over the cable: what came of opening it, a phone still paired in the browser (RemoteUsbApp.tsx) ----
   "EmberDeck installiert die App auf dem Handy, öffnet und koppelt sie.": "EmberDeck installs the app on the phone, opens it and pairs it.",
   "EmberDeck sieht nach, ob die App schon auf dem Handy ist …": "EmberDeck checks whether the app is on the phone already …",

@@ -24,7 +24,7 @@ public sealed record AndroidAppSupport(AndroidAppPackage? Shipped);
 
 /// <summary>
 /// The fixed codes of the EmberDeck app (vocabulary of the app state, the diagnosis, "Problem melden" and the
-/// documentation). The installation codes come from EmberDeck (adb's answer), the last four from the app itself: it keeps
+/// documentation). The installation codes come from EmberDeck (adb's answer), the last six from the app itself: it keeps
 /// them and the phone page reports them to the PC once it runs (<see cref="Reported"/>). Never rename one.
 /// </summary>
 public static class AndroidAppCodes
@@ -57,17 +57,20 @@ public static class AndroidAppCodes
     public const string WebViewOld = "E-APP-WEBVIEW-OLD";
     /// <summary>The WebView's renderer ended (crash or memory); the app started it again.</summary>
     public const string Renderer = "E-APP-RENDERER";
+    /// <summary>The PC refused a message with the phone's notifications twice (a fault in the app or an app that is too old):
+    /// the app sends none until it starts again.</summary>
+    public const string Notice = "E-APP-NOTICE";
 
     public static readonly IReadOnlyList<string> All =
     [
         Missing, InstallRestricted, InstallVerify, InstallSignature, InstallAndroid, InstallStorage, InstallTimeout, InstallFailed,
-        Unreachable, CableProof, Http, WebViewOld, Renderer,
+        Unreachable, CableProof, Http, WebViewOld, Renderer, Notice,
     ];
 
     /// <summary>The codes the app itself shows and keeps (android AppCodes.java; the phone page may pass them on in its
     /// start report, RemotePhoneReport). The app has no code for "no PC yet": its set-up screen asks for the address
     /// instead.</summary>
-    public static readonly IReadOnlyList<string> Reported = [Unreachable, CableProof, Http, WebViewOld, Renderer];
+    public static readonly IReadOnlyList<string> Reported = [Unreachable, CableProof, Http, WebViewOld, Renderer, Notice];
 }
 
 /// <summary>

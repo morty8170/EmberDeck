@@ -144,6 +144,19 @@ final class NotifyCourier {
         sync();
     }
 
+    /**
+     * Every notification on the phone is a reason to try (a farewell is open, something is in doubt or could not be sent);
+     * otherwise only those of the chosen apps matter.
+     */
+    boolean eager() {
+        for (Line line : lines()) {
+            if (line.number != null || line.failures > 0 || line.unsure(world.elapsed())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** A notification came, changed or went. */
     void changed() {
         sync();
