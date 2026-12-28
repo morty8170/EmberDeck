@@ -48,7 +48,7 @@ internal sealed record CaptureChoices
 internal sealed class CaptureConfig
 {
     public const int MaxScreens = 32;
-    private const int MostHints = 5, LongestText = 300, LongestPath = 200;
+    private const int MostHints = 5, LongestText = 300;
     private const string Auto = "auto";
     private readonly string _path;
     private readonly object _gate = new();
@@ -200,6 +200,6 @@ internal sealed class CaptureConfig
     private static string? Combination(string? text) => text != null && HotkeyService.TryParse(text, out _, out _) ? text : null;
     /// <summary>Null or a whole path on a drive letter. Whether the drive is there is asked when something is written: a drive
     /// that is unplugged today is not forgotten.</summary>
-    private static bool IsFolder(string? path) => path == null || (path.Length is >= 3 and <= LongestPath && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] == '\\'
+    private static bool IsFolder(string? path) => path == null || (path.Length is >= 3 and <= CaptureFiles.LongestFolder && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] == '\\'
         && path.IndexOfAny(Path.GetInvalidPathChars()) < 0 && path.IndexOf(':', 2) < 0);
 }

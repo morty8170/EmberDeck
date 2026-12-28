@@ -22,6 +22,8 @@ internal sealed partial class CaptureFiles(Func<string, long?>? freeSpace = null
 {
     private const string Own = "EmberDeck", Part = ".part";
     private const int LongestTitle = 80, LongestPath = 259;
+    /// <summary>With a longer one there would be no room for a name.</summary>
+    public const int LongestFolder = 200;
     /// <summary>Below this nothing is saved. Twice a clip's size has to fit as well.</summary>
     private const long ClipSpace = Report.CategoryChecks.LowSpaceBytes, ShotSpace = 100_000_000;
 
@@ -103,6 +105,7 @@ internal sealed partial class CaptureFiles(Func<string, long?>? freeSpace = null
     public void Test(string folder)
     {
         LauncherService.RequireDrivePath(folder, "Ordner");
+        if (folder.Length > LongestFolder) throw new CaptureException(CaptureError.Refused);
         if (!Directory.Exists(folder)) throw new CaptureException(CaptureError.Gone);
         Creating(() =>
         {

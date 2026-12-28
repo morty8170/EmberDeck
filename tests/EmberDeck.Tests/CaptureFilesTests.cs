@@ -118,6 +118,18 @@ public sealed class CaptureFilesTests : IDisposable
     }
 
     [Fact]
+    public void A_folder_the_settings_would_not_keep_is_refused_when_it_is_chosen()
+    {
+        var own = Own(Path.Combine(new string('a', 90), new string('b', 90)));
+        while (own.Length <= CaptureFiles.LongestFolder) own = Directory.CreateDirectory(Path.Combine(own, "c")).FullName;
+        Assert.Equal(CaptureError.Refused, Refused(() => _files.Test(own)));
+        var config = new CaptureConfig(Path.Combine(_root, "capture.json"));
+        config.Update(c => c with { ClipFolder = own, ShotFolder = own[..CaptureFiles.LongestFolder].TrimEnd('\\') });
+        Assert.Null(config.Current.ClipFolder);
+        Assert.NotNull(config.Current.ShotFolder);
+    }
+
+    [Fact]
     public void A_folder_that_takes_no_files_is_refused()
     {
         var own = Own("Locked");
