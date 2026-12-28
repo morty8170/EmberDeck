@@ -424,8 +424,8 @@ screen, and for a very wide widget, the widget is above and the shelf below.
   zum Entfernen**). Nothing needs dragging: the arrows and the bin of an open part do the same.
 - **With the keyboard** arrows go from tile to tile, Enter adds, Shift and the arrows sort a part, Delete removes it,
   Ctrl+Z goes a step back and Escape closes one thing after the other.
-- On and off are shown in words (**On**, **Muted**), also who speaks in Discord. A widget from before 0.36 keeps its 1 and
-  0 until you switch on **In words** (**In Worten**) for that part.
+- On and off are shown in words (**On**, **Muted**), also on a button, inside a text and for who speaks in Discord. A
+  widget from before 0.36 keeps its 1 and 0 until you switch on **In words** (**In Worten**) for that part.
 - Everything counts at once and is saved by itself. Undo goes back step by step, but never behind the moment you opened
   the editor. An empty widget is not saved: the one from before stays.
 
@@ -435,13 +435,13 @@ music, the PC, Discord, your shortcuts, [audio profiles](#audio-profiles), Home 
 A widget holds up to twelve parts.
 
 **The whole widget** (the button beside **Done**): the arrangement (**Anordnung**), **Side by side** (**Nebeneinander**),
-**Stacked** (**Untereinander**) or **Grid** (**Raster**). It stays as long as every part can be read. On a card too flat or
-too narrow for it, the parts move into other rows, in the same order, instead of being cut off.
+**Stacked** (**Untereinander**) or **Grid** (**Raster**). It stays as long as every part has room in it. On a card too flat
+or too narrow for that, the parts move into other rows, in the same order, instead of being cut off.
 
 **Templates.** Eight ready-made widgets and your own ones. Where you have already built something, a template first only
 shows itself. **Apply** (**Übernehmen**), **Done** (**Fertig**) or simply going on with it takes it, **Back** (**Zurück**)
-leaves it. The message then says that your widget was replaced, and **Undo** in it brings yours back, also after **Done**. **Keep as a template**
-(**Als Vorlage merken**) keeps the widget as it is now.
+leaves it. A message then says that your widget was replaced, and **Undo** in it brings yours back, also after **Done**.
+**Keep as a template** (**Als Vorlage merken**) keeps the widget as it is now.
 
 **Files.** Save a widget as `*.emberdeck-widget.json` or load one:
 

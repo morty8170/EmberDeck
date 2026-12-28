@@ -93,6 +93,11 @@ export function panelEntries(bundle: DemoBundle, lang: "de" | "en"): Entry[] {
       { type: "toggle", label: de ? "Stehlampe" : "Floor lamp", source: { kind: "ha", entity: "light.desk" }, action: { kind: "ha", entity: "light.desk" } },
       { type: "toggle", label: de ? "Ventilator" : "Fan", source: { kind: "ha", entity: "switch.fan" }, action: { kind: "ha", entity: "switch.fan" } },
       { type: "button", label: de ? "PC sperren" : "Lock the PC", action: { kind: "power", action: "lock" } }]),
+    // What the editor's shelf gives with one tap each (src/editor/custom/things.ts), and one of its ready-made widgets.
+    built("shelf", { layout: "row" }, [{ type: "ring", label: de ? "Prozessor" : "Processor", source: cpu, unit: "%", min: 0, max: 100 }, { type: "ring", label: de ? "Grafik" : "Graphics", source: gpu, unit: "%", min: 0, max: 100 }, { type: "ring", label: de ? "Arbeitsspeicher" : "Memory", source: ram, unit: "%", min: 0, max: 100 },
+      { type: "graph", label: "Download", source: { kind: "network", field: "down" }, unit: "Mbit/s", decimals: 1 }, { type: "button", label: de ? "Mikro stumm" : "Mute mic", sign: "micOff", action: { kind: "deck", action: "micMute" } }]),
+    built("game", { layout: "row" }, [{ type: "value", label: "FPS", source: { kind: "game", field: "fps" } }, { type: "ring", label: de ? "Grafik" : "Graphics", source: gpu, unit: "%", min: 0, max: 100 }, { type: "ring", label: de ? "Wärme" : "Heat", source: heat, unit: "°C", min: 0, max: 100 },
+      { type: "toggle", label: de ? "Mikro stumm" : "Mute mic", source: { kind: "audio", field: "micMuted" }, action: { kind: "deck", action: "micMute" } }, { type: "toggle", label: de ? "Nicht stören" : "Do not disturb", source: { kind: "deck", field: "dnd" }, action: { kind: "deck", action: "dnd" } }]),
     // Blocks and tiles only a later version knows (src/newer.ts).
     built("newer", { layout: "row" }, [{ type: "button", label: "HDR", action: { kind: "later" } as never }, { type: "value", label: "CPU", source: cpu, unit: "%" }]),
     built("newer-one", { layout: "row" }, [{ type: "later" as never, label: de ? "Bildschirm im Arbeitszimmer" : "Screen in the study" }]),
