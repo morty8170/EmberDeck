@@ -364,6 +364,16 @@ public sealed class RemoteUploadFolderTests : IDisposable
         Assert.Null(new RemoteFolderSources(_root, _root, () => "", () => throw new IOException()).Read());
     }
 
+    /// <summary>An agent reads its instructions and hooks from the project folder by name.</summary>
+    [Fact]
+    public void The_project_folders_of_an_ai_agent_are_known_from_its_state()
+    {
+        var agent = JsonNode.Parse("""{"status":"x","sessions":[{"id":"a","cwd":"C:\\Projekte\\Eins"},{"id":"b","cwd":""},{"id":"c"},{"id":"d","cwd":7},null,{"cwd":"C:/Projekte/Zwei"}]}""");
+        Assert.Equal(["C:\\Projekte\\Eins", "C:/Projekte/Zwei"], RemoteFolderSources.Projects(agent));
+        Assert.Empty(RemoteFolderSources.Projects(null));
+        Assert.Empty(RemoteFolderSources.Projects(JsonNode.Parse("[]")));
+    }
+
     /* ---------------- helpers ---------------- */
 
     private static void Junction(string link, string target)

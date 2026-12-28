@@ -1,0 +1,38 @@
+using EmberDeck.Services;
+using EmberDeck.Services.Remote;
+using EmberDeck.Services.Report;
+
+namespace EmberDeck;
+
+// Photos and files from phones and tablets: what receives them (RemoteUploads), where they go (RemoteUploadFolder) and what
+// arrived (RemoteReceived). No command of the interface yet; the right says no to every device until it exists
+// (RemoteFilesRight).
+public partial class MainWindow
+{
+    private readonly RemoteReceived _remoteReceived = new();
+    private RemoteUploadFolder _remoteFolder = null!;
+    private RemoteUploads _remoteUploads = null!;
+
+    /// <summary>Built before the server that hands the pieces over. Touches no drive.</summary>
+    private void InitRemoteFiles()
+    {
+        // The projects of the AI agents and the chosen adb folder: things start there, too. Both agents lock their own state.
+        var sources = new RemoteFolderSources(AppPaths.Root, AppContext.BaseDirectory, more: () =>
+            [.. RemoteFolderSources.Projects(_codex.Snapshot()), .. RemoteFolderSources.Projects(_claude.Snapshot()), _remote.Config.Adb?.Folder ?? ""]);
+        _remoteFolder = new(Path.Combine(AppPaths.Root, RemoteUploadFolder.FileName), RemoteFilesStandard, sources.Read);
+        _remoteUploads = new(_remoteFolder, _remoteDevices.Find) { Saved = path => _remoteReceived.AddAsync(path).Forget("remote-file") };
+    }
+
+    /// <summary>Downloads\EmberDeck. A copy with its own data folder (tests, showcase) has its own beside that, so it never
+    /// touches or shows what the person received.</summary>
+    private static string RemoteFilesStandard() =>
+        AppPaths.TestCopy ? Path.TrimEndingDirectorySeparator(AppPaths.Root) + "-files" : Path.Combine(ReportFiles.Folder(), "EmberDeck");
+
+    /// <summary>The window runs: what an EmberDeck that was cut off left unfinished goes, and from now on a device that is
+    /// removed or loses the right loses its uploads at once.</summary>
+    private void StartRemoteFiles()
+    {
+        _remote.Changed += () => _remoteUploads.CheckRightsAsync().Forget("remote-file");
+        Task.Run(_remoteUploads.CleanLeftovers).Forget("remote-file");
+    }
+}

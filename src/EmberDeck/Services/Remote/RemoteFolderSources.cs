@@ -46,6 +46,12 @@ internal sealed class RemoteFolderSources(string data, string program, Func<stri
         }
     }
 
+    /// <summary>The project folders in the state of an AI agent (ClaudeAdapter.Snapshot, CodexAdapter.Snapshot): it reads its
+    /// instructions and hooks there by name.</summary>
+    public static IEnumerable<string> Projects(JsonNode? agent) =>
+        ((agent as JsonObject)?["sessions"] as JsonArray ?? []).OfType<JsonObject>()
+            .Select(session => session["cwd"] is JsonValue value && value.TryGetValue<string>(out var folder) ? folder : "").Where(RemoteUploadFolder.OnDrive);
+
     private static string Of(Environment.SpecialFolder folder) => Environment.GetFolderPath(folder);
 
     private IEnumerable<string> Windows()
