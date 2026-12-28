@@ -595,6 +595,7 @@ export const enFeatures: Record<string, string> = {
   "Sleep-Timer Minuten": "Sleep timer minutes",
   "Sleep-Timer 30 Minuten an/aus": "Sleep timer 30 minutes on/off",
   "Sleep-Timer 30 Minuten starten": "Start a 30-minute sleep timer",
+  "Dieses Theme gibt es gerade nicht.": "This theme is not available right now.",
   "Nächster Energiesparplan": "Next power plan",
   "+{n} weitere": "+{n} more",
   "Alltag": "Everyday",

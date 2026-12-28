@@ -40,13 +40,21 @@ export function keepDeviceSettings(imported: Profile, current: Profile): { profi
   return { profile, kept };
 }
 
-/** Shortcut types whose target is a path or address on this PC (paths often contain the Windows user name). */
-const localTargets: string[] = ["app", "folder", "script", "url"];
-function clearTarget<T extends Omit<ShortcutStep, "type"> & { type: string }>(shortcut: T): T {
-  if (localTargets.includes(shortcut.type)) shortcut.target = "";
-  delete shortcut.arguments;
-  delete shortcut.workingDirectory;
-  return shortcut;
+/** Kinds of a shortcut or step whose target means the same on every PC and says nothing about its person. */
+const openTargets = new Set(["hotkey", "system", "audio", "package", "settings", "tool", "capture", "media", "volume", "mic", "sleeptimer", "dnd", "power", "view", "speedtest", "emberdeck", "discord", "wait"]);
+/** The power plans Windows ships (PowerPlanService.cs); an own plan's id belongs to one PC. */
+const windowsPlans = ["next", "381b4222-f694-41f0-9685-ff5bb260df2e", "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c", "a1841308-3541-4fab-bc81-f71556f20b4a", "e9a42b02-d5df-448d-aa00-03f14749eb61"];
+/** The rest names a path, an address, a text, a device, a home, a channel or a person: emptied, and so is what a kind of a newer
+ * version holds. An empty target stays in the profile as a step to choose again; the host never runs it. */
+const staysOpen = ({ type, target }: { type: string; target: string }) => openTargets.has(type) || target === "all" || target === "auto"
+  || (type === "theme" && target.startsWith("preset:")) || (type === "powerplan" && windowsPlans.includes(target.toLowerCase()));
+const shortcutFields = new Set(["id", "label", "type", "target", "value", "confirm", "icon", "group", "steps"]);
+function clearTarget(shortcut: Omit<ShortcutStep, "type"> & { type: string }): void {
+  const all = shortcut as unknown as Record<string, unknown>;
+  for (const field of Object.keys(all)) if (!shortcutFields.has(field)) delete all[field];
+  if (!staysOpen(shortcut)) { shortcut.target = ""; delete all.value; }
+  // The channel's number; which button it was stays.
+  if (shortcut.type === "discord") delete all.value;
 }
 
 /** An audio device in a profile for sharing: only which one it was, output or microphone. The profile keeps its parts, so

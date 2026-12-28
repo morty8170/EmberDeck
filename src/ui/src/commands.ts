@@ -625,6 +625,8 @@ export type Events = {
   "timers": KitchenTimers;
   /** A kitchen timer or a phone asks the panel to switch "Nicht stören" on or off (it belongs to the profile). */
   "dnd": { on: boolean };
+  /** The step "Theme wechseln" of a shortcut asks the panel for a theme by its id (shell/useThemeStep.ts). */
+  "theme": { id: string };
   /** A phone or tablet adds to a card or ticks a task: write it into the profile and save at once, the device's answer waits
    * for that (devices/deviceEntries.ts). */
   "device.entry": DeviceEntry;

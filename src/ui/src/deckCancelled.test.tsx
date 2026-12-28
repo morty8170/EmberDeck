@@ -45,7 +45,7 @@ it("says that a start was cancelled without offering a report", async () => {
     await act(async () => { await actions!.run("games.launch", { id: "g" }); });
     return toasts.at(-1)!;
   };
-  for (const text of ["Aktion abgebrochen.", "Start abgebrochen."]) {
+  for (const text of ["Aktion abgebrochen.", "Start abgebrochen.", "Dieser Shortcut läuft gerade noch."]) {
     const shown = await launch(text);
     expect(shown.text).toBe(text);
     expect(shown.errorKey).toBeUndefined();
