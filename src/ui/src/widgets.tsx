@@ -77,7 +77,7 @@ export { weatherLabel, WeatherWidget } from "./widgets/Weather";
 export { defaultControlTiles } from "./types";
 
 /** The cards of 0.36, each loaded when it is first shown. A phone or tablet never draws one of them (remote/remoteSupport.ts). */
-const HdrCard = lazyPart(notOnPhone("hdr/HdrCard.tsx", () => import("./hdr/HdrCard").then((m) => m.HdrCard)), inCard);
+const HdrCard = lazyPart(() => import("./hdr/HdrCard").then((m) => m.HdrCard), inCard);
 const CaptureCard = lazyPart(notOnPhone("capture/CaptureCard.tsx", () => import("./capture/CaptureCard").then((m) => m.CaptureCard)), inCard);
 const PhoneCard = lazyPart(notOnPhone("phone/PhoneCard.tsx", () => import("./phone/PhoneCard").then((m) => m.PhoneCard)), inCard);
 

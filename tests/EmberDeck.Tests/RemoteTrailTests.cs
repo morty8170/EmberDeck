@@ -28,6 +28,7 @@ public sealed class RemoteTrailTests : IDisposable
         { "id": "w-oled", "kind": "oled", "x": 0, "y": 2, "w": 2, "h": 2, "config": { "monitorId": "MON-B" } },
         { "id": "w-timer", "kind": "timer", "x": 6, "y": 2, "w": 2, "h": 2, "config": {} },
         { "id": "w-windows", "kind": "windows", "x": 0, "y": 4, "w": 4, "h": 3, "config": {} },
+        { "id": "w-hdr", "kind": "hdr", "x": 6, "y": 4, "w": 4, "h": 2, "config": {} },
         { "id": "w-list", "kind": "checklist", "x": 4, "y": 4, "w": 3, "h": 3, "config": { "lists": [ { "id": "l1", "title": "Geheimtitel", "items": [ { "id": "i1", "text": "Geheimes Backup", "done": false } ] } ] } },
         { "id": "w-notes", "kind": "notes", "x": 7, "y": 4, "w": 3, "h": 3, "config": {} },
         { "id": "w-claude", "kind": "agents", "x": 0, "y": 6, "w": 4, "h": 3, "config": { "agent": "claude" } },
@@ -154,6 +155,8 @@ public sealed class RemoteTrailTests : IDisposable
         yield return ("oled.toggle", """{"widget":"w-oled"}""", "remote-pc-control", "oled on");
         yield return ("dnd.set", """{"widget":"w-controls","on":true}""", "remote-pc-control", "dnd on");
         yield return ("dnd.set", """{"widget":"w-controls","on":false}""", "remote-pc-control", "dnd off");
+        yield return ("display.hdr", $$"""{"widget":"w-hdr","id":"{{Id("monitor", "MON-B")}}","on":true}""", "remote-pc-control", "hdr on");
+        yield return ("display.hdr", $$"""{"widget":"w-hdr","id":"{{Id("monitor", "MON-B")}}","on":false}""", "remote-pc-control", "hdr off");
         yield return ("power.setPlan", $$"""{"widget":"w-controls","id":"{{Id(RemoteHandles.PowerPlan, "plan-1")}}"}""", "remote-pc-control", "power plan");
         yield return ("windows.focus", $$"""{"widget":"w-windows","id":"{{Id("window", "4711")}}"}""", "remote-pc-control", "window to front");
         foreach (var timer in new[] { "timer.start", "timer.pause", "timer.reset", "timer.set", "timer.extend", "timer.dismiss" })

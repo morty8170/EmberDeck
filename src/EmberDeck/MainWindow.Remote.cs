@@ -142,6 +142,7 @@ public partial class MainWindow
         Launched = _remoteTrail.Launched,
         PcAction = _remoteTrail.PcAction,
         PcControl = _remoteTrail.PcControl,
+        Hdr = HdrForDeviceAsync,
         // Lane L8b (MainWindow.DeviceStart.cs): every kind of saved tile, and the Discord buttons.
         RunSaved = RunSavedFromDeviceAsync,
         DiscordAction = _remoteTrail.Discord,

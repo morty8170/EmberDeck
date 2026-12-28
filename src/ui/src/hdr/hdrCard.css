@@ -1,0 +1,82 @@
+/* The HDR card (HdrCard.tsx) on the PC, phones and tablets. Every size comes from hdrFace.ts through the --hdr values, so
+   nothing here asks for the card's size and no state changes one. Calm surfaces as every tile (no glass, DESIGN_SYSTEM.md). */
+:root[data-ultra] .app {
+  & .hdr-card {
+    --hdr-round:min(clamp(9px,calc(var(--card-radius) - 7px),26px),calc(var(--hdr-height)*.32));
+    contain:size;flex:1 1 0;box-sizing:border-box;width:100%;height:100%;min-width:0;min-height:0;display:flex;flex-direction:column;column-gap:clamp(5px,2.6cqmin,10px);
+  }
+  & .hdr-places {flex:1 1 0;min-height:0;display:grid;grid-template:repeat(var(--hdr-rows),minmax(0,1fr))/repeat(var(--hdr-cols),minmax(0,1fr));gap:clamp(5px,2.6cqmin,10px);& > * {grid-column:span 2}}
+  & .hdr-places > [data-starts] {grid-column:var(--hdr-free)/span 2}
+  & .hdr-places > .plus-chip {box-sizing:border-box;min-width:0;min-height:0;padding:0;border-radius:var(--hdr-round);background:var(--u-tile,var(--u-well));color:var(--u-ink);font-size:var(--hdr-name)}
+  /* "+N" as a strip beside or below the switches. */
+  & .hdr-card[data-chip=side] .hdr-places {grid-template-columns:repeat(var(--hdr-cols),minmax(0,1fr)) 44px;& > .plus-chip {grid-column:-2;grid-row:1/-1}}
+  & .hdr-card[data-chip=below] .hdr-places {grid-template-rows:repeat(var(--hdr-rows),minmax(0,1fr)) 44px;& > .plus-chip {grid-column:1/-1}}
+
+  & .hdr-screen {
+    display:grid;box-sizing:border-box;min-width:0;min-height:0;margin:0;padding:0 var(--hdr-side);border:0;overflow:hidden;align-content:center;align-items:center;
+    border-radius:var(--hdr-round);background:var(--u-tile,var(--u-well));color:var(--u-ink);font:inherit;text-align:start;
+    transition:scale .12s var(--press-ease),filter .12s ease-out,background-color .2s ease;
+    &[data-look=row] {grid-template:"i n t" auto "i s t" auto/auto minmax(0,1fr) auto}
+    &[data-look=corner] {grid-template:"i t" auto "n n" auto "s s" auto/minmax(0,1fr) auto}
+    &[data-look=stack] {grid-template:"i" auto "n" auto "s" auto "t" auto/minmax(0,1fr);justify-items:center;text-align:center}
+    & > .hdr-icon {grid-area:i;display:block;width:var(--hdr-icon);height:var(--hdr-icon);color:var(--accent)}
+    & > :is(strong,small) {display:block;min-width:0;max-width:100%;margin:-.08em 0;padding:.08em 0;overflow:hidden;line-height:1.22;white-space:nowrap;text-overflow:ellipsis}
+    & > strong {grid-area:n;font-size:var(--hdr-name);font-weight:620;letter-spacing:-.01em}
+    & > small {grid-area:s;font-size:var(--hdr-word);font-weight:480;color:var(--u-dim)}
+    & > .hdr-toggle {grid-area:t}
+    &[data-look=row] {& > .hdr-icon {margin-inline-end:var(--hdr-space)} & > .hdr-toggle {margin-inline-start:var(--hdr-space)}}
+    &[data-look=corner] > .hdr-icon {margin-bottom:var(--hdr-space)}
+    &[data-look=corner] > .hdr-toggle {margin-bottom:var(--hdr-space)}
+    &[data-look=stack] {& > .hdr-icon {margin-bottom:var(--hdr-space)} & > .hdr-toggle {margin-top:var(--hdr-space)}}
+    /* On: the place, not a frame around it. */
+    &.on {background:color-mix(in srgb,var(--u-base),var(--accent) 24%);& > small {color:var(--u-ink)}}
+    /* Not to be switched now: it steps back, its word stays readable. */
+    &:is([data-waits],[data-off]) {cursor:default;& > strong {color:var(--u-dim)} & > .hdr-icon {opacity:.55}}
+    &:focus-visible {outline:2px solid var(--control-focus,var(--accent));outline-offset:-3px}
+  }
+
+  /* The switch itself: a drawing, the whole place is pressed. */
+  & .hdr-toggle {
+    --knob:calc(var(--hdr-toggle)*.575);position:relative;flex:none;display:block;box-sizing:border-box;width:var(--hdr-toggle);height:var(--knob);border-radius:99px;
+    background:color-mix(in srgb,var(--u-ink) 34%,transparent);transition:background-color .2s ease;
+    &::after {content:"";position:absolute;inset-block:12%;inset-inline-start:calc(var(--knob)*.12);aspect-ratio:1;border-radius:50%;background:#fff /* keep-color */;transition:translate .2s cubic-bezier(.23,1,.32,1)}
+  }
+  & [aria-checked=true] > .hdr-toggle {
+    background:color-mix(in srgb,var(--accent) 45%,transparent);
+    &::after {translate:calc(var(--hdr-toggle) - var(--knob)) 0}
+  }
+  & .on > .hdr-toggle {background:var(--accent);&::after {background:var(--accent-ink)}}
+  &.reduce-motion :is(.hdr-screen,.hdr-toggle,.hdr-toggle::after) {transition:none}
+
+  & .hdr-quiet {display:block;flex:none;padding:5px 6px 0;line-height:1.35;color:var(--u-dim);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  /* Less margin, more room for the switches. */
+  @container deck-widget (width < 226px) {& .widget-body:has(> .hdr-card) {padding-inline:8px;padding-bottom:8px}}
+  /* One screen: the card is the switch, as the other single switches. */
+  & .widget:has(> .widget-body > .hdr-card[data-one]) > :is(.widget-title-bar,.device-view-heading) {display:none}
+  & .grid-stack [data-widget-kind] .widget > .widget-body:has(> .hdr-card[data-one]) {padding:0}
+  & .hdr-card[data-one] .hdr-screen {
+    position:relative;border-radius:calc(var(--card-radius) - 1px);background:transparent;
+    &:has(> .hdr-quiet) {padding-bottom:var(--hdr-line)}
+    &.on {background:color-mix(in srgb,var(--accent) 24%,transparent)}
+    & > .hdr-quiet {position:absolute;inset:auto 0 6px;margin:0;font-weight:480;color:var(--u-dim)}
+  }
+
+  /* All of them in the sheet of "+N". */
+  & .hdr-list {
+    --hdr-icon:24px;--hdr-toggle:52px;--hdr-space:14px;--hdr-side:14px;--hdr-round:16px;--hdr-name:max(14px,calc(15px*var(--font-scale)));--hdr-word:max(12px,calc(13px*var(--font-scale)));
+    display:grid;gap:8px;
+    & > .hdr-screen {width:100%;min-height:60px;padding-block:8px;background:color-mix(in srgb,currentColor 7%,transparent);& > :is(strong,small) {white-space:normal}}
+    & > .on {background:color-mix(in srgb,var(--accent) 24%,transparent)}
+    & > [data-off] {min-height:48px;background:none}
+  }
+}
+@media (prefers-reduced-motion:reduce) {:root[data-ultra] .app :is(.hdr-screen,.hdr-toggle,.hdr-toggle::after) {transition:none}}
+/* A Windows contrast theme takes the colours: edges and system colours say what is on. */
+@media (forced-colors:active) {
+  :root[data-ultra] .app {
+    & .hdr-screen {border:1px solid ButtonText}
+    & .hdr-toggle {forced-color-adjust:none;border:1px solid ButtonText;background:ButtonFace;&::after {background:ButtonText}}
+    & [aria-checked=true] > .hdr-toggle {background:Highlight;&::after {background:HighlightText}}
+  }
+}

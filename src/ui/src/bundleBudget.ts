@@ -77,8 +77,10 @@ export const startBudget = { js: 1_571_000, css: 530_500 };
  * after a break in the connection, askAgain.ts; measured JS 2,101,488, CSS 714,989).
  * CSS +2,000 (0.35.3: every hover and focus rule asks for the last input, inputStates.ts; measured 717,083).
  * Not raised for the three kinds of 0.36: a phone loads their names, symbols and sizes, not their cards (notOnPhoneParts);
- * measured JS 2,072,017 before and 2,074,875 after, CSS 717,285 and 717,388. */
-export const remoteBudget = { js: 2_103_000, css: 718_000 };
+ * measured JS 2,072,017 before and 2,074,875 after, CSS 717,285 and 717,388.
+ * CSS +5,000 (0.36: the HDR card, which a phone loads with the first such card (hdr/), 5.2 kB with its sheet and its states;
+ * measured JS 2,087,767, CSS 722,552; the panel's start JS 1,545,142, CSS 529,755, within its budget). */
+export const remoteBudget = { js: 2_103_000, css: 723_000 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path
@@ -107,7 +109,6 @@ export const notOnPhoneParts: readonly { module: string; why: string }[] = [
   { module: "widgets/DiscordPanel.tsx", why: "the Discord card of a page on the PC (widgets/Discord.tsx): a device has a card of its own (remote/DiscordCard.tsx)" },
   { module: "GuidePage.tsx", why: "the guide pages of the optional integrations (guidePages.tsx): opened from the settings and from cards of the PC only" },
   { module: "widgets/HomePanel.tsx", why: "the home switches of a page on the PC (extraWidgets.tsx): a device has tiles of its own (widgets/direct/EvenTiles.tsx, widgets/HomeDirect.tsx)" },
-  { module: "hdr/HdrCard.tsx", why: "the HDR card of a page on the PC (widgets.tsx): a device shows that it stays on the PC (0.36 base)" },
   { module: "capture/CaptureCard.tsx", why: "the capture card of a page on the PC (widgets.tsx): a device shows that it stays on the PC (0.36 base)" },
   { module: "phone/PhoneCard.tsx", why: "\"Vom Handy\" (widgets.tsx): what a phone sent stays on the PC and never goes to a device" },
   { module: "CardTools.tsx", why: "the tools of a card in the layout editor (Grid.tsx): the panel's; a device never edits a layout" },

@@ -78,6 +78,9 @@ public sealed class RemoteHostHooks
     public Action<IRemoteCaller, string>? PcAction { get; init; }
     /// <summary>Called before something of "PC-Steuerung" changes, with what ("brightness", "oled on", "timer.start" …).</summary>
     public Action<IRemoteCaller, string>? PcControl { get; init; }
+    /// <summary>HDR of the PC's screens as Windows says it now (<see cref="HdrScreens.ReadAsync"/>), for "display.list". Null: a
+    /// device learns nothing about it.</summary>
+    public Func<Task<JsonArray>>? Hdr { get; init; }
     /// <summary>Runs a saved entry a device started that the PC itself would ask about (a script, a key combination, an
     /// action chain, arguments, another start folder, a tile marked "Vor dem Ausführen bestätigen"), built anew from the
     /// saved profile, without the PC's question: the device asked where the entry is marked (Android app plan, lane L8b;
@@ -146,7 +149,8 @@ public sealed partial class RemoteCommandTable
     /// <summary>A "Programme starten" entry that also needs <paramref name="grant"/>.</summary>
     private static Entry Launch(RemoteScopes scopes, Grant grant, Func<RemoteCommandTable, Call, Task<JsonNode?>> run) => new(RemoteTier.Launch, scopes, run, grant);
 
-    /// <summary>Data area per demand topic (DemandService.Topics; a test keeps both lists equal).</summary>
+    /// <summary>Data area per demand topic (DemandService.Topics without "hdr", which only the panel holds; a test keeps both
+    /// lists equal).</summary>
     private static readonly FrozenDictionary<string, RemoteScopes> DemandScopes = new Dictionary<string, RemoteScopes>
     {
         ["storage"] = RemoteScopes.System,

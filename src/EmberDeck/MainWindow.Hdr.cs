@@ -24,16 +24,27 @@ public partial class MainWindow
         if (!_closed && _demand.Active("hdr") && HdrOfMonitors() is { } screens) Patch(new JsonObject { ["hdr"] = screens });
     }
 
-    /// <summary>The regular update's part (CollectOnDemandAsync): the screens in the order of "monitors". Windows that does
-    /// not answer keeps the last states, and three times in a row makes them unknown.</summary>
+    /// <summary>The regular update's part (CollectOnDemandAsync). Windows that does not answer keeps the last states, and three
+    /// times in a row makes them unknown.</summary>
     private async Task CollectHdrAsync(JsonObject state)
     {
         if (!_demand.Active("hdr")) return;
         await BoundedAsync("hdr", _hdr.ReadAsync(), new DisplayColors([]));
-        state["hdr"] = Stale("hdr") ? new JsonArray([.. _lastMonitors.Select(m => (JsonNode)new HdrScreen(m.Id, HdrState.Unknown).ToJson())]) : HdrOfMonitors();
+        if ((Stale("hdr") ? HdrScreens.View(_lastMonitors, DeckScreenId(), HdrScreens.Unreadable) : HdrOfMonitors()) is { } screens) state["hdr"] = screens;
     }
 
-    private JsonArray? HdrOfMonitors() => _hdr.State(_lastMonitors.Select(m => m.Id));
+    private JsonArray? HdrOfMonitors() => HdrScreens.View(_lastMonitors, DeckScreenId(), _hdr.State);
+
+    /// <summary>For a phone or tablet (RemoteHostHooks.Hdr) and its picture on the PC: read now, whether or not a card shows here.</summary>
+    private Task<JsonArray> HdrForDeviceAsync() => HdrScreens.ReadAsync(_hdr, _lastMonitors, DeckScreenId(), TimeSpan.FromSeconds(4));
+
+    /// <summary>The screen the deck is visible on right now (<see cref="MonitorInfo.Id"/>), or null while it is hidden.</summary>
+    private string? DeckScreenId()
+    {
+        if (!IsVisible || WindowState == System.Windows.WindowState.Minimized) return null;
+        var name = Try("screen", () => System.Windows.Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle).DeviceName, null);
+        return _lastMonitors.FirstOrDefault(m => m.DeviceName == name)?.Id;
+    }
 
     /// <summary>"display.hdr" <c>{ id, on }</c>: exactly this monitor, on or off; the answer is what was read afterwards.</summary>
     private async Task<object> SetHdrAsync(JsonNode args) => (await _hdr.SetAsync(Arg.Str(args, "id"), Arg.Bool(args, "on"))).ToJson();

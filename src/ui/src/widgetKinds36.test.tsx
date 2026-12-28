@@ -65,7 +65,7 @@ describe("HDR, capture and the phone's card in the tables", () => {
 });
 
 describe("the simple cards on the panel", () => {
-  it.each([["hdr", "Noch nichts zu schalten", "Nothing to switch yet"], ["capture", "Noch nichts aufgenommen", "Nothing captured yet"], ["phone", "Noch nichts vom Handy", "Nothing from your phone yet"]] as const)("%s says one calm sentence and asks the host for nothing", async (kind, german, english) => {
+  it.each([["capture", "Noch nichts aufgenommen", "Nothing captured yet"], ["phone", "Noch nichts vom Handy", "Nothing from your phone yet"]] as const)("%s says one calm sentence and asks the host for nothing", async (kind, german, english) => {
     for (const [language, text] of [["de", german], ["en", english]] as const) {
       setLanguage(language);
       await render(<WidgetContent widget={newWidget(kind)} />);
@@ -78,19 +78,23 @@ describe("the simple cards on the panel", () => {
   });
 
   it("load when they are first shown, and never on a phone", () => {
-    expect(notOnPhoneParts.map(({ module }) => module)).toEqual(expect.arrayContaining(["hdr/HdrCard.tsx", "capture/CaptureCard.tsx", "phone/PhoneCard.tsx"]));
+    expect(notOnPhoneParts.map(({ module }) => module)).toEqual(expect.arrayContaining(["capture/CaptureCard.tsx", "phone/PhoneCard.tsx"]));
+    // HDR is a card for devices too (hdr/hdrCard.test.tsx).
+    expect(notOnPhoneParts.some(({ module }) => module.startsWith("hdr/"))).toBe(false);
   });
 });
 
 describe("on a phone or tablet", () => {
-  it("are the only kinds that stay on the PC, whatever the device may do", () => {
+  it("are the only kinds that stay on the PC, whatever the device may do, but for HDR with its right", () => {
     const everything = { launch: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true };
-    for (const kind of kinds) {
+    expect([supportOf(newWidget("hdr"), everything).support, supportOf(newWidget("hdr"), { ...everything, pcControl: false }).support, rightFor(newWidget("hdr"))]).toEqual(["live", "pc-only", "pcControl"]);
+    const staying = kinds.filter((kind) => kind !== "hdr");
+    for (const kind of staying) {
       expect(supportOf(newWidget(kind), everything).support, kind).toBe("pc-only");
       expect(rightFor(newWidget(kind)), kind).toBeNull();
     }
     const others = remoteKinds().filter(([name, entry]) => entry.support === "pc-only" && !rightFor(newWidget(name as WidgetKind))).map(([name]) => name);
-    expect(others.sort()).toEqual([...kinds].sort());
+    expect(others.sort()).toEqual([...staying].sort());
   });
 });
 
@@ -130,7 +134,8 @@ describe("the state of the three", () => {
     const wrong = normalizeSnapshot({ hdr: {}, capture: [], phone: "x" } as unknown as Partial<Snapshot>);
     expect([wrong.hdr, wrong.capture, wrong.phone]).toEqual([undefined, undefined, undefined]);
     expect(warned).toEqual(["hdr", "capture", "phone"]);
-    const right = normalizeSnapshot({ hdr: [{ id: "demo-1", state: "off" }], capture: {}, phone: {} });
-    expect([right.hdr, right.capture, right.phone]).toEqual([[{ id: "demo-1", state: "off" }], {}, {}]);
+    const hdr = [{ id: "demo-1", state: "off", place: "only", number: 1 }] as const satisfies Snapshot["hdr"] & object;
+    const right = normalizeSnapshot({ hdr: [...hdr], capture: {}, phone: {} });
+    expect([right.hdr, right.capture, right.phone]).toEqual([hdr, {}, {}]);
   });
 });

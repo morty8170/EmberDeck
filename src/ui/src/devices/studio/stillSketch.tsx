@@ -10,7 +10,7 @@ import type { Snapshot, Widget, WidgetKind } from "../../types";
 /** The command a widget's card gets its content from; the others live from the state the page has anyway. */
 export const readBy: Readonly<Partial<Record<WidgetKind, string>>> = {
   weather: "weather.read", calendar: "ha.events", news: "feeds.read", markets: "markets.quotes", github: "github.repos", photos: "photos.list", friends: "steam.friends",
-  windows: "windows.list", game: "games.library", notifications: "notifications.list", oled: "display.list",
+  windows: "windows.list", game: "games.library", notifications: "notifications.list", oled: "display.list", hdr: "display.list",
 };
 
 const ink = (d: string, o = .3) => `<path d="${d}" fill="currentColor" opacity="${o}"/>`;
