@@ -23,11 +23,12 @@ public sealed class AudioService : IDisposable
     private readonly AudioMutes _mutes = new();
     private readonly Lock _cacheGate = new(), _orderGate = new();
     private JsonNode? _cached;
-    private AudioWatcher? _watcher;
+    private IAudioWatch? _watcher;
     private Debounce? _debounce;
     private volatile bool _renew;
     private volatile Game _game = new(null, []);
     private Task _last = Task.CompletedTask;
+    private readonly ITimer _again;
 
     private sealed record Game(string? Title, HashSet<int> Pids);
 
@@ -38,6 +39,7 @@ public sealed class AudioService : IDisposable
         var start = time.GetTimestamp();
         _heard = new AudioHeard(() => time.GetElapsedTime(start));
         Listening = new AudioListening(_heard, time, () => { Freshness.Changed(); _debounce?.Poke(); });
+        _again = time.CreateTimer(_ => { _renew = true; _debounce?.Poke(); }, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
     }
     /// <summary>For tests: another source of the audio state and another clock.</summary>
     internal AudioService(Func<JsonNode> read, Func<DateTimeOffset> clock) : this() { _read = read; Freshness = new(clock); }
@@ -52,11 +54,12 @@ public sealed class AudioService : IDisposable
 
     /// <summary>Starts listening to Windows for audio changes (on a thread-pool thread). Until that works, and whenever
     /// a part cannot be subscribed, <see cref="Current"/> reads every time as before.</summary>
-    public void Watch()
+    public void Watch() => Watch(new AudioWatcher(structural => { if (structural) _renew = true; Freshness.Changed(); _debounce?.Poke(); }, Listening, KeyOf));
+    internal void Watch(IAudioWatch watcher)
     {
         if (_watcher != null) return;
         _debounce = new Debounce(TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(500), Settle);
-        _watcher = new AudioWatcher(structural => { if (structural) _renew = true; Freshness.Changed(); _debounce?.Poke(); }, Listening, KeyOf);
+        _watcher = watcher;
         _renew = true; _debounce.Poke();
     }
     private void Settle()
@@ -65,6 +68,8 @@ public sealed class AudioService : IDisposable
         if (_renew)
         {
             _renew = false; watcher.Renew(); Freshness.Watching = watcher.Complete;
+            // Windows' audio service is not up yet or was just restarted: nothing would tell when it is back.
+            if (!watcher.Complete) _again.Change(AudioFreshness.SafetyNet, Timeout.InfiniteTimeSpan);
             // Something may have changed while the subscriptions were renewed.
             Freshness.Changed();
         }
@@ -215,7 +220,7 @@ public sealed class AudioService : IDisposable
 
     public void Dispose()
     {
-        _debounce?.Dispose();
+        _debounce?.Dispose(); _again.Dispose();
         Listening.Dispose();
         if (_watcher is not { } watcher) return;
         _watcher = null;

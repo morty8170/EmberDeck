@@ -79,6 +79,31 @@ public sealed class AudioEventTests
         Assert.Equal(1, Volatile.Read(ref fired));
     }
 
+    private sealed class FakeWatch(int failures) : IAudioWatch
+    {
+        public int Renewals;
+        public bool Complete { get; private set; }
+        public void Renew() => Complete = ++Renewals > failures;
+        public void Dispose() { }
+    }
+
+    /// <summary>Windows' audio service is not up yet, or it was restarted (a driver, a headset program): nothing tells when it is
+    /// back, and until then every running stream would count as heard.</summary>
+    [Fact]
+    public async Task WithoutTheAudioServiceTheWatcherIsTriedAgainEveryHalfMinuteUntilItWorks()
+    {
+        var time = new ManualTime(); var watch = new FakeWatch(failures: 2);
+        using var audio = new AudioService(new FakeAudio(), new FakeProcesses().Programs(), time);
+        async Task Until(Func<bool> done) { for (var i = 0; i < 400 && !done(); i++) await Task.Delay(25); Assert.True(done(), $"{watch.Renewals} renewals, {time.Waiting} waiting"); }
+        audio.Watch(watch);
+        await Until(() => watch.Renewals == 1 && time.Waiting == 1);
+        time.Advance(TimeSpan.FromSeconds(29)); Assert.Equal(1, time.Waiting);
+        time.Advance(TimeSpan.FromSeconds(1)); await Until(() => watch.Renewals == 2 && time.Waiting == 1);
+        Assert.False(audio.Freshness.Watching);
+        time.Advance(TimeSpan.FromSeconds(30)); await Until(() => watch.Renewals == 3 && audio.Freshness.Watching);
+        Assert.Equal(0, time.Waiting);
+    }
+
     [Fact]
     public void AProgramEndingDuringTheReadOnlyDropsItsSession()
     {

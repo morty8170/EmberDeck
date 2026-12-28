@@ -3,6 +3,15 @@ using NAudio.CoreAudioApi.Interfaces;
 
 namespace EmberDeck.Services;
 
+/// <summary>The subscriptions to Windows; the tests have their own.</summary>
+internal interface IAudioWatch : IDisposable
+{
+    /// <summary>Every part is subscribed: changes arrive as notifications.</summary>
+    bool Complete { get; }
+    /// <summary>Subscribes everything (again).</summary>
+    void Renew();
+}
+
 /// <summary>
 /// Listens to Windows for audio changes instead of asking every 2 seconds: devices (added, removed, enabled, new
 /// default), endpoint volume and mute, and the app sessions of every active output (new session, volume, mute,
@@ -10,9 +19,10 @@ namespace EmberDeck.Services;
 /// The sessions it keeps open are also what <see cref="AudioListening"/> takes its levels from, together with the
 /// sessions of the microphones: of those only the state is read (is it in use), never a level or a sound, and no stream
 /// is opened. Session notifications need a multithreaded apartment, so everything here runs on thread-pool threads. When any
-/// part cannot be subscribed, <see cref="Complete"/> is false and the poll keeps reading every time as before.
+/// part cannot be subscribed, <see cref="Complete"/> is false: the poll keeps reading every time as before, no levels are
+/// read, and <see cref="AudioService"/> tries again every 30 s.
 /// </summary>
-internal sealed class AudioWatcher : IDisposable
+internal sealed class AudioWatcher : IAudioWatch
 {
     private readonly Action<bool> _changed;
     private readonly Lock _gate = new();
