@@ -17,10 +17,11 @@ public sealed class CaptureWindowFactAttribute : FactAttribute
     public CaptureWindowFactAttribute() { if (Environment.GetEnvironmentVariable(Variable) != "1") Skip = $"Opens and captures a window of its own; runs only with {Variable}=1."; }
 }
 
-/// <summary>A window with eight colours beside each other that nobody sees: behind all others, no taskbar button, no focus.</summary>
+/// <summary>A window with eight colours beside each other that nobody sees: outside of every screen, no taskbar button, no focus.</summary>
 internal sealed class ColourWindow : IDisposable
 {
     public static readonly (byte R, byte G, byte B)[] Colours = [(255, 255, 255), (0, 0, 0), (255, 0, 0), (0, 255, 0), (0, 0, 255), (128, 128, 128), (200, 120, 40), (30, 90, 160)];
+    private const int Away = -20000;
     private readonly Thread _thread;
     private Window _window = null!;
     private Dispatcher _dispatcher = null!;
@@ -35,12 +36,13 @@ internal sealed class ColourWindow : IDisposable
             _window = new Window
             {
                 WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, ShowActivated = false, Focusable = false,
+                // Windows draws an ordinary window only where a screen is; a layered one is handed over whole, wherever it lies.
+                AllowsTransparency = true, WindowStartupLocation = WindowStartupLocation.Manual, Left = Away, Top = Away,
                 Width = width, Height = height, Content = Picture(Colours),
             };
-            _window.SourceInitialized += (_, _) => { Handle = new WindowInteropHelper(_window).Handle; _ = SetWindowPos(Handle, 1, -20000, -20000, width, height, 0x0010); };
-            // Windows does not draw a window that lies outside every screen, so it goes behind all the others there.
             // HWND_BOTTOM, SWP_NOACTIVATE.
-            _window.ContentRendered += (_, _) => { _ = SetWindowPos(Handle, 1, 0, 0, width, height, 0x0010); shown.Set(); };
+            _window.SourceInitialized += (_, _) => { Handle = new WindowInteropHelper(_window).Handle; _ = SetWindowPos(Handle, 1, Away, Away, width, height, 0x0010); };
+            _window.ContentRendered += (_, _) => { _ = SetWindowPos(Handle, 1, Away, Away, width, height, 0x0010); shown.Set(); };
             _window.Closed += (_, _) => _dispatcher.BeginInvokeShutdown(DispatcherPriority.Background);
             _window.Show();
             Dispatcher.Run();

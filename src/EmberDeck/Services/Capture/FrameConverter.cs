@@ -55,29 +55,36 @@ internal sealed class FrameConverter : IDisposable
         _sampler = on.Device.CreateLinearSampler();
     }
 
-    /// <summary>A picture for the encoder. Whoever made it asks <see cref="D3D11.Texture2D.References"/> before it is used again.</summary>
+    /// <summary>What a picture is drawn into. Whoever made the texture asks <see cref="D3D11.Texture2D.References"/> before it is used
+    /// again; the two views of this count as well.</summary>
     internal sealed class Target : IDisposable
     {
+        private readonly bool _own;
         public D3D11.Texture2D Texture { get; }
         public int Width { get; }
         public int Height { get; }
         internal readonly D3D11.RenderTargetView Brightness, Colour;
-        internal Target(D3D11.Device device, int width, int height, D3D11.Bind more)
+        /// <param name="own">The texture goes with this.</param>
+        internal Target(D3D11.Device device, D3D11.Texture2D texture, bool own)
         {
-            (Width, Height) = (width, height);
-            Texture = device.CreateTexture(new(width, height, Format.Nv12, D3D11.Bind.RenderTarget | more));
-            Brightness = device.CreateRenderTargetView(Texture, Format.R8);
-            Colour = device.CreateRenderTargetView(Texture, Format.Rg8);
+            var size = texture.Describe();
+            (Texture, _own, Width, Height) = (texture, own, (int)size.Width, (int)size.Height);
+            Brightness = device.CreateRenderTargetView(texture, Format.R8);
+            Colour = device.CreateRenderTargetView(texture, Format.Rg8);
         }
-        public void Dispose() { Colour.Dispose(); Brightness.Dispose(); Texture.Dispose(); }
+        public void Dispose() { Colour.Dispose(); Brightness.Dispose(); if (_own) Texture.Dispose(); }
     }
 
     /// <param name="encoder">The texture goes to an encoder of this card.</param>
     public Target CreateTarget(int width, int height, bool encoder = false)
     {
         if (width <= 0 || height <= 0 || width % 2 != 0 || height % 2 != 0) throw new ArgumentException($"NV12 has even sizes, not {width} x {height}.");
-        return new Target(_on.Device, width, height, encoder ? D3D11.Bind.VideoEncoder : D3D11.Bind.None);
+        return new Target(_on.Device, _on.Device.CreateTexture(new(width, height, Format.Nv12, D3D11.Bind.RenderTarget | (encoder ? D3D11.Bind.VideoEncoder : D3D11.Bind.None))), own: true);
     }
+
+    /// <summary>Around a texture of somebody else: <see cref="VideoEncoder"/> takes only its own (<see cref="VideoEncoder.FreeTexture"/>).
+    /// Made once for each of them and kept as long as the encoder; the texture stays when this goes.</summary>
+    public Target Around(D3D11.Texture2D texture) => new(_on.Device, texture, own: false);
 
     /// <summary>The upper left <paramref name="width"/> x <paramref name="height"/> of the texture, whole and in its own shape.</summary>
     /// <param name="white">Half floats of an HDR screen: how bright its white is, 1 = 80 nits. 0: a normal picture.</param>
