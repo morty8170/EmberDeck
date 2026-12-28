@@ -147,7 +147,7 @@ internal sealed class CaptureService : IAsyncDisposable
             target = _files.Reserve(CaptureKind.Shot, _config.Current.ShotFolder, one.Game, TimeZoneInfo.ConvertTime(one.At, _clock.LocalTimeZone).DateTime, one.Png.Length, byDevice);
             File.WriteAllBytes(target.PartPath, one.Png);
             var path = _files.Finish(target);
-            return (_library.Add(one.Id, CaptureKind.Shot, path, one.At, one.Width, one.Height, null, one.Black, one.Preview), default);
+            return (_library.Add(one.Id, CaptureKind.Shot, path, one.At, one.Width, one.Height, null, one.Black, one.Preview, one.ByDevice), default);
         }
         catch (Exception ex) // of any kind: the picture exists, so it waits instead of being lost
         {
@@ -386,13 +386,20 @@ internal sealed class CaptureService : IAsyncDisposable
 
     /* ---------------- the end ---------------- */
 
-    /// <summary>Waits until everything that was started has ended, however. False: it takes longer than this. Never fails.</summary>
+    /// <summary>Waits until everything that was started has ended, however, and also what it started at its own end: the large
+    /// preview, which nobody would make again later. False: it takes longer than this. Never fails.</summary>
     public async Task<bool> IdleAsync(TimeSpan limit)
     {
-        Task all;
-        lock (_gate) all = Task.WhenAll(_work);
-        await all.WaitAsync(limit).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-        return all.IsCompleted;
+        var since = System.Diagnostics.Stopwatch.GetTimestamp();
+        while (true)
+        {
+            Task[] open;
+            lock (_gate) open = [.. _work.Where(task => !task.IsCompleted)];
+            if (open.Length == 0) return true;
+            var left = limit - System.Diagnostics.Stopwatch.GetElapsedTime(since);
+            if (left <= TimeSpan.Zero) return false;
+            await Task.WhenAll(open).WaitAsync(left).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
     }
 
     public async ValueTask DisposeAsync()

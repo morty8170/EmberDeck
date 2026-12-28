@@ -592,6 +592,33 @@ public sealed class CaptureServiceTests : IAsyncLifetime
         go.Set();
         await end.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.True(shot.IsCompletedSuccessfully);
+        // Nobody would make the large preview again later: it belongs to what the end waits for.
+        Assert.True(File.Exists(Path.Combine(_folders.Data, "captures", (await shot).Id + ".large.jpg")));
+    }
+
+    [Fact]
+    public async Task Waiting_covers_what_a_picture_starts_at_its_very_end()
+    {
+        using var drawing = new ManualResetEventSlim(); using var drawn = new ManualResetEventSlim();
+        var library = new CaptureLibrary(_shell, _folders.Data, _ => true, draw: (path, jpeg) =>
+        {
+            if (path.EndsWith(".large.jpg", StringComparison.Ordinal)) { drawing.Set(); drawn.Wait(10_000); }
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllBytes(path, jpeg);
+        });
+        await using var service = new CaptureService(_engine, _config, new CaptureFiles(_ => _free, _ => _folders.Pictures, () => []), library, _shell, World(false, false), _clock);
+        using var copying = new ManualResetEventSlim(); using var go = new ManualResetEventSlim();
+        _shell.BeforeCopy = () => { copying.Set(); go.Wait(10_000); };
+        var shot = service.ShotAsync("screen:main", CaptureOrigin.Card);
+        Assert.True(copying.Wait(10_000));
+        var idle = service.IdleAsync(TimeSpan.FromSeconds(10));
+        go.Set();
+        Assert.True(drawing.Wait(10_000)); // the picture is saved, its large preview is still being written
+        await Task.WhenAny(idle, Task.Delay(100));
+        Assert.False(idle.IsCompleted);
+        Assert.False(await service.IdleAsync(TimeSpan.FromMilliseconds(30))); // the limit counts for all of it
+        drawn.Set();
+        Assert.True(await idle);
+        Assert.True(File.Exists(Path.Combine(_folders.Data, "captures", (await shot).Id + ".large.jpg")));
     }
 
     [Fact]

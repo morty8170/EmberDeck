@@ -27,15 +27,25 @@ internal sealed class ScreenshotTaker(Func<DisplayColorInfo, CancellationToken, 
     Func<string, DisplayColorInfo?> colours, bool borderless, TimeSpan? limit = null)
 {
     private static readonly TimeSpan FirstPicture = TimeSpan.FromMilliseconds(500);
+    /// <summary>So many calls may be lost in a driver that hangs. Each keeps a thread and a graphics device until it comes back.</summary>
+    private const int MostLost = 2;
     private readonly TimeSpan _limit = limit ?? TimeSpan.FromSeconds(5);
+    private int _lost;
 
     public ScreenshotTaker() : this(Capture, GdiSource.Take, DisplayColorInfo.Read, WgcSource.Borderless) { }
 
     /// <exception cref="CaptureException">NoScreen or Failed.</exception>
     public async Task<CapturedPicture> TakeAsync(MonitorInfo screen, CancellationToken cancel)
     {
-        try { return await Task.Run(() => Take(screen, cancel), cancel).WaitAsync(_limit, cancel).ConfigureAwait(false); }
-        catch (TimeoutException ex) { throw new CaptureException(CaptureError.Failed, ex); }
+        if (Volatile.Read(ref _lost) >= MostLost) throw new CaptureException(CaptureError.Failed); // a third one would hang as well
+        var call = Task.Run(() => Take(screen, cancel), cancel);
+        try { return await call.WaitAsync(_limit, cancel).ConfigureAwait(false); }
+        catch (TimeoutException ex)
+        {
+            Interlocked.Increment(ref _lost);
+            _ = call.ContinueWith(ended => { _ = ended.Exception; Interlocked.Decrement(ref _lost); }, TaskScheduler.Default); // however it ends one day
+            throw new CaptureException(CaptureError.Failed, ex);
+        }
     }
 
     private CapturedPicture Take(MonitorInfo screen, CancellationToken cancel)
