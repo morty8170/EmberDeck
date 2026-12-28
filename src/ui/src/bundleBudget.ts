@@ -82,10 +82,15 @@ export const startBudget = { js: 1_571_000, css: 530_500 };
  * 39 kB with the QR decoder that loads with the first photo only but is counted here like every part a phone loads; the way
  * to the Home Screen for each browser, the held pairing, the quicker return and their English texts; measured JS 2,139,199,
  * CSS 721,192; the panel's start stays within its budget). JS +7,000 (0.36, that web app together with the three kinds,
- * the two new rights and the tolerance for newer profiles; measured JS 2,145,285). JS +11,000 and CSS +1,000 (0.36, the
- * mixer that shows only what counts, merged on top: its rule, the places that stay, the programs' icons and names on every
- * size and their English texts; the list where programs are chosen stays on the PC; measured JS 2,156,402, CSS 722,286). */
-export const remoteBudget = { js: 2_158_000, css: 722_500 };
+ * the two new rights and the tolerance for newer profiles; measured JS 2,145,285). JS +12,000 and CSS +1,000 (0.36, the
+ * steps of a shortcut merged on top: what a step may hold and where it came from, actions/stepCheck.ts and asking.ts, about
+ * 9 kB that profile.ts, custom.ts and App.tsx bring along though a phone never imports a file, and the question of a device
+ * with its rows, widgets/DeviceAsk.tsx; measured JS 2,157,455, CSS 721,805; the panel's start stays within its budget. The
+ * 9 kB can go again once the widget editor has a part of its own: then the marks need no place in shared modules).
+ * JS +12,000 and CSS +1,500 (0.36, the mixer that shows only what counts, merged on top: its rule, the places that stay, the
+ * programs' icons and names on every size and their English texts; the list where programs are chosen stays on the PC;
+ * measured JS 2,168,060, CSS 722,594). */
+export const remoteBudget = { js: 2_171_000, css: 724_000 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path

@@ -88,7 +88,7 @@ public sealed class AudioSpectrum : IDisposable
             var capture = _open();
             _sampleRate = capture.WaveFormat.SampleRate;
             capture.DataAvailable += OnData;
-            capture.RecordingStopped += (_, e) => { if (e.Exception != null) Log.Error("audio-spectrum", e.Exception); lock (_gate) if (_capture == capture) { _capture.Dispose(); _capture = null; _device = null; } };
+            capture.RecordingStopped += (_, e) => { if (e.Exception != null) Log.Error("audio-spectrum", e.Exception); lock (_gate) if (_capture == capture) { End(capture); _capture = null; _device = null; } };
             capture.StartRecording();
             _capture = capture; _device = device;
         }
@@ -162,7 +162,16 @@ public sealed class AudioSpectrum : IDisposable
     {
         if (capture == null) return;
         try { capture.StopRecording(); } catch (InvalidOperationException) { /* not recording (any more): disposing is enough */ }
-        capture.Dispose();
+        catch (System.Runtime.InteropServices.COMException ex) { Log.Swallow("audio-spectrum", ex); }
+        End(capture);
+    }
+
+    /// <summary>Also runs on the pool and on the recording's own thread, where an error would end EmberDeck: a device that was
+    /// unplugged may refuse even this.</summary>
+    private static void End(IWaveIn capture)
+    {
+        try { capture.Dispose(); }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException) { Log.Swallow("audio-spectrum", ex); }
     }
 
     public void Dispose() { IWaveIn? old; lock (_gate) old = DetachLocked(); Stop(old); }

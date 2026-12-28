@@ -164,6 +164,7 @@ public partial class MainWindow : Window
             // Taps on the full-screen panel do not take the focus from the program in front (see FocusGuard).
             _focus = new FocusGuard(handle); HwndSource.FromHwnd(handle)?.AddHook(_focus.Hook);
             LauncherService.BeforeKeys = () => _focus?.GiveBackForeground() == true;
+            FollowPrograms(_focus);
             // Edge swipes on the touch panel belong to the dashboard, not to the Windows taskbar or notification centre.
             if (!EdgeGestures.DisableWhenFullscreen(handle)) Log.Error("edge-gestures", new InvalidOperationException("Windows hat das Abschalten der Randgesten abgelehnt."));
             // Screens turned off by Windows count like a hidden deck (WM_POWERBROADCAST, see DisplayPower).
@@ -183,7 +184,7 @@ public partial class MainWindow : Window
             _oled.Dispose(); RestoreViewBrightness(); _discord.Restore(); _discordConnection.Dispose(); _cursorGuard.Dispose(); _fps.Dispose(); _hotkeys.Clear(); _codex.Dispose(); _claude.Dispose(); _ha.Dispose(); _games.Dispose(); _updates.Dispose(); _usageStats.Dispose(); _tray?.Dispose(); _showWait?.Unregister(null); _showSignal?.Dispose();
             if (!_polling) _hardware.Dispose(); Browser.Dispose();
             TaskbarService.ShowHidden(); // taskbars hidden on the panel come back when EmberDeck closes
-            LauncherService.BeforeKeys = null; _focus?.Dispose();
+            LauncherService.BeforeKeys = null; ActivityService.Front = null; _focus?.Dispose();
             // EmberDeck gives back the Windows taskbar setting whenever it ends (it applies it again at the next start),
             // as the signed-in user: an uninstaller elevated with another account could not do that for this profile.
             // Only what this copy changed (or nothing else runs): a test or developer copy never undoes the panel deck's.

@@ -247,4 +247,7 @@ public interface IRemoteCaller
     /// <summary>True over loopback (USB mode) or, later, TLS. Since ruling R44 no command depends on it (starting tiles
     /// works over Wi-Fi too); the page shows it ("Unverschlüsselt (Heimnetz)") and keeps the screen on over USB.</summary>
     bool Secure { get; }
+    /// <summary>The way the device came in by (<see cref="RemoteListeners"/>), said by the server's own listener,
+    /// never by the device: once it is switched off at the PC, what the device started ends (RemoteController.StaysOn).</summary>
+    string Listener => Secure ? RemoteListeners.Loopback : RemoteListeners.Lan;
 }

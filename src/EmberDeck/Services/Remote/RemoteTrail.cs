@@ -33,8 +33,10 @@ public sealed class RemoteTrail
     {
         // Commands that start or switch something (RemoteHostHooks.Launched).
         "shortcut.start", "custom.run", "games.launch", "media.launch", "media.resume", "steam.open", "audio.set",
-        // The kinds of a saved tile (RemoteCommandTable.TileKinds) and what a built widget's block switches.
-        "app", "folder", "url", "hotkey", "script", "system", Chain, MicrophoneOn, MicrophoneOff, HomeAssistant, AudioProfile, SleepTimer,
+        // The kinds of a saved shortcut (Steps.StepTable; a test compares them) and what a built widget's block switches.
+        "app", "folder", "url", "hotkey", "script", "system", "package", "game", "file", "focus", "tool", "settings", "text", "capture", "media", "spotify", "volume",
+        "mic", "audiodevice", "audio", "sleeptimer", "hdr", "brightness", "oled", "power", "dnd", "powerplan", "view", "theme", "timer", "speedtest", "emberdeck",
+        "discord", "ha", "claude", "codex", "wait", Chain, MicrophoneOn, MicrophoneOff, HomeAssistant, AudioProfile, SleepTimer,
         // PC actions (RemoteCommandTable.PcActions).
         "lock", "sleep", "displayoff", "hibernate", "logoff", "restart", "shutdown",
         // An update a device confirmed (RemoteCommands.Update.cs): that it did, no version.
@@ -42,6 +44,8 @@ public sealed class RemoteTrail
         // "PC-Steuerung" (RemoteCommands.PcControl.cs).
         "brightness", "oled on", "oled off", "dnd on", "dnd off", "power plan", "window to front",
         "timer.start", "timer.pause", "timer.reset", "timer.set", "timer.extend", "timer.dismiss",
+        // A screenshot and a saved clip (Steps, "capture").
+        "screenshot", "clip saved",
         // Discord (RemoteCommands.Launch.cs, DiscordButton; the favourites: RemoteCommands.Discord.cs).
         "mute", "deafen", "leave", "join", "userMute", "favorite on", "favorite off",
         // AI approvals (RemoteApprovals).

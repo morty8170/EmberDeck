@@ -78,10 +78,11 @@ describe("start budget", () => {
     // (0.35.2, measured JS 2,092,167, CSS 712,214) and for the card of an update the PC has ready (0.35.2, measured JS
     // 2,101,488, CSS 714,989), with the covers a few at a time, and for the hover and focus rules that ask for the last
     // input (0.35.3, measured CSS 717,083) and for the photo of the pairing code and the way to the Home Screen on an iPhone
-    // and iPad (0.36, measured JS 2,139,199, CSS 721,192) and for the mixer that shows only what counts, with icons and names
-    // on every size (0.36, measured JS 2,156,402, CSS 722,286); a further raise needs a measurement.
-    expect(remoteBudget.js).toBeLessThanOrEqual(2_158_000);
-    expect(remoteBudget.css).toBeLessThanOrEqual(722_500);
+    // and iPad (0.36, measured JS 2,139,199, CSS 721,192) and for the steps of a shortcut with the question of a device
+    // (0.36, measured JS 2,157,455, CSS 721,805) and for the mixer that shows only
+    // what counts, with icons and names on every size (0.36, measured JS 2,168,060, CSS 722,594); a further raise needs a measurement.
+    expect(remoteBudget.js).toBeLessThanOrEqual(2_171_000);
+    expect(remoteBudget.css).toBeLessThanOrEqual(724_000);
     expect(entryBudgets.remote).toMatchObject(remoteBudget);
   });
 

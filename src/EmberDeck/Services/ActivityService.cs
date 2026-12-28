@@ -7,6 +7,9 @@ namespace EmberDeck.Services;
 public static class ActivityService
 {
     private static string _lastForeground = "";
+    /// <summary>The program in front for shortcut cards that follow it (Steps/ProgramInFront), null while none does. Of its own
+    /// besides "foreground": it names an app of the Store instead of Windows' frame around it.</summary>
+    internal static Func<string?>? Front;
     public static object Read()
     {
         GetWindowThreadProcessId(GetForegroundWindow(), out var pid); var foreground = "";
@@ -20,7 +23,7 @@ public static class ActivityService
         // detection read in the last 10 s is enough (one enumeration every few seconds instead of an own one every update).
         var watched = _watched;
         string[] processes = watched.Length == 0 ? [] : Matches(watched, new HashSet<string>(Names(ProcessList.Recent(ProcessAge)), StringComparer.OrdinalIgnoreCase));
-        return new { foreground, idleSeconds, processes, attention = Attention(ownForeground: pid == (uint)Environment.ProcessId) };
+        return new { foreground, idleSeconds, processes, attention = Attention(ownForeground: pid == (uint)Environment.ProcessId), front = Front?.Invoke() };
     }
 
     /// <summary>How old the process list for the watched names may be (game detection reads one every 3 s).</summary>

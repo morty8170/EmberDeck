@@ -34,6 +34,7 @@ import type { Listing as PhotoListing } from "./PhotoFrame";
 import type { Device, Playlist, SpotifyPlayer, Stale, Track } from "./Spotify";
 import type { PlaylistItems } from "./spotifyPlaylist";
 import type { FriendsResult } from "./SteamFriends";
+import type { StepFields } from "./actions/stepCheck";
 import type { WallpaperItem } from "./ThemeSettings";
 import type { Channel, DiscordMessage, Messages, Server } from "./DiscordText";
 import type {
@@ -93,16 +94,19 @@ export type MediaAction = "toggle" | "next" | "previous" | "seek" | "shuffle" | 
 export type DiscordVoiceAction = "join" | "leave" | "mute" | "deafen";
 /** A voice channel the PC saved as a favourite, as a phone or tablet gets it (`id`: a handle of its session). */
 export interface DiscordFavorite { id: string; name: string; guildName: string }
-/** What a phone or tablet asks about before a start the PC marked "Vor dem Ausführen bestätigen" (imported entries are
- * marked; RemoteCommands.Launch.cs, lane L8b): the kind of tile or action, never a target. */
-export type DeviceAskKind = "app" | "folder" | "url" | "hotkey" | "script" | "system" | "chain" | "ha" | "power" | "audio";
+/** What a phone or tablet asks about before a start with "Jedes Mal fragen", or one that came from a file
+ * (RemoteCommands.Launch.cs): "chain", or any kind of the host's table (Services/Steps/StepTable.cs), also one
+ * this page does not know; never a target. */
+export type DeviceAskKind = string;
 /** One line of the question as the PC's own question shows it (LaunchConfirmation.Rows, in the host's words): `exact`
- * a path, arguments or an address (hidden and direction characters already as [U+XXXX]); `small` text from the profile. */
+ * a path, arguments or an address (hidden and direction characters already as [U+XXXX]); `small` text from the profile.
+ * Never a typed text or an id of the PC: those by their name (threat model T2). */
 export interface DeviceAskRow { label: string; value: string; exact: boolean; small: boolean }
 /** The host's answer instead of a start: the device asks with the PC's rows (ruling R20), then sends the same ids again
  * with `confirmed: true` and the single-use `token` (valid about a minute, for this session and this unchanged entry).
- * `steps` with "chain", `action` (a PC action's id) with "power"; no rows for a PC action. */
-export interface DeviceAsk { ask: { label: string; kind: DeviceAskKind; steps?: number; action?: string; rows?: DeviceAskRow[]; token: string } }
+ * `steps` with "chain", `action` (a PC action's id) with "power". Why it asks: `every`, the person's switch; `file`, all of what
+ * asks came from a file, or a part. */
+export interface DeviceAsk { ask: { label: string; kind: DeviceAskKind; every?: boolean; file?: "all" | "part"; steps?: number; action?: string; rows?: DeviceAskRow[]; token: string } }
 export type SpotifyPart = "player" | "queue" | "playlists" | "liked" | "recent" | "devices" | "search";
 /** The finer Home Assistant controls the host knows (HomeAssistantControls.ControlCall). */
 export type HaFineAction = "off" | "brightness" | "colorTemp" | "percentage" | "open" | "close" | "stop" | "position" | "temperature" | "hvacMode" | "playPause" | "next" | "previous" | "volume";
@@ -186,6 +190,9 @@ export type Commands = {
   /** False when the save dialog was cancelled. */
   "profile.export": { args: Profile; result: boolean };
   "profile.import": { args: None; result: SavedProfile | null };
+  /** The file just read ("profile.import", "json.import") is not taken over: cancelled, or refused by the interface's check. What
+   * stands in it does not count as foreign then (host: ForeignSteps). */
+  "import.dismiss": { args: None; result: true };
   // ---- backgrounds, themes, fonts, hotkeys ----
   "background.pick": { args: { kind: "image" | "video" }; result: BackgroundMedia | null };
   "background.pickFolder": { args: None; result: BackgroundMedia | null };
@@ -232,7 +239,7 @@ export type Commands = {
   "shortcut.run": { args: Shortcut | Pick<Shortcut, "type" | "target">; result: true };
   /** A saved shortcut by its id only: the host reads type, target, arguments, start folder, script, keys and steps from
    * the saved profile. The panel may use it; a phone or tablet only with the tier "Programme starten" (over USB and
-   * Wi-Fi, R44; widgets/shortcutStart.ts), every kind of tile (lane L8b). A tile marked "Vor dem Ausführen bestätigen"
+   * Wi-Fi, R44; widgets/shortcutStart.ts), every kind of tile (lane L8b). A tile with "Jedes Mal fragen"
    * answers a device with a question (DeviceAsk) until it sends the id again with `confirmed`. */
   "shortcut.start": { args: { id: string; confirmed?: boolean; token?: string }; result: true | DeviceAsk };
   /** A block of a built widget by widget and block id (`long`: its hold action): phones and tablets with "Programme
@@ -636,6 +643,12 @@ export type Events = {
   "timers": KitchenTimers;
   /** A kitchen timer or a phone asks the panel to switch "Nicht stören" on or off (it belongs to the profile). */
   "dnd": { on: boolean };
+  /** The step "Theme wechseln" of a shortcut asks the panel for a theme by its id (shell/useThemeStep.ts). */
+  "theme": { id: string };
+  /** The person said yes to the question before a start, on the PC or on a device. `steps`: everything the question showed, as the
+   * host read it, without marks; what came from a file among it is their own now. `off`: "Nicht mehr fragen" was ticked, so the
+   * switch of the entry `id` goes off (shell/useAgreedSteps.ts). */
+  "agreed": { id: string | null; steps: StepFields[]; off: boolean };
   /** A phone or tablet adds to a card or ticks a task: write it into the profile and save at once, the device's answer waits
    * for that (devices/deviceEntries.ts). */
   "device.entry": DeviceEntry;
