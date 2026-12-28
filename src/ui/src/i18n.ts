@@ -64,7 +64,8 @@ function fromPattern(text: string): string | undefined {
     const m = p.match.exec(text);
     if (!m) continue;
     const vars: Vars = {};
-    p.keys.forEach((key, i) => { const part = m[i + 1]; vars[key] = en[part] ?? enHost[part] ?? part; });
+    // "{reason}" is a host text of its own, which can have a variable part, too.
+    p.keys.forEach((key, i) => { const part = m[i + 1]; vars[key] = en[part] ?? enHost[part] ?? (key === "reason" ? fromPattern(part) : undefined) ?? part; });
     return fill(p.to, vars);
   }
   return undefined;

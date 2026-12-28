@@ -3,6 +3,32 @@
 // key stands for a variable part ("Fehler: {0}" matches "Fehler: HTTP 401"); a variable part that is itself a
 // known text is translated as well. New host messages need an entry here (src/i18n.test.ts lists the rules).
 export const enHost: Record<string, string> = {
+  // Shortcuts with several steps (Services/Steps). First in the list: the reason inside is a host text of its own, which
+  // a later pattern ("{what}: …") would otherwise take for the whole.
+  "Schritt {n} („{name}“): {reason}": "Step {n} (“{name}”): {reason}",
+  "Ein Schritt ist unvollständig. Bitte im Shortcut neu wählen.": "One step is incomplete. Please choose it again in the shortcut.",
+  "Alle Pausen zusammen dürfen höchstens 60 Sekunden dauern.": "All pauses together may last 60 seconds at most.",
+  "Eine PC-Aktion geht nur als letzter Schritt.": "A PC action only works as the last step.",
+  "Das kann diese Version von EmberDeck noch nicht.": "This version of EmberDeck cannot do that yet.",
+  "Dieser Shortcut läuft gerade noch.": "This shortcut is still running.",
+  "Das Skript hat sich geändert. Bitte noch einmal tippen.": "The script has changed. Please tap again.",
+  "Diese Datei enthält zu viele Aktionen. Es wurde nichts übernommen.": "This file contains too many actions. Nothing was imported.",
+  "Diese Datei ist beschädigt. Es wurde nichts übernommen.": "This file is damaged. Nothing was imported.",
+  // Both also stand in the interface's own texts (en.ts); keep the English in step.
+  "Dieses Audioprofil gibt es nicht mehr.": "This audio profile no longer exists.",
+  "Dieses Theme gibt es nicht mehr.": "This theme no longer exists.",
+  "OLED-Schutz: kein Zielmonitor.": "OLED protection: no target monitor.",
+  "Datei nicht gefunden. Bitte im Shortcut neu wählen.": "File not found. Please choose it again in the shortcut.",
+  "Diese App ist auf diesem PC nicht mehr installiert.": "This app is no longer installed on this PC.",
+  "Der Player hat das nicht angenommen.": "The player did not accept that.",
+  "Windows hat das nicht ausgeführt.": "Windows did not carry this out.",
+  "Die Helligkeit dieses Bildschirms lässt sich nicht einstellen.": "The brightness of this screen cannot be set.",
+  "Kein Ausgabegerät gefunden.": "No output device found.",
+  "Dieses Audiogerät ist gerade nicht da.": "This audio device is not there right now.",
+  "Der Monitor ist nicht angeschlossen.": "The monitor is not connected.",
+  "Dafür braucht es ein Timer-Widget auf dem Dashboard.": "This needs a timer widget on the dashboard.",
+  "Von diesem Programm ist kein Fenster offen.": "This program has no open window.",
+  "Die Verbindung ist getaktet. Bitte den Speedtest im Widget starten.": "The connection is metered. Please start the speed test in the widget.",
   // Phone and tablet display (Services/Remote)
   "Es sind schon 32 Geräte gekoppelt. Entferne zuerst ein Gerät.": "32 devices are paired already. Remove a device first.",
   "Zu viele falsche Kopplungsversuche. Bitte warte bis zu 15 Minuten.": "Too many wrong pairing attempts. Please wait up to 15 minutes.",
@@ -60,6 +86,7 @@ export const enHost: Record<string, string> = {
   "Ordner": "Folder",
   "Startordner": "Start folder",
   "Programm": "Program",
+  "Datei": "File",
   // AI agents
   "Claude-Anbindung konnte nicht konfiguriert werden. Bestehende Einstellungen prüfen.": "The Claude connection could not be configured. Check the existing settings.",
   "Zuerst lokales Claude anbinden.": "Connect local Claude first.",
@@ -153,6 +180,17 @@ export const enHost: Record<string, string> = {
   "Monitor ist nicht angeschlossen. Bitte erneut zuordnen.": "The monitor is not connected. Please assign it again.",
   "Monitor lehnt DDC/CI-Helligkeitsänderung ab.": "The monitor refuses the DDC/CI brightness change.",
   "OLED-Schutz benötigt einen anderen Monitor als das Dashboard.": "OLED protection needs a monitor other than the dashboard.",
+  // Why HDR of a screen was not switched (HdrService.cs).
+  "Dieser Bildschirm ist gerade aus oder nicht angeschlossen.": "This screen is off or not connected right now.",
+  "Dieser Bildschirm kann kein HDR.": "This screen does not support HDR.",
+  "HDR ist auf diesem PC gesperrt.": "HDR is blocked on this PC.",
+  "Windows lässt HDR gerade nicht zu, zum Beispiel im Akkubetrieb.": "Windows does not allow HDR right now, for example on battery.",
+  "HDR geht nicht, solange zwei Bildschirme dasselbe Bild zeigen.": "HDR does not work while two screens show the same picture.",
+  "Windows lässt das Umschalten gerade nicht zu. Versuch es gleich noch einmal.": "Windows does not allow switching right now. Try again in a moment.",
+  "Windows sagt gerade nicht, ob HDR an ist. Versuch es gleich noch einmal.": "Windows does not say right now whether HDR is on. Try again in a moment.",
+  "Windows hat HDR nicht umgeschaltet (Fehler {code}).": "Windows did not switch HDR (error {code}).",
+  "HDR wurde nicht umgeschaltet. Versuch es noch einmal.": "HDR was not switched. Try again.",
+  "Windows antwortet gerade nicht. Versuch es gleich noch einmal.": "Windows is not answering right now. Try again in a moment.",
   "Der Notfall-Hotkey Strg + Alt + Umschalt + {key} ist schon belegt. Wähle in den Einstellungen der OLED-Kachel einen anderen Buchstaben.": "The emergency hotkey Ctrl + Alt + Shift + {key} is already taken. Choose another letter in the OLED tile's settings.",
   "OLED-Schutz reagiert nicht.": "OLED protection does not respond.",
   "OLED-Schutz konnte nicht gestartet werden.": "OLED protection could not be started.",
@@ -323,7 +361,6 @@ export const enHost: Record<string, string> = {
   // Shortcuts and actions
   "Aktionsketten benötigen 1 bis 12 Schritte.": "Action chains need 1 to 12 steps.",
   "Verschachtelte Aktionsketten sind nicht erlaubt.": "Nested action chains are not allowed.",
-  "Ein Audioprofil dieser Aktionskette gibt es nicht mehr.": "An audio profile of this action chain no longer exists.",
   "Audioprofil nur teilweise angewendet, übersprungen: {list}.": "Audio profile only partly applied, skipped: {list}.",
   "{what}: nur vollständige Pfade auf einem Laufwerk sind erlaubt (keine Netzwerkadressen).": "{what}: only full paths on a drive are allowed (no network addresses).",
   "{what}: Laufwerk {root} ist nicht vorhanden.": "{what}: drive {root} does not exist.",
@@ -475,6 +512,7 @@ export const enHost: Record<string, string> = {
   "Prozess konnte nicht gestartet werden.": "The process could not be started.",
   "Windows hat das Abschalten der Randgesten abgelehnt.": "Windows refused to switch off the edge gestures.",
   "Windows nimmt die Vollbildgröße des Panels nicht an.": "Windows does not accept the panel's full-screen size.",
+  "Windows nimmt das schwarze Fenster nicht zurück auf seinen Monitor.": "Windows does not take the black window back onto its monitor.",
   "Discord meldet keinen Audiozustand.": "Discord reports no audio state.",
   "Repository nicht gefunden.": "Repository not found.",
   "Antwort von Home Assistant ist nicht lesbar.": "The answer from Home Assistant cannot be read.",

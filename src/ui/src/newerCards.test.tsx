@@ -235,8 +235,8 @@ describe("a hotkey for an action of a later version", () => {
 });
 
 describe("a shortcut of a later version", () => {
-  const newer = [{ id: "s1", label: "HDR", type: "hdr", target: "all", value: "toggle" }, { id: "s2", label: "Ruhe", type: "relax" },
-    { id: "s3", label: "Abend", type: "app", target: "", steps: [{ type: "url", target: "https://example.com/" }, { type: "wait", target: "time", value: 2 }] }] as unknown as Shortcut[];
+  const newer = [{ id: "s1", label: "Beamen", type: "teleport", target: "all", value: "toggle" }, { id: "s2", label: "Ruhe", type: "relax" },
+    { id: "s3", label: "Abend", type: "app", target: "", steps: [{ type: "url", target: "https://example.com/" }, { type: "dim", target: "time", value: 2 }] }] as unknown as Shortcut[];
   beforeEach(() => { const profile = defaultProfile(); profile.shortcuts = structuredClone(newer); fakeDeck.reset({ profile }); });
 
   it("keeps its tile; the host answers the tap", async () => {
@@ -254,6 +254,21 @@ describe("a shortcut of a later version", () => {
       await type(getByRole("textbox", "Name"), name);
       await click(getByRole("button", "Speichern"));
       expect(fakeDeck.profile.shortcuts[i]).toEqual({ ...newer[i], label: name });
+    }
+  });
+
+  it("and one this version runs, but this editor cannot choose yet, keeps what it does as well", async () => {
+    const profile = defaultProfile(), known = [{ id: "s1", label: "HDR", type: "hdr", target: "all", value: "toggle" },
+      { id: "s2", label: "Abend", type: "app", target: "", steps: [{ type: "url", target: "https://example.com/" }, { type: "wait", target: "time", value: 2 }] }] as unknown as Shortcut[];
+    profile.shortcuts = structuredClone(known);
+    fakeDeck.reset({ profile });
+    await render(<ShortcutSettings />);
+    for (const [i, name] of ["Bildschirm", "Feierabend"].entries()) {
+      await click(document.querySelectorAll(".shortcut-card")[i]);
+      expect(document.body.textContent).not.toContain(sentence);
+      await type(getByRole("textbox", "Name"), name);
+      await click(getByRole("button", "Speichern"));
+      expect(fakeDeck.profile.shortcuts[i]).toEqual({ ...known[i], label: name });
     }
   });
 

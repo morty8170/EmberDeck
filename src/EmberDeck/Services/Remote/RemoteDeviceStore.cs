@@ -400,6 +400,15 @@ public sealed class RemoteDeviceStore
             && a.Files == b.Files && a.PhoneNotices == b.PhoneNotices;
     }
 
+    /// <summary>Whether <paramref name="device"/>, as its session knew it, is still paired with exactly these rights. A list
+    /// that cannot be read allows nothing.</summary>
+    public bool Holds(RemoteDevice device)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        try { return Find(device.Id) is { } stored && SameRights(stored, device); }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException) { return false; }
+    }
+
     /// <summary>The name of a device that sent none.</summary>
     public static string DefaultName(string form) => form == "tablet" ? "Tablet" : Loc.T("Handy", "Phone");
 

@@ -499,6 +499,7 @@ What each widget does with direct controls:
 | **Mute mic** (right **Control**), **Do not disturb** and **OLED protection** (right **PC controls**) | The whole card is the switch. |
 | **Audio device** (right **Control**) | Every output is a tile, the active one has a check mark: tap another one and it becomes the Windows default. Where there is room, the microphones stand there too. The smallest card switches between two outputs with a tap; with more it opens the list. Hold the card, or tap **+N**, for all outputs and microphones. |
 | **Home switches** (optional Home Assistant; right **Control** and the data area **Smart home**) | Each device is a tile: tap to switch it, drag up or down to dim a light, move a cover or set a fan's speed or a player's volume, hold for details. A script or scene starts with a tap (with **Home Assistant scripts and scenes**). **+N** opens all devices. Thermostats are shown read-only. |
+| **HDR** (right **PC controls**) | One switch per screen of the PC that supports HDR, named by where it stands (**Left**, **Links**). One such screen: the whole card is the switch. **+N** opens the screens that do not fit. |
 | **PC controls** (right **PC controls**) | Tiles of equal size. Drag on brightness or volume to set it, tap it for every monitor or for the mixer; tap **Do not disturb** or OLED protection to switch it; tap the power plan for the next one, hold it (or use **All power plans**, **Alle Energiepläne**) for the list. The volume tile follows **Control**, and lock, sleep, restart and shut down need **PC actions** and still ask first. **+N** opens the tiles that do not fit. |
 | **Power plan** (right **PC controls**) | Every plan is a button, the active one has a check mark. A card with room for one button goes to the next plan with a tap; hold it for all of them. |
 | **Timer** and the music sleep timer | Tap the ring: start, pause or go on. Turn it before the start: the minutes (one turn is an hour, like a kitchen timer; the sleep timer goes in steps of 5 minutes). A card with room has buttons beside or below the ring: **Start** (**Starten**) and **Own time** (**Eigene Zeit**), while the timer runs **Pause** and **Reset** (**Zurücksetzen**; the sleep timer: **Stop**, **Beenden**), on larger cards also lengths to choose from and more minutes. On a small card the whole card is the button; hold it for all buttons in a sheet. **Own time** opens a sheet for a length down to the second (the sleep timer: hours and minutes) with your last five own times to start again with one tap. With **Repeat the alarm until I end it** (**Alarm wiederholen, bis ich ihn beende**) set on the PC, a kitchen timer that has run out repeats its tone until you tap the card (**End alarm**, **Alarm beenden**) or 30 minutes have passed (ending it needs **PC controls**; without it the tap silences only this device). The kitchen timer needs **PC controls**, the sleep timer **Control**. |
@@ -681,18 +682,28 @@ the shortcut tiles, built widgets, the game library, an idle media card (**Keep 
 PC's music apps) and the Steam friends card start things on the PC:
 
 - **Every kind of saved shortcut tile:** programs (also with arguments or another start folder), folders, web pages,
-  key combinations, scripts, action chains, Windows settings and imported entries, and the blocks of built widgets
+  key combinations, scripts, several steps in a row, Windows settings and imported entries, and the blocks of built widgets
   (each block under the rules of its own widget). The phone sends only ids; the PC takes target, arguments, start
   folder, script, keys and steps from its own saved profile.
-- **Marked tiles ask on the device.** A tile marked **Confirm before running** (**Vor dem Ausführen bestätigen**) and
-  every imported entry ask on the device first, with the same details as the PC's own question (program, arguments,
-  start folder, address, steps of a chain, origin; hidden and direction characters made visible), for example **Run
-  action?** (**Aktion ausführen?**). The answer counts once and only for a short time. Other scripts, key combinations,
-  arguments and chains start from a device without a question on the PC: the person is at the device.
-- **Stays on the PC:** network folders, and a marked entry whose details would hold an address of EmberDeck itself or
-  a `file:` address; such a tile says **Only possible on the PC.** (**Nur am PC möglich.**).
+- **What you built starts at once.** A tile with **Ask every time** (**Jedes Mal fragen**), and one from a file before its
+  first start, ask on the device, with the same details as the PC's own question (what happens, program, arguments, start
+  folder, address, every step; hidden and direction characters made visible) and the reason. Screens, audio devices, games and
+  channels are shown by name, and of a text that is typed only its length, because others in the Wi-Fi could read along. The
+  answer counts once and only for a short time; for a tile from a file, a yes on the device is enough for good. **Ask every
+  time** is switched on and off on the PC only.
+- **A shortcut needs the rights of every step.** Music and sound need the data area **Media** (**Medien**), brightness, OLED
+  protection, **Do not disturb**, the power plan, the view, a timer or a window need **PC controls** (**PC-Steuerung**),
+  locking and shutting down need **PC actions** (**PC-Aktionen**), and so on, as in the widgets that do the same. If one is
+  missing, nothing of the shortcut starts. If you remove the device or change its rights while a shortcut runs, it stops.
+- **To stop a shortcut a device started,** switch off at the PC the way the device came in by: phones and tablets as a whole,
+  the USB cable or the VPN access. It ends before its next step, within a second during a pause. A connection that is only
+  lost does not stop it, because a phone that goes to sleep closes its connection, too.
+- **Stays on the PC:** network folders, changing the theme, showing or hiding EmberDeck, tasks for Claude Code or Codex, a
+  text to type that came from somebody else's file (read it on the PC first), and an entry that asks and whose details would hold an
+  address of EmberDeck itself or a `file:` address; such a tile says **Only possible on the PC.** (**Nur am PC möglich.**).
 - Never while Windows is locked (**The PC is locked.**, **Der PC ist gesperrt.**). The PC shows no notification for it;
-  a line in the local log names the kind of start and a shortened device id.
+  a line in the local log names the kind of start and a shortened device id, and each step that needs a right of its own adds
+  one.
 - The tiles of a card all have the same size and fill it, with names you can read. What does not fit is behind **+N**,
   which opens all of them.
 
@@ -1271,10 +1282,10 @@ Honest list of what this feature cannot do (also in [BUGS.md](../BUGS.md)):
 - No full-screen function on the iPhone; the screen orientation cannot be locked on iOS (set the system rotation lock
   instead).
 - An iPhone can only be connected over Wi-Fi, not by cable.
-- A device with **Start programs and shortcuts** starts scripts, key combinations and action chains without the PC's
-  question (marked and imported tiles ask on the device). Network folders never start from a device. A built widget's
-  labels, values and data sources (never its targets) also reach a device without that right, which shows the widget
-  only as a placeholder.
+- A device with **Start programs and shortcuts** starts what you built yourself at once, also scripts, key combinations and
+  several steps in a row. Only a tile with **Ask every time** (**Jedes Mal fragen**), and one from a file before its first
+  start, ask, on the device. Network folders never start from a device. A built widget's labels, values and data sources
+  (never its targets) also reach a device without that right, which shows the widget only as a placeholder.
 - Moving windows between monitors, the questions of AI agents, file changes and other tools of AI requests, "allow for
   this session" and Discord's text channels, messages and volumes stay on the PC.
 - **Do not disturb** from a phone needs EmberDeck's interface on the PC to be running, and a kitchen timer started

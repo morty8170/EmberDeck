@@ -14,16 +14,17 @@ public sealed class LauncherStartTests
     private static readonly string Missing = Path.Combine(Path.GetTempPath(), "emberdeck-missing-" + Guid.NewGuid().ToString("N"));
 
     private static JsonObject Action(string type, string target) => new() { ["type"] = type, ["target"] = target };
+    private static JsonObject Asking(string type, string target) => new() { ["type"] = type, ["target"] = target, ["confirm"] = true };
     /// <summary>The text the interface shows for a start on the PC whose question is answered with <paramref name="answer"/>.</summary>
     private static async Task<string> Shown(JsonObject action, bool answer = true) =>
-        CommandErrors.Describe((await Record.ExceptionAsync(() => LauncherService.RunAsync(action, null, (_, _) => answer)))!, "shortcut.run");
+        CommandErrors.Describe((await Record.ExceptionAsync(() => TestSteps.RunAsync(action, (_, _) => answer)))!, "shortcut.run");
     private static int LogLines() => File.Exists(AppPaths.FilePath("emberdeck.log")) ? File.ReadAllLines(AppPaths.FilePath("emberdeck.log")).Length : 0;
 
     [Fact]
     public async Task Saying_no_to_the_question_is_said_plainly()
     {
-        Assert.Equal("Aktion abgebrochen.", await Shown(Action("script", Missing + ".ps1"), answer: false));
-        Assert.Equal("Aktion abgebrochen.", await Shown(new JsonObject { ["steps"] = new JsonArray(Action("url", "https://example.com/")) }, answer: false));
+        Assert.Equal("Aktion abgebrochen.", await Shown(Asking("hotkey", "F24"), answer: false));
+        Assert.Equal("Aktion abgebrochen.", await Shown(new JsonObject { ["steps"] = new JsonArray(Asking("hotkey", "F24")) }, answer: false));
     }
 
     [Fact]
@@ -32,7 +33,7 @@ public sealed class LauncherStartTests
         var answers = new List<string?>();
         var bridge = new BridgeDispatcher(new BridgeCommands
         {
-            { "shortcut.run", async args => { await LauncherService.RunAsync(args, null, (_, _) => false); return true; } },
+            { "shortcut.run", async args => { await TestSteps.RunAsync(args, (_, _) => false); return true; } },
         }, (_, _, error) => answers.Add(error));
         var before = LogLines();
         await bridge.ReceiveAsync(Dashboard, """{"id":"a","method":"shortcut.run","args":{"type":"hotkey","target":"F24","confirm":true}}""");
@@ -40,7 +41,7 @@ public sealed class LauncherStartTests
         Assert.Equal(before, LogLines());
         // A real failure is still logged.
         await bridge.ReceiveAsync(Dashboard, """{"id":"b","method":"shortcut.run","args":{"type":"system","target":"x"}}""");
-        Assert.Equal("Unbekannter Aktionstyp.", answers[^1]);
+        Assert.Equal("Ein Schritt ist unvollständig. Bitte im Shortcut neu wählen.", answers[^1]);
         Assert.Equal(before + 1, LogLines());
     }
 
@@ -116,6 +117,12 @@ public sealed class LauncherStartTests
         }
         finally { AppControl.Forget(feature); }
     }
+    [Fact]
+    public async Task A_file_that_is_gone_is_said_before_anything_asks()
+    {
+        await Assert.ThrowsAsync<InvalidOperationException>(() => TestSteps.RunAsync(Action("script", Missing + ".ps1"), (_, _) => throw new InvalidDataException("asked")));
+    }
+
     internal static Win32Exception Blocked(string file) =>
         new(AppControl.PolicyViolation, $"An error occurred trying to start process 'C:\\Tools\\{file}' with working directory 'C:\\Tools'.");
 }
