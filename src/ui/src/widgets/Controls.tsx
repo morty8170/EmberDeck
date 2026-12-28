@@ -92,6 +92,8 @@ function VolumeControlTile({ onOpen }: { onOpen?: () => void }) {
   const [draft, setDraft] = useState<number | null>(null);
   const holdUntil = useRef(0);
   const holdTimer = useRef(0);
+  // Another output: what was set on the one before says nothing about it.
+  useEffect(() => { holdUntil.current = 0; setDraft(null); }, [output?.id]);
   useEffect(() => { if (Date.now() >= holdUntil.current) setDraft(null); }, [output?.volume, output?.mute]);
   useEffect(() => () => window.clearTimeout(holdTimer.current), []);
   const volume = draft ?? output?.volume ?? 0;
@@ -117,7 +119,7 @@ function VolumeControlTile({ onOpen }: { onOpen?: () => void }) {
     {output && <div className="volume-tile-controls">
       <button className="icon-button volume-step" aria-label={t("{label} verringern", { label: t("Lautstärke") })} disabled={pct <= 0}
         onClick={() => set(volumeStep(volume, -1))}><Minus size={20} /></button>
-      <VolumeSlider label={t("Lautstärke")} value={volume} muted={muted} onCommit={set} />
+      <VolumeSlider target={output.id} label={t("Lautstärke")} value={volume} muted={muted} onCommit={set} />
       <button className="icon-button volume-step" aria-label={t("{label} erhöhen", { label: t("Lautstärke") })} disabled={pct >= 100}
         onClick={() => set(volumeStep(volume, 1))}><Plus size={20} /></button>
     </div>}
