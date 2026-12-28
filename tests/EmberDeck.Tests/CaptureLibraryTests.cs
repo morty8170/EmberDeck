@@ -220,10 +220,13 @@ public sealed class CaptureLibraryTests : IDisposable
     [Fact]
     public void A_preview_that_is_ready_too_late_leaves_no_copy_of_a_deleted_capture()
     {
-        var library = Library();
+        var drawn = 0;
+        var library = Library(draw: (path, jpeg) => { drawn++; Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllBytes(path, jpeg); });
         Shot(library, 1);
         Assert.True(library.Delete(Id(1), permanent: false));
+        drawn = 0;
         library.AddLarge(Id(1), [1]);
+        Assert.Equal(0, drawn); // not even for a moment
         Assert.Empty(Directory.GetFiles(Path.Combine(_folders.Data, "captures")));
 
         // Deleted exactly while it is being written.

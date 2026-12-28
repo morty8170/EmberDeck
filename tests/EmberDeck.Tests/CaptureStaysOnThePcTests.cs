@@ -163,13 +163,13 @@ public sealed class CaptureStaysOnThePcTests : IDisposable
     [Fact]
     public void A_picture_nobody_can_look_into_is_private_only_if_it_could_be_ours()
     {
-        var held = Shot($@"Old\Held {Dated}.png"); var cloud = Shot($@"Old\Cloud {Dated}.png"); Shot(@"Old\Cloud.png");
+        var held = Shot($@"Old\Held {Dated}.png"); var cloud = Shot($@"Old\Cloud {Dated}.png"); Shot(@"Old\Cloud.png"); var beach = Other(@"EmberDeck\Beach.png");
         // Windows' sign for a file that would first have to be fetched: looking into thousands of them must not download them.
-        foreach (var name in new[] { cloud, Path.Combine(_folders.Pictures, "Old", "Cloud.png") }) File.SetAttributes(name, File.GetAttributes(name) | FileAttributes.Offline);
+        foreach (var name in new[] { cloud, beach, Path.Combine(_folders.Pictures, "Old", "Cloud.png") }) File.SetAttributes(name, File.GetAttributes(name) | FileAttributes.Offline);
         using var other = File.Open(held, FileMode.Open, FileAccess.Read, FileShare.None);
-        Assert.Equal(["Cloud"], OnDevice(Frame(_folders.Pictures)));
+        Assert.Equal(["Beach", "Cloud"], OnDevice(Frame(_folders.Pictures)));
         _used = false;
-        Assert.Equal(["Cloud", $"Cloud {Dated}", $"Held {Dated}"], OnDevice(Frame(_folders.Pictures)));
+        Assert.Equal(["Beach", "Cloud", $"Cloud {Dated}", $"Held {Dated}"], OnDevice(Frame(_folders.Pictures)));
     }
 
     [Fact]
