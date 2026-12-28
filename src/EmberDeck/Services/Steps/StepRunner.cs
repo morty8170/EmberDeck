@@ -157,7 +157,7 @@ public sealed class StepRunner(IStepActions actions, ForeignSteps foreign, Func<
             try { if (entry.Steps[i].Kind != "wait") await actions.CheckAsync(entry.Steps[i], origin); }
             catch (Exception ex) when (entry.Chain) { throw Failed(entry, i, ex); }
         // Null: nobody was asked, so nothing was shown that could have changed since.
-        var shown = Approve(entry, origin, consent);
+        var shown = Approve(entry, origin, allowed, consent);
         var results = new List<StepResult>();
         var skipped = new List<string>();
         Exception? error = null;
@@ -208,13 +208,15 @@ public sealed class StepRunner(IStepActions actions, ForeignSteps foreign, Func<
     /// <summary>Asks where it has to be asked: here on the PC, or it was asked on the device (<paramref name="consent"/>). A yes makes
     /// what came from a file the person's own, on the list here and, through <see cref="Agreed"/>, in the profile. Gives what was
     /// shown, or null when nothing was asked.</summary>
-    private StepConsent? Approve(StepEntry entry, StepOrigin origin, StepConsent? consent)
+    private StepConsent? Approve(StepEntry entry, StepOrigin origin, Func<bool>? allowed, StepConsent? consent)
     {
         if (Question(entry) is not { } question) return null;
         var off = false;
         if (origin == StepOrigin.Device)
         {
             if (consent?.Entry != entry.Content) throw Remote.RemoteRefused.AskAgain();
+            // A yes that starts nothing any more must not make a stranger's steps the person's own.
+            StillAllowed(origin, allowed);
         }
         else
         {

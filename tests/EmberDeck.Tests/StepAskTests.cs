@@ -249,6 +249,23 @@ public sealed class StepAskTests : IDisposable
         Assert.Equal((true, false), await Device(J(Script)));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_yes_of_a_device_that_may_not_start_any_more_counts_for_nothing(bool locked)
+    {
+        // Its way in was switched off at the PC, it was removed, or Windows was locked while its yes was on the way.
+        FromFile(J(Script));
+        var runner = new StepRunner(_fake, _foreign, (_, _, _) => throw new InvalidOperationException("asked on the PC"), () => locked, (_, _) => Task.CompletedTask);
+        runner.Agreed += _agreed.Add;
+        var yes = StepConsent.For(StepEntry.Parse(J(Script)));
+        await Assert.ThrowsAsync<RemoteRefused>(async () => (await runner.RunAsync(J(Script), StepOrigin.Device, () => locked, yes)).ThrowIfFailed());
+        Assert.Empty(_fake.Ran);
+        Assert.Empty(_agreed);
+        // Nobody saw it start: the PC still asks.
+        Assert.Equal((1, true), await Tap(J(Script)));
+    }
+
     /* ---------------- scripts ---------------- */
 
     private (string File, JsonObject Tile) ScriptFile(string name = "a.cmd")
