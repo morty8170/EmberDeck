@@ -530,8 +530,10 @@ actions, optionally in groups. For safety:
 - Scripts, key combinations, programs with arguments, a changed start folder and network folders ask once. EmberDeck
   remembers your answer on this PC for exactly this content: change anything about it, or the script file itself, and it
   asks again. Everything else, such as opening a website or an audio profile, does not ask.
-- Several steps are checked together before the first one runs and ask one question for all of them, or none when no step
-  needs one. The steps then run in order; the first one that fails ends the run, and the message names it.
+- Several steps are checked together before the first one runs (for example whether the file, the game or the smart home
+  device is there) and ask one question for all of them, or none when no step needs one. The steps then run in order; the
+  first one that fails ends the run, and the message names it. A shortcut that is still running does not start a second
+  time; only louder, quieter and the next or previous one count every quick tap.
 - Keys go to the program you used before EmberDeck (for example the game or editor in front), not to EmberDeck.
 - Shortcuts from an imported profile ask every time, on the PC and on a phone or tablet, until you switch off
   **Confirm before running** (**Vor dem Ausführen bestätigen**) for each of them. Only buttons that do nothing but open one of EmberDeck's fixed Windows targets
@@ -539,8 +541,9 @@ actions, optionally in groups. For safety:
   several steps counts as imported and asks as well. Games that were added by hand in an imported profile ask before
   their first start.
 - The confirmation lists the kind of action, the program with its full path, the complete arguments and the start
-  folder, and says when the action comes from an imported profile. The profile's label only appears small and marked
-  as such. Hidden or direction-changing characters are shown as `[U+…]`, and characters outside plain ASCII in paths
+  folder. **Asks every time** (**Fragt jedes Mal**) means the shortcut was imported or you switched **Confirm before
+  running** on for it. The profile's label only appears small and marked as such. In a text that is typed, `[Enter]` marks
+  where the Enter key is pressed. Hidden or direction-changing characters are shown as `[U+…]`, and characters outside plain ASCII in paths
   and arguments are highlighted. **Abbrechen** (Cancel) is preselected; after it nothing starts, and a short message
   says so.
 - News feeds of an imported profile that point into your home network (a name without a dot, `.local` and similar, or
@@ -634,8 +637,7 @@ little quieter) or "Speakers". Open the **Mixer** in the menu bar; below the dev
   example a headset profile for **Gaming**. Each view can have one profile; nothing changes when EmberDeck starts.
 - In the widget builder, and for a long press on any card, **Audio profile** is available as an action.
 - In a shortcut's multi-step action (**Settings → Shortcuts → Advanced**), **Add as step** (**Als Schritt anhängen**)
-  adds a profile as a step. The chain asks once and names the profile; devices that were missing are named after the
-  chain has run. A chain that names a deleted profile does not start.
+  adds a profile as a step. This does not ask; devices that were missing are named after the chain has run. A chain that names a deleted profile does not start.
 - A device that is not connected is skipped and named, and so is an app that has no sound at that moment. A device
   whose Windows ID changed (for example after a driver update) is found by its exact name.
 - The refresh button saves the current state into an existing profile; deleting asks once more.

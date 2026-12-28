@@ -661,13 +661,20 @@ PC's music apps) and the Steam friends card start things on the PC:
   folder, script, keys and steps from its own saved profile.
 - **Marked tiles ask on the device.** A tile marked **Confirm before running** (**Vor dem Ausführen bestätigen**) and
   every imported entry ask on the device first, with the same details as the PC's own question (program, arguments,
-  start folder, address, steps of a chain, origin; hidden and direction characters made visible), for example **Run
+  start folder, address, steps of a chain; hidden and direction characters made visible), for example **Run
   action?** (**Aktion ausführen?**). The answer counts once and only for a short time. Other scripts, key combinations,
-  arguments and chains start from a device without a question on the PC: the person is at the device.
-- **Stays on the PC:** network folders, and a marked entry whose details would hold an address of EmberDeck itself or
+  arguments and chains start from a device without a question on the PC: the person is at the device. A shortcut that ends
+  with sleep, hibernate, sign out, restart or shut down asks on the device every time.
+- **A shortcut needs the rights of every step.** Music and sound need the data area **Media** (**Medien**), brightness, OLED
+  protection, **Do not disturb**, the power plan, the view, a timer or a window need **PC controls** (**PC-Steuerung**),
+  locking and shutting down need **PC actions** (**PC-Aktionen**), and so on, as in the widgets that do the same. If one is
+  missing, nothing of the shortcut starts. If you remove the device or change its rights while a shortcut runs, it stops.
+- **Stays on the PC:** network folders, changing the theme, showing or hiding EmberDeck, tasks for Claude Code or Codex, and
+  a marked entry whose details would hold an address of EmberDeck itself or
   a `file:` address; such a tile says **Only possible on the PC.** (**Nur am PC möglich.**).
 - Never while Windows is locked (**The PC is locked.**, **Der PC ist gesperrt.**). The PC shows no notification for it;
-  a line in the local log names the kind of start and a shortened device id.
+  a line in the local log names the kind of start and a shortened device id, and each step that needs a right of its own adds
+  one.
 - The tiles of a card all have the same size and fill it, with names you can read. What does not fit is behind **+N**,
   which opens all of them.
 
