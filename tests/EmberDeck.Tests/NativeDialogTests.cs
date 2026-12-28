@@ -205,15 +205,23 @@ public sealed class NativeDialogTests
     }
 
     [Fact]
-    public void Only_a_hidden_character_stands_out_in_a_text()
+    public void Only_what_hides_or_pretends_stands_out_in_a_text()
     {
         Sta(() =>
         {
-            var rows = LaunchConfirmation.Rows(JsonNode.Parse("""{"type":"text","target":"Schöne Grüße\u200B"}""")!);
-            var dialog = LaunchConfirmation.Build("Test", rows, owner: null, NativeDialog.Ember, new Size(1920, 1032));
-            var marked = Logical(dialog.Window).OfType<Run>().Where(run => run.Background != null).Select(run => run.Text).Distinct().ToList();
-            dialog.Window.Close();
-            Assert.Equal(["[U+200B]"], marked);
+            // An "ü" is no warning in a text, and neither is a word of another alphabet; a Cyrillic letter inside "example" is.
+            foreach (var (typed, expected) in new[]
+            {
+                ("Schöne Grüße – „bis später“ \U0001F600", ""), ("Schöne\u200B Grüße", "[U+200B]"), ("https://ex\u0430mple.com öffnen", "\u0430"),
+                ("\u041F\u0440\u0438\u0432\u0435\u0442, \u0395\u03BB\u03BB\u03AC\u03B4\u03B1", ""), ("p\u043Ewer\u0455hell", "\u043E|\u0455"), ("\uFF45xample", "\uFF45"),
+            })
+            {
+                var rows = LaunchConfirmation.Rows(new JsonObject { ["type"] = "text", ["target"] = typed });
+                var dialog = LaunchConfirmation.Build("Test", rows, owner: null, NativeDialog.Ember, new Size(1920, 1032));
+                var marked = Logical(dialog.Window).OfType<Run>().Where(run => run.Background != null).Select(run => run.Text).Distinct().ToList();
+                dialog.Window.Close();
+                Assert.Equal((typed, expected), (typed, string.Join("|", marked)));
+            }
         });
     }
 

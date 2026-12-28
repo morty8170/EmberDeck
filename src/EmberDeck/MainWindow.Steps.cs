@@ -59,6 +59,7 @@ public partial class MainWindow
             Theme = id => Emit("theme", new { id }),
             PackageInstalled = InstalledPrograms.InstalledAsync,
             GameReady = (id, origin) => _games.RequireStartableAsync(id, origin == StepOrigin.Device ? RemoteRefused.PcOnly : null),
+            GameTitle = _games.Title,
             HaProblem = _ha.SwitchProblem,
             NotSetUp = what => what switch
             {

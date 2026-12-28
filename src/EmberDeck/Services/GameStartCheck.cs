@@ -10,4 +10,8 @@ public sealed partial class GameService
         var (game, _, guessed) = await Task.Run(() => LaunchTarget(id));
         if (withoutQuestions != null && (guessed || _confirmManual.Contains(game.Id))) throw withoutQuestions();
     }
+
+    /// <summary>The game's title for the question before it starts, from the library as it was read last (the check above has just
+    /// done so); null when it is not there.</summary>
+    public string? Title(string id) => Array.Find(_games, game => game.Id == id)?.Title;
 }

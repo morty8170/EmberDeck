@@ -535,23 +535,25 @@ actions, optionally in groups. For safety:
   first one that fails ends the run, and the message names it. A shortcut that is still running does not start a second
   time; only louder, quieter and the next or previous one count every quick tap.
 - Keys go to the program you used before EmberDeck (for example the game or editor in front), not to EmberDeck.
-- A shortcut from somebody else's file asks once, before its first start, on the PC or on the phone or tablet you start it
-  from, and shows everything it does. After **Run** (**Ausführen**) it counts as your own; after **Cancel** (**Abbrechen**)
-  it asks again next time. Steps that can do no harm (music, volume, brightness, a view, a timer, a Windows page and the
-  like) do not ask. A step or shortcut you move or copy takes this along; one you change is your own. Several steps that you
-  have already, but in an order or combination that came from the file, ask as well.
-- A yes counts in all your profiles. What you delete without ever agreeing to it is forgotten once no profile and no daily
-  backup holds it any more; if you build exactly the same thing before that, it asks once.
+- A shortcut from a file asks once, before its first start, on the PC or on the phone or tablet you start it from, and shows
+  everything it does. After **Run** (**Ausführen**) it counts as your own, in all your profiles; after **Cancel**
+  (**Abbrechen**) it asks again next time. Steps that can do no harm (music, volume, brightness, a view, a timer, a Windows
+  page and the like) do not ask.
+- A step or shortcut you move or copy takes this along; one you change is your own. Several steps that you have already, but
+  in an order or combination that came from the file, ask as well.
+- EmberDeck cannot see who made a file or who built a step. So a file you saved yourself asks once, too, when you read it on
+  another PC, and so does something you build that does exactly the same as a step from a file you have not agreed to yet.
+  What you deleted counts for this until no profile and no daily backup holds it any more.
 - Shortcuts marked before 0.36 (imported ones, and those with the old **Confirm before running**) go on asking every time.
   EmberDeck cannot tell the two apart; **Don't ask again** (**Nicht mehr fragen**) ends it with one tap.
 - Games that were added by hand in an imported profile ask before their first start.
 - The question says why it asks and lists what happens, the program with its full path, the complete arguments and the
-  start folder. Where only some of the steps came from a file, those are marked **(from the file)** (**(aus der Datei)**). Names and
-  words that come with the profile, such as its label, an audio profile, a theme or a Discord channel, are marked
-  **(from the profile)** (**(vom Profil)**). In a text that is typed, `[Enter]` marks
-  where the Enter key is pressed. Hidden or direction-changing characters are shown as `[U+…]`, and characters outside plain ASCII in paths
-  and arguments are highlighted. **Cancel** (**Abbrechen**) is preselected; after it nothing starts, and a short message
-  says so.
+  start folder. Where only some of the steps came from a file, those are marked **(from the file)** (**(aus der Datei)**).
+  Names and words that come with the profile, such as its label, an audio profile, a theme or a Discord channel, are marked
+  **(from the profile)** (**(vom Profil)**). In a text that is typed, `[Enter]` marks where the Enter key is pressed.
+- Hidden or direction-changing characters are shown as `[U+…]`. In paths, addresses and arguments every character outside
+  plain ASCII is highlighted; in a text to type, only a letter of another alphabet that stands in for a Latin one.
+  **Cancel** (**Abbrechen**) is preselected; after it nothing starts, and a short message says so.
 - News feeds of an imported profile that point into your home network (a name without a dot, `.local` and similar, or
   a private IP address) are not fetched until you press **Allow fetching** in the widget.
 
@@ -573,10 +575,9 @@ full screen switched off; full screen on the panel stays without a title bar and
 
 **PC actions** can lock the PC, sleep, turn the screens off, hibernate, sign out, restart and shut down. Lock, sleep,
 hibernate, sign out, restart and shut down always ask first in the **PC actions** widget, the
-**PC controls**, the menu bar and on buttons from the widget builder; a shortcut asks only with **Ask every time**. The confirm button only works after about half a
-second and **Cancel** (**Abbrechen**) is preselected, so a double tap cannot confirm by
-accident. Only **Displays off**
-(**Bildschirme aus**) runs at once, because any input wakes the screens. A global lock hotkey stays immediate, like
+**PC controls**, the menu bar and on buttons from the widget builder; a shortcut asks only with **Ask every time**. The
+confirm button only works after about half a second and **Cancel** (**Abbrechen**) is preselected, so a double tap cannot
+confirm by accident. Only **Displays off** (**Bildschirme aus**) runs at once, because any input wakes the screens. A global lock hotkey stays immediate, like
 <kbd>Win</kbd>+<kbd>L</kbd>.
 
 **Settings → Hotkeys** turns global hotkeys on (they are off by default) and assigns key combinations, for example to

@@ -16,6 +16,7 @@ export const enHost: Record<string, string> = {
   "Diese Datei ist beschädigt. Es wurde nichts übernommen.": "This file is damaged. Nothing was imported.",
   // Both also stand in the interface's own texts (en.ts); keep the English in step.
   "Dieses Audioprofil gibt es nicht mehr.": "This audio profile no longer exists.",
+  "Dieses Theme gibt es nicht mehr.": "This theme no longer exists.",
   "OLED-Schutz: kein Zielmonitor.": "OLED protection: no target monitor.",
   "Datei nicht gefunden. Bitte im Shortcut neu wählen.": "File not found. Please choose it again in the shortcut.",
   "Diese App ist auf diesem PC nicht mehr installiert.": "This app is no longer installed on this PC.",

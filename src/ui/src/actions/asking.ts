@@ -8,6 +8,7 @@
 // moved or copied into another shortcut takes it along. One the person built has it only on the steps that came from a file.
 // Without texts and symbols, so the start may load it.
 import type { Action } from "../custom";
+import type { Button } from "./actionsOf";
 import { fromAction } from "./fromAction";
 import type { StepFields } from "./stepCheck";
 
@@ -74,12 +75,13 @@ export function markForeign(entry: Asking, own: Own): void {
   entry.imported = own.everyTime.has(whole(entry)) ? "always" : true;
 }
 
-/** The same for a button or long press of a built widget. One that names a shortcut has nothing of its own to mark. */
+/** The same for a button or long press of a built widget. One that names a shortcut has nothing of its own to mark; one only a later
+ * version knows could do anything, so it is marked for that version to ask. */
 export function markForeignAction(action: Action & Marks, own: Own): void {
-  const step = fromAction(action);
-  if (!step || own.steps.has(doing(step))) return lift(action);
+  const step = fromAction(action), does = step && doing(step);
+  if (action.kind === "shortcut" || (does && own.steps.has(does))) return lift(action);
   action.confirm = true;
-  action.imported = own.everyTime.has(doing(step)) ? "always" : true;
+  action.imported = does && own.everyTime.has(does) ? "always" : true;
 }
 
 /** Saving an entry the person changed, moved or copied (`there`: the profile before). A step that still does what a foreign one did
@@ -96,9 +98,9 @@ export function keepForeign(next: Asking, there: { shortcuts: readonly Asking[];
 }
 
 /** The host's event "agreed" (commands.ts): the person saw these steps and said yes. Everything that does the same is their own
- * now, but not another chain of a file that only holds some of them; `off`: "Nicht mehr fragen" was ticked, so the entry's switch
- * goes off, too. */
-export function agree({ shortcuts, actions }: { shortcuts: readonly Asking[]; actions: readonly (Action & Marks)[] },
+ * now, but not another chain of a file that only holds some of them; `off`: "Nicht mehr fragen" was ticked, so the switch of the
+ * shortcut or button that asked goes off, too. */
+export function agree({ shortcuts, buttons }: { shortcuts: readonly Asking[]; buttons: readonly Button[] },
   yes: { id: string | null; steps: readonly StepFields[]; off: boolean }): void {
   const seen = new Set(yes.steps.map(doing)), shown = yes.steps.map(doing).join("\n");
   for (const entry of shortcuts) {
@@ -107,11 +109,10 @@ export function agree({ shortcuts, actions }: { shortcuts: readonly Asking[]; ac
     if (same) lift(entry);
     if (yes.off && same && entry.id === yes.id) setEveryTime(entry, false);
   }
-  for (const action of actions) {
+  for (const { id, action } of buttons) {
     const step = fromAction(action);
     if (!step || !seen.has(doing(step))) continue;
     lift(action);
-    // A button of a built widget has no id in the profile: the host and the interface call it "builder-…".
-    if (yes.off && yes.id?.startsWith("builder-")) put(action, false);
+    if (yes.off && id !== undefined && id === yes.id) put(action, false);
   }
 }

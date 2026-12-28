@@ -59,6 +59,9 @@ public sealed class ForeignStepsTests : IDisposable
         $$"""{"shortcuts":[{"type":"system","target":"audio","steps":[{{Script}}]}]}""",
         """{"somewhere":{"nobody":[[{"thought":STEP}]]}}""".Replace("STEP", Script, StringComparison.Ordinal),
         $$"""{"programs":[{"exe":"editor","shortcuts":[{{Script}}]}]}""",
+        // Beside what a widget only shows, which is no step but can hold one.
+        $$"""{"source":{{Script}}}""",
+        """{"source":{"kind":"formula","vars":{"a":STEP}}}""".Replace("STEP", Script, StringComparison.Ordinal),
     ];
     [Theory]
     [MemberData(nameof(Places))]
@@ -166,6 +169,30 @@ public sealed class ForeignStepsTests : IDisposable
         list.Agreed(E(Script));
         list.Kept(Profile(Script));
         Assert.False(list.Contains(S(Script)));
+    }
+
+    [Fact]
+    public void The_persons_own_never_gets_into_the_file()
+    {
+        List<string> Agreed() => [.. J(File.ReadAllText(Store))["agreed"]!.AsArray().Select(h => h!.GetValue<string>())];
+        // A step out of a file among their own: the yes is written down for that one only, not for what stands beside it.
+        var list = Import(List(), Profile(Script));
+        var foreign = Kept();
+        list.Agreed(E(Chain(Keys, Script, Page)));
+        Assert.Empty(Kept());
+        Assert.Equal(foreign, Agreed());
+        foreach (var now in new[] { list, List() })
+        {
+            Assert.True(now.Settled(S(Script)));
+            Assert.False(now.Settled(S(Keys)) || now.Settled(S(Page)) || now.Settled(E(Chain(Keys, Script, Page))));
+        }
+        // A combination out of a file, made of steps the person has: the combination, and none of the steps.
+        File.Delete(Store);
+        list = Import(List(), Profile(Chain(Keys, Page)), Profile(Keys, Page));
+        foreign = Kept();
+        list.Agreed(E(Chain(Keys, Page)));
+        Assert.Equal(foreign, Agreed());
+        Assert.False(list.Settled(S(Keys)) || list.Settled(S(Page)));
     }
 
     [Fact]
@@ -310,6 +337,7 @@ public sealed class ForeignStepsTests : IDisposable
         list.Forget([Profile(odd)]);
         Assert.Single(Kept());
     }
+
     [Fact]
     public void Thousands_of_harmless_steps_push_nothing_off_the_list()
     {

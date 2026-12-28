@@ -78,28 +78,35 @@ public sealed class ForeignSteps(string path)
         lock (_gate)
         {
             Save(); // what waited because the file was busy
-            return Waits(content, take: false) || Waits(loose, take: false) || Listed(content) == true || Listed(loose) == true;
+            return Foreign(content, loose);
         }
     }
+    private bool Foreign(string content, string loose) => Waits(content, take: false) || Waits(loose, take: false) || Listed(content) == true || Listed(loose) == true;
 
     /// <summary>Whether the person said yes to exactly this, maybe in another profile that carried the same mark.</summary>
     public bool Settled(Step step) => Settled(step.Content);
     public bool Settled(StepEntry entry) => Settled(Whole(entry).Content);
     private bool Settled(string content) { lock (_gate) return !Waits(content, take: false) && Listed(content) == false; }
 
-    /// <summary>The person saw this entry and said yes: from now on its steps, and their combination, are their own.</summary>
+    /// <summary>The person saw this entry and said yes: from now on what came from a file in it, step by step and as a combination, is
+    /// their own. What was their own before is not written down.</summary>
     public void Agreed(StepEntry entry)
     {
         lock (_gate)
         {
-            foreach (var (content, loose) in entry.Steps.Where(s => s.Row.FromFile == FromFile.Asks).Select(s => (s.Content, Loose(s.Kind, s.Target))).Append(Whole(entry)))
+            // Busy: whether something stands there shows later, so the yes is kept for all of it.
+            var busy = Known() is null;
+            void Yes(string content, string loose, bool marked)
             {
+                if (!marked && !busy && !Foreign(content, loose)) return;
                 Waits(content, take: true);
                 _unsaved[content] = false;
                 Waits(loose, take: true);
-                // Busy: whether it stands there shows later.
-                if (Known() is null || Listed(loose) == true) _unsaved[loose] = false;
+                if (busy || Listed(loose) == true) _unsaved[loose] = false;
             }
+            foreach (var step in entry.Steps.Where(s => s.Row.FromFile == FromFile.Asks)) Yes(step.Content, Loose(step.Kind, step.Target), entry.Mark.Imported || step.Mark.Imported);
+            var (content, loose) = Whole(entry);
+            Yes(content, loose, entry.Mark.Imported);
             Save();
         }
     }
@@ -141,7 +148,8 @@ public sealed class ForeignSteps(string path)
         : (Chained(entry.Steps.Select(s => s.Content)), Chained(entry.Steps.Select(s => Loose(s.Kind, s.Target))));
 
     /// <summary>Everything in there that reads as a step, a chain or an action and asks when it is foreign, wherever it stands; marked:
-    /// it, or what it stands in, has a mark of <see cref="StepMark"/>. A value a widget only shows is none.</summary>
+    /// it, or what it stands in, has a mark of <see cref="StepMark"/>. A value a widget only shows is no action, though it is written
+    /// like one (a lamp's state, "kind": "ha").</summary>
     private static List<(string Content, string Loose, bool Marked)> Contents(JsonNode node)
     {
         var found = new List<(string, string, bool)>();
@@ -151,12 +159,9 @@ public sealed class ForeignSteps(string path)
             if (at is not JsonObject here) return;
             marked |= Set(here["confirm"]) || Set(here["imported"]);
             void Add((string Content, string Loose, bool Asks)? step) { if (step is { Asks: true } read) found.Add((read.Content, read.Loose, marked)); }
-            if (name != "source" && above != "vars")
-            {
-                Add(Read(here));
-                Add(ReadChain(here["steps"]));
-                if (WidgetAction.AsStep(here) is { } action) Add(Read(action));
-            }
+            Add(Read(here));
+            Add(ReadChain(here["steps"]));
+            if (name != "source" && above != "vars" && WidgetAction.AsStep(here) is { } action) Add(Read(action));
             // settings.hotkeys: the action is the field's name, its keys the value. Switched off they do nothing, and every profile
             // brings the suggested ones.
             if (name == "settings" && here["hotkeys"] is JsonObject hotkeys && Set(hotkeys["enabled"]) && hotkeys["bindings"] is JsonObject bindings)

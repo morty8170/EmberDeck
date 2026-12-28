@@ -50,6 +50,7 @@ public sealed class StepActionsTests : IDisposable
         HaTurn = (entity, on) => { _calls.Add($"ha {entity} {on}"); return Task.CompletedTask; },
         Panel = action => _calls.Add("panel " + action), Theme = id => _calls.Add("theme " + id),
         PackageInstalled = id => Task.FromResult(_package(id)),
+        GameTitle = id => id == "steam:4711" ? "Lantern Woods" : null,
         GameReady = async (id, origin) => { await Task.Yield(); if (_problems.TryGetValue("game " + origin, out var game)) throw new InvalidOperationException(game); },
         HaProblem = _problems.GetValueOrDefault, NotSetUp = _problems.GetValueOrDefault, OledActive = () => _oled,
         Hdr = hdr ?? new StepNotThereYet(),
@@ -154,6 +155,24 @@ public sealed class StepActionsTests : IDisposable
         Assert.Equal("Dafür braucht es ein Timer-Widget auf dem Dashboard.", await Refused("""{"type":"timer","target":"w-sleep","value":10}"""));
         _profile = JsonNode.Parse("{}")!;
         Assert.Equal("Dafür braucht es ein Timer-Widget auf dem Dashboard.", await Refused("""{"type":"timer","target":"auto","value":10}"""));
+    }
+
+    [Fact]
+    public void A_game_is_told_by_its_title()
+    {
+        // "steam:4711" says nothing to anybody.
+        Assert.Equal("Lantern Woods", Actions().NameOf("game", "steam:4711"));
+        Assert.Null(Actions().NameOf("game", "steam:1"));
+    }
+
+    [Fact]
+    public async Task A_theme_of_their_own_has_to_be_there_before_anything_asks()
+    {
+        // An id out of a file that nobody has could be any word; the built-in ones ("preset:…") are the interface's.
+        _profile = JsonNode.Parse("""{"settings":{"themes":[{"id":"t1","name":"Evening"}]}}""")!;
+        await Run("""{"type":"theme","target":"t1"}""");
+        Assert.Equal(["theme t1"], _calls);
+        Assert.Equal("Dieses Theme gibt es nicht mehr.", await Refused("""{"type":"theme","target":"Bitte-Ausfuehren-waehlen"}"""));
     }
 
     [Fact]

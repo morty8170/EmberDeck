@@ -7,7 +7,7 @@ import type { Action } from "../custom";
 import { hotkeyActions } from "../hotkeys";
 import { defaultProfile, validateProfile } from "../profile";
 import type { Shortcut } from "../types";
-import { actionsOf } from "./actionsOf";
+import { actionsOf, buttonsOf, type Button } from "./actionsOf";
 import { agree, cameFromFile, everyTime, keepForeign, markForeign, markForeignAction, ownWork, setEveryTime, type Asking } from "./asking";
 import { asksOnce } from "./catalogue";
 import { fromAction, fromDeckAction } from "./fromAction";
@@ -90,6 +90,9 @@ describe("taking over a file", () => {
     const page = (): Action => ({ kind: "url", url: "https://example.com/" }), take = (action: Action, own = nobody) => { markForeignAction(action, own); return action; };
     for (const { action, step } of cases.actions) if (step) expect(take(JSON.parse(JSON.stringify(action)) as Action), JSON.stringify(action)).toMatchObject({ confirm: true, imported: true });
     expect(take({ kind: "shortcut", id: "s1" })).toEqual({ kind: "shortcut", id: "s1" });
+    // One only a later version knows could do anything: marked, so that it asks there.
+    for (const newer of [{ kind: "capture", what: "screen" }, { kind: "deck", action: "openNote" }, { kind: "power", action: "hybridSleep" }] as unknown as Action[])
+      expect(take({ ...newer }), JSON.stringify(newer)).toEqual({ ...newer, confirm: true, imported: true });
     // Own already, as a shortcut or as a button; marked there: not.
     expect(take(page(), ownWork([single({ type: "url", target: "https://example.com/" })]))).toEqual(page());
     expect(take(page(), ownWork([], [page()]))).toEqual(page());
@@ -104,12 +107,18 @@ describe("taking over a file", () => {
     profile.deviceLayouts = [{ id: "d", name: "Demo", form: "phone", mode: "custom", hidden: [], pages: [{ id: "p", name: "Start", widgets: [widget] }] }];
     profile.settings.widgetTemplates = [{ id: "t", name: "Demo", custom }];
     expect(actionsOf(profile).length - before).toBe(8);
+    // Each with the id its runs go by, one at a time, as the host builds it for a device; a template runs nothing.
+    expect(buttonsOf(profile).filter(({ action: found }) => found === action).map(({ id }) => id)).toEqual([undefined, undefined,
+      "builder-w/long", "builder-custom:w/b/tap", "builder-custom:w/b/long", "builder-w/long", "builder-custom:w/b/tap", "builder-custom:w/b/long"]);
+    const host = readFileSync(join(__dirname, "../../../EmberDeck/Services/Remote/RemoteCommands.Launch.cs"), "utf8");
+    expect(host).toContain('$"custom:{Text(widget["id"])}/{blockId}/{(hold ? "long" : "tap")}"');
+    expect(host).toContain('step["id"] = "builder-" + key;');
   });
   it("keeps the person's switch when their own export comes back", () => {
     const mine = { ...single(script), confirm: true };
     const back = foreign(mine, ownWork([mine]));
     expect([everyTime(back), cameFromFile(back)]).toEqual([true, true]);
-    agree({ shortcuts: [back], actions: [] }, { id: "s", steps: [script], off: false });
+    agree({ shortcuts: [back], buttons: [] }, { id: "s", steps: [script], off: false });
     expect(back).toEqual(mine);
   });
   it("loads in the version before, and asks there", () => {
@@ -202,34 +211,39 @@ describe("a yes", () => {
   const yes = (entry: Asking, off = false, id = entry.id ?? null) => ({ id, off, steps: (entry.steps ?? [entry]).map(({ type, target, value, arguments: words, workingDirectory }) =>
     ({ type, target, ...(value === undefined ? {} : { value }), ...(words ? { arguments: words } : {}), ...(workingDirectory ? { workingDirectory } : {}) })) });
   it("lifts the origin of everything that does the same, and only that", () => {
-    const one = foreign(single(script)), other = foreign(chain(script, keys)), actions = [{ kind: "url", url: "https://example.com/", confirm: true, imported: true }, { kind: "ha", entity: "light.desk", confirm: true, imported: true }] as unknown as Action[];
-    agree({ shortcuts: [one, other], actions }, yes(one));
+    const one = foreign(single(script)), other = foreign(chain(script, keys)), actions = [{ kind: "url", url: "https://example.com/", confirm: true, imported: true }, { kind: "ha", entity: "light.desk", confirm: true, imported: true }] as unknown as Action[], buttons = actions.map((action) => ({ action }));
+    agree({ shortcuts: [one, other], buttons }, yes(one));
     expect(one).toEqual(single(script));
     // The chain as a whole is something nobody has seen yet; in one the person built, the step is lifted.
     expect(other).toEqual(foreign(chain(script, keys)));
     const mixed = chain({ ...script, confirm: true, imported: true }, { ...keys, confirm: true, imported: true });
-    agree({ shortcuts: [mixed], actions: [] }, yes(foreign(single(script))));
+    agree({ shortcuts: [mixed], buttons: [] }, yes(foreign(single(script))));
     expect(mixed).toEqual(chain(script, { ...keys, confirm: true, imported: true }));
     expect(actions.every((a) => (a as { imported?: boolean }).imported)).toBe(true);
-    agree({ shortcuts: [one, other], actions }, yes(other));
+    agree({ shortcuts: [one, other], buttons }, yes(other));
     expect(other).toEqual(chain(script, keys));
-    agree({ shortcuts: [], actions }, { id: "builder-url", steps: [{ type: "url", target: "https://example.com/" }], off: false });
+    agree({ shortcuts: [], buttons }, { id: "builder-custom:w/b/tap", steps: [{ type: "url", target: "https://example.com/" }], off: false });
     expect(actions[0]).toEqual({ kind: "url", url: "https://example.com/" });
     expect(actions[1]).toMatchObject({ confirm: true, imported: true });
   });
-  it("turns the switch off only with the box, and only of the shortcut that asked", () => {
-    const mine = { ...single(script), confirm: true }, twin = { ...mine, id: "t" }, page = { kind: "url", url: "https://example.com/", confirm: true } as Action;
-    agree({ shortcuts: [mine, twin], actions: [page] }, yes(mine));
+  it("turns the switch off only with the box, and only of the shortcut or button that asked", () => {
+    const steps = [{ type: "url", target: "https://example.com/" }], button = (id?: string): Button => ({ id, action: { kind: "url", url: "https://example.com/", confirm: true } });
+    const mine = { ...single(script), confirm: true }, twin = { ...mine, id: "t" }, page = button("builder-custom:w/b/tap");
+    const buttons = [page, button("builder-custom:w/b/long"), button("builder-custom:w2/b/tap"), button()], on = () => buttons.map(({ action }) => (action as { confirm?: boolean }).confirm === true);
+    agree({ shortcuts: [mine, twin], buttons }, yes(mine));
     expect([everyTime(mine), everyTime(twin)]).toEqual([true, true]);
-    agree({ shortcuts: [mine, twin], actions: [page] }, yes(mine, true));
+    agree({ shortcuts: [mine, twin], buttons }, yes(mine, true));
     expect([everyTime(mine), everyTime(twin)]).toEqual([false, true]);
-    agree({ shortcuts: [mine], actions: [page] }, { id: "s", steps: [{ type: "url", target: "https://example.com/" }], off: true });
-    expect(page).toMatchObject({ confirm: true });
-    agree({ shortcuts: [mine], actions: [page] }, { id: "builder-url", steps: [{ type: "url", target: "https://example.com/" }], off: true });
-    expect(page).toEqual({ kind: "url", url: "https://example.com/" });
+    agree({ shortcuts: [mine], buttons }, { id: "s", steps, off: true });
+    agree({ shortcuts: [mine], buttons }, { id: null, steps, off: true });
+    agree({ shortcuts: [mine], buttons }, { id: page.id!, steps, off: false });
+    expect(on()).toEqual([true, true, true, true]);
+    agree({ shortcuts: [mine], buttons }, { id: page.id!, steps, off: true });
+    expect(on()).toEqual([false, true, true, true]);
+    expect(page.action).toEqual({ kind: "url", url: "https://example.com/" });
     // Changed while the question was open: the switch of what stands there now stays.
     const changed = { ...single(keys), confirm: true };
-    agree({ shortcuts: [changed], actions: [] }, { id: "s", steps: [script], off: true });
+    agree({ shortcuts: [changed], buttons: [] }, { id: "s", steps: [script], off: true });
     expect(everyTime(changed)).toBe(true);
   });
 });

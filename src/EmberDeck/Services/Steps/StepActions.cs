@@ -57,6 +57,8 @@ internal sealed class StepServices
     /// <summary>Throws the reason a game cannot start (not in the library, nothing to start; from a device also one that would
     /// ask on the PC first). Starts and asks nothing.</summary>
     public required Func<string, StepOrigin, Task> GameReady { get; init; }
+    /// <summary>A game's title, or null when it is not in the library (as <see cref="GameReady"/> has just read it).</summary>
+    public required Func<string, string?> GameTitle { get; init; }
     /// <summary>Why a Home Assistant device cannot be switched now (not connected, not there), or null.</summary>
     public required Func<string, string?> HaProblem { get; init; }
     /// <summary>Why nothing works with "spotify", "discord", "claude" or "codex" (not set up, not installed), or null.</summary>
@@ -98,7 +100,7 @@ internal sealed class StepActions(StepServices host) : IStepActions
         _ => throw new InvalidDataException(StepTable.Unknown),
     };
 
-    public string? NameOf(string kind, string target) => StepNames.Of(kind, target, host.Profile(), host.State());
+    public string? NameOf(string kind, string target) => kind == "game" ? host.GameTitle(target) : StepNames.Of(kind, target, host.Profile(), host.State());
 
     public async Task CheckAsync(Step step, StepOrigin origin)
     {
@@ -130,6 +132,9 @@ internal sealed class StepActions(StepServices host) : IStepActions
                 if (!await host.PackageInstalled(step.Target)) throw new InvalidOperationException("Diese App ist auf diesem PC nicht mehr installiert.");
                 break;
             case "audio": SavedAudio(step.Target); break;
+            // One of the person's own. The built-in ones are the interface's: it says when one is out of its season (useThemeStep.ts).
+            case "theme" when !step.Target.StartsWith("preset:", StringComparison.Ordinal) && NameOf("theme", step.Target) is null:
+                throw new InvalidOperationException("Dieses Theme gibt es nicht mehr.");
             case "volume": Output(await host.Audio()); break;
             case "mic": Microphones(await host.Audio()); break;
             case "audiodevice": Device(await host.Audio(), step); break;

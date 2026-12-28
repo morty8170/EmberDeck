@@ -28,7 +28,7 @@ public static class LaunchConfirmation
 {
     /// <summary>One line of the question. <paramref name="Exact"/>: a path or arguments (monospace, highlighted
     /// non-ASCII); <paramref name="Small"/>: text from the profile, shown small; <paramref name="Words"/>: an exact running text,
-    /// in which only hidden characters are highlighted (an "ü" is no warning there).</summary>
+    /// in which only what hides or pretends is highlighted (an "ü" is no warning there).</summary>
     public sealed record Row(string Label, string Value, bool Exact = true, bool Small = false, bool Words = false);
 
     private const int LabelLimit = 80;
@@ -51,10 +51,13 @@ public static class LaunchConfirmation
                 if (step == null) continue;
                 var mark = fromFile?.Invoke(number) == true ? Loc.T(" (aus der Datei)", " (from the file)") : "";
                 number++;
+                // What it does stands under the step itself, everything else under the step and its own label.
+                var at = Loc.T($"Schritt {number}", $"Step {number}");
+                var first = true;
                 foreach (var row in StepRows(step, nameOf, device))
                 {
-                    rows.Add(row with { Label = Loc.T($"Schritt {number}", $"Step {number}") + " · " + row.Label + mark });
-                    mark = "";
+                    rows.Add(row with { Label = first ? at + mark : at + " · " + row.Label });
+                    first = false;
                 }
             }
         }
@@ -122,7 +125,7 @@ public static class LaunchConfirmation
             {
                 "text" => device ? (Typed(target), false, false) : (Keys(target), true, false),
                 // Its own widgets name it to the device, too.
-                "ha" => nameOf?.Invoke(type, target) is { } name ? ($"{Visible(Shorten(name))} ({Visible(target)})", false, false) : (Visible(target), true, false),
+                "ha" => nameOf?.Invoke(type, target) is { } name && name != target ? ($"{Visible(Shorten(name))} ({Visible(target)})", false, false) : (Visible(target), true, false),
                 _ when Steps.StepNames.Readable(type) => (Visible(target), true, Steps.StepNames.FreeWords(type)),
                 _ => Id(type, target) is var id ? (Visible(id.Text), id.Exact, id.Named ? Steps.StepNames.FromProfile(type, target) : id.Exact && Steps.StepNames.FreeWords(type)) : default,
             };
@@ -164,8 +167,9 @@ public static class LaunchConfirmation
     /// <summary>How much of a text is typed, without the text: it can be a password.</summary>
     private static string Typed(string text)
     {
-        var enter = text.Count(c => c == '\n');
-        return Loc.T($"{text.Length - enter} Zeichen, {enter}-mal Enter", $"{text.Length - enter} characters, Enter {enter} times");
+        int enter = text.Count(c => c == '\n'), typed = text.Length - enter;
+        return Loc.T($"{typed} Zeichen, " + (enter == 0 ? "ohne Enter" : $"{enter}-mal Enter"),
+            (typed == 1 ? "1 character, " : $"{typed} characters, ") + (enter == 0 ? "no Enter" : enter == 1 ? "Enter once" : $"Enter {enter} times"));
     }
 
     private static string ValueText(JsonNode? value) => value is JsonValue v ? v.TryGetValue<string>(out var text) ? text : v.ToJsonString() : "";
@@ -298,20 +302,32 @@ public static class LaunchConfirmation
         return new Dialog(window, confirm, cancel, NativeDialog.Fill(window, list, colors, stop, [confirm, cancel]), stop);
     }
 
-    /// <summary>The value with every [U+XXXX] marker highlighted and, but for running text, every character outside printable
-    /// ASCII.</summary>
+    /// <summary>The value with every [U+XXXX] marker and every character outside printable ASCII highlighted; of those, in a running
+    /// text only a letter that pretends to be another one.</summary>
     private static IEnumerable<Run> Runs(string value, bool words)
     {
         var plain = new StringBuilder();
-        for (var i = 0; i < value.Length; i++)
+        for (int i = 0, length; i < value.Length; i += length)
         {
             var marker = value[i] == '[' && i + 2 < value.Length && value[i + 1] == 'U' && value[i + 2] == '+' ? value.IndexOf(']', i) : -1;
-            var special = marker > 0 ? value[i..(marker + 1)] : !words && value[i] is < ' ' or > '~' ? value[i].ToString() : null;
-            if (special == null) { plain.Append(value[i]); continue; }
+            length = marker > 0 ? marker + 1 - i : char.IsSurrogatePair(value, i) ? 2 : 1;
+            var stands = marker > 0 || (value[i] is < ' ' or > '~' && (!words || Pretends(value, i)));
+            if (!stands) { plain.Append(value, i, length); continue; }
             if (plain.Length > 0) { yield return new Run(plain.ToString()); plain.Clear(); }
-            yield return new Run(special) { Background = Brushes.Gold, Foreground = Brushes.Black, FontWeight = FontWeights.Bold };
-            if (marker > 0) i = marker;
+            yield return new Run(value.Substring(i, length)) { Background = Brushes.Gold, Foreground = Brushes.Black, FontWeight = FontWeights.Bold };
         }
         if (plain.Length > 0) yield return new Run(plain.ToString());
+    }
+
+    /// <summary>Whether this letter is of another alphabet than the Latin word it stands in: with a Cyrillic letter "example" is
+    /// another address, and nobody can see it.</summary>
+    private static bool Pretends(string text, int at)
+    {
+        bool Letter(int i) => char.IsLetter(text, i > 0 && char.IsSurrogatePair(text, i - 1) ? i - 1 : i);
+        bool Latin(int i) => Letter(i) && text[i] is <= '\u024F' or (>= '\u1E00' and <= '\u1EFF');
+        if (!Letter(at) || Latin(at)) return false;
+        for (var i = at - 1; i >= 0 && Letter(i); i--) if (Latin(i)) return true;
+        for (var i = at + 1; i < text.Length && (Letter(i) || char.IsLowSurrogate(text[i])); i++) if (Latin(i)) return true;
+        return false;
     }
 }

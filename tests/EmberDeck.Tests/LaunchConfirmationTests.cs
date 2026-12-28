@@ -99,6 +99,8 @@ public sealed class LaunchConfirmationTests
     [InlineData("""{"type":"system","target":"discord"}""", "Was: Discord öffnen", "What: Open Discord")]
     [InlineData("""{"type":"ha","target":"light.desk","value":"toggle"}""", "Was: Home Assistant schalten | Gerät: Schreibtisch (light.desk) | Was passiert: an- oder ausschalten", "What: Switch Home Assistant | Device: Schreibtisch (light.desk) | What happens: turn on or off")]
     [InlineData("""{"type":"ha","target":"light.other","value":40}""", "Was: Home Assistant schalten | Gerät: light.other | Wert: 40 %", "What: Switch Home Assistant | Device: light.other | Value: 40 %")]
+    // Without a name of its own Home Assistant gives the id again.
+    [InlineData("""{"type":"ha","target":"light.bare","value":"off"}""", "Was: Home Assistant schalten | Gerät: light.bare | Was passiert: ausschalten", "What: Switch Home Assistant | Device: light.bare | What happens: turn off")]
     [InlineData("""{"type":"ha","target":"script.gate","value":"on"}""", "Was: Home Assistant schalten | Skript: script.gate | Was passiert: starten", "What: Switch Home Assistant | Script: script.gate | What happens: start")]
     [InlineData("""{"type":"ha","target":"scene.movie","value":"on"}""", "Was: Home Assistant schalten | Szene: scene.movie | Was passiert: starten", "What: Switch Home Assistant | Scene: scene.movie | What happens: start")]
     [InlineData("""{"type":"mic","target":"default","value":"on"}""", "Was: Mikrofon an oder aus | Was passiert: einschalten", "What: Microphone on or off | What happens: turn on")]
@@ -109,7 +111,14 @@ public sealed class LaunchConfirmationTests
     [InlineData("""{"type":"sleeptimer","target":"start","value":30}""", "Was: Musik später stoppen | Dauer: 30 Minuten", "What: Stop the music later | Duration: 30 minutes")]
     [InlineData("""{"type":"claude","target":"C:\\P","arguments":"Tests","value":"terminal"}""", "Was: Claude Code eine Aufgabe geben | Ordner: C:\\P | Wo: im Terminal | Aufgabe: Tests", "What: Give Claude Code a task | Folder: C:\\P | Where: in the terminal | Task: Tests")]
     public void The_rows_use_words_everybody_knows(string step, string german, string english) =>
-        Assert.Equal(L(german, english), string.Join(" | ", LaunchConfirmation.Rows(JsonNode.Parse(step)!, (kind, id) => (kind, id) == ("ha", "light.desk") ? "Schreibtisch" : null).Select(r => r.Label + ": " + r.Value)));
+        Assert.Equal(L(german, english), string.Join(" | ", LaunchConfirmation.Rows(JsonNode.Parse(step)!, (kind, id) => (kind, id) switch { ("ha", "light.desk") => "Schreibtisch", ("ha", "light.bare") => id, _ => null }).Select(r => r.Label + ": " + r.Value)));
+
+    [Theory]
+    [InlineData("Hi", "2 Zeichen, ohne Enter", "2 characters, no Enter")]
+    [InlineData("a\n", "1 Zeichen, 1-mal Enter", "1 character, Enter once")]
+    [InlineData("a\nb\n", "2 Zeichen, 2-mal Enter", "2 characters, Enter 2 times")]
+    public void A_device_reads_how_much_is_typed(string text, string german, string english) =>
+        Assert.Equal(L(german, english), Value(LaunchConfirmation.Rows(new JsonObject { ["type"] = "text", ["target"] = text }, device: true), "Text"));
 
     [Fact]
     public void Ordinary_letters_of_a_text_or_a_task_are_no_warning()
@@ -151,6 +160,9 @@ public sealed class LaunchConfirmationTests
         // A shortcut learns the same before its first step runs, and nothing asks or starts for it.
         Assert.Equal("Nur am PC möglich.", (await Assert.ThrowsAsync<EmberDeck.Services.Remote.RemoteRefused>(() => games.RequireStartableAsync("manual:00000000000000aa", EmberDeck.Services.Remote.RemoteRefused.PcOnly))).Message);
         await games.RequireStartableAsync("manual:00000000000000aa");
+        // And the question can name it by now.
+        Assert.Equal("Lantern Woods", games.Title("manual:00000000000000aa"));
+        Assert.Null(games.Title("manual:00000000000000ff"));
         Assert.Equal("Spiel nicht gefunden.", (await Assert.ThrowsAsync<InvalidOperationException>(() => games.RequireStartableAsync("manual:00000000000000ff"))).Message);
         // Still unconfirmed: the PC asks on its own next start.
         Assert.Throws<StartCancelledException>(() => games.ConfirmImported(

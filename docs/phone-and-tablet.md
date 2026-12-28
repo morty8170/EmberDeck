@@ -656,14 +656,14 @@ the shortcut tiles, built widgets, the game library, an idle media card (**Keep 
 PC's music apps) and the Steam friends card start things on the PC:
 
 - **Every kind of saved shortcut tile:** programs (also with arguments or another start folder), folders, web pages,
-  key combinations, scripts, action chains, Windows settings and imported entries, and the blocks of built widgets
+  key combinations, scripts, several steps in a row, Windows settings and imported entries, and the blocks of built widgets
   (each block under the rules of its own widget). The phone sends only ids; the PC takes target, arguments, start
   folder, script, keys and steps from its own saved profile.
-- **What you built starts at once.** A tile with **Ask every time** (**Jedes Mal fragen**), and one from somebody else's file
-  before its first start, ask on the device, with the same details as the PC's own question (program, arguments,
-  start folder, address, steps of a chain; hidden and direction characters made visible) and the reason. Screens, audio devices
-  and channels are shown by name, and of a text that is typed only its length, because others in the Wi-Fi could read along.
-  The answer counts once and only for a short time; for a tile from a file, a yes on the device is enough for good. **Ask every
+- **What you built starts at once.** A tile with **Ask every time** (**Jedes Mal fragen**), and one from a file before its
+  first start, ask on the device, with the same details as the PC's own question (what happens, program, arguments, start
+  folder, address, every step; hidden and direction characters made visible) and the reason. Screens, audio devices, games and
+  channels are shown by name, and of a text that is typed only its length, because others in the Wi-Fi could read along. The
+  answer counts once and only for a short time; for a tile from a file, a yes on the device is enough for good. **Ask every
   time** is switched on and off on the PC only.
 - **A shortcut needs the rights of every step.** Music and sound need the data area **Media** (**Medien**), brightness, OLED
   protection, **Do not disturb**, the power plan, the view, a timer or a window need **PC controls** (**PC-Steuerung**),
@@ -1192,9 +1192,9 @@ Honest list of what this feature cannot do (also in [BUGS.md](../BUGS.md)):
   instead).
 - An iPhone can only be connected over Wi-Fi, not by cable.
 - A device with **Start programs and shortcuts** starts what you built yourself at once, also scripts, key combinations and
-  several steps in a row. Only a tile with **Ask every time** (**Jedes Mal fragen**), and one from somebody else's file before its
-  first start, ask, on the device. Network folders never start from a device. A built widget's labels, values and data sources (never its targets) also reach a device without that right, which shows the widget
-  only as a placeholder.
+  several steps in a row. Only a tile with **Ask every time** (**Jedes Mal fragen**), and one from a file before its first
+  start, ask, on the device. Network folders never start from a device. A built widget's labels, values and data sources
+  (never its targets) also reach a device without that right, which shows the widget only as a placeholder.
 - Moving windows between monitors, the questions of AI agents, file changes and other tools of AI requests, "allow for
   this session" and Discord's text channels, messages and volumes stay on the PC.
 - **Do not disturb** from a phone needs EmberDeck's interface on the PC to be running, and a kitchen timer started

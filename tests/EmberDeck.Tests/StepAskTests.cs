@@ -175,10 +175,26 @@ public sealed class StepAskTests : IDisposable
         Assert.False(why.Whole);
         Assert.Equal(["script"], why.Foreign.Select(s => s.Kind));
         // All of it is shown, not only the foreign step.
-        Assert.Equal(3, _asked[0].Rows.Count(r => r.Label.EndsWith(Loc.T("· Was", "· What"), StringComparison.Ordinal) || r.Label.EndsWith(Loc.T("· Was (aus der Datei)", "· What (from the file)"), StringComparison.Ordinal)));
         // And that one is named: the person can see what to look at.
-        Assert.Equal(Loc.T("Schritt 2 · Was (aus der Datei)", "Step 2 · What (from the file)"), Assert.Single(_asked[0].Rows, r => r.Label.Contains(Loc.T("aus der Datei", "from the file"), StringComparison.Ordinal)).Label);
+        Assert.Equal([Loc.T("Schritt 1", "Step 1"), Loc.T("Schritt 2 (aus der Datei)", "Step 2 (from the file)"), Loc.T("Schritt 3", "Step 3")],
+            _asked[0].Rows.Select(r => r.Label).Where(label => label.StartsWith(Loc.T("Schritt", "Step"), StringComparison.Ordinal) && !label.Contains('·', StringComparison.Ordinal)));
         Assert.Equal((0, true), await Tap(Chain(Keys, Script, Next)));
+        // A quiet one out of the file is named, too, once the question is there: nothing stands as the person's own that is not.
+        Fresh();
+        string Foreign(string step) => step.TrimEnd('}') + ""","confirm":true,"imported":true}""";
+        Assert.Equal((1, true), await Tap(Chain(Foreign(Next), Keys, Foreign(Script), Next)));
+        Assert.Equal([1, 3], _asked[^1].Rows.Where(r => r.Label.EndsWith(Loc.T("(aus der Datei)", "(from the file)"), StringComparison.Ordinal)).Select(r => int.Parse(r.Label.Split(' ')[1], System.Globalization.CultureInfo.InvariantCulture)));
+        Assert.Equal(["script"], _asked[^1].Why.Foreign.Select(s => s.Kind));
+        // Beside a quiet step of their own it is still a part, not the whole.
+        Fresh();
+        FromFile(J(Script));
+        Assert.Equal((1, true), await Tap(Chain(Next, Script)));
+        Assert.False(_asked[^1].Why.Whole);
+        Assert.StartsWith(Loc.T("Schritt 2 ", "Step 2 "), Assert.Single(_asked[^1].Rows, r => r.Label.Contains(Loc.T("aus der Datei", "from the file"), StringComparison.Ordinal)).Label);
+        // Moved into a chain of their own one by one, all of it came from a file.
+        Fresh();
+        Assert.Equal((1, true), await Tap(Chain(Foreign(Next), Foreign(Script))));
+        Assert.True(_asked[^1].Why.Whole);
         // The same by the mark of the step alone, wherever it was moved to; a new name, symbol or order is no yes.
         Fresh();
         var moved = Chain(Keys, Script.TrimEnd('}') + ""","imported":true}""");
@@ -290,6 +306,7 @@ public sealed class StepAskTests : IDisposable
         FromFile(J(Script));
         Assert.Equal((1, true), await Tap(entry));
     }
+
     [Theory]
     [InlineData("\"x\"")]
     [InlineData("1")]

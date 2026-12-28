@@ -7,7 +7,7 @@ internal static class StepNames
 {
     /// <summary>The kinds whose target a person can read and a device may see: a path, an address, a program, keys, a Windows
     /// page, a smart home entity (its own widgets name it to the device, too). Every other target is an id or private: a device
-    /// only gets its name (<see cref="LaunchConfirmation.Rows(JsonNode, Func{string, string, string?}, bool)"/>), so a new kind
+    /// only gets its name (<see cref="LaunchConfirmation.Rows(JsonNode, Func{string, string, string?}, bool, Func{int, bool})"/>), so a new kind
     /// cannot leak by being forgotten here.</summary>
     internal static bool Readable(string kind) => kind is "app" or "script" or "file" or "folder" or "url" or "package" or "focus" or "hotkey" or "system" or "ha";
 

@@ -295,7 +295,7 @@ public sealed class RemoteCommandsStepsTests
         foreach (var asks in new[] { text[..^1] + ""","confirm":true}""", Chain(text, """{"type":"url","target":"https://example.com/","imported":true}""") })
         {
             var question = await Start(asks);
-            Assert.Contains(RowsOf(question), r => r.EndsWith(Loc.T("4 Zeichen, 1-mal Enter", "4 characters, Enter 1 times"), StringComparison.Ordinal));
+            Assert.Contains(RowsOf(question), r => r.EndsWith(Loc.T("4 Zeichen, 1-mal Enter", "4 characters, Enter once"), StringComparison.Ordinal));
             Assert.DoesNotContain("calc", question!.ToJsonString());
         }
     }

@@ -37,12 +37,14 @@ public sealed class StepFailedException(int number, string name, Exception reaso
 }
 
 /// <summary>Why a start asks first: <paramref name="EveryTime"/>, the person's switch "Jedes Mal fragen"; <paramref name="Foreign"/>,
-/// the steps that came from somebody else's file and were not agreed to yet; <paramref name="Whole"/>, whether these are all that
-/// ask, or stand among the person's own.</summary>
+/// the steps that can do harm, came from somebody else's file and were not agreed to yet; <paramref name="Whole"/>, whether all of the
+/// entry came from there, or some of the person's own stands in it.</summary>
 public sealed record StepQuestion(bool EveryTime, IReadOnlyList<Step> Foreign, bool Whole)
 {
-    /// <summary>Which steps the question names as coming from a file; null where that is all of them, or none.</summary>
-    internal Func<int, bool>? Marks(StepEntry entry) => Whole || Foreign.Count == 0 ? null : i => Foreign.Contains(entry.Steps[i]);
+    /// <summary>Which steps the question names as coming from a file, a quiet one as well; null where that is all of them, or
+    /// none.</summary>
+    internal Func<int, bool>? Marks(StepEntry entry) => Whole || Foreign.Count == 0 ? null
+        : i => entry.Steps[i] is var step && (Foreign.Contains(step) || (step.Row.FromFile == FromFile.Quiet && step.Mark.Imported));
 }
 /// <summary>The answer on the PC; <paramref name="StopAsking"/>: "Nicht mehr fragen" was ticked.</summary>
 public sealed record StepAnswer(bool Run, bool StopAsking = false);
@@ -84,9 +86,9 @@ public sealed class StepRunner(IStepActions actions, ForeignSteps foreign, Func<
     {
         var risky = entry.Steps.Where(s => s.Row.FromFile == FromFile.Asks).ToList();
         // As a whole, or a step the person put among their own.
-        var came = foreign.Contains(entry) || (entry.Mark.Imported && !foreign.Settled(entry)) ? risky
-            : risky.Where(s => foreign.Contains(s) || (s.Mark.Imported && !foreign.Settled(s))).ToList();
-        return entry.EveryTime || came.Count > 0 ? new StepQuestion(entry.EveryTime, came, came.Count == risky.Count) : null;
+        var whole = foreign.Contains(entry) || (entry.Mark.Imported && !foreign.Settled(entry));
+        var came = whole ? risky : risky.Where(s => foreign.Contains(s) || (s.Mark.Imported && !foreign.Settled(s))).ToList();
+        return entry.EveryTime || came.Count > 0 ? new StepQuestion(entry.EveryTime, came, whole || entry.Steps.All(s => s.Mark.Imported || came.Contains(s))) : null;
     }
 
     /// <summary>Ends what runs under this id: a chain before its next step (a pause at once), a single action as far as it can
