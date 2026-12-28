@@ -224,7 +224,9 @@ export type Commands = {
   "backups.read": { args: { day: string }; result: SavedProfile };
   "profiles.read": { args: { id: string }; result: SavedProfile };
   // ---- audio and media ----
-  "audio.set": { args: { deviceId: string; sessionId?: string; volume?: number; mute?: boolean }; result: true };
+  /** A device, one session of it, or all sessions of a program in one command (at most 64; ended ones are skipped, no
+   * error when all are gone). Unmuting: send every session of the program, the host picks those EmberDeck muted. */
+  "audio.set": { args: { deviceId: string; sessionId?: string; volume?: number; mute?: boolean } | { sessions: { deviceId: string; sessionId: string; volume?: number }[]; mute?: boolean }; result: true };
   "cursor.touch": { args: None; result: true };
   "audio.default": { args: { deviceId: string }; result: true };
   /** Applies output, microphone and volumes in this order (audioProfilePayload). */

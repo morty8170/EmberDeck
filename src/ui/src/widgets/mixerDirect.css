@@ -29,7 +29,8 @@
 .mix-face button { pointer-events: auto; }
 .mix-sign { order: -1; display: grid; place-items: center; width: var(--symbol); height: var(--symbol); }
 .mix-sign > * { width: 100%; height: 100%; }
-.mix-sign > b { display: grid; place-items: center; border-radius: 28%; background: color-mix(in srgb, var(--u-ink) 15%, transparent); font-size: max(12px, calc(var(--symbol) * .6)); font-weight: 700; line-height: 1; }
+.mix-sign > .mix-app { --app: var(--symbol); }
+.mix-icon { order: -1; width: var(--icon); height: var(--icon); --app: var(--icon); }
 .mix-face > strong { order: -1; font-size: var(--value); }
 .mix-face > .level-word { font-size: calc(var(--value) * .73); line-height: 1.37; }
 .mix-label { box-sizing: border-box; max-width: 100%; min-height: calc(var(--keep, 1) * 1.2em + .2em); margin-block: -.1em; padding-block: .1em; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical;
@@ -40,11 +41,12 @@
 /* Beside each other: a row. */
 .row > .mix-face { grid-template: auto / minmax(0, 1fr) auto; place-items: center start; column-gap: var(--space); row-gap: 0; text-align: start;
   &:has(> :is(.mix-sign, .level-button)) { grid-template-columns: auto minmax(0, 1fr) auto; }
+  &:has(> .mix-icon) { grid-template-columns: auto auto minmax(0, 1fr) auto; }
   & > :is(.mix-sign, .level-button) { order: -1; margin: 0; }
   & > strong { order: 1; justify-self: end; }
 }
 
-/* The sheet: every channel as a row, with the device it plays on. */
+/* The sheet: every channel as a row; a program has its icon, and the outputs it plays on where that is not only the usual one. */
 .mix-rows { --name: calc(15px * var(--font-scale)); --lines: 1; --value: calc(20px * var(--font-scale)); --side: 10px; --space: 10px; display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .mix-rows > li { height: calc(64px * min(var(--font-scale), 1.5)); }
 .mix-rows .mix-face { grid-template-rows: auto auto;
@@ -52,6 +54,10 @@
   & > strong { grid-column: 3; }
   & > .mix-label:last-of-type { grid-row: 1 / span 2; }
   & > .mix-label:has(+ .mix-detail) { grid-area: 1 / 2; align-self: end; }
-  & > .mix-detail { grid-area: 2 / 2; align-self: start; display: block; max-width: 100%; overflow: hidden; color: var(--soft); font-size: max(12px, calc(12.5px * var(--font-scale)));
+  & > .mix-detail { grid-area: 2 / 2; align-self: start; display: block; max-width: 100%; margin-block: -.1em; padding-block: .1em; overflow: hidden; font-size: max(12px, calc(12.5px * var(--font-scale)));
     line-height: 1.3; white-space: nowrap; text-overflow: ellipsis; }
+  &:has(> .mix-app) { grid-template-columns: auto auto minmax(0, 1fr) auto; & > .mix-label { grid-column: 3; } & > .mix-detail { grid-column: 3; } & > strong { grid-column: 4; } }
+  & > .mix-app { --app: calc(30px * min(var(--font-scale), 1.3)); order: -1; grid-area: 1 / 2 / span 2; }
 }
+.app .mixer-all-toggle { display: block; min-height: 44px; margin: 6px auto 0; }
+.mix-hint { margin: 2px 0 0; text-align: center; color: var(--muted); font-size: max(12px, calc(13.5px * var(--font-scale))); text-wrap: balance; }
