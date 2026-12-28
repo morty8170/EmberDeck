@@ -5,7 +5,8 @@ import { Check, History, Keyboard, LoaderCircle, Pencil, Plus, RotateCcw, Trash2
 import { useDeckActions, useProfile, useSnapshotOf } from "./DeckContext";
 import { ChoiceChips, Toggle } from "./dialogs";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { comboFromEvent, comboLabel, defaultHotkeys, hotkeyActions, hotkeyStatus, hotkeyStatusEvent, typedCharacter, type HotkeyAction } from "./hotkeys";
+import { comboFromEvent, comboLabel, defaultHotkeys, hotkeyActions, hotkeyStatus, hotkeyStatusEvent, isHotkeyAction, typedCharacter, type HotkeyAction } from "./hotkeys";
+import { needsNewer } from "./newer";
 import { loadRepairedProfile, profileErrorText, validPingTarget } from "./profile";
 import { displaySlotName } from "./slotNames";
 import { gamingStats, modeLabels, modes, type GamingStat, type PageOptions, type Profile } from "./types";
@@ -32,6 +33,7 @@ export function HotkeySettings() {
     return () => window.removeEventListener(hotkeyStatusEvent, listener);
   }, []);
   const change = (next: typeof settings) => update((p) => { p.settings.hotkeys = next; });
+  const remove = (action: string) => { const bindings = { ...settings.bindings }; delete bindings[action as HotkeyAction]; change({ ...settings, bindings }); };
   // While recording, the next key combination (with Strg/Alt/Umschalt/Win) becomes the binding; Esc cancels.
   useEffect(() => {
     if (!recording) return;
@@ -73,9 +75,14 @@ export function HotkeySettings() {
           {state && <small className="hotkey-state">{state === "ok" ? <><Check size={14} />{t("aktiv")}</> : state === "belegt" ? t("von anderem Programm belegt") : t("ungültig")}</small>}
           </span>}
           {combo && <button className="icon-button small" aria-label={t("{action} entfernen", { action: hotkeyActions[action] })}
-            onClick={() => { const bindings = { ...settings.bindings }; delete bindings[action]; change({ ...settings, bindings }); }}><X size={16} /></button>}
+            onClick={() => remove(action)}><X size={16} /></button>}
         </div>;
       })}
+      {/* Keys of an action a later version brought: kept, not registered (shell/useHotkeys.ts). */}
+      {Object.entries(settings.bindings).filter(([action]) => !isHotkeyAction(action)).map(([action, combo]) => <div key={action} className="hotkey-row">
+        <span className="hotkey-name">{t(needsNewer)}</span><button className="hotkey-combo" disabled>{comboLabel(combo)}</button>
+        <button className="icon-button small" aria-label={t("{action} entfernen", { action: comboLabel(combo) })} onClick={() => remove(action)}><X size={16} /></button>
+      </div>)}
     </div>
     <div className="theme-actions">
       <button className="secondary-button" onClick={() => change({ ...settings, bindings: { ...defaultHotkeys.bindings } })}><RotateCcw size={18} />{t("Vorschläge wiederherstellen")}</button>

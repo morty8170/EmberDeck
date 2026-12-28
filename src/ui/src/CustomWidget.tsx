@@ -12,10 +12,11 @@ import { usePingDemand } from "./pingDemand";
 import { useDemand } from "./featureHooks";
 import { useHaCatalog } from "./haInterest";
 import { demandsOf } from "./custom";
-import { actionLabel, applyRules, blockLabels, blockTypes, formatReading, isOnOffSource, markImportedCustom, readSource, usesPing, validCustom,
+import { actionLabel, applyRules, blockLabels, blockTypeName, blockTypes, drawnCustom, formatReading, isOnOffSource, markImportedCustom, newerAction, newerBlock, readSource, usesPing, validCustom,
   type Action, type Block, type BlockType, type Context, type CustomWidget, type DataSource, type Reading, type Rule } from "./custom";
 import { labels, msg, t } from "./i18n";
 import { lazyPart } from "./lazyPart";
+import { needsNewer } from "./newer";
 import { num, unitText, withUnit } from "./numberFormat";
 import { runShortcut } from "./runShortcut";
 import { useApplyAudioProfile } from "./AudioProfilesPanel";
@@ -37,7 +38,8 @@ export function useActionRunner() {
   const applyAudio = useApplyAudioProfile();
   const [ask, setAsk] = useState<{ title: string; subtitle: string; label: string; danger: boolean; go: () => void } | null>(null);
   const execute = (action: Action | undefined) => {
-    if (!action) return;
+    // One of a later version never runs, not even in part (newer.ts).
+    if (!action || newerAction(action)) return;
     switch (action.kind) {
       case "deck": window.dispatchEvent(new CustomEvent(deckActionEvent, { detail: action.action })); return;
       case "shortcut": {
@@ -173,8 +175,8 @@ export function useBlockData(custom: CustomWidget): { ctx: Context; history: Rec
   return { ctx, history: history.current };
 }
 /** A built widget on the PC and in the builder; a phone or tablet draws it for its own card (widgets/CustomDevice.tsx). */
-export function CustomWidgetView({ custom }: { custom: CustomWidget }) {
-  const root = useRef<HTMLDivElement>(null), room = usePanelRoom(root);
+export function CustomWidgetView({ custom: saved }: { custom: CustomWidget }) {
+  const custom = drawnCustom(saved), root = useRef<HTMLDivElement>(null), room = usePanelRoom(root);
   const { ctx, history } = useBlockData(custom);
   const { execute, dialog } = useActionRunner();
   const blocks = custom.blocks.flatMap((block) => showBlock(block, ctx) ?? []), plan = panelPlan(blocks.map((shown) => shown.part), custom, room);
@@ -250,7 +252,9 @@ export function ActionPicker({ label, value, onChange }: { label: string; value?
   const profile = useProfile();
   const haControls = useHaCatalog();
   const audioProfiles = profile.settings.audioProfiles ?? [];
-  const kind = value?.kind ?? "";
+  // An action of a later version stays until another one is chosen here (newer.ts).
+  const newer = newerAction(value), kind = newer ? "newer" : value?.kind ?? "";
+  if (newer) value = undefined;
   return <div className="cw-picker"><span className="cw-picker-label">{label}</span>
     <select aria-label={label} value={kind} onChange={(e) => {
       const k = e.target.value;
@@ -258,6 +262,7 @@ export function ActionPicker({ label, value, onChange }: { label: string; value?
         : k === "ha" ? { kind: "ha", entity: haControls[0]?.id ?? "" } : k === "url" ? { kind: "url", url: "https://" }
         : k === "audio" ? { kind: "audio", profile: audioProfiles[0]?.id ?? "" } : { kind: "power", action: "lock" });
     }}>
+      {newer && <option value="newer">{t(needsNewer)}</option>}
       <option value="">{t("Keine")}</option><option value="deck">{t("EmberDeck-Aktion")}</option><option value="shortcut">{t("Shortcut")}</option>
       <option value="ha">{t("Home Assistant schalten")}</option><option value="url">{t("Webseite öffnen")}</option><option value="power">{t("PC-Aktion")}</option>
       <option value="audio" disabled={!audioProfiles.length && kind !== "audio"}>{audioProfiles.length ? t("Audioprofil") : t("Audioprofil (erst im Mixer anlegen)")}</option>
@@ -359,20 +364,20 @@ export function CustomWidgetEditor({ initial, onSave, onClose }: { initial: Cust
           onChange={(columns) => setDraft({ ...draft, columns })} />}
         <h4>{t("Bausteine")}</h4>
         <div className="builder-blocks">
-          {draft.blocks.map((b) => <button key={b.id} className={b.id === selected ? "active" : ""} onClick={() => setSelected(b.id)}>{blockLabels[b.type]}{b.label ? ` · ${b.label}` : ""}</button>)}
+          {draft.blocks.map((b) => <button key={b.id} className={b.id === selected ? "active" : ""} onClick={() => setSelected(b.id)}>{blockTypeName(b.type)}{b.label ? ` · ${b.label}` : ""}</button>)}
         </div>
         <div className="builder-add">{blockTypes.map((t) => <button key={t} className="secondary-button" onClick={() => add(t)}><Plus size={15} />{blockLabels[t]}</button>)}</div>
       </div>
     </div>
     {block && <div className="builder-block">
       <div className="builder-block-head">
-        <h4>{blockLabels[block.type]}</h4>
+        <h4>{blockTypeName(block.type)}</h4>
         <button className="icon-button small" aria-label={t("Baustein nach vorn")} onClick={() => move(-1)}><ArrowUp size={16} /></button>
         <button className="icon-button small" aria-label={t("Baustein nach hinten")} onClick={() => move(1)}><ArrowDown size={16} /></button>
         <button className="icon-button small" aria-label={t("Baustein kopieren")} onClick={() => { const copy = { ...structuredClone(block), id: uid() }; setDraft((d) => ({ ...d, blocks: [...d.blocks, copy].slice(0, 12) })); setSelected(copy.id); }}><Copy size={16} /></button>
         <button className="icon-button small" aria-label={t("Baustein löschen")} disabled={draft.blocks.length === 1} onClick={() => { setDraft((d) => ({ ...d, blocks: d.blocks.filter((b) => b.id !== selected) })); setSelected(draft.blocks.find((b) => b.id !== selected)?.id ?? ""); }}><Trash2 size={16} /></button>
       </div>
-      <div className="builder-fields">
+      {newerBlock(block) ? <p className="info-box">{t(needsNewer)}</p> : <div className="builder-fields">
         <label className="field">{t("Beschriftung")}<input value={block.label ?? ""} maxLength={60} onChange={(e) => setBlock({ label: e.target.value || undefined })} /></label>
         {block.type === "text" && <label className="field">{t("Text (")}{"{wert}"} {" "}{t("= Datenwert)")}<input value={block.text ?? ""} maxLength={200} onChange={(e) => setBlock({ text: e.target.value })} /></label>}
         {block.type !== "image" && <div className="field">{t("Daten")}<SourcePicker value={block.source} onChange={(source) => setBlock({ source })} /></div>}
@@ -392,7 +397,7 @@ export function CustomWidgetEditor({ initial, onSave, onClose }: { initial: Cust
         {(block.type === "button" || block.type === "toggle" || block.type === "value") && <ActionPicker label={t("Lang drücken")} value={block.longAction} onChange={(longAction) => setBlock({ longAction })} />}
         {block.type !== "image" && <><h4>{t("Regeln")}</h4><RulesEditor rules={block.rules ?? []} onOff={isOnOffSource(block.source)} onChange={(rules) => setBlock({ rules: rules.length ? rules : undefined })} /></>}
         {block.action && <p className="muted">{t("Aktion:")}{" "}{actionLabel(block.action, profile.shortcuts, profile.settings.audioProfiles)}</p>}
-      </div>
+      </div>}
     </div>}
     <div className="section-divider" />
     <div className="theme-actions">

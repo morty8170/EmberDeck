@@ -21,7 +21,7 @@ import { mixerSelection } from "../mixer";
 import { powerText, usePowerTiles } from "../PowerWidget";
 import { PlanList, planIcon, usePowerPlans } from "../SystemWidgets";
 import type { ControlTile, Widget } from "../types";
-import { defaultControlTiles } from "../types";
+import { shownTiles } from "../newer";
 import { MixerSheet } from "./audioDirectParts";
 import { BrightnessSheet, BrightnessTile, useBrightnessTile } from "./Brightness";
 import { DndTile, MicTile, OledWidget, RefusedPowerTile, usePcActionsHeld, VolumeTile } from "./Controls";
@@ -49,7 +49,7 @@ export function DeviceControls({ widget, direct, onOpen }: { widget: Widget; dir
       default: return { ...powerText(id), node: pcActions ? tile(id) : <RefusedPowerTile key={id} action={id} /> };
     }
   };
-  return <><EvenTiles title={t("PC-Steuerung")} icon={<SlidersHorizontal size={20} />} live tiles={(widget.config.controlTiles ?? defaultControlTiles).map(tileOf)} />{dialog}</>;
+  return <><EvenTiles title={t("PC-Steuerung")} icon={<SlidersHorizontal size={20} />} live tiles={shownTiles(widget.config).map(tileOf)} />{dialog}</>;
 }
 
 /** A tile whose content is a value (0–100): drag = the value, tap = `onOpen`. The surface is a role-less wrapper, the

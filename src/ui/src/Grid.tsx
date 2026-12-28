@@ -13,6 +13,7 @@ import { pushNeighbours, roomToTheRight, type PushEngine } from "./gridPush";
 import { invalidNodes, rasterSize } from "./layoutEdit";
 import { pageColumns, unitOf, type Columns } from "./gridUnit";
 import { GlassSurface } from "./GlassSurface";
+import { newerAction } from "./custom";
 import { useActionRunner } from "./CustomWidget";
 import { DiscordServerIcon, WidgetContent, WidgetIcon } from "./widgets";
 import { MediaAppIcon } from "./NowPlaying";
@@ -356,7 +357,7 @@ export function WidgetGrid({
         // On the press, not on a click: a touch in the editor is replayed as mouse events and never clicks.
         if (editing) { setPicked(id ?? null); return; }
         const action = page.widgets.find((w) => w.id === id)?.config.longPress;
-        if (!action) { hold.current = null; return; }
+        if (!action || newerAction(action)) { hold.current = null; return; }
         const state = { x: event.clientX, y: event.clientY, fired: false, timer: 0 };
         state.timer = window.setTimeout(() => { state.fired = true; navigator.vibrate?.(15); execute(action); }, 600);
         hold.current = state;

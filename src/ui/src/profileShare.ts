@@ -3,8 +3,9 @@
 import type { Profile, ShortcutStep } from "./types";
 import type { AudioDeviceRef } from "./audioProfiles";
 import { allPages } from "./deviceLayouts";
-import type { Action, CustomWidget, DataSource } from "./custom";
+import { blockTypes, newerAction, sourceNames, type Action, type CustomWidget, type DataSource } from "./custom";
 import { msg, t } from "./i18n";
+import { actionKinds, unknownName } from "./newer";
 import { shareableUrl } from "./widgetShare";
 
 /** Settings bound to this PC: the panel (monitor id, full screen), global hotkeys, game processes and the weather place. */
@@ -42,8 +43,14 @@ export function keepDeviceSettings(imported: Profile, current: Profile): { profi
 
 /** Shortcut types whose target is a path or address on this PC (paths often contain the Windows user name). */
 const localTargets: string[] = ["app", "folder", "script", "url"];
+/** Whether a value of a later version is personal is not known here: only its kind and what every one has stays (newer.ts). */
+const only = (value: object, keys: readonly string[]) => { for (const key of Object.keys(value)) if (!keys.includes(key)) delete (value as Record<string, unknown>)[key]; };
+const shortcutKeys = ["id", "label", "type", "target", "icon", "group", "confirm", "steps"];
+const blockKeys = ["id", "type", "label", "text", "source", "unit", "decimals", "min", "max", "size", "color", "image", "action", "longAction", "rules"];
 function clearTarget<T extends Omit<ShortcutStep, "type"> & { type: string }>(shortcut: T): T {
-  if (localTargets.includes(shortcut.type)) shortcut.target = "";
+  const newer = unknownName(shortcut.type, actionKinds);
+  if (newer) only(shortcut, shortcutKeys);
+  if (newer || localTargets.includes(shortcut.type)) shortcut.target = "";
   delete shortcut.arguments;
   delete shortcut.workingDirectory;
   return shortcut;
@@ -55,8 +62,9 @@ const sharedDevice = (flow: "Render" | "Capture"): AudioDeviceRef => ({ id: "sha
 
 /** An action of a built widget or a long press, for sharing: a web link keeps only scheme, host and path (the same rule
  * as the widget export, widgetShare.ts), a Home Assistant entity is emptied (the button stays; it asks before it runs
- * after an import anyway). Undefined drops an address that cannot be read as http(s). */
+ * after an import anyway). Undefined drops an address that cannot be read as http(s) and an action of an unknown kind. */
 function shareableAction(action: Action | undefined): Action | undefined {
+  if (action && newerAction(action) && action.kind !== "deck" && action.kind !== "power") return undefined;
   if (action?.kind === "ha") action.entity = "";
   if (action?.kind === "url") {
     const link = shareableUrl(action.url);
@@ -65,13 +73,17 @@ function shareableAction(action: Action | undefined): Action | undefined {
   }
   return action;
 }
-function clearSource(source: DataSource | undefined): void {
-  if (source?.kind === "ha") source.entity = "";
-  if (source?.kind === "formula") Object.values(source.vars ?? {}).forEach(clearSource);
+/** The same for a source; undefined for one of an unknown kind. */
+function shareableSource(source: DataSource | undefined): DataSource | undefined {
+  if (!source || !Object.hasOwn(sourceNames, source.kind)) return undefined;
+  if (source.kind === "ha") source.entity = "";
+  if (source.kind === "formula") for (const [name, value] of Object.entries(source.vars ?? {})) if (!shareableSource(value)) delete source.vars[name];
+  return source;
 }
 function clearCustom(custom: CustomWidget | undefined): void {
   for (const block of custom?.blocks ?? []) {
-    clearSource(block.source);
+    if (!blockTypes.includes(block.type)) only(block, blockKeys);
+    if (!shareableSource(block.source)) delete block.source;
     const action = shareableAction(block.action), long = shareableAction(block.longAction);
     if (action) block.action = action; else delete block.action;
     if (long) block.longAction = long; else delete block.longAction;
