@@ -1,6 +1,8 @@
 package io.github.morty8170.emberdeck;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /** What never leaves the phone (NotificationFilter; contract-notify.md section 11), decided before anything is encrypted. */
 final class NotificationFilterTest {
@@ -61,6 +63,36 @@ final class NotificationFilterTest {
         for (String[] c : fine) {
             Expect.that(passes(chat(c[0], c[1])), "goes: " + c[0] + " / " + c[1]);
         }
+    }
+
+    /** The list the host's tests read as well (contract-notify section 11: both sides hold back at least these). */
+    void testEverySpellingOfTheSharedList() throws Exception {
+        List<String> wrong = new ArrayList<>();
+        List<Object> texts = Expect.list(Expect.fixture("one-time-codes.json").get("texts"));
+        for (Object o : texts) {
+            Map<String, Object> c = Expect.map(o);
+            if (passes(chat(Expect.text(c, "title"), Expect.text(c, "text"))) == (Boolean) c.get("code")) {
+                wrong.add((c.get("code") + ": " + c.get("title") + " / " + c.get("text")));
+            }
+        }
+        Expect.that(texts.size() > 80 && wrong.isEmpty(), wrong.size() + " of " + texts.size() + " judged wrong: " + wrong);
+        for (Object o : Expect.list(Expect.fixture("one-time-codes.json").get("apps"))) {
+            Map<String, Object> a = Expect.map(o);
+            Expect.equal(a.get("secret"), NotificationFilter.keepsToItself(Expect.text(a, "id"), Expect.text(a, "name")), a.get("id") + " / " + a.get("name"));
+        }
+    }
+
+    void testDigitsNobodyElseKnowsAndHalvesOfCharacters() {
+        // Beyond the shared list: digits outside the first 65,536 characters, and half a character between two groups.
+        String adlam = new String(Character.toChars(0x1E951)) + new String(Character.toChars(0x1E952)) + new String(Character.toChars(0x1E953)) + new String(Character.toChars(0x1E954));
+        Expect.that(!passes(chat("Bank", "Code " + adlam)), "another script");
+        Expect.that(!passes(chat("Bank", "Code 12" + (char) 0xD83D + "34" + (char) 0xDE00 + "56")), "half a character shows nothing");
+    }
+
+    void testAVeryLongTextIsJudgedQuickly() {
+        long from = System.nanoTime();
+        Expect.that(passes(chat("Bank", "Code " + Expect.times("1 2- ", 100_000))), "no code in there");
+        Expect.that(System.nanoTime() - from < 3_000_000_000L, "in proportion to its length");
     }
 
     void testACodeWhoseWordStandsFarBehindOrOnlyInTheLongTextStays() {

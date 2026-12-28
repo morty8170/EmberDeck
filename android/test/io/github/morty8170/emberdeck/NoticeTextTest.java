@@ -19,6 +19,9 @@ final class NoticeTextTest {
     void testAnAppAlwaysHasAName() {
         Expect.equal("App", NoticeText.app(null), "no name");
         Expect.equal("App", NoticeText.app(" \u200B\u202E\uFEFF\n"), "a name that shows nothing");
+        for (String name : new String[] {"\u3164", "\u2800\uFE0F", "\u0301"}) {
+            Expect.equal("App", NoticeText.app(name), "blank letters and marks show nothing either");
+        }
         Expect.equal("Chat", NoticeText.app("Chat"), "a name");
         Expect.equal(40, NoticeText.app(Expect.times("x", 90)).length(), "40 at most");
     }
