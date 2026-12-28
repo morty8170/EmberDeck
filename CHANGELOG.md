@@ -6,13 +6,49 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 
 ## [Unreleased]
 
+### Security
+
+- **Shortcuts from an imported profile always ask before they run several steps**, on the PC and on a phone or tablet.
+  One kind of imported tile was not marked as imported, and a paired phone or tablet could start its steps without a
+  question. Profiles that already contain such a tile are made safe when EmberDeck loads them: the tile stays and asks.
+- **An export with Leave out personal data (Persönliches weglassen) leaves out more:** the names and ids of your audio
+  devices, the battery devices chosen for a widget, the picture folder behind Standby and an own ping address. Audio
+  profiles stay in the file; on the other PC their refresh button fills in the devices there.
+
+### Changed
+
+- **A phone or tablet that is too old names what it needs** (`E-BROWSER-OLD`): iOS or iPadOS 17 on iPhone and iPad, Chrome
+  122 or the EmberDeck app on Android. **Not working?** (**Es klappt nicht?**) on the PC says the same.
+- **Updated components:** WebView2 SDK 1.0.4402.50, NAudio 3.4.0 (Windows audio), Lucide icons 1.94.0 and @noble/hashes
+  2.5.1; the interface is built with Vite 8.4.4 and TypeScript 7.1.2.
+
+- **The arrows of the photo card on the PC** show for a finger only while it touches the picture. A tap on the left or right
+  side still changes the picture.
+
 ### Fixed
 
+- **Nothing stays highlighted after a tap.** A frame or a lighter background often stayed around a tapped widget, tile or
+  menu bar button, also after the window it opened was closed again. This is gone on the PC, on phones and tablets, in the
+  settings and in the **Phone & Tablet** (**Handy & Tablet**) window. With the keyboard the frame shows as before. A game that
+  is starting looks paler for a few seconds instead of getting a frame.
 - **Updates close EmberDeck properly.** Without a taskbar button, which is the default, the setup did not reach
   EmberDeck's window: it waited, ended EmberDeck by force, and the next start said **EmberDeck did not close normally**
   (**EmberDeck wurde nicht normal beendet**) although nothing was wrong. The setup now asks EmberDeck itself, which saves,
   says goodbye to phones and tablets and closes; an update takes about 20 seconds less. Removing EmberDeck works the same
   way. The message now comes after an update only if there really was a crash, a hang or a power cut before it.
+- **An iPhone or iPad that is too old says so.** A device from iOS or iPadOS 15.4 up to 16.4, such as an iPad that ends at
+  iPadOS 15, showed `E-LOAD-FAILED` and only offered to reload the page, which never helped.
+- **Shortcuts with several steps** saved the normal way, without a target of their own, start from a phone or tablet
+  instead of saying **Only possible on the PC.** (**Nur am PC möglich.**), and a **Windows** tile with steps does the same
+  on the PC as on a device.
+- **A shortcut that does not start says why.** Choosing a program offers only files that can start (`.exe`); existing tiles
+  with a link (`.lnk`, `.url`) or a batch file (`.bat`, `.cmd`) say what to choose instead, and a missing program, script
+  or folder is named as such. **Cancel** (**Abbrechen**) in the question before a start shows a short message, no longer an
+  error with a code and the offer to create a report.
+- **Settings → Security & compatibility** lists a start that Windows blocked under programs for every kind of start, also
+  from a phone or tablet.
+- **The smallest Discord card** no longer cuts off the channel's name on a small phone turned sideways in a browser.
+- **PC controls:** the name of the do not disturb button is never cut off on a low tile, also in English.
 
 ## [0.35.2] - 2026-12-24
 

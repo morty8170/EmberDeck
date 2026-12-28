@@ -26,6 +26,58 @@ const release = (version: string, de: string[], en: string[], details?: { de: Re
     } });
 
 export const releases: Release[] = [
+  release("0.35.3", [
+    "Nach dem Tippen bleibt kein Rahmen mehr stehen, weder um Widgets und Kacheln noch um die Menüleiste. Auch nicht auf Handy und Tablet.",
+    "Updates beenden EmberDeck jetzt sauber. Danach steht nicht mehr „EmberDeck wurde nicht normal beendet“ da, obwohl alles in Ordnung war.",
+    "Shortcuts mit mehreren Schritten starten auch vom Handy. Startet etwas nicht, steht da, warum.",
+    "Importierte Shortcuts mit mehreren Schritten fragen jetzt immer nach, am PC und am Handy.",
+    "Ein iPhone oder iPad, das zu alt für EmberDeck ist, sagt das jetzt klar und nennt, was nötig ist.",
+  ], [
+    "No frame stays after a tap any more, neither around widgets and tiles nor around the menu bar. On phones and tablets too.",
+    "Updates now close EmberDeck properly. It no longer says “EmberDeck did not close normally” afterwards although nothing was wrong.",
+    "Shortcuts with several steps start from your phone too. When something does not start, it says why.",
+    "Imported shortcuts with several steps now always ask, on the PC and on your phone.",
+    "An iPhone or iPad that is too old for EmberDeck now says so clearly and names what is needed.",
+  ], {
+    de: {
+      changed: [
+        "Zu alter Browser (E-BROWSER-OLD): Die Meldung nennt, was nötig ist. Auf iPhone und iPad ist das iOS oder iPadOS 17, auf Android Chrome 122 oder die EmberDeck-App. „Es klappt nicht?“ am PC sagt dasselbe.",
+        "Bilderrahmen am PC: Die Pfeile sind bei Berührung nur zu sehen, solange der Finger auf dem Bild liegt. Links oder rechts tippen blättert weiter wie bisher.",
+        "Mitgelieferte Bausteine aktualisiert (WebView2, Audio, Symbole).",
+      ],
+      fixed: [
+        "Sicherheit: Eine Art importierter Kachel mit mehreren Schritten konnte ohne Nachfrage von einem gekoppelten Handy starten. Sie fragt jetzt immer, auch in Profilen, die du schon hast.",
+        "„Persönliches weglassen“ beim Export lässt jetzt auch die Namen deiner Audiogeräte, gewählte Akku-Geräte, den Bilderordner von Standby und eine eigene Ping-Adresse weg.",
+        "Nach dem Tippen blieb oft ein Rahmen oder eine hellere Fläche um ein Widget, eine Kachel oder die Menüleiste stehen. Mit der Tastatur siehst du den Rahmen weiter.",
+        "Das Setup beendete EmberDeck bei jedem Update mit Gewalt, wenn kein Knopf in der Taskleiste war. Jetzt speichert EmberDeck und schließt sich selbst, und das Update dauert etwa 20 Sekunden kürzer.",
+        "Shortcuts mit mehreren Schritten ohne eigenes Ziel sagten am Handy „Nur am PC möglich.“",
+        "Beim Auswählen eines Programms siehst du nur noch Dateien, die starten können. Fehlt ein Programm, Skript oder Ordner, steht das da. „Abbrechen“ vor dem Start zeigt keinen Fehler mehr.",
+        "„Sicherheit & Kompatibilität“ zeigt jeden Start, den Windows blockiert hat, auch vom Handy.",
+        "iPhone und iPad ab iOS 15.4 bis 16.4 zeigten nur „Bitte die Seite neu laden“ (E-LOAD-FAILED), was nie half.",
+        "Die kleinste Discord-Karte schnitt auf einem quer gehaltenen kleinen Handy im Browser den Namen des Kanals ab.",
+        "PC-Steuerung: Der Name von „Nicht stören“ war auf niedrigen Kacheln auf Englisch abgeschnitten.",
+      ],
+    },
+    en: {
+      changed: [
+        "Browser too old (E-BROWSER-OLD): the message names what is needed. That is iOS or iPadOS 17 on iPhone and iPad, and Chrome 122 or the EmberDeck app on Android. “Not working?” on the PC says the same.",
+        "Photo frame on the PC: when you touch it, the arrows show only while your finger is on the picture. Tapping left or right still turns the pictures as before.",
+        "Updated bundled components (WebView2, audio, icons).",
+      ],
+      fixed: [
+        "Security: one kind of imported tile with several steps could start from a paired phone without a question. It now always asks, also in profiles you already have.",
+        "“Leave out personal data” in an export now also leaves out the names of your audio devices, chosen battery devices, the picture folder of Standby and an own ping address.",
+        "After a tap, a frame or a lighter background often stayed around a widget, a tile or the menu bar. With the keyboard you still see the frame.",
+        "The setup ended EmberDeck by force at every update when it had no taskbar button. Now EmberDeck saves and closes itself, and the update takes about 20 seconds less.",
+        "Shortcuts with several steps and no target of their own said “Only possible on the PC.” on a phone.",
+        "When you choose a program you now only see files that can start. If a program, script or folder is missing, it says so. “Cancel” before a start no longer shows an error.",
+        "“Security & compatibility” shows every start that Windows blocked, also from a phone.",
+        "iPhone and iPad from iOS 15.4 up to 16.4 only showed “Please reload the page” (E-LOAD-FAILED), which never helped.",
+        "The smallest Discord card cut off the channel's name on a small phone turned sideways in a browser.",
+        "PC controls: the name “Do not disturb” was cut off on low tiles.",
+      ],
+    },
+  }),
   release("0.35.2", [
     "Discord am Handy: Tippe oben in der Karte auf den Namen. Dort siehst du alle deine Server, trittst einem Sprachkanal bei und merkst ihn mit dem Stern als Favorit.",
     "Das Wetter ist am Handy sofort da. Tippe darauf und wische durch die Stunden mit Regen, Sonnenaufgang und Sonnenuntergang.",
