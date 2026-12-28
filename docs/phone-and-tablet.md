@@ -1256,6 +1256,10 @@ Honest list of what this feature cannot do (also in [BUGS.md](../BUGS.md)):
 - No full-screen function on the iPhone; the screen orientation cannot be locked on iOS (set the system rotation lock
   instead).
 - An iPhone can only be connected over Wi-Fi, not by cable.
+- The pairing of an iPhone or iPad with a photo of the code, the start from the Home Screen while the PC is off, the start
+  pictures and the quicker return after the lock screen were checked with automated tests and in Safari's engine (WebKit) on
+  the PC, not yet on a real iPhone or iPad.
+- Switching the PC's HDR from a device was checked with simulated screens, not yet with a real one.
 - A device with **Start programs and shortcuts** starts what you built yourself at once, also scripts, key combinations and
   several steps in a row. Only a tile with **Ask every time** (**Jedes Mal fragen**), and one from a file before its first
   start, ask, on the device. Network folders never start from a device. A built widget's labels, values and data sources

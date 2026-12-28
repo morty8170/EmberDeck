@@ -161,6 +161,7 @@ portrait changes and arranges the pages automatically again.
 | **GitHub** | Stars, downloads, issues, pull requests and builds of any repositories; starts with EmberDeck's repository, **+** adds more ([GitHub](integrations.md#github)) |
 | **Steam friends** | Who is online and what they play; needs a free Steam key ([Steam friends](integrations.md#steam-friends)) |
 | **OLED protection** | Blacks out another monitor |
+| **HDR** | One switch per screen that supports HDR, named by where it stands in the Windows display settings (**Left**, **Links**; **Right**, **Rechts**). One such screen: the whole card is the switch. A screen without HDR, one with a mirrored picture or one whose HDR Windows holds back, for example on battery, says so; some screens report HDR only after it is switched on in their own menu. The screen can go dark for a moment while Windows switches. A [shortcut](#shortcuts-pc-actions-and-hotkeys) can switch HDR as well, and so can a phone or tablet with the right [PC controls](phone-and-tablet.md#rights-and-privacy) |
 | **Notifications** | Recent notifications |
 | **Calendar**, **Home switches** | Need [Home Assistant](integrations.md#home-assistant). When not all chosen switches fit, **+N** opens a list of all of them; when the events cannot be fetched, the calendar keeps the last ones marked "not updated" |
 | **Discord** | Needs the [Discord integration](integrations.md#discord) |

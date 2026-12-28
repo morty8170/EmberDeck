@@ -1,8 +1,8 @@
 # Frequently asked questions
 
 **What does EmberDeck cost?**
-Nothing. EmberDeck is free and open source under the MIT License. There is no paid version, account, advertising or
-data collection.
+Nothing. EmberDeck is free and open source under the MIT License. There is no paid version, no account and no
+advertising, and nothing is collected unless you agree (see **Does EmberDeck collect data?** below).
 
 **Do I need a touchscreen?**
 No. EmberDeck is designed for small touch panels but works with mouse and keyboard on any monitor, including your
@@ -23,7 +23,7 @@ real phones and tablets beyond one iPhone yet. See
 
 **Which screens work best?**
 Small secondary panels from 7 to 10 inches, for example 1024 × 600, 1280 × 720, 1280 × 800 or 1920 × 1200, in landscape.
-Wide bar displays work too. Portrait panels get their own 6 × 12 arrangement of the Home pages (see
+Wide bar displays work too. Portrait panels get their own 12 × 24 arrangement of the Home pages (see
 [Portrait screens](user-guide.md#portrait-screens)).
 
 **Is there an English interface?**
@@ -59,6 +59,16 @@ has not been published yet.
 **Why does the view not change by itself any more?**
 Since 0.20.0 the automatic view switch (for example to Gaming while a game runs) is off by default, also for existing
 setups, because it surprised people. Switch it on under **Settings → Automatic modes → Switch views automatically**.
+
+**Why does my shortcut start without asking?**
+Since 0.36, what you build yourself starts at once, whatever it does, and so do the buttons of your own widgets. If you
+would rather see what is about to happen, switch on **Ask every time** (**Jedes Mal fragen**) for that shortcut or button.
+What comes from somebody else's file asks once, before its first start. Details:
+[Shortcuts](user-guide.md#shortcuts-pc-actions-and-hotkeys).
+
+**Where is the widget builder?**
+You edit your own widgets on the dashboard now: hold a custom widget and tap **Edit widget** (**Widget bearbeiten**). Your
+widgets and templates are still there. See [Your own widgets](user-guide.md#your-own-widgets).
 
 **How do I find a setting?**
 Tap the magnifier in **Settings** and type; typos and other words are fine ("ton", "theme",

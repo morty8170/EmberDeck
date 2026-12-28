@@ -153,6 +153,9 @@ powershell -File scripts/Test-Installer.ps1                # … installed, repa
 - `Test-UI.ps1` starts both hosts with their own temporary data folder; the dashboard tests set up the default
   dashboard there and refuse a host that uses the normal profile. Your own profile is never read or changed. Both
   hosts get `--no-agents`: an automatic run never asks Codex or Claude with your accounts.
+- **HDR in Debug builds**: they read the HDR state of your screens but never switch one, so no test makes your screen go
+  dark; `--hdr-switch` allows it for a trial by hand. Release builds do not contain that switch
+  (`scripts/security/Test-ReleaseArtifacts.ps1` looks for it).
 - **Codex end-to-end tests (opt-in)**: two dashboard tests run real tasks through the installed Codex (optional) with
   your account. They are skipped unless you ask for them: start a Debug host of your own with an empty data folder and
   without `--no-agents`, then run them against its port:
