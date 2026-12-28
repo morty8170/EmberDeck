@@ -144,10 +144,13 @@ for connections from your own home network. It is described in [Phone and tablet
 
 - **Where it listens:** on one private address of a real network adapter (never a VPN or virtual adapter) and one port
   (default `47823`), only while Windows calls that network **Private**; it stops within 5 seconds otherwise. When the
-  PC gets a new address, the server moves to it and the settings say that iPhone and iPad need pairing again and an Android phone needs the cable once. A Windows
+  PC gets a new address, the server moves to it and the settings say that iPhone and iPad need a new icon and pairing again and an Android phone needs the cable once. A Windows
   Firewall rule named **EmberDeck Remote Display** allows TCP port `47823` for the private profile and the local subnet
   only, for EmberDeck's program. EmberDeck creates it after you confirm (or the installer, for all users, if you chose
   a phone or tablet).
+- **The page in the browser:** the browser of a phone or tablet may keep EmberDeck's page (its start page, scripts and
+  manifest, none of your data). It is meant to let the icon open while the PC is off. A photo of the pairing code is
+  read on the device and never sent.
 - **No encryption:** the connection is plain HTTP on your home network, also when a phone uses the slower HTTP
   connection instead of the live one (Safari). Pairing and every command are signed, but the content that the phone
   shows can be read by anyone who can read your Wi-Fi traffic.
@@ -249,8 +252,8 @@ for connections from your own home network. It is described in [Phone and tablet
   access](remote-access.md)). `remote.json` keeps
   the switch and, only if you enter it, the PC's Tailscale name (`….ts.net`). The EmberDeck app keeps the address for on
   the road beside its Wi-Fi address, and so does a paired page in a browser, in that page's storage beside its pairing key,
-  until you turn the remote access off. While it is on, the browser may also keep EmberDeck's page itself, so its icon
-  opens away from home; that page holds none of your data. If the PC is updated while the phone is on the road, the page
+  until you turn the remote access off. The page the browser keeps opens away from home, too; it holds none of your
+  data. If the PC is updated while the phone is on the road, the page
   opens at the VPN address with a one-time handover, which lives in the address for a moment and is removed at once, and
   keeps a separate credential of the same device there. The problem report holds only states and yes/no flags for all
   this, never the address or the name.

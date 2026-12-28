@@ -121,6 +121,10 @@ public sealed record RemoteStatus(
     /// did, once it is stored, and as soon as another window is opened or this one is ended.</summary>
     public string? PairingState { get; init; }
 
+    /// <summary>Which screen the phone says it shows while the pairing window is open (<see cref="RemotePairSteps"/>: "home",
+    /// "code"); null while it said nothing. A hint for the dialog's pages, never more.</summary>
+    public string? PairingStep { get; init; }
+
     /// <summary>How many paired devices the one-time raise of the rights gave more (F2), while the card about it in "Handy
     /// &amp; Tablet" is not closed ("remote.defaults" <c>noticeSeen</c>); null: no card (<see cref="RemoteConfig.GrantsNotice"/>).</summary>
     public int? GrantsRaised { get; init; }

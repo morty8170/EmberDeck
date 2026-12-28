@@ -343,7 +343,7 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
         return remoteChanged();
       case "remote.vpn.firewall": remote.vpn.firewall = args?.action === "remove" ? "missing" : "ok"; return remoteChanged();
       case "remote.pair.start":
-        remote.pairing = { ...remote.demoPairing, expires: new Date(Date.now() + 120_000).toISOString(), manualExpires: new Date(Date.now() + 600_000).toISOString() };
+        remote.pairing = { ...remote.demoPairing, expires: new Date(Date.now() + 600_000).toISOString(), manualExpires: new Date(Date.now() + 600_000).toISOString() };
         return remoteChanged();
       case "remote.pair.cancel": remote.pairing = null; return remoteChanged();
       case "remote.device.set": {

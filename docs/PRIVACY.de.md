@@ -154,9 +154,12 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
 - **Wo es lauscht:** an einer privaten Adresse eines echten Netzwerkadapters (nie eines VPN- oder virtuellen Adapters)
   und einem Port (Standard `47823`), nur solange Windows das Netzwerk als **Privat** führt; sonst stoppt es binnen
   5 Sekunden. Bekommt der PC eine neue Adresse, zieht der Server dorthin um, und die Einstellungen sagen, dass
-  iPhone und iPad neu gekoppelt werden müssen und ein Android-Handy einmal ans Kabel muss. Eine Windows-Firewall-Regel **EmberDeck Remote Display** erlaubt
+  iPhone und iPad ein neues Symbol und eine neue Kopplung brauchen und ein Android-Handy einmal ans Kabel muss. Eine Windows-Firewall-Regel **EmberDeck Remote Display** erlaubt
   TCP-Port `47823` nur für das private Profil und das lokale Subnetz, nur für EmberDecks Programm. EmberDeck legt sie
   nach deiner Bestätigung an (oder der Installer bei „für alle Benutzer“, wenn du „Handy & Tablet“ gewählt hast).
+- **Die Seite im Browser:** Der Browser eines Handys oder Tablets darf EmberDecks Seite behalten (Startseite, Skripte und
+  Manifest, keine deiner Daten). Das soll das Symbol auch dann öffnen, wenn der PC aus ist. Ein Foto des
+  Kopplungscodes wird auf dem Gerät gelesen und nie verschickt.
 - **Keine Verschlüsselung:** Die Verbindung ist einfaches HTTP im Heimnetz, auch wenn ein Handy statt der
   Live-Verbindung die langsamere HTTP-Verbindung nutzt (Safari). Kopplung und jeder Befehl sind signiert, aber den
   Inhalt, den das Handy zeigt, kann mitlesen, wer deinen WLAN-Verkehr lesen kann.

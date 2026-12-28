@@ -132,6 +132,8 @@ public sealed partial class RemoteController : IDisposable
     private PairingOffer? _offer;
     // The window a device used last and what came of it (RemotePairStates): it counts only while no other window was opened.
     private (PairingOffer Offer, string? State)? _used;
+    /// <summary>How far the phone said it is, for the window it said it to (<see cref="RemotePairSteps"/>).</summary>
+    private (PairingOffer Offer, string Step)? _phoneAt;
     // Stopped for an update or the end of EmberDeck: nothing starts the server again until Restart or a change by hand.
     private bool _halted;
     // The USB mode: makes the adb side for a port and adb folder; the current one (kept while both stay); why its
@@ -723,6 +725,22 @@ public sealed partial class RemoteController : IDisposable
     {
         if (served.Loopback)
             Answered(RemoteUsbOpenStates.Loaded, null, [RemoteUsbOpenStates.Opening, RemoteUsbOpenStates.NoResponse, RemoteUsbOpenStates.Refused]);
+        else if (served.Step is { } step) PhoneAt(step);
+    }
+
+    /// <summary>A page that is not paired yet says which screen it shows: kept for the open pairing window, only forwards, so
+    /// a window raises the status at most twice, whoever asks and however often.</summary>
+    private void PhoneAt(string step)
+    {
+        if (_server?.Pairing.IsOpen(_now()) != true) return;
+        lock (_gate)
+        {
+            if (_offer is not { } offer) return;
+            var known = _phoneAt is { } at && ReferenceEquals(at.Offer, offer) ? at.Step : null;
+            if (!RemotePairSteps.Further(step, known)) return;
+            _phoneAt = (offer, step);
+        }
+        Raise();
     }
 
     /// <summary>The loopback listener refused the page itself (the request's thread); refusals of other paths or of the LAN
@@ -977,7 +995,9 @@ public sealed partial class RemoteController : IDisposable
             throw new InvalidOperationException("Handy & Tablet ist gerade nicht bereit. Den Grund zeigt der Status unter Einstellungen → Handy & Tablet.");
         // A pairing while the one-time raise is pending could be lifted by it later (RemoteController.Defaults.cs).
         RequireRaised();
-        var offer = _server.Pairing.Start(_now());
+        // Over the network the code is for an iPhone or iPad: its camera reads it first, and its Home Screen app photographs it
+        // once more after the page was added there. Only over the cable it stays short.
+        var offer = _server.Pairing.Start(_now(), qrAsLongAsCode: _server.Listening || _server.VpnBinding != null);
         lock (_gate)
         {
             _offer = offer;
@@ -1232,12 +1252,13 @@ public sealed partial class RemoteController : IDisposable
         string? usbReason;
         RemoteAdbDownload? download;
         RemoteUsbOpened? opened;
-        string? pairingState;
+        string? pairingState, pairingStep;
         lock (_gate)
         {
             (config, reason, rule, category, offer, addressChangedAt) = (_config, _reason, _rule, _category, _offer, _addressChangedAt);
             (usb, usbReason, download, opened) = (_usb, _usbReason, _downloadState, _opened);
             pairingState = _used is { } used && ReferenceEquals(used.Offer, offer) ? used.State : null;
+            pairingStep = _phoneAt is { } at && ReferenceEquals(at.Offer, offer) ? at.Step : null;
         }
         var binding = _server is { Listening: true } server ? server.Binding : null;
         var loopback = _server?.LoopbackBinding;
@@ -1272,6 +1293,7 @@ public sealed partial class RemoteController : IDisposable
         {
             AppAutoUpdate = config.AppAutoUpdate,
             PairingState = pairingState,
+            PairingStep = pairing != null ? pairingStep : null,
             GrantsRaised = RaisedNotice(config),
             Vpn = VpnStatus(config),
         };

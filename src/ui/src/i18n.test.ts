@@ -31,6 +31,7 @@ import "./locales/en-devices35";
 import "./locales/en-start35";
 import "./locales/en-cards-play";
 import "./locales/en-pair35";
+import "./locales/en-webapp";
 import "./locales/en-power-plan";
 import "./locales/en-limits-device";
 import "./locales/en-cards-info";

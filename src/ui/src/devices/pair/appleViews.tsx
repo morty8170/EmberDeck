@@ -1,18 +1,18 @@
-// The way of an iPhone or iPad, without a cable: scan the QR code, put EmberDeck on the Home Screen, type the short code
-// there, compare the number in the Windows dialog. The codes belong to one pairing window (usePairWindow.ts).
+// The way of an iPhone or iPad, without a cable: scan the QR code, put EmberDeck on the Home Screen, photograph the same code
+// there (or type the short one), compare the number in the Windows dialog. The codes belong to one pairing window (usePairWindow.ts).
 import "../../locales/en-pair35";
 import "../../locales/en-remote-pc";
-import { LockOpen, RefreshCw, Settings2, Share, ShieldCheck, SquarePlus, Wifi, WifiOff } from "lucide-react";
+import "../../locales/en-webapp";
+import { LockOpen, RefreshCw, Settings2, ShieldCheck, Wifi, WifiOff } from "lucide-react";
 import type { RemoteStatus } from "../../commands";
-import { Marked } from "../../dialogs/Marked";
 import { locale, t } from "../../i18n";
+import { HomeStepRows } from "../../remote/homeSteps";
 import { PairingQr } from "../../remote/PairingQr";
-import { BrandMark } from "../../Splash";
 import type { DeviceKind } from "../deviceKind";
 import { firewallHint, notListeningReason, switchedOff } from "../statusLine";
 import { PairScene } from "./PairScene";
 import { offStep, type TurnOn } from "./turnOn";
-import { QR_SECONDS, type PairWindow } from "./usePairWindow";
+import type { PairWindow } from "./usePairWindow";
 import { Note, Wait, type Repair, type StepView } from "./view";
 
 export type AppleStep = "scan" | "home" | "code";
@@ -74,14 +74,13 @@ function notReadyView(context: AppleContext): StepView {
   };
 }
 
-/** The QR code with the time it has left; the same place offers a new one when it is over. */
+const validUntil = (at: string) => t("Der Code gilt bis {time}.", { time: new Date(at).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) });
+/** The QR code and until when it holds; the same place offers a new one when it is over. */
 function QrPicture({ win }: { win: PairWindow }) {
   const { state, pairing, qrLeft, start } = win;
   if (pairing && state === "open" && qrLeft > 0) return <div className="pairing-qr-box">
     <PairingQr value={pairing.url} size={208} label={t("QR-Code zum Koppeln")} />
-    <div className="pairing-expiry" role="progressbar" aria-label={t("QR-Code gültig")} aria-valuemin={0} aria-valuemax={QR_SECONDS}
-      aria-valuenow={qrLeft} aria-valuetext={t("noch {s} s", { s: qrLeft })}><span style={{ width: `${(qrLeft / QR_SECONDS) * 100}%` }} /></div>
-    <small>{t("Noch {s} s gültig", { s: qrLeft })}</small>
+    <small>{validUntil(pairing.expires)}</small>
   </div>;
   return <div className="pairing-qr-box"><div className="pairing-qr-empty">
     {state === "starting" || state === "closed" ? <Wait>{t("Der Code kommt …")}</Wait> : <>
@@ -89,6 +88,12 @@ function QrPicture({ win }: { win: PairWindow }) {
       <button className="secondary-button" onClick={start}><RefreshCw size={16} aria-hidden="true" />{t("Neuen Code zeigen")}</button>
     </>}
   </div></div>;
+}
+
+/** The address, which breaks before its port where it has to. */
+function AddressText({ origin }: { origin: string }) {
+  const port = /:\d+$/.exec(origin)?.[0] ?? "";
+  return <p className="device-pair-address">{origin.slice(0, origin.length - port.length)}{port && <><wbr />{port}</>}</p>;
 }
 
 /** The short code in one line; where that is too narrow, in two halves. */
@@ -114,7 +119,7 @@ export function appleView(step: AppleStep, context: AppleContext): StepView {
           <Note icon={<Wifi size={18} />}>{t("PC und {device} brauchen dasselbe WLAN.", { device })}</Note>
           <Note icon={<LockOpen size={18} />}>{t("Unverschlüsselt im WLAN – nur im eigenen Heimnetz nutzen")}</Note>
         </> : <Note icon={<ShieldCheck size={18} />}>{t("Dein {device} muss dafür mit Tailscale verbunden sein.", { device })}</Note>}
-        {origin && <div className="pairing-typed"><p>{t("Oder tippe diese Adresse in Safari ein:")}</p><p className="device-pair-address">{origin}</p></div>}
+        {origin && <div className="pairing-typed"><p>{t("Oder tippe diese Adresse in Safari ein:")}</p><AddressText origin={origin} /></div>}
       </>,
       next: onward,
     };
@@ -123,32 +128,27 @@ export function appleView(step: AppleStep, context: AppleContext): StepView {
     id: "home", title: t("Zum Home-Bildschirm"),
     lead: t("So startet EmberDeck wie eine App."),
     picture: <PairScene name="home" kind={look} />,
-    more: <ol className="pairing-rows">
-      <li><span aria-hidden="true"><Share size={22} /></span><span><Marked text={t("Tippe in Safari auf **Teilen**.")} /><small><Marked text={t("Nicht zu sehen? Tippe zuerst auf **…**")} /></small></span></li>
-      <li><span aria-hidden="true"><SquarePlus size={22} /></span><span><Marked text={t("Wähle **Zum Home-Bildschirm**.")} /></span></li>
-      <li><span aria-hidden="true"><BrandMark size={23} /></span><span><Marked text={t("Öffne **EmberDeck** auf dem Home-Bildschirm.")} /></span></li>
-    </ol>,
+    more: <ol className="pairing-rows"><HomeStepRows browser={{ way: look === "ipad" ? "top" : "menu", webApp: true }} /></ol>,
     next: onward,
   };
   if (win.state === "used") return compareView({ device, look, again: win.start, againLabel: t("Neuen Code zeigen") });
   if (win.state === "declined" || win.state === "dropped") return refusedView({ device, look, declined: win.state === "declined", next: { label: t("Neuen Code zeigen"), run: win.start } });
-  const until = win.pairing ? new Date(win.pairing.manualExpires) : null;
-  const valid = win.state === "open" && win.codeLeft > 0 && until, coming = win.state === "starting" || win.state === "closed";
+  const valid = win.state === "open" && win.codeLeft > 0 && win.pairing, coming = win.state === "starting" || win.state === "closed";
   if (!valid && !coming) return {
-    id: "code-over", title: t("Code eingeben"), symptom: "pairing", alert: true,
+    id: "code-over", title: t("Code fotografieren"), symptom: "pairing", alert: true,
     lead: win.state === "failed" ? t("Das hat nicht geklappt.") : t("Der Code ist abgelaufen."),
-    picture: <PairScene name="code" kind={look} problem />,
+    picture: <PairScene name="photo" kind={look} problem />,
     more: <p className="pairing-say">{t("Mit einem neuen Code geht es weiter.")}</p>,
     next: { label: t("Neuen Code zeigen"), run: win.start },
   };
   return {
-    id: "code", title: t("Code eingeben"), symptom: "pairing",
-    lead: t("Tippe diesen Code in EmberDeck auf deinem {device} ein.", { device }),
-    picture: <PairScene name="code" kind={look} />,
+    id: "code", title: t("Code fotografieren"), symptom: "pairing",
+    lead: t("Tippe in EmberDeck auf deinem {device} auf „Code fotografieren“.", { device }),
+    picture: <QrPicture win={win} />,
     more: valid ? <>
       <div className="pairing-code-box">
-        <CodeText code={win.pairing!.code} />
-        <small>{t("Der Code gilt bis {time}.", { time: until.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) })}</small>
+        <small>{t("Oder tippe dort diesen Code ein:")}</small>
+        <CodeText code={valid.code} />
       </div>
       <Wait>{t("Warte auf dein {device} …", { device })}</Wait>
       <Note icon={<ShieldCheck size={18} />}>{t("Zum Schluss öffnet sich am PC ein Fenster. Dort lässt du das Gerät zu.")}</Note>

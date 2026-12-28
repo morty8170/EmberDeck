@@ -131,10 +131,6 @@ export const enRemote: Record<string, string> = {
   "Klappt es weiter nicht? Am PC: Einstellungen → Handy & Tablet → „Es klappt nicht?“ prüft die Verbindung.": "Still not working? On the PC: Settings → Phone & tablet → “Not working?” (on a German PC: Einstellungen → Handy & Tablet → „Es klappt nicht?“) checks the connection.",
   "Diagnose anzeigen": "Show diagnostics",
   "Erst zum Home-Bildschirm": "First to the Home Screen",
-  "Auf iPhone und iPad läuft EmberDeck am besten als App vom Home-Bildschirm: ohne Browserleiste und mit eigener Kopplung.": "On iPhone and iPad EmberDeck works best as an app from the Home Screen: without the browser bar and with its own pairing.",
-  "In Safari auf „Teilen“ tippen.": "Tap “Share” in Safari.",
-  "„Zum Home-Bildschirm“ wählen und hinzufügen.": "Choose “Add to Home Screen” and add it.",
-  "EmberDeck dort öffnen und mit dem kurzen Code vom PC koppeln.": "Open EmberDeck there and pair it with the short code from the PC.",
   "Im Browser fortfahren": "Continue in the browser",
   // Device sheet, keeping the screen on, standby
   "Dieses Gerät": "This device",

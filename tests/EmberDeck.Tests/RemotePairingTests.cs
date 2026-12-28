@@ -91,6 +91,30 @@ public sealed class RemotePairingTests : IDisposable
         Assert.Equal("code", byCode!.Via);
     }
 
+    /// <summary>An iPhone or iPad reads the QR code a second time, inside the Home Screen app: its secret then holds as long
+    /// as the short code beside it. A secret for the cable never does.</summary>
+    [Fact]
+    public void The_qr_secret_lasts_as_long_as_the_short_code_only_when_asked_for_and_never_with_a_cable_secret()
+    {
+        var pairing = new RemotePairing();
+        var offer = pairing.Start(T0, qrAsLongAsCode: true);
+        Assert.Equal((T0 + RemotePairing.ManualLifetime, offer.ManualExpires), (offer.Expires, offer.Expires));
+        var inTime = NonceS();
+        Assert.Equal(PairResult.Ok, pairing.TryVerify(inTime, Pair(Qr(offer), inTime), T0.AddMinutes(9), out var pending));
+        Assert.Equal("qr", pending!.Via);
+        // Once is once, however long it would have held.
+        var again = NonceS();
+        Assert.Equal(PairResult.Closed, Verify(pairing, Pair(Qr(offer), again), again, T0.AddMinutes(9)));
+
+        var late = new RemotePairing();
+        offer = late.Start(T0, qrAsLongAsCode: true);
+        var over = NonceS();
+        Assert.Equal(PairResult.Closed, Verify(late, Pair(Qr(offer), over), over, T0 + RemotePairing.ManualLifetime));
+
+        Assert.Throws<ArgumentException>(() => new RemotePairing().Start(T0, cable: true, qrAsLongAsCode: true));
+        Assert.Equal(T0 + RemotePairing.QrLifetime, new RemotePairing().Start(T0, cable: true).Expires);
+    }
+
     [Fact]
     public void OpenViaAppPairsWithViaApp()
     {

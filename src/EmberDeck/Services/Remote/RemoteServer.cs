@@ -627,13 +627,13 @@ public sealed partial class RemoteServer : IAsyncDisposable
         }
         if (!_files.TryGet(path, out var file)) { Status(response, StatusCodes.Status404NotFound); return; }
         response.ContentType = file.ContentType;
-        response.Headers.CacheControl = file.Immutable ? RemoteStatic.ImmutableCache : RoadOf(binding) != null && RemoteStatic.IsStartFile(path) ? RemoteStatic.StartCache : "no-store";
+        response.Headers.CacheControl = file.Immutable ? RemoteStatic.ImmutableCache : !binding.Vpn && !binding.Loopback && RemoteStatic.IsStartFile(path) ? RemoteStatic.StartCache : "no-store";
         var (body, encoding) = file.For(request.Headers.AcceptEncoding);
         if (file.Compressible) response.Headers.Vary = "Accept-Encoding";
         if (encoding != null) response.Headers.ContentEncoding = encoding;
         response.ContentLength = body.Length;
         if (get) await response.Body.WriteAsync(body, context.RequestAborted).ConfigureAwait(false);
-        if (get && route == RemoteRouteClasses.Doc) NoteDocument(RemoteListeners.Of(binding));
+        if (get && route == RemoteRouteClasses.Doc) NoteDocument(RemoteListeners.Of(binding), RemotePairSteps.Of(raw));
     }
 
     /// <summary>The VPN listener as the pages of <paramref name="binding"/>'s listener may use it on the road: only the LAN
@@ -725,9 +725,9 @@ public sealed partial class RemoteServer : IAsyncDisposable
         catch (Exception ex) { Log.Info(Area, "refused handler: " + ex.GetType().Name); }
     }
 
-    private void NoteDocument(string listener)
+    private void NoteDocument(string listener, string? step)
     {
-        var served = RefusalLog.Served(listener);
+        var served = RefusalLog.Served(listener) with { Step = step };
         try { DocumentServed?.Invoke(served); }
         catch (Exception ex) { Log.Info(Area, "document handler: " + ex.GetType().Name); }
     }

@@ -416,7 +416,8 @@ public sealed partial class RemoteControllerTests : IDisposable
         Assert.StartsWith("http://" + Home + ":47823/#pair=", pairing.Url);
         Assert.Equal(22, pairing.Url[(pairing.Url.IndexOf("#pair=", StringComparison.Ordinal) + 6)..].Length); // 128 bits, base64url
         Assert.Matches("^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$", pairing.Code);
-        Assert.Equal(T0 + RemotePairing.QrLifetime, pairing.Expires);
+        // Read once by the camera and once more inside the Home Screen app: both codes hold equally long.
+        Assert.Equal(T0 + RemotePairing.ManualLifetime, pairing.Expires);
         Assert.Equal(T0 + RemotePairing.ManualLifetime, pairing.ManualExpires);
         Assert.True(_server.Pairing.IsOpen(T0));
 
@@ -461,6 +462,52 @@ public sealed partial class RemoteControllerTests : IDisposable
         Assert.Equal(RemotePairStates.Declined, controller.Status().PairingState);
         controller.CancelPairing();
         Assert.Null(controller.Status().PairingState);
+    }
+
+    /// <summary>The page of a device that is not paired yet says which of its screens it shows: a hint that turns the pages
+    /// of the pairing dialog, only for the window that is open, only forwards, and never from the cable.</summary>
+    [Fact]
+    public async Task The_status_says_how_far_the_phone_is_while_a_pairing_window_is_open()
+    {
+        var controller = Controller();
+        await controller.Start();
+        var raised = 0;
+        controller.Changed += () => Interlocked.Increment(ref raised);
+        _server.Serve(false, RemotePairSteps.Home);
+        Assert.Null(controller.Status().PairingStep);
+        Assert.Equal(0, raised);
+
+        controller.StartPairing();
+        raised = 0;
+        _server.Serve(false);
+        _server.Serve(true, RemotePairSteps.Home);
+        Assert.Null(controller.Status().PairingStep);
+        Assert.Equal(0, raised);
+        _server.Serve(false, RemotePairSteps.Home);
+        Assert.Equal("home", controller.Status().PairingStep);
+        _server.Serve(false, RemotePairSteps.Code);
+        Assert.Equal("code", controller.Status().PairingStep);
+        // Again and again, or back: nothing new, so nothing is raised.
+        for (var i = 0; i < 5; i++) { _server.Serve(false, RemotePairSteps.Code); _server.Serve(false, RemotePairSteps.Home); }
+        Assert.Equal("code", controller.Status().PairingStep);
+        Assert.Equal(2, raised);
+        Assert.Contains("\"pairingStep\":\"code\"", System.Text.Json.JsonSerializer.Serialize(controller.Status(), JsonOptions.Default), StringComparison.Ordinal);
+
+        // A new window starts at the front, and an ended one says nothing.
+        controller.StartPairing();
+        Assert.Null(controller.Status().PairingStep);
+        _server.Serve(false, RemotePairSteps.Home);
+        controller.CancelPairing();
+        Assert.Null(controller.Status().PairingStep);
+        _server.Serve(false, RemotePairSteps.Code);
+        Assert.Null(controller.Status().PairingStep);
+
+        // Nor does one whose time is over: a page still open somewhere raises nothing any more.
+        controller.StartPairing();
+        _clock += RemotePairing.ManualLifetime + TimeSpan.FromSeconds(1);
+        raised = 0;
+        _server.Serve(false, RemotePairSteps.Home);
+        Assert.Equal(0, raised);
     }
 
     [Fact]
@@ -1339,6 +1386,9 @@ public sealed partial class RemoteControllerTests : IDisposable
         Assert.True(controller.Status().Usb!.Listening);
         var status = controller.StartPairing();
         Assert.StartsWith("http://127.0.0.1:47823/#pair=", status.Pairing!.Url);
+        // Nobody scans it twice there, so its long secret stays short-lived (THREAT_MODEL T20).
+        Assert.Equal(T0 + RemotePairing.QrLifetime, status.Pairing.Expires);
+        Assert.Equal(T0 + RemotePairing.ManualLifetime, status.Pairing.ManualExpires);
     }
 
     /* ---------------- devices ---------------- */
@@ -2099,7 +2149,7 @@ public sealed partial class RemoteControllerTests : IDisposable
         /// <summary>A refusal as the real server announces it (code, route class, listener).</summary>
         public void Refuse(string code, string route, bool loopback) => Refused?.Invoke(new RemoteRefusal(code, route, loopback, T0));
         /// <summary>The page went out with 200 on a listener.</summary>
-        public void Serve(bool loopback) => DocumentServed?.Invoke(new RemoteDocumentServed(loopback, T0));
+        public void Serve(bool loopback, string? step = null) => DocumentServed?.Invoke(new RemoteDocumentServed(loopback, T0) { Step = step });
     }
 
     /// <summary>The controller's waits on a fake clock: each asked time is recorded; <see cref="EndAll"/> lets the running
