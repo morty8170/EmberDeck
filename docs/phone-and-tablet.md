@@ -499,6 +499,7 @@ What each widget does with direct controls:
 | **Mute mic** (right **Control**), **Do not disturb** and **OLED protection** (right **PC controls**) | The whole card is the switch. |
 | **Audio device** (right **Control**) | Every output is a tile, the active one has a check mark: tap another one and it becomes the Windows default. Where there is room, the microphones stand there too. The smallest card switches between two outputs with a tap; with more it opens the list. Hold the card, or tap **+N**, for all outputs and microphones. |
 | **Home switches** (optional Home Assistant; right **Control** and the data area **Smart home**) | Each device is a tile: tap to switch it, drag up or down to dim a light, move a cover or set a fan's speed or a player's volume, hold for details. A script or scene starts with a tap (with **Home Assistant scripts and scenes**). **+N** opens all devices. Thermostats are shown read-only. |
+| **Capture** (**Aufnahme**, right **PC controls**) | A tap takes the screenshot or saves the clip on the PC, and the key says **Saved on the PC** (**Am PC gespeichert**). No picture, name or folder goes to the device. Choosing an area, looking at captures and switching clips on stay on the PC; not while Windows is locked. |
 | **HDR** (right **PC controls**) | One switch per screen of the PC that supports HDR, named by where it stands (**Left**, **Links**). One such screen: the whole card is the switch. **+N** opens the screens that do not fit. |
 | **PC controls** (right **PC controls**) | Tiles of equal size. Drag on brightness or volume to set it, tap it for every monitor or for the mixer; tap **Do not disturb** or OLED protection to switch it; tap the power plan for the next one, hold it (or use **All power plans**, **Alle Energiepläne**) for the list. The volume tile follows **Control**, and lock, sleep, restart and shut down need **PC actions** and still ask first. **+N** opens the tiles that do not fit. |
 | **Power plan** (right **PC controls**) | Every plan is a button, the active one has a check mark. A card with room for one button goes to the next plan with a tap; hold it for all of them. |
@@ -640,8 +641,8 @@ update switches it on. It needs **Control**, and **View only** switches it off.
 - **When something is refused, the phone says where to allow it.** A widget or button whose right or data area is off
   shows **Not shared with this device** (**Für dieses Gerät nicht freigegeben**) and the way to it on the PC: **Phone &
   tablet**, the device's name, **Settings**, **Rights** and the name of the right or data area. Every dashboard widget
-  works on a device behind its right or data area, except the cards **From your phone** (**Vom Handy**) and **Capture**
-  (**Aufnahme**), which stay on the PC; a part that belongs to managing EmberDeck says **This part stays on the PC.** (**Dieser Teil bleibt am PC.**).
+  works on a device behind its right or data area, except the card **From your phone** (**Vom Handy**), which stays
+  on the PC; a part that belongs to managing EmberDeck says **This part stays on the PC.** (**Dieser Teil bleibt am PC.**).
 - Videos and web wallpapers are not shown on phones.
 - The phone shows a small dot for the connection state and a discreet note **Unencrypted (home network)**
   (**Unverschlüsselt (Heimnetz)**) in a slim strip above the cards; over the [remote access](remote-access.md) it says **Over VPN – encrypted

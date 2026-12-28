@@ -624,6 +624,12 @@ mute the microphone, toggle do not disturb or OLED protection, control media, mu
 hide EmberDeck, **Sleep timer 30 minutes on/off** or **Next power plan**. Combinations already used by Windows or other
 programs are flagged. Hotkeys can be turned off completely.
 
+### An area or a window
+
+**Area** (**Bereich**) is one more key for the **Capture** card (**Aufnahme**). The PC's screens freeze: drag for an area or click
+a window. <kbd>Esc</kbd>, the right mouse button or a second tap on the key cancels. While a game is in front, the key takes the
+whole screen instead, so the game stays in front.
+
 ### The last seconds as a clip
 
 The **Capture** card (**Aufnahme**) can also save what just happened. This is off until you switch it on, and needs Windows 11

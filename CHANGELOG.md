@@ -34,6 +34,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
   Windows or sleep throws it away, and EmberDeck uploads nothing. The PC's sound includes voices from calls, so let the
   others know. Clips need Windows 11 and a video chip that can encode H.264.
   [The last seconds as a clip](docs/user-guide.md#the-last-seconds-as-a-clip).
+- **A screenshot of an area or a window.** The key **Area** (**Bereich**) freezes the PC's screens: drag for an area, click for
+  a window, Escape cancels. In a game it takes the whole screen instead, so the game stays in front.
+- **Take a screenshot or save a clip from a phone or tablet** with the right **PC controls** (**PC-Steuerung**), also from a
+  device that had this right before the update. The files stay on the PC: the device sees no picture, no name and no folder,
+  and clips are switched on at the PC only.
 - **HDR with one tap.** The new **HDR** widget has a switch for every screen that supports it, named by where the screen
   stands (**Left**, **Links**). A phone or tablet with the right **PC controls** (**PC-Steuerung**) can use it as well, also
   one that had this right before the update. A screen without HDR, one with a mirrored picture or one whose HDR Windows
