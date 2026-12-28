@@ -34,7 +34,7 @@ Write-Host "[java-test] javac ($($pure.Count) App-Dateien ohne Android-Klassen, 
 Invoke-Tool (Join-Path $Jdk 'bin\javac.exe') @('--release', '17', '-encoding', 'UTF-8', '-Xlint:all,-options', '-d', (Join-Path $out 'classes'), "@$list") | Out-Null
 
 $ErrorActionPreference = 'Continue'
-& (Join-Path $Jdk 'bin\java.exe') -cp (Join-Path $out 'classes') TestRunner @classes 2>&1 | ForEach-Object { "$_" } | ForEach-Object {
+& (Join-Path $Jdk 'bin\java.exe') "-Demberdeck.fixtures=$(Join-Path $AndroidRepo 'tests\EmberDeck.Tests\Fixtures')" -cp (Join-Path $out 'classes') TestRunner @classes 2>&1 | ForEach-Object { "$_" } | ForEach-Object {
     $color = if ($_ -like 'FAIL*') { 'Red' } elseif ($_ -match '^\d+ passed, 0 failed$') { 'Green' } elseif ($_ -match '^\d+ passed') { 'Red' } else { 'Gray' }
     Write-Host $_ -ForegroundColor $color
 }

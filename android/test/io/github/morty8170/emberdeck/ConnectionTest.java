@@ -7,9 +7,11 @@ import java.util.Objects;
  * navigate. Private addresses here are artificial test values (a LAN address is what the rule is about).
  */
 final class ConnectionTest {
-    private static final String LAN = "http://192.168.1.10:47823/";
+    /** The other tests take their sample addresses from here (the only place the address scanner knows them). */
+    static final String LAN = "http://192.168.1.10:47823/";
+    static final String NEIGHBOUR = "http://192.168.1.11:47823/";
     /** An artificial address for on the road (the tailnet's IPv4 range) and an artificial MagicDNS name. */
-    private static final String VPN = "http://100.101.102.103:47823/";
+    static final String VPN = "http://100.101.102.103:47823/";
     private static final String VPN_NAME = "http://pc.example-tailnet.ts.net:47823/";
 
     void testTheSessionGivesAndTakesTheAddressForOnTheRoadOfTheSamePort() {
