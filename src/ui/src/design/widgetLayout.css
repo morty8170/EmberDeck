@@ -114,6 +114,7 @@
     & .mix-strip .mix-name {height:2.5em}
     & .mix-strip .mix-line {display:block}
     & .mix-strip .fader {gap:4px}
+    & .mix-strip .fader-hit {padding-bottom:6px;margin-bottom:-6px}
     & .muted .mix-state {display:grid}
     & .muted .mix-app {display:none}
   }
@@ -131,7 +132,7 @@
     & .mix-strip .fader-track {width:100%;border-radius:7px}
     /* Too low for a finger: the whole strip is the fader, with its name. */
     & .mix-strip {--foot:calc(5px + 1.34*max(12px,13px*var(--card-text)))}
-    & .mix-strip .fader-hit {position:absolute;inset:-3px -2px calc(-1*var(--foot));padding:3px 2px var(--foot);width:auto;min-height:0;box-sizing:border-box}
+    & .mix-strip .fader-hit {position:absolute;inset:-3px -2px calc(-1*var(--foot));padding:3px 2px var(--foot);width:auto;margin:0;min-height:0;box-sizing:border-box}
     & .mix-strip .mix-app {display:none}
     & .mix-strip .mix-name {font-size:max(12px,calc(13px * var(--card-text)))}
     /* These strips have no room beside their names. */
@@ -155,9 +156,9 @@
     & .mix-strips {--most:280px}
     & .mix-strips > .mix-strip {grid-template:minmax(0,1fr) minmax(0,1fr) / minmax(0,1fr) 64px;gap:6px;padding:8px 12px 8px 14px}
     & .mix-strip .fader {display:contents}
-    & .mix-strip .fader > output {grid-area:1/1;align-self:end;justify-content:flex-start;gap:9px;font-size:max(13px,calc(28px * var(--card-text)))}
+    & .mix-strip .fader > output {grid-area:1/1;align-self:end;justify-content:flex-start;gap:9px;font-size:max(13px,min(calc(28px * var(--card-text)),calc((100cqw/var(--slots) - 120px)/3.3)))}
     & .mix-number small {display:inline}
-    & .mix-strip .fader-hit {grid-area:1/2/span 2;height:100%}
+    & .mix-strip .fader-hit {grid-area:1/2/span 2;height:100%;padding:0;margin:0}
     & .mix-strip .mix-name {grid-area:2/1;align-items:flex-start;text-align:left;margin:0;padding:0;font-size:max(13px,calc(16px * var(--card-text)));height:auto}
     & .mix-strip .mix-name > * {margin-inline:0;max-width:100%}
   }

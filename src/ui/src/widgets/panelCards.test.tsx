@@ -187,6 +187,16 @@ describe("audio", () => {
     expect(declared("design/widgetLayout.css", ".mix-strip .fader-hit", "padding")).toEqual([{ value: "3px 2px var(--foot)", context: expect.stringContaining("height < 96px") }]);
   });
 
+  it("lets the fader of every card without mute buttons reach into the gap above its name", () => {
+    expect(declared("design/widgetLayout.css", ".mix-strip .fader-hit", "margin-bottom")).toEqual([{ value: "-6px", context: expect.stringContaining("height < 205px") }]);
+    expect(declared("design/widgetLayout.css", ".mix-strip .fader-hit", "padding-bottom")).toEqual([{ value: "6px", context: expect.stringContaining("height < 205px") }]);
+  });
+
+  it("makes a wide card's numbers no wider than the room beside the level", () => {
+    const size = declared("design/widgetLayout.css", ".mix-strip .fader > output", "font-size").map((d) => d.value).find((v) => v.includes("28px"))!;
+    expect(size).toContain("100cqw/var(--slots)");
+  });
+
   it("ends the title's button before the list button where both stand close", () => {
     expect(declared("design/widgetLayout.css", ".widget-open:has(.mix-count)", "margin-inline-end")).toEqual([{ value: "0", context: expect.stringContaining("width < 262px") }]);
   });
