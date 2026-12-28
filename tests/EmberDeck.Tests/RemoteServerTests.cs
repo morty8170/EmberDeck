@@ -1240,6 +1240,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
     [InlineData("pcControl")]
     [InlineData("discordControl")]
     [InlineData("agentApprovals")]
+    [InlineData("files")]
     public async Task A_revoked_new_right_closes_without_using_it(string right)
     {
         // Review T0, Important 1: the check before every command compares every right (RemoteDeviceStore.SameRights), so
@@ -1248,12 +1249,13 @@ public sealed class RemoteServerTests : IAsyncDisposable
         RemoteDevice With(bool on) => Device(RemoteTier.Control) with
         {
             PcControl = right == "pcControl" && on, DiscordControl = right == "discordControl" && on, AgentApprovals = right == "agentApprovals" && on,
+            Files = right == "files" && on,
         };
         Assert.True(_devices.Update(With(true)));
         var server = await Start();
         var signedIn = await SignIn(server);
         Assert.True(signedIn.Ready[right]!.GetValue<bool>());
-        foreach (var other in new[] { "pcControl", "discordControl", "agentApprovals" }.Where(o => o != right))
+        foreach (var other in new[] { "pcControl", "discordControl", "agentApprovals", "files" }.Where(o => o != right))
             Assert.False(signedIn.Ready[other]!.GetValue<bool>(), other);
         Assert.True(_devices.Update(With(false)));
         await signedIn.Command("c1", "media.apps");
@@ -1262,6 +1264,23 @@ public sealed class RemoteServerTests : IAsyncDisposable
         Assert.Equal(0, HostCalls("media.apps"));
         var again = await SignIn(server);
         Assert.False(again.Ready[right]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task The_switch_for_a_phones_notifications_ends_the_session_and_is_not_told_to_the_page()
+    {
+        // The page cannot switch it on and needs no word about it: the app hears it from the PC when it sends. A change
+        // still ends the session like every other right, so the phone signs in again and asks at once.
+        Assert.True(_devices.Update(Device(RemoteTier.Control)));
+        var server = await Start();
+        var signedIn = await SignIn(server);
+        Assert.False(signedIn.Ready.ContainsKey("phoneNotices"));
+        Assert.True(_devices.Update(Device(RemoteTier.Control) with { PhoneNotices = true }));
+        await signedIn.Command("c1", "media.apps");
+        Assert.Empty(await signedIn.Client.UntilClosed());
+        Assert.Equal(WebSocketCloseStatus.NormalClosure, signedIn.Client.CloseStatus);
+        Assert.Equal(0, HostCalls("media.apps"));
+        Assert.DoesNotContain("otice", (await SignIn(server)).Ready.ToJsonString(), StringComparison.Ordinal);
     }
 
     [Fact]

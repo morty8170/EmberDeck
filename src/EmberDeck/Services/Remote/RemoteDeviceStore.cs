@@ -333,6 +333,8 @@ public sealed class RemoteDeviceStore
             PcControl = GrantsApply(device.Tier) && device.PcControl,
             DiscordControl = GrantsApply(device.Tier) && device.DiscordControl,
             AgentApprovals = GrantsApply(device.Tier) && device.AgentApprovals,
+            Files = GrantsApply(device.Tier) && device.Files,
+            PhoneNotices = GrantsApply(device.Tier) && device.PhoneNotices,
             LayoutId = ValidLayoutId(device.LayoutId),
             InterfaceDesign = RemoteDevice.DesignOrNull(device.InterfaceDesign),
             PreferredOrientation = RemoteDevice.OrientationOrNull(device.PreferredOrientation),
@@ -344,7 +346,7 @@ public sealed class RemoteDeviceStore
     }
 
     /// <summary>The grants of their own (Home Assistant scripts, "PC-Aktionen", "PC-Steuerung", "Discord bedienen",
-    /// "KI-Freigaben") count only from "Bedienen" on; under "Nur ansehen" they are stored off, so they never come back by
+    /// "KI-Freigaben", "Dateien an den PC senden", "Mitteilungen dieses Handys zeigen") count only from "Bedienen" on; under "Nur ansehen" they are stored off, so they never come back by
     /// themselves with a later "Bedienen".</summary>
     public static bool GrantsApply(RemoteTier tier) => tier >= RemoteTier.Control;
 
@@ -357,7 +359,8 @@ public sealed class RemoteDeviceStore
         ArgumentNullException.ThrowIfNull(a);
         ArgumentNullException.ThrowIfNull(b);
         return a.Tier == b.Tier && a.Scopes == b.Scopes && a.HaScripts == b.HaScripts && a.PcActions == b.PcActions
-            && a.PcControl == b.PcControl && a.DiscordControl == b.DiscordControl && a.AgentApprovals == b.AgentApprovals;
+            && a.PcControl == b.PcControl && a.DiscordControl == b.DiscordControl && a.AgentApprovals == b.AgentApprovals
+            && a.Files == b.Files && a.PhoneNotices == b.PhoneNotices;
     }
 
     /// <summary>The name of a device that sent none.</summary>
@@ -391,6 +394,8 @@ public sealed class RemoteDeviceStore
                 ["pcControl"] = d.PcControl,
                 ["discordControl"] = d.DiscordControl,
                 ["agentApprovals"] = d.AgentApprovals,
+                ["files"] = d.Files,
+                ["phoneNotices"] = d.PhoneNotices,
                 ["layoutId"] = d.LayoutId,
                 ["interfaceDesign"] = d.InterfaceDesign,
                 ["preferredOrientation"] = d.PreferredOrientation,
@@ -484,6 +489,7 @@ public sealed class RemoteDeviceStore
             ValidLayoutId(Text("layoutId")), viewport, key, pairedAt, lastSeen)
         {
             PcActions = Granted("pcActions"), PcControl = Granted("pcControl"), DiscordControl = Granted("discordControl"), AgentApprovals = Granted("agentApprovals"),
+            Files = Granted("files"), PhoneNotices = Granted("phoneNotices"),
             InterfaceDesign = RemoteDevice.DesignOrNull(Text("interfaceDesign")),
             PreferredOrientation = RemoteDevice.OrientationOrNull(Text("preferredOrientation")),
             LastClient = CleanClient(Text("lastClient")),

@@ -30,12 +30,15 @@ public static class RemoteReasons
 /// missing stays as it is. An explicit null for <see cref="LayoutId"/> removes the layout assignment and for
 /// <see cref="InterfaceDesign"/> restores the PC design.
 /// <see cref="PcActions"/> is the grant "PC-Aktionen" (R42); <see cref="PcControl"/>, <see cref="DiscordControl"/> and
-/// <see cref="AgentApprovals"/> are "PC-Steuerung", "Discord bedienen" and "KI-Freigaben" (E10).</summary>
+/// <see cref="AgentApprovals"/> are "PC-Steuerung", "Discord bedienen" and "KI-Freigaben" (E10), <see cref="Files"/> and
+/// <see cref="PhoneNotices"/> "Dateien an den PC senden" and "Mitteilungen dieses Handys zeigen" (0.36).</summary>
 public sealed record RemoteDeviceChange(string Id, string? Name, RemoteTier? Tier, RemoteScopes? Scopes, bool? HaScripts, bool LayoutGiven, string? LayoutId, bool? PcActions = null)
 {
     public bool? PcControl { get; init; }
     public bool? DiscordControl { get; init; }
     public bool? AgentApprovals { get; init; }
+    public bool? Files { get; init; }
+    public bool? PhoneNotices { get; init; }
 
     // Missing keeps the device choice. An explicit null restores inheritance from the PC.
     public bool DesignGiven { get; init; }
@@ -72,6 +75,7 @@ public sealed record RemoteDeviceChange(string Id, string? Name, RemoteTier? Tie
             DesignGiven = args.AsObject().ContainsKey("interfaceDesign"), InterfaceDesign = design,
             OrientationGiven = args.AsObject().ContainsKey("preferredOrientation"), PreferredOrientation = orientation,
             PcControl = Flag(args, "pcControl"), DiscordControl = Flag(args, "discordControl"), AgentApprovals = Flag(args, "agentApprovals"),
+            Files = Flag(args, "files"), PhoneNotices = Flag(args, "phoneNotices"),
         };
     }
 
@@ -1081,7 +1085,7 @@ public sealed partial class RemoteController : IDisposable
     /// more and run no further command) and the device signs in again with the stored record within about a second (its
     /// ready frame names the new rights, so its refusals point the right way, R43); a new layout or design alone reaches them
     /// directly (RemoteHub.Reassign). The grants of their own (Home Assistant scripts, PC actions, PC control, Discord,
-    /// AI approvals) need "Bedienen": back to "Nur ansehen" they are switched off for good, so a later "Bedienen" never
+    /// AI approvals, files, a phone's notifications) need "Bedienen": back to "Nur ansehen" they are switched off for good, so a later "Bedienen" never
     /// brings them back without a new choice.
     /// </summary>
     public void SetDevice(RemoteDeviceChange change)
@@ -1102,6 +1106,8 @@ public sealed partial class RemoteController : IDisposable
             PcControl = grants && (change.PcControl ?? old.PcControl),
             DiscordControl = grants && (change.DiscordControl ?? old.DiscordControl),
             AgentApprovals = grants && (change.AgentApprovals ?? old.AgentApprovals),
+            Files = grants && (change.Files ?? old.Files),
+            PhoneNotices = grants && (change.PhoneNotices ?? old.PhoneNotices),
             LayoutId = change.LayoutGiven ? change.LayoutId : old.LayoutId,
             InterfaceDesign = change.DesignGiven ? change.InterfaceDesign : old.InterfaceDesign,
             PreferredOrientation = change.OrientationGiven ? change.PreferredOrientation : old.PreferredOrientation,

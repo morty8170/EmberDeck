@@ -460,7 +460,7 @@ public sealed class RemotePairingTests : IDisposable
         Assert.Equal(RemoteScopes.Default, stored.Scopes);
         Assert.False(stored.HaScripts);
         // Only the rights the PC answered with: here "Bedienen" without a right of its own.
-        Assert.False(stored.PcActions || stored.PcControl || stored.DiscordControl || stored.AgentApprovals);
+        Assert.False(stored.PcActions || stored.PcControl || stored.DiscordControl || stored.AgentApprovals || stored.Files || stored.PhoneNotices);
         Assert.Equal("layout-kitchen", stored.LayoutId);
         Assert.Equal(new Viewport(1024, 1366, 2), stored.LastViewport);
         Assert.Equal(key, stored.Key);

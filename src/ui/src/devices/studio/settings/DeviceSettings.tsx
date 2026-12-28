@@ -16,7 +16,7 @@ import { isAppClient } from "../../appCodes";
 import type { DeviceEdit } from "../../deviceLayoutEdit";
 import { usualSide } from "../../layout/types";
 import { RaisedNotice } from "../../RaisedNotice";
-import { RightsChoice, rightsSummary } from "../../RightsPart";
+import { PhoneNoticesSwitch, RightsChoice, rightsSummary } from "../../RightsPart";
 import { layoutShown } from "../../useArrangement";
 import { LayoutGroup, layoutValue } from "./LayoutGroup";
 import { LookGroup, lookValue } from "./LookGroup";
@@ -82,6 +82,7 @@ export function DeviceSettings({ device, status, take, edit, group, onGroup, sta
       </SettingsGroupCard>
       <SettingsGroupCard {...card("rights")} title={t("Rechte")} value={rightsSummary(device)} icon={ShieldCheck}>
         <RightsChoice rights={device} label={t("Was darf dieses Gerät?")} onChange={(change) => void edit.setDevice(change)} />
+        <PhoneNoticesSwitch device={device} onChange={(change) => void edit.setDevice(change)} />
       </SettingsGroupCard>
       <SettingsGroupCard {...card("layout")} title={t("Layout")} value={layoutValue({ ...all, profile })} icon={LayoutTemplate}>
         <LayoutGroup {...all} stage={stage ?? { page: 0, side: device.preferredOrientation ?? usualSide(device.form), showPage: () => undefined }} />

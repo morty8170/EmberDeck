@@ -7,7 +7,7 @@ vi.mock("./remoteSupport", async (original) => {
 });
 import { setLanguage, t } from "../i18n";
 import type { Widget } from "../types";
-import { changeText, commandWay, deviceGrants, deviceLabel, launchGranted, pcActionsGranted, refusedText, rightLabels, rightOrder, rightWay, wayText, widgetShown, widgetWay, type GrantWay } from "./grants";
+import { changeText, commandWay, deviceGrants, deviceLabel, launchGranted, pcActionsGranted, refusedText, rightDetails, rightLabels, rightOrder, rightWay, wayText, widgetShown, widgetWay, type GrantWay } from "./grants";
 import type { LinkState } from "./remoteLink";
 import { remoteAgentApprovals, remoteDiscordControl, remotePcControl, rightFor, supportOf, type LiveKind } from "./remoteSupport";
 
@@ -74,7 +74,11 @@ describe("the way to a refused command", () => {
   it("wayTextNamesNewSwitch: a refused widget or right names the switch of the device's settings (rights model)", () => {
     // The switches in the order of the rights model, with the same words as the pairing dialog and the installer.
     expect(rightOrder.map((right) => rightLabels[right])).toEqual(["Bedienen", "Home-Assistant-Skripte und Szenen", "Programme und Shortcuts starten",
-      "PC-Aktionen", "PC-Steuerung", "Discord bedienen", "KI-Freigaben"]);
+      "PC-Aktionen", "PC-Steuerung", "Discord bedienen", "KI-Freigaben", "Dateien an den PC senden"]);
+    // "PC-Steuerung" names HDR and capture as well.
+    expect(rightDetails.pcControl).toMatch(/Fensterwechsler, HDR, Aufnahme$/);
+    expect(rightWay(state({ tier: "view" }), "files")).toEqual(["Bedienen", "Dateien an den PC senden"]);
+    expect(rightWay(state(), "files")).toEqual(["Dateien an den PC senden"]);
     // Each new right of its own, with "Bedienen" in front while the device only views.
     expect(wayText(state({ tier: "view" }), rightWay(state({ tier: "view" }), "pcControl")))
       .toBe("Am PC unter Handy & Tablet → „Testgerät“ → Einstellungen → Rechte → Bedienen, PC-Steuerung freigeben.");
@@ -138,10 +142,10 @@ describe("the way to a refused command", () => {
   });
 
   it("counts every right of the device only from “Bedienen” on, and a calm widget says why", () => {
-    const all = state({ tier: "launch", pcActions: true, pcControl: true, discordControl: true, agentApprovals: true });
-    expect(deviceGrants(all)).toEqual({ launch: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true });
-    expect(deviceGrants(state({ tier: "view", pcControl: true, agentApprovals: true }))).toEqual({ launch: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false });
-    expect(deviceGrants(null)).toEqual({ launch: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false });
+    const all = state({ tier: "launch", pcActions: true, pcControl: true, discordControl: true, agentApprovals: true, files: true });
+    expect(deviceGrants(all)).toEqual({ launch: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true, files: true });
+    expect(deviceGrants(state({ tier: "view", pcControl: true, agentApprovals: true, files: true }))).toEqual({ launch: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false, files: false });
+    expect(deviceGrants(null)).toEqual({ launch: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false, files: false });
     // What stays on the PC says so briefly (no long list of reasons any more): a whole card for itself, else the part.
     const unknown = { id: "w-x", kind: "nonsense", x: 0, y: 0, w: 1, h: 1, config: {} } as unknown as Widget;
     for (const card of [unknown, kind("phone")]) expect(widgetShown(card, all)).toEqual({ kind: "pc-only", reason: "Diese Karte bleibt am PC." });

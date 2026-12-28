@@ -96,7 +96,7 @@ public sealed class SetupLayoutTests(SetupLayoutTests.WpfThread wpf) : IClassFix
             Assert.Equal("", HandedOver());
             w.UsageDevices.IsChecked = true;
             Assert.True(w.RightsAll.IsChecked);
-            Assert.Equal("control,launch,haScripts,pcActions,pcControl,discord,approvals,data", HandedOver());
+            Assert.Equal("control,launch,haScripts,pcActions,pcControl,discord,approvals,files,data", HandedOver());
             Shows(switches: false);
 
             w.RightsView.IsChecked = true;
@@ -107,7 +107,7 @@ public sealed class SetupLayoutTests(SetupLayoutTests.WpfThread wpf) : IClassFix
             w.RightsOwn.IsChecked = true;
             Shows(switches: true);
             var rows = Rights(w);
-            Assert.Equal(new[] { false, false, false, false, false, false, false, true }, rows.Select(r => r.IsChecked == true));
+            Assert.Equal(new[] { false, false, false, false, false, false, false, false, true }, rows.Select(r => r.IsChecked == true));
             Assert.All(rows, r => Assert.True(r.IsEnabled));
             rows[3].IsChecked = true;
             Assert.True(rows[0].IsChecked);
@@ -120,7 +120,7 @@ public sealed class SetupLayoutTests(SetupLayoutTests.WpfThread wpf) : IClassFix
             foreach (var row in rows) row.IsChecked = true;
             Assert.True(w.RightsOwn.IsChecked);
             Shows(switches: true);
-            Assert.Equal("control,launch,haScripts,pcActions,pcControl,discord,approvals,data", HandedOver());
+            Assert.Equal("control,launch,haScripts,pcActions,pcControl,discord,approvals,files,data", HandedOver());
             w.RightsAll.IsChecked = true;
             Shows(switches: false);
             Assert.False(w.RightsOwn.IsChecked);

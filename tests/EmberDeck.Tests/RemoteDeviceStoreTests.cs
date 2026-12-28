@@ -403,19 +403,19 @@ public sealed class RemoteDeviceStoreTests : IDisposable
     [Fact]
     public void ViewOnlyStillTurnsEverythingOff()
     {
-        // Every right of its own counts only from "Bedienen" on (GrantsApply): "Nur ansehen" stores all five off, however it
+        // Every right of its own counts only from "Bedienen" on (GrantsApply): "Nur ansehen" stores all seven off, however it
         // is asked for (added, updated, changed all at once), and a later "Bedienen" never brings one back by itself.
         var store = new RemoteDeviceStore(File_);
-        var everything = RemoteDefaults.Everything.ApplyTo(Device());
+        var everything = RemoteDefaults.Everything.ApplyTo(Device()) with { Files = true, PhoneNotices = true };
         store.Add(everything with { Tier = RemoteTier.View });
-        static (bool, bool, bool, bool, bool) Rights(RemoteDevice d) => (d.HaScripts, d.PcActions, d.PcControl, d.DiscordControl, d.AgentApprovals);
-        Assert.Equal((false, false, false, false, false), Rights(store.Find(Device().Id)!));
+        static (bool, bool, bool, bool, bool, bool, bool) Rights(RemoteDevice d) => (d.HaScripts, d.PcActions, d.PcControl, d.DiscordControl, d.AgentApprovals, d.Files, d.PhoneNotices);
+        Assert.Equal((false, false, false, false, false, false, false), Rights(store.Find(Device().Id)!));
         Assert.True(store.Update(everything));
-        Assert.Equal((true, true, true, true, true), Rights(new RemoteDeviceStore(File_).Find(Device().Id)!));
+        Assert.Equal((true, true, true, true, true, true, true), Rights(new RemoteDeviceStore(File_).Find(Device().Id)!));
         Assert.Equal(1, store.ChangeAll(d => d with { Tier = RemoteTier.View }));
-        Assert.Equal((false, false, false, false, false), Rights(new RemoteDeviceStore(File_).Find(Device().Id)!));
+        Assert.Equal((false, false, false, false, false, false, false), Rights(new RemoteDeviceStore(File_).Find(Device().Id)!));
         Assert.True(store.Update(store.Find(Device().Id)! with { Tier = RemoteTier.Control }));
-        Assert.Equal((false, false, false, false, false), Rights(new RemoteDeviceStore(File_).Find(Device().Id)!));
+        Assert.Equal((false, false, false, false, false, false, false), Rights(new RemoteDeviceStore(File_).Find(Device().Id)!));
         Assert.True(RemoteDeviceStore.GrantsApply(RemoteTier.Control) && RemoteDeviceStore.GrantsApply(RemoteTier.Launch) && !RemoteDeviceStore.GrantsApply(RemoteTier.View));
     }
 

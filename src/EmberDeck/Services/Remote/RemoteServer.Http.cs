@@ -174,6 +174,8 @@ public sealed partial class RemoteServer
         ["pcControl"] = device.PcControl,
         ["discordControl"] = device.DiscordControl,
         ["agentApprovals"] = device.AgentApprovals,
+        // "phoneNotices" is not among them: the page can do nothing with it, the app hears it when it sends.
+        ["files"] = device.Files,
         ["cap"] = session.ImageCap,
         ["secure"] = session.Secure,
         ["layout"] = device.LayoutId,

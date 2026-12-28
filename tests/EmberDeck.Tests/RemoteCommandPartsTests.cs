@@ -10,11 +10,11 @@ namespace EmberDeck.Tests;
 /// "KI-Freigaben") need the device's own right besides the tier.</summary>
 public sealed class RemoteCommandPartsTests
 {
-    private sealed class Caller(RemoteTier tier, bool pcControl = false, bool discordControl = false, bool agentApprovals = false, RemoteScopes scopes = RemoteScopes.All) : IRemoteCaller
+    private sealed class Caller(RemoteTier tier, bool pcControl = false, bool discordControl = false, bool agentApprovals = false, RemoteScopes scopes = RemoteScopes.All, bool files = false) : IRemoteCaller
     {
         public string SessionId => "s1";
         public RemoteDevice Device { get; } = new("d1", "Demo-Pixel", "phone", tier, scopes, false, null, null, new byte[32], DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch)
-        { PcControl = pcControl, DiscordControl = discordControl, AgentApprovals = agentApprovals };
+        { PcControl = pcControl, DiscordControl = discordControl, AgentApprovals = agentApprovals, Files = files };
         public RemoteTier Tier => tier;
         public RemoteScopes Scopes => scopes;
         public RemoteHandles Handles { get; } = new();
@@ -55,10 +55,11 @@ public sealed class RemoteCommandPartsTests
     [InlineData("PcControl")]
     [InlineData("DiscordControl")]
     [InlineData("AgentApprovals")]
+    [InlineData("Files")]
     public void A_new_right_is_needed_besides_the_tier(string name)
     {
         var grant = Enum.Parse<Grant>(name);
-        Caller With(RemoteTier tier, bool granted) => new(tier, grant == Grant.PcControl && granted, grant == Grant.DiscordControl && granted, grant == Grant.AgentApprovals && granted);
+        Caller With(RemoteTier tier, bool granted) => new(tier, grant == Grant.PcControl && granted, grant == Grant.DiscordControl && granted, grant == Grant.AgentApprovals && granted, files: grant == Grant.Files && granted);
         // Without the right, whatever the tier: refused.
         Assert.False(RemoteCommandTable.Permits(With(RemoteTier.Control, false), RemoteTier.Control, RemoteScopes.None, grant));
         Assert.False(RemoteCommandTable.Permits(With(RemoteTier.Launch, false), RemoteTier.Control, RemoteScopes.None, grant));
@@ -66,10 +67,10 @@ public sealed class RemoteCommandPartsTests
         Assert.True(RemoteCommandTable.Permits(With(RemoteTier.Control, true), RemoteTier.Control, RemoteScopes.None, grant));
         Assert.False(RemoteCommandTable.Permits(With(RemoteTier.View, true), RemoteTier.Control, RemoteScopes.None, grant));
         // Another right does not stand in for it.
-        Assert.False(RemoteCommandTable.Permits(new Caller(RemoteTier.Launch, grant != Grant.PcControl, grant != Grant.DiscordControl, grant != Grant.AgentApprovals),
+        Assert.False(RemoteCommandTable.Permits(new Caller(RemoteTier.Launch, grant != Grant.PcControl, grant != Grant.DiscordControl, grant != Grant.AgentApprovals, files: grant != Grant.Files),
             RemoteTier.Control, RemoteScopes.None, grant));
         // The data area still counts.
-        Assert.False(RemoteCommandTable.Permits(new Caller(RemoteTier.Control, true, true, true, RemoteScopes.Default), RemoteTier.Control, RemoteScopes.Windows, grant));
+        Assert.False(RemoteCommandTable.Permits(new Caller(RemoteTier.Control, true, true, true, RemoteScopes.Default, true), RemoteTier.Control, RemoteScopes.Windows, grant));
     }
 
     [Fact]
@@ -114,6 +115,10 @@ public sealed class RemoteCommandPartsTests
     [InlineData("RegisterData", RemoteTier.Control, "None", false)]
     [InlineData("RegisterData", RemoteTier.Launch, "None", false)]
     [InlineData("RegisterData", RemoteTier.Control, "PcControl", false)]
+    // No part carries "Dateien an den PC senden": the server answers files.* itself.
+    [InlineData("RegisterPcControl", RemoteTier.Control, "Files", false)]
+    [InlineData("RegisterLaunch", RemoteTier.Control, "Files", false)]
+    [InlineData("RegisterData", RemoteTier.Control, "Files", false)]
     [InlineData("RegisterSomething", RemoteTier.View, "None", false)]
     public void Every_part_entry_that_changes_something_needs_the_parts_right(string part, RemoteTier tier, string grant, bool allowed) =>
         Assert.Equal(allowed, RemoteCommandTable.PartProblem(part, tier, Enum.Parse<Grant>(grant)) is null);

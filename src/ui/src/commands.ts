@@ -138,8 +138,9 @@ export type Commands = {
   "remote.pair.start": { args: None; result: RemoteStatus };
   "remote.pair.cancel": { args: None; result: RemoteStatus };
   /** `pcActions`: the grant "PC-Aktionen" (R42); `pcControl` "PC-Steuerung", `discordControl` "Discord bedienen",
-   * `agentApprovals` "KI-Freigaben" (E10). Each takes effect from the tier "control" on. */
-  "remote.device.set": { args: { id: string; name?: string; tier?: RemoteTierName; scopes?: RemoteScopeName[]; haScripts?: boolean; pcActions?: boolean; pcControl?: boolean; discordControl?: boolean; agentApprovals?: boolean; layoutId?: string | null; interfaceDesign?: InterfaceDesign | null; preferredOrientation?: RemoteDeviceInfo["preferredOrientation"] }; result: RemoteStatus };
+   * `agentApprovals` "KI-Freigaben" (E10), `files` "Dateien an den PC senden", `phoneNotices` "Mitteilungen dieses Handys
+   * zeigen" (0.36). Each takes effect from the tier "control" on. */
+  "remote.device.set": { args: { id: string; name?: string; tier?: RemoteTierName; scopes?: RemoteScopeName[]; haScripts?: boolean; pcActions?: boolean; pcControl?: boolean; discordControl?: boolean; agentApprovals?: boolean; files?: boolean; phoneNotices?: boolean; layoutId?: string | null; interfaceDesign?: InterfaceDesign | null; preferredOrientation?: RemoteDeviceInfo["preferredOrientation"] }; result: RemoteStatus };
   "remote.device.identify": { args: { id: string }; result: true };
   "remote.device.remove": { args: { id: string }; result: RemoteStatus };
   "remote.device.removeAll": { args: None; result: RemoteStatus };
@@ -485,6 +486,10 @@ export interface RemoteDeviceInfo {
   /** "PC-Steuerung", "Discord bedienen", "KI-Freigaben" (E10; need the tier "control"). The host always sends them;
    * optional only for data written before they existed. */
   pcControl?: boolean; discordControl?: boolean; agentApprovals?: boolean;
+  /** "Dateien an den PC senden" (0.36; needs the tier "control"). */
+  files?: boolean;
+  /** "Mitteilungen dieses Handys zeigen" (0.36): a switch of its own for this device, in no default and in no simple answer. */
+  phoneNotices?: boolean;
   /** Per pairing, even when two devices use the same layout. Null follows the PC. */
   interfaceDesign?: InterfaceDesign | null;
   /** Initial layout editor orientation. Null follows the viewport; never locks the device. */
@@ -497,9 +502,10 @@ export interface RemoteDeviceInfo {
   appAddressOld?: boolean;
 }
 /** The rights a newly paired device gets ("remote.defaults"; host: RemoteDefaults.ToJson, remote.json "deviceDefaults").
- * Every right of its own needs the tier "control"; the host turns them off for "view". */
+ * Never `phoneNotices`: that is switched on per device only. Every right of its own needs the tier "control"; the host turns them off for "view". */
 export interface DeviceDefaults {
   tier: RemoteTierName; scopes: RemoteScopeName[]; haScripts: boolean; pcActions: boolean; pcControl: boolean; discordControl: boolean; agentApprovals: boolean;
+  files: boolean;
 }
 /** The EmberDeck app on one Android device on the cable (host: AndroidAppStates). "unavailable": this EmberDeck build has
  * no APK. */

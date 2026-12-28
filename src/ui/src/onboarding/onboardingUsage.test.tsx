@@ -261,7 +261,7 @@ describe("pair step", () => {
   });
 
   it("says after the pairing what the device may do, as the rights say it", async () => {
-    const everything: Partial<RemoteDeviceInfo> = { tier: "launch", haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true, scopes: [...scopeNames] };
+    const everything: Partial<RemoteDeviceInfo> = { tier: "launch", haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true, files: true, scopes: [...scopeNames] };
     for (const [rights, words] of [[everything, "Erkannt: Handy · Alles erlaubt"],
       [{ tier: "control" }, "Erkannt: Handy · Teilweise erlaubt"], [{}, "Erkannt: Handy · Nur ansehen"]] as [Partial<RemoteDeviceInfo>, string][]) {
       setDeck("pair", [primary], { usage: "devices", remoteDevice: "iphone" });
@@ -497,7 +497,7 @@ describe("device layout step", () => {
   it("shows without a device what a new one may do", async () => {
     setDeck("devicelayout", [primary], { usage: "devices" });
     answers["remote.status"] = status();
-    answers["remote.defaults"] = { tier: "control", scopes: ["system", "media"], haScripts: false, pcActions: true, pcControl: true, discordControl: false, agentApprovals: false };
+    answers["remote.defaults"] = { tier: "control", scopes: ["system", "media"], haScripts: false, pcActions: true, pcControl: true, discordControl: false, agentApprovals: false, files: false };
     await render(setup());
     await settle();
     const stub = () => document.querySelector<HTMLElement>(".preview-stub")!;

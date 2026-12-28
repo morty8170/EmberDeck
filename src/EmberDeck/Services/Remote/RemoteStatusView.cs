@@ -12,6 +12,10 @@ public sealed record RemoteDeviceInfo(
     public bool DiscordControl { get; init; }
     /// <summary>"KI-Freigaben" (<see cref="RemoteDevice.AgentApprovals"/>).</summary>
     public bool AgentApprovals { get; init; }
+    /// <summary>"Dateien an den PC senden" (<see cref="RemoteDevice.Files"/>).</summary>
+    public bool Files { get; init; }
+    /// <summary>"Mitteilungen dieses Handys zeigen" (<see cref="RemoteDevice.PhoneNotices"/>).</summary>
+    public bool PhoneNotices { get; init; }
     public string? InterfaceDesign { get; init; }
     public string? PreferredOrientation { get; init; }
     /// <summary>What the device last said it runs as (<see cref="RemoteDevice.LastClient"/>; display only).</summary>
@@ -173,6 +177,7 @@ public static class RemoteStatusView
         device.LastViewport, connected, secure, device.PairedAt, device.LastSeen)
     {
         PcControl = device.PcControl, DiscordControl = device.DiscordControl, AgentApprovals = device.AgentApprovals,
+        Files = device.Files, PhoneNotices = device.PhoneNotices,
         InterfaceDesign = device.InterfaceDesign, LastClient = device.LastClient,
         PreferredOrientation = device.PreferredOrientation,
     };

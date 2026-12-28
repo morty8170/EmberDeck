@@ -42,7 +42,7 @@ const status = (over: Partial<RemoteStatus> = {}): RemoteStatus => ({ appAutoUpd
 let current: RemoteStatus;
 const allScopes: RemoteScopeName[] = ["system", "media", "weather", "games", "homeAssistant", "agents", "calendar", "notes", "photos", "notifications",
   "discordVoice", "friends", "windows"];
-const everything: DeviceDefaults = { tier: "launch", scopes: allScopes, haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true };
+const everything: DeviceDefaults = { tier: "launch", scopes: allScopes, haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true, files: true };
 /** The device defaults the stand-in host keeps (after the update: everything). */
 let defaults: DeviceDefaults = everything;
 /** The host refuses saving the defaults (the one-time raise is still pending). */
@@ -73,7 +73,7 @@ function answer(method: string, args: Record<string, unknown> = {}): unknown {
       // undefined after its message.
       const set = args.set as DeviceDefaults | undefined;
       if (set && refuseDefaults) return undefined;
-      if (set) defaults = set.tier === "view" ? { ...set, haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false } : set;
+      if (set) defaults = set.tier === "view" ? { ...set, haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false, files: false } : set;
       return defaults;
     }
     case "remote.device.remove": current = { ...current, devices: current.devices.filter((d) => d.id !== args.id) }; return current;
@@ -521,7 +521,7 @@ describe("Handy & Tablet", () => {
     await click(answer("Selbst wählen"));
     expect(allByRole("switch", switches()).map((s) => [nameOf(s), (s as HTMLInputElement).checked])).toEqual([
       ["Bedienen", true], ["Home-Assistant-Skripte und Szenen", true], ["Programme und Shortcuts starten", true], ["PC-Aktionen", true],
-      ["PC-Steuerung", true], ["Discord bedienen", true], ["KI-Freigaben", true]]);
+      ["PC-Steuerung", true], ["Discord bedienen", true], ["KI-Freigaben", true], ["Dateien an den PC senden", true]]);
     expect(allByRole("switch", getByRole("group", "Datenbereiche", rightsPart)).every((s) => (s as HTMLInputElement).checked)).toBe(true);
     expect(switches().querySelector(".rights-hint")?.textContent).toContain("Im WLAN gehen Befehle und Pfade der Anfragen unverschlüsselt übers Netz");
 
@@ -532,11 +532,11 @@ describe("Handy & Tablet", () => {
     expect(stateOf("Standardrechte für neue Geräte")).toBe("Teilweise erlaubt");
     await click(answer("Nur ansehen"));
     expect(calls("remote.defaults").at(-1)).toEqual({ set: { ...everything, tier: "view", haScripts: false, pcActions: false, pcControl: false,
-      discordControl: false, agentApprovals: false } });
+      discordControl: false, agentApprovals: false, files: false } });
     expect(stateOf("Standardrechte für neue Geräte")).toBe("Nur ansehen");
     await click(getByRole("switch", "Fenster", getByRole("group", "Datenbereiche", rightsPart)));
     expect(calls("remote.defaults").at(-1)).toEqual({ set: { tier: "view", scopes: allScopes.filter((s) => s !== "windows"), haScripts: false, pcActions: false,
-      pcControl: false, discordControl: false, agentApprovals: false } });
+      pcControl: false, discordControl: false, agentApprovals: false, files: false } });
     await click(answer("Alles erlauben"));
     expect(calls("remote.defaults").at(-1)).toEqual({ set: everything });
     expect(stateOf("Standardrechte für neue Geräte")).toBe("Alles erlaubt");

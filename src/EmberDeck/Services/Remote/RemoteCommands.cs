@@ -133,6 +133,8 @@ public sealed partial class RemoteCommandTable
         DiscordControl,
         /// <summary>"KI-Freigaben" (<see cref="RemoteDevice.AgentApprovals"/>).</summary>
         AgentApprovals,
+        /// <summary>"Dateien an den PC senden" (<see cref="RemoteDevice.Files"/>).</summary>
+        Files,
     }
 
     private sealed record Entry(RemoteTier Tier, RemoteScopes Scopes, Func<RemoteCommandTable, Call, Task<JsonNode?>> Run, Grant Grant = Grant.None);
@@ -389,6 +391,7 @@ public sealed partial class RemoteCommandTable
         Grant.PcControl => device.PcControl,
         Grant.DiscordControl => device.DiscordControl,
         Grant.AgentApprovals => device.AgentApprovals,
+        Grant.Files => device.Files,
         _ => false,
     };
 

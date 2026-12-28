@@ -11,7 +11,7 @@ import {
 import { defaultScopes, parseScopes, scopeNames } from "./scopes";
 
 const widget = (kind: WidgetKind, config: Widget["config"] = {}): Widget => ({ id: `w-${kind}`, kind, x: 0, y: 0, w: 4, h: 2, config });
-const everything: DeviceGrants = { launch: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true };
+const everything: DeviceGrants = { launch: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true, files: true };
 const kinds = Object.keys(widgetCatalog).sort() as WidgetKind[];
 /** Every entry of the rights model: [name, entry, right]. */
 const target = (): [string, LiveKind, DeviceRight | null][] => [
@@ -53,6 +53,8 @@ describe("remote support of widget kinds", () => {
     expect(kindsOf(remotePcControl)).toEqual(["controls", "dnd", "oled", "powerplan", "timer", "windows"]);
     expect(kindsOf(remoteDiscordControl)).toEqual(["discord"]);
     expect(kindsOf(remoteAgentApprovals)).toEqual(["agents"]);
+    // "Dateien an den PC senden" makes no kind live: it belongs to the page's own sending, not to a widget.
+    expect(kindsOf(remoteGranted.files)).toEqual([]);
     // The data areas: window titles, Windows notifications, Steam friends; the usage limits belong to the AI agents.
     expect(remotePcControl.windows!.scopes).toEqual(["windows"]);
     const base = (kind: WidgetKind) => remoteSupport[kind] as LiveKind;

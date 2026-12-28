@@ -104,8 +104,8 @@ const allScopes = [...new Set([...Object.keys(previewScopeKeys), "friends", "win
 /** "Nur ansehen" with the data areas of a new device, and every right (the grants named in common-brief's rights model;
  * a page that does not know one yet ignores it). */
 const rights = {
-  view: { name: "Demo-Pixel", tier: "view", scopes: viewScopes, haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false },
-  all: { name: "Demo-Pixel", tier: "launch", scopes: allScopes, haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true },
+  view: { name: "Demo-Pixel", tier: "view", scopes: viewScopes, haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false, files: false },
+  all: { name: "Demo-Pixel", tier: "launch", scopes: allScopes, haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true, files: true },
 } as const;
 type Rights = keyof typeof rights;
 

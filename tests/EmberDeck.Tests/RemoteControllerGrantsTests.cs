@@ -64,7 +64,7 @@ public sealed partial class RemoteControllerTests
 
     private static bool HasEverything(RemoteDevice d) => RemoteDeviceStore.SameRights(d, RemoteDefaults.Everything.ApplyTo(d));
 
-    private static RemoteDefaults Restricted => new(RemoteTier.Control, RemoteScopes.System | RemoteScopes.Media, false, false, true, false, false);
+    private static RemoteDefaults Restricted => new(RemoteTier.Control, RemoteScopes.System | RemoteScopes.Media, false, false, true, false, false, false);
 
     /// <summary>Collects the "raised" notices of a controller (the Windows notification on the PC).</summary>
     private static List<int> Notices(RemoteController controller)
@@ -122,7 +122,7 @@ public sealed partial class RemoteControllerTests
         // The person restricts the device and the defaults afterwards …
         controller.SetDevice(new RemoteDeviceChange("dev-AAAAAAAAAAAAAAAAAAAA", null, RemoteTier.Control, RemoteScopes.System, false, false, null, false)
         {
-            PcControl = false, DiscordControl = false, AgentApprovals = false,
+            PcControl = false, DiscordControl = false, AgentApprovals = false, Files = false,
         });
         Assert.Equal(Restricted, await controller.SetDefaults(Restricted));
         await controller.StopAsync("stopped");
@@ -150,8 +150,8 @@ public sealed partial class RemoteControllerTests
         PairOn(store, "dev-AAAAAAAAAAAAAAAAAAAA", RemoteTier.View);
         var controller = Boot();
         var device = Assert.Single(new RemoteDeviceStore(DevicesPath).All);
-        Assert.Equal((RemoteTier.Launch, RemoteScopes.All, true, true, true, true, true),
-            (device.Tier, device.Scopes, device.HaScripts, device.PcActions, device.PcControl, device.DiscordControl, device.AgentApprovals));
+        Assert.Equal((RemoteTier.Launch, RemoteScopes.All, true, true, true, true, true, true, false),
+            (device.Tier, device.Scopes, device.HaScripts, device.PcActions, device.PcControl, device.DiscordControl, device.AgentApprovals, device.Files, device.PhoneNotices));
         Assert.Equal(1, controller.Status().GrantsRaised);
         // The device's own parts stay: name, key, layout, times.
         Assert.Equal(("Demo-Pixel", T0), (device.Name, device.PairedAt));
@@ -261,7 +261,7 @@ public sealed partial class RemoteControllerTests
         await controller.Start();
         controller.SetDevice(new RemoteDeviceChange("dev-AAAAAAAAAAAAAAAAAAAA", null, RemoteTier.Control, RemoteScopes.System, false, false, null, false)
         {
-            PcControl = true, DiscordControl = false, AgentApprovals = false,
+            PcControl = true, DiscordControl = false, AgentApprovals = false, Files = false,
         });
         await controller.SetDefaults(Restricted);
         await controller.StopAsync("stopped");
@@ -402,7 +402,7 @@ public sealed partial class RemoteControllerTests
     public async Task A_reinstall_over_a_kept_folder_of_this_version_takes_the_choice_for_new_devices_only()
     {
         // Ruling R28 (revised; review RB M2, CINST M1): a reinstall over a kept data folder that went through the raise
-        // already ("grantsVersion" 2), with two devices still paired – one restricted to "Nur ansehen" later, one with
+        // already ("grantsVersion" of this version), with two devices still paired – one restricted to "Nur ansehen" later, one with
         // everything. The installer's rights page answered "Bedienen" with Home Assistant scripts only. The choice becomes
         // the defaults for new devices; the paired devices keep their rights (neither raised nor lowered), nothing is
         // raised again, no notice, no card – on this start and the next.
@@ -453,7 +453,7 @@ public sealed partial class RemoteControllerTests
         PairOn(new RemoteDeviceStore(DevicesPath), "dev-AAAAAAAAAAAAAAAAAAAA", RemoteTier.View);
         var restrict = new RemoteDeviceChange("dev-AAAAAAAAAAAAAAAAAAAA", null, RemoteTier.Control, RemoteScopes.System, false, false, null, false)
         {
-            PcControl = false, DiscordControl = false, AgentApprovals = false,
+            PcControl = false, DiscordControl = false, AgentApprovals = false, Files = false,
         };
         // remote.json cannot be written on this start and when the window runs: the raise stays pending.
         var blocker = Directory.CreateDirectory(ConfigPath + ".tmp");

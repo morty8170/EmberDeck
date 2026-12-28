@@ -50,10 +50,10 @@ export interface SocketOptions {
 }
 
 /** The host's ready frame (RemoteServer.Http.cs ReadyFrame): `name`, `haScripts`, `pcActions`, `pcControl`,
- * `discordControl` and `agentApprovals` are the device's stored name and own grants, for the way to a refused right
+ * `discordControl`, `agentApprovals` and `files` are the device's stored name and own grants, for the way to a refused right
  * (remote/grants.ts, R43). `mac` (protocol.ts readyMac) is checked by the transports before they trust the frame. */
 export interface ReadyInfo { tier?: string; scopes?: unknown; cap?: unknown; secure?: boolean; layout?: string | null; appVersion?: string; name?: unknown; haScripts?: unknown; pcActions?: unknown;
-  pcControl?: unknown; discordControl?: unknown; agentApprovals?: unknown;
+  pcControl?: unknown; discordControl?: unknown; agentApprovals?: unknown; files?: unknown;
   /** The versionCode of the Android app's APK in this EmberDeck (host, optional): the app compares it with its own. */
   appShipped?: unknown; appAutoUpdate?: unknown; mac?: unknown }
 

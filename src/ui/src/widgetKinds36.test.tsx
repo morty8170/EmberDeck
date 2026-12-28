@@ -84,7 +84,7 @@ describe("the simple cards on the panel", () => {
 
 describe("on a phone or tablet", () => {
   it("are the only kinds that stay on the PC, whatever the device may do", () => {
-    const everything = { launch: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true };
+    const everything = { launch: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true, files: true };
     for (const kind of kinds) {
       expect(supportOf(newWidget(kind), everything).support, kind).toBe("pc-only");
       expect(rightFor(newWidget(kind)), kind).toBeNull();

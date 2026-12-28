@@ -348,9 +348,9 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
       case "remote.pair.cancel": remote.pairing = null; return remoteChanged();
       case "remote.device.set": {
         const device = remote.devices.find((d: any) => d.id === args?.id);
-        if (device) for (const key of ["name", "tier", "scopes", "haScripts", "pcActions", "pcControl", "discordControl", "agentApprovals", "layoutId", "interfaceDesign", "preferredOrientation"]) if (args[key] !== undefined) device[key] = args[key];
+        if (device) for (const key of ["name", "tier", "scopes", "haScripts", "pcActions", "pcControl", "discordControl", "agentApprovals", "files", "phoneNotices", "layoutId", "interfaceDesign", "preferredOrientation"]) if (args[key] !== undefined) device[key] = args[key];
         // As the host: "Nur ansehen" turns every right of its own off.
-        if (device?.tier === "view") Object.assign(device, { haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false });
+        if (device?.tier === "view") Object.assign(device, { haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false, files: false, phoneNotices: false });
         return remoteChanged();
       }
       // The rights new devices get (demo: everything), and the closing of the card about the update's one-time raise.
