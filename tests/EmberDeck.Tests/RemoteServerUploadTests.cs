@@ -635,6 +635,28 @@ public sealed class RemoteServerUploadTests : IAsyncLifetime
         Assert.Equal((200, null, (long?)Full), (await Piece(Http(), link, upload, 0, 2, piece)).All);
     }
 
+    /// <summary>Somebody without a key: a refused body is dropped, but not for as long as he likes. It trickles faster than the
+    /// web server's own lowest speed, which would end it otherwise.</summary>
+    [Fact]
+    public async Task A_refused_body_that_trickles_ends_after_five_seconds()
+    {
+        await Start();
+        var link = await SignIn();
+        var upload = await Begin(link, Full);
+        var headers = Headers(link, upload, 0, 1, Content(0, Full));
+        headers["X-ED-Mac"] = new string('A', 43);
+        var watch = Stopwatch.StartNew();
+        var raw = await RawPost(link.Host, headers, Full);
+        var trickle = Task.Run(async () =>
+        {
+            try { while (watch.Elapsed < TimeSpan.FromSeconds(20)) { await raw.WriteAsync(new byte[100]); await Task.Delay(100); } }
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException) { /* cut, as it should be */ }
+        });
+        Assert.Equal("", await FirstLine(raw));
+        Assert.InRange(watch.Elapsed, TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(12));
+        await trickle;
+    }
+
     /// <summary>A newer request cuts the older one whose body still comes, and only that: whatever comes next on the older
     /// one's connection is answered.</summary>
     [Fact]

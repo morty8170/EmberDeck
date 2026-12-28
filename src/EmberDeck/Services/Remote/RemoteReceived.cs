@@ -174,8 +174,9 @@ internal sealed class RemoteReceived
 /// JPEG without anything the phone wrote beside the picture (place, maker, time).
 /// <para>What a small file can cost: Windows unpacks some kinds whole (<see cref="MaxWholePixels"/>), goes over a JPEG once per
 /// step in it (<see cref="MaxSteps"/>), and lists every picture of a file before it shows the first one – 6 MB of empty GIF
-/// frames took a gigabyte, so GIF is not read at all, nor are moving WebP and HEIC files with a long list – and it keeps
-/// a list of everything beside the picture (<see cref="MaxParts"/>).</para>
+/// frames took a gigabyte, so GIF is not read at all, nor are moving WebP and HEIC files with a long list – it keeps
+/// a list of everything beside the picture (<see cref="MaxParts"/>), and of a PNG it unpacks that as well, so it gets only the
+/// picture itself (<see cref="PngAlone"/>).</para>
 /// </summary>
 internal static class RemoteUploadPreview
 {
@@ -192,6 +193,8 @@ internal static class RemoteUploadPreview
     private const int MaxSteps = 30, MaxList = 1 << 20;
     /// <summary>Parts beside the picture (texts, tables, colours), and pieces of the picture itself in a PNG.</summary>
     private const int MaxParts = 1000, MaxPieces = 20_000;
+    /// <summary>Bytes of the picture in a PNG: a screenshot has a few megabytes.</summary>
+    private const int MaxPng = 64 << 20;
 
     /// <summary>The picture as a JPEG, or null when the file is none of the known kinds or cannot be read. Never throws.</summary>
     public static byte[]? Make(string file)
@@ -203,22 +206,24 @@ internal static class RemoteUploadPreview
             Span<byte> start = stackalloc byte[24];
             input.ReadExactly(start);
             if (!Known(start)) return null;
-            var most = start[0] switch { 0xFF => Jpeg(input), 0x89 or (byte)'R' => FewParts(input, start[0] == 0x89) ? MaxWholePixels : 0, _ => FewPictures(input) ? MaxPixels : 0 };
+            using var alone = start[0] == 0x89 ? PngAlone(input) : null;
+            var most = start[0] switch { 0xFF => Jpeg(input), 0x89 => alone == null ? 0 : MaxWholePixels, (byte)'R' => FewParts(input) ? MaxWholePixels : 0, _ => FewPictures(input) ? MaxPixels : 0 };
             if (most == 0) return null;
-            input.Position = 0;
+            var source = alone ?? (Stream)input;
+            source.Position = 0;
             // Only the header so far.
-            var frame = BitmapDecoder.Create(input, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0];
+            var frame = BitmapDecoder.Create(source, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0];
             int width = frame.PixelWidth, height = frame.PixelHeight;
             if (width < 1 || height < 1 || (long)width * height > most) return null;
             var turn = Turn(frame);
 
             var scale = Math.Min(1, Math.Min((double)Side / Math.Min(width, height), 4.0 * Side / Math.Max(width, height)));
-            input.Position = 0;
+            source.Position = 0;
             var image = new BitmapImage();
             image.BeginInit();
             image.CacheOption = BitmapCacheOption.OnLoad;
             image.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
-            image.StreamSource = input;
+            image.StreamSource = source;
             if (scale < 1) image.DecodePixelWidth = Math.Max(1, (int)Math.Round(width * scale));
             image.EndInit();
 
@@ -269,18 +274,54 @@ internal static class RemoteUploadPreview
         return 0;
     }
 
-    /// <summary>Whether a PNG or WebP holds no more parts than programs write. The pieces of a large PNG's picture count
-    /// apart: there are thousands.</summary>
-    private static bool FewParts(Stream input, bool png)
+    /// <summary>A PNG with nothing but its picture. Windows unpacks every packed text beside it completely (1 MB took 53 seconds
+    /// and 2 GB), so it never gets to see one, nor anything else a phone or somebody else wrote there. Null: damaged, more parts
+    /// than programs write, or a picture too large to copy. The pieces of a large picture count apart: there are thousands.</summary>
+    private static MemoryStream? PngAlone(FileStream input)
     {
-        input.Position = png ? 8 : 12;
+        input.Position = 8;
         Span<byte> head = stackalloc byte[8];
-        for (int parts = 0, pieces = 0; parts < MaxParts && pieces < MaxPieces;)
+        var keep = new List<(long At, int Length)>();
+        long all = 8;
+        for (int parts = 0, pieces = 0; ;)
+        {
+            var at = input.Position;
+            if (parts >= MaxParts || pieces >= MaxPieces || input.ReadAtLeast(head, head.Length, throwOnEndOfStream: false) < head.Length) return null;
+            var end = at + 12 + BinaryPrimitives.ReadUInt32BigEndian(head);
+            if (end > input.Length) return null;
+            var kind = head[4..];
+            if (kind.SequenceEqual("IDAT"u8)) pieces++; else parts++;
+            if (kind.SequenceEqual("IDAT"u8) || kind.SequenceEqual("IHDR"u8) || kind.SequenceEqual("PLTE"u8) || kind.SequenceEqual("tRNS"u8) || kind.SequenceEqual("IEND"u8))
+            {
+                if ((all += end - at) > MaxPng) return null;
+                keep.Add((at, (int)(end - at)));
+            }
+            if (kind.SequenceEqual("IEND"u8)) break;
+            input.Position = end;
+        }
+        var alone = new byte[all];
+        input.Position = 0;
+        input.ReadExactly(alone, 0, 8);
+        var to = 8;
+        foreach (var (at, length) in keep)
+        {
+            input.Position = at;
+            input.ReadExactly(alone, to, length);
+            to += length;
+        }
+        return new(alone, writable: false);
+    }
+
+    /// <summary>Whether a WebP holds no more parts than programs write.</summary>
+    private static bool FewParts(Stream input)
+    {
+        input.Position = 12;
+        Span<byte> head = stackalloc byte[8];
+        for (var parts = 0; parts < MaxParts; parts++)
         {
             if (input.ReadAtLeast(head, head.Length, throwOnEndOfStream: false) < head.Length) return true;
-            if (png && head[4..].SequenceEqual("IDAT"u8)) pieces++; else parts++;
-            long size = png ? BinaryPrimitives.ReadUInt32BigEndian(head) : BinaryPrimitives.ReadUInt32LittleEndian(head[4..]);
-            input.Position += png ? size + 4 : size + (size & 1);
+            long size = BinaryPrimitives.ReadUInt32LittleEndian(head[4..]);
+            input.Position += size + (size & 1);
         }
         return false;
     }

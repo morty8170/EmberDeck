@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
@@ -39,9 +40,41 @@ internal static class RemoteUploadDisk
     /// <summary>Bytes this user may still write in the folder; null when Windows does not say.</summary>
     public static long? Free(string folder) => GetDiskFreeSpaceEx(folder, out var free, out _, out _) ? (long)Math.Min(free, long.MaxValue) : null;
 
+    /// <summary>A new file that is EmberDeck's alone until it is closed: nobody else can open, change or delete it, also not
+    /// between its last byte and its name (<see cref="Rename"/>). A scanner that took it in between and deleted it would leave
+    /// an empty file, or none, under a "done".</summary>
+    /// <exception cref="IOException">It exists already, or Windows does not make it.</exception>
+    public static FileStream Create(string file)
+    {
+        var handle = CreateFile(Exact(file), Write | Delete, FileShare.None, IntPtr.Zero, FileMode.CreateNew, Overlapped | Sequential, IntPtr.Zero);
+        if (handle.IsInvalid) throw Failed(handle);
+        try { return new FileStream(handle, FileAccess.Write, 0, isAsync: true); }
+        catch { handle.Dispose(); throw; }
+    }
+
+    /// <summary>Gives a file from <see cref="Create"/> its name while it stays open. Never over another file.</summary>
+    /// <exception cref="IOException">Something of that name is there, or another program is in the way.</exception>
+    public static void Rename(FileStream file, string path)
+    {
+        // FILE_RENAME_INFO: do not replace, no folder handle, length of the name in bytes, the name.
+        var name = Encoding.Unicode.GetBytes(Exact(path));
+        var length = 2 * IntPtr.Size;
+        var info = new byte[length + 4 + name.Length + 2];
+        BinaryPrimitives.WriteInt32LittleEndian(info.AsSpan(length), name.Length);
+        name.CopyTo(info, length + 4);
+        if (!SetFileInformationByHandle(file.SafeFileHandle, 3, info, (uint)info.Length)) throw Failed();
+    }
+
     /// <summary>Marks a file as coming from outside, as a browser does with a download.</summary>
-    /// <exception cref="IOException">The drive does not keep it.</exception>
-    public static void Mark(string file) => File.WriteAllText(file + Stream, MarkText, Encoding.ASCII);
+    /// <exception cref="IOException">The drive does not keep it, or there is no such file.</exception>
+    public static void Mark(string file)
+    {
+        // Writing to a stream of a file makes the file as well, an empty one.
+        if (!File.Exists(file)) throw new FileNotFoundException();
+        // Shared with everybody: EmberDeck itself holds the file, ready to rename it (Create), and Windows looks at all of its streams.
+        using var stream = new FileStream(file + Stream, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+        stream.Write(Encoding.ASCII.GetBytes(MarkText));
+    }
 
     /// <summary>Whether the file carries the mark EmberDeck gives (<see cref="Mark"/>), not just any mark.</summary>
     public static bool Marked(string file)
@@ -66,9 +99,20 @@ internal static class RemoteUploadDisk
         return path.StartsWith(@"\\?\", StringComparison.Ordinal) && path.Length >= 7 && char.IsAsciiLetter(path[4]) && path[5] == ':' ? path[4..] : null;
     }
 
+    /// <summary>A real path as it stands, of any length.</summary>
+    private static string Exact(string path) => @"\\?\" + path;
+
+    private static IOException Failed(SafeFileHandle? handle = null)
+    {
+        var code = Marshal.GetLastPInvokeError();
+        handle?.Dispose();
+        return new("Windows error " + code.ToString(System.Globalization.CultureInfo.InvariantCulture), unchecked((int)0x80070000) | code);
+    }
+
     private static SafeFileHandle Open(string folder, bool followLink) =>
         CreateFile(folder, ReadAttributes, FileShare.ReadWrite | FileShare.Delete, IntPtr.Zero, FileMode.Open, BackupSemantics | (followLink ? 0 : OpenReparsePoint), IntPtr.Zero);
 
+    private const uint Write = 0x40000000, Delete = 0x00010000, Overlapped = 0x40000000, Sequential = 0x08000000;
     private const uint ReadAttributes = 0x80, BackupSemantics = 0x02000000, OpenReparsePoint = 0x00200000, NamedStreams = 0x00040000;
 
     [StructLayout(LayoutKind.Sequential)]
@@ -81,6 +125,8 @@ internal static class RemoteUploadDisk
 
     [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern SafeFileHandle CreateFile(string name, uint access, FileShare share, IntPtr security, FileMode mode, uint flags, IntPtr template);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)] private static extern bool SetFileInformationByHandle(SafeFileHandle file, int kind, byte[] information, uint size);
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)] private static extern bool GetFileInformationByHandle(SafeFileHandle file, out FileInformation information);
     [DllImport("kernel32.dll", EntryPoint = "GetFinalPathNameByHandleW", CharSet = CharSet.Unicode, SetLastError = true)]

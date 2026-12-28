@@ -14,7 +14,7 @@ internal sealed record RemoteFolderRules(IReadOnlyCollection<string> Below, IRea
 /// <summary>What is wrong with a folder for receiving files. The first value is also what a forgotten answer says.</summary>
 internal enum RemoteFolderState
 {
-    /// <summary>Something starts from there, or the rules cannot be read right now.</summary>
+    /// <summary>Something starts from there.</summary>
     Refused,
     Fine,
     /// <summary>No folder, not a full path, or not reachable.</summary>
@@ -22,10 +22,13 @@ internal enum RemoteFolderState
     Network,
     /// <summary>The folder itself is a link or another reparse point.</summary>
     Link,
-    /// <summary>It holds a program or script (choice only).</summary>
+    /// <summary>It holds a program or script (when it is chosen, or the standard folder was there before the first file).</summary>
     Programs,
     /// <summary>The drive cannot keep the mark of the web (FAT32, exFAT).</summary>
     NoMark,
+    /// <summary>It cannot be told right now, because a saved profile or the choice cannot be read. Nothing is received, but
+    /// another try a moment later is worth it.</summary>
+    Unknown,
 }
 
 /// <summary>
@@ -75,7 +78,7 @@ internal sealed class RemoteUploadFolder(string file, Func<string> standard, Fun
         if (state != RemoteFolderState.Fine) return state;
         try
         {
-            if (Directory.EnumerateFiles(facts!.Path).Any(f => Programs.Contains(Path.GetExtension(f).TrimStart('.')))) return RemoteFolderState.Programs;
+            if (Directory.EnumerateFiles(facts!.Path).Any(IsProgram)) return RemoteFolderState.Programs;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return RemoteFolderState.Missing; }
         // Where it really lies: a letter for a folder is gone tomorrow.
@@ -83,37 +86,59 @@ internal sealed class RemoteUploadFolder(string file, Func<string> standard, Fun
         return RemoteFolderState.Fine;
     }
 
-    /// <summary>The folder for a new file, or null when it takes none right now. The standard folder is made; a chosen one
-    /// that is gone is not, and nothing goes elsewhere instead.</summary>
-    public RemoteFolderFacts? Open()
+    private static bool IsProgram(string file) => Programs.Contains(Path.GetExtension(file).TrimStart('.'));
+
+    /// <summary>The folder for a new file, or null when it takes none right now; <paramref name="state"/> says why. The standard
+    /// folder is made; a chosen one that is gone is not, and nothing goes elsewhere instead.</summary>
+    public RemoteFolderFacts? Open(out RemoteFolderState state)
     {
         try
         {
-            if (Chosen() is { } chosen) return Check(chosen, out var there) == RemoteFolderState.Fine ? there : null;
-            var folder = standard();
-            if (!OnDrive(folder)) return null;
-            if (!Directory.Exists(folder))
-            {
-                // Looked at before it is made: no empty folder stays where none is allowed.
-                if (Path.GetDirectoryName(folder) is not { } parent || RemoteUploadDisk.Real(parent) is not { } real
-                    || !Allowed(Path.Combine(real, Path.GetFileName(folder)))) return null;
-                Directory.CreateDirectory(folder);
-            }
-            return Check(folder, out var facts) == RemoteFolderState.Fine ? facts : null;
+            state = Chosen() is { } chosen ? Check(chosen, out var facts) : Standard(out facts);
+            return facts;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             Log.Warn("remote-file", ex);
+            state = ex is IOException or UnauthorizedAccessException ? RemoteFolderState.Unknown : RemoteFolderState.Missing;
             return null;
         }
     }
 
+    private RemoteFolderState Standard(out RemoteFolderFacts? facts)
+    {
+        facts = null;
+        var folder = standard();
+        if (!OnDrive(folder)) return RemoteFolderState.Missing;
+        var there = Directory.Exists(folder);
+        if (!there)
+        {
+            // Looked at before it is made: no empty folder stays where none is allowed.
+            if (Path.GetDirectoryName(folder) is not { } parent || RemoteUploadDisk.Real(parent) is not { } real) return RemoteFolderState.Missing;
+            if (Allowed(Path.Combine(real, Path.GetFileName(folder))) is var allowed and not RemoteFolderState.Fine) return allowed;
+            Directory.CreateDirectory(folder);
+        }
+        var state = Check(folder, out facts);
+        if (facts == null || !there || !HoldsForeignPrograms(facts.Path)) return state;
+        facts = null;
+        return RemoteFolderState.Programs;
+    }
+
+    /// <summary>The standard folder is never chosen by hand, so what lies there was never looked at: a setup somebody saved into
+    /// it would find a device's library beside itself. Once a file was received there (it carries EmberDeck's
+    /// mark), programs change nothing any more, as in a chosen folder.</summary>
+    private static bool HoldsForeignPrograms(string folder) =>
+        Directory.EnumerateFiles(folder).Any(IsProgram) && !Directory.EnumerateFiles(folder).Any(RemoteUploadDisk.Marked);
+
     /// <summary>The folder an upload began in, checked again before its file gets its name; null when it is no longer the same
-    /// folder or no longer allowed. Another choice made meanwhile does not matter.</summary>
-    public RemoteFolderFacts? Again(RemoteFolderFacts before)
+    /// folder or no longer allowed (<paramref name="state"/>). Another choice made meanwhile does not matter.</summary>
+    public RemoteFolderFacts? Again(RemoteFolderFacts before, out RemoteFolderState state)
     {
         ArgumentNullException.ThrowIfNull(before);
-        return Check(before.Path, out var facts) == RemoteFolderState.Fine && Same(facts!.Path, before.Path) && facts.Volume == before.Volume ? facts : null;
+        state = Check(before.Path, out var facts);
+        if (facts == null || (Same(facts.Path, before.Path) && facts.Volume == before.Volume)) return facts;
+        state = RemoteFolderState.Missing;
+        return null;
     }
 
     private RemoteFolderState Check(string folder, out RemoteFolderFacts? facts)
@@ -127,7 +152,7 @@ internal sealed class RemoteUploadFolder(string file, Func<string> standard, Fun
             if (new DriveInfo(folder[..1]).DriveType == DriveType.Network) return RemoteFolderState.Network;
             if (Look(folder) is not { } found) return RemoteFolderState.Missing;
             if (found.Link) return RemoteFolderState.Link;
-            if (!Allowed(found.Path)) return RemoteFolderState.Refused;
+            if (Allowed(found.Path) is var allowed and not RemoteFolderState.Fine) return allowed;
             if (!found.KeepsMarks) return RemoteFolderState.NoMark;
             facts = found;
             return RemoteFolderState.Fine;
@@ -135,14 +160,14 @@ internal sealed class RemoteUploadFolder(string file, Func<string> standard, Fun
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return RemoteFolderState.Missing; }
     }
 
-    /// <summary>Whether the rules leave a folder alone; <paramref name="real"/> is where it really lies.</summary>
-    private bool Allowed(string real)
+    /// <summary>What the rules say about a folder; <paramref name="real"/> is where it really lies.</summary>
+    private RemoteFolderState Allowed(string real)
     {
-        if (rules() is not { } refused) return false;
+        if (rules() is not { } refused) return RemoteFolderState.Unknown;
         // ".claude", ".ssh", ".git" …: programs read them by name.
-        if (real.Split('\\').Any(part => part.StartsWith('.'))) return false;
+        if (real.Split('\\').Any(part => part.StartsWith('.'))) return RemoteFolderState.Refused;
         return !refused.Exactly.Any(rule => Same(real, Resolved(rule))) && !refused.Below.Any(rule => Inside(real, Resolved(rule)))
-            && !refused.Above.Any(rule => Inside(Resolved(rule), real));
+            && !refused.Above.Any(rule => Inside(Resolved(rule), real)) ? RemoteFolderState.Fine : RemoteFolderState.Refused;
     }
 
     /// <summary>Where a folder of the rules really lies; one that does not exist (yet) as it is written.</summary>

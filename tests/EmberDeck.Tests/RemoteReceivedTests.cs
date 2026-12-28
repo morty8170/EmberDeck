@@ -171,6 +171,39 @@ public sealed class RemoteReceivedTests : IDisposable
         Assert.Null(RemoteUploadPreview.Make(Write("d.jpg", Jpeg(steps, second, 3_000))));
     }
 
+    /// <summary>Texts in a PNG may be packed. Windows unpacks each one completely: 127 KB took 7 seconds and 400 MB, 1 MB took
+    /// 53 seconds and 2 GB. So Windows gets the picture's own parts and nothing else.</summary>
+    [Fact]
+    public void Packed_texts_beside_a_picture_cost_nothing()
+    {
+        using var packed = new MemoryStream();
+        using (var zip = new System.IO.Compression.ZLibStream(packed, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
+            for (var i = 0; i < 128; i++) zip.Write(new byte[1 << 20]);
+        byte[] text = Chunk("iTXt", [.. "a\0\u0001\0\0\0"u8, .. packed.ToArray()]), png = Picture(100, 100, new PngBitmapEncoder());
+        byte[] before = [.. png[..33], .. text, .. text, .. png[33..]], behind = [.. png[..^12], .. text, .. png[^12..]];
+        foreach (var file in new[] { before, behind })
+        {
+            var watch = Stopwatch.StartNew();
+            var picture = Read(RemoteUploadPreview.Make(Write("a.png", file))!);
+            Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(1.5));
+            Assert.True(At(picture, 0.25, 0.5).Red > 200 && At(picture, 0.75, 0.5).Blue > 200);
+        }
+    }
+
+    /// <summary>What belongs to the picture itself is still there: colours of a table, and parts one can see through.</summary>
+    [Fact]
+    public void A_png_with_a_table_of_colours_keeps_them()
+    {
+        var pixels = new byte[100 * 100];
+        for (var i = 0; i < pixels.Length; i++) pixels[i] = (byte)(i % 100 < 50 ? 0 : 1);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(BitmapSource.Create(100, 100, 96, 96, PixelFormats.Indexed8, new BitmapPalette([Colors.Red, Colors.Blue]), pixels, 100)));
+        using var output = new MemoryStream();
+        encoder.Save(output);
+        var picture = Read(RemoteUploadPreview.Make(Write("a.png", output.ToArray()))!);
+        Assert.True(At(picture, 0.25, 0.5).Red > 200 && At(picture, 0.75, 0.5).Blue > 200);
+    }
+
     /// <summary>A PNG that is really there, of one colour, so small on the drive and large in memory.</summary>
     private static byte[] Plain(int width, int height, PngInterlaceOption interlace = PngInterlaceOption.Off)
     {

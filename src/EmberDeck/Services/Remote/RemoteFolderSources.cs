@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Text;
 using System.Text.RegularExpressions;
 using EmberDeck.Services.Report;
 
@@ -20,8 +21,10 @@ namespace EmberDeck.Services.Remote;
 internal sealed partial class RemoteFolderSources(string data, string program, Func<string?>? path = null, Func<IEnumerable<string>>? more = null, Func<IEnumerable<string>>? projects = null)
 {
     private readonly object _gate = new();
-    /// <summary>What one saved profile starts from, and whether it could be understood.</summary>
-    private sealed record SavedProfile(DateTime Written, long Length, bool Readable, string[] Folders);
+    /// <summary>What one saved profile starts from.</summary>
+    /// <param name="Folders">Null: it could not be understood.</param>
+    /// <param name="TooMuch">It names more than <see cref="Found"/> takes.</param>
+    private sealed record SavedProfile(DateTime Written, long Length, string[]? Folders, bool TooMuch);
     private readonly Dictionary<string, SavedProfile> _profiles = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The rules now; null when a saved profile cannot be read right now (nothing is received then).</summary>
@@ -92,9 +95,11 @@ internal sealed partial class RemoteFolderSources(string data, string program, F
             var found = files.ToDictionary(file => file, OfProfile, StringComparer.OrdinalIgnoreCase);
             foreach (var gone in _profiles.Keys.Except(files, StringComparer.OrdinalIgnoreCase).ToList()) _profiles.Remove(gone);
             var (now, before) = (found[profile], found[backup]);
-            if (now is not { Readable: true } && before is not { Readable: true } && (now != null || before != null)) return null;
+            if (now?.Folders == null && before?.Folders == null && (now != null || before != null)) return null;
+            // Not cut off at the limit: what is left out would be a way around the rules.
+            if (found.Values.Any(saved => saved is { TooMuch: true })) return null;
             // Another saved profile that cannot be read starts nothing: EmberDeck cannot switch to it either.
-            return [.. found.Values.OfType<SavedProfile>().SelectMany(saved => saved.Folders)];
+            return [.. found.Values.SelectMany(saved => saved?.Folders ?? [])];
         }
     }
 
@@ -115,19 +120,49 @@ internal sealed partial class RemoteFolderSources(string data, string program, F
                     return null;
                 }
                 if (known && kept!.Written == info.LastWriteTimeUtc && kept.Length == info.Length) return kept;
-                // As text like ProfileStore reads it, so whatever EmberDeck understands is understood here (UTF-16 with its
-                // mark, a broken character in a name).
-                var folders = StartFolders(File.ReadAllText(file));
-                return _profiles[file] = new(info.LastWriteTimeUtc, info.Length, folders != null, folders ?? []);
+                var found = StartFolders(file, info.Length);
+                if (found is { TooMuch: true }) Log.Info("remote-file", "a saved profile names too many programs, no files are received");
+                return _profiles[file] = new(info.LastWriteTimeUtc, info.Length, found == null ? null : [.. found.Folders], found is { TooMuch: true });
             }
-            catch (IOException) when (tries < 3) { Thread.Sleep(40); }
+            catch (Exception ex) when (tries < 3 && ex is IOException or UnauthorizedAccessException) { Thread.Sleep(40); }
         }
     }
 
-    /// <summary>Null when the text is no JSON.</summary>
-    private static string[]? StartFolders(string json)
+    /// <summary>What one profile starts from. It may come from somebody else, so what it can cost is bounded: a script in
+    /// arguments keeps everything before its name as its folder, and 149 KB of names one after the other took 1.4 GB. The
+    /// limits are far above what a person builds (100 tiles with 12 steps each); beyond them nothing is received.</summary>
+    private sealed class Found
     {
-        var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private const int MaxFolders = 10_000, MaxLetters = 1_000_000;
+        private int _count;
+        private long _letters;
+        public HashSet<string> Folders { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public bool TooMuch { get; private set; }
+
+        public void Add(string folder)
+        {
+            // Also one that is known already: reading it took its time.
+            if (++_count > MaxFolders) TooMuch = true;
+            Spend(folder.Length);
+            if (TooMuch) Folders.Clear(); else Folders.Add(folder);
+        }
+
+        /// <summary>Counts work that brought no folder.</summary>
+        public void Spend(long letters) => TooMuch |= (_letters += letters) > MaxLetters;
+    }
+
+    /// <summary>Null when EmberDeck could not read the profile either (ProfileStore.Read): no JSON, or too large.</summary>
+    private static Found? StartFolders(string file, long length)
+    {
+        // At most four bytes a character (UTF-32).
+        if (length > 4L * ProfileStore.MaxFileBytes) return null;
+        // As text like ProfileStore reads it, so whatever EmberDeck understands is understood here (UTF-16 with its mark, a
+        // broken character in a name). Saving swaps the file and must not fail because of this look at it: all is shared.
+        string json;
+        using (var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        using (var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true)) json = reader.ReadToEnd();
+        if (Encoding.UTF8.GetByteCount(json) > ProfileStore.MaxFileBytes) return null;
+        var found = new Found();
         try
         {
             using var profile = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 64 });
@@ -135,36 +170,51 @@ internal sealed partial class RemoteFolderSources(string data, string program, F
         }
         // ArgumentException: half a character.
         catch (Exception ex) when (ex is JsonException or ArgumentException) { return null; }
-        return [.. found];
+        return found;
     }
 
     /// <summary>Every place in a profile that names something to start: the target of a program or script, any start folder,
     /// any other text that is the path of a program, and each script a program is told to run. By shape, not by a list of
     /// places, so a new kind of entry is covered without anybody thinking of this. Opening a folder starts nothing.</summary>
-    private static void Walk(JsonElement node, HashSet<string> found)
+    private static void Walk(JsonElement node, Found found)
     {
+        if (found.TooMuch) return;
         if (node.ValueKind == JsonValueKind.Array)
         {
             foreach (var item in node.EnumerateArray()) Walk(item, found);
             return;
         }
-        if (node.ValueKind == JsonValueKind.String) { Take(node, found, always: false); return; }
+        if (node.ValueKind == JsonValueKind.String) { Take(Text(node, found), found, always: false); return; }
         if (node.ValueKind != JsonValueKind.Object) return;
-        var starts = node.EnumerateObject().Any(p => p.NameEquals("type") && Text(p.Value) is "app" or "script");
+        var fields = new List<(string? Name, JsonElement Value)>();
         foreach (var field in node.EnumerateObject())
         {
-            if (field.NameEquals("workingDirectory") || field.NameEquals("cwd")) { if (Text(field.Value) is { } folder && RemoteUploadFolder.OnDrive(folder)) found.Add(folder); }
-            else if (field.Value.ValueKind == JsonValueKind.String && field.NameEquals("arguments")) InArguments(field.Value, found);
-            else if (field.Value.ValueKind == JsonValueKind.String) Take(field.Value, found, always: starts && field.NameEquals("target"));
-            else Walk(field.Value, found);
+            if (found.TooMuch) return;
+            fields.Add((Text(() => field.Name, found), field.Value));
+        }
+        string? Of(string name) => fields.Find(f => f.Name == name) is { Name: not null } field ? Text(field.Value, found) : null;
+        var starts = Of("type") is "app" or "script";
+        foreach (var (name, value) in fields)
+        {
+            if (value.ValueKind != JsonValueKind.String) { if (name is not ("workingDirectory" or "cwd")) Walk(value, found); }
+            else if (name is "workingDirectory" or "cwd") { if (Text(value, found) is { } folder && RemoteUploadFolder.OnDrive(folder)) found.Add(folder); }
+            else if (name == "arguments") InArguments(Text(value, found), StartFolder(Of("workingDirectory"), Of("target")), found);
+            else Take(Text(value, found), found, always: starts && name == "target");
         }
     }
 
-    private static void Take(JsonElement value, HashSet<string> found, bool always)
+    private static void Take(string? file, Found found, bool always)
     {
-        if (Text(value) is not { } file || !RemoteUploadFolder.OnDrive(file)) return;
-        if (!always && !RemoteUploadFolder.Programs.Contains(Path.GetExtension(file).TrimStart('.'))) return;
+        if (!RemoteUploadFolder.OnDrive(file)) return;
+        if (!always && !RemoteUploadFolder.Programs.Contains(Path.GetExtension(file!).TrimStart('.'))) return;
         if (Path.GetDirectoryName(file) is { } folder) found.Add(folder);
+    }
+
+    /// <summary>Where a program starts, as LauncherService starts it: its start folder, else its own. Null: it does not start.</summary>
+    private static string? StartFolder(string? chosen, string? program)
+    {
+        var folder = string.IsNullOrWhiteSpace(chosen) ? Path.GetDirectoryName(program) : chosen;
+        return RemoteUploadFolder.OnDrive(folder) && !folder!.Contains('\0') ? folder : null;
     }
 
     /// <summary>Files interpreters run or load beyond <see cref="RemoteUploadFolder.Programs"/>.</summary>
@@ -177,31 +227,88 @@ internal sealed partial class RemoteFolderSources(string data, string program, F
     private static partial Regex Paths();
     [GeneratedRegex(@"\.(\w+)(?![\w\\/])", RegexOptions.CultureInvariant)]
     private static partial Regex Endings();
+    /// <summary>What stands between quotes, or between characters no path holds.</summary>
+    [GeneratedRegex(@"[^""<>|*?\x00-\x1F]+", RegexOptions.CultureInvariant)]
+    private static partial Regex Pieces();
 
-    /// <summary>The folders of the scripts in the arguments of a program ("-File C:\…\a.ps1"), however they are quoted.</summary>
-    private static void InArguments(JsonElement value, HashSet<string> found)
+    /// <summary>Variables in the arguments of one program, at most: each can stand for thousands of characters.</summary>
+    private const int MaxVariables = 100;
+
+    /// <summary>The folders of the scripts in the arguments of a program ("-File C:\…\a.ps1", "tools\a.py"), however they are
+    /// quoted.</summary>
+    /// <param name="start">Where the program starts: a script without a drive is looked for from there.</param>
+    private static void InArguments(string? arguments, string? start, Found found)
     {
         // Windows starts nothing with longer ones.
-        if (Text(value) is not { Length: <= short.MaxValue } text) return;
-        foreach (Match match in Paths().Matches(Environment.ExpandEnvironmentVariables(text)))
-        {
-            var path = match.Value;
-            var before = -1;
-            foreach (Match ending in Endings().Matches(path))
+        if (arguments is not { Length: <= short.MaxValue } text) return;
+        if (text.AsSpan().Count('%') > 2 * MaxVariables) { found.Spend(long.MaxValue / 2); return; }
+        var whole = Environment.ExpandEnvironmentVariables(text);
+        found.Spend(Math.Max(0, whole.Length - text.Length));
+        if (whole.Length > short.MaxValue) whole = text;
+        foreach (Match match in Paths().Matches(whole))
+            foreach (var folder in ScriptFolders(match.Value))
             {
-                if (!RemoteUploadFolder.Programs.Contains(ending.Groups[1].Value) && !Scripts.Contains(ending.Groups[1].Value)) continue;
-                var name = path.LastIndexOfAny(['\\', '/'], ending.Index);
-                if (name != before && Path.GetDirectoryName(path[..ending.Index]) is { } folder) found.Add(folder);
-                before = name;
+                found.Add(Path.TrimEndingDirectorySeparator(folder));
+                if (found.TooMuch) return;
+            }
+        if (start == null) return;
+        foreach (Match piece in Pieces().Matches(whole))
+        {
+            // A folder's name may hold an apostrophe, and PowerShell quotes with it: both readings count.
+            Words(piece.Value);
+            if (piece.ValueSpan.Contains('\'')) foreach (var part in piece.Value.Split('\'')) Words(part);
+        }
+
+        void Words(string text)
+        {
+            // Quoted as a whole, or a word of its own.
+            FromStart(text.Trim());
+            if (text.Contains(' ')) foreach (var word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries)) FromStart(word);
+        }
+
+        void FromStart(string word)
+        {
+            if (found.TooMuch || RemoteUploadFolder.OnDrive(word)) return;
+            Resolve(word);
+            // "--script=a\b.js", "/script:a\b.vbs", "&.\a\b.ps1", "(.\a\b.ps1)".
+            if (word.IndexOfAny(['=', ':']) is var option and >= 0) Resolve(word[(option + 1)..]);
+            if (word.TrimStart('&', '(', '@', '{', ';', ',') is var bare && bare.Length < word.Length) Resolve(bare);
+        }
+
+        void Resolve(string path)
+        {
+            // A drive of its own was looked at above; two slashes in front are a host.
+            if (path.Contains(':') || path is ['\\' or '/', '\\' or '/', ..]) return;
+            foreach (var folder in ScriptFolders(path))
+            {
+                if (found.TooMuch) return;
+                found.Spend(folder.Length);
+                found.Add(Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder, start)));
             }
         }
     }
 
-    private static string? Text(JsonElement value)
+    /// <summary>The folder of each script in a path, with its slash at the end; none for a name alone.</summary>
+    private static IEnumerable<string> ScriptFolders(string path)
     {
-        if (value.ValueKind != JsonValueKind.String) return null;
-        try { return value.GetString(); }
-        // Half a character: no path Windows knows.
-        catch (InvalidOperationException) { return null; }
+        int slash = -1, before = -1, from = 0;
+        foreach (Match ending in Endings().Matches(path))
+        {
+            var next = path.AsSpan(from, ending.Index - from).LastIndexOfAny('\\', '/');
+            if (next >= 0) slash = from + next;
+            from = ending.Index;
+            if (slash == before || (!RemoteUploadFolder.Programs.Contains(ending.Groups[1].Value) && !Scripts.Contains(ending.Groups[1].Value))) continue;
+            before = slash;
+            yield return path[..(slash + 1)];
+        }
+    }
+
+    private static string? Text(JsonElement value, Found found) => value.ValueKind == JsonValueKind.String ? Text(value.GetString, found) : null;
+
+    private static string? Text(Func<string?> read, Found found)
+    {
+        try { return read(); }
+        // Half a character: no path Windows knows, and no name of a place either. Each one costs an exception.
+        catch (InvalidOperationException) { found.Spend(200); return null; }
     }
 }

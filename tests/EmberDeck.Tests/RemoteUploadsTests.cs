@@ -691,6 +691,9 @@ public sealed class RemoteUploadsTests : IDisposable
         var start = files[files.IndexOf("private void StartRemoteFiles()", StringComparison.Ordinal)..];
         Assert.Contains("_remote.Changed += () => _remoteUploads.CheckRightsAsync()", start, StringComparison.Ordinal);
         Assert.Contains("Task.Run(_remoteUploads.CleanLeftovers)", start, StringComparison.Ordinal);
+        // What arrived reaches the card's list, and the chosen adb folder the rules.
+        Assert.Contains("Saved = path => _remoteReceived.AddAsync(path).Forget(", files, StringComparison.Ordinal);
+        Assert.Contains("more: () => [_remote.Config.Adb?.Folder ?? \"\"]", files, StringComparison.Ordinal);
         var remote = Repository.Read("src/EmberDeck/MainWindow.Remote.cs");
         Assert.Matches(@"private void StartRemote\(\)\s*\{\s*StartRemoteFiles\(\);", remote);
         Assert.Contains("Uploads = _remoteUploads,", remote, StringComparison.Ordinal);
@@ -744,36 +747,80 @@ public sealed class RemoteUploadsTests : IDisposable
         Assert.Equal(["a.jpg"], Files());
     }
 
+    /// <summary>Whether another program is in the way (32, 33) or the drive does not take the mark: "write" starts the file over,
+    /// "folder" stops all of them.</summary>
     [Theory]
     [InlineData(1117, "folder")]
     [InlineData(112, "space")]
+    [InlineData(5, "folder")]
+    [InlineData(32, "write")]
+    [InlineData(33, "write")]
     public async Task A_file_that_cannot_be_marked_is_no_file(int code, string word)
     {
-        using var uploads = Make(mark: _ => throw new IOException("x", unchecked((int)0x80070000) | code));
+        using var uploads = Make(mark: _ => throw Error(code), patience: TimeSpan.FromMilliseconds(60));
         var phone = new Phone(uploads, Device());
         Assert.Equal(word, Word(await phone.Send("a.jpg", Content(9))));
         Assert.Empty(Files());
         Assert.Empty(_saved);
     }
 
-    /// <summary>Opens the finished file as another program does (scanner, backup, sync) the moment EmberDeck lets go of it.</summary>
-    private static FileStream Hold(string file, FileShare share) => new(file, FileMode.Open, FileAccess.Read, share);
+    private static Exception Error(int code) => code == 5 ? new UnauthorizedAccessException() : new IOException("x", unchecked((int)0x80070000) | code);
 
+    /// <summary>A virus scanner that puts files into quarantine takes a file the moment nobody holds it, and deletes it. The
+    /// device must not hear "done" for a file that is empty or gone: people delete the photo then.</summary>
     [Theory]
-    [InlineData(FileShare.ReadWrite)]
+    [InlineData(0)]
+    [InlineData(600_000)]
+    public async Task No_other_program_can_take_a_file_away_before_it_has_its_name(int size)
+    {
+        var content = Content(size);
+        var phone = On(Device());
+        var upload = await phone.Begin("urlaub.jpg", size);
+        await phone.Pieces(upload, content);
+        var part = Path.Combine(Target, RemoteUploadName.UnfinishedPrefix + upload + ".part");
+        using var stop = new CancellationTokenSource();
+        var took = false;
+        var scanner = Task.Run(() =>
+        {
+            while (!stop.IsCancellationRequested && !took)
+            {
+                try
+                {
+                    using var held = new FileStream(part, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.DeleteOnClose);
+                    took = true;
+                    Thread.Sleep(200);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* not yet */ }
+            }
+        });
+        var saved = await phone.End(upload, content);
+        await stop.CancelAsync();
+        await scanner;
+        Assert.False(took);
+        Assert.True(phone.Proves(upload, content, saved));
+        Assert.Equal(["urlaub.jpg"], Files());
+        Assert.Equal(content, await File.ReadAllBytesAsync(Path.Combine(Target, "urlaub.jpg")));
+        Assert.True(RemoteUploadDisk.Marked(Path.Combine(Target, "urlaub.jpg")));
+    }
+
+    /// <summary>The mark is a stream of its own, and a scanner may try to read that one. Windows lets it, or refuses it: the
+    /// file gets its name either way.</summary>
+    [Theory]
+    [InlineData(FileShare.ReadWrite | FileShare.Delete)]
     [InlineData(FileShare.Read)]
     [InlineData(FileShare.None)]
-    public async Task A_whole_file_another_program_holds_for_a_moment_is_not_lost(FileShare share)
+    public async Task Another_program_that_reads_the_mark_costs_no_file(FileShare share)
     {
         FileStream? held = null;
+        var tried = false;
         using var uploads = Make(mark: file =>
         {
-            if (held == null)
-            {
-                held = Hold(file, share);
-                _ = Task.Delay(400).ContinueWith(_ => held.Dispose(), TaskScheduler.Default);
-            }
             RemoteUploadDisk.Mark(file);
+            if (tried) return;
+            tried = true;
+            try { held = new FileStream(file + ":Zone.Identifier", FileMode.Open, FileAccess.Read, share); }
+            catch (IOException) { return; }
+            _ = Task.Delay(400).ContinueWith(_ => held.Dispose(), TaskScheduler.Default);
         });
         var phone = new Phone(uploads, Device());
         var upload = await phone.Begin("a.jpg", 9);
@@ -782,19 +829,73 @@ public sealed class RemoteUploadsTests : IDisposable
         Assert.Null(Word(saved));
         Assert.True(phone.Proves(upload, Content(9), saved));
         Assert.Equal(["a.jpg"], Files());
+        Assert.True(tried);
+        await Task.Delay(500);
         Assert.True(RemoteUploadDisk.Marked(Path.Combine(Target, "a.jpg")));
     }
+
+    /// <summary>A scanner deep in Windows can refuse what no handle would.</summary>
+    [Theory]
+    [InlineData(5)]
+    [InlineData(32)]
+    [InlineData(33)]
+    public async Task What_windows_refuses_for_a_moment_costs_no_file(int code)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        long? first = null;
+        using var uploads = Make(mark: file =>
+        {
+            first ??= watch.ElapsedMilliseconds;
+            if (watch.ElapsedMilliseconds - first < 300) throw Error(code);
+            RemoteUploadDisk.Mark(file);
+        });
+        Assert.Equal("a.jpg", (string?)(await new Phone(uploads, Device()).Send("a.jpg", Content(9)))["name"]);
+        Assert.Equal(["a.jpg"], Files());
+    }
+
+    /// <summary>EmberDeck saves its profile and a backup reads it at once: the rules cannot be told for a moment. That is no
+    /// refusal, and what has arrived may be gigabytes.</summary>
+    [Fact]
+    public async Task Rules_that_cannot_be_read_for_a_moment_cost_no_file()
+    {
+        var unreadable = 0;
+        using var uploads = Make(() => Interlocked.Decrement(ref unreadable) >= 0 ? null : new([], _exactly));
+        var phone = new Phone(uploads, Device());
+        var upload = await phone.Begin("a.jpg", 9);
+        await phone.Pieces(upload, Content(9));
+        Volatile.Write(ref unreadable, 3);
+        Assert.Null(Word(await phone.End(upload, Content(9))));
+        // Nor does the next file stop all of them.
+        Volatile.Write(ref unreadable, 3);
+        Assert.NotNull(await phone.Begin("b.jpg", 9));
+    }
+
+    [Fact]
+    public async Task Rules_that_stay_unreadable_refuse()
+    {
+        var readable = true;
+        using var uploads = Make(() => readable ? new([], []) : null, patience: TimeSpan.FromMilliseconds(200));
+        var phone = new Phone(uploads, Device());
+        var upload = await phone.Begin("a.jpg", 9);
+        await phone.Pieces(upload, Content(9));
+        readable = false;
+        Assert.Equal("folder", Word(await phone.Run("files.begin", new { name = "b", size = 1, once = Once() })));
+        Assert.Equal("folder", Word(await phone.End(upload, Content(9))));
+        Assert.Empty(Files());
+    }
+
+    /// <summary>A read-only file cannot be deleted either, like one another program holds.</summary>
+    private Action<string> Stuck() => file => { File.SetAttributes(file, FileAttributes.ReadOnly); throw Error(32); };
+    private void Free() => File.SetAttributes(Path.Combine(Target, Assert.Single(Unfinished())), FileAttributes.Normal);
 
     [Fact]
     public async Task One_that_is_held_too_long_is_given_up_and_cleaned_up_later()
     {
-        FileStream? held = null;
-        using var uploads = Make(mark: file => { held ??= Hold(file, FileShare.Read); RemoteUploadDisk.Mark(file); }, patience: TimeSpan.FromMilliseconds(200));
+        using var uploads = Make(mark: Stuck(), patience: TimeSpan.FromMilliseconds(200));
         var phone = new Phone(uploads, Device());
         Assert.Equal("write", Word(await phone.Send("a.jpg", Content(9))));
         await uploads.SweepAsync();
-        Assert.Single(Unfinished());
-        held!.Dispose();
+        Free();
         // Not only at the next start.
         await uploads.SweepAsync();
         Assert.Empty(Files());
@@ -803,11 +904,9 @@ public sealed class RemoteUploadsTests : IDisposable
     [Fact]
     public async Task What_could_not_be_deleted_goes_at_the_end_at_the_latest()
     {
-        FileStream? held = null;
-        using var uploads = Make(mark: file => { held ??= Hold(file, FileShare.Read); RemoteUploadDisk.Mark(file); }, patience: TimeSpan.FromMilliseconds(1));
+        using var uploads = Make(mark: Stuck(), patience: TimeSpan.FromMilliseconds(1));
         await new Phone(uploads, Device()).Send("a.jpg", Content(9));
-        Assert.Single(Unfinished());
-        held!.Dispose();
+        Free();
         uploads.Dispose();
         Assert.Empty(Files());
     }
@@ -818,25 +917,20 @@ public sealed class RemoteUploadsTests : IDisposable
     [InlineData(false)]
     public async Task While_it_waits_for_another_program_the_device_or_the_folder_may_be_refused(bool device)
     {
-        FileStream? held = null;
+        var tries = 0;
         var sender = Device();
         using var uploads = Make(mark: file =>
         {
-            if (held == null)
-            {
-                held = Hold(file, FileShare.Read);
-                _ = Task.Delay(300).ContinueWith(_ => held.Dispose(), TaskScheduler.Default);
-                if (device) _devices.Remove(sender.Id); else _exactly = [Target];
-            }
-            RemoteUploadDisk.Mark(file);
+            if (++tries > 1) { RemoteUploadDisk.Mark(file); return; }
+            if (device) _devices.Remove(sender.Id); else _exactly = [Target];
+            throw Error(32);
         });
         var phone = new Phone(uploads, sender);
         var upload = await phone.Begin("a.dll", 9);
         await phone.Pieces(upload, Content(9));
         if (device) await Assert.ThrowsAsync<RemoteRefused>(() => phone.End(upload, Content(9)));
         else Assert.Equal("folder", Word(await phone.End(upload, Content(9))));
-        await Task.Delay(400);
-        await uploads.SweepAsync();
+        Assert.Equal(1, tries);
         Assert.Empty(Files());
         Assert.Empty(_saved);
     }
@@ -844,9 +938,8 @@ public sealed class RemoteUploadsTests : IDisposable
     [Fact]
     public async Task The_end_of_emberdeck_does_not_wait_for_another_program()
     {
-        FileStream? held = null;
         using var marked = new ManualResetEventSlim();
-        using var uploads = Make(mark: file => { held ??= Hold(file, FileShare.Read); RemoteUploadDisk.Mark(file); marked.Set(); });
+        using var uploads = Make(mark: _ => { marked.Set(); throw Error(32); });
         var phone = new Phone(uploads, Device());
         var upload = await phone.Begin("a.jpg", 9);
         await phone.Pieces(upload, Content(9));
@@ -856,7 +949,38 @@ public sealed class RemoteUploadsTests : IDisposable
         await Task.Run(uploads.Dispose);
         Assert.Equal("write", Word(await end.WaitAsync(TimeSpan.FromSeconds(5))));
         Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(4));
-        held!.Dispose();
+    }
+
+    /// <summary>A file that waits for its name holds up nobody else, also when its device asks for the same beginning again.</summary>
+    [Fact]
+    public async Task While_one_file_is_being_finished_others_begin()
+    {
+        using ManualResetEventSlim marked = new(), go = new();
+        using var uploads = Make(mark: file => { marked.Set(); go.Wait(TimeSpan.FromSeconds(20)); RemoteUploadDisk.Mark(file); });
+        Phone one = new(uploads, Device()), two = new(uploads, Device("B"));
+        var once = Once();
+        var upload = await one.Begin("a.jpg", 9, once);
+        await one.Pieces(upload, Content(9));
+        var end = one.End(upload, Content(9));
+        try
+        {
+            Assert.True(marked.Wait(5000));
+            var again = one.Run("files.begin", new { name = "a.jpg", size = 9, once });
+            await Task.Delay(100);
+            await two.Begin("b.jpg", 9).WaitAsync(TimeSpan.FromSeconds(5));
+            // Nor does it count as silent, however long it takes: another one gives way.
+            var silent = await one.Begin("c1", 9);
+            await one.Begin("c2", 9);
+            await one.Begin("c3", 9);
+            _now += 61_000;
+            await one.Begin("c4", 9).WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal("unknown", Word(await one.Status(silent)));
+            Assert.False(again.IsCompleted);
+            go.Set();
+            Assert.Null(Word(await end));
+            Assert.Equal((upload, 9L), ((string)(await again)["upload"]!, (long)(await again)["next"]!));
+        }
+        finally { go.Set(); }
     }
 
     [Fact]

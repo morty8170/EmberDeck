@@ -72,6 +72,8 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
     /// <summary>One silent for this long gives way to a new one of the same device.</summary>
     public static readonly TimeSpan GivesWay = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan SweepEvery = TimeSpan.FromMinutes(1);
+    /// <summary>How long a new file waits until the folder rules can be read.</summary>
+    private static readonly TimeSpan BeginPatience = TimeSpan.FromSeconds(3);
     private const int ProgressEvery = 500;
     private const string Area = "remote-file", UnfinishedEnding = ".part";
 
@@ -83,7 +85,8 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
     public Func<string, long?> Free { get; init; } = RemoteUploadDisk.Free;
     /// <summary>Marks a finished file as coming from outside, before it gets its name.</summary>
     public Action<string> Mark { get; init; } = RemoteUploadDisk.Mark;
-    /// <summary>How long a complete file waits for another program that holds it before it is given up.</summary>
+    /// <summary>How long a complete file waits for another program that is in the way (of the file, or of the saved profile the
+    /// folder rules are read from) before it is given up.</summary>
     public TimeSpan NamePatience { get; init; } = TimeSpan.FromSeconds(20);
     /// <summary>Milliseconds that only go forward (tests set their own).</summary>
     public Func<long> Clock { get; init; } = () => Environment.TickCount64;
@@ -242,58 +245,86 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
     {
         if (ask.Size > RemoteUploadKey.MaxFileSize) return Refused(session, "size");
         await SweepAsync().ConfigureAwait(false);
-        // One beginning at a time: the same one sent twice makes one upload, and nobody counts the same room twice.
-        await _beginning.WaitAsync().ConfigureAwait(false);
-        try
+        var device = session.Device.Id;
+        while (true)
         {
-            if (_ended) return Word("folder");
-            var device = session.Device.Id;
-            if (All().FirstOrDefault(u => u.Device == device && u.Once == ask.Once) is { } known)
+            // Both before the lock all devices share: an upload that is just getting its name keeps its turn for a while, and
+            // the rules may take a moment to read.
+            if (Known() is { } known)
             {
                 if (known.Size != ask.Size) throw Arg.Invalid("size");
                 if (await BindAsync(session, known).ConfigureAwait(false)) return Begun(known);
             }
-            if (folder.Open() is not { } target) return Refused(session, "folder");
-            if (Free(target.Path) is not { } free) return Refused(session, "folder");
-            if (Room(device, ask.Size, target, free, out var leaving) is { } word) return Refused(session, word);
-            foreach (var old in leaving) await DropAsync(old).ConfigureAwait(false);
-
-            var upload = new Upload(RemoteCrypto.B64Url(RemoteCrypto.Random(RemoteUploadKey.IdBytes)), device, ask.Once, ask.Size, RemoteUploadName.Clean(ask.Name, ask.Type), target) { Heard = Clock() };
-            try { upload.File = new FileStream(upload.Unfinished, FileMode.CreateNew, FileAccess.Write, FileShare.None, 0, FileOptions.Asynchronous | FileOptions.SequentialScan); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            if (_ended) return Word("folder");
+            if (await OpenAsync().ConfigureAwait(false) is not { } target) return Refused(session, "folder");
+            // One beginning at a time: the same one sent twice makes one upload, and nobody counts the same room twice.
+            await _beginning.WaitAsync().ConfigureAwait(false);
+            try
             {
-                Log.Warn(Area, ex);
-                return Refused(session, WordFor(ex) == "space" ? "space" : "folder");
+                if (Known() != null) continue;
+                return await MakeAsync(session, ask, target).ConfigureAwait(false);
             }
-            lock (_gate)
-            {
-                _uploads[upload.Id] = upload;
-                _sweep ??= new(_ => SweepAsync().Forget(Area), null, SweepEvery, SweepEvery);
-            }
-            Bind(session, upload);
-            // EmberDeck may have ended, or the right gone, while the file was made and nobody could see it here.
-            if (_ended || !StillAllowed(device))
-            {
-                await DropAsync(upload).ConfigureAwait(false);
-                if (_ended) return Word("folder");
-                throw RemoteRefused.NotGranted();
-            }
-            Tell();
-            return Begun(upload);
+            finally { _beginning.Release(); }
         }
-        finally { _beginning.Release(); }
 
-        static JsonObject Begun(Upload upload) => new() { ["upload"] = upload.Id, ["piece"] = RemoteUploadKey.PieceSize, ["next"] = upload.Next };
+        Upload? Known() => All().FirstOrDefault(u => u.Device == device && u.Once == ask.Once && u.State != UploadState.Dropped);
+    }
+
+    private static JsonObject Begun(Upload upload) => new() { ["upload"] = upload.Id, ["piece"] = RemoteUploadKey.PieceSize, ["next"] = upload.Next };
+
+    /// <summary>The folder for a new file; null when it takes none, also a moment later.</summary>
+    private async Task<RemoteFolderFacts?> OpenAsync()
+    {
+        for (var waited = Stopwatch.StartNew(); ;)
+        {
+            if (folder.Open(out var state) is { } target) return target;
+            if (state != RemoteFolderState.Unknown || _ended || waited.Elapsed >= BeginPatience || waited.Elapsed >= NamePatience) return null;
+            await Task.Delay(50).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>A new upload with its unfinished file, or the word why not. One at a time.</summary>
+    private async Task<JsonObject> MakeAsync(RemoteSession session, Ask ask, RemoteFolderFacts target)
+    {
+        var device = session.Device.Id;
+        if (_ended) return Word("folder");
+        if (Free(target.Path) is not { } free) return Refused(session, "folder");
+        if (Room(device, ask.Size, target, free, out var leaving) is { } word) return Refused(session, word);
+        foreach (var old in leaving) await DropAsync(old).ConfigureAwait(false);
+
+        var upload = new Upload(RemoteCrypto.B64Url(RemoteCrypto.Random(RemoteUploadKey.IdBytes)), device, ask.Once, ask.Size, RemoteUploadName.Clean(ask.Name, ask.Type), target) { Heard = Clock() };
+        try { upload.File = RemoteUploadDisk.Create(upload.Unfinished); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn(Area, ex);
+            return Refused(session, WordFor(ex) == "space" ? "space" : "folder");
+        }
+        lock (_gate)
+        {
+            _uploads[upload.Id] = upload;
+            _sweep ??= new(_ => SweepAsync().Forget(Area), null, SweepEvery, SweepEvery);
+        }
+        Bind(session, upload);
+        // EmberDeck may have ended, or the right gone, while the file was made and nobody could see it here.
+        if (_ended || !StillAllowed(device))
+        {
+            await DropAsync(upload).ConfigureAwait(false);
+            if (_ended) return Word("folder");
+            throw RemoteRefused.NotGranted();
+        }
+        Tell();
+        return Begun(upload);
     }
 
     /// <summary>Whether a new file fits; else the word. <paramref name="leaving"/>: silent uploads of the same device that give
-    /// way to it, only as many as it takes and none when it would not help.</summary>
+    /// way to it, only as many as it takes and none when it would not help. One whose turn is taken is not silent: something is
+    /// being done with it right now, and nobody waits for that here.</summary>
     private string? Room(string device, long size, RemoteFolderFacts target, long free, out List<Upload> leaving)
     {
         leaving = [];
         var open = All().Where(u => u.State == UploadState.Open).ToList();
         var now = Clock();
-        var silent = new Queue<Upload>(open.Where(u => u.Device == device && now - u.Heard >= (long)GivesWay.TotalMilliseconds).OrderBy(u => u.Heard));
+        var silent = new Queue<Upload>(open.Where(u => u.Device == device && u.Turn.CurrentCount > 0 && now - u.Heard >= (long)GivesWay.TotalMilliseconds).OrderBy(u => u.Heard));
         if (open.Count(u => u.Device == device) >= PerDevice)
         {
             if (silent.Count == 0) return "busy";
@@ -370,27 +401,28 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
     }
 
     /// <summary>The complete file gets its mark and its name; else the word why not (the caller drops it). Under the turn.
-    /// From the moment EmberDeck lets go of the file another program (scanner, backup, sync) may have it open. That is no
-    /// reason to throw away what may be gigabytes, so this waits for it (<see cref="NamePatience"/>).</summary>
+    /// EmberDeck keeps the file open all the time (<see cref="RemoteUploadDisk.Create"/>), so what gets the name is what the
+    /// checksum was made of. A scanner deep in Windows can still refuse for a moment, and so can the profile the folder rules
+    /// come from. That is no reason to throw away what may be gigabytes, so this waits (<see cref="NamePatience"/>).</summary>
     private async Task<string?> FinishAsync(Upload upload, string sha256)
     {
         if (RemoteCrypto.B64Url(upload.Hash.GetHashAndReset()) != sha256) return "sum";
-        // Something may start from this folder since the file began.
-        if (folder.Again(upload.Folder) == null) return "folder";
         // On the drive before the device hears "done": people delete the photo from the phone then.
         upload.File!.Flush(true);
-        upload.File.Dispose();
-        upload.File = null;
         var waited = Stopwatch.StartNew();
         for (var pause = 25; ; pause = Math.Min(2 * pause, 400))
         {
             var patient = waited.Elapsed < NamePatience && !_ended;
-            try { return Name(upload, sha256, patient); }
-            catch (Exception ex) when (patient && Held(ex)) { Log.Swallow(Area, ex); }
+            // Each time: something may start from this folder since the file began, or since the last try.
+            if (folder.Again(upload.Folder, out var state) != null)
+            {
+                try { return Name(upload, sha256, patient); }
+                catch (Exception ex) when (patient && Held(ex)) { Log.Swallow(Area, ex); }
+            }
+            else if (state != RemoteFolderState.Unknown || !patient) return "folder";
             await Task.Delay(pause).ConfigureAwait(false);
-            // What was allowed before the wait may not be any more.
+            // The device may be gone meanwhile, too.
             if (!StillAllowed(upload.Device)) throw Gone(upload);
-            if (folder.Again(upload.Folder) == null) return "folder";
         }
     }
 
@@ -402,25 +434,30 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException && !(patient && Held(ex)))
         {
             Log.Warn(Area, ex);
-            return WordFor(ex) == "space" ? "space" : "folder";
+            // Still held by another program: this file starts over. A drive or folder that takes no mark: none can come.
+            return WordFor(ex) == "space" ? "space" : Code(ex) is 32 or 33 ? "write" : "folder";
         }
         foreach (var name in RemoteUploadName.Candidates(upload.Name))
         {
             var path = Path.Combine(upload.Folder.Path, name);
             if (Path.Exists(path)) continue;
-            try { File.Move(upload.Unfinished, path, overwrite: false); }
+            try { RemoteUploadDisk.Rename(upload.File!, path); }
             catch (IOException ex) when (!Held(ex) && Path.Exists(path)) { continue; }
+            upload.File!.Dispose();
+            upload.File = null;
             (upload.SavedAs, upload.Sha256, upload.State) = (name, sha256, UploadState.Finished);
             return null;
         }
         return "write";
     }
 
-    /// <summary>Another program has the file open, or Windows has not quite let go of one that was deleted.</summary>
-    private static bool Held(Exception error) => (error.HResult & 0xFFFF) is 5 or 32 or 33;
+    /// <summary>Another program is in the way, or Windows has not quite let go of a deleted file of that name.</summary>
+    private static bool Held(Exception error) => Code(error) is 5 or 32 or 33;
+
+    private static int Code(Exception error) => error.HResult & 0xFFFF;
 
     /// <summary>"space" for a full drive or a used up quota, else "write".</summary>
-    internal static string WordFor(Exception error) => (error.HResult & 0xFFFF) is 112 or 39 or 1295 ? "space" : "write";
+    internal static string WordFor(Exception error) => Code(error) is 112 or 39 or 1295 ? "space" : "write";
 
     /* ---------------- pieces ---------------- */
 

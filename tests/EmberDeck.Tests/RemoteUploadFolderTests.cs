@@ -163,9 +163,58 @@ public sealed class RemoteUploadFolderTests : IDisposable
         _exactly = [];
         Assert.NotNull(folder.Again(open));
         _rulesReadable = false;
-        Assert.Null(folder.Open());
+        Assert.Null(folder.Open(out var now));
+        Assert.Null(folder.Again(open, out var again));
+        // Nothing is received, but it is worth another try: a program holds the profile for a moment.
+        Assert.Equal((RemoteFolderState.Unknown, RemoteFolderState.Unknown, RemoteFolderState.Unknown), (now, again, folder.Choose(own)));
+        _rulesReadable = true;
+        _exactly = [own];
+        Assert.Null(folder.Open(out now));
+        Assert.Null(folder.Again(open, out again));
+        Assert.Equal((RemoteFolderState.Refused, RemoteFolderState.Refused), (now, again));
+        _exactly = [];
+        Assert.NotNull(folder.Open(out now));
+        Assert.Equal(RemoteFolderState.Fine, now);
+    }
+
+    /// <summary>The same path on another drive, for example after a stick was changed, is another folder.</summary>
+    [Fact]
+    public void The_same_path_on_another_drive_is_another_folder()
+    {
+        var volume = "1";
+        var folder = Folder(path => RemoteUploadDisk.Look(path) is { } facts ? facts with { Volume = volume } : null);
+        folder.Choose(Make("Fotos"));
+        var open = folder.Open()!;
+        Assert.NotNull(folder.Again(open));
+        volume = "2";
         Assert.Null(folder.Again(open));
-        Assert.Equal(RemoteFolderState.Refused, folder.Choose(own));
+    }
+
+    /// <summary>The standard folder is never chosen by hand. If it was there before the first file and holds a program, a
+    /// device could put a library beside that.</summary>
+    [Fact]
+    public void A_standard_folder_that_already_holds_a_program_is_not_taken_over()
+    {
+        Make("Downloads/EmberDeck");
+        var setup = Path.Combine(Standard, "Setup.exe");
+        File.WriteAllText(setup, "x");
+        Assert.Null(Folder().Open(out var state));
+        Assert.Equal(RemoteFolderState.Programs, state);
+        // The other rules come first: nothing is listed on a network drive or behind a link.
+        _exactly = [Standard];
+        Assert.Null(Folder().Open(out state));
+        Assert.Equal(RemoteFolderState.Refused, state);
+        _exactly = [];
+        File.Delete(setup);
+        File.WriteAllText(Path.Combine(Standard, "a.jpg"), "x");
+        Assert.NotNull(Folder().Open());
+        // Received programs carry EmberDeck's mark and do not stop receiving.
+        File.WriteAllText(setup, "x");
+        RemoteUploadDisk.Mark(setup);
+        Assert.NotNull(Folder().Open());
+        // Nor does one the person cleared of its mark, while the folder shows that files were received there.
+        File.WriteAllText(Path.Combine(Standard, "Freigegeben.exe"), "x");
+        Assert.NotNull(Folder().Open());
     }
 
     [Fact]
@@ -292,6 +341,15 @@ public sealed class RemoteUploadFolderTests : IDisposable
         Assert.False(RemoteUploadDisk.Marked(other));
     }
 
+    /// <summary>Writing to a stream makes the file it belongs to. A finished file that is gone must not come back empty.</summary>
+    [Fact]
+    public void Marking_makes_no_file()
+    {
+        var file = Path.Combine(_root, "weg.part");
+        Assert.Throws<FileNotFoundException>(() => RemoteUploadDisk.Mark(file));
+        Assert.False(File.Exists(file));
+    }
+
     [Fact]
     public void The_free_space_is_the_drives()
     {
@@ -375,10 +433,12 @@ public sealed class RemoteUploadFolderTests : IDisposable
     [InlineData("UTF-16 big")]
     [InlineData("UTF-32")]
     [InlineData("bad byte")]
+    [InlineData("half a character in a name")]
+    [InlineData("too large")]
     public void The_profile_emberdeck_runs_with_counts_also_when_it_is_the_backup(string kind)
     {
         string file = Path.Combine(_root, "profile.json"), json = ProfileWith("C:\\Empfang\\a.exe");
-        if (!kind.StartsWith("UTF", StringComparison.Ordinal) && kind != "bad byte") File.WriteAllText(Path.Combine(_root, "profile.backup.json"), json);
+        if (!kind.StartsWith("UTF", StringComparison.Ordinal) && kind is not ("bad byte" or "half a character in a name")) File.WriteAllText(Path.Combine(_root, "profile.backup.json"), json);
         switch (kind)
         {
             case "cut off": File.WriteAllText(file, json[..^20]); break;
@@ -388,12 +448,17 @@ public sealed class RemoteUploadFolderTests : IDisposable
             case "UTF-16": File.WriteAllText(file, json, Encoding.Unicode); break;
             case "UTF-16 big": File.WriteAllText(file, json, Encoding.BigEndianUnicode); break;
             case "UTF-32": File.WriteAllText(file, json, Encoding.UTF32); break;
+            case "half a character in a name": File.WriteAllText(file, "{\"a\":{\"\\ud83d\":\"x\"}," + json[1..]); break;
+            case "too large": File.WriteAllText(file, json.Replace("Empfang", "Anderswo")[..^1] + ",\"x\":\"" + new string('x', ProfileStore.MaxFileBytes) + "\"}"); break;
             // Not valid UTF-8 in a name beside it: EmberDeck reads the rest all the same.
             case "bad byte": File.WriteAllBytes(file, [.. Encoding.UTF8.GetBytes(json[..^1] + ",\"name\":\""), 0xFF, .. "\"}"u8]); break;
         }
         // What EmberDeck reads at its start.
         Assert.Equal("C:\\Empfang\\a.exe", (string?)new ProfileStore(_root).Read()!["shortcuts"]![0]!["target"]);
-        Assert.Contains("C:\\Empfang", Sources().Exactly, StringComparer.OrdinalIgnoreCase);
+        var exactly = Sources().Exactly;
+        Assert.Contains("C:\\Empfang", exactly, StringComparer.OrdinalIgnoreCase);
+        // Larger than EmberDeck reads: it cannot run with that one.
+        if (kind == "too large") Assert.DoesNotContain("C:\\Anderswo", exactly, StringComparer.OrdinalIgnoreCase);
     }
 
     [Theory]
@@ -431,6 +496,94 @@ public sealed class RemoteUploadFolderTests : IDisposable
         Assert.Contains("Empfang", Sources().Exactly.Select(folder => folder.Replace('/', '\\').Split('\\')[^1]));
     }
 
+    /// <summary>The same script, named from the start folder: the shortcut's own, or that of its program (LauncherService).</summary>
+    [Theory]
+    [InlineData("Empfang\\los.py", "C:\\Basis")]
+    [InlineData("-File .\\Empfang\\los.ps1", "C:\\Basis")]
+    [InlineData("-File ..\\Basis\\Empfang\\los.ps1", "C:\\Anderswo")]
+    [InlineData("--script=Empfang/los.js -x", "C:\\Basis")]
+    [InlineData("/script:Empfang\\los.vbs", "C:\\Basis")]
+    [InlineData("\\Basis\\Empfang\\los.py", "C:\\Anderswo")]
+    [InlineData("-Command \"& '.\\Empfang\\los.PS1' -a\"", "C:\\Basis")]
+    [InlineData("\"..\\Mit Leerzeichen\\..\\Basis\\Empfang\\los.py\" --x", "C:\\Anderswo")]
+    [InlineData("\"..\\O'Neil\\..\\Basis\\Empfang\\los.py\"", "C:\\Anderswo")]
+    [InlineData("-x a.txt \"Empfang\\los.py\"", null)]
+    public void A_script_named_from_the_start_folder_counts(string arguments, string? start)
+    {
+        var shortcut = new JsonObject { ["type"] = "app", ["target"] = "C:\\Basis\\python.exe", ["arguments"] = arguments };
+        if (start != null) shortcut["workingDirectory"] = start;
+        File.WriteAllText(Path.Combine(_root, "profile.json"), new JsonObject { ["shortcuts"] = new JsonArray(shortcut) }.ToJsonString());
+        Assert.Contains("C:\\Basis\\Empfang", Sources().Exactly, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>What Windows cannot open for another program's sake: EmberDeck's own saving swaps the file, and a reader that
+    /// does not allow that makes it fail ("Nicht gespeichert").</summary>
+    [Fact]
+    public void Reading_a_profile_does_not_stand_in_the_way_of_saving_it()
+    {
+        var file = Path.Combine(_root, "profile.json");
+        File.WriteAllText(file, ProfileWith("C:\\Empfang\\a.exe"));
+        // Somebody who may write and delete: only a reader that shares both gets in beside.
+        using var other = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.DeleteOnClose);
+        Assert.Contains("C:\\Empfang", Sources().Exactly);
+    }
+
+    /// <summary>Each name keeps everything before it as its folder, so many names would take memory with the square of the
+    /// length: 149 KB took 1.4 GB. Nor may a limit hide a folder, so beyond it nothing is received.</summary>
+    [Theory]
+    [InlineData("names", "profile.json")]
+    [InlineData("names", "profiles/fremd.json")]
+    [InlineData("the same names", "profile.json")]
+    [InlineData("relative names", "profile.json")]
+    [InlineData("variables", "profile.json")]
+    [InlineData("programs", "profile.json")]
+    [InlineData("broken characters", "profile.json")]
+    public void A_foreign_profile_cannot_fill_the_memory(string kind, string name)
+    {
+        // As long as Windows lets one be; six characters of a profile stand for it.
+        Environment.SetEnvironmentVariable("ED_LG", new string('x', 30_000));
+        string Many(string text, int length) => string.Concat(Enumerable.Repeat(text, length / text.Length));
+        string[] arguments = kind switch
+        {
+            "names" => [.. Enumerable.Range(0, 4).Select(i => "C:\\" + i + Many("a.js \\", 32_000))],
+            "the same names" => [.. Enumerable.Repeat("C:\\" + Many("a.js \\", 32_000), 50)],
+            "relative names" => [.. Enumerable.Range(0, 4).Select(i => "\"" + i + Many("\\a.js ", 32_000) + "\"")],
+            "variables" => [.. Enumerable.Repeat(Many("%ED_LG%", 32_000), 60)],
+            _ => [],
+        };
+        var steps = arguments.Select(a => new JsonObject { ["type"] = "app", ["target"] = "C:\\Python\\python.exe", ["arguments"] = a });
+        if (kind == "programs") steps = Enumerable.Range(0, 40_000).Select(i => new JsonObject { ["type"] = "app", ["target"] = $"C:\\{i}\\a.exe" });
+        Make("profiles");
+        var json = new JsonObject { ["version"] = 1, ["layouts"] = new JsonObject(), ["steps"] = new JsonArray([.. steps]) }.ToJsonString();
+        if (kind == "broken characters") json = json[..^1] + ",\"x\":[" + Many("\"\\ud83d\",", 1_000_000) + "0]}";
+        File.WriteAllText(Path.Combine(_root, name), json);
+        var sources = new RemoteFolderSources(_root, _root, () => "", () => []);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var watch = Stopwatch.StartNew();
+        Assert.Null(sources.Read());
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(2));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 200_000_000);
+        // Not read again each time.
+        watch.Restart();
+        Assert.Null(sources.Read());
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromMilliseconds(500));
+    }
+
+    /// <summary>The limit is far from what a person builds: every tile full, every step with two scripts.</summary>
+    [Fact]
+    public void A_large_profile_of_a_person_is_no_foreign_one()
+    {
+        var steps = Enumerable.Range(0, 1_200).Select(i => new JsonObject
+        {
+            ["type"] = "app", ["target"] = $"C:\\Program Files\\Hersteller {i}\\Programm\\bin\\start.exe", ["workingDirectory"] = $"C:\\Eigenes\\Arbeit\\Projekte\\{i}",
+            ["arguments"] = $"-NoProfile -File \"C:\\Eigenes\\Arbeit\\Skripte\\Sammlung {i}\\los.ps1\" --mit helfer\\zwei.py {new string('x', 300)}",
+        });
+        File.WriteAllText(Path.Combine(_root, "profile.json"), new JsonObject { ["steps"] = new JsonArray([.. steps]) }.ToJsonString());
+        var exactly = Sources().Exactly;
+        Assert.Contains("C:\\Eigenes\\Arbeit\\Skripte\\Sammlung 1199", exactly);
+        Assert.Contains("C:\\Eigenes\\Arbeit\\Projekte\\1199\\helfer", exactly);
+    }
+
     /// <summary>A foreign profile must not be able to hold up receiving.</summary>
     [Fact]
     public void Endless_arguments_take_no_time()
@@ -447,7 +600,7 @@ public sealed class RemoteUploadFolderTests : IDisposable
     [Fact]
     public void A_script_below_a_folder_with_a_strange_name_counts_and_a_picture_does_not()
     {
-        var steps = new[] { "-File C:\\My.py files\\Tief\\los.py", "C:\\Bilder\\a.jpg --from https://example.com/a.js", "C:\\Texte\\a.json", "C:\\Archiv\\a.py\\b.txt" };
+        var steps = new[] { "-File C:\\My.py files\\Tief\\los.py", "C:\\Bilder\\a.jpg --from https://example.com/a.js", "C:\\Texte\\a.json", "C:\\Archiv\\a.py\\b.txt", "https://example.com/js/a.js a/b.txt" };
         var profile = new JsonObject { ["steps"] = new JsonArray([.. steps.Select(a => new JsonObject { ["type"] = "app", ["target"] = "C:\\Python\\python.exe", ["arguments"] = a })]) };
         // Another shape than today's is looked through like everything else.
         profile["later"] = new JsonObject { ["arguments"] = new JsonArray("C:\\Feld\\a.exe") };
@@ -455,7 +608,7 @@ public sealed class RemoteUploadFolderTests : IDisposable
         var exactly = Sources().Exactly;
         Assert.Contains("C:\\Feld", exactly);
         Assert.Contains("C:\\My.py files\\Tief", exactly);
-        Assert.DoesNotContain(exactly, folder => folder.StartsWith("C:\\Bilder", StringComparison.Ordinal) || folder.StartsWith("C:\\Texte", StringComparison.Ordinal) || folder.StartsWith("C:\\Archiv", StringComparison.Ordinal));
+        Assert.DoesNotContain(exactly, folder => folder.StartsWith("C:\\Bilder", StringComparison.Ordinal) || folder.StartsWith("C:\\Texte", StringComparison.Ordinal) || folder.StartsWith("C:\\Archiv", StringComparison.Ordinal) || folder.Contains("example", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -517,6 +670,12 @@ public sealed class RemoteUploadFolderTests : IDisposable
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern uint GetShortPathName(string path, StringBuilder result, uint size);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)][return: MarshalAs(UnmanagedType.Bool)] private static extern bool DefineDosDevice(uint flags, string name, string target);
+}
+
+internal static class RemoteUploadFolderShort
+{
+    public static RemoteFolderFacts? Open(this RemoteUploadFolder folder) => folder.Open(out _);
+    public static RemoteFolderFacts? Again(this RemoteUploadFolder folder, RemoteFolderFacts before) => folder.Again(before, out _);
 }
 
 /// <summary>The folder of a test, gone when it ends. Windows lets go of a deleted file or link a moment later when a scanner looks
