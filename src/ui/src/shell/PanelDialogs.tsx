@@ -4,6 +4,7 @@
 import { createContext, useContext, useEffect, type ReactNode } from "react";
 import { Activity, LayoutDashboard, Minimize2, Pencil, X, Zap } from "lucide-react";
 import { AgentCenter, AudioDialog, DiscordDialog, NotificationCenterDialog } from "../AgentDialogs";
+import { CardPencil, preloadWidgetEditor } from "../editor/lazyEditor";
 import { useDeckActions, useProfile } from "../DeckContext";
 import { allPages } from "../deviceLayouts";
 import { LazyDeviceCenterDialog } from "../devices/lazy";
@@ -87,7 +88,7 @@ export function PanelDialogs({
     // The panel only: a phone never opens the settings, nor does the preview's frame of "Handy & Tablet".
     if (hostRole() !== "panel") return;
     // The widget library (dialogs/lazyLibrary.tsx) as well: opened from the layout editor, it then shows at once.
-    const timer = window.setTimeout(() => { SettingsDialog.preload(); HelpPanel.preload(); WidgetLibrary.preload(); }, settingsPreloadMs);
+    const timer = window.setTimeout(() => { SettingsDialog.preload(); HelpPanel.preload(); WidgetLibrary.preload(); CardPencil.preload(); preloadWidgetEditor(); }, settingsPreloadMs);
     return () => window.clearTimeout(timer);
   }, []);
   // Opened before the timer ran (a tap in the first moment): the help loads beside the window.

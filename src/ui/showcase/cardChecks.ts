@@ -16,6 +16,9 @@ export function cardIssues(): CardIssue[] {
     if (!card || getComputedStyle(item).display === "none") continue;
     const size = card.getBoundingClientRect(), cardBox = box(size);
     const kind = item.dataset.widgetKind ?? "?", id = item.getAttribute("gs-id") ?? "", at = `${Math.round(size.width)}x${Math.round(size.height)}`;
+    // Accepted (28 December 2026, BUGS.md): on a small card of an own widget a button may be 36 px high where 44 would cut the name of
+    // a value beside it. widgets/customPanel.ts gives it more wherever the values can spare it (customPanel.test.ts).
+    const smallOwnWidget = kind === "custom" && Math.min(size.width, size.height) < 195, finger = smallOwnWidget ? 35.5 : 43.5;
     const add = (problem: CardIssue["problem"], detail: string) => issues.push({ kind, id, problem, detail: `${at}: ${detail}` });
     const lines: { el: Element; text: string; ink: Box }[] = [];
     const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
@@ -94,7 +97,7 @@ export function cardIssues(): CardIssue[] {
       const part = Math.max(0, seen.r - seen.l) * Math.max(0, seen.b - seen.t) / (r.width * r.height);
       // The audio devices come in pages: the rows of the next page wait below this one.
       if (!scrolls && part < .85 && !el.closest("[data-paged] .audio-devices-list")) add("control cut", `${el.getAttribute("aria-label")?.slice(0, 30) ?? el.textContent?.trim().slice(0, 30)} ${Math.round(part * 100)} %`);
-      if (Math.min(width, tall) < 43.5) add("small touch target", `${Math.round(width)}x${Math.round(tall)} ${el.getAttribute("aria-label")?.slice(0, 30) ?? el.className}`);
+      if (Math.min(width, tall) < finger) add("small touch target", `${Math.round(width)}x${Math.round(tall)} ${el.getAttribute("aria-label")?.slice(0, 30) ?? el.className}`);
     }
   }
   return issues;

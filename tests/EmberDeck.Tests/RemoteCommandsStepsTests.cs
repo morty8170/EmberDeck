@@ -287,10 +287,10 @@ public sealed class RemoteCommandsStepsTests
         Assert.Equal(PcOnly, await Refused(marked));
         Assert.Equal(PcOnly, await Refused(Chain(Next, marked)));
         Assert.Equal(PcOnly, await Refused(Chain(text)[..^1] + ""","confirm":true,"imported":true}"""));
-        _foreign.Arrived(JsonNode.Parse(text)!, []);
+        var file = _foreign.Arrived(JsonNode.Parse(text)!, []);
         Assert.Equal(PcOnly, await Refused(text));
         Assert.Equal(PcOnly, await Refused(Chain(Next, text)));
-        _foreign.Dismiss();
+        _foreign.Dismiss(file);
         Assert.Empty(_saved);
         await Start(text);
         Assert.Single(_saved);

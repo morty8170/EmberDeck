@@ -424,6 +424,8 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
   w.__showcaseSetFresh = (on: boolean) => { state.fresh = on; emit({ event: "snapshot", data: snapshot() }); };
   /** A fuller Discord call (more people than a phone card shows, one muted for the PC's user only), or the usual one. */
   w.__showcaseSetCrowd = (on: boolean) => { state.crowd = on; emit({ event: "snapshot", data: snapshot() }); };
+  // A key for another view, or a button that changes it.
+  w.__showcaseHotkey = (action: string) => { emit({ event: "hotkey", data: { action } }); };
   /** The demo kitchen timers by widget id (what timer.read answers). */
   w.__showcaseSetTimers = (timers: typeof state.timers) => { state.timers = structuredClone(timers); };
   /** Changes the demo "Handy & Tablet" status (for example the usage) and tells the page, as the host would. */

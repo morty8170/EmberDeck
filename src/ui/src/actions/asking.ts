@@ -38,6 +38,13 @@ export function setEveryTime(entry: Asking, on: boolean): void {
   if (!on) entry.steps?.forEach((step) => { if (switched(step)) put(step, false); });
 }
 
+/** The switch of a button or long press of a built widget; whether it is on says `everyTime(fromAction(action))`. */
+export function withEveryTime(action: Action, on: boolean): Action {
+  const next = { ...action };
+  put(next, on);
+  return next;
+}
+
 const mark = (m: Marks) => { m.confirm = true; if (!marked(m)) m.imported = true; };
 const lift = (m: Marks) => {
   if (!marked(m)) return;

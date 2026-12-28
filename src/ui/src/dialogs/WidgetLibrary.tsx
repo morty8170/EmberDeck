@@ -14,6 +14,7 @@ import { changePage, type LayoutTarget } from "../layoutTarget";
 import type { Mode, Page, Widget, WidgetConfig } from "../types";
 import { WidgetIcon } from "../widgets";
 import { lastInputWasTouch } from "../inputKind";
+import { editorKind, editWidget } from "../editor/entrances";
 import { labels, locale, msg, t } from "../i18n";
 import { openSettingsTab } from "../IntegrationGuide";
 import { evenRow } from "../evenRow";
@@ -214,6 +215,8 @@ export function WidgetLibrary({
   }, [entryKey, settled, split]);
   const live = !!entry && (settled === entryKey || !split);
 
+  // One that is put together by hand opens its editor at once, with the ready-made ones first.
+  const edit = (id: string) => { if (entry && editorKind(entry.kind) && !entry.template && !device) window.setTimeout(() => editWidget({ id, at: "templates" })); };
   // The separate button explicitly opts into changing the other orientation, which is not in view: the message says so
   // and brings every card back to its place.
   const fitHere = () => {
@@ -237,12 +240,13 @@ export function WidgetLibrary({
     toast(raster.portrait ? t("„{name}“ hinzugefügt. Karten im Querformat wurden neu angeordnet.", { name: entry.name })
       : t("„{name}“ hinzugefügt. Karten im Hochformat wurden neu angeordnet.", { name: entry.name }), { label: t("Rückgängig"), run: undo });
     onClose();
+    edit(id);
   };
   const add = () => {
     if (!entry || !size) return;
     const widget: Widget = { ...newWidget(entry.kind, 0, 0, unit), config: structuredClone(config) };
     const placed = placeNew(current.widgets, { ...widget, ...size.land }, size, sizeTarget);
-    if (placed) { target.write(changePage(pageId, (pg) => ({ ...pg, widgets: placed })), { adding: true }); onClose(); return; }
+    if (placed) { target.write(changePage(pageId, (pg) => ({ ...pg, widgets: placed })), { adding: true }); onClose(); edit(widget.id); return; }
     if (!canAddPage) { toast(noRoomText); return; }
     // No room for this size here: it goes onto a new page right after this one, which is then shown.
     const at = target.pages.findIndex((p) => p.id === pageId) + 1;
@@ -250,6 +254,7 @@ export function WidgetLibrary({
     onPage?.(at);
     toast(t("Neue Seite {v} mit „{name}“ angelegt. Wische zwischen den Seiten.", { v: at + 1, name: entry.name }));
     onClose();
+    edit(widget.id);
   };
 
   // Focus: the search after a mouse or keyboard opening (not by touch, after the Dialog's own focus); the chosen entry
