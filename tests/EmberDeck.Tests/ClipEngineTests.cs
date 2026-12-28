@@ -6,7 +6,9 @@ using Xunit.Abstractions;
 
 namespace EmberDeck.Tests;
 
-/// <summary>The clip engine on a real graphics card and a real sound output, but only with a window and a tone of its own.</summary>
+/// <summary>The clip engine on a real graphics card and a real sound output, but only with a window and a tone of its own. It measures
+/// time and handles, so nothing runs beside it.</summary>
+[Collection(DesktopCollection.Name)]
 public sealed class ClipEngineTests(ITestOutputHelper output) : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("emberdeck-engine-").FullName;
@@ -90,9 +92,9 @@ public sealed class ClipEngineTests(ITestOutputHelper output) : IDisposable
         await Task.Delay(300);
         Assert.Null(replay.Failure); Assert.Null(tone.Failure); Assert.Equal(0, replay.Lost);
         Say($"tap to finished file {saved.Milliseconds:0} ms (of it {saved.Waited:0} ms waiting for the last picture and sound), {saved.Bytes / 1e6:0.0} MB, {saved.Pictures} pictures");
-        Say($"painted {window.Painted.Count}, captured {replay.Captured}, drawn {replay.Drawn}, no free texture {replay.NoTexture}");
+        Say($"painted {window.Painted.Count}, drawn {replay.Drawn}, no free texture {replay.NoTexture}");
         using (var me = Process.GetCurrentProcess()) Say($"memory of the engine without the ring {(me.PrivateMemorySize64 - before - replay.Pictures.Allocated - replay.Sound.Allocated) / 1e6:0} MB");
-        Say($"ticks {replay.Ticks}, skipped {replay.Skipped} (while saving {replay.Skipped - skippedBefore}); processor {used * 100:0.0} % of one core = {used * 100 / Environment.ProcessorCount:0.00} % of the PC; ring {replay.Pictures.Allocated / 1e6:0.0} + {replay.Sound.Allocated / 1e6:0.0} MB");
+        Say($"ticks {replay.Ticks}, skipped {replay.Skipped} (late {replay.Late}, while saving {replay.Skipped - skippedBefore}); processor {used * 100:0.0} % of one core = {used * 100 / Environment.ProcessorCount:0.00} % of the PC; ring {replay.Pictures.Allocated / 1e6:0.0} + {replay.Sound.Allocated / 1e6:0.0} MB");
         replay.Dispose();
         Say($"stop {replay.Milliseconds:0} ms, encoder drained {replay.Clean}");
         Assert.True(replay.Clean);
@@ -161,9 +163,10 @@ public sealed class ClipEngineTests(ITestOutputHelper output) : IDisposable
             using var replay = new TestReplay(window, new(encoder, CaptureSizes.For(3440, 1440, CaptureQuality.Full), CaptureQuality.Full), 15, null, wait);
             await Task.Delay(10_000);
             replay.Dispose();
-            Say($"encoder {encoder.Name}, wait {wait} ms: {replay.Ticks} ticks at 3440x1440, skipped {replay.Skipped}, stop {replay.Milliseconds:0} ms, drained {replay.Clean}");
+            Say($"encoder {encoder.Name}, wait {wait} ms: {replay.Ticks} ticks at 3440x1440, skipped {replay.Skipped} (late {replay.Late}), stop {replay.Milliseconds:0} ms, drained {replay.Clean}");
             Assert.Null(replay.Failure); Assert.True(replay.Clean);
-            Assert.True(replay.Ticks > 500 && (wait == 0 || replay.Skipped <= 1), $"{encoder.Name}: {replay.Skipped} of {replay.Ticks}");
+            // What the encoder did not take. That this thread woke up late says something about a busy PC, not about the encoder.
+            Assert.True(replay.Ticks > 500 && (wait == 0 || replay.Skipped - replay.Late <= 1), $"{encoder.Name}: {replay.Skipped} of {replay.Ticks}, {replay.Late} late");
         }
     }
 

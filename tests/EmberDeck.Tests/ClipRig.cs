@@ -4,9 +4,6 @@ using EmberDeck.Services.Capture;
 using EmberDeck.Services.Capture.Interop;
 using NAudio.CoreAudioApi;
 using NAudio.CoreAudioApi.Interfaces;
-using Windows.Graphics.Capture;
-using Windows.Graphics.DirectX;
-using Windows.Graphics.DirectX.Direct3D11;
 
 namespace EmberDeck.Tests;
 
@@ -211,23 +208,16 @@ internal sealed class ChosenOutput(string? id) : ISoundOutputs
     public ISoundSource Open(string id, SoundPacket packet, Action<Exception?> ended) { Opened++; return _real.Open(id, packet, ended); }
 }
 
-/// <summary>The smallest recorder that works: the parts of the clip engine as ReplayRecorder will put them together, with a capture and a
-/// converter only for the test window.</summary>
+/// <summary>The smallest recorder that works: the parts of the engine as ReplayRecorder will put them together, on the test window
+/// instead of a screen. Only what is written down for the comparison (<see cref="Source"/>, the counters) belongs to the test.</summary>
 internal sealed class TestReplay : IDisposable
 {
-    private const string Shader = """
-        Texture2D<float4> src : register(t0); SamplerState smp : register(s0);
-        struct V { float4 p : SV_Position; float2 uv : TEXCOORD0; };
-        V vs(uint i : SV_VertexID) { V o; float2 t = float2((i << 1) & 2, i & 2); o.p = float4(t * float2(2, -2) + float2(-1, 1), 0, 1); o.uv = t; return o; }
-        float luma(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
-        float y(V i) : SV_Target { return 16 / 255.0 + 219 / 255.0 * luma(src.SampleLevel(smp, i.uv, 0).rgb); }
-        float2 uv(V i) : SV_Target { float3 c = src.SampleLevel(smp, i.uv, 0).rgb; float l = luma(c); return 128 / 255.0 + 224 / 255.0 * float2((c.b - l) / 1.8556, (c.r - l) / 1.5748); }
-        """;
     private readonly IDisposable _media = MfApi.TryStart()!;
-    private readonly D3D11.Device _device; private readonly D3D11.Context _context;
-    private readonly D3D11.VertexShader _vertex; private readonly D3D11.PixelShader _y, _uv; private readonly D3D11.SamplerState _sampler;
-    private readonly IDirect3DDevice _wrapped; private readonly Direct3D11CaptureFramePool _pool; private readonly GraphicsCaptureSession _session;
-    private readonly Queue<Direct3D11CaptureFrame> _queue = new();
+    private readonly CaptureDevice _on;
+    private readonly WgcSource _source;
+    private readonly FrameConverter _converter;
+    /// <summary>One for each of the encoder's textures.</summary>
+    private readonly Dictionary<D3D11.Texture2D, FrameConverter.Target> _targets = [];
     private readonly Thread _pacer;
     private volatile bool _stop;
     public readonly EncodedSize Size;
@@ -235,7 +225,8 @@ internal sealed class TestReplay : IDisposable
     public readonly VideoEncoder Encoder;
     public readonly ReplayAudio? Audio;
     public volatile Exception? Failure;
-    public int Ticks, Skipped, Lost, Captured, Drawn, NoTexture;
+    /// <summary><c>Late</c> is a part of <c>Skipped</c>: this thread did not get the processor in time.</summary>
+    public int Ticks, Skipped, Late, Lost, Drawn, NoTexture;
     public readonly long Start;
     /// <summary>For the tick of each new picture: when Windows showed it on the screen.</summary>
     public readonly System.Collections.Concurrent.ConcurrentDictionary<long, long> Shown = new();
@@ -249,13 +240,14 @@ internal sealed class TestReplay : IDisposable
         ref var note = ref _notes[_note++ % _notes.Length];
         Keep(note);
         const int width = PatternWindow.Bits * PatternWindow.Cell, middle = PatternWindow.At + PatternWindow.Cell / 2;
-        _context.CopyPart(note.Upper, source, PatternWindow.At, middle, width, 1); _context.CopyPart(note.Lower, source, PatternWindow.At, middle + PatternWindow.Cell, width, 1);
+        lock (_on.Gate) { _on.Context.CopyPart(note.Upper, source, PatternWindow.At, middle, width, 1); _on.Context.CopyPart(note.Lower, source, PatternWindow.At, middle + PatternWindow.Cell, width, 1); }
         note.At = at;
     }
     private void Keep((D3D11.Texture2D Upper, D3D11.Texture2D Lower, long At) note)
     {
         if (note.At == 0) return;
-        byte[] upper = _context.Read(note.Upper), lower = _context.Read(note.Lower);
+        byte[] upper, lower;
+        lock (_on.Gate) (upper, lower) = (_on.Context.Read(note.Upper), _on.Context.Read(note.Lower));
         bool Lit(byte[] line, int bit) => line[(bit * PatternWindow.Cell + PatternWindow.Cell / 2) * 4 + 1] > 128;
         Source[note.At] = [.. Enumerable.Range(0, PatternWindow.Bits).Select(b => Lit(upper, b)), .. Enumerable.Range(0, PatternWindow.Bits).Select(b => Lit(lower, b))];
     }
@@ -265,55 +257,36 @@ internal sealed class TestReplay : IDisposable
     public TestReplay(PatternWindow window, EncoderChoice choice, int seconds, ISoundOutputs? outputs, int wait = 8)
     {
         Size = choice.Size; _wait = wait;
-        (_device, _context) = EncoderBench.Device(choice.Encoder.Card)!.Value;
-        _vertex = _device.CreateVertexShader(D3DCompiler.Compile(Shader, "vs", "vs_5_0")); _y = _device.CreatePixelShader(D3DCompiler.Compile(Shader, "y", "ps_5_0"));
-        _uv = _device.CreatePixelShader(D3DCompiler.Compile(Shader, "uv", "ps_5_0")); _sampler = _device.CreateLinearSampler();
-        D3D11.Texture2D Line() => _device.CreateTexture(new(PatternWindow.Bits * PatternWindow.Cell, 1, Dxgi.Format.Bgra8, D3D11.Bind.None, D3D11.Usage.Staging, D3D11.Cpu.Read));
+        _on = CaptureDevice.On(choice.Encoder.Card, video: true);
+        _converter = new(_on);
+        D3D11.Texture2D Line() => _on.Device.CreateTexture(new(PatternWindow.Bits * PatternWindow.Cell, 1, Dxgi.Format.Bgra8, D3D11.Bind.None, D3D11.Usage.Staging, D3D11.Cpu.Read));
         _notes = [.. Enumerable.Range(0, 5).Select(_ => (Line(), Line(), 0L))];
         Pictures = new(seconds, pictures: true); Sound = new(seconds, pictures: false);
-        Encoder = VideoEncoder.Open(choice.Encoder, _device, Size, Pictures.Add, ex => Failure = ex);
-        var item = GraphicsCapture.ForWindow(window.Handle);
-        _wrapped = Direct3D11Interop.Wrap(_device);
-        _pool = Direct3D11CaptureFramePool.CreateFreeThreaded(_wrapped, DirectXPixelFormat.B8G8R8A8UIntNormalized, 4, item.Size);
-        _pool.FrameArrived += Arrived;
-        _session = _pool.CreateCaptureSession(item);
-        GraphicsCapture.TrySetBorder(_session, false); GraphicsCapture.TrySetInterval(_session, TimeSpan.FromMilliseconds(8)); _session.IsCursorCaptureEnabled = false;
-        _session.StartCapture();
+        Encoder = VideoEncoder.Open(choice.Encoder, _on.Device, Size, Pictures.Add, ex => Failure = ex);
+        _source = WgcSource.OfWindow(_on, window.Handle, new(Interval: TimeSpan.FromMilliseconds(8)));
         Start = SynchApi.Now + 200_000;
         if (outputs != null) Audio = new ReplayAudio(Sound, outputs, Start, () => Lost++);
         _pacer = new Thread(Pace) { IsBackground = true, Name = "test pacer", Priority = ThreadPriority.AboveNormal };
         _pacer.Start();
-    }
-    private void Arrived(Direct3D11CaptureFramePool pool, object _)
-    {
-        lock (_queue)
-            while (!_stop && pool.TryGetNextFrame() is { } frame) { Captured++; _queue.Enqueue(frame); if (_queue.Count > 2) _queue.Dequeue().Dispose(); }
-    }
-    private Direct3D11CaptureFrame? Newest(long until)
-    {
-        lock (_queue)
-        {
-            Direct3D11CaptureFrame? found = null;
-            while (_queue.Count > 0 && _queue.Peek().SystemRelativeTime.Ticks <= until) { found?.Dispose(); found = _queue.Dequeue(); }
-            return found;
-        }
     }
     private void Pace()
     {
         try
         {
             using var timer = new SynchApi.PreciseTimer();
-            Direct3D11CaptureFrame? shown = null;
+            WgcFrame? shown = null;
             D3D11.Texture2D? last = null;
             for (long n = 0; !_stop; n++)
             {
                 var at = Start + n * TimeSpan.TicksPerSecond / Size.Fps;
                 timer.WaitUntil(at);
                 var late = (SynchApi.Now - at) * Size.Fps / TimeSpan.TicksPerSecond;
-                if (late > 0) { Skipped += (int)late; n += late; at = Start + n * TimeSpan.TicksPerSecond / Size.Fps; }
-                if (Newest(at) is { } frame)
+                if (late > 0) { Skipped += (int)late; Late += (int)late; n += late; at = Start + n * TimeSpan.TicksPerSecond / Size.Fps; }
+                if (_source.Broken is { } broken) throw broken;
+                if (_source.Next(at) is { } frame)
                 {
-                    if (Encoder.FreeTexture() is { } into) { shown?.Dispose(); shown = frame; Draw(frame, into, at); last = into; Drawn++; Shown[at] = frame.SystemRelativeTime.Ticks; }
+                    // The card may still read a picture that was just drawn: it goes back when the next one is there.
+                    if (Encoder.FreeTexture() is { } into) { shown?.Dispose(); shown = frame; Draw(frame, into, at); last = into; Drawn++; Shown[at] = frame.At; }
                     else { frame.Dispose(); NoTexture++; }
                 }
                 if (last == null) continue;
@@ -325,18 +298,11 @@ internal sealed class TestReplay : IDisposable
         }
         catch (Exception ex) { Failure = ex; }
     }
-    private void Draw(Direct3D11CaptureFrame frame, D3D11.Texture2D into, long at)
+    private void Draw(WgcFrame frame, D3D11.Texture2D into, long at)
     {
-        using var source = Direct3D11Interop.TextureOf(frame.Surface);
-        Note(source, at);
-        using var view = _device.CreateShaderResourceView(source);
-        _context.SetTriangles(); _context.SetVertexShader(_vertex); _context.SetPixelTexture(view); _context.SetPixelSampler(_sampler);
-        foreach (var (shader, format, part) in new[] { (_y, Dxgi.Format.R8, 1), (_uv, Dxgi.Format.Rg8, 2) })
-        {
-            using var target = _device.CreateRenderTargetView(into, format);
-            _context.SetPixelShader(shader); _context.SetTarget(target); _context.SetViewport(Size.Width / part, Size.Height / part); _context.Draw(3); _context.SetTarget(null);
-        }
-        _context.SetPixelTexture(null);
+        Note(frame.Texture, at);
+        if (!_targets.TryGetValue(into, out var target)) _targets[into] = target = _converter.Around(into);
+        _converter.Convert(frame.Texture, frame.Width, frame.Height, target);
     }
 
     public sealed record Saved(long Zero, int Pictures, double Milliseconds, double Waited, long Bytes);
@@ -363,16 +329,14 @@ internal sealed class TestReplay : IDisposable
         var before = SynchApi.Now;
         _stop = true;
         _pacer.Join(2000);
-        _pool.FrameArrived -= Arrived;
-        _session.Dispose(); _pool.Dispose();
-        lock (_queue) while (_queue.Count > 0) _queue.Dequeue().Dispose();
+        _source.Dispose();
         Audio?.Dispose();
         Clean = Encoder.Stop();
+        foreach (var target in _targets.Values) target.Dispose();
         Encoder.Dispose(); Pictures.Dispose(); Sound.Dispose();
-        _wrapped.Dispose();
+        _converter.Dispose();
         foreach (var note in _notes) { note.Upper.Dispose(); note.Lower.Dispose(); }
-        foreach (var one in new IDisposable[] { _vertex, _y, _uv, _sampler }) one.Dispose();
-        _context.Clear(); _context.Flush(); _context.Dispose(); _device.Dispose(); _media.Dispose();
+        _on.Context.Clear(); _on.Context.Flush(); _on.Dispose(); _media.Dispose();
         Milliseconds = (SynchApi.Now - before) / 1e4;
     }
 }

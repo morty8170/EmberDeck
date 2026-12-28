@@ -92,6 +92,58 @@ public sealed class Mp4WriterTests : IDisposable
         Assert.Equal((60, false), (Decode(Part("early")).Pictures.Count, Decode(Part("early")).HasSound));
     }
 
+    /// <summary>The way of a captured picture as a recorder goes it: the converter draws into the encoder's own textures.</summary>
+    [MediaFoundationFact]
+    public void A_captured_picture_keeps_its_colours_through_converter_encoder_and_file()
+    {
+        (byte R, byte G, byte B)[] colours = [(255, 255, 255), (200, 30, 30), (30, 160, 60), (40, 60, 200)];
+        using var on = CaptureDevice.Software();
+        using var converter = new FrameConverter(on);
+        using var ring = new ReplayRing(60, pictures: true);
+        Exception? failure = null;
+        using var encoder = new VideoEncoder(new ScriptedEncoder(Fps).AsTransform(), null, on.Device, Size, ring.Add, ex => failure = ex);
+        var targets = new Dictionary<D3D11.Texture2D, FrameConverter.Target>();
+        const int pictures = 40;
+        var renewed = false;
+        for (var i = 0; i < pictures; i++)
+        {
+            // Twice as large as the clip, one colour beside the other, one place further every ten pictures.
+            var pixels = new byte[640 * 360 * 4];
+            for (var at = 0; at < pixels.Length; at += 4) { var (r, g, b) = colours[(at / 4 % 640 / 160 + i / 10) % 4]; (pixels[at], pixels[at + 1], pixels[at + 2], pixels[at + 3]) = (b, g, r, 255); }
+            using var captured = on.Device.CreateTexture(new(640, 360, Dxgi.Format.Bgra8, D3D11.Bind.ShaderResource), pixels, 640 * 4);
+            D3D11.Texture2D? free = null;
+            Assert.True(SpinWait.SpinUntil(() => (free = encoder.FreeTexture()) != null, 5000), $"{i}: every texture is taken");
+            // The encoder's texture stays when what was around it goes.
+            if (i >= 20 && !renewed && targets.Remove(free!, out var old)) { old.Dispose(); renewed = true; }
+            if (!targets.TryGetValue(free!, out var target)) targets[free!] = target = converter.Around(free!);
+            converter.Convert(captured, 640, 360, target);
+            Assert.True(encoder.TrySend(free!, Tick(i), 5000), failure?.ToString());
+        }
+        Assert.True(renewed);
+        Assert.InRange(targets.Count, 2, VideoEncoder.Textures); // they go round although their views are kept
+        Assert.True(encoder.Stop());
+        foreach (var target in targets.Values) target.Dispose();
+        Assert.Null(failure);
+
+        using var cut = ring.Take(0, long.MaxValue);
+        Mp4Writer.Write(Part(), encoder.Type!, cut.Items, Fps, null, [], default);
+        // The middle of each colour: brightness, blue, red.
+        var clip = ClipReader.Read(Part(), (nv12, stride) =>
+        {
+            var rows = nv12.Length / stride * 2 / 3;
+            return [.. Enumerable.Range(0, 4).SelectMany(c => new[] { nv12[90 * stride + c * 80 + 40], nv12[(rows + 45) * stride + c * 80 + 40], nv12[(rows + 45) * stride + c * 80 + 41] })];
+        });
+        Assert.Equal((320, 180, pictures), (clip.Width, clip.Height, clip.Pictures.Count));
+        for (var i = 0; i < pictures; i++)
+            for (var c = 0; c < 4; c++)
+            {
+                var (r, g, b) = colours[(c + i / 10) % 4];
+                double luma = .2126 * r + .7152 * g + .0722 * b;
+                double[] expected = [16 + 219 * luma / 255, 128 + 224 * (b - luma) / 1.8556 / 255, 128 + 224 * (r - luma) / 1.5748 / 255];
+                for (var part = 0; part < 3; part++) Assert.True(Math.Abs(expected[part] - clip.Pictures[i].Seen[c * 3 + part]) <= 6, $"picture {i}, colour {c}, part {part}: {expected[part]:0} became {clip.Pictures[i].Seen[c * 3 + part]}");
+            }
+    }
+
     /// <summary>Windows' writer waits for sound that belongs to a picture. When there is none it has to be told, or it waits for ever.</summary>
     [MediaFoundationFact]
     public void Missing_sound_never_stops_the_writer()
