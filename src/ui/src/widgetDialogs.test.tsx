@@ -66,12 +66,12 @@ describe("the large mixer", () => {
     const devices = [{ id: "out", name: "Testausgabe", flow: "Render", volume: .5, mute: false, active: true }];
     setDeck(defaultProfile(), { ...snapshot(), audio: { devices, sessions: [] } } as unknown as Snapshot);
     await render(<AudioDialog onClose={() => undefined} selection={newWidget("mixer")} />);
-    const link = document.querySelector(".mixer-all-toggle")!;
-    expect(link.textContent).toBe("Alle Apps zeigen");
-    expect(link.previousElementSibling?.classList.contains("mix-strips")).toBe(true);
-    expect(link.nextElementSibling?.classList.contains("mixer-devices")).toBe(true);
+    const link = document.querySelector(".mixer-all-toggle")!, row = link.parentElement!;
+    expect([...row.children].map((button) => button.textContent)).toEqual(["Alle Apps zeigen", "Apps auswählen"]);
+    expect(row.previousElementSibling?.classList.contains("mix-strips")).toBe(true);
+    expect(row.nextElementSibling?.classList.contains("mixer-devices")).toBe(true);
     await act(async () => { (link as HTMLElement).click(); });
-    expect(document.querySelector(".mixer-all-toggle")?.textContent).toBe("Nur die Auswahl des Widgets zeigen");
+    expect(document.querySelector(".mixer-all-toggle")?.textContent).toBe("Weniger Apps zeigen");
   });
 });
 

@@ -60,7 +60,7 @@ Standardordner `%LOCALAPPDATA%\EmberDeck` (Testkopien: eigener Ordner über `--d
 | `discord-moved.json` | Fensterkennung, Prozess-ID und Startzeit eines von EmberDeck verschobenen Discord-Fensters, bis es zurückgelegt ist (damit ein Absturz es nicht „immer im Vordergrund“ lässt) | Benutzerprofil |
 | `game-launch-confirmed.json` | Spiele, deren erratene Startdatei du bestätigt hast, mit dem Pfad dieser Datei | Benutzerprofil |
 | `foreign-steps.json` | Nur, wenn du eine fremde Datei übernommen hast: welchen ihrer Aktionen du noch nicht zugestimmt hast, damit sie vor dem ersten Start fragen. Je ein nicht umkehrbarer Fingerabdruck (HMAC-SHA-256), keine Pfade, Tasten oder Texte; nach deinem Ja steht dort, dass du zugestimmt hast, und er verschwindet, sobald kein Profil und keine Sicherung die Aktion mehr enthält. Den Schlüssel dafür schützt Windows für dein Benutzerkonto (DPAPI) | Benutzerprofil |
-| `sleep-volumes.json` | Nur während der Sleep-Timer die Musik ausblendet: die Lautstärke jeder spielenden App, geordnet nach der Audiositzungskennung von Windows (sie enthält den Programmpfad), damit die Lautstärken zurückgesetzt werden können. Nach dem Ausblenden gelöscht; bleibt nur liegen, wenn EmberDeck währenddessen endet, und wird dann beim nächsten Start genutzt und gelöscht | Benutzerprofil |
+| `sleep-volumes.json` | Nur während der Sleep-Timer die Musik ausblendet: die Lautstärke jeder App, die leiser wird, und ihr Ausgabegerät, geordnet nach der Audiositzungskennung von Windows (sie enthält den Programmpfad), damit die Lautstärken zurückgesetzt werden können. Nach dem Ausblenden gelöscht; bleibt nur liegen, wenn EmberDeck währenddessen endet, und wird dann beim nächsten Start genutzt und gelöscht | Benutzerprofil |
 | `view-brightness.json` | Nur solange eine Ansicht mit eigener Panel-Helligkeit zu sehen ist (etwa ein dunkler Standby): die Windows-Gerätekennung dieses Monitors, seine Helligkeit von vorher und die von EmberDeck gesetzte, damit die frühere Helligkeit zurückkommen kann. Gelöscht, sobald sie zurück ist; bleibt nur liegen, wenn EmberDeck in so einer Ansicht endet, und wird dann beim nächsten Start genutzt | Benutzerprofil |
 | `running.marker` | Die Prozessnummer des laufenden EmberDeck. Beim normalen Beenden gelöscht; liegt sie beim nächsten Start noch da, endete der letzte Lauf nicht normal | Benutzerprofil |
 
@@ -73,6 +73,13 @@ Arbeitsspeicher, Netzwerk-Raten und Ping) nur im Arbeitsspeicher, nie auf der Pl
 EmberDeck neu. Die Top-Programme (Programmnamen mit Prozessoranteil, Arbeitsspeicher und Grafiklast) werden nur
 gelesen, solange eine solche Ansicht offen ist, und nur bis zur nächsten Messung behalten; nie Pfade, Befehlszeilen
 oder Fenstertitel.
+
+Für den **Audiomixer** sieht EmberDeck viermal pro Sekunde nach, wie laut jedes Programm mit laufendem Ton gerade ist.
+Das ist eine Zahl je Programm, die Windows liefert, nie der Ton selbst; EmberDeck merkt sich nur, ob und wann etwas zu
+hören war, für ein paar Minuten und nur im Arbeitsspeicher. Dass du ein Programm in EmberDeck stummgeschaltet hast, merkt
+es sich, bis du es wieder laut stellst oder schließt, damit es im Mixer stehen bleibt; auch das nur im Arbeitsspeicher und
+höchstens, bis EmberDeck endet. Um ein Gespräch zu erkennen, sieht es außerdem, ob ein Programm ein Mikrofon benutzt, nie
+was das Mikrofon aufnimmt. Nichts davon wird gespeichert oder protokolliert.
 
 **Akku-Abfragen.** Solange ein Widget **Akkus** zu sehen ist oder eines davon vor leeren Akkus warnt, liest EmberDeck die
 Stände, die Windows kennt. Kennt Windows keinen, kann EmberDeck Akku-Abfragen an unterstützte Funkempfänger und Geräte an
@@ -179,7 +186,10 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   oder einem Token und alle Bilder bleiben am PC. **Steam-Freunde** sendet, wer online ist und was gespielt wird, mit
   den Favoriten; **Fenster** sendet die Titel offener Fenster für einen Fensterwechsler auf dem Dashboard des Geräts
   und, nur zusammen mit **System** und solange eine Hardware-Detail-Ansicht offen ist, die Namen der Programme mit der
-  meisten Prozessor-, Speicher- und Grafiklast (Programmnamen verraten wie Fenstertitel, was jemand tut). Monitore,
+  meisten Prozessor-, Speicher- und Grafiklast (Programmnamen verraten wie Fenstertitel, was jemand tut). Zu **Medien**
+  gehören die Programme im Audiomixer: Name, Symbol, Lautstärke und ob sie eben zu hören waren, und die Namen derer, die
+  du in einem Mixer behalten oder aus ihm fernhalten willst, aber nie, dass ein Programm das Mikrofon benutzt, und welches
+  dein Spiel ist, nur zusammen mit **Spiele**. Monitore,
   Fenster, Anfragen und Discords Server und Kanäle werden nur über Platzhalter benannt, die nur diese Sitzung nutzen
   kann. Bilder wie Album-Cover und Spielgrafiken kommen über Adressen, die nur diese Sitzung nutzen kann.
   **Standardmäßig bekommt ein neues Gerät jeden Datenbereich** (in Installer und Kopplungsdialog lässt sich **Alle
@@ -450,10 +460,10 @@ Dienst bis zu seinem Ablauf stehen.
   weglassen** (Standard) zusätzlich ohne Wetterort, Monitor-ID, Tastenkürzel, Spieleprozesse, Programmpfade, Argumente
   und Adressen der Shortcuts, Notizen, Checklisten, Bilderordner (Bilderrahmen und Hintergrund von Standby), eine eigene
   Ping-Adresse, Feed-Adressen, GitHub-Repositories, Steam- und Discord-Favoriten, Namen und Kennungen der Audiogeräte in Audioprofilen, für ein Widget gewählte Akku-Geräte,
-  Home-Assistant-Entitäten (auch in Baukasten-Widgets, Widget-Vorlagen und Lang-Drücken-Aktionen),
+  für einen Audiomixer ausgewählte Apps, Home-Assistant-Entitäten (auch in Baukasten-Widgets, Widget-Vorlagen und Lang-Drücken-Aktionen),
   Spielebibliothek-Einstellungen und eigenen Hintergrund; Webadressen in Baukasten-Widgets, Vorlagen und
   Lang-Drücken-Aktionen behalten nur Schema, Host und Pfad. Selbst vergebene Namen (Seiten, Shortcuts, Audioprofile) und
-  die App-Namen in Audioprofilen und Mixer-Widgets bleiben. Ausgeschaltet ist der Export eine vollständige Kopie des
+  die App-Namen in Audioprofilen bleiben. Ausgeschaltet ist der Export eine vollständige Kopie des
   Profils mit all diesen Werten.
 - **Problem melden** (Einstellungen, und **Problem melden** im Menü des Symbols im Infobereich): nur wenn du ihn
   anforderst, als Textdatei in deinem Ordner **Downloads** gespeichert und im Explorer gezeigt; nichts wird hochgeladen

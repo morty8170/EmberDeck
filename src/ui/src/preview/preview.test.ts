@@ -392,6 +392,18 @@ describe("preview frame between panel and phone page", () => {
     expect(panel.batteries?.devices[0].name).toBe("Kopfhörer von Max Muster");
   });
 
+  it("marks the game in the mixer only with the data area Spiele and never says who uses the microphone", () => {
+    const session = { id: "s1", deviceId: "out", name: "drift", title: "Skyline Drift", pid: 7, volume: 1, mute: false, playing: true, heard: "now", lead: true };
+    const panel = { ...snapshot(), audio: { devices: [], levels: true, sessions: [{ ...session, mic: true, game: true }] } } as unknown as Snapshot;
+    const without = previewSnapshot(panel, ["media"]), withGames = previewSnapshot(panel, ["media", "games"]);
+    expect(without.audio).toEqual({ devices: [], levels: true, sessions: [session] });
+    expect(withGames.audio).toEqual({ devices: [], levels: true, sessions: [{ ...session, game: true }] });
+    // The same values give the same objects, for each choice of data areas.
+    expect(previewSnapshot(panel, ["media"]).audio).toBe(without.audio);
+    expect(previewSnapshot(panel, ["media", "games"]).audio).toBe(withGames.audio);
+    expect(panel.audio?.sessions[0].mic).toBe(true);
+  });
+
   it("knows the read allowlist and cuts the state and profile like a device's", () => {
     expect([...previewReads].sort()).toEqual(["audio.spectrum", "demand.set", "display.list", "feeds.read", "games.cover", "games.library", "github.details", "github.repos",
       "github.stars", "ha.events", "ha.watch", "hardware.history", "markets.quotes", "media.apps", "network.ping", "notifications.list", "photos.list", "speedtest.history",

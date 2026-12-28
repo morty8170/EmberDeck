@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("./DeckContext", async (original) => ({ ...(await original()), ...(await import("./test/fakeDeck")).fakeDeckHooks }));
 import { ModePage } from "./ModePages";
 import { emptySnapshot } from "./snapshotStore";
-import { MIC, OUT, sets, testAudio } from "./test/audioCard";
+import { defaultProfile, newWidget } from "./profile";
+import { appSet, MIC, sets, testAudio } from "./test/audioCard";
 import { cssRules, selectorList } from "./test/cssRules";
 import { allByRole, cleanup, click, getByRole, key, nameOf, render } from "./test/dom";
 import { fakeDeck } from "./test/fakeDeck";
@@ -31,13 +32,13 @@ describe("the mixer on the PC's Discord page", () => {
   it("sets and mutes every running app on its own, beside the overall volume and the microphone", async () => {
     // 1280 × 720.
     await page(514);
-    expect(faders()).toEqual(["Master-Lautstärke", "Testspiel Lautstärke", "Spotify Lautstärke", "Discord Lautstärke", "Firefox Lautstärke", "Mikrofon-Lautstärke"]);
+    expect(faders()).toEqual(["Ausgabe, Testgerät", "Testspiel Lautstärke", "Discord Lautstärke", "Firefox Lautstärke", "Spotify Lautstärke", "Mikrofon-Lautstärke"]);
     await key(getByRole("slider", "Discord Lautstärke", mixer()), "ArrowUp");
     await click(getByRole("button", "Spotify stummschalten", mixer()));
     await click(getByRole("button", "Mikro stummschalten", mixer()));
     expect(sets()).toEqual([
-      { deviceId: OUT, sessionId: "hSESSIONCHAT00003", volume: 0.91 },
-      { deviceId: OUT, sessionId: "hSESSIONMUSIK0002", mute: true },
+      appSet("hSESSIONCHAT00003", 0.91),
+      appSet("hSESSIONMUSIK0002", { mute: true }),
       { deviceId: MIC, mute: true },
     ]);
   });
@@ -45,9 +46,18 @@ describe("the mixer on the PC's Discord page", () => {
   it("opens the large mixer from “+N” where not every channel fits", async () => {
     // 800 × 480.
     await page(335);
-    expect(faders()).toEqual(["Master-Lautstärke", "Testspiel Lautstärke", "Mikrofon-Lautstärke"]);
+    expect(faders()).toEqual(["Ausgabe, Testgerät", "Testspiel Lautstärke", "Mikrofon-Lautstärke"]);
     await click(getByRole("button", "3 weitere im Mixer öffnen", mixer()));
     expect(onOpen).toHaveBeenCalledWith("audio");
+  });
+
+  it("shows the programs chosen on the mixer card", async () => {
+    await page(514);
+    const profile = defaultProfile();
+    profile.layouts.standard[0].widgets = [{ ...newWidget("mixer", 0, 0), config: { mixerHidden: ["Discord", "Firefox"] } }];
+    fakeDeck.reset({ profile, snapshot: { ...emptySnapshot, audio: testAudio(), discord: { ready: true } } as unknown as Snapshot });
+    await render(<div className="app"><ModePage mode="discord" onOpen={onOpen} /></div>);
+    expect(faders()).toEqual(["Ausgabe, Testgerät", "Testspiel Lautstärke", "Spotify Lautstärke", "Mikrofon-Lautstärke"]);
   });
 
   it("shows apps on a bar screen too, not only the overall volume", async () => {
@@ -57,7 +67,7 @@ describe("the mixer on the PC's Discord page", () => {
     const own = bar.filter((rule) => selectorList(rule.selector).some((selector) => mixer().matches(selector))).flatMap((rule) => rule.declarations);
     expect(own.filter((d) => d.prop === "grid-column").at(-1)?.value).toBe("span 2");
     // Two of them: 290 px, 276 of them for the channels.
-    expect(faders()).toEqual(["Master-Lautstärke", "Testspiel Lautstärke", "Mikrofon-Lautstärke"]);
+    expect(faders()).toEqual(["Ausgabe, Testgerät", "Testspiel Lautstärke", "Mikrofon-Lautstärke"]);
     expect(getByRole("button", "3 weitere im Mixer öffnen", mixer())).toBeTruthy();
   });
 

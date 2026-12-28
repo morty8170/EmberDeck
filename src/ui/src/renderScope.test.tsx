@@ -6,7 +6,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DeckProvider, useSnapshotStore } from "./DeckContext";
 import { applyDelta, normalizeSnapshot, type SnapshotStore } from "./snapshotStore";
-import { MediaWidget, MicTile, MixerWidget, VolumeTile } from "./widgets";
+import { MediaWidget, MicTile, VolumeTile } from "./widgets";
+import { LargeMixer } from "./widgets/Audio";
 import { MediaAppIcon, MediaIsland } from "./NowPlaying";
 import { StreamReturnButton } from "./AgentDialogs";
 import type { Snapshot } from "./types";
@@ -38,7 +39,7 @@ beforeEach(async () => {
   root = createRoot(container);
   await act(async () => {
     root.render(<DeckProvider><Store />
-      {probe("volume", <VolumeTile />)}{probe("mic", <MicTile />)}{probe("mixer", <MixerWidget />)}
+      {probe("volume", <VolumeTile />)}{probe("mic", <MicTile />)}{probe("mixer", <LargeMixer />)}
       {probe("media", <MediaWidget />)}{probe("island", <MediaIsland />)}{probe("icon", <MediaAppIcon />)}
       {probe("stream", <StreamReturnButton />)}
     </DeckProvider>);

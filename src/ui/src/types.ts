@@ -608,18 +608,37 @@ export interface AudioDevice {
   volume: number;
   mute: boolean;
   active: boolean;
-  /** Default microphone for calls (Windows "communications" role); can differ from the default one (`active`). */
+  /** Default device for calls (Windows "communications" role); can differ from the default one (`active`). An output:
+   * the default one then moves everything but calls. */
   communications?: boolean;
 }
 export interface AudioSession {
   id: string;
   deviceId: string;
   name: string;
-  /** Windows reports the session as playing right now. */
+  /** Windows reports a running stream; it can be silent. */
   playing?: boolean;
+  /** Missing on phones and tablets. */
   pid: number;
   volume: number;
   mute: boolean;
+  /** The program made a sound (or is in a call) at most 30 s ago ("now") or 5 minutes ago ("recent"); "recent" also as
+   * long as it is silenced by EmberDeck. Without `levels` it is what was heard before they went away. */
+  heard?: "now" | "recent";
+  /** Of all sessions of its program the one heard last: its volume is the program's. */
+  lead?: boolean;
+  /** The program uses a microphone in a call. Never sent to phones and tablets. */
+  mic?: boolean;
+  /** Readable name and icon address of the program (of `owner`, if there is one). "Web-App" is a host text: show with t(). */
+  title?: string;
+  icon?: string;
+  /** Process name of the program this one is a part of (a web view, a helper process). */
+  owner?: string;
+  /** Windows' system sounds / a program of Windows itself. */
+  system?: boolean;
+  helper?: boolean;
+  /** Belongs to the running game; on a device only with the data area "Spiele". */
+  game?: boolean;
 }
 export interface Media {
   available: boolean;
@@ -784,7 +803,9 @@ export interface Snapshot {
   sensorsStale?: boolean;
   /** The activity reading (foreground, idle time) did not answer three updates in a row; the values are old. */
   activityStale?: boolean;
-  audio?: { devices: AudioDevice[]; sessions: AudioSession[] };
+  /** `levels`: the host reads levels, so a session without `heard` is silent. Missing: nobody knows, a running stream
+   * (`playing`) has to stand in. */
+  audio?: { devices: AudioDevice[]; sessions: AudioSession[]; levels?: true };
   audioError?: string;
   media?: Media;
   mediaError?: string;

@@ -6,9 +6,12 @@
 // the overall volume). Nothing here reaches a PC-only action. The PC knows these cards by id, kind and settings
 // (RemoteDashboard.Views.cs; deviceViewsOnPc.test.tsx compares): a card that names itself in a command and does not stand
 // there is refused, whatever the device may do.
+import { useProfile } from "../DeckContext";
+import { allPages } from "../deviceLayouts";
 import { GlassSurface } from "../GlassSurface";
 import { WidgetBoundary } from "../ErrorBoundary";
 import { t } from "../i18n";
+import { mixerSelection } from "../mixer";
 import { widgetCatalog } from "../profile";
 import type { Mode, Widget, WidgetKind } from "../types";
 import { WidgetContent, WidgetIcon } from "../widgets";
@@ -32,8 +35,10 @@ const labelOf = (widget: Widget) => widget.kind === "agents"
 export function DeviceModePage({ mode, gamingHardware }: { mode: Mode; gamingHardware?: Widget["config"]["display"] }) {
   const cards = mode === "standard" ? [] : deviceViewCards[mode];
   const override = gamingHardware === "bars" || gamingHardware === "numbers" ? gamingHardware : undefined;
-  const configured = override ? cards.map((widget) => widget.kind === "sensors"
-    ? { ...widget, config: { ...widget.config, display: override } } : widget) : cards;
+  // The mixer of a view shows the programs chosen on the device's own mixer card, if it has one.
+  const profile = useProfile(), mixer = mixerSelection(allPages(profile).flatMap((page) => page.widgets), [], null)?.config;
+  const configured = cards.map((widget) => widget.kind === "sensors" && override ? { ...widget, config: { ...widget.config, display: override } }
+    : widget.kind === "mixer" && mixer ? { ...widget, config: { mixerMode: mixer.mixerMode, mixerPinned: mixer.mixerPinned, mixerHidden: mixer.mixerHidden } } : widget);
   return <div className={`mode-page device-view device-view-${mode}`}>
     {configured.map((widget) => <GlassSurface key={widget.id} className="widget mode-card device-view-card" role="region" aria-label={labelOf(widget)} data-widget-kind={widget.kind}>
       <span className="widget-heading device-view-heading"><WidgetIcon kind={widget.kind} /><span className="widget-heading-text">{labelOf(widget)}</span></span>

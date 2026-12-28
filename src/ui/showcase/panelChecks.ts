@@ -113,7 +113,8 @@ export function lookAtCards(): CardLook[] {
         const before = word[0][at - 1] ?? "";
         if (!at || /[-‐‑–—/\\_.,:;@&+|()]/.test(before)) continue;
         const detail = `"${word[0].slice(0, at)}|${word[0].slice(at, at + 20)}" ${name(el)}`;
-        if (css.hyphens === "auto" || before === "\u00ad") hint("hyphenated", detail); else problem("word broken", detail);
+        // The hyphen drawn at a soft one belongs to the box of the letter behind it, which then seems to stand above.
+        if (css.hyphens === "auto" || before === "\u00ad" || word[0][at - 2] === "\u00ad") hint("hyphenated", detail); else problem("word broken", detail);
       }
       // Something opaque in front of the words (only where the text itself can be hit).
       if (css.pointerEvents !== "none") for (const seen of own) for (const share of [.12, .5, .88]) {

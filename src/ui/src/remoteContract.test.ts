@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { helper } from "./mixer";
 import { previewAlwaysKeys, previewReads, previewScopeKeys, readScopes } from "./preview/previewHost";
 import { controlCommands, launchCommands } from "./remote/grants";
 import { remoteHaDomains } from "./remote/haDomains";
@@ -104,6 +105,29 @@ describe("phone page and the host's device rules", () => {
       const entry = remoteSupport[kind];
       expect(entry.support === "live" && entry.commands.includes("audio.set"), kind).toBe(true);
     }
+  });
+
+  it("knows the same background tools by name as the host, which keeps them out of the sleep timer", () => {
+    const [, tools] = /\[GeneratedRegex\(@"([^"]+)", RegexOptions\.IgnoreCase \| RegexOptions\.CultureInvariant\)\]\s*private static partial Regex Tools\(\)/.exec(readFileSync(join(remoteDir, "../AudioPrograms.cs"), "utf8"))!;
+    expect(helper.source).toBe(tools);
+    expect(helper.flags).toBe("i");
+  });
+
+  it("the mixer reads exactly the fields the host writes, a device all but the process number and the microphone", () => {
+    const service = stripComments(readFileSync(join(remoteDir, "../AudioService.cs"), "utf8")), read = service.slice(service.indexOf("private JsonNode ReadWindows()"), service.indexOf("internal Task<T> RunAsync"));
+    const [devices, sessions] = [read.slice(read.indexOf("picture.Devices"), read.indexOf("picture.Sessions")), read.slice(read.indexOf("picture.Sessions"), read.indexOf("var state ="))]
+      .map((part) => [...new Set([...part.matchAll(/\["([a-zA-Z]+)"\] =/g)].map((m) => m[1]))].sort());
+    const types = stripComments(readFileSync(join(__dirname, "types.ts"), "utf8"));
+    const fields = (name: string) => [...new RegExp(`interface ${name} \\{([^}]*)\\}`).exec(types)![1].matchAll(/^\s*(\w+)\??:/gm)].map((m) => m[1]).sort();
+    expect(sessions.length).toBeGreaterThan(10);
+    expect(fields("AudioSession")).toEqual(sessions);
+    expect(fields("AudioDevice")).toEqual(devices);
+    expect(read).toContain('state["levels"] = true');
+    const projection = stripComments(readFileSync(join(remoteDir, "RemoteProjection.cs"), "utf8")), start = projection.indexOf("private static JsonObject? AudioSession("), part = projection.slice(start, projection.indexOf("private static JsonNode? Media("));
+    const told = new Set([...part.matchAll(/"([a-zA-Z]+)"/g)].map((m) => m[1]));
+    expect([...told].sort()).toEqual(sessions.filter((field) => field !== "pid" && field !== "mic"));
+    // One command of the mixer never names more sessions than the host takes.
+    expect(/const SESSIONS = (\d+);/.exec(readFileSync(join(__dirname, "widgets/mixerChannels.ts"), "utf8"))![1]).toBe(/const int MaxSessions = (\d+);/.exec(service)![1]);
   });
 
   it("the preview cuts the live data to exactly the host's state keys, per data area", () => {
