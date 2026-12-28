@@ -1,0 +1,39 @@
+{
+  "about": "File upload from a phone or tablet. HMAC-SHA256 over parts joined with one LF (UTF-8); digests, keys and MACs as base64url without padding. uploadKey = Hmac(sessionKey, 'upload', upload); piece mac = Hmac(uploadKey, 'piece', offset, sha256 of the piece); proof = Hmac(uploadKey, 'saved', sha256 of the file, name). Byte p of a test file (p counts from the start of the file, not of the piece) is (p + floor(p / 251) + seed) mod 256. Invented test data; made and checked by RemoteUploadKeyTests.",
+  "pieceSize": 262144,
+  "maxFileSize": 4294967296,
+  "session": {"deviceKey":"feFetBRH0qc2VmU1g-GCseXdgrNwC1Ez0vMXv--Zbfk","nonceS":"AAECAwQFBgcICQoLDA0ODw","nonceC":"EBESExQVFhcYGRobHB0eHw","authMac":"DSUKmhUfebOdeGGODAKgFT5MJrDHFwscTMJQmDBYEh4","readyMac":"foLoEyNbdslUg5p3lNT8_-xWdqSYxbSzTIL90ZeJ0i8","sessionKey":"8xHZdTX_TwQ0CGjzLQkeV7Lvyy3aeKT_kDkXxUdY488"},
+  "command": {"seq":1,"method":"files.begin","a":"{\"name\":\"Grüße \\\"am See\\\" \\uD83D\\uDCF7.jpg\",\"size\":600000,\"type\":\"image/jpeg\"}","mac":"rfDb34XlB9OgzwnJp3c5z-L_B4v0puztVV85JoH_adY"},
+  "uploads": [
+    {"upload":"QEFCQ0RFRkdISUpLTE1OTw","uploadKey":"QECG_HUUukFYMX8emUqMB3UYJYy-WQuBqmynT9pqASs"},
+    {"upload":"UFFSU1RVVldYWVpbXF1eXw","uploadKey":"XnIJUA16LKCmm3BDiS2-Gf9aYRXVIl-k7dgd8DVeL8s"}
+  ],
+  "pieces": [
+    {"case":"one byte","upload":"QEFCQ0RFRkdISUpLTE1OTw","seed":0,"offset":0,"length":1,"sha256":"bjQLnP-zepicpUTmu3gKLHiQHT-zNzh2hRGjBhevoB0","mac":"Mcf9waMZ-5ULKABs_kaovnJJ2rmqODD61j92J7LbBu0"},
+    {"case":"the first full piece","upload":"QEFCQ0RFRkdISUpLTE1OTw","seed":1,"offset":0,"length":262144,"sha256":"h1pOrznVdF0CbxQlqf_Z88TLQgT91Caoav6h5ow1D3k","mac":"0h2vYEVAF1SAWMY-7e-yuQTPT3vjZ9zLDLoUG3aHTxg"},
+    {"case":"the second full piece","upload":"QEFCQ0RFRkdISUpLTE1OTw","seed":1,"offset":262144,"length":262144,"sha256":"sCBVSldeJOd_l1_A2B1iWTwuetJ38FrTV8T6TYrZdOI","mac":"BmmuDh-wl7ezl-9uZhawB5WObb_hXNUvQXzfmsYbPWo"},
+    {"case":"a short last piece","upload":"QEFCQ0RFRkdISUpLTE1OTw","seed":1,"offset":524288,"length":75712,"sha256":"jcNTHSRtr5rnFBcbgUyPN3DFHg6eLEImj5qIxDR5pA4","mac":"cpR0Fg8bYj3lh9nSNOqQcXsG4WonMCEr_Sd-QisNhxc"},
+    {"case":"the same bytes and place in another upload","upload":"UFFSU1RVVldYWVpbXF1eXw","seed":1,"offset":262144,"length":262144,"sha256":"sCBVSldeJOd_l1_A2B1iWTwuetJ38FrTV8T6TYrZdOI","mac":"jdKm2EfxFkmWaWKW9z3ccUIMedBlVIRCwfTmZdPQQGA"},
+    {"case":"beyond 2 GB (31 bits are too few)","upload":"UFFSU1RVVldYWVpbXF1eXw","seed":9,"offset":2147483648,"length":1000,"sha256":"eFrc42VryjNHBsCcQeZDLvse8IjkRcVx0XqeY4adQLI","mac":"sjtHt5WUlmh2_Aavtov7jce7_p6M8F1KlJESDgM6nGM"},
+    {"case":"the last piece of the largest file","upload":"UFFSU1RVVldYWVpbXF1eXw","seed":200,"offset":4294705152,"length":262144,"sha256":"i2HjAp3efNDwC0xN2NqRwvKltOTmL142zgUaq2126WE","mac":"a5kMpqH5F7oaY7glkIiyCvLy5zR2f_yjreTnyAdcmGY"}
+  ],
+  "files": [
+    {"case":"no bytes, no pieces","upload":"QEFCQ0RFRkdISUpLTE1OTw","seed":0,"size":0,"pieces":0,"sha256":"47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU","name":"leer.txt","proof":"otnAfrXzbOgYiGhdV1JlKz6_nhpxxFzSsEwysTpHYtY"},
+    {"case":"one byte","upload":"QEFCQ0RFRkdISUpLTE1OTw","seed":0,"size":1,"pieces":1,"sha256":"bjQLnP-zepicpUTmu3gKLHiQHT-zNzh2hRGjBhevoB0","name":"a","proof":"KzFv89kwu5LzDf2teA5ttp0F5XaJz7wRpsdIangJvRk"},
+    {"case":"exactly one piece","upload":"UFFSU1RVVldYWVpbXF1eXw","seed":1,"size":262144,"pieces":1,"sha256":"h1pOrznVdF0CbxQlqf_Z88TLQgT91Caoav6h5ow1D3k","name":"IMG_0001 (2).jpg","proof":"vdY0lwEgwDw7121TUdqthg_rMT_KV7IxPDXwUG1HSxk"},
+    {"case":"three pieces","upload":"QEFCQ0RFRkdISUpLTE1OTw","seed":1,"size":600000,"pieces":3,"sha256":"1KD2UaQy6zvHU5H4Y0pq4AMbeSiTV5mhSg6CLpZRSoY","name":"Grüße am See \uD83D\uDCF7.jpg","proof":"73CXNSBIOgaOpMU4x2gdfTS4OCvtzJXcIOVSJ1_PaO0"}
+  ],
+  "refused": [
+    {"case":"another place","upload":"QEFCQ0RFRkdISUpLTE1OTw","seed":1,"offset":0,"length":262144,"mac":"BmmuDh-wl7ezl-9uZhawB5WObb_hXNUvQXzfmsYbPWo"},
+    {"case":"another content","upload":"QEFCQ0RFRkdISUpLTE1OTw","seed":2,"offset":262144,"length":262144,"mac":"BmmuDh-wl7ezl-9uZhawB5WObb_hXNUvQXzfmsYbPWo"},
+    {"case":"one byte less","upload":"QEFCQ0RFRkdISUpLTE1OTw","seed":1,"offset":262144,"length":262143,"mac":"BmmuDh-wl7ezl-9uZhawB5WObb_hXNUvQXzfmsYbPWo"},
+    {"case":"another upload","upload":"UFFSU1RVVldYWVpbXF1eXw","seed":1,"offset":262144,"length":262144,"mac":"BmmuDh-wl7ezl-9uZhawB5WObb_hXNUvQXzfmsYbPWo"},
+    {"case":"signed with the session key","upload":"QEFCQ0RFRkdISUpLTE1OTw","seed":1,"offset":262144,"length":262144,"mac":"yQaZ5N9Jl-FFSWvmcfKbJlkg5Hu9zZ5k8vsxclUspV8"},
+    {"case":"signed with the upload id","upload":"QEFCQ0RFRkdISUpLTE1OTw","seed":1,"offset":262144,"length":262144,"mac":"qcKy2j4xVSMRJR99WQE2NXSgodZBdC0d01VP_CekMn4"},
+    {"case":"without the word piece","upload":"QEFCQ0RFRkdISUpLTE1OTw","seed":1,"offset":262144,"length":262144,"mac":"AtjVTx_9PbIcuhh_zqF-_teD4Wq_ttVriNuWvYaVlZQ"},
+    {"case":"digest as hexadecimal","upload":"QEFCQ0RFRkdISUpLTE1OTw","seed":1,"offset":262144,"length":262144,"mac":"vzpEuti7SixZgG77uHOHu99DAeUJYxPUIoFuuxpHx1I"},
+    {"case":"place as piece number","upload":"QEFCQ0RFRkdISUpLTE1OTw","seed":1,"offset":262144,"length":262144,"mac":"lkBvdvc5Oc0PlPTJdvSM1MElR9mJ8hnJFogaRJVTrK0"},
+    {"case":"with padding","upload":"QEFCQ0RFRkdISUpLTE1OTw","seed":1,"offset":262144,"length":262144,"mac":"BmmuDh-wl7ezl-9uZhawB5WObb_hXNUvQXzfmsYbPWo="},
+    {"case":"empty","upload":"QEFCQ0RFRkdISUpLTE1OTw","seed":1,"offset":262144,"length":262144,"mac":""}
+  ]
+}
