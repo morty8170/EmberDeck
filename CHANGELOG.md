@@ -119,15 +119,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 
 ### Fixed
 
-- **OLED protection stays on** when only HDR, the colours or the refresh rate of a screen change, and the black picture goes
-  back to its screen if Windows moved it.
+- **OLED protection** ended when only HDR, the colours or the refresh rate of a screen changed. It stays on now, and the black
+  picture goes back to its screen if Windows moves it.
 - **Audio mixer:** on low cards a tap on a fader jumped to another volume; the level now goes with your finger. An app with
   several audio sessions needed several drags and taps. When nothing played, the Discord Stream view and phones and tablets
   showed every app. EmberDeck listed itself while its visualizer listened to the PC's sound, and the sleep timer took that for
   music.
 - **Headphones that connect while you drag the volume** keep their own volume instead of getting the one under your finger, in
   the mixer, on the volume tile and on the volume card of a phone or tablet.
-- **Window switcher:** the program icons are sharp.
+- **Window switcher:** the program icons were blurred.
 - **Custom widgets:** a larger card could show less than a smaller one, with names cut off and rings or switches missing. An
   action chosen for a ring, bar or graph did nothing. In English, a microphone switch read "on" while the microphone was
   open.
@@ -139,7 +139,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
   of the code no longer moves the cursor to the end, and with the phone held sideways, what went wrong stands beside the form.
 - **EmberDeck app for Android:** the set-up screen and **PC not reachable** (**PC nicht erreichbar**) were cut off on both
   sides after the phone was turned back upright.
-- **A timer rings** also in the rare case that another timer is paused or ends at the same moment.
+- **A timer** could stay silent in the rare case that another one was paused or ended at the same moment.
 - **Saving** could fail for a moment while another program read the profile.
 - **An export with Leave out personal data** (**Persönliches weglassen**) could still hold notes and addresses from pages of a
   phone or tablet layout that are no longer shown.
