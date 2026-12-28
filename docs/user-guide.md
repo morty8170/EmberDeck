@@ -417,7 +417,9 @@ screen, and for a very wide widget, the widget is above and the shelf below.
 - **Tap a part of the widget** to change it: its name, its look (**Number**, **Ring**, **Bar**, **History**), its size,
   or **Red when it gets too much** (**Rot, wenn es zu viel wird**) with a limit you set with − and +. **More settings**
   (**Mehr einstellen**) has the value it reads, unit, decimals, range, colour, what a tap and a long press do, and rules
-  that show another colour or hide the part.
+  that show another colour or hide the part. A part whose look has no room on this card says so and shows its number.
+- **Button or switch** (**Knopf oder Schalter**, under **More settings**): a switch shows whether something is on, and its tap
+  may do something else than what it shows, for example show a lamp and open a web page.
 - **Drag** to put something in a certain place, to sort the parts, or onto **Let go here to remove it** (**Hier loslassen
   zum Entfernen**). Nothing needs dragging: the arrows and the bin of an open part do the same.
 - **With the keyboard** arrows go from tile to tile, Enter adds, Shift and the arrows sort a part, Delete removes it,
@@ -438,7 +440,7 @@ too narrow for it, the parts move into other rows, in the same order, instead of
 
 **Templates.** Eight ready-made widgets and your own ones. Where you have already built something, a template first only
 shows itself. **Apply** (**Übernehmen**), **Done** (**Fertig**) or simply going on with it takes it, **Back** (**Zurück**)
-leaves it, and **Undo** in the message brings yours back. **Keep as a template**
+leaves it. The message then says that your widget was replaced, and **Undo** in it brings yours back, also after **Done**. **Keep as a template**
 (**Als Vorlage merken**) keeps the widget as it is now.
 
 **Files.** Save a widget as `*.emberdeck-widget.json` or load one:
