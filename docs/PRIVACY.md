@@ -56,7 +56,7 @@ Default folder: `%LOCALAPPDATA%\EmberDeck` (test copies: their own folder via `-
 | `backgrounds.json`, `wallpaper-online.json`, `taskbar-previous.txt`, `claude-limits-mcp.json` | Slideshow folder path, IDs of web wallpapers you allowed online access, your previous Windows taskbar setting, an empty tool list for the Claude usage check | Your Windows user profile |
 | `discord-moved.json` | Window handle, process id and start time of a Discord window EmberDeck moved, until it is put back (so a crash does not leave it "always on top") | Your Windows user profile |
 | `game-launch-confirmed.json` | Games whose guessed start file you confirmed, with that file's path | Your Windows user profile |
-| `sleep-volumes.json` | Only while the sleep timer fades the music out: the volume of each playing app, keyed by Windows' audio session identifier (it contains the program's path), so the volumes can be put back. Deleted after the fade; left behind only if EmberDeck ends during the fade, then used and deleted at the next start | Your Windows user profile |
+| `sleep-volumes.json` | Only while the sleep timer fades the music out: the volume of each app that fades and the output it plays on, keyed by Windows' audio session identifier (it contains the program's path), so the volumes can be put back. Deleted after the fade; left behind only if EmberDeck ends during the fade, then used and deleted at the next start | Your Windows user profile |
 | `view-brightness.json` | Only while a view with its own panel brightness is shown (for example a dark Standby): Windows' device id of that monitor, its brightness from before and the one EmberDeck set, so the earlier brightness can come back. Deleted once it is back; left behind only if EmberDeck ends in such a view, then used at the next start | Your Windows user profile |
 | `running.marker` | The process number of the running EmberDeck. Deleted when it ends normally; still there at the next start means the last run did not end normally | Your Windows user profile |
 
@@ -68,6 +68,11 @@ The hardware detail views keep about the last hour of a fixed set of hardware va
 memory, network rates and ping) in memory only, never on disk; they start over with every start of EmberDeck. The top
 programs (program names with their processor share, memory and graphics load) are read only while such a view is open
 and only kept for the next reading; never paths, command lines or window titles.
+
+For the **Audio mixer** EmberDeck looks at how loud each program with a running audio stream is, four times a second. It
+is one number per program that Windows provides, never the sound itself; EmberDeck only notes whether something could be
+heard and when, for a few minutes and in memory only. To recognise a call it also sees whether a program is using a
+microphone, never what the microphone picks up. Nothing of this is saved or logged.
 
 **Battery queries.** While a **Batteries** widget is shown, or one of them warns about low batteries, EmberDeck reads the
 levels Windows knows. Where Windows has none, it may send battery queries to supported wireless receivers and devices on
@@ -164,7 +169,9 @@ for connections from your own home network. It is described in [Phone and tablet
   path, an address or a token, and every picture stay on the PC. **Steam friends** sends who is online and what they
   play, with the favourites; **Windows** sends the titles of open windows for a window switcher on the device's
   dashboard and, only together with **System** and while a hardware detail view is open, the names of the programs with
-  the most processor, memory and graphics load (program names tell what someone does, like window titles). Monitors,
+  the most processor, memory and graphics load (program names tell what someone does, like window titles). **Media**
+  includes the programs in the audio mixer: name, icon, volume and whether they were heard just now, but never that a
+  program uses the microphone, and which one is your game only together with **Games**. Monitors,
   windows, requests and Discord's servers and channels are named only by stand-ins that only that session can use.
   Pictures such as album covers and game art are served through addresses that only that session can use. **By default a
   new device gets every data area** (you can turn off **All data areas** in the installer and the pairing dialog; then

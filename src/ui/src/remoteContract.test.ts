@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { helper } from "./mixer";
 import { previewAlwaysKeys, previewReads, previewScopeKeys, readScopes } from "./preview/previewHost";
 import { controlCommands, launchCommands } from "./remote/grants";
 import { remoteHaDomains } from "./remote/haDomains";
@@ -104,6 +105,12 @@ describe("phone page and the host's device rules", () => {
       const entry = remoteSupport[kind];
       expect(entry.support === "live" && entry.commands.includes("audio.set"), kind).toBe(true);
     }
+  });
+
+  it("knows the same background tools by name as the host, which keeps them out of the sleep timer", () => {
+    const [, tools] = /\[GeneratedRegex\(@"([^"]+)", RegexOptions\.IgnoreCase \| RegexOptions\.CultureInvariant\)\]\s*private static partial Regex Tools\(\)/.exec(readFileSync(join(remoteDir, "../AudioPrograms.cs"), "utf8"))!;
+    expect(helper.source).toBe(tools);
+    expect(helper.flags).toBe("i");
   });
 
   it("the preview cuts the live data to exactly the host's state keys, per data area", () => {

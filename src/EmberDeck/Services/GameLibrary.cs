@@ -1,4 +1,4 @@
-﻿using System.Net.Http;
+using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Runtime.InteropServices;
 using System.Windows.Media.Imaging;
@@ -438,10 +438,15 @@ public sealed partial class GameService
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    /// <summary>Largest available icon (up to 256 px) of an executable as PNG.</summary>
-    internal static byte[]? ExeIcon(string path, int size = 256)
+    /// <summary>The icon of an executable as PNG, really in this size: for what is only shown (IconStore).</summary>
+    internal static byte[]? SizedIcon(string path, int size) => Icon(path, (16u << 16) | (uint)size);
+    /// <summary>The icon of an executable as PNG. Known fault: Windows takes the wanted size in the low half of the number,
+    /// so this always returns 16 px. Not simply turned round, because shortcuts save the picture in the profile, and in
+    /// 256 px many of them would not fit there.</summary>
+    internal static byte[]? ExeIcon(string path, int size = 256) => Icon(path, ((uint)size << 16) | 16);
+    private static byte[]? Icon(string path, uint sizes)
     {
-        if (SHDefExtractIcon(path, 0, 0, out var large, out var small, ((uint)size << 16) | 16) != 0 || large == IntPtr.Zero) return null;
+        if (SHDefExtractIcon(path, 0, 0, out var large, out var small, sizes) != 0 || large == IntPtr.Zero) return null;
         try
         {
             using var icon = System.Drawing.Icon.FromHandle(large);
