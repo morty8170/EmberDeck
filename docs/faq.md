@@ -21,6 +21,12 @@ could trigger them), an iPhone or iPad stays awake only with its own auto-lock s
 real phones and tablets beyond one iPhone yet. See
 [Phone and tablet display](phone-and-tablet.md). You can also run EmberDeck as a normal window on your main screen.
 
+**Can I send photos from my phone to the PC?**
+Yes, with a paired phone or tablet: open the menu at the bottom left and tap **Send to the PC** (**An den PC senden**). They
+go straight into a folder on your PC, without a cable, a cloud or an account. EmberDeck never opens them. On your Wi-Fi they
+are not encrypted, like the rest of the phone and tablet display. It has not been tried from a real phone yet. See [Files
+from the phone to the PC](phone-and-tablet.md#files-from-the-phone-to-the-pc).
+
 **Which screens work best?**
 Small secondary panels from 7 to 10 inches, for example 1024 × 600, 1280 × 720, 1280 × 800 or 1920 × 1200, in landscape.
 Wide bar displays work too. Portrait panels get their own 12 × 24 arrangement of the Home pages (see

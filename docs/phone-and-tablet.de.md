@@ -1244,8 +1244,8 @@ Ehrliche Liste dessen, was diese Funktion nicht kann (auch in [BUGS.md](../BUGS.
   Startbilder und die schnellere Rückkehr nach dem Sperrbildschirm sind mit automatischen Tests und in der Safari-Engine
   (WebKit) am PC geprüft, noch nicht auf einem echten iPhone oder iPad.
 - HDR am PC vom Gerät aus umzuschalten ist mit nachgestellten Bildschirmen geprüft, noch nicht mit einem echten.
-- Die Mitteilungen eines Handys am PC (nur mit der EmberDeck-App) sind im Emulator mit Android 15 ausprobiert, noch nicht mit
-  einem echten Handy.
+- Die Mitteilungen eines Handys am PC (nur mit der EmberDeck-App) und das Senden von Fotos und Dateien sind im Emulator mit
+  Android 15 und mit der Technik der Browser am PC ausprobiert, noch nicht mit einem echten Handy oder Tablet.
 - Ein Gerät mit **Programme und Shortcuts starten** startet sofort, was du selbst gebaut hast, auch Skripte, Tastenkürzel und
   mehrere Schritte nacheinander. Nur eine Kachel mit **Jedes Mal fragen** und eine aus einer Datei vor ihrem ersten Start
   fragen, am Gerät. Netzwerkordner starten nie vom Gerät. Beschriftungen, Werte und Datenquellen eines eigenen Widgets (nie

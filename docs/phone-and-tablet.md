@@ -1263,7 +1263,8 @@ Honest list of what this feature cannot do (also in [BUGS.md](../BUGS.md)):
   pictures and the quicker return after the lock screen were checked with automated tests and in Safari's engine (WebKit) on
   the PC, not yet on a real iPhone or iPad.
 - Switching the PC's HDR from a device was checked with simulated screens, not yet with a real one.
-- A phone's notifications on the PC (EmberDeck app only) were tried in the Android 15 emulator, not yet with a real phone.
+- A phone's notifications on the PC (EmberDeck app only) and sending photos and files were tried in the Android 15 emulator and
+  with browser engines on the PC, not yet with a real phone or tablet.
 - A device with **Start programs and shortcuts** starts what you built yourself at once, also scripts, key combinations and
   several steps in a row. Only a tile with **Ask every time** (**Jedes Mal fragen**), and one from a file before its first
   start, ask, on the device. Network folders never start from a device. A built widget's labels, values and data sources

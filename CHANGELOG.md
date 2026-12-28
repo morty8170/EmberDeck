@@ -15,6 +15,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
   and while Windows is locked the card shows only app names and numbers. Off until you allow it on the PC, in the app and in
   Android. It needs app 1.2: plug the phone in once by USB cable, and the app gets its update.
   [Notifications of the phone on the PC](docs/phone-and-tablet.md#notifications-of-the-phone-on-the-pc).
+- **Send photos and files from a phone or tablet to the PC.** Open the menu at the bottom left and tap **Send to the PC** (**An
+  den PC senden**); in the EmberDeck app for Android, **Share → To the PC** (**Teilen → An den PC**) works from any app, too.
+  No cable, no cloud, no account. If the phone sleeps or the Wi-Fi drops, it goes on by itself. Everything goes into a folder
+  of its own (`Downloads\EmberDeck` unless you choose another one), marked as coming from outside, up to 4 GB for each file.
+  EmberDeck never opens a file and never overwrites one. The card **From your phone** (**Vom Handy**) shows the newest photos,
+  and a tap opens the folder. Over Wi-Fi the files are not encrypted; an iPhone or iPad can send them at home only.
+  [Files from the phone to the PC](docs/phone-and-tablet.md#files-from-the-phone-to-the-pc).
 - **HDR with one tap.** The new **HDR** widget has a switch for every screen that supports it, named by where the screen
   stands (**Left**, **Links**). A phone or tablet with the right **PC controls** (**PC-Steuerung**) can use it as well, also
   one that had this right before the update. A screen without HDR, one with a mirrored picture or one whose HDR Windows
@@ -66,6 +73,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
   choosing another output leaves the one for calls alone. How many more apps there are stands in the title as **+N**, and the
   large mixer links to the Windows volume mixer.
 - **The sleep timer** also fades music on other outputs than the usual one, but never a call.
+- **A new right for phones and tablets: Send files to the PC** (**Dateien an den PC senden**). A device you paired before gets
+  it only if it was allowed everything. If you restricted anything, all of it stays as it is, and you switch the new right on
+  yourself. [Rights after updating](docs/phone-and-tablet.md#rights-after-updating-from-a-version-before-036).
 - **The QR code for an iPhone or iPad is valid for 10 minutes**, like the short code. The window on the PC says until when,
   and turns to the next step as the device gets there.
 - **While the PC is off**, the page on an iPhone or iPad says what to check and offers **Try again** (**Erneut versuchen**).
