@@ -33,8 +33,8 @@ public sealed class ForeignSteps(string path)
     private byte[] _key = [];
 
     /// <summary>A file was read and goes to the interface next. Throws, and remembers nothing, when nobody could say what stands in
-    /// it. <paramref name="own"/>: the profile of now; what the person has there already is not foreign, unless it is marked or on
-    /// the list itself.</summary>
+    /// it. <paramref name="own"/>: the profile of now; what the person has there already is not foreign, unless it is marked. (What
+    /// stands on the list from an earlier import stays on it.)</summary>
     public void Arrived(JsonNode file, JsonNode? own)
     {
         HashSet<string> found;
@@ -44,7 +44,7 @@ public sealed class ForeignSteps(string path)
         lock (_gate)
         {
             foreach (var (content, marked) in own is null ? [] : Contents(own))
-                if (!marked && found.Contains(content) && !Listed(content)) found.Remove(content);
+                if (!marked) found.Remove(content);
             if (found.Count > MaxInFile) throw new InvalidDataException(TooMany);
             _waiting.Add(found);
         }

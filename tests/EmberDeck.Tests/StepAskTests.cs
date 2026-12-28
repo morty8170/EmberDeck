@@ -303,6 +303,21 @@ public sealed class StepAskTests : IDisposable
     }
 
     [Fact]
+    public void Showing_a_question_never_opens_a_script_on_the_network_or_by_a_device_path()
+    {
+        // Reading \\server\share\a.cmd would sign in at that server before anybody has said yes (threat model T2). A device path to
+        // a file that is there proves that it is not even tried.
+        foreach (var path in new[] { @"\\?\" + _script, @"\\.\" + _script, "//?/" + _script.Replace('\\', '/') })
+        {
+            var entry = StepEntry.Parse(new JsonObject { ["type"] = "script", ["target"] = path });
+            Assert.True(File.Exists(path), path);
+            Assert.False(StepConsent.For(entry).Holds(0, entry.Steps[0]), path);
+        }
+        var own = StepEntry.Parse(J(Script));
+        Assert.True(StepConsent.For(own).Holds(0, own.Steps[0]));
+    }
+
+    [Fact]
     public async Task A_script_that_cannot_be_looked_at_does_not_start_after_a_question()
     {
         var tile = new JsonObject { ["type"] = "script", ["target"] = Path.Combine(_folder, "gone.cmd") };

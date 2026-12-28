@@ -29,9 +29,13 @@ public sealed record StepConsent
     /// time.</summary>
     private sealed record ScriptState(string? Hash, long Length, DateTime Written)
     {
-        /// <summary>Null when not even that can be read: then it does not start.</summary>
+        /// <summary>Null when not even that can be read: then it does not start. A device's question is built before the runner has
+        /// checked the path, so a network or device path is not touched here either: opening it would sign in at a stranger's
+        /// server.</summary>
         public static ScriptState? Read(string path)
         {
+            try { LauncherService.RequireDrivePath(path, "Programm"); }
+            catch (InvalidDataException) { return null; }
             try
             {
                 using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
