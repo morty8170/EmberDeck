@@ -9,7 +9,7 @@ import type { RemoteAppState } from "../commands";
 export const APP_CODES = [
   "E-APP-MISSING", "E-APP-INSTALL-RESTRICTED", "E-APP-INSTALL-VERIFY", "E-APP-INSTALL-SIGNATURE", "E-APP-INSTALL-ANDROID",
   "E-APP-INSTALL-STORAGE", "E-APP-INSTALL-TIMEOUT", "E-APP-INSTALL-FAILED", "E-APP-UNREACHABLE", "E-APP-CABLE-PROOF", "E-APP-HTTP", "E-APP-WEBVIEW-OLD",
-  "E-APP-RENDERER",
+  "E-APP-RENDERER", "E-APP-NOTICE",
 ] as const;
 export type AppCode = (typeof APP_CODES)[number];
 export const isAppCode = (code: string | null | undefined): code is AppCode => !!code && (APP_CODES as readonly string[]).includes(code);
@@ -47,6 +47,8 @@ export const appCodeInfo: Record<AppCode, AppCodeInfo> = {
     detail: msg("Im Play Store „Android System WebView“ (und Chrome) aktualisieren, dann die App neu öffnen.") },
   "E-APP-RENDERER": { title: msg("Die Anzeige der App ist abgestürzt"), fixes: none,
     detail: msg("Die App einmal schließen und neu öffnen. Kommt es wieder vor, die Android-WebView im Play Store aktualisieren.") },
+  "E-APP-NOTICE": { title: msg("Die App sendet keine Mitteilungen mehr"), fixes: none,
+    detail: msg("EmberDeck am PC konnte die Mitteilungen der App nicht lesen. Das Handy per USB anschließen, damit die App aktualisiert wird, dann dort „Mitteilungen am PC“ aus- und wieder einschalten.") },
 };
 
 /** The version names the host may add (RemoteAppState.installedName / shippedName, versionName of the APK). Until it does,

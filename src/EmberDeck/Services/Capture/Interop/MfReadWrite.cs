@@ -48,6 +48,9 @@ internal static unsafe class MfReadWrite
             using var with = Hold(sample);
             ComBase.Check(((delegate* unmanaged<nint, uint, nint, int>)me[6])(me.This, stream, with.This), "IMFSinkWriter::WriteSample");
         }
+        /// <summary>SendStreamTick: this stream has nothing up to this time. Otherwise <see cref="Write"/> waits for it, without an end:
+        /// the writer holds the other stream back so that both reach the file side by side.</summary>
+        public void Skip(uint stream, long time) { using var me = Hold(this); ComBase.Check(((delegate* unmanaged<nint, uint, long, int>)me[7])(me.This, stream, time), "IMFSinkWriter::SendStreamTick"); }
         /// <summary>Finalize: writes the index and closes the file.</summary>
         public void Finish() { using var me = Hold(this); ComBase.Check(((delegate* unmanaged<nint, int>)me[11])(me.This), "IMFSinkWriter::Finalize"); }
     }
