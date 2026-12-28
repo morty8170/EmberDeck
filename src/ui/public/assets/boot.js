@@ -13,8 +13,8 @@
  *   (data-boot="module") it handles its own load failure (reload, E-LOAD-FAILED); then only a script file that fails to
  *   load counts at once, and any other uncaught error only if the entry is still not further after TIMEOUT_MS (a passing
  *   error while the interface still loads never replaces the start screen).
- *   While the PC's remote access runs the browser keeps this page (RemoteStatic.StartCache) and may start an older one whose
- *   script files are gone after an update: then it loads anew once a minute at most before the notice shows.
+ *   At home the browser keeps this page (RemoteStatic.StartCache) and may start an older one whose script files are gone
+ *   after an update: then it asks for the start anew and loads it, once a minute at most, before the notice shows.
  * - The entry never ran within 15 s (its file is missing or hangs): E-BOOT-TIMEOUT. Once it runs it signals
  *   data-boot="module" and watches its own load (E-LOAD-TIMEOUT, remoteMain.tsx).
  * The texts fit the way: an iPhone or iPad updates iOS (every browser there is Safari's engine), others the browser; they
@@ -27,7 +27,8 @@
  * - Every notice keeps its code on the device (local storage "emberdeck.remote.bootlog": code, stage, time; nothing else;
  *   src/remote/bootLog.ts sends it to the PC after the next sign-in) and offers the diagnosis view.
  * - The address with #diag shows the diagnosis view instead of the interface (<html data-boot="diag">: the entry starts
- *   nothing, so nothing pairs or signs in): the browser's short name and version, secure context, cable or Wi-Fi, whether
+ *   nothing, so nothing pairs or signs in): the browser's short name and version, whether it was opened from the Home Screen,
+ *   the size of the page and the screen with the free edges, secure context, cable or Wi-Fi, whether
  *   the PC's socket answers (opened and closed again at once, before any sign-in: the PC sends only its public challenge)
  *   and the codes kept on this device. It works on browsers too old for the interface, too.
  */
@@ -69,6 +70,7 @@
     codes: "Gespeicherte Fehler", none: "keine", yes: "ja", no: "nein", secureNo: "nein (im WLAN normal)",
     cable: "USB-Kabel", wifi: "WLAN", checking: "wird geprüft …", reached: "erreichbar", unreached: "nicht erreichbar",
     back: "Zurück zu EmberDeck", unknown: "unbekannt",
+    newer: " oder neuer", home: "Vom Home-Bildschirm geöffnet", size: "Seite und Bildschirm", of: " von ", edges: "Freie Ränder",
     stages: { boot: "Start", load: "Laden", init: "Erste Daten" },
     "E-BOOT-ERROR": ["EmberDeck konnte nicht starten.", "Beim Laden ist ein Fehler aufgetreten. Bitte neu laden. Hilft das nicht, EmberDeck am PC neu starten."],
     "E-BOOT-TIMEOUT": ["EmberDeck lädt nicht.", wire
@@ -88,6 +90,7 @@
     codes: "Saved errors", none: "none", yes: "yes", no: "no", secureNo: "no (normal on Wi-Fi)",
     cable: "USB cable", wifi: "Wi-Fi", checking: "checking …", reached: "reachable", unreached: "not reachable",
     back: "Back to EmberDeck", unknown: "unknown",
+    newer: " or later", home: "Opened from the Home Screen", size: "Page and screen", of: " of ", edges: "Free edges",
     stages: { boot: "start", load: "loading", init: "first data" },
     "E-BOOT-ERROR": ["EmberDeck could not start.", "An error occurred while loading. Please reload. If that does not help, restart EmberDeck on the PC."],
     "E-BOOT-TIMEOUT": ["EmberDeck does not load.", wire
@@ -181,16 +184,32 @@
 
   /* ---------- diagnosis view (#diag) ---------- */
 
-  /* The browser's short name and major version (iOS: the system's version, it brings the engine); never the full agent. */
+  /* The browser's short name and major version (iOS: the system's version, it brings the engine); never the full agent.
+   * From iOS 26 on the system stays at 18_6 or 18_7 for good: Safari's own version tells it, a Home Screen app has none. */
   function browserName() {
-    var a = String(navigator.userAgent || ""), m, os = "";
-    if (ios && (m = a.match(/OS (\d+)_(\d+)/))) os = " · iOS " + m[1] + "." + m[2];
+    var a = String(navigator.userAgent || ""), m, own, os = "";
+    if (ios && (m = a.match(/iP(?:hone|ad|od).* OS (\d+)_(\d+)/))) {
+      own = a.match(/Version\/(\d+)(?:\.(\d+))?/);
+      if (own && +own[1] >= 26) os = " · iOS " + own[1] + "." + (own[2] || "0");
+      else os = " · iOS " + m[1] + "." + m[2] + (!own && +m[1] === 18 && +m[2] >= 6 ? texts.newer : "");
+    }
     if ((m = a.match(/SamsungBrowser\/(\d+)/))) return "Samsung Internet " + m[1] + os;
     if ((m = a.match(/EdgA?\/(\d+)/)) || (m = a.match(/EdgiOS\/(\d+)/))) return "Edge " + m[1] + os;
     if ((m = a.match(/Firefox\/(\d+)/)) || (m = a.match(/FxiOS\/(\d+)/))) return "Firefox " + m[1] + os;
     if ((m = a.match(/CriOS\/(\d+)/)) || (m = a.match(/Chrome\/(\d+)/))) return "Chrome " + m[1] + os;
     if ((m = a.match(/Version\/(\d+(?:\.\d+)?).*Safari/))) return "Safari " + m[1] + os;
     return texts.unknown + os;
+  }
+
+  /* The edges the page keeps free (top, right, bottom, left), asked of the browser itself. */
+  function freeEdges() {
+    var probe = el("div", "position:fixed;visibility:hidden;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)");
+    var sides = ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft"], found = [], i, style;
+    html.appendChild(probe);
+    style = window.getComputedStyle(probe);
+    for (i = 0; i < sides.length; i++) found.push(String(Math.round(parseFloat(style[sides[i]]) || 0)));
+    html.removeChild(probe);
+    return found.join(" · ");
   }
 
   /* Opens the PC's socket on this page's own host and closes it at once: answered (open) or not within 5 s. */
@@ -230,6 +249,9 @@
     var secure = window.isSecureContext === true;
     row(texts.browser, browserName());
     row(texts.modern, modern ? texts.yes : texts.no);
+    row(texts.home, navigator.standalone === true ? texts.yes : texts.no);
+    row(texts.size, window.innerWidth + " × " + window.innerHeight + (window.screen ? texts.of + window.screen.width + " × " + window.screen.height : ""));
+    row(texts.edges, freeEdges());
     row(texts.secure, secure ? texts.yes : wire ? texts.no : texts.secureNo);
     row(texts.way, wire ? texts.cable : texts.wifi);
     var socketRow = row(texts.socket, texts.checking);
@@ -288,15 +310,22 @@
     else show("E-BOOT-ERROR");
   }
 
-  /* The device knows the way on the road (src/remote/road.ts), so this page may come from the browser's own store. */
+  /* This page may come from the browser's own store (never over the cable). A reload renews the page, but not always this
+   * script beside it, so both are asked for anew first; a PC that does not answer holds that up for 5 s at most. */
   function loadsAnew() {
+    if (wire || onPanel()) return false;
     try {
-      if (!window.localStorage.getItem("emberdeck.remote.road")) return false;
       var now = new Date().getTime();
       if (now - Number(window.sessionStorage.getItem("emberdeck.remote.anew") || 0) < 60000) return false;
       window.sessionStorage.setItem("emberdeck.remote.anew", String(now));
     } catch (e) { return false; }
-    window.location.reload();
+    var gone = false, waiting = 2;
+    function reload() { if (!gone) { gone = true; window.location.reload(); } }
+    function came() { if (--waiting === 0) reload(); }
+    if (typeof window.fetch !== "function") { reload(); return true; }
+    window.fetch("/", { cache: "no-cache", credentials: "omit" }).then(came, came);
+    window.fetch("/assets/boot.js", { cache: "no-cache", credentials: "omit" }).then(came, came);
+    window.setTimeout(reload, 5000);
     return true;
   }
 
