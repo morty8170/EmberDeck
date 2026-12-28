@@ -57,6 +57,8 @@ export async function open(browser: Browser, width: number, height: number, look
       addEventListener: (_: string, fn: (event: { data: unknown }) => void) => { listeners.push(fn); },
       removeEventListener: (_: string, fn: (event: { data: unknown }) => void) => { const i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1); },
       postMessage: ({ id, method, args }: { id: string; method: string; args: unknown }) => queueMicrotask(() => {
+        // As when the drive is full: the host answers with a reason.
+        if (method === "profile.save" && (window as unknown as { refuseSaves?: boolean }).refuseSaves) { listeners.slice().forEach((fn) => fn({ data: { id, error: "Demo: nicht gespeichert" } })); return; }
         if (method === "profile.save") Object.assign(window, { savedProfile: args });
         const result = method === "init" ? { profile, snapshot: {}, requests: [], notifications: [], version: "test-fixture", app: { version: "test-fixture", touch: true } } : method.endsWith(".list") ? [] : true;
         listeners.slice().forEach((fn) => fn({ data: { id, result } }));
@@ -74,7 +76,7 @@ export async function open(browser: Browser, width: number, height: number, look
     view.postMessage = (request) => { if (request.method === "ui.error") console.log("ui.error " + JSON.stringify(request.args)); post(request); };
   });
   await page.goto("https://emberdeck.local/");
-  await page.waitForSelector('[gs-id="demo-custom"] .cw-block');
+  await page.waitForSelector('[gs-id="demo-custom"] .cw-block', { state: "attached" });
   await page.waitForTimeout(3600);
   return { page, cdp: await context.newCDPSession(page), errors, close: () => context.close() };
 }

@@ -55,6 +55,10 @@ function look() {
     const r = range.getBoundingClientRect();
     if (!e.matches("small, .we-chip, .we-tile-name") && (r.right > box.right + 1 || r.left < box.left - 1)) issues.push(`sticks out: ${name(e)}`);
   }
+  // What a field says while it is empty, and that a value is missing, stand there whole.
+  const pen = document.createElement("canvas").getContext("2d")!;
+  for (const e of root.querySelectorAll<HTMLInputElement>("input[placeholder]")) { if (!seen(e) || e.value) continue; const s = getComputedStyle(e); pen.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`; if (pen.measureText(e.placeholder).width > e.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) + 1) issues.push(`hint cut: "${e.placeholder}"`); }
+  for (const e of root.querySelectorAll<HTMLElement>(".we-tile > small")) if (seen(e) && /^(kein Wert|no value|An|Aus|On|Off)$/.test(e.textContent ?? "") && e.scrollWidth > e.clientWidth + 1) issues.push(`line cut: ${name(e.parentElement!)}`);
   for (const e of root.querySelectorAll<HTMLElement>(".we-list, .we-body, .we-areas")) if (e.scrollWidth > e.clientWidth + 1) issues.push(`scrolls sideways: ${name(e)}`);
   const plate = root.querySelector(".we-plate")?.getBoundingClientRect(), wanted = root.querySelector(".we-card")?.getBoundingClientRect();
   if (plate && wanted && (wanted.right > plate.right + 1 || wanted.left < plate.left - 1 || wanted.bottom > plate.bottom + 1)) issues.push("the card is larger than its place");

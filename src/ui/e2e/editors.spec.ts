@@ -275,3 +275,114 @@ test("a new own widget from the library opens on the ready-made ones and takes o
   await expect(page.locator('.we-title input')).toHaveValue("Internet");
   await close();
 });
+
+/* ---------- what the second review found ---------- */
+/** Every command the interface sends from now on. */
+const listen = (page: Page) => page.evaluate(() => {
+  const sent: string[] = [], view = (window as unknown as { chrome: { webview: { postMessage(request: { method: string }): void } } }).chrome.webview, post = view.postMessage;
+  Object.assign(window, { sent });
+  view.postMessage = (request) => { sent.push(request.method); post(request); };
+});
+const sent = (page: Page) => page.evaluate(() => (window as unknown as { sent: string[] }).sent.filter((method) => /^(audio|media|power|shortcut|ha|display)\.(?!controls$|list$|status$)/.test(method)));
+const touch = async (cdp: Awaited<ReturnType<typeof open>>["cdp"], [x, y]: [number, number], ms = 60) => { await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y, id: 1, radiusX: 4, radiusY: 4, force: 1 }] }); await new Promise((done) => setTimeout(done, ms)); await letGo(cdp); };
+const always = { op: "<" as const, value: "1000", hide: true };
+
+test("the tap beside the menu of a long press only closes it, with finger and mouse", async () => {
+  const { page, cdp, errors, close } = await open(browser, 1540, 720, look);
+  await listen(page);
+  const mute = await middle(page, `${own} button.cw-block`), other = await middle(page, '[gs-id="demo-controls"] button');
+  for (const beside of [mute, other]) {
+    await touch(cdp, await middle(page, `${own} .cw-ring`), 750);
+    await expect(page.locator(".card-menu")).toBeVisible();
+    await touch(cdp, beside);
+    await expect(page.locator(".card-menu")).toHaveCount(0);
+    await expect(page.locator(".menu-shield")).toHaveCount(0);
+    await page.locator(`${own} .cw-ring`).first().click({ button: "right" });
+    await expect(page.locator(".card-menu")).toBeVisible();
+    await page.mouse.click(...beside);
+    await expect(page.locator(".card-menu")).toHaveCount(0);
+  }
+  await page.waitForTimeout(300);
+  expect(await sent(page)).toEqual([]);
+  // Once it is closed the same place works as ever.
+  await touch(cdp, mute);
+  await expect.poll(() => sent(page)).not.toEqual([]);
+  expect(errors).toEqual([]);
+  await close();
+});
+
+for (const moves of [true, false]) test(`a double tap on „Fertig“ opens nothing below it, ${moves ? "with" : "without"} movement`, async () => {
+  const { page, cdp, close } = await open(browser, 1540, 720, { ...look, moves });
+  await listen(page);
+  for (const wait of [90, 160, 280, 380]) {
+    await edit(page);
+    await expect(layer(page)).toBeVisible();
+    await page.waitForTimeout(400);
+    const done = await middle(page, ".we-done");
+    await touch(cdp, done, 40);
+    await page.waitForTimeout(wait);
+    await touch(cdp, done, 40);
+    await page.waitForTimeout(500);
+    await expect(layer(page)).toHaveCount(0);
+    expect([await page.locator('[role="dialog"]').count(), await sent(page)], `${wait} ms`).toEqual([0, []]);
+  }
+  await close();
+});
+
+for (const [width, height, cols, rows, more] of [[1540, 720, 6, 4, 0], [1540, 720, 8, 5, 0], [1540, 720, 14, 4, 3], [1024, 600, 14, 4, 0], [1280, 720, 14, 4, 1]] as const)
+  test(`a part a rule hides opens from below the card, at ${width} x ${height} with ${cols} x ${rows} cells and ${more} more`, async () => {
+    const profile = cardOf(look, false, cols, rows), blocks = profile.layouts.standard[0].widgets[0].config.custom!.blocks, value = { type: "value" as const, label: "Leise", source: { kind: "sensor" as const, id: "windows/cpu/load" }, unit: "%" };
+    blocks.push({ id: "away", ...value, rules: [always] }, ...Array.from({ length: more }, (_, i) => ({ id: `more${i}`, ...value, label: `Wert ${i + 1}` })));
+    const { page, errors, close } = await open(browser, width, height, look, profile);
+    await edit(page);
+    await expect(layer(page)).toBeVisible();
+    await page.locator(".we-chip", { hasText: "Leise" }).click();
+    await expect(page.locator('input[aria-label="Name des Teils"]')).toHaveValue("Leise");
+    await expect(page.locator(".we-card [data-block]")).toHaveCount(5 + more);
+    expect(errors).toEqual([]);
+    await close();
+  });
+
+test("in a narrow window a failed save stands there in words, and nothing else moves", async () => {
+  const { page, close } = await open(browser, 800, 480, look);
+  await edit(page);
+  await expect(layer(page)).toBeVisible();
+  await area(page, 2);
+  await page.locator('[data-tile="network:ping"]').click();
+  const words = page.locator(".we-saved-words"), undo = page.locator('.we-head button[aria-label="Rückgängig"]');
+  await expect.poll(async () => (await words.boundingBox())!.width).toBeLessThan(2);
+  const before = await undo.boundingBox();
+  // The host refuses from now on (editorRig.ts).
+  await page.evaluate(() => { Object.assign(window, { refuseSaves: true }); });
+  await page.locator('[data-tile="network:up"]').click();
+  await expect(page.locator(".we-saved[data-failed]")).toHaveCount(1, { timeout: 8000 });
+  expect((await words.boundingBox())!.width).toBeGreaterThan(60);
+  expect(await words.innerText()).toContain("Nicht gespeichert");
+  expect(await undo.boundingBox()).toEqual(before);
+  await close();
+});
+
+test("on a phone's card a look without room is said, and only sizes that change something are offered", async () => {
+  const { page, close } = await open(browser, 1540, 720, look);
+  await page.evaluate(() => (window as unknown as { __showcaseSetRemote(patch: unknown): void }).__showcaseSetRemote({ usage: "devices" }));
+  await expect(page.locator(".phone-studio [data-card]").first()).toBeVisible({ timeout: 30_000 });
+  const card = page.locator('.phone-studio [data-card][aria-label*="Mein PC"]').first();
+  for (let i = 0; i < 6 && !(await card.count()); i++) { await page.locator(".phone-studio [data-drop-page]").nth(i).click(); await page.waitForTimeout(700); }
+  await card.dblclick();
+  await page.locator('.card-settings button:has-text("Widget bearbeiten")').click();
+  await expect(page.locator(".we-card .still[data-ready]")).toHaveCount(1, { timeout: 20_000 });
+  await expect.poll(() => page.locator("[data-part]").count(), { timeout: 20_000 }).toBeGreaterThanOrEqual(5);
+  await page.locator('[data-part="cpu"]').evaluate((el) => { (el as HTMLElement).click(); });
+  /** What the phone draws of the part now. */
+  const drawn = () => page.evaluate(() => { for (const paper of document.querySelectorAll(".we-card .still-paper")) { const part = paper.shadowRoot?.querySelector<HTMLElement>('[data-block="cpu"]'); if (part) return { sign: !!part.querySelector(".cwd-dial, .cwd-bar, .cwd-plot"), size: [part.offsetWidth, part.offsetHeight, getComputedStyle(part.querySelector(".cwd-value")!).fontSize].join(" ") }; } return null; });
+  const said = () => page.locator(".we-body .we-hint", { hasText: "auf dieser Karte kein Platz" }).count();
+  for (const name of ["Balken", "Verlauf", "Ring"]) {
+    await page.locator(`.we-looks > button[aria-label="${name}"]`).click();
+    await page.waitForTimeout(1500);
+    expect(await said(), name).toBe((await drawn())!.sign ? 0 : 1);
+  }
+  const sizes = page.locator('.we-choices[aria-label="Größe"] > button'), seen = new Set<string>(), offered = await sizes.count();
+  for (let i = 0; i < offered; i++) { await sizes.nth(i).click(); await page.waitForTimeout(1500); seen.add((await drawn())!.size); }
+  expect(seen.size).toBe(offered);
+  await close();
+});
