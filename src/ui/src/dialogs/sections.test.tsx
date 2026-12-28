@@ -104,8 +104,8 @@ describe("shortcuts and menu bar (DashboardSettings)", () => {
     expect(confirm().disabled).toBe(false);
     await type(target(), "CTRL+SHIFT+M");
     await click(getByRole("radio", "Skript"));
-    expect(confirm().checked).toBe(true);
-    expect(confirm().disabled).toBe(true);
+    expect(confirm().checked).toBe(false);
+    expect(confirm().disabled).toBe(false);
     await click(getByRole("radio", "Tasten"));
     expect(target().value).toBe("CTRL+SHIFT+M");
     expect(confirm().checked).toBe(false);
@@ -218,7 +218,35 @@ describe("shortcuts and menu bar (DashboardSettings)", () => {
     expect(getByRole("heading", "Shortcuts")).toBeTruthy();
   });
 
-  it("shows the question as fixed where the PC always asks (start folder of its own, network folder)", async () => {
+  it("lets the person choose to be asked every time, and says what happens otherwise", async () => {
+    const hint = () => document.querySelector(".shortcut-editor")!.textContent!;
+    await render(<ShortcutSettings />);
+    await click(getByRole("button", /^Neuer Shortcut/));
+    const confirm = () => getByRole("switch", "Vor dem Ausführen bestätigen") as HTMLInputElement;
+    await type(getByRole("textbox", "Name"), "Kette");
+    await click(getByRole("button", "Erweitert"));
+    const chain = document.querySelector(".shortcut-advanced textarea")!;
+    const page = { type: "url", target: "https://example.com" };
+    const steps = (...list: object[]) => type(chain, JSON.stringify(list));
+    // Several quiet steps do not ask, and the switch says so.
+    await steps(page, { type: "audio", target: "p1" });
+    expect([confirm().disabled, confirm().checked]).toEqual([false, false]);
+    expect(hint()).toContain("Ausgeschaltet startet es ohne Frage.");
+    await steps(page, { type: "script", target: "C:\\a.ps1" });
+    expect([confirm().disabled, confirm().checked]).toEqual([false, false]);
+    expect(hint()).toContain("Ausgeschaltet fragt EmberDeck einmal und wieder, wenn du etwas daran änderst.");
+    await steps(page, { type: "power", target: "shutdown" });
+    expect([confirm().disabled, confirm().checked]).toEqual([true, true]);
+    expect(hint()).toContain("EmberDeck fragt hier jedes Mal.");
+    // Chosen: saved as chosen, for a chain as for anything else.
+    await steps(page);
+    expect([confirm().disabled, confirm().checked]).toEqual([false, false]);
+    await click(confirm());
+    await click(getByRole("button", "Speichern"));
+    expect(fakeDeck.profile.shortcuts.at(-1)).toMatchObject({ label: "Kette", confirm: true });
+  });
+
+  it("says where the PC asks once (start folder of its own, network folder) and leaves the choice open", async () => {
     await render(<ShortcutSettings />);
     await click(getByRole("button", /^Neuer Shortcut/));
     const confirm = () => getByRole("switch", "Vor dem Ausführen bestätigen") as HTMLInputElement;
@@ -226,13 +254,15 @@ describe("shortcuts and menu bar (DashboardSettings)", () => {
     await click(getByRole("button", "Erweitert"));
     const folder = getByRole("textbox", "Arbeitsverzeichnis");
     await type(folder, "c:\\spiele\\demo\\");
-    expect(confirm().disabled).toBe(false);
+    const once = () => document.querySelector(".shortcut-editor")!.textContent!.includes("Ausgeschaltet fragt EmberDeck einmal");
+    expect([confirm().disabled, confirm().checked, once()]).toEqual([false, false, false]);
     await type(folder, "C:\\Andere");
-    expect([confirm().disabled, confirm().checked]).toEqual([true, true]);
+    expect([confirm().disabled, confirm().checked, once()]).toEqual([false, false, true]);
     await type(folder, "");
     await click(getByRole("radio", "Ordner"));
+    expect(once()).toBe(false);
     await type(document.querySelector(".input-action input")!, "\\\\server.example\\daten");
-    expect([confirm().disabled, confirm().checked]).toEqual([true, true]);
+    expect([confirm().disabled, confirm().checked, once()]).toEqual([false, false, true]);
   });
 
   it("names the reorder controls in English and supports keyboard navigation", async () => {

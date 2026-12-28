@@ -5,6 +5,7 @@ import { GripVertical, Minus, Lock, AppWindow, ChevronRight, FileCode2, FolderOp
 import { dockLabels, type DockItem, type Shortcut } from "../types";
 import { useDeckActions, useProfile } from "../DeckContext";
 import { uid } from "../profile";
+import { shortcutAsks } from "../actions/catalogue";
 import { useRadioGroup } from "../radioGroup";
 import { ChainAudioSteps } from "../ChainAudioSteps";
 import { dockIcons } from "../shell/Dock";
@@ -23,10 +24,14 @@ const shortcutTypes: { type: Shortcut["type"]; label: string; hint: string; Icon
   { type: "system", label: msg("Windows"), hint: msg("Windows-Einstellung öffnen"), Icon: Monitor },
 ];
 for (const item of shortcutTypes) localize(item, ["label", "hint"]);
-/** A start folder that is not the program's own makes the host ask every time (LauncherService.RequiresConfirmation). */
-function ownStartFolder({ target, workingDirectory }: Shortcut) {
-  const folder = workingDirectory?.trim().replace(/[\\/]+$/, "");
-  return !!folder && folder.toLowerCase() !== target.trim().replace(/\//g, "\\").replace(/\\[^\\]*$/, "").toLowerCase();
+/** When the PC asks about this draft by itself, without the switch; steps that are still being typed count as none. */
+function draftAsks(draft: Shortcut, chain: string) {
+  let steps: Shortcut["steps"];
+  try {
+    const typed: unknown = chain.trim() ? JSON.parse(chain) : undefined;
+    if (Array.isArray(typed) && typed.every((s) => s && typeof s === "object" && typeof s.type === "string" && typeof s.target === "string")) steps = typed;
+  } catch { /* half typed: said when it is saved */ }
+  return shortcutAsks({ ...draft, target: draft.target.trim(), type: steps && draft.type === "system" ? "app" : draft.type, steps, confirm: false });
 }
 const systemTargets = [["audio", msg("Sound")], ["display", msg("Anzeige")], ["discord", msg("Discord")]] as const;
 function ShortcutGlyph({ shortcut, size = 24 }: { shortcut: Pick<Shortcut, "type" | "icon">; size?: number }) {
@@ -70,11 +75,11 @@ export function ShortcutSettings() {
       setConfirmDelete(false);
       setDraft(null);
     };
-    // The host can remember a confirmed hotkey for this run. Keep its explicit "always ask" choice editable.
-    const forced = draft.type === "script" || !!chain.trim() || !!draft.arguments?.trim() || ownStartFolder(draft)
-      || (draft.type === "folder" && /^[\\/]{2}/.test(draft.target.trim()));
-    const confirmHint = forced ? t("Immer aktiv bei Skripten, Startargumenten, eigenem Arbeitsverzeichnis, Netzwerkordnern und Aktionsketten.")
-      : draft.type === "hotkey" ? t("Ausgeschaltet fragt EmberDeck auf diesem PC einmal pro Tastenkombination und App-Start.") : undefined;
+    // The person chooses whether to be asked every time; only what ends the Windows session asks anyway (StepEntry.Asks).
+    const asks = draftAsks(draft, chain);
+    const forced = asks === "always";
+    const confirmHint = forced ? t("EmberDeck fragt hier jedes Mal.")
+      : asks === "once" ? t("Ausgeschaltet fragt EmberDeck einmal und wieder, wenn du etwas daran änderst.") : t("Ausgeschaltet startet es ohne Frage.");
     const setType = (type: Shortcut["type"]) => {
       if (type === draft.type) return;
       targets.current[draft.type] = draft.target;

@@ -31,7 +31,7 @@ public enum StepValue
     Channel,
     /// <summary>The device's name, to find it again when its Windows id changed; may be missing.</summary>
     DeviceName,
-    /// <summary>"on", "off", "toggle", or 0 to 100 where the device has a level (<see cref="StepTable.HaValue"/>).</summary>
+    /// <summary>"on", "off", "toggle", or 0 to 100 where the device has a level (<see cref="Step.HaValue"/>).</summary>
     Home,
     /// <summary>"terminal", or missing.</summary>
     Terminal,
@@ -86,7 +86,7 @@ public static partial class StepTable
         new("system", "audio", "windows", StepNeeds.None, StepAsk.Never, StepValue.None, "Windows-Seite öffnen", "Open a Windows page"),
         new("system", "display", "windows", StepNeeds.None, StepAsk.Never, StepValue.None, "Windows-Seite öffnen", "Open a Windows page"),
         new("system", "discord", "windows", StepNeeds.None, StepAsk.Never, StepValue.None, "Windows-Seite öffnen", "Open a Windows page"),
-        // ---- pages of the Windows settings (WindowsPages) ----
+        // ---- pages of the Windows settings (StepActions.Pages) ----
         new("settings", "sound", "windows", StepNeeds.None, StepAsk.Never, StepValue.None, "Windows: Ton", "Windows: Sound"),
         new("settings", "mixer", "windows", StepNeeds.None, StepAsk.Never, StepValue.None, "Windows: Lautstärkemixer", "Windows: Volume mixer"),
         new("settings", "display", "windows", StepNeeds.None, StepAsk.Never, StepValue.None, "Windows: Anzeige", "Windows: Display"),

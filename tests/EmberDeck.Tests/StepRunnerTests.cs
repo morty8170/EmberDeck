@@ -230,6 +230,42 @@ public sealed class StepRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_store_that_is_busy_for_a_moment_loses_no_answer()
+    {
+        // A virus scanner or a backup holds the file: the answers in it still count afterwards.
+        static JsonObject Key(int n) => J($$"""{"type":"hotkey","target":"CTRL+F{{n}}"}""");
+        for (var i = 1; i <= 3; i++) await Runner().RunAsync(Key(i), StepOrigin.Panel);
+        Assert.Equal(3, _asked.Count);
+        var runner = Runner();
+        using (new FileStream(Store, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            await runner.RunAsync(Key(1), StepOrigin.Panel);
+            await runner.RunAsync(Key(4), StepOrigin.Panel);
+        }
+        // Asked, because nobody could look; and not promised that it was the last time.
+        Assert.Equal([false, false], _asked.Skip(3).Select(a => a.Remembered));
+        foreach (var later in new[] { runner, Runner() })
+            for (var i = 1; i <= 3; i++) await later.RunAsync(Key(i), StepOrigin.Panel);
+        Assert.Equal(5, _asked.Count);
+        Assert.Equal(3, Kept(Store).Count);
+    }
+
+    [Fact]
+    public async Task An_answer_is_kept_when_the_store_is_free_again_by_then()
+    {
+        await Runner().RunAsync(J(Keys), StepOrigin.Panel);
+        var other = J("""{"type":"hotkey","target":"CTRL+W"}""");
+        var busy = new FileStream(Store, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        _whileAsking = busy.Dispose;
+        await Runner().RunAsync(other, StepOrigin.Panel);
+        _whileAsking = null;
+        await Runner().RunAsync(other, StepOrigin.Panel);
+        await Runner().RunAsync(J(Keys), StepOrigin.Panel);
+        Assert.Equal(2, _asked.Count);
+        Assert.Equal(2, Kept(Store).Count);
+    }
+
+    [Fact]
     public void The_store_keeps_the_newest_five_hundred()
     {
         var store = new StepApprovals(Store);

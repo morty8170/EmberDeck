@@ -15,6 +15,8 @@ export const enHost: Record<string, string> = {
   "Datei nicht gefunden. Bitte im Shortcut neu wählen.": "File not found. Please choose it again in the shortcut.",
   "Diese App ist auf diesem PC nicht mehr installiert.": "This app is no longer installed on this PC.",
   "Der Player hat das nicht angenommen.": "The player did not accept that.",
+  "Windows hat das nicht ausgeführt.": "Windows did not carry this out.",
+  "Die Helligkeit dieses Bildschirms lässt sich nicht einstellen.": "The brightness of this screen cannot be set.",
   "Kein Ausgabegerät gefunden.": "No output device found.",
   "Dieses Audiogerät ist gerade nicht da.": "This audio device is not there right now.",
   "Der Monitor ist nicht angeschlossen.": "The monitor is not connected.",

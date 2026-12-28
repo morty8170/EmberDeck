@@ -98,7 +98,7 @@ internal sealed class StepActions(StepServices host) : IStepActions
         _ => throw new InvalidDataException(StepTable.Unknown),
     };
 
-    public string? NameOf(string kind, string target) => kind == "audio" ? Step.Text(AudioProfile.Saved(host.Profile(), target)?["name"]) : null;
+    public string? NameOf(string kind, string target) => StepNames.Of(kind, target, host.Profile(), host.State());
 
     public async Task CheckAsync(Step step, StepOrigin origin)
     {
@@ -136,7 +136,7 @@ internal sealed class StepActions(StepServices host) : IStepActions
             case "brightness": Monitors(step.Target); break;
             case "powerplan": await PlanAsync(step.Target); break;
             case "timer": Timer(step.Target); break;
-            case "hdr": if (host.Hdr.Unavailable(step.Target) is { } noHdr) throw new InvalidOperationException(noHdr); break;
+            case "hdr": if (host.Hdr.Unavailable(HdrTarget(step.Target)) is { } noHdr) throw new InvalidOperationException(noHdr); break;
             case "capture": if (host.Capture.Unavailable(step.Target) is { } noCapture) throw new InvalidOperationException(noCapture); break;
         }
     }
@@ -165,7 +165,7 @@ internal sealed class StepActions(StepServices host) : IStepActions
             case "hotkey": await host.Keys(target); break;
             case "text": await host.Type(target); break;
             case "capture": await host.Capture.CaptureAsync(target, origin, cancel); break;
-            case "hdr": await host.Hdr.SetAsync(target, step.Word!, cancel); break;
+            case "hdr": await host.Hdr.SetAsync(HdrTarget(target), step.Word!, cancel); break;
             case "media":
                 if (await host.Host("media.control", new() { ["action"] = target }) is JsonValue took && took.TryGetValue<bool>(out var accepted) && !accepted)
                     throw new InvalidOperationException("Der Player hat das nicht angenommen.");
@@ -187,7 +187,10 @@ internal sealed class StepActions(StepServices host) : IStepActions
             case "dnd" when step.Word == "toggle": host.Panel("dnd"); break;
             case "dnd": await host.Host("dnd.set", new() { ["on"] = step.Word == "on" }); break;
             case "powerplan": await host.Host("power.setPlan", new() { ["id"] = await PlanAsync(target) }); break;
-            case "power": await host.Host("power.action", new() { ["action"] = target }); break;
+            case "power":
+                // Windows says no by its answer only (hibernation switched off, a policy).
+                if (!Flag(await host.Host("power.action", new() { ["action"] = target }))) throw new InvalidOperationException("Windows hat das nicht ausgeführt.");
+                break;
             // The panel switches its view as for a keyboard shortcut (hotkeyActions.ts).
             case "view": host.Panel(target == "next" ? "nextView" : "view" + char.ToUpperInvariant(target[0]) + target[1..]); break;
             case "theme": host.Theme(target); break;
@@ -273,9 +276,11 @@ internal sealed class StepActions(StepServices host) : IStepActions
 
     private List<string> Monitors(string target)
     {
-        var ids = (host.State()["monitors"] as JsonArray ?? []).Select(m => Step.Text(m?["id"])).OfType<string>().Where(id => target == "all" || id == target).ToList();
+        List<string> ids = target == "all" ? [.. StepNames.MonitorIds(host.State())] : StepNames.MonitorId(target, host.State()) is { } id ? [id] : [];
         return ids.Count > 0 ? ids : throw new InvalidOperationException("Der Monitor ist nicht angeschlossen.");
     }
+    /// <summary>HDR takes exact ids only. One that is not connected goes on as it is: HdrService says what is wrong with it.</summary>
+    private string HdrTarget(string target) => target == "all" ? target : StepNames.MonitorId(target, host.State()) ?? target;
 
     /// <summary>All screens: one that cannot be dimmed does not keep the others from it; an error only when none could.</summary>
     private async Task BrightnessAsync(Step step)
@@ -283,7 +288,13 @@ internal sealed class StepActions(StepServices host) : IStepActions
         Exception? refused = null;
         var done = 0;
         foreach (var id in Monitors(step.Target))
-            try { await host.Host("display.brightness", new() { ["id"] = id, ["value"] = (uint)step.Number!.Value }); done++; }
+            try
+            {
+                // Null: the screen has no brightness to set (MonitorService.Brightness).
+                if (await host.Host("display.brightness", new() { ["id"] = id, ["value"] = (uint)step.Number!.Value }) is null)
+                    throw new InvalidOperationException("Die Helligkeit dieses Bildschirms lässt sich nicht einstellen.");
+                done++;
+            }
             catch (Exception ex) when (ex is not OutOfMemoryException) { refused = ex; }
         if (done == 0 && refused != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(refused);
     }
@@ -300,6 +311,7 @@ internal sealed class StepActions(StepServices host) : IStepActions
     {
         var tile = Widgets().FirstOrDefault(w => Step.Text(w["kind"]) == "oled")?["config"];
         var wished = wanted != "auto" ? wanted : Step.Text(tile?["monitorId"]);
+        if (wished != null) wished = StepNames.MonitorId(wished, host.State()) ?? wished;
         var target = Step.Text(Remote.RemoteCommandTable.Displays(host.State(), wished, true, id => id)["oledTarget"]) ?? throw new InvalidOperationException("OLED-Schutz: kein Zielmonitor.");
         var key = tile?["hotkey"] is JsonValue k && k.TryGetValue<int>(out var saved) && saved is >= 65 and <= 90 ? saved : DefaultOledKey;
         return new() { ["id"] = target, ["key"] = key, ["exitOnInput"] = Flag(tile?["exitOnInput"]) };

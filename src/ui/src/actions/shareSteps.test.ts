@@ -37,7 +37,9 @@ it("empties paths, addresses, texts, homes, devices and people", () => {
     { type: "game", target: "manual:kim" }, { type: "powerplan", target: "11111111-2222-3333-4444-555555555555" }, { type: "theme", target: "own-kim" }, { type: "timer", target: "w-kim", value: 5 },
     { type: "discord", target: "join", value: "123456789012345678" }, { type: "focus", target: "kim-tool" },
     // A kind of a newer version: what its target holds is not known here.
-    { type: "teleport", target: "kim", value: "kim", place: "kim" },
+    { type: "teleport", target: "kim", value: "kim", place: "kim" }, { type: "teleport", target: "all", value: "Kim's lamp" }, { type: "teleport", target: "auto", value: "Kim's lamp" },
+    // Words another kind has, and a known kind that holds something it cannot hold.
+    { type: "game", target: "all", value: "kim" }, { type: "brightness", target: "auto", value: "kim" }, { type: "hdr", target: "all", value: "kim" }, { type: "media", target: "next", value: "kim" }, { type: "hotkey", target: "kim" },
   ]) {
     const kept = shared(step);
     expect(JSON.stringify(kept).toLowerCase(), step.type).not.toContain("kim");

@@ -196,6 +196,75 @@ public sealed class StepActionsTests : IDisposable
         Assert.Equal("Der Player hat das nicht angenommen.", (await Assert.ThrowsAsync<InvalidOperationException>(() => Run("""{"type":"media","target":"next"}"""))).Message);
     }
 
+    [Theory]
+    [InlineData("lock")]
+    [InlineData("hibernate")]
+    [InlineData("shutdown")]
+    [InlineData("displayoff")]
+    public async Task A_pc_action_windows_refuses_is_a_failure(string action)
+    {
+        // For example hibernation that is switched off in Windows: the person said yes, and nothing happens.
+        _answers["power.action"] = _ => false;
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => Run(new JsonObject { ["type"] = "power", ["target"] = action }.ToJsonString()));
+        Assert.Equal("Windows hat das nicht ausgeführt.", error.Message);
+        Assert.Contains("\"" + error.Message + "\":", Repository.Read("src/ui/src/locales/en-host.ts"));
+    }
+
+    [Fact]
+    public async Task A_screen_whose_brightness_cannot_be_set_is_a_failure()
+    {
+        // The command answers null for a screen without DDC/CI (MonitorService.Brightness).
+        _answers["display.brightness"] = _ => null;
+        foreach (var target in new[] { "MON-A", "all" })
+        {
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => Run(new JsonObject { ["type"] = "brightness", ["target"] = target, ["value"] = 40 }.ToJsonString()));
+            Assert.Equal("Die Helligkeit dieses Bildschirms lässt sich nicht einstellen.", error.Message);
+            Assert.Contains("\"" + error.Message + "\":", Repository.Read("src/ui/src/locales/en-host.ts"));
+        }
+        _answers["display.brightness"] = args => args["id"]!.GetValue<string>() == "MON-A" ? null : 40;
+        await Run("""{"type":"brightness","target":"all","value":40}""");
+    }
+
+    private const string PortA = @"\\?\DISPLAY#ABC1234#5&1111&0&UID1#{x}", PortB = @"\\?\DISPLAY#ABC1234#5&2222&0&UID2#{x}", PortC = @"\\?\DISPLAY#ABC1234#5&3333&0&UID3#{x}";
+    private static string On(string kind, string monitor, JsonNode value) => new JsonObject { ["type"] = kind, ["target"] = monitor, ["value"] = value }.ToJsonString();
+    private static JsonObject Screen(string id, string device) => new() { ["id"] = id, ["deviceName"] = device };
+
+    [Fact]
+    public async Task A_screen_that_moved_to_another_port_is_still_the_saved_one()
+    {
+        _state["monitors"] = new JsonArray(Screen(PortB, @"\\.\DISPLAY1"), Screen("MON-P", @"\\.\DISPLAY2"));
+        await Run(On("brightness", PortA, 40));
+        await Run(On("oled", PortA, "on"));
+        Assert.Equal([PortB, PortB], _calls.Select(c => JsonNode.Parse(c[(c.IndexOf(' ') + 1)..])!["id"]!.GetValue<string>()));
+        // The screen the OLED tile saved likewise.
+        _calls.Clear();
+        _profile = new JsonObject { ["layouts"] = new JsonObject { ["standard"] = new JsonArray(new JsonObject { ["widgets"] = new JsonArray(new JsonObject { ["kind"] = "oled", ["config"] = new JsonObject { ["monitorId"] = PortA } }) }) } };
+        await Run(On("oled", "auto", "on"));
+        Assert.Contains(JsonValue.Create(PortB).ToJsonString(), Assert.Single(_calls));
+        // HDR takes exact ids only (HdrService), so it gets the connected one, for the look beforehand as well.
+        var lane = new Lane();
+        var actions = Actions(lane, lane);
+        await actions.CheckAsync(S(On("hdr", PortA, "on")), StepOrigin.Panel);
+        await actions.RunAsync(S(On("hdr", PortA, "on")), StepOrigin.Panel, CancellationToken.None);
+        Assert.Equal([PortB], lane.Asked);
+        Assert.Equal([$"hdr {PortB} on"], lane.Did);
+    }
+
+    [Fact]
+    public async Task Of_two_screens_of_the_same_model_none_is_guessed()
+    {
+        _state["monitors"] = new JsonArray(Screen(PortB, @"\\.\DISPLAY1"), Screen(PortC, @"\\.\DISPLAY3"), Screen("MON-P", @"\\.\DISPLAY2"));
+        Assert.Equal("Der Monitor ist nicht angeschlossen.", await Refused(On("brightness", PortA, 40)));
+        Assert.Equal("OLED-Schutz: kein Zielmonitor.", await Refused(On("oled", PortA, "on")));
+        // HDR gets the saved id as it is and says itself what is wrong with it.
+        var lane = new Lane();
+        await Actions(lane, lane).CheckAsync(S(On("hdr", PortA, "on")), StepOrigin.Panel);
+        Assert.Equal([PortA], lane.Asked);
+        // The exact one is taken, whatever else looks like it.
+        await Run(On("brightness", PortC, 40));
+        Assert.Contains("3333", Assert.Single(_calls));
+    }
+
     [Fact]
     public async Task An_agent_gets_the_task_in_its_project_folder()
     {
@@ -250,6 +319,29 @@ public sealed class StepActionsTests : IDisposable
         Assert.Equal(StepTable.Rows.Count(r => r.Kind is "settings" or "tool") - 1, _started.Count);
         Assert.Equal(_started.Count, _started.Select(s => s.FileName + s.Arguments).Distinct().Count());
         Assert.All(_started, s => Assert.True(s.FileName.StartsWith("ms-settings:", StringComparison.Ordinal) || Path.IsPathFullyQualified(s.FileName) && File.Exists(s.FileName), s.FileName));
+    }
+
+    private const string Channel = "123456789012345678"; // invented
+
+    [Fact]
+    public void The_question_names_what_a_step_only_knows_by_its_id()
+    {
+        var actions = Actions();
+        _state["audio"] = _audio.DeepClone();
+        _state["powerPlan"] = JsonNode.Parse("""{"active":"b","plans":[{"id":"381b4222-f694-41f0-9685-ff5bb260df2e","name":"Ausbalanciert"}]}""");
+        _profile["settings"]!["discordFavorites"] = JsonNode.Parse("""[{"id":"123456789012345678","name":"Lounge","guildName":"Demo-Server"}]""");
+        Assert.Equal("Display 1", actions.NameOf("brightness", "MON-A"));
+        Assert.Equal("Display 1", actions.NameOf("hdr", "MON-A"));
+        Assert.Equal(Loc.T("Alle Bildschirme", "All screens"), actions.NameOf("hdr", "all"));
+        Assert.Equal(Loc.T("Automatisch gewählt", "Chosen automatically"), actions.NameOf("oled", "auto"));
+        Assert.Equal("Headset (Example USB)", actions.NameOf("audiodevice", "out-2"));
+        Assert.Equal("Ausbalanciert", actions.NameOf("powerplan", "381B4222-F694-41F0-9685-FF5BB260DF2E"));
+        Assert.Equal("Lounge (Demo-Server)", actions.NameOf("discord", Channel));
+        Assert.Null(actions.NameOf("discord", Channel + "9"));
+        Assert.Null(actions.NameOf("brightness", "MON-X"));
+        Assert.Null(actions.NameOf("audiodevice", "gone"));
+        // What is a name, an address or a path already stays as it is.
+        Assert.Null(actions.NameOf("app", "all"));
     }
 
     [Fact]
@@ -320,8 +412,9 @@ public sealed class StepActionsTests : IDisposable
 
     private sealed class Lane : IStepHdr, IStepCapture
     {
-        public readonly List<string> Did = [];
-        public string? Unavailable(string target) => target == "MON-X" ? "Der Monitor ist nicht angeschlossen." : null;
+        public readonly List<string> Did = [], Asked = [];
+        public string? Unavailable(string target) { Asked.Add(target); return Problem(target); }
+        private static string? Problem(string target) => target == "MON-X" ? "Der Monitor ist nicht angeschlossen." : null;
         public Task SetAsync(string monitor, string value, CancellationToken cancel) { Did.Add($"hdr {monitor} {value}"); return Task.CompletedTask; }
         public Task CaptureAsync(string what, StepOrigin origin, CancellationToken cancel) { Did.Add($"capture {what} {origin}"); return Task.CompletedTask; }
     }
@@ -346,7 +439,7 @@ public sealed class StepActionsTests : IDisposable
         // A row without a case in StepActions would only fail when somebody taps it. (Files, folders and audio devices need
         // something that is there: the tests above.)
         _answers["power.plans"] = _ => JsonNode.Parse("""{"active":"b","plans":[{"id":"381b4222-f694-41f0-9685-ff5bb260df2e","name":"A"}]}""");
-        _answers["windows.list"] = _ => JsonNode.Parse("""[{"id":"2","title":"Plan","process":"editor"}]""");
+        _answers["windows.list"] = _ => JsonNode.Parse("""[{"id":"2","title":"Plan","process":"editor"},{"id":"3","title":"Plan","process":"Notizen \uD83D\uDCDD"}]""");
         var lane = new Lane();
         foreach (var node in JsonNode.Parse(Repository.Read("tests/step-cases.json"))!["valid"]!.AsArray().Where(n => n!["type"]!.GetValue<string>() is not ("wait" or "app" or "script" or "file" or "folder" or "audio" or "audiodevice")))
         {

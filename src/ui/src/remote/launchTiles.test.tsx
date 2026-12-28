@@ -10,6 +10,8 @@ vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(awai
 import { fakeDeck } from "../test/fakeDeck";
 import { act } from "react";
 import type { DeviceAsk, RemoteTierName } from "../commands";
+import { catalogue } from "../actions/catalogue";
+import { powerSubtitle } from "../power";
 import { defaultProfile } from "../profile";
 import { cssRules } from "../test/cssRules";
 import { cleanup, click, getByRole, queryByRole, render, settle } from "../test/dom";
@@ -183,6 +185,37 @@ describe("launch tiles on a device", () => {
     expect(words({ label: "Spotify", kind: "app", rows: [row] })).toEqual({ title: "Aktion ausführen?", detail: "Startet ein Programm am PC.", confirm: "Ausführen", danger: false });
     expect(words({ label: "Spotify", kind: "chain", steps: 2, rows: [row] }).title).toBe("Aktionskette ausführen?");
     expect(words({ label: "Lüfter", kind: "ha", rows: [row] }).detail).toBe("Schaltet etwas in Home Assistant.");
+  });
+
+  it("has words for every kind a shortcut can do, and never takes the profile's label for them", () => {
+    // What the host sends for a marked tile (RemoteCommandsStepsTests: its kind, a PC action also by its name).
+    const row = { label: "Art", value: "x", exact: false, small: false };
+    for (const { kind, target, name } of catalogue) {
+      const words = askTexts({ token: "t", label: "Spotify", kind, rows: [row], ...(kind === "power" ? { action: target } : {}) });
+      expect([words.title, words.detail, words.confirm].join(" "), kind).not.toContain("Spotify");
+      expect(words.title, kind).toBe(kind === "power" ? `${target === "lock" ? "Sperren" : name}?` : kind === "ha" ? "Home-Assistant-Aktion ausführen?" : "Aktion ausführen?");
+      expect(words.detail && words.confirm, kind).toBeTruthy();
+    }
+    // A PC action without its name, or one of a newer host: neutral words, never the label.
+    for (const action of [undefined, "format"]) for (const rows of [undefined, [row]])
+      expect(askTexts({ token: "t", label: "Spotify", kind: "power", action, rows })).toMatchObject({ title: "Aktion ausführen?", confirm: "Ausführen", danger: true });
+    expect(askTexts({ token: "t", label: "Spotify", kind: "teleport" })).toEqual({ title: "Aktion ausführen?", detail: "Führt eine Aktion am PC aus.", confirm: "Ausführen", danger: false });
+  });
+
+  it("says what a PC action really does to open programs, as its widget does", () => {
+    const detail = (action: "lock" | "sleep" | "displayoff" | "shutdown") => askTexts({ token: "t", label: "x", kind: "power", action }).detail;
+    for (const action of ["lock", "sleep", "shutdown"] as const) expect(detail(action)).toBe(powerSubtitle(action));
+    expect(detail("lock")).toContain("Programme bleiben geöffnet");
+    expect(detail("displayoff")).toBe("Bis zur nächsten Eingabe");
+  });
+
+  it("asks for a tile of a newer kind instead of breaking the card", async () => {
+    await onPhone("shortcuts", false, "launch");
+    await click(getByRole("button", "Testordner"));
+    await answer({ result: { ask: { label: "Spotify", kind: "volume", token: "tok-3", rows: [{ label: "Art", value: "Lauter", exact: false, small: false }] } } });
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(dialog.querySelector("h2")?.textContent).toBe("Aktion ausführen?");
+    expect(getByRole("button", "Ausführen")).not.toBeNull();
   });
 
   it("shows the PC's rows of an imported tile: the real program and arguments, odd characters highlighted (R20)", async () => {

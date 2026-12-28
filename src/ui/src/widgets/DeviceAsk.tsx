@@ -9,18 +9,19 @@
 import type { DeviceAsk, DeviceAskRow } from "../commands";
 import { ConfirmActions, Dialog } from "../dialogs";
 import { t } from "../i18n";
-import { isPowerAction, powerTitles } from "../power";
+import { isPowerAction, powerSubtitle, powerTitles } from "../power";
 import "./deviceAsk.css";
 
 export type AskTexts = { title: string; detail: string; confirm: string; danger: boolean };
 
 /** The words of a question in the interface language. With the PC's rows the title is the PC's ("Aktion ausführen?"),
- * never the profile's label. */
+ * never the profile's label. A kind without words of its own (its name is the first row) gets neutral ones, never none. */
 export function askTexts(ask: DeviceAsk["ask"]): AskTexts {
   const rows = (ask.rows?.length ?? 0) > 0;
   const start = (detail: string, confirm = t("Starten")): AskTexts => rows
     ? { title: ask.kind === "chain" ? t("Aktionskette ausführen?") : t("Aktion ausführen?"), detail, confirm: t("Ausführen"), danger: false }
     : { title: t("„{label}“ starten?", { label: ask.label }), detail, confirm, danger: false };
+  const neutral: AskTexts = { title: t("Aktion ausführen?"), detail: t("Führt eine Aktion am PC aus."), confirm: t("Ausführen"), danger: false };
   switch (ask.kind) {
     case "app": return start(t("Startet ein Programm am PC."));
     case "folder": return start(t("Öffnet einen Ordner am PC."), t("Öffnen"));
@@ -32,9 +33,11 @@ export function askTexts(ask: DeviceAsk["ask"]): AskTexts {
     case "audio": return start(t("Wendet ein Audioprofil am PC an."), t("Anwenden"));
     case "ha": return { title: t("Home-Assistant-Aktion ausführen?"), detail: rows ? t("Schaltet etwas in Home Assistant.") : t("Schaltet „{label}“ in Home Assistant.", { label: ask.label }), confirm: t("Ausführen"), danger: false };
     case "power": {
-      const name = isPowerAction(ask.action) ? powerTitles[ask.action] : ask.label;
-      return { title: `${name}?`, detail: t("Nicht gespeicherte Arbeit in anderen Programmen kann verloren gehen."), confirm: name, danger: true };
+      if (!isPowerAction(ask.action)) return { ...neutral, detail: t("Nicht gespeicherte Arbeit in anderen Programmen kann verloren gehen."), danger: true };
+      const name = powerTitles[ask.action];
+      return { title: `${name}?`, detail: powerSubtitle(ask.action), confirm: name, danger: true };
     }
+    default: return neutral;
   }
 }
 

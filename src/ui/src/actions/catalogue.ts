@@ -198,6 +198,13 @@ export function stepAsks(step: Partial<StepFields> & { type: string; target: str
   return row.asks === "never" && more ? "once" : row.asks;
 }
 
+/** When a shortcut asks on the PC, one action or several steps: as the riskiest of them (StepEntry.Asks). */
+export function shortcutAsks(shortcut: Partial<StepFields> & { type: string; target: string; steps?: (Partial<StepFields> & { type: string; target: string })[] }): Asks {
+  if (!shortcut.steps) return stepAsks(shortcut);
+  const asks = shortcut.steps.map(stepAsks);
+  return shortcut.confirm || shortcut.type === "system" || asks.includes("always") ? "always" : asks.includes("once") ? "once" : "never";
+}
+
 const deck: Record<HotkeyAction, StepFields> = {
   micMute: { type: "mic", target: "default", value: "toggle" }, dnd: { type: "dnd", target: "deck", value: "toggle" }, oled: { type: "oled", target: "auto", value: "toggle" },
   mediaToggle: { type: "media", target: "toggle" }, mediaNext: { type: "media", target: "next" }, mediaPrevious: { type: "media", target: "previous" },

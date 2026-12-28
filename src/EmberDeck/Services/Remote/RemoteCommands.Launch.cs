@@ -18,7 +18,8 @@ namespace EmberDeck.Services.Remote;
 // the PC – through RemoteHostHooks.RunSaved. A tile marked "Vor dem Ausführen bestätigen" (imported tiles are marked)
 // and one that ends the Windows session asks on the device instead (ruling R20): the answer is a question with the same
 // rows the PC's own question shows (LaunchConfirmation.Rows: kind, program, arguments, start folder, address, value, steps, origin – hidden and direction
-// characters as [U+XXXX]) and a single-use token; only the same ids again with "confirmed": true and that token, from
+// characters as [U+XXXX]; what the PC knows by an id by its name, a typed text only by its length, and a marked one stays on
+// the PC) and a single-use token; only the same ids again with "confirmed": true and that token, from
 // the same session, within a minute and for the unchanged entry, start it. Every start of this
 // part is reported before it runs (RemoteHostHooks.Launched: the tile's kind, never its label or target); nothing starts while Windows is locked (RunAsync). The launcher's own rules stay: only drive paths for
 // programs, scripts and start folders, only http(s) pages, network folders never from a device (their address is
@@ -76,21 +77,36 @@ public sealed partial class RemoteCommandTable
 
     private static bool TextOrMissing(JsonNode node, string field) => node[field] is null || Text(node[field]) is not null;
 
-    /// <summary>The question for a saved entry: its label and kind ("chain" with the number of steps) and the rows the
-    /// PC's own question shows (<see cref="LaunchConfirmation.Rows"/>, audio profiles by their saved name).</summary>
-    private JsonObject StartQuestion(JsonObject start)
+    /// <summary>The question for a saved entry: its label and kind ("chain" with the number of steps, a PC action with its
+    /// name, so the page never needs the label for its title) and the rows the PC's own question shows, without typed text and
+    /// ids of the PC (<see cref="LaunchConfirmation.Rows"/>): those by their name.</summary>
+    private async Task<JsonObject> StartQuestion(StepEntry entry, JsonObject start)
     {
         var ask = new JsonObject { ["label"] = Text(start["label"]) ?? "" };
         if (start["steps"] is JsonArray steps) { ask["kind"] = "chain"; ask["steps"] = steps.Count; }
         else ask["kind"] = Text(start["type"]);
-        ask["rows"] = Rows(LaunchConfirmation.Rows(start, (kind, id) => kind == "audio" ? AudioProfileName(id) : null));
+        if (!entry.Chain && entry.Steps[0].Kind == "power") ask["action"] = entry.Steps[0].Target;
+        var games = entry.Steps.Any(s => s.Kind == "game") ? await GameTitles() : null;
+        var (profile, state) = (_savedProfile(), _hooks.Snapshot());
+        ask["rows"] = Rows(LaunchConfirmation.Rows(start, (kind, id) => kind == "game" ? games?.GetValueOrDefault(id) : StepNames.Of(kind, id, profile, state), device: true));
         return ask;
+    }
+
+    /// <summary>The titles of the PC's game library; without its answer the question says that the name is not known.</summary>
+    private async Task<Dictionary<string, string>> GameTitles()
+    {
+        var titles = new Dictionary<string, string>(StringComparer.Ordinal);
+        try
+        {
+            foreach (var game in (await Host("games.library", []) as JsonArray ?? []).OfType<JsonObject>())
+                if (Text(game["id"]) is { } id && Text(game["title"]) is { Length: > 0 } title) titles[id] = title;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("shortcut-question", ex); }
+        return titles;
     }
 
     private static JsonArray Rows(IEnumerable<LaunchConfirmation.Row> rows) =>
         new(rows.Select(row => (JsonNode)new JsonObject { ["label"] = row.Label, ["value"] = row.Value, ["exact"] = row.Exact, ["small"] = row.Small }).ToArray());
-
-    private string? AudioProfileName(string id) => Text(SavedAudioProfile(id)?["name"]);
 
     private JsonObject? SavedAudioProfile(string? id) =>
         (Field(Field(_savedProfile(), "settings"), "audioProfiles") as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(p => id != null && Text(p["id"]) == id);
@@ -111,7 +127,10 @@ public sealed partial class RemoteCommandTable
         var quiet = only is { Kind: "app" or "url" or "folder", Asks: StepAsk.Never };
         if (!system && !quiet && _hooks.RunSaved is null) throw RemoteRefused.PcOnly();
         foreach (var step in entry.Steps) StepRight(c, step);
-        if (entry.Asks == StepAsk.Always && !Confirmed(c, key, start)) return Ask(c, key, start, StartQuestion(start));
+        // Somebody has to read a marked text before it is typed (it may be imported and end with Enter), and the question here
+        // does not show it.
+        if ((entry.Confirm || entry.Steps.Any(s => s.Confirm)) && entry.Steps.Any(s => s.Kind == "text")) throw RemoteRefused.PcOnly();
+        if (entry.Asks == StepAsk.Always && !Confirmed(c, key, start)) return Ask(c, key, start, await StartQuestion(entry, start));
         _hooks.Launched?.Invoke(c.Caller, method, only?.Kind ?? RemoteTrail.Chain);
         foreach (var step in entry.Steps) ReportStep(c, method, step);
         if (system) return await Host("system.open", new() { ["name"] = Text(start["target"]) });

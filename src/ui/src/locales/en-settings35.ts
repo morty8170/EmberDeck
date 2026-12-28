@@ -22,7 +22,9 @@ export const enSettings35: Record<string, string> = {
   "Spotify bleibt verbunden. Der Hinweis unten betrifft nur das erneute Anmelden.": "Spotify stays connected. The note below is only about signing in again.",
   "{on} von {n} Spielen schalten auf Gaming. Antippen zum Ändern.": "{on} of {n} games switch to Gaming. Tap to change.",
   "Diesen Shortcut löschen?": "Delete this shortcut?",
-  "Immer aktiv bei Skripten, Startargumenten, eigenem Arbeitsverzeichnis, Netzwerkordnern und Aktionsketten.": "Always on for scripts, launch arguments, a custom working directory, network folders and action chains.",
+  "EmberDeck fragt hier jedes Mal.": "EmberDeck asks every time here.",
+  "Ausgeschaltet fragt EmberDeck einmal und wieder, wenn du etwas daran änderst.": "When off, EmberDeck asks once, and again when you change something about it.",
+  "Ausgeschaltet startet es ohne Frage.": "When off, it starts without a question.",
   // ---- Seiten & Profile: after a switch or a restored backup (MoreSettings.tsx) ----
   "Es gilt wieder dein bisheriges Profil. Was du seit dem Wechsel geändert hast, ist nicht dabei.": "Your previous profile applies again. What you changed since the switch is not included.",
   "Seitdem hast du schon etwas anderes geändert. Den Stand davor findest du unter „Seiten & Profile“ als „Vor der Wiederherstellung …“.": "You have already changed something else since. You will find the state from before under “Pages & profiles” as “Before restoring …”.",

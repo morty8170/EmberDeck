@@ -5,7 +5,9 @@
 export interface StepFields { type: string; target: string; value?: string | number; arguments?: string; workingDirectory?: string; confirm?: boolean }
 
 type Check = (value: unknown, target: string) => boolean;
-const none: Check = (v) => v === undefined;
+/** The host reads a field that is null like one that is missing. */
+const missing = (v: unknown) => v === undefined || v === null;
+const none: Check = missing;
 const onOff: Check = (v) => v === "on" || v === "off" || v === "toggle";
 const whole = (min: number, max: number): Check => (v) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 const text = (v: unknown, max: number) => typeof v === "string" && v.length > 0 && v.length <= max;
@@ -23,10 +25,11 @@ const home: Check = (v, target) => { const level = homeLevel(target); return lev
 /** The file types "Datei öffnen" opens: no program, link, web page or Office file made for macros (Step.cs FileTypes). */
 export const fileTypes = "txt md log csv json pdf docx xlsx pptx odt ods odp rtf png jpg jpeg webp gif bmp heic mp3 wav flac m4a ogg mp4 mkv mov webm avi".split(" ");
 
-const key = /^(CTRL|STRG|LCTRL|RCTRL|ALT|LALT|RALT|ALTGR|SHIFT|LSHIFT|RSHIFT|WIN|ENTER|ESC|TAB|SPACE|BACKSPACE|UP|DOWN|LEFT|RIGHT|HOME|END|PGUP|PAGEUP|PGDN|PAGEDOWN|INS|INSERT|DEL|DELETE|PRINTSCREEN|PAUSE|SCROLLLOCK|NUM(MULTIPLY|PLUS|MINUS|DECIMAL|DIVIDE|\d)|PLAYPAUSE|NEXTTRACK|PREVTRACK|STOP|VOLUMEUP|VOLUMEDOWN|MUTE|[A-Z0-9]|F([1-9]|1\d|2[0-4]))$/i;
+const key = /^(CTRL|STRG|LCTRL|RCTRL|ALT|LALT|RALT|ALTGR|SHIFT|LSHIFT|RSHIFT|WIN|ENTER|ESC|TAB|SPACE|BACKSPACE|UP|DOWN|LEFT|RIGHT|HOME|END|PGUP|PAGEUP|PGDN|PAGEDOWN|INS|INSERT|DEL|DELETE|PRINTSCREEN|PAUSE|SCROLLLOCK|NUM(MULTIPLY|PLUS|MINUS|DECIMAL|DIVIDE|\d)|PLAYPAUSE|NEXTTRACK|PREVTRACK|STOP|VOLUMEUP|VOLUMEDOWN|MUTE|[A-Z0-9]|F0*([1-9]|1\d|2[0-4]))$/i;
 /** A key combination the host can press (LauncherService.KeySequence): up to five keys, "CTRL+SHIFT+M". */
 export const validKeys = (keys: string) => { const all = keys.split("+").map((k) => k.trim()); return all.length <= 5 && all.every((k) => key.test(k)); };
-const webPage = (address: string) => { try { return /^https?:$/.test(new URL(address).protocol); } catch { return false; } };
+/** With "//" and a host: a browser would also read "http:example.com", the host does not. */
+const webPage = (address: string) => { try { return /^\s*https?:[\\/]{2}[^\\/]/i.test(address) && !!new URL(address); } catch { return false; } };
 const typed = (s: string) => s.length <= 500 && !/[\p{Cc}\u2028\u2029\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/u.test(s.replace(/[\n\t]/g, ""));
 
 /** Per kind: which targets it takes, and the value for them (by target where that differs). */
@@ -44,7 +47,7 @@ const kinds: Record<string, [target: (target: string) => boolean, value: Check |
   spotify: [(t) => /^spotify:(playlist|album|artist|track|episode):[A-Za-z0-9]{1,64}$/.test(t), none],
   volume: [anyOf("output up down mute"), { output: whole(0, 100), up: whole(1, 50), down: whole(1, 50), mute: onOff }],
   mic: [anyOf("default"), onOff],
-  audiodevice: [id, (v) => v === undefined || text(v, 200)],
+  audiodevice: [id, (v) => missing(v) || text(v, 200)],
   sleeptimer: [anyOf("start toggle stop"), { start: whole(1, 720), toggle: whole(1, 720), stop: none }],
   hdr: [id, onOff], brightness: [id, whole(0, 100)], oled: [id, onOff],
   dnd: [anyOf("deck"), onOff],
@@ -54,7 +57,7 @@ const kinds: Record<string, [target: (target: string) => boolean, value: Check |
   timer: [id, whole(1, 1440)], speedtest: [anyOf("start"), none], emberdeck: [anyOf("toggle"), none],
   discord: [anyOf("mute deafen leave join"), { mute: none, deafen: none, leave: none, join: (v) => typeof v === "string" && /^\d{15,21}$/.test(v) }],
   ha: [(t) => homeLevel(t) > 0, home],
-  claude: [() => true, (v) => v === undefined || v === "terminal"], codex: [() => true, none],
+  claude: [() => true, (v) => missing(v) || v === "terminal"], codex: [() => true, none],
   wait: [anyOf("time"), (v) => typeof v === "number" && v >= 0.5 && v <= 30],
 };
 export const stepKinds = Object.keys(kinds);
@@ -64,11 +67,11 @@ export function stepProblem(step: unknown): "unknown" | "incomplete" | null {
   if (!step || typeof step !== "object") return "incomplete";
   const s = step as Partial<StepFields> & { steps?: unknown };
   if (typeof s.type !== "string" || !Object.hasOwn(kinds, s.type)) return "unknown";
-  if ("steps" in s || !text(s.target, 2000)) return "incomplete";
+  if (s.steps !== undefined || !text(s.target, 2000)) return "incomplete";
   const target = s.target!, [takes, value] = kinds[s.type];
-  const optional = (v: unknown, max: number) => v === undefined || (typeof v === "string" && v.length <= max);
+  const optional = (v: unknown, max: number) => missing(v) || (typeof v === "string" && v.length <= max);
   const programs = s.type === "app" || s.type === "script", agents = s.type === "claude" || s.type === "codex";
-  if ((s.confirm !== undefined && typeof s.confirm !== "boolean") || ((programs || agents) && !optional(s.arguments, 2000))
+  if ((!missing(s.confirm) && typeof s.confirm !== "boolean") || ((programs || agents) && !optional(s.arguments, 2000))
     || (programs && !optional(s.workingDirectory, 260)) || (agents && !s.arguments?.trim())) return "incomplete";
   return takes(target) && (typeof value === "function" ? value : value[target])(s.value, target) ? null : "incomplete";
 }

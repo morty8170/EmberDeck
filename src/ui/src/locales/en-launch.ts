@@ -10,6 +10,7 @@ export const enLaunch: Record<string, string> = {
   "Startet ein Skript am PC.": "Starts a script on the PC.",
   "Öffnet eine Windows-Einstellung am PC.": "Opens a Windows setting on the PC.",
   "Führt eine Aktionskette mit {count} Schritten am PC aus.": "Runs an action chain of {count} steps on the PC.",
+  "Führt eine Aktion am PC aus.": "Runs an action on the PC.",
   "Wendet ein Audioprofil am PC an.": "Applies an audio profile on the PC.",
   "Anwenden": "Apply",
   "Schaltet „{label}“ in Home Assistant.": "Switches “{label}” in Home Assistant.",

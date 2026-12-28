@@ -32,8 +32,10 @@ public static class LaunchConfirmation
     private const int LabelLimit = 80;
 
     /// <summary>The rows for a shortcut action or an action chain (each step with its own rows).
-    /// <paramref name="nameOf"/> gives the name behind an id (kind, id): the audio profile of an "audio" step.</summary>
-    public static IReadOnlyList<Row> Rows(JsonNode action, Func<string, string, string?>? nameOf = null)
+    /// <paramref name="nameOf"/> gives the name behind an id (kind, id; StepNames): an audio profile, a screen, a channel.
+    /// <paramref name="device"/>: for a phone or tablet, over a connection others in the Wi-Fi may read (threat model T22): no
+    /// typed text and no id of this PC, only its name or that it is not known.</summary>
+    public static IReadOnlyList<Row> Rows(JsonNode action, Func<string, string, string?>? nameOf = null, bool device = false)
     {
         var rows = new List<Row>();
         if (action["steps"] is JsonArray steps)
@@ -45,10 +47,10 @@ public static class LaunchConfirmation
             {
                 if (step == null) continue;
                 number++;
-                foreach (var row in StepRows(step, nameOf)) rows.Add(row with { Label = Loc.T($"Schritt {number}", $"Step {number}") + " · " + row.Label });
+                foreach (var row in StepRows(step, nameOf, device)) rows.Add(row with { Label = Loc.T($"Schritt {number}", $"Step {number}") + " · " + row.Label });
             }
         }
-        else { rows.AddRange(StepRows(action, nameOf)); AddLabel(rows, action); }
+        else { rows.AddRange(StepRows(action, nameOf, device)); AddLabel(rows, action); }
         // One mark for both: set on everything imported, and by the person for a shortcut of their own.
         if (action["confirm"] is JsonValue asks && asks.TryGetValue<bool>(out var marked) && marked)
             rows.Add(new Row(Loc.T("Fragt jedes Mal", "Asks every time"), Loc.T("Importiert oder von dir so eingestellt", "Imported, or set that way by you"), Exact: false));
@@ -75,10 +77,12 @@ public static class LaunchConfirmation
         new(Loc.T("Herkunft", "Origin"), Loc.T("Aus einem importierten Profil (noch nicht bestätigt)", "From an imported profile (not confirmed yet)"), Exact: false),
     ];
 
-    private static IEnumerable<Row> StepRows(JsonNode step, Func<string, string, string?>? nameOf)
+    private static IEnumerable<Row> StepRows(JsonNode step, Func<string, string, string?>? nameOf, bool device)
     {
         var type = Text(step, "type");
         var target = Text(step, "target");
+        // What an id is shown as: its name, else on the PC the id itself (Exact: letter by letter).
+        (string Text, bool Exact) Id(string kind, string id) => nameOf?.Invoke(kind, id) is { } name ? (Shorten(name), false) : device ? (Loc.T("Name nicht bekannt", "Name not known"), false) : (id, true);
         var known = Steps.StepTable.Find(type, target);
         yield return new Row(Loc.T("Art", "Kind"), type switch
         {
@@ -95,11 +99,14 @@ public static class LaunchConfirmation
         if (type == "audio")
         {
             // The profile's name instead of its id; the name comes from the profile, like a label.
-            yield return new Row(Loc.T("Audioprofil (vom Profil)", "Audio profile (from the profile)"), Visible(Shorten(nameOf?.Invoke(type, target) ?? target)), Exact: false);
+            yield return new Row(Loc.T("Audioprofil (vom Profil)", "Audio profile (from the profile)"), Visible(Id(type, target).Text), Exact: false);
             yield break;
         }
         // One of a kind's fixed targets is said by its name already (a Windows tile keeps its page as before).
         if (known?.Target is null || type == "system")
+        {
+            var (shown, exact) = type == "text" ? device ? (Typed(target), false) : (Keys(target), true) : Steps.StepNames.Readable(type) ? (Visible(target), true)
+                : Id(type, target) is var id ? (Visible(id.Text), id.Exact) : default;
             yield return new Row(type switch
             {
                 "url" => Loc.T("Adresse", "Address"),
@@ -110,14 +117,23 @@ public static class LaunchConfirmation
                 "ha" => Loc.T("Entität", "Entity"),
                 "app" or "script" or "system" or "package" or "focus" => Loc.T("Programm", "Program"),
                 _ => known is null ? Loc.T("Programm", "Program") : Loc.T("Ziel", "Target"),
-            }, type == "text" ? Keys(target) : Visible(nameOf?.Invoke(type, target) ?? target));
-        if (known != null && ValueText(step["value"]) is { Length: > 0 } value) yield return new Row(Loc.T("Wert", "Value"), Visible(ValueWithUnit(known.Value, value)), Exact: false);
+            }, shown, exact);
+        }
+        if (known != null && ValueText(step["value"]) is { Length: > 0 } value)
+            yield return new Row(Loc.T("Wert", "Value"), Visible(known.Value == Steps.StepValue.Channel ? Id(type, value).Text : ValueWithUnit(known.Value, value)), Exact: false);
         if (Text(step, "arguments") is { Length: > 0 } arguments) yield return new Row(type is "claude" or "codex" ? Loc.T("Aufgabe", "Task") : Loc.T("Argumente", "Arguments"), Visible(arguments));
         if (Text(step, "workingDirectory") is { Length: > 0 } folder) yield return new Row(Loc.T("Startordner", "Start folder"), Visible(folder));
     }
 
     /// <summary>A text that is typed: a line break presses Enter, which runs a line in a terminal, so it is named as the key.</summary>
     private static string Keys(string text) => string.Join("[Enter]", text.Split('\n').Select(line => string.Join("[Tab]", line.Split('\t').Select(Visible))));
+
+    /// <summary>How much of a text is typed, without the text: it can be a password.</summary>
+    private static string Typed(string text)
+    {
+        var enter = text.Count(c => c == '\n');
+        return Loc.T($"{text.Length - enter} Zeichen, {enter}-mal Enter", $"{text.Length - enter} characters, Enter {enter} times");
+    }
 
     private static string ValueText(JsonNode? value) => value is JsonValue v ? v.TryGetValue<string>(out var text) ? text : v.ToJsonString() : "";
     private static string ValueWithUnit(Steps.StepValue kind, string value) => (kind, value) switch

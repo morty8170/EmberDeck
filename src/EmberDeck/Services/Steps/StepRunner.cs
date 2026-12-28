@@ -15,7 +15,8 @@ public interface IStepActions
     Task CheckAsync(Step step, StepOrigin origin);
     /// <summary>Runs the step; the answer names audio devices that were skipped (normally none).</summary>
     Task<IReadOnlyList<string>> RunAsync(Step step, StepOrigin origin, CancellationToken cancel);
-    /// <summary>The name the profile gives what a step only names by its id (an audio profile), for the question.</summary>
+    /// <summary>The name of what a step only names by its id (a screen, an audio profile, a channel), for the question; null
+    /// when none is known.</summary>
     string? NameOf(string kind, string target);
 }
 
@@ -192,11 +193,13 @@ public sealed class StepRunner(IStepActions actions, StepApprovals approvals, Fu
         // A script that cannot be read or is too large has no content an answer could hold for.
         if (asks == StepAsk.Once && entry.Steps.Where((s, i) => s.Kind == "script" && scripts[i]?.Hash is null).Any()) asks = StepAsk.Always;
         if (asks == StepAsk.Never) return;
-        var content = approvals.Fingerprint(entry.Content, [.. scripts.Select(s => s?.Hash)]);
-        if (asks == StepAsk.Once && approvals.Contains(content)) return;
+        var hashes = scripts.Select(s => s?.Hash).ToArray();
+        var content = asks == StepAsk.Once ? approvals.Fingerprint(entry.Content, hashes) : null;
+        if (content != null && approvals.Contains(content)) return;
         var title = entry.Chain ? Loc.T("Aktionskette ausführen?", "Run action chain?") : Loc.T("Aktion ausführen?", "Run action?");
-        if (!ask(title, LaunchConfirmation.Rows(entry, actions.NameOf), asks == StepAsk.Once)) throw new StartCancelledException(Cancelled);
-        if (asks == StepAsk.Once) approvals.Remember(content);
+        if (!ask(title, LaunchConfirmation.Rows(entry, actions.NameOf), content != null)) throw new StartCancelledException(Cancelled);
+        // The file was busy before the question: perhaps not any more.
+        if (asks == StepAsk.Once && (content ?? approvals.Fingerprint(entry.Content, hashes)) is { } agreed) approvals.Remember(agreed);
     }
 
     /// <summary>What a script file is right now, to notice that it changed between the question and the start: its content's
@@ -220,8 +223,9 @@ public sealed class StepRunner(IStepActions actions, StepApprovals approvals, Fu
 
 /// <summary>What the person agreed to on this PC, as a keyed fingerprint (HMAC-SHA-256) of the exact content: a file of the
 /// host (step-approvals.json), never part of the profile, because a profile can come from someone else. The key is random and
-/// protected for this Windows account (DPAPI): without it a short text could be found by trying. Unreadable, damaged or from
-/// another PC: a new key, and everything asks again.</summary>
+/// protected for this Windows account (DPAPI): without it a short text could be found by trying. Damaged or from another PC: a
+/// new key, and everything asks again. Only busy (a virus scanner, a backup): nothing is known this time, and the file stays as
+/// it is, so no answer in it is lost.</summary>
 public sealed class StepApprovals(string path)
 {
     private const int Keep = 500, KeyLength = 32;
@@ -230,17 +234,19 @@ public sealed class StepApprovals(string path)
     private List<string>? _known;
     private byte[] _key = [];
 
-    /// <summary>What an answer is kept under. The leading line keeps it apart from any other use and from a later form.</summary>
-    internal string Fingerprint(string content, IReadOnlyList<string?> scripts)
+    /// <summary>What an answer is kept under; null while the file cannot be opened. The leading line keeps it apart from any
+    /// other use and from a later form.</summary>
+    internal string? Fingerprint(string content, IReadOnlyList<string?> scripts)
     {
         lock (_gate)
         {
-            Known();
+            if (Known() is null) return null;
             return Convert.ToHexString(HMACSHA256.HashData(_key, Encoding.UTF8.GetBytes("emberdeck-steps-1\n" + new JsonArray([.. scripts.Select(s => (JsonNode?)s)]).ToJsonString() + "\n" + content)));
         }
     }
 
-    private List<string> Known()
+    /// <summary>The answers in the file, read once; null while it cannot be opened.</summary>
+    private List<string>? Known()
     {
         if (_known != null) return _known;
         try
@@ -253,19 +259,20 @@ public sealed class StepApprovals(string path)
                 return _known = [.. yes.Select(Step.Text).OfType<string>().Where(h => h.Length == 64 && h.All(char.IsAsciiHexDigitUpper)).TakeLast(Keep)];
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or CryptographicException or FormatException or ArgumentException) { /* a new key below */ }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { /* deleted just now: a new key below */ }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("step-approvals", ex); return null; }
+        catch (Exception ex) when (ex is JsonException or CryptographicException or FormatException or ArgumentException) { /* a new key below */ }
         _key = RandomNumberGenerator.GetBytes(KeyLength);
         return _known = [];
     }
 
-    public bool Contains(string fingerprint) { lock (_gate) return Known().Contains(fingerprint); }
+    public bool Contains(string fingerprint) { lock (_gate) return Known()?.Contains(fingerprint) == true; }
 
     public void Remember(string fingerprint)
     {
         lock (_gate)
         {
-            var known = Known();
-            if (known.Contains(fingerprint)) return;
+            if (Known() is not { } known || known.Contains(fingerprint)) return;
             known.Add(fingerprint);
             if (known.Count > Keep) known.RemoveRange(0, known.Count - Keep);
             try

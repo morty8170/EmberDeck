@@ -99,7 +99,7 @@ public sealed partial record Step(StepRow Row, string Target, string? Word, doub
                 break;
             case "package" when !PackageId().IsMatch(target):
             case "spotify" when !SpotifyUri().IsMatch(target):
-            case "focus" when !ProgramName().IsMatch(target):
+            case "focus" when !ProgramName(target):
             case "powerplan" when target != "next" && !Guid.TryParseExact(target, "D", out _):
             case "ha" when HaValue(target) == HaLevel.Never:
             case "game" or "theme" or "timer" or "audio" or "hdr" or "brightness" or "oled" or "audiodevice" when target.Length > 300 || target.Any(char.IsControl):
@@ -107,9 +107,25 @@ public sealed partial record Step(StepRow Row, string Target, string? Word, doub
         }
     }
 
-    /// <summary>The address of a web page, or the launcher's text: only http and https.</summary>
+    /// <summary>The address of a web page, or the launcher's text: only http and https, with "//" and a host as stepCheck.ts
+    /// wants it.</summary>
     internal static Uri WebPage(string target) =>
-        Uri.TryCreate(target, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" ? uri : throw new InvalidDataException("Nur HTTP- und HTTPS-Webseiten sind erlaubt.");
+        WebAddress().IsMatch(target) && Uri.TryCreate(target, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" ? uri : throw new InvalidDataException("Nur HTTP- und HTTPS-Webseiten sind erlaubt.");
+
+    /// <summary>A program's name: 1 to 100 characters (an emoji is one), nothing a file name cannot have and nothing
+    /// invisible. Read rune by rune, because a .NET pattern takes each half of an emoji for a broken character.</summary>
+    private static bool ProgramName(string name)
+    {
+        var count = 0;
+        for (var i = 0; i < name.Length; count++)
+        {
+            if (System.Text.Rune.DecodeFromUtf16(name.AsSpan(i), out var rune, out var used) != System.Buffers.OperationStatus.Done) return false;
+            if (System.Text.Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned
+                || (rune.IsAscii && "\\/:*?\"<>|".Contains((char)rune.Value))) return false;
+            i += used;
+        }
+        return count is >= 1 and <= 100;
+    }
 
     /// <summary>What can be typed: no control character but line break and tab, no other line or paragraph separator (a
     /// program could take one for Enter), and none that turns the direction of the text around (the question could not show it
@@ -164,7 +180,7 @@ public sealed partial record Step(StepRow Row, string Target, string? Word, doub
     /// <summary>Package family name and app id, as Windows writes them ("Example.Notes_8wekyb3d8bbwe!App").</summary>
     [GeneratedRegex(@"\A[A-Za-z0-9.\-]{3,50}_[a-z0-9]{13}![A-Za-z0-9.\-_]{1,64}\z", RegexOptions.CultureInvariant)] private static partial Regex PackageId();
     [GeneratedRegex(@"\Aspotify:(playlist|album|artist|track|episode):[A-Za-z0-9]{1,64}\z", RegexOptions.CultureInvariant)] private static partial Regex SpotifyUri();
-    [GeneratedRegex(@"\A[^\\/:*?""<>|\p{C}]{1,100}\z", RegexOptions.CultureInvariant)] private static partial Regex ProgramName();
+    [GeneratedRegex(@"\A\s*https?:[\\/]{2}[^\\/]", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)] private static partial Regex WebAddress();
     [GeneratedRegex(@"\A[a-z_]{1,40}\.[a-z0-9_]{1,200}\z", RegexOptions.CultureInvariant)] private static partial Regex Entity();
     [GeneratedRegex(@"\A[0-9]{15,21}\z", RegexOptions.CultureInvariant)] private static partial Regex Snowflake();
 }

@@ -6,7 +6,7 @@ import { ConfirmActions, Dialog } from "./dialogs";
 import { DeckTile } from "./widgets";
 import type { Widget } from "./types";
 import { fitTiles } from "./tiles";
-import type { PowerAction } from "./power";
+import { powerSubtitle, type PowerAction } from "./power";
 import { localize, msg, t } from "./i18n";
 import { hostRole } from "./transport";
 import { inCard, lazyPart } from "./lazyPart";
@@ -26,12 +26,6 @@ export const powerActions = {
   shutdown: { title: msg("Herunterfahren"), state: msg("PC ausschalten"), icon: Power, confirm: true },
 } as const satisfies Record<PowerAction, { title: string; state: string; icon: ComponentType; confirm: boolean }>;
 for (const action of Object.values(powerActions)) localize(action, ["title", "state"]);
-/** Subtitle of the confirmation: locking keeps everything open, the others may lose unsaved work. */
-export const powerSubtitle = (action: PowerAction) => action === "lock"
-  ? t("Programme bleiben geöffnet; zum Entsperren brauchst du dein Windows-Passwort oder deine PIN.")
-  : action === "sleep" || action === "hibernate"
-    ? t("Laufende Downloads, Spiele und Anrufe werden unterbrochen.")
-    : t("Nicht gespeicherte Arbeit in anderen Programmen kann verloren gehen.");
 export const powerNeedsConfirm = (action: string) => action in powerActions && powerActions[action as PowerAction].confirm;
 
 /** The group shows these six; hibernate only as a single tile (often switched off in Windows). */

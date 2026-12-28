@@ -1,0 +1,38 @@
+namespace EmberDeck.Services.Steps;
+
+/// <summary>The name behind an id a step holds, for the question before a start (on the PC and on a phone or tablet): from the
+/// saved profile and the host's state, never from Windows or the network. A screen, an audio device or a channel is told by
+/// its name; its id says nothing to anybody.</summary>
+internal static class StepNames
+{
+    /// <summary>The kinds whose target a person can read and a device may see: a path, an address, a program, keys, a Windows
+    /// page, a smart home entity (its own widgets name it to the device, too). Every other target is an id or private: a device
+    /// only gets its name (<see cref="LaunchConfirmation.Rows(JsonNode, Func{string, string, string?}, bool)"/>), so a new kind
+    /// cannot leak by being forgotten here.</summary>
+    internal static bool Readable(string kind) => kind is "app" or "script" or "file" or "folder" or "url" or "package" or "focus" or "hotkey" or "system" or "ha";
+
+    /// <summary>The name, or null where none is known. <paramref name="id"/>: the step's target; for "discord" the channel.</summary>
+    public static string? Of(string kind, string id, JsonNode? profile, JsonObject state) => (kind, id) switch
+    {
+        ("hdr" or "brightness", "all") => Loc.T("Alle Bildschirme", "All screens"),
+        ("oled" or "timer", "auto") => Loc.T("Automatisch gewählt", "Chosen automatically"),
+        ("hdr" or "brightness" or "oled", _) => Named(Remote.RemoteCommandTable.Displays(state, null, false, own => own)["monitors"], MonitorId(id, state) ?? id, "label"),
+        ("audiodevice", _) => Named(Field(state["audio"], "devices"), id, "name"),
+        ("powerplan", _) => Named(Field(state["powerPlan"], "plans"), id, "name"),
+        ("audio", _) => Named(Field(Field(profile, "settings"), "audioProfiles"), id, "name"),
+        ("theme", _) => Named(Field(Field(profile, "settings"), "themes"), id, "name"),
+        ("discord", _) => Entry(Field(Field(profile, "settings"), "discordFavorites"), id) is { } channel && Step.Text(channel["name"]) is { Length: > 0 } name
+            ? Step.Text(channel["guildName"]) is { Length: > 0 } server ? $"{name} ({server})" : name : null,
+        _ => null,
+    };
+
+    /// <summary>The connected screen a saved id means now: Windows changes part of the id when the screen moves to another port
+    /// or graphics card (<see cref="MonitorService.Resolve"/>). Null when it is not there, or two of the same model are.</summary>
+    public static string? MonitorId(string saved, JsonObject state) =>
+        MonitorService.Resolve(saved, [.. MonitorIds(state).Select(id => new MonitorInfo(id, "", false, 0, 0, 0, 0))])?.Id;
+    public static IEnumerable<string> MonitorIds(JsonObject state) => (state["monitors"] as JsonArray ?? []).Select(m => Step.Text(Field(m, "id"))).OfType<string>();
+
+    private static JsonNode? Field(JsonNode? node, string name) => node is JsonObject o ? o[name] : null;
+    private static JsonObject? Entry(JsonNode? list, string id) => (list as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(e => string.Equals(Step.Text(e["id"]), id, StringComparison.OrdinalIgnoreCase));
+    private static string? Named(JsonNode? list, string id, string field) => Step.Text(Entry(list, id)?[field]) is { Length: > 0 } name ? name : null;
+}

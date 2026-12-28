@@ -24,6 +24,17 @@ public sealed class StepTableTests
         Assert.NotNull(step.Row);
     }
 
+    [Fact]
+    public void A_field_that_is_null_counts_as_missing()
+    {
+        foreach (var node in Cases["missingAsNull"]!.AsArray())
+        {
+            var without = J(node!.ToJsonString());
+            foreach (var field in without.Where(f => f.Value is null).Select(f => f.Key).ToList()) without.Remove(field);
+            Assert.True(JsonNode.DeepEquals(without, Step.Parse(node).Json()), node.ToJsonString());
+        }
+    }
+
     [Theory]
     [MemberData(nameof(Invalid))]
     public void Anything_else_is_refused_before_it_can_run(string json) => Assert.Throws<InvalidDataException>(() => Step.Parse(J(json)));

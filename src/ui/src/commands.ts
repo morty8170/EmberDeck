@@ -94,10 +94,12 @@ export type DiscordVoiceAction = "join" | "leave" | "mute" | "deafen";
 /** A voice channel the PC saved as a favourite, as a phone or tablet gets it (`id`: a handle of its session). */
 export interface DiscordFavorite { id: string; name: string; guildName: string }
 /** What a phone or tablet asks about before a start the PC marked "Vor dem Ausführen bestätigen" (imported entries are
- * marked; RemoteCommands.Launch.cs, lane L8b): the kind of tile or action, never a target. */
-export type DeviceAskKind = "app" | "folder" | "url" | "hotkey" | "script" | "system" | "chain" | "ha" | "power" | "audio";
+ * marked; RemoteCommands.Launch.cs, lane L8b): "chain", or any kind of the host's table (Services/Steps/StepTable.cs), also one
+ * this page does not know; never a target. */
+export type DeviceAskKind = string;
 /** One line of the question as the PC's own question shows it (LaunchConfirmation.Rows, in the host's words): `exact`
- * a path, arguments or an address (hidden and direction characters already as [U+XXXX]); `small` text from the profile. */
+ * a path, arguments or an address (hidden and direction characters already as [U+XXXX]); `small` text from the profile.
+ * Never a typed text or an id of the PC: those by their name (threat model T2). */
 export interface DeviceAskRow { label: string; value: string; exact: boolean; small: boolean }
 /** The host's answer instead of a start: the device asks with the PC's rows (ruling R20), then sends the same ids again
  * with `confirmed: true` and the single-use `token` (valid about a minute, for this session and this unchanged entry).

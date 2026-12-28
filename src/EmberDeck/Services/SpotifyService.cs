@@ -407,9 +407,9 @@ public sealed partial class SpotifyService : IDisposable
     private Task<object> ListAsync(string part, Func<Task<List<object?>>> load) => _lists.GetAsync(part, load);
     private void Outdated(string part) => _lists.Outdated(part);
 
-    /// <summary>Whether an account is connected: a client ID and a saved sign-in (no request to Spotify).</summary>
     /// <summary>Why nothing can be played over the account, or null: no account is connected. Asks Spotify nothing.</summary>
     internal string? NotLinked => Linked(ClientId) ? null : "Spotify ist nicht verbunden.";
+    /// <summary>Whether an account is connected: a client ID and a saved sign-in (no request to Spotify).</summary>
     private static bool Linked(string? clientId) => SpotifyProblem.ValidClientId(clientId) && CredentialStore.HasOwn("spotify-refresh");
 
     /// <summary>The empty answer for a part while no Spotify account is connected: a normal state with

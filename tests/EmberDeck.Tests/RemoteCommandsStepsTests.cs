@@ -28,6 +28,9 @@ public sealed class RemoteCommandsStepsTests
     private readonly List<IRemoteCaller> _callers = [];
     private SessionPresence _presence = SessionPresence.Unlocked;
     private bool _discordHook = true;
+    private JsonObject _state = new() { ["audio"] = JsonNode.Parse("""{"devices":[{"id":"m","flow":"Capture","active":true,"mute":true}]}""") };
+    private JsonObject _settings = [];
+    private JsonNode? _library;
 
     private Task<JsonNode?> Start(string entry, Caller? caller = null, string extra = "")
     {
@@ -43,16 +46,16 @@ public sealed class RemoteCommandsStepsTests
         var profile = new JsonObject
         {
             ["layouts"] = new JsonObject { ["standard"] = JsonNode.Parse("""[{"id":"p","name":"Start","widgets":[{"id":"w","kind":"shortcuts","x":0,"y":0,"w":3,"h":2,"config":{}}]}]""") },
-            ["shortcuts"] = new JsonArray(shortcut), ["settings"] = new JsonObject(),
+            ["shortcuts"] = new JsonArray(shortcut), ["settings"] = _settings.DeepClone(),
         };
         var source = Repository.ReadMainWindow();
         var from = source.IndexOf("private BridgeCommands Commands() => new()", StringComparison.Ordinal);
         var commands = new BridgeCommands();
         foreach (Match name in Regex.Matches(source[from..source.IndexOf("\n    };", from, StringComparison.Ordinal)], @"^\s*\{\s*""([a-z]+(?:\.[A-Za-z]+){0,2})""\s*,", RegexOptions.Multiline))
-            commands.Add(name.Groups[1].Value, args => { _calls.Add(name.Groups[1].Value); return true; });
+            commands.Add(name.Groups[1].Value, args => { _calls.Add(name.Groups[1].Value); return name.Groups[1].Value == "games.library" && _library != null ? _library : true; });
         return _tables[key] = RemoteCommandTable.Build(commands, () => profile, new RemoteHostHooks
         {
-            Snapshot = () => new JsonObject { ["audio"] = JsonNode.Parse("""{"devices":[{"id":"m","flow":"Capture","active":true,"mute":true}]}""") },
+            Snapshot = () => _state,
             ImageBase = _ => "/m/CAP", Demand = (_, _, _) => { }, Spectrum = (_, _) => { }, Ping = (_, _) => { }, Watch = (_, _) => { },
             SessionLocked = () => false, Session = () => _presence,
             Launched = (_, method, what) => _reports.Add($"{method}|{what}"), PcAction = (_, action) => _reports.Add($"pc|{action}"),
@@ -209,6 +212,101 @@ public sealed class RemoteCommandsStepsTests
             new RemoteTrail((_, line) => lines.Add(line)).PcControl(new Caller(), _reports[1].Split('|')[1]);
             Assert.False(lines[0].EndsWith("other", StringComparison.Ordinal), row.ToString());
         }
+    }
+
+    /* ---------------- the question on the device ---------------- */
+
+    private const string Plan = "11111111-2222-3333-4444-555555555555";
+    /// <summary>One step of each kind that names something by an id of this PC, and a typed text; the last one makes it ask.</summary>
+    private static readonly (string Json, string Secret)[] Private =
+    [
+        ("""{"type":"text","target":"Sommer-Kennwort-4711\nja\n"}""", "Sommer-Kennwort"),
+        ("""{"type":"discord","target":"join","value":"123456789012345678"}""", "123456789012345678"),
+        ("""{"type":"audiodevice","target":"{0.0.0.00000000}.{aaaa-bbbb}"}""", "aaaa-bbbb"),
+        ("""{"type":"audio","target":"p-4711"}""", "p-4711"),
+        ("""{"type":"brightness","target":"DISPLAY1-REAL-ID","value":40}""", "REAL-ID"),
+        ("""{"type":"hdr","target":"DISPLAY1-REAL-ID","value":"on"}""", "REAL-ID"),
+        ("""{"type":"oled","target":"DISPLAY1-REAL-ID","value":"on"}""", "REAL-ID"),
+        ("""{"type":"powerplan","target":"11111111-2222-3333-4444-555555555555"}""", Plan),
+        ("""{"type":"timer","target":"w-4711","value":10}""", "w-4711"),
+        ("""{"type":"game","target":"manual:4711"}""", "manual:4711"),
+        ("""{"type":"spotify","target":"spotify:playlist:4711abc"}""", "4711abc"),
+    ];
+    private static List<string> RowsOf(JsonNode? answer) => [.. answer!["ask"]!["rows"]!.AsArray().Select(r => r!["label"]!.GetValue<string>() + ": " + r["value"]!.GetValue<string>())];
+
+    [Fact]
+    public async Task A_question_carries_no_typed_text_and_no_id_of_the_pc_over_the_air()
+    {
+        // The home Wi-Fi is not encrypted (T22), and a number tells nobody which channel or screen is meant.
+        var chain = Chain([.. Private.Select(p => p.Json), """{"type":"power","target":"sleep"}"""]);
+        var question = await Start(chain);
+        var sent = question!.ToJsonString();
+        Assert.All(Private, p => Assert.DoesNotContain(p.Secret, sent));
+        var rows = RowsOf(question);
+        string S(int n, string de, string en, string value) => Loc.T($"Schritt {n} · {de}", $"Step {n} · {en}") + ": " + value;
+        Assert.Contains(S(1, "Text", "Text", Loc.T("22 Zeichen, 2-mal Enter", "22 characters, Enter 2 times")), rows);
+        var unknown = Loc.T("Name nicht bekannt", "Name not known");
+        Assert.Contains(S(2, "Wert", "Value", unknown), rows);
+        foreach (var n in new[] { 3, 5, 6, 7, 8, 10, 11 }) Assert.Contains(S(n, "Ziel", "Target", unknown), rows);
+        // Words about it, not the thing itself: only a path, keys or an address stand there letter by letter (monospace).
+        Assert.DoesNotContain(question["ask"]!["rows"]!.AsArray(), r => r!["exact"]!.GetValue<bool>());
+        Assert.Contains((await Start("""{"type":"hotkey","target":"CTRL+T","confirm":true}"""))!["ask"]!["rows"]!.AsArray(), r => r!["exact"]!.GetValue<bool>());
+        // The start itself has everything, taken from the saved profile.
+        await Start(chain, extra: $$""","confirmed":true,"token":"{{question["ask"]!["token"]!.GetValue<string>()}}" """);
+        Assert.Contains("Sommer-Kennwort", Assert.Single(_saved));
+    }
+
+    [Fact]
+    public async Task A_question_names_what_the_pc_knows_the_name_of()
+    {
+        _state = JsonNode.Parse("""
+            { "monitors": [ { "id": "MON-P", "deviceName": "\\\\.\\DISPLAY2" }, { "id": "DISPLAY1-REAL-ID", "deviceName": "\\\\.\\DISPLAY1" } ],
+              "audio": { "devices": [ { "id": "{0.0.0.00000000}.{aaaa-bbbb}", "flow": "Render", "name": "Headset (Example USB)" } ] },
+              "powerPlan": { "plans": [ { "id": "11111111-2222-3333-4444-555555555555", "name": "Leise" } ] } }
+            """)!.AsObject();
+        _settings = JsonNode.Parse("""{ "audioProfiles": [ { "id": "p-4711", "name": "Abend" } ], "discordFavorites": [ { "id": "123456789012345678", "name": "Lounge", "guildName": "Demo-Server" } ] }""")!.AsObject();
+        _library = JsonNode.Parse("""[ { "id": "manual:4711", "title": "Lantern Woods" } ]""");
+        var question = await Start(Chain([.. Private.Select(p => p.Json), """{"type":"power","target":"sleep"}"""]));
+        var sent = question!.ToJsonString();
+        Assert.All(Private, p => Assert.DoesNotContain(p.Secret, sent));
+        var values = RowsOf(question).Select(r => r[(r.IndexOf(": ", StringComparison.Ordinal) + 2)..]).ToList();
+        Assert.All(["Display 1", "Headset (Example USB)", "Leise", "Abend", "Lounge (Demo-Server)", "Lantern Woods"], name => Assert.Contains(name, values));
+        Assert.Contains(Loc.T("Alle Bildschirme", "All screens"), string.Join('\n', RowsOf(await Start("""{"type":"hdr","target":"all","value":"on","confirm":true}"""))));
+        // Without the game library's answer the question still comes.
+        _library = null; _tables.Clear();
+        Assert.Contains(Loc.T("Name nicht bekannt", "Name not known"), string.Join('\n', RowsOf(await Start("""{"type":"game","target":"manual:4711","confirm":true}"""))));
+    }
+
+    [Fact]
+    public async Task A_marked_text_is_typed_from_the_pc_only()
+    {
+        // Imported: somebody has to read it first, and the question on the device does not show it.
+        const string text = """{"type":"text","target":"calc\n"}""", marked = """{"type":"text","target":"calc\n","confirm":true}""";
+        Assert.Equal(PcOnly, await Refused(marked));
+        Assert.Equal(PcOnly, await Refused(Chain(Next, marked)));
+        Assert.Equal(PcOnly, await Refused(Chain("""{"type":"media","target":"next","confirm":true}""", text)));
+        Assert.Equal(PcOnly, await Refused(Chain(text)[..^1] + ""","confirm":true}"""));
+        Assert.Empty(_saved);
+        await Start(text);
+        Assert.Single(_saved);
+    }
+
+    [Fact]
+    public async Task Every_row_asks_on_a_device_with_its_kind_and_a_pc_action_with_its_name()
+    {
+        // The page takes its words from these two (DeviceAsk.tsx), so a label from the profile is never the title.
+        var cases = JsonNode.Parse(Repository.Read("tests/step-cases.json"))!["valid"]!.AsArray();
+        foreach (var row in StepTable.Rows.Where(r => !r.Needs.HasFlag(StepNeeds.PcOnly) && r.Kind is not ("wait" or "text")))
+        {
+            var step = new JsonObject { ["type"] = row.Kind, ["target"] = row.Target ?? cases.First(c => c!["type"]!.GetValue<string>() == row.Kind)!["target"]!.GetValue<string>(), ["confirm"] = true };
+            JsonNode? value = row.Value switch { StepValue.None or StepValue.DeviceName => null, StepValue.Percent or StepValue.Change or StepValue.SleepMinutes or StepValue.TimerMinutes => 10, StepValue.Channel => "123456789012345678", _ => "on" };
+            if (value != null) step["value"] = value;
+            var ask = (await Start(step.ToJsonString()))!["ask"]!;
+            Assert.Equal(row.Kind, ask["kind"]!.GetValue<string>());
+            Assert.Equal(row.Kind == "power" ? row.Target : null, ask["action"]?.GetValue<string>());
+            Assert.NotEmpty(ask["rows"]!.AsArray());
+        }
+        Assert.Empty(_saved);
     }
 
     [Fact]
