@@ -33,7 +33,7 @@ import {markImportedFeeds, validFeatureConfig} from "./featureConfig";
 import { repairClockConfig } from "./clock/clockConfig";
 import { repairStandbyDesign, validStandbyDesign } from "./standby/standbyDesign";
 import {appRepository} from "./appRepository";
-import {allPages, invalidDeviceLayoutFields, maxDeviceLayouts, validDeviceLayoutHead} from "./deviceLayouts";
+import {invalidDeviceLayoutFields, maxDeviceLayouts, storedPages, validDeviceLayoutHead} from "./deviceLayouts";
 import {widenOldStrips} from "./oldStrips";
 import { alignDeviceEntries } from "./sharedEntries";
 import { everyPageFine } from "./finePages";
@@ -936,8 +936,8 @@ export function markImportedActions(profile: Profile, current?: Profile): Profil
   const own = ownWork(current?.shortcuts ?? [], current && actionsOf(current));
   for (const shortcut of profile.shortcuts) if (shortcut.type !== "system" || shortcut.steps) markForeign(shortcut, own);
   for (const game of profile.settings.games?.manual ?? []) game.confirm = true;
-  // Also the own pages of device layouts: their actions came with the file too.
-  for (const page of allPages(profile))
+  // Also the pages of device layouts, shown or not: their actions came with the file too.
+  for (const page of storedPages(profile))
     for (const w of page.widgets) {
       if (w.config.custom) markImportedCustom(w.config.custom, own);
       markImportedAction(w.config.longPress, own);

@@ -1,7 +1,7 @@
 // Every action a profile holds besides its shortcuts: buttons and long presses of built widgets, their templates, and the long
 // press of any card, on every page and in every layout. One walk for marking, comparing and lifting (asking.ts).
 import type { Action, CustomWidget } from "../custom";
-import { allPages } from "../deviceLayouts";
+import { storedPages } from "../deviceLayouts";
 import type { Profile } from "../types";
 
 /** The id a button of a built widget runs by. One id runs once at a time, so it is the button's own: the second lamp never waits for
@@ -23,7 +23,7 @@ export function buttonsOf(profile: Profile): Button[] {
     }
   };
   for (const template of profile.settings.widgetTemplates ?? []) blocks(template.custom);
-  for (const page of allPages(profile)) for (const { id, config } of page.widgets) {
+  for (const page of storedPages(profile)) for (const { id, config } of page.widgets) {
     add(config.longPress, cardRun(id));
     if (config.custom) blocks(config.custom, id);
   }
