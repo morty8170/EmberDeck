@@ -215,6 +215,50 @@ public sealed class PhoneInboxTests : IDisposable
     }
 
     [Fact]
+    public void Deleting_all_also_covers_what_the_limit_had_pushed_out()
+    {
+        var all = Enumerable.Range(0, 40).Select(i => Item("k" + i, "A" + i, age: i)).ToArray();
+        _inbox.Put("a", all);
+        Assert.Equal(PhoneInbox.MaxPerPhone, Items().Count);
+        _inbox.Delete(null);
+        // The phone names everything it still has, as after a new connection.
+        _inbox.Put("a", all, all: true);
+        Assert.Empty(Items());
+        // One of them says something new, one is really new, and one was gone and came again.
+        _inbox.Put("a", [Item("k35", "A35", "Doch um acht"), Item("k99", "Neu")]);
+        Assert.Equal(["A35", "Neu"], Titles().Order());
+        _inbox.Put("a", [Item("k36", "A36")], gone: ["k36"]);
+        Assert.Contains("A36", Titles());
+    }
+
+    [Fact]
+    public void What_the_limit_pushed_out_comes_back_when_there_is_room_and_nobody_deleted_all()
+    {
+        var all = Enumerable.Range(0, 33).Select(i => Item("k" + i, "A" + i, age: i)).ToArray();
+        _inbox.Put("a", all);
+        Assert.DoesNotContain("A32", Titles());
+        _inbox.Delete(Text(Titled("A0"), "id"));
+        _inbox.Put("a", all, all: true);
+        Assert.Contains("A32", Titles());
+        Assert.DoesNotContain("A0", Titles());
+    }
+
+    [Fact]
+    public void Deleted_ones_are_remembered_up_to_a_limit_and_the_oldest_are_forgotten_first()
+    {
+        // 300 come and are deleted one after the other; the phone never says that one is gone.
+        for (var i = 0; i < 300; i++)
+        {
+            _inbox.Put("a", [Item("k" + i, "A" + i)]);
+            _inbox.Delete(null);
+        }
+        foreach (var i in new[] { 299, 200, 44 }) _inbox.Put("a", [Item("k" + i, "A" + i)]);
+        Assert.Empty(Items());
+        _inbox.Put("a", [Item("k43", "A43")]);
+        Assert.Equal(["A43"], Titles());
+    }
+
+    [Fact]
     public void Read_ones_stay_read_until_their_text_changes()
     {
         _inbox.Put("a", [Item("k1")]);

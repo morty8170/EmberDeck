@@ -35,8 +35,8 @@ public sealed class PhoneInbox : IDisposable
     /// <summary>The same notice sent again with a time this close is the same: nothing changed.</summary>
     private static readonly TimeSpan SameTime = TimeSpan.FromMinutes(1);
     private const string Nameless = "App";
-    /// <summary>Deleted ones remembered per phone at most.</summary>
-    private const int MaxDeleted = 256;
+    /// <summary>Deleted ones, and ones the limit pushed out, remembered per phone at most; the oldest are forgotten first.</summary>
+    private const int MaxRemembered = 256;
 
     private sealed record Entry(string Id, string App, string Kind, string? Title, string? Text, DateTimeOffset Time, long Arrived, long Order, long Alert, bool Read);
 
@@ -44,7 +44,9 @@ public sealed class PhoneInbox : IDisposable
     {
         public Dictionary<string, Entry> Entries { get; } = new(StringComparer.Ordinal);
         /// <summary>Deleted on the deck while the phone still has them: key to a keyed hash of what they said.</summary>
-        public Dictionary<string, string> Deleted { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, (string Said, long Order)> Deleted { get; } = new(StringComparer.Ordinal);
+        /// <summary>Pushed out by the limit, the same way: whoever deletes all means these too.</summary>
+        public Dictionary<string, (string Said, long Order)> Pushed { get; } = new(StringComparer.Ordinal);
     }
 
     private readonly object _gate = new();
@@ -91,15 +93,20 @@ public sealed class PhoneInbox : IDisposable
             if (all)
             {
                 var named = list.Select(i => i.Key).ToHashSet(StringComparer.Ordinal);
-                gone = [.. held.Entries.Keys.Concat(held.Deleted.Keys).Where(key => !named.Contains(key))];
+                gone = [.. held.Entries.Keys.Concat(held.Deleted.Keys).Concat(held.Pushed.Keys).Where(key => !named.Contains(key))];
             }
             foreach (var key in gone ?? [])
             {
                 changed |= held.Entries.Remove(key);
                 held.Deleted.Remove(key);
+                held.Pushed.Remove(key);
             }
             foreach (var item in list) changed |= Take(held, item, locked);
-            foreach (var old in held.Entries.OrderByDescending(e => e.Value.Time).ThenByDescending(e => e.Value.Order).Skip(MaxPerPhone).Select(e => e.Key).ToArray()) held.Entries.Remove(old);
+            foreach (var (old, entry) in held.Entries.OrderByDescending(e => e.Value.Time).ThenByDescending(e => e.Value.Order).Skip(MaxPerPhone).ToArray())
+            {
+                held.Entries.Remove(old);
+                Remember(held.Pushed, old, Said(entry));
+            }
             Settle();
             if (changed) Tell();
         }
@@ -117,9 +124,10 @@ public sealed class PhoneInbox : IDisposable
         var kind = NotifyMessage.Kinds.Contains(item.Kind) ? item.Kind : NotifyMessage.OtherKind;
         if (held.Deleted.TryGetValue(item.Key, out var said))
         {
-            if (said == Said(app, title, text)) return false;
+            if (said.Said == Said(app, title, text)) return false;
             held.Deleted.Remove(item.Key);
         }
+        held.Pushed.Remove(item.Key);
         held.Entries.TryGetValue(item.Key, out var before);
         var sameText = before != null && before.Title == title && before.Text == text;
         if (sameText && before!.App == app && before.Kind == kind && (before.Time - time).Duration() < SameTime) return false;
@@ -140,20 +148,27 @@ public sealed class PhoneInbox : IDisposable
         }
     }
 
-    /// <summary>The person deletes one notice on the deck, or all (null). The phone keeps its own.</summary>
+    /// <summary>The person deletes one notice on the deck, or all (null; also those of a phone that no longer fitted here). The
+    /// phone keeps its own.</summary>
     public void Delete(string? id)
     {
         lock (_gate)
         {
             var changed = false;
             foreach (var held in _phones.Values)
+            {
+                if (id == null)
+                {
+                    foreach (var (key, pushed) in held.Pushed.OrderBy(p => p.Value.Order)) Remember(held.Deleted, key, pushed.Said);
+                    held.Pushed.Clear();
+                }
                 foreach (var (key, entry) in held.Entries.Where(e => id == null || e.Value.Id == id).ToArray())
                 {
                     held.Entries.Remove(key);
-                    if (held.Deleted.Count >= MaxDeleted) held.Deleted.Clear();
-                    held.Deleted[key] = Said(entry.App, entry.Title, entry.Text);
+                    Remember(held.Deleted, key, Said(entry));
                     changed = true;
                 }
+            }
             Settle();
             if (changed) Tell();
         }
@@ -238,7 +253,15 @@ public sealed class PhoneInbox : IDisposable
         _timer.Change(next == Timeout.InfiniteTimeSpan ? next : next < TimeSpan.Zero ? TimeSpan.Zero : next < Look ? next : Look, Timeout.InfiniteTimeSpan);
     }
 
-    /// <summary>What a deleted notice said, as a hash only this run of EmberDeck can make: its text is not kept.</summary>
+    private void Remember(Dictionary<string, (string Said, long Order)> notes, string key, string said)
+    {
+        notes[key] = (said, ++_order);
+        if (notes.Count > MaxRemembered) notes.Remove(notes.MinBy(n => n.Value.Order).Key);
+    }
+
+    private string Said(Entry entry) => Said(entry.App, entry.Title, entry.Text);
+
+    /// <summary>What a notice that is not here any more said, as a hash only this run of EmberDeck can make: its text is not kept.</summary>
     private string Said(string app, string? title, string? text) =>
         Convert.ToBase64String(HMACSHA256.HashData(_hashKey, Encoding.UTF8.GetBytes(app + "\n" + title + "\n" + text)));
 
