@@ -483,6 +483,7 @@ export const enHost: Record<string, string> = {
   "Prozess konnte nicht gestartet werden.": "The process could not be started.",
   "Windows hat das Abschalten der Randgesten abgelehnt.": "Windows refused to switch off the edge gestures.",
   "Windows nimmt die Vollbildgröße des Panels nicht an.": "Windows does not accept the panel's full-screen size.",
+  "Windows nimmt das schwarze Fenster nicht zurück auf seinen Monitor.": "Windows does not take the black window back onto its monitor.",
   "Discord meldet keinen Audiozustand.": "Discord reports no audio state.",
   "Repository nicht gefunden.": "Repository not found.",
   "Antwort von Home Assistant ist nicht lesbar.": "The answer from Home Assistant cannot be read.",
