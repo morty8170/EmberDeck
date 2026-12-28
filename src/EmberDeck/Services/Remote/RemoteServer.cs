@@ -233,6 +233,9 @@ public sealed partial class RemoteServer : IAsyncDisposable
     /// <summary>Time a new connection has to sign in or pair (tests shorten or lengthen it).</summary>
     internal TimeSpan SignInTimeout { get; set; } = RemoteAuth.SignInTimeout;
 
+    /// <summary>The clock and timers of <see cref="SignInTimeout"/> and <see cref="HttpStreamGrace"/> (tests bring their own).</summary>
+    internal TimeProvider Time { get; set; } = TimeProvider.System;
+
     /// <summary>Reads a device from the device list before each command (tests: a list that cannot be read).</summary>
     internal Func<string, RemoteDevice?> FindDevice { get; set; }
 
@@ -1127,15 +1130,15 @@ public sealed partial class RemoteServer : IAsyncDisposable
         /// time. Nothing but the challenge has gone out before.</summary>
         private async Task<RemoteDevice?> SignInAsync()
         {
-            var watch = Stopwatch.StartNew();
+            var started = server.Time.GetTimestamp();
             var frames = 0;
             var pending = ReceiveAsync();
             while (true)
             {
                 // The frame count bounds the loop; the time counts from the challenge.
-                var left = server.SignInTimeout - watch.Elapsed;
+                var left = server.SignInTimeout - server.Time.GetElapsedTime(started);
                 var arrived = pending.IsCompleted
-                    || (left > TimeSpan.Zero && await Task.WhenAny(pending, Task.Delay(left, running.Stop.Token)).ConfigureAwait(false) == pending);
+                    || (left > TimeSpan.Zero && await Task.WhenAny(pending, Task.Delay(left, server.Time, running.Stop.Token)).ConfigureAwait(false) == pending);
                 if (!arrived)
                 {
                     await CloseAsync(running.Stop.IsCancellationRequested ? RemoteCloseCodes.Shutdown : RemoteCloseCodes.SignInTimeout, pending).ConfigureAwait(false);

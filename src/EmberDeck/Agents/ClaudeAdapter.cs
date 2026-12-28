@@ -584,6 +584,8 @@ public sealed partial class ClaudeAdapter : IDisposable
     /// <summary>How long the panel offers the decision of a session EmberDeck started; the hook's own timeout is 10 minutes
     /// (PluginHooks).</summary>
     internal TimeSpan DecisionWindow { get; set; } = TimeSpan.FromMinutes(9);
+    /// <summary>The timers of the decision windows (tests bring their own).</summary>
+    internal TimeProvider Time { get; init; } = TimeProvider.System;
     private static string Clip(string text, int length) => text.Length <= length ? text : text[^length..];
     private async Task ListenAsync(string name, bool observe)
     {
@@ -690,7 +692,7 @@ public sealed partial class ClaudeAdapter : IDisposable
                 // request, the terminal was closed or the decision was made in the terminal).
                 using var watch = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
                 var closed = WaitForCloseAsync(reader, watch.Token);
-                var timeout = Task.Delay(DecisionWindow, watch.Token);
+                var timeout = Task.Delay(DecisionWindow, Time, watch.Token);
                 var first = await (asked == null ? Task.WhenAny(delivered.Task, closed, timeout) : Task.WhenAny(delivered.Task, closed, timeout, asked.Retracted.Task));
                 var here = false;
                 if (first != delivered.Task && Interlocked.Exchange(ref answered, 1) == 0)

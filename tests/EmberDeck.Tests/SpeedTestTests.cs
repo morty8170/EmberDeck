@@ -9,6 +9,7 @@ namespace EmberDeck.Tests;
 
 /// <summary>The speed test (0.34): ping and jitter, the rate of a direction, the phases against a fake server (no network),
 /// refusals, compressed answers, a stalled line, time-outs and cancelling, and the history and rules of the service.</summary>
+[Collection("Real time")]
 public sealed class SpeedTestTests : IDisposable
 {
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "emberdeck-speedtest-" + Guid.NewGuid().ToString("N"));
@@ -127,19 +128,23 @@ public sealed class SpeedTestTests : IDisposable
 
     /// <summary>A body of <c>length</c> bytes delivered at about <c>rate</c> bytes per second (or stopping after
     /// <c>stallAfter</c> bytes until cancelled).</summary>
-    private sealed class PacedStream(long length, double rate, long stallAfter = long.MaxValue) : Stream
+    private sealed class PacedStream(long length, double rate, long stallAfter = long.MaxValue, Meter? given = null) : Stream
     {
         private long _sent;
+        private double _lost;
         private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token = default)
         {
             if (_sent >= length) return 0;
             if (_sent >= stallAfter) await Task.Delay(Timeout.Infinite, token);
-            var due = _sent / rate - _clock.Elapsed.TotalSeconds;
+            // A line that stood still does not make up for it later: at most a tenth of a second (a busy PC let the stream wait).
+            var due = _lost + _sent / rate - _clock.Elapsed.TotalSeconds;
+            if (due < -0.1) { _lost += -0.1 - due; due = -0.1; }
             if (due > 0) await Task.Delay(TimeSpan.FromSeconds(due), token);
             var count = (int)Math.Min(Math.Min(buffer.Length, 32_768), length - _sent);
             buffer.Span[..count].Clear();
             _sent += count;
+            given?.Add(count);
             return count;
         }
         public override int Read(byte[] buffer, int offset, int count) => ReadAsync(buffer.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
@@ -190,10 +195,12 @@ public sealed class SpeedTestTests : IDisposable
     public async Task A_limited_line_is_measured_near_its_rate()
     {
         // About 2 MB/s = 16 Mbit/s per stream, three streams: about 48 Mbit/s.
-        var server = new FakeServer { Download = (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new PacedStream(1_000_000, 2_000_000)) }) };
+        var given = new Meter();
+        var server = new FakeServer { Download = (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new PacedStream(1_000_000, 2_000_000, given: given)) }) };
         var options = Quick with { DownloadMin = 20_000_000, DownloadMax = 20_000_000, PhaseLimit = TimeSpan.FromSeconds(2), MinPhase = TimeSpan.FromSeconds(10) };
         var result = await Runner(server, options).RunAsync(null, CancellationToken.None);
-        Assert.InRange(result.Download, 30, 60);
+        Assert.InRange(given.Mbps, 1, 55);
+        Assert.InRange(result.Download, given.Mbps * 0.6, 60);
     }
 
     [Fact]
@@ -255,7 +262,8 @@ public sealed class SpeedTestTests : IDisposable
         var options = new SpeedTestOptions
         {
             LatencySamples = 6, DownloadMin = 150_000_000, DownloadMax = 150_000_000, UploadMin = 1_000_000, UploadMax = 1_000_000,
-            PhaseLimit = TimeSpan.FromSeconds(8), MinPhase = TimeSpan.FromSeconds(20), Tick = TimeSpan.FromMilliseconds(40), LoadedProbe = TimeSpan.FromMilliseconds(100),
+            // It ends with the 150 MB; the time only bounds a hang.
+            PhaseLimit = Hang.Limit, MinPhase = Hang.Limit * 2, Tick = TimeSpan.FromMilliseconds(40), LoadedProbe = TimeSpan.FromMilliseconds(100),
         };
         var result = await Runner(server, options).RunAsync(null, CancellationToken.None);
         Assert.True(result.Download > 0);
@@ -445,7 +453,7 @@ public sealed class SpeedTestTests : IDisposable
         } };
         using var cancel = new CancellationTokenSource();
         var run = Runner(server, OnePost).RunAsync(null, cancel.Token);
-        await sent.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await sent.Task.WaitAsync(Hang.Limit);
         cancel.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
     }
@@ -488,9 +496,8 @@ public sealed class SpeedTestTests : IDisposable
         var server = new FakeServer { Download = (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new PacedStream(50_000_000, 100_000)) }) };
         using var cancel = new CancellationTokenSource();
         var progress = new CancelOnDownload(cancel);
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Runner(server, Quick with { PhaseLimit = TimeSpan.FromSeconds(30) }).RunAsync(progress, cancel.Token));
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), clock.Elapsed.ToString());
+        // Without the stop the download would go on for ten minutes.
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Runner(server, Quick with { PhaseLimit = TimeSpan.FromMinutes(10) }).RunAsync(progress, cancel.Token).WaitAsync(Hang.Limit));
     }
 
     private sealed class CancelOnDownload(CancellationTokenSource cancel) : IProgress<SpeedProgress>

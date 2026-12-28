@@ -74,7 +74,7 @@ public sealed class HomeAssistantCertificateTests : IDisposable
         using var certificate = FakeHomeAssistant.SelfSigned();
         await using var server = new FakeHomeAssistant { Certificate = certificate };
         var ha = Start(server.Url, pinned: null);
-        await FakeScope.Until(() => ha.Status.StartsWith("Home Assistant: Zertifikat nicht vertraut", StringComparison.Ordinal), 10000);
+        await FakeScope.Until(() => ha.Status.StartsWith("Home Assistant: Zertifikat nicht vertraut", StringComparison.Ordinal));
         Assert.True(server.Received.IsEmpty); // no WebSocket, no sign-in: the token never left
     }
 
@@ -84,7 +84,7 @@ public sealed class HomeAssistantCertificateTests : IDisposable
         using var certificate = FakeHomeAssistant.SelfSigned();
         await using var server = new FakeHomeAssistant { Certificate = certificate, States = [FakeHomeAssistant.State("light.desk", "on", "Schreibtisch")] };
         var ha = Start(server.Url, HomeAssistantService.Fingerprint(certificate));
-        await FakeScope.Until(() => ha.Status == "Verbunden" && server.EntityEvents == 1, 10000);
+        await FakeScope.Until(() => ha.Status == "Verbunden" && server.EntityEvents == 1);
         Assert.Equal("test-token", server.Received.First(m => m["type"]?.GetValue<string>() == "auth")["access_token"]!.GetValue<string>());
     }
 
@@ -95,7 +95,7 @@ public sealed class HomeAssistantCertificateTests : IDisposable
         using var earlier = FakeHomeAssistant.SelfSigned();
         await using var server = new FakeHomeAssistant { Certificate = certificate };
         var ha = Start(server.Url, HomeAssistantService.Fingerprint(earlier));
-        await FakeScope.Until(() => ha.Status == HomeAssistantService.CertificateChanged, 10000);
+        await FakeScope.Until(() => ha.Status == HomeAssistantService.CertificateChanged);
         Assert.True(server.Received.IsEmpty);
     }
 

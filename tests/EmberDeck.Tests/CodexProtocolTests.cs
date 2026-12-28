@@ -29,7 +29,7 @@ public sealed class CodexProtocolTests : IDisposable
             _server = new StreamWriter(_toAdapter) { AutoFlush = true }; _sent = new StreamReader(_fromAdapter);
         }
         public Task Send(string json) => _server.WriteLineAsync(json);
-        public async Task<JsonNode> Next() => JsonNode.Parse((await Task.Run(() => _sent.ReadLine()).WaitAsync(TimeSpan.FromSeconds(5)))!)!;
+        public async Task<JsonNode> Next() => JsonNode.Parse((await Task.Run(() => _sent.ReadLine()).WaitAsync(Hang.Limit))!)!;
         public void Close() => _server.Dispose();
     }
 
@@ -45,8 +45,9 @@ public sealed class CodexProtocolTests : IDisposable
     }
     private static async Task<T> Until<T>(Func<T?> read) where T : class
     {
-        for (var i = 0; i < 100; i++) { if (read() is { } value) return value; await Task.Delay(30); }
-        throw new TimeoutException();
+        T? value = null;
+        await Hang.Until(() => (value = read()) != null);
+        return value!;
     }
 
     [Fact]

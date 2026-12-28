@@ -13,7 +13,9 @@ public sealed partial class RemoteControllerTests : IDisposable
 {
     private const string Exe = @"C:\Program Files\EmberDeck\EmberDeck.exe";
     private static readonly DateTimeOffset T0 = new(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
-    private static readonly TimeSpan StopWithin = TimeSpan.FromSeconds(5);
+    // Only bounds a hang. The five seconds from the network's change to the stop are the network watch's (NetworkWatchTests);
+    // the controller itself has no timer in between.
+    private static readonly TimeSpan StopWithin = Hang.Limit;
 
     // Artificial addresses, built from bytes.
     private static readonly IPAddress Home = new([192, 168, 0, 20]);
@@ -133,12 +135,10 @@ public sealed partial class RemoteControllerTests : IDisposable
         Assert.Equal("private", running.Category);
         Assert.Equal("ok", running.Firewall);
 
-        // Windows switches the network to "Öffentlich": stopped with the reason, within the five seconds.
+        // Windows switches the network to "Öffentlich": stopped with the reason.
         _network.SetCategory(Home, NetworkCategory.Public);
-        var watch = Stopwatch.StartNew();
         _network.Raise();
         await Eventually(() => !_server.Listening && controller.Status().Reason == RemoteReasons.PublicProfile, "stop on a public network");
-        Assert.True(watch.Elapsed < StopWithin);
         Assert.Equal(["stopped"], _server.Stops);
         var stopped = controller.Status();
         Assert.False(stopped.Listening);
@@ -1610,7 +1610,7 @@ public sealed partial class RemoteControllerTests : IDisposable
 
         controller.RemoveDevice(device.Id);
         Assert.Null(_devices.Find(device.Id));
-        Assert.Equal(RemoteCloseCodes.Revoked, await session.Closed.WaitAsync(TimeSpan.FromSeconds(2)));
+        Assert.Equal(RemoteCloseCodes.Revoked, await session.Closed.WaitAsync(StopWithin));
         Assert.Contains(link.Log, l => l.Contains("\"revoked\"", StringComparison.Ordinal));
 
         // Removing every device revokes every live session.
@@ -1618,8 +1618,8 @@ public sealed partial class RemoteControllerTests : IDisposable
         var second = Connect(Pair("dev-CCCCCCCCCCCCCCCCCCCC"), new Link());
         controller.RemoveAllDevices();
         Assert.Empty(_devices.All);
-        Assert.Equal(RemoteCloseCodes.Revoked, await first.Closed.WaitAsync(TimeSpan.FromSeconds(2)));
-        Assert.Equal(RemoteCloseCodes.Revoked, await second.Closed.WaitAsync(TimeSpan.FromSeconds(2)));
+        Assert.Equal(RemoteCloseCodes.Revoked, await first.Closed.WaitAsync(StopWithin));
+        Assert.Equal(RemoteCloseCodes.Revoked, await second.Closed.WaitAsync(StopWithin));
     }
 
     [Fact]
@@ -1640,8 +1640,8 @@ public sealed partial class RemoteControllerTests : IDisposable
         Assert.Empty(_hub.Sessions);
         Assert.False(_demand.Active("sensors") || _demand.Active("storage"));
         Assert.False(_hub.Remove(second)); // a removal that arrives later finds nothing
-        Assert.Equal(RemoteCloseCodes.Shutdown, await first.Closed.WaitAsync(TimeSpan.FromSeconds(2)));
-        Assert.Equal(RemoteCloseCodes.Shutdown, await second.Closed.WaitAsync(TimeSpan.FromSeconds(2)));
+        Assert.Equal(RemoteCloseCodes.Shutdown, await first.Closed.WaitAsync(StopWithin));
+        Assert.Equal(RemoteCloseCodes.Shutdown, await second.Closed.WaitAsync(StopWithin));
         Assert.Contains(secondLink.Log, l => l.Contains("\"bye\"", StringComparison.Ordinal) && l.Contains("\"stopped\"", StringComparison.Ordinal));
         // The first close counts: the session that was told "update" keeps that.
         Assert.Contains(firstLink.Log, l => l.Contains("\"update\"", StringComparison.Ordinal));
@@ -1674,7 +1674,7 @@ public sealed partial class RemoteControllerTests : IDisposable
         var lazy = new LazyRemoteServer(() =>
         {
             building.Set();
-            release.Wait(TimeSpan.FromSeconds(10));
+            release.Wait();
             return new RemoteServer(_hub, RemoteCommandTable.Build(host, () => _profile, new RemoteHostHooks
             {
                 Snapshot = () => [], ImageBase = caller => ((RemoteSession)caller).ImageBase,
@@ -1683,13 +1683,18 @@ public sealed partial class RemoteControllerTests : IDisposable
         });
         // The test PC may have no private LAN address: the first start here is the USB mode's loopback listener.
         var start = Task.Run(() => lazy.StartLoopbackAsync(0));
-        Assert.True(building.Wait(TimeSpan.FromSeconds(5)));
-        var watch = Stopwatch.StartNew();
-        Assert.False(lazy.Listening);
-        Assert.Null(lazy.Binding);
-        Assert.Null(lazy.LoopbackBinding);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), "the status waited for the build");
-        release.Set();
+        try
+        {
+            Assert.True(building.Wait(StopWithin));
+            // The build ends only after this: a status that waited for it would never come.
+            await Task.Run(() =>
+            {
+                Assert.False(lazy.Listening);
+                Assert.Null(lazy.Binding);
+                Assert.Null(lazy.LoopbackBinding);
+            }).WaitAsync(StopWithin);
+        }
+        finally { release.Set(); }
         try { Assert.Equal(RemoteStartResult.Ok, await start); }
         finally { await lazy.StopLoopbackAsync("stopped"); }
     }
@@ -1812,7 +1817,7 @@ public sealed partial class RemoteControllerTests : IDisposable
             socket.Options.SetRequestHeader("Origin", "http://" + hostName);
             await socket.ConnectAsync(new Uri("ws://" + hostName + "/ws"), CancellationToken.None);
             var buffer = new byte[4096];
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var timeout = new CancellationTokenSource(StopWithin);
             var received = await socket.ReceiveAsync(buffer, timeout.Token);
             var challenge = JsonNode.Parse(System.Text.Encoding.UTF8.GetString(buffer, 0, received.Count))!;
             Assert.Equal("challenge", challenge["t"]!.GetValue<string>());

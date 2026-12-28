@@ -8,8 +8,30 @@ using EmberDeck.Services;
 
 namespace EmberDeck.Tests;
 
+/// <summary>Tests whose subject is a rate per real second: alone, so the rest of the suite does not take the time they measure.</summary>
+[CollectionDefinition("Real time", DisableParallelization = true)]
+public sealed class RealTimeCollection;
+
+/// <summary>What went over a test's line, and how fast it really was from the first byte to the last.</summary>
+internal sealed class Meter
+{
+    private readonly Lock _gate = new();
+    private long _first, _last, _bytes;
+    public void Add(int bytes)
+    {
+        lock (_gate)
+        {
+            _last = Stopwatch.GetTimestamp();
+            if (_bytes == 0) _first = _last;
+            _bytes += bytes;
+        }
+    }
+    public double Mbps { get { lock (_gate) return _last > _first ? _bytes * 8 / Stopwatch.GetElapsedTime(_first, _last).TotalSeconds / 1_000_000 : 0; } }
+}
+
 /// <summary>The speed test over real connections to a small throttled HTTP server on this PC (loopback, no internet):
 /// slow uploads still give a value, every stream has a connection of its own, single server errors cost one stream only.</summary>
+[Collection("Real time")]
 public sealed class SpeedTestLineTests
 {
     /// <summary>A minimal HTTP/1.1 server. All connections together take uploads at <c>UploadRate</c> bytes per second.</summary>
@@ -22,6 +44,8 @@ public sealed class SpeedTestLineTests
         private double _free;
         private int _latency, _downloads, _uploads;
         private readonly HashSet<int> _transfers = [];
+        /// <summary>What the line really took. On a busy PC that is less than <see cref="UploadRate"/>, and then a lower result is right.</summary>
+        public Meter Taken { get; } = new();
 
         public double UploadRate { get; init; } = double.PositiveInfinity;
         public bool AnswerUploads { get; init; } = true;
@@ -106,6 +130,7 @@ public sealed class SpeedTestLineTests
                                 if (read == 0) return;
                                 left -= read;
                                 await TakeAsync(read);
+                                Taken.Add(read);
                             }
                             if (!AnswerUploads) await Task.Delay(Timeout.Infinite, _stop.Token);
                             status = UploadStatus(Interlocked.Increment(ref _uploads));
@@ -148,7 +173,7 @@ public sealed class SpeedTestLineTests
         // 50 kB/s = 0.4 Mbit/s. The requests fit into the send buffers, so only the server's answers tell the rate.
         using var line = new Line { UploadRate = 50_000 };
         var result = await RunAsync(line, Short with { PhaseLimit = TimeSpan.FromSeconds(6) });
-        Assert.InRange(result.Upload, 0.2, 0.5);
+        Assert.InRange(result.Upload, line.Taken.Mbps / 2, 0.5);
         Assert.True(result.Download > 0);
     }
 
@@ -158,7 +183,7 @@ public sealed class SpeedTestLineTests
         // Four uploads of 32 kB at 20 kB/s need about 6 s: longer than the phase, the stall limit and any written byte.
         using var line = new Line { UploadRate = 20_000 };
         var result = await RunAsync(line);
-        Assert.InRange(result.Upload, 0.02, 0.2);
+        Assert.InRange(result.Upload, line.Taken.Mbps / 8, 0.2);
     }
 
     [Fact]
@@ -177,7 +202,7 @@ public sealed class SpeedTestLineTests
         // One client per test, four parallel streams: four connections, reused for the upload.
         Assert.InRange(line.Transfers, 4, 8);
         Assert.Equal(["HTTP/1.1"], line.Versions);
-        Assert.InRange(result.Upload, 8, 32); // 16 Mbit/s
+        Assert.InRange(result.Upload, line.Taken.Mbps / 2, 32); // 16 Mbit/s
     }
 
     [Fact]

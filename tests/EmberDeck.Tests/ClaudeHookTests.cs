@@ -85,8 +85,7 @@ public sealed class ClaudeHookTests : IDisposable
         hook = StartScript(["-PipeName", adapter.ApprovalPipe, "-Interactive"], permission);
         request = await WaitForRequest(broker);
         hook.Kill(true); await hook.WaitForExitAsync();
-        for (var i = 0; i < 100 && broker.Read().Length > 0; i++) await Task.Delay(50);
-        Assert.Empty(broker.Read());
+        await Hang.Until(() => broker.Read().Length == 0, "the request leaves the list");
         await Assert.ThrowsAnyAsync<Exception>(() => broker.AnswerAsync(request.Key, id, id, JsonOptions.Node(new { choice = "accept" })));
         hook.Dispose();
     }
@@ -107,7 +106,7 @@ public sealed class ClaudeHookTests : IDisposable
         var probe = ClaudeAdapter.TerminalStart(AppPaths.PowerShell, _directory, Path.Combine(_directory, "plugin"), "id-1", prompt);
         probe.CreateNoWindow = true;
         foreach (var (arg, index) in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", echo }.Select((a, i) => (a, i))) probe.ArgumentList.Insert(index, arg);
-        using (var process = Process.Start(probe)!) await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20));
+        using (var process = Process.Start(probe)!) await process.WaitForExitAsync().WaitAsync(Hang.Limit);
         var args = JsonNode.Parse(File.ReadAllText(output))!.AsArray().Select(a => a!.GetValue<string>()).ToArray();
         Assert.Equal(prompt, args[^1]);
         Assert.Equal("--", args[^2]);
@@ -149,8 +148,9 @@ public sealed class ClaudeHookTests : IDisposable
 
     private static async Task<PendingRequest> WaitForRequest(RequestBroker broker)
     {
-        for (var i = 0; i < 200; i++) { if (broker.Read().FirstOrDefault(r => !r.Stale) is { } open) return open; await Task.Delay(50); }
-        throw new TimeoutException("No approval request arrived.");
+        PendingRequest? open = null;
+        await Hang.Until(() => (open = broker.Read().FirstOrDefault(r => !r.Stale)) != null, "an approval request");
+        return open!;
     }
     private static Process StartScript(string[] args, string input)
     {
@@ -162,7 +162,7 @@ public sealed class ClaudeHookTests : IDisposable
     }
     private static async Task<string> Finish(Process process)
     {
-        var output = await process.StandardOutput.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(20));
+        var output = await process.StandardOutput.ReadToEndAsync().WaitAsync(Hang.Limit);
         await process.WaitForExitAsync(); process.Dispose();
         return output;
     }
@@ -174,7 +174,7 @@ public sealed class ClaudeHookTests : IDisposable
         var output = process.StandardOutput.ReadToEndAsync(); var errors = process.StandardError.ReadToEndAsync();
         if (input != null) await process.StandardInput.WriteAsync(input);
         process.StandardInput.Close();
-        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20));
+        await process.WaitForExitAsync().WaitAsync(Hang.Limit);
         Assert.True(process.ExitCode == 0, await errors);
         return await output;
     }

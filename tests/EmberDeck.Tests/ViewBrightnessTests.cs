@@ -171,12 +171,7 @@ public sealed class ViewBrightnessTests : IDisposable
         Assert.Equal(new ViewBrightness.Held(70, 40), views.Remembered["deck"]);
     }
 
-    private static async Task WaitForAsync(Func<bool> done)
-    {
-        var until = DateTime.UtcNow.AddSeconds(5);
-        while (!done() && DateTime.UtcNow < until) await Task.Delay(10);
-        Assert.True(done(), "condition not reached within 5 s");
-    }
+    private static Task WaitForAsync(Func<bool> done) => Hang.Until(done);
 
     [Fact]
     public async Task AMonitorThatRefusesRemembersNothing()

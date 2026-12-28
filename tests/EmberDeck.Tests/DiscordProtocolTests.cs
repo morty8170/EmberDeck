@@ -66,13 +66,14 @@ public sealed class DiscordProtocolTests
     {
         var http = Token();
         using var scope = Scope(http);
-        using var discord = new DiscordConnection { PipePrefix = "emberdeck-test-discord-" + Guid.NewGuid().ToString("N") + "-" };
+        var now = new DateTimeOffset(2026, 12, 22, 20, 0, 0, TimeSpan.Zero);
+        using var discord = new DiscordConnection { PipePrefix = "emberdeck-test-discord-" + Guid.NewGuid().ToString("N") + "-", Clock = () => now };
         var state = await discord.ReadAsync();
         Assert.False(state["ready"]!.GetValue<bool>());
         Assert.Equal(0, http.Count("discord.com"));
         // Discord closed is no refusal: the next attempt follows after the usual 30 seconds.
         Assert.Equal(0, discord.Refusals);
-        Assert.InRange(discord.RetryAt - DateTimeOffset.UtcNow, TimeSpan.FromSeconds(25), TimeSpan.FromSeconds(30));
+        Assert.InRange(discord.RetryAt - now, TimeSpan.FromSeconds(25), TimeSpan.FromSeconds(30));
     }
 
     [Fact]
@@ -225,7 +226,7 @@ public sealed class DiscordProtocolTests
         // The person joins; nothing shows Discord for a quarter of an hour, then somebody looks.
         fake.Voice = new JsonObject { ["id"] = "900", ["name"] = "Lounge" };
         await fake.SendAsync("VOICE_CHANNEL_SELECT", new { channel_id = "900" });
-        Assert.True(await changed.WaitAsync(5000));
+        Assert.True(await changed.WaitAsync(Hang.Limit));
         var joined = now;
         now = now.AddMinutes(15);
         Assert.Equal(joined, (await discord.ReadAsync())["voice"]!["since"]!.GetValue<DateTimeOffset>());
@@ -235,7 +236,7 @@ public sealed class DiscordProtocolTests
         fake.Voice = new JsonObject { ["id"] = "901" };
         Assert.Equal(second, (await discord.ReadAsync())["voice"]!["since"]!.GetValue<DateTimeOffset>());
         await fake.SendAsync("VOICE_CHANNEL_SELECT", new { channel_id = (string?)null });
-        Assert.True(await changed.WaitAsync(5000));
+        Assert.True(await changed.WaitAsync(Hang.Limit));
         now = now.AddSeconds(30);
         Assert.Equal(second, (await discord.ReadAsync())["voice"]!["since"]!.GetValue<DateTimeOffset>());
 
@@ -331,7 +332,7 @@ internal sealed class FakeDiscord : IAsyncDisposable
     {
         var ready = new TaskCompletionSource();
         _loop = Task.Run(() => RunAsync(ready));
-        ready.Task.Wait(5000);
+        ready.Task.Wait(Hang.Limit);
     }
 
     // The next pipe instance waits as soon as one is taken, so a reconnect always finds Discord.

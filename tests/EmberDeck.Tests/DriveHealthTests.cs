@@ -133,7 +133,7 @@ public sealed class DriveHealthTests
         public readonly Dictionary<int, double?> Celsius = [];
         public readonly Dictionary<int, (bool On, ulong Use)> Rest = [];
         public Action<DriveHealth.Drive> BeforeAnswer = _ => { };
-        public DriveHealth Reader(bool sataAnswers = true, int patience = 5_000) => new(new(_ => Drives, drive => Rest.GetValueOrDefault(drive.Number, (true, 1ul)), drive =>
+        public DriveHealth Reader(bool sataAnswers = true, int patience = 60_000) => new(new(_ => Drives, drive => Rest.GetValueOrDefault(drive.Number, (true, 1ul)), drive =>
         {
             lock (Asked) Asked[drive.Number] = Asked.GetValueOrDefault(drive.Number) + 1;
             BeforeAnswer(drive);
@@ -198,24 +198,28 @@ public sealed class DriveHealthTests
     }
 
     [Fact]
-    public void A_drive_that_hangs_holds_up_neither_the_caller_nor_the_others_and_is_not_asked_twice()
+    public async Task A_drive_that_hangs_holds_up_neither_the_caller_nor_the_others_and_is_not_asked_twice()
     {
         using var release = new ManualResetEventSlim();
         var pc = new Pc(Ssd, Nvme);
-        pc.BeforeAnswer = drive => { if (drive == Ssd) release.Wait(TimeSpan.FromSeconds(30)); };
+        pc.BeforeAnswer = drive => { if (drive == Ssd) release.Wait(); };
         var reader = pc.Reader(patience: 500);
+        // The other drive answers beside it. On a busy PC that can take longer than the half second the first read waits; then
+        // it comes with a later one.
+        await Hang.Until(() => { var drives = reader.Read(); pc.Now += 1_000; return drives is [_, { Temperature: 40 }]; }, "the other drive's answer");
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        for (pc.Now = 0; pc.Now < 300_000; pc.Now += 10_000)
+        for (var (update, start) = (0, pc.Now); update < 150; pc.Now = start + ++update * 10_000)
         {
             var drives = reader.Read();
             Assert.Equal((null, null), (drives[0].Temperature, drives[0].Issue)); // not known yet, so no reason either
             Assert.Equal(40, drives[1].Temperature);
         }
-        // One wait of half a second for the hanging drive, not one with every update.
-        Assert.InRange(clock.ElapsedMilliseconds, 0, 8_000);
+        // Nobody waits for the hanging drive again. Real time is the subject: half a second with each of the 150 updates would
+        // be 75 seconds, without them it is next to nothing; the 40 are for a busy PC.
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 40_000);
         Assert.Equal(1, pc.Asked[Ssd.Number]);
         release.Set();
-        Assert.True(SpinWait.SpinUntil(() => reader.Known()[0].Temperature == 40, TimeSpan.FromSeconds(10)));
+        Assert.True(SpinWait.SpinUntil(() => reader.Known()[0].Temperature == 40, Hang.Limit));
     }
 
     [Fact]

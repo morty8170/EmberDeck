@@ -128,6 +128,9 @@ public sealed class RemoteDiagnosisTests
 
     /* ---------------- the runner ---------------- */
 
+    /// <summary>Not over <see cref="RemoteDiagnosisRunner.Current"/>: a quick run is over, and that null, before the test asks.</summary>
+    internal static Task Finished(RemoteDiagnosisRunner runner) => Hang.Until(() => !runner.Running, "the end of the run");
+
     [Fact]
     public async Task Runner_orders_the_checks_and_turns_failures_into_check_failed()
     {
@@ -146,7 +149,7 @@ public sealed class RemoteDiagnosisTests
         Assert.Equal([RemoteCheckIds.NetworkProfile, RemoteCheckIds.PortFree, RemoteCheckIds.PhoneBoot], runner.Results.Select(r => r.Id));
         Assert.All(runner.Results, r => Assert.Equal(RemoteCheckStates.Running, r.State));
         gate.SetResult(RemoteDiagnosticCheck.Of(RemoteCheckIds.NetworkProfile, RemoteCheckStates.Warn, RemoteCheckCodes.ProfileUnknown));
-        await runner.Current!;
+        await Finished(runner);
         var results = runner.Results;
         Assert.Equal(RemoteCheckCodes.ProfileUnknown, results[0].Code);
         // A result under another id, and a check that throws: "unknown" with "check-failed".
@@ -164,22 +167,27 @@ public sealed class RemoteDiagnosisTests
     public async Task Runner_leaves_a_blocking_check_behind_and_a_new_run_is_possible()
     {
         using var hang = new ManualResetEventSlim(false);
+        // Stepped: with a short real limit a busy PC cut off the check beside it as well.
+        var time = new SteppedTime();
         var starts = 0;
         var runner = new RemoteDiagnosisRunner(
         [
             new Fixed(RemoteCheckIds.FirewallBlocking, _ =>
             {
                 Interlocked.Increment(ref starts);
-                hang.Wait(TimeSpan.FromSeconds(30)); // synchronous, before any await
+                hang.Wait(); // synchronous, before any await
                 return Task.FromResult(RemoteDiagnosticCheck.Of(RemoteCheckIds.FirewallBlocking, RemoteCheckStates.Ok, RemoteCheckCodes.Ok));
             }),
             new Fixed(RemoteCheckIds.PortFree, _ => Task.FromResult(RemoteDiagnosticCheck.Of(RemoteCheckIds.PortFree, RemoteCheckStates.Ok, RemoteCheckCodes.Ok))),
-        ], () => T0, TimeSpan.FromMilliseconds(100));
+        ], () => T0, time: time);
         try
         {
             Assert.True(runner.TryStart(() => Context(Status())));
-            await runner.Current!.WaitAsync(TimeSpan.FromSeconds(10));
-            Assert.False(runner.Running);
+            await Hang.Until(() => Volatile.Read(ref starts) == 1, "the check hangs");
+            time.Advance(RemoteDiagnosisRunner.CheckTimeout - TimeSpan.FromMilliseconds(1));
+            Assert.True(runner.Running);
+            time.Advance(TimeSpan.FromMilliseconds(1));
+            await Finished(runner);
             Assert.Equal(T0, runner.LastRun);
             var first = runner.Results.ToDictionary(r => r.Id, r => r);
             Assert.Equal((RemoteCheckStates.Unknown, RemoteCheckCodes.CheckFailed), (first[RemoteCheckIds.FirewallBlocking].State, first[RemoteCheckIds.FirewallBlocking].Code));
@@ -187,21 +195,19 @@ public sealed class RemoteDiagnosisTests
 
             // "Erneut prüfen" while it still hangs: a new run, which says "check-failed" for it at once.
             Assert.True(runner.TryStart(() => Context(Status())));
-            await runner.Current!.WaitAsync(TimeSpan.FromSeconds(10));
+            await Finished(runner);
             Assert.Equal(RemoteCheckCodes.CheckFailed, runner.Results.Single(r => r.Id == RemoteCheckIds.FirewallBlocking).Code);
             Assert.Equal(1, Volatile.Read(ref starts));
 
             // It comes back (its late result counts for nothing); the next run starts it again.
             hang.Set();
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-            while (true)
+            await Hang.Until(() =>
             {
+                if (runner.Running) return false;
+                if (runner.Results.Single(r => r.Id == RemoteCheckIds.FirewallBlocking).State == RemoteCheckStates.Ok) return true;
                 Assert.True(runner.TryStart(() => Context(Status())));
-                await runner.Current!.WaitAsync(TimeSpan.FromSeconds(10));
-                if (runner.Results.Single(r => r.Id == RemoteCheckIds.FirewallBlocking).State == RemoteCheckStates.Ok) break;
-                Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), "the check came back");
-                await Task.Delay(20);
-            }
+                return false;
+            }, "the check came back");
             Assert.Equal(2, Volatile.Read(ref starts));
         }
         finally { hang.Set(); runner.Dispose(); }

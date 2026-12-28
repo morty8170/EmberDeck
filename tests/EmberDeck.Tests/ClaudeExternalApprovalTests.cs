@@ -109,7 +109,7 @@ public sealed class ClaudeExternalApprovalTests : IDisposable
         var received = Receive();
         var stop = Stop(Shell); stop["agent_id"] = "agent-1";
         await RunScript("Claude-Observe.ps1", ["-PipeName", name], stop.ToJsonString());
-        var sent = JsonNode.Parse((await received.WaitAsync(TimeSpan.FromSeconds(10)))!)!["payload"]!;
+        var sent = JsonNode.Parse((await received.WaitAsync(Hang.Limit))!)!["payload"]!;
         Assert.Equal("agent-1", sent["agent_id"]!.GetValue<string>());
         Assert.Equal("""[{"type":"shell"}]""", sent["background_tasks"]!.ToJsonString());
     }
@@ -124,10 +124,10 @@ public sealed class ClaudeExternalApprovalTests : IDisposable
         var (adapter, broker, _, approve) = Create(enabled: false);
         using (adapter)
         {
-            var watch = Stopwatch.StartNew();
+            // Without waiting for a decision: the script would hold Claude for almost two minutes, RunScript waits one.
+            Assert.True(Hang.Limit < ClaudeAdapter.ExternalDecisionWindow);
             Assert.Equal("", (await RunScript("Claude-Approve.ps1", ["-PipeName", approve], Permission(id))).Trim());
             Assert.Empty(broker.Read());
-            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(15));
         }
     }
 
@@ -217,72 +217,65 @@ public sealed class ClaudeExternalApprovalTests : IDisposable
         var id = Guid.NewGuid().ToString();
         // A server that takes the request but sends an "always allow" (updatedPermissions): nothing reaches Claude.
         var name = "EmberDeck.Tests.FakeApprove." + Guid.NewGuid().ToString("N");
+        // The pipe is there before the script starts; it stays until the script has closed its end, so nothing is lost unread.
+        await using var pipe = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         var server = Task.Run(async () =>
         {
-            await using var pipe = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
             await pipe.WaitForConnectionAsync();
             using var reader = new StreamReader(pipe, new UTF8Encoding(false), false, 8192, true);
             await using var writer = new StreamWriter(pipe, new UTF8Encoding(false), 8192, true) { AutoFlush = true };
             var line = await reader.ReadLineAsync();
             await writer.WriteLineAsync(ClaudeAdapter.ExternalAccepted);
             await writer.WriteLineAsync("""{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow","updatedPermissions":[{"type":"addRules"}]}}}""");
-            await Task.Delay(500);
+            try { await reader.ReadLineAsync(); } catch (IOException) { }
             return line;
         });
-        Assert.Equal("", (await RunScript("Claude-Approve.ps1", ["-PipeName", name], Permission(id))).Trim());
-        var sent = JsonNode.Parse((await server)!)!;
+        Assert.Equal("", (await RunScript("Claude-Approve.ps1", ["-PipeName", name], Permission(id), patient: true)).Trim());
+        var sent = JsonNode.Parse((await server.WaitAsync(Hang.Limit))!)!;
         Assert.Null(sent["transcript_path"]);
         Assert.Equal("git push", sent["tool_input"]!["command"]!.GetValue<string>());
 
         // A server that never confirms: the script stops waiting after a moment instead of holding Claude for minutes.
         var silent = "EmberDeck.Tests.FakeApprove." + Guid.NewGuid().ToString("N");
-        var hold = Task.Run(async () =>
-        {
-            await using var pipe = new NamedPipeServerStream(silent, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-            await pipe.WaitForConnectionAsync();
-            await Task.Delay(TimeSpan.FromSeconds(12));
-        });
-        var watch = Stopwatch.StartNew();
+        // It holds the pipe until the script is gone, so only the script itself can end the wait (within RunScript's minute).
+        await using var mute = new NamedPipeServerStream(silent, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        var connected = mute.WaitForConnectionAsync();
         Assert.Equal("", (await RunScript("Claude-Approve.ps1", ["-PipeName", silent], Permission(id))).Trim());
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), watch.Elapsed.ToString());
-        await hold;
+        await connected.WaitAsync(Hang.Limit);
     }
 
-    private static async Task WaitUntil(Func<bool> condition)
-    {
-        for (var i = 0; i < 200 && !condition(); i++) await Task.Delay(50);
-        Assert.True(condition());
-    }
+    private static Task WaitUntil(Func<bool> condition) => Hang.Until(condition);
     private static async Task<PendingRequest> WaitForRequest(RequestBroker broker)
     {
-        for (var i = 0; i < 300; i++) { if (broker.Read().FirstOrDefault(r => !r.Stale) is { } open) return open; await Task.Delay(50); }
-        throw new TimeoutException("No approval request arrived.");
+        PendingRequest? open = null;
+        await Hang.Until(() => (open = broker.Read().FirstOrDefault(r => !r.Stale)) != null, "an approval request");
+        return open!;
     }
     private static Process StartScript(string pipe, string input)
     {
         var start = new ProcessStartInfo(AppPaths.PowerShell) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, StandardOutputEncoding = Encoding.UTF8 };
-        foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", Script("Claude-Approve.ps1"), "-PipeName", pipe }) start.ArgumentList.Add(arg);
+        foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", HookScripts.PatientApproval, "-PipeName", pipe }) start.ArgumentList.Add(arg);
         var process = Process.Start(start)!;
         process.StandardInput.Write(input); process.StandardInput.Close();
         return process;
     }
     private static async Task<string> Finish(Process process)
     {
-        var output = await process.StandardOutput.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        var output = await process.StandardOutput.ReadToEndAsync().WaitAsync(Hang.Limit);
         await process.WaitForExitAsync();
         Assert.Equal(0, process.ExitCode);
         process.Dispose();
         return output;
     }
-    private static async Task<string> RunScript(string name, string[] args, string? input = null)
+    private static async Task<string> RunScript(string name, string[] args, string? input = null, bool patient = false)
     {
         var start = new ProcessStartInfo(AppPaths.PowerShell) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, StandardOutputEncoding = Encoding.UTF8 };
-        foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", Script(name) }.Concat(args)) start.ArgumentList.Add(arg);
+        foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", patient ? HookScripts.PatientApproval : Script(name) }.Concat(args)) start.ArgumentList.Add(arg);
         using var process = Process.Start(start)!;
         var output = process.StandardOutput.ReadToEndAsync(); var errors = process.StandardError.ReadToEndAsync();
         if (input != null) await process.StandardInput.WriteAsync(input);
         process.StandardInput.Close();
-        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        await process.WaitForExitAsync().WaitAsync(Hang.Limit);
         Assert.True(process.ExitCode == 0, await errors);
         return await output;
     }

@@ -57,10 +57,15 @@ public sealed class SetupEngineTests
     [InlineData("")]
     public void EngineWithWrongOrMissingHashIsRefusedAndRemoved(string hash)
     {
-        var before = Directory.GetDirectories(Path.GetTempPath(), "EmberDeckSetup-*").Length;
-        var error = Assert.Throws<InvalidOperationException>(() => Engine.ExtractEngine(new PayloadInfo { EngineSha256 = hash }, new MemoryStream([1, 2, 3])));
+        // A folder of its own: in the temp folder a second suite or a setup at the same moment puts its folders as well.
+        var temp = Directory.CreateDirectory(Path.Combine(TestDataFolder.Root, "setup-" + Guid.NewGuid().ToString("N"))).FullName;
+        var error = Assert.Throws<InvalidOperationException>(() => Engine.ExtractEngine(new PayloadInfo { EngineSha256 = hash }, new MemoryStream([1, 2, 3]), temp));
         Assert.Matches("Prüfsumme|checksum", error.Message); // German or English, after the Windows language
-        Assert.True(Directory.GetDirectories(Path.GetTempPath(), "EmberDeckSetup-*").Length <= before);
+        Assert.Empty(Directory.GetFileSystemEntries(temp));
+        // With the right hash that is where it goes.
+        using (Engine.ExtractEngine(new PayloadInfo { EngineSha256 = Convert.ToHexString(SHA256.HashData(new byte[] { 1, 2, 3 })).ToLowerInvariant() }, new MemoryStream([1, 2, 3]), temp))
+            Assert.StartsWith("EmberDeckSetup-", Path.GetFileName(Assert.Single(Directory.GetDirectories(temp))));
+        Directory.Delete(temp, true);
     }
 
     [Fact]

@@ -11,9 +11,8 @@ namespace EmberDeck.Tests;
 [Collection("AppPaths")]
 public sealed class ReportContextTests
 {
-    private static JsonObject[] Lines(string area) => File.Exists(Path.Combine(AppPaths.Root, "emberdeck.log"))
-        ? File.ReadAllLines(Path.Combine(AppPaths.Root, "emberdeck.log")).Where(l => l.Contains($"\"area\":\"{area}\"", StringComparison.Ordinal)).Select(l => JsonNode.Parse(l)!.AsObject()).ToArray()
-        : [];
+    private static JsonObject[] Lines(string area) => TestDataFolder.LogLines()
+        .Where(l => l.Contains($"\"area\":\"{area}\"", StringComparison.Ordinal)).Select(l => JsonNode.Parse(l)!.AsObject()).ToArray();
 
     [Fact]
     public void The_ring_keeps_the_newest_300_in_order()
@@ -379,9 +378,14 @@ public sealed class ReportContextTests
     [Fact]
     public async Task The_measurement_takes_about_two_seconds_and_never_throws()
     {
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        var facts = await PerfSnapshot.CaptureAsync(null, CancellationToken.None);
-        Assert.InRange(clock.Elapsed.TotalSeconds, 1.5, 3.0);
+        Assert.Equal(TimeSpan.FromSeconds(2), PerfSnapshot.Window);
+        var time = new SteppedTime();
+        var measuring = PerfSnapshot.CaptureAsync(null, CancellationToken.None, time);
+        await Hang.Until(() => time.Running == 1, "the measurement has begun");
+        time.Advance(PerfSnapshot.Window - TimeSpan.FromMilliseconds(1));
+        Assert.False(measuring.IsCompleted);
+        time.Advance(TimeSpan.FromMilliseconds(1));
+        var facts = await measuring.WaitAsync(Hang.Limit);
         Assert.NotNull(facts.CpuPercent);
         Assert.InRange(facts.CpuPercent!.Value, 0, 100);
         Assert.True(facts.HostWorkingSetMB > 0);
@@ -391,12 +395,10 @@ public sealed class ReportContextTests
         Assert.Null(facts.WebViewWorkingSetMB);
         Assert.True(facts.UptimeMinutes >= 0);
 
-        // Cancelled: at once, without the CPU share.
+        // Cancelled: at once (the time stands still), without the CPU share.
         using var cancel = new CancellationTokenSource();
         cancel.Cancel();
-        clock.Restart();
-        var quick = await PerfSnapshot.CaptureAsync(null, cancel.Token);
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1));
+        var quick = await PerfSnapshot.CaptureAsync(null, cancel.Token, time).WaitAsync(Hang.Limit);
         Assert.Null(quick.CpuPercent);
         Assert.True(quick.HostWorkingSetMB > 0);
     }
