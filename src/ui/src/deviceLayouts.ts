@@ -274,13 +274,19 @@ export function shownDeviceLayout(profile: Profile, form: DeviceLayout["form"]):
 }
 
 /** Every page of the profile: the panel's pages of every view and the own pages of custom device layouts. For
- * everything that looks for a widget or a state by id wherever it is. */
+ * everything that looks for a widget or a state by id wherever it is. What has to reach all that is stored: `storedPages`. */
 export function allPages(profile: Profile): Page[] {
   return [
     ...modes.flatMap((mode) => profile.layouts[mode] ?? []),
     ...(profile.deviceLayouts ?? []).flatMap((layout) => layout.mode === "custom" ? layout.pages ?? [] : []),
   ];
 }
+
+/** Every page that stands in the profile, also those a layout still holds while it shows the Start dashboard (mode "auto"): nobody
+ * sees them, but they are saved, exported and could be shown again. For the marks of an import and the export without personal
+ * content. */
+export const storedPages = (profile: Profile): Page[] =>
+  [...modes.flatMap((mode) => profile.layouts[mode] ?? []), ...(profile.deviceLayouts ?? []).flatMap((layout) => layout.pages ?? [])];
 
 /** Text scale of a layout: its own value, else the default of its form, kept between 0.7 and 1.4. The viewport is not
  * used yet; it is part of the call so a size-dependent rule can come without changing the callers. */

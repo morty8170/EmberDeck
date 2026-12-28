@@ -2,7 +2,7 @@
 // an import keeps this PC's device settings, and an export "for sharing" leaves them out together with personal content.
 import type { Profile, ShortcutStep } from "./types";
 import type { AudioDeviceRef } from "./audioProfiles";
-import { allPages } from "./deviceLayouts";
+import { storedPages } from "./deviceLayouts";
 import { sourceNames, type Action, type CustomWidget, type DataSource } from "./custom";
 import { msg, t } from "./i18n";
 import { shareableUrl } from "./widgetShare";
@@ -154,8 +154,8 @@ export function shareableProfile(profile: Profile): Profile {
     if (audio.input) audio.input = sharedDevice("Capture");
     for (const device of audio.devices ?? []) Object.assign(device, sharedDevice(device.flow));
   }
-  // Device layouts (phone, tablet) travel along; the widgets on their own pages are cleaned like the panel's.
-  for (const page of allPages(p))
+  // Device layouts (phone, tablet) travel along; the widgets on their pages, shown or not, are cleaned like the panel's.
+  for (const page of storedPages(p))
     for (const w of page.widgets) {
       const c = w.config;
       delete c.notes; delete c.lists; delete c.photoSource; delete c.newsFeeds; delete c.githubRepos;
