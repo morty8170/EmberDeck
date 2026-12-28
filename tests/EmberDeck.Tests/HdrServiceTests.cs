@@ -224,6 +224,19 @@ public sealed class HdrServiceTests
     }
 
     [Fact]
+    public async Task SlowScreensInARowAllGetTheirTurn()
+    {
+        // Windows answers and takes every wish, but no screen follows: each switch looks for a while, and the third tap has
+        // waited longer than one switch may take. It is still asked, and says what the others say.
+        const string three = "screen-3";
+        var screens = new FakeScreens(Off(One), Off(Two), Off(three)) { Follows = false };
+        var service = new HdrService(screens, look => look <= TimeSpan.FromMilliseconds(100) ? Task.Delay(900) : Task.CompletedTask, TimeSpan.FromMilliseconds(1500));
+        Task<HdrScreen>[] taps = [service.SetAsync(One, true), service.SetAsync(Two, true), service.SetAsync(three, true)];
+        foreach (var tap in taps) Assert.Equal(HdrProblem.NotSwitched, await Refused(tap));
+        Assert.Equal([One, Two, three], screens.Sent.Select(sent => sent.Id).Order());
+    }
+
+    [Fact]
     public async Task AnswersAreNotWaitedForForever()
     {
         using var hold = new ManualResetEventSlim();
@@ -235,9 +248,84 @@ public sealed class HdrServiceTests
         Assert.Equal(HdrProblem.NoAnswer, await Refused(stuck));
         // Nobody knows what the screen does now, and it no longer claims to be switching.
         Assert.Equal(new HdrScreen(One, HdrState.Unknown), service.Of(One));
+        // Another tap is told so at once instead of waiting again.
+        Assert.True(service.SetAsync(Two, true).IsFaulted);
         hold.Set();
         await Eventually(() => service.Of(One) == new HdrScreen(One, HdrState.On));
         Assert.Equal([(One, true)], screens.Sent); // the wish that gave up never comes later
+        // Windows answers again: a new tap on the screen that gave up is a new wish, not the old failure.
+        Assert.Equal(HdrState.On, (await service.SetAsync(Two, true).WaitAsync(Soon)).State);
+        Assert.Equal([(One, true), (Two, true)], screens.Sent);
+    }
+
+    /// <summary>A service whose switch of screen one hangs in Windows and has been given up.</summary>
+    private static async Task<HdrService> Stuck(FakeScreens screens)
+    {
+        var service = Service(screens, TimeSpan.FromMilliseconds(100));
+        await service.ReadAsync();
+        Assert.Equal(HdrProblem.NoAnswer, await Refused(service.SetAsync(One, true)));
+        return service;
+    }
+
+    [Fact]
+    public async Task WhileOneScreenHangsTheOthersAreStillRead()
+    {
+        using var hold = new ManualResetEventSlim();
+        var screens = new FakeScreens(Off(One), Off(Two)) { HoldSet = hold };
+        var service = await Stuck(screens);
+        screens.Now(Off(One), On(Two)); // switched in the Windows settings meanwhile
+        await service.ReadAsync().WaitAsync(Soon);
+        Assert.Equal(new HdrScreen(Two, HdrState.On), service.Of(Two));
+        Assert.Equal(new HdrScreen(One, HdrState.Unknown), service.Of(One));
+        hold.Set();
+        await Eventually(() => service.Of(One).State == HdrState.On);
+    }
+
+    [Fact]
+    public async Task WhenReadingHangsAsWellNobodyIsToldAnOldStateAsNew()
+    {
+        // The read does not end, so the regular update counts it as missed and shows every screen as unknown.
+        using var hold = new ManualResetEventSlim();
+        var screens = new FakeScreens(Off(One), Off(Two)) { HoldSet = hold };
+        var service = await Stuck(screens);
+        screens.HoldRead = hold;
+        var read = service.ReadAsync();
+        Assert.False(read.IsCompleted);
+        Assert.Same(read, service.ReadAsync()); // and no second one piles up behind it
+        hold.Set();
+        await read.WaitAsync(Soon);
+    }
+
+    [Fact]
+    public async Task AReadFromWhileItHungNeverComesBackLater()
+    {
+        using var hold = new ManualResetEventSlim();
+        using var old = new ManualResetEventSlim();
+        var screens = new FakeScreens(Off(One)) { HoldSet = hold };
+        var service = await Stuck(screens);
+        screens.ReadStarted.Reset();
+        screens.HoldRead = old;
+        var read = service.ReadAsync(); // has seen "off"
+        Assert.True(screens.ReadStarted.Wait(Soon));
+        screens.HoldRead = null;
+        hold.Set();
+        await Eventually(() => service.Of(One) == new HdrScreen(One, HdrState.On));
+        old.Set();
+        await read.WaitAsync(Soon);
+        Assert.Equal(HdrState.On, service.Of(One).State);
+    }
+
+    [Fact]
+    public async Task AWishGivenUpWhileLookingIsNeverSentLater()
+    {
+        // Windows hangs before it was asked to switch: the person has long read "no answer" when it comes back.
+        using var hold = new ManualResetEventSlim();
+        var screens = new FakeScreens(Off(One)) { HoldRead = hold };
+        var service = Service(screens, TimeSpan.FromMilliseconds(100));
+        Assert.Equal(HdrProblem.NoAnswer, await Refused(service.SetAsync(One, true)));
+        hold.Set();
+        await Eventually(() => service.Of(One) == new HdrScreen(One, HdrState.Off));
+        Assert.Empty(screens.Sent);
     }
 
     [Fact]
@@ -267,7 +355,9 @@ public sealed class HdrServiceTests
         var change = service.SetAsync(One, true);
         Assert.True(screens.SetStarted.Wait(Soon));
         screens.Now(); // Windows names no screen for a moment
+        var reads = screens.Reads;
         await service.ReadAsync().WaitAsync(Soon);
+        Assert.Equal(reads, screens.Reads); // Windows is left alone while it switches
         Assert.Equal(new HdrScreen(One, HdrState.Off, Busy: true), service.Of(One));
         Assert.Equal(On(Two).State, service.Of(Two).State);
         screens.Now(Off(One), On(Two));
@@ -344,6 +434,17 @@ public sealed class HdrServiceTests
         Assert.Equal("[]", service.State([])!.ToJsonString());
         Assert.Equal("""{"id":"screen-1","state":"off","busy":true}""", new HdrScreen(One, HdrState.Off, Busy: true).ToJson().ToJsonString());
     }
+
+    /// <summary>One line for the log when Windows changed the refresh rate with HDR; nothing for a rounding difference or a
+    /// rate Windows does not tell.</summary>
+    [Theory]
+    [InlineData(143.97, 59.94, true, "refresh rate 144 Hz before, 59.9 Hz after switching on")]
+    [InlineData(60, 60.5, false, "refresh rate 60 Hz before, 60.5 Hz after switching off")]
+    [InlineData(60, 59.94, true, null)]
+    [InlineData(0, 60, true, null)]
+    [InlineData(60, 0, true, null)]
+    public void AChangedRefreshRateIsWrittenDown(double before, double after, bool on, string? line) =>
+        Assert.Equal(line, HdrService.RateChange(before, after, on));
 
     [Theory]
     [InlineData(Win32Code.NotSupported, HdrState.Unsupported)] // no driver that knows it
