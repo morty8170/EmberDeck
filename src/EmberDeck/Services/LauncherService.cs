@@ -300,11 +300,12 @@ public static class LauncherService
         var target = WebTarget(name) ?? SettingsTarget(name) ?? throw new InvalidOperationException("Unbekanntes Windows-Ziel.");
         Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
     }
-    /// <summary>Fixed Windows pages and apps: sound, display, the network status (where the network profile is set to
+    /// <summary>Fixed Windows pages and apps: sound, the volume of each program, display, the network status (where the network profile is set to
     /// "Private" for phones and tablets) and Discord.</summary>
     internal static string? SettingsTarget(string name) => name switch
     {
         "audio" => "ms-settings:sound",
+        "volumes" => "ms-settings:apps-volume",
         "display" => "ms-settings:display",
         "network" => "ms-settings:network-status",
         "discord" => "discord://-/",
