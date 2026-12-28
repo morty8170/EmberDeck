@@ -26,6 +26,72 @@ const release = (version: string, de: string[], en: string[], details?: { de: Re
     } });
 
 export const releases: Release[] = [
+  release("0.36.0", [
+    "Eigene Widgets baust du jetzt direkt auf dem Dashboard: lang drücken, „Widget bearbeiten“, dann antippen, was du sehen willst. Sie sehen auch ruhiger aus.",
+    "Neues Widget „HDR“: Schalte HDR für jeden Bildschirm mit einem Tipp an und aus, auch vom Handy oder Tablet.",
+    "Was du selbst baust, startet sofort. Willst du lieber gefragt werden, schalte „Jedes Mal fragen“ ein.",
+  ], [
+    "Build your own widgets right on the dashboard: hold one, tap “Edit widget”, then tap what you want to see. They look calmer, too.",
+    "New “HDR” widget: switch HDR of each screen on and off with one tap, also from your phone or tablet.",
+    "What you build yourself starts at once. If you would rather be asked, switch on “Ask every time”.",
+  ], {
+    de: {
+      added: [
+        "HDR: Das neue Widget zeigt für jeden Bildschirm einen Schalter, benannt danach, wo er steht. Kann ein Bildschirm kein HDR, steht das da. Beim Umschalten kann er kurz dunkel werden, das macht Windows. Ein Handy oder Tablet braucht dafür das Recht „PC-Steuerung“.",
+        "Eigene Widgets: acht fertige zum Loslegen, eine Suche, die Alltagswörter versteht, und Symbole für deine Knöpfe. Zustände stehen auf Wunsch in Worten da statt als 1 und 0.",
+        "iPhone und iPad koppeln: Fotografiere in EmberDeck einfach den Code am PC. Abtippen geht weiter. Das Foto bleibt auf dem Gerät.",
+        "Die Seite zeigt dir Schritt für Schritt, wie EmberDeck auf den Home-Bildschirm kommt.",
+      ],
+      changed: [
+        "Eigene Widgets bearbeiten: Links steht alles zur Auswahl, rechts dein echtes Widget. Tippe an, was du sehen willst, tippe ein Teil an, um es zu ändern, und zieh, um zu sortieren. Gespeichert wird sofort, und jeder Schritt lässt sich zurücknehmen. Das ersetzt den Baukasten, deine Widgets und Vorlagen bleiben.",
+        "Eigene Widgets sehen am PC ruhiger aus, auch die, die du schon hast: Werte in der Mitte, ohne Kästen, Zahlen in der Textfarbe. Deine eigenen Farben bleiben.",
+        "Deine Shortcuts und die Knöpfe deiner eigenen Widgets starten sofort, auch Neustart und Herunterfahren. Mit „Jedes Mal fragen“ siehst du vorher, was gleich passiert.",
+        "Was aus einer fremden Datei kommt, fragt einmal, vor dem ersten Start, und zeigt alles, was es tut. Shortcuts, die schon vorher gefragt haben, fragen weiter, bis du „Nicht mehr fragen“ anhakst.",
+        "Shortcuts mit mehreren Schritten: Klappt ein Schritt nicht, sagt die Meldung welcher, und danach läuft nichts mehr.",
+        "Shortcuts vom Handy: Das Gerät braucht die Rechte für jeden Schritt. Nimmst du ihm ein Recht, hört der Shortcut auf.",
+        "Der QR-Code für iPhone und iPad gilt jetzt 10 Minuten.",
+        "Wechselst du zu einer älteren Version zurück, bleibt mehr erhalten: Neuere Kacheln, Tastenkürzel und Shortcuts warten im Profil. Dort steht dann „Braucht ein neueres EmberDeck.“",
+      ],
+      fixed: [
+        "Sicherheit: Discord-Knöpfe in einem Widget aus einer fremden Datei fragten nie. Jetzt fragen sie vor dem ersten Start.",
+        "Sicherheit: Stellst du dein Profil aus einer Datei wieder her, sind ihre Tastenkürzel zuerst ausgeschaltet.",
+        "Der OLED-Schutz endete, wenn sich nur HDR, Farben oder Bildrate eines Bildschirms änderten.",
+        "Ein größeres eigenes Widget konnte weniger zeigen als ein kleineres. Aktionen auf Ringen, Balken und Verläufen taten nichts.",
+        "Lehnt Windows, Discord oder Home Assistant etwas ab, liest du jetzt den Grund.",
+        "Mit großer Schrift war der Code zum Koppeln von iPhone und iPad abgeschnitten.",
+        "Android-App: Nach dem Drehen des Handys waren zwei Bildschirme an den Seiten abgeschnitten.",
+        "Ein Timer konnte stumm bleiben, wenn im selben Moment ein anderer angehalten wurde.",
+      ],
+    },
+    en: {
+      added: [
+        "HDR: the new widget shows a switch for every screen, named by where it stands. If a screen has no HDR, it says so. The screen can go dark for a moment while Windows switches. A phone or tablet needs the right “PC controls” for it.",
+        "Your own widgets: eight ready-made ones to start from, a search that understands everyday words, and symbols for your buttons. If you like, states stand there in words instead of 1 and 0.",
+        "Pairing an iPhone or iPad: in EmberDeck, just photograph the code on the PC. Typing it still works. The photo stays on the device.",
+        "The page shows you step by step how EmberDeck gets onto the Home Screen.",
+      ],
+      changed: [
+        "Editing your own widgets: everything to choose from is at the left, your real widget at the right. Tap what you want to see, tap a part to change it, and drag to sort. It is saved at once, and every step can be undone. This replaces the builder; your widgets and templates stay.",
+        "Your own widgets look calmer on the PC, also those you already have: values in the middle, without boxes, numbers in the colour of the text. Your own colours stay.",
+        "Your shortcuts and the buttons of your own widgets start at once, also restart and shut down. With “Ask every time” you see beforehand what is about to happen.",
+        "What comes from somebody else's file asks once, before its first start, and shows everything it does. Shortcuts that asked before go on asking until you tick “Don't ask again”.",
+        "Shortcuts with several steps: if a step does not work, the message says which one, and nothing runs after it.",
+        "Shortcuts from your phone: the device needs the rights for every step. If you take a right away, the shortcut stops.",
+        "The QR code for iPhone and iPad is now valid for 10 minutes.",
+        "If you go back to an older version, more stays: newer tiles, hotkeys and shortcuts wait in your profile. They then say “Needs a newer EmberDeck.”",
+      ],
+      fixed: [
+        "Security: Discord buttons in a widget from somebody else's file never asked. Now they ask before their first start.",
+        "Security: when you restore your profile from a file, its hotkeys are switched off at first.",
+        "OLED protection ended when only HDR, the colours or the refresh rate of a screen changed.",
+        "A larger widget of your own could show less than a smaller one. Actions on rings, bars and graphs did nothing.",
+        "When Windows, Discord or Home Assistant refuses something, you now read the reason.",
+        "With large print, the code for pairing an iPhone or iPad was cut off.",
+        "Android app: after turning the phone, two screens were cut off at the sides.",
+        "A timer could stay silent when another one was paused at the same moment.",
+      ],
+    },
+  }),
   release("0.35.3", [
     "Nach dem Tippen bleibt kein Rahmen mehr stehen, weder um Widgets und Kacheln noch um die Menüleiste. Auch nicht auf Handy und Tablet.",
     "Updates beenden EmberDeck jetzt sauber. Danach steht nicht mehr „EmberDeck wurde nicht normal beendet“ da, obwohl alles in Ordnung war.",

@@ -6,6 +6,87 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 
 ## [Unreleased]
 
+### Added
+
+- **HDR with one tap.** The new **HDR** widget has a switch for every screen that supports it, named by where the screen
+  stands (**Left**, **Links**). A phone or tablet with the right **PC controls** (**PC-Steuerung**) can use it as well, also
+  one that had this right before the update. A screen without HDR, one with a mirrored picture or one whose HDR Windows
+  holds back says so. The screen can go dark for a moment while Windows switches.
+  [Pages and widgets](docs/user-guide.md#pages-and-widgets).
+- **Eight ready-made widgets to start from** when you build your own, a search that understands everyday words, and symbols
+  for your buttons. States such as do not disturb can stand there in words instead of 1 and 0.
+  [Your own widgets](docs/user-guide.md#your-own-widgets).
+- **Pair an iPhone or iPad with a photo of the code.** The page shows step by step how EmberDeck gets onto the Home Screen,
+  with the names of the buttons in your browser. In EmberDeck there, tap **Photograph the code** (**Code fotografieren**)
+  and take a picture of the QR code on the PC; typing the short code still works. The photo is read on the device and not
+  sent anywhere. Checked in Safari's engine on the PC, not yet on a real iPhone or iPad.
+  [On an iPhone or iPad](docs/phone-and-tablet.md#on-an-iphone-or-ipad).
+
+### Changed
+
+- **You build your own widgets right on the dashboard.** Hold a custom widget and tap **Edit widget** (**Widget
+  bearbeiten**): everything it can show stands on a shelf at the left, your real widget at the right. Tap to add, tap a part
+  to change it, drag to sort. Every change is saved at once, and undo goes back step by step. It works for the widgets of a
+  phone or tablet in **Phone & tablet** (**Handy & Tablet**) too. This replaces the widget builder; your widgets and
+  templates stay.
+- **Your own widgets look calmer on the PC, also those you already have.** Values stand in the middle of the card without
+  boxes, numbers have the colour of the text, the unit stands below and a ring has its name under it. Colours you chose
+  yourself stay.
+- **What you build yourself starts at once.** Shortcuts with several steps, scripts, key combinations and programs with
+  arguments no longer ask, and neither do the buttons of your own widgets, not even for restart and shut down. To see before
+  every start what is about to happen, switch on **Ask every time** (**Jedes Mal fragen**) for that shortcut or button. The
+  **PC actions** widget, the **PC controls** and the menu bar ask as before.
+  [Shortcuts](docs/user-guide.md#shortcuts-pc-actions-and-hotkeys).
+- **What comes from somebody else's file asks once**, before its first start, and shows everything it does. Steps that can
+  do no harm, such as music or volume, do not ask. Shortcuts marked before this version (imported ones, and those with
+  **Confirm before running**, **Vor dem Ausführen bestätigen**) go on asking every time until you tick **Don't ask again**
+  (**Nicht mehr fragen**).
+- **The question before a start is clearer.** It says in plain words why it asks and what happens, and marks names that come
+  with the profile and steps that come from a file. On a phone or tablet it opens at its first line, with the answers always
+  in sight.
+- **Shortcuts with several steps** are checked as a whole before the first step runs. When a step fails, the message names it
+  and nothing after it runs. A shortcut that is still running does not start a second time.
+- **Shortcuts from a phone or tablet** need the rights of every step. They stop when you remove the device, change its rights
+  or switch off, at the PC, the way it came in by (home network, cable or VPN).
+- **The QR code for an iPhone or iPad is valid for 10 minutes**, like the short code. The window on the PC says until when,
+  and turns to the next step as the device gets there.
+- **While the PC is off**, the page on an iPhone or iPad says what to check and offers **Try again** (**Erneut versuchen**).
+  The icon on the Home Screen is meant to open EmberDeck even then, and after the phone was locked the connection should
+  return sooner; neither has been tried on a real device yet.
+- **Going back to an older version costs less from now on.** A tile, a part of your own widget, a hotkey or a shortcut that
+  only a newer version knows stays in the profile and waits for it; there EmberDeck says **Needs a newer EmberDeck.**
+  (**Braucht ein neueres EmberDeck.**). Before, the whole card, shortcut or all hotkeys were lost.
+- **An export with Leave out personal data (Persönliches weglassen)** also empties what the steps of a shortcut hold: texts,
+  files, devices, homes and people.
+
+### Fixed
+
+- **OLED protection stays on** when only HDR, the colours or the refresh rate of a screen change, and the black picture goes
+  back to its screen if Windows moved it.
+- **Custom widgets:** a larger card could show less than a smaller one, with names cut off and rings or switches missing. An
+  action chosen for a ring, bar or graph did nothing. In English, a microphone switch read "on" while the microphone was
+  open.
+- **When something does not work, you read why:** a PC action Windows refuses inside a shortcut (for example hibernation that
+  is switched off), something Discord (optional) refuses, or a connection to Home Assistant (optional) that is lost during a
+  tap.
+- **Pairing an iPhone or iPad:** with large print, the window on the PC and the first-run setup cut off the code or had to be
+  scrolled. A pairing that hangs because Safari holds the connection goes on by itself. Correcting a character in the middle
+  of the code no longer moves the cursor to the end, and with the phone held sideways, what went wrong stands beside the form.
+- **EmberDeck app for Android:** the set-up screen and **PC not reachable** (**PC nicht erreichbar**) were cut off on both
+  sides after the phone was turned back upright.
+- **A timer rings** also in the rare case that another timer is paused or ends at the same moment.
+- **Frame rate measurement:** ending it at a bad moment could close EmberDeck.
+
+### Security
+
+- **Several steps out of somebody else's file ask once even if you have every single one of them already**, because their order
+  came from the file.
+- **Discord buttons (mute, deafen) of a widget from somebody else's file ask** before their first start. Until now they never
+  did.
+- **Hotkeys out of a file you import in the recovery dialog come switched off**, because a key press asks nobody.
+- **A script that is exchanged while the question is open on a phone or tablet** no longer starts.
+- **A profile or widget file that gives a field twice** is refused.
+
 ## [0.35.3] - 2026-12-28
 
 ### Security
