@@ -47,7 +47,7 @@
     <string name="notices_texts">Absender und Text</string>
     <string name="notices_texts_more">Wie in der Mitteilung selbst, gekürzt</string>
     <string name="notices_silent">Auch lautlose</string>
-    <string name="notices_stays">Bleibt auf dem Handy: Einmalcodes und Passwörter, soweit die App sie erkennt, dein Arbeitsprofil, Musik und laufende Anzeigen.</string>
+    <string name="notices_stays">Bleibt auf dem Handy: Einmalcodes und Passwörter, soweit die App sie erkennt, dein Arbeitsprofil, Musik, laufende Anzeigen und was du für eine einzelne App auf dem Sperrbildschirm ausblendest.</string>
     <string name="notices_apps">Apps</string>
     <string name="notices_search">App suchen</string>
     <string name="notices_social">Nachrichten und Soziales</string>

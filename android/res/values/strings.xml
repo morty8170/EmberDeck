@@ -50,7 +50,7 @@
     <string name="notices_texts">Sender and text</string>
     <string name="notices_texts_more">As in the notification itself, shortened</string>
     <string name="notices_silent">Silent ones too</string>
-    <string name="notices_stays">Stays on the phone: one-time codes and passwords as far as the app recognises them, your work profile, music and ongoing displays.</string>
+    <string name="notices_stays">Stays on the phone: one-time codes and passwords as far as the app recognises them, your work profile, music, ongoing displays, and what you hide on the lock screen for a single app.</string>
     <string name="notices_apps">Apps</string>
     <string name="notices_search">Search for an app</string>
     <string name="notices_social">Messages and social</string>
