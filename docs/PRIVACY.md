@@ -149,8 +149,8 @@ for connections from your own home network. It is described in [Phone and tablet
   only, for EmberDeck's program. EmberDeck creates it after you confirm (or the installer, for all users, if you chose
   a phone or tablet).
 - **The page in the browser:** the browser of a phone or tablet may keep EmberDeck's page (its start page, scripts and
-  manifest, none of your data), so that its icon opens while the PC is off. A photo of the pairing code is read on the
-  device and never sent.
+  manifest, none of your data). It is meant to let the icon open while the PC is off. A photo of the pairing code is
+  read on the device and never sent.
 - **No encryption:** the connection is plain HTTP on your home network, also when a phone uses the slower HTTP
   connection instead of the live one (Safari). Pairing and every command are signed, but the content that the phone
   shows can be read by anyone who can read your Wi-Fi traffic.

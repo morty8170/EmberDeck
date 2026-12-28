@@ -158,8 +158,8 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   TCP-Port `47823` nur für das private Profil und das lokale Subnetz, nur für EmberDecks Programm. EmberDeck legt sie
   nach deiner Bestätigung an (oder der Installer bei „für alle Benutzer“, wenn du „Handy & Tablet“ gewählt hast).
 - **Die Seite im Browser:** Der Browser eines Handys oder Tablets darf EmberDecks Seite behalten (Startseite, Skripte und
-  Manifest, keine deiner Daten), damit das Symbol auch aufgeht, solange der PC aus ist. Ein Foto des Kopplungscodes wird
-  auf dem Gerät gelesen und nie verschickt.
+  Manifest, keine deiner Daten). Das soll das Symbol auch dann öffnen, wenn der PC aus ist. Ein Foto des
+  Kopplungscodes wird auf dem Gerät gelesen und nie verschickt.
 - **Keine Verschlüsselung:** Die Verbindung ist einfaches HTTP im Heimnetz, auch wenn ein Handy statt der
   Live-Verbindung die langsamere HTTP-Verbindung nutzt (Safari). Kopplung und jeder Befehl sind signiert, aber den
   Inhalt, den das Handy zeigt, kann mitlesen, wer deinen WLAN-Verkehr lesen kann.

@@ -67,8 +67,9 @@ dashboard and reconnects by itself.
   [Direct controls](#direct-controls).
 - If the PC is off or asleep, the phone says so calmly (for example **PC is asleep or off · last connected 22:14**)
   and keeps trying; when the PC is back it continues without you doing anything. **Try again** (**Erneut versuchen**)
-  tries at once. Safari keeps EmberDeck's page after the first visit at home, so the icon on an iPhone or iPad opens it
-  even while the PC is off. (iOS may clear that at any time; then its own error page shows until the PC is back.)
+  tries at once. The icon on an iPhone or iPad is meant to open EmberDeck even while the PC is off: once you have
+  opened EmberDeck from the Home Screen at home, iOS may keep its page. (It may also clear it at any time; then its own
+  error page shows until the PC is back.)
 - After an EmberDeck update, the phone reloads itself (**EmberDeck was updated – reloading in 5 s**).
 - The phone normally keeps one live connection (WebSocket) to the PC. If it cannot be opened (Safari on iPhone and iPad
   sometimes leaves it hanging), the page switches by itself to a slower connection over plain HTTP requests and tries
@@ -1143,7 +1144,7 @@ the browser history; after **Reload**, scan the QR code again or pair with the s
 | Code | What the phone says | Meaning | What to do |
 | --- | --- | --- | --- |
 | `E-BOOT-ERROR` | **EmberDeck could not start.** | The page arrived, but its start failed in the browser. | Reload. If that does not help: update the browser and turn off an ad blocker or data saver for the page; on Android use the [EmberDeck app](#the-emberdeck-app-android). |
-| `E-BOOT-TIMEOUT` | **EmberDeck does not load.** | The page arrived, but its files did not within 15 seconds; usually a weak or stuck connection. If the page still starts, the PC is not told. | Reload. Over Wi-Fi: phone and PC on the same Wi-Fi, closer to the router. Over the cable: cable plugged in and **Allow the USB connection** (**USB-Verbindung erlauben**) on at the PC. Is EmberDeck running? |
+| `E-BOOT-TIMEOUT` | **EmberDeck does not load.** | The page arrived, but its files did not within 15 seconds; usually a weak or stuck connection. Or the browser had kept the page and the PC does not answer. If the page still starts, the PC is not told. | Reload. Over Wi-Fi: phone and PC on the same Wi-Fi, closer to the router. Over the cable: cable plugged in and **Allow the USB connection** (**USB-Verbindung erlauben**) on at the PC. Is EmberDeck running? |
 | `E-BROWSER-OLD` | **This browser is too old for EmberDeck.** On iPhone and iPad: **This device's system is too old for EmberDeck.** | The browser lacks what the page needs, or cannot read its files. On iPhone and iPad every browser depends on the system. | iPhone and iPad: update to iOS or iPadOS 17 or later (**Settings → General → Software Update**), then reload. A device that cannot be updated to version 17, such as an iPad that ends at iPadOS 15, cannot show EmberDeck. Others: update the browser (Chrome 122 or later) and reload; on Android use the [EmberDeck app](#the-emberdeck-app-android). |
 | `E-LOAD-TIMEOUT` | **EmberDeck is taking unusually long to load.** | The dashboard's main file has not arrived after 15 seconds; the page keeps waiting. If it still arrives and the page starts, the PC is not told (a slow start is no failure). | **Reload** often helps. Over Wi-Fi: phone and PC on the same network, a weak Wi-Fi is the usual cause. Over the cable: is it still plugged in? |
 | `E-LOAD-FAILED` | **EmberDeck could not be loaded. Please reload the page.** | The dashboard's files failed to load, also after the page reloaded itself. | Reload. If it stays like this, the connection is unreliable: over Wi-Fi check the Wi-Fi, over the cable the cable and **Allow the USB connection** (**USB-Verbindung erlauben**) at the PC. |

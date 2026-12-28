@@ -69,9 +69,9 @@ es dein Dashboard und verbindet sich von selbst neu.
   [Direkte Bedienung](#direkte-bedienung).
 - Ist der PC aus oder schläft, sagt das Handy es ruhig (zum Beispiel **PC schläft oder ist aus · zuletzt verbunden
   22:14**) und versucht es weiter; ist der PC zurück, geht es ohne Zutun weiter. **Erneut versuchen** versucht es
-  sofort. Safari behält EmberDecks Seite nach dem ersten Besuch zu Hause, deshalb geht das Symbol auf iPhone und iPad
-  auch auf, solange der PC aus ist. (iOS darf das jederzeit löschen; dann steht dort seine eigene Fehlerseite, bis der
-  PC zurück ist.)
+  sofort. Das Symbol auf iPhone und iPad soll EmberDeck auch öffnen, solange der PC aus ist: Hast du EmberDeck zu Hause
+  einmal vom Home-Bildschirm geöffnet, darf iOS die Seite behalten. (Es darf sie auch jederzeit löschen; dann steht dort
+  seine eigene Fehlerseite, bis der PC zurück ist.)
 - Nach einem EmberDeck-Update lädt das Handy selbst neu (**EmberDeck wurde aktualisiert – lädt neu in 5 s**).
 - Normalerweise hält das Handy eine Live-Verbindung (WebSocket) zum PC. Lässt sie sich nicht öffnen (Safari auf iPhone
   und iPad lässt sie manchmal hängen), wechselt die Seite von selbst auf eine langsamere Verbindung über einfache
@@ -1121,7 +1121,7 @@ koppeln.
 | Code | Was das Handy sagt | Bedeutung | Was tun |
 | --- | --- | --- | --- |
 | `E-BOOT-ERROR` | **EmberDeck konnte nicht starten.** | Die Seite ist angekommen, aber ihr Start ist im Browser gescheitert. | Neu laden. Hilft das nicht: Browser aktualisieren und Werbeblocker oder Datensparmodus für die Seite ausschalten; unter Android die [EmberDeck-App](#die-emberdeck-app-android) nutzen. |
-| `E-BOOT-TIMEOUT` | **EmberDeck lädt nicht.** | Die Seite kam an, ihre Dateien aber nicht binnen 15 Sekunden; meist ist die Verbindung schwach oder hängt. Startet die Seite doch noch, erfährt der PC nichts davon. | Neu laden. Im WLAN: Handy und PC im selben WLAN, näher an den Router. Per Kabel: Kabel steckt, **USB-Verbindung erlauben** am PC an. Läuft EmberDeck? |
+| `E-BOOT-TIMEOUT` | **EmberDeck lädt nicht.** | Die Seite kam an, ihre Dateien aber nicht binnen 15 Sekunden; meist ist die Verbindung schwach oder hängt. Oder der Browser hatte die Seite behalten, und der PC antwortet nicht. Startet die Seite doch noch, erfährt der PC nichts davon. | Neu laden. Im WLAN: Handy und PC im selben WLAN, näher an den Router. Per Kabel: Kabel steckt, **USB-Verbindung erlauben** am PC an. Läuft EmberDeck? |
 | `E-BROWSER-OLD` | **Dieser Browser ist zu alt für EmberDeck.** Auf iPhone und iPad: **Das System dieses Geräts ist zu alt für EmberDeck.** | Dem Browser fehlt, was die Seite braucht, oder er kann ihre Dateien nicht lesen. Auf iPhone und iPad hängt jeder Browser am System. | iPhone und iPad: auf iOS bzw. iPadOS 17 oder neuer aktualisieren (**Einstellungen → Allgemein → Softwareupdate**) und neu laden. Ein Gerät, das sich nicht auf Version 17 aktualisieren lässt, etwa ein iPad, das bei iPadOS 15 endet, kann EmberDeck nicht anzeigen. Andere: Browser aktualisieren (Chrome 122 oder neuer) und neu laden; unter Android die [EmberDeck-App](#die-emberdeck-app-android) nutzen. |
 | `E-LOAD-TIMEOUT` | **EmberDeck lädt ungewöhnlich lange.** | Die Hauptdatei des Dashboards ist nach 15 Sekunden noch nicht da; die Seite wartet weiter. Kommt sie doch noch und startet die Seite, erfährt der PC nichts davon (ein langsamer Start ist kein Fehler). | **Neu laden** hilft oft. Im WLAN: Handy und PC im selben Netz, meist ist das WLAN schwach. Am Kabel: Steckt es noch? |
 | `E-LOAD-FAILED` | **EmberDeck ließ sich nicht laden. Bitte die Seite neu laden.** | Die Dateien des Dashboards ließen sich nicht laden, auch nachdem die Seite selbst neu geladen hat. | Neu laden. Bleibt es so, ist die Verbindung unzuverlässig: im WLAN das WLAN prüfen, am Kabel das Kabel und **USB-Verbindung erlauben** am PC. |
