@@ -173,11 +173,28 @@ describe("audio", () => {
     fakeDeck.reset({ snapshot: { ...emptySnapshot, audio } as Snapshot });
     const name = [...(await render(<LargeMixer />)).querySelectorAll<HTMLElement>(".mix-name")].find((el) => el.textContent === "Music production suite")!;
     expect([...name.querySelectorAll(".mix-word")].map((word) => word.textContent)).toEqual(["Music", "production", "suite"]);
-    expect(name.title).toBe("Music production suite");
+    expect(name.closest<HTMLElement>(".mix-strip")!.title).toBe("Music production suite");
     const value = (part: string, prop: string) => declared("design/widgetLayout.css", part, prop).map((d) => d.value);
     for (const [prop, wanted] of [["display", "inline-block"], ["white-space", "nowrap"], ["overflow", "hidden"], ["text-overflow", "ellipsis"], ["max-width", "100%"]]) expect(value(".mix-word", prop), prop).toEqual([wanted]);
     // The letters follow the widest word, so dots come only below 12 px.
-    expect(value(".mix-title.long", "font-size")).toEqual([expect.stringMatching(/^clamp\(12px,.*\/ var\(--word\)\),1em\)$/), expect.stringMatching(/^clamp\(12px,.*\/ var\(--word\)\),1em\)$/)]);
+    // Where a name has one line, a word with a soft hyphen stays whole and counts whole.
+    expect(value(".mix-title.long", "font-size").map((v) => /^clamp\(12px,.*\/ var\((--\w+)\)\),1em\)$/.exec(v)?.[1])).toEqual(["--word", "--whole", "--whole"]);
+    expect(declared("design/widgetLayout.css", ".mix-word.soft", "white-space")).toContainEqual({ value: "nowrap", context: expect.stringContaining("height < 121px") });
+  });
+
+  it("gives the fader of a flat card the whole strip to grab, name and all", () => {
+    expect(declared("design/widgetLayout.css", ".mix-strip .fader-hit", "inset")).toEqual([{ value: "-3px -2px calc(-1*var(--foot))", context: expect.stringContaining("height < 96px") }]);
+    expect(declared("design/widgetLayout.css", ".mix-strip .fader-hit", "padding")).toEqual([{ value: "3px 2px var(--foot)", context: expect.stringContaining("height < 96px") }]);
+  });
+
+  it("ends the title's button before the list button where both stand close", () => {
+    expect(declared("design/widgetLayout.css", ".widget-open:has(.mix-count)", "margin-inline-end")).toEqual([{ value: "0", context: expect.stringContaining("width < 262px") }]);
+  });
+
+  it("writes no % on a flat card that larger ones leave out", () => {
+    const [low] = declared("design/widgetLayout.css", ".mix-number small", "display").filter((d) => d.value === "none");
+    expect(low.context).toContain("width < 130px");
+    expect(low.context).not.toContain("96px");
   });
 
   it("keeps a mixer name's box inside its strip on a flat card, whose sides are narrower", () => {

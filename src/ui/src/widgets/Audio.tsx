@@ -125,10 +125,12 @@ function Fader({ label, value, sign, onCommit, disabled = false, onRefused }: { 
   );
 }
 /** The words of a name, each in one piece: a line holds whole words only, and a word that is too wide even in the smallest
- * letters ends with "…". One with soft hyphens may break there. `--word`: the widest piece in em, for the letters' size. */
-function StripName({ channel: { name, whole, detail }, em, room = Infinity }: StripProps) {
-  const words = name.split(/\s+/), widest = Math.max(...words.flatMap((word) => word.split("\u00ad").map((part, i, all) => em(i < all.length - 1 ? `${part}-` : part))));
-  return <span className="mix-name" title={whole} style={{ "--word": widest.toFixed(2), "--line": detail ? em(detail).toFixed(2) : 1 } as CSSProperties}>
+ * letters ends with "…". One with soft hyphens may break there. `--word`, `--whole`: the widest piece and the widest word in
+ * em, for the letters' size with two lines and with one. */
+function StripName({ channel: { name, detail }, em, room = Infinity }: StripProps) {
+  const words = name.split(/\s+/), widest = (texts: string[]) => Math.max(...texts.map(em)).toFixed(2);
+  const pieces = words.flatMap((word) => word.split("\u00ad").map((part, i, all) => (i < all.length - 1 ? `${part}-` : part)));
+  return <span className="mix-name" style={{ "--word": widest(pieces), "--whole": widest(words.map((word) => word.replaceAll("\u00ad", ""))), "--line": detail ? em(detail).toFixed(2) : 1 } as CSSProperties}>
     <span className="mix-title long">{words.map((word, i) => <span key={i}>{i > 0 && " "}<span className={word.includes("\u00ad") ? "mix-word soft" : "mix-word"}>{word}</span></span>)}</span>
     {detail && em(detail) * 12 <= room + 8 && <small className="mix-line">{detail}</small>}</span>;
 }
@@ -138,7 +140,7 @@ function MixStrip({ channel, em, room }: StripProps) {
   const { set, refuse, mayControl } = useChannel(channel), { mute, kind, program, spoken: name } = channel;
   const Icon = kind === "input" ? (mute ? MicOff : Mic) : mute ? VolumeX : Volume2;
   return (
-    <div className={`mix-strip kind-${kind}${mute ? " muted" : ""}`}>
+    <div className={`mix-strip kind-${kind}${mute ? " muted" : ""}`} title={channel.whole}>
       {/* The speaker or microphone beside the number shows only where nothing else says it: muted without a button for it, and
           on the smallest card, which has no names (widgetLayout.css). */}
       <Fader label={channel.label} value={channel.volume} onCommit={(volume) => set({ volume })} disabled={!mayControl} onRefused={refuse}
