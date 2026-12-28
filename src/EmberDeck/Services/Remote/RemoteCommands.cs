@@ -223,7 +223,7 @@ public sealed partial class RemoteCommandTable
         ["github.details"] = View(RemoteScopes.None, async (t, c) => await t.Host("github.details", t.DetailArgs(c))),
         ["github.stars"] = View(RemoteScopes.None, async (t, c) => await t.Host("github.stars", new() { ["repo"] = t.SavedRepo(c) })),
         ["spotify.read"] = View(RemoteScopes.Media, async (t, c) => await t.Host("spotify.read", SpotifyRead(c.Args))),
-        ["photos.list"] = View(RemoteScopes.Photos, async (t, c) => await t.Host("photos.list", new() { ["id"] = t.PhotoSource(c) })),
+        ["photos.list"] = View(RemoteScopes.Photos, async (t, c) => PhotoService.ForDevice(await t.Host("photos.list", new() { ["id"] = t.PhotoSource(c) }))),
         // Appointments of the Home Assistant calendars: both data areas.
         ["ha.events"] = View(RemoteScopes.HomeAssistant | RemoteScopes.Calendar, async (t, c) => await t.Host("ha.events", t.CalendarArgs(c))),
         // The hardware detail views (0.34): the hour of history of one group (graphics adapters as in the sensor ids) and
