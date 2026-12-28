@@ -113,6 +113,21 @@ describe("phone page and the host's device rules", () => {
     expect(helper.flags).toBe("i");
   });
 
+  it("the mixer reads exactly the fields the host writes, a device all but the process number and the microphone", () => {
+    const service = stripComments(readFileSync(join(remoteDir, "../AudioService.cs"), "utf8")), read = service.slice(service.indexOf("private JsonNode ReadWindows()"), service.indexOf("internal Task<T> RunAsync"));
+    const [devices, sessions] = [read.slice(read.indexOf("picture.Devices"), read.indexOf("picture.Sessions")), read.slice(read.indexOf("picture.Sessions"), read.indexOf("var state ="))]
+      .map((part) => [...new Set([...part.matchAll(/\["([a-zA-Z]+)"\] =/g)].map((m) => m[1]))].sort());
+    const types = stripComments(readFileSync(join(__dirname, "types.ts"), "utf8"));
+    const fields = (name: string) => [...new RegExp(`interface ${name} \\{([^}]*)\\}`).exec(types)![1].matchAll(/^\s*(\w+)\??:/gm)].map((m) => m[1]).sort();
+    expect(sessions.length).toBeGreaterThan(10);
+    expect(fields("AudioSession")).toEqual(sessions);
+    expect(fields("AudioDevice")).toEqual(devices);
+    expect(read).toContain('state["levels"] = true');
+    const projection = stripComments(readFileSync(join(remoteDir, "RemoteProjection.cs"), "utf8")), start = projection.indexOf("private static JsonObject? AudioSession("), part = projection.slice(start, projection.indexOf("private static JsonNode? Media("));
+    const told = new Set([...part.matchAll(/"([a-zA-Z]+)"/g)].map((m) => m[1]));
+    expect([...told].sort()).toEqual(sessions.filter((field) => field !== "pid" && field !== "mic"));
+  });
+
   it("the preview cuts the live data to exactly the host's state keys, per data area", () => {
     // Finding of the first test on an iPhone: the preview showed more than the device got. The preview's cut and the
     // host's allowlist (SnapshotKeys) name the same keys for every data area, and the always-sent ones alike.

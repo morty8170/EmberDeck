@@ -1,5 +1,7 @@
 // The mixer of a phone or tablet: every channel is a slider on its own surface and a tap mutes it; what does not fit is
 // behind "+N" in a sheet with every channel. Invented devices and apps, handles like the host's.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 import { act } from "react";
@@ -236,4 +238,9 @@ describe("the mixer card with its buttons", () => {
     expect(cardStyle()).toBe("direct");
     expect(getByRole("button", "Ausgabe stummschalten").classList.contains("level-tap")).toBe(true);
   });
+});
+
+it("has the bell of the system sounds on a level in the text's colour, like every line symbol there: the accent is the fill's", () => {
+  const css = readFileSync(join(__dirname, "audioLevel.css"), "utf8");
+  expect(css).toMatch(/\.level-symbol, \.app \.level \.mix-app > svg \{[^}]*\bcolor: inherit;/);
 });

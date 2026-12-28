@@ -7,7 +7,7 @@ import { AudioProfilesSection } from "../AudioProfilesPanel";
 import { useDeckActions, useProfile, useSnapshot } from "../DeckContext";
 import { cardTextScale } from "../featureHooks";
 import { useControlHint, useMayControl } from "../remote/deviceControl";
-import { emWidth } from "../textWidth";
+import { emWidth, linesOf } from "../textWidth";
 import { hostRole } from "../transport";
 import type { Widget } from "../types";
 import { percentSign, t } from "../i18n";
@@ -24,7 +24,7 @@ function nameWords(text: string) {
   return text.split(/(\s+)/).filter(Boolean).map((part, i) => /^\s+$/.test(part) ? part : <span key={i} className="audio-device-word">{part}</span>);
 }
 
-/** Output or input devices as large buttons; tapping one makes it the Windows default (all roles). The name takes at
+/** Output or input devices as large buttons; tapping one makes it the Windows default (AudioService.SetDefault). The name takes at
  * most two lines and ends with "…" (the full name is the button's name and tooltip), never cut in the middle of a word. */
 export function AudioDevices({ flow, label }: { flow: "Render" | "Capture"; label?: string }) {
   const { run, toast } = useDeckActions();
@@ -127,16 +127,17 @@ function Fader({ label, value, sign, onCommit, disabled = false, onRefused }: { 
 /** The words of a name, each in one piece: a line holds whole words only, and a word that is too wide even in the smallest
  * letters ends with "…". One with soft hyphens may break there. `--word`, `--whole`: the widest piece and the widest word in
  * em, for the letters' size with two lines and with one. */
-function StripName({ channel: { name, detail }, em, room = Infinity }: StripProps) {
+function StripName({ channel: { name, detail }, em, room = Infinity, lines = 1 }: StripProps) {
   const words = name.split(/\s+/), widest = (texts: string[]) => Math.max(...texts.map(em)).toFixed(2);
   const pieces = words.flatMap((word) => word.split("\u00ad").map((part, i, all) => (i < all.length - 1 ? `${part}-` : part)));
   return <span className="mix-name" style={{ "--word": widest(pieces), "--whole": widest(words.map((word) => word.replaceAll("\u00ad", ""))), "--line": detail ? em(detail).toFixed(2) : 1 } as CSSProperties}>
     <span className="mix-title long">{words.map((word, i) => <span key={i}>{i > 0 && " "}<span className={word.includes("\u00ad") ? "mix-word soft" : "mix-word"}>{word}</span></span>)}</span>
-    {detail && em(detail) * 12 <= room + 8 && <small className="mix-line">{detail}</small>}</span>;
+    {detail && linesOf(detail, (room + 8) / 12, em) <= lines && <small className="mix-line">{detail}</small>}</span>;
 }
-/** `em`: how wide a text is; `room`: what the name has (px), for a second line that is there whole or not at all. */
-interface StripProps { channel: MixChannel; em: (text: string) => number; room?: number }
-function MixStrip({ channel, em, room }: StripProps) {
+/** `em`: how wide a text is; `room`: what the name has (px), for a second line that is there whole or not at all; `lines`: how
+ * many it may take. */
+interface StripProps { channel: MixChannel; em: (text: string) => number; room?: number; lines?: number }
+function MixStrip({ channel, em, room, lines }: StripProps) {
   const { set, refuse, mayControl } = useChannel(channel), { mute, kind, program, spoken: name } = channel;
   const Icon = kind === "input" ? (mute ? MicOff : Mic) : mute ? VolumeX : Volume2;
   return (
@@ -147,7 +148,7 @@ function MixStrip({ channel, em, room }: StripProps) {
         sign={<>{program && <ProgramSign program={program} />}<span className="mix-state"><Icon /></span></>} />
       <button className="icon-button mix-mute" aria-pressed={mute} aria-disabled={!mayControl || undefined} aria-label={mute ? t("{name}: Stummschaltung aufheben", { name }) : t("{name} stummschalten", { name })}
         onClick={() => set({ mute: !mute })}><Icon size={22} /></button>
-      <StripName channel={channel} em={em} room={room} />
+      <StripName channel={channel} em={em} room={room} lines={lines} />
     </div>
   );
 }
@@ -223,12 +224,22 @@ function MixerBoard({ widget, onOpen, untitled }: MixerProps) {
  * Wichtiges"), scrolling sideways; below it all apps on a tap, the way to the list of programs, the devices and profiles. */
 export function LargeMixer({ selection }: { selection?: Widget }) {
   const { run } = useDeckActions(), [choosing, setChoosing] = useState(false), root = useRef<HTMLDivElement>(null), em = useNameWidth();
-  const { devices, output, mic, audioError, seated, touch, everything, toggle } = useWholeMixer(selection);
+  const { devices, output, mic, audioError, seated, touch, everything, toggle } = useWholeMixer(selection), { fontScale } = useProfile().settings;
+  // How wide a strip is (widgetLayout.css, "The large mixer"), for the line under a name.
+  const strips = useRef<HTMLDivElement>(null), [width, setWidth] = useState(0), count = 1 + seated.length + (mic ? 1 : 0);
+  useLayoutEffect(() => {
+    const el = strips.current;
+    if (!el) return;
+    const measure = () => setWidth(el.clientWidth), observer = new ResizeObserver(measure);
+    measure(); observer.observe(el);
+    return () => observer.disconnect();
+  }, [output?.id]);
+  const line = { em, lines: 2, room: width ? Math.max(Math.min(132, Math.max(98, 84 * fontScale)), Math.min(146, (width - 10 * (count - 1)) / count)) - 16 : undefined };
   if (!output) return <NoOutput error={audioError} />;
   return <div className="mixer-board large" ref={root} {...touch.on}>
-    <div className="mix-strips" role="group" aria-label={t("Lautstärken")}>
-      <MixStrip channel={outputChannel(output, devices)} em={em} />
-      {seated.map((p, i) => p ? <MixStrip key={p.key} channel={programChannel(p, touch, output.id, outputsOf(p, devices).join(", ") || undefined)} em={em} /> : <span key={`free-${i}`} className="mix-free" aria-hidden="true" />)}
+    <div className="mix-strips" role="group" aria-label={t("Lautstärken")} ref={strips}>
+      <MixStrip channel={outputChannel(output, devices)} {...line} />
+      {seated.map((p, i) => p ? <MixStrip key={p.key} channel={programChannel(p, touch, output.id, outputsOf(p, devices).join(", ") || undefined)} {...line} /> : <span key={`free-${i}`} className="mix-free" aria-hidden="true" />)}
       {mic && <MixStrip channel={microphoneChannel(mic)} em={em} />}
     </div>
     <div className="mixer-choices">

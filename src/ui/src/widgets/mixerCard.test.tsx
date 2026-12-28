@@ -8,7 +8,7 @@ import { defaultProfile, newWidget } from "../profile";
 import { emptySnapshot } from "../snapshotStore";
 import { allByRole, cleanup, click, getByRole, key, nameOf, queryByRole, render, settle } from "../test/dom";
 import { fakeDeck } from "../test/fakeDeck";
-import { call, game, just, now, plain, scenarios, session, virtual, type MixerScenario } from "../test/mixerScenarios";
+import { call, game, just, microphone, now, output, plain, scenarios, session, virtual, type MixerScenario } from "../test/mixerScenarios";
 import { asRole } from "../test/roles";
 import type { AudioSession, Snapshot, Widget, WidgetConfig } from "../types";
 import { WidgetContent } from "../widgets";
@@ -314,6 +314,16 @@ describe("the large mixer on the PC", () => {
     await key(document.activeElement!, "Escape");
     expect(queryByRole("dialog", "Apps im Mixer")).toBeNull();
     expect(queryByRole("dialog", "Dein Audiomixer")).not.toBeNull();
+  });
+
+  it("has the output's name in up to two lines, whole or not at all", async () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
+    const named = (name: string) => ({ devices: [output("out", `Lautsprecher (${name})`, { active: true, communications: true }), output("o2", "Demo Monitor (Demo Grafik)"), microphone()], sessions: [music()] });
+    await large(named("Demo PRO X Gaming Headset"));
+    expect(lines()).toEqual(["Demo PRO X Gaming Headset", "", ""]);
+    await large(named("Digitalausgang Raumklangverarbeitung Wohnzimmer"));
+    expect(lines()).toEqual(["", "", ""]);
+    expect(getByRole("slider", "Ausgabe, Digitalausgang Raumklangverarbeitung Wohnzimmer", row())).toBeTruthy();
   });
 
   it("links to Windows' own volume mixer and has no line under its title", async () => {

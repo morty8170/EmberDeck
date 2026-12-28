@@ -19,7 +19,7 @@
 .app .level :is(.level-number, .level-word, .mix-label, .mix-detail, .volume-under) { text-shadow: 0 0 5px color-mix(in srgb, var(--u-base) 85%, transparent), 0 1px 2px color-mix(in srgb, var(--u-base) 70%, transparent); }
 .app .level-number small { color: inherit; font-size: max(12px, .5em); font-weight: 550; letter-spacing: 0; }
 .level-part { display: inline-block; max-width: 100%; overflow: hidden; vertical-align: top; white-space: nowrap; text-overflow: ellipsis; }
-.level-symbol { flex: none; color: inherit; }
+.level-symbol, .app .level .mix-app > svg { flex: none; color: inherit; }
 .level-lock { position: absolute; top: 9px; right: 9px; width: 14px; height: 14px; color: var(--u-dim); }
 .app .level-button { display: flex; align-items: center; justify-content: center; gap: .5em; box-sizing: border-box; width: var(--button, 44px); min-width: 44px; height: var(--button, 44px);
   min-height: 44px; padding: 0; border: 1px solid var(--u-edge); border-radius: 99px; background: color-mix(in srgb, var(--u-ink) 9%, transparent); color: inherit; }
