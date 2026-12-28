@@ -30,3 +30,5 @@ export interface PhoneFiles {
   running: { id: string; name: string; kind: FileKind; size: number; received: number }[];
   list: PhoneFile[]; count: number; photos: number; videos: number; more: boolean;
 }
+/** Where received files go (host "phone.folder"); `refused`: why the folder that was just picked does not work, the one before stays. */
+export interface PhoneFolder { path: string; standard: boolean; state: FolderWord; refused: FolderWord | null }

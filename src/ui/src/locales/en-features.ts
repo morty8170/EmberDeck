@@ -144,6 +144,8 @@ export const enFeatures: Record<string, string> = {
   "Aufnahme": "Capture",
   "Screenshots und die letzten Sekunden als Clip speichern.": "Save screenshots and the last seconds as a clip.",
   "Vom Handy": "From your phone",
+  // A phone that sends the app's name alone (phone/PhoneDesk.tsx).
+  "Neue Mitteilung": "New notification",
   "Mitteilungen und Fotos von deinem Handy.": "Notifications and photos from your phone.",
   // ---- Widget library: what a widget needs (optional services) ----
   "Optional: {what}": "Optional: {what}",

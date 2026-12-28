@@ -55,6 +55,8 @@ internal sealed class RemoteUploadFolder(string file, Func<string> standard, Fun
 
     /// <summary>The folder in use: the person's choice, or the standard one (also when the file is damaged).</summary>
     public string Current => Chosen() ?? standard();
+    /// <summary>The person chose none.</summary>
+    public bool IsStandard => Chosen() == null;
 
     private string? Chosen()
     {

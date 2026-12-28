@@ -65,7 +65,7 @@ describe("HDR, capture and the phone's card in the tables", () => {
 });
 
 describe("the simple cards on the panel", () => {
-  it.each([["hdr", "Noch nichts zu schalten", "Nothing to switch yet"], ["capture", "Noch nichts aufgenommen", "Nothing captured yet"], ["phone", "Noch nichts vom Handy", "Nothing from your phone yet"]] as const)("%s says one calm sentence and asks the host for nothing", async (kind, german, english) => {
+  it.each([["hdr", "Noch nichts zu schalten", "Nothing to switch yet"], ["capture", "Noch nichts aufgenommen", "Nothing captured yet"], ["phone", "Wird gelesen …", "Reading …"]] as const)("%s says one calm sentence and asks the host for nothing", async (kind, german, english) => {
     for (const [language, text] of [["de", german], ["en", english]] as const) {
       setLanguage(language);
       await render(<WidgetContent widget={newWidget(kind)} />);
@@ -105,7 +105,8 @@ describe("a profile with them", () => {
 
   it("keeps the cards and every capture key, also one only a newer version knows, through saving, loading and sharing", () => {
     const keys = { captureKeys: ["screen:0123456789abcdef", "window:front", "clip:30"] }, p = withCards(keys);
-    expect(cards(validateProfile(file(p)))).toEqual([["h", {}], ["c", keys], ["p", {}]]);
+    p.layouts.standard[0].widgets[2].config = { phoneShows: "files" };
+    expect(cards(validateProfile(file(p)))).toEqual([["h", {}], ["c", keys], ["p", { phoneShows: "files" }]]);
     const { profile, repairs } = loadRepairedProfile(file(p));
     expect(repairs).toEqual([]);
     expect(cards(profile)).toEqual(cards(p));

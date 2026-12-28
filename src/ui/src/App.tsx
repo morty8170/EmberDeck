@@ -15,6 +15,7 @@ import { LazyDeviceCenter, LazyPairDialog } from "./devices/lazy";
 import { openStudioAt } from "./devices/studio/openAt";
 import { useDeviceCenter } from "./devices/useDeviceCenter";
 import { openPairing } from "./devices/openDeviceCenter";
+import { PhoneDesk } from "./phone/PhoneDesk";
 import { wishStudioAt } from "./devices/studio/openAt";
 import type { RemoteStatus } from "./commands";
 import { EditTargetDialog } from "./shell/EditTargetDialog";
@@ -700,6 +701,8 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
           }}
         />
       )}
+      {/* What a phone sent stays on this PC: its message and its sheet too. */}
+      {!device && ready && <PhoneDesk quiet={profile.settings.dnd || gameRunning} waits={!!popup} />}
       {/* Hint cards, updates, PC actions, the tour, the setup and the recovery dialogs: the PC's, never a device's. */}
       {!device && <>
       {tour.hint === "tour" && !tour.tourRun && !hintAside && <TourOfferCard usage={center.usage} onDecline={tour.declineTour} onStart={() => tour.startTour(firstTourFor(center.usage))} />}

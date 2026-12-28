@@ -12,6 +12,7 @@ public partial class MainWindow
     private PhoneInbox _phoneInbox = null!;
     private RemoteNotices _phoneNotices = null!;
     private RemoteFilesView _filesView = null!;
+    private RemoteReceivedPictures _filePictures = null!;
     /// <summary>Counts the pushes of the notifications (PollCarry).</summary>
     private long _phoneVersion;
     /// <summary><see cref="PhonesOn"/> when it was looked at last.</summary>
@@ -27,6 +28,7 @@ public partial class MainWindow
         _remoteDevices.RightsChanged += _phoneNotices.Sync;
         _filesView = new(_remoteUploads, _remoteReceived, _remoteFolder, () => PhoneWay(device => device.Files));
         _filesView.Changed += PushFiles;
+        _filePictures = new(_remoteReceived);
     }
 
     /// <summary>Phones and tablets may connect: the usage includes them and the switch is on.</summary>
@@ -70,6 +72,34 @@ public partial class MainWindow
     {
         if (!_closed && _filesView.Now() is { } files) Patch(new JsonObject { [PhoneState.Files] = files });
     });
+
+    /// <summary>"phone.folder": where received files go, as the card's settings show it. "choose" asks for a folder in Windows' own
+    /// dialog, "standard" goes back to EmberDeck's, "open" shows it in Explorer. Nothing in it is ever opened from here.</summary>
+    private async Task<object?> PhoneFolder(JsonNode args)
+    {
+        RemoteFolderState? refused = null;
+        switch (Arg.OptStr(args, "action"))
+        {
+            case null: break;
+            case "choose":
+                var dialog = new Microsoft.Win32.OpenFolderDialog { Title = Loc.T("Ordner für Dateien vom Handy wählen", "Choose a folder for files from the phone") };
+                if (dialog.ShowDialog(this) != true) break;
+                // Asks the drive and reads the saved profiles.
+                refused = await Task.Run(() => _remoteFolder.Choose(dialog.FolderName));
+                _filesView.FolderChanged();
+                break;
+            case "standard":
+                await Task.Run(() => _remoteFolder.Choose(null));
+                _filesView.FolderChanged();
+                break;
+            case "open":
+                // Made if it is EmberDeck's own; one that takes nothing is not opened, the settings say why.
+                if (await Task.Run(() => _remoteFolder.Open(out _)) is { } folder) LauncherService.ShowFolder(folder.Path);
+                break;
+            default: throw Arg.Invalid("action");
+        }
+        return await Task.Run(() => PhoneState.Folder(_remoteFolder, refused));
+    }
 
     /// <summary>The regular update's part. The notifications are built again after a change, and every 30 s in case Windows locked
     /// without saying so; the files stay as they were pushed.</summary>

@@ -193,6 +193,6 @@ export function WidgetContent({ widget, onOpen }: { widget: Widget; onOpen?: () 
     case "capture":
       return <CaptureCard />;
     case "phone":
-      return <PhoneCard />;
+      return <PhoneCard id={widget.id} config={widget.config} />;
   }
 }

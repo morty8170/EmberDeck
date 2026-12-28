@@ -31,6 +31,12 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
     speed: null as null | { start: number; frozen: number | null; cancelled: number | null; kept: boolean },
     speedHistory: demo.hardware.speedHistory.map(({ daysAgo, ...r }: any) => ({ ...r, at: Date.now() - Math.round(daysAgo * 86_400_000), provider: "Cloudflare" })) as any[] };
   w.__showcase = state;
+  // Small pictures of received photos (host RemoteReceivedPictures.cs): the demo's are its own covers.
+  const phoneHost = "https://phone.emberdeck.local/", setAttribute = Element.prototype.setAttribute;
+  Element.prototype.setAttribute = function (name: string, value: string) {
+    const own = name === "src" && typeof value === "string" && value.startsWith(phoneHost) ? (demo.covers as Record<string, string>)[value.slice(phoneHost.length).split("~")[0]] : undefined;
+    setAttribute.call(this, name, own ?? value);
+  };
   const emit = (data: unknown) => listeners.slice().forEach((fn) => { try { fn({ data }); } catch (e) { console.error(e); } });
   const t0 = Date.now();
   // The speed test's demo run (host SpeedTestService's state): ping for 2 s, download for 5 s, upload for 4 s, then the
@@ -267,6 +273,13 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
       case "games.owned": return { ready: false, games: [] };
       // A phone's or tablet's list of messages (remote/deviceInbox.ts); the PC gets them with "init" and events.
       case "notifications.list": return demo.notifications;
+      case "phone.delete": case "phone.read": {
+        const phone = (demo.snapshot as any).phone, items = phone.items.filter((n: any) => method === "phone.read" || (args?.id && n.id !== args.id)).map((n: any) => ({ ...n, read: n.read || method === "phone.read" }));
+        Object.assign(phone, { items, count: items.length });
+        emit({ event: "patch", data: { phone: structuredClone(phone) } });
+        return true;
+      }
+      case "phone.folder": return { path: args?.action === "choose" ? "D:\\Photos\\Phone" : "C:\\Users\\Public\\Downloads\\EmberDeck", standard: args?.action !== "choose", state: "fine", refused: null };
       case "feeds.read": return demo.features.feeds;
       case "feeds.test": return { ok: true, title: "Demo feed", items: 12 };
       case "markets.quotes": return demo.features.quotes;

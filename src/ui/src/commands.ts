@@ -9,6 +9,7 @@ import type { AppInfo } from "./DeckContext";
 import type { UiErrorReport } from "./errorReport";
 import type { AudioProfile, AudioProfileResult } from "./audioProfiles";
 import type { FeedCheck, SymbolHit } from "./FeatureSettings";
+import type { PhoneFolder } from "./phone/phoneState";
 import type { PowerPlanState, SleepTimerState } from "./featureConfig";
 import type { DemandTopic } from "./featureHooks";
 import type { ReportPreview, ReportRequest, VerboseState } from "./report/types";
@@ -261,6 +262,11 @@ export type Commands = {
   "notifications.read": { args: { closed?: boolean } | undefined; result: true };
   /** The notification list for a phone's or tablet's widget (data area "Meldungen"; reduced per device). */
   "notifications.list": { args: None; result: DeviceNotification[] };
+  /** The notifications of phones (state "phone"), on this PC only: one leaves the deck, or all; the phone keeps its own. */
+  "phone.delete": { args: { id?: string } | undefined; result: true };
+  "phone.read": { args: None; result: true };
+  /** Where files of phones go; without `action` only the answer. "choose" asks in a window of Windows. */
+  "phone.folder": { args: { action?: "choose" | "standard" | "open" }; result: PhoneFolder };
   /** The host keeps "Timer" (finished timer) and "Kurse" (price alert of the Markets widget) as source, both with normal
    * priority (NotificationCenter.FromInterface); anything else becomes "Hardware" with high priority. */
   "notification.add": { args: { id: string; source: "Timer" | "Kurse"; title: string; message: string }; result: true };

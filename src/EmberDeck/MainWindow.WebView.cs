@@ -38,6 +38,7 @@ public partial class MainWindow
         _covers.Attach(core);
         _gameArt.Attach(core);
         _windows.Attach(core);
+        _filePictures.Attach(core);
         core.NewWindowRequested += (_, e) => e.Handled = true;
         core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
         core.DownloadStarting += (_, e) => e.Cancel = true;

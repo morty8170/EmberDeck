@@ -191,6 +191,8 @@ export interface WidgetConfig {
   /** Capture widget: its keys in the order they were chosen (capture/captureGrammar.ts explains each); missing = the main
    * screen and the last 30 seconds. A key only a newer version knows is kept and not shown. */
   captureKeys?: string[];
+  /** "Vom Handy": the one part it shows (missing: both). */
+  phoneShows?: "notices" | "files";
 }
 export type InterfaceDesign = "classic" | "glass";
 /** How cards look: glass (default), solid surface, clear (only content) or a thin outline. */

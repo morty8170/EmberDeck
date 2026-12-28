@@ -166,7 +166,8 @@ export function validFeatureConfig(kind: WidgetKind, c: WidgetConfig): boolean {
     && only(["github"], ["githubRepos", "githubShow", "githubRefresh"]) && list(c.githubRepos, limits.repos, validRepo) && unique(c.githubRepos?.map((r) => r.toLowerCase()))
     && list(c.githubShow, githubParts.length, (p: string) => (githubParts as readonly string[]).includes(p)) && unique(c.githubShow) && num(c.githubRefresh, 5, 1440)
     && only(["friends"], ["friendsFilter", "friendFavorites"]) && oneOf(c.friendsFilter, ["all", "online", "playing"]) && list(c.friendFavorites, limits.favorites, steamId) && unique(c.friendFavorites)
-    && only(["capture"], ["captureKeys"]) && validCaptureKeys(c.captureKeys);
+    && only(["capture"], ["captureKeys"]) && validCaptureKeys(c.captureKeys)
+    && only(["phone"], ["phoneShows"]) && oneOf(c.phoneShows, ["notices", "files"]);
 }
 
 /* ---------------- clock ---------------- */

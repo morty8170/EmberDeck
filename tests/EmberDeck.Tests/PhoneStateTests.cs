@@ -72,6 +72,40 @@ public sealed class PhoneStateTests : IDisposable
         Assert.Single(Regex.Matches(report, @"_publisher\."));
     }
 
+    /// <summary>The card's settings show where files go, and why a folder the person picked does not work. The one before stays.</summary>
+    [Fact]
+    public void The_settings_say_where_files_go_and_why_another_folder_does_not_work()
+    {
+        var standard = Path.Combine(_dir, "Downloads", "EmberDeck");
+        Directory.CreateDirectory(Path.GetDirectoryName(standard)!);
+        var own = Directory.CreateDirectory(Path.Combine(_dir, "Fotos")).FullName;
+        var folder = new RemoteUploadFolder(Path.Combine(_dir, RemoteUploadFolder.FileName), () => standard, () => new([], []));
+        static (string?, bool, string?, string?) Read(JsonObject state) => ((string?)state["path"], (bool)state["standard"]!, (string?)state["state"], (string?)state["refused"]);
+        Assert.Equal((standard, true, "fine", null), Read(PhoneState.Folder(folder)));
+        // Asking makes no folder.
+        Assert.False(Directory.Exists(standard));
+        Assert.Equal((own, false, "fine", null), Read(PhoneState.Folder(folder, folder.Choose(own))));
+        File.WriteAllText(Path.Combine(_dir, "los.bat"), "x");
+        Assert.Equal((own, false, "fine", "programs"), Read(PhoneState.Folder(folder, folder.Choose(_dir))));
+        Directory.Delete(own);
+        Assert.Equal((own, false, "missing", null), Read(PhoneState.Folder(folder)));
+        Assert.Equal((standard, true, "fine", null), Read(PhoneState.Folder(folder, folder.Choose(null))));
+    }
+
+    /// <summary>What the panel may ask, and that no device may.</summary>
+    [Fact]
+    public void The_commands_are_the_panels_alone_and_open_only_the_folder_the_host_knows()
+    {
+        var bridge = Repository.Read("src/EmberDeck/MainWindow.Bridge.cs");
+        Assert.Equal(["phone.delete", "phone.folder", "phone.read"], Regex.Matches(bridge, "\"(phone\\.[a-zA-Z.]+)\"").Select(m => m.Groups[1].Value).Order(StringComparer.Ordinal));
+        Assert.DoesNotContain(RemoteCommandTable.Names, name => name.StartsWith("phone.", StringComparison.Ordinal));
+        var phone = Repository.Read("src/EmberDeck/MainWindow.Phone.cs");
+        Assert.Contains("if (await Task.Run(() => _remoteFolder.Open(out _)) is { } folder) LauncherService.ShowFolder(folder.Path);", phone, StringComparison.Ordinal);
+        Assert.Single(Regex.Matches(phone, "ShowFolder"));
+        Assert.DoesNotContain("Process.Start", phone, StringComparison.Ordinal);
+        Assert.Contains("_filePictures.Attach(core);", Repository.Read("src/EmberDeck/MainWindow.WebView.cs"), StringComparison.Ordinal);
+    }
+
     /// <summary>The window cannot be built in a test; each of these lines was a need of the parts it connects.</summary>
     [Fact]
     public void The_window_connects_the_inbox_the_desk_and_the_files()

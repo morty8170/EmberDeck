@@ -32,6 +32,18 @@ internal static class PhoneState
         return view;
     }
 
+    /// <summary>What the card's settings say of the folder: <c>{ path, standard, state, refused }</c>. <paramref name="refused"/>: why the
+    /// folder the person just picked does not work; the one before stays then. The path is for the PC's own settings alone.</summary>
+    public static JsonObject Folder(RemoteUploadFolder folder, RemoteFolderState? refused = null)
+    {
+        ArgumentNullException.ThrowIfNull(folder);
+        return new()
+        {
+            ["path"] = folder.Current, ["standard"] = folder.IsStandard, ["state"] = RemoteFilesView.Word(folder.Now()),
+            ["refused"] = refused is { } state and not RemoteFolderState.Fine ? RemoteFilesView.Word(state) : null,
+        };
+    }
+
     /// <summary>A copy of the state without what came from a phone, for whoever writes the state down.</summary>
     public static JsonObject Without(JsonObject state)
     {
