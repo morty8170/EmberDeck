@@ -9,7 +9,7 @@
 import { chromium, expect, test, type Browser, type CDPSession, type Page } from "@playwright/test";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { area, edit, hold, layer, letGo, middle, open, part, type Look } from "./editorRig";
+import { area, cardOf, edit, hold, layer, letGo, middle, open, part, type Look } from "./editorRig";
 import { setLanguage } from "../src/i18n";
 
 const env = (name: string) => process.env[`EMBERDECK_EDITORS_${name}`], listed = (name: string) => env(name)?.split(",").map((s) => s.trim()).filter(Boolean);
@@ -58,6 +58,8 @@ function look() {
   for (const e of root.querySelectorAll<HTMLElement>(".we-list, .we-body, .we-areas")) if (e.scrollWidth > e.clientWidth + 1) issues.push(`scrolls sideways: ${name(e)}`);
   const plate = root.querySelector(".we-plate")?.getBoundingClientRect(), wanted = root.querySelector(".we-card")?.getBoundingClientRect();
   if (plate && wanted && (wanted.right > plate.right + 1 || wanted.left < plate.left - 1 || wanted.bottom > plate.bottom + 1)) issues.push("the card is larger than its place");
+  // Letters on the lifted card, as large as they are drawn there. "≥": what a card far wider than the window cannot keep.
+  if (plate && wanted) { let least = 99; for (const e of root.querySelectorAll<HTMLElement>(".we-picture *")) if ([...e.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim()) && e.checkVisibility()) least = Math.min(least, parseFloat(getComputedStyle(e).fontSize) * e.getBoundingClientRect().height / (e.offsetHeight || 1)); if (least < 11.9) issues.push(`letters on the card ${least.toFixed(1)}px`); }
   if (document.documentElement.scrollWidth > innerWidth || document.documentElement.scrollHeight > innerHeight) issues.push("the page scrolls");
   return [...new Set(issues)];
 }
@@ -109,6 +111,7 @@ for (const size of sizes) test(`every state at ${size}`, async () => {
     await area(page, 2);
     await page.waitForTimeout(150);
     await hold(cdp, await middle(page, '[data-tile="network:ping"]'), await middle(page, '[data-part="ram"]'));
+    if (!(await page.locator(".we-ghost").count())) found.push(`${size} 17-carry: the finger lost what it held`);
     await shot("17-carry");
     await letGo(cdp);
     await page.waitForTimeout(400);
@@ -125,4 +128,16 @@ for (const size of sizes) test(`every state at ${size}`, async () => {
   if (!only || only.includes("19-after")) await page.screenshot({ path: path.join(out, `${size}-19-after.png`) });
   expect(at.errors).toEqual([]);
   await at.close();
+  // Cards of other shapes: small, tall, a strip over the whole width, the whole page.
+  const tall = height > width;
+  for (const [name, cols, rows] of tall ? [["small", 5, 4], ["tall", 6, 14], ["strip", 12, 4], ["whole", 12, 24]] as const : [["small", 4, 4], ["tall", 6, 12], ["strip", 24, 4], ["whole", 24, 12]] as const) {
+    if (only && !only.includes(`20-${name}`)) continue;
+    const other = await open(browser, width, height, style, cardOf(style, tall, cols, rows));
+    await edit(other.page);
+    await expect(layer(other.page)).toBeVisible();
+    await other.page.waitForTimeout(600);
+    for (const issue of await other.page.evaluate(look)) found.push(`${size} 20-${name}: ${issue}`);
+    await other.page.screenshot({ path: path.join(out, `${size}-20-${name}.png`) });
+    await other.close();
+  }
 });

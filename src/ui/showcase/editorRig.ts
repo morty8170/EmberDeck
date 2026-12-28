@@ -33,6 +33,15 @@ export function profileOf(look: Look, tall: boolean): Profile {
   return p;
 }
 
+/** The same dashboard with nothing but the own widget, in a card of so many cells (24 by 12, upright 12 by 24). */
+export function cardOf(look: Look, tall: boolean, cols: number, rows: number): Profile {
+  const p = profileOf(look, tall), [page] = p.layouts.standard, card = page.widgets.find((w) => w.id === "demo-custom")!;
+  page.widgets = [Object.assign(card, tall ? { x: 0, y: 0, w: 12, h: 6, portrait: { x: 0, y: 0, w: cols, h: rows } } : { x: 0, y: 0, w: cols, h: rows })];
+  return p;
+}
+/** Where things stand that must not move by themselves. */
+export const standing = (page: Page) => page.evaluate(() => Object.fromEntries([".we-title", ".we-card", ".we-search", ".we-list", ".we-done"].map((name) => { const r = document.querySelector(name)?.getBoundingClientRect(); return [name, r && [r.left, r.top, r.width, r.height].map(Math.round).join(" ")]; })));
+
 export async function open(browser: Browser, width: number, height: number, look: Look, profile = profileOf(look, height > width)) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: look.scale ?? 1, forcedColors: look.contrast ? "active" : "none", ignoreHTTPSErrors: true });
   context.setDefaultTimeout(15_000);
@@ -73,12 +82,15 @@ export const layer = (page: Page) => page.locator(".we-layer");
 export const edit = (page: Page) => page.evaluate(() => { window.dispatchEvent(new CustomEvent("emberdeck:edit-widget", { detail: { id: "demo-custom" } })); });
 export const area = (page: Page, i: number) => page.locator(".we-areas > button").nth(i).click();
 export const part = (page: Page, id: string) => page.locator(`[data-part="${id}"]`).evaluate((el) => { (el as HTMLElement).click(); });
-/** A finger, as Windows sends it. */
-export async function hold(cdp: CDPSession, from: [number, number], to: [number, number]) {
+/** A finger, as Windows sends it. `over`: places it goes by on its way. */
+export async function hold(cdp: CDPSession, from: [number, number], to: [number, number], over: [number, number][] = []) {
   const at = ([x, y]: [number, number]) => [{ x, y, id: 1, radiusX: 4, radiusY: 4, force: 1 }];
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(from) });
   await new Promise((done) => setTimeout(done, 340));
-  for (let i = 1; i <= 8; i++) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at([from[0] + (to[0] - from[0]) * i / 8, from[1] + (to[1] - from[1]) * i / 8]) }); await new Promise((done) => setTimeout(done, 25)); }
+  for (const next of [...over, to]) {
+    for (let i = 1; i <= 8; i++) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at([from[0] + (next[0] - from[0]) * i / 8, from[1] + (next[1] - from[1]) * i / 8]) }); await new Promise((done) => setTimeout(done, 25)); }
+    from = next;
+  }
   await new Promise((done) => setTimeout(done, 200));
 }
 export const letGo = (cdp: CDPSession) => cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });

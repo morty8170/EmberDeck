@@ -1,6 +1,6 @@
 import { chromium, expect, test, type Browser, type Page } from "@playwright/test";
 import { closeBrowser } from "./closeBrowser";
-import { area, edit, hold, layer, letGo, middle, open } from "../showcase/editorRig";
+import { area, cardOf, edit, hold, layer, letGo, middle, open, standing } from "../showcase/editorRig";
 import type { Profile } from "../src/types";
 
 // The editor of an own widget in the built interface (dist) in Edge, the engine of WebView2, with a real finger of the browser,
@@ -68,6 +68,76 @@ test("dragging: from the shelf to a place, sorting, the bin, and Escape changes 
   await letGo(cdp);
   await page.waitForTimeout(700);
   expect(await labels(page)).not.toContain("Grafik");
+  await close();
+});
+
+// The list scrolls up and down: a finger that goes that way must not lose what it holds.
+for (const [name, width, height] of [["upwards, with the widget above the shelf", 600, 1024], ["upwards on the largest upright window", 720, 1280], ["down first, then across", 1540, 720], ["steeply up", 1540, 720]] as const)
+  test(`a finger drags from the shelf ${name}, at ${width} x ${height}`, async () => {
+    const { page, cdp, close } = await open(browser, width, height, look);
+    await edit(page);
+    await expect(layer(page)).toBeVisible();
+    await area(page, name === "steeply up" ? 5 : 2);
+    await page.waitForTimeout(400);
+    const tiles = page.locator("[data-tile]"), id = name === "steeply up" ? "power:sleep" : "network:ping", from = await middle(page, `[data-tile="${id}"]`), scrolled = () => page.locator(".we-list").evaluate((el) => el.scrollTop), top = await scrolled();
+    expect(await tiles.count()).toBeGreaterThan(2);
+    await hold(cdp, from, await middle(page, '[data-part="gpu"]'), name.startsWith("down") ? [[from[0], from[1] + 70]] : name === "steeply up" ? [[from[0] + 10, Math.max(80, from[1] - 160)]] : []);
+    await expect(page.locator(".we-ghost")).toHaveCount(1);
+    await letGo(cdp);
+    await page.waitForTimeout(800);
+    expect(await labels(page)).toHaveLength(6);
+    expect(await scrolled()).toBe(top);
+    await close();
+  });
+
+for (const [width, height] of [[800, 480], [1024, 600], [1540, 720], [1920, 480], [600, 1024], [720, 1280]] as const)
+  test(`nothing moves with the first change, a ready-made widget to try or a message, at ${width} x ${height}`, async () => {
+    const { page, close } = await open(browser, width, height, look);
+    await edit(page);
+    await expect(layer(page)).toBeVisible();
+    await area(page, 0);
+    await page.waitForTimeout(500);
+    const before = await standing(page);
+    await page.locator(".we-template").nth(2).click();
+    await page.waitForTimeout(200);
+    await expect(page.locator(".we-trial")).toBeVisible();
+    expect(await standing(page), "a ready-made widget to try").toEqual(before);
+    await page.locator(".we-trial .we-yes").click();
+    await page.waitForTimeout(700);
+    await expect(page.locator(".we-notice")).toBeVisible();
+    expect(await standing(page), "its message, and what is saved").toEqual(before);
+    // The message covers neither the tiles nor the name.
+    const covers = await page.evaluate(() => { const at = (s: string) => document.querySelector(s)!.getBoundingClientRect(), a = at(".we-notice"); return [".we-list", ".we-title", ".we-done"].filter((s) => { const b = at(s); return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; }); });
+    expect(covers).toEqual([]);
+    await close();
+  });
+
+test("a key for another view closes the editor, and the dashboard is an ordinary one again", async () => {
+  const { page, errors, close } = await open(browser, 1540, 720, look);
+  const ask = (action: string) => page.evaluate((detail) => { window.dispatchEvent(new CustomEvent("emberdeck:action", { detail })); }, action);
+  await edit(page);
+  await expect(layer(page)).toBeVisible();
+  await ask("viewGaming");
+  await expect(layer(page)).toHaveCount(0);
+  await ask("viewStandard");
+  await page.waitForTimeout(500);
+  await expect(layer(page)).toHaveCount(0);
+  await expect(page.locator(".workspace")).not.toHaveAttribute("inert");
+  await expect(page.locator(`${own} .cw-block`)).toHaveCount(5);
+  expect(errors).toEqual([]);
+  await close();
+});
+
+test("a strip over the whole width stands above the shelf at its own size, and works there", async () => {
+  const { page, close } = await open(browser, 1540, 720, look, cardOf(look, false, 24, 4));
+  await edit(page);
+  await expect(layer(page)).toHaveAttribute("data-upright");
+  await page.waitForTimeout(400);
+  expect((await page.locator(".we-card").boundingBox())!.width).toBeGreaterThan(1440);
+  await area(page, 2);
+  await page.locator('[data-tile="network:ping"]').click();
+  await page.waitForTimeout(700);
+  expect(await labels(page)).toHaveLength(6);
   await close();
 });
 
@@ -161,7 +231,21 @@ test("in „Handy & Tablet“ the card is the phone's own picture, and a change 
   await page.waitForTimeout(600);
   if (process.env.EMBERDECK_EDITORS_STUDIO) await page.screenshot({ path: process.env.EMBERDECK_EDITORS_STUDIO });
   await area(page, 2);
+  // Added, the phone draws its card anew: meanwhile nothing moves and nothing is said about the part.
+  await page.evaluate(() => {
+    const seen = { tops: new Set<number>(), said: new Set<string>(), on: true };
+    Object.assign(window, { seen });
+    const look = () => { seen.tops.add(Math.round(document.querySelector(".we-title")!.getBoundingClientRect().top)); const row = document.querySelector(".we-hidden")?.textContent; if (row) seen.said.add(row); if (seen.on) requestAnimationFrame(look); };
+    look();
+  });
   await page.locator('[data-tile="network:ping"]').click();
+  await expect(page.locator("[data-part]")).toHaveCount(6, { timeout: 8000 });
+  await page.waitForTimeout(600);
+  const seen = await page.evaluate(() => { const { seen } = window as unknown as { seen: { tops: Set<number>; said: Set<string>; on: boolean } }; seen.on = false; return { tops: seen.tops.size, said: [...seen.said] }; });
+  // Only what the phone's new picture really has no place for is named, and then it stays.
+  const away = await page.locator(".we-hidden").textContent({ timeout: 100 }).catch(() => null);
+  expect(seen.said).toEqual(away ? [away] : []);
+  expect(seen.tops).toBeLessThanOrEqual(away ? 2 : 1);
   await expect.poll(() => page.evaluate(() => { const all = (window as unknown as { savedProfile: Profile }).savedProfile.deviceLayouts ?? []; return all.flatMap((l) => l.pages ?? []).flatMap((p) => p.widgets).filter((w) => w.kind === "custom").map((w) => w.config.custom!.blocks.at(-1)!.label); }), { timeout: 5000 }).toContain("Ping");
   expect(await labels(page), "the PC's own card stays").toEqual(before);
   await expect(layer(page)).toBeVisible();
