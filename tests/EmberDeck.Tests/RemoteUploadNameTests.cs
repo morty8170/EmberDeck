@@ -79,6 +79,14 @@ public sealed class RemoteUploadNameTests
         }
     }
 
+    /// <summary>Explorer takes a class id for a type of its own and does not show it.</summary>
+    [Theory]
+    [InlineData("photo.jpg.{3050F4D8-98B5-11CF-BB82-00AA00BDCE0B}", "photo.jpg.{3050F4D8-98B5-11CF-BB82-00AA00BDCE0B}.download")]
+    [InlineData("photo.{00021401-0000-0000-c000-000000000046}", "photo.{00021401-0000-0000-c000-000000000046}.download")]
+    [InlineData("brief.{entwurf}", "brief.{entwurf}.download")]
+    [InlineData("{plan}.txt", "{plan}.txt")]
+    public void A_class_id_as_ending_is_defused(string sent, string expected) => Assert.Equal(expected, RemoteUploadName.Clean(sent, null));
+
     [Fact]
     public void Letters_written_in_two_parts_become_one()
     {

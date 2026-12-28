@@ -26,8 +26,7 @@ public sealed class RemoteUploadsTests : IDisposable
     public void Dispose()
     {
         _uploads.Dispose();
-        try { Directory.Delete(_root, true); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* left to Windows */ }
+        TestFolder.Delete(_root);
     }
 
     private string Target => Path.Combine(_root, "Eingang");
@@ -639,6 +638,19 @@ public sealed class RemoteUploadsTests : IDisposable
         Assert.NotEqual(upload, kept);
     }
 
+    /// <summary>The right goes while the last command waits: the caller has checked it a moment before.</summary>
+    [Fact]
+    public async Task A_device_removed_just_now_cannot_finish_its_file()
+    {
+        var device = Device();
+        var phone = On(device);
+        var upload = await phone.Begin("a", 9);
+        await phone.Pieces(upload, Content(9));
+        _devices.Remove(device.Id);
+        await Assert.ThrowsAsync<RemoteRefused>(() => phone.End(upload, Content(9)));
+        Assert.Empty(Files());
+    }
+
     [Fact]
     public async Task Back_to_nur_ansehen_drops_them_and_another_right_does_not()
     {
@@ -703,6 +715,17 @@ public sealed class RemoteUploadsTests : IDisposable
         Assert.Equal(new RemotePieceAnswer(404, "unknown"), await phone.Piece(upload, 0, 1, Content(9)));
         Assert.NotNull(Word(await phone.Run("files.begin", new { name = "c", size = 1, once = Once() })));
         Assert.Equal(["a"], Files());
+    }
+
+    [Fact]
+    public async Task A_file_that_begins_while_emberdeck_ends_leaves_nothing_behind()
+    {
+        RemoteUploads? ending = null;
+        // The end comes between the look at the folder and the new file.
+        ending = Make(() => { ending!.Dispose(); return new([], []); });
+        var answer = await new Phone(ending, Device()).Run("files.begin", new { name = "a", size = 1, once = Once() });
+        Assert.Equal("folder", Word(answer));
+        Assert.Empty(Files());
     }
 
     [Fact]

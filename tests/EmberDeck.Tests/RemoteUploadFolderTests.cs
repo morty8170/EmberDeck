@@ -17,8 +17,7 @@ public sealed class RemoteUploadFolderTests : IDisposable
 
     public void Dispose()
     {
-        try { Directory.Delete(_root, true); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* left to Windows */ }
+        TestFolder.Delete(_root);
     }
 
     private string Make(string name) => Directory.CreateDirectory(Path.Combine(_root, name)).FullName;
@@ -302,6 +301,8 @@ public sealed class RemoteUploadFolderTests : IDisposable
             Path.GetDirectoryName(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData))!, Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             Environment.GetFolderPath(Environment.SpecialFolder.StartMenu), Environment.GetFolderPath(Environment.SpecialFolder.Startup),
             Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu), Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup),
+            // PowerShell runs a script there by name at every start.
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "WindowsPowerShell"), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PowerShell"),
         }.Where(f => f.Length > 0)) Assert.Contains(folder, below, StringComparer.OrdinalIgnoreCase);
         // An empty entry would refuse everything or nothing.
         Assert.DoesNotContain(below, string.IsNullOrWhiteSpace);
@@ -400,4 +401,22 @@ public sealed class RemoteUploadFolderTests : IDisposable
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern uint GetShortPathName(string path, StringBuilder result, uint size);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)][return: MarshalAs(UnmanagedType.Bool)] private static extern bool DefineDosDevice(uint flags, string name, string target);
+}
+
+/// <summary>The folder of a test, gone when it ends. Windows lets go of a deleted file or link a moment later when a scanner looks
+/// at it, so a few tries.</summary>
+internal static class TestFolder
+{
+    public static void Delete(string folder)
+    {
+        for (var tries = 0; Directory.Exists(folder); tries++)
+        {
+            try { Directory.Delete(folder, true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (tries == 20) return;
+                Thread.Sleep(50);
+            }
+        }
+    }
 }

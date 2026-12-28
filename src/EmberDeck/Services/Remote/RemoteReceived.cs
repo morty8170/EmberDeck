@@ -180,10 +180,10 @@ internal static class RemoteUploadPreview
         }
     }
 
-    /// <summary>JPEG, PNG, GIF, WebP, BMP, HEIC by their first bytes.</summary>
+    /// <summary>JPEG, PNG, GIF, WebP, HEIC by their first bytes.</summary>
     private static bool Known(ReadOnlySpan<byte> start) =>
         start.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF]) || start.StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
-        || start.StartsWith("GIF87a"u8) || start.StartsWith("GIF89a"u8) || start.StartsWith("BM"u8)
+        || start.StartsWith("GIF87a"u8) || start.StartsWith("GIF89a"u8)
         || (start.StartsWith("RIFF"u8) && start[8..].StartsWith("WEBP"u8))
         || (start[4..].StartsWith("ftyp"u8) && (start[8..].StartsWith("heic"u8) || start[8..].StartsWith("heix"u8) || start[8..].StartsWith("mif1"u8)));
 

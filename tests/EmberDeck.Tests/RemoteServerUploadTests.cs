@@ -16,7 +16,7 @@ namespace EmberDeck.Tests;
 /// <summary>POST /api/upload and the files.* commands on the real server over loopback, with a client that does what the page
 /// and the app do: a large file, going on after a cut, several devices, every wrong piece, and strangers in the network who
 /// know an id or copy headers.</summary>
-public sealed class RemoteServerUploadTests : IAsyncDisposable
+public sealed class RemoteServerUploadTests : IAsyncLifetime
 {
     private const int Full = RemoteUploadKey.PieceSize;
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
@@ -31,7 +31,7 @@ public sealed class RemoteServerUploadTests : IAsyncDisposable
     private readonly SemaphoreSlim _ui = new(1, 1);
     private readonly RemoteUploads _uploads;
     private readonly RemoteServer _server;
-    private readonly List<IDisposable> _open = [];
+    private readonly System.Collections.Concurrent.ConcurrentBag<IDisposable> _open = [];
     private bool _allowed = true, _listReadable = true;
     private long _free = 100L << 30;
 
@@ -45,14 +45,16 @@ public sealed class RemoteServerUploadTests : IAsyncDisposable
         _server = Make(_uploads);
     }
 
-    public async ValueTask DisposeAsync()
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    // Not IAsyncDisposable: xunit 2 never calls that on a test class, and each run would leave its files behind.
+    public async Task DisposeAsync()
     {
         foreach (var item in _open) item.Dispose();
         await _server.DisposeAsync();
         _uploads.Dispose();
         _spectrum.Dispose();
-        try { Directory.Delete(_root, true); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* left to Windows */ }
+        TestFolder.Delete(_root);
     }
 
     private string Target => Path.Combine(_root, "Eingang");
@@ -557,12 +559,19 @@ public sealed class RemoteServerUploadTests : IAsyncDisposable
         var raw = await RawPost(link.Host, Headers(link, upload, 0, 1, piece), Full);
         await raw.WriteAsync(piece.AsMemory(0, 5000));
         if (cut) raw.Socket.Close(0);
-        // Too slow: the connection goes without an answer.
+        // Too slow: the connection goes without an answer. The body keeps trickling, or the web server's own lowest speed would
+        // end it after five seconds.
         else
         {
+            var trickle = Task.Run(async () =>
+            {
+                try { while (true) { await raw.WriteAsync(new byte[100]); await Task.Delay(100); } }
+                catch (Exception ex) when (ex is IOException or ObjectDisposedException) { /* cut, as it should be */ }
+            });
             var all = new StringBuilder();
             while (await FirstLine(raw) is { Length: > 0 } line) all.AppendLine(line);
             Assert.Equal("", all.ToString());
+            await trickle.WaitAsync(Patience);
         }
         _server.PieceTime = TimeSpan.FromSeconds(30);
         Assert.Equal((200, null, (long?)Full), (await Piece(Http(), link, upload, 0, 2, piece)).All);

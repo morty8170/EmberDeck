@@ -62,7 +62,8 @@ internal static class RemoteUploadName
         var dot = text.IndexOf('.');
         if (Reserved.Contains((dot < 0 ? text : text[..dot]).TrimEnd(' ')) || text.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)
             || text.Equals("autorun.inf", StringComparison.OrdinalIgnoreCase) || text.StartsWith(UnfinishedPrefix, StringComparison.OrdinalIgnoreCase)) text = "_" + text;
-        return Defused.Contains(text[(text.LastIndexOf('.') + 1)..]) && text.Contains('.') ? text + ".download" : text;
+        var last = text.LastIndexOf('.');
+        return last >= 0 && Acts(text[(last + 1)..]) ? text + ".download" : text;
     }
 
     /// <summary>The names to try, in this order, until one is free: the name itself, "name (2).ext" to "(999)", then a few
@@ -98,6 +99,9 @@ internal static class RemoteUploadName
         }
         return text.ToString();
     }
+
+    /// <summary>One of <see cref="Defused"/>, or a class id ("photo.jpg.{…}"), which Explorer takes for a type and does not show.</summary>
+    private static bool Acts(string ending) => Defused.Contains(ending) || ending is ['{', .., '}'];
 
     private static string Trimmed(string text) => text.TrimEnd(' ', '.').TrimStart(' ');
 

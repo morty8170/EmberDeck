@@ -15,8 +15,7 @@ public sealed class RemoteReceivedTests : IDisposable
 
     public void Dispose()
     {
-        try { Directory.Delete(_root, true); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* left to Windows */ }
+        TestFolder.Delete(_root);
     }
 
     /// <summary>A picture whose left half is red and right half blue.</summary>
@@ -107,6 +106,7 @@ public sealed class RemoteReceivedTests : IDisposable
         Assert.Null(RemoteUploadPreview.Make(Write("c.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"/>"u8.ToArray())));
         // Windows could read it; phones do not send it, so its reader stays shut.
         Assert.Null(RemoteUploadPreview.Make(Write("d.tif", Picture(10, 10, new TiffBitmapEncoder()))));
+        Assert.Null(RemoteUploadPreview.Make(Write("d.bmp", Picture(10, 10, new BmpBitmapEncoder()))));
         Assert.Null(RemoteUploadPreview.Make(Write("e.png", png[..40])));
         Assert.Null(RemoteUploadPreview.Make(Path.Combine(_root, "gibt es nicht.jpg")));
         var held = Write("f.png", png);

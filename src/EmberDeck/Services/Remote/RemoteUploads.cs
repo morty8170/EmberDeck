@@ -95,7 +95,7 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
     private readonly SemaphoreSlim _beginning = new(1, 1);
     private System.Threading.Timer? _sweep;
     private long _progressAt;
-    private bool _ended;
+    private volatile bool _ended;
 
     internal enum UploadState { Open, Finished, Dropped }
 
@@ -264,10 +264,11 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
                 _sweep ??= new(_ => SweepAsync().Forget(Area), null, SweepEvery, SweepEvery);
             }
             Bind(session, upload);
-            // The right may have gone while the file was made, before anybody could see it here.
-            if (!StillAllowed(device))
+            // EmberDeck may have ended, or the right gone, while the file was made and nobody could see it here.
+            if (_ended || !StillAllowed(device))
             {
                 await DropAsync(upload).ConfigureAwait(false);
+                if (_ended) return Word("folder");
                 throw RemoteRefused.NotGranted();
             }
             Tell();
@@ -327,6 +328,8 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
                 case UploadState.Dropped: return Word("unknown");
                 case UploadState.Finished: if (upload.Sha256 != sha256) return Word("sum"); break;
                 default:
+                    // The caller looked before this waited for its turn.
+                    if (!StillAllowed(upload.Device)) { DropLocked(upload); throw RemoteRefused.NotGranted(); }
                     if (upload.Next < upload.Size) return new() { ["error"] = "incomplete", ["next"] = upload.Next };
                     try { word = Finish(upload, sha256); }
                     catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Warn(Area, ex); word = WordFor(ex); }

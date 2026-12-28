@@ -64,6 +64,8 @@ internal sealed class RemoteFolderSources(string data, string program, Func<stri
             Environment.SpecialFolder.ApplicationData, Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolder.StartMenu, Environment.SpecialFolder.Startup,
             Environment.SpecialFolder.CommonStartMenu, Environment.SpecialFolder.CommonStartup,
         }) yield return Of(folder);
+        // PowerShell runs a script there by name each time it starts.
+        foreach (var shell in new[] { "WindowsPowerShell", "PowerShell" }) yield return Path.Combine(Of(Environment.SpecialFolder.MyDocuments), shell);
         // The whole AppData, LocalLow included, unless Windows keeps it under another name.
         if (Path.GetDirectoryName(Of(Environment.SpecialFolder.ApplicationData)) is { } parent && Path.GetFileName(parent).Equals("AppData", StringComparison.OrdinalIgnoreCase)) yield return parent;
     }
