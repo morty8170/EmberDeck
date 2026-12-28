@@ -29,6 +29,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { installShim } from "./shim";
 import { appIcons, demoBundle, headsetSound } from "./demo-data";
+import { hdrStates } from "./panelEntries";
 import { defaultProfile, newWidget, profileSchema, widgetCatalog } from "../src/profile";
 import { resolveDeviceLayout } from "../src/deviceLayouts";
 import { allCapabilities, applyPreset, presets } from "../src/onboarding/presets";
@@ -451,6 +452,9 @@ const sweepEntries: Entry[] = [...entries, ...([
   { label: "micmute:view", kind: "micmute", config: {}, state: viewer }, { label: "dnd:on", kind: "dnd", config: {}, state: () => ({ settings: { dnd: true } }) },
   { label: "oled:on", kind: "oled", config: {}, state: cover(2, true, "demo-1") }, { label: "oled:missing", kind: "oled", config: {}, state: cover(1) },
   { label: "oled:choose", kind: "oled", config: {}, state: cover(3) },
+  ...hdrStates().map(({ name, hdr }): Entry => ({ label: `hdr:${name}`, kind: "hdr", config: {}, state: answer("display.list", hdr && { oledActive: false, oledTarget: null,
+    monitors: hdr.map(({ state, ...screen }) => ({ ...screen, hdr: state, label: `Display ${screen.number}`, primary: !!screen.main, panel: screen.place === "deck" })) }) })),
+  { label: "hdr:view", kind: "hdr", config: {}, state: viewer },
   { label: "volume:muted", kind: "volume", config: {}, state: sound({ mute: true }) }, { label: "volume:full", kind: "volume", config: {}, state: sound({ outputs: longOutputs, volume: 1 }) },
   { label: "volume:none", kind: "volume", config: {}, state: sound({ outputs: [], apps: [] }) }, { label: "volume:view", kind: "volume", config: {}, state: viewer },
   { label: "mixer:quiet", kind: "mixer", config: {}, state: sound({ apps: [] }) }, ...[1, 2, 6, 12].map((n): Entry => ({ label: `mixer:${n}`, kind: "mixer", config: {}, state: sound({ apps: soundApps.slice(0, n) }) })),

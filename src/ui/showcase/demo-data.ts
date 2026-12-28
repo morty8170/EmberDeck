@@ -132,6 +132,11 @@ export const sensorGaming: Record<string, number> = {
   "windows/ram/load": 58, "windows/ram/used": 18.6, "/intelcpu/0/temperature/16": 64,
 };
 
+/** HDR of the demo's screens: two that can, one of them on, and EmberDeck's own, which cannot (nothing is ever switched). */
+export const demoHdr = (): NonNullable<Snapshot["hdr"]> => [
+  { id: "demo-1", state: "on", place: "left", number: 1, main: true }, { id: "demo-3", state: "off", place: "right", number: 3 }, { id: "demo-2", state: "unsupported", place: "deck", number: 2 },
+];
+
 export function demoSnapshot(gaming = false): Snapshot {
   const game = games[0];
   return {
@@ -175,6 +180,7 @@ export function demoSnapshot(gaming = false): Snapshot {
       { id: "\\\\.\\DISPLAY2", deviceName: "\\\\.\\DISPLAY2", primary: false, x: 2560, y: 0, width: 1280, height: 720, scale: 1 },
     ],
     dashboardDeviceName: "\\\\.\\DISPLAY2",
+    hdr: demoHdr(),
     haStatus: "Verbunden",
     haControls: [
       // Dimmable (65 %): on a phone its tile is dragged up and down for the brightness (widgets/HomeDirect.tsx).

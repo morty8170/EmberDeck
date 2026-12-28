@@ -22,10 +22,6 @@ export const enSettings35: Record<string, string> = {
   "Spotify bleibt verbunden. Der Hinweis unten betrifft nur das erneute Anmelden.": "Spotify stays connected. The note below is only about signing in again.",
   "{on} von {n} Spielen schalten auf Gaming. Antippen zum Ändern.": "{on} of {n} games switch to Gaming. Tap to change.",
   "Diesen Shortcut löschen?": "Delete this shortcut?",
-  "Jedes Mal fragen": "Ask every time",
-  "Startet sofort.": "Starts at once.",
-  "Zeigt vor jedem Start, was gleich passiert.": "Shows before every start what is about to happen.",
-  "Aus einer Datei: fragt nur beim ersten Start.": "From a file: asks only at its first start.",
   // ---- Seiten & Profile: after a switch or a restored backup (MoreSettings.tsx) ----
   "Es gilt wieder dein bisheriges Profil. Was du seit dem Wechsel geändert hast, ist nicht dabei.": "Your previous profile applies again. What you changed since the switch is not included.",
   "Seitdem hast du schon etwas anderes geändert. Den Stand davor findest du unter „Seiten & Profile“ als „Vor der Wiederherstellung …“.": "You have already changed something else since. You will find the state from before under “Pages & profiles” as “Before restoring …”.",

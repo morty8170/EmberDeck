@@ -852,8 +852,9 @@ export interface Snapshot {
   processes?: import("./widgets/hardware/hardwareTypes").ProcessTop;
   /** The speed test's state, from the first test of this run on (host SpeedTestService). */
   speedtest?: import("./widgets/hardware/hardwareTypes").SpeedTestState;
-  /** HDR of each monitor (0.36, the hdr lane's host service; `id` as in `monitors`). Never sent to a phone or tablet. */
-  hdr?: { id: string; state: "on" | "off" | "unsupported" | "blocked" | "mirrored" | "unknown" }[];
+  /** HDR of each screen while a card shows it (demand "hdr", host HdrScreens): left to right, EmberDeck's own last; `id` as in
+   * `monitors`. Missing: not read yet. Never sent to a phone or tablet, which asks "display.list". */
+  hdr?: import("./hdr/hdrStates").HdrScreenState[];
   /** What the capture service keeps ready and did last (0.36, the capture lane declares its shape). Never sent to a phone or
    * tablet. */
   capture?: object;

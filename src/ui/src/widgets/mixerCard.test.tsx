@@ -166,11 +166,13 @@ describe("the mixer card on the PC", () => {
   });
 });
 
-it("gives the letters of a name only the room they have: where it has no margins, their size does not count on them", () => {
+it("gives the letters of a name the room their size counts on, also on a low, wide card", () => {
   const css = readFileSync(join(__dirname, "../design/widgetLayout.css"), "utf8"), rules = css.slice(css.indexOf("/* A name is as large as")).split("}");
-  // 8 px more than the box, as its margins are outside of it; on a low, wide card there are none.
-  expect(rules.filter((rule) => /100cqi \+ /.test(rule)).map((rule) => /100cqi \+ var\(--beyond,8px\)/.test(rule))).toEqual([true, true, true]);
-  expect(css.slice(css.indexOf("&[data-lying]")).split("}").find((rule) => rule.includes(".mix-name {"))).toContain("--beyond:0px");
+  // 8 px more than the box: its words reach beyond it.
+  expect(rules.filter((rule) => rule.includes("100cqi + 8px"))).toHaveLength(3);
+  const [box, words] = css.slice(css.indexOf("&[data-lying]")).split("}").filter((rule) => rule.includes(".mix-name"));
+  expect(box).toContain("margin:0 -8px 0 0;padding:0 8px 0 0");
+  expect(words).toContain("{margin-inline:0 -8px;max-width:calc(100% + 8px)");
 });
 
 it("never squeezes the tiles of the list: each row is as high as its two lines, and the list scrolls", () => {

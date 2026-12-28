@@ -1,0 +1,19 @@
+/* The ways into an editor on a card of the PC (CardWays.tsx): the menu of a long press, and the pencil while the layout is
+   arranged. The pencil lies inside its card, so it is clear which one it belongs to. */
+/* Takes the press that closes a menu, so it does nothing else (Menu.tsx). */
+.app .menu-shield { position: fixed; inset: 0; z-index: 319; touch-action: none; }
+.app .card-menu { display: grid; gap: 2px; min-width: 232px; padding: 8px; }
+.card-menu-name { padding: 6px 12px 8px; color: var(--u-dim); font-size: max(13px, calc(13px * var(--font-scale))); font-weight: 600; overflow-wrap: anywhere; }
+.app :is(.card-menu, .we-menu) > button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 0 14px; border: 0; border-radius: 13px; background: none; color: var(--u-ink); font-size: max(15px, calc(15px * var(--font-scale))); font-weight: 600; text-align: left; }
+:is(.card-menu, .we-menu) > button > svg { flex: none; color: var(--accent); }
+@media (hover: hover) { .app :is(.card-menu, .we-menu) > button:hover { background: var(--s-press); } }
+
+.app .grid-stack-item > .card-pencil { position: absolute; z-index: 5; right: calc(var(--card-gap, 12px) / 2); top: calc(var(--card-gap, 12px) / 2); display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; background: none; cursor: pointer; }
+.card-pencil > span { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); box-shadow: 0 2px 8px #0007; }
+/* On a small card the circle lies in its corner, beside the name and above everything else. */
+.card-pencil[data-small] { place-items: start end; translate: 3px -5px; }
+.card-pencil[data-small] > span { width: 26px; height: 26px; }
+.app .grid-stack-item > .card-pencil:focus-visible { outline: none; }
+.app .grid-stack-item > .card-pencil:focus-visible > span { outline: 2px solid var(--u-ink); outline-offset: 2px; }
+/* A card in the hand carries no buttons. */
+.grid-stack-item:is(.ui-draggable-dragging, .ui-resizable-resizing) > .card-pencil { visibility: hidden; }

@@ -79,11 +79,11 @@
   /* A name is as large as its longest word allows, down to 12 px. It takes whole words only, as many as its lines hold; the
      tooltip has the rest. Its box is a little wider than the strip's content, as the words may be. */
   & .mix-name {container:mix-name / inline-size;line-height:1.2}
-  & .mix-title.long {display:block;-webkit-line-clamp:none;white-space:normal;hyphens:none;margin:0 -5px;padding:0 0 .06em;max-height:2.46em;font-size:clamp(12px,min(24cqi,(100cqi + var(--beyond,8px)) / var(--word)),1em)}
+  & .mix-title.long {display:block;-webkit-line-clamp:none;white-space:normal;hyphens:none;margin:0 -5px;padding:0 0 .06em;max-height:2.46em;font-size:clamp(12px,min(24cqi,(100cqi + 8px) / var(--word)),1em)}
   & .mix-title.long:has(+ small) {max-height:1.34em;padding-bottom:.1em;margin-bottom:-.1em}
   & .mix-word {display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:top;line-height:1.36;margin-block:-.08em}
   & .mix-word.soft {white-space:normal;hyphens:manual;line-height:1.18;margin-block:0;padding-bottom:.1em}
-  & .mix-name .mix-line {margin-inline:-5px;max-width:calc(100% + 10px);padding-bottom:.16em;line-height:1.25;font-size:clamp(12px,min(20cqi,(100cqi + var(--beyond,8px)) / var(--line)),.86em)}
+  & .mix-name .mix-line {margin-inline:-5px;max-width:calc(100% + 10px);padding-bottom:.16em;line-height:1.25;font-size:clamp(12px,min(20cqi,(100cqi + 8px) / var(--line)),.86em)}
 }
 :root[data-ultra] .app .widget .mixer-board.fit {
   container:board / size;
@@ -96,7 +96,8 @@
   /* Nothing plays: one calm sentence in the free places. */
   & .mix-quiet {grid-row:1;align-self:center;margin:0;text-align:center;text-wrap:balance;color:var(--u-dim);font-size:max(13px,calc(16px * var(--card-text)));line-height:1.35}
   & .fader > output {font-size:clamp(14px,min(32cqi,18cqh,calc(21px * var(--font-scale))),30px)}
-  & .mix-name {font-size:clamp(13px,min(9cqh,calc(14px * var(--font-scale))),20px)}
+  & .mix-name {height:2.5em;font-size:clamp(13px,min(9cqh,calc(14px * var(--font-scale))),20px)}
+  & .mix-line {display:block}
   @container board (width < 256px) {& .mix-strip .mix-name {font-size:max(12px,calc(13px * var(--card-text)))}}
   /* With an icon beside it the number is as large as before without its "%"; a fader has no other unit. */
   @container strip (width < 130px) {& .mix-number small {display:none}}
@@ -104,15 +105,11 @@
   @container board (height >= 205px) {
     & .mix-strip {grid-template-rows:minmax(0,1fr) 44px auto}
     & .mix-strip .mix-mute {display:inline-flex;height:44px;min-height:44px;align-items:center;justify-content:center}
-    & .mix-strip .mix-name {height:2.5em}
-    & .mix-strip .mix-line {display:block}
   }
   /* No button for it: a muted channel has the crossed speaker in the icon's place. */
   @container board (height < 205px) {
     & .mix-strip {grid-template-rows:minmax(0,1fr) auto}
     & .mix-strip .mix-mute {display:none}
-    & .mix-strip .mix-name {height:2.5em}
-    & .mix-strip .mix-line {display:block}
     & .mix-strip .fader {gap:4px}
     & .mix-strip .fader-hit {padding-bottom:6px;margin-bottom:-6px}
     & .muted .mix-state {display:grid}
@@ -120,20 +117,19 @@
   }
   @container board (height < 121px) {
     & .mix-strip .mix-name {height:1.34em}
-    & .mix-strip .mix-title.long {max-height:1.32em;padding-bottom:.1em;font-size:clamp(12px,min(24cqi,(100cqi + var(--beyond,8px)) / var(--whole)),1em)}
+    & .mix-strip .mix-title.long {max-height:1.32em;padding-bottom:.1em;font-size:clamp(12px,min(24cqi,(100cqi + 8px) / var(--whole)),1em)}
     & .mix-word.soft {white-space:nowrap}
-    & .mix-strip .mix-line {display:none}
+    & .mix-line {display:none}
   }
   @container board (height < 96px) {
     & .mix-strips > :is(.mix-strip,.mix-more) {padding:3px 2px;gap:2px}
     & .mix-strip .fader {position:relative;min-height:0;align-items:center}
     & .mix-strip .fader > output {position:absolute;inset:auto;top:50%;transform:translateY(-50%);z-index:1;pointer-events:none;background:var(--surface);border-radius:6px;padding:2px 3px;color:var(--u-ink);font-size:max(13px,calc(14px * var(--card-text)))}
-    & .mix-strip .fader-knob {display:none}
+    & .mix-strip :is(.fader-knob,.mix-app) {display:none}
     & .mix-strip .fader-track {width:100%;border-radius:7px}
     /* Too low for a finger: the whole strip is the fader, with its name. */
     & .mix-strip {--foot:calc(5px + 1.34*max(12px,13px*var(--card-text)))}
     & .mix-strip .fader-hit {position:absolute;inset:-3px -2px calc(-1*var(--foot));padding:3px 2px var(--foot);width:auto;margin:0;min-height:0;box-sizing:border-box}
-    & .mix-strip .mix-app {display:none}
     & .mix-strip .mix-name {font-size:max(12px,calc(13px * var(--card-text)))}
     /* These strips have no room beside their names. */
     & .mix-strip :is(.mix-name,.mix-title) {margin-inline:0;padding-inline:0}
@@ -150,7 +146,7 @@
     & :is(.kind-output,.kind-input) .mix-state, & .kind-app:not(.muted) .mix-app {display:grid}
   }
   /* The second line is there whole or not at all. */
-  @container mix-name (width < 60px) {& .mix-strip .mix-line {display:none}}
+  @container mix-name (width < 60px) {& .mix-line {display:none}}
   /* A low, wide card: number and name left, the fader right and as high as the card. */
   &[data-lying] {
     & .mix-strips {--most:280px}
@@ -159,8 +155,9 @@
     & .mix-strip .fader > output {grid-area:1/1;align-self:end;justify-content:flex-start;gap:9px;font-size:max(13px,min(calc(28px * var(--card-text)),calc((100cqw/var(--slots) - 120px)/3.3)))}
     & .mix-number small {display:inline}
     & .mix-strip .fader-hit {grid-area:1/2/span 2;height:100%;padding:0;margin:0}
-    & .mix-strip .mix-name {--beyond:0px;grid-area:2/1;align-items:flex-start;text-align:left;margin:0;padding:0;font-size:max(13px,calc(16px * var(--card-text)));height:auto}
-    & .mix-strip .mix-name > * {margin-inline:0;max-width:100%}
+    & .mix-strip .mix-name {grid-area:2/1;align-items:flex-start;text-align:left;margin:0 -8px 0 0;padding:0 8px 0 0;font-size:max(13px,calc(16px * var(--card-text)));height:auto}
+    /* The same 8 px beside its words, all to the right: there is only the gap before the fader. */
+    & .mix-name > * {margin-inline:0 -8px;max-width:calc(100% + 8px)}
   }
 }
 /* The title line: "+N" before the "›", which stands level with the button. The title is as large as its room allows. */

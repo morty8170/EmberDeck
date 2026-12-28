@@ -23,6 +23,9 @@ const allowed: [string, RegExp][] = [
   // The same for the widgets of the "Phone & Tablet" shelf (alsoCalled): the search reads them, nobody ever sees them. Only
   // plain lower-case words, so a name or a sentence shown there still counts.
   ["devices/studio/shelfItems.ts", /^[a-zäöüß ]+$/],
+  // The same for the values, buttons and ready-made widgets of the editor's shelf (editor/custom).
+  ["editor/custom/things.ts", /^[a-zäöüß0-9 ]+$/],
+  ["editor/custom/widgetDraft.ts", /^[a-zäöüß0-9 ]+$/],
   // And for what a shortcut can do (words): the names people see are msg() texts beside them.
   ["actions/catalogue.ts", /^[a-zäöüß0-9 ]+$/],
   ["startCancelled.ts", /^Dieser Shortcut läuft gerade noch\.$/], // StartCancelledException, compared as it is
@@ -58,7 +61,7 @@ const textPropExpressions = /\b(aria-label|aria-description|aria-valuetext|title
 const joinedLiteral = /\+\s*(?:"([^"\n]*)"|'([^'\n]*)')|(?:"([^"\n]*)"|'([^'\n]*)')\s*\+/g;
 const neutral = new Set(["s", "ms", "min", "GB", "MB", "KB", "CPU", "GPU", "RAM", "VRAM", "Frametime", "GitHub", "Spotify",
   "Wallpaper", "Engine", "Theme", "Tour", "Download", "Upload"]);
-const neutralProps: RegExp[] = [/^Sprache · Language$/, /^\[\{"type"/]; // the language picker is bilingual; a JSON example
+const neutralProps: RegExp[] = [/^Sprache · Language$/, /^\[\{"type"/, /^example\.com$/]; // the language picker is bilingual; a JSON example; a web address
 /** The fixed text of a template literal: every ${…} (also with braces inside) becomes a space. */
 function fixedText(template: string): string {
   let out = "", depth = 0;

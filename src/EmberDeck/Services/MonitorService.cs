@@ -54,7 +54,8 @@ public static class MonitorService
         try { return GetDpiForMonitor(MonitorFromPoint(new PointNative { X = x, Y = y }, 2), 0, out var dpi, out _) == 0 && dpi > 0 ? Math.Round(dpi / 96d, 2) : 1; }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { return 1; }
     }
-    public static MonitorInfo Find(string id) => Resolve(id, Read()) ?? throw new InvalidOperationException("Monitor ist nicht angeschlossen. Bitte erneut zuordnen.");
+    public static MonitorInfo Find(string id) => Find(id, Read());
+    internal static MonitorInfo Find(string id, IReadOnlyList<MonitorInfo> monitors) => Resolve(id, monitors) ?? throw new InvalidOperationException("Monitor ist nicht angeschlossen. Bitte erneut zuordnen.");
 
     /// <summary>The saved monitor among the connected ones. The id is Windows' device path
     /// (<c>\\?\DISPLAY#&lt;EDID code&gt;#&lt;instance&gt;#{class}</c>); the instance part changes when the panel moves to
@@ -94,6 +95,15 @@ public static class MonitorService
     /// <summary>Whether the window covers exactly this monitor (one pixel of tolerance).</summary>
     public static bool Fits(IntPtr handle, MonitorInfo screen) =>
         GetWindowRect(handle, out var r) && Covers(r.Left, r.Top, r.Right, r.Bottom, screen);
+
+    /// <summary>Puts a window that no longer covers its monitor back onto it; whether it covers it now.</summary>
+    internal static bool KeepOn(Window window, MonitorInfo screen)
+    {
+        var handle = new WindowInteropHelper(window).Handle;
+        if (Fits(handle, screen)) return true;
+        Place(window, screen);
+        return Fits(handle, screen);
+    }
 
     /// <summary>A fingerprint of the monitor arrangement (positions, sizes, scaling): changes when anything about the
     /// screens changes, so a placement that failed is tried again then.</summary>
@@ -192,23 +202,35 @@ public sealed class BrightnessQueue(Func<string, uint, uint?> set)
 /// click) while the dashboard thread is busy.</summary>
 public sealed class OledService : IDisposable
 {
-    private OledSession? _session;
+    private IOledSession? _session;
+    private readonly Func<MonitorInfo[]> _monitors;
+    private readonly Func<string, uint, bool, Task<IOledSession>> _open;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     public bool Active => _session is { IsOpen: true };
-    public OledService() { _timer.Tick += (_, _) => { if (_session is { IsOpen: true } session) session.Heartbeat.Beat(); else Stop(); }; }
+    public OledService() : this(MonitorService.Read, async (id, key, exitOnInput) => await OledSession.OpenAsync(id, key, exitOnInput)) { }
+    /// <param name="monitors">Reads the monitors; tests: made-up ones.</param>
+    /// <param name="open">Shows the black window; tests: none at all.</param>
+    internal OledService(Func<MonitorInfo[]> monitors, Func<string, uint, bool, Task<IOledSession>> open) { _monitors = monitors; _open = open; _timer.Tick += (_, _) => { if (_session is { IsOpen: true } session) session.Heartbeat.Beat(); else Stop(); }; }
     private int _generation;
     /// <summary>Starts the black window without holding up the caller's (dashboard) thread. A Stop or another Start while
     /// it is still starting wins: the window that finishes late is closed again.</summary>
     public async Task StartAsync(string targetId, IntPtr dashboardHandle, uint key = 0x4F, bool exitOnInput = false)
     {
-        Stop(); var generation = _generation; var target = MonitorService.Find(targetId);
+        Stop(); var generation = _generation; var monitors = _monitors(); var target = MonitorService.Find(targetId, monitors); _layout = MonitorService.Layout(monitors);
         var dashboard = Screen.FromHandle(dashboardHandle);
         if (target.DeviceName == dashboard.DeviceName) throw new InvalidOperationException("OLED-Schutz benötigt einen anderen Monitor als das Dashboard.");
-        var session = await OledSession.OpenAsync(target.Id, key, exitOnInput);
+        var session = await _open(target.Id, key, exitOnInput);
         if (generation != _generation) { session.Close(); return; }
         _session = session; _timer.Start();
         Report.Breadcrumbs.Add("oled", "on");
     }
+    /// <summary>The monitors when the black window started.</summary>
+    private string? _layout;
+    /// <summary>The black window is on and stays through this display change.</summary>
+    public bool Outlasts(IReadOnlyList<MonitorInfo> monitors) => Active && Outlasts(_layout, monitors);
+    /// <summary>Only when every monitor is where and as large as it was at the start: a change of colours, HDR or refresh
+    /// rate on one screen must not light up another one.</summary>
+    internal static bool Outlasts(string? layoutAtStart, IReadOnlyList<MonitorInfo> monitors) => layoutAtStart != null && layoutAtStart == MonitorService.Layout(monitors);
     public void Stop()
     {
         _generation++;
@@ -232,9 +254,17 @@ public sealed class OledHeartbeat
     public bool Lost => _clock() - Interlocked.Read(ref _last) > Limit.TotalMilliseconds;
 }
 
+/// <summary>A black-out as <see cref="OledService"/> sees it.</summary>
+internal interface IOledSession
+{
+    OledHeartbeat Heartbeat { get; }
+    bool IsOpen { get; }
+    void Close();
+}
+
 /// <summary>One black-out: an STA thread with its own dispatcher and the black window. Everything public is safe to call
 /// from the dashboard thread.</summary>
-internal sealed class OledSession
+internal sealed class OledSession : IOledSession
 {
     private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private volatile Dispatcher? _dispatcher;
@@ -333,6 +363,11 @@ internal sealed class OledOverlay : Window
     private readonly OledHeartbeat _heartbeat;
     private uint _lastInput;
     private IntPtr _hotkeyWindow, _handle;
+    /// <summary>The monitor the window covered exactly at the start; null when Windows did not accept its exact size.</summary>
+    private MonitorInfo? _covered;
+    /// <summary>Checks in a row (about 2 s) in which Windows did not take the window back onto its monitor.</summary>
+    private const int RefusalsToEnd = 5;
+    private int _refused;
     private readonly System.Windows.Controls.TextBlock _hint;
     private readonly System.Windows.Controls.Canvas _stage = new();
     private readonly OledDrift _drift = new();
@@ -374,6 +409,15 @@ internal sealed class OledOverlay : Window
             Place();
             // The monitor list is read only every 12th step (about 5 s): unplugging a monitor ends the protection anyway.
             if (_heartbeat.Lost || (++_ticks % 12 == 0 && !MonitorService.Read().Any(x => x.Id == _monitorId)) || (_exitOnInput && LastInputTime() != _lastInput)) { Close(); return; }
+            // A monitor that dropped out for a moment (HDR, a cable) takes its windows to another one, and with the same
+            // arrangement as before the protection stays on (OledService.Outlasts): back onto it, never dark elsewhere.
+            // Windows may refuse while the monitor is still away, so only several refusals in a row end it.
+            if (_covered is not { } monitor || MonitorService.KeepOn(this, monitor)) _refused = 0;
+            else if (++_refused >= RefusalsToEnd)
+            {
+                Log.Error("oled-keep", new InvalidOperationException("Windows nimmt das schwarze Fenster nicht zurück auf seinen Monitor."));
+                Close(); return;
+            }
             KeepOnTop();
         };
         KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) Close(); };
@@ -390,8 +434,15 @@ internal sealed class OledOverlay : Window
         // MOD_ALT | MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT
         if (RegisterHotKey(handle, HotkeyId, 0x4007, key)) _hotkeyWindow = handle;
         else throw new InvalidOperationException($"Der Notfall-Hotkey Strg + Alt + Umschalt + {(char)key} ist schon belegt. Wähle in den Einstellungen der OLED-Kachel einen anderen Buchstaben.");
+        Settle(monitor);
+    }
+
+    /// <summary>Moves the window onto the monitor and starts the checks that keep it there.</summary>
+    internal void Settle(MonitorInfo monitor)
+    {
         MonitorService.Place(this, monitor);
-        _handle = handle;
+        _handle = new WindowInteropHelper(this).Handle;
+        _covered = MonitorService.Fits(_handle, monitor) ? monitor : null;
         _lastInput = LastInputTime();
         _timer.Start();
     }

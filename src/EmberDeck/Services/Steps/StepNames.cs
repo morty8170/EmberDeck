@@ -24,7 +24,9 @@ internal static class StepNames
     {
         ("hdr" or "brightness", "all") => Loc.T("Alle Bildschirme", "All screens"),
         ("oled" or "timer", "auto") => Loc.T("Automatisch gewählt", "Chosen automatically"),
-        ("hdr" or "brightness" or "oled", _) => Named(Remote.RemoteCommandTable.Displays(state, null, false, own => own)["monitors"], MonitorId(id, state) ?? id, "label"),
+        // By its exact id, as StepHdr switches it.
+        ("hdr", _) => Named(Remote.RemoteCommandTable.Displays(state, null, false, own => own)["monitors"], id, "label"),
+        ("brightness" or "oled", _) => Named(Remote.RemoteCommandTable.Displays(state, null, false, own => own)["monitors"], MonitorId(id, state) ?? id, "label"),
         ("audiodevice", _) => Named(Field(state["audio"], "devices"), id, "name"),
         ("powerplan", _) => Named(Field(state["powerPlan"], "plans"), id, "name"),
         ("ha", _) => Named(state["haControls"], id, "name"),

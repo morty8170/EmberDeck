@@ -24,8 +24,8 @@ import { cardStyleLabels, cardStyles } from "../themes";
 import { powerActions } from "../PowerWidget";
 import { useRadioGroup } from "../radioGroup";
 import { SleepFadeSetting } from "../SleepTimer";
-import { ActionPicker, CustomWidgetEditor } from "../CustomWidget";
-import { sampleCustom } from "../custom";
+import { ActionPicker } from "../CustomWidget";
+import { editorKind, editWidget } from "../editor/entrances";
 import { sensorDisplaySeconds, sensorDisplaySteps } from "../sensorDisplay";
 import { useHaCatalog } from "../haInterest";
 import { labels, msg, t } from "../i18n";
@@ -151,7 +151,6 @@ function WidgetOptions({ widget, draft, setDraft, preview, place }: {
     if (!shownTiles({ controlTiles: next }).length) return toast(t("Mindestens eine Kachel bleibt."));
     setDraft({ ...draft, controlTiles: next.join() === defaultControlTiles.join() ? undefined : next });
   };
-  const [builder, setBuilder] = useState(false);
   const hotkeyRadios = useRadioGroup(hotkeyLetters, String.fromCharCode(draft.hotkey ?? 79));
   const spec = widgetCatalog[widget.kind];
   const sensorOptions = widget.kind === "sensors" && <>
@@ -216,9 +215,7 @@ function WidgetOptions({ widget, draft, setDraft, preview, place }: {
     {widget.kind === "power" && <ChoiceChips label={t("Aktion")} value={draft.powerAction ?? "group"} columns={4}
       options={[["group", t("Alle als Gruppe")], ...Object.entries(powerActions).map(([id, a]) => [id, a.title] as const)] as const}
       onChange={(action) => setDraft({ ...draft, powerAction: action === "group" ? undefined : action as import("../power").PowerAction })} />}
-    {widget.kind === "custom" && <button className="primary-button builder-open" onClick={() => setBuilder(true)}><Blocks size={18} />{t("Im Baukasten bearbeiten")}</button>}
-    {builder && <CustomWidgetEditor initial={draft.custom ?? sampleCustom()} onClose={() => setBuilder(false)}
-      onSave={(custom) => { setDraft({ ...draft, custom }); setBuilder(false); }} />}
+    {editorKind(widget.kind) && <button className="primary-button builder-open" onClick={() => editWidget({ id: widget.id, device: !place })}><Blocks size={18} />{t("Widget bearbeiten")}</button>}
     {widget.kind === "sensors" && (
       <>
         <ChoiceChips label={t("Darstellung")} value={draft.display ?? "bars"}

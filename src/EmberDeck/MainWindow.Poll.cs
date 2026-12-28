@@ -232,6 +232,7 @@ public partial class MainWindow
             state["powerPlan"] = JsonOptions.Node(_powerLast);
         }
         else _powerLast = null;
+        await CollectHdrAsync(state);
         if (state["activity"]?["idleSeconds"] is JsonValue idle && idle.TryGetValue<long>(out var idleSeconds)) _batteries.Input(idleSeconds);
         var batteriesShown = _demand.Active("batteries");
         if ((batteriesShown && _batteries.Due(TimeSpan.FromSeconds(60))) || (_batteries.NotifyWanted(_profile) && _batteries.Due(TimeSpan.FromMinutes(5))))
