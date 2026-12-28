@@ -3,6 +3,7 @@
 //
 // - Mouse and pen take something up after a few px, a finger after a rest of 250 ms; less than that stays a click.
 // - A gesture hears its own pointer only. Escape, a cancelled touch and a hidden window end it without a change.
+import { confirmArmMs } from "../twoStep";
 
 export const HOLD_MS = 250;
 /** So far a resting finger may slip; also what still counts as "not moved" when it lets go. */
@@ -48,9 +49,13 @@ export function pressHand(event: PointerEvent, source: HTMLElement | null, { slo
   return stop;
 }
 
+/** Where the page was pressed last, until that press has closed or opened something. */
+let pressed: (Point & { at: number }) | null = null;
+if (typeof window !== "undefined") window.addEventListener("pointerdown", (event) => { if (event.isTrusted) pressed = { x: event.clientX, y: event.clientY, at: performance.now() }; }, { capture: true, passive: true });
 /** A second tap right after the one that closed something must not hit what lies below: presses near that place do nothing for a
  * moment. One that began in it is taken to its end. `free`: what may be pressed all the same (it was opened again). */
 export function quietAt(place: Point, free = "", ms = 650) {
+  pressed = null;
   const until = performance.now() + ms, near = (event: MouseEvent) => Math.hypot(event.clientX - place.x, event.clientY - place.y) < 60, over = new AbortController();
   let held = false;
   const take = (event: MouseEvent) => {
@@ -62,6 +67,9 @@ export function quietAt(place: Point, free = "", ms = 650) {
   for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "contextmenu"] as const) window.addEventListener(type, take, { capture: true, signal: over.signal });
   window.setTimeout(() => { if (!held) over.abort(); else window.setTimeout(() => over.abort(), 1000); }, ms);
 }
+/** The other way round, for something that has just opened below the finger: the second tap of a double tap on what opened it
+ * presses nothing in it (as a tap beside a new dialog closes nothing, dialogs/Dialog.tsx). */
+export function quietStart() { if (pressed && performance.now() - pressed.at < 1500) quietAt(pressed, "", confirmArmMs); }
 
 /** Once something is in the hand (`busy`), a finger no longer scrolls the list it came from: else the browser takes the movement
  * and ends the gesture. The handler has to be there before the touch begins, on something around the list; until the hold is over

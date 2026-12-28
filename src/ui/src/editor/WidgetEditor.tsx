@@ -61,6 +61,8 @@ type Left = { view: "shelf"; instead?: { part: string; what: SwapWhat } } | { vi
 type Trial = { name: string; custom: CustomWidget; of: CustomWidget };
 /** The way back to a widget: `steps` of the history while the editor is open, the widget itself once it is closed. */
 interface Back { before: CustomWidget; after: CustomWidget; title: string; named?: string; steps: number }
+/** A widget of the person's own that something else took the place of here, and what is said about it. `at`: the step that did it. */
+interface Gone extends Omit<Back, "after" | "steps"> { text: string; at: number }
 /** The one message of the editor, in the place of the sentence below the widget. `undo`: about a change that takes much with
  * it. It goes with the next change, so its "Rückgängig" always means the last one. */
 interface Notice { text: string; undo?: Back }
@@ -107,32 +109,56 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
   }, [notice]);
   // Whether the profile took a change is known once it is drawn: it refuses what is too large (and says so itself). Only then it
   // is called saved, and said.
-  const waiting = useRef<{ was: Widget; then?: () => void } | null>(null), [, look] = useReducer((n: number) => n + 1, 0);
-  const write = (change: (config: WidgetConfig) => void, then?: () => void) => { waiting.current = { was: waiting.current?.was ?? widget, then }; setNotice(null); port.write(change); look(); };
+  const waiting = useRef<{ was: Widget; then?: () => void; /** So many steps are taken back as soon as it is there. */ back?: number } | null>(null), [, look] = useReducer((n: number) => n + 1, 0);
+  /** The way back to them goes along with "Fertig", whatever was tapped since, but not once that step was taken back. `begun`: the
+   * next one, from "Leer anfangen" until the first part is there. */
+  const gone = useRef<Gone[]>([]), begun = useRef<Gone | null>(null), goneNow = () => (waiting.current ? gone.current : gone.current.filter(({ at }) => at <= steps.back)).at(-1) ?? null;
+  const write = (change: (config: WidgetConfig) => void, then?: () => void) => {
+    // What was taken back is over once something else is done.
+    if (!waiting.current) gone.current = gone.current.filter(({ at }) => at <= steps.back);
+    waiting.current = { was: waiting.current?.was ?? widget, then };
+    setNotice(null);
+    port.write(change);
+    look();
+  };
   const taken = useEffectEvent(() => {
     const made = waiting.current;
     waiting.current = null;
-    if (made && made.was !== widget) { setChanged(true); made.then?.(); } else if (made) settled.current = null;
+    if (!made) return;
+    if (made.was === widget) {
+      settled.current = null;
+      if (blank) begun.current ??= gone.current.find(({ at }) => at > steps.back) ?? null;
+      gone.current = gone.current.filter(({ at }) => at <= steps.back);
+      return;
+    }
+    // In a full history the count stands still.
+    for (const one of gone.current) one.at = Math.min(one.at, steps.back);
+    setChanged(true);
+    made.then?.();
+    if (made.back) stepBack(made.back);
   });
   useLayoutEffect(() => { taken(); });
   /** Several changes right after one another each start from the one before. `then`: once it counts. */
   const put = (next: CustomWidget, then?: () => void, config?: (config: WidgetConfig) => void) => {
     if (next === latest.current && !config) return;
     latest.current = next;
-    if (next.blocks.length) write((c) => { c.custom = structuredClone(next); config?.(c); }, () => { setTrial(null); setBlank(null); then?.(); });
-    else { setNotice(null); setTrial(null); setBlank(next); then?.(); }
+    if (!next.blocks.length) { setNotice(null); setTrial(null); setBlank(next); then?.(); return; }
+    write((c) => { c.custom = structuredClone(next); config?.(c); }, () => { setTrial(null); setBlank(null); then?.(); });
+    if (begun.current) { gone.current.push({ ...begun.current, at: steps.back + 1 }); begun.current = null; }
   };
   const flush = () => { (document.activeElement as HTMLElement | null)?.blur?.(); };
   /** `times`: what one message is about may be several steps. */
-  const undo = (times = 1) => {
-    keepFocus();
-    // A colour or word that still waits is a step of its own.
-    writeTyped();
-    const typed = !!waiting.current;
+  const stepBack = (times: number) => {
     setNotice(null);
     if (trial) setTrial(null);
-    else if (blank && saved.blocks.length) { setBlank(null); say(t("Rückgängig gemacht")); }
-    else if (steps.back || typed) { for (let i = 0; i < times; i++) port.undo(); say(t("Rückgängig gemacht")); }
+    else if (blank && saved.blocks.length) { begun.current = null; setBlank(null); say(t("Rückgängig gemacht")); }
+    else if (steps.back) { for (let i = 0; i < times; i++) port.undo(); say(t("Rückgängig gemacht")); }
+  };
+  const undo = (times = 1) => {
+    keepFocus();
+    // A colour or word that still waits is a step of its own, which there is once the profile took it.
+    writeTyped();
+    if (waiting.current) waiting.current.back = times; else stepBack(times);
   };
   const redo = () => { keepFocus(); setNotice(null); if (steps.forth && !blank) { port.redo(); say(t("Wiederholt")); } };
   const leaveTrial = () => { keepFocus(); setTrial(null); };
@@ -159,13 +185,13 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
   /** What a change says when it also took the place of the person's own widget: one message, one way back to that. */
   const together = (over: Notice, text: string, after: CustomWidget): Notice => ({ text, undo: { ...over.undo!, after, steps: over.undo!.steps + 1 } });
   /** The first part after "Leer anfangen" is what replaces the widget from before. */
-  const begun = (): Notice | null => (blank && replaced.current && !trial ? { text: replaced.current.text, undo: { ...replaced.current, after: none, steps: 0 } } : null);
+  const fromEmpty = (): Notice | null => (blank && begun.current ? { text: begun.current.text, undo: { ...begun.current, after: none, steps: 0 } } : null);
   const add = async (thing: Thing, index?: number, input?: string) => {
     if ((trial?.custom ?? latest.current).blocks.length >= maxParts) { setNotice({ text: fullText() }); return; }
     if (thing.asks === "url" && input === undefined) { setQuery(""); setArea("buttons"); setLeft({ view: "shelf" }); setAsking({ thing, index }); return; }
     const block = await partOf(thing, input);
     if (!block) return;
-    const over = settle() ?? begun(), next = addPart(latest.current, block, index);
+    const over = settle() ?? fromEmpty(), next = addPart(latest.current, block, index);
     if (next) put(next, () => { setGlow(block.id); if (over) setNotice(together(over, t("{what}, „{name}“ hinzugefügt.", { what: over.text, name: nameOf(block) }), next)); say(t("„{name}“ hinzugefügt, Platz {n} von {all}", { name: nameOf(block), n: next.blocks.indexOf(block) + 1, all: next.blocks.length })); });
   };
   const take = (id: string, input?: string, index?: number) => {
@@ -217,14 +243,11 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
 
   /* ---------- ready-made ones, files ---------- */
   const names = new Set([...ready, ...own].map(({ name }) => name));
-  /** The person's own widget that something else took the place of since the editor opened: the way back to it goes along with
-   * "Fertig", whatever was tapped since. */
-  const replaced = useRef<Omit<Back, "after" | "steps"> & { text: string } | null>(null);
   const isBuilt = (custom: CustomWidget) => custom.blocks.length > 0 && !untouched(custom, [sampleCustom(), ...ready.map((r) => r.custom), ...own.map((o) => o.custom)]);
-  /** One after the other: the way leads back to the first one. */
+  /** The next change takes the place of `before`. One after the other: the way leads back to the first one. */
   const replace = (before: CustomWidget, text: string, named?: string) => {
-    const first = replaced.current && !sameParts(before, replaced.current.before) ? replaced.current : null;
-    if (first || isBuilt(before)) replaced.current = { before: first?.before ?? before, title: first?.title ?? title, named: named ?? first?.named, text };
+    const was = begun.current ?? goneNow(), first = was && !sameParts(before, was.before) ? was : null;
+    if (first || isBuilt(before)) begun.current = { before: first?.before ?? before, title: first?.title ?? title, named: named ?? first?.named, text, at: 0 };
   };
   const apply = ({ name, custom: next }: Pick<Trial, "name" | "custom">): Notice => {
     const before = latest.current, text = t("Vorlage „{name}“ übernommen", { name });
@@ -324,10 +347,10 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
     carry.cancel();
     flush();
     writeTyped();
-    // Only the last message goes along, and still leads back once the editor is gone; else the one about a widget that was
-    // replaced here, unless it is back.
-    const taken = settle() ?? (waiting.current ? null : notice), gone = replaced.current, now = latest.current;
-    const last = taken?.undo || !gone || !now.blocks.length || sameParts(now, gone.before) ? taken : { text: gone.text, undo: { ...gone, after: now, steps: 0 } };
+    // One message goes along, and still leads back once the editor is gone: about a widget of the person's own that was replaced
+    // here, unless it is back; else the last one.
+    const lately = settle() ?? (waiting.current ? null : notice), lost = goneNow(), now = latest.current;
+    const last = lost && now.blocks.length && !sameParts(now, lost.before) ? { text: lost.text, undo: { ...lost, after: now, steps: 0 } } : lately;
     if (blank && !trial) { if (saved.blocks.length) toast(t("Ohne Inhalt geht es nicht. Dein Widget ist wie vorher.")); }
     else if (last?.undo) toast(last.text, { label: t("Rückgängig"), run: () => putBack(last.undo!) });
     layer()?.toggleAttribute("data-leaving", true);
@@ -339,11 +362,14 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
     way.onfinish = way.oncancel = end;
     window.setTimeout(end, 400);
   };
-  /** Unless the widget was changed meanwhile; then it says so. */
+  /** Unless the widget was changed meanwhile; then it says so. What it takes away can come again: nobody loses anything here. */
   const putBack = ({ before, after, title: was, named }: Back) => {
     let done = false;
-    port.write((c) => { if (!same(c.custom, after)) return; done = true; c.custom = structuredClone(before); if (named !== undefined && c.title === named) { if (was) c.title = was; else delete c.title; } });
-    window.setTimeout(() => { if (!done) toast(t("Das Widget wurde seitdem schon wieder geändert.")); });
+    port.write((c) => { if (!same(c.custom, after)) return; done = true; c.custom = structuredClone(before); if (named !== undefined && (c.title ?? "") === named) { if (was) c.title = was; else delete c.title; } });
+    window.setTimeout(() => {
+      if (done) toast(t("Rückgängig gemacht"), { label: t("Wiederholen"), run: () => putBack({ before: after, after: before, title: named ?? was, named: named === undefined ? undefined : was, steps: 0 }) });
+      else toast(t("Das Widget wurde seitdem schon wieder geändert."));
+    });
   };
   const enter = useEffectEvent(() => { fly(false); if (!keyboard.current) layer()?.focus({ preventScroll: true }); });
   const id = widget.id;

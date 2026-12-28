@@ -12,7 +12,7 @@ import type { RemoteDeviceInfo, RemoteStatus } from "../commands";
 import type { Block, Context } from "../custom";
 import { StudioRoomContext, useStudioRoom, type StudioRoom } from "../devices/studio/store";
 import { defaultProfile, newWidget } from "../profile";
-import { allByRole, cleanup, click, getByRole, nameOf, render, settle } from "../test/dom";
+import { allByRole, cleanup, click, getByRole, nameOf, render, settle, type } from "../test/dom";
 import { fakeDeck } from "../test/fakeDeck";
 import { emptySnapshot } from "../snapshotStore";
 import { sizesOnDevice, StudioEditor } from "./StudioEditor";
@@ -68,6 +68,18 @@ describe.each([["a paired phone", [phone]], ["a typical one nobody has paired", 
     expect(device()).toEqual(["Ping", "Zweiter", "Upload"]);
     await click(getByRole("button", "Fertig"));
     expect(closed).toHaveBeenCalledTimes(1);
+  });
+  it("a colour taken back before its pause is over is gone, also as the very first change", async () => {
+    await open([...devices]);
+    const colours = () => room.studio.set.pages.flatMap((p) => p.widgets).find((w) => w.kind === "custom")!.config.custom!.blocks.map((b) => b.color);
+    await click(getByRole("button", /^Ping, Teil 1/));
+    await type(document.querySelector('input[type="color"][aria-label="Eigene Farbe"]')!, "#114433");
+    await act(async () => { document.querySelector(".we-layer")!.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true, cancelable: true })); });
+    await act(async () => { await new Promise((done) => setTimeout(done, 450)); });
+    expect(colours()).toEqual([undefined, undefined]);
+    // It is a step like any other: it can come again.
+    await click(getByRole("button", "Wiederholen"));
+    expect(colours()).toEqual(["#114433", undefined]);
   });
 });
 

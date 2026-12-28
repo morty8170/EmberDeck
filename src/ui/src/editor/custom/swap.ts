@@ -17,8 +17,11 @@ export function swapped(block: Block, was: Made | undefined, made: Made, what: S
   if (what === "longAction") return action ? { ...next, longAction: action } : next;
   if (what === "source") {
     next.source = source;
+    // A state is a word wherever it stands, on a button and inside a text as well; a switch shows it without one.
+    delete next.word;
+    if (made.word && block.type !== "toggle") next.word = true;
     if (!lookOf(block)) return next;
-    for (const key of ["unit", "decimals", "min", "max", "word"] as const) { delete next[key]; if (made[key] !== undefined) Object.assign(next, { [key]: made[key] }); }
+    for (const key of ["unit", "decimals", "min", "max"] as const) { delete next[key]; if (made[key] !== undefined) Object.assign(next, { [key]: made[key] }); }
     if (warningOf(block) !== "own") { delete next.rules; if (made.rules) next.rules = structuredClone(made.rules); }
     if (named) next.label = made.label;
     return withLook(next, lookOf(block)!);
@@ -41,7 +44,7 @@ export function asButton(block: Block, sign: string | undefined): Block {
 /** A button as a switch that does the same. `state`: what the shelf's switch for this action shows; else what stood on the
  * button, or nothing until the person chooses it. */
 export function asSwitch(block: Block, state: DataSource | undefined): Block {
-  const { sign: _sign, ...next } = structuredClone(block), source = state ?? next.source;
+  const { sign: _sign, word: _word, ...next } = structuredClone(block), source = state ?? next.source;
   return { ...next, type: "toggle", ...(source ? { source: structuredClone(source) } : {}) };
 }
 

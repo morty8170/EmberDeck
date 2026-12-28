@@ -987,6 +987,61 @@ describe("a switch", () => {
   });
 });
 
+describe("a state on a button or inside a text", () => {
+  const quiet = { kind: "deck", field: "dnd" } as const, card = (id: string) => document.querySelector(`.we-card [data-block="${id}"]`)!.textContent;
+  const choose = async () => { await area("Zeit"); await click(tile("Nicht stören")); };
+  it("is a word on the card as well, never 0 or 1", async () => {
+    await open({ layout: "row", blocks: [mute, { id: "text", type: "text", text: "Ruhe {wert}" }] });
+    await click(part("Mikro stumm"));
+    await more();
+    await click(getByRole("button", /^Anderer Wert: Nichts/));
+    await choose();
+    expect([block("mute"), card("mute")]).toEqual([{ ...mute, source: quiet, word: true }, "Mikro stummAus"]);
+    await press("Zurück zur Auswahl");
+    await click(part("Ruhe"));
+    await press("Wert einsetzen");
+    await choose();
+    expect([block("text"), card("text")]).toEqual([{ id: "text", type: "text", text: "Ruhe {wert}", source: quiet, word: true }, "Ruhe Aus"]);
+    // A number in its place is a number again.
+    await click(getByRole("button", /^Anderer Wert: Nicht stören/));
+    await click(getByRole("radio", "Internet"));
+    await click(tile("Ping"));
+    expect(block("text")).not.toHaveProperty("word");
+  });
+  it("made before, keeps its number until the person wants the word", async () => {
+    await open({ layout: "row", blocks: [{ ...mute, source: quiet }, { id: "text", type: "text", text: "Ruhe {wert}", source: quiet }] });
+    expect([card("mute"), card("text")]).toEqual(["Mikro stumm0", "Ruhe 0"]);
+    await click(part("Mikro stumm"));
+    await more();
+    await click(getByRole("switch", "In Worten"));
+    await press("Zurück zur Auswahl");
+    await click(part("Ruhe"));
+    await click(getByRole("switch", "In Worten"));
+    expect([card("mute"), card("text")]).toEqual(["Mikro stummAus", "Ruhe Aus"]);
+  });
+});
+
+describe("the second tap of a double tap on what opened the editor", () => {
+  /** As a finger does it: `trusted`, unlike everything a page makes up itself. */
+  const tap = (x: number, y: number, on: EventTarget) => act(async () => {
+    for (const kind of ["pointerdown", "pointerup"]) { const event = new PointerEvent(kind, { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button: 0, pointerType: "touch", clientX: x, clientY: y }); Object.defineProperty(event, "isTrusted", { value: true }); on.dispatchEvent(event); }
+    on.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: x, clientY: y, detail: 1 }));
+  });
+  it("adds nothing; a moment later the same place works", async () => {
+    await tap(300, 200, document.body);
+    await open();
+    await area("Internet");
+    await tap(306, 195, tile("Upload"));
+    expect(ids()).toEqual(["cpu", "ping", "mute"]);
+    // Elsewhere it counts at once.
+    await tap(300, 420, tile("Download"));
+    expect(labels().at(-1)).toBe("Download");
+    await pause(500);
+    await tap(306, 195, tile("Upload"));
+    expect(labels().at(-1)).toBe("Upload");
+  });
+});
+
 it("no two tiles of an area look the same and do different things", async () => {
   await open();
   await area("Knöpfe");
@@ -1062,6 +1117,57 @@ describe("a widget that is replaced", () => {
     await press("Fertig");
     expect([ids(), toasts()]).toEqual([mine, []]);
   });
+  it("nor when the person goes on with the own one after that", async () => {
+    await show();
+    await area("Zeit");
+    await click(tile("Uhrzeit"));
+    await back();
+    await click(tile("Datum"));
+    expect(message()).toBeNull();
+    await press("Fertig");
+    expect([labels(), toasts()]).toEqual([["Prozessor", "Ping", "Mikro stumm", "Datum"], []]);
+    cleanup();
+    await open();
+    await area("Vorlagen");
+    await press("Leer anfangen");
+    await click(headUndo());
+    await area("Zeit");
+    await click(tile("Datum"));
+    expect(message()).toBeNull();
+    await press("Fertig");
+    expect([labels(), toasts()]).toEqual([["Prozessor", "Ping", "Mikro stumm", "Datum"], []]);
+  });
+  it("says so again when the step came back", async () => {
+    await show();
+    await press("Übernehmen");
+    await click(headUndo());
+    await press("Wiederholen");
+    await press("Fertig");
+    expect([labels(), toasts()]).toEqual([["Download", "Upload", "Ping"], ["Vorlage „Internet“ übernommen"]]);
+    await act(async () => { fakeDeck.actions.toast.mock.calls.at(-1)![1]!.run(); });
+    expect([ids(), own().config.title]).toEqual([mine, "Kiste"]);
+  });
+  it("goes along with „Fertig“ before a part that was removed last: it is the larger loss", async () => {
+    await show();
+    await press("Übernehmen");
+    await key(part("Upload"), "Delete");
+    expect(message()).toBe("„Upload“ entfernt.");
+    await press("Fertig");
+    expect(toasts()).toEqual(["Vorlage „Internet“ übernommen"]);
+    await act(async () => { fakeDeck.actions.toast.mock.calls.at(-1)![1]!.run(); });
+    expect(ids()).toEqual(mine);
+  });
+  it("and what was built since is not lost by a tap on that „Rückgängig“ either", async () => {
+    await show();
+    await area("Zeit");
+    await click(tile("Uhrzeit"));
+    await press("Fertig");
+    const tap = async () => { await act(async () => { fakeDeck.actions.toast.mock.calls.at(-1)![1]!.run(); }); await pause(20); }, built = ["Download", "Upload", "Ping", "Uhrzeit"];
+    await tap();
+    expect([ids(), toasts().at(-1), fakeDeck.actions.toast.mock.calls.at(-1)![1]!.label]).toEqual([mine, "Rückgängig gemacht", "Wiederholen"]);
+    await tap();
+    expect(labels()).toEqual(built);
+  });
 });
 
 it("a part a rule hides opens on a card with equal places too, with the sizes it would have", async () => {
@@ -1117,11 +1223,18 @@ it("a ready-made widget is one button, with nothing to press inside it", async (
   expect(errors.mock.calls.map(([text]) => String(text)).filter((text) => text.includes("descendant"))).toEqual([]);
 });
 
-it("a narrow search says „Suchen“ instead of half a question", async () => {
-  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) { return this.classList.contains("we-search") ? 190 : 800; });
+it("a narrow search says „Suchen“ instead of half a question, also in the head row of a low window", async () => {
+  const input = () => document.querySelector<HTMLInputElement>(".we-search input")!, says = () => [input().placeholder, input().labels![0]!.textContent];
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) { return this.closest(".we-search") ? 156 : 800; });
   await open();
-  const input = document.querySelector<HTMLInputElement>(".we-search input")!;
-  expect([input.placeholder, input.labels![0]!.textContent]).toEqual(["Suchen", "Was willst du sehen?"]);
+  expect(says()).toEqual(["Suchen", "Was willst du sehen?"]);
+  cleanup();
+  // There it is drawn into another place than at first, and that one is what counts.
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) { return this.closest(".we-head-search") ? 156 : 800; });
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(480);
+  await open();
+  expect(input().closest(".we-head")).not.toBeNull();
+  expect(says()).toEqual(["Suchen", "Was willst du sehen?"]);
 });
 
 describe("the shelf", () => {

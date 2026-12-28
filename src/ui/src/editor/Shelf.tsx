@@ -3,14 +3,14 @@
 // how far it is scrolled.
 import "../locales/en-editors";
 import "../locales/en-studio-shelf";
-import { memo, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeft, Plus, type LucideIcon } from "lucide-react";
 import { SearchField } from "../devices/studio/ui";
-import { nameWidth } from "../evenRow";
 import { useElementSize } from "../featureHooks";
 import { t } from "../i18n";
 import { useRadioGroup } from "../radioGroup";
+import { emWidth } from "../textWidth";
 import { longestWord, tileKeys, useOneStop } from "./controls";
 import type { EditorPlaces } from "./places";
 
@@ -34,6 +34,17 @@ function Board<T extends ShelfThing>({ board, lineOf, full, adds, onTake, onLift
     {shown.length < things.length && <button type="button" className="we-quiet" onClick={() => showAll(true)}>{t("Alle zeigen ({n})", { n: things.length })}</button>}
     {note}
   </section>;
+}
+
+/** The least letters of the search, and its symbol, margins and borders (devices/studio/ui.css). */
+const LEAST = 14, MARGINS = 56;
+/** The search asks a question; where that has no room even in the least letters it is one word, never half a question. Drawn into
+ * another place (the head row) it is a new one, so what is measured is always the field that is seen. */
+function ShelfSearch({ input, value, onChange, label }: { input: RefObject<HTMLInputElement | null>; value: string; onChange: (text: string) => void; label: string }) {
+  const field = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => { field.current = input.current?.parentElement ?? null; }, [input]);
+  const { width } = useElementSize(field), need = useMemo(() => emWidth(400, LEAST)(label) * LEAST + MARGINS, [label]);
+  return <SearchField ref={input} value={value} onChange={onChange} label={label} placeholder={width && need > width ? t("Suchen") : label} />;
 }
 
 export interface ShelfProps<T extends ShelfThing> {
@@ -79,10 +90,7 @@ export function Shelf<T extends ShelfThing>({ places, head, areas, area, onArea,
     if (event.key === "Enter" && query && first) { event.preventDefault(); setUsed(query); onTake(first.id); }
     if (event.key === "ArrowDown") { event.preventDefault(); list.current?.querySelector<HTMLElement>("[data-tile]")?.focus(); }
   };
-  // Where the question has no room it is one word, never half a question. 62: the symbol and the margins of the field.
-  const box = useRef<HTMLDivElement>(null), { width } = useElementSize(box), [font, setFont] = useState(16);
-  useLayoutEffect(() => { if (search.current) setFont(parseFloat(getComputedStyle(search.current).fontSize) || 16); }, [width]);
-  const field = <div ref={box} className="we-search" data-idle={idle || undefined} onKeyDown={onSearchKey}><SearchField ref={search} value={query} onChange={(text) => { setUsed(""); onQuery(text); }} label={placeholder} placeholder={width && nameWidth(placeholder, 1) * font + 62 > width ? t("Suchen") : placeholder} /></div>;
+  const field = <div className="we-search" data-idle={idle || undefined} onKeyDown={onSearchKey}><ShelfSearch input={search} value={query} onChange={(text) => { setUsed(""); onQuery(text); }} label={placeholder} /></div>;
   return <div className="we-shelf" data-instead={instead ? "" : undefined}>
     {instead && <div className="we-instead"><button type="button" className="we-icon" aria-label={t("Zurück")} title={t("Zurück")} onClick={instead.onBack}><ArrowLeft size={22} aria-hidden="true" /></button><h2>{instead.title}</h2></div>}
     {places.flat && head ? createPortal(field, head) : field}

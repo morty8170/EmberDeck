@@ -87,6 +87,8 @@ export function PartDetail({ block, custom, things, sizesOf, plain, change, onBa
     return withUnit(formatReading({ decimals: 0, word: !!now.words }, now), from === source && !now.words ? block.unit : undefined); };
   const sourceCard = (what: SwapWhat, from: DataSource | undefined, action: string) => { const thing = thingOfSource(things, from);
     return <ChosenCard icon={thing?.icon ?? CircleHelp} name={thing?.name ?? (from?.kind === "ha" ? from.entity : from ? t("Gerade nicht da") : t("Nichts"))} line={lineOf(from)} action={action} what={what} onChange={() => onSwap(what)} />; };
+  /** One made before says 1 and 0 until the person wants the word. */
+  const inWords = spoken && <SwitchRow label={t("In Worten")} detail={formatReading({ word: true }, reading)} checked={!!block.word} onChange={(on) => set({ word: on || undefined })} />;
   return <div className="we-detail">
     <header>
       <button type="button" className="we-icon we-back" aria-label={t("Zurück zur Auswahl")} title={t("Zurück zur Auswahl")} onClick={onBack}><ArrowLeft size={22} aria-hidden="true" /></button>
@@ -101,11 +103,11 @@ export function PartDetail({ block, custom, things, sizesOf, plain, change, onBa
         <Choices label={t("Aussehen")} value={look} onChange={(next) => change((b) => withLook(b, next, reading.value))} options={kinds.map((id) => ({
           id, label: looks[id], picture: <LookPicture look={id} text={formatReading({ decimals: 0 }, reading)} unit={block.unit} fraction={fraction} history={curve?.length ? curve : history[block.id] ?? []} /> }))} />
         {plain && look !== "value" && <p className="we-hint">{t("Für „{look}“ ist auf dieser Karte kein Platz. Auf einer größeren erscheint er.", { look: looks[look] })}</p>}</>}
-      {look === "value" && spoken && <SwitchRow label={t("In Worten")} detail={formatReading({ word: true }, reading)} checked={!!block.word} onChange={(on) => set({ word: on || undefined })} />}
+      {look === "value" && inWords}
 
       {type === "text" && <><h3>{t("Text")}</h3>
         <TypedInput className="we-input" aria-label={t("Text")} value={block.text ?? ""} maxLength={200} onWrite={(text) => set({ text })} />
-        {source ? sourceCard("source", source, t("Anderer Wert")) : null}
+        {source && <>{sourceCard("source", source, t("Anderer Wert"))}{inWords}</>}
         <button type="button" className="we-quiet" onClick={() => { if (!block.text?.includes("{wert}")) set({ text: `${block.text ?? ""} {wert}`.trim().slice(0, 200) }); onSwap("source"); }}><Plus size={18} aria-hidden="true" />{t("Wert einsetzen")}</button>
         {block.text?.includes("{wert}") && <p className="we-hint">{t("An der Stelle von {wert} steht der Wert.", { wert: "{wert}" })}</p>}</>}
 
@@ -132,7 +134,7 @@ export function PartDetail({ block, custom, things, sizesOf, plain, change, onBa
         {pressed && <div className="we-group"><h4>{t("Knopf oder Schalter")}</h4><Choices label={t("Knopf oder Schalter")} value={type as "button" | "toggle"} options={[{ id: "button", label: t("Knopf") }, { id: "toggle", label: t("Schalter") }]}
           onChange={(next) => change((b) => (next === "button" ? asButton(b, thingOfAction(things, b.action, "button")?.sign) : asSwitch(b, thingOfAction(things, b.action, "toggle")?.make().source)))} /></div>}
         {type === "toggle" && <div className="we-group"><h4>{t("Zeigt an, ob")}</h4>{sourceCard("source", source, t("Anderer Wert"))}</div>}
-        {type === "button" && <div className="we-group"><h4>{t("Wert auf dem Knopf")}</h4>{sourceCard("source", source, t("Anderer Wert"))}{source && <button type="button" className="we-quiet" onClick={() => set({ source: undefined })}><X size={18} aria-hidden="true" />{t("Ohne Wert")}</button>}</div>}
+        {type === "button" && <div className="we-group"><h4>{t("Wert auf dem Knopf")}</h4>{sourceCard("source", source, t("Anderer Wert"))}{inWords}{source && <button type="button" className="we-quiet" onClick={() => set({ source: undefined })}><X size={18} aria-hidden="true" />{t("Ohne Wert")}</button>}</div>}
         {look && <div className="we-pair">
           <Field label={t("Einheit")}><TypedInput value={block.unit ?? ""} maxLength={12} same={(a, b) => a.trim() === b} onWrite={(unit) => set({ unit: unit.trim() || undefined })} /></Field>
           <div className="we-field" role="group" aria-label={t("Nachkommastellen")}><span>{t("Nachkommastellen")}</span><StepRow label={t("Nachkommastellen")} text={String(block.decimals ?? 0)} less={!!block.decimals} more={(block.decimals ?? 0) < 3} onLess={() => set({ decimals: (block.decimals ?? 0) - 1 || undefined })} onMore={() => set({ decimals: (block.decimals ?? 0) + 1 })} /></div>

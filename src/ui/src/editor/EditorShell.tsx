@@ -12,7 +12,7 @@ import { t } from "../i18n";
 import { isTextField } from "../keyboardFocus";
 import { isTopOverlay, keepTabInside, registerOverlay } from "../overlayStack";
 import { editorPlaces, type EditorPlaces, type Size } from "./places";
-import { quietAt } from "./hand";
+import { quietAt, quietStart } from "./hand";
 import "./editor.css";
 
 export interface EditorShellProps {
@@ -62,6 +62,7 @@ export function EditorShell({ icon: Icon, title, card: { width: cardWidth, heigh
     return () => size.disconnect();
   }, [cardWidth, cardHeight]);
   useLayoutEffect(() => registerOverlay(root.current!), []);
+  useLayoutEffect(quietStart, []);
   // The app's messages stand over the widget, not over the shelf (editor.css).
   const { upright, left: width } = places;
   useLayoutEffect(() => {
