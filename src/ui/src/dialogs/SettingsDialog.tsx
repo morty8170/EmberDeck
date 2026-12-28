@@ -681,12 +681,13 @@ export function SettingsDialog({
                         // Tolerant like loading; this PC keeps its panel, hotkeys, game processes and weather place.
                         const { profile: loaded, repairs } = loadRepairedProfile(imported);
                         const { profile: merged, kept } = keepDeviceSettings(loaded, profile);
-                        if (!replace(markImportedActions(merged))) return;
-                        const notes = [t("Profil importiert. Importierte Shortcuts fragen vor dem Ausführen nach – abschaltbar pro Shortcut.")];
+                        if (!replace(markImportedActions(merged))) return void run("import.dismiss");
+                        const notes = [t("Profil importiert. Shortcuts daraus fragen beim ersten Start einmal.")];
                         if (kept.length) notes.push(t("Von diesem PC behalten: {list}.", { list: kept.map((key) => t(deviceSettingNames[key])).join(", ") }));
                         if (repairs.length) notes.push(t("{count} ungültige Einträge wurden ausgelassen oder auf den Standard gesetzt.", { count: repairs.length }));
                         toast(notes.join(" "));
                       } catch (error) {
+                        void run("import.dismiss");
                         toast(t((error as Error).message));
                       }
                     }

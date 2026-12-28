@@ -2,7 +2,9 @@
 // tests/step-cases.json. Small and without texts or symbols, so the profile validation can use it from the start.
 
 /** What a step holds: `value` belongs to the kind (a number, "on", "off", "toggle" or a word). */
-export interface StepFields { type: string; target: string; value?: string | number; arguments?: string; workingDirectory?: string; confirm?: boolean }
+export interface StepFields { type: string; target: string; value?: string | number; arguments?: string; workingDirectory?: string;
+  /** When it asks (asking.ts). */
+  confirm?: boolean; imported?: true | "always" }
 
 type Check = (value: unknown, target: string) => boolean;
 /** The host reads a field that is null like one that is missing. */

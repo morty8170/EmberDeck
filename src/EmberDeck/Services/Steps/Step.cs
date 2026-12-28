@@ -4,17 +4,37 @@ using System.Text.RegularExpressions;
 namespace EmberDeck.Services.Steps;
 
 /// <summary>
-/// One step, read from the profile's JSON field by field: whatever else stands there is dropped, so nothing runs that was
-/// not checked, shown in the question and part of the approved content (<see cref="StepEntry.Content"/>). Reading touches
-/// no file, no network and no Windows setting.
+/// What the profile says about when a shortcut, a step or an action of a built widget asks (the interface's layer:
+/// actions/asking.ts). "confirm" alone: the person wants to be asked every time, or it is an import from before 0.36; the two
+/// cannot be told apart. "imported": came from a file and was not agreed to yet; its "confirm" is only there for older versions.
+/// "imported": "always": both. Anything else in "imported" counts as came from a file.
 /// </summary>
-public sealed partial record Step(StepRow Row, string Target, string? Word, double? Number, string? Arguments, string? WorkingDirectory, bool Confirm)
+public readonly record struct StepMark(bool EveryTime, bool Imported)
+{
+    public static StepMark Read(JsonObject node)
+    {
+        var confirm = node["confirm"] switch { null => false, JsonValue v when v.TryGetValue<bool>(out var on) => on, _ => throw new InvalidDataException(StepTable.Incomplete) };
+        var imported = node["imported"] is { } origin && !(origin is JsonValue no && no.TryGetValue<bool>(out var set) && !set);
+        return new StepMark(imported ? Step.Text(node["imported"]) == "always" : confirm, imported);
+    }
+
+    public void Write(JsonObject node)
+    {
+        if (EveryTime || Imported) node["confirm"] = true;
+        if (Imported) node["imported"] = EveryTime ? "always" : true;
+    }
+}
+
+/// <summary>
+/// One step, read from the profile's JSON field by field: whatever else stands there is dropped, so nothing runs that was
+/// not checked and shown in the question. Reading touches no file, no network and no Windows setting.
+/// </summary>
+public sealed partial record Step(StepRow Row, string Target, string? Word, double? Number, string? Arguments, string? WorkingDirectory, StepMark Mark)
 {
     public string Kind => Row.Kind;
 
     /// <summary>File types "Datei öffnen" opens: texts, tables, pictures, sound and film. Never a program, a link, a web page
-    /// or an Office file made for macros; those are "Skript ausführen", which binds the answer to the file's content. The answer
-    /// here holds for the path only, and an OpenDocument or RTF file can hold active content its own program asks about.</summary>
+    /// or an Office file made for macros. An OpenDocument or RTF file can hold active content its own program asks about.</summary>
     internal static readonly IReadOnlySet<string> FileTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         ".txt", ".md", ".log", ".csv", ".json", ".pdf", ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp", ".rtf",
@@ -36,7 +56,7 @@ public sealed partial record Step(StepRow Row, string Target, string? Word, doub
         var kind = Text(step["type"]);
         if (!StepTable.KnownKind(kind) || (kind == "system" && !tile)) throw new InvalidDataException(StepTable.Unknown);
         if (Text(step["target"]) is not { Length: > 0 and <= StepTable.MaxTarget } target || StepTable.Find(kind, target) is not { } row) throw Incomplete();
-        var confirm = step["confirm"] switch { null => false, JsonValue v when v.TryGetValue<bool>(out var on) => on, _ => throw Incomplete() };
+        var mark = StepMark.Read(step);
         // Only these kinds take them; a field another kind carries does nothing and is dropped.
         string? arguments = null, folder = null;
         if (kind is "app" or "script" or "claude" or "codex") arguments = Optional(step["arguments"], StepTable.MaxTarget);
@@ -44,7 +64,7 @@ public sealed partial record Step(StepRow Row, string Target, string? Word, doub
         if (kind is "claude" or "codex" && arguments is null) throw Incomplete();
         CheckTarget(kind!, target);
         var (word, number) = Value(row.Value, kind!, target, step["value"]);
-        return new Step(row, target, word, number, arguments, folder, confirm);
+        return new Step(row, target, word, number, arguments, folder, mark);
     }
 
     /// <summary>The step as the profile holds it, with exactly the fields that count.</summary>
@@ -55,30 +75,28 @@ public sealed partial record Step(StepRow Row, string Target, string? Word, doub
         else if (Number is { } number) json["value"] = number;
         if (Arguments is not null) json["arguments"] = Arguments;
         if (WorkingDirectory is not null) json["workingDirectory"] = WorkingDirectory;
-        if (Confirm) json["confirm"] = true;
+        Mark.Write(json);
         return json;
     }
 
-    /// <summary>When this step asks on the PC: what its kind asks by itself, more with arguments, a start folder other than the
-    /// program's own (it decides which files the program finds), a network folder (opening it signs in there) and a Home
-    /// Assistant script; always when it is marked.</summary>
-    public StepAsk Asks
+    /// <summary>What the step does, whatever way it is written (<see cref="ForeignSteps"/> knows it by this): a path in its full
+    /// form without case and slash direction, the start folder that counts, the address that is opened, the keys that are
+    /// pressed. Not the marks.</summary>
+    internal string Content => new JsonArray(Kind, Kind switch
     {
-        get
-        {
-            if (Confirm) return StepAsk.Always;
-            var more = Kind switch
-            {
-                "app" or "script" => Arguments is not null || ForeignFolder,
-                "folder" => LauncherService.IsNetworkPath(Target),
-                "ha" => Target.StartsWith("script.", StringComparison.Ordinal),
-                _ => false,
-            };
-            return more && Row.Asks == StepAsk.Never ? StepAsk.Once : Row.Asks;
-        }
+        "app" or "script" or "file" or "folder" or "claude" or "codex" => PathKey(Target),
+        "url" => WebPage(Target).AbsoluteUri,
+        "hotkey" => string.Join('+', LauncherService.KeySequence(Target).Where(k => !k.Up).Select(k => k.Key)),
+        "powerplan" => Target.ToUpperInvariant(),
+        _ => Target,
+    }, Word, Number, Arguments?.Trim(), Kind is "app" or "script" ? PathKey(WorkingDirectory ?? Path.GetDirectoryName(Target) ?? "") : null).ToJsonString();
+
+    private static string PathKey(string path)
+    {
+        try { path = Path.GetFullPath(path.Trim()); }
+        catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException) { /* no path at all: as it is written */ }
+        return Path.TrimEndingDirectorySeparator(path).ToUpperInvariant();
     }
-    private bool ForeignFolder => WorkingDirectory is not null
-        && !string.Equals(Path.TrimEndingDirectorySeparator(WorkingDirectory), Path.GetDirectoryName(Target), StringComparison.OrdinalIgnoreCase);
 
     private static void CheckTarget(string kind, string target)
     {
@@ -187,7 +205,7 @@ public sealed partial record Step(StepRow Row, string Target, string? Word, doub
 
 /// <summary>A shortcut read as a whole: one action, or a chain of 1 to 12 steps. One step that is unknown or broken and
 /// nothing of it runs.</summary>
-public sealed record StepEntry(string? Id, string Label, bool Chain, bool Confirm, IReadOnlyList<Step> Steps)
+public sealed record StepEntry(string? Id, string Label, bool Chain, StepMark Mark, IReadOnlyList<Step> Steps)
 {
     public static StepEntry Parse(JsonNode? node)
     {
@@ -198,21 +216,21 @@ public sealed record StepEntry(string? Id, string Label, bool Chain, bool Confir
         {
             var only = Step.Parse(entry, tile: true);
             if (only.Kind == "wait") throw new InvalidDataException(StepTable.Incomplete);
-            return new StepEntry(id, label, false, only.Confirm, [only]);
+            return new StepEntry(id, label, false, only.Mark, [only]);
         }
         if (entry["steps"] is not JsonArray list || list.Count is 0 or > StepTable.MaxSteps) throw new InvalidDataException("Aktionsketten benötigen 1 bis 12 Schritte.");
-        var confirm = entry["confirm"] switch { null => false, JsonValue v when v.TryGetValue<bool>(out var on) => on, _ => throw new InvalidDataException(StepTable.Incomplete) };
+        var mark = StepMark.Read(entry);
         var steps = list.Select(step => Step.Parse(step)).ToList();
         if (steps.Where(s => s.Kind == "wait").Sum(s => s.Number ?? 0) > StepTable.MaxWait) throw new InvalidDataException(StepTable.WaitTooLong);
         if (steps.SkipLast(1).Any(s => s.Kind == "power")) throw new InvalidDataException(StepTable.PowerLast);
-        // A Windows tile with steps only comes from a file or an old editor: it asks like a marked one (threat model T2).
-        return new StepEntry(id, label, true, confirm || Step.Text(entry["type"]) == "system", steps);
+        // A Windows tile with steps only comes from a file or an old editor: it asks every time (threat model T2).
+        if (Step.Text(entry["type"]) == "system") mark = mark with { EveryTime = true };
+        return new StepEntry(id, label, true, mark, steps);
     }
 
-    /// <summary>When the entry asks on the PC: as the riskiest of its steps, always when it is marked.</summary>
-    public StepAsk Asks => Confirm ? StepAsk.Always : Steps.Max(s => s.Asks);
+    /// <summary>The person's switch "Jedes Mal fragen", or a mark from before 0.36, on the whole entry or on one of its steps.</summary>
+    public bool EveryTime => Mark.EveryTime || Steps.Any(s => s.Mark.EveryTime);
 
-    /// <summary>The exact content an answer holds for: every field of every step in order. Not the tile's id or name, which
-    /// change nothing about what runs.</summary>
-    internal string Content => new JsonArray([.. Steps.Select(s => (JsonNode)s.Json())]).ToJsonString();
+    /// <summary>What the entry does: every step in order. Not the tile's id, name or marks.</summary>
+    internal string Content => string.Join('\n', Steps.Select(s => s.Content));
 }

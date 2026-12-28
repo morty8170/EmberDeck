@@ -1,8 +1,8 @@
 namespace EmberDeck.Services.Steps;
 
-/// <summary>When a step asks before it runs on the PC: never; once for exactly this content (<see cref="StepApprovals"/>);
-/// every time.</summary>
-public enum StepAsk { Never, Once, Always }
+/// <summary>What a kind of step does when it came from somebody else's file: it asks once, before its first start, or it is quiet
+/// because a stranger can do no harm with it. The person's own steps never ask, whatever they do (threat model T2).</summary>
+public enum FromFile { Quiet, Asks }
 
 /// <summary>What a phone or tablet needs besides "Programme und Shortcuts starten" (RemoteCommands.Launch.cs checks it for
 /// every step before the first one runs): the data area or the device's own right. <see cref="PcOnly"/>: never from a
@@ -39,7 +39,7 @@ public enum StepValue
 
 /// <summary>One row: a kind of step (<paramref name="Target"/> null: any target the kind accepts) or one of a kind's fixed
 /// targets.</summary>
-public sealed record StepRow(string Kind, string? Target, string Group, StepNeeds Needs, StepAsk Asks, StepValue Value, string German, string English)
+public sealed record StepRow(string Kind, string? Target, string Group, StepNeeds Needs, FromFile FromFile, StepValue Value, string German, string English)
 {
     /// <summary>The name in the language of the host's own windows.</summary>
     public string Name => Loc.T(German, English);
@@ -49,8 +49,9 @@ public sealed record StepRow(string Kind, string? Target, string Group, StepNeed
 /// Everything a shortcut can do, in one table: the picker, the steps, the buttons of built widgets, the long press and the
 /// keyboard shortcuts of the interface read its mirror (src/ui/src/actions/catalogue.ts; catalogue.test.ts compares every
 /// row, so keep one row per line in this form). A step not in here is unknown and runs nowhere.
-/// "Asks" is what the kind asks by itself; arguments, another start folder, a network folder and a Home Assistant script
-/// add to it (<see cref="Step.Asks"/>), and an entry marked "Vor dem Ausführen bestätigen" always asks.
+/// <see cref="FromFile"/> counts for steps that came from a file and were not agreed to yet (<see cref="StepRunner.Question"/>).
+/// What starts or opens something, presses keys, reaches the home, another service or an AI plan, records the screen or ends the
+/// session asks; what only changes how the PC sounds or looks, and what one more tap takes back, does not.
 /// </summary>
 public static partial class StepTable
 {
@@ -67,106 +68,109 @@ public static partial class StepTable
     public static IReadOnlyList<StepRow> Rows { get; } =
     [
         // ---- open ----
-        new("app", null, "open", StepNeeds.None, StepAsk.Never, StepValue.None, "Programm starten", "Start a program"),
-        new("package", null, "open", StepNeeds.None, StepAsk.Never, StepValue.None, "App starten", "Start an app"),
-        new("game", null, "open", StepNeeds.Games, StepAsk.Never, StepValue.None, "Spiel starten", "Start a game"),
-        new("url", null, "open", StepNeeds.None, StepAsk.Never, StepValue.None, "Webseite öffnen", "Open web page"),
-        new("folder", null, "open", StepNeeds.None, StepAsk.Never, StepValue.None, "Ordner öffnen", "Open a folder"),
-        new("file", null, "open", StepNeeds.None, StepAsk.Once, StepValue.None, "Datei öffnen", "Open a file"),
-        new("script", null, "open", StepNeeds.None, StepAsk.Once, StepValue.None, "Skript ausführen", "Run a script"),
-        new("focus", null, "open", StepNeeds.Windows | StepNeeds.PcControl, StepAsk.Never, StepValue.None, "Fenster nach vorn holen", "Bring a window to the front"),
-        new("tool", "taskmgr", "open", StepNeeds.None, StepAsk.Never, StepValue.None, "Task-Manager", "Task Manager"),
-        new("tool", "explorer", "open", StepNeeds.None, StepAsk.Never, StepValue.None, "Datei-Explorer", "File Explorer"),
-        new("tool", "downloads", "open", StepNeeds.None, StepAsk.Never, StepValue.None, "Downloads", "Downloads"),
-        new("tool", "recyclebin", "open", StepNeeds.None, StepAsk.Never, StepValue.None, "Papierkorb", "Recycle Bin"),
-        new("tool", "calculator", "open", StepNeeds.None, StepAsk.Never, StepValue.None, "Rechner", "Calculator"),
-        new("tool", "keyboard", "open", StepNeeds.None, StepAsk.Never, StepValue.None, "Bildschirmtastatur", "On-screen keyboard"),
-        new("tool", "control", "open", StepNeeds.None, StepAsk.Never, StepValue.None, "Systemsteuerung", "Control Panel"),
+        new("app", null, "open", StepNeeds.None, FromFile.Asks, StepValue.None, "Programm starten", "Start a program"),
+        new("package", null, "open", StepNeeds.None, FromFile.Asks, StepValue.None, "App starten", "Start an app"),
+        new("game", null, "open", StepNeeds.Games, FromFile.Asks, StepValue.None, "Spiel starten", "Start a game"),
+        new("url", null, "open", StepNeeds.None, FromFile.Asks, StepValue.None, "Webseite öffnen", "Open web page"),
+        new("folder", null, "open", StepNeeds.None, FromFile.Asks, StepValue.None, "Ordner öffnen", "Open a folder"),
+        new("file", null, "open", StepNeeds.None, FromFile.Asks, StepValue.None, "Datei öffnen", "Open a file"),
+        new("script", null, "open", StepNeeds.None, FromFile.Asks, StepValue.None, "Skript ausführen", "Run a script"),
+        // Only brings forward what is open already; keys that would follow ask themselves.
+        new("focus", null, "open", StepNeeds.Windows | StepNeeds.PcControl, FromFile.Quiet, StepValue.None, "Fenster nach vorn holen", "Bring a window to the front"),
+        new("tool", "taskmgr", "open", StepNeeds.None, FromFile.Quiet, StepValue.None, "Task-Manager", "Task Manager"),
+        new("tool", "explorer", "open", StepNeeds.None, FromFile.Quiet, StepValue.None, "Datei-Explorer", "File Explorer"),
+        new("tool", "downloads", "open", StepNeeds.None, FromFile.Quiet, StepValue.None, "Downloads", "Downloads"),
+        new("tool", "recyclebin", "open", StepNeeds.None, FromFile.Quiet, StepValue.None, "Papierkorb", "Recycle Bin"),
+        new("tool", "calculator", "open", StepNeeds.None, FromFile.Quiet, StepValue.None, "Rechner", "Calculator"),
+        new("tool", "keyboard", "open", StepNeeds.None, FromFile.Quiet, StepValue.None, "Bildschirmtastatur", "On-screen keyboard"),
+        new("tool", "control", "open", StepNeeds.None, FromFile.Quiet, StepValue.None, "Systemsteuerung", "Control Panel"),
         // The three Windows tiles every profile starts with; only as a tile of their own, never as a step.
-        new("system", "audio", "windows", StepNeeds.None, StepAsk.Never, StepValue.None, "Windows-Seite öffnen", "Open a Windows page"),
-        new("system", "display", "windows", StepNeeds.None, StepAsk.Never, StepValue.None, "Windows-Seite öffnen", "Open a Windows page"),
-        new("system", "discord", "windows", StepNeeds.None, StepAsk.Never, StepValue.None, "Windows-Seite öffnen", "Open a Windows page"),
+        new("system", "audio", "windows", StepNeeds.None, FromFile.Quiet, StepValue.None, "Windows-Seite öffnen", "Open a Windows page"),
+        new("system", "display", "windows", StepNeeds.None, FromFile.Quiet, StepValue.None, "Windows-Seite öffnen", "Open a Windows page"),
+        new("system", "discord", "windows", StepNeeds.None, FromFile.Quiet, StepValue.None, "Windows-Seite öffnen", "Open a Windows page"),
         // ---- pages of the Windows settings (StepActions.Pages) ----
-        new("settings", "sound", "windows", StepNeeds.None, StepAsk.Never, StepValue.None, "Windows: Ton", "Windows: Sound"),
-        new("settings", "mixer", "windows", StepNeeds.None, StepAsk.Never, StepValue.None, "Windows: Lautstärkemixer", "Windows: Volume mixer"),
-        new("settings", "display", "windows", StepNeeds.None, StepAsk.Never, StepValue.None, "Windows: Anzeige", "Windows: Display"),
-        new("settings", "nightlight", "windows", StepNeeds.None, StepAsk.Never, StepValue.None, "Windows: Nachtmodus", "Windows: Night light"),
-        new("settings", "bluetooth", "windows", StepNeeds.None, StepAsk.Never, StepValue.None, "Windows: Bluetooth und Geräte", "Windows: Bluetooth & devices"),
-        new("settings", "wifi", "windows", StepNeeds.None, StepAsk.Never, StepValue.None, "Windows: WLAN", "Windows: Wi-Fi"),
-        new("settings", "network", "windows", StepNeeds.None, StepAsk.Never, StepValue.None, "Windows: Netzwerk", "Windows: Network"),
-        new("settings", "vpn", "windows", StepNeeds.None, StepAsk.Never, StepValue.None, "Windows: VPN", "Windows: VPN"),
-        new("settings", "notifications", "windows", StepNeeds.None, StepAsk.Never, StepValue.None, "Windows: Benachrichtigungen", "Windows: Notifications"),
-        new("settings", "power", "windows", StepNeeds.None, StepAsk.Never, StepValue.None, "Windows: Netzbetrieb und Akku", "Windows: Power & battery"),
-        new("settings", "storage", "windows", StepNeeds.None, StepAsk.Never, StepValue.None, "Windows: Speicher", "Windows: Storage"),
-        new("settings", "update", "windows", StepNeeds.None, StepAsk.Never, StepValue.None, "Windows Update", "Windows Update"),
-        new("settings", "apps", "windows", StepNeeds.None, StepAsk.Never, StepValue.None, "Windows: Installierte Apps", "Windows: Installed apps"),
-        new("settings", "defaultapps", "windows", StepNeeds.None, StepAsk.Never, StepValue.None, "Windows: Standard-Apps", "Windows: Default apps"),
-        new("settings", "startup", "windows", StepNeeds.None, StepAsk.Never, StepValue.None, "Windows: Autostart", "Windows: Startup apps"),
-        new("settings", "background", "windows", StepNeeds.None, StepAsk.Never, StepValue.None, "Windows: Hintergrund", "Windows: Background"),
-        new("settings", "colors", "windows", StepNeeds.None, StepAsk.Never, StepValue.None, "Windows: Farben", "Windows: Colors"),
-        new("settings", "mouse", "windows", StepNeeds.None, StepAsk.Never, StepValue.None, "Windows: Maus", "Windows: Mouse"),
-        new("settings", "printers", "windows", StepNeeds.None, StepAsk.Never, StepValue.None, "Windows: Drucker und Scanner", "Windows: Printers & scanners"),
-        new("settings", "gamemode", "windows", StepNeeds.None, StepAsk.Never, StepValue.None, "Windows: Spielmodus", "Windows: Game Mode"),
-        new("settings", "microphone", "windows", StepNeeds.None, StepAsk.Never, StepValue.None, "Windows: Mikrofon-Zugriff", "Windows: Microphone access"),
-        new("settings", "camera", "windows", StepNeeds.None, StepAsk.Never, StepValue.None, "Windows: Kamera-Zugriff", "Windows: Camera access"),
+        new("settings", "sound", "windows", StepNeeds.None, FromFile.Quiet, StepValue.None, "Windows: Ton", "Windows: Sound"),
+        new("settings", "mixer", "windows", StepNeeds.None, FromFile.Quiet, StepValue.None, "Windows: Lautstärkemixer", "Windows: Volume mixer"),
+        new("settings", "display", "windows", StepNeeds.None, FromFile.Quiet, StepValue.None, "Windows: Anzeige", "Windows: Display"),
+        new("settings", "nightlight", "windows", StepNeeds.None, FromFile.Quiet, StepValue.None, "Windows: Nachtmodus", "Windows: Night light"),
+        new("settings", "bluetooth", "windows", StepNeeds.None, FromFile.Quiet, StepValue.None, "Windows: Bluetooth und Geräte", "Windows: Bluetooth & devices"),
+        new("settings", "wifi", "windows", StepNeeds.None, FromFile.Quiet, StepValue.None, "Windows: WLAN", "Windows: Wi-Fi"),
+        new("settings", "network", "windows", StepNeeds.None, FromFile.Quiet, StepValue.None, "Windows: Netzwerk", "Windows: Network"),
+        new("settings", "vpn", "windows", StepNeeds.None, FromFile.Quiet, StepValue.None, "Windows: VPN", "Windows: VPN"),
+        new("settings", "notifications", "windows", StepNeeds.None, FromFile.Quiet, StepValue.None, "Windows: Benachrichtigungen", "Windows: Notifications"),
+        new("settings", "power", "windows", StepNeeds.None, FromFile.Quiet, StepValue.None, "Windows: Netzbetrieb und Akku", "Windows: Power & battery"),
+        new("settings", "storage", "windows", StepNeeds.None, FromFile.Quiet, StepValue.None, "Windows: Speicher", "Windows: Storage"),
+        new("settings", "update", "windows", StepNeeds.None, FromFile.Quiet, StepValue.None, "Windows Update", "Windows Update"),
+        new("settings", "apps", "windows", StepNeeds.None, FromFile.Quiet, StepValue.None, "Windows: Installierte Apps", "Windows: Installed apps"),
+        new("settings", "defaultapps", "windows", StepNeeds.None, FromFile.Quiet, StepValue.None, "Windows: Standard-Apps", "Windows: Default apps"),
+        new("settings", "startup", "windows", StepNeeds.None, FromFile.Quiet, StepValue.None, "Windows: Autostart", "Windows: Startup apps"),
+        new("settings", "background", "windows", StepNeeds.None, FromFile.Quiet, StepValue.None, "Windows: Hintergrund", "Windows: Background"),
+        new("settings", "colors", "windows", StepNeeds.None, FromFile.Quiet, StepValue.None, "Windows: Farben", "Windows: Colors"),
+        new("settings", "mouse", "windows", StepNeeds.None, FromFile.Quiet, StepValue.None, "Windows: Maus", "Windows: Mouse"),
+        new("settings", "printers", "windows", StepNeeds.None, FromFile.Quiet, StepValue.None, "Windows: Drucker und Scanner", "Windows: Printers & scanners"),
+        new("settings", "gamemode", "windows", StepNeeds.None, FromFile.Quiet, StepValue.None, "Windows: Spielmodus", "Windows: Game Mode"),
+        new("settings", "microphone", "windows", StepNeeds.None, FromFile.Quiet, StepValue.None, "Windows: Mikrofon-Zugriff", "Windows: Microphone access"),
+        new("settings", "camera", "windows", StepNeeds.None, FromFile.Quiet, StepValue.None, "Windows: Kamera-Zugriff", "Windows: Camera access"),
         // ---- keys ----
-        new("hotkey", null, "keys", StepNeeds.None, StepAsk.Once, StepValue.None, "Tastenkürzel senden", "Send a key combination"),
-        new("text", null, "keys", StepNeeds.None, StepAsk.Once, StepValue.None, "Text eintippen", "Type a text"),
+        new("hotkey", null, "keys", StepNeeds.None, FromFile.Asks, StepValue.None, "Tastenkürzel senden", "Send a key combination"),
+        new("text", null, "keys", StepNeeds.None, FromFile.Asks, StepValue.None, "Text eintippen", "Type a text"),
         // ---- capture ----
-        new("capture", "screenshot", "capture", StepNeeds.PcControl, StepAsk.Never, StepValue.None, "Screenshot machen", "Take a screenshot"),
-        new("capture", "replay", "capture", StepNeeds.PcControl, StepAsk.Never, StepValue.None, "Letzte Sekunden sichern", "Save the last seconds"),
+        new("capture", "screenshot", "capture", StepNeeds.PcControl, FromFile.Asks, StepValue.None, "Screenshot machen", "Take a screenshot"),
+        new("capture", "replay", "capture", StepNeeds.PcControl, FromFile.Asks, StepValue.None, "Letzte Sekunden sichern", "Save the last seconds"),
         // ---- music and sound ----
-        new("media", "toggle", "sound", StepNeeds.Media, StepAsk.Never, StepValue.None, "Wiedergabe / Pause", "Play / pause"),
-        new("media", "next", "sound", StepNeeds.Media, StepAsk.Never, StepValue.None, "Nächster Titel", "Next track"),
-        new("media", "previous", "sound", StepNeeds.Media, StepAsk.Never, StepValue.None, "Vorheriger Titel", "Previous track"),
-        new("spotify", null, "sound", StepNeeds.Media, StepAsk.Never, StepValue.None, "Playlist starten", "Play a playlist"),
-        new("volume", "output", "sound", StepNeeds.Media, StepAsk.Never, StepValue.Percent, "Lautstärke einstellen", "Set the volume"),
-        new("volume", "up", "sound", StepNeeds.Media, StepAsk.Never, StepValue.Change, "Lauter", "Louder"),
-        new("volume", "down", "sound", StepNeeds.Media, StepAsk.Never, StepValue.Change, "Leiser", "Quieter"),
-        new("volume", "mute", "sound", StepNeeds.Media, StepAsk.Never, StepValue.Switch, "Ton stumm", "Mute sound"),
-        new("mic", "default", "sound", StepNeeds.Media, StepAsk.Never, StepValue.Switch, "Mikrofon an oder aus", "Microphone on or off"),
-        new("audiodevice", null, "sound", StepNeeds.Media, StepAsk.Never, StepValue.DeviceName, "Audiogerät wechseln", "Switch the audio device"),
-        new("audio", null, "sound", StepNeeds.Media, StepAsk.Never, StepValue.None, "Audioprofil anwenden", "Apply an audio profile"),
-        new("sleeptimer", "start", "sound", StepNeeds.Media, StepAsk.Never, StepValue.SleepMinutes, "Musik später stoppen", "Stop the music later"),
-        new("sleeptimer", "toggle", "sound", StepNeeds.Media, StepAsk.Never, StepValue.SleepMinutes, "Sleep-Timer an oder aus", "Sleep timer on or off"),
-        new("sleeptimer", "stop", "sound", StepNeeds.Media, StepAsk.Never, StepValue.None, "Sleep-Timer beenden", "Stop sleep timer"),
-        // ---- screens ----
-        new("hdr", null, "screen", StepNeeds.PcControl, StepAsk.Never, StepValue.Switch, "HDR an oder aus", "HDR on or off"),
-        new("brightness", null, "screen", StepNeeds.PcControl, StepAsk.Never, StepValue.Percent, "Helligkeit einstellen", "Set the brightness"),
-        new("oled", null, "screen", StepNeeds.PcControl, StepAsk.Never, StepValue.Switch, "OLED-Schutz an oder aus", "OLED protection on or off"),
-        new("power", "displayoff", "screen", StepNeeds.PcActions, StepAsk.Never, StepValue.None, "Bildschirme aus", "Displays off"),
+        new("media", "toggle", "sound", StepNeeds.Media, FromFile.Quiet, StepValue.None, "Wiedergabe / Pause", "Play / pause"),
+        new("media", "next", "sound", StepNeeds.Media, FromFile.Quiet, StepValue.None, "Nächster Titel", "Next track"),
+        new("media", "previous", "sound", StepNeeds.Media, FromFile.Quiet, StepValue.None, "Vorheriger Titel", "Previous track"),
+        // Plays what a stranger chose, with the person's account at another service.
+        new("spotify", null, "sound", StepNeeds.Media, FromFile.Asks, StepValue.None, "Playlist starten", "Play a playlist"),
+        new("volume", "output", "sound", StepNeeds.Media, FromFile.Quiet, StepValue.Percent, "Lautstärke einstellen", "Set the volume"),
+        new("volume", "up", "sound", StepNeeds.Media, FromFile.Quiet, StepValue.Change, "Lauter", "Louder"),
+        new("volume", "down", "sound", StepNeeds.Media, FromFile.Quiet, StepValue.Change, "Leiser", "Quieter"),
+        new("volume", "mute", "sound", StepNeeds.Media, FromFile.Quiet, StepValue.Switch, "Ton stumm", "Mute sound"),
+        new("mic", "default", "sound", StepNeeds.Media, FromFile.Quiet, StepValue.Switch, "Mikrofon an oder aus", "Microphone on or off"),
+        new("audiodevice", null, "sound", StepNeeds.Media, FromFile.Quiet, StepValue.DeviceName, "Audiogerät wechseln", "Switch the audio device"),
+        new("audio", null, "sound", StepNeeds.Media, FromFile.Quiet, StepValue.None, "Audioprofil anwenden", "Apply an audio profile"),
+        new("sleeptimer", "start", "sound", StepNeeds.Media, FromFile.Quiet, StepValue.SleepMinutes, "Musik später stoppen", "Stop the music later"),
+        new("sleeptimer", "toggle", "sound", StepNeeds.Media, FromFile.Quiet, StepValue.SleepMinutes, "Sleep-Timer an oder aus", "Sleep timer on or off"),
+        new("sleeptimer", "stop", "sound", StepNeeds.Media, FromFile.Quiet, StepValue.None, "Sleep-Timer beenden", "Stop sleep timer"),
+        // ---- screens (dark or bright: a key, a touch or the mouse brings the picture back) ----
+        new("hdr", null, "screen", StepNeeds.PcControl, FromFile.Quiet, StepValue.Switch, "HDR an oder aus", "HDR on or off"),
+        new("brightness", null, "screen", StepNeeds.PcControl, FromFile.Quiet, StepValue.Percent, "Helligkeit einstellen", "Set the brightness"),
+        new("oled", null, "screen", StepNeeds.PcControl, FromFile.Quiet, StepValue.Switch, "OLED-Schutz an oder aus", "OLED protection on or off"),
+        new("power", "displayoff", "screen", StepNeeds.PcActions, FromFile.Quiet, StepValue.None, "Bildschirme aus", "Displays off"),
         // ---- PC ----
-        new("dnd", "deck", "pc", StepNeeds.PcControl, StepAsk.Never, StepValue.Switch, "Nicht stören an oder aus", "Do not disturb on or off"),
-        new("powerplan", null, "pc", StepNeeds.System | StepNeeds.PcControl, StepAsk.Never, StepValue.None, "Energiesparplan wählen", "Choose a power plan"),
-        new("powerplan", "next", "pc", StepNeeds.System | StepNeeds.PcControl, StepAsk.Never, StepValue.None, "Nächster Energiesparplan", "Next power plan"),
-        new("power", "lock", "pc", StepNeeds.PcActions, StepAsk.Never, StepValue.None, "PC sperren", "Lock PC"),
-        new("power", "sleep", "pc", StepNeeds.PcActions, StepAsk.Always, StepValue.None, "Energiesparen", "Sleep"),
-        new("power", "hibernate", "pc", StepNeeds.PcActions, StepAsk.Always, StepValue.None, "Ruhezustand", "Hibernate"),
-        new("power", "logoff", "pc", StepNeeds.PcActions, StepAsk.Always, StepValue.None, "Abmelden", "Sign out"),
-        new("power", "restart", "pc", StepNeeds.PcActions, StepAsk.Always, StepValue.None, "Neu starten", "Restart"),
-        new("power", "shutdown", "pc", StepNeeds.PcActions, StepAsk.Always, StepValue.None, "Herunterfahren", "Shut down"),
+        new("dnd", "deck", "pc", StepNeeds.PcControl, FromFile.Quiet, StepValue.Switch, "Nicht stören an oder aus", "Do not disturb on or off"),
+        new("powerplan", null, "pc", StepNeeds.System | StepNeeds.PcControl, FromFile.Quiet, StepValue.None, "Energiesparplan wählen", "Choose a power plan"),
+        new("powerplan", "next", "pc", StepNeeds.System | StepNeeds.PcControl, FromFile.Quiet, StepValue.None, "Nächster Energiesparplan", "Next power plan"),
+        new("power", "lock", "pc", StepNeeds.PcActions, FromFile.Quiet, StepValue.None, "PC sperren", "Lock PC"),
+        new("power", "sleep", "pc", StepNeeds.PcActions, FromFile.Asks, StepValue.None, "Energiesparen", "Sleep"),
+        new("power", "hibernate", "pc", StepNeeds.PcActions, FromFile.Asks, StepValue.None, "Ruhezustand", "Hibernate"),
+        new("power", "logoff", "pc", StepNeeds.PcActions, FromFile.Asks, StepValue.None, "Abmelden", "Sign out"),
+        new("power", "restart", "pc", StepNeeds.PcActions, FromFile.Asks, StepValue.None, "Neu starten", "Restart"),
+        new("power", "shutdown", "pc", StepNeeds.PcActions, FromFile.Asks, StepValue.None, "Herunterfahren", "Shut down"),
         // ---- EmberDeck ----
-        new("view", "standard", "deck", StepNeeds.PcControl, StepAsk.Never, StepValue.None, "Ansicht Start", "Home view"),
-        new("view", "gaming", "deck", StepNeeds.PcControl, StepAsk.Never, StepValue.None, "Ansicht Gaming", "Gaming view"),
-        new("view", "media", "deck", StepNeeds.PcControl, StepAsk.Never, StepValue.None, "Ansicht Medien", "Media view"),
-        new("view", "discord", "deck", StepNeeds.PcControl, StepAsk.Never, StepValue.None, "Ansicht Discord Stream", "Discord Stream view"),
-        new("view", "development", "deck", StepNeeds.PcControl, StepAsk.Never, StepValue.None, "Ansicht Development", "Development view"),
-        new("view", "standby", "deck", StepNeeds.PcControl, StepAsk.Never, StepValue.None, "Ansicht Standby", "Standby view"),
-        new("view", "next", "deck", StepNeeds.PcControl, StepAsk.Never, StepValue.None, "Nächste Ansicht", "Next view"),
-        new("theme", null, "deck", StepNeeds.PcOnly, StepAsk.Never, StepValue.None, "Theme wechseln", "Change the theme"),
-        new("timer", null, "deck", StepNeeds.PcControl, StepAsk.Never, StepValue.TimerMinutes, "Timer starten", "Start timer"),
-        new("speedtest", "start", "deck", StepNeeds.System, StepAsk.Never, StepValue.None, "Speedtest starten", "Start speed test"),
-        new("emberdeck", "toggle", "deck", StepNeeds.PcOnly, StepAsk.Never, StepValue.None, "EmberDeck ein-/ausblenden", "Show/hide EmberDeck"),
-        // ---- Discord, home, AI (only where set up) ----
-        new("discord", "mute", "discord", StepNeeds.Discord, StepAsk.Never, StepValue.None, "Discord: Mikro stumm", "Discord: mute mic"),
-        new("discord", "deafen", "discord", StepNeeds.Discord, StepAsk.Never, StepValue.None, "Discord: Ton aus", "Discord: deafen"),
-        new("discord", "leave", "discord", StepNeeds.Discord, StepAsk.Never, StepValue.None, "Discord: Auflegen", "Discord: leave the call"),
-        new("discord", "join", "discord", StepNeeds.Discord, StepAsk.Never, StepValue.Channel, "Discord: Kanal beitreten", "Discord: join a channel"),
-        new("ha", null, "home", StepNeeds.HomeAssistant, StepAsk.Never, StepValue.Home, "Home Assistant schalten", "Switch Home Assistant"),
-        new("claude", null, "ai", StepNeeds.PcOnly, StepAsk.Once, StepValue.Terminal, "Claude Code eine Aufgabe geben", "Give Claude Code a task"),
-        new("codex", null, "ai", StepNeeds.PcOnly, StepAsk.Once, StepValue.None, "Codex eine Aufgabe geben", "Give Codex a task"),
+        new("view", "standard", "deck", StepNeeds.PcControl, FromFile.Quiet, StepValue.None, "Ansicht Start", "Home view"),
+        new("view", "gaming", "deck", StepNeeds.PcControl, FromFile.Quiet, StepValue.None, "Ansicht Gaming", "Gaming view"),
+        new("view", "media", "deck", StepNeeds.PcControl, FromFile.Quiet, StepValue.None, "Ansicht Medien", "Media view"),
+        new("view", "discord", "deck", StepNeeds.PcControl, FromFile.Quiet, StepValue.None, "Ansicht Discord Stream", "Discord Stream view"),
+        new("view", "development", "deck", StepNeeds.PcControl, FromFile.Quiet, StepValue.None, "Ansicht Development", "Development view"),
+        new("view", "standby", "deck", StepNeeds.PcControl, FromFile.Quiet, StepValue.None, "Ansicht Standby", "Standby view"),
+        new("view", "next", "deck", StepNeeds.PcControl, FromFile.Quiet, StepValue.None, "Nächste Ansicht", "Next view"),
+        new("theme", null, "deck", StepNeeds.PcOnly, FromFile.Quiet, StepValue.None, "Theme wechseln", "Change the theme"),
+        new("timer", null, "deck", StepNeeds.PcControl, FromFile.Quiet, StepValue.TimerMinutes, "Timer starten", "Start timer"),
+        // Uses up data and asks servers of others.
+        new("speedtest", "start", "deck", StepNeeds.System, FromFile.Asks, StepValue.None, "Speedtest starten", "Start speed test"),
+        new("emberdeck", "toggle", "deck", StepNeeds.PcOnly, FromFile.Quiet, StepValue.None, "EmberDeck ein-/ausblenden", "Show/hide EmberDeck"),
+        // ---- Discord, home, AI (only where set up); every Discord button can open the microphone towards others or end a call ----
+        new("discord", "mute", "discord", StepNeeds.Discord, FromFile.Asks, StepValue.None, "Discord: Mikro stumm", "Discord: mute mic"),
+        new("discord", "deafen", "discord", StepNeeds.Discord, FromFile.Asks, StepValue.None, "Discord: Ton aus", "Discord: deafen"),
+        new("discord", "leave", "discord", StepNeeds.Discord, FromFile.Asks, StepValue.None, "Discord: Auflegen", "Discord: leave the call"),
+        new("discord", "join", "discord", StepNeeds.Discord, FromFile.Asks, StepValue.Channel, "Discord: Kanal beitreten", "Discord: join a channel"),
+        new("ha", null, "home", StepNeeds.HomeAssistant, FromFile.Asks, StepValue.Home, "Home Assistant schalten", "Switch Home Assistant"),
+        new("claude", null, "ai", StepNeeds.PcOnly, FromFile.Asks, StepValue.Terminal, "Claude Code eine Aufgabe geben", "Give Claude Code a task"),
+        new("codex", null, "ai", StepNeeds.PcOnly, FromFile.Asks, StepValue.None, "Codex eine Aufgabe geben", "Give Codex a task"),
         // ---- between steps ----
-        new("wait", "time", "wait", StepNeeds.None, StepAsk.Never, StepValue.Seconds, "Kurz warten", "Wait a moment"),
+        new("wait", "time", "wait", StepNeeds.None, FromFile.Quiet, StepValue.Seconds, "Kurz warten", "Wait a moment"),
     ];
 
     /// <summary>The row of a step: its fixed target's, else the kind's own; null when neither is there.</summary>

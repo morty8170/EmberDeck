@@ -368,7 +368,7 @@ public sealed class StepActionsTests : IDisposable
     {
         if (problem != null) _problems[problem] = "Geht hier nicht.";
         var asked = 0;
-        var runner = new StepRunner(Actions(), new StepApprovals(Path.Combine(_folder, "yes.json")), (_, _, _) => { asked++; return true; }, () => false, (_, _) => Task.CompletedTask);
+        var runner = new StepRunner(Actions(), new ForeignSteps(Path.Combine(_folder, "foreign.json")), (_, _, _) => { asked++; return new(true); }, () => false, (_, _) => Task.CompletedTask);
         var chain = new JsonObject { ["id"] = "s", ["steps"] = new JsonArray(JsonNode.Parse("""{"type":"hotkey","target":"CTRL+T"}"""), JsonNode.Parse(step.Replace("FOLDER", _folder.Replace(@"\", @"\\")))) };
         var error = await Assert.ThrowsAsync<StepFailedException>(() => runner.RunAsync(chain, origin, () => true));
         Assert.Equal(problem == null ? "OLED-Schutz: kein Zielmonitor." : "Geht hier nicht.", error.InnerException!.Message);

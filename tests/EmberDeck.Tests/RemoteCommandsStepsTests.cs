@@ -7,7 +7,7 @@ using EmberDeck.Services.Steps;
 namespace EmberDeck.Tests;
 
 /// <summary>A shortcut started from a phone or tablet needs the rights of every one of its steps, checked before the first
-/// one runs (R9), and asks there about what always asks. Invented entries; nothing runs, the hooks only record.</summary>
+/// one runs (R9), and asks there where the person wants it or a file brought it. Invented entries; nothing runs, the hooks only record.</summary>
 public sealed class RemoteCommandsStepsTests
 {
     private const string PcOnly = "Nur am PC möglich.", NotGranted = "Für dieses Gerät nicht freigegeben.", LockedText = "Der PC ist gesperrt.";
@@ -26,6 +26,8 @@ public sealed class RemoteCommandsStepsTests
 
     private readonly List<string> _saved = [], _reports = [], _calls = [];
     private readonly List<IRemoteCaller> _callers = [];
+    private readonly List<StepConsent?> _consents = [];
+    private readonly ForeignSteps _foreign = new(Path.Combine(Path.GetTempPath(), "emberdeck-foreign-" + Guid.NewGuid().ToString("N") + ".json"));
     private SessionPresence _presence = SessionPresence.Unlocked;
     private bool _discordHook = true;
     private JsonObject _state = new() { ["audio"] = JsonNode.Parse("""{"devices":[{"id":"m","flow":"Capture","active":true,"mute":true}]}""") };
@@ -60,7 +62,8 @@ public sealed class RemoteCommandsStepsTests
             SessionLocked = () => false, Session = () => _presence,
             Launched = (_, method, what) => _reports.Add($"{method}|{what}"), PcAction = (_, action) => _reports.Add($"pc|{action}"),
             PcControl = (_, what) => _reports.Add($"control|{what}"), DiscordAction = _discordHook ? (_, action) => _reports.Add($"discord|{action}") : null,
-            RunSaved = (caller, action) => { _callers.Add(caller); _saved.Add(action.ToJsonString()); return Task.CompletedTask; },
+            Question = new StepRunner(new StepActions(TestSteps.Services()), _foreign, (_, _, _) => throw new InvalidOperationException("asked on the PC"), () => false).Question,
+            RunSaved = (caller, action, consent) => { _consents.Add(consent); _callers.Add(caller); _saved.Add(action.ToJsonString()); return Task.CompletedTask; },
         });
     }
     private async Task<string> Refused(string entry, Caller? caller = null) => (await Assert.ThrowsAsync<RemoteRefused>(() => Start(entry, caller))).Message;
@@ -138,16 +141,12 @@ public sealed class RemoteCommandsStepsTests
     }
 
     [Fact]
-    public async Task What_ends_the_session_asks_on_the_device_and_is_reported_by_its_name()
+    public async Task What_ends_the_session_starts_without_a_question_and_is_reported_by_its_name()
     {
         const string off = """{"type":"power","target":"shutdown"}""";
-        var question = await Start(Chain(Next, off));
-        Assert.Equal("chain", question!["ask"]!["kind"]!.GetValue<string>());
-        Assert.Empty(_saved);
-        await Start(Chain(Next, off), extra: $$""","confirmed":true,"token":"{{question["ask"]!["token"]!.GetValue<string>()}}" """);
+        await Start(Chain(Next, off));
         Assert.Single(_saved);
         Assert.Equal(["shortcut.start|chain", "pc|shutdown"], _reports);
-        // Locking asks nowhere.
         await Start("""{"type":"power","target":"lock"}""");
         Assert.Equal(2, _saved.Count);
         // Never more than Windows offers where the session is.
@@ -205,8 +204,7 @@ public sealed class RemoteCommandsStepsTests
             JsonNode? value = row.Value switch { StepValue.None => null, StepValue.Percent => 40, StepValue.TimerMinutes => 10, StepValue.Channel => "123456789012345678", _ => "on" };
             if (value != null) step["value"] = value;
             _reports.Clear();
-            var answer = await Start(Chain(Next, step.ToJsonString()));
-            if (answer is JsonObject question) await Start(Chain(Next, step.ToJsonString()), extra: $$""","confirmed":true,"token":"{{question["ask"]!["token"]!.GetValue<string>()}}" """);
+            await Start(Chain(Next, step.ToJsonString()));
             Assert.True(_reports.Count == 2, row + " left " + string.Join(", ", _reports));
             var lines = new List<string>();
             new RemoteTrail((_, line) => lines.Add(line)).PcControl(new Caller(), _reports[1].Split('|')[1]);
@@ -238,7 +236,7 @@ public sealed class RemoteCommandsStepsTests
     public async Task A_question_carries_no_typed_text_and_no_id_of_the_pc_over_the_air()
     {
         // The home Wi-Fi is not encrypted (T22), and a number tells nobody which channel or screen is meant.
-        var chain = Chain([.. Private.Select(p => p.Json), """{"type":"power","target":"sleep"}"""]);
+        var chain = Chain([.. Private.Select(p => p.Json), """{"type":"power","target":"sleep","confirm":true}"""]);
         var question = await Start(chain);
         var sent = question!.ToJsonString();
         Assert.All(Private, p => Assert.DoesNotContain(p.Secret, sent));
@@ -246,8 +244,9 @@ public sealed class RemoteCommandsStepsTests
         string S(int n, string de, string en, string value) => Loc.T($"Schritt {n} · {de}", $"Step {n} · {en}") + ": " + value;
         Assert.Contains(S(1, "Text", "Text", Loc.T("22 Zeichen, 2-mal Enter", "22 characters, Enter 2 times")), rows);
         var unknown = Loc.T("Name nicht bekannt", "Name not known");
-        Assert.Contains(S(2, "Wert", "Value", unknown), rows);
-        foreach (var n in new[] { 3, 5, 6, 7, 8, 10, 11 }) Assert.Contains(S(n, "Ziel", "Target", unknown), rows);
+        Assert.Contains(S(2, "Kanal", "Channel", unknown), rows);
+        Assert.Contains(S(10, "Spiel", "Game", unknown), rows);
+        foreach (var n in new[] { 3, 5, 6, 7, 8, 11 }) Assert.Contains(S(n, "Ziel", "Target", unknown), rows);
         // Words about it, not the thing itself: only a path, keys or an address stand there letter by letter (monospace).
         Assert.DoesNotContain(question["ask"]!["rows"]!.AsArray(), r => r!["exact"]!.GetValue<bool>());
         Assert.Contains((await Start("""{"type":"hotkey","target":"CTRL+T","confirm":true}"""))!["ask"]!["rows"]!.AsArray(), r => r!["exact"]!.GetValue<bool>());
@@ -266,7 +265,7 @@ public sealed class RemoteCommandsStepsTests
             """)!.AsObject();
         _settings = JsonNode.Parse("""{ "audioProfiles": [ { "id": "p-4711", "name": "Abend" } ], "discordFavorites": [ { "id": "123456789012345678", "name": "Lounge", "guildName": "Demo-Server" } ] }""")!.AsObject();
         _library = JsonNode.Parse("""[ { "id": "manual:4711", "title": "Lantern Woods" } ]""");
-        var question = await Start(Chain([.. Private.Select(p => p.Json), """{"type":"power","target":"sleep"}"""]));
+        var question = await Start(Chain([.. Private.Select(p => p.Json), """{"type":"power","target":"sleep","confirm":true}"""]));
         var sent = question!.ToJsonString();
         Assert.All(Private, p => Assert.DoesNotContain(p.Secret, sent));
         var values = RowsOf(question).Select(r => r[(r.IndexOf(": ", StringComparison.Ordinal) + 2)..]).ToList();
@@ -278,17 +277,73 @@ public sealed class RemoteCommandsStepsTests
     }
 
     [Fact]
-    public async Task A_marked_text_is_typed_from_the_pc_only()
+    public async Task A_text_out_of_a_file_is_typed_from_the_pc_only_and_an_own_one_shows_its_length()
     {
-        // Imported: somebody has to read it first, and the question on the device does not show it.
-        const string text = """{"type":"text","target":"calc\n"}""", marked = """{"type":"text","target":"calc\n","confirm":true}""";
+        // Somebody has to read a foreign one first, and the question on the device does not show it.
+        const string text = """{"type":"text","target":"calc\n"}""", marked = """{"type":"text","target":"calc\n","confirm":true,"imported":true}""";
         Assert.Equal(PcOnly, await Refused(marked));
         Assert.Equal(PcOnly, await Refused(Chain(Next, marked)));
-        Assert.Equal(PcOnly, await Refused(Chain("""{"type":"media","target":"next","confirm":true}""", text)));
-        Assert.Equal(PcOnly, await Refused(Chain(text)[..^1] + ""","confirm":true}"""));
+        Assert.Equal(PcOnly, await Refused(Chain(text)[..^1] + ""","confirm":true,"imported":true}"""));
+        _foreign.Arrived(JsonNode.Parse(text)!, null);
+        Assert.Equal(PcOnly, await Refused(text));
+        Assert.Equal(PcOnly, await Refused(Chain(Next, text)));
+        _foreign.Dismiss();
         Assert.Empty(_saved);
         await Start(text);
         Assert.Single(_saved);
+        // Their own with the switch on, also beside something foreign.
+        foreach (var asks in new[] { text[..^1] + ""","confirm":true}""", Chain(text, """{"type":"url","target":"https://example.com/","imported":true}""") })
+        {
+            var question = await Start(asks);
+            Assert.Contains(RowsOf(question), r => r.EndsWith(Loc.T("4 Zeichen, 1-mal Enter", "4 characters, Enter 1 times"), StringComparison.Ordinal));
+            Assert.DoesNotContain("calc", question!.ToJsonString());
+        }
+    }
+
+    [Fact]
+    public async Task A_device_says_why_it_asks_and_its_yes_goes_with_the_start()
+    {
+        static string Why(JsonNode? answer) => $"{answer!["ask"]!["every"]} {answer["ask"]!["file"]}";
+        const string page = """{"type":"url","target":"https://example.com/"}""", keys = """{"type":"hotkey","target":"CTRL+T"}""";
+        Assert.Equal("true ", Why(await Start(page[..^1] + ""","confirm":true}""")));
+        Assert.Equal(" all", Why(await Start(page[..^1] + ""","confirm":true,"imported":true}""")));
+        Assert.Equal("true all", Why(await Start(page[..^1] + ""","confirm":true,"imported":"always"}""")));
+        // Only the host knows of it, or only one step came from the file.
+        _foreign.Arrived(JsonNode.Parse(page)!, null);
+        Assert.Equal(" all", Why(await Start(page)));
+        var question = await Start(Chain(keys, page));
+        Assert.Equal(" part", Why(question));
+        Assert.Empty(_saved);
+        await Start(Chain(keys, page), extra: $$""","confirmed":true,"token":"{{question!["ask"]!["token"]!.GetValue<string>()}}" """);
+        Assert.Equal(StepEntry.Parse(JsonNode.Parse(Chain(keys, page))).Content, Assert.Single(_consents)!.Entry);
+        await Start(keys);
+        Assert.Null(_consents[1]);
+    }
+
+    [Fact]
+    public async Task A_script_exchanged_while_the_question_is_open_does_not_start()
+    {
+        var script = Path.Combine(Path.GetTempPath(), "emberdeck-ask-" + Guid.NewGuid().ToString("N") + ".cmd");
+        try
+        {
+            var entry = new JsonObject { ["type"] = "script", ["target"] = script, ["confirm"] = true }.ToJsonString();
+            foreach (var text in new[] { "same", "evil" })
+            {
+                File.WriteAllText(script, "same");
+                var token = (await Start(entry))!["ask"]!["token"]!.GetValue<string>();
+                File.WriteAllText(script, text);
+                var yes = Start(entry, extra: $$""","confirmed":true,"token":"{{token}}" """);
+                if (text == "same") await yes;
+                else Assert.Equal("Die Rückfrage gilt nicht mehr. Bitte noch einmal tippen.", (await Assert.ThrowsAsync<RemoteRefused>(() => yes)).Message);
+            }
+            Assert.Single(_saved);
+            // One that is gone: the runner names it, instead of "tap again" for ever.
+            File.Delete(script);
+            var gone = (await Start(entry))!["ask"]!["token"]!.GetValue<string>();
+            await Start(entry, extra: $$""","confirmed":true,"token":"{{gone}}" """);
+            Assert.Equal(2, _saved.Count);
+        }
+        finally { File.Delete(script); }
     }
 
     [Fact]
@@ -316,7 +371,7 @@ public sealed class RemoteCommandsStepsTests
         var caller = new Caller();
         await Start(Chain(Next), caller);
         Assert.Same(caller, Assert.Single(_callers));
-        Assert.Contains("RunStepsAsync(action, StepOrigin.Device, () => _remoteDevices.Holds(caller.Device))", Repository.ReadMainWindow());
+        Assert.Contains("RunStepsAsync(action, StepOrigin.Device, () => _remoteDevices.Holds(caller.Device), consent)", Repository.ReadMainWindow());
     }
 
     [Fact]

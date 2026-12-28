@@ -4,7 +4,7 @@ using EmberDeck.Services.Steps;
 
 namespace EmberDeck.Tests;
 
-/// <summary>The one table of what a shortcut can do, how an entry is read, and when it asks. The interface reads the same
+/// <summary>The one table of what a shortcut can do, and how an entry is read. The interface reads the same
 /// cases (tests/step-cases.json, actions/stepCheck.test.ts). Nothing here starts or switches anything.</summary>
 public sealed class StepTableTests
 {
@@ -13,7 +13,6 @@ public sealed class StepTableTests
     public static TheoryData<string> Invalid => [.. Cases["invalid"]!.AsArray().Select(c => c!.ToJsonString())];
     private static JsonObject J(string json) => JsonNode.Parse(json)!.AsObject();
     private static JsonObject Chain(params string[] steps) => new() { ["id"] = "s", ["label"] = "Demo", ["type"] = "app", ["target"] = "", ["steps"] = new JsonArray([.. steps.Select(s => JsonNode.Parse(s))]) };
-    private static StepAsk Asks(string json) => StepEntry.Parse(J(json)).Asks;
 
     [Theory]
     [MemberData(nameof(Valid))]
@@ -51,47 +50,60 @@ public sealed class StepTableTests
     }
 
     [Fact]
-    public void Ending_the_windows_session_is_the_only_thing_that_always_asks_by_itself()
+    public void What_a_stranger_could_do_harm_with_asks_when_it_came_from_a_file_and_nothing_else()
     {
-        Assert.Equal(["hibernate", "logoff", "restart", "shutdown", "sleep"], StepTable.Rows.Where(r => r.Asks == StepAsk.Always).Select(r => r.Target!).Order());
-        Assert.Equal(["claude", "codex", "file", "hotkey", "script", "text"], StepTable.Rows.Where(r => r.Asks == StepAsk.Once).Select(r => r.Kind).Distinct().Order());
+        // Decided row by row: what starts or opens something, presses keys, records, reaches the home, another service or an AI
+        // plan, uses up data, or ends the session.
+        static string[] Rows(FromFile what) => [.. StepTable.Rows.Where(r => r.FromFile == what).Select(r => r.Target is null || StepTable.Rows.All(o => o.Kind != r.Kind || o.FromFile == what) ? r.Kind : r.Kind + ":" + r.Target).Distinct().Order(StringComparer.Ordinal)];
+        Assert.Equal(["app", "capture", "claude", "codex", "discord", "file", "folder", "game", "ha", "hotkey", "package", "power:hibernate", "power:logoff", "power:restart", "power:shutdown", "power:sleep", "script", "speedtest", "spotify", "text", "url"], Rows(FromFile.Asks));
+        Assert.Equal(["audio", "audiodevice", "brightness", "dnd", "emberdeck", "focus", "hdr", "media", "mic", "oled", "power:displayoff", "power:lock", "powerplan", "settings", "sleeptimer", "system", "theme", "timer", "tool", "view", "volume", "wait"], Rows(FromFile.Quiet));
     }
 
     [Theory]
-    [InlineData("""{"type":"app","target":"C:\\Tools\\tool.exe"}""", StepAsk.Never)]
-    [InlineData("""{"type":"app","target":"C:\\Tools\\tool.exe","workingDirectory":"C:\\Tools\\"}""", StepAsk.Never)]
-    [InlineData("""{"type":"app","target":"C:\\Tools\\tool.exe","arguments":" "}""", StepAsk.Never)]
-    [InlineData("""{"type":"app","target":"C:\\Tools\\tool.exe","arguments":"-c x"}""", StepAsk.Once)]
-    [InlineData("""{"type":"app","target":"C:\\Tools\\tool.exe","workingDirectory":"C:\\Other"}""", StepAsk.Once)]
-    [InlineData("""{"type":"app","target":"C:\\Tools\\tool.exe","confirm":true}""", StepAsk.Always)]
-    [InlineData("""{"type":"folder","target":"C:\\Texts"}""", StepAsk.Never)]
-    [InlineData("""{"type":"folder","target":"\\\\server.example\\share"}""", StepAsk.Once)]
-    [InlineData("""{"type":"folder","target":"/\\server.example\\share"}""", StepAsk.Once)]
-    [InlineData("""{"type":"script","target":"C:\\Tools\\a.ps1"}""", StepAsk.Once)]
-    [InlineData("""{"type":"hotkey","target":"CTRL+T"}""", StepAsk.Once)]
-    [InlineData("""{"type":"ha","target":"light.desk","value":"on"}""", StepAsk.Never)]
-    [InlineData("""{"type":"ha","target":"script.evening","value":"on"}""", StepAsk.Once)]
-    [InlineData("""{"type":"power","target":"lock"}""", StepAsk.Never)]
-    [InlineData("""{"type":"power","target":"shutdown"}""", StepAsk.Always)]
-    [InlineData("""{"type":"system","target":"audio"}""", StepAsk.Never)]
-    public void A_step_asks_by_what_it_can_do(string json, StepAsk expected) => Assert.Equal(expected, Asks(json));
-
-    [Fact]
-    public void Several_steps_ask_as_the_riskiest_of_them()
+    [InlineData("{}", false, false)]
+    [InlineData("""{"confirm":null,"imported":null}""", false, false)]
+    [InlineData("""{"confirm":false,"imported":false}""", false, false)]
+    [InlineData("""{"confirm":true}""", true, false)]
+    [InlineData("""{"confirm":true,"imported":true}""", false, true)]
+    [InlineData("""{"imported":true}""", false, true)]
+    [InlineData("""{"confirm":true,"imported":"always"}""", true, true)]
+    [InlineData("""{"confirm":true,"imported":"other"}""", false, true)]
+    public void The_marks_say_every_time_or_came_from_a_file(string json, bool everyTime, bool imported)
     {
-        const string quiet = """{"type":"media","target":"next"}""", keys = """{"type":"hotkey","target":"CTRL+T"}""", off = """{"type":"power","target":"shutdown"}""";
-        Assert.Equal(StepAsk.Never, StepEntry.Parse(Chain(quiet, quiet)).Asks);
-        Assert.Equal(StepAsk.Once, StepEntry.Parse(Chain(quiet, keys)).Asks);
-        Assert.Equal(StepAsk.Always, StepEntry.Parse(Chain(keys, off)).Asks);
-        // Marked as a whole or in one step: an imported entry asks every time, whatever it does.
-        var marked = Chain(quiet); marked["confirm"] = true;
-        Assert.Equal(StepAsk.Always, StepEntry.Parse(marked).Asks);
-        Assert.Equal(StepAsk.Always, StepEntry.Parse(Chain("""{"type":"media","target":"next","confirm":true}""")).Asks);
-        // A Windows tile with steps only comes from a file (threat model T2).
-        var odd = Chain(quiet); odd["type"] = "system"; odd["target"] = "audio";
-        Assert.Equal(StepAsk.Always, StepEntry.Parse(odd).Asks);
+        var mark = StepMark.Read(J(json));
+        Assert.Equal((everyTime, imported), (mark.EveryTime, mark.Imported));
+        var again = new JsonObject();
+        mark.Write(again);
+        Assert.Equal(mark, StepMark.Read(again));
+        // An older version knows "confirm" only: whatever may ask here asks there.
+        Assert.Equal(everyTime || imported, again["confirm"] is not null);
     }
 
+    [Fact]
+    public void A_mark_that_is_no_mark_is_refused_and_every_step_can_carry_one()
+    {
+        Assert.Throws<InvalidDataException>(() => StepMark.Read(J("""{"confirm":"yes"}""")));
+        const string next = """{"type":"media","target":"next"}""";
+        Assert.True(StepEntry.Parse(Chain(next, """{"type":"media","target":"next","confirm":true}""")).EveryTime);
+        Assert.False(StepEntry.Parse(Chain(next, """{"type":"media","target":"next","imported":true}""")).EveryTime);
+        // A Windows tile with steps only comes from a file or an old editor (threat model T2).
+        var odd = Chain(next); odd["type"] = "system"; odd["target"] = "audio";
+        Assert.True(StepEntry.Parse(odd).EveryTime);
+    }
+
+    [Fact]
+    public void An_action_of_a_built_widget_is_the_same_step_on_both_sides()
+    {
+        foreach (var pair in Cases["actions"]!.AsArray())
+        {
+            var step = WidgetAction.AsStep(pair!["action"]!.AsObject());
+            Assert.True(JsonNode.DeepEquals(pair["step"], step), pair.ToJsonString() + " gave " + step?.ToJsonString());
+            if (step != null) Step.Parse(step);
+        }
+        Assert.Equal(WidgetAction.Deck.Keys.Order(StringComparer.Ordinal), Cases["actions"]!.AsArray().Where(p => p!["action"]!["kind"]!.GetValue<string>() == "deck").Select(p => p!["action"]!["action"]!.GetValue<string>()).Order(StringComparer.Ordinal));
+        Assert.Null(WidgetAction.AsStep(J("""{"kind":"deck","action":"toString"}""")));
+        Assert.Null(WidgetAction.AsStep(J("""{"kind":"url"}""")));
+    }
     [Fact]
     public void An_entry_is_read_as_a_whole_or_not_at_all()
     {
@@ -119,7 +131,7 @@ public sealed class StepTableTests
     public void Every_text_of_the_table_that_the_interface_shows_has_its_english()
     {
         var english = Repository.Read("src/ui/src/locales/en-host.ts");
-        foreach (var text in new[] { StepTable.Incomplete, StepTable.WaitTooLong, StepTable.PowerLast, StepTable.NotThereYet, StepRunner.Busy, StepRunner.Changed })
+        foreach (var text in new[] { StepTable.Incomplete, StepTable.WaitTooLong, StepTable.PowerLast, StepTable.NotThereYet, StepRunner.Busy, StepRunner.Changed, ForeignSteps.TooMany, ForeignSteps.Unclear })
             Assert.Contains("\"" + text + "\":", english);
         Assert.Contains("\"Schritt {n} („{name}“): {reason}\":", english);
     }

@@ -18,16 +18,11 @@ internal static class TestSteps
         PackageInstalled = _ => throw Escaped("apps"), GameReady = (_, _) => throw Escaped("games"), HaProblem = _ => throw Escaped("home"), NotSetUp = _ => null, OledActive = () => false,
     };
 
-    /// <summary>A tap on the PC; approvals go to a file of its own that is never read again.</summary>
+    /// <summary>A tap on the PC, with an empty list of what came from a file.</summary>
     public static async Task RunAsync(JsonNode action, Func<string, IReadOnlyList<LaunchConfirmation.Row>, bool>? ask = null, StepServices? services = null)
     {
-        var store = Path.Combine(Path.GetTempPath(), "emberdeck-approvals-" + Guid.NewGuid().ToString("N") + ".json");
-        try
-        {
-            var runner = new StepRunner(new StepActions(services ?? Services()), new StepApprovals(store),
-                (title, rows, _) => ask?.Invoke(title, rows) ?? throw Escaped("question"), () => false, (_, _) => Task.CompletedTask);
-            (await runner.RunAsync(action, StepOrigin.Panel)).ThrowIfFailed();
-        }
-        finally { File.Delete(store); }
+        var runner = new StepRunner(new StepActions(services ?? Services()), new ForeignSteps(Path.Combine(Path.GetTempPath(), "emberdeck-foreign-" + Guid.NewGuid().ToString("N") + ".json")),
+            (title, rows, _) => new(ask?.Invoke(title, rows) ?? throw Escaped("question")), () => false, (_, _) => Task.CompletedTask);
+        (await runner.RunAsync(action, StepOrigin.Panel)).ThrowIfFailed();
     }
 }

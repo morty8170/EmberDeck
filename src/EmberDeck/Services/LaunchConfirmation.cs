@@ -6,6 +6,7 @@ using System.Windows.Documents;
 using System.Windows.Media;
 using Brushes = System.Windows.Media.Brushes;
 using Button = System.Windows.Controls.Button;
+using CheckBox = System.Windows.Controls.CheckBox;
 using FontFamily = System.Windows.Media.FontFamily;
 using Size = System.Windows.Size;
 
@@ -16,9 +17,9 @@ namespace EmberDeck.Services;
 public sealed class StartCancelledException(string message) : OperationCanceledException(message);
 
 /// <summary>
-/// The host's own question before an action, chain or imported game starts something. It shows fixed fields that the
-/// host fills itself (kind, program with its full path, the complete arguments, start folder, whether it came from an
-/// imported profile) instead of the raw JSON whose wording and field order a shared profile decides. The profile's
+/// The host's own question before an action, chain or imported game starts something: one the person wants to be asked about
+/// every time, or one that came from somebody else's file, once. It says which, and shows fixed fields that the
+/// host fills itself (kind, program with its full path, the complete arguments, start folder) instead of the raw JSON whose wording and field order a shared profile decides. The profile's
 /// label appears only small and marked as "from the profile". Control, direction (bidi) and invisible characters stay
 /// visible as [U+XXXX], and characters outside ASCII in programs, arguments and folders are highlighted, so a path
 /// cannot pretend to be another one. "Abbrechen" (Cancel) is the default button.
@@ -51,9 +52,6 @@ public static class LaunchConfirmation
             }
         }
         else { rows.AddRange(StepRows(action, nameOf, device)); AddLabel(rows, action); }
-        // One mark for both: set on everything imported, and by the person for a shortcut of their own.
-        if (action["confirm"] is JsonValue asks && asks.TryGetValue<bool>(out var marked) && marked)
-            rows.Add(new Row(Loc.T("Fragt jedes Mal", "Asks every time"), Loc.T("Importiert oder von dir so eingestellt", "Imported, or set that way by you"), Exact: false));
         return rows;
     }
 
@@ -63,7 +61,6 @@ public static class LaunchConfirmation
         var steps = entry.Steps.Select(s => s.Json()).ToList();
         var action = entry.Chain ? new JsonObject { ["steps"] = new JsonArray([.. steps]) } : steps[0];
         action["label"] = entry.Label;
-        if (entry.Confirm) action["confirm"] = true;
         return Rows(action, nameOf);
     }
 
@@ -81,8 +78,10 @@ public static class LaunchConfirmation
     {
         var type = Text(step, "type");
         var target = Text(step, "target");
-        // What an id is shown as: its name, else on the PC the id itself (Exact: letter by letter).
-        (string Text, bool Exact) Id(string kind, string id) => nameOf?.Invoke(kind, id) is { } name ? (Shorten(name), false) : device ? (Loc.T("Name nicht bekannt", "Name not known"), false) : (id, true);
+        // What an id is shown as: its name, else on the PC the id itself (Exact: letter by letter). A name out of the profile can
+        // come from the same file as the step, so it is marked as such.
+        (string Text, bool Exact, bool Named) Id(string kind, string id) => nameOf?.Invoke(kind, id) is { } name ? (Shorten(name), false, true) : device ? (Loc.T("Name nicht bekannt", "Name not known"), false, false) : (id, true, false);
+        string Label(string german, string english, bool fromProfile) => fromProfile ? Loc.T(german + " (vom Profil)", english + " (from the profile)") : Loc.T(german, english);
         var known = Steps.StepTable.Find(type, target);
         yield return new Row(Loc.T("Art", "Kind"), type switch
         {
@@ -105,8 +104,8 @@ public static class LaunchConfirmation
         // One of a kind's fixed targets is said by its name already (a Windows tile keeps its page as before).
         if (known?.Target is null || type == "system")
         {
-            var (shown, exact) = type == "text" ? device ? (Typed(target), false) : (Keys(target), true) : Steps.StepNames.Readable(type) ? (Visible(target), true)
-                : Id(type, target) is var id ? (Visible(id.Text), id.Exact) : default;
+            var (shown, exact, named) = type == "text" ? device ? (Typed(target), false, false) : (Keys(target), true, false) : Steps.StepNames.Readable(type) ? (Visible(target), true, false)
+                : Id(type, target) is var id ? (Visible(id.Text), id.Exact, id.Named && Steps.StepNames.FromProfile(type, target)) : default;
             yield return new Row(type switch
             {
                 "url" => Loc.T("Adresse", "Address"),
@@ -116,11 +115,23 @@ public static class LaunchConfirmation
                 "text" => "Text",
                 "ha" => Loc.T("Entität", "Entity"),
                 "app" or "script" or "system" or "package" or "focus" => Loc.T("Programm", "Program"),
+                "theme" => Label("Theme", "Theme", named),
+                "game" => Label("Spiel", "Game", named),
                 _ => known is null ? Loc.T("Programm", "Program") : Loc.T("Ziel", "Target"),
             }, shown, exact);
         }
         if (known != null && ValueText(step["value"]) is { Length: > 0 } value)
-            yield return new Row(Loc.T("Wert", "Value"), Visible(known.Value == Steps.StepValue.Channel ? Id(type, value).Text : ValueWithUnit(known.Value, value)), Exact: false);
+        {
+            if (known.Value == Steps.StepValue.Channel)
+            {
+                var channel = Id(type, value);
+                if (channel.Named || device) yield return new Row(Label("Kanal", "Channel", channel.Named), Visible(channel.Text), Exact: false);
+                // Only the number says for sure which channel it is; it stays on the PC (threat model T22).
+                if (!device) yield return new Row(Loc.T("Kanalnummer", "Channel number"), Visible(value));
+            }
+            else if (known.Value == Steps.StepValue.DeviceName) yield return new Row(Label("Gerätename", "Device name", true), Visible(Shorten(value)), Exact: false);
+            else yield return new Row(Loc.T("Wert", "Value"), Visible(ValueWithUnit(known.Value, value)), Exact: false);
+        }
         if (Text(step, "arguments") is { Length: > 0 } arguments) yield return new Row(type is "claude" or "codex" ? Loc.T("Aufgabe", "Task") : Loc.T("Argumente", "Arguments"), Visible(arguments));
         if (Text(step, "workingDirectory") is { Length: > 0 } folder) yield return new Row(Loc.T("Startordner", "Start folder"), Visible(folder));
     }
@@ -185,27 +196,48 @@ public static class LaunchConfirmation
         || (char.IsWhiteSpace(c) && c != ' ')
         || c is 'ᅟ' or 'ᅠ' or 'ㅤ' or 'ﾠ' or '⠀' or '᠎';
 
-    /// <summary>Asks; true only for "Ausführen" (Run). Runs on the UI thread. <paramref name="remembered"/>: a yes is kept
-    /// for exactly this content, and the question says so.</summary>
-    public static bool Ask(string title, IReadOnlyList<Row> rows, bool remembered = false)
+    /// <summary>Asks about a game from an imported profile; true only for "Ausführen" (Run). Runs on the UI thread.</summary>
+    public static bool Ask(string title, IReadOnlyList<Row> rows) => Build(title, rows, Owner).Window.ShowDialog() == true;
+
+    /// <summary>Asks about a shortcut and says why.</summary>
+    internal static Steps.StepAnswer Ask(string title, IReadOnlyList<Row> rows, Steps.StepQuestion why)
     {
-        var owner = Application.Current?.MainWindow is { IsVisible: true } main ? main : null;
-        return Build(title, rows, owner, remembered: remembered).Window.ShowDialog() == true;
+        var dialog = Build(title, rows, Owner, why: why);
+        return new(dialog.Window.ShowDialog() == true, dialog.Stop?.IsChecked == true);
     }
 
-    /// <summary>The built question: the window, its two answers and what scrolls above them.</summary>
-    internal sealed record Dialog(Window Window, Button Run, Button Cancel, ScrollViewer Scroll);
+    private static Window? Owner => Application.Current?.MainWindow is { IsVisible: true } main ? main : null;
+
+    /// <summary>Why it asks, in one or two short sentences (as DeviceAsk.tsx on a phone or tablet).</summary>
+    internal static string Why(Steps.StepQuestion why)
+    {
+        var every = Loc.T("Du hast eingestellt, dass dieser Shortcut jedes Mal fragt.", "You chose that this shortcut asks every time.");
+        if (why.Foreign.Count == 0) return every;
+        var from = why.Whole ? Loc.T("Kommt aus einer Datei.", "Came from a file.") : Loc.T("Ein Teil kommt aus einer Datei.", "Part of it came from a file.");
+        return from + " " + (why.EveryTime ? every : Loc.T("EmberDeck fragt nur beim ersten Mal.", "EmberDeck asks only the first time."));
+    }
+
+    /// <summary>The built question: the window, its two answers, what scrolls above them, and the box "Nicht mehr fragen" where the
+    /// person's own switch is on.</summary>
+    internal sealed record Dialog(Window Window, Button Run, Button Cancel, ScrollViewer Scroll, CheckBox? Stop);
 
     /// <summary>Builds the question without showing it, in the look of the theme on screen and never larger than the screen
     /// it opens on (<see cref="NativeDialog"/>); a long chain scrolls above the buttons.</summary>
-    internal static Dialog Build(string title, IReadOnlyList<Row> rows, Window? owner, NativeDialog.Palette? colors = null, Size? room = null, bool remembered = false)
+    internal static Dialog Build(string title, IReadOnlyList<Row> rows, Window? owner, NativeDialog.Palette? colors = null, Size? room = null, Steps.StepQuestion? why = null)
     {
         colors ??= NativeDialog.Current;
         var window = NativeDialog.Create(title, 640, owner, showInTaskbar: false, colors, room ?? NativeDialog.Room(owner));
         var list = new StackPanel { Margin = new Thickness(24, 18, 24, 18) };
-        var intro = NativeDialog.Words(Loc.T("Bitte prüfe, was gestartet wird. Nur ausführen, wenn du Programm und Argumente kennst.", "Please check what will be started. Only run it if you know the program and its arguments."), 15, colors.Body);
-        intro.Margin = new Thickness(0, 0, 0, 14);
-        list.Children.Add(intro);
+        void Say(string text, double below)
+        {
+            var words = NativeDialog.Words(text, 15, colors.Body);
+            words.Margin = new Thickness(0, 0, 0, below);
+            list.Children.Add(words);
+        }
+        // The person's own needs no warning.
+        var stranger = why is not { Foreign.Count: 0 };
+        if (why != null) Say(Why(why), stranger ? 6 : 14);
+        if (stranger) Say(Loc.T("Bitte prüfe, was gestartet wird. Nur ausführen, wenn du Programm und Argumente kennst.", "Please check what will be started. Only run it if you know the program and its arguments."), 14);
         var facts = new StackPanel();
         foreach (var row in rows)
         {
@@ -222,18 +254,14 @@ public static class LaunchConfirmation
             facts.Children.Add(value);
         }
         list.Children.Add(NativeDialog.InfoCard(facts, colors));
-        if (remembered)
-        {
-            var once = NativeDialog.Words(Loc.T("EmberDeck fragt dafür nur einmal. Änderst du etwas daran, fragt es wieder.", "EmberDeck asks for this only once. If you change anything about it, it asks again."), 13, colors.Muted);
-            once.Margin = new Thickness(0, 12, 0, 0);
-            list.Children.Add(once);
-        }
+        // Below what scrolls, beside the answers: always in sight.
+        var stop = why is { EveryTime: true } ? NativeDialog.CheckLine(Loc.T("Nicht mehr fragen", "Don't ask again"), colors) : null;
         var confirm = NativeDialog.ActionButton(Loc.T("Ausführen", "Run"), primary: true, colors);
         var cancel = NativeDialog.ActionButton(Loc.T("Abbrechen", "Cancel"), primary: false, colors);
         cancel.IsDefault = true;
         cancel.IsCancel = true;
         confirm.Click += (_, _) => window.DialogResult = true;
-        return new Dialog(window, confirm, cancel, NativeDialog.Fill(window, list, colors, confirm, cancel));
+        return new Dialog(window, confirm, cancel, NativeDialog.Fill(window, list, colors, stop, [confirm, cancel]), stop);
     }
 
     /// <summary>The value with every character outside printable ASCII (and every [U+XXXX] marker) highlighted.</summary>

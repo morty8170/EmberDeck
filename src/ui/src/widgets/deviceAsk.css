@@ -1,8 +1,10 @@
-/* The question before a marked start on a phone or tablet (DeviceAsk.tsx). Its buttons are the PC actions' (themes.css
+/* The question before a start that asks, on a phone or tablet (DeviceAsk.tsx). Its buttons are the PC actions' (themes.css
    .power-confirm: two columns, 60 px high – above Apple's 44 px touch target in Safari on iPhone and iPad); the note
    stays calm and readable. The rows are the PC's (LaunchConfirmation): label small above its value; paths, arguments and
    addresses in a fixed-width font, broken anywhere so nothing is cut, characters outside plain ASCII and [U+XXXX]
    markers highlighted like on the PC; text from the profile small. */
+.device-ask .dialog-content { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.device-ask .device-ask-facts { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
 .device-ask .device-ask-note { margin: 0 0 10px; color: var(--muted); font-size: max(13px, calc(15px * var(--font-scale, 1))); line-height: 1.4; }
 .device-ask .device-ask-rows { margin: 0 0 12px; display: grid; gap: 8px; }
 .device-ask .device-ask-row { display: grid; gap: 2px; min-width: 0; }

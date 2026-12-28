@@ -9,9 +9,28 @@ namespace EmberDeck;
 // does, when it asks and what a device may do is decided in StepTable, StepRunner and RemoteCommands.Launch.cs.
 public partial class MainWindow
 {
+    // One for the whole run, whichever thread asks first: what waits in it stands in no file yet.
+    private readonly Lazy<ForeignSteps> _foreign = new(() => new ForeignSteps(AppPaths.FilePath("foreign-steps.json")));
+    /// <summary>What came from somebody else's file: every file with actions goes past it before the interface gets it, and every
+    /// profile that is stored.</summary>
+    private ForeignSteps Foreign => _foreign.Value;
+    private object DismissImport() { Foreign.Dismiss(); return true; }
+    private string ForSlot(JsonNode args)
+    {
+        var profile = Arg.Node(args, "profile");
+        Foreign.Kept(profile);
+        return profile.ToJsonString();
+    }
+
     private StepRunner? _stepRunner;
-    private StepRunner Steps => _stepRunner ??= new StepRunner(new StepActions(StepServices()), new StepApprovals(AppPaths.FilePath("step-approvals.json")),
-        LaunchConfirmation.Ask, () => _sessionLock.IsLocked);
+    private StepRunner Steps => _stepRunner ??= BuildSteps();
+    private StepRunner BuildSteps()
+    {
+        var runner = new StepRunner(new StepActions(StepServices()), Foreign, LaunchConfirmation.Ask, () => _sessionLock.IsLocked);
+        // The panel owns the profile: it lifts its own marks and turns the switch off (shell/useAgreedSteps.ts).
+        runner.Agreed += yes => Emit("agreed", new { id = yes.Id, steps = yes.Steps.Select(s => (s with { Mark = default }).Json()), off = yes.Off });
+        return runner;
+    }
 
     private StepServices StepServices()
     {
@@ -51,9 +70,9 @@ public partial class MainWindow
     }
 
     private async Task<object> RunShortcutAsync(JsonNode args) => await RunStepsAsync(args, StepOrigin.Panel);
-    private async Task<object> RunStepsAsync(JsonNode entry, StepOrigin origin, Func<bool>? allowed = null)
+    private async Task<object> RunStepsAsync(JsonNode entry, StepOrigin origin, Func<bool>? allowed = null, StepConsent? consent = null)
     {
-        (await Steps.RunAsync(entry, origin, allowed)).ThrowIfFailed();
+        (await Steps.RunAsync(entry, origin, allowed, consent)).ThrowIfFailed();
         return true;
     }
 
@@ -65,7 +84,7 @@ public partial class MainWindow
     /// <summary>RemoteHostHooks.RunSaved: a saved entry a device started, built anew by the remote table from the saved
     /// profile. It runs like a tap on the PC but never asks there (the device asked where it has to be asked),
     /// and it ends once the device is removed or its rights change.</summary>
-    private Task RunSavedFromDeviceAsync(IRemoteCaller caller, JsonObject action) => RunStepsAsync(action, StepOrigin.Device, () => _remoteDevices.Holds(caller.Device));
+    private Task RunSavedFromDeviceAsync(IRemoteCaller caller, JsonObject action, StepConsent? consent) => RunStepsAsync(action, StepOrigin.Device, () => _remoteDevices.Holds(caller.Device), consent);
 
     /* ---------------- shortcuts for a program ---------------- */
 

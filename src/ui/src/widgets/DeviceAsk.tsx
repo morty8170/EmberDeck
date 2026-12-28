@@ -1,5 +1,5 @@
-// The question a phone or tablet asks before a start the PC marked "Vor dem Ausführen bestätigen" (imported tiles and
-// actions are marked; lane L8b, ruling R20): the host answers the start with the same rows the PC's own question shows –
+// The question a phone or tablet asks before a start with "Jedes Mal fragen", or one that came from a file and was not agreed
+// to yet (lane L8b, ruling R20): the host answers the start with the same rows the PC's own question shows –
 // kind, program, arguments, start folder, address, each step of a chain, origin – with hidden and direction characters
 // already visible as [U+XXXX], and a single-use token (widgets/deviceStart.ts). As on the PC, a profile's label is only a
 // small row "vom Profil", never the title: an imported tile called "Spotify" shows the program it really starts, and
@@ -41,6 +41,13 @@ export function askTexts(ask: DeviceAsk["ask"]): AskTexts {
   }
 }
 
+/** Why it asks, in the words of the PC's own window (LaunchConfirmation.Why). */
+export function askWhy({ every, file }: DeviceAsk["ask"]): string {
+  const always = t("Du hast eingestellt, dass dieser Shortcut jedes Mal fragt.");
+  if (!file) return every ? always : "";
+  return `${file === "part" ? t("Ein Teil kommt aus einer Datei.") : t("Kommt aus einer Datei.")} ${every ? always : t("EmberDeck fragt nur beim ersten Mal.")}`;
+}
+
 /** A row's value in pieces: plain printable ASCII, and the rest – any other character and every [U+XXXX] marker – to
  * be highlighted (LaunchConfirmation.Runs on the PC). */
 export function askSegments(value: unknown): { text: string; special: boolean }[] {
@@ -71,15 +78,16 @@ function Row({ row }: { row: DeviceAskRow }) {
 }
 
 export function DeviceAskDialog({ ask, onAnswer }: { ask: DeviceAsk["ask"]; onAnswer: (yes: boolean) => void }) {
-  const words = askTexts(ask);
+  const words = askTexts(ask), why = askWhy(ask);
   // Only rows that are objects (the host sends nothing else; an older or changed one never breaks the question).
   const rows = Array.isArray(ask.rows) ? ask.rows.filter((row): row is DeviceAskRow => !!row && typeof row === "object") : [];
   return <Dialog title={words.title} subtitle={words.detail} className="device-ask" onClose={() => onAnswer(false)}>
-    {rows.length > 0 && <>
-      <p className="device-ask-note">{t("Bitte prüfe, was gestartet wird. Nur ausführen, wenn du Programm und Argumente kennst.")}</p>
-      <dl className="device-ask-rows">{rows.map((row, i) => <Row key={i} row={row} />)}</dl>
-    </>}
-    <p className="device-ask-note">{t("Diese Aktion erfordert eine Bestätigung auf diesem Gerät.")}</p>
+    {/* Scrolls by itself: it opens at its first line, and the answers stay in sight below it. */}
+    <div className="device-ask-facts">
+      {why && <p className="device-ask-note">{why}</p>}
+      {ask.file && <p className="device-ask-note">{t("Bitte prüfe, was gestartet wird. Nur ausführen, wenn du Programm und Argumente kennst.")}</p>}
+      {rows.length > 0 && <dl className="device-ask-rows">{rows.map((row, i) => <Row key={i} row={row} />)}</dl>}
+    </div>
     <ConfirmActions label={words.confirm} danger={words.danger} onCancel={() => onAnswer(false)} onConfirm={() => onAnswer(true)} />
   </Dialog>;
 }

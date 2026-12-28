@@ -4,14 +4,14 @@ using EmberDeck.Services.Steps;
 
 namespace EmberDeck.Tests;
 
-/// <summary>How a shortcut runs: checked as a whole, asked by risk, one step after the other, stopping at the one that
-/// fails and naming it. Fake steps, a fake question and a fake clock: nothing starts, nothing waits.</summary>
+/// <summary>How a shortcut runs: checked as a whole, asked where the person wants it or a file brought it (StepAskTests), one step
+/// after the other, stopping at the one that fails and naming it. Fake steps, a fake question and a fake clock: nothing starts, nothing waits.</summary>
 public sealed class StepRunnerTests : IDisposable
 {
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "EmberDeck.Steps." + Guid.NewGuid().ToString("N"));
     public StepRunnerTests() => Directory.CreateDirectory(_folder);
     public void Dispose() => Directory.Delete(_folder, true);
-    private string Store => Path.Combine(_folder, "step-approvals.json");
+    private string Store => Path.Combine(_folder, "foreign-steps.json");
 
     private sealed class Fake : IStepActions
     {
@@ -49,21 +49,19 @@ public sealed class StepRunnerTests : IDisposable
     }
 
     private readonly Fake _fake = new();
-    private readonly List<(string Title, IReadOnlyList<LaunchConfirmation.Row> Rows, bool Remembered)> _asked = [];
+    private readonly List<(string Title, IReadOnlyList<LaunchConfirmation.Row> Rows, StepQuestion Why)> _asked = [];
     private readonly List<double> _waits = [];
-    private bool _answer = true, _locked, _allowed = true;
-    /// <summary>What happens on the PC while the question is open.</summary>
-    private Action? _whileAsking;
+    private bool _locked, _allowed = true;
     /// <summary>What happens during a pause.</summary>
     private Action? _whileWaiting;
 
-    private StepRunner Runner() => new(_fake, new StepApprovals(Store), (title, rows, remembered) => { _asked.Add((title, rows, remembered)); _whileAsking?.Invoke(); return _answer; },
+    private StepRunner Runner() => new(_fake, new ForeignSteps(Store), (title, rows, why) => { _asked.Add((title, rows, why)); return new(true); },
         () => _locked, (time, cancel) => { _waits.Add(time.TotalSeconds); _whileWaiting?.Invoke(); return cancel.IsCancellationRequested ? Task.FromCanceled(cancel) : Task.CompletedTask; });
     private bool Allowed() => _allowed;
     private static JsonObject J(string json) => JsonNode.Parse(json)!.AsObject();
     private static JsonObject Chain(params string[] steps) => new() { ["id"] = "s1", ["label"] = "Demo", ["type"] = "app", ["target"] = "", ["steps"] = new JsonArray([.. steps.Select(s => JsonNode.Parse(s))]) };
     private const string Next = """{"type":"media","target":"next"}""", Previous = """{"type":"media","target":"previous"}""", Toggle = """{"type":"media","target":"toggle"}""",
-        Keys = """{"type":"hotkey","target":"CTRL+T"}""", Wait = """{"type":"wait","target":"time","value":1.5}""", Off = """{"type":"power","target":"shutdown"}""";
+        Keys = """{"type":"hotkey","target":"CTRL+T"}""", Wait = """{"type":"wait","target":"time","value":1.5}""";
 
     [Fact]
     public async Task Steps_run_in_order_with_their_waits_and_without_a_question_when_they_are_quiet()
@@ -125,166 +123,6 @@ public sealed class StepRunnerTests : IDisposable
         // An unknown or broken step likewise: never half a run.
         await Assert.ThrowsAsync<InvalidDataException>(() => Runner().RunAsync(Chain(Next, """{"type":"teleport","target":"x"}"""), StepOrigin.Panel));
         Assert.Empty(_fake.Ran);
-    }
-
-    [Fact]
-    public async Task The_same_content_asks_once_also_after_a_restart_and_a_change_asks_again()
-    {
-        await Runner().RunAsync(Chain(Next, Keys), StepOrigin.Panel);
-        Assert.True(Assert.Single(_asked).Remembered);
-        await Runner().RunAsync(Chain(Next, Keys), StepOrigin.Panel);
-        Assert.Single(_asked);
-        // Name and tile do not count, every step does: also a quiet one, its order, arguments and start folder.
-        var renamed = Chain(Next, Keys); renamed["id"] = "s2"; renamed["label"] = "Anders";
-        await Runner().RunAsync(renamed, StepOrigin.Panel);
-        Assert.Single(_asked);
-        await Runner().RunAsync(Chain(Previous, Keys), StepOrigin.Panel);
-        await Runner().RunAsync(Chain(Keys, Next), StepOrigin.Panel);
-        await Runner().RunAsync(Chain(Next, """{"type":"hotkey","target":"CTRL+W"}"""), StepOrigin.Panel);
-        Assert.Equal(4, _asked.Count);
-        await Runner().RunAsync(J("""{"type":"app","target":"C:\\Tools\\a.exe","arguments":"-a"}"""), StepOrigin.Panel);
-        await Runner().RunAsync(J("""{"type":"app","target":"C:\\Tools\\a.exe","arguments":"-b"}"""), StepOrigin.Panel);
-        await Runner().RunAsync(J("""{"type":"app","target":"C:\\Tools\\a.exe","arguments":"-a","workingDirectory":"C:\\Other"}"""), StepOrigin.Panel);
-        Assert.Equal(7, _asked.Count);
-        // The file holds hashes only.
-        Assert.All(Kept(Store), h => Assert.Matches("^[0-9A-F]{64}$", h));
-    }
-
-    [Fact]
-    public async Task A_no_is_not_remembered_and_starts_nothing()
-    {
-        _answer = false;
-        await Assert.ThrowsAsync<StartCancelledException>(() => Runner().RunAsync(J(Keys), StepOrigin.Panel));
-        await Assert.ThrowsAsync<StartCancelledException>(() => Runner().RunAsync(J(Keys), StepOrigin.Panel));
-        Assert.Equal(2, _asked.Count);
-        Assert.Empty(_fake.Ran);
-        Assert.False(File.Exists(Store));
-    }
-
-    [Fact]
-    public async Task What_is_marked_or_ends_the_session_asks_every_time_even_after_the_same_content_was_approved()
-    {
-        await Runner().RunAsync(J(Keys), StepOrigin.Panel);
-        // A file someone sent brings exactly the content that was approved before: its mark still asks (replay).
-        var imported = J(Keys); imported["confirm"] = true;
-        for (var i = 0; i < 2; i++) await Runner().RunAsync(imported, StepOrigin.Panel);
-        Assert.Equal(3, _asked.Count);
-        Assert.False(_asked[^1].Remembered);
-        for (var i = 0; i < 2; i++) await Runner().RunAsync(J(Off), StepOrigin.Panel);
-        Assert.Equal(5, _asked.Count);
-        // A yes to a marked entry approves nothing: with the mark lifted, other content asks for itself.
-        var other = J("""{"type":"hotkey","target":"CTRL+F4","confirm":true}""");
-        await Runner().RunAsync(other, StepOrigin.Panel);
-        other.Remove("confirm");
-        await Runner().RunAsync(other, StepOrigin.Panel);
-        Assert.Equal(7, _asked.Count);
-    }
-
-    [Fact]
-    public async Task The_mark_of_a_whole_chain_counts_like_that_of_a_step()
-    {
-        // The mark on a chain is no part of its steps: neither may a kept yes stand in for it, nor a yes to it be kept.
-        var own = Chain(Next, Keys);
-        await Runner().RunAsync(own, StepOrigin.Panel);
-        var imported = Chain(Next, Keys); imported["confirm"] = true;
-        await Runner().RunAsync(imported, StepOrigin.Panel);
-        Assert.Equal(2, _asked.Count);
-        var other = Chain(Previous, Keys); other["confirm"] = true;
-        await Runner().RunAsync(other, StepOrigin.Panel);
-        other.Remove("confirm");
-        await Runner().RunAsync(other, StepOrigin.Panel);
-        Assert.Equal(4, _asked.Count);
-    }
-
-    [Fact]
-    public async Task A_script_whose_file_changed_asks_again()
-    {
-        var script = Path.Combine(_folder, "a.ps1");
-        File.WriteAllText(script, "one");
-        var tile = new JsonObject { ["type"] = "script", ["target"] = script };
-        await Runner().RunAsync(tile, StepOrigin.Panel);
-        await Runner().RunAsync(tile, StepOrigin.Panel);
-        Assert.Single(_asked);
-        File.WriteAllText(script, "two");
-        await Runner().RunAsync(tile, StepOrigin.Panel);
-        Assert.Equal(2, _asked.Count);
-        // Changed while the question was open, or by a step before it: it does not run.
-        _fake.Ran.Clear();
-        _fake.During = () => { File.WriteAllText(script, "three"); return Task.CompletedTask; };
-        var chain = Chain(Next); chain["steps"]!.AsArray().Add(tile.DeepClone());
-        var run = await Runner().RunAsync(chain, StepOrigin.Panel);
-        Assert.EndsWith(StepRunner.Changed, Assert.Throws<StepFailedException>(run.ThrowIfFailed).Message);
-        Assert.Equal(["next"], _fake.Ran);
-    }
-
-    [Fact]
-    public async Task A_damaged_store_only_asks_again()
-    {
-        await Runner().RunAsync(J(Keys), StepOrigin.Panel);
-        File.WriteAllText(Store, "{ broken");
-        await Runner().RunAsync(J(Keys), StepOrigin.Panel);
-        Assert.Equal(2, _asked.Count);
-        File.WriteAllText(Store, """[1,null,"*",""]""");
-        await Runner().RunAsync(J(Keys), StepOrigin.Panel);
-        Assert.Equal(3, _asked.Count);
-    }
-
-    [Fact]
-    public async Task A_store_that_is_busy_for_a_moment_loses_no_answer()
-    {
-        // A virus scanner or a backup holds the file: the answers in it still count afterwards.
-        static JsonObject Key(int n) => J($$"""{"type":"hotkey","target":"CTRL+F{{n}}"}""");
-        for (var i = 1; i <= 3; i++) await Runner().RunAsync(Key(i), StepOrigin.Panel);
-        Assert.Equal(3, _asked.Count);
-        var runner = Runner();
-        using (new FileStream(Store, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-        {
-            await runner.RunAsync(Key(1), StepOrigin.Panel);
-            await runner.RunAsync(Key(4), StepOrigin.Panel);
-        }
-        // Asked, because nobody could look; and not promised that it was the last time.
-        Assert.Equal([false, false], _asked.Skip(3).Select(a => a.Remembered));
-        foreach (var later in new[] { runner, Runner() })
-            for (var i = 1; i <= 3; i++) await later.RunAsync(Key(i), StepOrigin.Panel);
-        Assert.Equal(5, _asked.Count);
-        Assert.Equal(3, Kept(Store).Count);
-    }
-
-    [Fact]
-    public async Task An_answer_is_kept_when_the_store_is_free_again_by_then()
-    {
-        await Runner().RunAsync(J(Keys), StepOrigin.Panel);
-        var other = J("""{"type":"hotkey","target":"CTRL+W"}""");
-        var busy = new FileStream(Store, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-        _whileAsking = busy.Dispose;
-        await Runner().RunAsync(other, StepOrigin.Panel);
-        _whileAsking = null;
-        await Runner().RunAsync(other, StepOrigin.Panel);
-        await Runner().RunAsync(J(Keys), StepOrigin.Panel);
-        Assert.Equal(2, _asked.Count);
-        Assert.Equal(2, Kept(Store).Count);
-    }
-
-    [Fact]
-    public void The_store_keeps_the_newest_five_hundred()
-    {
-        var store = new StepApprovals(Store);
-        for (var i = 0; i < 510; i++) store.Remember(i.ToString("X64"));
-        var again = new StepApprovals(Store);
-        Assert.False(again.Contains(9.ToString("X64")));
-        Assert.True(again.Contains(10.ToString("X64")));
-        Assert.True(again.Contains(509.ToString("X64")));
-    }
-
-    [Fact]
-    public async Task A_device_start_never_asks_on_the_pc_and_never_counts_as_a_yes_there()
-    {
-        await Runner().RunAsync(J(Keys), StepOrigin.Device, Allowed);
-        Assert.Empty(_asked);
-        Assert.Equal(StepOrigin.Device, _fake.Origin);
-        Assert.False(File.Exists(Store));
-        await Runner().RunAsync(J(Keys), StepOrigin.Panel);
-        Assert.Single(_asked);
     }
 
     [Fact]
@@ -395,27 +233,11 @@ public sealed class StepRunnerTests : IDisposable
     [Fact]
     public async Task Cancelling_ends_a_pause_at_once()
     {
-        var runner = new StepRunner(_fake, new StepApprovals(Store), (_, _, _) => true, () => false);
+        var runner = new StepRunner(_fake, new ForeignSteps(Store), (_, _, _) => new(true), () => false);
         var run = runner.RunAsync(Chain("""{"type":"wait","target":"time","value":30}""", Next), StepOrigin.Panel);
         Assert.True(runner.Cancel("s1"));
         Assert.Throws<StartCancelledException>((await run.WaitAsync(TimeSpan.FromSeconds(10))).ThrowIfFailed);
         Assert.Empty(_fake.Ran);
-    }
-
-    [Fact]
-    public async Task A_script_too_large_to_read_asks_every_time_and_never_starts_when_it_was_replaced()
-    {
-        var script = Path.Combine(_folder, "large.ps1");
-        void Write(long length) { using var file = File.Create(script); file.SetLength(length); }
-        Write(16_000_001);
-        var tile = new JsonObject { ["type"] = "script", ["target"] = script };
-        for (var i = 0; i < 2; i++) (await Runner().RunAsync(tile, StepOrigin.Panel)).ThrowIfFailed();
-        Assert.Equal([false, false], _asked.Select(a => a.Remembered));
-        Assert.Equal(2, _fake.Ran.Count);
-        _whileAsking = () => Write(16_000_002);
-        var run = await Runner().RunAsync(tile, StepOrigin.Panel);
-        Assert.Equal(StepRunner.Changed, Assert.Throws<InvalidOperationException>(run.ThrowIfFailed).Message);
-        Assert.Equal(2, _fake.Ran.Count);
     }
 
     [Fact]
@@ -446,29 +268,6 @@ public sealed class StepRunnerTests : IDisposable
         Assert.Equal(["next"], _fake.Ran);
     }
 
-    private static List<string> Kept(string file) => [.. JsonNode.Parse(File.ReadAllText(file))!["yes"]!.AsArray().Select(h => h!.GetValue<string>())];
-
-    [Fact]
-    public async Task What_is_kept_cannot_be_guessed_from_the_file()
-    {
-        // A short text could be found by trying: the fingerprint needs a key that only this Windows account can read.
-        var text = J("""{"type":"text","target":"483920"}""");
-        await Runner().RunAsync(text, StepOrigin.Panel);
-        var here = Assert.Single(Kept(Store));
-        var other = Path.Combine(_folder, "other.json");
-        await new StepRunner(_fake, new StepApprovals(other), (_, _, _) => true, () => false).RunAsync(text, StepOrigin.Panel);
-        Assert.NotEqual(here, Assert.Single(Kept(other)));
-        // The key does not lie there openly, and without it every answer is gone: it asks again.
-        var saved = JsonNode.Parse(File.ReadAllText(Store))!;
-        Assert.True(Convert.FromBase64String(saved["key"]!.GetValue<string>()).Length > 64);
-        saved["key"] = Convert.ToBase64String(new byte[32]);
-        File.WriteAllText(Store, saved.ToJsonString());
-        await Runner().RunAsync(text, StepOrigin.Panel);
-        Assert.Equal(2, _asked.Count);
-        await Runner().RunAsync(text, StepOrigin.Panel);
-        Assert.Equal(2, _asked.Count);
-    }
-
     [Fact]
     public async Task Devices_an_audio_profile_did_not_find_are_named_once_everything_ran()
     {
@@ -479,9 +278,9 @@ public sealed class StepRunnerTests : IDisposable
     }
 
     [Fact]
-    public async Task The_question_names_every_step_and_says_when_the_answer_is_kept()
+    public async Task The_question_names_every_step()
     {
-        await Runner().RunAsync(Chain("""{"type":"audio","target":"p1"}""", """{"type":"volume","target":"output","value":40}""", """{"type":"text","target":"Hallo\nWelt"}""", """{"type":"text","target":"a\tb"}"""), StepOrigin.Panel);
+        await Runner().RunAsync(Chain("""{"type":"audio","target":"p1"}""", """{"type":"volume","target":"output","value":40}""", """{"type":"text","target":"Hallo\nWelt","confirm":true}""", """{"type":"text","target":"a\tb"}"""), StepOrigin.Panel);
         var rows = _asked[0].Rows.Select(r => r.Label + ": " + r.Value).ToList();
         string S(int n, string de, string en, string value) => Loc.T($"Schritt {n} · {de}", $"Step {n} · {en}") + ": " + value;
         Assert.Contains(S(1, "Audioprofil (vom Profil)", "Audio profile (from the profile)", "Headset"), rows);
@@ -489,6 +288,5 @@ public sealed class StepRunnerTests : IDisposable
         Assert.Contains(S(2, "Wert", "Value", "40 %"), rows);
         Assert.Contains(S(3, "Text", "Text", "Hallo[Enter]Welt"), rows);
         Assert.Contains(S(4, "Text", "Text", "a[Tab]b"), rows);
-        Assert.True(_asked[0].Remembered);
     }
 }

@@ -1,7 +1,7 @@
 // English texts of every shortcut kind, custom widgets and the Discord buttons on the phone (Android app plan, lane
 // L8b). Spread into en.ts like en-rights.ts.
 export const enLaunch: Record<string, string> = {
-  // The question before a start the PC marked "Vor dem Ausführen bestätigen" (widgets/DeviceAsk.tsx).
+  // The question before a start with "Jedes Mal fragen", or one out of a file (widgets/DeviceAsk.tsx).
   "„{label}“ starten?": "Start “{label}”?",
   "Startet ein Programm am PC.": "Starts a program on the PC.",
   "Öffnet einen Ordner am PC.": "Opens a folder on the PC.",
@@ -14,7 +14,10 @@ export const enLaunch: Record<string, string> = {
   "Wendet ein Audioprofil am PC an.": "Applies an audio profile on the PC.",
   "Anwenden": "Apply",
   "Schaltet „{label}“ in Home Assistant.": "Switches “{label}” in Home Assistant.",
-  "Diese Aktion erfordert eine Bestätigung auf diesem Gerät.": "Confirm this action on this device.",
+  "Du hast eingestellt, dass dieser Shortcut jedes Mal fragt.": "You chose that this shortcut asks every time.",
+  "Kommt aus einer Datei.": "Came from a file.",
+  "Ein Teil kommt aus einer Datei.": "Part of it came from a file.",
+  "EmberDeck fragt nur beim ersten Mal.": "EmberDeck asks only the first time.",
   // The PC’s own question on the device (ruling R20) and the started message (the ellipsis bound to its word).
   "Aktion ausführen?": "Run action?",
   "Aktionskette ausführen?": "Run action chain?",

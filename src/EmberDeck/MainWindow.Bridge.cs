@@ -57,6 +57,7 @@ public partial class MainWindow
         { "profile.flushed", _ => Flushed() },
         { "profile.export", args => ExportProfile(args) },
         { "profile.import", _ => ImportProfile() },
+        { "import.dismiss", _ => DismissImport() },
         { "background.pick", async args => await _backgrounds.PickAsync(this, Arg.Str(args, "kind", "image")) },
         { "background.pickFolder", _ => _backgrounds.PickFolder(this) },
         { "background.folder", _ => _backgrounds.Slides() },
@@ -70,8 +71,8 @@ public partial class MainWindow
         { "hotkeys.set", args => _hotkeys.Set(args["bindings"]) },
         { "power.action", args => PowerService.Run(Arg.Str(args, "action"), new WindowInteropHelper(this).Handle) },
         { "profiles.list", _ => _slots.List() },
-        { "profiles.create", args => _slots.Create(Arg.Str(args, "name", ""), Arg.Node(args, "profile").ToJsonString(), args["auto"] is JsonValue auto && auto.TryGetValue<bool>(out var automatic) && automatic) },
-        { "profiles.switch", args => _slots.Switch(Arg.Str(args, "id"), Arg.Node(args, "profile").ToJsonString()) },
+        { "profiles.create", args => _slots.Create(Arg.Str(args, "name", ""), ForSlot(args), args["auto"] is JsonValue auto && auto.TryGetValue<bool>(out var automatic) && automatic) },
+        { "profiles.switch", args => _slots.Switch(Arg.Str(args, "id"), ForSlot(args)) },
         // The UI took the target over: save it as profile.json first, then make it the active slot.
         { "profiles.confirm", args => SaveProfile(Arg.Node(args, "profile")) is not null ? _slots.Confirm(Arg.Str(args, "id")) : null },
         { "profiles.rename", args => _slots.Rename(Arg.Str(args, "id"), Arg.Str(args, "name", "")) },

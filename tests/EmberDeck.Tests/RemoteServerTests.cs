@@ -1135,8 +1135,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
         // Like the same tile on the PC (BridgeDispatcher): "Sicherheit & Kompatibilität" names the program, not a library.
         var file = "probe-" + Guid.NewGuid().ToString("N") + ".exe";
         var host = new BridgeCommands();
-        foreach (var name in RemoteCommandTable.Names.Append("shortcut.run"))
-            host.Add(name, _ => name == "shortcut.run" ? throw LauncherStartTests.Blocked(file) : (object?)true);
+        foreach (var name in RemoteCommandTable.Names) host.Add(name, _ => (object?)true);
         var profile = JsonNode.Parse("""
             { "version": 1, "layouts": { "standard": [ { "id": "p", "name": "Start", "widgets": [ { "id": "w", "kind": "shortcuts", "x": 0, "y": 0, "w": 3, "h": 2, "config": {} } ] } ] },
               "shortcuts": [ { "id": "s", "label": "Werkzeug", "type": "app", "target": "C:\\Tools\\tool.exe" } ], "settings": {} }
@@ -1144,7 +1143,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
         var table = RemoteCommandTable.Build(host, () => profile, new RemoteHostHooks
         {
             Snapshot = () => [], ImageBase = caller => ((RemoteSession)caller).ImageBase, Demand = (_, _, _) => { }, Spectrum = (_, _) => { }, Ping = (_, _) => { },
-            Watch = (_, _) => { }, SessionLocked = () => false, Version = "9.9.9",
+            Watch = (_, _) => { }, SessionLocked = () => false, Version = "9.9.9", Question = _ => null, RunSaved = (_, _, _) => Task.FromException(LauncherStartTests.Blocked(file)),
         });
         Assert.True(_devices.Remove(DeviceId));
         _devices.Add(Device(RemoteTier.Launch));

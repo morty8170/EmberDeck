@@ -11,6 +11,10 @@ internal static class StepNames
     /// cannot leak by being forgotten here.</summary>
     internal static bool Readable(string kind) => kind is "app" or "script" or "file" or "folder" or "url" or "package" or "focus" or "hotkey" or "system" or "ha";
 
+    /// <summary>Whether the name of this is one the profile gives (a file from someone else brings its own), not Windows, a
+    /// launcher or a service.</summary>
+    internal static bool FromProfile(string kind, string id) => kind is "audio" or "theme" or "discord" || (kind == "game" && id.StartsWith("manual:", StringComparison.Ordinal));
+
     /// <summary>The name, or null where none is known. <paramref name="id"/>: the step's target; for "discord" the channel.</summary>
     public static string? Of(string kind, string id, JsonNode? profile, JsonObject state) => (kind, id) switch
     {

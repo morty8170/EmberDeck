@@ -31,7 +31,7 @@ public sealed class ProgramList(Func<IReadOnlyList<ProgramLink>> links, Func<Tas
     private Dictionary<string, Item> _listed = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string?> _icons = new(StringComparer.Ordinal);
 
-    /// <summary><c>{ programs: [{ id, name, type, target, arguments?, workingDirectory?, process?, open, asks }] }</c>. The
+    /// <summary><c>{ programs: [{ id, name, type, target, arguments?, workingDirectory?, process?, open }] }</c>. The
     /// installed ones are read once per run of EmberDeck (<paramref name="renew"/>: again), the open ones every time.
     /// <c>process</c>: the name under which the program in front is recognised.</summary>
     public Task<object> ReadAsync(bool renew = false) => Task.Run(() => ReadNowAsync(renew)); // seconds the first time: never on the window's thread
@@ -55,7 +55,6 @@ public sealed class ProgramList(Func<IReadOnlyList<ProgramLink>> links, Func<Tas
                     {
                         id = p.Item.Id, name = p.Item.Name, type = p.Item.Type, target = p.Item.Target, arguments = p.Item.Arguments, workingDirectory = p.Item.WorkingDirectory,
                         process = p.Item.Type == "app" ? ActivityService.Normalize(Path.GetFileName(p.Item.Target)) : null, open = p.Open,
-                        asks = Step.Parse(Json(p.Item)).Asks != StepAsk.Never,
                     }).ToArray(),
             };
         }

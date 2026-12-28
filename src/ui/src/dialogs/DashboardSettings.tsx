@@ -5,7 +5,8 @@ import { GripVertical, Minus, Lock, AppWindow, ChevronRight, FileCode2, FolderOp
 import { dockLabels, type DockItem, type Shortcut } from "../types";
 import { useDeckActions, useProfile } from "../DeckContext";
 import { uid } from "../profile";
-import { shortcutAsks } from "../actions/catalogue";
+import { everyTime, keepForeign, setEveryTime } from "../actions/asking";
+import { asksOnce } from "../actions/catalogue";
 import { useRadioGroup } from "../radioGroup";
 import { ChainAudioSteps } from "../ChainAudioSteps";
 import { dockIcons } from "../shell/Dock";
@@ -24,14 +25,14 @@ const shortcutTypes: { type: Shortcut["type"]; label: string; hint: string; Icon
   { type: "system", label: msg("Windows"), hint: msg("Windows-Einstellung öffnen"), Icon: Monitor },
 ];
 for (const item of shortcutTypes) localize(item, ["label", "hint"]);
-/** When the PC asks about this draft by itself, without the switch; steps that are still being typed count as none. */
-function draftAsks(draft: Shortcut, chain: string) {
+/** The draft with the steps typed so far; half typed ones count as none and are named when it is saved. */
+function withSteps(draft: Shortcut, chain: string): Shortcut {
   let steps: Shortcut["steps"];
   try {
     const typed: unknown = chain.trim() ? JSON.parse(chain) : undefined;
     if (Array.isArray(typed) && typed.every((s) => s && typeof s === "object" && typeof s.type === "string" && typeof s.target === "string")) steps = typed;
-  } catch { /* half typed: said when it is saved */ }
-  return shortcutAsks({ ...draft, target: draft.target.trim(), type: steps && draft.type === "system" ? "app" : draft.type, steps, confirm: false });
+  } catch { /* half typed */ }
+  return { ...structuredClone(draft), steps };
 }
 const systemTargets = [["audio", msg("Sound")], ["display", msg("Anzeige")], ["discord", msg("Discord")]] as const;
 function ShortcutGlyph({ shortcut, size = 24 }: { shortcut: Pick<Shortcut, "type" | "icon">; size?: number }) {
@@ -75,11 +76,15 @@ export function ShortcutSettings() {
       setConfirmDelete(false);
       setDraft(null);
     };
-    // The person chooses whether to be asked every time; only what ends the Windows session asks anyway (StepEntry.Asks).
-    const asks = draftAsks(draft, chain);
-    const forced = asks === "always";
-    const confirmHint = forced ? t("EmberDeck fragt hier jedes Mal.")
-      : asks === "once" ? t("Ausgeschaltet fragt EmberDeck einmal und wieder, wenn du etwas daran änderst.") : t("Ausgeschaltet startet es ohne Frage.");
+    // The person's own never asks unless they want it to, whatever it does.
+    const now = withSteps(draft, chain), every = everyTime(now);
+    const setEvery = (on: boolean) => {
+      const next = withSteps(draft, chain), typed = JSON.stringify(next.steps);
+      setEveryTime(next, on);
+      setDraft({ ...next, steps: draft.steps });
+      // A step can carry the switch of an older version.
+      if (JSON.stringify(next.steps) !== typed) setChain(JSON.stringify(next.steps, null, 2));
+    };
     const setType = (type: Shortcut["type"]) => {
       if (type === draft.type) return;
       targets.current[draft.type] = draft.target;
@@ -98,6 +103,7 @@ export function ShortcutSettings() {
         const next: Shortcut = { ...draft, label: draft.label.trim(), steps };
         // Steps make a chain; a Windows page has none (the profile check would take it for an imported one).
         if (steps && next.type === "system") Object.assign(next, { type: "app", target: "" });
+        keepForeign(next, saved);
         update((p) => {
           const i = p.shortcuts.findIndex((s) => s.id === draft.id);
           if (i < 0) p.shortcuts.push(next);
@@ -153,8 +159,8 @@ export function ShortcutSettings() {
             {draft.type === "hotkey" && <small id="shortcut-keys" className="muted">{t("Tasten mit + verbinden: Buchstaben, Ziffern, F1–F24, Ctrl/Alt/Shift/Win (auch RCtrl, RAlt, RShift), Up/Down/Left/Right, Home/End/PgUp/PgDn, Ins/Del, Tab, Space, Backspace, Num0–Num9, PlayPause, NextTrack, PrevTrack, VolumeUp, VolumeDown, Mute.")}</small>}
           </label>
         )}
-        <Toggle label={t("Vor dem Ausführen bestätigen")} disabled={forced} checked={forced || (draft.confirm ?? false)} onChange={(confirm) => setDraft({ ...draft, confirm })}
-          detail={confirmHint} />
+        <Toggle label={t("Jedes Mal fragen")} checked={every} onChange={setEvery} detail={t("Vor jedem Start siehst du, was gleich passiert.")} />
+        {!every && asksOnce(now) && <p className="muted editor-hint">{t("Aus einer Datei: fragt beim ersten Start einmal.")}</p>}
         <div className="button-row">
           <button className="secondary-button" onClick={async () => { const icon = await run("icon.pick"); if (icon) setDraft({ ...draft, icon }); }}>
             <ImageIcon size={18} />{t("Eigenes Icon")}</button>

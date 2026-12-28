@@ -29,8 +29,8 @@ public sealed class ProgramListTests : IDisposable
         var read = JsonOptions.Node(await list.ReadAsync());
         Assert.Equal(["Music", "Notes", "Editor", "Paint"], Names(read));
         var first = read["programs"]![0]!;
-        // What the editor stores as a step; "asks" tells it why this one asks once.
-        Assert.Equal((true, "app", music, "--minimized", true), (first["open"]!.GetValue<bool>(), first["type"]!.GetValue<string>(), first["target"]!.GetValue<string>(), first["arguments"]!.GetValue<string>(), first["asks"]!.GetValue<bool>()));
+        // What the editor stores as a step.
+        Assert.Equal((true, "app", music, "--minimized"), (first["open"]!.GetValue<bool>(), first["type"]!.GetValue<string>(), first["target"]!.GetValue<string>(), first["arguments"]!.GetValue<string>()));
         Assert.Equal("package", read["programs"]![1]!["type"]!.GetValue<string>());
         foreach (var program in read["programs"]!.AsArray()) Step.Parse(new JsonObject { ["type"] = program!["type"]!.DeepClone(), ["target"] = program["target"]!.DeepClone(), ["arguments"] = program["arguments"]?.DeepClone(), ["workingDirectory"] = program["workingDirectory"]?.DeepClone() });
     }
@@ -59,7 +59,7 @@ public sealed class ProgramListTests : IDisposable
         var portable = Exe("portable.exe");
         var read = JsonOptions.Node(await List([], open: [new(portable, null), new(portable, null)]).ReadAsync());
         Assert.Equal(["portable"], Names(read));
-        Assert.Equal(["asks", "id", "name", "open", "process", "target", "type"], read["programs"]![0]!.AsObject().Where(p => p.Value != null).Select(p => p.Key).Order());
+        Assert.Equal(["id", "name", "open", "process", "target", "type"], read["programs"]![0]!.AsObject().Where(p => p.Value != null).Select(p => p.Key).Order());
     }
 
     [Fact]

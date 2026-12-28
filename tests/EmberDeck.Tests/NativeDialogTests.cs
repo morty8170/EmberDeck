@@ -12,6 +12,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using EmberDeck.Services;
 using EmberDeck.Services.Remote;
+using EmberDeck.Services.Steps;
 using Color = System.Windows.Media.Color;
 using Drawing = System.Drawing;
 using Size = System.Windows.Size;
@@ -103,7 +104,10 @@ public sealed class NativeDialogTests
                 ["type"] = "app", ["target"] = @"C:\Program Files\A rather long company folder name\Another folder\tool" + (i == 11 ? "\u202E" : "") + ".exe",
                 ["arguments"] = "--profile \"Evening\" --output C:\\Data\\Export", ["workingDirectory"] = @"C:\Program Files\A rather long company folder name",
             });
-        var rows = LaunchConfirmation.Rows(new JsonObject { ["label"] = "Abend", ["steps"] = steps, ["confirm"] = true });
+        var rows = LaunchConfirmation.Rows(new JsonObject { ["label"] = "Abend", ["steps"] = steps });
+        // The person's own switch (with the box), a file, both, and a game (no reason of its own).
+        var foreign = Step.Parse(JsonNode.Parse("""{"type":"url","target":"https://example.com/"}"""));
+        StepQuestion?[] reasons = [new(true, [], false), new(false, [foreign], true), new(true, [foreign], false), null];
         var few = LaunchConfirmation.GameRows("Lantern Woods", @"D:\Games\Lantern Woods\lantern.exe");
         var problems = new List<string>();
         InBothLanguages(language =>
@@ -113,13 +117,26 @@ public sealed class NativeDialogTests
                 {
                     var room = Rooms[i];
                     var look = Looks[i % Looks.Length];
+                    var why = shown == few ? null : reasons[(i / 2) % 3];
                     var page = $"start-{room.Width:0}x{room.Height:0}-{shown.Count}-{language}-{look.Name}";
-                    var dialog = LaunchConfirmation.Build(Loc.T("Aktion ausführen?", "Run action?"), shown, owner: null, Palette(look.Page, look.Ink, look.Muted, look.Accent), room);
+                    var dialog = LaunchConfirmation.Build(Loc.T("Aktion ausführen?", "Run action?"), shown, owner: null, Palette(look.Page, look.Ink, look.Muted, look.Accent), room, why);
                     try
                     {
                         // Paths have no place to break between words: they wrap anywhere, so only the other texts are asked for whole words.
                         problems.AddRange(Check(page, dialog.Window, dialog.Scroll, dialog.Run, dialog.Cancel, room).Select(p => page + ": " + p));
                         if (shown == few && room.Height >= 720 && dialog.Scroll.ScrollableHeight > 0.5) problems.Add($"{page}: {dialog.Scroll.ScrollableHeight:0} px to scroll");
+                        Assert.Equal(why is { EveryTime: true }, dialog.Stop != null);
+                        if (dialog.Stop is { } stop)
+                        {
+                            // Empty, a finger's size, wholly in sight and beside or above the answers, never under them.
+                            Assert.False(stop.IsChecked);
+                            var root = (FrameworkElement)dialog.Window.Content;
+                            Rect Place(FrameworkElement part) => part.TransformToAncestor(root).TransformBounds(new Rect(part.RenderSize));
+                            // Side by side they may touch.
+                            bool Covers(Rect one, Rect other) { one.Intersect(other); return !one.IsEmpty && one.Width > 1 && one.Height > 1; }
+                            if (!new Rect(root.RenderSize).Contains(Place(stop)) || stop.ActualHeight < 44) problems.Add($"{page}: the box stands at {Place(stop)}");
+                            if (Covers(Place(stop), Place(dialog.Run)) || Covers(Place(stop), Place(dialog.Cancel))) problems.Add($"{page}: the box covers an answer");
+                        }
                         Assert.True(dialog.Cancel.IsDefault && dialog.Cancel.IsCancel);
                         Assert.False(dialog.Run.IsDefault || dialog.Run.IsCancel);
                     }
@@ -136,6 +153,58 @@ public sealed class NativeDialogTests
             dialog.Window.Close();
             Assert.All(marked, run => Assert.Equal((Colors.Gold, Colors.Black), (Of(run.Background), Of(run.Foreground))));
             Assert.NotEmpty(marked);
+        });
+    }
+
+    [Fact]
+    public void The_question_says_why_it_asks_and_warns_only_of_a_file()
+    {
+        var foreign = Step.Parse(JsonNode.Parse("""{"type":"url","target":"https://example.com/"}"""));
+        var seen = new Dictionary<string, (string Text, bool Box)>();
+        InBothLanguages(language =>
+        {
+            foreach (var (name, why) in new (string, StepQuestion?)[] { ("switch", new(true, [], false)), ("file", new(false, [foreign], true)), ("part", new(false, [foreign], false)), ("both", new(true, [foreign], true)), ("game", null) })
+            {
+                var dialog = LaunchConfirmation.Build("Test", [], owner: null, NativeDialog.Ember, new Size(1920, 1032), why);
+                seen[name + " " + language] = (string.Join(" | ", Logical(dialog.Window).OfType<TextBlock>().Select(t => t.Text).Where(t => t.Length > 0)), dialog.Stop != null);
+                dialog.Window.Close();
+            }
+        });
+        const string check = "Bitte prüfe, was gestartet wird. Nur ausführen, wenn du Programm und Argumente kennst.", checkEn = "Please check what will be started. Only run it if you know the program and its arguments.";
+        Assert.Equal(("Du hast eingestellt, dass dieser Shortcut jedes Mal fragt. | Nicht mehr fragen", true), seen["switch de"]);
+        Assert.Equal(("You chose that this shortcut asks every time. | Don't ask again", true), seen["switch en"]);
+        Assert.Equal(("Kommt aus einer Datei. EmberDeck fragt nur beim ersten Mal. | " + check, false), seen["file de"]);
+        Assert.Equal(("Came from a file. EmberDeck asks only the first time. | " + checkEn, false), seen["file en"]);
+        Assert.Equal(("Ein Teil kommt aus einer Datei. EmberDeck fragt nur beim ersten Mal. | " + check, false), seen["part de"]);
+        Assert.Equal(("Came from a file. You chose that this shortcut asks every time. | " + checkEn + " | Don't ask again", true), seen["both en"]);
+        Assert.Equal((check, false), seen["game de"]);
+    }
+
+    /// <summary>The pictures for the owner, drawn off-screen; only with EMBERDECK_DIALOG_PICTURES.</summary>
+    [Fact]
+    public void Pictures_of_the_question_in_its_typical_cases()
+    {
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("EMBERDECK_DIALOG_PICTURES"))) return;
+        static StepEntry Entry(string json) => StepEntry.Parse(JsonNode.Parse(json));
+        var one = Entry("""{"label":"Sicherung","type":"script","target":"C:\\Tools\\backup.ps1"}""");
+        var five = Entry("""{"label":"Feierabend","type":"app","target":"","steps":[{"type":"media","target":"toggle"},{"type":"discord","target":"join","value":"123456789012345678"},{"type":"text","target":"Bis morgen!\n"},{"type":"wait","target":"time","value":2},{"type":"power","target":"shutdown"}]}""");
+        var path = Entry("""{"label":"Musik","type":"app","target":"C:\\Program Files\\A rather long company folder name\\Another folder\\tool\u202Efdp.exe","arguments":"--profile \"Evening\" --output C:\\Data\\Export\\2026 --quiet","workingDirectory":"C:\\Data"}""");
+        string? Name(string kind, string id) => kind == "discord" ? "Lounge (Demo-Server)" : null;
+        InBothLanguages(language =>
+        {
+            foreach (var (name, entry, why) in new[]
+            {
+                ("schalter", one, new StepQuestion(true, [], false)), ("fremd", one, new StepQuestion(false, one.Steps, true)), ("fuenf-schritte", five, new StepQuestion(false, five.Steps, true)),
+                ("fuenf-schritte-schalter", five, new StepQuestion(true, [], false)), ("langer-pfad", path, new StepQuestion(false, path.Steps, true)),
+            })
+                foreach (var look in Looks.Where(l => l.Name is "ember" or "light"))
+                    foreach (var (size, room) in new[] { ("1540x720", new Size(1540, 720)), ("1540x720-140", new Size(1540 / 1.4, 720 / 1.4)), ("480x800", new Size(480, 800)) })
+                    {
+                        var title = entry.Chain ? Loc.T("Aktionskette ausführen?", "Run action chain?") : Loc.T("Aktion ausführen?", "Run action?");
+                        var dialog = LaunchConfirmation.Build(title, LaunchConfirmation.Rows(entry, Name), owner: null, Palette(look.Page, look.Ink, look.Muted, look.Accent), room, why);
+                        try { Assert.Empty(Check($"frage-{name}-{size}-{language}-{look.Name}", dialog.Window, dialog.Scroll, dialog.Run, dialog.Cancel, room)); }
+                        finally { dialog.Window.Close(); }
+                    }
         });
     }
 

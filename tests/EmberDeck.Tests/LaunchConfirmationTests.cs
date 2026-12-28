@@ -24,9 +24,8 @@ public sealed class LaunchConfirmationTests
         var shown = rows.Single(r => r.Label == L("Beschriftung (vom Profil)", "Label (from the profile)"));
         Assert.True(shown.Small);
         Assert.True(shown.Value.Length <= 81);
-        // The mark is set on imported entries and by the person: the host cannot tell which, so it names both.
-        Assert.Equal(L("Importiert oder von dir so eingestellt", "Imported, or set that way by you"), Value(rows, L("Fragt jedes Mal", "Asks every time")));
-        Assert.DoesNotContain(rows, r => r.Label == L("Herkunft", "Origin"));
+        // Why it asks stands above the rows (LaunchConfirmation.Why), not among what will run.
+        Assert.Equal(5, rows.Count);
         Assert.DoesNotContain(rows, r => r.Value.Contains("\"id\"") || r.Value.Contains("icon"));
     }
 
@@ -52,7 +51,29 @@ public sealed class LaunchConfirmationTests
         Assert.Equal("https://example.com/", Value(rows, L("Schritt 1", "Step 1") + " · " + L("Adresse", "Address")));
         Assert.Equal("C:\\Tools\\run.ps1", Value(rows, L("Schritt 2", "Step 2") + " · " + L("Programm", "Program")));
         Assert.Equal("-Quiet", Value(rows, L("Schritt 2", "Step 2") + " · " + L("Argumente", "Arguments")));
-        Assert.DoesNotContain(rows, r => r.Label == L("Fragt jedes Mal", "Asks every time"));
+    }
+
+    [Fact]
+    public void A_name_the_profile_brings_is_marked_and_a_channel_shows_its_number_on_the_pc_only()
+    {
+        // The same file can bring the step and the name: "Meine Freunde" may be a channel of a stranger.
+        static string? Names(string kind, string id) => kind switch { "discord" => "Meine Freunde (Mein Server)", "theme" => "Dunkel", "audio" => "Abend", "game" => "Lantern Woods", "brightness" => "Display 1", _ => null };
+        const string join = """{"type":"discord","target":"join","value":"123456789012345678"}""";
+        IReadOnlyList<LaunchConfirmation.Row> Rows(string step, bool device = false, bool named = true) => LaunchConfirmation.Rows(JsonNode.Parse(step)!, named ? Names : null, device);
+        string From(string german, string english) => L(german + " (vom Profil)", english + " (from the profile)");
+        Assert.Equal("Meine Freunde (Mein Server)", Value(Rows(join), From("Kanal", "Channel")));
+        Assert.True(Rows(join).Single(r => r.Value == "123456789012345678") is { Exact: true } number && number.Label == L("Kanalnummer", "Channel number"));
+        Assert.Equal("Meine Freunde (Mein Server)", Value(Rows(join, device: true), From("Kanal", "Channel")));
+        Assert.DoesNotContain(Rows(join, device: true), r => r.Value.Contains("1234", StringComparison.Ordinal));
+        Assert.Equal(L("Name nicht bekannt", "Name not known"), Value(Rows(join, device: true, named: false), L("Kanal", "Channel")));
+        Assert.Equal(2, Rows(join, named: false).Count);
+        Assert.Equal("Dunkel", Value(Rows("""{"type":"theme","target":"t1"}"""), From("Theme", "Theme")));
+        Assert.Equal("Abend", Value(Rows("""{"type":"audio","target":"a1"}"""), From("Audioprofil", "Audio profile")));
+        Assert.Equal("Kopfhörer", Value(Rows("""{"type":"audiodevice","target":"x","value":"Kopfhörer"}"""), From("Gerätename", "Device name")));
+        // A game added by hand has its title from the profile, one of a launcher has not; a screen's name comes from Windows.
+        Assert.Equal("Lantern Woods", Value(Rows("""{"type":"game","target":"manual:1"}"""), From("Spiel", "Game")));
+        Assert.Equal("Lantern Woods", Value(Rows("""{"type":"game","target":"steam:1"}"""), L("Spiel", "Game")));
+        Assert.Equal("Display 1", Value(Rows("""{"type":"brightness","target":"m1","value":40}"""), L("Ziel", "Target")));
     }
 
     [Fact]

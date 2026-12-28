@@ -13,6 +13,7 @@ using Brush = System.Windows.Media.Brush;
 using Brushes = System.Windows.Media.Brushes;
 using Button = System.Windows.Controls.Button;
 using ButtonBase = System.Windows.Controls.Primitives.ButtonBase;
+using CheckBox = System.Windows.Controls.CheckBox;
 using Color = System.Windows.Media.Color;
 using Colors = System.Windows.Media.Colors;
 using Control = System.Windows.Controls.Control;
@@ -218,7 +219,10 @@ public static class NativeDialog
     /// <summary>Fills a dialog. On a screen too low for <paramref name="content"/> it scrolls – with a finger anywhere on it,
     /// the wheel, Page up and Page down from every place, or the slim bar at its side –, while the buttons below always stay
     /// in sight. The last button gets the focus.</summary>
-    public static ScrollViewer Fill(Window window, FrameworkElement content, Palette colors, params Button[] buttons)
+    public static ScrollViewer Fill(Window window, FrameworkElement content, Palette colors, params Button[] buttons) => Fill(window, content, colors, null, buttons);
+
+    /// <param name="beside">Stands on the left of the answers, or above them in a narrow window; always in sight, too.</param>
+    public static ScrollViewer Fill(Window window, FrameworkElement content, Palette colors, FrameworkElement? beside, Button[] buttons)
     {
         var scroll = new ScrollViewer
         {
@@ -246,6 +250,16 @@ public static class NativeDialog
             row.Children.Add(button);
         }
         var footer = new Border { BorderBrush = colors.CardEdge, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(24, 12, 24, 14), Child = row };
+        if (beside != null)
+        {
+            var narrow = window.Width < 600;
+            var line = new DockPanel { LastChildFill = false };
+            DockPanel.SetDock(beside, narrow ? Dock.Top : Dock.Left);
+            DockPanel.SetDock(row, narrow ? Dock.Bottom : Dock.Right);
+            footer.Child = line;
+            line.Children.Add(beside);
+            line.Children.Add(row);
+        }
         // The content first (Tab goes through it, then to the buttons), the buttons always visible below it.
         var root = new Grid();
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -426,6 +440,45 @@ public static class NativeDialog
             ("ring", Shape.StrokeProperty, colors.Accent), ("mark", UIElement.VisibilityProperty, Visibility.Visible)));
         template.Triggers.Add(When(UIElement.IsEnabledProperty, false, ("card", UIElement.OpacityProperty, 0.4)));
         return template;
+    }
+
+    /// <summary>A box to tick on a line of its own, without a card: a small choice beside the answers. A finger's size.</summary>
+    public static CheckBox CheckLine(string text, Palette colors)
+    {
+        var line = new FrameworkElementFactory(typeof(DockPanel));
+        line.SetValue(System.Windows.Controls.Panel.BackgroundProperty, Brushes.Transparent); // the gap between box and words counts, too
+        var square = new FrameworkElementFactory(typeof(Border), "box");
+        square.SetValue(FrameworkElement.WidthProperty, 22.0);
+        square.SetValue(FrameworkElement.HeightProperty, 22.0);
+        square.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 10, 0));
+        square.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        square.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
+        square.SetValue(Border.BorderThicknessProperty, new Thickness(2));
+        square.SetValue(Border.BorderBrushProperty, colors.Dot);
+        square.SetValue(Border.BackgroundProperty, colors.Choice);
+        var mark = new FrameworkElementFactory(typeof(System.Windows.Shapes.Path), "mark");
+        mark.SetValue(System.Windows.Shapes.Path.DataProperty, Geometry.Parse("M 3.5,9 L 7.5,13 L 14.5,5"));
+        mark.SetValue(Shape.StrokeProperty, colors.AccentInk);
+        mark.SetValue(Shape.StrokeThicknessProperty, 2.4);
+        mark.SetValue(Shape.StrokeStartLineCapProperty, PenLineCap.Round);
+        mark.SetValue(Shape.StrokeEndLineCapProperty, PenLineCap.Round);
+        mark.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
+        square.AppendChild(mark);
+        var words = new FrameworkElementFactory(typeof(ContentPresenter));
+        words.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        line.AppendChild(square);
+        line.AppendChild(words);
+        var template = new ControlTemplate(typeof(CheckBox)) { VisualTree = line };
+        template.Triggers.Add(When(UIElement.IsMouseOverProperty, true, ("box", Border.BorderBrushProperty, colors.Accent)));
+        template.Triggers.Add(When(ToggleButton.IsCheckedProperty, true, ("box", Border.BackgroundProperty, colors.Accent),
+            ("box", Border.BorderBrushProperty, colors.Accent), ("mark", UIElement.VisibilityProperty, Visibility.Visible)));
+        var box = new CheckBox
+        {
+            Content = Words(text, 15, colors.Body), Template = template, FocusVisualStyle = FocusRing(6, colors), Cursor = Cursors.Hand,
+            MinHeight = 48, HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        AutomationProperties.SetName(box, text);
+        return box;
     }
 
     private static Trigger When(DependencyProperty property, object value, params (string Target, DependencyProperty Property, object Value)[] sets)

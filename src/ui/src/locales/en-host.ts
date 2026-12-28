@@ -12,6 +12,8 @@ export const enHost: Record<string, string> = {
   "Das kann diese Version von EmberDeck noch nicht.": "This version of EmberDeck cannot do that yet.",
   "Dieser Shortcut läuft gerade noch.": "This shortcut is still running.",
   "Das Skript hat sich geändert. Bitte noch einmal tippen.": "The script has changed. Please tap again.",
+  "Diese Datei enthält zu viele Aktionen. Es wurde nichts übernommen.": "This file contains too many actions. Nothing was taken over.",
+  "Diese Datei ist beschädigt: Ein Feld steht doppelt darin. Es wurde nichts übernommen.": "This file is damaged: one field appears in it twice. Nothing was taken over.",
   "Datei nicht gefunden. Bitte im Shortcut neu wählen.": "File not found. Please choose it again in the shortcut.",
   "Diese App ist auf diesem PC nicht mehr installiert.": "This app is no longer installed on this PC.",
   "Der Player hat das nicht angenommen.": "The player did not accept that.",

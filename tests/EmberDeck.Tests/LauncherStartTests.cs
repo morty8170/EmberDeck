@@ -14,6 +14,7 @@ public sealed class LauncherStartTests
     private static readonly string Missing = Path.Combine(Path.GetTempPath(), "emberdeck-missing-" + Guid.NewGuid().ToString("N"));
 
     private static JsonObject Action(string type, string target) => new() { ["type"] = type, ["target"] = target };
+    private static JsonObject Asking(string type, string target) => new() { ["type"] = type, ["target"] = target, ["confirm"] = true };
     /// <summary>The text the interface shows for a start on the PC whose question is answered with <paramref name="answer"/>.</summary>
     private static async Task<string> Shown(JsonObject action, bool answer = true) =>
         CommandErrors.Describe((await Record.ExceptionAsync(() => TestSteps.RunAsync(action, (_, _) => answer)))!, "shortcut.run");
@@ -22,8 +23,8 @@ public sealed class LauncherStartTests
     [Fact]
     public async Task Saying_no_to_the_question_is_said_plainly()
     {
-        Assert.Equal("Aktion abgebrochen.", await Shown(Action("hotkey", "F24"), answer: false));
-        Assert.Equal("Aktion abgebrochen.", await Shown(new JsonObject { ["steps"] = new JsonArray(Action("hotkey", "F24")) }, answer: false));
+        Assert.Equal("Aktion abgebrochen.", await Shown(Asking("hotkey", "F24"), answer: false));
+        Assert.Equal("Aktion abgebrochen.", await Shown(new JsonObject { ["steps"] = new JsonArray(Asking("hotkey", "F24")) }, answer: false));
     }
 
     [Fact]

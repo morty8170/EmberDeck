@@ -110,7 +110,7 @@ export const remoteVariants = {
 
 /** With the tier "Programme starten" (Launch; over USB and, since ruling R44, over Wi-Fi): the shortcut tiles start saved
  * entries of every kind by id, the game tiles start games, built widgets run their blocks by id, the media widget starts
- * music apps, the friends widget opens Steam. What the PC marked "Vor dem Ausführen bestätigen" asks on the device first
+ * music apps, the friends widget opens Steam. What the person wants to be asked about, or a file brought, asks on the device first
  * (lane L8b, widgets/DeviceAsk.tsx). */
 export const remoteLaunch: Partial<Record<WidgetKind, LiveKind>> = {
   shortcuts: live([], ["shortcut.start"], ["shortcutGroup"]),
