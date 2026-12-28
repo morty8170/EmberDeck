@@ -129,7 +129,7 @@ public sealed partial class RemoteController : IDisposable
     // The window a device used last and what came of it (RemotePairStates): it counts only while no other window was opened.
     private (PairingOffer Offer, string? State)? _used;
     // Stopped for an update or the end of EmberDeck: nothing starts the server again until Restart or a change by hand.
-    private bool _halted;
+    private volatile bool _halted;
     // The USB mode: makes the adb side for a port and adb folder; the current one (kept while both stay); why its
     // loopback listener does not run.
     private readonly Func<int, AdbChoice?, IUsbBridge>? _usbFactory;
@@ -324,6 +324,7 @@ public sealed partial class RemoteController : IDisposable
     public Task StopAsync(string reason) => Turn(async () =>
     {
         _halted = true;
+        SwitchedOff(RemoteListeners.All);
         _network.Watch(false);
         // The USB mode first: adb's rules must be gone before EmberDeck ends (the close waits only a moment for this turn).
         await StopUsb(reason).ConfigureAwait(false);
@@ -958,6 +959,7 @@ public sealed partial class RemoteController : IDisposable
         {
             var rule = _firewall.Check(Config.Port, _exe);
             lock (_gate) _rule = rule;
+            if (rule != true) SwitchedOff(RemoteListeners.Lan);
             if (rule != true && Listening) await StopServer("stopped", RemoteReasons.NoFirewallRule).ConfigureAwait(false);
             else Raise();
         });
@@ -1282,7 +1284,12 @@ public sealed partial class RemoteController : IDisposable
     private void Save(RemoteConfig config)
     {
         config.Save(_configPath);
-        lock (_gate) _config = config;
+        lock (_gate)
+        {
+            var before = RemoteListeners.All.Where(On).ToList();
+            _config = config;
+            SwitchedOff(before.Where(way => !On(way)));
+        }
     }
 
     private void Set(string? reason, NetworkCategory? category = null)
