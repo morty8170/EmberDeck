@@ -45,11 +45,13 @@ export interface RowsPlan {
   lines: number;
   /** When it came has room beside it. */
   time: boolean;
+  /** Width of the texts. */
+  words: number;
 }
 /** The name as large as the height grants it, and the least height of a row with it. `full`: the height of the whole card. */
 function rowOf(full: number, scale: number) {
   const name = Math.max(NAME, between(NAME, 10.5 + full * .045, 25) * scale), text = Math.max(TEXT, name * .85);
-  return { name, least: Math.max(FINGER, name * LINE + text * WRAP + 13) };
+  return { name, least: Math.max(FINGER, name * LINE + text * WRAP + 10) };
 }
 /** The least width of a column, before a second one stands beside it. */
 const COLUMN = 300;
@@ -60,7 +62,8 @@ export function rowsPlan({ width, height }: Size, count: number, scale: number, 
   const own = (width - (across - 1) * ROWS) / across, name = between(NAME, Math.min(most, (9 + own * .0245) * scale), 25 * scale), text = Math.max(TEXT, name * .85);
   // A few on a large card grow only as far as their text needs it.
   const tall = Math.min((height - (rows - 1) * ROWS) / rows, name * LINE + 4 * text * WRAP + 24);
-  return { shown, across, rows, height: tall, name, text, icon: own < 150 * scale ? 0 : name * 1.53, side: between(8, own * .04, 18), lines: between(1, Math.floor((tall - 11 - name * LINE) / (text * WRAP)), 4), time: own >= 215 * scale };
+  const icon = own < 150 * scale ? 0 : name * 1.53, side = between(8, own * .04, 18), time = own >= 215 * scale, gap = side * .9;
+  return { shown, across, rows, height: tall, name, text, icon, side, lines: between(1, Math.floor((tall - 9 - name * LINE) / (text * WRAP)), 4), time, words: own - 2 * side - (icon && icon + gap) - (time ? text * 3.6 + gap : 0) };
 }
 
 /* ---------------- files ---------------- */
@@ -75,6 +78,8 @@ export interface FilesPlan {
 }
 /** The least width and height of a photo, and how high it stands at most. */
 const PHOTO = { width: 54, height: 84, low: 60, upright: 1.62 };
+/** A single photo may be so much wider than high. */
+const WIDE = 1.4;
 /** Letters of the line; its height with the space above it and that of a file's row, both by the card's height alone. */
 function lineOf(width: number, scale: number, full: number) {
   const most = Math.max(TEXT, Math.min(9.4 + full * .034, 19) * scale);
@@ -94,8 +99,10 @@ export function filesPlan(size: Size, photos: number, others: number, scale: num
   for (let cols = 1; cols <= Math.min(across, shown); cols++) {
     const rows = Math.ceil(shown / cols);
     if (rows > high) continue;
-    const cell = (width - (cols - 1) * PHOTOS) / cols, tall = Math.min((free - (rows - 1) * PHOTOS) / rows, cell * PHOTO.upright), wide = Math.min(cell, tall * (shown === 1 ? 1.4 : .95));
-    if (wide * tall > best.width * best.height) best = { ...none, photos: shown, cols, width: wide, height: tall, others: below };
+    const cell = (width - (cols - 1) * PHOTOS) / cols, tall = Math.min((free - (rows - 1) * PHOTOS) / rows, cell * PHOTO.upright), wide = Math.min(cell, tall * (shown === 1 ? WIDE : .95));
+    // A row that is not full leaves a hole beside its last photo: only when the photos are far larger for it.
+    const full = shown % cols === 0 ? 1 : .4;
+    if (wide * tall * full > best.width * best.height * (best.photos % best.cols === 0 ? 1 : .4)) best = { ...none, photos: shown, cols, width: wide, height: tall, others: below };
   }
   return best;
 }
@@ -120,22 +127,23 @@ export function cardPlan({ width, height }: Size, count: { notices: number; file
   const rows = (size: Size) => rowsPlan(size, count.notices, scale, height), below = (size: Size) => filesPlan(size, count.photos, count.others, scale, height);
   if (!count.files) return { way: "stack", rows: rows({ width, height }), files: null, part: 0 };
   if (!count.notices) return { way: "stack", rows: null, files: below({ width, height }), part: height };
-  const beside = between(150 * scale, width * .37, 460 * scale), { least } = rowOf(height, scale), first = Math.min(count.notices, 2);
-  const side: CardPlan | null = width - beside - PARTS >= 190 * scale ? { way: "side", rows: rows({ width: width - beside - PARTS, height }), files: below({ width: beside, height }), part: beside } : null;
+  // Three photos beside each other, wherever the notifications keep the room for their time.
+  const three = 3 * PHOTO.width + 2 * PHOTOS + 2, beside = between(width - three - PARTS >= 215 * scale ? Math.max(three, 150 * scale) : 150 * scale, width * .37, 460 * scale), { least } = rowOf(height, scale), first = Math.min(count.notices, 2);
+  const side: CardPlan | null = width - beside - PARTS >= 168 * scale ? { way: "side", rows: rows({ width: width - beside - PARTS, height }), files: below({ width: beside, height }), part: beside } : null;
   let stack: CardPlan = { way: "stack", rows: rows({ width, height }), files: null, part: 0 };
   const left = height - Math.max(first * least + (first - 1) * ROWS, height * .52) - PARTS;
-  if (left >= lineOf(width, scale, height).lineHeight) {
+  if (left >= FINGER) {
     const plan = below({ width, height: left }), all = count.notices * (least + ROWS) - ROWS;
     let part = left;
     if (plan.photos === count.photos && plan.others === count.others) {
       // All files are there: their photos give way until every notification has its row, down to their least height.
       const low = Math.min(plan.height, PHOTO.height), high = between(low, plan.height - Math.max(0, used(plan) - (height - PARTS - all)) / Math.max(1, Math.ceil(plan.photos / plan.cols)), plan.height);
-      part = Math.min(left, used(plan, high));
-      Object.assign(plan, { height: high, width: Math.min(plan.width, high * (plan.photos === 1 ? 1.4 : .95)) });
+      part = Math.min(left, Math.max(FINGER, used(plan, high)));
+      Object.assign(plan, { height: high, width: Math.min(plan.width, high * (plan.photos === 1 ? WIDE : .95)) });
     }
     stack = { way: "stack", rows: rows({ width, height: height - part - PARTS }), files: plan, part };
   }
   if (!side) return stack;
   const more = side.rows!.shown + files(side.files) - stack.rows!.shown - files(stack.files);
-  return more > 0 || (more === 0 && width > height * 1.25) ? side : stack;
+  return more > 0 || (more === 0 && width > height * 1.6) ? side : stack;
 }

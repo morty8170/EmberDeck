@@ -82,8 +82,10 @@ export const startBudget = { js: 1_571_000, css: 530_500 };
  * 39 kB with the QR decoder that loads with the first photo only but is counted here like every part a phone loads; the way
  * to the Home Screen for each browser, the held pairing, the quicker return and their English texts; measured JS 2,139,199,
  * CSS 721,192; the panel's start stays within its budget). JS +7,000 (0.36, that web app together with the three kinds,
- * the two new rights and the tolerance for newer profiles; measured JS 2,145,285). */
-export const remoteBudget = { js: 2_147_000, css: 721_500 };
+ * the two new rights and the tolerance for newer profiles; measured JS 2,145,285). JS +1,000 (0.36, "Vom Handy" on the PC: the
+ * shared settings know its option and the search its folder, and the shared banner a text that is not translated; its card,
+ * sheet, message and settings never load on a phone; measured JS 2,147,035). */
+export const remoteBudget = { js: 2_148_000, css: 721_500 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path
@@ -115,6 +117,7 @@ export const notOnPhoneParts: readonly { module: string; why: string }[] = [
   { module: "hdr/HdrCard.tsx", why: "the HDR card of a page on the PC (widgets.tsx): a device shows that it stays on the PC (0.36 base)" },
   { module: "capture/CaptureCard.tsx", why: "the capture card of a page on the PC (widgets.tsx): a device shows that it stays on the PC (0.36 base)" },
   { module: "phone/PhoneCard.tsx", why: "\"Vom Handy\" (widgets.tsx): what a phone sent stays on the PC and never goes to a device" },
+  { module: "phone/PhoneDesk.tsx", why: "a phone's notification as a message on the PC's deck (App.tsx): no device ever gets one" },
   { module: "phone/PhoneSheet.tsx", why: "the whole texts of a phone's notifications (phone/PhoneDesk.tsx): App has it on the PC only" },
   { module: "phone/PhoneSettings.tsx", why: "the settings of \"Vom Handy\" (FeatureSettings.tsx): a device never shows that card" },
   { module: "CardTools.tsx", why: "the tools of a card in the layout editor (Grid.tsx): the panel's; a device never edits a layout" },

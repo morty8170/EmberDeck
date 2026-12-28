@@ -24,11 +24,12 @@ export function shownFiles({ running, list }: State): { photos: Shown[]; others:
 export const phonePicture = (id: string) => `https://phone.emberdeck.local/${id}`;
 const px = (value: number) => `${Math.round(value * 100) / 100}px`;
 
-export function PhoneFiles({ card, files, plan }: { card: string; files: State; plan: FilesPlan }) {
+/** `fits`: whether a text stands whole in the line below. `roomy`: alone the line leaves room for a sentence. */
+export function PhoneFiles({ card, files, plan, fits, roomy }: { card: string; files: State; plan: FilesPlan; fits: (text: string) => boolean; roomy: boolean }) {
   const { run, toast } = useDeckActions();
   const { photos, others } = shownFiles(files), { running } = files, trouble = folderTrouble(files);
   const all = running.reduce((sum, file) => sum + file.size, 0), part = all > 0 ? running.reduce((sum, file) => sum + file.received, 0) / all : 1;
-  const line = trouble ? t("Der Ordner nimmt nichts an") : running.length ? t("Kommt an … {percent}", { percent: percent(Math.floor(part * 100)) }) : onThePc(files);
+  const done = percent(Math.floor(part * 100)), [line, short] = trouble ? [t("Der Ordner nimmt nichts an"), t("Ordner prüfen")] : running.length ? [t("Kommt an … {percent}", { percent: done }), done] : onThePc(files);
   const Sign = trouble ? FolderX : running.length ? ArrowDownToLine : Check;
   const open = async () => {
     if (trouble) return openWidgetSettings(card, t("Ordner für Empfangenes"));
@@ -41,9 +42,10 @@ export function PhoneFiles({ card, files, plan }: { card: string; files: State; 
     {plan.photos > 0 && <span className="phone-photos">{photos.slice(0, plan.photos).map((photo) => <Photo key={photo.id} {...photo} />)}</span>}
     {plan.others > 0 && <span className="phone-others">{others.slice(0, plan.others).map((file) => {
       const Icon = fileIcons[file.kind] ?? fileIcons.file;
-      return <span key={file.id} className="phone-file" data-coming={file.part === undefined ? undefined : ""} style={{ "--part": file.part ?? 1 } as CSSProperties}><Icon aria-hidden="true" strokeWidth={1.9} /><span dir="auto">{file.name}</span></span>;
+      return <span key={file.id} className="phone-file" data-coming={file.part === undefined ? undefined : ""} style={{ "--part": file.part ?? 1 } as CSSProperties}><Icon aria-hidden="true" strokeWidth={1.9} /><span dir="auto" title={file.name}>{file.name}</span></span>;
     })}</span>}
-    <span className="phone-line"><Sign aria-hidden="true" strokeWidth={2.4} /><span>{line}</span></span>
+    <span className="phone-line"><Sign aria-hidden="true" strokeWidth={2.4} /><span title={line}>{fits(line) ? line : short}</span></span>
+    {trouble && roomy && !plan.photos && !plan.others && <span className="phone-why">{folderSentence(files.folder)}</span>}
   </button>;
 }
 

@@ -29,7 +29,7 @@ export function PhoneSheet({ at, onClose }: { at: string; onClose: () => void })
         return <article key={item.id} role="listitem" data-notice={item.id} className={calmRow(going)}>
           <Icon aria-hidden="true" strokeWidth={1.9} />
           <div>
-            <header><strong dir="auto">{who}</strong><small><bdi>{item.app}</bdi> · <time dateTime={item.at}>{shortTime(item.at)}</time></small></header>
+            <header><strong dir="auto">{who}</strong><small>{item.app !== who && <><bdi>{item.app}</bdi> · </>}<time dateTime={item.at}>{shortTime(item.at)}</time></small></header>
             {text !== item.app && <p dir="auto">{text}</p>}
           </div>
           <button type="button" className="secondary-button" aria-label={`${t("Löschen")}: ${who}`} onClick={() => void run("phone.delete", { id: item.id })}><Trash2 size={18} aria-hidden="true" /><span>{t("Löschen")}</span></button>

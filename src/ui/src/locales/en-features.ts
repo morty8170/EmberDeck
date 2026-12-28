@@ -146,6 +146,8 @@ export const enFeatures: Record<string, string> = {
   "Vom Handy": "From your phone",
   // A phone that sends the app's name alone (phone/PhoneDesk.tsx).
   "Neue Mitteilung": "New notification",
+  // Its card's setting, which the settings search names too (phone/PhoneSettings.tsx).
+  "Ordner für Empfangenes": "Folder for received files",
   "Mitteilungen und Fotos von deinem Handy.": "Notifications and photos from your phone.",
   // ---- Widget library: what a widget needs (optional services) ----
   "Optional: {what}": "Optional: {what}",

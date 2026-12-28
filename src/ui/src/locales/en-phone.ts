@@ -26,9 +26,16 @@ export const enPhone: Record<string, string> = {
   "{n} Videos auf dem PC": "{n} videos on the PC",
   "1 Datei auf dem PC": "1 file on the PC",
   "{n} Dateien auf dem PC": "{n} files on the PC",
+  "1 Foto": "1 photo",
+  "{n} Fotos": "{n} photos",
+  "1 Video": "1 video",
+  "{n} Videos": "{n} videos",
+  "1 Datei": "1 file",
+  "{n} Dateien": "{n} files",
   "Kommt an … {percent}": "Arriving … {percent}",
   "Ordner öffnen": "Open folder",
   "Der Ordner nimmt nichts an": "The folder takes nothing",
+  "Ordner prüfen": "Check folder",
   // Why a folder does not work.
   "Dieser Ordner geht nicht, weil von dort Programme starten können. Bitte einen eigenen Ordner für Dateien vom Handy wählen.":
     "This folder does not work because programs can start from it. Please choose a folder of its own for files from the phone.",
@@ -40,7 +47,6 @@ export const enPhone: Record<string, string> = {
     "EmberDeck cannot check right now whether programs start from there. Please try again in a moment.",
   // The card's settings.
   "Fotos und Dateien": "Photos and files",
-  "Ordner für Empfangenes": "Folder for received files",
   "Alles vom Handy kommt in diesen Ordner. EmberDeck öffnet nichts davon.": "Everything from your phone goes into this folder. EmberDeck opens none of it.",
   "Mitteilungen erlaubst du beim Gerät unter „Rechte“ mit „Mitteilungen dieses Handys zeigen“.": "Allow notifications for the device under “Rights” with “Show this phone's notifications”.",
   "Dateien erlaubst du beim Gerät unter „Rechte“ mit „Dateien an den PC senden“.": "Allow files for the device under “Rights” with “Send files to the PC”.",

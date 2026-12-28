@@ -15,7 +15,6 @@ import { LazyDeviceCenter, LazyPairDialog } from "./devices/lazy";
 import { openStudioAt } from "./devices/studio/openAt";
 import { useDeviceCenter } from "./devices/useDeviceCenter";
 import { openPairing } from "./devices/openDeviceCenter";
-import { PhoneDesk } from "./phone/PhoneDesk";
 import { wishStudioAt } from "./devices/studio/openAt";
 import type { RemoteStatus } from "./commands";
 import { EditTargetDialog } from "./shell/EditTargetDialog";
@@ -104,6 +103,8 @@ const Setup = lazyPart(notOnPhone("onboarding/Setup.tsx", () => import("./onboar
 });
 // The one-time question about the anonymous usage numbers (usage/ConsentDialog.tsx): only when the host says it is due,
 // on the PC only. While it loads nothing shows; it draws its own dialog frame.
+// A phone's notification as a message on the deck, and the sheet with their whole texts: only here on the PC.
+const PhoneDesk = lazyPart(notOnPhone("phone/PhoneDesk.tsx", () => import("./phone/PhoneDesk").then((m) => m.PhoneDesk)));
 const ConsentDialog = lazyPart(notOnPhone("usage/ConsentDialog.tsx", () => import("./usage/ConsentDialog").then((m) => m.ConsentDialog)));
 // "Neu in EmberDeck" once after an update: the large card over the deck (onboarding/NewsSpotlight.tsx), the PC only.
 /** The tour's card and spotlight, once a tour is started or continued. */

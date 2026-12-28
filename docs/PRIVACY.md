@@ -33,6 +33,7 @@ Default folder: `%LOCALAPPDATA%\EmberDeck` (test copies: their own folder via `-
 | `remote-grants.json` | Only with the optional phone and tablet display: the default rights for new devices and which state of the rights the data folder has seen (so the one-time raise never runs twice, also after going back to an older version). No secret. Never part of `profile.json`, exports, backups or reports | Your Windows user profile |
 | `remote-devices.bin` | Only with the optional phone and tablet display: the paired devices with name, kind (phone or tablet), key, rights and data areas (and which state of the rights the list has seen), layout assignment, the look you chose for it and the side this PC shows first, the platform (iOS or Android) and the screen the device last reported (its size, the size and the free edges of the page in portrait and in landscape, and whether a browser's bars stand around it), the last client line it sent (for example "app 1.0.0 · WebView 124", display only), the PC's Wi-Fi address last given to the Android app over the cable, and when it was paired and last seen | Windows DPAPI (only this account on this PC) |
 | `tools\` | Only after you asked for it, with **Load the Android tool** (**Android-Werkzeug laden**), with **Download** (**Jetzt laden**) in **Pair a device** (**Gerät koppeln**), or by allowing the USB connection yourself (**Allow the USB connection**, **USB-Verbindung erlauben**) while no `adb` was found: Google's Android SDK Platform-Tools for the USB mode (`tools\platform-tools`: `adb.exe`, its two DLLs and Google's notice file), checked and pinned as described [below](#phone-and-tablet-optional-local-server). Removed when EmberDeck is uninstalled | Your Windows user profile |
+| `remote-files.json` | Only if you chose another folder for files from phones and tablets (**From your phone** → widget settings): that folder. Never part of `profile.json`, exports, backups or reports | Your Windows user profile |
 | `tray-hint.txt` | Only the word "shown": the one-time Windows notification that EmberDeck keeps running in the notification area (its window closed while phones and tablets are served) was shown | Your Windows user profile |
 | `home-assistant.json` | Address, chosen entities, state rules and, if you confirmed one, the SHA-256 fingerprint of your Home Assistant's certificate with its address | Your Windows user profile |
 | `ha-token.bin` | Home Assistant token, bound to its address | Windows DPAPI (only this account on this PC) |
@@ -206,6 +207,12 @@ for connections from your own home network. It is described in [Phone and tablet
   later and went only to devices that were allowed everything. Never from a device:
   settings, anything else in the profile, credentials, updates (apart from installing one the PC has ready), files (apart
   from sending some with that right), pairing and rights; no thermostats, locks, alarms or cameras.
+- **What a phone sends:** files go only into one folder on this PC (`Downloads\EmberDeck` unless you choose another), marked
+  as coming from outside, and stay there until you delete them; EmberDeck opens none. The small pictures the card **From your
+  phone** (**Vom Handy**) shows are made in memory while a card shows them. A phone's notifications are kept in memory only,
+  at most 32 per phone for at most 24 hours: never on disk, in a log, a problem report, an export or on another device. While
+  Windows is locked, or its state is not known, the card shows only app names and numbers. They are gone when you
+  close EmberDeck, take the right away, remove the device or switch the phone and tablet display off.
 - **The device's own rights:** when it connects, a device is told its own name as stored on the PC and what it may
   do (its rights and data areas), so it can show them in its sheet and say where on the PC something refused is
   allowed. Nothing about other devices. Over Wi-Fi the name can be read like everything

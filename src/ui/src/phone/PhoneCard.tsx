@@ -9,7 +9,7 @@ import { useDemand } from "../featureHooks";
 import { t } from "../i18n";
 import "../locales/en-phone";
 import type { WidgetConfig } from "../types";
-import { useRoom } from "../widgets/direct/room";
+import { ruler, useRoom } from "../widgets/direct/room";
 import { Nothing } from "../widgets/Nothing";
 import { filesState, noticesState, phoneFace, wayOf, type PhonePart } from "./phoneFace";
 import { PhoneFiles, shownFiles } from "./PhoneFiles";
@@ -23,8 +23,8 @@ export function PhoneCard({ id, config }: { id: string; config: WidgetConfig }) 
   useDemand("files", received);
   const face = phoneFace(notices ? noticesState(phone) : null, received ? filesState(files) : null);
   if (face === "loading") return <Nothing icon={Smartphone} title={t("Wird gelesen …")} />;
-  if (face === "empty") return <Nothing icon={Smartphone} title={t("Noch nichts vom Handy")}
-    detail={received && files?.way === "ready" ? t("Fotos und Dateien schickst du am Handy mit „An den PC senden“.") : t("Neue Mitteilungen erscheinen hier von selbst.")} />;
+  if (face === "empty") return <div className="phone-none"><Nothing icon={Smartphone} title={t("Noch nichts vom Handy")}
+    detail={received && files?.way === "ready" ? t("Fotos und Dateien schickst du am Handy mit „An den PC senden“.") : t("Neue Mitteilungen erscheinen hier von selbst.")} /></div>;
   if (face === "unset") return <Unset way={wayOf(notices && phone?.way, received && files?.way)} />;
   return <Parts card={id} parts={face} phone={phone} files={files} />;
 }
@@ -34,17 +34,17 @@ function Unset({ way }: { way: PhoneWay }) {
   const [title, detail] = way === "off" ? [t("„Handy & Tablet“ ist ausgeschaltet"), t("Schalte es ein, dann kommen Fotos und Mitteilungen hierher.")]
     : way === "denied" ? [t("Dein Handy darf noch nichts schicken"), t("Erlaube es beim Gerät unter „Rechte“.")]
     : [t("Noch kein Handy eingerichtet"), t("Kopple dein Handy, dann kommen Fotos und Mitteilungen hierher.")];
-  return <Nothing icon={Smartphone} title={title} detail={detail} action={openDeviceCenter} actionLabel={t("Handy & Tablet")} actionIcon={Smartphone} />;
+  return <div className="phone-none" title={`${title}. ${detail}`}><Nothing icon={Smartphone} title={title} detail={detail} action={openDeviceCenter} actionLabel={t("Handy & Tablet")} actionIcon={Smartphone} /></div>;
 }
 
 function Parts({ card, parts, phone, files }: { card: string; parts: PhonePart[]; phone?: Notices; files?: Files }) {
   const box = useRef<HTMLDivElement>(null), measured = useRoom(box);
   // Not laid out yet: the usual card, so the first picture is never empty.
-  const room = measured.width && measured.height ? measured : { width: 420, height: 130 };
+  const room = measured.width && measured.height ? measured : { width: 420, height: 130 }, em = ruler(measured.font, 14);
   const shown = files && parts.includes("files") ? shownFiles(files) : null;
   const plan = cardPlan(room, { notices: phone && parts.includes("notices") ? (phone.locked ? phone.apps : phone.items)?.length ?? 0 : 0, files: shown ? 1 : 0, photos: shown?.photos.length ?? 0, others: shown?.others.length ?? 0 }, measured.scale);
   return <div ref={box} className="phone-card" data-way={plan.rows && plan.files ? plan.way : undefined} style={{ "--phone-part": `${plan.part}px` } as CSSProperties}>
     {phone && plan.rows && <PhoneNotices phone={phone} plan={plan.rows} />}
-    {files && plan.files && <PhoneFiles card={card} files={files} plan={plan.files} />}
+    {files && plan.files && <PhoneFiles card={card} files={files} plan={plan.files} roomy={(plan.rows ? plan.part : room.height) >= 100 && (plan.way === "side" && plan.rows ? plan.part : room.width) >= 220} fits={(text) => em(text) * plan.files!.line <= (plan.way === "side" && plan.rows ? plan.part : room.width) - plan.files!.line * 1.15 - 21} />}
   </div>;
 }

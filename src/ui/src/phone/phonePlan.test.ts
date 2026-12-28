@@ -65,6 +65,8 @@ describe("the room of the card", () => {
     expect(rows!.name).toBeGreaterThan(16);
     expect(files).toMatchObject({ photos: 3, cols: 3 });
     expect(files!.height).toBeGreaterThan(files!.width * 1.35);
+    // Three photos stand beside or below each other, never two and one with a hole, wherever three have room.
+    for (const { width, height } of sizes) { const { files: some, way, part } = cardPlan({ width, height }, { notices: 2, files: 3, photos: 3, others: 0 }, 1); if (some?.photos === 3 && (way === "side" ? part : width) >= 176) expect(some.cols, `${width}x${height}`).not.toBe(2); }
   });
 
   it("puts the parts below each other on a tall card and keeps the notifications when only one of them has room", () => {

@@ -19,12 +19,12 @@ export function shortTime(at: string, now = Date.now()): string {
   return !(minutes >= 1) ? t("jetzt") : minutes < 60 ? t("{n} Min", { n: minutes }) : t("{n} Std", { n: Math.floor(minutes / 60) });
 }
 
-/** "3 Fotos auf dem PC". */
-export function onThePc({ count, photos, videos, more }: PhoneFiles): string {
+/** "3 Fotos auf dem PC", and shorter for a narrow card. */
+export function onThePc({ count, photos, videos, more }: PhoneFiles): [whole: string, short: string] {
   const n = more ? `${count}+` : `${count}`;
-  if (photos === count) return count === 1 ? t("1 Foto auf dem PC") : t("{n} Fotos auf dem PC", { n });
-  if (videos === count) return count === 1 ? t("1 Video auf dem PC") : t("{n} Videos auf dem PC", { n });
-  return count === 1 ? t("1 Datei auf dem PC") : t("{n} Dateien auf dem PC", { n });
+  if (photos === count) return count === 1 ? [t("1 Foto auf dem PC"), t("1 Foto")] : [t("{n} Fotos auf dem PC", { n }), t("{n} Fotos", { n })];
+  if (videos === count) return count === 1 ? [t("1 Video auf dem PC"), t("1 Video")] : [t("{n} Videos auf dem PC", { n }), t("{n} Videos", { n })];
+  return count === 1 ? [t("1 Datei auf dem PC"), t("1 Datei")] : [t("{n} Dateien auf dem PC", { n }), t("{n} Dateien", { n })];
 }
 export const noticeCount = (n: number) => (n === 1 ? t("1 Mitteilung") : t("{n} Mitteilungen", { n }));
 
