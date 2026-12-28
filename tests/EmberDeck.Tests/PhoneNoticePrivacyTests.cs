@@ -26,6 +26,9 @@ public sealed class PhoneNoticePrivacyTests : IAsyncLifetime
     /// <summary>A type of its own: the log counts repeats of one problem instead of writing them, also those of other tests.</summary>
     private sealed class PlantedException(string message) : Exception(message);
 
+    /// <summary>Every line the log was asked for, also those its limits held back: other tests of the run use them up, and a
+    /// leak that was only counted would go unnoticed here.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentQueue<string> _lines = new();
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "emberdeck-notice-privacy-" + Guid.NewGuid().ToString("N"));
     private readonly SessionLock _session = new(() => SessionPresence.Unlocked, watch: false);
     private readonly FakeIPhone _phone = new();
@@ -44,6 +47,7 @@ public sealed class PhoneNoticePrivacyTests : IAsyncLifetime
         Directory.CreateDirectory(_dir);
         AppPaths.Configure(["--data-dir=" + _dir], AppContext.BaseDirectory);
         ReportFiles.Target = () => Path.Combine(_dir, "downloads");
+        Log.Offered += _lines.Enqueue;
         // The most the log can ever write.
         Log.SwitchVerbose(true, DateTimeOffset.UtcNow, Path.Combine(_dir, "verbose.json"));
         _devices = new RemoteDeviceStore();
@@ -70,6 +74,7 @@ public sealed class PhoneNoticePrivacyTests : IAsyncLifetime
         _session.Dispose();
         _spectrum.Dispose();
         Log.SwitchVerbose(false, DateTimeOffset.UtcNow, Path.Combine(_dir, "verbose.json"));
+        Log.Offered -= _lines.Enqueue;
         ReportFiles.Target = _reports;
         TestDataFolder.Isolate();
         try { Directory.Delete(_dir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
@@ -161,9 +166,9 @@ public sealed class PhoneNoticePrivacyTests : IAsyncLifetime
     /* ---------------- where it could have gone ---------------- */
 
     /// <summary>The planted words in a text or in bytes: as they are, in UTF-16, and as base64 at any offset.</summary>
-    private static string? Found(byte[] bytes)
+    private static string? Found(byte[] bytes, params string[] more)
     {
-        foreach (var word in Planted)
+        foreach (var word in Planted.Concat(more))
         {
             var plain = Encoding.UTF8.GetBytes(word);
             foreach (var form in new[] { plain, Encoding.Unicode.GetBytes(word), Base64(plain, 0), Base64(plain, 1), Base64(plain, 2) })
@@ -175,7 +180,7 @@ public sealed class PhoneNoticePrivacyTests : IAsyncLifetime
         static byte[] Base64(byte[] word, int shift) => Encoding.ASCII.GetBytes(Convert.ToBase64String([.. new byte[shift], .. word])[4..^4]);
     }
 
-    private static void Nowhere(string what, string text) => Assert.True(Found(Encoding.UTF8.GetBytes(text)) is null, $"{Found(Encoding.UTF8.GetBytes(text))} in {what}");
+    private static void Nowhere(string what, string text, params string[] more) => Assert.True(Found(Encoding.UTF8.GetBytes(text), more) is null, $"{Found(Encoding.UTF8.GetBytes(text), more)} in {what}");
 
     private string[] Files() => Directory.GetFiles(_dir, "*", SearchOption.AllDirectories);
 
@@ -187,9 +192,11 @@ public sealed class PhoneNoticePrivacyTests : IAsyncLifetime
         return copy.ToArray();
     }
 
+    /// <summary>No file and no log line holds a planted word, nor which device sent it (a device knows its own id, so only here).</summary>
     private void NoFile()
     {
-        foreach (var file in Files()) Assert.True(Found(ReadShared(file)) is null, $"{Found(ReadShared(file))} in {Path.GetFileName(file)}");
+        foreach (var file in Files()) Assert.True(Found(ReadShared(file), DeviceId) is null, $"{Found(ReadShared(file), DeviceId)} in {Path.GetFileName(file)}");
+        foreach (var line in _lines) Nowhere("the log line " + line, line, DeviceId);
     }
 
     [Fact]
@@ -206,6 +213,13 @@ public sealed class PhoneNoticePrivacyTests : IAsyncLifetime
             Assert.Throws<Xunit.Sdk.TrueException>(NoFile);
         }
         File.Delete(Path.Combine(_dir, "planted.txt"));
+        NoFile();
+        // A line of an area that has used up its share long ago is not in the file, but it is searched.
+        for (var i = 0; i < 2 * Log.AreaBudget; i++) Log.Info("notice-search", "line " + i);
+        NoFile();
+        Log.Info("notice-search", "from " + DeviceId);
+        Assert.Throws<Xunit.Sdk.TrueException>(NoFile);
+        _lines.Clear();
         NoFile();
         Assert.Null(Found("nothing of it"u8.ToArray()));
     }
@@ -238,7 +252,7 @@ public sealed class PhoneNoticePrivacyTests : IAsyncLifetime
         Log.Error("task", new InvalidOperationException(Title + Words));
 
         // The errors along the way were really logged: the listeners' own and the phone's.
-        await Until(() => Encoding.UTF8.GetString(ReadShared(Path.Combine(_dir, "emberdeck.log"))) is var log && log.Contains("\"phone-inbox\"", StringComparison.Ordinal) && log.Contains("\"ancs\"", StringComparison.Ordinal));
+        await Until(() => new[] { "phone-inbox", "ancs", "task" }.All(area => _lines.Any(l => l.Contains($"\"area\":\"{area}\"", StringComparison.Ordinal))));
         Assert.Contains(Files(), f => Path.GetFileName(f).StartsWith("EmberDeck-Bericht-", StringComparison.Ordinal));
         NoFile();
         // And after everything ended.
@@ -310,14 +324,15 @@ public sealed class PhoneNoticePrivacyTests : IAsyncLifetime
         var knows = Directory.EnumerateFiles(host, "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains(@"\obj\", StringComparison.Ordinal) && !f.Contains(@"\bin\", StringComparison.Ordinal))
             .Where(f => CodeOnly(f).Contains("PhoneInbox", StringComparison.Ordinal)).ToArray();
         Assert.Equal(["AncsService.cs", "AncsShown.cs", "PhoneInbox.cs", "RemoteNotices.cs"], knows.Select(Path.GetFileName).Order(StringComparer.Ordinal));
-        foreach (var file in knows.Concat(Directory.EnumerateFiles(Path.Combine(host, "Services", "Ancs"), "*.cs")).Append(Path.Combine(host, "Services", "PhoneText.cs")).Append(Path.Combine(host, "Services", "Remote", "RemoteNotifyMessage.cs")).Distinct())
+        foreach (var file in knows.Concat(Directory.EnumerateFiles(Path.Combine(host, "Services", "Ancs"), "*.cs")).Append(Path.Combine(host, "Services", "PhoneText.cs"))
+                     .Concat(new[] { "RemoteNotifyMessage.cs", "RemoteNotifyCrypto.cs", "RemoteServer.Notify.cs" }.Select(f => Path.Combine(host, "Services", "Remote", f))).Distinct())
         {
             var code = CodeOnly(file);
             foreach (var way in new[] { "File.", "AtomicFile", "FileStream", "StreamWriter", "Registry", "JsonSerializer", "Breadcrumbs", "Console.", "Debug.Write", "Trace.", "Clipboard", "HttpClient" })
                 Assert.False(code.Contains(way, StringComparison.Ordinal), $"{way} in {Path.GetFileName(file)}");
-            // Log lines name an area and the error, never a third value.
+            // Log lines name an area and the error, never a third value; the endpoint adds the error's type.
             foreach (var line in code.Split('\n').Where(l => l.Contains("Log.", StringComparison.Ordinal)))
-                Assert.Matches("""Log\.(Error|Warn|Swallow)\("[a-z-]+", ex\);""", line);
+                if (line.Trim() != """Log.Info(Area, "app notify: " + ex.GetType().Name);""") Assert.Matches("""Log\.(Error|Warn|Swallow)\("[a-z-]+", ex\);""", line);
         }
 
         static string CodeOnly(string file) => string.Join('\n', File.ReadAllLines(file).Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal)));

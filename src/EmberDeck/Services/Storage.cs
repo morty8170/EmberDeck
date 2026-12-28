@@ -61,6 +61,10 @@ public static partial class Log
     internal static readonly TimeSpan BreadcrumbWindow = TimeSpan.FromMinutes(5);
     private static DateTimeOffset _breadcrumbsAt = DateTimeOffset.MinValue;
 
+    /// <summary>Every line as it would be written, before repeats and the budget hold any back. Nobody listens but tests that
+    /// search the log for something that must never get there: a line that was only counted would hide it from them.</summary>
+    internal static event Action<string>? Offered;
+
     private static string Truncate(string text) => text.Length > 120 ? text[..120] : text;
 
     /// <summary>Something failed. Repeats of the same problem (area, type, code, detail) within 10 minutes are counted
@@ -111,6 +115,7 @@ public static partial class Log
         {
             try
             {
+                Offered?.Invoke(Line(0));
                 var key = $"{area}|{error?.GetType().Name}|{error?.HResult}|{detail}";
                 var known = Seen.TryGetValue(key, out var seen);
                 if (error != null && known && now - seen.Since < (window ?? RepeatWindow)) { Seen[key] = (seen.Since, seen.Repeats + 1); return false; }
@@ -129,13 +134,7 @@ public static partial class Log
                 var file = AppPaths.FilePath("emberdeck.log");
                 PruneDaily(Path.GetDirectoryName(file)!);
                 if (File.Exists(file) && new FileInfo(file).Length > (_verbose ? VerboseRotateBytes : RotateBytes)) File.Move(file, file + ".1", true);
-                var line = JsonSerializer.Serialize(new
-                {
-                    time = now, lvl = level, sid = Session, area, type = error?.GetType().Name, code = error?.HResult, detail,
-                    at = error == null ? null : Origin(error), repeated = repeated > 0 ? repeated : (int?)null,
-                    crumbs = crumbs == null ? null : Scrub(crumbs),
-                }, LineOptions);
-                File.AppendAllText(file, line + Environment.NewLine);
+                File.AppendAllText(file, Line(repeated) + Environment.NewLine);
                 return true;
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -145,6 +144,13 @@ public static partial class Log
                 return false;
             }
         }
+
+        string Line(int repeated) => JsonSerializer.Serialize(new
+        {
+            time = now, lvl = level, sid = Session, area, type = error?.GetType().Name, code = error?.HResult, detail,
+            at = error == null ? null : Origin(error), repeated = repeated > 0 ? repeated : (int?)null,
+            crumbs = crumbs == null ? null : Scrub(crumbs),
+        }, LineOptions);
     }
 
     /// <summary>Counts a line against its area's budget (<see cref="AreaBudget"/> per <see cref="BudgetWindow"/>); false

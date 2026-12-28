@@ -194,7 +194,7 @@ public sealed class RemoteNotifyServerTests : IAsyncDisposable
         // Until the host connects it, everything is as before.
         var server = await Start(notices: false);
         foreach (var port in Ports(server)) Assert.Equal(404, (await Post(port, Sealed(NotifyVectors.Epoch, 1, "{}").ToJsonString())).Status);
-        Assert.Empty(server.Refusals.Counts.Where(c => c.Value > 0));
+        Assert.DoesNotContain(server.Refusals.Counts, c => c.Value > 0);
     }
 
     [Fact]
