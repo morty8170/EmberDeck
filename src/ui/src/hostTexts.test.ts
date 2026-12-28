@@ -38,6 +38,21 @@ const internal = new Set([
   // ProcessSampler: the regular update logs it ("poll-fail-processes"); the detail views show "Die Programmliste ist
   // gerade nicht lesbar." instead.
   "NtQuerySystemInformation: list keeps growing",
+  // Services/Capture: every failure in there comes out as a CaptureException with a word of its own (CaptureError).
+  "Not a PNG.",
+  "The picture is too large.",
+  "The file is too large.",
+  "This Windows has no IDXGIAdapter1.",
+  "The device has no IDXGIDevice.",
+  "The file cannot be read any further.",
+  // The same for clips: Mp4Writer makes a CaptureException of the first one, the others go to the log or to the recorder,
+  // which tells only a word (ReplayNews).
+  "No Media Foundation.",
+  "The sound encoder takes nothing.",
+  "The encoder delivers in a wrong order.",
+  "The encoder has no events.",
+  "The encoder changed its format.",
+  "The encoder makes no key frames.",
 ]);
 
 describe("host texts", () => {

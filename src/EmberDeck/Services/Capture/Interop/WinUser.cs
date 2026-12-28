@@ -42,6 +42,15 @@ internal static unsafe class WinUser
         return DisplayConfigGetDeviceInfo(&level.Header) == 0 && level.Level > 0 ? level.Level / 1000d : null;
     }
 
+    /// <summary>MonitorFromWindow, GetMonitorInfo: the screen most of a window lies on, as <see cref="MonitorInfo.DeviceName"/>. Null when
+    /// it lies on none or is gone; never the nearest one instead.</summary>
+    public static string? ScreenOf(nint window)
+    {
+        var monitor = window == 0 ? 0 : MonitorFromWindow(window, 0 /* MONITOR_DEFAULTTONULL */);
+        var info = new MonitorName { Size = (uint)sizeof(MonitorName) };
+        return monitor != 0 && GetMonitorInfoW(monitor, &info) != 0 ? new string(info.Device) : null;
+    }
+
     /// <summary>GetDC(NULL), ReleaseDC: the whole desktop as something to copy from.</summary>
     internal static void WithScreen(Action<nint> use)
     {
@@ -67,6 +76,11 @@ internal static unsafe class WinUser
     [StructLayout(LayoutKind.Sequential)] private struct SourceName { public InfoHeader Header; public fixed char Name[32]; }
     [StructLayout(LayoutKind.Sequential)] private struct WhiteLevelInfo { public InfoHeader Header; public uint Level; }
 
+    /// <summary>MONITORINFOEXW.</summary>
+    [StructLayout(LayoutKind.Sequential)] private struct MonitorName { public uint Size; public fixed int Areas[8]; public uint Flags; public fixed char Device[32]; }
+
+    [DllImport("user32.dll", ExactSpelling = true), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern nint MonitorFromWindow(nint window, uint otherwise);
+    [DllImport("user32.dll", ExactSpelling = true), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int GetMonitorInfoW(nint monitor, MonitorName* info);
     [DllImport("user32.dll", ExactSpelling = true), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int GetDisplayConfigBufferSizes(uint flags, out uint paths, out uint modes);
     [DllImport("user32.dll", ExactSpelling = true), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int QueryDisplayConfig(uint flags, ref uint pathCount, [Out] PathInfo[] paths, ref uint modeCount, [Out] ModeInfo[] modes, nint topology);
     [DllImport("user32.dll", ExactSpelling = true), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int DisplayConfigGetDeviceInfo(InfoHeader* request);

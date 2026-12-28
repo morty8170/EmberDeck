@@ -51,6 +51,8 @@ public sealed partial class RemotePictures
         public Func<string, IReadOnlyDictionary<string, string>?> PhotoList { get; init; } = _ => null;
         public Func<string?> MediaFolder { get; init; } = () => null;
         public Func<string?> SlidesFolder { get; init; } = () => null;
+        /// <summary>Where screenshots lie, which never go out.</summary>
+        public Func<Capture.ShotPlaces> Shots { get; init; } = () => Capture.CaptureFiles.Places(null);
     }
 
     /// <summary>A frame's list is used this long; a key that is not in it reads the folder again once it is older than
@@ -72,6 +74,7 @@ public sealed partial class RemotePictures
         PhotoList = photos.Handed,
         MediaFolder = () => backgrounds.MediaFolder,
         SlidesFolder = () => backgrounds.SlidesFolder,
+        Shots = photos.Shots,
     })
     {
         ArgumentNullException.ThrowIfNull(covers);
@@ -99,8 +102,8 @@ public sealed partial class RemotePictures
                     ? new RemotePicture(artwork.Type, artwork.Bytes, null) : null,
                 "photos" => PhotoKey().IsMatch(key) && PhotoFile(key) is { } photo && PhotoService.Encode(photo) is { Bytes: { } bytes, Type: { } type } && PictureTypes.Contains(type)
                     ? new RemotePicture(type, bytes, null) : null,
-                "media" => !key.Contains('/') ? InFolder(_sources.MediaFolder(), key, int.MaxValue) : null,
-                "slides" => !key.Contains('/') ? InFolder(_sources.SlidesFolder(), key, SlideLimit) : null,
+                "media" => !key.Contains('/') ? InFolder(_sources.MediaFolder(), key, int.MaxValue, _ => true) : null,
+                "slides" => !key.Contains('/') ? Slide(key) : null,
                 _ => null,
             };
         }
@@ -165,9 +168,17 @@ public sealed partial class RemotePictures
         key.Length is > 0 and <= KeyLimit && KeyShape().IsMatch(key) && !EncodedSeparator().IsMatch(key)
         && key.Split('/').All(segment => segment is not ("." or ".."));
 
+    /// <summary>A slide, but never a screenshot of EmberDeck: a device that may take one knows the second and so its name.</summary>
+    private RemotePicture? Slide(string key)
+    {
+        var shots = _sources.Shots();
+        return InFolder(_sources.SlidesFolder(), key, SlideLimit, file => !Capture.CaptureFiles.StaysOnThePc(file, shots));
+    }
+
     /// <summary>A picture of <paramref name="folder"/> (top level, in the order the background service lists them) whose
     /// address part is exactly <paramref name="key"/>; never a path built from the key.</summary>
-    private static RemotePicture? InFolder(string? folder, string key, int limit)
+    /// <param name="allowed">Whether this file may go out.</param>
+    private static RemotePicture? InFolder(string? folder, string key, int limit, Func<string, bool> allowed)
     {
         if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return null;
         var match = Directory.EnumerateFiles(folder)
@@ -175,7 +186,7 @@ public sealed partial class RemotePictures
             .Order(StringComparer.OrdinalIgnoreCase)
             .Take(limit)
             .FirstOrDefault(file => string.Equals(Uri.EscapeDataString(Path.GetFileName(file)), key, StringComparison.Ordinal));
-        if (match == null) return null;
+        if (match == null || !allowed(match)) return null;
         var info = new FileInfo(match);
         if (!info.Exists || info.Attributes.HasFlag(FileAttributes.ReparsePoint) || info.Length is <= 0 or > FileLimit) return null;
         return new RemotePicture(FileTypes[info.Extension], null, info.FullName);

@@ -380,6 +380,23 @@ public sealed class CaptureInteropTests
     }
 
     [Fact]
+    public void A_window_is_on_its_screen_or_on_none()
+    {
+        Assert.Null(WinUser.ScreenOf(0));
+        foreach (var screen in System.Windows.Forms.Screen.AllScreens)
+        {
+            // Never shown. A quarter of it hangs over the edge.
+            var window = CreateWindowExW(0x08000080, "Static", "EmberDeck test", 0x80000000 /* WS_POPUP */, screen.Bounds.Left + 5, screen.Bounds.Bottom - 30, 40, 40, 0, 0, 0, 0);
+            Assert.Equal(screen.DeviceName, WinUser.ScreenOf(window));
+            _ = DestroyWindow(window);
+            Assert.Null(WinUser.ScreenOf(window));
+        }
+        var outside = CreateWindowExW(0x08000080, "Static", "EmberDeck test", 0x80000000, -30000, -30000, 40, 40, 0, 0, 0, 0);
+        Assert.Null(WinUser.ScreenOf(outside));
+        _ = DestroyWindow(outside);
+    }
+
+    [Fact]
     public void Gdi_copies_from_picture_to_picture_with_a_whole_fourth_byte()
     {
         var pixels = Noise(6 * 4 * 4);
