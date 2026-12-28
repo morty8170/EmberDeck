@@ -212,6 +212,7 @@ describe("the same list or note on the PC and on phones and tablets with pages o
       host.saved = undefined;
       await bread("phone-list", "l1");
       expect(all.map((id) => tasks(`${id}-list`))).toEqual(all.map(() => ["Milch", "Eier", "Brot"]));
+      expect(host.saved, "saved at once").toBeDefined(); // (configOf without a profile would look at the running one)
       expect(tasks("tablet-list")).toEqual(configOf("tablet-list", host.saved as unknown as Profile)!.lists!.flatMap((list) => list.items.map((item) => item.text)));
       const before = profile;
       await now(() => deck.update((p) => { configOf("pc-list", p)!.lists![0].items[0].done = false; }, { entries: true }));

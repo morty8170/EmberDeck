@@ -114,6 +114,12 @@ describe("the list's small pictures", () => {
       observe() { this.report([{ isIntersecting: true }]); }
       disconnect() { /* nothing kept */ }
     } as unknown as typeof IntersectionObserver;
+    // What a widget of an earlier test read is held for another 1.5 s (lease.ts) and would not be asked for again: a hidden page lets
+    // go of it at once.
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    hidden.mockRestore();
+    document.dispatchEvent(new Event("visibilitychange"));
     bridge.calls.length = 0;
   });
   afterEach(() => { window.IntersectionObserver = observer; });
@@ -133,9 +139,9 @@ describe("the list's small pictures", () => {
     expect(option(/^Uhr & Datum/).querySelector(".library-stage")).not.toBeNull();
     expect(option(/^Medien/).querySelector(".library-stage")).not.toBeNull();
     expect(fakeDeck.actions.run.mock.calls.map(([method]) => method)).toEqual([]);
-    // The template (with sensor values) was the chosen one on opening, then the power plan: nothing for the other thirty.
+    // The template (a sensor and the ping) was the chosen one on opening, then the power plan: nothing for the other thirty.
     const asked = new Set(bridge.calls.filter(([, args]) => (args as { enabled?: boolean })?.enabled !== false).map((c) => JSON.stringify(c)));
-    expect([...asked]).toEqual(['["demand.set",{"topic":"sensors","enabled":true}]', '["demand.set",{"topic":"power","enabled":true}]']);
+    expect([...asked].sort()).toEqual([...["network", "power", "sensors"].map((topic) => JSON.stringify(["demand.set", { topic, enabled: true }])), '["network.ping",{"enabled":true}]']);
   });
 
   it("show the drives themselves once a page has them read", async () => {

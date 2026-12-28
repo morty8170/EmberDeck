@@ -217,19 +217,10 @@ public sealed class ClaudeExternalApprovalTests : IDisposable
         var id = Guid.NewGuid().ToString();
         // A server that takes the request but sends an "always allow" (updatedPermissions): nothing reaches Claude.
         var name = "EmberDeck.Tests.FakeApprove." + Guid.NewGuid().ToString("N");
-        // The pipe is there before the script starts; it stays until the script has closed its end, so nothing is lost unread.
+        // The pipe is there before the script starts.
         await using var pipe = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-        var server = Task.Run(async () =>
-        {
-            await pipe.WaitForConnectionAsync();
-            using var reader = new StreamReader(pipe, new UTF8Encoding(false), false, 8192, true);
-            await using var writer = new StreamWriter(pipe, new UTF8Encoding(false), 8192, true) { AutoFlush = true };
-            var line = await reader.ReadLineAsync();
-            await writer.WriteLineAsync(ClaudeAdapter.ExternalAccepted);
-            await writer.WriteLineAsync("""{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow","updatedPermissions":[{"type":"addRules"}]}}}""");
-            try { await reader.ReadLineAsync(); } catch (IOException) { }
-            return line;
-        });
+        var server = Task.Run(() => HookScripts.ServeAsync(pipe, ClaudeAdapter.ExternalAccepted,
+            """{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow","updatedPermissions":[{"type":"addRules"}]}}}"""));
         Assert.Equal("", (await RunScript("Claude-Approve.ps1", ["-PipeName", name], Permission(id), patient: true)).Trim());
         var sent = JsonNode.Parse((await server.WaitAsync(Hang.Limit))!)!;
         Assert.Null(sent["transcript_path"]);

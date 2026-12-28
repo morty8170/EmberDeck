@@ -19,8 +19,10 @@ const page = (id: string, owner: string): Page => ({ id, name: "Eins", widgets: 
 const shared = () => pc([own({ pages: [page("own-1", "phone")] }), own({ id: "dl-two", form: "tablet", pages: [page("two-1", "tablet")] })], (p) => { p.layouts.standard = [page("p1", "pc")]; });
 const owners = ["pc", "phone", "tablet"];
 const said = (id: string, p: Profile = profile) => allPages(p).flatMap((all) => all.widgets).find((w) => w.id === id)!.config;
+/** What the PC has saved. (`said` without a profile looks at the running one, so nothing saved yet must not get there.) */
+const kept = () => { expect(host.saved, "the PC has saved").toBeDefined(); return host.saved as unknown as Profile; };
 /** What every card says, in the running interface and as it was saved. */
-const everywhere = <T,>(what: (owner: string, p: Profile) => T) => [profile, host.saved as unknown as Profile].flatMap((p) => owners.map((owner) => what(owner, p)));
+const everywhere = <T,>(what: (owner: string, p: Profile) => T) => [profile, kept()].flatMap((p) => owners.map((owner) => what(owner, p)));
 
 function Card({ id }: { id: string }) {
   const widget = allPages(useProfile()).flatMap((all) => all.widgets).find((w) => w.id === id)!;
@@ -43,20 +45,25 @@ const enter = async (field: HTMLElement, text: string) => { await type(field, te
 
 describe("a list or note that is on several cards", () => {
   beforeEach(resetHost);
-  afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+  afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
   it("has two tasks added right after each other once, also when the window closes at once", async () => {
     for (const [first, second] of [["pc-list", "phone-list"], ["phone-list", "pc-list"]]) {
+      host.saved = undefined;
       await show(first, second, 200, 160);
+      // Stepped: on a busy PC the profile was saved between the two, and the test looked at that.
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       await click(getByRole("button", "Neue Aufgabe", inCard(first)));
       const field = getByRole("textbox", "Neue Aufgabe");
       await enter(field, "Brot");
       await enter(field, "Brot");
       await click(getByRole("button", "Schließen"));
+      await act(async () => { await vi.advanceTimersByTimeAsync(450); }); // the profile is saved
       const ids = said("pc-list").lists![0].items.map((item) => item.id);
       expect(new Set(ids).size).toBe(3);
       expect(everywhere((owner, p) => said(`${owner}-list`, p).lists![0].items.map((item) => [item.id, item.text]))).toEqual(Array(6).fill([["i1", "Milch"], [ids[1], "Brot"], [ids[2], "Brot"]]));
       cleanup();
+      vi.useRealTimers();
       vi.restoreAllMocks();
     }
   });

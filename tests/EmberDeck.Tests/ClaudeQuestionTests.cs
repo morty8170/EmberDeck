@@ -170,18 +170,9 @@ public sealed class ClaudeQuestionTests : IDisposable
         async Task<string> Exchange(string input, string answer)
         {
             var name = "EmberDeck.Tests.FakeApprove." + Guid.NewGuid().ToString("N");
-            // The pipe is there before the script starts; it stays until the script has closed its end, so nothing is lost unread.
+            // The pipe is there before the script starts.
             await using var pipe = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-            var server = Task.Run(async () =>
-            {
-                await pipe.WaitForConnectionAsync();
-                using var reader = new StreamReader(pipe, new UTF8Encoding(false), false, 8192, true);
-                await using var writer = new StreamWriter(pipe, new UTF8Encoding(false), 8192, true) { AutoFlush = true };
-                await reader.ReadLineAsync();
-                await writer.WriteLineAsync(ClaudeAdapter.ExternalAccepted);
-                await writer.WriteLineAsync(answer);
-                try { await reader.ReadLineAsync(); } catch (IOException) { }
-            });
+            var server = Task.Run(() => HookScripts.ServeAsync(pipe, ClaudeAdapter.ExternalAccepted, answer));
             var output = await RunScript("Claude-Approve.ps1", ["-PipeName", name], input, patient: true);
             await server.WaitAsync(Hang.Limit);
             return output.Trim();

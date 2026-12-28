@@ -23,4 +23,16 @@ internal static class HookScripts
         return path;
     });
     public static string PatientApproval => Patient.Value;
+
+    /// <summary>A server for the script: takes its request, sends these lines and stays until the script has closed its end, so
+    /// nothing is lost unread. Gives the request.</summary>
+    public static async Task<string?> ServeAsync(System.IO.Pipes.NamedPipeServerStream pipe, params string[] answers)
+    {
+        await pipe.WaitForConnectionAsync();
+        using var reader = new StreamReader(pipe, new UTF8Encoding(false), false, 8192, true);
+        var request = await reader.ReadLineAsync();
+        foreach (var answer in answers) await pipe.WriteAsync(Encoding.UTF8.GetBytes(answer + "\n"));
+        try { await reader.ReadLineAsync(); } catch (IOException) { /* gone already */ }
+        return request;
+    }
 }
