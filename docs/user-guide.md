@@ -527,25 +527,26 @@ actions, optionally in groups. For safety:
 - Programs and scripts need a full path on a local drive; network and device paths are refused. A program is always an
   `.exe` file: EmberDeck does not start link files (`.lnk`, `.url`), and batch files (`.bat`, `.cmd`) belong under
   **Script** (**Skript**).
-- Scripts, key combinations, programs with arguments, a changed start folder and network folders ask once. EmberDeck
-  remembers your answer on this PC for exactly this content: change anything about it, or the script file itself, and it
-  asks again. Everything else, such as opening a website or an audio profile, does not ask.
-  To be asked every time, switch on **Confirm before running** (**Vor dem Ausführen bestätigen**) in the shortcut.
+- What you built yourself starts at once, whatever it does. To see every time what is about to happen, switch on **Ask every
+  time** (**Jedes Mal fragen**) in the shortcut. The question on the PC then has a box **Don't ask again** (**Nicht mehr
+  fragen**): tick it and choose **Run** (**Ausführen**), and the switch is off again.
 - Several steps are checked together before the first one runs (for example whether the file, the game or the smart home
-  device is there) and ask one question for all of them, or none when no step needs one. The steps then run in order; the
+  device is there), and if the shortcut asks, it asks one question for all of them. The steps then run in order; the
   first one that fails ends the run, and the message names it. A shortcut that is still running does not start a second
   time; only louder, quieter and the next or previous one count every quick tap.
 - Keys go to the program you used before EmberDeck (for example the game or editor in front), not to EmberDeck.
-- Shortcuts from an imported profile ask every time, on the PC and on a phone or tablet, until you switch off
-  **Confirm before running** (**Vor dem Ausführen bestätigen**) for each of them. Only buttons that do nothing but open one of EmberDeck's fixed Windows targets
-  (such as sound, display or Discord) open at once. A **Windows** button that an earlier version saved together with
-  several steps counts as imported and asks as well. Games that were added by hand in an imported profile ask before
-  their first start.
-- The confirmation lists the kind of action, the program with its full path, the complete arguments and the start
-  folder. **Asks every time** (**Fragt jedes Mal**) means the shortcut was imported or you switched **Confirm before
-  running** on for it. The profile's label only appears small and marked as such. In a text that is typed, `[Enter]` marks
+- A shortcut from somebody else's file asks once, before its first start, on the PC or on the phone or tablet you start it
+  from, and shows everything it does. After **Run** (**Ausführen**) it counts as your own; after **Cancel** (**Abbrechen**)
+  it asks again next time. Steps that can do no harm (music, volume, brightness, a view, a timer, a Windows page and the
+  like) do not ask. A step you move into another shortcut takes this along; one you change is your own.
+- Shortcuts marked before 0.36 (imported ones, and those with the old **Confirm before running**) go on asking every time.
+  EmberDeck cannot tell the two apart; **Don't ask again** (**Nicht mehr fragen**) ends it with one tap.
+- Games that were added by hand in an imported profile ask before their first start.
+- The question says why it asks and lists the kind of action, the program with its full path, the complete arguments and the
+  start folder. Names that come with the profile, such as its label, an audio profile, a theme or a Discord channel, are marked
+  **(from the profile)** (**(vom Profil)**). In a text that is typed, `[Enter]` marks
   where the Enter key is pressed. Hidden or direction-changing characters are shown as `[U+…]`, and characters outside plain ASCII in paths
-  and arguments are highlighted. **Abbrechen** (Cancel) is preselected; after it nothing starts, and a short message
+  and arguments are highlighted. **Cancel** (**Abbrechen**) is preselected; after it nothing starts, and a short message
   says so.
 - News feeds of an imported profile that point into your home network (a name without a dot, `.local` and similar, or
   a private IP address) are not fetched until you press **Allow fetching** in the widget.
@@ -567,8 +568,8 @@ setup before you choose a screen, the window **Phone & tablet** when EmberDeck r
 full screen switched off; full screen on the panel stays without a title bar and starts there directly.
 
 **PC actions** can lock the PC, sleep, turn the screens off, hibernate, sign out, restart and shut down. Lock, sleep,
-hibernate, sign out, restart and shut down always ask first, wherever you start them: the **PC actions** widget, the
-**PC controls**, the menu bar and buttons from the widget builder. The confirm button only works after about half a
+hibernate, sign out, restart and shut down always ask first in the **PC actions** widget, the
+**PC controls**, the menu bar and on buttons from the widget builder; a shortcut asks only with **Ask every time**. The confirm button only works after about half a
 second and **Cancel** (**Abbrechen**) is preselected, so a double tap cannot confirm by
 accident. Only **Displays off**
 (**Bildschirme aus**) runs at once, because any input wakes the screens. A global lock hotkey stays immediate, like

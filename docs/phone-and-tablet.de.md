@@ -646,19 +646,18 @@ Steam-Freunde Dinge am PC:
   Webseiten, Tastenkürzel, Skripte, Aktionsketten, Windows-Einstellungen und importierte Einträge sowie die Blöcke
   eigener Widgets (jeder Block nach den Regeln seines eigenen Widgets). Das Handy sendet nur IDs; Ziel, Argumente,
   Startordner, Skript, Tasten und Schritte nimmt der PC aus seinem eigenen gespeicherten Profil.
-- **Markierte Kacheln fragen am Gerät.** Eine Kachel mit **Vor dem Ausführen bestätigen** und jeder importierte Eintrag
-  fragen zuerst am Gerät, mit denselben Angaben wie die Rückfrage des PCs (Programm, Argumente, Startordner, Adresse,
-  Schritte einer Kette; versteckte und richtungsändernde Zeichen sichtbar), zum Beispiel **Aktion
-  ausführen?**. Bildschirme, Audiogeräte und Kanäle stehen dort mit ihrem Namen, von einem Text zum Eintippen nur die
-  Länge, weil im WLAN jemand mitlesen könnte. Die Antwort gilt einmal und nur kurz. Andere Skripte, Tastenkürzel, Argumente und Ketten starten vom
-  Gerät ohne Rückfrage am PC: Die Person steht am Gerät. Ein Shortcut, der mit Energiesparen, Ruhezustand, Abmelden, Neu
-  starten oder Herunterfahren endet, fragt am Gerät jedes Mal.
+- **Was du selbst gebaut hast, startet sofort.** Eine Kachel mit **Jedes Mal fragen** und eine aus einer fremden Datei vor
+  ihrem ersten Start fragen am Gerät, mit denselben Angaben wie die Frage des PCs (Programm, Argumente, Startordner, Adresse,
+  Schritte einer Kette; versteckte und richtungsändernde Zeichen sichtbar) und dem Grund. Bildschirme, Audiogeräte und Kanäle
+  stehen dort mit ihrem Namen, von einem Text zum Eintippen nur die Länge, weil im WLAN jemand mitlesen könnte. Die Antwort
+  gilt einmal und nur kurz; bei einer Kachel aus einer Datei genügt ein Ja am Gerät für immer. **Jedes Mal fragen** schaltest
+  du nur am PC ein und aus.
 - **Ein Shortcut braucht die Rechte jedes Schritts.** Musik und Ton brauchen den Datenbereich **Medien**; Helligkeit,
   OLED-Schutz, **Nicht stören**, Energiesparplan, Ansicht, Timer und Fenster brauchen **PC-Steuerung**; Sperren und
   Herunterfahren brauchen **PC-Aktionen**, und so weiter, wie in den Widgets, die dasselbe tun. Fehlt eines, startet nichts
   davon. Entfernst du das Gerät oder änderst seine Rechte, während ein Shortcut läuft, hört er auf.
 - **Bleibt am PC:** Netzwerkordner, das Theme wechseln, EmberDeck ein- oder ausblenden, Aufgaben für Claude Code oder Codex,
-  ein markierter oder importierter Eintrag, der einen Text eintippt (lies ihn zuerst am PC), und ein markierter Eintrag,
+  ein Text zum Eintippen aus einer fremden Datei (lies ihn zuerst am PC) und ein Eintrag, der fragt und
   dessen Angaben eine Adresse von EmberDeck selbst oder eine `file:`-Adresse enthielten; eine solche Kachel sagt **Nur am PC möglich.**
 - Nie bei gesperrtem Windows (**Der PC ist gesperrt.**). Der PC zeigt dafür keine Mitteilung; eine Zeile im lokalen
   Protokoll nennt die Art des Starts und eine verkürzte Geräte-Kennung, dazu je eine Zeile für jeden Schritt, der ein eigenes

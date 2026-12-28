@@ -659,19 +659,18 @@ PC's music apps) and the Steam friends card start things on the PC:
   key combinations, scripts, action chains, Windows settings and imported entries, and the blocks of built widgets
   (each block under the rules of its own widget). The phone sends only ids; the PC takes target, arguments, start
   folder, script, keys and steps from its own saved profile.
-- **Marked tiles ask on the device.** A tile marked **Confirm before running** (**Vor dem Ausführen bestätigen**) and
-  every imported entry ask on the device first, with the same details as the PC's own question (program, arguments,
-  start folder, address, steps of a chain; hidden and direction characters made visible), for example **Run
-  action?** (**Aktion ausführen?**). Screens, audio devices and channels are shown by name, and of a text that is typed only
-  its length, because others in the Wi-Fi could read along. The answer counts once and only for a short time. Other scripts, key combinations,
-  arguments and chains start from a device without a question on the PC: the person is at the device. A shortcut that ends
-  with sleep, hibernate, sign out, restart or shut down asks on the device every time.
+- **What you built starts at once.** A tile with **Ask every time** (**Jedes Mal fragen**), and one from somebody else's file
+  before its first start, ask on the device, with the same details as the PC's own question (program, arguments,
+  start folder, address, steps of a chain; hidden and direction characters made visible) and the reason. Screens, audio devices
+  and channels are shown by name, and of a text that is typed only its length, because others in the Wi-Fi could read along.
+  The answer counts once and only for a short time; for a tile from a file, a yes on the device is enough for good. **Ask every
+  time** is switched on and off on the PC only.
 - **A shortcut needs the rights of every step.** Music and sound need the data area **Media** (**Medien**), brightness, OLED
   protection, **Do not disturb**, the power plan, the view, a timer or a window need **PC controls** (**PC-Steuerung**),
   locking and shutting down need **PC actions** (**PC-Aktionen**), and so on, as in the widgets that do the same. If one is
   missing, nothing of the shortcut starts. If you remove the device or change its rights while a shortcut runs, it stops.
 - **Stays on the PC:** network folders, changing the theme, showing or hiding EmberDeck, tasks for Claude Code or Codex, a
-  marked or imported entry that types a text (read it on the PC first), and a marked entry whose details would hold an
+  text to type that came from somebody else's file (read it on the PC first), and an entry that asks and whose details would hold an
   address of EmberDeck itself or a `file:` address; such a tile says **Only possible on the PC.** (**Nur am PC möglich.**).
 - Never while Windows is locked (**The PC is locked.**, **Der PC ist gesperrt.**). The PC shows no notification for it;
   a line in the local log names the kind of start and a shortened device id, and each step that needs a right of its own adds
