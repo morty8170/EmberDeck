@@ -82,6 +82,7 @@ export const enHost: Record<string, string> = {
   "CLI nicht angemeldet": "CLI not signed in",
   "Discord wird geprüft.": "Checking Discord.",
   "Systemklänge": "System sounds",
+  "Web-App": "Web app",
   "Spiel": "Game",
   "Ordner": "Folder",
   "Startordner": "Start folder",

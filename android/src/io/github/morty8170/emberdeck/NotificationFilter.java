@@ -17,8 +17,8 @@ final class NotificationFilter {
     private static final Set<String> STATES = Set.of("transport", "service", "progress", "sys", "navigation", "call", "stopwatch", "location_sharing", "workout");
     /** Words that make a group of digits a code, anywhere in a word; as plain() spells them, in small letters. */
     private static final List<String> CODE_PARTS = spelled("code", "kennwort", "passwor", "einmal", "best\u00E4tig", "bestaetig", "verif", "authenti", "login", "log-in", "log in", "anmeld",
-        "einlogg", "sign-in", "sign in", "zugang", "freigabe", "freischalt", "aktivier", "activat", "transaktionsnummer", "sicherheit", "security", "confirm", "one-time", "one time", "onetime",
-        "passkey", "token",
+        "einlogg", "sign-in", "sign in", "zugang", "freigabe", "freischalt", "aktivier", "activat", "transaktionsnummer", "geheimzahl", "geheimnummer", "sicherheit", "security", "confirm",
+        "one-time", "one time", "onetime", "passkey", "token",
         "c\u00F3dig", "codice", "mot de passe", "contrase\u00F1", "parol", "wachtwoord", "inlog", "has\u0142o", "\u015Fifre", "do\u011Frulama", "l\u00F6senord", "passord", "adgangskod", "koodi",
         // Greek, Russian, Chinese, Japanese, Korean, Arabic, Hebrew: code, password, confirmation
         "\u03BA\u03C9\u03B4\u03B9\u03BA", "\u043A\u043E\u0434", "\u043F\u0430\u0440\u043E\u043B", "\u9A8C\u8BC1\u7801", "\u9A57\u8B49\u78BC", "\u6821\u9A8C\u7801", "\u52A8\u6001\u7801", "\u5BC6\u7801", "\u5BC6\u78BC",
@@ -26,6 +26,11 @@ final class NotificationFilter {
     /** The same as whole words only ("Tristan", "Spinat" and "Enclave" are none). */
     private static final Set<String> CODE_WORDS = Set.copyOf(spelled("pin", "puk", "tan", "mtan", "smstan", "pushtan", "phototan", "fototan", "chiptan", "apptan", "qrtan", "etan", "itan",
         "mobiletan", "mobiltan", "otp", "totp", "2fa", "mfa", "kod", "kodu", "kode", "koden", "clave", "senha", "heslo", "jelsz\u00F3"));
+    private static final Set<String> CURRENCIES = Set.copyOf(spelled("eur", "euro", "euros", "usd", "dollar", "dollars", "chf", "franken", "gbp", "pfund", "pounds", "sek", "nok", "dkk", "kr",
+        "pln", "z\u0142", "czk", "k\u010D", "huf", "ft", "try", "tl", "rub", "\u0440\u0443\u0431", "jpy", "yen", "inr", "rs", "brl", "cny"));
+    private static final String BRACKETS = "()[]{}";
+    /** How far a telling word is looked for beside digits that may as well be something else. */
+    private static final int NEAR = 80;
     /** Apps for codes and passwords, by the words such apps carry in their own name. */
     private static final String[] SAFE_PARTS = {"authenticat", "authentif", "passwor", "passwd", "kennwort", "passkey", "keychain"};
     private static final Set<String> SAFE_WORDS = Set.of("otp", "totp", "hotp", "2fa", "mfa");
@@ -124,7 +129,9 @@ final class NotificationFilter {
     /**
      * A one-time code: something that looks like a code (4 to 8 digits, also written in small groups, or letters mixed with
      * digits) together with a word such as code, PIN, TAN or password, anywhere in the texts; or a text that is nothing but
-     * a code. A guess from words: it can miss one, and it can hold back a harmless message.
+     * a code. What looks as much like a price, a time or a parcel's number (9 or 10 digits; groups split by brackets, commas or
+     * colons) is one only right beside such a word. A guess from words: it can miss one, and it can hold back a harmless
+     * message.
      */
     private static boolean holdsCode(String title, String text, String longText) {
         String[] all = {NoticeText.plain(title), NoticeText.plain(text), NoticeText.plain(longText)};
@@ -132,10 +139,153 @@ final class NotificationFilter {
         boolean word = false;
         for (String t : all) {
             code |= looksLikeCode(t);
-            word |= newTan(t) || namesCode(t.toLowerCase(Locale.ROOT));
+            word |= telling(t);
         }
         // Who wrote may be a phone number; a text that is digits alone is a code.
-        return code && (word || onlyACode(all[1]) || onlyACode(all[2]));
+        return (code && (word || onlyACode(all[1]) || onlyACode(all[2]))) || (word && besideAWord(all));
+    }
+
+    private static boolean telling(String text) {
+        return newTan(text) || namesCode(text.toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * Digits that may as well be something else count only beside a telling word: among the three words before or behind
+     * them, title and text read one after the other, or anywhere when their own text has no letter.
+     */
+    private static boolean besideAWord(String[] texts) {
+        String all = String.join(" ", texts);
+        int start = 0;
+        for (String text : texts) {
+            boolean letters = hasLetter(text);
+            for (int i = 0; i < text.length(); i++) {
+                if (!digit(text.charAt(i))) {
+                    continue;
+                }
+                int to = looseEnd(text, i);
+                if (mayBeCode(text, i, to)) {
+                    String before = all.substring(Math.max(0, start + i - NEAR), start + i);
+                    String behind = all.substring(start + to, Math.min(all.length(), start + to + NEAR));
+                    if (!letters || telling(lastWords(before)) || telling(firstWords(behind))) {
+                        return true;
+                    }
+                }
+                i = to;
+            }
+            start += text.length() + 1;
+        }
+        return false;
+    }
+
+    /** The end of the digits from {@code at} on with everything that is split off them the same way: by commas, colons or brackets. */
+    private static int looseEnd(String text, int at) {
+        int end = digitsEnd(text, at);
+        if (end - at == 9 || end - at == 10) {
+            return end;
+        }
+        char sign = end < text.length() ? text.charAt(end) : 0;
+        boolean brackets = sign != ',' && sign != ':';
+        for (int next = brackets ? bracketsEnd(text, end) : end + 1; next > 0 && next < text.length() && digit(text.charAt(next)); ) {
+            end = digitsEnd(text, next);
+            next = brackets ? bracketsEnd(text, end) : end < text.length() && text.charAt(end) == sign ? end + 1 : 0;
+        }
+        return end;
+    }
+
+    private static int digitsEnd(String text, int at) {
+        int end = at;
+        while (end < text.length() && digit(text.charAt(end))) {
+            end++;
+        }
+        return end;
+    }
+
+    /** Behind one or two brackets from {@code at} on, each with or without spaces; 0 when there is none. */
+    private static int bracketsEnd(String text, int at) {
+        int end = at;
+        int found = 0;
+        end += end < text.length() && text.charAt(end) == ' ' ? 1 : 0;
+        while (found < 2 && end < text.length() && BRACKETS.indexOf(text.charAt(end)) >= 0) {
+            found++;
+            end++;
+            end += end < text.length() && text.charAt(end) == ' ' ? 1 : 0;
+        }
+        return found == 0 ? 0 : end;
+    }
+
+    /** 9 or 10 digits; or 2 to 4 groups of 2 to 4 digits or 4 to 8 single ones that are no price and no time. */
+    private static boolean mayBeCode(String text, int from, int to) {
+        List<String> groups = new ArrayList<>();
+        for (int i = from; i < to; i++) {
+            if (digit(text.charAt(i))) {
+                int end = digitsEnd(text, i);
+                groups.add(text.substring(i, end));
+                i = end;
+            }
+        }
+        int count = groups.size();
+        if (count == 1) {
+            return to - from == 9 || to - from == 10;
+        }
+        boolean several = count <= 4;
+        boolean single = count >= 4 && count <= 8;
+        for (String g : groups) {
+            several &= group(g.length());
+            single &= g.length() == 1;
+        }
+        if (!several && !single) {
+            return false;
+        }
+        String found = text.substring(from, to);
+        if (found.indexOf(',') >= 0) {
+            return !(count == 2 && groups.get(1).length() == 2) && !money(text, from, to);
+        }
+        if (found.indexOf(':') < 0) {
+            return true;
+        }
+        boolean sixty = groups.get(0).length() <= 2;
+        for (String g : groups.subList(1, count)) {
+            sixty &= g.length() == 2 && g.charAt(0) < '6';
+        }
+        return !(sixty && (count == 2 || (count == 3 && Integer.parseInt(groups.get(0)) <= 24)));
+    }
+
+    /** A currency directly before or behind, with or without a space. */
+    private static boolean money(String text, int from, int to) {
+        int left = from > 0 && text.charAt(from - 1) == ' ' ? from - 1 : from;
+        int right = to < text.length() && text.charAt(to) == ' ' ? to + 1 : to;
+        if ((left > 0 && Character.getType(text.charAt(left - 1)) == Character.CURRENCY_SYMBOL) || (right < text.length() && Character.getType(text.charAt(right)) == Character.CURRENCY_SYMBOL)) {
+            return true;
+        }
+        int start = left;
+        int end = right;
+        while (start > 0 && left - start <= 10 && Character.isLetter(text.charAt(start - 1))) {
+            start--;
+        }
+        while (end < text.length() && end - right <= 10 && Character.isLetter(text.charAt(end))) {
+            end++;
+        }
+        return CURRENCIES.contains(text.substring(start, left).toLowerCase(Locale.ROOT)) || CURRENCIES.contains(text.substring(right, end).toLowerCase(Locale.ROOT));
+    }
+
+    private static String lastWords(String text) {
+        int words = 0;
+        for (int i = text.length() - 1; i >= 0; i--) {
+            if (Character.isLetterOrDigit(text.charAt(i)) && (i == 0 || !Character.isLetterOrDigit(text.charAt(i - 1))) && ++words == 3) {
+                return text.substring(i);
+            }
+        }
+        return text;
+    }
+
+    private static String firstWords(String text) {
+        int words = 0;
+        for (int i = 0; i < text.length(); i++) {
+            if (Character.isLetterOrDigit(text.charAt(i)) && (i + 1 == text.length() || !Character.isLetterOrDigit(text.charAt(i + 1))) && ++words == 3) {
+                return text.substring(0, i + 1);
+            }
+        }
+        return text;
     }
 
     private static boolean namesCode(String text) {
@@ -271,12 +421,16 @@ final class NotificationFilter {
 
     /** Looks like a code and has no letter besides. */
     private static boolean onlyACode(String text) {
+        return !hasLetter(text) && looksLikeCode(text);
+    }
+
+    private static boolean hasLetter(String text) {
         for (int i = 0; i < text.length(); i++) {
             if (Character.isLetter(text.charAt(i))) {
-                return false;
+                return true;
             }
         }
-        return looksLikeCode(text);
+        return false;
     }
 
     /** The words of a text in both readings: "2fa" with its digit, and the letters alone ("OTP123456", "PIN4711"). */

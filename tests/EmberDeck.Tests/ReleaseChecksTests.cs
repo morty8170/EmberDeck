@@ -157,6 +157,13 @@ public sealed class ReleaseChecksTests
         Assert.False(noEmulator["ok"]!.GetValue<bool>());
         Assert.Contains("-SkipAndroidE2E", noEmulator["message"]!.GetValue<string>());
         Assert.False(Run("(Test-AndroidE2ERun 1 $null).ok").GetValue<bool>());
+        // The second bench (sharing) has the same rules and is called by its name.
+        foreach (var code in new[] { 1, 2 })
+        {
+            var share = Run($"Test-AndroidE2ERun {code} $null 'Test-AndroidShare.ps1'");
+            Assert.False(share["ok"]!.GetValue<bool>());
+            Assert.Contains("Test-AndroidShare.ps1", share["message"]!.GetValue<string>());
+        }
         var skipped = Run("Test-AndroidE2ERun 2 'no emulator, tested on a real phone'");
         Assert.True(skipped["ok"]!.GetValue<bool>());
         Assert.True(skipped["skipped"]!.GetValue<bool>());
@@ -247,7 +254,9 @@ public sealed class ReleaseChecksTests
         var step = script.IndexOf("Step '3b/5", StringComparison.Ordinal);
         Assert.True(step > script.IndexOf("Step '3/5", StringComparison.Ordinal) && step < script.IndexOf("Step '4/5", StringComparison.Ordinal));
         var section = script[step..script.IndexOf("Step '4/5", StringComparison.Ordinal)];
-        foreach (var part in new[] { "Test-AndroidApkBuilt", "Test-AndroidLogic.ps1", "Test-AndroidApp.ps1", "Test-AndroidE2ERun" }) Assert.Contains(part, section);
+        foreach (var part in new[] { "Test-AndroidApkBuilt", "Test-AndroidLogic.ps1", "Test-AndroidApp.ps1", "Test-AndroidShare.ps1", "Test-AndroidE2ERun" }) Assert.Contains(part, section);
+        // One bench after the other: the first waits until its emulator is gone, or the second would take the dying one.
+        Assert.Contains("adb's list", Repository.Read("scripts/android/Test-AndroidApp.ps1"));
         Assert.DoesNotContain("-not $DryRun) { Write-Warning", section);
         Assert.Contains("[string]$SkipAndroidE2E", script);
         Assert.Contains("Install-AndroidToolchain.ps1", Repository.Read("scripts/release/Install-ReleaseTools.ps1"));

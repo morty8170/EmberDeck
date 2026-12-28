@@ -28,7 +28,7 @@ import { test, chromium, type Browser, type CDPSession, type Frame, type Page } 
 import fs from "node:fs/promises";
 import path from "node:path";
 import { installShim } from "./shim";
-import { demoBundle } from "./demo-data";
+import { appIcons, demoBundle, headsetSound } from "./demo-data";
 import { hdrStates } from "./panelEntries";
 import { defaultProfile, newWidget, profileSchema, widgetCatalog } from "../src/profile";
 import { resolveDeviceLayout } from "../src/deviceLayouts";
@@ -310,10 +310,11 @@ const soundApps = de ? ["Demo-Player", "Skyline Drift", "Browser", "Sprachchat",
   : ["Demo Player", "Skyline Drift", "Browser", "Voice Chat", "Music", "Video Editing Studio", "Podcast", "Radio", "Recorder", "Game Launcher", "Video Conference", "Alarm Clock"];
 const longSoundApps = de ? ["Demo-Aufnahmestudio Professional", "The Long Road Beyond the Northern Mountains", "Bildschirmübertragung"]
   : ["Demo Recording Studio Professional", "The Long Road Beyond the Northern Mountains", "Videoconferencing"];
+const soundIcons = [appIcons.player, appIcons.game, appIcons.browser, appIcons.chat];
 const sound = ({ outputs = outputNames.slice(0, 2), apps = soundApps.slice(0, 4), volume = .62, mute = false }: { outputs?: string[]; apps?: string[]; volume?: number; mute?: boolean } = {}) => () => ({ patch: { audio: {
   devices: [...outputs.map((name, i) => ({ id: `pf-out-${i}`, name, flow: "Render", volume, mute, active: i === 0 })),
     { id: "pf-mic", name: de ? "Mikrofon (Demo Headset)" : "Microphone (Demo Headset)", flow: "Capture", volume: .8, mute, active: true }],
-  sessions: apps.map((name, i) => ({ id: `pf-app-${i}`, deviceId: "pf-out-0", name, pid: 100 + i, volume: [.8, .65, .4, 1, .05, .3][i % 6], mute: mute && i % 2 === 0, playing: true })) } } });
+  levels: true, sessions: apps.map((name, i) => ({ id: `pf-app-${i}`, deviceId: "pf-out-0", name, title: name, icon: soundIcons[i] ?? null, pid: 100 + i, volume: [.8, .65, .4, 1, .05, .3][i % 6], mute: mute && i % 2 === 0, playing: true, heard: "now", game: i === 1 })) } } });
 /** The PC's microphone muted, or none at all (null). */
 const microphone = (mute: boolean | null) => () => ({ patch: { audio: { ...bundle.snapshot.audio,
   devices: bundle.snapshot.audio!.devices.flatMap((d) => (d.flow !== "Capture" ? [d] : mute === null ? [] : [{ ...d, mute }])) } } });
@@ -457,6 +458,7 @@ const sweepEntries: Entry[] = [...entries, ...([
   { label: "volume:muted", kind: "volume", config: {}, state: sound({ mute: true }) }, { label: "volume:full", kind: "volume", config: {}, state: sound({ outputs: longOutputs, volume: 1 }) },
   { label: "volume:none", kind: "volume", config: {}, state: sound({ outputs: [], apps: [] }) }, { label: "volume:view", kind: "volume", config: {}, state: viewer },
   { label: "mixer:quiet", kind: "mixer", config: {}, state: sound({ apps: [] }) }, ...[1, 2, 6, 12].map((n): Entry => ({ label: `mixer:${n}`, kind: "mixer", config: {}, state: sound({ apps: soundApps.slice(0, n) }) })),
+  { label: "mixer:headset", kind: "mixer", config: {}, state: () => ({ patch: { audio: headsetSound(true, de) } }) }, { label: "volume:headset", kind: "volume", config: {}, state: () => ({ patch: { audio: headsetSound(true, de) } }) },
   { label: "mixer:muted", kind: "mixer", config: {}, state: sound({ mute: true }) }, { label: "mixer:long", kind: "mixer", config: {}, state: sound({ outputs: longOutputs, apps: longSoundApps }) },
   { label: "mixer:none", kind: "mixer", config: {}, state: sound({ outputs: [], apps: [] }) },
   ...[1, 3, 6].map((n): Entry => ({ label: `audiodevices:${n}`, kind: "audiodevices", config: {}, state: sound({ outputs: outputNames.slice(0, n) }) })),

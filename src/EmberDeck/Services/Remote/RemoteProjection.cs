@@ -191,10 +191,22 @@ public static partial class RemoteProjection
         var audio = new JsonObject();
         Put(audio, o, "devices", list => Each(list, d => d is not JsonObject || Str(d["id"]) is null ? null
             : WithId(Pick(d, "name", "flow", "volume", "mute", "active", "communications"), d, "id", RemoteHandles.AudioDevice, ctx)));
-        // The session id carries the program's full path; the process id is no business of the device.
-        Put(audio, o, "sessions", list => Each(list, s => s is not JsonObject || Str(s["id"]) is null ? null
-            : WithId(WithId(Pick(s, "name", "playing", "volume", "mute"), s, "id", RemoteHandles.AudioSession, ctx), s, "deviceId", RemoteHandles.AudioDevice, ctx)));
+        Put(audio, o, "sessions", list => Each(list, s => s is not JsonObject || Str(s["id"]) is null ? null : AudioSession(s, ctx)));
+        Put(audio, o, "levels", Scalar);
         return audio;
+    }
+
+    /// <summary>A program's session: its id carries the program's full path, so it goes as a handle; the process id is no
+    /// business of the device. That the program uses the microphone ("mic") stays on the PC, and which one is the running
+    /// game goes only with the data area Spiele (its title is the program's name like any other).</summary>
+    private static JsonObject? AudioSession(JsonNode session, Ctx ctx)
+    {
+        if (Pick(session, "name", "playing", "volume", "mute", "heard", "lead", "system", "helper") is not { } kept) return null;
+        if (AppId(session["title"]) is { } title) kept["title"] = title;
+        if (AppId(session["owner"]) is { } owner) kept["owner"] = owner;
+        if (Str(session["icon"]) is { } icon && WindowIcon(icon) && Image(icon, ctx) is { } picture) kept["icon"] = picture;
+        if (ctx.Has(RemoteScopes.Games) && session["game"] is { } game) kept["game"] = Scalar(game);
+        return WithId(WithId(kept, session, "id", RemoteHandles.AudioSession, ctx), session, "deviceId", RemoteHandles.AudioDevice, ctx);
     }
 
     private static JsonNode? Media(JsonNode node, Ctx ctx)
@@ -606,9 +618,9 @@ public static partial class RemoteProjection
         }
     }
 
-    /// <summary>A window icon of the PC's icon host (https://icons.emberdeck.local/…, IconStore) – the only icon address a
-    /// window of the window switcher may carry to a device (RemoteCommands.PcControl.cs); the answer's scrubbing then
-    /// rewrites it like every picture of EmberDeck's own hosts. The picture domain stays in this file (build policy).</summary>
+    /// <summary>A program icon of the PC's icon host (https://icons.emberdeck.local/…, IconStore) – the only icon address a
+    /// window of the window switcher (RemoteCommands.PcControl.cs) or a program of the mixer may carry to a device; the
+    /// answer's scrubbing then rewrites it like every picture of EmberDeck's own hosts. The picture domain stays in this file (build policy).</summary>
     internal static bool WindowIcon(string? value) =>
         value != null && value.StartsWith("https://icons" + RemoteFieldPolicy.ImageDomain + "/", StringComparison.Ordinal);
 

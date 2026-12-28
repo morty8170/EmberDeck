@@ -97,6 +97,9 @@ public partial class MainWindow
                     return (game, game == null ? null : _fps.Measure(game.Pids));
                 }), (null, null));
             if (running != null) state["game"] = JsonOptions.Node(running.Info);
+            // The mixer marks the game; a scan that did not answer in time ends no game.
+            if (_gameRead is { IsCompletedSuccessfully: true, Result.Game: var playing })
+                _audio.SetGame(playing?.Title, playing?.Pids ?? []);
             state["fps"] = JsonOptions.Node(new { value = fps?.Fps, low1 = fps?.Low1, low01 = fps?.Low01, frameTime = fps?.FrameTime, frames = fps?.Frames.Select(f => Math.Round(f, 1)), status = _fps.Status, needsPermission = _fps.NeedsPermission, source = _fps.Source });
             Part("discord", "discord", Interlocked.Read(ref _discordVersion), false, () => _discordConnection.Snapshot());
             state["discordSpeaking"] = Try("discord-speaking", () => _discordConnection.Speaking(), null);

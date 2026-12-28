@@ -87,6 +87,27 @@ describe("the PC controls on the PC's panel", () => {
   });
 });
 
+describe("the volume with the direct controls on a phone", () => {
+  it("never goes to headphones that become the output while the finger moves", async () => {
+    const audio = (active: string) => ({ audio: { devices: ["out", "bt"].map((id) => ({ id, name: id, flow: "Render", active: id === active, volume: id === "out" ? .3 : .8, mute: false })), sessions: [] } }) as unknown as Partial<Snapshot>;
+    await show(widget("controls", { controlTiles: ["volume"] }), { extra: audio("out") });
+    const tile = document.querySelector<HTMLElement>(".direct-level")!;
+    vi.spyOn(tile, "getBoundingClientRect").mockReturnValue({ x: 0, y: 0, left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, toJSON: () => ({}) } as DOMRect);
+    await touch(tile, "pointerdown", 50, 80);
+    await touch(tile, "pointermove", 50, 60);
+    await act(async () => { fakeDeck.actions.patchSnapshot(audio("bt")); });
+    await touch(tile, "pointermove", 50, 40);
+    await touch(tile, "pointerup", 50, 40);
+    expect(sent("audio.set")).toEqual([]);
+    expect(getByRole("slider", "Lautstärke").getAttribute("aria-valuenow")).toBe("80");
+    // A new touch belongs to them, and so do the keys.
+    await touch(tile, "pointerdown", 50, 40);
+    await touch(tile, "pointermove", 50, 60);
+    await touch(tile, "pointerup", 50, 60);
+    expect(sent("audio.set")).toEqual([{ deviceId: "bt", volume: .6 }]);
+  });
+});
+
 describe("the brightness with the direct controls on a phone", () => {
   const controls = widget("controls", { controlTiles: ["brightness"] });
 

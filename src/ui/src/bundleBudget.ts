@@ -21,8 +21,10 @@
  * +4,000 (0.35: the prefixed properties iOS 17 needs, about 2.6 kB, vite.config.ts, and the solid surfaces of the Glass
  * design with less transparency; measured 525,026). CSS +1,500 (0.35.3: every hover and focus rule asks for the last input,
  * inputStates.ts; measured 529,597). Not raised for the three kinds of 0.36 (HDR, capture, "Vom Handy": names, symbols and
- * sizes; their cards load when first shown): measured JS 1,541,568 before and 1,543,850 after, CSS 529,680 and 529,755. */
-export const startBudget = { js: 1_571_000, css: 530_500 };
+ * sizes; their cards load when first shown): measured JS 1,541,568 before and 1,543,850 after, CSS 529,680 and 529,755. CSS
+ * +500 (0.36: the capture card stands in three shared lists, it has no title row and no pane of its own, 66 bytes on top of the
+ * reworked mixer; measured 530,546). */
+export const startBudget = { js: 1_571_000, css: 531_000 };
 /** The phone page: the panel's interface plus pairing, connection screens and the socket protocol (HMAC). About 10 %
  * above its first build (December 2026: JS 1,548,386, CSS 495,080; the panel's start then: JS 1,510,794). It loads
  * over the home network, once per visit. CSS +500 (lane L4's review round: the strip's island slot, cut text kept for
@@ -119,6 +121,7 @@ export const notOnPhoneParts: readonly { module: string; why: string }[] = [
   { module: "widgets/DiscordPanel.tsx", why: "the Discord card of a page on the PC (widgets/Discord.tsx): a device has a card of its own (remote/DiscordCard.tsx)" },
   { module: "GuidePage.tsx", why: "the guide pages of the optional integrations (guidePages.tsx): opened from the settings and from cards of the PC only" },
   { module: "widgets/HomePanel.tsx", why: "the home switches of a page on the PC (extraWidgets.tsx): a device has tiles of its own (widgets/direct/EvenTiles.tsx, widgets/HomeDirect.tsx)" },
+  { module: "widgets/MixerApps.tsx", why: "the mixer's list of programs (widgets/mixerAppsParts.tsx): programs are chosen at the PC, a device never writes the profile" },
   { module: "capture/CaptureCard.tsx", why: "the capture card of a page on the PC (widgets.tsx): a device shows that it stays on the PC" },
   { module: "capture/CaptureLayers.tsx", why: "what the capture card opens (capture/CaptureCard.tsx): the PC's, as the card" },
   { module: "capture/CaptureCardSettings.tsx", why: "the capture card's own settings (dialogs/WidgetSettings.tsx): a card is set up on the PC" },
