@@ -1,5 +1,7 @@
 // The mixer on the PC: its card (places that do not move, nothing changes while a finger is on it, one command for every
 // session of a program), the list of programs beside it and the large mixer. The rule itself: mixerRule.test.ts. Invented PCs.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original<object>()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
@@ -161,6 +163,12 @@ describe("the mixer card on the PC", () => {
     await act(async () => { fakeDeck.actions.patchSnapshot({ audioError: "Der Dienst antwortet nicht." }); });
     expect(document.querySelector(".widget-body")?.textContent).toContain("Der Dienst antwortet nicht.");
   });
+});
+
+it("keeps room for “+N” beside its title on the title line, not on the card: a card cannot ask for its own width", () => {
+  const css = readFileSync(join(__dirname, "../design/widgetLayout.css"), "utf8"), title = css.slice(css.indexOf("/* The title line:"), css.indexOf("/* On a low card the button"));
+  expect(title.match(/--beside:/g)).toHaveLength(3);
+  expect(title.match(/\.widget-title-bar \{--beside:/g)).toHaveLength(3);
 });
 
 describe("a touch on the mixer", () => {

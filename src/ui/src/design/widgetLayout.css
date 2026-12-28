@@ -165,14 +165,14 @@
 }
 /* The title line: "+N" before the "›", which stands level with the button. The title is as large as its room allows. */
 :root[data-ultra] .app .grid-stack [data-widget-kind=mixer] {
-  --beside:104px;
+  & .widget-title-bar {--beside:104px}
   & .widget-heading-text {font-size:clamp(12px,calc((100cqw - var(--beside)) / var(--title,6)),1em)}
   & .widget-open::after {translate:0 -.1em}
   & .mix-count {margin-left:auto;padding-left:8px;font-weight:650;color:var(--accent)}
   & .widget-open:has(.mix-count)::after {margin-left:0}
-  /* "+N", "›" and the sign grow with the text: 122 and 185 px at the usual size. */
-  @container deck-widget (width >= 214px) {--beside:calc(87px + 35px * var(--font-scale))}
-  @container deck-widget (width >= 262px) {--beside:calc(115px + 70px * var(--font-scale))}
+  /* What stands beside the title; "+N" (up to two digits) and "›" grow with the text. */
+  @container deck-widget (width >= 214px) {& .widget-title-bar {--beside:calc(87px + 28px * var(--font-scale))}}
+  @container deck-widget (width >= 262px) {& .widget-title-bar {--beside:calc(120px + 43px * var(--font-scale))}}
   @container deck-widget (width < 262px) {
     & .widget-title-bar:has(.mix-count) {gap:0}
     & .widget-open:has(.mix-count) {gap:4px;margin-inline-end:0}
