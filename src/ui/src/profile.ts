@@ -896,6 +896,9 @@ function checkProfile(value: unknown, repairs: Repairs | null): Profile {
     if (invalidShortcutBase(shortcut) || invalidShortcutDetails(shortcut)) { fix(msg("Ungültiger Shortcut."), "shortcut", () => { p.shortcuts.splice(i--, 1); }); continue; }
     if (invalidIcon(shortcut)) fix(msg("Ungültiges Shortcut-Icon."), "shortcut-icon", () => { delete shortcut.icon; });
     if (invalidSteps(shortcut)) { fix(msg("Ungültige Aktionskette."), "shortcut", () => { p.shortcuts.splice(i--, 1); }); continue; }
+    // A Windows tile with steps: the editor makes none, so it came with a file, and up to 0.35.2 an import did not mark it.
+    // It is an ordinary chain (its own target never counted) that asks, whichever way the profile got here.
+    if (shortcut.type === "system" && shortcut.steps) Object.assign(shortcut, { type: "app", target: "", confirm: true });
   }
   return structuredClone(p);
 }
@@ -912,10 +915,10 @@ export function repairProfile(value: unknown): { profile: Profile; repairs: Repa
  * switch Home Assistant entities and open web pages. After an import each shortcut asks for the Windows
  * confirmation first (switchable off per shortcut once checked), and Home Assistant and web actions of widgets and
  * saved widget templates ask in the dashboard. News feeds in the home network wait for a confirmation in the widget.
- * System shortcuts only open fixed Windows pages and stay as they are. Games added by hand start an EXE too: the host
- * asks before their first start. */
+ * System shortcuts without steps only open fixed Windows pages and stay as they are. Games added by hand start an EXE
+ * too: the host asks before their first start. */
 export function markImportedActions(profile: Profile): Profile {
-  for (const shortcut of profile.shortcuts) if (shortcut.type !== "system") shortcut.confirm = true;
+  for (const shortcut of profile.shortcuts) if (shortcut.type !== "system" || shortcut.steps) shortcut.confirm = true;
   for (const game of profile.settings.games?.manual ?? []) game.confirm = true;
   // Also the own pages of device layouts: their actions came with the file too.
   for (const page of allPages(profile))

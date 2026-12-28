@@ -8,6 +8,7 @@ vi.mock("../DeckContext", async (original) => ({ ...(await original<object>()), 
 
 import { fakeDeck } from "../test/fakeDeck";
 import { defaultProfile } from "../profile";
+import { useActionRunner } from "../CustomWidget";
 import { fullGrid, shortcutGrid, ShortcutsWidget } from "./Shortcuts";
 import { allByRole, cleanup, click, getByRole, queryByRole, render } from "../test/dom";
 import { asRole } from "../test/roles";
@@ -23,6 +24,24 @@ const game = { id: "g", label: "Example game", type: "url", target: "https://exa
 
 beforeEach(() => fakeDeck.reset({ profile: profileWith([audio, game]) }));
 afterEach(cleanup);
+
+describe("A tap on the PC", () => {
+  // One meaning on the PC and on a device: a tile with steps is a chain, never the Windows page its kind names.
+  const chain: Profile["shortcuts"][number] = { id: "c", label: "Kette", type: "system", target: "audio", steps: [{ type: "url", target: "https://example.com/" }] };
+  it("opens a Windows page, and runs steps whatever kind the tile is", async () => {
+    fakeDeck.reset({ profile: profileWith([audio, game, chain]) });
+    await render(<ShortcutsWidget expanded />);
+    for (const name of ["Audio", "Example game", "Kette"]) await click(getByRole("button", name));
+    expect(fakeDeck.actions.run.mock.calls).toEqual([["system.open", { name: "sound" }], ["shortcut.run", game], ["shortcut.run", chain]]);
+  });
+  it("does the same from a button of a built widget", async () => {
+    fakeDeck.reset({ profile: profileWith([audio, chain]) });
+    const Buttons = () => { const { execute } = useActionRunner(); return <>{["a", "c"].map((id) => <button key={id} onClick={() => execute({ kind: "shortcut", id })}>{id}</button>)}</>; };
+    await render(<Buttons />);
+    for (const name of ["a", "c"]) await click(getByRole("button", name));
+    expect(fakeDeck.actions.run.mock.calls).toEqual([["system.open", { name: "sound" }], ["shortcut.run", chain]]);
+  });
+});
 
 describe("Panel shortcut sizes", () => {
   it("uses a single wide row instead of putting the third shortcut behind All", () => {

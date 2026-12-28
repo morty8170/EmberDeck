@@ -131,6 +131,20 @@ describe("shortcuts and menu bar (DashboardSettings)", () => {
     expect(fakeDeck.profile.shortcuts).toHaveLength(initial);
   });
 
+  it("saves steps on a Windows tile as an ordinary chain", async () => {
+    await render(<ShortcutSettings />);
+    await click(getByRole("button", /^Neuer Shortcut/));
+    await type(getByRole("textbox", "Name"), "Abend");
+    await click(getByRole("radio", "Windows"));
+    await click(getByRole("button", "Erweitert"));
+    await type(document.querySelector(".shortcut-advanced textarea")!, '[{"type":"url","target":"https://example.com"}]');
+    await click(getByRole("button", "Speichern"));
+    const saved = fakeDeck.profile.shortcuts.at(-1)!;
+    expect(saved).toMatchObject({ label: "Abend", type: "app", target: "", steps: [{ type: "url", target: "https://example.com" }] });
+    // The person built it on this PC, so it carries no mark of an import.
+    expect(saved.confirm).toBeUndefined();
+  });
+
   it("shows the menu bar in its order, moves an entry and keeps the settings entry", async () => {
     await render(<DockSettings />);
     expect(getByRole("heading", "Deine Menüleiste")).toBeTruthy();

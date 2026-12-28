@@ -6,6 +6,7 @@ import { useDeckActions, useProfile } from "../DeckContext";
 import { t } from "../i18n";
 import { openSettingsTab } from "../IntegrationGuide";
 import { inCard, lazyPart } from "../lazyPart";
+import { runShortcut } from "../runShortcut";
 import { hostRole } from "../transport";
 import type { Shortcut } from "../types";
 import { Empty } from "./Basics";
@@ -105,12 +106,7 @@ export function ShortcutsWidget({ expanded = false, onOpen, group }: { expanded?
           data-id={shortcut.id}
           title={shortcut.label}
           aria-label={shortcut.label}
-          onClick={() =>
-            void run(
-              shortcut.type === "system" ? "system.open" : "shortcut.run",
-              shortcut.type === "system" ? { name: shortcut.target } : shortcut,
-            )
-          }
+          onClick={() => void runShortcut(run, shortcut)}
         >
           {shortcutIcon(shortcut)}
           <span>{shortcut.label}</span>

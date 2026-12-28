@@ -55,16 +55,19 @@ public sealed partial class RemoteCommandTable
     }
 
     /// <summary>A saved entry rebuilt from the fields the launcher reads, each of the type it expects, or null: a kind
-    /// of the shortcut editor with a target; a chain of 1 to 12 steps of known kinds without nested chains; a Windows
-    /// setting of the editor's list; never a network folder (to be looked at on the PC first). Icon, group and anything
-    /// else stay out.</summary>
+    /// of the shortcut editor with a target; a chain of 1 to 12 steps of known kinds without nested chains, whose own target
+    /// counts for nothing and is normally empty; a Windows setting of the editor's list; never a network folder (to be
+    /// looked at on the PC first). Never a Windows setting that carries steps: the editor does not make one, and the PC's
+    /// interface turns it into a chain that asks when it loads the profile (profile.ts). Icon, group and anything else stay
+    /// out.</summary>
     internal static JsonObject? DeviceStart(JsonObject shortcut)
     {
-        if (Text(shortcut["type"]) is not { } type || !TileKinds.Contains(type) || Text(shortcut["target"]) is not { Length: > 0 } target
-            || !TextOrMissing(shortcut, "label")) return null;
+        var chain = shortcut.ContainsKey("steps");
+        if (Text(shortcut["type"]) is not { } type || !TileKinds.Contains(type) || Text(shortcut["target"]) is not { } target
+            || (chain ? type == "system" : target.Length == 0) || !TextOrMissing(shortcut, "label")) return null;
         var start = new JsonObject { ["id"] = Text(shortcut["id"]), ["label"] = Text(shortcut["label"]) ?? "", ["type"] = type, ["target"] = target };
         if (!CopyLaunchFields(shortcut, start)) return null;
-        if (!shortcut.ContainsKey("steps"))
+        if (!chain)
             return NetworkFolder(start) || (type == "system" && LauncherService.SettingsTarget(target) is null) ? null : start;
         if (shortcut["steps"] is not JsonArray steps || steps.Count is 0 or > MaxSteps) return null;
         var built = new JsonArray();

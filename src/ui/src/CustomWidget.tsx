@@ -17,6 +17,7 @@ import { actionLabel, applyRules, blockLabels, blockTypes, formatReading, isOnOf
 import { labels, msg, t } from "./i18n";
 import { lazyPart } from "./lazyPart";
 import { num, unitText, withUnit } from "./numberFormat";
+import { runShortcut } from "./runShortcut";
 import { useApplyAudioProfile } from "./AudioProfilesPanel";
 import { checkWidgetImport, linksToShorten, shareableTemplate, type WidgetImport } from "./widgetShare";
 import { WidgetImportPreview } from "./WidgetImportPreview";
@@ -41,7 +42,7 @@ export function useActionRunner() {
       case "deck": window.dispatchEvent(new CustomEvent(deckActionEvent, { detail: action.action })); return;
       case "shortcut": {
         const shortcut = profile.shortcuts.find((s) => s.id === action.id);
-        if (shortcut) void run(shortcut.type === "system" ? "system.open" : "shortcut.run", shortcut.type === "system" ? { name: shortcut.target } : shortcut);
+        if (shortcut) void runShortcut(run, shortcut);
         return;
       }
       case "ha": {

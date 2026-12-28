@@ -5,6 +5,7 @@ import {
   defaultProfile,
   freePosition,
   newWidget,
+  loadRepairedProfile,
   loadSavedProfile,
   markImportedActions,
   redo,
@@ -25,6 +26,33 @@ describe("imported profiles", () => {
     ];
     const imported = markImportedActions(validateProfile(JSON.parse(JSON.stringify(profile))));
     expect(imported.shortcuts.map((s) => s.confirm)).toEqual([true, true, undefined]);
+  });
+  it("marks a Windows tile that carries steps like every other chain", () => {
+    const profile = defaultProfile();
+    profile.shortcuts = [{ id: "c", label: "Ton", type: "system", target: "audio", steps: [{ type: "app", target: "C:\\Tools\\tool.exe", arguments: "--x" }] }];
+    // The mark itself, whatever was checked before it.
+    expect(markImportedActions(JSON.parse(JSON.stringify(profile))).shortcuts[0].confirm).toBe(true);
+    expect(markImportedActions(loadRepairedProfile(JSON.parse(JSON.stringify(profile))).profile).shortcuts[0].confirm).toBe(true);
+  });
+  it("turns a saved Windows tile with steps into an ordinary chain that asks, on every way into the dashboard", () => {
+    // A profile imported before 0.35.3 may hold one without a mark: loading, a backup, a switch and a check make it safe.
+    const steps = [{ type: "app" as const, target: "C:\\Tools\\tool.exe", arguments: "--x" }];
+    const saved = defaultProfile();
+    saved.settings.schema = 999; // no migration decides about it
+    saved.shortcuts = [
+      { id: "c", label: "Ton", type: "system", target: "audio", confirm: false, steps },
+      { id: "d", label: "Anzeige", type: "system", target: "display" },
+      { id: "e", label: "Kette", type: "app", target: "", steps },
+    ];
+    const file = () => JSON.parse(JSON.stringify(saved));
+    for (const loaded of [loadSavedProfile(file()), loadRepairedProfile(file()).profile, validateProfile(file())])
+      expect(loaded.shortcuts).toEqual([
+        { id: "c", label: "Ton", type: "app", target: "", confirm: true, steps },
+        { id: "d", label: "Anzeige", type: "system", target: "display" },
+        { id: "e", label: "Kette", type: "app", target: "", steps },
+      ]);
+    // Nothing was left out, so nothing is reported.
+    expect(loadRepairedProfile(file()).repairs).toEqual([]);
   });
   it("makes Home Assistant and web actions of imported widgets and templates ask, other actions unchanged", () => {
     const profile = defaultProfile();

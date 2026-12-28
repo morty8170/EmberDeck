@@ -90,7 +90,9 @@ export function ShortcutSettings() {
         const steps = chain.trim() ? JSON.parse(chain) : undefined;
         if (chain.trim() && (!Array.isArray(steps) || steps.length < 1 || steps.length > 12))
           throw new Error(t("Aktionskette benötigt 1 bis 12 Schritte."));
-        const next = { ...draft, label: draft.label.trim(), steps };
+        const next: Shortcut = { ...draft, label: draft.label.trim(), steps };
+        // Steps make a chain; a Windows page has none (the profile check would take it for an imported one).
+        if (steps && next.type === "system") Object.assign(next, { type: "app", target: "" });
         update((p) => {
           const i = p.shortcuts.findIndex((s) => s.id === draft.id);
           if (i < 0) p.shortcuts.push(next);
