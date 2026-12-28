@@ -23,7 +23,7 @@ function places(plan: PanelPlan, { width, height }: PanelRoom) {
   const tracks = plan.tracks!;
   let lines = 1, used = 0;
   for (const span of plan.spans) { if (used + span > tracks) { lines++; used = 0; } used += span; }
-  return { lines, height: (height - plan.gap * (lines - 1)) / lines, widths: plan.spans.map((span) => (width - plan.gap * (tracks - 1)) / tracks * span + plan.gap * (span - 1)) };
+  return { lines, height: (height - plan.gap[1] * (lines - 1)) / lines, widths: plan.spans.map((span) => (width - plan.gap[0] * (tracks - 1)) / tracks * span + plan.gap[0] * (span - 1)) };
 }
 const missing = (plan: PanelPlan) => plan.faces.filter((face) => !face.whole || face.bare).length;
 
@@ -83,7 +83,7 @@ describe("panelPlan", () => {
       const later: Part = { type: "text", label: de ? "Bildschirm" : "Screen", text: de ? "Braucht ein neueres EmberDeck." : "Needs a newer EmberDeck.", words: true, sign: true };
       const plan = panelPlan(Array.from({ length: count }, () => later), { layout: "grid", columns: 2 }, { width, height }), at = places(plan, { width, height });
       for (const [i, face] of plan.faces.entries()) {
-        const room = [at.widths[i]! - 2 * plan.pad[0], at.height - 2 * plan.pad[1]], head = face.bare ? 0 : 12 * 1.28 + 2;
+        const room = [at.widths[i]! - plan.pad[0], at.height - plan.pad[1]], head = face.bare ? 0 : 12 * 1.28 + 2;
         seen.add(face.whole ? "whole" : face.bare ? "sign" : "sign and name");
         // Whole, or a sign that stands inside the block below the name.
         expect([de, count, width, height, face.whole ? face.mark === 0 : face.mark >= 14 || face.mark >= Math.min(...room) - .1, face.whole || (face.mark <= room[0]! + .1 && head + face.mark <= room[1]! + .1)]).toEqual([de, count, width, height, true, true]);
@@ -196,7 +196,7 @@ it("large rings side by side keep their rings when only one of the names is too 
 it("a switch is never wider than its part", () => {
   const seen = new Set<string>();
   for (const de of languages) for (const [parts, wish] of [shelf(de).game!, [shelf(de).game![0].slice(3), { layout: "row" }], [shelf(de).game![0].slice(3), { layout: "column" }]] as [Part[], Wish][]) for (const room of cards) {
-    const plan = panelPlan(parts, wish, room), weight = parts.length, widths = plan.tracks ? places(plan, room).widths : parts.map(() => (wish.layout === "row" ? (room.width - plan.gap * (weight - 1)) / weight : room.width));
+    const plan = panelPlan(parts, wish, room), weight = parts.length, widths = plan.tracks ? places(plan, room).widths : parts.map(() => (wish.layout === "row" ? (room.width - plan.gap[0] * (weight - 1)) / weight : room.width));
     plan.faces.forEach((face, i) => {
       if (parts[i]!.type !== "toggle" || !face.mark) return;
       seen.add(face.look);

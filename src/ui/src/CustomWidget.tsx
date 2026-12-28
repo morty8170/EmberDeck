@@ -95,24 +95,25 @@ export function usePress(onTap: (() => void) | undefined, onLong: (() => void) |
 
 /** A block with what it shows now. `part`: the same for the arrangement, a number at its widest. */
 interface Shown { block: DrawnBlock; reading: Reading; text: string; color?: string; part: Part }
-/** Null when a rule hides the block. */
-function showBlock(block: DrawnBlock, ctx: Context): Shown | null {
+/** Null when a rule hides the block (unless `always`). */
+function showBlock(block: DrawnBlock, ctx: Context, always = false): Shown | null {
   const reading = readSource(block.source, ctx), { color, hide } = applyRules(block.rules, reading);
-  if (hide) return null;
+  if (hide && !always) return null;
   const { type, size, label } = block, value = formatReading(block, reading), unit = reading.value != null && !reading.textual ? block.unit : undefined;
   if (type === "button" || type === "toggle") {
     const name = label || (type === "button" ? t("Knopf") : t("Schalter"));
     return { block, reading, color, text: name, part: { type, size, text: name, ...(type === "button" && block.source ? { note: value } : {}), ...(type === "button" && block.sign ? { sign: true } : {}) } };
   }
-  const text = type === "text" ? (block.text ?? "{wert}").replaceAll("{wert}", value) : value, words = block.word && type !== "text" ? formatReading(block, reading, true) : text;
+  const text = type === "text" ? (block.text ?? "{wert}").replaceAll("{wert}", value) : value, words = block.word && type !== "text" ? formatReading(block, reading, true) : text, tap = type !== "text" && type !== "image" && !!(block.action ?? block.longAction);
   // Room for the digits a number will soon have: "9" for "100", "7.4" for "12.3". A time never gets longer.
   const number = type !== "text" && !block.word && (text === "—" || /^[-+−]?\d[\d.,:]*(\s[ap]\.?\s?m\.?)?$/i.test(text));
   const digits = text === "—" ? "888" : (reading.value == null ? "" : "8".repeat(Math.max(0, (block.decimals ? 2 : 3) - String(Math.trunc(Math.abs(reading.value))).length))) + text.replace(/\d/g, "8");
-  return { block, reading, color, text, part: { type, size, label, unit, ...(number ? { text: digits } : { text: words, words: true }), ...(block.newer ? { sign: true } : {}) } };
+  return { block, reading, color, text, part: { type, size, label, unit, ...(number ? { text: digits } : { text: words, words: true }), ...(block.newer ? { sign: true } : {}), ...(tap ? { tap } : {}) } };
 }
 
-/** The parts of a widget as the arrangement sees them, for the editor (which sizes change something). */
-export const partsOf = (custom: CustomWidget, ctx: Context) => custom.blocks.flatMap((block) => { const shown = showBlock(block, ctx); return shown ? [{ id: block.id, part: shown.part }] : []; });
+/** The parts of a widget as the arrangement sees them, for the editor (which sizes change something). `open`: one that counts
+ * as if it showed, also while a rule hides it. */
+export const partsOf = (custom: CustomWidget, ctx: Context, open?: string) => custom.blocks.flatMap((block) => { const shown = showBlock(block, ctx, block.id === open); return shown ? [{ id: block.id, part: shown.part }] : []; });
 
 function BlockView({ shown: { block, reading, color, text, part }, face, span, history, sign: Sign, execute }: { shown: Shown; face: Face; span?: number; history: number[]; sign?: LucideIcon; execute: (action: Action | undefined) => void }) {
   const press = usePress(block.action ? () => execute(block.action) : undefined, block.longAction ? () => execute(block.longAction) : undefined), sketch = useContext(SketchContext);
@@ -120,10 +121,11 @@ function BlockView({ shown: { block, reading, color, text, part }, face, span, h
   // A value with an action is operable like a button (keyboard, screen reader), however it looks: Enter or Space runs the tap
   // action, or the long-press action when only that one is set.
   const operable = action && { role: "button", tabIndex: 0, "aria-label": whole, ...press, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); execute(action); } } };
-  const props = { className: `cw-block cw-${block.type} cw-size-${block.size ?? "m"}`, "data-look": face.look, "data-cut": !face.whole || undefined,
+  const props = { className: `cw-block cw-${block.type} cw-size-${block.size ?? "m"}`, "data-look": face.look, "data-cut": !face.whole || undefined, "data-under": face.under || undefined, "data-tap": part.tap || undefined, "data-rows": (face.rows ?? 0) > 1 || undefined, "data-story": (block.type === "text" && text.length > 24) || undefined,
     // The editor finds its parts by the id; a long press of a part's own is not the card's (Grid.tsx).
     "data-block": block.id, "data-hold": block.longAction ? "" : undefined, title: face.whole && !face.bare ? undefined : whole,
-    style: { "--block-color": color ?? block.color ?? "var(--accent)", "--label": px(face.label), "--font": px(face.font), "--lines": face.lines, "--mark": px(face.mark), ...(span ? { gridColumn: `span ${span}` } : {}) } as CSSProperties };
+    // Numbers keep the colour of the text unless the person or a rule gives them one; the accent is for what is filled or on.
+    style: { "--block-color": color ?? block.color ?? "var(--accent)", "--tone": color ?? block.color, "--label": px(face.label), "--font": px(face.font), "--lines": face.lines, "--mark": px(face.mark), "--rows": face.rows || undefined, "--wide": face.wide ? px(face.wide) : undefined, ...(span ? { gridColumn: `span ${span}` } : {}) } as CSSProperties };
   const fraction = Math.max(0, Math.min(1, reading.value == null ? 0 : (reading.value - (block.min ?? 0)) / ((block.max ?? 100) - (block.min ?? 0) || 1)));
   const label = block.label && <span className="cw-label">{block.label}</span>;
   const number = <strong className="cw-number" data-words={part.words} data-none={text === "—" || undefined}>{text}{part.unit && !face.bare && <small data-sign={part.unit === "%" || undefined}>{unitText(part.unit)}</small>}</strong>;
@@ -134,13 +136,13 @@ function BlockView({ shown: { block, reading, color, text, part }, face, span, h
       return <div {...props}>{!face.bare && label}<span className="cw-text-value">{text}</span></div>;
     case "value": return <div {...props} {...operable}>{label}{number}</div>;
     case "ring": {
-      const r = 42, round = 2 * Math.PI * r, ring = face.mark > 0 && <svg viewBox="0 0 100 100" aria-hidden="true">
+      const r = 45, round = 2 * Math.PI * r, ring = face.mark > 0 && <svg viewBox="0 0 100 100" aria-hidden="true">
         <circle cx="50" cy="50" r={r} className="cw-ring-track" />
         <circle cx="50" cy="50" r={r} className="cw-ring-fill" strokeDasharray={`${round * fraction} ${round}`} transform="rotate(-90 50 50)" /></svg>;
       return <div {...props} {...operable}>{label}{ring && face.look !== "sign" ? <div className="cw-dial">{ring}{number}</div> : <>{ring}{number}</>}</div>;
     }
-    case "bar": return <div {...props} {...operable}><div className="cw-head">{label}{number}</div><div className="cw-track"><span style={{ width: `${fraction * 100}%` }} /></div></div>;
-    case "graph": return <div {...props} {...operable}>{face.mark > 0 && (history.length > 1 ? <RateGraph values={history} /> : sketch && <svg className="net-graph" data-sketch="" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 26C14 26 18 14 32 16S52 32 66 27 86 12 100 18" /></svg>)}{label}{number}</div>;
+    case "bar": return <div {...props} {...operable}><div className="cw-head">{label}{number}</div>{face.mark > 0 && <div className="cw-track"><span style={{ width: `${fraction * 100}%` }} /></div>}</div>;
+    case "graph": return <div {...props} {...operable}>{face.mark > 0 && (history.length > 1 ? <RateGraph values={history} /> : sketch && <svg className="net-graph" data-sketch="" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 26C14 26 18 14 32 16S52 32 66 27 86 12 100 18" /></svg> || <i className="net-graph" aria-hidden="true" />)}{label}{number}</div>;
     case "image": return <div {...props}>{block.image ? <img src={block.image} alt={block.label ?? ""} draggable={false} /> : <span className="muted">{t("Kein Bild")}</span>}</div>;
     case "button": return <button {...props} {...press}>{Sign && face.mark > 0 && <Sign className="cw-sign" aria-hidden="true" />}<span className="cw-button-label">{text}</span>{part.note && !face.bare && <small>{part.note}</small>}</button>;
     case "toggle": { const on = reading.value === 1; // Never its word: an open microphone is called "on" in English.
@@ -190,7 +192,7 @@ export function CustomWidgetView({ custom: saved }: { custom: CustomWidget }) {
   const { execute, dialog } = useActionRunner();
   const icons = useModule(custom.blocks.some((b) => b.sign) ? signs : null);
   const blocks = custom.blocks.flatMap((block) => showBlock(block, ctx) ?? []), plan = panelPlan(blocks.map((shown) => shown.part), custom, room);
-  return <div ref={root} className={`cw cw-layout-${plan.tracks ? "grid" : custom.layout}`} data-alone={blocks.length === 1 || undefined} style={{ "--cw-columns": plan.tracks ?? 1, "--gap": px(plan.gap), "--pad-x": px(plan.pad[0]), "--pad-y": px(plan.pad[1]) } as CSSProperties}>
+  return <div ref={root} className={`cw cw-layout-${plan.tracks ? "grid" : custom.layout}`} data-alone={blocks.length === 1 || undefined} data-one={(plan.tracks ? plan.tracks === 1 : custom.layout === "column") || undefined} style={{ "--cw-columns": plan.tracks ?? 1, "--gap-x": px(plan.gap[0]), "--gap-y": px(plan.gap[1]), "--pad-x": px(plan.pad[0]), "--pad-y": px(plan.pad[1]) } as CSSProperties}>
     {blocks.map((shown, i) => <BlockView key={shown.block.id} shown={shown} face={plan.faces[i]} span={plan.spans[i]} history={history[shown.block.id] ?? []} sign={icons?.signIcon(shown.block.sign)} execute={execute} />)}
     {dialog}
   </div>;

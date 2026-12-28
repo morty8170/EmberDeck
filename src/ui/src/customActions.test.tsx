@@ -11,6 +11,7 @@ import { allByRole, cleanup, click, getByRole, key, render } from "./test/dom";
 import { fakeDeck } from "./test/fakeDeck";
 import type { Snapshot } from "./types";
 import { CustomDevice } from "./widgets/CustomDevice";
+import { WidgetIdContext } from "./widgetContext";
 
 const next: Action = { kind: "deck", action: "nextView" }, dnd: Action = { kind: "deck", action: "dnd" };
 const looks = ["value", "ring", "bar", "graph"] as const;
@@ -61,4 +62,24 @@ describe.each(looks)("on a device, a value that looks like a %s", (look) => {
     await render(<CustomDevice custom={own(look, {})} />);
     expect(allByRole("button")).toEqual([]);
   });
+});
+
+it("a curve goes on when its card is drawn anew, as when the editor lifts it out of the page", async () => {
+  const custom = own("graph", {}), view = () => <WidgetIdContext.Provider value="lifted"><CustomWidgetView custom={custom} /></WidgetIdContext.Provider>;
+  const points = () => document.querySelector(".net-graph polyline")?.getAttribute("points")?.trim().split(/\s+/).length ?? 0;
+  const next = (time: string, value: number) => act(async () => { fakeDeck.actions.setSnapshot({ ...emptySnapshot, time, sensors: [{ id: "cpu", name: "CPU", group: "Demo", kind: "Load", unit: "%", value }] } as unknown as Snapshot); });
+  await render(view());
+  for (let i = 1; i <= 5; i++) await next(`10:00:0${i}`, 20 + i);
+  const before = points();
+  expect(before).toBeGreaterThan(3);
+  // Its place is there before the first two values, so nothing jumps when they come.
+  await render(<b />);
+  await render(view());
+  await next("10:00:06", 30);
+  expect(points()).toBeGreaterThanOrEqual(before);
+});
+it("a curve keeps its place while there is nothing to draw yet", async () => {
+  await render(<CustomWidgetView custom={own("graph", { source: { kind: "sensor", id: "gone" } })} />);
+  expect(document.querySelector(".cw-graph > .net-graph")).not.toBeNull();
+  expect(document.querySelector(".net-graph polyline")).toBeNull();
 });
