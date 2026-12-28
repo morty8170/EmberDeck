@@ -130,7 +130,7 @@ function DeviceLists() {
       let fits = false, reached = from;
       for (const [i, level] of bodyLevels.entries()) {
         if (i < from) continue;
-        if (i > 0 && (document.documentElement.hasAttribute("data-fit-strict") || body.querySelector(".fit-box, .photo-frame, .cw-device, .level-cells, .quota-card, .device-empty"))) break;
+        if (i > 0 && (document.documentElement.hasAttribute("data-fit-strict") || body.querySelector(".fit-box, .photo-frame, .cw-device, .level-cells, .quota-card, .device-empty, .hdr-card"))) break;
         reached = i;
         body.dataset.fit = level;
         fitParts(body);

@@ -138,7 +138,8 @@ public partial class MainWindow
         { "display.viewBrightness", async args => await ViewBrightnessAsync(Arg.Str(args, "id"), Arg.OptUInt(args, "value")).WaitAsync(TimeSpan.FromSeconds(10)) },
         { "oled.toggle", async args => await ToggleOledAsync(args) },
         // ---- "PC-Steuerung" (MainWindow.PcControl.cs): monitors, "Nicht stören" of a device, the kitchen timers ----
-        { "display.list", _ => DisplayList() },
+        { "display.list", async args => await DisplayListAsync(args) },
+        { "display.hdr", async args => await SetHdrAsync(args) },
         { "dnd.set", args => AskDnd(args) },
         { "timer.read", _ => _kitchen.Read() },
         { "timer.start", args => StartKitchenTimer(args) },

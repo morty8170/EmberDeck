@@ -29,6 +29,7 @@ import type { CalendarResult, WindowEntry } from "./extraWidgets";
 import type { KitchenTimers } from "./kitchenTimer";
 import type { NativeLook } from "./shell/nativeLook";
 import type { DisplayList } from "./remote/displays";
+import type { HdrScreenState } from "./hdr/hdrStates";
 import type { MusicApp } from "./NowPlaying";
 import type { Listing as PhotoListing } from "./PhotoFrame";
 import type { Device, Playlist, SpotifyPlayer, Stale, Track } from "./Spotify";
@@ -300,7 +301,9 @@ export type Commands = {
   "oled.toggle": { args: { id?: string; key?: number; exitOnInput?: boolean }; result: boolean };
   /** The PC's monitors for the PC controls ("Display 2", which is the main one, which EmberDeck is on) and the OLED
    * cover; a phone or tablet gets handles as ids and, naming its OLED widget, the monitor that widget would cover. */
-  "display.list": { args: { widget?: string } | undefined; result: DisplayList };
+  "display.list": { args: { widget?: string; hdr?: boolean } | undefined; result: DisplayList };
+  /** HDR of exactly this screen on or off; the answer is what was read afterwards. While it runs the state key "hdr" says `busy`. */
+  "display.hdr": { args: { id: string; on: boolean }; result: Pick<HdrScreenState, "id" | "state" | "reason" | "busy"> };
   /** "Nicht stören" from a phone or tablet: the host asks the panel to switch it in the profile (event "dnd"). */
   "dnd.set": { args: { on: boolean }; result: true };
   // ---- the kitchen timers (host TimerService, MainWindow.PcControl.cs; a device names its widget instead of the id) ----
