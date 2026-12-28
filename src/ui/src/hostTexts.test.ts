@@ -98,6 +98,7 @@ describe("German texts of the host", () => {
     ["Services/PhoneText.cs", "bestätig", "looked for in a phone's notification to hold back one-time codes, never shown"],
     ["Services/PhoneText.cs", "lösenord", "looked for in a phone's notification, as above"],
     ["Services/TimerService.cs", "{} Minuten sind um.", "in both languages side by side"],
+    ["Services/Remote/RemoteUploadName.cs", "Datei", "the name of a received file that came without one: part of the agreement with page and app, no text"],
     ["Services/Remote/AdbLocator.cs", "adb darf nicht als Server", "a mistake in the code: the call is not in the list of allowed ones"],
     ["Services/Remote/AdbLocator.cs", "adb-Option ohne gültigen Wert.", "a mistake in the code, as above"],
     ["Services/Remote/AdbLocator.cs", "adb darf keinen eigenen Server-Socket", "a mistake in the code, as above"],
