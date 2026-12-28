@@ -158,7 +158,7 @@ describe("device catalogue, paired sizes", () => {
       const target = { widgets: [existing], raster: { columns, portrait }, form };
       const before = structuredClone(target);
       const kinds = Object.keys(widgetCatalog) as WidgetKind[];
-      expect(kinds).toHaveLength(34);
+      expect(kinds).toHaveLength(37);
       for (const kind of kinds) {
         const next = probe(kind);
         const options = sizeOptions(next, target);

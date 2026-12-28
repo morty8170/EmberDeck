@@ -19,7 +19,7 @@ describe("home network feeds (same rule as the host's SafeHttp.LooksLocal)", () 
 import { defaultProfile, newWidget, validateProfile, widgetCatalog } from "./profile";
 import type { Widget, WidgetKind } from "./types";
 
-const kinds: WidgetKind[] = ["notes", "checklist", "photos", "storage", "batteries", "powerplan", "news", "markets", "github", "friends"];
+const kinds: WidgetKind[] = ["notes", "checklist", "photos", "storage", "batteries", "powerplan", "news", "markets", "github", "friends", "hdr", "capture", "phone"];
 
 describe("picture frame errors", () => {
   it("stops once every picture failed in a row (at most five) and tries again after five minutes", () => {
@@ -97,10 +97,14 @@ describe("new widget kinds", () => {
       ["markets", { marketSymbols: [{ id: "m", kind: "stock", symbol: "<script>" }] }],
       ["github", { githubRepos: ["not a repo"] }],
       ["friends", { friendFavorites: ["123"] }],
+      ["capture", { captureKeys: [] }],
+      ["capture", { captureKeys: ["area", "area"] }],
+      ["capture", { captureKeys: ["x".repeat(41)] }],
       ["clock", { timeZone: "Mars/Olympus" }],
       // A field of another kind (copied configuration) is refused.
       ["clock", { notes: [] }],
       ["notes", { clockStyle: "analog" }],
+      ["photos", { captureKeys: ["area"] }],
     ];
     for (const [kind, config] of bad) expect(validFeatureConfig(kind, config), `${kind} ${JSON.stringify(config).slice(0, 60)}`).toBe(false);
     const p = defaultProfile();

@@ -7,12 +7,13 @@ import { nameWidth } from "../evenRow";
 
 /** A block as the arrangement sees it. `text`: a value at the widest it will soon be ("888" for "9"), so nothing jumps
  * while it changes, or with `words` a text that may take several lines; for a button or switch its name. `note`: what a
- * button shows under its name. `alone`: the only block, which has the card for itself (set here). */
-export interface Part { type: BlockType; size?: "s" | "m" | "l"; label?: string; text: string; unit?: string; words?: boolean; note?: string; alone?: boolean }
+ * button shows under its name. `alone`: the only block, which has the card for itself (set here). `sign`: a text that gives
+ * way to a sign where it would be cut (one of a later version). */
+export interface Part { type: BlockType; size?: "s" | "m" | "l"; label?: string; text: string; unit?: string; words?: boolean; note?: string; alone?: boolean; sign?: boolean }
 /** How a block is drawn, sizes in px at the normal text size. "stack": caption above the value, a switch above its name;
  * "side": the ring (with its number in it) or the switch beside the words; "sign": a small ring in front of caption and
  * value; "line": caption at the left, value at the right, a switch only as the colour of its surface. `mark`: a ring's diameter,
- * the height of a bar, a graph or a switch (0: no room). `bare`: without its unit or note, which has no room. `whole`: nothing of it
+ * the height of a bar, a graph or a switch (0: no room), or the side of a sign in place of a text. `bare`: without its unit, note or (over a sign) caption, which has no room. `whole`: nothing of it
  * is cut; `good`: how well it reads. */
 export interface Face { look: "stack" | "side" | "sign" | "line"; label: number; font: number; lines: number; mark: number; bare?: boolean; whole: boolean; good: number }
 /** `tracks`: columns of the raster in which each block takes its `spans`; null: one row or column, as built. `pad`: the margin
@@ -74,9 +75,17 @@ function shown(p: Part, w: number, h: number, only?: Face["look"]): Face {
   const named = { label: label?.font ?? 12 }, titled = label?.whole ?? true;
 
   if (p.type === "text") {
-    const story = p.text.length > 24, most = story ? clamp(14, 9 + .045 * Math.min(w, h * 2), 26) : Math.min(.5 * rest, 10 + .11 * w, p.alone ? 110 : p.size === "l" ? 64 : 48);
-    const words = wordsFit(p.text, w, rest, most, 13);
-    return face({ ...words, ...named, whole: words.whole && titled, good: Math.min(words.font / 16, 1.4) - (words.whole && titled ? 0 : 1) });
+    const story = p.text.length > 24, below = (title: typeof label) => {
+      const rest = h - (title ? title.lines * title.font * LINE + 2 : 0), titled = title?.whole ?? true;
+      const words = wordsFit(p.text, w, rest, story ? clamp(14, 9 + .045 * Math.min(w, h * 2), 26) : Math.min(.5 * rest, 10 + .11 * w, p.alone ? 110 : p.size === "l" ? 64 : 48), 13), whole = words.whole && titled;
+      return { rest, titled, all: { ...words, label: title?.font ?? 12, whole, good: Math.min(words.font / 16, 1.4) - (whole ? 0 : 1) } };
+    };
+    const first = below(label);
+    if (!p.sign || first.all.whole) return face(first.all);
+    // Before the sentence gives way to its sign, the caption takes the smallest letters in all the lines it needs.
+    const { rest, titled, all } = p.label ? below(wordsFit(p.label, w, .6 * h, 12, 12)) : first, bare = !titled || rest < 16, alone = below(null).all;
+    // The name goes before the sentence does: that one says why the block shows nothing.
+    return face(all.whole ? all : alone.whole ? { ...alone, bare: true } : { ...all, bare, mark: Math.min(26, w, bare ? h : rest) });
   }
 
   // One line: caption at the left, value at the right; a graph stands between them, a bar below.

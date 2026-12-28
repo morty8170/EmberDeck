@@ -50,7 +50,7 @@ public sealed partial class TimerService : IDisposable
     private readonly object _gate = new();
     private readonly Dictionary<string, Kitchen> _timers = new(StringComparer.Ordinal);
     private readonly Func<DateTimeOffset> _now;
-    private readonly System.Threading.Timer? _tick;
+    private readonly ITimer? _tick;
     private bool _disposed;
 
     /// <summary>Something changed (a command, a timer ran out, a hand-over).</summary>
@@ -62,10 +62,11 @@ public sealed partial class TimerService : IDisposable
 
     /// <param name="now">The clock (tests).</param>
     /// <param name="schedule">False: no timer of its own, <see cref="Check"/> is called by hand (tests).</param>
-    public TimerService(Func<DateTimeOffset>? now = null, bool schedule = true)
+    /// <param name="time">Where its own timer comes from (tests).</param>
+    public TimerService(Func<DateTimeOffset>? now = null, bool schedule = true, TimeProvider? time = null)
     {
         _now = now ?? (() => DateTimeOffset.UtcNow);
-        if (schedule) _tick = new System.Threading.Timer(_ => Check(), null, Timeout.Infinite, Timeout.Infinite);
+        if (schedule) _tick = (time ?? TimeProvider.System).CreateTimer(_ => Check(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
     }
 
     /// <summary>The timers as the interface reads them: <c>{ now, timers: { id: { duration, end, remaining, dndSet, rang } } }</c>
@@ -342,16 +343,17 @@ public sealed partial class TimerService : IDisposable
     private void Schedule()
     {
         if (_tick == null) return;
-        long due;
         lock (_gate)
         {
             if (_disposed) return;
             var ends = _timers.Values.Where(t => t.Ends != null).Select(t => t.Ends!.Value)
                 .Concat(_timers.Values.Where(t => t.Alarm != null).Select(t => t.Alarm!.Value.AddSeconds(AlarmMaxSeconds))).ToList();
-            due = ends.Count == 0 ? Timeout.Infinite : (long)Math.Clamp((ends.Min() - _now()).TotalMilliseconds + 20, 0, 60_000);
+            var due = ends.Count == 0 ? Timeout.InfiniteTimeSpan : TimeSpan.FromMilliseconds(Math.Clamp((ends.Min() - _now()).TotalMilliseconds + 20, 0, 60_000));
+            // Armed under the lock: two threads that plan at once (a timer ends, another one starts) must not leave the
+            // older plan, or none, as the last word.
+            try { _tick.Change(due, Timeout.InfiniteTimeSpan); }
+            catch (ObjectDisposedException) { /* closing */ }
         }
-        try { _tick.Change(due, Timeout.Infinite); }
-        catch (ObjectDisposedException) { /* closing */ }
     }
 
     private static JsonObject Json(Kitchen timer) => new()

@@ -405,7 +405,7 @@ public partial class MainWindow : Window
         var named = wide.FirstOrDefault(w => low && w.Page == _page).Title;
         TitleText.Text = named != null ? "EmberDeck Setup · " + named.Text : "EmberDeck Setup";
         var narrow = width < 600;
-        ArrangeColumns(narrow);
+        ArrangeColumns(narrow, rights: narrow ? 1 : width < 760 ? 2 : 3);
         // The pictures stand above the words, in a narrow window beside them. An 800 × 480 panel shows them smaller, so
         // the whole page stays in sight.
         var tight = height < 480;
@@ -420,8 +420,9 @@ public partial class MainWindow : Window
         foreach (var icon in new[] { RightsAllIcon, RightsViewIcon, RightsOwnIcon }) icon.Visibility = width >= 600 && width < 760 ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    /// <summary>Tiles, switches and answers beside each other, or below each other in a narrow window.</summary>
-    private void ArrangeColumns(bool narrow)
+    /// <summary>Tiles, switches and answers beside each other, or below each other in a narrow window; the switches of the
+    /// rights page in <paramref name="rights"/> columns.</summary>
+    private void ArrangeColumns(bool narrow, int rights)
     {
         ScopeTiles.Columns = narrow ? 1 : 2;
         // An update has one switch left there: over the whole width, below the driver's.
@@ -438,12 +439,14 @@ public partial class MainWindow : Window
         UsageLaterBeside.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
         UsageTiles.Columns = RightsTiles.Columns = narrow ? 1 : 3;
         (UsageNext.Rows, UsageNext.Columns) = narrow ? (0, 1) : (1, 0);
-        RightsGap.Width = new GridLength(narrow ? 0 : 32);
-        RightsSecond.Width = narrow ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+        RightsGap.Width = new GridLength(rights == 1 ? 0 : rights == 2 ? 32 : 20);
+        RightsSecond.Width = rights == 1 ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+        RightsThirdGap.Width = new GridLength(rights == 3 ? 20 : 0);
+        RightsThird.Width = rights == 3 ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
         for (var i = 0; i < _rightRows.Count; i++)
         {
-            Grid.SetRow(_rightRows[i].Box, narrow ? i : i / 2);
-            Grid.SetColumn(_rightRows[i].Box, narrow ? 0 : i % 2 * 2);
+            Grid.SetRow(_rightRows[i].Box, i / rights);
+            Grid.SetColumn(_rightRows[i].Box, i % rights * 2);
         }
     }
 
@@ -664,7 +667,7 @@ public partial class MainWindow : Window
     /// <summary>The answer and what it hands over (DeviceRightsChoice.State); the page only shows it.</summary>
     private readonly DeviceRightsChoice.State _rights = new();
 
-    /// <summary>One switch per row of DeviceRightsChoice.Items, in its order, for "Selbst wählen". Two beside each other,
+    /// <summary>One switch per row of DeviceRightsChoice.Items, in its order, for "Selbst wählen". Up to three beside each other,
     /// read line by line (ArrangeColumns).</summary>
     private void BuildRightRows()
     {

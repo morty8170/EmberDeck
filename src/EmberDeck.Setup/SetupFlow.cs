@@ -78,21 +78,25 @@ public static class DeviceRightsChoice
             "Sperren, Energie sparen, Abmelden, Neustart, Herunterfahren, EmberDeck aktualisieren",
             "Lock, displays off, sleep, hibernate, sign out, restart, shut down, update EmberDeck"),
         new Item("pcControl", "PC-Steuerung", "PC controls",
-            "Helligkeit, „Nicht stören“, Energiesparplan, OLED-Schutz, Küchentimer, Fensterwechsler",
-            "Brightness, “Do not disturb”, power plan, OLED protection, kitchen timer, window switcher"),
+            "Helligkeit, „Nicht stören“, Energiesparplan, OLED-Schutz, Küchentimer, Fensterwechsler, HDR, Aufnahme",
+            "Brightness, “Do not disturb”, power plan, OLED protection, kitchen timer, window switcher, HDR, capture"),
         new Item("discord", "Discord bedienen", "Control Discord",
             "Mikrofon, Ton, Server und Sprachkanäle ansehen, beitreten oder verlassen", "Microphone, sound, browse servers and voice channels, join or leave"),
         new Item("approvals", "KI-Freigaben", "AI approvals",
             "Anfragen von Claude Code und Codex annehmen oder ablehnen", "Allow or deny requests from Claude Code and Codex"),
+        new Item("files", "Dateien an den PC senden", "Send files to the PC",
+            "Fotos und andere Dateien in einen eigenen Ordner", "Photos and other files into a folder of their own"),
         new Item("data", "Alle Datenbereiche", "All data areas",
-            "System, Medien, Wetter, Spiele, Smart Home, KI-Agenten, Kalender, Notizen, Fotos, Meldungen, Discord-Sprachkanal, Steam-Freunde, Fenster",
-            "System, media, weather, games, smart home, AI agents, calendar, notes, photos, notifications, Discord voice channel, Steam friends, windows"),
+            "Auch Kalender, Notizen, Fotos, Meldungen, Discord, Steam-Freunde, Fenster",
+            "Also calendar, notes, photos, notifications, Discord, Steam friends, windows"),
     };
 
-    private const int ControlIndex = 0, DataIndex = 7;
+    private const int ControlIndex = 0;
+    /// <summary>"Alle Datenbereiche": the last row, the only one that does not need "Bedienen".</summary>
+    private static readonly int DataIndex = Items.Count - 1;
 
     /// <summary>The order of the written token list (RemoteDefaults.SetupTokens), which is not the order of the rows.</summary>
-    private static readonly string[] TokenOrder = { "control", "launch", "haScripts", "pcActions", "pcControl", "discord", "approvals", "data" };
+    private static readonly string[] TokenOrder = { "control", "launch", "haScripts", "pcActions", "pcControl", "discord", "approvals", "files", "data" };
 
     /// <summary>Every token the app's setup list knows, besides "view" (RemoteDefaults.SetupTokens).</summary>
     public static IEnumerable<string> AllTokens => TokenOrder;
@@ -124,14 +128,14 @@ public static class DeviceRightsChoice
 
     /// <summary>
     /// The sentence below the tiles: what the answer includes, so nothing hides behind one word. It names what reaches
-    /// further than the dashboard itself (starting programs, PC actions, AI approvals) and that private things are among
+    /// further than the dashboard itself (starting programs, PC actions, AI approvals, files) and that private things are among
     /// the data areas. Empty for "Selbst wählen": there the rows say it.
     /// </summary>
     public static string Includes(Answer answer, bool english) => answer switch
     {
         Answer.Everything => english
-            ? "This covers starting programs, PC actions such as shutting down, AI approvals and all data areas, including calendar, notes and photos."
-            : "Dazu gehören: Programme starten, PC-Aktionen wie Herunterfahren, KI-Freigaben und alle Datenbereiche, auch Kalender, Notizen und Fotos.",
+            ? "This covers starting programs, PC actions such as shutting down, AI approvals, sending files to the PC and all data areas, including calendar, notes and photos."
+            : "Dazu gehören: Programme starten, PC-Aktionen wie Herunterfahren, KI-Freigaben, Dateien an den PC senden und alle Datenbereiche, auch Kalender, Notizen und Fotos.",
         Answer.ViewOnly => english
             ? "All data areas are visible, including calendar, notes and photos."
             : "Zu sehen sind alle Datenbereiche, auch Kalender, Notizen und Fotos.",

@@ -21,13 +21,15 @@ public sealed record RemoteConfig(RemoteUsage Usage, bool Enabled, int Port, str
     public RemoteDefaults DeviceDefaults { get; init; } = RemoteDefaults.Conservative;
 
     /// <summary>Which state of the device rights this file has seen ("grantsVersion"): missing = 1, from before device
-    /// defaults; <see cref="CurrentGrantsVersion"/> once the one-time raise of existing devices (F2) or a new install's
-    /// choice is in place. Read as the higher of remote.json and <see cref="GrantsFileName"/>, so an older EmberDeck that
+    /// defaults; <see cref="CurrentGrantsVersion"/> once every step for existing devices (RemoteController.GrantsSteps; the
+    /// first is the one-time raise, F2) or a new install's choice is in place. Read as the higher of remote.json and <see cref="GrantsFileName"/>, so an older EmberDeck that
     /// rewrote remote.json never makes the raise run a second time.</summary>
     public int GrantsVersion { get; init; } = 1;
 
-    /// <summary>The version of the device rights this EmberDeck brings (the one-time raise sets it).</summary>
-    public const int CurrentGrantsVersion = 2;
+    /// <summary>The version of the device rights this EmberDeck brings: 2 since 0.31 (everything by default), 3 since 0.36
+    /// ("Dateien an den PC senden"). Raising it needs a step of its own in RemoteController.GrantsSteps that says exactly
+    /// which device gets what; without one nobody gets anything, and a test fails.</summary>
+    public const int CurrentGrantsVersion = 3;
 
     /// <summary>How many paired devices the one-time raise gave more rights ("grantsNotice"), while its card in the device
     /// centre is not closed; null: no card. Written before the devices are raised and kept until "Schließen", so a start

@@ -39,7 +39,7 @@ public sealed class LauncherStartTests
         Assert.Equal(["Aktion abgebrochen."], answers);
         Assert.Equal(before, LogLines());
         // A real failure is still logged.
-        await bridge.ReceiveAsync(Dashboard, """{"id":"b","method":"shortcut.run","args":{"type":"teleport","target":"x"}}""");
+        await bridge.ReceiveAsync(Dashboard, """{"id":"b","method":"shortcut.run","args":{"type":"system","target":"x"}}""");
         Assert.Equal("Unbekannter Aktionstyp.", answers[^1]);
         Assert.Equal(before + 1, LogLines());
     }

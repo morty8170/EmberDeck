@@ -112,6 +112,15 @@
   &[data-step=debug] { --pair-picture: clamp(164px, 27vh, 270px); }
   &[data-step=done] { --pair-picture: clamp(172px, 28vh, 280px); }
 }
+/* The longest word of these titles is as wide as its column with large print: the title gets smaller before it is cut. */
+.step-pair > .setup-text { container-type: inline-size; }
+.setup .setup-body.step-pair .setup-text h1 { font-size: max(13px, min(calc(clamp(26px, 2.7vw, 42px) * var(--font-scale)), 11.6cqi)); }
+/* A picture never takes the room of the text beside it (a tight one is only as wide as its device anyway). */
+:root[data-ultra] .app .setup .pairing .pairing-picture:not(:has(> [data-tight])) { max-width: 52cqi; }
+/* The QR code leaves the short code beside it the room for its two halves (12.4 em: one half in its large type). */
+@container pairing (min-width: 28em) {
+  :root[data-ultra] .app .setup .pairing .pairing-picture:has(.pairing-qr-box) { max-width: calc(100cqi - 36px - 12.4em); }
+}
 
 /* ===== The device's pages ===== */
 .devicelayout-step { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(240px, .9fr) minmax(0, 1.15fr); gap: 16px; }
@@ -173,7 +182,15 @@
     .network-lines { grid-template-columns: minmax(0, 1fr) auto; }
     .network-line > .primary-button:not(:only-child) { grid-column: 2; }
   }
+  .setup .setup-body.step-pair .setup-text h1 { font-size: max(13px, min(calc(22px * var(--font-scale)), 11.6cqi)); }
   :root[data-ultra] .app .setup .pairing { --pair-text: max(14px, calc(14.5px * var(--font-scale))); }
+  /* Few lines fit here: the QR code and its text stay beside each other with large print too (pairing.css puts them below
+     each other), so both codes are in sight together. */
+  @container pairing (min-width: 24em) and (max-width: 28em) {
+    :root[data-ultra] .app .setup .pairing .pairing-step:has(.pairing-qr-box) { grid-template-columns: auto minmax(0, 1fr); justify-items: stretch; gap: 20px; }
+    :root[data-ultra] .app .setup .pairing .pairing-picture:has(.pairing-qr-box) { width: calc(100cqi - 20px - 12.4em); }
+    :root[data-ultra] .app .setup .pairing .pairing-code-box { gap: 0; }
+  }
   .page-picture { width: 36px; height: 36px; }
   .devicelayout-choices .preset-list { gap: 4px; }
   .devicelayout-choices .preset-list button { grid-template-columns: 36px minmax(0, 1fr); min-height: 44px; padding: 3px 12px 3px 8px; }

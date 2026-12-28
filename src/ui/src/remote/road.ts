@@ -4,8 +4,8 @@
 // asked and nothing has to be set up on the phone. What this file adds to that:
 // - The route. The PC's signed-in session names it ({"t":"vpn"}, checked with the session key); the page keeps it with its
 //   key, so a start on the road finds the PC too, and forgets it when the PC says that the remote access is off.
-// - The page itself. While the remote access runs the PC lets the browser keep the start page (RemoteStatic.StartCache), so
-//   the icon opens where its address does not answer. A page from before the remote access was switched on may not reach the
+// - The page itself. The PC lets the browser keep the start page of home (RemoteStatic.StartCache), so the icon opens where
+//   its address does not answer: on the road, and at home while the PC sleeps or is off (ConnectionState.tsx says so then). A page from before the remote access was switched on may not reach the
 //   VPN address (its content policy names none): it loads once anew at home. And while the PC is near the page renews what
 //   the browser keeps and fetches the parts it has not shown yet.
 // - A page that no longer fits. After an update on the PC the page loads anew from home; on the road, where it cannot, the
@@ -15,7 +15,7 @@ import { useEffect, useEffectEvent, useRef } from "react";
 import { preloadParts } from "../lazyPart";
 import { appBridge } from "./appBridge";
 import { vpnRoute } from "./handover";
-import { cablePage } from "./pairing";
+import { cablePage, ICON_SEARCH } from "./pairing";
 import type { RemoteLink } from "./remoteLink";
 import { onVpnRoute } from "./route";
 import type { SocketLike, VpnRoute } from "./socketTransport";
@@ -83,15 +83,16 @@ function mayReloadFor(sockets: string): boolean {
 export const PRELOAD_AFTER_MS = 3_000;
 
 interface RoadTools { allows: (url: string) => Promise<boolean>; reload: () => void; preload: () => Promise<void> }
-const roadTools: RoadTools = { allows: (url) => policyAllows(url), reload: () => location.reload(), preload: async () => { await refreshStart(); await preloadParts(); } };
+const roadTools: RoadTools = { allows: (url) => policyAllows(url), reload: () => { void refreshStart().finally(() => location.reload()); }, preload: async () => { await refreshStart(); await preloadParts(); } };
 
-/** While the PC is near: what this page needs to work on the road (see above). */
+/** While the PC is near: what this page needs to start without it and to work on the road (see above). */
 export function useRoadReady({ allows, reload, preload }: RoadTools = roadTools) {
   const state = useLinkState();
-  // (While the PC's remote access is away for a moment, its start page neither names the way nor may stay in the browser:
-  // fetched then, it would take the place of the good one.)
-  const near = state?.role === "remote" && state.state === "open" && state.paired && !state.road && !!state.vpnOpen && pageAtHome();
-  const sockets = near ? roadSockets(state.vpn).join(" ") : "";
+  const near = state?.role === "remote" && state.state === "open" && state.paired && !state.road && pageAtHome();
+  const sockets = near && state.vpnOpen ? roadSockets(state.vpn).join(" ") : "";
+  // (While the PC's remote access is away for a moment, its start page does not name the way: fetched then, it would take the
+  // place of the good one. The PC says when the way is gone for good; until then the page waits.)
+  const renews = near && (!!state.vpnOpen || !state.vpn);
   // Once per route: what the policy allows does not change while the page lives.
   const checked = useRef("");
   const check = useEffectEvent(async (wanted: string) => {
@@ -102,18 +103,23 @@ export function useRoadReady({ allows, reload, preload }: RoadTools = roadTools)
   const fetchParts = useEffectEvent(() => { void preload(); });
   useEffect(() => { if (sockets) void check(sockets); }, [sockets]);
   useEffect(() => {
-    if (!sockets) return;
+    if (!renews) return;
     const timer = window.setTimeout(() => fetchParts(), PRELOAD_AFTER_MS);
     return () => window.clearTimeout(timer);
-  }, [sockets]);
+  }, [renews, sockets]);
 }
 
 /** The files a start asks for besides the hashed ones (RemoteStatic.IsStartFile), asked for anew at the PC and kept again.
  * ("no-cache", not "reload": that one lets Chromium forget the kept file at once, also when the way home breaks meanwhile.) */
 export const START_FILES = ["/", "/assets/boot.js", "/manifest.webmanifest"];
-export async function refreshStart() {
-  const all = Promise.allSettled(START_FILES.map((path) => fetch(path, { cache: "no-cache", credentials: "omit" }).then((answer) => answer.arrayBuffer())));
+/** The icon's address is the same page, but the browser keeps it as one of its own. */
+const startFiles = () => { try { return location.pathname === "/" && location.search === ICON_SEARCH ? [...START_FILES, "/" + ICON_SEARCH] : START_FILES; } catch { return START_FILES; } };
+/** True when the PC gave the page itself: only then may the page that is open now make way for it. */
+export async function refreshStart(): Promise<boolean> {
+  let there = false;
+  const all = Promise.allSettled(startFiles().map((path) => fetch(path, { cache: "no-cache", credentials: "omit" }).then((answer) => { if (path === "/") there = true; return answer.arrayBuffer(); })));
   await Promise.race([all, new Promise((resolve) => setTimeout(resolve, 5_000))]);
+  return there;
 }
 
 /** How this page gets the one that fits the PC's version, or null when neither way is open right now. What a start needs is

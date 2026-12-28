@@ -13,24 +13,27 @@ namespace EmberDeck.Services.Remote;
 /// <param name="HaScripts">Home Assistant scripts and scenes.</param>
 /// <param name="PcActions">"PC-Aktionen" (R42).</param>
 /// <param name="PcControl">"PC-Steuerung": brightness, "Nicht stören", power plan, OLED protection, kitchen timer, window
-/// switcher.</param>
+/// switcher, HDR, capture.</param>
 /// <param name="DiscordControl">"Discord bedienen": microphone, sound, looking through servers and voice channels, joining,
 /// leaving and keeping one as a favourite.</param>
 /// <param name="AgentApprovals">"KI-Freigaben": allow or deny the requests of Claude Code and Codex.</param>
-public sealed record RemoteDefaults(RemoteTier Tier, RemoteScopes Scopes, bool HaScripts, bool PcActions, bool PcControl, bool DiscordControl, bool AgentApprovals)
+/// <param name="Files">"Dateien an den PC senden": files into the one folder of their own on the PC (0.36).</param>
+/// <remarks><see cref="RemoteDevice.PhoneNotices"/> is left out on purpose: no default, no installer and no "Alles erlauben"
+/// ever switches on that a phone's notifications come to the PC.</remarks>
+public sealed record RemoteDefaults(RemoteTier Tier, RemoteScopes Scopes, bool HaScripts, bool PcActions, bool PcControl, bool DiscordControl, bool AgentApprovals, bool Files)
 {
     /// <summary>What a device got before device defaults existed: "Nur ansehen" with <see cref="RemoteScopes.Default"/>,
     /// no right of its own. Also what a missing or damaged "deviceDefaults" reads as (fail-closed).</summary>
-    public static RemoteDefaults Conservative { get; } = new(RemoteTier.View, RemoteScopes.Default, false, false, false, false, false);
+    public static RemoteDefaults Conservative { get; } = new(RemoteTier.View, RemoteScopes.Default, false, false, false, false, false, false);
 
     /// <summary>Everything ticked: "Programme starten", every data area, every right of its own (the installer's and the
     /// setup's preselection, and the one-time raise of existing devices, F2).</summary>
-    public static RemoteDefaults Everything { get; } = new(RemoteTier.Launch, RemoteScopes.All, true, true, true, true, true);
+    public static RemoteDefaults Everything { get; } = new(RemoteTier.Launch, RemoteScopes.All, true, true, true, true, true, true);
 
     /// <summary>The tokens of the installer and the setup (<see cref="FromSetupTokens"/>), in the order of the rights
     /// model. "data" stands for every data area; "view" is "Nur ansehen" as a choice of its own (everything unticked,
     /// ruling R12).</summary>
-    public static readonly IReadOnlyList<string> SetupTokens = ["view", "control", "launch", "haScripts", "pcActions", "pcControl", "discord", "approvals", "data"];
+    public static readonly IReadOnlyList<string> SetupTokens = ["view", "control", "launch", "haScripts", "pcActions", "pcControl", "discord", "approvals", "files", "data"];
 
     /// <summary>The same defaults as the host may keep them: a tier that is none counts as "Nur ansehen", data areas the
     /// host does not know are dropped, and "Nur ansehen" carries no right of its own.</summary>
@@ -38,7 +41,7 @@ public sealed record RemoteDefaults(RemoteTier Tier, RemoteScopes Scopes, bool H
     {
         var tier = Enum.IsDefined(Tier) ? Tier : RemoteTier.View;
         var grants = tier >= RemoteTier.Control;
-        return new RemoteDefaults(tier, Scopes & RemoteScopes.All, grants && HaScripts, grants && PcActions, grants && PcControl, grants && DiscordControl, grants && AgentApprovals);
+        return new RemoteDefaults(tier, Scopes & RemoteScopes.All, grants && HaScripts, grants && PcActions, grants && PcControl, grants && DiscordControl, grants && AgentApprovals, grants && Files);
     }
 
     /// <summary>The installer's or the setup's choice as a comma list of <see cref="SetupTokens"/> (case and spaces do
@@ -60,10 +63,10 @@ public sealed record RemoteDefaults(RemoteTier Tier, RemoteScopes Scopes, bool H
         }
         if (tokens.Count == 0) return null;
         bool Has(string token) => tokens.Contains(token);
-        var grant = Has("haScripts") || Has("pcActions") || Has("pcControl") || Has("discord") || Has("approvals");
+        var grant = Has("haScripts") || Has("pcActions") || Has("pcControl") || Has("discord") || Has("approvals") || Has("files");
         var tier = Has("launch") ? RemoteTier.Launch : Has("control") || grant ? RemoteTier.Control : RemoteTier.View;
         return new RemoteDefaults(tier, Has("data") ? RemoteScopes.All : RemoteScopes.Default,
-            Has("haScripts"), Has("pcActions"), Has("pcControl"), Has("discord"), Has("approvals")).Normalized();
+            Has("haScripts"), Has("pcActions"), Has("pcControl"), Has("discord"), Has("approvals"), Has("files")).Normalized();
     }
 
     /// <summary>"deviceDefaults" as remote.json and "remote.defaults" carry it (commands.ts: DeviceDefaults): the tier and
@@ -82,6 +85,7 @@ public sealed record RemoteDefaults(RemoteTier Tier, RemoteScopes Scopes, bool H
             ["pcControl"] = normalized.PcControl,
             ["discordControl"] = normalized.DiscordControl,
             ["agentApprovals"] = normalized.AgentApprovals,
+            ["files"] = normalized.Files,
         };
     }
 
@@ -102,7 +106,7 @@ public sealed record RemoteDefaults(RemoteTier Tier, RemoteScopes Scopes, bool H
         }
         if (RemoteStatusView.ParseScopes(names) is not { } scopes) return Conservative;
         bool Flag(string key) => json[key] is JsonValue flag && flag.TryGetValue<bool>(out var on) && on;
-        return new RemoteDefaults(tier, scopes, Flag("haScripts"), Flag("pcActions"), Flag("pcControl"), Flag("discordControl"), Flag("agentApprovals")).Normalized();
+        return new RemoteDefaults(tier, scopes, Flag("haScripts"), Flag("pcActions"), Flag("pcControl"), Flag("discordControl"), Flag("agentApprovals"), Flag("files")).Normalized();
     }
 
     /// <summary>"remote.defaults" <c>set</c> from the PC's interface (settings, setup), read strictly: an object with a
@@ -122,11 +126,12 @@ public sealed record RemoteDefaults(RemoteTier Tier, RemoteScopes Scopes, bool H
             JsonValue value when value.TryGetValue<bool>(out var on) => on,
             _ => throw Arg.Invalid(key),
         };
-        return new RemoteDefaults(tier, scopes, Flag("haScripts"), Flag("pcActions"), Flag("pcControl"), Flag("discordControl"), Flag("agentApprovals")).Normalized();
+        return new RemoteDefaults(tier, scopes, Flag("haScripts"), Flag("pcActions"), Flag("pcControl"), Flag("discordControl"), Flag("agentApprovals"), Flag("files")).Normalized();
     }
 
     /// <summary><paramref name="device"/> with these defaults' tier, data areas and rights (normalized); its name, form,
-    /// layout, key and times stay.</summary>
+    /// layout, key and times stay, and so does "Mitteilungen dieses Handys zeigen", which is no part of any default
+    /// ("Nur ansehen" alone switches it off, like every right of its own).</summary>
     public RemoteDevice ApplyTo(RemoteDevice device)
     {
         ArgumentNullException.ThrowIfNull(device);
@@ -140,6 +145,8 @@ public sealed record RemoteDefaults(RemoteTier Tier, RemoteScopes Scopes, bool H
             PcControl = normalized.PcControl,
             DiscordControl = normalized.DiscordControl,
             AgentApprovals = normalized.AgentApprovals,
+            Files = normalized.Files,
+            PhoneNotices = device.PhoneNotices && RemoteDeviceStore.GrantsApply(normalized.Tier),
         };
     }
 }

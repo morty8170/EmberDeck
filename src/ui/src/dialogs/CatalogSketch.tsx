@@ -34,6 +34,10 @@ const sketches: Partial<Record<WidgetKind, () => ReactNode>> = {
   network: () => [box(6, 6, 34, 6, { o: .5 }), box(6, 18, 24, 9, { o: .6 }), line("52,24 66,16 80,20 94,8 108,14 122,9 136,17 152,7"),
     box(6, 44, 34, 6, { o: .5 }), box(6, 56, 24, 9, { o: .6 }), line("52,62 66,58 80,64 94,56 108,60 122,52 136,59 152,55", false)],
   powerplan: () => [6, 58, 110].flatMap((x, i) => [box(x, 14, 44, 50, { a: i === 1, o: i === 1 ? .85 : .2, r: 8 }), dot(x + 22, 33, 7, false, .7), box(x + 10, 49, 24, 5, { o: .6 })]),
+  hdr: () => [8, 86].flatMap((x, i) => [box(x, 6, 66, 40, { a: !i, o: i ? .2 : .75, r: 6 }), box(x + 26, 49, 14, 4), box(x + 16, 61, 34, 13, { a: !i, o: i ? .3 : .9, r: 6.5 })]),
+  capture: () => [box(6, 4, 46, 33, { a: true, o: .75, r: 7 }), box(6, 41, 46, 33, { o: .2, r: 7 }), box(60, 4, 94, 70, { o: .16, r: 8 }), dot(130, 22, 7, true),
+    <path key="hills" d="M60 66l26-26 20 18 13-11 35 22v-3a8 8 0 0 1-8 8H68a8 8 0 0 1-8-8z" fill="currentColor" opacity=".45" />],
+  phone: () => [box(8, 3, 36, 72, { o: .2, r: 8 }), box(20, 67, 12, 3, { o: .6 }), ...rows((y, i) => [dot(62, y + 7, 7, !i), ...text(78, y, 60 - i * 8, 74)])],
 };
 /** Widgets that can show themselves in the list once the live data has their part (a page shows them already). */
 const parts: Partial<Record<WidgetKind, (snapshot: Snapshot) => unknown>> = {

@@ -29,7 +29,7 @@ export interface Card {
  * lists, pictures and players hardly any. */
 const stiffness: Partial<Record<WidgetKind, number>> = {
   photos: .16, media: .2, clock: .24, news: .26, game: .26, notes: .3, checklist: .3, weather: .3, sensors: .3, homecontrols: .34, agents: .34, notifications: .36, markets: .38, discord: .4, windows: .4,
-  mixer: .46, friends: .46, calendar: .5, shortcuts: .5, github: .5, limits: .6, network: .6, storage: .66, controls: .66, audiodevices: .66, volume: .72, timer: .72, custom: .8, batteries: .85, power: .9, oled: 1.1, powerplan: 1.1, micmute: 1.2, dnd: 1.2,
+  mixer: .46, friends: .46, calendar: .5, shortcuts: .5, github: .5, limits: .6, network: .6, storage: .66, controls: .66, capture: .66, audiodevices: .66, volume: .72, timer: .72, custom: .8, batteries: .85, power: .9, oled: 1.1, powerplan: 1.1, hdr: 1.1, phone: 1.1, micmute: 1.2, dnd: 1.2,
 };
 /** ln(width / height) of a cell on usual phones and tablets. */
 const cellShape: Readonly<Record<Form, Readonly<Record<Side, number>>>> = { phone: { portrait: .05, landscape: .14 }, tablet: { portrait: .4, landscape: -.2 } };

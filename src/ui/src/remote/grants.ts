@@ -21,12 +21,13 @@ export type RightKey = "control" | "haScripts" | DeviceRight;
 
 /** The switches in the order of the rights model – the pairing dialog (RemotePairPrompt.cs), a device's settings, the
  * defaults, the installer and the setup use these words in this order. */
-export const rightOrder: readonly RightKey[] = ["control", "haScripts", "launch", "pcActions", "pcControl", "discordControl", "agentApprovals"];
+export const rightOrder: readonly RightKey[] = ["control", "haScripts", "launch", "pcActions", "pcControl", "discordControl", "agentApprovals", "files"];
 
 /** The switches' names (the way to a refused right names them, R43). */
 export const rightLabels: Record<RightKey, string> = {
   control: msg("Bedienen"), haScripts: msg("Home-Assistant-Skripte und Szenen"), launch: msg("Programme und Shortcuts starten"),
   pcActions: msg("PC-Aktionen"), pcControl: msg("PC-Steuerung"), discordControl: msg("Discord bedienen"), agentApprovals: msg("KI-Freigaben"),
+  files: msg("Dateien an den PC senden"),
 };
 
 /** What each switch covers (the same lines as the pairing dialog). */
@@ -35,9 +36,10 @@ export const rightDetails: Record<RightKey, string> = {
   haScripts: msg("Skripte und Szenen aus den Smart-Home-Kacheln"),
   launch: msg("Alle Shortcut-Arten, eigene Widgets, Spiele, Musik-Apps, Steam"),
   pcActions: msg("Sperren, Energie sparen, Abmelden, Neustart, Herunterfahren, EmberDeck aktualisieren"),
-  pcControl: msg("Helligkeit, „Nicht stören“, Energiesparplan, OLED-Schutz, Küchentimer, Fensterwechsler"),
+  pcControl: msg("Helligkeit, „Nicht stören“, Energiesparplan, OLED-Schutz, Küchentimer, Fensterwechsler, HDR, Aufnahme"),
   discordControl: msg("Mikrofon, Ton, Server und Sprachkanäle ansehen, beitreten oder verlassen"),
   agentApprovals: msg("Anfragen von Claude Code und Codex annehmen oder ablehnen"),
+  files: msg("Fotos und andere Dateien in einen eigenen Ordner"),
 };
 
 /** A short note beside a switch (secondary text): "KI-Freigaben" sends what the requests contain over the network. */
@@ -59,7 +61,7 @@ export const scopeLabels: Record<Scope, string> = {
 /** The grants of their own under "Rechte" (each needs the tier "Bedienen"). */
 export const grantLabels = {
   haScripts: rightLabels.haScripts, pcActions: rightLabels.pcActions, pcControl: rightLabels.pcControl, discordControl: rightLabels.discordControl,
-  agentApprovals: rightLabels.agentApprovals,
+  agentApprovals: rightLabels.agentApprovals, files: rightLabels.files,
 } as const;
 
 /** The host's commands of the tiers "Bedienen" and "Programme starten" (RemoteCommands.cs; remoteContract.test.ts
@@ -75,10 +77,11 @@ export const controlCommands: ReadonlySet<string> = new Set([
 export const launchCommands: ReadonlySet<string> = new Set(["shortcut.start", "custom.run", "games.launch", "media.launch", "media.resume", "steam.open"]);
 
 /** Why a widget shows a calm surface instead of itself (German, a msg() key): a part of a live widget the host keeps on
- * the PC ("Nur am PC möglich." for its data: what belongs to managing EmberDeck), or an unknown kind. Since the rights
- * model every dashboard widget works on a device behind its own right or data area (E10) – a kind that needs a right
- * shows the way to it – so this short line is the only reason left. */
+ * the PC ("Nur am PC möglich." for its data: what belongs to managing EmberDeck). Since the rights model nearly every
+ * dashboard widget works on a device behind its own right or data area (E10) – a kind that needs a right shows the way to it. */
 export const pcOnlyReason = msg("Dieser Teil bleibt am PC.");
+/** The same for a card that stays there as a whole ("pc-only" in remoteSupport.ts without a right for it), or an unknown kind. */
+export const pcOnlyCard = msg("Diese Karte bleibt am PC.");
 
 /** Where on the PC a refused right is switched on: the switches that are off under the device's "Rechte" (German, as msg()
  * keys), in their order there – what it may do, then what it may show. A widget missing both names both (review M-5);
@@ -99,6 +102,7 @@ export function deviceGrants(state: LinkState | null): Required<DeviceGrants> {
   return {
     launch: launchGranted(state), pcActions: control && state?.pcActions === true, pcControl: control && state?.pcControl === true,
     discordControl: control && state?.discordControl === true, agentApprovals: control && state?.agentApprovals === true,
+    files: control && state?.files === true,
   };
 }
 
@@ -110,7 +114,7 @@ export const rightWay = (state: LinkState | null, right: RightKey): GrantWay =>
 /** The way for a widget the device shows as not shared: the right that makes it live, its data areas that are off, or
  * both when both are off (otherwise the widget would still refuse after the first switch). */
 export function widgetWay(widget: Widget, state: LinkState | null): GrantWay {
-  const everything: DeviceGrants = { launch: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true };
+  const everything: DeviceGrants = { launch: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true, files: true };
   const entry = supportOf(widget, everything);
   const missing = entry.support === "live" ? entry.scopes.filter((scope) => !(state?.scopes ?? []).includes(scope)) : [];
   const right = rightFor(widget);
@@ -118,7 +122,7 @@ export function widgetWay(widget: Widget, state: LinkState | null): GrantWay {
 }
 
 /** A right of its own (beyond "PC-Aktionen") whose device entries send <method> (remoteGranted: "PC-Steuerung",
- * "Discord bedienen", "KI-Freigaben"), or null. */
+ * "Discord bedienen", "KI-Freigaben"), or null. "Dateien an den PC senden" sends none from a widget. */
 function commandRight(method: string): DeviceRight | null {
   // A command that a base entry also sends, or one of the tiers' (the PC controls' volume tile: "audio.set"), belongs to
   // the tier, not to the right whose entry repeats it (integration of lanes L5a and L8a).
@@ -173,8 +177,8 @@ export type WidgetShown = { kind: "live" } | { kind: "pc-only"; reason: string }
 /** What the device draws for a widget: itself, the reason it stays on the PC, or the way to the right it lacks. `refusal`:
  * the host refused the widget's data (widgetContext.ts). */
 export function widgetShown(widget: Widget, state: LinkState | null, refusal: Refusal | null = null): WidgetShown {
-  const shown = refusal ?? widgetAvailability(widget, state?.scopes ?? null, deviceGrants(state));
+  const own = widgetAvailability(widget, state?.scopes ?? null, deviceGrants(state)), shown = refusal ?? own;
   if (shown === "live") return { kind: "live" };
-  if (shown === "pc-only") return { kind: "pc-only", reason: t(pcOnlyReason) };
+  if (shown === "pc-only") return { kind: "pc-only", reason: t(own === "pc-only" ? pcOnlyCard : pcOnlyReason) };
   return { kind: "not-shared", way: widgetWay(widget, state) };
 }

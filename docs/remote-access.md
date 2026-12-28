@@ -118,7 +118,7 @@ Common causes:
 | **The firewall rule for VPN is missing** | Choose **Allow** and confirm the Windows prompt with **Yes**. |
 | The phone does not reach the PC on the road | Is Tailscale on the phone connected, with the same account? Phones allow only one VPN at a time: turn off another VPN on the phone. Is the PC on and EmberDeck running? |
 | The icon does not open on the road, or the page says **PC not reachable** (**PC nicht erreichbar**) there although the VPN is connected | Open EmberDeck once at home and leave it open for some seconds, so the device knows the way and keeps the page. |
-| A page asks to pair at the VPN address | Open EmberDeck again as usual, with its icon or the address of home. Or, on an iPhone or iPad, pair there with the short code. |
+| A page asks to pair at the VPN address | Open EmberDeck again as usual, with its icon or the address of home. Or, on an iPhone or iPad, pair there with the code from the PC. |
 | An Android browser shows **EmberDeck app for Android** (**EmberDeck-App für Android**) | A new Android device uses the EmberDeck app. A browser you paired before opens EmberDeck again at the address of home. |
 | The phone shows **host-mismatch** (421) | Open the address exactly as EmberDeck shows it. A Tailscale name works only after you entered it under **Advanced: Tailscale name (MagicDNS)**. |
 

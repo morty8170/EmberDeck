@@ -11,6 +11,7 @@ import {
   Blocks,
   Bot,
   CalendarDays,
+  Camera,
   ChartCandlestick,
   Clock3,
   CloudSun,
@@ -26,6 +27,7 @@ import {
   Music2,
   Newspaper,
   Power,
+  Smartphone,
   StickyNote,
   Sun,
   Timer,
@@ -51,6 +53,7 @@ import { ClockWidget } from "./widgets/Clock";
 import { ControlsWidget, DndTile, MicTile, OledWidget, VolumeTile } from "./widgets/Controls";
 import { DiscordWidget } from "./widgets/Discord";
 import { GameWidget } from "./widgets/Games";
+import { CaptureCard, HdrCard, PhoneCard } from "./widgets/lateCards";
 import { MediaCard } from "./widgets/Media";
 import { NotificationsWidget } from "./widgets/Notifications";
 import { SensorWidget } from "./widgets/Sensors";
@@ -107,6 +110,9 @@ const icons: Record<WidgetKind, ComponentType<{ size?: number; strokeWidth?: num
   markets: ChartCandlestick,
   github: GitBranch,
   friends: Users,
+  hdr: Sun,
+  capture: Camera,
+  phone: Smartphone,
 };
 export function WidgetIcon({ kind }: { kind: WidgetKind }) {
   const Icon = icons[kind];
@@ -182,5 +188,11 @@ export function WidgetContent({ widget, onOpen }: { widget: Widget; onOpen?: () 
       return <WindowsWidget />;
     case "notifications":
       return <NotificationsWidget onOpen={onOpen} />;
+    case "hdr":
+      return <HdrCard />;
+    case "capture":
+      return <CaptureCard />;
+    case "phone":
+      return <PhoneCard />;
   }
 }

@@ -4,34 +4,37 @@
 // of its own switched on brings "Bedienen" with it, and "Bedienen" switched off is "Nur ansehen" (every right of its own
 // off – the host stores them off then as well). Used for a paired device (studio/settings/DeviceSettings.tsx,
 // remote.device.set), for the rights of new devices in Einstellungen → Handy & Tablet (dialogs/RemoteSettings.tsx,
-// remote.defaults) and in the setup (onboarding/RightsStep.tsx).
+// remote.defaults) and in the setup (onboarding/RightsStep.tsx). "Mitteilungen dieses Handys zeigen" is none of these
+// rights: a switch of its own (PhoneNoticesSwitch), only in a paired device's settings.
 import "./rights.css";
 import "../locales/en-devices35";
 import { Fragment, useState } from "react";
-import type { RemoteScopeName, RemoteTierName } from "../commands";
+import type { RemoteDeviceInfo, RemoteScopeName, RemoteTierName } from "../commands";
 import { ChoiceList, Toggle } from "../dialogs/controls";
 import { t } from "../i18n";
 import { rightDetails, rightHints, rightLabels, rightOrder, scopeLabels, type RightKey } from "../remote/grants";
 import { scopeNames } from "../remote/scopes";
+import { isAppClient } from "./appCodes";
 import { WifiWarning } from "./UsbSection";
 
 /** What a device may do (a paired device's entry, or the defaults for new ones). */
 export interface Rights {
   tier: RemoteTierName; scopes: readonly RemoteScopeName[]; haScripts: boolean; pcActions: boolean;
-  pcControl?: boolean; discordControl?: boolean; agentApprovals?: boolean;
+  pcControl?: boolean; discordControl?: boolean; agentApprovals?: boolean; files?: boolean;
 }
 /** A change of the rights (the fields of remote.device.set and of DeviceDefaults). */
 export interface RightsChange {
   tier?: RemoteTierName; scopes?: RemoteScopeName[]; haScripts?: boolean; pcActions?: boolean; pcControl?: boolean; discordControl?: boolean; agentApprovals?: boolean;
+  files?: boolean;
 }
 
-type Grant = "haScripts" | "pcActions" | "pcControl" | "discordControl" | "agentApprovals";
-const grants: readonly Grant[] = ["haScripts", "pcActions", "pcControl", "discordControl", "agentApprovals"];
+type Grant = "haScripts" | "pcActions" | "pcControl" | "discordControl" | "agentApprovals" | "files";
+const grants: readonly Grant[] = ["haScripts", "pcActions", "pcControl", "discordControl", "agentApprovals", "files"];
 
 /** "Nur ansehen": the tier and every right of its own off; what the device may see stays. */
-const viewOnly: RightsChange = { tier: "view", haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false };
-/** "Alles erlauben": every right and every data area. */
-export const allowAll: RightsChange = { tier: "launch", scopes: [...scopeNames], haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true };
+const viewOnly: RightsChange = { tier: "view", haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false, files: false };
+/** "Alles erlauben": every right and every data area. A phone's notifications on the PC are not part of it (PhoneNoticesSwitch). */
+export const allowAll: RightsChange = { tier: "launch", scopes: [...scopeNames], haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true, files: true };
 
 /** Whether a switch is on: "Bedienen" from that tier on, "Programme und Shortcuts starten" for its tier, a right of its
  * own only from "Bedienen" on. */
@@ -107,6 +110,19 @@ export function RightsChoice({ rights, label, onChange }: { rights: Rights; labe
       {areas}
     </details>}
   </div>;
+}
+
+/** "Mitteilungen dieses Handys zeigen": whether the PC takes and shows what arrives on this phone. Its own switch, off until a
+ * person turns it on for this one device. It needs "Bedienen" like every right of its own, but never brings it along: who
+ * wants to see notifications has not asked for a phone that controls the PC. Offered where the EmberDeck app runs (a page in
+ * Safari cannot send any), and wherever it is on, so it can always be switched off.
+ * 0.36 base: the notices lane connects it. */
+export function PhoneNoticesSwitch({ device, onChange }: { device: RemoteDeviceInfo; onChange: (change: { phoneNotices: boolean }) => void }) {
+  const on = device.phoneNotices === true, looksOnly = device.tier === "view";
+  if (!on && !isAppClient(device.lastClient)) return null;
+  return <Toggle label={device.form === "tablet" ? t("Mitteilungen dieses Tablets zeigen") : t("Mitteilungen dieses Handys zeigen")}
+    detail={looksOnly ? t("Braucht das Recht „Bedienen“.") : t("Was dort ankommt, erscheint auch am PC. Welche Apps, wählst du in der EmberDeck-App.")}
+    checked={on && !looksOnly} disabled={looksOnly} onChange={(next) => onChange({ phoneNotices: next })} />;
 }
 
 /** The data areas: what is off never leaves the PC. */

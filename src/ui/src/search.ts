@@ -42,6 +42,8 @@ const synonymGroups: string[][] = [
   ["notiz", "notizen", "note", "notes", "zettel", "memo"],
   ["checkliste", "checklist", "todo", "aufgabe", "aufgaben", "tasks", "erledigen"],
   ["bilderrahmen", "foto", "fotos", "photo", "photos", "picture", "frame", "diashow", "slideshow", "galerie"],
+  ["screenshot", "screenshots", "bildschirmfoto", "aufnahme", "capture", "clip", "replay"],
+  ["handy", "smartphone", "phone", "iphone", "android"],
   ["laufwerk", "laufwerke", "drive", "drives", "ssd", "hdd", "nvme", "festplatte", "speicherplatz", "disk", "storage"],
   ["akku", "akkus", "battery", "batteries", "maus", "mouse", "controller", "headset", "kabellos", "wireless"],
   ["energieplan", "energiesparplan", "powerplan", "hoechstleistung", "ausbalanciert"],

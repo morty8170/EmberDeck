@@ -31,11 +31,15 @@ import "./locales/en-devices35";
 import "./locales/en-start35";
 import "./locales/en-cards-play";
 import "./locales/en-pair35";
+import "./locales/en-webapp";
 import "./locales/en-power-plan";
 import "./locales/en-limits-device";
 import "./locales/en-cards-info";
 import "./locales/en-device-frame";
 import "./locales/en-grid-drop";
+import "./locales/en-hdr";
+import "./locales/en-capture";
+import "./locales/en-phone";
 
 // Every t()/msg() text in the sources, with the same rules the catalog follows: a plain string literal (a
 // template without ${} counts), nothing computed. Computed texts (t(someVariable)) are host texts or data.

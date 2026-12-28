@@ -20,6 +20,7 @@ export function displayOf(device?: RemoteDeviceInfo | null, kind?: SetupDeviceKi
   const orientation: PreviewOrientation = device?.preferredOrientation ??
     (measured && device?.viewport && device.viewport.w > device.viewport.h ? "landscape" : "portrait");
   const rights = device ? { name: device.name, tier: device.tier, haScripts: device.haScripts, pcActions: device.pcActions,
-    pcControl: device.pcControl === true, discordControl: device.discordControl === true, agentApprovals: device.agentApprovals === true } : undefined;
+    pcControl: device.pcControl === true, discordControl: device.discordControl === true, agentApprovals: device.agentApprovals === true,
+    files: device.files === true } : undefined;
   return { typical, orientation, reported: measured ? oriented({ ...measured, form, look }, "portrait") : null, rights };
 }

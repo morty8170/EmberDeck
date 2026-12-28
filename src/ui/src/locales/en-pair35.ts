@@ -27,13 +27,8 @@ export const enPair35: Record<string, string> = {
   "Das hat nicht geklappt.": "That did not work.",
   "Der Code wurde schon benutzt.": "This code has already been used.",
   "Zum Home-Bildschirm": "Add to Home Screen",
-  "So startet EmberDeck wie eine App.": "EmberDeck then opens like an app.",
-  "Tippe in Safari auf **Teilen**.": "Tap **Share** in Safari.",
-  "Nicht zu sehen? Tippe zuerst auf **…**": "Not there? Tap **…** first.",
-  "Wähle **Zum Home-Bildschirm**.": "Choose **Add to Home Screen**.",
-  "Öffne **EmberDeck** auf dem Home-Bildschirm.": "Open **EmberDeck** from the Home Screen.",
-  "Code eingeben": "Enter the code",
-  "Tippe diesen Code in EmberDeck auf deinem {device} ein.": "Type this code into EmberDeck on your {device}.",
+  "Tippe in EmberDeck auf deinem {device} auf „Code fotografieren“.": "In EmberDeck on your {device}, tap “Photograph the code”.",
+  "Oder tippe dort diesen Code ein:": "Or type this code there:",
   "Zum Schluss öffnet sich am PC ein Fenster. Dort lässt du das Gerät zu.": "At the end a window opens on your PC. That is where you allow the device.",
   "Warte auf dein {device} …": "Waiting for your {device} …",
   "Mit einem neuen Code geht es weiter.": "Get a new code to carry on.",
@@ -137,6 +132,7 @@ export const enPair35: Record<string, string> = {
   "Es zeigt zuerst dasselbe wie dein PC. Danach gestaltest du es, wie du magst.": "At first it shows the same as your PC. Then you design it the way you like.",
   "Es startet mit den Standardseiten. Danach gestaltest du es, wie du magst.": "It starts with the default pages. Then you design it the way you like.",
   "Du kannst das Kabel abziehen und USB-Debugging ausschalten.": "You can unplug the cable and turn off USB debugging.",
+  "Tipp: Gib dem PC im Router eine feste Adresse. Dann findet ihn das Gerät immer.": "Tip: give the PC a fixed address in the router. Then the device always finds it.",
   "Jetzt gestalten": "Start designing",
 };
 

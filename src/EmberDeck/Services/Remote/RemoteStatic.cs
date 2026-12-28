@@ -12,7 +12,8 @@ namespace EmberDeck.Services.Remote;
 /// reaches the disk: a request path is only looked up in this fixed list (never joined to a folder), and anything else of
 /// wwwroot (index.html, the PC dashboard's own chunks, any other file) is not served. Which build files belong to the
 /// phone page is found by following references from remote.html through its scripts and stylesheets (entry, shared and
-/// lazy chunks, fonts, pictures). Hashed build files may be cached for good; everything else is "no-store". Text files
+/// lazy chunks, fonts, pictures). Hashed build files may be cached for good, the start page by the browser of a phone at home
+/// (<see cref="StartCache"/>); everything else is "no-store". Text files
 /// are compressed once here (Brotli and gzip); pictures, the WebSocket and the picture capability path are never
 /// compressed (no secret ever shares a compressed body with page content).
 /// </summary>
@@ -25,9 +26,11 @@ public sealed partial class RemoteStatic
     public const long TotalLimit = 64_000_000;
     /// <summary>The cache rule of hashed build files (their name changes with their content).</summary>
     internal const string ImmutableCache = "private, max-age=31536000, immutable";
-    /// <summary>For the start page, its start script and the manifest while the remote access runs: a home-screen icon opens the address of
-    /// home, which the phone does not reach on the road, so the browser may start the page from its own store. The page asks
-    /// for them anew on every visit at home, and as soon as the PC runs another version (remote/road.ts).</summary>
+    /// <summary>For the start page, its start script and the manifest on the LAN listener: a home-screen icon opens the address
+    /// of home, which does not answer while the PC sleeps or is off and which the phone does not reach on the road, so the
+    /// browser may start the page from its own store (it then says calmly what is the matter, or takes the way on the road).
+    /// The page asks for them anew on every visit at home, before a pairing, and as soon as the PC runs another version
+    /// (remote/road.ts).</summary>
     internal const string StartCache = "private, max-age=31536000";
     /// <summary>The files a start needs that do not carry their content in their name.</summary>
     internal static bool IsStartFile(string path) => path is "/" or "/assets/boot.js" or "/manifest.webmanifest";

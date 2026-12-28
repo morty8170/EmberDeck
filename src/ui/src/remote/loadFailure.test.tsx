@@ -40,6 +40,26 @@ describe("the phone page's interface does not load", () => {
     expect(root!.textContent).toContain("EmberDeck could not be loaded. Please reload the page.");
   });
 
+  it("asks for the start anew first, and stays with the notice when the PC does not answer: a reload would leave nothing", async () => {
+    const root = document.getElementById("root")!, reload = vi.fn();
+    const fails = (there: boolean) => handleLoadFailure({ root, storage: memory(), reload, renew: async () => there, language: "de-DE", now: Date.now() });
+    expect(fails(true)).toBe("reloaded");
+    expect(reload).not.toHaveBeenCalled();
+    await flush();
+    expect(reload).toHaveBeenCalledOnce();
+    expect(root.textContent).toBe("");
+    expect(fails(false)).toBe("reloaded");
+    await flush();
+    expect(reload).toHaveBeenCalledOnce();
+    expect(root.textContent).toContain("Code: E-LOAD-FAILED");
+    expect(root.textContent).toContain("Läuft EmberDeck am PC?");
+    // By hand it loads whatever the PC says.
+    root.querySelector("button")!.click();
+    await flush();
+    expect(reload).toHaveBeenCalledTimes(2);
+    localStorage.removeItem(BOOT_LOG_KEY);
+  });
+
   it("keeps the code for the PC and names the next step there and the diagnosis view", () => {
     localStorage.removeItem(BOOT_LOG_KEY);
     const root = document.getElementById("root")!;
@@ -104,6 +124,21 @@ describe("the phone page's interface does not load", () => {
       expect(text).toContain("„Es klappt nicht?“");
       expect(text).toContain("“Not working?”");
     }
+  });
+
+  it("the entry stays on its page with the notice while the PC is off, although it may still load anew", async () => {
+    (window as unknown as { happyDOM: { setURL(u: string): void } }).happyDOM.setURL("http://192.0.2.10:47823/remote.html");
+    document.body.innerHTML = '<div id="root"></div>';
+    vi.stubGlobal("reportError", vi.fn());
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("offline"); }));
+    const reload = vi.spyOn(window.location, "reload").mockImplementation(() => undefined);
+    vi.resetModules();
+    await import("../remoteMain");
+    await flush();
+    await flush();
+    expect(reload).not.toHaveBeenCalled();
+    expect(document.querySelector("#root [role=alert]")?.textContent).toContain("Code: E-LOAD-FAILED");
+    reload.mockRestore();
   });
 
   it("the entry shows the notice when its interface file is missing (after the reloads it was allowed)", async () => {
