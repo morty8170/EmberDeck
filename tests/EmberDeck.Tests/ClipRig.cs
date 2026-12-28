@@ -225,7 +225,8 @@ internal sealed class TestReplay : IDisposable
     public readonly VideoEncoder Encoder;
     public readonly ReplayAudio? Audio;
     public volatile Exception? Failure;
-    /// <summary><c>Late</c> is a part of <c>Skipped</c>: this thread did not get the processor in time.</summary>
+    /// <summary><c>Late</c> is a part of <c>Skipped</c>: the thread woke up too late although the tick before had ended in time, so the
+    /// PC was busy.</summary>
     public int Ticks, Skipped, Late, Lost, Drawn, NoTexture;
     public readonly long Start;
     /// <summary>For the tick of each new picture: when Windows showed it on the screen.</summary>
@@ -276,12 +277,13 @@ internal sealed class TestReplay : IDisposable
             using var timer = new SynchApi.PreciseTimer();
             WgcFrame? shown = null;
             D3D11.Texture2D? last = null;
+            long ended = 0;
             for (long n = 0; !_stop; n++)
             {
                 var at = Start + n * TimeSpan.TicksPerSecond / Size.Fps;
                 timer.WaitUntil(at);
                 var late = (SynchApi.Now - at) * Size.Fps / TimeSpan.TicksPerSecond;
-                if (late > 0) { Skipped += (int)late; Late += (int)late; n += late; at = Start + n * TimeSpan.TicksPerSecond / Size.Fps; }
+                if (late > 0) { Skipped += (int)late; if (ended <= at) Late += (int)late; n += late; at = Start + n * TimeSpan.TicksPerSecond / Size.Fps; }
                 if (_source.Broken is { } broken) throw broken;
                 if (_source.Next(at) is { } frame)
                 {
@@ -292,6 +294,7 @@ internal sealed class TestReplay : IDisposable
                 if (last == null) continue;
                 Ticks++;
                 if (!Encoder.TrySend(last, at, _wait)) Skipped++;
+                ended = SynchApi.Now;
             }
             foreach (var note in _notes) Keep(note);
             shown?.Dispose();
