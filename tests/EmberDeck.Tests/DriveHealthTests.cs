@@ -207,8 +207,10 @@ public sealed class DriveHealthTests
         // The other drive answers beside it. On a busy PC that can take longer than the half second the first read waits; then
         // it comes with a later one.
         await Hang.Until(() => { var drives = reader.Read(); pc.Now += 1_000; return drives is [_, { Temperature: 40 }]; }, "the other drive's answer");
+        // The 150 updates span less than the 150 seconds a value counts: however late the other drive's next answers come, its last
+        // one still stands. They span more than two of the hanging drive's turns.
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        for (var (update, start) = (0, pc.Now); update < 150; pc.Now = start + ++update * 10_000)
+        for (var (update, start) = (0, pc.Now); update < 150; pc.Now = start + ++update * 900)
         {
             var drives = reader.Read();
             Assert.Equal((null, null), (drives[0].Temperature, drives[0].Issue)); // not known yet, so no reason either

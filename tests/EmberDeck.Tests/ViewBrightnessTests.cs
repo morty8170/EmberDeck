@@ -164,8 +164,10 @@ public sealed class ViewBrightnessTests : IDisposable
         await views.ApplyAsync("deck", null);
         monitors.Silent = false;
         await views.ApplyAsync("deck", 40);
-        // The pause ends on this thread and finds the newer view: no other one starts, nothing is asked any more.
+        // The pause ends on this thread and finds the newer view: no other one starts, nothing is asked any more. Asking would take its
+        // turn at the monitors right here, so it is through once the next turn is.
         time.Advance(TimeSpan.FromHours(1));
+        await views.ForgetAsync("another monitor");
         Assert.Equal(0, time.Running);
         Assert.Equal(40u, monitors.Brightness["deck"]);
         Assert.Equal(new ViewBrightness.Held(70, 40), views.Remembered["deck"]);

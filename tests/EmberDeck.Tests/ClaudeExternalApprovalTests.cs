@@ -236,12 +236,21 @@ public sealed class ClaudeExternalApprovalTests : IDisposable
         Assert.Equal("git push", sent["tool_input"]!["command"]!.GetValue<string>());
 
         // A server that never confirms: the script stops waiting after a moment instead of holding Claude for minutes.
-        var silent = "EmberDeck.Tests.FakeApprove." + Guid.NewGuid().ToString("N");
-        // It holds the pipe until the script is gone, so only the script itself can end the wait (within RunScript's minute).
-        await using var mute = new NamedPipeServerStream(silent, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-        var connected = mute.WaitForConnectionAsync();
-        Assert.Equal("", (await RunScript("Claude-Approve.ps1", ["-PipeName", silent], Permission(id))).Trim());
-        await connected.WaitAsync(Hang.Limit);
+        // It holds the pipe until the script is gone, so only the script itself can end the wait (within RunScript's minute): once
+        // the request is not even read, once it is read and nothing comes back.
+        foreach (var reads in new[] { false, true })
+        {
+            var silent = "EmberDeck.Tests.FakeApprove." + Guid.NewGuid().ToString("N");
+            await using var mute = new NamedPipeServerStream(silent, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            var taken = Task.Run(async () =>
+            {
+                await mute.WaitForConnectionAsync();
+                using var reader = new StreamReader(mute, new UTF8Encoding(false), false, 8192, true);
+                return reads ? await reader.ReadLineAsync() : "";
+            });
+            Assert.Equal("", (await RunScript("Claude-Approve.ps1", ["-PipeName", silent], Permission(id))).Trim());
+            Assert.Equal(reads, (await taken.WaitAsync(Hang.Limit))!.Contains("git push", StringComparison.Ordinal));
+        }
     }
 
     private static Task WaitUntil(Func<bool> condition) => Hang.Until(condition);
