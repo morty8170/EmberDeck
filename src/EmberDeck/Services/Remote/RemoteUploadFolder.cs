@@ -4,7 +4,12 @@ namespace EmberDeck.Services.Remote;
 
 /// <summary>Folders that may not receive files: <paramref name="Below"/> with everything below them, <paramref name="Exactly"/>
 /// only themselves (something is started from there; Windows looks for a program's libraries beside it, not below).</summary>
-internal sealed record RemoteFolderRules(IReadOnlyCollection<string> Below, IReadOnlyCollection<string> Exactly);
+internal sealed record RemoteFolderRules(IReadOnlyCollection<string> Below, IReadOnlyCollection<string> Exactly)
+{
+    /// <summary>Folders that are refused with every folder above them: an AI agent reads its instructions in its project folder
+    /// and in each folder above it.</summary>
+    public IReadOnlyCollection<string> Above { get; init; } = [];
+}
 
 /// <summary>What is wrong with a folder for receiving files. The first value is also what a forgotten answer says.</summary>
 internal enum RemoteFolderState
@@ -136,7 +141,8 @@ internal sealed class RemoteUploadFolder(string file, Func<string> standard, Fun
         if (rules() is not { } refused) return false;
         // ".claude", ".ssh", ".git" …: programs read them by name.
         if (real.Split('\\').Any(part => part.StartsWith('.'))) return false;
-        return !refused.Exactly.Any(rule => Same(real, Resolved(rule))) && !refused.Below.Any(rule => Inside(real, Resolved(rule)));
+        return !refused.Exactly.Any(rule => Same(real, Resolved(rule))) && !refused.Below.Any(rule => Inside(real, Resolved(rule)))
+            && !refused.Above.Any(rule => Inside(Resolved(rule), real));
     }
 
     /// <summary>Where a folder of the rules really lies; one that does not exist (yet) as it is written.</summary>

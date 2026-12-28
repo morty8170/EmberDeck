@@ -16,9 +16,9 @@ public partial class MainWindow
     /// <summary>Built before the server that hands the pieces over. Touches no drive.</summary>
     private void InitRemoteFiles()
     {
-        // The projects of the AI agents and the chosen adb folder: things start there, too. Both agents lock their own state.
-        var sources = new RemoteFolderSources(AppPaths.Root, AppContext.BaseDirectory, more: () =>
-            [.. RemoteFolderSources.Projects(_codex.Snapshot()), .. RemoteFolderSources.Projects(_claude.Snapshot()), _remote.Config.Adb?.Folder ?? ""]);
+        // The chosen adb folder and the projects of the AI agents: things start there, too. Both agents lock their own state.
+        var sources = new RemoteFolderSources(AppPaths.Root, AppContext.BaseDirectory, more: () => [_remote.Config.Adb?.Folder ?? ""], projects: () =>
+            [.. RemoteFolderSources.Projects(_codex.Snapshot()), .. RemoteFolderSources.Projects(_claude.Snapshot())]);
         _remoteFolder = new(Path.Combine(AppPaths.Root, RemoteUploadFolder.FileName), RemoteFilesStandard, sources.Read);
         _remoteUploads = new(_remoteFolder, _remoteDevices.Find) { Saved = path => _remoteReceived.AddAsync(path).Forget("remote-file") };
     }

@@ -87,9 +87,7 @@ internal static class RemoteUploadName
             if (!char.IsSurrogate(name[i])) text.Append(name[i]);
             else if (char.IsHighSurrogate(name[i]) && i + 1 < name.Length && char.IsLowSurrogate(name[i + 1])) text.Append(name[i]).Append(name[++i]);
         }
-        var whole = text.ToString();
-        try { whole = whole.Normalize(NormalizationForm.FormC); }
-        catch (ArgumentException) { /* a character Windows does not know: the name stays as it is written */ }
+        var whole = OneSpelling(text.ToString());
         text.Clear();
         foreach (var rune in whole.EnumerateRunes())
         {
@@ -97,7 +95,15 @@ internal static class RemoteUploadName
             if (rune.Value is ':' or '*' or '?' or '"' or '<' or '>' or '|') text.Append('_');
             else text.Append(rune.ToString());
         }
-        return text.ToString();
+        // Once more: a character nobody sees may have stood between a letter and its accent.
+        return OneSpelling(text.ToString());
+    }
+
+    private static string OneSpelling(string text)
+    {
+        try { return text.Normalize(NormalizationForm.FormC); }
+        // A character Windows does not know: the name stays as it is written.
+        catch (ArgumentException) { return text; }
     }
 
     /// <summary>One of <see cref="Defused"/>, or a class id ("photo.jpg.{…}"), which Explorer takes for a type and does not show.</summary>

@@ -96,8 +96,8 @@ public sealed class RemoteServerUploadTests : IAsyncLifetime
 
     /* ---------------- the client ---------------- */
 
-    /// <summary>One signed-in session over the WebSocket.</summary>
-    private sealed class Link(ClientWebSocket socket, byte[] ks, string host) : IDisposable
+    /// <summary>One signed-in session, over the WebSocket or over HTTP.</summary>
+    private sealed class Link(byte[] ks, string host, Func<JsonObject, Task> send, Func<Task<JsonObject?>> receive, Action? cut = null)
     {
         private readonly SemaphoreSlim _one = new(1, 1);
         private long _seq;
@@ -112,10 +112,10 @@ public sealed class RemoteServerUploadTests : IAsyncLifetime
             {
                 var seq = ++_seq;
                 var (id, a) = ("c" + seq, args as string ?? JsonSerializer.Serialize(args));
-                await SendFrame(socket, new JsonObject { ["id"] = id, ["seq"] = seq, ["method"] = method, ["a"] = a, ["mac"] = Sign(seq.ToString(CultureInfo.InvariantCulture), method, a) });
+                await send(new JsonObject { ["id"] = id, ["seq"] = seq, ["method"] = method, ["a"] = a, ["mac"] = Sign(seq.ToString(CultureInfo.InvariantCulture), method, a) });
                 while (true)
                 {
-                    var frame = await Receive(socket) ?? throw new IOException("closed");
+                    var frame = await receive() ?? throw new IOException("closed");
                     if ((string?)frame["id"] == id) return frame;
                 }
             }
@@ -129,8 +129,7 @@ public sealed class RemoteServerUploadTests : IAsyncLifetime
             return answer["result"]!.AsObject();
         }
 
-        public void Cut() => socket.Abort();
-        public void Dispose() => socket.Dispose();
+        public void Cut() => cut?.Invoke();
     }
 
     private static Task SendFrame(ClientWebSocket socket, JsonObject frame) => socket.SendAsync(Encoding.UTF8.GetBytes(frame.ToJsonString()), WebSocketMessageType.Text, true, CancellationToken.None);
@@ -160,9 +159,49 @@ public sealed class RemoteServerUploadTests : IAsyncLifetime
         var nonceC = RemoteCrypto.B64Url(RemoteCrypto.Random(16));
         await SendFrame(socket, new JsonObject { ["t"] = "auth", ["device"] = DeviceId(device), ["nonceC"] = nonceC, ["mac"] = RemoteCrypto.B64Url(RemoteCrypto.Hmac(Key(device), "auth", nonceS, nonceC)) });
         Assert.Equal("ready", (string)(await Receive(socket))!["t"]!);
-        var link = new Link(socket, RemoteCrypto.Hmac(Key(device), "sess", nonceS, nonceC), host);
-        _open.Add(link);
-        return link;
+        return new Link(RemoteCrypto.Hmac(Key(device), "sess", nonceS, nonceC), host, frame => SendFrame(socket, frame), () => Receive(socket), socket.Abort);
+    }
+
+    /// <summary>Signs in as the app's "Share to EmberDeck" and the page without a WebSocket do (contract, section 10).</summary>
+    private async Task<Link> SignInOverHttp(HttpClient http, string device = "A")
+    {
+        var host = "127.0.0.1:" + _server.Binding!.Port;
+        async Task<Answer> Send(string path, JsonObject body, string? session = null)
+        {
+            var headers = new Dictionary<string, string> { ["Origin"] = "http://" + host };
+            if (session != null) headers["X-ED-Session"] = session;
+            return await Post(http, host, headers, Encoding.UTF8.GetBytes(body.ToJsonString()), "application/json", path);
+        }
+        var challenge = JsonNode.Parse((await Send("/api/session", new JsonObject
+        {
+            ["t"] = "hello", ["form"] = "phone", ["platform"] = "android", ["client"] = new JsonObject { ["app"] = 1, ["version"] = "1.2.0", ["webview"] = "131" },
+        })).Body)!;
+        Assert.Equal(("challenge", 1), ((string)challenge["t"]!, (int)challenge["v"]!));
+        string nonceS = (string)challenge["nonceS"]!, nonceC = RemoteCrypto.B64Url(RemoteCrypto.Random(16));
+        var ready = JsonNode.Parse((await Send("/api/auth", new JsonObject
+        {
+            ["t"] = "auth", ["device"] = DeviceId(device), ["nonceC"] = nonceC, ["mac"] = RemoteCrypto.B64Url(RemoteCrypto.Hmac(Key(device), "auth", nonceS, nonceC)),
+        }, (string)challenge["session"]!)).Body)!;
+        Assert.Equal(RemoteCrypto.B64Url(RemoteCrypto.Hmac(Key(device), "ready", nonceS, nonceC)), (string)ready["mac"]!);
+        var signedIn = (string)ready["session"]!;
+
+        var request = new HttpRequestMessage(HttpMethod.Post, $"http://{host}/api/stream") { Content = new StringContent("{}", Encoding.UTF8, "application/json") };
+        request.Headers.TryAddWithoutValidation("Origin", "http://" + host);
+        request.Headers.TryAddWithoutValidation("X-ED-Session", signedIn);
+        var stream = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+        _open.Add(stream);
+        Assert.Equal(200, (int)stream.StatusCode);
+        var reader = new StreamReader(await stream.Content.ReadAsStreamAsync(), Encoding.UTF8);
+        _open.Add(reader);
+        return new Link(RemoteCrypto.Hmac(Key(device), "sess", nonceS, nonceC), host,
+            async frame => Assert.Equal(202, (await Send("/api/cmd", frame, signedIn)).Status),
+            async () =>
+            {
+                using var timeout = new CancellationTokenSource(Patience);
+                while (await reader.ReadLineAsync(timeout.Token) is { } line)
+                    if (line.StartsWith("data: ", StringComparison.Ordinal)) return JsonNode.Parse(line["data: ".Length..])!.AsObject();
+                return null;
+            }, stream.Dispose);
     }
 
     private HttpClient Http(int connections = 10)
@@ -305,6 +344,25 @@ public sealed class RemoteServerUploadTests : IAsyncLifetime
         await SendRest(http, second, upload, size, 2 * Full, 5);
         await Finish(second, upload, Sha(Content(0, (int)size)));
         Assert.Equal(Content(0, (int)size), await File.ReadAllBytesAsync(Path.Combine(Target, "a.jpg")));
+    }
+
+    /// <summary>The app's "Share to EmberDeck" has no WebSocket; its session is made in another place of the server.</summary>
+    [Fact]
+    public async Task Over_http_alone_a_file_arrives_too_also_after_a_cut()
+    {
+        await Start();
+        const int size = 3 * Full + 5;
+        var http = Http();
+        var first = await SignInOverHttp(http);
+        var upload = await Begin(first, size, "Geteilt.jpg");
+        await SendRest(http, first, upload, Full);
+        first.Cut();
+        var second = await SignInOverHttp(http);
+        Assert.Equal((403, "mac", null), (await Piece(http, second, upload, Full, 2, Content(Full, Full))).All);
+        Assert.Equal((long)Full, (long)(await second.Run("files.status", new { upload }))["next"]!);
+        await SendRest(http, second, upload, size, Full, 3);
+        Assert.Equal("Geteilt.jpg", await Finish(second, upload, Sha(Content(0, size))));
+        Assert.Equal(Content(0, size), await File.ReadAllBytesAsync(Path.Combine(Target, "Geteilt.jpg")));
     }
 
     /// <summary>The PC's network changes, or the cable goes: the listener stops, the upload does not.</summary>

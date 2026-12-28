@@ -31,9 +31,10 @@ public sealed class RemoteUploadsTests : IDisposable
 
     private string Target => Path.Combine(_root, "Eingang");
 
-    private RemoteUploads Make(Func<RemoteFolderRules?>? rules = null) =>
-        new(new RemoteUploadFolder(Path.Combine(_root, RemoteUploadFolder.FileName), () => Target, rules ?? (() => new([], _exactly))), Find)
+    private RemoteUploads Make(Func<RemoteFolderRules?>? rules = null, Action<string>? mark = null, TimeSpan? patience = null, RemoteUploadFolder? folder = null) =>
+        new(folder ?? new RemoteUploadFolder(Path.Combine(_root, RemoteUploadFolder.FileName), () => Target, rules ?? (() => new([], _exactly))), Find)
         {
+            Mark = mark ?? RemoteUploadDisk.Mark, NamePatience = patience ?? TimeSpan.FromSeconds(20),
             Right = _ => true, Free = _ => _free, Clock = () => _now, Write = (area, line) => { lock (_log) _log.Add(area + "|" + line); }, Saved = path => { lock (_saved) _saved.Add(path); },
         };
 
@@ -46,12 +47,12 @@ public sealed class RemoteUploadsTests : IDisposable
     }
 
     /// <summary>A phone in one session: signs like the real one and counts its requests.</summary>
-    private sealed class Phone(RemoteUploads uploads, RemoteDevice device, bool fromHome = false)
+    private sealed class Phone(RemoteUploads uploads, RemoteDevice device, bool fromHome = false, Task? closing = null)
     {
         private readonly byte[] _ks = RemoteCrypto.Random(32);
         private static int _number;
         private RemoteSession? _session;
-        public RemoteSession Session => _session ??= new RemoteSession("s" + Interlocked.Increment(ref _number), device, (_, _) => Task.CompletedTask, _ => Task.CompletedTask)
+        public RemoteSession Session => _session ??= new RemoteSession("s" + Interlocked.Increment(ref _number), device, (_, _) => Task.CompletedTask, _ => closing ?? Task.CompletedTask)
         {
             Sign = parts => _ks.Length == 0 ? null : RemoteCrypto.B64Url(RemoteCrypto.Hmac(_ks, parts)), FromHome = fromHome,
         };
@@ -405,6 +406,48 @@ public sealed class RemoteUploadsTests : IDisposable
         Assert.NotNull(await one.Begin("c", Gigabyte));
     }
 
+    /// <summary>Another folder on another drive may be chosen while files are on their way.</summary>
+    [Fact]
+    public async Task Room_is_counted_per_drive()
+    {
+        string first = Directory.CreateDirectory(Path.Combine(_root, "Eins")).FullName, second = Directory.CreateDirectory(Path.Combine(_root, "Zwei")).FullName;
+        var otherDrive = true;
+        var folder = new RemoteUploadFolder(Path.Combine(_root, "wahl.json"), () => Target, () => new([], []))
+        {
+            Look = path => RemoteUploadDisk.Look(path) is { } facts ? facts with { Volume = otherDrive && facts.Path.EndsWith("Zwei", StringComparison.OrdinalIgnoreCase) ? "2" : "1" } : null,
+        };
+        using var uploads = Make(folder: folder);
+        _free = 6 * Gigabyte;
+        Phone one = new(uploads, Device()), two = new(uploads, Device("B"));
+        Assert.Equal(RemoteFolderState.Fine, folder.Choose(first));
+        await one.Begin("a", 4 * Gigabyte);
+        Assert.Equal(RemoteFolderState.Fine, folder.Choose(second));
+        otherDrive = false;
+        Assert.Equal("space", Word(await two.Run("files.begin", new { name = "b", size = 4 * Gigabyte, once = Once() })));
+        otherDrive = true;
+        Assert.NotNull(await two.Begin("b", 4 * Gigabyte));
+    }
+
+    [Fact]
+    public async Task Only_so_many_finished_ones_are_remembered_for_a_device()
+    {
+        Phone phone = On(Device()), other = On(Device("B"));
+        var foreign = await other.Begin("b", 0);
+        await other.End(foreign, []);
+        var ids = new List<string>();
+        for (var i = 0; i <= RemoteUploads.FinishedPerDevice; i++)
+        {
+            _now++;
+            ids.Add(await phone.Begin("a" + i, 0));
+            Assert.Null(Word(await phone.End(ids[i], [])));
+        }
+        Assert.Equal("unknown", Word(await phone.Status(ids[0])));
+        Assert.Null(Word(await phone.Status(ids[1])));
+        Assert.Null(Word(await other.Status(foreign)));
+        // Forgotten is not deleted.
+        Assert.Contains("a0", Files());
+    }
+
     [Fact]
     public async Task What_has_arrived_already_is_not_counted_twice()
     {
@@ -624,7 +667,37 @@ public sealed class RemoteUploadsTests : IDisposable
         Assert.Null(Word(await next.End(upload, content)));
     }
 
+    /// <summary>A session that is closing still has its key for a moment; its pieces are not read any more.</summary>
+    [Fact]
+    public async Task While_a_session_closes_no_body_is_read()
+    {
+        var phone = new Phone(_uploads, Device(), closing: new TaskCompletionSource().Task);
+        var upload = await phone.Begin("a", 9);
+        var (head, mac) = phone.Sign(upload, 0, 1, Content(9));
+        phone.Session.Close(RemoteSession.Normal);
+        Assert.False(phone.Session.Closed.IsCompleted);
+        var (answer, reading) = await _uploads.AdmitAsync(upload, head, mac, 9);
+        Assert.Equal((new RemotePieceAnswer(401, "session"), null), (answer, reading));
+    }
+
     /* ---------------- rights that go away ---------------- */
+
+    /// <summary>The window does this; without it a device that is removed would keep its open files until the next look a
+    /// minute later, and leftovers would stay for good.</summary>
+    [Fact]
+    public void The_window_hands_over_changed_devices_and_cleans_at_the_start()
+    {
+        var files = Repository.Read("src/EmberDeck/MainWindow.RemoteFiles.cs").Replace("\r\n", "\n");
+        var start = files[files.IndexOf("private void StartRemoteFiles()", StringComparison.Ordinal)..];
+        Assert.Contains("_remote.Changed += () => _remoteUploads.CheckRightsAsync()", start, StringComparison.Ordinal);
+        Assert.Contains("Task.Run(_remoteUploads.CleanLeftovers)", start, StringComparison.Ordinal);
+        var remote = Repository.Read("src/EmberDeck/MainWindow.Remote.cs");
+        Assert.Matches(@"private void StartRemote\(\)\s*\{\s*StartRemoteFiles\(\);", remote);
+        Assert.Contains("Uploads = _remoteUploads,", remote, StringComparison.Ordinal);
+        Assert.Contains("Task.Run(_remoteUploads.Dispose)", remote, StringComparison.Ordinal);
+        // The agents' projects are refused with the folders above them, not only themselves.
+        Assert.Matches(@"projects: \(\) =>\s*\[\.\. RemoteFolderSources\.Projects\(_codex\.Snapshot\(\)\), \.\. RemoteFolderSources\.Projects\(_claude\.Snapshot\(\)\)\]", files);
+    }
 
     [Fact]
     public async Task A_removed_device_loses_its_uploads_at_once_and_only_its_own()
@@ -647,8 +720,143 @@ public sealed class RemoteUploadsTests : IDisposable
         var upload = await phone.Begin("a", 9);
         await phone.Pieces(upload, Content(9));
         _devices.Remove(device.Id);
+        var changes = 0;
+        _uploads.Changed += () => changes++;
         await Assert.ThrowsAsync<RemoteRefused>(() => phone.End(upload, Content(9)));
         Assert.Empty(Files());
+        // The card must not go on showing it.
+        Assert.Equal(1, changes);
+    }
+
+    /* ---------------- the mark, and other programs that hold a finished file ---------------- */
+
+    /// <summary>A file never stands there under its name without the mark.</summary>
+    [Fact]
+    public async Task The_mark_comes_before_the_name()
+    {
+        string[]? then = null;
+        using var uploads = Make(mark: file => { then = Files(); RemoteUploadDisk.Mark(file); });
+        var phone = new Phone(uploads, Device());
+        var upload = await phone.Begin("a.jpg", 9);
+        await phone.Pieces(upload, Content(9));
+        Assert.Null(Word(await phone.End(upload, Content(9))));
+        Assert.Equal([RemoteUploadName.UnfinishedPrefix + upload + ".part"], then!);
+        Assert.Equal(["a.jpg"], Files());
+    }
+
+    [Theory]
+    [InlineData(1117, "folder")]
+    [InlineData(112, "space")]
+    public async Task A_file_that_cannot_be_marked_is_no_file(int code, string word)
+    {
+        using var uploads = Make(mark: _ => throw new IOException("x", unchecked((int)0x80070000) | code));
+        var phone = new Phone(uploads, Device());
+        Assert.Equal(word, Word(await phone.Send("a.jpg", Content(9))));
+        Assert.Empty(Files());
+        Assert.Empty(_saved);
+    }
+
+    /// <summary>Opens the finished file as another program does (scanner, backup, sync) the moment EmberDeck lets go of it.</summary>
+    private static FileStream Hold(string file, FileShare share) => new(file, FileMode.Open, FileAccess.Read, share);
+
+    [Theory]
+    [InlineData(FileShare.ReadWrite)]
+    [InlineData(FileShare.Read)]
+    [InlineData(FileShare.None)]
+    public async Task A_whole_file_another_program_holds_for_a_moment_is_not_lost(FileShare share)
+    {
+        FileStream? held = null;
+        using var uploads = Make(mark: file =>
+        {
+            if (held == null)
+            {
+                held = Hold(file, share);
+                _ = Task.Delay(400).ContinueWith(_ => held.Dispose(), TaskScheduler.Default);
+            }
+            RemoteUploadDisk.Mark(file);
+        });
+        var phone = new Phone(uploads, Device());
+        var upload = await phone.Begin("a.jpg", 9);
+        await phone.Pieces(upload, Content(9));
+        var saved = await phone.End(upload, Content(9));
+        Assert.Null(Word(saved));
+        Assert.True(phone.Proves(upload, Content(9), saved));
+        Assert.Equal(["a.jpg"], Files());
+        Assert.True(RemoteUploadDisk.Marked(Path.Combine(Target, "a.jpg")));
+    }
+
+    [Fact]
+    public async Task One_that_is_held_too_long_is_given_up_and_cleaned_up_later()
+    {
+        FileStream? held = null;
+        using var uploads = Make(mark: file => { held ??= Hold(file, FileShare.Read); RemoteUploadDisk.Mark(file); }, patience: TimeSpan.FromMilliseconds(200));
+        var phone = new Phone(uploads, Device());
+        Assert.Equal("write", Word(await phone.Send("a.jpg", Content(9))));
+        await uploads.SweepAsync();
+        Assert.Single(Unfinished());
+        held!.Dispose();
+        // Not only at the next start.
+        await uploads.SweepAsync();
+        Assert.Empty(Files());
+    }
+
+    [Fact]
+    public async Task What_could_not_be_deleted_goes_at_the_end_at_the_latest()
+    {
+        FileStream? held = null;
+        using var uploads = Make(mark: file => { held ??= Hold(file, FileShare.Read); RemoteUploadDisk.Mark(file); }, patience: TimeSpan.FromMilliseconds(1));
+        await new Phone(uploads, Device()).Send("a.jpg", Content(9));
+        Assert.Single(Unfinished());
+        held!.Dispose();
+        uploads.Dispose();
+        Assert.Empty(Files());
+    }
+
+    /// <summary>Waiting takes time, and what was allowed before it may not be any more.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task While_it_waits_for_another_program_the_device_or_the_folder_may_be_refused(bool device)
+    {
+        FileStream? held = null;
+        var sender = Device();
+        using var uploads = Make(mark: file =>
+        {
+            if (held == null)
+            {
+                held = Hold(file, FileShare.Read);
+                _ = Task.Delay(300).ContinueWith(_ => held.Dispose(), TaskScheduler.Default);
+                if (device) _devices.Remove(sender.Id); else _exactly = [Target];
+            }
+            RemoteUploadDisk.Mark(file);
+        });
+        var phone = new Phone(uploads, sender);
+        var upload = await phone.Begin("a.dll", 9);
+        await phone.Pieces(upload, Content(9));
+        if (device) await Assert.ThrowsAsync<RemoteRefused>(() => phone.End(upload, Content(9)));
+        else Assert.Equal("folder", Word(await phone.End(upload, Content(9))));
+        await Task.Delay(400);
+        await uploads.SweepAsync();
+        Assert.Empty(Files());
+        Assert.Empty(_saved);
+    }
+
+    [Fact]
+    public async Task The_end_of_emberdeck_does_not_wait_for_another_program()
+    {
+        FileStream? held = null;
+        using var marked = new ManualResetEventSlim();
+        using var uploads = Make(mark: file => { held ??= Hold(file, FileShare.Read); RemoteUploadDisk.Mark(file); marked.Set(); });
+        var phone = new Phone(uploads, Device());
+        var upload = await phone.Begin("a.jpg", 9);
+        await phone.Pieces(upload, Content(9));
+        var end = phone.End(upload, Content(9));
+        Assert.True(marked.Wait(5000));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        await Task.Run(uploads.Dispose);
+        Assert.Equal("write", Word(await end.WaitAsync(TimeSpan.FromSeconds(5))));
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(4));
+        held!.Dispose();
     }
 
     [Fact]

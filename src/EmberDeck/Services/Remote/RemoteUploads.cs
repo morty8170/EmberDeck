@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Diagnostics;
 using System.Security.Cryptography;
 
 namespace EmberDeck.Services.Remote;
@@ -80,6 +81,10 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
     public Func<RemoteDevice, bool> Right { get; init; } = RemoteFilesRight.Of;
     /// <summary>Free bytes in a folder (tests: a drive of any size).</summary>
     public Func<string, long?> Free { get; init; } = RemoteUploadDisk.Free;
+    /// <summary>Marks a finished file as coming from outside, before it gets its name.</summary>
+    public Action<string> Mark { get; init; } = RemoteUploadDisk.Mark;
+    /// <summary>How long a complete file waits for another program that holds it before it is given up.</summary>
+    public TimeSpan NamePatience { get; init; } = TimeSpan.FromSeconds(20);
     /// <summary>Milliseconds that only go forward (tests set their own).</summary>
     public Func<long> Clock { get; init; } = () => Environment.TickCount64;
     /// <summary>Takes a line of the log: area and text, fixed words only.</summary>
@@ -92,6 +97,8 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
     private readonly object _gate = new();
     private readonly Dictionary<string, Upload> _uploads = new(StringComparer.Ordinal);
     private readonly HashSet<RemoteSession> _watched = [];
+    // Unfinished files another program held when they were to go; tried again with every sweep and at the end.
+    private readonly HashSet<string> _leftovers = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _beginning = new(1, 1);
     private System.Threading.Timer? _sweep;
     private long _progressAt;
@@ -329,10 +336,10 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
                 case UploadState.Finished: if (upload.Sha256 != sha256) return Word("sum"); break;
                 default:
                     // The caller looked before this waited for its turn.
-                    if (!StillAllowed(upload.Device)) { DropLocked(upload); throw RemoteRefused.NotGranted(); }
+                    if (!StillAllowed(upload.Device)) throw Gone(upload);
                     if (upload.Next < upload.Size) return new() { ["error"] = "incomplete", ["next"] = upload.Next };
-                    try { word = Finish(upload, sha256); }
-                    catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Warn(Area, ex); word = WordFor(ex); }
+                    try { word = await FinishAsync(upload, sha256).ConfigureAwait(false); }
+                    catch (Exception ex) when (ex is not (OutOfMemoryException or RemoteRefused)) { Log.Warn(Area, ex); word = WordFor(ex); }
                     if (word != null) DropLocked(upload); else fresh = true;
                     break;
             }
@@ -354,8 +361,18 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
         return new() { ["name"] = name, ["folder"] = place.Length > 0 ? place : null, ["proof"] = key?.SavedProof(sha256, name) };
     }
 
-    /// <summary>The complete file gets its mark and its name; else the word why not (the caller drops it). Under the turn.</summary>
-    private string? Finish(Upload upload, string sha256)
+    /// <summary>The device may no longer send files: its upload goes before it hears so. Under the turn.</summary>
+    private RemoteRefused Gone(Upload upload)
+    {
+        DropLocked(upload);
+        Tell();
+        return RemoteRefused.NotGranted();
+    }
+
+    /// <summary>The complete file gets its mark and its name; else the word why not (the caller drops it). Under the turn.
+    /// From the moment EmberDeck lets go of the file another program (scanner, backup, sync) may have it open. That is no
+    /// reason to throw away what may be gigabytes, so this waits for it (<see cref="NamePatience"/>).</summary>
+    private async Task<string?> FinishAsync(Upload upload, string sha256)
     {
         if (RemoteCrypto.B64Url(upload.Hash.GetHashAndReset()) != sha256) return "sum";
         // Something may start from this folder since the file began.
@@ -364,9 +381,25 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
         upload.File!.Flush(true);
         upload.File.Dispose();
         upload.File = null;
-        // First the mark, then the name: a file never stands there without it.
-        try { RemoteUploadDisk.Mark(upload.Unfinished); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        var waited = Stopwatch.StartNew();
+        for (var pause = 25; ; pause = Math.Min(2 * pause, 400))
+        {
+            var patient = waited.Elapsed < NamePatience && !_ended;
+            try { return Name(upload, sha256, patient); }
+            catch (Exception ex) when (patient && Held(ex)) { Log.Swallow(Area, ex); }
+            await Task.Delay(pause).ConfigureAwait(false);
+            // What was allowed before the wait may not be any more.
+            if (!StillAllowed(upload.Device)) throw Gone(upload);
+            if (folder.Again(upload.Folder) == null) return "folder";
+        }
+    }
+
+    /// <summary>First the mark, then the name: a file never stands there without it.</summary>
+    /// <param name="patient">Whether a file that is held (<see cref="Held"/>) is worth another try: then this throws.</param>
+    private string? Name(Upload upload, string sha256, bool patient)
+    {
+        try { Mark(upload.Unfinished); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException && !(patient && Held(ex)))
         {
             Log.Warn(Area, ex);
             return WordFor(ex) == "space" ? "space" : "folder";
@@ -376,12 +409,15 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
             var path = Path.Combine(upload.Folder.Path, name);
             if (Path.Exists(path)) continue;
             try { File.Move(upload.Unfinished, path, overwrite: false); }
-            catch (IOException) when (Path.Exists(path)) { continue; }
+            catch (IOException ex) when (!Held(ex) && Path.Exists(path)) { continue; }
             (upload.SavedAs, upload.Sha256, upload.State) = (name, sha256, UploadState.Finished);
             return null;
         }
         return "write";
     }
+
+    /// <summary>Another program has the file open, or Windows has not quite let go of one that was deleted.</summary>
+    private static bool Held(Exception error) => (error.HResult & 0xFFFF) is 5 or 32 or 33;
 
     /// <summary>"space" for a full drive or a used up quota, else "write".</summary>
     internal static string WordFor(Exception error) => (error.HResult & 0xFFFF) is 112 or 39 or 1295 ? "space" : "write";
@@ -538,15 +574,17 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
                 foreach (var upload in device) await DropAsync(upload).ConfigureAwait(false);
     });
 
-    /// <summary>Forgets what nobody has asked about for <see cref="Forgotten"/>, and looks at the rights.</summary>
+    /// <summary>Forgets what nobody has asked about for <see cref="Forgotten"/>, looks at the rights, and deletes what
+    /// another program held before.</summary>
     public async Task SweepAsync()
     {
         var now = Clock();
         foreach (var upload in All().Where(u => now - u.Heard >= (long)Forgotten.TotalMilliseconds)) await DropAsync(upload, finishedToo: true).ConfigureAwait(false);
         await CheckRightsAsync().ConfigureAwait(false);
+        CleanHeld();
         lock (_gate)
         {
-            if (_uploads.Count > 0) return;
+            if (_uploads.Count > 0 || _leftovers.Count > 0) return;
             _sweep?.Dispose();
             _sweep = null;
         }
@@ -584,12 +622,31 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
             try { File.Delete(upload.Unfinished); break; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                // A virus scanner may hold it for a moment; what stays goes at the next start.
-                if (tries == 3) { Log.Warn(Area, ex); break; }
+                // A virus scanner may hold it for a moment; what stays is tried again (CleanHeld).
+                if (tries == 3)
+                {
+                    Log.Warn(Area, ex);
+                    lock (_gate) _leftovers.Add(upload.Unfinished);
+                    break;
+                }
                 Thread.Sleep(50);
             }
         }
         Forget(upload);
+    }
+
+    private void CleanHeld()
+    {
+        string[] held;
+        lock (_gate) held = [.. _leftovers];
+        foreach (var file in held)
+        {
+            try { File.Delete(file); }
+            // The folder may be gone meanwhile, and the file with it.
+            catch (DirectoryNotFoundException) { /* nothing left to delete */ }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow(Area, ex); continue; }
+            lock (_gate) _leftovers.Remove(file);
+        }
     }
 
     private void Forget(Upload upload)
@@ -643,5 +700,6 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
             try { if (upload.State == UploadState.Open) DropLocked(upload); else Forget(upload); }
             finally { upload.Turn.Release(); }
         }
+        CleanHeld();
     }
 }

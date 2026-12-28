@@ -93,6 +93,13 @@ public sealed class RemoteUploadNameTests
         var clean = RemoteUploadName.Clean("Gru\u0308ße.txt", null);
         Assert.Equal("Grüße.txt", clean);
         Assert.True(clean.IsNormalized(NormalizationForm.FormC));
+        // Also when a character nobody sees stood between the two parts: else two files look the same in the folder.
+        foreach (var unseen in new[] { "\u200D", "\u200B", "\uFEFF", "\u0001", "\u2028" })
+        {
+            clean = RemoteUploadName.Clean("Gru" + unseen + "\u0308ße.txt", null);
+            Assert.Equal("Grüße.txt", clean);
+            Assert.True(clean.IsNormalized(NormalizationForm.FormC));
+        }
     }
 
     [Fact]

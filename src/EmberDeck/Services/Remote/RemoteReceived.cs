@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -21,25 +22,40 @@ internal sealed class RemoteReceived
     /// <summary>Files looked at after a restart, at most: the folder may be a large one.</summary>
     private const int LookedAt = 500;
 
-    private sealed record Entry(string Path, RemoteReceivedFile File, byte[]? Preview);
+    /// <param name="Tried">Its picture was made, or there is none.</param>
+    private sealed record Entry(string Path, RemoteReceivedFile File, byte[]? Preview, bool Tried = false);
 
     private readonly object _gate = new();
     // Newest first; replaced as a whole.
     private List<Entry> _files = [];
     // One picture at a time: a phone that sends fifty must not take the PC's processor from a game.
     private readonly SemaphoreSlim _making = new(1, 1);
+    private volatile bool _wanted;
+
+    /// <summary>Makes the small picture of a file (tests count).</summary>
+    public Func<string, byte[]?> Make { get; init; } = RemoteUploadPreview.Make;
+
+    /// <summary>A card shows the files (or none does any more). Pictures are made only then: the bytes come from a device, and
+    /// what nobody looks at must not cost the PC anything. Completes when the pictures that are missing are made. Never
+    /// throws.</summary>
+    public Task WantAsync(bool wanted)
+    {
+        _wanted = wanted;
+        return MakeMissingAsync();
+    }
 
     /// <summary>The list or a picture changed. Any thread.</summary>
     public event Action? Changed;
 
-    /// <summary>A file arrived. In the list at once; its picture follows. Completes when that is made. Never throws.</summary>
+    /// <summary>A file arrived. In the list at once; its picture follows while somebody looks. Completes when that is made.
+    /// Never throws.</summary>
     public async Task AddAsync(string path)
     {
         long size;
         try { size = new FileInfo(path).Length; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow("remote-file", ex); return; }
-        Take([Of(path, size, DateTimeOffset.UtcNow)]);
-        await PictureAsync(path).ConfigureAwait(false);
+        Take([Of(path, size, DateTimeOffset.UtcNow)], arrived: true);
+        await MakeMissingAsync().ConfigureAwait(false);
     }
 
     /// <summary>After a start: the newest received files of the folder, recognised by EmberDeck's own mark, so nothing else that
@@ -59,8 +75,8 @@ internal sealed class RemoteReceived
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow("remote-file", ex); }
         if (found.Count == 0) return;
-        Take(found);
-        foreach (var entry in found) await PictureAsync(entry.Path).ConfigureAwait(false);
+        Take(found, arrived: false);
+        await MakeMissingAsync().ConfigureAwait(false);
     });
 
     /// <summary>The newest files, without those the person has deleted, moved or renamed since.</summary>
@@ -85,35 +101,63 @@ internal sealed class RemoteReceived
     private static Entry Of(string path, long size, DateTimeOffset at) =>
         new(path, new(RemoteCrypto.B64Url(RemoteCrypto.Random(12)), Path.GetFileName(path), size, at, false), null);
 
-    private void Take(IEnumerable<Entry> entries)
+    /// <param name="arrived">Just received: an entry of that path is of a file that is gone. Else what is known stays.</param>
+    private void Take(IReadOnlyCollection<Entry> entries, bool arrived)
     {
         lock (_gate)
         {
-            var known = _files.Select(e => e.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var stay = (arrived ? entries : _files).Select(e => e.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
             // The ones added now come first among equals.
-            _files = [.. entries.Where(e => !known.Contains(e.Path)).Concat(_files).OrderByDescending(e => e.File.At).Take(Kept)];
+            _files = [.. (arrived ? entries.Concat(_files.Where(e => !stay.Contains(e.Path))) : entries.Where(e => !stay.Contains(e.Path)).Concat(_files)).OrderByDescending(e => e.File.At).Take(Kept)];
         }
         Tell();
     }
 
-    private async Task PictureAsync(string path)
+    /// <summary>Makes the missing pictures, the newest first, one after the other, and none beyond the ones that are kept: a
+    /// device that sends hundreds costs no more than what is shown.</summary>
+    private async Task MakeMissingAsync()
     {
+        if (!_wanted) return;
         await _making.WaitAsync().ConfigureAwait(false);
-        byte[]? picture;
-        try { picture = await Task.Run(() => RemoteUploadPreview.Make(path)).ConfigureAwait(false); }
+        try
+        {
+            while (_wanted && Missing() is { } entry)
+            {
+                var picture = await Task.Run(() => Make(entry.Path)).ConfigureAwait(false);
+                Keep(entry.File.Id, picture);
+                if (picture != null) Tell();
+            }
+        }
         finally { _making.Release(); }
-        if (picture == null) return;
+    }
+
+    /// <summary>The newest file whose picture was not tried yet; null when there are enough pictures of newer ones.</summary>
+    private Entry? Missing()
+    {
+        lock (_gate)
+        {
+            var pictures = 0;
+            foreach (var entry in _files)
+            {
+                if (!entry.Tried) return entry;
+                if (entry.Preview != null && ++pictures == Pictures) return null;
+            }
+            return null;
+        }
+    }
+
+    private void Keep(string id, byte[]? picture)
+    {
         lock (_gate)
         {
             var pictures = 0;
             _files = [.. _files.Select(e =>
             {
-                var made = string.Equals(e.Path, path, StringComparison.OrdinalIgnoreCase) ? picture : e.Preview;
-                if (made != null && ++pictures > Pictures) made = null;
-                return made == e.Preview ? e : e with { Preview = made, File = e.File with { Picture = made != null } };
+                if (e.File.Id == id) e = e with { Tried = true, Preview = picture, File = e.File with { Picture = picture != null } };
+                // One too many goes, and may come back when newer ones are deleted.
+                return e.Preview != null && ++pictures > Pictures ? e with { Tried = false, Preview = null, File = e.File with { Picture = false } } : e;
             })];
         }
-        Tell();
     }
 
     private void Tell()
@@ -128,6 +172,10 @@ internal sealed class RemoteReceived
 /// kinds phones send are read, told by their first bytes, which keeps every other picture reader of Windows shut; the size a
 /// file claims is looked at before anything is decoded, and it is decoded straight to the small size. The result is a new
 /// JPEG without anything the phone wrote beside the picture (place, maker, time).
+/// <para>What a small file can cost: Windows unpacks some kinds whole (<see cref="MaxWholePixels"/>), goes over a JPEG once per
+/// step in it (<see cref="MaxSteps"/>), and lists every picture of a file before it shows the first one – 6 MB of empty GIF
+/// frames took a gigabyte, so GIF is not read at all, nor are moving WebP and HEIC files with a long list – and it keeps
+/// a list of everything beside the picture (<see cref="MaxParts"/>).</para>
 /// </summary>
 internal static class RemoteUploadPreview
 {
@@ -135,6 +183,15 @@ internal static class RemoteUploadPreview
     public const int Side = 360;
     /// <summary>The largest photo phones take today has 200 million pixels.</summary>
     private const long MaxPixels = 210_000_000, MaxBytes = 150_000_000;
+    /// <summary>For kinds Windows must unpack whole before it can make them small (PNG, WebP, a JPEG built up in steps): their
+    /// memory and time grow with the size they claim (a JPEG of 1.2 MB and 208 million pixels took 1.3 GB). Phones send
+    /// screenshots and saved pictures that way, not photos.</summary>
+    private const long MaxWholePixels = 50_000_000;
+    /// <summary>Steps of a JPEG that is built up; programs write about ten. And the bytes a HEIC file may need to list its parts
+    /// (a photo of 200 million pixels has about a thousand).</summary>
+    private const int MaxSteps = 30, MaxList = 1 << 20;
+    /// <summary>Parts beside the picture (texts, tables, colours), and pieces of the picture itself in a PNG.</summary>
+    private const int MaxParts = 1000, MaxPieces = 20_000;
 
     /// <summary>The picture as a JPEG, or null when the file is none of the known kinds or cannot be read. Never throws.</summary>
     public static byte[]? Make(string file)
@@ -142,15 +199,17 @@ internal static class RemoteUploadPreview
         try
         {
             using var input = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16);
-            if (input.Length is < 16 or > MaxBytes) return null;
-            Span<byte> start = stackalloc byte[16];
+            if (input.Length is < 24 or > MaxBytes) return null;
+            Span<byte> start = stackalloc byte[24];
             input.ReadExactly(start);
             if (!Known(start)) return null;
+            var most = start[0] switch { 0xFF => Jpeg(input), 0x89 or (byte)'R' => FewParts(input, start[0] == 0x89) ? MaxWholePixels : 0, _ => FewPictures(input) ? MaxPixels : 0 };
+            if (most == 0) return null;
             input.Position = 0;
             // Only the header so far.
             var frame = BitmapDecoder.Create(input, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0];
             int width = frame.PixelWidth, height = frame.PixelHeight;
-            if (width < 1 || height < 1 || (long)width * height > MaxPixels) return null;
+            if (width < 1 || height < 1 || (long)width * height > most) return null;
             var turn = Turn(frame);
 
             var scale = Math.Min(1, Math.Min((double)Side / Math.Min(width, height), 4.0 * Side / Math.Max(width, height)));
@@ -180,11 +239,72 @@ internal static class RemoteUploadPreview
         }
     }
 
-    /// <summary>JPEG, PNG, GIF, WebP, HEIC by their first bytes.</summary>
-    private static bool Known(ReadOnlySpan<byte> start) =>
+    /// <summary>The pixels a JPEG may have. Windows reads a plain one whose colours stand together row by row; every other one it
+    /// keeps in memory whole. 0: not one a phone or a program writes (too many steps or parts).</summary>
+    private static long Jpeg(Stream input)
+    {
+        input.Position = 2;
+        Span<byte> head = stackalloc byte[8];
+        var (whole, colours, steps) = (false, 0, 0);
+        for (var parts = 0; parts < MaxParts; parts++)
+        {
+            int marker;
+            do
+            {
+                // Up to the next marker: over the picture itself, where 0xFF is followed by 0 or a restart mark.
+                for (marker = input.ReadByte(); marker is not (0xFF or -1); marker = input.ReadByte()) { }
+                while (marker == 0xFF) marker = input.ReadByte();
+            }
+            while (marker is 0 or 1 or (>= 0xD0 and <= 0xD8));
+            var at = input.Position;
+            if (marker == 0xD9 || input.ReadAtLeast(head, head.Length, throwOnEndOfStream: false) < head.Length) return steps > 0 ? MaxWholePixels : 0;
+            if (marker == 0xDA)
+            {
+                if (steps++ == 0 && !whole && head[2] == colours) return MaxPixels;
+                if (steps > MaxSteps) return 0;
+            }
+            else if (marker is >= 0xC0 and <= 0xCF and not (0xC4 or 0xC8 or 0xCC)) (whole, colours) = (whole || marker > 0xC1, head[7]);
+            input.Position = at + Math.Max((ushort)2, BinaryPrimitives.ReadUInt16BigEndian(head));
+        }
+        return 0;
+    }
+
+    /// <summary>Whether a PNG or WebP holds no more parts than programs write. The pieces of a large PNG's picture count
+    /// apart: there are thousands.</summary>
+    private static bool FewParts(Stream input, bool png)
+    {
+        input.Position = png ? 8 : 12;
+        Span<byte> head = stackalloc byte[8];
+        for (int parts = 0, pieces = 0; parts < MaxParts && pieces < MaxPieces;)
+        {
+            if (input.ReadAtLeast(head, head.Length, throwOnEndOfStream: false) < head.Length) return true;
+            if (png && head[4..].SequenceEqual("IDAT"u8)) pieces++; else parts++;
+            long size = png ? BinaryPrimitives.ReadUInt32BigEndian(head) : BinaryPrimitives.ReadUInt32LittleEndian(head[4..]);
+            input.Position += png ? size + 4 : size + (size & 1);
+        }
+        return false;
+    }
+
+    /// <summary>Whether the list of what is in a HEIC file ("meta") is short enough for one photo.</summary>
+    internal static bool FewPictures(Stream input)
+    {
+        input.Position = 0;
+        Span<byte> head = stackalloc byte[8];
+        for (var boxes = 0; boxes < 100 && input.ReadAtLeast(head, 8, throwOnEndOfStream: false) == 8; boxes++)
+        {
+            var size = BinaryPrimitives.ReadUInt32BigEndian(head);
+            // 0: to the end of the file, 1: a size of 64 bits. No phone writes its list that way.
+            if (size < 8) return false;
+            if (head[4..].SequenceEqual("meta"u8)) return size <= MaxList;
+            input.Position += size - 8;
+        }
+        return false;
+    }
+
+    /// <summary>JPEG, PNG, WebP that does not move, HEIC, by their first bytes.</summary>
+    internal static bool Known(ReadOnlySpan<byte> start) =>
         start.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF]) || start.StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
-        || start.StartsWith("GIF87a"u8) || start.StartsWith("GIF89a"u8)
-        || (start.StartsWith("RIFF"u8) && start[8..].StartsWith("WEBP"u8))
+        || (start.StartsWith("RIFF"u8) && start[8..].StartsWith("WEBP"u8) && !(start[12..].StartsWith("VP8X"u8) && (start[20] & 2) != 0))
         || (start[4..].StartsWith("ftyp"u8) && (start[8..].StartsWith("heic"u8) || start[8..].StartsWith("heix"u8) || start[8..].StartsWith("mif1"u8)));
 
     /// <summary>How the picture has to be turned to stand upright: phones store it as the sensor saw it and write the way they

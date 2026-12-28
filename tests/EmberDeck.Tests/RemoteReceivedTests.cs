@@ -125,22 +125,232 @@ public sealed class RemoteReceivedTests : IDisposable
         Assert.Null(RemoteUploadPreview.Make(Write("a.png", png)));
         Assert.InRange(Process.GetCurrentProcess().PeakWorkingSet64 - before, 0, 200_000_000);
 
-        static uint Crc(ReadOnlySpan<byte> bytes)
+    }
+
+    private static uint Crc(ReadOnlySpan<byte> bytes)
+    {
+        var crc = 0xFFFFFFFFu;
+        foreach (var b in bytes)
         {
-            var crc = 0xFFFFFFFFu;
-            foreach (var b in bytes)
-            {
-                crc ^= b;
-                for (var i = 0; i < 8; i++) crc = (crc & 1) != 0 ? 0xEDB88320u ^ (crc >> 1) : crc >> 1;
-            }
-            return ~crc;
+            crc ^= b;
+            for (var i = 0; i < 8; i++) crc = (crc & 1) != 0 ? 0xEDB88320u ^ (crc >> 1) : crc >> 1;
         }
+        return ~crc;
+    }
+
+    private static byte[] Chunk(string type, byte[] content)
+    {
+        var chunk = new byte[12 + content.Length];
+        BinaryPrimitives.WriteInt32BigEndian(chunk, content.Length);
+        Encoding.ASCII.GetBytes(type).CopyTo(chunk, 4);
+        content.CopyTo(chunk, 8);
+        BinaryPrimitives.WriteUInt32BigEndian(chunk.AsSpan(8 + content.Length), Crc(chunk.AsSpan(4, 4 + content.Length)));
+        return chunk;
+    }
+
+    /// <summary>Windows keeps a list of everything beside the picture, too: a million short texts took 23 seconds and 850 MB.</summary>
+    [Fact]
+    public void A_picture_with_thousands_of_small_parts_is_not_opened()
+    {
+        var png = Picture(10, 10, new PngBitmapEncoder());
+        byte[] Png(string type, byte[] content, int count) => [.. png[..33], .. Enumerable.Repeat(Chunk(type, content), count).SelectMany(b => b), .. png[33..]];
+        Assert.NotNull(RemoteUploadPreview.Make(Write("a.png", Png("tEXt", "a\0b"u8.ToArray(), 100))));
+        Assert.Null(RemoteUploadPreview.Make(Write("b.png", Png("tEXt", "a\0b"u8.ToArray(), 3_000))));
+        // A large screenshot is cut into thousands of pieces, so those count apart.
+        Assert.NotNull(RemoteUploadPreview.Make(Write("c.png", Png("IDAT", [], 3_000))));
+        Assert.Null(RemoteUploadPreview.Make(Write("d.png", Png("IDAT", [], 30_000))));
+
+        var jpeg = Picture(10, 10, new JpegBitmapEncoder());
+        byte[] Jpeg(byte[] into, int at, int count) => [.. into[..at], .. Enumerable.Repeat(new byte[] { 0xFF, 0xFE, 0, 3, 1 }, count).SelectMany(b => b), .. into[at..]];
+        Assert.NotNull(RemoteUploadPreview.Make(Write("a.jpg", Jpeg(jpeg, 2, 100))));
+        Assert.Null(RemoteUploadPreview.Make(Write("b.jpg", Jpeg(jpeg, 2, 3_000))));
+        // Between its steps as well.
+        var steps = Progressive(100, 100, 2);
+        var second = steps.AsSpan().LastIndexOf((ReadOnlySpan<byte>)[0xFF, 0xDA]);
+        Assert.NotNull(RemoteUploadPreview.Make(Write("c.jpg", Jpeg(steps, second, 100))));
+        Assert.Null(RemoteUploadPreview.Make(Write("d.jpg", Jpeg(steps, second, 3_000))));
+    }
+
+    /// <summary>A PNG that is really there, of one colour, so small on the drive and large in memory.</summary>
+    private static byte[] Plain(int width, int height, PngInterlaceOption interlace = PngInterlaceOption.Off)
+    {
+        var source = BitmapSource.Create(width, height, 96, 96, PixelFormats.BlackWhite, null, new byte[(width + 7) / 8 * height], (width + 7) / 8);
+        var encoder = new PngBitmapEncoder { Interlace = interlace };
+        encoder.Frames.Add(BitmapFrame.Create(source));
+        using var output = new MemoryStream();
+        encoder.Save(output);
+        return output.ToArray();
+    }
+
+    /// <summary>PNG and GIF have to be unpacked whole; phones send screenshots that way, never photos of this size.</summary>
+    [Fact]
+    public void A_picture_that_must_be_unpacked_whole_may_not_be_as_large_as_a_photo()
+    {
+        Assert.NotNull(RemoteUploadPreview.Make(Write("screenshot.png", Plain(1440, 30_000))));
+        Assert.Null(RemoteUploadPreview.Make(Write("large.png", Plain(9_000, 7_000))));
+        Assert.Null(RemoteUploadPreview.Make(Write("large2.png", Plain(9_000, 7_000, PngInterlaceOption.On))));
+    }
+
+    /// <summary>A progressive JPEG, grey, without any content: a few hundred kilobytes that describe a picture of any size.</summary>
+    /// <param name="steps">Further scans that say "nothing more" for one band each.</param>
+    private static byte[] Progressive(int width, int height, int steps = 0)
+    {
+        var bytes = new List<byte> { 0xFF, 0xD8, 0xFF, 0xDB, 0, 67, 0 };
+        bytes.AddRange(Enumerable.Repeat((byte)1, 64));
+        bytes.AddRange([0xFF, 0xC2, 0, 11, 8, (byte)(height >> 8), (byte)height, (byte)(width >> 8), (byte)width, 1, 1, 0x11, 0]);
+        // One code of one bit: "no difference".
+        bytes.AddRange([0xFF, 0xC4, 0, 20, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        bytes.AddRange([0xFF, 0xDA, 0, 8, 1, 1, 0, 0, 0, 0]);
+        var blocks = (width + 7) / 8 * ((height + 7) / 8);
+        bytes.AddRange(new byte[(blocks + 7) / 8]);
+        // One code of one bit: a run of 2^14 blocks and 14 bits more.
+        if (steps > 0) bytes.AddRange([0xFF, 0xC4, 0, 20, 0x10, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xE0]);
+        for (var step = 0; step < steps; step++)
+        {
+            bytes.AddRange([0xFF, 0xDA, 0, 8, 1, 1, 0, (byte)(1 + step % 63), (byte)(1 + step % 63), 0]);
+            bytes.AddRange(new byte[(blocks / 16384 + 1) * 15 / 8 + 1]);
+        }
+        bytes.AddRange([0xFF, 0xD9]);
+        return [.. bytes];
+    }
+
+    /// <summary>A plain JPEG whose three colours come one after the other instead of together.</summary>
+    private static byte[] OneColourAfterTheOther(int width, int height)
+    {
+        var bytes = new List<byte> { 0xFF, 0xD8, 0xFF, 0xDB, 0, 67, 0 };
+        bytes.AddRange(Enumerable.Repeat((byte)1, 64));
+        bytes.AddRange([0xFF, 0xC0, 0, 17, 8, (byte)(height >> 8), (byte)height, (byte)(width >> 8), (byte)width, 3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0]);
+        foreach (var table in new byte[] { 0x00, 0x10 }) bytes.AddRange([0xFF, 0xC4, 0, 20, table, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        for (byte colour = 1; colour <= 3; colour++)
+        {
+            bytes.AddRange([0xFF, 0xDA, 0, 8, 1, colour, 0, 0, 63, 0]);
+            bytes.AddRange(new byte[((width + 7) / 8 * ((height + 7) / 8) * 2 + 7) / 8]);
+        }
+        bytes.AddRange([0xFF, 0xD9]);
+        return [.. bytes];
+    }
+
+    [Fact]
+    public void Nor_one_whose_colours_come_one_after_the_other()
+    {
+        Assert.NotNull(RemoteUploadPreview.Make(Write("small.jpg", OneColourAfterTheOther(4_000, 3_000))));
+        Assert.Null(RemoteUploadPreview.Make(Write("large.jpg", OneColourAfterTheOther(9_000, 7_000))));
+    }
+
+    /// <summary>A few hundred bytes a step, and each one goes over the whole picture again.</summary>
+    [Fact]
+    public void A_jpeg_of_thousands_of_steps_is_not_built_up()
+    {
+        Assert.NotNull(RemoteUploadPreview.Make(Write("usual.jpg", Progressive(1_000, 1_000, 12))));
+        Assert.Null(RemoteUploadPreview.Make(Write("steps.jpg", Progressive(1_000, 1_000, 200))));
+    }
+
+    /// <summary>Windows counts and keeps every picture of a file before the first one is shown: a few megabytes of empty ones
+    /// took a gigabyte. Phones take no photos as GIF.</summary>
+    [Fact]
+    public void Files_of_many_pictures_are_not_opened()
+    {
+        Assert.Null(RemoteUploadPreview.Make(Write("a.gif", Picture(10, 10, new GifBitmapEncoder()))));
+        byte[] still = [.. "RIFF"u8, 1, 0, 0, 0, .. "WEBPVP8 "u8, 1, 0, 0, 0, 0xFF, 0, 0, 0], extended = [.. "RIFF"u8, 1, 0, 0, 0, .. "WEBPVP8X"u8, 10, 0, 0, 0, 0x3D, 0, 0, 0], moving = [.. extended];
+        moving[20] = 0x02;
+        Assert.Equal((true, true, false), (RemoteUploadPreview.Known(still), RemoteUploadPreview.Known(extended), RemoteUploadPreview.Known(moving)));
+
+        static MemoryStream Heic(uint list)
+        {
+            var bytes = new byte[24 + 8];
+            BinaryPrimitives.WriteUInt32BigEndian(bytes, 24);
+            "ftypheic"u8.CopyTo(bytes.AsSpan(4));
+            BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(24), list);
+            "meta"u8.CopyTo(bytes.AsSpan(28));
+            return new(bytes);
+        }
+        Assert.True(RemoteUploadPreview.FewPictures(Heic(4_000)));
+        // Too long a list, one without an end, one of 64 bits, and none at all.
+        foreach (var list in new uint[] { 2_000_000, 0, 1 }) Assert.False(RemoteUploadPreview.FewPictures(Heic(list)), list + "");
+        Assert.False(RemoteUploadPreview.FewPictures(new MemoryStream(new byte[100])));
+    }
+
+    [Fact]
+    public void Nor_may_a_jpeg_that_is_built_up_in_steps()
+    {
+        Assert.NotNull(RemoteUploadPreview.Make(Write("small.jpg", Progressive(4_000, 3_000))));
+        Assert.Null(RemoteUploadPreview.Make(Write("large.jpg", Progressive(9_000, 7_000))));
+    }
+
+    private static async Task<RemoteReceived> Shown(Func<string, byte[]?>? make = null)
+    {
+        var received = new RemoteReceived { Make = make ?? RemoteUploadPreview.Make };
+        await received.WantAsync(true);
+        return received;
+    }
+
+    /// <summary>What nobody looks at costs nothing: the bytes come from a device.</summary>
+    [Fact]
+    public async Task Pictures_are_made_only_while_somebody_looks()
+    {
+        var made = 0;
+        var received = new RemoteReceived { Make = _ => { made++; return [1]; } };
+        await received.AddAsync(Write("a.jpg", [1]));
+        await received.RestoreAsync(_root);
+        Assert.Equal((0, "a.jpg", false), (made, received.List().Single().Name, received.List().Single().Picture));
+        await received.WantAsync(true);
+        Assert.True(received.List().Single().Picture);
+        await received.WantAsync(false);
+        await received.AddAsync(Write("b.jpg", [1]));
+        Assert.Equal(1, made);
+        await received.WantAsync(true);
+        await received.WantAsync(true);
+        Assert.Equal(2, made);
+    }
+
+    /// <summary>A phone that sends hundreds: only what is shown is unpacked, the newest first.</summary>
+    [Fact]
+    public async Task Of_many_only_the_newest_are_made()
+    {
+        var made = new List<string>();
+        var received = new RemoteReceived { Make = file => { made.Add(Path.GetFileName(file)); return file.EndsWith(".pdf", StringComparison.Ordinal) ? null : [1]; } };
+        for (var i = 0; i < 40; i++) await received.AddAsync(Write($"{i:00}.jpg", [1]));
+        for (var i = 0; i < 5; i++) await received.AddAsync(Write($"{i}.pdf", [1]));
+        await received.WantAsync(true);
+        // Five that are no pictures, then the twelve that are shown.
+        Assert.Equal(5 + RemoteReceived.Pictures, made.Count);
+        Assert.Equal(["4.pdf", "39.jpg", "28.jpg"], new[] { made[0], made[5], made[^1] });
+        Assert.Equal(RemoteReceived.Pictures, received.List().Count(f => f.Picture));
+        await received.WantAsync(true);
+        Assert.Equal(5 + RemoteReceived.Pictures, made.Count);
+    }
+
+    [Fact]
+    public async Task When_newer_ones_are_deleted_an_older_picture_comes_back()
+    {
+        var received = await Shown(_ => [1]);
+        for (var i = 0; i < RemoteReceived.Pictures + 2; i++) await received.AddAsync(Write($"{i:00}.jpg", [1]));
+        File.Delete(Path.Combine(_root, $"{RemoteReceived.Pictures + 1:00}.jpg"));
+        Assert.Equal(RemoteReceived.Pictures - 1, received.List().Count(f => f.Picture));
+        await received.WantAsync(true);
+        var list = received.List();
+        Assert.All(list.Take(RemoteReceived.Pictures), f => Assert.True(f.Picture, f.Name));
+        Assert.Equal(("00.jpg", false), (list[^1].Name, list[^1].Picture));
+    }
+
+    /// <summary>Deleted by the person and sent again: the new file, not what is left of the old one.</summary>
+    [Fact]
+    public async Task A_file_sent_again_under_the_same_name_is_the_new_one()
+    {
+        var received = await Shown(file => [(byte)new FileInfo(file).Length]);
+        await received.AddAsync(Write("a.jpg", new byte[1]));
+        await received.AddAsync(Write("b.jpg", new byte[2]));
+        File.Delete(Path.Combine(_root, "a.jpg"));
+        await received.AddAsync(Write("a.jpg", new byte[3]));
+        var list = received.List();
+        Assert.Equal([("a.jpg", 3L), ("b.jpg", 2L)], list.Select(f => (f.Name, f.Size)));
+        Assert.Equal([3], received.Preview(list[0].Id)!);
     }
 
     [Fact]
     public async Task The_newest_come_first_with_a_picture_where_there_is_one()
     {
-        var received = new RemoteReceived();
+        var received = await Shown();
         var changes = 0;
         received.Changed += () => Interlocked.Increment(ref changes);
         await received.AddAsync(Write("a.pdf", new byte[5]));
@@ -159,7 +369,7 @@ public sealed class RemoteReceivedTests : IDisposable
     [Fact]
     public async Task What_the_person_deleted_is_not_shown_any_more()
     {
-        var received = new RemoteReceived();
+        var received = await Shown();
         var file = Write("a.png", Picture(10, 10, new PngBitmapEncoder()));
         await received.AddAsync(file);
         var id = received.List().Single().Id;
@@ -171,7 +381,7 @@ public sealed class RemoteReceivedTests : IDisposable
     [Fact]
     public async Task Only_so_many_are_kept_and_fewer_pictures()
     {
-        var received = new RemoteReceived();
+        var received = await Shown();
         var picture = Picture(10, 10, new PngBitmapEncoder());
         for (var i = 0; i < RemoteReceived.Kept + 5; i++) await received.AddAsync(Write($"{i}.png", picture));
         var list = received.List();
@@ -190,7 +400,7 @@ public sealed class RemoteReceivedTests : IDisposable
         for (var i = 0; i < RemoteReceived.Pictures + 3; i++) File.SetLastWriteTimeUtc(Write($"{i:00}.png", picture), DateTime.UtcNow.AddHours(-100 + i));
         Write("mine.png", picture, marked: false);
         Write(".emberdeck-AAAAAAAAAAAAAAAAAAAAAA.part", picture);
-        var received = new RemoteReceived();
+        var received = await Shown();
         await received.AddAsync(Write("new.png", picture));
         await received.RestoreAsync(_root);
         var names = received.List().Select(f => f.Name).ToList();

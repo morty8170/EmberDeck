@@ -12,7 +12,7 @@ namespace EmberDeck.Tests;
 public sealed class RemoteUploadFolderTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("emberdeck-upload-folder-").FullName;
-    private List<string> _below = [], _exactly = [];
+    private List<string> _below = [], _exactly = [], _above = [];
     private bool _rulesReadable = true;
 
     public void Dispose()
@@ -25,7 +25,7 @@ public sealed class RemoteUploadFolderTests : IDisposable
     private string Standard => Path.Combine(_root, "Downloads", "EmberDeck");
 
     private RemoteUploadFolder Folder(Func<string, RemoteFolderFacts?>? look = null) =>
-        new(ChoiceFile, () => Standard, () => _rulesReadable ? new RemoteFolderRules(_below, _exactly) : null) { Look = look ?? RemoteUploadDisk.Look };
+        new(ChoiceFile, () => Standard, () => _rulesReadable ? new RemoteFolderRules(_below, _exactly) { Above = _above } : null) { Look = look ?? RemoteUploadDisk.Look };
 
     [Fact]
     public void Without_a_choice_it_is_the_standard_folder_made_when_it_is_needed()
@@ -105,6 +105,21 @@ public sealed class RemoteUploadFolderTests : IDisposable
         Folder().Choose(null);
         // A shortcut to a program in Downloads leaves the standard folder alone.
         Assert.NotNull(Folder().Open());
+    }
+
+    /// <summary>An AI agent reads its instructions in its project folder and in every folder above it.</summary>
+    [Fact]
+    public void A_project_is_refused_with_every_folder_above_it()
+    {
+        var project = Make("Projekte/App/src");
+        _above = [project.ToUpperInvariant() + "\\"];
+        foreach (var folder in new[] { project, Path.Combine(_root, "Projekte", "App"), Path.Combine(_root, "Projekte"), _root }) Assert.Equal((folder, RemoteFolderState.Refused), (folder, Folder().Choose(folder)));
+        foreach (var name in new[] { "Projekte/App/src/Eingang", "Projekte/Ap", "Projekte/App/src2", "Fotos" }) Assert.Equal((name, RemoteFolderState.Fine), (name, Folder().Choose(Make(name))));
+        // Where it really lies counts here, too.
+        var link = Path.Combine(_root, "link");
+        Junction(link, project);
+        _above = [link];
+        Assert.Equal(RemoteFolderState.Refused, Folder().Choose(Path.Combine(_root, "Projekte")));
     }
 
     [Fact]
@@ -344,6 +359,105 @@ public sealed class RemoteUploadFolderTests : IDisposable
         Assert.DoesNotContain(exactly, folder => folder.StartsWith("C:\\Bilder", StringComparison.OrdinalIgnoreCase));
     }
 
+    private static string ProfileWith(string target) => new JsonObject
+    {
+        ["version"] = 1, ["layouts"] = new JsonObject(), ["shortcuts"] = new JsonArray(new JsonObject { ["type"] = "app", ["target"] = target }),
+    }.ToJsonString();
+
+    /// <summary>The rules must know the profile EmberDeck really runs with, whatever became of profile.json.</summary>
+    [Theory]
+    [InlineData("cut off")]
+    [InlineData("zero bytes")]
+    [InlineData("empty")]
+    [InlineData("missing")]
+    [InlineData("another version")]
+    [InlineData("UTF-16")]
+    [InlineData("UTF-16 big")]
+    [InlineData("UTF-32")]
+    [InlineData("bad byte")]
+    public void The_profile_emberdeck_runs_with_counts_also_when_it_is_the_backup(string kind)
+    {
+        string file = Path.Combine(_root, "profile.json"), json = ProfileWith("C:\\Empfang\\a.exe");
+        if (!kind.StartsWith("UTF", StringComparison.Ordinal) && kind != "bad byte") File.WriteAllText(Path.Combine(_root, "profile.backup.json"), json);
+        switch (kind)
+        {
+            case "cut off": File.WriteAllText(file, json[..^20]); break;
+            case "zero bytes": File.WriteAllBytes(file, new byte[500]); break;
+            case "empty": File.WriteAllText(file, ""); break;
+            case "another version": File.WriteAllText(file, json.Replace("\"version\":1", "\"version\":2").Replace("Empfang", "Anderswo")); break;
+            case "UTF-16": File.WriteAllText(file, json, Encoding.Unicode); break;
+            case "UTF-16 big": File.WriteAllText(file, json, Encoding.BigEndianUnicode); break;
+            case "UTF-32": File.WriteAllText(file, json, Encoding.UTF32); break;
+            // Not valid UTF-8 in a name beside it: EmberDeck reads the rest all the same.
+            case "bad byte": File.WriteAllBytes(file, [.. Encoding.UTF8.GetBytes(json[..^1] + ",\"name\":\""), 0xFF, .. "\"}"u8]); break;
+        }
+        // What EmberDeck reads at its start.
+        Assert.Equal("C:\\Empfang\\a.exe", (string?)new ProfileStore(_root).Read()!["shortcuts"]![0]!["target"]);
+        Assert.Contains("C:\\Empfang", Sources().Exactly, StringComparer.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("{", null)]
+    [InlineData("{", "{")]
+    [InlineData(null, "{")]
+    public void Without_a_profile_that_can_be_read_nothing_is_received(string? profile, string? backup)
+    {
+        if (profile != null) File.WriteAllText(Path.Combine(_root, "profile.json"), profile);
+        if (backup != null) File.WriteAllText(Path.Combine(_root, "profile.backup.json"), backup);
+        Assert.Null(new RemoteFolderSources(_root, _root, () => "", () => []).Read());
+        // Neither there: a first start, nothing starts from anywhere yet.
+        File.Delete(Path.Combine(_root, "profile.json"));
+        File.Delete(Path.Combine(_root, "profile.backup.json"));
+        Assert.NotNull(new RemoteFolderSources(_root, _root, () => "", () => []).Read());
+    }
+
+    /// <summary>What a program is told to run: its script loads files beside it by name, too.</summary>
+    [Theory]
+    [InlineData("C:\\Empfang\\los.py")]
+    [InlineData("\"C:\\Empfang\\los.py\" --x")]
+    [InlineData("-File C:\\Empfang\\los.ps1")]
+    [InlineData("-NoProfile -Command \"& 'C:\\Empfang\\los.PS1' -a\"")]
+    [InlineData("--script=C:/Empfang/los.js")]
+    [InlineData("/script:C:\\Empfang\\los.vbs;1")]
+    [InlineData("C:\\Bilder C:\\Empfang\\los.py")]
+    [InlineData("-jar C:\\Empfang\\los.jar")]
+    [InlineData("C:\\Empfang\\los.mjs")]
+    [InlineData("-File C:\\Bilder\\a.py C:\\Empfang\\los.pyw")]
+    [InlineData("/c \"\"%SystemDrive%\\Empfang\\los.bat\"\"")]
+    public void A_script_in_the_arguments_of_a_program_counts(string arguments)
+    {
+        var profile = new JsonObject { ["shortcuts"] = new JsonArray(new JsonObject { ["type"] = "app", ["target"] = "C:\\Python\\python.exe", ["arguments"] = arguments }) };
+        File.WriteAllText(Path.Combine(_root, "profile.json"), profile.ToJsonString());
+        Assert.Contains("Empfang", Sources().Exactly.Select(folder => folder.Replace('/', '\\').Split('\\')[^1]));
+    }
+
+    /// <summary>A foreign profile must not be able to hold up receiving.</summary>
+    [Fact]
+    public void Endless_arguments_take_no_time()
+    {
+        var steps = new[] { 400_000, 32_000 }.Select(length => "C:\\Empfang\\a" + string.Concat(Enumerable.Repeat(".py", length / 3)));
+        var profile = new JsonObject { ["steps"] = new JsonArray([.. steps.Select(a => new JsonObject { ["type"] = "app", ["target"] = "C:\\Python\\python.exe", ["arguments"] = a })]) };
+        File.WriteAllText(Path.Combine(_root, "profile.json"), profile.ToJsonString());
+        var watch = Stopwatch.StartNew();
+        // The longer one is more than Windows starts a program with; the other still counts.
+        Assert.Contains("C:\\Empfang", Sources().Exactly);
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(1));
+    }
+
+    [Fact]
+    public void A_script_below_a_folder_with_a_strange_name_counts_and_a_picture_does_not()
+    {
+        var steps = new[] { "-File C:\\My.py files\\Tief\\los.py", "C:\\Bilder\\a.jpg --from https://example.com/a.js", "C:\\Texte\\a.json", "C:\\Archiv\\a.py\\b.txt" };
+        var profile = new JsonObject { ["steps"] = new JsonArray([.. steps.Select(a => new JsonObject { ["type"] = "app", ["target"] = "C:\\Python\\python.exe", ["arguments"] = a })]) };
+        // Another shape than today's is looked through like everything else.
+        profile["later"] = new JsonObject { ["arguments"] = new JsonArray("C:\\Feld\\a.exe") };
+        File.WriteAllText(Path.Combine(_root, "profile.json"), profile.ToJsonString());
+        var exactly = Sources().Exactly;
+        Assert.Contains("C:\\Feld", exactly);
+        Assert.Contains("C:\\My.py files\\Tief", exactly);
+        Assert.DoesNotContain(exactly, folder => folder.StartsWith("C:\\Bilder", StringComparison.Ordinal) || folder.StartsWith("C:\\Texte", StringComparison.Ordinal) || folder.StartsWith("C:\\Archiv", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void A_profile_that_changes_is_read_again_and_one_that_cannot_be_read_refuses()
     {
@@ -373,6 +487,8 @@ public sealed class RemoteUploadFolderTests : IDisposable
         Assert.Equal(["C:\\Projekte\\Eins", "C:/Projekte/Zwei"], RemoteFolderSources.Projects(agent));
         Assert.Empty(RemoteFolderSources.Projects(null));
         Assert.Empty(RemoteFolderSources.Projects(JsonNode.Parse("[]")));
+        // They count with the folders above them.
+        Assert.Equal(["C:\\Projekte\\Eins", "C:/Projekte/Zwei"], new RemoteFolderSources(_root, _root, () => "", projects: () => RemoteFolderSources.Projects(agent)).Read()!.Above);
     }
 
     /* ---------------- helpers ---------------- */
