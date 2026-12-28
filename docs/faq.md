@@ -62,6 +62,13 @@ video wallpaper costs more than a drawn scene). If you notice an impact, choose 
 on in **Appearance** (the default), or use a drawn background. A systematic measurement of the effect on frame rates
 has not been published yet.
 
+**Does EmberDeck record my screen?**
+Not by itself. A screenshot is taken only when you tap. Only if you switch clips on in the **Capture** widget (**Aufnahme**)
+does EmberDeck keep the last seconds of a screen and the PC's sound in memory, so that a tap can save what just happened. Until
+you tap, nothing is written to disk. EmberDeck uploads nothing; if your pictures or videos folder syncs with OneDrive, Windows
+uploads what lies there. See [The last seconds as a
+clip](user-guide.md#the-last-seconds-as-a-clip).
+
 **Why does the view not change by itself any more?**
 Since 0.20.0 the automatic view switch (for example to Gaming while a game runs) is off by default, also for existing
 setups, because it surprised people. Switch it on under **Settings → Automatic modes → Switch views automatically**.

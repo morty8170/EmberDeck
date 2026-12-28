@@ -624,6 +624,26 @@ mute the microphone, toggle do not disturb or OLED protection, control media, mu
 hide EmberDeck, **Sleep timer 30 minutes on/off** or **Next power plan**. Combinations already used by Windows or other
 programs are flagged. Hotkeys can be turned off completely.
 
+### The last seconds as a clip
+
+The **Capture** card (**Aufnahme**) can also save what just happened. This is off until you switch it on, and needs Windows 11
+and a video chip that can encode H.264; if yours cannot, the card says so.
+
+- **Choose the length beforehand** in the card's settings: the last 15 or 30 seconds, 1, 2 or 5 minutes. Every length becomes a
+  key of its own, beside those for screenshots, six keys at most.
+- **The first tap asks once** whether EmberDeck may keep the last seconds ready: **Only in games** (**Nur in Spielen**),
+  **Always** (**Immer**) or **Not now** (**Nicht jetzt**). Then the key fills up, and each further tap saves a clip.
+- **What is in it:** the picture of the whole screen and the sound of the PC, so also voices from calls. Let the others know.
+- **Until you tap, everything stays in memory.** Locking Windows, sleep and switching users throw it away; after a game you have
+  a minute to save its end. The clip is an ordinary MP4 file in the folder you chose (by default `Videos\EmberDeck`).
+  EmberDeck uploads nothing.
+- If a clip cannot be saved, for example because the drive is full, it waits for ten minutes; tap the key to try again or to
+  choose another folder.
+
+**Settings → Capture** (**Einstellungen → Aufnahme**) has the switch **Keep the last seconds ready** (**Letzte Sekunden
+bereithalten**) with the memory it needs, which screen is kept, the quality, the sound, the folder and a keyboard shortcut. All
+of it belongs to this PC: an imported profile can never switch it on.
+
 ## Game library
 
 **Library** in the Gaming view or on the **Games** widget, or **Settings → Integrations → Open game library**, opens

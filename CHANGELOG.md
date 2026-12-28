@@ -28,6 +28,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
   and the buttons of your own widgets can take one as well. Folder, copying and keyboard shortcut are under **Settings →
   Capture** (**Einstellungen → Aufnahme**) and belong to this PC, never to a profile or an export. EmberDeck uploads nothing.
   [Pages and widgets](docs/user-guide.md#pages-and-widgets).
+- **Save what just happened as a clip.** On request the **Capture** widget (**Aufnahme**) keeps the last 15 seconds to
+  5 minutes of a screen ready, with the PC's sound, and one tap saves them as a video file (MP4). It is off until you switch
+  it on, **Only in games** (**Nur in Spielen**) or **Always** (**Immer**). Until you tap, everything stays in memory; locking
+  Windows or sleep throws it away, and EmberDeck uploads nothing. The PC's sound includes voices from calls, so let the
+  others know. Clips need Windows 11 and a video chip that can encode H.264.
+  [The last seconds as a clip](docs/user-guide.md#the-last-seconds-as-a-clip).
 - **HDR with one tap.** The new **HDR** widget has a switch for every screen that supports it, named by where the screen
   stands (**Left**, **Links**). A phone or tablet with the right **PC controls** (**PC-Steuerung**) can use it as well, also
   one that had this right before the update. A screen without HDR, one with a mirrored picture or one whose HDR Windows
