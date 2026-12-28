@@ -3,7 +3,7 @@
 // is loaded, a preview lists the name, the blocks, the data sources and every action (Home Assistant entity, web page,
 // PC action, EmberDeck action, shortcut, audio profile). A file with invalid or dangerous content is refused with the
 // reason, never taken over in part.
-import { validCustom, type Action, type Block, type CustomWidget, type DataSource } from "./custom";
+import { newerAction, newerSource, ruleOps, validCustom, type Action, type Block, type CustomWidget, type DataSource } from "./custom";
 import { msg } from "./i18n";
 
 /* ---------- export ---------- */
@@ -18,35 +18,47 @@ export function shareableUrl(url: string): { url: string; shortened: boolean } |
   return { url: shortened ? `${parsed.protocol}//${parsed.host}${parsed.pathname}` : url, shortened };
 }
 
-const actionsOf = (block: Block) => [block.action, block.longAction].filter((a): a is Action => !!a);
+type Held = { holder: Record<string, string>; key: string; text: string };
+/** Every text in an object with the one it stands in, at any depth. `but`: fields of the object itself to leave out; a
+ * nested one of the same name counts. */
+function textsIn(holder: object, but: readonly string[] = []): Held[] {
+  return Object.entries(holder).flatMap(([key, value]) => but.includes(key) ? [] : typeof value === "string" ? [{ holder: holder as Record<string, string>, key, text: value }]
+    : value && typeof value === "object" ? textsIn(value as object) : []);
+}
+/** Every text of a built widget that may be an address: all but the words a block shows and what a known rule compares with.
+ * Which further fields of a later version hold one is not known here, also not in a part this version knows (newer.ts). */
+const textsOf = (custom: CustomWidget): Held[] => [...textsIn(custom, ["blocks"]), ...custom.blocks.flatMap((block) => [...textsIn(block, ["label", "text", "rules"]),
+  ...(block.rules ?? []).flatMap((rule) => textsIn(rule, ruleOps.includes(rule.op) ? ["value"] : []))])];
+const isLink = (text: string) => /^\s*https?:/i.test(text);
+const linksOf = (custom: CustomWidget) => textsOf(custom).filter(({ text }) => isLink(text));
 
 /** How many web links an export would shorten (for the hint in the builder). */
-export const linksToShorten = (custom: CustomWidget) =>
-  custom.blocks.flatMap(actionsOf).filter((a) => a.kind === "url" && shareableUrl(a.url)?.shortened).length;
+export const linksToShorten = (custom: CustomWidget) => linksOf(custom).filter(({ text }) => shareableUrl(text)?.shortened).length;
 
 /** What the file holds: the template with shortened web links, and how many were shortened; or why it cannot be
  * exported (a text key, translated where shown). */
 export function shareableTemplate(name: string, custom: CustomWidget): { data: { name: string; custom: CustomWidget }; shortened: number } | { error: string } {
   const copy = structuredClone(custom);
   let shortened = 0;
-  for (const action of copy.blocks.flatMap(actionsOf)) {
-    if (action.kind !== "url") continue;
-    const link = shareableUrl(action.url);
+  for (const { holder, key, text } of linksOf(copy)) {
+    const link = shareableUrl(text);
     if (!link) return { error: msg("Eine Webadresse im Widget ist ungültig. Bitte im Baukasten korrigieren.") };
-    if (link.shortened) { action.url = link.url; shortened++; }
+    if (link.shortened) { holder[key] = link.url; shortened++; }
   }
   return { data: { name, custom: copy }, shortened };
 }
 
 /* ---------- import ---------- */
 
-export type PreviewSource = { kind: DataSource["kind"]; detail: string };
+/** `newer`: a source or action of a later version; this one shows and runs nothing for it. */
+export type PreviewSource = { kind: DataSource["kind"]; detail: string; newer?: boolean };
 export type PreviewAction = {
   /** Label of the block (or its kind, when it has none) and whether the action runs on a long press. */
   block: Block; long: boolean;
   kind: Action["kind"]; detail: string;
   /** A shortcut or audio profile this PC does not have: the button does nothing. */
   missing?: boolean;
+  newer?: boolean;
 };
 export interface WidgetImport { name: string; custom: CustomWidget; sources: PreviewSource[]; actions: PreviewAction[] }
 
@@ -65,7 +77,9 @@ function hiddenIn(text: string): boolean {
 }
 function hasHidden(value: unknown, depth = 0): boolean {
   if (typeof value === "string") return hiddenIn(value);
-  if (depth > 12 || !value || typeof value !== "object") return false;
+  if (!value || typeof value !== "object") return false;
+  // Deeper than anything the builder makes: not looked at, so not let in either.
+  if (depth > 12) return true;
   return Object.entries(value).some(([key, v]) => hiddenIn(key) || hasHidden(v, depth + 1));
 }
 /** A Home Assistant entity id ("light.desk"); empty while none was chosen in the builder. */
@@ -73,8 +87,8 @@ const entity = (id: string) => id === "" || /^[a-z0-9_]+\.[a-z0-9_]+$/.test(id);
 
 function sourcesOf(source: DataSource | undefined, into: PreviewSource[]) {
   if (!source) return;
-  const detail = source.kind === "sensor" ? source.id : source.kind === "ha" ? source.entity : source.kind === "formula" ? source.expr : source.field;
-  if (!into.some((s) => s.kind === source.kind && s.detail === detail)) into.push({ kind: source.kind, detail });
+  const detail = source.kind === "sensor" ? source.id : source.kind === "ha" ? source.entity : source.kind === "formula" ? source.expr : typeof source.field === "string" ? source.field : "";
+  if (!into.some((s) => s.kind === source.kind && s.detail === detail)) into.push({ kind: source.kind, detail, ...(source.kind !== "formula" && newerSource(source) ? { newer: true } : {}) });
   if (source.kind === "formula") Object.values(source.vars).forEach((v) => sourcesOf(v, into));
 }
 
@@ -93,16 +107,26 @@ export function checkWidgetImport(data: unknown, here: { shortcuts: readonly { i
   const custom = structuredClone(file.custom);
   const sources: PreviewSource[] = [];
   const actions: PreviewAction[] = [];
+  /** Why a web address is not taken over, or null. */
+  const badLink = (url: string) => {
+    const link = (() => { try { return new URL(url); } catch { return null; } })();
+    return !link?.hostname ? msg("Eine Webadresse der Vorlage ist ungültig. Sie wird nicht geladen.")
+      : link.username || link.password ? msg("Eine Webadresse der Vorlage enthält einen Namen oder ein Passwort vor dem Host. Sie wird nicht geladen.") : null;
+  };
+  const badEntity = msg("Eine Home-Assistant-Entität der Vorlage ist ungültig. Sie wird nicht geladen.");
+  // Every address and entity passes the check, also one in a field of a later version.
+  for (const { key, text } of textsOf(custom)) {
+    const reason = isLink(text) ? badLink(text) : key === "entity" && !entity(text) ? badEntity : null;
+    if (reason) return { ok: false, reason };
+  }
   for (const block of custom.blocks) {
     sourcesOf(block.source, sources);
     for (const [action, long] of [[block.action, false], [block.longAction, true]] as const) {
       if (!action) continue;
-      if (action.kind === "url") {
-        const link = (() => { try { return new URL(action.url); } catch { return null; } })();
-        if (!link || !link.hostname) return { ok: false, reason: msg("Eine Webadresse der Vorlage ist ungültig. Sie wird nicht geladen.") };
-        if (link.username || link.password) return { ok: false, reason: msg("Eine Webadresse der Vorlage enthält einen Namen oder ein Passwort vor dem Host. Sie wird nicht geladen.") };
+      if (newerAction(action)) {
+        actions.push({ block, long, kind: action.kind, detail: action.kind === "deck" || action.kind === "power" ? action.action : "", newer: true });
+        continue;
       }
-      if (action.kind === "ha" && !entity(action.entity)) return { ok: false, reason: msg("Eine Home-Assistant-Entität der Vorlage ist ungültig. Sie wird nicht geladen.") };
       const detail = action.kind === "deck" || action.kind === "power" ? action.action : action.kind === "ha" ? action.entity
         : action.kind === "url" ? action.url : action.kind === "shortcut" ? action.id : action.profile;
       const missing = action.kind === "shortcut" ? !here.shortcuts.some((s) => s.id === action.id)
@@ -110,7 +134,5 @@ export function checkWidgetImport(data: unknown, here: { shortcuts: readonly { i
       actions.push({ block, long, kind: action.kind, detail, ...(missing ? { missing } : {}) });
     }
   }
-  for (const source of sources) if (source.kind === "ha" && !entity(source.detail))
-    return { ok: false, reason: msg("Eine Home-Assistant-Entität der Vorlage ist ungültig. Sie wird nicht geladen.") };
   return { ok: true, widget: { name: file.name, custom, sources, actions } };
 }

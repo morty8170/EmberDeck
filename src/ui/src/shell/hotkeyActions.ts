@@ -1,6 +1,7 @@
 // What a global hotkey does. The host registers the bindings and only reports the action's name; buttons from the
 // widget builder and long presses run the same actions (useHotkeys.ts).
 import type { DeckActions } from "../DeckContext";
+import { isHotkeyAction } from "../hotkeys";
 import { t } from "../i18n";
 import { micMuteCalls, microphones } from "../mixer";
 import { oledTarget } from "../oled";
@@ -21,6 +22,7 @@ const views: Record<string, Mode> = { viewStandard: "standard", viewGaming: "gam
 
 /** Runs the action `action` (unknown names do nothing). */
 export function runHotkeyAction(action: string, { snapshot, profile, mode, run, toast, update, selectMode }: HotkeyContext): void {
+  if (!isHotkeyAction(action)) return;
   if (views[action]) return selectMode(views[action]);
   switch (action) {
     case "micMute": {

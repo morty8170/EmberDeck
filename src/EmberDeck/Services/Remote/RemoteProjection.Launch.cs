@@ -41,6 +41,13 @@ public static partial class RemoteProjection
     {
         if (node is not JsonObject source || Pick(source, "id", "type", "label", "text", "unit", "decimals", "min", "max", "size", "color") is not { } block
             || Str(block["id"]) is null) return null;
+        // Of a later version: its name and a type of no block, so the device says that it needs a newer EmberDeck.
+        if (NewerValues.InBlock(source))
+        {
+            var named = Pick(source, "id", "type", "label", "size")!;
+            named["type"] = NewerValues.Placeholder;
+            return named;
+        }
         // Embedded pictures only (the builder stores nothing else).
         if (DataImage(Str(source["image"]), 400_000) is { } picture) block["image"] = picture;
         if (BlockSource(source["source"], ctx, 0) is { } data) block["source"] = data;
