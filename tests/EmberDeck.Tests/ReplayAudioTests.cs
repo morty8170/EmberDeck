@@ -35,6 +35,8 @@ public sealed class ReplayAudioTests : IDisposable
     {
         public string Id => id;
         public volatile bool Closed;
+        /// <summary>How long closing takes: Windows' recorder wakes up late when nothing plays.</summary>
+        public int Slow;
         public void Tone(long from, int frames)
         {
             var pcm = new short[frames * 2];
@@ -42,7 +44,7 @@ public sealed class ReplayAudioTests : IDisposable
             packet(MemoryMarshal.AsBytes(pcm.AsSpan()), from, false);
         }
         public void End(Exception? why) => ended(why);
-        public void Dispose() => Closed = true;
+        public void Dispose() { Thread.Sleep(Slow); Closed = true; }
     }
     private ReplayAudio Begin(long start) => new(_ring, _outputs, start, () => Interlocked.Increment(ref _lost), TimeSpan.FromMilliseconds(100));
     private static bool Wait(Func<bool> what) => SpinWait.SpinUntil(what, 5000);
@@ -163,14 +165,31 @@ public sealed class ReplayAudioTests : IDisposable
         var before = Environment.TickCount64;
         audio.Dispose(); audio.Dispose();
         Assert.True(Environment.TickCount64 - before < 1000);
-        Assert.True(_outputs.Last!.Closed);
+        Assert.True(Wait(() => _outputs.Last!.Closed));
         Assert.True(waiting.Wait(1000));
         Assert.True(audio.CompleteAsync(SynchApi.Now).Wait(1000));
         var last = _ring.LastAt;
-        _outputs.Last.Tone(SynchApi.Now, 4800);
+        _outputs.Last!.Tone(SynchApi.Now, 4800);
         Thread.Sleep(100);
         Assert.Equal(last, _ring.LastAt);
         audio.Type.GetGuid(MfApi.Keys.Subtype); // still there for a clip that waits
+    }
+
+    [MediaFoundationFact]
+    public void The_end_does_not_wait_for_an_output_that_closes_slowly()
+    {
+        var audio = Begin(SynchApi.Now);
+        Assert.True(Wait(() => _outputs.Last != null));
+        var output = _outputs.Last!;
+        output.Slow = 700;
+        Thread.Sleep(150);
+        var before = Environment.TickCount64;
+        audio.Dispose();
+        Assert.True(Environment.TickCount64 - before < 300);
+        var last = _ring.LastAt;
+        output.Tone(SynchApi.Now, 4800);
+        Assert.True(Wait(() => output.Closed)); // it is closed all the same
+        Assert.Equal(last, _ring.LastAt);
     }
 
     [Fact]

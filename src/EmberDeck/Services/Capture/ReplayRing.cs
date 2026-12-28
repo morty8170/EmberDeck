@@ -29,7 +29,8 @@ internal sealed class ReplayRing(int seconds, bool pictures) : IDisposable
     private readonly Lock _gate = new();
     private readonly List<Block> _blocks = [];
     private readonly Counter _allocated = new();
-    private int _seconds = seconds;
+    private int _seconds = Positive(seconds);
+    private static int Positive(int seconds) { ArgumentOutOfRangeException.ThrowIfNegativeOrZero(seconds); return seconds; }
     private Piece? _piece;
     private int _used;
     private bool _disposed;
@@ -73,7 +74,7 @@ internal sealed class ReplayRing(int seconds, bool pictures) : IDisposable
     }
 
     /// <summary>Another number of seconds from now on; what is too old for it goes at once.</summary>
-    public void Trim(int seconds) { lock (_gate) { _seconds = seconds; DropOld(); } }
+    public void Trim(int seconds) { lock (_gate) { _seconds = Positive(seconds); DropOld(); } }
 
     private void DropOld()
     {

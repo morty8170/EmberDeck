@@ -92,6 +92,9 @@ public sealed class VideoEncoderTests
             Assert.True(bench.Encoder.TrySend(free!, i * Step, 1000));
             last = free;
         }
+        // Asking without sending goes round the others.
+        Assert.True(Wait(() => bench.Made.Count >= 0 && bench.Encoder.FreeTexture() != null));
+        for (var i = 0; i < 3 * VideoEncoder.Textures; i++) Assert.NotSame(last, bench.Encoder.FreeTexture());
         foreach (var view in views) view.Dispose();
     }
 
@@ -107,6 +110,15 @@ public sealed class VideoEncoderTests
         before = Environment.TickCount64;
         Assert.False(bench.Encoder.Stop());
         Assert.True(Environment.TickCount64 - before < 3000);
+    }
+
+    [MediaFoundationFact]
+    public void A_refused_picture_costs_a_tick_and_never_the_next_ones()
+    {
+        using var bench = new Bench(new ScriptedEncoder(Size.Fps) { Moody = true });
+        for (var i = 0; i < 40; i++) Assert.True(bench.Send(i * Step), $"{i}");
+        Assert.True(bench.Encoder.Stop());
+        Assert.Equal(40, bench.Made.Count);
     }
 
     [MediaFoundationFact]

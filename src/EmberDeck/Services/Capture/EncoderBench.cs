@@ -61,6 +61,9 @@ internal sealed class EncoderBench : IEncoderBench
         try
         {
             if (Device(encoder.Card) is not var (device, context)) return BenchResult.Unavailable;
+            // Some drivers look for finished pictures only at every tick of Windows' clock, 64 times a second. At the pace of a
+            // recording that is enough, but here it would hide how fast the card is.
+            using var ticks = TimeApi.Fine();
             using (device) using (context) return Run(encoder, device, context, size, cancel);
         }
         catch (COMException ex) when (ex.HResult == MfApi.InvalidMediaType) { return BenchResult.Refused; }

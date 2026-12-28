@@ -39,6 +39,21 @@ public sealed class ClipEngineTests(ITestOutputHelper output) : IDisposable
             }
     }
 
+    /// <summary>One decoded picture as a file, for the eyes of whoever runs this.</summary>
+    private static void Look(string file, string to)
+    {
+        var n = 0;
+        ClipReader.Read(file, (nv12, stride) =>
+        {
+            if (n++ != 60) return [];
+            var height = nv12.Length / stride * 2 / 3;
+            using var picture = new System.Drawing.Bitmap(stride, height);
+            for (var y = 0; y < height; y++) for (var x = 0; x < stride; x++) { int v = nv12[y * stride + x]; picture.SetPixel(x, y, System.Drawing.Color.FromArgb(v, v, v)); }
+            picture.Save(to, System.Drawing.Imaging.ImageFormat.Png);
+            return [];
+        });
+    }
+
     private void Quiet(string id) { if (QuietTone.OthersPlay(id)) throw new InvalidOperationException("Somebody else plays on this output: thrown away."); }
 
     /// <summary>Records the window and the tone, saves, decodes everything and compares it with what was really painted and played.</summary>
@@ -49,12 +64,22 @@ public sealed class ClipEngineTests(ITestOutputHelper output) : IDisposable
         var choice = Choose(width, height, quality);
         using var window = new PatternWindow(width, height);
         using var tone = new QuietTone(free[0]);
+        await Task.Delay(500);
+        long before;
+        using (var me = Process.GetCurrentProcess()) before = me.PrivateMemorySize64;
         var began = SynchApi.Now;
         using var replay = new TestReplay(window, choice, seconds, new ChosenOutput(free[0]));
         Assert.True(SpinWait.SpinUntil(() => replay.Pictures.LastAt != null, 5000));
         Say($"{width}x{height} {quality} as {choice.Size.Width}x{choice.Size.Height}@{choice.Size.Fps}: first encoded picture {Ms(SynchApi.Now - began):0} ms after the start");
         await Task.Delay(1000);
-        TimeSpan Work() { var all = TimeSpan.Zero; foreach (ProcessThread thread in Process.GetCurrentProcess().Threads) if (thread.Id != window.ThreadId && thread.Id != tone.ThreadId) try { all += thread.TotalProcessorTime; } catch (InvalidOperationException) { /* ended */ } return all; }
+        // The whole program without the window and the tone, which belong to the test.
+        TimeSpan Work()
+        {
+            using var me = Process.GetCurrentProcess();
+            var test = TimeSpan.Zero;
+            foreach (ProcessThread thread in me.Threads) if (thread.Id == window.ThreadId || thread.Id == tone.ThreadId) test += thread.TotalProcessorTime;
+            return me.TotalProcessorTime - test;
+        }
         var (work, since) = (Work(), Stopwatch.StartNew());
         for (var i = 0; i < seconds + 1; i++) { await Task.Delay(1000); Quiet(free[0]); }
         var used = (Work() - work) / since.Elapsed;
@@ -65,6 +90,8 @@ public sealed class ClipEngineTests(ITestOutputHelper output) : IDisposable
         await Task.Delay(300);
         Assert.Null(replay.Failure); Assert.Null(tone.Failure); Assert.Equal(0, replay.Lost);
         Say($"tap to finished file {saved.Milliseconds:0} ms (of it {saved.Waited:0} ms waiting for the last picture and sound), {saved.Bytes / 1e6:0.0} MB, {saved.Pictures} pictures");
+        Say($"painted {window.Painted.Count}, captured {replay.Captured}, drawn {replay.Drawn}, no free texture {replay.NoTexture}");
+        using (var me = Process.GetCurrentProcess()) Say($"memory of the engine without the ring {(me.PrivateMemorySize64 - before - replay.Pictures.Allocated - replay.Sound.Allocated) / 1e6:0} MB");
         Say($"ticks {replay.Ticks}, skipped {replay.Skipped} (while saving {replay.Skipped - skippedBefore}); processor {used * 100:0.0} % of one core = {used * 100 / Environment.ProcessorCount:0.00} % of the PC; ring {replay.Pictures.Allocated / 1e6:0.0} + {replay.Sound.Allocated / 1e6:0.0} MB");
         replay.Dispose();
         Say($"stop {replay.Milliseconds:0} ms, encoder drained {replay.Clean}");
@@ -72,13 +99,25 @@ public sealed class ClipEngineTests(ITestOutputHelper output) : IDisposable
 
         var scale = choice.Size.Width / (double)width;
         using var media = MfApi.TryStart()!;
+        if (Environment.GetEnvironmentVariable("EMBERDECK_CAPTURE_LOOK") is { Length: > 0 } look) Look(file, look);
         var clip = ClipReader.Read(file, (nv12, stride) => window.Look(nv12, stride, scale));
         Assert.Equal((choice.Size.Width, choice.Size.Height, saved.Pictures, true), (clip.Width, clip.Height, clip.Pictures.Count, clip.HasSound));
         var length = clip.Pictures[^1].Time / 1e7;
         Assert.InRange(length, seconds - 0.05, seconds + 1.1);
         var widest = clip.Pictures.Zip(clip.Pictures.Skip(1), (a, b) => b.Time - a.Time).Max();
-        var numbers = clip.Pictures.Select(p => (p.Time, Number: PatternWindow.Number(p.Seen))).ToArray();
-        Assert.All(numbers, n => Assert.NotNull(n.Number));
+        // Every picture in the file is the one that was captured for its tick, or the one before when there was nothing new.
+        var drawn = replay.Source.Keys.Order().ToArray();
+        var torn = 0;
+        for (var i = 0; i < clip.Pictures.Count; i++)
+        {
+            var found = Array.BinarySearch(drawn, saved.Zero + clip.Pictures[i].Time + 5000); // the file rounds the times
+            var captured = replay.Source[drawn[found >= 0 ? found : ~found - 1]];
+            Assert.True(captured.SequenceEqual(clip.Pictures[i].Seen.Select(v => v > 128)), $"picture {i} is not the captured one: {string.Join(",", clip.Pictures[i].Seen)}");
+            if (PatternWindow.Number(clip.Pictures[i].Seen) == null) torn++;
+        }
+        Say($"every picture is the captured one; {torn} were captured while the window was painting");
+        Assert.True(torn < clip.Pictures.Count / 100);
+        var numbers = clip.Pictures.Select(p => (p.Time, Number: PatternWindow.Number(p.Seen))).Where(n => n.Number != null).ToArray();
         Assert.All(numbers.Zip(numbers.Skip(1)), p => Assert.True(p.Second.Number >= p.First.Number));
         // How much later than painted a picture stands in the file: only where a new number begins.
         var pictureLate = numbers.Where((n, i) => i == 0 || numbers[i - 1].Number != n.Number).Skip(1).Select(n => (At: n.Time, Ms: Ms(saved.Zero + n.Time - window.PaintedAt(n.Number!.Value)))).ToArray();
@@ -95,11 +134,14 @@ public sealed class ClipEngineTests(ITestOutputHelper output) : IDisposable
             i = end + 4800;
         }
         Assert.InRange(soundLate.Count, seconds - 2, seconds + 2);
-        double Picture(Func<long, bool> where) => pictureLate.Where(p => where(p.At)).Average(p => p.Ms);
+        // The same against the time Windows reports for the screen: what the engine itself adds.
+        var screenLate = replay.Shown.Select(s => (At: s.Key - saved.Zero, Ms: Ms(s.Key - s.Value))).Where(s => s.At >= 0 && s.At <= clip.Pictures[^1].Time).ToArray();
+        double Picture(Func<long, bool> where) => screenLate.Where(p => where(p.At)).Average(p => p.Ms);
         double Heard(Func<long, bool> where) => soundLate.Where(p => where(p.At)).Average(p => p.Ms);
         bool First(long at) => at < 5e7; bool Last(long at) => at > clip.Pictures[^1].Time - 5e7;
         Say($"decoded {clip.Pictures.Count} pictures, {length:0.00} s, widest step {Ms(widest):0.0} ms, {numbers.Select(n => n.Number).Distinct().Count()} different ones; sound {clip.Sound.Length / 48000.0:0.00} s from {Ms(clip.SoundAt):0.0} ms on, {soundLate.Count} tones");
-        Say($"later than in reality: pictures {pictureLate.Average(p => p.Ms):0.0} ms ({pictureLate.Min(p => p.Ms):0.0} to {pictureLate.Max(p => p.Ms):0.0}), sound {soundLate.Average(p => p.Ms):0.0} ms ({soundLate.Min(p => p.Ms):0.0} to {soundLate.Max(p => p.Ms):0.0})");
+        Say($"later than on the screen: pictures {screenLate.Average(p => p.Ms):0.0} ms ({screenLate.Min(p => p.Ms):0.0} to {screenLate.Max(p => p.Ms):0.0})");
+        Say($"later than painted and played: pictures {pictureLate.Average(p => p.Ms):0.0} ms ({pictureLate.Min(p => p.Ms):0.0} to {pictureLate.Max(p => p.Ms):0.0}), sound {soundLate.Average(p => p.Ms):0.0} ms ({soundLate.Min(p => p.Ms):0.0} to {soundLate.Max(p => p.Ms):0.0})");
         double first = Picture(First) - Heard(First), last = Picture(Last) - Heard(Last);
         Say($"picture minus sound: first 5 s {first:0.0} ms, last 5 s {last:0.0} ms");
         Assert.InRange(first, -40, 40); Assert.InRange(last, -40, 40);
@@ -107,6 +149,22 @@ public sealed class ClipEngineTests(ITestOutputHelper output) : IDisposable
         Assert.True(saved.Milliseconds < mostToSave, $"{saved.Milliseconds} ms");
         Assert.True(replay.Milliseconds < 300, $"{replay.Milliseconds} ms");
         Assert.True(replay.Skipped <= replay.Ticks / 1000, $"{replay.Skipped}");
+    }
+
+    [CaptureDeviceFact]
+    public async Task Every_encoder_of_this_PC_keeps_the_pace_of_a_recording()
+    {
+        var encoders = new EncoderBench().Find(null)!;
+        using var window = new PatternWindow(3440, 1440);
+        foreach (var encoder in encoders) foreach (var wait in new[] { 0, 8 })
+        {
+            using var replay = new TestReplay(window, new(encoder, CaptureSizes.For(3440, 1440, CaptureQuality.Full), CaptureQuality.Full), 15, null, wait);
+            await Task.Delay(10_000);
+            replay.Dispose();
+            Say($"encoder {encoder.Name}, wait {wait} ms: {replay.Ticks} ticks at 3440x1440, skipped {replay.Skipped}, stop {replay.Milliseconds:0} ms, drained {replay.Clean}");
+            Assert.Null(replay.Failure); Assert.True(replay.Clean);
+            Assert.True(replay.Ticks > 500 && (wait == 0 || replay.Skipped <= 1), $"{encoder.Name}: {replay.Skipped} of {replay.Ticks}");
+        }
     }
 
     [CaptureDeviceFact]
@@ -187,8 +245,9 @@ public sealed class ClipEngineTests(ITestOutputHelper output) : IDisposable
         }
         Say($"start {rounds.Average(r => r.Start):0} ms (most {rounds.Max(r => r.Start):0}), stop {rounds.Average(r => r.Stop):0} ms (most {rounds.Max(r => r.Stop):0})");
         foreach (var (r, i) in rounds.Select((r, i) => (r, i))) Say($"round {i + 1}: {r.Handles} handles, {r.Threads} threads, {r.Memory:0} MB");
-        var (first, last) = (rounds[1], rounds[^1]); // the first one loads drivers
-        Assert.True((last.Handles - first.Handles) / 10.0 <= 5, "handles"); Assert.True(last.Threads <= first.Threads + 4, "threads"); Assert.True(last.Memory <= first.Memory + 40, "memory");
+        // The first ones load drivers. Windows itself keeps three handles each time the encoder of a card is loaded.
+        var (first, last) = (rounds[4], rounds[^1]);
+        Assert.True((last.Handles - first.Handles) / 7.0 <= 5, "handles"); Assert.True(last.Threads <= first.Threads + 4, "threads"); Assert.True(last.Memory <= first.Memory + 40, "memory");
         Assert.True(rounds.All(r => r is { Start: < 2000, Stop: < 300 }));
     }
 }

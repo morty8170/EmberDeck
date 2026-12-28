@@ -395,7 +395,7 @@ public sealed class CaptureInteropTests
         Assert.Throws<ObjectDisposedException>(from.ToArray);
     }
 
-    // ---- synchapi.h, shlobj_core.h ----
+    // ---- synchapi.h, timeapi.h, shlobj_core.h ----
 
     [Fact]
     public void The_timer_never_ends_early_and_never_waits_for_a_wrong_time()
@@ -409,6 +409,14 @@ public sealed class CaptureInteropTests
         }
         Assert.True(timer.WaitUntil(0));
         Assert.False(timer.WaitUntil(long.MaxValue)); // comes back after a second
+    }
+
+    [Fact]
+    public void The_fine_clock_can_be_asked_for_and_given_back()
+    {
+        using var one = TimeApi.Fine();
+        Assert.NotNull(one);
+        using (var two = TimeApi.Fine()) two!.Dispose(); // twice is once
     }
 
     [Fact]

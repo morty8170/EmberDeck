@@ -41,7 +41,8 @@ internal sealed class ReplayAudio : IDisposable
     private readonly SoundTrack _track;
     private readonly Thread _thread;
     private readonly AutoResetEvent _wake = new(false);
-    private readonly ConcurrentQueue<(int Source, byte[] Pcm, long? Time, bool Silent)> _packets = new();
+    private readonly ManualResetEventSlim _finished = new();
+    private readonly ConcurrentQueue<(byte[] Pcm, long? Time, bool Silent)> _packets = new();
     private readonly Lock _gate = new();
     private readonly List<(long Until, TaskCompletionSource Done)> _taps = [];
     private volatile bool _changed, _stop;
@@ -86,7 +87,7 @@ internal sealed class ReplayAudio : IDisposable
         Wake();
         return done.Task;
     }
-    private void Wake() { try { _wake.Set(); } catch (ObjectDisposedException) { /* it is over */ } }
+    private void Wake() => _wake.Set();
 
     private void Run()
     {
@@ -99,7 +100,7 @@ internal sealed class ReplayAudio : IDisposable
                 _wake.WaitOne(tapped ? 5 : 50);
                 if (_stop) break;
                 Follow();
-                while (_packets.TryDequeue(out var packet)) if (packet.Source == _number) _track.Packet(packet.Pcm, packet.Time, packet.Silent);
+                while (_packets.TryDequeue(out var packet)) _track.Packet(packet.Pcm, packet.Time, packet.Silent);
                 var now = SynchApi.Now;
                 _track.SilenceUntil(now - Behind);
                 Answer(now);
@@ -108,8 +109,11 @@ internal sealed class ReplayAudio : IDisposable
         catch (Exception ex) { Log.Error("capture-sound", ex); _lost(); } // the pictures go on
         finally
         {
-            Close();
+            _number++; // nothing that still arrives counts
             lock (_gate) { _over = true; foreach (var (_, done) in _taps) done.TrySetResult(); _taps.Clear(); }
+            _encoder.Dispose();
+            _finished.Set();
+            Close(); // last: Windows' recorder takes a quarter of a second when nothing plays
         }
     }
 
@@ -156,8 +160,8 @@ internal sealed class ReplayAudio : IDisposable
         {
             _source = _outputs.Open(id, (pcm, time, silent) =>
             {
-                if (pcm.Length == 0 || _packets.Count > MostWaiting) return;
-                _packets.Enqueue((number, silent ? new byte[pcm.Length] : pcm.ToArray(), time, silent));
+                if (pcm.Length == 0 || number != _number || _packets.Count > MostWaiting) return;
+                _packets.Enqueue((silent ? new byte[pcm.Length] : pcm.ToArray(), time, silent));
                 Wake();
             }, ex =>
             {
@@ -181,17 +185,16 @@ internal sealed class ReplayAudio : IDisposable
         (_source, _id) = (null, null);
         _number++; // from here on nothing of it counts
         try { source?.Dispose(); }
-        catch (Exception ex) when (AudioService.SessionGone(ex)) { Log.Swallow("capture-sound-close", ex); } // it was gone already
+        catch (Exception ex) { Log.Swallow("capture-sound-close", ex); } // it was gone already; also the last thing the thread does, so nothing may escape
     }
 
-    /// <summary>Ends it. What is in the ring stays there.</summary>
+    /// <summary>Ends it: afterwards nothing is taken or written any more, and the output is closed a moment later. What is in the ring
+    /// stays there. An output that hangs costs two seconds; the thread then ends with it.</summary>
     public void Dispose()
     {
         if (_stop) return;
         _stop = true;
         Wake();
-        if (!_thread.Join(TimeSpan.FromSeconds(2))) return; // an output that hangs: the thread ends with it, and its parts with the collector
-        _encoder.Dispose();
-        _wake.Dispose();
+        _finished.Wait(TimeSpan.FromSeconds(2));
     }
 }

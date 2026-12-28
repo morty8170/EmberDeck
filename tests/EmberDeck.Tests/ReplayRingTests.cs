@@ -144,6 +144,15 @@ public sealed class ReplayRingTests
         Assert.Empty(cut.Items);
     }
 
+    [Theory]
+    [InlineData(0)] [InlineData(-1)]
+    public void Zero_seconds_are_a_mistake_and_not_for_ever(int seconds)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ReplayRing(seconds, pictures: true));
+        using var ring = new ReplayRing(5, pictures: true);
+        Assert.Throws<ArgumentOutOfRangeException>(() => ring.Trim(seconds));
+    }
+
     [Fact]
     public async Task Cuts_and_the_encoder_work_at_the_same_time()
     {

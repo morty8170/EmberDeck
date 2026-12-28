@@ -27,6 +27,9 @@ internal sealed class ScriptedEncoder : ScriptedEncoder.ITransform, ScriptedEnco
     /// <summary>It keeps every picture it was given and never lets go.</summary>
     public bool KeepsPictures { get; init; }
     public bool RefusesSize { get; init; }
+    /// <summary>Every third picture it asked for is refused after all.</summary>
+    public bool Moody { get; init; }
+    private int _offered;
     public int Inputs => _inputs;
     public bool Drained => _drained > 0;
     public bool ShutDown { get; private set; }
@@ -67,6 +70,7 @@ internal sealed class ScriptedEncoder : ScriptedEncoder.ITransform, ScriptedEnco
 
     int ITransform.ProcessInput(uint stream, nint given, uint flags)
     {
+        if (Moody && _offered++ % 3 == 2) return MfApi.NotAccepting;
         var number = _inputs++;
         if (number == FailsAt) { Raise(MfObjects.EventType.HaveOutput, Dxgi.DeviceRemoved); return 0; }
         if (KeepsPictures) { Marshal.AddRef(given); _held.Add(given); }

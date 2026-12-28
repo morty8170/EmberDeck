@@ -159,7 +159,7 @@ internal sealed class VideoEncoder : IDisposable
                 using var buffer = MfApi.CreateSurfaceBuffer(texture);
                 using var sample = MfApi.CreateSample();
                 sample.Add(buffer); sample.Time = time; sample.Duration = TimeSpan.TicksPerSecond / _size.Fps;
-                if (!_encoder.TryPut(sample)) return false;
+                if (!_encoder.TryPut(sample)) { _wanted.Release(); return false; } // not after all: it still wants one
                 _last = slot;
                 return true;
             }
@@ -223,7 +223,7 @@ internal sealed class VideoEncoder : IDisposable
     }
 
     /// <summary>Lets the pictures on their way come out and ends the encoder. A driver that does not answer costs one and a half
-    /// seconds, no more.</summary>
+    /// seconds, no more. Not from the encoder's own calls: it would wait for itself.</summary>
     /// <returns>False when it had failed or did not end in order.</returns>
     public bool Stop()
     {

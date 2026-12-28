@@ -83,6 +83,11 @@ public sealed class Mp4WriterTests : IDisposable
         Mp4Writer.Write(Part(), kept.PictureType, pictures.Items, Fps, kept.SoundType, sound.Items, default);
         var clip = Decode(Part());
         Assert.InRange(clip.SoundAt / (double)Second + Onset(clip) / 48000.0, 0.59 - 0.004, 0.59 + 0.004);
+        // What was heard before the first picture is not in the file.
+        Assert.InRange(clip.Sound.Length / 48000.0, 1.8, 2.4 - 0.41);
+        // And when there is nothing else, there is no empty sound track either.
+        Mp4Writer.Write(Part("early"), kept.PictureType, pictures.Items, Fps, kept.SoundType, [.. sound.Items.Where(s => s.Time < pictures.Items[0].Time)], default);
+        Assert.Equal((60, false), (Decode(Part("early")).Pictures.Count, Decode(Part("early")).HasSound));
     }
 
     [MediaFoundationFact]

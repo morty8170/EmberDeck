@@ -10,8 +10,8 @@ using Windows.Graphics.DirectX.Direct3D11;
 
 namespace EmberDeck.Tests;
 
-/// <summary>A window with a moving pattern and a number a program can read, 60 times a second. It lies outside of every screen, takes
-/// no focus and has no button in the taskbar.</summary>
+/// <summary>A window with a moving pattern and a number a program can read, 60 times a second. It lies outside of every
+/// screen and behind all other windows, takes no focus and has no button in the taskbar.</summary>
 internal sealed class PatternWindow : IDisposable
 {
     public const int Cell = 40, Bits = 20, At = 40;
@@ -28,16 +28,18 @@ internal sealed class PatternWindow : IDisposable
     public PatternWindow(int width, int height)
     {
         (Width, Height) = (width, height);
-        _thread = new Thread(Run) { IsBackground = true, Name = "test window", Priority = ThreadPriority.AboveNormal };
+        _thread = new Thread(() => { try { Run(); } catch (Exception ex) { Failure = ex; } }) { IsBackground = true, Name = "test window", Priority = ThreadPriority.AboveNormal };
         _thread.Start();
-        Assert.True(_shown.Wait(5000));
+        Assert.True(_shown.Wait(5000), Failure?.ToString());
     }
+    public Exception? Failure;
 
     private void Run()
     {
         ThreadId = GetCurrentThreadId();
-        Handle = CreateWindowExW(0x08000080 /* WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW */, "Static", "EmberDeck test", 0x90000000 /* WS_POPUP | WS_VISIBLE */, -30000, -30000, Width, Height, 0, 0, 0, 0);
+        Handle = CreateWindowExW(0x08080080 /* WS_EX_NOACTIVATE | WS_EX_LAYERED | WS_EX_TOOLWINDOW */, "Static", "EmberDeck test", 0x80000000 /* WS_POPUP */, -30000, -30000, Width, Height, 0, 0, 0, 0);
         if (Handle == 0) throw new Win32Exception();
+        SetWindowPos(Handle, 1 /* HWND_BOTTOM */, 0, 0, 0, 0, 0x53 /* SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_SHOWWINDOW */);
         // Coloured tiles, twice as high as the window: moving them is only another line to start from.
         var tiles = new uint[Width * Height * 2];
         for (var y = 0; y < Height * 2; y++)
@@ -67,8 +69,9 @@ internal sealed class PatternWindow : IDisposable
                 }
             SetDIBitsToDevice(memory, At, At, Bits * Cell, 2 * Cell, 0, 0, 0, 2 * Cell, cells, in strip, 0);
             lock (Painted) Painted.Add(SynchApi.Now);
-            BitBlt(window, 0, 0, Width, Height, memory, 0, 0, 0x00CC0020);
             GdiFlush();
+            // GDI would paint only what lies on a screen; a layered window takes the whole picture.
+            if (!UpdateLayeredWindow(Handle, 0, 0, new Pair { A = Width, B = Height }, memory, default, 0, 0, 4 /* ULW_OPAQUE */)) throw new Win32Exception();
             _shown.Set();
         }
         DeleteDC(memory); DeleteObject(bitmap); _ = ReleaseDC(Handle, window);
@@ -97,11 +100,13 @@ internal sealed class PatternWindow : IDisposable
     }
     public void Dispose() { _stop = true; _thread.Join(3000); _shown.Dispose(); }
 
+    [StructLayout(LayoutKind.Sequential)] private struct Pair { public int A, B; }
     [StructLayout(LayoutKind.Sequential)] private struct Header { public uint Size; public int Width, Height; public ushort Planes, BitCount; public uint Compression, SizeImage; public int X, Y; public uint Used, Important; }
     [StructLayout(LayoutKind.Sequential)] private struct Message { public nint Window; public uint Type; public nint W, L; public uint Time; public int X, Y; public uint More; }
     [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern nint CreateWindowExW(uint more, string type, string name, uint style, int x, int y, int width, int height, nint parent, nint menu, nint instance, nint state);
     [DllImport("user32.dll")] private static extern int DestroyWindow(nint window);
+    [DllImport("user32.dll")] private static extern int SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint how);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool PeekMessageW(out Message message, nint window, uint first, uint last, uint remove);
     [DllImport("user32.dll")] private static extern nint DispatchMessageW(in Message message);
     [DllImport("user32.dll")] private static extern nint GetDC(nint window);
@@ -112,7 +117,7 @@ internal sealed class PatternWindow : IDisposable
     [DllImport("gdi32.dll")] private static extern int DeleteDC(nint context);
     [DllImport("gdi32.dll")] private static extern int DeleteObject(nint item);
     [DllImport("gdi32.dll")] private static extern int GdiFlush();
-    [DllImport("gdi32.dll")] private static extern int BitBlt(nint to, int x, int y, int width, int height, nint from, int fromX, int fromY, uint how);
+    [DllImport("user32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool UpdateLayeredWindow(nint window, nint screen, nint at, in Pair size, nint from, in Pair start, uint key, nint blend, uint how);
     [DllImport("gdi32.dll")] private static extern int SetDIBitsToDevice(nint to, int x, int y, int width, int height, int fromX, int fromY, int firstLine, int lines, uint[] bits, in Header header, uint colours);
 }
 
@@ -230,15 +235,41 @@ internal sealed class TestReplay : IDisposable
     public readonly VideoEncoder Encoder;
     public readonly ReplayAudio? Audio;
     public volatile Exception? Failure;
-    public int Ticks, Skipped, Lost;
+    public int Ticks, Skipped, Lost, Captured, Drawn, NoTexture;
     public readonly long Start;
-
-    public TestReplay(PatternWindow window, EncoderChoice choice, int seconds, ISoundOutputs? outputs)
+    /// <summary>For the tick of each new picture: when Windows showed it on the screen.</summary>
+    public readonly System.Collections.Concurrent.ConcurrentDictionary<long, long> Shown = new();
+    /// <summary>For the tick of each new picture: the cells as they were captured, before anything of ours touched them.</summary>
+    public readonly System.Collections.Concurrent.ConcurrentDictionary<long, bool[]> Source = new();
+    private readonly (D3D11.Texture2D Upper, D3D11.Texture2D Lower, long At)[] _notes;
+    private int _note;
+    /// <summary>Copies one line through both rows of cells; read a few pictures later, so nobody waits for the card.</summary>
+    private void Note(D3D11.Texture2D source, long at)
     {
-        Size = choice.Size;
+        ref var note = ref _notes[_note++ % _notes.Length];
+        Keep(note);
+        const int width = PatternWindow.Bits * PatternWindow.Cell, middle = PatternWindow.At + PatternWindow.Cell / 2;
+        _context.CopyPart(note.Upper, source, PatternWindow.At, middle, width, 1); _context.CopyPart(note.Lower, source, PatternWindow.At, middle + PatternWindow.Cell, width, 1);
+        note.At = at;
+    }
+    private void Keep((D3D11.Texture2D Upper, D3D11.Texture2D Lower, long At) note)
+    {
+        if (note.At == 0) return;
+        byte[] upper = _context.Read(note.Upper), lower = _context.Read(note.Lower);
+        bool Lit(byte[] line, int bit) => line[(bit * PatternWindow.Cell + PatternWindow.Cell / 2) * 4 + 1] > 128;
+        Source[note.At] = [.. Enumerable.Range(0, PatternWindow.Bits).Select(b => Lit(upper, b)), .. Enumerable.Range(0, PatternWindow.Bits).Select(b => Lit(lower, b))];
+    }
+    /// <summary>What a tick waits for an encoder that is a little behind.</summary>
+    private readonly int _wait;
+
+    public TestReplay(PatternWindow window, EncoderChoice choice, int seconds, ISoundOutputs? outputs, int wait = 8)
+    {
+        Size = choice.Size; _wait = wait;
         (_device, _context) = EncoderBench.Device(choice.Encoder.Card)!.Value;
         _vertex = _device.CreateVertexShader(D3DCompiler.Compile(Shader, "vs", "vs_5_0")); _y = _device.CreatePixelShader(D3DCompiler.Compile(Shader, "y", "ps_5_0"));
         _uv = _device.CreatePixelShader(D3DCompiler.Compile(Shader, "uv", "ps_5_0")); _sampler = _device.CreateLinearSampler();
+        D3D11.Texture2D Line() => _device.CreateTexture(new(PatternWindow.Bits * PatternWindow.Cell, 1, Dxgi.Format.Bgra8, D3D11.Bind.None, D3D11.Usage.Staging, D3D11.Cpu.Read));
+        _notes = [.. Enumerable.Range(0, 5).Select(_ => (Line(), Line(), 0L))];
         Pictures = new(seconds, pictures: true); Sound = new(seconds, pictures: false);
         Encoder = VideoEncoder.Open(choice.Encoder, _device, Size, Pictures.Add, ex => Failure = ex);
         var item = GraphicsCapture.ForWindow(window.Handle);
@@ -256,7 +287,7 @@ internal sealed class TestReplay : IDisposable
     private void Arrived(Direct3D11CaptureFramePool pool, object _)
     {
         lock (_queue)
-            while (!_stop && pool.TryGetNextFrame() is { } frame) { _queue.Enqueue(frame); if (_queue.Count > 2) _queue.Dequeue().Dispose(); }
+            while (!_stop && pool.TryGetNextFrame() is { } frame) { Captured++; _queue.Enqueue(frame); if (_queue.Count > 2) _queue.Dequeue().Dispose(); }
     }
     private Direct3D11CaptureFrame? Newest(long until)
     {
@@ -282,20 +313,22 @@ internal sealed class TestReplay : IDisposable
                 if (late > 0) { Skipped += (int)late; n += late; at = Start + n * TimeSpan.TicksPerSecond / Size.Fps; }
                 if (Newest(at) is { } frame)
                 {
-                    if (Encoder.FreeTexture() is { } into) { shown?.Dispose(); shown = frame; Draw(frame, into); last = into; }
-                    else { frame.Dispose(); }
+                    if (Encoder.FreeTexture() is { } into) { shown?.Dispose(); shown = frame; Draw(frame, into, at); last = into; Drawn++; Shown[at] = frame.SystemRelativeTime.Ticks; }
+                    else { frame.Dispose(); NoTexture++; }
                 }
                 if (last == null) continue;
                 Ticks++;
-                if (!Encoder.TrySend(last, at)) Skipped++;
+                if (!Encoder.TrySend(last, at, _wait)) Skipped++;
             }
+            foreach (var note in _notes) Keep(note);
             shown?.Dispose();
         }
         catch (Exception ex) { Failure = ex; }
     }
-    private void Draw(Direct3D11CaptureFrame frame, D3D11.Texture2D into)
+    private void Draw(Direct3D11CaptureFrame frame, D3D11.Texture2D into, long at)
     {
         using var source = Direct3D11Interop.TextureOf(frame.Surface);
+        Note(source, at);
         using var view = _device.CreateShaderResourceView(source);
         _context.SetTriangles(); _context.SetVertexShader(_vertex); _context.SetPixelTexture(view); _context.SetPixelSampler(_sampler);
         foreach (var (shader, format, part) in new[] { (_y, Dxgi.Format.R8, 1), (_uv, Dxgi.Format.Rg8, 2) })
@@ -337,6 +370,7 @@ internal sealed class TestReplay : IDisposable
         Clean = Encoder.Stop();
         Encoder.Dispose(); Pictures.Dispose(); Sound.Dispose();
         _wrapped.Dispose();
+        foreach (var note in _notes) { note.Upper.Dispose(); note.Lower.Dispose(); }
         foreach (var one in new IDisposable[] { _vertex, _y, _uv, _sampler }) one.Dispose();
         _context.Clear(); _context.Flush(); _context.Dispose(); _device.Dispose(); _media.Dispose();
         Milliseconds = (SynchApi.Now - before) / 1e4;
