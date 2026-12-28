@@ -204,8 +204,8 @@ export const enTroubleshoot: Record<string, string> = {
     "Plug the phone in with a USB cable and choose “Open and pair” in the USB assistant. The pairing is valid for 2 minutes and only once; open it again after that.",
   "Die Seite ist angekommen, aber ihr Start ist im Browser gescheitert. Die Seite neu laden. Hilft das nicht: den Browser aktualisieren und Werbeblocker oder Datensparmodus für die Seite ausschalten.":
     "The page arrived, but its start failed in the browser. Reload the page. If that does not help: update the browser and turn off ad blockers or data saver for the page.",
-  "Dem Browser fehlt, was die Seite braucht. Aktualisieren: iPhone und iPad auf iOS 17 oder neuer, Chrome unter Android auf 122 oder neuer.":
-    "The browser lacks what the page needs. Update: iPhone and iPad to iOS 17 or later, Chrome on Android to 122 or later.",
+  "Dem Browser fehlt, was die Seite braucht. Ein iPhone oder iPad braucht iOS bzw. iPadOS 17 oder neuer; lässt es sich darauf nicht aktualisieren, kann es EmberDeck nicht anzeigen. Andere Geräte brauchen Chrome 122 oder neuer.":
+    "The browser lacks what the page needs. An iPhone or iPad needs iOS or iPadOS 17 or later; if it cannot be updated to that, it cannot show EmberDeck. Other devices need Chrome 122 or later.",
   "Bleibt die Seite ganz leer, startet sie im Browser gar nicht. Den Browser aktualisieren.": "If the page stays completely empty, it does not start in the browser at all. Update the browser.",
 };
 

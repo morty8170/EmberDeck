@@ -4,7 +4,7 @@
 // No module of the interface is loaded at this point (not even its texts), so the notice brings its few words in both of
 // the page's languages itself and is built from plain elements (no stylesheet of the interface either). The same plain
 // notice says when the file takes unusually long (E-LOAD-TIMEOUT); public/assets/boot.js draws it alike before the entry.
-import { BOOT_CODES, markBoot, type BootCode } from "./bootCodes";
+import { BOOT_CODES, markBoot, TOO_OLD_EVENT, type BootCode } from "./bootCodes";
 import { noteBootFailure, openDiagnosis } from "./bootLog";
 import { mayReload } from "./reloadGuard";
 
@@ -17,7 +17,14 @@ export interface LoadFailureEnv {
   now: number;
   /** The page came over the USB cable (the phone's 127.0.0.1, pairing.ts cablePage): asks about the cable, not the Wi-Fi. */
   cable?: boolean;
+  /** What the import failed with (only its kind counts, it is never shown). */
+  error?: unknown;
 }
+
+/** The file arrived, but the engine cannot read it: too old a browser, not the network. boot.js then shows its notice
+ * (E-BROWSER-OLD); false without it (a start page kept from an older version). */
+const tooOldShown = (error: unknown) => (error as { name?: unknown } | null | undefined)?.name === "SyntaxError"
+  && !window.dispatchEvent(new Event(TOO_OLD_EVENT, { cancelable: true }));
 
 export interface StartNotice {
   title: string;
@@ -84,7 +91,7 @@ export function showStartNotice(root: HTMLElement, notice: StartNotice) {
 export function handleLoadFailure(env: LoadFailureEnv): "reloaded" | "notice" {
   if (mayReload(env.storage, env.now)) { env.reload(); return "reloaded"; }
   const german = env.language.toLowerCase().startsWith("de");
-  if (env.root) {
+  if (env.root && !tooOldShown(env.error)) {
     markBoot("failed", env.root.ownerDocument);
     // Over the cable as boot.js says it (the same words): the cable and the PC's USB switch instead of the Wi-Fi.
     const detail = env.cable

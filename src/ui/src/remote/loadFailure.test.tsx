@@ -2,6 +2,7 @@
 // loop, and otherwise shows a plain notice with "Neu laden" instead of an empty page. The entry (remoteMain.tsx) wires
 // it to its dynamic import.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TOO_OLD_EVENT } from "./bootCodes";
 import { BOOT_LOG_KEY, readBootLog } from "./bootLog";
 import { handleLoadFailure, showLoadTimeout, startHelp } from "./loadFailure";
 import { RELOAD_KEY } from "./reloadGuard";
@@ -71,6 +72,29 @@ describe("the phone page's interface does not load", () => {
     // Over the Wi-Fi as before.
     showLoadTimeout(root, true, vi.fn());
     expect(root.textContent).toContain("Ist das WLAN schwach");
+    localStorage.removeItem(BOOT_LOG_KEY);
+  });
+
+  it("a file the browser cannot read (SyntaxError) is a browser too old: boot.js says so, not E-LOAD-FAILED", () => {
+    const root = document.getElementById("root")!, reload = vi.fn(), bootSays = vi.fn((event: Event) => event.preventDefault());
+    const failed = (error: unknown, storage?: ReturnType<typeof memory>) => handleLoadFailure({ root, storage, reload, language: "de-DE", now: Date.now(), error });
+    window.addEventListener(TOO_OLD_EVENT, bootSays);
+    try {
+      // The file may only have arrived damaged: the reloads it is allowed come first.
+      expect(failed(new SyntaxError("x"), memory())).toBe("reloaded");
+      expect(bootSays).not.toHaveBeenCalled();
+      expect(failed(new SyntaxError("x"))).toBe("notice");
+      expect(bootSays).toHaveBeenCalledTimes(1);
+      expect(root.textContent).not.toContain("E-LOAD-FAILED");
+      // A fault of the network stays what it was.
+      expect(failed(new TypeError("Importing a module script failed."))).toBe("notice");
+      expect(bootSays).toHaveBeenCalledTimes(1);
+      expect(root.textContent).toContain("Code: E-LOAD-FAILED");
+    } finally { window.removeEventListener(TOO_OLD_EVENT, bootSays); }
+    // A start page without that part (kept from an older version): the entry's own notice, never an empty page.
+    root.replaceChildren();
+    expect(failed(new SyntaxError("x"))).toBe("notice");
+    expect(root.textContent).toContain("Code: E-LOAD-FAILED");
     localStorage.removeItem(BOOT_LOG_KEY);
   });
 

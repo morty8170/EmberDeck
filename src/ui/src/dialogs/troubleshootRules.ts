@@ -224,7 +224,7 @@ const STEPS = {
   bootTimeout: (r: number) => s("boot-timeout", r, msg("Seite kam nicht rechtzeitig (E-BOOT-TIMEOUT)"),
     msg("Die Dateien der Seite kamen nicht vollständig an. Meist ist die Verbindung schwach oder hängt. Näher an den Router gehen, die Seite neu laden.")),
   browserOld: (r: number) => s("browser-old", r, msg("Browser zu alt (E-BROWSER-OLD)"),
-    msg("Dem Browser fehlt, was die Seite braucht. Aktualisieren: iPhone und iPad auf iOS 17 oder neuer, Chrome unter Android auf 122 oder neuer.")),
+    msg("Dem Browser fehlt, was die Seite braucht. Ein iPhone oder iPad braucht iOS bzw. iPadOS 17 oder neuer; lässt es sich darauf nicht aktualisieren, kann es EmberDeck nicht anzeigen. Andere Geräte brauchen Chrome 122 oder neuer.")),
   loadFailed: (r: number) => s("load-failed", r, msg("Oberfläche lud nicht (E-LOAD-…)"),
     msg("Die Seite begann, aber ihre Oberfläche kam nicht an. Die Seite neu laden. Bleibt es so, ist die Verbindung unzuverlässig: WLAN prüfen.")),
   initTimeout: (r: number) => s("init-timeout", r, msg("PC schickt keine Daten (E-INIT-TIMEOUT)"),

@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BOOT_CODES, BOOT_TIMEOUT_MS, bootGerman, markBoot } from "./bootCodes";
+import { BOOT_CODES, BOOT_TIMEOUT_MS, TOO_OLD_EVENT, bootGerman, markBoot } from "./bootCodes";
 import { BOOT_LOG_KEY, readBootLog } from "./bootLog";
 
 const ui = join(__dirname, "..", "..");
@@ -17,6 +17,15 @@ const added: [string, EventListenerOrEventListenerObject, boolean | AddEventList
 let lastLocation: { hash: string } = { hash: "" };
 /** What the script did to the address, in order: "replace <url>" (history.replaceState) and "hash <value>" (set). */
 let addressLog: string[] = [];
+/** An engine whose regular expressions know no lookbehind (Safari before 16.4), while `run` runs. */
+function withoutLookbehind(run: () => void) {
+  const Real = RegExp;
+  vi.stubGlobal("RegExp", function OldRegExp(pattern: string, flags?: string) {
+    if (/\(\?<[=!]/.test(String(pattern))) throw new SyntaxError("Invalid regular expression: invalid group specifier name");
+    return new Real(pattern, flags);
+  });
+  try { run(); } finally { vi.stubGlobal("RegExp", Real); }
+}
 /** How often the script read location.hash (the fragment may hold the pairing secret). */
 let hashReads = 0;
 function runBoot(without?: string, hostname = "192.0.2.20", page: { hash?: string; search?: string; replace?: (url: string) => void } = {}) {
@@ -152,7 +161,8 @@ describe("boot.js", () => {
     runBoot("structuredClone");
     expect(document.documentElement.getAttribute("data-boot")).toBe("old");
     expect(notice()?.textContent).toContain("This browser is too old for EmberDeck.");
-    expect(notice()?.textContent).toContain("Chrome 98");
+    expect(notice()?.textContent).toContain("Chrome 122");
+    expect(notice()?.textContent).toContain("EmberDeck app");
     expect(notice()?.textContent).toContain("Code: E-BROWSER-OLD");
     expect(notice()?.querySelector("button")?.textContent).toBe("Reload");
   });
@@ -168,11 +178,68 @@ describe("boot.js", () => {
     expect(document.documentElement.lang).toBe("de");
   });
 
+  it("says E-BROWSER-OLD where the interface's scripts cannot be read (no lookbehind), although every method is there", () => {
+    withoutLookbehind(() => runBoot());
+    expect(document.documentElement.getAttribute("data-boot")).toBe("old");
+    expect(notice()?.textContent).toContain("Code: E-BROWSER-OLD");
+    // The diagnosis view of the same browser says so, too.
+    document.body.innerHTML = body;
+    document.documentElement.removeAttribute("data-boot");
+    vi.stubGlobal("WebSocket", class { onopen = null; onerror = null; onclose = null; close() { /* nothing */ } });
+    withoutLookbehind(() => runBoot(undefined, "192.0.2.20", { hash: "#diag" }));
+    const labels = [...document.querySelectorAll("#root dt")];
+    expect(labels.find((dt) => dt.textContent === "Browser aktuell genug")?.nextElementSibling?.textContent).toBe("nein");
+  });
+
+  it("does not turn away a browser for what only the look needs (container queries, color-mix, relative colours)", () => {
+    vi.stubGlobal("CSS", { supports: () => false });
+    runBoot();
+    expect(document.documentElement.getAttribute("data-boot")).toBeNull();
+    expect(notice()).toBeNull();
+  });
+
+  it("does not send a device that is too old to check its connection", () => {
+    withoutLookbehind(() => runBoot());
+    expect(notice()?.textContent).not.toContain("prüft die Verbindung");
+    // The diagnosis view stays, and reloading (after an update).
+    expect([...notice()!.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Neu laden", "Diagnose anzeigen"]);
+  });
+
+  it("says too old when the entry cannot be read (a syntax error before it ran), but not for one while it runs", () => {
+    runBoot();
+    window.dispatchEvent(new ErrorEvent("error", { message: "x", error: new SyntaxError("Unexpected token") }));
+    expect(notice()?.textContent).toContain("Code: E-BROWSER-OLD");
+    expect(document.documentElement.getAttribute("data-boot")).toBe("old");
+
+    // While the entry runs, a SyntaxError may be any text it could not read (JSON.parse): as every passing error.
+    document.body.innerHTML = body;
+    document.documentElement.removeAttribute("data-boot");
+    for (const [type, listener, options] of added.splice(0)) window.removeEventListener(type, listener, options);
+    runBoot();
+    markBoot("module");
+    window.dispatchEvent(new ErrorEvent("error", { message: "x", error: new SyntaxError("Unexpected token") }));
+    expect(notice()).toBeNull();
+    vi.advanceTimersByTime(BOOT_TIMEOUT_MS + 100);
+    expect(notice()?.textContent).toContain("Code: E-BOOT-ERROR");
+  });
+
+  it("shows the notice for the entry when the interface's file cannot be read (TOO_OLD_EVENT)", () => {
+    runBoot();
+    markBoot("failed");
+    const event = new Event(TOO_OLD_EVENT, { cancelable: true });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true); // the entry shows no notice of its own
+    expect(notice()?.textContent).toContain("Code: E-BROWSER-OLD");
+    expect(document.documentElement.getAttribute("data-boot")).toBe("old");
+  });
+
   it("asks an iPhone or iPad to update iOS, every other phone the browser", () => {
     const agent = vi.spyOn(navigator, "userAgent", "get");
     agent.mockReturnValue("Mozilla/5.0 (iPhone; CPU iPhone OS 15_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.0 Mobile/15E148 Safari/604.1");
     runBoot("structuredClone");
-    expect(notice()?.textContent).toContain("Bitte iOS bzw. iPadOS aktualisieren (mindestens Version 15.4");
+    expect(notice()?.textContent).toContain("Das System dieses Geräts ist zu alt für EmberDeck.");
+    expect(notice()?.textContent).toContain("EmberDeck braucht iOS bzw. iPadOS 17 oder neuer.");
+    expect(notice()?.textContent).toContain("Lässt sich das Gerät nicht auf Version 17 aktualisieren, kann es EmberDeck nicht anzeigen.");
     expect(notice()?.textContent).not.toContain("Chrome");
     // iPadOS says it is a Mac, with touch.
     document.body.innerHTML = body;
@@ -181,9 +248,19 @@ describe("boot.js", () => {
     runBoot("structuredClone");
     expect(notice()?.textContent).toContain("iPadOS");
     document.body.innerHTML = body;
+    vi.spyOn(navigator, "language", "get").mockReturnValue("en-US");
+    withoutLookbehind(() => runBoot());
+    expect(notice()?.textContent).toContain("This device's system is too old for EmberDeck.");
+    expect(notice()?.textContent).toContain("EmberDeck needs iOS or iPadOS 17 or later.");
+    expect(notice()?.textContent).toContain("A device that cannot be updated to version 17 cannot show EmberDeck.");
+    document.body.innerHTML = body;
+    vi.spyOn(navigator, "language", "get").mockReturnValue("de-DE");
     agent.mockReturnValue("Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/97.0.0.0 Mobile Safari/537.36");
     runBoot("structuredClone");
-    expect(notice()?.textContent).toContain("Bitte den Browser aktualisieren (mindestens Chrome 98 oder Samsung Internet 18)");
+    expect(notice()?.textContent).toContain("Dieser Browser ist zu alt für EmberDeck.");
+    expect(notice()?.textContent).toContain("Chrome 122 oder neuer");
+    expect(notice()?.textContent).toContain("EmberDeck-App");
+    expect(notice()?.textContent).not.toContain("iOS");
   });
 
   it("asks about the USB cable instead of the Wi-Fi when the page came over the cable", () => {

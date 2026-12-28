@@ -14,7 +14,8 @@ export const BOOT_CODES = {
   bootError: "E-BOOT-ERROR",
   /** The entry never ran within BOOT_TIMEOUT_MS (its file missing or hanging). Shown by boot.js. */
   bootTimeout: "E-BOOT-TIMEOUT",
-  /** The browser lacks what the interface needs (modules, Object.hasOwn, structuredClone, Array#at). Shown by boot.js. */
+  /** The browser lacks what the interface needs (modules, Object.hasOwn, structuredClone, Array#at, lookbehind in regular
+   * expressions) or could not read one of its scripts (SyntaxError). Shown by boot.js. */
   browserOld: "E-BROWSER-OLD",
   /** The entry ran, but the interface's file did not arrive within LOAD_TIMEOUT_MS (still waited for). remoteMain.tsx. */
   loadTimeout: "E-LOAD-TIMEOUT",
@@ -24,6 +25,10 @@ export const BOOT_CODES = {
   initTimeout: "E-INIT-TIMEOUT",
 } as const;
 export type BootCode = (typeof BOOT_CODES)[keyof typeof BOOT_CODES];
+
+/** The entry tells boot.js with this (cancelable) event on the window that the browser could not read the interface's file:
+ * boot.js prevents it and shows E-BROWSER-OLD, so its texts are in one place only (the same name is in boot.js). */
+export const TOO_OLD_EVENT = "emberdeck-too-old";
 
 /** boot.js: without the entry's signal after this long, the page shows E-BOOT-TIMEOUT (the same value is in boot.js). */
 export const BOOT_TIMEOUT_MS = 15_000;

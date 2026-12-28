@@ -2,8 +2,13 @@
  *
  * Plain ES5 on purpose: it has to run on browsers too old for the interface, to say so. It never runs inline (the page's
  * Content Security Policy allows only its own files: script-src 'self'). Codes and the start signal: src/remote/bootCodes.ts.
- * - Too old a browser (no modules, Object.hasOwn, structuredClone or Array#at; about Chrome 98 / Samsung Internet 18):
- *   E-BROWSER-OLD, and <html data-boot="old"> so the entry starts nothing over it.
+ * - Too old a browser: E-BROWSER-OLD, and <html data-boot="old"> so the entry starts nothing over it. Asked for is only what
+ *   the page cannot start without: modules, Object.hasOwn, structuredClone, Array#at (about Chrome 98 / Samsung Internet
+ *   18) and lookbehind in regular expressions (Safari 16.4): an engine without it cannot read the interface's scripts at
+ *   all (src/builtScripts.test.ts holds this against the build). Never the version, and not what only the look needs
+ *   (container queries, color-mix, relative colours): such a device starts and says so itself (OldBrowserNotice).
+ *   A script that still cannot be read (SyntaxError) is the same: the entry's own, seen here before it ran, or the
+ *   interface's, which the entry reports with the event "emberdeck-too-old" (TOO_OLD_EVENT in bootCodes.ts).
  * - An error before the interface is there (the entry or one of its scripts failed): E-BOOT-ERROR. Once the entry runs
  *   (data-boot="module") it handles its own load failure (reload, E-LOAD-FAILED); then only a script file that fails to
  *   load counts at once, and any other uncaught error only if the entry is still not further after TIMEOUT_MS (a passing
@@ -12,7 +17,8 @@
  *   script files are gone after an update: then it loads anew once a minute at most before the notice shows.
  * - The entry never ran within 15 s (its file is missing or hangs): E-BOOT-TIMEOUT. Once it runs it signals
  *   data-boot="module" and watches its own load (E-LOAD-TIMEOUT, remoteMain.tsx).
- * The texts fit the way: an iPhone or iPad updates iOS (every browser there is Safari's engine), others the browser; the
+ * The texts fit the way: an iPhone or iPad updates iOS (every browser there is Safari's engine), others the browser; they
+ * name the supported minimum (docs/phone-and-tablet.md), and too old a device is not sent to check its connection; the
  * page over the USB cable (127.0.0.1) does not ask about the Wi-Fi. <html lang> follows the language of the texts.
  * Only fixed texts, set with textContent: never the address, its fragment (#pair=, the pairing secret) or an error message
  * (only the host name is read, to tell the cable from the Wi-Fi). Every notice (and the way from it to the diagnosis view)
@@ -68,9 +74,9 @@
     "E-BOOT-TIMEOUT": ["EmberDeck lädt nicht.", wire
       ? "Die Seite kam an, ihre Dateien aber nicht. Bitte neu laden. Bleibt es so: Steckt das USB-Kabel noch? Ist „USB-Verbindung erlauben“ am PC an? Läuft EmberDeck am PC?"
       : "Die Seite kam an, ihre Dateien aber nicht. Bitte neu laden. Bleibt es so: Sind Handy und PC im selben WLAN? Läuft EmberDeck am PC?"],
-    "E-BROWSER-OLD": ["Dieser Browser ist zu alt für EmberDeck.", ios
-      ? "Bitte iOS bzw. iPadOS aktualisieren (mindestens Version 15.4; Safari kommt mit dem System) und die Seite neu laden."
-      : "Bitte den Browser aktualisieren (mindestens Chrome 98 oder Samsung Internet 18) und die Seite neu laden."]
+    "E-BROWSER-OLD": [ios ? "Das System dieses Geräts ist zu alt für EmberDeck." : "Dieser Browser ist zu alt für EmberDeck.", ios
+      ? "EmberDeck braucht iOS bzw. iPadOS 17 oder neuer. Bitte unter Einstellungen → Allgemein → Softwareupdate nach einem Update suchen und danach diese Seite neu laden. Lässt sich das Gerät nicht auf Version 17 aktualisieren, kann es EmberDeck nicht anzeigen."
+      : "EmberDeck braucht Chrome 122 oder neuer. Bitte den Browser aktualisieren und diese Seite neu laden. Auf Android geht es auch mit der EmberDeck-App: am PC unter Einstellungen → Handy & Tablet."]
   } : {
     loading: "Loading EmberDeck …",
     reload: "Reload",
@@ -87,9 +93,9 @@
     "E-BOOT-TIMEOUT": ["EmberDeck does not load.", wire
       ? "The page arrived, but its files did not. Please reload. If it stays like this: is the USB cable still plugged in? Is “Allow the USB connection” on at the PC? Is EmberDeck running on the PC?"
       : "The page arrived, but its files did not. Please reload. If it stays like this: are the phone and the PC on the same Wi-Fi? Is EmberDeck running on the PC?"],
-    "E-BROWSER-OLD": ["This browser is too old for EmberDeck.", ios
-      ? "Please update iOS or iPadOS (at least version 15.4; Safari comes with the system) and reload the page."
-      : "Please update the browser (at least Chrome 98 or Samsung Internet 18) and reload the page."]
+    "E-BROWSER-OLD": [ios ? "This device's system is too old for EmberDeck." : "This browser is too old for EmberDeck.", ios
+      ? "EmberDeck needs iOS or iPadOS 17 or later. Please look for an update in Settings → General → Software Update, then reload this page. A device that cannot be updated to version 17 cannot show EmberDeck."
+      : "EmberDeck needs Chrome 122 or later. Please update the browser and reload this page. On Android the EmberDeck app works, too: on the PC in Settings → Phone & tablet."]
   };
 
   function state() { return html.getAttribute("data-boot"); }
@@ -161,9 +167,14 @@
     box.appendChild(el("p", "margin:0 0 12px;max-width:30em;color:#c4c7ce", texts[code][1]));
     box.appendChild(el("p", "margin:0 0 16px;color:#a4a8b2;font-family:ui-monospace,Consolas,monospace", "Code: " + code));
     box.appendChild(button(PRIMARY_CSS, texts.reload, function () { window.location.reload(); }));
-    box.appendChild(el("p", "margin:16px 0 0;max-width:30em;color:#c4c7ce", texts.help));
+    if (code !== "E-BROWSER-OLD") box.appendChild(el("p", "margin:16px 0 0;max-width:30em;color:#c4c7ce", texts.help));
     box.appendChild(button(LINK_CSS, texts.diag, openDiag));
     replaceRoot(root, box);
+  }
+
+  function tooOld() {
+    html.setAttribute("data-boot", "old");
+    show("E-BROWSER-OLD");
   }
 
   /* ---------- diagnosis view (#diag) ---------- */
@@ -244,9 +255,13 @@
   var loading = doc.getElementById("boot-text");
   if (loading && !de) { loading.textContent = texts.loading; loading.parentNode.setAttribute("lang", "en"); }
 
+  /* From a string, inside try: written as /…/ this file itself could not be read there. */
+  function lookbehind() {
+    try { return new RegExp("(?<=a)b").test("ab"); } catch (e) { return false; }
+  }
   var script = doc.createElement("script");
   var modern = "noModule" in script && typeof Object.hasOwn === "function" && typeof window.structuredClone === "function"
-    && typeof Array.prototype.at === "function";
+    && typeof Array.prototype.at === "function" && lookbehind();
   /* #diag: only the diagnosis view; the entry sees data-boot="diag" and starts nothing (no pairing, no sign-in). */
   /* The only look at the fragment: equal to "#diag" or not (it is never kept, shown or sent; #pair= is the entry's). */
   var diagWanted = String(window.location.hash || "") === "#diag";
@@ -255,11 +270,7 @@
     showDiag(modern);
     return;
   }
-  if (!modern) {
-    html.setAttribute("data-boot", "old");
-    show("E-BROWSER-OLD");
-    return;
-  }
+  if (!modern) { tooOld(); return; }
 
   /* An uncaught error while the entry runs: shown only if the entry got no further after TIMEOUT_MS. */
   var later = false;
@@ -286,12 +297,17 @@
     return true;
   }
 
+  /* The interface's file could not be read (loadFailure.ts); prevented: the notice is shown here, the entry adds none. */
+  window.addEventListener("emberdeck-too-old", function (event) { event.preventDefault(); tooOld(); });
+
   /* Capture phase: a script element that fails to load (the entry or a module it imports) reports here, too. */
   window.addEventListener("error", function (event) {
     if (settled()) return;
     var tag = event.target && event.target.tagName;
     if (tag && tag !== "SCRIPT") return; /* an image or stylesheet that failed: not the start */
     if (tag) { if (!loadsAnew()) show("E-BOOT-ERROR"); return; } /* a script file that did not load */
+    /* Before the entry ran only its own scripts can be at fault; later a SyntaxError may be any text (JSON.parse). */
+    if (state() === null && event.error && event.error.name === "SyntaxError") { tooOld(); return; }
     failed();
   }, true);
   window.addEventListener("unhandledrejection", failed);

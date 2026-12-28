@@ -195,6 +195,10 @@ describe("Es klappt nicht?: refusals and codes", () => {
   it("start codes: E-BOOT-ERROR, E-BROWSER-OLD, E-INIT-TIMEOUT and the others each have their step", () => {
     expect(ids(status(), "code", "wlan", "iphone", BOOT_CODES.bootError)).toEqual(["boot-error"]);
     expect(ids(status(), "code", "wlan", "iphone", BOOT_CODES.browserOld)).toEqual(["browser-old"]);
+    // What is needed, and that an iPhone or iPad without that update cannot show EmberDeck (the phone's notice says it, too).
+    const old = steps(status(), "code", "wlan", "iphone", BOOT_CODES.browserOld)[0];
+    expect(old.detail).toContain("iOS bzw. iPadOS 17");
+    expect(old.detail).toContain("kann es EmberDeck nicht anzeigen");
     // A browser on Android that cannot show the page: the app needs none.
     expect(ids(status(), "code", "wlan", "android", BOOT_CODES.bootError)).toEqual(["boot-error", "android-app"]);
     expect(ids(status(), "code", "wlan", "android", BOOT_CODES.browserOld)).toEqual(["browser-old", "android-app"]);
