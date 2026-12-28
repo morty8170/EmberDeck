@@ -13,9 +13,9 @@ the packages themselves and from [`licenses/`](licenses) in this repository).
 | React, React DOM, Scheduler | 19.3.1 / 19.3.1 / 0.28.0 | MIT |
 | [liquid-glass-react](https://github.com/rdev/liquid-glass-react) (adapted SVG refraction filter) | 1.1.1 | [MIT](licenses/liquid-glass-react.txt) |
 | GridStack | 14.1.1 | MIT |
-| @noble/hashes (HMAC-SHA256 of the phone and tablet display) | 2.4.0 | MIT |
+| @noble/hashes (HMAC-SHA256 of the phone and tablet display) | 2.5.1 | MIT |
 | qr (QR code for pairing a phone or tablet, encoder only) | 0.7.2 | MIT or Apache License 2.0 |
-| Lucide React (icons) | 1.88.0 | ISC |
+| Lucide React (icons) | 1.94.0 | ISC |
 | Microsoft.Web.WebView2 (SDK loader) | 1.0.4370.26 | [Microsoft WebView2 SDK licence](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4370.26/License) |
 | NAudio | 3.3.0 | MIT |
 | LibreHardwareMonitorLib | 0.9.6 | Mozilla Public License 2.0 |
