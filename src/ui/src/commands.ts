@@ -522,6 +522,9 @@ export interface RemoteStatus {
    * window; "declined" – the person said no there; "ended" – no answer came, or the device could not be saved. Null while no
    * device did, once it is in `devices`, and as soon as another window is opened or this one is ended. */
   pairingState?: "asking" | "declined" | "ended" | null;
+  /** Which screen the phone says it shows while the window is open (host: RemotePairSteps, the page: remote/pairStep.ts):
+   * "home" – the way to the Home Screen, "code" – the Home Screen app waits for the code. A hint for the dialog's pages. */
+  pairingStep?: "home" | "code" | null;
   devices: RemoteDeviceInfo[];
   /** Adapters with a private LAN address the server could listen on (for `remote.configure` `interfaceId`). */
   interfaces: { id: string; name: string; address: string }[];

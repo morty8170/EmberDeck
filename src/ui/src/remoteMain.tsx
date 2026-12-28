@@ -16,8 +16,10 @@ import { blockLocalWrites } from "./localWrites";
 import { setTransport } from "./transport";
 import { bootGerman, bootState, LOAD_TIMEOUT_MS, markBoot } from "./remote/bootCodes";
 import { forgetSlowStart } from "./remote/bootLog";
-import { currentDevice } from "./remote/device";
+import { currentDevice, FRAGMENT_REACHES_HOME_SCREEN } from "./remote/device";
 import { takeHandover } from "./remote/handover";
+import { takeHeldPair, type HeldPair } from "./remote/heldPair";
+import { iconSecret } from "./remote/homeIcon";
 import { handleLoadFailure, showLoadTimeout } from "./remote/loadFailure";
 import { pageRole, PANEL_ORIGIN } from "./remote/pageRole";
 import { cablePage, socketUrl, takePairSecret } from "./remote/pairing";
@@ -41,12 +43,17 @@ const german = bootGerman(local, navigator.language ?? "");
 
 let link: RemoteLink | null = null;
 let pairSecret: string | null = null;
+// A pairing this page loaded anew for (PairScreen.tsx). A QR code scanned just now is newer and wins.
+let held: HeldPair | null = null;
 if (tooOld) {
   // Nothing: no transport, no #pair= taken, no interface (boot.js's notice stays).
 } else if (role === "preview") {
   link = createPreviewLink(window);
 } else if (role === "remote") {
   pairSecret = takePairSecret(window);
+  const waited = takeHeldPair(Date.now());
+  if (!pairSecret) held = waited;
+  if (FRAGMENT_REACHES_HOME_SCREEN) ({ pairSecret, held } = iconSecret({ pairSecret, held }, currentDevice()));
   // The remote access's one-time handover from a page at home (#handover=, removed from the address at once).
   const handover = takeHandover(window);
   link = createSocketLink({ url: socketUrl(location), form: currentDevice().form, handover });
@@ -64,7 +71,7 @@ if (link && role !== "inert") {
     .then(({ startRemote }) => {
       settled = true;
       window.clearTimeout(slow);
-      startRemote(root()!, chosen, pairSecret);
+      startRemote(root()!, chosen, pairSecret, held);
       markBoot("mounted");
       // Started after all: a "takes long" notice of this load (E-BOOT-TIMEOUT, E-LOAD-TIMEOUT) was no failure.
       forgetSlowStart();

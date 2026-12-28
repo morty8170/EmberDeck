@@ -109,7 +109,7 @@
   .remote-pair > * {flex:none}
   .remote-pair form input {min-height:50px;min-width:0;width:100%;color:#fff}
   .remote-pair form input:focus-visible {outline:2px solid #ffbc91;outline-offset:1px}
-  .remote-pair form .remote-pair-error,.remote-pair .remote-pair-problem {color:#ffd093;font-size:15px}
+  .remote-pair .remote-pair-error,.remote-pair .remote-pair-problem {color:#ffd093;font-size:15px}
   .remote-pair form input[autocapitalize] {font-size:clamp(16px,4.2vw,18px);letter-spacing:.045em}
   .remote-overlay.over-dashboard {touch-action:pan-y;align-items:safe center;overflow-y:auto;overscroll-behavior:contain;scroll-padding-block:16px}
   .remote-overlay .remote-card .secondary-button {background:#423e4b;color:#fff;min-height:48px;padding-inline:20px;border:0}
@@ -129,6 +129,20 @@
     .own-duration-sheet .own-input {height:48px;min-height:48px}
     .own-duration-sheet .own-actions {padding-block:7px 4px}
     .own-duration-sheet .own-scroll {padding-bottom:6px}
+    .remote-overlay.over-dashboard .remote-card:has(.remote-card-help):not(:has(.remote-card-reasons)) {
+      display:grid;grid-template-columns:1fr 1fr;gap:8px 24px;width:100%;max-width:730px;padding:16px;
+      grid-template-areas:"status help" "title help" "detail note" "device diag";
+      >svg {grid-area:status;justify-self:center}
+      >strong {grid-area:title;font-size:19px}
+      >p:not([class]) {grid-area:detail}
+      >.remote-card-hint {grid-area:help}
+      >.remote-card-help {grid-area:note;font-size:14px}
+      >:is(.primary-button,.secondary-button) {grid-area:device;justify-self:center}
+      >.remote-diag-link {grid-area:diag}
+    }
+  }
+  /* A phone held sideways: the pairing's form and the reasons of a PC that is away stand beside what they belong to. */
+  @media (max-height:540px) and (min-width:560px) {
     .remote-pair:has(form):not(:has(.remote-pair-problem)) {
       display:grid;grid-template-columns:minmax(0,260px) minmax(0,355px);grid-template-rows:1fr auto 1fr;
       align-items:center;justify-items:center;justify-content:center;gap:8px 24px;
@@ -137,19 +151,17 @@
     .remote-pair:has(form)>svg {align-self:end}
     .remote-pair:has(form)>h1 {grid-column:1;align-self:start;font-size:22px}
     .remote-pair:has(form)>form {grid-column:2;grid-row:1/4;padding:15px;gap:9px}
-    .remote-pair:has(form)>.muted{grid-column:1;align-self:start;font-size:15px}
-    .remote-overlay.over-dashboard .remote-card:has(.remote-card-help) {
-      display:grid;grid-template-columns:1fr 1fr;gap:8px 24px;width:100%;max-width:730px;padding:16px;
-      grid-template-areas:"status help" "title help" "detail note" "device diag";
-    }
-    .remote-overlay.over-dashboard .remote-card:has(.remote-card-help) {
-      >svg {grid-area:status;justify-self:center}
-      >strong {grid-area:title;font-size:19px}
-      >p:not([class]) {grid-area:detail}
-      >.remote-card-hint {grid-area:help}
-      >.remote-card-help {grid-area:note;font-size:14px}
-      >.secondary-button {grid-area:device}
-      >.remote-diag-link {grid-area:diag}
+    .remote-pair:has(form)>.remote-pair-say {grid-column:1;align-self:start;width:100%}
+    .remote-overlay .remote-card:has(.remote-card-reasons) {
+      display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:center;gap:8px 24px;width:100%;max-width:780px;padding:16px 20px;
+      >svg {grid-area:1/1;justify-self:center}
+      >strong {grid-area:2/1;font-size:18px}
+      >p:not([class]) {grid-area:3/1;font-size:14px}
+      >.remote-card-buttons {grid-area:4/1/7/2;justify-self:center}
+      >.remote-card-reasons {grid-area:1/2/4/3}
+      >.remote-card-hint {grid-area:4/2}
+      >.remote-card-help {grid-area:5/2;font-size:14px;text-align:start}
+      >.remote-diag-link {grid-area:6/2;justify-self:start;padding-inline:0}
     }
   }
 }

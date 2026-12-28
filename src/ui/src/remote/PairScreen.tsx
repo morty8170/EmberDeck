@@ -2,25 +2,37 @@
 // from #pair= and removed from the address at start, pairing.ts); otherwise the short code from the PC is typed in.
 // The device's name is pre-filled ("iPhone", "iPad", "Android"); while the PC asks for confirmation both screens show the
 // same six digits. On an iPhone or iPad in Safari the page first asks to add it to the home screen: the home-screen app
-// keeps its own storage, so the pairing has to happen there (with the short code). An Android device pairs only in the
+// keeps its own storage, so the pairing has to happen there. The app photographs the PC's QR code (qrPhoto.ts), or the short
+// code is typed in. An Android device pairs only in the
 // EmberDeck app (opened by the PC over the cable, or with the short code inside the app); a browser there shows the way to
 // it instead of the form (AndroidApp.tsx).
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link2, LoaderCircle, Share, SquarePlus, TriangleAlert } from "lucide-react";
+// Safari can leave a new WebSocket hanging after the page was in the background, as it is behind the camera. Only a page
+// loaded anew gets out of that, so the pairing then waits in heldPair.ts for one reload.
+import "../locales/en-webapp";
+import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { Camera, Link2, LoaderCircle, TriangleAlert } from "lucide-react";
 import { BrandMark } from "../Splash";
 import { t } from "../i18n";
-import { lazyPart } from "../lazyPart";
+import { lazyModule, lazyPart } from "../lazyPart";
 import { androidBrowser, appBridge } from "./appBridge";
 import { b64u } from "./protocol";
+import { pageAnswers } from "./ConnectionState";
 import { defaultDeviceName, needsHomeScreen, type DeviceInfo } from "./device";
 import { OldBrowserNotice } from "./DeviceSheet";
-import { decodeManualCode, formatManualCode } from "./pairing";
+import { holdPair, NAME_MAX, type HeldPair } from "./heldPair";
+import { HomeScreenGuide } from "./HomeScreenGuide";
+import { codeCaret, decodeManualCode, formatManualCode, ICON_SEARCH } from "./pairing";
+import { usePairStep } from "./pairStep";
 import { PcHelp } from "./PcHelp";
+import type { PhotoProblem } from "./qrPhoto";
+import { refreshStart } from "./road";
 import type { PairReason, RemoteLink } from "./remoteLink";
 import { useLinkState } from "./useLink";
 
 /** Only a browser on Android shows it: not part of what an iPhone, an iPad or the app loads. */
 const AndroidAppPage = lazyPart(() => import("./AndroidApp").then((m) => m.AndroidAppPage));
+/** Finding a QR code on a photo, with the first photo. */
+const photoReader = lazyModule(() => import("./qrPhoto"));
 
 /** What went wrong with a refused pairing and what to do next (3.3); without a reason the general sentence. */
 function refusedText(reason: PairReason | null | undefined): string {
@@ -34,26 +46,50 @@ function refusedText(reason: PairReason | null | undefined): string {
   }
 }
 
-const NAME_MAX = 40;
+function photoText(problem: PhotoProblem, standalone: boolean): string {
+  switch (problem) {
+    case "none": return t("Auf dem Foto ist kein Code zu erkennen. Geh näher heran und versuche es noch einmal.");
+    case "other": return t("Das ist nicht der Code von EmberDeck. Fotografiere den, den der PC gerade zeigt.");
+    // An icon keeps the address it was made with, so a PC at a new one needs a new icon.
+    case "address": return standalone ? t("Dieser Code gehört zu einer anderen Adresse. Lösche dieses EmberDeck-Symbol und scanne den Code mit der Kamera-App.")
+      : t("Dieser Code gehört zu einer anderen Adresse. Scanne ihn mit der Kamera-App.");
+    case "unreadable": return t("Das Bild ließ sich nicht öffnen. Versuche es noch einmal oder tippe den Code ein.");
+  }
+}
+
+/** A socket that says nothing for this long hangs, or the PC is away. */
+export const PAIR_CONNECT_MS = 5_000;
+const loadAnew = () => { void refreshStart().finally(() => location.reload()); };
 /** The shape of the short code (four groups of four characters), the same in every language. */
 const codeShape = "XXXX-XXXX-XXXX-XXXX";
 
-export function PairScreen({ link, secret: qrSecret, device, onSecretUsed, cable = false }: {
+export function PairScreen({ link, secret: qrSecret, device, onSecretUsed, cable = false, held = null, reload = loadAnew, answers = pageAnswers }: {
   link: RemoteLink; secret: string | null; device: DeviceInfo;
   /** The QR secret went to the PC: the page drops it (single-use; a new screen must not offer it again). */
   onSecretUsed?: () => void;
   /** Opened over the USB cable (127.0.0.1): EmberDeck's assistant put the one-time secret there, so it pairs at once. */
   cable?: boolean;
+  /** What waited for this page over a reload (heldPair.ts). */
+  held?: HeldPair | null;
+  /** Loads the page anew, as the PC has it now; whether the PC answers at all (tests pass their own). */
+  reload?: () => void; answers?: () => Promise<boolean>;
 }) {
   const state = useLinkState();
-  const [guideDone, setGuideDone] = useState(false);
-  const [name, setName] = useState(() => defaultDeviceName(device) ?? t("Mein Gerät"));
+  const [guideDone, setGuideDone] = useState(held?.go === true);
+  const [name, setName] = useState(() => held?.name ?? defaultDeviceName(device) ?? t("Mein Gerät"));
   // The QR secret is single-use: once sent, only the short code remains (for a refused or cancelled attempt).
-  const [secret, setSecret] = useState(qrSecret);
+  const [secret, setSecret] = useState(qrSecret ?? (held && !held.go ? held.secret : null));
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const problem = state?.problem ?? null;
   useEffect(() => { if (problem === "refused") setSecret(null); }, [problem]);
+  // What went to the PC, for the one reload a hanging socket may need.
+  const tried = useRef<Omit<HeldPair, "go"> | null>(held?.go ? held : null);
+  const pairWith = (pairSecret: string, called: string) => {
+    tried.current = { secret: pairSecret, name: called, again: false };
+    setError("");
+    link.pair(pairSecret, called);
+  };
   // Over the cable nothing needs typing: the PC still asks for its own confirmation with the comparison code.
   const sent = useRef(false);
   // Perhaps Android, perhaps a Linux computer with a touch screen (device.ts): the page on the app has a way out.
@@ -67,12 +103,82 @@ export function PairScreen({ link, secret: qrSecret, device, onSecretUsed, cable
     onSecretUsed?.();
     link.pair(qrSecret, name.trim().slice(0, NAME_MAX) || t("Mein Gerät"));
   }, [appOnly, cable, qrSecret, link, name, onSecretUsed]);
+  // Back from the reload it needed: the pairing goes on by itself.
+  useEffect(() => {
+    if (!held?.go || sent.current) return;
+    sent.current = true;
+    link.pair(held.secret, held.name);
+  }, [held, link]);
+
+  const apple = device.platform === "iphone" || device.platform === "ipad";
+  const guide = needsHomeScreen(device) && !guideDone;
+  usePairStep(apple ? guide ? "home" : "code" : null, !appOnly && !state?.pairing, () => { if (secret) holdPair({ secret, name, go: false, again: false }, Date.now()); });
+
+  // No answer to the very first word, neither the number nor a refusal: the socket hangs, or the PC is away.
+  const silent = !!state?.pairing && !state.compare && state.state === "connecting" && state.attemptsFailed === 0;
+  const [hangs, setHangs] = useState(false);
+  useEffect(() => {
+    if (!silent || cable || appBridge()) return;
+    let live = true;
+    const timer = window.setTimeout(() => void (async () => {
+      const pair = tried.current;
+      const helps = !!pair && !pair.again && await answers();
+      if (!live) return;
+      if (helps && holdPair({ ...pair!, go: true, again: true }, Date.now())) reload(); else setHangs(true);
+    })(), PAIR_CONNECT_MS);
+    return () => { live = false; window.clearTimeout(timer); setHangs(false); };
+  }, [silent, cable, answers, reload]);
+
+  // ---- The photo of the PC's code ----
+  const picker = useRef<HTMLInputElement>(null);
+  const [reading, setReading] = useState(false);
+  // Whether the page went to the background while the camera was open.
+  const left = useRef(false);
+  useEffect(() => {
+    const note = () => { if (document.visibilityState === "hidden") left.current = true; };
+    document.addEventListener("visibilitychange", note);
+    return () => document.removeEventListener("visibilitychange", note);
+  }, []);
+  const onPhoto = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file) return;
+    setReading(true);
+    setError("");
+    const result = await photoReader().then(({ readPhoto }) => readPhoto(file, location.origin), () => null);
+    setReading(false);
+    if (!result) { setError(t("Das konnte nicht geladen werden. Prüfe die Verbindung zum PC.")); return; }
+    if ("problem" in result) { setError(photoText(result.problem, device.standalone)); return; }
+    const called = name.trim().slice(0, NAME_MAX) || (defaultDeviceName(device) ?? t("Mein Gerät"));
+    if (left.current && holdPair({ secret: result.secret, name: called, go: true, again: true }, Date.now())) { reload(); return; }
+    pairWith(result.secret, called);
+  };
+
+  // What is wrong stands below the form: on a small screen it comes into sight.
+  const says = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { if (error) says.current?.scrollIntoView?.({ block: "nearest" }); }, [error]);
+
+  // ---- The typed code: a character corrected in the middle leaves the cursor there ----
+  const codeField = useRef<HTMLInputElement>(null);
+  const caret = useRef<number | null>(null);
+  const onCode = ({ currentTarget: field }: ChangeEvent<HTMLInputElement>) => {
+    const next = formatManualCode(field.value), at = field.selectionStart ?? field.value.length;
+    caret.current = at < field.value.length ? codeCaret(next, field.value.slice(0, at).replace(/[^0-9a-z]/gi, "").length) : null;
+    setCode(next);
+    setError("");
+  };
+  useLayoutEffect(() => {
+    if (caret.current === null) return;
+    codeField.current?.setSelectionRange(caret.current, caret.current);
+    caret.current = null;
+  });
+
   if (appOnly) return <AndroidAppPage why={state?.pairReason === "handover" ? "handover" : problem ? "unpaired" : undefined}
     onOther={unsure ? () => setNotAndroid(true) : undefined} />;
-  if (needsHomeScreen(device) && !guideDone) return <HomeScreenGuide onContinue={() => setGuideDone(true)} />;
+  if (guide) return <HomeScreenGuide platform={device.platform} fromIcon={location.search === ICON_SEARCH} onContinue={() => setGuideDone(true)} />;
   // No endless spinner: the PC runs another version (reload first), or it did not answer an attempt (asleep, not reachable).
   const stuck = state?.pairing && !state.compare
-    ? state.state === "outdated" ? "outdated" : state.state === "closed" && state.attemptsFailed > 0 ? "noAnswer" : null
+    ? state.state === "outdated" ? "outdated" : hangs || state.attemptsFailed > 0 ? "noAnswer" : null
     : null;
   if (state?.pairing) return <main className="remote-pair" aria-busy={!state.compare && !stuck}>
     <BrandMark size={44} />
@@ -82,7 +188,7 @@ export function PairScreen({ link, secret: qrSecret, device, onSecretUsed, cable
       <p>{t("Zeigt der PC dieselben Ziffern? Dann bestätige die Kopplung dort.")}</p>
     </> : stuck === "outdated" ? <>
       <p className="remote-pair-problem" role="alert"><TriangleAlert size={17} aria-hidden="true" />{t("EmberDeck auf dem PC wurde aktualisiert. Bitte diese Seite neu laden und dann koppeln.")}</p>
-      <button className="primary-button" onClick={() => location.reload()}>{t("Neu laden")}</button>
+      <button className="primary-button" onClick={reload}>{t("Neu laden")}</button>
     </> : stuck === "noAnswer" ? <>
       <LoaderCircle size={28} className="spin" aria-hidden="true" />
       <p className="remote-pair-problem" role="alert"><TriangleAlert size={17} aria-hidden="true" />{t("Der PC antwortet gerade nicht. Ist er wach, läuft EmberDeck dort und ist das Koppeln noch geöffnet?")}</p>
@@ -97,16 +203,17 @@ export function PairScreen({ link, secret: qrSecret, device, onSecretUsed, cable
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const shown = name.trim().slice(0, NAME_MAX);
-    if (!shown) { setError(t("Bitte einen Namen für dieses Gerät eingeben.")); return; }
     let pairSecret = secret;
     if (!pairSecret) {
       const bytes = decodeManualCode(code);
       if (!bytes) { setError(t("Der Code hat 16 Zeichen, zum Beispiel ABCD-EFGH-JKMN-PQRS.")); return; }
       pairSecret = b64u(bytes);
-    } else { setSecret(null); onSecretUsed?.(); }
-    setError("");
-    link.pair(pairSecret, shown);
+    }
+    if (!shown) { setError(t("Bitte einen Namen für dieses Gerät eingeben.")); return; }
+    if (secret) { setSecret(null); onSecretUsed?.(); }
+    pairWith(pairSecret, shown);
   };
+  const photo = apple && !secret;
   return <main className="remote-pair">
     <BrandMark size={44} />
     <h1>{t("Mit dem PC koppeln")}</h1>
@@ -118,33 +225,26 @@ export function PairScreen({ link, secret: qrSecret, device, onSecretUsed, cable
       {refusedText(state?.pairReason)}</p>}
     {problem === "refused" && <PcHelp />}
     <form onSubmit={submit} noValidate>
-      <label>{t("Name dieses Geräts")}
-        <input type="text" value={name} maxLength={NAME_MAX} autoComplete="off" onChange={(event) => setName(event.target.value)} />
-      </label>
+      {photo && <>
+        <button type="button" className="primary-button" aria-busy={reading} onClick={() => { left.current = false; if (!reading) picker.current?.click(); }}>
+          {reading ? <LoaderCircle size={19} className="spin" aria-hidden="true" /> : <Camera size={19} aria-hidden="true" />}{t("Code fotografieren")}</button>
+        {/* No camera is asked for by name: some Home Screen apps show it black, and the library works everywhere. */}
+        <input ref={picker} type="file" accept="image/*" hidden onChange={(event) => void onPhoto(event)} />
+        <p className="remote-pair-or">{t("oder eintippen")}</p>
+      </>}
       {secret
         ? <p className="remote-pair-qr"><Link2 size={17} aria-hidden="true" />{t("QR-Code erkannt. Tippe auf „Koppeln“ und bestätige am PC.")}</p>
         : <label>{t("Code vom PC")}
-          <input type="text" value={code} inputMode="text" autoCapitalize="characters" autoComplete="one-time-code" spellCheck={false}
-            placeholder={codeShape} onChange={(event) => setCode(formatManualCode(event.target.value))} />
+          <input ref={codeField} type="text" value={code} inputMode="text" autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="go"
+            placeholder={codeShape} onChange={onCode} />
         </label>}
-      {error && <p className="remote-pair-error" role="alert">{error}</p>}
-      <button type="submit" className="primary-button">{t("Koppeln")}</button>
+      <label>{t("Name dieses Geräts")}
+        <input type="text" value={name} maxLength={NAME_MAX} autoComplete="off" autoCorrect="off" enterKeyHint="go" onChange={(event) => setName(event.target.value)} />
+      </label>
+      <button type="submit" className={photo ? "secondary-button" : "primary-button"}>{t("Koppeln")}</button>
     </form>
-    {!secret && <p className="muted">{t("Den Code zeigt der PC unter Einstellungen → Handy & Tablet → Gerät koppeln.")}</p>}
-  </main>;
-}
-
-/** iPhone and iPad in Safari: add the page to the home screen first, then pair there with the short code. */
-function HomeScreenGuide({ onContinue }: { onContinue: () => void }) {
-  return <main className="remote-pair remote-guide">
-    <BrandMark size={44} />
-    <h1>{t("Erst zum Home-Bildschirm")}</h1>
-    <p>{t("Auf iPhone und iPad läuft EmberDeck am besten als App vom Home-Bildschirm: ohne Browserleiste und mit eigener Kopplung.")}</p>
-    <ol>
-      <li><Share size={20} aria-hidden="true" /><span>{t("In Safari auf „Teilen“ tippen.")}</span></li>
-      <li><SquarePlus size={20} aria-hidden="true" /><span>{t("„Zum Home-Bildschirm“ wählen und hinzufügen.")}</span></li>
-      <li><BrandMark size={20} /><span>{t("EmberDeck dort öffnen und mit dem kurzen Code vom PC koppeln.")}</span></li>
-    </ol>
-    <button className="secondary-button" onClick={onContinue}>{t("Im Browser fortfahren")}</button>
+    {/* What is wrong takes the place of the hint: the same room either way, so nothing above it moves. */}
+    <div ref={says} className="remote-pair-say">{error ? <p className="remote-pair-error" role="alert"><TriangleAlert size={17} aria-hidden="true" /><span>{error}</span></p>
+      : !secret && <p>{t("Den Code zeigt der PC unter Einstellungen → Handy & Tablet → Gerät koppeln.")}</p>}</div>
   </main>;
 }

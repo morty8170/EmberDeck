@@ -169,7 +169,7 @@ describe("Anzeige & Geräte: EmberDeck zeigen auf", () => {
     const seen: string[] = [];
     const pair = () => seen.push("pair");
     const hint = () => [...pane().querySelectorAll<HTMLElement>(".remote-hint")].find((h) => h.textContent?.includes("Adresse geändert"));
-    const text = "Die Adresse des PCs hat sich geändert. iPhone und iPad koppelst du neu. Ein Android-Handy einmal per USB anstecken, dann kennt die App die neue Adresse.";
+    const text = "Die Adresse des PCs hat sich geändert. Auf iPhone und iPad das EmberDeck-Symbol löschen und neu koppeln. Ein Android-Handy einmal per USB anstecken, dann kennt die App die neue Adresse.";
     window.addEventListener(openPairingEvent, pair);
     try {
       // "Anzeige & Geräte" has no way to pair of its own: the hint brings it.

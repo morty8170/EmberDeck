@@ -29,6 +29,8 @@ import { ConnectionState, pageAnswers } from "./ConnectionState";
 import { currentDevice, viewportForm, type DeviceInfo } from "./device";
 import { DeviceSheet } from "./DeviceSheet";
 import { commandWay, refusedText } from "./grants";
+import { useFullHeight } from "./fullHeight";
+import type { HeldPair } from "./heldPair";
 import { IdentifyOverlay } from "./IdentifyOverlay";
 import { useWakeLock } from "./KeepAwakeHelp";
 import { PairScreen } from "./PairScreen";
@@ -56,20 +58,24 @@ function UpdateOfferCard() {
 }
 
 /** Mounts the interface (remoteMain.tsx, after the transport is chosen). */
-export function startRemote(container: HTMLElement, link: RemoteLink, pairSecret: string | null) {
+export function startRemote(container: HTMLElement, link: RemoteLink, pairSecret: string | null, held: HeldPair | null = null) {
   // The pairing screen comes before the PC's profile (whose language counts then, DeckContext): the language this device
   // used last, else its own.
   let storage: Storage | undefined;
   try { storage = localStorage; } catch { storage = undefined; }
   setLanguage(bootGerman(storage, navigator.language ?? "") ? "de" : "en");
   // StrictMode acts in the dev build only (as main.tsx); render errors are caught by the boundaries and logged.
-  createRoot(container).render(<StrictMode><RootBoundary><RemoteApp link={link} pairSecret={pairSecret} /></RootBoundary></StrictMode>);
+  createRoot(container).render(<StrictMode><RootBoundary><RemoteApp link={link} pairSecret={pairSecret} held={held} /></RootBoundary></StrictMode>);
 }
 
-export function RemoteApp({ link, pairSecret, device = currentDevice() }: { link: RemoteLink; pairSecret: string | null; device?: DeviceInfo }) {
+export function RemoteApp({ link, pairSecret, held: kept = null, device = currentDevice() }: { link: RemoteLink; pairSecret: string | null; held?: HeldPair | null; device?: DeviceInfo }) {
   const state = useSyncExternalStore(link.subscribe, link.get);
   // The QR secret is single-use: dropped as soon as it went to the PC (a later pairing screen offers only the code).
   const [qr, setQr] = useState(pairSecret);
+  // So is a pairing that waited for this page over a reload: only the first pairing screen goes on with it.
+  const [held, setHeld] = useState(kept);
+  useEffect(() => { if (state.paired) setHeld(null); }, [state.paired]);
+  useFullHeight(device);
   // A command refused for this device names the way to the switch on the PC, with the rights it has right now (R43).
   const refusal = useCallback((method: string) => refusedText(link.get(), commandWay(method, link.get())), [link]);
   // The Android app's back closes what is open on top, from the pairing screen on (appBack.ts). Not in the preview.
@@ -78,7 +84,7 @@ export function RemoteApp({ link, pairSecret, device = currentDevice() }: { link
   return <RemoteLinkContext.Provider value={link}>
     <RefusalTextContext.Provider value={refusal}>
       {state.role === "remote" && !state.paired
-        ? <PairScreen link={link} secret={qr} device={device} onSecretUsed={() => setQr(null)} cable={cablePage(location)} />
+        ? <PairScreen link={link} secret={qr} device={device} onSecretUsed={() => setQr(null)} cable={cablePage(location)} held={held} />
         : <DeckProvider><RemoteDashboard link={link} device={device} /></DeckProvider>}
     </RefusalTextContext.Provider>
   </RemoteLinkContext.Provider>;
@@ -144,6 +150,7 @@ function RemoteDashboard({ link, device }: { link: RemoteLink; device: DeviceInf
   const renew = useCallback(() => renewal(link, () => pageAnswers()), [link]);
   // "Neu verbinden": a reload, but on the road the link alone (the page's own address does not answer there).
   const again = useCallback(() => { if (link.get().road && link.reconnect) link.reconnect(); else location.reload(); }, [link]);
+  const retry = useCallback(() => link.reconnect?.(), [link]);
   // Over USB (a secure 127.0.0.1 link) the screen stays on by itself; in the Android app also over Wi-Fi (appBridge).
   const wake = useWakeLock(phone && (state?.secure === true || appBridge() !== null));
   const [sheet, setSheet] = useState(false);
@@ -176,7 +183,7 @@ function RemoteDashboard({ link, device }: { link: RemoteLink; device: DeviceInf
           onForget={phone ? () => { setSheet(false); link.forget(); } : undefined} />}</>} />
       </div>
       {turn && <RotateHint to={turn} form={device.form} platform={device.platform} still={profile.settings.reducedMotion} />}
-      {phone && <ConnectionState onSheet={openSheet} sheetOpen={sheet} onCover={setCovered} ready={ready} reload={again} renew={renew} />}
+      {phone && <ConnectionState onSheet={openSheet} sheetOpen={sheet} onCover={setCovered} ready={ready} reload={again} renew={renew} onRetry={retry} />}
       {phone && <AppUpdateNotice shipped={state?.appShipped} auto={state?.appAutoUpdate} />}
       {phone && linkOpen && state?.paired && state.appShipped && androidBrowser(device) && <AndroidAppNote />}
     </Standby>

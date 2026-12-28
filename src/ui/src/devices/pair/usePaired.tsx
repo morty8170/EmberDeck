@@ -6,7 +6,7 @@ import "../../locales/en-pair35";
 import "../../locales/en-remote-pc";
 import "../../locales/en-devices35";
 import { useEffect, useRef, useState } from "react";
-import { Monitor, Sparkles, Unplug } from "lucide-react";
+import { Monitor, Router, Sparkles, Unplug } from "lucide-react";
 import type { RemoteDeviceInfo, RemoteStatus } from "../../commands";
 import { useProfile } from "../../DeckContext";
 import { evenRow } from "../../evenRow";
@@ -103,6 +103,7 @@ export function usePaired({ device, status, take, android, onSetUp, finish }: {
         : <Note icon={<Sparkles size={18} />}>{pcShows ? t("Es zeigt zuerst dasselbe wie dein PC. Danach gestaltest du es, wie du magst.") : t("Es startet mit den Standardseiten. Danach gestaltest du es, wie du magst.")}</Note>}
       {android && <Note icon={<Unplug size={18} />}>{status?.listening && !device.appAddressOld ? t("Du kannst das Kabel abziehen und USB-Debugging ausschalten.")
         : t("Ohne Kabel läuft die App, sobald das Heimnetz bereit ist.")}</Note>}
+      {!android && !finish && <Note icon={<Router size={18} />}>{t("Tipp: Gib dem PC im Router eine feste Adresse. Dann findet ihn das Gerät immer.")}</Note>}
     </div>,
     next: { label: finish ?? t("Jetzt gestalten"), run: design, busy: !!leaving, ready: !leaving },
   };

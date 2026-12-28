@@ -169,7 +169,7 @@ const STEPS = {
   noAddress: (r: number) => s("no-address", r, msg("Kein WLAN oder LAN gefunden"),
     msg("EmberDeck findet keine private Adresse eines echten Netzwerkadapters. Den PC mit dem Heimnetz verbinden; eine über einen Hyper-V-Switch geteilte Netzwerkkarte erkennt EmberDeck nicht.")),
   addressChanged: (r: number) => s("address-changed", r, msg("Adresse des PCs geändert"),
-    msg("Gekoppelte Geräte suchen den PC noch unter der alten Adresse. Neu koppeln oder den neuen QR-Code scannen; dauerhaft hilft eine feste Adresse für den PC im Router."), { action: "pair" }),
+    msg("Gekoppelte Geräte suchen den PC noch unter der alten Adresse. Auf dem iPhone oder iPad das EmberDeck-Symbol löschen und neu koppeln; dauerhaft hilft eine feste Adresse für den PC im Router."), { action: "pair" }),
   addressChangedAndroid: (r: number) => s("address-changed", r, msg("Adresse des PCs geändert"),
     msg("Die App sucht den PC noch unter der alten Adresse. Stecke das Handy einmal per USB-Kabel an und öffne die App: Dann bekommt sie die neue. Dauerhaft hilft eine feste Adresse für den PC im Router."), { action: "usb-show" }),
   port: (r: number) => s("port", r, msg("Port belegt oder reserviert"),
@@ -244,11 +244,13 @@ const STEPS = {
   browserUpdate: (r: number) => s("browser-update", r, msg("Browser aktualisieren"),
     msg("Bleibt die Seite ganz leer, startet sie im Browser gar nicht. Den Browser aktualisieren."), { verify: true }),
   pairAgain: (r: number) => s("pair-again", r, msg("Neu koppeln"),
-    msg("Der QR-Code gilt 120 Sekunden, der kurze Code 10 Minuten und jeweils nur einmal. Eine neue Kopplung starten und den neuen Code benutzen."), { action: "pair" }),
+    msg("Beide Codes gelten 10 Minuten und nur einmal. Eine neue Kopplung starten und den neuen Code benutzen."), { action: "pair" }),
   pairConfirm: (r: number) => s("pair-confirm", r, msg("Vergleichscode am PC bestätigen"),
     msg("Zeigt das Handy einen Vergleichscode, fragt der PC in einem eigenen Windows-Fenster nach. Es liegt manchmal hinter anderen Fenstern. Dort den gleichen Code bestätigen."), { verify: true }),
   pairIos: (r: number) => s("pair-ios", r, msg("iPhone und iPad: über den Home-Bildschirm"),
-    msg("Auf iPhone und iPad erst „Zum Home-Bildschirm“ wählen, die Seite von dort öffnen und mit dem kurzen Code koppeln, nicht über den QR-Link im Browser.")),
+    msg("Auf iPhone und iPad EmberDeck erst zum Home-Bildschirm hinzufügen und von dort öffnen. Dann den Code am PC fotografieren oder den kurzen Code eintippen. Im Browser gekoppelt bleibt die Kopplung nicht erhalten.")),
+  safariWarns: (r: number) => s("safari-warns", r, msg("Safari warnt vor der Seite"),
+    msg("Warnt Safari, dass die Verbindung nicht sicher ist? Im Heimnetz gibt es kein HTTPS, deshalb ist das bei dieser Adresse normal. Dort trotzdem fortfahren, in fremden Netzen nicht."), { verify: true }),
   pcAwake: (r: number) => s("pc-awake", r, msg("PC wach halten"),
     msg("Schläft der PC oder ist er im Energiesparmodus, kann das Handy ihn nicht erreichen. Den PC wecken; das Handy verbindet sich dann von selbst."), { verify: true }),
   codeUnknown: (r: number) => s("code-unknown", r, msg("Code wählen"),
@@ -475,12 +477,14 @@ export function troubleshootSteps(input: TroubleInput): TroubleStep[] {
   switch (symptom) {
     case "refused":
       if (!refusal && !android) add(STEPS.typeAddress(50));
+      if (!refusal && ios) add(STEPS.safariWarns(51));
       break;
     case "blank":
       if (!boot && !refusal) {
         if (served === false || notReached) {
           if (via === "wlan") { add(STEPS.notReachedWlan(50)); add(STEPS.networkCheck(51)); }
           if (via === "vpn") add(STEPS.vpnPhone(50));
+          if (ios) add(STEPS.safariWarns(54));
         } else { add(STEPS.reloadPhone(52)); add(STEPS.browserUpdate(53)); }
       }
       break;
@@ -489,6 +493,7 @@ export function troubleshootSteps(input: TroubleInput): TroubleStep[] {
       else if (via === "vpn") add(STEPS.vpnPhone(51));
       else add(STEPS.usbReverse(51));
       if (!android) add(STEPS.typeAddress(55));
+      if (ios) add(STEPS.safariWarns(56));
       break;
     case "code":
       if (!input.code) add(STEPS.codeUnknown(2));

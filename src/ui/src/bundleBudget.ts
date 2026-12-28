@@ -74,8 +74,12 @@ export const startBudget = { js: 1_571_000, css: 530_500 };
  * English texts, loaded when there is one but counted here like every part a phone loads, and what the page says while the
  * PC installs it; the covers of a large game library a few at a time, widgets/deviceCovers.tsx; what is asked for again
  * after a break in the connection, askAgain.ts; measured JS 2,101,488, CSS 714,989).
- * CSS +2,000 (0.35.3: every hover and focus rule asks for the last input, inputStates.ts; measured 717,083). */
-export const remoteBudget = { js: 2_103_000, css: 718_000 };
+ * CSS +2,000 (0.35.3: every hover and focus rule asks for the last input, inputStates.ts; measured 717,083).
+ * JS +37,000 and CSS +3,000 (0.36, the web app on iPhone and iPad: reading the PC's code from a photo, about 27 kB of it the
+ * QR decoder, which loads with the first photo and never on Android but is counted here like every part a phone loads; the way
+ * to the Home Screen for each browser, the held pairing, the quicker return and their English texts; measured JS 2,137,722,
+ * CSS 719,944; the panel's start stays within its budget). */
+export const remoteBudget = { js: 2_140_000, css: 721_000 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path
