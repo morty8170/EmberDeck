@@ -172,6 +172,11 @@ powershell -File scripts/Test-Installer.ps1                # … installed, repa
   an iPhone profile; rights, hiding a widget and removing a device. The host's phone server runs only on the loopback
   address through a test switch that exists in Debug builds only; no firewall rule, no LAN address. The normal
   `Test-UI.ps1` run skips this test. It does not replace a test on real phones and tablets ([BUGS.md](../BUGS.md)).
+- **Nothing stays highlighted after a tap**: `npx playwright test e2e/tap.spec.ts` (in `src/ui`, after `npm run build`)
+  taps cards, the menu bar, the settings and the window for phones and tablets of the built interface in Microsoft Edge
+  (demo data, no host) and compares outline, shadow, border and fill with their untouched look a second later; the
+  keyboard's focus frame must still show. It is part of the normal UI run. The phone page has the same check in the
+  WebKit tests below.
 - **Phone page in WebKit (opt-in)**: `npx playwright test e2e/webkit-phone.spec.ts` (in `src/ui`, after
   `npm run build`) checks the phone page in WebKit at iPhone and iPad sizes as a Home Screen web app against a built-in
   demo PC: pairing, every widget live, no app bridge, safe areas. It needs no network and uses demo data only; without

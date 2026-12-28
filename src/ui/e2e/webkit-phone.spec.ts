@@ -32,6 +32,7 @@ import { previewProfile, previewSnapshot, type PreviewScope } from "../src/previ
 import { PROTOCOL_VERSION, authMac, b64u, commandMac, compareCode, deviceKey, pairProof, readyMac, sessionKey } from "../src/remote/protocol";
 import type { DeviceLayout, Page as DeckPage, Profile, Widget, WidgetConfig, WidgetKind } from "../src/types";
 import { setLanguage } from "../src/i18n";
+import { changedLooks, keepLooks, shownRing } from "./untouched";
 
 setLanguage("de");
 const dist = path.resolve("dist");
@@ -686,6 +687,64 @@ for (const target of targets) {
       if (target.form === "phone") expect((await message.boundingBox())!.width).toBeGreaterThan(page.viewportSize()!.width * .7);
       await page.waitForTimeout(500);
       expect(pc.commands.filter((c) => c.method === "discord.action").length).toBe(count);
+    });
+  });
+
+  test.describe(`WebKit ${target.label}: taps`, () => {
+    const { s, pair, notCrashed } = device(target);
+    // Safari gives a tapped button no focus, so what a sheet gives the focus back to had never had it, and its :hover stays at
+    // the last touch: neither may show (inputKind.ts). The same check for the PC deck is tap.spec.ts.
+    test("nothing stays highlighted after a tap on a card, nor after the sheet it opened has closed; Tab shows the frame", async () => {
+      test.setTimeout(240_000);
+      await pair();
+      const { page, pc } = s, left: string[] = [];
+      const rows: WidgetKind[][] = [["media", "controls", "checklist"], ["sensors", "timer", "discord"]];
+      const neutral = async () => {
+        await page.touchscreen.tap(2, target.height / 2);
+        await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); });
+        await page.waitForTimeout(400);
+      };
+      const sheets = page.getByRole("dialog"), close = sheets.getByRole("button", { name: "Schließen", exact: true }).first();
+      let taps = 0, opened = 0;
+      for (const kinds of rows) {
+        pc.setProfile(demoProfile(target.form, [{ id: `wk-taps-${kinds[0]}`, name: "Tippen", widgets: kinds.map((kind, i): Widget => ({ ...newWidget(kind), id: `wk-tap-${kind}`, x: i * 4, y: 0, w: 4, h: 6,
+          portrait: { x: 0, y: i * 4, w: 6, h: 4 }, config: structuredClone(demoConfig[kind] ?? {}) })) }]));
+        await expect(page.locator(`.grid-stack-item[gs-id="wk-tap-${kinds[0]}"]`)).toBeVisible({ timeout: 15_000 });
+        await settle(page);
+        await notCrashed();
+        for (const kind of kinds) for (const n of [0, 1]) for (const how of ["with its button", "by itself", "with Enter after typing"]) {
+          const button = page.locator(`.grid-stack-item[gs-id="wk-tap-${kind}"] button:not(:disabled)`).filter({ visible: true }).nth(n);
+          if (!await button.count()) continue;
+          await neutral();
+          await button.tap({ timeout: 10_000 });
+          taps++;
+          await page.waitForTimeout(1000);
+          const sheet = await sheets.count() > 0;
+          if (sheet) {
+            opened++;
+            if (how === "with Enter after typing") {
+              await page.evaluate(() => { const field = document.createElement("input"); document.querySelector("[role=dialog]")!.append(field); field.focus(); });
+              await page.keyboard.type("Milch");
+              await page.keyboard.press("Enter");
+            }
+            if (how === "with its button") await close.tap(); else await close.evaluate((x) => { (x as HTMLElement).click(); });
+            await expect(sheets).toHaveCount(0);
+            await page.waitForTimeout(1000);
+          }
+          await keepLooks(page, ".app", "tapped");
+          await neutral();
+          await keepLooks(page, ".app", "neutral");
+          left.push(...(await changedLooks(page, "neutral", "tapped")).map((what) => `${kind} ${n}${sheet ? `, closed ${how}` : ""}: ${what}`));
+          if (!sheet) break;
+        }
+      }
+      expect(left).toEqual([]);
+      expect(taps).toBeGreaterThan(8);
+      expect(opened, "sheets").toBeGreaterThan(2);
+      // Playwright's WebKit moves with Tab as an iPad with a keyboard does.
+      await page.keyboard.press("Tab");
+      expect(await page.evaluate(() => document.activeElement?.matches(":focus-visible"))).toBe(true);
+      expect(await shownRing(page)).toMatch(/\dpx$/);
     });
   });
 
