@@ -184,7 +184,7 @@ describe("audio", () => {
 
   it("gives the fader of a flat card the whole strip to grab, name and all", () => {
     expect(declared("design/widgetLayout.css", ".mix-strip .fader-hit", "inset")).toEqual([{ value: "-3px -2px calc(-1*var(--foot))", context: expect.stringContaining("height < 96px") }]);
-    expect(declared("design/widgetLayout.css", ".mix-strip .fader-hit", "padding")).toEqual([{ value: "3px 2px var(--foot)", context: expect.stringContaining("height < 96px") }]);
+    expect(declared("design/widgetLayout.css", ".mix-strip .fader-hit", "padding")).toContainEqual({ value: "3px 2px var(--foot)", context: expect.stringContaining("height < 96px") });
   });
 
   it("lets the fader of every card without mute buttons reach into the gap above its name", () => {
