@@ -1162,6 +1162,56 @@ public sealed class RemoteServerTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_refusal_inside_a_shortcut_is_an_answer_and_no_fault_in_the_log()
+    {
+        // The right was taken away, or the PC locked, between two steps: a protection that worked.
+        Exception reason = CommandErrors.Thrown(RemoteRefused.NotGranted());
+        var host = new BridgeCommands();
+        foreach (var name in RemoteCommandTable.Names.Append("shortcut.run")) host.Add(name, _ => (object?)true);
+        var profile = JsonNode.Parse("""
+            { "version": 1, "layouts": { "standard": [ { "id": "p", "name": "Start", "widgets": [ { "id": "w", "kind": "shortcuts", "x": 0, "y": 0, "w": 3, "h": 2, "config": {} } ] } ] },
+              "shortcuts": [ { "id": "s", "label": "Zwei", "type": "app", "target": "", "steps": [ { "type": "speedtest", "target": "start" }, { "type": "speedtest", "target": "start" } ] } ], "settings": {} }
+            """);
+        var table = RemoteCommandTable.Build(host, () => profile, new RemoteHostHooks
+        {
+            Snapshot = () => [], ImageBase = caller => ((RemoteSession)caller).ImageBase, Demand = (_, _, _) => { }, Spectrum = (_, _) => { }, Ping = (_, _) => { },
+            Watch = (_, _) => { }, SessionLocked = () => false, Version = "9.9.9",
+            RunSaved = (_, _) => throw new EmberDeck.Services.Steps.StepFailedException(2, "Speedtest", reason),
+        });
+        Assert.True(_devices.Remove(DeviceId));
+        _devices.Add(Device(RemoteTier.Launch, RemoteScopes.All));
+        var server = AsLan(new RemoteServer(_hub, table, _devices, _ui.Run, RemoteStatic.Load(Wwwroot()), Pictures()));
+        _servers.Add(server);
+        Assert.Equal(RemoteStartResult.Ok, await server.StartAsync(Lan));
+        // Only this test has a failed step reach the log from a device.
+        static int Faults()
+        {
+            var path = AppPaths.FilePath("emberdeck.log");
+            if (!File.Exists(path)) return 0;
+            using var reader = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+            return reader.ReadToEnd().Split('\n').Count(l => l.Contains("\"area\":\"remote-command\"", StringComparison.Ordinal) && l.Contains("StepFailedException", StringComparison.Ordinal));
+        }
+        var before = Faults();
+        var signedIn = await SignIn(server);
+        async Task<string> Error(string id)
+        {
+            await signedIn.Command(id, "shortcut.start", """{"id":"s"}""");
+            return (await signedIn.Client.Next())!["error"]!.GetValue<string>();
+        }
+        // The device still reads which step it was.
+        Assert.Equal("Schritt 2 („Speedtest“): Für dieses Gerät nicht freigegeben.", await Error("c1"));
+        reason = CommandErrors.Thrown(RemoteRefused.Locked());
+        Assert.Equal("Schritt 2 („Speedtest“): Der PC ist gesperrt.", await Error("c2"));
+        reason = new StartCancelledException("Aktion abgebrochen.");
+        Assert.Equal("Schritt 2 („Speedtest“): Aktion abgebrochen.", await Error("c3"));
+        Assert.Equal(before, Faults());
+        // A step that really failed is still written down.
+        reason = new IOException();
+        await Error("c4");
+        Assert.Equal(before + 1, Faults());
+    }
+
+    [Fact]
     public async Task Command_of_closed_session_is_dropped()
     {
         var server = await Start();

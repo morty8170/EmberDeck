@@ -595,7 +595,7 @@ public sealed partial class DiscordConnection : IDisposable
                 if (frame["nonce"] is JsonValue nonce && nonce.TryGetValue<string>(out var key) && _pending.TryRemove(key, out var waiter))
                 {
                     if (frame["evt"] is JsonValue evt && evt.TryGetValue<string>(out var name) && name == "ERROR")
-                        waiter.TrySetException(RpcError(frame["data"], closed: false, "Discord hat die Aktion abgelehnt."));
+                        waiter.TrySetException(CommandErrors.Thrown(RpcError(frame["data"], closed: false, "Discord hat die Aktion abgelehnt.")));
                     else waiter.TrySetResult(frame["data"]?.DeepClone());
                 }
                 else if (frame["cmd"] is JsonValue cmd && cmd.TryGetValue<string>(out var command) && command == "DISPATCH")
@@ -607,7 +607,7 @@ public sealed partial class DiscordConnection : IDisposable
             // The next ReadAsync sees the closed pipe and reconnects; waiting requests fail right away.
             pipe.Dispose();
             foreach (var key in _pending.Keys)
-                if (_pending.TryRemove(key, out var waiter)) waiter.TrySetException(ex is InvalidDataException known ? Refusal(known.Message, TokenRefused(known)) : new IOException("Discord hat die Verbindung geschlossen."));
+                if (_pending.TryRemove(key, out var waiter)) waiter.TrySetException(ex is InvalidDataException known ? CommandErrors.Thrown(Refusal(known.Message, TokenRefused(known))) : new IOException("Discord hat die Verbindung geschlossen."));
             ClearSpeaking();
             // Discord closed (or restarted): read again at once, so the deck shows it without waiting for the safety net.
             VoiceChanged?.Invoke();

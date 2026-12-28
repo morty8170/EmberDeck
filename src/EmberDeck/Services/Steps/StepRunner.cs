@@ -178,7 +178,7 @@ public sealed class StepRunner(IStepActions actions, StepApprovals approvals, Fu
         }
         // Devices of an audio profile that were not there are no failure: said once everything ran.
         if (error == null && skipped.Count > 0)
-            error = new InvalidOperationException($"Audioprofil nur teilweise angewendet, übersprungen: {string.Join(", ", skipped.Distinct(StringComparer.OrdinalIgnoreCase))}.");
+            error = CommandErrors.Thrown(new InvalidOperationException($"Audioprofil nur teilweise angewendet, übersprungen: {string.Join(", ", skipped.Distinct(StringComparer.OrdinalIgnoreCase))}."));
         return new StepRun(results, error);
     }
 

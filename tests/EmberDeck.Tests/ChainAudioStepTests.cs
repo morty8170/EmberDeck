@@ -72,7 +72,10 @@ public sealed class ChainAudioStepTests
         var fake = new Fake();
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => TestSteps.RunAsync(Chain("p-dac", "p-quiet"), fake.Ask, fake.Services(JsonNode.Parse(Dashboard))));
         Assert.Equal(["Studio", "Quiet"], fake.Applied);
-        Assert.Equal("Audioprofil nur teilweise angewendet, übersprungen: USB DAC (unplugged).", error.Message);
+        const string said = "Audioprofil nur teilweise angewendet, übersprungen: USB DAC (unplugged).";
+        Assert.Equal(said, error.Message);
+        // What the person reads.
+        Assert.Equal(said, CommandErrors.Describe(error, "shortcut.run"));
     }
 
     [Fact]

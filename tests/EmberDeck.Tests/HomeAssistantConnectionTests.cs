@@ -264,6 +264,18 @@ public sealed class HomeAssistantConnectionTests : IDisposable
     }
 
     [Fact]
+    public async Task ACallThatLosesItsConnectionSaysSoInWordsThePersonReads()
+    {
+        await using var server = Server();
+        var (ha, _, _) = Start(server.Url);
+        await FakeScope.Until(() => server.EntityEvents == 1 && ha.Status == "Verbunden");
+        server.CallResult = call => { _ = server.Sessions.Single().CloseAsync(); return null; };
+        var lost = await Assert.ThrowsAsync<InvalidOperationException>(() => ha.ToggleAsync("light.desk"));
+        Assert.Equal("Home Assistant ist nicht verbunden.", lost.Message);
+        Assert.Equal(lost.Message, CommandErrors.Describe(lost, "ha.toggle"));
+    }
+
+    [Fact]
     public async Task OlderHomeAssistantGetsTheStateChangedSubscription()
     {
         await using var server = Server();
