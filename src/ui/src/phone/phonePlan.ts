@@ -147,3 +147,10 @@ export function cardPlan({ width, height }: Size, count: { notices: number; file
   const more = side.rows!.shown + files(side.files) - stack.rows!.shown - files(stack.files);
   return more > 0 || (more === 0 && width > height * 1.6) ? side : stack;
 }
+
+/** The card without content: whether its sentence stands `beside` the button on a flat card, whether the explanation is left out
+    (`brief`), and whether the button shows its words alone (`tight`). The text size counts, so the stylesheet cannot ask for it. */
+export function emptyFit({ width, height }: { width: number; height: number }, scale: number): { beside: boolean; brief: boolean; tight: boolean } {
+  const text = Math.max(1, scale);
+  return { beside: width >= 306 * text, brief: width > 0 && width < 150 * text && height < 100 * text, tight: width > 0 && width < 120 * text };
+}

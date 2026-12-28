@@ -14,7 +14,7 @@ import { Nothing } from "../widgets/Nothing";
 import { filesState, noticesState, phoneFace, wayOf, type PhonePart } from "./phoneFace";
 import { PhoneFiles, shownFiles } from "./PhoneFiles";
 import { PhoneNotices } from "./PhoneNotices";
-import { cardPlan } from "./phonePlan";
+import { cardPlan, emptyFit } from "./phonePlan";
 import type { PhoneFiles as Files, PhoneNotices as Notices, PhoneWay } from "./phoneState";
 import "./phoneCard.css";
 
@@ -23,8 +23,8 @@ export function PhoneCard({ id, config }: { id: string; config: WidgetConfig }) 
   useDemand("files", received);
   const face = phoneFace(notices ? noticesState(phone) : null, received ? filesState(files) : null);
   if (face === "loading") return <Nothing icon={Smartphone} title={t("Wird gelesen …")} />;
-  if (face === "empty") return <div className="phone-none"><Nothing icon={Smartphone} title={t("Noch nichts vom Handy")}
-    detail={received && files?.way === "ready" ? t("Fotos und Dateien schickst du am Handy mit „An den PC senden“.") : t("Neue Mitteilungen erscheinen hier von selbst.")} /></div>;
+  if (face === "empty") return <Empty title={t("Noch nichts vom Handy")}
+    detail={received && files?.way === "ready" ? t("Fotos und Dateien schickst du am Handy mit „An den PC senden“.") : t("Neue Mitteilungen erscheinen hier von selbst.")} />;
   if (face === "unset") return <Unset way={wayOf(notices && phone?.way, received && files?.way)} />;
   return <Parts card={id} parts={face} phone={phone} files={files} />;
 }
@@ -34,7 +34,15 @@ function Unset({ way }: { way: PhoneWay }) {
   const [title, detail] = way === "off" ? [t("„Handy & Tablet“ ist ausgeschaltet"), t("Schalte es ein, dann kommen Fotos und Mitteilungen hierher.")]
     : way === "denied" ? [t("Dein Handy darf noch nichts schicken"), t("Erlaube es beim Gerät unter „Rechte“.")]
     : [t("Noch kein Handy eingerichtet"), t("Kopple dein Handy, dann kommen Fotos und Mitteilungen hierher.")];
-  return <div className="phone-none" title={`${title}. ${detail}`}><Nothing icon={Smartphone} title={title} detail={detail} action={openDeviceCenter} actionLabel={t("Handy & Tablet")} actionIcon={Smartphone} /></div>;
+  return <Empty title={title} detail={detail} set />;
+}
+
+/** One sentence and what to do about it, in the room the card has (phonePlan.ts emptyFit). `set`: with the way to the phones. */
+function Empty({ title, detail, set }: { title: string; detail: string; set?: boolean }) {
+  const box = useRef<HTMLDivElement>(null), room = useRoom(box), { beside, brief, tight } = emptyFit(room, room.scale);
+  return <div ref={box} className="phone-none" title={`${title}. ${detail}`} data-beside={beside || undefined} data-brief={brief || undefined} data-tight={tight || undefined}>
+    <Nothing icon={Smartphone} title={title} detail={detail} {...(set ? { action: openDeviceCenter, actionLabel: t("Handy & Tablet"), actionIcon: Smartphone } : {})} />
+  </div>;
 }
 
 function Parts({ card, parts, phone, files }: { card: string; parts: PhonePart[]; phone?: Notices; files?: Files }) {

@@ -48,8 +48,11 @@
     & .empty-state:not(:has(.setup-cta)) > span {display:block;max-width:34em}
     @container deck-widget (max-height:200px) {& .empty-state:not(:has(.setup-cta)) {gap:4px;& > svg {display:none}}}
     @container deck-widget (max-height:150px) or (max-width:180px) {& .empty-state:not(:has(.setup-cta)) > span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
-    @container deck-widget (max-height:200px) and (min-width:340px) {
-      & .empty-state:has(.setup-cta) {flex-direction:row;align-items:center;justify-content:center;gap:16px;padding-inline:10px;& > strong {position:static;flex:0 1 auto;width:auto;height:auto;min-width:0;clip-path:none;text-align:left} & > .setup-cta {flex:none;width:auto;padding-inline:14px}}
+    /* With the text size, so measured by the card (phonePlan.ts emptyFit). */
+    &[data-brief] .empty-state > span {display:none}
+    &[data-tight] .empty-state {& > svg, & > .setup-cta svg {display:none} & > .setup-cta {flex:none;padding-inline:6px}}
+    @container deck-widget (max-height:200px) {
+      &[data-beside] .empty-state:has(.setup-cta) {flex-direction:row;align-items:center;justify-content:center;gap:16px;padding-inline:10px;& > strong {position:static;flex:0 1 auto;width:auto;height:auto;min-width:0;clip-path:none;text-align:left} & > .setup-cta {flex:none;width:auto;padding-inline:14px}}
     }
   }
   & .phone-photo {

@@ -1,6 +1,6 @@
 // How "Vom Handy" divides its room (phonePlan.ts).
 import { describe, expect, it } from "vitest";
-import { cardPlan, filesPlan, noticeRows, PARTS, PHOTOS, rowsPlan, ROWS, type NoticeRow } from "./phonePlan";
+import { emptyFit, cardPlan, filesPlan, noticeRows, PARTS, PHOTOS, rowsPlan, ROWS, type NoticeRow } from "./phonePlan";
 import type { PhoneNotice } from "./phoneState";
 
 let n = 0;
@@ -76,5 +76,31 @@ describe("the room of the card", () => {
     // Whoever uses only one of them has the whole card for it.
     expect(cardPlan({ width: 592, height: 133 }, { ...three, notices: 0 }, 1)).toMatchObject({ rows: null, files: { photos: 3 } });
     expect(cardPlan({ width: 592, height: 133 }, { ...three, files: 0 }, 1)).toMatchObject({ files: null, rows: { shown: 2 } });
+  });
+});
+
+describe("the card without content", () => {
+  it("puts its sentence beside the button only where both have room, with large text too", () => {
+    expect(emptyFit({ width: 342, height: 140 }, 1).beside).toBe(true);
+    // A narrower card, and the same card with the largest text: the sentence lost letters there.
+    expect(emptyFit({ width: 279, height: 140 }, 1).beside).toBe(false);
+    expect(emptyFit({ width: 342, height: 140 }, 1.4).beside).toBe(false);
+    expect(emptyFit({ width: 384, height: 140 }, 1.4).beside).toBe(false);
+    expect(emptyFit({ width: 462, height: 100 }, 1.4).beside).toBe(true);
+    // Small text needs no less: the button's words never get smaller than 13 px.
+    expect(emptyFit({ width: 279, height: 140 }, .8).beside).toBe(false);
+  });
+  it("leaves the explanation out before the title loses a line", () => {
+    expect(emptyFit({ width: 172, height: 110 }, 1.4).brief).toBe(true);
+    expect(emptyFit({ width: 172, height: 150 }, 1.4).brief).toBe(false);
+    expect(emptyFit({ width: 172, height: 110 }, 1).brief).toBe(false);
+  });
+  it("gives a narrow button to its words alone", () => {
+    expect(emptyFit({ width: 130, height: 270 }, 1.4).tight).toBe(true);
+    expect(emptyFit({ width: 172, height: 110 }, 1.4).tight).toBe(false);
+    expect(emptyFit({ width: 216, height: 140 }, 1).tight).toBe(false);
+  });
+  it("says nothing before it is laid out", () => {
+    expect(emptyFit({ width: 0, height: 0 }, 1)).toEqual({ beside: false, brief: false, tight: false });
   });
 });
