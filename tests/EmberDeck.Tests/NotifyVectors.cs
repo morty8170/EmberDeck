@@ -193,6 +193,10 @@ internal static class NotifyVectors
             ("quiet as text", NotifyCodes.Bad, Notice(needed + ",\"quiet\":\"true\"")),
             ("half a character in a text", NotifyCodes.Bad, Notice(needed + ",\"text\":\"\\ud800\"")),
             ("half a character in a field's name", NotifyCodes.Bad, "{\"\\ud800\":1}"),
+            ("an age beyond 64 bits", NotifyCodes.Bad, Notice("\"app\":\"Chat\",\"kind\":\"message\",\"age\":99999999999999999999")),
+            ("an age beyond 64 bits below 0", NotifyCodes.Bad, Notice("\"app\":\"Chat\",\"kind\":\"message\",\"age\":-99999999999999999999")),
+            ("a field twice inside a field this version does not know", NotifyCodes.Ok, """{"new":{"a":1,"a":2}}"""),
+            ("half a character inside a field this version does not know", NotifyCodes.Ok, """{"new":{"\ud800":"\ud800"}}"""),
         ];
         return new JsonArray([.. all.Select(x => (JsonNode)new JsonObject { ["what"] = x.What, ["code"] = x.Code, ["plain"] = x.Plain })]);
     }

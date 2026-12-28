@@ -299,6 +299,26 @@
       "what": "half a character in a field's name",
       "code": "bad",
       "plain": "{\"\\ud800\":1}"
+    },
+    {
+      "what": "an age beyond 64 bits",
+      "code": "bad",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"message\",\"age\":99999999999999999999}]}"
+    },
+    {
+      "what": "an age beyond 64 bits below 0",
+      "code": "bad",
+      "plain": "{\"list\":[{\"id\":\"9WqKC36bSoQhk7GvDfijqQ\",\"app\":\"Chat\",\"kind\":\"message\",\"age\":-99999999999999999999}]}"
+    },
+    {
+      "what": "a field twice inside a field this version does not know",
+      "code": "ok",
+      "plain": "{\"new\":{\"a\":1,\"a\":2}}"
+    },
+    {
+      "what": "half a character inside a field this version does not know",
+      "code": "ok",
+      "plain": "{\"new\":{\"\\ud800\":\"\\ud800\"}}"
     }
   ],
   "refusedRequests": [
