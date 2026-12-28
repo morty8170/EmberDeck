@@ -194,7 +194,7 @@ public sealed class OledService : IDisposable
     /// it is still starting wins: the window that finishes late is closed again.</summary>
     public async Task StartAsync(string targetId, IntPtr dashboardHandle, uint key = 0x4F, bool exitOnInput = false)
     {
-        Stop(); var generation = _generation; var target = MonitorService.Find(targetId);
+        Stop(); var generation = _generation; var target = MonitorService.Find(targetId); _layout = MonitorService.Layout(MonitorService.Read());
         var dashboard = Screen.FromHandle(dashboardHandle);
         if (target.DeviceName == dashboard.DeviceName) throw new InvalidOperationException("OLED-Schutz benötigt einen anderen Monitor als das Dashboard.");
         var session = await OledSession.OpenAsync(target.Id, key, exitOnInput);
@@ -202,6 +202,13 @@ public sealed class OledService : IDisposable
         _session = session; _timer.Start();
         Report.Breadcrumbs.Add("oled", "on");
     }
+    /// <summary>The monitors when the black window started.</summary>
+    private string? _layout;
+    /// <summary>The black window is on and stays through this display change.</summary>
+    public bool Outlasts(IReadOnlyList<MonitorInfo> monitors) => Active && Outlasts(_layout, monitors);
+    /// <summary>Only when every monitor is where and as large as it was at the start: a change of colours, HDR or refresh
+    /// rate on one screen must not light up another one.</summary>
+    internal static bool Outlasts(string? layoutAtStart, IReadOnlyList<MonitorInfo> monitors) => layoutAtStart != null && layoutAtStart == MonitorService.Layout(monitors);
     public void Stop()
     {
         _generation++;
