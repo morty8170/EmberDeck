@@ -11,8 +11,10 @@ const value = (label: string, text: string, unit: string | undefined, type: Part
 const widgets = (de: boolean): Record<string, [Part[], Wish]> => {
   const cpu = value(de ? "Prozessor" : "Processor", "888", "%", "ring"), gpu = value(de ? "Grafik" : "Graphics", "888", "%", "ring"), ram = value(de ? "Arbeitsspeicher" : "Memory", "888", "%", "ring"), battery = value(de ? "Niedrigster Akku" : "Lowest battery", "888", "%", "ring");
   const net = de ? "88,8" : "88.8", down = value("Download", net, "Mbit/s", "graph"), up = value("Upload", net, "Mbit/s", "graph"), ping = value("Ping", "888", "ms"), heat = value(de ? "Wärme" : "Heat", "888", "°C"), drive = value(de ? "Laufwerk belegt" : "Drive used", "888", "%", "bar");
-  const mute: Part = { type: "button", text: de ? "Mikro stumm" : "Mute mic", sign: true }, lock: Part = { type: "button", text: de ? "Sperren" : "Lock", sign: true };
+  const button = (text: string): Part => ({ type: "button", text, sign: true }), mute = button(de ? "Mikro stumm" : "Mute mic"), lock = button(de ? "Sperren" : "Lock"), mic: Part = { type: "toggle", text: de ? "Mikro stumm" : "Mute mic" }, quiet: Part = { type: "toggle", text: de ? "Nicht stören" : "Do not disturb" };
   return {
+    game: [[value("FPS", "888", undefined), gpu, { ...heat, type: "ring" }, mic, quiet], { layout: "row" }],
+    music: [[{ type: "value", text: "Slow Ember", words: true, size: "l" }, { type: "value", text: "Demo Ensemble", words: true }, button(de ? "Zurück" : "Back"), button("Play / Pause"), button(de ? "Weiter" : "Next")], { layout: "grid", columns: 3 }],
     three: [[cpu, gpu, ram], { layout: "row" }], four: [[cpu, gpu, ram, battery], { layout: "row" }], five: [[cpu, gpu, ram, down, mute], { layout: "row" }],
     eight: [[cpu, gpu, ram, heat, down, up, ping, mute], { layout: "row" }], twelve: [[cpu, gpu, ram, battery, heat, drive, down, up, ping, value("FPS", "888", undefined), mute, lock], { layout: "row" }],
     column: [[cpu, gpu, ram, down], { layout: "column" }], grid: [[cpu, gpu, ram, heat, ping, mute], { layout: "grid", columns: 3 }],
@@ -23,6 +25,8 @@ const widths = range(96, 1468, 28), heights = range(40, 616, 24);
 const rings = (parts: readonly Part[], plan: PanelPlan) => plan.faces.filter((face, i) => parts[i]!.type === "ring" && face.mark > 0).length;
 const signs = (parts: readonly Part[], plan: PanelPlan) => plan.faces.filter((face, i) => ["ring", "bar", "graph"].includes(parts[i]!.type) && face.mark > 0).length;
 const named = (plan: PanelPlan) => plan.faces.filter((face) => face.whole && !face.bare).length;
+/** Buttons with their symbol, and switches that show as one. */
+const symbols = (parts: readonly Part[], plan: PanelPlan) => plan.faces.filter((face, i) => (parts[i]!.type === "button" || parts[i]!.type === "toggle") && face.mark > 0).length;
 
 for (const target of [32, 44]) for (const de of [true, false]) describe(`${target === 44 ? "finger" : "mouse"}, ${de ? "German" : "English"}`, () => {
   it.each(Object.keys(widgets(de)))("a larger card never has fewer whole names, rings, bars or curves: %s", (name) => {
@@ -30,6 +34,16 @@ for (const target of [32, 44]) for (const de of [true, false]) describe(`${targe
     const seen = widths.map((width) => heights.map((height) => { const plan = panelPlan(parts, wish, { width, height, target }); return { fair: !plan.lost[0], names: named(plan), rings: rings(parts, plan), signs: signs(parts, plan) }; }));
     widths.forEach((width, i) => heights.forEach((height, j) => {
       for (const was of [seen[i - 1]?.[j], seen[i]![j - 1]]) for (const what of ["names", "rings", "signs"] as const) if (was?.fair && seen[i]![j]![what] < was[what]) less.push(`${width}x${height}: ${what} ${was[what]} > ${seen[i]![j]![what]}`);
+    }));
+    expect(less).toEqual([]);
+  });
+  // A symbol says less than a name or a ring does: it may give way to one of those, never to nothing.
+  it.each(["five", "eight", "twelve", "game", "music"])("nor does a button lose its symbol or a switch its look for nothing: %s", (name) => {
+    const [parts, wish] = widgets(de)[name]!, less: string[] = [];
+    const seen = widths.map((width) => heights.map((height) => { const plan = panelPlan(parts, wish, { width, height, target }); return { fair: !plan.lost[0], worth: named(plan) + signs(parts, plan), symbols: symbols(parts, plan) }; }));
+    widths.forEach((width, i) => heights.forEach((height, j) => {
+      const now = seen[i]![j]!;
+      for (const was of [seen[i - 1]?.[j], seen[i]![j - 1]]) if (was?.fair && now.worth <= was.worth && now.symbols < was.symbols) less.push(`${width}x${height}: ${was.symbols} > ${now.symbols}`);
     }));
     expect(less).toEqual([]);
   });

@@ -190,7 +190,9 @@ it("large rings side by side keep their rings when only one of the names is too 
   for (const room of [{ width: 460, height: 120 }, { width: 470, height: 135 }, { width: 530, height: 185 }]) {
     const { faces } = panelPlan(parts, wish, room);
     // Where the name can stand whole beside smaller rings, in more rows, it does.
-    for (const face of faces.slice(0, 3)) expect([`${room.width}`, face.mark > (faces[2]!.whole ? 30 : 70), !!face.bare]).toEqual([`${room.width}`, true, false]);
+    for (const face of faces.slice(0, 3)) expect([`${room.width}`, face.mark > (faces[2]!.whole ? 28 : 70), !!face.bare]).toEqual([`${room.width}`, true, false]);
+    // And the button beside them has its symbol.
+    expect([`${room.width}`, faces[4]!.mark > 0]).toEqual([`${room.width}`, true]);
   }
 });
 it("a switch is never wider than its part", () => {

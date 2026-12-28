@@ -7,7 +7,7 @@
 // 1. For one arrangement, whether a block can be read asks only for the least sizes of its words, so more room never takes it
 //    away. How large it then is, is decided afterwards.
 // 2. What a block looks like comes in steps, each only when the one before is complete: first every name and value, then the
-//    bars, then the rings, then the curves.
+//    bars, then the rings, then the curves; the symbols of buttons and the look of switches count last.
 // 3. Of all arrangements the one that shows the most wins, step by step; how even and how large it is only decides between
 //    those that show the same.
 import type { BlockType, CustomWidget } from "../custom";
@@ -217,29 +217,35 @@ function text(p: Part, w: number, h: number): Face {
   // The name goes before the sentence does: that one says why the block shows nothing.
   return all.whole ? all : alone.whole ? { ...alone, bare: true } : { ...all, bare, mark: Math.min(26, w, bare ? h : rest) };
 }
-/** A button or switch (`only`: a switch in this look). */
-function control(p: Part, w: number, h: number, only?: Face["look"]): Face {
-  const most = clamp(13, Math.max(Math.min(.42 * h, 24), 9 + .1 * Math.min(w, 1.6 * h)), 34), note = p.note ? Math.max(12, Math.min(16, .14 * h)) * LINE : 0;
-  const words = (room: number, high: number) => said(p.text, room, high, most, LEAST, LONG), drawn = (look: Face["look"], name: Words & { read: boolean }, mark = 0, bare = false): Face =>
-    face({ look, ...name, mark, bare, good: Math.min(name.font / 16, 1.5) - (name.read ? 0 : 1) - Math.max(0, .4 * Math.log(h / w / 1.4)) });
-  if (p.type === "button") {
-    const mark = clamp(18, .3 * (h - note), 44), rest = h - note - mark - 6, signed = p.sign && rest >= LEAST * LINE ? words(w, rest) : null;
-    if (signed?.whole) return drawn("stack", signed, mark);
-    const name = words(w, h - note);
-    return name.read || !note ? drawn("stack", name) : drawn("stack", words(w, h), 0, true);
+/** What a button or switch is called, in `room` × `high` of its part, and how it is drawn with that. */
+const naming = (p: Part, w: number, h: number) => (room: number, high: number) => said(p.text, room, high, clamp(13, Math.max(Math.min(.42 * h, 24), 9 + .1 * Math.min(w, 1.6 * h)), 34), LEAST, LONG);
+const control = (w: number, h: number, look: Face["look"], name: Words & { read: boolean }, mark = 0, bare = false): Face =>
+  face({ look, ...name, mark, bare, good: Math.min(name.font / 16, 1.5) - (name.read ? 0 : 1) - Math.max(0, .4 * Math.log(h / w / 1.4)) });
+function button(p: Part, w: number, h: number): Face {
+  const note = p.note ? Math.max(12, Math.min(16, .14 * h)) * LINE : 0, words = naming(p, w, h);
+  const mark = clamp(18, .3 * (h - note), 44), rest = h - note - mark - 6, signed = p.sign && rest >= LEAST * LINE ? words(w, rest) : null;
+  if (signed?.whole) return control(w, h, "stack", signed, mark);
+  const name = words(w, h - note);
+  return name.read || !note ? control(w, h, "stack", name) : control(w, h, "stack", words(w, h), 0, true);
+}
+/** A switch is 1.77 times as wide as high. */
+const SWITCH = 1.77;
+/** A switch above its name (never wider than two thirds of its part), or beside it, as large as is calm there and smaller before
+ * its name would be cut. Null: also the least one has no room. */
+function toggle(p: Part, w: number, h: number, look: "stack" | "side"): Face | null {
+  const above = look === "stack", least = above ? 16 : 14, words = naming(p, w, h);
+  for (let mark = above ? clamp(least, Math.min(.26 * h, .37 * w), 44) : clamp(least, h < 44 ? .4 * h : .3 * h, 34); ; mark = Math.max(least, .92 * mark)) {
+    const name = above ? words(w, h - mark - 5) : words(w - mark * SWITCH - Math.min(.4 * mark, 10), h);
+    if (name.whole && (!above || mark * SWITCH <= w)) return control(w, h, look, name, mark);
+    if (mark === least) return null;
   }
-  const small = clamp(14, h < 44 ? .4 * h : .3 * h, 34), side = drawn("side", words(w - small * 1.77 - Math.min(.4 * small, 10), h), small);
-  // Never wider than two thirds of its part: a switch is 1.77 times as wide as high.
-  const high = clamp(16, Math.min(.26 * h, .37 * w), 44), name = words(w, h - high - 5), over = drawn("stack", high * 1.77 > w ? { ...name, whole: false, read: false } : name, high);
-  if (only ? only === "stack" : over.whole && (!side.whole || over.font > 1.45 * side.font)) return over;
-  // Without room for a switch its surface alone says that it is on.
-  return !only && side.whole ? side : drawn("line", words(w, h));
 }
 
 /* ---------- all blocks of an arrangement ---------- */
 /** How many blocks of an arrangement lack something, the most important first: a number that says nothing at all or a button
- * far too small to hit; a name, value or unit that is cut; the room a button should have; its bar; its ring; its curve. */
-export type Lost = readonly [gone: number, cut: number, small: number, bars: number, rings: number, curves: number];
+ * far too small to hit; a name, value or unit that is cut; the room a button should have; its bar; its ring; its curve; the
+ * symbol of a button or the look of a switch. */
+export type Lost = readonly [gone: number, cut: number, small: number, bars: number, rings: number, curves: number, symbols: number];
 const fewer = (a: Lost, b: Lost) => { for (const [i, own] of a.entries()) if (own !== b[i]) return own - b[i]!; return 0; };
 const ranks = ["s", "m", "l"] as const;
 
@@ -248,16 +254,15 @@ function draw(parts: readonly Part[], places: readonly PanelRoom[], [sides, ends
   // What has no surface stands on the card itself and needs less of a margin.
   const inside = (i: number) => { const part = parts[i]!, k = pressed(part) || part.tap ? 1 : .5; return [Math.max(1, places[i]!.width - 2 * k * sides), Math.max(1, places[i]!.height - 2 * k * ends)] as const; };
   const of = (test: (p: Part) => boolean) => parts.flatMap((p, i) => (test(p) ? [i] : [])), values = of(valued);
-  const faces = parts.map((p, i) => (pressed(p) ? control(p, ...inside(i)) : p.type === "text" ? text(p, ...inside(i)) : face({ font: 13, whole: true, read: true, good: 1.2 })));
-  // All switches stand the same way.
-  const switches = of((p) => p.type === "toggle");
-  if (new Set(switches.map((i) => faces[i]!.look)).size > 1) {
-    const high = switches.map((i) => control(parts[i]!, ...inside(i), "stack")), same = high.every((one) => one.whole) ? high : switches.map((i) => control(parts[i]!, ...inside(i), "line"));
-    switches.forEach((i, n) => { faces[i] = same[n]!; });
-  }
+  const faces = parts.map((p, i) => (p.type === "button" ? button(p, ...inside(i)) : p.type === "text" ? text(p, ...inside(i)) : face({ font: 13, whole: true, read: true, good: 1.2 })));
+  const read = (list: readonly Face[]) => list.every((one) => one.read), size = (list: readonly Face[]) => Math.min(...list.map((one) => one.font)), high = values.every((i) => places[i]!.height >= 44);
+  // All switches stand the same way: above their names where those get clearly larger letters, else beside them. Without room for
+  // that the surface alone says that one is on.
+  const switches = of((p) => p.type === "toggle"), stood = (look: "stack" | "side") => { const made = switches.map((i) => toggle(parts[i]!, ...inside(i), look)); return made.every((one) => one) ? made as Face[] : null; };
+  const above = stood("stack"), beside = stood("side"), stands = above && (!beside || size(above) > 1.45 * size(beside)) ? above : beside;
+  switches.forEach((i, n) => { const [w, h] = inside(i); faces[i] = stands?.[n] ?? control(w, h, "line", naming(parts[i]!, w, h)(w, h)); });
   // So do all values where they can: below their caption with the unit under or beside the number, or in one line.
   const under = values.map((i) => stack(parts[i]!, ...inside(i), true)), next = values.map((i) => stack(parts[i]!, ...inside(i), false)), flat = values.map((i) => line(parts[i]!, ...inside(i)));
-  const read = (list: readonly Face[]) => list.every((one) => one.read), size = (list: readonly Face[]) => Math.min(...list.map((one) => one.font)), high = values.every((i) => places[i]!.height >= 44);
   const below = read(under) && (!read(next) || 1.12 * size(under) >= size(next)), all = (high || !read(flat)) && (below || read(next)) ? (below ? under : next) : read(flat) ? flat : null;
   values.forEach((i, n) => { faces[i] = all?.[n] ?? [next[n]!, under[n]!, flat[n]!].find((one) => one.read) ?? scraps(parts[i]!, ...inside(i)); });
   // Rings of one size are one rank: all of them with their unit, or none.
@@ -278,6 +283,8 @@ function draw(parts: readonly Part[], places: readonly PanelRoom[], [sides, ends
     return put(own, ways.length ? ways.reduce((a, b) => (worth(b) > worth(a) ? b : a)) : own.map(() => null));
   }));
   if (!plain && !lost[0] && !lost[1]) lost[2] = put(curves, curves.map((i) => curve(parts[i]!, ...inside(i), below)));
+  // Buttons show their symbols all or none (below), too.
+  const signed = of((p) => p.type === "button" && !!p.sign), symbols = (signed.some((i) => !faces[i]!.mark) ? signed.length : 0) + (stands ? 0 : switches.length);
 
   const level = (list: Face[], key: "font" | "label" | "mark") => { const lowest = Math.min(...list.map((one) => one[key])); for (const one of list) one[key] = lowest; };
   const among = (test: (p: Part, one: Face) => boolean) => faces.filter((one, i) => test(parts[i]!, one)), round = (p: Part, one: Face) => p.type === "ring" && one.mark > 0 && one.look !== "sign";
@@ -294,7 +301,7 @@ function draw(parts: readonly Part[], places: readonly PanelRoom[], [sides, ends
   for (const i of sided) faces[i]!.wide = widest;
   // Where every part has an equal place a small one alone in its rank would get the largest letters.
   for (const [i, one] of faces.entries()) if (parts[i]!.size === "s") for (const [j, usual] of faces.entries()) if ((parts[j]!.size ?? "m") === "m" && parts[j]!.type === parts[i]!.type && usual.look === one.look && !pressed(parts[j]!) && !parts[i]!.words && !parts[j]!.words) one.font = Math.min(one.font, usual.font);
-  return { faces, lost: [gone, cut, small, ...lost] };
+  return { faces, lost: [gone, cut, small, ...lost, symbols] };
 }
 
 interface Raster { tracks: number; rows: number; spans: number[] }
@@ -325,7 +332,7 @@ export function panelPlan(blocks: readonly Part[], wish: Pick<CustomWidget, "lay
     const strip = Math.max(...places.map((place) => Math.max(place.height / place.width / (buttons ? 2.4 : 3.4), place.width / 860))), good = faces.map((one) => one.good);
     return { pad, faces, lost, strip, score: Math.min(...good) + .2 * sum(good) / count - (strip > 1 ? .5 * Math.log(strip) + .1 : 0) };
   };
-  if (!count) return { tracks: null, spans: [], gap, pad: [6, 6], faces: [], lost: [0, 0, 0, 0, 0, 0] };
+  if (!count) return { tracks: null, spans: [], gap, pad: [6, 6], faces: [], lost: [0, 0, 0, 0, 0, 0, 0] };
   const inRaster = ({ tracks, rows, spans }: Raster) => spans.map((span) => ({ width: (width - beside * (tracks - 1)) / tracks * span + beside * (span - 1), height: (height - below * (rows - 1)) / rows }));
   const raster = wish.layout === "grid" ? built(parts, wish.columns ?? 2) : null, total = sum(parts.map(weight));
   const own = judge(raster ? inRaster(raster) : parts.map((p) => (wish.layout === "row" ? { width: (width - beside * (count - 1)) * weight(p) / total, height } : { width, height: (height - below * (count - 1)) * weight(p) / total })));
