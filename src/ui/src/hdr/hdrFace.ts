@@ -92,8 +92,9 @@ export function hdrFace(names: readonly (readonly string[])[], words: readonly s
       const places = cols * rows, shown = chip === "cell" ? places - 1 : Math.min(count, places);
       if (chip ? shown < 1 || shown >= count : places < count || (rows - 1) * cols >= count) continue;
       const cw = (width - (cols - 1) * gap) / cols, ch = (height - (rows - 1) * gap) / rows, face = cell(names, words, cw, ch, room);
-      // At last, where the letters are alike: no empty place, rather below each other than side by side, not too flat.
-      const next = [shown, +(face.toggle > 0), +!face.wording.some(Boolean), +(face.icon > 0), Math.round(letters(face, cw, ch) * 2), chip ? 0 : shown - places, -cols, Math.min(ch, cw / 3.2)], other = next.findIndex((value, i) => Math.abs(value - (rank[i] ?? -99)) > .01);
+      // Three stand in one line, as their names say. At last, where the letters are alike: no empty place, rather below each other
+      // than side by side, not too flat.
+      const next = [shown, +(face.toggle > 0), +!face.wording.some(Boolean), +(face.icon > 0), count === 3 && !chip ? shown - places : 0, Math.round(letters(face, cw, ch) * 2), chip ? 0 : shown - places, -cols, Math.min(ch, cw / 3.2)], other = next.findIndex((value, i) => Math.abs(value - (rank[i] ?? -99)) > .01);
       if (best && (other < 0 || next[other] < rank[other])) continue;
       best = { ...face, cols, rows, shown, chip, chipSize: chip && chip !== "cell" ? FINGER : 0, width: cw, height: ch };
       rank = next;

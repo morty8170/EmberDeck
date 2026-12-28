@@ -126,6 +126,12 @@ describe("the room of the HDR card", () => {
     expect(lost).toEqual([]);
   });
 
+  it("keeps three screens in one line: left, middle and right are places, not numbers", () => {
+    // With "Rechts" centred below "Links" and "Mitte" the card said something wrong about the desk.
+    const split = sizes.filter(([w, h]) => { const f = face(3, w, h); return !f.chip && f.toggle > 0 && f.icon > 0 && f.cols * f.rows !== 3; });
+    expect(split).toEqual([]);
+  });
+
   it("puts the symbol above the texts in a tall place and beside them in a flat one", () => {
     expect([face(1, 163, 260).look, face(2, 163, 550).look, face(1, 340, 90).look, face(2, 340, 143).look]).toEqual(["stack", "stack", "row", "row"]);
   });
