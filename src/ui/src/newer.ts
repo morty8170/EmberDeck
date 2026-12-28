@@ -2,6 +2,7 @@
 // itself. The profile check lets it through (so it stays in the file), nothing shows, runs or registers it, and where it
 // stands a calm sentence says why. What is known but wrong is still repaired or refused as before. The host has the same
 // rule for what it starts and sends (Services/NewerValues.cs).
+import { stepKinds } from "./actions/stepCheck";
 import { msg } from "./i18n";
 import { controlTiles, defaultControlTiles, type ControlTile } from "./types";
 
@@ -15,8 +16,9 @@ export const unknownName = (value: unknown, known: readonly string[]) => nameLik
 /** At most this many tiles of a card and hotkeys with a binding, known or not (the host registers 64 at most). */
 export const tileLimit = 40, bindingLimit = 64;
 
-/** Kinds of a shortcut and of a step. "system" is no step and "audio" no shortcut: known, so there they are wrong, not new. */
-export const actionKinds: readonly string[] = ["app", "folder", "url", "hotkey", "script", "system", "audio"];
+/** Kinds of a shortcut and of a step (the host's StepTable.cs). "system" is no step and "wait" no shortcut: known, so there they are
+ * wrong, not new. */
+export const actionKinds: readonly string[] = [...stepKinds, "system"];
 /** A shortcut of an unknown kind or with a step of one: its tile stays, and nothing of it starts. */
 export const newerShortcut = ({ type, steps }: { type: string; steps?: readonly { type: string }[] }) =>
   [type, ...(steps ?? []).map((step) => step.type)].some((kind) => unknownName(kind, actionKinds));

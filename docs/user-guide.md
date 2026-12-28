@@ -528,27 +528,40 @@ actions, optionally in groups. For safety:
 - Programs and scripts need a full path on a local drive; network and device paths are refused. A program is always an
   `.exe` file: EmberDeck does not start link files (`.lnk`, `.url`), and batch files (`.bat`, `.cmd`) belong under
   **Script** (**Skript**).
-- Scripts, programs with arguments and a changed start folder ask for confirmation.
-- A key combination asks once per combination each time EmberDeck runs; a multi-step action asks every time. The
-  keys go to the program you used before EmberDeck (for example the game or editor in front), not to EmberDeck.
-- Shortcuts from an imported profile ask every time, on the PC and on a phone or tablet, until you switch off
-  **Confirm before running** (**Vor dem Ausführen bestätigen**) for each of them (scripts, programs with arguments
-  and multi-step actions keep asking). Only buttons that do nothing but open one of EmberDeck's fixed Windows targets
-  (such as sound, display or Discord) open at once. A **Windows** button that an earlier version saved together with
-  several steps counts as imported and asks as well. Games that were added by hand in an imported profile ask before
-  their first start.
-- The confirmation lists the kind of action, the program with its full path, the complete arguments and the start
-  folder, and says when the action comes from an imported profile. The profile's label only appears small and marked
-  as such. Hidden or direction-changing characters are shown as `[U+…]`, and characters outside plain ASCII in paths
-  and arguments are highlighted. **Abbrechen** (Cancel) is preselected; after it nothing starts, and a short message
-  says so.
+- What you built yourself starts at once, whatever it does. To see every time what is about to happen, switch on **Ask every
+  time** (**Jedes Mal fragen**) in the shortcut. The question on the PC then has a box **Don't ask again** (**Nicht mehr
+  fragen**): tick it and choose **Run** (**Ausführen**), and the switch is off again.
+- Several steps are checked together before the first one runs (for example whether the file, the game or the smart home
+  device is there), and if the shortcut asks, it asks one question for all of them. The steps then run in order; the
+  first one that fails ends the run, and the message names it. A shortcut that is still running does not start a second
+  time; only louder, quieter and the next or previous one count every quick tap.
+- Keys go to the program you used before EmberDeck (for example the game or editor in front), not to EmberDeck.
+- A shortcut from a file asks once, before its first start, on the PC or on the phone or tablet you start it from, and shows
+  everything it does. After **Run** (**Ausführen**) it counts as your own, in all your profiles; after **Cancel**
+  (**Abbrechen**) it asks again next time. Steps that can do no harm (music, volume, brightness, a view, a timer, a Windows
+  page and the like) do not ask.
+- A step or shortcut you move or copy takes this along; one you change is your own. Several steps that you have already, but
+  in an order or combination that came from the file, ask as well.
+- EmberDeck cannot see who made a file or who built a step. So a file you saved yourself asks once, too, when you read it on
+  another PC, and so does something you build that does exactly the same as a step from a file you have not agreed to yet.
+  What you deleted counts for this until no profile and no daily backup holds it any more.
+- Shortcuts marked before 0.36 (imported ones, and those with the old **Confirm before running**) go on asking every time.
+  EmberDeck cannot tell the two apart; **Don't ask again** (**Nicht mehr fragen**) ends it with one tap.
+- Games that were added by hand in an imported profile ask before their first start.
+- The question says why it asks and lists what happens, the program with its full path, the complete arguments and the
+  start folder. Where only some of the steps came from a file, those are marked **(from the file)** (**(aus der Datei)**).
+  Names and words that come with the profile, such as its label, an audio profile, a theme or a Discord channel, are marked
+  **(from the profile)** (**(vom Profil)**). In a text that is typed, `[Enter]` marks where the Enter key is pressed.
+- Hidden or direction-changing characters are shown as `[U+…]`. In paths, addresses and arguments every character outside
+  plain ASCII is highlighted; in a text to type, only a letter of another alphabet that stands in for a Latin one.
+  **Cancel** (**Abbrechen**) is preselected; after it nothing starts, and a short message says so.
 - News feeds of an imported profile that point into your home network (a name without a dot, `.local` and similar, or
   a private IP address) are not fetched until you press **Allow fetching** in the widget.
 
 A key combination joins keys with `+`, for example `Ctrl+Shift+M`, `Alt+Left` or `RCtrl+Num7` (up to five keys).
 Allowed are letters, digits, `F1`–`F24`, `Ctrl`/`Alt`/`Shift`/`Win` (also `RCtrl`, `RAlt`, `RShift`), the arrow keys
 `Up`/`Down`/`Left`/`Right`, `Home`/`End`/`PgUp`/`PgDn`, `Ins`/`Del`, `Tab`, `Space`, `Backspace`, `Enter`, `Esc`,
-`PrintScreen`, `Pause`, the number pad `Num0`–`Num9`, `NumPlus`, `NumMinus`, `NumMultiply`, `NumDivide`, `NumDecimal`
+`PrintScreen`, `Pause`, `ScrollLock`, the number pad `Num0`–`Num9`, `NumPlus`, `NumMinus`, `NumMultiply`, `NumDivide`, `NumDecimal`
 and the media keys `PlayPause`, `NextTrack`, `PrevTrack`, `Stop`, `VolumeUp`, `VolumeDown`, `Mute`. Punctuation keys are
 left out because they sit in different places on different keyboard layouts. EmberDeck sends the keys with their real
 scan codes, so games that read the keyboard directly see them too. Windows does not let keys through to a window that
@@ -562,11 +575,10 @@ setup before you choose a screen, the window **Phone & tablet** when EmberDeck r
 full screen switched off; full screen on the panel stays without a title bar and starts there directly.
 
 **PC actions** can lock the PC, sleep, turn the screens off, hibernate, sign out, restart and shut down. Lock, sleep,
-hibernate, sign out, restart and shut down always ask first, wherever you start them: the **PC actions** widget, the
-**PC controls**, the menu bar and buttons from the widget builder. The confirm button only works after about half a
-second and **Cancel** (**Abbrechen**) is preselected, so a double tap cannot confirm by
-accident. Only **Displays off**
-(**Bildschirme aus**) runs at once, because any input wakes the screens. A global lock hotkey stays immediate, like
+hibernate, sign out, restart and shut down always ask first in the **PC actions** widget, the
+**PC controls**, the menu bar and on buttons from the widget builder; a shortcut asks only with **Ask every time**. The
+confirm button only works after about half a second and **Cancel** (**Abbrechen**) is preselected, so a double tap cannot
+confirm by accident. Only **Displays off** (**Bildschirme aus**) runs at once, because any input wakes the screens. A global lock hotkey stays immediate, like
 <kbd>Win</kbd>+<kbd>L</kbd>.
 
 **Settings → Hotkeys** turns global hotkeys on (they are off by default) and assigns key combinations, for example to
@@ -633,8 +645,7 @@ little quieter) or "Speakers". Open the **Mixer** in the menu bar; below the dev
   example a headset profile for **Gaming**. Each view can have one profile; nothing changes when EmberDeck starts.
 - In the widget builder, and for a long press on any card, **Audio profile** is available as an action.
 - In a shortcut's multi-step action (**Settings → Shortcuts → Advanced**), **Add as step** (**Als Schritt anhängen**)
-  adds a profile as a step. The chain asks once and names the profile; devices that were missing are named after the
-  chain has run. A chain that names a deleted profile does not start.
+  adds a profile as a step. This does not ask; devices that were missing are named after the chain has run. A chain that names a deleted profile does not start.
 - A device that is not connected is skipped and named, and so is an app that has no sound at that moment. A device
   whose Windows ID changed (for example after a driver update) is found by its exact name.
 - The refresh button saves the current state into an existing profile; deleting asks once more.
@@ -767,7 +778,8 @@ screen** or **Both**.
   autostart and hooks come back.
 - If a profile file cannot be read (for example after a disk problem), EmberDeck does not overwrite it. When the
   previous version of the file can be read, it loads that one, says so and keeps the unreadable file. Otherwise it
-  offers the previous version, the daily backups, your other profiles, **Import file …** or a fresh start. If the
+  offers the previous version, the daily backups, your other profiles, **Import file …** or a fresh start. Hotkeys from
+  such a file come switched off, because a key press asks nobody. If the
   interface itself could not finish starting, it saves nothing and offers **Reload** (**Neu laden**).
 - If saving fails (for example a full disk), **Settings** in the menu bar shows a red mark until a save works again;
   EmberDeck tries again every 30 seconds.

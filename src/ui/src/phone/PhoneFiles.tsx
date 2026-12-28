@@ -37,7 +37,7 @@ export function PhoneFiles({ card, files, plan, fits, roomy }: { card: string; f
     if (now && now.state !== "fine") toast(folderSentence(now.state));
   };
   return <button type="button" className="phone-files" onClick={() => void open()} data-trouble={trouble || undefined}
-    aria-label={trouble ? `${line}. ${folderSentence(files.folder)}` : `${line}. ${t("Ordner öffnen")}`} title={trouble ? folderSentence(files.folder) : t("Ordner öffnen")}
+    aria-label={trouble ? `${line}. ${folderSentence(files.folder)}` : `${line}. ${t("Ordner zeigen")}`} title={trouble ? folderSentence(files.folder) : t("Ordner zeigen")}
     style={{ "--pf-width": px(plan.width), "--pf-height": px(plan.height), "--pf-cols": plan.cols, "--pf-row": px(plan.row), "--pf-line": px(plan.line), "--pf-high": px(plan.lineHeight) } as CSSProperties}>
     {plan.photos > 0 && <span className="phone-photos">{photos.slice(0, plan.photos).map((photo) => <Photo key={photo.id} {...photo} />)}</span>}
     {plan.others > 0 && <span className="phone-others">{others.slice(0, plan.others).map((file) => {

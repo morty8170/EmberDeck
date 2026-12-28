@@ -59,6 +59,7 @@ Standardordner `%LOCALAPPDATA%\EmberDeck` (Testkopien: eigener Ordner über `--d
 | `taskbar-previous.txt` | Vorheriger Windows-Wert „Taskleiste auf allen Bildschirmen“ | Benutzerprofil |
 | `discord-moved.json` | Fensterkennung, Prozess-ID und Startzeit eines von EmberDeck verschobenen Discord-Fensters, bis es zurückgelegt ist (damit ein Absturz es nicht „immer im Vordergrund“ lässt) | Benutzerprofil |
 | `game-launch-confirmed.json` | Spiele, deren erratene Startdatei du bestätigt hast, mit dem Pfad dieser Datei | Benutzerprofil |
+| `foreign-steps.json` | Nur, wenn du eine fremde Datei übernommen hast: welchen ihrer Aktionen du noch nicht zugestimmt hast, damit sie vor dem ersten Start fragen. Je ein nicht umkehrbarer Fingerabdruck (HMAC-SHA-256), keine Pfade, Tasten oder Texte; nach deinem Ja steht dort, dass du zugestimmt hast, und er verschwindet, sobald kein Profil und keine Sicherung die Aktion mehr enthält. Den Schlüssel dafür schützt Windows für dein Benutzerkonto (DPAPI) | Benutzerprofil |
 | `sleep-volumes.json` | Nur während der Sleep-Timer die Musik ausblendet: die Lautstärke jeder spielenden App, geordnet nach der Audiositzungskennung von Windows (sie enthält den Programmpfad), damit die Lautstärken zurückgesetzt werden können. Nach dem Ausblenden gelöscht; bleibt nur liegen, wenn EmberDeck währenddessen endet, und wird dann beim nächsten Start genutzt und gelöscht | Benutzerprofil |
 | `view-brightness.json` | Nur solange eine Ansicht mit eigener Panel-Helligkeit zu sehen ist (etwa ein dunkler Standby): die Windows-Gerätekennung dieses Monitors, seine Helligkeit von vorher und die von EmberDeck gesetzte, damit die frühere Helligkeit zurückkommen kann. Gelöscht, sobald sie zurück ist; bleibt nur liegen, wenn EmberDeck in so einer Ansicht endet, und wird dann beim nächsten Start genutzt | Benutzerprofil |
 | `running.marker` | Die Prozessnummer des laufenden EmberDeck. Beim normalen Beenden gelöscht; liegt sie beim nächsten Start noch da, endete der letzte Lauf nicht normal | Benutzerprofil |
@@ -249,7 +250,10 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   die Hauptversion des Android System WebView (EmberDeck sagt damit Bescheid, wenn die App ihr Update braucht, und
   **Problem melden** nennt sie; für Rechte zählen sie nie). EmberDeck installiert und aktualisiert sie nur per USB-Kabel
   mit `adb`; die App-Datei liegt EmberDeck bei und wird vor jeder Installation gegen eine in EmberDeck eingebaute
-  Prüfsumme geprüft. Seriennummern und Modelle der Geräte bleiben am PC.
+  Prüfsumme geprüft. Seriennummern und Modelle der Geräte bleiben am PC. Mitteilungen liest sie nur, wenn du das in der
+  App und in Android erlaubst; dann bewahrt sie die Auswahl deiner Apps, die Adressen des PCs und einen eigenen, vom
+  Kopplungsschlüssel abgeleiteten Schlüssel auf, nie den Text einer Mitteilung. Dateien liest sie nur, wenn du sie
+  auswählst oder teilst, und bewahrt keine auf.
 - **Problembericht:** Sein Abschnitt **Handy & Tablet** enthält nur feste Wörter und Zahlen, zum Beispiel Nutzungsart,
   an oder aus, die Art der Bindung (keine, Heimnetz, Loopback), Zustand und Grund, Firewall-Regel, Netzwerkkategorie, ob
   die Adresse gewechselt hat, den Zustand von USB und `adb`, woher `adb` stammt (gewählter Ordner, EmberDecks Download,

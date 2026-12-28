@@ -125,7 +125,7 @@ describe("the notifications", () => {
 describe("the files", () => {
   it("are one button that opens the folder, with pictures of the photos and the names of the others", async () => {
     await show({ files: files(["1.jpg", "2.jpg", "Vertrag.pdf"]) });
-    expect(names("button")).toEqual(["3 Dateien auf dem PC. Ordner öffnen"]);
+    expect(names("button")).toEqual(["3 Dateien auf dem PC. Ordner zeigen"]);
     expect([...document.querySelectorAll("img")].map((img) => img.getAttribute("src"))).toEqual([phonePicture("f0"), phonePicture("f1")]);
     expect(phonePicture("x")).toBe("https://phone.emberdeck.local/x");
     expect(document.querySelector(".phone-file")!.textContent).toBe("Vertrag.pdf");

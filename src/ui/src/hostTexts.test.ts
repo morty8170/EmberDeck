@@ -45,6 +45,14 @@ const internal = new Set([
   "This Windows has no IDXGIAdapter1.",
   "The device has no IDXGIDevice.",
   "The file cannot be read any further.",
+  // The same for clips: Mp4Writer makes a CaptureException of the first one, the others go to the log or to the recorder,
+  // which tells only a word (ReplayNews).
+  "No Media Foundation.",
+  "The sound encoder takes nothing.",
+  "The encoder delivers in a wrong order.",
+  "The encoder has no events.",
+  "The encoder changed its format.",
+  "The encoder makes no key frames.",
 ]);
 
 describe("host texts", () => {

@@ -7,7 +7,6 @@ export const designPages: Record<string, string> = {
   "EmberDeck liest Steam und Epic direkt. Cover kommen zuerst aus dem Steam-Cache, dann von Steam. Mit einem SteamGridDB-Schlüssel lassen sich fehlende Cover ergänzen.": "EmberDeck reads Steam and Epic libraries directly. It looks for covers in the local Steam cache, then on Steam. A SteamGridDB key fills in missing covers.",
   "Prüfe die JSON-Schreibweise der Aktionskette.": "Check the JSON syntax of the action chain.",
   "Skript wählen": "Choose script",
-  "Ausgeschaltet fragt EmberDeck auf diesem PC einmal pro Tastenkombination und App-Start.": "When off, EmberDeck asks once per key combination on this PC each time the app starts.",
   "„{name}“ löschen?": "Delete “{name}”?",
   "Der Shortcut wird vom Deck entfernt. Dateien bleiben auf dem PC.": "This removes the shortcut from your deck. Files stay on your PC.",
   "Wähle einen Shortcut zum Bearbeiten oder lege einen neuen an.": "Choose a shortcut to edit it or add a new one.",

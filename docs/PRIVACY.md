@@ -57,6 +57,7 @@ Default folder: `%LOCALAPPDATA%\EmberDeck` (test copies: their own folder via `-
 | `backgrounds.json`, `wallpaper-online.json`, `taskbar-previous.txt`, `claude-limits-mcp.json` | Slideshow folder path, IDs of web wallpapers you allowed online access, your previous Windows taskbar setting, an empty tool list for the Claude usage check | Your Windows user profile |
 | `discord-moved.json` | Window handle, process id and start time of a Discord window EmberDeck moved, until it is put back (so a crash does not leave it "always on top") | Your Windows user profile |
 | `game-launch-confirmed.json` | Games whose guessed start file you confirmed, with that file's path | Your Windows user profile |
+| `foreign-steps.json` | Only after you took over somebody else's file: which of its actions you have not agreed to yet, so that they ask before their first start. A one-way fingerprint (HMAC-SHA-256) each, no paths, keys or texts; with your yes it says that you agreed, and it goes when no profile or backup holds the action any more. Windows protects the key for it for your user account (DPAPI) | Your Windows user profile |
 | `sleep-volumes.json` | Only while the sleep timer fades the music out: the volume of each playing app, keyed by Windows' audio session identifier (it contains the program's path), so the volumes can be put back. Deleted after the fade; left behind only if EmberDeck ends during the fade, then used and deleted at the next start | Your Windows user profile |
 | `view-brightness.json` | Only while a view with its own panel brightness is shown (for example a dark Standby): Windows' device id of that monitor, its brightness from before and the one EmberDeck set, so the earlier brightness can come back. Deleted once it is back; left behind only if EmberDeck ends in such a view, then used at the next start | Your Windows user profile |
 | `running.marker` | The process number of the running EmberDeck. Deleted when it ends normally; still there at the next start means the last run did not end normally | Your Windows user profile |
@@ -234,7 +235,10 @@ for connections from your own home network. It is described in [Phone and tablet
   in, it tells the PC its own version and the main version of the Android System WebView (EmberDeck uses them to say
   when the app needs its update, and **Report a problem** names them; they are never used for rights). EmberDeck
   installs and updates it only over the USB cable with `adb`; the app file ships with EmberDeck and is checked against a
-  checksum built into EmberDeck before every installation. Device serial numbers and models stay on the PC.
+  checksum built into EmberDeck before every installation. Device serial numbers and models stay on the PC. It reads
+  notifications only if you allow it in the app and in Android; then it keeps your choice of apps, the PC's addresses
+  and a key of its own that follows from the pairing key, never the text of a notification. It reads files only when you
+  choose or share them, and keeps none.
 - **Problem report:** its section **Phone & tablet** holds only fixed words and counts, for example the usage, on or
   off, the kind of binding (none, home network, loopback), state and reason, firewall rule, network category, whether
   the address changed, the USB and `adb` state, where `adb` was found (chosen folder, EmberDeck's download, Android SDK,

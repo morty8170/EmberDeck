@@ -681,18 +681,28 @@ the shortcut tiles, built widgets, the game library, an idle media card (**Keep 
 PC's music apps) and the Steam friends card start things on the PC:
 
 - **Every kind of saved shortcut tile:** programs (also with arguments or another start folder), folders, web pages,
-  key combinations, scripts, action chains, Windows settings and imported entries, and the blocks of built widgets
+  key combinations, scripts, several steps in a row, Windows settings and imported entries, and the blocks of built widgets
   (each block under the rules of its own widget). The phone sends only ids; the PC takes target, arguments, start
   folder, script, keys and steps from its own saved profile.
-- **Marked tiles ask on the device.** A tile marked **Confirm before running** (**Vor dem Ausführen bestätigen**) and
-  every imported entry ask on the device first, with the same details as the PC's own question (program, arguments,
-  start folder, address, steps of a chain, origin; hidden and direction characters made visible), for example **Run
-  action?** (**Aktion ausführen?**). The answer counts once and only for a short time. Other scripts, key combinations,
-  arguments and chains start from a device without a question on the PC: the person is at the device.
-- **Stays on the PC:** network folders, and a marked entry whose details would hold an address of EmberDeck itself or
-  a `file:` address; such a tile says **Only possible on the PC.** (**Nur am PC möglich.**).
+- **What you built starts at once.** A tile with **Ask every time** (**Jedes Mal fragen**), and one from a file before its
+  first start, ask on the device, with the same details as the PC's own question (what happens, program, arguments, start
+  folder, address, every step; hidden and direction characters made visible) and the reason. Screens, audio devices, games and
+  channels are shown by name, and of a text that is typed only its length, because others in the Wi-Fi could read along. The
+  answer counts once and only for a short time; for a tile from a file, a yes on the device is enough for good. **Ask every
+  time** is switched on and off on the PC only.
+- **A shortcut needs the rights of every step.** Music and sound need the data area **Media** (**Medien**), brightness, OLED
+  protection, **Do not disturb**, the power plan, the view, a timer or a window need **PC controls** (**PC-Steuerung**),
+  locking and shutting down need **PC actions** (**PC-Aktionen**), and so on, as in the widgets that do the same. If one is
+  missing, nothing of the shortcut starts. If you remove the device or change its rights while a shortcut runs, it stops.
+- **To stop a shortcut a device started,** switch off at the PC the way the device came in by: phones and tablets as a whole,
+  the USB cable or the VPN access. It ends before its next step, within a second during a pause. A connection that is only
+  lost does not stop it, because a phone that goes to sleep closes its connection, too.
+- **Stays on the PC:** network folders, changing the theme, showing or hiding EmberDeck, tasks for Claude Code or Codex, a
+  text to type that came from somebody else's file (read it on the PC first), and an entry that asks and whose details would hold an
+  address of EmberDeck itself or a `file:` address; such a tile says **Only possible on the PC.** (**Nur am PC möglich.**).
 - Never while Windows is locked (**The PC is locked.**, **Der PC ist gesperrt.**). The PC shows no notification for it;
-  a line in the local log names the kind of start and a shortened device id.
+  a line in the local log names the kind of start and a shortened device id, and each step that needs a right of its own adds
+  one.
 - The tiles of a card all have the same size and fill it, with names you can read. What does not fit is behind **+N**,
   which opens all of them.
 
@@ -912,9 +922,44 @@ shows `E-APP-CABLE-PROOF` on the cable; **Open and pair** pairs it anew. If the 
 restarts itself once and empties its cache before a new **Open and pair**, so the pairing page is loaded fresh through
 the cable.
 
+### Notifications of the phone on the PC
+
+Since app 1.2 the PC can show what arrives on the phone. It is off until you say yes three times: on the PC (the
+device's right **Show this phone's notifications**), on the app's own screen **Notifications on the PC** and on
+Android's own page, which asks whether EmberDeck may read notifications.
+
+- **You choose the apps**; none is chosen at first. At the beginning only the name of the app goes to the PC; **Sender
+  and text** is a choice of yours. Silent notifications go only if you switch **Silent ones too** on.
+- **What stays on the phone:** one-time codes and passwords, everything of apps whose name says that they are for codes
+  or passwords, your work profile, music, calls and other ongoing displays, notifications an app marks as secret or for
+  this phone only. The app recognises a code by its wording, so one can be missed, and a harmless message can stay
+  behind. A code or password app that has only a brand for a name looks like any other in the list: do not choose it.
+- Everything goes to the PC **encrypted**, over the cable, the Wi-Fi or the private VPN, also while the app is closed.
+  On mobile data the app does not try the PC's Wi-Fi address. The app keeps no copy: what you read or swipe away
+  disappears on the PC too, and what you dismissed while the PC was off never arrives.
+- **It belongs to one PC.** If you pair the phone with another PC, or forget the pairing, it is off again and the choice
+  of apps is gone.
+- **Switching it off** works without the PC too: while the PC cannot be reached, **PC not reachable** offers the same
+  screen. What is already on the PC disappears as soon as the phone reaches it again, after 24 hours at the latest.
+
+The screen says how it stands, for example that the right is still off on the PC. If the switch on Android's page is
+grey, open EmberDeck's app info, tap the menu at the top right and choose **Allow restricted settings**; that is not
+needed when EmberDeck installed the app over the cable. Android 10 does not allow it on phones with little memory.
+
+### Files from the phone to the PC
+
+**Share → To the PC** in any app sends photos, videos and other files to the paired PC, also while EmberDeck's page is
+closed. The app first shows the names and sizes and sends only after a tap on **Send**. It goes on by itself after a
+short interruption and says **Arrived on the PC** only when the PC has proved that it has every byte. Keep the window
+open until then. A device needs the right to send files. Links and plain texts are not files, so EmberDeck is not
+offered for them. On the page, the same Android photo picker or file dialog opens as in a browser. Over Wi-Fi files are
+not encrypted, like everything else there; over the cable they stay between phone and PC.
+
 ### What the app may do on the phone
 
-It asks only for the network and its state (Android permissions **Internet** and network state). It loads nothing but
+It asks only for the network and its state (Android permissions **Internet** and network state). Reading notifications
+is not among them: only you can allow it, in Android's settings. It sees no file except the ones you choose or share. It
+sees the names of the apps in your launcher, to let you choose; the list never leaves the phone. It loads nothing but
 the PC's own page (on the cable `http://127.0.0.1:<port>`, never the name `localhost`; on Wi-Fi a private address; on
 the road the PC's address or `.ts.net` name in your private VPN), turns off the WebView's Safe Browsing lookups and
 usage metrics, and nothing of it is backed up or moved to another phone. The pairing key lives in the app's own storage,
@@ -945,6 +990,7 @@ screen, or the PC: the USB assistant and **Not working?**):
 | `E-APP-HTTP` | App screen, PC | EmberDeck on the PC refused the page for this phone (with the HTTP status). | See [Error codes](#error-codes) and **Not working?** on the PC. |
 | `E-APP-WEBVIEW-OLD` | App screen, PC | The phone's Android System WebView is older than 122. | Update **Android System WebView** (and Chrome) in the Play Store (**Open Play Store**), then open the app again. |
 | `E-APP-RENDERER` | PC | The app's display crashed; the app started it again by itself (no screen of its own). | Close the app and open it again; if it happens again, update the Android System WebView. |
+| `E-APP-NOTICE` | App screen, PC | EmberDeck on the PC could not read the app's notifications twice; the app sends none for now. | Plug the phone in so the app is updated, then turn **Notifications on the PC** off and on again in the app. |
 
 The PC's **Not working?** knows every code of this table with its steps: a code read off the phone can be picked under
 **Error message with a code**, and the PC names the installation codes itself. Without a PC address the app shows
@@ -1209,10 +1255,10 @@ Honest list of what this feature cannot do (also in [BUGS.md](../BUGS.md)):
 - No full-screen function on the iPhone; the screen orientation cannot be locked on iOS (set the system rotation lock
   instead).
 - An iPhone can only be connected over Wi-Fi, not by cable.
-- A device with **Start programs and shortcuts** starts scripts, key combinations and action chains without the PC's
-  question (marked and imported tiles ask on the device). Network folders never start from a device. A built widget's
-  labels, values and data sources (never its targets) also reach a device without that right, which shows the widget
-  only as a placeholder.
+- A device with **Start programs and shortcuts** starts what you built yourself at once, also scripts, key combinations and
+  several steps in a row. Only a tile with **Ask every time** (**Jedes Mal fragen**), and one from a file before its first
+  start, ask, on the device. Network folders never start from a device. A built widget's labels, values and data sources
+  (never its targets) also reach a device without that right, which shows the widget only as a placeholder.
 - Moving windows between monitors, the questions of AI agents, file changes and other tools of AI requests, "allow for
   this session" and Discord's text channels, messages and volumes stay on the PC.
 - **Do not disturb** from a phone needs EmberDeck's interface on the PC to be running, and a kitchen timer started

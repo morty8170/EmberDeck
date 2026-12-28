@@ -33,7 +33,7 @@ export const enPhone: Record<string, string> = {
   "1 Datei": "1 file",
   "{n} Dateien": "{n} files",
   "Kommt an … {percent}": "Arriving … {percent}",
-  "Ordner öffnen": "Open folder",
+  "Ordner zeigen": "Show folder",
   "Der Ordner nimmt nichts an": "The folder takes nothing",
   "Ordner prüfen": "Check folder",
   // Why a folder does not work.
