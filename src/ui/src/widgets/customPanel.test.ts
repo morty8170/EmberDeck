@@ -53,6 +53,18 @@ describe("panelPlan", () => {
     }
   });
 
+  it("shows a button's symbol above its name where both have room, on all buttons or on none", () => {
+    const buttons = (names: string[], sign?: boolean): Part[] => names.map((text) => ({ type: "button", text, ...(sign ? { sign } : {}) }));
+    for (const names of [["Pause"], ["Mikro stumm", "Pause", "Weiter"], ["Mikrofon stumm", "PC sperren", "Bildschirme aus", "Nächster Titel"]]) for (const room of [...usual, { width: 208, height: 40 }, { width: 460, height: 60 }]) {
+      const plan = panelPlan(buttons(names, true), { layout: "row" }, room), marks = new Set(plan.faces.map((face) => face.mark)), plain = panelPlan(buttons(names), { layout: "row" }, room);
+      expect(marks.size).toBe(1);
+      expect(missing(plan)).toBe(missing(plain));
+      expect(plain.faces.every((face) => face.mark === 0)).toBe(true);
+      if (room.height >= 137) expect(plan.faces[0].mark).toBeGreaterThanOrEqual(18);
+      if (room.height <= 40) expect(plan.faces[0].mark).toBe(0);
+    }
+  });
+
   it("gives a block that is alone the whole card, and leaves out a button's note before its name", () => {
     const [[gpu], wish] = built(true).one, beside = [gpu!, value("CPU", "888", "%")];
     for (const room of usual) {

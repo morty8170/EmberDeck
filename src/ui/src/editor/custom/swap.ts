@@ -1,0 +1,39 @@
+// "Etwas anderes" in place of what a part shows or does. What came by itself (name, symbol, unit, warning) comes anew with the
+// choice; what the person set by hand stays. Pure.
+import type { Block, CustomWidget } from "../../custom";
+import { lookOf, sameParts, warningOf, withLook } from "./customDoc";
+
+type Made = Omit<Block, "id">;
+/** What is replaced: the value, what a tap or a long press does, or one value of a sum. */
+export type SwapWhat = "source" | "action" | "longAction" | `var:${string}`;
+
+/** `was`: what the shelf would make of what the part has now (then its name and symbol are the ones that came by themselves). */
+export function swapped(block: Block, was: Made | undefined, made: Made, what: SwapWhat): Block {
+  const next = structuredClone(block), { source, action } = structuredClone(made), named = !!was && block.label === was.label;
+  if (what.startsWith("var:")) {
+    if (next.source?.kind === "formula" && source) next.source.vars[what.slice(4)] = source;
+    return next;
+  }
+  if (what === "longAction") return action ? { ...next, longAction: action } : next;
+  if (what === "source") {
+    next.source = source;
+    if (!lookOf(block)) return next;
+    for (const key of ["unit", "decimals", "min", "max"] as const) { delete next[key]; if (made[key] !== undefined) Object.assign(next, { [key]: made[key] }); }
+    if (warningOf(block) !== "own") { delete next.rules; if (made.rules) next.rules = structuredClone(made.rules); }
+    if (named) next.label = made.label;
+    return withLook(next, lookOf(block)!);
+  }
+  if (!action) return next;
+  if (block.type !== "button" && block.type !== "toggle") return { ...next, action };
+  const symbol = block.type === "toggle" || !block.sign || block.sign === was?.sign;
+  // A button and a switch become one another as the choice wants it.
+  if (made.type === "toggle") { delete next.sign; next.source = source; } else if (block.type === "toggle") delete next.source;
+  next.type = made.type;
+  next.action = action;
+  if (named || !block.label) next.label = made.label;
+  if (made.type === "button" && symbol) { delete next.sign; if (made.sign) next.sign = made.sign; }
+  return next;
+}
+
+/** Nothing in it was made by hand: it is empty, or just as one of the ready-made ones. */
+export const untouched = (custom: CustomWidget, known: readonly CustomWidget[]) => !custom.blocks.length || known.some((one) => sameParts(one, custom));

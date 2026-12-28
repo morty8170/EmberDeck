@@ -8,11 +8,11 @@ import { nameWidth } from "../evenRow";
 /** A block as the arrangement sees it. `text`: a value at the widest it will soon be ("888" for "9"), so nothing jumps
  * while it changes, or with `words` a text that may take several lines; for a button or switch its name. `note`: what a
  * button shows under its name. `alone`: the only block, which has the card for itself (set here). */
-export interface Part { type: BlockType; size?: "s" | "m" | "l"; label?: string; text: string; unit?: string; words?: boolean; note?: string; alone?: boolean }
+export interface Part { type: BlockType; size?: "s" | "m" | "l"; label?: string; text: string; unit?: string; words?: boolean; note?: string; alone?: boolean; /** A button with a symbol, which it shows above its name where both have room. */ sign?: boolean }
 /** How a block is drawn, sizes in px at the normal text size. "stack": caption above the value, a switch above its name;
  * "side": the ring (with its number in it) or the switch beside the words; "sign": a small ring in front of caption and
  * value; "line": caption at the left, value at the right, a switch only as the colour of its surface. `mark`: a ring's diameter,
- * the height of a bar, a graph or a switch (0: no room). `bare`: without its unit or note, which has no room. `whole`: nothing of it
+ * the height of a bar, a graph, a switch or a button's symbol (0: no room). `bare`: without its unit or note, which has no room. `whole`: nothing of it
  * is cut; `good`: how well it reads. */
 export interface Face { look: "stack" | "side" | "sign" | "line"; label: number; font: number; lines: number; mark: number; bare?: boolean; whole: boolean; good: number }
 /** `tracks`: columns of the raster in which each block takes its `spans`; null: one row or column, as built. `pad`: the margin
@@ -128,6 +128,8 @@ function control(p: Part, w: number, h: number, only?: Face["look"]): Face {
   const face = (look: Face["look"], words: { font: number; lines: number; whole: boolean }, mark = 0, bare = false): Face =>
     ({ look, label: 12, ...words, mark, bare, good: Math.min(words.font / 16, 1.5) - (words.whole ? 0 : 1) - Math.max(0, .4 * Math.log(h / w / 1.4)) });
   if (p.type === "button") {
+    const sign = clamp(18, .3 * (h - note), 44), rest = h - note - sign - 6, signed = p.sign && rest >= 12 * LINE ? wordsFit(p.text, w, rest, most, 12) : null;
+    if (signed?.whole) return face("stack", signed, sign);
     const words = wordsFit(p.text, w, h - note, most, 12);
     return words.whole || !note ? face("stack", words) : face("stack", wordsFit(p.text, w, h, most, 12), 0, true);
   }
@@ -156,6 +158,7 @@ function draw(parts: readonly Part[], places: readonly PanelRoom[], [sides, ends
   for (const side of [true, false]) level(of((p, face) => !pressed(p) && !!p.label && (face.look === "side") === side), "label");
   level(of(pressed), "font");
   level(of((p) => p.type === "toggle"), "mark");
+  level(of((p) => !!p.sign), "mark");
   for (const size of ["s", "m", "l"] as const) {
     for (const ring of [true, false]) level(of((p, face) => (p.size ?? "m") === size && !p.words && !pressed(p) && p.type !== "text" && p.type !== "image" && (p.type === "ring" && (face.look === "side" || (face.look === "stack" && face.mark > 0))) === ring), "font");
   }

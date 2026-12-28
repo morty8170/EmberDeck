@@ -81,6 +81,8 @@ export interface Block {
   size?: "s" | "m" | "l";
   color?: string;
   image?: string;
+  /** A button's line symbol by its name (editor/signs.ts); without one it looks as before. */
+  sign?: string;
   action?: Action;
   longAction?: Action;
   rules?: Rule[];
@@ -305,6 +307,7 @@ function validBlock(b: unknown): boolean {
     && (x.decimals === undefined || (Number.isInteger(x.decimals) && x.decimals >= 0 && x.decimals <= 3))
     && (x.min === undefined || Number.isFinite(x.min)) && (x.max === undefined || Number.isFinite(x.max))
     && (x.size === undefined || nameLike(x.size)) && color(x.color)
+    && (x.sign === undefined || nameLike(x.sign))
     && (x.image === undefined || (str(x.image, 400_000) && /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(x.image)))
     && (x.source === undefined || validSource(x.source)) && (x.action === undefined || validAction(x.action)) && (x.longAction === undefined || validAction(x.longAction))
     && (x.rules === undefined || (Array.isArray(x.rules) && x.rules.length <= 6 && x.rules.every((r) => r && str(r.op, 12) && !!r.op && str(r.value, 60) && color(r.color) && (r.hide === undefined || typeof r.hide === "boolean"))));
