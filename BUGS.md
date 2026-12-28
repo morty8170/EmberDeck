@@ -117,24 +117,24 @@
 
 ## Fixed
 
-- Unreleased: Every update ended EmberDeck by force unless it had a taskbar button (off by default): the setup's polite
+- 0.35.3: Every update ended EmberDeck by force unless it had a taskbar button (off by default): the setup's polite
   request never reached its window. The next start then reported an unexpected end that was none.
-- Unreleased: An imported tile that carries several steps could start from a paired phone or tablet without a question
+- 0.35.3: An imported tile that carries several steps could start from a paired phone or tablet without a question
   (0.35.2 and earlier). An own **Windows** tile with steps, which the editor could save until then, cannot be told apart
   from an imported one and asks on devices, too, until it is made anew.
-- Unreleased: The export for sharing contained names and ids of audio devices, chosen battery devices, the picture folder
+- 0.35.3: The export for sharing contained names and ids of audio devices, chosen battery devices, the picture folder
   behind Standby and an own ping address.
-- Unreleased: An iPhone or iPad from iOS or iPadOS 15.4 up to 16.4 showed `E-LOAD-FAILED` and only offered to reload; it now
+- 0.35.3: An iPhone or iPad from iOS or iPadOS 15.4 up to 16.4 showed `E-LOAD-FAILED` and only offered to reload; it now
   shows `E-BROWSER-OLD` and what is needed (community report).
-- Unreleased: Shortcuts with several steps and no target of their own were refused on phones and tablets, and a **Windows**
+- 0.35.3: Shortcuts with several steps and no target of their own were refused on phones and tablets, and a **Windows**
   tile with steps opened the Windows page on the PC but ran its steps on a device.
-- Unreleased: The file dialog for a program offered links and batch files that could never start; a missing program, script
+- 0.35.3: The file dialog for a program offered links and batch files that could never start; a missing program, script
   or folder was reported only with a general message; cancelling the question before a start was shown and logged as an
   error.
-- Unreleased: A frame or a lighter background stayed on a tapped widget, tile or menu bar button, also after its window had
+- 0.35.3: A frame or a lighter background stayed on a tapped widget, tile or menu bar button, also after its window had
   closed. The browser keeps the look of a mouse pointer at the last touch and shows the focus frame again when the focus
   returns; both now depend on whether a mouse or the keyboard was used last.
-- Unreleased: The smallest Discord card was 3 px too tight on an 800 x 280 phone screen, and **Do not disturb** ended with
+- 0.35.3: The smallest Discord card was 3 px too tight on an 800 x 280 phone screen, and **Do not disturb** ended with
   "…" on a low **PC controls** tile in English.
 - 0.35.0: The setup hid some options (autostart, updates, start) behind its buttons, depending on the choices made,
   and its window did not fit low or strongly scaled screens.
