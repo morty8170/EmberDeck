@@ -70,6 +70,7 @@ public partial class MainWindow
                 _ => null,
             },
             OledActive = () => _oled.Active,
+            Hdr = new StepHdr(_hdr),
         };
     }
 

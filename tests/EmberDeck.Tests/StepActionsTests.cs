@@ -36,7 +36,7 @@ public sealed class StepActionsTests : IDisposable
     public StepActionsTests() => Directory.CreateDirectory(_folder);
     public void Dispose() => Directory.Delete(_folder, true);
 
-    private StepActions Actions(IStepHdr? hdr = null, IStepCapture? capture = null) => new(new StepServices
+    private StepActions Actions(Lane? lane = null) => new(new StepServices
     {
         Host = (name, args) => { _calls.Add(name + " " + args.ToJsonString()); return Task.FromResult(_answers.TryGetValue(name, out var answer) ? answer(args) : true); },
         State = () => _state,
@@ -53,8 +53,8 @@ public sealed class StepActionsTests : IDisposable
         GameTitle = id => id == "steam:4711" ? "Lantern Woods" : null,
         GameReady = async (id, origin) => { await Task.Yield(); if (_problems.TryGetValue("game " + origin, out var game)) throw new InvalidOperationException(game); },
         HaProblem = _problems.GetValueOrDefault, NotSetUp = _problems.GetValueOrDefault, OledActive = () => _oled,
-        Hdr = hdr ?? new StepNotThereYet(),
-        Capture = capture ?? new StepNotThereYet(),
+        Hdr = lane ?? new Lane(),
+        Capture = lane as IStepCapture ?? new StepNotThereYet(),
     });
     private static Step S(string json) => Step.Parse(JsonNode.Parse(json), tile: true);
     private async Task Run(string json, StepOrigin origin = StepOrigin.Panel)
@@ -260,13 +260,17 @@ public sealed class StepActionsTests : IDisposable
         _profile = new JsonObject { ["layouts"] = new JsonObject { ["standard"] = new JsonArray(new JsonObject { ["widgets"] = new JsonArray(new JsonObject { ["kind"] = "oled", ["config"] = new JsonObject { ["monitorId"] = PortA } }) }) } };
         await Run(On("oled", "auto", "on"));
         Assert.Contains(JsonValue.Create(PortB).ToJsonString(), Assert.Single(_calls));
-        // HDR takes exact ids only (HdrService), so it gets the connected one, for the look beforehand as well.
+        // HDR alone gets the saved id: the one that is there can be the twin of a screen that is off (StepHdrTests), so the
+        // question does not name it either.
         var lane = new Lane();
-        var actions = Actions(lane, lane);
+        var actions = Actions(lane);
         await actions.CheckAsync(S(On("hdr", PortA, "on")), StepOrigin.Panel);
         await actions.RunAsync(S(On("hdr", PortA, "on")), StepOrigin.Panel, CancellationToken.None);
-        Assert.Equal([PortB], lane.Asked);
-        Assert.Equal([$"hdr {PortB} on"], lane.Did);
+        Assert.Equal([PortA], lane.Asked);
+        Assert.Equal([$"hdr {PortA} on"], lane.Did);
+        Assert.Null(actions.NameOf("hdr", PortA));
+        Assert.Equal("Display 1", actions.NameOf("hdr", PortB));
+        Assert.Equal("Display 1", actions.NameOf("brightness", PortA));
     }
 
     [Fact]
@@ -275,10 +279,6 @@ public sealed class StepActionsTests : IDisposable
         _state["monitors"] = new JsonArray(Screen(PortB, @"\\.\DISPLAY1"), Screen(PortC, @"\\.\DISPLAY3"), Screen("MON-P", @"\\.\DISPLAY2"));
         Assert.Equal("Der Monitor ist nicht angeschlossen.", await Refused(On("brightness", PortA, 40)));
         Assert.Equal("OLED-Schutz: kein Zielmonitor.", await Refused(On("oled", PortA, "on")));
-        // HDR gets the saved id as it is and says itself what is wrong with it.
-        var lane = new Lane();
-        await Actions(lane, lane).CheckAsync(S(On("hdr", PortA, "on")), StepOrigin.Panel);
-        Assert.Equal([PortA], lane.Asked);
         // The exact one is taken, whatever else looks like it.
         await Run(On("brightness", PortC, 40));
         Assert.Contains("3333", Assert.Single(_calls));
@@ -432,24 +432,33 @@ public sealed class StepActionsTests : IDisposable
     private sealed class Lane : IStepHdr, IStepCapture
     {
         public readonly List<string> Did = [], Asked = [];
-        public string? Unavailable(string target) { Asked.Add(target); return Problem(target); }
-        private static string? Problem(string target) => target == "MON-X" ? "Der Monitor ist nicht angeschlossen." : null;
-        public Task SetAsync(string monitor, string value, CancellationToken cancel) { Did.Add($"hdr {monitor} {value}"); return Task.CompletedTask; }
+        public string? Unavailable(string target) => null;
+        public Task CheckAsync(string monitor, string value) { Asked.Add(monitor); return monitor == "MON-X" ? throw new InvalidOperationException(StepHdr.NotThere) : Task.CompletedTask; }
+        public Task SetAsync(string monitor, string value, Action still, CancellationToken cancel) { still(); Did.Add($"hdr {monitor} {value}"); return Task.CompletedTask; }
         public Task CaptureAsync(string what, StepOrigin origin, CancellationToken cancel) { Did.Add($"capture {what} {origin}"); return Task.CompletedTask; }
     }
 
     [Fact]
-    public async Task Hdr_and_capture_say_calmly_that_they_are_not_there_yet_and_run_once_they_are()
+    public async Task Capture_says_calmly_that_it_is_not_there_yet_and_runs_once_it_is()
     {
-        foreach (var json in new[] { """{"type":"hdr","target":"all","value":"on"}""", """{"type":"capture","target":"screenshot"}""", """{"type":"capture","target":"replay"}""" })
+        foreach (var json in new[] { """{"type":"capture","target":"screenshot"}""", """{"type":"capture","target":"replay"}""" })
             Assert.Equal(StepTable.NotThereYet, await Refused(json));
         var lane = new Lane();
-        var actions = Actions(lane, lane);
-        await actions.CheckAsync(S("""{"type":"hdr","target":"all","value":"on"}"""), StepOrigin.Panel);
-        await actions.RunAsync(S("""{"type":"hdr","target":"all","value":"on"}"""), StepOrigin.Panel, CancellationToken.None);
-        await actions.RunAsync(S("""{"type":"capture","target":"replay"}"""), StepOrigin.Device, CancellationToken.None);
-        Assert.Equal(["hdr all on", "capture replay Device"], lane.Did);
-        Assert.Equal("Der Monitor ist nicht angeschlossen.", await Refused("""{"type":"hdr","target":"MON-X","value":"on"}""", actions));
+        await Actions(lane).RunAsync(S("""{"type":"capture","target":"replay"}"""), StepOrigin.Device, CancellationToken.None);
+        Assert.Equal(["capture replay Device"], lane.Did);
+    }
+
+    [Fact]
+    public async Task Hdr_is_looked_at_beforehand_and_asks_again_right_before_it_switches()
+    {
+        var lane = new Lane();
+        var actions = Actions(lane);
+        await actions.CheckAsync(S("""{"type":"hdr","target":"all","value":"toggle"}"""), StepOrigin.Panel);
+        await actions.RunAsync(S("""{"type":"hdr","target":"all","value":"toggle"}"""), StepOrigin.Panel, CancellationToken.None);
+        Assert.Equal(["hdr all toggle"], lane.Did);
+        Assert.Equal(StepHdr.NotThere, await Refused("""{"type":"hdr","target":"MON-X","value":"on"}""", actions));
+        await Assert.ThrowsAsync<TimeoutException>(() => actions.RunAsync(S("""{"type":"hdr","target":"all","value":"on"}"""), StepOrigin.Device, CancellationToken.None, () => throw new TimeoutException()));
+        Assert.Single(lane.Did);
     }
 
     [Fact]
@@ -463,7 +472,7 @@ public sealed class StepActionsTests : IDisposable
         foreach (var node in JsonNode.Parse(Repository.Read("tests/step-cases.json"))!["valid"]!.AsArray().Where(n => n!["type"]!.GetValue<string>() is not ("wait" or "app" or "script" or "file" or "folder" or "audio" or "audiodevice")))
         {
             var before = _calls.Count + _started.Count + lane.Did.Count;
-            await Actions(lane, lane).RunAsync(Step.Parse(node), StepOrigin.Panel, CancellationToken.None);
+            await Actions(lane).RunAsync(Step.Parse(node), StepOrigin.Panel, CancellationToken.None);
             Assert.True(_calls.Count + _started.Count + lane.Did.Count > before || node!["value"]?.ToString() is "on" or "off", node!.ToJsonString());
         }
     }

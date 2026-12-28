@@ -38,7 +38,7 @@ public sealed class StepAskTests : IDisposable
         public readonly List<string> Ran = [];
         public Action? During;
         public Task CheckAsync(Step step, StepOrigin origin) => Task.CompletedTask;
-        public Task<IReadOnlyList<string>> RunAsync(Step step, StepOrigin origin, CancellationToken cancel) { During?.Invoke(); Ran.Add(step.Target); return Task.FromResult<IReadOnlyList<string>>([]); }
+        public Task<IReadOnlyList<string>> RunAsync(Step step, StepOrigin origin, CancellationToken cancel, Action? still = null) { During?.Invoke(); Ran.Add(step.Target); return Task.FromResult<IReadOnlyList<string>>([]); }
         public string? NameOf(string kind, string target) => null;
     }
     private readonly Fake _fake = new();
