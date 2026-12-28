@@ -25,16 +25,19 @@ public sealed class PhotoService
     /// <summary>A folder (top level and up to two levels of sub-folders) or a list of single files.</summary>
     public sealed record Source(string? Folder, string[]? Files, string Name, DateTimeOffset Added);
 
-    /// <summary>EmberDeck's own folder for screenshots.</summary>
-    private readonly Func<string?> _captures;
+    private readonly Func<string?, Capture.ShotPlaces> _places;
     /// <summary>The person's own folder for screenshots, if there is one: a frame that shows a folder above it leaves them out on
     /// the PC as well. Devices get no screenshot without this, too (<see cref="Capture.CaptureFiles.StaysOnThePc"/>).</summary>
     internal Func<string?> ShotFolder { get; set; } = () => null;
 
-    public PhotoService(string? path = null) : this(path, Capture.CaptureFiles.UsualShots) { }
-    internal PhotoService(string? path, Func<string?> captures)
+    /// <summary>Where screenshots lie right now; the slideshow of a device asks as well.</summary>
+    internal Capture.ShotPlaces Shots() => _places(ShotFolder());
+
+    public PhotoService(string? path = null) : this(path, chosen => Capture.CaptureFiles.Places(chosen)) { }
+    /// <param name="places">From the folder the person has chosen to all places of screenshots.</param>
+    internal PhotoService(string? path, Func<string?, Capture.ShotPlaces> places)
     {
-        _captures = captures;
+        _places = places;
         _path = path ?? AppPaths.FilePath("photos.json");
         _sources = Load(_path, out _unreadable);
     }
@@ -76,9 +79,19 @@ public sealed class PhotoService
         if (dialog.ShowDialog(owner) != true) return null;
         var folder = dialog.FolderName;
         LauncherService.RequireDrivePath(folder, "Ordner");
-        var count = Pictures(folder, out _, except: Private(folder)).Count;
-        if (count == 0) throw new InvalidDataException("In diesem Ordner liegen keine Bilder.");
+        var count = Usable(folder);
         return Register(new Source(folder, null, Path.GetFileName(Path.TrimEndingDirectorySeparator(folder)), DateTimeOffset.UtcNow), "folder", count);
+    }
+
+    /// <summary>How many pictures of a folder a frame can show.</summary>
+    /// <exception cref="InvalidDataException">None; the message is one for the interface.</exception>
+    internal int Usable(string folder)
+    {
+        var kept = false;
+        var count = Pictures(folder, out _, except: Private(folder, () => kept = true)).Count;
+        if (count == 0 && kept) throw new InvalidDataException("In diesem Ordner liegen nur Bildschirmfotos. Wähle dafür genau ihren Ordner.");
+        if (count == 0) throw new InvalidDataException("In diesem Ordner liegen keine Bilder.");
+        return count;
     }
 
     public object? PickFiles(Window owner)
@@ -109,27 +122,28 @@ public sealed class PhotoService
     {
         Source? source;
         lock (_gate) _sources.TryGetValue(id, out source);
-        if (source == null) return new { found = false, exists = false, unsupported = 0, missing = 0, items = Array.Empty<object>(), truncated = false };
+        if (source == null) return new { found = false, exists = false, unsupported = 0, missing = 0, items = Array.Empty<object>(), truncated = false, kept = false };
         // exists: the folder (or at least one chosen file) is still there; unsupported: pictures in a format the frame
         // cannot show (HEIC, TIFF, RAW …), so an empty frame can say why instead of "moved or renamed".
         var exists = source.Folder != null ? Directory.Exists(source.Folder) : source.Files!.Any(File.Exists);
-        var truncated = false;
+        // kept: screenshots were left out, so an empty frame does not say that there are no pictures.
+        var (truncated, kept) = (false, false);
         var files = source.Folder != null
-            ? (exists ? Pictures(source.Folder, out truncated, except: Private(source.Folder)).ToArray() : [])
+            ? (exists ? Pictures(source.Folder, out truncated, except: Private(source.Folder, () => kept = true)).ToArray() : [])
             : source.Files!.Where(File.Exists).ToArray();
         var unsupported = source.Folder != null && exists && files.Length == 0 ? CountUnsupported(source.Folder) : 0;
         var missing = source.Files == null ? 0 : source.Files.Length - files.Length;
         var root = source.Folder ?? "";
-        var captures = _captures();
+        var shots = Shots();
         var items = files.Select(file =>
         {
             DateTimeOffset date;
             try { date = File.GetLastWriteTimeUtc(file); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { date = DateTimeOffset.MinValue; }
             var relative = source.Folder != null ? Path.GetRelativePath(root, file) : Array.IndexOf(source.Files!, file).ToString();
             return new { url = Url(id, relative), name = Path.GetFileNameWithoutExtension(file), date = date.ToUnixTimeMilliseconds(),
-                onPc = source.Folder != null && Capture.CaptureFiles.StaysOnThePc(file, captures) };
+                onPc = source.Folder != null && Capture.CaptureFiles.StaysOnThePc(file, shots) };
         }).ToArray();
-        return new { found = items.Length > 0, exists, unsupported, missing, items, truncated };
+        return new { found = items.Length > 0, exists, unsupported, missing, items, truncated, kept };
     }
 
     /// <summary>The answer of <see cref="List"/> as a device gets it: without the pictures marked "onPc", so that it learns not
@@ -140,19 +154,27 @@ public sealed class PhotoService
         var theirs = items.Where(item => item is JsonObject picture && picture["onPc"] is JsonValue mark && mark.TryGetValue<bool>(out var stays) && stays).ToArray();
         foreach (var item in theirs) items.Remove(item);
         foreach (var item in items) (item as JsonObject)?.Remove("onPc");
+        if (theirs.Length > 0) answer["kept"] = true;
         if (theirs.Length > 0 && items.Count == 0) answer["found"] = false;
         return answer;
     }
 
     /// <summary>Screenshots of EmberDeck below a folder that a frame shows: somebody who wants their holidays on the deck does not
     /// want yesterday's chat there. Whoever chooses exactly the folder of the screenshots gets them.</summary>
-    private Func<string, bool> Private(string frame)
+    /// <param name="found">Called for every one that is left out.</param>
+    private Func<string, bool> Private(string frame, Action? found = null)
     {
-        var (usual, own) = (_captures(), ShotFolder());
+        var shots = Shots();
+        var (usual, own) = (shots.Usual, shots.Chosen);
         if (usual != null && (Same(frame, usual) || GameService.IsInside(frame, usual))) usual = null;
         if (own != null && Same(frame, own)) own = null;
-        return file => (usual != null && GameService.IsInside(file, usual))
-            || (own != null && Capture.CaptureFiles.IsShotName(file) && Same(Path.GetDirectoryName(file)!, own));
+        return file =>
+        {
+            var below = (usual != null && GameService.IsInside(file, usual)) || (own != null && Same(Path.GetDirectoryName(file)!, own));
+            if (!below || !Capture.CaptureFiles.StaysOnThePc(file, shots)) return false;
+            found?.Invoke();
+            return true;
+        };
     }
     private static bool Same(string a, string b) => string.Equals(Path.TrimEndingDirectorySeparator(a), Path.TrimEndingDirectorySeparator(b), StringComparison.OrdinalIgnoreCase);
 
@@ -212,10 +234,10 @@ public sealed class PhotoService
         {
             if (!Directory.Exists(source.Folder)) return handed;
             var linked = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-            var captures = _captures();
+            var shots = Shots();
             foreach (var file in Pictures(source.Folder, out _, except: Private(source.Folder)))
             {
-                if (Capture.CaptureFiles.StaysOnThePc(file, captures)) continue;
+                if (Capture.CaptureFiles.StaysOnThePc(file, shots)) continue;
                 var relative = Path.GetRelativePath(source.Folder, file);
                 if (!BelowLink(source.Folder, relative, linked)) handed[Url(id, relative)[prefix.Length..]] = file;
             }

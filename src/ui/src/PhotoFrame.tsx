@@ -22,8 +22,8 @@ const DeviceEmpty = lazyPart(() => import("./widgets/direct/DeviceEmpty").then((
 export const photosNormalSize = { width: 74, height: 36, asked: true } as const;
 
 /** exists: the folder is still there; unsupported: pictures in formats the frame does not show (HEIC, TIFF …);
- * truncated: the folder holds more pictures than the frame lists. */
-export type Listing = { found: boolean; exists?: boolean; unsupported?: number; missing: number; items: Picture[]; truncated?: boolean };
+ * truncated: the folder holds more pictures than the frame lists; kept: screenshots of EmberDeck were left out. */
+export type Listing = { found: boolean; exists?: boolean; unsupported?: number; missing: number; items: Picture[]; truncated?: boolean; kept?: boolean };
 
 /** Buttons to choose a folder or single pictures; the choice goes straight into this widget. */
 export function PhotoPicker({ onPicked, compact = false }: { onPicked: (source: PhotoSource) => void; compact?: boolean }) {
@@ -147,6 +147,8 @@ export function PhotoFrame({ widget }: { widget: Widget }) {
     const unfit = listing.exists && source.kind !== "files";
     return <FrameNote title={unfit ? t("Keine passenden Bilder") : t("Bilder nicht gefunden")}
       detail={!unfit ? t("„{name}“ wurde verschoben, umbenannt oder ist auf diesem PC nicht vorhanden.", { name: source.name })
+        : listing.kept ? onDevice ? t("In „{name}“ liegen Bildschirmfotos. EmberDeck zeigt sie nur am PC.", { name: source.name })
+          : t("In „{name}“ liegen Bildschirmfotos. Um sie zu zeigen, wähle genau ihren Ordner.", { name: source.name })
         : listing.unsupported ? t("„{name}“ enthält {n} Bilder in einem Format, das der Bilderrahmen nicht zeigt (z. B. HEIC oder TIFF). Unterstützt: JPG, PNG, WebP, GIF, BMP, AVIF.", { name: source.name, n: listing.unsupported })
           : t("Der Ordner „{name}“ enthält keine unterstützten Bilder (JPG, PNG, WebP, GIF, BMP, AVIF).", { name: source.name })}>
       <PhotoPicker onPicked={choose} compact />

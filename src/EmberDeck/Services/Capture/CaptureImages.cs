@@ -15,8 +15,25 @@ internal static class CaptureImages
     public const long MostBytes = 256_000_000;
     private static ReadOnlySpan<byte> PngStart => [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A];
 
-    /// <summary>The whole picture, exactly as it is.</summary>
-    public static byte[] Png(CapturedPicture picture) => Save(new PngBitmapEncoder(), picture);
+    /// <summary>The note in every screenshot that says who made it, as cameras and picture programs write it. By it a picture
+    /// frame knows ours from those of other programs, also after it was renamed (<see cref="CaptureFiles.StaysOnThePc"/>).</summary>
+    private static ReadOnlySpan<byte> Note => "Software\0EmberDeck screenshot"u8;
+    /// <summary>The note as a part of a PNG: its length, its kind, the note, and the checksum of the last two.</summary>
+    private static byte[] NotePart { get; } = [0, 0, 0, (byte)Note.Length, .. "tEXt"u8, .. Note, 0x72, 0xB3, 0x68, 0xEB];
+    /// <summary>Where the first part of every PNG ends, which describes the picture.</summary>
+    private const int AfterHeader = 33;
+    /// <summary>So much of a file is enough to find the note, also when another program has put its own parts before it.</summary>
+    public const int NoteWithin = 4096;
+
+    /// <summary>The whole picture, exactly as it is, with our note.</summary>
+    public static byte[] Png(CapturedPicture picture)
+    {
+        var plain = Save(new PngBitmapEncoder(), picture).AsSpan();
+        return [.. plain[..AfterHeader], .. NotePart, .. plain[AfterHeader..]];
+    }
+
+    /// <summary>Whether a file that begins like this is a PNG with our note.</summary>
+    public static bool IsOurs(ReadOnlySpan<byte> start) => start.StartsWith(PngStart) && start[..Math.Min(start.Length, NoteWithin)].IndexOf(Note) >= 0;
 
     /// <summary>For the card and the view, at most <paramref name="edge"/> pixels on its longer side, never enlarged.</summary>
     public static byte[] Jpeg(CapturedPicture picture, int edge, int quality) => Save(new JpegBitmapEncoder { QualityLevel = quality }, Smaller(picture, edge));

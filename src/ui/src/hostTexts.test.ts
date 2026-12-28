@@ -38,6 +38,13 @@ const internal = new Set([
   // ProcessSampler: the regular update logs it ("poll-fail-processes"); the detail views show "Die Programmliste ist
   // gerade nicht lesbar." instead.
   "NtQuerySystemInformation: list keeps growing",
+  // Services/Capture: every failure in there comes out as a CaptureException with a word of its own (CaptureError).
+  "Not a PNG.",
+  "The picture is too large.",
+  "The file is too large.",
+  "This Windows has no IDXGIAdapter1.",
+  "The device has no IDXGIDevice.",
+  "The file cannot be read any further.",
 ]);
 
 describe("host texts", () => {

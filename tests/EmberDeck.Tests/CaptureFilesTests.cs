@@ -231,8 +231,8 @@ public sealed class CaptureFilesTests : IDisposable
 
     [Theory]
     [InlineData(@"C:\a\Screenshot 2026-12-28 20-14-05.png", true)] [InlineData(@"C:\a\Star Miner 2026-12-28 20-14-05 2.png", true)] [InlineData(@"Größe 東京 2026-12-28 20-14-05 - Kopie.PNG", true)]
-    [InlineData(@"C:\a 2026-12-28 20-14-05\Beach.png", false)] [InlineData("Holiday 2026-12-28 20-14-05.jpg", false)] [InlineData("Holiday 2026-12-28.png", false)] [InlineData("2026-12-28 20-14-05.png", false)]
-    public void A_screenshot_is_known_by_its_name(string file, bool ours) => Assert.Equal(ours, CaptureFiles.IsShotName(file));
+    [InlineData(@"C:\a 2026-12-28 20-14-05\Beach.png", false)] [InlineData("Holiday 2026-12-28 20-14-05.jpg", true)] [InlineData("Holiday 2026-12-28 20-14-05 - Copy.webp", true)] [InlineData("Holiday 2026-12-28 20-14-05.mp4", false)] [InlineData("Holiday 2026-12-28 20-14-051.png", false)] [InlineData("Holiday 2026-12-28.png", false)] [InlineData("2026-12-28 20-14-05.png", false)]
+    public void A_picture_that_could_be_a_screenshot_is_known_by_its_name(string file, bool ours) => Assert.Equal(ours, CaptureFiles.IsShotName(file));
 
     [Fact]
     public void The_same_clip_can_go_to_another_folder_after_a_failure()

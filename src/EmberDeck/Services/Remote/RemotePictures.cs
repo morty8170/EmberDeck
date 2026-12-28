@@ -51,8 +51,8 @@ public sealed partial class RemotePictures
         public Func<string, IReadOnlyDictionary<string, string>?> PhotoList { get; init; } = _ => null;
         public Func<string?> MediaFolder { get; init; } = () => null;
         public Func<string?> SlidesFolder { get; init; } = () => null;
-        /// <summary>EmberDeck's own folder for screenshots, which never go out.</summary>
-        public Func<string?> Captures { get; init; } = Capture.CaptureFiles.UsualShots;
+        /// <summary>Where screenshots lie, which never go out.</summary>
+        public Func<Capture.ShotPlaces> Shots { get; init; } = () => Capture.CaptureFiles.Places(null);
     }
 
     /// <summary>A frame's list is used this long; a key that is not in it reads the folder again once it is older than
@@ -74,6 +74,7 @@ public sealed partial class RemotePictures
         PhotoList = photos.Handed,
         MediaFolder = () => backgrounds.MediaFolder,
         SlidesFolder = () => backgrounds.SlidesFolder,
+        Shots = photos.Shots,
     })
     {
         ArgumentNullException.ThrowIfNull(covers);
@@ -170,8 +171,8 @@ public sealed partial class RemotePictures
     /// <summary>A slide, but never a screenshot of EmberDeck: a device that may take one knows the second and so its name.</summary>
     private RemotePicture? Slide(string key)
     {
-        var captures = _sources.Captures();
-        return InFolder(_sources.SlidesFolder(), key, SlideLimit, file => !Capture.CaptureFiles.StaysOnThePc(file, captures));
+        var shots = _sources.Shots();
+        return InFolder(_sources.SlidesFolder(), key, SlideLimit, file => !Capture.CaptureFiles.StaysOnThePc(file, shots));
     }
 
     /// <summary>A picture of <paramref name="folder"/> (top level, in the order the background service lists them) whose

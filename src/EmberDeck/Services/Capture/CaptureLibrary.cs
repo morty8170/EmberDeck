@@ -10,6 +10,8 @@ namespace EmberDeck.Services.Capture;
 internal sealed partial class CaptureLibrary
 {
     public const string Host = "captures.emberdeck.local";
+    /// <summary>The list. It exists as soon as something was captured once.</summary>
+    public const string FileName = "captures.json";
     public const int Keep = 24, SmallEdge = 640, SmallQuality = 85, LargeEdge = 1920, LargeQuality = 88;
     private const int LongestPath = 259;
 
@@ -20,6 +22,7 @@ internal sealed partial class CaptureLibrary
     private readonly string _file, _previews;
     private readonly Func<string, bool> _ready;
     private readonly Action<string, string> _write;
+    private readonly Action<string, byte[]> _draw;
     /// <summary>For the fields only: never held while a disk is read or written, because the dashboard's thread takes it.</summary>
     private readonly object _gate = new();
     /// <summary>One look at the disk at a time, so that nothing is made twice. Always taken before <see cref="_filing"/>.</summary>
@@ -43,14 +46,16 @@ internal sealed partial class CaptureLibrary
     /// <param name="root">The data folder.</param>
     /// <param name="ready">Whether the drive of a path is there.</param>
     /// <param name="write">Writes captures.json (path, text).</param>
-    public CaptureLibrary(ICaptureShell shell, string? root = null, Func<string, bool>? ready = null, Action<string, string>? write = null)
+    /// <param name="draw">Writes a preview (path, JPEG).</param>
+    public CaptureLibrary(ICaptureShell shell, string? root = null, Func<string, bool>? ready = null, Action<string, string>? write = null, Action<string, byte[]>? draw = null)
     {
         _shell = shell;
         root ??= AppPaths.Root;
-        _file = Path.Combine(root, "captures.json");
+        _file = Path.Combine(root, FileName);
         _previews = Path.Combine(root, "captures");
         _ready = ready ?? DriveReady;
         _write = write ?? ((path, text) => AtomicFile.WriteAllText(path, text));
+        _draw = draw ?? ((path, jpeg) => AtomicFile.WriteAllBytes(path, jpeg));
         Load();
     }
 
@@ -95,7 +100,15 @@ internal sealed partial class CaptureLibrary
     }
 
     /// <summary>The large preview, which is made after the person has already seen the small one.</summary>
-    public void AddLarge(string id, byte[] jpeg) { if (Find(id) != null) WritePreview(id, true, jpeg); }
+    public void AddLarge(string id, byte[] jpeg)
+    {
+        if (Find(id) == null) return;
+        WritePreview(id, true, jpeg);
+        LeaveNone(id);
+    }
+    /// <summary>After previews were written: an entry leaves first and its previews go then, so one that has left meanwhile may
+    /// have been cleared up too early.</summary>
+    private void LeaveNone(string id) { if (Find(id) == null) RemovePreviews(id); }
 
     /// <summary>Newest first. Files that were deleted are gone from the list afterwards, edited ones have new previews.</summary>
     public IReadOnlyList<CaptureItem> List()
@@ -157,9 +170,9 @@ internal sealed partial class CaptureLibrary
         lock (_gate)
         {
             var at = _entries.FindIndex(e => e.Id == entry.Id);
-            if (at < 0) return changed;
-            _entries[at] = changed;
+            if (at >= 0) _entries[at] = changed;
         }
+        LeaveNone(entry.Id);
         Save();
         return changed;
     }
@@ -310,7 +323,7 @@ internal sealed partial class CaptureLibrary
     /// <summary>A capture without a preview is still a capture: the picture place stays empty.</summary>
     private void WritePreview(string id, bool large, byte[] jpeg)
     {
-        try { lock (_drawing) AtomicFile.WriteAllBytes(PreviewPath(id, large), jpeg); }
+        try { lock (_drawing) _draw(PreviewPath(id, large), jpeg); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("capture-preview", ex); }
     }
     private void RemovePreviews(string id) { Delete(PreviewPath(id, false)); Delete(PreviewPath(id, true)); }

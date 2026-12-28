@@ -14,7 +14,7 @@ public sealed class CaptureLibraryTests : IDisposable
     private bool _driveThere = true;
     public void Dispose() => _folders.Dispose();
 
-    private CaptureLibrary Library(Action<string, string>? write = null) => new(_shell, _folders.Data, _ => _driveThere, write);
+    private CaptureLibrary Library(Action<string, string>? write = null, Action<string, byte[]>? draw = null) => new(_shell, _folders.Data, _ => _driveThere, write, draw);
     private static string Id(int n) => n.ToString("x32");
     private static string Url(string id, string more = "") => $"https://captures.emberdeck.local/{id}{more}";
     private string Preview(string id, string more = "") => Path.Combine(_folders.Data, "captures", id + more + ".jpg");
@@ -215,6 +215,45 @@ public sealed class CaptureLibraryTests : IDisposable
         Assert.False(Assert.Single(library.List()).Bin);
         Assert.False(library.Delete(Id(3), permanent: false));
         Assert.True(File.Exists(third));
+    }
+
+    [Fact]
+    public void A_preview_that_is_ready_too_late_leaves_no_copy_of_a_deleted_capture()
+    {
+        var library = Library();
+        Shot(library, 1);
+        Assert.True(library.Delete(Id(1), permanent: false));
+        library.AddLarge(Id(1), [1]);
+        Assert.Empty(Directory.GetFiles(Path.Combine(_folders.Data, "captures")));
+
+        // Deleted exactly while it is being written.
+        CaptureLibrary? between = null;
+        between = Library(draw: (path, jpeg) =>
+        {
+            if (path.EndsWith(".large.jpg", StringComparison.Ordinal)) Assert.True(between!.Delete(Id(2), permanent: false));
+            File.WriteAllBytes(path, jpeg);
+        });
+        Shot(between, 2);
+        Assert.Equal(0, between.Count);
+        Assert.Empty(Directory.GetFiles(Path.Combine(_folders.Data, "captures")));
+    }
+
+    [Fact]
+    public void A_capture_that_leaves_the_list_while_its_previews_are_made_anew_leaves_none_behind()
+    {
+        var pushed = false; CaptureLibrary? library = null;
+        library = Library(draw: (path, jpeg) =>
+        {
+            if (pushed && path == Preview(Id(1))) { pushed = false; foreach (var n in Enumerable.Range(2, 24)) Shot(library!, n, 40, 20); }
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllBytes(path, jpeg);
+        });
+        var file = Shot(library, 1);
+        File.WriteAllBytes(file, CaptureImages.Png(FakeEngine.Plain(30, 60, 0, 0, 0))); // cropped
+        pushed = true;
+        library.List();
+        Assert.False(library.Has(Id(1)));
+        Assert.False(File.Exists(Preview(Id(1)))); Assert.False(File.Exists(Preview(Id(1), ".large")));
     }
 
     [Fact]

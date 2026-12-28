@@ -1058,7 +1058,7 @@ public sealed class RemoteCommandsTests
         Assert.Equal(NotGranted, (await Refused(table, phone, "photos.list", """{"id":"fedcba9876543210"}""")).Message);
         // Captures the PC shows in a frame of its own stay there: neither address nor name goes out.
         host.Answers["photos.list"] = _ => JsonNode.Parse("""{"found":true,"items":[{"url":"https://photos.emberdeck.local/0123456789abcdef/Secret%202026-12-28%2020-14-05.png","name":"Secret 2026-12-28 20-14-05","date":1,"onPc":true}]}""");
-        Assert.Equal("""{"found":false,"items":[]}""", (await table.RunAsync(phone, "photos.list", A("""{"id":"0123456789abcdef"}""")))!.ToJsonString());
+        Assert.Equal("""{"found":false,"items":[],"kept":true}""", (await table.RunAsync(phone, "photos.list", A("""{"id":"0123456789abcdef"}""")))!.ToJsonString());
     }
 
     [Fact]
