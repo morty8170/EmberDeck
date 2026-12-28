@@ -6,7 +6,7 @@ namespace EmberDeck.Services.Capture;
 /// <summary>The last captures: captures.json with where they lie, and small previews of them in the folder "captures". The
 /// pictures and clips themselves lie in the person's folders and are never deleted because they leave this list. The outside
 /// knows a capture only by its random id; no path is taken or given. Looks at the disk, so never on the dashboard's thread
-/// (except <see cref="Count"/> and <see cref="Attach"/>). Failures are <see cref="CaptureException"/>.</summary>
+/// (except <see cref="Count"/>, <see cref="Has"/>, <see cref="Serve"/> and <see cref="Attach"/>, which never wait for a drive). Failures are <see cref="CaptureException"/>.</summary>
 internal sealed partial class CaptureLibrary
 {
     public const string Host = "captures.emberdeck.local";
@@ -19,11 +19,19 @@ internal sealed partial class CaptureLibrary
     private readonly ICaptureShell _shell;
     private readonly string _file, _previews;
     private readonly Func<string, bool> _ready;
+    private readonly Action<string, string> _write;
+    /// <summary>For the fields only: never held while a disk is read or written, because the dashboard's thread takes it.</summary>
     private readonly object _gate = new();
-    /// <summary>One look at the disk at a time, so that nothing is made twice. Always taken before <see cref="_gate"/>.</summary>
+    /// <summary>One look at the disk at a time, so that nothing is made twice. Always taken before <see cref="_filing"/>.</summary>
     private readonly object _looking = new();
+    /// <summary>captures.json is read and written by one thread at a time. Always taken before <see cref="_gate"/>.</summary>
+    private readonly object _filing = new();
+    /// <summary>While a preview is written, so that a half one is really one a crash has left.</summary>
+    private readonly object _drawing = new();
+    /// <summary>Newest first.</summary>
     private List<Entry> _entries = [];
-    private bool _read;
+    private volatile int _count;
+    private volatile bool _read;
     private readonly HashSet<string> _noBin = [];
     /// <summary>Pictures whose file does not exist yet.</summary>
     private readonly Dictionary<string, byte[]> _shown = [];
@@ -34,24 +42,26 @@ internal sealed partial class CaptureLibrary
 
     /// <param name="root">The data folder.</param>
     /// <param name="ready">Whether the drive of a path is there.</param>
-    public CaptureLibrary(ICaptureShell shell, string? root = null, Func<string, bool>? ready = null)
+    /// <param name="write">Writes captures.json (path, text).</param>
+    public CaptureLibrary(ICaptureShell shell, string? root = null, Func<string, bool>? ready = null, Action<string, string>? write = null)
     {
         _shell = shell;
         root ??= AppPaths.Root;
         _file = Path.Combine(root, "captures.json");
         _previews = Path.Combine(root, "captures");
         _ready = ready ?? DriveReady;
-        lock (_gate) Load();
+        _write = write ?? ((path, text) => AtomicFile.WriteAllText(path, text));
+        Load();
     }
 
     public static string NewId() => Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
 
-    public int Count { get { lock (_gate) return _entries.Count; } }
+    public int Count => _count;
     public bool Has(string id) => Find(id) != null;
 
     /* ---------------- into the list, and out of it ---------------- */
 
-    /// <summary>A finished file. The oldest entry leaves the list for it, its file stays.</summary>
+    /// <summary>A finished file. The oldest other entry leaves the list for it, its file stays.</summary>
     /// <param name="preview">JPEG, <see cref="SmallEdge"/>.</param>
     public CaptureItem Add(string id, CaptureKind kind, string path, DateTimeOffset at, int width, int height, double? seconds, bool black, byte[] preview)
     {
@@ -61,17 +71,24 @@ internal sealed partial class CaptureLibrary
         var (bytes, written) = look ?? (0, 0);
         var entry = new Entry(id, kind, path, at.ToUnixTimeMilliseconds(), width, height, seconds, bytes, written, black);
         WritePreview(id, false, preview);
-        Entry[] gone;
+        var gone = new List<Entry>();
+        Load();
         lock (_gate)
         {
-            Load();
             _entries.RemoveAll(e => e.Id == id);
-            _entries.Insert(0, entry);
-            gone = [.. _entries.Skip(Keep)];
-            _entries.RemoveRange(_entries.Count - gone.Length, gone.Length);
+            // By the moment of the capture: one that had to wait for its drive does not stand before a newer one.
+            var place = _entries.FindIndex(e => e.At <= entry.At);
+            _entries.Insert(place < 0 ? _entries.Count : place, entry);
+            while (_entries.Count > Keep)
+            {
+                var oldest = _entries.FindLastIndex(e => e.Id != id);
+                gone.Add(_entries[oldest]);
+                _entries.RemoveAt(oldest);
+            }
+            _count = _entries.Count;
             _shown.Remove(id);
-            Save();
         }
+        Save();
         foreach (var old in gone) RemovePreviews(old.Id);
         Changed?.Invoke();
         return Item(entry, away: false);
@@ -85,8 +102,9 @@ internal sealed partial class CaptureLibrary
     {
         lock (_looking)
         {
+            Load();
             Entry[] entries;
-            lock (_gate) { Load(); entries = [.. _entries]; }
+            lock (_gate) entries = [.. _entries];
             var items = new List<CaptureItem>();
             var gone = new HashSet<string>();
             foreach (var entry in entries)
@@ -100,6 +118,23 @@ internal sealed partial class CaptureLibrary
             }
             if (gone.Count > 0) Remove(gone);
             return items;
+        }
+    }
+
+    /// <summary>Captures that were deleted with another program leave the list, and their previews go with them: nobody should
+    /// find a readable copy of what the person has thrown away. Cheap, makes no preview anew.</summary>
+    public void Forget()
+    {
+        lock (_looking)
+        {
+            Load();
+            Entry[] entries;
+            lock (_gate) entries = [.. _entries];
+            var gone = new HashSet<string>();
+            foreach (var entry in entries)
+                try { if (_ready(entry.Path) && Look(entry.Path) == null) gone.Add(entry.Id); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow("capture-look", ex); } // not "deleted"
+            if (gone.Count > 0) Remove(gone);
         }
     }
 
@@ -117,13 +152,15 @@ internal sealed partial class CaptureLibrary
                 WritePreview(entry.Id, true, CaptureImages.Jpeg(picture, LargeEdge, LargeQuality));
                 changed = changed with { Width = picture.Width, Height = picture.Height, Black = CaptureImages.IsBlack(small) };
             }
-            // Windows' picture parts have many kinds of errors for a file that is not whole.
-            catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Swallow("capture-preview", ex); return entry; }
+            // Windows' picture parts have many kinds of errors for a file that is not whole. One picture never costs the list.
+            catch (Exception ex) { Log.Swallow("capture-preview", ex); return entry; }
         lock (_gate)
         {
             var at = _entries.FindIndex(e => e.Id == entry.Id);
-            if (at >= 0) { _entries[at] = changed; Save(); }
+            if (at < 0) return changed;
+            _entries[at] = changed;
         }
+        Save();
         return changed;
     }
 
@@ -132,28 +169,33 @@ internal sealed partial class CaptureLibrary
         lock (_gate)
         {
             if (_entries.RemoveAll(e => ids.Contains(e.Id)) == 0) return;
+            _count = _entries.Count;
             _noBin.ExceptWith(ids);
-            Save();
         }
+        Save();
         foreach (var id in ids) RemovePreviews(id);
         Changed?.Invoke();
     }
 
-    /// <summary>At the start: previews that belong to nothing any more, because EmberDeck ended in between.</summary>
+    /// <summary>At the start: captures that were deleted while EmberDeck did not run, previews that belong to nothing any more
+    /// and half ones, because EmberDeck ended in between.</summary>
     public void Tidy()
     {
+        Forget();
         lock (_looking)
             try
             {
+                if (!_read || !Directory.Exists(_previews)) return;
+                var files = Directory.GetFiles(_previews);
                 HashSet<string> known;
-                lock (_gate) { Load(); if (!_read) return; known = [.. _entries.Select(e => e.Id)]; }
-                if (!Directory.Exists(_previews)) return;
-                foreach (var file in Directory.EnumerateFiles(_previews, "*.jpg").ToArray())
-                    if (Preview().Match(Path.GetFileName(file)) is { Success: true } ours && !known.Contains(ours.Groups[1].Value)) Delete(file);
+                lock (_gate) known = [.. _entries.Select(e => e.Id), .. _shown.Keys]; // the shown ones are on their way into the list
+                foreach (var file in files)
+                    if (Preview().Match(Path.GetFileName(file)) is { Success: true } ours && (ours.Groups[2].Success || !known.Contains(ours.Groups[1].Value)))
+                        lock (_drawing) Delete(file);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow("capture-tidy", ex); }
     }
-    [GeneratedRegex(@"\A([0-9a-f]{32})(?:\.large)?\.jpg\z", RegexOptions.CultureInvariant)] private static partial Regex Preview();
+    [GeneratedRegex(@"\A([0-9a-f]{32})(?:\.large)?\.jpg(\.tmp)?\z", RegexOptions.CultureInvariant)] private static partial Regex Preview();
 
     /* ---------------- what the person does with one ---------------- */
 
@@ -173,7 +215,7 @@ internal sealed partial class CaptureLibrary
             var file = ReadFile(entry.Path);
             return _shell.CopyPicture(CaptureImages.Read(file), file);
         }
-        catch (Exception ex) when (ex is not (OutOfMemoryException or CaptureException)) { Log.Swallow("capture-copy", ex); throw new CaptureException(CaptureFiles.ErrorOf(ex), ex); }
+        catch (Exception ex) when (ex is not CaptureException) { Log.Swallow("capture-copy", ex); throw new CaptureException(CaptureFiles.ErrorOf(ex), ex); }
     }
 
     /// <summary>Into the recycle bin.</summary>
@@ -268,7 +310,7 @@ internal sealed partial class CaptureLibrary
     /// <summary>A capture without a preview is still a capture: the picture place stays empty.</summary>
     private void WritePreview(string id, bool large, byte[] jpeg)
     {
-        try { AtomicFile.WriteAllBytes(PreviewPath(id, large), jpeg); }
+        try { lock (_drawing) AtomicFile.WriteAllBytes(PreviewPath(id, large), jpeg); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("capture-preview", ex); }
     }
     private void RemovePreviews(string id) { Delete(PreviewPath(id, false)); Delete(PreviewPath(id, true)); }
@@ -300,26 +342,36 @@ internal sealed partial class CaptureLibrary
     private static byte[] ReadFile(string path)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        if (stream.Length > CaptureImages.MostBytes) throw new InvalidDataException("The file is too large.");
         var bytes = new byte[stream.Length];
         stream.ReadExactly(bytes);
         return bytes;
     }
 
     /// <summary>Reads the list once. A file that another program holds is read later and never overwritten until then; what has
-    /// come meanwhile stands before it. Under <see cref="_gate"/>.</summary>
+    /// come meanwhile joins it.</summary>
     private void Load()
     {
         if (_read) return;
-        JsonObject? json;
-        try { json = AtomicFile.TryReadJson(_file, "captures"); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow("captures", ex); return; }
-        _read = true;
-        var known = _entries.Count;
-        IEnumerable<Entry> stored = [];
-        try { stored = (json?["items"] as JsonArray ?? []).Select(Stored).OfType<Entry>().ToArray(); }
-        catch (ArgumentException ex) { Log.Error("captures-broken", ex); } // the same field twice
-        _entries = [.. _entries.Concat(stored).DistinctBy(e => e.Id).Take(Keep)];
-        if (known > 0) Save();
+        lock (_filing)
+        {
+            if (_read) return;
+            JsonObject? json;
+            try { json = AtomicFile.TryReadJson(_file, "captures"); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow("captures", ex); return; }
+            Entry[] stored = [];
+            try { stored = [.. (json?["items"] as JsonArray ?? []).Select(Stored).OfType<Entry>()]; }
+            catch (ArgumentException ex) { Log.Error("captures-broken", ex); } // the same field twice
+            bool more;
+            lock (_gate)
+            {
+                more = _entries.Count > 0;
+                _entries = [.. _entries.Concat(stored).DistinctBy(e => e.Id).OrderByDescending(e => e.At).Take(Keep)];
+                _count = _entries.Count;
+                _read = true;
+            }
+            if (more) Save();
+        }
     }
 
     /// <summary>An entry of the file, or null when it is none of ours: opening, copying and deleting go by it, so it names only a
@@ -339,18 +391,23 @@ internal sealed partial class CaptureLibrary
     private static bool OnDrive(string path) => path.Length is > 3 and <= LongestPath && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] == '\\'
         && path.IndexOf(':', 2) < 0 && path.IndexOfAny(Path.GetInvalidPathChars()) < 0 && Path.GetFullPath(path) == path;
 
-    /// <summary>Under <see cref="_gate"/>.</summary>
+    /// <summary>Writes the list as it is now. Two at the same time write one after the other, so the last one has everything.</summary>
     private void Save()
     {
-        if (!_read) return;
-        var items = new JsonArray();
-        foreach (var e in _entries)
-            items.Add((JsonNode)new JsonObject
-            {
-                ["id"] = e.Id, ["kind"] = CaptureWords.Word(e.Kind), ["path"] = e.Path, ["at"] = e.At, ["width"] = e.Width, ["height"] = e.Height, ["seconds"] = e.Seconds,
-                ["bytes"] = e.Bytes, ["written"] = e.Written, ["black"] = e.Black,
-            });
-        try { AtomicFile.WriteAllText(_file, new JsonObject { ["version"] = 1, ["items"] = items }.ToJsonString(JsonOptions.Pretty)); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("captures", ex); } // the list holds for this run
+        lock (_filing)
+        {
+            if (!_read) return;
+            Entry[] entries;
+            lock (_gate) entries = [.. _entries];
+            var items = new JsonArray();
+            foreach (var e in entries)
+                items.Add((JsonNode)new JsonObject
+                {
+                    ["id"] = e.Id, ["kind"] = CaptureWords.Word(e.Kind), ["path"] = e.Path, ["at"] = e.At, ["width"] = e.Width, ["height"] = e.Height, ["seconds"] = e.Seconds,
+                    ["bytes"] = e.Bytes, ["written"] = e.Written, ["black"] = e.Black,
+                });
+            try { _write(_file, new JsonObject { ["version"] = 1, ["items"] = items }.ToJsonString(JsonOptions.Pretty)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("captures", ex); } // the list holds for this run
+        }
     }
 }

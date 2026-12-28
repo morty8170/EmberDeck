@@ -23,6 +23,8 @@ public sealed class CaptureServiceTests : IAsyncLifetime
     private long? _free = 1L << 40;
     private bool _odd;
     private string? _front;
+    /// <summary>Something that happens exactly while the service asks where the session is, or whether it is a remote one.</summary>
+    private Action? _asking, _askingRemote;
 
     public CaptureServiceTests()
     {
@@ -34,7 +36,7 @@ public sealed class CaptureServiceTests : IAsyncLifetime
     }
     private CaptureWorld World(bool testCopy, bool remote)
     {
-        var world = new CaptureWorld(() => _session, testCopy, () => _front, () => remote, 32L << 30);
+        var world = new CaptureWorld(() => { var now = _session; _asking?.Invoke(); return now; }, testCopy, () => _front, () => { _askingRemote?.Invoke(); return remote; }, 32L << 30);
         world.Screens([Left, Right]);
         return world;
     }
@@ -204,24 +206,197 @@ public sealed class CaptureServiceTests : IAsyncLifetime
         await _service.ShotAsync("screen:main", CaptureOrigin.Card);
         _clock.Forward(TimeSpan.FromMinutes(6));
         _engine.Take = _ => Task.FromResult(FakeEngine.Plain(30, 10, 1, 1, 1));
-        await _service.ShotAsync("screen:main", CaptureOrigin.Device);
+        var first = Shown();
+        await _service.ShotAsync("screen:main", CaptureOrigin.Key);
+        Assert.Null(Preview(first)); // the replaced picture leaves the memory
         _clock.Forward(TimeSpan.FromMinutes(6)); // the first one's time is over, the second one's is not
         Assert.NotNull(_service.State()["waiting"]);
         _free = null; // nobody knows how much is free: it is tried
         Assert.True(await _service.RetryAsync());
         Assert.Equal(30, Assert.Single(_library.List()).Width);
-        Assert.Empty(_shell.Did); // a device had asked
 
         _free = 5;
         await _service.ShotAsync("screen:main", CaptureOrigin.Card);
-        var id = _states.Select(s => (string?)At(s, "busy.id")).Last(i => i != null)!;
-        Assert.NotNull(_library.Serve($"https://captures.emberdeck.local/{id}", "https://emberdeck.local/")); // the layer shows what waits
+        var id = Shown();
+        Assert.NotNull(Preview(id)); // the layer shows what waits
         _clock.Forward(TimeSpan.FromMinutes(10));
-        Assert.Null(_library.Serve($"https://captures.emberdeck.local/{id}", "https://emberdeck.local/"));
+        Assert.Null(Preview(id));
         Assert.Null(_service.State()["waiting"]); Assert.Null(_service.State()["result"]);
         _free = 1L << 40;
         Assert.False(await _service.RetryAsync());
         Assert.Single(_library.List());
+    }
+
+    /// <summary>The id of the picture that was shown last while it was not saved yet, and what the dashboard gets for it.</summary>
+    private string Shown() => _states.Select(s => (string?)At(s, "busy.id")).Last(i => i != null)!;
+    private Func<byte[]?>? Preview(string id) => _library.Serve($"https://captures.emberdeck.local/{id}", "https://emberdeck.local/");
+
+    [Fact]
+    public async Task A_device_never_pushes_out_what_the_person_could_not_save_yet()
+    {
+        _free = 5;
+        _engine.Take = _ => Task.FromResult(FakeEngine.Plain(20, 10, 1, 1, 1));
+        await _service.ShotAsync("screen:main", CaptureOrigin.Card);
+        var theirs = Shown();
+        _engine.Take = _ => Task.FromResult(FakeEngine.Plain(30, 10, 1, 1, 1));
+        Assert.Equal(CaptureError.Full, (await _service.ShotAsync("screen:main", CaptureOrigin.Device)).Error);
+        Assert.NotNull(Preview(theirs));
+        Assert.NotEqual(theirs, Shown());
+        Assert.Null(Preview(Shown())); // the device's is dropped
+        _free = 1L << 40;
+        Assert.True(await _service.RetryAsync());
+        Assert.Equal(20, Assert.Single(_library.List()).Width);
+
+        // Without one of the person's it waits like every other one, and the person's next one takes its place.
+        _free = 5;
+        _shell.Did.Clear();
+        await _service.ShotAsync("screen:main", CaptureOrigin.Device);
+        _engine.Take = _ => Task.FromResult(FakeEngine.Plain(40, 10, 1, 1, 1));
+        await _service.ShotAsync("screen:main", CaptureOrigin.Device);
+        _free = 1L << 40;
+        Assert.True(await _service.RetryAsync());
+        Assert.Equal(40, _library.List()[0].Width);
+        Assert.Empty(_shell.Did); // a device had asked
+    }
+
+    [Fact]
+    public async Task A_device_leaves_more_room_on_the_drive_than_the_person_has_to()
+    {
+        _free = 500_000_000;
+        Assert.Equal(CaptureError.Full, (await _service.ShotAsync("screen:main", CaptureOrigin.Device)).Error);
+        Assert.Null((await _service.ShotAsync("screen:main", CaptureOrigin.Card)).Error);
+        Assert.True(await _service.RetryAsync()); // asked for at the PC: now it is the person's wish
+        Assert.Equal(2, Files().Length);
+    }
+
+    [Fact]
+    public async Task The_next_tap_takes_the_old_error_off_its_key()
+    {
+        _engine.Take = _ => throw new CaptureException(CaptureError.Failed);
+        await _service.ShotAsync("screen:main", CaptureOrigin.Card);
+        var taken = new TaskCompletionSource<CapturedPicture>();
+        _engine.Take = _ => taken.Task;
+        _config.Update(c => c with { Screens = new Dictionary<string, SavedScreen> { [Chosen] = new(Right.Id, _clock.GetUtcNow()) } });
+        var other = _service.ShotAsync("screen:" + Chosen, CaptureOrigin.Card);
+        Assert.Equal("failed", (string?)At(_service.State(), "result.error")); // another key's stays
+        var same = _service.ShotAsync("screen:main", CaptureOrigin.Card);
+        Assert.Null(_service.State()["result"]); Assert.NotNull(_service.State()["busy"]);
+        taken.SetResult(FakeEngine.Plain(10, 10, 5, 5, 5));
+        await Task.WhenAll(other, same);
+    }
+
+    [Fact]
+    public async Task A_late_success_never_replaces_a_newer_picture()
+    {
+        _free = 5;
+        await _service.ShotAsync("screen:main", CaptureOrigin.Card);
+        _clock.Forward(TimeSpan.FromMinutes(3));
+        _free = 1L << 40;
+        var newer = await _service.ShotAsync("screen:main", CaptureOrigin.Card);
+        Assert.True(await _service.RetryAsync());
+        Assert.Equal(newer.Id, (string?)At(_service.State(), "last.id"));
+        Assert.Equal(newer.Id, _library.List()[0].Id); // the view opens on the same one
+    }
+
+    [Fact]
+    public async Task Whatever_happens_while_copying_a_saved_picture_stays_saved()
+    {
+        foreach (var error in new Exception[] { new OutOfMemoryException(), new InvalidOperationException() })
+        {
+            _shell.BeforeCopy = () => throw error;
+            var result = await _service.ShotAsync("screen:main", CaptureOrigin.Card);
+            Assert.Equal((null, false), (result.Error, result.Copied));
+            Assert.Equal(result.Id, (string?)At(_service.State(), "last.id"));
+        }
+        Assert.Equal(2, _library.List().Count);
+    }
+
+    [Fact]
+    public async Task Every_break_hides_the_last_picture_even_if_the_news_comes_late()
+    {
+        await _service.ShotAsync("screen:main", CaptureOrigin.Card);
+        Assert.NotNull(_service.State()["last"]);
+        _world.Session(); // "locked", but the person is already back when it is handled
+        _world.Session();
+        Assert.Equal((null, null), (_service.State()["last"], _service.State()["result"]));
+    }
+
+    [Fact]
+    public async Task A_break_at_any_moment_of_a_capture_leaves_nothing_on_the_card()
+    {
+        var moments = 0;
+        for (var moment = 1; ; moment++)
+        {
+            var asked = 0; var there = 0;
+            _shell.Did.Clear();
+            _asking = () =>
+            {
+                if (Volatile.Read(ref there) != 0 || Interlocked.Increment(ref asked) != moment) return;
+                Volatile.Write(ref there, 1);
+                Session(SessionPresence.LockedHere); Session(SessionPresence.Unlocked);
+            };
+            await _service.ShotAsync("screen:main", CaptureOrigin.Card);
+            _asking = null;
+            if (there == 0) break; // so often it is not asked
+            moments++;
+            Assert.True(_service.State()["last"] == null && _service.State()["result"] == null, $"moment {moment}: {_service.State()}");
+        }
+        Assert.True(moments >= 4, $"{moments} moments");
+    }
+
+    [Fact]
+    public async Task An_older_look_at_the_world_never_wins_over_a_newer_one()
+    {
+        int Screens() => _service.State()["screens"]!.AsArray().Count;
+        using var held = new ManualResetEventSlim(); using var go = new ManualResetEventSlim();
+        var slow = new Thread(() => _world.Playing(("Game", Left.Id, false)));
+        _askingRemote = () => { if (Thread.CurrentThread == slow) { held.Set(); go.Wait(10_000); } }; // it has already read two screens
+        slow.Start();
+        Assert.True(held.Wait(10_000));
+        _world.Screens([Left]);
+        go.Set();
+        Assert.True(slow.Join(10_000));
+        _askingRemote = null;
+        var (version, sent) = (_service.Version, _states.Count);
+        _world.Screens([Left, Right]);
+        Assert.Equal(2, Screens());
+        Assert.Equal((version + 1, sent + 1), (_service.Version, _states.Count));
+        await Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task A_listener_that_fails_costs_no_picture_and_no_closing()
+    {
+        _service.Changed += () => throw new InvalidOperationException("listener");
+        Assert.Null((await _service.ShotAsync("screen:main", CaptureOrigin.Card)).Error);
+        Assert.Single(_library.List());
+        Assert.True(await _service.IdleAsync(TimeSpan.FromSeconds(10)));
+    }
+
+    [Fact]
+    public void A_profile_nobody_can_read_changes_nothing()
+    {
+        _service.ProfileChanged(JsonNode.Parse("""{ "layouts": { "a": [ { "widgets": [ { "kind": "capture", "config": { "captureKeys": ["clip:120"] } } ] } ] } }"""));
+        _service.ProfileChanged(JsonNode.Parse("""{ "layouts": { "a": [ { "widgets": [ { "kind": "clock", "kind": "capture" } ] } ] } }"""));
+        Assert.Equal(120, (int)At(_service.State(), "replay.holds")!);
+    }
+
+    [Fact]
+    public async Task What_was_deleted_in_explorer_is_forgotten_at_the_start_and_after_every_break()
+    {
+        await _service.ShotAsync("screen:main", CaptureOrigin.Card);
+        await _service.ShotAsync("screen:main", CaptureOrigin.Card);
+        await _service.IdleAsync(TimeSpan.FromSeconds(10));
+        string[] Previews() => Directory.GetFiles(Path.Combine(_folders.Data, "captures"));
+        Assert.Equal(4, Previews().Length);
+        File.Delete(Directory.EnumerateFiles(_folders.Pictures, "*.png", SearchOption.AllDirectories).First());
+        await _service.TidyAsync();
+        Assert.Equal((1, 2), (_library.Count, Previews().Length));
+        File.Delete(Directory.EnumerateFiles(_folders.Pictures, "*.png", SearchOption.AllDirectories).Single());
+        Session(SessionPresence.LockedHere);
+        Session(SessionPresence.Unlocked);
+        Assert.True(await _service.IdleAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal((0, 0), (_library.Count, Previews().Length));
     }
 
     [Fact]
@@ -249,6 +424,7 @@ public sealed class CaptureServiceTests : IAsyncLifetime
         Session(SessionPresence.LockedHere);
         taken.SetResult(FakeEngine.Plain(10, 10, 5, 5, 5));
         Assert.Null((await shot).Error);
+        Assert.Empty(_shell.Did); // nor does it lie in the clipboard
         Session(SessionPresence.Unlocked);
         Assert.Single(Files());
         Assert.Equal((null, null, 1), (_service.State()["last"], _service.State()["result"], (int)_service.State()["count"]!));
@@ -288,7 +464,7 @@ public sealed class CaptureServiceTests : IAsyncLifetime
     {
         await _service.ShotAsync("screen:main", CaptureOrigin.Card);
         var (version, sent) = (_service.Version, _states.Count);
-        _world.Screens([Left, Right]); _world.Session(); _world.Lights(true); _world.Playing(null); _world.Battery(true);
+        _world.Screens([Left, Right]); _world.Lights(true); _world.Playing(null); _world.Battery(true);
         Assert.Equal((version, sent), (_service.Version, _states.Count));
         _world.Screens([Left]);
         Assert.Equal((version + 1, sent + 1), (_service.Version, _states.Count));
@@ -324,6 +500,21 @@ public sealed class CaptureServiceTests : IAsyncLifetime
         Assert.Null((await shot).Error);
         await _service.DisposeAsync();
         Assert.Equal(CaptureError.Failed, (await _service.ShotAsync("screen:main", CaptureOrigin.Card)).Error);
+    }
+
+    [Fact]
+    public async Task Ending_waits_for_a_picture_that_is_being_saved()
+    {
+        using var copying = new ManualResetEventSlim(); using var go = new ManualResetEventSlim();
+        _shell.BeforeCopy = () => { copying.Set(); go.Wait(10_000); };
+        var shot = _service.ShotAsync("screen:main", CaptureOrigin.Card);
+        Assert.True(copying.Wait(10_000));
+        var end = _service.DisposeAsync().AsTask();
+        await Task.WhenAny(end, Task.Delay(100));
+        Assert.False(end.IsCompleted);
+        go.Set();
+        await end.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.True(shot.IsCompletedSuccessfully);
     }
 
     [Fact]

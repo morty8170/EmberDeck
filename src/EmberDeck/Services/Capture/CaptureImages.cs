@@ -11,6 +11,10 @@ internal static class CaptureImages
     /// <summary>More than any screen has; a small file can still describe a huge picture.</summary>
     private const long MostPixels = 100_000_000;
 
+    /// <summary>A longer file is no screenshot: one of a screen with 33 million pixels has 130 MB if nothing at all can be packed.</summary>
+    public const long MostBytes = 256_000_000;
+    private static ReadOnlySpan<byte> PngStart => [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A];
+
     /// <summary>The whole picture, exactly as it is.</summary>
     public static byte[] Png(CapturedPicture picture) => Save(new PngBitmapEncoder(), picture);
 
@@ -26,10 +30,12 @@ internal static class CaptureImages
         return Pixels(new TransformedBitmap(Source(picture), new ScaleTransform((double)width / picture.Width, (double)height / picture.Height)), width, height);
     }
 
-    /// <summary>A PNG that was saved here, perhaps changed since then.</summary>
+    /// <summary>A PNG that was saved here, perhaps changed since then. Nothing else: the folder may be in step with other people's,
+    /// and Windows would open every format some program has ever added to it.</summary>
     /// <exception cref="Exception">Of many kinds: Windows cannot read it, or it is only half written.</exception>
     public static CapturedPicture Read(byte[] file)
     {
+        if (!file.AsSpan().StartsWith(PngStart)) throw new InvalidDataException("Not a PNG.");
         using var stream = new MemoryStream(file, writable: false);
         // Only the header first.
         var frame = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0];

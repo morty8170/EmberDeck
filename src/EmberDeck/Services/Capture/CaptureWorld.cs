@@ -11,6 +11,9 @@ internal interface ICaptureWorld
     string? FrontMonitorId { get; }
     (string Title, string MonitorId, bool InFront)? Game { get; }
     bool Unlocked { get; }
+    /// <summary>Goes up by one with every lock, unlock and change of user, before <see cref="Changed"/>. The news of a lock may
+    /// arrive only when the person is already back; whoever compares this number notices the break all the same. Takes no lock.</summary>
+    long Breaks { get; }
     bool Asleep { get; }
     bool ScreensOn { get; }
     bool OnBattery { get; }
@@ -32,12 +35,14 @@ internal sealed class CaptureWorld(Func<SessionPresence> presence, bool testCopy
     private string? _deck;
     private (string, string, bool)? _game;
     private bool _asleep, _dark, _battery;
+    private long _breaks;
 
     public IReadOnlyList<MonitorInfo> Monitors { get { lock (_gate) return _monitors; } }
     public string? DeckMonitorId { get { lock (_gate) return _deck; } }
     public string? FrontMonitorId => front();
     public (string Title, string MonitorId, bool InFront)? Game { get { lock (_gate) return _game; } }
     public bool Unlocked => presence() == SessionPresence.Unlocked;
+    public long Breaks => Interlocked.Read(ref _breaks);
     public bool Asleep { get { lock (_gate) return _asleep; } }
     public bool ScreensOn { get { lock (_gate) return !_dark; } }
     public bool OnBattery { get { lock (_gate) return _battery; } }
@@ -61,7 +66,11 @@ internal sealed class CaptureWorld(Func<SessionPresence> presence, bool testCopy
     /// <summary>Null: no game runs.</summary>
     public void Playing((string Title, string MonitorId, bool InFront)? game) => Set(ref _game, game);
     /// <summary>Windows was locked, unlocked or left to somebody else.</summary>
-    public void Session() => Changed?.Invoke();
+    public void Session()
+    {
+        Interlocked.Increment(ref _breaks);
+        Changed?.Invoke();
+    }
 
     private void Set<T>(ref T field, T value)
     {

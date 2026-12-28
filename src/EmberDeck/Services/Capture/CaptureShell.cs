@@ -57,13 +57,14 @@ internal sealed class WindowsCaptureShell(Func<IReadOnlyList<(string Format, byt
 
     /* ---------------- clipboard ---------------- */
 
-    public bool CopyPicture(CapturedPicture picture, byte[] png) => Copy(Contents(picture, png));
-    public bool CopyFile(string path) => Copy(Contents(path));
+    public bool CopyPicture(CapturedPicture picture, byte[] png) => Copy(() => Contents(picture, png));
+    public bool CopyFile(string path) => Copy(() => Contents(path));
 
-    private bool Copy(IReadOnlyList<(string, byte[])> contents)
+    private bool Copy(Func<IReadOnlyList<(string, byte[])>> make)
     {
         try
         {
+            var contents = make();
             return Apart("EmberDeck clipboard", () =>
             {
                 for (var left = Tries; ; Thread.Sleep(pause))
@@ -73,8 +74,8 @@ internal sealed class WindowsCaptureShell(Func<IReadOnlyList<(string Format, byt
                 }
             }, _limit);
         }
-        // The file is saved all the same; the key says that it was not copied.
-        catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Swallow("capture-copy", ex); return false; }
+        // The file is saved all the same, also when there is no memory for a second copy; the key says that it was not copied.
+        catch (Exception ex) { Log.Swallow("capture-copy", ex); return false; }
     }
 
     /// <summary>Windows keeps it on this PC: it is not sent to the person's other devices. The history of this PC still has it.</summary>

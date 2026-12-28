@@ -16,10 +16,12 @@ internal sealed class CaptureService : IAsyncDisposable
     private static readonly TimeSpan CloseLimit = TimeSpan.FromSeconds(5);
 
     /// <summary>A capture on its way.</summary>
-    private sealed class Running(string id, string key, long at) { public string Id => id; public string Key => key; public long At => at; public bool Seen; }
+    /// <param name="breaks"><see cref="ICaptureWorld.Breaks"/> when it was asked for.</param>
+    private sealed class Running(string id, string key, long at, long breaks) { public string Id => id; public string Key => key; public long At => at; public long Breaks => breaks; public bool Seen; }
     /// <summary>A finished picture and everything its file needs. Kept as a PNG: that is small, and it can be written again.</summary>
-    /// <param name="Copy">Whoever asked wants it in the clipboard, if the person does.</param>
-    private sealed record Finished(string Id, string Key, DateTimeOffset At, byte[] Png, int Width, int Height, bool Black, byte[] Preview, string? Game, bool Copy);
+    /// <param name="ByDevice">A phone or tablet asked: the clipboard stays as it is, more room stays on the drive, and nothing of
+    /// the person's makes way for it.</param>
+    private sealed record Finished(string Id, string Key, DateTimeOffset At, byte[] Png, int Width, int Height, bool Black, byte[] Preview, string? Game, bool ByDevice);
     private sealed record Unsaved(Finished Picture, DateTimeOffset Until, CaptureError Error);
 
     private readonly ICaptureEngine _engine;
@@ -39,12 +41,16 @@ internal sealed class CaptureService : IAsyncDisposable
     private CaptureItem? _last;
     private bool _retrying, _closed;
     private int _holds;
+    private long _breaks;
     private string _sent;
+    /// <summary>The looks at the state are numbered: of two at the same time the later one counts, whichever ends first.</summary>
+    private long _looks, _sentLook;
     private long _version;
 
     public CaptureService(ICaptureEngine engine, CaptureConfig config, CaptureFiles files, CaptureLibrary library, ICaptureShell shell, ICaptureWorld world, TimeProvider clock)
     {
         (_engine, _config, _files, _library, _shell, _world, _clock) = (engine, config, files, library, shell, world, clock);
+        _breaks = world.Breaks;
         _sent = State().ToJsonString();
         world.Changed += WorldChanged;
         library.Changed += LibraryChanged;
@@ -63,7 +69,7 @@ internal sealed class CaptureService : IAsyncDisposable
     public Task<CaptureResult> ShotAsync(string? key, CaptureOrigin origin)
     {
         if (key != null && !(CaptureNeeds.IsKey(key) && key.StartsWith("screen:", StringComparison.Ordinal))) throw new ArgumentException("No key of a screen.", nameof(key));
-        var now = _clock.GetUtcNow();
+        var (now, breaks) = (_clock.GetUtcNow(), _world.Breaks);
         // What is refused leaves no trace on the key: nobody sees the deck then, and later it would only puzzle.
         if (Refusal() is { } no) return Task.FromResult(new CaptureResult(key ?? NoKey, now.ToUnixTimeMilliseconds(), Error: no));
 
@@ -71,27 +77,34 @@ internal sealed class CaptureService : IAsyncDisposable
         var main = CaptureScreens.MainScreen(monitors, deck);
         var screen = key != null ? CaptureScreens.Of(key, monitors, deck, saved) : monitors.FirstOrDefault(m => m.Id == _world.FrontMonitorId) ?? main;
         key ??= screen == null || screen == main ? "screen:main" : CaptureScreens.Connected(saved, monitors).FirstOrDefault(s => s.Value == screen).Key is { } known ? "screen:" + known : NoKey;
-        if (screen == null) return Task.FromResult(Say(new CaptureResult(key, now.ToUnixTimeMilliseconds(), Error: CaptureError.NoScreen)));
+        if (screen == null) return Task.FromResult(Say(new CaptureResult(key, now.ToUnixTimeMilliseconds(), Error: CaptureError.NoScreen), breaks));
 
         var game = _world.Game is { } playing && playing.MonitorId == screen.Id ? playing.Title : null;
-        var one = new Running(CaptureLibrary.NewId(), key, now.ToUnixTimeMilliseconds());
+        var one = new Running(CaptureLibrary.NewId(), key, now.ToUnixTimeMilliseconds(), breaks);
         Task<CaptureResult> task;
         lock (_gate)
         {
             if (_closed) return Task.FromResult(new CaptureResult(key, one.At, Error: CaptureError.Failed));
             if (_running.Count >= MostAtOnce) return Task.FromResult(new CaptureResult(key, one.At, Error: CaptureError.TooFast));
-            _running.Add(one);
-            task = Task.Run(() => ShootAsync(one, screen, game, now, origin != CaptureOrigin.Device));
+            Begin(one);
+            task = Task.Run(() => ShootAsync(one, screen, game, now, origin == CaptureOrigin.Device));
             Track(task);
         }
         Touch();
         return task;
     }
 
-    private async Task<CaptureResult> ShootAsync(Running one, MonitorInfo screen, string? game, DateTimeOffset at, bool copy)
+    /// <summary>A tap answers the error of the one before on the same key. Under <see cref="_gate"/>.</summary>
+    private void Begin(Running one)
+    {
+        _running.Add(one);
+        if (_result is { Error: not null } said && said.Key == one.Key) _result = null;
+    }
+
+    private async Task<CaptureResult> ShootAsync(Running one, MonitorInfo screen, string? game, DateTimeOffset at, bool byDevice)
     {
         CaptureResult result;
-        Finished? large = null;
+        var (kept, saved) = (false, false);
         CapturedPicture? picture = null;
         try
         {
@@ -101,33 +114,35 @@ internal sealed class CaptureService : IAsyncDisposable
             _library.Show(one.Id, preview);
             one.Seen = true;
             Touch();
-            var finished = new Finished(one.Id, one.Key, at, CaptureImages.Png(picture), picture.Width, picture.Height, CaptureImages.IsBlack(small), preview, game, copy);
-            var (item, error) = Save(finished);
-            if (item == null) { Wait(finished, error); result = Result(finished, error: error); }
-            else { large = finished; result = Done(finished, item, picture); }
+            var finished = new Finished(one.Id, one.Key, at, CaptureImages.Png(picture), picture.Width, picture.Height, CaptureImages.IsBlack(small), preview, game, byDevice);
+            var (item, error) = Save(finished, byDevice);
+            kept = saved = item != null;
+            if (item == null) { kept = Wait(finished, error); result = Result(finished, error: error); }
+            else result = Done(finished, item, picture, one.Breaks);
         }
         // Whatever a driver, Windows' picture parts or the memory come up with: the key says it, and EmberDeck goes on.
         catch (Exception ex)
         {
             var error = (ex as CaptureException)?.Error ?? CaptureError.Failed;
             if (ex is not (CaptureException or OperationCanceledException)) Log.Error("capture", ex);
-            _library.Hide(one.Id);
             result = new CaptureResult(one.Key, Now(), Error: error);
         }
+        if (!kept) _library.Hide(one.Id);
         Report.Breadcrumbs.Add("capture", "shot", result.Error is { } wrong ? CaptureWords.Word(wrong) : "ok");
         lock (_gate) _running.Remove(one);
-        Say(result);
-        if (large != null && picture != null) Large(large.Id, picture);
+        Say(result, one.Breaks);
+        if (saved && picture != null) Large(one.Id, picture);
         return result;
     }
 
     /// <summary>Writes the file and takes it into the list.</summary>
-    private (CaptureItem? Item, CaptureError Error) Save(Finished one)
+    /// <param name="byDevice">A device is waiting for it, not the person.</param>
+    private (CaptureItem? Item, CaptureError Error) Save(Finished one, bool byDevice)
     {
         CaptureTarget? target = null;
         try
         {
-            target = _files.Reserve(CaptureKind.Shot, _config.Current.ShotFolder, one.Game, TimeZoneInfo.ConvertTime(one.At, _clock.LocalTimeZone).DateTime, one.Png.Length);
+            target = _files.Reserve(CaptureKind.Shot, _config.Current.ShotFolder, one.Game, TimeZoneInfo.ConvertTime(one.At, _clock.LocalTimeZone).DateTime, one.Png.Length, byDevice);
             File.WriteAllBytes(target.PartPath, one.Png);
             var path = _files.Finish(target);
             return (_library.Add(one.Id, CaptureKind.Shot, path, one.At, one.Width, one.Height, null, one.Black, one.Preview), default);
@@ -140,12 +155,16 @@ internal sealed class CaptureService : IAsyncDisposable
         }
     }
 
-    /// <summary>Saved: into the clipboard, and onto the card unless Windows was locked meanwhile.</summary>
-    private CaptureResult Done(Finished one, CaptureItem item, CapturedPicture picture)
+    /// <summary>Saved: into the clipboard, and onto the card, unless Windows was locked meanwhile. From here on nothing turns it
+    /// into an error any more.</summary>
+    private CaptureResult Done(Finished one, CaptureItem item, CapturedPicture picture, long breaks)
     {
-        bool? copied = one.Copy && _config.Current.Copy && _world.Unlocked ? _shell.CopyPicture(picture, one.Png) : null;
+        bool? copied = null;
+        if (!one.ByDevice && _config.Current.Copy && _world.Unlocked && _world.Breaks == breaks)
+            try { copied = _shell.CopyPicture(picture, one.Png); }
+            catch (Exception ex) { Log.Error("capture-copy", ex); copied = false; } // even without memory for a second copy
         var visible = _world.Unlocked;
-        lock (_gate) if (visible && (_last == null || _last.At <= item.At)) _last = item;
+        lock (_gate) if (visible && _world.Breaks == breaks && (_last == null || _last.At <= item.At)) _last = item;
         return Result(one, copied);
     }
     private CaptureResult Result(Finished one, bool? copied = null, CaptureError? error = null) => new(one.Key, Now(), error == null ? one.Id : null, copied, null, error);
@@ -171,18 +190,22 @@ internal sealed class CaptureService : IAsyncDisposable
 
     /* ---------------- not saved yet ---------------- */
 
-    /// <summary>A moment is never thrown away because of a drive or a folder. One at a time, the newest wins.</summary>
-    private void Wait(Finished one, CaptureError error)
+    /// <summary>A moment is never thrown away because of a drive or a folder. One at a time, the newest wins, but a device never
+    /// pushes out what the person still wants to save.</summary>
+    /// <returns>False: it does not wait and is lost.</returns>
+    private bool Wait(Finished one, CaptureError error)
     {
         Unsaved? before; ITimer? timer;
         var waiting = new Unsaved(one, _clock.GetUtcNow() + Waits, error);
         lock (_gate)
         {
+            if (one.ByDevice && _waiting is { Picture.ByDevice: false }) return false;
             (before, _waiting, timer) = (_waiting, waiting, _over);
             _over = _clock.CreateTimer(_ => Over(one.Id), null, Waits, Timeout.InfiniteTimeSpan);
         }
         timer?.Dispose();
         if (before != null) _library.Hide(before.Picture.Id);
+        return true;
     }
 
     private void Over(string id)
@@ -201,6 +224,7 @@ internal sealed class CaptureService : IAsyncDisposable
     /// <summary>Saves the waiting picture now, also into a folder that was chosen meanwhile. True when it is saved.</summary>
     public async Task<bool> RetryAsync()
     {
+        var breaks = _world.Breaks;
         if (Refusal() != null) return false;
         Unsaved waiting; Running one;
         Task<bool> task;
@@ -209,8 +233,8 @@ internal sealed class CaptureService : IAsyncDisposable
             if (_waiting == null || _retrying || _closed) return false;
             waiting = _waiting;
             _retrying = true;
-            one = new Running(waiting.Picture.Id, waiting.Picture.Key, Now()) { Seen = true };
-            _running.Add(one);
+            one = new Running(waiting.Picture.Id, waiting.Picture.Key, Now(), breaks) { Seen = true };
+            Begin(one);
             task = Task.Run(() => Again(waiting, one));
             Track(task);
         }
@@ -225,10 +249,10 @@ internal sealed class CaptureService : IAsyncDisposable
         try
         {
             picture = CaptureImages.Read(waiting.Picture.Png);
-            var (item, error) = Save(waiting.Picture);
+            var (item, error) = Save(waiting.Picture, byDevice: false); // now the person at the PC wants it
             if (item != null)
             {
-                result = Done(waiting.Picture, item, picture);
+                result = Done(waiting.Picture, item, picture, one.Breaks);
                 ITimer? timer = null;
                 lock (_gate) if (_waiting?.Picture.Id == item.Id) (_waiting, timer, _over) = (null, _over, null);
                 timer?.Dispose();
@@ -241,7 +265,7 @@ internal sealed class CaptureService : IAsyncDisposable
         }
         catch (Exception ex) { Log.Error("capture", ex); result = Result(waiting.Picture, error: CaptureError.Failed); }
         lock (_gate) { _running.Remove(one); _retrying = false; }
-        Say(result);
+        Say(result, one.Breaks);
         if (result.Error == null && picture != null) Large(waiting.Picture.Id, picture);
         return result.Error == null;
     }
@@ -254,8 +278,16 @@ internal sealed class CaptureService : IAsyncDisposable
 
     private void WorldChanged()
     {
-        // A picture of a chat must not lie open on the deck after the break.
-        if (!_world.Unlocked) lock (_gate) (_last, _result) = (null, null);
+        var (unlocked, breaks) = (_world.Unlocked, _world.Breaks);
+        lock (_gate)
+        {
+            // A picture of a chat must not lie open on the deck after the break, however late the news of it comes.
+            var another = breaks > _breaks;
+            if (!unlocked || another) (_last, _result) = (null, null);
+            if (another) _breaks = breaks;
+            // The person is back: what they have deleted meanwhile is forgotten also by a deck that runs for weeks.
+            if (another && unlocked && !_closed) Track(Task.Run(_library.Forget));
+        }
         Touch();
     }
 
@@ -270,12 +302,15 @@ internal sealed class CaptureService : IAsyncDisposable
     /// <summary>The saved profile, at the start and after every change: whether anything needs clips, and how long ones.</summary>
     public void ProfileChanged(JsonNode? profile)
     {
-        var seconds = CaptureNeeds.Seconds(profile, _config.Current.Hotkeys.Clip);
+        int seconds;
+        try { seconds = CaptureNeeds.Seconds(profile, _config.Current.Hotkeys.Clip); }
+        // The same field twice in a file somebody edited: what counted before still counts, and EmberDeck starts.
+        catch (ArgumentException ex) { Log.Error("capture-needs", ex); return; }
         lock (_gate) _holds = seconds;
         Touch();
     }
 
-    /// <summary>Once after the start: half files and previews of a run that ended in between.</summary>
+    /// <summary>Once after the start: half files and previews of a run that ended in between, and captures that are gone.</summary>
     public Task TidyAsync() => Task.Run(() =>
     {
         var choices = _config.Current;
@@ -287,25 +322,35 @@ internal sealed class CaptureService : IAsyncDisposable
 
     private long Now() => _clock.GetUtcNow().ToUnixTimeMilliseconds();
 
-    private CaptureResult Say(CaptureResult result)
+    /// <param name="breaks">When it was asked for: nothing is said about what lies before a break.</param>
+    private CaptureResult Say(CaptureResult result, long breaks)
     {
         var visible = _world.Unlocked;
-        lock (_gate) if (visible) _result = result;
+        lock (_gate) if (visible && _world.Breaks == breaks) _result = result;
         Touch();
         return result;
     }
 
-    /// <summary>Tells the listeners if the state really is another one.</summary>
+    /// <summary>Tells the listeners if the state really is another one. Never fails: no picture is lost and no closing stops
+    /// because somebody else could not take the news.</summary>
     private void Touch()
     {
-        var state = State().ToJsonString();
-        lock (_gate)
+        var look = Interlocked.Increment(ref _looks);
+        try
         {
-            if (state == _sent) return;
-            _sent = state;
+            var state = State().ToJsonString();
+            lock (_gate)
+            {
+                // Somebody who has looked later knows more.
+                if (look < _sentLook) return;
+                _sentLook = look;
+                if (state == _sent) return;
+                _sent = state;
+                Interlocked.Increment(ref _version);
+            }
+            Changed?.Invoke();
         }
-        Interlocked.Increment(ref _version);
-        Changed?.Invoke();
+        catch (Exception ex) { Log.Error("capture-state", ex); }
     }
 
     /// <summary>The state key "capture". No path, no title, no name.</summary>
@@ -338,13 +383,13 @@ internal sealed class CaptureService : IAsyncDisposable
 
     /* ---------------- the end ---------------- */
 
-    /// <summary>Waits until everything that was started is saved. False: it takes longer than this.</summary>
+    /// <summary>Waits until everything that was started has ended, however. False: it takes longer than this. Never fails.</summary>
     public async Task<bool> IdleAsync(TimeSpan limit)
     {
-        Task[] work;
-        lock (_gate) work = [.. _work];
-        try { await Task.WhenAll(work).WaitAsync(limit).ConfigureAwait(false); return true; }
-        catch (TimeoutException) { return false; }
+        Task all;
+        lock (_gate) all = Task.WhenAll(_work);
+        await all.WaitAsync(limit).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        return all.IsCompleted;
     }
 
     public async ValueTask DisposeAsync()

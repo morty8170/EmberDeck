@@ -14,7 +14,7 @@ public sealed class CaptureLibraryTests : IDisposable
     private bool _driveThere = true;
     public void Dispose() => _folders.Dispose();
 
-    private CaptureLibrary Library() => new(_shell, _folders.Data, _ => _driveThere);
+    private CaptureLibrary Library(Action<string, string>? write = null) => new(_shell, _folders.Data, _ => _driveThere, write);
     private static string Id(int n) => n.ToString("x32");
     private static string Url(string id, string more = "") => $"https://captures.emberdeck.local/{id}{more}";
     private string Preview(string id, string more = "") => Path.Combine(_folders.Data, "captures", id + more + ".jpg");
@@ -62,6 +62,46 @@ public sealed class CaptureLibraryTests : IDisposable
     }
 
     [Fact]
+    public void The_list_goes_by_the_moment_of_the_capture_and_not_of_saving()
+    {
+        var library = Library();
+        foreach (var n in new[] { 3, 1, 4, 2 }) Shot(library, n, 40, 20);
+        Assert.Equal([Id(4), Id(3), Id(2), Id(1)], library.List().Select(i => i.Id));
+        Assert.Equal([Id(4), Id(3), Id(2), Id(1)], Library().List().Select(i => i.Id));
+
+        // A waiting one is saved after 24 newer ones: it has just been asked for, so the next oldest makes room.
+        foreach (var n in Enumerable.Range(5, 21)) Shot(library, n, 40, 20);
+        Assert.Equal((Id(25), Id(2)), (library.List()[0].Id, library.List()[^1].Id));
+        Shot(library, 0, 40, 20);
+        Assert.Equal((24, Id(0), Id(3)), (library.Count, library.List()[^1].Id, library.List()[^2].Id));
+        Assert.True(File.Exists(Preview(Id(0)))); Assert.False(File.Exists(Preview(Id(2))));
+    }
+
+    [Fact]
+    public async Task A_slow_drive_never_holds_up_the_dashboard()
+    {
+        using var writing = new ManualResetEventSlim(); using var go = new ManualResetEventSlim();
+        var library = Library((path, text) => { writing.Set(); go.Wait(10_000); File.WriteAllText(path, text); });
+        var add = Task.Run(() => Shot(library, 1));
+        Assert.True(writing.Wait(10_000));
+        var dashboard = Task.Run(() => (library.Count, library.Has(Id(1)), library.Serve(Url(Id(1)), Dashboard) != null));
+        await Task.WhenAny(dashboard, Task.Delay(2_000));
+        var asked = dashboard.IsCompleted;
+        go.Set();
+        await add;
+        Assert.True(asked);
+        Assert.Equal((1, true, true), await dashboard);
+    }
+
+    [Fact]
+    public void Changes_at_the_same_time_all_reach_the_file()
+    {
+        var library = Library();
+        Parallel.For(1, 13, n => Shot(library, n, 40, 20));
+        Assert.Equal(Enumerable.Range(1, 12).Reverse().Select(Id), Library().List().Select(i => i.Id));
+    }
+
+    [Fact]
     public void A_deleted_file_leaves_the_list_but_a_missing_drive_does_not()
     {
         var library = Library();
@@ -96,6 +136,31 @@ public sealed class CaptureLibraryTests : IDisposable
         Assert.Equal(before, File.ReadAllBytes(Preview(Id(1))));
         File.WriteAllBytes(path, CaptureImages.Png(FakeEngine.Plain(20, 10, 9, 9, 9)));
         Assert.Equal(20, Assert.Single(library.List()).Width);
+
+        // Still open in the other program: looked at again as soon as it is free, although nothing changes any more.
+        File.WriteAllBytes(path, CaptureImages.Png(FakeEngine.Plain(50, 10, 9, 9, 9)));
+        using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None)) Assert.Equal(20, Assert.Single(library.List()).Width);
+        Assert.Equal(50, Assert.Single(library.List()).Width);
+    }
+
+    [Fact]
+    public void Only_a_png_of_a_sensible_size_is_opened()
+    {
+        var tiff = new TiffBitmapEncoder();
+        tiff.Frames.Add(BitmapFrame.Create(BitmapSource.Create(4, 4, 96, 96, System.Windows.Media.PixelFormats.Bgr32, null, new byte[64], 16)));
+        using var other = new MemoryStream(); tiff.Save(other);
+        Assert.Throws<InvalidDataException>(() => CaptureImages.Read(other.ToArray()));
+
+        var library = Library();
+        var path = Shot(library, 1);
+        File.WriteAllBytes(path, other.ToArray());
+        Assert.Equal(800, Assert.Single(library.List()).Width); // the old preview stays
+        File.WriteAllBytes(path, CaptureImages.Png(FakeEngine.Plain(8, 8, 1, 2, 3)));
+        using (var file = File.OpenWrite(path)) file.SetLength(300_000_000);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(800, Assert.Single(library.List()).Width);
+        Assert.Equal(CaptureError.Failed, Assert.Throws<CaptureException>(() => library.Copy(Id(1))).Error);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 20_000_000);
     }
 
     [Fact]
@@ -231,8 +296,23 @@ public sealed class CaptureLibraryTests : IDisposable
         Shot(library, 1);
         File.WriteAllBytes(Preview(Id(5)), [1]); File.WriteAllBytes(Preview(Id(5), ".large"), [1]);
         var other = Path.Combine(_folders.Data, "captures", "holiday.jpg"); File.WriteAllBytes(other, [1]);
+        File.WriteAllBytes(Preview(Id(5), ".large") + ".tmp", [1]); File.WriteAllBytes(Preview(Id(1)) + ".tmp", [1]); // half written
         library.Tidy();
         Assert.Equal(new[] { Preview(Id(1)), Preview(Id(1), ".large"), other }.Order(), Directory.GetFiles(Path.Combine(_folders.Data, "captures")).Order());
+    }
+
+    [Fact]
+    public void Clearing_up_leaves_a_picture_alone_that_is_being_saved()
+    {
+        var library = Library();
+        library.Show(Id(1), [7]); // on its way into the list, its preview is written before its entry
+        Directory.CreateDirectory(Path.Combine(_folders.Data, "captures"));
+        File.WriteAllBytes(Preview(Id(1)), [7]);
+        library.Tidy();
+        Assert.True(File.Exists(Preview(Id(1))));
+        library.Hide(Id(1));
+        library.Tidy();
+        Assert.False(File.Exists(Preview(Id(1))));
     }
 
     [Fact]
@@ -309,5 +389,6 @@ public sealed class CaptureLibraryTests : IDisposable
         Assert.False(new WindowsCaptureShell(_ => { never.Wait(); return true; }, TimeSpan.Zero, TimeSpan.FromMilliseconds(50)).CopyFile(@"D:\a.mp4"));
         never.Set();
         Assert.False(new WindowsCaptureShell(_ => throw new InvalidOperationException(), TimeSpan.Zero).CopyFile(@"D:\a.mp4"));
+        Assert.False(new WindowsCaptureShell(_ => throw new OutOfMemoryException(), TimeSpan.Zero).CopyFile(@"D:\a.mp4"));
     }
 }
