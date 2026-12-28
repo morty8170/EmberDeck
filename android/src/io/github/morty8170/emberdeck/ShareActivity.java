@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
@@ -45,6 +46,8 @@ public final class ShareActivity extends Activity implements PcLink.Phone {
     private static final int MOST = 500;
     private static final int NAMED = 4;
     private static final long BACK_MS = 2000;
+    private static final long CANCEL_MS = 3000;
+    private static final int WIDEST = 480;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Object waiting = new Object();
@@ -59,6 +62,7 @@ public final class ShareActivity extends Activity implements PcLink.Phone {
 
     private TextView title;
     private LinearLayout content;
+    private LinearLayout actions;
     private Button first;
     private Button second;
     private TextView name;
@@ -126,6 +130,7 @@ public final class ShareActivity extends Activity implements PcLink.Phone {
             return;
         }
         setContentView(frame());
+        fitWidth();
         for (Uri uri : shared(getIntent())) {
             if (files.size() < MOST && FileRules.allowed(uri.getScheme(), uri.getAuthority(), getPackageName())) {
                 files.add(new Shared(uri));
@@ -187,19 +192,51 @@ public final class ShareActivity extends Activity implements PcLink.Phone {
         LinearLayout.LayoutParams middle = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
         middle.topMargin = SheetViews.dp(this, 12);
         column.addView(scroll, middle);
-        LinearLayout actions = new LinearLayout(this);
-        // The same width for both, however long the words are.
-        actions.setMeasureWithLargestChildEnabled(false);
+        actions = new LinearLayout(this);
         first = SheetViews.button(this, "", false, null);
         second = SheetViews.button(this, "", true, null);
-        LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
-        half.setMarginEnd(SheetViews.dp(this, 12));
-        actions.addView(first, half);
-        actions.addView(second, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
         column.addView(actions, SheetViews.wide(this, 20));
         // A window of another app over this one must not catch the tap on "Send".
         column.setFilterTouchesWhenObscured(true);
         return column;
+    }
+
+    /** Nearly the whole width of a phone, a calm window on a tablet. */
+    private int width() {
+        int screen = getResources().getDisplayMetrics().widthPixels;
+        return Math.min(screen - SheetViews.dp(this, 32), SheetViews.dp(this, WIDEST));
+    }
+
+    private void fitWidth() {
+        getWindow().setLayout(width(), ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration next) {
+        super.onConfigurationChanged(next);
+        fitWidth();
+        arrange();
+    }
+
+    /**
+     * Both buttons side by side and equally wide, or, when one of the texts would not fit there (long words, large text),
+     * one above the other with the main one on top. Never a word broken in two.
+     */
+    private void arrange() {
+        float half = (width() - SheetViews.dp(this, 2 * 24 + 12)) / 2f - first.getPaddingStart() - first.getPaddingEnd();
+        boolean single = first.getVisibility() == View.GONE;
+        boolean beside = first.getPaint().measureText(first.getText().toString()) <= half && second.getPaint().measureText(second.getText().toString()) <= half;
+        actions.removeAllViews();
+        actions.setOrientation(beside && !single ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        if (beside && !single) {
+            LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
+            left.setMarginEnd(SheetViews.dp(this, 12));
+            actions.addView(first, left);
+            actions.addView(second, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        } else {
+            actions.addView(second, SheetViews.wide(this, 0));
+            actions.addView(first, SheetViews.wide(this, 12));
+        }
     }
 
     /** {@code left} 0: only one button. */
@@ -212,6 +249,7 @@ public final class ShareActivity extends Activity implements PcLink.Phone {
         second.setText(right);
         second.setOnClickListener(onRight);
         second.setEnabled(true);
+        arrange();
     }
 
     /** What would go, and where to. */
@@ -294,6 +332,8 @@ public final class ShareActivity extends Activity implements PcLink.Phone {
     private void cancel() {
         second.setEnabled(false);
         shipment.cancel();
+        // Another app whose file never ends or never comes must not hold the window open.
+        ui.postDelayed(this::finish, CANCEL_MS);
     }
 
     private void show(Shipment.State s) {

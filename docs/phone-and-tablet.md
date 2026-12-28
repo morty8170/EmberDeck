@@ -887,9 +887,43 @@ shows `E-APP-CABLE-PROOF` on the cable; **Open and pair** pairs it anew. If the 
 restarts itself once and empties its cache before a new **Open and pair**, so the pairing page is loaded fresh through
 the cable.
 
+### Notifications of the phone on the PC
+
+Since app 1.2 the PC can show what arrives on the phone. It is off until you say yes three times: on the PC (the
+device's right **Show this phone's notifications**), on the app's own screen **Notifications on the PC** and on
+Android's own page, which asks whether EmberDeck may read notifications.
+
+- **You choose the apps**; none is chosen at first. At the beginning only the name of the app goes to the PC; **Sender
+  and text** is a choice of yours. Silent notifications go only if you switch **Silent ones too** on.
+- **What stays on the phone:** one-time codes and passwords, everything of apps for codes and passwords, your work
+  profile, music, calls and other ongoing displays, notifications an app marks as secret or for this phone only. The app
+  recognises a code by its wording, so one can be missed, and a harmless message can stay behind.
+- Everything goes to the PC **encrypted**, over the cable, the Wi-Fi or the private VPN, also while the app is closed.
+  On mobile data the app does not try the PC's Wi-Fi address. The app keeps no copy: what you read or swipe away
+  disappears on the PC too, and what you dismissed while the PC was off never arrives.
+- **It belongs to one PC.** If you pair the phone with another PC, or forget the pairing, it is off again and the choice
+  of apps is gone.
+- **Switching it off** works without the PC too: while the PC cannot be reached, **PC not reachable** offers the same
+  screen. What is already on the PC disappears as soon as the phone reaches it again, after 24 hours at the latest.
+
+The screen says how it stands, for example that the right is still off on the PC. If the switch on Android's page is
+grey, open EmberDeck's app info, tap the menu at the top right and choose **Allow restricted settings**; that is not
+needed when EmberDeck installed the app over the cable. Android 10 does not allow it on phones with little memory.
+
+### Files from the phone to the PC
+
+**Share → To the PC** in any app sends photos, videos and other files to the paired PC, also while EmberDeck's page is
+closed. The app first shows the names and sizes and sends only after a tap on **Send**. It goes on by itself after a
+short interruption and says **Arrived on the PC** only when the PC has proved that it has every byte. Keep the window
+open until then. A device needs the right to send files. Links and plain texts are not files, so EmberDeck is not
+offered for them. On the page, the same Android photo picker or file dialog opens as in a browser. Over Wi-Fi files are
+not encrypted, like everything else there; over the cable they stay between phone and PC.
+
 ### What the app may do on the phone
 
-It asks only for the network and its state (Android permissions **Internet** and network state). It loads nothing but
+It asks only for the network and its state (Android permissions **Internet** and network state). Reading notifications
+is not among them: only you can allow it, in Android's settings. It sees no file except the ones you choose or share. It
+sees the names of the apps in your launcher, to let you choose; the list never leaves the phone. It loads nothing but
 the PC's own page (on the cable `http://127.0.0.1:<port>`, never the name `localhost`; on Wi-Fi a private address; on
 the road the PC's address or `.ts.net` name in your private VPN), turns off the WebView's Safe Browsing lookups and
 usage metrics, and nothing of it is backed up or moved to another phone. The pairing key lives in the app's own storage,
@@ -920,6 +954,7 @@ screen, or the PC: the USB assistant and **Not working?**):
 | `E-APP-HTTP` | App screen, PC | EmberDeck on the PC refused the page for this phone (with the HTTP status). | See [Error codes](#error-codes) and **Not working?** on the PC. |
 | `E-APP-WEBVIEW-OLD` | App screen, PC | The phone's Android System WebView is older than 122. | Update **Android System WebView** (and Chrome) in the Play Store (**Open Play Store**), then open the app again. |
 | `E-APP-RENDERER` | PC | The app's display crashed; the app started it again by itself (no screen of its own). | Close the app and open it again; if it happens again, update the Android System WebView. |
+| `E-APP-NOTICE` | App screen, PC | EmberDeck on the PC could not read the app's notifications twice; the app sends none for now. | Plug the phone in so the app is updated, then turn **Notifications on the PC** off and on again in the app. |
 
 The PC's **Not working?** knows every code of this table with its steps: a code read off the phone can be picked under
 **Error message with a code**, and the PC names the installation codes itself. Without a PC address the app shows

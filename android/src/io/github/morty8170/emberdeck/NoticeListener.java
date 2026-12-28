@@ -7,6 +7,7 @@ import android.content.pm.PackageManager;
 import android.content.res.Resources;
 import android.net.ConnectivityManager;
 import android.net.Network;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
@@ -31,7 +32,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * service, no alarm, no wake lock. Nothing of a notification is stored or written to a log, also not in debug builds.
  */
 public final class NoticeListener extends NotificationListenerService implements NotifyCourier.World {
-    private static final int GONE_FLAGS = Notification.FLAG_ONGOING_EVENT | Notification.FLAG_NO_CLEAR;
+    private static final int STAYING_FLAGS = Notification.FLAG_ONGOING_EVENT | Notification.FLAG_NO_CLEAR;
 
     private static volatile NoticeListener current;
 
@@ -284,7 +285,7 @@ public final class NoticeListener extends NotificationListenerService implements
         p.ownUser = Process.myUserHandle().equals(n.getUser());
         p.own = getPackageName().equals(p.pack);
         p.secret = what.visibility == Notification.VISIBILITY_SECRET;
-        p.ongoing = (what.flags & GONE_FLAGS) != 0 || !n.isClearable();
+        p.ongoing = (what.flags & STAYING_FLAGS) != 0 || !n.isClearable();
         p.service = (what.flags & Notification.FLAG_FOREGROUND_SERVICE) != 0;
         String style = String.valueOf(extras.getString(Notification.EXTRA_TEMPLATE));
         p.media = extras.containsKey(Notification.EXTRA_MEDIA_SESSION) || style.contains("MediaStyle") || style.contains("CallStyle");
@@ -298,7 +299,10 @@ public final class NoticeListener extends NotificationListenerService implements
             p.importance = ranking.getImportance();
             // "Do not disturb" on the phone: listed at the PC, but without a banner there either.
             p.quietUpdate = !ranking.matchesInterruptionFilter();
-            p.secret |= ranking.getLockscreenVisibilityOverride() == Notification.VISIBILITY_SECRET;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                // The person hid it on the lock screen in Android's settings.
+                p.secret |= ranking.getLockscreenVisibilityOverride() == Notification.VISIBILITY_SECRET;
+            }
         }
         p.quietUpdate |= quietUpdates.contains(p.key);
         return p;

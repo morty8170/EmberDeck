@@ -39,6 +39,7 @@
     <string name="notices_fault">Paused because of a fault in the app. Code: %1$s</string>
     <string name="notices_not_paired">Pair this phone with your PC first.</string>
     <string name="notices_unsupported">Android does not allow this on this phone.</string>
+    <string name="notices_left_on">If you switch it off, what is on the PC disappears as soon as your phone reaches it, after 24 hours at the latest.</string>
     <string name="notices_left">What is already on the PC disappears as soon as your phone reaches it again, after 24 hours at the latest.</string>
     <string name="notices_what">What the PC shows</string>
     <string name="notices_name_only">Only that something arrived</string>

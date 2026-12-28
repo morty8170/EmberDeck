@@ -86,6 +86,7 @@
             android:name=".NoticeSetupActivity"
             android:exported="false"
             android:label="@string/notices_title"
+            android:launchMode="singleTop"
             android:theme="@style/EmberDeck.Sheet"
             android:windowSoftInputMode="adjustResize" />
 

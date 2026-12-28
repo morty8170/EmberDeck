@@ -1781,8 +1781,12 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         return !NoticeShare.supported(this) ? "none" : store.share().on() != null && NoticeShare.allowed(this) ? "on" : "off";
     }
 
+    /** Only from the front: a page that asks again and again opens it once. */
     @Override
     public void openNoticeSetup() {
+        if (!resumed) {
+            return;
+        }
         startActivity(new Intent(this, NoticeSetupActivity.class));
     }
 

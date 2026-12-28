@@ -234,6 +234,7 @@ public final class NoticeSetupActivity extends Activity {
         if (!text.contentEquals(state.getText())) {
             state.setText(text);
         }
+        left.setText(sharing ? R.string.notices_left_on : R.string.notices_left);
         left.setVisibility(sharing || share.bye() != null ? View.VISIBLE : View.GONE);
         setting = true;
         on.setEnabled(can && paired);
@@ -268,6 +269,7 @@ public final class NoticeSetupActivity extends Activity {
         on = new Switch(this);
         on.setText(R.string.notices_switch);
         on.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        on.setTextColor(getColor(R.color.sheet_text));
         on.setMinHeight(SheetViews.dp(this, 56));
         on.setPadding(side, 0, side, 0);
         on.setBackground(SheetViews.row(this));
@@ -296,6 +298,7 @@ public final class NoticeSetupActivity extends Activity {
         Switch quiet = new Switch(this);
         quiet.setText(R.string.notices_silent);
         quiet.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        quiet.setTextColor(getColor(R.color.sheet_text));
         quiet.setMinHeight(SheetViews.dp(this, 52));
         quiet.setPadding(side, 0, side, 0);
         quiet.setBackground(SheetViews.row(this));
@@ -367,14 +370,18 @@ public final class NoticeSetupActivity extends Activity {
         }
         middle.addView(column, lp);
         scroll.addView(middle);
-        scroll.setOnApplyWindowInsetsListener((v, insets) -> {
+        // The strip behind the clock belongs to the window, not to the list: nothing scrolls through under it.
+        FrameLayout window = new FrameLayout(this);
+        window.addView(scroll);
+        window.setOnApplyWindowInsetsListener((v, insets) -> {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
-                v.setPadding(bars.left, bars.top, bars.right, bars.bottom + SheetViews.dp(this, 16));
+                v.setPadding(bars.left, bars.top, bars.right, 0);
+                scroll.setPadding(0, 0, 0, bars.bottom + SheetViews.dp(this, 16));
             }
             return insets;
         });
-        return scroll;
+        return window;
     }
 
     private void add(LinearLayout column, View view, int top, int side) {
@@ -388,6 +395,7 @@ public final class NoticeSetupActivity extends Activity {
         b.setId(View.generateViewId());
         b.setText(text);
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        b.setTextColor(getColor(R.color.sheet_text));
         b.setMinHeight(SheetViews.dp(this, 56));
         b.setPadding(SheetViews.dp(this, 8), SheetViews.dp(this, 6), SheetViews.dp(this, 20), SheetViews.dp(this, 6));
         RadioGroup.LayoutParams lp = new RadioGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);

@@ -236,7 +236,10 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   die Hauptversion des Android System WebView (EmberDeck sagt damit Bescheid, wenn die App ihr Update braucht, und
   **Problem melden** nennt sie; für Rechte zählen sie nie). EmberDeck installiert und aktualisiert sie nur per USB-Kabel
   mit `adb`; die App-Datei liegt EmberDeck bei und wird vor jeder Installation gegen eine in EmberDeck eingebaute
-  Prüfsumme geprüft. Seriennummern und Modelle der Geräte bleiben am PC.
+  Prüfsumme geprüft. Seriennummern und Modelle der Geräte bleiben am PC. Mitteilungen liest sie nur, wenn du das in der
+  App und in Android erlaubst; dann bewahrt sie die Auswahl deiner Apps, die Adressen des PCs und einen eigenen, vom
+  Kopplungsschlüssel abgeleiteten Schlüssel auf, nie den Text einer Mitteilung. Dateien liest sie nur, wenn du sie
+  auswählst oder teilst, und bewahrt keine auf.
 - **Problembericht:** Sein Abschnitt **Handy & Tablet** enthält nur feste Wörter und Zahlen, zum Beispiel Nutzungsart,
   an oder aus, die Art der Bindung (keine, Heimnetz, Loopback), Zustand und Grund, Firewall-Regel, Netzwerkkategorie, ob
   die Adresse gewechselt hat, den Zustand von USB und `adb`, woher `adb` stammt (gewählter Ordner, EmberDecks Download,

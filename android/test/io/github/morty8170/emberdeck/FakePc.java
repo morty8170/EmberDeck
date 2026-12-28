@@ -101,6 +101,8 @@ final class FakePc implements AutoCloseable {
     /** Unfinished files that were made on the PC. */
     volatile int begun;
     volatile int proofs;
+    /** The PC is not there: every connection is closed without a word. */
+    volatile boolean away;
 
     FakePc(int port) throws IOException {
         server = HttpServer.create(new InetSocketAddress(InetAddress.getByAddress(new byte[] {127, 0, 0, 1}), port), 0);
@@ -169,6 +171,10 @@ final class FakePc implements AutoCloseable {
 
     private void handle(HttpExchange x) {
         String path = x.getRequestURI().getPath();
+        if (away) {
+            x.close();
+            return;
+        }
         try {
             if ("HEAD".equals(x.getRequestMethod())) {
                 x.sendResponseHeaders(200, -1);
@@ -539,6 +545,19 @@ final class FakePc implements AutoCloseable {
 
     /* ---------------- as a program, for the emulator ---------------- */
 
+    /** "name size sha256" of every finished file, separated by tabs. */
+    private synchronized String received() {
+        StringBuilder out = new StringBuilder();
+        files.forEach((name, bytes) -> {
+            out.append(name).append('\t').append(bytes.length).append('\t');
+            for (byte b : Macs.sha256().digest(bytes)) {
+                out.append(String.format("%02x", b));
+            }
+            out.append('\n');
+        });
+        return out.toString();
+    }
+
     /** The bench's own small steering, on a second port of 127.0.0.1: GET /name?value. Prints nothing secret. */
     public static void main(String[] args) throws Exception {
         FakePc pc = new FakePc(Integer.parseInt(args[0]));
@@ -555,6 +574,13 @@ final class FakePc implements AutoCloseable {
                 case "/files" -> pc.mayFiles = Boolean.parseBoolean(value);
                 case "/proof" -> pc.proof = Boolean.parseBoolean(value);
                 case "/restart" -> pc.restart();
+                case "/away" -> {
+                    pc.away = Boolean.parseBoolean(value);
+                    if (pc.away) {
+                        pc.endSessions();
+                    }
+                }
+                case "/received" -> out = pc.received();
                 case "/fault" -> pc.pieceFaults.add(value);
                 case "/shown" -> out = String.join("\n", pc.notices.shown(value).values());
                 case "/log" -> {

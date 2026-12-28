@@ -36,6 +36,7 @@
     <string name="notices_fault">Wegen eines Fehlers in der App angehalten. Code: %1$s</string>
     <string name="notices_not_paired">Kopple dieses Handy zuerst mit deinem PC.</string>
     <string name="notices_unsupported">Android erlaubt das auf diesem Handy nicht.</string>
+    <string name="notices_left_on">Schaltest du es aus, verschwindet am PC, was dort steht, sobald dein Handy ihn erreicht, spätestens nach 24 Stunden.</string>
     <string name="notices_left">Was schon auf dem PC steht, verschwindet dort, sobald dein Handy ihn wieder erreicht, spätestens nach 24 Stunden.</string>
     <string name="notices_what">Was der PC zeigt</string>
     <string name="notices_name_only">Nur, dass etwas da ist</string>
