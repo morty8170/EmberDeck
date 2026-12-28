@@ -75,6 +75,12 @@ describe("a long press on an own widget", () => {
     expect(ran).toHaveBeenCalledTimes(1);
     expect(menu()).toBeNull();
   });
+  it("neither does the right mouse button open one there", async () => {
+    await grid(page(widget("custom", "own", 0, { longPress: { kind: "deck", action: "nextView" } }), widget("custom", "held", 6)));
+    for (const id of ["own", "held"]) await fire("contextmenu", id, { pointerType: "mouse", button: 2 });
+    await settle();
+    expect(menu()).toBeNull();
+  });
   it("is the right mouse button and the menu key, too", async () => {
     await grid(page(widget("custom", "own", 0)));
     await fire("contextmenu", "own", { pointerType: "mouse", button: 2 });

@@ -24,7 +24,12 @@
 .we-head h1 { font-size: max(19px, calc(23px * var(--t))); font-weight: 680; letter-spacing: -.02em; line-height: 1.15; white-space: nowrap; }
 .we-head-search { flex: 1 1 0; min-width: 0; display: flex; justify-content: center; }
 .we-head-search .we-search { width: min(100%, 420px); padding: 0 8px; }
+/* Its place is there from the first moment, as wide as the longest of its words. */
 .we-status { flex: none; display: flex; justify-content: flex-end; min-width: 0; }
+.we-status[data-off] { visibility: hidden; }
+.we-saved > span { display: grid; }
+.we-saved > span > span { grid-area: 1 / 1; }
+.we-saved [data-off] { visibility: hidden; }
 .we-saved { display: flex; align-items: center; gap: 6px; padding-right: 6px; color: var(--u-dim); font-size: max(13px, calc(13.5px * var(--t))); white-space: nowrap; }
 .we-saved[data-failed] { color: var(--danger); font-weight: 600; }
 .app .we-icon { flex: none; display: grid; place-items: center; width: 44px; height: 44px; min-width: 44px; padding: 0; border: 0; border-radius: 13px; background: none; color: var(--u-ink); }
@@ -34,14 +39,19 @@
 
 /* ---------- the two sides ---------- */
 .we-left { grid-area: 2 / 1; position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; border-radius: calc(var(--we-round) + 6px); background: var(--we-panel); box-shadow: 0 18px 50px #0000004d /* keep-color */; overflow: hidden; }
-.we-right { grid-area: 2 / 2; min-width: 0; min-height: 0; display: flex; align-items: center; }
+.we-right { grid-area: 2 / 2; position: relative; min-width: 0; min-height: 0; display: flex; align-items: center; }
 .we-plate { flex: 1; min-width: 0; max-height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: calc(var(--we-round) + 8px); background: var(--s-bg); box-shadow: 0 0 0 1px var(--we-line), 0 18px 50px #0000004d /* keep-color */; }
 .we-layer[data-calm] :is(.we-left, .we-plate) { box-shadow: none; }
 .we-layer[data-calm] .we-plate { padding: 0; }
-.we-title { flex: none; display: flex; align-items: center; justify-content: center; gap: 12px; }
+/* As high with a ready-made widget to try as with the name: the card below never moves. */
+.we-title { flex: none; height: 50px; display: flex; align-items: center; justify-content: center; gap: 12px; }
 .we-title > span { color: var(--u-dim); }
 .we-title .we-name { flex: 0 1 300px; }
-.we-lead { flex: none; color: var(--u-dim); text-align: center; text-wrap: balance; font-size: max(13.5px, calc(14.5px * var(--t))); }
+.we-trial > p { min-width: 0; font-weight: 600; line-height: 1.15; }
+/* One place for the sentence and the message, always as high: what takes its turn there moves nothing. */
+.we-foot { flex: none; min-height: 46px; display: flex; align-items: center; justify-content: center; gap: 4px 12px; text-align: center; text-wrap: balance; font-size: max(13.5px, calc(14.5px * var(--t))); }
+.we-lead { color: var(--u-dim); }
+.app .we-notice > .we-link { flex: none; }
 /* The room decides how large the card is; it is as high as the card, up to what is left. */
 .we-room { flex: 0 1 auto; min-height: 90px; display: grid; place-items: center; overflow: visible; }
 .we-card { position: relative; transform-origin: 0 0; }
@@ -51,7 +61,9 @@
 .app .we-stage .widget.glass-surface { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 :root[data-ultra="glass"] .app .we-stage .widget.glass-surface:not([data-card]) { background: var(--u-base) !important; }
 .we-hits { position: absolute; inset: -14px; cursor: pointer; touch-action: none; }
-.we-hits > .we-part { position: absolute; margin: 14px; padding: 0; border: 0; border-radius: 14px; background: none; pointer-events: none; outline: 2px solid transparent; outline-offset: -1px; }
+.we-hits > :is(.we-part, .we-line) { position: absolute; margin: 14px; }
+.we-line { border-radius: 4px; background: var(--accent); }
+.we-hits > .we-part { padding: 0; border: 0; border-radius: 14px; background: none; pointer-events: none; outline: 2px solid transparent; outline-offset: -1px; }
 .app .we-hits > .we-part[aria-pressed="true"] { outline-color: var(--accent); }
 .app .we-hits > .we-part[data-guest] { outline: 2px dashed var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .app .we-hits > .we-part:focus-visible { outline: 3px solid var(--control-focus); outline-offset: 1px; }
@@ -60,8 +72,6 @@
 .app .we-chip[aria-pressed="true"] { border: 2px solid var(--accent); }
 .we-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 14px; border: 2px dashed var(--control-line); border-radius: var(--card-radius); background: var(--we-panel); text-align: center; color: var(--u-dim); pointer-events: none; }
 .we-empty strong { font-weight: 600; text-wrap: balance; }
-.we-trial { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
-.we-trial p { font-weight: 600; }
 
 /* ---------- shelf ---------- */
 .we-shelf { flex: 1; min-height: 0; display: grid; grid-template: auto auto minmax(0, 1fr) / auto minmax(0, 1fr); }
@@ -78,11 +88,11 @@
 .we-shelf:not(:has(.we-areas)) .we-list { grid-column: 1 / 3; }
 .we-board + .we-board, .we-starts + .we-board { margin-top: 20px; }
 .we-board > h3 { margin-bottom: 10px; }
-.we-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(104px, calc(112px * var(--t)))), 1fr)); gap: 9px; }
+.we-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(112px, calc(104px * var(--t)))), 1fr)); gap: 9px; }
 .app .we-tile { position: relative; min-width: 0; min-height: calc(82px + 14px * var(--t)); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 10px 7px; border: 1px solid var(--we-line); border-radius: var(--we-round); background: var(--we-tile); color: var(--u-ink); text-align: center;
   touch-action: pan-y; -webkit-touch-callout: none; container-type: inline-size; }
 .we-tile > svg:first-child { color: var(--accent); }
-.we-tile-name { max-width: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: max(12px, min(calc(14px * var(--t)), calc((100cqi - 2px) / var(--word)))); font-weight: 600; line-height: 1.2; overflow-wrap: break-word; }
+.we-tile-name { max-width: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: max(12px, min(calc(14px * var(--t)), calc((100cqi - 2px) / var(--word)))); font-weight: 600; line-height: 1.2; overflow-wrap: break-word; }
 .we-tile > small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--u-dim); font-size: max(12px, calc(12.5px * var(--t))); font-variant-numeric: tabular-nums; }
 /* A tap adds it here; it does not start anything. */
 .we-tile-plus { position: absolute; top: 8px; right: 8px; color: var(--u-dim); }
@@ -94,6 +104,7 @@
 .we-board > .we-quiet { width: 100%; margin-top: 10px; }
 .we-starts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(190px * var(--t))), 1fr)); gap: 9px; }
 .app .we-link { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.we-hint, .we-wrong { font-size: max(13px, calc(13.5px * var(--t))); line-height: 1.45; }
 .we-hint { color: var(--u-dim); font-size: max(13px, calc(13.5px * var(--t))); line-height: 1.45; }
 .we-board > .we-hint { margin-top: 12px; }
 .we-none { display: grid; gap: 8px; padding-top: 6px; color: var(--u-dim); }
@@ -102,7 +113,7 @@
 .we-form { display: grid; gap: 14px; }
 
 /* Ready-made widgets, drawn as the card draws them and never shrunk, so names and captions are as large as text is. */
-.we-templates { display: grid; gap: 14px; }
+.we-templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); gap: 14px; }
 .app .we-template { width: 100%; min-width: 0; display: block; padding: 0; border: 0; border-radius: var(--we-round); background: none; color: var(--u-ink); text-align: left; }
 .we-template-card { display: block; min-height: calc(112px + 24px * var(--t)); max-height: 240px; width: 100%; }
 .app .we-template-card > .widget { position: relative; display: block; width: 100%; height: 100%; min-height: inherit; border: 1px solid var(--we-line); border-radius: var(--we-round); background: var(--we-tile); box-shadow: none; overflow: hidden; container: deck-widget / size; -webkit-backdrop-filter: none; backdrop-filter: none; }
@@ -121,10 +132,10 @@
 .app .we-detail > header .we-icon { width: 48px; height: 50px; background: var(--we-tile); border-radius: 15px; }
 .app .we-sign { color: var(--accent); }
 .we-name { flex: 1; min-width: 0; position: relative; display: flex; align-items: center; }
-.app .we-layer .we-name > input:not([type="range"]) { width: 100%; height: 50px; min-height: 50px; margin: 0; padding: 0 44px 0 16px; border: 1px solid transparent; border-radius: 15px; background-color: var(--we-tile); color: var(--u-ink); font-size: max(16px, calc(16.5px * var(--t))); font-weight: 640; text-overflow: ellipsis; }
+.app .we-layer .we-name > input:not([type="range"]) { width: 100%; height: 50px; min-height: 50px; margin: 0; padding: 0 44px 0 16px; border: 1px solid var(--control-line); border-radius: 15px; background-color: var(--we-tile); color: var(--u-ink); font-size: max(16px, calc(16.5px * var(--t))); font-weight: 640; text-overflow: ellipsis; }
 .app .we-name > input::placeholder { color: var(--u-dim); opacity: 1; font-weight: 550; }
 .we-name > svg { position: absolute; right: 15px; color: var(--u-dim); pointer-events: none; }
-.we-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 8px 14px 20px; overflow: hidden auto; overscroll-behavior: contain; container: we-body / inline-size; }
+.we-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 8px 14px 30px; overflow: hidden auto; overscroll-behavior: contain; scroll-padding-block: 10px 34px; container: we-body / inline-size; mask: linear-gradient(to bottom, #000 calc(100% - 26px), transparent) /* keep-color */; }
 .we-body > * { flex: none; }
 .we-body > h3:not(:first-child) { margin-top: 8px; }
 .we-detail > footer { flex: none; display: flex; gap: 8px; padding: 10px 14px 14px; border-top: 1px solid var(--we-line); }
@@ -147,8 +158,8 @@
 .we-mini-bar { width: 78%; display: grid; gap: 7px; justify-items: center; }
 .we-mini-bar > i { width: 100%; height: 7px; border-radius: 7px; background: color-mix(in srgb, var(--u-ink) 16%, transparent); overflow: hidden; }
 .we-mini-bar i i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
-.we-mini-graph { width: 84%; height: 42px; }
-.we-mini-graph svg { width: 100%; height: 100%; }
+.we-mini-graph { width: 84%; height: 42px; display: grid; place-items: center; color: var(--u-dim); }
+.we-mini-graph .net-graph { width: 100%; height: 100%; }
 .we-mini-graph polygon { fill: color-mix(in srgb, var(--accent) 20%, transparent); }
 .we-mini-graph polyline { fill: none; stroke: var(--accent); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
 .we-arrange { display: flex; gap: 5px; width: 62px; height: 40px; }
@@ -181,7 +192,7 @@
 .app .we-layer input[aria-invalid] { border-color: var(--danger); }
 .we-layer select { color-scheme: dark; }
 [data-scheme="light"] .we-layer select { color-scheme: light; }
-.we-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 12px; }
+.we-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(144px * var(--t))), 1fr)); gap: 12px; }
 .we-group { display: grid; gap: 8px; }
 .we-fold { margin-top: 6px; border-top: 1px solid var(--we-line); }
 .we-fold > summary { min-height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 640; cursor: pointer; list-style: none; }
@@ -224,7 +235,11 @@
 .we-layer[data-flat] .we-list { padding-top: 12px; }
 .we-layer[data-flat] .we-areas { padding-top: 12px; }
 .we-layer[data-flat] .we-plate { gap: 8px; }
+.we-layer[data-flat] .we-title { height: 44px; }
 .app .we-layer[data-flat] .we-title .we-name > input:not([type="range"]) { height: 44px; min-height: 44px; }
+.app .we-layer[data-flat] .we-trial > .we-quiet { min-height: 44px; }
+/* No row for it here: the message lies at the lower edge, where the card seldom reaches, and never on the tiles. */
+.we-layer[data-flat] .we-notice { position: absolute; z-index: 3; inset: auto 0 0; width: fit-content; max-width: 100%; margin-inline: auto; padding: 0 8px 0 16px; border-radius: 14px; background: var(--we-press); }
 .we-layer[data-flat] .we-detail > header { padding-top: 10px; }
 .we-layer[data-flat] .we-detail > footer { padding-block: 8px; }
 /* Narrow: the areas are a row above the tiles. */
@@ -236,15 +251,20 @@
 .we-layer[data-row] .we-areas span { font-size: clamp(12px, 3.1cqw, 15px); }
 .we-layer[data-row] .we-list { grid-area: 4 / 1; padding-left: 12px; }
 .we-layer[data-row][data-flat] .we-tiles { grid-template-columns: repeat(auto-fill, minmax(min(100%, max(100px, calc(100px * var(--t)))), 1fr)); }
-/* Higher than wide: the widget above, the shelf within reach below. */
+.we-layer[data-row] .we-areas, .we-layer[data-upright] .we-shelf > .we-search { width: 100%; max-width: 760px; }
+/* A shelf over the whole width: its boards beside each other. */
+.we-layer[data-upright] .we-list:not(:has(.we-templates, .we-form)) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); align-content: start; gap: 20px 28px; }
+.we-layer[data-upright] .we-list:not(:has(.we-templates, .we-form)) > .we-board { margin: 0; }
+/* Higher than wide, or a card far wider than high: the widget above, the shelf within reach below. */
 .app .we-layer[data-upright] { grid-template: auto minmax(0, auto) minmax(0, 1fr) / minmax(0, 1fr); gap: 0; }
 .we-layer[data-upright] .we-head { grid-area: 1 / 1; }
-.we-layer[data-upright] .we-right { grid-area: 2 / 1; max-height: 42dvh; padding-bottom: 14px; }
+.we-layer[data-upright] .we-right { grid-area: 2 / 1; max-height: var(--we-most); padding-bottom: 14px; }
 .we-layer[data-upright] .we-left { grid-area: 3 / 1; }
 @media (max-width: 1000px) { .we-saved > span { display: none; } }
 @media (max-width: 700px) { .we-head h1 { font-size: 18px; } .app .we-done { min-width: 84px; padding: 0 16px; } }
 
 /* The app's messages stand over the widget. */
+:root[data-editor="upright"] .toast-stack { bottom: auto; top: 68px; }
 :root[data-editor=""] .toast-stack { left: calc((100% + var(--we-side) + 28px) / 2); bottom: 26px; max-width: calc(100% - var(--we-side) - 60px); }
 
 /* ---------- movement ---------- */
@@ -266,7 +286,8 @@
 }
 @media (forced-colors: active) {
   .app .we-layer :is([aria-checked="true"], .we-icon[aria-pressed="true"], .we-hits > .we-part[aria-pressed="true"]) { outline: 3px solid Highlight; outline-offset: -2px; }
-  .we-layer :is(.we-left, .we-plate, .we-tile, .we-ghost-tile, .we-choices, .we-steps, .we-mini-bar > i) { border: 1px solid CanvasText; }
+  .we-line { background: Highlight; forced-color-adjust: none; }
+  .we-layer :is(.we-left, .we-plate, .we-notice, .we-tile, .we-ghost-tile, .we-choices, .we-steps, .we-mini-bar > i) { border: 1px solid CanvasText; }
   .app .we-layer :is(.we-icon, .we-done, .we-steps > button, .we-looks > button, .we-name > input) { border: 1px solid ButtonBorder; }
   /* Backgrounds are taken away here; what says something with its colour keeps it, in the colours of the contrast theme. */
   .we-mini-bar i i { background: Highlight; forced-color-adjust: none; }

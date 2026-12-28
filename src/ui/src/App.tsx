@@ -327,6 +327,8 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
   const selectMode = useCallback((value: Mode) => {
     showMode(value);
     setEditing(false);
+    // Another view was asked for (a key anywhere in Windows): the editor of a card makes way like the layout editor.
+    setWork(null);
   }, [showMode]);
   const openSettings = useCallback((tab: string) => { setSettingsTab(tab); setPanel("settings"); }, [setPanel]);
   const closeSettings = () => { setPanel(null); setSettingsTab(""); };
@@ -438,7 +440,15 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
   const worked = work ? page.widgets.find((w) => w.id === work.id) : undefined;
   // It is gone (another profile, a backup): so is its editor. A page that is only on its way into view has it in a moment.
   const everywhere = work ? pages.some((pg) => pg.widgets.some((w) => w.id === work.id)) || startTarget.pages.some((pg) => pg.widgets.some((w) => w.id === work.id)) : true;
-  useEffect(() => { if (!everywhere) setWork(null); }, [everywhere]);
+  // Nor does it wait unseen: once it was there and its page went, or never came, the dashboard is an ordinary one again.
+  const workSeen = useRef<EditRequest | null>(null), shownWork = !!worked;
+  useEffect(() => {
+    if (!work) return;
+    if (shownWork) { workSeen.current = work; return; }
+    if (!everywhere || workSeen.current === work) { setWork(null); return; }
+    const timer = window.setTimeout(() => setWork(null), 2000);
+    return () => window.clearTimeout(timer);
+  }, [work, shownWork, everywhere]);
   const [guide, setGuide] = useGuideRequest();
   const centerIsMain = center.main;
   const tourAction = useCallback((action: TourAction) => {

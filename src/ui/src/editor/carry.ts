@@ -7,7 +7,7 @@
 // - The picture in the hand is moved directly, once per frame; React only hears when the place is another one.
 import type { ReactNode } from "react";
 import { followHand, pressHand, TOUCH_SLOP, type Point } from "./hand";
-import { indexAt, type Box } from "./places";
+import { indexAt, inOneRow, type Box } from "./places";
 
 const MOUSE_SLOP = 5, SETTLE_MS = 55, LAND_MS = 170;
 /** A finger would cover it: it is held a little above. */
@@ -49,7 +49,7 @@ export function createCarry<T>(ports: () => CarryPorts<T>) {
   const put = (next: Carried<T> | null) => { carried = next; for (const listener of [...listeners]) listener(); };
 
   const begin = (pointer: number, load: Load<T>, from: Point, start: Point, touch: boolean, tap: () => void) => {
-    const { layer, boxes } = ports(), others = boxes().filter((box) => box.id !== load.part), own = load.part === null ? null : boxes().findIndex((box) => box.id === load.part);
+    const { layer, boxes } = ports(), all = boxes(), others = all.filter((box) => box.id !== load.part), own = load.part === null ? null : all.findIndex((box) => box.id === load.part), row = load.part === null ? undefined : inOneRow(all);
     let hand = start, moved = Math.hypot(start.x - from.x, start.y - from.y) > TOUCH_SLOP, frame = 0, next: { key: string; since: number } | null = null;
     const draw = () => {
       const ghost = ports().ghost();
@@ -60,7 +60,7 @@ export function createCarry<T>(ports: () => CarryPorts<T>) {
       if (!moved) return { index: own, bin: false };
       const { bench, bin } = ports();
       if (load.part !== null && inside(bin(), hand)) return { index: null, bin: true };
-      return { index: inside(bench(), hand) ? indexAt(others, hand) : null, bin: false };
+      return { index: inside(bench(), hand) ? indexAt(others, hand, row) : null, bin: false };
     };
     const step = () => {
       if (!carried) return;

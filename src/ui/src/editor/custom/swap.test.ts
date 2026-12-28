@@ -18,6 +18,11 @@ describe("another value", () => {
     const own = [{ op: "<" as const, value: "5", hide: true }], before = block(cpu, { label: "Herz", color: "#112233", size: "l", rules: own });
     expect(swapped(before, cpu, heat, "source")).toMatchObject({ label: "Herz", color: "#112233", size: "l", rules: own });
   });
+  it("that is said in words brings that along, and a number takes it away again", () => {
+    const state: Omit<Block, "id"> = { type: "value", label: "Mikrofon", source: { kind: "audio", field: "micMuted" }, word: true };
+    expect(swapped(block(heat), heat, state, "source")).toEqual({ id: "b", ...state });
+    expect(swapped(block(state), state, heat, "source")).toEqual({ id: "b", ...heat });
+  });
   it("for a text or a button changes only what it reads", () => {
     const text = block({ type: "text", text: "Jetzt {wert}", label: "A" });
     expect(swapped(text, undefined, heat, "source")).toEqual({ ...text, source: heat.source });

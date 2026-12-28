@@ -44,6 +44,8 @@ const boards = { load: msg("Auslastung"), heat: msg("Temperaturen"), drives: msg
 
 const red = (limit: number): Pick<Block, "rules"> => ({ rules: [{ op: ">", value: String(limit), color: warnColor }] });
 const full = { unit: "%", min: 0, max: 100 } as const;
+/** Knows only on and off, or names: said in words. */
+const said = { word: true } as const;
 const value = (id: string, area: AreaId, board: string, name: string, icon: LucideIcon, words: string, source: DataSource, look: Partial<Block> = {}): Thing =>
   ({ id, area, board, name, icon, words, make: () => ({ type: "value", label: name.slice(0, 60), source, ...structuredClone(look) }) });
 
@@ -54,7 +56,7 @@ function measured({ sensors }: Shop["snapshot"]): Thing[] {
   const named: [string, string, string, LucideIcon, string, Sensor | undefined, Partial<Block>][] = [
     ["cpu", boards.load, t("Prozessor"), Cpu, "cpu processor auslastung last rechenleistung load usage", at("windows/cpu/load"), { type: "ring", ...full, ...red(90) }],
     ["gpu", boards.load, t("Grafik"), CircuitBoard, "gpu grafikkarte graphics card auslastung last load usage", graphics, { type: "ring", ...full }],
-    ["ram", boards.load, t("Arbeitsspeicher"), MemoryStick, "ram speicher memory auslastung belegt usage", at("windows/ram/load"), { type: "ring", ...full, ...red(90) }],
+    ["ram", boards.load, t("Arbeitsspeicher"), MemoryStick, "ram speicher memory auslastung belegt usage", at("windows/ram/load"), { type: "ring", label: "RAM", ...full, ...red(90) }],
     ["cpuHeat", boards.heat, t("Prozessor-Temperatur"), Thermometer, "cpu processor temperature grad heiß warm hitze heat hot degrees", cpuHeat, { unit: "°C", ...red(85) }],
     ["gpuHeat", boards.heat, t("Grafik-Temperatur"), Thermometer, "gpu grafikkarte graphics temperature grad heiß warm hitze heat hot degrees", gpuHeat, { unit: "°C", ...red(85) }],
   ];
@@ -85,24 +87,24 @@ const fixed = (): Thing[] => [
   value("media:artist", "music", boards.playing, t("Interpret"), UserRound, "künstler sänger band musik artist singer music", { kind: "media", field: "artist" }),
   value("media:album", "music", boards.playing, t("Album"), Disc3, "platte musik music record", { kind: "media", field: "album" }),
   value("media:progress", "music", boards.playing, t("Fortschritt"), Hourglass, "lied song balken position progress played", { kind: "media", field: "progress" }, { type: "bar", ...full }),
-  value("media:playing", "music", boards.playing, t("Läuft gerade"), Play, "wiedergabe pause musik playing paused music", { kind: "media", field: "playing" }),
+  value("media:playing", "music", boards.playing, t("Läuft gerade"), Play, "wiedergabe pause musik playing paused music", { kind: "media", field: "playing" }, said),
   value("audio:volume", "music", boards.sound, t("Lautstärke"), Volume2, "ton laut leise lauter leiser volume sound loud", { kind: "audio", field: "volume" }, { type: "bar", ...full }),
-  value("audio:micMuted", "music", boards.sound, t("Mikrofon"), MicOff, "mikro stumm an aus microphone mic muted", { kind: "audio", field: "micMuted" }),
+  value("audio:micMuted", "music", boards.sound, t("Mikrofon"), MicOff, "mikro stumm an aus microphone mic muted", { kind: "audio", field: "micMuted" }, said),
   value("time:time", "time", boards.clock, t("Uhrzeit"), Clock, "uhr zeit spät clock time", { kind: "time", field: "time" }),
   value("time:date", "time", boards.clock, t("Datum"), CalendarDays, "tag monat heute date day month today", { kind: "time", field: "date" }),
   value("time:weekday", "time", boards.clock, t("Wochentag"), CalendarDays, "montag tag heute weekday day today", { kind: "time", field: "weekday" }),
   value("time:seconds", "time", boards.clock, t("Sekunden"), Clock, "uhr zeit clock seconds", { kind: "time", field: "seconds" }, { type: "ring", min: 0, max: 60 }),
   value("deck:unread", "time", boards.deck, t("Neue Meldungen"), Bell, "ungelesen benachrichtigung mitteilung notifications unread new", { kind: "deck", field: "unread" }),
   value("deck:pending", "time", boards.deck, t("Offene Freigaben"), ShieldAlert, "ki anfrage erlauben approvals pending ai request", { kind: "deck", field: "pending" }),
-  value("deck:dnd", "time", boards.deck, t("Nicht stören"), BellOff, "ruhe stumm an aus do not disturb quiet", { kind: "deck", field: "dnd" }),
+  value("state:dnd", "time", boards.deck, t("Nicht stören"), BellOff, "ruhe stumm an aus do not disturb quiet", { kind: "deck", field: "dnd" }, said),
   value("system:sleepLeft", "time", boards.deck, t("Sleep-Timer"), Timer, "einschlafen minuten rest sleep minutes left", { kind: "system", field: "sleepLeft" }, { unit: "min" }),
   value("system:powerPlan", "time", boards.deck, t("Energiesparplan"), Zap, "strom leistung power plan energy", { kind: "system", field: "powerPlan" }),
 ];
 const talk = (): Thing[] => [
   value("discord:channel", "music", boards.talk, t("Sprachkanal"), MessageCircle, "discord raum gespräch voice channel", { kind: "discord", field: "channel" }),
   value("discord:members", "music", boards.talk, t("Teilnehmer"), Users, "discord leute wie viele people members", { kind: "discord", field: "members" }),
-  value("discord:speaking", "music", boards.talk, t("Wer spricht"), UserRound, "discord redet speaking talking", { kind: "discord", field: "speaking" }),
-  value("discord:muted", "music", boards.talk, t("Discord-Mikro"), MicOff, "discord stumm an aus muted", { kind: "discord", field: "muted" }),
+  value("discord:speaking", "music", boards.talk, t("Wer spricht"), UserRound, "discord redet speaking talking", { kind: "discord", field: "speaking" }, said),
+  value("discord:muted", "music", boards.talk, t("Discord-Mikro"), MicOff, "discord stumm an aus muted", { kind: "discord", field: "muted" }, said),
 ];
 
 /* ---------- switches and buttons ---------- */

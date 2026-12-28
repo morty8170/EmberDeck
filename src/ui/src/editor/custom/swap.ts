@@ -18,7 +18,7 @@ export function swapped(block: Block, was: Made | undefined, made: Made, what: S
   if (what === "source") {
     next.source = source;
     if (!lookOf(block)) return next;
-    for (const key of ["unit", "decimals", "min", "max"] as const) { delete next[key]; if (made[key] !== undefined) Object.assign(next, { [key]: made[key] }); }
+    for (const key of ["unit", "decimals", "min", "max", "word"] as const) { delete next[key]; if (made[key] !== undefined) Object.assign(next, { [key]: made[key] }); }
     if (warningOf(block) !== "own") { delete next.rules; if (made.rules) next.rules = structuredClone(made.rules); }
     if (named) next.label = made.label;
     return withLook(next, lookOf(block)!);

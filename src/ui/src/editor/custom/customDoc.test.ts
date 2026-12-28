@@ -99,6 +99,17 @@ describe("the sizes offered", () => {
     }
     expect(sizes(2)).toEqual(["s", "m", "l"]);
   });
+  it("are none in rows of equal places: there a size changes no place", () => {
+    for (const count of [6, 7, 8, 9, 12]) for (const room of [{ width: 780, height: 150 }, { width: 460, height: 120 }]) {
+      const plan = panelPlan(Array.from({ length: count }, () => part()), { layout: "row" }, room);
+      if (plan.tracks) expect(sizes(count, room), `${count} at ${room.width}`).toEqual([]);
+    }
+  });
+  it("in a raster of the person's own are the double place only", () => {
+    const parts = Array.from({ length: 4 }, () => part());
+    expect(sizesThatCount(parts, { layout: "grid", columns: 2 }, { width: 780, height: 339 }, 0)).toEqual(["m", "l"]);
+    expect(sizesThatCount(parts, { layout: "grid", columns: 1 }, { width: 334, height: 600 }, 0)).toEqual([]);
+  });
   it("are none where every size looks the same", () => {
     expect(sizes(12)).toEqual([]);
     expect(sizes(1)).toEqual([]);

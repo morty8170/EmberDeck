@@ -1,7 +1,7 @@
 // Small controls the editors share: text that is typed (one pause is one step), a row with minus and plus, a switch, one of a
 // few, a card that shows what is chosen and opens the shelf. Every target is at least 44 px (editor.css).
 import "../locales/en-editors";
-import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { ChevronRight, Minus, Pencil, Plus, type LucideIcon } from "lucide-react";
 import { deferredWriter, type DeferredWriter } from "../deferredWrite";
 import { evenRow, nameWidth } from "../evenRow";
@@ -17,7 +17,8 @@ export const longestWord = (name: string) => ({ "--word": Math.max(...name.split
 export function useTyped(value: string, write: (text: string) => void) {
   const [text, setText] = useState(value), [known, setKnown] = useState(value), latest = useRef(write), waiting = useRef(false);
   const writer = useRef<DeferredWriter<string> | null>(null);
-  latest.current = write;
+  // Nothing is written that is there already: no step for it.
+  latest.current = (next) => { if (next !== value) write(next); };
   writer.current ??= deferredWriter((next) => { waiting.current = false; latest.current(next); });
   if (value !== known) { setKnown(value); if (!waiting.current) setText(value); }
   const flush = () => writer.current!.flush();
@@ -26,10 +27,23 @@ export function useTyped(value: string, write: (text: string) => void) {
   return { text, flush, set: (next: string) => { waiting.current = true; setText(next); writer.current!.set(next); } };
 }
 type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange">;
-export function TypedInput({ value, onWrite, inputRef, ...props }: InputProps & { value: string; onWrite: (text: string) => void; inputRef?: RefObject<HTMLInputElement | null> }) {
-  const { text, set, flush } = useTyped(value, onWrite);
-  return <input {...props} ref={inputRef} value={text} autoComplete="off" spellCheck={false} onChange={(event) => set(event.target.value)} onBlur={flush}
-    onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); flush(); event.currentTarget.blur(); } }} />;
+/** `check`: what is wrong with a text, or null. A wrong one is never written: the field says why, and has the old text again
+ * once it is left. Escape takes back what was typed, before it does anything else. */
+export function TypedInput({ value, onWrite, inputRef, check, ...props }: InputProps & { value: string; onWrite: (text: string) => void; inputRef?: RefObject<HTMLInputElement | null>; check?: (text: string) => string | null }) {
+  const id = useId(), [wrong, setWrong] = useState<string | null>(null), [kept, setKept] = useState(false), start = useRef(value), shown = useRef(false);
+  const { text, set, flush } = useTyped(value, (next) => { const issue = check?.(next) ?? null; if (shown.current) setWrong(issue); if (!issue) onWrite(next); });
+  useEffect(() => { shown.current = true; return () => { shown.current = false; }; }, []);
+  const back = (to: string) => { set(to); flush(); setWrong(null); };
+  return <>
+    <input {...props} ref={inputRef} value={text} autoComplete="off" spellCheck={false} aria-invalid={wrong !== null || undefined} aria-describedby={wrong !== null || kept ? id : undefined} onFocus={() => { start.current = value; }}
+      onChange={(event) => { const next = event.target.value; setKept(false); if (wrong !== null && !check?.(next)) setWrong(null); set(next); }}
+      onBlur={() => { flush(); if (check?.(text)) { back(value); setKept(true); } }}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") { event.preventDefault(); flush(); }
+        if (event.key === "Escape" && text !== start.current) { event.preventDefault(); event.stopPropagation(); back(start.current); }
+      }} />
+    {wrong !== null ? <small id={id} className="we-wrong" role="alert">{wrong}</small> : kept && <small id={id} className="we-hint" role="status">{t("Nicht übernommen. Es gilt weiter: {value}", { value })}</small>}
+  </>;
 }
 /** A name that is a field at the same time, with a pencil that says so. */
 export function NameInput({ label, ...props }: Parameters<typeof TypedInput>[0] & { label: string }) {
@@ -66,8 +80,8 @@ export function Choices<T extends string | number>({ label, options, value, onCh
   </div>;
 }
 /** What is chosen now; a tap opens the shelf for something else in its place. */
-export function ChosenCard({ icon: Icon, name, line, onChange, action }: { icon: LucideIcon; name: string; line?: string; onChange: () => void; action: string }) {
-  return <button type="button" className="we-chosen" aria-label={`${action}: ${name}`} onClick={onChange}>
+export function ChosenCard({ icon: Icon, name, line, onChange, action, what }: { icon: LucideIcon; name: string; line?: string; onChange: () => void; action: string; /** What is chosen here: the focus finds its way back by it. */ what: string }) {
+  return <button type="button" className="we-chosen" data-swap={what} aria-label={`${action}: ${name}`} onClick={onChange}>
     <Icon size={24} aria-hidden="true" /><span><strong>{name}</strong>{line && <small>{line}</small>}</span><ChevronRight size={20} aria-hidden="true" />
   </button>;
 }

@@ -1,6 +1,6 @@
 // Changes of an own widget as the editor makes them: every one gives a new widget and leaves what it does not name as it is,
 // also fields only a later version knows. Pure: no page, no profile.
-import type { Block, CustomWidget } from "../../custom";
+import type { Block, CustomWidget, DataSource } from "../../custom";
 import { newId } from "../../ids";
 import { panelPlan, type PanelRoom, type Part } from "../../widgets/customPanel";
 
@@ -53,6 +53,23 @@ export function withLook(block: Block, look: Look, now?: number | null): Block {
   return next;
 }
 
+/** Whether a source is a number that a limit can be set for, also while there is no value (a game that is not running).
+ * Null: only its value tells (a device of Home Assistant). */
+export function isNumber(source: DataSource | undefined): boolean | null {
+  if (!source) return false;
+  switch (source.kind) {
+    case "sensor": case "network": case "formula": return true;
+    case "media": return source.field === "progress";
+    case "audio": return source.field === "volume";
+    case "game": return source.field !== "title";
+    case "time": return source.field === "seconds";
+    case "discord": return source.field === "members";
+    case "deck": return source.field !== "dnd";
+    case "system": return source.field !== "powerPlan";
+    default: return null;
+  }
+}
+
 /* ---------- red above a number ---------- */
 export const limitText = (limit: number) => String(Math.round(limit * 1000) / 1000);
 /** Null: none; "own": rules of the person's own shape, which the switch must not touch. */
@@ -77,17 +94,16 @@ export function limitStep({ unit }: Pick<Block, "unit">, limit: number): number 
 }
 
 /* ---------- sizes ---------- */
-const weights: Record<Size, number> = { s: .6, m: 1, l: 1.8 };
-/** Which sizes change something for a part in this card: with many parts it gets rows of equal places, and the size counts no
- * more. Of two that look the same only one is offered; none when all do. */
+/** Which sizes change something for a part in this card: the place it gets. With many parts there are rows of equal places,
+ * where a size counts no more; a raster of the person's own only knows a double place. None when nothing would change. */
 export function sizesThatCount(parts: readonly Part[], wish: Pick<CustomWidget, "layout" | "columns">, room: PanelRoom, at: number): Size[] {
   if (parts.length < 2) return [];
-  const seen = new Set<string>(), offered: Size[] = [];
-  for (const size of ["m", "s", "l"] as const) {
-    const plan = panelPlan(parts.map((part, i) => (i === at ? { ...part, size } : part)), wish, room);
-    const drawn = JSON.stringify([plan.faces[at], plan.tracks, plan.spans[at], plan.tracks ? 0 : weights[size]]);
-    if (!seen.has(drawn)) offered.push(size);
-    seen.add(drawn);
-  }
+  const place = (size: Size) => {
+    const { tracks, spans } = panelPlan(parts.map((part, i) => (i === at ? { ...part, size } : part)), wish, room);
+    return !tracks ? size : wish.layout === "grid" && tracks === (wish.columns ?? 2) ? `${spans[at]}` : "equal";
+  };
+  const usual = place("m");
+  if (usual === "equal" && place(parts[at].size ?? "m") === "equal") return [];
+  const offered: Size[] = ["m", ...(["s", "l"] as const).filter((size) => { const own = place(size); return own !== "equal" && own !== usual; })];
   return offered.length < 2 ? [] : (["s", "m", "l"] as const).filter((size) => offered.includes(size));
 }

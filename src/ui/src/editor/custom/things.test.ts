@@ -1,6 +1,6 @@
 // Everything an own widget can show or do is on the shelf, and everyday words find it.
 import { afterEach, describe, expect, it } from "vitest";
-import { sourceNames, validCustom, type Action, type Block } from "../../custom";
+import { formatReading, isOnOffSource, readSource, sourceNames, validCustom, type Action, type Block, type Context } from "../../custom";
 import { hotkeyActions } from "../../hotkeys";
 import { setLanguage } from "../../i18n";
 import { powerActionIds } from "../../power";
@@ -47,6 +47,17 @@ describe("the shelf of an own widget", () => {
       if (block.sign) expect(Object.keys(signs), thing.id).toContain(block.sign);
       expect(block.label?.length ?? 0, thing.id).toBeLessThanOrEqual(60);
     }
+  });
+  it("gives everything an id of its own, so a tap takes what stands on the tile", () => {
+    const ids = all().map((thing) => thing.id);
+    expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
+  });
+  it("says every state that is only on or off, and who speaks, in words", () => {
+    const talk = { ...full, media: { available: true, playing: true }, audio: { devices: [{ id: "m", name: "Mic", flow: "Capture", active: true, volume: 1, mute: false }], sessions: [] },
+      discord: { ready: true, audio: { mute: true }, voice: { name: "Demo", voice_states: [{ user: { id: "1", username: "max" } }] } }, discordSpeaking: ["1"] } as unknown as Snapshot;
+    const ctx: Context = { snapshot: talk, notifications: [], pending: 0, dnd: false, now: new Date(0) }, shown: Record<string, string> = {};
+    for (const thing of all()) { const made = thing.make(), { source } = made; if (made.type === "value" && (isOnOffSource(source) || thing.id === "discord:speaking")) shown[thing.id] = formatReading(made, readSource(source, ctx)); }
+    expect(shown).toEqual({ "media:playing": "Läuft", "audio:micMuted": "An", "state:dnd": "Aus", "discord:muted": "Stumm", "discord:speaking": "max" });
   });
   it("never shows two things with the same name on one board", () => {
     for (const area of ["pc", "net", "music", "time", "buttons"] as const) for (const board of boardsOf(all(), area)) {

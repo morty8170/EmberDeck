@@ -48,6 +48,15 @@ export function pressHand(event: PointerEvent, source: HTMLElement | null, { slo
   return stop;
 }
 
+/** Once something is in the hand (`busy`), a finger no longer scrolls the list it came from: else the browser takes the movement
+ * and ends the gesture. The handler has to be there before the touch begins, on something around the list; until the hold is over
+ * the list scrolls as usual. Gives back the end of it. */
+export function keepStill(around: HTMLElement, busy: () => boolean): () => void {
+  const touch = (event: TouchEvent) => { if (busy() && event.cancelable) event.preventDefault(); };
+  around.addEventListener("touchmove", touch, { passive: false });
+  return () => around.removeEventListener("touchmove", touch);
+}
+
 /** What every gesture hears: its pointer, Escape, a window out of sight. `layer` holds the pointer, so what was pressed may be
  * drawn anew or go meanwhile. Gives back the end of it. */
 export function followHand(pointer: number, layer: HTMLElement | null | undefined, on: { move(at: Point): void; up(): void; cancel(): void }): () => void {

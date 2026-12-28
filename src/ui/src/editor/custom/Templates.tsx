@@ -7,10 +7,11 @@ import { CustomWidgetView } from "../../CustomWidget";
 import type { CustomWidget, WidgetTemplate } from "../../custom";
 import { Popover } from "../../devices/studio/ui";
 import { t } from "../../i18n";
+import { SketchContext } from "../../widgetContext";
 
 function Card({ id, name, custom, shape, full, onTake }: { id: string; name: string; custom: CustomWidget; shape: number; full?: boolean; onTake: () => void }) {
   return <button type="button" className="we-template" data-tile={id} data-full={full || undefined} tabIndex={-1} aria-label={t("Vorlage „{name}“", { name })} onClick={onTake}>
-    <span className="we-template-card" inert aria-hidden="true" style={{ aspectRatio: shape }}><span className="widget"><span className="we-template-name"><Blocks size={15} />{name}</span><span className="widget-body"><CustomWidgetView custom={custom} /></span></span></span>
+    <span className="we-template-card" inert aria-hidden="true" style={{ aspectRatio: shape }}><span className="widget"><span className="we-template-name"><Blocks size={15} />{name}</span><span className="widget-body"><SketchContext.Provider value={true}><CustomWidgetView custom={custom} /></SketchContext.Provider></span></span></span>
   </button>;
 }
 
@@ -25,8 +26,8 @@ export interface TemplatesProps {
   onDelete: (template: WidgetTemplate) => void;
 }
 export function Templates({ own, ready, shape, onTake, onEmpty, onFile, onDelete }: TemplatesProps) {
-  // Between a flat strip and a square, so the list stays a list.
-  const drawn = Math.max(1.9, Math.min(3.4, shape)), [menu, setMenu] = useState<WidgetTemplate | null>(null), anchor = useRef<HTMLElement | null>(null);
+  // Between a flat strip and a square, so the list stays a list, and high enough for a ring with its caption.
+  const drawn = Math.max(1.9, Math.min(2.8, shape)), [menu, setMenu] = useState<WidgetTemplate | null>(null), anchor = useRef<HTMLElement | null>(null);
   return <>
     <div className="we-starts">
       <button type="button" className="we-quiet" data-tile="empty" tabIndex={-1} onClick={onEmpty}><FilePlus2 size={20} aria-hidden="true" />{t("Leer anfangen")}</button>

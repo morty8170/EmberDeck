@@ -5,12 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original<object>()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 
 import { CustomWidgetView } from "../CustomWidget";
-import { sampleCustom, type Block, type CustomWidget } from "../custom";
+import { isOnOffSource, sampleCustom, type Block, type CustomWidget } from "../custom";
 import { useDeckActions, useProfile } from "../DeckContext";
 import { setLanguage } from "../i18n";
 import { defaultProfile, newWidget } from "../profile";
 import { emptySnapshot } from "../snapshotStore";
-import { allByRole, cleanup, click, getByRole, key, nameOf, queryByRole, render, settle, type } from "../test/dom";
+import { allByRole, blur, cleanup, click, focus, getByRole, key, nameOf, queryByRole, render, settle, type } from "../test/dom";
 import { fakeDeck } from "../test/fakeDeck";
 import type { Snapshot } from "../types";
 import { WidgetEditor } from "./WidgetEditor";
@@ -30,7 +30,7 @@ function Host({ at }: { at?: "templates" }) {
   const { update, undo, redo } = useDeckActions(), widget = useProfile().layouts.standard[0].widgets.find((w) => w.id === "own"), [open, setOpen] = useState(true);
   return open && widget ? <WidgetEditor at={at} onClose={() => { closed(); setOpen(false); }} port={{ widget, undo, redo, slot: () => null, hiddenTitle: "Gerade ausgeblendet:",
     write: (change) => update((p) => { for (const page of p.layouts.standard) for (const w of page.widgets) if (w.id === "own") change(w.config); }),
-    face: (shown) => ({ width: 800, height: 160, draw: () => (shown.config.custom ? <CustomWidgetView custom={shown.config.custom} /> : null) }) }} /> : null;
+    face: (shown) => ({ width: 800, height: 160, drawn: (root) => !!root.querySelector(".cw"), draw: () => (shown.config.custom ? <CustomWidgetView custom={shown.config.custom} /> : null) }) }} /> : null;
 }
 async function open(custom: CustomWidget | undefined = three(), { title = "Mein PC", at, before = 0 }: { title?: string; at?: "templates"; before?: number } = {}) {
   const profile = defaultProfile();
@@ -40,10 +40,14 @@ async function open(custom: CustomWidget | undefined = three(), { title = "Mein 
   for (let i = 1; i <= before; i++) fakeDeck.actions.update((p) => { p.layouts.standard[0].name = `Seite ${i}`; });
   await render(<Host at={at} />);
 }
-const tile = (name: string) => allByRole("button").find((b) => b.dataset.tile !== undefined && nameOf(b).startsWith(`${name}, `))!, part = (name: string) => allByRole("button").find((b) => b.dataset.part && nameOf(b).startsWith(`${name}, `))!;
+const tile = (name: string) => allByRole("button").find((b) => b.dataset.tile !== undefined && (nameOf(b) === name || nameOf(b).startsWith(`${name}, `)))!, part = (name: string) => allByRole("button").find((b) => b.dataset.part && nameOf(b).startsWith(`${name}, `))!;
 const press = (name: string | RegExp) => click(getByRole("button", name)), area = (name: string) => click(getByRole("radio", name));
 const search = (text: string) => type(document.querySelector(".we-search input")!, text), pause = (ms = 450) => act(async () => { await new Promise((done) => setTimeout(done, ms)); });
 const field = (name: string) => document.querySelector<HTMLInputElement>(`.we-layer input[aria-label="${name}"]`)!, title = () => document.querySelector("h1")!.textContent, toasts = () => fakeDeck.actions.toast.mock.calls.map(([text]) => text);
+/** The editor's own message, in the place of the sentence below the widget. */
+const message = () => document.querySelector(".we-notice span")?.textContent ?? null, back = () => click(getByRole("button", "Rückgängig", document.querySelector(".we-notice")!)), foot = () => document.querySelector(".we-foot")!.textContent;
+const state = () => { const at = document.querySelector<HTMLElement>(".we-status"); return !at || at.dataset.off !== undefined ? null : at.querySelector(".we-saved > span > span:not([data-off])")?.textContent ?? at.textContent; }, said = () => document.querySelector('.we-layer > [role="status"]')!.textContent;
+const ctrl = (value: string, on: Element = document.querySelector(".we-layer")!) => act(async () => { on.dispatchEvent(new KeyboardEvent("keydown", { key: value, ctrlKey: true, bubbles: true, cancelable: true })); });
 const more = async () => { await act(async () => { const fold = [...document.querySelectorAll<HTMLDetailsElement>(".we-fold")].at(-1); if (fold) fold.open = true; }); };
 
 /** A window with room: the parts lie side by side, 100 px each. */
@@ -51,6 +55,8 @@ function placeOf(this: Element): DOMRect {
   const id = (this as HTMLElement).dataset?.block, all = [...document.querySelectorAll<HTMLElement>(".we-card [data-block]")];
   if (id) return new DOMRect(700 + 110 * all.indexOf(this as HTMLElement), 200, 100, 120);
   if (this.matches(".we-card")) return new DOMRect(700, 200, 800, 160);
+  if (this.matches(".we-right")) return new DOMRect(660, 0, 880, 720);
+  if (this.matches(".we-bin")) return new DOMRect(0, 640, 600, 80);
   return new DOMRect(0, 0, 1540, 720);
 }
 beforeEach(() => {
@@ -59,7 +65,7 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(700);
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); setLanguage("de"); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); setLanguage("de"); document.documentElement.removeAttribute("data-ring"); });
 
 it("goes on when something else in the profile changes quietly, and its steps stay", async () => {
   await open();
@@ -105,10 +111,15 @@ describe("adding", () => {
     await open({ layout: "grid", columns: 4, blocks: Array.from({ length: 12 }, (_, i) => ({ ...ping, id: `p${i}` })) });
     await area("Internet");
     expect(tile("Ping").getAttribute("aria-disabled")).toBe("true");
-    expect(document.querySelector(".we-list")!.textContent).toContain("Mehr als 12 Teile passen nicht.");
+    // Said where the sentence stands anyway, so the shelf stays where it is; ready-made ones replace everything and always fit.
+    expect(foot()).toBe("Mehr als 12 Teile passen nicht. Entferne erst eins.");
+    expect(document.querySelector(".we-list")!.textContent).not.toContain("Mehr als 12");
     await click(tile("Ping"));
     expect(blocks()).toHaveLength(12);
-    expect(toasts().at(-1)).toBe("Mehr als 12 Teile passen nicht. Entferne erst eins.");
+    expect(message()).toBe("Mehr als 12 Teile passen nicht. Entferne erst eins.");
+    await area("Vorlagen");
+    await pause(0);
+    expect(document.querySelector(".we-list")!.textContent).not.toContain("Mehr als 12");
   });
   it("asks for a web address in plain words and takes one without https", async () => {
     await open();
@@ -171,9 +182,8 @@ describe("a part", () => {
     expect(labels()).toEqual(["Prozessor", "Ping", "Mikro stumm"]);
     await key(part("Ping"), "Delete");
     expect(labels()).toEqual(["Prozessor", "Mikro stumm"]);
-    const [text, action] = fakeDeck.actions.toast.mock.calls.at(-1)!;
-    expect(text).toBe("„Ping“ entfernt.");
-    await act(async () => { action!.run(); });
+    expect(message()).toBe("„Ping“ entfernt.");
+    await back();
     expect(labels()).toEqual(["Prozessor", "Ping", "Mikro stumm"]);
   });
   it("reads another value: unit and warning come along, name and look stay as the person set them", async () => {
@@ -281,7 +291,7 @@ describe("ready-made widgets", () => {
     await press("Übernehmen");
     expect(labels()).toEqual(["Download", "Upload", "Ping"]);
     expect(own().config.title).toBe("Kiste");
-    await act(async () => { fakeDeck.actions.toast.mock.calls.at(-1)![1]!.run(); });
+    await back();
     expect(ids()).toEqual(["cpu", "ping", "mute"]);
   });
   it("keep one of your own, forty at most, and delete it with a way back", async () => {
@@ -324,7 +334,7 @@ describe("files", () => {
   it("with something dangerous are refused with the reason", async () => {
     await open();
     await load({ name: "Bank", custom: { layout: "row", blocks: [{ id: "x", type: "button", label: "Konto", action: { kind: "url", url: "https://bank.example.com@example.org/login" } }] } });
-    expect(toasts().at(-1)).toBe("Eine Webadresse der Vorlage enthält einen Namen oder ein Passwort vor dem Host. Sie wird nicht geladen.");
+    expect(message()).toBe("Eine Webadresse der Vorlage enthält einen Namen oder ein Passwort vor dem Host. Sie wird nicht geladen.");
     expect(document.body.textContent).not.toContain("importieren?");
   });
   it("hold web addresses without query, fragment and sign-in data, and it says so before and after", async () => {
@@ -334,7 +344,7 @@ describe("files", () => {
     fakeDeck.actions.run.mockResolvedValue(true);
     await press("Als Datei sichern");
     expect(fakeDeck.actions.run).toHaveBeenCalledWith("json.export", { kind: "widget", name: "Mein PC", data: { name: "Mein PC", custom: { layout: "row", blocks: [{ id: "b1", type: "button", label: "Status", action: { kind: "url", url: "https://example.com/status" } }] } } });
-    expect(toasts().at(-1)).toContain("Webadressen gekürzt: 1");
+    expect(message()).toContain("Webadressen gekürzt: 1");
   });
 });
 
@@ -399,7 +409,6 @@ describe("going back", () => {
     await open();
     await area("Internet");
     await click(tile("Upload"));
-    const ctrl = (value: string, on: Element = document.querySelector(".we-layer")!) => act(async () => { on.dispatchEvent(new KeyboardEvent("keydown", { key: value, ctrlKey: true, bubbles: true, cancelable: true })); });
     await ctrl("z", field("Name des Widgets"));
     expect(blocks()).toHaveLength(4);
     await ctrl("z");
@@ -424,7 +433,7 @@ describe("going back", () => {
 describe("„Fertig“", () => {
   const states: Record<string, () => Promise<void>> = {
     "on the shelf": async () => undefined, "with a part open": () => click(part("Prozessor")), "while something else is chosen": async () => { await click(part("Mikro stumm")); await click(getByRole("button", /^Etwas anderes tun/)); },
-    "with the whole widget open": () => press("Ganzes Widget einstellen"), "while a template is only shown": async () => { await area("Vorlagen"); await click(getByRole("button", "Vorlage „Internet“")); },
+    "with the whole widget open": () => press("Ganzes Widget einstellen"),
     "with a search": () => search("ping"), "while an address is asked for": async () => { await area("Knöpfe"); await click(tile("Webseite öffnen")); },
   };
   it.each(Object.keys(states))("needs one press %s", async (state) => {
@@ -441,6 +450,381 @@ describe("„Fertig“", () => {
     await press("Fertig");
     expect(block("cpu").label).toBe("Herz");
   });
+});
+
+/* ---------- what the review of the first version found ---------- */
+const keyboard = () => { document.documentElement.setAttribute("data-ring", ""); }, focused = () => document.activeElement as HTMLElement | null;
+const spot = (type: string, x: number, y: number, on: EventTarget = window) => act(async () => { on.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button: 0, pointerType: "mouse", clientX: x, clientY: y })); });
+/** With the mouse from one thing to a place in the window. */
+async function drag(from: Element, x: number, y: number) {
+  await spot("pointerdown", 100, 300, from);
+  await spot("pointermove", 120, 300);
+  await spot("pointermove", x, y);
+  await pause(120);
+  const held = { foot: foot(), guest: !!document.querySelector("[data-guest]"), bin: !!document.querySelector(".we-bin") };
+  await spot("pointerup", x, y);
+  await pause(60);
+  return held;
+}
+const hidden: Block = { ...ping, id: "away", label: "Leise", source: { kind: "sensor", id: "windows/cpu/load" }, rules: [{ op: "<", value: "99", hide: true }] };
+
+describe("dragging inside the editor", () => {
+  const four = (): CustomWidget => ({ layout: "row", blocks: structuredClone([cpu, hidden, ping, mute]) }), hits = () => document.querySelector(".we-hits")!;
+  it("from the shelf puts it where the place opened, counted with the parts that do not show now", async () => {
+    await open(four());
+    await area("Internet");
+    const held = await drag(tile("Upload"), 815, 250);
+    expect(held).toMatchObject({ foot: "Loslassen legt es hier ab.", guest: true, bin: false });
+    expect(labels()).toEqual(["Prozessor", "Leise", "Upload", "Ping", "Mikro stumm"]);
+  });
+  it("sorts a part", async () => {
+    await open(four());
+    await spot("pointerdown", 750, 250, hits());
+    await spot("pointermove", 760, 250);
+    await spot("pointermove", 1010, 250);
+    await pause(120);
+    await spot("pointerup", 1010, 250);
+    await pause(60);
+    expect(ids()).toEqual(["away", "ping", "mute", "cpu"]);
+  });
+  it("onto the bin removes a part; anywhere else beside the widget changes nothing", async () => {
+    await open(four());
+    const carry = async (x: number, y: number) => { await spot("pointerdown", 750, 250, hits()); await spot("pointermove", 760, 250); await spot("pointermove", x, y); await pause(120); await spot("pointerup", x, y); await pause(60); };
+    await carry(300, 300);
+    expect(ids()).toEqual(["cpu", "away", "ping", "mute"]);
+    await carry(300, 660);
+    expect(ids()).toEqual(["away", "ping", "mute"]);
+    expect(message()).toBe("„Prozessor“ entfernt.");
+  });
+  it("keeps a finger from scrolling the list only while something is in the hand", async () => {
+    await open();
+    await area("Internet");
+    const scrolls = async () => { const event = new Event("touchmove", { bubbles: true, cancelable: true }); await act(async () => { tile("Upload").dispatchEvent(event); }); return !event.defaultPrevented; };
+    expect(await scrolls()).toBe(true);
+    await spot("pointerdown", 100, 300, tile("Upload"));
+    await spot("pointermove", 120, 300);
+    expect(await scrolls()).toBe(false);
+    await spot("pointerup", 120, 300);
+    await pause(60);
+    expect(await scrolls()).toBe(true);
+  });
+});
+
+describe("what a part can do", () => {
+  it.each(["Zahl", "Ring", "Balken", "Verlauf"])("a tap and a long press chosen here work on the card, as %s", async (look) => {
+    const ran: string[] = [], hear = (event: Event) => { ran.push((event as CustomEvent<string>).detail); };
+    await open({ layout: "row", blocks: structuredClone([cpu, ping]) });
+    await click(part("Prozessor"));
+    if (look !== "Ring") await click(getByRole("radio", look));
+    await more();
+    await click(getByRole("button", /^Etwas anderes tun/));
+    await click(tile("Nächste Ansicht"));
+    expect(block("cpu").action).toEqual({ kind: "deck", action: "nextView" });
+    const custom = own().config.custom!;
+    cleanup();
+    window.addEventListener("emberdeck:action", hear);
+    await render(<CustomWidgetView custom={custom} />);
+    await click(getByRole("button", /^Prozessor/));
+    window.removeEventListener("emberdeck:action", hear);
+    expect(ran).toEqual(["nextView"]);
+  });
+  it("its warning can be set while there is no value, and stays the usual switch", async () => {
+    await open({ layout: "row", blocks: [{ id: "fps", type: "value", label: "FPS", source: { kind: "game", field: "fps" }, rules: [{ op: ">", value: "90", color: "#ff9b8f" }] }, ping] });
+    await click(part("FPS"));
+    expect(getByRole("switch", "Rot, wenn es zu viel wird")).toBeTruthy();
+    expect(document.querySelector(".we-body")!.textContent).not.toContain("Eigene Regeln");
+  });
+  it("shows no curve that nobody measured", async () => {
+    await open();
+    await click(part("Prozessor"));
+    expect(document.querySelector(".we-mini-graph")!.querySelector(".net-graph")).toBeNull();
+  });
+  it("goes to the left and right where the parts stand beside each other", async () => {
+    await open();
+    await click(part("Ping"));
+    expect(getByRole("button", "Weiter nach vorn").querySelector(".lucide-arrow-left")).not.toBeNull();
+    expect(getByRole("button", "Weiter nach hinten").querySelector(".lucide-arrow-right")).not.toBeNull();
+  });
+  it("on the shelf for another value the tiles add nothing, and say so", async () => {
+    await open();
+    await click(part("Prozessor"));
+    await more();
+    await click(getByRole("button", /^Anderer Wert: Prozessor/));
+    const names = allByRole("button").filter((b) => b.dataset.tile).map(nameOf);
+    expect(names.length).toBeGreaterThan(0);
+    expect(names.filter((name) => name.includes("hinzufügen"))).toEqual([]);
+    expect(document.querySelector(".we-tile-plus")).toBeNull();
+  });
+});
+
+describe("on, off and who speaks", () => {
+  it("stand in words on every tile and on the card, never as 1 or 0", async () => {
+    await open();
+    for (const name of ["Musik", "Zeit"]) {
+      await area(name);
+      for (const b of allByRole("button").filter((b) => /^(audio:micMuted|media:playing|state:dnd|discord:(muted|speaking))$/.test(b.dataset.tile ?? ""))) expect(b.querySelector("small")!.textContent, nameOf(b)).not.toMatch(/^\d/);
+    }
+    await area("Zeit");
+    await click(tile("Nicht stören"));
+    expect([labels(), toasts(), message(), said()]).toEqual([["Prozessor", "Ping", "Mikro stumm", "Nicht stören"], [], null, "„Nicht stören“ hinzugefügt, Platz 4 von 4"]);
+    const added = blocks().at(-1)!;
+    expect([isOnOffSource(added.source), added.word]).toEqual([true, true]);
+    expect(document.querySelector(`.we-card [data-block="${added.id}"] .cw-number`)!.textContent).toBe("Aus");
+    await click(part("Nicht stören"));
+    expect(allByRole("radio").map(nameOf)).not.toContain("Ring");
+  });
+  it("made before, keep their number until the person wants the word", async () => {
+    const old: Block = { id: "dnd", type: "value", label: "Ruhe", source: { kind: "deck", field: "dnd" } };
+    await open({ layout: "row", blocks: [old, ping] });
+    expect(document.querySelector('.we-card [data-block="dnd"] .cw-number')!.textContent).toBe("0");
+    await click(part("Ruhe"));
+    await click(getByRole("switch", "In Worten"));
+    expect(block("dnd")).toEqual({ ...old, word: true });
+  });
+});
+
+describe("a wrong entry", () => {
+  const url: Block = { id: "url", type: "button", label: "Seite", action: { kind: "url", url: "https://example.com" } };
+  it("in the address of a button is said at the field, and the old one comes back", async () => {
+    await open({ layout: "row", blocks: [url, ping] });
+    await click(part("Seite"));
+    await focus(field("Adresse"));
+    await type(field("Adresse"), "kein ort");
+    await pause();
+    expect(field("Adresse").getAttribute("aria-invalid")).toBe("true");
+    expect(getByRole("alert").textContent).toContain("keine Webadresse");
+    await blur(field("Adresse"));
+    expect(field("Adresse").value).toBe("https://example.com");
+    expect(field("Adresse").getAttribute("aria-invalid")).toBeNull();
+    expect(document.querySelector(".we-field [role=status]")!.textContent).toBe("Nicht übernommen. Es gilt weiter: https://example.com");
+    expect(block("url")).toEqual(url);
+    await type(field("Adresse"), "example.org/a");
+    await pause();
+    expect(block("url").action).toEqual({ kind: "url", url: "https://example.org/a" });
+  });
+  it("as the end of a ring too", async () => {
+    await open();
+    await click(part("Prozessor"));
+    await more();
+    await type(field("Voll bei"), "viel");
+    await pause();
+    expect(getByRole("alert").textContent).toBe("Das ist keine Zahl.");
+    expect(block("cpu").max).toBe(100);
+  });
+});
+
+describe("a message", () => {
+  it("is the only one, and goes with the next change, so its way back is never a dead one", async () => {
+    await open();
+    await key(part("Ping"), "Delete");
+    expect(message()).toBe("„Ping“ entfernt.");
+    await area("Internet");
+    await click(tile("Upload"));
+    expect(message()).toBeNull();
+    await key(part("Mikro stumm"), "Delete");
+    await key(part("Upload"), "Delete");
+    expect(document.querySelectorAll(".we-notice")).toHaveLength(1);
+    expect(message()).toBe("„Upload“ entfernt.");
+    expect(toasts()).toEqual([]);
+  });
+  it("leaves a name alone that was typed after the change", async () => {
+    await open();
+    await key(part("Ping"), "Delete");
+    await focus(field("Name des Widgets"));
+    await type(field("Name des Widgets"), "Neuer Name");
+    await press("Fertig");
+    expect(own().config.title).toBe("Neuer Name");
+    expect(toasts()).toEqual([]);
+  });
+  it("goes along when the editor closes, and leads back from there; only the last one", async () => {
+    await open();
+    await key(part("Mikro stumm"), "Delete");
+    await key(part("Ping"), "Delete");
+    await press("Fertig");
+    expect(toasts()).toEqual(["„Ping“ entfernt."]);
+    const [, action] = fakeDeck.actions.toast.mock.calls.at(-1)!;
+    fakeDeck.actions.update((p) => { p.layouts.standard[0].widgets[0].config.title = "Neu"; });
+    await act(async () => { action!.run(); });
+    await pause(20);
+    expect([ids(), own().config.title]).toEqual([["cpu", "ping"], "Neu"]);
+    // Tapped again after something else came in between: it says so instead of doing nothing.
+    fakeDeck.actions.update((p) => { p.layouts.standard[0].widgets[0].config.custom!.blocks[0].label = "Herz"; });
+    await act(async () => { action!.run(); });
+    await pause(20);
+    expect([ids(), toasts().at(-1)]).toEqual([["cpu", "ping"], "Das Widget wurde seitdem schon wieder geändert."]);
+  });
+  it("about the only part leads back too", async () => {
+    await open({ layout: "row", blocks: [ping] });
+    await key(part("Ping"), "Delete");
+    await back();
+    expect(part("Ping")).toBeTruthy();
+  });
+});
+
+describe("what the head says", () => {
+  it("is nothing before a change, then whether it is saved", async () => {
+    await open();
+    expect(state()).toBeNull();
+    await area("Internet");
+    await click(tile("Upload"));
+    expect(state()).toBe("Gespeichert");
+    await act(async () => { fakeDeck.setSaving("Nicht gespeichert"); });
+    expect(state()).toBe("Nicht gespeichert");
+  });
+  it("is nothing while the widget is empty, because that is never saved", async () => {
+    await open({ layout: "row", blocks: [ping] });
+    await click(part("Ping"));
+    await press("Teil kopieren");
+    expect(state()).toBe("Gespeichert");
+    for (let i = 0; i < 2; i++) await key(document.querySelector("[data-part]")!, "Delete");
+    expect(part("Ping")).toBeFalsy();
+    expect(state()).toBeNull();
+  });
+  it("and what is announced wait until the profile took the change", async () => {
+    await open();
+    await area("Internet");
+    fakeDeck.actions.update.mockImplementationOnce(() => { fakeDeck.actions.toast("Das Profil wäre größer als 2 MB"); });
+    await click(tile("Upload"));
+    expect([blocks().length, state(), said()]).toEqual([3, null, ""]);
+    await click(tile("Upload"));
+    expect([blocks().length, state()]).toEqual([4, "Gespeichert"]);
+    expect(said()).toBe("„Upload“ hinzugefügt, Platz 4 von 4");
+  });
+});
+
+describe("a ready-made widget that only shows itself", () => {
+  const show = async () => { await open(three(), { title: "Kiste" }); await area("Vorlagen"); await click(getByRole("button", "Vorlage „Internet“")); };
+  it("is taken with „Fertig“, with a way back in the message", async () => {
+    await show();
+    await press("Fertig");
+    expect([closed.mock.calls.length, labels(), toasts()]).toEqual([1, ["Download", "Upload", "Ping"], ["Vorlage „Internet“ übernommen"]]);
+    await act(async () => { fakeDeck.actions.toast.mock.calls.at(-1)![1]!.run(); });
+    expect(ids()).toEqual(["cpu", "ping", "mute"]);
+  });
+  it("is taken by whoever goes on with it: what is seen counts", async () => {
+    await show();
+    await area("Zeit");
+    await click(tile("Uhrzeit"));
+    expect(labels()).toEqual(["Download", "Upload", "Ping", "Uhrzeit"]);
+    await press("Rückgängig");
+    expect(labels()).toEqual(["Download", "Upload", "Ping"]);
+    await press("Rückgängig");
+    expect(ids()).toEqual(["cpu", "ping", "mute"]);
+  });
+  it("is taken once by something dropped on it: two steps, not three", async () => {
+    await show();
+    const steps = fakeDeck.history.past.length;
+    await area("Zeit");
+    await drag(tile("Uhrzeit"), 715, 250);
+    expect(labels()).toEqual(["Uhrzeit", "Download", "Upload", "Ping"]);
+    expect(fakeDeck.history.past.length).toBe(steps + 2);
+  });
+  it("opens the part that is tapped", async () => {
+    await show();
+    await click(part("Upload"));
+    expect(field("Name des Teils").value).toBe("Upload");
+    expect(labels()).toEqual(["Download", "Upload", "Ping"]);
+  });
+  it("is left with Escape and with „Zurück“", async () => {
+    await show();
+    await key(document.querySelector(".we-layer")!, "Escape");
+    expect(part("Ping")).toBeTruthy();
+    expect(part("Upload")).toBeFalsy();
+    await press("Fertig");
+    expect(ids()).toEqual(["cpu", "ping", "mute"]);
+  });
+});
+
+describe("with the keyboard", () => {
+  it("the focus goes to where it goes on", async () => {
+    await open();
+    keyboard();
+    await area("Vorlagen");
+    await press("Leer anfangen");
+    await pause(20);
+    expect(focused()?.dataset.tile).toBeTruthy();
+    await area("Vorlagen");
+    await click(getByRole("button", "Vorlage „Internet“"));
+    await pause(20);
+    expect(focused()?.dataset.part).toBe(blocks()[0].id);
+    await click(part("Upload"));
+    await more();
+    await click(getByRole("button", /^Anderer Wert: Upload/));
+    await click(tile("Ping"));
+    await pause(20);
+    expect(nameOf(focused()!)).toBe("Anderer Wert: Ping");
+    expect(focused()!.closest("details")!.open).toBe(true);
+    await focus(field("Name des Teils"));
+    await key(field("Name des Teils"), "Enter");
+    expect(focused()).toBe(field("Name des Teils"));
+  });
+  it("Ctrl+Z counts for the widget in a search that has nothing to take back, not in one that is being typed", async () => {
+    await open({ layout: "row", blocks: [ping] });
+    keyboard();
+    const search_ = () => document.querySelector<HTMLInputElement>(".we-search input")!;
+    await key(part("Ping"), "Delete");
+    await pause(20);
+    expect(focused()).toBe(search_());
+    await ctrl("z", search_());
+    expect(part("Ping")).toBeTruthy();
+    await search("upload");
+    await ctrl("z", search_());
+    expect(blocks()).toHaveLength(1);
+    await key(search_(), "Enter");
+    await settle();
+    expect(blocks()).toHaveLength(2);
+    await ctrl("z", search_());
+    expect(blocks()).toHaveLength(1);
+  });
+  it("Ctrl+Z right after opening takes back nothing from before", async () => {
+    await open(three(), { before: 2 });
+    await ctrl("z");
+    expect(fakeDeck.profile.layouts.standard[0].name).toBe("Seite 2");
+  });
+  it("Escape in a name takes back what was typed and stays there; the next one goes a step back", async () => {
+    await open();
+    const name = () => field("Name des Widgets");
+    await focus(name());
+    await type(name(), "Falsch");
+    await pause();
+    expect(own().config.title).toBe("Falsch");
+    await key(name(), "Escape");
+    expect([name().value, own().config.title, closed.mock.calls.length]).toEqual(["Mein PC", "Mein PC", 0]);
+    await key(name(), "Escape");
+    expect(closed).toHaveBeenCalledTimes(1);
+  });
+});
+
+it("an empty widget keeps the arrangement chosen for it", async () => {
+  await open();
+  await area("Vorlagen");
+  await press("Leer anfangen");
+  await press("Ganzes Widget einstellen");
+  await click(getByRole("radio", "Raster"));
+  expect(getByRole("radio", "Raster").getAttribute("aria-checked")).toBe("true");
+  await press("Zurück zur Auswahl");
+  await area("Internet");
+  await click(tile("Upload"));
+  expect(own().config.custom).toMatchObject({ layout: "grid", columns: 2, blocks: [{ label: "Upload" }] });
+});
+it("the same widget is kept as a template once", async () => {
+  await open();
+  await press("Ganzes Widget einstellen");
+  await press("Als Vorlage merken");
+  await press("Als Vorlage merken");
+  expect(fakeDeck.profile.settings.widgetTemplates).toHaveLength(1);
+  expect(message()).toBe("Das ist schon deine Vorlage „Mein PC“.");
+});
+it("a search without a hit has no heading for what it found", async () => {
+  await open();
+  await search("xyzzyq");
+  expect([...document.querySelectorAll(".we-list h3")].map((h) => h.textContent)).toEqual([]);
+});
+it("parts that rules hide all at once can be opened", async () => {
+  await open({ layout: "row", blocks: [hidden] });
+  expect(document.querySelector(".we-hidden")!.textContent).toBe("Gerade ausgeblendet:Leise");
+  await click(part("Leise"));
+  expect(field("Name des Teils").value).toBe("Leise");
 });
 
 it("opening, looking at every part and closing changes nothing", async () => {
