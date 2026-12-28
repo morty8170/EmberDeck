@@ -19,8 +19,8 @@ import { asRole } from "./roles";
 
 type Audio = NonNullable<Snapshot["audio"]>;
 export const OUT = "hOUTPUT000000000a", HEAD = "hHEADSET00000000c", SCREEN = "hMONITOR00000000d", MIC = "hMICROPHONE00000b";
-const app = (id: string, name: string, volume: number, playing = true) => ({ id, name, deviceId: OUT, volume, mute: false, playing });
-/** Three outputs and a microphone, four apps. */
+const app = (id: string, name: string, volume: number, more: object = {}) => ({ id, name, title: name, deviceId: OUT, volume, mute: false, playing: true, heard: "now", ...more });
+/** Three outputs and a microphone, four apps: a game, music, a call and a browser. */
 export const testAudio = (): Audio => ({
   devices: [
     { id: OUT, name: "Lautsprecher (Testgerät)", flow: "Render", active: true, volume: 0.5, mute: false },
@@ -28,7 +28,8 @@ export const testAudio = (): Audio => ({
     { id: SCREEN, name: "Monitor (Demo Display)", flow: "Render", active: false, volume: 0.7, mute: false },
     { id: MIC, name: "Mikrofon (Testgerät)", flow: "Capture", active: true, volume: 0.8, mute: false },
   ],
-  sessions: [app("hSESSIONSPIEL0001", "Testspiel", 1), app("hSESSIONMUSIK0002", "Spotify", 0.6), app("hSESSIONCHAT00003", "Discord", 0.9, false), app("hSESSIONWEB000004", "Firefox", 0.4)],
+  levels: true,
+  sessions: [app("hSESSIONSPIEL0001", "Testspiel", 1, { game: true }), app("hSESSIONMUSIK0002", "Spotify", 0.6), app("hSESSIONCHAT00003", "Discord", 0.9), app("hSESSIONWEB000004", "Firefox", 0.4)],
 } as unknown as Audio);
 
 /** What a device without "Bedienen" is told. */
@@ -65,6 +66,9 @@ const sent = (wanted: string) => fakeDeck.actions.run.mock.calls.filter(([method
 /** What went to the PC: volumes and mutes, and new default devices. */
 export const sets = () => sent("audio.set"), defaults = () => sent("audio.default");
 export const sheet = (name: string) => queryByRole("dialog", name);
+
+/** What one command says for the only session of a program: its new volume, or a mute. */
+export const appSet = (sessionId: string, change: number | { mute: boolean }) => ({ sessions: [{ deviceId: OUT, sessionId, ...(typeof change === "number" ? { volume: change } : {}) }], ...(typeof change === "number" ? {} : change) });
 
 /** A finger on `el` (100 × 100 px, its corner at 0, 50) from one point over another to a third. */
 export async function drag(el: HTMLElement, ...points: [number, number][]) {

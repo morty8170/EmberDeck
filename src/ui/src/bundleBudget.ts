@@ -104,6 +104,7 @@ export const notOnPhoneParts: readonly { module: string; why: string }[] = [
   { module: "widgets/DiscordPanel.tsx", why: "the Discord card of a page on the PC (widgets/Discord.tsx): a device has a card of its own (remote/DiscordCard.tsx)" },
   { module: "GuidePage.tsx", why: "the guide pages of the optional integrations (guidePages.tsx): opened from the settings and from cards of the PC only" },
   { module: "widgets/HomePanel.tsx", why: "the home switches of a page on the PC (extraWidgets.tsx): a device has tiles of its own (widgets/direct/EvenTiles.tsx, widgets/HomeDirect.tsx)" },
+  { module: "widgets/MixerApps.tsx", why: "the mixer's list of programs (widgets/mixerAppsParts.tsx): programs are chosen at the PC, a device never writes the profile" },
   { module: "CardTools.tsx", why: "the tools of a card in the layout editor (Grid.tsx): the panel's; a device never edits a layout" },
   { module: "standby/StandbyBackdrop.tsx", why: "the Standby view's own background and photo note (0.34): App shows them in the panel's Standby only; a device shows its views as cards (remote/DeviceViews.tsx)" },
 ];

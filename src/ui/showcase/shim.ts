@@ -18,7 +18,7 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
     "profiles.confirm", "profiles.rename", "profiles.delete", "backups.list", "backups.read", "fonts.list", ...(demo.forward ?? [])]);
   const listeners: ((event: { data: unknown }) => void)[] = [];
   const pendingInit = new Set<string>();
-  const state = { version: "", gaming: false, fresh: false, playing: true, media: true, volume: 0.62, mute: false, mic: false, oled: false, spectrum: 0, dropped: 0, calls: [] as string[], verbose: 0,
+  const state = { version: "", gaming: false, fresh: false, playing: true, media: true, volume: 0.62, mute: false, mic: false, oled: false, spectrum: 0, dropped: 0, calls: [] as string[], verbose: 0, apps: {} as Record<string, { volume?: number; mute?: boolean }>,
     plan: demo.features.powerPlan.active, sleep: null as null | { endsAt: number; total: number; mode: string; fade: number; paused: number | null },
     // The phone pictures: a fuller Discord call, and the kitchen timers by widget id (timer.read, as TimerService.Read).
     crowd: false, timers: {} as Record<string, { duration: number; end: number | null; remaining: number; dndSet: boolean }>,
@@ -93,6 +93,8 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
     else if (base.media) { base.media.playing = state.playing; base.media.position = 96 + (state.playing ? t : 0); base.media.positionAt = Date.now(); }
     const out = base.audio.devices.find((d: any) => d.id === "demo-speakers"); if (out) { out.volume = state.volume; out.mute = state.mute; }
     const mic = base.audio.devices.find((d: any) => d.id === "demo-mic"); if (mic) mic.mute = state.mic;
+    // What was set on the mixer: every session named in a command (state.apps by session id).
+    for (const s of base.audio.sessions) Object.assign(s, state.apps[s.id]);
     if (base.fps) base.fps.value = Math.round(144 + Math.sin(t) * 6);
     base.network.downBytes = Math.round(3_150_000 + Math.sin(t / 2) * 900_000);
     // An installed copy that is up to date (the showcase never asks GitHub).
@@ -167,7 +169,8 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
       case "media.apps": return [{ id: "demo-player", name: "Demo-Player", icon: null, running: true }];
       case "media.control": if (args?.action === "play" || args?.action === "pause" || args?.action === "toggle") state.playing = !state.playing; return true;
       case "audio.set":
-        if (args?.deviceId === "demo-mic" && typeof args.mute === "boolean") state.mic = args.mute;
+        if (Array.isArray(args?.sessions)) for (const { sessionId, volume } of args.sessions) state.apps[sessionId] = { ...state.apps[sessionId], ...(typeof volume === "number" ? { volume } : {}), ...(typeof args.mute === "boolean" ? { mute: args.mute } : {}) };
+        else if (args?.deviceId === "demo-mic" && typeof args.mute === "boolean") state.mic = args.mute;
         else { if (typeof args?.volume === "number") state.volume = args.volume; if (typeof args?.mute === "boolean") state.mute = args.mute; }
         return true;
       case "oled.toggle": state.oled = !state.oled; return true;

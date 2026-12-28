@@ -1,0 +1,154 @@
+// What every mixer has in common (the PC's card and large mixer in Audio.tsx, the phone's and tablet's in MixerDirect.tsx):
+// its channels from the live data, who sits where from one state to the next, and the peace while somebody touches it. The
+// rule behind it is mixer.ts.
+import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useDeckActions, useSnapshotOf } from "../DeckContext";
+import { t } from "../i18n";
+import { choiceOf, inOrder, isShown, level, outputLine, programs, reopen, seat, spread, type MixerChoice, type Program as App, type Seats } from "../mixer";
+import { useControlHint, useMayControl } from "../remote/deviceControl";
+import type { AudioDevice, Widget } from "../types";
+
+/** `ended`: it closed while the mixer was touched; its fader stays for that long and does nothing. */
+export interface Program extends App { ended?: true }
+
+/** The list of programs rests while a finger is on a fader and this long after. */
+export const REST_MS = 3000;
+/** Sessions one command may name (host). */
+const SESSIONS = 64;
+
+/** What stood there when the finger came down: every step of a drag is reckoned from it, so going to 0 and back loses
+ * nothing. */
+interface Start { shown: number; volumes: Map<string, number> }
+export interface Touch {
+  /** Somebody touches the mixer or did a moment ago. */
+  held: boolean;
+  starts: Map<string, Start>;
+  /** For the element around the faders. */
+  on: { onPointerDownCapture: (event: { pointerId: number }) => void; onWheelCapture: () => void; onKeyDownCapture: (event: { key: string }) => void };
+}
+export function useTouch(): Touch {
+  const [held, setHeld] = useState(false);
+  const state = useRef({ timer: 0, fingers: new Set<number>(), starts: new Map<string, Start>() });
+  const [on] = useState((): Touch["on"] => {
+    const now = state.current;
+    const hold = () => { window.clearTimeout(now.timer); setHeld(true); };
+    const rest = () => { window.clearTimeout(now.timer); now.timer = window.setTimeout(() => { now.starts.clear(); setHeld(false); }, REST_MS); };
+    const lift = (event: PointerEvent) => {
+      now.fingers.delete(event.pointerId);
+      if (now.fingers.size) return;
+      window.removeEventListener("pointerup", lift, true);
+      window.removeEventListener("pointercancel", lift, true);
+      rest();
+    };
+    return {
+      onPointerDownCapture: ({ pointerId }) => {
+        now.fingers.add(pointerId);
+        hold();
+        window.addEventListener("pointerup", lift, true);
+        window.addEventListener("pointercancel", lift, true);
+      },
+      onWheelCapture: () => { hold(); if (!now.fingers.size) rest(); },
+      // Walking through with Tab touches nothing.
+      onKeyDownCapture: ({ key }) => { if (key !== "Tab" && key !== "Escape") { hold(); if (!now.fingers.size) rest(); } },
+    };
+  });
+  useLayoutEffect(() => { const now = state.current; return () => window.clearTimeout(now.timer); }, []);
+  return { held, starts: state.current.starts, on };
+}
+
+/** A program's name as shown: the system sounds may break in the middle, a part of nobody we know is a "Web-App". */
+export const programName = (p: Pick<Program, "title" | "system">) => p.system ? t("System\u00ADklänge") : p.title === "Web-App" ? t("Web-App") : p.title;
+/** The same for a tooltip and a screen reader. */
+export const spokenName = (p: Pick<Program, "title" | "system">) => programName(p).replaceAll("\u00ad", "");
+
+export interface MixChannel {
+  key: string; kind: "output" | "app" | "input";
+  name: string; /** Its name for a screen reader. */ spoken: string; /** The tooltip. */ whole: string; /** The line under it. */ detail?: string; /** The slider's name. */ label: string;
+  volume: number; mute: boolean;
+  deviceId?: string; program?: Program; starts?: Touch["starts"];
+}
+export function outputChannel(output: AudioDevice, devices: readonly AudioDevice[]): MixChannel {
+  const line = outputLine(devices), detail = line ? (line.only ? t("nur {name}", { name: line.name }) : line.name) : undefined;
+  return { key: output.id, kind: "output", name: t("Ausgabe"), spoken: t("Ausgabe"), whole: [t("Ausgabe"), detail].filter(Boolean).join(", "), detail, label: detail ? `${t("Ausgabe")}, ${detail}` : t("Master-Lautstärke"),
+    volume: output.volume, mute: output.mute, deviceId: output.id };
+}
+export const microphoneChannel = (mic: AudioDevice): MixChannel => ({ key: mic.id, kind: "input", name: t("Mikro"), spoken: t("Mikro"), whole: t("Mikrofon"), label: t("Mikrofon-Lautstärke"), volume: mic.volume, mute: mic.mute, deviceId: mic.id });
+export function programChannel(program: Program, touch: Touch, usual?: string, detail?: string): MixChannel {
+  const spoken = spokenName(program);
+  return { key: program.key, kind: "app", name: programName(program), spoken, whole: detail ? `${spoken}, ${detail}` : spoken, detail, label: t("{name} Lautstärke", { name: spoken }), ...level(program.sessions, usual), program, starts: touch.starts };
+}
+
+/** The live data of a mixer with this choice: output, microphone and the programs it shows. While it is touched the programs
+ * stay as they were, only their levels go on; one that ended meanwhile has no sessions left. A new choice counts at once. */
+export function useMixer(choice: MixerChoice) {
+  const { audio, audioError } = useSnapshotOf("audio", "audioError"), touch = useTouch(), key = JSON.stringify(choice);
+  const devices = useMemo(() => audio?.devices ?? [], [audio]);
+  const live = useMemo(() => programs(audio?.sessions ?? [], audio?.levels === true), [audio]);
+  const last = useRef<{ key: string; apps: Program[] } | null>(null);
+  const resting = touch.held && last.current?.key === key;
+  const apps: Program[] = resting ? last.current!.apps.map((p) => live.find((now) => now.key === p.key) ?? { ...p, ended: true })
+    : inOrder(live.filter((p) => isShown(p, choice)), choice);
+  useLayoutEffect(() => { last.current = { key, apps }; });
+  return { devices, output: devices.find((d) => d.active && d.flow === "Render"), mic: devices.find((d) => d.active && d.flow === "Capture"), audioError, apps, touch, resting };
+}
+
+/** Who sat where on each card, for as long as the page lives: a card that is shown again begins with the same order. Nothing is
+ * saved; the panel and a phone remember their own. */
+const memory = new Map<string, Seats>();
+export const seatsOf = (id: string): Seats => memory.get(id) ?? [];
+export const forgetSeats = () => memory.clear();
+/** The seats of a mixer from one state to the next. `from`: the card whose seats it begins with; `keep`: the mixer is that card,
+ * so they are remembered for it. `key`: what may change them besides the programs (the places, the choice of all apps); a new
+ * one closes the gaps; null: the card has no size yet, nobody sits. While the mixer rests nobody comes or goes. */
+export function useSeats(from: string, key: string | null, resting: boolean, next: (before: Seats) => Seats, keep: boolean): Seats {
+  const [first] = useState(() => reopen(seatsOf(from)));
+  const last = useRef<{ key: string; seats: Seats } | null>(null);
+  const same = last.current?.key === key, before = last.current?.seats ?? first;
+  const seats = resting && same ? before : last.current && !same ? reopen(next(before)) : next(before);
+  useLayoutEffect(() => { if (key === null) return; last.current = { key, seats }; if (keep) memory.set(from, seats); });
+  return seats;
+}
+
+/** Every program of a mixer that has room for all (the PC's window, the sheet of a phone or tablet), in the order of the card it
+ * belongs to; null is a place that became free. Without a card it shows "Nur Wichtiges". `everything`: all apps, also hidden
+ * ones, for as long as it is open. */
+export function useWholeMixer(card: Widget | undefined) {
+  const [everything, setEverything] = useState(false), own = choiceOf(card?.config), choice: MixerChoice = everything ? { mode: "all", pinned: own.pinned } : own;
+  const mixer = useMixer(choice), { apps, resting } = mixer;
+  const seats = useSeats(card?.id ?? "", String(everything), resting, (before) => seat(before, apps, choice, Infinity), false);
+  return { ...mixer, seated: seats.map((key) => apps.find((p) => p.key === key) ?? null), everything, toggle: () => setEverything((v) => !v) };
+}
+
+/** How many programs have no room on a card, for its title line (MixerHead.tsx), which Grid draws beside the card's content. */
+const hidden = new Map<string, number>(), listeners = new Set<() => void>();
+const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
+export const useMore = (id: string) => useSyncExternalStore(subscribe, () => hidden.get(id) ?? 0);
+export function setMore(id: string, count: number) {
+  if ((hidden.get(id) ?? 0) === count) return;
+  if (count) hidden.set(id, count); else hidden.delete(id);
+  for (const listener of listeners) listener();
+}
+
+/** Volume and mute of a channel. A program with several sessions gets one command for all of them, each in proportion to what
+ * it had when the touch began. A device that may only look sends nothing and says where to allow it (deviceControl.ts). */
+export function useChannel(channel: MixChannel) {
+  const { run, toast } = useDeckActions(), mayControl = useMayControl(), hint = useControlHint();
+  const refuse = () => toast(hint);
+  const set = (change: { volume?: number; mute?: boolean }) => {
+    if (!mayControl) { refuse(); return; }
+    const { program, deviceId, starts } = channel;
+    if (!program) { if (deviceId) void run("audio.set", { deviceId, ...change }); return; }
+    if (program.ended) return;
+    // Running ones first, should there ever be more than one command takes.
+    const sessions = [...program.sessions].sort((a, b) => Number(!!b.playing) - Number(!!a.playing)).slice(0, SESSIONS);
+    let volumes: number[] | undefined;
+    if (change.volume !== undefined) {
+      const start = starts?.get(channel.key) ?? { shown: channel.volume, volumes: new Map<string, number>() };
+      starts?.set(channel.key, start);
+      for (const s of sessions) if (!start.volumes.has(s.id)) start.volumes.set(s.id, s.volume);
+      volumes = spread(sessions.map((s) => start.volumes.get(s.id)!), start.shown, change.volume);
+    }
+    void run("audio.set", { sessions: sessions.map(({ deviceId: on, id }, i) => ({ deviceId: on, sessionId: id, ...(volumes ? { volume: volumes[i] } : {}) })), ...(change.mute === undefined ? {} : { mute: change.mute }) });
+  };
+  return { set, refuse, mayControl };
+}

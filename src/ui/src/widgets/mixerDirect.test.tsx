@@ -2,13 +2,14 @@
 // behind "+N" in a sheet with every channel. Invented devices and apps, handles like the host's.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
-import { cardStyle, controlHint, drag, hold, MIC, onOpen, OUT, sets, sheet, showAudio, testAudio } from "../test/audioCard";
+import { act } from "react";
+import { appSet, cardStyle, controlHint, drag, hold, MIC, onOpen, sets, sheet, showAudio, testAudio } from "../test/audioCard";
 import { cleanup, click, getByRole, key, queryByRole } from "../test/dom";
 import { fakeDeck } from "../test/fakeDeck";
 import { asRole } from "../test/roles";
 import { forgetHintsForTests } from "./direct/OnceHint";
 
-const everyone = ["Ausgabe", "Testspiel", "Spotify", "Discord", "Firefox", "Mikro"];
+const everyone = ["Ausgabe", "Testspiel", "Discord", "Firefox", "Spotify", "Mikro"];
 const names = (scope: ParentNode = document.querySelector(".mix-card")!) => [...scope.querySelectorAll(".mix-label")].map((n) => n.textContent);
 const channel = (name: string) => getByRole("slider", `${name} Lautstärke`).closest<HTMLElement>(".mix-channel")!;
 /** A quarter of the channel's way up, whichever way it runs. */
@@ -25,11 +26,11 @@ describe("the mixer card on a phone", () => {
     const game = getByRole("slider", "Testspiel Lautstärke");
     expect(game.getAttribute("aria-orientation")).toBe("vertical");
     await drag(channel("Testspiel"), [50, 50], [50, 65], [50, 75]);
-    expect(sets().at(-1)).toEqual({ deviceId: OUT, sessionId: "hSESSIONSPIEL0001", volume: 0.75 });
+    expect(sets().at(-1)).toEqual(appSet("hSESSIONSPIEL0001", 0.75));
     await key(game, "ArrowDown");
-    expect(sets().at(-1)).toEqual({ deviceId: OUT, sessionId: "hSESSIONSPIEL0001", volume: 0.74 });
+    expect(sets().at(-1)).toEqual(appSet("hSESSIONSPIEL0001", 0.74));
     await click(getByRole("button", "Testspiel stummschalten"));
-    expect(sets().at(-1)).toEqual({ deviceId: OUT, sessionId: "hSESSIONSPIEL0001", mute: true });
+    expect(sets().at(-1)).toEqual(appSet("hSESSIONSPIEL0001", { mute: true }));
     // Muted at once, before the PC answers.
     expect(getByRole("button", "Testspiel: Stummschaltung aufheben").getAttribute("aria-pressed")).toBe("true");
     expect(channel("Testspiel").querySelector(".level-word")?.textContent).toBe("Stumm");
@@ -40,14 +41,14 @@ describe("the mixer card on a phone", () => {
     audio.sessions[0].mute = true;
     await showAudio("mixer", { width: 300, height: 150, audio });
     await key(getByRole("slider", "Testspiel Lautstärke"), "ArrowDown");
-    expect(sets()).toEqual([{ deviceId: OUT, sessionId: "hSESSIONSPIEL0001", volume: 0.99 }]);
+    expect(sets()).toEqual([appSet("hSESSIONSPIEL0001", 0.99)]);
     expect(channel("Testspiel").dataset.muted).toBe("true");
   });
 
   it("“+N” opens the sheet with every channel sideways, and the focus comes back to it", async () => {
     await showAudio("mixer", { width: 150, height: 150 });
-    // The output, the first app and the microphone; the rest is behind "+N".
-    expect(names()).toEqual(["Ausgabe", "Testspiel", "Mikro"]);
+    // The output and what counts most: the game and the call. The rest is behind "+N", the microphone goes there first.
+    expect(names()).toEqual(["Ausgabe", "Testspiel", "Discord"]);
     const more = getByRole("button", "3 weitere anzeigen");
     expect(more.textContent).toBe("+3");
     await click(more);
@@ -58,7 +59,7 @@ describe("the mixer card on a phone", () => {
     expect(spotify.getAttribute("aria-orientation")).toBe("horizontal");
     await key(spotify, "ArrowRight");
     await click(getByRole("button", "Firefox stummschalten", open));
-    expect(sets()).toEqual([{ deviceId: OUT, sessionId: "hSESSIONMUSIK0002", volume: 0.61 }, { deviceId: OUT, sessionId: "hSESSIONWEB000004", mute: true }]);
+    expect(sets()).toEqual([appSet("hSESSIONMUSIK0002", 0.61), appSet("hSESSIONWEB000004", { mute: true })]);
     await click(getByRole("button", "Schließen", open));
     expect(sheet("Dein Audiomixer")).toBeNull();
     expect(document.activeElement).toBe(getByRole("button", "3 weitere anzeigen"));
@@ -96,6 +97,49 @@ describe("the mixer card on a phone", () => {
     expect(getByRole("button", "Mixer öffnen").classList.contains("level-tucked")).toBe(true);
   });
 
+  it("keeps the order when a program leaves and another one comes; the gap closes", async () => {
+    await showAudio("mixer", { width: 300, height: 150 });
+    const audio = testAudio(), [play, music, chat, web] = audio.sessions;
+    const say = (sessions: typeof audio.sessions) => act(async () => { fakeDeck.actions.patchSnapshot({ audio: { ...audio, sessions } }); });
+    await say([play, music, web]);
+    expect(names()).toEqual(["Ausgabe", "Testspiel", "Firefox", "Spotify", "Mikro"]);
+    await say([play, music, web, { ...chat, title: "Alarm" }]);
+    expect(names()).toEqual(["Ausgabe", "Testspiel", "Firefox", "Spotify", "Alarm", "Mikro"]);
+  });
+
+  it("changes nothing but levels while a finger is on it and for three seconds after", async () => {
+    await showAudio("mixer", { width: 300, height: 150 });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const audio = testAudio(), el = channel("Spotify");
+      const finger = (type: string) => act(async () => { el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: 50, clientY: 100, pointerId: 6, isPrimary: true, pointerType: "touch", button: 0 })); });
+      await finger("pointerdown");
+      await act(async () => { fakeDeck.actions.patchSnapshot({ audio: { ...audio, sessions: [{ ...audio.sessions[0], volume: .2 }] } }); });
+      expect(names()).toEqual(everyone);
+      expect(getByRole("slider", "Testspiel Lautstärke").getAttribute("aria-valuenow")).toBe("20");
+      await finger("pointerup");
+      await act(async () => { vi.advanceTimersByTime(2900); });
+      expect(names()).toEqual(everyone);
+      await act(async () => { vi.advanceTimersByTime(200); });
+      expect(names()).toEqual(["Ausgabe", "Testspiel", "Mikro"]);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("shows a program's icon, while it is muted the crossed speaker; in the sheet both, and where programs are chosen", async () => {
+    const audio = testAudio();
+    audio.sessions[1].icon = "/pictures/icon/abc.png";
+    await showAudio("mixer", { width: 300, height: 150, audio });
+    expect(channel("Spotify").querySelector(".mix-sign img")?.getAttribute("src")).toBe("/pictures/icon/abc.png");
+    expect(channel("Firefox").querySelector(".mix-sign")?.textContent).toBe("F");
+    await click(getByRole("button", "Spotify stummschalten"));
+    expect(channel("Spotify").querySelector(".mix-sign img")).toBeNull();
+    await click(getByRole("button", "Mixer öffnen"));
+    const open = sheet("Dein Audiomixer")!;
+    expect(open.querySelectorAll(".mix-app")).toHaveLength(4);
+    expect(open.textContent).toContain("Apps auswählen: am PC unter „Handy & Tablet“");
+    expect(getByRole("button", "Alle Apps zeigen", open)).toBeTruthy();
+  });
+
   it("says so when there is no output", async () => {
     await showAudio("mixer", { audio: { devices: [], sessions: [] } });
     expect(document.querySelector(".device-empty strong")?.textContent).toBe("Kein Gerät");
@@ -130,9 +174,9 @@ describe("the mixer card with its buttons", () => {
       // No second, invisible mute under a tap beside the button.
       expect(document.querySelector(".level-tap")).toBeNull();
       await click(getByRole("button", "Discord stummschalten"));
-      expect(sets()).toEqual([{ deviceId: OUT, sessionId: "hSESSIONCHAT00003", mute: true }]);
+      expect(sets()).toEqual([appSet("hSESSIONCHAT00003", { mute: true })]);
       await raise(channel("Spotify"));
-      expect(sets().at(-1)).toEqual({ deviceId: OUT, sessionId: "hSESSIONMUSIK0002", volume: 0.85 });
+      expect(sets().at(-1)).toEqual(appSet("hSESSIONMUSIK0002", 0.85));
     });
 
   it("no channel goes behind “+N” for the buttons, unless the person asked for them", async () => {
@@ -141,7 +185,7 @@ describe("the mixer card with its buttons", () => {
     expect(names()).toEqual(everyone);
     expect(document.querySelector(".mix-channel .level-button")).toBeNull();
     await click(getByRole("button", "Discord stummschalten"));
-    expect(sets()).toEqual([{ deviceId: OUT, sessionId: "hSESSIONCHAT00003", mute: true }]);
+    expect(sets()).toEqual([appSet("hSESSIONCHAT00003", { mute: true })]);
     cleanup();
     await showAudio("mixer", { form: "tablet", controlMode: "buttons", width: 300, height: 190 });
     expect(document.querySelectorAll(".mix-channel .level-button")).toHaveLength(names().length);

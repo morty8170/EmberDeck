@@ -15,6 +15,7 @@ import { pageColumns, unitOf, type Columns } from "./gridUnit";
 import { GlassSurface } from "./GlassSurface";
 import { useActionRunner } from "./CustomWidget";
 import { DiscordServerIcon, WidgetContent, WidgetIcon } from "./widgets";
+import { MixerHead } from "./widgets/MixerHead";
 import { MediaAppIcon } from "./NowPlaying";
 import { WidgetBoundary } from "./ErrorBoundary";
 import { t } from "./i18n";
@@ -419,18 +420,13 @@ export function WidgetGrid({
               data-card={widget.config.cardStyle} style={widget.config.accent ? { "--accent": widget.config.accent } as CSSProperties : undefined}>
               <header className="widget-title-bar widget-drag-handle" inert={editing}>
                 {/* A phone or the preview has no large panels to open (they belong to the PC): a plain title there. */}
-                {!device && ["media", "mixer", "discord", "agents", "notifications", "limits", "network"].includes(widget.kind) ? (
+                {!device && widget.kind === "mixer" ? <MixerHead widget={widget} label={label} onOpen={onOpenWidget} />
+                : !device && ["media", "discord", "agents", "notifications", "limits", "network"].includes(widget.kind) ? (
                   <button className="widget-heading widget-open" aria-label={widget.kind === "discord" ? t("Discord-Fenster öffnen") : t("{name} öffnen", { name: label })} onClick={() => onOpenWidget(widget)}>
                     {widget.kind === "media" ? <MediaAppIcon size={18} /> : widget.kind === "discord" ? <DiscordServerIcon size={18} /> : <WidgetIcon kind={widget.kind} />}<span className="widget-heading-text">{label}</span>
                   </button>
                 ) : <span className="widget-heading" title={widget.config.title || spec.name}><WidgetIcon kind={widget.kind} /><span className="widget-heading-text">{widget.config.title || spec.name}</span></span>}
-                {widget.kind === "mixer" && !device ? (
-                  // Options right on the card (the apps in the mixer), without a trip into the settings.
-                  <button className="icon-button small widget-options" aria-label={t("Apps im Mixer wählen")} title={t("Apps im Mixer wählen")}
-                    onClick={() => window.dispatchEvent(new CustomEvent("emberdeck:widget-options", { detail: widget.id }))}><Settings2 size={17} /></button>
-                ) : (
-                  <span className="widget-indicator" />
-                )}
+                {(device || widget.kind !== "mixer") && <span className="widget-indicator" />}
               </header>
               <div className="widget-body" inert={editing}>
                 <WidgetBoundary><WidgetFrame widget={widget}><WidgetContent widget={widget} onOpen={()=>onOpenWidget(widget)} /></WidgetFrame></WidgetBoundary>

@@ -15,7 +15,7 @@ import { cssRules, selectorList } from "../test/cssRules";
 import { cleanup, render } from "../test/dom";
 import { fakeDeck } from "../test/fakeDeck";
 import type { Snapshot } from "../types";
-import { MixerWidget } from "./Audio";
+import { LargeMixer } from "./Audio";
 import { GameLibrary } from "./Games";
 
 beforeEach(() => fakeDeck.reset());
@@ -168,33 +168,28 @@ describe("games", () => {
 });
 
 describe("audio", () => {
-  it("writes a program's name as one text with room for its ellipsis, never cut and never broken inside a word", async () => {
-    const audio = { devices: [{ id: "out", name: "Lautsprecher", flow: "Render", active: true, volume: .5, mute: false }], sessions: [{ id: "1", name: "Music production suite", deviceId: "out", volume: .5, mute: false, pid: 1 }] };
+  it("writes a program's name in whole words, each with its own ellipsis, never broken inside one", async () => {
+    const audio = { devices: [{ id: "out", name: "Lautsprecher", flow: "Render", active: true, volume: .5, mute: false }], sessions: [{ id: "1", name: "Music production suite", deviceId: "out", playing: true, volume: .5, mute: false, pid: 1 }] };
     fakeDeck.reset({ snapshot: { ...emptySnapshot, audio } as Snapshot });
-    const name = [...(await render(<MixerWidget />)).querySelectorAll(".mix-title.long")].find((title) => title.textContent === "Music production suite")!;
-    expect(name.childElementCount).toBe(0);
-    // The words' own boxes left the clamp's "…" no room; it follows a centred line and needs half its width beside it. The
-    // margins give back what the padding takes: the line itself is as wide as the strip.
-    for (const [part, prop, value] of [[".mix-title", "text-overflow", "ellipsis"], [".mix-title", "align-self", "stretch"], [".mix-title", "padding", "0 5px .08em"], [".mix-title", "margin", "0 -5px -.08em"], [".mix-name", "padding-inline", "5px"], [".mix-name", "margin-inline", "-5px"]])
-      expect(declared("styles/tiles.css", part, prop).map((d) => d.value), `${part} ${prop}`).toContain(value);
-    expect(declared("styles/additions.css", ".mix-title", "overflow-wrap").map((d) => d.value)).toEqual(["normal"]);
-    for (const file of ["styles/tiles.css", "design/widgetLayout.css"]) expect(declared(file, ".mix-title", "max-width"), file).toEqual([]);
+    const name = [...(await render(<LargeMixer />)).querySelectorAll<HTMLElement>(".mix-name")].find((el) => el.textContent === "Music production suite")!;
+    expect([...name.querySelectorAll(".mix-word")].map((word) => word.textContent)).toEqual(["Music", "production", "suite"]);
+    expect(name.title).toBe("Music production suite");
+    const value = (part: string, prop: string) => declared("design/widgetLayout.css", part, prop).map((d) => d.value);
+    for (const [prop, wanted] of [["display", "inline-block"], ["white-space", "nowrap"], ["overflow", "hidden"], ["text-overflow", "ellipsis"], ["max-width", "100%"]]) expect(value(".mix-word", prop), prop).toEqual([wanted]);
+    // The letters follow the widest word, so dots come only below 12 px.
+    expect(value(".mix-title.long", "font-size")).toEqual([expect.stringMatching(/^clamp\(12px,.*\/ var\(--word\)\),1em\)$/), expect.stringMatching(/^clamp\(12px,.*\/ var\(--word\)\),1em\)$/)]);
   });
 
   it("keeps a mixer name's box inside its strip on a flat card, whose sides are narrower", () => {
     for (const prop of ["margin-inline", "padding-inline"]) expect(declared("design/widgetLayout.css", ".mix-strip :is(.mix-name,.mix-title)", prop), prop).toEqual([{ value: "0", context: expect.stringContaining("height < 96px") }]);
   });
 
-  it("makes both lines of a mixer strip smaller with its width, down to 12 px", () => {
-    for (const line of [".mixer-board.fit .mix-title", ".mixer-board.fit .mix-name small"]) expect(declared("design/widgetLayout.css", line, "font-size").map((d) => d.value), line).toEqual([expect.stringMatching(/^clamp\(12px,24cqi,/)]);
-  });
-
-  it("keeps the mixer's gear off the button below it on a low card", () => {
+  it("keeps the mixer's list button off the strips below it on a low card", () => {
     expect(declared("design/widgetLayout.css", "[data-widget-kind=mixer] .widget-options", "height")).toEqual([{ value: "32px", context: expect.stringContaining("height < 150px") }]);
   });
 
-  it("shows the volume in percent on every low mixer card", () => {
-    expect(declared("design/widgetLayout.css", ".fader > output", "display").find((d) => /height >= 96px\) and \(height < 121px/.test(d.context))?.value).toBe("block");
+  it("shows the volume on every mixer card", () => {
+    expect(declared("design/widgetLayout.css", ".fader > output", "display").map((d) => d.value)).toEqual(["flex"]);
   });
 
   it("places the button for more devices beside the row of a flat card", () => {

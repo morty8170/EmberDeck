@@ -5,7 +5,7 @@ import { clockDesigns, clockDials, withDesign, withFace } from "../src/clock/clo
 import { sampleCustom, type Block, type CustomWidget, type DataSource } from "../src/custom";
 import { widgetCatalog } from "../src/profile";
 import { controlTiles, type Notification, type PendingRequest, type Profile, type Shortcut, type WidgetConfig, type WidgetKind } from "../src/types";
-import type { DemoBundle } from "./demo-data";
+import { appIcons, headsetSound, type DemoBundle } from "./demo-data";
 
 /** What the page is told instead of the demo data. */
 export interface State {
@@ -122,7 +122,10 @@ export function panelEntries(bundle: DemoBundle, lang: "de" | "en"): Entry[] {
   /** Sound with names as long as Windows' and programs' own: the first output plays, one channel per program. */
   const sound = (outputs: string[], apps: string[]) => patch({ audio: {
     devices: [...outputs.map((name, i) => ({ ...devices[0], id: i ? `long-${i}` : devices[0].id, name, active: !i })), { ...devices[2], name: de ? "Mikrofon (Demo Headset Pro Wireless)" : "Microphone (Demo Headset Pro Wireless)" }],
-    sessions: apps.map((name, i) => ({ ...sessions[0], id: `long-app-${i}`, name, pid: 300 + i, volume: [.8, .65, .4, 1, .05, .3][i % 6], mute: i === 2 })) } });
+    levels: true, sessions: apps.map((name, i) => ({ ...sessions[0], id: `long-app-${i}`, name, title: name, icon: i % 2 ? null : sessions[0].icon, pid: 300 + i, volume: [.8, .65, .4, 1, .05, .3][i % 6], mute: i === 2 })) } });
+  /** Programs of one output, all heard; names of one and two words, one without an icon. */
+  const programs = ([["Skyline Drift", appIcons.game], ["Demo Chat", appIcons.chat], ["Musik", appIcons.player], ["Browser", appIcons.browser], [de ? "Aufnahmestudio" : "Recording Studio", null], ["Podcast", null]] as const)
+    .map(([title, icon], i) => ({ ...sessions[0], id: `app-${i}`, name: title, title: de || title !== "Musik" ? title : "Music", icon, pid: 400 + i, volume: [.65, .8, .5, 1, .35, .05][i], game: i === 0, mic: i === 1 }));
   const longOutputs = de ? ["Digitalausgang mit Raumklang (Demo High Definition Audio)", "Kopfhörer im Wohnzimmer (Demo Headset Pro Wireless)", "Lautsprecher (Demo Audio)"]
     : ["Digital Output with Virtual Surround (Demo High Definition Audio)", "Living Room Headphones (Demo Headset Pro Wireless)", "Speakers (Demo Audio)"];
   const longApps = de ? ["Demo-Aufnahmestudio Professional", "The Long Road Beyond the Northern Mountains", "Bildschirmübertragung", "Musik"] : ["Demo Recording Studio Professional", "The Long Road Beyond the Northern Mountains", "Videoconferencing", "Music"];
@@ -147,7 +150,15 @@ export function panelEntries(bundle: DemoBundle, lang: "de" | "en"): Entry[] {
     ...[1, 2, 4, 8].map((count) => ({ label: `discord:favorites-${count}`, kind: "discord" as const, config: {}, state: patch({ discord: { ...snapshot.discord, voice: null }, discordSpeaking: [] }),
       settings: { discordFavorites: times(count, (i) => ({ id: `22${i}`, name: (de ? ["Allgemein", "Spieleabend", "Musik", "Besprechung Projektgruppe", "Lernen", "Kino", "Ruheraum", "Werkstatt am Samstag"] : ["General", "Game night", "Music", "Project group meeting", "Study", "Cinema", "Quiet room", "Saturday workshop"])[i], guildId: "3001", guildName: "Demo server" })) } })),
     { label: "discord:setup", kind: "discord", config: {}, state: patch({ discord: { ready: false }, discordSpeaking: [] }) },
-    { label: "mixer:many", kind: "mixer", config: { mixerMode: "all" }, state: patch({ audio: { devices, sessions: [...sessions, ...["Videokonferenz", "Browser", "Mail", "Music production suite"].map((name, i) => ({ ...sessions[0], id: `more-${i}`, name, pid: 200 + i, volume: .2 + i * .2 }))] } }) },
+    // The mixer: a headset program with a game, a call and music; the same silent; one, two and six programs; muted; without a
+    // microphone, a title line, any output; every program with "all apps", the system sounds among them.
+    { label: "mixer:headset", kind: "mixer", config: {}, state: patch({ audio: headsetSound(true, de) }) }, { label: "mixer:quiet", kind: "mixer", config: {}, state: patch({ audio: headsetSound(false, de) }) },
+    { label: "mixer:headset-all", kind: "mixer", config: { mixerMode: "all" }, state: patch({ audio: headsetSound(true, de) }) }, { label: "mixer:untitled", kind: "mixer", config: { hideTitle: true }, state: patch({ audio: headsetSound(true, de) }) },
+    ...[1, 2, 6].map((n) => ({ label: `mixer:${n}`, kind: "mixer" as const, config: {}, state: patch({ audio: { levels: true, devices, sessions: programs.slice(0, n) } }) })),
+    { label: "mixer:muted", kind: "mixer", config: {}, state: patch({ audio: { levels: true, devices: devices.map((d) => ({ ...d, mute: true })), sessions: programs.slice(0, 3).map((s, i) => ({ ...s, mute: i !== 1 })) } }) },
+    { label: "mixer:quiet-alone", kind: "mixer", config: {}, state: patch({ audio: { levels: true, devices: devices.filter((d) => d.flow === "Render").slice(0, 1), sessions: [] } }) },
+    { label: "mixer:none", kind: "mixer", config: {}, state: patch({ audio: { levels: true, devices: [], sessions: [] } }) },
+    { label: "mixer:many", kind: "mixer", config: { mixerMode: "all" }, state: patch({ audio: { levels: true, devices, sessions: [...sessions, ...["Videokonferenz", "Mail", "Music production suite"].map((name, i) => ({ ...sessions[0], id: `more-${i}`, name, title: name, icon: null, pid: 200 + i, volume: .2 + i * .2 }))] } }) },
     { label: "mixer:long", kind: "mixer", config: { mixerMode: "all" }, state: sound(longOutputs, longApps) }, { label: "audiodevices:long", kind: "audiodevices", config: {}, state: sound(longOutputs, []) },
     { label: "audiodevices:many", kind: "audiodevices", config: {}, state: patch({ audio: { sessions, devices: [...devices, ...[de ? "Lautsprecher (USB-Audio, 7.1)" : "Speakers (USB audio, 7.1)", "HDMI (Display 1)", "Studio monitor", "Bluetooth headset"]
       .map((name, i) => ({ ...devices[1], id: `more-${i}`, name }))] } }) },

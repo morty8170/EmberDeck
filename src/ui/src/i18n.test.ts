@@ -36,6 +36,7 @@ import "./locales/en-limits-device";
 import "./locales/en-cards-info";
 import "./locales/en-device-frame";
 import "./locales/en-grid-drop";
+import "./locales/en-mixer-apps";
 
 // Every t()/msg() text in the sources, with the same rules the catalog follows: a plain string literal (a
 // template without ${} counts), nothing computed. Computed texts (t(someVariable)) are host texts or data.

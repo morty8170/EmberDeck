@@ -7,6 +7,7 @@ import { partsLoading } from "../lazyPart";
 import { forgetOpenGroup } from "../devices/studio/settings/openGroup";
 import { forgetSettingsPlace } from "../dialogs/settingsPlace";
 import { forgetWeather } from "../keptWeather";
+import { forgetSeats } from "../widgets/mixerChannels";
 import { forgetReadings } from "../widgets/recentReadings";
 
 let root: Root | null = null;
@@ -34,11 +35,12 @@ export function cleanup() {
   host = null;
   document.body.replaceChildren();
   // The settings window remembers where it was left for the app session, a device's settings which group is open, a graph its
-  // last readings for a moment, a device's page the last weather; each test starts without that.
+  // last readings for a moment, a device's page the last weather, a mixer who sat where; each test starts without that.
   forgetSettingsPlace();
   forgetOpenGroup();
   forgetReadings();
   forgetWeather();
+  forgetSeats();
 }
 /** Lets parts that load when first needed arrive (lazyPart.tsx), then resolved promises (host answers) reach React. */
 export async function settle() {

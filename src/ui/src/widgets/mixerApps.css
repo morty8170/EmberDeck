@@ -1,0 +1,37 @@
+/* The mixer's list of programs (MixerApps.tsx): in a panel beside the card, or among the settings of a card. Its letters follow
+   the person's text size, not the window: the panel has one width everywhere. Two columns from 420 px on, one with large text. */
+.mixer-apps { display: flex; flex-direction: column; gap: 10px; min-height: 0; color: var(--u-ink); }
+.app .mixer-apps button { font: inherit; color: inherit; border: 0; }
+.app .mixer-apps-modes { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: color-mix(in srgb, var(--u-ink) 8%, transparent); }
+.app .mixer-apps-modes > button { min-height: 44px; padding: 4px 8px; border-radius: 11px; background: none; font-size: max(13px, calc(16px * var(--text-user, 1))); font-weight: 620; }
+.app .mixer-apps-modes > [aria-checked="true"] { background: var(--accent); color: var(--accent-ink); }
+.app .mixer-apps > p { flex: none; margin: 0 2px; color: var(--u-dim); font-size: max(13px, calc(15px * var(--text-user, 1))); line-height: 1.35; }
+.mixer-apps-list { min-height: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(206px * var(--text-user, 1))), 1fr)); gap: 8px; }
+.app .mixer-apps-list > button { --app: 34px; display: grid; grid-template-columns: 34px minmax(0, 1fr) 26px; align-items: center; gap: 10px; min-height: 58px; padding: 6px 11px; border-radius: 14px; text-align: left;
+  background: color-mix(in srgb, var(--u-ink) 6%, transparent); }
+.mixer-apps-list > [aria-pressed="false"] > .mix-app { opacity: .55; }
+.mixer-apps-list .mix-app > svg { padding: 5px; }
+.mixer-apps-list > button > span { min-width: 0; }
+/* Both are one line, so no tile ever changes its height. */
+.app .mixer-apps-list strong { display: block; overflow: hidden; padding-bottom: .1em; white-space: nowrap; text-overflow: ellipsis; font-size: max(13px, calc(16px * var(--text-user, 1))); font-weight: 620; line-height: 1.2; }
+.app .mixer-apps-list small { overflow: hidden; display: flex; align-items: center; gap: 5px; white-space: nowrap; color: var(--u-dim); font-size: max(12px, calc(13.5px * var(--text-user, 1))); font-weight: 450; line-height: 1.35; }
+.mixer-apps-list small > svg { flex: none; color: var(--accent); }
+.mixer-apps-list i { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--u-ink) 38%, transparent); }
+.mixer-apps-list i > svg { width: 16px; height: 16px; stroke-width: 2.6; }
+.mixer-apps-list > [aria-pressed="true"] > i { background: var(--accent); color: var(--accent-ink); box-shadow: none; }
+.mixer-apps-list > [data-state="hidden"] > i { color: var(--u-dim); }
+.app .mixer-apps > .mixer-apps-reset { flex: none; min-height: 44px; padding: 0 12px; border-radius: 12px; background: none; color: var(--accent); font-size: max(13px, calc(15px * var(--text-user, 1))); font-weight: 600; }
+.app .mixer-apps > .mixer-apps-reset:disabled { color: var(--u-dim); opacity: .6; }
+
+/* Nothing gets darker behind the panel: one sees the card change. */
+.mixer-apps-layer { position: fixed; inset: 0; z-index: var(--z-dialog); }
+.mixer-apps-panel { position: absolute; box-sizing: border-box; max-height: calc(100dvh - 24px); display: flex; flex-direction: column; padding: 12px 16px 10px; border-radius: 22px; outline: none; background: color-mix(in srgb, var(--u-base), var(--u-ink) 5%);
+  box-shadow: 0 18px 50px #000000a0, 0 0 0 1px color-mix(in srgb, var(--u-ink) 14%, transparent); }
+.mixer-apps-panel > header { flex: none; display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin-bottom: 8px; color: var(--u-ink); }
+.app .mixer-apps-panel > header strong { font-size: max(15px, calc(19px * var(--text-user, 1))); }
+.app .mixer-apps-panel > header .icon-button { width: 44px; height: 44px; margin-right: -8px; background: none; border: 0; }
+.mixer-apps-panel .mixer-apps-list { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+@media (forced-colors: active) {
+  .mixer-apps-panel { border: 1px solid CanvasText; }
+  .app .mixer-apps-list i { box-shadow: none; border: 1px solid ButtonText; }
+}

@@ -9,8 +9,7 @@ import { useDeckActions, useProfile, useSnapshot } from "../DeckContext";
 import { allPages } from "../deviceLayouts";
 import { t } from "../i18n";
 import { percent } from "../numberFormat";
-import { mixerSelection, volumeStep } from "../mixer";
-import { deviceNameParts } from "./Audio";
+import { deviceNameParts, mixerSelection, outputLine, volumeStep } from "../mixer";
 import { LevelName, LevelSurface, LevelValue, useLevel, useLevelStyle } from "./audioLevel";
 import { parts, volumeForm } from "./audioShape";
 import { textEm, useCardRoom } from "./direct/cardRoom";
@@ -26,7 +25,7 @@ const normalSize = { width: 172, height: 120 };
 export function VolumeCard() {
   const { run } = useDeckActions();
   const profile = useProfile();
-  const output = useSnapshot((s) => s.audio?.devices.find((d) => d.active && d.flow === "Render"));
+  const devices = useSnapshot((s) => s.audio?.devices), output = devices?.find((d) => d.active && d.flow === "Render"), only = outputLine(devices ?? []);
   const root = useRef<HTMLDivElement>(null), mixer = useRef<HTMLButtonElement>(null);
   const { buttons, width, height } = useLevelStyle("volume", root, normalSize);
   const { axis, row, under, lines, more, words, hint: room } = volumeForm(width, height, buttons);
@@ -47,9 +46,10 @@ export function VolumeCard() {
   const chip = hint.visible && <HintChip short={t("Ziehen oder tippen")} text={t("Ziehen stellt die Lautstärke ein, Tippen schaltet stumm, Halten öffnet den Mixer.")} onDismiss={hint.dismiss} />;
   const quiet = muted && !level.dragging;
   const Icon = quiet ? VolumeX : shown < 1 ? Volume : shown < 50 ? Volume1 : Volume2;
-  // Under the number: which output it is, or what a muted one is set to. No word of it is broken; where there is room for one
+  // Under the number: which output it is (while calls go to another one: that this moves only this one), or what a muted one
+  // is set to. No word of it is broken; where there is room for one
   // line only, it is there whole or not at all.
-  const line = quiet ? percent(shown) : deviceNameParts(output?.name ?? "").main;
+  const line = quiet ? percent(shown) : only?.only ? `${t("Ausgabe")}, ${t("nur {name}", { name: only.name })}` : deviceNameParts(output?.name ?? "").main;
   const em = lines === 1 ? textEm(line, 600, font) : Math.max(...parts(line).map((word) => textEm(word, 600, font))), long = em * 12 > under;
   const muteLabel = muted ? t("{name}: Stummschaltung aufheben", { name: t("Ausgabe") }) : t("{name} stummschalten", { name: t("Ausgabe") });
   const step = (way: -1 | 1) => <button type="button" className="level-button"

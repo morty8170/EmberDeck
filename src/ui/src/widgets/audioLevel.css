@@ -2,7 +2,7 @@
    is the value, from below on a high surface and from the left on a wide one; everything else stands over it. The sizes
    come from the surface itself (the container "level"), so the smallest card and the whole page look alike. Calm surfaces,
    no glass (DESIGN_SYSTEM.md); every target is at least 44 px. Loaded with these cards only, never on the panel. */
-.app .level { --soft: color-mix(in srgb, var(--u-ink) 84%, transparent); position: relative; container: level / size; box-sizing: border-box; min-width: 0; min-height: 0; overflow: hidden; color: var(--u-ink); }
+.app .level { position: relative; container: level / size; box-sizing: border-box; min-width: 0; min-height: 0; overflow: hidden; color: var(--u-ink); }
 .app .level > :is(.level-bar, .level-tap) { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0; border: 0; border-radius: inherit; background: none; }
 .app .level > .level-tap:active { background: color-mix(in srgb, var(--u-ink) 7%, transparent); }
 .app .level > :is(.level-bar, .level-tap):focus-visible { outline: 3px solid var(--accent); outline-offset: -5px; }
@@ -14,10 +14,12 @@
 .level[data-readonly] > .level-bar > span { opacity: .55; }
 .app .level-number, .app .level-word { font-weight: 700; line-height: 1; letter-spacing: -.03em; white-space: nowrap; }
 .app .level-number { font-variant-numeric: tabular-nums; }
-.app .level-number small { color: var(--soft); font-size: max(12px, .5em); font-weight: 550; letter-spacing: 0; }
+/* Symbols, numbers and names stay readable where the fill's edge passes behind them: the text's colour and a calm shadow in the
+   surface's. */
+.app .level :is(.level-number, .level-word, .mix-label, .mix-detail, .volume-under) { text-shadow: 0 0 5px color-mix(in srgb, var(--u-base) 85%, transparent), 0 1px 2px color-mix(in srgb, var(--u-base) 70%, transparent); }
+.app .level-number small { color: inherit; font-size: max(12px, .5em); font-weight: 550; letter-spacing: 0; }
 .level-part { display: inline-block; max-width: 100%; overflow: hidden; vertical-align: top; white-space: nowrap; text-overflow: ellipsis; }
-.level-symbol { flex: none; color: var(--accent); }
-.level[data-muted] .level-symbol { color: inherit; }
+.level-symbol { flex: none; color: inherit; }
 .level-lock { position: absolute; top: 9px; right: 9px; width: 14px; height: 14px; color: var(--u-dim); }
 .app .level-button { display: flex; align-items: center; justify-content: center; gap: .5em; box-sizing: border-box; width: var(--button, 44px); min-width: 44px; height: var(--button, 44px);
   min-height: 44px; padding: 0; border: 1px solid var(--u-edge); border-radius: 99px; background: color-mix(in srgb, var(--u-ink) 9%, transparent); color: inherit; }
@@ -42,7 +44,7 @@
 .volume-main .level-word { font-size: .73em; line-height: 1.37; }
 /* The output's name, half as large as the number at most and as large as its room allows (--em: the width of its longest
    word, or of all of it where it has one line). */
-.volume-under { max-width: calc(100cqw - 8px); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--soft); font-weight: 520; line-height: 1.25;
+.volume-under { max-width: calc(100cqw - 8px); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-weight: 520; line-height: 1.25;
   font-size: max(12px, min(clamp(12px, 8.4cqh, 22px) * var(--card-text), var(--number) * .5, var(--room) / var(--em))); text-align: center; text-wrap: balance; }
 .volume-face > .volume-mixer:not(.level-tucked) { grid-row: 2; }
 .app .volume-mixer:has(span) { width: auto; padding-inline: calc(var(--button) * .4); font-size: max(13px, calc(15px * var(--card-text))); font-weight: 600; }
