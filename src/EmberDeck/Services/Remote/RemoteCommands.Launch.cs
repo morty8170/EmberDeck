@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 using System.Security.Cryptography;
+using EmberDeck.Services.Steps;
 
 namespace EmberDeck.Services.Remote;
 
@@ -11,11 +12,12 @@ namespace EmberDeck.Services.Remote;
 // at start.
 //
 // A device sends ids only: the PC takes type, target, arguments, start folder, script, keys and steps from its saved
-// profile, whatever else the command carries. What the PC itself would ask about (scripts, keys, chains, arguments,
+// profile, whatever else the command carries. Every step needs the data area and the right its own widget needs
+// (StepRight). What the PC itself would ask about (scripts, keys, chains, arguments,
 // another start folder) runs from a device without the PC's question – the person stands at the device, nobody may be at
 // the PC – through RemoteHostHooks.RunSaved. A tile marked "Vor dem Ausführen bestätigen" (imported tiles are marked)
-// asks on the device instead (ruling R20): the answer is a question with the same rows the PC's own question shows
-// (LaunchConfirmation.Rows: kind, program, arguments, start folder, address, steps, origin – hidden and direction
+// and one that ends the Windows session asks on the device instead (ruling R20): the answer is a question with the same
+// rows the PC's own question shows (LaunchConfirmation.Rows: kind, program, arguments, start folder, address, value, steps, origin – hidden and direction
 // characters as [U+XXXX]) and a single-use token; only the same ids again with "confirmed": true and that token, from
 // the same session, within a minute and for the unchanged entry, start it. Every start of this
 // part is reported before it runs (RemoteHostHooks.Launched: the tile's kind, never its label or target); nothing starts while Windows is locked (RunAsync). The launcher's own rules stay: only drive paths for
@@ -35,13 +37,6 @@ public sealed partial class RemoteCommandTable
         entries["discord.action"] = Control(RemoteScopes.DiscordVoice, Grant.DiscordControl, (t, c) => t.DiscordButton(c));
     }
 
-    /// <summary>The kinds of a saved tile (the shortcut editor, DashboardSettings.tsx).</summary>
-    private static readonly FrozenSet<string> TileKinds = new[] { "app", "folder", "url", "hotkey", "script", "system" }.ToFrozenSet(StringComparer.Ordinal);
-    /// <summary>The kinds of a chain step (profile.ts; "audio" names a saved audio profile).</summary>
-    private static readonly FrozenSet<string> StepKinds = new[] { "app", "folder", "url", "hotkey", "script", "audio" }.ToFrozenSet(StringComparer.Ordinal);
-    /// <summary>At most this many steps (LauncherService.RunAsync).</summary>
-    private const int MaxSteps = 12;
-
     /// <summary>A saved shortcut tile by its id: only with shortcut tiles on the device's dashboard (a shortcuts widget
     /// shows every shortcut behind "Alle"); the entry as the saved profile holds it (<see cref="DeviceStart"/>).</summary>
     private async Task<JsonNode?> StartShortcut(Call c)
@@ -54,53 +49,32 @@ public sealed partial class RemoteCommandTable
         return await StartSaved(c, "shortcut.start", "shortcut:" + id, DeviceStart(shortcut) ?? throw RemoteRefused.PcOnly());
     }
 
-    /// <summary>A saved entry rebuilt from the fields the launcher reads, each of the type it expects, or null: a kind
-    /// of the shortcut editor with a target; a chain of 1 to 12 steps of known kinds without nested chains, whose own target
-    /// counts for nothing and is normally empty; a Windows setting of the editor's list; never a network folder (to be
-    /// looked at on the PC first). Never a Windows setting that carries steps: the editor does not make one, and the PC's
-    /// interface turns it into a chain that asks when it loads the profile (profile.ts). Icon, group and anything else stay
-    /// out.</summary>
+    /// <summary>A saved entry rebuilt from the fields that count (<see cref="Step.Json"/>), or null: one step or 1 to 12 of
+    /// them, each of a kind of <see cref="StepTable"/> and complete – one that is not and nothing of it starts; never a network
+    /// folder (to be looked at on the PC first). A chain's own target counts for nothing and is normally empty. Never a
+    /// Windows setting that carries steps: the editor does not make one, and the PC's interface turns it into a chain that
+    /// asks when it loads the profile (profile.ts). Icon, group and anything else stay out.</summary>
     internal static JsonObject? DeviceStart(JsonObject shortcut)
     {
-        var chain = shortcut.ContainsKey("steps");
-        if (Text(shortcut["type"]) is not { } type || !TileKinds.Contains(type) || Text(shortcut["target"]) is not { } target
-            || (chain ? type == "system" : target.Length == 0) || !TextOrMissing(shortcut, "label")) return null;
-        var start = new JsonObject { ["id"] = Text(shortcut["id"]), ["label"] = Text(shortcut["label"]) ?? "", ["type"] = type, ["target"] = target };
-        if (!CopyLaunchFields(shortcut, start)) return null;
-        if (!chain)
-            return NetworkFolder(start) || (type == "system" && LauncherService.SettingsTarget(target) is null) ? null : start;
-        if (shortcut["steps"] is not JsonArray steps || steps.Count is 0 or > MaxSteps) return null;
-        var built = new JsonArray();
-        foreach (var node in steps)
+        StepEntry entry;
+        try { entry = StepEntry.Parse(shortcut); }
+        catch (InvalidDataException) { return null; }
+        if (!TextOrMissing(shortcut, "label") || entry.Steps.Any(s => s.Kind == "folder" && LauncherService.IsNetworkPath(s.Target))) return null;
+        var start = new JsonObject { ["id"] = entry.Id, ["label"] = entry.Label };
+        if (!entry.Chain)
         {
-            if (node is not JsonObject step || step.ContainsKey("steps") || Text(step["type"]) is not { } kind || !StepKinds.Contains(kind)
-                || Text(step["target"]) is not { Length: > 0 } stepTarget) return null;
-            var copy = new JsonObject { ["type"] = kind, ["target"] = stepTarget };
-            if (!CopyLaunchFields(step, copy) || NetworkFolder(copy)) return null;
-            built.Add(copy);
+            foreach (var (name, value) in entry.Steps[0].Json()) start[name] = value?.DeepClone();
+            return start;
         }
-        start["steps"] = built;
+        if (Text(shortcut["type"]) is not { } type || type == "system" || !StepTable.KnownKind(type) || Text(shortcut["target"]) is not { } target) return null;
+        start["type"] = type;
+        start["target"] = target;
+        if (entry.Confirm) start["confirm"] = true;
+        start["steps"] = new JsonArray([.. entry.Steps.Select(s => (JsonNode)s.Json())]);
         return start;
     }
 
-    /// <summary>Arguments and start folder (non-empty text) and the mark "ask first" of a tile or step; false when one of
-    /// them is not of the type the launcher expects.</summary>
-    private static bool CopyLaunchFields(JsonObject from, JsonObject to)
-    {
-        if (!TextOrMissing(from, "arguments") || !TextOrMissing(from, "workingDirectory") || (from["confirm"] is not null && Flag(from["confirm"]) is null)) return false;
-        foreach (var field in new[] { "arguments", "workingDirectory" })
-            if (Text(from[field]) is { Length: > 0 } value) to[field] = value;
-        if (Flag(from["confirm"]) == true) to["confirm"] = true;
-        return true;
-    }
-
-    private static bool TextOrMissing(JsonObject node, string field) => node[field] is null || Text(node[field]) is not null;
-
-    private static bool NetworkFolder(JsonObject action) => Text(action["type"]) == "folder" && LauncherService.IsNetworkPath(Text(action["target"]) ?? "");
-
-    /// <summary>Marked to ask first: the tile or one of its steps ("Vor dem Ausführen bestätigen", imported entries).</summary>
-    private static bool Marked(JsonObject start) =>
-        Flag(start["confirm"]) == true || (start["steps"] as JsonArray ?? []).Any(step => Flag(step?["confirm"]) == true);
+    private static bool TextOrMissing(JsonNode node, string field) => node[field] is null || Text(node[field]) is not null;
 
     /// <summary>The question for a saved entry: its label and kind ("chain" with the number of steps) and the rows the
     /// PC's own question shows (<see cref="LaunchConfirmation.Rows"/>, audio profiles by their saved name).</summary>
@@ -109,7 +83,7 @@ public sealed partial class RemoteCommandTable
         var ask = new JsonObject { ["label"] = Text(start["label"]) ?? "" };
         if (start["steps"] is JsonArray steps) { ask["kind"] = "chain"; ask["steps"] = steps.Count; }
         else ask["kind"] = Text(start["type"]);
-        ask["rows"] = Rows(LaunchConfirmation.Rows(start, AudioProfileName));
+        ask["rows"] = Rows(LaunchConfirmation.Rows(start, (kind, id) => kind == "audio" ? AudioProfileName(id) : null));
         return ask;
     }
 
@@ -121,25 +95,72 @@ public sealed partial class RemoteCommandTable
     private JsonObject? SavedAudioProfile(string? id) =>
         (Field(Field(_savedProfile(), "settings"), "audioProfiles") as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(p => id != null && Text(p["id"]) == id);
 
-    /// <summary>Starts a rebuilt saved entry for a device: a Windows setting like "system.open"; what the PC starts without
-    /// asking through its own "shortcut.run"; anything else only through <see cref="RemoteHostHooks.RunSaved"/> (without
-    /// it, it stays on the PC, before any question). A chain with an audio profile step needs the data area Medien, like
-    /// a built widget's audio block. A marked entry answers with the question until the device confirms it with its
-    /// token (<see cref="Confirmed"/>, `key`: the tile or block). The start is reported before anything runs, with the entry's
-    /// kind only.</summary>
+    /// <summary>Starts a rebuilt saved entry for a device: a Windows setting like "system.open"; a program, page or folder the
+    /// PC starts without asking through its own "shortcut.run"; anything else only through
+    /// <see cref="RemoteHostHooks.RunSaved"/> (without it, it stays on the PC, before any question). The rights of every step
+    /// come first (<see cref="StepRight"/>), so a shortcut is no way around one that is switched off and never stops half
+    /// way because of it. An entry that always asks – marked, or one that ends the Windows session – answers with the
+    /// question until the device confirms it with its token (<see cref="Confirmed"/>, `key`: the tile or block). The start is
+    /// reported before anything runs, with the entry's kind only, and what the log names on its own (a PC action, a
+    /// microphone, Discord) also from within a chain.</summary>
     private async Task<JsonNode?> StartSaved(Call c, string method, string key, JsonObject start)
     {
-        var chain = start.ContainsKey("steps");
-        var system = !chain && Text(start["type"]) == "system";
-        var quiet = !chain && !system && !LauncherService.RequiresConfirmation(start);
+        var entry = StepEntry.Parse(start);
+        var only = entry.Chain ? null : entry.Steps[0];
+        var system = only?.Kind == "system";
+        var quiet = only is { Kind: "app" or "url" or "folder", Asks: StepAsk.Never };
         if (!system && !quiet && _hooks.RunSaved is null) throw RemoteRefused.PcOnly();
-        if ((start["steps"] as JsonArray ?? []).Any(step => Text(step?["type"]) == "audio")) Needs(c, RemoteScopes.Media);
-        if (Marked(start) && !Confirmed(c, key, start)) return Ask(c, key, start, StartQuestion(start));
-        _hooks.Launched?.Invoke(c.Caller, method, chain ? RemoteTrail.Chain : Text(start["type"]));
+        foreach (var step in entry.Steps) StepRight(c, step);
+        if (entry.Asks == StepAsk.Always && !Confirmed(c, key, start)) return Ask(c, key, start, StartQuestion(start));
+        _hooks.Launched?.Invoke(c.Caller, method, only?.Kind ?? RemoteTrail.Chain);
+        foreach (var step in entry.Steps) ReportStep(c, method, step);
         if (system) return await Host("system.open", new() { ["name"] = Text(start["target"]) });
         if (quiet) return await Host("shortcut.run", start);
         await _hooks.RunSaved!(start);
         return true;
+    }
+
+    /// <summary>What a step needs on a device besides "Programme und Shortcuts starten" (<see cref="StepNeeds"/>): the same data
+    /// area and right as the widget that does it.</summary>
+    private void StepRight(Call c, Step step)
+    {
+        var needs = step.Row.Needs;
+        var device = c.Caller.Device;
+        if (needs.HasFlag(StepNeeds.PcOnly)) throw RemoteRefused.PcOnly();
+        foreach (var (need, scope) in StepScopes) if (needs.HasFlag(need)) Needs(c, scope);
+        if (needs.HasFlag(StepNeeds.HomeAssistant)) BlockEntity(c, step.Target);
+        if (needs.HasFlag(StepNeeds.PcControl) && !device.PcControl) throw RemoteRefused.NotGranted();
+        if (needs.HasFlag(StepNeeds.Discord))
+        {
+            if (!device.DiscordControl) throw RemoteRefused.NotGranted();
+            if (_hooks.DiscordAction is null) throw RemoteRefused.PcOnly();
+        }
+        if (needs.HasFlag(StepNeeds.PcActions))
+        {
+            if (!device.PcActions) throw RemoteRefused.NotGranted();
+            if (!PcActionAllowed(step.Target, _hooks.Session())) throw RemoteRefused.Locked();
+        }
+    }
+    private static readonly (StepNeeds Need, RemoteScopes Scope)[] StepScopes =
+    [
+        (StepNeeds.Media, RemoteScopes.Media), (StepNeeds.System, RemoteScopes.System), (StepNeeds.Windows, RemoteScopes.Windows),
+        (StepNeeds.HomeAssistant, RemoteScopes.HomeAssistant), (StepNeeds.Games, RemoteScopes.Games), (StepNeeds.Discord, RemoteScopes.DiscordVoice),
+    ];
+
+    /// <summary>The line of its own a step leaves in the log, as the widget that does the same.</summary>
+    private void ReportStep(Call c, string method, Step step)
+    {
+        switch (step.Kind)
+        {
+            case "power": _hooks.PcAction?.Invoke(c.Caller, step.Target); break;
+            case "discord": _hooks.DiscordAction?.Invoke(c.Caller, step.Target); break;
+            case "mic":
+                var microphones = (Field(_hooks.Snapshot()["audio"], "devices") as JsonArray ?? []).OfType<JsonObject>()
+                    .Where(d => Text(d["flow"]) == "Capture" && (Flag(d["active"]) == true || Flag(d["communications"]) == true)).ToList();
+                var on = step.Word == "toggle" ? microphones.All(d => Flag(d["mute"]) == true) : step.Word == "on";
+                _hooks.Launched?.Invoke(c.Caller, method, on ? RemoteTrail.MicrophoneOn : RemoteTrail.MicrophoneOff);
+                break;
+        }
     }
 
     /* ---------------- the device's question (ruling R20) ---------------- */

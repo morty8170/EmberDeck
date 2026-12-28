@@ -527,12 +527,14 @@ actions, optionally in groups. For safety:
 - Programs and scripts need a full path on a local drive; network and device paths are refused. A program is always an
   `.exe` file: EmberDeck does not start link files (`.lnk`, `.url`), and batch files (`.bat`, `.cmd`) belong under
   **Script** (**Skript**).
-- Scripts, programs with arguments and a changed start folder ask for confirmation.
-- A key combination asks once per combination each time EmberDeck runs; a multi-step action asks every time. The
-  keys go to the program you used before EmberDeck (for example the game or editor in front), not to EmberDeck.
+- Scripts, key combinations, programs with arguments, a changed start folder and network folders ask once. EmberDeck
+  remembers your answer on this PC for exactly this content: change anything about it, or the script file itself, and it
+  asks again. Everything else, such as opening a website or an audio profile, does not ask.
+- Several steps are checked together before the first one runs and ask one question for all of them, or none when no step
+  needs one. The steps then run in order; the first one that fails ends the run, and the message names it.
+- Keys go to the program you used before EmberDeck (for example the game or editor in front), not to EmberDeck.
 - Shortcuts from an imported profile ask every time, on the PC and on a phone or tablet, until you switch off
-  **Confirm before running** (**Vor dem Ausführen bestätigen**) for each of them (scripts, programs with arguments
-  and multi-step actions keep asking). Only buttons that do nothing but open one of EmberDeck's fixed Windows targets
+  **Confirm before running** (**Vor dem Ausführen bestätigen**) for each of them. Only buttons that do nothing but open one of EmberDeck's fixed Windows targets
   (such as sound, display or Discord) open at once. A **Windows** button that an earlier version saved together with
   several steps counts as imported and asks as well. Games that were added by hand in an imported profile ask before
   their first start.
@@ -547,7 +549,7 @@ actions, optionally in groups. For safety:
 A key combination joins keys with `+`, for example `Ctrl+Shift+M`, `Alt+Left` or `RCtrl+Num7` (up to five keys).
 Allowed are letters, digits, `F1`–`F24`, `Ctrl`/`Alt`/`Shift`/`Win` (also `RCtrl`, `RAlt`, `RShift`), the arrow keys
 `Up`/`Down`/`Left`/`Right`, `Home`/`End`/`PgUp`/`PgDn`, `Ins`/`Del`, `Tab`, `Space`, `Backspace`, `Enter`, `Esc`,
-`PrintScreen`, `Pause`, the number pad `Num0`–`Num9`, `NumPlus`, `NumMinus`, `NumMultiply`, `NumDivide`, `NumDecimal`
+`PrintScreen`, `Pause`, `ScrollLock`, the number pad `Num0`–`Num9`, `NumPlus`, `NumMinus`, `NumMultiply`, `NumDivide`, `NumDecimal`
 and the media keys `PlayPause`, `NextTrack`, `PrevTrack`, `Stop`, `VolumeUp`, `VolumeDown`, `Mute`. Punctuation keys are
 left out because they sit in different places on different keyboard layouts. EmberDeck sends the keys with their real
 scan codes, so games that read the keyboard directly see them too. Windows does not let keys through to a window that

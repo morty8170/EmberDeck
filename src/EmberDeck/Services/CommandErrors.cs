@@ -9,6 +9,8 @@ public static class CommandErrors
 {
     public static string Describe(Exception error, string command)
     {
+        // Names the step and holds the text of its reason already (also of a start Windows blocked).
+        if (error is Steps.StepFailedException) return error.Message;
         if (AppControl.Blocked(error)) return AppControl.Describe(error);
         if (error is StartCancelledException || Own(error)) return error.Message;
         return error switch

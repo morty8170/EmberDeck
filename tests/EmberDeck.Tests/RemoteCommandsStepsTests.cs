@@ -1,0 +1,189 @@
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using EmberDeck.Services;
+using EmberDeck.Services.Remote;
+using EmberDeck.Services.Steps;
+
+namespace EmberDeck.Tests;
+
+/// <summary>A shortcut started from a phone or tablet needs the rights of every one of its steps, checked before the first
+/// one runs (R9), and asks there about what always asks. Invented entries; nothing runs, the hooks only record.</summary>
+public sealed class RemoteCommandsStepsTests
+{
+    private const string PcOnly = "Nur am PC möglich.", NotGranted = "Für dieses Gerät nicht freigegeben.", LockedText = "Der PC ist gesperrt.";
+    private const string Next = """{"type":"media","target":"next"}""";
+
+    private sealed class Caller(RemoteScopes scopes = RemoteScopes.All, bool all = true, bool pcActions = false, bool pcControl = false, bool discord = false, bool scripts = false) : IRemoteCaller
+    {
+        public string SessionId => "s1";
+        public RemoteDevice Device { get; } = new("d1", "Demo-Pixel", "phone", RemoteTier.Launch, scopes, all || scripts, null, null, new byte[32], DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch)
+        { PcActions = all || pcActions, PcControl = all || pcControl, DiscordControl = all || discord };
+        public RemoteTier Tier => RemoteTier.Launch;
+        public RemoteScopes Scopes => scopes;
+        public RemoteHandles Handles { get; } = new();
+        public bool Secure => false;
+    }
+
+    private readonly List<string> _saved = [], _reports = [], _calls = [];
+    private SessionPresence _presence = SessionPresence.Unlocked;
+    private bool _discordHook = true;
+
+    private Task<JsonNode?> Start(string entry, Caller? caller = null, string extra = "")
+    {
+        var shortcut = JsonNode.Parse(entry)!.AsObject();
+        shortcut["id"] = "sc"; shortcut["label"] = "Geheim";
+        return Table(shortcut).RunAsync(caller ?? new Caller(), "shortcut.start", JsonNode.Parse($$"""{"id":"sc"{{extra}}}"""));
+    }
+    private readonly Dictionary<string, RemoteCommandTable> _tables = [];
+    private RemoteCommandTable Table(JsonObject shortcut)
+    {
+        var key = shortcut.ToJsonString();
+        if (_tables.TryGetValue(key, out var known)) return known;
+        var profile = new JsonObject
+        {
+            ["layouts"] = new JsonObject { ["standard"] = JsonNode.Parse("""[{"id":"p","name":"Start","widgets":[{"id":"w","kind":"shortcuts","x":0,"y":0,"w":3,"h":2,"config":{}}]}]""") },
+            ["shortcuts"] = new JsonArray(shortcut), ["settings"] = new JsonObject(),
+        };
+        var source = Repository.ReadMainWindow();
+        var from = source.IndexOf("private BridgeCommands Commands() => new()", StringComparison.Ordinal);
+        var commands = new BridgeCommands();
+        foreach (Match name in Regex.Matches(source[from..source.IndexOf("\n    };", from, StringComparison.Ordinal)], @"^\s*\{\s*""([a-z]+(?:\.[A-Za-z]+){0,2})""\s*,", RegexOptions.Multiline))
+            commands.Add(name.Groups[1].Value, args => { _calls.Add(name.Groups[1].Value); return true; });
+        return _tables[key] = RemoteCommandTable.Build(commands, () => profile, new RemoteHostHooks
+        {
+            Snapshot = () => new JsonObject { ["audio"] = JsonNode.Parse("""{"devices":[{"id":"m","flow":"Capture","active":true,"mute":true}]}""") },
+            ImageBase = _ => "/m/CAP", Demand = (_, _, _) => { }, Spectrum = (_, _) => { }, Ping = (_, _) => { }, Watch = (_, _) => { },
+            SessionLocked = () => false, Session = () => _presence,
+            Launched = (_, method, what) => _reports.Add($"{method}|{what}"), PcAction = (_, action) => _reports.Add($"pc|{action}"),
+            DiscordAction = _discordHook ? (_, action) => _reports.Add($"discord|{action}") : null,
+            RunSaved = action => { _saved.Add(action.ToJsonString()); return Task.CompletedTask; },
+        });
+    }
+    private async Task<string> Refused(string entry, Caller? caller = null) => (await Assert.ThrowsAsync<RemoteRefused>(() => Start(entry, caller))).Message;
+    private static string Chain(params string[] steps) => $$"""{"type":"app","target":"","steps":[{{string.Join(',', steps)}}]}""";
+
+    [Theory]
+    [InlineData(Next, RemoteScopes.Media)]
+    [InlineData("""{"type":"volume","target":"output","value":40}""", RemoteScopes.Media)]
+    [InlineData("""{"type":"audio","target":"p1"}""", RemoteScopes.Media)]
+    [InlineData("""{"type":"game","target":"steam:1"}""", RemoteScopes.Games)]
+    [InlineData("""{"type":"speedtest","target":"start"}""", RemoteScopes.System)]
+    [InlineData("""{"type":"powerplan","target":"next"}""", RemoteScopes.System)]
+    [InlineData("""{"type":"focus","target":"editor"}""", RemoteScopes.Windows)]
+    [InlineData("""{"type":"ha","target":"light.desk","value":"on"}""", RemoteScopes.HomeAssistant)]
+    [InlineData("""{"type":"discord","target":"leave"}""", RemoteScopes.DiscordVoice)]
+    public async Task A_step_needs_its_data_area(string step, RemoteScopes scope)
+    {
+        var without = new Caller(RemoteScopes.All & ~scope);
+        Assert.Equal(NotGranted, await Refused(Chain("""{"type":"url","target":"https://example.com/"}""", step), without));
+        Assert.Empty(_saved);
+        Assert.Empty(_reports);
+        await Start(Chain(step));
+        Assert.Single(_saved);
+    }
+
+    [Theory]
+    [InlineData("""{"type":"hdr","target":"all","value":"on"}""", "control")]
+    [InlineData("""{"type":"dnd","target":"deck","value":"on"}""", "control")]
+    [InlineData("""{"type":"brightness","target":"all","value":10}""", "control")]
+    [InlineData("""{"type":"capture","target":"screenshot"}""", "control")]
+    [InlineData("""{"type":"view","target":"gaming"}""", "control")]
+    [InlineData("""{"type":"timer","target":"auto","value":10}""", "control")]
+    [InlineData("""{"type":"power","target":"lock"}""", "actions")]
+    [InlineData("""{"type":"discord","target":"mute"}""", "discord")]
+    [InlineData("""{"type":"ha","target":"scene.movie","value":"on"}""", "scripts")]
+    public async Task A_step_needs_the_devices_own_right(string step, string right)
+    {
+        // Every other right does not help: a shortcut is no way around one that is switched off.
+        var others = new Caller(all: false, pcActions: right != "actions", pcControl: right != "control", discord: right != "discord", scripts: right != "scripts");
+        Assert.Equal(NotGranted, await Refused(Chain(Next, step), others));
+        Assert.Equal(NotGranted, await Refused(step, others));
+        Assert.Empty(_saved);
+        Assert.Empty(_reports);
+        await Start(step, new Caller(all: false, pcActions: right == "actions", pcControl: right == "control", discord: right == "discord", scripts: right == "scripts"));
+        Assert.Single(_saved);
+    }
+
+    [Theory]
+    [InlineData("""{"type":"theme","target":"preset:cats"}""")]
+    [InlineData("""{"type":"emberdeck","target":"toggle"}""")]
+    [InlineData("""{"type":"claude","target":"C:\\Projects\\demo","arguments":"Run"}""")]
+    [InlineData("""{"type":"codex","target":"C:\\Projects\\demo","arguments":"Run"}""")]
+    public async Task Some_things_stay_on_the_pc_whatever_the_rights(string step)
+    {
+        Assert.Equal(PcOnly, await Refused(step));
+        Assert.Equal(PcOnly, await Refused(Chain(Next, step)));
+        Assert.Empty(_saved);
+    }
+
+    [Fact]
+    public async Task Every_kind_has_a_rule_for_devices()
+    {
+        // The rows without any need are exactly the ones a tile of today may start, and what is as harmless.
+        Assert.Equal(["app", "file", "folder", "hotkey", "package", "script", "settings", "system", "text", "tool", "url", "wait"],
+            StepTable.Rows.Where(r => r.Needs == StepNeeds.None).Select(r => r.Kind).Distinct().Order());
+        foreach (var node in JsonNode.Parse(Repository.Read("tests/step-cases.json"))!["valid"]!.AsArray())
+        {
+            var kind = node!["type"]!.GetValue<string>();
+            if (kind == "wait" || node["target"]!.GetValue<string>().StartsWith(@"\\", StringComparison.Ordinal)) continue;
+            var needs = Step.Parse(node).Row.Needs;
+            var bare = new Caller(RemoteScopes.None, all: false);
+            if (needs == StepNeeds.None) { if (node["confirm"] is null) await Start(node.ToJsonString(), bare); }
+            else Assert.Equal(needs.HasFlag(StepNeeds.PcOnly) ? PcOnly : NotGranted, await Refused(node.ToJsonString(), bare));
+        }
+    }
+
+    [Fact]
+    public async Task What_ends_the_session_asks_on_the_device_and_is_reported_by_its_name()
+    {
+        const string off = """{"type":"power","target":"shutdown"}""";
+        var question = await Start(Chain(Next, off));
+        Assert.Equal("chain", question!["ask"]!["kind"]!.GetValue<string>());
+        Assert.Empty(_saved);
+        await Start(Chain(Next, off), extra: $$""","confirmed":true,"token":"{{question["ask"]!["token"]!.GetValue<string>()}}" """);
+        Assert.Single(_saved);
+        Assert.Equal(["shortcut.start|chain", "pc|shutdown"], _reports);
+        // Locking asks nowhere.
+        await Start("""{"type":"power","target":"lock"}""");
+        Assert.Equal(2, _saved.Count);
+        // Never more than Windows offers where the session is.
+        _presence = SessionPresence.Away;
+        Assert.Equal(LockedText, await Refused(off));
+    }
+
+    [Fact]
+    public async Task A_microphone_that_goes_on_is_in_the_log_also_from_within_a_chain()
+    {
+        await Start(Chain(Next, """{"type":"mic","target":"default","value":"on"}"""));
+        await Start("""{"type":"mic","target":"default","value":"off"}""");
+        // Switching over: the only microphone is muted, so this opens it.
+        await Start("""{"type":"mic","target":"default","value":"toggle"}""");
+        Assert.Equal(["shortcut.start|chain", "shortcut.start|microphone on", "shortcut.start|mic", "shortcut.start|microphone off", "shortcut.start|mic", "shortcut.start|microphone on"], _reports);
+        await Start("""{"type":"discord","target":"mute"}""");
+        Assert.Equal("discord|mute", _reports[^1]);
+        _discordHook = false; _tables.Clear();
+        Assert.Equal(PcOnly, await Refused("""{"type":"discord","target":"mute"}"""));
+    }
+
+    [Fact]
+    public async Task The_value_travels_with_the_step_and_nothing_else_does()
+    {
+        await Start("""{"type":"app","target":"","icon":"x","steps":[{"type":"volume","target":"output","value":40,"extra":"y"},{"type":"url","target":"https://example.com/","arguments":"dropped"}]}""");
+        Assert.Equal("""{"id":"sc","label":"Geheim","type":"app","target":"","steps":[{"type":"volume","target":"output","value":40},{"type":"url","target":"https://example.com/"}]}""", _saved[0]);
+        await Start("""{"type":"mic","target":"default","value":"off"}""");
+        Assert.Equal("""{"id":"sc","label":"Geheim","type":"mic","target":"default","value":"off"}""", _saved[1]);
+        // A step this version does not know: the whole entry stays, never half of it.
+        Assert.Equal(PcOnly, await Refused(Chain(Next, """{"type":"teleport","target":"x"}""")));
+        Assert.Equal(PcOnly, await Refused(Chain("""{"type":"power","target":"lock"}""", Next)));
+        Assert.Equal(2, _saved.Count);
+    }
+
+    [Fact]
+    public void Every_kind_is_a_word_of_the_log()
+    {
+        var lines = new List<string>();
+        var trail = new RemoteTrail((_, line) => lines.Add(line));
+        foreach (var kind in StepTable.Rows.Select(r => r.Kind).Distinct()) trail.Launched(new Caller(), "shortcut.start", kind);
+        Assert.DoesNotContain(lines, line => line.EndsWith("other", StringComparison.Ordinal));
+    }
+}

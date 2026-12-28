@@ -33,6 +33,25 @@ public sealed class WindowService(IconStore? icons = null)
         return windows.Take(40).ToArray();
     }
 
+    /// <summary>The programs with a window open now, by file or app id, for the shortcut editor's list (Steps/ProgramList):
+    /// never a title. A program with higher rights is named, too.</summary>
+    internal IReadOnlyList<Steps.OpenProgram> OpenPrograms()
+    {
+        var own = Environment.ProcessId;
+        var found = new List<Steps.OpenProgram>();
+        EnumWindows((handle, _) =>
+        {
+            if (!IsUsable(handle) || GetWindowTextLength(handle) == 0) return true;
+            GetWindowThreadProcessId(handle, out var pid);
+            if (pid == own) return true;
+            var program = new Steps.OpenProgram(Steps.WindowOwner.Path(handle), Steps.WindowOwner.AppId(handle));
+            // Windows' own frames without an app inside, the desktop and the text input are no programs to start.
+            if (Path.GetFileNameWithoutExtension(program.Path) is not ("TextInputHost" or "ApplicationFrameHost" or "ShellExperienceHost" or "SearchHost" or "StartMenuExperienceHost")) found.Add(program);
+            return found.Count < 100;
+        }, IntPtr.Zero);
+        return [.. found.Distinct()];
+    }
+
     public void Focus(string id)
     {
         var handle = Find(id);
@@ -77,6 +96,7 @@ public sealed class WindowService(IconStore? icons = null)
     [DllImport("user32.dll")] private static extern IntPtr GetWindowLongPtr(IntPtr handle, int index);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr handle, out uint pid);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr handle, StringBuilder title, int max);
+    [DllImport("user32.dll", EntryPoint = "GetWindowTextLengthW")] private static extern int GetWindowTextLength(IntPtr handle);
     [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr handle, int command);
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr handle);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr handle, IntPtr after, int x, int y, int width, int height, uint flags);

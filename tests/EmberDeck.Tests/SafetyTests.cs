@@ -101,7 +101,9 @@ public sealed class SafetyTests : IDisposable
     [InlineData("hotkey","",true)]
     [InlineData("app","-Command Remove-Item example",true)]
     [InlineData("app","",false)]
-    public void ScriptCommandsCannotBypassReviewByUsingAppType(string type,string arguments,bool expected)=>Assert.Equal(expected,LauncherService.RequiresConfirmation(new JsonObject{["type"]=type,["arguments"]=arguments}));
+    public void ScriptCommandsCannotBypassReviewByUsingAppType(string type,string arguments,bool expected)=>Assert.Equal(expected,Asks(new JsonObject{["type"]=type,["target"]=type=="hotkey"?"CTRL+T":@"C:\Tools\tool.exe",["arguments"]=arguments}));
+    /// <summary>Whether a tap on the PC asks before this runs (at least once for this content).</summary>
+    private static bool Asks(JsonObject action) => EmberDeck.Services.Steps.StepEntry.Parse(action).Asks != EmberDeck.Services.Steps.StepAsk.Never;
     [Theory]
     [InlineData(@"\\attacker.example\share\tool.exe")]
     [InlineData(@"//attacker.example/share/tool.exe")]
@@ -147,10 +149,10 @@ public sealed class SafetyTests : IDisposable
     {
         // The path check comes before File.Exists, so Windows never contacts (and authenticates to) the host.
         var action = new JsonObject { ["type"] = "app", ["target"] = @"\\emberdeck-test.invalid\share\tool.exe" };
-        var error = await Assert.ThrowsAsync<InvalidDataException>(() => LauncherService.RunAsync(action));
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => TestSteps.RunAsync(action));
         Assert.Contains("Netzwerkadressen", error.Message);
         var start = new JsonObject { ["type"] = "app", ["target"] = Path.Combine(Environment.SystemDirectory, "notepad.exe"), ["workingDirectory"] = @"\\emberdeck-test.invalid\share", ["confirm"] = false };
-        Assert.True(LauncherService.RequiresConfirmation(start));
+        Assert.True(Asks(start));
     }
     [Theory]
     [InlineData(@"C:\Tools\tool.exe", null, false)]
@@ -161,13 +163,13 @@ public sealed class SafetyTests : IDisposable
     {
         var action = new JsonObject { ["type"] = "app", ["target"] = target };
         if (workingDirectory != null) action["workingDirectory"] = workingDirectory;
-        Assert.Equal(expected, LauncherService.RequiresConfirmation(action));
+        Assert.Equal(expected, Asks(action));
     }
     [Theory]
     [InlineData(@"\\server.example\share", true)]
     [InlineData(@"/\server.example\share", true)]
     [InlineData(@"C:\Users\Public\Documents", false)]
-    public void NetworkFoldersNeedConfirmation(string target, bool expected) => Assert.Equal(expected, LauncherService.RequiresConfirmation(new JsonObject { ["type"] = "folder", ["target"] = target }));
+    public void NetworkFoldersNeedConfirmation(string target, bool expected) => Assert.Equal(expected, Asks(new JsonObject { ["type"] = "folder", ["target"] = target }));
     [Theory]
     [InlineData("https://cdn.discordapp.com/avatars/1/a.png", true)]
     [InlineData("https://discordapp.com/a.png", true)]

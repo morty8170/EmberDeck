@@ -32,8 +32,8 @@ public static class LaunchConfirmation
     private const int LabelLimit = 80;
 
     /// <summary>The rows for a shortcut action or an action chain (each step with its own rows).
-    /// <paramref name="audioProfile"/> names the audio profile of an "audio" step by its id.</summary>
-    public static IReadOnlyList<Row> Rows(JsonNode action, Func<string, string?>? audioProfile = null)
+    /// <paramref name="nameOf"/> gives the name behind an id (kind, id): the audio profile of an "audio" step.</summary>
+    public static IReadOnlyList<Row> Rows(JsonNode action, Func<string, string, string?>? nameOf = null)
     {
         var rows = new List<Row>();
         if (action["steps"] is JsonArray steps)
@@ -45,13 +45,23 @@ public static class LaunchConfirmation
             {
                 if (step == null) continue;
                 number++;
-                foreach (var row in StepRows(step, audioProfile)) rows.Add(row with { Label = Loc.T($"Schritt {number}", $"Step {number}") + " · " + row.Label });
+                foreach (var row in StepRows(step, nameOf)) rows.Add(row with { Label = Loc.T($"Schritt {number}", $"Step {number}") + " · " + row.Label });
             }
         }
-        else { rows.AddRange(StepRows(action, audioProfile)); AddLabel(rows, action); }
+        else { rows.AddRange(StepRows(action, nameOf)); AddLabel(rows, action); }
         if (action["confirm"] is JsonValue imported && imported.TryGetValue<bool>(out var marked) && marked)
             rows.Add(new Row(Loc.T("Herkunft", "Origin"), Loc.T("Aus einem importierten Profil (noch nicht bestätigt)", "From an imported profile (not confirmed yet)"), Exact: false));
         return rows;
+    }
+
+    /// <summary>The rows of a parsed entry: only what will run (<see cref="Steps.Step.Json"/>), nothing else the profile holds.</summary>
+    internal static IReadOnlyList<Row> Rows(Steps.StepEntry entry, Func<string, string, string?>? nameOf = null)
+    {
+        var steps = entry.Steps.Select(s => s.Json()).ToList();
+        var action = entry.Chain ? new JsonObject { ["steps"] = new JsonArray([.. steps]) } : steps[0];
+        action["label"] = entry.Label;
+        if (entry.Confirm) action["confirm"] = true;
+        return Rows(action, nameOf);
     }
 
     /// <summary>The rows for a game added by hand that came with an imported profile.</summary>
@@ -64,9 +74,11 @@ public static class LaunchConfirmation
         new(Loc.T("Herkunft", "Origin"), Loc.T("Aus einem importierten Profil (noch nicht bestätigt)", "From an imported profile (not confirmed yet)"), Exact: false),
     ];
 
-    private static IEnumerable<Row> StepRows(JsonNode step, Func<string, string?>? audioProfile)
+    private static IEnumerable<Row> StepRows(JsonNode step, Func<string, string, string?>? nameOf)
     {
         var type = Text(step, "type");
+        var target = Text(step, "target");
+        var known = Steps.StepTable.Find(type, target);
         yield return new Row(Loc.T("Art", "Kind"), type switch
         {
             "app" => Loc.T("Programm starten", "Start a program"),
@@ -76,19 +88,44 @@ public static class LaunchConfirmation
             "folder" => Loc.T("Ordner öffnen", "Open a folder"),
             "system" => Loc.T("Windows-Seite öffnen", "Open a Windows page"),
             "audio" => Loc.T("Audioprofil anwenden", "Apply an audio profile"),
+            _ when known != null => known.Name,
             _ => Loc.T("Unbekannt", "Unknown") + " (" + Visible(Shorten(type)) + ")",
         }, Exact: false);
-        var target = Text(step, "target");
         if (type == "audio")
         {
             // The profile's name instead of its id; the name comes from the profile, like a label.
-            yield return new Row(Loc.T("Audioprofil (vom Profil)", "Audio profile (from the profile)"), Visible(Shorten(audioProfile?.Invoke(target) ?? target)), Exact: false);
+            yield return new Row(Loc.T("Audioprofil (vom Profil)", "Audio profile (from the profile)"), Visible(Shorten(nameOf?.Invoke(type, target) ?? target)), Exact: false);
             yield break;
         }
-        yield return new Row(type switch { "url" => Loc.T("Adresse", "Address"), "folder" => Loc.T("Ordner", "Folder"), "hotkey" => Loc.T("Tasten", "Keys"), _ => Loc.T("Programm", "Program") }, Visible(target));
-        if (Text(step, "arguments") is { Length: > 0 } arguments) yield return new Row(Loc.T("Argumente", "Arguments"), Visible(arguments));
+        // One of a kind's fixed targets is said by its name already (a Windows tile keeps its page as before).
+        if (known?.Target is null || type == "system")
+            yield return new Row(type switch
+            {
+                "url" => Loc.T("Adresse", "Address"),
+                "folder" or "claude" or "codex" => Loc.T("Ordner", "Folder"),
+                "file" => Loc.T("Datei", "File"),
+                "hotkey" => Loc.T("Tasten", "Keys"),
+                "text" => "Text",
+                "ha" => Loc.T("Entität", "Entity"),
+                "app" or "script" or "system" or "package" or "focus" => Loc.T("Programm", "Program"),
+                _ => known is null ? Loc.T("Programm", "Program") : Loc.T("Ziel", "Target"),
+            }, Visible(nameOf?.Invoke(type, target) ?? target));
+        if (known != null && ValueText(step["value"]) is { Length: > 0 } value) yield return new Row(Loc.T("Wert", "Value"), Visible(ValueWithUnit(known.Value, value)), Exact: false);
+        if (Text(step, "arguments") is { Length: > 0 } arguments) yield return new Row(type is "claude" or "codex" ? Loc.T("Aufgabe", "Task") : Loc.T("Argumente", "Arguments"), Visible(arguments));
         if (Text(step, "workingDirectory") is { Length: > 0 } folder) yield return new Row(Loc.T("Startordner", "Start folder"), Visible(folder));
     }
+
+    private static string ValueText(JsonNode? value) => value is JsonValue v ? v.TryGetValue<string>(out var text) ? text : v.ToJsonString() : "";
+    private static string ValueWithUnit(Steps.StepValue kind, string value) => (kind, value) switch
+    {
+        (_, "on") => Loc.T("an", "on"),
+        (_, "off") => Loc.T("aus", "off"),
+        (_, "toggle") => Loc.T("umschalten", "switch over"),
+        (Steps.StepValue.Percent or Steps.StepValue.Change or Steps.StepValue.Home, _) => value + " %",
+        (Steps.StepValue.Seconds, _) => value + " s",
+        (Steps.StepValue.TimerMinutes or Steps.StepValue.SleepMinutes, _) => value + " min",
+        _ => value,
+    };
 
     private static void AddLabel(List<Row> rows, JsonNode action)
     {
@@ -128,11 +165,12 @@ public static class LaunchConfirmation
         || (char.IsWhiteSpace(c) && c != ' ')
         || c is 'ᅟ' or 'ᅠ' or 'ㅤ' or 'ﾠ' or '⠀' or '᠎';
 
-    /// <summary>Asks; true only for "Ausführen" (Run). Runs on the UI thread.</summary>
-    public static bool Ask(string title, IReadOnlyList<Row> rows)
+    /// <summary>Asks; true only for "Ausführen" (Run). Runs on the UI thread. <paramref name="remembered"/>: a yes is kept
+    /// for exactly this content, and the question says so.</summary>
+    public static bool Ask(string title, IReadOnlyList<Row> rows, bool remembered = false)
     {
         var owner = Application.Current?.MainWindow is { IsVisible: true } main ? main : null;
-        return Build(title, rows, owner).Window.ShowDialog() == true;
+        return Build(title, rows, owner, remembered: remembered).Window.ShowDialog() == true;
     }
 
     /// <summary>The built question: the window, its two answers and what scrolls above them.</summary>
@@ -140,7 +178,7 @@ public static class LaunchConfirmation
 
     /// <summary>Builds the question without showing it, in the look of the theme on screen and never larger than the screen
     /// it opens on (<see cref="NativeDialog"/>); a long chain scrolls above the buttons.</summary>
-    internal static Dialog Build(string title, IReadOnlyList<Row> rows, Window? owner, NativeDialog.Palette? colors = null, Size? room = null)
+    internal static Dialog Build(string title, IReadOnlyList<Row> rows, Window? owner, NativeDialog.Palette? colors = null, Size? room = null, bool remembered = false)
     {
         colors ??= NativeDialog.Current;
         var window = NativeDialog.Create(title, 640, owner, showInTaskbar: false, colors, room ?? NativeDialog.Room(owner));
@@ -164,6 +202,12 @@ public static class LaunchConfirmation
             facts.Children.Add(value);
         }
         list.Children.Add(NativeDialog.InfoCard(facts, colors));
+        if (remembered)
+        {
+            var once = NativeDialog.Words(Loc.T("EmberDeck fragt dafür nur einmal. Änderst du etwas daran, fragt es wieder.", "EmberDeck asks for this only once. If you change anything about it, it asks again."), 13, colors.Muted);
+            once.Margin = new Thickness(0, 12, 0, 0);
+            list.Children.Add(once);
+        }
         var confirm = NativeDialog.ActionButton(Loc.T("Ausführen", "Run"), primary: true, colors);
         var cancel = NativeDialog.ActionButton(Loc.T("Abbrechen", "Cancel"), primary: false, colors);
         cancel.IsDefault = true;

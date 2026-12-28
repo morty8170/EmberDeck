@@ -3,6 +3,24 @@
 // key stands for a variable part ("Fehler: {0}" matches "Fehler: HTTP 401"); a variable part that is itself a
 // known text is translated as well. New host messages need an entry here (src/i18n.test.ts lists the rules).
 export const enHost: Record<string, string> = {
+  // Shortcuts with several steps (Services/Steps). First in the list: the reason inside is a host text of its own, which
+  // a later pattern ("{what}: …") would otherwise take for the whole.
+  "Schritt {n} („{name}“): {reason}": "Step {n} (“{name}”): {reason}",
+  "Ein Schritt ist unvollständig. Bitte im Shortcut neu wählen.": "One step is incomplete. Please choose it again in the shortcut.",
+  "Alle Pausen zusammen dürfen höchstens 60 Sekunden dauern.": "All pauses together may last 60 seconds at most.",
+  "Eine PC-Aktion geht nur als letzter Schritt.": "A PC action only works as the last step.",
+  "Das kann diese Version von EmberDeck noch nicht.": "This version of EmberDeck cannot do that yet.",
+  "Dieser Shortcut läuft gerade noch.": "This shortcut is still running.",
+  "Das Skript hat sich geändert. Bitte noch einmal tippen.": "The script has changed. Please tap again.",
+  "Datei nicht gefunden. Bitte im Shortcut neu wählen.": "File not found. Please choose it again in the shortcut.",
+  "Diese App ist auf diesem PC nicht mehr installiert.": "This app is no longer installed on this PC.",
+  "Der Player hat das nicht angenommen.": "The player did not accept that.",
+  "Kein Ausgabegerät gefunden.": "No output device found.",
+  "Dieses Audiogerät ist gerade nicht da.": "This audio device is not there right now.",
+  "Der Monitor ist nicht angeschlossen.": "The monitor is not connected.",
+  "Dafür braucht es ein Timer-Widget auf dem Dashboard.": "This needs a timer widget on the dashboard.",
+  "Von diesem Programm ist kein Fenster offen.": "This program has no open window.",
+  "Die Verbindung ist getaktet. Bitte den Speedtest im Widget starten.": "The connection is metered. Please start the speed test in the widget.",
   // Phone and tablet display (Services/Remote)
   "Es sind schon 32 Geräte gekoppelt. Entferne zuerst ein Gerät.": "32 devices are paired already. Remove a device first.",
   "Zu viele falsche Kopplungsversuche. Bitte warte bis zu 15 Minuten.": "Too many wrong pairing attempts. Please wait up to 15 minutes.",
@@ -320,7 +338,6 @@ export const enHost: Record<string, string> = {
   // Shortcuts and actions
   "Aktionsketten benötigen 1 bis 12 Schritte.": "Action chains need 1 to 12 steps.",
   "Verschachtelte Aktionsketten sind nicht erlaubt.": "Nested action chains are not allowed.",
-  "Ein Audioprofil dieser Aktionskette gibt es nicht mehr.": "An audio profile of this action chain no longer exists.",
   "Audioprofil nur teilweise angewendet, übersprungen: {list}.": "Audio profile only partly applied, skipped: {list}.",
   "{what}: nur vollständige Pfade auf einem Laufwerk sind erlaubt (keine Netzwerkadressen).": "{what}: only full paths on a drive are allowed (no network addresses).",
   "{what}: Laufwerk {root} ist nicht vorhanden.": "{what}: drive {root} does not exist.",

@@ -1001,9 +1001,8 @@ public sealed class RemoteCommandsLaunchTests
     [Fact]
     public void A_device_start_never_counts_as_a_key_combination_confirmed_on_the_pc()
     {
-        // The device's person tapped the tile; the PC's own tile still asks once per combination and run (T2).
-        var source = Repository.Read("src/EmberDeck/Services/LauncherService.cs");
-        Assert.Contains("RunFromDeviceAsync(JsonNode action, AudioSteps? audio) => RunAsync(action, audio, static (_, _) => true, remember: false);", source);
-        Assert.Contains("if (remember) RememberConfirmed(action);", source);
+        // The device's person tapped the tile; the PC's own tile still asks for its content (T2). How the runner keeps the
+        // two apart: StepRunnerTests.A_device_start_never_asks_on_the_pc_and_never_counts_as_a_yes_there.
+        Assert.Contains("RunSavedFromDeviceAsync(JsonObject action) => RunStepsAsync(action, StepOrigin.Device);", Repository.Read("src/EmberDeck/MainWindow.Steps.cs"));
     }
 }

@@ -64,8 +64,9 @@ public static partial class AppControl
     /// <summary>Only the file name of the program Windows refused (from Process.Start's message), never its folder.</summary>
     internal static string? FileName(Exception error)
     {
-        var match = QuotedPath().Match(error.Message);
-        return match.Success ? Path.GetFileName(match.Groups[1].Value) : null;
+        for (var current = error; current != null; current = current.InnerException!)
+            if (QuotedPath().Match(current.Message) is { Success: true } match) return Path.GetFileName(match.Groups[1].Value);
+        return null;
     }
     [GeneratedRegex(@"'([^']+\.(?:exe|com|bat|cmd|lnk|msi|dll))'", RegexOptions.IgnoreCase)] private static partial Regex QuotedPath();
 }
