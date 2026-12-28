@@ -5,7 +5,6 @@ import { en } from "./en";
 
 export const enSteps: Record<string, string> = {
   "Windows-Einstellungen": "Windows settings",
-  "Aufnahme": "Capture",
   "Musik und Ton": "Music and sound",
   "PC": "PC",
   "KI": "AI",

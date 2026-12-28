@@ -102,6 +102,9 @@ public sealed class RemoteSession : IRemoteCaller
     /// <summary>The session signed in with the device's VPN key (a page handed over to the VPN address,
     /// RemoteHandover): its own handover then works with that key.</summary>
     public bool VpnKey { get; init; }
+    /// <summary>Its socket came from this server's page at home over the VPN listener (<c>fromHome</c>): commands work there,
+    /// /api/* does not, so no file is sent on this way (RemoteUploads, answer "road").</summary>
+    public bool FromHome { get; init; }
     /// <summary>The page is in front on the device (last vis frame).</summary>
     public bool Visible => _visible;
     /// <summary>The device's CSS viewport (hello, then vis frames).</summary>

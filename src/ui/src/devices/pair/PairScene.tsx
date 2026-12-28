@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { BrandMark } from "../../Splash";
 import type { DeviceKind } from "../deviceKind";
 
-export type SceneName = "home" | "code" | "compare" | "debug" | "tool" | "ready" | "cable" | "allow" | "missing" | "install" | "open" | "done" | "offline";
+export type SceneName = "home" | "photo" | "compare" | "debug" | "tool" | "ready" | "cable" | "allow" | "missing" | "install" | "open" | "done" | "offline";
 /** What tells the kinds of device apart, as in their signs: the corners, how wide the camera at the top is (a pill or a hole;
  * 0: none) and the home bar. One that is only known as a phone or a tablet has nothing of a platform. */
 interface Look { phone: boolean; corner: number; camera: number; bar: boolean }
@@ -50,6 +50,8 @@ function Screen({ x, y, w, h, children }: { x: number; y: number; w: number; h: 
     {children}
   </g>;
 }
+/** One of the three corner marks of a QR code. */
+const Finder = ({ x, y }: { x: number; y: number }) => <g transform={`translate(${x} ${y})`}><Tile x={0} y={0} w={22} h={22} r={5} tone="mid" /><rect className="scene-seal" x={4} y={4} width={14} height={14} rx={3} /><Tile x={7.5} y={7.5} w={7} h={7} r={2} tone="mid" /></g>;
 /** The round sign at the picture's corner: done, or something to do. */
 const Badge = ({ x, y, tick = false }: { x: number; y: number; tick?: boolean }) => <g transform={`translate(${x} ${y})`}><circle className="scene-seal" r={25} /><circle className="scene-hot" r={21} />
   {tick ? <path className="scene-tick big" d="M-9 .8l6.2 6.2L9.4-6.6" /> : <><path className="scene-tick big" d="M0-10.5V1.5" /><circle className="scene-on-hot" cy={9.8} r={2.9} /></>}</g>;
@@ -69,18 +71,15 @@ const scenes: Record<SceneName, (look: Look, problem: boolean) => ReactNode> = {
       <Mark x={0} y={step} size={big} />
     </>;
   }}</Device>,
-  // The code typed into EmberDeck on the device: four groups, the last one still to come.
-  code: (look) => <Device look={look}>{(w) => {
-    const group = (w - 18 - 3 * 5) / 4;
-    return <>
-      <Mark x={w / 2 - 16} y={12} size={32} />
-      <Bar x={w * .22} y={58} w={w * .56} />
-      <rect className="scene-hot-edge" x={0} y={76} width={w} height={32} rx={9} />
-      {[0, 1, 2, 3].map((i) => <Bar key={i} x={9 + i * (group + 5)} y={89} w={group} tone={i < 3 ? "hot" : "soft"} />)}
-      <Tile x={0} y={120} w={w} h={26} r={9} tone="mid" />
-      <Bar x={w * .32} y={130} w={w * .36} />
-    </>;
-  }}</Device>,
+  // The PC's QR code in the device's camera, and its button. A picture of a code, not one to scan.
+  photo: (look) => <Device look={look}>{(w) => <>
+    <g transform={`translate(${w / 2 - 39} 14)`}>
+      <path className="scene-hot-line" d="M2 18V10a8 8 0 0 1 8-8h8M60 2h8a8 8 0 0 1 8 8v8M76 60v8a8 8 0 0 1-8 8h-8M18 76h-8a8 8 0 0 1-8-8v-8" />
+      <Finder x={13} y={13} /><Finder x={43} y={13} /><Finder x={13} y={43} />
+      {[[43, 43], [57, 43], [50, 50], [43, 57], [57, 57]].map(([x, y]) => <Tile key={`${x}${y}`} x={x} y={y} w={7} h={7} r={2} tone="mid" />)}
+    </g>
+    <circle className="scene-hot-edge" cx={w / 2} cy={126} r={14} /><circle className="scene-hot" cx={w / 2} cy={126} r={9} />
+  </>}</Device>,
   // The same number on the PC and on the device. Where the PC said no, no button is lit.
   compare: (look, problem) => {
     const w = look.phone ? 66 : 84, h = look.phone ? 132 : 112, x = 204 - w, y = 96 - h / 2;

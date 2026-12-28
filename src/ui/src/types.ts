@@ -58,7 +58,10 @@ export type WidgetKind =
   | "news"
   | "markets"
   | "github"
-  | "friends";
+  | "friends"
+  | "hdr"
+  | "capture"
+  | "phone";
 /** "brightness": the PC's monitors (DDC/CI), one slider each (widgets/Brightness.tsx). */
 export const controlTiles = ["volume", "oled", "mic", "dnd", "lock", "sleep", "restart", "shutdown", "powerplan", "brightness"] as const;
 export type ControlTile = (typeof controlTiles)[number];
@@ -185,6 +188,9 @@ export interface WidgetConfig {
   /** Steam friends widget: who is listed and favourite friends (SteamID64). */
   friendsFilter?: "all" | "online" | "playing";
   friendFavorites?: string[];
+  /** Capture widget: its keys in the order they were chosen (capture/captureGrammar.ts explains each); missing = the main
+   * screen and the last 30 seconds. A key only a newer version knows is kept and not shown. */
+  captureKeys?: string[];
 }
 export type InterfaceDesign = "classic" | "glass";
 /** How cards look: glass (default), solid surface, clear (only content) or a thin outline. */
@@ -811,6 +817,14 @@ export interface Snapshot {
   processes?: import("./widgets/hardware/hardwareTypes").ProcessTop;
   /** The speed test's state, from the first test of this run on (host SpeedTestService). */
   speedtest?: import("./widgets/hardware/hardwareTypes").SpeedTestState;
+  /** HDR of each monitor (0.36, the hdr lane's host service; `id` as in `monitors`). Never sent to a phone or tablet. */
+  hdr?: { id: string; state: "on" | "off" | "unsupported" | "blocked" | "mirrored" | "unknown" }[];
+  /** What the capture service keeps ready and did last (0.36, the capture lane declares its shape). Never sent to a phone or
+   * tablet. */
+  capture?: object;
+  /** Notifications that came from the phone (0.36, the notices lane declares their shape). They stay in the memory of this PC
+   * and never go to any device. */
+  phone?: object;
 }
 /** An EmberDeck part Windows may stop: "restart" (EmberDeck.exe: start, autostart, after updates), "cpuSensor" (the
  * service for CPU temperature and FPS), "uninstaller", "update" (the update installer), "modules" (libraries

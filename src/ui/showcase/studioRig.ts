@@ -26,7 +26,7 @@ export const lookName = (look: Look) => `${look.design}-${look.scheme}-${look.te
 export interface DemoDevice { id: string; name: string; form: Form; viewport: { w: number; h: number; dpr: number; platform?: string; screen?: unknown }; connected: boolean; layoutId: string | null; [more: string]: unknown }
 const scopes = ["system", "media", "weather", "games", "homeAssistant", "agents", "calendar", "notes", "photos", "notifications", "discordVoice", "friends", "windows"];
 const device = (id: string, name: string, form: Form, w: number, h: number, more: Partial<DemoDevice> = {}): DemoDevice => ({
-  id, name, form, viewport: { w, h, dpr: 2 }, connected: true, layoutId: null, tier: "launch", scopes, haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true,
+  id, name, form, viewport: { w, h, dpr: 2 }, connected: true, layoutId: null, tier: "launch", scopes, haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true, files: true,
   secure: false, lastClient: null, pairedAt: new Date(Date.now() - 12 * 86_400_000).toISOString(), lastSeen: new Date(Date.now() - 60_000).toISOString(), ...more,
 });
 export const demoPhone = (more: Partial<DemoDevice> = {}) => device("studio-phone", "Demo-iPhone", "phone", 393, 852, { viewport: demoScreens.iphone, ...more });

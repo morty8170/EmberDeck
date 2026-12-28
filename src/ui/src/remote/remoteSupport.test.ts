@@ -11,7 +11,7 @@ import {
 import { defaultScopes, parseScopes, scopeNames } from "./scopes";
 
 const widget = (kind: WidgetKind, config: Widget["config"] = {}): Widget => ({ id: `w-${kind}`, kind, x: 0, y: 0, w: 4, h: 2, config });
-const everything: DeviceGrants = { launch: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true };
+const everything: DeviceGrants = { launch: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true, files: true };
 const kinds = Object.keys(widgetCatalog).sort() as WidgetKind[];
 /** Every entry of the rights model: [name, entry, right]. */
 const target = (): [string, LiveKind, DeviceRight | null][] => [
@@ -37,9 +37,10 @@ describe("remote support of widget kinds", () => {
   });
 
   it("makes every kind live on a device in the target, each behind its right or data area (E10)", () => {
-    // Nothing stays "pc-only" by design: a kind that is pc-only for every device has an entry in a right's table.
+    // A kind that is pc-only for every device has an entry in a right's table. The exceptions: what a phone sent to the PC
+    // ("phone") is shown on no device, for good; HDR and capture have no card for devices yet (0.36, their lanes bring it).
     const unreachable = kinds.filter((kind) => remoteSupport[kind].support === "pc-only" && !target().some(([k, , right]) => k === kind && right));
-    expect(unreachable).toEqual([]);
+    expect(unreachable).toEqual(["capture", "hdr", "phone"]);
     // The rights model of the plan, right by right.
     const kindsOf = (table: Partial<Record<WidgetKind, LiveKind>>) => Object.keys(table).sort();
     // Starting: saved tiles, games, built widgets, music apps (media, lane L8b), Steam profile and chat (friends, lane L8c).
@@ -52,6 +53,8 @@ describe("remote support of widget kinds", () => {
     expect(kindsOf(remotePcControl)).toEqual(["controls", "dnd", "oled", "powerplan", "timer", "windows"]);
     expect(kindsOf(remoteDiscordControl)).toEqual(["discord"]);
     expect(kindsOf(remoteAgentApprovals)).toEqual(["agents"]);
+    // "Dateien an den PC senden" makes no kind live: it belongs to the page's own sending, not to a widget.
+    expect(kindsOf(remoteGranted.files)).toEqual([]);
     // The data areas: window titles, Windows notifications, Steam friends; the usage limits belong to the AI agents.
     expect(remotePcControl.windows!.scopes).toEqual(["windows"]);
     const base = (kind: WidgetKind) => remoteSupport[kind] as LiveKind;

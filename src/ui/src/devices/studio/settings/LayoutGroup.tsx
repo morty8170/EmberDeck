@@ -107,7 +107,7 @@ export function LayoutGroup({ device, status, shown, others, pcShows, edit, stag
       : <p className="device-settings-note">{t("Du ordnest eine Ausrichtung, die andere ordnet sich von selbst.")}</p>)}
     {!custom && <HiddenWidgets pages={profile.layouts.standard} hidden={shown.hidden} scopes={device.scopes} pcShows={pcShows}
       grants={{ launch: rightOn(device, "launch"), pcActions: rightOn(device, "pcActions"), pcControl: rightOn(device, "pcControl"),
-        discordControl: rightOn(device, "discordControl"), agentApprovals: rightOn(device, "agentApprovals") }}
+        discordControl: rightOn(device, "discordControl"), agentApprovals: rightOn(device, "agentApprovals"), files: rightOn(device, "files") }}
       onToggle={(id, hide) => edit.changeLayout((l) => { l.hidden = withHidden(l.hidden, id, hide); })} />}
     {sources.size > 0 && <Part title={t("Seiten übernehmen von")}>
       <div className="device-settings-sources">

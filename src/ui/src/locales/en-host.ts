@@ -37,6 +37,8 @@ export const enHost: Record<string, string> = {
   "Die Rechte der Geräte werden gerade aktualisiert. Bitte versuche es gleich noch einmal.": "The devices' rights are being updated right now. Please try again in a moment.",
   "Der Port muss zwischen 1024 und 65535 liegen.": "The port must be between 1024 and 65535.",
   "Nur am PC möglich.": "Only possible on the PC.",
+  // A kind or value a later version saved (NewerValues.cs; the interface says the same, newer.ts)
+  "Braucht ein neueres EmberDeck.": "Needs a newer EmberDeck.",
   // Same text as the preview's refusal in en-remote.ts; keep the English in step.
   "Für dieses Gerät nicht freigegeben.": "Not shared with this device.",
   "Der lokale Server läuft schon.": "The local server is already running.",
@@ -189,6 +191,7 @@ export const enHost: Record<string, string> = {
   "Videos dürfen höchstens 600 MB groß sein.": "Videos may be at most 600 MB.",
   "Bilder dürfen höchstens 40 MB groß sein.": "Pictures may be at most 40 MB.",
   "In diesem Ordner liegen keine Bilder.": "There are no pictures in this folder.",
+  "In diesem Ordner liegen nur Bildschirmfotos. Wähle dafür genau ihren Ordner.": "There are only screenshots in this folder. To show them, choose exactly their folder.",
   // Sensors, FPS, games
   "Der CPU-Sensordienst liefert noch keinen Messwert.": "The CPU sensor service has no reading yet.",
   "Der CPU-Sensordienst ist gestoppt. „Dienst starten“ startet ihn wieder.": "The CPU sensor service is stopped. “Start service” starts it again.",

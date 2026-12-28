@@ -50,10 +50,10 @@ export interface SocketOptions {
 }
 
 /** The host's ready frame (RemoteServer.Http.cs ReadyFrame): `name`, `haScripts`, `pcActions`, `pcControl`,
- * `discordControl` and `agentApprovals` are the device's stored name and own grants, for the way to a refused right
+ * `discordControl`, `agentApprovals` and `files` are the device's stored name and own grants, for the way to a refused right
  * (remote/grants.ts, R43). `mac` (protocol.ts readyMac) is checked by the transports before they trust the frame. */
 export interface ReadyInfo { tier?: string; scopes?: unknown; cap?: unknown; secure?: boolean; layout?: string | null; appVersion?: string; name?: unknown; haScripts?: unknown; pcActions?: unknown;
-  pcControl?: unknown; discordControl?: unknown; agentApprovals?: unknown;
+  pcControl?: unknown; discordControl?: unknown; agentApprovals?: unknown; files?: unknown;
   /** The versionCode of the Android app's APK in this EmberDeck (host, optional): the app compares it with its own. */
   appShipped?: unknown; appAutoUpdate?: unknown; mac?: unknown }
 
@@ -69,6 +69,8 @@ export interface SocketLike {
 export type SocketTransport = HostTransport & {
   /** Waiting for its next attempt: now instead of after the pause (false: it is connected or connecting, or it ended). */
   hurry?(): boolean;
+  /** The page is back although no visibility change said so: checks the link, or connects at once. */
+  wake?(): void;
   close(): void; setCredentials(c: SocketCredentials): void;
   /** Sends a control frame without MAC on the signed-in session ("diag"); false while no session is open. */
   control(frame: { t: string }): boolean;
@@ -384,6 +386,7 @@ export function socketTransport(url: string, initial: SocketCredentials, options
       connect();
       return true;
     },
+    wake: onVisibility,
     onMessage(handler) { messageHandler = handler; },
     ready: () => credentials !== null,
     onState(fn) {

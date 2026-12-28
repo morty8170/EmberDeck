@@ -93,6 +93,10 @@ export function panelEntries(bundle: DemoBundle, lang: "de" | "en"): Entry[] {
       { type: "toggle", label: de ? "Stehlampe" : "Floor lamp", source: { kind: "ha", entity: "light.desk" }, action: { kind: "ha", entity: "light.desk" } },
       { type: "toggle", label: de ? "Ventilator" : "Fan", source: { kind: "ha", entity: "switch.fan" }, action: { kind: "ha", entity: "switch.fan" } },
       { type: "button", label: de ? "PC sperren" : "Lock the PC", action: { kind: "power", action: "lock" } }]),
+    // Blocks and tiles only a later version knows (src/newer.ts).
+    built("newer", { layout: "row" }, [{ type: "button", label: "HDR", action: { kind: "later" } as never }, { type: "value", label: "CPU", source: cpu, unit: "%" }]),
+    built("newer-one", { layout: "row" }, [{ type: "later" as never, label: de ? "Bildschirm im Arbeitszimmer" : "Screen in the study" }]),
+    { label: "controls:newer", kind: "controls", config: { controlTiles: ["later" as never] } },
     // Every kind of block with long words, and as many as a card in daily use may have.
     built("mixed", { layout: "grid", columns: 2 }, [{ type: "image", label: de ? "Farbverlauf" : "Gradient", image: `data:image/png;base64,${gradient}` },
       { type: "text", text: de ? "Heute Abend Sicherung starten und Lüfter reinigen" : "Start the backup tonight and clean the fans" },
@@ -187,6 +191,7 @@ export function panelEntries(bundle: DemoBundle, lang: "de" | "en"): Entry[] {
     { label: "agents:none", kind: "agents", config: { agent: "claude" }, state: patch({ claude: { ...snapshot.claude, sessions: [], limits: null, status: "Nicht verbunden", installed: false } }) },
     ...(["agents", "notifications"] as const).map((kind) => ({ label: `${kind}:asking`, kind, config: kind === "agents" ? { agent: "codex" as const } : {}, state: () => ({ requests: [{ key: "request-1", agent: "Codex", connectionId: "demo",
       sessionId: snapshot.codex.sessions[0].id, project: "Demo", method: "item/commandExecution/requestApproval", payload: { command: "npm test" }, choices: ["accept", "decline"], createdAt: new Date().toISOString(), stale: false }] }) })),
+    { label: "photos:screenshots", kind: "photos", config: photos, state: answer("photos.list", { found: false, exists: true, unsupported: 0, missing: 0, items: [], kept: true }) },
     { label: "photos:none", kind: "photos", config: {} }, { label: "github:none", kind: "github", config: {} },
     { label: "weather:none", kind: "weather", config: {}, settings: { weather: { enabled: false, name: "", latitude: 0, longitude: 0, unit: "celsius" } } },
     { label: "weather:offline", kind: "weather", config: {}, state: () => ({ fails: ["weather.read"] }) },

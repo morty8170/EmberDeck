@@ -120,8 +120,10 @@ public sealed class StepRunnerTests : IDisposable
         Assert.StartsWith("Schritt 2 („", error.Message);
         Assert.Empty(_asked);
         Assert.Empty(_fake.Ran);
-        // An unknown or broken step likewise: never half a run.
-        await Assert.ThrowsAsync<InvalidDataException>(() => Runner().RunAsync(Chain(Next, """{"type":"teleport","target":"x"}"""), StepOrigin.Panel));
+        // An unknown or broken step likewise: never half a run, and no question about the other half.
+        Assert.Equal("Braucht ein neueres EmberDeck.", (await Assert.ThrowsAsync<InvalidOperationException>(() => Runner().RunAsync(Chain(Next, """{"type":"teleport","target":"x"}"""), StepOrigin.Panel))).Message);
+        await Assert.ThrowsAsync<InvalidDataException>(() => Runner().RunAsync(Chain(Next, """{"type":"volume","target":"output","value":500}"""), StepOrigin.Panel));
+        Assert.Empty(_asked);
         Assert.Empty(_fake.Ran);
     }
 

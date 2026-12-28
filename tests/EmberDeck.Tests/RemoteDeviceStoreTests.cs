@@ -424,19 +424,19 @@ public sealed class RemoteDeviceStoreTests : IDisposable
     [Fact]
     public void ViewOnlyStillTurnsEverythingOff()
     {
-        // Every right of its own counts only from "Bedienen" on (GrantsApply): "Nur ansehen" stores all five off, however it
+        // Every right of its own counts only from "Bedienen" on (GrantsApply): "Nur ansehen" stores all seven off, however it
         // is asked for (added, updated, changed all at once), and a later "Bedienen" never brings one back by itself.
         var store = new RemoteDeviceStore(File_);
-        var everything = RemoteDefaults.Everything.ApplyTo(Device());
+        var everything = RemoteDefaults.Everything.ApplyTo(Device()) with { Files = true, PhoneNotices = true };
         store.Add(everything with { Tier = RemoteTier.View });
-        static (bool, bool, bool, bool, bool) Rights(RemoteDevice d) => (d.HaScripts, d.PcActions, d.PcControl, d.DiscordControl, d.AgentApprovals);
-        Assert.Equal((false, false, false, false, false), Rights(store.Find(Device().Id)!));
+        static (bool, bool, bool, bool, bool, bool, bool) Rights(RemoteDevice d) => (d.HaScripts, d.PcActions, d.PcControl, d.DiscordControl, d.AgentApprovals, d.Files, d.PhoneNotices);
+        Assert.Equal((false, false, false, false, false, false, false), Rights(store.Find(Device().Id)!));
         Assert.True(store.Update(everything));
-        Assert.Equal((true, true, true, true, true), Rights(new RemoteDeviceStore(File_).Find(Device().Id)!));
+        Assert.Equal((true, true, true, true, true, true, true), Rights(new RemoteDeviceStore(File_).Find(Device().Id)!));
         Assert.Equal(1, store.ChangeAll(d => d with { Tier = RemoteTier.View }));
-        Assert.Equal((false, false, false, false, false), Rights(new RemoteDeviceStore(File_).Find(Device().Id)!));
+        Assert.Equal((false, false, false, false, false, false, false), Rights(new RemoteDeviceStore(File_).Find(Device().Id)!));
         Assert.True(store.Update(store.Find(Device().Id)! with { Tier = RemoteTier.Control }));
-        Assert.Equal((false, false, false, false, false), Rights(new RemoteDeviceStore(File_).Find(Device().Id)!));
+        Assert.Equal((false, false, false, false, false, false, false), Rights(new RemoteDeviceStore(File_).Find(Device().Id)!));
         Assert.True(RemoteDeviceStore.GrantsApply(RemoteTier.Control) && RemoteDeviceStore.GrantsApply(RemoteTier.Launch) && !RemoteDeviceStore.GrantsApply(RemoteTier.View));
     }
 
@@ -461,6 +461,59 @@ public sealed class RemoteDeviceStoreTests : IDisposable
         blocker.Delete();
         Assert.All(store.All, d => Assert.Equal(RemoteTier.Launch, d.Tier));
         Assert.All(new RemoteDeviceStore(File_).All, d => Assert.Equal(RemoteTier.Launch, d.Tier));
+    }
+
+    [Fact]
+    public void The_list_keeps_which_version_of_the_rights_it_reached()
+    {
+        // No list has nothing to change; one written by hand here stands for what a version left on the disk.
+        Assert.Equal(RemoteConfig.CurrentGrantsVersion, new RemoteDeviceStore(File_).GrantsVersion);
+        void Written(string number, string fields)
+        {
+            var key = RemoteCrypto.B64Url(Enumerable.Repeat((byte)0x42, 32).ToArray());
+            var json = $$"""{"version":1,{{number}}"devices":[{"id":"{{Device().Id}}","name":"Demo-Pixel","form":"phone","tier":"view","scopes":63,"haScripts":false,"pcActions":false,{{fields}}"key":"{{key}}","pairedAt":"2026-12-13T12:00:00+00:00","lastSeen":"2026-12-13T12:00:00+00:00"}]}""";
+            File.WriteAllBytes(File_, ProtectedData.Protect(Encoding.UTF8.GetBytes(json), RemoteDeviceStore.Entropy, DataProtectionScope.CurrentUser));
+        }
+        const string since031 = "\"pcControl\":false,";
+        foreach (var (number, fields, version) in new[]
+                 {
+                     ("", "", 1), ("", since031, 2), ("\"grantsVersion\":1,", since031, 1), ("\"grantsVersion\":3,", since031, 3),
+                     // A number that is none counts as missing.
+                     ("\"grantsVersion\":\"3\",", since031, 2), ("\"grantsVersion\":0,", since031, 2), ("\"grantsVersion\":null,", "", 1),
+                 })
+        {
+            Written(number, fields);
+            Assert.True(version == new RemoteDeviceStore(File_).GrantsVersion, number + fields);
+        }
+
+        // A sign-in writes the number as it is; a write that fails claims nothing.
+        Written("", "");
+        var store = new RemoteDeviceStore(File_);
+        store.Touch(Device().Id, T0);
+        Assert.Equal(1, new RemoteDeviceStore(File_).GrantsVersion);
+        var blocker = Directory.CreateDirectory(File_ + ".tmp");
+        Assert.ThrowsAny<Exception>(() => store.ChangeAll(RemoteDefaults.Everything.ApplyTo, 3));
+        blocker.Delete();
+        Assert.Equal((1, 1), (store.GrantsVersion, new RemoteDeviceStore(File_).GrantsVersion));
+        store.ChangeAll(RemoteDefaults.Everything.ApplyTo, 3);
+        Assert.Equal(3, new RemoteDeviceStore(File_).GrantsVersion);
+
+        // The number of a newer version is never lowered.
+        Written("\"grantsVersion\":9,", since031);
+        var newer = new RemoteDeviceStore(File_);
+        newer.KnowGrantsVersion(3);
+        newer.ChangeAll(RemoteDefaults.Everything.ApplyTo, 3);
+        Assert.Equal((9, 9), (newer.GrantsVersion, new RemoteDeviceStore(File_).GrantsVersion));
+
+        // A file that cannot be read yet: what was learned meanwhile and what the file says, the higher one.
+        Written("", since031);
+        RemoteDeviceStore held;
+        using (new FileStream(File_, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            held = new RemoteDeviceStore(File_);
+            Assert.Throws<InvalidOperationException>(() => held.GrantsVersion);
+        }
+        Assert.Equal(2, held.GrantsVersion);
     }
 
     [Fact]

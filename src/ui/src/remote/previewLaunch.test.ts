@@ -37,7 +37,7 @@ describe("rights in the preview", () => {
       call: async () => undefined, onSpectrum: () => () => undefined }, config);
     panel.deliver({ id: "i", method: "init", args: {} }, frame);
     await Promise.resolve();
-    const none = { pcControl: false, discordControl: false, agentApprovals: false };
+    const none = { pcControl: false, discordControl: false, agentApprovals: false, files: false };
     expect(frame.posted).toContainEqual({ t: "scopes", scopes: ["system"], name: "Testgerät", tier: "launch", haScripts: false, pcActions: false, ...none });
     frame.posted.length = 0;
     // "PC-Aktionen" switched on in the device centre: the frame hears it at once.
@@ -48,9 +48,9 @@ describe("rights in the preview", () => {
     host.configure({ ...config, rights: { ...rights, tier: "control", pcActions: true } });
     expect(frame.posted).toEqual([]);
     // "PC-Steuerung", "Discord bedienen" and "KI-Freigaben" reach the frame as well (ruling R15).
-    host.configure({ ...config, rights: { ...rights, tier: "control", pcActions: true, pcControl: true, agentApprovals: true } });
+    host.configure({ ...config, rights: { ...rights, tier: "control", pcActions: true, pcControl: true, agentApprovals: true, files: true } });
     expect(frame.posted).toEqual([{ t: "scopes", scopes: ["system"], name: "Testgerät", tier: "control", haScripts: false, pcActions: true, pcControl: true,
-      discordControl: false, agentApprovals: true }]);
+      discordControl: false, agentApprovals: true, files: true }]);
     frame.posted.length = 0;
     host.configure({ ...config, rights: undefined });
     expect(frame.posted).toEqual([{ t: "scopes", scopes: ["system"] }]);

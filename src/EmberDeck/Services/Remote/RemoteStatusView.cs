@@ -12,6 +12,10 @@ public sealed record RemoteDeviceInfo(
     public bool DiscordControl { get; init; }
     /// <summary>"KI-Freigaben" (<see cref="RemoteDevice.AgentApprovals"/>).</summary>
     public bool AgentApprovals { get; init; }
+    /// <summary>"Dateien an den PC senden" (<see cref="RemoteDevice.Files"/>).</summary>
+    public bool Files { get; init; }
+    /// <summary>"Mitteilungen dieses Handys zeigen" (<see cref="RemoteDevice.PhoneNotices"/>).</summary>
+    public bool PhoneNotices { get; init; }
     public string? InterfaceDesign { get; init; }
     public string? PreferredOrientation { get; init; }
     /// <summary>What the device last said it runs as (<see cref="RemoteDevice.LastClient"/>; display only).</summary>
@@ -117,6 +121,10 @@ public sealed record RemoteStatus(
     /// did, once it is stored, and as soon as another window is opened or this one is ended.</summary>
     public string? PairingState { get; init; }
 
+    /// <summary>Which screen the phone says it shows while the pairing window is open (<see cref="RemotePairSteps"/>: "home",
+    /// "code"); null while it said nothing. A hint for the dialog's pages, never more.</summary>
+    public string? PairingStep { get; init; }
+
     /// <summary>How many paired devices the one-time raise of the rights gave more (F2), while the card about it in "Handy
     /// &amp; Tablet" is not closed ("remote.defaults" <c>noticeSeen</c>); null: no card (<see cref="RemoteConfig.GrantsNotice"/>).</summary>
     public int? GrantsRaised { get; init; }
@@ -173,6 +181,7 @@ public static class RemoteStatusView
         device.LastViewport, connected, secure, device.PairedAt, device.LastSeen)
     {
         PcControl = device.PcControl, DiscordControl = device.DiscordControl, AgentApprovals = device.AgentApprovals,
+        Files = device.Files, PhoneNotices = device.PhoneNotices,
         InterfaceDesign = device.InterfaceDesign, LastClient = device.LastClient,
         PreferredOrientation = device.PreferredOrientation,
     };

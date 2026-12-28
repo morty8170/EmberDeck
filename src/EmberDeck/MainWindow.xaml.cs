@@ -93,6 +93,7 @@ public partial class MainWindow : Window
         _agentNotices = new(_notifications, _requests);
         _media = new(_covers); _music = new(_covers);
         _games.ArtAddress = _gameArt.Address;
+        _games.Presenting = () => _fps.Presenting; _games.FramesWanted = _fps.Want;
         _sleep = new(_media, _audio);
         _sleep.Changed += () => Dispatcher.BeginInvoke(() => { if (_closed) return; Patch(new JsonObject { ["sleepTimer"] = JsonOptions.Node(_sleep.Snapshot()) }); });
         _sleep.Finished += paused => Dispatcher.BeginInvoke(() => _notifications.Add("sleep:" + DateTimeOffset.UtcNow.ToUnixTimeSeconds(), "Medien", "Sleep-Timer abgelaufen",

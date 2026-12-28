@@ -8,7 +8,7 @@ import { useId } from "react";
 import { Toggle } from "../dialogs/controls";
 import { t } from "../i18n";
 import { widgetCatalog } from "../profile";
-import { pcOnlyReason } from "../remote/grants";
+import { pcOnlyCard } from "../remote/grants";
 import { widgetAvailability, type DeviceGrants } from "../remote/remoteSupport";
 import type { Scope } from "../remote/scopes";
 import type { Page, Widget } from "../types";
@@ -16,11 +16,11 @@ import type { Page, Widget } from "../types";
 /** What the person calls a widget: its own title, else the name of its kind. */
 export const widgetName = (widget: Widget) => widget.config.title?.trim() || t(widgetCatalog[widget.kind]?.name ?? widget.kind);
 
-/** Why a widget shows a calm surface on this device instead of itself (remote/remoteSupport.ts), or nothing; a part that
+/** Why a widget shows a calm surface on this device instead of itself (remote/remoteSupport.ts), or nothing; a card that
  * stays on the PC with the same short reason the device shows (remote/grants.ts). */
 function availabilityNote(widget: Widget, scopes: readonly Scope[], grants: DeviceGrants) {
   const shown = widgetAvailability(widget, scopes, grants);
-  if (shown === "pc-only") return t("{reason}. {detail}", { reason: t("Auf dem PC verfügbar"), detail: t(pcOnlyReason) });
+  if (shown === "pc-only") return t("{reason}. {detail}", { reason: t("Auf dem PC verfügbar"), detail: t(pcOnlyCard) });
   return shown === "not-shared" ? t("Für dieses Gerät nicht freigegeben") : undefined;
 }
 

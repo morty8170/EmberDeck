@@ -111,6 +111,8 @@ public sealed class StepRunner(IStepActions actions, ForeignSteps foreign, Func<
     public async Task<StepRun> RunAsync(JsonNode node, StepOrigin origin, Func<bool>? allowed = null, StepConsent? consent = null)
     {
         if (origin == StepOrigin.Device) ArgumentNullException.ThrowIfNull(allowed);
+        // Before anything asks or runs: of a chain not even the steps known here (NewerValues).
+        if (NewerValues.InShortcut(node)) throw new InvalidOperationException("Braucht ein neueres EmberDeck.");
         var entry = StepEntry.Parse(node);
         // "Lauter" three times is three steps louder, one after the other (each starts from the volume the tap before it set).
         // Anything else runs, and asks, once at a time.

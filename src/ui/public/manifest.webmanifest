@@ -1,7 +1,8 @@
 {
   "name": "EmberDeck",
   "short_name": "EmberDeck",
-  "start_url": "./",
+  "id": "/",
+  "start_url": "./?home",
   "scope": "./",
   "display": "standalone",
   "background_color": "#101114",

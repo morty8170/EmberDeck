@@ -384,8 +384,8 @@ public sealed class RemoteCommandsStepsTests
         Assert.Equal("""{"id":"sc","label":"Geheim","type":"app","target":"","steps":[{"type":"volume","target":"output","value":40},{"type":"url","target":"https://example.com/"}]}""", _saved[0]);
         await Start("""{"type":"mic","target":"default","value":"off"}""");
         Assert.Equal("""{"id":"sc","label":"Geheim","type":"mic","target":"default","value":"off"}""", _saved[1]);
-        // A step this version does not know: the whole entry stays, never half of it.
-        Assert.Equal(PcOnly, await Refused(Chain(Next, """{"type":"teleport","target":"x"}""")));
+        // A step this version does not know: the whole entry stays, never half of it (NewerValues).
+        Assert.Equal("Braucht ein neueres EmberDeck.", await Refused(Chain(Next, """{"type":"teleport","target":"x"}""")));
         Assert.Equal(PcOnly, await Refused(Chain("""{"type":"power","target":"lock"}""", Next)));
         Assert.Equal(2, _saved.Count);
     }

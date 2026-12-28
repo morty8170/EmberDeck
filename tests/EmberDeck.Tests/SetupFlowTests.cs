@@ -81,12 +81,12 @@ public sealed class SetupFlowTests
     [Fact]
     public void RightsPageAllCheckedByDefault()
     {
-        Assert.Equal(8, DeviceRightsChoice.Items.Count);
+        Assert.Equal(9, DeviceRightsChoice.Items.Count);
         // The rows follow the rights table; the written token list keeps the order of RemoteDefaults.SetupTokens.
-        Assert.Equal(new[] { "control", "haScripts", "launch", "pcActions", "pcControl", "discord", "approvals", "data" }, DeviceRightsChoice.Items.Select(i => i.Token));
-        Assert.Equal(new[] { "control", "launch", "haScripts", "pcActions", "pcControl", "discord", "approvals", "data" }, DeviceRightsChoice.AllTokens);
-        Assert.Contains("Discord-Sprachkanal", DeviceRightsChoice.Items[7].GermanDetail, StringComparison.Ordinal);
-        Assert.Contains("Discord voice channel", DeviceRightsChoice.Items[7].EnglishDetail, StringComparison.Ordinal);
+        Assert.Equal(new[] { "control", "haScripts", "launch", "pcActions", "pcControl", "discord", "approvals", "files", "data" }, DeviceRightsChoice.Items.Select(i => i.Token));
+        Assert.Equal(new[] { "control", "launch", "haScripts", "pcActions", "pcControl", "discord", "approvals", "files", "data" }, DeviceRightsChoice.AllTokens);
+        Assert.Contains("Steam-Freunde", DeviceRightsChoice.Items[8].GermanDetail, StringComparison.Ordinal);
+        Assert.Contains("Steam friends", DeviceRightsChoice.Items[8].EnglishDetail, StringComparison.Ordinal);
         Assert.All(DeviceRightsChoice.Items, i => Assert.True(i.Default));
         Assert.All(DeviceRightsChoice.Items, i => Assert.False(string.IsNullOrWhiteSpace(i.Title(false)) || string.IsNullOrWhiteSpace(i.Title(true)) || string.IsNullOrWhiteSpace(i.Detail(false)) || string.IsNullOrWhiteSpace(i.Detail(true))));
         // The page opens with "Alles erlauben", and that is every row as the table says.
@@ -105,7 +105,7 @@ public sealed class SetupFlowTests
     {
         // Preselected, and unchanged by the three tiles: every token, which the app reads as everything.
         var rights = new DeviceRightsChoice.State();
-        Assert.Equal("control,launch,haScripts,pcActions,pcControl,discord,approvals,data", DeviceRightsChoice.Tokens(rights.Rows));
+        Assert.Equal("control,launch,haScripts,pcActions,pcControl,discord,approvals,files,data", DeviceRightsChoice.Tokens(rights.Rows));
         Assert.Equal(RemoteDefaults.Everything, RemoteDefaults.FromSetupTokens(DeviceRightsChoice.Tokens(rights.Rows)));
         // "Nur ansehen": the dashboard with all its data areas and nothing to control.
         rights.Choose(Answer.ViewOnly);
@@ -141,9 +141,9 @@ public sealed class SetupFlowTests
             var rights = new DeviceRightsChoice.State();
             rights.Choose(Answer.ViewOnly);
             rights.Choose(Answer.Own);
-            rights.Switch(7, false);
+            rights.Switch(8, false);
             rights.Switch(row, true);
-            Assert.Equal(DeviceRightsChoice.Items.Select((item, i) => i == row || (i == 0 && row != 7)), rights.Rows);
+            Assert.Equal(DeviceRightsChoice.Items.Select((item, i) => i == row || (i == 0 && row != 8)), rights.Rows);
         }
         // Whatever is tapped in whatever order: the switch does what it says, and what is handed over is what is shown.
         var random = new Random(35);
@@ -151,11 +151,11 @@ public sealed class SetupFlowTests
         for (var tap = 0; tap < 5000; tap++)
         {
             if (random.Next(20) == 0) any.Choose((Answer)random.Next(3));
-            var row = random.Next(8);
+            var row = random.Next(9);
             var on = !any.Rows[row];
             any.Switch(row, on);
             Assert.Equal(on, any.Rows[row]);
-            Assert.True(any.Rows[0] || !any.Rows.Skip(1).Take(6).Any(r => r));
+            Assert.True(any.Rows[0] || !any.Rows.Skip(1).Take(7).Any(r => r));
             var shown = DeviceRightsChoice.Items.Where((_, i) => any.Rows[i]).Select(i => i.Token).ToHashSet();
             Assert.Equal(shown, DeviceRightsChoice.Tokens(any.Rows).Split(',').Where(t => t != "view").ToHashSet());
         }
@@ -176,21 +176,27 @@ public sealed class SetupFlowTests
     public void TokensWrittenExactly()
     {
         var all = DeviceRightsChoice.Items.Select(_ => true).ToArray();
-        Assert.Equal("control,launch,haScripts,pcActions,pcControl,discord,approvals,data", DeviceRightsChoice.Tokens(all));
+        Assert.Equal("control,launch,haScripts,pcActions,pcControl,discord,approvals,files,data", DeviceRightsChoice.Tokens(all));
         // Nothing checked: "view" (ruling R12), never an empty value.
-        Assert.Equal("view", DeviceRightsChoice.Tokens(new bool[8]));
+        Assert.Equal("view", DeviceRightsChoice.Tokens(new bool[9]));
         // Data alone stays a choice of its own; the extra rights need "control" and are left out without it.
-        Assert.Equal("view,data", DeviceRightsChoice.Tokens(new[] { false, false, false, false, false, false, false, true }));
-        Assert.Equal("control", DeviceRightsChoice.Tokens(new[] { true, false, false, false, false, false, false, false }));
-        Assert.Equal("view", DeviceRightsChoice.Tokens(new[] { false, true, true, true, true, true, true, false }));
-        Assert.Equal("control,pcControl,data", DeviceRightsChoice.Tokens(new[] { true, false, false, false, true, false, false, true }));
+        Assert.Equal("view,data", DeviceRightsChoice.Tokens(new[] { false, false, false, false, false, false, false, false, true }));
+        Assert.Equal("control", DeviceRightsChoice.Tokens(new[] { true, false, false, false, false, false, false, false, false }));
+        Assert.Equal("view", DeviceRightsChoice.Tokens(new[] { false, true, true, true, true, true, true, true, false }));
+        Assert.Equal("control,pcControl,data", DeviceRightsChoice.Tokens(new[] { true, false, false, false, true, false, false, false, true }));
         // A wrong count never writes a partial answer.
         Assert.Equal("view", DeviceRightsChoice.Tokens(new[] { true }));
         // "launch" is a tier: it carries "control" with it.
-        Assert.Equal("control,launch", DeviceRightsChoice.Tokens(new[] { true, false, true, false, false, false, false, false }));
+        Assert.Equal("control,launch", DeviceRightsChoice.Tokens(new[] { true, false, true, false, false, false, false, false, false }));
         // Rows in the order of the rights table, tokens in the order of the app's list.
-        Assert.Equal("control,launch,haScripts", DeviceRightsChoice.Tokens(new[] { true, true, true, false, false, false, false, false }));
-        Assert.Equal("control,haScripts,discord", DeviceRightsChoice.Tokens(new[] { true, true, false, false, false, true, false, false }));
+        Assert.Equal("control,launch,haScripts", DeviceRightsChoice.Tokens(new[] { true, true, true, false, false, false, false, false, false }));
+        Assert.Equal("control,haScripts,discord", DeviceRightsChoice.Tokens(new[] { true, true, false, false, false, true, false, false, false }));
+        Assert.Equal("control,files", DeviceRightsChoice.Tokens(new[] { true, false, false, false, false, false, false, true, false }));
+        // The full list fits what the registry value may hold, here and in the silent installer; the switch for a phone's
+        // notifications is no word of either.
+        Assert.True(DeviceRightsChoice.Valid(DeviceRightsChoice.Tokens(all)));
+        Assert.False(DeviceRightsChoice.Valid("control,phoneNotices"));
+        Assert.Contains("/DEVICERIGHTS=" + DeviceRightsChoice.Tokens(all) + " ", Repository.Read("installer/EmberDeck.iss"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -212,8 +218,8 @@ public sealed class SetupFlowTests
     }
 
     [Theory]
-    [InlineData(Answer.Everything, false, "Programme starten", "PC-Aktionen", "KI-Freigaben", "alle Datenbereiche", "Kalender, Notizen und Fotos")]
-    [InlineData(Answer.Everything, true, "starting programs", "PC actions", "AI approvals", "all data areas", "calendar, notes and photos")]
+    [InlineData(Answer.Everything, false, "Programme starten", "PC-Aktionen", "KI-Freigaben", "Dateien an den PC senden", "alle Datenbereiche", "Kalender, Notizen und Fotos")]
+    [InlineData(Answer.Everything, true, "starting programs", "PC actions", "AI approvals", "sending files to the PC", "all data areas", "calendar, notes and photos")]
     [InlineData(Answer.ViewOnly, false, "alle Datenbereiche", "Kalender, Notizen und Fotos")]
     [InlineData(Answer.ViewOnly, true, "All data areas", "calendar, notes and photos")]
     public void The_sentence_below_an_answer_names_what_reaches_far(Answer answer, bool english, params string[] parts)
@@ -289,19 +295,22 @@ public sealed class SetupFlowTests
         var order = Regex.Matches(Regex.Match(grants, @"rightOrder[^=]*= \[([^\]]*)\]").Groups[1].Value, @"""(\w+)""").Select(m => m.Groups[1].Value).ToList();
         Dictionary<string, string> Words(string table) => Regex.Matches(Regex.Match(grants, table + @"[^{]*\{(.*?)\n\};", RegexOptions.Singleline).Groups[1].Value, @"(\w+): msg\(""([^""]+)""\)").ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value);
         Dictionary<string, string> labels = Words("rightLabels"), details = Words("rightDetails");
-        Assert.Equal(7, order.Count);
+        Assert.Equal(8, order.Count);
         // The setup's short tokens for two of them (RemoteDefaults.SetupTokens).
         var tokens = new Dictionary<string, string> { ["discordControl"] = "discord", ["agentApprovals"] = "approvals" };
         var rights = DeviceRightsChoice.Items.Take(order.Count).ToList();
         Assert.Equal(order.Select(key => (tokens.GetValueOrDefault(key, key), labels[key], details[key])), rights.Select(i => (i.Token, i.German, i.GermanDetail)));
         Assert.All(rights, i => { Assert.Contains(i.English, AppEnglish.Value[i.German]); Assert.Contains(i.EnglishDetail, AppEnglish.Value[i.GermanDetail]); });
-        // Below them one row for what a device may show: it names every data area of the app, by the app's names.
+        // Below them one row for what a device may show, in the words of the pairing dialog, which asks the same: what one
+        // would not think of, by the app's names. (All thirteen names made nine switches scroll out of sight.)
         var data = DeviceRightsChoice.Items.Skip(order.Count).Single();
         Assert.Equal("data", data.Token);
         var areas = Regex.Matches(Regex.Match(grants, @"scopeLabels[^{]*\{(.*?)\n\};", RegexOptions.Singleline).Groups[1].Value, @"msg\(""([^""]+)""\)").Select(m => m.Groups[1].Value).ToList();
         Assert.Equal(13, areas.Count);
-        Assert.Equal(string.Join(", ", areas), data.GermanDetail);
-        Assert.Equal(areas.Count, data.EnglishDetail.Split(", ").Zip(areas, (english, area) => AppEnglish.Value[area].Contains(english, StringComparer.OrdinalIgnoreCase)).Count(same => same));
+        Assert.Contains($"Loc.T(\"{data.GermanDetail}\", \"{data.EnglishDetail}\")", Repository.Read("src/EmberDeck/Services/RemotePairPrompt.cs"), StringComparison.Ordinal);
+        Assert.StartsWith("Auch ", data.GermanDetail, StringComparison.Ordinal);
+        // The areas a device sees only by choice (all but RemoteScopes.Default, the first six) are all among them.
+        Assert.Equal(areas.Skip(6).Select(area => area.Split('-')[0]), data.GermanDetail["Auch ".Length..].Split(", ").Select(name => name.Split('-')[0]));
     }
 
     [Fact]
@@ -370,8 +379,8 @@ public sealed class SetupFlowTests
         var before = rights.Rows.ToArray();
         rights.Switch(0, false);
         Assert.Equal("view,data", DeviceRightsChoice.Tokens(rights.Rows));
-        rights.Switch(7, false);
-        rights.Switch(7, true);
+        rights.Switch(8, false);
+        rights.Switch(8, true);
         rights.Switch(0, true);
         Assert.Equal(before, rights.Rows);
         // After "Nur ansehen" there is nothing to bring back: only "Bedienen" comes on.

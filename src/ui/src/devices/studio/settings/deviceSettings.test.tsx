@@ -22,7 +22,7 @@ import { useDeviceEdit } from "../../deviceLayoutEdit";
 import { DeviceSettings, type SettingsGroup, type SettingsStage } from "./DeviceSettings";
 
 const scopes: RemoteDeviceInfo["scopes"] = ["system", "media", "weather", "games", "homeAssistant", "agents", "calendar", "notes", "photos", "notifications", "discordVoice", "friends", "windows"];
-const everything = { tier: "launch", scopes, haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true } as const;
+const everything = { tier: "launch", scopes, haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true, files: true } as const;
 const phone = (over: Partial<RemoteDeviceInfo> = {}): RemoteDeviceInfo => ({
   id: "dev-phone-0001", name: "Handy", form: "phone", ...everything, layoutId: null, viewport: { w: 393, h: 852, dpr: 3 },
   connected: true, secure: false, pairedAt: "2026-12-01T10:00:00Z", lastSeen: "2026-12-13T10:00:00Z", ...over,
@@ -306,14 +306,14 @@ describe("Rechte", () => {
     expect(checked("Was darf dieses Gerät?")).toEqual(["Alles erlauben"]);
     expect(allByRole("switch")).toHaveLength(0);
     await pick("Was darf dieses Gerät?", /^Nur ansehen/);
-    expect(sets()).toEqual([{ id: "dev-phone-0001", tier: "view", haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false }]);
+    expect(sets()).toEqual([{ id: "dev-phone-0001", tier: "view", haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false, files: false }]);
     expect(valueOf("Rechte")).toBe("Nur ansehen");
     // The data areas stay one tap away: also a device that only looks can be kept from showing something.
     const areas = document.querySelector("details")!;
     expect(areas.querySelector("summary")!.textContent).toBe("Zeigt alle Daten");
     await pick("Was darf dieses Gerät?", /^Selbst wählen/);
     expect(sets()).toHaveLength(1);
-    expect(allByRole("switch")).toHaveLength(7 + 13);
+    expect(allByRole("switch")).toHaveLength(8 + 13);
     await click(getByRole("switch", "PC-Aktionen"));
     expect(sets()[1]).toEqual({ id: "dev-phone-0001", pcActions: true, tier: "control" });
     expect(valueOf("Rechte")).toBe("Teilweise erlaubt");
@@ -331,6 +331,50 @@ describe("Rechte", () => {
     await pick("Was darf dieses Gerät?", /^Alles erlauben/);
     expect(sets()).toHaveLength(1);
     expect(allByRole("switch")).toHaveLength(0);
+  });
+
+  it("shows a phone's notifications only by a switch of its own, which no simple answer touches", async () => {
+    const own = "Mitteilungen dieses Handys zeigen", app = { lastClient: "app 1.2.0 · WebView 140" };
+    await show([phone({ ...app, phoneNotices: false })], { open: "rights" });
+    // Off although the device may do everything, and "everything allowed" is still the truth without it.
+    expect([valueOf("Rechte"), checked("Was darf dieses Gerät?"), isOn(own)]).toEqual(["Alles erlaubt", ["Alles erlauben"], false]);
+    await click(getByRole("switch", own));
+    expect(sets()).toEqual([{ id: "dev-phone-0001", phoneNotices: true }]);
+    expect([valueOf("Rechte"), isOn(own)]).toEqual(["Alles erlaubt", true]);
+    await click(getByRole("switch", own));
+    expect(sets()[1]).toEqual({ id: "dev-phone-0001", phoneNotices: false });
+    // The simple answers never name it, neither on nor off (the host switches it off with "Nur ansehen").
+    await pick("Was darf dieses Gerät?", /^Nur ansehen/);
+    await pick("Was darf dieses Gerät?", /^Alles erlauben/);
+    expect(sets().slice(2).every((change) => !("phoneNotices" in (change as object)))).toBe(true);
+    expect(sets()).toHaveLength(4);
+    // It is none of the switches of "Selbst wählen", whose list every place shares.
+    await pick("Was darf dieses Gerät?", /^Selbst wählen/);
+    expect(allByRole("switch", getByRole("group", "Das darf es tun")).map(nameOf)).not.toContain(own);
+    expect(allByRole("switch")).toHaveLength(8 + 13 + 1);
+  });
+
+  it("never gives a phone that only looks the right to control the PC along with its notifications", async () => {
+    // Every other right switched on brings "Bedienen" with it. Here that would be a surprise: the switch waits and says why.
+    const own = "Mitteilungen dieses Handys zeigen";
+    await show([phone({ lastClient: "app 1.2.0 · WebView 140", tier: "view" })], { open: "rights" });
+    const wait = getByRole("switch", own) as HTMLInputElement;
+    expect([wait.disabled, wait.checked]).toEqual([true, false]);
+    expect(wait.closest("label")!.textContent).toContain("Braucht das Recht „Bedienen“.");
+    expect(sets()).toEqual([]);
+  });
+
+  it("offers a phone's notifications only where the EmberDeck app runs, or where the switch is on already", async () => {
+    const names = async (over: Partial<RemoteDeviceInfo>, device = phone) => {
+      await show([device(over)], { open: "rights" });
+      const found = allByRole("switch").map(nameOf);
+      cleanup();
+      return found;
+    };
+    // An iPhone's page can never send any.
+    expect(await names({ lastClient: null })).toEqual([]);
+    expect(await names({ lastClient: null, phoneNotices: true })).toEqual(["Mitteilungen dieses Handys zeigen"]);
+    expect(await names({ lastClient: "app 1.2.0 · WebView 140" }, tablet)).toEqual(["Mitteilungen dieses Tablets zeigen"]);
   });
 
   it("leads there from the note about the update that lifted every device", async () => {

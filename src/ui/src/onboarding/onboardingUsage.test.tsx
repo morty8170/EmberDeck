@@ -229,16 +229,16 @@ describe("pair step", () => {
     expect(onward()).toEqual(["Später koppeln", "Weiter"]);
     await click(next());
     expect(title()).toBe("Zum Home-Bildschirm");
-    expect([...document.querySelectorAll(".pairing-rows > li strong")].map((word) => word.textContent)).toEqual(["Teilen", "…", "Zum Home-Bildschirm", "EmberDeck"]);
+    expect([...document.querySelectorAll(".pairing-rows > li strong")].map((word) => word.textContent)).toEqual(["…", "Teilen", "…", "Teilen", "Zum Home-Bildschirm", "Aktionen bearbeiten", "Als Web-App öffnen", "Hinzufügen", "EmberDeck"]);
     await click(next());
-    expect(title()).toBe("Code eingeben");
+    expect(title()).toBe("Code fotografieren");
     expect(text()).toContain("7KQ4-9MZ2-XW3D");
     expect(text()).toContain("Warte auf dein iPhone");
     // The device goes on now: nothing to press here, but the setup can go on without it.
     expect(onward()).toEqual(["Später koppeln", "Weiter"]);
     expect(next().getAttribute("aria-disabled")).toBe("true");
     await click(next());
-    expect(title()).toBe("Code eingeben");
+    expect(title()).toBe("Code fotografieren");
     expect(onboarding()?.step).toBe("pair");
     // One pairing for the whole way.
     expect(calls("remote.pair.start")).toHaveLength(1);
@@ -261,7 +261,7 @@ describe("pair step", () => {
   });
 
   it("says after the pairing what the device may do, as the rights say it", async () => {
-    const everything: Partial<RemoteDeviceInfo> = { tier: "launch", haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true, scopes: [...scopeNames] };
+    const everything: Partial<RemoteDeviceInfo> = { tier: "launch", haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true, files: true, scopes: [...scopeNames] };
     for (const [rights, words] of [[everything, "Erkannt: Handy · Alles erlaubt"],
       [{ tier: "control" }, "Erkannt: Handy · Teilweise erlaubt"], [{}, "Erkannt: Handy · Nur ansehen"]] as [Partial<RemoteDeviceInfo>, string][]) {
       setDeck("pair", [primary], { usage: "devices", remoteDevice: "iphone" });
@@ -280,7 +280,7 @@ describe("pair step", () => {
     answers["remote.status"] = status();
     answers["remote.pair.start"] = status({ pairing: pairing() });
     await render(setup());
-    for (const page of ["Code scannen", "Zum Home-Bildschirm", "Code eingeben"]) {
+    for (const page of ["Code scannen", "Zum Home-Bildschirm", "Code fotografieren"]) {
       expect(title()).toBe(page);
       expect(text()).not.toContain("Android");
       await click(next());
@@ -497,7 +497,7 @@ describe("device layout step", () => {
   it("shows without a device what a new one may do", async () => {
     setDeck("devicelayout", [primary], { usage: "devices" });
     answers["remote.status"] = status();
-    answers["remote.defaults"] = { tier: "control", scopes: ["system", "media"], haScripts: false, pcActions: true, pcControl: true, discordControl: false, agentApprovals: false };
+    answers["remote.defaults"] = { tier: "control", scopes: ["system", "media"], haScripts: false, pcActions: true, pcControl: true, discordControl: false, agentApprovals: false, files: false };
     await render(setup());
     await settle();
     const stub = () => document.querySelector<HTMLElement>(".preview-stub")!;

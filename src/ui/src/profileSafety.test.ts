@@ -29,7 +29,7 @@ describe("tolerant loading", () => {
     p.settings.columns = 4 as never;
     p.settings.modeThemes = { gaming: "missing-theme" };
     p.layouts.standard[0].widgets[0].config.title = "x".repeat(61);
-    p.shortcuts.push({ id: "s", label: "Tool", type: "teleport" as never, target: "x" });
+    p.shortcuts.push({ id: "s", label: "Tool", type: 5 as never, target: "x" });
     p.settings.fontScale = 1.2;
     const { profile, repairs } = repairProfile(p);
     expect(profile.settings.dockItems).toEqual(["views", "settings"]);

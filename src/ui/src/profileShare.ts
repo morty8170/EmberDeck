@@ -3,7 +3,7 @@
 import type { Profile, ShortcutStep } from "./types";
 import type { AudioDeviceRef } from "./audioProfiles";
 import { allPages } from "./deviceLayouts";
-import type { Action, CustomWidget, DataSource } from "./custom";
+import { sourceNames, type Action, type CustomWidget, type DataSource } from "./custom";
 import { msg, t } from "./i18n";
 import { shareableUrl } from "./widgetShare";
 import { stepProblem } from "./actions/stepCheck";
@@ -41,6 +41,14 @@ export function keepDeviceSettings(imported: Profile, current: Profile): { profi
   return { profile, kept };
 }
 
+/** Leaves the fields this version knows. Whether a further one of a later version is personal is not known here, so it stays
+ * behind, on a known kind as on an unknown one (newer.ts). A new field that may be shared belongs into these lists. */
+const only = (value: object, keys: readonly string[]) => { for (const key of Object.keys(value)) if (!keys.includes(key)) delete (value as Record<string, unknown>)[key]; };
+const customKeys = ["layout", "columns", "blocks"], ruleKeys = ["op", "value", "color", "hide"];
+const blockKeys = ["id", "type", "label", "text", "source", "unit", "decimals", "min", "max", "size", "color", "image", "action", "longAction", "rules"];
+/** What each kind has beside its kind; every source not named here has a field. */
+const actionKeys: Record<Action["kind"], string> = { deck: "action", power: "action", shortcut: "id", ha: "entity", url: "url", audio: "profile" };
+const sourceKeys: Partial<Record<DataSource["kind"], readonly string[]>> = { sensor: ["id"], ha: ["entity"], formula: ["expr", "vars"] };
 /** Kinds of a shortcut or step whose target means the same on every PC and says nothing about its person. */
 const openTargets = new Set(["hotkey", "audio", "package", "settings", "tool", "capture", "media", "volume", "mic", "sleeptimer", "dnd", "power", "view", "speedtest", "emberdeck", "discord", "wait"]);
 /** The power plans Windows ships (PowerPlanService.cs); an own plan's id belongs to one PC. */
@@ -53,14 +61,15 @@ const openWords: Record<string, string> = { hdr: "all", brightness: "all", oled:
 const staysOpen = ({ type, target }: { type: string; target: string }) => openTargets.has(type) || (Object.hasOwn(openWords, type) && openWords[type] === target)
   || (type === "theme" && target.startsWith("preset:")) || (type === "powerplan" && windowsPlans.includes(target.toLowerCase()));
 /** What a step has, and what only a tile has: free words the person sees and shares knowingly. */
-const stepFields = ["type", "target", "value", "confirm"], tileFields = [...stepFields, "id", "label", "icon", "group", "steps"];
+const stepKeys = ["type", "target", "value", "confirm"], shortcutKeys = [...stepKeys, "id", "label", "icon", "group", "steps"];
 /** The Windows tiles: only tiles, never a step, so the check of steps does not know them. */
 const windowsTiles = ["audio", "display", "discord"];
 function clearTarget(shortcut: Omit<ShortcutStep, "type"> & { type: string }, tile: boolean): void {
   const all = shortcut as unknown as Record<string, unknown>;
-  for (const field of Object.keys(all)) if (!(tile ? tileFields : stepFields).includes(field)) delete all[field];
+  only(shortcut, tile ? shortcutKeys : stepKeys);
   if (typeof all.confirm !== "boolean") delete all.confirm;
-  const keeps = tile && shortcut.type === "system" ? windowsTiles.includes(shortcut.target) : staysOpen(shortcut) && !stepProblem(shortcut);
+  // The steps of a chain are looked at one by one.
+  const keeps = tile && shortcut.type === "system" ? windowsTiles.includes(shortcut.target) : staysOpen(shortcut) && !stepProblem({ ...shortcut, steps: undefined });
   if (!keeps) shortcut.target = "";
   // A Windows tile has no value; that of a Discord button is the channel's number (which button it was stays).
   if (!keeps || shortcut.type === "system" || shortcut.type === "discord") delete all.value;
@@ -72,23 +81,33 @@ const sharedDevice = (flow: "Render" | "Capture"): AudioDeviceRef => ({ id: "sha
 
 /** An action of a built widget or a long press, for sharing: a web link keeps only scheme, host and path (the same rule
  * as the widget export, widgetShare.ts), a Home Assistant entity is emptied (the button stays; it asks before it runs
- * after an import anyway). Undefined drops an address that cannot be read as http(s). */
+ * after an import anyway). Undefined drops an address that cannot be read as http(s) and an action of an unknown kind. */
 function shareableAction(action: Action | undefined): Action | undefined {
-  if (action?.kind === "ha") action.entity = "";
-  if (action?.kind === "url") {
+  if (!action || !Object.hasOwn(actionKeys, action.kind)) return undefined;
+  only(action, ["kind", "confirm", actionKeys[action.kind]]);
+  if (action.kind === "ha") action.entity = "";
+  if (action.kind === "url") {
     const link = shareableUrl(action.url);
     if (!link) return undefined;
     action.url = link.url;
   }
   return action;
 }
-function clearSource(source: DataSource | undefined): void {
-  if (source?.kind === "ha") source.entity = "";
-  if (source?.kind === "formula") Object.values(source.vars ?? {}).forEach(clearSource);
+/** The same for a source; undefined for one of an unknown kind. */
+function shareableSource(source: DataSource | undefined): DataSource | undefined {
+  if (!source || !Object.hasOwn(sourceNames, source.kind)) return undefined;
+  only(source, ["kind", ...(sourceKeys[source.kind] ?? ["field"])]);
+  if (source.kind === "ha") source.entity = "";
+  if (source.kind === "formula") for (const [name, value] of Object.entries(source.vars ?? {})) if (!shareableSource(value)) delete source.vars[name];
+  return source;
 }
 function clearCustom(custom: CustomWidget | undefined): void {
-  for (const block of custom?.blocks ?? []) {
-    clearSource(block.source);
+  if (!custom) return;
+  only(custom, customKeys);
+  for (const block of custom.blocks) {
+    only(block, blockKeys);
+    block.rules?.forEach((rule) => only(rule, ruleKeys));
+    if (!shareableSource(block.source)) delete block.source;
     const action = shareableAction(block.action), long = shareableAction(block.longAction);
     if (action) block.action = action; else delete block.action;
     if (long) block.longAction = long; else delete block.longAction;

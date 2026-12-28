@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
-using Timer = System.Threading.Timer;
 
 namespace EmberDeck.Services.Remote;
 
@@ -71,26 +70,39 @@ public sealed class NetworkWatch : INetworkWatch, IDisposable
     private static readonly Guid NetworkListManagerClass = new("DCB00C01-570F-4A9B-8D69-199FDBA5723B");
 
     private readonly object _gate = new();
-    private Timer? _check, _settle;
+    private ITimer? _check;
+    /// <summary>The changes on their way to a report; one per time of watching, so whatever still runs for an earlier one
+    /// finds that it is over.
+    /// <para>It is also the lock for one reading at a time: a check that began before a change must not come after the report
+    /// of it and take the older state for another change. A reading of an earlier watch therefore never holds up the next
+    /// one, which would have nothing to compare with until its second check.</para></summary>
+    private Debounce? _settle;
+    /// <summary>The network as last read, for the checks to compare; null before the first reading of this watch.</summary>
     private string? _seen;
-    private int _checking;
+    /// <summary><see cref="_seen"/> after a reading that failed: unlike every network, so the next check has it reported.</summary>
+    private const string Unread = "unread";
     private bool _watching;
-    private DateTimeOffset? _firstSignal;
     private IReadOnlyList<(string Id, string Name, IPAddress Address)>? _addresses;
     private TailnetInfo? _tailnet;
-    private DateTimeOffset _addressesAt;
+    private long _addressesAt;
+    /// <summary>The readings of the adapters in the order they began, and the one that is kept.</summary>
+    private long _readings, _keptReading;
     private static int _comFailureLogged;
     /// <summary>Tests: stand-ins for the adapters with their profiles and for Windows' address-change event.</summary>
     private readonly Func<string>? _fingerprint;
     private readonly Action<Action?>? _addressChanges;
+    private readonly TimeProvider _time = TimeProvider.System;
+    private readonly Func<IEnumerable<Adapter>> _adapters = Adapters;
 
     public NetworkWatch() { }
 
     /// <summary>Tests: <paramref name="fingerprint"/> stands for the adapters and their profiles as the checks compare them;
     /// <paramref name="addressChanges"/> for <see cref="NetworkChange.NetworkAddressChanged"/> (it gets the handler when
-    /// watching starts and null when it ends).</summary>
-    internal NetworkWatch(Func<string> fingerprint, Action<Action?> addressChanges)
+    /// watching starts and null when it ends); <paramref name="adapters"/> for the adapters as Windows lists them.</summary>
+    internal NetworkWatch(Func<string> fingerprint, Action<Action?> addressChanges, TimeProvider? time = null, Func<IEnumerable<Adapter>>? adapters = null)
     {
+        _time = time ?? TimeProvider.System;
+        _adapters = adapters ?? Adapters;
         _fingerprint = fingerprint;
         _addressChanges = addressChanges;
     }
@@ -107,7 +119,7 @@ public sealed class NetworkWatch : INetworkWatch, IDisposable
     public IReadOnlyList<(string Id, string Name, IPAddress Address)> LanAddresses()
     {
         lock (_gate)
-            if (_addresses is { } kept && (_watching || DateTimeOffset.UtcNow - _addressesAt < KeepUnwatched)) return kept;
+            if (_addresses is { } kept && StillGoodLocked()) return kept;
         return ReadAddresses();
     }
 
@@ -116,24 +128,30 @@ public sealed class NetworkWatch : INetworkWatch, IDisposable
     public TailnetInfo Tailnet()
     {
         lock (_gate)
-            if (_tailnet is { } kept && _addresses != null && (_watching || DateTimeOffset.UtcNow - _addressesAt < KeepUnwatched)) return kept;
+            if (_tailnet is { } kept && _addresses != null && StillGoodLocked()) return kept;
         ReadAddresses();
         lock (_gate) return _tailnet ?? TailnetInfo.None;
     }
 
-    /// <summary>Reads the adapters now and keeps the list (and the Tailscale adapter).</summary>
+    private bool StillGoodLocked() => _watching || _time.GetElapsedTime(_addressesAt) < KeepUnwatched;
+
+    /// <summary>Reads the adapters now and keeps the list (and the Tailscale adapter), unless a reading that began later
+    /// has already been kept: its list is the newer one.</summary>
     private IReadOnlyList<(string Id, string Name, IPAddress Address)> ReadAddresses()
     {
         IReadOnlyList<(string Id, string Name, IPAddress Address)> found;
         TailnetInfo tailnet;
+        long reading;
+        lock (_gate) reading = ++_readings;
         try
         {
-            var adapters = Adapters().ToList();
+            var adapters = _adapters().ToList();
             found = Filter(adapters);
             tailnet = TailnetFilter(adapters);
         }
         catch (NetworkInformationException ex) { Log.Info("network-watch", "adapters: " + ex.GetType().Name); found = []; tailnet = TailnetInfo.None; }
-        lock (_gate) { _addresses = found; _tailnet = tailnet; _addressesAt = DateTimeOffset.UtcNow; }
+        lock (_gate)
+            if (reading > _keptReading) { _keptReading = reading; _addresses = found; _tailnet = tailnet; _addressesAt = _time.GetTimestamp(); }
         return found;
     }
 
@@ -254,6 +272,7 @@ public sealed class NetworkWatch : INetworkWatch, IDisposable
 
     public void Watch(bool on)
     {
+        Debounce? settle = null;
         lock (_gate)
         {
             if (on == _watching) return;
@@ -265,40 +284,32 @@ public sealed class NetworkWatch : INetworkWatch, IDisposable
                 _addresses = null;
                 if (_addressChanges != null) _addressChanges(AddressChanged);
                 else NetworkChange.NetworkAddressChanged += OnAddressChanged;
-                _settle = new Timer(_ => Fire(), null, Timeout.Infinite, Timeout.Infinite);
-                _check = new Timer(_ => Compare(), null, TimeSpan.Zero, Check);
+                settle = _settle = new Debounce(Settle, SettleAtMost, () => Report(settle!), _time);
+                _check = _time.CreateTimer(_ => Compare(settle), null, Check, Check);
             }
             else
             {
                 if (_addressChanges != null) _addressChanges(null);
                 else NetworkChange.NetworkAddressChanged -= OnAddressChanged;
                 _check?.Dispose(); _settle?.Dispose();
-                _check = _settle = null;
+                _check = null;
+                _settle = null;
                 _seen = null;
-                _firstSignal = null;
             }
         }
+        // What the checks compare with is read before this returns, not when a thread is free: whoever switched the watch on
+        // reads the network next, and every change after that must be found.
+        if (settle != null) Compare(settle);
     }
 
     private void OnAddressChanged(object? sender, EventArgs e) => AddressChanged();
 
     private void AddressChanged()
     {
-        lock (_gate) _addresses = null; // read again on the next ask
-        Signal();
-    }
-
-    /// <summary>(Re)arms the settle timer: <see cref="Settle"/> after the last change, at most <see cref="SettleAtMost"/>
-    /// after the first.</summary>
-    private void Signal()
-    {
         lock (_gate)
         {
-            if (_settle == null) return;
-            var now = DateTimeOffset.UtcNow;
-            _firstSignal ??= now;
-            var left = _firstSignal.Value + SettleAtMost - now;
-            _settle.Change(left < Settle ? (left > TimeSpan.Zero ? left : TimeSpan.Zero) : Settle, Timeout.InfiniteTimeSpan);
+            _addresses = null; // read again on the next ask
+            _settle?.Poke();
         }
     }
 
@@ -315,35 +326,48 @@ public sealed class NetworkWatch : INetworkWatch, IDisposable
         return lan + "#" + string.Join(";", tailnet.Addresses.Select(a => a.Id + "|" + a.Address));
     }
 
-    private void Compare()
+    private void Compare(Debounce settle)
     {
-        if (Interlocked.Exchange(ref _checking, 1) == 1) return; // the last check still runs
+        if (!Monitor.TryEnter(settle)) return; // the last check still runs, or a report reads
         try
         {
             var now = Fingerprint();
-            bool changed;
             lock (_gate)
             {
-                if (!_watching) return;
-                changed = _seen != null && _seen != now;
+                if (_settle != settle) return;
+                if (_seen != null && _seen != now) settle.Poke();
                 _seen = now;
             }
-            if (changed) Signal();
         }
-        catch (Exception ex) { Log.Info("network-watch", "check: " + ex.GetType().Name); }
-        finally { Volatile.Write(ref _checking, 0); }
+        catch (Exception ex)
+        {
+            Log.Info("network-watch", "check: " + ex.GetType().Name);
+            lock (_gate) if (_settle == settle) _seen ??= Unread;
+        }
+        finally { Monitor.Exit(settle); }
     }
 
-    private void Fire()
+    /// <summary>The changes have settled: reads the network once more, so the checks compare with what is reported, and
+    /// tells it.</summary>
+    private void Report(Debounce settle)
     {
         try
         {
-            lock (_gate) _firstSignal = null;
-            var now = Fingerprint();
-            lock (_gate)
+            lock (settle)
             {
-                if (!_watching) return;
-                _seen = now;
+                // A check that was reading until now may have signalled the change this report is about; it is read below.
+                settle.Clear();
+                lock (_gate)
+                {
+                    if (_settle != settle) return;
+                    _seen = Unread; // stays when the reading fails: the change is still to be told
+                }
+                var now = Fingerprint();
+                lock (_gate)
+                {
+                    if (_settle != settle) return;
+                    _seen = now;
+                }
             }
             Changed?.Invoke();
         }

@@ -50,7 +50,7 @@ export function CenterHints({ status }: { status: RemoteStatus }) {
     {signs && <Hint tone="warn" role="note" text={t("Ein Gerät kam zuletzt nicht durch. EmberDeck kann prüfen, woran es liegt.")}>
       <TroubleshootButton className="text-button" />
     </Hint>}
-    {changed && <Hint tone="warn" role="note" text={t("Die Adresse des PCs hat sich geändert. iPhone und iPad koppelst du neu. Ein Android-Handy einmal per USB anstecken, dann kennt die App die neue Adresse.")}>
+    {changed && <Hint tone="warn" role="note" text={t("Die Adresse des PCs hat sich geändert. Auf iPhone und iPad das EmberDeck-Symbol löschen und neu koppeln. Ein Android-Handy einmal per USB anstecken, dann kennt die App die neue Adresse.")}>
       <button type="button" className="text-button" onClick={openPairing}>{t("Gerät koppeln")}</button>
     </Hint>}
   </>;
