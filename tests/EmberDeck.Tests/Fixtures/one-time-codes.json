@@ -92,7 +92,8 @@
     { "title": "Post", "text": "Dein Code ist auf dem Weg", "code": false },
     { "title": "0170 1234", "text": "Bin gleich da", "code": false },
     { "title": "Code 12", "text": "34 Leute", "code": false },
-    { "title": null, "text": "Enclave 2026", "code": false }
+    { "title": null, "text": "Enclave 2026", "code": false },
+    { "title": null, "text": "TRISTAN KOMMT 2026", "code": false }
   ],
   "apps": [
     { "id": "com.example.authenticator", "name": "Schl\u00FCssel", "secret": true },
