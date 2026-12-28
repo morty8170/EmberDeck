@@ -93,7 +93,7 @@ function OnlyLook({ discord, room }: { discord: DiscordState; room: CardRoom }) 
 const longestKey = (em: (text: string) => number) => Math.max(...[t("Mikro"), t("Ton"), t("Verlassen"), t("Beitreten")].map((word) => em(word)));
 /** The three buttons: the microphone, the sound and `last`, on the same places in and outside a call. */
 interface LastKey { kind: "leave" | "join"; icon: ComponentType; word: string; label: string; tap: (event: MouseEvent<HTMLButtonElement>) => void }
-function Keys({ discord, sound, last, box, room }: { discord: DiscordState; sound: SoundSwitch; last: LastKey; box: NonNullable<DiscordPlan["button"]>; room: CardRoom }) {
+function Keys({ discord, sound, last, box, lap, room }: { discord: DiscordState; sound: SoundSwitch; last: LastKey; box: NonNullable<DiscordPlan["button"]>; lap: number; room: CardRoom }) {
   const mic = useDiscordSelfMute(!!discord.audio?.mute);
   const keys: (Omit<LastKey, "kind"> & { kind: string; pressed?: boolean; off?: boolean })[] = [
     { kind: "mic", icon: mic.muted ? MicOff : Mic, word: t("Mikro"), label: t("Mikro stumm"), pressed: mic.muted, off: !discord.audio, tap: () => void mic.toggle() },
@@ -102,7 +102,7 @@ function Keys({ discord, sound, last, box, room }: { discord: DiscordState; soun
   const font = keyWord(box, room.scale, longestKey(ruler(room)));
   // (The place is the key: focus stays on the third button when a call ends.)
   return <div className="discord-keys" role="group" aria-label={t("Discord am PC bedienen")}
-    style={{ "--key-icon": px(Math.min(box.height * (font ? .42 : .5), box.width * .5, 34)), fontSize: px(font ?? 12) } as CSSProperties}>
+    style={{ "--key-icon": px(Math.min((box.height - lap) * (font ? .42 : .5), box.width * .5, 34)), fontSize: px(font ?? 12) } as CSSProperties}>
     {keys.map(({ kind, icon: Icon, word, label, pressed, off, tap }, place) => <button key={place} type="button" className="discord-key" data-kind={kind} aria-haspopup={kind === "join" ? "dialog" : undefined}
       aria-pressed={pressed} aria-label={label} title={label} disabled={off} onClick={tap}><Icon aria-hidden="true" />{font && <span>{word}</span>}</button>)}
   </div>;
@@ -112,7 +112,7 @@ function Keys({ discord, sound, last, box, room }: { discord: DiscordState; soun
 function Frame({ plan, head, main, keys }: { plan: DiscordPlan; head: ReactNode; main: ReactNode; keys: ReactNode }) {
   const size = (name: string, box: { width: number; height: number } | null) => box ? { [`--${name}-w`]: px(box.width), [`--${name}-h`]: px(box.height) } : {};
   return <div className="discord-card" data-form={plan.form} data-main={!!plan.main || undefined} data-low={(plan.form === "stack" && !plan.main && plan.head.lines < 2) || undefined}
-    style={{ "--pad": `${px(plan.pad)} ${px(plan.side)}`, "--gap": px(plan.gap), "--space": px(plan.space), ...size("head", plan.head), ...size("main", plan.main), ...size("key", plan.button) } as CSSProperties}>
+    style={{ "--pad": `${px(plan.pad)} ${px(plan.side)}`, "--gap": px(plan.gap), "--space": px(plan.space), "--lap": px(plan.lap), ...size("head", plan.head), ...size("main", plan.main), ...size("key", plan.button) } as CSSProperties}>
     {head}
     {plan.main && <div className="discord-main">{main}</div>}
     {keys}
@@ -161,7 +161,7 @@ function Call({ discord, voice, people, sound, direct, allowed, room, door }: { 
       hint={due.visible && { tips: [t("Person antippen: für dich stumm"), t("Tippen: für dich stumm")], text: t("Tippe auf eine andere Person, um sie für dich stummzuschalten."), dismiss: due.dismiss }} />}
     main={plan.main && members.length > 0 && <People call={people} tap={direct} more={more} onMore={() => door.open(more.current)}
       plan={peoplePlan(plan.main, room.scale, members.map(memberName), least, (text) => textEm(text, 560, room.font))} />}
-    keys={plan.button && <Keys discord={discord} sound={sound} box={plan.button} room={room}
+    keys={plan.button && <Keys discord={discord} sound={sound} box={plan.button} lap={plan.lap} room={room}
       last={{ kind: "leave", icon: PhoneOff, word: t("Verlassen"), label: t("Gespräch verlassen"), tap: () => void leave() }} />} />;
 }
 
@@ -211,6 +211,6 @@ function NoCall({ discord, sound, favorites, room, door }: { discord: DiscordSta
     head={<Head box={plan.head} room={room} names={[t("Kein Gespräch aktiv"), t("Kein Gespräch")]} notes={[userName(discord)]} alone
       picture={discord.user?.avatarData ? <AnimatedPicture src={discord.user.avatarData} /> : <DiscordLogo />} door={door} />}
     main={(tiles.length > 0 || favorites.channels) && <EvenTiles title={t("Favoriten")} icon={<Star />} tiles={tiles} last={all} onMore={door.open} />}
-    keys={plan.button && <Keys discord={discord} sound={sound} box={plan.button} room={room}
+    keys={plan.button && <Keys discord={discord} sound={sound} box={plan.button} lap={plan.lap} room={room}
       last={{ kind: "join", icon: Phone, word: t("Beitreten"), label: t("Einem Sprachkanal beitreten"), tap: (event) => door.open(event.currentTarget) }} />} />;
 }

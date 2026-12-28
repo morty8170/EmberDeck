@@ -12,6 +12,9 @@ export interface DiscordPlan {
   form: "bar" | "side" | "top" | "stack";
   /** The margins above and below and at the sides, the space between two buttons and between the parts (px). */
   pad: number; side: number; gap: number; space: number;
+  /** How far the buttons reach up under the head line (px, 0: they do not). That part of them is not drawn: on the lowest card a
+   * finger's target and a whole line of letters are higher than the card, so they share the feet of the letters. */
+  lap: number;
   /** One of the three buttons, null: this device may only look. */
   button: Box | null;
   /** The room for the channel and how many are there (`lines`: below each other or in one line), `font`: the channel's name. */
@@ -40,7 +43,7 @@ export function discordPlan({ width: w, height: h, scale }: Box & { scale: numbe
   const W = w - 2 * side, H = h - 2 * pad, gap = between(2, W * .014, 10), space = between(4, small * .045, 16);
   const wish = Math.max(NAME_LEAST, between(14, 12 + Math.min(w, h * 1.6) * .022, 22) * scale);
   const three = (width: number) => buttons ? 3 * width + 2 * gap + space : 0, cue = buttons ? CUE : 0;
-  const plan = { pad, side, gap, space }, button = (width: number, height: number) => buttons ? { width, height } : null;
+  const plan = { pad, side, gap, space, lap: 0 }, button = (width: number, height: number) => buttons ? { width, height } : null;
   // The buttons are high enough for their words wherever these fit and no row of people goes for it (`left`: the people's
   // height), so the words do not come and go with the card's size.
   const worded = (width: number, high: number, left: (high: number) => number) =>
@@ -48,10 +51,12 @@ export function discordPlan({ width: w, height: h, scale }: Box & { scale: numbe
 
   if (buttons && !wide && h < 88) {
     // Three buttons as low as a finger allows, and above them all the rest is the head line's: a name in one line, where the
-    // finger opens the menu. The margins give way first, down to nearly none on the lowest card.
+    // finger opens the menu. The margins give way first, down to nearly none on the lowest card; what is still
+    // missing there (a small phone turned in a browser: 56 px) is the part of the buttons under the letters.
     const font = between(NAME_LEAST, (h - FINGER - 6) / LINE, wish), free = h - FINGER - font * LINE, edge = between(.4, free * .3, 4), apart = between(.2, free * .1, 3);
-    const share = (W - 2 * gap) / 3, left = h - 2 * edge - apart, high = sayable(share, word) && left - WORDED >= font * LINE ? WORDED : FINGER;
-    return { form: "stack", pad: edge, side, gap, space: apart, button: button(share, high), head: { width: w - 2 * EDGE, height: left - high, lines: 1, font }, main: null };
+    const lap = Math.max(0, font * LINE + FINGER + 2 * edge + apart - h);
+    const share = (W - 2 * gap) / 3, left = h - 2 * edge - apart + lap, high = sayable(share, word) && left - WORDED >= font * LINE ? WORDED : FINGER;
+    return { form: "stack", pad: edge, side, gap, space: apart, lap, button: button(share, high), head: { width: w - 2 * EDGE, height: left - high, lines: 1, font }, main: null };
   }
   if (h < 88) {
     const font = Math.min(wish, H / TWO_LINES);
@@ -79,7 +84,7 @@ export function discordPlan({ width: w, height: h, scale }: Box & { scale: numbe
   }
   // Three parts share the height, so the margins and the letters come from it: a wider card never has less of it for the people.
   const edge = Math.min(pad, between(4, h * .036, 16)), apart = between(3, (h - 100) * .045, 16), wide3 = w - 2 * edge, high3 = h - 2 * edge, words = w - 2 * Math.max(edge, EDGE);
-  const stack = { pad: edge, side: edge, gap, space: apart, form: "stack" as const }, share = (wide3 - 2 * gap) / 3, row = (high: number) => buttons ? high + apart : 0;
+  const stack = { pad: edge, side: edge, gap, space: apart, lap: 0, form: "stack" as const }, share = (wide3 - 2 * gap) / 3, row = (high: number) => buttons ? high + apart : 0;
   const roomy = h >= 290, font = Math.min(wish, Math.max(NAME_LEAST, Math.max(14, h * .06) * scale), (high3 - row(FINGER)) / LINE);
   // A long name has two lines where there is room for them, from the people, never from the buttons.
   const long = roomy && title * Math.max(NAME_LEAST, font * .8) > words - cue ? font * LINE : 0, head = roomy ? twoLines(font) : font * LINE;

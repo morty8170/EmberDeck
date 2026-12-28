@@ -8,7 +8,7 @@ import { APART, CUE, discordPlan, EDGE, FINGER, headText, keyWord, LINE, NAME_LE
 /** Card sizes (px): a phone's upright and turned ones, a tablet's, and everything between. (Three buttons of a finger's
  * size need 144 px; on a narrower card, three columns of a very small phone, they share what there is.) */
 const cards = [144, 145, 162, 197, 220, 250, 278, 302, 336, 407, 520, 616, 800, 1250].flatMap((width) =>
-  [62, 65, 84, 88, 100, 103, 121, 122, 141, 157, 180, 213, 250, 289, 290, 325, 377, 500, 662, 900].map((height) => ({ width, height })));
+  [56, 58, 62, 65, 84, 88, 100, 103, 121, 122, 141, 157, 180, 213, 250, 289, 290, 325, 377, 500, 662, 900].map((height) => ({ width, height })));
 const scales = [.7, 1, 1.4];
 const em = (text: string) => nameWidth(text, 1);
 const names = ["Demo", "Alex", "Robin", "Sam", "Kim", "Noa", "Jules", "Mika", "Aurelia von Sternberg", "Toni", "Bea", "Charlie"];
@@ -23,12 +23,12 @@ const close = .01, nearly = .31;
 describe("where the Discord card's parts go", () => {
   it("keeps all of them inside the card and apart, as discordCard.css places them", () => {
     everywhere((plan, card, buttons, at) => {
-      const { form, pad, side, gap, space, button, head, main } = plan;
+      const { form, pad, side, gap, space, lap, button, head, main } = plan;
       const keys = button ? { width: 3 * button.width + 2 * gap, height: button.height } : null;
       const parts = [head, main, keys].filter((part) => part !== null);
       let width = 0, height = 0;
       if (form === "bar") { width = parts.reduce((sum, p) => sum + p.width, 0) + (parts.length - 1) * space; height = Math.max(...parts.map((p) => p.height)); }
-      else if (form === "stack") { width = Math.max(...parts.map((p) => p.width)); height = parts.reduce((sum, p) => sum + p.height, 0) + (parts.length - 1) * space; }
+      else if (form === "stack") { width = Math.max(...parts.map((p) => p.width)); height = parts.reduce((sum, p) => sum + p.height, 0) + (parts.length - 1) * space - lap; }
       else if (form === "side") {
         width = Math.max(head.width, (main ?? head).width + 2 * space + keys!.width);
         height = main ? head.height + 3 + Math.max(main.height, keys!.height) : Math.max(head.height, keys!.height);
@@ -57,6 +57,21 @@ describe("where the Discord card's parts go", () => {
       expect([form, head.lines, main], at).toEqual(["stack", 1, null]);
       expect(height - pad - button!.height, at).toBeGreaterThanOrEqual(17);
     }
+  });
+
+  it("fits the smallest card of a low turned phone: whole letters, buttons of a finger's size that reach up under them", () => {
+    // 3 × 2 and 4 × 2 on 800 × 280 px (an Android phone turned in a browser) are 183 × 56 and 249 × 56 px inside their border.
+    for (const scale of scales) for (const word of [0, SOUND, VERLASSEN]) for (const [width, height] of [[183, 56], [249, 56], [183, 58], [183, 60]]) {
+      const { form, head, main, button, lap, pad, space } = discordPlan({ width, height, scale }, true, 5, word), at = `${width}×${height} text ${scale} word ${word}`;
+      expect([form, head.lines, main, button!.height], at).toEqual(["stack", 1, null, FINGER]);
+      expect(head.font, at).toBeGreaterThanOrEqual(NAME_LEAST);
+      expect(head.height, at).toBeCloseTo(head.font * LINE, 5);
+      expect(2 * pad + head.height + space + button!.height - lap, at).toBeLessThanOrEqual(height + close);
+      // Only as far as the feet of the letters: what is drawn of a button starts below them, the line still opens the menu.
+      expect(lap, at).toBeLessThanOrEqual(head.font * .45);
+    }
+    // Every other card has none of it.
+    everywhere(({ lap, form }, { width, height }, _, at) => { if (height >= 62 || form !== "stack" || width >= 262) expect(lap, at).toBe(0); });
   });
 
   it("keeps the words off the card's sides, and has room for the second line wherever it promises one", () => {

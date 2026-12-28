@@ -60,6 +60,9 @@
 .discord-card :is(.discord-key, .direct-self):focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
 /* (On the lowest card they stand at its edge: as round as its corners.) */
 .discord-card[data-low] .discord-key { border-radius: 22px; }
+/* (On the very lowest one they reach up under the feet of the name's letters, a clear strip of a finger's target.) */
+.discord-card[data-low] .discord-keys { margin-top: calc(var(--lap) * -1); }
+.discord-card[data-low] .discord-key { border-top: var(--lap) solid transparent; background-clip: padding-box; }
 
 /* The people: places of one size, each with the avatar, its green ring while the person speaks, and the name. */
 .discord-main { grid-area: m; flex: none; width: var(--main-w); height: var(--main-h); display: flex; align-items: center; justify-content: center; }
