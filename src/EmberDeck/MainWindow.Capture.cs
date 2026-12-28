@@ -1,0 +1,67 @@
+using System.Windows.Interop;
+using EmberDeck.Agents;
+using EmberDeck.Services;
+using EmberDeck.Services.Capture;
+using EmberDeck.Services.Capture.Interop;
+
+namespace EmberDeck;
+
+// Captures ("Aufnahme"): what the window knows about screens, games, lock and power goes in, the state "capture" goes out. The
+// services do the rest off this thread.
+public partial class MainWindow
+{
+    private CaptureWorld _captureWorld = null!;
+    private CaptureConfig _captureConfig = null!;
+    private CaptureLibrary _captures = null!;
+    private CaptureService _capture = null!;
+    private CapturePace _capturePace = null!;
+
+    /// <summary>Wires captures (constructor, after InitRemote).</summary>
+    private void InitCapture()
+    {
+        var shell = new WindowsCaptureShell();
+        // A copy with its own data folder that a program drives captures nothing: no test can photograph somebody's screen.
+        _captureWorld = new CaptureWorld(() => _sessionLock.Presence, AppPaths.TestCopy && AgentStart.Inspected, FrontMonitor,
+            () => System.Windows.Forms.SystemInformation.TerminalServerSession, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes);
+        _captureWorld.Screens(MonitorService.Read());
+        _captureWorld.Battery(OnBattery());
+        _captureConfig = new CaptureConfig();
+        _photos.ShotFolder = () => _captureConfig.Current.ShotFolder; // frames and slideshow then also know ours by name in that folder
+        _captures = new CaptureLibrary(shell);
+        _capture = new CaptureService(new CaptureEngine(), _captureConfig, new CaptureFiles(), _captures, shell, _captureWorld, TimeProvider.System);
+        _capture.ProfileChanged(_profile);
+        _capturePace = new CapturePace(() => Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["capture"] = _capture.State() }); }), TimeProvider.System);
+        _capture.Changed += _capturePace.Signal;
+        _sessionLock.Changed += _captureWorld.Session;
+        // Which game runs comes from the scan, whether it is in front from Windows (FocusGuard).
+        _games.Changed += _ => Dispatcher.BeginInvoke(TellCaptureGame);
+        _capture.TidyAsync().Forget("capture-tidy");
+    }
+
+    /// <summary>The screen of the last window of another program in front, as <see cref="MonitorInfo.Id"/>.</summary>
+    private string? FrontMonitor() => CaptureMonitor(_focus?.LastForeign ?? 0);
+    private string? CaptureMonitor(nint window) => WinUser.ScreenOf(window) is { } name ? _captureWorld.Monitors.FirstOrDefault(m => m.DeviceName == name)?.Id : null;
+
+    /// <summary>The screen the deck is visible on right now (UI thread).</summary>
+    private void TellCaptureDeck() => _captureWorld.Deck(DeckHidden ? null : CaptureMonitor(new WindowInteropHelper(this).Handle));
+
+    /// <summary>The running game, and whether the window in front is one of its (UI thread). The deck itself never counts as in
+    /// front: a tap on it takes nothing away from the game.</summary>
+    private void TellCaptureGame()
+    {
+        if (_closed) return;
+        var game = _games.Current;
+        _captureWorld.Playing(game == null ? null : (game.Title, game.MonitorId ?? "", _focus?.LastForeign is { } front and not 0 && game.Pids.Contains(WinUser.ProcessOf(front))));
+    }
+
+    /// <summary>Closing: a picture that is being saved gets five seconds.</summary>
+    private Task CaptureStoppedAsync() => _capture.IdleAsync(TimeSpan.FromSeconds(5));
+
+    /// <summary>The window is closed; nothing here waits.</summary>
+    private void EndCapture()
+    {
+        _sessionLock.Changed -= _captureWorld.Session;
+        _capturePace.Dispose();
+        _capture.DisposeAsync().AsTask().Forget("capture");
+    }
+}

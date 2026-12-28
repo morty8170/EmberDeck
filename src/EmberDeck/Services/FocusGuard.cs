@@ -42,6 +42,9 @@ public sealed class FocusGuard : IDisposable
     /// <summary>The last window of another program that was in the foreground (0 if none yet).</summary>
     public IntPtr LastForeign { get; private set; }
 
+    /// <summary>Another window of another program came to the front (UI thread).</summary>
+    internal event Action? Moved;
+
     /// <summary>Full-screen panel mode on or off (window mode keeps the normal Windows behaviour).</summary>
     public void SetPanel(bool fullscreen)
     {
@@ -123,7 +126,9 @@ public sealed class FocusGuard : IDisposable
 
     private void OnForeground(IntPtr hook, uint eventType, IntPtr window, int objectId, int childId, uint thread, uint time)
     {
-        if (objectId == 0 && IsForeign(window)) LastForeign = window;
+        if (objectId != 0 || !IsForeign(window)) return;
+        LastForeign = window;
+        Moved?.Invoke();
     }
 
     public void Dispose() { if (_hook != IntPtr.Zero) UnhookWinEvent(_hook); }

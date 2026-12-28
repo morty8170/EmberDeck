@@ -26,6 +26,7 @@ public partial class MainWindow
         {
             if (_displayOff == screensOn) Breadcrumbs.Add("display", "screens", screensOn ? "on" : "off");
             _displayOff = !screensOn;
+            _captureWorld.Lights(screensOn);
             Dispatcher.BeginInvoke(UpdateDeckVisibility);
         }
         if (message == HotkeyService.WmHotkey && _hotkeys.Action(wParam) is { } action) { handled = true; Emit("hotkey", new { action }); return IntPtr.Zero; }
@@ -319,6 +320,7 @@ public partial class MainWindow
         if (_closed || !_started) return;
         var hidden = DeckHidden || _displayOff;
         var battery = OnBattery();
+        _captureWorld.Battery(battery); TellCaptureDeck();
         var remoteVisible = _remoteHub.AnyVisible;
         var interval = HostSchedule.Decide(hidden, battery, remoteVisible);
         var resting = HostSchedule.Resting(hidden, remoteVisible);
@@ -348,7 +350,7 @@ public partial class MainWindow
         Try("taskbar", ApplyTaskbar);
         // A failed monitor read keeps the last list and does not move the window (an empty list would hide it).
         var monitors = Try("monitors", () => MonitorService.Read(), null);
-        if (monitors != null) { _lastMonitors = monitors; KeepOnPanel(monitors); }
+        if (monitors != null) { _lastMonitors = monitors; _captureWorld.Screens(monitors); KeepOnPanel(monitors); TellCaptureDeck(); }
         Try("view-brightness", ApplyHeldBrightness);
     }
     /// <summary>Shows the deck (notification-area icon, hotkey, a second start, a notice). A panel that counted as missing
@@ -446,7 +448,7 @@ public partial class MainWindow
         Emit("flush", null);
         CloseAfterAsync(wait).Forget("close-flush");
     }
-    private async Task CloseAfterAsync(Task wait) { await wait; await RemoteStoppedAsync(); if (!_closed) Close(); }
+    private async Task CloseAfterAsync(Task wait) { await wait; await RemoteStoppedAsync(); await CaptureStoppedAsync(); if (!_closed) Close(); }
     private object Flushed() { _closeFlush.Answered(); return true; }
     // ---------- Windows compatibility: display changes, standby and the panel monitor ----------
     private void DisplayChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() =>
@@ -456,10 +458,12 @@ public partial class MainWindow
         // A monitor plugged in or removed (or a new resolution): how many there are now.
         Breadcrumbs.Add("display", "monitors", monitors.Length.ToString(System.Globalization.CultureInfo.InvariantCulture));
         Emit("monitors", monitors);
+        _captureWorld.Screens(monitors); TellCaptureDeck();
     });
     private void PowerChanged(object sender, PowerModeChangedEventArgs e)
     {
         Breadcrumbs.Add("power", e.Mode switch { PowerModes.Suspend => "suspend", PowerModes.Resume => "resume", _ => "status" }, e.Mode == PowerModes.StatusChange ? (OnBattery() ? "battery" : "mains") : null);
+        if (e.Mode == PowerModes.Suspend) _captureWorld.Sleep(); else if (e.Mode == PowerModes.Resume) _captureWorld.Awake();
         if (e.Mode == PowerModes.Resume) Dispatcher.BeginInvoke(() => _ = ResumeAsync());
         // Charger plugged in or pulled: the update's pace follows (5 s on battery).
         else if (e.Mode == PowerModes.StatusChange) Dispatcher.BeginInvoke(UpdateDeckVisibility);
