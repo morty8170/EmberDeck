@@ -78,6 +78,98 @@ public sealed class AudioEventTests
         Assert.Equal(1, fired);
     }
 
+    /// <summary>Subscriptions that fail the next <see cref="Failures"/> times; when they were renewed, in seconds.</summary>
+    private sealed class FakeWatch(ManualTime time, int failures = 0) : IAudioWatch
+    {
+        private readonly long _start = time.GetTimestamp();
+        public readonly List<double> Renewals = [];
+        public int Failures = failures;
+        /// <summary>Gets the (no) sessions once they are subscribed, as from the real watcher.</summary>
+        public AudioListening? Listening;
+        public bool Complete { get; private set; }
+        public void Renew() { Renewals.Add(Math.Round(time.GetElapsedTime(_start).TotalSeconds, 1)); Complete = Failures == 0; if (Complete) Listening?.Keep([]); else Failures--; }
+        public void Dispose() { }
+    }
+    private static void Pass(ManualTime time, double seconds) => time.Advance(TimeSpan.FromSeconds(seconds));
+
+    /// <summary>Windows' audio service is not up yet, or it was restarted (a driver, a headset program): nothing tells when it is
+    /// back. It mostly is within seconds.</summary>
+    [Fact]
+    public void WithoutTheAudioServiceTheWatcherIsTriedAgainAfterOneTwoAndFiveSecondsThenEveryHalfMinute()
+    {
+        var time = new ManualTime(); var watch = new FakeWatch(time, failures: 6);
+        using var audio = new AudioService(new FakeAudio(), new FakeProcesses().Programs(), time);
+        watch.Listening = audio.Listening;
+        audio.Watch(watch);
+        Pass(time, 90);
+        Assert.False(audio.Freshness.Watching);
+        Assert.Equal([0.1, 1.2, 3.3, 8.4, 38.5, 68.6], watch.Renewals);
+        Pass(time, 9);
+        Assert.Equal(98.7, watch.Renewals[^1]);
+        Assert.True(audio.Freshness.Watching);
+        Assert.Equal(0, time.Waiting);
+        // Nothing more is tried while it works. The next time it begins with one second again, and what is known stays.
+        Pass(time, 900.9);
+        Assert.Equal(7, watch.Renewals.Count);
+        watch.Failures = 1; audio.WindowsChanged(structural: true);
+        Pass(time, 0.5);
+        Assert.False(audio.Freshness.Watching);
+        Assert.NotNull(audio.Read()["levels"]);
+        Pass(time, 1);
+        Assert.Equal([1000.0, 1001.1], watch.Renewals[7..]);
+        Assert.True(audio.Freshness.Watching);
+    }
+
+    /// <summary>One failed renewal must not bring every silent open stream onto the card, nor make what was just heard vanish.</summary>
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(3, true)]
+    [InlineData(4, false)]
+    public void WhatIsKnownAboutTheLevelsStaysWhileTheAudioServiceRestarts(int failures, bool stays)
+    {
+        var time = new ManualTime(); var watch = new FakeWatch(time, failures);
+        using var audio = new AudioService(new FakeAudio(), new FakeProcesses().Programs(), time);
+        // From the first answer on: until somebody knows better, nothing is heard.
+        audio.Watch(watch);
+        Assert.True(audio.Read()["levels"]!.GetValue<bool>());
+        var levels = true;
+        for (var i = 0; i < 40; i++) { Pass(time, 0.25); levels &= audio.Read()["levels"] != null; }
+        Assert.Equal(stays, levels);
+    }
+
+    [Fact]
+    public void OnlySessionsAndDevicesThatCameOrWentAndAnotherGameRenewTheSubscriptions()
+    {
+        var time = new ManualTime(); var watch = new FakeWatch(time); var changes = 0;
+        using var audio = new AudioService(new FakeAudio(), new FakeProcesses().Programs(), time);
+        audio.Changed += () => { changes++; audio.Read(); };
+        audio.Watch(watch); Pass(time, 1);
+        Assert.Equal((1, 1), (watch.Renewals.Count, changes));
+        audio.WindowsChanged(structural: false); Pass(time, 1);
+        Assert.Equal((1, 2), (watch.Renewals.Count, changes));
+        audio.WindowsChanged(structural: true); Pass(time, 1);
+        Assert.Equal((2, 3), (watch.Renewals.Count, changes));
+        // A part of the game may count for another program from now on: its sessions are asked again whose they are.
+        audio.SetGame("Skyline Drift", [12]); Pass(time, 1);
+        Assert.Equal((3, 4), (watch.Renewals.Count, changes));
+        audio.SetGame("Skyline Drift", [12]); Pass(time, 1);
+        Assert.Equal((3, 4), (watch.Renewals.Count, changes));
+    }
+
+    /// <summary>Every step of a drag is one command, and the last one is where the finger was lifted: they must not overtake
+    /// each other. AudioCommandTests has the order itself; here: everything that changes audio goes that way.</summary>
+    [Fact]
+    public void EveryChangeOfTheWindowsAudioGoesThroughTheOneOrder()
+    {
+        var window = Repository.ReadMainWindow();
+        foreach (var change in new[] { "Set(", "SetDefault(", "ApplyProfile(", "ApplyProfileResult(" })
+        {
+            var lines = window.Split('\n').Where(line => line.Contains("_audio." + change, StringComparison.Ordinal)).ToList();
+            Assert.NotEmpty(lines);
+            Assert.All(lines, line => Assert.Contains("AudioWorkAsync(() =>", line));
+        }
+        Assert.Contains("AudioWorkAsync<T>(Func<T> work) { var result = await _audio.RunAsync(work);", window);
+    }
     [Fact]
     public void AProgramEndingDuringTheReadOnlyDropsItsSession()
     {

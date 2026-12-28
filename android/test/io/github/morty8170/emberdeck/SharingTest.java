@@ -75,12 +75,14 @@ final class SharingTest {
 
     void testTheAddressForOnTheRoadAlone() {
         sharing.switchOn(A, HOME, true, CHOICE);
-        sharing.road(A, ConnectionTest.VPN);
+        sharing.road(A, ConnectionTest.VPN, true);
         Expect.equal(new Handover.Ways(47823, HOME.lan(), ConnectionTest.VPN), sharing.now().on().ways(), "added");
-        sharing.road(A, null);
+        sharing.road(A, null, true);
         Expect.equal(Handover.Ways.of(HOME), sharing.now().on().ways(), "and taken away");
-        sharing.road(null, ConnectionTest.VPN);
+        sharing.road(null, ConnectionTest.VPN, true);
         Expect.equal(Handover.Ways.of(HOME), sharing.now().on().ways(), "not paired");
+        sharing.road(A, ConnectionTest.VPN, false);
+        Expect.equal(Handover.Ways.of(HOME), sharing.now().on().ways(), "another PC's launch is open: its page names its own address");
     }
 
     void testAnotherKeyOrNoneEndsSharingAndTheSameOneDoesNot() {

@@ -4,7 +4,7 @@ using Microsoft.Web.WebView2.Core;
 namespace EmberDeck.Services;
 
 /// <summary>
-/// Program icons for the window switcher. The list is read every 4 seconds while the widget is visible; it used to carry
+/// Program icons for the window switcher and the audio mixer. The switcher's list is read every 4 seconds while the widget is visible; it used to carry
 /// each icon as a data URI (several KB per window, every time). Now an icon is held here in memory and the list carries
 /// only its address https://icons.emberdeck.local/&lt;hash&gt;; the browser loads and caches each icon once. Only the
 /// dashboard itself (referrer https://emberdeck.local/) gets icons. At most <see cref="Keep"/> programs are remembered.
@@ -20,7 +20,7 @@ public sealed class IconStore
     private CoreWebView2? _core;
 
     /// <param name="read">Reads a program's icon as PNG (tests pass their own).</param>
-    public IconStore(Func<string, byte[]?>? read = null) => _read = read ?? (path => GameService.ExeIcon(path, 48));
+    public IconStore(Func<string, byte[]?>? read = null) => _read = read ?? (path => GameService.SizedIcon(path, 48));
 
     public void Attach(CoreWebView2 core)
     {

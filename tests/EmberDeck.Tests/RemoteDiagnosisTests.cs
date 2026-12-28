@@ -348,6 +348,8 @@ public sealed class RemoteDiagnosisTests
         Assert.Equal([RemoteAppSteps.Browser], RemoteAppSteps.For(AndroidAppCodes.InstallAndroid).Actions);
         Assert.Equal(RemoteAppSteps.Install, RemoteAppSteps.For(AndroidAppCodes.InstallTimeout).Actions[0]);
         Assert.Equal(RemoteAppSteps.Retry, RemoteAppSteps.For(AndroidAppCodes.Unreachable).Actions[0]);
+        // Notifications the PC cannot read: app and EmberDeck do not fit together, and no browser has notifications.
+        Assert.Equal([RemoteAppSteps.Install, RemoteAppSteps.Retry], RemoteAppSteps.For(AndroidAppCodes.Notice).Actions);
         Assert.Equal(["app-install", "app-remove", "app-browser", "retry"], RemoteAppSteps.Actions);
         Assert.Throws<ArgumentException>(() => RemoteAppSteps.For("E-BOOT-ERROR"));
     }

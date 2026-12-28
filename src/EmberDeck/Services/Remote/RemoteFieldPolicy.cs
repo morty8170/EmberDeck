@@ -263,8 +263,9 @@ public static partial class RemoteFieldPolicy
         ["accent"] = RemoteScopes.None,
         ["hideTitle"] = RemoteScopes.None,
         ["mixerMode"] = RemoteScopes.None,
-        ["mixerPinned"] = RemoteScopes.None,
-        ["mixerHidden"] = RemoteScopes.None,
+        // Names of programs, also of ones that are not open: like the programs themselves only with "Medien".
+        ["mixerPinned"] = RemoteScopes.Media,
+        ["mixerHidden"] = RemoteScopes.Media,
         ["controlTiles"] = RemoteScopes.None,
         // Structured ids (SensorIdWords): only with System (review U3, I1).
         ["sensorIds"] = RemoteScopes.System,

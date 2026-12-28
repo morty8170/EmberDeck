@@ -26,7 +26,7 @@ import {validPlacement} from "./portrait";
 import {validMixerList} from "./mixer";
 import {actionsOf} from "./actions/actionsOf";
 import {markForeign, ownWork} from "./actions/asking";
-import {keepAudioProfiles, validAudioProfiles} from "./audioProfiles";
+import {keepAudioProfiles, usualApps, validAudioProfiles} from "./audioProfiles";
 import {validModeTriggers} from "./modeTriggers";
 import {isLanguage, localize, msg, t} from "./i18n";
 import {markImportedFeeds, validFeatureConfig} from "./featureConfig";
@@ -351,7 +351,7 @@ export function withMinimumSizes(value: unknown): unknown {
  * since all of them load through loadSavedProfile or loadRepairedProfile. A profile from a newer version (a higher
  * number) is not migrated backwards. A profile made from the defaults (firstRunProfile) starts at the current number,
  * so its first reload does not run these against choices already made in the setup. */
-export const profileSchema = 12;
+export const profileSchema = 13;
 const migrations: [schema: number, run: (profile: Profile) => void][] = [
   [1, migrateBefore026],
   // Weather switched on without a place showed the weather at 0° N, 0° E as "Mein Standort": off until one is chosen.
@@ -395,6 +395,16 @@ const migrations: [schema: number, run: (profile: Profile) => void][] = [
   // 0.35: every page lies in the extra fine raster (24 × 12), on the PC and on the devices. Nothing moves; a coarser raster
   // chosen afterwards stays (finePages.ts).
   [12, (profile) => everyPageFine(profile)],
+  // 0.36: "Nur Wichtiges" shows the game and what is heard; a pin means "always there". Under the rule before, a pin on a
+  // well-known program changed nothing on such a card and only came about by switching it off and on again, so it goes once.
+  // Pins on other programs stay, and all pins of a card on "Alle Apps".
+  [13, (profile) => {
+    for (const page of allPages(profile)) for (const { kind, config } of page.widgets) {
+      if (kind !== "mixer" || config.mixerMode === "all" || !Array.isArray(config.mixerPinned)) continue;
+      const kept = config.mixerPinned.filter((name) => typeof name !== "string" || !usualApps.test(name.trim()));
+      if (kept.length) config.mixerPinned = kept; else delete config.mixerPinned;
+    }
+  }],
 ];
 /** The one-time card about the Claude limits (migration 4): a profile last saved by 0.26.0 or earlier (or before the
  * version stamp existed), not a setup in progress, with "Claude-Limits automatisch aktualisieren" never chosen. A

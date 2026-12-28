@@ -381,7 +381,7 @@ describe("home switches widget", () => {
 });
 
 it("fits the mixer when the audio snapshot arrives after the dashboard has mounted", async () => {
-  const card = widget("mixer", { mixerMode: "all" });
+  const card = widget("mixer", { mixerMode: "all", hideTitle: true });
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(280);
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(180);
   await render(<WidgetContent widget={card} />);
@@ -393,6 +393,7 @@ it("fits the mixer when the audio snapshot arrives after the dashboard has mount
     })),
   } } });
   await render(<WidgetContent widget={card} />);
+  // Four places: the output, two programs and "+N".
   expect(container.querySelectorAll(".mix-strip")).toHaveLength(3);
   expect(container.querySelector(".mix-more strong")?.textContent).toBe("3");
 });

@@ -120,7 +120,8 @@ const offeredPingTargets = ["8.8.8.8", "9.9.9.9"];
 /**
  * A copy for sharing (community, help forum, another person): layouts, appearance, themes and widget settings stay;
  * left out are the device settings above (weather place, monitor id, hotkeys, game processes), an own ping address,
- * program paths, arguments and addresses of shortcuts, the programs a shortcut card follows, notes, checklists, picture folders (picture frame and the
+ * program paths, arguments and addresses of shortcuts, the programs a shortcut card follows and the ones a mixer always or
+ * never shows, notes, checklists, picture folders (picture frame and the
  * background of Standby), news feed addresses (they can contain access
  * parameters), GitHub repositories, Steam and Discord favourites, the audio devices of audio profiles (their Windows name
  * and id; name, view, volumes and apps of a profile stay), the battery devices chosen for a widget, Home Assistant
@@ -159,6 +160,7 @@ export function shareableProfile(profile: Profile): Profile {
       const c = w.config;
       delete c.notes; delete c.lists; delete c.photoSource; delete c.newsFeeds; delete c.githubRepos;
       delete c.friendFavorites; delete c.haEntities; delete c.monitorId; delete c.pinnedSession; delete c.batteryDevices; delete c.programs;
+      delete c.mixerPinned; delete c.mixerHidden;
       clearCustom(c.custom);
       const long = shareableAction(c.longPress);
       if (long) c.longPress = long; else delete c.longPress;

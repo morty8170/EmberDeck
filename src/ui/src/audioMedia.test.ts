@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { barLevels } from "./bars";
-import { appGroups, micMuteCalls, microphones } from "./mixer";
+import { micMuteCalls, microphones } from "./mixer";
 import { startPolling } from "./polling";
 import type { AudioDevice } from "./types";
 
@@ -24,16 +24,6 @@ describe("mic mute covers the default and the call microphone", () => {
     expect(microphones([both, device("other")]).devices).toEqual([both]);
     expect(microphones([]).muted).toBe(false);
     expect(microphones([{ ...both, flow: "Render" }]).devices).toEqual([]);
-  });
-});
-
-describe("mixer groups apps per output device", () => {
-  it("keeps an app routed to the headset apart from the same app on the speakers", () => {
-    const groups = appGroups([
-      { id: "a", name: "Discord", deviceId: "speakers" }, { id: "b", name: "discord", deviceId: "speakers" },
-      { id: "c", name: "Discord", deviceId: "headset" }, { id: "d", name: "Spotify", deviceId: "speakers" },
-    ]);
-    expect(groups.map((g) => g.map((s) => s.id))).toEqual([["a", "b"], ["c"], ["d"]]);
   });
 });
 

@@ -12,7 +12,10 @@ const clamp = (v: number) => Math.min(1, Math.max(0, Math.round(v * 100) / 100))
 /** CSS pixels a finger moves before a touch counts as a sideways drag (or, mostly vertical, as the page's scroll). */
 const DRAG_SLOP = 8;
 
-export function VolumeSlider({ label, value, onCommit, readOnly = false, onRefused, muted = false, showValue = false }: {
+export function VolumeSlider({ target, label, value, onCommit, readOnly = false, onRefused, muted = false, showValue = false }: {
+  /** Whose level it is, where that can change: a finger sets only the one it came down on. Headphones that become the output
+   * meanwhile keep their volume. */
+  target?: string;
   label: string;
   value: number;
   onCommit: (value: number) => void;
@@ -27,7 +30,7 @@ export function VolumeSlider({ label, value, onCommit, readOnly = false, onRefus
   const [draft, setDraft] = useState(value);
   const latest = useRef(draft);
   latest.current = draft;
-  const dragging = useRef(false);
+  const dragging = useRef(false), held = useRef(target);
   // The touch in progress: where it began and whether it became a sideways drag (null: none, or the page scrolls).
   const gesture = useRef<{ id: number; x: number; y: number; dragging: boolean } | null>(null);
   const sent = useRef(0);
@@ -41,6 +44,7 @@ export function VolumeSlider({ label, value, onCommit, readOnly = false, onRefus
     return r && r.width > 0 ? clamp((x - r.left) / r.width) : latest.current;
   };
   const send = (v: number, force = false) => {
+    if (held.current !== target) return;
     const now = performance.now();
     if (force || now - sent.current > 140) { sent.current = now; sentValue.current = v; onCommit(v); }
   };
@@ -68,7 +72,7 @@ export function VolumeSlider({ label, value, onCommit, readOnly = false, onRefus
       aria-orientation="horizontal" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-valuetext={percent(pct)}
       aria-disabled={readOnly || undefined}
       // Touching down only notes where: nothing is sent before it is clear whether this is a tap, a drag or a scroll.
-      onPointerDown={(e) => { if (e.button > 0) return; gesture.current = { id: e.pointerId, x: e.clientX, y: e.clientY, dragging: false }; }}
+      onPointerDown={(e) => { if (e.button > 0) return; held.current = target; gesture.current = { id: e.pointerId, x: e.clientX, y: e.clientY, dragging: false }; }}
       onPointerMove={(e) => {
         const g = gesture.current;
         if (!g || g.id !== e.pointerId) return;
@@ -97,6 +101,7 @@ export function VolumeSlider({ label, value, onCommit, readOnly = false, onRefus
         const g = gesture.current;
         gesture.current = null;
         if (!g || g.id !== e.pointerId) return;
+        if (held.current !== target) { dragging.current = false; setDraft(value); return; }
         if (!g.dragging) {
           // A tap: the level where the finger lifts, once.
           if (readOnly) { onRefused?.(); return; }

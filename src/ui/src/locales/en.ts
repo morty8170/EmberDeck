@@ -31,6 +31,7 @@ import { enClock34 } from "./en-clock34";
 import { enHardware34 } from "./en-hardware34";
 import { enLibrary34 } from "./en-library34";
 import { enStandby34 } from "./en-standby34";
+import { enMixer36 } from "./en-mixer36";
 
 export const en: Record<string, string> = {
   " · {value} Tokens Fenstergröße": " · {value} tokens window size",
@@ -430,7 +431,6 @@ export const en: Record<string, string> = {
   "Discord": "Discord",
   "Discord auf deinem Deck": "Discord on your deck",
   "Discord Developer Portal öffnen": "Open the Discord Developer Portal",
-  "Discord hat keine aktive Audiositzung.": "Discord has no active audio session.",
   "Discord ist verbunden.": "Discord is connected.",
   "Discord meldet keine Server.": "Discord reports no servers.",
   "Discord nicht verbunden": "Discord not connected",
@@ -783,7 +783,6 @@ export const en: Record<string, string> = {
   "Lautstärke %": "Volume %",
   "Lautstärke direkt einstellen; der Name öffnet den Mixer.": "Set the volume right on the tile; its name opens the mixer.",
   "Lautstärke je Programm, Ausgabe- und Mikrofongerät.": "Volume per app, output and microphone device.",
-  "Lautstärke je Programm, Ausgabegerät und Mikrofon.": "Volume per app, output device and microphone.",
   "Lautstärke, OLED-Schutz, Mikrofon und Nicht stören als Kacheln.": "Volume, OLED protection, microphone and do not disturb as tiles.",
   "Lautstärken": "Volumes",
   "Layout anpassen": "Customise layout",
@@ -1450,7 +1449,6 @@ export const en: Record<string, string> = {
   "Windows-Mediensitzungen direkt steuern.": "Control Windows media sessions directly.",
   "Windows-Mikrofon mit einem Tipp stumm schalten.": "Mute the Windows microphone with one tap.",
   "Windows-Sitzung beenden": "End Windows session",
-  "Windows-Soundeinstellungen": "Windows sound settings",
   "Winterwald": "Winter forest",
   "Winterzauber": "Winter magic",
   "Wird eingerichtet …": "Setting up …",
@@ -1509,7 +1507,6 @@ export const en: Record<string, string> = {
   "Apps im Mixer": "Apps in the mixer",
   "Nur Wichtiges": "Essentials only",
   "Alle Apps": "All apps",
-  "Einzelne Apps blendest du direkt am Widget über „Apps im Mixer wählen“ ein oder aus.": "Show or hide single apps right on the widget with “Choose apps in the mixer”.",
   "OLED-Schutz beendet.": "OLED protection ended.",
   "Karte „{name}“": "“{name}” card",
   "Ausgabe, Mikrofon und Lautstärken mit einem Tipp; ein Profil kann beim Wechsel in eine Ansicht von selbst gelten. Dieselbe Liste hat der große Mixer.": "Output, microphone and volumes with one tap; a profile can apply by itself when a view comes up. The large mixer has the same list.",
@@ -1558,10 +1555,7 @@ export const en: Record<string, string> = {
   "{count} weitere im Mixer öffnen": "Open {count} more in the mixer",
   "Apps im Mixer wählen": "Choose apps in the mixer",
   "Auswahl": "Selection",
-  "„Nur Wichtiges“ zeigt Spiel, Sprachchat, Musik, Browser und was gerade spielt. Antippen blendet eine App ein oder aus.": "“Essentials only” shows the game, voice chat, music, browsers and whatever is playing. Tap an app to show or hide it.",
-  "Gerade hat keine App eine Audiositzung.": "No app has an audio session right now.",
   "Mikro": "Mic",
-  "Nur die Auswahl des Widgets zeigen": "Show only the widget's selection",
   "Alle Apps zeigen": "Show all apps",
   "Auch in der Taskleiste anzeigen": "Also show in the taskbar",
   "Neu": "New",
@@ -1833,6 +1827,8 @@ export const en: Record<string, string> = {
   "Ohne ChatGPT-Anmeldung": "Not signed in to ChatGPT",
   // The designable Standby (0.34): templates, background, drift, editor and the devices' clock screen saver.
   ...enStandby34,
+  // The mixer since 0.36: only what counts, every program once.
+  ...enMixer36,
   // "Es klappt nicht?" (0.29): the entries; the dialog's texts load with it (en-troubleshoot.ts).
   "Es klappt nicht? Hilfe für das USB-Kabel": "Not working? Help for the USB cable",
   "Ein Gerät kam zuletzt nicht durch. EmberDeck kann prüfen, woran es liegt.": "A device recently did not get through. EmberDeck can check why.",

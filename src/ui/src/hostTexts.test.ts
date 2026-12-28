@@ -105,6 +105,7 @@ describe("German texts of the host", () => {
     ["Services/PeripheralBatteryService.cs", "kopfhörer", "looked for in a device's name, never shown"],
     ["Services/PhoneText.cs", "bestätig", "looked for in a phone's notification to hold back one-time codes, never shown"],
     ["Services/PhoneText.cs", "lösenord", "looked for in a phone's notification, as above"],
+    ["Services/PhoneText.cs", "gäste", "looked for in an app's name (a guest pass is no password app), never shown"],
     ["Services/TimerService.cs", "{} Minuten sind um.", "in both languages side by side"],
     ["Services/Remote/AdbLocator.cs", "adb darf nicht als Server", "a mistake in the code: the call is not in the list of allowed ones"],
     ["Services/Remote/AdbLocator.cs", "adb-Option ohne gültigen Wert.", "a mistake in the code, as above"],

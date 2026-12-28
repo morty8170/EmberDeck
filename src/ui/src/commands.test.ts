@@ -67,6 +67,9 @@ describe("command map at compile time", () => {
       await call("audio.set", { deviceId: 1 });
       // @ts-expect-error a field the command does not know, also next to known ones
       await call("audio.set", { deviceId: "speakers", volum: 0.5 });
+      await call("audio.set", { sessions: [{ deviceId: "speakers", sessionId: "s", volume: 0.5 }, { deviceId: "headset", sessionId: "t" }], mute: false });
+      // @ts-expect-error a session without its device
+      await call("audio.set", { sessions: [{ sessionId: "s" }] });
       // @ts-expect-error arguments for a command without any
       await call("windows.list", { all: true });
       // @ts-expect-error an unknown variant

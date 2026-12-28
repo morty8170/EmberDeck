@@ -9,6 +9,7 @@ import type { DeckTileProps } from "./Controls";
 import { linesOf, textEm, useCardRoom, type CardRoom } from "./direct/cardRoom";
 import { soloFace, type SoloText } from "./direct/soloFace";
 import { useDirectGesture } from "./direct/useDirectGesture";
+import { useTapTarget } from "./tapTarget";
 import "./soloTile.css";
 
 /** The lock before a state the device may only look at (em, soloTile.css). */
@@ -23,16 +24,16 @@ export function soloLook(text: SoloText, room: CardRoom, locked = false) {
     "--solo-small": px(face.state?.font ?? 0), "--solo-text": px(Math.max(face.name.width, face.state?.width ?? 0) + 1) } as CSSProperties };
 }
 
-export function SoloTile({ icon: Icon, title, short = [], state, shortState = [], pressed, disabled = false, refused = false, busy = false, locked = false, onClick, onHold, label, className = "" }: DeckTileProps) {
+export function SoloTile({ icon: Icon, title, short = [], state, shortState = [], pressed, disabled = false, refused = false, busy = false, locked = false, onClick, onHold, label, className = "", target }: DeckTileProps) {
   const box = useRef<HTMLButtonElement>(null);
   const { face, style } = soloLook({ names: [title, ...short], states: [state, ...shortState], live: pressed !== undefined }, useCardRoom(box), locked);
   // The name says what the tile shows (WCAG 2.5.3): a shorter wording that is no part of it goes in front.
   const full = `${label ?? `${title}, ${state}`}${locked ? `, ${t("Nur ansehen")}` : ""}`;
   const name = [...[face.name.text, face.state?.text ?? ""].filter((text) => !full.toLowerCase().includes(text.toLowerCase())), full].join(", ");
-  const g = useDirectGesture({ onTap: onClick, onLongPress: onHold, label: name, disabled });
+  const g = useDirectGesture({ onTap: onClick, onLongPress: onHold, label: name, disabled }), finger = useTapTarget(target);
   return <button ref={box} className={`solo-tile ${className}`} data-look={face.look} data-name-lines={face.name.lines} data-state-lines={face.state?.lines}
     aria-pressed={pressed} aria-busy={busy || undefined} aria-disabled={refused || undefined} data-refused={refused || undefined} title={`${title} · ${state}`}
-    {...g.surface} {...g.button} style={{ ...g.surface.style, ...style }}>
+    {...g.surface} {...g.button} onPointerDown={(event) => { finger.down(); g.surface.onPointerDown(event); }} onClick={(event) => finger.tap(() => g.button.onClick(event))(event)} style={{ ...g.surface.style, ...style }}>
     <span className="solo-tile-icon" aria-hidden="true"><Icon strokeWidth={1.8} /></span>
     <strong>{face.name.text}</strong>
     {face.state && <small>{locked && <LockKeyhole aria-hidden="true" />}{face.state.text}</small>}
