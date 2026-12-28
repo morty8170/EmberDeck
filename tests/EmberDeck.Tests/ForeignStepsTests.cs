@@ -49,6 +49,17 @@ public sealed class ForeignStepsTests : IDisposable
     }
     private List<string> Kept() => [.. J(File.ReadAllText(Store))["foreign"]!.AsArray().Select(h => h!.GetValue<string>())];
 
+    [Fact]
+    public void What_stands_in_the_file_as_foreign_and_as_agreed_is_foreign()
+    {
+        // EmberDeck never writes both; after a repair by hand or a mixed-up copy it asks once too often, not once too little.
+        Import(List(), Profile(Script));
+        var saved = J(File.ReadAllText(Store));
+        saved["agreed"] = saved["foreign"]!.DeepClone();
+        File.WriteAllText(Store, saved.ToJsonString());
+        Assert.True(List().Contains(S(Script)));
+    }
+
     public static TheoryData<string> Places =>
     [
         $$"""{"shortcuts":[{{Script}}]}""",
