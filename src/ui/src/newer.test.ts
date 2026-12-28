@@ -150,7 +150,7 @@ describe("a value of a later version runs and reads nothing", () => {
   it("in a built widget its block is drawn as the calm sentence under its name", () => {
     const custom = built(known, newerBlocks.actionKind, newerBlocks.sourceKind);
     expect(drawnCustom(custom).blocks).toEqual([known,
-      { id: "b", type: "text", label: "Bild", color: "var(--muted)", text: "Braucht ein neueres EmberDeck." }, { id: "b", type: "text", label: "Akku", color: "var(--muted)", text: "Braucht ein neueres EmberDeck." }]);
+      ...["Bild", "Akku"].map((label) => ({ id: "b", type: "text", label, color: "var(--muted)", text: "Braucht ein neueres EmberDeck.", newer: true }))]);
     // The known block is the same one, not a copy; the widget itself is not touched.
     expect(drawnCustom(custom).blocks[0]).toBe(custom.blocks[0]);
     expect(custom.blocks[1]).toEqual(newerBlocks.actionKind);
@@ -204,6 +204,23 @@ describe("a widget file with values of a later version", () => {
       { ...dial, turn: { ...dial.turn, confirm: true }, more: [{ press: { kind: "app", target: "x", confirm: true } }] }]);
   });
 
+  it("gets the mark on every action, wherever a later version keeps one, and on no source", () => {
+    const light = { kind: "ha", entity: "light.desk" }, marked = { ...light, confirm: true };
+    const parts = (action: object) => ({
+      // A known block, source, action and rule with a further field, and the same in a block of an unknown type.
+      double: { id: "b1", type: "button", action: { kind: "deck", action: "dnd", then: action }, doubleAction: action },
+      source: { id: "b2", type: "value", source: { kind: "network", field: "ping", tap: action }, rules: [{ op: ">", value: "5", run: action }] },
+      formula: { id: "b3", type: "value", source: { kind: "formula", expr: "a", vars: { a: { kind: "phone", field: "battery", tap: action } } } },
+      dial: { id: "b4", type: "dial", source: { kind: "phone", tap: action }, rules: [{ op: ">=", value: "5", run: action }], turn: action },
+    });
+    const p = defaultProfile();
+    p.settings.widgetTemplates = [{ id: "t", name: "T", custom: built(...Object.values(copy(parts(light)))) }];
+    p.layouts.standard[0].widgets = [place("w-hold", "clock", 0, { longPress: { kind: "deck", action: "dnd", then: copy(light) } })];
+    const done = markImportedActions(p);
+    expect(done.settings.widgetTemplates![0].custom.blocks).toEqual(Object.values(parts(marked)));
+    expect(done.layouts.standard[0].widgets[0].config.longPress).toEqual({ kind: "deck", action: "dnd", then: marked });
+  });
+
   it("is refused for the same dangers as a known one", () => {
     const action = (fields: object) => checkWidgetImport(file({ id: "b", type: "button", action: { kind: "open", ...fields } }), here);
     expect(action({ page: "https://example.com/" }).ok).toBe(true);
@@ -211,6 +228,9 @@ describe("a widget file with values of a later version", () => {
     expect(action({ pages: ["https://"] })).toMatchObject({ ok: false, reason: expect.stringContaining("ungültig") });
     expect(action({ entity: "light.desk; rm" })).toMatchObject({ ok: false, reason: expect.stringContaining("Entität") });
     expect(action({ name: `Licht${String.fromCharCode(0x202e)}aus` })).toMatchObject({ ok: false, reason: expect.stringContaining("Steuerzeichen") });
+    // Only the block's own name and text are words to show; a field of the same name further in may be what is opened.
+    for (const key of ["label", "text"]) for (const holder of [{ [key]: "https://bank.example.com@example.org/" }, { step: [{ [key]: "https://bank.example.com@example.org/" }] }])
+      expect([key, action(holder)]).toMatchObject([key, { ok: false, reason: expect.stringContaining("Namen oder ein Passwort") }]);
     // A name is only a name, as on a known block.
     expect(checkWidgetImport(file({ ...newerBlocks.type, label: "http: Status" }), here).ok).toBe(true);
     // Nested deeper than anything the builder makes, where nobody would look for it.
@@ -219,10 +239,22 @@ describe("a widget file with values of a later version", () => {
     expect(action({ deep }).ok).toBe(false);
   });
 
+  it("is refused for them in a further field of a known part, too", () => {
+    const link = "https://bank.example.com@example.org/", known = { id: "b", type: "button", label: "https://", text: "https://", action: { kind: "deck", action: "dnd" }, rules: [{ op: "=", value: "https://" }] };
+    const ok = (block: object, more: object = {}) => checkWidgetImport({ name: "Neu", custom: { ...built(block), ...more } }, here).ok;
+    expect(ok(known)).toBe(true);
+    expect([ok({ ...known, doubleAction: { kind: "url", url: link } }), ok({ ...known, action: { ...known.action, then: link } }), ok({ ...known, rules: [{ ...known.rules[0], open: link }] }),
+      ok({ ...known, source: { kind: "time", field: "date", tap: { kind: "ha", entity: "light.desk; rm" } } }), ok(known, { background: link })]).toEqual([false, false, false, false, false]);
+  });
+
   it("leaves with its web links shortened, wherever they stand, and otherwise whole", () => {
     const custom = built({ id: "b", type: "button", label: "Seite", action: { kind: "open", page: "https://user:pw@example.com/a?token=abc#x", note: "bleibt" } });
     expect(linksToShorten(custom)).toBe(1);
     expect(shareableTemplate("Neu", custom)).toEqual({ shortened: 1, data: { name: "Neu", custom: built({ id: "b", type: "button", label: "Seite", action: { kind: "open", page: "https://example.com/a", note: "bleibt" } }) } });
+    const long = "https://user:pw@example.com/a?token=abc#x", short = "https://example.com/a";
+    const everywhere = (link: string) => ({ ...built({ id: "b", type: "button", label: long, text: long, action: { kind: "open", text: link, label: link }, rules: [{ op: "=", value: long, open: link }] }, { ...known, doubleAction: { kind: "url", url: link } }), background: link }) as CustomWidget;
+    expect(linksToShorten(everywhere(long))).toBe(5);
+    expect(shareableTemplate("Neu", everywhere(long))).toEqual({ shortened: 5, data: { name: "Neu", custom: everywhere(short) } });
     expect(shareableTemplate("Neu", built(newerBlocks.type))).toMatchObject({ shortened: 0, data: { custom: built(newerBlocks.type) } });
   });
 });
@@ -243,6 +275,41 @@ describe("an export for sharing", () => {
     expect(shared.layouts.standard[0].widgets[2].config.custom!.blocks.map((b) => [b.type, b.source, b.action])).toEqual([["dial", { kind: "audio", field: "volume" }, undefined], ["button", undefined, undefined],
       ["button", undefined, known.action], ["value", { kind: "formula", expr: "a", vars: {} }, undefined], ["button", undefined, newerBlocks.deckAction.action]]);
     expect(loadRepairedProfile(copy(shared)).repairs).toEqual([]);
+  });
+
+  it("keeps of every action, source, rule and block only what this version knows of it", () => {
+    const secret = { path: "C:\\Users\\<user>\\geheim", play: "geheim" };
+    const actions: [object, object][] = [[{ kind: "deck", action: "openNote" }, { kind: "deck", action: "openNote" }], [{ kind: "power", action: "hybridSleep", confirm: true }, { kind: "power", action: "hybridSleep", confirm: true }],
+      [{ kind: "deck", action: "dnd" }, { kind: "deck", action: "dnd" }], [{ kind: "shortcut", id: "s" }, { kind: "shortcut", id: "s" }], [{ kind: "audio", profile: "a" }, { kind: "audio", profile: "a" }],
+      [{ kind: "ha", entity: "light.geheim", confirm: true }, { kind: "ha", entity: "", confirm: true }], [{ kind: "url", url: "https://example.com/a?geheim" }, { kind: "url", url: "https://example.com/a" }]];
+    // The last one holds its secret in a field of the same name as another kind's.
+    const sources: [object, object][] = [[{ kind: "system", field: "folderSize" }, { kind: "system", field: "folderSize" }], [{ kind: "time", field: "date" }, { kind: "time", field: "date" }], [{ kind: "sensor", id: "windows/cpu/load" }, { kind: "sensor", id: "windows/cpu/load" }],
+      [{ kind: "ha", entity: "sensor.geheim" }, { kind: "ha", entity: "" }], [{ kind: "system", field: "folderSize", id: "geheim", expr: "geheim" }, { kind: "system", field: "folderSize" }]];
+    const share = (config: object, shortcuts: unknown[] = []) => {
+      const p = profile037();
+      p.layouts.standard[0].widgets = [place("w", "custom" in config ? "custom" : "clock", 0, config)];
+      p.settings.widgetTemplates = [];
+      p.shortcuts = shortcuts as Shortcut[];
+      const { profile, repairs } = loadRepairedProfile(p);
+      expect(repairs).toEqual([]);
+      const shared = shareableProfile(profile);
+      expect(JSON.stringify(shared)).not.toContain("geheim");
+      return shared;
+    };
+    const blocks = (...list: unknown[]) => share({ custom: { ...built(...list), ...secret } }).layouts.standard[0].widgets[0].config.custom;
+    for (const [action, left] of actions) {
+      expect(share({ longPress: { ...action, ...secret } }).layouts.standard[0].widgets[0].config).toEqual({ longPress: left });
+      expect(blocks({ id: "b", type: "button", action: { ...action, ...secret }, longAction: { ...action, ...secret } })).toEqual(built({ id: "b", type: "button", action: left, longAction: left }));
+    }
+    for (const [source, left] of sources) {
+      const formula = (value: object) => ({ kind: "formula", expr: "a", vars: { a: value } });
+      expect(blocks({ id: "b", type: "value", source: { ...source, ...secret } }, { id: "c", type: "value", source: { ...formula({ ...source, ...secret }), ...secret } })).toEqual(built({ id: "b", type: "value", source: left }, { id: "c", type: "value", source: formula(left) }));
+    }
+    const rules = [{ op: ">=", value: "1", hide: true }, { op: ">", value: "1", color: "#ff9b8f" }];
+    expect(blocks({ ...known, rules: rules.map((rule) => ({ ...rule, ...secret })), doubleAction: { kind: "url", url: "https://example.com/geheim" } })).toEqual(built({ ...known, rules }));
+    // A shortcut and its steps, too.
+    const step = { type: "hotkey", target: "F13" };
+    expect(share({}, [{ id: "s", label: "Tasten", ...step, ...secret, steps: [{ ...step, ...secret }] }]).shortcuts).toEqual([{ id: "s", label: "Tasten", ...step, steps: [step] }]);
   });
 });
 

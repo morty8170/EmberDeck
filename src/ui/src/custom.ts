@@ -202,12 +202,14 @@ export const newerBlock = (b: Block): boolean => !blockTypes.includes(b.type) ||
   || !!b.rules?.some((r) => !ruleOps.includes(r.op));
 /** What a block is called by its type. */
 export const blockTypeName = (type: BlockType) => blockTypes.includes(type) ? blockLabels[type] : t(needsNewer);
+/** `newer`: stands for one this version does not know. */
+export type DrawnBlock = Block & { newer?: true };
 /** The widget as this version draws it: a block it does not know is a quiet text that says so, without data or action; an unknown
  * arrangement or size is the usual one. The widget itself stays as it is. */
-export function drawnCustom(custom: CustomWidget): CustomWidget {
+export function drawnCustom(custom: CustomWidget): CustomWidget & { blocks: DrawnBlock[] } {
   return { ...custom, layout: ["row", "column", "grid"].includes(custom.layout) ? custom.layout : "row", blocks: custom.blocks.map((b) => {
     const size = b.size && ["s", "m", "l"].includes(b.size) ? b.size : undefined;
-    return newerBlock(b) ? { id: b.id, type: "text", label: b.label, size, color: "var(--muted)", text: t(needsNewer) } : size === b.size ? b : { ...b, size };
+    return newerBlock(b) ? { id: b.id, type: "text", label: b.label, size, color: "var(--muted)", text: t(needsNewer), newer: true } : size === b.size ? b : { ...b, size };
   }) };
 }
 
@@ -314,24 +316,30 @@ export function validCustom(c: unknown): c is CustomWidget {
   return !!x && typeof x === "object" && nameLike(x.layout) && (x.columns === undefined || (Number.isInteger(x.columns) && x.columns >= 1 && x.columns <= 6))
     && Array.isArray(x.blocks) && x.blocks.length >= 1 && x.blocks.length <= 12 && x.blocks.every(validBlock);
 }
-/** Actions from an imported file that switch something in Home Assistant or open a web page ask before each run
- * (the file and its button labels may come from someone else). Choosing the action again in the builder drops it. An
- * action of a later version is marked as well, so that version asks. */
-export function markImportedAction(a: Action | undefined): void {
-  if (a && (a.kind === "ha" || a.kind === "url" || newerAction(a))) (a as { confirm?: boolean }).confirm = true;
-}
-/** Everything with a kind inside a block of an unknown type: which of its fields are actions is not known here. */
+/** Everything with a kind in a further field of a later version, at any depth: which of them are actions is not known here. */
 function markInside(value: unknown): void {
   if (!value || typeof value !== "object") return;
   if (nameLike((value as { kind?: unknown }).kind)) (value as { confirm?: boolean }).confirm = true;
   Object.values(value).forEach(markInside);
 }
-export function markImportedCustom(c: CustomWidget): CustomWidget {
-  for (const b of c.blocks) {
-    markImportedAction(b.action); markImportedAction(b.longAction);
-    if (!blockTypes.includes(b.type)) for (const [key, value] of Object.entries(b)) if (key !== "source" && key !== "rules") markInside(value);
+/** Actions from an imported file that switch something in Home Assistant or open a web page ask before each run
+ * (the file and its button labels may come from someone else). Choosing the action again in the builder drops it. An
+ * action of a later version is marked as well, so that version asks. */
+export function markImportedAction(a: Action | undefined): void {
+  if (!a) return;
+  Object.values(a).forEach(markInside);
+  if (a.kind === "ha" || a.kind === "url" || newerAction(a)) (a as { confirm?: boolean }).confirm = true;
+}
+/** A source has a kind, too, but runs nothing: only what else stands in it is marked. */
+function markInSource(s: DataSource | undefined): void {
+  for (const [key, value] of Object.entries(s ?? {})) if (s!.kind === "formula" && key === "vars") Object.values(value as object).forEach(markInSource); else markInside(value);
+}
+export function markImportedCustom({ blocks, ...more }: CustomWidget): void {
+  markInside(more);
+  for (const { source, action, longAction, ...rest } of blocks) {
+    markInSource(source); markImportedAction(action); markImportedAction(longAction);
+    markInside(Object.values(rest));
   }
-  return c;
 }
 export const validTemplate = (t: unknown): t is WidgetTemplate => {
   const x = t as WidgetTemplate;

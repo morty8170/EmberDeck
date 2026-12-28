@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("./DeckContext", async (original) => ({ ...(await original<object>()), ...(await import("./test/fakeDeck")).fakeDeckHooks }));
 
 import type { CustomWidget } from "./custom";
-import { ActionPicker, CustomWidgetEditor, CustomWidgetView } from "./CustomWidget";
+import { ActionPicker, CustomWidgetEditor, CustomWidgetView, useActionRunner } from "./CustomWidget";
 import { ShortcutSettings } from "./dialogs/DashboardSettings";
 import { WidgetSettings } from "./dialogs";
 import { WidgetGrid } from "./Grid";
@@ -101,6 +101,23 @@ describe("a built widget with a block of a later version", () => {
     expect(text()).toContain("Needs a newer EmberDeck.");
   });
 
+  it("shows a sign instead of cut words on a small card, with the name where it stands whole", async () => {
+    const only = (label = "Bild") => ({ ...custom, blocks: [{ ...custom.blocks[1]!, label }] });
+    const card = async (width: number, height: number, label?: string) => {
+      cleanup();
+      vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
+      vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(height);
+      await render(<CustomWidgetView custom={only(label)} />);
+      const block = document.querySelector(".cw-block")!;
+      return [block.textContent, !!block.querySelector("svg"), block.getAttribute("role"), block.getAttribute("aria-label"), block.getAttribute("title")];
+    };
+    const all = `Bild: ${sentence}`;
+    expect(await card(320, 200)).toEqual([`Bild${sentence}`, false, null, null, null]);
+    expect(await card(76, 60)).toEqual(["Bild", true, "img", all, all]);
+    expect(await card(60, 30)).toEqual(["", true, "img", all, all]);
+    expect(await card(102, 210, "Arbeitszimmerbeleuchtung")).toEqual([sentence, false, null, null, `Arbeitszimmerbeleuchtung: ${sentence}`]);
+  });
+
   it("shows it on a device, too, which gets nothing but the block's name", async () => {
     const sent: unknown[] = [];
     role("remote", (message) => { sent.push(message); });
@@ -140,6 +157,22 @@ describe("a built widget with a block of a later version", () => {
     expect(lists[0]).toContain(`${sentence} „Regler“`);
     expect(lists[1]).toEqual([`${sentence} (system: hdr)`, `${sentence} (phone: battery)`, `${sentence} (constructor: find)`]);
     expect(lists[2].slice(1)).toEqual([`Knopf „Bild“ · tippen: ${sentence} (capture)`, `Knopf „Umschalten“ · tippen: ${sentence} (deck: hdrToggle)`]);
+  });
+});
+
+describe("the runner of every action", () => {
+  // Cards and widgets do not hand it such an action today; whoever calls it next may.
+  it("runs none of a later version, not even in part", async () => {
+    const heard = vi.fn();
+    window.addEventListener("emberdeck:action", heard);
+    const Run = ({ action }: { action: unknown }) => { const { execute, dialog } = useActionRunner(); return <><button onClick={() => execute(action as never)}>los</button>{dialog}</>; };
+    const tap = async (action: unknown) => { await render(<Run action={action} />); await click(getByRole("button", "los")); const asked = document.querySelector("[role=dialog]"); cleanup(); return !!asked; };
+    for (const action of [{ kind: "capture" }, { kind: "deck", action: "hdrToggle" }, { kind: "power", action: "hybridSleep" }, { kind: "power", action: "constructor" }]) expect([action, await tap(action)]).toEqual([action, false]);
+    expect([heard.mock.calls, fakeDeck.actions.run.mock.calls, fakeDeck.actions.toast.mock.calls]).toEqual([[], [], []]);
+    // The same with known ones, so the test would notice.
+    expect([await tap({ kind: "deck", action: "dnd" }), await tap({ kind: "power", action: "displayoff" }), await tap({ kind: "power", action: "sleep" })]).toEqual([false, false, true]);
+    expect([heard.mock.calls.length, fakeDeck.actions.run.mock.calls]).toEqual([1, [["power.action", { action: "displayoff" }]]]);
+    window.removeEventListener("emberdeck:action", heard);
   });
 });
 
@@ -222,6 +255,17 @@ describe("a shortcut of a later version", () => {
       await click(getByRole("button", "Speichern"));
       expect(fakeDeck.profile.shortcuts[i]).toEqual({ ...newer[i], label: name });
     }
+  });
+
+  it("opens in the editor with a start folder and no target, too", async () => {
+    const profile = defaultProfile(), shortcut = { id: "s", label: "Neu", type: "relax", workingDirectory: "C:\\Demo" };
+    profile.shortcuts = [shortcut as unknown as Shortcut];
+    fakeDeck.reset({ profile });
+    await render(<ShortcutSettings />);
+    await click(document.querySelector(".shortcut-card")!);
+    await type(getByRole("textbox", "Name"), "Pause");
+    await click(getByRole("button", "Speichern"));
+    expect(fakeDeck.profile.shortcuts[0]).toEqual({ ...shortcut, label: "Pause" });
   });
 
   it("becomes an ordinary one when another kind is chosen", async () => {

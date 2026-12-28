@@ -1,6 +1,6 @@
 // Widget builder: the rendered widget and its editor (no code; blocks, data, actions and rules by tapping).
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { ArrowDown, ArrowUp, Copy, Download, ImagePlus, Plus, Save, Trash2, Upload, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CircleFadingArrowUp, Copy, Download, ImagePlus, Plus, Save, Trash2, Upload, X } from "lucide-react";
 import { useDeckActions, useInbox, useProfile, useSnapshot, useSnapshotOf } from "./DeckContext";
 import type { Snapshot } from "./types";
 import { ChoiceChips, ConfirmActions, Dialog } from "./dialogs";
@@ -13,7 +13,7 @@ import { useDemand } from "./featureHooks";
 import { useHaCatalog } from "./haInterest";
 import { demandsOf } from "./custom";
 import { actionLabel, applyRules, blockLabels, blockTypeName, blockTypes, drawnCustom, formatReading, isOnOffSource, markImportedCustom, newerAction, newerBlock, readSource, usesPing, validCustom,
-  type Action, type Block, type BlockType, type Context, type CustomWidget, type DataSource, type Reading, type Rule } from "./custom";
+  type Action, type Block, type BlockType, type Context, type CustomWidget, type DataSource, type DrawnBlock, type Reading, type Rule } from "./custom";
 import { labels, msg, t } from "./i18n";
 import { lazyPart } from "./lazyPart";
 import { needsNewer } from "./newer";
@@ -93,9 +93,9 @@ export function usePress(onTap: (() => void) | undefined, onLong: (() => void) |
 }
 
 /** A block with what it shows now. `part`: the same for the arrangement, a number at its widest. */
-interface Shown { block: Block; reading: Reading; text: string; color?: string; part: Part }
+interface Shown { block: DrawnBlock; reading: Reading; text: string; color?: string; part: Part }
 /** Null when a rule hides the block. */
-function showBlock(block: Block, ctx: Context): Shown | null {
+function showBlock(block: DrawnBlock, ctx: Context): Shown | null {
   const reading = readSource(block.source, ctx), { color, hide } = applyRules(block.rules, reading);
   if (hide) return null;
   const { type, size, label } = block, value = formatReading(block, reading), unit = reading.value != null && !reading.textual ? block.unit : undefined;
@@ -107,7 +107,7 @@ function showBlock(block: Block, ctx: Context): Shown | null {
   // Room for the digits a number will soon have: "9" for "100", "7.4" for "12.3". A time never gets longer.
   const number = type !== "text" && (text === "—" || /^[-+−]?\d[\d.,:]*(\s[ap]\.?\s?m\.?)?$/i.test(text));
   const digits = text === "—" ? "888" : (reading.value == null ? "" : "8".repeat(Math.max(0, (block.decimals ? 2 : 3) - String(Math.trunc(Math.abs(reading.value))).length))) + text.replace(/\d/g, "8");
-  return { block, reading, color, text, part: { type, size, label, unit, ...(number ? { text: digits } : { text, words: true }) } };
+  return { block, reading, color, text, part: { type, size, label, unit, ...(number ? { text: digits } : { text, words: true }), ...(block.newer ? { sign: true } : {}) } };
 }
 
 function BlockView({ shown: { block, reading, color, text, part }, face, span, history, execute }: { shown: Shown; face: Face; span?: number; history: number[]; execute: (action: Action | undefined) => void }) {
@@ -119,7 +119,10 @@ function BlockView({ shown: { block, reading, color, text, part }, face, span, h
   const label = block.label && <span className="cw-label">{block.label}</span>;
   const number = <strong className="cw-number" data-words={part.words}>{text}{part.unit && !face.bare && <small data-sign={part.unit === "%" || undefined}>{unitText(part.unit)}</small>}</strong>;
   switch (block.type) {
-    case "text": return <div {...props}>{label}<span className="cw-text-value">{text}</span></div>;
+    case "text":
+      // Of a later version, on a card too small for the sentence: a sign, not pieces of words.
+      if (block.newer && !face.whole) return <div {...props} data-cut={undefined} data-sign role="img" aria-label={whole}>{!face.bare && label}<CircleFadingArrowUp aria-hidden="true" /></div>;
+      return <div {...props}>{!face.bare && label}<span className="cw-text-value">{text}</span></div>;
     case "value": {
       // A value with an action is operable like a button (keyboard, screen reader) but keeps the value's look:
       // Enter or Space runs the tap action, or the long-press action when only that one is set.
@@ -343,7 +346,9 @@ export function CustomWidgetEditor({ initial, onSave, onClose }: { initial: Cust
     setImporting(null);
     // The template opens in the builder (nothing runs and nothing is saved yet). Its Home Assistant and web actions
     // keep asking before each run until they are chosen again here.
-    setDraft(markImportedCustom(structuredClone(widget.custom))); setSelected(widget.custom.blocks[0].id); toast(t("„{name}“ geladen. Aktionen der Bausteine vor dem Speichern prüfen.", { name: widget.name }));
+    const custom = structuredClone(widget.custom);
+    markImportedCustom(custom);
+    setDraft(custom); setSelected(widget.custom.blocks[0].id); toast(t("„{name}“ geladen. Aktionen der Bausteine vor dem Speichern prüfen.", { name: widget.name }));
   };
   // Export: web links keep scheme, host and path only (no query, fragment or sign-in data).
   const shortenLinks = linksToShorten(draft);
