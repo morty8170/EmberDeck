@@ -13,7 +13,7 @@ import { signNameOf } from "../signs";
 import type { Thing } from "./things";
 
 const thingOf = (deed: Deed): Thing => ({
-  id: `deed:${deed.id}`, area: "buttons", board: "", name: deed.name, words: deed.words, icon: deed.icon, line: deed.line, sign: signNameOf(deed.icon), asks: deed.asks, deed,
+  id: `deed:${deed.id}`, area: "buttons", board: "", name: deed.name, words: deed.words, also: deed.also, meant: deed.meant, later: deed.later, icon: deed.icon, line: deed.line, sign: signNameOf(deed.icon), asks: deed.asks, deed,
   ...(deed.program || deed.game ? { picture: <ProgramPicture id={deed.program ?? `game:${deed.game}`} icon={deed.icon} /> } : {}),
   // For the shelf and for the hand; what is taken gets a shortcut of its own (ownEntry.ts).
   make: () => ({ type: "button", label: deed.name.slice(0, 60), sign: signNameOf(deed.icon) ?? "app", action: { kind: "shortcut", id: "" } }),

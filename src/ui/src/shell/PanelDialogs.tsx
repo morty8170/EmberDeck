@@ -2,6 +2,7 @@
 // its own live data; this component only knows which one is open and what App has to do when a dialog asks for more
 // (another view, the layout editor, a page, an approval, quitting).
 import { createContext, useContext, useEffect, type ReactNode } from "react";
+import { ownChoice } from "../shortcutCards";
 import { Activity, LayoutDashboard, Minimize2, Pencil, X, Zap } from "lucide-react";
 import { AgentCenter, AudioDialog, DiscordDialog, NotificationCenterDialog } from "../AgentDialogs";
 import { CardPencil, preloadWidgetEditor } from "../editor/lazyEditor";
@@ -102,7 +103,7 @@ export function PanelDialogs({
           <Icon size={30}/><span>{value === "standard" ? t("Start") : modeLabels[value]}</span></button>;
       })}</div>
     </Dialog>}
-    {panel === "shortcuts" && <Dialog icon={<Zap size={24}/>} title={shortcutCard?.shortcutIds ? t("Shortcuts") : shortcutCard?.shortcutGroup ? t("Shortcuts: {name}", { name: shortcutCard.shortcutGroup }) : t("Alle Shortcuts")} onClose={close}><ShortcutsWidget expanded config={shortcutCard} /></Dialog>}
+    {panel === "shortcuts" && <Dialog icon={<Zap size={24}/>} title={shortcutCard && ownChoice(shortcutCard) ? t("Shortcuts") : shortcutCard?.shortcutGroup && shortcutCard.shortcutShows !== "all" ? t("Shortcuts: {name}", { name: shortcutCard.shortcutGroup }) : t("Alle Shortcuts")} onClose={close}><ShortcutsWidget expanded config={shortcutCard} /></Dialog>}
     {panel === "hardware" && <HardwareDialog onClose={close} />}
     {/* A row of a hardware card or the network card's title (widgets/hardware/detailTarget.ts). */}
     <HardwareDetailHost />

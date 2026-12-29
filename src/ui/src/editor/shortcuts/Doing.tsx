@@ -7,7 +7,7 @@ import { ArrowDown, ArrowUp, Check, ChevronRight, CircleAlert, GripVertical, Loa
 import type { StepFields } from "../../actions/stepCheck";
 import { useDeckActions } from "../../DeckContext";
 import { t } from "../../i18n";
-import { ChosenCard, Field, TypedInput } from "../controls";
+import { ChosenCard, Field, Fold, TypedInput } from "../controls";
 import { pictureId, ProgramPicture } from "./ProgramPicture";
 import { useSort } from "./sort";
 import { hasValue, StepValue } from "./StepValue";
@@ -87,6 +87,7 @@ function Steps({ steps, known, trial, open, onOpen, swapName, onSteps, onSwap, o
       {result?.state === "failed" && <button type="button" className="we-quiet we-again" onClick={() => onAgain(i)}><RotateCcw size={18} aria-hidden="true" />{t("Ab hier noch mal")}</button>}
       {shown && <div id={id} className="we-step-more">
         {hasValue(step) && <StepValue step={step} known={known} pauses={steps.reduce((sum, one, at) => sum + (at !== i && one.type === "wait" ? Number(one.value) : 0), 0)} onChange={(next) => onSteps((all) => all.map((one, at) => (at === i ? next : one)))} />}
+        {(step.type === "app" || step.type === "script") && <Fold title={t("Mehr einstellen")}><ProgramFields steps={[step]} onSteps={(change) => onSteps((all) => all.map((one, at) => (at === i ? change([one])[0]! : one)))} /></Fold>}
         <div className="we-step-moves"><button type="button" className="we-quiet" disabled={!may(i, i - 1)} onClick={() => move(i, i - 1)}><ArrowUp size={18} aria-hidden="true" />{t("Früher")}</button>
           <button type="button" className="we-quiet" disabled={!may(i, i + 1)} onClick={() => move(i, i + 1)}><ArrowDown size={18} aria-hidden="true" />{t("Später")}</button>
           <button type="button" className="we-quiet" onClick={() => onSwap(i)}>{t("Etwas anderes tun")}</button></div>

@@ -29,7 +29,7 @@ export async function chosenPath(run: Run, ask: Ask): Promise<string | null> {
 }
 export function AskFor({ ask, onAnswer: answer, onBack: noAnswer }: { ask: Ask | undefined; onAnswer: (input: string) => void; onBack: () => void }) {
   return ask === "url" ? <UrlForm onAnswer={answer} onBack={noAnswer} />
-    : ask === "keys" ? <div className="we-form"><h3>{t("Welche Tasten?")}</h3><KeyMaker keys="" onKeys={answer} /><div className="we-starts"><button type="button" className="we-quiet" onClick={noAnswer}>{t("Zurück")}</button></div></div>
+    : ask === "keys" ? <div className="we-form"><h3>{t("Welche Tasten?")}</h3><KeyMaker keys="" onKeys={answer} onCancel={noAnswer} /></div>
     : ask === "text" ? <AskForm title={t("Welcher Text?")} label={t("Dieser Text wird eingetippt")} area wrong={t("Schreib erst etwas hinein.")} read={(text) => (text.trim() ? plainLines(text) : null)} onAnswer={answer} onBack={noAnswer} />
     : ask === "playlist" ? <AskForm title={t("Welche Playlist?")} label={t("Link aus Spotify")} max={400} placeholder="https://open.spotify.com/playlist/…" wrong={t("Das ist kein Link aus Spotify. In Spotify: Teilen, dann „Link kopieren“.")} read={playlistOf} onAnswer={answer} onBack={noAnswer}><p className="we-hint">{t("In Spotify auf „Teilen“ tippen, dann auf „Link kopieren“. Ein Lied, Album oder Podcast geht auch.")}</p></AskForm>
     : <TaskForm onAnswer={answer} onBack={noAnswer} />;

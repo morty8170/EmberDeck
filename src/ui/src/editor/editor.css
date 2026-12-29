@@ -68,7 +68,9 @@
 .app .we-hits > .we-part[aria-pressed="true"] { outline-color: var(--accent); }
 .app .we-hits > .we-part[data-guest] { outline: 2px dashed var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .app .we-hits > .we-part:focus-visible { outline: 3px solid var(--control-focus); outline-offset: 1px; }
-.we-hidden { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; color: var(--u-dim); font-size: max(13px, calc(13.5px * var(--t))); }
+/* However many have no room: three rows at most, two in a low window, and the rest scrolls. A share of the plate would be no limit: its
+ * height follows what stands in it. */
+.we-hidden { flex: none; max-height: clamp(102px, 24vh, 164px); overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 3px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; color: var(--u-dim); font-size: max(13px, calc(13.5px * var(--t))); }
 .app .we-chip { min-height: 44px; max-width: 100%; padding: 0 14px; border: 1px dashed var(--control-line); border-radius: 14px; background: none; color: var(--u-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app .we-chip[aria-pressed="true"] { border: 2px solid var(--accent); }
 .we-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 14px; border: 2px dashed var(--control-line); border-radius: var(--card-radius); background: var(--we-panel); text-align: center; color: var(--u-dim); pointer-events: none; }

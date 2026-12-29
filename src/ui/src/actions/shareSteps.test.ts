@@ -59,10 +59,11 @@ it("empties paths, addresses, texts, homes, devices and people", () => {
 });
 
 it("has a decision for every kind", () => {
-  // Every case either stays exactly as it is or loses its target: nothing in between but the Discord channel's number.
+  // Every case either stays exactly as it is or loses its target: nothing in between but the Discord channel's number and the chosen
+  // screen of a screenshot.
   for (const step of cases.valid.filter((c) => !c.confirm)) {
     const kept = shared(step);
-    if (step.type === "discord" && step.target === "join") continue;
+    if ((step.type === "discord" && step.target === "join") || (step.type === "capture" && step.value)) continue;
     if (kept.target !== "") expect(kept).toEqual(step);
   }
   expect(new Set(cases.valid.map((c) => c.type)).size).toBe(stepKinds.length);
@@ -108,4 +109,10 @@ it("keeps of a Windows tile only which one it is", () => {
   expect(exported({ type: "system", target: "Kim" }).target).toBe("");
   // It is a tile only, never a step.
   expect(exported({ type: "app", target: "", steps: [{ type: "system", target: "audio", value: "Kim" }] }).steps[0]).toEqual({ type: "system", target: "" });
+});
+
+it("a screen chosen for a screenshot is one of this PC: elsewhere it is the main one", () => {
+  const profile = defaultProfile();
+  profile.shortcuts = [{ id: "s", label: "Bild", type: "capture", target: "screenshot", value: "screen:0123456789abcdef" }] as typeof profile.shortcuts;
+  expect(shareableProfile(profile).shortcuts[0]).toMatchObject({ target: "screenshot", value: "screen:main" });
 });

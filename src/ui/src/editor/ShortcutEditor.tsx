@@ -8,12 +8,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { createPortal } from "react-dom";
 import { AppWindow, LayoutGrid, Plus, Trash2 } from "lucide-react";
 import type { StepFields } from "../actions/stepCheck";
-import { HistoryContext, useDeckActions, useHistory, useProfile } from "../DeckContext";
+import { HistoryContext, useDeckActions, useHistory, useProfile, useSnapshotStore } from "../DeckContext";
 import { allPages } from "../deviceLayouts";
 import { t } from "../i18n";
 import { newId } from "../ids";
 import { openSettingsTab } from "../IntegrationGuide";
-import { cardShortcuts, maxOnCard, maxShortcuts } from "../shortcutCards";
+import { cardShortcuts, maxOnCard, maxShortcuts, showing } from "../shortcutCards";
 import type { Shortcut, Widget } from "../types";
 import { Bench, type CardFace } from "./Bench";
 import { createCarry, type Carried } from "./carry";
@@ -62,7 +62,7 @@ const guestId = "guest";
 export function ShortcutEditor({ port, from, onClose }: { port: ShortcutPort; from?: Element | null; onClose: () => void }) {
   const { widget } = port, { run, toast } = useDeckActions(), profile = useProfile(), history = useHistory(), { known, can, state, read } = useKnown(), steps = useSteps(port), { say: tell, setNotice } = steps;
   // The page of one program in place of the usual buttons, once that is switched on (never on a phone or tablet).
-  const programs = !port.late && !widget.config.programsOff ? widget.config.programs ?? [] : [], [pageOf, setPage] = useState<string>(), program = programs.find(({ exe }) => exe === pageOf);
+  const programs = !port.late && !widget.config.programsOff ? widget.config.programs ?? [] : [], front = useSnapshotStore(), [pageOf, setPage] = useState(() => programs.find(({ exe, shortcuts }) => exe === front.get().activity?.front && shortcuts.length)?.exe), program = programs.find(({ exe }) => exe === pageOf);
   const shownConfig = program ? { shortcutIds: program.shortcuts } : widget.config, all = cardShortcuts(profile.shortcuts, shownConfig), latest = useRef({ profile, all, known });
   useLayoutEffect(() => { latest.current = { profile, all, known }; });
   /** The card itself, whichever page is open. A card that showed everything can hold more than one with a choice of its own: the rest is not
@@ -178,7 +178,7 @@ export function ShortcutEditor({ port, from, onClose }: { port: ShortcutPort; fr
   }, [all, moving?.id, moving?.at]);
   const seen = useMemo(() => (guest ? { ...history, present: { ...history.present, shortcuts: [...history.present.shortcuts, guest] } } : history), [history, guest]);
   const drawn = bench.current.boxes, line = held && lands !== null && port.late && drawn.findIndex((box) => box.id === held.part) !== lands ? lineAt(drawn.filter((box) => box.id !== held.part), lands, held.part ? inOneRow(drawn) : undefined) : null;
-  const card = port.face(moving ? { ...widget, config: { ...widget.config, shortcutIds: shown } } : program ? { ...widget, config: { ...widget.config, ...shownConfig } } : widget), face: CardFace = { ...card, draw: (scale) => <HistoryContext.Provider value={seen}>{card.draw(scale)}</HistoryContext.Provider> };
+  const card = port.face(moving ? { ...widget, config: { ...widget.config, shortcutIds: shown, shortcutShows: undefined } } : program ? { ...widget, config: { ...widget.config, ...shownConfig, shortcutShows: undefined } } : widget), face: CardFace = { ...card, draw: (scale) => <HistoryContext.Provider value={seen}>{card.draw(scale)}</HistoryContext.Provider> };
   const nameOf = (id: string) => (id === guestId ? guest?.label : all.find((one) => one.id === id)?.label) ?? "";
 
   /* ---------- out of the dashboard and back ---------- */
@@ -223,7 +223,7 @@ export function ShortcutEditor({ port, from, onClose }: { port: ShortcutPort; fr
     settings={{ label: t("Ganze Karte einstellen"), open: left.view === "card" || left.view === "programs", onToggle: () => { if (left.view === "card" || left.view === "programs") shelf(); else setLeft({ view: "card" }); } }}
     left={(places, head) => <>
       {left.view === "card" ? <CardDetail config={widget.config} groups={groups} count={cardShortcuts(profile.shortcuts, widget.config).length} programs={known.programs} onBack={() => shelf()} onAdd={() => { read(); setQuery(""); setLeft({ view: "programs" }); }} onOpen={(exe) => { setPage(exe); shelf(); }}
-        onShows={(shows) => whole(({ profile: p, config }) => { if ("own" in shows) config.shortcutIds = cardShortcuts(p.shortcuts, config).slice(0, maxOnCard).map(({ id }) => id); else { delete config.shortcutIds; if (shows.group) config.shortcutGroup = shows.group; else delete config.shortcutGroup; } })}
+        onShows={(shows) => whole(({ profile: p, config }) => { const next = showing(config, p.shortcuts, shows); for (const key of ["shortcutIds", "shortcutGroup", "shortcutShows"] as const) { delete config[key]; if (next[key] !== undefined) Object.assign(config, { [key]: next[key] }); } })}
         onPrograms={port.late ? undefined : (on) => whole(({ config }) => { if (on) { config.programs ??= []; delete config.programsOff; } else if (config.programs?.length) config.programsOff = true; else delete config.programs; })}
         onRemove={(exe) => { const name = programs.find((one) => one.exe === exe)?.name ?? ""; whole((draft) => removeProgram(draft, exe), () => { const text = t("„{name}“ entfernt.", { name }); setNotice({ text, undo: true }); tell(text); }); }} />
       : left.view === "programs" ? <ProgramShelf places={places} head={head} known={known} taken={programs.map(({ exe }) => exe)} place={programPlace} query={query} onQuery={setQuery} state={state} onAgain={() => read(true)} onBack={() => setLeft({ view: "card" })}

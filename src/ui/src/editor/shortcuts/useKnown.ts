@@ -1,6 +1,7 @@
 // What the shortcut editor knows of this PC: its programs, games, devices and what is set up. Read when the editor opens; the open
 // programs again whenever the apps come into view. `needed`: not before something is shown that asks for it.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { captureState } from "../../capture/captureTypes";
 import type { InstalledGame, InstalledProgram } from "../../commands";
 import { useDeckActions, useProfile, useSnapshotOf } from "../../DeckContext";
 import type { PowerPlanState } from "../../featureConfig";
@@ -13,7 +14,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 /** Read anew once for every editor that opens: a program installed since is there without a restart. */
 export function useKnown(needed = true): { known: Known; can: Can; state: ReadState; read: (renew?: boolean) => void } {
-  const { run } = useDeckActions(), { settings } = useProfile(), snapshot = useSnapshotOf("audio", "monitors", "haStatus", "discord", "claude", "codex"), ha = useHaCatalog(), there = useRef(true);
+  const { run } = useDeckActions(), { settings } = useProfile(), snapshot = useSnapshotOf("audio", "monitors", "haStatus", "discord", "claude", "codex", "capture"), ha = useHaCatalog(), there = useRef(true);
   const [programs, setPrograms] = useState<{ list: readonly InstalledProgram[]; state: ReadState }>({ list: [], state: "waiting" });
   const [games, setGames] = useState<readonly InstalledGame[]>([]), [powerPlan, setPlans] = useState<PowerPlanState | undefined>(), [spotify, setSpotify] = useState(false);
   const fresh = useRef(false);
@@ -37,10 +38,10 @@ export function useKnown(needed = true): { known: Known; can: Can; state: ReadSt
     return () => { there.current = false; };
   }, [run, needed]);
   // Names decide what is offered; a volume that changes does not draw the shelf anew.
-  const key = JSON.stringify([snapshot.audio?.devices.map((d) => [d.id, d.name, d.flow]), snapshot.monitors?.map((m) => [m.id, m.deviceName]), snapshot.haStatus, !!snapshot.discord?.ready, !!snapshot.claude?.installed, !!snapshot.codex?.installed,
+  const key = JSON.stringify([snapshot.audio?.devices.map((d) => [d.id, d.name, d.flow]), snapshot.monitors?.map((m) => [m.id, m.deviceName]), captureState(snapshot.capture)?.screens, snapshot.haStatus, !!snapshot.discord?.ready, !!snapshot.claude?.installed, !!snapshot.codex?.installed,
     ha.map((c) => [c.id, c.name]), settings.audioProfiles, settings.themes?.map((theme) => [theme.id, theme.name]), settings.discordFavorites]);
   return useMemo(() => ({
-    known: { snapshot: { audio: snapshot.audio, monitors: snapshot.monitors, powerPlan }, settings, programs: programs.list, games, ha },
+    known: { snapshot: { audio: snapshot.audio, monitors: snapshot.monitors, capture: snapshot.capture, powerPlan }, settings, programs: programs.list, games, ha },
     can: { discord: !!snapshot.discord?.ready, home: snapshot.haStatus === "Verbunden" && ha.length > 0, spotify, claude: !!snapshot.claude?.installed, codex: !!snapshot.codex?.installed },
     state: programs.state, read,
     // eslint-disable-next-line react-hooks/exhaustive-deps

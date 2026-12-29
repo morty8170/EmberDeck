@@ -280,6 +280,7 @@ public static partial class RemoteFieldPolicy
         ["showDate"] = RemoteScopes.None,
         ["shortcutGroup"] = RemoteScopes.None,
         ["shortcutIds"] = RemoteScopes.None,
+        ["shortcutShows"] = RemoteScopes.None,
         ["haEntities"] = RemoteScopes.HomeAssistant,
         ["timerMode"] = RemoteScopes.None,
         ["idleWeather"] = RemoteScopes.None,

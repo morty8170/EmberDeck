@@ -35,6 +35,10 @@ export interface Thing {
   icon: LucideIcon;
   /** Tells it apart from one with the same name. */
   line?: string;
+  /** The search: what it is called as well, the words that mean this and nothing else, and how much later than others it comes when both fit. */
+  also?: string;
+  meant?: string;
+  later?: number;
   /** Its symbol where it becomes a button. */
   sign?: string;
   /** A button that does what the switch with this id does: the shelf shows one of the two (onShelf). */
@@ -219,14 +223,14 @@ function nearly(a: string, b: string): boolean {
 }
 /** Every word of the query begins a word of the thing, best first. Only when nothing does, one wrong letter is forgiven, never
  * the first one. */
-export function findThings<T extends Pick<Thing, "name" | "words" | "line">>(things: readonly T[], query: string): T[] {
+export function findThings<T extends Pick<Thing, "name" | "words" | "line" | "also" | "meant" | "later">>(things: readonly T[], query: string): T[] {
   const terms = fold(query).split(" ").filter(Boolean);
   if (!terms.length) return [];
   const rank = (hit: (term: string, word: string) => boolean) => things.map((thing, at) => {
-    const name = fold(thing.name), own = name.split(" "), more = fold(`${thing.words} ${thing.line ?? ""}`).split(" ");
-    const each = terms.map((term) => (own.some((word) => word === term) ? 4 : own.some((word) => hit(term, word)) ? 3 : more.some((word) => word === term) ? 2 : more.some((word) => hit(term, word)) ? 1 : 0));
-    return { thing, at, score: Math.min(...each) && each.reduce((a: number, b) => a + b, 0) + (name.startsWith(terms[0]) ? .5 : 0) };
-  }).filter(({ score }) => score > 0).sort((a, b) => b.score - a.score || a.at - b.at).map(({ thing }) => thing);
+    const name = fold(thing.name), own = fold(`${thing.name} ${thing.also ?? ""}`).split(" "), meant = fold(thing.meant ?? "").split(" "), more = fold(`${thing.words} ${thing.line ?? ""}`).split(" ");
+    const each = terms.map((term) => (meant.includes(term) ? 5 : own.some((word) => word === term) ? 4 : own.some((word) => hit(term, word)) ? 3 : more.some((word) => word === term) ? 2 : more.some((word) => hit(term, word)) ? 1 : 0));
+    return { thing, at, fits: Math.min(...each) > 0, score: each.reduce((a: number, b) => a + b, 0) - (thing.later ?? 0) * terms.length + (name.startsWith(terms[0]) ? .1 : 0) };
+  }).filter(({ fits }) => fits).sort((a, b) => b.score - a.score || a.at - b.at).map(({ thing }) => thing);
   const begins = rank((term, word) => word.startsWith(term));
   return begins.length ? begins : rank((term, word) => term.length > 4 && word[0] === term[0] && (nearly(term, word) || nearly(term, word.slice(0, term.length)) || nearly(term, word.slice(0, term.length + 1))));
 }

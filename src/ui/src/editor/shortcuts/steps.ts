@@ -8,9 +8,11 @@ import { everyTime, setEveryTime } from "../../actions/asking";
 import { entryOf, readyKeys } from "../../actions/catalogue";
 import { chainProblem, stepProblem, type StepFields } from "../../actions/stepCheck";
 import type { InstalledGame, InstalledProgram } from "../../commands";
+import { captureState } from "../../capture/captureTypes";
 import type { HaControl } from "../../haControls";
 import { msg, t } from "../../i18n";
 import { unitText } from "../../numberFormat";
+import { screenInText } from "../../screens/screenNames";
 import { findTheme } from "../../themes";
 import type { Profile, Shortcut, ShortcutStep, Snapshot } from "../../types";
 import { siteName } from "../custom/things";
@@ -18,7 +20,7 @@ import { signIcon, signNameOf } from "../signs";
 import { sayKeys } from "./keys";
 
 export interface Known {
-  snapshot: Partial<Pick<Snapshot, "audio" | "monitors" | "powerPlan">>;
+  snapshot: Partial<Pick<Snapshot, "audio" | "monitors" | "powerPlan" | "capture">>;
   settings: Pick<Profile["settings"], "audioProfiles" | "themes" | "discordFavorites">;
   programs: readonly InstalledProgram[];
   games: readonly InstalledGame[];
@@ -40,6 +42,12 @@ const bare = (path: string) => fileName(path).replace(/\.(exe|lnk|bat|cmd|ps1|vb
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 export const screenName = (known: Known, id: string): string | undefined => { const one = known.snapshot.monitors?.find((m) => m.id === id); return one && one.deviceName.replace(/^.*DISPLAY/i, `${t("Bildschirm")} `); };
 
+/** Which screen a screenshot takes; nothing for the one the person works on. */
+function shotScreen({ snapshot }: Known, value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const key = value.slice("screen:".length), screen = captureState(snapshot.capture)?.screens.find((one) => (key === "main" ? one.main : one.key === key));
+  return screen ? screenInText(screen) : key === "main" ? t("Hauptbildschirm") : t("Gerade nicht da");
+}
 export interface Said { name: string; line?: string; icon: LucideIcon; /** What it names is not there now. */ gone?: boolean }
 const percent = (value: unknown) => `${Number(value)}${unitText("%")}`;
 const minutes = (value: unknown) => t("{n} Minuten", { n: Number(value) });
@@ -70,6 +78,7 @@ export function say(step: StepFields | Pick<Shortcut, "type" | "target" | "value
     case "hotkey": { const ready = readyKeys.find(({ keys }) => keys === target.toUpperCase()); return { name: ready ? t(ready.name) : sayKeys(target), line: ready ? sayKeys(target) : undefined, icon: signIcon(keySigns[ready?.keys ?? ""]) ?? icon }; }
     case "text": return plain(target.replace(/\s+/g, " ").trim());
     case "spotify": return plain();
+    case "capture": return plain(shotScreen(known, value));
     case "volume": return target === "output" ? plain(percent(value)) : target === "mute" ? plain(switchWords(step as StepFields)[value as "on"]) : plain(percent(value));
     case "mic": return { ...plain(switchWords(step as StepFields)[value as "on"]), name: value === "on" ? t("Mikro an") : value === "off" ? t("Mikro aus") : t("Mikro stumm"), icon: value === "on" ? signIcon("mic")! : signIcon("micOff")! };
     case "audiodevice": return { name: known.snapshot.audio?.devices.find((d) => d.id === target)?.name ?? (typeof value === "string" ? value : t("Audiogerät")), line: t("Audiogerät"), icon };
@@ -113,9 +122,9 @@ export function withSteps(shortcut: Shortcut, steps: readonly StepFields[]): Sho
   return next;
 }
 
-/** What a button is there for, of several steps: what it starts, else the first that does something. */
-export const main = (steps: readonly StepFields[]) => steps.find(({ type }) => ["app", "package", "game", "url"].includes(type)) ?? steps.find(({ type }) => type !== "wait") ?? steps[0]!;
-/** What a button is called by itself; of several steps the main thing counts. */
+/** What a button of several steps is called by and looks like: its first step, so one more never changes it. */
+export const main = (steps: readonly StepFields[]) => steps.find(({ type }) => type !== "wait") ?? steps[0]!;
+/** What a button is called by itself. */
 export const labelOf = (steps: readonly StepFields[], known: Known) => say(main(steps), known).name.slice(0, 60);
 /** The width of a PNG, as it says itself; 0: it is none. */
 function pngWidth(picture: string): number {

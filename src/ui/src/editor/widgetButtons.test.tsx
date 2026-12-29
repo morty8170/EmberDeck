@@ -164,7 +164,9 @@ describe("what a button does", () => {
     await click(tile("Editor"));
     expect(entryOf(block("mute"))!.steps!.map((step) => step.target)).toEqual(["default", "C:\\Apps\\browser.exe", "C:\\Apps\\editor.exe"]);
     for (const done of waiting) { await act(async () => { done(); }); await settle(); }
-    expect(entryOf(block("mute"))).toMatchObject({ icon: png, steps: [{ type: "mic" }, { type: "app" }, { type: "app" }] });
+    // Its first step names it and gives it its picture, whatever comes after it.
+    expect(entryOf(block("mute"))).toMatchObject({ sign: "micOff", steps: [{ type: "mic" }, { type: "app" }, { type: "app" }] });
+    expect(entryOf(block("mute"))!.icon).toBeUndefined();
   });
   it("its value is changed in place, name and symbol that came by themselves follow what it does", async () => {
     await open([time, loudBlock], [loud()]);

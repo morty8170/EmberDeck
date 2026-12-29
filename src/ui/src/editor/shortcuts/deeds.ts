@@ -4,7 +4,7 @@ import "../../locales/en-editors";
 import "../../locales/en-shortcut-editor";
 import "../../locales/en-steps";
 import type { LucideIcon } from "lucide-react";
-import { catalogue, readyKeys, type Entry, type GroupId } from "../../actions/catalogue";
+import { catalogue, entryOf, readyKeys, type Entry, type GroupId } from "../../actions/catalogue";
 import { stepProblem, type StepFields } from "../../actions/stepCheck";
 import type { InstalledProgram } from "../../commands";
 import { msg, t } from "../../i18n";
@@ -24,6 +24,10 @@ export interface Deed {
   board: string;
   name: string;
   words: string;
+  /** The search (custom/things.ts, findThings). */
+  also?: string;
+  meant?: string;
+  later?: number;
   icon: LucideIcon;
   line?: string;
   /** Its own picture comes from the PC by this id (a program), or from the game library. */
@@ -51,13 +55,15 @@ const boards = {
   own: msg("Selbst festlegen"), ready: msg("Fertige Tasten"), capture: msg("Aufnahme"), sound: msg("Musik und Ton"), screen: msg("Bildschirm"), pc: msg("PC"), deck: msg("EmberDeck"), discord: msg("Discord"), home: msg("Zuhause"), ai: msg("KI"), wait: msg("Zwischen Schritten"), several: msg("Fertige Abläufe"),
 } as const;
 const boardOf: Partial<Record<GroupId, keyof typeof boards>> = { sound: "sound", screen: "screen", pc: "pc", deck: "deck", discord: "discord", home: "home", ai: "ai", capture: "capture", wait: "wait" };
+/** What people say when they mean exactly this, though something else has the word in its name. */
+const meant: Record<string, string> = { "media:toggle": "musik music pause", "power:sleep": "standby" };
 /** The value a new button starts with. */
 const first: Record<string, StepFields["value"]> = { "volume:output": 30, "volume:up": 5, "volume:down": 5, "volume:mute": "toggle", "mic:default": "toggle", "sleeptimer:start": 30, "sleeptimer:toggle": 30, "dnd:deck": "toggle", "wait:time": 2 };
 const words = (kind: string, target?: string) => { const all = catalogue.filter((e) => e.kind === kind && (!target || e.target === target)); return all.map((e) => `${t(e.name)} ${e.words}`).join(" "); };
 
 export function deedsOf(known: Known, can: Can, others: readonly { id: string; label: string }[] = []): Deed[] {
   const made: Deed[] = [], row = (kind: string, target?: string) => catalogue.find((e) => e.kind === kind && e.target === target)!;
-  const put = (id: string, area: DeedArea, board: keyof typeof boards, step: StepFields, over: Partial<Deed> = {}) => { const said = say(step, known); made.push({ id, area, board: boards[board], name: said.name, line: said.line, icon: said.icon, words: words(step.type), make: () => structuredClone(step), ...over }); };
+  const put = (id: string, area: DeedArea, board: keyof typeof boards, step: StepFields, over: Partial<Deed> = {}) => { const said = say(step, known), entry = entryOf(step); made.push({ id, area, board: boards[board], name: said.name, line: said.line, also: entry && `${entry.name} ${t(entry.name)}`, icon: said.icon, words: words(step.type), make: () => structuredClone(step), ...over }); };
   const asks = (id: string, area: DeedArea, board: keyof typeof boards, entry: Entry, ask: Ask, make: (input: string) => StepFields) => made.push({ id, area, board: boards[board], name: t(entry.name), words: entry.words, icon: entry.icon, asks: ask, make: (input = "") => make(input) });
 
   /* ---------- apps and games ---------- */
@@ -73,7 +79,7 @@ export function deedsOf(known: Known, can: Can, others: readonly { id: string; l
   asks("pick:folder", "open", "places", row("folder"), "folder", (target) => ({ type: "folder", target }));
   asks("pick:file", "open", "places", row("file"), "file", (target) => ({ type: "file", target }));
   asks("pick:script", "open", "places", row("script"), "script", (target) => ({ type: "script", target }));
-  for (const e of catalogue) if (e.kind === "tool" || e.kind === "settings") made.push({ id: e.id, area: "open", board: e.kind === "tool" ? boards.tools : boards.windows, name: t(e.name).replace(/^Windows: /, ""), words: `windows ${e.words}`, icon: e.icon, make: () => ({ type: e.kind, target: e.target! }) });
+  for (const e of catalogue) if (e.kind === "tool" || e.kind === "settings") made.push({ id: e.id, area: "open", board: e.kind === "tool" ? boards.tools : boards.windows, name: t(e.name).replace(/^Windows: /, ""), also: e.name, words: `windows ${e.words}`, ...(e.kind === "settings" ? { later: .5 } : {}), icon: e.icon, make: () => ({ type: e.kind, target: e.target! }) });
   for (const p of known.programs) if (p.open && p.process) put(`focus:${p.id}`, "open", "front", { type: "focus", target: p.process }, { name: p.name, line: undefined, program: p.id });
 
   /* ---------- keys ---------- */
@@ -85,7 +91,7 @@ export function deedsOf(known: Known, can: Can, others: readonly { id: string; l
   for (const e of catalogue) {
     const board = boardOf[e.group];
     if (!board || !e.target || (e.group === "discord" && (!can.discord || e.target === "join"))) continue;
-    put(e.id, e.group === "capture" ? "capture" : "pc", board, { type: e.kind, target: e.target, ...(first[e.id] === undefined ? {} : { value: first[e.id] }) }, { words: e.words, ...(["switch"].includes(e.value) ? { line: undefined } : {}) });
+    put(e.id, e.group === "capture" ? "capture" : "pc", board, { type: e.kind, target: e.target, ...(first[e.id] === undefined ? {} : { value: first[e.id] }) }, { words: e.words, meant: meant[e.id], ...(["switch"].includes(e.value) ? { line: undefined } : {}), ...(e.group === "discord" ? { line: t("Discord"), later: 1.1 } : {}) });
   }
   for (const p of known.settings.audioProfiles ?? []) put(`audio:${p.id}`, "pc", "sound", { type: "audio", target: p.id });
   for (const d of known.snapshot.audio?.devices ?? []) if (d.flow === "Render") put(`device:${d.id}`, "pc", "sound", { type: "audiodevice", target: d.id, value: d.name.slice(0, 200) });
@@ -96,7 +102,7 @@ export function deedsOf(known: Known, can: Can, others: readonly { id: string; l
   for (const plan of known.snapshot.powerPlan?.plans ?? []) put(`plan:${plan.id}`, "pc", "pc", { type: "powerplan", target: plan.id });
   put("timer", "pc", "deck", { type: "timer", target: "auto", value: 10 });
   for (const theme of [...presetThemes.filter(({ values }) => available(values)), ...known.settings.themes ?? []]) put(`theme:${theme.id}`, "pc", "deck", { type: "theme", target: theme.id });
-  if (can.discord) for (const c of known.settings.discordFavorites ?? []) put(`channel:${c.id}`, "pc", "discord", { type: "discord", target: "join", value: c.id }, { name: c.name, line: t("Kanal beitreten") });
+  if (can.discord) for (const c of known.settings.discordFavorites ?? []) put(`channel:${c.id}`, "pc", "discord", { type: "discord", target: "join", value: c.id }, { name: c.name, line: t("Kanal beitreten"), words: row("discord", "join").words });
   // Not a thermostat: it takes a temperature, no on and off.
   if (can.home) for (const c of known.ha) if (!c.id.startsWith("climate.")) put(`ha:${c.id}`, "pc", "home", { type: "ha", target: c.id, value: /^(script|scene)\./.test(c.id) ? "on" : "toggle" }, { line: undefined, words: `${words("ha")} ${c.domain}` });
   if (can.claude) asks("pick:claude", "pc", "ai", row("claude"), "claude", (input) => task("claude", input));

@@ -254,6 +254,21 @@ describe("a button that is opened", () => {
     await settle();
     expect(one(id)).toMatchObject({ icon: png, sign: "app" });
   });
+  it("a screenshot takes the screen the person works on, or always the same one, chosen as on the capture card", async () => {
+    const right = "a".repeat(16), screens = [{ monitor: "s1", place: "left", number: 1, key: null, main: true }, { monitor: "s2", place: "right", number: 2, key: right, main: false }];
+    await open([{ id: "s", label: "Bild", type: "capture", target: "screenshot" }]);
+    await act(async () => { fakeDeck.actions.setSnapshot({ ...snapshot, capture: { shots: "ok", clips: "ok", screens, missing: [], replay: {} } } as unknown as Snapshot); });
+    await settle();
+    await click(part("Bild"));
+    await click(getByRole("radio", "Immer derselbe"));
+    expect(one("s").value).toBe("screen:main");
+    await press(/Rechts/);
+    await settle();
+    expect(one("s").value).toBe(`screen:${right}`);
+    expect(document.querySelector(".we-chosen small")!.textContent).toBe("Rechts");
+    await click(getByRole("radio", "Wo du gerade arbeitest"));
+    expect(one("s")).toEqual({ id: "s", label: "Bild", type: "capture", target: "screenshot" });
+  });
   it("sets how loud, on or off, and which screen", async () => {
     await open([{ id: "v", label: "Leise", type: "volume", target: "output", value: 30 }, { id: "h", label: "HDR", type: "hdr", target: "all", value: "toggle" }]);
     await click(part("Leise"));
@@ -341,7 +356,7 @@ describe("keys", () => {
     await area("Tasten");
     expect([...document.querySelectorAll<HTMLElement>(".we-list [data-tile]")].slice(0, 2).map(nameOf)).toEqual(["Eigene Tasten, hinzufügen", "Text eintippen, hinzufügen"]);
     await take("Eigene Tasten");
-    await press("Tasten drücken");
+    // It listens at once.
     await down({ key: "Control", code: "ControlLeft" });
     await down({ key: "k", code: "KeyK" });
     await up({ key: "k", code: "KeyK" });
@@ -349,8 +364,15 @@ describe("keys", () => {
     expect(last()).toMatchObject({ type: "hotkey", target: "CTRL+K", label: "Strg + K" });
     // Not now after all: nothing is added, and the shelf is back.
     await take("Eigene Tasten");
-    await press("Zurück");
+    await press("Abbrechen");
     expect([list().length, !!tile("Kopieren")]).toEqual([4, true]);
+    // Without a keyboard, the keys only special programs know as well.
+    await take("Eigene Tasten");
+    await press("Auf dem Bildschirm tippen");
+    await click(getByRole("radio", "F1 bis F24"));
+    await press("F24");
+    await settle();
+    expect(last()).toMatchObject({ type: "hotkey", target: "F24" });
   });
   it("are pressed once; meanwhile EmberDeck's own shortcuts are off, and back afterwards", async () => {
     await open([keyed()]);
@@ -396,7 +418,7 @@ describe("keys", () => {
   it("can be tapped on the screen, and Windows' own ones are named", async () => {
     await open([keyed()]);
     await click(part("Kopieren"));
-    await press("Ohne Tastatur");
+    await press("Auf dem Bildschirm tippen");
     await press("Win");
     await press("L");
     expect(one("k").target).toBe("WIN+L");
@@ -631,15 +653,26 @@ describe("buttons for the program in front", () => {
   });
 });
 describe("the whole card", () => {
-  it("shows its own choice, all, or a group; going back to all forgets the choice, never a button", async () => {
+  it("a program inside several steps keeps its start arguments and folder in reach", async () => {
+    await open([{ id: "s", label: "Abend", type: "app", target: "", steps: [{ type: "dnd", target: "deck", value: "on" }, { type: "app", target: "C:\\Apps\\editor.exe" }] }]);
+    await click(part("Abend"));
+    await press(/^Schritt 2: Editor/);
+    await act(async () => { document.querySelector<HTMLDetailsElement>(".we-step-more .we-fold")!.open = true; });
+    const args = [...document.querySelectorAll<HTMLLabelElement>(".we-step-more label")].find((one) => one.textContent!.startsWith("Startargumente"))!.querySelector("input")!;
+    await focus(args);
+    await type(args, "--neu");
+    await blur(args);
+    expect(one("s").steps).toEqual([{ type: "dnd", target: "deck", value: "on" }, { type: "app", target: "C:\\Apps\\editor.exe", arguments: "--neu" }]);
+  });
+  it("shows its own choice, all, or a group, and the own choice is there again on the way back", async () => {
     await open([web("a", "Wetter", { group: "Info" }), web("b", "Karte")], { shortcutIds: ["b"] });
     await press("Ganze Karte einstellen");
     await area("Info");
-    expect(own().config).toEqual({ shortcutGroup: "Info" });
+    expect(own().config).toEqual({ shortcutIds: ["b"], shortcutGroup: "Info", shortcutShows: "group" });
     await area("Alle Shortcuts");
-    expect([own().config, list().length]).toEqual([{}, 2]);
+    expect([own().config, list().length]).toEqual([{ shortcutIds: ["b"], shortcutShows: "all" }, 2]);
     await area("Eigene Auswahl");
-    expect(own().config).toEqual({ shortcutIds: ["a", "b"] });
+    expect(own().config).toEqual({ shortcutIds: ["b"] });
   });
 });
 

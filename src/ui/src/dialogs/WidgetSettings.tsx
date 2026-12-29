@@ -4,6 +4,7 @@
 // tablet studio shows the same options in its left column (WidgetOptionsPanel, devices/studio/CardSettings.tsx), where
 // the device and its bar take care of the rest.
 import { flushSync } from "react-dom";
+import { ownChoice, showing } from "../shortcutCards";
 import { LivePreview, useDashboardArea } from "./LibraryPreview";
 import "./widgetLibrary.css";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
@@ -243,9 +244,9 @@ function WidgetOptions({ widget, draft, setDraft, preview, place }: {
     {widget.kind === "limits" && <ChoiceChips label={t("Anzeigen")} value={draft.limitsAgent ?? "both"}
       options={[["both", t("Codex und Claude")], ["codex", t("Nur Codex")], ["claude", t("Nur Claude")]] as const}
       onChange={(value) => setDraft({ ...draft, limitsAgent: value === "both" ? undefined : value })} />}
-    {widget.kind === "shortcuts" && <ChoiceChips label={t("Zeigt")} value={draft.shortcutIds ? "\n" : draft.shortcutGroup ?? ""}
-      options={[...(draft.shortcutIds ? [["\n", t("Eigene Auswahl")] as const] : []), ["", t("Alle Shortcuts")], ...[...new Set(profile.shortcuts.map((s) => s.group).filter((g): g is string => !!g))].map((g) => [g, g] as const)]}
-      onChange={(group) => { if (group !== "\n") setDraft({ ...draft, shortcutIds: undefined, shortcutGroup: group || undefined }); }} />}
+    {widget.kind === "shortcuts" && <ChoiceChips label={t("Zeigt")} value={draft.shortcutShows === "all" ? "" : !ownChoice(draft) && draft.shortcutGroup ? draft.shortcutGroup : "\n"}
+      options={[["\n", t("Eigene Auswahl")] as const, ["", t("Alle Shortcuts")] as const, ...[...new Set(profile.shortcuts.map((s) => s.group).filter((g): g is string => !!g))].map((g) => [g, g] as const)]}
+      onChange={(group) => setDraft(showing(draft, profile.shortcuts, group === "\n" ? { own: true } : { group: group || undefined }))} />}
     {widget.kind === "timer" && draft.timerMode !== "sleep" && <Toggle label={t("Nicht stören während der Timer läuft")} checked={draft.timerDnd ?? false} onChange={(timerDnd) => setDraft({ ...draft, timerDnd })} />}
     {widget.kind === "timer" && draft.timerMode !== "sleep" && <Toggle label={t("Alarm wiederholen, bis ich ihn beende")}
       detail={t("Der Ton klingt auf dem PC und auf Handys und Tablets, die den Timer zeigen, immer wieder, bis du ihn beendest – spätestens nach 30 Minuten hört er von selbst auf.")}

@@ -43,4 +43,4 @@ export const keptByWindows = (keys: string) => ["CTRL+ALT+DEL", "WIN+L"].include
 /** Keys to tap on the screen: letters from A to Z, so they are found whatever keyboard somebody knows. */
 export type KeyGroup = "letters" | "digits" | "function" | "more";
 export const keyRows = (group: KeyGroup): string[][] => (group === "letters" ? [[..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"]] : group === "digits" ? [[..."1234567890"]]
-  : group === "function" ? [["F1", "F2", "F3", "F4", "F5", "F6"], ["F7", "F8", "F9", "F10", "F11", "F12"]] : [["ENTER", "SPACE", "TAB", "ESC", "BACKSPACE"], ["DEL", "INS", "HOME", "END", "PRINTSCREEN"], ["LEFT", "UP", "DOWN", "RIGHT", "PGUP", "PGDN"]]);
+  : group === "function" ? [["F1", "F2", "F3", "F4", "F5", "F6"], ["F7", "F8", "F9", "F10", "F11", "F12"], ["F13", "F14", "F15", "F16", "F17", "F18"], ["F19", "F20", "F21", "F22", "F23", "F24"]] : [["ENTER", "SPACE", "TAB", "ESC", "BACKSPACE"], ["DEL", "INS", "HOME", "END", "PRINTSCREEN"], ["LEFT", "UP", "DOWN", "RIGHT", "PGUP", "PGDN"]]);

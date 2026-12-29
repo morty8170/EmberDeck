@@ -76,6 +76,24 @@ it("a link to a playlist is taken however it was copied", () => {
   expect(["https://open.spotify.com/playlist/abc123?si=x", "open.spotify.com/intl-de/album/Q1", "spotify:track:zZ9", "https://example.com/playlist/abc", ""].map(playlistOf)).toEqual(["spotify:playlist:abc123", "spotify:album:Q1", "spotify:track:zZ9", null, null]);
 });
 
+describe("the search says first what people mean", () => {
+  const german = { mikrofon: "mic:default", mikro: "mic:default", "mikro stumm": "mic:default", stummschalten: "volume:mute", "ton aus": "volume:mute", ton: "volume:mute", lautstärke: "volume:output", lauter: "volume:up", leiser: "volume:down", tastenkürzel: "pick:keys", "eigene tasten": "pick:keys", hotkey: "pick:keys",
+    kopieren: "keys:CTRL+C", webseite: "pick:url", url: "pick:url", ordner: "pick:folder", bildschirmfoto: "capture:screenshot", screenshot: "capture:screenshot", sperren: "power:lock", herunterfahren: "power:shutdown", neustart: "power:restart", bluetooth: "settings:bluetooth", wlan: "settings:wifi", kamera: "settings:camera",
+    drucker: "settings:printers", taskmanager: "tool:taskmgr", papierkorb: "tool:recyclebin", hdr: "hdr", helligkeit: "brightness", timer: "timer", "nicht stören": "dnd:deck", musik: "media:toggle", pause: "media:toggle", spielmodus: "settings:gamemode", standby: "power:sleep", "discord mikro": "discord:mute", auflegen: "discord:leave" };
+  const english = { microphone: "mic:default", mic: "mic:default", mute: "volume:mute", unmute: "volume:mute", "sound off": "volume:mute", volume: "volume:output", louder: "volume:up", quieter: "volume:down", hotkey: "pick:keys", copy: "keys:CTRL+C", website: "pick:url", url: "pick:url", folder: "pick:folder", screenshot: "capture:screenshot",
+    lock: "power:lock", "shut down": "power:shutdown", restart: "power:restart", bluetooth: "settings:bluetooth", wifi: "settings:wifi", camera: "settings:camera", printer: "settings:printers", "task manager": "tool:taskmgr", "recycle bin": "tool:recyclebin", hdr: "hdr", brightness: "brightness", timer: "timer", "do not disturb": "dnd:deck", "discord mute": "discord:mute" };
+  for (const [lang, words] of [["de", german], ["en", english]] as const) it.each(Object.entries(words))(`${lang}: „%s“`, (word, id) => {
+    setLanguage(lang);
+    expect(findDeeds(deedsOf(known(), all), word)[0]?.id).toBe(id);
+  });
+  it("„discord“ finds everything Discord can do, and two things never look the same", () => {
+    const found = findDeeds(deedsOf(known(), all), "discord").map(({ id }) => id);
+    expect(found).toEqual(expect.arrayContaining(["discord:mute", "discord:deafen", "discord:leave"]));
+    const seen = deedsOf(known(), all).filter(({ program, game }) => !program && !game).map(({ name, line }) => `${name} · ${line ?? ""}`);
+    expect(seen.filter((one, i) => seen.indexOf(one) !== i)).toEqual([]);
+  });
+});
+
 describe("a step in words", () => {
   it.each<[StepFields, string, string | undefined]>([
     [{ type: "app", target: "C:\\Apps\\Browser\\browser.exe" }, "Browser", undefined], [{ type: "app", target: "D:\\Tools\\Ding.exe" }, "Ding", undefined], [{ type: "url", target: "https://www.example.com/a/" }, "Example", "example.com/a"], [{ type: "folder", target: "D:\\Demo\\Downloads" }, "Downloads", "Ordner"],
@@ -126,9 +144,9 @@ describe("name and symbol", () => {
     expect(change({ label: "Ruhe" })).toMatchObject({ label: "Ruhe", sign: "micOff" });
     expect(change({ sign: "heart" })).toMatchObject({ label: "Mikro stumm", sign: "heart" });
   });
-  it("of several steps are those of the main thing", () => {
+  it("of several steps are those of the first, whatever comes after it", () => {
     const steps: StepFields[] = [{ type: "dnd", target: "deck", value: "on" }, { type: "wait", target: "time", value: 2 }, { type: "game", target: "steam:1" }];
-    expect([labelOf(steps, known()), labelOf(steps.slice(0, 2), known()), signOf(steps[2]!, known())]).toEqual(["Skyline Drift", "Nicht stören", "game"]);
+    expect([labelOf(steps, known()), labelOf(steps.slice(0, 2), known()), signOf(steps[2]!, known())]).toEqual(["Nicht stören", "Nicht stören", "game"]);
   });
   /** The head of a PNG that is so many pixels wide and high. */
   const png = (size: number) => "data:image/png;base64," + btoa("\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + String.fromCharCode(0, 0, size >> 8, size & 255, 0, 0, size >> 8, size & 255) + "\x08\x06\0\0\0");

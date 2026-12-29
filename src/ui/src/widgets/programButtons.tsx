@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ComponentType } from "react";
 import { useDeckActions, useSnapshot } from "../DeckContext";
 import type { ShortcutTilesProps } from "./Shortcuts";
+import "./programButtons.css";
 
 /** So long after a press nothing changes, and so long after a change a tap means what stood there before. */
 const REST = 600, FRESH = 350;
@@ -30,6 +31,6 @@ export function ProgramTiles({ Tiles, ...props }: ShortcutTilesProps & { Tiles: 
     look();
     return () => window.clearTimeout(timer);
   }, [wanted, shown]);
-  const ids = programs.find(({ exe }) => exe === shown)?.shortcuts;
-  return <div ref={box} style={{ display: "contents" }}><Tiles {...props} config={ids ? { shortcutIds: ids } : props.config} fresh={() => performance.now() - changed.current < FRESH} /></div>;
+  const page = programs.find(({ exe }) => exe === shown), ids = page?.shortcuts;
+  return <div ref={box} className="program-page" data-named={page ? "" : undefined}>{page && <small className="program-name" role="status">{page.name}</small>}<Tiles {...props} config={ids ? { shortcutIds: ids } : props.config} fresh={() => performance.now() - changed.current < FRESH} /></div>;
 }

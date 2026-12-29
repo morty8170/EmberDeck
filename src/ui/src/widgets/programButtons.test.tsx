@@ -44,6 +44,14 @@ describe("while it is on", () => {
     await front("leer");
     expect(names()).toEqual(["Wetter"]);
   });
+  it("says for which program the buttons are, and nothing while the usual ones show", async () => {
+    await show({ programs });
+    expect(document.querySelector(".program-name")).toBeNull();
+    await front("editor");
+    expect(document.querySelector(".program-name")!.textContent).toBe("Editor");
+    await front("browser");
+    expect(document.querySelector(".program-name")).toBeNull();
+  });
   it("the PC looks only while such a card is on the screen, however many there are", async () => {
     await render(<><ShortcutsWidget expanded config={{ programs }} /><ShortcutsWidget expanded config={{ programs }} /></>);
     await wait(30);

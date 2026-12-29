@@ -2,7 +2,7 @@
 // card changes with it, and nothing that is still needed anywhere goes.
 import { describe, expect, it } from "vitest";
 import { defaultProfile, newWidget, validateProfile } from "../../profile";
-import { cardShortcuts, maxOnCard, maxShortcuts } from "../../shortcutCards";
+import { cardShortcuts, maxOnCard, maxShortcuts, showing } from "../../shortcutCards";
 import type { Profile, Shortcut, WidgetConfig } from "../../types";
 import { addShortcut, changeShortcut, copyShortcut, hasRoom, moveShortcut, placesOf, removeShortcut, showShortcut, type Draft } from "./shortcutDoc";
 
@@ -47,6 +47,40 @@ describe("the first change of which buttons it shows, or of their order", () => 
     const draft = start(abc(), { shortcutGroup: "Work" });
     addShortcut(draft, page("n"));
     expect([ids(draft), draft.config.shortcutGroup, draft.profile.shortcuts.at(-1)!.group]).toEqual(["acn", "Work", "Work"]);
+  });
+});
+
+describe("a new button on one card", () => {
+  const card = (id: string, config: WidgetConfig = {}) => ({ ...newWidget("shortcuts"), id, config }), web = (id: string, over: Partial<Shortcut> = {}): Shortcut => ({ id, label: id, type: "url", target: "https://example.com/", ...over });
+  const profileOf = () => { const p = defaultProfile(); p.shortcuts = [web("a"), web("b", { group: "g" })]; p.layouts.standard = [{ id: "p", name: "P", widgets: [card("here"), card("usual"), card("all", { shortcutShows: "all" }), card("group", { shortcutGroup: "g" }), card("own", { shortcutIds: ["b"] })] }]; return p; };
+  const shows = (p: Profile) => Object.fromEntries(p.layouts.standard[0]!.widgets.map(({ id, config }) => [id, cardShortcuts(p.shortcuts, config).map((one) => one.id).join("")]));
+  it("leaves the others as they are; only one that shows all on purpose gets it", () => {
+    const p = profileOf(), before = shows(p);
+    addShortcut({ profile: p, config: p.layouts.standard[0]!.widgets[0]!.config }, web("n"));
+    expect(shows(p)).toEqual({ ...before, here: "abn", all: "abn" });
+    expect(() => validateProfile({ ...p, layouts: { ...p.layouts, standard: p.layouts.standard[0]!.widgets.map((one, i) => ({ id: `p${i}`, name: "P", widgets: [one] })) } })).not.toThrow();
+  });
+  it("on the card that shows all on purpose, it goes on doing that", () => {
+    const p = profileOf(), config = p.layouts.standard[0]!.widgets[2]!.config;
+    addShortcut({ profile: p, config }, web("n"));
+    expect([config, shows(p)]).toEqual([{ shortcutShows: "all" }, { here: "ab", usual: "ab", all: "abn", group: "b", own: "b" }]);
+    moveShortcut({ profile: p, config }, "n", 0);
+    expect(config).toEqual({ shortcutIds: ["n", "a", "b"] });
+  });
+  it("on a device's own copy, the PC's card stays as well", () => {
+    const p = profileOf();
+    addShortcut({ profile: p, config: {} }, web("n"));
+    expect(shows(p)).toMatchObject({ here: "ab", usual: "ab" });
+  });
+  it("one that belongs to one place only touches no card", () => {
+    const p = profileOf();
+    addShortcut({ profile: p, config: p.layouts.standard[0]!.widgets[0]!.config }, web("n", { own: true }));
+    expect(p.layouts.standard[0]!.widgets[1]!.config).toEqual({});
+  });
+  it("switching to all or a group and back brings the own choice back", () => {
+    const p = profileOf(), own = { shortcutIds: ["b"] }, all = showing(own, p.shortcuts, { group: undefined }), group = showing(own, p.shortcuts, { group: "g" });
+    expect([cardShortcuts(p.shortcuts, all).length, showing(all, p.shortcuts, { own: true }), cardShortcuts(p.shortcuts, group).length, showing(group, p.shortcuts, { own: true }).shortcutIds]).toEqual([2, { shortcutIds: ["b"], shortcutGroup: undefined }, 1, ["b"]]);
+    expect(showing({}, p.shortcuts, { own: true })).toEqual({ shortcutIds: ["a", "b"] });
   });
 });
 

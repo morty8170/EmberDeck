@@ -670,6 +670,7 @@ const configChecks: [field: string, bad: (c: Widget["config"], w: Widget) => boo
   ["limitsAgent", (c) => c.limitsAgent !== undefined && !["codex", "claude"].includes(c.limitsAgent)],
   ["shortcutGroup", (c) => c.shortcutGroup !== undefined && (typeof c.shortcutGroup !== "string" || c.shortcutGroup.length > 60)],
   ["shortcutIds", (c, w) => c.shortcutIds !== undefined && (w.kind !== "shortcuts" || !Array.isArray(c.shortcutIds) || c.shortcutIds.length > maxOnCard || !c.shortcutIds.every((id) => typeof id === "string" && id.length <= 100))],
+  ["shortcutShows", (c, w) => c.shortcutShows !== undefined && (w.kind !== "shortcuts" || !["all", "group"].includes(c.shortcutShows))],
   ["programsOff", (c) => c.programsOff !== undefined && c.programsOff !== true],
   ["programs", (c, w) => c.programs !== undefined && (w.kind !== "shortcuts" || !Array.isArray(c.programs) || c.programs.length > 20 || !c.programs.every(validProgram))],
   ["haEntities", (c) => c.haEntities !== undefined && (!Array.isArray(c.haEntities) || c.haEntities.length > 24 || c.haEntities.some((e) => typeof e !== "string" || e.length > 200))],

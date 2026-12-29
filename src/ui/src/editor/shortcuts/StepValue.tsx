@@ -5,6 +5,9 @@ import "../../locales/en-shortcut-editor";
 import { useId, type ReactNode } from "react";
 import { FolderOpen } from "lucide-react";
 import type { StepFields } from "../../actions/stepCheck";
+import { captureState, type CaptureScreen } from "../../capture/captureTypes";
+import { ScreenMap } from "../../capture/ScreenMap";
+import "../../capture/captureSettings.css";
 import { useDeckActions } from "../../DeckContext";
 import { t } from "../../i18n";
 import { unitText } from "../../numberFormat";
@@ -28,6 +31,18 @@ const by = (value: number, up: boolean, step: number) => (up ? (value < step ? v
 function Amount({ label, value, step = 5, min, max, say, onChange }: { label: string; value: number; step?: number; min: number; max: number; say: (value: number) => string; onChange: (value: number) => void }) {
   const go = (up: boolean) => onChange(Math.max(min, Math.min(max, by(value, up, step))));
   return <div className="we-group"><h4>{label}</h4><StepRow label={label} text={say(value)} less={value > min} more={value < max} onLess={() => go(false)} onMore={() => go(true)} /></div>;
+}
+
+/** Which screen a screenshot takes, on the same drawing of the desk as at the capture card. Only with more than one, or when it names one that is
+ * not there now. */
+function ShotScreen({ value, known, onChange }: { value: string | undefined; known: Known; onChange: (screen: string | undefined) => void }) {
+  const { run } = useDeckActions(), screens = captureState(known.snapshot.capture)?.screens ?? [], key = value?.slice("screen:".length), chosen = (screen: CaptureScreen) => (key === "main" ? screen.main : key !== undefined && screen.key === key);
+  if (screens.length < 2 && (value === undefined || screens.some(chosen))) return null;
+  const pick = async (screen: CaptureScreen) => { const own = screen.main ? "main" : screen.key ?? (await run("capture.screen", { monitorId: screen.monitor }))?.key; if (own) onChange(`screen:${own}`); };
+  return <div className="we-group"><h4>{t("Welcher Bildschirm")}</h4>
+    <Choices label={t("Welcher Bildschirm")} value={value === undefined ? "front" : "one"} onChange={(next) => { if (next === "front") onChange(undefined); else onChange("screen:main"); }} options={[{ id: "front", label: t("Wo du gerade arbeitest") }, { id: "one", label: t("Immer derselbe") }]} />
+    {value !== undefined && <ScreenMap screens={screens} chosen={chosen} onPick={(screen) => void pick(screen)} label={t("Welcher Bildschirm")} />}
+    {value !== undefined && !screens.some(chosen) && <p className="we-hint">{t("Der gewählte Bildschirm ist gerade nicht da.")}</p>}</div>;
 }
 
 /** A script or scene only starts; a thermostat on a button from before 0.36 keeps the one thing it has. */
@@ -61,6 +76,7 @@ export function StepValue({ step, known, pauses = 0, onChange }: { step: StepFie
       return <>{levels ? <Choices label={t("Was der Knopf macht")} value={level ? "level" : String(value)} onChange={(next) => set({ value: next === "level" ? 50 : next })} options={[...(["toggle", "on", "off"] as const).map((id) => ({ id: id as string, label: switchWords(step)[id] })), { id: "level", label: t("Stufe") }]} /> : switches()}
         {level && <Amount label={t("Welche Stufe")} value={value} min={0} max={100} say={percent} onChange={(n) => set({ value: n })} />}</>;
     }
+    case "capture": return target === "screenshot" ? <ShotScreen value={typeof value === "string" ? value : undefined} known={known} onChange={(screen) => { const { value: _old, ...rest } = step; onChange(screen ? { ...rest, value: screen } : rest); }} /> : null;
     case "claude": case "codex": return <>
       <TypedArea label={t("Diese Aufgabe bekommt die KI")} value={step.arguments ?? ""} max={2000} onWrite={(text) => set({ arguments: text })} />
       <div className="we-group"><h4>{t("In diesem Ordner")}</h4><button type="button" className="we-quiet" onClick={() => void run("project.pick").then((path) => { if (typeof path === "string" && path) set({ target: path }); })}><FolderOpen size={19} aria-hidden="true" /><span className="we-path">{target}</span></button></div>
@@ -69,4 +85,4 @@ export function StepValue({ step, known, pauses = 0, onChange }: { step: StepFie
   }
 }
 /** Whether StepValue has anything to show. */
-export const hasValue = ({ type, target }: Pick<StepFields, "type" | "target">) => ["hotkey", "text", "url", "volume", "mic", "dnd", "hdr", "oled", "brightness", "timer", "wait", "claude", "codex"].includes(type) || (type === "sleeptimer" && target !== "stop") || (type === "ha" && !onlyOne(target));
+export const hasValue = ({ type, target }: Pick<StepFields, "type" | "target">) => (type === "capture" && target === "screenshot") || ["hotkey", "text", "url", "volume", "mic", "dnd", "hdr", "oled", "brightness", "timer", "wait", "claude", "codex"].includes(type) || (type === "sleeptimer" && target !== "stop") || (type === "ha" && !onlyOne(target));

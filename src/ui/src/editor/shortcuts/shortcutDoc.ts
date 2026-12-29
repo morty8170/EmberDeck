@@ -4,7 +4,7 @@
 import { actionsOf } from "../../actions/actionsOf";
 import { keepForeign } from "../../actions/asking";
 import { storedPages } from "../../deviceLayouts";
-import { cardShortcuts, maxOnCard, maxShortcuts } from "../../shortcutCards";
+import { cardShortcuts, maxOnCard, maxShortcuts, ownChoice } from "../../shortcutCards";
 import type { Profile, Shortcut, WidgetConfig } from "../../types";
 
 /** The whole profile and the card in it that is changed. */
@@ -12,7 +12,17 @@ export interface Draft { profile: Profile; config: WidgetConfig }
 
 /** From now on the card has a choice of its own. A group it had stays: an older EmberDeck shows that. */
 function chosen({ profile, config }: Draft): string[] {
-  return config.shortcutIds ??= cardShortcuts(profile.shortcuts, config).map(({ id }) => id);
+  if (!config.shortcutIds || !ownChoice(config)) { config.shortcutIds = cardShortcuts(profile.shortcuts, config).map(({ id }) => id); delete config.shortcutShows; }
+  return config.shortcutIds;
+}
+/** A card nobody has chosen anything for keeps what it shows when another one gets a new button: its buttons become its choice. One that shows
+ * all on purpose, or a group, goes on getting new ones; so does one with more buttons than a choice can hold. */
+function othersStay({ profile, config }: Draft): void {
+  for (const { widgets } of storedPages(profile)) for (const { kind, config: other } of widgets) {
+    if (kind !== "shortcuts" || other === config || other.shortcutIds || other.shortcutShows || other.shortcutGroup) continue;
+    const ids = cardShortcuts(profile.shortcuts, other).map(({ id }) => id);
+    if (ids.length <= maxOnCard) other.shortcutIds = ids;
+  }
 }
 /** A card that showed everything may have had more than one with a choice of its own can hold: the last ones stay in the profile, but
  * not on this card. */
@@ -23,6 +33,9 @@ const place = (index: number | undefined, count: number) => Math.max(0, Math.min
 export const hasRoom = ({ profile, config }: Draft) => profile.shortcuts.length < maxShortcuts && cardShortcuts(profile.shortcuts, config).length < maxOnCard;
 
 export function addShortcut(draft: Draft, made: Shortcut, index?: number): void {
+  if (!made.own) othersStay(draft);
+  // It shows all on purpose: the new one comes by itself.
+  if (draft.config.shortcutShows === "all" && index === undefined && !made.own) { draft.profile.shortcuts.push(made); return; }
   const ids = chosen(draft), { shortcutGroup: group } = draft.config;
   draft.profile.shortcuts.push(group && !made.own ? { ...made, group } : made);
   ids.splice(place(index, ids.length), 0, made.id);

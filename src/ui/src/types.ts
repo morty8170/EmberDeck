@@ -99,6 +99,8 @@ export interface WidgetConfig {
   shortcutGroup?: string;
   /** Shortcuts: this card's own choice in its order, from the first change in its editor; it counts before the group. */
   shortcutIds?: string[];
+  /** Not its own choice, but on purpose all shortcuts (also ones that come later) or its group; the choice is kept meanwhile. */
+  shortcutShows?: "all" | "group";
   /** Shortcuts: which ones the card shows while a program is in front (`exe` lower case, without ".exe"); missing or empty = off.
    * Names programs of this PC: never sent to a device, never part of a profile for sharing. */
   programs?: { exe: string; name: string; shortcuts: string[] }[];

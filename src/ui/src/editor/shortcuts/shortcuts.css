@@ -9,7 +9,6 @@
 .we-reading { margin-bottom: 14px; }
 .we-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; unicode-bidi: plaintext; }
 /* As many hidden buttons as there are: they scroll in their own place, the card stays where it is. */
-[data-kind="shortcuts"] .we-hidden { max-height: min(30%, 164px); overflow: hidden auto; overscroll-behavior: contain; padding: 3px; }
 /* Keys are read whole: "Strg + Umschalt + T" in two lines where one has no room. */
 .we-layer[data-kind="shortcuts"] .we-tile > small { white-space: normal; text-wrap: balance; line-height: 1.2; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 

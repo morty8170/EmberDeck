@@ -9,7 +9,8 @@ vi.mock("../DeckContext", async (original) => ({ ...(await original<object>()), 
 import { fakeDeck } from "../test/fakeDeck";
 import { defaultProfile } from "../profile";
 import { useActionRunner } from "../CustomWidget";
-import { fullGrid, nameFit, shortcutGrid, ShortcutsWidget } from "./Shortcuts";
+import { linesOf } from "../textWidth";
+import { fullGrid, nameFit, namesNeed, shortcutGrid, ShortcutsWidget } from "./Shortcuts";
 import { allByRole, cleanup, click, getByRole, queryByRole, render } from "../test/dom";
 import { asRole } from "../test/roles";
 import type { Profile } from "../types";
@@ -70,7 +71,7 @@ describe("A name on a tile", () => {
     // 800 x 480: tiles of 92 px, where "Mikro stumm" was cut off.
     expect(lines(nameFit("Mikro stumm", 92, 90, 14, false, em))).toBe(2);
     expect(letters(nameFit("Mikro stumm", 92, 90, 14, false, em), 14)).toBe(14);
-    expect(lines(nameFit("Mikro stumm", 92, 60, 14, false, em))).toBe(1);
+    expect([lines(nameFit("Mikro stumm", 92, 60, 14, false, em)), lines(nameFit("Mikro stumm", 92, 67, 14, false, em))]).toEqual([1, 2]);
     for (const [w, h, font] of [[68, 60, 12], [92, 60, 14], [92, 90, 21]] as const) expect(letters(nameFit("Mikro stumm", w, h, font, false, em), font)).toBeGreaterThanOrEqual(12);
   });
   it("one long word gets smaller letters before it is cut", () => {
@@ -189,6 +190,24 @@ describe("Shortcuts card on the panel", () => {
     cleanup();
     await render(<ShortcutsWidget expanded />);
     expect(tiles()).toHaveLength(6);
+  });
+});
+
+describe("a grid that knows the names it holds", () => {
+  const em = (text: string) => text.length * .53, labels = ["Browser", "Einkaufsliste öffnen", "Aufnahme starten", "Open shopping list", "Mikro stumm"], need = namesNeed(labels, em);
+  it("never makes a tile on which one of them would be cut off, whatever the size of the card", () => {
+    for (let w = 150; w <= 900; w += 13) for (let h = 50; h <= 420; h += 11) for (const count of [5, 9, 16, 24]) {
+      const { cols, rows } = shortcutGrid(count, w, h, 8, 8, need), tw = Math.floor((w - (cols - 1) * 8) / cols), th = Math.floor((h - (rows - 1) * 8) / rows), beside = th < 60 && tw >= 108;
+      if (cols === 1 || th < 44) continue;
+      for (const label of labels) {
+        const style = nameFit(label, tw, th, 14, beside, em), size = parseFloat(String(style?.fontSize ?? 14)), room = tw - (beside ? 34 : 8), lines = style?.WebkitLineClamp === 2 ? 2 : 1;
+        expect(linesOf(label, room / (size * (style?.letterSpacing ? .95 : 1)), em), `${label} on ${tw} x ${th}`).toBeLessThanOrEqual(lines);
+      }
+    }
+  });
+  it("a very long name does not take the others' places", () => {
+    const long = namesNeed(["Ein wirklich sehr langer Name für einen einzigen Knopf"], em);
+    expect(shortcutGrid(8, 600, 300, 8, 8, long).cols).toBeGreaterThanOrEqual(4);
   });
 });
 

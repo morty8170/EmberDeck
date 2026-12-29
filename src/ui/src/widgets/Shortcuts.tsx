@@ -1,6 +1,6 @@
 // Shortcuts: programs, games, web pages and Windows settings as tiles; as many as fit, the rest behind "Alle" (on a phone
 // or tablet behind "+N", ShortcutsDevice.tsx).
-import { useContext, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { ExternalLink, Gamepad2, LayoutGrid, Monitor, Plus, Settings2 } from "lucide-react";
 import { useShotAnswer } from "../capture/shotAnswer";
 import { useDeckActions, useProfile } from "../DeckContext";
@@ -10,7 +10,7 @@ import { signs } from "../editor/lateSigns";
 import { inCard, lazyModule, lazyPart, useModule } from "../lazyPart";
 import { notOnPhone } from "../notOnPhone";
 import { runShortcut } from "../runShortcut";
-import { cardShortcuts } from "../shortcutCards";
+import { cardShortcuts, ownChoice } from "../shortcutCards";
 import { hostRole } from "../transport";
 import { emWidth, linesOf } from "../textWidth";
 import type { Shortcut, WidgetConfig } from "../types";
@@ -52,21 +52,25 @@ export function fullGrid(count: number, width: number, height: number, gapX: num
 }
 /** The least letters of a name, and the widest a tile gets for the sake of one: a very long name does not take the others' places. */
 const LEAST = 12, WIDEST = 120, WIDEST_LOW = 160;
+/** What a tile's edge and margins take, with 2 px to spare; beside the symbol that and the gap as well (design/details.css, controlCards.css). */
+const UNDER = 10, SIDE = 36;
+/** The lines of a name in two of them stand this close, and the lowest tile that holds the symbol, the gap and both. */
+const LINE = 1.15, TWO = 67;
 /** How wide the names are in the least letters: in two lines, and in one. */
 export function namesNeed(labels: readonly string[], em: (text: string) => number): { two: number; one: number } {
   const of = (text: string) => em(text) * LEAST;
   return { two: Math.max(0, ...labels.map((label) => { const words = label.trim().split(/\s+/); return Math.min(...words.map((_, i) => Math.max(of(words.slice(0, i + 1).join(" ")), i + 1 < words.length ? of(words.slice(i + 1).join(" ")) : 0))); })), one: Math.max(0, ...labels.map((label) => of(label.trim()))) };
 }
 const noNames = { two: 0, one: 0 };
-/** The narrowest tile of this height on which every name is whole: in two lines under the symbol; on a low one in one line, beside the
- * symbol or, where that is enough, under it. */
-const leastTile = (h: number, { two, one }: { two: number; one: number }) => (h >= 60 ? Math.max(NARROW, Math.min(WIDEST, two + 10)) : one + 10 < BESIDE && one > 0 ? Math.max(NARROW, one + 10) : Math.max(BESIDE, Math.min(WIDEST_LOW, one + 32)));
+/** The narrowest tile of this height on which every name is whole: in two lines under the symbol, in one where there is no height for
+ * two; on a low one in one line, beside the symbol or, where that is enough, under it. */
+const leastTile = (h: number, { two, one }: { two: number; one: number }) => (h >= TWO ? Math.max(NARROW, Math.min(WIDEST, two + UNDER)) : h >= 60 ? Math.max(NARROW, Math.min(WIDEST_LOW, one + UNDER)) : one + UNDER < BESIDE && one > 0 ? Math.max(NARROW, one + UNDER) : Math.max(BESIDE, Math.min(WIDEST_LOW, one + SIDE)));
 /** Columns and rows for `count` shortcuts in the card's inner size: all of them where they fit (fullGrid). Otherwise the
  * names keep their room (ROOMY, BESIDE) and the rest is behind "Alle", which takes one place like any tile; where only one
  * row or one such column fits the tiles get NARROW (each column more is a shortcut more). */
 export function shortcutGrid(count: number, width: number, height: number, gapX: number, gapY: number, need = noNames) {
   // A tile high enough for the name under the symbol, or a low one (a finger's 44 px) with room for the name beside it.
-  const full = fullGrid(count, width, height, gapX, gapY, (w, h) => h >= 44 && w >= (h >= 60 ? leastTile(h, need) : Math.max(BESIDE, Math.min(WIDEST_LOW, need.one + 32))));
+  const full = fullGrid(count, width, height, gapX, gapY, (w, h) => h >= 44 && w >= (h >= 60 ? leastTile(h, need) : Math.max(BESIDE, Math.min(WIDEST_LOW, need.one + SIDE))));
   if (full) return full;
   // Two rows of a finger's height (44 px) before one taller one; 60 px per row from there on.
   const minRow = height < 120 + gapY ? 44 : 60;
@@ -77,15 +81,15 @@ export function shortcutGrid(count: number, width: number, height: number, gapX:
   return { cols, rows: Math.min(Math.ceil(count / cols), maxRows) };
 }
 
-const twoLines: CSSProperties = { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 2, whiteSpace: "normal", textWrap: "balance" };
+const twoLines: CSSProperties = { lineHeight: LINE, display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 2, whiteSpace: "normal", textWrap: "balance" };
 /** A name on a tile of this size, whose letters are `font` px (`em` measures it in them): a second line where the tile is high enough,
  * then smaller letters, never below 12 px, before a word would be cut off. Undefined: it has room as it is. `beside`: it stands
  * beside the symbol. */
 export function nameFit(label: string, width: number, height: number, font: number, beside: boolean, em: (text: string) => number): CSSProperties | undefined {
-  // The symbol as the styles draw it (design/dashboard.css).
-  const room = width - (beside ? 32 : 10), sign = Math.max(20, Math.min(34, 8 + width * .14)), text = label.trim();
+  // The symbol as the styles draw it (design/dashboard.css): never more than 46 % of the tile inside its margins.
+  const room = width - (beside ? SIDE : UNDER), sign = Math.min(Math.max(20, Math.min(34, 8 + width * .14)), .46 * (height - 8)), text = label.trim();
   for (let size = font; ; size = Math.max(12, size - .5)) {
-    const lines = linesOf(text, room / size, em), high = !beside && sign + 2.35 * size + 9 <= height, fit = size < font ? { fontSize: size } : undefined;
+    const lines = linesOf(text, room / size, em), high = !beside && sign + 2 * LINE * size + 12 <= height, fit = size < font ? { fontSize: size } : undefined;
     if (lines === 1) return fit;
     if (high && lines === 2) return { ...fit, ...twoLines };
     // The least letters, a little closer together.
@@ -98,7 +102,7 @@ export interface ShortcutTilesProps {
   expanded?: boolean;
   onOpen?: () => void;
   /** Which ones this card shows (shortcutCards.ts), also in the dialog its "Alle" opens (`expanded`). */
-  config?: Pick<WidgetConfig, "shortcutIds" | "shortcutGroup" | "programs" | "programsOff">;
+  config?: Pick<WidgetConfig, "shortcutIds" | "shortcutGroup" | "shortcutShows" | "programs" | "programsOff">;
   /** They have only just come: a tap still means what stood there before. */
   fresh?: () => boolean;
 }
@@ -112,8 +116,8 @@ function ShortcutTiles({ expanded = false, onOpen, config = {}, fresh }: Shortcu
   const profile = useProfile();
   // The widget shows as many shortcuts as fit (at least 44 px high in two short rows, otherwise 60 px); "Alle" only
   // appears when some do not fit.
-  const all = cardShortcuts(profile.shortcuts, config), group = config.shortcutIds ? undefined : config.shortcutGroup;
-  const labels = all.map(({ label }) => label).join("\n");
+  const all = cardShortcuts(profile.shortcuts, config), group = ownChoice(config) || config.shortcutShows === "all" ? undefined : config.shortcutGroup;
+  const labels = all.map(({ label }) => label).join("\n"), again = useRef<(() => void) | null>(null);
   const box = useRef<HTMLDivElement>(null), id = useContext(WidgetIdContext);
   const device = hostRole() !== "panel";
   // `beside`: low tiles with the name beside the symbol (design/details.css).
@@ -137,11 +141,14 @@ function ShortcutTiles({ expanded = false, onOpen, config = {}, fresh }: Shortcu
       const w = Math.floor((width - (next.cols - 1) * gapX) / next.cols), h = Math.floor((height - (next.rows - 1) * gapY) / next.rows), beside = h < 60 && w >= BESIDE;
       setLayout((old) => old && old.cols === next.cols && old.rows === next.rows && old.beside === beside && old.w === w && old.h === h && old.font === font && old.weight === weight ? old : { ...next, beside, w, h, font, weight });
     };
+    again.current = measure;
     const observer = new ResizeObserver(measure); observer.observe(element); measure();
     return () => observer.disconnect();
   }, [expanded, all.length, labels]);
+  // Other columns, or names beside the symbol: the styles have other letters for them.
+  useLayoutEffect(() => { again.current?.(); }, [layout?.cols, layout?.rows, layout?.beside]);
   // Nothing to show, or a chosen group without shortcuts (renamed, or its last one deleted): say so.
-  const favourites = !profile.shortcuts.length || !!config.shortcutIds, edit = device || !id ? undefined : () => editWidget({ id });
+  const favourites = !profile.shortcuts.length || ownChoice(config), edit = device || !id ? undefined : () => editWidget({ id });
   const empty = !all.length && favourites ? <Empty icon={Gamepad2} title={t("Platz für deine Favoriten")} action={edit} actionLabel={t("Shortcuts aussuchen")} actionIcon={Plus} />
     : !all.length && <Empty icon={LayoutGrid} title={t("Keine Shortcuts in der Gruppe {name}", { name: group ?? "" })}
       detail={t("Shortcuts einer Gruppe zuordnen oder in den Widget-Einstellungen eine andere Gruppe wählen.")}
