@@ -111,6 +111,8 @@
 /* What is there for the PC's cards only, in a line below everything else (OnlyOnPc.tsx). An area is chosen with the mouse at the PC: the
    capture card of a device has no key for it. */
 .app .card-options > .card-only-pc { margin: 18px 0 0; }
+/* As everything beside a part that is still being loaded (dialogs/widgetLibrary.css). */
+.card-config:has(.own-late) ~ .card-only-pc { visibility: hidden; }
 .app .card-settings .screen-area { display: none; }
 /* Everything stands on the same step of ink as the choices there; the rows of a list are parted by a line. */
 :root[data-ultra] .app .card-settings {

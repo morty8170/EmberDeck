@@ -2,6 +2,9 @@
    options and the way to set up an integration. Side by side on landscape screens with room, else list first and the
    preview as a page of its own. Fixed colours follow the theme through the build's colour step (themableColors.ts). */
 
+/* A card's settings while a part of them is still being loaded (`late`, FeatureSettings.tsx): the rest comes with it. */
+.u-config:has(.own-late) > :last-child { visibility: hidden; }
+
 /* The window keeps its height; the list and the preview's controls scroll inside it, "Hinzufügen" stays in view. */
 .app .dialog.wide.library-dialog { width: min(1320px, 100%); height: calc(100dvh - 48px); }
 .app .library-dialog .dialog-content { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
