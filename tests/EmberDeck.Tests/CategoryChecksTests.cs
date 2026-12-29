@@ -197,7 +197,7 @@ public sealed class CategoryChecksTests
         CredentialStore.TestStore.Value = new();
         Assert.Equal((1500, 2500), (CategoryChecks.CheckLimit.TotalMilliseconds, CategoryChecks.TotalLimit.TotalMilliseconds));
         var watch = Stopwatch.StartNew();
-        var checks = await CategoryChecks.RunAsync(category, ProblemRulesTests.Facts(), CancellationToken.None);
+        var checks = await CategoryChecks.RunAsync(category, ProblemRulesTests.Facts(), CancellationToken.None, new CheckSources(Capture: () => []));
         // Real time is the subject here (the real checks of this PC under the real limit): the ten seconds beside it are for
         // a busy PC to get its turn. What the limits do to the millisecond says AHangingOrFailingCheckGivesUnknown.
         Assert.True(watch.Elapsed < CategoryChecks.TotalLimit + TimeSpan.FromSeconds(10), $"{watch.Elapsed}");
@@ -206,17 +206,17 @@ public sealed class CategoryChecksTests
         Assert.True(checks.ContainsKey("system") && checks.ContainsKey("webview") && checks.ContainsKey("ms"));
         var expected = category switch
         {
-            null or "other" => new[] { "display", "sensors", "integrations", "update" },
+            null or "other" => new[] { "display", "sensors", "integrations", "update", "capture" },
             "start" => ["display", "update"],
-            "display" => ["display"],
-            "widget" => ["display", "sensors", "integrations"],
+            "display" => ["display", "capture"],
+            "widget" => ["display", "sensors", "integrations", "capture"],
             "smarthome" or "agents" or "media" => ["integrations"],
             "sensors" => ["sensors"],
             "update" => ["update"],
-            "performance" => ["display", "sensors"],
+            "performance" => ["display", "sensors", "capture"],
             _ => [],
         };
-        Assert.Equal(expected.Order(), new[] { "display", "sensors", "integrations", "update" }.Where(checks.ContainsKey).Order());
+        Assert.Equal(expected.Order(), new[] { "display", "sensors", "integrations", "update", "capture" }.Where(checks.ContainsKey).Order());
         // The facts' webview version is used as it is (no second query).
         Assert.Equal("143.0.3650.80", ReportFacts.Str(checks, "webview.version"));
     }
@@ -246,6 +246,27 @@ public sealed class CategoryChecksTests
         facts["checks"] = checks;
         Assert.Contains(ProblemRules.Evaluate(facts, "update"), f => f.Rule == "UPD-CHECK");
         Assert.Contains(ProblemRules.Evaluate(facts, "display"), f => f.Rule == "DSP-MISSING");
+    }
+
+    /// <summary>Captures (capture-design 15.4): words of their own lists, counts and yes or no; whatever else comes in does not go out.</summary>
+    [Fact]
+    public void CapturesAreToldInStatesCountsAndCodesOnly()
+    {
+        var good = CategoryChecks.CaptureCheck(JsonNode.Parse("""
+            { "shots": "ok", "clips": "noEncoder", "mode": "games", "state": "paused", "reason": "battery", "quality": "full", "used": "normal", "sound": false, "seconds": 60,
+              "encoderOk": true, "screens": 3, "kept": 24, "waiting": 2, "shotFolder": "own", "clipFolder": "cloud", "spaceLow": true, "lastError": "gone" }
+            """)!.AsObject());
+        AssertFixedFields(good);
+        Assert.Equal("""{"shots":"ok","clips":"noEncoder","mode":"games","state":"paused","reason":"battery","quality":"full","used":"normal","sound":false,"seconds":60,"encoderOk":true,"screens":3,"kept":24,"waiting":2,"shotFolder":"own","clipFolder":"cloud","spaceLow":true,"lastError":"gone"}""", good.ToJsonString());
+        var names = new JsonObject();
+        foreach (var (field, _) in good) names[field] = @"D:\Privat\Skyline Drift";
+        foreach (var other in new[] { "title", "game", "folder" }) names[other] = "Skyline Drift";
+        var told = CategoryChecks.CaptureCheck(names);
+        AssertFixedFields(told);
+        Assert.Equal(good.Select(f => f.Key), told.Select(f => f.Key));
+        Assert.DoesNotContain("Skyline", told.ToJsonString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("Privat", told.ToJsonString(), StringComparison.Ordinal);
+        AssertFixedFields(CategoryChecks.CaptureCheck([]));
     }
 
     [Fact]

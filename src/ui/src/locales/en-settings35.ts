@@ -8,7 +8,7 @@ export const enSettings35: Record<string, string> = {
   "Screenshots, Ordner, Taste": "Screenshots, folder, key",
   "Gleich kopieren": "Copy right away",
   "Speicherort": "Save to",
-  "Letzte Aufnahmen ansehen": "Show recent captures",
+  "Letzte Aufnahmen ansehen": "Show recent captures", "Ton vom PC": "PC sound",
   "Größte freie Fläche: {w} × {h} Felder": "Largest free area: {w} × {h} cells",
   "Größe in Feldern (Breite × Höhe)": "Size in cells (width × height)",
   "{w} × {h} Felder": "{w} × {h} cells",

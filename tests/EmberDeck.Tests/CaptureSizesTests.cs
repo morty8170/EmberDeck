@@ -5,6 +5,23 @@ namespace EmberDeck.Tests;
 /// <summary>Encoded sizes, file sizes and the memory limit: the numbers of the design's table.</summary>
 public sealed class CaptureSizesTests
 {
+    /// <summary>The threat model (T44) names it: what a device can write at most, whatever the screen, the quality and the memory, also with
+    /// pictures that take more than the mean rate.</summary>
+    [Fact]
+    public void No_clip_is_larger_than_1100_megabytes_so_a_device_writes_at_most_33_GB_an_hour()
+    {
+        var largest = 0L;
+        foreach (var (width, height) in new[] { (1280, 720), (1920, 1080), (2560, 1440), (3440, 1440), (3840, 1600), (3840, 2160), (5120, 1440), (5120, 2880), (7680, 4320), (2160, 3840) })
+            foreach (var quality in Enum.GetValues<CaptureQuality>())
+                foreach (var seconds in CaptureService.Lengths)
+                    largest = Math.Max(largest, CaptureSizes.RingBytes(CaptureSizes.For(width, height, CaptureSizes.Used(width, height, quality, seconds, 128L << 30)), seconds));
+        Assert.InRange(largest, 900_000_000, 1_100_000_000);
+        Assert.Equal((30, 120), (CaptureAllowance.ClipsPerHour, CaptureAllowance.ShotsPerHour));
+        var model = Repository.Read("docs/security/THREAT_MODEL.md");
+        Assert.Contains("höchstens 1,1 GB", model, StringComparison.Ordinal);
+        Assert.Contains("höchstens 33 GB in der Stunde", model, StringComparison.Ordinal);
+    }
+
     private const long GB = 1L << 30;
 
     [Theory]
@@ -65,14 +82,14 @@ public sealed class CaptureSizesTests
     }
 
     [Fact]
-    public void The_ring_takes_two_seconds_more_and_five_percent()
+    public void The_ring_takes_two_seconds_more_and_room_for_busy_pictures()
     {
-        // (16,718,400 + 192,000 bits) x 32 s / 8 x 1.05
-        Assert.Equal(71_023_680, CaptureSizes.RingBytes(CaptureSizes.For(3440, 1440, CaptureQuality.Normal), 30));
+        // (16,718,400 + 192,000 bits) x 32 s / 8 x 1.2
+        Assert.Equal(81_169_920, CaptureSizes.RingBytes(CaptureSizes.For(3440, 1440, CaptureQuality.Normal), 30));
     }
 
     [Theory]
-    [InlineData(4, 3440, 1440, 30, "Full", "Full")] [InlineData(4, 3440, 1440, 120, "Full", "Full")] [InlineData(4, 2560, 1440, 300, "Full", "Normal")] [InlineData(4, 3440, 1440, 300, "Full", "Small")] [InlineData(4, 1920, 1080, 300, "Normal", "Normal")]
+    [InlineData(4, 3440, 1440, 30, "Full", "Full")] [InlineData(4, 3440, 1440, 120, "Full", "Normal")] [InlineData(4, 2560, 1440, 300, "Full", "Small")] [InlineData(4, 3440, 1440, 300, "Full", "Small")] [InlineData(4, 1920, 1080, 300, "Normal", "Small")] [InlineData(4, 1920, 1080, 120, "Normal", "Normal")]
     [InlineData(8, 3440, 1440, 120, "Full", "Full")] [InlineData(8, 3440, 1440, 300, "Full", "Normal")] [InlineData(32, 3440, 1440, 300, "Full", "Normal")] [InlineData(32, 2560, 1440, 300, "Full", "Full")]
     [InlineData(32, 1920, 1080, 15, "Small", "Small")] [InlineData(1, 3840, 2160, 300, "Full", "Small")]
     public void Too_much_memory_lowers_the_quality_and_never_the_time(int gigabytes, int width, int height, int seconds, string wanted, string used)
@@ -86,6 +103,9 @@ public sealed class CaptureSizesTests
     public void What_the_person_reads()
     {
         Assert.Equal(200, CaptureSizes.ShownMemory(CaptureSizes.For(3440, 1440, CaptureQuality.Normal), 30));
+        // Never less than what was measured in the whole program with 15 s.
+        foreach (var (width, height, quality, measured) in new[] { (1920, 1080, CaptureQuality.Small, 77), (1920, 1080, CaptureQuality.Normal, 118), (3440, 1440, CaptureQuality.Normal, 163), (3440, 1440, CaptureQuality.Full, 214) })
+            Assert.InRange(CaptureSizes.ShownMemory(CaptureSizes.For(width, height, quality), 15), measured, measured + 100);
         Assert.Equal(0, CaptureSizes.ShownMemory(CaptureSizes.For(3440, 1440, CaptureQuality.Full), 300) % 50);
         int Shown(double megabytes) => CaptureSizes.ShownMegabytes((long)(megabytes * 1e6));
         Assert.Equal((8, 16, 19), (Shown(7.9), Shown(15.7), Shown(19.4)));

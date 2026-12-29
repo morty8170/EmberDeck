@@ -20,10 +20,10 @@ import type { CaptureSettings as Settings, CaptureState } from "./captureTypes";
 const hex = (n: number) => `${n}`.padStart(16, "0");
 const state: CaptureState = { shots: "ok", clips: "unchecked", missing: [], game: false, busy: null, result: null, waiting: null, last: null, since: 0, count: 0,
   screens: [{ monitor: "a", place: "left", number: 1, key: null, main: true }, { monitor: "b", place: "right", number: 2, key: null, main: false }, { monitor: "c", place: "deck", number: 3, key: hex(3), main: false }],
-  replay: { mode: "off", asked: false, state: "off", holds: 0, microphone: false, memory: 0 } };
+  replay: { mode: "off", asked: false, state: "off", holds: 0, memory: 0 } };
 const monitor = (id: string, x: number, width: number, height: number, primary = false) => ({ id, deviceName: id, primary, x, y: 0, width, height, scale: 1 });
 const snapshot = { ...emptySnapshot, capture: state, monitors: [monitor("a", 0, 2560, 1440, true), monitor("b", 2560, 1920, 1080), monitor("c", 4480, 1540, 720)] };
-const settings = (more: Partial<Settings> = {}): Settings => ({ mode: "off", clipScreen: "auto", quality: "normal", used: "normal", sound: true, microphone: false, copy: true, seconds: 30, megabytes: { small: 16, normal: 65, full: 110 }, memory: 200,
+const settings = (more: Partial<Settings> = {}): Settings => ({ mode: "off", clipScreen: "auto", quality: "normal", used: "normal", sound: true, copy: true, seconds: 30, megabytes: { small: 16, normal: 65, full: 110 }, memory: 200,
   shotFolder: { label: "Bilder › EmberDeck", own: false, cloud: false, ok: true }, clipFolder: { label: "Videos › EmberDeck", own: false, cloud: false, ok: true }, hotkeys: { shot: null, clip: null }, hotkeyStatus: {}, ...more });
 const asked = (method: string) => fakeDeck.actions.run.mock.calls.filter(([name]) => name === method).map(([, args]) => args);
 const said = () => fakeDeck.actions.toast.mock.calls.map(([text]) => text);
@@ -34,11 +34,17 @@ afterEach(() => { cleanup(); setLanguage("de"); vi.restoreAllMocks(); });
 
 describe("the screens of a card", () => {
   const show = async (keys: string[] | undefined) => { const change = vi.fn(); await render(<CaptureCardSettings keys={keys} onChange={change} />); return change; };
-  const screens = () => allByRole("button").filter((b) => b.classList.contains("screen-tile")).map((b) => [nameOf(b), b.getAttribute("aria-pressed")]);
+  const screens = () => allByRole("button").filter((b) => b.matches(".screen-tile:not(.screen-area)")).map((b) => [nameOf(b), b.getAttribute("aria-pressed")]);
 
   it("stand there by place and size, the main one chosen to begin with", async () => {
     await show(undefined);
     expect(screens()).toEqual([["Links, 2560 × 1440, Hauptbildschirm", "true"], ["Rechts, 1920 × 1080", "false"], ["EmberDeck, 1540 × 720", "false"]]);
+  });
+
+  it("say once that one is the main screen", async () => {
+    fakeDeck.actions.patchSnapshot({ capture: { ...state, screens: [{ ...state.screens[0], place: "only" }, state.screens[2]] } });
+    await render(<CaptureCardSettings keys={["screen:main"]} onChange={() => undefined} />);
+    expect([...document.querySelectorAll(".screen-map > .screen-tile")].map((tile) => [nameOf(tile as HTMLElement), tile.textContent!.split("Hauptbildschirm").length - 1])).toEqual([["Hauptbildschirm, 2560 × 1440", 1], ["EmberDeck, 1540 × 720", 0]]);
   });
 
   it("become keys with a tap; one this PC has no key for yet gets one", async () => {
@@ -59,9 +65,9 @@ describe("the screens of a card", () => {
   });
 
   it("say why the last one stays and a seventh does not come", async () => {
-    const change = await show(undefined);
+    const change = await show(["screen:main"]);
     await click(getByRole("button", /^Links/));
-    expect(said()).toEqual(["Eine Taste braucht die Karte."]);
+    expect(said()).toEqual(["Die Karte braucht mindestens eine Taste."]);
     cleanup();
     await show(["screen:main", ...[11, 12, 13, 14, 15].map((n) => `screen:${hex(n)}`)]);
     await click(getByRole("button", /^EmberDeck/));
@@ -91,6 +97,99 @@ it("another screen takes the place of one that is gone, straight from the card",
   expect(queryByRole("region")).toBeNull();
 });
 
+it("an area or a window is a key like every other one, chosen below the screens", async () => {
+  const change = vi.fn();
+  await render(<CaptureCardSettings keys={["screen:main"]} onChange={change} />);
+  const area = getByRole("button", /^Bereich oder Fenster/);
+  expect(area.getAttribute("aria-pressed")).toBe("false");
+  await click(area);
+  expect(change).toHaveBeenCalledWith(["screen:main", "area"]);
+});
+
+describe("the length of clips on a card", () => {
+  it("is chosen beside the screens, several of them, each a key of its own", async () => {
+    const change = vi.fn();
+    await render(<CaptureCardSettings keys={undefined} onChange={change} />);
+    const lengths = getByRole("group", "Clip der letzten Sekunden");
+    expect(allByRole("button", lengths).map((b) => [b.textContent, b.getAttribute("aria-pressed")])).toEqual([["15 s", "false"], ["30 s", "true"], ["1 Min", "false"], ["2 Min", "false"], ["5 Min", "false"]]);
+    await click(getByRole("button", "5 Min", lengths));
+    await click(getByRole("button", "30 s", lengths));
+    expect(change.mock.calls).toEqual([[["screen:main", "clip:30", "clip:300"]], [["screen:main"]]]);
+  });
+
+  it("says why clips do not work on this PC, and can be chosen all the same", async () => {
+    fakeDeck.actions.patchSnapshot({ capture: { ...state, clips: "noEncoder" } });
+    await render(<CaptureCardSettings keys={undefined} onChange={vi.fn()} />);
+    expect(document.body.textContent).toContain("Keine passende Grafikkarte. Clips würden diesen PC bremsen. Screenshots gehen.");
+  });
+});
+
+describe("the part about the last seconds", () => {
+  const on: CaptureState = { ...state, clips: "ok", replay: { mode: "games", asked: true, state: "waiting", holds: 60, memory: 250 } };
+  const show = async (capture: CaptureState, now = settings()) => {
+    fakeDeck.actions.patchSnapshot({ capture });
+    fakeDeck.actions.run.mockImplementation(async (method, args) => method === "capture.settings" ? now : method === "capture.configure" ? (now = { ...now, ...(args as object) }) : method === "capture.screen" ? { key: hex(2) } : true);
+    await render(<CaptureSettings />);
+  };
+  const radios = (name: string) => allByRole("radio", getByRole("radiogroup", name)).map((b) => [b.textContent, b.getAttribute("aria-checked")]);
+
+  it("switches it, says how it stands and what it takes; every row stays usable while it is off", async () => {
+    await show(state);
+    expect(radios("Letzte Sekunden bereithalten")).toEqual([["Aus", "true"], ["Nur in Spielen", "false"], ["Immer", "false"]]);
+    expect(radios("Qualität der Clips")).toEqual([["Klein", "false"], ["Normal", "true"], ["Volle Größe", "false"]]);
+    await click(allByRole("radio").find((b) => b.textContent === "Immer")!);
+    expect(asked("capture.replay")).toEqual([{ mode: "always" }]);
+    await act(async () => { fakeDeck.actions.patchSnapshot({ capture: on }); });
+    expect(document.body.textContent).toContain("Gerade läuft kein Spiel. Sobald eins startet, geht es von selbst los. Bis du tippst, bleibt alles im Arbeitsspeicher, etwa 250 MB. EmberDeck lädt nichts hoch.");
+    await act(async () => { fakeDeck.actions.patchSnapshot({ capture: { ...on, replay: { ...on.replay, holds: 0, state: "off" } } }); });
+    expect(document.body.textContent).toContain("Noch braucht sie niemand:");
+  });
+
+  it("always says what is on a clip, also with one screen, and that it is running", async () => {
+    const one = { ...on, screens: [{ ...on.screens[0], place: "only" as const }] };
+    await show(one);
+    expect(document.querySelector("[aria-label='Bildschirm für Clips']")).toBeNull();
+    expect(document.body.textContent).toContain("Im Clip ist der ganze Bildschirm, auch private Fenster und Nachrichten. „Nur in Spielen“ gilt, solange das Spiel läuft, auch wenn es minimiert ist.");
+    expect(document.body.textContent).toContain("Dein Mikrofon wird nicht aufgenommen.");
+    for (const now of ["running", "held"] as const) {
+      await act(async () => { fakeDeck.actions.patchSnapshot({ capture: { ...one, replay: { ...one.replay, state: now } } }); });
+      expect([now, allByRole("status").map((s) => s.textContent)]).toEqual([now, ["Läuft gerade. "]]);
+    }
+  });
+
+  it("says beside the shortcut for clips why it would save nothing now", async () => {
+    const keys = settings({ hotkeys: { shot: "Ctrl+Alt+F9", clip: "Ctrl+Alt+F10" }, hotkeyStatus: { shot: "ok", clip: "ok" } });
+    await show({ ...on, replay: { ...on.replay, mode: "off", state: "off" } }, keys);
+    const rows = () => [...document.querySelectorAll(".hotkey-row")].map((row) => [row.querySelector(".hotkey-states")?.textContent, row.querySelectorAll(".hotkey-states svg").length]);
+    expect(rows()).toEqual([["aktiv", 1], ["Clips sind aus", 0]]);
+    await act(async () => { fakeDeck.actions.patchSnapshot({ capture: on }); });
+    expect(rows()[1]).toEqual(["Clips warten auf ein Spiel", 0]);
+    await act(async () => { fakeDeck.actions.patchSnapshot({ capture: { ...on, replay: { ...on.replay, state: "running" } } }); });
+    expect(rows()[1]).toEqual(["aktiv", 1]);
+    // Windows' own no is the more important one.
+    cleanup();
+    await show({ ...on, replay: { ...on.replay, mode: "off", state: "off" } }, settings({ hotkeys: { shot: null, clip: "Ctrl+Alt+F10" }, hotkeyStatus: { clip: "belegt" } }));
+    expect(rows()[1]).toEqual(["von anderem Programm belegt", 0]);
+  });
+
+  it("takes quality, screen and sound one by one, and says when memory lowers the quality", async () => {
+    await show(on, settings({ quality: "full", used: "normal", seconds: 300 }));
+    expect(document.body.textContent).toContain("30 s sind etwa 110 MB, mit „Klein“ etwa 16 MB. Für 5 Min nimmt EmberDeck „Normal“, sonst reicht der Speicher nicht.");
+    await click(allByRole("radio").find((b) => b.textContent === "Klein")!);
+    expect(radios("Bildschirm für Clips")).toEqual([["Automatisch", "true"], ["Links", "false"], ["Rechts", "false"]]); // never EmberDeck's own
+    await click(allByRole("radio").find((b) => b.textContent === "Rechts")!);
+    await click(getByRole("switch", "Ton vom PC"));
+    expect(asked("capture.screen")).toEqual([{ monitorId: "b" }]);
+    expect(asked("capture.configure")).toEqual([{ quality: "small" }, { clipScreen: hex(2) }, { sound: false }]);
+  });
+
+  it("is one sentence where clips do not work", async () => {
+    await show({ ...on, clips: "windows11" });
+    expect(document.body.textContent).toContain("Clips brauchen Windows 11. Screenshots gehen auch hier.");
+    expect(document.querySelector("[role=radiogroup]")).toBeNull();
+  });
+});
+
 describe("the section Aufnahme", () => {
   let now = settings();
   const host = (answers: Record<string, (args: never) => unknown> = {}) => fakeDeck.actions.run.mockImplementation(async (method, args) => method in answers ? answers[method](args as never) : method === "capture.settings" ? now : undefined);
@@ -101,13 +200,19 @@ describe("the section Aufnahme", () => {
     await render(<CaptureSettings />);
     expect(document.body.textContent).toContain("Bilder › EmberDeck");
     expect(queryByRole("button", "Zurücksetzen")).toBeNull();
-    await click(getByRole("button", "Öffnen"));
-    await click(getByRole("button", "Ändern"));
-    expect(document.body.textContent).toContain("D: › Clips");
-    expect(document.body.textContent).toContain("Dieser Ordner wird mit OneDrive abgeglichen.");
-    await click(getByRole("button", "Zurücksetzen"));
+    const shots = getByRole("group", "Screenshots");
+    await click(getByRole("button", "Öffnen", shots));
+    await click(getByRole("button", "Ändern", shots));
+    expect(shots.textContent).toContain("D: › Clips");
+    expect(document.body.textContent).toContain("Ein Ordner wird mit OneDrive abgeglichen.");
+    await click(getByRole("button", "Zurücksetzen", shots));
     expect(document.body.textContent).toContain("Bilder › EmberDeck");
     expect([asked("capture.openFolder"), asked("capture.folder")]).toEqual([[{ kind: "shot" }], [{ kind: "shot" }, { kind: "shot", reset: true }]]);
+    // Clips have a place of their own.
+    const clips = getByRole("group", "Clips");
+    expect(clips.textContent).toContain("Videos › EmberDeck");
+    await click(getByRole("button", "Ändern", clips));
+    expect(asked("capture.folder").at(-1)).toEqual({ kind: "clip" });
   });
 
   it("keeps the folder when somebody cancels, and reads again what the PC refused", async () => {
@@ -137,6 +242,8 @@ describe("the section Aufnahme", () => {
     const answer = ({ hotkeys: { shot } }: { hotkeys: { shot: string | null } }) => (now = settings({ hotkeys: { shot, clip: null }, hotkeyStatus: shot ? { shot: shot === "Ctrl+Shift+F8" ? "belegt" : "ok" } : {} }));
     host({ "capture.configure": answer });
     await render(<CaptureSettings />);
+    // On a line of its own (settings-window.css): beside the keys it was cut off.
+    expect(getByRole("button", "Vorschlag: Strg + Alt + F9").className).toBe("text-button hotkey-suggestion");
     await click(getByRole("button", "Vorschlag: Strg + Alt + F9"));
     expect(getByRole("button", "Screenshot: Strg + Alt + F9, ändern")).toBeTruthy();
     expect(document.body.textContent).toContain("aktiv");
@@ -148,6 +255,17 @@ describe("the section Aufnahme", () => {
     await click(getByRole("button", "Screenshot entfernen"));
     expect(asked("capture.configure")).toEqual([{ hotkeys: { shot: "Ctrl+Alt+F9" } }, { hotkeys: { shot: "Ctrl+Shift+F8" } }, { hotkeys: { shot: null } }]);
     expect(getByRole("button", "Vorschlag: Strg + Alt + F9")).toBeTruthy();
+    // The one for clips has its own, and the two never share a key.
+    await click(getByRole("button", "Vorschlag: Strg + Alt + F10"));
+    expect(asked("capture.configure").at(-1)).toEqual({ hotkeys: { clip: "Ctrl+Alt+F10" } });
+  });
+
+  it("does not give both captures the same key", async () => {
+    now = settings({ hotkeys: { shot: null, clip: "Ctrl+Alt+F9" }, hotkeyStatus: { clip: "ok" } });
+    host();
+    await render(<CaptureSettings />);
+    await click(getByRole("button", "Vorschlag: Strg + Alt + F9"));
+    expect([said(), asked("capture.configure")]).toEqual([["Strg + Alt + F9 nutzt EmberDeck schon für „Letzte Sekunden speichern“."], []]);
   });
 
   it("does not take a key EmberDeck uses for something else", async () => {
@@ -178,13 +296,23 @@ describe("the section Aufnahme", () => {
     fakeDeck.actions.patchSnapshot({ capture: { ...state, waiting: { kind: "shot", key: "shot", until: Date.now() + 5 * 60_000 - 1000, error: "full" } } });
     await render(<CaptureSettings />);
     const note = document.querySelector(".cap-unsaved")!;
-    expect(note.textContent).toContain("Noch nicht gespeichertDas Laufwerk ist voll. Dein Bild ist noch da, 5 Minuten lang.");
+    expect(note.textContent).toContain("Noch nicht gespeichertDas Laufwerk ist voll. Dein Bild bleibt noch 5 Minuten da.");
     await click(getByRole("button", "Nochmal"));
     expect(note.textContent).toContain("Es hat wieder nicht geklappt.");
     await click(getByRole("button", "Anderer Ordner"));
     expect([asked("capture.retry").length, asked("capture.folder")]).toEqual([1, [{ kind: "shot" }]]);
     await act(async () => { fakeDeck.actions.patchSnapshot({ capture: state }); });
     expect(document.querySelector(".cap-unsaved")).toBeNull();
+  });
+
+  it("lets throw such a picture away here as well", async () => {
+    host();
+    fakeDeck.actions.patchSnapshot({ capture: { ...state, waiting: { kind: "shot", key: "shot", until: Date.now() + 60_000, error: "full" } } });
+    await render(<CaptureSettings />);
+    await click(getByRole("button", "Verwerfen"));
+    await click(getByRole("button", "Wirklich?"));
+    expect(asked("capture.discard")).toEqual([undefined]);
+    expect([...document.querySelectorAll(".cap-settings h3")].map((h) => h.textContent)).toEqual(["Screenshots", "Clips", "Speicherort", "Tastenkürzel"]);
   });
 });
 

@@ -1,13 +1,18 @@
 // The keys of the capture card as the profile keeps them: what a key may say, what an unknown one costs (only itself), and
 // what is broken.
 import { describe, expect, it } from "vitest";
-import { captureKeyLimit, defaultCaptureKeys, isCaptureKey, shownCaptureKeys, validCaptureKeys } from "./captureGrammar";
+import { captureKeyLimit, clipLengths, clipSeconds, defaultCaptureKeys, isCaptureKey, shownCaptureKeys, validCaptureKeys } from "./captureGrammar";
 
 const hex = "0123456789abcdef";
 
 describe("a capture key", () => {
   it("is a screen, the area or one of five lengths", () => {
     for (const key of ["screen:main", `screen:${hex}`, "area", "clip:15", "clip:30", "clip:60", "clip:120", "clip:300"]) expect(isCaptureKey(key), key).toBe(true);
+  });
+
+  it("says how many seconds it saves", () => {
+    expect(clipLengths.map((seconds) => clipSeconds(`clip:${seconds}`))).toEqual([...clipLengths]);
+    expect(["screen:main", "area", "clip:45", "clip:"].map(clipSeconds)).toEqual([null, null, null, null]);
   });
 
   it("is nothing else", () => {

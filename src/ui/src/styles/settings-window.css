@@ -91,6 +91,8 @@
 .hotkey-row:has(.hotkey-states) > button { grid-row: 1 / span 2; }
 .hotkey-combo { grid-column: 2; min-height: 46px; padding: 6px 12px; border-radius: 12px; background: #ffffff0d; border: 1px solid #ffffff22; font-variant-numeric: tabular-nums; font-weight: 600; }
 .hotkey-row > .icon-button { grid-column: 3; }
+/* On a line of its own below the keys, from their edge on, as long as it needs. */
+.hotkey-row > .hotkey-suggestion { grid-row: 2; grid-column: 2 / -1; justify-self: start; min-height: 44px; padding-inline: 2px; text-align: start; }
 .hotkey-state { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: max(12px, calc(12px * var(--font-scale))); }
 .hotkey-row.problem .hotkey-state { color: #ff9b8f; }
 .profile-slots { display: grid; gap: 8px; margin: 8px 0; }

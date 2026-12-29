@@ -37,8 +37,8 @@ public sealed class CaptureTypesTests
         Assert.Equal("""{"monitor":"m","place":"left","number":2,"key":null,"main":false}""", Json(new CaptureScreen("m", CapturePlace.Left, 2, null, false)));
         Assert.Equal("""{"key":"area","at":7,"error":"tooFast"}""", Json(new CaptureResult("area", 7, Error: CaptureError.TooFast)));
         var state = JsonOptions.Node(new CaptureState(CaptureAbility.Ok, CaptureAbility.Unchecked, [], [],
-            new CaptureReplay(CaptureMode.Off, false, ReplayState.Off, null, null, null, 30, null, null, false, 200), false, null, null, null, null, 7, 0));
-        Assert.Equal(["mode", "asked", "state", "holds", "microphone", "memory"], state["replay"]!.AsObject().Select(p => p.Key));
+            new CaptureReplay(CaptureMode.Off, false, ReplayState.Off, null, null, null, 30, null, null, 200), false, null, null, null, null, 7, 0));
+        Assert.Equal(["mode", "asked", "state", "holds", "memory"], state["replay"]!.AsObject().Select(p => p.Key));
         Assert.Equal(["shots", "clips", "screens", "missing", "replay", "game", "busy", "result", "waiting", "last", "since", "count"], state.AsObject().Select(p => p.Key));
         Assert.Equal("{}", Json(new CaptureHotkeyStatus()));
     }

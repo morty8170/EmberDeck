@@ -14,8 +14,11 @@ internal static class CaptureSizes
     private const long SoundBits = 192_000, GB = 1L << 30;
     /// <summary>The ring keeps this much more than asked for: a clip starts at the key frame before it.</summary>
     private const int Spare = 2;
-    /// <summary>Driver and textures. An estimate until the finished engine is measured.</summary>
-    private const long Overhead = 120_000_000;
+    /// <summary>What the finished engine takes beside the kept seconds (driver, textures, sound), measured in the whole program: 73 MB for
+    /// 1280 x 720, 91 for 1920 x 1080, 61 to 120 for 2580 x 1080, 151 for 3440 x 1440.</summary>
+    private const long Engine = 60_000_000, EnginePerPixel = 18;
+    /// <summary>With busy pictures the encoders go over their mean rate: up to 19 % were measured.</summary>
+    private const double Peaks = 1.2;
 
     /// <summary>The encoded size for a screen of <paramref name="width"/> × <paramref name="height"/>, upright ones by their
     /// shorter side too: same shape, even numbers, never enlarged.</summary>
@@ -36,7 +39,7 @@ internal static class CaptureSizes
     public static long ClipBytes(EncodedSize size, double seconds) => (long)((size.BitsPerSecond + SoundBits) * seconds / 8);
 
     /// <summary>What the kept seconds take in memory.</summary>
-    public static long RingBytes(EncodedSize size, int seconds) => (long)(ClipBytes(size, seconds + Spare) * 1.05);
+    public static long RingBytes(EncodedSize size, int seconds) => (long)(ClipBytes(size, seconds + Spare) * Peaks);
 
     /// <summary>The smaller of 1 GB and an eighth of the installed memory; without an answer from Windows as if it were 4 GB.</summary>
     public static long RingLimit(long installedMemory) => Math.Min(GB, (installedMemory > 0 ? installedMemory : 4 * GB) / 8);
@@ -51,7 +54,7 @@ internal static class CaptureSizes
     }
 
     /// <summary>"braucht etwa {n} MB Arbeitsspeicher": rounded up to 50 MB.</summary>
-    public static int ShownMemory(EncodedSize size, int seconds) => (int)Math.Ceiling((RingBytes(size, seconds) + Overhead) / 50e6) * 50;
+    public static int ShownMemory(EncodedSize size, int seconds) => (int)Math.Ceiling((RingBytes(size, seconds) + Engine + EnginePerPixel * size.Width * size.Height) / 50e6) * 50;
 
     /// <summary>A file size as the settings say it: whole megabytes below 20, then in steps of 5, from 100 on of 10, from 1000
     /// on of 100 (one digit after the point in GB).</summary>

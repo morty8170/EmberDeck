@@ -61,14 +61,13 @@ describe("widgets on a device", () => {
 
   it("each kind a right makes live names the way to it (E10); what stays on the PC says so briefly", async () => {
     // Since the rights model a dashboard widget works on a device behind its own switch or data area. "pc-only" without a
-    // right are "phone" for good (what a phone sent is shown on no device) and, until its card for devices exists, capture
-    // (0.36); besides them a part of a widget or an unknown kind.
+    // right is "phone" for good (what a phone sent is shown on no device); besides it a part of a widget or an unknown kind.
     expect(remoteKinds().length).toBeGreaterThan(20);
     const pcOnly = remoteKinds().filter(([name, entry]) => entry.support === "pc-only" && !rightFor(widget(name as WidgetKind))).map(([name]) => name);
-    expect(pcOnly.sort()).toEqual(["capture", "phone"]);
+    expect(pcOnly).toEqual(["phone"]);
     // A whole card says so for itself; the other sentence is for a part of a live one.
     expect([pcOnlyCard, pcOnlyReason]).toEqual(["Diese Karte bleibt am PC.", "Dieser Teil bleibt am PC."]);
-    for (const [kind, name] of [["capture", "Aufnahme"], ["phone", "Vom Handy"]] as const) {
+    for (const [kind, name] of [["phone", "Vom Handy"]] as const) {
       await onPhone(widget(kind), ["system", "media", "notifications", "photos"], { name: "Testgerät", tier: "launch", pcActions: true, pcControl: true });
       expect([kind, placeholder()?.dataset.kind, placeholder()?.getAttribute("aria-label")]).toEqual([kind, "pc-only", `${name} – Auf dem PC verfügbar. Diese Karte bleibt am PC.`]);
       cleanup();
@@ -76,8 +75,11 @@ describe("widgets on a device", () => {
     // A kind a right makes live names the way instead.
     expect(rightFor(widget("power"))).toBe("pcActions");
     expect(rightFor(widget("shortcuts"))).toBe("launch");
-    await onPhone(widget("hdr"), ["system"], { name: "Testgerät", tier: "control" });
-    expect(placeholder()?.getAttribute("aria-label")).toBe("HDR – Für dieses Gerät nicht freigegeben. Am PC unter Handy & Tablet → „Testgerät“ → Einstellungen → Rechte → PC-Steuerung freigeben.");
+    for (const [kind, name] of [["hdr", "HDR"], ["capture", "Aufnahme"]] as const) {
+      await onPhone(widget(kind), ["system"], { name: "Testgerät", tier: "control" });
+      expect(placeholder()?.getAttribute("aria-label")).toBe(`${name} – Für dieses Gerät nicht freigegeben. Am PC unter Handy & Tablet → „Testgerät“ → Einstellungen → Rechte → PC-Steuerung freigeben.`);
+      cleanup();
+    }
   });
 
   it("scope off shows not-shared placeholder with the way to the switch on the PC (R43)", async () => {

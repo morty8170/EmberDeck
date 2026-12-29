@@ -77,7 +77,7 @@ public partial class MainWindow
                 Base = (log, since) => DiagnosticReport.Build(snapshot, profile, log, app, logSince: since, remote: remote),
                 // Started on this (interface) thread by CollectAsync: only from here the WebView2 processes are visible.
                 Perf = cancel => PerfSnapshot.CaptureAsync(environment, cancel),
-                Checks = AreaChecks(checksSnapshot, checksProfile, gitHubRate.DeepClone()),
+                Checks = AreaChecks(checksSnapshot, checksProfile, gitHubRate.DeepClone(), _capture.Facts),
             };
             var collected = await ProblemReport.CollectAsync(request, sources, now, CancellationToken.None);
             return await Task.Run(() => ReportText.Build(collected, request, ReportRedactor.ForThisPc(namesSnapshot, namesProfile, english, extra), english, now, id));
@@ -91,8 +91,8 @@ public partial class MainWindow
 
     /// <summary>The area checks with what they read beyond the facts: copies of the snapshot and the profile and the
     /// GitHub rate state (CategoryChecks.RunAsync with CheckSources, from the rules stream).</summary>
-    private static Func<string?, JsonObject, CancellationToken, Task<JsonObject>> AreaChecks(JsonNode? snapshot, JsonNode? profile, JsonNode gitHubRate) =>
-        (category, facts, cancel) => CategoryChecks.RunAsync(category, facts, cancel, new CheckSources(snapshot, profile, gitHubRate));
+    private static Func<string?, JsonObject, CancellationToken, Task<JsonObject>> AreaChecks(JsonNode? snapshot, JsonNode? profile, JsonNode gitHubRate, Func<JsonObject> capture) =>
+        (category, facts, cancel) => CategoryChecks.RunAsync(category, facts, cancel, new CheckSources(snapshot, profile, gitHubRate, capture));
 
     /// <summary>Writes the report to the Downloads folder and opens Explorer with it selected. Returns the file name
     /// (never the folder: that holds the user name), or null when it could not be written.</summary>

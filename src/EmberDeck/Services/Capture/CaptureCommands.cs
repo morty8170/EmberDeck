@@ -21,8 +21,44 @@ internal sealed class CaptureCommands(CaptureService service, CaptureLibrary lib
         service.ShotAsync(key, CaptureOrigin.Card).Forget("capture");
         return true;
     }
+    /// <summary>"capture.area": lets the person choose an area or a window at the PC. Answers at once, the state says the rest.</summary>
+    public object Area(JsonNode args) { Only(args); service.AreaAsync().Forget("capture"); return true; }
+    /// <summary>"capture.cancel": ends that.</summary>
+    public object Cancel(JsonNode args) { Only(args); service.Cancel(); return true; }
+
+    /// <summary>"capture.clip": the seconds until now, by default the longest that are kept. Answers at once, the state says the rest.</summary>
+    public object Clip(JsonNode args)
+    {
+        Only(args, "seconds");
+        int? seconds = args["seconds"] == null ? null : Arg.Int(args, "seconds", 0);
+        if (seconds is { } asked && !CaptureService.Lengths.Contains(asked)) throw Arg.Invalid("seconds");
+        service.ClipAsync(seconds, CaptureOrigin.Card).Forget("capture");
+        return true;
+    }
+
+    /// <summary>"capture.read": how these keys stand, as a phone or tablet is told, for the picture of one in the window
+    /// "Handy &amp; Tablet". A device itself never gets here (RemoteCommands.Capture.cs).</summary>
+    public object Read(JsonNode args)
+    {
+        Only(args, "keys", "games");
+        return CaptureForDevices.Read(service.State(), CaptureForDevices.Keys(new JsonObject { ["captureKeys"] = args["keys"]?.DeepClone() }), Arg.Flag(args, "games"), locked: false, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+    }
+
+    /// <summary>"capture.replay": whether the last seconds are kept. Only the person at the PC gets here: it is their answer.</summary>
+    public async Task<object> ReplayAsync(JsonNode args)
+    {
+        Only(args, "mode");
+        var word = Arg.Str(args, "mode");
+        CaptureMode? mode = word == "last" ? null : CaptureWords.Read<CaptureMode>(word) ?? throw Arg.Invalid("mode");
+        var kept = await Task.Run(() => service.SetMode(mode));
+        changed();
+        return kept ? true : throw NotKept();
+    }
+
     /// <summary>"capture.retry".</summary>
     public Task<bool> RetryAsync() => service.RetryAsync();
+    /// <summary>"capture.discard": what waits is not wanted.</summary>
+    public object Discard(JsonNode args) { Only(args); service.Discard(); return true; }
 
     /// <summary>"capture.list".</summary>
     public async Task<object> ListAsync() => new { items = await Task.Run(library.List) };
@@ -54,22 +90,31 @@ internal sealed class CaptureCommands(CaptureService service, CaptureLibrary lib
     /// <summary>"capture.settings".</summary>
     public CaptureSettings Settings() => service.Settings(_status);
 
-    /// <summary>"capture.configure": whether a picture is copied right away, and the key for a screenshot.</summary>
+    /// <summary>"capture.configure": whether a picture is copied right away, quality, sound and screen of clips, and the two keys. What is
+    /// not named stays. Whether seconds are kept is no setting beside others: that has a command of its own.</summary>
     public async Task<CaptureSettings> ConfigureAsync(JsonNode args)
     {
-        Only(args, "copy", "hotkeys");
-        var copy = args["copy"] == null ? config.Current.Copy : Arg.Bool(args, "copy");
-        var keys = config.Current.Hotkeys;
+        Only(args, "copy", "clipScreen", "quality", "sound", "hotkeys");
+        var now = config.Current;
+        var (copy, sound) = (args["copy"] == null ? now.Copy : Arg.Bool(args, "copy"), args["sound"] == null ? now.Sound : Arg.Bool(args, "sound"));
+        var quality = args["quality"] == null ? now.Quality : CaptureWords.Read<CaptureQuality>(Arg.Str(args, "quality")) ?? throw Arg.Invalid("quality");
+        var screen = args["clipScreen"] == null ? now.ClipScreen : Arg.Str(args, "clipScreen");
+        if (screen != "auto" && !now.Screens.ContainsKey(screen)) throw Arg.Invalid("clipScreen");
+        var keys = now.Hotkeys;
         var wanted = args["hotkeys"];
         if (wanted != null)
         {
-            Only(wanted, "shot");
-            var shot = Arg.OptStr(wanted, "shot");
-            if (shot != null && !HotkeyService.TryParse(shot, out _, out _)) throw Arg.Invalid("shot");
+            Only(wanted, "shot", "clip");
+            string? Key(string name, string? before)
+            {
+                if (!wanted.AsObject().ContainsKey(name)) return before;
+                var key = Arg.OptStr(wanted, name);
+                return key == null || HotkeyService.TryParse(key, out _, out _) ? key : throw Arg.Invalid(name);
+            }
+            keys = new CaptureHotkeys(Key("shot", keys.Shot), Key("clip", keys.Clip));
             if (world.TestCopy) throw new CaptureException(CaptureError.Failed);
-            keys = keys with { Shot = shot };
         }
-        var kept = await Task.Run(() => config.Update(c => c with { Copy = copy, Hotkeys = keys }));
+        var kept = await Task.Run(() => config.Update(c => c with { Copy = copy, Sound = sound, Quality = quality, ClipScreen = screen, Hotkeys = keys }));
         if (wanted != null) RegisterKeys();
         changed();
         return kept ? Settings() : throw NotKept();

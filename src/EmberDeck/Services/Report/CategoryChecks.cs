@@ -10,7 +10,8 @@ namespace EmberDeck.Services.Report;
 /// <param name="Snapshot">The last published state (StatePublisher.Snapshot): the update state.</param>
 /// <param name="Profile">The current profile: settings.displayId, the screen chosen for the deck.</param>
 /// <param name="GitHubRate">GitHubService.RateStatus(): the GitHub requests left this hour.</param>
-internal sealed record CheckSources(JsonNode? Snapshot = null, JsonNode? Profile = null, JsonNode? GitHubRate = null);
+/// <param name="Capture">Capture.CaptureService.Facts: looks at the folders, so it runs with the checks and not before.</param>
+internal sealed record CheckSources(JsonNode? Snapshot = null, JsonNode? Profile = null, JsonNode? GitHubRate = null, Func<JsonObject>? Capture = null);
 
 /// <summary>
 /// The extra checks of "Problem melden": cheap reads of states EmberDeck or Windows already have, merged into the facts as
@@ -38,6 +39,7 @@ internal static partial class CategoryChecks
         ["sensors"] = [ReportCategories.Sensors, ReportCategories.Widget, ReportCategories.Performance],
         ["integrations"] = [ReportCategories.SmartHome, ReportCategories.Agents, ReportCategories.Media, ReportCategories.Widget],
         ["update"] = [ReportCategories.Update, ReportCategories.Start],
+        ["capture"] = [ReportCategories.Display, ReportCategories.Widget, ReportCategories.Performance],
     };
 
     /// <summary>Results as fixed fields (states, counts, codes), merged into the facts as "checks".</summary>
@@ -77,6 +79,7 @@ internal static partial class CategoryChecks
             if (Wants(area, "integrations"))
                 Add("integrations", () => IntegrationsCheck(haStatus, codexStatus, claudeStatus, claudeInstalled, spotifyPaused, remaining, rateKnown));
             if (Wants(area, "update")) Add("update", () => UpdateCheck(update));
+            if (Wants(area, "capture") && sources?.Capture is { } capture) Add("capture", () => CaptureCheck(capture()));
             foreach (var (name, run) in checks) result[name] = await run.ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { /* never throws: what was gathered stays */ }
@@ -183,6 +186,24 @@ internal static partial class CategoryChecks
             ["failedAttempt"] = Field(() => FailedAttempt(File.Exists(attempt) ? File.ReadAllText(attempt) : null, AppInfo.Version)),
             ["status"] = update == null ? Unknown : UpdateStatus(ReportFacts.Str(update, "status")),
             ["error"] = update == null ? Unknown : UpdateError(ReportFacts.Str(update, "error")),
+        };
+    }
+
+    /// <summary>Captures: whether they work here and how the last seconds stand, as the words and counts of its own lists. Whatever is no such
+    /// word (a name, a path, a window title) becomes "other".</summary>
+    internal static JsonObject CaptureCheck(JsonObject facts)
+    {
+        JsonNode Of<T>(string field) where T : struct, Enum => ReportFacts.Str(facts, field) is not { } word ? "none" : Capture.CaptureWords.Read<T>(word) is { } known ? Capture.CaptureWords.Word(known) : "other";
+        JsonNode Count(string field) => ReportFacts.Num(facts, field) is { } number && number is >= 0 and <= 1_000_000 ? (JsonNode)(int)number : Unknown;
+        JsonNode Yes(string field) => ReportFacts.Bool(facts, field) is { } value ? (JsonNode)value : Unknown;
+        JsonNode Folder(string field) => ReportFacts.Str(facts, field) is "default" or "own" or "cloud" or "missing" ? ReportFacts.Str(facts, field)! : Unknown;
+        return new JsonObject
+        {
+            ["shots"] = Of<Capture.CaptureAbility>("shots"), ["clips"] = Of<Capture.CaptureAbility>("clips"),
+            ["mode"] = Of<Capture.CaptureMode>("mode"), ["state"] = Of<Capture.ReplayState>("state"), ["reason"] = Of<Capture.ReplayReason>("reason"),
+            ["quality"] = Of<Capture.CaptureQuality>("quality"), ["used"] = Of<Capture.CaptureQuality>("used"), ["sound"] = Yes("sound"),
+            ["seconds"] = Count("seconds"), ["encoderOk"] = Yes("encoderOk"), ["screens"] = Count("screens"), ["kept"] = Count("kept"), ["waiting"] = Count("waiting"),
+            ["shotFolder"] = Folder("shotFolder"), ["clipFolder"] = Folder("clipFolder"), ["spaceLow"] = Yes("spaceLow"), ["lastError"] = Of<Capture.CaptureError>("lastError"),
         };
     }
 

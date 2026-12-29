@@ -9,6 +9,7 @@ internal sealed class StartMarker(string? path = null)
     private readonly string _path = path ?? AppPaths.FilePath("capture.starting");
     private readonly Lock _gate = new();
     private int _starts;
+    private bool _closed;
 
     /// <summary>Once at EmberDeck's start, before anything may begin.</summary>
     /// <returns>True: the last start of clips took EmberDeck down.</returns>
@@ -26,6 +27,7 @@ internal sealed class StartMarker(string? path = null)
     {
         lock (_gate)
         {
+            if (_closed) throw new CaptureException(CaptureError.Failed);
             if (_starts == 0)
                 try
                 {
@@ -39,7 +41,12 @@ internal sealed class StartMarker(string? path = null)
         }
         return new Start(this);
     }
-    private void End() { lock (_gate) if (--_starts == 0) Remove(); }
+    /// <summary>EmberDeck ends in order: a start that is still on its way is no crash, and nothing may begin any more.</summary>
+    public void Close()
+    {
+        lock (_gate) { if (_closed) return; _closed = true; if (_starts > 0) Remove(); }
+    }
+    private void End() { lock (_gate) if (--_starts == 0 && !_closed) Remove(); }
     private void Remove()
     {
         try { File.Delete(_path); }

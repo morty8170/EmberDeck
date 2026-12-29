@@ -176,6 +176,7 @@
   .hotkey-row > button {grid-row:3}
   .hotkey-combo {grid-column:1}
   .hotkey-row > .icon-button {grid-column:2}
+  .hotkey-row > .hotkey-suggestion {grid-row:4;grid-column:1/-1}
   .page-setting,.profile-slot,.mode-theme-row {flex-wrap:wrap}
   .page-setting input {min-width:100%}
   .background-gallery {grid-template-columns:minmax(0,1fr)}

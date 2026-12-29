@@ -27,6 +27,8 @@ export const enWhatsNew36: Record<string, string> = {
   "iPhone und iPad: Code fotografieren": "iPhone and iPad: photograph the code",
   "Hier koppelst du neue Geräte. Auf iPhone und iPad fotografierst du in EmberDeck einfach den Code am PC. Abtippen geht weiter.":
     "Here you pair new devices. On an iPhone or iPad, just photograph the code on the PC in EmberDeck. Typing it still works.",
+  // Before EmberDeck is removed (onboarding/HelpPanel.tsx).
+  "Screenshots und Clips bleiben in ihren Ordnern.": "Screenshots and clips stay in their folders.",
   "Vom Handy, Aufnahme und Shortcuts": "From your phone, capture and shortcuts",
 };
 

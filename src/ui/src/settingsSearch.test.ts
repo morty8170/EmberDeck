@@ -26,6 +26,10 @@ describe("settings search index", () => {
     for (const label of ["Formate", "Uhrzeit", "Ping-Ziel", "Profile", "Automatische Sicherungen", "Schnellschalter", "Anzeigedauer der Pop-ups", "Kartenstil"])
       expect(settingIndex.some((e) => e.label === label), label).toBe(true);
   });
+  it("finds what one calls a recording of the screen and its sound, in both languages", () => {
+    for (const word of ["Ton", "Mikrofon", "Bildschirmaufnahme", "sound", "microphone", "screen recording"])
+      expect(settingIndex.filter((e) => e.tab === "capture" && `${e.label} ${e.words}`.toLowerCase().split(/\s+/).join(" ").includes(word.toLowerCase())).length, word).toBeGreaterThan(0);
+  });
   it("has each label once per section or card", () => {
     const keys = settingIndex.map((e) => `${e.tab ?? e.widget}:${e.label}`);
     expect(new Set(keys).size).toBe(keys.length);

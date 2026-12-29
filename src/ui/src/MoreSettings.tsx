@@ -5,7 +5,7 @@ import { Check, History, Keyboard, LoaderCircle, Pencil, Plus, RotateCcw, Trash2
 import { useDeckActions, useProfile, useSnapshotOf } from "./DeckContext";
 import { ChoiceChips, Toggle } from "./dialogs";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { CaptureHotkeyRow } from "./capture/CaptureHotkey";
+import { CaptureHotkeyRows } from "./capture/CaptureHotkey";
 import { comboFromEvent, comboLabel, defaultHotkeys, hotkeyActions, hotkeyStatus, hotkeyStatusEvent, keyInProfile, typedCharacter, type HotkeyAction } from "./hotkeys";
 import { needsNewer } from "./newer";
 import { loadRepairedProfile, profileErrorText, validPingTarget } from "./profile";
@@ -79,8 +79,8 @@ export function HotkeySettings() {
             onClick={() => remove(action)}><X size={16} /></button>}
         </div>;
       })}
-      {/* This PC's own key for a screenshot: also while the others are off, and never a part of the profile. */}
-      <CaptureHotkeyRow />
+      {/* This PC's own keys for captures: also while the others are off, and never a part of the profile. */}
+      <CaptureHotkeyRows />
       {/* Keys of an action a later version brought: kept, not registered (shell/useHotkeys.ts). */}
       {Object.entries(settings.bindings).filter(([action]) => !keyInProfile(action)).map(([action, combo]) => <div key={action} className="hotkey-row">
         <span className="hotkey-name">{t(needsNewer)}</span><button className="hotkey-combo" disabled>{comboLabel(combo)}</button>

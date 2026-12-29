@@ -79,16 +79,16 @@ describe("the simple cards on the panel", () => {
 
   it("load when they are first shown, and never on a phone", () => {
     expect(notOnPhoneParts.map(({ module }) => module)).toEqual(expect.arrayContaining(["capture/CaptureCard.tsx", "phone/PhoneCard.tsx"]));
-    // HDR is a card for devices too (hdr/hdrCard.test.tsx).
-    expect(notOnPhoneParts.some(({ module }) => module.startsWith("hdr/"))).toBe(false);
+    // HDR is a card for devices too (hdr/hdrCard.test.tsx), and captures have one of their own there.
+    expect(notOnPhoneParts.some(({ module }) => module.startsWith("hdr/") || module === "capture/DeviceCapture.tsx")).toBe(false);
   });
 });
 
 describe("on a phone or tablet", () => {
-  it("are the only kinds that stay on the PC, whatever the device may do, but for HDR with its right", () => {
+  it("HDR and capture need their right, and what came from a phone is the only kind that stays on the PC whatever the device may do", () => {
     const everything = { launch: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true, files: true };
-    expect([supportOf(newWidget("hdr"), everything).support, supportOf(newWidget("hdr"), { ...everything, pcControl: false }).support, rightFor(newWidget("hdr"))]).toEqual(["live", "pc-only", "pcControl"]);
-    const staying = kinds.filter((kind) => kind !== "hdr");
+    for (const kind of ["hdr", "capture"] as const) expect([supportOf(newWidget(kind), everything).support, supportOf(newWidget(kind), { ...everything, pcControl: false }).support, rightFor(newWidget(kind))], kind).toEqual(["live", "pc-only", "pcControl"]);
+    const staying: WidgetKind[] = ["phone"];
     for (const kind of staying) {
       expect(supportOf(newWidget(kind), everything).support, kind).toBe("pc-only");
       expect(rightFor(newWidget(kind)), kind).toBeNull();

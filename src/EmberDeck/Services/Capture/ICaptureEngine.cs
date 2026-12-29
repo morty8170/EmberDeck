@@ -6,16 +6,26 @@ namespace EmberDeck.Services.Capture;
 /// <summary>What is kept ready. Two equal plans need no new start.</summary>
 /// <param name="MonitorId"><see cref="MonitorInfo.Id"/>.</param>
 /// <param name="Quality">After the memory limit (<see cref="CaptureSizes.Used"/>).</param>
-internal sealed record ReplayPlan(string MonitorId, int Seconds, CaptureQuality Quality, bool Sound, bool Microphone);
+internal sealed record ReplayPlan(string MonitorId, int Seconds, CaptureQuality Quality, bool Sound);
 
 internal interface ICaptureEngine : IDisposable
 {
+    /// <summary>What is known about clips without a try: they need Windows 11. Otherwise <see cref="CaptureAbility.Unchecked"/>.</summary>
+    CaptureAbility Clips { get; }
     /// <summary>One picture of a whole screen: upright, 8-bit sRGB, no pointer.</summary>
     Task<CapturedPicture> TakeAsync(MonitorInfo screen, CancellationToken cancel);
-    /// <summary>Whether clips work here; the answer is kept per card, driver and size.</summary>
-    Task<CaptureAbility> ProbeAsync(ReplayPlan plan, CancellationToken cancel);
+    /// <summary>Whether clips work here; the answer is kept per card, driver and size. Unchecked: nobody could be asked right now.</summary>
+    Task<CaptureAbility> ProbeAsync(ReplayPlan plan, MonitorInfo screen, CancellationToken cancel);
+    /// <param name="game">A game runs on this screen: bright lights of an HDR picture are kept instead of cut.</param>
     /// <param name="news">Called on threads of the engine. It must return at once and never throw.</param>
-    Task<IReplay> StartAsync(ReplayPlan plan, Action<ReplayNews> news, CancellationToken cancel);
+    /// <exception cref="ReplayStartException">With the news that says why.</exception>
+    Task<IReplay> StartAsync(ReplayPlan plan, MonitorInfo screen, bool game, Action<ReplayNews> news, CancellationToken cancel);
+}
+
+/// <summary>The seconds could not begin to be kept.</summary>
+internal sealed class ReplayStartException(ReplayNews news, Exception? inner = null) : Exception("replay: " + news, inner)
+{
+    public ReplayNews News { get; } = news;
 }
 
 /// <summary>The kept seconds. Disposing drops them.</summary>
@@ -24,6 +34,10 @@ internal interface IReplay : IAsyncDisposable
     /// <summary>The oldest and the newest kept picture: performance counter in units of 100 ns (<see cref="Interop.SynchApi.Now"/>).</summary>
     long FirstAt { get; }
     long LastAt { get; }
+    /// <summary>How long the screen has sent no new picture. Normal while nothing moves.</summary>
+    TimeSpan Still { get; }
+    /// <summary>Windows may play on another output now. Cheap when it does not.</summary>
+    void OutputChanged();
     /// <summary>Stops recording and keeps what is there.</summary>
     Task FreezeAsync();
     void Trim(int seconds);
@@ -34,9 +48,13 @@ internal interface IReplay : IAsyncDisposable
 
 internal interface IReplayCut : IDisposable
 {
+    /// <summary>As the person reads it: the wanted length, or the whole seconds there were.</summary>
     double Seconds { get; }
     /// <summary>The moment of the tap.</summary>
     CapturedPicture Picture { get; }
+    /// <summary>The size of the clip's pictures, and about how large its file gets.</summary>
+    (int Width, int Height) Size { get; }
+    long Bytes { get; }
     /// <summary>Writes the whole clip. May be called again after a failure, also with another path.</summary>
     Task WriteAsync(string partPath, CancellationToken cancel);
 }

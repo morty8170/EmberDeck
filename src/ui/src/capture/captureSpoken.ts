@@ -1,11 +1,14 @@
 // What a screen reader hears of the capture card: whole names, whatever wording fits the tile.
 import { t } from "../i18n";
 import "../locales/en-capture";
+import { AREA } from "./captureGrammar";
 import type { CaptureKey } from "./captureKeys";
-import type { CaptureScreen, CaptureState } from "./captureTypes";
+import type { CaptureScreen } from "./captureTypes";
 
-function whole({ screen }: CaptureKey, all: readonly CaptureKey[], screens: readonly CaptureScreen[]): string {
-  const several = all.length > 1 || screens.filter(({ place }) => place !== "deck").length > 1;
+function whole({ key, screen, seconds }: CaptureKey, all: readonly CaptureKey[], screens: readonly CaptureScreen[]): string {
+  if (seconds) return seconds === 60 ? t("Letzte Minute speichern") : seconds > 60 ? t("Letzte {n} Minuten speichern", { n: seconds / 60 }) : t("Letzte {n} Sekunden speichern", { n: seconds });
+  if (key === AREA) return t("Bereich oder Fenster am PC auswählen");
+  const several = all.filter((one) => !one.seconds && one.key !== AREA).length > 1 || screens.filter(({ place }) => place !== "deck").length > 1;
   switch (screen?.place) {
     case "deck": return t("Screenshot von EmberDeck");
     case "left": return t("Screenshot vom linken Bildschirm");
@@ -27,11 +30,4 @@ const says = (text: string, words: string) => !plain(words).trim() || plain(text
 export function spokenKey(key: CaptureKey, all: readonly CaptureKey[], screens: readonly CaptureScreen[], name: string, line: string, state?: string | null): string {
   const full = [whole(key, all, screens), state].filter(Boolean).join(", ");
   return [says(full, name) ? "" : name, full, says(full, line) ? "" : line].filter(Boolean).join(", ");
-}
-
-/** How the last capture ended, said once ("" while there is nothing to say). */
-export function said({ result, last, waiting }: CaptureState): string {
-  if (result?.id) return last?.id === result.id && last.black ? t("Screenshot gespeichert, das Bild ist schwarz") : result.copied ? t("Screenshot gespeichert und kopiert")
-    : result.copied === false ? t("Screenshot gespeichert, nicht kopiert") : t("Screenshot gespeichert");
-  return !result?.error ? "" : waiting ? t("Der Screenshot ist noch nicht gespeichert") : t("Der Screenshot hat nicht geklappt");
 }

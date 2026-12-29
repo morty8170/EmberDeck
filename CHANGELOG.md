@@ -33,8 +33,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 - **Save what just happened as a clip.** On request the **Capture** widget (**Aufnahme**) keeps the last 15 seconds to
   5 minutes of a screen ready, with the PC's sound, and one tap saves them as a video file (MP4). It is off until you switch
   it on, **Only in games** (**Nur in Spielen**) or **Always** (**Immer**). Until you tap, everything stays in memory; locking
-  Windows or sleep throws it away, and EmberDeck uploads nothing. The PC's sound includes voices from calls, so let the
-  others know. Clips need Windows 11 and a video chip that can encode H.264.
+  Windows or sleep throws it away, and EmberDeck uploads nothing. A clip shows the whole screen, private windows and messages
+  too, also when you leave the game for a moment; the PC's sound includes voices from calls, so let the others know. The
+  microphone is not recorded. A sign in the menu bar shows on every page when seconds are being kept, and a tap on it leads to
+  the switch. Clips need Windows 11 and a graphics card that can encode H.264.
   [The last seconds as a clip](docs/user-guide.md#the-last-seconds-as-a-clip).
 - **A screenshot of an area or a window.** The key **Area** (**Bereich**) freezes the PC's screens: drag for an area, click for
   a window, Escape cancels. In a game it takes the whole screen instead, so the game stays in front.

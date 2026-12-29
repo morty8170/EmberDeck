@@ -398,7 +398,7 @@ public sealed partial class RemoteProjectionTests
     public void HDR_capture_and_what_comes_from_the_phone_never_reach_a_device()
     {
         // 0.36: states of the PC alone. Not even a device that may see everything gets one of them, neither with the
-        // whole state nor with a change; the screens a capture card names stay on the PC as well.
+        // whole state nor with a change. The keys of a capture card do go out: a device asks how they stand (capture.read).
         foreach (var key in new[] { "hdr", "capture", "phone", "files" })
         {
             Assert.Contains(key, RemoteFieldPolicy.NeverSnapshotKeys.AsEnumerable());
@@ -407,11 +407,10 @@ public sealed partial class RemoteProjectionTests
             Assert.Equal(["time"], RemoteProjection.Snapshot(state, All, new RemoteHandles(), Base).Select(p => p.Key));
             Assert.Equal(["time"], RemoteProjection.Patch(state, All, new RemoteHandles(), Base).Select(p => p.Key));
         }
-        Assert.Contains("captureKeys", RemoteFieldPolicy.NeverWidgetConfigKeys.AsEnumerable());
         var profile = Profile(Widget("w1", "capture", """{"title":"Clips","captureKeys":["screen:0123456789abcdef","clip:30"]}"""));
         var card = FirstWidget(RemoteProjection.Profile(profile, All, new RemoteHandles(), Base, null));
         Assert.Equal("capture", card["kind"]?.GetValue<string>());
-        Same("""{"title":"Clips"}""", card["config"]);
+        Same("""{"title":"Clips","captureKeys":["screen:0123456789abcdef","clip:30"]}""", card["config"]);
     }
 
     [Fact]

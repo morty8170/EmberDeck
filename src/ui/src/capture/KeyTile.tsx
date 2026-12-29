@@ -1,10 +1,12 @@
 // One key of the capture card: symbol, name and a line for its state; for a moment the picture it took, where the card has no other
 // place for it.
-import { useState } from "react";
-import { Camera, Check, LayoutGrid, Monitor, TriangleAlert } from "lucide-react";
+import { useState, type CSSProperties } from "react";
+import { useProfile } from "../DeckContext";
+import { Camera, Check, History, LayoutGrid, Monitor, SquareDashedMousePointer, TriangleAlert } from "lucide-react";
 import { FitLabel } from "../FitLabel";
 import { t } from "../i18n";
-import "../locales/en-capture";
+import "../locales/en-capture-pc";
+import { useDirectGesture } from "../widgets/direct/useDirectGesture";
 import type { CaptureKey, KeyFace, KeyName } from "./captureKeys";
 import { CapturePicture } from "./CaptureParts";
 import type { CaptureState } from "./captureTypes";
@@ -29,13 +31,18 @@ export function MoreTile({ keys, hidden, narrow, onTap }: { keys: ShownKey[]; hi
   </button>;
 }
 
-/** `wording`: which of its names fits. `inside`: the picture shows in the key itself. */
-export function KeyTile({ shown: { at: { screen }, name, face, spoken }, state, wording, inside, onTap }: { shown: ShownKey; state: CaptureState; wording: number; inside: boolean; onTap: () => void }) {
+/** The level steps once a second, and in five steps where the person wants little to move. */
+const step = (level: number, calm: boolean) => `${Math.round((calm ? Math.floor(level * 5) / 5 : level) * 1000) / 10}%`;
+
+/** `wording`: which of its names fits. `inside`: the picture shows in the key itself. `onHold`: a clip key that is held leads to the switch for the
+ * last seconds, also on a card too small for anything else. */
+export function KeyTile({ shown: { at: { screen }, name, face, spoken }, state, wording, inside, onTap, onHold }: { shown: ShownKey; state: CaptureState; wording: number; inside: boolean; onTap: () => void; onHold?: () => void }) {
+  const { surface } = useDirectGesture({ onTap, onLongPress: onHold }), more = onHold && t("Gedrückt halten: ein- oder ausschalten");
   const line = face.words ?? name.line, [text, setText] = useState(line[0]), short = name.names[Math.min(wording, name.names.length - 1)], picture = inside && face.picture;
-  const label = spoken(short, text);
-  return <button type="button" className="deck-tile cap-key" data-tone={face.tone === "calm" ? undefined : face.tone} data-picture={picture ? "" : undefined} aria-label={label} title={label} onClick={onTap}>
+  const label = spoken(short, text), { reducedMotion } = useProfile().settings, fills = face.level !== undefined;
+  return <button type="button" {...(onHold ? surface : { onClick: onTap })} className={`deck-tile cap-key${face.tone === "on" ? " on" : ""}`} style={{ ...(onHold && surface.style), ...(fills && { "--level": step(face.level!, reducedMotion !== false) }) } as CSSProperties} data-fills={fills || undefined} data-tone={face.tone === "calm" || face.tone === "on" ? undefined : face.tone} data-picture={picture ? "" : undefined} aria-label={label} aria-description={more} title={more ? `${label}\n${more}` : label}>
     {picture ? <Taken id={picture} face={face} onShown={setText} /> : <>
-      {face.tone === "wrong" || face.flaw ? <TriangleAlert aria-hidden="true" /> : name.symbol === "screens" && screen ? <ScreensGlyph screens={state.screens} screen={screen} /> : name.symbol === "camera" ? <Camera aria-hidden="true" /> : <Monitor aria-hidden="true" />}
+      {face.tone === "wrong" || face.flaw ? <TriangleAlert aria-hidden="true" /> : name.symbol === "screens" && screen ? <ScreensGlyph screens={state.screens} screen={screen} /> : name.symbol === "area" ? <SquareDashedMousePointer aria-hidden="true" /> : name.symbol === "clip" ? <History aria-hidden="true" /> : name.symbol === "camera" ? <Camera aria-hidden="true" /> : <Monitor aria-hidden="true" />}
       <span>{short}</span><small><FitLabel options={line} onShown={setText} /></small></>}
   </button>;
 }

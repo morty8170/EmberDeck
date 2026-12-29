@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace EmberDeck.Services.Remote;
 
 // "PC-Steuerung" on the phone (Android app plan, lane L8a): brightness, HDR, "Nicht stören", power plan, OLED protection,
-// kitchen timer and window switcher. Each entry that changes something needs the device's right besides its tier, written as
+// kitchen timer, window switcher and captures (RemoteCommands.Capture.cs). Each entry that changes something needs the device's right besides its tier, written as
 //   entries["name"] = Control(RemoteScopes.X, Grant.PcControl, (t, c) => …);
 // (remoteContract.test.ts reads that form); the reads are "Nur ansehen" entries, their data areas decide (window titles
 // need RemoteScopes.Windows). The core adds these with Add, so a name of the core or of another part fails at start.
@@ -44,6 +44,8 @@ public sealed partial class RemoteCommandTable
         entries["timer.read"] = View(RemoteScopes.None, async (t, c) => KitchenTimers(await t.Host("timer.read", []), t.KitchenTimerIds(c)));
         // Window titles leave the PC only with the data area "Fenster", and only for a window switcher on its dashboard.
         entries["windows.list"] = View(RemoteScopes.Windows, async (t, c) => WindowList(c, await t.Host("windows.list", t.WindowSwitcherShown(c))));
+        // How the keys of a capture card stand; needs the right as well (RemoteCommands.Capture.cs).
+        entries["capture.read"] = View(RemoteScopes.None, (t, c) => Done(t.CaptureRead(c)));
         // ---- changes ("Bedienen" with the right "PC-Steuerung") ----
         // Without "value" it reads the monitor's brightness (DDC/CI), which changes nothing and is not reported.
         entries["display.brightness"] = Control(RemoteScopes.None, Grant.PcControl, (t, c) => t.Brightness(c));
@@ -57,6 +59,8 @@ public sealed partial class RemoteCommandTable
         entries["timer.set"] = Control(RemoteScopes.None, Grant.PcControl, (t, c) => t.KitchenTimer(c, "timer.set"));
         entries["timer.extend"] = Control(RemoteScopes.None, Grant.PcControl, (t, c) => t.KitchenTimer(c, "timer.extend"));
         entries["timer.dismiss"] = Control(RemoteScopes.None, Grant.PcControl, (t, c) => t.KitchenTimer(c, "timer.dismiss"));
+        entries["capture.shot"] = Control(RemoteScopes.None, Grant.PcControl, (t, c) => t.CaptureShot(c));
+        entries["capture.clip"] = Control(RemoteScopes.None, Grant.PcControl, (t, c) => t.CaptureClip(c));
         entries["windows.focus"] = Control(RemoteScopes.Windows, Grant.PcControl, (t, c) => t.FocusWindow(c));
     }
 

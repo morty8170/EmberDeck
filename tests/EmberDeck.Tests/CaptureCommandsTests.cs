@@ -60,6 +60,65 @@ public sealed class CaptureCommandsTests : IAsyncLifetime
         foreach (var key in new[] { "area", "clip:30", "screen:", @"C:\a.png", "screen:0123456789ABCDEF" }) Assert.Throws<InvalidDataException>(() => _commands.Shot(Args(new { key })));
     }
 
+    /// <summary>The person has said yes, and a key for clips is set, so 30 seconds are needed.</summary>
+    private async Task Keep()
+    {
+        _config.Update(c => c with { Hotkeys = c.Hotkeys with { Clip = "Ctrl+Alt+F10" } });
+        Assert.Equal(true, await _commands.ReplayAsync(Args(new { mode = "always" })));
+        for (var i = 0; i < 500 && _service.Clips.State != ReplayState.Running; i++) await Task.Delay(10);
+        Assert.Equal(ReplayState.Running, _service.Clips.State);
+    }
+
+    [Fact]
+    public async Task Only_the_answer_switches_clips_on_and_a_tap_saves_them()
+    {
+        Assert.Equal((CaptureMode.Off, false), (_config.Current.Mode, _config.Current.Asked));
+        await Keep();
+        Assert.Equal((CaptureMode.Always, true, 1), (_config.Current.Mode, _config.Current.Asked, _changes));
+        Assert.Equal(true, _commands.Clip(Args(new { seconds = 15 })));
+        Assert.Equal(true, _commands.Clip(Args(new { })));
+        Assert.True(await _service.IdleAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal([15d, 30d], _library.List().Select(i => i.Seconds!.Value).Order());
+        foreach (var seconds in new[] { 0, 14, 31, 600 }) Assert.Throws<InvalidDataException>(() => _commands.Clip(Args(new { seconds })));
+        Assert.Throws<InvalidDataException>(() => _commands.Clip(Args(new { path = "a" })));
+
+        await _commands.ReplayAsync(Args(new { mode = "games" }));
+        await _commands.ReplayAsync(Args(new { mode = "off" }));
+        Assert.Equal((CaptureMode.Off, ReplayState.Off), (_config.Current.Mode, _service.Clips.State));
+        await _commands.ReplayAsync(Args(new { mode = "last" }));
+        Assert.Equal(CaptureMode.Games, _config.Current.Mode);
+        foreach (var mode in new[] { "on", "Always", "", "0" }) await Assert.ThrowsAsync<InvalidDataException>(() => _commands.ReplayAsync(Args(new { mode })));
+        Assert.Equal(CaptureMode.Games, _config.Current.Mode);
+    }
+
+    [Fact]
+    public async Task Quality_sound_and_screen_of_clips_change_one_by_one()
+    {
+        var settings = Json(await _commands.ConfigureAsync(Args(new { quality = "full" })));
+        Assert.Equal(("full", true, "auto"), ((string?)settings["quality"], (bool)settings["sound"]!, (string?)settings["clipScreen"]));
+        settings = Json(await _commands.ConfigureAsync(Args(new { sound = false })));
+        Assert.Equal(("full", false), ((string?)settings["quality"], (bool)settings["sound"]!));
+        // A screen only by the key this PC gave it.
+        await Assert.ThrowsAsync<InvalidDataException>(() => _commands.ConfigureAsync(Args(new { clipScreen = "0123456789abcdef" })));
+        await Assert.ThrowsAsync<InvalidDataException>(() => _commands.ConfigureAsync(Args(new { clipScreen = Right.Id })));
+        var key = (string)Json(await _commands.ScreenAsync(Args(new { monitorId = Right.Id })))["key"]!;
+        Assert.Equal(key, (string?)Json(await _commands.ConfigureAsync(Args(new { clipScreen = key })))["clipScreen"]);
+        Assert.Equal("auto", (string?)Json(await _commands.ConfigureAsync(Args(new { clipScreen = "auto" })))["clipScreen"]);
+        await Assert.ThrowsAsync<InvalidDataException>(() => _commands.ConfigureAsync(Args(new { quality = "huge" })));
+        Assert.Empty(_asked); // no key was registered anew
+    }
+
+    [Fact]
+    public async Task The_two_keys_change_one_by_one()
+    {
+        await _commands.ConfigureAsync(Args(new { hotkeys = new { shot = "Ctrl+Alt+F9" } }));
+        await _commands.ConfigureAsync(Args(new { hotkeys = new { clip = "Ctrl+Alt+F10" } }));
+        Assert.Equal(new CaptureHotkeys("Ctrl+Alt+F9", "Ctrl+Alt+F10"), _config.Current.Hotkeys);
+        await _commands.ConfigureAsync(Args(new { hotkeys = new { shot = (string?)null } }));
+        Assert.Equal(new CaptureHotkeys(null, "Ctrl+Alt+F10"), _config.Current.Hotkeys);
+        await Assert.ThrowsAsync<InvalidDataException>(() => _commands.ConfigureAsync(Args(new { hotkeys = new { clip = "C" } })));
+    }
+
     [Fact]
     public async Task No_command_takes_a_path_or_a_field_it_does_not_know()
     {
@@ -163,7 +222,7 @@ public sealed class CaptureCommandsTests : IAsyncLifetime
     {
         var settings = Json(_commands.Settings());
         Assert.Equal((true, "Bilder › EmberDeck"), ((bool)settings["copy"]!, Loc.English ? "Bilder › EmberDeck" : (string?)settings["shotFolder"]!["label"]));
-        Assert.Equal(["mode", "clipScreen", "quality", "used", "sound", "microphone", "copy", "seconds", "megabytes", "memory", "shotFolder", "clipFolder", "hotkeys", "hotkeyStatus"], settings.AsObject().Select(p => p.Key));
+        Assert.Equal(["mode", "clipScreen", "quality", "used", "sound", "copy", "seconds", "megabytes", "memory", "shotFolder", "clipFolder", "hotkeys", "hotkeyStatus"], settings.AsObject().Select(p => p.Key));
         Assert.Equal(["small", "normal", "full"], settings["megabytes"]!.AsObject().Select(p => p.Key));
 
         Assert.False((bool)Json(await _commands.ConfigureAsync(Args(new { copy = false })))["copy"]!);
@@ -178,9 +237,9 @@ public sealed class CaptureCommandsTests : IAsyncLifetime
         _config.Update(c => c with { Hotkeys = new("Ctrl+Alt+F9", null) });
         _commands.RegisterKeys();
         Assert.Equal("ok", (string?)Json(_commands.Settings())["hotkeyStatus"]!["shot"]);
-        // Nothing that belongs to clips can be changed before there are clips.
-        foreach (var later in new object[] { new { mode = "always" }, new { microphone = true }, new { sound = false }, new { hotkeys = new { clip = "Ctrl+Alt+F10" } } }) await Assert.ThrowsAsync<InvalidDataException>(() => _commands.ConfigureAsync(Args(later)));
-        Assert.Equal((CaptureMode.Off, false), (_config.Current.Mode, _config.Current.Microphone));
+        // Whether seconds are kept has a command of its own, and there is no microphone yet.
+        foreach (var later in new object[] { new { mode = "always" }, new { microphone = true }, new { asked = true }, new { crashed = false } }) await Assert.ThrowsAsync<InvalidDataException>(() => _commands.ConfigureAsync(Args(later)));
+        Assert.Equal(CaptureMode.Off, _config.Current.Mode);
     }
 
     [Fact]
@@ -237,20 +296,30 @@ public sealed class CaptureCommandsTests : IAsyncLifetime
     public async Task A_shortcut_takes_a_screenshot_and_waits_for_the_file()
     {
         var step = new CaptureStep(_service, _world);
-        Assert.Null(step.Unavailable("screenshot"));
+        Assert.Null(step.Unavailable("screenshot", StepOrigin.Panel));
         await step.CaptureAsync("screenshot", null, StepOrigin.Panel, CancellationToken.None);
         Assert.Equal((1, 1), (_library.Count, _shell.Did.Count(did => did == "picture")));
         await step.CaptureAsync("screenshot", null, StepOrigin.Device, CancellationToken.None);
         Assert.Equal((2, 1), (_library.Count, _shell.Did.Count(did => did == "picture")));
 
-        // The last seconds come with the clips.
-        Assert.Equal(StepTable.NotThereYet, step.Unavailable("replay"));
+        // The last seconds: a shortcut never switches them on, it says that they are off.
+        Assert.Equal(CaptureStep.Off, step.Unavailable("replay", StepOrigin.Panel));
         await Assert.ThrowsAsync<InvalidOperationException>(() => step.CaptureAsync("replay", null, StepOrigin.Panel, CancellationToken.None));
+        Assert.Equal(CaptureMode.Off, _config.Current.Mode);
+        await Keep();
+        Assert.Null(step.Unavailable("replay", StepOrigin.Panel));
+        await step.CaptureAsync("replay", null, StepOrigin.Device, CancellationToken.None);
+        Assert.Equal((3, CaptureKind.Clip), (_library.Count, _library.List()[0].Kind));
+        await _commands.ReplayAsync(Args(new { mode = "games" }));
+        Assert.Null(step.Unavailable("replay", StepOrigin.Panel)); // what is there can still be saved for a minute
+        _clock.Forward(TimeSpan.FromSeconds(61));
+        Assert.Equal((CaptureStep.NoGame, CaptureStep.Paused), (step.Unavailable("replay", StepOrigin.Panel), step.Unavailable("replay", StepOrigin.Device))); // a device does not learn whether a game runs
+        Assert.Equal(StepTable.NotThereYet, step.Unavailable("something newer", StepOrigin.Panel));
         _free = 0;
         Assert.Equal(CaptureError.Full, (await Assert.ThrowsAsync<CaptureException>(() => step.CaptureAsync("screenshot", null, StepOrigin.Panel, CancellationToken.None))).Error);
         _remote = true;
-        Assert.Equal(CaptureStep.NotRemote, step.Unavailable("screenshot"));
-        Assert.Equal(2, _library.Count);
+        Assert.Equal((CaptureStep.NotRemote, CaptureStep.NoClipsRemote), (step.Unavailable("screenshot", StepOrigin.Panel), step.Unavailable("replay", StepOrigin.Panel)));
+        Assert.Equal(3, _library.Count);
     }
 
     [Theory]

@@ -193,9 +193,9 @@ describe("phone page and the host's device rules", () => {
   it("changes the PC's controls only with the right “PC-Steuerung”, reads them as the data areas allow (lane L8a)", () => {
     const commands = [...new Set(Object.values(remotePcControl).flatMap((entry) => entry!.commands as readonly string[]))];
     expect(commands.filter((command) => host.get(command)?.grant === "PcControl").sort()).toEqual([
-      "display.brightness", "display.hdr", "dnd.set", "oled.toggle", "power.setPlan", "timer.dismiss", "timer.extend", "timer.pause", "timer.reset", "timer.set", "timer.start", "windows.focus",
+      "capture.clip", "capture.shot", "display.brightness", "display.hdr", "dnd.set", "oled.toggle", "power.setPlan", "timer.dismiss", "timer.extend", "timer.pause", "timer.reset", "timer.set", "timer.start", "windows.focus",
     ]);
-    for (const read of ["timer.read", "display.list", "windows.list"]) expect([read, host.get(read)?.tier]).toEqual([read, "View"]);
+    for (const read of ["timer.read", "display.list", "windows.list", "capture.read"]) expect([read, host.get(read)?.tier]).toEqual([read, "View"]);
     // Window titles need the data area "Fenster"; moving a window stays on the PC.
     expect(host.get("windows.list")!.scopes).toEqual(["windows"]);
     expect(host.get("windows.focus")).toEqual({ tier: "Control", scopes: ["windows"], grant: "PcControl" });

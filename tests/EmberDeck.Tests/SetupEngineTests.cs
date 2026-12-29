@@ -172,11 +172,17 @@ public sealed class SetupEngineTests
         Assert.Contains("bleibt beim Entfernen von EmberDeck erhalten)\",", window);
         Assert.Contains("stays when EmberDeck is removed)\");", window);
         var iss = File.ReadAllText(Path.Combine(root, "installer", "EmberDeck.iss"));
+        // Whatever is answered about the settings, only the data folder goes.
+        Assert.DoesNotContain("{userpictures}", iss, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("{uservideos}", iss, StringComparison.OrdinalIgnoreCase);
         foreach (var language in new[] { "english", "german" })
         {
             var line = iss.Split('\n').Single(l => l.StartsWith(language + ".UninstalledAll=", StringComparison.Ordinal));
             Assert.Contains("PawnIO", line);
             Assert.Contains("Remove-LocalGroupMember -SID S-1-5-32-559", line);
+            // Pictures and clips are the person's own files, and nobody deletes them.
+            Assert.Contains(language == "german" ? "Screenshots und Clips bleiben, wo sie sind" : "Screenshots and clips stay where they are", line);
+            Assert.Contains(@"\EmberDeck", line);
         }
     }
 

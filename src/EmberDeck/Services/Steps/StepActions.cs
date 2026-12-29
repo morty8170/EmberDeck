@@ -17,7 +17,8 @@ public interface IStepHdr
 public interface IStepCapture
 {
     /// <summary>Why it cannot be done (a host text), or null. Reads only.</summary>
-    string? Unavailable(string target);
+    /// <param name="origin">A device does not learn from it whether a game runs.</param>
+    string? Unavailable(string target, StepOrigin origin);
     /// <param name="what">"screenshot" or "replay".</param>
     /// <param name="origin">From a device the PC's clipboard stays as it is.</param>
     /// <param name="cancel">Ends the wait for the file.</param>
@@ -28,7 +29,7 @@ public interface IStepCapture
 /// <summary>Where there are no captures: said before anything runs.</summary>
 public sealed class StepNotThereYet : IStepCapture
 {
-    public string? Unavailable(string target) => StepTable.NotThereYet;
+    public string? Unavailable(string target, StepOrigin origin) => StepTable.NotThereYet;
     public Task CaptureAsync(string what, string? screen, StepOrigin origin, CancellationToken cancel) => throw new InvalidOperationException(StepTable.NotThereYet);
 }
 
@@ -142,7 +143,7 @@ internal sealed class StepActions(StepServices host) : IStepActions
             case "powerplan": await PlanAsync(step.Target); break;
             case "timer": Timer(step.Target); break;
             case "hdr": await host.Hdr.CheckAsync(step.Target, step.Word!); break;
-            case "capture": if (host.Capture.Unavailable(step.Target) is { } noCapture) throw new InvalidOperationException(noCapture); break;
+            case "capture": if (host.Capture.Unavailable(step.Target, origin) is { } noCapture) throw new InvalidOperationException(noCapture); break;
         }
     }
 

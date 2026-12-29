@@ -7,7 +7,7 @@ using EmberDeck.Services.Capture.Interop;
 namespace EmberDeck.Tests;
 
 /// <summary>The sound of the kept seconds with outputs that only exist here: no sound device is opened.</summary>
-public sealed class ReplayAudioTests : IDisposable
+public sealed class ReplayAudioTests(Xunit.Abstractions.ITestOutputHelper output) : IDisposable
 {
     private const long Ms = 10_000;
     private readonly IDisposable? _media = MfApi.TryStart();
@@ -44,8 +44,8 @@ public sealed class ReplayAudioTests : IDisposable
     {
         public string Id => id;
         public volatile bool Closed;
-        /// <summary>How long closing takes: Windows' recorder wakes up late when nothing plays.</summary>
-        public int Slow;
+        /// <summary>Closing takes until this is set: Windows' recorder wakes up late when nothing plays.</summary>
+        public volatile ManualResetEventSlim? Slow;
         public void Tone(long from, int frames)
         {
             var pcm = new short[frames * 2];
@@ -53,10 +53,26 @@ public sealed class ReplayAudioTests : IDisposable
             packet(MemoryMarshal.AsBytes(pcm.AsSpan()), from, false);
         }
         public void End(Exception? why) => ended(why);
-        public void Dispose() { Thread.Sleep(Slow); Closed = true; }
+        public void Dispose() { Slow?.Wait(); Closed = true; }
     }
-    private ReplayAudio Begin(long start) => new(_ring, _outputs, start, () => Interlocked.Increment(ref _lost), TimeSpan.FromMilliseconds(100));
-    private static bool Wait(Func<bool> what) => SpinWait.SpinUntil(what, 5000);
+    private ReplayAudio Begin(long start, Clock? clock = null) => new(_ring, _outputs, start, () => Interlocked.Increment(ref _lost), TimeSpan.FromMilliseconds(100), clock == null ? null : clock.Now);
+    private static bool Wait(Func<bool> what) => SpinWait.SpinUntil(what, Hang.Limit);
+    /// <summary>A time that stands still until the test moves it, so a busy PC changes nothing.</summary>
+    private sealed class Clock
+    {
+        private long _at = SynchApi.Now;
+        /// <summary>What happens the next time the thread of the sound looks at it.</summary>
+        public volatile Action? Meanwhile;
+        public long At => Volatile.Read(ref _at);
+        public void Forward(int ms) => Interlocked.Add(ref _at, ms * Ms);
+        public long Now()
+        {
+            if (Thread.CurrentThread.Name == "EmberDeck replay audio" && Meanwhile is { } happens) { Meanwhile = null; happens(); }
+            return At;
+        }
+    }
+    /// <summary>How many loud samples there are between two moments.</summary>
+    private static int Loud(short[] heard, int fromMs, int toMs) => heard[(fromMs * 48)..(toMs * 48)].Count(v => Math.Abs((int)v) > 1500);
 
     /// <summary>What a player would hear, one number per sample, from <paramref name="start"/> on.</summary>
     private short[] Heard(ReplayAudio audio, long start)
@@ -72,13 +88,16 @@ public sealed class ReplayAudioTests : IDisposable
     [MediaFoundationFact]
     public async Task Sound_lands_where_it_was_played_and_silence_fills_the_rest_up_to_the_tap()
     {
-        var start = SynchApi.Now;
-        using var audio = Begin(start);
+        var clock = new Clock();
+        var start = clock.At;
+        using var audio = Begin(start, clock);
         Assert.True(Wait(() => _outputs.Last != null));
         _outputs.Last!.Tone(start + 100 * Ms, 4800);
-        await Task.Delay(400);
-        var tap = SynchApi.Now;
-        await audio.CompleteAsync(tap);
+        clock.Forward(400);
+        var tap = clock.At;
+        var done = audio.CompleteAsync(tap);
+        clock.Forward(1100);
+        await done.WaitAsync(Hang.Limit);
         Assert.True(_ring.LastAt!.Value + 213_333 >= tap, $"the last {(tap - _ring.LastAt.Value) / Ms} ms are missing"); // the encoder holds the newest pieces back
         var heard = Heard(audio, start);
         var first = Array.FindIndex(heard, v => Math.Abs((int)v) > 1500);
@@ -88,9 +107,118 @@ public sealed class ReplayAudioTests : IDisposable
         Assert.Equal(0, _lost);
     }
 
+    /// <summary>A clip beside a game: the output's thread gets no turn for a while, and what it has to hand over comes late. The tap waits for the
+    /// sound, not for a time.</summary>
     [MediaFoundationFact]
-    public async Task The_last_moment_before_the_tap_is_not_replaced_by_silence()
+    public async Task The_last_moment_before_the_tap_is_not_replaced_by_silence_however_late_it_comes()
     {
+        var clock = new Clock();
+        var start = clock.At;
+        using var audio = Begin(start, clock);
+        Assert.True(Wait(() => _outputs.Last != null));
+        clock.Forward(290);
+        _outputs.Last!.Tone(start + 50 * Ms, 190 * 48);
+        clock.Forward(10);
+        var tap = clock.At;
+        var done = audio.CompleteAsync(tap);
+        clock.Forward(500);
+        await Task.Delay(100); // only time to do the wrong thing
+        Assert.False(done.IsCompleted);
+        _outputs.Last!.Tone(tap - 60 * Ms, 150 * 48);
+        await done.WaitAsync(Hang.Limit); // the clock stands still: it is the sound that ends the waiting
+        var heard = Heard(audio, start);
+        Assert.True(Loud(heard, 95, 235) > 140 * 48 * .8 && Loud(heard, 245, 299) > 54 * 48 * .8, $"{Loud(heard, 95, 235)} and {Loud(heard, 245, 299)}");
+        Assert.Equal(0, _lost);
+    }
+
+    /// <summary>The thread that puts the sound together gets no turn for one and a half seconds: what came meanwhile lies in its queue, and is
+    /// taken before silence is written over it.</summary>
+    [MediaFoundationFact]
+    public async Task Sound_that_comes_while_this_program_is_held_up_is_kept()
+    {
+        var clock = new Clock();
+        var start = clock.At;
+        using var audio = Begin(start, clock);
+        Assert.True(Wait(() => _outputs.Last != null));
+        clock.Meanwhile = () => { _outputs.Last!.Tone(start, 100 * 48); clock.Forward(1500); };
+        Assert.True(Wait(() => clock.Meanwhile == null));
+        var done = audio.CompleteAsync(clock.At);
+        clock.Forward(1100);
+        await done.WaitAsync(Hang.Limit);
+        Assert.True(Loud(Heard(audio, start), 5, 95) > 90 * 48 * .8);
+    }
+
+    [MediaFoundationTheory]
+    [InlineData(null, 150)] [InlineData(300, 310)] // nothing has played at all; the music ended just before
+    public async Task Without_sound_a_tap_does_not_wait_for_any(int? endedBefore, int ms)
+    {
+        var clock = new Clock();
+        using var audio = Begin(clock.At, clock);
+        Assert.True(Wait(() => _outputs.Last != null));
+        if (endedBefore is { } ago) { _outputs.Last!.Tone(clock.At, 48); clock.Forward(ago); } else clock.Forward(300);
+        var done = audio.CompleteAsync(clock.At);
+        clock.Forward(ms);
+        await done.WaitAsync(Hang.Limit);
+    }
+
+    /// <summary>On request, in real time: every core is busy as beside a game, and the output's thread has no priority. A tap may take longer then, but
+    /// no clip ends in silence while something plays, and none has a hole.</summary>
+    [CaptureDeviceFact]
+    public async Task On_a_busy_PC_no_sound_before_a_tap_is_lost()
+    {
+        using var media = MfApi.TryStart();
+        using var stop = new CancellationTokenSource();
+        for (var i = 0; i < Environment.ProcessorCount * 4; i++) new Thread(() => { while (!stop.IsCancellationRequested) Thread.SpinWait(5000); }) { IsBackground = true }.Start();
+        var (waits, ends, holes) = (new List<long>(), new List<int>(), new List<int>());
+        try
+        {
+            for (var round = 0; round < 16; round++)
+            {
+                using var ring = new ReplayRing(20, pictures: false);
+                var outputs = new Outputs();
+                var start = SynchApi.Now;
+                using var audio = new ReplayAudio(ring, outputs, start, () => { });
+                Assert.True(Wait(() => outputs.Last != null));
+                // As Windows does it: whatever was played since the last look, in pieces of 10 ms.
+                using var over = new CancellationTokenSource();
+                long came = 0;
+                var player = new Thread(() =>
+                {
+                    Volatile.Write(ref came, SynchApi.Now);
+                    for (var at = start; !over.IsCancellationRequested; Thread.Sleep(5))
+                        for (; at + 10 * Ms <= SynchApi.Now; at += 10 * Ms) outputs.Last!.Tone(at, 480);
+                }) { IsBackground = true, Priority = ThreadPriority.Highest };
+                player.Start();
+                Assert.True(Wait(() => Volatile.Read(ref came) != 0));
+                await Task.Delay(1000 + round * 7);
+                var tap = SynchApi.Now;
+                await audio.CompleteAsync(tap);
+                waits.Add((SynchApi.Now - tap) / Ms);
+                over.Cancel();
+                using var cut = ring.Take(0, long.MaxValue);
+                var pieces = new List<byte[]>();
+                foreach (var item in cut.Items) item.Read(item.Time, (span, _) => pieces.Add(span.ToArray()));
+                var heard = Aac.Decode(audio.Type, pieces);
+                // Quiet stretches of 2 ms, from the moment the first sound came: at the end of the clip, and anywhere in it.
+                var (from, until) = ((int)((came - start) / Ms), (int)((tap - start) / Ms));
+                var quiet = Enumerable.Range(0, until / 2).Where(i => i * 2 >= from && (i + 1) * 96 <= heard.Length && Loud(heard, i * 2, i * 2 + 2) < 20).ToList();
+                var end = 0;
+                while (quiet.Contains(until / 2 - 1 - end)) end++;
+                ends.Add(end * 2);
+                holes.Add(quiet.Count * 2 - end * 2);
+            }
+        }
+        finally { stop.Cancel(); }
+        var said = $"tap answered after {waits.Average():0} ms on average, {waits.Max()} at most; clips that end in silence {ends.Count(e => e > 4)} of {ends.Count}, longest {ends.Max()} ms; silence inside {holes.Count(h => h > 4)} of {holes.Count}, longest {holes.Max()} ms";
+        output.WriteLine("MEASURED " + said);
+        Assert.True(ends.Max() <= 4 && holes.Max() <= 4, said);
+    }
+
+    /// <summary>In real time, on request: a busy PC says nothing about the program.</summary>
+    [CaptureDeviceFact]
+    public async Task While_something_plays_a_tap_is_answered_in_less_than_200_ms()
+    {
+        using var media = MfApi.TryStart();
         var start = SynchApi.Now;
         using var audio = Begin(start);
         Assert.True(Wait(() => _outputs.Last != null));
@@ -98,18 +226,17 @@ public sealed class ReplayAudioTests : IDisposable
         var tap = SynchApi.Now;
         var done = audio.CompleteAsync(tap);
         await Task.Delay(20); // Windows hands a packet over a little after it was played
-        _outputs.Last!.Tone(tap - 60 * Ms, 60 * 48);
+        _outputs.Last!.Tone(tap - 60 * Ms, 150 * 48);
         await done;
-        Assert.True(SynchApi.Now - tap < 200 * Ms);
-        var heard = Heard(audio, start);
-        Assert.True(heard.Length - Array.FindIndex(heard, v => Math.Abs((int)v) > 1500) > 5 * 48);
+        Assert.True(SynchApi.Now - tap < 200 * Ms, $"{(SynchApi.Now - tap) / Ms} ms");
     }
 
     [MediaFoundationFact]
     public async Task Another_output_is_opened_with_silence_in_between_and_the_ring_stays()
     {
-        var start = SynchApi.Now;
-        using var audio = Begin(start);
+        var clock = new Clock();
+        var start = clock.At;
+        using var audio = Begin(start, clock);
         Assert.True(Wait(() => _outputs.Last != null));
         _outputs.Last!.Tone(start, 4800);
         _outputs.Now = "headset";
@@ -119,12 +246,13 @@ public sealed class ReplayAudioTests : IDisposable
         Assert.Equal("headset", _outputs.Last!.Id);
         _outputs.Opened[0].Tone(start + 200 * Ms, 4800); // too late, from the old one
         _outputs.Last!.Tone(start + 400 * Ms, 4800);
-        await Task.Delay(600);
-        await audio.CompleteAsync(SynchApi.Now);
+        clock.Forward(600);
+        var done = audio.CompleteAsync(clock.At);
+        clock.Forward(1100);
+        await done.WaitAsync(Hang.Limit);
         var heard = Heard(audio, start);
-        int Loud(int fromMs, int toMs) => heard[(fromMs * 48)..(toMs * 48)].Count(v => Math.Abs((int)v) > 1500);
-        Assert.True(Loud(10, 90) > 2000 && Loud(410, 490) > 2000);
-        Assert.Equal(0, Loud(120, 380));
+        Assert.True(Loud(heard, 10, 90) > 2000 && Loud(heard, 410, 490) > 2000);
+        Assert.Equal(0, Loud(heard, 120, 380));
         Assert.Equal(0, _lost);
         // The same output reported again changes nothing.
         audio.DeviceChanged(); audio.DeviceChanged();
@@ -179,11 +307,10 @@ public sealed class ReplayAudioTests : IDisposable
             await Task.Delay(300);
             var tap = SynchApi.Now;
             var done = audio.CompleteAsync(tap);
-            Assert.True(await Task.WhenAny(done, Task.Delay(1500)) == done, "the tap waits for the output");
+            await done.WaitAsync(Hang.Limit); // the output is not open yet, so nothing waited for it
             Assert.True(_ring.LastAt!.Value + 213_333 >= tap); // with silence up to the tap
-            var before = Environment.TickCount64;
             audio.Dispose();
-            Assert.InRange(Environment.TickCount64 - before, 0, 1000);
+            Assert.True(audio.Ended);
         }
         finally { door.Set(); }
         Assert.True(Wait(() => _outputs.Last is { Closed: true })); // too late: it is closed again
@@ -195,13 +322,14 @@ public sealed class ReplayAudioTests : IDisposable
         using var audio = Begin(SynchApi.Now);
         Assert.True(Wait(() => _outputs.Last != null));
         var old = _outputs.Last!;
-        old.Slow = 2500;
+        using var closing = new ManualResetEventSlim();
+        old.Slow = closing;
         _outputs.Now = "headset";
         audio.DeviceChanged();
         await Task.Delay(200);
-        var done = audio.CompleteAsync(SynchApi.Now);
-        Assert.True(await Task.WhenAny(done, Task.Delay(1500)) == done, "the tap waits for the output");
+        await audio.CompleteAsync(SynchApi.Now).WaitAsync(Hang.Limit); // the old one still closes, so nothing waited for it
         Assert.False(old.Closed);
+        closing.Set();
         Assert.True(Wait(() => _outputs.Last!.Id == "headset"));
     }
 
@@ -268,7 +396,7 @@ public sealed class ReplayAudioTests : IDisposable
         Assert.True(Wait(() => _outputs.Last is { Closed: true }));
         Assert.Equal(1, _lost);
         var done = audio.CompleteAsync(SynchApi.Now + 60_000 * Ms);
-        Assert.True(await Task.WhenAny(done, Task.Delay(1000)) == done);
+        await done.WaitAsync(Hang.Limit);
         await Task.Delay(300);
         Assert.Equal(1, _outputs.Tries); // nobody listens any more
     }
@@ -279,12 +407,11 @@ public sealed class ReplayAudioTests : IDisposable
         var audio = Begin(SynchApi.Now);
         Assert.True(Wait(() => _outputs.Last != null));
         var waiting = audio.CompleteAsync(SynchApi.Now + 60_000 * Ms);
-        var before = Environment.TickCount64;
         audio.Dispose(); audio.Dispose();
-        Assert.True(Environment.TickCount64 - before < 1000);
+        Assert.True(audio.Ended);
         Assert.True(Wait(() => _outputs.Last!.Closed));
-        Assert.True(waiting.Wait(1000));
-        Assert.True(audio.CompleteAsync(SynchApi.Now).Wait(1000));
+        Assert.True(waiting.IsCompleted);
+        Assert.True(audio.CompleteAsync(SynchApi.Now).IsCompleted);
         var last = _ring.LastAt;
         _outputs.Last!.Tone(SynchApi.Now, 4800);
         Thread.Sleep(100);
@@ -298,12 +425,15 @@ public sealed class ReplayAudioTests : IDisposable
         var audio = Begin(SynchApi.Now);
         Assert.True(Wait(() => _outputs.Last != null));
         var output = _outputs.Last!;
-        output.Slow = 1500;
+        using var closing = new ManualResetEventSlim();
+        output.Slow = closing;
         Thread.Sleep(150);
         audio.Dispose();
+        Assert.True(audio.Ended);
         Assert.False(output.Closed, "the end waited for the output");
         var last = _ring.LastAt;
         output.Tone(SynchApi.Now, 4800);
+        closing.Set();
         Assert.True(Wait(() => output.Closed)); // it is closed all the same
         Assert.Equal(last, _ring.LastAt);
     }

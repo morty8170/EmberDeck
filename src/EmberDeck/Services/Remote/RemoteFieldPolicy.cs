@@ -341,16 +341,18 @@ public static partial class RemoteFieldPolicy
         ["githubShow"] = RemoteScopes.None,
         ["githubRefresh"] = RemoteScopes.None,
         ["friendsFilter"] = RemoteScopes.None,
+        // What a card captures; a screen is named by random hex that only capture.json of this PC can read.
+        ["captureKeys"] = RemoteScopes.None,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>Widget fields that never go to a device: agent sessions and monitors by id, OLED and hotkey behaviour,
     /// "Nicht stören" of the PC, built widgets and hold actions (addresses, shortcuts, programs), the PC's battery
-    /// notification, Steam friends' ids, the programs a shortcut card follows, the capture card's keys and the parts of "Vom Handy"
-    /// (no device shows these two cards).</summary>
+    /// notification, Steam friends' ids, the programs a shortcut card follows and the parts of "Vom Handy"
+    /// (no device shows that card).</summary>
     private static readonly FrozenSet<string> CoreNeverWidgetConfigKeys = new[]
     {
         "pinnedSession", "monitorId", "exitOnInput", "hotkey", "timerDnd", "timerRepeat", "custom", "longPress", "batteryNotify", "friendFavorites",
-        "captureKeys", "programs", "programsOff", "phoneShows",
+        "programs", "programsOff", "phoneShows",
     }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>The words a sensor id may keep on its way to a device (ruling R46, E11 relaxed for the data area System):

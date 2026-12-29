@@ -5,9 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../DeckContext", async (original) => ({ ...(await original<object>()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 
+import type { CaptureState } from "../capture/captureTypes";
+import { openSettingsEvent } from "../IntegrationGuide";
 import { defaultProfile } from "../profile";
 import { fakeDeck } from "../test/fakeDeck";
-import { cleanup, click, getByRole, queryByRole, render } from "../test/dom";
+import { cleanup, click, getByRole, queryByRole, render, settle } from "../test/dom";
 import type { Panel } from "./panels";
 import { Dock } from "./Dock";
 
@@ -53,6 +55,41 @@ describe("Dock: menu bar", () => {
     expect(queryByRole("status", "Nicht gespeichert")).toBeNull();
     await act(async () => fakeDeck.setSaving("Nicht gespeichert"));
     expect(getByRole("status", "Nicht gespeichert", getByRole("button", "Einstellungen"))).toBeTruthy();
+  });
+});
+
+/** While the last seconds are being kept, everybody at the deck can see it, whatever page is shown (capture-design, review of 0.36). */
+describe("Dock: the sign for clips", () => {
+  const replay = async (more: Partial<CaptureState["replay"]> = {}) => { await act(async () => fakeDeck.actions.patchSnapshot({ capture: { shots: "ok", clips: "ok", screens: [], missing: [], game: false, busy: null, result: null, waiting: null, last: null, since: 0, count: 0,
+    replay: { mode: "games", asked: true, state: "waiting", holds: 30, memory: 200, ...more } } as CaptureState })); await settle(); };
+  const sign = () => queryByRole("button", "Die letzten Sekunden werden bereitgehalten. Zu den Einstellungen „Aufnahme“");
+  const lane = () => document.querySelector(".deck-dock")!.classList.contains("clips-on");
+
+  it("is there exactly while seconds are kept, and leads to the switch", async () => {
+    const opened: string[] = [], listen = (event: Event) => opened.push((event as CustomEvent<string>).detail);
+    window.addEventListener(openSettingsEvent, listen);
+    await render(<Dock {...props()} />);
+    expect([sign(), lane()]).toEqual([null, false]);
+    for (const [state, reason, kept] of [["waiting", undefined, false], ["starting", undefined, false], ["running", undefined, true], ["held", undefined, true], ["failed", "noPicture", true], ["failed", "driver", false], ["paused", "battery", false]] as const) {
+      await replay({ state, reason });
+      // Its place stays while clips are switched on, so nothing in the bar moves when it comes and goes.
+      expect([state, reason, !!sign(), lane()]).toEqual([state, reason, kept, true]);
+    }
+    await replay({ state: "running" });
+    await click(sign()!);
+    expect(opened).toEqual(["capture"]);
+    expect(sign()!.textContent).toBe(""); // only a symbol: no word that could push another one
+    await replay({ mode: "off", state: "off" });
+    expect([sign(), lane()]).toEqual([null, false]);
+    await replay({ state: "off", holds: 0 }); // switched on, but nothing needs seconds
+    expect([sign(), lane()]).toEqual([null, false]);
+    window.removeEventListener(openSettingsEvent, listen);
+  });
+
+  it("stays while the layout is edited", async () => {
+    await render(<Dock {...props({ editing: true })} />);
+    await replay({ mode: "always", state: "running" });
+    expect(sign()).not.toBeNull();
   });
 });
 

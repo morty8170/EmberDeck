@@ -25,7 +25,8 @@ internal sealed class SoundOutputs : ISoundOutputs
         WasapiRecorder? recorder = null;
         try
         {
-            recorder = new WasapiRecorderBuilder().WithDevice(device).WithLoopbackCapture().WithFormat(new WaveFormat(SoundTrack.Rate, 16, 2)).Build();
+            // Beside a game: Windows gives the thread its turn first, and keeps the sound for it twice as long as usual before any is lost.
+            recorder = new WasapiRecorderBuilder().WithDevice(device).WithLoopbackCapture().WithFormat(new WaveFormat(SoundTrack.Rate, 16, 2)).WithMmcssThreadPriority("Audio").WithBufferLength(200).Build();
             return new Source(device, recorder, packet, ended);
         }
         catch { recorder?.Dispose(); device.Dispose(); throw; }
