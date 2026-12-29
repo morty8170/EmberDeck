@@ -6,8 +6,8 @@ import "../locales/en-editors";
 import "../locales/en-shortcut-editor";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { AppWindow, Camera, FolderOpen, Hourglass, Keyboard, LayoutGrid, ListChecks, Monitor, Plus, RefreshCw, Trash2 } from "lucide-react";
-import { chainProblem, type StepFields } from "../actions/stepCheck";
+import { AppWindow, LayoutGrid, Plus, Trash2 } from "lucide-react";
+import type { StepFields } from "../actions/stepCheck";
 import { HistoryContext, useDeckActions, useHistory, useProfile } from "../DeckContext";
 import { t } from "../i18n";
 import { newId } from "../ids";
@@ -18,19 +18,17 @@ import { Bench, type CardFace } from "./Bench";
 import { createCarry, type Carried } from "./carry";
 import { Choices, writeTyped } from "./controls";
 import { EditorShell } from "./EditorShell";
-import { AskForm, UrlForm } from "./forms";
 import { keepStill } from "./hand";
 import type { Kept } from "./ownSteps";
 import { inOneRow, lineAt, type Box } from "./places";
-import { Shelf, type Area, type ShelfBoard, type ShelfThing } from "./Shelf";
+import { Shelf, type ShelfBoard, type ShelfThing } from "./Shelf";
 import { ButtonDetail } from "./shortcuts/ButtonDetail";
 import { CardDetail } from "./shortcuts/CardDetail";
-import { appsBoard, deedBoards, deedsOf, findDeeds, playlistOf, type Ask, type Deed, type DeedArea } from "./shortcuts/deeds";
+import { appsBoard, deedBoards, deedsOf, findDeeds, type Deed, type DeedArea } from "./shortcuts/deeds";
 import { pictureId, pictureOf, ProgramPicture } from "./shortcuts/ProgramPicture";
 import { addProgram, addShortcut, changeShortcut, copyShortcut, forProgram, hasRoom, moveShortcut, placesOf, removeProgram, removeShortcut, showShortcut, type Draft } from "./shortcuts/shortcutDoc";
-import { plainLines } from "./shortcuts/StepValue";
-import { asStep, buttonOf, dressed, maxSteps, onlyLast, say, signOf, stepsOf, withSteps } from "./shortcuts/steps";
-import { TaskForm } from "./shortcuts/TaskForm";
+import { AskFor, asksHere, Chain, deedAreas, madeOf, Programs } from "./shortcuts/shelfParts";
+import { buttonOf, dressed, onlyLast, pause, say, signOf, stepsOf, withStep, withSteps } from "./shortcuts/steps";
 import { useKnown, type ReadState } from "./shortcuts/useKnown";
 import { findThings } from "./custom/things";
 import { signNameOf } from "./signs";
@@ -59,10 +57,6 @@ interface Wanted { id: string | null; step?: number }
 type Left = { view: "shelf"; wanted?: Wanted } | { view: "button"; id: string; step?: number } | { view: "card" } | { view: "programs" };
 type Thing = Deed & ShelfThing;
 const guestId = "guest";
-const areas = (): (Area & { id: DeedArea })[] => [{ id: "apps", name: t("Apps"), icon: LayoutGrid }, { id: "open", name: t("Öffnen"), icon: FolderOpen }, { id: "keys", name: t("Tasten"), icon: Keyboard }, { id: "capture", name: t("Aufnahme"), icon: Camera }, { id: "pc", name: t("PC"), icon: Monitor }, { id: "several", name: t("Mehreres"), icon: ListChecks }];
-const typed: ReadonlySet<Ask> = new Set(["url", "text", "playlist", "claude", "codex"]);
-const pause = (): StepFields => ({ type: "wait", target: "time", value: 2 });
-
 export function ShortcutEditor({ port, from, onClose }: { port: ShortcutPort; from?: Element | null; onClose: () => void }) {
   const { widget } = port, { run, toast } = useDeckActions(), profile = useProfile(), history = useHistory(), { known, can, state, read } = useKnown(), steps = useSteps(port), { say: tell, setNotice } = steps;
   // The page of one program in place of the usual buttons, once that is switched on (never on a phone or tablet).
@@ -92,33 +86,12 @@ export function ShortcutEditor({ port, from, onClose }: { port: ShortcutPort; fr
   useLayoutEffect(() => { shapes.current = new Map(things.map((thing) => [thing.id, thing])); });
   const room = hasRoom({ profile, config: shownConfig }), fullText = () => (profile.shortcuts.length >= maxShortcuts ? t("Mehr als {n} Knöpfe insgesamt gehen nicht. Lösche erst einen.", { n: maxShortcuts }) : t("Mehr als {n} Knöpfe passen nicht auf eine Karte. Entferne erst einen.", { n: maxOnCard }));
 
-  /** The step a thing becomes, with the picture of what it starts. Null: the person chose nothing. */
-  const stepOf = async (deed: Deed, input?: string): Promise<{ step: StepFields; picture?: string } | null> => {
-    let made = input;
-    if (deed.asks && !typed.has(deed.asks)) {
-      const path = deed.asks === "folder" ? await run("project.pick") : await run("file.pick", { kind: deed.asks === "program" ? "app" : deed.asks });
-      if (typeof path !== "string" || !path) return null;
-      made = path;
-    }
-    const step = deed.make(made);
-    return { step, picture: await pictureFor(step) };
-  };
   /** The Windows icon of a program or game. */
   const pictureFor = async (step: StepFields): Promise<string | undefined> => { const id = pictureId(step, latest.current.known.programs); return id === undefined ? undefined : pictureOf(run, id); };
   /** Pictures the person chose here stay whatever the button does later. */
   const chosen = useRef(new Set<string>());
   const setSteps = (id: string, make: (steps: StepFields[]) => StepFields[], picture?: string, then?: () => void) =>
     change((draft) => changeShortcut(draft.profile, draft.profile, id, (one) => { const was = stepsOf(one); return dressed(withSteps(one, make(was)), was, latest.current.known, { picture, ownPicture: chosen.current.has(id) }); }), then);
-  /** The steps with one more; a PC action stays the last one. A text says why it cannot be. */
-  const added = (steps: readonly StepFields[], step: StepFields): StepFields[] | string => {
-    const before = steps.map(asStep);
-    if (before.includes(null)) return t("„{name}“ geht nur allein.", { name: say(steps[before.indexOf(null)]!, known).name });
-    if (steps.length >= maxSteps) return t("Mehr als {n} Schritte gehen nicht.", { n: maxSteps });
-    const list = before as StepFields[], last = list.at(-1);
-    if (last && onlyLast(last) && onlyLast(step)) return t("Nach „{name}“ kann nichts mehr kommen.", { name: say(last, known).name });
-    const next = last && onlyLast(last) ? [...list.slice(0, -1), step, last] : [...list, step];
-    return chainProblem(next) === "tooLong" ? t("Alle Pausen zusammen dürfen höchstens 60 Sekunden dauern.") : next;
-  };
   const place = (id: string) => ({ n: latest.current.all.findIndex((one) => one.id === id) + 1, all: latest.current.all.length });
   const put = (made: Shortcut, index?: number, then?: () => void) => {
     const text = t("„{name}“ hinzugefügt", { name: made.label });
@@ -130,9 +103,9 @@ export function ShortcutEditor({ port, from, onClose }: { port: ShortcutPort; fr
     if (deed.several) { shelf({ id: null }); setArea("apps"); focusOn(".we-search input"); return; }
     if (!target && !room) { setNotice({ text: fullText() }); return; }
     if (deed.shortcut) { change((draft) => showShortcut(draft, deed.shortcut!, index), () => { setGlow(deed.shortcut!); tell(t("„{name}“ hinzugefügt", { name: deed.name })); }); return; }
-    if (deed.asks && typed.has(deed.asks) && input === undefined) { setQuery(""); setAsking({ deed, index }); return; }
+    if (asksHere(deed.asks) && input === undefined) { setQuery(""); setAsking({ deed, index }); return; }
     if (deed.steps) { put({ ...withSteps({ id: newId(), label: deed.name, type: "app", target: "" }, deed.steps()), sign: signNameOf(deed.icon) }, index); return; }
-    const own = target, at = wanted?.step, made = await stepOf(deed, input);
+    const own = target, at = wanted?.step, made = await madeOf(run, deed, latest.current.known.programs, input);
     if (!made || closed.current) return;
     if (own && swaps) { setSteps(own.id, (list) => list.map((one, i) => (i === at ? made.step : one)), made.picture, () => { tell(deed.name); backTo(own.id, at!); }); return; }
     if (own) { more(own, made.step, made.picture); return; }
@@ -141,10 +114,10 @@ export function ShortcutEditor({ port, from, onClose }: { port: ShortcutPort; fr
   };
   /** One more step for a button. */
   const more = (own: Shortcut, step: StepFields, picture?: string) => {
-    const next = added(stepsOf(own), step);
+    const next = withStep(stepsOf(own), step, known);
     if (typeof next === "string") { setNotice({ text: next }); return; }
     // The other steps as they are by then; this one takes its place among them.
-    setSteps(own.id, (list) => { const now = added(list, step); return typeof now === "string" ? list : now; }, picture, () => { setGlow(own.id); tell(t("Schritt {n}: {name}", { n: next.indexOf(step) + 1, name: say(step, known).name })); });
+    setSteps(own.id, (list) => { const now = withStep(list, step, known); return typeof now === "string" ? list : now; }, picture, () => { setGlow(own.id); tell(t("Schritt {n}: {name}", { n: next.indexOf(step) + 1, name: say(step, known).name })); });
   };
   /** From the shelf back to the button something was chosen for, where that stands. */
   const backTo = (id: string, step?: number) => { setAsking(null); setQuery(""); setLeft({ view: "button", id, step }); focusOn(step === undefined ? ".we-next" : `[data-swap="step-${step}"]`); };
@@ -225,16 +198,12 @@ export function ShortcutEditor({ port, from, onClose }: { port: ShortcutPort; fr
 
   /* ---------- the shelf ---------- */
   const fits = wanted ? things.filter((thing) => !thing.steps && !thing.several && !thing.shortcut) : things.filter((thing) => thing.make("").type !== "wait");
-  const offered = areas().filter(({ id }) => fits.some((thing) => thing.area === id)), now = offered.some(({ id }) => id === area) ? area : offered[0]?.id ?? "open";
+  const offered = deedAreas().filter(({ id }) => fits.some((thing) => thing.area === id)), now = offered.some(({ id }) => id === area) ? area : offered[0]?.id ?? "open";
   const found = query ? findDeeds(fits, query) : [];
   const boards: ShelfBoard<Thing>[] = asking ? [] : query ? (found.length ? [{ title: t("Gefunden"), things: found as Thing[], first: 24 }] : []) : deedBoards(fits, now).map((board) => ({ ...board, things: board.things as Thing[], ...(board.id === appsBoard ? { first: 40 } : board.things.length > 24 ? { first: 18 } : {}) }));
   if (!query && !asking && now === "pc" && (!can.home || !can.discord) && boards.length) boards[boards.length - 1] = { ...boards.at(-1)!, note: <p className="we-hint">{!can.home && !can.discord ? t("Mit Home Assistant oder Discord kommen hier mehr Knöpfe dazu. Beides ist freiwillig.") : can.home ? t("Mit Discord kommen hier mehr Knöpfe dazu. Das ist freiwillig.") : t("Mit Home Assistant kommen hier mehr Knöpfe dazu. Das ist freiwillig.")}{" "}
     <button type="button" className="we-link" onClick={() => openSettingsTab("integrations")}>{t("Einrichten")}</button></p> };
   const answer = (input: string) => { const { deed, index } = asking!; setAsking(null); void take(deed.id, index, input); }, noAnswer = () => setAsking(null);
-  const form = asking && (asking.deed.asks === "url" ? <UrlForm onAnswer={answer} onBack={noAnswer} />
-    : asking.deed.asks === "text" ? <AskForm title={t("Welcher Text?")} label={t("Dieser Text wird eingetippt")} area wrong={t("Schreib erst etwas hinein.")} read={(text) => (text.trim() ? plainLines(text) : null)} onAnswer={answer} onBack={noAnswer} />
-    : asking.deed.asks === "playlist" ? <AskForm title={t("Welche Playlist?")} label={t("Link aus Spotify")} max={400} placeholder="https://open.spotify.com/playlist/…" wrong={t("Das ist kein Link aus Spotify. In Spotify: Teilen, dann „Link kopieren“.")} read={playlistOf} onAnswer={answer} onBack={noAnswer}><p className="we-hint">{t("In Spotify auf „Teilen“ tippen, dann auf „Link kopieren“. Ein Lied, Album oder Podcast geht auch.")}</p></AskForm>
-    : <TaskForm onAnswer={answer} onBack={noAnswer} />);
   const others = open ? (({ cards, programs, actions }) => cards + programs + actions - 1)(placesOf(profile, open.id)) : 0, chainOf = collects ? target && stepsOf(target) : undefined, shelfPlace = useRef({ key: "", top: 0 }), programPlace = useRef({ key: "", top: 0 });
   const groups = useMemo(() => [...new Set(profile.shortcuts.flatMap(({ group }) => group || []))].sort(), [profile.shortcuts]);
 
@@ -254,7 +223,7 @@ export function ShortcutEditor({ port, from, onClose }: { port: ShortcutPort; fr
         onSwap={(step) => { shelf({ id: open.id, step }); focusOn(".we-search input"); }} onNext={() => { shelf({ id: open.id }); setArea("pc"); focusOn(".we-search input"); }} onBack={() => { shelf(); focusPart(open.id); }} onRemove={() => remove(open.id)} onMove={(by) => move(open.id, all.indexOf(open) + by)}
         onCopy={() => { const id = newId(); change((draft) => copyShortcut(draft, open.id, id), () => { setGlow(id); setLeft({ view: "button", id }); tell(t("Kopiert")); }); }} />
         : <Shelf places={places} head={head} areas={offered} area={now} place={shelfPlace} onArea={(next) => { setArea(next as DeedArea); setAsking(null); }} query={query} onQuery={setQuery} full={!wanted && !room} lineOf={(thing) => thing.line} onTake={(id) => void take(id)} onLift={liftThing} focusSearch={byKeyboard()}
-          boards={boards} placeholder={t("Was soll der Knopf tun?")} before={form || (now === "apps" && <Programs state={state} onAgain={() => read(true)} />)}
+          boards={boards} placeholder={t("Was soll der Knopf tun?")} before={asking ? <AskFor ask={asking.deed.asks} onAnswer={answer} onBack={noAnswer} /> : (now === "apps" && <Programs state={state} onAgain={() => read(true)} />)}
           instead={wanted && { title: swaps ? t("Stattdessen") : target ? t("Danach für „{name}“", { name: target.label }) : t("Mehreres nacheinander"), onBack: () => { if (target) backTo(target.id, wanted.step); else shelf(); } }}
           strip={collects && <Chain steps={chainOf ?? []} names={(chainOf ?? []).map((step) => say(step, known).name)} onOpen={(step) => backTo(target!.id, step)} onPause={target && !onlyLast(stepsOf(target).at(-1)!) ? () => more(target, pause()) : undefined} onDone={target ? () => backTo(target.id) : undefined} />}
           nothing={<><p>{t("Versuch ein anderes Wort, oder nimm eins davon:")}</p><div className="we-starts"><button type="button" className="we-quiet" onClick={() => { setQuery(""); setArea("apps"); }}>{t("Alle Apps zeigen")}</button><button type="button" className="we-quiet" onClick={() => void take("pick:url")}>{t("Webseite öffnen")}</button></div></>} />}
@@ -284,17 +253,3 @@ const stateOf = ({ config, profile }: Draft) => JSON.stringify([config, profile.
 /** How something from the shelf looks on the card while it is in the hand. */
 const guestButton = (deed: Deed, known: Parameters<typeof say>[1]): Shortcut => ({ ...(deed.asks || deed.steps ? { id: guestId, label: deed.name, type: "app" as const, target: "" } : buttonOf(guestId, deed.make(), known)), id: guestId, label: deed.name, sign: signNameOf(deed.icon) });
 
-/** Below the search while steps are chosen: what there is so far, a pause, and the way on. */
-function Chain({ steps, names, onOpen, onPause, onDone }: { steps: readonly StepFields[]; names: readonly string[]; onOpen: (step: number) => void; onPause?: () => void; onDone?: () => void }) {
-  const list = useRef<HTMLOListElement>(null);
-  useEffect(() => { list.current?.lastElementChild?.scrollIntoView?.({ block: "nearest", inline: "end" }); }, [steps.length]);
-  return <div className="we-strip">
-    {steps.length ? <ol ref={list} aria-label={t("Deine Schritte")}>{steps.map((_, i) => <li key={i}><button type="button" onClick={() => onOpen(i)} aria-label={t("Schritt {n}: {name}", { n: i + 1, name: names[i]! })}><b aria-hidden="true">{i + 1}</b><span>{names[i]}</span></button></li>)}</ol> : <p className="we-hint">{t("Tippe an, was zuerst passieren soll.")}</p>}
-    {steps.length > 0 && <div className="we-strip-ways"><button type="button" className="we-quiet" disabled={!onPause} onClick={onPause}><Hourglass size={18} aria-hidden="true" />{t("Pause")}</button><button type="button" className="we-quiet we-yes" onClick={onDone}>{t("Weiter")}</button></div>}
-  </div>;
-}
-function Programs({ state, onAgain }: { state: ReadState; onAgain: () => void }) {
-  if (state === "ready") return null;
-  return state === "waiting" ? <p className="we-hint we-reading" role="status">{t("Deine Programme kommen gleich …")}</p>
-    : <div className="we-group we-reading"><p className="we-hint">{t("Windows nennt deine Programme gerade nicht. Alles andere geht.")}</p><button type="button" className="we-quiet" onClick={onAgain}><RefreshCw size={18} aria-hidden="true" />{t("Erneut versuchen")}</button></div>;
-}

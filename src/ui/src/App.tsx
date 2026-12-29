@@ -696,7 +696,7 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
       {work && worked?.kind === "shortcuts" && <LazyPanelShortcuts key={work.id} widget={worked} from={work.from} raster={{ ...target.raster, columns: pageColumns(page, target.raster.columns) }} gap={target.gap}
         write={(change) => target.write(withShortcutsCard(work.id, change))} onClose={() => setWork(null)} />}
       {work && worked?.kind === "custom" && <LazyPanelEditor key={work.id} widget={worked} at={work.at} from={work.from} raster={{ ...target.raster, columns: pageColumns(page, target.raster.columns) }} gap={target.gap}
-        write={(change) => target.write((all) => withWidgetConfig(all, work.id, change))}
+        write={(change, along) => target.write(along ? withShortcutsCard(work.id, ({ config, profile: p }) => change(config, p)) : (all) => withWidgetConfig(all, work.id, change))}
         onClose={() => setWork(null)} />}
       {activeRequest && (
         <RequestDialog

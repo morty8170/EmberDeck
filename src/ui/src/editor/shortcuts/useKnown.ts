@@ -1,5 +1,5 @@
 // What the shortcut editor knows of this PC: its programs, games, devices and what is set up. Read when the editor opens; the open
-// programs again whenever the apps come into view.
+// programs again whenever the apps come into view. `needed`: not before something is shown that asks for it.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { InstalledGame, InstalledProgram } from "../../commands";
 import { useDeckActions, useProfile, useSnapshotOf } from "../../DeckContext";
@@ -11,7 +11,7 @@ import type { Known } from "./steps";
 export type ReadState = "waiting" | "ready" | "failed";
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-export function useKnown(): { known: Known; can: Can; state: ReadState; read: (renew?: boolean) => void } {
+export function useKnown(needed = true): { known: Known; can: Can; state: ReadState; read: (renew?: boolean) => void } {
   const { run } = useDeckActions(), { settings } = useProfile(), snapshot = useSnapshotOf("audio", "monitors", "haStatus", "discord", "claude", "codex"), ha = useHaCatalog(), there = useRef(true);
   const [programs, setPrograms] = useState<{ list: readonly InstalledProgram[]; state: ReadState }>({ list: [], state: "waiting" });
   const [games, setGames] = useState<readonly InstalledGame[]>([]), [powerPlan, setPlans] = useState<PowerPlanState | undefined>(), [spotify, setSpotify] = useState(false);
@@ -26,11 +26,12 @@ export function useKnown(): { known: Known; can: Can; state: ReadState; read: (r
   }, [run]);
   useEffect(() => {
     there.current = true;
+    if (!needed) return;
     void run("games.library", {}, { quiet: true }).then((list) => { if (there.current && Array.isArray(list)) setGames(list); });
     void run("power.plans", {}, { quiet: true }).then((state) => { if (there.current && Array.isArray(state?.plans)) setPlans(state); });
     void run("integrations.status", {}, { quiet: true }).then((state) => { if (there.current) setSpotify(!!state?.spotify?.connected); });
     return () => { there.current = false; };
-  }, [run]);
+  }, [run, needed]);
   // Names decide what is offered; a volume that changes does not draw the shelf anew.
   const key = JSON.stringify([snapshot.audio?.devices.map((d) => [d.id, d.name, d.flow]), snapshot.monitors?.map((m) => [m.id, m.deviceName]), snapshot.haStatus, !!snapshot.discord?.ready, !!snapshot.claude?.installed, !!snapshot.codex?.installed,
     ha.map((c) => [c.id, c.name]), settings.audioProfiles, settings.themes?.map((theme) => [theme.id, theme.name]), settings.discordFavorites]);

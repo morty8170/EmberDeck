@@ -3,6 +3,7 @@
 import "../../locales/en-editors";
 import { Activity, BatteryMedium, Bell, BellOff, Calculator, CalendarDays, CircuitBoard, Clock, Cpu, Disc3, Download, Fan, Gamepad2, Gauge, Globe, HardDrive, Hourglass, Image, MemoryStick, MessageCircle, MicOff, Music, Percent, Play, ShieldAlert,
   Thermometer, Timer, Type, Upload, UserRound, Users, Volume2, Zap, type LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import type { Action, Block, DataSource } from "../../custom";
 import type { HaControl } from "../../haControls";
 import { defaultSensorIds, graphicsTemperature, processorTemperature } from "../../hardware";
@@ -11,6 +12,7 @@ import { msg, t, tIn } from "../../i18n";
 import { powerActionIds, powerTitles, type PowerAction } from "../../power";
 import { fold } from "../../search";
 import type { Profile, Sensor, Snapshot } from "../../types";
+import type { Ask, Deed } from "../shortcuts/deeds";
 import { signIcon } from "../signs";
 import { warnColor } from "./customDoc";
 
@@ -37,8 +39,14 @@ export interface Thing {
   sign?: string;
   /** A button that does what the switch with this id does: the shelf shows one of the two (onShelf). */
   twin?: string;
+  /** Belongs to a button alone: it has a name here, but is not on the shelf. */
+  own?: true;
+  /** Its own picture in place of the symbol. */
+  picture?: ReactNode;
+  /** It becomes a shortcut of the button's own (more.tsx). */
+  deed?: Deed;
   /** Needs something from the person first: a web address, a picture. */
-  asks?: "url" | "image";
+  asks?: Ask | "image";
   /** The part without its id. `input`: the web address. */
   make(input?: string): Omit<Block, "id">;
 }
@@ -158,7 +166,7 @@ const buttons = ({ shortcuts, audioProfiles, ha }: Shop, talks: boolean, home: b
   deck("viewDevelopment", boards.deck, "code", "entwicklung view"),
   deck("viewStandby", boards.deck, "moon", "ruhe view"),
   { ...deck("toggleWindow", boards.deck, "app", "fenster verstecken zeigen einblenden hide show window"), ...called(t("EmberDeck ausblenden"), "app", "toggleWindow") },
-  ...shortcuts.map(({ id, label }) => press(`shortcut:${id}`, boards.shortcuts, label, "app", "shortcut app programm starten öffnen program launch open", { kind: "shortcut", id })),
+  ...shortcuts.map(({ id, label, own, icon, sign }) => ({ ...(own ? { own } : {}), ...press(`shortcut:${id}`, boards.shortcuts, label, !icon && signIcon(sign) ? sign! : "app", "shortcut app programm starten öffnen program launch open", { kind: "shortcut", id }) })),
   // A thermostat takes a temperature, no on and off: it is a value to show, never a button.
   ...(home ? ha.map(({ id, name, domain }) => domain === "climate" ? { ...value(`ha:${id}`, "buttons", boards.home, name, Thermometer, "home assistant zuhause heizung thermostat temperatur heating climate", { kind: "ha", entity: id }) } : ({ sign: homeSigns[domain] ?? "home", ...toggle(`ha:${id}`, boards.home, name, signIcon(homeSigns[domain] ?? "home")!, `home assistant zuhause licht lampe schalter light switch ${domain}`, { kind: "ha", entity: id }, { kind: "ha", entity: id }),
     ...(domain === "scene" || domain === "script" ? { make: () => ({ type: "button" as const, label: name.slice(0, 60), sign: homeSigns[domain], action: { kind: "ha" as const, entity: id } }) } : {}) })) : []),
@@ -190,7 +198,7 @@ export function thingsOf(shop: Shop): Thing[] {
  * (a button, a tap, a long press) the button. */
 export function onShelf(things: readonly Thing[], acts: boolean): Thing[] {
   const switches = new Set(things.flatMap(({ twin }) => twin ?? []));
-  return things.filter(({ id, twin }) => (acts ? !switches.has(id) : !twin));
+  return things.filter(({ id, twin, own }) => !own && (acts ? !switches.has(id) : !twin));
 }
 
 /* ---------- boards and search ---------- */

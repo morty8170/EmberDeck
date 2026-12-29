@@ -14,7 +14,7 @@ import { usePingDemand } from "./pingDemand";
 import { useDemand } from "./featureHooks";
 import { useHaCatalog } from "./haInterest";
 import { demandsOf } from "./custom";
-import { applyRules, drawnCustom, formatReading, newerAction, readSource, usesPing, type Action, type Block, type Context, type CustomWidget, type DrawnBlock, type Reading } from "./custom";
+import { applyRules, drawnCustom, formatReading, newerAction, readSource, startsPicture, usesPing, type Action, type Block, type Context, type CustomWidget, type DrawnBlock, type Reading } from "./custom";
 import { t } from "./i18n";
 import { lazyPart, useModule } from "./lazyPart";
 import { needsNewer } from "./newer";
@@ -81,7 +81,7 @@ function showBlock(block: DrawnBlock, ctx: Context, always = false): Shown | nul
  * as if it showed, also while a rule hides it. */
 export const partsOf = (custom: CustomWidget, ctx: Context, open?: string) => custom.blocks.flatMap((block) => { const shown = showBlock(block, ctx, block.id === open); return shown ? [{ id: block.id, part: shown.part }] : []; });
 
-function BlockView({ shown: { block, reading, color, text, part }, face, span, history, sign: Sign, execute }: { shown: Shown; face: Face; span?: number; history: number[]; sign?: LucideIcon; execute: (block: Block, long: boolean) => void }) {
+function BlockView({ shown: { block, reading, color, text, part }, face, span, history, sign: Sign, picture, execute }: { shown: Shown; face: Face; span?: number; history: number[]; sign?: LucideIcon; picture?: string; execute: (block: Block, long: boolean) => void }) {
   const press = usePress(block.action ? () => execute(block, false) : undefined, block.longAction ? () => execute(block, true) : undefined), sketch = useContext(SketchContext);
   const whole = [block.label, withUnit(text, part.unit)].filter(Boolean).join(": "), action = block.action ?? block.longAction;
   // A value with an action is operable like a button (keyboard, screen reader), however it looks: Enter or Space runs the tap
@@ -110,7 +110,7 @@ function BlockView({ shown: { block, reading, color, text, part }, face, span, h
     case "bar": return <div {...props} {...operable}><div className="cw-head">{label}{number}</div>{face.mark > 0 && <div className="cw-track"><span style={{ width: `${fraction * 100}%` }} /></div>}</div>;
     case "graph": return <div {...props} {...operable}>{face.mark > 0 && (history.length > 1 ? <RateGraph values={history} /> : sketch && <svg className="net-graph" data-sketch="" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 26C14 26 18 14 32 16S52 32 66 27 86 12 100 18" /></svg> || <i className="net-graph" aria-hidden="true" />)}{label}{number}</div>;
     case "image": return <div {...props}>{block.image ? <img src={block.image} alt={block.label ?? ""} draggable={false} /> : <span className="muted">{t("Kein Bild")}</span>}</div>;
-    case "button": return <button {...props} {...press}>{Sign && face.mark > 0 && <Sign className="cw-sign" aria-hidden="true" />}<span className="cw-button-label">{text}</span>{part.note && !face.bare && <small>{part.note}</small>}</button>;
+    case "button": return <button {...props} {...press}>{face.mark > 0 && (picture ? <img className="cw-sign" src={picture} alt="" draggable={false} /> : Sign && <Sign className="cw-sign" aria-hidden="true" />)}<span className="cw-button-label">{text}</span>{part.note && !face.bare && <small>{part.note}</small>}</button>;
     case "toggle": { const on = reading.value === 1; // Never its word: an open microphone is called "on" in English.
       return <button {...props} className={`${props.className} ${on ? "on" : ""}`} role="switch" aria-checked={on} {...press}>
         {face.mark > 0 && <span className="cw-switch" aria-hidden="true"><span /></span>}<span className="cw-button-label">{text}</span></button>; }
@@ -153,12 +153,12 @@ export function useBlockData(custom: CustomWidget): { ctx: Context; history: Rec
 export function CustomWidgetView({ custom: saved }: { custom: CustomWidget }) {
   const custom = drawnCustom(saved), root = useRef<HTMLDivElement>(null), room = usePanelRoom(root);
   const { ctx, history } = useBlockData(custom);
-  const runs = useActionRunner(), widget = useContext(WidgetIdContext) ?? "";
+  const runs = useActionRunner(), widget = useContext(WidgetIdContext) ?? "", { shortcuts } = useProfile();
   const execute = (block: Block, long: boolean) => runs(long ? block.longAction : block.action, buttonRun(widget, block.id, long), block.label?.trim() ?? "");
   const icons = useModule(custom.blocks.some((b) => b.sign) ? signs : null);
   const blocks = custom.blocks.flatMap((block) => showBlock(block, ctx) ?? []), plan = panelPlan(blocks.map((shown) => shown.part), custom, room);
   return <div ref={root} className={`cw cw-layout-${plan.tracks ? "grid" : custom.layout}`} data-alone={blocks.length === 1 || undefined} data-one={(plan.tracks ? plan.tracks === 1 : custom.layout === "column") || undefined} style={{ "--cw-columns": plan.tracks ?? 1, gridTemplateRows: plan.rows?.map((row) => `minmax(0, ${Math.round(row * 10) / 10}fr)`).join(" "), "--gap-x": px(plan.gap[0]), "--gap-y": px(plan.gap[1]), "--pad-x": px(plan.pad[0]), "--pad-y": px(plan.pad[1]) } as CSSProperties}>
-    {blocks.map((shown, i) => <BlockView key={shown.block.id} shown={shown} face={plan.faces[i]} span={plan.spans[i]} history={history[shown.block.id] ?? []} sign={icons?.signIcon(shown.block.sign)} execute={execute} />)}
+    {blocks.map((shown, i) => <BlockView key={shown.block.id} shown={shown} face={plan.faces[i]} span={plan.spans[i]} history={history[shown.block.id] ?? []} sign={icons?.signIcon(shown.block.sign)} picture={startsPicture(shown.block, shortcuts)} execute={execute} />)}
   </div>;
 }
 

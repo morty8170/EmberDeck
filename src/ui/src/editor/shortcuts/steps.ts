@@ -6,7 +6,7 @@ import "../../locales/en-steps";
 import type { LucideIcon } from "lucide-react";
 import { everyTime, setEveryTime } from "../../actions/asking";
 import { entryOf, readyKeys } from "../../actions/catalogue";
-import { stepProblem, type StepFields } from "../../actions/stepCheck";
+import { chainProblem, stepProblem, type StepFields } from "../../actions/stepCheck";
 import type { InstalledGame, InstalledProgram } from "../../commands";
 import type { HaControl } from "../../haControls";
 import { msg, t } from "../../i18n";
@@ -134,4 +134,15 @@ export const buttonOf = (id: string, step: StepFields, known: Known, picture?: s
 export const endsSession = ({ type, target }: Pick<StepFields, "type" | "target">) => type === "power" && !["lock", "displayoff"].includes(target);
 /** Its step cannot be the last one's neighbour: a PC action only stands at the end (actions/stepCheck.ts). */
 export const onlyLast = ({ type }: Pick<StepFields, "type">) => type === "power";
+/** The steps with one more; a PC action stays the last one. A text says why it cannot be. */
+export function withStep(steps: readonly StepFields[], step: StepFields, known: Known): StepFields[] | string {
+  const before = steps.map(asStep);
+  if (before.includes(null)) return t("„{name}“ geht nur allein.", { name: say(steps[before.indexOf(null)]!, known).name });
+  if (steps.length >= maxSteps) return t("Mehr als {n} Schritte gehen nicht.", { n: maxSteps });
+  const list = before as StepFields[], last = list.at(-1);
+  if (last && onlyLast(last) && onlyLast(step)) return t("Nach „{name}“ kann nichts mehr kommen.", { name: say(last, known).name });
+  const next = last && onlyLast(last) ? [...list.slice(0, -1), step, last] : [...list, step];
+  return chainProblem(next) === "tooLong" ? t("Alle Pausen zusammen dürfen höchstens 60 Sekunden dauern.") : next;
+}
+export const pause = (): StepFields => ({ type: "wait", target: "time", value: 2 });
 export const incomplete = (step: StepFields) => step.type !== "system" && stepProblem(step) !== null;

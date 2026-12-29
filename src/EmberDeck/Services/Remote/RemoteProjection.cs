@@ -16,6 +16,8 @@ public static partial class RemoteProjection
 {
     private sealed record Ctx(RemoteScopes Scopes, RemoteHandles Handles, string ImageBase, IReadOnlySet<string>? HaEntities)
     {
+        /// <summary>The pictures of the shortcuts, for the buttons of own widgets that start one (a profile only).</summary>
+        public IReadOnlyDictionary<string, string>? Icons { get; init; }
         public bool Has(RemoteScopes needed) => RemoteFieldPolicy.Granted(Scopes, needed);
         public string Handle(string kind, string id) => Handles.Handle(kind, id);
     }
@@ -39,8 +41,8 @@ public static partial class RemoteProjection
     /// (it has its own pages; without a start dashboard at all the page takes the PC for one that is not set up yet).</summary>
     public static JsonObject Profile(JsonNode profile, RemoteScopes scopes, RemoteHandles handles, string imageBase, string? layoutId, string? interfaceDesign = null)
     {
-        var ctx = Context(scopes, handles, imageBase, null);
         var source = profile as JsonObject ?? throw new ArgumentException("The profile is not an object.", nameof(profile));
+        var ctx = Context(scopes, handles, imageBase, null) with { Icons = Icons(source["shortcuts"]) };
         var assigned = layoutId != null && source["deviceLayouts"] is JsonArray layouts
             ? layouts.OfType<JsonObject>().FirstOrDefault(l => Str(l["id"]) == layoutId) : null;
         var views = assigned == null || RemoteDashboard.ShowsViews(assigned) ? RemoteFieldPolicy.Modes
@@ -432,6 +434,14 @@ public static partial class RemoteProjection
         JsonArray a => a.SelectMany(Cards),
         _ => [],
     };
+    /// <summary>The picture of each shortcut that has one, by its id.</summary>
+    private static Dictionary<string, string> Icons(JsonNode? shortcuts)
+    {
+        var icons = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var shortcut in (shortcuts as JsonArray ?? []).OfType<JsonObject>())
+            if (Str(shortcut["id"]) is { } id && Str(shortcut["icon"]) is { } icon) icons.TryAdd(id, icon);
+        return icons;
+    }
     private static bool IsOwn(JsonNode shortcut) => shortcut["own"] is JsonValue own && own.TryGetValue<bool>(out var yes) && yes;
 
     private static JsonNode? Shortcut(JsonNode node, Ctx ctx)
