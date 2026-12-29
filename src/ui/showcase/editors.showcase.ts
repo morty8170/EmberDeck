@@ -80,7 +80,7 @@ const ofShortcuts: Record<string, State> = {
   "s2-open": async ({ page }) => { await area(page, 1); },
   "s3-open-end": async ({ page }) => { await area(page, 1); await page.locator(".we-list").evaluate((el) => { el.scrollTop = 9999; }); },
   "s4-keys": async ({ page }) => { await area(page, 2); },
-  "s5-own-keys": async ({ page }) => { await area(page, 2); await tile(page, "pick:keys"); await page.locator(".we-keys button").last().click(); await settled(page); },
+  "s5-own-keys": async ({ page }) => { await area(page, 2); await tile(page, "pick:keys"); await page.locator(".we-keys button").first().click(); await page.locator('.we-pad[data-group="letters"] button').first().click(); await settled(page); },
   "s6-capture": async ({ page }) => { await area(page, 3); },
   "s7-pc": async ({ page }) => { await area(page, 4); },
   "s8-pc-end": async ({ page }) => { await area(page, 4); await page.locator(".we-list").evaluate((el) => { el.scrollTop = 9999; }); },

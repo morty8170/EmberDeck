@@ -37,11 +37,11 @@ function Host() {
     face: (shown) => ({ width: 800, height: 160, drawn: (root) => !!root.querySelector(".shortcut-grid"), draw: () => <ShortcutsWidget expanded config={shown.config} /> }) }} /> : null;
 }
 const answers: Record<string, unknown> = {};
-async function open(shortcuts: Shortcut[] = three(), config: WidgetConfig = {}, others: WidgetConfig[] = []) {
+async function open(shortcuts: Shortcut[] = three(), config: WidgetConfig = {}, others: WidgetConfig[] = [], front: string | null = null) {
   const profile = defaultProfile();
   profile.shortcuts = shortcuts;
   profile.layouts.standard = [{ id: "p", name: "Start", widgets: [{ ...newWidget("shortcuts"), id: "own", config }] }, ...others.map((more, i) => ({ id: `p${i}`, name: "Mehr", widgets: [{ ...newWidget("shortcuts"), id: `other${i}`, config: more }] }))];
-  fakeDeck.reset({ profile, snapshot });
+  fakeDeck.reset({ profile, snapshot: front ? { ...snapshot, activity: { foreground: "", idleSeconds: 0, processes: [], front } } as Snapshot : snapshot });
   Object.assign(answers, { "programs.list": { programs }, "games.library": [{ id: "steam:1", title: "Skyline Drift", source: "steam" }], "programs.icon": png });
   fakeDeck.actions.run.mockImplementation(async (method, args) => { const answer = answers[method]; return typeof answer === "function" ? (answer as (args: unknown) => unknown)(args) : answer; });
   await render(<Host />);
@@ -668,6 +668,14 @@ describe("buttons for the program in front", () => {
     await gear();
     expect([row().checked, pages(), !!queryByRole("button", "Programm aussuchen")]).toEqual([false, [], false]);
     expect(own().config.programs).toBeUndefined();
+  });
+  it("opens on the page that was just showing: that of the program in front, else the usual one", async () => {
+    const pages = [{ exe: "editor", name: "Editor", shortcuts: ["k"] }, { exe: "leer", name: "Leer", shortcuts: [] }], list = [web("a", "Wetter"), { ...web("k", "Nur im Editor"), own: true as const }];
+    for (const [front, off, shown] of [["editor", undefined, "Nur im Editor"], ["leer", undefined, "Wetter"], ["browser", undefined, "Wetter"], ["editor", true, "Wetter"], [null, undefined, "Wetter"]] as const) {
+      await open(list, { programs: pages, ...(off ? { programsOff: true } : {}) }, [], front);
+      expect(allByRole("button").filter((b) => b.dataset.part).map((b) => nameOf(b).split(",")[0]), String(front)).toEqual([shown]);
+      cleanup();
+    }
   });
   it("a program begins with three fitting ones, has a page above the card, and keeps the usual buttons as they are", async () => {
     await open();

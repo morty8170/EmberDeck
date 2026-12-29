@@ -183,6 +183,21 @@ describe("Shortcuts card on the panel", () => {
     } finally { asRole("panel"); }
   });
 
+  it("comes to rest on a card of any size, also where only “Alle” has room and no name says how large the letters are", async () => {
+    const names = ["Browser", "Einkaufsliste öffnen", "Aufnahme starten", "Mikro stumm", "Nachrichten", "PC sperren", "Task-Manager", "Datei speichern", "Energiesparen", "Nächster Titel", "Bildschirme aus", "Lautstärke"];
+    fakeDeck.reset({ profile: profileWith(names.map((label, i) => ({ id: `n${i}`, label, type: "url", target: "https://example.com/" }) as Profile["shortcuts"][number])) });
+    const letters = document.head.appendChild(document.createElement("style"));
+    // As the styles do: other letters and gaps beside the symbol.
+    letters.textContent = ".shortcut-grid{column-gap:12px;row-gap:12px} .shortcut-button>span{font-size:14px;font-weight:600} [data-beside] .shortcut-button>span{font-size:13px;font-weight:500}";
+    try {
+      for (let width = 60; width <= 420; width += 14) for (const height of [44, 52, 64, 92, 120, 156]) {
+        size = { width, height };
+        await render(<ShortcutsWidget />);
+        expect(allByRole("button").length, `${width} x ${height}`).toBeGreaterThan(0);
+        cleanup();
+      }
+    } finally { letters.remove(); }
+  });
   it("without a group counts and names every shortcut", async () => {
     size = { width: 200, height: 44 };
     await render(<ShortcutsWidget />);

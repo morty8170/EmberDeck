@@ -230,6 +230,24 @@ test("a button of an own widget starts a program with its picture and does more 
   await close();
 });
 
+test("a name on the card is never cut, however many buttons there are and however large the text is", async () => {
+  const names = ["Browser", "Mikro stumm", "Spieleabend", "Nicht stören", "Nachrichten", "PC sperren", "Task-Manager", "Datei speichern", "Energiesparen", "Nächster Titel", "Bildschirme aus", "Aufnahme starten"];
+  for (const [width, height, count, text] of [[1540, 720, 24, 1], [800, 480, 8, 1], [600, 1024, 24, 1], [800, 480, 24, 1.4], [1540, 720, 9, 1.4]] as const) {
+    const many = profileOf({ ...look, text }, height > width);
+    many.shortcuts = Array.from({ length: count }, (_, i): Shortcut => ({ id: `n${i}`, label: names[i % names.length]!, type: "url", target: "https://example.com/" }));
+    for (const one of Object.values(many.layouts).flat().flatMap((at) => at.widgets)) if (one.kind === "shortcuts") one.config = {};
+    const { page, errors, close } = await open(browser, width, height, { ...look, text }, many);
+    const cut = () => page.evaluate((own) => [...document.querySelectorAll<HTMLElement>(`${own} .shortcut-button`)].flatMap((button) => {
+      const name = button.querySelector("span")!, range = document.createRange(), tile = button.getBoundingClientRect();
+      range.selectNodeContents(name);
+      const words = range.getBoundingClientRect();
+      return name.scrollWidth > name.clientWidth + 1 || words.bottom > tile.bottom || words.top < tile.top ? [`${name.textContent} on ${button.offsetWidth} x ${button.offsetHeight}`] : [];
+    }), own);
+    await expect.poll(cut, { message: `${count} at ${width} x ${height}, ${text * 100} %`, timeout: 6000 }).toEqual([]);
+    expect(errors).toEqual([]);
+    await close();
+  }
+});
 test("in „Handy & Tablet“ a button of an own widget starts a program too, on that device's widget only", async () => {
   const { page, errors, close } = await open(browser, 1540, 720, look);
   await page.evaluate(() => (window as unknown as { __showcaseSetRemote(patch: unknown): void }).__showcaseSetRemote({ usage: "devices" }));

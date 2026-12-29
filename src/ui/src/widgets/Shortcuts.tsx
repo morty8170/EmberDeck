@@ -118,7 +118,7 @@ function ShortcutTiles({ expanded = false, onOpen, config = {}, fresh }: Shortcu
   // The widget shows as many shortcuts as fit (at least 44 px high in two short rows, otherwise 60 px); "Alle" only
   // appears when some do not fit.
   const all = cardShortcuts(profile.shortcuts, config), group = ownChoice(config) || config.shortcutShows === "all" ? undefined : config.shortcutGroup;
-  const labels = all.map(({ label }) => label).join("\n"), again = useRef<(() => void) | null>(null);
+  const labels = all.map(({ label }) => label).join("\n"), again = useRef<(() => void) | null>(null), known = useRef({ font: 0, weight: 600 });
   const box = useRef<HTMLDivElement>(null), id = useContext(WidgetIdContext);
   const device = hostRole() !== "panel";
   // `beside`: low tiles with the name beside the symbol (design/details.css).
@@ -126,23 +126,30 @@ function ShortcutTiles({ expanded = false, onOpen, config = {}, fresh }: Shortcu
   useEffect(() => {
     if (expanded || !box.current || !all.length) return;
     const element = box.current;
+    const px = (value: string) => parseFloat(value) || 0;
+    /** The letters as the card's styles want them (its text size, the person's), without what nameFit made of them. Where only "Alle" has
+     * room no name is drawn: then the ones known so far. */
+    const letters = () => {
+      const name = element.querySelector<HTMLElement>(".shortcut-button > span"), own = name?.style.fontSize ?? "";
+      if (!name) return known.current;
+      name.style.fontSize = "";
+      const style = getComputedStyle(name), found = { font: px(style.fontSize), weight: px(style.fontWeight) || 500 };
+      name.style.fontSize = own;
+      return known.current = found;
+    };
     const measure = () => {
       const style = getComputedStyle(element);
-      const px = (value: string) => parseFloat(value) || 0;
       const width = element.clientWidth - px(style.paddingLeft) - px(style.paddingRight);
       const height = element.clientHeight - px(style.paddingTop) - px(style.paddingBottom);
       if (!(width > 0 && height > 0)) return;
       const gapX = px(style.columnGap), gapY = px(style.rowGap);
-      // The letters as the card's styles want them (its text size, the person's), without what nameFit made of them.
-      const name = element.querySelector<HTMLElement>(".shortcut-button > span"), own = name?.style.fontSize ?? "";
-      if (name) name.style.fontSize = "";
-      const letters = name && getComputedStyle(name), font = letters ? px(letters.fontSize) : 0, weight = letters ? px(letters.fontWeight) || 500 : 500;
-      if (name) name.style.fontSize = own;
-      const next = shortcutGrid(all.length, width, height, gapX, gapY, font ? namesNeed(labels.split("\n"), emWidth(weight, LEAST)) : noNames);
+      const { font, weight } = letters();
+      const next = shortcutGrid(all.length, width, height, gapX, gapY, namesNeed(labels.split("\n"), emWidth(weight, LEAST)));
       const w = Math.floor((width - (next.cols - 1) * gapX) / next.cols), h = Math.floor((height - (next.rows - 1) * gapY) / next.rows), beside = h < 60 && w >= BESIDE;
       setLayout((old) => old && old.cols === next.cols && old.rows === next.rows && old.beside === beside && old.w === w && old.h === h && old.font === font && old.weight === weight ? old : { ...next, beside, w, h, font, weight });
     };
-    again.current = measure;
+    // Only the letters: were it columns and rows again, the two could take turns for ever.
+    again.current = () => { const { font, weight } = letters(); setLayout((old) => (old && (old.font !== font || old.weight !== weight) ? { ...old, font, weight } : old)); };
     const observer = new ResizeObserver(measure); observer.observe(element); measure();
     return () => observer.disconnect();
   }, [expanded, all.length, labels]);
