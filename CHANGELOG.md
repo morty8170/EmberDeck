@@ -34,9 +34,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 - **Save what just happened as a clip.** On request the **Capture** widget (**Aufnahme**) keeps the last seconds of a screen
   ready, from 5 seconds to 5 minutes as you like, with the PC's sound, and one tap saves them as a video file (MP4). It is
   off until you switch it on, **Only in games** (**Nur in Spielen**) or **Always** (**Immer**). Until you tap, everything stays
-  in memory; locking Windows or sleep throws it away, and EmberDeck uploads nothing. A clip shows the whole screen, private windows and messages
-  too, also when you leave the game for a moment; the PC's sound includes voices from calls, so let the others know. The
-  microphone is not recorded. A sign in the menu bar shows on every page when seconds are being kept, and a tap on it leads to
+  in memory; locking Windows or sleep throws it away, and EmberDeck uploads nothing. A clip shows the whole screen, private
+  windows and messages too, also when you leave the game for a moment; the PC's sound includes voices from calls, so let the
+  others know. The microphone is not recorded. A sign in the menu bar shows on every page when seconds are being kept, and a tap on it leads to
   the switch. Clips need Windows 11 and a graphics card that can encode H.264.
   [The last seconds as a clip](docs/user-guide.md#the-last-seconds-as-a-clip).
 - **A screenshot of an area or a window.** The key **Area** (**Bereich**) freezes the PC's screens: drag for an area, click for
@@ -56,8 +56,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
   **Shortcuts of their own for programs** (**Eigene Shortcuts je Programm**) under **Set up the whole card** (**Ganze Karte
   einstellen**) and choose the programs. It works on the PC; phones and tablets show the card's normal buttons.
 - **HDR with one tap.** The new **HDR** widget has a switch for every screen that supports it. A phone or tablet
-  with the right **PC controls** (**PC-Steuerung**) can use it as well, also one that had this right before the update. A screen without HDR, one with a mirrored picture or one whose HDR Windows
-  holds back says so. The screen can go dark for a moment while Windows switches.
+  with the right **PC controls** (**PC-Steuerung**) can use it as well, also one that had this right before the update.
+  A screen without HDR, one with a mirrored picture or one whose HDR Windows holds back says so. The screen can go dark for a
+  moment while Windows switches.
   [Pages and widgets](docs/user-guide.md#pages-and-widgets).
 - **Buttons of your own widgets can do everything a shortcut can,** also several things in a row, on a tap or a long press. A
   button that starts a program shows its icon, on a phone or tablet as well.
@@ -129,8 +130,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 - **The settings of a card on a phone or tablet** show only what has an effect there, and a line below names what only cards on
   the PC have, such as the long press on a card. The menu on the device names the way to a card's settings on the PC.
 - **EmberDeck finds a free port for phones and tablets by itself.** If another program uses the usual one and no device is
-  paired yet, EmberDeck takes the next free one. With a paired device it keeps the port, says who uses it, goes on by itself once it is
-  free and offers **Use a free port** (**Freien Port nehmen**); all devices then have to be paired again.
+  paired yet, EmberDeck takes the next free one. With a paired device it keeps the port, says who uses it, goes on
+  by itself once it is free and offers **Use a free port** (**Freien Port nehmen**); all devices then have to be paired again.
   [Troubleshooting](docs/phone-and-tablet.md#troubleshooting).
 - **A new right for phones and tablets: Send files to the PC** (**Dateien an den PC senden**). A device you paired before gets
   it only if it was allowed everything. If you restricted anything, all of it stays as it is, and you switch the new right on

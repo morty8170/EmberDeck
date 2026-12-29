@@ -58,7 +58,7 @@ often one tap away, without alt-tabbing out of a game or a full-screen app.
 
 - **Made for small screens, by touch or mouse.** Large touch targets, swipe gestures, a fixed menu bar and layouts
   checked at 800 × 480, 1024 × 600 and 1280 × 720, with an own arrangement for portrait screens. Everything works with
-  mouse and keyboard as well; tapping a touch panel leaves your mouse cursor on the main screen.
+  mouse and keyboard as well; tapping a touch panel leaves your mouse cursor on the main monitor.
 - **Also in your hand.** No second monitor? Your iPhone, iPad or Android phone or tablet can show the same dashboard,
   with its own layout and rights you choose per device. Your PC serves it only on your home network; off by default.
   More under [Phone and tablet](#phone-and-tablet-optional).

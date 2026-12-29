@@ -59,7 +59,7 @@ am häufigsten greifst, einen Tipp entfernt bereit – ohne ein Spiel oder eine 
 
 - **Für kleine Bildschirme, per Touch oder Maus.** Große Bedienflächen, Wischgesten, eine feste Menüleiste und Layouts,
   geprüft bei 800 × 480, 1024 × 600 und 1280 × 720, mit eigener Anordnung für Hochformat-Bildschirme. Alles geht genauso
-  mit Maus und Tastatur; beim Antippen eines Touchpanels bleibt der Mauszeiger auf dem Hauptbildschirm.
+  mit Maus und Tastatur; beim Antippen eines Touchpanels bleibt der Mauszeiger auf dem Hauptmonitor.
 - **Auch in deiner Hand.** Kein zweiter Monitor? Dein iPhone, iPad oder Android-Handy oder -Tablet kann dasselbe
   Dashboard zeigen, mit eigenem Layout und Rechten, die du pro Gerät festlegst. Dein PC stellt es nur im Heimnetz
   bereit; standardmäßig aus. Mehr unter [Handy und Tablet](#handy-und-tablet-freiwillig).
