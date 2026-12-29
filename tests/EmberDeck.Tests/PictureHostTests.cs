@@ -4,7 +4,7 @@ using Microsoft.Web.WebView2.Core;
 
 namespace EmberDeck.Tests;
 
-/// <summary>The picture hosts without a folder mapping (photos, cover, games, icons): every request for their names is
+/// <summary>The picture hosts without a folder mapping (photos, cover, games, icons, captures, phone): every request for their names is
 /// intercepted, only a picture load over https reaches the store, anything else gets 403. Before, only picture loads were
 /// intercepted and a fetch or a frame for such a name went to the network (multicast DNS lookup of a .local name).</summary>
 public sealed class PictureHostTests
@@ -44,6 +44,7 @@ public sealed class PictureHostTests
     [InlineData("GameArtStore.cs")]
     [InlineData("IconStore.cs")]
     [InlineData("Capture/CaptureLibrary.cs")]
+    [InlineData("Remote/RemoteReceivedPictures.cs")]
     public void EveryPictureStoreTakesAllRequestsForItsName(string file)
     {
         var source = Repository.Read($"src/EmberDeck/Services/{file}");
@@ -51,7 +52,7 @@ public sealed class PictureHostTests
         Assert.DoesNotContain("AddWebResourceRequestedFilter", source);
         // The gate comes first in the handler; the referrer check (only the dashboard itself gets pictures) stays.
         var handler = source[source.IndexOf("private void OnRequest", StringComparison.Ordinal)..];
-        Assert.Matches(@"^private void OnRequest[^{]+\{\s+if \(_core == null \|\| PictureHost\.Serves\(e\.Request\.Uri, Host, e\.ResourceContext\) is not \{ \} picture\) return;\s+if \(!picture\) \{ PictureHost\.Refuse\(_core, e, ""[\w-]+""\); return; \}", handler);
+        Assert.Matches(@"^private void OnRequest[^{]+\{\s+if \(_core == null \|\| PictureHost\.Serves\(e\.Request\.Uri, Host, e\.ResourceContext\) is not \{ \} picture\) return;\s+if \(!picture\) \{ PictureHost\.Refuse\(_core, e, (""[\w-]+""|Area)\); return; \}", handler);
         // The icon store checks through its Serve method (tested directly in IconStoreTests), the others inline.
         var check = Regex.IsMatch(handler, @"= Serve\(e\.Request\.Uri, ") ? source[source.IndexOf("internal byte[]? Serve(", StringComparison.Ordinal)..] : handler;
         Assert.Matches(@"UiSecurity\.IsDashboardReferrer\(referrer\)|referrer\.StartsWith\(Origin \+ ""/"", StringComparison\.Ordinal\)", check);

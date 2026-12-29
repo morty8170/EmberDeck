@@ -9,7 +9,8 @@ public static class PowerService
     public static readonly string[] Actions = ["lock", "sleep", "hibernate", "logoff", "restart", "shutdown", "displayoff"];
 
     // Debug builds never lock, sleep, end or darken the session by themselves: scripts click in test hosts, and one hit the tile
-    // "Neustart" by a part of its name. "--pc-actions" allows it for a trial by hand; a release has neither the word nor the refusal.
+    // "Neustart" by a part of its name. "--pc-actions" allows it for a trial by hand. A release does not know that word and refuses
+    // nothing here; only the sentence of the refusal below is in it as well, and is never said.
 #if DEBUG
     private static bool Allowed(IEnumerable<string> arguments) => arguments.Contains("--pc-actions");
 #else
