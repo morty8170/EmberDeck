@@ -174,7 +174,8 @@ export function CustomCard({ custom, title }: { custom?: CustomWidget; title?: s
 /** What a long press on a card does (its settings). The parts of an own widget choose theirs on the editor's shelf (editor/). */
 export function ActionPicker({ label, value, onChange }: { label: string; value?: Action; onChange: (a: Action | undefined) => void }) {
   const profile = useProfile();
-  const haControls = useHaCatalog();
+  // A thermostat takes a temperature, no on and off: none is offered, one chosen before stays in sight.
+  const chosen = value?.kind === "ha" ? value.entity : "", haControls = useHaCatalog().filter(({ id, domain }) => domain !== "climate" || id === chosen);
   const audioProfiles = profile.settings.audioProfiles ?? [];
   // An action of a later version stays until another one is chosen here (newer.ts).
   const newer = newerAction(value), kind = newer ? "newer" : value?.kind ?? "";

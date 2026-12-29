@@ -13,6 +13,7 @@ import { fullGrid, nameFit, shortcutGrid, ShortcutsWidget } from "./Shortcuts";
 import { allByRole, cleanup, click, getByRole, queryByRole, render } from "../test/dom";
 import { asRole } from "../test/roles";
 import type { Profile } from "../types";
+import { WidgetIdContext } from "../widgetContext";
 
 function profileWith(shortcuts: Profile["shortcuts"]) {
   const profile = defaultProfile();
@@ -192,17 +193,25 @@ describe("Shortcuts card on the panel", () => {
 });
 
 describe("Shortcuts widget with a group", () => {
-  it("shows an empty state with a way to the settings when the group has no shortcut", async () => {
-    const opened: string[] = [];
-    const listen = (event: Event) => opened.push((event as CustomEvent<string>).detail);
-    window.addEventListener("emberdeck:open-settings", listen);
+  it("an empty card says so and leads into its editor, whether its group or its own choice is empty, or there are none at all", async () => {
+    const opened: string[] = [], listen = (event: Event) => opened.push((event as CustomEvent<{ id: string }>).detail.id);
+    window.addEventListener("emberdeck:edit-widget", listen);
+    const card = (config: object) => render(<WidgetIdContext.Provider value="own"><ShortcutsWidget config={config} /></WidgetIdContext.Provider>);
     try {
-      await render(<ShortcutsWidget config={{ shortcutGroup: "Leer" }} />);
+      await card({ shortcutGroup: "Leer" });
       expect(document.body.textContent).toContain("Keine Shortcuts in der Gruppe Leer");
       expect(queryByRole("button", "Audio")).toBeNull();
       await click(getByRole("button", "Shortcuts bearbeiten"));
-      expect(opened).toEqual(["shortcuts"]);
-    } finally { window.removeEventListener("emberdeck:open-settings", listen); }
+      cleanup();
+      await card({ shortcutIds: [] });
+      expect(document.body.textContent).toContain("Platz für deine Favoriten");
+      await click(getByRole("button", "Shortcuts aussuchen"));
+      cleanup();
+      fakeDeck.reset({ profile: profileWith([]) });
+      await card({});
+      await click(getByRole("button", "Shortcuts aussuchen"));
+      expect(opened).toEqual(["own", "own", "own"]);
+    } finally { window.removeEventListener("emberdeck:edit-widget", listen); }
   });
 
   it("says on a phone only that there are none: it sets nothing up", async () => {

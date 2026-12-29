@@ -279,6 +279,26 @@ describe("a button that is opened", () => {
   });
 });
 
+describe("of a later version", () => {
+  it("a button can do something this version knows, and is an ordinary one then", async () => {
+    await open([{ id: "s", label: "Neu", type: "relax", workingDirectory: "C:\\Demo" } as unknown as Shortcut]);
+    await click(part("Neu"));
+    await press(/^Etwas anderes tun/);
+    await area("PC");
+    await take("PC sperren");
+    expect(one("s")).toMatchObject({ id: "s", label: "Neu", type: "power", target: "lock" });
+  });
+  it("a step among known ones stays as it is while the others are changed, and can be taken out", async () => {
+    await open([{ id: "s", label: "Abend", type: "app", target: "", steps: [{ type: "url", target: "https://example.com/" }, { type: "dim", target: "time", value: 2 }] } as unknown as Shortcut]);
+    await click(part("Abend"));
+    expect(stepNames()).toEqual(["Example", "Braucht ein neueres EmberDeck."]);
+    await key(getByRole("button", "Schritt 1 verschieben: Example"), "ArrowDown");
+    expect(one("s").steps).toEqual([{ type: "dim", target: "time", value: 2 }, { type: "url", target: "https://example.com/" }]);
+    await press("Braucht ein neueres EmberDeck. entfernen");
+    expect(one("s")).toMatchObject({ type: "url", target: "https://example.com/" });
+  });
+});
+
 describe("keys", () => {
   const keyed = (): Shortcut => ({ id: "k", label: "Kopieren", type: "hotkey", target: "CTRL+C" });
   it("are pressed once; meanwhile EmberDeck's own shortcuts are off, and back afterwards", async () => {

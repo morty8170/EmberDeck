@@ -158,7 +158,8 @@ const buttons = ({ shortcuts, audioProfiles, ha }: Shop, talks: boolean, home: b
   deck("viewStandby", boards.deck, "moon", "ruhe view"),
   { ...deck("toggleWindow", boards.deck, "app", "fenster verstecken zeigen einblenden hide show window"), ...called(t("EmberDeck ausblenden"), "app", "toggleWindow") },
   ...shortcuts.map(({ id, label }) => press(`shortcut:${id}`, boards.shortcuts, label, "app", "shortcut app programm starten öffnen program launch open", { kind: "shortcut", id })),
-  ...(home ? ha.map(({ id, name, domain }) => ({ sign: homeSigns[domain] ?? "home", ...toggle(`ha:${id}`, boards.home, name, signIcon(homeSigns[domain] ?? "home")!, `home assistant zuhause licht lampe schalter light switch ${domain}`, { kind: "ha", entity: id }, { kind: "ha", entity: id }),
+  // A thermostat takes a temperature, no on and off: it is a value to show, never a button.
+  ...(home ? ha.map(({ id, name, domain }) => domain === "climate" ? { ...value(`ha:${id}`, "buttons", boards.home, name, Thermometer, "home assistant zuhause heizung thermostat temperatur heating climate", { kind: "ha", entity: id }) } : ({ sign: homeSigns[domain] ?? "home", ...toggle(`ha:${id}`, boards.home, name, signIcon(homeSigns[domain] ?? "home")!, `home assistant zuhause licht lampe schalter light switch ${domain}`, { kind: "ha", entity: id }, { kind: "ha", entity: id }),
     ...(domain === "scene" || domain === "script" ? { make: () => ({ type: "button" as const, label: name.slice(0, 60), sign: homeSigns[domain], action: { kind: "ha" as const, entity: id } }) } : {}) })) : []),
   { id: "url", area: "buttons", board: boards.more, name: t("Webseite öffnen"), icon: Globe, words: "internet internetseite link adresse browser video website page address", asks: "url",
     make: (url = "https://example.com") => ({ type: "button", label: siteName(url), sign: "globe", action: { kind: "url", url } }) },

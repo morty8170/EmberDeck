@@ -33,7 +33,8 @@ import { ConnectedBanner, SavedSecret, ServiceState } from "../ServiceStatus";
 import { Dialog, useCompactScreen } from "./Dialog";
 import { ChoiceChips, ChoiceList, Stepper, Toggle } from "./controls";
 import { BackgroundSlider } from "./BackgroundSlider";
-import { DockSettings, ShortcutSettings } from "./DashboardSettings";
+import { DockSettings } from "./DashboardSettings";
+import { ShortcutPlaces } from "./ShortcutPlaces";
 import { ModeSettings } from "./ModeSettings";
 import { WeatherLocation } from "./ConnectionSettings";
 import { IntegrationSettings } from "../OnlineServices";
@@ -742,7 +743,7 @@ export function SettingsDialog({
             </>
           )}
           {current === "remote" && <RemoteSettings />}
-          {current === "shortcuts" && <ShortcutSettings />}
+          {current === "shortcuts" && <ShortcutPlaces />}
           {current === "weather" && <WeatherLocation />}
           {current === "automation" && <><ModeSettings hidePanelOnly={devicesOnly} /><div className="section-divider" /><AudioProfilesSettings /></>}
           {current === "agents" && <AgentSettings />}

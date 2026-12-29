@@ -5,11 +5,12 @@ import { lazyPart } from "../lazyPart";
 import { notOnPhone } from "../notOnPhone";
 import { Dialog } from "../dialogs/Dialog";
 import type { CardMenu as CardMenuPart } from "./CardWays";
+import type { EditorKind } from "./entrances";
 import type { PanelEditor } from "./PanelEditor";
 import type { PanelShortcuts } from "./PanelShortcuts";
 
 /** Where a card's menu opens. */
-export interface MenuAt { id: string; name: string; x: number; y: number }
+export interface MenuAt { id: string; kind: EditorKind; name: string; x: number; y: number }
 
 const Close = createContext<() => void>(() => undefined);
 function Frame({ children, title = t("Eigenes Widget") }: { children: ReactNode; title?: string }) {
@@ -22,6 +23,7 @@ export function CardMenu(props: ComponentProps<typeof CardMenuPart>) {
   return <Close.Provider value={props.onClose}><Menu {...props} /></Close.Provider>;
 }
 /** An extra on the card while the layout is arranged; when its file is missing, the menu from the same file says so. */
+export const CardPlus = lazyPart(notOnPhone("editor/CardWays.tsx", () => import("./CardWays").then((m) => m.CardPlus)), { frame: () => null });
 export const CardPencil = lazyPart(notOnPhone("editor/CardWays.tsx", () => import("./CardWays").then((m) => m.CardPencil)), { frame: () => null });
 const Part = lazyPart(notOnPhone("editor/PanelEditor.tsx", () => import("./PanelEditor").then((m) => m.PanelEditor)), {
   frame: (content, state) => (state === "waiting" ? null : <Frame>{content}</Frame>),

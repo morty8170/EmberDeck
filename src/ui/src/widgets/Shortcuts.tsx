@@ -1,10 +1,10 @@
 // Shortcuts: programs, games, web pages and Windows settings as tiles; as many as fit, the rest behind "Alle" (on a phone
 // or tablet behind "+N", ShortcutsDevice.tsx).
 import { useContext, useEffect, useRef, useState, type CSSProperties } from "react";
-import { ExternalLink, Gamepad2, LayoutGrid, Monitor, Settings2 } from "lucide-react";
+import { ExternalLink, Gamepad2, LayoutGrid, Monitor, Plus, Settings2 } from "lucide-react";
 import { useDeckActions, useProfile } from "../DeckContext";
 import { t } from "../i18n";
-import { openSettingsTab } from "../IntegrationGuide";
+import { editWidget } from "../editor/entrances";
 import { signs } from "../editor/lateSigns";
 import { inCard, lazyModule, lazyPart, useModule } from "../lazyPart";
 import { notOnPhone } from "../notOnPhone";
@@ -13,7 +13,7 @@ import { cardShortcuts } from "../shortcutCards";
 import { hostRole } from "../transport";
 import { emWidth, linesOf } from "../textWidth";
 import type { Shortcut, WidgetConfig } from "../types";
-import { SketchContext } from "../widgetContext";
+import { SketchContext, WidgetIdContext } from "../widgetContext";
 import { Empty } from "./Basics";
 import { Nothing } from "./Nothing";
 
@@ -101,7 +101,7 @@ function ShortcutTiles({ expanded = false, onOpen, config = {}, fresh }: Shortcu
   // The widget shows as many shortcuts as fit (at least 44 px high in two short rows, otherwise 60 px); "Alle" only
   // appears when some do not fit.
   const all = cardShortcuts(profile.shortcuts, config), group = config.shortcutIds ? undefined : config.shortcutGroup;
-  const box = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null), id = useContext(WidgetIdContext);
   const device = hostRole() !== "panel";
   // `beside`: low tiles with the name beside the symbol (design/details.css).
   const [layout, setLayout] = useState<{ cols: number; rows: number; beside: boolean; w: number; h: number; font: number; weight: number } | null>(null);
@@ -128,12 +128,15 @@ function ShortcutTiles({ expanded = false, onOpen, config = {}, fresh }: Shortcu
     return () => observer.disconnect();
   }, [expanded, all.length]);
   // Nothing to show, or a chosen group without shortcuts (renamed, or its last one deleted): say so.
-  const empty = !profile.shortcuts.length ? <Empty icon={Gamepad2} title={t("Platz für deine Favoriten")} detail={t("Shortcuts in den Einstellungen hinzufügen.")} />
+  const favourites = !profile.shortcuts.length || !!config.shortcutIds, edit = device || !id ? undefined : () => editWidget({ id });
+  const empty = !all.length && favourites ? <Empty icon={Gamepad2} title={t("Platz für deine Favoriten")} action={edit} actionLabel={t("Shortcuts aussuchen")} actionIcon={Plus} />
     : !all.length && <Empty icon={LayoutGrid} title={t("Keine Shortcuts in der Gruppe {name}", { name: group ?? "" })}
       detail={t("Shortcuts einer Gruppe zuordnen oder in den Widget-Einstellungen eine andere Gruppe wählen.")}
-      action={device ? undefined : () => openSettingsTab("shortcuts")} actionLabel={t("Shortcuts bearbeiten")} actionIcon={Settings2} />;
+      action={edit} actionLabel={t("Shortcuts bearbeiten")} actionIcon={Settings2} />;
   if (device) return all.length ? <ShortcutsDevice shortcuts={all} />
-    : <Nothing icon={LayoutGrid} title={profile.shortcuts.length ? t("Keine Shortcuts in der Gruppe {name}", { name: group ?? "" }) : t("Noch keine Shortcuts")} detail={t("Am PC einrichten.")} />;
+    : <Nothing icon={LayoutGrid} title={!favourites ? t("Keine Shortcuts in der Gruppe {name}", { name: group ?? "" }) : t("Noch keine Shortcuts")} detail={t("Am PC einrichten.")} />;
+  // Over the whole card, not in its first place; the card itself has no surface of its own, only its tiles.
+  if (empty) return <div style={expanded ? undefined : { height: "100%", borderRadius: "var(--card-radius)", background: "var(--u-base)" }}>{empty}</div>;
   const grid = !expanded && all.length ? layout : null;
   const columns = grid ? `repeat(${grid.cols}, minmax(0, 1fr))` : undefined;
   const capacity = grid ? grid.cols * grid.rows : 4;
@@ -142,7 +145,7 @@ function ShortcutTiles({ expanded = false, onOpen, config = {}, fresh }: Shortcu
   const visible = overflow ? all.slice(0, Math.max(0, capacity - 1)) : all;
   return (
     <div ref={box} className={expanded ? "shortcut-grid all-shortcuts" : "shortcut-grid quick-shortcuts fill"}
-      data-beside={grid?.beside || undefined}
+      data-beside={grid?.beside || undefined} data-free={(grid && !overflow && all.length < grid.cols * grid.rows) || undefined}
       style={grid ? { gridTemplateColumns: columns, gridTemplateRows: `repeat(${grid.rows}, minmax(0, 1fr))` } : undefined}>
       {visible.map((shortcut) => (
         <button
@@ -159,7 +162,6 @@ function ShortcutTiles({ expanded = false, onOpen, config = {}, fresh }: Shortcu
       ))}
       {overflow && <button className="shortcut-all" aria-haspopup="dialog" onClick={onOpen}
         aria-label={group ? t("Alle {n} Shortcuts der Gruppe {name} zeigen", { n: all.length, name: group }) : t("Alle {n} Shortcuts zeigen", { n: all.length })}><LayoutGrid size={18}/><span>{t("Alle")}{" "}{all.length}</span></button>}
-      {empty}
     </div>
   );
 }

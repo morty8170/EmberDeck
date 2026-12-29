@@ -52,7 +52,7 @@ const homeWords = (value: unknown) => (typeof value === "number" ? percent(value
 
 /** A step in words. The name says what it is, the line what tells it apart. */
 export function say(step: StepFields | Pick<Shortcut, "type" | "target" | "value">, known: Known): Said {
-  const { type, target, value } = step as StepFields, entry = entryOf({ type, target }), icon = entry?.icon ?? signIcon("app")!;
+  const { type, target = "", value } = step as StepFields, entry = entryOf({ type, target }), icon = entry?.icon ?? signIcon("app")!;
   const usual = short[entry?.id ?? ""] ?? entry?.name, plain = (line?: string): Said => ({ name: usual ? t(usual) : t("Braucht ein neueres EmberDeck."), line, icon });
   /** Named by what the PC knows of its id; else by its kind, and that it is not there now. */
   const by = (name: string | undefined, line?: string): Said => (name ? { name, line, icon } : { ...plain(t("Gerade nicht da")), gone: true });

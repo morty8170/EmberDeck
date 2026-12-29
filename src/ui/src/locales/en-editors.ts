@@ -21,6 +21,7 @@ export const enEditors: Record<string, string> = {
   "Anderes Bild": "Another picture",
   "Auf dieser Karte gerade nicht zu sehen:": "Not to be seen on this card right now:",
   "Auge": "Eye",
+  "Shortcut zu {name} hinzufügen": "Add a shortcut to {name}",
   "Aus Datei laden": "Load from a file",
   "Aus einer Datei: fragt nur beim ersten Start.": "From a file: asks only at its first start.",
   "Beim langen Drücken etwas anderes tun": "Do something else on a long press",

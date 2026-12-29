@@ -27,15 +27,6 @@
  .settings-pane .choice-list button small {line-height:1.35;margin:0}
  .settings-pane .choice-list button strong {font-weight:620}
  .settings-pane[data-current=display]>.section-divider:first-of-type {display:none}
- .settings-pane .shortcut-editor .toggle-row:has(input:checked:disabled) {opacity:1}
- .settings-pane .shortcut-editor .toggle-row:has(input:checked:disabled) input {opacity:.8}
- .settings-pane .shortcut-editor .shortcut-advanced {padding:15px 16px 3px;border-radius:16px;background:var(--pref-inset)}
- .settings-pane .shortcut-advanced textarea {font-family:Consolas,monospace;font-size:max(14px,calc(14px * var(--font-scale)));line-height:1.4;min-height:100px}
- .settings-pane .shortcut-editor .disclosure {font-weight:610;min-height:48px}
- .settings-pane .shortcut-editor .shortcut-types:not(.compact) button {min-width:0}
- .settings-pane .shortcut-editor .shortcut-types.compact button {white-space:normal;min-width:0}
- .settings-pane .shortcut-editor .dialog-actions.split {padding:12px 0 0;gap:10px}
- .settings-pane .shortcut-editor .dialog-actions.split .button-row {margin:0}
  .settings-pane .place-results:empty {display:none}
  .settings-pane .place-results:not(:empty) {padding:5px}
  .settings-pane .place-results button {border-radius:11px;min-height:46px;color:var(--p-ink)}
@@ -74,15 +65,6 @@
  }
  @media (max-height:560px) {
   .settings-pane .agent-connection {padding:12px 14px}
-  .settings-pane .shortcut-editor-head h3 {font-size:18px}
-  .settings-pane .shortcut-editor .shortcut-preview {margin-bottom:9px}
-  .settings-pane .shortcut-editor .shortcut-preview-tile {width:46px;height:46px}
-  .settings-pane .shortcut-editor .shortcut-types:not(.compact) button {min-height:56px;padding:5px 3px;gap:3px}
-  .settings-pane .shortcut-editor .editor-label {margin:0 0 6px}
-  .settings-pane .shortcut-editor .editor-hint {margin:5px 0 9px}
-  .settings-pane .shortcut-editor .field {margin-bottom:9px}
-  .settings-pane .shortcut-editor-head {margin:0}
-  .settings-pane .shortcut-editor .shortcut-types {padding:4px}
   .settings-pane .dock-columns .dock-line {gap:8px;min-height:52px;padding-block:3px}
   .settings-pane .dock-columns .dock-add {min-height:52px}
   .settings-pane .dock-columns .dock-line select {width:60px}
@@ -118,9 +100,6 @@
  .settings-pane .shortcut-card .shortcut-card-text strong {white-space:normal;overflow-wrap:anywhere;line-height:1.28}
  .settings-pane .shortcut-card .shortcut-card-text small {overflow-wrap:anywhere}
  .settings-pane .shortcut-card {min-width:0}
- .settings-pane .shortcut-card.add {color:var(--p-ink)}
- .settings-pane .shortcut-card.add .shortcut-preview-tile {color:var(--accent-ink);background:var(--p-accent)}
- .settings-pane .shortcut-editor .shortcut-advanced .info-box[role=alert] {border-left:3px solid var(--danger)}
  .settings-pane .settings-strip button.active {font-weight:650}
  .settings-pane .dock-sample .touch-action {touch-action:pan-y}
  @media (max-height:560px) {

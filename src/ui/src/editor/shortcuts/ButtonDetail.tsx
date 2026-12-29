@@ -4,7 +4,7 @@ import "../../locales/en-editors";
 import "../../locales/en-settings35";
 import "../../locales/en-shortcut-editor";
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronRight, CircleAlert, Copy, GripVertical, ImagePlus, LoaderCircle, Play, Plus, RotateCcw, Square, Trash2, X, type LucideIcon } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronRight, CircleAlert, CircleHelp, Copy, GripVertical, ImagePlus, LoaderCircle, Play, Plus, RotateCcw, Square, Trash2, X, type LucideIcon } from "lucide-react";
 import { everyTime, setEveryTime } from "../../actions/asking";
 import { asksOnce } from "../../actions/catalogue";
 import type { StepFields } from "../../actions/stepCheck";
@@ -50,7 +50,7 @@ export interface ButtonDetailProps {
 }
 
 export function ButtonDetail({ shortcut, known, others, at, count, full, groups, step: first, change, onSteps, onPicture, onUsual, onSwap, onNext, onBack, onCopy, onRemove, onMove }: ButtonDetailProps) {
-  const steps = stepsOf(shortcut), many = steps.length > 1, newer = newerShortcut(shortcut), [symbols, showSymbols] = useState(false), [open, setOpen] = useState<number | null>(first ?? null), body = useRef<HTMLDivElement>(null);
+  const steps = stepsOf(shortcut), many = steps.length > 1, /** Steps of a later version among known ones stand in the list like the others. */ newer = newerShortcut(shortcut) && !shortcut.steps, [symbols, showSymbols] = useState(false), [open, setOpen] = useState<number | null>(first ?? null), body = useRef<HTMLDivElement>(null);
   const trial = useTrial(shortcut), ends = steps.some(endsSession), tries = steps.some((one) => !endsSession(one)), only = steps[0]!, one = say(only, known);
   useEffect(() => { if (first !== undefined) body.current?.querySelector(`[data-step="${first}"]`)?.scrollIntoView?.({ block: "nearest" }); }, [first]);
   const set = (patch: Partial<Shortcut>) => change((s) => { const next = { ...s, ...patch }; for (const key of Object.keys(patch) as (keyof Shortcut)[]) if (patch[key] === undefined) delete next[key]; return next; });
@@ -64,7 +64,7 @@ export function ButtonDetail({ shortcut, known, others, at, count, full, groups,
       {!newer && <button type="button" className="we-icon we-sign" aria-label={t("Symbol ändern")} title={t("Symbol ändern")} aria-expanded={symbols} onClick={() => showSymbols(!symbols)}><ShortcutIcon shortcut={shortcut} /></button>}
       <NameInput label={t("Name des Knopfs")} value={shortcut.label} maxLength={60} placeholder={one.name} onWrite={(label) => { if (label.trim()) set({ label: label.trim() }); }} />
     </header>
-    {newer ? <div className="we-body"><p className="we-hint">{t(needsNewer)} {t("Du kannst den Knopf umbenennen, verschieben, kopieren und löschen.")}</p></div> : <div ref={body} className="we-body">
+    {newer ? <div className="we-body"><p className="we-hint">{t("Du kannst den Knopf umbenennen, verschieben, kopieren und löschen.")}</p><ChosenCard icon={CircleHelp} name={t(needsNewer)} action={t("Etwas anderes tun")} what="step-0" onChange={() => onSwap(0)} /></div> : <div ref={body} className="we-body">
       {symbols && <div className="we-group"><div className="we-signs" role="radiogroup" aria-label={t("Symbol")}>{Object.entries(signs).map(([name, Icon]) => <button key={name} type="button" role="radio" aria-checked={!shortcut.icon && name === shortcut.sign} aria-label={t(signNames[name]!)} title={t(signNames[name]!)}
         onClick={() => { set({ sign: name, icon: undefined }); showSymbols(false); }}><Icon size={24} aria-hidden="true" /></button>)}</div>
         <div className="we-starts"><button type="button" className="we-quiet" onClick={() => { showSymbols(false); onPicture(); }}><ImagePlus size={18} aria-hidden="true" />{t("Eigenes Bild")}</button>

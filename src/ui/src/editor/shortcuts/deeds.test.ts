@@ -13,7 +13,7 @@ import { asStep, buttonOf, dressed, endsSession, labelOf, say, signOf, stepsOf, 
 const known = (): Known => ({
   programs: [{ id: "p1", name: "Browser", type: "app", target: "C:\\Apps\\Browser\\browser.exe", process: "browser", open: true }, { id: "p2", name: "Notizen", type: "package", target: "Example.Notes_abcdefghjkmnp!App", open: false },
     { id: "p3", name: "Editor", type: "app", target: "C:\\Apps\\A\\editor.exe", arguments: "--new", process: "editor", open: false }, { id: "p4", name: "Editor", type: "app", target: "C:\\Apps\\B\\editor.exe", process: "editor", open: false }],
-  games: [{ id: "steam:1", title: "Skyline Drift", source: "steam", lastPlayed: null, manual: false }], ha: [{ id: "light.desk", domain: "light", state: "on", name: "Schreibtisch" }, { id: "scene.film", domain: "scene", state: "", name: "Filmabend" }] as never,
+  games: [{ id: "steam:1", title: "Skyline Drift", source: "steam", lastPlayed: null, manual: false }], ha: [{ id: "light.desk", domain: "light", state: "on", name: "Schreibtisch" }, { id: "scene.film", domain: "scene", state: "", name: "Filmabend" }, { id: "climate.flat", domain: "climate", state: "heat", name: "Heizung" }] as never,
   snapshot: { audio: { devices: [{ id: "d1", name: "Kopfhörer", flow: "Render", volume: 1, mute: false, active: true }, { id: "m1", name: "Mikro", flow: "Capture", volume: 1, mute: false, active: true }], sessions: [] },
     monitors: [{ id: "s1", deviceName: "\\\\.\\DISPLAY1", primary: true, x: 0, y: 0, width: 1920, height: 1080 }], powerPlan: { active: null, plans: [{ id: "381b4222-f694-41f0-9685-ff5bb260df2e", name: "Ausbalanciert" }] } } as never,
   settings: { audioProfiles: [{ id: "a1", name: "Abend" }] as never, discordFavorites: [{ id: "123456789012345678", name: "Lounge", guildId: "1", guildName: "Demo" }] },
@@ -37,6 +37,9 @@ describe("the shelf", () => {
   it("offers nothing that is not set up, and nothing that does not work yet", () => {
     const deeds = deedsOf(known(), none), kinds = deeds.map((deed) => deed.make("x").type);
     for (const kind of ["discord", "ha", "spotify", "claude", "codex", ...notYet]) expect(kinds, kind).not.toContain(kind);
+  });
+  it("offers no thermostat: nothing could switch it with a button", () => {
+    expect(deedsOf(known(), all).filter(({ name }) => name === "Heizung")).toEqual([]);
   });
   it("shows two different things never the same", () => {
     const deeds = deedsOf(known(), all);

@@ -215,7 +215,7 @@ function WidgetOptions({ widget, draft, setDraft, preview, place }: {
     {widget.kind === "power" && <ChoiceChips label={t("Aktion")} value={draft.powerAction ?? "group"} columns={4}
       options={[["group", t("Alle als Gruppe")], ...Object.entries(powerActions).map(([id, a]) => [id, a.title] as const)] as const}
       onChange={(action) => setDraft({ ...draft, powerAction: action === "group" ? undefined : action as import("../power").PowerAction })} />}
-    {editorKind(widget.kind) && <button className="primary-button builder-open" onClick={() => editWidget({ id: widget.id, device: !place })}><Blocks size={18} />{t("Widget bearbeiten")}</button>}
+    {editorKind(widget.kind) && <button className="primary-button builder-open" onClick={() => editWidget({ id: widget.id, device: !place })}><Blocks size={18} />{widget.kind === "shortcuts" ? t("Shortcuts bearbeiten") : t("Widget bearbeiten")}</button>}
     {widget.kind === "sensors" && (
       <>
         <ChoiceChips label={t("Darstellung")} value={draft.display ?? "bars"}
