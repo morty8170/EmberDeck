@@ -1281,9 +1281,9 @@ Ehrliche Liste dessen, was diese Funktion nicht kann (auch in [BUGS.md](../BUGS.
 - Keine Vollbild-Funktion auf dem iPhone; die Bildschirmausrichtung lässt sich unter iOS nicht sperren (nutze die
   Rotationssperre des Systems).
 - Ein iPhone lässt sich nur per WLAN anbinden, nicht per Kabel.
-- Das Koppeln von iPhone und iPad mit einem Foto des Codes, der Start vom Home-Bildschirm bei ausgeschaltetem PC, die
-  Startbilder und die schnellere Rückkehr nach dem Sperrbildschirm sind mit automatischen Tests und in der Safari-Engine
-  (WebKit) am PC geprüft, noch nicht auf einem echten iPhone oder iPad.
+- Das Koppeln mit einem Foto des QR-Codes ist auf einem iPhone ausprobiert, noch nicht auf einem iPad. Der Start vom
+  Home-Bildschirm bei ausgeschaltetem PC, die Startbilder und die schnellere Rückkehr nach dem Sperrbildschirm sind mit
+  automatischen Tests und in der Safari-Engine (WebKit) am PC geprüft, noch nicht auf einem echten iPhone oder iPad.
 - HDR am PC vom Gerät aus umzuschalten ist mit nachgestellten Bildschirmen geprüft, noch nicht mit einem echten.
 - Die Mitteilungen eines Handys am PC (nur mit der EmberDeck-App) und das Senden von Fotos und Dateien sind im Emulator mit
   Android 15 und mit der Technik der Browser am PC ausprobiert, noch nicht mit einem echten Handy oder Tablet.

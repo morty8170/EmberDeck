@@ -1302,9 +1302,9 @@ Honest list of what this feature cannot do (also in [BUGS.md](../BUGS.md)):
 - No full-screen function on the iPhone; the screen orientation cannot be locked on iOS (set the system rotation lock
   instead).
 - An iPhone can only be connected over Wi-Fi, not by cable.
-- The pairing of an iPhone or iPad with a photo of the code, the start from the Home Screen while the PC is off, the start
-  pictures and the quicker return after the lock screen were checked with automated tests and in Safari's engine (WebKit) on
-  the PC, not yet on a real iPhone or iPad.
+- The pairing with a photo of the QR code was tried on one iPhone, not yet on an iPad. The start from the Home Screen while the
+  PC is off, the start pictures and the quicker return after the lock screen were checked with automated tests and in Safari's
+  engine (WebKit) on the PC, not yet on a real iPhone or iPad.
 - Switching the PC's HDR from a device was checked with simulated screens, not yet with a real one.
 - A phone's notifications on the PC (EmberDeck app only) and sending photos and files were tried in the Android 15 emulator and
   with browser engines on the PC, not yet with a real phone or tablet.

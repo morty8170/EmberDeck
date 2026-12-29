@@ -283,9 +283,8 @@ EmberDeck is used daily on the developer's own PC, but it is still a preview:
   been tried on one setup. The interface is checked with automated tests in the real Windows app.
 - The design **Glass** with the theme's animations switched on needs noticeably more computing power than **Classic**;
   with **Reduce motion** (the default) the difference is small.
-- New in 0.36 and not tried in real use yet: switching HDR on a real screen (tested with simulated screens), screenshots and
-  clips of a real screen or game (tested with test windows), and pairing a real iPhone or iPad with a photo of the QR code (tested in
-  Safari's engine on the PC).
+- New in 0.36 and tried only briefly so far: switching HDR and taking screenshots on one PC with two screens, and pairing one
+  iPhone with a photo of the QR code. Clips beside a real game are not tried yet (tested with test windows).
 - The notifications of an Android phone on the PC, and sending photos and files to the PC, were tried with the Android emulator
   and with browser engines on the PC only, not yet with a real phone.
 - The portrait layout and the CPU temperature on AMD Ryzen are not yet tried on a real portrait panel or AMD processor

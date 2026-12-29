@@ -68,8 +68,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 - **Pair an iPhone or iPad with a photo of the QR code.** The page shows step by step how EmberDeck gets onto the Home Screen,
   with the names of the buttons in your browser. In EmberDeck there, tap **Photograph the QR code** (**QR-Code
   fotografieren**) and take a picture of the QR code on the PC; a frame there and a small picture on the device show what
-  belongs on it. Typing the short code still works. The photo is read on the device and not sent anywhere. Checked in Safari's
-  engine on the PC, not yet on a real iPhone or iPad.
+  belongs on it. Typing the short code still works. The photo is read on the device and not sent anywhere. Tried on
+  one iPhone so far, not yet on an iPad.
   [On an iPhone or iPad](docs/phone-and-tablet.md#on-an-iphone-or-ipad).
 - **Favourites for the Steam friends of a phone or tablet** (optional): **Choose favourites** (**Favoriten wählen**) in the
   settings of the card under **Phone & tablet** (**Handy & Tablet**).

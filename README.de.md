@@ -291,9 +291,9 @@ EmberDeck läuft täglich auf dem PC des Entwicklers, ist aber noch eine Vorscha
   Windows-App geprüft.
 - Das Design **Glass** braucht mit eingeschalteten Animationen des Themes deutlich mehr Rechenleistung als **Classic**;
   mit „Bewegung reduzieren“ (Standard) ist der Unterschied klein.
-- Neu in 0.36 und noch nicht im echten Einsatz ausprobiert: HDR an einem echten Bildschirm umschalten (geprüft mit
-  nachgestellten Bildschirmen), Screenshots und Clips eines echten Bildschirms oder Spiels (geprüft mit Testfenstern) und ein echtes iPhone oder
-  iPad mit einem Foto des QR-Codes koppeln (geprüft in Safaris Technik am PC).
+- Neu in 0.36 und bisher nur kurz ausprobiert: HDR umschalten und Screenshots auf einem PC mit zwei Bildschirmen, und ein
+  iPhone mit einem Foto des QR-Codes koppeln. Clips neben einem echten Spiel sind noch nicht ausprobiert (geprüft mit
+  Testfenstern).
 - Die Mitteilungen eines Android-Handys am PC und das Senden von Fotos und Dateien sind nur mit dem Android-Emulator und mit
   der Technik der Browser am PC ausprobiert, noch nicht mit einem echten Handy.
 - Hochformat-Anordnung und CPU-Temperatur bei AMD Ryzen hat der Entwickler noch nicht an einem echten Hochformat-Panel
