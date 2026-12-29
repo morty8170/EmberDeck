@@ -43,6 +43,7 @@ import "./locales/en-steps";
 import "./locales/en-hdr";
 import "./locales/en-screens";
 import "./locales/en-capture";
+import "./locales/en-capture-pc";
 import "./locales/en-phone";
 
 // Every t()/msg() text in the sources, with the same rules the catalog follows: a plain string literal (a

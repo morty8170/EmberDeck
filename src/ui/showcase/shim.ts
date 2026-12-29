@@ -296,6 +296,15 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
       }
       case "capture.delete": captures.items = captures.items.filter((item) => item.id !== args?.id); captureNow({ last: captures.state.last?.id === args?.id ? null : captures.state.last }); return true;
       case "capture.copy": case "capture.open": return true;
+      // As the PC tells a phone or tablet (Services/Capture/CaptureForDevices.cs), for the keys it names.
+      case "capture.read": {
+        const all = demo.snapshot.capture, kept = all.replay, off = kept.mode === "off";
+        const screens = Object.fromEntries((args?.keys ?? ["screen:main", "clip:30"]).filter((k: string) => k.startsWith("screen:")).map((k: string) => {
+          const found = all.screens.find((one: any) => k === "screen:main" ? one.main : `screen:${one.key}` === k);
+          return [k, found ? { place: found.place, number: found.number } : { missing: true }];
+        }));
+        return { now: Date.now(), screens, shots: all.shots, clips: all.clips, locked: false, replay: { state: off ? "off" : kept.state, holds: kept.holds, since: kept.since, held: kept.held, place: kept.place, number: kept.number } };
+      }
       // Nobody chooses anything on this PC: the key only says that somebody could.
       case "capture.area": captureNow({ busy: { kind: "area", key: "area", at: Date.now() } }); return true;
       case "capture.cancel": captureNow({ busy: null }); return true;

@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import { useDeckActions } from "../DeckContext";
 import { t } from "../i18n";
-import "../locales/en-capture";
+import "../locales/en-capture-pc";
 import type { CaptureState } from "./captureTypes";
-import { unsavedCause } from "./captureWords";
+import { unsavedCause } from "./captureCause";
 
 /** `left`: how long it is still there, after a word when the last try did not work either. `retry`, `elsewhere`: the same folder once
  * more, another one. */

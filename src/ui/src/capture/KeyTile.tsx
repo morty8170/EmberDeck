@@ -5,7 +5,7 @@ import { useProfile } from "../DeckContext";
 import { Camera, Check, History, LayoutGrid, Monitor, SquareDashedMousePointer, TriangleAlert } from "lucide-react";
 import { FitLabel } from "../FitLabel";
 import { t } from "../i18n";
-import "../locales/en-capture";
+import "../locales/en-capture-pc";
 import type { CaptureKey, KeyFace, KeyName } from "./captureKeys";
 import { CapturePicture } from "./CaptureParts";
 import type { CaptureState } from "./captureTypes";

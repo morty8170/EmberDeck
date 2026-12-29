@@ -6,7 +6,7 @@ import { useDeckActions, useSnapshot } from "../DeckContext";
 import { evenRow } from "../evenRow";
 import { t } from "../i18n";
 import { openSettingsTab } from "../IntegrationGuide";
-import "../locales/en-capture";
+import "../locales/en-capture-pc";
 import { hasKey, isChosen, lostKeys, withKey, withoutKey } from "./captureChoice";
 import { AREA, clipLengths } from "./captureGrammar";
 import type { WhyTopic } from "./captureKeys";

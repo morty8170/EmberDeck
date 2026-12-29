@@ -44,6 +44,15 @@ export interface CaptureState {
   count: number;
 }
 
+/** What a phone or tablet is told ("capture.read"): the screens of its card's keys in the order they stand in, never which monitor it
+ * is, and how the last seconds stand. `now`: the PC's clock. */
+export interface DeviceCaptures {
+  now: number; screens: Record<string, { place?: CapturePlace; number?: number; missing?: true }>; shots: CaptureState["shots"]; clips: CaptureAbility; locked: boolean;
+  replay: Pick<CaptureState["replay"], "state" | "holds" | "since" | "held" | "place" | "number"> & { reason?: "battery" | "noScreen" };
+}
+/** What became of a device's tap. "slow": the PC goes on; "unsaved": it waits there; "often": this device has to wait. */
+export interface DeviceCaptured { ok: boolean; seconds?: number; error?: "tooFast" | "often" | "notReady" | "slow" | "unsaved" | "failed" }
+
 /** `label`: "Bilder › EmberDeck", never a whole path. `own`: chosen by the person. `cloud`: synced by OneDrive. */
 export interface CaptureFolder { label: string; own: boolean; cloud: boolean; ok: boolean }
 /** `used`: the quality after the memory limit. `megabytes`: of a clip of 30 s. `hotkeyStatus`: what Windows said, "ok", "belegt" or

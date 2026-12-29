@@ -2,12 +2,13 @@
 // keyboard shortcut too): the deck's message says it, unless a capture card on the page does. Loaded with the first one.
 import type { DeckActions, ToastAction } from "../DeckContext";
 import { t } from "../i18n";
-import "../locales/en-capture";
+import "../locales/en-capture-pc";
 import type { SnapshotStore } from "../snapshotStore";
-import { said } from "./captureSpoken";
+import { said } from "./captureSaid";
 import { captureCardShown } from "./captureStage";
 import { captureState } from "./captureTypes";
-import { captureWords, unsavedCause } from "./captureWords";
+import { unsavedCause } from "./captureCause";
+import { captureWords } from "./captureWords";
 
 /** Nobody waits longer for a picture (ms); a driver that hangs is given up after five seconds. */
 const LONGEST = 12_000;

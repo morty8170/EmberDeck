@@ -432,7 +432,7 @@ public sealed class StepActionsTests : IDisposable
     private sealed class Lane : IStepHdr, IStepCapture
     {
         public readonly List<string> Did = [], Asked = [];
-        public string? Unavailable(string target) => null;
+        public string? Unavailable(string target, StepOrigin origin) => null;
         public Task CheckAsync(string monitor, string value) { Asked.Add(monitor); return monitor == "MON-X" ? throw new InvalidOperationException(StepHdr.NotThere) : Task.CompletedTask; }
         public Task SetAsync(string monitor, string value, Action still, CancellationToken cancel) { still(); Did.Add($"hdr {monitor} {value}"); return Task.CompletedTask; }
         public Task CaptureAsync(string what, StepOrigin origin, CancellationToken cancel) { Did.Add($"capture {what} {origin}"); return Task.CompletedTask; }

@@ -204,6 +204,7 @@ public partial class MainWindow
         // Captures (MainWindow.Capture.cs): ids and fixed words only, no command takes a path.
         { "capture.shot", args => _captureCommands.Shot(args) },
         { "capture.area", args => _captureCommands.Area(args) }, { "capture.cancel", args => _captureCommands.Cancel(args) },
+        { "capture.read", args => _captureCommands.Read(args) },
         { "capture.clip", args => _captureCommands.Clip(args) },
         { "capture.replay", async args => await _captureCommands.ReplayAsync(args) },
         { "capture.retry", async _ => await _captureCommands.RetryAsync() },

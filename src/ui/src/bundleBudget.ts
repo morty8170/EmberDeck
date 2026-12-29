@@ -90,12 +90,12 @@ export const startBudget = { js: 1_571_000, css: 531_000 };
  * with its rows, widgets/DeviceAsk.tsx; measured JS 2,157,455, CSS 721,805; the panel's start stays within its budget. The
  * 9 kB can go again once the widget editor has a part of its own: then the marks need no place in shared modules).
  * JS +16,000 and CSS +6,500 (0.36: the HDR card, which a phone loads with the first such card (hdr/), with its sheet and its
- * states; measured JS 2,171,786, CSS 727,476). Not raised for the capture card: it is the PC's
- * (notOnPhoneParts), a phone loads only its texts of the host and one action's name; measured JS 2,163,619, CSS 720,198.
- * JS +1,000 (0.36: the deck's message about a capture that went wrong hangs in App.tsx, 400 bytes a phone never uses, on top of the
+ * states; measured JS 2,171,786, CSS 727,476). JS +1,000 (0.36: the deck's message about a capture that went wrong hangs in App.tsx, 400 bytes a phone never uses, on top of the
  * reworked mixer; measured 2,175,266), and +1,000 (0.36: the host's sentences about clips and one more action of a button; measured
- * 2,176,218). */
-export const remoteBudget = { js: 2_177_000, css: 729_000 };
+ * 2,176,218). JS +19,500 (0.36: a phone's own capture card, capture/DeviceCapture.tsx, loaded with the first such card: every state
+ * and word of the PC's keys, captureKeys.ts, captureWords.ts and captureWhy.ts, with their English texts, so both say the same; what
+ * only the PC shows of captures stays out, notOnPhoneParts and en-capture-pc.ts; measured 2,195,468). */
+export const remoteBudget = { js: 2_196_500, css: 729_000 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path
@@ -125,7 +125,7 @@ export const notOnPhoneParts: readonly { module: string; why: string }[] = [
   { module: "GuidePage.tsx", why: "the guide pages of the optional integrations (guidePages.tsx): opened from the settings and from cards of the PC only" },
   { module: "widgets/HomePanel.tsx", why: "the home switches of a page on the PC (extraWidgets.tsx): a device has tiles of its own (widgets/direct/EvenTiles.tsx, widgets/HomeDirect.tsx)" },
   { module: "widgets/MixerApps.tsx", why: "the mixer's list of programs (widgets/mixerAppsParts.tsx): programs are chosen at the PC, a device never writes the profile" },
-  { module: "capture/CaptureCard.tsx", why: "the capture card of a page on the PC (widgets.tsx): a device shows that it stays on the PC" },
+  { module: "capture/CaptureCard.tsx", why: "the capture card of a page on the PC (widgets/lateCards.tsx): a device has one of its own (capture/DeviceCapture.tsx)" },
   { module: "capture/CaptureLayers.tsx", why: "what the capture card opens (capture/CaptureCard.tsx): the PC's, as the card" },
   { module: "capture/CaptureCardSettings.tsx", why: "the capture card's own settings (dialogs/WidgetSettings.tsx): a card is set up on the PC" },
   { module: "capture/CaptureSettings.tsx", why: "the settings area \"Aufnahme\": a device never opens the settings" },

@@ -57,7 +57,7 @@ export const previewReads: ReadonlySet<string> = new Set<Command>([
   "games.library", "games.cover", "media.apps", "weather.read", "feeds.read", "markets.quotes",
   "github.repos", "github.details", "github.stars", "spotify.read", "photos.list", "ha.events",
   // "PC-Steuerung" (lane L8a): the kitchen timers, the monitors for the PC controls and, with the data area, the windows.
-  "timer.read", "display.list", "windows.list",
+  "timer.read", "display.list", "windows.list", "capture.read",
   "notifications.list", "steam.friends",
   // The hardware detail views (widgets/hardware/): the hour of history and the speed test's results.
   "hardware.history", "speedtest.history",
@@ -232,7 +232,8 @@ export function createPreviewHost(deps: PreviewHostDeps, initial: PreviewConfig)
     const needed = readScopes[method];
     if (needed && !needed.every((scope) => config.scopes.includes(scope))) { reply(id, undefined, msg("Für dieses Gerät nicht freigegeben.")); return; }
     const given = event.data.args && typeof event.data.args === "object" && !Array.isArray(event.data.args) ? event.data.args as Record<string, unknown> : {};
-    const args = leaseCommands.has(method) ? { ...given, holder: HOLDER } : given;
+    // Whether the PC waits for a game: only with that data area, as on the device.
+    const args = leaseCommands.has(method) ? { ...given, holder: HOLDER } : method === "capture.read" ? { ...given, games: config.scopes.includes("games") } : given;
     if (leaseCommands.has(method)) remember(method, given);
     deps.call(method as Command, args).then(
       (result) => reply(id, result),

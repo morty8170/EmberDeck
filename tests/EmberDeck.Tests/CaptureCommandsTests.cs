@@ -283,29 +283,29 @@ public sealed class CaptureCommandsTests : IAsyncLifetime
     public async Task A_shortcut_takes_a_screenshot_and_waits_for_the_file()
     {
         var step = new CaptureStep(_service, _world);
-        Assert.Null(step.Unavailable("screenshot"));
+        Assert.Null(step.Unavailable("screenshot", StepOrigin.Panel));
         await step.CaptureAsync("screenshot", StepOrigin.Panel, CancellationToken.None);
         Assert.Equal((1, 1), (_library.Count, _shell.Did.Count(did => did == "picture")));
         await step.CaptureAsync("screenshot", StepOrigin.Device, CancellationToken.None);
         Assert.Equal((2, 1), (_library.Count, _shell.Did.Count(did => did == "picture")));
 
         // The last seconds: a shortcut never switches them on, it says that they are off.
-        Assert.Equal(CaptureStep.Off, step.Unavailable("replay"));
+        Assert.Equal(CaptureStep.Off, step.Unavailable("replay", StepOrigin.Panel));
         await Assert.ThrowsAsync<InvalidOperationException>(() => step.CaptureAsync("replay", StepOrigin.Panel, CancellationToken.None));
         Assert.Equal(CaptureMode.Off, _config.Current.Mode);
         await Keep();
-        Assert.Null(step.Unavailable("replay"));
+        Assert.Null(step.Unavailable("replay", StepOrigin.Panel));
         await step.CaptureAsync("replay", StepOrigin.Device, CancellationToken.None);
         Assert.Equal((3, CaptureKind.Clip), (_library.Count, _library.List()[0].Kind));
         await _commands.ReplayAsync(Args(new { mode = "games" }));
-        Assert.Null(step.Unavailable("replay")); // what is there can still be saved for a minute
+        Assert.Null(step.Unavailable("replay", StepOrigin.Panel)); // what is there can still be saved for a minute
         _clock.Forward(TimeSpan.FromSeconds(61));
-        Assert.Equal(CaptureStep.NoGame, step.Unavailable("replay"));
-        Assert.Equal(StepTable.NotThereYet, step.Unavailable("something newer"));
+        Assert.Equal((CaptureStep.NoGame, CaptureStep.Paused), (step.Unavailable("replay", StepOrigin.Panel), step.Unavailable("replay", StepOrigin.Device))); // a device does not learn whether a game runs
+        Assert.Equal(StepTable.NotThereYet, step.Unavailable("something newer", StepOrigin.Panel));
         _free = 0;
         Assert.Equal(CaptureError.Full, (await Assert.ThrowsAsync<CaptureException>(() => step.CaptureAsync("screenshot", StepOrigin.Panel, CancellationToken.None))).Error);
         _remote = true;
-        Assert.Equal((CaptureStep.NotRemote, CaptureStep.NoClipsRemote), (step.Unavailable("screenshot"), step.Unavailable("replay")));
+        Assert.Equal((CaptureStep.NotRemote, CaptureStep.NoClipsRemote), (step.Unavailable("screenshot", StepOrigin.Panel), step.Unavailable("replay", StepOrigin.Panel)));
         Assert.Equal(3, _library.Count);
     }
 

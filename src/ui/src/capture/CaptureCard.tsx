@@ -18,7 +18,7 @@ import { cardTextScale, useElementSize } from "../featureHooks";
 import { FitLabel } from "../FitLabel";
 import { t } from "../i18n";
 import { inCard, lazyPart } from "../lazyPart";
-import "../locales/en-capture";
+import "../locales/en-capture-pc";
 import { notOnPhone } from "../notOnPhone";
 import { useHiddenDeletes } from "../pendingDeletes";
 import { emWidth } from "../textWidth";
@@ -29,7 +29,8 @@ import { captureFace, cardKeys, keyName, nextChange, SLOW } from "./captureKeys"
 import { CaptureActions, CapturePicture, captureSize, captureTitle, captureTitles, gridStyle, px, useCaptureList, useCaptureTime } from "./CaptureParts";
 import type { CaptureLayer } from "./CaptureLayers";
 import { capturePlan, type Box } from "./capturePlan";
-import { said, spokenKey } from "./captureSpoken";
+import { said } from "./captureSaid";
+import { spokenKey } from "./captureSpoken";
 import { useCaptureStage } from "./captureStage";
 import { pageFace, viewFace } from "./capturePlaces";
 import { captureState, type CaptureItem, type CaptureState } from "./captureTypes";

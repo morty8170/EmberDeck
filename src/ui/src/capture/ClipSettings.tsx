@@ -4,7 +4,7 @@
 import { useDeckActions } from "../DeckContext";
 import { ChoiceChips, Toggle } from "../dialogs/controls";
 import { t } from "../i18n";
-import "../locales/en-capture";
+import "../locales/en-capture-pc";
 import { screenName } from "../screens/screenNames";
 import type { WhyTopic } from "./captureKeys";
 import type { CaptureMode, CaptureQuality, CaptureSettings, CaptureState } from "./captureTypes";

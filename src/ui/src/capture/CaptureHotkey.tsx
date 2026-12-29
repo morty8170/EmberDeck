@@ -5,7 +5,7 @@ import { Check, X } from "lucide-react";
 import { useDeckActions, useProfile } from "../DeckContext";
 import { comboFromEvent, comboLabel, defaultHotkeys, hotkeyActions, isHotkeyAction, typedCharacter } from "../hotkeys";
 import { t } from "../i18n";
-import "../locales/en-capture";
+import "../locales/en-capture-pc";
 import "../locales/en-settings35";
 import type { CaptureSettings } from "./captureTypes";
 

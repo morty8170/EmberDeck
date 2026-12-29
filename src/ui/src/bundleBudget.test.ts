@@ -81,8 +81,9 @@ describe("start budget", () => {
     // and iPad (0.36, measured JS 2,139,199, CSS 721,192) and for the steps of a shortcut with the question of a device
     // (0.36, measured JS 2,157,455, CSS 721,805) and for the HDR card (0.36, measured JS
     // 2,171,786, CSS 727,476) and for the message about a capture that went wrong (0.36, measured JS 2,175,266) and for the
-    // host's sentences about clips (0.36, measured JS 2,176,218); a further raise needs a measurement.
-    expect(remoteBudget.js).toBeLessThanOrEqual(2_177_000);
+    // host's sentences about clips (0.36, measured JS 2,176,218) and for a phone's own capture card (0.36, measured JS 2,195,468); a further
+    // raise needs a measurement.
+    expect(remoteBudget.js).toBeLessThanOrEqual(2_196_500);
     expect(remoteBudget.css).toBeLessThanOrEqual(729_000);
     expect(entryBudgets.remote).toMatchObject(remoteBudget);
   });

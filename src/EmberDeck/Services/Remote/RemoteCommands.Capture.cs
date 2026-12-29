@@ -1,0 +1,57 @@
+using EmberDeck.Services.Capture;
+
+namespace EmberDeck.Services.Remote;
+
+// Captures from a phone or tablet, part of "PC-Steuerung" (the entries stand in RemoteCommands.PcControl.cs). A device taps a key of
+// a capture card on its own dashboard, and only one that card has saved. The file stays on the PC, the clipboard as it is; back goes
+// whether it worked. Everything else about captures stays at the PC: whether the last seconds are kept at all, an area, settings,
+// folders, the list and what one does with it.
+public sealed partial class RemoteCommandTable
+{
+    internal const string TooManyCaptures = "Dieses Gerät hat gerade sehr viel aufgenommen. Später geht es weiter.", CapturesTooFast = "Höchstens eine Aufnahme pro Sekunde.";
+    private CaptureAllowance? _captures;
+    private CaptureAllowance Captures => _captures ??= new CaptureAllowance(() => Clock());
+
+    /// <summary>"capture.read": how the keys of this card stand now. As with HDR, looking needs the right as well.</summary>
+    private JsonNode CaptureRead(Call c)
+    {
+        if (!Permits(c.Caller, RemoteTier.Control, RemoteScopes.None, Grant.PcControl)) throw RemoteRefused.NotGranted();
+        var keys = CaptureForDevices.Keys(Config(Offering(c, "capture", null)));
+        var state = (_hooks.Captures ?? throw RemoteRefused.PcOnly())();
+        return CaptureForDevices.Read(state, keys, RemoteFieldPolicy.Granted(c.Caller.Scopes, RemoteScopes.Games), _hooks.SessionLocked(), Clock().ToUnixTimeMilliseconds());
+    }
+
+    /// <summary>"capture.shot": the screen of one of this card's keys.</summary>
+    private Task<JsonNode?> CaptureShot(Call c)
+    {
+        var key = Arg.Str(c.Args, "key");
+        if (!key.StartsWith("screen:", StringComparison.Ordinal)) throw Arg.Invalid("key");
+        return CaptureNow(c, key, "screenshot");
+    }
+
+    /// <summary>"capture.clip": the seconds of one of this card's keys.</summary>
+    private Task<JsonNode?> CaptureClip(Call c) => CaptureNow(c, "clip:" + Arg.Int(c.Args, "seconds", 0).ToString(System.Globalization.CultureInfo.InvariantCulture), "clip saved");
+
+    private async Task<JsonNode?> CaptureNow(Call c, string key, string word)
+    {
+        if (!CaptureForDevices.Keys(Config(Offering(c, "capture", null))).Contains(key)) throw RemoteRefused.NotGranted();
+        var capture = _hooks.Capture ?? throw RemoteRefused.PcOnly();
+        if (_hooks.SessionLocked()) throw RemoteRefused.Locked();
+        var (device, clip) = (c.Caller.Device.Id, key.StartsWith("clip:", StringComparison.Ordinal));
+        // Before anything is written into the log: a page that runs wild must not fill that either.
+        if (Captures.Take(device, clip ? 0 : 1, clip ? 1 : 0) is { } no) return CaptureForDevices.No(no);
+        var answer = await Changing(c, word, null, async () => await capture(key));
+        // What was not taken at all is no capture; one that waits at the PC or is still being written is.
+        if (Text(answer?["error"]) is "tooFast" or "notReady" or "failed") Captures.GiveBack(device, clip);
+        return answer;
+    }
+
+    /// <summary>A saved entry of a device that captures counts like the keys of its card, before anything of it runs.</summary>
+    private void CaptureSteps(Call c, Steps.StepEntry entry)
+    {
+        var captures = entry.Steps.Where(s => s.Kind == "capture").ToList();
+        var clips = captures.Count(s => s.Target == "replay");
+        if (captures.Count > 0 && Captures.Take(c.Caller.Device.Id, captures.Count - clips, clips) is { } no)
+            throw new RemoteRefused(no == "tooFast" ? CapturesTooFast : TooManyCaptures);
+    }
+}

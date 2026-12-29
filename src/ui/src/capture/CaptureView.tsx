@@ -5,7 +5,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Image } from "lucide-react";
 import { useDeckActions } from "../DeckContext";
 import { locale, t } from "../i18n";
-import "../locales/en-capture";
+import "../locales/en-capture-pc";
 import { QuietLayer } from "../shell/QuietLayer";
 import { CaptureActions, CapturePicture, captureSize, captureTitle, useCaptureList, useCaptureTime, useRemoveCapture } from "./CaptureParts";
 import type { CaptureState } from "./captureTypes";

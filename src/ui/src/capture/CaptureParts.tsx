@@ -6,6 +6,7 @@ import { useElementSize } from "../featureHooks";
 import { FitLabel } from "../FitLabel";
 import { locale, t } from "../i18n";
 import "../locales/en-capture";
+import "../locales/en-capture-pc";
 import { num } from "../numberFormat";
 import { bringBack, deleteLater, useHiddenDeletes } from "../pendingDeletes";
 import { emWidth } from "../textWidth";

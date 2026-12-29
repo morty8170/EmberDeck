@@ -139,6 +139,7 @@ public sealed partial class RemoteCommandTable
             consent = Confirmed(c, key, start, entry);
             if (consent is null) return Ask(c, key, start, entry, await StartQuestion(entry, start, why));
         }
+        CaptureSteps(c, entry);
         // A block of its own leaves one line, as its widget does: the step's, or this one.
         if (!block || !HasOwnLine(entry.Steps[0])) _hooks.Launched?.Invoke(c.Caller, method, entry.Chain ? RemoteTrail.Chain : entry.Steps[0].Kind);
         foreach (var step in entry.Steps) ReportStep(c, method, step);

@@ -95,6 +95,11 @@ public sealed class RemoteHostHooks
     /// behind another switch: the action is called right before Windows gets it and throws <see cref="RemoteRefused"/> when it
     /// must not happen any more. Null: HDR stays on the PC.</summary>
     public Func<string, bool, Action, Task<JsonNode?>>? SwitchHdr { get; init; }
+    /// <summary>The PC's state of captures (<see cref="Capture.CaptureService.State"/>); a device gets only what
+    /// <see cref="Services.Capture.CaptureForDevices.Read"/> takes from it. Null: captures stay on the PC.</summary>
+    public Func<JsonObject>? Captures { get; init; }
+    /// <summary>Takes what a key of a capture card says ("screen:…", "clip:30") and answers whether it worked. Null: captures stay on the PC.</summary>
+    public Func<string, Task<JsonObject>>? Capture { get; init; }
     /// <summary>Runs a saved entry a device started, built anew from the saved profile (RemoteCommands.Launch.cs, StepRunner),
     /// without a question on the PC: with the yes given on the device where the entry asks. It ends once the device is removed or
     /// its rights change. Null: nothing saved starts from a device.</summary>

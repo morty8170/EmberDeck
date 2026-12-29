@@ -43,6 +43,7 @@ export const enHost: Record<string, string> = {
   "Für dieses Gerät nicht freigegeben.": "Not shared with this device.",
   "Der lokale Server läuft schon.": "The local server is already running.",
   "Der PC ist gesperrt.": "The PC is locked.",
+  "Dieses Gerät hat gerade sehr viel aufgenommen. Später geht es weiter.": "This device has just captured a lot. It can go on later.", "Höchstens eine Aufnahme pro Sekunde.": "One capture per second at most.",
   "Diesen Shortcut gibt es nicht mehr.": "This shortcut no longer exists.",
   // An update a phone or tablet confirmed (RemoteCommands.Update.cs)
   "Dieses Update ist nicht mehr bereit.": "This update is no longer ready.",

@@ -5,7 +5,7 @@ import { useDeckActions } from "../DeckContext";
 import { useWidgetEdit } from "../featureHooks";
 import { t } from "../i18n";
 import { openSettingsTab } from "../IntegrationGuide";
-import "../locales/en-capture";
+import "../locales/en-capture-pc";
 import { QuietLayer } from "../shell/QuietLayer";
 import { WidgetIdContext } from "../widgetContext";
 import { withOther } from "./captureChoice";

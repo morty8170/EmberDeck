@@ -273,7 +273,7 @@ public sealed class CaptureAreaTests : IAsyncLifetime
     public async Task With_a_game_in_front_nothing_lies_over_it_and_its_whole_screen_is_taken()
     {
         _world.Playing(("Skyline Drift", Right.Id, true));
-        var result = await _service.AreaAsync();
+        var result = await _service.AreaAsync().WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(("area", null), (result!.Key, result.Error));
         Assert.Empty(_picker.Asked);
         Assert.Equal([Right.Id], _engine.Asked);

@@ -403,7 +403,7 @@ describe("preview frame between panel and phone page", () => {
   });
 
   it("knows the read allowlist and cuts the state and profile like a device's", () => {
-    expect([...previewReads].sort()).toEqual(["audio.spectrum", "demand.set", "display.list", "feeds.read", "games.cover", "games.library", "github.details", "github.repos",
+    expect([...previewReads].sort()).toEqual(["audio.spectrum", "capture.read", "demand.set", "display.list", "feeds.read", "games.cover", "games.library", "github.details", "github.repos",
       "github.stars", "ha.events", "ha.watch", "hardware.history", "markets.quotes", "media.apps", "network.ping", "notifications.list", "photos.list", "speedtest.history",
       "spotify.read", "steam.friends", "timer.read", "weather.read", "windows.list"]);
     expect(Object.keys(previewSnapshot(snapshot(), [])).sort()).toEqual(["time"]);

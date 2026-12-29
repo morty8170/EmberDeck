@@ -3,10 +3,7 @@ import { t } from "../i18n";
 import "../locales/en-capture";
 import { AREA } from "./captureGrammar";
 import type { CaptureKey } from "./captureKeys";
-import type { CaptureScreen, CaptureState } from "./captureTypes";
-
-/** "30 Sekunden", "eine Minute", "2 Minuten". */
-export const spokenLength = (seconds: number) => seconds === 60 ? t("eine Minute") : seconds > 60 && seconds % 60 === 0 ? t("{n} Minuten", { n: seconds / 60 }) : t("{n} Sekunden", { n: Math.round(seconds) });
+import type { CaptureScreen } from "./captureTypes";
 
 function whole({ key, screen, seconds }: CaptureKey, all: readonly CaptureKey[], screens: readonly CaptureScreen[]): string {
   if (seconds) return seconds === 60 ? t("Letzte Minute speichern") : seconds > 60 ? t("Letzte {n} Minuten speichern", { n: seconds / 60 }) : t("Letzte {n} Sekunden speichern", { n: seconds });
@@ -33,16 +30,4 @@ const says = (text: string, words: string) => !plain(words).trim() || plain(text
 export function spokenKey(key: CaptureKey, all: readonly CaptureKey[], screens: readonly CaptureScreen[], name: string, line: string, state?: string | null): string {
   const full = [whole(key, all, screens), state].filter(Boolean).join(", ");
   return [says(full, name) ? "" : name, full, says(full, line) ? "" : line].filter(Boolean).join(", ");
-}
-
-/** How the last capture ended, said once ("" while there is nothing to say). */
-export function said({ result, last, waiting }: CaptureState): string {
-  if (result?.key.startsWith("clip:")) {
-    if (result.error === "notReady") return t("Einen Moment …");
-    if (result.error) return waiting ? t("Der Clip ist noch nicht gespeichert") : t("Der Clip hat nicht geklappt");
-    return last?.id === result.id && last?.black ? t("Clip gespeichert, das Bild ist schwarz") : t("Clip gespeichert, {length}", { length: spokenLength(result.seconds ?? 0) });
-  }
-  if (result?.id) return last?.id === result.id && last.black ? t("Screenshot gespeichert, das Bild ist schwarz") : result.copied ? t("Screenshot gespeichert und kopiert")
-    : result.copied === false ? t("Screenshot gespeichert, nicht kopiert") : t("Screenshot gespeichert");
-  return !result?.error ? "" : waiting ? t("Der Screenshot ist noch nicht gespeichert") : t("Der Screenshot hat nicht geklappt");
 }

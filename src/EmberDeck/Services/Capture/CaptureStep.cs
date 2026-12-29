@@ -11,15 +11,15 @@ internal sealed class CaptureStep(CaptureService service, ICaptureWorld world) :
         Off = "Clips sind aus. Schalte sie in den Einstellungen unter „Aufnahme“ ein.", NoGame = "Gerade läuft kein Spiel. Clips sind nur in Spielen an.", Paused = "Die letzten Sekunden werden gerade nicht bereitgehalten.",
         NotYet = "Einen Moment, die letzten Sekunden sind gleich da.", NotHere = "Clips gehen auf diesem PC nicht.";
 
-    public string? Unavailable(string target) => target switch
+    public string? Unavailable(string target, StepOrigin origin) => target switch
     {
         "screenshot" => world.RemoteSession ? NotRemote : null,
         "replay" => world.RemoteSession ? NoClipsRemote : service.Clips switch
         {
             { Clips: not (CaptureAbility.Ok or CaptureAbility.Unchecked) } => NotHere,
             { State: ReplayState.Off } => Off,
-            { State: ReplayState.Waiting } => NoGame,
-            { State: ReplayState.Paused or ReplayState.Failed } => Paused,
+            { State: ReplayState.Waiting } when origin != StepOrigin.Device => NoGame,
+            { State: ReplayState.Waiting or ReplayState.Paused or ReplayState.Failed } => Paused,
             _ => null,
         },
         _ => StepTable.NotThereYet,
@@ -27,7 +27,7 @@ internal sealed class CaptureStep(CaptureService service, ICaptureWorld world) :
 
     public async Task CaptureAsync(string what, StepOrigin origin, CancellationToken cancel)
     {
-        if (Unavailable(what) is { } why) throw new InvalidOperationException(why);
+        if (Unavailable(what, origin) is { } why) throw new InvalidOperationException(why);
         var from = origin == StepOrigin.Device ? CaptureOrigin.Device : CaptureOrigin.Step;
         var result = await (what == "replay" ? service.ClipAsync(null, from) : service.ShotAsync(null, from)).WaitAsync(cancel);
         if (result.Error == CaptureError.NotReady) throw new InvalidOperationException(NotYet);

@@ -36,6 +36,14 @@ internal sealed class CaptureCommands(CaptureService service, CaptureLibrary lib
         return true;
     }
 
+    /// <summary>"capture.read": how these keys stand, as a phone or tablet is told, for the picture of one in the window
+    /// "Handy &amp; Tablet". A device itself never gets here (RemoteCommands.Capture.cs).</summary>
+    public object Read(JsonNode args)
+    {
+        Only(args, "keys", "games");
+        return CaptureForDevices.Read(service.State(), CaptureForDevices.Keys(new JsonObject { ["captureKeys"] = args["keys"]?.DeepClone() }), Arg.Flag(args, "games"), locked: false, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+    }
+
     /// <summary>"capture.replay": whether the last seconds are kept. Only the person at the PC gets here: it is their answer.</summary>
     public async Task<object> ReplayAsync(JsonNode args)
     {

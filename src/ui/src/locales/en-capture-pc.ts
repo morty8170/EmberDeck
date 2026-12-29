@@ -1,0 +1,64 @@
+// English texts of the capture card that only the PC shows (capture/): its last pictures, layers, view and settings. A phone or tablet
+// loads en-capture.ts alone. Loaded with them, not with the start (bundleBudget.ts): importing this module adds its texts to the catalog
+// in en.ts (never replacing one there).
+import { en } from "./en";
+
+export const enCapturePc: Record<string, string> = {
+  // ---- the keys and the place of the last picture (KeyTile.tsx, captureWords.ts, CaptureParts.tsx) ----
+  "Alle zeigen: {count} Tasten, {more} weitere": "Show all: {count} keys, {more} more",
+  "Letzte Aufnahme ansehen: {what}": "Look at the last capture: {what}", "Aufnahme ansehen: {what}": "Look at the capture: {what}", "Aufnahme zeigen: {what}": "Show the capture: {what}",
+  // ---- how a capture ended, for a screen reader (captureSaid.ts) ----
+  "Screenshot gespeichert und kopiert": "Screenshot saved and copied",
+  "Screenshot gespeichert, nicht kopiert": "Screenshot saved, not copied",
+  "Screenshot gespeichert": "Screenshot saved",
+  "Screenshot gespeichert, das Bild ist schwarz": "Screenshot saved, the picture is black",
+  "Der Screenshot hat nicht geklappt": "The screenshot didn't work",
+  "Der Screenshot ist noch nicht gespeichert": "The screenshot is not saved yet",
+  "eine Minute": "one minute",
+  "{n} Minuten": "{n} minutes",
+  "{n} Sekunden": "{n} seconds",
+  "Clip gespeichert, {length}": "Clip saved, {length}",
+  "Clip gespeichert, das Bild ist schwarz": "Clip saved, the picture is black",
+  "Der Clip hat nicht geklappt": "The clip didn't work",
+  "Der Clip ist noch nicht gespeichert": "The clip is not saved yet",
+  // ---- what one does with a capture (CaptureParts.tsx, CaptureView.tsx) ----
+  "Im Ordner zeigen": "Show in folder", "Im Ordner": "In folder",
+  "verlässt das Spiel": "leaves the game",
+  "Aufnahme gelöscht.": "Capture deleted.", "Für diese Aufnahme gibt es keinen Papierkorb. Sie ist noch da.": "There is no recycle bin for this capture. It is still there.",
+  "Hier gibt es keinen Papierkorb. Endgültig löschen?": "There is no recycle bin here. Delete for good?", "Behalten": "Keep",
+  "Ordner nicht erreichbar": "Folder not available",
+  "Das Bild ist schwarz. Geschützte Inhalte lassen sich nicht aufnehmen.": "The picture is black. Protected content cannot be captured.",
+  "Neuere Aufnahme": "Newer capture", "Ältere Aufnahme": "Older capture",
+  // ---- the one question about the last seconds (CaptureLayers.tsx) ----
+  "Die letzten Sekunden bereithalten?": "Keep the last seconds ready?", "Dann speichert ein Tipp, was gerade passiert ist.": "Then one tap saves what just happened.",
+  "Bis du tippst, bleibt alles im Arbeitsspeicher. EmberDeck lädt nichts hoch.": "Until you tap, everything stays in memory. EmberDeck uploads nothing.",
+  "Mit Ton vom PC, also auch mit Stimmen aus Gesprächen. Sag den anderen Bescheid.": "With PC sound, so voices from calls are included. Let the others know.",
+  "Braucht etwa {n} MB Arbeitsspeicher und den Videochip.": "Uses about {n} MB of memory and the video chip.", "Nicht jetzt": "Not now", "Nur in Spielen": "Only in games",
+  // ---- the other quiet layers (CaptureLayers.tsx) ----
+  "Dein Clip ist noch da, {n} Minuten lang.": "Your clip is still here for {n} minutes.", "Dein Clip ist noch da, eine Minute lang.": "Your clip is still here for one minute.",
+  "Noch nicht gespeichert": "Not saved yet", "Dein Bild ist noch da, {n} Minuten lang.": "Your picture is still here for {n} minutes.", "Dein Bild ist noch da, eine Minute lang.": "Your picture is still here for one minute.",
+  "Das Laufwerk ist voll.": "The drive is full.", "Der Ordner ist nicht erreichbar.": "The folder is not available.",
+  "Windows lässt EmberDeck in diesen Ordner nicht speichern.": "Windows does not let EmberDeck save in this folder.", "Das Speichern hat nicht geklappt.": "Saving did not work.",
+  "Es hat wieder nicht geklappt.": "It did not work again.", "Nochmal": "Try again", "Anderer Ordner": "Another folder",
+  "Welcher Bildschirm?": "Which screen?", "Der gewählte Bildschirm ist nicht angeschlossen.": "The chosen screen is not connected.", "Diese Karte kommt von einem anderen PC.": "This card comes from another PC.",
+  // ---- the card's own settings (CaptureCardSettings.tsx) ----
+  "Screenshot von": "Screenshot of", "Jede Auswahl wird eine eigene Taste, höchstens sechs.": "Every choice becomes a key of its own, six at most.",
+  "Höchstens sechs Tasten. Nimm erst eine weg.": "Six keys at most. Remove one first.", "Eine Taste braucht die Karte.": "The card needs one key.",
+  "Ein Bildschirm, der nicht angeschlossen ist": "A screen that is not connected", "Ordner, Ton und Qualität einstellen": "Set folder, sound and quality",
+  "Clip der letzten Sekunden": "Clip of the last seconds", "Bereich oder Fenster": "Area or window", "Du wählst mit der Maus am PC.": "You choose with the mouse on the PC.",
+  // ---- the section "Aufnahme" of the settings (CaptureSettings.tsx, CaptureHotkey.tsx) ----
+  "Danach mit Strg + V einfügen.": "Then paste with Ctrl + V.", "Screenshots": "Screenshots",
+  "Dieser Ordner ist gerade nicht erreichbar.": "This folder is not available right now.", "Ein Ordner wird mit OneDrive abgeglichen.": "One folder syncs with OneDrive.",
+  "Screenshots sind PNG-Dateien in voller Größe, Clips MP4. Ein anderer Ordner verschiebt keine vorhandenen.": "Screenshots are PNG files in full size, clips MP4. Another folder moves no existing ones.",
+  "Der Screenshot nimmt den Bildschirm, an dem du gerade arbeitest. Beide gehen auch im Spiel.": "The screenshot takes the screen you are working on. Both work in a game too.",
+  // ---- the part about clips (ClipSettings.tsx) ----
+  "Clips": "Clips", "Clip": "Clip", "Noch braucht sie niemand: Leg eine Taste dafür auf die Karte „Aufnahme“ oder nimm unten ein Tastenkürzel.": "Nothing needs them yet: put a key for them on the “Capture” card or choose a shortcut below.",
+  "Läuft gerade.": "Running.", "Bis du tippst, bleibt alles im Arbeitsspeicher, etwa {n} MB. EmberDeck lädt nichts hoch.": "Until you tap, everything stays in memory, about {n} MB. EmberDeck uploads nothing.",
+  "Bildschirm für Clips": "Screen for clips", "Automatisch: der Bildschirm mit dem Spiel, sonst der Hauptbildschirm. Wechselst du kurz zum Desktop, ist er auch im Clip.": "Automatic: the screen with the game, otherwise the main screen. If you switch to the desktop for a moment, it is in the clip too.",
+  "30 s sind etwa {a} MB, mit „Klein“ etwa {b} MB.": "30 s are about {a} MB, with “Small” about {b} MB.", "Volle Größe": "Full size",
+  "Für {length} nimmt EmberDeck „{quality}“, sonst reicht der Speicher nicht.": "For {length} EmberDeck uses “{quality}”, otherwise memory runs short.",
+  "Ton vom PC": "PC sound", "Auch Stimmen aus Gesprächen. Sag den anderen Bescheid.": "Voices from calls too. Let the others know.",
+  "Vorschlag: {combo}": "Suggestion: {combo}", "{combo} nutzt EmberDeck schon für „{name}“.": "EmberDeck already uses {combo} for “{name}”.",
+};
+
+for (const [german, english] of Object.entries(enCapturePc)) if (!(german in en)) en[german] = english;

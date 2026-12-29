@@ -4,7 +4,7 @@
 import { clockDesigns, clockDials, withDesign, withFace } from "../src/clock/clockConfig";
 import { sampleCustom, type Block, type CustomWidget, type DataSource } from "../src/custom";
 import { widgetCatalog } from "../src/profile";
-import type { CapturePlace, CaptureScreen, CaptureState } from "../src/capture/captureTypes";
+import type { CapturePlace, CaptureScreen, CaptureState, DeviceCaptures } from "../src/capture/captureTypes";
 import { controlTiles, type Notification, type PendingRequest, type Profile, type Shortcut, type Snapshot, type WidgetConfig, type WidgetKind } from "../src/types";
 import { appIcons, headsetSound, type DemoBundle } from "./demo-data";
 
@@ -75,6 +75,23 @@ function captureEntries({ captures: { state, items } }: DemoBundle): Omit<Entry,
 }
 
 /** The HDR card with one screen to five, and in every state the host has a word for (HdrService); null: not read yet. */
+/** What the PC tells a phone or tablet about its capture card (capture/deviceKeys.ts), one entry per wording that is as long as any. */
+export function deviceCaptures(): { name: string; keys?: string[]; read: DeviceCaptures | null }[] {
+  const now = Date.now(), hex = (n: number) => `screen:${String(n).padStart(16, "0")}`;
+  const read = (replay: Partial<DeviceCaptures["replay"]> = {}, more: Partial<DeviceCaptures> = {}): DeviceCaptures => ({ now, screens: { "screen:main": { place: "left", number: 1 } }, shots: "ok", clips: "ok", locked: false,
+    replay: { state: "running", holds: 300, since: now - 34_000, place: "left", number: 1, ...replay }, ...more });
+  const three = ["screen:main", hex(2), hex(3)], placed: DeviceCaptures["screens"] = { [hex(2)]: { place: "left", number: 2 }, "screen:main": { place: "middle", number: 1 }, [hex(3)]: { place: "right", number: 3 } };
+  const five = [1, 2, 3, 4, 5].map(hex), numbered: DeviceCaptures["screens"] = Object.fromEntries(five.map((key, i) => [key, { place: "number", number: i + 1 }]));
+  return [
+    { name: "ready", read: read() }, { name: "one", keys: ["screen:main"], read: read() }, { name: "clip", keys: ["clip:300"], read: read() },
+    { name: "off", read: read({ state: "off", since: undefined }) }, { name: "waiting", read: read({ state: "waiting", since: undefined }) },
+    { name: "battery", read: read({ state: "paused", reason: "battery", since: undefined }) }, { name: "locked", read: read({}, { locked: true }) },
+    { name: "impossible", read: read({ state: "off", since: undefined }, { clips: "noEncoder" }) }, { name: "missing", keys: ["screen:main", hex(9)], read: read({}, { screens: { "screen:main": { place: "only", number: 1 }, [hex(9)]: { missing: true } } }) },
+    { name: "three", keys: [...three, "clip:30"], read: read({}, { screens: placed }) }, { name: "every", keys: ["screen:main", "clip:15", "clip:30", "clip:60", "clip:120", "clip:300"], read: read() },
+    { name: "five", keys: [...five, "clip:30"], read: read({}, { screens: numbered }) }, { name: "area", keys: ["area"], read: read() }, { name: "silent", read: null },
+  ];
+}
+
 export function hdrStates(): { name: string; hdr: NonNullable<Snapshot["hdr"]> | null }[] {
   type Screen = NonNullable<Snapshot["hdr"]>[number];
   const at = (id: number, place: Screen["place"], state: Screen["state"], more: Partial<Screen> = {}): Screen => ({ id: `demo-${id}`, number: id, place, state, ...more });

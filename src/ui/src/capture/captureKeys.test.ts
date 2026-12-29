@@ -3,7 +3,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { setLanguage } from "../i18n";
 import { captureFace, cardKeys, keyName, MOMENT, nextChange, SAID, SLOW } from "./captureKeys";
-import { said, spokenKey } from "./captureSpoken";
+import { said } from "./captureSaid";
+import { spokenKey } from "./captureSpoken";
 import type { CapturePlace, CaptureScreen, CaptureState } from "./captureTypes";
 import { captureState } from "./captureTypes";
 

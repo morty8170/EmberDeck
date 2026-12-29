@@ -7,7 +7,7 @@ import { useDeckActions, useSnapshot } from "../DeckContext";
 import { Toggle } from "../dialogs/controls";
 import { Dialog } from "../dialogs/Dialog";
 import { t } from "../i18n";
-import "../locales/en-capture";
+import "../locales/en-capture-pc";
 import "../locales/en-settings35";
 import { CaptureHotkeyField, useCaptureSettings } from "./CaptureHotkey";
 import "./captureSettings.css";
