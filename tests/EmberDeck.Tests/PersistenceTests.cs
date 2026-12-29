@@ -82,6 +82,19 @@ public sealed class PersistenceTests : IDisposable
     }
 
     [Fact]
+    public void The_marks_of_an_import_have_room_beyond_the_two_megabytes_of_a_file()
+    {
+        // The interface counts what the person has (sizeLimits.ts); the marks come on top, up to here.
+        string Sized(int bytes) { var json = Minimal.Replace("\"shortcuts\":[]", "\"shortcuts\":[],\"extra\":\"\""); return json.Replace("\"extra\":\"\"", "\"extra\":\"" + new string('x', bytes - Encoding.UTF8.GetByteCount(json)) + "\""); }
+        var store = new ProfileStore(_dir);
+        store.Save(Sized(2_150_000));
+        Assert.NotNull(store.Read());
+        Assert.Equal("Profil überschreitet 2 MB.", Assert.Throws<InvalidDataException>(() => store.Save(Sized(ProfileStore.MaxSaveBytes + 1))).Message);
+        // What is read from a file stays at two.
+        Assert.Contains("if (new FileInfo(dialog.FileName).Length > 2_000_000) throw", Repository.Read("src/EmberDeck/MainWindow.Commands.cs"));
+    }
+
+    [Fact]
     public void Previous_version_can_be_read_for_the_recovery_dialog()
     {
         var store = new ProfileStore(_dir);

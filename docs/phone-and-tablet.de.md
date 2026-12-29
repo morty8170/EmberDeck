@@ -1240,7 +1240,9 @@ Ehrliche Liste dessen, was diese Funktion nicht kann (auch in [BUGS.md](../BUGS.
 - Ein Gerät mit **Programme und Shortcuts starten** startet sofort, was du selbst gebaut hast, auch Skripte, Tastenkürzel und
   mehrere Schritte nacheinander. Nur eine Kachel mit **Jedes Mal fragen** und eine aus einer Datei vor ihrem ersten Start
   fragen, am Gerät. Netzwerkordner starten nie vom Gerät. Beschriftungen, Werte und Datenquellen eines eigenen Widgets (nie
-  seine Ziele) erreichen auch ein Gerät ohne dieses Recht, das das Widget dann nur als Platzhalter zeigt.
+  seine Ziele) erreichen auch ein Gerät ohne dieses Recht, das das Widget dann nur als Platzhalter zeigt. Knöpfe zum Sperren,
+  Energiesparen, Abmelden, Neustarten oder Herunterfahren, die es vor 0.36 schon gab, fragen weiter, bis du am PC **Nicht mehr
+  fragen** wählst.
 - Fenster zwischen Monitoren verschieben, Rückfragen der KI-Agenten, Dateiänderungen und andere Werkzeuge in
   KI-Anfragen, „für diese Sitzung erlauben“ sowie Textkanäle, Nachrichten und Lautstärken von Discord bleiben am PC.
 - **Nicht stören** vom Handy braucht die laufende Oberfläche von EmberDeck am PC, und ein vom Handy gestarteter

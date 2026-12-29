@@ -1259,7 +1259,9 @@ Honest list of what this feature cannot do (also in [BUGS.md](../BUGS.md)):
 - A device with **Start programs and shortcuts** starts what you built yourself at once, also scripts, key combinations and
   several steps in a row. Only a tile with **Ask every time** (**Jedes Mal fragen**), and one from a file before its first
   start, ask, on the device. Network folders never start from a device. A built widget's labels, values and data sources
-  (never its targets) also reach a device without that right, which shows the widget only as a placeholder.
+  (never its targets) also reach a device without that right, which shows the widget only as a placeholder. Buttons that lock, sleep,
+  sign out, restart or shut down the PC and were there before 0.36 go on asking until you choose **Don't ask again** (**Nicht mehr
+  fragen**) on the PC.
 - Moving windows between monitors, the questions of AI agents, file changes and other tools of AI requests, "allow for
   this session" and Discord's text channels, messages and volumes stay on the PC.
 - **Do not disturb** from a phone needs EmberDeck's interface on the PC to be running, and a kitchen timer started

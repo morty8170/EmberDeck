@@ -594,9 +594,9 @@ actions, optionally in groups. For safety:
   What you deleted counts for this until no profile and no daily backup holds it any more.
 - Shortcuts marked before 0.36 (imported ones, and those with the old **Confirm before running**) go on asking every time.
   EmberDeck cannot tell the two apart; **Don't ask again** (**Nicht mehr fragen**) ends it with one tap.
-- Buttons of widgets for PC actions and Discord that came from a file before 0.36 were never marked. They count as your own and
-  start at once, also from a phone or tablet that may use them. If you do not trust such a widget, choose the action again in the
-  builder or remove it.
+- Buttons and long presses that lock the PC, sleep, hibernate, sign out, restart or shut down and were there before 0.36 go on
+  asking every time, as they always did. **Don't ask again** (**Nicht mehr fragen**) ends it for that button; new ones start at
+  once. A Discord button (mute, deafen) that came from a file before 0.36 counts as your own: EmberDeck cannot tell the two apart.
 - Games that were added by hand in an imported profile ask before their first start.
 - The question says why it asks and lists what happens, the program with its full path, the complete arguments and the
   start folder. Where only some of the steps came from a file, those are marked **(from the file)** (**(aus der Datei)**).
