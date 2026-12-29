@@ -15,7 +15,7 @@ import { GlassSurface } from "./GlassSurface";
 import { WidgetBoundary } from "./ErrorBoundary";
 import { RateGraph } from "./extraWidgets";
 import { CalendarWidget } from "./extraWidgets";
-import { GpuIcon, VramIcon } from "./DeckIcons";
+import { GpuIcon } from "./DeckIcons";
 import { GamesLibraryDialog, useLaunch, useLibrary } from "./GamesLibrary";
 import { sortGames } from "./gameLibrary";
 import { FriendRow, useFriends } from "./SteamFriends";
@@ -177,33 +177,32 @@ function GamingStats({ stats, running, onPermit }: { stats: GamingStat[]; runnin
   const cpuTemp = processorTemperature(sensors)?.value, gpuTemp = gpu ? graphicsTemperature(sensors, gpu.group)?.value : null;
   const ping = snapshot.network?.pingInternet ?? null;
   const fps = snapshot.fps;
-  const fpsHistory = useHistory(running ? fps?.value : null);
+  const rate = running ? fps?.value : null, fpsHistory = useHistory(rate);
   const cpuHistory = useHistory(cpuLoad), gpuHistory = useHistory(gpuLoad);
-  const pct = (v: number | null) => v == null ? "—" : String(Math.round(v));
   usePingDemand(stats.includes("ping"));
   // Load and temperatures follow every update while the Gaming view is shown.
   useDemand("sensors");
   const frames = running ? fps?.frames ?? [] : [];
   const vram = vramLoad(sensors, gpuId);
-  const degrees = (v: number | null | undefined) => v == null ? "—" : String(Math.round(v));
+  const whole = (v: number | null | undefined) => v == null ? "—" : String(Math.round(v));
   const statCards: Record<GamingStat, () => ReactNode> = {
     fps: () => <Card key="fps" className="stat-card fps" label={t("Bilder pro Sekunde")}>
       {fpsHistory.length > 1 && <StableRateGraph values={fpsHistory} />}
       <span className="stat-label"><Gauge size={18} />FPS</span>
-      <strong className={`stat-value ${running && fps?.value != null ? "" : "none"}`}>{running && fps?.value != null ? fps.value : "—"}</strong>
+      <strong className={`stat-value ${rate == null ? "none" : ""}`}>{rate ?? "—"}</strong>
       <span className="stat-detail">{!running ? t("Startet mit dem Spiel") : fps?.low1 != null ? t("1 %: {low1} · 0,1 %: {low01}", { low1: Math.round(fps.low1), low01: Math.round(fps.low01 ?? 0) }) : fps?.status ? t(fps.status) : t("Hauptbildschirm")}</span>
       {fps?.needsPermission && <button className="secondary-button fps-permit" onClick={onPermit}><ShieldCheck size={18} />{t("FPS freischalten")}</button>}
     </Card>,
     frametime: () => <Stat key="frametime" icon={<Activity size={18} />} label="Frametime" value={running && fps?.frameTime != null ? fps.frameTime.toLocaleString(locale(), { maximumFractionDigits: 1 }) : "—"}
       unit="ms" history={frames.length > 1 ? frames : undefined} detail={running && frames.length ? `max. ${Math.max(...frames).toLocaleString(locale(), { maximumFractionDigits: 1 })} ms` : t("Zeit je Bild")} />,
-    cpu: () => <Stat key="cpu" icon={<Cpu size={18} />} label="CPU" value={pct(cpuLoad)} unit="%" detail={cpuTemp != null ? `${Math.round(cpuTemp)} °C` : undefined} history={cpuHistory} />,
-    gpu: () => <Stat key="gpu" icon={<GpuIcon size={18} />} label="GPU" value={pct(gpuLoad)} unit="%" detail={gpuTemp != null ? `${Math.round(gpuTemp)} °C` : undefined} history={gpuHistory} />,
-    ram: () => <Stat key="ram" icon={<MemoryStick size={18} />} label="RAM" value={pct(ram)} unit="%" detail={t("Arbeitsspeicher")} />,
+    cpu: () => <Stat key="cpu" icon={<Cpu size={18} />} label="CPU" value={whole(cpuLoad)} unit="%" detail={cpuTemp != null ? `${Math.round(cpuTemp)} °C` : undefined} history={cpuHistory} />,
+    gpu: () => <Stat key="gpu" icon={<GpuIcon size={18} />} label="GPU" value={whole(gpuLoad)} unit="%" detail={gpuTemp != null ? `${Math.round(gpuTemp)} °C` : undefined} history={gpuHistory} />,
+    ram: () => <Stat key="ram" icon={<MemoryStick size={18} />} label="RAM" value={whole(ram)} unit="%" detail={t("Arbeitsspeicher")} />,
     ping: () => <Stat key="ping" icon={<Wifi size={18} />} label={t("Ping")} value={ping == null ? "—" : String(Math.round(ping))} unit={ping == null ? undefined : "ms"}
       tone={ping == null ? "bad" : ping > 80 ? "high" : ""} detail={snapshot.network?.lossPercent ? t("{loss} % Verlust", { loss: snapshot.network.lossPercent }) : ping == null ? t("Keine Antwort") : t("Internet")} />,
-    cputemp: () => <Stat key="cputemp" icon={<Thermometer size={18} />} label={t("CPU-Temp.")} value={degrees(cpuTemp)} unit="°C" tone={(cpuTemp ?? 0) > 90 ? "bad" : (cpuTemp ?? 0) > 80 ? "high" : ""} detail={t("Prozessor")} />,
-    gputemp: () => <Stat key="gputemp" icon={<Thermometer size={18} />} label={t("GPU-Temp.")} value={degrees(gpuTemp)} unit="°C" tone={(gpuTemp ?? 0) > 88 ? "bad" : (gpuTemp ?? 0) > 80 ? "high" : ""} detail={t("Grafikkarte")} />,
-    vram: () => <Stat key="vram" icon={<VramIcon size={18} />} label="VRAM" value={pct(vram?.value ?? null)} unit="%" detail={(vram && memoryInUse(sensors, vram.id)?.text) ?? t("Grafikspeicher")} />,
+    cputemp: () => <Stat key="cputemp" icon={<Thermometer size={18} />} label={t("CPU-Temp.")} value={whole(cpuTemp)} unit="°C" tone={cpuTemp! > 90 ? "bad" : cpuTemp! > 80 ? "high" : ""} detail={t("Prozessor")} />,
+    gputemp: () => <Stat key="gputemp" icon={<Thermometer size={18} />} label={t("GPU-Temp.")} value={whole(gpuTemp)} unit="°C" tone={gpuTemp! > 88 ? "bad" : gpuTemp! > 80 ? "high" : ""} detail={t("Grafikkarte")} />,
+    vram: () => <Stat key="vram" icon={<GpuIcon size={18} />} label="VRAM" value={whole(vram?.value)} unit="%" detail={(vram && memoryInUse(sensors, vram.id)?.text) ?? t("Grafikspeicher")} />,
   };
   return <section className="gaming-stats" aria-label={t("Leistung")} style={{ "--stat-count": stats.length } as CSSProperties}>
     {stats.map((stat) => statCards[stat]())}

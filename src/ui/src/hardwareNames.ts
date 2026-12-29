@@ -1,11 +1,10 @@
 // Model names in the system widgets: "AMD Ryzen 7 7800X3D", "NVIDIA GeForce RTX 4070", "32 GB DDR5-6000". Each name
 // comes in three lengths (full, short, plain label); the widget shows the longest one that fits (FitLabel), so a
 // name is shortened by whole words and never cut off in the middle.
-import { memoryInUse } from "./hardware";
 import type { Sensor, Snapshot } from "./types";
 import { msg, t } from "./i18n";
 
-export type HardwareCategory = "CPU" | "GPU" | "RAM" | "VRAM";
+export type HardwareCategory = "CPU" | "GPU" | "RAM";
 
 // What a LibreHardwareMonitor sensor measures, for GPU rows whose names repeat ("GPU Core" is a load, a temperature
 // and a clock). Left out when the name already says it ("GPU Fan", "GPU Hot Spot").
@@ -81,14 +80,9 @@ export function memoryName(snapshot: Pick<Snapshot, "hardwareNames" | "sensors">
  */
 export function hardwareLabels(category: HardwareCategory, sensor: Sensor, snapshot: Pick<Snapshot, "hardwareNames" | "sensors">, enabled: boolean): string[] {
   if (!enabled) return [category];
-  let full: string | undefined, short: string | undefined;
-  if (category === "CPU") { full = processorName(snapshot); short = full && shortName(full, "CPU"); }
-  else if (category === "GPU") { full = sensor.group ? cleanName(sensor.group) || undefined : undefined; short = full && shortName(full, "GPU"); }
-  else if (category === "VRAM") {
-    const n = Math.round(memoryInUse(snapshot.sensors, sensor.id)?.total ?? 0);
-    if (n) { full = t("{n} GB Grafikspeicher", { n }); short = `${n} GB VRAM`; }
-  }
-  else { const memory = memoryName(snapshot); full = memory?.full; short = memory?.short; }
+  const memory = category === "RAM" ? memoryName(snapshot) : undefined;
+  const full = memory?.full ?? (category === "CPU" ? processorName(snapshot) : category === "GPU" ? cleanName(sensor.group) : "");
+  const short = memory?.short ?? (full && shortName(full, category));
   return [...new Set([full, short, category].filter((x): x is string => !!x))];
 }
 
@@ -97,8 +91,6 @@ export function hardwareLabels(category: HardwareCategory, sensor: Sensor, snaps
 export function columnLabels(names: string[], category: HardwareCategory): string[] {
   const short = category === "CPU" ? /(?:i[3579]-|Ultra \d )\d{3,5}\w*|\b\d{4}(?:X3D|[A-Z]{1,3})?\b/i.exec(names[0])?.[0]
     : category === "RAM" ? /^\d+ GB/.exec(names[0])?.[0]
-    // "16 GB" alone would read like the PC's memory beside it.
-    : category === "VRAM" ? undefined
     : names[0].replace(/^(?:NVIDIA|AMD) /i, "");
   if (names.length < 2 || !short || names.includes(short)) return names;
   const at = category === "GPU" ? 1 : names.length - 1;
@@ -106,10 +98,9 @@ export function columnLabels(names: string[], category: HardwareCategory): strin
 }
 
 /** The names for a cell that says its part beside them (the hardware card on a phone or tablet), longest first: a
- *  processor's or graphics card's without its series as one more step ("265K", "4070 Ti SUPER"), the graphics memory's without
- *  the part ("12 GB"), and no name at all as the last. */
+ *  processor's or graphics card's without its series as one more step ("265K", "4070 Ti SUPER"), and no name at all as the last. */
 export function cellLabels(names: string[]): string[] {
-  const models = names.slice(0, -1).map((name) => name.replace(/ VRAM$/, "")), last = models.at(-1);
+  const models = names.slice(0, -1), last = models.at(-1);
   if (last) models.push(last.replace(/^(?:i[3579]-|Ultra \d |Ryzen (?:AI )?(?:\d )?|RTX |GTX |RX |Arc )(?=.*\d)/, ""));
   return [...new Set([...models, ""])];
 }

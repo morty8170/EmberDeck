@@ -51,14 +51,14 @@ export const presets: DashboardPreset[] = [
     interests: ["info", "media", "monitor", "productivity"],
     pages: [[
       s("clock", 0, 0, 3, 3), s("weather", 3, 0, 3, 3, { needs: ["weather"], fallback: { kind: "timer" } }), s("media", 6, 0, 6, 3),
-      s("sensors", 0, 3, 6, 3, { config: { display: "graph", showVram: true } }), s("controls", 6, 3, 3, 3), s("shortcuts", 9, 3, 3, 3),
+      s("sensors", 0, 3, 6, 3, { config: { display: "graph" } }), s("controls", 6, 3, 3, 3), s("shortcuts", 9, 3, 3, 3),
     ]],
   },
   {
     id: "gaming", name: msg("Gaming"), tagline: msg("Spielebibliothek, Leistung im Spiel, Audio und Netzwerk; Mixer und Shortcuts auf Seite 2."),
     interests: ["gaming", "monitor"], pageNames: [msg("Gaming"), msg("Gaming-Tools")],
     pages: [
-      [s("game", 0, 0, 6, 6), s("sensors", 6, 0, 6, 3, { config: { display: "graph", showVram: true } }), s("audiodevices", 6, 3, 3, 3), s("network", 9, 3, 3, 3)],
+      [s("game", 0, 0, 6, 6), s("sensors", 6, 0, 6, 3, { config: { display: "graph" } }), s("audiodevices", 6, 3, 3, 3), s("network", 9, 3, 3, 3)],
       [s("shortcuts", 0, 0, 6, 6), s("mixer", 6, 0, 6, 4), s("micmute", 6, 4, 3, 2), s("dnd", 9, 4, 3, 2)],
     ],
   },
@@ -66,7 +66,7 @@ export const presets: DashboardPreset[] = [
     id: "monitor", name: msg("Systemmonitor"), tagline: msg("CPU, GPU, RAM und Temperaturen groß, dazu Netzwerk und PC-Aktionen."),
     interests: ["monitor"], pageNames: [msg("System")],
     pages: [[
-      s("sensors", 0, 0, 8, 4, { config: { display: "graph", showVram: true } }), s("sensors", 8, 0, 4, 6, { config: { display: "bars", showVram: true, title: msg("Alle Werte") } }),
+      s("sensors", 0, 0, 8, 4, { config: { display: "graph" } }), s("sensors", 8, 0, 4, 6, { config: { display: "bars", title: msg("Alle Werte") } }),
       s("network", 0, 4, 4, 2), s("power", 4, 4, 4, 2),
     ]],
   },

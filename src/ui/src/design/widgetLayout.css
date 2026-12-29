@@ -6,7 +6,7 @@
     font-size:clamp(14px, min(calc(16px * var(--font-scale)), 10cqi, 14cqh), 23px);
   }
   & .widget .default-sensors.graphs .sensor-row .sensor-detail:not(.sensor-range) {
-    font-size:clamp(12px,min(calc(16px * var(--font-scale)),12cqi,14cqh),22px);
+    font-size:clamp(12px,min(calc(16px * var(--font-scale)),var(--part,12cqi),14cqh),22px);
     line-height:1.16;font-variant-numeric:tabular-nums;
   }
   & .widget .default-sensors.graphs .sensor-row .sensor-caption strong {font-variant-numeric:tabular-nums}
@@ -257,18 +257,24 @@
   & .widget .default-sensors.graphs:not(:has(.sensor-range)) .sensor-row > :is(.sparkline,.sparkline-placeholder) {flex:1 1 0;min-height:0;max-height:var(--graph,42px)}
   /* Narrow columns leave out "Hotspot" and, below 125 px, the memory's total (additions.css): the rest fits one line. */
   @container sensor-row (width < 146px) {
-    & .widget .default-sensors.graphs .sensor-row .sensor-detail:not(.sensor-range) {font-size:clamp(12px,min(calc(16px * var(--font-scale)),14cqi,14cqh),22px)}
+    & .sensor-detail {--part:14cqi}
     & .widget .default-sensors.graphs .sensor-detail .detail-note {display:none}
   }
   @container sensor-row (width < 125px) {
-    & .widget .default-sensors.graphs .sensor-row .sensor-detail:not(.sensor-range) {font-size:clamp(12px,min(calc(16px * var(--font-scale)),18cqi,14cqh),22px)}
+    & .sensor-detail {--part:18cqi}
   }
-  /* The graphics memory is the fourth part, where each of the four keeps its room. */
-  & .widget .default-sensors.graphs:has([data-part=VRAM]) {grid-template-columns:repeat(4,minmax(0,1fr))}
-  @container deck-widget (width < 340px) {
-    & .widget .default-sensors.graphs:has([data-part=VRAM]) {grid-template-columns:repeat(3,minmax(0,1fr))}
-    & .widget .default-sensors.graphs [data-part=VRAM] {display:none}
-  }
+  /* The graphics memory in the graphics card's part (Sensors.tsx): as much of it as a card of this width has room for at every height, so
+     a larger one never says less and nothing else moves. An unseen line as wide as the room behind the temperature or name (--spare)
+     picks the wording, a second one for a place of its own (--second). --told, --vram: what stands before it, and it (em). */
+  & .sensor-vram, & .vram-room {--card-text:var(--text-user,1);line-height:1;white-space:pre}
+  & .sensor-vram {font-size:max(12px,min(1em,max(var(--vram-size,13px) * var(--card-text),(var(--free) - var(--before,var(--told)) * 1em) / var(--vram))))}
+  & .vram-room, & .sensor-row > .sensor-vram {font-size:max(12px,calc(var(--vram-size,13px) * var(--card-text)))}
+  & .vram-room {position:absolute;visibility:hidden;font-weight:540;width:var(--spare);&.apart {width:var(--second,0)}}
+  & .default-sensors.graphs {--free:100cqi;--spare:calc(100% - 34px - var(--told) * min(16px * var(--font-scale),22px))}
+  /* Rows: behind the name, as large as that gets before there is a place below the bar. */
+  & .default-sensors:not(.graphs) {--large:max(.93,var(--text-user,1));--free:calc(100cqw - 41px - 2.7 * var(--large) * clamp(17px,7.5cqw,22.5px * var(--large)));
+    --spare:calc(var(--free) - var(--told) * var(--large) * clamp(14px,5cqw,15px * var(--large)));--second:min(100%,(100cqh - max(250px,246px * var(--large))) * 999);
+    & .sensor-row > .sensor-vram {--vram-size:clamp(13px,min(9cqw,3.2cqh),16px);height:0;translate:0 4px;color:var(--muted)}}
   /* Its values stay in the row's name. */
   @container sensor-row (width < 60px) {
     & .widget .default-sensors.graphs .sensor-row .sensor-range {display:none}

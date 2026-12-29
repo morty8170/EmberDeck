@@ -60,9 +60,6 @@ describe("hardware model names", () => {
     expect(shortest("32 GB DDR5-6000", "RAM")).toBe("32 GB");
     // Without a model number behind it the series is the name.
     expect(cellLabels(["AMD Radeon Graphics", "Radeon Graphics", "GPU"])).toEqual(["AMD Radeon Graphics", "Radeon Graphics", ""]);
-    // The graphics memory: "VRAM" stands beside it already; on the PC's columns the word stays, or it would read like the RAM.
-    expect(cellLabels(["12 GB Grafikspeicher", "12 GB VRAM", "VRAM"])).toEqual(["12 GB Grafikspeicher", "12 GB", ""]);
-    expect(columnLabels(["12 GB Grafikspeicher", "12 GB VRAM", "VRAM"], "VRAM")).toEqual(["12 GB Grafikspeicher", "12 GB VRAM", "VRAM"]);
     expect([cellLabels(["CPU"]), cellLabels([])]).toEqual([[""], [""]]);
   });
   it("picks the longest wording that fits", () => {

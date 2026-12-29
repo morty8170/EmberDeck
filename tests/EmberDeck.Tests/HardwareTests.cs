@@ -376,12 +376,23 @@ public sealed class HardwareTests : IDisposable
         Assert.Equal(["/gpu-amd/0/load/vram VRAM belegt Demo Graphics Load  %", "/gpu-amd/0/vram/used VRAM belegt Demo Graphics Data  GB", "/gpu-amd/0/vram/total VRAM gesamt Demo Graphics Data 8 GB"],
             Vram([Graphics("/gpu-amd/0/smalldata/0", "GPU Memory Used", "SmallData", "MB", null), Graphics("/gpu-amd/0/smalldata/2", "GPU Memory Total", "SmallData", "MB", 8192)]));
     }
-    /// <summary>A card that shows it without a choice of sensors of its own warns of it like of the three others: of the graphics card
-    /// whose load it shows.</summary>
+    /// <summary>Built-in graphics with a small piece of their own: in GB it would read "0,4 / 1 GB" beside 86 %, or "0 GB".</summary>
+    [Fact]
+    public void AGraphicsMemoryBelowOneGigabyteIsSaidInMegabytes()
+    {
+        Assert.Equal(["/gpu-amd/0/load/vram VRAM belegt Demo Graphics Load 85.94 %", "/gpu-amd/0/vram/used VRAM belegt Demo Graphics Data 440 MB", "/gpu-amd/0/vram/total VRAM gesamt Demo Graphics Data 512 MB"],
+            Vram([Graphics("/gpu-amd/0/smalldata/0", "GPU Memory Used", "SmallData", "MB", 440), Graphics("/gpu-amd/0/smalldata/2", "GPU Memory Total", "SmallData", "MB", 512)]));
+        Assert.Equal("/gpu-amd/0/vram/total VRAM gesamt Demo Graphics Data 1 GB",
+            Vram([Graphics("/gpu-amd/0/smalldata/0", "GPU Memory Used", "SmallData", "MB", 440), Graphics("/gpu-amd/0/smalldata/2", "GPU Memory Total", "SmallData", "MB", 1024)])[^1]);
+    }
+    /// <summary>The graphics card's part of the hardware card also says how full its memory is, which is often nearly full on purpose:
+    /// the card's threshold does not count it, whatever a test version left in the profile. Chosen by hand it warns like every other
+    /// sensor.</summary>
     [Theory]
-    [InlineData("\"showVram\":true,", 2)]
     [InlineData("", 1)]
-    public void ACardWithTheGraphicsMemoryWarnsOfItToo(string shows, int messages)
+    [InlineData("\"showVram\":true,", 1)]
+    [InlineData("\"sensorIds\":[\"/gpu-amd/0/load/vram\",\"windows/ram/load\"],", 2)]
+    public void TheGraphicsMemoryWarnsOnlyWhereItIsChosen(string shows, int messages)
     {
         var notifications = new NotificationCenter(_directory);
         var profile = JsonNode.Parse("""{"layouts":{"standard":[{"widgets":[{"kind":"sensors","config":{*"warning":80}}]}]}}""".Replace("*", shows, StringComparison.Ordinal));

@@ -16,10 +16,20 @@
   --one:"head" auto "value" auto "detail" auto "range" auto "pic" minmax(0,1fr) / minmax(0,1fr);
   --x:clamp(5px,calc(2.5px + 4.4cqw),26px);--least:max(13px,calc(13px * min(var(--text-user,1),1.08)));
   --cells:repeat(3,minmax(0,1fr)) / minmax(0,1fr);--line:1px 0 0;--note:4.4cqw;
-  --areas:var(--two);--side:var(--far,right);--room:calc(57cqw - 4px - var(--x));--high:38cqh;
+  --areas:var(--two);--side:var(--far,right);--flow:row-reverse;--room:calc(57cqw - 4px - var(--x));--high:38cqh;
   --fit-two:calc(20cqw - 2px);--fit-one:calc(42cqw - 4px);--fit:var(--fit-two);--rise:25cqh;--cap:92px;
   --head-line:calc((100cqw - 2 * var(--x)) / (4.1 + .923 * var(--name,9)));--head-fit:var(--head-line);
   --letters:calc(clamp(13px,calc(10.5px + 3cqh),24px) * var(--card-text));
+  --value:max(14px,min(calc((9px + var(--rise)) * var(--card-text)),var(--fit),var(--most,var(--limit,36cqh)),var(--cap)));
+  --detail-letters:max(calc(.923 * var(--least)),min(calc(clamp(12px,calc(10px + 3.2cqh),22px) * var(--card-text)),var(--small,calc(var(--room) / var(--beside,6)))));
+  /* The room for the graphics memory (widgetLayout.css). Beside a smaller value (up to --large) there is a place for it in the temperature's
+     line (--free, the temperature --before em in letters of --up-to), beside a larger one above the temperature (--second). A card can
+     grow into columns: what those have no room for, rows leave out (--wide), if the screen lets the card get there. */
+  --large:calc(31px * max(1.07,var(--text-user,1)));--before:var(--told);--up-to:15px;
+  --free:var(--free-two);--free-two:calc(100cqw - 2 * var(--x) - 4px - 2.15 * var(--large));
+  --spare:min(calc(var(--free) - var(--before) * min(max(12px,var(--up-to) * var(--text-user,1)),var(--small,calc(var(--room) / var(--beside,6))))),var(--wide));
+  --second:var(--second-two);--second-two:min((var(--value) - var(--large)) * 999,57cqw - 2 * var(--x),var(--wide) - 10px);
+  --wide:var(--rows);--rows:max(138cqh - 13px - var(--told) * min(22px * var(--text-user,1),(138cqh - 13px) / var(--beside,6)),(435cqh - 100vw + 36px) * 999);
   gap:0;
   /* Without a graph the value takes what the bar and the other lines (--lines: how high they are together) leave, but for
      an edge above and below. */
@@ -38,12 +48,15 @@
     & .fit-label {display:var(--model,block);min-height:calc(var(--dense,1.2) * 1em);font-size:max(calc(.923 * var(--least)),min(.923em,var(--name-fit,99px)));font-weight:460;color:var(--u-dim)}}
   & .sensor-type {display:flex;align-items:baseline;gap:.3em;flex:none;font-weight:640;color:var(--u-ink);
     & svg {display:var(--icon,none);align-self:center;width:1.25em;height:1.25em;margin:-.15em 0;color:var(--u-ink)}}
-  & strong {grid-area:value;margin:var(--lift,0) 0 0 var(--lead,var(--x));font-size:max(14px,min(calc((9px + var(--rise)) * var(--card-text)),var(--fit),var(--most,var(--limit,36cqh)),var(--cap)));
-    font-weight:640;line-height:var(--dense,1.14);letter-spacing:-.015em;font-variant-numeric:tabular-nums;
+  & strong {grid-area:value;margin:var(--lift,0) 0 0 var(--lead,var(--x));font-size:var(--value);font-weight:640;line-height:var(--dense,1.14);letter-spacing:-.015em;font-variant-numeric:tabular-nums;
     &:not(.warning,.stale *) {color:var(--u-ink)}
     & small {margin-left:.12em;font-size:max(12px,.5em);font-weight:520;letter-spacing:0;color:var(--u-dim)}}
   & :is(.sensor-detail,.sensor-issue) {grid-area:detail;display:var(--detail,block);margin:0 var(--end,var(--x)) 0 var(--away,var(--apart,4px));min-width:0;min-height:0;padding:0;text-align:var(--side);line-height:var(--dense,1.25);
-    font-size:max(calc(.923 * var(--least)),min(calc(clamp(12px,calc(10px + 3.2cqh),22px) * var(--card-text)),var(--small,calc(var(--room) / var(--beside,6)))));font-weight:540;color:var(--u-dim)}
+    font-size:var(--detail-letters);font-weight:540;color:var(--u-dim)}
+  /* The graphics memory stands before the temperature where that is at the end of its line, else behind it. */
+  --vram-size:11.2px;
+  & .fit-label:has(> .sensor-vram) {display:flex;flex-direction:var(--flow);align-items:baseline;&::before {content:none}}
+  & .sensor-row > .sensor-vram {grid-area:detail;justify-self:end;margin-right:var(--x);position:relative;top:calc(-1.2 * var(--detail-letters));font-weight:540;font-size:min(var(--detail-letters),max(12px,var(--vram-size) * var(--card-text),(57cqw - 2 * var(--x)) / var(--vram)));color:var(--u-dim)}
   & .sensor-issue {display:flex;color:var(--accent);&::after {content:"";position:absolute;inset:-14px -8px}}
   & .sensor-range {grid-area:range;display:var(--range,none)}
   /* The lowest and highest temperature have a line of their own (--range) or stand behind the temperature (--both). */
@@ -66,30 +79,6 @@
   & .sign {--icon:block;align-self:center}
   & .part-head {--head-fit:var(--head-line);display:flex;& .part-word {font-size:1em;font-weight:640;color:var(--u-ink)}}
 }
-/* The graphics memory is a fourth cell. Every rule here is for three, so they measure a frame (a "deck-widget" of its own) as
-   large as the card whose three cells are as large as these four, and the cells reach beyond it over the whole card: beside
-   each other, two by two or below each other, whichever fits the arrangement the frame's own size gets. Where the four would
-   be smaller than three ever are, there are three. */
-/* The frame may be taller than the card: what looks whether the card's content fits (fitLevel.ts) sees the cells alone. */
-:root[data-ultra] .app .parts-four {height:100%;min-height:0;overflow:hidden;overflow:clip}
-:root[data-ultra] .app .parts-frame {
-  height:100%;container:deck-widget / size;
-  & > .sensor-parts {width:var(--wide,100%);height:var(--tall,100%)}
-  & .part-cells {grid:var(--four,var(--cells))}
-  & [data-part=VRAM] {display:var(--vram,none)}
-}
-@container deck-widget (width >= 288px) or (height >= 248px) {
-  :root[data-ultra] .app .parts-frame {--vram:grid;width:50%;height:150%;--wide:200%;--tall:calc(200% / 3);--four:repeat(2,minmax(0,1fr)) / repeat(2,minmax(0,1fr));
-    & .sensor-row {border-width:var(--edge,1px 0 0 1px)}
-    & .sensor-row:nth-child(2) {border-top-color:var(--corner,#0000)}
-    & .sensor-row:nth-child(3) {border-left-color:var(--corner,#0000)}}
-}
-@container deck-widget (height >= 248px) and ((width < 288px) or (max-aspect-ratio:4/5)) {
-  :root[data-ultra] .app .parts-frame {width:100%;height:75%;--wide:100%;--tall:calc(400% / 3);--four:repeat(4,minmax(0,1fr)) / minmax(0,1fr);--edge:1px 0 0;--corner:var(--u-edge)}
-}
-@container deck-widget ((width >= 288px) and (height < 186px)) or ((width >= 388px) and (min-aspect-ratio:29/15)) {
-  :root[data-ultra] .app .parts-frame {width:75%;height:100%;--wide:calc(400% / 3);--tall:100%;--four:minmax(0,1fr) / repeat(4,minmax(0,1fr));--edge:0 0 0 1px;--corner:var(--u-edge)}
-}
 @container sensor-row (height < 58px) and (width < 96px) {
   /* The smallest columns with a line about a failure below them: the load alone. */
   :root[data-ultra] .app .sensor-parts :is(.sensor-detail,.sensor-issue) {display:none}
@@ -110,9 +99,18 @@
 @container deck-widget (height < 240px) {
   :root[data-ultra] .app .sensor-parts {--top:5px;--low:24cqh;--dense:1.1;--high:22cqh;--most:38cqh}
 }
+@container deck-widget (height < 380px) {
+  /* The lowest and highest temperature may share the line, and higher rows have a smaller value again. */
+  :root[data-ultra] .app .sensor-parts:where(:has(.sensor-range)) {--before:var(--ranged);--second:0px}
+}
+@container deck-widget (width < 260px) {
+  /* Large print grows only on wider cards (cardText.css), which have the place above the temperature a little later. */
+  :root[data-ultra] .app .sensor-parts {--large:calc(31px * max(1.07,var(--text-user,1)) + 20px * max(0,var(--text-user,1) - 1.2))}
+}
 @container deck-widget (width < 260px) and (height >= 390px) {
   /* Narrow and tall: the temperature, the memory or the unit below the value, which has its line to itself. */
-  :root[data-ultra] .app .sensor-parts {--lines:2.45;--areas:var(--one);--side:left;--fit:var(--fit-one);--away:var(--x);--end:clamp(3px,7cqw,10px);--room:calc(100cqw - var(--x) - var(--end))}
+  :root[data-ultra] .app .sensor-parts {--free:var(--room);--up-to:22px;--second:0px;--wide:min(var(--rows),130px);--lines:2.45;--areas:var(--one);--side:left;--flow:row;--fit:var(--fit-one);--away:var(--x);--end:clamp(3px,7cqw,10px);--room:calc(100cqw - var(--x) - var(--end))}
+  :root[data-ultra] .app .sensor-parts:where(:has(.sensor-range)) {--wide:min(var(--rows),130px,(29cqh - var(--large)) * 999)}
 }
 @container deck-widget (height >= 288px) {
   :root[data-ultra] .app .sensor-parts:where(:has(.sensor-range)) {--most:min(29cqh,var(--limit,29cqh))}
@@ -128,7 +126,7 @@
 }
 /* Columns: too flat for rows, or wide enough. The lines stand below each other, the model on one of its own. */
 @container deck-widget (height < 150px) or ((width >= 216px) and (height < 186px)) {
-  :root[data-ultra] .app .sensor-parts {--cells:minmax(0,1fr) / repeat(3,minmax(0,1fr));--line:0 0 0 1px;--note:1.4cqw;--areas:var(--one);--side:left;--fit:var(--fit-one);--away:var(--x);--end:clamp(3px,7cqw,10px);--room:calc(100cqw - var(--x) - var(--end));
+  :root[data-ultra] .app .sensor-parts {--free:var(--room);--up-to:22px;--second:0px;--wide:999px;--cells:minmax(0,1fr) / repeat(3,minmax(0,1fr));--line:0 0 0 1px;--note:1.4cqw;--areas:var(--one);--side:left;--flow:row;--fit:var(--fit-one);--away:var(--x);--end:clamp(3px,7cqw,10px);--room:calc(100cqw - var(--x) - var(--end));
     --top:initial;--dense:initial;--high:initial;--most:initial;--more:initial;--lines:3.55;--rise:19cqh;--head:block;--head-fit:calc((100cqw - 2 * var(--x)) / 4.7);--name-fit:calc((100cqw - 2 * var(--x)) / var(--name,9))}
 }
 @container deck-widget (216px <= width < 258px) and (150px <= height < 186px) {
@@ -138,20 +136,24 @@
   :root[data-ultra] .app .sensor-parts:where(:has(.sensor-range)) {--most:min(24cqh,var(--limit,24cqh));--lines:3.15}
 }
 @container deck-widget (width >= 291px) and (height >= 186px) and (min-aspect-ratio:29/20) {
-  :root[data-ultra] .app .sensor-parts {--cells:minmax(0,1fr) / repeat(3,minmax(0,1fr));--line:0 0 0 1px;--note:1.4cqw;--areas:var(--one);--side:left;--fit:var(--fit-one);--away:var(--x);--end:clamp(3px,7cqw,10px);--room:calc(100cqw - var(--x) - var(--end));
+  :root[data-ultra] .app .sensor-parts {--free:var(--room);--up-to:22px;--second:0px;--wide:999px;--cells:minmax(0,1fr) / repeat(3,minmax(0,1fr));--line:0 0 0 1px;--note:1.4cqw;--areas:var(--one);--side:left;--flow:row;--fit:var(--fit-one);--away:var(--x);--end:clamp(3px,7cqw,10px);--room:calc(100cqw - var(--x) - var(--end));
     --top:initial;--dense:initial;--high:initial;--most:initial;--more:initial;--lines:3.55;--rise:19cqh;--head:block;--head-fit:calc((100cqw - 2 * var(--x)) / 4.7);--name-fit:calc((100cqw - 2 * var(--x)) / var(--name,9))}
-  :root[data-ultra] .app .sensor-parts:where(:has(.sensor-range)) {--both:initial;--single:initial;--range:block;--small:initial}
+  :root[data-ultra] .app .sensor-parts:where(:has(.sensor-range)) {--both:initial;--single:initial;--range:block;--small:initial;--before:var(--told)}
 }
 @container deck-widget (width >= 430px) and (150px <= height < 240px) {
   /* Low columns with the room for it: behind the temperature as well. */
-  :root[data-ultra] .app .sensor-parts:where(:has(.sensor-range)) {--both:block;--single:none;--range:none;--more:0;--small:calc(var(--room) / 10.4)}
+  :root[data-ultra] .app .sensor-parts:where(:has(.sensor-range)) {--before:var(--ranged);--both:block;--single:none;--range:none;--more:0;--small:calc(var(--room) / 10.4)}
 }
 @container deck-widget (width >= 900px) and (height >= 150px) {
   :root[data-ultra] .app .sensor-parts {--head:flex;--lines:2.45;--head-fit:var(--head-line)}
 }
 @container deck-widget (height < 150px) {
   /* Flat: the model beside its part, once the cells are wide enough for both. */
-  :root[data-ultra] .app .sensor-parts {--head:initial;--model:none;--name-fit:initial;--high:24cqh;--lines:2.45}
+  :root[data-ultra] .app .sensor-parts {--wide:0px;--head:initial;--model:none;--name-fit:initial;--high:24cqh;--lines:2.45}
+}
+@container deck-widget (height >= 150px) and (min-aspect-ratio:29/20) {
+  /* As much as a graph's next arrangement has room for. */
+  :root[data-ultra] .app .sensor-parts.graphs {--wide:max(min(56cqh - 5px + 10px * var(--text-user,1),(min(23cqh - 2px,(9px + 19cqh) * var(--text-user,1)) - var(--large)) * 999),106cqh - 9px - 2.15 * var(--large) - var(--told) * max(12px,15px * var(--text-user,1)),(350cqh - 100vw + 36px) * 999)}
 }
 @container deck-widget (width >= 291px) and (height < 150px) {
   :root[data-ultra] .app .sensor-parts {--model:block;--head-fit:var(--head-line)}
@@ -164,13 +166,21 @@
   :root[data-ultra] .app .sensor-parts {--top:clamp(3px,calc(40cqh - 22px),5px);--dense:1.1;--most:calc(91cqh - 14px - 1.923 * var(--least));--high:12cqh;--rise:12cqh;--end:max(clamp(3px,7cqw,10px),calc(100cqw - var(--x) - 56px))}
 }
 @container deck-widget ((width >= 450px) and (height < 150px)) or ((width >= 288px) and (height < 90px)) {
-  :root[data-ultra] .app .sensor-parts {--areas:var(--two);--side:var(--far,right);--fit:var(--fit-two);--away:initial;--end:initial;--room:calc(57cqw - 4px - var(--x));--most:initial;--high:24cqh;--lines:1.2;--rise:19cqh}
+  :root[data-ultra] .app .sensor-parts {--wide:999px;--free:var(--free-two);--up-to:15px;--second:var(--second-two);--areas:var(--two);--side:var(--far,right);--flow:row-reverse;--fit:var(--fit-two);--away:initial;--end:initial;--room:calc(57cqw - 4px - var(--x));--most:initial;--high:24cqh;--lines:1.2;--rise:19cqh}
 }
 @container deck-widget (288px <= width < 330px) and (height < 90px) {
   /* Room for the memory's digit after the point, in wider letters too. */
   :root[data-ultra] .app .sensor-parts:where(:not(.net-parts)) {--apart:3px;--end:4px}
 }
 @container deck-widget (width >= 540px) and (height >= 150px) and (min-aspect-ratio:7/2) {
-  :root[data-ultra] .app .sensor-parts.graphs {--areas:var(--two);--side:var(--far,right);--fit:var(--fit-two);--away:initial;--end:initial;--room:calc(57cqw - 4px - var(--x))}
-  :root[data-ultra] .app .sensor-parts.graphs:where(:has(.sensor-range)) {--both:initial;--single:initial;--range:block;--small:initial}
+  :root[data-ultra] .app .sensor-parts.graphs {--wide:999px;--free:var(--free-two);--up-to:15px;--second:var(--second-two);--areas:var(--two);--side:var(--far,right);--flow:row-reverse;--fit:var(--fit-two);--away:initial;--end:initial;--room:calc(57cqw - 4px - var(--x))}
+  :root[data-ultra] .app .sensor-parts.graphs:where(:has(.sensor-range)) {--both:initial;--single:initial;--range:block;--small:initial;--before:var(--told)}
+}
+@container deck-widget (height < 240px) {
+  /* With the lowest and highest temperature as much as has room where they share the line. */
+  :root[data-ultra] .app .sensor-parts.sensor-parts:where(:has(.sensor-range)) {--wide:calc(95cqw - 13px - var(--ranged) * min(22px * var(--text-user,1),(95cqw - 13px) / 10.4))}
+}
+@container deck-widget (width < 418px) and (height < 288px) {
+  /* Rows of this height have none, for their value has large letters; so columns as narrow as those have none either. */
+  :root[data-ultra] .app .sensor-parts.sensor-parts:where(:has(.sensor-range)) {--wide:0px}
 }

@@ -601,12 +601,11 @@ public sealed partial class RemoteProjectionTests
     public void Sensor_and_drive_choices_need_the_data_area_System()
     {
         // Review U3, I1 and ruling R46: the chosen sensors (structured ids) and drives of a widget only with System.
-        var profile = Profile(Widget("w1", "sensors", """{"sensorIds":["/gpu-nvidia/0/load/0","windows/ram/load"],"storageDrives":["C:\\","D:\\"],"display":"graph","showVram":true}"""));
+        var profile = Profile(Widget("w1", "sensors", """{"sensorIds":["/gpu-nvidia/0/load/0","windows/ram/load"],"storageDrives":["C:\\","D:\\"],"display":"graph"}"""));
         var noSystem = FirstWidget(RemoteProjection.Profile(profile, RemoteScopes.Media, new RemoteHandles(), Base, null))["config"]!.AsObject();
         Assert.False(noSystem.ContainsKey("sensorIds"));
         Assert.False(noSystem.ContainsKey("storageDrives"));
         Assert.Equal("graph", noSystem["display"]?.GetValue<string>());
-        Assert.True(noSystem["showVram"]?.GetValue<bool>()); // a switch, no name
         var system = FirstWidget(RemoteProjection.Profile(profile, RemoteScopes.System, new RemoteHandles(), Base, null))["config"]!;
         Same("""["/gpu-nvidia/0/load/0","windows/ram/load"]""", system["sensorIds"]);
         Same("""["C:\\","D:\\"]""", system["storageDrives"]);
