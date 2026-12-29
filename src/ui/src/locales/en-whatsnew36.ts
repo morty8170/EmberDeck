@@ -17,8 +17,8 @@ export const enWhatsNew36: Record<string, string> = {
   "Er zeigt nur noch dein Spiel und Apps, die gerade Ton machen. Welche immer da ist und welche nie, bestimmst du oben rechts auf der Karte oder in ihren Einstellungen.":
     "It now shows only your game and apps that are making sound. You choose which one is always there and which never is at the top right of the card or in its settings.",
   "Aufnahme einstellen": "Set up captures",
-  "Hier wählst du Ordner und Tastenkürzel. Auf Wunsch speichert ein Tipp auch die letzten Sekunden als Clip. Das ist aus, bis du es einschaltest.":
-    "Here you choose the folder and the keyboard shortcut. If you like, one tap also saves the last seconds as a clip. That is off until you switch it on.",
+  "Hier wählst du Ordner und Tastenkürzel. Auf Wunsch speichert ein Tipp auch die letzten Sekunden als Clip, wenn dein PC das kann. Das ist aus, bis du es einschaltest.":
+    "Here you choose the folder and the keyboard shortcut. One tap can also save the last seconds as a clip, if your PC supports it. That is off until you switch it on.",
   "Fotos und Mitteilungen vom Handy": "Photos and notifications from your phone",
   "Hier erlaubst du einem Gerät, Dateien zu senden, und einem Android-Handy, Mitteilungen zu zeigen. Am Handy steht „An den PC senden“ unten links im Menü.":
     "Here you allow a device to send files, and an Android phone to show its notifications. On the phone, “Send to the PC” is in the menu at the bottom left.",

@@ -227,6 +227,46 @@ describe("tour: a step whose place opens a moment later", () => {
     dialog.remove();
   });
 
+  it("lets a frame pass between two looks: a busy PC paints none for a while, and the bar fits its names in one", async () => {
+    const frames = vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation((paint) => window.setTimeout(() => paint(0), 200) as unknown as number);
+    let top = 200;
+    const edit: TourStep = { ...own, enter: "edit" }, tops = new Set<string | undefined>();
+    appear("late");
+    added[0].getBoundingClientRect = () => ({ ...rect(), top, y: top, bottom: top + 40 }) as DOMRect;
+    await show(at([there, edit], [], 0));
+    await show(at([there, edit], [], 1));
+    window.setTimeout(() => { top = 300; }, 210);
+    for (let ms = 0; ms < 1500; ms += 25) { if (card()![0] === "Late") tops.add(document.querySelector<HTMLElement>(".tour-ring")?.style.top); await pass(25); }
+    expect([...tops]).toEqual(["292px"]);
+    frames.mockRestore();
+  });
+
+  it("waits for the look of a part that loads for the first time (the layout editor's tools), so the card never jumps after it", async () => {
+    let top = 10, sheet: object | null = null;
+    const edit: TourStep = { ...own, enter: "edit" }, tops = new Set<string | undefined>(), link = document.createElement("link");
+    link.rel = "stylesheet";
+    Object.defineProperty(link, "sheet", { get: () => sheet });
+    document.head.append(link);
+    appear("late");
+    added[0].getBoundingClientRect = () => ({ ...rect(), top, y: top, bottom: top + 40 }) as DOMRect;
+    await show(at([there, edit], [], 0));
+    await show(at([there, edit], [], 1));
+    // Without its stylesheet the bar stands still, but not where it will.
+    await pass(patience / 2);
+    expect(card()).toEqual(["There", "Still there."]);
+    sheet = {}; top = 200;
+    window.setTimeout(() => { top = 300; }, 70);
+    for (let ms = 0; ms < 500; ms += 25) { if (card()![0] === "Late") tops.add(document.querySelector<HTMLElement>(".tour-ring")?.style.top); await pass(25); }
+    expect([...tops]).toEqual(["292px"]);
+    // One that never comes holds nothing up for long.
+    sheet = null;
+    await show(at([there, edit], [], 0));
+    await show(at([there, edit], [], 1));
+    await pass(patience + 150);
+    expect(card()).toEqual(["Late", own.text]);
+    link.remove();
+  });
+
   it("shows only the shade before the first place is open, and the card without a control after a while", async () => {
     await show(at([own, last], [], 0));
     expect(document.querySelector(".tour-shade")).not.toBeNull();
