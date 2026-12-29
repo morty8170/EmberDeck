@@ -688,8 +688,8 @@ out. If you quit EmberDeck in the meantime, it saves the picture to its own fold
 keyboard shortcut for the screen you are working on, which also works in a game. All three belong to this PC and are never part
 of a profile or an export. Own widgets, the long press of a card and the steps of a shortcut can take a screenshot too.
 
-Protected videos stay black in a screenshot, and there are none over Remote Desktop. On phones and tablets the card stays on
-the PC.
+Protected videos stay black in a screenshot, and there are none over Remote Desktop. What a phone or tablet can do with the card:
+[direct controls](phone-and-tablet.md#direct-controls).
 
 ### An area or a window
 
