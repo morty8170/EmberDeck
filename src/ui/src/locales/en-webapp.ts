@@ -27,7 +27,7 @@ export const enWebapp: Record<string, string> = {
   "Ist dieses Gerät im selben WLAN wie der PC?": "Is this device on the same Wi-Fi as the PC?",
   "Hat der PC eine neue Adresse? Dann lösche dieses EmberDeck-Symbol und kopple am PC neu (Einstellungen → Handy & Tablet → Gerät koppeln).": "Does the PC have a new address? Then delete this EmberDeck icon and pair again on the PC (Settings → Phone & tablet → Pair a device).",
   // ---- The photo of the PC's code ----
-  "Code fotografieren": "Photograph the code",
+  "QR-Code fotografieren": "Photograph the QR code",
   "oder eintippen": "or type it",
   "Fotografiere am PC das Quadrat im Rahmen.": "Photograph the framed square on the PC.",
   "Auf dem Foto ist kein QR-Code. Er ist das Quadrat neben dem Code.": "There is no QR code on the photo. It is the square beside the code.",

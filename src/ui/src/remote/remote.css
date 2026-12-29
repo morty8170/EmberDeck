@@ -281,7 +281,7 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .remote-pair-told { display: flex; flex-direction: column; align-items: center; gap: 16px; max-width: 100%; }
 .remote-pair .remote-pair-problem { text-align: start; }
 /* The photo of the PC's code above the typed one (iPhone and iPad): one main button, a quiet line, then the fields. */
-.remote-pair form .primary-button, .remote-pair form .secondary-button { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 50px; font-size: 16px; }
+.remote-pair form .primary-button, .remote-pair form .secondary-button { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 50px; padding-inline: 8px; font-size: 16px; }
 .remote-pair form .secondary-button { border: 0; border-radius: 12px; background: #2f2d38; color: #f1f1f3; font-weight: 600; }
 /* In sight as soon as it is said, also on a phone held sideways. */
 .remote-pair-say { scroll-margin-block: 18px; display: grid; align-content: start; justify-items: center; width: min(100%, 360px); min-height: calc(3 * 1.4 * 15px); font-size: 15px; line-height: 1.4; }

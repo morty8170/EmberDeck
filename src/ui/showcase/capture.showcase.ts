@@ -1065,9 +1065,9 @@ test("phone pages", async () => {
       await context.close();
     }
     if (wanted("phone-pair-photo")) {
-      // EmberDeck opened from the Home Screen for the first time: "Code fotografieren", or the short code typed.
+      // EmberDeck opened from the Home Screen for the first time: "QR-Code fotografieren", or the short code typed.
       const { page: remote, context } = await openPhone(phone, new DemoPc(appVersion, bundle), look("iphone", true));
-      await expect(remote.getByRole("button", { name: t("Code fotografieren"), exact: true })).toBeVisible({ timeout: 40_000 });
+      await expect(remote.getByRole("button", { name: t("QR-Code fotografieren"), exact: true })).toBeVisible({ timeout: 40_000 });
       await remote.locator(".remote-pair form input").last().fill("Demo-iPhone");
       await remote.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       await remote.waitForTimeout(800);

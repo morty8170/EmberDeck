@@ -194,7 +194,7 @@ test("the pairing screen of the Home Screen app is whole at every size in both l
     const { page, context } = await open({ ua, width, height, screen, standalone: true, language }, pc);
     await page.goto(`${origin}/?home`);
     const label = `${language}-${size}`, form = page.locator(".remote-pair form");
-    await expect(form.getByRole("button", { name: t("Code fotografieren") })).toBeVisible({ timeout: 20_000 });
+    await expect(form.getByRole("button", { name: t("QR-Code fotografieren") })).toBeVisible({ timeout: 20_000 });
     await expect.poll(() => pc.asked).toContain("?step=code");
     // What belongs on the photo is seen before the camera opens: the picture, its sentence and the button together.
     await expect(page.locator(".remote-pair-shot")).toContainText(t("Fotografiere am PC das Quadrat im Rahmen."));
@@ -207,7 +207,7 @@ test("the pairing screen of the Home Screen app is whole at every size in both l
     for (const [problem, buffer, says] of photos) {
       await page.locator("input[type=file]").setInputFiles({ name: "photo.jpg", mimeType: "image/jpeg", buffer });
       await expect(page.locator(".remote-pair").getByRole("alert")).toHaveText(t(says), { timeout: 30_000 });
-      await expect(button).toHaveText(problem === "none" ? t("Noch einmal") : t("Code fotografieren"));
+      await expect(button).toHaveText(problem === "none" ? t("Noch einmal") : t("QR-Code fotografieren"));
       // It is in sight without looking for it.
       const said = (await page.locator(".remote-pair").getByRole("alert").boundingBox())!;
       if (said.y < 0 || said.y + said.height > height + 1) found.push(`${label}: what is wrong is out of sight (${Math.round(said.y)} to ${Math.round(said.y + said.height)} of ${height})`);
@@ -258,7 +258,7 @@ test("a refused code, a PC that is silent and a device the PC removed: whole at 
     };
     await page.goto(`${origin}/?home`);
     const type = async () => { await page.getByRole("textbox", { name: t("Code vom PC") }).fill("ABCD-EFGH-JKMN-PQRS"); await page.getByRole("button", { name: t("Koppeln"), exact: true }).click(); };
-    await expect(page.getByRole("button", { name: t("Code fotografieren") })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("button", { name: t("QR-Code fotografieren") })).toBeVisible({ timeout: 20_000 });
     await type();
     await expect(page.locator(".remote-pair-problem")).toBeVisible({ timeout: 20_000 });
     await expect(page.locator(".remote-pair form")).toBeVisible();
@@ -298,7 +298,7 @@ test("a photo of the PC's code pairs the Home Screen app: no character typed, bo
     const pc = new PairingPc();
     const { page, context } = await open({ ua, width, height, screen, standalone: true }, pc);
     await page.goto(`${origin}/?home`);
-    await expect(page.getByRole("button", { name: "Code fotografieren" })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("button", { name: "QR-Code fotografieren" })).toBeVisible({ timeout: 20_000 });
     // Another PC's code first: refused here, nothing goes out.
     await page.locator("input[type=file]").setInputFiles({ name: "photo.jpg", mimeType: "image/jpeg", buffer: await photoOf(pc.link.replace("192.0.2.10", "192.0.2.99")) });
     await expect(page.getByRole("alert")).toContainText("Dieser Code gehört zu einer anderen Adresse.", { timeout: 20_000 });
@@ -319,7 +319,7 @@ test("a socket that hangs does not end the pairing: the page loads anew once and
   pc.silent = 1;
   const { page, context } = await open({ ua, width, height, screen, standalone: true }, pc);
   await page.goto(`${origin}/?home`);
-  await expect(page.getByRole("button", { name: "Code fotografieren" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("button", { name: "QR-Code fotografieren" })).toBeVisible({ timeout: 20_000 });
   await page.locator("input[type=file]").setInputFiles({ name: "photo.jpg", mimeType: "image/jpeg", buffer: await photoOf(pc.link) });
   await expect(page.getByText("Verbinde mit dem PC …")).toBeVisible({ timeout: 20_000 });
   const loads: string[] = [];

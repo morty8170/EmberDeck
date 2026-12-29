@@ -27,7 +27,7 @@ export const enPair35: Record<string, string> = {
   "Das hat nicht geklappt.": "That did not work.",
   "Der Code wurde schon benutzt.": "This code has already been used.",
   "Zum Home-Bildschirm": "Add to Home Screen",
-  "Tippe in EmberDeck auf deinem {device} auf „Code fotografieren“.": "In EmberDeck on your {device}, tap “Photograph the code”.",
+  "Tippe in EmberDeck auf deinem {device} auf „QR-Code fotografieren“.": "In EmberDeck on your {device}, tap “Photograph the QR code”.",
   "Dieses Feld fotografieren": "Photograph this square",
   "Oder tippe dort diesen Code ein:": "Or type this code there:",
   "Zum Schluss öffnet sich am PC ein Fenster. Dort lässt du das Gerät zu.": "At the end a window opens on your PC. That is where you allow the device.",

@@ -240,7 +240,7 @@ describe("pairing screen", () => {
 });
 
 describe("an iPhone or iPad photographs the code on the PC", () => {
-  const button = "Code fotografieren";
+  const button = "QR-Code fotografieren";
   const field = () => document.querySelector<HTMLInputElement>("input[type=file]")!;
   /** The person takes (or picks) a picture. */
   const take = async (result: PhotoResult, during?: () => void, name = button) => {

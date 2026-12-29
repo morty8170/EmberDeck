@@ -15,6 +15,7 @@ import { recognisedName } from "../devices/pair/kinds";
 import { PairPane } from "../devices/pair/PairPane";
 import { PairScene } from "../devices/pair/PairScene";
 import { usePairing, type PairRemote } from "../devices/pair/usePairing";
+import { Whole } from "../devices/pair/view";
 import { rightsSummary } from "../devices/RightsPart";
 import { TroubleshootButton } from "../dialogs/TroubleshootButton";
 import { t } from "../i18n";
@@ -103,7 +104,7 @@ function Way({ step, heading, remote, usage, kind, onKind, pairedId, onPaired, b
   const actions = !view.next ? [later] : ready ? [...(view.paired ? [another] : []), { ...view.next, label: t("Weiter") }] : [later, view.next];
   const first = !ready && !view.back;
   return <>
-    <SetupPage step={step} heading={heading} title={view.title} lead={view.lead || view.subtitle} leadId={view.leadId} back={view.back ?? (view.paired ? back : toPaired ?? back)} actions={actions}
+    <SetupPage step={step} heading={heading} title={view.title} lead={<Whole text={view.lead || view.subtitle} />} leadId={view.leadId} back={view.back ?? (view.paired ? back : toPaired ?? back)} actions={actions}
       text={<>
         {first && android && <p className="setup-note">{t("Das Kabel brauchst du nur zum Einrichten und für App-Updates.")}</p>}
         {first && <p className="setup-note setup-aside">{t("Später geht es auch: „Handy & Tablet“ → „Gerät koppeln“.")}</p>}

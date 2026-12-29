@@ -192,13 +192,13 @@ describe("pairing dialog: iPhone and iPad", () => {
     expect(text()).toContain("Tippe oben auf Teilen.");
     expect(text()).toContain("Lass Als Web-App öffnen an und tippe auf Hinzufügen.");
     await press("Weiter");
-    expect(title()).toBe("Code fotografieren");
+    expect(title()).toBe("QR-Code fotografieren");
     // What belongs on the photo is framed and says so; the short code is not part of it.
     const framed = document.querySelector(".pairing-qr-box[data-photo]")!;
     expect(framed.contains(getByRole("img", "QR-Code zum Koppeln"))).toBe(true);
     expect(framed.querySelector("strong")!.textContent).toBe("Dieses Feld fotografieren");
     expect(framed.contains(document.querySelector(".device-pair-code"))).toBe(false);
-    expect(text()).toContain("Tippe in EmberDeck auf deinem iPad auf „Code fotografieren“.");
+    expect(text()).toContain("Tippe in EmberDeck auf deinem iPad auf „QR-Code fotografieren“.");
     expect(document.querySelector(".device-pair-code")!.textContent).toBe("ABCD-EFGH-JKMN-PQRS");
     expect(text()).toContain("Dort lässt du das Gerät zu.");
     expect(rests()).toBe(true);
@@ -262,7 +262,7 @@ describe("pairing dialog: iPhone and iPad", () => {
     await emit({});
     expect(title()).toBe("Code scannen");
     await emit({ pairingStep: "code" });
-    expect(title()).toBe("Code fotografieren");
+    expect(title()).toBe("QR-Code fotografieren");
     await press("Zurück"); await press("Zurück");
     await emit({});
     expect(title()).toBe("Code scannen");
@@ -276,7 +276,7 @@ describe("pairing dialog: iPhone and iPad", () => {
     await choose("iPhone");
     await emit({ pairingStep: "code" });
     await emit({ pairingStep: "home" });
-    expect(title()).toBe("Code fotografieren");
+    expect(title()).toBe("QR-Code fotografieren");
   });
 
   it("an answer that comes after going back shows no old window", async () => {
@@ -311,7 +311,7 @@ describe("pairing dialog: iPhone and iPad", () => {
     expect(document.querySelector(".device-pair-code")).toBeNull();
     expect(getByRole("alert").textContent).toContain("Der Code ist abgelaufen.");
     // The step is about a photo, and so is its picture.
-    expect(title()).toBe("Code fotografieren");
+    expect(title()).toBe("QR-Code fotografieren");
     expect(document.querySelector(".pair-scene")!.getAttribute("data-scene")).toBe("photo");
     await press("Neuen Code zeigen");
     expect(calls("remote.pair.start")).toHaveLength(2);
@@ -347,7 +347,7 @@ describe("pairing dialog: iPhone and iPad", () => {
     // The question is nowhere to be seen: a new code.
     await press("Neuen Code zeigen");
     expect(calls("remote.pair.start")).toHaveLength(2);
-    expect(title()).toBe("Code fotografieren");
+    expect(title()).toBe("QR-Code fotografieren");
     await press("Schließen");
     expect(calls("remote.pair.cancel")).toHaveLength(1);
   });
@@ -368,7 +368,7 @@ describe("pairing dialog: iPhone and iPad", () => {
     await press("Weiter"); await press("Weiter");
     await press("Neuen Code zeigen");
     expect(calls("remote.pair.start")).toHaveLength(2);
-    expect(title()).toBe("Code fotografieren");
+    expect(title()).toBe("QR-Code fotografieren");
     expect(document.querySelector(".device-pair-code")).toBeTruthy();
     await emit({ pairing: null, pairingState: "asking" });
     await emit({ pairingState: "ended" });
@@ -1124,9 +1124,9 @@ describe("pairing dialog: keyboard and screen reader", () => {
     // The button rests now: still there and focused, with the sentence of the step as its reason.
     expect(document.activeElement).toBe(main());
     expect(rests()).toBe(true);
-    expect(document.getElementById(main().getAttribute("aria-describedby")!)!.textContent).toBe("Tippe in EmberDeck auf deinem iPhone auf „Code fotografieren“.");
+    expect(document.getElementById(main().getAttribute("aria-describedby")!)!.textContent).toBe("Tippe in EmberDeck auf deinem iPhone auf „QR-Code fotografieren“.");
     await click(main());
-    expect(title()).toBe("Code fotografieren");
+    expect(title()).toBe("QR-Code fotografieren");
   });
 
   it("says each step once, without its seconds", async () => {
