@@ -212,7 +212,7 @@ internal sealed partial class RemoteFolderSources(string data, string program, F
     private static void Take(string? file, Found found, bool always)
     {
         if (!RemoteUploadFolder.OnDrive(file)) return;
-        if (!always && !RemoteUploadFolder.Programs.Contains(Path.GetExtension(file!).TrimStart('.'))) return;
+        if (!always && !RemoteUploadFolder.IsProgram(file!)) return;
         if (Path.GetDirectoryName(file) is { } folder) found.Add(folder);
     }
 
@@ -222,10 +222,6 @@ internal sealed partial class RemoteFolderSources(string data, string program, F
         var folder = string.IsNullOrWhiteSpace(chosen) ? Path.GetDirectoryName(program) : chosen;
         return RemoteUploadFolder.OnDrive(folder) && !folder!.Contains('\0') ? folder : null;
     }
-
-    /// <summary>Files interpreters run or load beyond <see cref="RemoteUploadFolder.Programs"/>.</summary>
-    private static readonly FrozenSet<string> Scripts =
-        new[] { "jar", "pyw", "pyz", "mjs", "cjs", "ts", "jse", "vbe", "rb", "pl", "php", "lua", "sh", "r", "tcl" }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>A path up to the first character no path holds. Spaces belong to it: where the path ends is only known by the
     /// endings in it, so each one counts.</summary>
@@ -269,7 +265,13 @@ internal sealed partial class RemoteFolderSources(string data, string program, F
     {
         // Windows starts nothing with longer ones.
         if (arguments is not { Length: <= short.MaxValue } text) return;
-        var whole = Expanded(text, found);
+        InText(Expanded(text, found), start, found);
+        // As an address its characters may be written in another way.
+        if (text.Contains("file:", StringComparison.OrdinalIgnoreCase) && Uri.UnescapeDataString(text) is var plain && plain != text) InText(Expanded(plain, found), start, found);
+    }
+
+    private static void InText(string whole, string? start, Found found)
+    {
         foreach (Match match in Paths().Matches(whole))
             foreach (var folder in ScriptFolders(match.Value))
             {
@@ -302,8 +304,15 @@ internal sealed partial class RemoteFolderSources(string data, string program, F
         {
             if (found.TooMuch || RemoteUploadFolder.OnDrive(word)) return;
             Resolve(word);
-            // "--script=a\b.js", "/script:a\b.vbs", "@a\b.js".
-            if (word.IndexOfAny(['=', ':']) is var option and >= 0) Resolve(word[(option + 1)..]);
+            // "--script=a\b.js", "/script:a\b.vbs", "-javaagent:a\b.jar=8080:c.yaml", "--import=file:a/b.mjs", "@a\b.js". No path holds a
+            // colon; a folder's name may hold an equals sign, so what follows the first one counts as a whole, too.
+            if (word.IndexOfAny(['=', ':']) >= 0)
+                foreach (var part in word.Split(':', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    if (part.Length < word.Length) Resolve(part);
+                    if (part.IndexOf('=') is var option and >= 0) Resolve(part[(option + 1)..]);
+                    if (part.Contains('=')) foreach (var value in part.Split('=', StringSplitOptions.RemoveEmptyEntries)) Resolve(value);
+                }
             if (word.TrimStart('&', '(', '@', '{', ';', ',') is var bare && bare.Length < word.Length) Resolve(bare);
         }
 
@@ -329,7 +338,7 @@ internal sealed partial class RemoteFolderSources(string data, string program, F
             var next = path.AsSpan(from, ending.Index - from).LastIndexOfAny('\\', '/');
             if (next >= 0) slash = from + next;
             from = ending.Index;
-            if (slash == before || (!RemoteUploadFolder.Programs.Contains(ending.Groups[1].Value) && !Scripts.Contains(ending.Groups[1].Value))) continue;
+            if (slash == before || (!RemoteUploadFolder.IsProgram(ending.Value) && !ending.Value.Equals(".ts", StringComparison.OrdinalIgnoreCase))) continue;
             before = slash;
             yield return path[..(slash + 1)];
         }

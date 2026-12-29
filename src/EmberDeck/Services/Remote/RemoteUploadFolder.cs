@@ -50,6 +50,11 @@ internal sealed class RemoteUploadFolder(string file, Func<string> standard, Fun
     internal static readonly FrozenSet<string> Programs =
         new[] { "exe", "com", "scr", "dll", "ocx", "cpl", "msi", "bat", "cmd", "ps1", "psm1", "vbs", "js", "wsf", "hta", "py", "ahk" }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Files interpreters run or load beyond <see cref="Programs"/>. Not here: ".ts", television recordings are called like that,
+    /// too (a script of that name counts only where a program is told to run it, RemoteFolderSources).</summary>
+    internal static readonly FrozenSet<string> Scripts =
+        new[] { "jar", "pyw", "pyz", "mjs", "cjs", "jse", "vbe", "rb", "pl", "php", "lua", "sh", "r", "tcl" }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>What Windows says about a folder (tests: a drive that keeps no marks).</summary>
     public Func<string, RemoteFolderFacts?> Look { get; init; } = RemoteUploadDisk.Look;
 
@@ -88,7 +93,8 @@ internal sealed class RemoteUploadFolder(string file, Func<string> standard, Fun
         return RemoteFolderState.Fine;
     }
 
-    private static bool IsProgram(string file) => Programs.Contains(Path.GetExtension(file).TrimStart('.'));
+    /// <summary>A program or a script, by the ending of its name.</summary>
+    internal static bool IsProgram(string file) => Path.GetExtension(file).TrimStart('.') is var ending && (Programs.Contains(ending) || Scripts.Contains(ending));
 
     /// <summary>The folder for a new file, or null when it takes none right now; <paramref name="state"/> says why. The standard
     /// folder is made; a chosen one that is gone is not, and nothing goes elsewhere instead.</summary>

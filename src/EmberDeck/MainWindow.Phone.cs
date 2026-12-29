@@ -57,7 +57,7 @@ public partial class MainWindow
         PushFiles();
     }
 
-    private JsonObject PhoneNow() => PhoneState.Of(_phoneInbox, PhoneWay(device => device.PhoneNotices));
+    private JsonObject PhoneNow() => PhoneState.Of(_phoneInbox, PhoneState.NoticesWay(PhonesOn, _remoteDevices));
 
     /// <summary>The notifications as they may be shown now go to the interface. Any thread.</summary>
     private void PushPhone() => Dispatcher.BeginInvoke(() =>

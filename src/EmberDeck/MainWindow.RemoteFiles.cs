@@ -20,7 +20,7 @@ public partial class MainWindow
         var sources = new RemoteFolderSources(AppPaths.Root, AppContext.BaseDirectory, more: () => [_remote.Config.Adb?.Folder ?? ""], projects: () =>
             [.. RemoteFolderSources.Projects(_codex.Snapshot()), .. RemoteFolderSources.Projects(_claude.Snapshot())]);
         _remoteFolder = new(Path.Combine(AppPaths.Root, RemoteUploadFolder.FileName), RemoteFilesStandard, sources.Read);
-        _remoteUploads = new(_remoteFolder, _remoteDevices.Find) { Saved = path => _remoteReceived.AddAsync(path).Forget("remote-file") };
+        _remoteUploads = new(_remoteFolder, _remoteDevices.Find) { Saved = (path, id) => _remoteReceived.AddAsync(path, id).Forget("remote-file") };
     }
 
     /// <summary>Downloads\EmberDeck. A copy with its own data folder (tests, showcase) has its own beside that, so it never

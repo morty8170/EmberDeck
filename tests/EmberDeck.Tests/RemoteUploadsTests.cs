@@ -35,7 +35,7 @@ public sealed class RemoteUploadsTests : IDisposable
         new(folder ?? new RemoteUploadFolder(Path.Combine(_root, RemoteUploadFolder.FileName), () => Target, rules ?? (() => new([], _exactly))), Find)
         {
             Mark = mark ?? RemoteUploadDisk.Mark, NamePatience = patience ?? TimeSpan.FromSeconds(20), Flush = flush ?? (file => file.Flush(true)),
-            Right = _ => true, Free = _ => _free, Clock = () => _now, Write = (area, line) => { lock (_log) _log.Add(area + "|" + line); }, Saved = path => { lock (_saved) _saved.Add(path); },
+            Right = _ => true, Free = _ => _free, Clock = () => _now, Write = (area, line) => { lock (_log) _log.Add(area + "|" + line); }, Saved = (path, _) => { lock (_saved) _saved.Add(path); },
         };
 
     private RemoteDevice? Find(string id) => !_listReadable ? throw new InvalidOperationException("not readable") : _devices.GetValueOrDefault(id);
@@ -696,7 +696,7 @@ public sealed class RemoteUploadsTests : IDisposable
         Assert.Contains("_remoteDevices.RightsChanged += () => _remoteUploads.CheckRightsAsync()", start, StringComparison.Ordinal);
         Assert.Contains("Task.Run(_remoteUploads.CleanLeftovers)", start, StringComparison.Ordinal);
         // What arrived reaches the card's list, and the chosen adb folder the rules.
-        Assert.Contains("Saved = path => _remoteReceived.AddAsync(path).Forget(", files, StringComparison.Ordinal);
+        Assert.Contains("Saved = (path, id) => _remoteReceived.AddAsync(path, id).Forget(", files, StringComparison.Ordinal);
         Assert.Contains("more: () => [_remote.Config.Adb?.Folder ?? \"\"]", files, StringComparison.Ordinal);
         var remote = Repository.Read("src/EmberDeck/MainWindow.Remote.cs");
         Assert.Matches(@"private void StartRemote\(\)\s*\{\s*StartRemoteFiles\(\);", remote);

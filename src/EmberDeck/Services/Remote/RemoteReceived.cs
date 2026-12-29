@@ -4,7 +4,7 @@ using System.Windows.Media.Imaging;
 
 namespace EmberDeck.Services.Remote;
 
-/// <summary>A file that arrived, for the PC's own card. <paramref name="Id"/> is random and good for this run;
+/// <summary>A file that arrived, for the PC's own card. <paramref name="Id"/> is random, good for this run and told to no device;
 /// <paramref name="Picture"/>: there is a small picture of it (<see cref="RemoteReceived.Preview"/>). Never for a device,
 /// never logged.</summary>
 internal sealed record RemoteReceivedFile(string Id, string Name, long Size, DateTimeOffset At, bool Picture);
@@ -18,7 +18,7 @@ internal sealed record RemoteReceivedFile(string Id, string Name, long Size, Dat
 internal sealed class RemoteReceived
 {
     /// <summary>Files in the list, and pictures kept with it, at most.</summary>
-    public const int Kept = 500, Pictures = 12;
+    public const int Kept = 500, Pictures = 24;
     /// <summary>Files looked at after a restart, at most: the folder may be a large one, and hold much that never came from a
     /// phone.</summary>
     private const int LookedAt = 1000;
@@ -50,21 +50,24 @@ internal sealed class RemoteReceived
 
     /// <summary>A file arrived. In the list at once; its picture follows while somebody looks. Completes when that is made.
     /// Never throws.</summary>
-    public async Task AddAsync(string path)
+    /// <param name="id">What the card calls it already (<see cref="RemoteUploads.Arriving"/>).</param>
+    public async Task AddAsync(string path, string? id = null)
     {
         long size;
         try { size = new FileInfo(path).Length; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow("remote-file", ex); return; }
-        Take([Of(path, size, DateTimeOffset.UtcNow)], arrived: true);
+        Take([Of(path, size, DateTimeOffset.UtcNow, id)], arrived: true);
         await MakeMissingAsync().ConfigureAwait(false);
     }
 
     /// <summary>After a start, and when another folder was chosen: the newest received files of the folder, recognised by
     /// EmberDeck's own mark, so nothing else that lies there is shown. What lies in another folder leaves the list. Their
     /// pictures follow with <see cref="WantAsync"/>. Reads the drive; never throws, makes no folder.</summary>
-    public void Restore(string folder)
+    /// <returns>Whether all of the folder could be looked at.</returns>
+    public bool Restore(string folder)
     {
         List<Entry> found = [];
+        var whole = true;
         try
         {
             if (!LauncherService.IsNetworkPath(folder) && Directory.Exists(folder))
@@ -79,9 +82,17 @@ internal sealed class RemoteReceived
                 }
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow("remote-file", ex); }
-        lock (_gate) _files = [.. _files.Where(e => string.Equals(Path.GetDirectoryName(e.Path), Path.TrimEndingDirectorySeparator(folder), StringComparison.OrdinalIgnoreCase))];
-        Take(found, arrived: false);
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow("remote-file", ex); whole = false; }
+        bool other;
+        lock (_gate)
+        {
+            var here = _files.Where(e => string.Equals(Path.GetDirectoryName(e.Path), Path.TrimEndingDirectorySeparator(folder), StringComparison.OrdinalIgnoreCase)).ToList();
+            other = here.Count < _files.Count;
+            _files = here;
+        }
+        // Told only when something is different: whoever asks because of that asks again.
+        if (!Take(found, arrived: false) && other) Tell();
+        return whole;
     }
 
     /// <summary>The newest files, without those the person has deleted, moved or renamed since.</summary>
@@ -103,19 +114,22 @@ internal sealed class RemoteReceived
         lock (_gate) return _files.Find(e => e.File.Id == id)?.Preview;
     }
 
-    private static Entry Of(string path, long size, DateTimeOffset at) =>
-        new(path, new(RemoteCrypto.B64Url(RemoteCrypto.Random(12)), Path.GetFileName(path), size, at, false), null);
+    private static Entry Of(string path, long size, DateTimeOffset at, string? id = null) =>
+        new(path, new(id ?? RemoteCrypto.B64Url(RemoteCrypto.Random(12)), Path.GetFileName(path), size, at, false), null);
 
     /// <param name="arrived">Just received: an entry of that path is of a file that is gone. Else what is known stays.</param>
-    private void Take(IReadOnlyCollection<Entry> entries, bool arrived)
+    /// <returns>Whether there was a new one; told then.</returns>
+    private bool Take(IReadOnlyCollection<Entry> entries, bool arrived)
     {
         lock (_gate)
         {
             var stay = (arrived ? entries : _files).Select(e => e.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (!arrived && entries.All(e => stay.Contains(e.Path))) return false;
             // The ones added now come first among equals.
             _files = [.. (arrived ? entries.Concat(_files.Where(e => !stay.Contains(e.Path))) : entries.Where(e => !stay.Contains(e.Path)).Concat(_files)).OrderByDescending(e => e.File.At).Take(Kept)];
         }
         Tell();
+        return true;
     }
 
     /// <summary>Makes the missing pictures, the newest first, one after the other, and none beyond the ones that are kept: a

@@ -12,6 +12,9 @@ internal static class PhoneState
     /// <summary>Whether anything can come at all (<see cref="Way"/>): no phone or tablet is paired; "Handy &amp; Tablet" is switched
     /// off; none of the paired ones may send it; one may.</summary>
     public const string None = "none", Off = "off", Denied = "denied", Ready = "ready";
+    /// <summary>Only for the notifications (<see cref="NoticesWay"/>): none of the paired ones runs the EmberDeck app for Android, and
+    /// nothing else can send them. A right for it would not be found there.</summary>
+    public const string NoApp = "app";
 
     /// <param name="on">Phones and tablets may connect (UsageMode.ServerWanted).</param>
     /// <param name="may">The device's right to send this.</param>
@@ -22,6 +25,17 @@ internal static class PhoneState
         // The list is held by another program for a moment: nothing is claimed to be missing.
         catch (InvalidOperationException) { return Ready; }
     }
+
+    /// <summary>The same for the notifications.</summary>
+    public static string NoticesWay(bool on, RemoteDeviceStore devices)
+    {
+        var way = Way(on, devices, device => device.PhoneNotices);
+        return way == Denied && Way(on, devices, HasApp) == Denied ? NoApp : way;
+    }
+
+    /// <summary>It said it runs as the app (as isAppClient in src/ui/src/devices).</summary>
+    private static bool HasApp(RemoteDevice device) =>
+        device.LastClient is { } client && client.StartsWith("app", StringComparison.OrdinalIgnoreCase) && (client.Length == 3 || !char.IsLetterOrDigit(client[3]) && client[3] != '_');
 
     /// <summary>The state key "phone".</summary>
     public static JsonObject Of(PhoneInbox inbox, string way)

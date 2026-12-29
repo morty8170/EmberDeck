@@ -345,9 +345,9 @@ public sealed class RemoteReceivedTests : IDisposable
         for (var i = 0; i < 40; i++) await received.AddAsync(Write($"{i:00}.jpg", [1]));
         for (var i = 0; i < 5; i++) await received.AddAsync(Write($"{i}.pdf", [1]));
         await received.WantAsync(true);
-        // Five that are no pictures, then the twelve that are shown.
+        // Five that are no pictures, then the ones that are shown.
         Assert.Equal(5 + RemoteReceived.Pictures, made.Count);
-        Assert.Equal(["4.pdf", "39.jpg", "28.jpg"], new[] { made[0], made[5], made[^1] });
+        Assert.Equal(["4.pdf", "39.jpg", $"{40 - RemoteReceived.Pictures:00}.jpg"], new[] { made[0], made[5], made[^1] });
         Assert.Equal(RemoteReceived.Pictures, received.List().Count(f => f.Picture));
         await received.WantAsync(true);
         Assert.Equal(5 + RemoteReceived.Pictures, made.Count);
@@ -439,14 +439,19 @@ public sealed class RemoteReceivedTests : IDisposable
         await received.WantAsync(true);
         var names = received.List().Select(f => f.Name).ToList();
         Assert.Equal("new.png", names[0]);
-        Assert.Equal("14.png", names[1]);
+        Assert.Equal($"{RemoteReceived.Pictures + 2:00}.png", names[1]);
         Assert.Equal(names.Count, names.Distinct().Count());
         Assert.DoesNotContain("mine.png", names);
         Assert.DoesNotContain(names, name => name.EndsWith(".part", StringComparison.Ordinal));
         Assert.Equal(RemoteReceived.Pictures, received.List().Count(f => f.Picture));
         // All of them count, not only the ones with a picture.
         Assert.Equal(RemoteReceived.Pictures + 4, names.Count);
+        // Nothing new: nobody is told, for whoever looks because of that would look again and again.
+        var told = 0;
+        received.Changed += () => told++;
+        Assert.True(received.Restore(_root));
         new RemoteReceived().Restore(Path.Combine(_root, "gibt es nicht"));
+        Assert.Equal(0, told);
     }
 
     /// <summary>The card shows what lies in the folder in use. The one from before keeps its files; they only leave the list.</summary>

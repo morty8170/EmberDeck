@@ -40,6 +40,23 @@ public sealed class PhoneStateTests : IDisposable
         Assert.Equal(2, held.Count());
     }
 
+    /// <summary>A page in a browser, the one on an iPhone included, cannot send any: a right for it is nowhere to be found then.</summary>
+    [Fact]
+    public void Without_the_app_for_android_on_any_device_that_is_said_instead_of_a_missing_right()
+    {
+        var store = new RemoteDeviceStore(File_);
+        string Way(bool on = true) => PhoneState.NoticesWay(on, store);
+        Assert.Equal("none", Way());
+        store.Add(Device("dev-AAAAAAAAAAAAAAAAAAAA", files: true));
+        Assert.Equal(("app", "off"), (Way(), Way(on: false)));
+        store.Add(Device("dev-BBBBBBBBBBBBBBBBBBBB") with { LastClient = "applesauce 1" });
+        Assert.Equal("app", Way());
+        store.Add(Device("dev-CCCCCCCCCCCCCCCCCCCC") with { LastClient = "app 1.2.0 · WebView 140" });
+        Assert.Equal("denied", Way());
+        store.Update(Device("dev-CCCCCCCCCCCCCCCCCCCC", notices: true));
+        Assert.Equal("ready", Way());
+    }
+
     [Fact]
     public void The_notifications_come_with_the_way_and_locked_without_a_text()
     {

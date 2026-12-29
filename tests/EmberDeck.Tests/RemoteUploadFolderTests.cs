@@ -161,7 +161,7 @@ public sealed class RemoteUploadFolderTests : IDisposable
     [Fact]
     public void A_folder_that_holds_a_program_is_refused_as_a_choice_only()
     {
-        foreach (var ending in "exe com scr dll ocx cpl msi bat cmd ps1 psm1 vbs js wsf hta py ahk".Split(' '))
+        foreach (var ending in "exe com scr dll ocx cpl msi bat cmd ps1 psm1 vbs js wsf hta py ahk jar pyw pyz mjs cjs jse vbe rb pl php lua sh r tcl".Split(' '))
         {
             var folder = Make("mit-" + ending);
             File.WriteAllText(Path.Combine(folder, "A." + ending.ToUpperInvariant()), "");
@@ -169,6 +169,8 @@ public sealed class RemoteUploadFolderTests : IDisposable
         }
         var own = Make("Fotos");
         File.WriteAllText(Path.Combine(own, "a.jpg"), "");
+        // Television recordings are called like that, too.
+        File.WriteAllText(Path.Combine(own, "Film.ts"), "");
         File.WriteAllText(Path.Combine(Make("Fotos/unter"), "a.exe"), "");
         Assert.Equal(RemoteFolderState.Fine, Folder().Choose(own));
         // A received program does not stop receiving.
@@ -517,6 +519,9 @@ public sealed class RemoteUploadFolderTests : IDisposable
     [InlineData("C:\\Empfang\\los.mjs")]
     [InlineData("-File C:\\Bilder\\a.py C:\\Empfang\\los.pyw")]
     [InlineData("/c \"\"%SystemDrive%\\Empfang\\los.bat\"\"")]
+    [InlineData("-javaagent:C:\\Empfang\\agent.jar=8080:config.yaml")]
+    [InlineData("--import=file:///C:/Empfang/x.mjs")]
+    [InlineData("--import=file:///C:/%45mpfang/x.mjs")]
     public void A_script_in_the_arguments_of_a_program_counts(string arguments)
     {
         var profile = new JsonObject { ["shortcuts"] = new JsonArray(new JsonObject { ["type"] = "app", ["target"] = "C:\\Python\\python.exe", ["arguments"] = arguments }) };
@@ -547,12 +552,30 @@ public sealed class RemoteUploadFolderTests : IDisposable
     [InlineData("/c cd x&Empfang\\los.bat&exit", "C:\\Basis")]
     [InlineData("a.py,Empfang\\los.py,b.py", "C:\\Basis")]
     [InlineData("$(Empfang\\los.ps1)", "C:\\Basis")]
+    // An option and what belongs to it, on either side of the path.
+    [InlineData("-javaagent:Empfang\\agent.jar=8080:config.yaml -jar app.jar", "C:\\Basis")]
+    [InlineData("--import=file:Empfang/x.mjs", "C:\\Basis")]
+    [InlineData("--import file:./Empfang/x.mjs", "C:\\Basis")]
+    [InlineData("--a=b=Empfang\\los.py", "C:\\Basis")]
+    [InlineData("-x:y:Empfang\\los.py:z", "C:\\Basis")]
+    [InlineData("--import=file:%45mpfang/x.mjs", "C:\\Basis")]
     public void A_script_named_from_the_start_folder_counts(string arguments, string? start)
     {
         var shortcut = new JsonObject { ["type"] = "app", ["target"] = "C:\\Basis\\python.exe", ["arguments"] = arguments };
         if (start != null) shortcut["workingDirectory"] = start;
         File.WriteAllText(Path.Combine(_root, "profile.json"), new JsonObject { ["shortcuts"] = new JsonArray(shortcut) }.ToJsonString());
         Assert.Contains("C:\\Basis\\Empfang", Sources().Exactly, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>A script counts like a program wherever a profile names its path.</summary>
+    [Theory]
+    [InlineData("C:\\Empfang\\los.jar")]
+    [InlineData("C:\\Empfang\\los.mjs")]
+    [InlineData("C:\\Empfang\\los.pyw")]
+    public void The_path_of_a_script_anywhere_in_a_profile_counts(string path)
+    {
+        File.WriteAllText(Path.Combine(_root, "profile.json"), new JsonObject { ["later"] = new JsonObject { ["runs"] = path } }.ToJsonString());
+        Assert.Contains("C:\\Empfang", Sources().Exactly, StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>A folder may be called like this as well, so the word as it stands still counts.</summary>

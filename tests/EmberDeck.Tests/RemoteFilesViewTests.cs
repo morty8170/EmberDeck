@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
 using EmberDeck.Services;
 using EmberDeck.Services.Remote;
@@ -15,14 +16,14 @@ public sealed class RemoteFilesViewTests : IDisposable
     private readonly RemoteFilesView _view;
     private readonly List<JsonObject> _told = [];
     private RemoteFolderRules? _rules = new([], []);
-    private int _made;
+    private int _made, _slow;
     private string _way = PhoneState.Ready;
 
     public RemoteFilesViewTests()
     {
         _received = new() { Make = file => { Interlocked.Increment(ref _made); return Path.GetExtension(file) is ".jpg" or ".png" ? [1, 2, 3] : null; } };
         _folder = new(Path.Combine(_root, RemoteUploadFolder.FileName), () => Target, () => _rules);
-        _uploads = new(_folder, _ => Phone) { Free = _ => 100L << 30, Write = (_, _) => { }, Saved = path => _received.AddAsync(path).Forget("test") };
+        _uploads = new(_folder, _ => Phone) { Free = _ => 100L << 30, Write = (_, _) => { }, Saved = (path, id) => { Thread.Sleep(_slow); _received.AddAsync(path, id).Forget("test"); } };
         _view = new(_uploads, _received, _folder, () => _way);
         _view.Changed += () => { lock (_told) if (_view.Now() is { } state) _told.Add(state); };
     }
@@ -69,6 +70,27 @@ public sealed class RemoteFilesViewTests : IDisposable
             before = Told;
             await Task.Delay(150);
         }
+    }
+
+    private static RemoteSession Session()
+    {
+        var ks = RemoteCrypto.Random(32);
+        return new("s1", Phone, (_, _) => Task.CompletedTask, _ => Task.CompletedTask) { Sign = parts => RemoteCrypto.B64Url(RemoteCrypto.Hmac(ks, parts)) };
+    }
+
+    /// <summary>A small file of one piece, from its first word to its last.</summary>
+    private async Task SendAsync(RemoteSession session, string name, Action? begun = null)
+    {
+        var content = UploadVectors.Content(0, 500, 1);
+        var answer = await _uploads.RunAsync(session, "files.begin", new JsonObject { ["name"] = name, ["size"] = content.Length, ["once"] = RemoteCrypto.B64Url(RemoteCrypto.Random(16)) }.ToJsonString());
+        var upload = (string)answer["upload"]!;
+        begun?.Invoke();
+        using var key = RemoteUploadKey.From(session.Sign, upload)!;
+        var head = RemotePieceHead.Of(0, 1, content);
+        var (_, reading) = await _uploads.AdmitAsync(upload, head, key.PieceMac(head), content.Length);
+        Assert.Equal(200, (await _uploads.StoreAsync(reading!, content))!.Value.Status);
+        answer = await _uploads.RunAsync(session, "files.end", new JsonObject { ["upload"] = upload, ["sha256"] = RemoteCrypto.B64Url(System.Security.Cryptography.SHA256.HashData(content)) }.ToJsonString());
+        Assert.Equal(name, (string?)answer["name"]);
     }
 
     private static string[] Names(JsonObject state) => [.. state["list"]!.AsArray().Select(f => (string)f!["name"]!)];
@@ -170,6 +192,106 @@ public sealed class RemoteFilesViewTests : IDisposable
         await _uploads.RunAsync(session, "files.end", new JsonObject { ["upload"] = upload, ["sha256"] = RemoteCrypto.B64Url(System.Security.Cryptography.SHA256.HashData(content)) }.ToJsonString());
         state = await Until(s => (int)s["count"]! == 1 && s["running"]!.AsArray().Count == 0 && Pictured(s));
         Assert.Equal(["Urlaub.jpg"], Names(state));
+    }
+
+    /// <summary>For a moment between "complete" and "in the list" a file was in neither: the card dropped it, laid itself out anew
+    /// and did the same back again, with every one of three hundred photos.</summary>
+    [Fact]
+    public async Task A_file_is_always_on_its_way_or_in_the_list_never_neither_and_never_both()
+    {
+        _slow = 15;
+        _view.Want(true);
+        await Until(_ => true);
+        var begun = new ConcurrentQueue<string>();
+        var wrong = new ConcurrentQueue<string>();
+        var ids = new ConcurrentDictionary<string, string>();
+        var done = false;
+        var looks = 0;
+        var look = Task.Run(() =>
+        {
+            while (!Volatile.Read(ref done))
+            {
+                var there = begun.ToArray();
+                var state = _view.Now()!;
+                looks++;
+                var seen = state["running"]!.AsArray().Concat(state["list"]!.AsArray()).ToLookup(f => (string)f!["name"]!, f => (string)f!["id"]!);
+                foreach (var name in there)
+                {
+                    if (seen[name].Count() != 1) wrong.Enqueue($"{name}: {seen[name].Count()}");
+                    // The same one for the interface: its picture appears in the place that is already there.
+                    else if (ids.GetOrAdd(name, seen[name].First()) != seen[name].First()) wrong.Enqueue(name + ": another id");
+                }
+            }
+        });
+        var session = Session();
+        for (var i = 0; i < 20; i++) { var name = $"{i:00}.jpg"; await SendAsync(session, name, () => begun.Enqueue(name)); }
+        var last = await Until(s => (int)s["count"]! == 20 && s["running"]!.AsArray().Count == 0 && Pictured(s));
+        Volatile.Write(ref done, true);
+        await look;
+        Assert.True(looks > 50, looks.ToString());
+        Assert.Empty(wrong.Distinct());
+        Assert.Equal(20, last["list"]!.AsArray().Count);
+    }
+
+    [Fact]
+    public async Task What_arrived_while_no_card_showed_it_is_not_said_to_be_on_its_way_afterwards()
+    {
+        _view.Want(true);
+        await Until(_ => true);
+        _view.Want(false);
+        await SendAsync(Session(), "a.jpg");
+        await Quiet();
+        lock (_told) _told.Clear();
+        _view.Want(true);
+        await Until(s => (int)s["count"]! == 1);
+        lock (_told) Assert.All(_told, s => Assert.Empty(s["running"]!.AsArray()));
+    }
+
+    [Fact]
+    public async Task Many_small_files_are_told_a_few_times_a_second()
+    {
+        _view.Want(true);
+        await Until(_ => true);
+        await Quiet();
+        var (before, watch) = (Told, System.Diagnostics.Stopwatch.StartNew());
+        var session = Session();
+        for (var i = 0; i < 40; i++) await SendAsync(session, $"{i:00}.jpg");
+        await Until(s => (int)s["count"]! == 40 && s["running"]!.AsArray().Count == 0 && Pictured(s));
+        Assert.InRange(Told - before, 1, (int)(watch.ElapsedMilliseconds / 200) + 3);
+    }
+
+    /// <summary>A drive that was pulled out and put in again.</summary>
+    [Fact]
+    public async Task A_folder_that_was_away_shows_its_files_again()
+    {
+        Put("a.jpg");
+        Put("b.pdf", hoursAgo: 1);
+        Assert.Equal(RemoteFolderState.Fine, _folder.Choose(Target));
+        _view.Want(true);
+        await Until(s => (int)s["count"]! == 2);
+        for (var i = 0; i < 2; i++)
+        {
+            await Quiet();
+            Directory.Move(Target, Target + " weg");
+            _view.Want(true);
+            await Until(s => (int)s["count"]! == 0 && (string)s["folder"]! == "missing");
+            // Looked at again and again meanwhile, as a card does; it says nothing new and does not run in circles.
+            _view.Want(true);
+            await Quiet();
+            Directory.Move(Target + " weg", Target);
+            _view.Want(true);
+            Assert.Equal(["a.jpg", "b.pdf"], Names(await Until(s => (int)s["count"]! == 2 && (string)s["folder"]! == "fine" && Pictured(s))));
+        }
+    }
+
+    /// <summary>No large card is half full of grey boxes.</summary>
+    [Fact]
+    public async Task Every_photo_the_state_names_has_a_small_picture()
+    {
+        for (var i = 0; i < RemoteFilesView.Listed + 8; i++) Put($"{i:00}.jpg", hoursAgo: 100 - i);
+        _view.Want(true);
+        var state = await Until(Pictured);
+        Assert.Equal(RemoteFilesView.Listed, state["list"]!.AsArray().Count(f => (bool)f!["picture"]!));
     }
 
     [Fact]

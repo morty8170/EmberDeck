@@ -94,8 +94,8 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
     public Func<long> Clock { get; init; } = () => Environment.TickCount64;
     /// <summary>Takes a line of the log: area and text, fixed words only.</summary>
     public Action<string, string> Write { get; init; } = Log.Info;
-    /// <summary>A file is complete under its final path (thread pool).</summary>
-    public Action<string> Saved { get; init; } = _ => { };
+    /// <summary>A file is complete (thread pool): its final path, and the id the PC's card knows it by (<see cref="Arriving"/>).</summary>
+    public Action<string, string> Saved { get; init; } = (_, _) => { };
     /// <summary>Something under way began, went on (at most twice a second) or ended. Any thread.</summary>
     public event Action? Changed;
 
@@ -122,6 +122,8 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
         public long Size { get; } = size;
         public string Name { get; } = name;
         public RemoteFolderFacts Folder { get; } = folder;
+        /// <summary>What the PC's own card calls it, on its way and afterwards. The device never hears it.</summary>
+        public string Card { get; } = RemoteCrypto.B64Url(RemoteCrypto.Random(12));
         public string Unfinished { get; } = Path.Combine(folder.Path, RemoteUploadName.UnfinishedPrefix + id + UnfinishedEnding);
 
         /// <summary>One command or piece at a time; everything below changes only while it is held.</summary>
@@ -135,6 +137,12 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
         /// <summary>The finished file's name and checksum.</summary>
         public string? SavedAs { get; set; }
         public string? Sha256 { get; set; }
+        /// <summary>Complete, and <see cref="RemoteUploads.Saved"/> knows it.</summary>
+        public bool Handed { get => _handed; set => _handed = value; }
+        private volatile bool _handed;
+        /// <summary>The card has it in its list (<see cref="Settle"/>).</summary>
+        public bool Settled { get => _settled; set => _settled = value; }
+        private volatile bool _settled;
 
         // Also read without the turn.
         public UploadState State { get => _state; set => _state = value; }
@@ -385,10 +393,12 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
         if (fresh)
         {
             Line(upload.Device, "file saved");
-            Tell();
             Trim(upload.Device);
-            try { Saved(Path.Combine(upload.Folder.Path, name)); }
+            try { Saved(Path.Combine(upload.Folder.Path, name), upload.Card); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Warn(Area, ex); }
+            // Until now it counts as on its way (Arriving).
+            upload.Handed = true;
+            Tell();
         }
         // Signed with the session that asks; null: it has ended, nobody hears this, and the device asks again.
         using var key = RemoteUploadKey.From(session.Sign, upload.Id);
@@ -706,6 +716,21 @@ internal sealed class RemoteUploads(RemoteUploadFolder folder, Func<string, Remo
     /// <summary>What is on its way right now.</summary>
     public IReadOnlyList<RemoteUploadProgress> Running() =>
         [.. All().Where(u => u.State == UploadState.Open).Select(u => new RemoteUploadProgress(u.Id, u.Name, u.Size, u.Next))];
+
+    /// <summary>The same for the PC's own card, by the id of the card: a complete file stays among them until the card has it in its
+    /// list (<see cref="Settle"/>), so there is no moment in which it is nowhere.</summary>
+    public IReadOnlyList<RemoteUploadProgress> Arriving() =>
+        [.. All().Where(u => u.State == UploadState.Open || (u.State == UploadState.Finished && !u.Settled)).Select(u => new RemoteUploadProgress(u.Card, u.SavedAs ?? u.Name, u.Size, u.Next))];
+
+    /// <summary>The complete ones <see cref="Saved"/> knows already; a list that is read after this names them, unless they are gone.</summary>
+    public IReadOnlyList<string> Handed() => [.. All().Where(u => u.Handed && !u.Settled).Select(u => u.Card)];
+
+    /// <summary>The card needs these no longer among the ones on their way.</summary>
+    public void Settle(IEnumerable<string> cards)
+    {
+        var known = cards.ToHashSet(StringComparer.Ordinal);
+        foreach (var upload in All()) if (upload.State == UploadState.Finished && known.Contains(upload.Card)) upload.Settled = true;
+    }
 
     private void Tell()
     {

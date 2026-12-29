@@ -9,12 +9,15 @@ namespace EmberDeck.Services.Remote;
 /// by their id (<see cref="RemoteReceivedPictures"/>).
 /// <para><c>{ way, running: [{ id, name, kind, size, received }], list: [{ id, name, kind, size, at, picture }], count, photos,
 /// videos, more, folder }</c>: <c>list</c> names the newest <see cref="Listed"/>, the numbers count all received files that are
-/// still in the folder (<c>more</c>: there are more than EmberDeck counts).</para>
+/// still in the folder (<c>more</c>: there are more than EmberDeck counts). A file is in <c>running</c> or in <c>list</c>, with the same
+/// id, at every moment: a card that lost it in between would lay itself out anew twice for each one.</para>
 /// </summary>
 internal sealed class RemoteFilesView : IDisposable
 {
-    /// <summary>The newest files the state names.</summary>
-    public const int Listed = 24;
+    /// <summary>The newest files the state names; each photo among them has its small picture.</summary>
+    public const int Listed = RemoteReceived.Pictures;
+    /// <summary>The state is told that often at most: a phone sends dozens of small photos in a second.</summary>
+    private const int Pace = 200;
     private const string Area = "remote-file";
 
     private readonly RemoteUploads _uploads;
@@ -24,14 +27,16 @@ internal sealed class RemoteFilesView : IDisposable
     private readonly object _gate = new();
     // What the drive said last; null before the first look.
     private JsonObject? _still;
-    private bool _wanted, _reading, _again, _restored, _closed;
+    // _restored: the list has everything of the folder, and the folder was there all the time since.
+    private bool _wanted, _reading, _again, _restored, _closed, _later;
+    private long _toldAt = -Pace;
 
     /// <param name="way">Whether a device may send files (<see cref="PhoneState.Way"/>).</param>
     public RemoteFilesView(RemoteUploads uploads, RemoteReceived received, RemoteUploadFolder folder, Func<string> way)
     {
         (_uploads, _received, _folder, _way) = (uploads, received, folder, way);
         // Many times while a file comes: the drive is not asked again for that.
-        _uploads.Changed += Tell;
+        _uploads.Changed += Moved;
         _received.Changed += Read;
     }
 
@@ -42,13 +47,16 @@ internal sealed class RemoteFilesView : IDisposable
     public JsonObject? Now()
     {
         JsonObject state;
+        IReadOnlyList<RemoteUploadProgress> running;
         lock (_gate)
         {
             if (!_wanted || _closed || _still == null) return null;
             state = (JsonObject)_still.DeepClone();
+            // Together with the list (ReadAll): never in both, never in neither.
+            running = _uploads.Arriving();
         }
         state["way"] = _way();
-        state["running"] = new JsonArray([.. _uploads.Running().Select(file => (JsonNode)new JsonObject
+        state["running"] = new JsonArray([.. running.Select(file => (JsonNode)new JsonObject
         {
             ["id"] = file.Id, ["name"] = file.Name, ["kind"] = KindOf(file.Name), ["size"] = file.Size, ["received"] = file.Received,
         })]);
@@ -66,7 +74,9 @@ internal sealed class RemoteFilesView : IDisposable
         }
         // The files the person deleted in the meantime leave the list, and the folder is looked at.
         if (wanted) Read();
-        if (ended) _received.WantAsync(false).Forget(Area);
+        if (!ended) return;
+        _received.WantAsync(false).Forget(Area);
+        Moved();
     }
 
     /// <summary>The person chose another folder: the list is of that one.</summary>
@@ -74,6 +84,17 @@ internal sealed class RemoteFilesView : IDisposable
     {
         lock (_gate) _restored = false;
         Read();
+    }
+
+    /// <summary>A file came further. A complete one is looked for in the folder; while no card shows any it is simply there.</summary>
+    private void Moved()
+    {
+        bool wanted;
+        lock (_gate) wanted = _wanted && !_closed;
+        var handed = _uploads.Handed();
+        if (!wanted) _uploads.Settle(handed);
+        else if (handed.Count > 0) Read();
+        else Tell();
     }
 
     private void Read()
@@ -95,9 +116,20 @@ internal sealed class RemoteFilesView : IDisposable
             {
                 bool restore;
                 lock (_gate) (restore, _restored) = (!_restored, true);
-                if (restore) _received.Restore(_folder.Current);
-                var still = Still();
-                lock (_gate) _still = still;
+                var folder = _folder.Current;
+                var whole = There(folder);
+                if (restore && !_received.Restore(folder)) whole = false;
+                // Before the list is read: it names these, or they are gone again.
+                var handed = _uploads.Handed();
+                var all = _received.List();
+                var still = Still(all);
+                lock (_gate)
+                {
+                    _still = still;
+                    _uploads.Settle(handed.Concat(all.Select(file => file.Id)));
+                    // A drive that was pulled out took its files from the list: they are looked for again once it is back.
+                    if (!whole || !There(folder)) _restored = false;
+                }
                 Tell();
                 // The missing pictures, one after the other; each one is told like a new file.
                 _received.WantAsync(true).Forget(Area);
@@ -115,9 +147,10 @@ internal sealed class RemoteFilesView : IDisposable
         if (!wanted) _received.WantAsync(false).Forget(Area);
     }
 
-    private JsonObject Still()
+    private static bool There(string folder) => !LauncherService.IsNetworkPath(folder) && Directory.Exists(folder);
+
+    private JsonObject Still(IReadOnlyList<RemoteReceivedFile> all)
     {
-        var all = _received.List();
         var kinds = all.Select(file => KindOf(file.Name)).ToList();
         return new()
         {
@@ -132,8 +165,27 @@ internal sealed class RemoteFilesView : IDisposable
 
     private void Tell()
     {
-        lock (_gate) if (!_wanted || _closed || _still == null) return;
+        lock (_gate)
+        {
+            if (!_wanted || _closed || _still == null) return;
+            var wait = _toldAt + Pace - Environment.TickCount64;
+            if (wait > 0)
+            {
+                // Said once more when the time has come, with what is true then.
+                if (!_later) Later((int)wait).Forget(Area);
+                _later = true;
+                return;
+            }
+            _toldAt = Environment.TickCount64;
+        }
         Changed?.Invoke();
+    }
+
+    private async Task Later(int wait)
+    {
+        await Task.Delay(wait).ConfigureAwait(false);
+        lock (_gate) _later = false;
+        Tell();
     }
 
     /// <summary>The interface's word for what is wrong with the folder (phone/phoneState.ts has a sentence for each).</summary>
@@ -152,7 +204,7 @@ internal sealed class RemoteFilesView : IDisposable
     public void Dispose()
     {
         lock (_gate) _closed = true;
-        _uploads.Changed -= Tell;
+        _uploads.Changed -= Moved;
         _received.Changed -= Read;
     }
 }
