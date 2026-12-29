@@ -49,8 +49,8 @@
 .we-title > span { color: var(--u-dim); }
 .we-title .we-name { flex: 0 1 300px; }
 .we-trial > p { min-width: 0; font-weight: 600; line-height: 1.15; }
-/* One place for the sentence and the message, always as high: what takes its turn there moves nothing. */
-.we-foot { flex: none; min-height: 46px; display: flex; align-items: center; justify-content: center; gap: 4px 12px; text-align: center; text-wrap: balance; font-size: max(13.5px, calc(14.5px * var(--t))); }
+/* One place for the sentence and the message, always as high, with large text as well (two lines): what takes its turn there moves nothing. */
+.we-foot { flex: none; min-height: max(46px, 2.7em); display: flex; align-items: center; justify-content: center; gap: 4px 12px; text-align: center; text-wrap: balance; font-size: max(13.5px, calc(14.5px * var(--t))); }
 .we-lead { color: var(--u-dim); }
 .app .we-notice > .we-link { flex: none; }
 /* The room decides how large the card is; it is as high as the card, up to what is left. */
@@ -61,6 +61,8 @@
 .we-stage > .grid-stack { height: 100%; }
 .app .we-stage .widget.glass-surface { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 :root[data-ultra="glass"] .app .we-stage .widget.glass-surface:not([data-card]) { background: var(--u-base) !important; }
+/* On a light ground the buttons of a card are hardly told from the plate: they have the quiet edge everything here has. */
+:root[data-ultra="classic"] [data-scheme="light"]:not([data-style="flat"]) .we-layer .we-picture .shortcut-button { outline: 1px solid var(--we-line); outline-offset: -1px; }
 .we-hits { position: absolute; inset: -14px; cursor: pointer; touch-action: none; }
 .we-hits > :is(.we-part, .we-line) { position: absolute; margin: 14px; }
 .we-line { border-radius: 4px; background: var(--accent); }
@@ -68,7 +70,9 @@
 .app .we-hits > .we-part[aria-pressed="true"] { outline-color: var(--accent); }
 .app .we-hits > .we-part[data-guest] { outline: 2px dashed var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .app .we-hits > .we-part:focus-visible { outline: 3px solid var(--control-focus); outline-offset: 1px; }
-.we-hidden { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; color: var(--u-dim); font-size: max(13px, calc(13.5px * var(--t))); }
+/* However many have no room: three rows at most, two in a low window, and the rest scrolls. A share of the plate would be no limit: its
+ * height follows what stands in it. */
+.we-hidden { flex: none; max-height: clamp(102px, 24vh, 164px); overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 3px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; color: var(--u-dim); font-size: max(13px, calc(13.5px * var(--t))); }
 .app .we-chip { min-height: 44px; max-width: 100%; padding: 0 14px; border: 1px dashed var(--control-line); border-radius: 14px; background: none; color: var(--u-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app .we-chip[aria-pressed="true"] { border: 2px solid var(--accent); }
 .we-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 14px; border: 2px dashed var(--control-line); border-radius: var(--card-radius); background: var(--we-panel); text-align: center; color: var(--u-dim); pointer-events: none; }
@@ -90,7 +94,7 @@
 .we-board + .we-board, .we-starts + .we-board { margin-top: 20px; }
 .we-board > h3 { margin-bottom: 10px; }
 .we-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(112px, calc(104px * var(--t)))), 1fr)); gap: 9px; }
-.app .we-tile { position: relative; min-width: 0; min-height: calc(82px + 14px * var(--t)); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 10px 7px; border: 1px solid var(--we-line); border-radius: var(--we-round); background: var(--we-tile); color: var(--u-ink); text-align: center;
+.app .we-tile { position: relative; min-width: 0; min-height: calc(82px + 14px * var(--t)); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 10px 5px; border: 1px solid var(--we-line); border-radius: var(--we-round); background: var(--we-tile); color: var(--u-ink); text-align: center;
   touch-action: pan-y; -webkit-touch-callout: none; container-type: inline-size; }
 .we-tile > svg:first-child { color: var(--accent); }
 .we-tile-name { max-width: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: max(12px, min(calc(14px * var(--t)), calc((100cqi - 2px) / var(--word)))); font-weight: 600; line-height: 1.2; overflow-wrap: break-word; }
@@ -290,7 +294,7 @@
   .app .we-layer :is([aria-checked="true"], .we-icon[aria-pressed="true"], .we-hits > .we-part[aria-pressed="true"]) { outline: 3px solid Highlight; outline-offset: -2px; }
   .we-line { background: Highlight; forced-color-adjust: none; }
   .we-layer :is(.we-left, .we-plate, .we-notice, .we-tile, .we-ghost-tile, .we-choices, .we-steps, .we-mini-bar > i) { border: 1px solid CanvasText; }
-  .app .we-layer :is(.we-icon, .we-done, .we-steps > button, .we-looks > button, .we-name > input) { border: 1px solid ButtonBorder; }
+  .app .we-layer :is(.we-icon, .we-done, .we-try, .we-steps > button, .we-looks > button, .we-name > input) { border: 1px solid ButtonBorder; }
   /* Backgrounds are taken away here; what says something with its colour keeps it, in the colours of the contrast theme. */
   .we-mini-bar i i { background: Highlight; forced-color-adjust: none; }
   /* As on the card (styles/own-widget.css): the track of a ring stays, thinner than what is filled. */

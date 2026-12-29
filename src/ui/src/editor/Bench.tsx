@@ -28,13 +28,13 @@ export function usePanelFace(widget: Widget, raster: Raster, gap: number, slot: 
   const [cells] = useState(() => { const item = slot()?.closest(".grid-stack-item"), at = (name: string) => Number(item?.getAttribute(`gs-${name}`)); return at("w") && at("h") ? { w: at("w"), h: at("h") } : null; });
   const w = cells?.w ?? (raster.portrait && widget.portrait ? widget.portrait.w : widget.w / scale), h = cells?.h ?? (raster.portrait && widget.portrait ? widget.portrait.h : widget.h);
   const pageOf = (shown: Widget): Page => ({ id: "widget-editor", name: "", widgets: [{ ...shown, x: 0, y: 0, w: w * scale, h, portrait: raster.portrait ? { x: 0, y: 0, w, h } : undefined }], ...(rasterUnit(raster).fine ? { fine: true as const } : {}) });
-  return { width: area.w / cols * w - gap, height: area.h / rows * h - gap, drawn: (root) => !!root.querySelector(".cw"), of: (shown) => (k) => <div className="we-stage" style={{ width: area.w, height: area.h, transform: `scale(${k}) translate(${-gap / 2}px, ${-gap / 2}px)` }}>
+  return { width: area.w / cols * w - gap, height: area.h / rows * h - gap, drawn: (root) => !!root.querySelector(".cw, .shortcut-grid"), of: (shown) => (k) => <div className="we-stage" style={{ width: area.w, height: area.h, transform: `scale(${k}) translate(${-gap / 2}px, ${-gap / 2}px)` }}>
     <WidgetGrid page={pageOf(shown)} editing={false} gap={gap} columns={raster.columns} orientation={raster.portrait ? "portrait" : "landscape"} onLayout={noop} onConfigure={noop} onOpenWidget={noop} />
   </div> };
 }
 
 /** The parts drawn below `root`, also inside the picture of a device's card, which stands in a shadow root. */
-const drawnParts = (root: HTMLElement) => [root, ...[...root.querySelectorAll<HTMLElement>(".still-paper")].flatMap((paper) => paper.shadowRoot ?? [])].flatMap((tree) => [...tree.querySelectorAll<HTMLElement>("[data-block]")]);
+const drawnParts = (root: HTMLElement) => [root, ...[...root.querySelectorAll<HTMLElement>(".still-paper")].flatMap((paper) => paper.shadowRoot ?? [])].flatMap((tree) => [...tree.querySelectorAll<HTMLElement>("[data-block], .shortcut-button[data-id]")]);
 /** The ring, bar or curve of a value, as the PC (CustomWidget.tsx) or a device (CustomDevice.tsx) draws it. */
 const drawnSign = ".cw-ring > svg, .cw-dial, .cw-bar > .cw-track, .cw-graph > .net-graph, .cwd-dial, .cwd-bar, .cwd-plot";
 /** The places of the parts, in px of the card as it is shown. Read after every drawing and when a part changes its size. */
@@ -47,10 +47,10 @@ function useBoxes(card: RefObject<HTMLElement | null>, width: number, height: nu
     // On its way out of the dashboard the card is drawn smaller: its own size counts.
     const kx = width / own.width, ky = height / own.height, seen = new Set<string>();
     const next = drawnParts(root).flatMap((part) => {
-      const id = part.dataset.block!, r = part.getBoundingClientRect();
+      const id = (part.dataset.block ?? part.dataset.id)!, r = part.getBoundingClientRect();
       if (seen.has(id) || !r.width) return [];
       seen.add(id);
-      return [{ id, x: Math.round((r.left - own.left) * kx), y: Math.round((r.top - own.top) * ky), w: Math.round(r.width * kx), h: Math.round(r.height * ky), ...(part.querySelector(drawnSign) ? {} : { plain: true }) }];
+      return [{ id, x: Math.round((r.left - own.left) * kx), y: Math.round((r.top - own.top) * ky), w: Math.round(r.width * kx), h: Math.round(r.height * ky), ...(part.querySelector(drawnSign) ? {} : { plain: true }), ...(part.dataset.id === undefined ? {} : { round: Math.round(parseFloat(getComputedStyle(part).borderTopLeftRadius) * r.width / (part.offsetWidth || r.width) * kx) || 0 }) }];
     });
     const now = { boxes: next, ready: asked.current.drawn(root), of: asked.current.parts };
     setView((old) => (JSON.stringify(old) === JSON.stringify(now) ? old : now));
@@ -61,7 +61,7 @@ function useBoxes(card: RefObject<HTMLElement | null>, width: number, height: nu
     if (!root) return;
     const size = new ResizeObserver(read), watch = () => { size.disconnect(); size.observe(root); for (const part of drawnParts(root)) size.observe(part); };
     // Parts come and go with the values (a rule that hides one). A device's picture is drawn into its shadow root a moment later.
-    const inside = { childList: true, subtree: true, attributes: true, attributeFilter: ["data-drawn", "data-now", "data-block"] };
+    const inside = { childList: true, subtree: true, attributes: true, attributeFilter: ["data-drawn", "data-now", "data-block", "data-id"] };
     const parts = new MutationObserver(() => { look(); read(); }), look = () => { watch(); for (const paper of root.querySelectorAll(".still-paper")) if (paper.shadowRoot) parts.observe(paper.shadowRoot, inside); };
     look();
     parts.observe(root, inside);
@@ -126,7 +126,7 @@ export function Bench({ face, parts, selected, fresh, guest, line, boxesRef, onT
   };
   const partButton = (part: BenchPart, i: number, box?: Box) => <button key={part.id} type="button" data-part={part.id} className={box ? "we-part" : "we-chip"} aria-label={t("{name}, Teil {n} von {all}", { name: part.name, n: i + 1, all: parts.length })}
     aria-pressed={part.id === selected} data-fresh={part.id === fresh || undefined} data-guest={part.id === guest || undefined} tabIndex={!box || part.id === tabStop ? 0 : -1}
-    style={box ? { left: box.x, top: box.y, width: box.w, height: box.h } as CSSProperties : undefined} onFocus={() => setStop(part.id)} onKeyDown={(event) => onKeyDown(event, part.id)}
+    style={box ? { left: box.x, top: box.y, width: box.w, height: box.h, borderRadius: box.round } as CSSProperties : undefined} onFocus={() => setStop(part.id)} onKeyDown={(event) => onKeyDown(event, part.id)}
     onClick={(event) => { event.stopPropagation(); onTap(part.id); }}>{box ? null : part.name}</button>;
   return <div className="we-plate">
     {above}

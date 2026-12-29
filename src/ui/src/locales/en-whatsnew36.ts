@@ -9,8 +9,8 @@ export const enWhatsNew36: Record<string, string> = {
   "Shortcuts auf dem Dashboard bauen": "Build shortcuts on the dashboard",
   "Drück lange auf die Karte, tippe auf „Shortcuts bearbeiten“ und wähle, was ein Knopf tun soll. Deine eigenen Widgets bearbeitest du genauso.":
     "Hold the card, tap “Edit shortcuts” and choose what a button should do. You edit your own widgets the same way.",
-  "Füge über Einstellungen → Layout anpassen die Karte „Shortcuts“ hinzu. Dann drückst du lange darauf, tippst auf „Shortcuts bearbeiten“ und wählst, was ein Knopf tun soll.":
-    "Add the “Shortcuts” card through Settings → Customise layout. Then hold it, tap “Edit shortcuts” and choose what a button should do.",
+  "Unter Einstellungen → Layout anpassen hat die Karte „Shortcuts“ einen Stift. Tippe darauf und wähle, was ein Knopf tun soll. Noch keine Karte? Füge sie dort hinzu.":
+    "Under Settings → Customise layout, the “Shortcuts” card has a pencil. Tap it and choose what a button should do. No card yet? Add it there.",
   "Der Mixer zeigt, was du hörst": "The mixer shows what you hear",
   "Er zeigt nur noch dein Spiel und Apps, die gerade Ton machen. Mit diesem Knopf bestimmst du, welche immer da ist und welche nie.":
     "It now shows only your game and apps that are making sound. With this button you choose which one is always there and which never is.",

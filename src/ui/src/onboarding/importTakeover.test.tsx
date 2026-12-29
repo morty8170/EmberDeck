@@ -1,7 +1,7 @@
 // Component tests (happy-dom, no host): a profile file somebody else may have made, taken over in the settings or in the recovery
 // dialog. The host remembers what stands in the file until the interface says, exactly once and whatever happened, that it is done with
 // it: nothing the person builds later may count as foreign because of what was not taken over (threat model T2). Invented profiles.
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../DeckContext", async (original) => ({ ...(await original<object>()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 
@@ -37,6 +37,8 @@ const ways = [
   { name: "recovery", open: () => render(<LoadErrorDialog reason="Die Profildatei ist beschädigt oder nicht lesbar." />), button: "Datei importieren …" },
 ];
 
+// The recovery loads the marks with the first file; here they are there from the start (fileMarks.test.tsx: when they are missing).
+beforeAll(async () => { await import("./fileMarks"); });
 beforeEach(() => { fakeDeck.reset(); });
 afterEach(cleanup);
 

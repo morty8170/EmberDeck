@@ -15,7 +15,7 @@ export type FromFile = "quiet" | "asks";
 /** What a phone or tablet needs besides "Programme und Shortcuts starten"; "pcOnly": never from a device. */
 export type Need = "pcOnly" | "media" | "system" | "windows" | "homeAssistant" | "games" | "pcControl" | "pcActions" | "discord";
 /** Which control sets the step's value. */
-export type ValueKind = "none" | "switch" | "percent" | "change" | "seconds" | "timerMinutes" | "sleepMinutes" | "channel" | "deviceName" | "home" | "terminal";
+export type ValueKind = "none" | "screen" | "switch" | "percent" | "change" | "seconds" | "timerMinutes" | "sleepMinutes" | "channel" | "deviceName" | "home" | "terminal";
 export type GroupId = "open" | "windows" | "keys" | "capture" | "sound" | "screen" | "pc" | "deck" | "discord" | "home" | "ai" | "wait";
 export interface Entry {
   /** The kind, or "kind:target" for one of a kind's fixed targets. */
@@ -54,7 +54,7 @@ export const catalogue: readonly Entry[] = [
   entry("app", undefined, "open", [], "asks", "none", msg("Programm starten"), AppWindow, "programm anwendung software exe öffnen launch run program application"),
   entry("package", undefined, "open", [], "asks", "none", msg("App starten"), LayoutGrid, "microsoft store anwendung windows app öffnen launch"),
   entry("game", undefined, "open", ["games"], "asks", "none", msg("Spiel starten"), Gamepad2, "spielen steam epic zocken play launch"),
-  entry("url", undefined, "open", [], "asks", "none", msg("Webseite öffnen"), Globe, "internet browser link adresse seite homepage website web site"),
+  entry("url", undefined, "open", [], "asks", "none", msg("Webseite öffnen"), Globe, "internet browser link url adresse seite homepage website web site"),
   entry("folder", undefined, "open", [], "asks", "none", msg("Ordner öffnen"), Folder, "verzeichnis dateien explorer directory files"),
   entry("file", undefined, "open", [], "asks", "none", msg("Datei öffnen"), FileText, "dokument pdf bild tabelle word excel document picture sheet"),
   entry("script", undefined, "open", [], "asks", "none", msg("Skript ausführen"), SquareTerminal, "batch powershell ps1 cmd befehl automation command"),
@@ -71,7 +71,7 @@ export const catalogue: readonly Entry[] = [
   entry("settings", "display", "windows", [], "quiet", "none", msg("Windows: Anzeige"), Monitor, "einstellungen bildschirm auflösung skalierung hertz resolution scale refresh"),
   entry("settings", "nightlight", "windows", [], "quiet", "none", msg("Windows: Nachtmodus"), MoonStar, "einstellungen blaulicht warm abends blue light warm"),
   entry("settings", "bluetooth", "windows", [], "quiet", "none", msg("Windows: Bluetooth und Geräte"), Bluetooth, "einstellungen koppeln kopfhörer geräte pair devices"),
-  entry("settings", "wifi", "windows", [], "quiet", "none", msg("Windows: WLAN"), Wifi, "einstellungen funknetz internet verbinden wireless connect"),
+  entry("settings", "wifi", "windows", [], "quiet", "none", msg("Windows: WLAN"), Wifi, "einstellungen funknetz internet verbinden wifi wi-fi wireless connect"),
   entry("settings", "network", "windows", [], "quiet", "none", msg("Windows: Netzwerk"), Network, "einstellungen internet lan verbindung ethernet connection"),
   entry("settings", "vpn", "windows", [], "quiet", "none", msg("Windows: VPN"), ShieldCheck, "einstellungen tunnel verbindung private network"),
   entry("settings", "notifications", "windows", [], "quiet", "none", msg("Windows: Benachrichtigungen"), Bell, "einstellungen mitteilungen meldungen alerts"),
@@ -88,9 +88,9 @@ export const catalogue: readonly Entry[] = [
   entry("settings", "gamemode", "windows", [], "quiet", "none", msg("Windows: Spielmodus"), Gamepad2, "einstellungen spiele leistung gaming performance"),
   entry("settings", "microphone", "windows", [], "quiet", "none", msg("Windows: Mikrofon-Zugriff"), Mic, "einstellungen datenschutz erlauben privacy allow"),
   entry("settings", "camera", "windows", [], "quiet", "none", msg("Windows: Kamera-Zugriff"), Camera, "einstellungen datenschutz webcam erlauben privacy allow"),
-  entry("hotkey", undefined, "keys", [], "asks", "none", msg("Tastenkürzel senden"), Keyboard, "tasten kürzel tastenkombination strg kopieren einfügen neuer tab keys shortcut hotkey copy paste ctrl"),
+  entry("hotkey", undefined, "keys", [], "asks", "none", msg("Tastenkürzel senden"), Keyboard, "tasten kürzel tastenkürzel tastenkombination hotkey strg kopieren einfügen neuer tab keys shortcut hotkey copy paste ctrl"),
   entry("text", undefined, "keys", [], "asks", "none", msg("Text eintippen"), Type, "textbaustein vorlage gruß signatur adresse schreiben snippet template signature write"),
-  entry("capture", "screenshot", "capture", ["pcControl"], "asks", "none", msg("Screenshot machen"), Camera, "bildschirmfoto bild aufnehmen foto print screen snip picture"),
+  entry("capture", "screenshot", "capture", ["pcControl"], "asks", "screen", msg("Screenshot machen"), Camera, "bildschirmfoto bild aufnehmen foto print screen snip picture"),
   entry("capture", "replay", "capture", ["pcControl"], "asks", "none", msg("Letzte Sekunden sichern"), History, "clip video aufnahme rückblick highlight letzte 30 sekunden replay record instant"),
   entry("media", "toggle", "sound", ["media"], "quiet", "none", msg("Wiedergabe / Pause"), Play, "musik pausieren abspielen anhalten stopp music resume stop"),
   entry("media", "next", "sound", ["media"], "quiet", "none", msg("Nächster Titel"), SkipForward, "nächstes lied song musik weiter überspringen skip music"),
@@ -99,8 +99,8 @@ export const catalogue: readonly Entry[] = [
   entry("volume", "output", "sound", ["media"], "quiet", "percent", msg("Lautstärke einstellen"), Volume2, "ton laut prozent sound level percent"),
   entry("volume", "up", "sound", ["media"], "quiet", "change", msg("Lauter"), Volume2, "lautstärke erhöhen ton volume up raise sound"),
   entry("volume", "down", "sound", ["media"], "quiet", "change", msg("Leiser"), Volume1, "lautstärke verringern ton volume down lower sound"),
-  entry("volume", "mute", "sound", ["media"], "quiet", "switch", msg("Ton stumm"), VolumeX, "lautstärke lautsprecher stummschalten ruhe mute silence speaker"),
-  entry("mic", "default", "sound", ["media"], "quiet", "switch", msg("Mikrofon an oder aus"), Mic, "mikro stumm stummschalten anruf besprechung mute call meeting"),
+  entry("volume", "mute", "sound", ["media"], "quiet", "switch", msg("Ton stumm"), VolumeX, "lautstärke lautsprecher stummschalten ton aus an ruhe mute unmute silence speaker sound off"),
+  entry("mic", "default", "sound", ["media"], "quiet", "switch", msg("Mikrofon an oder aus"), Mic, "mikro stumm stummschalten anruf besprechung microphone mic mute unmute call meeting"),
   entry("audiodevice", undefined, "sound", ["media"], "quiet", "deviceName", msg("Audiogerät wechseln"), Headphones, "kopfhörer headset lautsprecher ausgabe umschalten headphones speaker output switch"),
   entry("audio", undefined, "sound", ["media"], "quiet", "none", msg("Audioprofil anwenden"), AudioLines, "mixer lautstärken geräte zusammen volumes devices together"),
   entry("sleeptimer", "start", "sound", ["media"], "quiet", "sleepMinutes", msg("Musik später stoppen"), Timer, "einschlafen schlafen ausschalten nacht fall asleep night"),

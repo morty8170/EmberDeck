@@ -2,7 +2,31 @@
 // until it hears that the editor is done with the file. Every end goes through here and `fileDone` (DeckContext), which saves the
 // profile first: what it holds of the file stays known as somebody else's, the rest is forgotten. Each file by its own number, never
 // "the last one".
+import { ownWork, markForeign, type Own } from "../actions/asking";
+import type { CustomWidget } from "../custom";
 import type { DeckActions, Run } from "../DeckContext";
+import { newId } from "../ids";
+import { markImportedCustom } from "../importMarks";
+import { shareableShortcuts } from "../profileShare";
+import type { Shortcut } from "../types";
+import { shareableTemplate, type WidgetImport } from "../widgetShare";
+
+const does = (custom: CustomWidget) => new Set(custom.blocks.flatMap(({ action, longAction }) => [action, longAction].flatMap((one) => (one?.kind === "shortcut" ? [one.id] : []))));
+/** What "Als Datei sichern" writes: the widget, and the shortcuts its buttons start. */
+export function fileOf(name: string, custom: CustomWidget, shortcuts: readonly Shortcut[]): { data: object; shortened: number; emptied: boolean } | { error: string } {
+  const file = shareableTemplate(name, custom);
+  if ("error" in file) return file;
+  const ids = does(custom), along = shareableShortcuts(shortcuts.filter(({ id }) => ids.has(id)));
+  return { ...file, data: { ...file.data, ...(along.shortcuts.length ? { shortcuts: along.shortcuts } : {}) }, emptied: along.emptied };
+}
+/** A widget of a file as it is taken over: everything in it has the marks of a file unless the person has the same already (`own`), and
+ * what its buttons do gets ids nothing here has yet. */
+export function takenOver({ custom, shortcuts }: Pick<WidgetImport, "custom" | "shortcuts">, own: Own = ownWork([])): { custom: CustomWidget; entries: Shortcut[] } {
+  const next = structuredClone(custom), ids = new Map(shortcuts.map(({ id }) => [id, newId()]));
+  markImportedCustom(next, own);
+  for (const block of next.blocks) for (const key of ["action", "longAction"] as const) { const action = block[key], id = action?.kind === "shortcut" ? ids.get(action.id) : undefined; if (id) block[key] = { kind: "shortcut", id }; }
+  return { custom: next, entries: shortcuts.map((one) => { const { group: _group, ...entry } = structuredClone(one); markForeign(entry, own); return { ...entry, id: ids.get(one.id)!, own: true as const }; }) };
+}
 
 export interface WidgetFile {
   data: unknown;

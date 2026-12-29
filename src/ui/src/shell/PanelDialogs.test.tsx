@@ -50,7 +50,7 @@ describe("PanelDialogs", () => {
     const profile = defaultProfile();
     profile.shortcuts = [{ id: "a", label: "Testprogramm", type: "app", target: "C:\\Demo\\tool.exe", group: "Arbeit" }, { id: "b", label: "Testspiel", type: "url", target: "https://example.com/play", group: "Spiele" }];
     fakeDeck.reset({ profile });
-    await render(<PanelDialogs {...routes({ panel: "shortcuts", shortcutGroup: "Spiele" })} />);
+    await render(<PanelDialogs {...routes({ panel: "shortcuts", shortcutCard: { shortcutGroup: "Spiele" } })} />);
     const dialog = getByRole("dialog", "Shortcuts: Spiele");
     expect([...dialog.querySelectorAll(".shortcut-button")].map((b) => b.getAttribute("aria-label"))).toEqual(["Testspiel"]);
     cleanup();

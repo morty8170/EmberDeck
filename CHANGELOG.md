@@ -54,6 +54,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
   one that had this right before the update. A screen without HDR, one with a mirrored picture or one whose HDR Windows
   holds back says so. The screen can go dark for a moment while Windows switches.
   [Pages and widgets](docs/user-guide.md#pages-and-widgets).
+- **Buttons of your own widgets can do everything a shortcut can,** also several things in a row, on a tap or a long press. A
+  button that starts a program shows its icon, on a phone or tablet as well.
+  [Your own widgets](docs/user-guide.md#your-own-widgets).
 - **Eight ready-made widgets to start from** when you build your own, a search that understands everyday words, and symbols
   for your buttons. States such as do not disturb can stand there in words instead of 1 and 0.
   [Your own widgets](docs/user-guide.md#your-own-widgets).
@@ -69,8 +72,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
   shortcuts** (**Shortcuts bearbeiten**) and choose from the shelf at the left, and the button is on your card. Name and
   symbol come by themselves and can be changed. You press a key combination instead of typing its name, several steps in a
   row are cards you sort, with a pause between them if you like, and **Try it out** (**Ausprobieren**) shows which step does
-  not work. Each card can have its own choice of buttons. This replaces the old list with its action chains in code; your
-  shortcuts and groups stay.
+  not work. Every card has its own choice of buttons, and a new one appears only on the card you add it to. This replaces the
+  old list with its action chains in code; your shortcuts and groups stay.
   [Shortcuts](docs/user-guide.md#shortcuts-pc-actions-and-hotkeys).
 - **You build your own widgets right on the dashboard.** Hold a custom widget and tap **Edit widget** (**Widget
   bearbeiten**): everything it can show stands on a shelf at the left, your real widget at the right. Tap to add, tap a part
@@ -137,6 +140,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 - **Headphones that connect while you drag the volume or tap mute, − or +** got what was meant for the speakers. They keep their
   own volume now, in the mixer, on the volume tile and on a phone or tablet, and a tap that mutes a microphone never opens
   another one that takes over at that moment.
+- **While you customise the layout,** the first tap on a card's button after a long press did nothing.
 - **Window switcher:** the program icons were blurred.
 - **Custom widgets:** a larger card could show less than a smaller one, with names cut off and rings or switches missing. An
   action chosen for a ring, bar or graph did nothing. In English, a microphone switch read "on" while the microphone was

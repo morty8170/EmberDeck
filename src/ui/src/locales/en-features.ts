@@ -676,7 +676,6 @@ export const enFeatures: Record<string, string> = {
   "Mit eigenem Zertifikat verbindet sich EmberDeck erst, nachdem du dessen Fingerabdruck verglichen hast. Lichter, Lüfter, Rollläden und Thermostate steuerst du feiner; Tore und Schlösser bietet EmberDeck nie an.": "With its own certificate, EmberDeck connects only after you compared its fingerprint. Lights, fans, covers and thermostats get finer control; EmberDeck never offers gates or locks.",
   "Bei einer installierten Kopie ganz unten in Hilfe & Info: Es nimmt zuerst zurück, was EmberDeck in Windows geändert hat, und löscht gewählte Daten erst, wenn EmberDeck wirklich entfernt ist.": "In an installed copy, at the very bottom of Help & info: it first takes back what EmberDeck changed in Windows and deletes chosen data only once EmberDeck is really removed.",
   // ---- Key combinations, Discord volumes ----
-  "Tasten mit + verbinden: Buchstaben, Ziffern, F1–F24, Ctrl/Alt/Shift/Win (auch RCtrl, RAlt, RShift), Up/Down/Left/Right, Home/End/PgUp/PgDn, Ins/Del, Tab, Space, Backspace, Num0–Num9, PlayPause, NextTrack, PrevTrack, VolumeUp, VolumeDown, Mute.": "Join keys with +: letters, digits, F1–F24, Ctrl/Alt/Shift/Win (also RCtrl, RAlt, RShift), Up/Down/Left/Right, Home/End/PgUp/PgDn, Ins/Del, Tab, Space, Backspace, Num0–Num9, PlayPause, NextTrack, PrevTrack, VolumeUp, VolumeDown, Mute.",
   "{percent} %": "{percent}%",
   "Mikrofon (Eingang)": "Microphone (input)",
   "Lautsprecher (Ausgang)": "Speakers (output)",

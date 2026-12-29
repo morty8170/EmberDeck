@@ -17,7 +17,11 @@ const sensors = [sensor("windows/cpu/load", "CPU Total", "CPU", "Load", "%", 23)
   sensor("/amdcpu/0/temperature/2", "Core (Tctl/Tdie)", "Demo CPU", "Temperature", "°C", 51), sensor("/lpc/demo/fan/0", "Fan #1", "Mainboard", "Fan", "RPM", 1170), sensor("/lpc/demo/voltage/0", "Vcore", "Mainboard", "Voltage", "V", 1.2)];
 const full: Snapshot = { ...emptySnapshot, sensors, haStatus: "Verbunden", discord: { ready: true } } as Snapshot;
 const shop = (over: Partial<Shop> = {}): Shop => ({ snapshot: full, shortcuts: [{ id: "s1", label: "Editor", type: "app", target: "C:\\Demo\\editor.exe" }], audioProfiles: [{ id: "a1", name: "Headset" }],
-  ha: [{ id: "light.demo", domain: "light", state: "on", name: "Lampe" }], ...over });
+  ha: [{ id: "light.demo", domain: "light", state: "on", name: "Lampe" }, { id: "climate.demo", domain: "climate", state: "heat", name: "Heizung" }], ...over });
+it("a thermostat is a value to show, never a button: nothing could switch it with one", () => {
+  const own = all(shop()).filter((thing) => thing.name === "Heizung").map((thing) => thing.make());
+  expect(own.map(({ type, source, action }) => [type, source, action])).toEqual([["value", { kind: "ha", entity: "climate.demo" }, undefined]]);
+});
 const all = (s = shop()) => thingsOf(s);
 const names = (list: readonly Thing[]) => list.map((thing) => thing.name);
 const find = (query: string, s = shop()) => findThings(all(s), query);

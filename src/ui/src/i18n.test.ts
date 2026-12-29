@@ -25,6 +25,8 @@ import "./locales/en-whatsnew35";
 import "./locales/en-whatsnew36";
 import "./locales/en-tour35";
 import "./locales/en-settings35";
+import "./locales/en-shortcut-editor";
+import "./locales/en-shortcut-places";
 import "./locales/en-studio-shelf";
 import "./locales/en-studio-rail";
 import "./locales/en-studio-bars";

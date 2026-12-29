@@ -5,7 +5,7 @@ namespace EmberDeck.Services.Steps;
 
 /// <summary>
 /// Tells the panel at once which program is in front, for shortcut cards that show other buttons for a program
-/// (<c>config.programs</c> of a shortcuts widget). Off by default: while no card on the panel has such a list, or none is on
+/// (<c>config.programs</c> of a shortcuts widget). Off by default: while no card on the panel has such a list, it was switched off, or none is on
 /// the screen, nothing is looked up, kept or told. Only the program's name, never a window title; the panel only (the state key "activity" never
 /// reaches a device). Runs on the UI thread (FocusGuard's hook).
 /// </summary>
@@ -32,7 +32,7 @@ public sealed class ProgramInFront(Func<IntPtr, string?> nameOf, Action<string> 
     public void Follow(JsonNode? profile)
     {
         var wanted = (profile?["layouts"] as JsonObject ?? []).SelectMany(l => l.Value as JsonArray ?? []).SelectMany(p => p?["widgets"] as JsonArray ?? [])
-            .Any(w => Step.Text(w?["kind"]) == "shortcuts" && w!["config"] is JsonObject config && config["programs"] is JsonArray { Count: > 0 });
+            .Any(w => Step.Text(w?["kind"]) == "shortcuts" && w!["config"] is JsonObject config && config["programs"] is JsonArray { Count: > 0 } && config["programsOff"] is null);
         if (wanted == _wanted) return;
         _wanted = wanted;
         Current = null;

@@ -5,7 +5,7 @@ import { call, nativeAvailable } from "./bridge";
 import { preloadEditor, useOrientation, WidgetGrid } from "./Grid";
 import { useEditSession } from "./editSession";
 import { pageColumns } from "./gridUnit";
-import { changePage, panelTarget, withWidgetConfig, type LayoutTarget } from "./layoutTarget";
+import { changePage, panelTarget, withShortcutsCard, withWidgetConfig, type LayoutTarget } from "./layoutTarget";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { widgetCatalog } from "./profile";
 import { defaultFontScale, deviceFontScale, deviceIslandOn, resolveDeviceLayout, shownDeviceLayout } from "./deviceLayouts";
@@ -83,8 +83,8 @@ import { isNewsRun } from "./shell/tourRuns";
 import { useSetupRerun, useTour } from "./shell/useTour";
 import { useUsagePrompt } from "./usage/useUsagePrompt";
 import { dotInSight, usePages } from "./shell/usePages";
-import { editWidgetEvent, type EditRequest } from "./editor/entrances";
-import { LazyPanelEditor } from "./editor/lazyEditor";
+import { editorKind, editWidgetEvent, type EditRequest } from "./editor/entrances";
+import { LazyPanelEditor, LazyPanelShortcuts } from "./editor/lazyEditor";
 import { useEdgeSwipe, usePageSwipe } from "./shell/useSwipes";
 import { Dock } from "./shell/Dock";
 import { WindowGrip } from "./shell/WindowGrip";
@@ -199,8 +199,8 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
   // The open dialog, with the group of the shortcuts card whose "Alle" opened it. Every other way to a dialog – menu bar,
   // hotkeys, from one dialog to the next, closing – goes through setPanel, which knows no group: it never outlives its dialog.
   // The same for `fromStudio`: settings that a link in the dialog "Handy & Tablet" opened, which stays open below them.
-  const [{ panel, shortcutGroup, fromStudio }, setOpenPanel] = useState<{ panel: Panel; shortcutGroup?: string; fromStudio?: boolean }>({ panel: reopen ? "settings" : null });
-  const setPanel = useCallback((next: Panel) => setOpenPanel((open) => open.panel === next && !open.shortcutGroup ? open : { panel: next }), []);
+  const [{ panel, shortcutCard, fromStudio }, setOpenPanel] = useState<{ panel: Panel; shortcutCard?: Widget["config"]; fromStudio?: boolean }>({ panel: reopen ? "settings" : null });
+  const setPanel = useCallback((next: Panel) => setOpenPanel((open) => open.panel === next && !open.shortcutCard ? open : { panel: next }), []);
   // Settings opened on a given section (tour, help links); the dialog is re-created when it changes.
   const [settingsTab, setSettingsTab] = useState(reopen ?? "");
   const [widgetId, setWidgetId] = useState("");
@@ -306,7 +306,7 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
     // The network card opens the network's detail view with the speed test (widgets/hardware/).
     if (kind === "network") return openHardwareDetail({ section: "network" });
     setAudioFrom(kind === "mixer" ? widget.id : null);
-    if (kind === "shortcuts") return setOpenPanel({ panel: "shortcuts", shortcutGroup: widget.config.shortcutGroup });
+    if (kind === "shortcuts") return setOpenPanel({ panel: "shortcuts", shortcutCard: widget.config });
     const panels = { media: "media", sensors: "hardware", mixer: "audio",
       discord: "discord", agents: "agents", notifications: "notifications", limits: "agents", audiodevices: "audio",
       volume: "audio", controls: "audio" } as const;
@@ -387,7 +387,8 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
     else { closeSettings(); setEditAsk(target); }
   };
   /* ---------- first run, tour, what's new, updates ---------- */
-  // What somebody opened on a card during a step of the tour goes with the step: its editor, the mixer's list of apps.
+  // What somebody opened on a card during a step of the tour goes with the step: the mixer's list of apps. For a window the tour
+  // steps aside (`aside`, below).
   const leaveOpened = useCallback(() => { setWork(null); window.dispatchEvent(new Event(leaveLayersEvent)); }, []);
   // The tour and its offer, what's new, and the setup run again from the help (shell/useTour.ts). Its chapters follow the
   // usage: with "devices" the window is "Handy & Tablet", so the tour explains that instead of the panel's grid.
@@ -442,15 +443,15 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
   // "Widget bearbeiten" from anywhere on the PC: its page comes into view, then the card is lifted out of it.
   useWindowEvent<EditRequest>(editWidgetEvent, (request) => {
     if (device || request.device) return;
-    const here = page.widgets.some((w) => w.id === request.id), index = startTarget.pages.findIndex((pg) => pg.widgets.some((w) => w.id === request.id));
-    if (!here && index < 0) return;
+    const has = (pg: Page) => pg.widgets.some((w) => w.id === request.id), here = has(page), view = modes.find((m) => profile.layouts[m]?.some(has));
+    if (!here && !view) return;
     setPanel(null); setWidgetId(""); setWidgetFocus("");
-    if (!here) { if (mode !== "standard") selectMode("standard"); goToPage(index); }
+    if (!here && view) { if (mode !== view) selectMode(view); goToPage(profile.layouts[view].findIndex(has)); }
     setWork(request);
   });
   const worked = work ? page.widgets.find((w) => w.id === work.id) : undefined;
   // It is gone (another profile, a backup): so is its editor. A page that is only on its way into view has it in a moment.
-  const everywhere = work ? pages.some((pg) => pg.widgets.some((w) => w.id === work.id)) || startTarget.pages.some((pg) => pg.widgets.some((w) => w.id === work.id)) : true;
+  const everywhere = work ? pages.some((pg) => pg.widgets.some((w) => w.id === work.id)) || modes.some((m) => profile.layouts[m]?.some((pg) => pg.widgets.some((w) => w.id === work.id))) : true;
   // Nor does it wait unseen: once it was there and its page went, or never came, the dashboard is an ordinary one again.
   const workSeen = useRef<EditRequest | null>(null), shownWork = !!worked;
   useEffect(() => {
@@ -462,10 +463,11 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
   }, [work, shownWork, everywhere]);
   const [guide, setGuide] = useGuideRequest();
   const centerIsMain = center.main;
-  // A step about a kind of card: the first Start page with one, unless the page shown has it.
+  // A step about a kind of card: the first Start page with one, unless the page shown has it. A card with an editor counts only
+  // while a long press on it opens the menu (Grid.tsx): the step is about that.
   const showCard = useRef<(kind: WidgetKind) => void>(() => undefined);
   showCard.current = (kind) => {
-    const has = (pg: Page) => pg.widgets.some((w) => w.kind === kind), index = startTarget.pages.findIndex(has);
+    const has = (pg: Page) => pg.widgets.some((w) => w.kind === kind && !(editorKind(kind) && w.config.longPress)), index = startTarget.pages.findIndex(has);
     if (mode === "standard" && !has(page) && index >= 0) goToPage(index);
   };
   // What's new shows the Start view and turns its pages: at its end the person's own view and page are back. Not Standby:
@@ -478,6 +480,8 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
     if (was.mode !== mode && was.mode !== "standby") was.view(); else goToPage(was.page);
   });
   useEffect(() => { keepPlace(); }, [touring]);
+  // A step about the dashboard or its editor opens no window: one that is there now was opened by the person, out of the step.
+  const tourStep = tour.tourRun?.chapters[tour.tourRun.chapter]?.steps[tour.tourRun.step]?.enter, opened = !!work || !!widgetId || shownPanel !== null;
   const tourAction = useCallback((action: TourAction, card?: WidgetKind) => {
     leaveOpened();
     if (action === "start") { setPanel(null); if (mode !== "standard") selectMode("standard"); if (card) showCard.current(card); }
@@ -687,7 +691,7 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
         onEarlierTour={tour.startEarlierTour}
         onRerunSetup={() => { Setup.preload(); void rerun.start(); }}
         onEditLayout={() => void editLayout()}
-        onQuit={() => setQuitAsk(true)} audioFrom={audioFrom} shortcutGroup={shortcutGroup} onAudioClosed={() => setAudioFrom(null)} onRequest={setRequestKey}
+        onQuit={() => setQuitAsk(true)} audioFrom={audioFrom} shortcutCard={shortcutCard} onAudioClosed={() => setAudioFrom(null)} onRequest={setRequestKey}
         centerPrefer={center.prefer} centerOpenCount={center.openCount} fromStudio={fromStudio && !center.main && !setupOpen} />
       {editAsk && <EditTargetDialog target={editAsk} onClose={() => setEditAsk(null)} onPanel={editPanelLayout}
         onDevice={editDeviceLayout} onPair={() => { setEditAsk(null); openPairing(); }} />}
@@ -717,8 +721,10 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
           focus={widgetFocus}
         />
       )}
-      {work && worked && <LazyPanelEditor key={work.id} widget={worked} at={work.at} from={work.from} raster={{ ...target.raster, columns: pageColumns(page, target.raster.columns) }} gap={target.gap}
-        write={(change) => target.write((all) => withWidgetConfig(all, work.id, change))}
+      {work && worked?.kind === "shortcuts" && <LazyPanelShortcuts key={work.id} widget={worked} from={work.from} raster={{ ...target.raster, columns: pageColumns(page, target.raster.columns) }} gap={target.gap}
+        write={(change) => target.write(withShortcutsCard(work.id, change))} onClose={() => setWork(null)} />}
+      {work && worked?.kind === "custom" && <LazyPanelEditor key={work.id} widget={worked} at={work.at} from={work.from} raster={{ ...target.raster, columns: pageColumns(page, target.raster.columns) }} gap={target.gap}
+        write={(change, along) => target.write(along ? withShortcutsCard(work.id, ({ config, profile: p }) => change(config, p)) : (all) => withWidgetConfig(all, work.id, change))}
         onClose={() => setWork(null)} />}
       {activeRequest && (
         <RequestDialog
@@ -790,7 +796,7 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
       {remoteOffer.notice && <RemoteOfferCard windowUse={remoteOffer.windowUse} onLater={remoteOffer.later} onDecline={remoteOffer.decline} onSetUp={remoteOffer.setUp} />}
       {community.notice && <CommunityCard lastChance={community.lastChance} onLater={community.later} onMember={community.member} onJoin={community.join} />}
       {limitsNotice.notice && <ClaudeLimitsCard onKeep={limitsNotice.keep} onEnable={limitsNotice.enable} />}
-      {tour.tourRun && <Tour run={tour.tourRun} onAction={tourAction} onMove={tour.moveTour} onPause={tour.pauseTour} onEnd={tour.endTour} />}
+      {tour.tourRun && <Tour run={tour.tourRun} aside={(tourStep === "start" && (opened || editing)) || (tourStep === "edit" && opened)} onAction={tourAction} onMove={tour.moveTour} onPause={tour.pauseTour} onEnd={tour.endTour} />}
       {setupOpen && <Setup onCancelRerun={rerun.cancel} onFinish={(offerTour) => { rerun.finish(); setPanel(null); setEditing(false); if (offerTour) tour.offerTour(); }} />}
       {loadError && <LoadErrorDialog reason={loadError} />}
       {initError && !loadError && <InitErrorDialog reason={initError} />}

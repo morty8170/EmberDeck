@@ -112,14 +112,15 @@ export const tours: Record<string, TourStep[]> = {
   ],
   // 0.36: three widgets for the library, the way into the shortcuts' editor (a long press on the card), the mixer that shows
   // what is heard, the section "Aufnahme", and what comes from a phone. The shortcuts and the mixer card can be on another
-  // page (`card` turns to it) or nowhere: then the menu bar shows the way. Its mixer entry can be missing as well, the
+  // page (`card` turns to it) or nowhere: then the menu bar shows the way. So it does for a shortcuts card whose long press does
+  // something of its own: the pencil in the layout editor is there for every card. Its mixer entry can be missing as well, the
   // settings never are. A low mixer card has no title row, so no button there: the menu bar stands in, too, and the card
   // stays in sight either way.
   "0.36.0": [
     { enter: "edit", target: '[data-tour="add-widget"]', title: msg("Drei neue Widgets"), text: msg("„Aufnahme“, „HDR“ und „Vom Handy“ kommen erst auf dein Dashboard, wenn du sie hier hinzufügst. Hierher führt Einstellungen → Layout anpassen.") },
-    { enter: "start", card: "shortcuts", target: '[data-widget-kind="shortcuts"]', fallback: dockSettings, title: msg("Shortcuts auf dem Dashboard bauen"),
+    { enter: "start", card: "shortcuts", target: '[data-widget-kind="shortcuts"]:not([data-own-hold])', fallback: dockSettings, title: msg("Shortcuts auf dem Dashboard bauen"),
       text: msg("Drück lange auf die Karte, tippe auf „Shortcuts bearbeiten“ und wähle, was ein Knopf tun soll. Deine eigenen Widgets bearbeitest du genauso."),
-      fallbackText: msg("Füge über Einstellungen → Layout anpassen die Karte „Shortcuts“ hinzu. Dann drückst du lange darauf, tippst auf „Shortcuts bearbeiten“ und wählst, was ein Knopf tun soll.") },
+      fallbackText: msg("Unter Einstellungen → Layout anpassen hat die Karte „Shortcuts“ einen Stift. Tippe darauf und wähle, was ein Knopf tun soll. Noch keine Karte? Füge sie dort hinzu.") },
     { enter: "start", card: "mixer", target: '[data-widget-kind="mixer"] .widget-options', fallback: `${dockMixer}, [data-tour="dock"]:not(:has([aria-label="Mixer"])) [aria-label="Einstellungen"]`, also: '[data-widget-kind="mixer"] > .widget', title: msg("Der Mixer zeigt, was du hörst"),
       text: msg("Er zeigt nur noch dein Spiel und Apps, die gerade Ton machen. Mit diesem Knopf bestimmst du, welche immer da ist und welche nie."),
       fallbackText: msg("Er zeigt nur noch dein Spiel und Apps, die gerade Ton machen. Welche immer da ist und welche nie, bestimmst du oben rechts auf der Karte oder in ihren Einstellungen.") },

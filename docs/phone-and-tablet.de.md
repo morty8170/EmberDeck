@@ -319,7 +319,8 @@ Alles hat seinen festen Platz:
 
 Es gibt keinen Bearbeiten-Modus und keinen Speichern-Knopf: Jede Änderung gilt sofort, und bei **Gestalten** nimmst du
 jeden Schritt einzeln zurück. Ansehen, Drehen und Blättern ändern nichts. Solange kein Gerät gekoppelt ist, zeigt das
-Fenster ein Handy und ein Tablet **Zum Ausprobieren**; was du dort machst, wird nicht aufgehoben.
+Fenster ein Handy und ein Tablet **Zum Ausprobieren**; was du dort machst, wird nicht aufgehoben. Knöpfe in eigenen
+Widgets, die mehr tun als die fertigen Aktionen, brauchen ein gekoppeltes Gerät.
 
 ### Karten und Seiten
 

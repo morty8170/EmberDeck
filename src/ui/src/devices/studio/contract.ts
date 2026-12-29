@@ -4,7 +4,7 @@ import { createContext, useContext, type PointerEvent as ReactPointerEvent } fro
 import type { RemoteDeviceInfo } from "../../commands";
 import type { LayoutTarget } from "../../layoutTarget";
 import type { DeviceSize } from "../../preview/deviceSizes";
-import type { WidgetConfig, WidgetKind } from "../../types";
+import type { Profile, WidgetConfig, WidgetKind } from "../../types";
 import type { NewWidget } from "../layout/model";
 import type { PresetId } from "../layout/sizes";
 import type { Form, PageSet, Side } from "../layout/types";
@@ -63,6 +63,8 @@ export interface Studio {
   moveToPage(id: string, page: number): void;
   remove(id: string): void;
   changeConfig(id: string, change: (config: WidgetConfig) => void): void;
+  /** A shortcuts card and the shortcuts of the profile in one step. Nothing for a typical phone nobody has paired. */
+  changeShortcuts(id: string, change: (draft: { profile: Profile; config: WidgetConfig }) => void): void;
 }
 
 export const StudioContext = createContext<Studio | null>(null);

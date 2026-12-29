@@ -19,7 +19,7 @@ export function standbyTarget(profile: Profile, update: ProfileUpdate, portrait:
     pages,
     write: (change) => update((p) => {
       const before = JSON.stringify(p.layouts.standby);
-      const next = change(standbyPages(p.layouts.standby)).slice(0, 1).map((page) => toFinePage(page));
+      const next = change(standbyPages(p.layouts.standby), p).slice(0, 1).map((page) => toFinePage(page));
       // The view always keeps its page (the profile needs one); a change that would remove it is not written.
       if (!next.length) return;
       p.layouts.standby = next;

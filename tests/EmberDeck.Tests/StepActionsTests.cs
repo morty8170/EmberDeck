@@ -435,7 +435,7 @@ public sealed class StepActionsTests : IDisposable
         public string? Unavailable(string target) => null;
         public Task CheckAsync(string monitor, string value) { Asked.Add(monitor); return monitor == "MON-X" ? throw new InvalidOperationException(StepHdr.NotThere) : Task.CompletedTask; }
         public Task SetAsync(string monitor, string value, Action still, CancellationToken cancel) { still(); Did.Add($"hdr {monitor} {value}"); return Task.CompletedTask; }
-        public Task CaptureAsync(string what, StepOrigin origin, CancellationToken cancel) { Did.Add($"capture {what} {origin}"); return Task.CompletedTask; }
+        public Task CaptureAsync(string what, string? screen, StepOrigin origin, CancellationToken cancel) { Did.Add($"capture {what} {screen ?? "-"} {origin}"); return Task.CompletedTask; }
     }
 
     [Fact]
@@ -445,7 +445,8 @@ public sealed class StepActionsTests : IDisposable
             Assert.Equal(StepTable.NotThereYet, await Refused(json));
         var lane = new Lane();
         await Actions(lane).RunAsync(S("""{"type":"capture","target":"replay"}"""), StepOrigin.Device, CancellationToken.None);
-        Assert.Equal(["capture replay Device"], lane.Did);
+        await Actions(lane).RunAsync(S("""{"type":"capture","target":"screenshot","value":"screen:0123456789abcdef"}"""), StepOrigin.Panel, CancellationToken.None);
+        Assert.Equal(["capture replay - Device", "capture screenshot screen:0123456789abcdef Panel"], lane.Did);
     }
 
     [Fact]

@@ -35,6 +35,9 @@ public sealed record StepRun(IReadOnlyList<StepResult> Steps, Exception? Error)
 public sealed class StepFailedException(int number, string name, Exception reason)
     : InvalidOperationException($"Schritt {number} („{name}“): {Said(reason)}", reason)
 {
+    /// <summary>Its place in the chain, and what went wrong without the place.</summary>
+    internal int Index => number - 1;
+    internal Exception Reason => reason;
     private static string Said(Exception reason) => CommandErrors.Describe(reason, "shortcut.run");
 }
 
@@ -144,6 +147,20 @@ public sealed class StepRunner(IStepActions actions, ForeignSteps foreign, Func<
             turn?.Release();
             lock (_running) if (_running.TryGetValue(key, out var runs) && runs.Remove(cancel) && runs.Count == 0) _running.Remove(key);
         }
+    }
+
+    /// <summary>Runs an entry the editor shows ("Ausprobieren"), like a tap on it: the same checks, the same question. How each step
+    /// ended is the answer, so the editor can say it at the step; nothing is thrown for a step that is wrong.</summary>
+    public async Task<IReadOnlyList<StepResult>> TryAsync(JsonNode node)
+    {
+        var kinds = (node["steps"] as JsonArray)?.Select(step => Step.Text(step?["type"]) ?? "").ToList() ?? [Step.Text(node["type"]) ?? ""];
+        IReadOnlyList<StepResult> Nothing(int failed, Exception? why) =>
+            [.. kinds.Select((kind, i) => i == failed ? new StepResult(i, kind, StepState.Failed, CommandErrors.Describe(why!, "shortcut.run")) : new StepResult(i, kind, StepState.Skipped))];
+        try { return (await RunAsync(node, StepOrigin.Panel)).Steps; }
+        // The person said no, or it runs already: an answer.
+        catch (StartCancelledException) { return Nothing(-1, null); }
+        catch (StepFailedException ex) { return Nothing(ex.Index, ex.Reason); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return Nothing(0, ex); }
     }
 
     /// <summary>Nothing of a device's run goes on while Windows is locked, or once the device was removed, its rights changed or

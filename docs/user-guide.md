@@ -433,9 +433,10 @@ screen, and for a very wide widget, the widget is above and the shelf below.
   that show another colour or hide the part. A part whose look has no room on this card says so and shows its number.
 - **Button or switch** (**Knopf oder Schalter**, under **More settings**): a switch shows whether something is on, and its tap
   may do something else than what it shows, for example show a lamp and open a web page.
-- **Ask every time** (**Jedes Mal fragen**, under **More settings**): what you build starts at once, also a restart. With this
-  switch EmberDeck shows before every run what is about to happen, for the tap and for the long press separately. It is on for
-  buttons that lock, sleep, sign out, restart or shut down the PC and were there before 0.36.
+- **Ask every time** (**Jedes Mal fragen**) is under **More settings**, and in sight as soon as a button does several things or
+  would end your Windows session. What you build starts at once, also a restart; with this switch EmberDeck shows before every
+  run what is about to happen, for the tap and for the long press separately. It is on for buttons that lock, sleep, sign out,
+  restart or shut down the PC and were there before 0.36.
 - **Drag** to put something in a certain place, to sort the parts, or onto **Let go here to remove it** (**Hier loslassen
   zum Entfernen**). Nothing needs dragging: the arrows and the bin of an open part do the same.
 - **With the keyboard** arrows go from tile to tile, Enter adds, Shift and the arrows sort a part, Delete removes it,
@@ -448,7 +449,10 @@ screen, and for a very wide widget, the widget is above and the shelf below.
 **Values and buttons:** sensors, network, media, sound, Discord, the running game, time, EmberDeck itself, drives,
 battery, power plan, sleep timer, Home Assistant and a value you calculate yourself; buttons and switches for EmberDeck,
 music, the PC, Discord, your shortcuts, [audio profiles](#audio-profiles), Home Assistant and web pages; text and pictures.
-A widget holds up to twelve parts.
+Under **Buttons** (**Knöpfe**), **Apps, keys and more** (**Apps, Tasten und mehr**) has everything a
+[shortcut](#shortcuts-pc-actions-and-hotkeys) can do: start apps and games, open folders and pages, press keys, type a text,
+set the sound or HDR. **Do something else after it** (**Danach noch etwas tun**) adds more steps, for a long press as well. A
+button that starts a program shows the program's icon. A widget holds up to twelve parts.
 
 **The whole widget** (the button beside **Done**): the arrangement (**Anordnung**), **Side by side** (**Nebeneinander**),
 **Stacked** (**Untereinander**) or **Grid** (**Raster**). It stays as long as every part has room in it. On a card too flat
@@ -464,6 +468,8 @@ leaves it. A message then says that your widget was replaced, and **Undo** in it
 - **Save as a file** (**Als Datei sichern**) shortens web links to their address and path: parameters after `?`, anchors
   after `#` and a name or password before the host are left out, so a shared file does not carry access keys. A message
   says how many links were shortened.
+- The file also holds what your buttons do. Programs, folders and addresses are missing in it, because they belong to your PC;
+  choose them again on the other one.
 - **Load from a file** (**Aus Datei laden**) first shows a preview: the widget's name, its parts, the data it reads
   (sensors, media, Home Assistant entities …) and every action with what it does (switch a Home Assistant entity, open a
   web page, a PC action, an EmberDeck action, a shortcut or audio profile that is missing on this PC). Nothing is in your
@@ -572,15 +578,18 @@ screen on its panel, never from a window (a second EmberDeck copy in a window ne
 You set up shortcuts on the PC's dashboard, in the same way as [your own widgets](#your-own-widgets): hold the **Shortcuts**
 card, right-click it or press the menu key, then tap **Edit shortcuts** (**Shortcuts bearbeiten**). While you [customise the
 layout](#editing-the-layout), a pencil stands on the card, and a **+** in a free place. **Settings → Shortcuts** lists your
-cards and the shortcuts that stand **On no card** (**Auf keiner Karte**). The card of a phone or tablet is edited in the window
-**Phone & tablet**; the device itself never edits.
+cards of every view and of your devices. A shortcut **On no card** (**Auf keiner Karte**), for example one that only starts on a
+long press, is listed below them: tap it to change it. The card of a phone or tablet is edited in the window **Phone &
+tablet**; the device itself never edits.
 
 - **Choose from the shelf.** A tap puts a button onto the card:
   - **Apps**: what is open now, your games and all installed apps. A program that is not there you choose as a file.
   - **Open** (**Öffnen**): web pages, folders, files, scripts, Windows tools and settings, and bringing a window to the front.
-  - **Keys** (**Tasten**): **Press keys** (**Tasten drücken**) takes the combination as you press it, also without a keyboard
-    by tapping the keys; ready-made ones such as **Copy** (**Kopieren**); and a text EmberDeck types for you.
-  - **Capture** (**Aufnahme**): [screenshots](#screenshots).
+  - **Keys** (**Tasten**): **Your own keys** (**Eigene Tasten**) takes the combination as you press it. Without a keyboard
+    choose **Tap on the screen** (**Auf dem Bildschirm tippen**) and tap the keys in any order, F13 to F24 as well. There are
+    also ready-made ones such as **Copy** (**Kopieren**), and a text EmberDeck types for you.
+  - **Capture** (**Aufnahme**): [screenshots](#screenshots). With several screens you choose at the button which one a
+    screenshot takes: **Where you are working** (**Wo du gerade arbeitest**) or **Always the same one** (**Immer derselbe**).
   - **PC**: music and sound, screens, the PC, EmberDeck and, if they are set up, Discord, Home Assistant, Spotify, Claude Code
     and Codex (all optional).
   - **Several** (**Mehreres**): ready-made sequences such as **Good night** (**Gute Nacht**), or put one together yourself.
@@ -592,14 +601,19 @@ cards and the shortcuts that stand **On no card** (**Auf keiner Karte**). The ca
   sort, twelve at most, with pauses of 60 seconds in all. Locking, sleeping, restarting, shutting down and turning the
   screens off always stay the last step.
 - **Try it out** (**Ausprobieren**) runs the button right there and shows at each step whether it worked; after a mistake it
-  goes on from that step. Sleep, hibernate, sign out, restart and shut down are left out then.
-- **A card has its own choice of buttons** as soon as you change something on it; until then it shows all shortcuts or a
-  group. A button that stands in several places is one shortcut: change it once, and it changes everywhere. The editor says so.
-- **Shortcuts of their own for programs** (**Eigene Shortcuts je Programm**, off by default) is under **Set up the whole card**
-  (**Ganze Karte einstellen**), beside **Done**. While a program you choose is in front, the card shows the buttons you set up
-  for it. It works on the PC; phones and tablets show the normal ones.
-- **More settings** (**Mehr einstellen**) has **Ask every time**, the group, the place on the card and, for programs and scripts,
-  start arguments and start folder.
+  goes on from that step. Sleep, hibernate, sign out, restart and shut down are left out then; the editor says which step it
+  leaves out.
+- **Every card has its own choice of buttons.** A new button appears only on the card you add it to. If a card should show
+  every shortcut, also ones that come later, choose **All shortcuts** (**Alle Shortcuts**) under **Set up the whole card**
+  (**Ganze Karte einstellen**), beside **Done**; your own choice is kept meanwhile. A button that stands in several places is
+  one shortcut: change it once, and it changes everywhere. The editor says so.
+- **Shortcuts of their own for programs** (**Eigene Shortcuts je Programm**, off by default) is under **Set up the whole
+  card** as well. While a program you choose is in front, the card shows the buttons you set up for it and, where it has room,
+  the program's name above them. **All other programs** (**Alle anderen Programme**) stands for the usual buttons. It works on
+  the PC; phones and tablets show the usual ones.
+- **More settings** (**Mehr einstellen**) has the group, the place on the card and, for programs and scripts, start arguments
+  and start folder. **Ask every time** (**Jedes Mal fragen**) is there as well, and in sight as soon as a button does several
+  things or would end your Windows session.
 
 What starts, and when EmberDeck asks:
 
@@ -643,7 +657,7 @@ What starts, and when EmberDeck asks:
 - News feeds of an imported profile that point into your home network (a name without a dot, `.local` and similar, or
   a private IP address) are not fetched until you press **Allow fetching** in the widget.
 
-A key combination joins keys with `+`, for example `Ctrl+Shift+M`, `Alt+Left` or `RCtrl+Num7` (up to five keys).
+A key combination has up to five keys, for example `Ctrl+Shift+M`, `Alt+Left` or `RCtrl+Num7`.
 Allowed are letters, digits, `F1`–`F24`, `Ctrl`/`Alt`/`Shift`/`Win` (also `RCtrl`, `RAlt`, `RShift`), the arrow keys
 `Up`/`Down`/`Left`/`Right`, `Home`/`End`/`PgUp`/`PgDn`, `Ins`/`Del`, `Tab`, `Space`, `Backspace`, `Enter`, `Esc`,
 `PrintScreen`, `Pause`, `ScrollLock`, the number pad `Num0`–`Num9`, `NumPlus`, `NumMinus`, `NumMultiply`, `NumDivide`, `NumDecimal`

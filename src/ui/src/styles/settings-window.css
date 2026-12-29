@@ -37,15 +37,6 @@
 }
 /* From editors.css: */
 .shortcut-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin-top: 12px; }
-.shortcut-card.add { border-style: dashed; color: var(--accent); }
-.shortcut-card-edit { color: var(--muted); }
-.shortcut-editor-head { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
-.shortcut-preview { display: flex; gap: 14px; align-items: flex-end; }
-.shortcut-preview .shortcut-preview-tile { width: 64px; height: 64px; margin-bottom: 18px; }
-.shortcut-types { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.shortcut-types.compact { margin-bottom: 18px; }
-.editor-hint { margin: 8px 0 14px; }
-.shortcut-advanced { margin-top: 8px; }
 .mode-rules { display: flex; flex-direction: column; gap: 10px; margin: 8px 0 18px; }
 .mode-rule { background: #2a252b; border: 1px solid #51464e; border-radius: 18px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
 .mode-rule.off { opacity: .6; }

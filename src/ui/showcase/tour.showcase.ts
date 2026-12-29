@@ -7,8 +7,8 @@
 // that is paused and goes on. Needs a Debug host with an empty --data-dir and --inspect-ui (EMBERDECK_SHOWCASE_PORT); the
 // pictures go to EMBERDECK_SHOWCASE_OUT. TOUR_RUNS picks "tour:usage:devices:lang:size:cards", any part may be empty (all of
 // them), several separated by spaces: "first:devices:3:en:800x480 news::0". Cards, what's new only: the shortcuts and the
-// mixer card on the page shown ("here", also when left empty), on another one ("away"), nowhere ("none"), or a mixer card
-// without its title row ("plain"). TOUR_LOOKS is the design, the brightness and the text size, "classic-dark-100
+// mixer card on the page shown ("here", also when left empty), on another one ("away"), nowhere ("none"), a mixer card
+// without its title row ("plain"), or a shortcuts card whose long press does something of its own ("taken"). TOUR_LOOKS is the design, the brightness and the text size, "classic-dark-100
 // glass-light-140". After what's new the dashboard has to be as before. TOUR_MINUTES starts no further one after that time
 // and names those left out. TOUR_TRY=1 also does in "Handy & Tablet" what the cards say (drag a widget, choose a size,
 // turn, add a page), with the tour running.
@@ -83,7 +83,8 @@ function placeCards(p: Profile, cards: string) {
   const [first] = p.layouts.standard, card = (kind: Widget["kind"], x: number): Widget => ({ ...newWidget(kind), id: `demo-${kind}`, x, y: 3, w: 3, h: 3 });
   first.widgets = first.widgets.filter((w) => w.kind !== "shortcuts" && w.kind !== "controls");
   const mixer = card("mixer", 6), both = [cards === "plain" ? { ...mixer, config: { hideTitle: true } } : mixer, card("shortcuts", 9)];
-  if (cards === "here" || cards === "plain") first.widgets.push(...both); else first.widgets.push(card("timer", 6), card("volume", 9));
+  if (cards === "taken") both[1].config = { longPress: { kind: "deck", action: "micMute" } };
+  if (cards === "here" || cards === "plain" || cards === "taken") first.widgets.push(...both); else first.widgets.push(card("timer", 6), card("volume", 9));
   if (cards === "away") p.layouts.standard.push({ id: "demo-clock", name: "Demo", widgets: [newWidget("clock")] }, { id: "demo-own", name: "Demo", widgets: both });
 }
 function profileOf({ tour, lang, cards, look }: Run): Profile {
@@ -284,11 +285,36 @@ async function attempt(title: string, shot: Shot) {
     await page.locator("[data-tour=device-pages] .st-page-add button").click(); await page.waitForTimeout(600);
     return `pages ${before} -> ${await pages.count()}`;
   }
-  // What's new in 0.36: the library, and the list of apps beside the mixer card. "Weiter" has to close them again (left).
-  if (/Drei neue|Three new|Mixer zeigt|mixer shows/.test(title)) {
-    const [x, y] = await center(".tour-ring");
-    await page.mouse.click(x, y); await page.waitForTimeout(900); await shot("tapped");
-    return `opened: ${await open36()}`;
+  // What's new in 0.36: every way a card names, up to its end. A window that opens has the tour out of its way until it is
+  // closed; the menu of a long press and the mixer's list of apps lie over the shade.
+  if (/Drei neue|Three new|Shortcuts auf|Build shortcuts|Mixer zeigt|mixer shows/.test(title)) {
+    const said: string[] = [], [x, y] = await center(".tour-ring");
+    const onTop = (selector: string) => page.evaluate((s) => { const b = document.querySelector(s)?.getBoundingClientRect(); return !!b && !!document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest(s); }, selector);
+    const free = async (what: string, selector: string) => { await page.waitForTimeout(1200); await shot(what); said.push(`${what}: ${await onTop(selector) && !(await page.locator(".tour").count())}`); };
+    const editor = async () => { await free("editor", ".we-layer"); await page.locator(".we-layer .we-done").click(); await page.locator(".we-layer").waitFor({ state: "detached" }); };
+    const dock = await page.evaluate(([px, py]) => !!document.elementFromPoint(px, py)?.closest("[data-tour=dock]"), [x, y]), shortcuts = /hortcuts/.test(title), hold = shortcuts && !dock;
+    await page.mouse.move(x, y); await page.mouse.down(); await page.waitForTimeout(hold ? 750 : 40); await page.mouse.up();
+    if (hold) {
+      await page.waitForTimeout(700); await shot("held");
+      said.push(`menu: ${await onTop(".card-menu > button[data-autofocus]")}`);
+      await page.locator(".card-menu > button[data-autofocus]").click();
+      await editor();
+    } else if (shortcuts) {
+      // The settings, then "Layout anpassen", the first of their actions, and the pencil on the card, if there is one.
+      await free("settings", ".dialog");
+      await page.locator(".settings-actions > button").first().click();
+      await free("arranging", ".edit-bar");
+      if (await page.locator("[data-widget-kind=shortcuts] .card-pencil").count()) { await page.locator("[data-widget-kind=shortcuts] .card-pencil").click(); await editor(); }
+      await page.locator("[data-tour=dock] .primary-action").click();
+    } else if (/ixer/.test(title) && !dock) {
+      await page.waitForTimeout(900); await shot("list");
+      said.push(`list: ${await onTop(".mixer-apps-panel")}`);
+    } else {
+      await free("window", ".dialog");
+      await page.locator(".dialog-header > button.icon-button, .dialog-header button:is([aria-label=Schließen], [aria-label=Close])").last().click();
+    }
+    await page.locator(".tour-card").waitFor();
+    return said.join(", ");
   }
   return "";
 }
@@ -339,14 +365,17 @@ test("the tour", async () => {
           await rest();
           const then = await measure();
           console.log(`   tried: ${did} | ring ${then.ring ?? "-"} | card ${then.card}${then.bad.length ? ` | !! ${then.bad.join("; ")}` : ""}`);
-          problems.push(...then.bad.map((what) => `${name} ${n} "${now.title}", tried: ${what}`));
+          problems.push(...then.bad.map((what) => `${name} ${n} "${now.title}", tried: ${what}`), ...(did.includes("false") ? [`${name} ${n} "${now.title}", tried: ${did}`] : []));
           await shot("tried");
         }
       }
       const ring = now.ring?.split(",").map(Number);
       // A guided step moves on with a real tap on its control.
       if (now.waits && ring) await page.mouse.click(ring[0] + ring[2] / 2, ring[1] + ring[3] / 2);
-      else await page.locator(".tour-card .tour-actions button").last().click();
+      else {
+        if (tries && await open36() === ".mixer-apps-panel") { await page.mouse.click(4, 4); await page.locator(".mixer-apps-panel").waitFor({ state: "detached" }); }
+        await page.locator(".tour-card .tour-actions button").last().click();
+      }
       await page.waitForTimeout(80);
       if (!(await page.locator(".tour-card").count()) && !(run.tour === "older" && await nextOlder(run))) break;
     }

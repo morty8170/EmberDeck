@@ -35,8 +35,8 @@ export interface TourStep {
   waitFor?: "click";
   /** State the app should be in before this step is shown. */
   enter?: TourAction;
-  /** With `enter: "start"`: the kind of card the step is about. When the page shown has none, the first Start page with one
-   *  comes into view; the what's-new tour goes back to the person's page at its end (App.tsx). */
+  /** With `enter: "start"`: the kind of card the step is about (one with a menu on a long press, where the kind has an editor).
+   *  When the page shown has none, the first Start page with one comes into view; the what's-new tour goes back to the person's page at its end (App.tsx). */
   card?: WidgetKind;
   /** Only where phones or tablets are used (a what's-new step, forUsage in newsTour.ts). */
   devicesOnly?: true;

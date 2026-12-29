@@ -9,10 +9,12 @@ vi.mock("../DeckContext", async (original) => ({ ...(await original<object>()), 
 import { fakeDeck } from "../test/fakeDeck";
 import { defaultProfile } from "../profile";
 import { useActionRunner } from "../CustomWidget";
-import { fullGrid, shortcutGrid, ShortcutsWidget } from "./Shortcuts";
+import { linesOf } from "../textWidth";
+import { fullGrid, nameFit, namesNeed, shortcutGrid, ShortcutsWidget } from "./Shortcuts";
 import { allByRole, cleanup, click, getByRole, queryByRole, render } from "../test/dom";
 import { asRole } from "../test/roles";
 import type { Profile } from "../types";
+import { WidgetIdContext } from "../widgetContext";
 
 function profileWith(shortcuts: Profile["shortcuts"]) {
   const profile = defaultProfile();
@@ -54,6 +56,37 @@ describe("Panel shortcut sizes", () => {
   });
   it("reserves the only place for All on a tiny card", () => {
     expect(shortcutGrid(10, 106, 52, 8, 8)).toEqual({ cols: 1, rows: 1 });
+  });
+});
+
+describe("A name on a tile", () => {
+  /** As wide as half a letter's height, each one. */
+  const em = (text: string) => text.length * .56;
+  const lines = (style: ReturnType<typeof nameFit>) => style?.WebkitLineClamp ?? 1, letters = (style: ReturnType<typeof nameFit>, usual: number) => parseFloat(String(style?.fontSize ?? usual));
+  it("stays as it is where it has room", () => {
+    expect(nameFit("Mikro stumm", 155, 124, 18, false, em)).toBeUndefined();
+    expect(nameFit("Chat", 68, 60, 12, false, em)).toBeUndefined();
+  });
+  it("takes a second line where the tile is high enough, else smaller letters, never below 12 px", () => {
+    // 800 x 480: tiles of 92 px, where "Mikro stumm" was cut off.
+    expect(lines(nameFit("Mikro stumm", 92, 90, 14, false, em))).toBe(2);
+    expect(letters(nameFit("Mikro stumm", 92, 90, 14, false, em), 14)).toBe(14);
+    expect([lines(nameFit("Mikro stumm", 92, 60, 14, false, em)), lines(nameFit("Mikro stumm", 92, 67, 14, false, em))]).toEqual([1, 2]);
+    for (const [w, h, font] of [[68, 60, 12], [92, 60, 14], [92, 90, 21]] as const) expect(letters(nameFit("Mikro stumm", w, h, font, false, em), font)).toBeGreaterThanOrEqual(12);
+  });
+  it("one line with large text gets smaller letters on a low tile, and keeps them on a high one", () => {
+    expect(letters(nameFit("Browser", 130, 63, 22.26, false, em), 22.26)).toBeLessThanOrEqual(19.2);
+    expect(nameFit("Browser", 130, 90, 22.26, false, em)).toBeUndefined();
+    expect(nameFit("Browser", 160, 44, 20, true, em)).toBeUndefined();
+  });
+  it("one long word gets smaller letters before it is cut", () => {
+    const style = nameFit("Spieleabend", 92, 90, 14, false, em);
+    expect([lines(style), letters(style, 14) < 14, letters(style, 14) >= 12, style?.letterSpacing]).toEqual([1, true, true, undefined]);
+    // In the least letters they stand a little closer together.
+    expect(nameFit("Spieleabend", 78, 70, 12, false, em)).toEqual({ letterSpacing: "-.03em" });
+  });
+  it("beside the symbol there is only one line", () => {
+    expect(lines(nameFit("Nicht stören bitte", 110, 46, 14, true, em))).toBe(1);
   });
 });
 
@@ -118,7 +151,7 @@ describe("Shortcuts card on the panel", () => {
   it("lays out what fits and names what “Alle” shows, with the group; it follows the card's size", async () => {
     size = { width: 200, height: 44 };
     const open = vi.fn();
-    const host = await render(<ShortcutsWidget group="Spiele" onOpen={open} />);
+    const host = await render(<ShortcutsWidget config={{ shortcutGroup: "Spiele" }} onOpen={open} />);
     const grid = host.querySelector<HTMLElement>(".quick-shortcuts")!;
     expect(grid.style.gridTemplateColumns).toBe("repeat(2, minmax(0, 1fr))");
     expect(tiles()).toEqual(["Spiel 1"]);
@@ -150,6 +183,21 @@ describe("Shortcuts card on the panel", () => {
     } finally { asRole("panel"); }
   });
 
+  it("comes to rest on a card of any size, also where only “Alle” has room and no name says how large the letters are", async () => {
+    const names = ["Browser", "Einkaufsliste öffnen", "Aufnahme starten", "Mikro stumm", "Nachrichten", "PC sperren", "Task-Manager", "Datei speichern", "Energiesparen", "Nächster Titel", "Bildschirme aus", "Lautstärke"];
+    fakeDeck.reset({ profile: profileWith(names.map((label, i) => ({ id: `n${i}`, label, type: "url", target: "https://example.com/" }) as Profile["shortcuts"][number])) });
+    const letters = document.head.appendChild(document.createElement("style"));
+    // As the styles do: other letters and gaps beside the symbol.
+    letters.textContent = ".shortcut-grid{column-gap:12px;row-gap:12px} .shortcut-button>span{font-size:14px;font-weight:600} [data-beside] .shortcut-button>span{font-size:13px;font-weight:500}";
+    try {
+      for (let width = 60; width <= 420; width += 14) for (const height of [44, 52, 64, 92, 120, 156]) {
+        size = { width, height };
+        await render(<ShortcutsWidget />);
+        expect(allByRole("button").length, `${width} x ${height}`).toBeGreaterThan(0);
+        cleanup();
+      }
+    } finally { letters.remove(); }
+  });
   it("without a group counts and names every shortcut", async () => {
     size = { width: 200, height: 44 };
     await render(<ShortcutsWidget />);
@@ -157,7 +205,7 @@ describe("Shortcuts card on the panel", () => {
   });
 
   it("the dialog behind “Alle” shows the card's group only, or every shortcut", async () => {
-    await render(<ShortcutsWidget expanded group="Spiele" />);
+    await render(<ShortcutsWidget expanded config={{ shortcutGroup: "Spiele" }} />);
     expect(tiles()).toEqual(["Spiel 1", "Spiel 2", "Spiel 3", "Spiel 4", "Spiel 5"]);
     cleanup();
     await render(<ShortcutsWidget expanded />);
@@ -165,24 +213,50 @@ describe("Shortcuts card on the panel", () => {
   });
 });
 
+describe("a grid that knows the names it holds", () => {
+  const em = (text: string) => text.length * .53, labels = ["Browser", "Einkaufsliste öffnen", "Aufnahme starten", "Open shopping list", "Mikro stumm"], need = namesNeed(labels, em);
+  it("never makes a tile on which one of them would be cut off, whatever the size of the card", () => {
+    for (let w = 150; w <= 900; w += 13) for (let h = 50; h <= 420; h += 11) for (const count of [5, 9, 16, 24]) {
+      const { cols, rows } = shortcutGrid(count, w, h, 8, 8, need), tw = Math.floor((w - (cols - 1) * 8) / cols), th = Math.floor((h - (rows - 1) * 8) / rows), beside = th < 60 && tw >= 108;
+      if (cols === 1 || th < 44) continue;
+      for (const label of labels) {
+        const style = nameFit(label, tw, th, 14, beside, em), size = parseFloat(String(style?.fontSize ?? 14)), room = tw - (beside ? 34 : 8), lines = style?.WebkitLineClamp === 2 ? 2 : 1;
+        expect(linesOf(label, room / (size * (style?.letterSpacing ? .95 : 1)), em), `${label} on ${tw} x ${th}`).toBeLessThanOrEqual(lines);
+      }
+    }
+  });
+  it("a very long name does not take the others' places", () => {
+    const long = namesNeed(["Ein wirklich sehr langer Name für einen einzigen Knopf"], em);
+    expect(shortcutGrid(8, 600, 300, 8, 8, long).cols).toBeGreaterThanOrEqual(4);
+  });
+});
+
 describe("Shortcuts widget with a group", () => {
-  it("shows an empty state with a way to the settings when the group has no shortcut", async () => {
-    const opened: string[] = [];
-    const listen = (event: Event) => opened.push((event as CustomEvent<string>).detail);
-    window.addEventListener("emberdeck:open-settings", listen);
+  it("an empty card says so and leads into its editor, whether its group or its own choice is empty, or there are none at all", async () => {
+    const opened: string[] = [], listen = (event: Event) => opened.push((event as CustomEvent<{ id: string }>).detail.id);
+    window.addEventListener("emberdeck:edit-widget", listen);
+    const card = (config: object) => render(<WidgetIdContext.Provider value="own"><ShortcutsWidget config={config} /></WidgetIdContext.Provider>);
     try {
-      await render(<ShortcutsWidget group="Leer" />);
+      await card({ shortcutGroup: "Leer" });
       expect(document.body.textContent).toContain("Keine Shortcuts in der Gruppe Leer");
       expect(queryByRole("button", "Audio")).toBeNull();
       await click(getByRole("button", "Shortcuts bearbeiten"));
-      expect(opened).toEqual(["shortcuts"]);
-    } finally { window.removeEventListener("emberdeck:open-settings", listen); }
+      cleanup();
+      await card({ shortcutIds: [] });
+      expect(document.body.textContent).toContain("Platz für deine Favoriten");
+      await click(getByRole("button", "Shortcuts aussuchen"));
+      cleanup();
+      fakeDeck.reset({ profile: profileWith([]) });
+      await card({});
+      await click(getByRole("button", "Shortcuts aussuchen"));
+      expect(opened).toEqual(["own", "own", "own"]);
+    } finally { window.removeEventListener("emberdeck:edit-widget", listen); }
   });
 
   it("says on a phone only that there are none: it sets nothing up", async () => {
     asRole("remote");
     try {
-      await render(<ShortcutsWidget group="Leer" />);
+      await render(<ShortcutsWidget config={{ shortcutGroup: "Leer" }} />);
       expect(document.body.textContent).toBe("Keine Shortcuts in der Gruppe LeerAm PC einrichten.");
       cleanup();
       fakeDeck.reset({ profile: profileWith([]) });
@@ -193,7 +267,7 @@ describe("Shortcuts widget with a group", () => {
   });
 
   it("lists the group's shortcuts and no empty state when the group has some", async () => {
-    await render(<ShortcutsWidget group="Spiele" />);
+    await render(<ShortcutsWidget config={{ shortcutGroup: "Spiele" }} />);
     expect(getByRole("button", "Example game")).toBeTruthy();
     expect(queryByRole("button", "Audio")).toBeNull();
     expect(document.body.textContent).not.toContain("Keine Shortcuts in der Gruppe");
@@ -201,7 +275,7 @@ describe("Shortcuts widget with a group", () => {
 
   it("keeps the general empty state when there are no shortcuts at all", async () => {
     fakeDeck.reset({ profile: profileWith([]) });
-    await render(<ShortcutsWidget group="Leer" />);
+    await render(<ShortcutsWidget config={{ shortcutGroup: "Leer" }} />);
     expect(document.body.textContent).toContain("Platz für deine Favoriten");
     expect(document.body.textContent).not.toContain("Keine Shortcuts in der Gruppe");
   });

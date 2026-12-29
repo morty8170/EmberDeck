@@ -12,7 +12,7 @@ public partial class MainWindow
     /// them; src/ui/src/bridgeContract.test.ts reads these entries).</summary>
     private BridgeCommands Commands() => new()
     {
-        { "init", _ => { ReleasePreviewLeases(); return new { profile = _profile, snapshot = _publisher.Snapshot, requests = _requests.Read(), notifications = _notifications.Read(), version = AppInfo.Version, app = AppInfo.Describe(_args.Contains("--first-run"), language: Loc.Initial(_args), updates: AppInfo.TakeInstallerUpdateMode(), installerUsage: AppInfo.TakeInstallerUsage() is { } usage ? RemoteConfig.UsageText(usage) : null, installerCommunity: AppInfo.TakeInstallerCommunity()), profileError = _profile == null ? _profiles.Unreadable : null, profileRecovered = _profiles.RecoveredFrom }; } },
+        { "init", _ => { ReleasePreviewLeases(); _programInFront?.Show(false); return new { profile = _profile, snapshot = _publisher.Snapshot, requests = _requests.Read(), notifications = _notifications.Read(), version = AppInfo.Version, app = AppInfo.Describe(_args.Contains("--first-run"), language: Loc.Initial(_args), updates: AppInfo.TakeInstallerUpdateMode(), installerUsage: AppInfo.TakeInstallerUsage() is { } usage ? RemoteConfig.UsageText(usage) : null, installerCommunity: AppInfo.TakeInstallerCommunity()), profileError = _profile == null ? _profiles.Unreadable : null, profileRecovered = _profiles.RecoveredFrom }; } },
         { "profile.preserve", _ => new { file = _profiles.Preserve() } },
         { "profile.backup.read", _ => _profiles.ReadBackup() },
         { "ui.error", args => _uiErrors.Record(args) },
@@ -94,6 +94,12 @@ public partial class MainWindow
         { "shortcut.run", async args => await RunShortcutAsync(args) },
         // A saved shortcut by its id only (target, arguments and start folder from the saved profile).
         { "shortcut.start", async args => await StartShortcutAsync(args) },
+        { "shortcut.try", async args => await TryShortcutAsync(args) },
+        { "shortcut.cancel", args => Steps.Cancel(Arg.Str(args, "id")) },
+        // The shortcut editor's list (Services/Steps/ProgramList.cs), and a card with buttons for the program in front.
+        { "programs.follow", args => FollowProgram(Arg.Flag(args, "shown")) },
+        { "programs.list", async args => await Programs.ReadAsync(Arg.Flag(args, "renew")) },
+        { "programs.icon", async args => await ProgramIconAsync(Arg.Str(args, "id")) },
         // A built widget's block by widget and block id: sent by phones and tablets (MainWindow.DeviceStart.cs).
         { "custom.run", _ => CustomRunOnPanel() },
         { "codex.connect", async _ => await ConnectCodexAsync() },

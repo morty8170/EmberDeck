@@ -40,6 +40,8 @@ export function topOverlay(): HTMLElement | null {
   return top;
 }
 
+/** Whether a layer lies over this fixed one (a menu over the tour's shade). */
+export const layerAbove = (element: HTMLElement | null) => { const top = topOverlay(); return !!element && !!top && level(top) > level(element); };
 export const isTopOverlay = (element: HTMLElement | null) => !!element && topOverlay() === element;
 
 const candidates = 'a[href],area[href],button,input:not([type="hidden"]),select,textarea,summary,iframe,[contenteditable="true"],[tabindex],[role="switch"],[role="radio"]';

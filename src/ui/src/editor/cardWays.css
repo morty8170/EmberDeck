@@ -2,6 +2,9 @@
    arranged. The pencil lies inside its card, so it is clear which one it belongs to. */
 /* Takes the press that closes a menu, so it does nothing else (Menu.tsx). */
 .app .menu-shield { position: fixed; inset: 0; z-index: 319; touch-action: none; }
+/* The tour asks for this very press: its shade lies below the menu then. */
+.app:has(.tour) .menu-shield { z-index: calc(var(--z-tour) + 1); }
+.app:has(.tour) .card-menu { z-index: calc(var(--z-tour) + 2); }
 .app .card-menu { display: grid; gap: 2px; min-width: 232px; padding: 8px; }
 .card-menu-name { padding: 6px 12px 8px; color: var(--u-dim); font-size: max(13px, calc(13px * var(--font-scale))); font-weight: 600; overflow-wrap: anywhere; }
 .app :is(.card-menu, .we-menu) > button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 0 14px; border: 0; border-radius: 13px; background: none; color: var(--u-ink); font-size: max(15px, calc(15px * var(--font-scale))); font-weight: 600; text-align: left; }
@@ -17,3 +20,6 @@
 .app .grid-stack-item > .card-pencil:focus-visible > span { outline: 2px solid var(--u-ink); outline-offset: 2px; }
 /* A card in the hand carries no buttons. */
 .grid-stack-item:is(.ui-draggable-dragging, .ui-resizable-resizing) > .card-pencil { visibility: hidden; }
+/* The free place of a shortcuts card, only while the layout is arranged. */
+.app .grid-stack-item > .card-plus { position: absolute; z-index: 5; display: grid; place-items: center; min-width: 44px; min-height: 44px; margin: 0; padding: 0; border: 2px dashed color-mix(in srgb, var(--u-ink) 50%, transparent); background: color-mix(in srgb, var(--u-base) 55%, transparent); color: var(--u-ink); }
+.app .grid-stack-item > .card-plus[hidden] { display: none; }

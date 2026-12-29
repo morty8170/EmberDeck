@@ -1,22 +1,29 @@
 // One part of an own widget, opened at the left where the shelf was: its name, how it looks (with its real value), how large,
 // when it turns red, or what a tap does. Everything needed seldom stands below "Mehr". A choice counts at once.
 import "../../locales/en-editors";
+import "../../locales/en-shortcut-editor";
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChartSpline, CircleHelp, Copy, ImagePlus, Plus, Trash2, X } from "lucide-react";
-import { everyTime, withEveryTime } from "../../actions/asking";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChartSpline, CircleHelp, Copy, ImagePlus, Play, Plus, Square, Trash2, X } from "lucide-react";
+import { everyTime, setEveryTime, withEveryTime } from "../../actions/asking";
 import { asksOnce } from "../../actions/catalogue";
 import { fromAction } from "../../actions/fromAction";
 import { useBlockData } from "../../CustomWidget";
 import { useProfile } from "../../DeckContext";
-import { actionLabel, formatReading, isOnOffSource, newerBlock, readSource, type Action, type Block, type Context, type CustomWidget, type DataSource, type Rule } from "../../custom";
+import { actionLabel, formatReading, isOnOffSource, newerBlock, readSource, startsPicture, type Action, type Block, type Context, type CustomWidget, type DataSource, type Rule } from "../../custom";
 import { RateGraph } from "../../extraWidgets";
 import { t } from "../../i18n";
 import { needsNewer } from "../../newer";
+import type { Shortcut } from "../../types";
 import { unitText, withUnit } from "../../numberFormat";
 import { Choices, ChosenCard, ColorField, decimalText, Field, Fold, NameInput, StepRow, SwitchRow, TypedInput } from "../controls";
-import { signNames } from "../signNames";
-import { signIcon, signs } from "../signs";
+import { Doing, ProgramFields, type DoingProps } from "../shortcuts/Doing";
+import { endsSession, say, stepsOf, type Known } from "../shortcuts/steps";
+import { SignPicker } from "../SignPicker";
+import { focusOn } from "../way";
+import { useTrial } from "../shortcuts/useTrial";
+import { signIcon } from "../signs";
 import { isNumber, limitStep, lookOf, warnColor, warningOf, withLimit, withLook, withWarning, type Look } from "./customDoc";
+import { ownEntry, type Does } from "./ownEntry";
 import { asButton, asSwitch, instead, type SwapWhat } from "./swap";
 import { sameAction, siteName, webAddress, type Thing } from "./things";
 
@@ -39,14 +46,17 @@ function LookPicture({ look, text, unit, fraction, history }: { look: Look; text
   return number;
 }
 
-/** Whether what a tap or a long press does asks before it starts. The person's own never does unless they want it; a shortcut has this
- * switch itself. */
-function AskSwitch({ action, onChange }: { action: Action | undefined; onChange: (action: Action) => void }) {
-  const step = action && fromAction(action);
-  if (!step) return null;
-  const every = everyTime(step);
-  return <SwitchRow label={t("Jedes Mal fragen")} checked={every} onChange={(on) => onChange(withEveryTime(action, on))}
-    detail={every ? t("Zeigt vor jedem Start, was gleich passiert.") : asksOnce(step) ? t("Aus einer Datei: fragt nur beim ersten Start.") : t("Startet sofort.")} />;
+/** The way to everything a shortcut can do; without it (a phone nobody has paired) a button keeps to the ready-made ones. */
+export interface More { known: Known; change: (does: Does, change: (entry: Shortcut) => Shortcut) => void; steps: (does: Does, change: (steps: ReturnType<typeof stepsOf>) => ReturnType<typeof stepsOf>, then?: () => void) => void }
+
+/** What a shortcut of its own does, step by step, and trying it out. */
+function OwnDoing({ entry, does, known, first, onSteps, onSwap }: { entry: Shortcut; does: Does; known: Known; first?: number; onSteps: DoingProps["onSteps"]; onSwap: (what: SwapWhat) => void }) {
+  const trial = useTrial(entry), steps = stepsOf(entry), many = steps.length > 1, left = steps.find(endsSession), outcome = many ? undefined : trial.states.get(0), nameOf = (step: number | "next"): SwapWhat => (step === "next" || many ? `${does}:${step}` : does);
+  return <><Doing steps={steps} known={known} trial={trial.states} first={first} swapName={nameOf} onSteps={onSteps} onSwap={(step) => onSwap(nameOf(step))} onNext={() => onSwap(`${does}:next`)} onAgain={(from) => trial.start(from)} />
+    {steps.some((step) => !endsSession(step)) && <button type="button" className="we-quiet" onClick={() => (trial.running ? trial.stop() : trial.start())}>{trial.running ? <Square size={16} fill="currentColor" aria-hidden="true" /> : <Play size={16} fill="currentColor" aria-hidden="true" />}{trial.running ? t("Stopp") : t("Ausprobieren")}</button>}
+    {many && left && <p className="we-hint">{t("Ausprobieren lässt „{name}“ aus.", { name: say(left, known).name })}</p>}
+    {outcome?.state === "failed" && <p className="we-wrong" role="alert">{outcome.error || t("Das hat gerade nicht geklappt.")}</p>}
+    <p className="sr-only" role="status">{trial.running ? t("Läuft …") : outcome?.state === "done" ? t("Hat geklappt.") : ""}</p></>;
 }
 
 export interface PartDetailProps {
@@ -71,10 +81,11 @@ export interface PartDetailProps {
   curve?: readonly number[];
   /** What was just chosen for it on the shelf: that is in sight again. */
   back?: SwapWhat;
+  more?: More;
 }
 const wrongAddress = (text: string) => (webAddress(text) ? null : t("Das ist keine Webadresse. Sie sieht zum Beispiel so aus: example.com"));
 const numberIn = (text: string) => (text.trim() ? Number(text.trim().replace(",", ".")) : NaN), wrongNumber = (text: string) => (Number.isFinite(numberIn(text)) ? null : t("Das ist keine Zahl."));
-export function PartDetail({ block, custom, things, sizesOf, plain, change, onBack, onSwap, onPicture, onCopy, onRemove, onMove, full, across, curve, back }: PartDetailProps) {
+export function PartDetail({ block, custom, things, sizesOf, plain, change, onBack, onSwap, onPicture, onCopy, onRemove, onMove, full, across, curve, back, more }: PartDetailProps) {
   const profile = useProfile(), look = lookOf(block), newer = newerBlock(block), { type, source } = block;
   const { ctx, history } = useBlockData({ layout: "row", blocks: newer ? [] : [{ ...block, ...(look ? { type: "graph" } : {}) }] });
   const [symbols, showSymbols] = useState(false), body = useRef<HTMLDivElement>(null);
@@ -93,7 +104,19 @@ export function PartDetail({ block, custom, things, sizesOf, plain, change, onBa
   const kinds: readonly Look[] = !look ? [] : !word ? ["value", "ring", "bar", "graph"] : look === "value" ? [] : ["value", look];
   const shown = thingOfSource(things, source), does = thingOfAction(things, block.action, type), long = thingOfAction(things, block.longAction);
   const named = (action: Action | undefined) => (action?.kind === "url" ? siteName(action.url) : actionLabel(action, profile.shortcuts, profile.settings.audioProfiles));
-  const Sign = (type === "button" && signIcon(block.sign)) || does?.icon || shown?.icon || CircleHelp;
+  const Sign = (type === "button" && signIcon(block.sign)) || does?.icon || shown?.icon || CircleHelp, picture = startsPicture(block, profile.shortcuts);
+  /** What it does as a shortcut of its own, once it does more than the ready-made ones. */
+  const entries = { action: more && ownEntry(block.action, profile.shortcuts), longAction: more && ownEntry(block.longAction, profile.shortcuts) }, [backTo, backStep] = (back ?? "").split(":");
+  const stepsNow = (key: Does) => { const step = block[key] && fromAction(block[key]); return entries[key] ? stepsOf(entries[key]) : step ? [step] : []; }, inSight = (key: Does) => { const all = stepsNow(key); return all.length > 1 || all.some(endsSession); };
+  /** Whether it asks before it starts. The person's own never does unless they want it; a shortcut of a card has this switch itself. */
+  const asks = (key: Does) => {
+    const entry = entries[key], step = entry ?? (block[key] && fromAction(block[key])), every = !!step && everyTime(step);
+    return step && <SwitchRow label={t("Jedes Mal fragen")} checked={every} onChange={(on) => (entry ? more!.change(key, (one) => { setEveryTime(one, on); return one; }) : set({ [key]: withEveryTime(block[key]!, on) }))}
+      detail={every ? t("Zeigt vor jedem Start, was gleich passiert.") : asksOnce(step) ? t("Aus einer Datei: fragt nur beim ersten Start.") : t("Startet sofort.")} />;
+  };
+  const doing = (key: Does, card: React.ReactNode) => (entries[key] ? <><OwnDoing entry={entries[key]} does={key} known={more!.known} first={backTo === key && Number(backStep) >= 0 ? Number(backStep) : undefined} onSteps={(change, then) => more!.steps(key, change, then)} onSwap={onSwap} />{inSight(key) && asks(key)}</>
+    : <>{card}{more && stepsNow(key).length > 0 && <button type="button" className="we-quiet we-next" data-swap={`${key}:next`} onClick={() => onSwap(`${key}:next`)}><Plus size={18} aria-hidden="true" />{t("Danach noch etwas tun")}</button>}{inSight(key) && asks(key)}</>);
+  const seldom = (key: Does) => <>{!inSight(key) && asks(key)}{entries[key] && <ProgramFields steps={stepsOf(entries[key])} onSteps={(change) => more!.steps(key, change)} />}</>;
   const looks = { value: t("Zahl"), ring: t("Ring"), bar: t("Balken"), graph: t("Verlauf") };
   // What only knows on and off says so in a word, as its tile on the shelf does: a switch "An" or "Aus", a value its own.
   const lineOf = (from: DataSource | undefined) => { const now = readSource(from, ctx); if (now.text === null) return undefined; if (type === "toggle" && now.words && now.value !== null) return now.value === 1 ? t("An") : t("Aus");
@@ -105,12 +128,11 @@ export function PartDetail({ block, custom, things, sizesOf, plain, change, onBa
   return <div className="we-detail">
     <header>
       <button type="button" className="we-icon we-back" aria-label={t("Zurück zur Auswahl")} title={t("Zurück zur Auswahl")} onClick={onBack}><ArrowLeft size={22} aria-hidden="true" /></button>
-      {type === "button" && !newer && <button type="button" className="we-icon we-sign" aria-label={t("Symbol ändern")} title={t("Symbol ändern")} aria-expanded={symbols} onClick={() => showSymbols(!symbols)}><Sign size={26} aria-hidden="true" /></button>}
+      {type === "button" && !newer && <button type="button" className="we-icon we-sign" aria-label={t("Symbol ändern")} title={t("Symbol ändern")} aria-expanded={symbols} onClick={() => showSymbols(!symbols)}>{picture ? <img src={picture} alt="" /> : <Sign size={26} aria-hidden="true" />}</button>}
       {newer ? <h2>{t(needsNewer)}</h2> : <NameInput label={t("Name des Teils")} value={block.label ?? ""} maxLength={60} placeholder={pressed ? t("Name") : t("Ohne Namen")} onWrite={(label) => set({ label: label.trim() ? label : undefined })} />}
     </header>
     {newer ? <div className="we-body"><p className="we-hint">{t("Du kannst dieses Teil verschieben, kopieren und löschen.")}</p></div> : <div ref={body} className="we-body">
-      {symbols && type === "button" && <div className="we-signs" role="radiogroup" aria-label={t("Symbol")}>{Object.entries(signs).map(([name, Icon]) => <button key={name} type="button" role="radio" aria-checked={name === block.sign} aria-label={t(signNames[name])} title={t(signNames[name])}
-        onClick={() => { set({ sign: name }); showSymbols(false); }}><Icon size={24} aria-hidden="true" /></button>)}</div>}
+      {symbols && type === "button" && <SignPicker value={block.sign} onChange={(name) => { set({ sign: name }); showSymbols(false); focusOn(".we-left .we-sign"); }} />}
 
       {look && kinds.length > 0 && <><h3>{t("Aussehen")}</h3>
         <Choices label={t("Aussehen")} value={look} onChange={(next) => change((b) => withLook(b, next, reading.value))} options={kinds.map((id) => ({
@@ -127,9 +149,9 @@ export function PartDetail({ block, custom, things, sizesOf, plain, change, onBa
       {type === "image" && <><h3>{t("Bild")}</h3>{block.image && <img className="we-image" src={block.image} alt="" />}
         <button type="button" className="we-quiet" onClick={onPicture}><ImagePlus size={18} aria-hidden="true" />{t("Anderes Bild")}</button></>}
 
-      {pressed && <><h3>{t("Das passiert beim Tippen")}</h3>
-        <ChosenCard icon={does?.icon ?? Sign} name={does?.name ?? (block.action ? named(block.action) : t("Nichts"))} line={block.action?.kind === "url" ? block.action.url.replace(/^https?:\/\//, "") : does?.line ?? (type === "toggle" ? t("Schaltet an und aus") : undefined)} action={t("Etwas anderes tun")} what="action" onChange={() => onSwap("action")} />
-        {block.action?.kind === "url" && <Field label={t("Adresse")}><TypedInput aria-label={t("Adresse")} value={block.action.url} maxLength={2000} inputMode="url" check={wrongAddress} onWrite={(typed) => set({ action: instead(block.action, { kind: "url", url: webAddress(typed)! }) })} /></Field>}</>}
+      {pressed && <><h3>{stepsNow("action").length > 1 ? t("Das passiert der Reihe nach") : t("Das passiert beim Tippen")}</h3>
+        {doing("action", <><ChosenCard icon={does?.icon ?? Sign} name={does?.name ?? (block.action ? named(block.action) : t("Nichts"))} line={block.action?.kind === "url" ? block.action.url.replace(/^https?:\/\//, "") : does?.line ?? (type === "toggle" ? t("Schaltet an und aus") : undefined)} action={t("Etwas anderes tun")} what="action" onChange={() => onSwap("action")} />
+        {block.action?.kind === "url" && <Field label={t("Adresse")}><TypedInput aria-label={t("Adresse")} value={block.action.url} maxLength={2000} inputMode="url" check={wrongAddress} onWrite={(typed) => set({ action: instead(block.action, { kind: "url", url: webAddress(typed)! }) })} /></Field>}</>)}</>}
 
       {type !== "image" && (sizes.length > 0 ? <><h3>{t("Größe")}</h3><Choices label={t("Größe")} value={size} onChange={(next) => set({ size: next === "m" ? undefined : next })} options={sizes.map((id) => ({ id, label: { s: t("Klein"), m: t("Mittel"), l: t("Groß") }[id] }))} /></>
         : custom.blocks.length > 1 && <p className="we-hint">{t("Für andere Größen ist hier kein Platz: Alle Teile sind gleich groß.")}</p>)}
@@ -142,9 +164,9 @@ export function PartDetail({ block, custom, things, sizesOf, plain, change, onBa
 
       {source?.kind === "formula" && <Formula source={source} onExpr={(expr) => set({ source: { ...source, expr } })} onVars={(vars) => set({ source: { ...source, vars } })} card={(name, from) => sourceCard(`var:${name}`, from, t("Anderer Wert für {name}", { name }))} />}
 
-      <Fold title={t("Mehr einstellen")} open={(back && !back.startsWith("var:") && !(back === "action" && pressed) && !(back === "source" && type === "text")) || undefined}>
+      <Fold title={t("Mehr einstellen")} open={(back && backTo !== "var" && !(backTo === "action" && pressed) && !(back === "source" && type === "text")) || undefined}>
         {look && source?.kind !== "formula" && <div className="we-group"><h4>{t("Welcher Wert")}</h4>{sourceCard("source", source, t("Anderer Wert"))}</div>}
-        {pressed && <AskSwitch action={block.action} onChange={(action) => set({ action })} />}
+        {pressed && seldom("action")}
         {pressed && <div className="we-group"><h4>{t("Knopf oder Schalter")}</h4><Choices label={t("Knopf oder Schalter")} value={type as "button" | "toggle"} options={[{ id: "button", label: t("Knopf") }, { id: "toggle", label: t("Schalter") }]}
           onChange={(next) => change((b) => (next === "button" ? asButton(b, thingOfAction(things, b.action, "button")?.sign) : asSwitch(b, thingOfAction(things, b.action, "toggle")?.make().source)))} /></div>}
         {type === "toggle" && <div className="we-group"><h4>{t("Zeigt an, ob")}</h4>{sourceCard("source", source, t("Anderer Wert"))}</div>}
@@ -158,11 +180,11 @@ export function PartDetail({ block, custom, things, sizesOf, plain, change, onBa
         {type !== "image" && <div className="we-color"><span>{t("Farbe")}</span>
           <button type="button" aria-pressed={!block.color} onClick={() => set({ color: undefined })}>{t("Akzent")}</button>
           <ColorField label={t("Eigene Farbe")} value={block.color ?? profile.settings.accent} on={!!block.color} onWrite={(color) => set({ color })} /></div>}
-        {look && <div className="we-group"><h4>{t("Beim Tippen")}</h4><ChosenCard icon={does?.icon ?? CircleHelp} name={block.action ? does?.name ?? named(block.action) : t("Nichts")} action={t("Etwas anderes tun")} what="action" onChange={() => onSwap("action")} />
-          <AskSwitch action={block.action} onChange={(action) => set({ action })} />
+        {look && <div className="we-group"><h4>{t("Beim Tippen")}</h4>{doing("action", <ChosenCard icon={does?.icon ?? CircleHelp} name={block.action ? does?.name ?? named(block.action) : t("Nichts")} action={t("Etwas anderes tun")} what="action" onChange={() => onSwap("action")} />)}
+          {seldom("action")}
           {block.action && <button type="button" className="we-quiet" onClick={() => set({ action: undefined })}><X size={18} aria-hidden="true" />{t("Nichts tun")}</button>}</div>}
-        {(look || pressed) && <div className="we-group"><h4>{t("Lang drücken")}</h4><ChosenCard icon={long?.icon ?? CircleHelp} name={block.longAction ? long?.name ?? named(block.longAction) : t("Nichts")} action={t("Beim langen Drücken etwas anderes tun")} what="longAction" onChange={() => onSwap("longAction")} />
-          <AskSwitch action={block.longAction} onChange={(longAction) => set({ longAction })} />
+        {(look || pressed) && <div className="we-group"><h4>{t("Lang drücken")}</h4>{doing("longAction", <ChosenCard icon={long?.icon ?? CircleHelp} name={block.longAction ? long?.name ?? named(block.longAction) : t("Nichts")} action={t("Beim langen Drücken etwas anderes tun")} what="longAction" onChange={() => onSwap("longAction")} />)}
+          {seldom("longAction")}
           {block.longAction && <button type="button" className="we-quiet" onClick={() => set({ longAction: undefined })}><X size={18} aria-hidden="true" />{t("Nichts tun")}</button>}</div>}
         {type !== "image" && !ownRules && <button type="button" className="we-quiet" onClick={() => set({ rules: [...(block.rules ?? []), isOnOffSource(source) ? { op: "=", value: "1", color: warnColor } : { op: "<", value: "10", color: warnColor }] })}><Plus size={18} aria-hidden="true" />{t("Eigene Regel")}</button>}
       </Fold>

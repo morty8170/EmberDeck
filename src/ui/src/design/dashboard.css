@@ -75,6 +75,6 @@
 /* The bar keeps "Deckkraft der Menüleiste". */
 :root[data-ultra=classic] .app[data-style=ember][data-scheme=dark]:not([data-own-tint],.reduce-transparency) .deck-dock{background:rgb(from #1e1c25 r g b / var(--glass-opacity))}
 :root[data-ultra] .app:not([data-role=device]) .widget .media-title strong{letter-spacing:-.02em;font-weight:650}
-:root[data-ultra] .app .widget .shortcut-grid.quick-shortcuts .shortcut-button>svg{width:clamp(20px,7cqw,35px);height:clamp(20px,7cqw,35px);flex-shrink:0}
+:root[data-ultra] .app .widget .shortcut-grid.quick-shortcuts .shortcut-button>:is(svg,img){width:clamp(20px,8px + 14cqw,34px);height:auto;max-height:46%;object-fit:contain;flex-shrink:0}
 :root[data-ultra] .app:not([data-style=flat]) .grid-stack .widget :is(.tile-grid,.even-tiles) .deck-tile.on{background:color-mix(in srgb,var(--u-base),var(--accent) 23%);border-color:var(--accent)}
 :root[data-ultra] .app .widget .deck-tile.on .deck-tile-icon{color:var(--u-ink)}

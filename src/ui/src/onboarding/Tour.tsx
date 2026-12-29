@@ -5,6 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { X } from "lucide-react";
 import type { TourAction, TourChapter, TourStep } from "./tourChapters";
 import { t } from "../i18n";
+import { layerAbove } from "../overlayStack";
 // The chapters' English that does not load with the start.
 import "../locales/en-tour35";
 
@@ -187,8 +188,11 @@ export function stepEntry(chapter: TourRun["chapters"][number] | undefined, step
   return chapter?.steps.slice(0, stepIndex).reverse().find((s) => s.enter)?.enter;
 }
 
-export function Tour({ run, onAction, onMove, onPause, onEnd }: {
+export function Tour({ run, aside: asked = false, onAction, onMove, onPause, onEnd }: {
   run: TourRun;
+  /** Somebody opened what a step is about and works in it (an editor, the library, the settings): the window and the keys are
+   *  theirs. The tour is back at the same step once it is closed. */
+  aside?: boolean;
   /** `card`: the kind of card the step is about; a Start page with one comes into view (tourChapters.ts). */
   onAction: (action: TourAction, card?: TourStep["card"]) => void;
   /** New position (for resuming later). */
@@ -204,7 +208,9 @@ export function Tour({ run, onAction, onMove, onPause, onEnd }: {
   // until then the step before stays, instead of a card that jumps to the middle and back or changes its text.
   const [shown, setShown] = useState<Shown | null>(null);
   const showing = shown?.chapter === run.chapter && shown.step === run.step;
-  const card = useRef<HTMLDivElement>(null);
+  // Only out of a step that is there: on the way to it the window of the step before is still open.
+  const aside = asked && showing;
+  const root = useRef<HTMLDivElement>(null), card = useRef<HTMLDivElement>(null);
   const done = useRef<string[]>([]);
   const entered = useRef("");
 
@@ -248,6 +254,7 @@ export function Tour({ run, onAction, onMove, onPause, onEnd }: {
   // Follow the target (it may appear a moment later, e.g. after a dialog opened, or move on resize). Looked at before the
   // page is painted, and again with the step's own text in the card (`showing`): its height decides where the card goes.
   useLayoutEffect(() => {
+    if (aside) return;
     let timer = 0, waited = 0, moved = 0, before = "", scrolledTo: HTMLElement | null = null;
     const tick = () => {
       const own = isThere(target), control = findTarget(target), el = control ?? findTarget(fallback);
@@ -286,7 +293,7 @@ export function Tour({ run, onAction, onMove, onPause, onEnd }: {
     // A step that opens or closes something: measured before that, its place would still be the old one.
     if (showing || !step?.enter) tick(); else timer = window.setTimeout(tick, 50);
     return () => window.clearTimeout(timer);
-  }, [run.chapter, run.step, showing, step, target, fallback, also, hug, skippable, wait]);
+  }, [run.chapter, run.step, showing, step, target, fallback, also, hug, skippable, wait, aside]);
 
   // Its place decides how wide the card is, and that how high: measured again until both agree, before it is painted. A few
   // times at most for each step.
@@ -308,7 +315,10 @@ export function Tour({ run, onAction, onMove, onPause, onEnd }: {
   }, [step, shown?.rect, go]);
 
   useEffect(() => {
+    if (aside) return;
     const key = (e: KeyboardEvent) => {
+      // A small menu or list over the shade closes first.
+      if (layerAbove(root.current)) return;
       if (e.key === "Escape") { e.preventDefault(); onPause(run, done.current); }
       // From the card (it has the focus after each step), a window as a whole or nowhere. A card on the device, a choice or a
       // text field uses the arrow keys itself, and the tour asks to try them.
@@ -318,11 +328,11 @@ export function Tour({ run, onAction, onMove, onPause, onEnd }: {
     };
     window.addEventListener("keydown", key, true);
     return () => window.removeEventListener("keydown", key, true);
-  }, [run, step, go, onPause]);
+  }, [run, step, go, onPause, aside]);
 
-  useEffect(() => { card.current?.focus({ preventScroll: true }); }, [shown?.chapter, shown?.step]);
+  useEffect(() => { card.current?.focus({ preventScroll: true }); }, [shown?.chapter, shown?.step, aside]);
 
-  if (!chapter || !step) return null;
+  if (!chapter || !step || aside) return null;
   const vw = window.innerWidth, vh = window.innerHeight, on = shown && run.chapters[shown.chapter], here = on?.steps[shown!.step];
   // Before the first step's place is open there is only the shade.
   if (!shown || !on || !here) return <div className="tour" aria-live="polite"><i className="tour-shade" style={{ clipPath: shadeAround(vw, vh, null, null) }} /></div>;
@@ -336,7 +346,7 @@ export function Tour({ run, onAction, onMove, onPause, onEnd }: {
   const style = placeCard(rect, vw, vh, Math.min(flat ? 900 : low ? 560 : 440, vw - 32), cardH, side, needs.least, needs.room), narrow = style.width < 340;
   const total = run.chapters.reduce((n, c) => n + c.steps.length, 0);
   const position = run.chapters.slice(0, shown.chapter).reduce((n, c) => n + c.steps.length, 0) + shown.step + 1;
-  return <div className="tour" aria-live="polite" data-waiting={waiting || undefined}>
+  return <div ref={root} className="tour" aria-live="polite" data-waiting={waiting || undefined}>
     <i className="tour-shade" style={{ clipPath: shadeAround(vw, vh, rect, side, waiting) }} />
     {rect && <i className={`tour-ring ${here.waitFor ? "pulse" : ""}`} style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }} />}
     <div ref={card} className="tour-card" role="dialog" aria-modal="false" aria-label={`Tour: ${on.name}`} tabIndex={-1} data-compact={low || narrow || flat || undefined} data-narrow={narrow || undefined} data-flat={flat || undefined} style={style}>

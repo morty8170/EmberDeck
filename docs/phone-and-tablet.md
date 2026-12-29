@@ -331,7 +331,8 @@ Everything has its fixed place:
 
 There is no edit mode and no save button: every change counts at once, and in **Design** you can undo each step.
 Looking, turning and paging change nothing. As long as no device is paired, the window shows a phone and a tablet **To
-try things out** (**Zum Ausprobieren**); what you do there is not kept.
+try things out** (**Zum Ausprobieren**); what you do there is not kept. Buttons of your own widgets that do more than the
+ready-made actions need a paired device.
 
 ### Cards and pages
 

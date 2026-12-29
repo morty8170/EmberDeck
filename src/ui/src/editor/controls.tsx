@@ -9,8 +9,9 @@ import { useFlushOnExit } from "../exitFlush";
 import { locale, t } from "../i18n";
 import { useRadioGroup } from "../radioGroup";
 
-/** The longest word of a name, in em: its letters get smaller before it would break (editor.css, --word). */
-export const longestWord = (name: string) => ({ "--word": Math.max(...name.split(/[\s-]+/).map((word) => nameWidth(word, 1) * 1.04)).toFixed(2) }) as CSSProperties;
+/** The longest word of a name, in em: its letters get smaller before it would break (editor.css, --word), and those of a very long one
+ * stand a little closer together ("Benachrichtigungen"). */
+export const longestWord = (name: string) => { const word = Math.max(...name.split(/[\s-]+/).map((one) => nameWidth(one, 1) * 1.04)); return { "--word": word.toFixed(2), ...(word > 8.8 ? { letterSpacing: "-.03em" } : {}) } as CSSProperties; };
 
 const fields = new Set<() => void>();
 /** Everything that still waits for its pause is written now: before a step back, and before the editor closes. */
@@ -94,13 +95,15 @@ export function Choices<T extends string | number>({ label, options, value, onCh
   </div>;
 }
 /** What is chosen now; a tap opens the shelf for something else in its place. */
-export function ChosenCard({ icon: Icon, name, line, onChange, action, what }: { icon: LucideIcon; name: string; line?: string; onChange: () => void; action: string; /** What is chosen here: the focus finds its way back by it. */ what: string }) {
+export function ChosenCard({ icon: Icon, picture, name, line, onChange, action, what }: { icon: LucideIcon; /** Its own picture in place of the symbol. */ picture?: ReactNode; name: string; line?: string; onChange: () => void; action: string; /** What is chosen here: the focus finds its way back by it. */ what: string }) {
   return <button type="button" className="we-chosen" data-swap={what} aria-label={`${action}: ${name}`} onClick={onChange}>
-    <Icon size={24} aria-hidden="true" /><span><strong>{name}</strong>{line && <small>{line}</small>}</span><ChevronRight size={20} aria-hidden="true" />
+    {picture ?? <Icon size={24} aria-hidden="true" />}<span><strong>{name}</strong>{line && <small>{line}</small>}</span><ChevronRight size={20} aria-hidden="true" />
   </button>;
 }
+/** What has just opened is seen as far as there is room, from its top. */
+export const intoView = (element: Element | null | undefined) => element?.scrollIntoView?.({ block: "nearest" });
 export function Fold({ title, open, children }: { title: string; open?: boolean; children: ReactNode }) {
-  return <details className="we-fold" open={open}><summary><span>{title}</span><ChevronRight size={20} aria-hidden="true" /></summary><div>{children}</div></details>;
+  return <details className="we-fold" open={open} onToggle={(event) => { if (event.currentTarget.open) intoView(event.currentTarget); }}><summary><span>{title}</span><ChevronRight size={20} aria-hidden="true" /></summary><div>{children}</div></details>;
 }
 
 /** One Tab stop for a list of tiles; the arrow keys go to the nearest tile that way, Home and End to the ends. Put it on the
@@ -118,14 +121,18 @@ export function tileKeys(event: KeyboardEvent<HTMLElement>) {
   if (!to && !["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp", "Home", "End"].includes(key)) return;
   event.preventDefault();
   if (!to) return;
-  for (const tile of tiles) tile.tabIndex = tile === to ? 0 : -1;
+  stopAt(tiles, to, true);
   to.focus();
   to.scrollIntoView?.({ block: "nearest" });
 }
-/** After every drawing exactly one tile is the Tab stop: the one it was, else the first. */
+/** One of them is the Tab stop. `kept`: the person went there, so it stays the one; otherwise it is only the first of now. */
+function stopAt(tiles: readonly HTMLElement[], now: HTMLElement | undefined, kept: boolean) {
+  for (const tile of tiles) { tile.tabIndex = tile === now ? 0 : -1; if (tile === now && kept) tile.dataset.stop = ""; else delete tile.dataset.stop; }
+}
+/** After every drawing exactly one tile is the Tab stop: the one the person went to, else the chosen one, else the first. */
 export function useOneStop(box: RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
-    const tiles = [...box.current?.querySelectorAll<HTMLElement>("[data-tile]") ?? []], now = tiles.find((tile) => tile === document.activeElement) ?? tiles.find((tile) => tile.tabIndex === 0 && tile.dataset.stop === "") ?? tiles[0];
-    for (const tile of tiles) { tile.tabIndex = tile === now ? 0 : -1; if (tile === now) tile.dataset.stop = ""; else delete tile.dataset.stop; }
+    const tiles = [...box.current?.querySelectorAll<HTMLElement>("[data-tile]") ?? []], went = tiles.find((tile) => tile === document.activeElement) ?? tiles.find((tile) => tile.dataset.stop === "");
+    stopAt(tiles, went ?? tiles.find((tile) => tile.getAttribute("aria-checked") === "true") ?? tiles[0], !!went);
   });
 }

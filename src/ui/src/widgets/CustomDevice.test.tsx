@@ -96,6 +96,21 @@ describe("a built widget on a device's card", () => {
     }
   });
 
+  it("a button that starts a program shows the program's picture, as the PC sends it or as the picture of a phone on the PC knows it", async () => {
+    const png = "data:image/png;base64,AA==", start = (over: object) => built([{ ...button("Browser"), sign: "app", action: { kind: "shortcut", id: "s" }, ...over } as Omit<Block, "id">]), picture = () => card().querySelector<HTMLImageElement>("img.cwd-sign")?.src;
+    await on(160, 120, start({ image: png }));
+    await settle();
+    expect(picture()).toBe(png);
+    fakeDeck.profile.shortcuts = [{ id: "s", label: "Browser", type: "app", target: "", icon: png }];
+    await on(160, 120, start({}));
+    await settle();
+    expect(picture()).toBe(png);
+    // Another symbol was chosen: that one.
+    await on(160, 120, start({ sign: "star", image: png }));
+    await settle();
+    expect([picture(), card().querySelector(".cwd-sign")!.classList.contains("lucide-star")]).toEqual([undefined, true]);
+  });
+
   it("a state is a word where the person has it in words, on a button too", async () => {
     const state: Omit<Block, "id"> = { type: "value", label: "Ruhe", source: { kind: "deck", field: "dnd" } };
     await on(200, 140, built([state]));

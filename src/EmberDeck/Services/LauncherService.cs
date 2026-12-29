@@ -37,14 +37,20 @@ public static class LauncherService
         try { RequireDrivePath(path, "Programm"); }
         catch (InvalidDataException) { return null; }
         if (!File.Exists(path)) return null;
-        var png = GameService.ExeIcon(path);
-        return png is { Length: > 0 and < 500_000 } ? "data:image/png;base64," + Convert.ToBase64String(png) : null;
+        return KeptIcon(path);
     }
+    /// <summary>The icon a shortcut keeps in the profile: sharp on the card, and small enough that a profile full of them still fits.</summary>
+    internal const int KeptIconSize = 64;
+    internal static string? KeptIcon(string path) =>
+        GameService.SizedIcon(path, KeptIconSize) is { Length: > 0 and < 200_000 } png ? "data:image/png;base64," + Convert.ToBase64String(png) : null;
     /// <summary>What the file dialog of the shortcut editor offers ("file.pick"): for a program only what an "app" shortcut
-    /// can start, for a script any file (Windows' file association runs it).</summary>
-    internal static string PickFilter(string? kind) => kind == "script"
-        ? Loc.T("Skripte", "Scripts") + "|*.ps1;*.bat;*.cmd;*.vbs;*.ahk|" + Loc.T("Alle Dateien", "All files") + "|*.*"
-        : Loc.T("Programme", "Programs") + "|*.exe";
+    /// can start, for a script any file (Windows' file association runs it), for "Datei öffnen" the types that step opens.</summary>
+    internal static string PickFilter(string? kind) => kind switch
+    {
+        "script" => Loc.T("Skripte", "Scripts") + "|*.ps1;*.bat;*.cmd;*.vbs;*.ahk|" + Loc.T("Alle Dateien", "All files") + "|*.*",
+        "file" => Loc.T("Dokumente, Bilder, Musik und Videos", "Documents, pictures, music and videos") + "|" + string.Join(';', Steps.Step.FileTypes.Select(type => "*" + type)),
+        _ => Loc.T("Programme", "Programs") + "|*.exe",
+    };
     /// <summary>A file a "script" (or else a program) can start: a full path on a drive, for a program an EXE. Says what to
     /// choose instead; up to 0.35.2 the file dialog offered links and batch files for a program too, so saved tiles can
     /// still name one. Never touches the file.</summary>
@@ -52,6 +58,11 @@ public static class LauncherService
     {
         RequireDrivePath(path, "Programm");
         if (kind == "script") return;
+        if (kind == "file")
+        {
+            if (Steps.Step.FileTypes.Contains(Path.GetExtension(path))) return;
+            throw new InvalidDataException("Diese Art von Datei öffnet EmberDeck nicht. Es gehen Dokumente, Bilder, Musik und Videos.");
+        }
         switch (Path.GetExtension(path).ToLowerInvariant())
         {
             case ".exe": return;

@@ -11,13 +11,12 @@ import { fakeDeck } from "../test/fakeDeck";
 import { cleanup, click, getByRole, key, render, settle, type } from "../test/dom";
 import { emptySnapshot } from "../snapshotStore";
 import { modeRules } from "../modes";
-import { dockLabels, modeLabels, type Monitor, type Place, type Shortcut } from "../types";
+import { dockLabels, modeLabels, type Monitor, type Place } from "../types";
 import { setLanguage } from "../i18n";
-import { confirmArmMs } from "../twoStep";
 import { Dialog } from "./Dialog";
 import { HostDiagnostics } from "./HostDiagnostics";
 import { ModeSettings } from "./ModeSettings";
-import { DockSettings, ShortcutSettings } from "./DashboardSettings";
+import { DockSettings } from "./DashboardSettings";
 import { DiscordApplicationFields, WeatherLocation } from "./ConnectionSettings";
 import { IntegrationSettings } from "../OnlineServices";
 import { BackgroundSlider, backgroundPreviewEvent, type BackgroundPreview } from "./BackgroundSlider";
@@ -76,75 +75,7 @@ describe("automatic views (ModeSettings)", () => {
   });
 });
 
-describe("shortcuts and menu bar (DashboardSettings)", () => {
-  it("shows a card per shortcut and saves a new web address from the editor", async () => {
-    await render(<ShortcutSettings />);
-    expect(getByRole("heading", "Shortcuts")).toBeTruthy();
-    expect(document.querySelectorAll(".shortcut-card").length).toBe(fakeDeck.profile.shortcuts.length + 1);
-    await click(getByRole("button", /^Neuer Shortcut/));
-    expect(getByRole("heading", "Neuer Shortcut")).toBeTruthy();
-    expect((getByRole("button", "Speichern") as HTMLButtonElement).disabled).toBe(true);
-    await type(getByRole("textbox", "Name"), "Beispielseite");
-    await click(getByRole("radio", "Webseite"));
-    await type(getByRole("textbox", "Adresse"), "https://example.com");
-    await click(getByRole("button", "Speichern"));
-    expect(fakeDeck.profile.shortcuts.at(-1)).toMatchObject({ label: "Beispielseite", type: "url", target: "https://example.com" });
-    expect(getByRole("heading", "Shortcuts")).toBeTruthy();
-  });
-
-  it("keeps targets separate and preserves the hotkey confirmation preference", async () => {
-    await render(<ShortcutSettings />);
-    await click(getByRole("button", /^Neuer Shortcut/));
-    await click(getByRole("radio", "Webseite"));
-    await type(getByRole("textbox", "Adresse"), "https://example.com");
-    await click(getByRole("radio", "Tasten"));
-    const confirm = () => getByRole("switch", "Jedes Mal fragen") as HTMLInputElement;
-    const target = () => getByRole("textbox", "Tastenkombination") as HTMLInputElement;
-    expect(target().value).toBe("");
-    expect(confirm().disabled).toBe(false);
-    await type(target(), "CTRL+SHIFT+M");
-    await click(getByRole("radio", "Skript"));
-    expect(confirm().checked).toBe(false);
-    expect(confirm().disabled).toBe(false);
-    await click(getByRole("radio", "Tasten"));
-    expect(target().value).toBe("CTRL+SHIFT+M");
-    expect(confirm().checked).toBe(false);
-    await click(getByRole("radio", "Webseite"));
-    expect((getByRole("textbox", "Adresse") as HTMLInputElement).value).toBe("https://example.com");
-  });
-
-  it("shows invalid JSON and a non-list action chain inline without saving", async () => {
-    await render(<ShortcutSettings />);
-    const initial = fakeDeck.profile.shortcuts.length;
-    await click(getByRole("button", /^Neuer Shortcut/));
-    await type(getByRole("textbox", "Name"), "Kette");
-    await click(getByRole("button", "Erweitert"));
-    const field = document.querySelector(".shortcut-advanced textarea")!;
-    await type(field, "[");
-    await click(getByRole("button", "Speichern"));
-    expect(field.getAttribute("aria-invalid")).toBe("true");
-    expect(document.querySelector(".shortcut-advanced [role=alert]")?.textContent).toContain("JSON");
-    await type(field, "null");
-    expect(field.getAttribute("aria-invalid")).toBe("false");
-    await click(getByRole("button", "Speichern"));
-    expect(document.querySelector(".shortcut-advanced [role=alert]")?.textContent).toContain("1 bis 12");
-    expect(fakeDeck.profile.shortcuts).toHaveLength(initial);
-  });
-
-  it("saves steps on a Windows tile as an ordinary chain", async () => {
-    await render(<ShortcutSettings />);
-    await click(getByRole("button", /^Neuer Shortcut/));
-    await type(getByRole("textbox", "Name"), "Abend");
-    await click(getByRole("radio", "Windows"));
-    await click(getByRole("button", "Erweitert"));
-    await type(document.querySelector(".shortcut-advanced textarea")!, '[{"type":"url","target":"https://example.com"}]');
-    await click(getByRole("button", "Speichern"));
-    const saved = fakeDeck.profile.shortcuts.at(-1)!;
-    expect(saved).toMatchObject({ label: "Abend", type: "app", target: "", steps: [{ type: "url", target: "https://example.com" }] });
-    // The person built it on this PC, so it carries no mark of an import.
-    expect(saved.confirm).toBeUndefined();
-  });
-
+describe("menu bar (DashboardSettings)", () => {
   it("shows the menu bar in its order, moves an entry and keeps the settings entry", async () => {
     await render(<DockSettings />);
     expect(getByRole("heading", "Deine Menüleiste")).toBeTruthy();
@@ -197,97 +128,6 @@ describe("shortcuts and menu bar (DashboardSettings)", () => {
       await key(document.querySelector('[role="dialog"]')!, "Escape");
       expect(onClose).toHaveBeenCalledTimes(1);
     } finally { document.elementFromPoint = original; }
-  });
-
-  it("asks with the saved name before deleting a shortcut; cancelling keeps it and the draft", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    await render(<ShortcutSettings />);
-    const shortcut = fakeDeck.profile.shortcuts[0], count = fakeDeck.profile.shortcuts.length;
-    await click(document.querySelector(".shortcut-card")!);
-    await type(getByRole("textbox", "Name"), "");
-    await click(getByRole("button", "Löschen"));
-    const dialog = () => getByRole("dialog", `„${shortcut.label}“ löschen?`);
-    await click(getByRole("button", "Abbrechen", dialog()));
-    expect(fakeDeck.profile.shortcuts).toHaveLength(count);
-    expect((getByRole("textbox", "Name") as HTMLInputElement).value).toBe("");
-    await click(getByRole("button", "Löschen"));
-    await act(async () => { vi.advanceTimersByTime(confirmArmMs); });
-    await click(getByRole("button", "Löschen", dialog()));
-    expect(fakeDeck.profile.shortcuts.map((s) => s.id)).not.toContain(shortcut.id);
-    expect(fakeDeck.profile.shortcuts).toHaveLength(count - 1);
-    expect(getByRole("heading", "Shortcuts")).toBeTruthy();
-  });
-
-  it("has one free switch, off for everything new: the person decides whether it asks every time", async () => {
-    await render(<ShortcutSettings />);
-    await click(getByRole("button", /^Neuer Shortcut/));
-    const every = () => getByRole("switch", "Jedes Mal fragen") as HTMLInputElement;
-    const free = () => expect([every().disabled, every().checked]).toEqual([false, false]);
-    for (const type of ["Programm", "Ordner", "Webseite", "Tasten", "Skript", "Windows"]) { await click(getByRole("radio", type)); free(); }
-    // One line of the same height, whatever the switch says: nothing jumps under the finger.
-    const says = () => every().closest("label")!.querySelector("small")!.textContent;
-    expect(says()).toBe("Startet sofort.");
-    await click(every());
-    expect(says()).toBe("Zeigt vor jedem Start, was gleich passiert.");
-    await click(every());
-    await click(getByRole("radio", "Programm"));
-    await type(getByRole("textbox", "Name"), "Kette");
-    await click(getByRole("button", "Erweitert"));
-    const chain = document.querySelector(".shortcut-advanced textarea")!;
-    const page = { type: "url", target: "https://example.com" };
-    for (const step of [{ type: "power", target: "shutdown" }, { type: "folder", target: "\\\\server.example\\daten" }, { type: "script", target: "C:\\a.ps1" }]) {
-      await type(chain, JSON.stringify([page, step]));
-      free();
-    }
-    await click(getByRole("button", "Speichern"));
-    expect(document.querySelector(".shortcut-advanced [role=alert]")?.textContent).toBeUndefined();
-    expect(fakeDeck.profile.shortcuts.at(-1)).toMatchObject({ label: "Kette" });
-    expect(fakeDeck.profile.shortcuts.at(-1)!.confirm).toBeUndefined();
-    // Chosen: saved as chosen, and it can be taken back.
-    await click([...document.querySelectorAll(".shortcut-card")].find((card) => card.textContent?.includes("Kette"))!);
-    await click(every());
-    await click(getByRole("button", "Speichern"));
-    expect(fakeDeck.profile.shortcuts.at(-1)).toMatchObject({ label: "Kette", confirm: true });
-    await click([...document.querySelectorAll(".shortcut-card")].find((card) => card.textContent?.includes("Kette"))!);
-    expect(every().checked).toBe(true);
-    await click(every());
-    await click(getByRole("button", "Speichern"));
-    expect(fakeDeck.profile.shortcuts.at(-1)!.confirm).toBeUndefined();
-  });
-
-  it("a Windows page takes the switch, too", async () => {
-    await render(<ShortcutSettings />);
-    await click(getByRole("button", /^Neuer Shortcut/));
-    await type(getByRole("textbox", "Name"), "Ton");
-    await click(getByRole("radio", "Windows"));
-    await click(getByRole("switch", "Jedes Mal fragen"));
-    await click(getByRole("button", "Speichern"));
-    expect(fakeDeck.profile.shortcuts.at(-1)).toMatchObject({ type: "system", target: "audio", confirm: true });
-  });
-
-  it("says calmly that a shortcut came from a file, and a new name or the switch is no yes", async () => {
-    const line = "Aus einer Datei: fragt nur beim ersten Start.", shown = () => document.querySelector(".shortcut-editor")!.textContent!.includes(line);
-    fakeDeck.profile.shortcuts = [{ id: "f", label: "Fremd", type: "app", target: "", confirm: true, imported: true, steps: [{ type: "url", target: "https://example.com", imported: true }, { type: "hotkey", target: "CTRL+T", imported: true }] } as unknown as Shortcut];
-    await render(<ShortcutSettings />);
-    const open = () => click(document.querySelector(".shortcut-card")!);
-    const every = () => getByRole("switch", "Jedes Mal fragen") as HTMLInputElement;
-    await open();
-    expect([shown(), every().checked]).toEqual([true, false]);
-    await type(getByRole("textbox", "Name"), "Anders");
-    await click(getByRole("button", "Speichern"));
-    expect(fakeDeck.profile.shortcuts[0]).toMatchObject({ label: "Anders", confirm: true, imported: true, steps: [{ imported: true }, { imported: true }] });
-    await open();
-    await click(every());
-    expect(shown()).toBe(false);
-    await click(getByRole("button", "Speichern"));
-    expect(fakeDeck.profile.shortcuts[0]).toMatchObject({ confirm: true, imported: "always" });
-    await open();
-    await click(every());
-    expect(shown()).toBe(true);
-    // Both steps do something else now: the person's own.
-    await type(document.querySelector(".shortcut-advanced textarea")!, '[{"type":"url","target":"https://example.com/mine","imported":true}]');
-    await click(getByRole("button", "Speichern"));
-    expect(fakeDeck.profile.shortcuts[0]).toEqual({ id: "f", label: "Anders", type: "app", target: "", steps: [{ type: "url", target: "https://example.com/mine" }] });
   });
 
   it("names the reorder controls in English and supports keyboard navigation", async () => {

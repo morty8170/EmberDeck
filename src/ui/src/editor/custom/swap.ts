@@ -3,11 +3,12 @@
 import { everyTime, withEveryTime } from "../../actions/asking";
 import { fromAction } from "../../actions/fromAction";
 import type { Action, Block, CustomWidget, DataSource } from "../../custom";
+import type { Does } from "./ownEntry";
 import { lookOf, sameParts, warningOf, withLook } from "./customDoc";
 
 type Made = Omit<Block, "id">;
-/** What is replaced: the value, what a tap or a long press does, or one value of a sum. */
-export type SwapWhat = "source" | "action" | "longAction" | `var:${string}`;
+/** What is replaced: the value, what a tap or a long press does, one step of that, or one value of a sum. */
+export type SwapWhat = "source" | Does | `var:${string}` | /** One step of several, or one more after them. */ `${Does}:${number | "next"}`;
 
 /** Another action in place of one. "Jedes Mal fragen" belongs to the button and stays; that it came from a file goes with the old one. */
 export function instead(old: Action | undefined, next: Action): Action {

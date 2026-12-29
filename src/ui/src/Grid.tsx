@@ -24,7 +24,7 @@ import { t } from "./i18n";
 import { hostRole } from "./transport";
 import { WidgetFrame } from "./widgetContext";
 import { editorKind, editWidget, showsPencil } from "./editor/entrances";
-import { CardMenu, CardPencil, type MenuAt } from "./editor/lazyEditor";
+import { CardMenu, CardPencil, CardPlus, type MenuAt } from "./editor/lazyEditor";
 
 // The editor's tools come with the first edit: a phone or tablet never edits a layout.
 const CardTools = lazyPart(notOnPhone("CardTools.tsx", () => import("./CardTools").then((m) => m.CardTools)), {
@@ -357,7 +357,7 @@ export function WidgetGrid({
   const [menu, setMenu] = useState<MenuAt | null>(null);
   const menuFor = (target: EventTarget, at: { x: number; y: number }): MenuAt | null => {
     const id = (target as Element).closest?.(".grid-stack-item")?.getAttribute("gs-id"), widget = page.widgets.find((w) => w.id === id);
-    return widget && !device && !editing && !quiet && editorKind(widget.kind) && !widget.config.longPress && !(target as Element).closest("[data-hold]") ? { id: widget.id, name: labelOf(widget), ...at } : null;
+    return widget && !device && !editing && !quiet && editorKind(widget.kind) && !widget.config.longPress && !(target as Element).closest("[data-hold]") ? { id: widget.id, kind: editorKind(widget.kind)!, name: labelOf(widget), ...at } : null;
   };
   // The menu stands beside the grid, not in it: what is tapped there is no press on a card.
   return (<>
@@ -371,11 +371,13 @@ export function WidgetGrid({
       data-raster={`${cols}x${rows}`}
       onPointerDown={(event) => {
         cancelHold();
+        // A new press: nothing of a long one before it swallows its click any more.
+        hold.current = null;
         const id = (event.target as Element).closest?.(".grid-stack-item")?.getAttribute("gs-id");
         // On the press, not on a click: a touch in the editor is replayed as mouse events and never clicks.
         if (editing) { setPicked(id ?? null); return; }
         const card = page.widgets.find((w) => w.id === id), own = card?.config.longPress, action = newerAction(own) ? undefined : own, wanted = event.button ? null : menuFor(event.target, { x: event.clientX, y: event.clientY });
-        if (!action && !wanted) { hold.current = null; return; }
+        if (!action && !wanted) return;
         const state = { x: event.clientX, y: event.clientY, fired: false, timer: 0 };
         state.timer = window.setTimeout(() => { state.fired = true; navigator.vibrate?.(15); if (action) execute(action, cardRun(card!.id), labelOf(card!)); else setMenu(wanted); }, 600);
         hold.current = state;
@@ -435,6 +437,7 @@ export function WidgetGrid({
             gs-max-w={cols}
             gs-max-h={rows}
             data-widget-kind={widget.kind}
+            data-own-hold={widget.config.longPress ? "" : undefined}
             data-invalid={invalid.includes(widget.id) || undefined}
             onFocus={editing ? () => setPicked(widget.id) : undefined}
           >
@@ -454,7 +457,7 @@ export function WidgetGrid({
                 <WidgetBoundary><WidgetFrame widget={widget}><WidgetContent widget={widget} onOpen={()=>onOpenWidget(widget)} /></WidgetFrame></WidgetBoundary>
               </div>
             </GlassSurface>}
-            {showsPencil({ kind: widget.kind, role, editing }) && widget.id !== lifted && <CardPencil label={label} onEdit={() => editWidget({ id: widget.id })} />}
+            {showsPencil({ kind: widget.kind, role, editing }) && widget.id !== lifted && <>{widget.kind === "shortcuts" && <CardPlus label={label} onEdit={() => editWidget({ id: widget.id })} />}<CardPencil label={label} onEdit={() => editWidget({ id: widget.id })} /></>}
             {widget.id === selected && <CardTools place={place} others={[...places].flatMap(([id, p]) => id === widget.id ? [] : [p])}
               cols={cols} rows={rows} gap={gap} label={label} onConfigure={() => onConfigure(widget.id)} onRemove={onAskRemove ? () => onAskRemove(widget) : undefined} />}
           </div>
