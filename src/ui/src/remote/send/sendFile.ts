@@ -36,7 +36,7 @@ export interface FileSender {
 /** So many times in a row nothing moved although the link stands; the pauses between are 1, 2, 4, 8 and 16 s. */
 const STUMBLES = 6;
 const RESTARTS = 2;
-const BUSY = { times: 12, ms: 5_000 }, NOT_NOW = { times: 60, ms: 2_000 };
+const BUSY = { times: 12, ms: 5_000 }, NOT_NOW = { times: 60, ms: 2_000 }, DROPPED = { times: 60, ms: 1_000 };
 /** On the road the PC at home is looked for this often. After so many looks the transport's own pace is enough. */
 const LOOKS = { times: 30, ms: 10_000 };
 
@@ -58,12 +58,12 @@ export function sendFile(file: SendableFile, lane: FileLane, tell: (progress: Pr
   let attempt = 0, pos = 0, hash: Hash = sha256.create(), piece: Piece | null = null;
   let ahead: { at: number; ready: Promise<Piece | null> } | null = null;
   // ---- counts of one run ----
-  let restarts = 0, stumbles = 0, busy = 0, notNow = 0, macs = 0, proofs = 0;
+  let restarts = 0, stumbles = 0, busy = 0, notNow = 0, drops = 0, macs = 0, proofs = 0;
   /** The PC was asked how far it is and nothing has moved since. */
   let asked = false;
   /** Away from home with this upload: the PC may have forgotten it meanwhile, which is nobody's fault. */
   let wasAway = false;
-  let ending = false;
+  let ending = false, endingBefore = false;
   let stop = new AbortController(), beginning: ReturnType<FileLane["ask"]> | null = null;
 
   let told: Progress | null = null;
@@ -150,6 +150,15 @@ export function sendFile(file: SendableFile, lane: FileLane, tell: (progress: Pr
     const answer = await result(question).finally(() => { beginning = null; });
     if (answer.outcome === "refused") return failed("refused");
     if (answer.outcome === "lost") return again(session);
+    if (answer.outcome === "dropped") {
+      // The PC had too many commands at once and has not looked at this one: the same again in a moment, nothing is broken.
+      if (method === "files.end") ending = endingBefore;
+      if (++drops > DROPPED.times) return failed("failed");
+      say("waiting");
+      await pause(DROPPED.ms);
+      return null;
+    }
+    drops = 0;
     if (!answer.result || typeof answer.result !== "object") return failed("failed");
     const said = answer.result as Record<string, unknown>, word = said.error == null ? null : String(said.error);
     // The link moved while the answer was on its way, or it goes there now.
@@ -254,6 +263,7 @@ export function sendFile(file: SendableFile, lane: FileLane, tell: (progress: Pr
   }
 
   async function finish(): Promise<End | null> {
+    endingBefore = ending;
     ending = true;
     say("saving");
     const sum = b64u(hash.clone().digest());
@@ -294,7 +304,7 @@ export function sendFile(file: SendableFile, lane: FileLane, tell: (progress: Pr
   return {
     async run() {
       stop = new AbortController();
-      restarts = stumbles = busy = notNow = macs = proofs = 0;
+      restarts = stumbles = busy = notNow = drops = macs = proofs = 0;
       if (upload) unsure = true;
       try { return await go(); }
       catch (error) {

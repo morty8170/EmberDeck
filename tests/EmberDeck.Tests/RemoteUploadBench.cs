@@ -20,6 +20,8 @@ public sealed class RemoteUploadBench
     private readonly SemaphoreSlim _ui = new(1, 1);
     private string _root = "", _target = "";
     private bool _allowed = true;
+    /// <summary>The server's limit of commands a second, so many times as high (1: as it is).</summary>
+    private double _refill = 1;
     private long _free = 100L << 30;
     private RemoteUploads? _uploads;
     private RemoteServer? _server;
@@ -73,6 +75,7 @@ public sealed class RemoteUploadBench
                 break;
             case "right": _allowed = value == "on"; await _uploads!.CheckRightsAsync(); break;
             case "free": _free = long.Parse(value); break;
+            case "refill": _server!.RateRefill = _refill = double.Parse(value, System.Globalization.CultureInfo.InvariantCulture); break;
             case "clear": foreach (var file in Directory.EnumerateFiles(_target)) File.Delete(file); break;
             case "running":
                 return new() { ["running"] = new JsonArray([.. _uploads!.Running().Select(u => (JsonNode?)new JsonObject { ["name"] = u.Name, ["size"] = u.Size, ["received"] = u.Received })]) };
@@ -110,7 +113,7 @@ public sealed class RemoteUploadBench
         {
             Snapshot = () => [], ImageBase = caller => ((RemoteSession)caller).ImageBase, Demand = (_, _, _) => { }, Spectrum = (_, _) => { }, Ping = (_, _) => { }, Watch = (_, _) => { },
         });
-        _server = new RemoteServer(hub, commands, devices, Ui, RemoteStatic.Load(wwwroot), new RemotePictures(new RemotePictures.Sources())) { Uploads = _uploads, LanBindable = address => address.Equals(IPAddress.Loopback) };
+        _server = new RemoteServer(hub, commands, devices, Ui, RemoteStatic.Load(wwwroot), new RemotePictures(new RemotePictures.Sources())) { Uploads = _uploads, LanBindable = address => address.Equals(IPAddress.Loopback), RateRefill = _refill };
         await ListenAsync(port);
     }
 

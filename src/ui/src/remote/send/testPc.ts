@@ -10,8 +10,8 @@ import { PIECE, pieceMac, savedProof } from "./pieces";
 interface Upload { id: string; once: string; name: string; size: number; bytes: Uint8Array[]; next: number; bound: LinkSession | null; newest: number; saved?: { name: string; sha256: string } }
 
 /** What a test can make of an answer: another one; "lost" (it never arrived at the PC); "lostAfter" (the PC did it, its answer
- * never arrived). */
-export type Twist = { result: unknown } | { refused: true } | { piece: PieceAnswer } | "lost" | "lostAfter" | undefined;
+ * never arrived); "dropped" (the PC had too many commands and says so). */
+export type Twist = { result: unknown } | { refused: true } | { piece: PieceAnswer } | "lost" | "lostAfter" | "dropped" | undefined;
 export interface Seen { what: "files.begin" | "files.status" | "files.end" | "files.cancel" | "piece"; at: number; args?: Record<string, unknown>; offset?: number; attempt?: number; session?: LinkSession | null }
 
 const text = (seed: number) => b64u(new Uint8Array(16).fill(seed));
@@ -71,7 +71,7 @@ export class TestPc implements FileLane {
     const seen: Seen = { what: method, at: this.now(), args: { ...args }, session };
     this.seen.push(seen);
     const twist = this.twist(seen, this.asked(method).length);
-    if (twist === "lost") return { outcome: "lost" };
+    if (twist === "lost" || twist === "dropped") return { outcome: twist };
     if (typeof twist === "object" && "refused" in twist) return { outcome: "refused" };
     if (typeof twist === "object" && "result" in twist) return { outcome: "answered", result: twist.result, session };
     const result = this.road && method !== "files.cancel" ? { error: "road" } : this.run(method, args, session);

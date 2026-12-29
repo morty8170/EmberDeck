@@ -19,7 +19,14 @@ const counted: FetchLike = async (url, init) => {
   piece.status = answer.status;
   return answer;
 };
-const queue = sendQueue({ ...link.files!, post: postPiece(link.files!.base, counted) });
+/** Every command and what became of it. */
+const asked: { method: string; ms: number; outcome: string }[] = [];
+const ask: NonNullable<typeof link.files>["ask"] = async (method, args) => {
+  const from = performance.now(), answer = await link.files!.ask(method, args);
+  asked.push({ method, ms: Math.round(performance.now() - from), outcome: answer.outcome });
+  return answer;
+};
+const queue = sendQueue({ ...link.files!, ask, post: postPiece(link.files!.base, counted) });
 queue.recover();
 const picker = document.querySelector("input")!;
 picker.addEventListener("change", () => queue.add(picker.files!));
@@ -30,6 +37,6 @@ let last = performance.now();
 const frame = (now: number) => { const gap = now - last; last = now; frames.longest = Math.max(frames.longest, gap); if (gap > 50) frames.late++; requestAnimationFrame(frame); };
 requestAnimationFrame(frame);
 
-const bench = { link, queue, pieces, frames };
+const bench = { link, queue, pieces, asked, frames };
 export type Bench = typeof bench;
 Object.assign(window, { bench });

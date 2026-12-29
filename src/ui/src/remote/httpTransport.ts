@@ -8,6 +8,7 @@
 // socket in charge and uses this transport only while Safari's socket hangs.
 import { LINK_LOST } from "../bridgeCore";
 import { timeoutFor } from "../layoutRules";
+import { commandRate, type CommandRate } from "./commandRate";
 import type { HostRequest, HostTransport, TransportState } from "../transportTypes";
 import { newId } from "../ids";
 import { authMac, b64u, closeMac, commandMac, fromB64u, linkSession, randomBytes, readyMac, sameMac, sessionKey, vpnMac, CloseCode, PROTOCOL_VERSION, type KeptSession, type LinkSession } from "./protocol";
@@ -468,8 +469,13 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
 /** What became of a command asked with `ask`, told apart by where it comes from and never by its text:
  * - answered: by the PC, over the link of `session` (the one that signed it; another may be in charge by now);
  * - refused: the PC answered with an error (a right that is missing, arguments it does not take, a command it does not know);
- * - lost: no answer from the PC. The link went down, it took too long, or the PC dropped the command. It may have run all the same. */
-export type Asked = { outcome: "answered"; result: unknown; session: LinkSession } | { outcome: "refused" } | { outcome: "lost" };
+ * - lost: no answer from the PC. The link went down, or it took too long. It may have run all the same;
+ * - dropped: the PC had too many commands at once and says so (over HTTP; the socket has no word for it). It did not run. */
+export type Asked = { outcome: "answered"; result: unknown; session: LinkSession } | { outcome: "refused" } | { outcome: "lost" } | { outcome: "dropped" };
+/** The answer to a question about a file takes the PC seconds at most (it waits up to 3 s for a profile somebody holds). Without one
+ * for this long it is asked again: over the socket nothing else tells that the PC dropped it. Giving a file its name
+ * (files.end) may take as long as any command. */
+const ASK_MS = 20_000;
 
 export type DeviceTransport = SocketTransport & {
   /** The link in charge goes to the PC's VPN address although the page has the one of home. */
@@ -526,7 +532,7 @@ const CLOCK_MS = 5_000;
 type Inner = HostTransport & { close(): void; control(frame: { t: string }): boolean; session(): LinkSession | null; hurry?(): boolean; wake?(): void };
 /** One inner transport: what it carries (ids of calls sent over it and not answered yet, each until the bridge gives up
  * on it) and how to stop listening. */
-interface Slot { kind: "socket" | "http"; t: Inner; http: HttpTransport | null; inflight: Map<string, number>; stop: () => void; drainTimer?: ReturnType<typeof setTimeout>;
+interface Slot { kind: "socket" | "http"; t: Inner; http: HttpTransport | null; inflight: Map<string, number>; rate: CommandRate; stop: () => void; drainTimer?: ReturnType<typeof setTimeout>;
   /** The socket address it uses (HTTP: the page's own), and for an attempt on the other way its time limit and whether it only
    * looks whether home is there again (beside a link through the VPN). */
   url: string; limit?: ReturnType<typeof setTimeout>; look?: boolean }
@@ -641,11 +647,12 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
   function sendOver(slot: Slot, r: HostRequest, until = givesUpAt(r)) {
     pruneExpired(slot);
     slot.inflight.set(r.id, until);
+    slot.rate.sent();
     slot.t.send(r);
   }
 
   function makeSlot(kind: "socket" | "http", role: "primary" | "candidate" | "other", address = url): Slot {
-    const slot: Slot = { kind, t: null as unknown as Inner, http: null, inflight: new Map(), stop: () => undefined, url: address };
+    const slot: Slot = { kind, t: null as unknown as Inner, http: null, inflight: new Map(), rate: commandRate(), stop: () => undefined, url: address };
     const mine = () => slot === primary;
     if (kind === "socket") {
       slot.t = socketTransport(address, credentials, {
@@ -666,7 +673,7 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
         onControl: (frame) => { if (mine()) options.onControl?.(frame); },
         onUnpaired: (code, forget) => { if (mine()) options.onUnpaired?.(code, forget); },
         // Refused by the PC (seq, rate): no answer will come for it.
-        onDropped: (id) => { slot.inflight.delete(id); asks.get(id)?.end({ outcome: "lost" }); drainCheck(slot); },
+        onDropped: (id) => { slot.inflight.delete(id); asks.get(id)?.end({ outcome: "dropped" }); drainCheck(slot); },
       });
       slot.t = h;
       slot.http = h;
@@ -993,10 +1000,18 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
       if (state !== "open" || !slot || !session) return Promise.resolve({ outcome: "lost" });
       const r: HostRequest = { id: newId(), method, args };
       return new Promise((resolve) => {
-        const timer = setTimeout(() => end({ outcome: "lost" }), timeoutFor(method));
+        let timer: ReturnType<typeof setTimeout> | undefined;
         const end = (outcome: Asked) => { if (!asks.delete(r.id)) return; clearTimeout(timer); resolve(outcome); };
         asks.set(r.id, { slot, session, end });
-        sendOver(slot, r);
+        // Only as fast as the PC takes it (commandRate.ts); the bridge's own calls never wait.
+        const go = () => {
+          if (state !== "open" || slot !== primary || slot.t.session() !== session) { end({ outcome: "lost" }); return; }
+          const wait = slot.rate.wait();
+          if (wait) { timer = setTimeout(go, wait); return; }
+          timer = setTimeout(() => { slot.inflight.delete(r.id); end({ outcome: "lost" }); drainCheck(slot); }, method === "files.end" ? timeoutFor(method) : ASK_MS);
+          sendOver(slot, r);
+        };
+        go();
       });
     },
     lookHome() { if (state === "open" && primary && primary.url !== url) tryOther([url], true); },

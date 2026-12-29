@@ -161,6 +161,82 @@ function endsWith(end: () => void) {
   expect(after[0]).not.toBe(after[1]);
 }
 
+describe("no faster than the PC takes it", () => {
+  /** The PC's own count (RemoteServer.CommandGate): 40 at once, 20 more a second; what goes beyond is dropped without a word. */
+  function counting(pc: FakeSocket) {
+    let tokens = 40, last = Date.now(), dropped = 0, taken = 0;
+    const send = pc.send.bind(pc);
+    pc.send = (data) => {
+      send(data);
+      const frame = JSON.parse(data) as Frame;
+      if (!frame.method) return;
+      tokens = Math.min(40, tokens + (Date.now() - last) * 20 / 1000);
+      last = Date.now();
+      if (tokens < 1) { dropped++; return; }
+      tokens -= 1;
+      taken++;
+      queueMicrotask(() => pc.say({ id: frame.id, result: {}, error: null }));
+    };
+    return { get dropped() { return dropped; }, get taken() { return taken; } };
+  }
+  it("a hundred small files stop nowhere: no command is dropped, and none waits for an answer that never comes", async () => {
+    const count = counting(await atHome());
+    let done = 0;
+    const from = Date.now();
+    void (async () => { for (let i = 0; i < 200; i++) { expect((await transport.ask("files.status", { upload: UPLOAD })).outcome).toBe("answered"); done++; } })();
+    // The first ones go at once: a few files are never slower than before.
+    await later(0);
+    expect(done).toBeGreaterThanOrEqual(20);
+    while (done < 200 && Date.now() - from < 60_000) await later(50);
+    expect([done, count.dropped]).toEqual([200, 0]);
+    expect(Date.now() - from).toBeLessThan(12_000);
+  });
+  it("leaves room for the dashboard at every moment: what a person taps goes at once and is taken", async () => {
+    const pc = await atHome(), count = counting(pc);
+    let going = true;
+    void (async () => { while (going) await transport.ask("files.status", { upload: UPLOAD }); })();
+    for (let i = 0; i < 40; i++) {
+      await later(500);
+      const before = pc.asked("media.control").length;
+      // A handful at once, as when a page is opened.
+      for (let n = 0; n < 6; n++) transport.send({ id: `tap-${i}-${n}`, method: "media.control", args: {} });
+      expect(pc.asked("media.control").length).toBe(before + 6);
+    }
+    going = false;
+    expect(count.dropped).toBe(0);
+    await later(1_000);
+  });
+  it("a question that still waits for its turn is lost with the link, and goes to nobody", async () => {
+    const pc = await atHome();
+    counting(pc);
+    const all = Array.from({ length: 60 }, () => transport.ask("files.status", { upload: UPLOAD }));
+    await later(0);
+    const sent = pc.asked("files.status").length;
+    expect(sent).toBeLessThan(40);
+    pc.end();
+    const ends = (await Promise.all(all)).map((a) => a.outcome);
+    expect([ends.filter((o) => o === "answered").length, ends.filter((o) => o === "lost").length]).toEqual([sent, 60 - sent]);
+    await later(1_000);
+    live(HOME).at(-1)!.signIn(b64u(new Uint8Array(16).fill(7)));
+    await later(5_000);
+    expect(live(HOME).at(-1)!.asked("files.status")).toEqual([]);
+  });
+  it("does not wait a minute and a half for a command that was dropped all the same", async () => {
+    await atHome();
+    const begun = transport.ask("files.begin", { name: "a" }), ended = transport.ask("files.end", { upload: UPLOAD });
+    let beginning = "", end = "";
+    void begun.then((a) => { beginning = a.outcome; });
+    void ended.then((a) => { end = a.outcome; });
+    await later(19_000);
+    expect([beginning, end]).toEqual(["", ""]);
+    await later(2_000);
+    // Giving a large file its name may take the PC a while; the beginning may not.
+    expect([beginning, end]).toEqual(["lost", ""]);
+    await later(70_000);
+    expect(end).toBe("lost");
+  });
+});
+
 describe("the session that signs", () => {
   it("stays the same while its link lives, also while the page checks it, and is another one after a new sign-in", async () => {
     const pc = await atHome();
@@ -313,12 +389,12 @@ describe("over HTTP", () => {
     pc.streams[0].push({ id: pc.commands[0].id, result: { next: 5 }, error: null });
     expect(await asked).toMatchObject({ outcome: "answered", result: { next: 5 } });
   });
-  it.each([409, 429])("is lost when the PC drops the command (%i): no answer will come", async (status) => {
+  it.each([409, 429])("says so when the PC dropped the command (%i): the link is fine, only this one was not taken", async (status) => {
     const pc = await overHttp();
     pc.status = status;
     const asked = transport.ask("files.status", { upload: UPLOAD });
     await later(0);
-    expect(await asked).toEqual({ outcome: "lost" });
+    expect(await asked).toEqual({ outcome: "dropped" });
   });
   it("gives nothing of its key away any more once its link has ended", async () => {
     await overHttp();

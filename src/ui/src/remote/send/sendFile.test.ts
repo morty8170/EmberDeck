@@ -42,6 +42,37 @@ const bend = (what: Seen["what"], nth: number | ((n: number) => boolean), twist:
   pc.twist = (seen, count) => (seen.what === what && (typeof nth === "number" ? count === nth : nth(count)) ? twist : undefined);
 };
 
+describe("a command the PC had no room for", () => {
+  it.each([["files.begin", "begin begin 0#1 end"], ["files.end", "begin 0#1 end end"]] as const)("%s: the same again after a second, and nobody calls it a broken link", async (what, story) => {
+    bend(what, 1, "dropped");
+    const run = start(testFile(10));
+    await later(900);
+    expect(run.end()).toBeNull();
+    await later(200);
+    expect(run.end()).toEqual(saved());
+    expect(pc.story).toBe(story);
+    expect(run.phases).not.toContain("link");
+    const [first, second] = pc.asked(what);
+    expect(second.args).toEqual(first.args);
+  });
+  it("as often as it takes, for a minute; it is no stumble", async () => {
+    bend("files.begin", (n) => n <= 50, "dropped");
+    const run = start(testFile(10));
+    await later(50_500);
+    expect(run.end()).toEqual(saved());
+    bend("files.begin", () => true, "dropped");
+    const never = start(testFile(11));
+    await later(70_000);
+    expect(never.end()).toEqual(failed());
+  });
+  it("can still be cancelled while the end was not taken: the PC has not begun with it", async () => {
+    bend("files.end", () => true, "dropped");
+    const run = start(testFile(10));
+    await later(2_500);
+    expect(run.progress.at(-1)!.ending).toBe(false);
+  });
+});
+
 describe("a file that arrives", () => {
   it("goes piece after piece and counts only with the PC's proof", async () => {
     const run = start();
