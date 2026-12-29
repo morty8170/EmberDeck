@@ -9,7 +9,7 @@ namespace EmberDeck.Tests;
 public sealed class HostStabilityTests
 {
     private static string LogFile => Path.Combine(AppPaths.Root, "emberdeck.log");
-    private static string[] LogLines() => File.Exists(LogFile) ? File.ReadAllLines(LogFile) : [];
+    private static string[] LogLines() => TestDataFolder.LogLines();
 
     [Fact]
     public void The_logger_never_throws_when_the_log_cannot_be_written()
@@ -36,7 +36,7 @@ public sealed class HostStabilityTests
         var source = new TaskCompletionSource();
         source.Task.Forget(later);
         source.SetException(new TimeoutException());
-        for (var i = 0; i < 50 && !LogLines().Any(line => line.Contains(later, StringComparison.Ordinal)); i++) await Task.Delay(20);
+        await Hang.Until(() => LogLines().Any(line => line.Contains(later, StringComparison.Ordinal)), "the failure in the log");
         Assert.Contains(LogLines(), line => line.Contains(later, StringComparison.Ordinal) && line.Contains(nameof(TimeoutException), StringComparison.Ordinal));
 
         // A task that ends normally logs nothing.

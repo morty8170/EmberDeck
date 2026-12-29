@@ -26,6 +26,7 @@ import { cleanup, click, getByRole, render, settle } from "../test/dom";
 import { firstRunProfile } from "./state";
 import { localSelector } from "./Tour";
 import { chapterById, firstTourFor, type TourStep } from "./tourChapters";
+import { soon } from "../test/soon";
 
 const studio = '[data-tour="device-studio"]';
 const half = () => document.querySelector<HTMLElement>(studio)?.dataset.half;
@@ -45,7 +46,6 @@ const viewport = (width: number, height: number) =>
 afterEach(() => { cleanup(); localStorage.clear(); setLanguage("de"); viewport(1024, 768); });
 // The setup closes after a short animation and "Handy & Tablet" loads when first needed; generous limits for a busy PC
 // (the .NET tests may run beside these).
-const patient = { timeout: 5000 };
 
 /** A first run at its last step with this usage; "Dashboard starten", then (with `start`) "Tour starten" on the card that
  * follows. Returns the card's text. */
@@ -59,7 +59,7 @@ async function tourAfterSetup(usage: Usage, language: "de" | "en", devices: Remo
   fakeDeck.actions.run.mockImplementation(async (method: string) => method === "remote.status" ? status : undefined);
   await render(<App />);
   await click(getByRole("button", t("Dashboard starten")));
-  await vi.waitFor(() => expect(document.querySelector(".hint-card")).not.toBeNull(), patient);
+  await soon(() => expect(document.querySelector(".hint-card")).not.toBeNull());
   const offer = document.querySelector(".hint-card")!;
   const text = offer.querySelector("p")?.textContent ?? "";
   if (start) await click(getByRole("button", t("Tour starten"), offer));
@@ -76,15 +76,15 @@ async function walk(chapters: string[], standIn: (step: TourStep) => boolean = (
   for (const [index, step] of steps.entries()) {
     await settle(); // "Handy & Tablet" and the settings load when first needed
     const card = () => document.querySelector(".tour-card")!;
-    await vi.waitFor(() => expect(card().querySelector("h2")?.textContent).toBe(step.title), patient);
+    await soon(() => expect(card().querySelector("h2")?.textContent).toBe(step.title));
     if (step.target) {
       const own = () => document.querySelector(localSelector(step.target!));
       const control = () => own() ?? (step.fallback && standIn(step) ? document.querySelector(localSelector(step.fallback)) : null);
-      await vi.waitFor(() => expect(control(), `${step.title}: ${step.target}`).not.toBeNull(), patient);
+      await soon(() => expect(control(), `${step.title}: ${step.target}`).not.toBeNull());
       const element = control()!;
       found.push({ element, inStudio: !!element.closest(studio), inDialog: !!element.closest("[role='dialog']"), half: half() });
       const text = own() || !step.fallbackText ? step.text : step.fallbackText;
-      await vi.waitFor(() => expect(card().querySelector("p")?.textContent, step.title).toBe(text), patient);
+      await soon(() => expect(card().querySelector("p")?.textContent, step.title).toBe(text));
     }
     // A guided step ("Tippe auf …") offers "Überspringen" instead of "Weiter" (happy-dom has no layout, so the tour cannot
     // listen on the control itself here); the next step's own action opens what the tap would have opened.
@@ -146,7 +146,7 @@ describe("tour after the setup", () => {
     await tourAfterSetup("devices", "de", [device]);
     const press = async (name: string) => { await click(getByRole("button", name, document.querySelector(".tour-card")!)); await settle(); };
     for (let i = 0; i < 5; i++) await press("Weiter");
-    await vi.waitFor(() => expect(document.querySelector('[data-tour="device-rights"] h3 button')?.getAttribute("aria-expanded")).toBe("true"), patient);
+    await soon(() => expect(document.querySelector('[data-tour="device-rights"] h3 button')?.getAttribute("aria-expanded")).toBe("true"));
     expect(half()).toBe("settings");
     await press("Zurück");
     expect(half()).toBe("design");

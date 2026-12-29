@@ -69,7 +69,7 @@ public sealed class DiscordPipeOwnerTests
         using var server = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
         var waiting = server.WaitForConnectionAsync();
         using var client = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous);
-        await client.ConnectAsync(2000);
+        await client.ConnectAsync((int)Hang.Limit.TotalMilliseconds);
         await waiting;
         Assert.True(DiscordConnection.OwnedByThisAccount(client));
     }

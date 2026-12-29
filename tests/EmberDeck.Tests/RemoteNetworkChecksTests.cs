@@ -347,7 +347,7 @@ public sealed class RemoteNetworkChecksTests
             [new AdapterFacts("{eth}", AdapterKinds.Ethernet, true, true)],
             [], 200), () => T0);
         Assert.True(runner.TryStart(() => Context(Status(), new FakeFirewall { Rule = false, AddDeclinedAt = T0 }, NetworkCategory.Private)));
-        await runner.Current!;
+        await RemoteDiagnosisTests.Finished(runner);
         var results = runner.Results.ToDictionary(r => r.Id, r => r);
         Assert.Equal(RemoteCheckIds.All, runner.Results.Select(r => r.Id));
         Assert.DoesNotContain(runner.Results, r => r.State == RemoteCheckStates.Running || r.Code == RemoteCheckCodes.CheckFailed);

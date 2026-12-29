@@ -11,9 +11,8 @@ namespace EmberDeck.Tests;
 [Collection("AppPaths")]
 public sealed class ReportContextTests
 {
-    private static JsonObject[] Lines(string area) => File.Exists(Path.Combine(AppPaths.Root, "emberdeck.log"))
-        ? File.ReadAllLines(Path.Combine(AppPaths.Root, "emberdeck.log")).Where(l => l.Contains($"\"area\":\"{area}\"", StringComparison.Ordinal)).Select(l => JsonNode.Parse(l)!.AsObject()).ToArray()
-        : [];
+    private static JsonObject[] Lines(string area) => TestDataFolder.LogLines()
+        .Where(l => l.Contains($"\"area\":\"{area}\"", StringComparison.Ordinal)).Select(l => JsonNode.Parse(l)!.AsObject()).ToArray();
 
     [Fact]
     public void The_ring_keeps_the_newest_300_in_order()
@@ -290,30 +289,30 @@ public sealed class ReportContextTests
     public void An_announced_end_that_never_comes_sets_the_marker_again()
     {
         static bool Marked() => File.Exists(AppPaths.FilePath("running.marker"));
-        static bool Within(TimeSpan limit, Func<bool> condition)
-        {
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            while (clock.Elapsed < limit) { if (condition()) return true; Thread.Sleep(20); }
-            return condition();
-        }
+        var time = new SteppedTime();
+        var almost = RunMarker.RearmAfter - TimeSpan.FromMilliseconds(1);
         // Asked (WPF's own window or the deck window), then cancelled where EmberDeck hears no WM_ENDSESSION false:
         // after the grace time the marker is back, so a later crash still counts.
         RunMarker.End();
         RunMarker.Begin("AB12", new DateTimeOffset(2026, 12, 13, 8, 0, 0, TimeSpan.Zero), "0.26.0");
-        RunMarker.SessionEnding(TimeSpan.FromMilliseconds(50));
+        RunMarker.SessionEnding(RunMarker.RearmAfter, time);
+        time.Advance(almost);
         Assert.False(Marked());
-        Assert.True(Within(TimeSpan.FromSeconds(5), Marked));
+        time.Advance(TimeSpan.FromMilliseconds(1));
+        Assert.True(Marked());
         Assert.True(RunMarker.Begin("CD34", new DateTimeOffset(2026, 12, 13, 9, 0, 0, TimeSpan.Zero), "0.26.1"));
         Assert.Equal("AB12", RunMarker.Previous?.Session);
         // WM_ENDSESSION true came: the end is certain, nothing is written back.
-        RunMarker.SessionEnding(TimeSpan.FromMilliseconds(50));
+        RunMarker.SessionEnding(RunMarker.RearmAfter, time);
         RunMarker.SessionEnded();
-        Assert.False(Within(TimeSpan.FromMilliseconds(400), Marked));
+        time.Advance(RunMarker.RearmAfter * 2);
+        Assert.False(Marked());
         // A normal end cancels the grace time too.
         RunMarker.Begin("EF56", new DateTimeOffset(2026, 12, 13, 10, 0, 0, TimeSpan.Zero), "0.26.1");
-        RunMarker.SessionEnding(TimeSpan.FromMilliseconds(50));
+        RunMarker.SessionEnding(RunMarker.RearmAfter, time);
         RunMarker.End();
-        Assert.False(Within(TimeSpan.FromMilliseconds(400), Marked));
+        time.Advance(RunMarker.RearmAfter * 2);
+        Assert.False(Marked());
     }
 
     [Fact]
@@ -379,9 +378,14 @@ public sealed class ReportContextTests
     [Fact]
     public async Task The_measurement_takes_about_two_seconds_and_never_throws()
     {
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        var facts = await PerfSnapshot.CaptureAsync(null, CancellationToken.None);
-        Assert.InRange(clock.Elapsed.TotalSeconds, 1.5, 3.0);
+        Assert.Equal(TimeSpan.FromSeconds(2), PerfSnapshot.Window);
+        var time = new SteppedTime();
+        var measuring = PerfSnapshot.CaptureAsync(null, CancellationToken.None, time);
+        await Hang.Until(() => time.Running == 1, "the measurement has begun");
+        time.Advance(PerfSnapshot.Window - TimeSpan.FromMilliseconds(1));
+        Assert.False(measuring.IsCompleted);
+        time.Advance(TimeSpan.FromMilliseconds(1));
+        var facts = await measuring.WaitAsync(Hang.Limit);
         Assert.NotNull(facts.CpuPercent);
         Assert.InRange(facts.CpuPercent!.Value, 0, 100);
         Assert.True(facts.HostWorkingSetMB > 0);
@@ -391,12 +395,10 @@ public sealed class ReportContextTests
         Assert.Null(facts.WebViewWorkingSetMB);
         Assert.True(facts.UptimeMinutes >= 0);
 
-        // Cancelled: at once, without the CPU share.
+        // Cancelled: at once (the time stands still), without the CPU share.
         using var cancel = new CancellationTokenSource();
         cancel.Cancel();
-        clock.Restart();
-        var quick = await PerfSnapshot.CaptureAsync(null, cancel.Token);
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1));
+        var quick = await PerfSnapshot.CaptureAsync(null, cancel.Token, time).WaitAsync(Hang.Limit);
         Assert.Null(quick.CpuPercent);
         Assert.True(quick.HostWorkingSetMB > 0);
     }

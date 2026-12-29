@@ -930,12 +930,17 @@ public sealed class RemoteServerTests : IAsyncDisposable
     public async Task Ws_without_auth_closes_after_5s_without_data()
     {
         var server = await Start();
+        var time = new SteppedTime();
+        server.Time = time;
+        Assert.Equal(TimeSpan.FromSeconds(5), server.SignInTimeout);
         var (client, _) = await Challenge(Connect(server));
-        var watch = Stopwatch.StartNew();
-        var frames = await client.UntilClosed(TimeSpan.FromSeconds(10));
+        await Eventually(() => time.Running == 1, "the sign-in time runs");
+        time.Advance(server.SignInTimeout - TimeSpan.FromMilliseconds(1));
+        Assert.Equal(1, time.Running); // still waiting for the sign-in
+        time.Advance(TimeSpan.FromMilliseconds(1));
+        var frames = await client.UntilClosed();
         Assert.Empty(frames);
         Assert.Equal(RemoteCloseCodes.SignInTimeout, (int)client.CloseStatus!);
-        Assert.InRange(watch.Elapsed, TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(8));
     }
 
     [Fact]
@@ -2655,24 +2660,35 @@ public sealed class RemoteServerTests : IAsyncDisposable
     public async Task Stream_gone_for_longer_than_the_grace_ends_the_session()
     {
         var server = await Start();
-        // Long enough that a busy machine reopens the stream in time (finding A3-5), short against the patience.
-        server.HttpStreamGrace = TimeSpan.FromSeconds(2);
+        // Stepped, so a busy machine cannot let the grace run out before the test opens the stream again (finding A3-5).
+        var time = new SteppedTime();
+        server.Time = time;
+        var grace = server.HttpStreamGrace;
+        Assert.Equal(TimeSpan.FromSeconds(30), grace);
         // Signed in, but never a stream.
         await HttpSignIn(server);
+        time.Advance(grace - TimeSpan.FromMilliseconds(1));
+        Assert.Equal(1, _hub.Count);
+        time.Advance(TimeSpan.FromMilliseconds(1));
         await Eventually(() => _hub.Count == 0, "session without a stream ended");
 
         // A stream that comes back within the grace keeps the session, past the grace.
         var signedIn = await HttpSignIn(server);
         var first = await OpenStream(server, signedIn.Session);
+        await Eventually(() => time.Running == 0, "the first stream came");
         first.Dispose();
-        await Task.Delay(100);
+        await Eventually(() => time.Running == 1, "the grace runs");
+        time.Advance(grace - TimeSpan.FromMilliseconds(1));
         var second = await OpenStream(server, signedIn.Session);
-        await Task.Delay(server.HttpStreamGrace + TimeSpan.FromMilliseconds(500));
+        await Eventually(() => time.Running == 0, "the second stream came in time");
+        time.Advance(grace * 2);
         Assert.Equal(1, _hub.Count);
         _hub.Identify(DeviceId);
         Assert.Equal("identify", (await second.Next())!["t"]!.GetValue<string>());
 
         second.Dispose();
+        await Eventually(() => time.Running == 1, "the grace runs again");
+        time.Advance(grace);
         await Eventually(() => _hub.Count == 0, "session ended after the grace");
         Assert.Equal(401, (await Post(server, "/api/stream", new JsonObject(), signedIn.Session)).Status);
         Assert.Equal(401, (await Post(server, "/api/cmd", new JsonObject { ["t"] = "ping" }, signedIn.Session)).Status);

@@ -21,6 +21,7 @@ public sealed class ViewBrightness
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<string, Held> _held;
     private readonly TimeSpan[] _retries;
+    private readonly TimeProvider _time;
     // Counts view changes: asking again later only goes on while no newer one came.
     private int _change;
 
@@ -33,9 +34,10 @@ public sealed class ViewBrightness
     /// <param name="set">Sets the brightness; null when the monitor does not answer, an exception when it refuses.</param>
     /// <param name="file">Where the remembered brightness waits (deleted when nothing is remembered).</param>
     /// <param name="retries">Pauses before asking again (<see cref="DefaultRetries"/>).</param>
-    public ViewBrightness(Func<string, uint?> read, Func<string, uint, uint?> set, string file, IReadOnlyList<TimeSpan>? retries = null)
+    /// <param name="time">The timers of these pauses (tests bring their own).</param>
+    public ViewBrightness(Func<string, uint?> read, Func<string, uint, uint?> set, string file, IReadOnlyList<TimeSpan>? retries = null, TimeProvider? time = null)
     {
-        _read = read; _set = set; _file = file; _retries = [.. retries ?? DefaultRetries];
+        _read = read; _set = set; _file = file; _retries = [.. retries ?? DefaultRetries]; _time = time ?? TimeProvider.System;
         _held = Load(file);
     }
 
@@ -63,7 +65,7 @@ public sealed class ViewBrightness
     {
         foreach (var pause in _retries)
         {
-            await Task.Delay(pause).ConfigureAwait(false);
+            await Task.Delay(pause, _time).ConfigureAwait(false);
             if (Volatile.Read(ref _change) != change) return;
             await Serial<uint?>(() =>
             {

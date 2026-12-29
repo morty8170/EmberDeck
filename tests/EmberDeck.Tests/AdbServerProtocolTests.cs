@@ -155,9 +155,7 @@ public sealed class AdbServerProtocolTests
         using var server = new FakeAdbServer();
         server.Answer = _ => "";
         using var limit = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => AdbServerProtocol.ReverseLoopbackAsync("TEST0001", Port, server.Port, limit.Token));
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => AdbServerProtocol.ReverseLoopbackAsync("TEST0001", Port, server.Port, limit.Token).WaitAsync(Hang.Limit));
     }
 
     [Fact]

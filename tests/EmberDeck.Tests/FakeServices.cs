@@ -42,15 +42,7 @@ internal sealed class FakeScope : IDisposable
     }
     public void Dispose() { SafeHttp.TestHandler.Value = null; CredentialStore.TestStore.Value = null; }
 
-    public static async Task Until(Func<bool> condition, int milliseconds = 5000)
-    {
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        while (!condition())
-        {
-            if (watch.ElapsedMilliseconds > milliseconds) throw new TimeoutException("Condition not reached in time.");
-            await Task.Delay(20);
-        }
-    }
+    public static Task Until(Func<bool> condition) => Hang.Until(condition);
 }
 
 /// <summary>

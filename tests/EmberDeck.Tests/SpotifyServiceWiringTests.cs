@@ -181,9 +181,14 @@ public sealed class SpotifyServiceWiringTests : IDisposable
         SaveClientId(GoodId);
         var http = new FakeHttp(_ => Task.FromResult(LoginRedirect()));
         using var scope = new FakeScope(http);
-        using var spotify = new SpotifyService(Config, Browser([], null), TimeSpan.FromMilliseconds(150));
+        var time = new SteppedTime();
+        using var spotify = new SpotifyService(Config, Browser([], null), time);
         var signIn = spotify.SignInAsync();
+        await FakeScope.Until(() => time.Running == 1); // the browser is open
+        time.Advance(SpotifyService.WaitingAfter - TimeSpan.FromMilliseconds(1));
+        Assert.Equal(1, time.Running);
         Assert.False((bool)StatusOf(spotify)["waiting"]!);
+        time.Advance(TimeSpan.FromMilliseconds(1));
         await FakeScope.Until(() => (bool)StatusOf(spotify)["waiting"]!);
         spotify.Dispose(); // ends the wait like the 5 minutes would
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => signIn);

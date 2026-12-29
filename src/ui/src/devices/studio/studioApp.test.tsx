@@ -35,6 +35,7 @@ import type { DeviceLayout, Profile } from "../../types";
 import { openSettingsTab } from "../../IntegrationGuide";
 import { openDeviceCenter, openPairing, openPairingEvent } from "../openDeviceCenter";
 import { openStudioAt } from "./openAt";
+import { soon } from "../../test/soon";
 import { editWidget } from "../../editor/entrances";
 
 const phone: RemoteDeviceInfo = {
@@ -90,7 +91,7 @@ afterEach(() => { cleanup(); remoteEvents.listeners.clear(); localStorage.clear(
 describe("where the window shows", () => {
   it("takes the place of the dashboard when only phones and tablets are used", async () => {
     const shown = await renderApp(statusOf("devices"));
-    await vi.waitFor(() => expect(mainView(shown)).not.toBeNull());
+    await soon(() => expect(mainView(shown)).not.toBeNull());
     expect(grid(shown)).toBeNull();
     expect(chosenDevice()).toBe("Testgerät");
     // No menu bar below it: pairing and the settings stand in its own top bar.
@@ -108,7 +109,7 @@ describe("where the window shows", () => {
 
   it("has none of the theme's particles over it; the dashboard keeps them", async () => {
     const shown = await renderApp(statusOf("devices"), { moving: true });
-    await vi.waitFor(() => expect(mainView(shown)).not.toBeNull());
+    await soon(() => expect(mainView(shown)).not.toBeNull());
     expect(shown.querySelector(".particles")).toBeNull();
     await emitStatus(statusOf("both"));
     expect(shown.querySelector(".particles")).not.toBeNull();
@@ -132,7 +133,7 @@ describe("where the window shows", () => {
     const shown = await renderApp(statusOf("panel"));
     expect(grid(shown)).not.toBeNull();
     await act(async () => { openDeviceCenter(); });
-    await vi.waitFor(() => expect(asDialog()).not.toBeNull());
+    await soon(() => expect(asDialog()).not.toBeNull());
     await settle();
     expect(chosenDevice(asDialog()!)).toBe("Testgerät");
     // It looks as in the main view: no rule for what stands in a dialog (its buttons, its fields) reaches it.
@@ -141,13 +142,13 @@ describe("where the window shows", () => {
     expect(queryByRole("button", "EmberDeck-Einstellungen", asDialog()!)).toBeNull();
     await act(async () => { openPairing(); });
     await settle();
-    await vi.waitFor(() => expect(queryByRole("dialog", "Gerät koppeln")).not.toBeNull());
+    await soon(() => expect(queryByRole("dialog", "Gerät koppeln")).not.toBeNull());
   });
 
   it("stays away under the setup, which has the one preview", async () => {
     // Its own preview beside the one of the step "So sieht es aus" would take that one's data away.
     const shown = await renderApp(statusOf("devices"), { onboarding: { step: "devicelayout", usage: "devices", path: "custom" } });
-    await vi.waitFor(() => expect(previews.live).toBe(1));
+    await soon(() => expect(previews.live).toBe(1));
     expect(mainView(shown)).toBeNull();
     await act(async () => { openDeviceCenter(); openPairing(); });
     await settle();
@@ -178,7 +179,7 @@ describe("where the window shows", () => {
     };
     const dialogs = () => allByRole("dialog").length;
     const studio = await renderApp(statusOf("devices"));
-    await vi.waitFor(() => expect(mainView(studio)).not.toBeNull());
+    await soon(() => expect(mainView(studio)).not.toBeNull());
     const before = dialogs();
     await swipeDown(studio.querySelector(".dashboard")!);
     expect(dialogs()).toBe(before);
@@ -193,8 +194,8 @@ describe("where the window shows", () => {
 describe("the settings a link in it opens", () => {
   const settings = () => allByRole("dialog").find((dialog) => dialog !== asDialog() && !dialog.classList.contains("studio-popover")) ?? null;
   const place = (scope: ParentNode) => [chosenDevice(scope), half(), nameOf(scope.querySelector('.st-pages [aria-current="page"]')!)];
-  const openStudio = async () => { await act(async () => { openDeviceCenter(); }); await vi.waitFor(() => expect(asDialog()).not.toBeNull()); await settle(); };
-  const follow = async (tab: string) => { await act(async () => { openSettingsTab(tab); }); await settle(); await vi.waitFor(() => expect(settings()).not.toBeNull()); };
+  const openStudio = async () => { await act(async () => { openDeviceCenter(); }); await soon(() => expect(asDialog()).not.toBeNull()); await settle(); };
+  const follow = async (tab: string) => { await act(async () => { openSettingsTab(tab); }); await settle(); await soon(() => expect(settings()).not.toBeNull()); };
   const byButton = () => click(getByRole("button", "Schließen", settings()!));
   const byEscape = async () => { await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); }); await settle(); };
 
@@ -281,10 +282,10 @@ describe("one undo history for two editors", () => {
     expect(fakeDeck.recorder).toBe("panel");
     // From the notification area: the PC's editor is over, this window records alone.
     await act(async () => { openDeviceCenter(); });
-    await vi.waitFor(() => expect(asDialog()).not.toBeNull());
+    await soon(() => expect(asDialog()).not.toBeNull());
     await settle();
     expect(queryByRole("button", "Fertig", shown.querySelector(".deck-dock")!)).toBeNull();
-    await vi.waitFor(() => expect(fakeDeck.recorder).toBe("device"));
+    await soon(() => expect(fakeDeck.recorder).toBe("device"));
     await newPage(asDialog()!);
     expect(ownPages()).toHaveLength(2);
     const undos = fakeDeck.actions.undo.mock.calls.length;
@@ -299,7 +300,7 @@ describe("one undo history for two editors", () => {
 
   it("goes back a step wherever the focus is, except in a field with a text of its own", async () => {
     await renderApp(statusOf("devices", [arranged]), { layouts: [ownLayout()] });
-    await vi.waitFor(() => expect(fakeDeck.recorder).toBe("device"));
+    await soon(() => expect(fakeDeck.recorder).toBe("device"));
     for (let i = 0; i < 3; i++) await newPage();
     const steps = [];
     for (const type of ["checkbox", "text", "color", "number", "search", "range"]) {
@@ -324,7 +325,7 @@ describe("\"Layout anpassen\" by the usage", () => {
     // The button says what it does with this usage.
     expect(queryByRole("button", "Layout anpassen")).toBeNull();
     await click(getByRole("button", "Handy-Layout anpassen"));
-    await vi.waitFor(() => expect([half(), fakeDeck.recorder]).toEqual(["Gestalten", "device"]));
+    await soon(() => expect([half(), fakeDeck.recorder]).toEqual(["Gestalten", "device"]));
     expect(document.querySelector(".app.is-editing")).toBeNull();
     expect(queryByRole("dialog", "Dein EmberDeck")).toBeNull();
     expect(fakeDeck.profile.deviceLayouts!.map((l) => l.mode)).toEqual(["auto"]);
@@ -352,7 +353,7 @@ describe("\"Layout anpassen\" by the usage", () => {
     expect(document.querySelector(".app.is-editing")).toBeNull();
     // The device asked for is the one shown, not the one seen last.
     await click(getByRole("button", "Tablet „Demo-Tab“", ask));
-    await vi.waitFor(() => expect([chosenDevice(asDialog() ?? undefined), half(), fakeDeck.recorder]).toEqual(["Demo-Tab", "Gestalten", "device"]));
+    await soon(() => expect([chosenDevice(asDialog() ?? undefined), half(), fakeDeck.recorder]).toEqual(["Demo-Tab", "Gestalten", "device"]));
     expect(document.querySelector(".app.is-editing")).toBeNull();
   });
 
@@ -408,9 +409,9 @@ describe("the editor of an own widget over the window", () => {
   const editor = () => document.querySelector(".we-layer");
   it("closes when another device is chosen, so nothing goes to the wrong pages, and stays closed", async () => {
     const shown = await renderApp(statusOf("devices", [{ ...phone, layoutId: "dl-p" }, { ...tablet, layoutId: "dl-t" }]), { layouts: [layout("dl-p", "phone"), layout("dl-t", "tablet")] });
-    await vi.waitFor(() => expect(mainView(shown)).not.toBeNull());
+    await soon(() => expect(mainView(shown)).not.toBeNull());
     await act(async () => { editWidget({ id: "dl-p-own", device: true }); });
-    await vi.waitFor(() => expect(editor()).not.toBeNull());
+    await soon(() => expect(editor()).not.toBeNull());
     const choose = (name: string) => click([...document.querySelectorAll(".st-device")].find((b) => b.textContent!.includes(name))!);
     await choose("Demo-Tab");
     expect([chosenDevice(), editor()]).toEqual(["Demo-Tab", null]);

@@ -7,7 +7,8 @@ namespace EmberDeck.Services;
 /// <see cref="Wait"/> at the latest. Every way of closing goes through Window.Closing: the quit button, the tray icon,
 /// an update or the uninstaller (polite WM_CLOSE) and Alt+F4.
 /// </summary>
-public sealed class CloseFlush
+/// <param name="time">The timer of <see cref="Wait"/> (tests bring their own).</param>
+public sealed class CloseFlush(TimeProvider? time = null)
 {
     public static readonly TimeSpan Wait = TimeSpan.FromSeconds(1.5);
     private TaskCompletionSource? _pending;
@@ -31,7 +32,7 @@ public sealed class CloseFlush
 
     private async Task Finish(Task answered)
     {
-        await Task.WhenAny(answered, Task.Delay(Wait));
+        await Task.WhenAny(answered, Task.Delay(Wait, time ?? TimeProvider.System));
         _done = true;
     }
 }
