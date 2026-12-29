@@ -199,7 +199,7 @@ for connections from your own home network. It is described in [Phone and tablet
   new device gets every data area** (you can turn off **All data areas** in the installer and the pairing dialog; then
   it gets system, media, weather, games, smart home and AI agents, or the areas you set as the default; in the setup and
   the settings each area has its own switch). Videos and web wallpapers are not sent.
-- **System data area:** model names of processor, graphics card, memory and drives, the RAM in use, drive letters and
+- **System data area:** model names of processor, graphics card, memory and drives, the RAM and video memory in use, drive letters and
   the kind of network connection (Wi-Fi or cable) are sent. Sensor ids keep their structure of fixed words and small
   numbers (for example `/gpu-nvidia/0/load/0`), so the hardware card can tell processor, graphics card and memory
   apart; a device path or drive letter in a sensor id is replaced by a random stand-in. The hardware detail views also

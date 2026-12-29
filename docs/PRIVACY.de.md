@@ -209,7 +209,7 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   Bereiche, die du als Standard gewählt hast; in Einrichtung und Einstellungen hat jeder Bereich seinen eigenen
   Schalter). Videos und Web-Wallpaper werden nicht gesendet.
 - **Datenbereich System:** Gesendet werden Modellnamen von Prozessor, Grafikkarte, Arbeitsspeicher und Laufwerken, der
-  belegte Arbeitsspeicher, Laufwerksbuchstaben und die Art der Netzwerkverbindung (WLAN oder Kabel). Sensor-Kennungen
+  belegte Arbeits- und Grafikspeicher, Laufwerksbuchstaben und die Art der Netzwerkverbindung (WLAN oder Kabel). Sensor-Kennungen
   behalten ihren Aufbau aus festen Wörtern und kleinen Zahlen (zum Beispiel `/gpu-nvidia/0/load/0`), damit die
   Hardware-Karte Prozessor, Grafikkarte und Arbeitsspeicher unterscheiden kann; ein Gerätepfad oder Laufwerksbuchstabe
   darin wird durch einen zufälligen Platzhalter ersetzt. Die Hardware-Details senden außerdem die letzte Stunde der

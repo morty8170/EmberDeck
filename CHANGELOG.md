@@ -72,6 +72,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
   belongs on it. Typing the short code still works. The photo is read on the device and not sent anywhere. Tried on
   one iPhone so far, not yet on an iPad.
   [On an iPhone or iPad](docs/phone-and-tablet.md#on-an-iphone-or-ipad).
+- **How full your graphics card's memory (VRAM) is** stands in the GPU part of the **Hardware** card, as "VRAM 5.0 / 12 GB" or,
+  with less room, as "VRAM 42%", on the PC, phone and tablet. Cards you already have show it too, with nothing to switch on,
+  unless you chose their sensors yourself: there, and in your own widgets, you can pick it.
 - **Favourites for the Steam friends of a phone or tablet** (optional): **Choose favourites** (**Favoriten wählen**) in the
   settings of the card under **Phone & tablet** (**Handy & Tablet**).
 
@@ -157,11 +160,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
   picture goes back to its screen if Windows moves it.
 - **Audio mixer:** on low cards a tap on a fader jumped to another volume; the level now goes with your finger. An app with
   several audio sessions needed several drags and taps. When nothing played, the Discord Stream view and phones and tablets
-  showed every app. EmberDeck listed itself, also a second copy of it, while its visualizer listened to the PC's sound, and the
-  sleep timer took that for music. The sleep timer and audio profiles leave the alarm of EmberDeck's own timer alone now.
+  showed every app. EmberDeck listed itself while its visualizer listened to the PC's sound, and the sleep timer took that for
+  music. The sleep timer and audio profiles leave the alarm of EmberDeck's own timer alone now.
 - **Headphones that connect while you drag the volume or tap mute, − or +** got what was meant for the speakers. They keep their
   own volume now, in the mixer, on the volume tile and on a phone or tablet, and a tap that mutes a microphone never opens
   another one that takes over at that moment.
+- **Gaming view:** the **VRAM** tile showed how busy the memory of an AMD card was, not how full it is; on NVIDIA it could show
+  the memory controller. It shows the memory in use now, also in GB.
+- **Hardware card:** other sensors you chose showed only with the card's next reading, up to ten seconds later.
 - **While you customise the layout,** the first tap on a card's button after a long press did nothing.
 - **With a mouse** you could not move rows that go on sideways, such as the sections of the settings on a small screen or game
   covers. The wheel and dragging move them now, and the end fades where more follows.

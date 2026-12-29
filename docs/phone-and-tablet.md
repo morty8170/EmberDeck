@@ -48,7 +48,8 @@ dashboard and reconnects by itself.
   device key (in the storage of that page in its browser, or in the EmberDeck app's own storage).
 - The phone shows a read-only copy of the data that the PC already reads. EmberDeck does not read your contacts, photos
   or files from the phone.
-- The hardware card shows the PC's processor, graphics card and memory by model and the RAM in use. A tap on one of them
+- The hardware card shows the PC's processor, graphics card and memory by model, with the RAM and, where there is room, the
+  video memory (VRAM) in use. A tap on one of them
   opens the [hardware details](user-guide.md#hardware-details-and-speed-test) in a sheet: the last hour as the PC keeps
   it, the top programs (only with the data area **Windows**, otherwise the sheet says where to allow it) and, in the
   network view, the speed test. The speed test always measures the PC's line, as the sheet says (**This measures the

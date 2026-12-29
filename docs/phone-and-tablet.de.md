@@ -49,7 +49,8 @@ es dein Dashboard und verbindet sich von selbst neu.
   EmberDeck-App).
 - Das Handy zeigt eine Kopie der Daten, die der PC ohnehin liest. EmberDeck liest keine Kontakte, Fotos oder Dateien vom
   Handy.
-- Die Hardware-Karte zeigt Prozessor, Grafikkarte und Arbeitsspeicher des PCs mit Modell und den belegten RAM. Ein Tipp
+- Die Hardware-Karte zeigt Prozessor, Grafikkarte und Arbeitsspeicher des PCs mit Modell, den belegten RAM und, wo Platz
+  ist, den belegten Grafikspeicher (VRAM). Ein Tipp
   auf einen dieser Teile öffnet die Hardware-Details in einem Blatt: die letzte Stunde, wie der PC sie mitschreibt, die
   Top-Programme (nur mit dem Datenbereich **Fenster**, sonst sagt das Blatt, wo das freigegeben wird) und in der
   Netzwerk-Ansicht den Speedtest. Der Speedtest misst immer die Leitung des PCs, wie das Blatt sagt (**Gemessen wird die
