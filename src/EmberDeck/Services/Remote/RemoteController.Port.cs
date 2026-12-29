@@ -8,7 +8,7 @@ namespace EmberDeck.Services.Remote;
 // the EmberDeck app for Android (another port is another PC for it), the QR code, adb's rule and both firewall rules. So:
 //  - No device is paired and the port is not a choice, so nobody knows it yet: when the home network cannot have it, another free
 //    one is taken at once, kept in remote.json and used. The firewall is asked for that one (its rule names the port). Every later
-//    start prefers the usual port again, the one the installer's rule is for.
+//    start prefers the usual port again, the one the installer's rule is for, unless only the other one was allowed meanwhile.
 //  - Only the cable or the remote access cannot have it: the port stays, whoever is paired. The home network works, and another
 //    port would cost it its firewall rule.
 //  - A device is paired, or the person typed the port: it stays. EmberDeck looks again after a moment (an EmberDeck that is just
@@ -114,14 +114,18 @@ public sealed partial class RemoteController
     }
 
     /// <summary>Before the first listener of a start: back to the usual port as long as nobody knows another one, unless the home
-    /// network cannot have it. A clash of the cable alone does not count here either.</summary>
+    /// network cannot have it or it would cost a new yes to Windows. A clash of the cable alone does not count here either.</summary>
     private async Task PreferUsualPort()
     {
         var config = Config;
         if (_ports == null || _server == null || config.Port == RemoteConfig.DefaultPort || !UsageMode.ServerWanted(config.Usage, config.Enabled) || !PortUnknown) return;
         if (Listening || _server.LoopbackBinding != null || _server.VpnBinding != null) return;
         if (PickLan(config) is { Category: NetworkCategory.Private } home && _ports.Taken(home.Lan.Address, RemoteConfig.DefaultPort) != null) return;
+        if (OnlyHere(_firewall.Check) || (config.VpnEnabled && OnlyHere(_firewall.CheckVpn))) return;
         await TryMoveTo(RemoteConfig.DefaultPort).ConfigureAwait(false);
+
+        // Allowed in the firewall for the port in use and not for the usual one.
+        bool OnlyHere(Func<int, string, bool?> rule) => rule(config.Port, _exe) == true && rule(RemoteConfig.DefaultPort, _exe) != true;
     }
 
     /// <summary>The saved port is another one: nothing listens on the old one any more, and the rules, which name it, are read
