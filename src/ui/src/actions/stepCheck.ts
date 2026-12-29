@@ -16,13 +16,14 @@ const text = (v: unknown, max: number) => typeof v === "string" && v.length > 0 
 const id = (target: string) => target.length <= 300 && !/\p{Cc}/u.test(target);
 const anyOf = (list: string) => (target: string) => list.split(" ").includes(target);
 
-/** What a Home Assistant entity accepts: a level, on and off, or only being started. */
-const homeLevels: Record<string, 1 | 2 | 3> = { script: 1, scene: 1, switch: 2, input_boolean: 2, light: 3, fan: 3, cover: 3, media_player: 3 };
+/** What a Home Assistant entity accepts: 1 only being started, 2 on and off, 3 a level as well, 4 only "toggle" (a thermostat on a button
+ * from before 0.36: the host says why it has no plain on and off). */
+const homeLevels: Record<string, 1 | 2 | 3 | 4> = { script: 1, scene: 1, switch: 2, input_boolean: 2, light: 3, fan: 3, cover: 3, media_player: 3, climate: 4 };
 const homeLevel = (entity: string) => {
   const domain = /^([a-z_]{1,40})\.[a-z0-9_]{1,200}$/.exec(entity)?.[1] ?? "";
   return Object.hasOwn(homeLevels, domain) ? homeLevels[domain] : 0;
 };
-const home: Check = (v, target) => { const level = homeLevel(target); return level === 1 ? v === "on" : onOff(v, target) || (level === 3 && whole(0, 100)(v, target)); };
+const home: Check = (v, target) => { const level = homeLevel(target); return level === 1 ? v === "on" : level === 4 ? v === "toggle" : onOff(v, target) || (level === 3 && whole(0, 100)(v, target)); };
 
 /** The file types "Datei öffnen" opens: no program, link, web page or Office file made for macros (Step.cs FileTypes). */
 export const fileTypes = "txt md log csv json pdf docx xlsx pptx odt ods odp rtf png jpg jpeg webp gif bmp heic mp3 wav flac m4a ogg mp4 mkv mov webm avi".split(" ");

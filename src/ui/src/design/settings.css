@@ -183,7 +183,7 @@
  .settings-pane .agent-connection .toggle-row {padding-block:10px}
  .settings-pane .agent-connection .agent-connected {padding-block:7px}
  .settings-pane :is(.mode-rule,.agent-connection,.pref-service) .secondary-button {background:var(--p-well);box-shadow:none}
- .settings-pane :is(.hotkey-row,.profile-slot) {padding:8px 12px;border-radius:16px;border:0;background:color-mix(in srgb,var(--p-ink) 6%,var(--u-base));min-height:60px}
+ .settings-pane :is(.hotkey-row,.profile-slot,.cap-folder) {padding:8px 12px;border-radius:16px;border:0;background:color-mix(in srgb,var(--p-ink) 6%,var(--u-base));min-height:60px}
  .settings-pane .profile-slot.active {background:var(--pref-soft)}
  .settings-pane .hotkey-state {overflow-wrap:anywhere}
  .settings-pane .background-choice {background:color-mix(in srgb,var(--p-ink) 6%,var(--u-base));border:2px solid transparent;box-shadow:none;border-radius:17px}

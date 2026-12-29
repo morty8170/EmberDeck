@@ -228,6 +228,32 @@ describe("the mixer card on a phone", () => {
   });
 });
 
+describe("before the PC has said anything about its sound", () => {
+  const sentence = "Dein PC meldet seinen Ton noch nicht.";
+  it.each([["mixer", "phone", { width: 300 }], ["mixer", "tablet", { controlMode: "buttons", width: 500, height: 400 }], ["volume", "phone", {}], ["volume", "tablet", { controlMode: "buttons", width: 500, height: 400 }]] as const)(
+    "the %s card of a %s has its faint frame, after a few seconds one sentence, then the real thing", async (kind, form, options) => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        await showAudio(kind, { form, ...options });
+        await act(async () => { fakeDeck.actions.patchSnapshot({ audio: undefined }); });
+        const body = document.querySelector(".widget-body")!, calm = () => { expect(body.querySelector("[role=slider], button:not(:disabled)")).toBeNull(); expect(body.textContent).not.toMatch(/\d|%|Kein/); };
+        calm();
+        expect(body.querySelectorAll(".level[aria-hidden=true]")).toHaveLength(kind === "mixer" ? 2 : 1);
+        if (kind === "mixer") expect(names()).toEqual(["Ausgabe", "Mikro"]);
+        // The speaker with its waves: without them it would say "0 %".
+        expect(body.querySelector(".level svg.lucide-volume-2")).not.toBeNull();
+        await act(async () => { vi.advanceTimersByTime(4000); });
+        expect(document.querySelector(".device-empty")).toBeNull();
+        await act(async () => { vi.advanceTimersByTime(2000); });
+        expect(document.querySelector(".device-empty strong")?.textContent).toBe(sentence);
+        calm();
+        await act(async () => { fakeDeck.actions.patchSnapshot({ audio: testAudio() }); });
+        expect(document.querySelector(".device-empty")).toBeNull();
+        expect(getByRole("slider", kind === "mixer" ? "Spotify Lautstärke" : "Lautstärke")).toBeTruthy();
+      } finally { vi.useRealTimers(); }
+    });
+});
+
 describe("the mixer card with its buttons", () => {
   it.each([["a tablet card with room", { form: "tablet" }], ["„Knöpfe wie am PC“ on a phone", { controlMode: "buttons" }]] as const)(
     "%s: every channel has its mute button, and its surface is still the slider", async (_, options) => {

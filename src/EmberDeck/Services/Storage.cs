@@ -239,8 +239,9 @@ public sealed class ProfileStore(string? directory = null)
     /// (profile.backup.json) was loaded instead: the time that version was saved. The unreadable file has then been
     /// kept as profile.unreadable-…json, and the interface says once that an older state is shown.</summary>
     public DateTime? RecoveredFrom { get; private set; }
-    /// <summary>Largest profile accepted for saving (UTF-8 bytes of the JSON the interface sends; sizeLimits.ts).</summary>
-    public const int MaxSaveBytes = 2_000_000;
+    /// <summary>Largest profile accepted for saving (UTF-8 bytes of the JSON the interface sends; sizeLimits.ts). The interface lets
+    /// what the person has grow to 2 MB, as large as a file may be; the rest is room for the marks an import or an update puts on it.</summary>
+    public const int MaxSaveBytes = 2_200_000;
     /// <summary>Largest profile file read back. The file is written indented, which can make it several times larger
     /// than the JSON that passed <see cref="MaxSaveBytes"/>; a saved profile must never become unreadable by that.</summary>
     public const int MaxFileBytes = 8_000_000;

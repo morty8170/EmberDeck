@@ -195,7 +195,7 @@ describe("the files", () => {
     fakeDeck.actions.run.mockResolvedValueOnce({ path: "D:\\x", standard: false, state: "missing", refused: null });
     await click(document.querySelector("button")!);
     expect(fakeDeck.actions.run).toHaveBeenLastCalledWith("phone.folder", { action: "open" });
-    expect(fakeDeck.actions.toast).toHaveBeenCalledWith("Dieser Ordner ist gerade nicht erreichbar.");
+    expect(fakeDeck.actions.toast).toHaveBeenCalledWith("Der Ordner ist gerade nicht erreichbar.");
   });
 
   it("say how many there are, in both languages", async () => {

@@ -53,6 +53,7 @@ import { openHardwareDetail } from "./widgets/hardware/detailTarget";
 import { PanelDialogs } from "./shell/PanelDialogs";
 import { settingsStart } from "./dialogs/settingsPlace";
 import { ToastHost } from "./shell/ToastHost";
+import { useCaptureTrouble } from "./capture/shotAnswer";
 import { TimerAlarmBanner } from "./TimerAlarmBanner";
 import { overWallpaper } from "./shell/theme";
 import { useThemeVars } from "./shell/useThemeVars";
@@ -484,6 +485,7 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
   }, [mode, selectMode, openSettings, centerIsMain, setPanel]);
   // Global hotkeys, builder buttons and long presses (shell/useHotkeys.ts, actions in shell/hotkeyActions.ts).
   useHotkeys({ ready, profile, mode, selectMode });
+  useCaptureTrouble();
   useAudioProfileForMode(mode);
   // Panel brightness per view (DDC/CI), set once when the view changes (shell/useDisplay.ts); with the usage "devices"
   // none (the main monitor keeps its own), and a brightness set on the panel goes back on the switch.

@@ -50,7 +50,7 @@ export function folderSentence(word: FolderWord): string {
     case "refused": case "programs": return t("Dieser Ordner geht nicht, weil von dort Programme starten können. Bitte einen eigenen Ordner für Dateien vom Handy wählen.");
     case "network": case "link": return t("Netzwerkordner und Verknüpfungen gehen hier nicht. Bitte einen Ordner auf diesem PC wählen.");
     case "noMark": return t("Dieses Laufwerk kann nicht festhalten, dass Dateien von außen kommen. Bitte einen Ordner auf einem anderen Laufwerk wählen.");
-    case "missing": return t("Dieser Ordner ist gerade nicht erreichbar.");
+    case "missing": return t("Der Ordner ist gerade nicht erreichbar.");
     case "unknown": return t("EmberDeck kann gerade nicht prüfen, ob von dort Programme starten. Bitte gleich noch einmal versuchen.");
   }
 }

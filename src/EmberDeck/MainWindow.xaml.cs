@@ -145,6 +145,7 @@ public partial class MainWindow : Window
         };
         _updates.Changed += () => Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["update"] = _updates.Snapshot() }); });
         InitRemote();
+        InitCapture();
         // The frame before the first Show (R32): borderless for full screen on the panel, as before, otherwise the Windows
         // title bar. The usage (remote.json) is known from here on.
         UpdateFrame();
@@ -164,6 +165,8 @@ public partial class MainWindow : Window
             _cursorGuard.Dashboard = handle;
             // Taps on the full-screen panel do not take the focus from the program in front (see FocusGuard).
             _focus = new FocusGuard(handle); HwndSource.FromHwnd(handle)?.AddHook(_focus.Hook);
+            _focus.Foreign += _ => TellCaptureGame();
+            _captureCommands.RegisterKeys();
             LauncherService.BeforeKeys = () => _focus?.GiveBackForeground() == true;
             FollowPrograms(_focus);
             // Edge swipes on the touch panel belong to the dashboard, not to the Windows taskbar or notification centre.
@@ -179,10 +182,11 @@ public partial class MainWindow : Window
         SystemEvents.PowerModeChanged += PowerChanged;
         Closed += (_, _) =>
         {
+            EndCapture(); // before the lock events go with the devices
             EndRemote(); // every session gets bye "stopped" and is removed with its leases before the services below go
             _closed = true; _timer.Stop(); _placement.Stop(); DisplayPower.Unregister(_displayPower); _spectrum.Dispose(); _audio.Dispose(); SystemEvents.DisplaySettingsChanged -= DisplayChanged; SystemEvents.PowerModeChanged -= PowerChanged;
             _sleep.Dispose(); _kitchen.Dispose(); DisposeHardwareDetails(); _batteries.Dispose(); _feeds.Dispose(); _markets.Dispose(); _github.Dispose(); _steam.Dispose(); _spotify.Dispose();
-            _hdr.End(); _oled.Dispose(); RestoreViewBrightness(); _discord.Restore(); _discordConnection.Dispose(); _cursorGuard.Dispose(); _fps.Dispose(); _hotkeys.Clear(); _codex.Dispose(); _claude.Dispose(); _ha.Dispose(); _games.Dispose(); _updates.Dispose(); _usageStats.Dispose(); _tray?.Dispose(); _showWait?.Unregister(null); _showSignal?.Dispose();
+            _hdr.End(); _oled.Dispose(); RestoreViewBrightness(); _discord.Restore(); _discordConnection.Dispose(); _cursorGuard.Dispose(); _fps.Dispose(); _hotkeys.Clear(); _hotkeys.ClearCapture(); _codex.Dispose(); _claude.Dispose(); _ha.Dispose(); _games.Dispose(); _updates.Dispose(); _usageStats.Dispose(); _tray?.Dispose(); _showWait?.Unregister(null); _showSignal?.Dispose();
             if (!_polling) _hardware.Dispose(); Browser.Dispose();
             TaskbarService.ShowHidden(); // taskbars hidden on the panel come back when EmberDeck closes
             LauncherService.BeforeKeys = null; ActivityService.Front = null; _focus?.Dispose();

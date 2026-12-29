@@ -6,8 +6,14 @@ namespace EmberDeck.Services;
 /// Global hotkeys (RegisterHotKey on EmberDeck's window). The interface owns the bindings and what each action does;
 /// this class only registers them and reports which combination Windows refused because another program holds it.
 /// </summary>
-public sealed class HotkeyService(Func<IntPtr> window)
+public sealed class HotkeyService
 {
+    private readonly Func<int, int, int, bool> _register;
+    private readonly Action<int> _unregister;
+    public HotkeyService(Func<IntPtr> window) : this((id, modifiers, key) => RegisterHotKey(window(), id, modifiers, key), id => UnregisterHotKey(window(), id)) { }
+    /// <param name="register">Takes a key from Windows (number, modifiers, key); false: another program holds it.</param>
+    internal HotkeyService(Func<int, int, int, bool> register, Action<int> unregister) => (_register, _unregister) = (register, unregister);
+
     private const int ModAlt = 1, ModCtrl = 2, ModShift = 4, ModWin = 8, ModNoRepeat = 0x4000;
     public const int WmHotkey = 0x0312;
     private readonly Dictionary<int, string> _registered = [];
@@ -23,7 +29,7 @@ public sealed class HotkeyService(Func<IntPtr> window)
         {
             if (action.Length > 40 || value?.GetValueKind() != System.Text.Json.JsonValueKind.String) continue;
             if (!TryParse(value.GetValue<string>(), out var modifiers, out var key)) { result[action] = "ungültig"; continue; }
-            if (RegisterHotKey(window(), id, modifiers | ModNoRepeat, key)) { _registered[id] = action; result[action] = "ok"; }
+            if (_register(id, modifiers | ModNoRepeat, key)) { _registered[id] = action; result[action] = "ok"; }
             else result[action] = "belegt";
             id++;
             if (id > 64) break;
@@ -35,9 +41,30 @@ public sealed class HotkeyService(Func<IntPtr> window)
 
     public void Clear()
     {
-        foreach (var id in _registered.Keys) UnregisterHotKey(window(), id);
+        foreach (var id in _registered.Keys) _unregister(id);
         _registered.Clear();
     }
+
+    // The keys of captures belong to this PC and not to a profile (capture.json): numbers of their own, which Set and Clear leave alone.
+    internal const int CaptureShotId = 65, CaptureClipId = 66;
+    internal enum CapturePress { Shot, Clip }
+    private readonly HashSet<int> _capture = [];
+
+    /// <summary>Takes the keys of captures from Windows instead of those before. Per key "ok", "belegt", "ungültig", or null without one.</summary>
+    internal (string? Shot, string? Clip) SetCapture(string? shot, string? clip)
+    {
+        ClearCapture();
+        string? Take(int id, string? text)
+        {
+            if (text == null) return null;
+            if (!TryParse(text, out var modifiers, out var key)) return "ungültig";
+            return _register(id, modifiers | ModNoRepeat, key) && _capture.Add(id) ? "ok" : "belegt";
+        }
+        return (Take(CaptureShotId, shot), Take(CaptureClipId, clip));
+    }
+    internal void ClearCapture() { foreach (var id in _capture) _unregister(id); _capture.Clear(); }
+    /// <summary>Which key of captures was pressed; null: none of them.</summary>
+    internal CapturePress? CaptureAction(IntPtr wParam) => !_capture.Contains(wParam.ToInt32()) ? null : wParam.ToInt32() == CaptureShotId ? CapturePress.Shot : CapturePress.Clip;
 
     /// <summary>"Ctrl+Alt+M", "Win+Shift+F5", "F13": modifiers plus one key (letter, digit, F1–F24, Space, arrows, Pause, Insert …).</summary>
     public static bool TryParse(string text, out int modifiers, out int key)

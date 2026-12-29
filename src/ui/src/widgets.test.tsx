@@ -244,7 +244,7 @@ describe("picture frame", () => {
   it("says that screenshots were left out, and how they can be shown after all", async () => {
     setDeck({ run: async (method) => method === "photos.list" ? { found: false, exists: true, unsupported: 2, missing: 0, items: [], kept: true } : undefined });
     await render(<WidgetContent widget={frame()} />);
-    expect(text()).toContain("In „Urlaub“ liegen Bildschirmfotos. Um sie zu zeigen, wähle genau ihren Ordner.");
+    expect(text()).toContain("In „Urlaub“ liegen Screenshots. Um sie zu zeigen, wähle genau ihren Ordner.");
     expect(text()).not.toContain("enthält");
   });
   it("still says moved or renamed when the folder is gone", async () => {

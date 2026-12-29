@@ -148,6 +148,7 @@ portrait changes and arranges the pages automatically again.
 | **PC actions** | Lock, sleep, screens off, hibernate, sign out, restart, shut down; narrow tiles use a shorter name instead of breaking a word |
 | **Shortcuts** | Programs, folders, websites, key combinations, scripts |
 | **Windows** | Bring open programs to the front or move them to a screen |
+| **Capture** (**Aufnahme**) | A screenshot of a whole screen with one tap. Every screen you choose in the card's settings becomes a key of its own, named by where it stands ([screenshots](#screenshots)) |
 | **Timer** | Countdown with presets (5, 15, 25 and 45 minutes, **+** adds a minute), an [own time](#kitchen-timer-own-time-and-repeating-alarm) down to the second, optionally with do not disturb and a repeating alarm, or the [music sleep timer](#music-sleep-timer). The countdown runs in EmberDeck itself: it reports when it runs out even while another view or page is shown or the interface reloads, and a phone or tablet shows the same timer. No Pomodoro cycle with breaks |
 | **Games** | Installed games, the running game; **Library** opens the [game library](#game-library) |
 | **Notes** | Several notes, saved as you type; a tap on the text or the pencil in the corner opens a large editor over the whole screen. `- [ ]` makes a tick box, `-` a list, `#` a heading; ticks can be set right on the card |
@@ -595,9 +596,9 @@ actions, optionally in groups. For safety:
   What you deleted counts for this until no profile and no daily backup holds it any more.
 - Shortcuts marked before 0.36 (imported ones, and those with the old **Confirm before running**) go on asking every time.
   EmberDeck cannot tell the two apart; **Don't ask again** (**Nicht mehr fragen**) ends it with one tap.
-- Buttons of widgets for PC actions and Discord that came from a file before 0.36 were never marked. They count as your own and
-  start at once, also from a phone or tablet that may use them. If you do not trust such a widget, choose the action again in the
-  builder or remove it.
+- Buttons and long presses that lock the PC, sleep, hibernate, sign out, restart or shut down and were there before 0.36 go on
+  asking every time, as they always did. **Don't ask again** (**Nicht mehr fragen**) ends it for that button; new ones start at
+  once. A Discord button (mute, deafen) that came from a file before 0.36 counts as your own: EmberDeck cannot tell the two apart.
 - Games that were added by hand in an imported profile ask before their first start.
 - The question says why it asks and lists what happens, the program with its full path, the complete arguments and the
   start folder. Where only some of the steps came from a file, those are marked **(from the file)** (**(aus der Datei)**).
@@ -636,6 +637,25 @@ global lock hotkey stays immediate, like <kbd>Win</kbd>+<kbd>L</kbd>.
 mute the microphone, toggle do not disturb or OLED protection, control media, mute Discord, switch views, show and
 hide EmberDeck, **Sleep timer 30 minutes on/off** or **Next power plan**. Combinations already used by Windows or other
 programs are flagged. Hotkeys can be turned off completely.
+
+### Screenshots
+
+The **Capture** card (**Aufnahme**) takes a picture of a whole screen, also of the one EmberDeck is on. It is saved as a PNG
+file in full size and copied, so you can paste it right away. The key says what became of it, and larger cards show the
+last picture with **Copy** (**Kopieren**), **Open** (**Öffnen**), **Show in folder** (**Im Ordner zeigen**) and **Delete**
+(**Löschen**). A tap on it leads to the last 24 captures. Locking Windows clears the card: earlier captures are then only
+behind **Recent captures** (**Letzte Aufnahmen**).
+
+If Windows does not let EmberDeck save, for example because the drive is full, the picture is kept for ten minutes. Tap the
+key to try again or to choose another folder; without a capture card on the page EmberDeck shows a message with the same way
+out. If you quit EmberDeck in the meantime, it saves the picture to its own folder in your pictures if it can.
+
+**Settings → Capture** (**Einstellungen → Aufnahme**) holds the folder, **Copy right away** (**Gleich kopieren**) and a
+keyboard shortcut for the screen you are working on, which also works in a game. All three belong to this PC and are never part
+of a profile or an export. Own widgets, the long press of a card and the steps of a shortcut can take a screenshot too.
+
+Protected videos stay black in a screenshot, and there are none over Remote Desktop. On phones and tablets the card stays on
+the PC.
 
 ## Game library
 
@@ -941,6 +961,7 @@ The groups and their sections:
 | System | Display & devices | Where EmberDeck shows (second screen, phone & tablet, or both), screen, full screen, brightness, taskbar button, taskbar on the panel, autostart |
 | System | Phone & tablet | Optional, off by default: on/off, status with its reason, the way to the window **Phone & tablet**, paired devices, pairing; under **More settings**: default rights for new devices, **Over USB (Android)** (**Per USB (Android)**, [guide](phone-and-tablet.md#android-over-usb)), on the road, address, firewall rule, port and network adapter, start hidden ([guide](phone-and-tablet.md)) |
 | System | Hotkeys | Global key combinations |
+| System | Capture | [Screenshots](#screenshots): copy right away, folder, keyboard shortcut, recent captures |
 | System | Automatic modes | When which view appears; [audio profiles](#audio-profiles) (the same list as in the mixer) |
 | Connections | Integrations | SteamGridDB key, **Open game library**, Discord application, optional online services. Green is connected, red an error, neutral not set up; connected ones come first |
 | Connections | AI agents | Claude Code (optional): **Connect local Claude**, reporting every answer, approvals of external sessions, refreshing the limits automatically; the same switches as in the AI Center |

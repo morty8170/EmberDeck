@@ -26,8 +26,10 @@ public partial class MainWindow
         {
             if (_displayOff == screensOn) Breadcrumbs.Add("display", "screens", screensOn ? "on" : "off");
             _displayOff = !screensOn;
+            _captureWorld.Lights(screensOn);
             Dispatcher.BeginInvoke(UpdateDeckVisibility);
         }
+        if (message == HotkeyService.WmHotkey && _hotkeys.CaptureAction(wParam) == HotkeyService.CapturePress.Shot) { handled = true; _capture.ShotAsync(null, Services.Capture.CaptureOrigin.Key).Forget("capture"); return IntPtr.Zero; }
         if (message == HotkeyService.WmHotkey && _hotkeys.Action(wParam) is { } action) { handled = true; Emit("hotkey", new { action }); return IntPtr.Zero; }
         if (message == WindowFrame.WmSysCommand && SystemCommand(WindowFrame.SysCommand(wParam))) { handled = true; return IntPtr.Zero; }
         // A forced end sends WM_ENDSESSION without the query; false means another program cancelled it.
@@ -319,6 +321,7 @@ public partial class MainWindow
         if (_closed || !_started) return;
         var hidden = DeckHidden || _displayOff;
         var battery = OnBattery();
+        _captureWorld.Battery(battery); TellCaptureDeck();
         var remoteVisible = _remoteHub.AnyVisible;
         var interval = HostSchedule.Decide(hidden, battery, remoteVisible);
         var resting = HostSchedule.Resting(hidden, remoteVisible);
@@ -349,7 +352,7 @@ public partial class MainWindow
         // A failed monitor read keeps the last list and does not move the window (an empty list would hide it).
         var calm = _hdr.Calm;
         var monitors = Try("monitors", () => MonitorService.Read(), null);
-        if (monitors != null) { _lastMonitors = monitors; _hdrDesk.Seen(monitors, DeckScreenId(), calm, _hdr.Calm); KeepOnPanel(monitors); }
+        if (monitors != null) { _lastMonitors = monitors; _captureWorld.Screens(monitors); _hdrDesk.Seen(monitors, DeckScreenId(), calm, _hdr.Calm); KeepOnPanel(monitors); TellCaptureDeck(); TellCaptureGame(); }
         Try("view-brightness", ApplyHeldBrightness);
     }
     /// <summary>Shows the deck (notification-area icon, hotkey, a second start, a notice). A panel that counted as missing
@@ -447,7 +450,7 @@ public partial class MainWindow
         Emit("flush", null);
         CloseAfterAsync(wait).Forget("close-flush");
     }
-    private async Task CloseAfterAsync(Task wait) { await wait; await RemoteStoppedAsync(); if (!_closed) Close(); }
+    private async Task CloseAfterAsync(Task wait) { await wait; await RemoteStoppedAsync(); await CaptureStoppedAsync(); if (!_closed) Close(); }
     private object Flushed() { _closeFlush.Answered(); return true; }
     // ---------- Windows compatibility: display changes, standby and the panel monitor ----------
     private void DisplayChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() =>
@@ -460,10 +463,12 @@ public partial class MainWindow
         // A monitor plugged in or removed (or a new resolution): how many there are now.
         Breadcrumbs.Add("display", "monitors", monitors.Length.ToString(System.Globalization.CultureInfo.InvariantCulture));
         Emit("monitors", monitors);
+        _captureWorld.Screens(monitors); TellCaptureDeck();
     });
     private void PowerChanged(object sender, PowerModeChangedEventArgs e)
     {
         Breadcrumbs.Add("power", e.Mode switch { PowerModes.Suspend => "suspend", PowerModes.Resume => "resume", _ => "status" }, e.Mode == PowerModes.StatusChange ? (OnBattery() ? "battery" : "mains") : null);
+        if (e.Mode == PowerModes.Suspend) _captureWorld.Sleep(); else if (e.Mode == PowerModes.Resume) _captureWorld.Awake();
         // A tap on HDR that still waits for its turn must not switch a screen after the sleep.
         if (e.Mode == PowerModes.Suspend) _hdr.DropWaiting();
         if (e.Mode == PowerModes.Resume) Dispatcher.BeginInvoke(() => _ = ResumeAsync());

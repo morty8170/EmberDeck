@@ -29,7 +29,7 @@ export function PhoneSettings({ draft, setDraft }: { draft: Config; setDraft: (c
     received === "denied" && t("Dateien erlaubst du beim Gerät unter „Rechte“ mit „Dateien an den PC senden“."),
   ].filter((text) => text !== false);
   return <>
-    <ChoiceChips label={t("Zeigen")} value={shows} columns={3} options={[["both", t("Beides")], ["notices", t("Mitteilungen")], ["files", t("Fotos und Dateien")]] as const}
+    <ChoiceChips label={t("Zeigen")} value={shows} columns={3} options={[["both", t("Beides")], ["notices", t("Mitteilungen")], ["files", t("Fotos & Dateien")]] as const}
       onChange={(next) => setDraft({ ...draft, phoneShows: next === "both" ? undefined : next })} />
     {says.length > 0 && <div className="phone-way"><div>{says.map((text) => <p key={text} className="muted">{text}</p>)}</div><button type="button" className="secondary-button" onClick={openDeviceCenter}><Smartphone size={18} aria-hidden="true" />{t("Handy & Tablet")}</button></div>}
     {shows !== "notices" && <Folder />}

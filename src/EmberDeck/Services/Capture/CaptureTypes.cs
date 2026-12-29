@@ -95,8 +95,10 @@ internal sealed record CaptureWaiting(CaptureKind Kind, string Key, long Until, 
 /// <param name="Missing">Known keys whose screen is not connected.</param>
 /// <param name="Game">A game is in front.</param>
 /// <param name="Last">The newest since the last start or unlock.</param>
+/// <param name="Since">The last start of EmberDeck, lock, unlock or change of user (ms since 1970): what is older never lies open on a
+/// card, also not beside the newest one.</param>
 internal sealed record CaptureState(CaptureAbility Shots, CaptureAbility Clips, IReadOnlyList<CaptureScreen> Screens, IReadOnlyList<string> Missing,
-    CaptureReplay Replay, bool Game, CaptureBusy? Busy, CaptureResult? Result, CaptureWaiting? Waiting, CaptureItem? Last, int Count);
+    CaptureReplay Replay, bool Game, CaptureBusy? Busy, CaptureResult? Result, CaptureWaiting? Waiting, CaptureItem? Last, long Since, int Count);
 
 /* ---------------- the settings ---------------- */
 

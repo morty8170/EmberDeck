@@ -1,0 +1,24 @@
+{
+  "about": "What a capture card has for keys, for both sides: CaptureNeeds.Keys in the host (CaptureNeedsTests.cs) and captureGrammar.ts with the profile's repair in the interface (captureContract.test.ts). 'config' is the card's config as it stands in the profile, 'read' the keys both sides know in it. 'broken': no version writes such a field; the interface does not take the card, and the host counts the usual keys.",
+  "pattern": "screen:main | screen:<16 hex> | area | clip:15|30|60|120|300",
+  "cases": [
+    { "why": "nothing was chosen", "config": {}, "read": ["screen:main", "clip:30"] },
+    { "why": "every kind of key", "config": { "captureKeys": ["screen:main", "screen:0123456789abcdef", "area", "clip:15", "clip:30", "clip:60"] }, "read": ["screen:main", "screen:0123456789abcdef", "area", "clip:15", "clip:30", "clip:60"] },
+    { "why": "the other lengths, in the order they were chosen", "config": { "captureKeys": ["clip:300", "clip:120"] }, "read": ["clip:300", "clip:120"] },
+    { "why": "one only a newer version knows costs only itself", "config": { "captureKeys": ["window:front", "clip:600", "area"] }, "read": ["area"] },
+    { "why": "only ones a newer version knows", "config": { "captureKeys": ["window:front", "clip:45"] }, "read": ["screen:main", "clip:30"] },
+    { "why": "nearly a screen", "config": { "captureKeys": ["screen:0123456789ABCDEF", "screen:0123456789abcde", "screen:0123456789abcdef0", "screen:", "Screen:main", "area"] }, "read": ["area"] },
+    { "why": "nearly a clip", "config": { "captureKeys": ["clip:030", " clip:30", "clip:30 ", "clip:30\n", "clip:", "clip:15"] }, "read": ["clip:15"] },
+    { "why": "40 letters are kept", "config": { "captureKeys": ["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "area"] }, "read": ["area"] },
+    { "why": "41 letters break the field", "broken": true, "config": { "captureKeys": ["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "area"] }, "read": ["screen:main", "clip:30"] },
+    { "why": "none", "broken": true, "config": { "captureKeys": [] }, "read": ["screen:main", "clip:30"] },
+    { "why": "seven", "broken": true, "config": { "captureKeys": ["screen:main", "area", "clip:15", "clip:30", "clip:60", "clip:120", "clip:300"] }, "read": ["screen:main", "clip:30"] },
+    { "why": "seven, one of them unknown", "broken": true, "config": { "captureKeys": ["later:1", "area", "clip:15", "clip:30", "clip:60", "clip:120", "clip:300"] }, "read": ["screen:main", "clip:30"] },
+    { "why": "the same twice", "broken": true, "config": { "captureKeys": ["area", "clip:60", "area"] }, "read": ["screen:main", "clip:30"] },
+    { "why": "an entry that is no text", "broken": true, "config": { "captureKeys": ["area", 30] }, "read": ["screen:main", "clip:30"] },
+    { "why": "an empty entry", "broken": true, "config": { "captureKeys": ["area", null] }, "read": ["screen:main", "clip:30"] },
+    { "why": "no list", "broken": true, "config": { "captureKeys": "area" }, "read": ["screen:main", "clip:30"] },
+    { "why": "an object", "broken": true, "config": { "captureKeys": { "0": "area" } }, "read": ["screen:main", "clip:30"] },
+    { "why": "null", "broken": true, "config": { "captureKeys": null }, "read": ["screen:main", "clip:30"] }
+  ]
+}

@@ -14,6 +14,7 @@ internal static class WidgetAction
         ["viewDiscord"] = ("view", "discord", null), ["viewDevelopment"] = ("view", "development", null), ["viewStandby"] = ("view", "standby", null),
         ["toggleWindow"] = ("emberdeck", "toggle", null), ["lock"] = ("power", "lock", null), ["displayOff"] = ("power", "displayoff", null),
         ["sleepTimer"] = ("sleeptimer", "toggle", 30), ["powerPlanNext"] = ("powerplan", "next", null),
+        ["captureShot"] = ("capture", "screenshot", null),
     };
 
     /// <summary>The step as JSON, with the marks of the action; null for a shortcut (it has steps of its own), for what is no

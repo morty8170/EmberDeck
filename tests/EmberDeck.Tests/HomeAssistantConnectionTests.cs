@@ -209,6 +209,20 @@ public sealed class HomeAssistantConnectionTests : IDisposable
     }
 
     [Fact]
+    public void AThermostatIsRefusedInItsOwnWordsBeforeAnythingAsks()
+    {
+        // A button or long press can hold one since long before 0.36. It never switched it: a thermostat has no plain on and off. The
+        // sentence says what to do, connected or not, and Home Assistant hears nothing.
+        var ha = new HomeAssistantService(new NotificationCenter());
+        Assert.StartsWith("Thermostate lassen sich nicht einfach umschalten.", ha.SwitchProblem("climate.room"));
+        var step = EmberDeck.Services.Steps.Step.Parse(JsonNode.Parse("""{"type":"ha","target":"climate.room","value":"toggle"}"""));
+        Assert.Equal("toggle", step.Word);
+        // Every device a button could hold in 0.35.3 is a step a button can hold now.
+        foreach (var domain in HomeAssistantService.ControlDomains)
+            Assert.Equal("ha", EmberDeck.Services.Steps.Step.Parse(EmberDeck.Services.Steps.WidgetAction.AsStep(new JsonObject { ["kind"] = "ha", ["entity"] = domain + ".room" })).Kind);
+    }
+
+    [Fact]
     public void ARefusedSubscriptionLogsOnlyHomeAssistantsCodeWord()
     {
         Assert.Equal("id_reuse", HomeAssistantService.SubscribeError(JsonValue.Create("id_reuse")));

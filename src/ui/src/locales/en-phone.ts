@@ -46,11 +46,11 @@ export const enPhone: Record<string, string> = {
   "Netzwerkordner und Verknüpfungen gehen hier nicht. Bitte einen Ordner auf diesem PC wählen.": "Network folders and links do not work here. Please choose a folder on this PC.",
   "Dieses Laufwerk kann nicht festhalten, dass Dateien von außen kommen. Bitte einen Ordner auf einem anderen Laufwerk wählen.":
     "This drive cannot note that files come from outside. Please choose a folder on another drive.",
-  "Dieser Ordner ist gerade nicht erreichbar.": "This folder cannot be reached right now.",
+  "Der Ordner ist gerade nicht erreichbar.": "This folder cannot be reached right now.",
   "EmberDeck kann gerade nicht prüfen, ob von dort Programme starten. Bitte gleich noch einmal versuchen.":
     "EmberDeck cannot check right now whether programs start from there. Please try again in a moment.",
   // The card's settings.
-  "Fotos und Dateien": "Photos and files",
+  "Fotos & Dateien": "Photos & files",
   "Alles vom Handy kommt in diesen Ordner. EmberDeck öffnet nichts davon.": "Everything from your phone goes into this folder. EmberDeck opens none of it.",
   "Mitteilungen erlaubst du beim Gerät unter „Rechte“ mit „Mitteilungen dieses Handys zeigen“.": "Allow notifications for the device under “Rights” with “Show this phone's notifications”.",
   "Dateien erlaubst du beim Gerät unter „Rechte“ mit „Dateien an den PC senden“.": "Allow files for the device under “Rights” with “Send files to the PC”.",
