@@ -6,6 +6,170 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 
 ## [Unreleased]
 
+### Added
+
+- **Your Android phone's notifications on the deck.** The new card **From your phone** (**Vom Handy**) shows what arrives on
+  the phone, and a new notification also appears as a quiet message of EmberDeck, not while **Do not disturb** (**Nicht
+  stören**) is on or a game runs. You choose the apps in the EmberDeck app; one-time codes as far as the app recognises them,
+  your work profile and hidden notifications stay on the phone. Everything is encrypted on the way and kept in memory only,
+  and while Windows is locked the card shows only app names and numbers. Off until you allow it on the PC, in the app and in
+  Android; the app's page is in the menu at the bottom left, **Show notifications on the PC** (**Mitteilungen am PC
+  zeigen**). It needs app 1.2: plug the phone in once by USB cable, and the app gets its update.
+  [Notifications of the phone on the PC](docs/phone-and-tablet.md#notifications-of-the-phone-on-the-pc).
+- **Send photos and files from a phone or tablet to the PC.** Open the menu at the bottom left and tap **Send to the PC** (**An
+  den PC senden**); in the EmberDeck app for Android, **Share → To the PC** (**Teilen → An den PC**) works from any app, too.
+  No cable, no cloud, no account. If the phone sleeps or the Wi-Fi drops, it goes on by itself; if the page was loaded anew,
+  choose the files again, and what is on the PC already is left out. Everything goes into a folder
+  of its own (`Downloads\EmberDeck` unless you choose another one), marked as coming from outside, up to 4 GB for each file.
+  EmberDeck never opens a file and never overwrites one. The card **From your phone** (**Vom Handy**) shows the newest photos,
+  and a tap opens the folder. Over Wi-Fi the files are not encrypted; an iPhone or iPad can send them at home only.
+  [Sending photos and files to the PC](docs/phone-and-tablet.md#sending-photos-and-files-to-the-pc).
+- **Screenshots with one tap.** The new **Capture** widget (**Aufnahme**) takes a picture of a whole screen. Every screen you
+  choose becomes a key of its own, named by where it stands. The picture is saved as a PNG file and copied, so you can paste
+  it right away; the last 24 captures can be copied, opened, shown in their folder or deleted on the deck. A keyboard shortcut,
+  the long press of a card and the buttons of your own widgets can take one as well. Folder, copying and keyboard shortcut are under **Settings →
+  Capture** (**Einstellungen → Aufnahme**) and belong to this PC, never to a profile or an export. EmberDeck uploads nothing.
+  [Screenshots](docs/user-guide.md#screenshots).
+- **Save what just happened as a clip.** On request the **Capture** widget (**Aufnahme**) keeps the last 15 seconds to
+  5 minutes of a screen ready, with the PC's sound, and one tap saves them as a video file (MP4). It is off until you switch
+  it on, **Only in games** (**Nur in Spielen**) or **Always** (**Immer**). Until you tap, everything stays in memory; locking
+  Windows or sleep throws it away, and EmberDeck uploads nothing. The PC's sound includes voices from calls, so let the
+  others know. Clips need Windows 11 and a video chip that can encode H.264.
+  [The last seconds as a clip](docs/user-guide.md#the-last-seconds-as-a-clip).
+- **A screenshot of an area or a window.** The key **Area** (**Bereich**) freezes the PC's screens: drag for an area, click for
+  a window, Escape cancels. In a game it takes the whole screen instead, so the game stays in front.
+- **Take a screenshot or save a clip from a phone or tablet** with the right **PC controls** (**PC-Steuerung**), also from a
+  device that had this right before the update. The files stay on the PC: the device sees no picture, no name and no folder,
+  and clips are switched on at the PC only.
+- **Shortcuts can do almost everything EmberDeck can.** Start an installed app or a game, open a web page, a folder, a file or a
+  Windows setting, bring a window to the front, press keys or type a text, take a screenshot, control music, volume,
+  microphone and audio device, HDR, brightness, OLED protection, do not disturb and power plan, lock or shut down the PC,
+  change the view or the theme, start a timer or a speed test. With Discord, Home Assistant, Claude Code or Codex set up (all
+  optional), their actions are there as well.
+- **Other buttons while a certain program is in front** (optional, off by default). While you edit the card, switch on
+  **Shortcuts of their own for programs** (**Eigene Shortcuts je Programm**) under **Set up the whole card** (**Ganze Karte
+  einstellen**) and choose the programs. It works on the PC; phones and tablets show the card's normal buttons.
+- **HDR with one tap.** The new **HDR** widget has a switch for every screen that supports it, named by where the screen
+  stands (**Left**, **Links**). A phone or tablet with the right **PC controls** (**PC-Steuerung**) can use it as well, also
+  one that had this right before the update. A screen without HDR, one with a mirrored picture or one whose HDR Windows
+  holds back says so. The screen can go dark for a moment while Windows switches.
+  [Pages and widgets](docs/user-guide.md#pages-and-widgets).
+- **Eight ready-made widgets to start from** when you build your own, a search that understands everyday words, and symbols
+  for your buttons. States such as do not disturb can stand there in words instead of 1 and 0.
+  [Your own widgets](docs/user-guide.md#your-own-widgets).
+- **Pair an iPhone or iPad with a photo of the code.** The page shows step by step how EmberDeck gets onto the Home Screen,
+  with the names of the buttons in your browser. In EmberDeck there, tap **Photograph the code** (**Code fotografieren**)
+  and take a picture of the QR code on the PC; typing the short code still works. The photo is read on the device and not
+  sent anywhere. Checked in Safari's engine on the PC, not yet on a real iPhone or iPad.
+  [On an iPhone or iPad](docs/phone-and-tablet.md#on-an-iphone-or-ipad).
+
+### Changed
+
+- **You set up shortcuts right on the dashboard,** the same way as your own widgets: hold the **Shortcuts** card, tap **Edit
+  shortcuts** (**Shortcuts bearbeiten**) and choose from the shelf at the left, and the button is on your card. Name and
+  symbol come by themselves and can be changed. You press a key combination instead of typing its name, several steps in a
+  row are cards you sort, with a pause between them if you like, and **Try it out** (**Ausprobieren**) shows which step does
+  not work. Each card can have its own choice of buttons. This replaces the old list with its action chains in code; your
+  shortcuts and groups stay.
+  [Shortcuts](docs/user-guide.md#shortcuts-pc-actions-and-hotkeys).
+- **You build your own widgets right on the dashboard.** Hold a custom widget and tap **Edit widget** (**Widget
+  bearbeiten**): everything it can show stands on a shelf at the left, your real widget at the right. Tap to add, tap a part
+  to change it, drag to sort. Every change is saved at once, and undo goes back step by step. It works for the widgets of a
+  phone or tablet in **Phone & tablet** (**Handy & Tablet**) too. This replaces the widget builder; your widgets and
+  templates stay.
+- **Your own widgets look calmer on the PC, also those you already have.** Values stand in the middle of the card without
+  boxes, numbers have the colour of the text, the unit stands below and a ring has its name under it. Colours you chose
+  yourself stay.
+- **What you build yourself starts at once.** Shortcuts with several steps, scripts, key combinations and programs with
+  arguments no longer ask, and neither do new buttons of your own widgets. To see before every start what is about to happen,
+  switch on **Ask every time** (**Jedes Mal fragen**) for that shortcut or button. Buttons and long presses that lock the PC,
+  sleep, hibernate, sign out, restart or shut down and are there already go on asking, until you tick **Don't ask again**
+  (**Nicht mehr fragen**). The **PC actions** widget, the **PC controls** and the menu bar ask as before.
+  [Shortcuts](docs/user-guide.md#shortcuts-pc-actions-and-hotkeys).
+- **What comes from somebody else's file asks once**, before its first start, and shows everything it does. Steps that can
+  do no harm, such as music or volume, do not ask. Shortcuts marked before this version (imported ones, and those with
+  **Confirm before running**, **Vor dem Ausführen bestätigen**) go on asking every time until you tick **Don't ask again**
+  (**Nicht mehr fragen**).
+- **The question before a start is clearer.** It says in plain words why it asks and what happens, and marks names that come
+  with the profile and steps that come from a file. On a phone or tablet it opens at its first line, with the answers always
+  in sight.
+- **Shortcuts with several steps** are checked as a whole before the first step runs. When a step fails, the message names it
+  and nothing after it runs. A shortcut that is still running does not start a second time.
+- **Shortcuts from a phone or tablet** need the rights of every step. They stop when you remove the device, change its rights
+  or switch off, at the PC, the way it came in by (home network, cable or VPN).
+- **The Audio mixer shows only what counts right now:** the output, your running game, every app you hear or heard in the
+  last five minutes, and the microphone. Every app stands there once, with its name and icon, also when it runs in several
+  parts or plays on several outputs, and one fader moves all of it. The output is always first, the microphone last, and
+  nothing changes places while you touch the mixer. The Discord Stream view and phones and tablets show the same choice.
+- **You decide which apps stay.** The button at the top right of the mixer opens the list of apps beside the card: tap one to
+  keep it there (**Pinned**, **Angeheftet**) or to keep it away (**Stays hidden**, **Bleibt weg**). An app you mute in the
+  mixer stays there until you unmute or close it. [Pages and widgets](docs/user-guide.md#pages-and-widgets).
+- **The mixer with a headset that has an output of its own for calls:** the first fader says which output it moves, and
+  choosing another output leaves the one for calls alone. How many more apps there are stands in the title as **+N**, and the
+  large mixer links to the Windows volume mixer.
+- **The sleep timer** also fades music on other outputs than the usual one, but never a call.
+- **A new right for phones and tablets: Send files to the PC** (**Dateien an den PC senden**). A device you paired before gets
+  it only if it was allowed everything. If you restricted anything, all of it stays as it is, and you switch the new right on
+  yourself. [Rights after updating](docs/phone-and-tablet.md#rights-after-updating-from-a-version-before-036).
+- **The QR code for an iPhone or iPad is valid for 10 minutes**, like the short code. The window on the PC says until when,
+  and turns to the next step as the device gets there.
+- **While the PC is off**, the page on an iPhone or iPad says what to check and offers **Try again** (**Erneut versuchen**).
+  The icon on the Home Screen is meant to open EmberDeck even then, and after the phone was locked the connection should
+  return sooner; neither has been tried on a real device yet.
+- **A screenshot of a screen under OLED protection** shows what is on it instead of a black picture.
+- **Going back to an older version costs less from now on.** A tile, a part of your own widget, a hotkey or a shortcut that
+  only a newer version knows stays in the profile and waits for it; there EmberDeck says **Needs a newer EmberDeck.**
+  (**Braucht ein neueres EmberDeck.**). Before, the whole card, shortcut or all hotkeys were lost.
+- **Going back to 0.35.3 still costs something, for good:** it does not know the new cards (HDR, Capture, From your phone),
+  shortcuts with a new kind of step and buttons that take a screenshot, and takes them out. Export your profile under
+  **Settings → Pages & profiles** (**Seiten & Profile**) before you go back.
+- **An export with Leave out personal data (Persönliches weglassen)** also empties what the steps of a shortcut hold (texts,
+  files, devices, homes and people) and leaves out the apps you chose for an audio mixer.
+
+### Fixed
+
+- **OLED protection** ended when only HDR, the colours or the refresh rate of a screen changed. It stays on now, and the black
+  picture goes back to its screen if Windows moves it.
+- **Audio mixer:** on low cards a tap on a fader jumped to another volume; the level now goes with your finger. An app with
+  several audio sessions needed several drags and taps. When nothing played, the Discord Stream view and phones and tablets
+  showed every app. EmberDeck listed itself while its visualizer listened to the PC's sound, and the sleep timer took that for
+  music.
+- **Headphones that connect while you drag the volume or tap mute, − or +** got what was meant for the speakers. They keep their
+  own volume now, in the mixer, on the volume tile and on a phone or tablet, and a tap that mutes a microphone never opens
+  another one that takes over at that moment.
+- **Window switcher:** the program icons were blurred.
+- **Custom widgets:** a larger card could show less than a smaller one, with names cut off and rings or switches missing. An
+  action chosen for a ring, bar or graph did nothing. In English, a microphone switch read "on" while the microphone was
+  open.
+- **When something does not work, you read why:** a PC action Windows refuses inside a shortcut (for example hibernation that
+  is switched off), something Discord (optional) refuses, or a connection to Home Assistant (optional) that is lost during a
+  tap.
+- **Pairing an iPhone or iPad:** with large print, the window on the PC and the first-run setup cut off the code or had to be
+  scrolled. A pairing that hangs because Safari holds the connection goes on by itself. Correcting a character in the middle
+  of the code no longer moves the cursor to the end, and with the phone held sideways, what went wrong stands beside the form.
+- **EmberDeck app for Android:** the set-up screen and **PC not reachable** (**PC nicht erreichbar**) were cut off on both
+  sides after the phone was turned back upright.
+- **A timer** could stay silent in the rare case that another one was paused or ended at the same moment.
+- **Saving** could fail for a moment while another program read the profile.
+- **An export with Leave out personal data** (**Persönliches weglassen**) could still hold notes and addresses from pages of a
+  phone or tablet layout that are no longer shown.
+- **A text with half an emoji**, for example cut off by another program, kept the profile from being saved or a file from being
+  imported.
+- **Frame rate measurement:** ending it at a bad moment could close EmberDeck.
+- **Speed test:** an upload, or a line, that moved all its data in one go showed 0 Mbit/s.
+- **Agents and home switches** (both optional) reached the panel late after the PC's clock was set back, by as much as it was
+  set back.
+
+### Security
+
+- **Several steps out of somebody else's file ask once even if you have every single one of them already**, because their order
+  came from the file.
+- **Discord buttons (mute, deafen) of a widget from somebody else's file ask** before their first start. Until now they never
+  did.
+- **Hotkeys out of a file you import in the recovery dialog come switched off**, because a key press asks nobody.
+- **A script that is exchanged while the question is open on a phone or tablet** no longer starts.
+- **A profile or widget file that gives a field twice** is refused.
+
 ## [0.35.3] - 2026-12-28
 
 ### Security

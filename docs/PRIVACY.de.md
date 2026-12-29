@@ -89,6 +89,13 @@ solange das Widget zu sehen ist, und alle 30 Minuten für die Warnungen; ein Ger
 früher. Die Abfragen lesen nur den Stand und ändern keine Einstellung des Geräts. **Akkustand von Funkempfängern
 abfragen** in den Einstellungen des Widgets schaltet sie ab. Nichts davon verlässt den PC.
 
+**Die letzten Sekunden als Clip.** Nur wenn du für die Karte **Aufnahme** den Schalter **Letzte Sekunden bereithalten**
+einschaltest, hält EmberDeck das Bild eines Bildschirms und den Ton des PCs im Arbeitsspeicher, auch Stimmen aus Gesprächen. Auf
+die Platte schreibt EmberDeck erst, wenn du tippst; Windows selbst kann Arbeitsspeicher in seine Auslagerungsdatei verschieben.
+Sperren, Standby und Benutzerwechsel verwerfen ihn. Ein gespeicherter Clip ist eine gewöhnliche Videodatei im gewählten Ordner und
+bleibt dort, wenn du EmberDeck deinstallierst. EmberDeck lädt nichts hoch; einen Ordner, der mit OneDrive abgeglichen wird, lädt
+Windows hoch. Die Wahl gehört zu diesem PC und ist nie Teil eines Profils, eine fremde Datei kann sie also nicht einschalten.
+
 Claude-Code-Sitzungen (Titel = Anfang der Aufgabe, Projektordner, gekürzte Ausgabe) liegen nur im Arbeitsspeicher;
 aus EmberDeck gestartete Codex-Aufgaben stehen in `codex-managed.json` (siehe oben). Nur im Arbeitsspeicher liegen auch
 Discord-Nachrichten, Nachrichten-Einträge, Kurse, Steam-Freunde und Spotify-Listen. Der Text der Widgets **Notizen**
@@ -464,8 +471,8 @@ Dienst bis zu seinem Ablauf stehen.
   weglassen** (Standard) zusätzlich ohne Wetterort, Monitor-ID, Tastenkürzel, Spieleprozesse, Programmpfade, Argumente
   und Adressen der Shortcuts, Notizen, Checklisten, Bilderordner (Bilderrahmen und Hintergrund von Standby), eine eigene
   Ping-Adresse, Feed-Adressen, GitHub-Repositories, Steam- und Discord-Favoriten, Namen und Kennungen der Audiogeräte in Audioprofilen, für ein Widget gewählte Akku-Geräte,
-  für einen Audiomixer ausgewählte Apps, Home-Assistant-Entitäten (auch in Baukasten-Widgets, Widget-Vorlagen und Lang-Drücken-Aktionen),
-  Spielebibliothek-Einstellungen und eigenen Hintergrund; Webadressen in Baukasten-Widgets, Vorlagen und
+  für einen Audiomixer ausgewählte Apps, Home-Assistant-Entitäten (auch in eigenen Widgets, Widget-Vorlagen und Lang-Drücken-Aktionen),
+  Spielebibliothek-Einstellungen und eigenen Hintergrund; Webadressen in eigenen Widgets, Vorlagen und
   Lang-Drücken-Aktionen behalten nur Schema, Host und Pfad. Selbst vergebene Namen (Seiten, Shortcuts, Audioprofile) und
   die App-Namen in Audioprofilen bleiben. Ausgeschaltet ist der Export eine vollständige Kopie des
   Profils mit all diesen Werten.

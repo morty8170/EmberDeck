@@ -350,7 +350,8 @@ little of your account.
 
 A Debug build never locks, sleeps, ends or darkens Windows: the PC actions say so instead of running, because scripts click in such
 copies. `--pc-actions` allows them for a trial by hand; no script and no test passes it, and a release does not know it
-(`--hdr-switch` does the same for HDR).
+(`scripts/security/Test-ReleaseArtifacts.ps1` looks for it). `--hdr-switch` does the same for HDR: without it a Debug build reads the
+HDR state of your screens but never switches one.
 
 ## Security gate
 

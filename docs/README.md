@@ -3,7 +3,7 @@
 | Guide | For |
 | --- | --- |
 | [Getting started](getting-started.md) | Download, install, first-run setup, update, uninstall |
-| [User guide](user-guide.md) | Views, widgets, editing, themes, automatic views, shortcuts, touch, profiles, settings |
+| [User guide](user-guide.md) | Views, widgets, your own widgets, editing, themes, automatic views, shortcuts, touch, profiles, settings |
 | [Integrations](integrations.md) | Home Assistant, weather, Discord, Codex and Claude Code, games and FPS, sensors, GitHub, news, market prices, Steam friends, Spotify |
 | [Home Assistant, Discord und Online-Dienste (Deutsch)](integrations.de.md) | The same in German, without weather, AI agents, games and sensors |
 | [Phone and tablet](phone-and-tablet.md) · [Deutsch](phone-and-tablet.de.md) | Optional display on an iPhone, iPad or Android device: setup, pairing, arranging and setting up a device, rights, limits |
