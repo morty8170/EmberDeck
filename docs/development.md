@@ -416,6 +416,12 @@ drawn frame (`phone-portrait`, `tablet-landscape`); the privacy check covers tha
 taken at twice their size, and `Optimize-Media.ps1` scales pictures down to at most 1920 pixels but never up. The README
 banners and the social preview place `phone-portrait` beside the panel.
 
+The cards and editors of 0.36 have scenes of their own: `dashboard-evening`, `widget-mixer`, `widget-hdr`,
+`widget-capture`, `widget-phone`, `shortcut-editor` and `widget-editor`. Nothing is switched, captured or received for
+them; the photos "from the phone" are drawn (`demo-photos.ts`). Pairing an iPhone and sending files (`phone-pair-photo`,
+`phone-send`) are pages the live preview never shows: `phonePages.ts` opens the built phone page in a headless Microsoft
+Edge, answers for the PC and draws the same frame around the picture.
+
 The host itself still runs normally in the background: it reads sensors and media sessions and connects to Discord if
 that is set up; none of it reaches the pictures. It is started with `--no-agents`, so it connects no AI agent (no
 Codex app server, no Claude sign-in check). The brand images are rendered from `docs/assets/src` with Microsoft Edge. All files are

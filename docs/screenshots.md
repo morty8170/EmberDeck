@@ -65,6 +65,21 @@ the hardware widget and the media widget's **Visualizer** (all optional, off by 
 | --- | --- |
 | ![Edit mode: dots show the grid, every widget has a dashed line and a round grip, the chosen one its tools beside it, with the edit bar below](media/edit-mode.webp) | ![Widget library](media/widget-library.webp) |
 | **Customise layout** | The widget library |
+| ![The editor of the shortcuts card: the shelf with open programs, games and apps at the left, the real card with nine buttons at the right](media/shortcut-editor.webp) | ![The editor of a custom widget: the shelf with the PC's values at the left, the real widget My PC with three rings, the download and a button at the right](media/widget-editor.webp) |
+| [Shortcuts](user-guide.md#shortcuts-pc-actions-and-hotkeys), built right on the dashboard | [A widget of your own](user-guide.md#your-own-widgets) |
+
+## Mixer, HDR, screenshots and what comes from your phone
+
+The programs, messages, photos and screenshots are invented and drawn for the demo; no screen was switched or captured.
+
+![A Home page for a game evening: clock, HDR switches for two screens, nine shortcuts, music, screenshot keys, From your phone and the audio mixer](media/dashboard-evening.webp)
+
+| | |
+| --- | --- |
+| ![The Audio mixer widget with the output, a game, a chat, music and the microphone](media/widget-mixer.webp) | ![The Capture card with a key for each of two screens and the last screenshots](media/widget-capture.webp) |
+| **Audio mixer**: your game and what you hear, every app once | [**Capture**](user-guide.md#screenshots): one key per screen, the last pictures below |
+| ![The widget From your phone with two notifications and three photos](media/widget-phone.webp) | ![The HDR widget with one switch for each of two screens](media/widget-hdr.webp) |
+| **From your phone** (optional): notifications of an Android phone, photos and files | **HDR**: one switch per screen that supports it |
 
 ## Widget library, clock designs and hardware details
 
@@ -121,19 +136,22 @@ demo values that open nothing. The phone and the tablet are the live preview of 
 **Phone & tablet**: the real phone page in the generic frame drawn for a paired device (no brand), not a photo of a real
 device. For these pictures the demo devices have **Start programs and shortcuts**, so every card is live, the shortcut
 tiles too, and the demo Home page has the volume tile and the audio device in place of the media card and mute mic in
-place of the PC controls. Only a tablet has the audio island (not on a page with a media card). The connection dot and
+place of the PC controls. The live preview never pairs or sends, so those two pictures show the same page in a browser of
+its own, drawn in the same frame. Only a tablet has the audio island (not on a page with a media card). The connection dot and
 **Unencrypted (home network)** appear only on a real phone or tablet, not in the preview.
 
 | | |
 | --- | --- |
 | ![The EmberDeck dashboard on a phone in portrait in a generic phone frame: clock, weather, the volume tile with its bar, the audio device, hardware, mute mic and the shortcut tiles](media/phone-portrait.webp) | ![The EmberDeck dashboard on a tablet in landscape in a generic tablet frame](media/tablet-landscape.webp) |
 | Phone, portrait (**Same as the PC**) | Tablet, landscape |
-| ![The window Phone and tablet with three demo devices at the top, the widgets to add at the left, the phone with its real page in the middle and its pages at the right](media/device-center.webp) | ![The window Phone and tablet, settings of the demo phone with the group Rights open and its three answers](media/device-rights.webp) |
+| ![The window Phone and tablet with three demo devices at the top, the widgets to add at the left, the phone with its real page in the middle and its pages at the right](media/device-center.webp) | ![The rights of a demo phone in two parts beside each other: the three answers with the switches of what it may do, and what it may show with the switch for its notifications](media/device-rights.webp) |
 | [Arranging a device](phone-and-tablet.md#arranging-and-setting-up-a-device) in the window **Phone & tablet**, half **Design** | **Rights** in the settings of a device (demo state) |
 | ![Settings area Phone and tablet: the switch with the state Ready, Open phone and tablet, the paired demo devices as cards and the first parts of More settings](media/remote-settings.webp) | ![Pairing dialog for an iPhone, step Scan the code: the QR code, and the address to type instead](media/remote-settings-pair.webp) |
 | **Settings → Phone & tablet** | **Pair a device**, first step for an iPhone (demo QR code) |
 | ![Settings section Over USB (Android): the USB connection allowed, ready, and the checklist done with Demo-Pixel connected over USB](media/remote-settings-usb.webp) | ![Setup step How do you want to use EmberDeck with Phone and tablet marked](media/setup-usage.webp) |
 | **Over USB (Android)**, the USB assistant finished (demo state) | The setup's first question |
+| ![The sheet Send to the PC on a phone: two of four files have arrived, a video is on its way](media/phone-send.webp) | ![EmberDeck on an iPhone before pairing with the button Photograph the code](media/phone-pair-photo.webp) |
+| [Sending photos and files](phone-and-tablet.md#sending-photos-and-files-to-the-pc) to the PC | [Pairing an iPhone or iPad](phone-and-tablet.md#on-an-iphone-or-ipad) with a photo of the PC's code |
 
 ### On the road (optional)
 
