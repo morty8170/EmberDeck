@@ -23,6 +23,8 @@ export class TestPc implements FileLane {
   /** Bends the answer to what was just asked (`count`: how often this was asked so far, from 1). */
   twist: (seen: Seen, count: number) => Twist = () => undefined;
   folder: string | null = "EmberDeck";
+  /** Names the PC gives another ending (RemoteUploadName.cs). */
+  kept = (name: string) => (name === "AGENTS.md" ? `${name}.download` : name);
   isOpen = true;
   road = false;
   looks: number[] = [];
@@ -83,7 +85,7 @@ export class TestPc implements FileLane {
     if (method === "files.begin") {
       let upload = [...this.uploads.values()].find((u) => u.once === args.once);
       if (!upload) {
-        upload = { id: text(this.uploads.size + 1), once: args.once as string, name: args.name as string, size: args.size as number, bytes: [], next: 0, bound: null, newest: 0 };
+        upload = { id: text(this.uploads.size + 1), once: args.once as string, name: this.kept(args.name as string), size: args.size as number, bytes: [], next: 0, bound: null, newest: 0 };
         this.uploads.set(upload.id, upload);
       }
       upload.bound = session;
