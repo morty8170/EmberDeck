@@ -79,6 +79,8 @@ for (const [name, engine] of [["Chromium", chromium], ["WebKit", webkit]] as con
     await tell(`free ${100 * 1024 * MB}`);
     if ((await received()).length) await tell("clear");
     context = await browser.newContext();
+    // The page is put in from here, so Chromium does not take it for one of this server and blocks its socket. The real one is.
+    if (name === "Chromium") await context.grantPermissions(["local-network-access"], { origin });
     page = await context.newPage();
     page.on("pageerror", (error) => console.log(`${name}: ${error.message}`));
     if (init) await page.addInitScript(init);
@@ -91,6 +93,8 @@ for (const [name, engine] of [["Chromium", chromium], ["WebKit", webkit]] as con
     await page.route(`${origin}/client.js`, (route) => route.fulfill({ contentType: "text/javascript", body: script }));
     await page.goto(`${origin}/`);
     await expect.poll(() => page.evaluate(() => window.bench.link.get().state), { timeout: 20_000 }).toBe("open");
+    // (Every way there is: the socket, but for the test without one. Pages that only have HTTP leave a session behind for 30 s.)
+    if (!await page.evaluate(() => "hangs" in window)) expect(await page.evaluate(() => window.bench.link.transport.kind)).toBe("socket");
     // From here on nothing stands between the page and the server (a route would hand every piece through this process).
     await page.unrouteAll();
   }
@@ -217,7 +221,7 @@ for (const [name, engine] of [["Chromium", chromium], ["WebKit", webkit]] as con
 
   test("over HTTP alone, while Safari's socket hangs", async () => {
     test.setTimeout(120_000);
-    await open(() => { Object.assign(window, { WebSocket: class { close() { /* hangs for ever */ } send() { /* never open */ } } }); });
+    await open(() => { Object.assign(window, { hangs: true, WebSocket: class { close() { /* hangs for ever */ } send() { /* never open */ } } }); });
     expect(await page.evaluate(() => window.bench.link.transport.kind)).toBe("http");
     await pick("IMG_0001.jpg", "Film.mp4");
     await sentBeyond(3 * MB);
@@ -237,6 +241,8 @@ for (const [name, engine] of [["Chromium", chromium], ["WebKit", webkit]] as con
     await over(200_000);
     const seconds = (Date.now() - start) / 1000, { longest, late } = await page.evaluate(() => window.bench.frames);
     console.log(`Chromium, six times slower: 200 MB in ${seconds.toFixed(1)} s (${(200 / seconds).toFixed(0)} MB/s), longest gap between two pictures ${longest.toFixed(0)} ms, ${late} over 50 ms`);
+    // (None on a quiet PC; one a second is far from what a finger notices, and leaves room for a busy one.)
+    expect(late).toBeLessThan(seconds);
     expect(await received()).toEqual(whole(["Film.mp4", "Film.mp4"]));
   });
 });

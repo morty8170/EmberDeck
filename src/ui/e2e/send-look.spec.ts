@@ -175,6 +175,7 @@ function faults(): string[] {
     if (side.getBoundingClientRect().bottom > body.getBoundingClientRect().bottom + 1) found.push(`the side beside the list is ${Math.round(top.height)} px high, there are ${body.clientHeight}, and its end cannot be reached`);
     body.scrollTop = before;
   }
+  for (const el of document.querySelectorAll<HTMLElement>(".toast-stack > *")) if (shown(el)) found.push(`a message lies on it: "${name(el)}"`);
   const picks = [...sheet.querySelectorAll(".send-pick")].map((el) => el.getBoundingClientRect());
   const feet = [...sheet.querySelectorAll(".send-foot")].map((el) => el.getBoundingClientRect());
   for (const pair of [picks, feet]) if (pair.length === 2 && Math.abs(pair[0].width - pair[1].width) > 1) found.push("two buttons beside each other are not equally wide");
@@ -303,9 +304,11 @@ for (const [engineName, engine] of [["Chromium", chromium], ["WebKit", webkit]] 
     found.push(...await everywhere(page, "reloaded"));
     pc.go(Infinity);
 
+    // What had arrived before is left out; the PC takes nothing more of the others.
     pc.refuse = "space";
     await pick(page, 3);
-    await expect(page.locator(".send-row[data-state=failed]")).toHaveCount(3);
+    await expect(page.locator(".send-row[data-state=failed]")).toHaveCount(2);
+    await expect(page.locator(".send-row[data-state=saved] .send-word")).toHaveText(word("Schon am PC", "Already on the PC"));
     found.push(...await everywhere(page, "failed"));
 
     pc.files = false;

@@ -2,8 +2,8 @@
 // pick and a row for each file, and the small sign while the sheet is closed. The PC is testPc.ts, so "arrived" is real.
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-const toast = vi.fn();
-vi.mock("../../DeckContext", () => ({ useDeckActions: () => ({ toast }) }));
+const toast = vi.fn((_text: string, _action?: { label: string; run: () => void }) => 7), dismissToast = vi.fn();
+vi.mock("../../DeckContext", () => ({ useDeckActions: () => ({ toast, dismissToast }) }));
 import { setLanguage } from "../../i18n";
 import { cleanup, click, getByRole, key, nameOf, queryByRole, render, settle } from "../../test/dom";
 import type { LinkState, RemoteLink } from "../remoteLink";
@@ -21,6 +21,7 @@ const wait = async (ms: number) => { now += ms; await act(async () => { await ne
 beforeEach(() => {
   setLanguage("de");
   toast.mockClear();
+  dismissToast.mockClear();
   now = 1_000;
   vi.spyOn(performance, "now").mockImplementation(() => now);
   pc = new TestPc();
@@ -365,10 +366,22 @@ describe("a page that was loaded anew while files were on their way", () => {
     left(uploads);
     await page(false);
     await done();
-    const [said, action] = toast.mock.calls[0] as [string, { label: string }];
-    expect([said, action.label]).toEqual([text, "Auswählen"]);
+    const [said, action] = toast.mock.calls[0];
+    expect([said, action?.label]).toEqual([text, "Auswählen"]);
     expect(pc.asked("files.cancel")).toHaveLength(uploads.length);
     expect(toast).toHaveBeenCalledOnce();
+  });
+  it("the message goes when the sheet is opened: it would lie on the same words there", async () => {
+    left([]);
+    await page(false);
+    await done();
+    expect(toast).toHaveBeenCalledOnce();
+    expect(dismissToast).not.toHaveBeenCalled();
+    await page(true);
+    expect(dismissToast).toHaveBeenCalledExactlyOnceWith(7);
+    await page(false);
+    await page(true);
+    expect(dismissToast).toHaveBeenCalledOnce();
   });
   it("the sign stays until the person has picked the rest or is done with it; closing the sheet is neither", async () => {
     left([]);

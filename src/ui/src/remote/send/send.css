@@ -24,7 +24,7 @@
 .send-told[data-tone="bad"] .send-mark { background: color-mix(in srgb, var(--danger) 18%, transparent); color: var(--danger); }
 .send-told > strong { font-size: 1.13em; font-weight: 650; line-height: 1.25; font-variant-numeric: tabular-nums; }
 .send-says { grid-column: 2; display: grid; align-items: start; }
-.send-says > p { grid-area: 1 / 1; color: var(--u-dim); font-size: max(13px, .93em); line-height: 1.4; overflow-wrap: anywhere; }
+.send-says > p { grid-area: 1 / 1; color: var(--u-dim); font-size: max(13px, .93em); line-height: 1.4; overflow-wrap: anywhere; text-wrap: pretty; }
 .send-says > .send-room { visibility: hidden; }
 
 /* A row for each file: symbol, name and word, its button, and below them how far it is. As high in every state. */

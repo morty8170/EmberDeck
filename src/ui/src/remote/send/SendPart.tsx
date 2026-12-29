@@ -2,9 +2,9 @@
 // stands and a row for each file. It can be closed while it goes on; then a small sign with the progress stays at the bottom
 // right, beside the page dots, and leads back. Nothing in the sheet changes its place while files are on their way: every row
 // has the same height in every state, its button the same width, and the line on top keeps the room of its longest sentence.
-import { memo, useEffect, useRef, useSyncExternalStore, type ChangeEvent, type CSSProperties, type RefObject } from "react";
+import { memo, useEffect, useEffectEvent, useRef, useSyncExternalStore, type ChangeEvent, type CSSProperties, type RefObject } from "react";
 import { ArrowUp, Check, File as FileIcon, Film, Image, MonitorUp, Music2, Pause, RotateCcw, TriangleAlert, X } from "lucide-react";
-import { useDeckActions } from "../../DeckContext";
+import { useDeckActions, type DeckActions } from "../../DeckContext";
 import { evenRow } from "../../evenRow";
 import { t } from "../../i18n";
 import "../../locales/en-send";
@@ -33,30 +33,40 @@ function queueOf(files: FileLink): SendQueue {
   return queue;
 }
 
+type ToastAction = Parameters<DeckActions["toast"]>[1];
 /** The sign goes by itself this long after everything arrived; what did not arrive waits for the person. */
 const SEEN_MS = 60_000;
 
 export function SendPart({ files, open, onOpen, onClose }: { files: FileLink; open: boolean; onOpen: () => void; onClose: () => void }) {
   const queue = queueOf(files), sending = useSyncExternalStore(queue.subscribe, queue.get);
-  const { toast } = useDeckActions();
+  const { toast, dismissToast } = useDeckActions();
   const { rows, busy, reloaded } = sending, now = told(sending), some = rows.length > 0 || !!reloaded;
   const waiting = rows.some((row) => row.state === "queued" || row.state === "active" || row.state === "failed");
 
   useEffect(() => { setSendLine(some ? now.title : null, waiting); }, [some, now.title, waiting]);
   useEffect(() => () => setSendLine(null, false), []);
 
+  // A message of this part goes when the sheet is opened: it would lie on the same words there.
+  const message = useRef<number | void>(undefined);
+  const say = useEffectEvent((action?: ToastAction) => { message.current = toast(now.text, action); });
+  useEffect(() => {
+    if (!open || typeof message.current !== "number") return;
+    dismissToast(message.current);
+    message.current = undefined;
+  }, [open, dismissToast]);
+
   // The end is said in a message when nobody looks at the sheet. (Nothing for a list the person took out.)
   const wasBusy = useRef(busy), saidAnew = useRef(false);
   useEffect(() => {
     const over = wasBusy.current && !busy;
     wasBusy.current = busy;
-    if (over && !open && now.text) toast(now.text, now.tone === "bad" ? { label: t("Ansehen"), run: onOpen } : undefined);
+    if (over && !open && now.text) say(now.tone === "bad" ? { label: t("Ansehen"), run: onOpen } : undefined);
   });
   useEffect(() => {
     if (!reloaded || saidAnew.current) return;
     saidAnew.current = true;
-    if (!open) toast(now.text, { label: t("Auswählen"), run: onOpen });
-  }, [reloaded, open, onOpen, toast, now.text]);
+    if (!open) say({ label: t("Auswählen"), run: onOpen });
+  }, [reloaded, open, onOpen]);
   const fades = some && !busy && !open && now.tone !== "bad";
   useEffect(() => {
     if (!fades) return;
