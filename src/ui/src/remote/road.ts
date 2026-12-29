@@ -13,6 +13,7 @@
 // Never in the EmberDeck app (it switches by itself, with a key of its own), over the cable or on the VPN address itself.
 import { useEffect, useEffectEvent, useRef } from "react";
 import { preloadParts } from "../lazyPart";
+import { filesInHand } from "./send/sendLine";
 import { appBridge } from "./appBridge";
 import { vpnRoute } from "./handover";
 import { cablePage, ICON_SEARCH } from "./pairing";
@@ -98,7 +99,12 @@ export function useRoadReady({ allows, reload, preload }: RoadTools = roadTools)
   const check = useEffectEvent(async (wanted: string) => {
     if (checked.current === wanted) return;
     checked.current = wanted;
-    for (const socket of wanted.split(" ")) if (!await allows(socket)) { if (mayReloadFor(wanted)) reload(); return; }
+    for (const socket of wanted.split(" ")) if (!await allows(socket)) {
+      // Files on their way would be lost with the page: another time.
+      if (filesInHand()) checked.current = "";
+      else if (mayReloadFor(wanted)) reload();
+      return;
+    }
   });
   const fetchParts = useEffectEvent(() => { void preload(); });
   useEffect(() => { if (sockets) void check(sockets); }, [sockets]);
