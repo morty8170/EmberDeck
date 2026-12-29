@@ -195,7 +195,7 @@ internal sealed class ReplayKeeper : IAsyncDisposable
                     if (_plan is { } now && now.Seconds < plan.Seconds) _replay.Trim(now.Seconds);
                     foreach (var news in _early) Take(run, news);
                     _early.Clear();
-                    _watch = _clock.CreateTimer(_ => WatchPictures(), null, WatchPace, WatchPace);
+                    _watch = _clock.CreateTimer(_ => Watch(), null, WatchPace, WatchPace);
                 }
             }
         }
@@ -207,7 +207,6 @@ internal sealed class ReplayKeeper : IAsyncDisposable
     private void Freeze()
     {
         if (_replay is not { } replay) return;
-        _watch?.Dispose(); _watch = null;
         _held = _since is { } since ? Math.Clamp((_clock.GetUtcNow().ToUnixTimeMilliseconds() - since) / 1000, 0, Math.Max(_holds, 1)) : 0;
         var before = _life;
         _life = Task.Run(async () =>
@@ -243,11 +242,13 @@ internal sealed class ReplayKeeper : IAsyncDisposable
         _machine.News(run, news, Elapsed());
     }
 
-    /// <summary>Once a second while something runs: a game that draws and yet sends no picture.</summary>
-    private void WatchPictures()
+    /// <summary>Once a second while something is kept. First the table again: Windows is asked whether it is locked, so the seconds go also
+    /// when its news of a lock never comes. Then a game that draws and yet sends no picture.</summary>
+    private void Watch()
     {
+        Look();
         IReplay? replay; int run; bool still;
-        lock (_gate) (replay, run, still) = (_replay, _step.Run, _still);
+        lock (_gate) (replay, run, still) = (_step.State == ReplayState.Held ? null : _replay, _step.Run, _still);
         if (replay == null) return;
         var none = _world.GameDraws && _world.Game?.MonitorId == Status.MonitorId && replay.Still >= NoPictureAfter;
         if (none == still) return;

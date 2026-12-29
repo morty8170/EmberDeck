@@ -58,8 +58,10 @@ internal sealed class FakeClock : TimeProvider
     private sealed class Timer(FakeClock clock, Action callback) : ITimer
     {
         public DateTimeOffset Due = DateTimeOffset.MaxValue;
-        public void Fire() { Due = DateTimeOffset.MaxValue; callback(); }
-        public bool Change(TimeSpan dueTime, TimeSpan period) { Due = dueTime == Timeout.InfiniteTimeSpan ? DateTimeOffset.MaxValue : clock._now + dueTime; return true; }
+        private TimeSpan _period = Timeout.InfiniteTimeSpan;
+        private DateTimeOffset After(TimeSpan wait) => wait == Timeout.InfiniteTimeSpan ? DateTimeOffset.MaxValue : clock._now + wait;
+        public void Fire() { Due = After(_period); callback(); }
+        public bool Change(TimeSpan dueTime, TimeSpan period) { (Due, _period) = (After(dueTime), period); return true; }
         public void Dispose() { lock (clock._timers) clock._timers.Remove(this); }
         public ValueTask DisposeAsync() { Dispose(); return default; }
     }

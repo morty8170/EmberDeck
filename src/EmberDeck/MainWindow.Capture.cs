@@ -71,9 +71,10 @@ public partial class MainWindow
     }
     private void SwitchClips(bool on) => Task.Run(() =>
     {
-        if (_capture.SetMode(on ? null : CaptureMode.Off) || on) return;
-        Dispatcher.BeginInvoke(() => _tray?.Notify("EmberDeck", Loc.T("Clips sind aus, aber nur bis zum nächsten Start. EmberDeck konnte das nicht speichern.", "Clips are off, but only until the next start. EmberDeck could not save that."), () => { }));
+        if (!_capture.SetMode(on ? null : CaptureMode.Off) && !on) TellClipsOff();
     }).Forget("capture-tray");
+    /// <summary>They are off, but capture.json could not be written.</summary>
+    private void TellClipsOff() => Dispatcher.BeginInvoke(() => _tray?.Notify("EmberDeck", Loc.T("Clips sind aus, aber nur bis zum nächsten Start. EmberDeck konnte das nicht speichern.", "Clips are off, but only until the next start. EmberDeck could not save that."), () => { }));
 
     private string? PickCaptureFolder()
     {

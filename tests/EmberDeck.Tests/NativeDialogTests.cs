@@ -418,6 +418,37 @@ public sealed class NativeDialogTests
         png.Save(file);
     }
 
+    /// <summary>Every row of the table, with every kind of value, on the PC and on a device, in both languages, and with nothing known of
+    /// what it names. A new kind of value that has no words yet falls into the branch for percentages and fails here ("Wert:
+    /// screen:main %").</summary>
+    [Fact]
+    public void No_raw_value_reaches_the_question()
+    {
+        // A pause alone is no shortcut.
+        var steps = JsonNode.Parse(Repository.Read("tests/step-cases.json"))!["valid"]!.AsArray().Select(step => StepEntry.Parse((string)step!["type"]! == "wait"
+            ? new JsonObject { ["steps"] = new JsonArray(step.DeepClone(), step.DeepClone()) } : step)).ToList();
+        // The three Windows tiles have no case there: they are no steps.
+        steps.AddRange(StepTable.Rows.Where(row => row.Kind == "system").Select(row => StepEntry.Parse(new JsonObject { ["type"] = row.Kind, ["target"] = row.Target })));
+        var all = steps.SelectMany(entry => entry.Steps).ToList();
+        Assert.Equal(StepTable.Rows.Select(row => row.Kind).Distinct().Order(), all.Select(step => step.Kind).Distinct().Order());
+        Assert.Equal(StepTable.Rows.Select(row => row.Value).Distinct().Order(), all.Where(step => step.Word != null || step.Number != null || step.Row.Value == StepValue.None).Select(step => step.Row.Value).Distinct().Order());
+        InBothLanguages(language =>
+        {
+            foreach (var entry in steps)
+                foreach (var device in new[] { false, true })
+                {
+                    var action = entry.Chain ? new JsonObject { ["steps"] = new JsonArray([.. entry.Steps.Select(step => (JsonNode)step.Json())]) } : entry.Steps[0].Json();
+                    foreach (var row in LaunchConfirmation.Rows(action, null, device))
+                    {
+                        // Letter by letter on purpose: a path, an address, keys, a task, and on the PC an id without a name, marked as
+                        // such (threat model T2). And the table's own names ("Windows: Bluetooth").
+                        if (row.Exact || entry.Steps.Any(step => step.Row.Name == row.Value)) continue;
+                        Assert.False(Regex.IsMatch(row.Value, @":|[0-9a-fA-F]{8}|(?<![0-9]\s?)%"), $"{language}, device {device}, {entry.Steps[0].Json().ToJsonString()}: {row.Label} = {row.Value}");
+                    }
+                }
+        });
+    }
+
     private static void InBothLanguages(Action<string> body) => Sta(() =>
     {
         var english = Loc.English;

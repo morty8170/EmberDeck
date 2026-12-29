@@ -81,6 +81,29 @@ public sealed class ReplayKeeperTests : IAsyncLifetime
         await Until(() => _engine.Last.Dropped);
     }
 
+    /// <summary>Windows' news of a lock never arrives: a second later the seconds are gone all the same, also those a game has left.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_lock_nobody_told_of_ends_it_within_a_second(bool held)
+    {
+        if (held)
+        {
+            _config.Update(c => c.With(CaptureMode.Games));
+            _world.Playing(("Skyline Drift", Left.Id, true));
+        }
+        await Running();
+        var replay = _engine.Last;
+        if (held) { _world.Playing(null); await Until(() => replay.Frozen && _keeper.Status.State == ReplayState.Held); }
+        for (var i = 0; i < 3; i++) _clock.Forward(TimeSpan.FromSeconds(1));
+        Assert.False(replay.Dropped); // while nothing happens it only looks
+        Assert.Single(_engine.Replays);
+        _presence = SessionPresence.LockedHere;
+        _clock.Forward(TimeSpan.FromSeconds(1));
+        await Until(() => replay.Dropped);
+        Assert.Equal((ReplayState.Paused, (ReplayReason?)ReplayReason.Locked), (_keeper.Status.State, _keeper.Status.Reason));
+    }
+
     [Fact]
     public async Task A_tap_before_the_news_of_a_lock_gets_nothing_from_before_it()
     {
@@ -329,8 +352,8 @@ public sealed class ReplayKeeperTests : IAsyncLifetime
         Tick();
         Assert.Equal(ReplayState.Running, _keeper.Status.State);
     }
-    /// <summary>The look once a second. The fake clock fires a timer only once, so another start brings the next one.</summary>
-    private void Tick() => typeof(ReplayKeeper).GetMethod("WatchPictures", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(_keeper, null);
+    /// <summary>The look once a second.</summary>
+    private void Tick() => _clock.Forward(TimeSpan.FromSeconds(1));
 
     [Fact]
     public async Task News_of_an_earlier_start_change_nothing_and_the_output_is_told_on()

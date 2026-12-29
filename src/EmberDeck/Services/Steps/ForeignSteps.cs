@@ -29,6 +29,8 @@ public sealed class ForeignSteps(string path)
     /// <summary>One set per file that was read, by the file's number.</summary>
     private readonly Dictionary<int, HashSet<string>> _waiting = [];
     private int _files;
+    /// <summary>The files among them that hold something that saves clips.</summary>
+    private readonly HashSet<int> _clips = [];
     /// <summary>What became foreign (true) or was agreed to (false) and is not in the file yet, because it is busy.</summary>
     private readonly Dictionary<string, bool> _unsaved = new(StringComparer.Ordinal);
     /// <summary>The file: fingerprint, and whether it is foreign (true) or agreed to (false).</summary>
@@ -47,21 +49,27 @@ public sealed class ForeignSteps(string path)
     public int Arrived(JsonNode file, IEnumerable<JsonNode> own)
     {
         HashSet<string> found;
+        bool clips;
         // Read twice, a field has two meanings: the interface takes the last one.
-        try { found = [.. Contents(file).Select(c => c.Content)]; }
+        try { found = [.. Contents(file).Select(c => c.Content)]; clips = Capture.CaptureNeeds.Anywhere(file); }
         catch (Exception ex) when (NotClear(ex)) { Log.Error("import-field-unclear", ex); throw new InvalidDataException(Unclear); }
         if (found.Count > 0)
             foreach (var (content, loose, marked) in own.SelectMany(Saved))
                 if (!marked && content != loose) found.Remove(content);
         if (found.Count > MaxInFile) throw new InvalidDataException(TooMany);
-        lock (_gate) { _waiting.Add(++_files, found); return _files; }
+        lock (_gate) { _waiting.Add(++_files, found); if (clips) _clips.Add(_files); return _files; }
     }
+    /// <summary>A file that was read, and that the interface is not done with, holds something that saves clips: a profile saved now may
+    /// have it (<see cref="Capture.CaptureService.ProfileChanged"/>). By what the file is made of, not by its kind, so every kind of
+    /// import is seen.</summary>
+    public bool BringsClips { get { lock (_gate) return _clips.Count > 0; } }
 
     /// <summary>The interface is done with this file: cancelled, refused, or taken over and saved. What a saved profile holds of it
     /// stands on the list by now (<see cref="Kept"/>); the rest is nobody's any more, so the same thing built by the person is their
     /// own. Named by its number, because another one may have been read meanwhile (a second widget loaded over the first in the
     /// builder).</summary>
-    public void Dismiss(int file) { lock (_gate) _waiting.Remove(file); }
+    public void Dismiss(int file) { lock (_gate) { _waiting.Remove(file); _clips.Remove(file); } }
+
 
     /// <summary>A profile is about to be saved: what it holds of the files read before goes onto the list.</summary>
     public void Kept(JsonNode profile)
