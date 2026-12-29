@@ -390,7 +390,8 @@ powershell -File scripts/showcase/Update-Showcase.ps1          # all scenes; -On
 ```
 
 The pictures show the English interface (`-Language de` renders German ones). English runs list any German text they
-find in the views in `artifacts/german-leftovers.txt`; fix those in the code, not in the pictures.
+find in the views in `artifacts/german-leftovers.txt`; fix those in the code, not in the pictures. Before the version in
+the project is raised, `$env:EMBERDECK_SHOWCASE_VERSION = '0.36.0'` sets the one the pictures name (**Help & info**).
 
 The script builds the Debug host, starts it with an empty temporary data folder, and runs
 `src/ui/showcase/capture.showcase.ts`. A bridge shim (`src/ui/showcase/shim.ts`) drops every event the host pushes,
@@ -418,10 +419,10 @@ banners and the social preview place `phone-portrait` beside the panel.
 
 The cards and editors of 0.36 have scenes of their own: `dashboard-evening`, `widget-mixer`, `widget-hdr`,
 `widget-capture`, `widget-phone`, `shortcut-editor` and `widget-editor`. Nothing is switched, captured or received for
-them; the photos "from the phone" are drawn (`demo-photos.ts`). Pairing an iPhone and sending files (`phone-pair-photo`,
+them. Clips are on only in the two pictures with the Capture card; everywhere else the sign in the menu bar stays out.
+The photos "from the phone" are drawn (`demo-photos.ts`). Pairing an iPhone and sending files (`phone-pair-photo`,
 `phone-send`) are pages the live preview never shows: `phonePages.ts` opens the built phone page in a headless Microsoft
 Edge, answers for the PC and draws the same frame around the picture.
-
 The host itself still runs normally in the background: it reads sensors and media sessions and connects to Discord if
 that is set up; none of it reaches the pictures. It is started with `--no-agents`, so it connects no AI agent (no
 Codex app server, no Claude sign-in check). The brand images are rendered from `docs/assets/src` with Microsoft Edge. All files are

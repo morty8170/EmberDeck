@@ -68,16 +68,17 @@ the hardware widget and the media widget's **Visualizer** (all optional, off by 
 | ![The editor of the shortcuts card: the shelf with open programs, games and apps at the left, the real card with nine buttons at the right](media/shortcut-editor.webp) | ![The editor of a custom widget: the shelf with the PC's values at the left, the real widget My PC with three rings, the download and a button at the right](media/widget-editor.webp) |
 | [Shortcuts](user-guide.md#shortcuts-pc-actions-and-hotkeys), built right on the dashboard | [A widget of your own](user-guide.md#your-own-widgets) |
 
-## Mixer, HDR, screenshots and what comes from your phone
+## Mixer, HDR, captures and what comes from your phone
 
 The programs, messages, photos and screenshots are invented and drawn for the demo; no screen was switched or captured.
+Clips are switched on in these pictures, so the sign for the last seconds stands at the end of the menu bar.
 
-![A Home page for a game evening: clock, HDR switches for two screens, nine shortcuts, music, screenshot keys, From your phone and the audio mixer](media/dashboard-evening.webp)
+![A Home page for a game evening: clock, HDR switches for two screens, nine shortcuts, music, keys for screenshots and clips, From your phone and the audio mixer](media/dashboard-evening.webp)
 
 | | |
 | --- | --- |
-| ![The Audio mixer widget with the output, a game, a chat, music and the microphone](media/widget-mixer.webp) | ![The Capture card with a key for each of two screens and the last screenshots](media/widget-capture.webp) |
-| **Audio mixer**: your game and what you hear, every app once | [**Capture**](user-guide.md#screenshots): one key per screen, the last pictures below |
+| ![The Audio mixer widget with the output, a game, a chat, music and the microphone](media/widget-mixer.webp) | ![The Capture card with the keys Screenshot, Area and Last 30 s, the clip just saved and an earlier screenshot](media/widget-capture.webp) |
+| **Audio mixer**: your game and what you hear, every app once | [**Capture**](user-guide.md#screenshots): a screenshot, an area or the last seconds as a clip (off until you switch it on) |
 | ![The widget From your phone with two notifications and three photos](media/widget-phone.webp) | ![The HDR widget with one switch for each of two screens](media/widget-hdr.webp) |
 | **From your phone** (optional): notifications of an Android phone, photos and files | **HDR**: one switch per screen that supports it |
 

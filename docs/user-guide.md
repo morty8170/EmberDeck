@@ -705,7 +705,7 @@ last picture with **Copy** (**Kopieren**), **Open** (**Öffnen**), **Show in fol
 (**Löschen**). A tap on it leads to the last 24 captures. Locking Windows clears the card: earlier captures are then only
 behind **Recent captures** (**Letzte Aufnahmen**).
 
-<p align="center"><img src="media/widget-capture.webp" width="60%" alt="The Capture card with a key for the left and one for the right screen, below them the last screenshot with its time and size and the one before it (demo pictures)"></p>
+<p align="center"><img src="media/widget-capture.webp" width="60%" alt="The Capture card with the keys Screenshot, Area and Last 30 s, the last one with its accent edge because the last seconds are being kept; below them the clip just saved with its length, time and size and a screenshot from before (demo pictures)"></p>
 
 If Windows does not let EmberDeck save, for example because the drive is full, the picture is kept for ten minutes, up to three
 of them together. Tap the key to try again, to choose another folder or to throw them away; that tap takes the next picture as

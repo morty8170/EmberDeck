@@ -42,7 +42,9 @@ const scale = Number(process.env.EMBERDECK_SHOWCASE_SCALE ?? "2");
 const ahead = (25 - new Date().getUTCHours()) % 24 - 11;
 const timeZone = `Etc/GMT${ahead > 0 ? "-" : "+"}${Math.abs(ahead)}`;
 process.env.TZ = timeZone;
-const bundle = demoBundle();
+const bundle: ReturnType<typeof demoBundle> & { version?: string } = demoBundle();
+// The pictures of a new version are made before its number is raised: EMBERDECK_SHOWCASE_VERSION=0.36.0 is what they say then.
+bundle.version = process.env.EMBERDECK_SHOWCASE_VERSION || undefined;
 // The last seconds are off until somebody switches them on, and then a sign stands in the menu bar: only pictures about clips show it.
 Object.assign(bundle.captures.state.replay, { mode: "off", state: "off", since: undefined });
 bundle.spotifyOn = process.env.EMBERDECK_SHOWCASE_SPOTIFY === "1";
@@ -332,7 +334,7 @@ test.beforeAll(async () => {
   if (await page.evaluate(() => Boolean((window as any).__showcase))) throw new Error("A previous shim is still active; restart the showcase host.");
   const info = await native<{ app?: { isolated?: boolean; version?: string } }>("init");
   if (!info.app?.isolated) throw new Error("Refusing to run the showcase against a host that uses the real profile.");
-  version = info.app.version ?? "";
+  version = bundle.version ?? info.app.version ?? "";
   await page.context().addInitScript(installShim, bundle);
   // The pictures stay in the documentation for months, the Christmas theme is there from 1 December to 6 January only: every list
   // of themes and backgrounds leaves it out (`data-season`). The scene "theme-xmas" is the one that shows it (`data-christmas`).
@@ -1120,20 +1122,31 @@ const cardScenes: [name: string, kind: WidgetKind, x: number, y: number, h: numb
 test("new widgets", async () => {
   test.skip(!wanted("dashboard-evening") && !cardScenes.some(([name]) => wanted(name)), "not selected");
   const calm = (p: Profile) => { p.settings.reducedMotion = true; }; // no particles over the small cards
-  const captureKeys = ["screen:00000000000000a1", "screen:00000000000000a3"];
+  const captureKeys = ["screen:main", "area", "clip:30"];
+  // These two are about clips: they are switched on, so the key fills and the sign stands in the menu bar. The key is tapped as a
+  // person would, and what it says for a moment ("Gespeichert") has passed.
+  const clipSaved = async () => {
+    await page.evaluate((replay) => (window as any).__showcaseSetCapture({ replay: { ...replay, mode: "always", asked: true, state: "running", since: Date.now() - 20 * 60_000 } }), bundle.captures.state.replay);
+    await page.locator('.grid-stack-item[data-widget-kind="capture"] .cap-key').last().click();
+    await expect(page.locator('.grid-stack-item[data-widget-kind="capture"] .cap-last')).toContainText("Clip", { timeout: 10_000 });
+    await page.mouse.move(1, 1);
+    await page.waitForTimeout(5000);
+  };
   if (wanted("dashboard-evening")) {
     const own = await fullShortcuts();
     await useProfile(demoProfile("balanced", (p) => {
       calm(p);
       p.shortcuts = own;
-      pageOf(p, [["clock", 0, 0, 6, 4], ["hdr", 0, 4, 6, 4], ["shortcuts", 6, 0, 8, 8], ["media", 14, 0, 10, 5], ["capture", 14, 5, 10, 3, { captureKeys }], ["phone", 0, 8, 12, 4], ["mixer", 12, 8, 12, 4]]);
+      pageOf(p, [["clock", 0, 0, 6, 4], ["hdr", 0, 4, 6, 4], ["shortcuts", 6, 0, 8, 8], ["media", 14, 0, 10, 4], ["capture", 14, 4, 10, 4, { captureKeys }], ["phone", 0, 8, 12, 4], ["mixer", 12, 8, 12, 4]]);
     }));
     await page.waitForTimeout(3000);
+    await clipSaved();
     await shot("dashboard-evening");
   }
   if (cardScenes.some(([name]) => wanted(name))) {
     await useProfile(demoProfile("balanced", (p) => { calm(p); pageOf(p, cardScenes.map(([, kind, x, y, h]): Place => [kind, x, y, 12, h, kind === "capture" ? { captureKeys } : undefined])); }));
     await page.waitForTimeout(3000);
+    if (wanted("widget-capture")) await clipSaved();
     for (const [name, kind] of cardScenes) if (wanted(name)) await shotOf(name, cardOnPage(kind));
   }
 });

@@ -98,11 +98,11 @@ am häufigsten greifst, einen Tipp entfernt bereit – ohne ein Spiel oder eine 
     <td><b>Standby</b>: ruhige Uhr mit Wetter, Terminen und kurzem Status.</td>
   </tr>
   <tr>
-    <td><img src="docs/media/dashboard-evening.webp" alt="Eine Start-Seite für einen Spieleabend: Uhr, HDR-Schalter für zwei Bildschirme, neun Shortcuts, Musik, Knöpfe für Screenshots, „Vom Handy“ und der Audiomixer (englische Oberfläche)"></td>
+    <td><img src="docs/media/dashboard-evening.webp" alt="Eine Start-Seite für einen Spieleabend: Uhr, HDR-Schalter für zwei Bildschirme, neun Shortcuts, Musik, Knöpfe für Screenshots und Clips, „Vom Handy“ und der Audiomixer (englische Oberfläche)"></td>
     <td><img src="docs/media/shortcut-editor.webp" alt="Der Editor der Shortcuts-Karte: links das Regal mit offenen Programmen, Spielen und Apps, rechts die echte Karte mit neun Knöpfen (englische Oberfläche)"></td>
   </tr>
   <tr>
-    <td><b>Deine eigene Seite</b>: hier mit Audiomixer, HDR, Screenshots und dem, was dein Handy schickt (optional).</td>
+    <td><b>Deine eigene Seite</b>: hier mit Audiomixer, HDR, Aufnahmen und dem, was dein Handy schickt (optional).</td>
     <td><b>Shortcuts</b>: Drück lange auf die Karte und wähle, was ein Knopf tun soll.</td>
   </tr>
 </table>
