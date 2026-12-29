@@ -93,7 +93,7 @@ Spielen**) that is for as long as the game runs, also while it is minimised, and
 kept, a sign stands in the menu bar on every page and leads to the switch; with the usage **Phone & tablet** (**Handy & Tablet**) alone
 it stands at the top of the window. EmberDeck writes nothing to disk until you tap; Windows itself may move memory to its page file. Locking Windows,
 sleep and switching users throw it away; only a clip you tapped for that could not be saved, for example because the drive is full, waits
-for up to ten minutes, also over a lock, until you switch clips off. A saved clip is an ordinary video file in the folder you chose and stays there when
+for up to ten minutes, also over a lock, until you switch clips off on the PC. A saved clip is an ordinary video file in the folder you chose and stays there when
 EmberDeck is uninstalled. EmberDeck uploads nothing; a folder that syncs with OneDrive is uploaded by Windows. The choice belongs
 to this PC and is never part of a profile, so nobody else's file can switch it on. The first yes is always given at the PC; after
 that a paired device with the right **PC controls** (**PC-Steuerung**) can switch it off and on again. If a file brings a clip key while you use none of your

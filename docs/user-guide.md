@@ -750,7 +750,8 @@ and a graphics card that can encode H.264; if yours cannot, the card says so.
   MP4 file in the folder you chose (by default `Videos\EmberDeck`). EmberDeck uploads nothing.
 - If a clip cannot be saved, for example because the drive is full, it waits for ten minutes, up to three captures together, also when
   Windows is locked meanwhile, because you asked for it. Tap the key to try again, to choose another folder or to throw them away; that
-  tap saves the new moment as well. Switching clips off throws waiting clips away too.
+  tap saves the new moment as well. Switching clips off on the PC throws waiting clips away too;
+  switched off from a phone or tablet, they stay.
 
 **You always see when seconds are being kept:** a sign stands at the end of the menu bar on every page (with the usage **Phone &
 tablet**, **Handy & Tablet**, alone at the top of the window), and the icon in the notification area says **Clips ready** (**Clips bereit**).
