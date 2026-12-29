@@ -152,6 +152,17 @@ describe("a card's settings beside a phone or tablet", () => {
     expect([looks(root), root.querySelector(".card-only-pc")!.textContent!.includes("Ticker")]).toEqual([true, false]);
   });
 
+  it("offers a drive's kind as a detail only where the card can do without it: a device always names it", async () => {
+    const details = (root: HTMLElement) => allByRole("button", getByRole("group", "Details", root)).map((b) => b.textContent);
+    const others = ["Lesen und Schreiben", "Temperatur", "Zustand und Lebensdauer"];
+    expect(details(await onDevice("storage"))).toEqual(others);
+    expect([details(await onDevice("storage", {}, "buttons")), details(await onPc("storage"))]).toEqual(Array(2).fill(["Typ (NVMe, SSD, HDD)", ...others]));
+    // What was chosen for it stays chosen.
+    const root = await onDevice("storage", { storageDetails: ["type", "temp"] });
+    await click(getByRole("button", "Zustand und Lebensdauer", root));
+    expect(saved().storageDetails).toEqual(["type", "temp", "health"]);
+  });
+
   it("offers to hide the title line only where the device has one", async () => {
     const hides = (root: HTMLElement) => !!queryByRole("switch", "Titelzeile ausblenden", root);
     expect([hides(await onDevice("media")), hides(await onDevice("media", {}, "buttons")), hides(await onDevice("mixer"))]).toEqual([false, true, true]);

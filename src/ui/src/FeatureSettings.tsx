@@ -66,7 +66,7 @@ function PhotoSettings({ draft, setDraft, device }: Props) {
 }
 
 /* ---------------- drives, batteries, power plans ---------------- */
-function StorageSettings({ draft, setDraft }: Props) {
+function StorageSettings({ draft, setDraft, device }: Props) {
   const snapshot = useSnapshotOf("storage");
   useDemand("storage");
   const drives = snapshot.storage?.drives.filter((d) => d.ready) ?? [];
@@ -85,7 +85,8 @@ function StorageSettings({ draft, setDraft }: Props) {
         })}</div>}
       <small className="muted">{t("Ohne Auswahl erscheinen alle Laufwerke.")}</small>
     </div>
-    <MultiChips label={t("Details")} value={draft.storageDetails ?? defaultStorageDetails} options={storageDetails.map((d) => [d, detailLabels[d]] as const)}
+    {/* A device always names a drive's kind (widgets/ReadOnlyDirect.tsx). */}
+    <MultiChips label={t("Details")} value={draft.storageDetails ?? defaultStorageDetails} options={storageDetails.filter((d) => d !== "type" || !device || device.buttons).map((d) => [d, detailLabels[d]] as const)}
       onChange={(storageDetails) => setDraft({ ...draft, storageDetails })} />
     <Stepper label={t("Warnen ab Belegung")} unit="%" value={draft.storageWarn} min={50} max={99} step={1} offLabel={t("Aus")} start={90}
       onChange={(storageWarn) => setDraft({ ...draft, storageWarn })} />
