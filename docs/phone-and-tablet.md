@@ -84,7 +84,7 @@ dashboard and reconnects by itself.
 | **iPhone / iPad** | iOS or iPadOS **17** or later (18.4 or later recommended). |
 | **Android** | Android 10 or later and Android System WebView **122** or later, for the [EmberDeck app](#the-emberdeck-app-android). For the first installation: a USB data cable and USB debugging on the phone. |
 | **Same network** | Phone and PC on the same home network (same subnet). A guest network, a VPN or mobile data does not work here (see [Troubleshooting](#troubleshooting)). On the road, use the optional [remote access over a private VPN](remote-access.md). |
-| **Firewall** | One Windows Firewall rule, **EmberDeck Remote Display**, for TCP port `47823`, private network and local subnet only, for EmberDeck's program only. The installer creates it when you install for all users and choose a phone or tablet; otherwise **Allow** (**Freigeben**) in EmberDeck creates it after one Windows prompt. |
+| **Firewall** | One Windows Firewall rule, **EmberDeck Remote Display**, for EmberDeck's TCP port (usually `47823`), private network and local subnet only, for EmberDeck's program only. The installer creates it when you install for all users and choose a phone or tablet; otherwise **Allow** (**Freigeben**) in EmberDeck creates it after one Windows prompt. |
 | **USB (Android)** | A data cable and USB debugging on the phone, once for the installation of the EmberDeck app and later for its updates; in between the app runs over Wi-Fi, or on the cable if you like. Google's Platform-Tools (`adb`) are found on the PC or loaded from Google on your click. See [Android over USB](#android-over-usb). |
 
 No account, no cloud service and no app from a store is needed on the phone. The EmberDeck app for Android comes with
@@ -157,7 +157,7 @@ For **Phone & tablet** the setup then has these steps:
    (**Trotzdem weiter**) goes on without it. For Android the step also says when you can unplug the cable. If the home
    network does not work, **I only use the cable** (**Ich nutze nur das Kabel**) goes on without it.
 5. **iPhone and iPad: pairing.** These, too, are the steps of [Pair a device](#on-an-iphone-or-ipad), one at a time:
-   scan the code, add EmberDeck to the Home Screen, open it there and photograph the code. **Pair later** (**Später
+   scan the code, add EmberDeck to the Home Screen, open it there and photograph the QR code. **Pair later** (**Später
    koppeln**) skips it. **Pair another device** (**Weiteres Gerät koppeln**) pairs the next one right after the first.
 6. **This is how it looks** (**So sieht es aus**): choose what the device shows: **Same as the PC** (**Wie am PC**; for
    **Phone & tablet** alone it is **Default pages**, **Standardseiten**) or a template. Beside it you see the device
@@ -248,11 +248,12 @@ No cable is needed; the PC and the device have to be on the same Wi-Fi.
    down to **Add to Home Screen**, leave **Open as Web App** on and tap **Add**. On iOS 17 and 18, **Share** is in the bar
    at the bottom; on an iPad it is at the top. Then open EmberDeck from the Home Screen. Do not pair in Safari itself:
    the Home Screen app does not share the browser's data, so a pairing made there is not kept.
-3. **Photograph the code** (**Code fotografieren**): the PC shows the same QR code once more. In EmberDeck on the device
-   tap **Photograph the code** and take a picture of it (or choose one you took). The picture is read on the device and
-   never leaves it. Or type the **short code** beside it.
+3. **Photograph the QR code** (**QR-Code fotografieren**): the PC shows the same QR code once more, now with a frame around
+   it. In EmberDeck on the device tap **Photograph the QR code** and take a picture of the framed square (or choose one you
+   took); a small picture above the button shows what belongs on it. The picture is read on the device and never leaves it. The
+   written **short code** beside it cannot be read from a photo: type that one.
 
-<p align="center"><img src="media/phone-pair-photo.webp" width="30%" alt="EmberDeck on an iPhone, opened from the Home Screen for the first time, in a generic phone frame: Pair with the PC with the button Photograph the code, below it the field for the short code and the name of the device"></p>
+<p align="center"><img src="media/phone-pair-photo.webp" width="30%" alt="EmberDeck on an iPhone, opened from the Home Screen for the first time, in a generic phone frame: Pair with the PC with a small picture of what belongs on the photo and the button Photograph the QR code, below it the field for the short code and the name of the device"></p>
 
 Both codes are valid for **10 minutes** and work once; **Show a new code** (**Neuen Code zeigen**) makes new ones. While
 the dialog is open, it turns to the page that fits as the device gets there.
@@ -346,7 +347,8 @@ You do all of this in **Design** (**Gestalten**). Your PC dashboard never change
   shows them all the way they will look.
 - **Find a widget:** they are sorted into **Time & info** (**Zeit & Info**), **Media** (**Medien**), **System**,
   **Control** (**Steuern**) and **More** (**Mehr**), and there is a search. With **Both**, **My PC** (**Mein PC**) has
-  the widgets of your PC dashboard, set up as they are there. A tick marks what the device already shows.
+  the widgets of your PC dashboard, set up as they are there. A tick marks what the device already shows. A **Shortcuts** card
+  or a **Custom widget** from the other groups starts empty and opens its editor.
 - **Move a card:** drag it, and the others make way. On a touch screen, hold it for a moment first. Letting go beside
   the device or pressing Escape changes nothing.
 - **Move a card to another page:** drag it onto that page at the right, or tap the card and choose **More → To another
@@ -357,7 +359,8 @@ You do all of this in **Design** (**Gestalten**). Your PC dashboard never change
 - **Change its settings:** double-click the card, or tap it and choose **Set up** (**Einstellen**). The settings open at
   the left, in place of the widgets, and the device shows every change at once. A checklist also has **Edit tasks**
   (**Aufgaben bearbeiten**) there, a notes card **Edit notes** (**Notizen bearbeiten**): the card opens as the PC shows
-  it, to rename, sort and delete.
+  it, to rename, sort and delete. The Capture card has its screens and lengths there, Steam friends **Choose favourites**
+  (**Favoriten wählen**). A line below names what only cards on the PC have.
 - **Copy or remove a card:** tap it and choose **More → Duplicate** (**Mehr → Duplizieren**) or **Remove**
   (**Entfernen**). Dragging a card back to the widgets at the left removes it as well.
 - **Pages:** **Add page** (**Neue Seite**) at the right adds one, up to 12 per device. Drag a page to sort it. The three
@@ -502,8 +505,8 @@ What each widget does with direct controls:
 | **Mute mic** (right **Control**), **Do not disturb** and **OLED protection** (right **PC controls**) | The whole card is the switch. |
 | **Audio device** (right **Control**) | Every output is a tile, the active one has a check mark: tap another one and it becomes the Windows default. Where there is room, the microphones stand there too. The smallest card switches between two outputs with a tap; with more it opens the list. Hold the card, or tap **+N**, for all outputs and microphones. |
 | **Home switches** (optional Home Assistant; right **Control** and the data area **Smart home**) | Each device is a tile: tap to switch it, drag up or down to dim a light, move a cover or set a fan's speed or a player's volume, hold for details. A script or scene starts with a tap (with **Home Assistant scripts and scenes**). **+N** opens all devices. Thermostats are shown read-only. |
-| **Capture** (**Aufnahme**, right **PC controls**) | A tap takes the screenshot or saves the last seconds as a clip, at the PC, and the key says **Saved on the PC** (**Am PC gespeichert**). The file stays there and the PC's clipboard as it is: no picture, name or folder goes to the device. The key says whether seconds are being kept (**Keeping 30 s**, **Hebt 30 s auf**); switching that on or off, choosing an area and looking at captures stay on the PC, and nothing works while Windows is locked. One capture per second, 120 screenshots and 30 clips an hour for each device, and 1 GB has to stay free on the drive. |
-| **HDR** (right **PC controls**) | One switch per screen of the PC that supports HDR, named by where it stands (**Left**, **Links**). One such screen: the whole card is the switch. **+N** opens the screens that do not fit. |
+| **Capture** (**Aufnahme**, right **PC controls**) | A tap takes the screenshot or saves the last seconds as a clip, at the PC, and the key says **Saved on the PC** (**Am PC gespeichert**). The file stays there and the PC's clipboard as it is: no picture, name or folder goes to the device. The key says whether seconds are being kept (**Keeping 30 s**, **Hebt 30 s auf**). Once somebody at the PC has allowed clips, the device can switch them on again with a tap on the key and off by holding it; it asks before each. Before that, the tap explains how to do it, and **Ask on the PC** (**Am PC fragen**) brings up the question there. Choosing an area, looking at captures and every setting stay on the PC, and nothing works while Windows is locked. One capture per second, 120 screenshots and 30 clips an hour for each device, and 1 GB has to stay free on the drive. |
+| **HDR** (right **PC controls**) | One switch per screen of the PC that supports HDR, called **Monitor 1**, **Monitor 2** as in Windows' settings. One such screen: the whole card is the switch. **+N** opens the screens that do not fit. |
 | **PC controls** (right **PC controls**) | Tiles of equal size. Drag on brightness or volume to set it, tap it for every monitor or for the mixer; tap **Do not disturb** or OLED protection to switch it; tap the power plan for the next one, hold it (or use **All power plans**, **Alle Energiepläne**) for the list. The volume tile follows **Control**, and lock, sleep, restart and shut down need **PC actions** and still ask first. **+N** opens the tiles that do not fit. |
 | **Power plan** (right **PC controls**) | Every plan is a button, the active one has a check mark. A card with room for one button goes to the next plan with a tap; hold it for all of them. |
 | **Timer** and the music sleep timer | Tap the ring: start, pause or go on. Turn it before the start: the minutes (one turn is an hour, like a kitchen timer; the sleep timer goes in steps of 5 minutes). A card with room has buttons beside or below the ring: **Start** (**Starten**) and **Own time** (**Eigene Zeit**), while the timer runs **Pause** and **Reset** (**Zurücksetzen**; the sleep timer: **Stop**, **Beenden**), on larger cards also lengths to choose from and more minutes. On a small card the whole card is the button; hold it for all buttons in a sheet. **Own time** opens a sheet for a length down to the second (the sleep timer: hours and minutes) with your last five own times to start again with one tap. With **Repeat the alarm until I end it** (**Alarm wiederholen, bis ich ihn beende**) set on the PC, a kitchen timer that has run out repeats its tone until you tap the card (**End alarm**, **Alarm beenden**) or 30 minutes have passed (ending it needs **PC controls**; without it the tap silences only this device). The kitchen timer needs **PC controls**, the sleep timer **Control**. |
@@ -661,7 +664,7 @@ update switches it on. It needs **Control**, and **View only** switches it off.
 - Long-press the edge of the phone's screen (or use the button **This device**, **Dieses Gerät**, with a keyboard or a
   screen reader) to open the **device sheet**: choose page or view, see what the PC allows this device (rights and data
   areas, read only, with where to change them), get help with keeping the screen awake, or **Forget device** (**Gerät
-  vergessen**). Everything else is set up on the PC.
+  vergessen**). Its last line names the way to a card's settings on the PC.
 
 What is stored and sent is listed in [Privacy](PRIVACY.md#phone-and-tablet-optional-local-server). In short: the server
 settings in `remote.json`, the default rights in `remote-grants.json` and the pairing data in `remote-devices.bin`
@@ -755,8 +758,8 @@ what you pick.
 - What did not arrive says why, with **Again** (**Noch mal**). It stays, also when you close the sheet, until you send it
   again or tap **Done** (**Fertig**).
 
-The files lie in a folder of their own on the PC, `Downloads\EmberDeck` unless you choose another one. EmberDeck marks them
-as coming from outside, never opens them and never overwrites one that is already there. A file may have up to 4 GB, and
+The files lie in a folder of their own on the PC, `Downloads\EmberDeck` unless you choose another one under **Settings →
+Phone & tablet → Folder for received files** (**Ordner für Empfangenes**). EmberDeck marks them as coming from outside, never opens them and never overwrites one that is already there. A file may have up to 4 GB, and
 1 GB always stays free on the PC's drive. It also works while Windows is locked.
 
 The device needs the right **Send files to the PC** (**Dateien an den PC senden**); without it, the menu says where to turn
@@ -787,8 +790,8 @@ Nothing is lost when you switch back to **Second screen**: paired devices stay (
 **Settings → Phone & tablet** (**Handy & Tablet**) is the place for everything around your devices:
 
 - At the top you switch phones and tablets on or off. The line below says whether devices can connect and, if not, why,
-  with a button for it where one helps: **Allow** (**Freigeben**) for the firewall rule, **Change port** (**Port
-  ändern**) for a port that is taken.
+  with a button for it where one helps: **Allow** (**Freigeben**) for the firewall rule, **Use a free port** (**Freien
+  Port nehmen**) for a port that is taken.
 - **Open Phone & tablet** (**Handy & Tablet öffnen**) opens the window for [arranging and setting
   up](#arranging-and-setting-up-a-device).
 - **Paired devices** (**Gekoppelte Geräte**) shows every device as a card. Tap it to design its pages. The menu **⋯** on
@@ -797,6 +800,8 @@ Nothing is lost when you switch back to **Second screen**: paired devices stay (
 - **More settings** (**Weitere Einstellungen**) has what you rarely need, folded away. Each part says how it stands:
   - **Default rights for new devices** (**Standardrechte für neue Geräte**), see [Rights and
     privacy](#rights-and-privacy).
+  - **Folder for received files** (**Ordner für Empfangenes**): where photos and files from your phone go, and why if it
+    takes none.
   - **Over USB (Android)** (**Per USB (Android)**), see [Android over USB](#android-over-usb). **Update the app
     automatically** (**App automatisch aktualisieren**) is there too, once a phone on the cable can take the app or a
     paired device has it.
@@ -1222,11 +1227,11 @@ Start with [Not working?](#not-working): it runs the checks and names the steps 
 | Mobile data | The phone must use the Wi-Fi of your home network; the PC is not reachable from the internet, on purpose. On the road, the optional [remote access over a private VPN](remote-access.md) reaches the PC without opening it to the internet. |
 | **Address changed** (**Adresse geändert**) | The server listens on one address. When the PC gets a new one, the server starts again on the new address by itself, but paired phones still look for the old one. **iPhone and iPad:** delete the EmberDeck icon and pair again; an icon keeps the address it was made with. **Android app:** plug the phone in by USB once and open the app, then it gets the new address without a new pairing. The window **Phone & tablet** and the settings say so. Giving the PC a fixed address in your router avoids this. |
 | **No Wi-Fi or LAN found** (**Kein WLAN oder LAN gefunden**) | EmberDeck only uses private addresses of real network adapters, never virtual ones (Hyper-V, WSL, Docker, VPN). If the PC's network card is shared through a Hyper-V external switch, its address sits on a virtual adapter and EmberDeck finds none; this is a known limit. |
-| The iPhone does not pair | Pair in the Home Screen app, with a photo of the code or the short code, not in the browser. See [On an iPhone or iPad](#on-an-iphone-or-ipad). |
+| The iPhone does not pair | Pair in the Home Screen app, with a photo of the QR code or by typing the short code, not in the browser. See [On an iPhone or iPad](#on-an-iphone-or-ipad). |
 | Safari warns that the connection is not secure | There is no HTTPS on the home network, so this is normal for EmberDeck's address. Continue there anyway, but not on other people's networks. |
 | **This code belongs to another address** (**Dieser Code gehört zu einer anderen Adresse**) | The icon was made with another address of the PC, or the code is another PC's. Delete the icon and scan the code with the Camera app. |
 | The phone goes dark | See [Keeping the screen awake](#keeping-the-screen-awake). |
-| The port is in use or reserved | Another program uses `47823`, or Windows reserved it. EmberDeck names this and does not move to another port by itself. In **Settings → Phone & tablet**, **Change port** (**Port ändern**) beside the status opens **Advanced: port and network adapter**. Choose another port, then allow the firewall rule again (**Allow**, **Freigeben**: the rule is made for one port) and pair the devices again. |
+| The port is in use or reserved | EmberDeck takes a free port by itself as long as no device is paired. With a paired device, or a port you typed, it keeps the port, says who uses it and goes on by itself once it is free. **Use a free port** (**Freien Port nehmen**) in **Settings → Phone & tablet** takes another one: then allow the firewall rule again (**Allow**, **Freigeben**: the rule is made for one port) and pair the devices again. If only the USB cable or only Tailscale is affected, this stands in that part of the settings and the Wi-Fi goes on; another port would stop it until you allow the firewall again. |
 | USB: **Allow on the phone** (**Am Handy erlauben**) | The phone asks whether to allow USB debugging from this PC. Confirm it there (**Always allow**). Nothing shows up at all: use a data cable and check that USB debugging is on. |
 | USB: an `adb` of another version already runs | Another tool (for example Android Studio) runs its own `adb` server. Close it, or choose that tool's `adb` folder with **Choose adb folder** (**adb-Ordner wählen**); with EmberDeck's own copy, **Update the tool** (**Werkzeug aktualisieren**) loads the current one. |
 | USB: the phone is not found | Use a data cable, check that USB debugging is on, try another USB port. Some makers need their USB driver (the assistant links to the driver pages after 20 seconds). |
@@ -1297,9 +1302,9 @@ Honest list of what this feature cannot do (also in [BUGS.md](../BUGS.md)):
 - No full-screen function on the iPhone; the screen orientation cannot be locked on iOS (set the system rotation lock
   instead).
 - An iPhone can only be connected over Wi-Fi, not by cable.
-- The pairing of an iPhone or iPad with a photo of the code, the start from the Home Screen while the PC is off, the start
-  pictures and the quicker return after the lock screen were checked with automated tests and in Safari's engine (WebKit) on
-  the PC, not yet on a real iPhone or iPad.
+- The pairing with a photo of the QR code was tried on one iPhone, not yet on an iPad. The start from the Home Screen while the
+  PC is off, the start pictures and the quicker return after the lock screen were checked with automated tests and in Safari's
+  engine (WebKit) on the PC, not yet on a real iPhone or iPad.
 - Switching the PC's HDR from a device was checked with simulated screens, not yet with a real one.
 - A phone's notifications on the PC (EmberDeck app only) and sending photos and files were tried in the Android 15 emulator and
   with browser engines on the PC, not yet with a real phone or tablet.

@@ -128,7 +128,7 @@ export const tours: Record<string, TourStep[]> = {
     { enter: "devices-rights", target: '[data-tour="device-rights"]', fallback: '[data-tour="device-settings"]', also: stageDevice, devicesOnly: true, title: msg("Fotos und Mitteilungen vom Handy"),
       text: msg("Hier erlaubst du einem Gerät, Dateien zu senden, und einem Android-Handy, Mitteilungen zu zeigen. Am Handy steht „An den PC senden“ unten links im Menü."),
       fallbackText: msg("Ist ein Handy gekoppelt, erlaubst du ihm hier, Fotos und Dateien an den PC zu senden. Ein Android-Handy kann auch seine Mitteilungen am PC zeigen.") },
-    { enter: "settings-remote", target: '[data-tour="settings-tab-remote"]', devicesOnly: true, title: msg("iPhone und iPad: Code fotografieren"), text: msg("Hier koppelst du neue Geräte. Auf iPhone und iPad fotografierst du in EmberDeck einfach den Code am PC. Abtippen geht weiter.") },
+    { enter: "settings-remote", target: '[data-tour="settings-tab-remote"]', devicesOnly: true, title: msg("iPhone und iPad: QR-Code fotografieren"), text: msg("Hier koppelst du neue Geräte. Auf iPhone und iPad fotografierst du in EmberDeck einfach den QR-Code am PC. Abtippen geht weiter.") },
     later,
   ],
 };

@@ -86,7 +86,7 @@ es dein Dashboard und verbindet sich von selbst neu.
 | **iPhone / iPad** | iOS bzw. iPadOS **17** oder neuer (empfohlen ab 18.4). |
 | **Android** | Android 10 oder neuer und Android System WebView **122** oder neuer, für die [EmberDeck-App](#die-emberdeck-app-android). Für die erste Installation: ein USB-Datenkabel und USB-Debugging am Handy. |
 | **Gleiches Netz** | Handy und PC im selben Heimnetz (gleiches Subnetz). Gast-WLAN, VPN oder mobile Daten funktionieren hier nicht (siehe [Fehlerbehebung](#fehlerbehebung)). Für unterwegs gibt es den freiwilligen [Fernzugriff über ein privates VPN](remote-access.md). |
-| **Firewall** | Eine Windows-Firewall-Regel **EmberDeck Remote Display** für TCP-Port `47823`, nur privates Netz und lokales Subnetz, nur für EmberDecks Programm. Der Installer legt sie an, wenn du für alle Benutzer installierst und Handy oder Tablet wählst; sonst legt **Freigeben** in EmberDeck sie nach einer Windows-Abfrage an. |
+| **Firewall** | Eine Windows-Firewall-Regel **EmberDeck Remote Display** für EmberDecks TCP-Port (meist `47823`), nur privates Netz und lokales Subnetz, nur für EmberDecks Programm. Der Installer legt sie an, wenn du für alle Benutzer installierst und Handy oder Tablet wählst; sonst legt **Freigeben** in EmberDeck sie nach einer Windows-Abfrage an. |
 | **USB (Android)** | Ein Datenkabel und USB-Debugging am Handy, einmal für die Installation der EmberDeck-App und später für ihre Updates; dazwischen läuft die App über WLAN, auf Wunsch auch am Kabel. Googles Platform-Tools (`adb`) werden am PC gefunden oder auf deinen Klick von Google geladen. Siehe [Android per USB](#android-per-usb). |
 
 Es braucht kein Konto, keinen Cloud-Dienst und keine App aus einem Store auf dem Handy. Die EmberDeck-App für Android
@@ -156,7 +156,7 @@ Für **Handy & Tablet** folgen diese Schritte:
    weiter. Bei Android sagt der Schritt auch, wann du das Kabel abziehen kannst. Klappt es mit dem Heimnetz nicht, geht
    es mit **Ich nutze nur das Kabel** ohne weiter.
 5. **iPhone und iPad: koppeln.** Auch das sind die Schritte aus [Gerät koppeln](#mit-iphone-oder-ipad), einer nach dem
-   anderen: Code scannen, EmberDeck auf den Home-Bildschirm legen, es dort öffnen und den Code fotografieren. **Später
+   anderen: Code scannen, EmberDeck auf den Home-Bildschirm legen, es dort öffnen und den QR-Code fotografieren. **Später
    koppeln** überspringt das. **Weiteres Gerät koppeln** koppelt gleich nach dem ersten das nächste.
 6. **So sieht es aus**: Wähle, was das Gerät zeigt: **Wie am PC** (bei **Handy & Tablet** allein heißt es
    **Standardseiten**) oder eine Vorlage. Daneben siehst du das Gerät mit seiner echten Seite, in der typischen Größe
@@ -244,11 +244,12 @@ Du brauchst kein Kabel; PC und Gerät müssen im selben WLAN sein.
    öffnen** an und tippe auf **Hinzufügen**. Bei iOS 17 und 18 steht **Teilen** in der Leiste unten, am iPad oben. Öffne
    EmberDeck danach vom Home-Bildschirm. Koppele nicht in Safari selbst: Die Home-Bildschirm-App teilt keine Daten mit
    dem Browser, eine dort gemachte Kopplung bliebe nicht erhalten.
-3. **Code fotografieren**: Der PC zeigt denselben QR-Code noch einmal. Tippe in EmberDeck auf dem Gerät auf **Code
-   fotografieren** und mache ein Bild davon (oder wähle eines aus). Das Bild wird auf dem Gerät gelesen und verlässt es
-   nie. Oder tippe den **kurzen Code** daneben ein.
+3. **QR-Code fotografieren**: Der PC zeigt denselben QR-Code noch einmal, jetzt mit einem Rahmen darum. Tippe in EmberDeck auf
+   dem Gerät auf **QR-Code fotografieren** und mache ein Bild vom Quadrat im Rahmen (oder wähle eines aus); ein kleines Bild
+   über dem Knopf zeigt, was aufs Foto gehört. Das Bild wird auf dem Gerät gelesen und verlässt es nie. Der geschriebene
+   **kurze Code** daneben lässt sich nicht vom Foto lesen: Den tippst du ein.
 
-<p align="center"><img src="media/phone-pair-photo.webp" width="30%" alt="EmberDeck auf einem iPhone, zum ersten Mal vom Home-Bildschirm geöffnet, in einem allgemein gezeichneten Handy-Rahmen: „Mit dem PC koppeln“ mit dem Knopf „Code fotografieren“, darunter das Feld für den kurzen Code und der Name des Geräts (englische Oberfläche)"></p>
+<p align="center"><img src="media/phone-pair-photo.webp" width="30%" alt="EmberDeck auf einem iPhone, zum ersten Mal vom Home-Bildschirm geöffnet, in einem allgemein gezeichneten Handy-Rahmen: „Mit dem PC koppeln“ mit einem kleinen Bild davon, was aufs Foto gehört, und dem Knopf „QR-Code fotografieren“, darunter das Feld für den kurzen Code und der Name des Geräts (englische Oberfläche)"></p>
 
 Beide Codes gelten **10 Minuten** und funktionieren einmal; **Neuen Code zeigen** erzeugt neue. Solange der Dialog offen
 ist, blättert er zu der Seite, bei der das Gerät gerade ist.
@@ -335,7 +336,8 @@ Das alles machst du bei **Gestalten**. Dein PC-Dashboard ändert sich dabei nie.
   werden.
 - **Widget finden:** Sie sind sortiert nach **Zeit & Info**, **Medien**, **System**, **Steuern** und **Mehr**, und es
   gibt eine Suche. Bei **Beides** stehen unter **Mein PC** die Widgets deines PC-Dashboards, so eingestellt wie dort.
-  Ein Haken zeigt, was das Gerät schon hat.
+  Ein Haken zeigt, was das Gerät schon hat. Eine Karte **Shortcuts** oder **Eigenes Widget** aus den anderen Gruppen startet
+  leer und öffnet ihren Editor.
 - **Karte verschieben:** Zieh sie, die anderen weichen aus. Am Touchscreen hältst du sie zuerst kurz. Lässt du neben dem
   Gerät los oder drückst Escape, ändert sich nichts.
 - **Karte auf eine andere Seite legen:** Zieh sie rechts auf diese Seite, oder tippe die Karte an und wähle **Mehr → Auf
@@ -346,7 +348,8 @@ Das alles machst du bei **Gestalten**. Dein PC-Dashboard ändert sich dabei nie.
 - **Karte einstellen:** Klicke sie doppelt an, oder tippe sie an und wähle **Einstellen**. Die Einstellungen öffnen sich
   links an Stelle der Widgets, und das Gerät zeigt jede Änderung sofort. Bei einer Checkliste steht dort auch **Aufgaben
   bearbeiten**, bei Notizen **Notizen bearbeiten**: Die Karte öffnet sich, wie der PC sie zeigt, zum Umbenennen,
-  Sortieren und Löschen.
+  Sortieren und Löschen. Die Karte Aufnahme hat dort ihre Bildschirme und Längen, Steam-Freunde **Favoriten wählen**. Eine
+  Zeile darunter nennt, was es nur bei Karten am PC gibt.
 - **Karte kopieren oder entfernen:** Tippe sie an und wähle **Mehr → Duplizieren** oder **Entfernen**. Auch wenn du sie
   links zu den Widgets zurückziehst, ist sie weg.
 - **Seiten:** **Neue Seite** rechts fügt eine hinzu, bis zu 12 je Gerät. Zieh eine Seite, um sie zu sortieren. Die drei
@@ -488,8 +491,8 @@ Was jedes Widget direkt bedient:
 | **Mikro stumm** (Recht **Bedienen**), **Nicht stören** und **OLED-Schutz** (Recht **PC-Steuerung**) | Die ganze Karte ist der Schalter. |
 | **Audiogerät** (Recht **Bedienen**) | Jede Ausgabe ist eine Kachel, die aktive trägt ein Häkchen: eine andere antippen, und sie wird der Windows-Standard. Wo Platz ist, stehen auch die Mikrofone da. Die kleinste Karte wechselt mit einem Tipp zwischen zwei Ausgaben; bei mehr öffnet sie die Liste. Halten oder **+N** zeigt alle Ausgaben und Mikrofone. |
 | **Home-Schalter** (freiwillig Home Assistant; Recht **Bedienen** und Datenbereich **Smart Home**) | Jedes Gerät ist eine Kachel: antippen schaltet, hoch oder runter ziehen dimmt ein Licht, bewegt eine Abdeckung oder stellt die Stufe eines Ventilators bzw. die Lautstärke eines Players, lange drücken zeigt Details. Ein Skript oder eine Szene startet mit einem Tipp (mit **Home-Assistant-Skripte und Szenen**). **+N** öffnet alle Geräte. Thermostate nur zum Ansehen. |
-| **Aufnahme** (Recht **PC-Steuerung**) | Ein Tipp macht den Screenshot oder speichert die letzten Sekunden als Clip, am PC, und die Taste sagt **Am PC gespeichert**. Die Datei bleibt dort, die Zwischenablage des PCs, wie sie ist: Kein Bild, kein Name und kein Ordner geht an das Gerät. Die Taste sagt, ob gerade Sekunden bereitliegen (**Hebt 30 s auf**); ein- und ausschalten, einen Bereich wählen und Aufnahmen ansehen geht nur am PC, und nichts davon, solange Windows gesperrt ist. Je Gerät geht eine Aufnahme pro Sekunde, 120 Screenshots und 30 Clips pro Stunde, und auf dem Laufwerk muss 1 GB frei bleiben. |
-| **HDR** (Recht **PC-Steuerung**) | Ein Schalter für jeden Bildschirm des PCs, der HDR kann, benannt danach, wo er steht (**Links**). Bei nur einem ist die ganze Karte der Schalter. **+N** öffnet die Bildschirme, die nicht passen. |
+| **Aufnahme** (Recht **PC-Steuerung**) | Ein Tipp macht den Screenshot oder speichert die letzten Sekunden als Clip, am PC, und die Taste sagt **Am PC gespeichert**. Die Datei bleibt dort, die Zwischenablage des PCs, wie sie ist: Kein Bild, kein Name und kein Ordner geht an das Gerät. Die Taste sagt, ob gerade Sekunden bereitliegen (**Hebt 30 s auf**). Hat am PC schon jemand Clips erlaubt, schaltet ein Tipp auf die Taste sie wieder ein, und gedrückt halten schaltet sie aus; beides fragt vorher nach. Vorher erklärt der Tipp, wie es geht, und **Am PC fragen** bringt die Frage dort auf das Dashboard. Einen Bereich wählen, Aufnahmen ansehen und alle Einstellungen gibt es nur am PC, und nichts davon geht, solange Windows gesperrt ist. Je Gerät geht eine Aufnahme pro Sekunde, 120 Screenshots und 30 Clips pro Stunde, und auf dem Laufwerk muss 1 GB frei bleiben. |
+| **HDR** (Recht **PC-Steuerung**) | Ein Schalter für jeden Bildschirm des PCs, der HDR kann, mit dem Namen aus den Windows-Einstellungen (**Monitor 1**, **Monitor 2**). Bei nur einem ist die ganze Karte der Schalter. **+N** öffnet die Bildschirme, die nicht passen. |
 | **PC-Steuerung** (Recht **PC-Steuerung**) | Gleich große Kacheln. Auf Helligkeit oder Lautstärke ziehen stellt sie ein, antippen öffnet alle Monitore oder den Mixer; **Nicht stören** oder OLED-Schutz antippen schaltet; den Energiesparplan antippen für den nächsten, lange drücken (oder **Alle Energiepläne**) für die Liste. Die Lautstärke-Kachel folgt **Bedienen**, und Sperren, Energiesparen, Neu starten und Herunterfahren brauchen **PC-Aktionen** und fragen weiter vorher. **+N** öffnet die Kacheln, die nicht passen. |
 | **Energieplan** (Recht **PC-Steuerung**) | Jeder Plan ist ein Knopf, der aktive trägt ein Häkchen. Eine Karte mit Platz für nur einen Knopf wechselt mit einem Tipp zum nächsten Plan; halten zeigt alle. |
 | **Timer** und der Musik-Sleep-Timer | Den Ring antippen: starten, anhalten oder fortsetzen. Vor dem Start daran drehen: die Minuten (eine Umdrehung ist eine Stunde, wie bei einem Küchenwecker; der Sleep-Timer geht in 5-Minuten-Schritten). Eine Karte mit Platz hat Knöpfe neben oder unter dem Ring: **Starten** und **Eigene Zeit**, während der Timer läuft **Pause** und **Zurücksetzen** (beim Sleep-Timer **Beenden**), auf größeren Karten auch Zeiten zur Auswahl und weitere Minuten. Auf einer kleinen Karte ist die ganze Karte der Knopf; lange drücken zeigt alle Knöpfe in einem Blatt. **Eigene Zeit** öffnet ein Blatt für eine Länge auf die Sekunde genau (beim Sleep-Timer Stunden und Minuten) mit deinen letzten fünf eigenen Zeiten, die ein Tipp wieder startet. Ist am PC **Alarm wiederholen, bis ich ihn beende** eingeschaltet, wiederholt ein abgelaufener Küchentimer seinen Ton, bis du die Karte antippst (**Alarm beenden**) oder 30 Minuten vergangen sind (das Beenden braucht **PC-Steuerung**; ohne sie verstummt nur dieses Gerät). Der Küchentimer braucht **PC-Steuerung**, der Sleep-Timer **Bedienen**. |
@@ -645,8 +648,8 @@ es ein. Es braucht **Bedienen**, und **Nur ansehen** schaltet es aus.
   für dieses Gerät. Handys haben keine Audio-Insel, der Platz gehört dort den Karten.
 - Langes Drücken auf den Rand des Handy-Bildschirms (oder der Knopf **Dieses Gerät** für Tastatur und Screenreader)
   öffnet das **Geräte-Blatt**: Seite oder Ansicht wählen, sehen, was der PC diesem Gerät erlaubt (Rechte und
-  Datenbereiche, nur lesend, mit dem Weg zum Ändern), Hilfe zum Wachhalten, **Gerät vergessen**. Alles Weitere richtest
-  du am PC ein.
+  Datenbereiche, nur lesend, mit dem Weg zum Ändern), Hilfe zum Wachhalten, **Gerät vergessen**. Die letzte Zeile nennt den
+  Weg zu den Einstellungen einer Karte am PC.
 
 Was gespeichert und gesendet wird, steht in [Datenschutz](PRIVACY.de.md#handy-und-tablet-freiwilliger-lokaler-server).
 Kurz: Die Servereinstellungen in `remote.json`, die Standardrechte in `remote-grants.json` und die Kopplungsdaten in
@@ -738,8 +741,8 @@ von Apple; du kannst mehrere auf einmal wählen. EmberDeck liest nur, was du aus
 - Was nicht angekommen ist, sagt warum, mit **Noch mal**. Es bleibt stehen, auch wenn du das Blatt schließt, bis du es
   noch einmal sendest oder auf **Fertig** tippst.
 
-Die Dateien liegen am PC in einem eigenen Ordner, `Downloads\EmberDeck`, wenn du keinen anderen wählst. EmberDeck
-kennzeichnet sie als von außen kommend, öffnet sie nie und überschreibt nie eine, die schon da ist. Eine Datei darf bis zu
+Die Dateien liegen am PC in einem eigenen Ordner, `Downloads\EmberDeck`, wenn du unter **Einstellungen → Handy & Tablet →
+Ordner für Empfangenes** keinen anderen wählst. EmberDeck kennzeichnet sie als von außen kommend, öffnet sie nie und überschreibt nie eine, die schon da ist. Eine Datei darf bis zu
 4 GB groß sein, und am PC bleibt immer 1 GB frei. Es geht auch, während Windows gesperrt ist.
 
 Das Gerät braucht das Recht **Dateien an den PC senden**; ohne es sagt das Menü, wo du es am PC einschaltest. Im WLAN sind
@@ -770,13 +773,14 @@ ihren Layouts.
 **Einstellungen → Handy & Tablet** ist der Ort für alles rund um deine Geräte:
 
 - Oben schaltest du Handys und Tablets ein oder aus. Die Zeile darunter sagt, ob sich Geräte verbinden können, und wenn
-  nicht, warum. Wo ein Knopf hilft, steht er daneben: **Freigeben** für die Firewall-Regel, **Port ändern** für einen
-  belegten Port.
+  nicht, warum. Wo ein Knopf hilft, steht er daneben: **Freigeben** für die Firewall-Regel, **Freien Port nehmen** für
+  einen belegten Port.
 - **Handy & Tablet öffnen** öffnet das Fenster zum [Gestalten und Einstellen](#gerät-gestalten-und-einstellen).
 - **Gekoppelte Geräte** zeigt jedes Gerät als Karte. Tippe sie an, um seine Seiten zu gestalten. Das Menü **⋯** an der
   Karte hat **Rechte ändern**, **Einstellungen öffnen** und **Entfernen**. Die letzte Karte ist **Gerät koppeln**.
 - **Weitere Einstellungen** hat eingeklappt, was du selten brauchst. Jeder Teil sagt, wie er gerade steht:
   - **Standardrechte für neue Geräte**, siehe [Rechte und Datenschutz](#rechte-und-datenschutz).
+  - **Ordner für Empfangenes**: wohin Fotos und Dateien vom Handy kommen, und warum er vielleicht nichts annimmt.
   - **Per USB (Android)**, siehe [Android per USB](#android-per-usb). Dort steht auch **App automatisch aktualisieren**,
     sobald ein Handy am Kabel die App nehmen kann oder ein gekoppeltes Gerät sie hat.
   - **Unterwegs (über Tailscale)**, freiwillig, siehe [Remote access](remote-access.md) (Anleitung auf Englisch).
@@ -1199,11 +1203,11 @@ Nach Symptom:
 | Mobile Daten | Das Handy muss das WLAN deines Heimnetzes nutzen; der PC ist aus dem Internet absichtlich nicht erreichbar. Unterwegs erreicht der freiwillige [Fernzugriff über ein privates VPN](remote-access.md) den PC, ohne ihn ins Internet zu öffnen. |
 | **Adresse geändert** | Der Server hört an einer Adresse. Bekommt der PC eine neue, startet der Server von selbst an der neuen Adresse, aber gekoppelte Handys suchen noch die alte. **iPhone und iPad:** das EmberDeck-Symbol löschen und neu koppeln; ein Symbol behält die Adresse, mit der es entstanden ist. **Android-App:** das Handy einmal per USB anstecken und die App öffnen, dann bekommt sie die neue Adresse ohne neue Kopplung. Das Fenster **Handy & Tablet** und die Einstellungen sagen es. Eine feste Adresse für den PC im Router vermeidet das. |
 | **Kein WLAN oder LAN gefunden** | EmberDeck nutzt nur private Adressen echter Netzwerkadapter, nie virtueller (Hyper-V, WSL, Docker, VPN). Teilt der PC seine Netzwerkkarte über einen externen Hyper-V-Switch, liegt seine Adresse auf einem virtuellen Adapter, und EmberDeck findet keine; das ist eine bekannte Grenze. |
-| Das iPhone koppelt nicht | Koppele in der Home-Bildschirm-App, mit einem Foto des Codes oder dem kurzen Code, nicht im Browser. Siehe [Mit iPhone oder iPad](#mit-iphone-oder-ipad). |
+| Das iPhone koppelt nicht | Koppele in der Home-Bildschirm-App, mit einem Foto des QR-Codes oder dem getippten kurzen Code, nicht im Browser. Siehe [Mit iPhone oder iPad](#mit-iphone-oder-ipad). |
 | Safari warnt vor einer nicht sicheren Verbindung | Im Heimnetz gibt es kein HTTPS, deshalb ist das bei EmberDecks Adresse normal. Dort trotzdem fortfahren, in fremden Netzen nicht. |
 | **Dieser Code gehört zu einer anderen Adresse** | Das Symbol entstand mit einer anderen Adresse des PCs, oder der Code gehört zu einem anderen PC. Lösche das Symbol und scanne den Code mit der Kamera-App. |
 | Das Handy wird dunkel | Siehe [Bildschirm wach halten](#bildschirm-wach-halten). |
-| Der Port ist belegt oder reserviert | Ein anderes Programm nutzt `47823`, oder Windows hat ihn reserviert. EmberDeck nennt das und weicht nicht von selbst auf einen anderen Port aus. In **Einstellungen → Handy & Tablet** öffnet **Port ändern** neben dem Zustand den Teil **Erweitert: Port und Netzwerkadapter**. Wähle einen anderen Port, gib die Firewall-Regel danach erneut frei (**Freigeben**: die Regel gilt für einen Port) und koppele die Geräte neu. |
+| Der Port ist belegt oder reserviert | Solange kein Gerät gekoppelt ist, nimmt EmberDeck von selbst einen freien Port. Mit einem gekoppelten Gerät oder einem selbst eingetippten Port behält es ihn, nennt, wer ihn benutzt, und macht von selbst weiter, sobald er frei ist. **Freien Port nehmen** in **Einstellungen → Handy & Tablet** nimmt einen anderen: Gib danach die Firewall-Regel erneut frei (**Freigeben**: die Regel gilt für einen Port) und koppele die Geräte neu. Ist nur das USB-Kabel oder nur Tailscale betroffen, steht das in diesem Teil der Einstellungen, und das WLAN läuft weiter; ein anderer Port würde es anhalten, bis du die Firewall neu freigibst. |
 | USB: **Am Handy erlauben** | Das Handy fragt, ob es USB-Debugging von diesem PC erlauben soll. Bestätige dort (**Immer zulassen**). Erscheint gar nichts: ein Datenkabel nutzen und prüfen, ob USB-Debugging an ist. |
 | USB: schon ein `adb` in anderer Version | Ein anderes Werkzeug (zum Beispiel Android Studio) betreibt einen eigenen `adb`-Server. Schließe es oder wähle mit **adb-Ordner wählen** dessen `adb`-Ordner; bei EmberDecks eigener Kopie lädt **Werkzeug aktualisieren** die aktuelle. |
 | USB: Handy wird nicht erkannt | Datenkabel nutzen, prüfen, ob USB-Debugging an ist, einen anderen USB-Anschluss versuchen. Manche Hersteller brauchen ihren USB-Treiber (der Assistent verlinkt die Treiberseiten nach 20 Sekunden). |
@@ -1277,9 +1281,9 @@ Ehrliche Liste dessen, was diese Funktion nicht kann (auch in [BUGS.md](../BUGS.
 - Keine Vollbild-Funktion auf dem iPhone; die Bildschirmausrichtung lässt sich unter iOS nicht sperren (nutze die
   Rotationssperre des Systems).
 - Ein iPhone lässt sich nur per WLAN anbinden, nicht per Kabel.
-- Das Koppeln von iPhone und iPad mit einem Foto des Codes, der Start vom Home-Bildschirm bei ausgeschaltetem PC, die
-  Startbilder und die schnellere Rückkehr nach dem Sperrbildschirm sind mit automatischen Tests und in der Safari-Engine
-  (WebKit) am PC geprüft, noch nicht auf einem echten iPhone oder iPad.
+- Das Koppeln mit einem Foto des QR-Codes ist auf einem iPhone ausprobiert, noch nicht auf einem iPad. Der Start vom
+  Home-Bildschirm bei ausgeschaltetem PC, die Startbilder und die schnellere Rückkehr nach dem Sperrbildschirm sind mit
+  automatischen Tests und in der Safari-Engine (WebKit) am PC geprüft, noch nicht auf einem echten iPhone oder iPad.
 - HDR am PC vom Gerät aus umzuschalten ist mit nachgestellten Bildschirmen geprüft, noch nicht mit einem echten.
 - Die Mitteilungen eines Handys am PC (nur mit der EmberDeck-App) und das Senden von Fotos und Dateien sind im Emulator mit
   Android 15 und mit der Technik der Browser am PC ausprobiert, noch nicht mit einem echten Handy oder Tablet.

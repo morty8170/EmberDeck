@@ -24,9 +24,9 @@ export const enWhatsNew36: Record<string, string> = {
     "Here you allow a device to send files, and an Android phone to show its notifications. On the phone, “Send to the PC” is in the menu at the bottom left.",
   "Ist ein Handy gekoppelt, erlaubst du ihm hier, Fotos und Dateien an den PC zu senden. Ein Android-Handy kann auch seine Mitteilungen am PC zeigen.":
     "Once a phone is paired, you allow it here to send photos and files to the PC. An Android phone can also show its notifications on the PC.",
-  "iPhone und iPad: Code fotografieren": "iPhone and iPad: photograph the code",
-  "Hier koppelst du neue Geräte. Auf iPhone und iPad fotografierst du in EmberDeck einfach den Code am PC. Abtippen geht weiter.":
-    "Here you pair new devices. On an iPhone or iPad, just photograph the code on the PC in EmberDeck. Typing it still works.",
+  "iPhone und iPad: QR-Code fotografieren": "iPhone and iPad: photograph the QR code",
+  "Hier koppelst du neue Geräte. Auf iPhone und iPad fotografierst du in EmberDeck einfach den QR-Code am PC. Abtippen geht weiter.":
+    "Here you pair new devices. On an iPhone or iPad, just photograph the QR code on the PC in EmberDeck. Typing it still works.",
   // Before EmberDeck is removed (onboarding/HelpPanel.tsx).
   "Screenshots und Clips bleiben in ihren Ordnern.": "Screenshots and clips stay in their folders.",
   "Vom Handy, Aufnahme und Shortcuts": "From your phone, capture and shortcuts",

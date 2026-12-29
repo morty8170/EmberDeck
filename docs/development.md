@@ -342,7 +342,8 @@ Remove-Item -Recurse -Force $data
 ```
 
 Both are developer parameters and work in Debug and Release builds. `--data-dir` gives the copy an empty data folder
-and its own instance lock; your profile, the Windows autostart and the installed EmberDeck stay untouched.
+and its own instance lock; your profile, the Windows autostart and the installed EmberDeck stay untouched. Screenshots, clips and files from a phone go into the normal folders (Pictures, Videos,
+Downloads) all the same; only a copy that a program drives (`--inspect-ui`) keeps them in its data folder.
 `--no-agents` connects no AI agent, neither Codex nor Claude: not at start, not later and not on a command (those
 answer with an error). Both agents show as not connected, nothing else is switched off, and the start line in that
 folder's `emberdeck.log` ends with `no-agents`. `Update-Showcase.ps1` starts its host the same way. A copy started

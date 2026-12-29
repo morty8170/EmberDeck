@@ -148,7 +148,7 @@ portrait changes and arranges the pages automatically again.
 | **PC actions** | Lock, sleep, screens off, hibernate, sign out, restart, shut down; narrow tiles use a shorter name instead of breaking a word |
 | **Shortcuts** | Your buttons: apps, games, pages, folders, keys, texts, sound, screens, PC and more, also several steps in a row ([shortcuts](#shortcuts-pc-actions-and-hotkeys)). Each card can have its own choice, and on request other buttons while a certain program is in front |
 | **Windows** | Bring open programs to the front or move them to a screen |
-| **Capture** (**Aufnahme**) | A screenshot of a whole screen with one tap; every screen you choose in the card's settings becomes a key of its own, named by where it stands ([screenshots](#screenshots)). If you switch it on, the last seconds as a clip ([clips](#the-last-seconds-as-a-clip)) |
+| **Capture** (**Aufnahme**) | A screenshot of a whole screen with one tap; every screen you choose in the card's settings becomes a key of its own, called **Monitor 1**, **Monitor 2** as in Windows' settings ([screenshots](#screenshots)). If you switch it on, the last seconds as a clip ([clips](#the-last-seconds-as-a-clip)) |
 | **Timer** | Countdown with presets (5, 15, 25 and 45 minutes, **+** adds a minute), an [own time](#kitchen-timer-own-time-and-repeating-alarm) down to the second, optionally with do not disturb and a repeating alarm, or the [music sleep timer](#music-sleep-timer). The countdown runs in EmberDeck itself: it reports when it runs out even while another view or page is shown or the interface reloads, and a phone or tablet shows the same timer. No Pomodoro cycle with breaks |
 | **Games** | Installed games, the running game; **Library** opens the [game library](#game-library) |
 | **Notes** | Several notes, saved as you type; a tap on the text or the pencil in the corner opens a large editor over the whole screen. `- [ ]` makes a tick box, `-` a list, `#` a heading; ticks can be set right on the card |
@@ -162,7 +162,7 @@ portrait changes and arranges the pages automatically again.
 | **GitHub** | Stars, downloads, issues, pull requests and builds of any repositories; starts with EmberDeck's repository, **+** adds more ([GitHub](integrations.md#github)) |
 | **Steam friends** | Who is online and what they play; needs a free Steam key ([Steam friends](integrations.md#steam-friends)) |
 | **OLED protection** | Blacks out another monitor |
-| **HDR** | One switch per screen that supports HDR, named by where it stands in the Windows display settings (**Left**, **Links**; **Right**, **Rechts**). One such screen: the whole card is the switch. A screen without HDR, one with a mirrored picture or one whose HDR Windows holds back, for example on battery, says so; some screens report HDR only after it is switched on in their own menu. The screen can go dark for a moment while Windows switches. A [shortcut](#shortcuts-pc-actions-and-hotkeys) can switch HDR as well, and so can a phone or tablet with the right [PC controls](phone-and-tablet.md#rights-and-privacy) |
+| **HDR** | One switch per screen that supports HDR, called **Monitor 1**, **Monitor 2** with the number Windows shows under **Settings → System → Display → Identify**. One such screen: the whole card is the switch. A screen without HDR, one with a mirrored picture or one whose HDR Windows holds back, for example on battery, says so; some screens report HDR only after it is switched on in their own menu. The screen can go dark for a moment while Windows switches. A [shortcut](#shortcuts-pc-actions-and-hotkeys) can switch HDR as well, and so can a phone or tablet with the right [PC controls](phone-and-tablet.md#rights-and-privacy) |
 | **Notifications** | Recent notifications |
 | **From your phone** (**Vom Handy**) | What your phone sends: its notifications (EmberDeck app for Android) and photos and files. A tap on a notification shows its whole text, a tap on the photos opens their folder; nothing in it is ever opened for you. In its settings you choose which of the two it shows and the folder. Needs a [paired phone](phone-and-tablet.md) with the matching [right](phone-and-tablet.md#rights-and-privacy). It stays on the PC: no phone or tablet shows it, and while Windows is locked it shows only app names and numbers |
 | **Calendar**, **Home switches** | Need [Home Assistant](integrations.md#home-assistant). When not all chosen switches fit, **+N** opens a list of all of them; when the events cannot be fetched, the calendar keeps the last ones marked "not updated" |
@@ -171,7 +171,7 @@ portrait changes and arranges the pages automatically again.
 | **Custom widget** | See [your own widgets](#your-own-widgets) |
 
 <p align="center">
-  <img src="media/widget-hdr.webp" width="49%" alt="The HDR widget with one switch for each screen: Left with HDR on, Right with HDR off, and the note that the EmberDeck screen has no HDR (demo values)">
+  <img src="media/widget-hdr.webp" width="49%" alt="The HDR widget with one switch for each screen: Monitor 1 with HDR on, Monitor 3 with HDR off, and the note that Monitor 2 has no HDR (demo values)">
   <img src="media/widget-phone.webp" width="49%" alt="The widget From your phone: a message from Family, one from a parcel service, and three photos that are on the PC (demo values)">
 </p>
 
@@ -375,7 +375,7 @@ message says why. Outside edit mode, widgets cannot be moved, so tapping a busy 
 The library shows each widget before you add it, as it will look on your dashboard:
 
 - **Find a widget.** On the left are the search field (typos and other words are fine, for example "lautstarke" or
-  "sound"; opened with the mouse or the keyboard, the field takes the cursor), behind the filter button the categories
+  "sound"; opened with the mouse or the keyboard, the field takes the cursor), below it the categories
   **All** (**Alle**),
   **Custom** (**Eigene**: your own templates first, then **Custom widget**), **Time & info**
   (**Zeit & Info**), **System**, **Media & audio** (**Medien & Audio**), **Control** (**Steuerung**), **Smart home**
@@ -385,7 +385,8 @@ The library shows each widget before you add it, as it will look on your dashboa
 - **See it live.** The small pictures in the list read no live data; some are drawings. On the right is the chosen
   widget itself: the real widget with your own data in the current theme, at the size it will get in your grid
   (landscape or portrait, 12 or 24 columns). It is scaled down to fit, never enlarged, and you cannot tap into it. Only
-  this one widget runs; it stops when you choose another one or close the library.
+  this one widget runs; it stops when you choose another one or close the library. **Shortcuts** and **Custom widget** show an
+  example there; on your dashboard they start empty.
 - **Pick a size.** **Small** (**Klein**) is the smallest size the widget works at, **Medium** (**Mittel**) its usual
   size and **Large** (**Groß**) up to half again as large, as large as the page still has room for. When only a smaller
   size fits, **Fitting** (**Passend**) fills the free room. **Custom** (**Frei wählen**) sets the width and height
@@ -429,7 +430,8 @@ PC's dashboard, or for one device in the window **Phone & tablet**; a phone or t
   one of its parts has a long press of its own, that one runs instead; use one of the other ways then.
 - While you [customise the layout](#editing-the-layout), a pencil stands on the card.
 - The card's settings have **Edit widget**, too.
-- A new one from **Add widget** (**Widget hinzufügen**) opens at once with the ready-made widgets.
+- A new one from **Add widget** (**Widget hinzufügen**) starts empty and opens at once. **See ready-made ones** (**Fertige
+  ansehen**) leads to the templates. An empty widget on the dashboard opens with a tap.
 
 **How it works.** The dashboard steps back, your real widget stands at the right, the shelf at the left. On an upright
 screen, and for a very wide widget, the widget is above and the shelf below.
@@ -453,7 +455,8 @@ screen, and for a very wide widget, the widget is above and the shelf below.
 - On and off are shown in words (**On**, **Muted**), also on a button, inside a text and for who speaks in Discord. A
   widget from before 0.36 keeps its 1 and 0 until you switch on **In words** (**In Worten**) for that part.
 - Everything counts at once and is saved by itself. Undo goes back step by step, but never behind the moment you opened
-  the editor. An empty widget is not saved: the one from before stays.
+  the editor. If you empty a widget that had something in it when you opened it, the one from before stays. A new one may stay
+  empty.
 
 **Values and buttons:** sensors, network, media, sound, Discord, the running game, time, EmberDeck itself, drives,
 battery, power plan, sleep timer, Home Assistant and a value you calculate yourself; buttons and switches for EmberDeck,
@@ -586,7 +589,9 @@ screen on its panel, never from a window (a second EmberDeck copy in a window ne
 
 You set up shortcuts on the PC's dashboard, in the same way as [your own widgets](#your-own-widgets): hold the **Shortcuts**
 card, right-click it or press the menu key, then tap **Edit shortcuts** (**Shortcuts bearbeiten**). While you [customise the
-layout](#editing-the-layout), a pencil stands on the card, and a **+** in a free place. **Settings → Shortcuts** lists your
+layout](#editing-the-layout), a pencil stands on the card, and a **+** in a free place. A new card starts empty and opens at
+once: tap at the left what its first button should do. If you have buttons on other cards already, **View** (**Ansehen**) puts
+those first on the shelf. **Settings → Shortcuts** lists your
 cards of every view and of your devices. A shortcut **On no card** (**Auf keiner Karte**), for example one that only starts on a
 long press, is listed below them: tap it to change it. The card of a phone or tablet is edited in the window **Phone &
 tablet**; the device itself never edits.
@@ -601,6 +606,7 @@ tablet**; the device itself never edits.
     also ready-made ones such as **Copy** (**Kopieren**), and a text EmberDeck types for you.
   - **Capture** (**Aufnahme**): [screenshots](#screenshots) and [the last seconds as a clip](#the-last-seconds-as-a-clip). With several screens you choose at the button which one a
     screenshot takes: **Where you are working** (**Wo du gerade arbeitest**) or **Always the same one** (**Immer derselbe**).
+    For a clip you choose **How much** (**Wie viel**): everything that is being kept, or a length.
   - **PC**: music and sound, screens, the PC, EmberDeck and, if they are set up, Discord, Home Assistant, Spotify, Claude Code
     and Codex (all optional).
   - **Several** (**Mehreres**): ready-made sequences such as **Good night** (**Gute Nacht**), or put one together yourself.
@@ -712,9 +718,10 @@ of them together. Tap the key to try again, to choose another folder or to throw
 well. Without a capture card on the page EmberDeck shows a message with the way to another folder. If you quit EmberDeck in the
 meantime, it saves the picture to its own folder in your pictures if it can.
 
-**Settings → Capture** (**Einstellungen → Aufnahme**) holds the folder, **Copy right away** (**Gleich kopieren**) and a
-keyboard shortcut for the screen you are working on, which also works in a game. All three belong to this PC and are never part
-of a profile or an export. Own widgets, the long press of a card and the buttons of a shortcut card can take a screenshot too.
+**Settings → Capture** (**Einstellungen → Aufnahme**) holds the two folders (**Pictures › EmberDeck** for screenshots and
+**Videos › EmberDeck** for clips, unless you choose others), **Copy right away** (**Gleich kopieren**) and a keyboard shortcut
+for the screen you are working on, which also works in a game. All of it belongs to this PC and is never part of a profile or an
+export. Own widgets, the long press of a card and the buttons of a shortcut card can take a screenshot too.
 
 Protected videos stay black in a screenshot, and there are none over Remote Desktop. What a phone or tablet can do with the card:
 [direct controls](phone-and-tablet.md#direct-controls).
@@ -730,8 +737,8 @@ whole screen instead, so the game stays in front.
 The **Capture** card (**Aufnahme**) can also save what just happened. This is off until you switch it on, and needs Windows 11
 and a graphics card that can encode H.264; if yours cannot, the card says so.
 
-- **Choose the length beforehand** in the card's settings: the last 15 or 30 seconds, 1, 2 or 5 minutes. Every length becomes a
-  key of its own, beside those for screenshots, six keys at most.
+- **Choose the length beforehand** in the card's settings: the last 15 or 30 seconds, 1, 2 or 5 minutes, or **Own …** (**Eigene
+  …**) from 5 seconds to 5 minutes. Every length becomes a key of its own, beside those for screenshots, six keys at most.
 - **The first tap asks once** whether EmberDeck may keep the last seconds ready: **Only in games** (**Nur in Spielen**),
   **Always** (**Immer**) or **Not now** (**Nicht jetzt**). Then the key fills up until it says **Keeping 30 s** (**Hebt 30 s auf**),
   and each further tap saves a clip.
@@ -752,13 +759,14 @@ There are several ways to switch it off:
 - tap that sign: it opens **Settings → Capture** (**Einstellungen → Aufnahme**) with the choice **Keep the last seconds ready**
   (**Letzte Sekunden bereithalten**);
 - tap the last picture on the card, or its empty place: the same switch stands below the captures;
-- hold a clip key on the card;
+- hold a clip key on the card, also on a [phone or tablet](phone-and-tablet.md#direct-controls) with the right **PC controls**
+  (**PC-Steuerung**);
 - **Keep clips ready** (**Clips bereithalten**) in the menu of the icon in the notification area.
 
-The settings also have the memory it needs, which screen is kept, the quality, the sound, the folder and a keyboard shortcut. All
-of it belongs to this PC: an imported profile or widget can never switch it on. If one brings a clip key while you use none of your own, clips
-go off, and the next tap asks you again. While clips are off or wait for a game, the shortcut says so
-instead of saving. The shortcut editor offers the last seconds as a button as well (**Capture**, **Aufnahme**).
+The settings also have the memory it needs, which screen is kept, the quality, the sound, the folder and a keyboard shortcut with the
+length it saves. All of it belongs to this PC: an imported profile or widget can never switch it on. If one brings a clip key
+while you use none of your own, clips go off, and the next tap asks you again. While clips are off or wait for a game, the
+shortcut says so instead of saving. The shortcut editor offers the last seconds as a button as well (**Capture**, **Aufnahme**).
 
 ## Game library
 

@@ -104,7 +104,7 @@ EmberDeck opens a short setup on its own. Its first screen asks for the language
 
 2. **Display**: pick the screen EmberDeck should use. The recommended screen is marked; tap another one on the map to
    choose it. **Next** moves EmberDeck to the marked screen in full screen (a note says so when it moves); with
-   **Use as a window** on, it runs as a normal window on the main screen instead. **Orientation** is set here too. If
+   **Use as a window** on, it runs as a normal window on the main monitor instead. **Orientation** is set here too. If
    touching the panel moves the pointer on another screen, use **Assign touch to the screen**.
 3. **Interests**: gaming, system monitoring, music, smart home, AI, communication, productivity, clock and weather.
    Pick as many as you like.
