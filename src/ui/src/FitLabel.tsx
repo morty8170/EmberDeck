@@ -28,8 +28,8 @@ export function FitLabel({ options, className, title, wraps = false, onShown }: 
   /** The text belongs to the element around it, which the stylesheet lets break onto a second line where it has the height:
    * the longest wording stays there, a shorter one shows only where it is held on one line too narrow for it. */
   wraps?: boolean;
-  /** Says which wording shows (a control that has its own accessible name adds a short one to it). */
-  onShown?: (text: string) => void }) {
+  /** Says which wording shows (a control that has its own accessible name adds a short one to it), and which of the options it is. */
+  onShown?: (text: string, at: number) => void }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [index, setIndex] = useState(0);
   const chosen = useContext(ChosenWording), given = chosen !== undefined && options.includes(chosen);
@@ -55,6 +55,6 @@ export function FitLabel({ options, className, title, wraps = false, onShown }: 
     return () => observer.disconnect();
   }, [key, given, wraps]); // key stands for the options (a new array each render)
   const shown = given ? chosen : options[Math.min(index, options.length - 1)];
-  useLayoutEffect(() => { onShown?.(shown); }, [onShown, shown]);
+  useLayoutEffect(() => { onShown?.(shown, index); }, [onShown, shown, index]);
   return given ? shown : wraps ? <span ref={ref}>{shown}</span> : <span ref={ref} className={`fit-label ${className ?? ""}`} title={title}>{shown}</span>;
 }

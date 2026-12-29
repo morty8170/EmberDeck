@@ -400,8 +400,7 @@ const line = (net: Record<string, unknown>) => readings(() => ({ network: { ...b
  * design, plain (in English with AM/PM, also the digital one) and with everything it can show; lists with none, one, two and many entries; timers while they run or ring;
  * the media player with long names, with hardly any, with Spotify's extras and with nothing playing. */
 const sweepEntries: Entry[] = [...entries, ...([
-  ...(["numbers", "bars", "graph"] as const).map((display): Entry => ({ label: `sensors:vram-${display}`, kind: "sensors", config: { display, showVram: true } })),
-  { label: "sensors:vram-range", kind: "sensors", config: { display: "graph", showRange: true, showVram: true } },
+  { label: "sensors:range", kind: "sensors", config: { display: "graph", showRange: true } }, { label: "sensors:plain", kind: "sensors", config: { display: "graph", hardwareNames: false } },
   { label: "sensors:bars", kind: "sensors", config: { display: "bars" } }, { label: "sensors:numbers", kind: "sensors", config: { display: "numbers", showRange: true } },
   { label: "sensors:chosen", kind: "sensors", config: { display: "bars", sensorIds: bundle.snapshot.sensors.slice(0, 5).map((s) => s.id) } },
   { label: "sensors:chosen8", kind: "sensors", config: { display: "graph", sensorIds: ["windows/cpu/load", "/intelcpu/0/temperature/16", "/gpu-demo/0/load/0", "/gpu-demo/0/temperature/0",

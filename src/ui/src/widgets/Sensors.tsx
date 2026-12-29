@@ -1,15 +1,16 @@
 // System and hardware: the sensor card (numbers, bars or graphs from Windows and LibreHardwareMonitor).
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Activity } from "lucide-react";
 import { useProfile, useSnapshot } from "../DeckContext";
 import { shownLayoutForm } from "../deviceLayouts";
-import { CpuIcon, GpuIcon, RamIcon, VramIcon } from "../DeckIcons";
+import { CpuIcon, GpuIcon, RamIcon } from "../DeckIcons";
 import { nameWidth } from "../evenRow";
 import { useDemand } from "../featureHooks";
 import { sensorDisplayDue } from "../sensorDisplay";
-import { defaultSensorIds, graphicsTemperature, isVramLoad, mainGpuLoad, memoryInUse, processorTemperature, sameCardSensors, thresholdUnit, vramLoad } from "../hardware";
+import { cardMemory, defaultSensorIds, graphicsTemperature, mainGpuLoad, memoryInUse, processorTemperature, sameCardSensors, thresholdUnit, zeros, type CardMemory } from "../hardware";
 import { cellLabels, columnLabels, gpuSensorLabels, hardwareLabels } from "../hardwareNames";
 import { FitLabel } from "../FitLabel";
+import { emWidth } from "../textWidth";
 import type { Sensor, Widget } from "../types";
 import { locale, t } from "../i18n";
 import { num, unitText } from "../numberFormat";
@@ -46,7 +47,7 @@ export function Sparkline({ values, span, least, label = t("Sensorverlauf") }: {
       aria-hidden={!label || undefined}
     >
       {soft && <linearGradient id={shade} x1="0" y1="0" x2="0" y2="1"><stop stopColor="currentColor" stopOpacity=".34" /><stop offset="1" stopColor="currentColor" stopOpacity=".05" /></linearGradient>}
-      <polygon points={`0,30 ${points} 100,30`} {...(soft ? { fill: `url(#${shade})` } : { fill: "currentColor", opacity: "0.16" })} />
+      <polygon points={`0,30 ${points} 100,30`} fill={soft ? `url(#${shade})` : "currentColor"} opacity={soft ? undefined : .16} />
       <polyline
         points={points}
         fill="none"
@@ -57,12 +58,13 @@ export function Sparkline({ values, span, least, label = t("Sensorverlauf") }: {
     </svg>
   );
 }
-const whole = (value: number) => value.toLocaleString(locale(), { maximumFractionDigits: 0 });
+/** Between two things one line says. */
+const SEP = " · ";
 export const rangeText = (sensor: Sensor) => sensor.min == null || sensor.max == null ? null
-  : t("Tiefstwert {min} °C, Höchstwert {max} °C", { min: whole(sensor.min), max: whole(sensor.max) });
+  : t("Tiefstwert {min} °C, Höchstwert {max} °C", { min: num(sensor.min), max: num(sensor.max) });
 /** The same in signs, the longer wording first: "↓ 38 · ↑ 81", "↓38 ↑81". */
-export const rangeSigns = (sensor: Sensor) => sensor.min == null || sensor.max == null ? []
-  : [`↓ ${whole(sensor.min)} · ↑ ${whole(sensor.max)}`, `↓${whole(sensor.min)} ↑${whole(sensor.max)}`];
+export const rangeSigns = (sensor?: Sensor) => sensor?.min == null || sensor.max == null ? []
+  : [`↓ ${num(sensor.min)} · ↑ ${num(sensor.max)}`, `↓${num(sensor.min)} ↑${num(sensor.max)}`];
 /** Lowest and highest temperature since EmberDeck started or the last reset (host SensorRange). `fit`: the shorter wording
  * where the longer one has no room. */
 function TemperatureRange({ sensor, className, fit }: { sensor: Sensor; className: string; fit?: boolean }) {
@@ -99,12 +101,10 @@ export function SensorWidget({ widget }: { widget: Widget }) {
   const display = widget.config.display ?? (device && shownLayoutForm(profile) === "phone" ? "graph" : "bars");
   const graph = display === "graph";
   const showRange = widget.config.showRange === true;
-  // The graphics memory as a fourth part, beside the graphics card whose load is shown.
-  const showVram = widget.config.showVram === true && !widget.config.sensorIds?.length, vram = useRef<string>(undefined);
   // While the card is shown the host measures with every update (otherwise only every 15 s for the warnings).
   useDemand("sensors");
   const snapshot = useSnapshot((s) => ({ sensors: s.sensors, hardwareNames: s.hardwareNames }),
-    graph ? (a, b) => a.sensors === b.sensors && a.hardwareNames === b.hardwareNames : sameCardSensors(widget.config.sensorIds, showVram));
+    graph ? (a, b) => a.sensors === b.sensors && a.hardwareNames === b.hardwareNames : sameCardSensors(widget.config.sensorIds));
   // The host marks shown values older than 10 s (a sensor read that hangs or fails): then they are greyed and dated.
   const staleSince = useSnapshot((s) => s.sensorsStale ? s.sensorsAt ?? 0 : null);
   // Why the sensors fail (the host's reason, e.g. "Die Sensoren antworten nicht."), shown in the card itself.
@@ -123,11 +123,6 @@ export function SensorWidget({ widget }: { widget: Widget }) {
     last.current = Date.now();
     const preferred = widget.config.sensorIds;
     const defaults = defaultSensorIds(snapshot.sensors);
-    if (showVram) {
-      // Once there it keeps its place, also for a reading without the graphics card.
-      vram.current = vramLoad(snapshot.sensors, defaults[1])?.id ?? vram.current;
-      if (vram.current) defaults.push(vram.current);
-    }
     const selected = (preferred?.length ? preferred : defaults).map(
       (id) =>
         snapshot.sensors.find((s) => s.id === id) ?? {
@@ -149,7 +144,13 @@ export function SensorWidget({ widget }: { widget: Widget }) {
 
       }
     samples.keep();
-  }, [snapshot.sensors, widget.config, samples, showVram]);
+  }, [snapshot.sensors, widget.config, samples]);
+  // The graphics card's part also says how full its memory is, where that has room beside what the part shows anyway or in a place
+  // of its own. An unseen line for each of the two is as wide as that room and holds one of the wordings, or none.
+  const chosen = !!widget.config.sensorIds?.length, gpu = chosen ? undefined : sensors.find(mainGpuLoad);
+  const lastMemory = useRef<CardMemory>(undefined), vram = gpu && cardMemory(snapshot.sensors, gpu.id, lastMemory.current);
+  useEffect(() => { if (vram) lastMemory.current = vram; });
+  const [beside, setBeside] = useState(2), [apart, setApart] = useState(2), em = useMemo(() => emWidth(600, 16), []);
   if (!sensors.length)
     return (
       <Empty
@@ -159,7 +160,7 @@ export function SensorWidget({ widget }: { widget: Widget }) {
       />
     );
   // Model name, symbol and temperature only for the main load rows; another GPU sensor is named by itself.
-  const categoryOf = (sensor: Sensor) => sensor.id === "windows/cpu/load" ? "CPU" : sensor.id === "windows/ram/load" ? "RAM" : isVramLoad(sensor.id) ? "VRAM" : mainGpuLoad(sensor) ? "GPU" : null;
+  const categoryOf = (sensor: Sensor) => sensor.id === "windows/cpu/load" ? "CPU" : sensor.id === "windows/ram/load" ? "RAM" : mainGpuLoad(sensor) ? "GPU" : null;
   const temperatureOf = (sensor: Sensor) => {
     const category = categoryOf(sensor);
     return category === "CPU" ? processorTemperature(snapshot.sensors) : category === "GPU" ? graphicsTemperature(snapshot.sensors.filter((s) => deviceOf(s) === deviceOf(sensor)), sensor.group) : undefined;
@@ -172,9 +173,9 @@ export function SensorWidget({ widget }: { widget: Widget }) {
   /** What stands beside a cell's load, the longest wording first. */
   const besideOf = (sensor: Sensor): string[] => {
     const category = categoryOf(sensor), temperature = temperatureOf(sensor), memory = memoryInUse(snapshot.sensors, sensor.id);
-    if (temperature?.value != null) return [...new Set([noteOf(temperature), ""].map((note) => `${whole(temperature.value!)} °C${note}`)), `${whole(temperature.value)}°`];
+    if (temperature?.value != null) return [...new Set([noteOf(temperature), ""].map((note) => `${num(temperature.value!)} °C${note}`)), `${num(temperature.value)}°`];
     if (category === "CPU") return [t("Temperatur fehlt · Details"), t("Temperatur fehlt"), "— °C"];
-    if (memory) return [memory.text, memory.text.replace(" / ", "/"), `${num(memory.used, 1)} ${t("GB")}`, `${whole(memory.used)} ${t("GB")}`, ""];
+    if (memory) return [memory.text, memory.text.replace(" / ", "/"), `${num(memory.used, 1)} GB`, `${num(memory.used)} GB`, ""];
     return sensor.value === null ? [t("Nicht verfügbar"), ""] : [""];
   };
   const rangeOf = (sensor: Sensor) => {
@@ -184,12 +185,10 @@ export function SensorWidget({ widget }: { widget: Widget }) {
   // On a phone or tablet the processor, the graphics card and the memory are three cells, side by side or one below the
   // other as the card's shape asks (remote/systemCards.css), with a graph, a bar or the number alone. Sensors chosen by
   // hand are cells there too (below), on the PC a list.
-  const chosen = !!widget.config.sensorIds?.length, parts = device;
+  const parts = device;
   const columns = parts || (graph && !chosen);
   const rangeLine = columns && sensors.some(rangeOf);
   const rows = (list: ReactNode[]) => parts ? <div className="part-cells">{list}</div> : list;
-  // With the graphics memory the three cells of a device become four, each as large as on a card for three (systemCards.css).
-  const framed = (list: ReactElement) => parts && sensors.length > 3 ? <div className="parts-four"><div className="parts-frame">{list}</div></div> : list;
   // How wide the cells' longest names and readings are (in em): their letters grow only as far as those fit.
   const widest = (texts: (string | undefined)[]) => Math.max(1, ...texts.map((text) => nameWidth(text ?? "", 1)));
   const failure = sensorError && `${t(sensorError)} · ${t("Details")}`;
@@ -201,59 +200,67 @@ export function SensorWidget({ widget }: { widget: Widget }) {
       note={failure ? [failure, t(sensorError!), t("Sensorfehler"), ""] : staleSince !== null ? [source, t("Veraltet"), ""] : null} />
     {details}
   </>;
+  const wide = (text: string) => em(zeros(text)), ownPlace = vram?.texts[apart], inLine = ownPlace ? "" : vram?.texts[beside], told = gpu ? besideOf(gpu)[0] : "";
+  // A temperature keeps its room while it is missing, so the wording stays then as well.
+  const memoryRoom = vram && { "--told": wide(columns ? told || "00 °C" : namesOf(gpu!)[0]), "--ranged": wide(`${told}\u2003${rangeSigns(temperatureOf(gpu!))[0]}`), "--vram": wide(ownPlace ?? SEP + inLine) };
   const room = parts ? { "--name": widest(sensors.map((sensor) => namesOf(sensor).slice(0, -1)[0])),
-    "--beside": widest(sensors.flatMap((sensor) => { const total = memoryInUse(snapshot.sensors, sensor.id)?.total; return [besideOf(sensor)[0], total ? `${num(total, 1)} / ${Math.round(total)} ${t("GB")}` : ""]; })),
-    "--notice": widest([failure || source]) } as CSSProperties : undefined;
-  return framed(
+    "--beside": widest(sensors.flatMap((sensor) => [besideOf(sensor)[0], memoryInUse(snapshot.sensors, sensor.id)?.widest])),
+    "--notice": widest([failure || source]) } : undefined;
+  return (
     <div
       ref={root}
       className={`sensor-list ${graph ? "graphs" : ""} ${parts ? `sensor-parts ${display}` : !chosen ? "default-sensors" : ""} ${staleSince !== null ? "stale" : ""}`}
-      style={room}
+      style={{ ...room, ...memoryRoom } as CSSProperties}
     >
       {/* The sensors' failure first (it replaces "Live"), so a long list that scrolls does not hide it. */}
       {failure && <button className="sensor-issue sensor-error" title={failure} aria-label={failure} aria-haspopup="dialog" onClick={onOpen}>
         {parts ? <FitLabel options={[failure, t(sensorError!), t("Sensorfehler")]} /> : failure}</button>}
       {rows(sensors.map((sensor) => {
-        const category = categoryOf(sensor);
+        const category = categoryOf(sensor), now = sensor.value;
         const gpuSensor = !category && sensor.id.startsWith("/gpu-");
-        const Icon = category === "CPU" ? CpuIcon : category === "RAM" ? RamIcon : category === "GPU" ? GpuIcon : category === "VRAM" ? VramIcon : Activity;
+        const Icon = category === "CPU" ? CpuIcon : category === "RAM" ? RamIcon : category === "GPU" ? GpuIcon : Activity;
         const temperature = temperatureOf(sensor);
         const target = detailOf(sensor);
         const names = namesOf(sensor);
-        const temperatureText = temperature?.value != null ? `${whole(temperature.value)} °C` : null;
+        const temperatureText = temperature?.value != null ? `${num(temperature.value)} °C` : null;
         const temperatureNote = noteOf(temperature);
-        const memory = memoryInUse(snapshot.sensors, sensor.id);
+        const memory = memoryInUse(snapshot.sensors, sensor.id), own = sensor === gpu && vram;
+        /** What stands before it, and it. */
+        const withMemory = (before: ReactNode) => <>{before}{before && <span className="sensor-vram">{SEP}</span>}<span className="sensor-vram">{inLine}</span></>;
+        const measure = own && [setBeside, setApart].map((set, i) => <FitLabel key={i} className={i ? "vram-room apart" : "vram-room"}
+          options={vram.rooms.map((text) => (i || !text ? text : SEP + text))} onShown={(_, at) => set(at)} />);
         // The button over the row says what the row shows: the part with its model, and the temperature or memory beside
         // the load. Flat rows leave those two out for the eye (display: none), the name keeps them.
         const rowName = [...new Set([category, names[0]])].filter(Boolean).join(", ") || (gpuSensor ? `${gpuSensorLabels(sensor)[0]}, ${sensor.group}` : t(sensor.name));
-        const details = [parts && sensor.value === null && t("Nicht verfügbar"), temperatureText && temperatureText + temperatureNote, rangeOf(sensor), memory?.text].filter(Boolean);
+        const details = [parts && now === null && t("Nicht verfügbar"), temperatureText && temperatureText + temperatureNote, rangeOf(sensor), memory?.text, own && vram.texts[0]].filter(Boolean);
         const openName = t("Details zu {name}", { name: rowName }) + (details.length ? `: ${details.join(", ")}` : "");
         const opens = target && <button type="button" className="sensor-open" aria-haspopup="dialog" data-detail={target.section}
           aria-label={openName} onClick={(event) => open(target, event.currentTarget)} />;
         const value = <strong
               className={
-                sensor.value === null ? "unavailable" :
-                sensor.value !== null &&
+                now === null ? "unavailable" :
                 widget.config.warning !== undefined &&
                 thresholdUnit(sensor.unit) &&
-                sensor.value >= widget.config.warning
+                now >= widget.config.warning
                   ? "warning"
                   : ""
               }
             >
-              {sensor.value === null
+              {now === null
                 ? "—"
-                : sensor.value.toLocaleString(locale(), {
+                : now.toLocaleString(locale(), {
                     maximumFractionDigits: sensor.unit === "%" ? 0 : 1,
                   })}
-              {!(parts && sensor.value === null) && <small data-sign={(sensor.value !== null && sensor.unit === "%") || undefined}>
-                {sensor.value === null ? t("Nicht verfügbar") : unitText(sensor.unit)}
+              {!(parts && now === null) && <small data-sign={(now !== null && sensor.unit === "%") || undefined}>
+                {now === null ? t("Nicht verfügbar") : unitText(sensor.unit)}
               </small>}
             </strong>;
-        const heat = temperatureText && <span className="sensor-detail">{temperatureText}{temperatureNote && <span className="detail-note">{temperatureNote}</span>}</span>;
-        const use = memory && <span className="sensor-detail ram" title={memory.text}>{num(memory.used, 1)}<span className="ram-total"> / {Math.round(memory.total)}</span> {t("GB")}</span>;
+        const heatText = temperatureText && <>{temperatureText}{temperatureNote && <span className="detail-note">{temperatureNote}</span>}</>;
+        const place = own && ownPlace && <span className="sensor-vram">{ownPlace}</span>, extended = own && inLine, title = `${category} · ${t(sensor.group)} · ${t(sensor.name)}`;
+        const heat = (heatText || extended) && <span className="sensor-detail">{extended ? withMemory(heatText) : heatText}</span>;
+        const use = memory && <span className="sensor-detail ram" title={memory.text}>{num(memory.used, 1)}<span className="ram-total"> / {Math.round(memory.total)}</span> GB</span>;
         const missingHeat = category === "CPU" && temperature?.value == null;
-        const blankDetail = columns && category !== "CPU" && sensor.value !== null && !temperatureText && !memory && <BlankLine className="sensor-detail" />;
+        const blankDetail = columns && category !== "CPU" && now !== null && !heat && !memory && <BlankLine className="sensor-detail" />;
         const range = <>
           {showRange && temperature && <TemperatureRange sensor={temperature} className="sensor-detail sensor-range" />}
           {rangeLine && !rangeOf(sensor) && <BlankLine className="sensor-detail sensor-range" />}
@@ -264,42 +271,45 @@ export function SensorWidget({ widget }: { widget: Widget }) {
             <div className="meter">
               <span
                 style={{
-                  width: `${Math.max(0, Math.min(100, sensor.value ?? 0))}%`,
+                  width: `${Math.max(0, Math.min(100, now ?? 0))}%`,
                 }}
               />
             </div>
           ) : null;
         if (parts) {
-          const beside = besideOf(sensor);
+          const beside = besideOf(sensor), signs = rangeSigns(temperature);
           return (
-          <div className={target ? "sensor-row opens" : "sensor-row"} key={sensor.id} data-part={category ?? undefined}>
-            {opens}
+          <div className={target ? "sensor-row opens" : "sensor-row"} key={sensor.id}>
+            {opens}{measure}
             {/* Which part it is always shows, its model as far as it fits. */}
             <div className="part-head">
               <span className="sensor-type" aria-hidden="true"><Icon size={20} />{category}</span>
-              <FitLabel options={cellLabels(names)} title={`${category} · ${t(sensor.group)} · ${t(sensor.name)}`} />
+              <FitLabel options={cellLabels(names)} title={title} />
             </div>
             {value}
             {missingHeat ? <button className="sensor-issue" title={t("Temperatur fehlt · Details")} aria-haspopup="dialog" onClick={onOpen}>
               <FitLabel options={beside} /></button>
+              : extended ? <span className="sensor-detail"><span className="fit-label">{withMemory(beside[0])}</span></span>
               : <FitLabel className="sensor-detail" options={beside} title={beside[0]} />}
+            {place}
             {rangeOf(sensor) ? <>
               <TemperatureRange sensor={temperature!} className="sensor-detail sensor-range" fit />
               {/* Where both share a line they are one text: the temperature is whole before the range has any room. */}
-              <span className="sensor-detail sensor-both" aria-hidden="true"><FitLabel options={[...beside.slice(0, -1).flatMap((heat) => rangeSigns(temperature!).map((signs) => `${heat}\u2003${signs}`)), ...beside.slice(-2)]} /></span>
+              <span className="sensor-detail sensor-both" aria-hidden="true">{extended ? <span className="fit-label">{withMemory(`${beside[0]}\u2003${signs[0]}`)}</span>
+                : <FitLabel options={[...beside.slice(0, -1).flatMap((heat) => signs.map((range) => `${heat}\u2003${range}`)), ...beside.slice(-2)]} />}</span>
             </> : rangeLine && <BlankLine className="sensor-detail sensor-range" />}
-            {sensor.value !== null && picture}
+            {now !== null && picture}
           </div>
           );
         }
         return (
-        <div className={target ? "sensor-row opens" : "sensor-row"} key={sensor.id} data-part={category ?? undefined}>
-          {opens}
+        <div className={target ? "sensor-row opens" : "sensor-row"} key={sensor.id}>
+          {opens}{measure}
           {category && <Icon className="sensor-symbol" size={36} strokeWidth={1.5} aria-hidden="true" />}
           {category && names.length > 1 && <span className="sensor-type" aria-hidden="true"><Icon size={20} />{category}</span>}
           <div className="sensor-caption">
-            {category
-              ? <FitLabel options={names} title={`${category} · ${t(sensor.group)} · ${t(sensor.name)}`} />
+            {extended && !columns ? <span className="fit-label" title={title}>{withMemory(names[0])}</span> : category
+              ? <FitLabel options={names} title={title} />
               : gpuSensor ? <FitLabel options={gpuSensorLabels(sensor)} title={`${sensor.group} · ${t(sensor.name)}`} />
               : <span title={`${t(sensor.group)} · ${t(sensor.name)}`}>{t(sensor.name)}</span>}
             {value}
@@ -309,6 +319,7 @@ export function SensorWidget({ widget }: { widget: Widget }) {
           {heat}{use}{blankDetail}
           {range}
           {picture}
+          {place}
         </div>
       ); }))}
       {!sensorError && (!parts || staleSince !== null) && <small className="sensor-source">

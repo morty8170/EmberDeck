@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { RotateCcw, SlidersHorizontal, TriangleAlert } from "lucide-react";
 import { useDeckActions, useSnapshot } from "../DeckContext";
-import { isVramLoad } from "../hardware";
 import { t } from "../i18n";
 import { num, withUnit } from "../numberFormat";
 import { sensorDisplaySeconds, sensorDisplaySteps } from "../sensorDisplay";
@@ -15,7 +14,7 @@ import { Fold, LongList } from "./WidgetSettings";
 interface OptionsProps { draft: WidgetConfig; setDraft: (next: WidgetConfig) => void }
 
 export function SensorLook({ draft, setDraft }: OptionsProps) {
-  const { toast, run } = useDeckActions(), hasVram = useSnapshot((s) => s.sensors.some(({ id }) => isVramLoad(id)));
+  const { toast, run } = useDeckActions();
   const resetRange = async () => { if (await run("sensors.resetRange", {})) toast(t("Min/Max beginnt neu mit den aktuellen Werten.")); };
   return <>
     <ChoiceChips label={t("Darstellung")} value={draft.display ?? "bars"}
@@ -23,10 +22,6 @@ export function SensorLook({ draft, setDraft }: OptionsProps) {
       onChange={(display) => setDraft({ ...draft, display })} />
     <Toggle label={t("Modellnamen zeigen")} detail={t("Bei wenig Platz werden die Namen gekürzt. Ohne Modellnamen siehst du CPU, GPU und RAM.")}
       checked={draft.hardwareNames ?? true} onChange={(hardwareNames) => setDraft({ ...draft, hardwareNames: hardwareNames ? undefined : false })} />
-    {/* Sensors chosen by hand are all the card shows. */}
-    {!draft.sensorIds?.length && <Toggle label={t("Grafikspeicher (VRAM) zeigen")} disabled={!hasVram}
-      detail={hasVram ? t("Als vierter Wert, sobald die Karte groß genug ist.") : t("Dieser PC meldet keinen eigenen Grafikspeicher.")}
-      checked={draft.showVram ?? false} onChange={(showVram) => setDraft({ ...draft, showVram: showVram || undefined })} />}
     <Toggle label={t("Min/Max-Temperatur zeigen")} detail={t("Tiefst- und Höchstwerte seit dem Start von EmberDeck.")}
       checked={draft.showRange ?? false} onChange={(showRange) => setDraft({ ...draft, showRange: showRange || undefined })} />
     {draft.showRange && hostRole() === "panel" && <button className="secondary-button sensor-range-reset" onClick={() => void resetRange()}>

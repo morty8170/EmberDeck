@@ -123,7 +123,8 @@ public sealed class HardwareService(DriveHealth? drives = null) : IDisposable
         return serviceTemperature != null && !plausible ? ImplausibleServiceTemperature : serviceIssue;
     }
 
-    /// <summary>How full the memory of each graphics card is: in percent, and in GB with its total, like the PC's memory. Calculated
+    /// <summary>How full the memory of each graphics card is: in percent, and in GB with its total, like the PC's memory (one below
+    /// 1 GB, a processor's graphics with a small piece of their own, in MB, or the sizes would not fit the percentage). Calculated
     /// from the sizes the library reads (its maker's, else Windows' own numbers; both without administrator rights), because the
     /// library's own "GPU Memory" load is something else on AMD: how busy the memory is. A chip that uses the PC's memory has none.</summary>
     internal static void AddGraphicsMemory(List<SensorReading> readings)
@@ -135,11 +136,12 @@ public sealed class HardwareService(DriveHealth? drives = null) : IDisposable
                 .Where(size => size.Used != null && size.Total?.Value is > 0).OrderBy(size => size.Used!.Value == null).FirstOrDefault();
             if (sizes.Total is not { Value: { } total, Group: var card }) continue;
             var used = sizes.Used!.Value is { } value ? Math.Clamp(value, 0, total) : (double?)null;
+            var (unit, size) = total < 1024 ? ("MB", 1) : ("GB", 1024);
             readings.InsertRange(readings.FindLastIndex(s => s.Id.StartsWith(adapter + "/", StringComparison.Ordinal)) + 1,
             [
                 new(adapter + "/load/vram", "VRAM belegt", card, "Load", "%", 100 * used / total),
-                new(adapter + "/vram/used", "VRAM belegt", card, "Data", "GB", used / 1024),
-                new(adapter + "/vram/total", "VRAM gesamt", card, "Data", "GB", total / 1024),
+                new(adapter + "/vram/used", "VRAM belegt", card, "Data", unit, used / size),
+                new(adapter + "/vram/total", "VRAM gesamt", card, "Data", unit, total / size),
             ]);
         }
     }

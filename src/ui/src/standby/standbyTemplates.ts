@@ -89,7 +89,7 @@ function infoWallSlots(caps: StandbyCaps): Slot[] {
   return [
     ...top.map((slot, i) => { const land = at(x, 0, widths[i], 6); x += widths[i]; return { ...slot, land }; }),
     { kind: "media", land: at(0, 6, 12, 6) },
-    { kind: "sensors", land: at(12, 6, 12, 6), config: { display: "graph", showVram: true } },
+    { kind: "sensors", land: at(12, 6, 12, 6), config: { display: "graph" } },
   ];
 }
 

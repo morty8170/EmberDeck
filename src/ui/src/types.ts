@@ -83,9 +83,6 @@ export interface WidgetConfig {
   pollSeconds?: number;
   /** System widget: lowest and highest temperature since EmberDeck started or the range was reset (missing = off). */
   showRange?: boolean;
-  /** System widget: the graphics memory as a fourth part beside processor, graphics card and memory, where the card has the room
-   * and the PC such a memory (missing = off: a card of an earlier version stays as it is; a new one starts with it). */
-  showVram?: boolean;
   /** Media widget: live music visualizer behind the controls while something plays (missing = none). */
   visualizer?: import("./bars").VisualizerStyle;
   agent?: "codex" | "claude";

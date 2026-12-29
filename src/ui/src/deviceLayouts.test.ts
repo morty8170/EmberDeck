@@ -21,10 +21,10 @@ describe("resolving a device layout", () => {
     const card = newWidget("sensors");
     const own = customLayout("own", [{ ...page("hw", []), widgets: [card] }]);
     expect(resolveDeviceLayout(profile, own)[0].widgets[0]).toBe(card);
-    expect(card.config).toEqual({ showVram: true });
+    expect(card.config).toEqual({});
     const hw = profile.layouts.standard[0].widgets.find((w) => w.kind === "sensors")!;
     delete hw.config.display;
-    expect(resolveDeviceLayout(profile, newDeviceLayout("phone", "test")).flatMap((p) => p.widgets).find((w) => w.id === hw.id)?.config).toEqual({ showVram: true });
+    expect(resolveDeviceLayout(profile, newDeviceLayout("phone", "test")).flatMap((p) => p.widgets).find((w) => w.id === hw.id)?.config).toEqual({});
   });
   it("auto layout is start dashboard minus hidden", () => {
     const p = defaultProfile();

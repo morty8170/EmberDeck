@@ -355,8 +355,7 @@ describe("saved layouts", () => {
   it("updates only untouched stock pages and preserves personal shortcuts and widget IDs", () => {
     const p = defaultProfile();
     const old = ["sensors", "sensors", "oled", "media", "mixer", "shortcuts"] as const;
-    // As those versions made them: without the graphics memory a new hardware card starts with.
-    const widgets = old.map((kind, i) => ({ ...newWidget(kind, (i % 3) * 4, Math.floor(i / 3) * 3), config: {} }));
+    const widgets = old.map((kind, i) => newWidget(kind, (i % 3) * 4, Math.floor(i / 3) * 3));
     p.layouts.gaming[0].widgets = widgets;
     const custom = structuredClone(p);
     custom.layouts.gaming[0].widgets[0].config.warning = 83;

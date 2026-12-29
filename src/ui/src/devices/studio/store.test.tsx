@@ -487,7 +487,7 @@ describe("cards", () => {
       const place = widgetOf(room.studio.set, "own-hw")!, size = side === "landscape" ? place : place.portrait ?? place;
       await writes(resizeTo(room.studio.set, "own-hw", side, { w: size.w, h: size.h - f }));
     }
-    expect(layoutOf().pages![0].widgets.map((w) => w.config)).toEqual([{ showVram: true }, {}]);
+    expect(layoutOf().pages![0].widgets.map((w) => w.config)).toEqual([{}, {}]);
     // The first change of a side somebody else arranged is said (nobody arranged upright here); nothing is refused.
     expect(texts().every((text) => text.endsWith("ordnest du ab jetzt selbst an."))).toBe(true);
   });
