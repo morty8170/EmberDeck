@@ -60,8 +60,8 @@ public sealed record RemoteConfig(RemoteUsage Usage, bool Enabled, int Port, str
     /// lower case), or null: the VPN listener's Host check accepts it beside the tailnet address.</summary>
     public string? VpnName { get; init; }
 
-    /// <summary>The person typed <see cref="Port"/> ("portChosen"): EmberDeck never replaces it by itself. False: the usual port or
-    /// one EmberDeck took because that was taken (RemoteController.Port.cs). Missing: a port other than the usual one is a choice,
+    /// <summary>The person typed <see cref="Port"/> ("portChosen"), or took it for the cable by hand: EmberDeck never replaces it by
+    /// itself. False: the usual port or one EmberDeck took because that was taken (RemoteController.Port.cs). Missing: a port other than the usual one is a choice,
     /// for before 0.36 only typing led to one.</summary>
     public bool PortChosen { get; init; }
 

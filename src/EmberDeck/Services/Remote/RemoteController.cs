@@ -267,7 +267,7 @@ public sealed partial class RemoteController : IDisposable
     {
         _halted = false;
         GrantsStarted();
-        return Reconcile();
+        return Reconcile(starting: true);
     });
 
     /// <summary>The usage changes ("remote.usage"), saved in remote.json. Choosing phones and tablets after the panel alone
@@ -279,7 +279,7 @@ public sealed partial class RemoteController : IDisposable
         var switchOn = config.Usage == RemoteUsage.Panel && usage != RemoteUsage.Panel;
         Save(config with { Usage = usage, Enabled = switchOn || config.Enabled });
         _halted = false;
-        return Reconcile();
+        return Reconcile(starting: true);
     });
 
     /// <summary>"Handy &amp; Tablet" on or off (settings switch, notification area): off is the emergency stop.</summary>
@@ -287,7 +287,7 @@ public sealed partial class RemoteController : IDisposable
     {
         Save(Config with { Enabled = enabled });
         _halted = false;
-        return Reconcile();
+        return Reconcile(starting: true);
     });
 
     /// <summary>Stops the server (if it runs) and starts it again under the current conditions.</summary>
@@ -296,7 +296,7 @@ public sealed partial class RemoteController : IDisposable
         _halted = false;
         await StopServer("stopped", null).ConfigureAwait(false);
         await StopVpn("stopped", null).ConfigureAwait(false);
-        await Reconcile().ConfigureAwait(false);
+        await Reconcile(starting: true).ConfigureAwait(false);
     });
 
     /// <summary>"remote.configure": port, adapter (<paramref name="interfaceGiven"/>; null id = choose automatically),
@@ -322,7 +322,7 @@ public sealed partial class RemoteController : IDisposable
             _portSaid = true; // the person waits for the answer
         }
         else if (moved && Listening) await StopServer("stopped", null).ConfigureAwait(false);
-        if (moved || next.Enabled != before.Enabled) { _halted = false; await Reconcile().ConfigureAwait(false); }
+        if (moved || next.Enabled != before.Enabled) { _halted = false; await Reconcile(starting: next.Enabled != before.Enabled).ConfigureAwait(false); }
         else Raise();
     });
 
@@ -344,16 +344,18 @@ public sealed partial class RemoteController : IDisposable
     });
 
     /// <summary>Starts or stops so every listener (LAN, USB, the remote access's VPN) runs exactly when it should, on another port
-    /// if this one is taken and nobody knows it yet. Inside a turn.</summary>
-    private async Task Reconcile()
+    /// if the home network cannot have this one and nobody knows it yet. Inside a turn.</summary>
+    /// <param name="starting">The server starts or is switched on: the usual port is preferred again.</param>
+    private async Task Reconcile(bool starting = false)
     {
-        await StartWays().ConfigureAwait(false);
-        if (PortBlocked && PortMayMove && FreePort() is { } free)
+        try
         {
-            await MoveTo(free).ConfigureAwait(false);
+            if (starting) await PreferUsualPort().ConfigureAwait(false);
             await StartWays().ConfigureAwait(false);
+            if (HomeBlocked && PortUnknown && FreePort() is { } free && await TryMoveTo(free).ConfigureAwait(false))
+                await StartWays().ConfigureAwait(false);
         }
-        PortChecked();
+        finally { PortChecked(); }
     }
 
     private async Task StartWays()
@@ -419,9 +421,11 @@ public sealed partial class RemoteController : IDisposable
             Set(RemoteReasons.PublicProfile, category);
             return;
         }
-        var rule = _firewall.Check(config.Port, _exe);
+        // The port before the rule, which names it: nobody is asked to allow one EmberDeck cannot have.
+        var taken = PortTaken(chosen.Address, config.Port);
+        var rule = taken == null ? _firewall.Check(config.Port, _exe) : null;
         lock (_gate) _rule = rule;
-        if (PortTaken(chosen.Address, config.Port) is { } taken)
+        if (taken != null)
         {
             Set(taken, category);
             return;
@@ -982,6 +986,9 @@ public sealed partial class RemoteController : IDisposable
     public async Task AddFirewallRule()
     {
         var config = Config;
+        string? reason;
+        lock (_gate) reason = _reason;
+        RequirePort(reason);
         // Not on the caller's thread: starting an elevated process waits for the Windows confirmation.
         var added = await Task.Run(() => _firewall.AddAsync(config.Port, _exe, _isolated));
         await Turn(async () =>

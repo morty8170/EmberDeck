@@ -344,9 +344,9 @@ describe("USB assistant", () => {
   it("names why the cable listener does not run, from the shared status line", async () => {
     await open();
     for (const [reason, text] of [
-      ["portInUse", "Eingeschaltet, aber noch nicht erreichbar: Port 47823 benutzt schon ein anderes Programm."],
-      ["portReserved", "Eingeschaltet, aber noch nicht erreichbar: Windows hat Port 47823 reserviert."],
-      ["notAvailable", "Eingeschaltet, aber noch nicht erreichbar: Der lokale Server ist nicht verfügbar."],
+      ["portInUse", "Per USB geht es gerade nicht: Port 47823 benutzt schon ein anderes Programm."],
+      ["portReserved", "Per USB geht es gerade nicht: Windows hat Port 47823 reserviert."],
+      ["notAvailable", "Per USB geht es gerade nicht: Der lokale Server ist nicht verfügbar."],
     ] as const) {
       await hostSends(status({ listening: false, reason }));
       expect(line().textContent, reason).toBe(text);

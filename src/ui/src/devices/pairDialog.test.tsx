@@ -433,6 +433,15 @@ describe("pairing dialog: iPhone and iPad", () => {
     expect(document.querySelector(".device-pair-address")!.textContent).toBe("http://[fd00::20]:47823");
   });
 
+  it("does not ask for the firewall while the port is taken: allowing it would not help", async () => {
+    host(statusOf([], { listening: false, address: null, reason: "portInUse", firewall: "missing", portHolder: { emberDeck: true, name: null } }));
+    await open();
+    await choose("iPhone");
+    expect(text()).toContain("Port 47823 benutzt gerade ein anderes EmberDeck auf diesem PC. Mehr dazu steht in den Einstellungen unter „Handy & Tablet“.");
+    expect(queryByRole("button", "Freigeben")).toBeNull();
+    expect(getByRole("button", "Einstellungen öffnen")).toBeTruthy();
+  });
+
   it("says why pairing cannot start while the server does not listen, with the way out, and starts once it does", async () => {
     host(statusOf([], { listening: false, reason: "noFirewallRule", firewall: "missing" }));
     const settings = vi.fn();

@@ -21,10 +21,15 @@ export function firewallHint(s: RemoteStatus, android = false): string {
 
 const portReason = (reason: string | null | undefined) => reason === "portInUse" || reason === "portReserved" ? reason : null;
 
-/** Why a way that is switched on cannot have the port: the home network, the cable or the way on the road. They use one port, so one
- * free port helps all of them. Null: none waits for it. */
-export const portTaken = (s: RemoteStatus): string | null =>
-  switchedOff(s) ? null : portReason(s.reason) ?? (s.usb?.enabled ? portReason(s.usb.reason) : null) ?? (s.vpn?.enabled ? portReason(s.vpn.reason) : null);
+/** The home network, the cable and the way on the road. They use one port, but each at an address of its own, so one of them can lose
+ * it alone. */
+export type PortWay = "home" | "usb" | "vpn";
+/** Why this way, which is switched on, cannot have the port; null: it can. */
+export function portTaken(s: RemoteStatus, way: PortWay = "home"): string | null {
+  if (switchedOff(s)) return null;
+  const its = way === "home" ? s : s[way];
+  return its?.enabled ? portReason(its.reason) : null;
+}
 
 /** Who has the port, if Windows says so. It refuses a port somebody holds in two ways, so a holder counts before the reason. */
 function portHeld(s: RemoteStatus): string | null {

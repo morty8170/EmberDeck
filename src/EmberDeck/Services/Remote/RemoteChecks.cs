@@ -87,8 +87,10 @@ public static class RemoteChecks
         var s = c.Status;
         foreach (var (reason, listener) in new[] { (s.Reason, "lan"), (s.Usb?.Reason, "loopback"), (s.Vpn is { Enabled: true } vpn ? vpn.Reason : null, "vpn") })
         {
-            if (reason == RemoteReasons.PortInUse) return R(id, Fail, C.PortInUse, (P.Listener, listener));
-            if (reason == RemoteReasons.PortReserved) return R(id, Fail, C.PortReserved, (P.Listener, listener));
+            // The cable or the remote access alone: a hint, the home network works.
+            var state = s.Listening ? Warn : Fail;
+            if (reason == RemoteReasons.PortInUse) return R(id, state, C.PortInUse, (P.Listener, listener));
+            if (reason == RemoteReasons.PortReserved) return R(id, state, C.PortReserved, (P.Listener, listener));
         }
         return s.Listening || s.Usb?.Listening == true || s.Vpn?.Listening == true ? R(id, Ok, C.Ok) : R(id, Unknown, C.NotRun);
     }

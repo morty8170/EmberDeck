@@ -33,10 +33,54 @@ public sealed partial class RemoteControllerTests
         // Nothing waits, nobody is asked.
         Assert.Empty(_waits.Asked);
         Assert.Null(controller.Status().PortHolder);
-        // The same one the next time, also when the first one is free again.
+    }
+
+    /// <summary>The installer's firewall rule is for the usual port: one clash must not cost it for good. As long as nobody is
+    /// paired nobody knows another one.</summary>
+    [Fact]
+    public async Task Until_a_device_is_paired_every_start_prefers_the_usual_port_again()
+    {
+        var ports = _ports = new FakePorts();
+        _firewall.Ports = [Default];
+        ports.Take(Default);
+        var controller = Controller(usbEnabled: true);
+        await controller.Start();
+        Assert.Equal((false, RemoteReasons.NoFirewallRule, Default + 1), Now());
         ports.Free(Default);
+        await controller.StopAsync("stopped");
         await controller.Restart();
-        Assert.Equal((true, null, Default + 2), Now());
+        Assert.Equal((true, null, Default), Now());
+        Assert.Equal(Default, _server.LoopbackBinding!.Port);
+        Assert.Equal(Default, RemoteConfig.Load(ConfigPath).Port);
+    }
+
+    [Fact]
+    public async Task A_paired_device_keeps_the_port_it_knows_at_every_start()
+    {
+        var ports = _ports = new FakePorts();
+        ports.Take(Default);
+        var controller = Controller();
+        await controller.Start();
+        Pair(Phone);
+        ports.Free(Default);
+        await controller.StopAsync("stopped");
+        await controller.Restart();
+        Assert.Equal((true, null, Default + 1), Now());
+    }
+
+    /// <summary>The way home was allowed for the port in use a moment ago: it is not given up in the middle of a run.</summary>
+    [Fact]
+    public async Task Allowing_the_firewall_does_not_change_the_port()
+    {
+        var ports = _ports = new FakePorts();
+        ports.Take(Default);
+        _firewall.Rule = false;
+        var controller = Controller();
+        await controller.Start();
+        ports.Free(Default);
+        await controller.AddFirewallRule();
+        Assert.Equal([(Default + 1, Exe, false)], _firewall.Added);
+        Assert.Equal((true, null, Default + 1), Now());
     }
 
     [Fact]
@@ -78,6 +122,7 @@ public sealed partial class RemoteControllerTests
         await controller.Start();
         // First it only waits a moment: an EmberDeck that is just closing gives the port back.
         Assert.Equal((false, null, Default), Now());
+        Assert.Equal("unknown", controller.Status().Firewall);
         Assert.Equal([RemoteController.PortSoon], _waits.Asked);
         _waits.EndAll();
         await Eventually(() => Now().Reason == RemoteReasons.PortInUse, "the reason is said");
@@ -197,28 +242,171 @@ public sealed partial class RemoteControllerTests
         Assert.Equal((false, RemoteReasons.PortInUse, 51001), Now());
     }
 
-    /// <summary>Every way uses one port: when only the cable's is taken, the home network moves with it.</summary>
+    /// <summary>Another EmberDeck that has the port for its cable alone: the home network works, so nothing of it is given up. The
+    /// cable says why it does not work and goes on by itself.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_clash_on_the_cable_alone_never_moves_the_port(bool paired)
+    {
+        if (paired) Pair(Phone);
+        var ports = _ports = new FakePorts();
+        _firewall.Ports = [Default];
+        ports.Take(Default, IPAddress.Loopback);
+        var controller = Controller(usbEnabled: true);
+        await controller.Start();
+        Assert.Equal((true, null, Default), Now());
+        // Never adb with a rule to another program's port.
+        Assert.All(_bridges, b => Assert.Equal(0, b.Starts));
+        _waits.EndAll();
+        await Eventually(() => controller.Status().Usb!.Reason == RemoteReasons.PortInUse, "the cable's reason");
+        Assert.Equal((true, null, Default), Now());
+        await Eventually(() => _waits.Asked.Count == 2, "the next look");
+        ports.Free(Default);
+        _waits.EndAll();
+        await Eventually(() => controller.Status().Usb!.Listening, "the cable goes on by itself");
+        Assert.Single(_server.Starts); // the home network was never touched
+        Assert.Equal(Default, RemoteConfig.Load(ConfigPath).Port);
+    }
+
+    /// <summary>At a start with Windows the network often comes a moment later: the cable's clash until then changes nothing for it.</summary>
     [Fact]
-    public async Task One_taken_way_moves_all_of_them()
+    public async Task Without_a_home_network_yet_the_cables_clash_does_not_move_the_port_either()
+    {
+        _network.Clear();
+        var ports = _ports = new FakePorts();
+        ports.Take(Default, IPAddress.Loopback);
+        var controller = Controller(usbEnabled: true);
+        await controller.Start();
+        Assert.Equal(Default, RemoteConfig.Load(ConfigPath).Port);
+        _network.Add("{eth}", "Ethernet", Home, NetworkCategory.Private);
+        _network.Raise();
+        await Eventually(() => Now() == (true, null, Default), "the home network on the usual port");
+    }
+
+    /// <summary>The offer in the cable's part: every way uses one port, so all of them go to the free one.</summary>
+    [Fact]
+    public async Task The_button_frees_the_cable_by_moving_every_way()
+    {
+        Pair(Phone);
+        var ports = _ports = new FakePorts();
+        ports.Take(Default, IPAddress.Loopback);
+        var controller = Controller(usbEnabled: true);
+        await controller.Start();
+        await controller.TakeFreePort();
+        Assert.Equal((true, null, Default + 1), Now());
+        Assert.Equal(Default + 1, _server.LoopbackBinding!.Port);
+    }
+
+    /// <summary>Given up for the cable by hand, although the home network could use it: the next start does not take that back.</summary>
+    [Fact]
+    public async Task A_port_given_up_for_the_cable_is_a_choice()
     {
         var ports = _ports = new FakePorts();
         ports.Take(Default, IPAddress.Loopback);
         var controller = Controller(usbEnabled: true);
         await controller.Start();
-        Assert.Equal(Default + 1, _server.Binding!.Port);
-        Assert.Equal(Default + 1, _server.LoopbackBinding!.Port);
-        // Never adb with a rule to another program's port.
-        Assert.All(_bridges, b => Assert.True(b.Port == Default + 1 || b.Starts == 0));
-
-        // With a paired device the home network goes on, and the cable says why it does not.
+        await controller.TakeFreePort();
         await controller.StopAsync("stopped");
-        Pair(Phone);
-        ports.Take(Default + 1, IPAddress.Loopback);
         await controller.Restart();
         Assert.Equal((true, null, Default + 1), Now());
+        Assert.Equal(Default + 1, _server.LoopbackBinding!.Port);
+    }
+
+    /* ---------------- the port before the firewall ---------------- */
+
+    /// <summary>Windows would ask for administrator rights for a port that cannot be used, and nothing would work afterwards.</summary>
+    [Fact]
+    public async Task Nobody_is_asked_to_allow_a_port_that_is_taken()
+    {
+        Pair(Phone);
+        var ports = _ports = new FakePorts();
+        ports.Take(Default);
+        _firewall.Rule = false;
+        var controller = Controller();
+        await controller.Start();
+        await Assert.ThrowsAsync<InvalidOperationException>(controller.AddFirewallRule);
+        Assert.Empty(_firewall.Added);
+        // The rule is read again once there is a port for it.
+        ports.Free(Default);
         _waits.EndAll();
-        await Eventually(() => controller.Status().Usb!.Reason == RemoteReasons.PortInUse, "the cable's reason");
-        Assert.True(controller.Status().Listening);
+        await Eventually(() => Now().Reason == RemoteReasons.NoFirewallRule, "the rule is what is left");
+        Assert.Equal("missing", controller.Status().Firewall);
+        await controller.AddFirewallRule();
+        Assert.Equal((true, null, Default), Now());
+    }
+
+    /* ---------------- a look that fails ---------------- */
+
+    /// <summary>A scanner or a backup holds remote.json for a moment, so the free port cannot be kept.</summary>
+    [Fact]
+    public async Task While_the_new_port_cannot_be_saved_the_reason_is_said_and_it_is_tried_again()
+    {
+        var ports = _ports = new FakePorts();
+        ports.Take(Default);
+        var controller = Controller();
+        var lines = new List<string>();
+        void Heard(string line) { if (line.Contains("\"area\":\"remote-port\"", StringComparison.Ordinal)) lock (lines) lines.Add(line); }
+        EmberDeck.Services.Log.Offered += Heard;
+        File.SetAttributes(ConfigPath, FileAttributes.ReadOnly);
+        try
+        {
+            await controller.Start();
+            for (var look = 1; look <= 3; look++)
+            {
+                await Eventually(() => _waits.Asked.Count == look, "look " + look);
+                _waits.EndAll();
+            }
+            await Eventually(() => _waits.Asked.Count == 4, "still looking");
+            Assert.Equal((false, RemoteReasons.PortInUse, Default), Now());
+            lock (lines) Assert.Single(lines);
+        }
+        finally
+        {
+            File.SetAttributes(ConfigPath, FileAttributes.Normal);
+            EmberDeck.Services.Log.Offered -= Heard;
+        }
+        _waits.EndAll();
+        await Eventually(() => Now() == (true, null, Default + 1), "the free port once it can be saved");
+    }
+
+    [Fact]
+    public async Task A_look_that_fails_is_not_the_last_one()
+    {
+        Pair(Phone);
+        var ports = _ports = new FakePorts();
+        ports.Take(Default);
+        var controller = Controller();
+        await controller.Start();
+        ports.Broken = true;
+        _waits.EndAll();
+        await Eventually(() => _waits.Asked.Count == 2, "the next look after the failure");
+        // Never "Startet …" for good.
+        Assert.Equal(RemoteReasons.PortInUse, Now().Reason);
+        ports.Broken = false;
+        ports.Free(Default);
+        _waits.EndAll();
+        await Eventually(() => Now().Listening, "start on the same port");
+    }
+
+    [Fact]
+    public async Task Off_and_on_again_looks_after_a_moment_not_after_the_long_wait()
+    {
+        Pair(Phone);
+        var ports = _ports = new FakePorts();
+        ports.Take(Default);
+        var controller = Controller();
+        await controller.Start();
+        _waits.EndAll();
+        await Eventually(() => _waits.Asked.Count == 2, "the long wait");
+        await controller.SetEnabled(false);
+        await controller.SetEnabled(true);
+        Assert.Equal([RemoteController.PortSoon, RemoteController.PortLater, RemoteController.PortSoon], _waits.Asked);
+        _waits.EndAll();
+        await Eventually(() => Now().Reason == RemoteReasons.PortInUse, "said again");
+        await Eventually(() => _waits.Asked.Count == 4, "one look at a time");
+        await Task.Delay(50);
+        Assert.Equal(4, _waits.Asked.Count);
     }
 
     [Fact]
@@ -308,7 +496,9 @@ public sealed partial class RemoteControllerTests
         public void Take(int port, IPAddress? at = null) { lock (_gate) _held[(port, at)] = RemoteReasons.PortInUse; }
         public void Reserve(int port) { lock (_gate) _held[(port, null)] = RemoteReasons.PortReserved; }
         public void Free(int port) { lock (_gate) foreach (var key in _held.Keys.Where(k => k.Item1 == port).ToList()) _held.Remove(key); }
-        public string? Taken(IPAddress address, int port) { lock (_gate) return _held.GetValueOrDefault((port, null)) ?? _held.GetValueOrDefault((port, address)); }
+        /// <summary>Windows cannot be asked right now.</summary>
+        public bool Broken { get; set; }
+        public string? Taken(IPAddress address, int port) { if (Broken) throw new InvalidOperationException("broken"); lock (_gate) return _held.GetValueOrDefault((port, null)) ?? _held.GetValueOrDefault((port, address)); }
         public int Given() { lock (_gate) return Gives.TryDequeue(out var port) ? port : 1; }
         public RemotePortHolder? Holder(int port) => Who;
     }

@@ -6,8 +6,11 @@ namespace EmberDeck.Services.Remote;
 //
 // Who knows the port: the page an iPhone or iPad put on its Home Screen and every browser (the address is where their key lies),
 // the EmberDeck app for Android (another port is another PC for it), the QR code, adb's rule and both firewall rules. So:
-//  - No device is paired and the port is not a choice: another free one is taken at once, kept in remote.json and used. The
-//    firewall is asked for that one (its rule names the port).
+//  - No device is paired and the port is not a choice, so nobody knows it yet: when the home network cannot have it, another free
+//    one is taken at once, kept in remote.json and used. The firewall is asked for that one (its rule names the port). Every later
+//    start prefers the usual port again, the one the installer's rule is for.
+//  - Only the cable or the remote access cannot have it: the port stays, whoever is paired. The home network works, and another
+//    port would cost it its firewall rule.
 //  - A device is paired, or the person typed the port: it stays. EmberDeck looks again after a moment (an EmberDeck that is just
 //    closing gives it back), then the status says so and who has it, and it goes on by itself once the port is free. Only the
 //    button in the settings takes another one ("remote.port.free"); every device has to be paired again then.
@@ -18,6 +21,8 @@ public sealed partial class RemoteController
     /// behind it. Then what Windows gives.</summary>
     private static readonly int[] UsualPorts = [.. Enumerable.Range(RemoteConfig.DefaultPort, 10)];
     private const int AskWindows = 5;
+    // German like every host message the interface shows; English in src/ui/src/locales/en-host.ts.
+    private const string NoPort = "Gerade ist kein Port frei.";
 
     /// <summary>How long until the port is looked at again, and again after that.</summary>
     internal static readonly TimeSpan PortSoon = TimeSpan.FromSeconds(2), PortLater = TimeSpan.FromSeconds(10);
@@ -30,6 +35,8 @@ public sealed partial class RemoteController
     private volatile bool _portSaid;
     private volatile RemotePortHolder? _portHolder;
     private CancellationTokenSource? _portWatch;
+    /// <summary>remote.json could not take another port; said once in the log until it can.</summary>
+    private bool _portNotSaved;
 
     private static bool IsPort(string? reason) => reason is RemoteReasons.PortInUse or RemoteReasons.PortReserved;
 
@@ -42,6 +49,12 @@ public sealed partial class RemoteController
         get { lock (_gate) return _ports != null && (IsPort(_reason) || IsPort(_usbReason) || IsPort(_vpnReason)); }
     }
 
+    /// <summary>The home network's listener cannot have the port.</summary>
+    private bool HomeBlocked
+    {
+        get { lock (_gate) return _ports != null && IsPort(_reason); }
+    }
+
     /// <summary>Why the port cannot be had at an address, asked before the listener starts there (and before anybody is asked
     /// for a firewall rule for it).</summary>
     private string? PortTaken(IPAddress address, int port)
@@ -51,8 +64,8 @@ public sealed partial class RemoteController
         return reason;
     }
 
-    /// <summary>Nobody would lose anything by another port.</summary>
-    private bool PortMayMove
+    /// <summary>Nobody knows the port yet: no device is paired, and nobody typed it.</summary>
+    private bool PortUnknown
     {
         get
         {
@@ -75,11 +88,40 @@ public sealed partial class RemoteController
         return null;
     }
 
-    private async Task MoveTo(int port)
+    /// <param name="chosen">The person gave up a port the home network could use: the next start does not take that back.</param>
+    private async Task MoveTo(int port, bool chosen = false)
     {
-        Save(Config with { Port = port, PortChosen = false });
+        Save(Config with { Port = port, PortChosen = chosen });
         await LeavePort().ConfigureAwait(false);
-        Log.Info("remote", "port taken, another one is used");
+        Log.Info("remote", port == RemoteConfig.DefaultPort ? "the usual port is used again" : "port taken, another one is used");
+    }
+
+    /// <summary>The same without anybody waiting for it. False: another program holds remote.json, so the port stays for now.</summary>
+    private async Task<bool> TryMoveTo(int port)
+    {
+        try
+        {
+            await MoveTo(port).ConfigureAwait(false);
+            _portNotSaved = false;
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            if (!_portNotSaved) Log.Error("remote-port", ex);
+            _portNotSaved = true;
+            return false;
+        }
+    }
+
+    /// <summary>Before the first listener of a start: back to the usual port as long as nobody knows another one, unless the home
+    /// network cannot have it. A clash of the cable alone does not count here either.</summary>
+    private async Task PreferUsualPort()
+    {
+        var config = Config;
+        if (_ports == null || _server == null || config.Port == RemoteConfig.DefaultPort || !UsageMode.ServerWanted(config.Usage, config.Enabled) || !PortUnknown) return;
+        if (Listening || _server.LoopbackBinding != null || _server.VpnBinding != null) return;
+        if (PickLan(config) is { Category: NetworkCategory.Private } home && _ports.Taken(home.Lan.Address, RemoteConfig.DefaultPort) != null) return;
+        await TryMoveTo(RemoteConfig.DefaultPort).ConfigureAwait(false);
     }
 
     /// <summary>The saved port is another one: nothing listens on the old one any more, and the rules, which name it, are read
@@ -104,23 +146,34 @@ public sealed partial class RemoteController
         // It may be free again meanwhile: then the devices keep their address.
         await Reconcile().ConfigureAwait(false);
         if (!PortBlocked) return;
-        await MoveTo(FreePort() ?? throw new InvalidOperationException("Gerade ist kein Port frei. Starte den PC neu und versuche es noch einmal.")).ConfigureAwait(false);
+        var free = FreePort() ?? throw new InvalidOperationException(NoPort);
+        await MoveTo(free, chosen: !HomeBlocked).ConfigureAwait(false);
         await Reconcile().ConfigureAwait(false);
     });
 
     /// <summary>After every start of the listeners: a port that is taken is looked at again. Inside a turn.</summary>
     private void PortChecked()
     {
-        if (!PortBlocked)
+        if (!PortBlocked || _halted)
         {
             _portSaid = false;
             _portHolder = null;
+            _portWatch?.Cancel();
+            _portWatch = null;
             return;
         }
         if (_portSaid) SayPort();
-        if (_portWatch != null || _halted) return;
+        if (_portWatch != null) return;
         _portWatch = new CancellationTokenSource();
         WatchPort(_portWatch.Token).Forget("remote-port");
+    }
+
+    /// <summary>Windows asks for administrator rights for a firewall rule, and the rule is for one port: not for one EmberDeck cannot
+    /// have.</summary>
+    /// <exception cref="InvalidOperationException">The port is taken (German message).</exception>
+    private void RequirePort(string? reason)
+    {
+        if (_ports != null && IsPort(reason)) throw new InvalidOperationException(NoPort);
     }
 
     private void SayPort()
@@ -130,20 +183,40 @@ public sealed partial class RemoteController
         Raise();
     }
 
+    /// <summary>Until <see cref="PortChecked"/> ends it. A look that fails is not the last one: the next comes all the same.</summary>
     private async Task WatchPort(CancellationToken end)
     {
-        for (var wait = PortSoon; _portWatch != null; wait = PortLater)
+        var failed = false;
+        for (var wait = PortSoon; !end.IsCancellationRequested; wait = PortLater)
         {
-            try { await _delay(wait, end).ConfigureAwait(false); }
-            catch (OperationCanceledException) { return; }
-            await Turn(async () =>
+            try
             {
-                // Only the port is looked at: the network and the firewall are read again when there is something to start.
-                if (!_halted && PortBlocked && (PortMayMove || _portTakenAt.Count == 0 || _portTakenAt.Exists(at => _ports!.Taken(at, Config.Port) == null)))
-                    await Reconcile().ConfigureAwait(false);
-                if (_halted || !PortBlocked) _portWatch = null;
-                else if (!_portSaid) SayPort();
-            }).ConfigureAwait(false);
+                await _delay(wait, end).ConfigureAwait(false);
+                await Turn(() => LookAtPort(end)).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (end.IsCancellationRequested) { return; }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                if (!failed) Log.Error("remote-port", ex);
+                failed = true;
+            }
+        }
+    }
+
+    private async Task LookAtPort(CancellationToken end)
+    {
+        if (end.IsCancellationRequested) return;
+        try
+        {
+            // Only the port is looked at: the network and the firewall are read again when there is something to start.
+            if (_halted) PortChecked();
+            else if ((HomeBlocked && PortUnknown) || _portTakenAt.Count == 0 || _portTakenAt.Exists(at => _ports!.Taken(at, Config.Port) == null))
+                await Reconcile().ConfigureAwait(false);
+        }
+        finally
+        {
+            // The moment is over, whatever came of it: never "starting" for good.
+            if (!_halted && PortBlocked && !_portSaid) SayPort();
         }
     }
 }

@@ -2239,8 +2239,10 @@ public sealed partial class RemoteControllerTests : IDisposable
     private sealed class FakeFirewall : IFirewallRule
     {
         public bool? Rule { get; set; } = true;
+        /// <summary>The ports a rule names, as Windows keeps them; null: <see cref="Rule"/> for any port.</summary>
+        public HashSet<int>? Ports { get; set; }
         public List<(int Port, string Exe, bool TestCopy)> Added { get; } = [];
-        public bool? Check(int port, string exe) => Rule;
+        public bool? Check(int port, string exe) => Ports?.Contains(port) ?? Rule;
         public Task<bool> AddAsync(int port, string exe, bool testCopy)
         {
             Added.Add((port, exe, testCopy));

@@ -30,6 +30,7 @@ import { rightDetails, rightLabels } from "../remote/grants";
 import { CableChoice } from "./CableChoice";
 import { Toggle } from "./controls";
 import { Marked } from "./Marked";
+import { PortHint } from "./PortHint";
 import { RemoteUsbAppStep } from "./RemoteUsbApp";
 import { TroubleshootButton } from "./TroubleshootButton";
 import { debuggingBrands, deviceOnCable, downloadProblem, DRIVERS, LICENCE_URL, megabytes, sourceTexts, usbLine, useCable } from "./usbAssistant";
@@ -121,6 +122,7 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
     <p className="muted remote-usb-licence">{t("Mit dem Laden gelten die Lizenzbedingungen von Google für die Android SDK Platform-Tools.")}{" "}
       <button className="text-button" onClick={() => open(LICENCE_URL)}>{t("Lizenzbedingungen")}</button></p>
     <p className={`remote-status ${line.tone}`} role="status"><span className="remote-status-dot" aria-hidden="true" />{line.text}</p>
+    <PortHint status={status} take={take} way="usb" said />
 
     {usb.enabled && <ol className="usb-steps" aria-label={t("Einrichtung per USB")}>
       <Step state={toolStep} number={1} title={t("Android-Werkzeug (adb)")}>

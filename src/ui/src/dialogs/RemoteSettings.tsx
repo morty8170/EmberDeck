@@ -27,6 +27,7 @@ import { evenRow } from "../evenRow";
 import { msg, t } from "../i18n";
 import { ReceivedFolder, useReceivedFolder } from "../phone/ReceivedFolder";
 import { ChoiceList, Toggle } from "./controls";
+import { PortHint } from "./PortHint";
 import { OpenRights, RemoteDeviceCards } from "./RemoteDeviceCards";
 import { RemoteUsb } from "./RemoteUsb";
 import { TroubleshootButton } from "./TroubleshootButton";
@@ -71,12 +72,6 @@ function useRemoteActions(take: Remote["take"]) {
     },
     configure: async (change: { port?: number; interfaceId?: string | null; startHidden?: boolean; enabled?: boolean }) =>
       take(await run("remote.configure", change)),
-    freePort: async (before: RemoteStatus) => {
-      const next = await run("remote.port.free");
-      if (!take(next)) return;
-      if (next.port === before.port) { if (!portTaken(next)) toast(t("Port {port} ist wieder frei.", { port: next.port })); }
-      else toast([t("EmberDeck benutzt jetzt Port {port}.", { port: next.port }), next.devices.length > 0 && t("Kopple deine Geräte neu.")].filter(Boolean).join(" "));
-    },
     remove: async (id: string) => take(await run("remote.device.remove", { id })),
     removeAll: async () => take(await run("remote.device.removeAll")),
     openNetwork: () => void run("system.open", { name: "network" }),
@@ -115,7 +110,7 @@ function pairBlock(s: RemoteStatus): string | null {
 /** The Windows prompt for the firewall rule was declined (just now, or as the host's diagnosis last found it) and the
  * rule is still missing: what happened and the next step. */
 function uacDeclined(status: RemoteStatus, actions: Actions) {
-  if (status.firewall === "ok") return false;
+  if (status.firewall === "ok" || portTaken(status)) return false;
   return actions.declined || (status.diagnostics?.checks ?? []).some((c) => c.id === "firewall-rule" && c.code === "uac-declined");
 }
 function UacDeclinedHint({ status, actions, button }: { status: RemoteStatus; actions: Actions; button: boolean }) {
@@ -127,24 +122,10 @@ function UacDeclinedHint({ status, actions, button }: { status: RemoteStatus; ac
   </div>;
 }
 
-/** The port is taken and EmberDeck may not change it by itself: a device knows it, or somebody typed it. One button for a free one, and
- * what that costs. `said`: the status line above names who has it already. */
-function PortHint({ status, actions, said }: { status: RemoteStatus; actions: Actions; said: boolean }) {
-  const [busy, setBusy] = useState(false), reason = portTaken(status);
-  if (!reason) return null;
-  const take = async () => { setBusy(true); await actions.freePort(status); setBusy(false); };
-  return <div className="info-box remote-hint" role="note">
-    <strong>{t("Port {port} ist nicht frei", { port: status.port })}</strong>
-    <p>{[!said && notListeningReason({ ...status, reason }), t("Wird er frei, geht es von selbst weiter."),
-      status.devices.length ? t("Nimmst du einen anderen, musst du deine Geräte neu koppeln.") : t("Du kannst auch einen anderen nehmen.")].filter(Boolean).join(" ")}</p>
-    <button className="secondary-button" disabled={busy} onClick={() => void take()}><Network size={16} aria-hidden="true" />{t("Freien Port nehmen")}</button>
-  </div>;
-}
-
 /** What stands in the way, each with what helps: a public or company network, a profile Windows does not name, a
  * missing firewall rule or a declined prompt for it, a port that is taken, a changed address. `alone`: on a page without its own "Freigeben" and
  * "Gerät koppeln" (Anzeige & Geräte) the hints bring them. Nothing while EmberDeck shows on the panel only. */
-function RemoteHints({ status, actions, alone = false }: { status: RemoteStatus; actions: Actions; alone?: boolean }) {
+function RemoteHints({ status, actions, take, alone = false }: { status: RemoteStatus; actions: Actions; take: Remote["take"]; alone?: boolean }) {
   if (status.usage === "panel") return null;
   const domain = !status.listening && status.category === "domain";
   const isPublic = !status.listening && status.category === "public";
@@ -153,7 +134,7 @@ function RemoteHints({ status, actions, alone = false }: { status: RemoteStatus;
   const declined = alone && uacDeclined(status, actions);
   return <>
     {alone && <UacDeclinedHint status={status} actions={actions} button />}
-    <PortHint status={status} actions={actions} said={!alone && !status.listening && portTaken(status) === status.reason} />
+    <PortHint status={status} take={take} said={!alone} />
     {unknownProfile && <div className="info-box remote-hint" role="note">
       <strong>{t("Windows nennt kein Netzwerkprofil")}</strong>
       <p>{t("EmberDeck öffnet einen Zugang nur in einem Netzwerk, das Windows als „Privat“ führt. Windows hat für dieses Netzwerk noch kein Profil genannt, etwa weil es das Netzwerk noch erkennt. Kurz warten oder das Profil in Windows unter „Eigenschaften“ des Netzwerks auf „Privat“ stellen.")}</p>
@@ -194,7 +175,7 @@ export function RemoteUsageSettings({ remote, onOpenRemote }: { remote: Remote; 
   if (!status) return <ReadFailed remote={remote} label={t("EmberDeck zeigen auf")} />;
   return <>
     <UsageChoice status={status} actions={actions} />
-    <RemoteHints status={status} actions={actions} alone />
+    <RemoteHints status={status} actions={actions} take={remote.take} alone />
     {status.usage !== "panel" && <button className="secondary-button" onClick={onOpenRemote}>
       <TabletSmartphone size={16} aria-hidden="true" />{t("Handy & Tablet einrichten")}</button>}
   </>;
@@ -341,7 +322,7 @@ export function RemoteSettings() {
       </div>
       {status.isolated && status.reason === "noFirewallRule" && status.firewall === "missing" && <p className="muted">{firewallHint(status, true)}</p>}
       {needsRule && <UacDeclinedHint status={status} actions={actions} button={false} />}
-      <RemoteHints status={status} actions={actions} />
+      <RemoteHints status={status} actions={actions} take={remote.take} />
     </>}
     <div className="remote-actions">
       <button className="primary-button" onClick={openDeviceCenter}><TabletSmartphone size={18} aria-hidden="true" />{t("Handy & Tablet öffnen")}</button>
@@ -375,7 +356,7 @@ export function RemoteSettings() {
         {status.firewall === "ok" ? <>
           <p className="muted">{t("Angelegt: eingehende Verbindungen auf Port {port}, nur in privaten Netzwerken aus dem eigenen Subnetz.", { port: status.port })}</p>
           <button className="text-button" onClick={() => void actions.firewall("remove")}><ShieldOff size={16} aria-hidden="true" />{t("Firewall-Freigabe entfernen")}</button>
-        </> : <>
+        </> : portTaken(status) ? <p className="muted">{t("Die Freigabe gilt für einen Port. Erst muss einer frei sein.")}</p> : <>
           <p className="muted">{status.firewall === "missing" ? firewallHint(status, true) : t("Unbekannt: EmberDeck konnte die Regel nicht lesen.")}</p>
           {!needsRule && <UacDeclinedHint status={status} actions={actions} button={false} />}
           <button className="secondary-button" onClick={() => void actions.firewall("add")}><ShieldCheck size={16} aria-hidden="true" />{t("Freigeben")}</button>

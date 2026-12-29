@@ -173,7 +173,7 @@ const STEPS = {
   addressChangedAndroid: (r: number) => s("address-changed", r, msg("Adresse des PCs geändert"),
     msg("Die App sucht den PC noch unter der alten Adresse. Stecke das Handy einmal per USB-Kabel an und öffne die App: Dann bekommt sie die neue. Dauerhaft hilft eine feste Adresse für den PC im Router."), { action: "usb-show" }),
   port: (r: number) => s("port", r, msg("Port belegt oder reserviert"),
-    msg("Ein anderes Programm benutzt den Port, oder Windows hat ihn reserviert. In den Einstellungen „Freien Port nehmen“ wählen, die Firewall erneut freigeben und neu koppeln."), { action: "settings" }),
+    msg("Ein anderes Programm benutzt den Port, oder Windows hat ihn reserviert. Wird er frei, geht es von selbst weiter. Sonst in den Einstellungen „Freien Port nehmen“ wählen, die Firewall erneut freigeben und alle Geräte neu koppeln."), { action: "settings" }),
   notListening: (r: number) => s("not-listening", r, msg("Server läuft nicht"),
     msg("Der Server nimmt im Heimnetz gerade nichts an. Den Grund nennt „Handy & Tablet“."), { action: "settings" }),
   selfUnreachable: (r: number) => s("self-unreachable", r, msg("Server antwortet nicht über die WLAN-Adresse"),
@@ -420,7 +420,9 @@ export function troubleshootSteps(input: TroubleInput): TroubleStep[] {
     if (is("adapter-choice", "adapter-multiple")) add(STEPS.adapterMultiple(22));
     if (is("adapter-choice", "adapter-missing", "no-address") || reason === "noAddress") add(STEPS.noAddress(20));
     if (is("adapter-choice", "address-changed") || reason === "addressChanged" || (status.listening && status.addressChangedAt)) add(android ? STEPS.addressChangedAndroid(24) : STEPS.addressChanged(24));
-    if (is("port-free", "port-in-use", "port-reserved") || reason === "portInUse" || reason === "portReserved") add(STEPS.port(26));
+    // (The cable or the way on the road can lose the port alone: the Wi-Fi works then.)
+    const portAt = found.get("port-free")?.params?.listener ?? listenerOf(via);
+    if ((is("port-free", "port-in-use", "port-reserved") && portAt === listenerOf(via)) || reason === "portInUse" || reason === "portReserved") add(STEPS.port(26));
     else if (is("listener-lan") && status.enabled && status.usage !== "panel") add(STEPS.notListening(27));
     if (is("self-reach-lan", "self-unreachable")) add(STEPS.selfUnreachable(28));
     networkBlocked = steps.size > 0;
