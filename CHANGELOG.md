@@ -26,15 +26,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
   and a tap opens the folder. Over Wi-Fi the files are not encrypted; an iPhone or iPad can send them at home only.
   [Sending photos and files to the PC](docs/phone-and-tablet.md#sending-photos-and-files-to-the-pc).
 - **Screenshots with one tap.** The new **Capture** widget (**Aufnahme**) takes a picture of a whole screen. Every screen you
-  choose becomes a key of its own, named by where it stands. The picture is saved as a PNG file and copied, so you can paste
-  it right away; the last 24 captures can be copied, opened, shown in their folder or deleted on the deck. A keyboard shortcut,
-  the long press of a card and the buttons of your own widgets can take one as well. Folder, copying and keyboard shortcut are under **Settings →
+  choose becomes a key of its own. The picture is saved as a PNG file and copied, so you can paste it right away; the last 24
+  captures can be copied, opened, shown in their folder or deleted on the deck. A keyboard shortcut, the long press of a card
+  and the buttons of your own widgets can take one as well. Folder, copying and keyboard shortcut are under **Settings →
   Capture** (**Einstellungen → Aufnahme**) and belong to this PC, never to a profile or an export. EmberDeck uploads nothing.
   [Screenshots](docs/user-guide.md#screenshots).
-- **Save what just happened as a clip.** On request the **Capture** widget (**Aufnahme**) keeps the last 15 seconds to
-  5 minutes of a screen ready, with the PC's sound, and one tap saves them as a video file (MP4). It is off until you switch
-  it on, **Only in games** (**Nur in Spielen**) or **Always** (**Immer**). Until you tap, everything stays in memory; locking
-  Windows or sleep throws it away, and EmberDeck uploads nothing. A clip shows the whole screen, private windows and messages
+- **Save what just happened as a clip.** On request the **Capture** widget (**Aufnahme**) keeps the last seconds of a screen
+  ready, from 5 seconds to 5 minutes as you like, with the PC's sound, and one tap saves them as a video file (MP4). It is
+  off until you switch it on, **Only in games** (**Nur in Spielen**) or **Always** (**Immer**). Until you tap, everything stays
+  in memory; locking Windows or sleep throws it away, and EmberDeck uploads nothing. A clip shows the whole screen, private windows and messages
   too, also when you leave the game for a moment; the PC's sound includes voices from calls, so let the others know. The
   microphone is not recorded. A sign in the menu bar shows on every page when seconds are being kept, and a tap on it leads to
   the switch. Clips need Windows 11 and a graphics card that can encode H.264.
@@ -42,9 +42,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 - **A screenshot of an area or a window.** The key **Area** (**Bereich**) freezes the PC's screens: drag for an area, click for
   a window, Escape cancels. In a game it takes the whole screen instead, so the game stays in front.
 - **Take a screenshot or save a clip from a phone or tablet** with the right **PC controls** (**PC-Steuerung**), also from a
-  device that had this right before the update. The files stay on the PC: the device sees no picture, no name and no folder,
-  and clips are switched on at the PC only. Which keys a device shows you choose on the PC under **Phone & tablet** (**Handy &
-  Tablet**): tap the card, then **Set up** (**Einstellen**).
+  device that had this right before the update. The files stay on the PC: the device sees no picture, no name and no folder.
+  The first yes to clips is given at the PC; **Ask on the PC** (**Am PC fragen**) on the device brings up the question there.
+  After that, hold the clip key on the device to switch clips off, and tap it to switch them on again. Which
+  keys a device shows you choose on the PC under **Phone & tablet** (**Handy & Tablet**): tap the card, then **Set up**
+  (**Einstellen**).
 - **Shortcuts can do almost everything EmberDeck can.** Start an installed app or a game, open a web page, a folder, a file or a
   Windows setting, bring a window to the front, press keys or type a text, take a screenshot, control music, volume,
   microphone and audio device, HDR, brightness, OLED protection, do not disturb and power plan, lock or shut down the PC,
@@ -53,9 +55,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 - **Other buttons while a certain program is in front** (optional, off by default). While you edit the card, switch on
   **Shortcuts of their own for programs** (**Eigene Shortcuts je Programm**) under **Set up the whole card** (**Ganze Karte
   einstellen**) and choose the programs. It works on the PC; phones and tablets show the card's normal buttons.
-- **HDR with one tap.** The new **HDR** widget has a switch for every screen that supports it, named by where the screen
-  stands (**Left**, **Links**). A phone or tablet with the right **PC controls** (**PC-Steuerung**) can use it as well, also
-  one that had this right before the update. A screen without HDR, one with a mirrored picture or one whose HDR Windows
+- **HDR with one tap.** The new **HDR** widget has a switch for every screen that supports it. A phone or tablet
+  with the right **PC controls** (**PC-Steuerung**) can use it as well, also one that had this right before the update. A screen without HDR, one with a mirrored picture or one whose HDR Windows
   holds back says so. The screen can go dark for a moment while Windows switches.
   [Pages and widgets](docs/user-guide.md#pages-and-widgets).
 - **Buttons of your own widgets can do everything a shortcut can,** also several things in a row, on a tap or a long press. A
@@ -123,6 +124,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
   choosing another output leaves the one for calls alone. How many more apps there are stands in the title as **+N**, and the
   large mixer links to the Windows volume mixer.
 - **The sleep timer** also fades music on other outputs than the usual one, but never a call.
+- **Every screen has the same name everywhere,** the one from Windows: **Monitor 1**, **Monitor 2**, with the number Windows
+  shows under **Settings → System → Display → Identify**. Before, it was **Display 2** in one place and **Screen 2** in another.
 - **The settings of a card on a phone or tablet** show only what has an effect there, and a line below names what only cards on
   the PC have, such as the long press on a card. The menu on the device names the way to a card's settings on the PC.
 - **EmberDeck finds a free port for phones and tablets by itself.** If another program uses the usual one and no device is
