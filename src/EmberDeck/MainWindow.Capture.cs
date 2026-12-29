@@ -77,6 +77,17 @@ public partial class MainWindow
     /// <summary>They are off, but capture.json could not be written.</summary>
     private void TellClipsOff() => Dispatcher.BeginInvoke(() => _tray?.Notify("EmberDeck", Loc.T("Clips sind aus, aber nur bis zum nächsten Start. EmberDeck konnte das nicht speichern.", "Clips are off, but only until the next start. EmberDeck could not save that."), () => { }));
 
+    /// <summary>A phone or tablet switches the last seconds, or asks for the first yes ("ask"): that brings up the question of the card on the
+    /// dashboard, which only somebody at the PC can answer. "hidden": nobody would see it there; the deck never comes to the front for it.</summary>
+    private Task<JsonObject> ClipsForDeviceAsync(string mode, string device) => mode != "ask"
+        ? Task.Run(() => CaptureForDevices.Switch(_capture, mode == "last", TellClipsOff))
+        : Dispatcher.InvokeAsync(() =>
+        {
+            if (_closed || DeckHidden) return CaptureForDevices.No("hidden");
+            Emit("capture.ask", new { device });
+            return CaptureForDevices.Yes();
+        }).Task;
+
     private string? PickCaptureFolder()
     {
         var dialog = new Microsoft.Win32.OpenFolderDialog { Title = Loc.T("Ordner für Aufnahmen", "Folder for captures") };

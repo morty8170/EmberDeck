@@ -25,6 +25,7 @@ public sealed class RemoteCommandsPcControlTests
             ["capture.read"] = (RemoteTier.View, RemoteScopes.None, Grant.None),
             ["capture.shot"] = (RemoteTier.Control, RemoteScopes.None, Grant.PcControl),
             ["capture.clip"] = (RemoteTier.Control, RemoteScopes.None, Grant.PcControl),
+        ["capture.replay"] = (RemoteTier.Control, RemoteScopes.None, Grant.PcControl),
             ["windows.list"] = (RemoteTier.View, RemoteScopes.Windows, Grant.None),
             ["display.brightness"] = (RemoteTier.Control, RemoteScopes.None, Grant.PcControl),
             ["display.hdr"] = (RemoteTier.Control, RemoteScopes.None, Grant.PcControl),

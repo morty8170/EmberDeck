@@ -12,7 +12,7 @@ const answer = (replay: Partial<DeviceCaptures["replay"]> = {}, more: Partial<De
 const face = (key: string, value: DeviceCaptures, told: Told | null = null, now = NOW) => {
   const read = deviceRead(value, NOW)!;
   const { words, ...rest } = deviceFace(cardKeys([key], read.state)[0], read, now, told);
-  return { says: words?.[0] ?? null, tone: rest.tone, rests: rest.rests, tap: rest.says ?? null, ...(rest.level === undefined ? {} : { level: rest.level }), ...(rest.done ? { done: true } : {}) };
+  return { says: words?.[0] ?? null, tone: rest.tone, rests: rest.rests, tap: rest.says ?? null, ...(rest.level === undefined ? {} : { level: rest.level }), ...(rest.done ? { done: true } : {}), ...(rest.clips ? { clips: true } : {}) };
 };
 const calm = { says: null, tone: "calm", rests: false, tap: null };
 afterEach(() => setLanguage("de"));
@@ -27,8 +27,14 @@ describe("a key on a device", () => {
     expect(face("clip:30", answer({ state: "held", held: 21.4 }))).toEqual({ ...calm, says: "Erst 21 s", level: .7 });
   });
 
-  it("switches nothing on: what is off or missing is put right at the PC", () => {
-    expect(face("clip:30", answer())).toEqual({ says: "Am PC einschalten", tone: "calm", rests: true, tap: "Clips schaltest du am PC ein." });
+  it("leads to the switch while the last seconds are off, whoever may do it", () => {
+    for (const asked of [true, false]) expect(face("clip:30", answer({ asked }))).toEqual({ ...calm, says: "Aus · Einschalten", clips: true });
+    expect(face("clip:30", answer({ asked: true, reason: "crashed" }))).toEqual({ ...calm, says: "Aus nach Absturz", clips: true });
+    // Where clips do not work at all there is nothing to switch on.
+    expect(face("clip:30", answer({ asked: true }, { clips: "windows11" })).clips).toBeUndefined();
+  });
+
+  it("puts right nothing else: what is missing is put right at the PC", () => {
     expect(face("screen:main", answer({}, { screens: { "screen:main": { missing: true } } }))).toEqual({ says: "Bildschirm fehlt", tone: "calm", rests: true, tap: "Dieser Bildschirm ist am PC nicht angeschlossen." });
     expect(face("clip:30", answer({ state: "waiting" }))).toEqual({ says: "Wartet auf ein Spiel", tone: "calm", rests: true, tap: "Am PC läuft gerade kein Spiel." });
     expect(face("clip:30", answer({ state: "paused", reason: "battery" }))).toEqual({ says: "Pause im Akkubetrieb", tone: "calm", rests: true, tap: "Die letzten Sekunden werden gerade nicht bereitgehalten." });

@@ -150,6 +150,7 @@ public partial class MainWindow
         SwitchHdr = SwitchHdrForDeviceAsync,
         Captures = () => _capture.State(),
         Capture = key => Services.Capture.CaptureForDevices.TakeAsync(_capture, key, TimeProvider.System),
+        Clips = ClipsForDeviceAsync,
         // Lane L8b (MainWindow.DeviceStart.cs): every kind of saved tile, and the Discord buttons.
         RunSaved = RunSavedFromDeviceAsync,
         Question = entry => Steps.Question(entry),

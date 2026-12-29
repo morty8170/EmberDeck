@@ -61,6 +61,7 @@ public sealed partial class RemoteCommandTable
         entries["timer.dismiss"] = Control(RemoteScopes.None, Grant.PcControl, (t, c) => t.KitchenTimer(c, "timer.dismiss"));
         entries["capture.shot"] = Control(RemoteScopes.None, Grant.PcControl, (t, c) => t.CaptureShot(c));
         entries["capture.clip"] = Control(RemoteScopes.None, Grant.PcControl, (t, c) => t.CaptureClip(c));
+        entries["capture.replay"] = Control(RemoteScopes.None, Grant.PcControl, (t, c) => t.CaptureClips(c));
         entries["windows.focus"] = Control(RemoteScopes.Windows, Grant.PcControl, (t, c) => t.FocusWindow(c));
     }
 

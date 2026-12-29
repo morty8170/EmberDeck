@@ -333,7 +333,7 @@ export function installShim(demo: DemoBundle & { forward?: string[]; version?: s
           const found = all.screens.find((one: any) => k === "screen:main" ? one.main : `screen:${one.key}` === k);
           return [k, found ? { place: found.place, number: found.number } : { missing: true }];
         }));
-        return { now: Date.now(), screens, shots: all.shots, clips: all.clips, locked: false, replay: { state: off ? "off" : kept.state, holds: kept.holds, since: kept.since, held: kept.held, place: kept.place, number: kept.number } };
+        return { now: Date.now(), screens, shots: all.shots, clips: all.clips, locked: false, replay: { state: off ? "off" : kept.state, holds: kept.holds, since: kept.since, held: kept.held, place: kept.place, number: kept.number, ...(off ? { asked: kept.asked } : {}) } };
       }
       // Nobody chooses anything on this PC: the key only says that somebody could.
       case "capture.area": captureNow({ busy: { kind: "area", key: "area", at: Date.now() } }); return true;

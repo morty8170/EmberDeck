@@ -8,7 +8,7 @@
 import type { AppInfo } from "./DeckContext";
 import type { UiErrorReport } from "./errorReport";
 import type { AudioProfile, AudioProfileResult } from "./audioProfiles";
-import type { CaptureItem, CaptureMode, CaptureQuality, CaptureSettings, DeviceCaptured, DeviceCaptures } from "./capture/captureTypes";
+import type { CaptureItem, CaptureMode, CaptureQuality, CaptureSettings, DeviceCaptured, DeviceCaptures, DeviceClips } from "./capture/captureTypes";
 import type { FeedCheck, SymbolHit } from "./FeatureSettings";
 import type { PhoneFolder } from "./phone/phoneState";
 import type { PowerPlanState, SleepTimerState } from "./featureConfig";
@@ -445,8 +445,9 @@ export type Commands = {
   "capture.read": { args: { keys?: string[]; games?: boolean }; result: DeviceCaptures };
   /** Saves the seconds until now as a clip; answers at once like a screenshot. `seconds`: 15, 30, 60, 120 or 300, else the longest kept. */
   "capture.clip": { args: { seconds?: number }; result: true | DeviceCaptured };
-  /** Whether the last seconds are kept: the person's answer, only here on the PC. "last": as it was before it was switched off. */
-  "capture.replay": { args: { mode: CaptureMode | "last" }; result: true };
+  /** Whether the last seconds are kept: the person's answer. "last": as it was before it was switched off. A phone or tablet may only say "off",
+   * "last" (once somebody at the PC has said yes) and "ask", which the PC's own page never says: the question comes up here. */
+  "capture.replay": { args: { mode: CaptureMode | "last" | "ask" }; result: true | DeviceClips };
   /** Saves what could not be saved; false: still not. */
   "capture.retry": { args: None; result: boolean };
   /** Throws away what could not be saved. */
@@ -717,6 +718,8 @@ export type Events = {
    * host read it, without marks; what came from a file among it is their own now. `off`: "Nicht mehr fragen" was ticked, so the
    * switch of the entry `id` goes off (shell/useAgreedSteps.ts). */
   "agreed": { id: string | null; steps: StepFields[]; off: boolean };
+  /** "Am PC fragen" on a phone or tablet: the question about the last seconds comes up on the dashboard (capture/ClipAsk.tsx). */
+  "capture.ask": { device: string };
   /** A phone or tablet adds to a card or ticks a task: write it into the profile and save at once, the device's answer waits
    * for that (devices/deviceEntries.ts). */
   "device.entry": DeviceEntry;

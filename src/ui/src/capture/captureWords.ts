@@ -48,7 +48,6 @@ export const captureWords = {
   wait: () => [t("Einen Moment …"), "…"],
   // ---- on a phone or tablet ----
   onPc: (monitor?: string[]) => monitor ? [t("{name} am PC", { name: monitor[0] }), ...monitor] : [t("Am PC"), "PC"],
-  deviceOff: () => [t("Am PC einschalten"), t("Aus")],
   deviceLocked: () => [t("PC ist gesperrt"), t("Gesperrt"), t("Pause"), "…"],
   savedPc: () => [t("Am PC gespeichert"), t("Gespeichert"), t("Fertig"), ""],
   later: () => [t("Später wieder"), t("Später"), t("Pause"), "…"],

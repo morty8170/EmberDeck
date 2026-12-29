@@ -37,7 +37,7 @@ public sealed class RemoteCommandsCaptureTests
         public bool Gone => false;
     }
 
-    private readonly List<string> _taken = [], _told = [], _ran = [];
+    private readonly List<string> _taken = [], _told = [], _ran = [], _clips = [];
     private JsonObject _answer = new() { ["ok"] = true };
     private bool _locked;
     private DateTimeOffset _now = new(2026, 12, 29, 12, 0, 0, TimeSpan.Zero);
@@ -54,6 +54,7 @@ public sealed class RemoteCommandsCaptureTests
             SessionLocked = () => _locked, Session = () => _locked ? SessionPresence.LockedHere : SessionPresence.Unlocked,
             Captures = State,
             Capture = key => { _taken.Add(key); return Task.FromResult((JsonObject)_answer.DeepClone()); },
+            Clips = (mode, device) => { _clips.Add($"{mode} {device}"); return Task.FromResult((JsonObject)_answer.DeepClone()); },
             PcControl = (caller, what) => _told.Add($"{caller.Device.Id} {what} {_taken.Count}"),
             Question = _ => null,
             RunSaved = (_, entry, _) => { _ran.Add((string)entry["target"]!); return Task.CompletedTask; },
@@ -88,7 +89,13 @@ public sealed class RemoteCommandsCaptureTests
     [Fact]
     public async Task Whether_a_game_runs_stays_at_the_pc_without_the_data_area_games()
     {
-        async Task<string> Replay(RemoteScopes scopes = RemoteScopes.Default) => (await Run(new Caller(scopes: scopes), "capture.read", new { widget = "w-cap" }))!["replay"]!.ToJsonString();
+        async Task<string> Replay(RemoteScopes scopes = RemoteScopes.Default, bool asked = true)
+        {
+            _replay = _replay with { Asked = asked };
+            var read = (await Run(new Caller(scopes: scopes), "capture.read", new { widget = "w-cap" }))!["replay"]!.ToJsonString();
+            _replay = _replay with { Asked = true };
+            return read;
+        }
         _replay = _replay with { Mode = CaptureMode.Games, State = ReplayState.Waiting, Since = null };
         Assert.Equal("""{"state":"waiting","holds":60}""", await Replay());
         Assert.Equal("""{"state":"paused","holds":60}""", await Replay(RemoteScopes.Default & ~RemoteScopes.Games));
@@ -97,10 +104,12 @@ public sealed class RemoteCommandsCaptureTests
         {
             _replay = _replay with { State = ReplayState.Paused, Reason = reason };
             Assert.Equal(reason switch { ReplayReason.Battery => """{"state":"paused","holds":60,"reason":"battery"}""", ReplayReason.NoScreen => """{"state":"paused","holds":60,"reason":"noScreen"}""",
-                ReplayReason.Crashed => """{"state":"off","holds":60}""", _ => """{"state":"paused","holds":60}""" }, await Replay());
+                ReplayReason.Crashed => """{"state":"off","holds":60,"reason":"crashed","asked":true}""", _ => """{"state":"paused","holds":60}""" }, await Replay());
         }
         _replay = _replay with { Mode = CaptureMode.Off, State = ReplayState.Off, Reason = null };
-        Assert.Equal("""{"state":"off","holds":60}""", await Replay());
+        // Whether the person at the PC has ever said yes: a device may switch them on again then, else it can only ask.
+        Assert.Equal("""{"state":"off","holds":60,"asked":true}""", await Replay());
+        Assert.Equal("""{"state":"off","holds":60,"asked":false}""", await Replay(asked: false));
         _replay = _replay with { Mode = CaptureMode.Always };
         Assert.Equal("""{"state":"starting","holds":60}""", await Replay()); // the PC has not counted the keys yet
     }
@@ -145,8 +154,8 @@ public sealed class RemoteCommandsCaptureTests
             Assert.Equal(NotGranted, await Refused(caller, "capture.clip", new { widget = "w-cap", seconds = 60 }));
             Assert.Equal(NotGranted, await Refused(caller, "capture.read", new { widget = "w-cap" }));
         }
-        // Whether they are kept at all, an area, the list, the settings: only at the PC, whatever the device's rights.
-        foreach (var method in new[] { "capture.replay", "capture.area", "capture.cancel", "capture.list", "capture.open", "capture.copy", "capture.delete", "capture.retry", "capture.discard", "capture.settings", "capture.configure", "capture.folder" })
+        // An area, the list, the settings: only at the PC, whatever the device's rights.
+        foreach (var method in new[] { "capture.area", "capture.cancel", "capture.list", "capture.open", "capture.copy", "capture.delete", "capture.retry", "capture.discard", "capture.settings", "capture.configure", "capture.folder" })
             Assert.Equal("Nur am PC möglich.", await Refused(phone, method, new { }));
         _locked = true;
         Assert.Equal("Der PC ist gesperrt.", await Refused(phone, "capture.shot", new { widget = "w-cap", key = "screen:main" }));
@@ -154,6 +163,49 @@ public sealed class RemoteCommandsCaptureTests
         // None of these used up the second of a real tap.
         _locked = false;
         Assert.True((bool)(await Run(phone, "capture.shot", new { widget = "w-cap", key = "screen:main" }))!["ok"]!);
+    }
+
+    [Fact]
+    public async Task A_device_switches_the_last_seconds_and_asks_at_the_pc_with_one_line_before_each()
+    {
+        var phone = new Caller();
+        foreach (var mode in new[] { "ask", "last", "off" }) { Assert.Equal("""{"ok":true}""", (await Run(phone, "capture.replay", new { widget = "w-cap", mode }))!.ToJsonString()); Later(1); }
+        Assert.Equal(["ask Demo-Pixel", "last Demo-Pixel", "off Demo-Pixel"], _clips);
+        Assert.Equal(["d1 clips ask 0", "d1 clips on 0", "d1 clips off 0"], _told);
+        // They are off already: nothing to do, and nothing for the log.
+        _replay = _replay with { Mode = CaptureMode.Off, State = ReplayState.Off };
+        Assert.Equal("""{"ok":true}""", (await Run(phone, "capture.replay", new { widget = "w-cap", mode = "off" }))!.ToJsonString());
+        Assert.Equal((3, 3), (_clips.Count, _told.Count));
+    }
+
+    [Fact]
+    public async Task Nothing_but_on_off_and_asking_can_be_switched_and_only_from_a_card_with_clips()
+    {
+        var phone = new Caller();
+        // Which way they are kept, and everything else about them, is chosen at the PC.
+        foreach (var mode in new[] { "always", "games", "", "Last", "on" }) await Assert.ThrowsAsync<InvalidDataException>(() => Run(phone, "capture.replay", new { widget = "w-cap", mode }));
+        await Assert.ThrowsAsync<InvalidDataException>(() => Run(phone, "capture.replay", new { widget = "w-cap" }));
+        foreach (var args in new object[] { new { widget = "w-area", mode = "last" }, new { widget = "w-hidden", mode = "last" }, new { widget = "w-clock", mode = "last" }, new { widget = "w-none", mode = "last" }, new { mode = "last" } })
+            Assert.Equal(NotGranted, await Refused(phone, "capture.replay", args));
+        foreach (var caller in new[] { new Caller(pcControl: false), new Caller(RemoteTier.View) }) Assert.Equal(NotGranted, await Refused(caller, "capture.replay", new { widget = "w-cap", mode = "off" }));
+        _locked = true;
+        foreach (var mode in new[] { "ask", "last", "off" }) Assert.Equal("Der PC ist gesperrt.", await Refused(phone, "capture.replay", new { widget = "w-cap", mode }));
+        Assert.Equal((0, 0), (_clips.Count, _told.Count));
+    }
+
+    [Fact]
+    public async Task Switching_on_and_asking_count_like_clips_and_switching_off_always_goes()
+    {
+        async Task<string> Clips(string mode) => (await Run(new Caller(), "capture.replay", new { widget = "w-cap", mode }))!.ToJsonString();
+        Assert.Equal("""{"ok":true}""", await Clips("last"));
+        Assert.Equal("""{"ok":false,"error":"tooFast"}""", await Clips("ask"));
+        Assert.Equal("""{"ok":false,"error":"tooFast"}""", (await Run(new Caller(), "capture.clip", new { widget = "w-cap", seconds = 60 }))!.ToJsonString());
+        for (var i = 1; i < CaptureAllowance.ClipsPerHour; i++) { Later(1); Assert.Equal("""{"ok":true}""", await Clips(i % 2 == 0 ? "last" : "ask")); }
+        Later(1);
+        var told = _told.Count;
+        foreach (var mode in new[] { "last", "ask" }) { Assert.Equal("""{"ok":false,"error":"often"}""", await Clips(mode)); Later(1); }
+        Assert.Equal(told, _told.Count);
+        Assert.Equal("""{"ok":true}""", await Clips("off"));
     }
 
     [Fact]
@@ -216,6 +268,7 @@ public sealed class CaptureForDevicesTests : IAsyncLifetime
     private readonly FakeEngine _engine = new();
     private readonly FakeClock _clock = new();
     private readonly CaptureLibrary _library;
+    private readonly CaptureConfig _config;
     private readonly CaptureService _service;
     private long _free = 1L << 40;
 
@@ -224,7 +277,8 @@ public sealed class CaptureForDevicesTests : IAsyncLifetime
         _library = new CaptureLibrary(_shell, _folders.Data, _ => true);
         var world = new CaptureWorld(() => SessionPresence.Unlocked, false, () => null, () => false, 32L << 30);
         world.Screens([new MonitorInfo(@"\\?\DISPLAY#AAA1111#1#{x}", @"\\.\DISPLAY1", true, 0, 0, 800, 400)]);
-        _service = new(_engine, new CaptureConfig(Path.Combine(_folders.Data, "capture.json")), new CaptureFiles(_ => _free, _ => _folders.Pictures, () => []), _library, _shell, world, _clock);
+        _config = new CaptureConfig(Path.Combine(_folders.Data, "capture.json"));
+        _service = new(_engine, _config, new CaptureFiles(_ => _free, _ => _folders.Pictures, () => []), _library, _shell, world, _clock);
     }
     public Task InitializeAsync() => Task.CompletedTask;
     public async Task DisposeAsync() { await _service.DisposeAsync(); _folders.Dispose(); }
@@ -237,6 +291,35 @@ public sealed class CaptureForDevicesTests : IAsyncLifetime
         Assert.Equal((1, 0), (_library.Count, _shell.Did.Count(did => did == "picture")));
         Assert.Equal("""{"ok":false,"error":"notReady"}""", await Take("clip:30")); // off: a device switches nothing on
         Assert.Equal("""{"ok":false,"error":"failed"}""", await Take("screen:00000000000000aa"));
+    }
+
+    /// <summary>A device only ever goes back to what the person at the PC has said yes to. The first yes, one after a crash, and everything about
+    /// screen, sound, folder and quality stay theirs.</summary>
+    [Fact]
+    public void A_device_switches_on_only_what_the_person_at_the_pc_has_allowed()
+    {
+        string Switch(bool on) => CaptureForDevices.Switch(_service, on).ToJsonString();
+        const string ok = """{"ok":true}""", never = """{"ok":false,"error":"never"}""";
+        Assert.Equal(never, Switch(true));
+        Assert.Equal((CaptureMode.Off, false), (_config.Current.Mode, _config.Current.Asked)); // not even noted as a yes
+        Assert.Equal(ok, Switch(false));
+        _config.Update(c => c with { Quality = CaptureQuality.Full, Sound = false, ClipFolder = _folders.Pictures });
+        foreach (var chosen in new[] { CaptureMode.Games, CaptureMode.Always })
+        {
+            _service.SetMode(chosen);
+            var before = _config.Current;
+            Assert.Equal(ok, Switch(false));
+            Assert.Equal(CaptureMode.Off, _config.Current.Mode);
+            Assert.Equal(ok, Switch(true));
+            Assert.Equal(before.ToString(), _config.Current.ToString());
+        }
+        // Another profile took the yes back.
+        _config.Update(c => c with { Mode = CaptureMode.Off, Asked = false });
+        Assert.Equal(never, Switch(true));
+        // The last start took EmberDeck down: nobody does that to the PC from afar.
+        _config.Update(c => c with { Asked = true, Crashed = true });
+        Assert.Equal(never, Switch(true));
+        Assert.Equal((CaptureMode.Off, true), (_config.Current.Mode, _config.Current.Crashed));
     }
 
     [Fact]

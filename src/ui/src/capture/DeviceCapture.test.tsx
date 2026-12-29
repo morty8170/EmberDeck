@@ -11,9 +11,10 @@ import type { LinkState, RemoteLink } from "../remote/remoteLink";
 import { RemoteGate } from "../remote/RemoteWidgets";
 import { RemoteLinkContext } from "../remote/useLink";
 import { fakeDeck } from "../test/fakeDeck";
-import { allByRole, cleanup, click, nameOf, render, settle } from "../test/dom";
+import { allByRole, cleanup, click, getByRole, nameOf, queryByRole, render, settle } from "../test/dom";
 import { asRole } from "../test/roles";
 import type { HostRole } from "../transport";
+import { confirmArmMs } from "../twoStep";
 import type { Widget } from "../types";
 import { clearRefused, RefusalTextContext, WidgetFrame, WidgetGateContext } from "../widgetContext";
 import { WidgetContent } from "../widgets";
@@ -47,6 +48,8 @@ const names = () => allByRole("button").map(nameOf);
 const key = (text: string) => allByRole("button").find((b) => nameOf(b).includes(text))!;
 const text = () => document.querySelector(".widget-body")?.textContent ?? "";
 const status = () => document.querySelector("[role=status]")?.textContent;
+/** A question can be answered only a moment after it came. */
+const armed = () => act(async () => { await new Promise((done) => window.setTimeout(done, confirmArmMs + 30)); });
 
 beforeEach(() => { localStorage.clear(); clearRefused(); setLanguage("de"); answers = { "capture.read": () => read() }; });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); asRole("panel"); });
@@ -116,13 +119,146 @@ describe("the capture card on a device", () => {
     expect(nameOf(key("30 Sekunden"))).toContain("Hebt 30 s auf");
   });
 
-  it("switches nothing on and sends nothing while a key rests", async () => {
-    answers["capture.read"] = () => read({ replay: { state: "off", holds: 30 } });
+  it("sends nothing while a key rests, and says why", async () => {
+    answers["capture.read"] = () => read({ replay: { state: "waiting", holds: 30 } });
     await show(widget(["screen:main", "clip:30"]));
     await click(key("30 Sekunden"));
-    expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith("Clips schaltest du am PC ein.");
+    expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith("Am PC läuft gerade kein Spiel.");
     expect(key("30 Sekunden").getAttribute("aria-disabled")).toBe("true");
     expect(new Set(fakeDeck.actions.run.mock.calls.map(([method]) => method))).toEqual(new Set(["capture.read"]));
+  });
+
+  describe("the switch for clips", () => {
+    const off = (more: Partial<DeviceCaptures["replay"]> = {}) => () => read({ replay: { state: "off", holds: 30, asked: true, ...more } });
+    const sheet = () => getByRole("dialog"), toasts = () => fakeDeck.actions.toast.mock.calls.map(([text]) => text);
+    /** The part of the switch loads with the first tap. */
+    const tap = async (name = "30 Sekunden") => { await click(key(name)); await settle(); };
+    const hold = async (el: HTMLElement) => { await act(async () => { el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); }); await settle(); };
+
+    it("was allowed at the PC before: one clear question, then the PC goes back to how it was", async () => {
+      answers["capture.read"] = off();
+      await show(widget(["screen:main", "clip:30"]));
+      await tap();
+      expect(sheet().textContent).toContain("Clips einschalten?");
+      expect(sheet().textContent).toContain("Der PC hält dann die letzten 30 s bereit, immer oder nur in Spielen, wie du es am PC gewählt hast.");
+      expect(sent("capture.replay")).toEqual([]);
+      answers["capture.replay"] = () => { answers["capture.read"] = () => read(); return { ok: true }; };
+      await armed();
+      await click(getByRole("button", "Einschalten", sheet()));
+      await settle();
+      expect(sent("capture.replay")).toEqual([{ widget: "w-cap", mode: "last" }]);
+      expect([queryByRole("dialog"), toasts().at(-1)]).toEqual([null, "Clips sind an. Zum Ausschalten hältst du die Clip-Taste gedrückt."]);
+      expect(text()).toContain("Hebt 30 s auf");
+    });
+
+    it("names the length a card needs, also one that nobody keeps yet", async () => {
+      answers["capture.read"] = off({ holds: 0 });
+      await show(widget(["clip:60"]));
+      await tap("Letzte Minute");
+      expect(sheet().textContent).toContain("Der PC hält dann die letzte Minute bereit");
+    });
+
+    it("says nothing was switched when the answer is no, and why", async () => {
+      answers["capture.read"] = off();
+      await show(widget(["clip:30"]));
+      for (const [error, says] of [["never", "Das geht nur am PC."], ["often", "Dieses Gerät hat gerade sehr viel aufgenommen. Später geht es weiter."], ["tooFast", "Einen Moment …"]]) {
+        answers["capture.replay"] = () => ({ ok: false, error });
+        await tap();
+        await armed();
+        await click(getByRole("button", "Einschalten", sheet()));
+        await settle();
+        expect(toasts().at(-1)).toBe(says);
+        cleanup();
+        await show(widget(["clip:30"]));
+      }
+      // Refused with the PC's own sentence: that came as a message already.
+      answers["capture.replay"] = () => undefined;
+      await tap();
+      await armed();
+      await click(getByRole("button", "Einschalten", sheet()));
+      await settle();
+      expect(toasts()).toEqual([]);
+    });
+
+    it("is off again after a long press on a clip key, with one question", async () => {
+      await show(widget(["screen:main", "clip:30"]));
+      expect(key("30 Sekunden").getAttribute("aria-description")).toBe("Gedrückt halten: ausschalten");
+      expect(key("Screenshot").hasAttribute("aria-description")).toBe(false);
+      await hold(key("30 Sekunden"));
+      expect(sheet().textContent).toContain("Clips ausschalten?");
+      expect(sent("capture.clip")).toEqual([]);
+      answers["capture.replay"] = () => { answers["capture.read"] = off(); return { ok: true }; };
+      await armed();
+      await click(getByRole("button", "Ausschalten", sheet()));
+      await settle();
+      expect([sent("capture.replay"), toasts().at(-1)]).toEqual([[{ widget: "w-cap", mode: "off" }], "Clips sind aus."]);
+      expect(text()).toContain("Aus · Einschalten");
+    });
+
+    it("speaks English with what a phone loads", async () => {
+      setLanguage("en");
+      await show(widget(["clip:30"]));
+      await hold(key("30 seconds"));
+      answers["capture.replay"] = () => ({ ok: true });
+      await armed();
+      await click(getByRole("button", "Switch off", sheet()));
+      await settle();
+      expect(toasts().at(-1)).toBe("Clips are off.");
+    });
+
+    it("was never allowed: says what clips are, how to switch them on, and lets the PC ask", async () => {
+      answers["capture.read"] = off({ asked: false });
+      await show(widget(["screen:main", "clip:30"]));
+      await tap();
+      expect(sheet().textContent).toContain("Ein Clip ist ein Video von dem, was am PC gerade passiert ist.");
+      expect([...sheet().querySelectorAll("li")].map((li) => li.textContent)).toEqual(["Öffne am PC in EmberDeck „Einstellungen“ und dort „Aufnahme“.", "Wähle bei „Letzte Sekunden bereithalten“: „Nur in Spielen“ oder „Immer“."]);
+      // The yes itself is given at the PC: no switch here, only the question.
+      expect(queryByRole("button", "Einschalten", sheet())).toBeNull();
+      answers["capture.replay"] = () => ({ ok: true });
+      await click(getByRole("button", "Am PC fragen", sheet()));
+      await settle();
+      expect(sent("capture.replay")).toEqual([{ widget: "w-cap", mode: "ask" }]);
+      expect(getByRole("status", undefined, sheet()).textContent).toBe("Am PC steht jetzt die Frage. Antworte dort.");
+      // Nobody could see it there.
+      answers["capture.replay"] = () => ({ ok: false, error: "hidden" });
+      await click(getByRole("button", "Nochmal fragen", sheet()));
+      await settle();
+      expect(getByRole("status", undefined, sheet()).textContent).toBe("EmberDeck ist am PC gerade nicht zu sehen. Öffne es dort, oder nimm den Weg oben.");
+    });
+
+    it("goes away as soon as somebody has said yes at the PC", async () => {
+      vi.useFakeTimers({ now: 1_800_000_000_000 });
+      answers["capture.read"] = off({ asked: false });
+      await show(widget(["clip:30"]));
+      await click(key("30 Sekunden"));
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(sheet()).toBeTruthy();
+      answers["capture.read"] = () => read({ replay: { state: "waiting", holds: 30 } });
+      await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
+      expect([queryByRole("dialog"), toasts().at(-1)]).toEqual([null, "Clips sind an. Zum Ausschalten hältst du die Clip-Taste gedrückt."]);
+    });
+
+    it("is put right at the PC after a crash", async () => {
+      answers["capture.read"] = off({ reason: "crashed" });
+      await show(widget(["clip:30"]));
+      await tap();
+      expect(sheet().textContent).toContain("Beim letzten Einschalten ist EmberDeck abgestürzt. Deshalb schaltest du Clips am PC wieder ein.");
+      expect([queryByRole("button", "Einschalten", sheet()), getByRole("button", "Am PC fragen", sheet()).tagName]).toEqual([null, "BUTTON"]);
+    });
+
+    it("sends nothing from the PC's picture of a device, and is not there while the PC is locked", async () => {
+      answers["capture.read"] = off();
+      await show(widget(["clip:30"]), "preview");
+      await tap();
+      await armed();
+      await click(getByRole("button", "Einschalten", sheet()));
+      expect(sent("capture.replay")).toEqual([]);
+      cleanup();
+      answers["capture.read"] = () => ({ ...read(), locked: true });
+      await show(widget(["clip:30"]));
+      await hold(key("30 Sekunden"));
+      expect(queryByRole("dialog")).toBeNull();
+    });
   });
 
   it("does not go on counting seconds nobody has confirmed", async () => {
@@ -154,8 +290,9 @@ describe("the capture card on a device", () => {
     expect(sent("capture.shot")).toEqual([]);
   });
 
-  it("uses only the three commands a device has", () => {
-    const code = readFileSync("src/capture/DeviceCapture.tsx", "utf8");
-    expect([...new Set([...code.matchAll(/run\("([\w.]+)"/g)].map(([, method]) => method))].sort()).toEqual(["capture.clip", "capture.read", "capture.shot"]);
+  it("uses only the four commands a device has, and of the switch only the words it may say", () => {
+    const code = ["DeviceCapture.tsx", "DeviceClips.tsx"].map((file) => readFileSync(`src/capture/${file}`, "utf8")).join("\n");
+    expect([...new Set([...code.matchAll(/run\("([\w.]+)"/g)].map(([, method]) => method))].sort()).toEqual(["capture.clip", "capture.read", "capture.replay", "capture.shot"]);
+    expect([...new Set([...code.matchAll(/send\("(\w+)"\)/g)].map(([, mode]) => mode))].sort()).toEqual(["ask", "last", "off"]);
   });
 });

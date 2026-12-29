@@ -114,8 +114,11 @@ export const startBudget = { js: 1_573_500, css: 531_000 };
  * 2,221,502 without it; the panel's start 1,570,421 and 1,566,803, within its budget).
  * JS +18,500 (0.36: a phone's own capture card, capture/DeviceCapture.tsx, loaded with the first such card: every state and word of
  * the PC's keys, captureKeys.ts and captureWords.ts, with their English texts, so both say the same. What only the PC shows of
- * captures stays out, notOnPhoneParts, captureWhy.ts and en-capture-pc.ts; measured JS 2,242,956, CSS 728,013). */
-export const remoteBudget = { js: 2_244_500, css: 736_000 };
+ * captures stays out, notOnPhoneParts, captureWhy.ts and en-capture-pc.ts; measured JS 2,242,956, CSS 728,013).
+ * JS +4,500 (0.36, clips switched on and off from a phone: the question, and what clips are and how to switch them on at the PC, with their
+ * English texts, capture/DeviceClips.tsx, 6.4 kB in a part that loads with the first tap on such a key but is counted here like every
+ * part a phone loads; measured JS 2,247,981, 2,241,623 without it, CSS 728,491; the panel's start 1,572,815, within its budget). */
+export const remoteBudget = { js: 2_249_000, css: 736_000 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path

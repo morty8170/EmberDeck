@@ -8,6 +8,7 @@ export const enCapturePc: Record<string, string> = {
   "Alle zeigen: {count} Tasten, {more} weitere": "Show all: {count} keys, {more} more",
   "Letzte Aufnahme ansehen: {what}": "Look at the last capture: {what}", "Aufnahme ansehen: {what}": "Look at the capture: {what}", "Aufnahme zeigen: {what}": "Show the capture: {what}",
   "Die letzten Sekunden werden bereitgehalten. Zu den Einstellungen „Aufnahme“": "The last seconds are being kept ready. To the settings “Capture”",
+  "„{device}“ hat danach gefragt.": "“{device}” asked for this.",
   "Letzte Sekunden bereithalten: ein- oder ausschalten": "Keep the last seconds ready: switch on or off", "Gedrückt halten: ein- oder ausschalten": "Hold: switch on or off",
   // ---- how a capture ended, for a screen reader (captureSaid.ts) ----
   "Screenshot gespeichert und kopiert": "Screenshot saved and copied",
@@ -37,7 +38,7 @@ export const enCapturePc: Record<string, string> = {
   "Am Netzteil geht es von selbst weiter.": "It continues by itself on mains power.", "Der Bildschirm für Clips fehlt.": "The screen for clips is missing.",
   "Schließ ihn an, oder nimm in den Einstellungen einen anderen.": "Connect it, or choose another one in the settings.", "Das Spiel gibt kein Bild her.": "This game cannot be captured.",
   "Stell es auf „Randloses Fenster“, dann klappt es meistens.": "Set it to “Borderless window”, that usually helps.", "Die Grafikkarte ist belegt.": "The graphics card is busy.",
-  "Ein anderes Programm nutzt sie gerade. EmberDeck versucht es weiter.": "Another program is using it. EmberDeck keeps trying.", "Clips sind aus.": "Clips are off.",
+  "Ein anderes Programm nutzt sie gerade. EmberDeck versucht es weiter.": "Another program is using it. EmberDeck keeps trying.",
   "Beim letzten Einschalten ist EmberDeck abgestürzt.": "EmberDeck crashed the last time it switched them on.", "Nochmal versuchen": "Try again",
   "Clips laufen gerade nicht.": "Clips are not running.", "Es ist mehrmals abgebrochen.": "It stopped several times.",
   "Clips brauchen Windows 11.": "Clips need Windows 11.", "Screenshots gehen auch hier.": "Screenshots work here too.",

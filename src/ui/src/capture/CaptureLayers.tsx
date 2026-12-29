@@ -1,7 +1,7 @@
 // The quiet layers of the capture card: the one question about the last seconds, why something does not work, what is not saved yet,
 // another screen for a key, the last captures, and all keys of a small card. Loaded when the first one opens.
-import { useContext } from "react";
-import { useDeckActions } from "../DeckContext";
+import { useContext, useEffect } from "react";
+import { useDeckActions, useSnapshot } from "../DeckContext";
 import { useWidgetEdit } from "../featureHooks";
 import { t } from "../i18n";
 import { openSettingsTab } from "../IntegrationGuide";
@@ -11,7 +11,7 @@ import { WidgetIdContext } from "../widgetContext";
 import { withOther } from "./captureChoice";
 import "./captureSettings.css";
 import type { WhyTopic } from "./captureKeys";
-import type { CaptureMode, CaptureScreen, CaptureState } from "./captureTypes";
+import { captureState, type CaptureMode, type CaptureScreen, type CaptureState } from "./captureTypes";
 import { onEveryClip, staysInMemory } from "./captureSaid";
 import { CaptureView } from "./CaptureView";
 import { whyWords } from "./captureWhy";
@@ -46,18 +46,26 @@ function Why({ topic, onClose }: { topic: WhyTopic; onClose: () => void }) {
 
 /** The one question, at the first tap on a clip key: nothing of the PC is kept before somebody has said yes here. "Nicht jetzt" changes
  * nothing, so the next tap asks again. */
-function Ask({ memory, onClose }: { memory: number; onClose: () => void }) {
+function Ask({ memory, device, onClose }: { memory: number; device?: string; onClose: () => void }) {
   const { run } = useDeckActions(), say = (mode: CaptureMode) => { void run("capture.replay", { mode }); onClose(); };
   return <QuietLayer title={t("Die letzten Sekunden bereithalten?")} className="cap-ask" onClose={onClose} actions={<>
     <button type="button" onClick={onClose}>{t("Nicht jetzt")}</button>
     <button type="button" onClick={() => say("always")}>{t("Immer")}</button>
     <button type="button" className="main" onClick={() => say("games")}>{t("Nur in Spielen")}</button></>}>
+    {device && <p>{t("„{device}“ hat danach gefragt.", { device })}</p>}
     <p>{t("Dann speichert ein Tipp, was gerade passiert ist.")}</p>
     <p>{onEveryClip()}</p>
     <p>{t("Mit Ton vom PC und Stimmen aus Gesprächen, ohne dein Mikrofon. Sag den anderen Bescheid.")}</p>
     <p>{staysInMemory(memory)}</p>
     <p>{t("Ein Zeichen in der Leiste unten zeigt, wann Sekunden bereitliegen. Tipp darauf, um es auszuschalten.")}</p>
   </QuietLayer>;
+}
+
+/** The same question when a phone or tablet asked for it (ClipAsk.tsx), wherever the deck is. It goes once they are on, whoever did that. */
+export function ClipQuestion({ device, onClose }: { device: string; onClose: () => void }) {
+  const replay = captureState(useSnapshot((s) => s.capture))?.replay, off = replay?.mode === "off";
+  useEffect(() => { if (!off) onClose(); }, [off, onClose]);
+  return off ? <Ask memory={replay.memory} device={device} onClose={onClose} /> : null;
 }
 
 /** A key whose screen is not there: which one instead? A tap on one takes its place on the card. */

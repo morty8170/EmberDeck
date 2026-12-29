@@ -336,6 +336,19 @@ internal sealed class CaptureService : IAsyncDisposable
         return written;
     }
 
+    /// <summary>On again as the person at the PC had it, for somebody who may not give the first yes (a device). Whether they have said yes, and
+    /// that no crash stands against it, is looked at in the same step as the change.</summary>
+    /// <returns>False: only the person at the PC can, and nothing changed.</returns>
+    public bool Resume()
+    {
+        // Asked for first: with a file that cannot be read right now the change would wait and come later by itself.
+        if (_config.Current is not { Asked: true, Crashed: false }) return false;
+        var may = false;
+        _config.Update(c => (may = c is { Asked: true, Crashed: false }) ? c.With(c.LastMode) : c);
+        if (may) { _keeper.Retry(); Touch(); }
+        return may;
+    }
+
     /// <summary>What there is of the last seconds right now.</summary>
     public ReplayStatus Clips => _keeper.Status;
 

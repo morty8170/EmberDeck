@@ -49,8 +49,11 @@ export interface CaptureState {
  * is, and how the last seconds stand. `now`: the PC's clock. */
 export interface DeviceCaptures {
   now: number; screens: Record<string, { place?: CapturePlace; number?: number; missing?: true }>; shots: CaptureState["shots"]; clips: CaptureAbility; locked: boolean;
-  replay: Pick<CaptureState["replay"], "state" | "holds" | "since" | "held" | "place" | "number"> & { reason?: "battery" | "noScreen" };
+  /** `asked`, while they are off: somebody at the PC has said yes before. */
+  replay: Pick<CaptureState["replay"], "state" | "holds" | "since" | "held" | "place" | "number"> & { reason?: "battery" | "noScreen" | "crashed"; asked?: boolean };
 }
+/** What became of a device's switch for them. "never": the yes can only be given at the PC; "hidden": nobody would see the question there. */
+export interface DeviceClips { ok: boolean; error?: "tooFast" | "often" | "never" | "hidden" }
 /** What became of a device's tap. "slow": the PC goes on; "unsaved": it waits there; "often": this device has to wait. */
 export interface DeviceCaptured { ok: boolean; seconds?: number; error?: "tooFast" | "often" | "notReady" | "slow" | "unsaved" | "failed" }
 

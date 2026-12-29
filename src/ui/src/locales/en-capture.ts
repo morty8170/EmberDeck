@@ -24,8 +24,8 @@ export const enCapture: Record<string, string> = {
   "Letzte Aufnahmen": "Recent captures", "Aufnahmen": "Captures",
   "Noch nichts aufgenommen": "Nothing captured yet", "Noch nichts": "Nothing yet",
   // ---- on a phone or tablet (deviceKeys.ts, DeviceCapture.tsx) ----
-  "{name} am PC": "{name} on the PC", "Am PC einschalten": "Switch on at the PC", "PC ist gesperrt": "PC is locked", "Gesperrt": "Locked", "Am PC gespeichert": "Saved on the PC", "Später wieder": "Again later", "Später": "Later",
-  "Clips schaltest du am PC ein.": "Clips are switched on at the PC.", "Dieser Bildschirm ist am PC nicht angeschlossen.": "This screen is not connected to the PC.",
+  "{name} am PC": "{name} on the PC", "PC ist gesperrt": "PC is locked", "Gesperrt": "Locked", "Am PC gespeichert": "Saved on the PC", "Später wieder": "Again later", "Später": "Later",
+  "Gedrückt halten: ausschalten": "Hold: switch off", "Clips sind aus.": "Clips are off.", "Dieser Bildschirm ist am PC nicht angeschlossen.": "This screen is not connected to the PC.",
   "Die letzten Sekunden werden gerade nicht bereitgehalten.": "The last seconds are not being kept right now.", "Nicht gespeichert. Am PC wartet noch eine Aufnahme.": "Not saved. A capture is still waiting at the PC.",
   "Der PC speichert noch.": "The PC is still saving.", "Dieses Gerät hat gerade sehr viel aufgenommen. Später geht es weiter.": "This device has just captured a lot. It can go on later.",
   "Am PC läuft gerade kein Spiel.": "No game is running on the PC.", "Das geht am PC gerade nicht. Warum, steht dort auf der Karte.": "The PC cannot do that right now. The card there says why.",

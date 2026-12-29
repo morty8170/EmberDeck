@@ -4,8 +4,9 @@ namespace EmberDeck.Services.Remote;
 
 // Captures from a phone or tablet, part of "PC-Steuerung" (the entries stand in RemoteCommands.PcControl.cs). A device taps a key of
 // a capture card on its own dashboard, and only one that card has saved. The file stays on the PC, the clipboard as it is; back goes
-// whether it worked. Everything else about captures stays at the PC: whether the last seconds are kept at all, an area, settings,
-// folders, the list and what one does with it.
+// whether it worked. It may switch the last seconds off, and on again once the person at the PC has said yes to them; before that it can only
+// bring up the question there. Everything else about captures stays at the PC: when seconds are kept, an area, settings, folders, the list
+// and what one does with it.
 public sealed partial class RemoteCommandTable
 {
     internal const string TooManyCaptures = "Dieses Gerät hat gerade sehr viel aufgenommen. Später geht es weiter.", CapturesTooFast = "Höchstens eine Aufnahme pro Sekunde.";
@@ -31,6 +32,20 @@ public sealed partial class RemoteCommandTable
 
     /// <summary>"capture.clip": the seconds of one of this card's keys.</summary>
     private Task<JsonNode?> CaptureClip(Call c) => CaptureNow(c, "clip:" + Arg.Int(c.Args, "seconds", 0).ToString(System.Globalization.CultureInfo.InvariantCulture), "clip");
+
+    /// <summary>"capture.replay": the last seconds off, on again, or the question at the PC, from a card with a key for them. On and asking count
+    /// like a clip; off never has to wait, and does nothing where they are off already.</summary>
+    private async Task<JsonNode?> CaptureClips(Call c)
+    {
+        var mode = Arg.Str(c.Args, "mode");
+        if (mode is not ("off" or "last" or "ask")) throw Arg.Invalid("mode");
+        if (!CaptureForDevices.Keys(Config(Offering(c, "capture", null))).Any(key => key.StartsWith("clip:", StringComparison.Ordinal))) throw RemoteRefused.NotGranted();
+        if (_hooks.Clips is not { } change || _hooks.Captures is not { } state) throw RemoteRefused.PcOnly();
+        if (_hooks.SessionLocked()) throw RemoteRefused.Locked();
+        if (mode == "off" && Text(state()["replay"]?["mode"]) == "off") return CaptureForDevices.Yes();
+        if (mode != "off" && Captures.Take(c.Caller.Device.Id, 0, 1) is { } no) return CaptureForDevices.No(no);
+        return await Changing(c, mode switch { "off" => "clips off", "last" => "clips on", _ => "clips ask" }, null, async () => await change(mode, c.Caller.Device.Name));
+    }
 
     private async Task<JsonNode?> CaptureNow(Call c, string key, string word)
     {

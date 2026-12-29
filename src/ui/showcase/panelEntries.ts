@@ -124,7 +124,7 @@ export function deviceCaptures(): { name: string; keys?: string[]; read: DeviceC
   const five = [1, 2, 3, 4, 5].map(hex), numbered: DeviceCaptures["screens"] = Object.fromEntries(five.map((key, i) => [key, { place: "number", number: i + 1 }]));
   return [
     { name: "ready", read: read() }, { name: "one", keys: ["screen:main"], read: read() }, { name: "clip", keys: ["clip:300"], read: read() },
-    { name: "off", read: read({ state: "off", since: undefined }) }, { name: "waiting", read: read({ state: "waiting", since: undefined }) },
+    { name: "off", read: read({ state: "off", since: undefined, asked: true }) }, { name: "crashed", read: read({ state: "off", since: undefined, asked: true, reason: "crashed" }) }, { name: "waiting", read: read({ state: "waiting", since: undefined }) },
     { name: "battery", read: read({ state: "paused", reason: "battery", since: undefined }) }, { name: "locked", read: read({}, { locked: true }) },
     { name: "impossible", read: read({ state: "off", since: undefined }, { clips: "noEncoder" }) }, { name: "missing", keys: ["screen:main", hex(9)], read: read({}, { screens: { "screen:main": { place: "only", number: 1 }, [hex(9)]: { missing: true } } }) },
     { name: "three", keys: [...three, "clip:30"], read: read({}, { screens: placed }) }, { name: "every", keys: ["screen:main", "clip:15", "clip:30", "clip:60", "clip:120", "clip:300"], read: read() },

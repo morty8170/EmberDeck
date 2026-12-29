@@ -101,6 +101,16 @@ public sealed class CaptureWiringTests
     public void Only_a_deck_in_full_screen_takes_its_screen() =>
         Assert.Contains("_captureWorld.Deck(DeckScreenId());", Window, StringComparison.Ordinal);
 
+    /// <summary>A phone that has never been allowed clips only brings up the PC's own question, and only where somebody can see it.</summary>
+    [Fact]
+    public void A_device_that_asks_gets_the_pcs_own_question()
+    {
+        Assert.Contains("Clips = ClipsForDeviceAsync,", Window, StringComparison.Ordinal);
+        Assert.Contains("if (_closed || DeckHidden) return CaptureForDevices.No(\"hidden\");", Window, StringComparison.Ordinal);
+        Assert.Contains("Emit(\"capture.ask\", new { device });", Window, StringComparison.Ordinal);
+        Assert.Contains("CaptureForDevices.Switch(_capture, mode == \"last\", TellClipsOff)", Window, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Only_screens_that_no_saved_profile_uses_are_forgotten() =>
         Assert.Contains("_captureConfig.Prune(key => saved.Uses(\"screen:\" + key), DateTimeOffset.UtcNow);", Between("private void PruneUnused(string json)", "\n    }"), StringComparison.Ordinal);
