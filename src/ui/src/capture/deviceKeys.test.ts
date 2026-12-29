@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { setLanguage } from "../i18n";
 import { cardKeys } from "./captureKeys";
 import type { DeviceCaptures } from "./captureTypes";
+import { captureWords } from "./captureWords";
 import { deviceFace, deviceRead, deviceSays, nextDeviceChange, type Told } from "./deviceKeys";
 
 const NOW = 1_800_000_000_000, AHEAD = 7000; // the PC's clock is 7 s ahead
@@ -73,6 +74,11 @@ describe("a key on a device", () => {
     expect(next(answer(), { key: "clip:30", at: NOW - 900, ended: NOW - 500 })).toBe(1500);
     expect(next(answer(), { key: "clip:30", at: NOW - 900, ended: NOW - 2500 })).toBe(1500);
   });
+});
+
+it("has a word for where the picture goes that fits the smallest tile (a number was cut to “Nr…” there)", () => {
+  expect(captureWords.onPc(["Monitor 2", "Nr. 2"])).toEqual(["Monitor 2 am PC", "Monitor 2", "Nr. 2", "PC"]);
+  expect(captureWords.onPc()).toEqual(["Am PC", "PC"]);
 });
 
 describe("the PC's answer", () => {
