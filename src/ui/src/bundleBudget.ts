@@ -99,10 +99,13 @@ export const startBudget = { js: 1_571_000, css: 531_000 };
  * page that is loaded anew, what has arrived is recognised, names shortened by measuring; measured JS 2,203,794).
  * JS +4,500 (0.36, all of these merged with the mixer's words before the first audio state; measured JS 2,206,437).
  * Not raised for the capture card (0.36): it is the PC's (notOnPhoneParts); a phone loads only its texts of the host, one
- * action's name and, in App.tsx, the deck's message about a capture that went wrong. JS +10,000 (0.36: a button carries the symbol
- * of what it does, on a phone as on the PC; 22 of the 95 symbols, editor/signs.ts, were in no part a phone loads, about 9.7 kB
- * before shrinking. They come with the first card that has such a button. The marks of an import, importMarks.ts and
- * actions/asking.ts, left the phone page for it, 3.5 kB; measured JS 2,216,327). */
+ * action's name and, in App.tsx, the deck's message about a capture that went wrong.
+ * JS +3,000 (0.36, "Vom Handy" on the PC merged on top: its card, sheet, message and settings never load on a phone; what does is
+ * its option in the shared settings, its place in the search and a banner that leaves a text as it is; measured JS 2,211,064,
+ * CSS 728,468).
+ * JS +10,000 (0.36: a button carries the symbol of what it does, on a phone as on the PC; 22 of the 95 symbols, editor/signs.ts,
+ * were in no part a phone loads, about 9.7 kB before shrinking. They come with the first card that has such a button. The marks of
+ * an import, importMarks.ts and actions/asking.ts, left the phone page for it, 3.5 kB; measured JS 2,218,157). */
 export const remoteBudget = { js: 2_220_000, css: 736_000 };
 
 /**
@@ -139,6 +142,9 @@ export const notOnPhoneParts: readonly { module: string; why: string }[] = [
   { module: "capture/CaptureSettings.tsx", why: "the settings area \"Aufnahme\": a device never opens the settings" },
   { module: "capture/captureAnswer.ts", why: "how a screenshot ended, for a button on the PC (capture/shotAnswer.ts): a device gets the host's answer" },
   { module: "phone/PhoneCard.tsx", why: "\"Vom Handy\" (widgets.tsx): what a phone sent stays on the PC and never goes to a device" },
+  { module: "phone/PhoneDesk.tsx", why: "a phone's notification as a message on the PC's deck (App.tsx): no device ever gets one" },
+  { module: "phone/PhoneSheet.tsx", why: "the whole texts of a phone's notifications (phone/PhoneDesk.tsx): App has it on the PC only" },
+  { module: "phone/PhoneSettings.tsx", why: "the settings of \"Vom Handy\" (FeatureSettings.tsx): a device never shows that card" },
   { module: "CardTools.tsx", why: "the tools of a card in the layout editor (Grid.tsx): the panel's; a device never edits a layout" },
   { module: "editor/PanelEditor.tsx", why: "the editor of own widgets (editor/): App opens it on the PC only; a device never edits" },
   { module: "editor/StudioEditor.tsx", why: "the same editor over the window \"Handy & Tablet\" (devices/studio/Studio.tsx): the PC's" },

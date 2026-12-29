@@ -17,7 +17,7 @@ public readonly record struct NotifyReply(JsonObject? Answer, string? Refusal);
 /// came back.</para>
 /// <para><b>One lock per phone</b> covers the number, reading the right and the inbox. Whoever takes a right away stores that
 /// first and then calls <see cref="Sync"/>: a request in progress is dropped with the rest, a later one hears "off".</para>
-/// <para>Nothing of a request is ever logged. Any thread; never the interface's.</para>
+/// <para>Nothing of a request is ever logged. Any thread; <see cref="Handle"/> never on the interface's.</para>
 /// </summary>
 public sealed class RemoteNotices
 {

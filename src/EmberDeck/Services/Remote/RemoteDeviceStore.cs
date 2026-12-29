@@ -42,6 +42,13 @@ public sealed class RemoteDeviceStore
     private bool _unreadable;
     /// <summary>Behind <see cref="GrantsVersion"/>; only ever raised, and written with the list.</summary>
     private int _grantsVersion;
+    /// <summary>A write changed a right or took a device away, and <see cref="RightsChanged"/> has not told it yet.</summary>
+    private bool _untold;
+
+    /// <summary>A device is gone or its rights are others than before, by whatever way: its settings, the one-time raise, 90 days
+    /// without a sign-in. What belongs to a right goes with it (files under way, a phone's notifications). Raised once the
+    /// list is written and outside the lock, so whoever listens may read the list. Any thread.</summary>
+    public event Action? RightsChanged;
 
     /// <summary>remote-devices.bin in this copy's data folder.</summary>
     public RemoteDeviceStore() : this(AppPaths.FilePath(FileName)) { }
@@ -96,6 +103,18 @@ public sealed class RemoteDeviceStore
         }
     }
 
+    /// <summary>How many devices there are, or of how many <paramref name="match"/> is true. Asked in place, so no copy of a key is
+    /// made for it.</summary>
+    /// <exception cref="InvalidOperationException">The file cannot be read right now (German message).</exception>
+    public int Count(Func<RemoteDevice, bool>? match = null)
+    {
+        lock (_gate)
+        {
+            EnsureReadable();
+            return match == null ? _devices.Count : _devices.Count(match);
+        }
+    }
+
     /// <exception cref="InvalidOperationException">The file cannot be read right now (German message).</exception>
     public RemoteDevice? Find(string id)
     {
@@ -134,8 +153,9 @@ public sealed class RemoteDeviceStore
             var next = _devices.ToList();
             next[index] = clean;
             Commit(next);
-            return true;
         }
+        TellRights();
+        return true;
     }
 
     /// <summary>Forgets a device: it can no longer sign in (its key is gone). A failed write throws and keeps the device,
@@ -148,8 +168,9 @@ public sealed class RemoteDeviceStore
             var next = _devices.Where(d => d.Id != id).ToList();
             if (next.Count == _devices.Count) return false;
             Commit(next);
-            return true;
         }
+        TellRights();
+        return true;
     }
 
     /// <summary>Forgets every device and deletes the file (also one that could not be read).</summary>
@@ -157,9 +178,12 @@ public sealed class RemoteDeviceStore
     {
         lock (_gate)
         {
+            // A list that could not be read held devices nobody here knows of.
+            _untold |= _unreadable;
             Commit([]);
             _unreadable = false;
         }
+        TellRights();
     }
 
     /// <summary>A device signed in: last seen now and the size it reported (for "size like the device"; an
@@ -243,11 +267,11 @@ public sealed class RemoteDeviceStore
     public int ChangeAll(Func<RemoteDevice, RemoteDevice> change, int grantsVersion = 0)
     {
         ArgumentNullException.ThrowIfNull(change);
+        var changed = 0;
         lock (_gate)
         {
             EnsureReadable();
             var next = new List<RemoteDevice>(_devices.Count);
-            var changed = 0;
             foreach (var device in _devices)
             {
                 var clean = Checked(change(Copy(device)));
@@ -258,8 +282,9 @@ public sealed class RemoteDeviceStore
             var reached = Math.Max(_grantsVersion, grantsVersion);
             if (changed > 0) Commit(next, reached);
             _grantsVersion = reached;
-            return changed;
         }
+        TellRights();
+        return changed;
     }
 
     /// <summary>What a device said it runs as, fit to keep and show: only letters, digits, space, ".", "·" and "-", at most
@@ -282,23 +307,39 @@ public sealed class RemoteDeviceStore
     /// <summary>Removes devices not seen for more than 90 days; the number removed.</summary>
     public int ExpireInactive(DateTimeOffset now)
     {
+        int removed;
         lock (_gate)
         {
             EnsureReadable();
             var next = _devices.Where(d => now - d.LastSeen <= Inactivity).ToList();
-            var removed = _devices.Count - next.Count;
+            removed = _devices.Count - next.Count;
             if (removed > 0) Commit(next);
-            return removed;
         }
+        TellRights();
+        return removed;
     }
 
-    /// <summary>Writes <paramref name="next"/>, then makes it the current list. Called under the lock.</summary>
+    /// <summary>Writes <paramref name="next"/>, then makes it the current list. Called under the lock; whoever may take a right or
+    /// a device away with it calls <see cref="TellRights"/> after the lock.</summary>
     private void Commit(List<RemoteDevice> next) => Commit(next, _grantsVersion);
 
     private void Commit(List<RemoteDevice> next, int grantsVersion)
     {
         Write(next, grantsVersion);
+        _untold |= _devices.Exists(before => next.Find(d => d.Id == before.Id) is not { } now || !SameRights(now, before));
         _devices = next;
+    }
+
+    /// <summary>Raises <see cref="RightsChanged"/>, if a write gave a reason. Outside the lock.</summary>
+    private void TellRights()
+    {
+        lock (_gate)
+        {
+            if (!_untold) return;
+            _untold = false;
+        }
+        try { RightsChanged?.Invoke(); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("remote-devices", ex); }
     }
 
     /// <summary>Reads the file again if an earlier read failed for a passing reason; throws while it still fails, so an

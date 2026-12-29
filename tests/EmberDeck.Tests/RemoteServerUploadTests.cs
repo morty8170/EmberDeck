@@ -33,6 +33,8 @@ public sealed class RemoteServerUploadTests : IAsyncLifetime
     private readonly RemoteServer _server;
     private readonly System.Collections.Concurrent.ConcurrentBag<IDisposable> _open = [];
     private bool _allowed = true, _listReadable = true;
+    /// <summary>What the PC said to the last session that signed in over the WebSocket.</summary>
+    private JsonObject? _ready;
     private long _free = 100L << 30;
 
     public RemoteServerUploadTests()
@@ -158,7 +160,8 @@ public sealed class RemoteServerUploadTests : IAsyncLifetime
         var nonceS = (string)(await Receive(socket))!["nonceS"]!;
         var nonceC = RemoteCrypto.B64Url(RemoteCrypto.Random(16));
         await SendFrame(socket, new JsonObject { ["t"] = "auth", ["device"] = DeviceId(device), ["nonceC"] = nonceC, ["mac"] = RemoteCrypto.B64Url(RemoteCrypto.Hmac(Key(device), "auth", nonceS, nonceC)) });
-        Assert.Equal("ready", (string)(await Receive(socket))!["t"]!);
+        _ready = await Receive(socket);
+        Assert.Equal("ready", (string)_ready!["t"]!);
         return new Link(RemoteCrypto.Hmac(Key(device), "sess", nonceS, nonceC), host, frame => SendFrame(socket, frame), () => Receive(socket), socket.Abort);
     }
 
@@ -293,6 +296,31 @@ public sealed class RemoteServerUploadTests : IAsyncLifetime
     }
 
     /* ---------------- whole files ---------------- */
+
+    /// <summary>No stand-in on either side: the app's Java code (HostRun.java) sends to this server.</summary>
+    [AndroidJdkFact]
+    public async Task The_android_apps_own_code_sends_files_to_this_host()
+    {
+        await Start();
+        using var app = AndroidAppRun.Begin(DeviceId("A"), RemoteCrypto.B64Url(Key("A")), $"http://127.0.0.1:{_server.Binding!.Port}/");
+        int[] sizes = [0, 1, Full, Full + 1, 5 * Full + 77];
+        Assert.Equal("done 5 Eingang", await app.Ask("files " + string.Join(' ', sizes)));
+        foreach (var size in sizes) Assert.Equal(AndroidAppRun.Content(size), File.ReadAllBytes(Path.Combine(Target, $"Bild \u00FC\U0001F4F7 {size}.jpg")));
+        Assert.Equal(5, Files().Length);
+
+        // The listener stops in the middle and comes back on the same port: the app goes on by itself.
+        const int big = 60_000_000;
+        var port = _server.Binding!.Port;
+        var going = app.Ask("files " + big);
+        while (!Files().Any(f => f.EndsWith(".part", StringComparison.Ordinal))) await Task.Delay(20);
+        await Task.Delay(150);
+        Assert.False(going.IsCompleted);
+        await _server.StopAsync("stopped");
+        await Task.Delay(500);
+        Assert.Equal(RemoteStartResult.Ok, await _server.StartAsync(new RemoteBinding(IPAddress.Loopback, port, false)));
+        Assert.Equal("done 1 Eingang", await going);
+        Assert.Equal(AndroidAppRun.Content(big), File.ReadAllBytes(Path.Combine(Target, $"Bild \u00FC\U0001F4F7 {big}.jpg")));
+    }
 
     [Fact]
     public async Task Two_hundred_megabytes_arrive_whole()
@@ -430,6 +458,24 @@ public sealed class RemoteServerUploadTests : IAsyncLifetime
         Assert.StartsWith("Ungültige Anfrage", (string)(await link.Command("files.begin", "{\"size\":\"x\"}"))["error"]!);
         Assert.Equal("Nur am PC möglich.", (string)(await link.Command("files.open", new { }))["error"]!);
         Assert.Empty(Files());
+    }
+
+    /// <summary>Page and app send only after a true "files". It says what a command would say now, not only that the switch is on:
+    /// an EmberDeck that takes no files never promises to.</summary>
+    [Fact]
+    public async Task The_ready_frame_says_whether_a_file_may_come()
+    {
+        await Start();
+        await SignIn();
+        Assert.True((bool)_ready!["files"]!);
+        _allowed = false;
+        await SignIn();
+        Assert.False((bool)_ready!["files"]!);
+        await using var server = Make(null);
+        await Start(server);
+        Assert.True(_devices.Update(_devices.Find(DeviceId("A"))! with { Files = true }));
+        await SignIn(listener: server.Binding);
+        Assert.False((bool)_ready!["files"]!);
     }
 
     [Fact]

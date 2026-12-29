@@ -15,6 +15,11 @@ import { evenRow } from "./evenRow";
 import { labels, locale, msg, t } from "./i18n";
 import { percentChange } from "./numberFormat";
 import { appRepository } from "./appRepository";
+import { lazyPart } from "./lazyPart";
+import { notOnPhone } from "./notOnPhone";
+
+/** Only on the PC: a phone's card "Vom Handy" has no settings (phone/PhoneSettings.tsx). */
+const PhoneSettings = lazyPart(notOnPhone("phone/PhoneSettings.tsx", () => import("./phone/PhoneSettings").then((m) => m.PhoneSettings)));
 
 type Config = Widget["config"];
 type Props = { widget: Widget; draft: Config; setDraft: (config: Config) => void };
@@ -357,6 +362,7 @@ export function FeatureSettings(props: Props): ReactNode {
     case "markets": return <MarketSettings {...props} />;
     case "github": return <GitHubSettings {...props} />;
     case "friends": return <FriendsSettings {...props} />;
+    case "phone": return <PhoneSettings draft={draft} setDraft={setDraft} />;
     default: return null;
   }
 }

@@ -67,6 +67,47 @@ public sealed class PersistenceTests : IDisposable
         Assert.Equal(AppInfo.Version, JsonNode.Parse(File.ReadAllText(P("profile.json")))!["settings"]!["savedBy"]!.GetValue<string>());
     }
 
+    /// <summary>Windows does not swap a file somebody else has open, not even one that is shared with everybody, when it is the
+    /// previous version. EmberDeck itself reads both to learn what the profile starts (RemoteFolderSources), scanners and backup
+    /// programs do, too. That takes milliseconds; "Nicht gespeichert" would stand there for 30 seconds, and at the end the last
+    /// change would be lost.</summary>
+    [Theory]
+    [InlineData("profile.json", FileShare.ReadWrite | FileShare.Delete)]
+    [InlineData("profile.backup.json", FileShare.ReadWrite | FileShare.Delete)]
+    [InlineData("profile.json", FileShare.Read)]
+    [InlineData("profile.backup.json", FileShare.Read)]
+    public async Task Saving_waits_a_moment_for_whoever_reads_the_profile(string name, FileShare share)
+    {
+        var store = new ProfileStore(_dir);
+        store.Save(Minimal);
+        store.Save(Minimal);
+        var reader = new FileStream(P(name), FileMode.Open, FileAccess.Read, share);
+        var gone = Task.Run(async () => { await Task.Delay(60); await reader.DisposeAsync(); });
+        store.Save(Minimal.Replace("#ffb47a", "#000000"));
+        await gone;
+        Assert.Contains("#000000", File.ReadAllText(P("profile.json")), StringComparison.Ordinal);
+        Assert.Contains("#ffb47a", File.ReadAllText(P("profile.backup.json")), StringComparison.Ordinal);
+        Assert.False(File.Exists(P("profile.json.tmp")));
+    }
+
+    [Fact]
+    public void Saving_gives_up_when_the_profile_stays_held_and_keeps_the_old_state()
+    {
+        var store = new ProfileStore(_dir);
+        store.Save(Minimal);
+        store.Save(Minimal);
+        using (new FileStream(P("profile.backup.json"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            Assert.ThrowsAny<IOException>(() => store.Save(Minimal.Replace("#ffb47a", "#000000")));
+            // The interface waits for this.
+            Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(1));
+        }
+        Assert.Contains("#ffb47a", File.ReadAllText(P("profile.json")), StringComparison.Ordinal);
+        store.Save(Minimal.Replace("#ffb47a", "#000000"));
+        Assert.Contains("#000000", File.ReadAllText(P("profile.json")), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_profile_saved_just_under_the_limit_can_be_read_again()
     {

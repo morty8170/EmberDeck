@@ -31,6 +31,11 @@ internal sealed class FakeIPhone
     /// <summary>Pieces of another program's answer: sent before each answer, and between its pieces.</summary>
     public List<byte[]> Before { get; } = [];
     public byte[][] Between { get; set; } = [];
+    /// <summary>The error code for a request, null: it is answered as usual.</summary>
+    public Func<byte[], byte?>? Refuses { get; set; }
+    /// <summary>The answers come at this pace by this clock, one after the other, when the write has long returned.</summary>
+    public (TimeProvider Clock, int BytesPerSecond)? Pace { get; set; }
+    private Task _sending = Task.CompletedTask;
     /// <summary>Called with every request before it is answered.</summary>
     public Action<byte[]>? OnRequest { get; set; }
     /// <summary>Called with every request when its answer is made up already but not on its way yet.</summary>
@@ -188,15 +193,28 @@ internal sealed class FakeIPhone
                 lock (phone._gate) phone.Requests.Add(command);
                 phone.OnRequest?.Invoke(command);
                 if (_gone) return new AncsWrite(false);
+                if (phone.Refuses?.Invoke(command) is { } code) return new AncsWrite(true, code);
                 if (phone.Mute > 0) { phone.Mute--; return new AncsWrite(true); }
                 var (answer, error) = phone.AnswerTo(command);
                 if (error != null) return new AncsWrite(true, error);
                 phone.OnAnswer?.Invoke(command);
-                if (phone.AnswersLater) _ = Task.Run(async () => { await Task.Delay(5, CancellationToken.None); Send(answer!); }, CancellationToken.None);
+                if (phone.Pace is { } pace) lock (phone._gate) phone._sending = SendAsync(phone._sending, answer!, pace.Clock, pace.BytesPerSecond);
+                else if (phone.AnswersLater) _ = Task.Run(async () => { await Task.Delay(5, CancellationToken.None); Send(answer!); }, CancellationToken.None);
                 else { await Task.Yield(); Send(answer!); }
                 return new AncsWrite(true);
             }
             finally { Interlocked.Decrement(ref _writing); }
+        }
+
+        private async Task SendAsync(Task before, byte[] answer, TimeProvider clock, int pace)
+        {
+            await before;
+            foreach (var piece in answer.Chunk(phone.PieceSize))
+            {
+                await Task.Delay(TimeSpan.FromSeconds(piece.Length / (double)pace), clock);
+                if (_gone) return;
+                DataArrived?.Invoke(piece);
+            }
         }
 
         private void Send(byte[] answer)

@@ -4,7 +4,7 @@ namespace EmberDeck.Services;
 
 /// <summary>
 /// The hosts that serve pictures from memory or from files the host handed out (photos.emberdeck.local, cover.emberdeck.local,
-/// games.emberdeck.local, icons.emberdeck.local) have no folder mapping: WebView2 sends every request nobody answers to the
+/// games.emberdeck.local, icons.emberdeck.local, phone.emberdeck.local) have no folder mapping: WebView2 sends every request nobody answers to the
 /// network, where a .local name is looked up by multicast DNS in the home network. Until 0.26 only picture loads were
 /// intercepted, so a fetch, a frame or a request with a port for such a name left EmberDeck. Now every request for these
 /// names is intercepted: a picture load (img, CSS image) over https goes on to the store and its referrer check, anything

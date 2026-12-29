@@ -10,7 +10,7 @@ export const enCapture: Record<string, string> = {
   "Gespeichert, nicht kopiert": "Saved, not copied", "Nicht kopiert": "Not copied",
   "Bildschirm fehlt": "Screen missing", "Weg": "Gone",
   "Bildschirm neu wählen": "Choose the screen again", "Neu wählen": "Choose again",
-  "Hat nicht geklappt": "That didn't work",
+  "Hat nicht geklappt": "That did not work",
   "Bild ist schwarz": "Picture is black", "Nur Schwarz": "All black",
   "Geht hier nicht": "Not possible here", "Nicht hier": "Not here", "Nein": "No",
   "Letzte Aufnahmen": "Recent captures", "Aufnahmen": "Captures",
@@ -24,7 +24,7 @@ export const enCapture: Record<string, string> = {
   "Screenshot von EmberDeck": "Screenshot of EmberDeck",
   "Screenshot gespeichert und kopiert": "Screenshot saved and copied", "Screenshot gespeichert, nicht kopiert": "Screenshot saved, not copied",
   "Screenshot gespeichert": "Screenshot saved", "Screenshot gespeichert, das Bild ist schwarz": "Screenshot saved, the picture is black",
-  "Der Screenshot hat nicht geklappt": "The screenshot didn't work", "Der Screenshot ist noch nicht gespeichert": "The screenshot is not saved yet",
+  "Der Screenshot hat nicht geklappt": "The screenshot did not work", "Der Screenshot ist noch nicht gespeichert": "The screenshot is not saved yet",
   "Letzte Aufnahme ansehen: {what}": "Look at the last capture: {what}", "Aufnahme ansehen: {what}": "Look at the capture: {what}", "Aufnahme zeigen: {what}": "Show the capture: {what}",
   // ---- what one does with a capture (CaptureParts.tsx, CaptureView.tsx) ----
   "Im Ordner zeigen": "Show in folder", "Im Ordner": "In folder",

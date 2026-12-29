@@ -1372,7 +1372,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
                     admitted = new RemoteSession(RemoteCrypto.B64Url(RemoteCrypto.Random(12)), device, SessionSendAsync, SessionCloseAsync, _viewport,
                         secure: binding.Loopback) { Listener = RemoteListeners.Of(binding), Sign = _auth.Sign, VpnKey = _auth.VpnKeyUsed, FromHome = fromHome };
                     // Ready goes first: whatever the hub publishes comes after it. The remote access's address follows, signed.
-                    admitted.SendControl(ReadyFrame(device, admitted, appShipped, _auth.ReadyMac));
+                    admitted.SendControl(server.ReadyFrame(device, admitted, appShipped, _auth.ReadyMac));
                     if (server.SaysVpn(_client != null || _road) && server.VpnFrame(admitted) is { } vpn) admitted.SendControl(vpn);
                     running.Sessions.TryAdd(admitted, 0);
                     server._hub.Add(admitted);

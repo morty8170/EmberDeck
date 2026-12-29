@@ -54,6 +54,7 @@ public partial class MainWindow
         // The installer's choice of what phones and tablets may do goes into remote.json before the controller reads it.
         AppInfo.TakeInstallerDeviceRights();
         InitRemoteFiles();
+        InitPhone();
         _remoteServer = CreateRemoteServer();
         _remote = new RemoteController(_remoteServer, _remoteHub, _remoteDevices, network, new FirewallRule(),
             Environment.ProcessPath ?? "", AppPaths.Isolated, usb: usb, download: download) { Clients = _remoteClients, ShippedApp = _androidApk };
@@ -91,6 +92,7 @@ public partial class MainWindow
         AppShipped = () => _remote.AppForDevices(),
         Clients = _remoteClients,
         Uploads = _remoteUploads,
+        Notices = _phoneNotices,
     });
 
     /// <summary>A step of the server on the UI thread, in the dispatcher's order; completes when the step is done.</summary>
@@ -165,6 +167,7 @@ public partial class MainWindow
     private void RemoteChanged()
     {
         if (_closed) return;
+        PhonesChanged();
         UpdateRemoteTray();
         EmitRemoteStatus();
     }
@@ -416,6 +419,9 @@ public partial class MainWindow
         _remoteHub.RemoveAll();
         _remote.Dispose();
         _remoteNetwork.Dispose();
+        _filesView.Dispose();
+        // It listens to the lock: before that goes.
+        _phoneInbox.Dispose();
         _sessionLock.Dispose();
     }
 }

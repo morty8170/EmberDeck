@@ -144,9 +144,9 @@ public sealed class RemoteServerTests : IAsyncDisposable
     }
 
     private async Task<RemoteServer> Start(RemoteDeviceStore? devices = null, Func<PairRequest, Task<PairDecision?>>? confirm = null,
-        TimeSpan? signIn = null, RemotePictures? pictures = null, RemoteStatic? files = null)
+        TimeSpan? signIn = null, RemotePictures? pictures = null, RemoteStatic? files = null, RemoteUploads? uploads = null)
     {
-        var server = AsLan(new RemoteServer(_hub, Commands(), devices ?? _devices, _ui.Run, files ?? RemoteStatic.Load(Wwwroot()), pictures ?? Pictures(), confirm));
+        var server = AsLan(new RemoteServer(_hub, Commands(), devices ?? _devices, _ui.Run, files ?? RemoteStatic.Load(Wwwroot()), pictures ?? Pictures(), confirm) { Uploads = uploads });
         if (signIn is { } time) server.SignInTimeout = time;
         _servers.Add(server);
         Assert.Equal(RemoteStartResult.Ok, await server.StartAsync(Lan));
@@ -1306,7 +1306,10 @@ public sealed class RemoteServerTests : IAsyncDisposable
             Files = right == "files" && on,
         };
         Assert.True(_devices.Update(With(true)));
-        var server = await Start();
+        // "files" is said by whoever takes them (RemoteUploads); its folder is never looked at here.
+        var uploads = new RemoteUploads(new RemoteUploadFolder(Path.Combine(_dir, RemoteUploadFolder.FileName), () => throw new InvalidOperationException(), () => null), _devices.Find);
+        _disposables.Add(uploads);
+        var server = await Start(uploads: uploads);
         var signedIn = await SignIn(server);
         Assert.True(signedIn.Ready[right]!.GetValue<bool>());
         foreach (var other in new[] { "pcControl", "discordControl", "agentApprovals", "files" }.Where(o => o != right))

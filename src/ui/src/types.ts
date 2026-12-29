@@ -198,6 +198,8 @@ export interface WidgetConfig {
   /** Capture widget: its keys in the order they were chosen (capture/captureGrammar.ts explains each); missing = the main
    * screen and the last 30 seconds. A key only a newer version knows is kept and not shown. */
   captureKeys?: string[];
+  /** "Vom Handy": the one part it shows (missing: both). */
+  phoneShows?: "notices" | "files";
 }
 export type InterfaceDesign = "classic" | "glass";
 /** How cards look: glass (default), solid surface, clear (only content) or a thin outline. */
@@ -865,9 +867,10 @@ export interface Snapshot {
   hdr?: import("./hdr/hdrStates").HdrScreenState[];
   /** Captures ("Aufnahme"): the screens, what is being taken, how the last one ended. Never sent to a phone or tablet. */
   capture?: import("./capture/captureTypes").CaptureState;
-  /** Notifications that came from the phone (0.36, the notices lane declares their shape). They stay in the memory of this PC
-   * and never go to any device. */
-  phone?: object;
+  /** The notifications of phones (0.36). They stay in the memory of this PC and never go to any device or into a report. */
+  phone?: import("./phone/phoneState").PhoneNotices;
+  /** The files phones and tablets sent, from the first card that shows them on (demand "files"). Never to a device either. */
+  files?: import("./phone/phoneState").PhoneFiles;
 }
 /** An EmberDeck part Windows may stop: "restart" (EmberDeck.exe: start, autostart, after updates), "cpuSensor" (the
  * service for CPU temperature and FPS), "uninstaller", "update" (the update installer), "modules" (libraries

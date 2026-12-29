@@ -114,6 +114,8 @@ public partial class MainWindow
             await CollectHardwareDetailsAsync(state, Part);
             // Captures push their changes themselves (MainWindow.Capture.cs); built again only after one.
             Part("capture", "capture", _capture.Version, false, _capture.State);
+            // What came from a phone, for the card "Vom Handy" (MainWindow.Phone.cs).
+            CollectPhone(Part, carried);
             // Discord's voice state comes by events; it is read again only while something needs it (every 30 s).
             if (!_discordProbe && (HostSchedule.DiscordDue(_discordReadAt, DateTimeOffset.UtcNow, DiscordWanted()) || DiscordStarted())) ProbeDiscordAsync().Forget("discord-probe");
             var activity = await BoundedAsync("activity", _activityRead is { IsCompleted: false } ? _activityRead : _activityRead = Task.Run<object?>(ActivityService.Read), null);
@@ -281,6 +283,8 @@ public partial class MainWindow
             _hardware.StorageShown = () => _demand.Active("storage");
             if (first && _storageLast == null) _storageRead.Open(() => StartStorageRead(_lastSensors));
         }
+        // Received files: their list and small pictures only while a card shows them; each renewal looks at the folder again.
+        if (topic == "files") _filesView.Want(_demand.Active("files"));
         // Somebody looks at the batteries: a receiver that was silent is asked again soon.
         if (first && topic == "batteries") _batteries.Wake();
         // The first request does not wait for the next 2-second poll. Opening the KI-Center or showing an agent widget
