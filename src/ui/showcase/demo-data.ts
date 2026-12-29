@@ -139,6 +139,9 @@ export const sensorBase = [
   { id: "/intelcpu/0/power/0", name: "CPU Package", group: "Intel Core i7-14700K", kind: "Power", unit: "W", value: 64, wobble: 14 },
   { id: "/gpu-demo/0/smalldata/1", name: "GPU Memory Used", group: "NVIDIA GeForce RTX 4070", kind: "SmallData", unit: "MB", value: 5120, wobble: 60 },
   { id: "/gpu-demo/0/smalldata/2", name: "GPU Memory Total", group: "NVIDIA GeForce RTX 4070", kind: "SmallData", unit: "MB", value: 12282, wobble: 0 },
+  { id: "/gpu-demo/0/load/vram", name: "VRAM belegt", group: "NVIDIA GeForce RTX 4070", kind: "Load", unit: "%", value: 42, wobble: 1 },
+  { id: "/gpu-demo/0/vram/used", name: "VRAM belegt", group: "NVIDIA GeForce RTX 4070", kind: "Data", unit: "GB", value: 5, wobble: .1 },
+  { id: "/gpu-demo/0/vram/total", name: "VRAM gesamt", group: "NVIDIA GeForce RTX 4070", kind: "Data", unit: "GB", value: 12, wobble: 0 },
   { id: "/gpu-demo/0/clock/0", name: "GPU Core", group: "NVIDIA GeForce RTX 4070", kind: "Clock", unit: "MHz", value: 2475, wobble: 60 },
   { id: "/gpu-demo/0/clock/1", name: "GPU Memory", group: "NVIDIA GeForce RTX 4070", kind: "Clock", unit: "MHz", value: 10501, wobble: 0 },
   { id: "/gpu-demo/0/power/0", name: "GPU Package", group: "NVIDIA GeForce RTX 4070", kind: "Power", unit: "W", value: 118, wobble: 25 },
@@ -148,7 +151,7 @@ export const sensorBase = [
 ];
 /** Values while the demo game runs (Gaming view). */
 export const sensorGaming: Record<string, number> = {
-  "windows/cpu/load": 41, "/gpu-demo/0/load/0": 93, "/gpu-demo/0/load/3": 71, "/gpu-demo/0/temperature/0": 68,
+  "windows/cpu/load": 41, "/gpu-demo/0/load/0": 93, "/gpu-demo/0/load/3": 71, "/gpu-demo/0/smalldata/1": 8700, "/gpu-demo/0/load/vram": 71, "/gpu-demo/0/vram/used": 8.5, "/gpu-demo/0/temperature/0": 68,
   "windows/ram/load": 58, "windows/ram/used": 18.6, "/intelcpu/0/temperature/16": 64,
 };
 

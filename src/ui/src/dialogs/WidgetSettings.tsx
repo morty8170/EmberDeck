@@ -9,7 +9,7 @@ import { showing } from "../editor/shortcuts/shows";
 import { LivePreview, useDashboardArea } from "./LibraryPreview";
 import "./widgetLibrary.css";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, Blocks, Check, ChevronRight, Copy, MousePointer2, Move, Palette, Plus, RotateCcw, SlidersHorizontal, Trash2, TriangleAlert, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Blocks, Check, ChevronRight, Copy, MousePointer2, Move, Palette, Plus, Trash2, X } from "lucide-react";
 import { controlTiles, type CardStyle, type ControlTile, type Mode, type Widget } from "../types";
 import { useDeckActions, useProfile, useSnapshotOf } from "../DeckContext";
 import { freePosition, minSize, overlaps, uid, widgetCatalog } from "../profile";
@@ -28,11 +28,9 @@ import { useRadioGroup } from "../radioGroup";
 import { SleepFadeSetting } from "../SleepTimer";
 import { ActionPicker } from "../CustomWidget";
 import { editorKind, editWidget } from "../editor/entrances";
-import { sensorDisplaySeconds, sensorDisplaySteps } from "../sensorDisplay";
 import { useHaCatalog } from "../haInterest";
 import { labels, msg, t } from "../i18n";
 import { shownTiles } from "../newer";
-import { num, withUnit } from "../numberFormat";
 import { emWidth } from "../textWidth";
 import { colorName, widgetAccents } from "../colorName";
 import { IntegrationGuide } from "../IntegrationGuide";
@@ -43,7 +41,6 @@ import { ChoiceChips, ChoiceList, Stepper, Toggle } from "./controls";
 import { usePanelTarget } from "./raster";
 import { highlightLabel } from "./searchHit";
 import { addBreadcrumb } from "../report/breadcrumbs";
-import { hostRole } from "../transport";
 import { choiceOf } from "../mixer";
 import { MixerApps } from "../widgets/mixerAppsParts";
 import { visualizerLabels, visualizerStyles } from "../bars";
@@ -51,6 +48,9 @@ import { lazyPart } from "../lazyPart";
 import { notOnPhone } from "../notOnPhone";
 
 const CaptureCardSettings = lazyPart(notOnPhone("capture/CaptureCardSettings.tsx", () => import("../capture/CaptureCardSettings").then((m) => m.CaptureCardSettings)));
+/** The hardware card's own options, for the same reason in a file of their own. */
+const sensorOptions = notOnPhone("dialogs/SensorOptions.tsx", () => import("./SensorOptions"));
+const SensorLook = lazyPart(() => sensorOptions().then((m) => m.SensorLook)), SensorChoice = lazyPart(() => sensorOptions().then((m) => m.SensorChoice));
 
 /** Window event: open the settings of one card on the Start pages and mark an option (the settings search, for options
  * each card keeps for itself). Detail: { id, focus }. */
@@ -63,7 +63,7 @@ export function openWidgetSettings(id: string, focus: string) {
 const hotkeyLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
 const controlTileLabels: Record<ControlTile, string> = labels({ volume: msg("Lautstärke"), oled: msg("OLED-Schutz"), mic: msg("Mikro stumm"), dnd: msg("Nicht stören"), lock: msg("Sperren"), sleep: msg("Energiesparen"), restart: msg("Neu starten"), shutdown: msg("Herunterfahren"), powerplan: msg("Energieplan"), brightness: msg("Helligkeit") });
 
-function Fold({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
+export function Fold({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
   return <details className="widget-section u-fold"><summary>{icon}<strong>{title}</strong>
     <ChevronRight className="widget-section-chevron" size={18} /></summary>{children}</details>;
 }
@@ -87,7 +87,7 @@ function useSettingsCrumb(kind: Widget["kind"]) {
 }
 /** What can be chosen from a long list. In the dialog it rolls in a box of its own. Beside the device (`short`) it rolls with
  * all the other options, so it begins with the first few and what is chosen; the search or one tap brings the rest. */
-function LongList<T>({ className, items, short, chosen, children, none }: { className: string; items: readonly T[]; short: boolean; chosen?: (item: T) => boolean; children: (item: T) => ReactNode; none?: ReactNode }) {
+export function LongList<T>({ className, items, short, chosen, children, none }: { className: string; items: readonly T[]; short: boolean; chosen?: (item: T) => boolean; children: (item: T) => ReactNode; none?: ReactNode }) {
   const box = useRef<HTMLDivElement>(null), [all, showAll] = useState(!short), shown = all ? items : items.filter((item, i) => i < 8 || chosen?.(item));
   const rest = () => {
     const before = new Set(box.current!.children);
@@ -145,11 +145,9 @@ function useConfigDraft(widget: Widget, phone: boolean, write: (config: Config) 
 function WidgetOptions({ widget, draft, setDraft, preview, place }: {
   widget: Widget; draft: Config; setDraft: (next: Config) => void; preview?: ReactNode; place?: ReactNode;
 }) {
-  const { toast, run } = useDeckActions();
-  const resetRange = async () => { if (await run("sensors.resetRange", {})) toast(t("Min/Max beginnt neu mit den aktuellen Werten.")); };
+  const { toast } = useDeckActions();
   const profile = useProfile();
-  const snapshot = useSnapshotOf("claude", "codex", "dashboardDeviceName", "monitors", "sensors");
-  const [search, setSearch] = useState("");
+  const snapshot = useSnapshotOf("claude", "codex", "dashboardDeviceName", "monitors");
   // Tiles of a later version stay chosen beside the ones offered here (newer.ts).
   const tiles = shownTiles(draft);
   const toggleTile = (id: ControlTile) => {
@@ -159,53 +157,6 @@ function WidgetOptions({ widget, draft, setDraft, preview, place }: {
   };
   const hotkeyRadios = useRadioGroup(hotkeyLetters, String.fromCharCode(draft.hotkey ?? 79));
   const spec = widgetCatalog[widget.kind];
-  const sensorOptions = widget.kind === "sensors" && <>
-    <Fold icon={<TriangleAlert size={20} />} title={t("Warnschwelle für % und °C") + " · " + (draft.warning == null ? t("Aus") : draft.warning)}>
-      <div className="form-row">
-        <Stepper label={t("Warnschwelle für % und °C")} value={draft.warning} min={0} max={200} step={5} offLabel={t("Aus")} start={80}
-          onChange={(warning) => setDraft({ ...draft, warning })} />
-      </div>
-    </Fold>
-    <Fold icon={<SlidersHorizontal size={20} />} title={t("Sensoren auswählen")}>
-      <label className="field">
-        {t("Sensoren auswählen")}<input
-          placeholder={t("Suchen, z. B. GPU")}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-      </label>
-      <p className="muted">
-        {t("Ohne Auswahl: CPU, GPU und RAM. Sensoren ohne Messwert bleiben als „Nicht verfügbar“ sichtbar.")}</p>
-      <LongList className="sensor-picker" short={!place} chosen={(sensor) => !!draft.sensorIds?.includes(sensor.id)}
-        items={snapshot.sensors.filter((s) => `${t(s.group)} ${t(s.name)}`.toLowerCase().includes(search.toLowerCase()))}>
-          {(sensor) => (
-            <label key={sensor.id} className="check-row">
-              <input
-                type="checkbox"
-                checked={draft.sensorIds?.includes(sensor.id) ?? false}
-                onChange={(e) =>
-                  setDraft({
-                    ...draft,
-                    sensorIds: e.target.checked
-                      ? [...(draft.sensorIds ?? []), sensor.id]
-                      : (draft.sensorIds ?? []).filter(
-                          (id) => id !== sensor.id,
-                        ),
-                  })
-                }
-              />
-              <span>
-                <strong>{t(sensor.name)}</strong>
-                <small>{t(sensor.group)}</small>
-              </span>
-              {/* Without administrator rights many CPU clock and core sensors have no value, and a resting drive has none: say why instead of "—". */}
-              {sensor.value === null ? <span className="muted" title={t("Gerade kein Wert. Manche Sensoren brauchen Administratorrechte oder den EmberDeck-Dienst; ruhende Laufwerke weckt EmberDeck nicht auf.")}>{t("kein Wert")}</span>
-                : <span>{withUnit(num(sensor.value, 1), sensor.unit)}</span>}
-            </label>
-          )}
-      </LongList>
-    </Fold>
-  </>;
   const primary = <>
     {widget.kind === "controls" && <div className="field">
       <span className="field-label">{t("Kacheln")}</span>
@@ -222,23 +173,7 @@ function WidgetOptions({ widget, draft, setDraft, preview, place }: {
       options={[["group", t("Alle als Gruppe")], ...Object.entries(powerActions).map(([id, a]) => [id, a.title] as const)] as const}
       onChange={(action) => setDraft({ ...draft, powerAction: action === "group" ? undefined : action as import("../power").PowerAction })} />}
     {editorKind(widget.kind) && <button className="primary-button builder-open" onClick={() => editWidget({ id: widget.id, device: !place })}><Blocks size={18} />{widget.kind === "shortcuts" ? t("Shortcuts bearbeiten") : t("Widget bearbeiten")}</button>}
-    {widget.kind === "sensors" && (
-      <>
-        <ChoiceChips label={t("Darstellung")} value={draft.display ?? "bars"}
-          options={[["bars", t("Werte & Balken")], ["numbers", t("Zahlenwerte")], ["graph", t("Verlauf")]] as const}
-          onChange={(display) => setDraft({ ...draft, display })} />
-        <Toggle label={t("Modellnamen zeigen")} detail={t("Bei wenig Platz werden die Namen gekürzt. Ohne Modellnamen siehst du CPU, GPU und RAM.")}
-          checked={draft.hardwareNames ?? true} onChange={(hardwareNames) => setDraft({ ...draft, hardwareNames: hardwareNames ? undefined : false })} />
-        <Toggle label={t("Min/Max-Temperatur zeigen")} detail={t("Tiefst- und Höchstwerte seit dem Start von EmberDeck.")}
-          checked={draft.showRange ?? false} onChange={(showRange) => setDraft({ ...draft, showRange: showRange || undefined })} />
-        {draft.showRange && hostRole() === "panel" && <button className="secondary-button sensor-range-reset" onClick={() => void resetRange()}>
-          <RotateCcw size={16} />{t("Min/Max zurücksetzen")}</button>}
-        <ChoiceChips label={t("Anzeige alle")} value={sensorDisplaySeconds(draft.pollSeconds)}
-          options={sensorDisplaySteps.map((s) => [s, `${s} s`] as const)}
-          onChange={(pollSeconds) => setDraft({ ...draft, pollSeconds })} />
-        <p className="muted">{t("Die Anzeige folgt dem gewählten Intervall. Messung bei sichtbarer Sensorkarte etwa alle 2 Sekunden, sonst alle 15 Sekunden. Kurze Spitzen können dann fehlen.")}</p>
-      </>
-    )}
+    {widget.kind === "sensors" && <SensorLook draft={draft} setDraft={setDraft} />}
     <FeatureSettings widget={widget} draft={draft} setDraft={setDraft} />
     {/* Only for the PC's own card: on a phone or tablet it stays a calm tile. */}
     {widget.kind === "capture" && place && <CaptureCardSettings keys={draft.captureKeys} onChange={(captureKeys) => setDraft({ ...draft, captureKeys })} />}
@@ -302,7 +237,7 @@ function WidgetOptions({ widget, draft, setDraft, preview, place }: {
     <div className={place ? "u-config" : "u-config card-config"}>
       <div className={place ? "u-primary" : "card-config-own"}>{primary}</div>
       <div className={place ? "u-more" : "card-config-more"}>
-        {preview}{sensorOptions}
+        {preview}{widget.kind === "sensors" && <SensorChoice draft={draft} setDraft={setDraft} short={!place} />}
         {/* What belongs to this widget comes first; the look every widget has is one tap away, the long press below. */}
         <details className="widget-section">
           <summary><Palette size={20} /><ChevronRight size={18} aria-hidden="true" className="widget-section-chevron" /><strong>{t("Aussehen")}</strong><small>{t("Beschriftung, Kartenstil, Akzentfarbe, Titelzeile")}</small></summary>

@@ -1,13 +1,13 @@
 // System and hardware: the sensor card (numbers, bars or graphs from Windows and LibreHardwareMonitor).
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { Activity } from "lucide-react";
 import { useProfile, useSnapshot } from "../DeckContext";
 import { shownLayoutForm } from "../deviceLayouts";
-import { CpuIcon, GpuIcon, RamIcon } from "../DeckIcons";
+import { CpuIcon, GpuIcon, RamIcon, VramIcon } from "../DeckIcons";
 import { nameWidth } from "../evenRow";
 import { useDemand } from "../featureHooks";
 import { sensorDisplayDue } from "../sensorDisplay";
-import { defaultSensorIds, graphicsTemperature, mainGpuLoad, processorTemperature, sameCardSensors, thresholdUnit } from "../hardware";
+import { defaultSensorIds, graphicsTemperature, isVramLoad, mainGpuLoad, memoryInUse, processorTemperature, sameCardSensors, thresholdUnit, vramLoad } from "../hardware";
 import { cellLabels, columnLabels, gpuSensorLabels, hardwareLabels } from "../hardwareNames";
 import { FitLabel } from "../FitLabel";
 import type { Sensor, Widget } from "../types";
@@ -99,26 +99,35 @@ export function SensorWidget({ widget }: { widget: Widget }) {
   const display = widget.config.display ?? (device && shownLayoutForm(profile) === "phone" ? "graph" : "bars");
   const graph = display === "graph";
   const showRange = widget.config.showRange === true;
+  // The graphics memory as a fourth part, beside the graphics card whose load is shown.
+  const showVram = widget.config.showVram === true && !widget.config.sensorIds?.length, vram = useRef<string>(undefined);
   // While the card is shown the host measures with every update (otherwise only every 15 s for the warnings).
   useDemand("sensors");
   const snapshot = useSnapshot((s) => ({ sensors: s.sensors, hardwareNames: s.hardwareNames }),
-    graph ? (a, b) => a.sensors === b.sensors && a.hardwareNames === b.hardwareNames : sameCardSensors(widget.config.sensorIds));
+    graph ? (a, b) => a.sensors === b.sensors && a.hardwareNames === b.hardwareNames : sameCardSensors(widget.config.sensorIds, showVram));
   // The host marks shown values older than 10 s (a sensor read that hangs or fails): then they are greyed and dated.
   const staleSince = useSnapshot((s) => s.sensorsStale ? s.sensorsAt ?? 0 : null);
   // Why the sensors fail (the host's reason, e.g. "Die Sensoren antworten nicht."), shown in the card itself.
   const sensorError = useSnapshot((s) => s.sensorError);
   const [sensors, setSensors] = useState<Sensor[]>([]);
-  const last = useRef(0);
+  const last = useRef(0), chosenBy = useRef(widget.config);
   const samples = useRecentReadings<Record<string, number[]>>(`sensors ${widget.id}`, () => ({}));
   // The rows (load bars or graphs, temperatures) are the card on every device as on the PC; the phone page steps them down
   // through its fit levels (remote/fitLevel.ts). They were tiles on a device in 0.31.0, which hid them (0.31.1).
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!sensorDisplayDue(Date.now() - last.current, widget.config.pollSeconds))
+    // Another choice counts at once, also between two readings.
+    if (chosenBy.current === widget.config && !sensorDisplayDue(Date.now() - last.current, widget.config.pollSeconds))
       return;
+    chosenBy.current = widget.config;
     last.current = Date.now();
     const preferred = widget.config.sensorIds;
     const defaults = defaultSensorIds(snapshot.sensors);
+    if (showVram) {
+      // Once there it keeps its place, also for a reading without the graphics card.
+      vram.current = vramLoad(snapshot.sensors, defaults[1])?.id ?? vram.current;
+      if (vram.current) defaults.push(vram.current);
+    }
     const selected = (preferred?.length ? preferred : defaults).map(
       (id) =>
         snapshot.sensors.find((s) => s.id === id) ?? {
@@ -140,7 +149,7 @@ export function SensorWidget({ widget }: { widget: Widget }) {
 
       }
     samples.keep();
-  }, [snapshot.sensors, widget.config, samples]);
+  }, [snapshot.sensors, widget.config, samples, showVram]);
   if (!sensors.length)
     return (
       <Empty
@@ -150,25 +159,22 @@ export function SensorWidget({ widget }: { widget: Widget }) {
       />
     );
   // Model name, symbol and temperature only for the main load rows; another GPU sensor is named by itself.
-  const categoryOf = (sensor: Sensor) => sensor.id === "windows/cpu/load" ? "CPU" : sensor.id === "windows/ram/load" ? "RAM" : mainGpuLoad(sensor) ? "GPU" : null;
+  const categoryOf = (sensor: Sensor) => sensor.id === "windows/cpu/load" ? "CPU" : sensor.id === "windows/ram/load" ? "RAM" : isVramLoad(sensor.id) ? "VRAM" : mainGpuLoad(sensor) ? "GPU" : null;
   const temperatureOf = (sensor: Sensor) => {
     const category = categoryOf(sensor);
     return category === "CPU" ? processorTemperature(snapshot.sensors) : category === "GPU" ? graphicsTemperature(snapshot.sensors.filter((s) => deviceOf(s) === deviceOf(sensor)), sensor.group) : undefined;
   };
-  const ramUsed = snapshot.sensors.find(s => s.id === "windows/ram/used")?.value;
-  const ramTotal = snapshot.sensors.find(s => s.id === "windows/ram/total")?.value;
   const namesOf = (sensor: Sensor) => {
     const category = categoryOf(sensor);
     return category ? columnLabels(hardwareLabels(category, sensor, snapshot, widget.config.hardwareNames ?? true), category) : [];
   };
   const noteOf = (temperature?: Sensor) => temperature && /hot.?spot/i.test(temperature.name) ? " · Hotspot" : "";
-  const memoryText = (used: number) => `${num(used, 1)} / ${Math.round(ramTotal!)} ${t("GB")}`;
   /** What stands beside a cell's load, the longest wording first. */
   const besideOf = (sensor: Sensor): string[] => {
-    const category = categoryOf(sensor), temperature = temperatureOf(sensor);
+    const category = categoryOf(sensor), temperature = temperatureOf(sensor), memory = memoryInUse(snapshot.sensors, sensor.id);
     if (temperature?.value != null) return [...new Set([noteOf(temperature), ""].map((note) => `${whole(temperature.value!)} °C${note}`)), `${whole(temperature.value)}°`];
     if (category === "CPU") return [t("Temperatur fehlt · Details"), t("Temperatur fehlt"), "— °C"];
-    if (category === "RAM" && ramUsed != null && ramTotal != null) return [memoryText(ramUsed), memoryText(ramUsed).replace(" / ", "/"), `${num(ramUsed, 1)} ${t("GB")}`, `${whole(ramUsed)} ${t("GB")}`, ""];
+    if (memory) return [memory.text, memory.text.replace(" / ", "/"), `${num(memory.used, 1)} ${t("GB")}`, `${whole(memory.used)} ${t("GB")}`, ""];
     return sensor.value === null ? [t("Nicht verfügbar"), ""] : [""];
   };
   const rangeOf = (sensor: Sensor) => {
@@ -182,6 +188,8 @@ export function SensorWidget({ widget }: { widget: Widget }) {
   const columns = parts || (graph && !chosen);
   const rangeLine = columns && sensors.some(rangeOf);
   const rows = (list: ReactNode[]) => parts ? <div className="part-cells">{list}</div> : list;
+  // With the graphics memory the three cells of a device become four, each as large as on a card for three (systemCards.css).
+  const framed = (list: ReactElement) => parts && sensors.length > 3 ? <div className="parts-four"><div className="parts-frame">{list}</div></div> : list;
   // How wide the cells' longest names and readings are (in em): their letters grow only as far as those fit.
   const widest = (texts: (string | undefined)[]) => Math.max(1, ...texts.map((text) => nameWidth(text ?? "", 1)));
   const failure = sensorError && `${t(sensorError)} · ${t("Details")}`;
@@ -194,9 +202,9 @@ export function SensorWidget({ widget }: { widget: Widget }) {
     {details}
   </>;
   const room = parts ? { "--name": widest(sensors.map((sensor) => namesOf(sensor).slice(0, -1)[0])),
-    "--beside": widest([...sensors.map((sensor) => besideOf(sensor)[0]), ramTotal != null ? memoryText(ramTotal) : ""]),
+    "--beside": widest(sensors.flatMap((sensor) => { const total = memoryInUse(snapshot.sensors, sensor.id)?.total; return [besideOf(sensor)[0], total ? `${num(total, 1)} / ${Math.round(total)} ${t("GB")}` : ""]; })),
     "--notice": widest([failure || source]) } as CSSProperties : undefined;
-  return (
+  return framed(
     <div
       ref={root}
       className={`sensor-list ${graph ? "graphs" : ""} ${parts ? `sensor-parts ${display}` : !chosen ? "default-sensors" : ""} ${staleSince !== null ? "stale" : ""}`}
@@ -208,17 +216,17 @@ export function SensorWidget({ widget }: { widget: Widget }) {
       {rows(sensors.map((sensor) => {
         const category = categoryOf(sensor);
         const gpuSensor = !category && sensor.id.startsWith("/gpu-");
-        const Icon = category === "CPU" ? CpuIcon : category === "RAM" ? RamIcon : category === "GPU" ? GpuIcon : Activity;
+        const Icon = category === "CPU" ? CpuIcon : category === "RAM" ? RamIcon : category === "GPU" ? GpuIcon : category === "VRAM" ? VramIcon : Activity;
         const temperature = temperatureOf(sensor);
         const target = detailOf(sensor);
         const names = namesOf(sensor);
         const temperatureText = temperature?.value != null ? `${whole(temperature.value)} °C` : null;
         const temperatureNote = noteOf(temperature);
-        const memory = category === "RAM" && ramUsed != null && ramTotal != null ? { used: num(ramUsed, 1), total: Math.round(ramTotal) } : null;
+        const memory = memoryInUse(snapshot.sensors, sensor.id);
         // The button over the row says what the row shows: the part with its model, and the temperature or memory beside
         // the load. Flat rows leave those two out for the eye (display: none), the name keeps them.
         const rowName = [...new Set([category, names[0]])].filter(Boolean).join(", ") || (gpuSensor ? `${gpuSensorLabels(sensor)[0]}, ${sensor.group}` : t(sensor.name));
-        const details = [parts && sensor.value === null && t("Nicht verfügbar"), temperatureText && temperatureText + temperatureNote, rangeOf(sensor), memory && `${memory.used} / ${memory.total} ${t("GB")}`].filter(Boolean);
+        const details = [parts && sensor.value === null && t("Nicht verfügbar"), temperatureText && temperatureText + temperatureNote, rangeOf(sensor), memory?.text].filter(Boolean);
         const openName = t("Details zu {name}", { name: rowName }) + (details.length ? `: ${details.join(", ")}` : "");
         const opens = target && <button type="button" className="sensor-open" aria-haspopup="dialog" data-detail={target.section}
           aria-label={openName} onClick={(event) => open(target, event.currentTarget)} />;
@@ -243,7 +251,7 @@ export function SensorWidget({ widget }: { widget: Widget }) {
               </small>}
             </strong>;
         const heat = temperatureText && <span className="sensor-detail">{temperatureText}{temperatureNote && <span className="detail-note">{temperatureNote}</span>}</span>;
-        const use = memory && <span className="sensor-detail ram" title={`${memory.used} / ${memory.total} ${t("GB")}`}>{memory.used}<span className="ram-total"> / {memory.total}</span> {t("GB")}</span>;
+        const use = memory && <span className="sensor-detail ram" title={memory.text}>{num(memory.used, 1)}<span className="ram-total"> / {Math.round(memory.total)}</span> {t("GB")}</span>;
         const missingHeat = category === "CPU" && temperature?.value == null;
         const blankDetail = columns && category !== "CPU" && sensor.value !== null && !temperatureText && !memory && <BlankLine className="sensor-detail" />;
         const range = <>
@@ -264,7 +272,7 @@ export function SensorWidget({ widget }: { widget: Widget }) {
         if (parts) {
           const beside = besideOf(sensor);
           return (
-          <div className={target ? "sensor-row opens" : "sensor-row"} key={sensor.id}>
+          <div className={target ? "sensor-row opens" : "sensor-row"} key={sensor.id} data-part={category ?? undefined}>
             {opens}
             {/* Which part it is always shows, its model as far as it fits. */}
             <div className="part-head">
@@ -285,7 +293,7 @@ export function SensorWidget({ widget }: { widget: Widget }) {
           );
         }
         return (
-        <div className={target ? "sensor-row opens" : "sensor-row"} key={sensor.id}>
+        <div className={target ? "sensor-row opens" : "sensor-row"} key={sensor.id} data-part={category ?? undefined}>
           {opens}
           {category && <Icon className="sensor-symbol" size={36} strokeWidth={1.5} aria-hidden="true" />}
           {category && names.length > 1 && <span className="sensor-type" aria-hidden="true"><Icon size={20} />{category}</span>}

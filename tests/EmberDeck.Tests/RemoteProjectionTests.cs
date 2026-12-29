@@ -560,6 +560,8 @@ public sealed partial class RemoteProjectionTests
             "/amdcpu/0/temperature/2", "/intelcpu/0/load/0", "/gpu-nvidia/0/load/0", "/gpu-amd/1/clock/1", "/gpu-intel/0/load/0",
             "/nvme/0/temperature/0", "/ssd/1/load/30", "/hdd/2/data/32", "/memory/dimm/0/temperature/0", "/ram/data/0", "/vram/data/0",
             "/gpu-nvidia/0/smalldata/3", "/gpu-nvidia/0/fan/1", "/gpu-nvidia/0/throughput/1",
+            // The graphics memory (HardwareService.AddGraphicsMemory).
+            "/gpu-amd/0/load/vram", "/gpu-amd/0/vram/used", "/gpu-amd/0/vram/total",
         })
             Assert.Equal(id, ProjectedSensorId(id));
         // ... everything else becomes a handle: a device path (also in upper case), a drive letter, a four-digit index,
@@ -599,11 +601,12 @@ public sealed partial class RemoteProjectionTests
     public void Sensor_and_drive_choices_need_the_data_area_System()
     {
         // Review U3, I1 and ruling R46: the chosen sensors (structured ids) and drives of a widget only with System.
-        var profile = Profile(Widget("w1", "sensors", """{"sensorIds":["/gpu-nvidia/0/load/0","windows/ram/load"],"storageDrives":["C:\\","D:\\"],"display":"graph"}"""));
+        var profile = Profile(Widget("w1", "sensors", """{"sensorIds":["/gpu-nvidia/0/load/0","windows/ram/load"],"storageDrives":["C:\\","D:\\"],"display":"graph","showVram":true}"""));
         var noSystem = FirstWidget(RemoteProjection.Profile(profile, RemoteScopes.Media, new RemoteHandles(), Base, null))["config"]!.AsObject();
         Assert.False(noSystem.ContainsKey("sensorIds"));
         Assert.False(noSystem.ContainsKey("storageDrives"));
         Assert.Equal("graph", noSystem["display"]?.GetValue<string>());
+        Assert.True(noSystem["showVram"]?.GetValue<bool>()); // a switch, no name
         var system = FirstWidget(RemoteProjection.Profile(profile, RemoteScopes.System, new RemoteHandles(), Base, null))["config"]!;
         Same("""["/gpu-nvidia/0/load/0","windows/ram/load"]""", system["sensorIds"]);
         Same("""["C:\\","D:\\"]""", system["storageDrives"]);

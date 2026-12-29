@@ -147,6 +147,7 @@ export const notOnPhoneParts: readonly { module: string; why: string }[] = [
   { module: "widgets/MixerApps.tsx", why: "the mixer's list of programs (widgets/mixerAppsParts.tsx): programs are chosen at the PC, a device never writes the profile" },
   { module: "capture/CaptureCard.tsx", why: "the capture card of a page on the PC (widgets/lateCards.tsx): a device has one of its own (capture/DeviceCapture.tsx)" },
   { module: "capture/CaptureLayers.tsx", why: "what the capture card opens (capture/CaptureCard.tsx): the PC's, as the card" },
+  { module: "dialogs/SensorOptions.tsx", why: "the hardware card's own options (dialogs/WidgetSettings.tsx): a card is set up on the PC" },
   { module: "capture/CaptureCardSettings.tsx", why: "the capture card's own settings (dialogs/WidgetSettings.tsx): a card is set up on the PC" },
   { module: "capture/CaptureSettings.tsx", why: "the settings area \"Aufnahme\": a device never opens the settings" },
   { module: "capture/ClipSign.tsx", why: "the sign for the last seconds in the PC's menu bar and in the window \"Handy & Tablet\" (capture/clips.ts): a device has neither, its card says it" },

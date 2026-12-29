@@ -3,7 +3,7 @@
 // (direct/LevelCells.tsx); a tap opens the sensor's detail view (hardware/). On the PC they stay a list (Sensors.tsx), which
 // also loads this file the first time a device shows such a card (readOnlyDirectParts.ts).
 import { Activity, Fan, HardDrive, Wifi } from "lucide-react";
-import { CpuIcon, GpuIcon, RamIcon } from "../DeckIcons";
+import { CpuIcon, GpuIcon, RamIcon, VramIcon } from "../DeckIcons";
 import { thresholdUnit } from "../hardware";
 import { cleanName, hardwareLabels, sensorKind } from "../hardwareNames";
 import { t } from "../i18n";
@@ -15,7 +15,7 @@ import { detailOf, type DetailTarget } from "./hardware/detailTarget";
 import { BigGraph, Big, Facts } from "./ReadOnlyDirect";
 import { rangeSigns, rangeText, Sparkline } from "./Sensors";
 
-const icons: Record<string, LevelItem["icon"]> = { CPU: CpuIcon, GPU: GpuIcon, RAM: RamIcon, SSD: HardDrive, HDD: HardDrive };
+const icons: Record<string, LevelItem["icon"]> = { CPU: CpuIcon, GPU: GpuIcon, RAM: RamIcon, VRAM: VramIcon, SSD: HardDrive, HDD: HardDrive };
 
 /** `history`: the last readings by the sensors' ids. `note`: why values are missing or old, its wordings from long to short;
  * with `failed` a tap on it opens the sensors' status. */

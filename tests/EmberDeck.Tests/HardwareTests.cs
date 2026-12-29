@@ -333,6 +333,62 @@ public sealed class HardwareTests : IDisposable
         notifications.CheckSensors([At(85)], profile, start.AddMinutes(13));
         Assert.Equal(2, notifications.Read().Length);
     }
+    private static SensorReading Graphics(string id, string name, string kind, string unit, double? value, string group = "Demo Graphics") => new(id, name, group, kind, unit, value);
+    private static string[] Vram(List<SensorReading> readings)
+    {
+        HardwareService.AddGraphicsMemory(readings);
+        return [.. readings.Where(s => s.Name.StartsWith("VRAM", StringComparison.Ordinal)).Select(s => FormattableString.Invariant($"{s.Id} {s.Name} {s.Group} {s.Kind} {s.Value:0.##} {s.Unit}"))];
+    }
+    /// <summary>The library's own share says something else on every maker: on AMD "GPU Memory" is how busy the memory is (3 % while 14 %
+    /// are full), on NVIDIA "GPU Memory Controller" stands before it. So it is calculated from what is used and what there is.</summary>
+    [Fact]
+    public void TheUseOfTheGraphicsMemoryIsCalculatedAndStandsWithItsGraphicsCard()
+    {
+        List<SensorReading> readings =
+        [
+            Graphics("/gpu-amd/0/smalldata/2", "GPU Memory Total", "SmallData", "MB", 16384), Graphics("/gpu-amd/0/smalldata/5", "D3D Dedicated Memory Total", "SmallData", "MB", 16337),
+            Graphics("/gpu-amd/0/smalldata/3", "D3D Dedicated Memory Used", "SmallData", "MB", 2300), Graphics("/gpu-amd/0/smalldata/0", "GPU Memory Used", "SmallData", "MB", 2048),
+            Graphics("/gpu-amd/0/load/1", "GPU Memory", "Load", "%", 3), new("/nvme/0/temperature/0", "Temperature", "Demo SSD", "Temperature", "°C", 40),
+        ];
+        Assert.Equal(["/gpu-amd/0/load/vram VRAM belegt Demo Graphics Load 12.5 %", "/gpu-amd/0/vram/used VRAM belegt Demo Graphics Data 2 GB", "/gpu-amd/0/vram/total VRAM gesamt Demo Graphics Data 16 GB"], Vram(readings));
+        Assert.Equal("/nvme/0/temperature/0", readings[^1].Id);
+        Assert.Equal("/gpu-amd/0", HistoryMetrics.AdapterOf("/gpu-amd/0/load/vram"));
+    }
+    [Fact]
+    public void EveryGraphicsCardHasItsOwnMemoryAndAChipWithoutAnyHasNone()
+    {
+        const string integrated = @"/gpu-intel-integrated/%5C%5C%3F%5CPCI%23VEN_0000";
+        Assert.Equal(["/gpu-nvidia/0/load/vram VRAM belegt Card A Load 50 %", "/gpu-nvidia/0/vram/used VRAM belegt Card A Data 6 GB", "/gpu-nvidia/0/vram/total VRAM gesamt Card A Data 12 GB",
+            // Only Windows' own numbers: a driver without a library of its maker.
+            "/gpu-amd/1/load/vram VRAM belegt Card B Load 25 %", "/gpu-amd/1/vram/used VRAM belegt Card B Data 1 GB", "/gpu-amd/1/vram/total VRAM gesamt Card B Data 4 GB"], Vram(
+        [
+            Graphics("/gpu-nvidia/0/smalldata/1", "GPU Memory Used", "SmallData", "MB", 6144, "Card A"), Graphics("/gpu-nvidia/0/smalldata/2", "GPU Memory Total", "SmallData", "MB", 12288, "Card A"),
+            // It uses the PC's memory: shared, and none of its own.
+            Graphics(integrated + "/smalldata/0", "D3D Shared Memory Used", "SmallData", "MB", 300, "Chip"), Graphics(integrated + "/smalldata/2", "D3D Shared Memory Total", "SmallData", "MB", 16222, "Chip"),
+            Graphics("/gpu-amd/1/smalldata/3", "D3D Dedicated Memory Used", "SmallData", "MB", 1024, "Card B"), Graphics("/gpu-amd/1/smalldata/5", "D3D Dedicated Memory Total", "SmallData", "MB", 4096, "Card B"),
+        ]));
+        Assert.Empty(Vram([Graphics("/gpu-amd/0/smalldata/3", "D3D Dedicated Memory Used", "SmallData", "MB", 0), Graphics("/gpu-amd/0/smalldata/5", "D3D Dedicated Memory Total", "SmallData", "MB", 0)]));
+    }
+    /// <summary>One reading without a value: the row stays and says so, instead of leaving and moving the others.</summary>
+    [Fact]
+    public void GraphicsMemoryWithoutAValueIsNotAvailable()
+    {
+        Assert.Equal(["/gpu-amd/0/load/vram VRAM belegt Demo Graphics Load  %", "/gpu-amd/0/vram/used VRAM belegt Demo Graphics Data  GB", "/gpu-amd/0/vram/total VRAM gesamt Demo Graphics Data 8 GB"],
+            Vram([Graphics("/gpu-amd/0/smalldata/0", "GPU Memory Used", "SmallData", "MB", null), Graphics("/gpu-amd/0/smalldata/2", "GPU Memory Total", "SmallData", "MB", 8192)]));
+    }
+    /// <summary>A card that shows it without a choice of sensors of its own warns of it like of the three others: of the graphics card
+    /// whose load it shows.</summary>
+    [Theory]
+    [InlineData("\"showVram\":true,", 2)]
+    [InlineData("", 1)]
+    public void ACardWithTheGraphicsMemoryWarnsOfItToo(string shows, int messages)
+    {
+        var notifications = new NotificationCenter(_directory);
+        var profile = JsonNode.Parse("""{"layouts":{"standard":[{"widgets":[{"kind":"sensors","config":{*"warning":80}}]}]}}""".Replace("*", shows, StringComparison.Ordinal));
+        notifications.CheckSensors([new("windows/ram/load", "RAM belegt", "Windows", "Load", "%", 91), Graphics("/gpu-intel/0/load/vram", "VRAM belegt", "Load", "%", 99),
+            Graphics("/gpu-amd/0/load/0", "GPU Core", "Load", "%", 40), Graphics("/gpu-amd/0/load/vram", "VRAM belegt", "Load", "%", 92)], profile);
+        Assert.Equal(messages, notifications.Read().Length);
+    }
     [Fact]
     public void TheThresholdOnlyAppliesToPercentAndDegrees()
     {

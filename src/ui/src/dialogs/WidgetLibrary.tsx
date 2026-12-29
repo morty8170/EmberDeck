@@ -168,7 +168,7 @@ export function WidgetLibrary({
     if (previewScroll.current) previewScroll.current.scrollTop = 0;
   }, [entryKey]);
   const baseConfig = useMemo<WidgetConfig>(() => !entry ? {} : entry.config ? structuredClone(entry.config)
-    : entry.kind === "sensors" && target.form === "phone" ? { display: "graph" } : newWidget(entry.kind, 0, 0, unit).config,
+    : entry.kind === "sensors" && target.form === "phone" ? { display: "graph", showVram: true } : newWidget(entry.kind, 0, 0, unit).config,
     // A new entry or another unit makes a new widget; the entry object itself is rebuilt with every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [entryKey, unit.fine, target.form]);

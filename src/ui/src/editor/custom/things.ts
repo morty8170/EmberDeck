@@ -1,12 +1,12 @@
 // What the shelf of an own widget offers: every value, switch and button there is, each complete from the first moment
 // (look, unit, range, warning, name, symbol). Pure data over what the PC knows now; the shelf draws it (Shelf.tsx).
 import "../../locales/en-editors";
-import { Activity, BatteryMedium, Bell, BellOff, Calculator, CalendarDays, CircuitBoard, Clock, Cpu, Disc3, Download, Fan, Gamepad2, Gauge, Globe, HardDrive, Hourglass, Image, MemoryStick, MessageCircle, MicOff, Music, Percent, Play, ShieldAlert,
+import { Activity, BatteryMedium, Bell, BellOff, Calculator, CalendarDays, CircuitBoard, Clock, Cpu, Disc3, Download, Fan, Gamepad2, Gauge, Globe, HardDrive, Hourglass, Image, MemoryStick, MessageCircle, MicOff, Microchip, Music, Percent, Play, ShieldAlert,
   Thermometer, Timer, Type, Upload, UserRound, Users, Volume2, Zap, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Action, Block, DataSource } from "../../custom";
 import type { HaControl } from "../../haControls";
-import { defaultSensorIds, graphicsTemperature, processorTemperature } from "../../hardware";
+import { defaultSensorIds, graphicsTemperature, processorTemperature, vramLoad } from "../../hardware";
 import { hotkeyActions, type HotkeyAction } from "../../hotkeys";
 import { msg, t, tIn } from "../../i18n";
 import { powerActionIds, powerTitles, type PowerAction } from "../../power";
@@ -72,11 +72,12 @@ function measured({ sensors }: Shop["snapshot"]): Thing[] {
   const named: [string, string, string, LucideIcon, string, Sensor | undefined, Partial<Block>][] = [
     ["cpu", boards.load, t("Prozessor"), Cpu, "cpu processor auslastung last rechenleistung load usage", at("windows/cpu/load"), { type: "ring", ...full, ...red(90) }],
     ["gpu", boards.load, t("Grafik"), CircuitBoard, "gpu grafikkarte graphics card auslastung last load usage", graphics, { type: "ring", ...full }],
+    ["vram", boards.load, t("Grafikspeicher"), Microchip, "vram gpu grafikkarte speicher belegt voll video memory graphics card usage", vramLoad(sensors, gpu), { type: "ring", label: "VRAM", ...full, ...red(90) }],
     ["ram", boards.load, t("Arbeitsspeicher"), MemoryStick, "ram speicher memory auslastung belegt usage", at("windows/ram/load"), { type: "ring", label: "RAM", ...full, ...red(90) }],
     ["cpuHeat", boards.heat, t("Prozessor-Temperatur"), Thermometer, "cpu processor temperature grad heiß warm hitze heat hot degrees", cpuHeat, { unit: "°C", ...red(85) }],
     ["gpuHeat", boards.heat, t("Grafik-Temperatur"), Thermometer, "gpu grafikkarte graphics temperature grad heiß warm hitze heat hot degrees", gpuHeat, { unit: "°C", ...red(85) }],
   ];
-  const first = named.flatMap(([id, board, name, icon, words, sensor, look]) => (sensor ? [value(id, "pc", board, name, icon, words, { kind: "sensor", id: sensor.id }, look)] : []));
+  const first = named.flatMap(([id, board, name, icon, words, sensor, look]) => (sensor ? [{ ...value(id, "pc", board, name, icon, words, { kind: "sensor", id: sensor.id }, look), ...(id === "vram" ? { meant: id } : {}) }] : []));
   const taken = new Set(named.map(([, , , , , sensor]) => sensor?.id)), kinds: Record<string, [LucideIcon, string]> = { Load: [Percent, "auslastung last usage"], Temperature: [Thermometer, "temperatur grad heiß warm heat hot"], Fan: [Fan, "lüfter drehzahl kühlung cooling speed"],
     Clock: [Activity, "takt frequenz mhz frequency"], Power: [Zap, "leistung verbrauch watt consumption"], Voltage: [Zap, "spannung volt"], Data: [HardDrive, "daten menge"], Throughput: [Activity, "durchsatz geschwindigkeit speed"] };
   const rest = sensors.filter((s) => !taken.has(s.id)).map((s): Thing => {

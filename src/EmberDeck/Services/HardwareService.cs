@@ -78,6 +78,7 @@ public sealed class HardwareService(DriveHealth? drives = null) : IDisposable
             foreach (var hardware in _computer.Hardware) ReadHardware(hardware, readings, hardware.HardwareType != HardwareType.Storage || storageNow);
         }
         catch (Exception ex) { Error = "Einige Hardware-Sensoren sind nicht zugänglich. Windows-Messwerte bleiben verfügbar."; Log.Error("sensors", ex); AppControl.Record("modules", ex); }
+        AddGraphicsMemory(readings);
         AddWindowsDrives(readings, storageNow ? _drives.Read() : _drives.Known());
         AddWindowsClocks(readings, _windowsClock.Read);
         var service = CpuSensorAccess.Read();
@@ -120,6 +121,27 @@ public sealed class HardwareService(DriveHealth? drives = null) : IDisposable
         if (plausible) MergeServiceTemperature(readings, serviceTemperature!.Value, amd);
         if (readings.Any(s => CpuTemperature(s) && s.Value != null)) return null;
         return serviceTemperature != null && !plausible ? ImplausibleServiceTemperature : serviceIssue;
+    }
+
+    /// <summary>How full the memory of each graphics card is: in percent, and in GB with its total, like the PC's memory. Calculated
+    /// from the sizes the library reads (its maker's, else Windows' own numbers; both without administrator rights), because the
+    /// library's own "GPU Memory" load is something else on AMD: how busy the memory is. A chip that uses the PC's memory has none.</summary>
+    internal static void AddGraphicsMemory(List<SensorReading> readings)
+    {
+        foreach (var adapter in readings.Select(s => HistoryMetrics.AdapterOf(s.Id)).OfType<string>().Distinct(StringComparer.Ordinal).ToArray())
+        {
+            SensorReading? Find(string name) => readings.Find(s => s.Kind == "SmallData" && s.Name.Equals(name, StringComparison.OrdinalIgnoreCase) && s.Id.StartsWith(adapter + "/", StringComparison.Ordinal));
+            var sizes = new[] { "GPU Memory", "D3D Dedicated Memory" }.Select(source => (Used: Find(source + " Used"), Total: Find(source + " Total")))
+                .Where(size => size.Used != null && size.Total?.Value is > 0).OrderBy(size => size.Used!.Value == null).FirstOrDefault();
+            if (sizes.Total is not { Value: { } total, Group: var card }) continue;
+            var used = sizes.Used!.Value is { } value ? Math.Clamp(value, 0, total) : (double?)null;
+            readings.InsertRange(readings.FindLastIndex(s => s.Id.StartsWith(adapter + "/", StringComparison.Ordinal)) + 1,
+            [
+                new(adapter + "/load/vram", "VRAM belegt", card, "Load", "%", 100 * used / total),
+                new(adapter + "/vram/used", "VRAM belegt", card, "Data", "GB", used / 1024),
+                new(adapter + "/vram/total", "VRAM gesamt", card, "Data", "GB", total / 1024),
+            ]);
+        }
     }
 
     // LibreHardwareMonitor reports both per-core and aggregate/effective clocks on Ryzen.
