@@ -8,16 +8,16 @@ vi.mock("./DeckContext", async (original) => ({ ...(await original<object>()), .
 
 import type { CustomWidget } from "./custom";
 import { ActionPicker, CustomWidgetView, useActionRunner } from "./CustomWidget";
-import { ShortcutSettings } from "./dialogs/DashboardSettings";
 import { WidgetSettings } from "./dialogs";
 import { WidgetGrid } from "./Grid";
 import { setLanguage } from "./i18n";
 import { HotkeySettings } from "./MoreSettings";
 import { defaultProfile, newWidget } from "./profile";
 import { fakeDeck } from "./test/fakeDeck";
-import { allByRole, cleanup, click, getByRole, render, type } from "./test/dom";
+import { allByRole, cleanup, click, getByRole, render } from "./test/dom";
+import { emptySnapshot } from "./snapshotStore";
 import { setTransport } from "./transport";
-import type { Profile, Shortcut, Widget } from "./types";
+import type { Profile, Shortcut, Snapshot, Widget } from "./types";
 import { WidgetImportPreview } from "./WidgetImportPreview";
 import { checkWidgetImport } from "./widgetShare";
 import { WidgetContent } from "./widgets";
@@ -216,67 +216,40 @@ describe("a shortcut of a later version", () => {
     await click(getByRole("button", "Ruhe"));
     expect(fakeDeck.actions.run).toHaveBeenCalledExactlyOnceWith("shortcut.run", newer[1]);
   });
+});
 
-  it("can be renamed without losing what it does", async () => {
-    await render(<ShortcutSettings />);
-    expect([...document.querySelectorAll(".shortcut-card small")].slice(0, 3).map((el) => el.textContent)).toEqual([sentence, sentence, sentence]);
-    for (const [i, name] of ["Bildschirm", "Pause", "Feierabend"].entries()) {
-      await click(document.querySelectorAll(".shortcut-card")[i]);
-      expect(document.querySelector(".editor-hint")!.textContent).toBe(sentence);
-      await type(getByRole("textbox", "Name"), name);
-      await click(getByRole("button", "Speichern"));
-      expect(fakeDeck.profile.shortcuts[i]).toEqual({ ...newer[i], label: name });
-    }
+describe("a long press that starts a shortcut", () => {
+  const offered = () => [...document.querySelectorAll('select[aria-label="Shortcut"] option')].map((o) => o.textContent);
+  beforeEach(() => { const profile = defaultProfile(); profile.shortcuts = [{ id: "own", label: "Nur im Programm", type: "hotkey", target: "CTRL+K", own: true }, { id: "s", label: "Karte", type: "url", target: "https://example.com/" }]; fakeDeck.reset({ profile }); });
+  it("offers none that belongs to one place only: a switched-off program leaves no trace", async () => {
+    const chosen = vi.fn();
+    await render(<ActionPicker label="Lang" value={{ kind: "shortcut", id: "s" }} onChange={chosen} />);
+    expect(offered()).toEqual(["Karte"]);
+    cleanup();
+    await render(<ActionPicker label="Lang" onChange={chosen} />);
+    const kind = document.querySelector<HTMLSelectElement>('select[aria-label="Lang"]')!;
+    await act(async () => { kind.value = "shortcut"; kind.dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(chosen).toHaveBeenLastCalledWith({ kind: "shortcut", id: "s" });
   });
-
-  it("and one this version runs, but this editor cannot choose yet, keeps what it does as well", async () => {
-    const profile = defaultProfile(), known = [{ id: "s1", label: "HDR", type: "hdr", target: "all", value: "toggle" },
-      { id: "s2", label: "Abend", type: "app", target: "", steps: [{ type: "url", target: "https://example.com/" }, { type: "wait", target: "time", value: 2 }] }] as unknown as Shortcut[];
-    profile.shortcuts = structuredClone(known);
-    fakeDeck.reset({ profile });
-    await render(<ShortcutSettings />);
-    for (const [i, name] of ["Bildschirm", "Feierabend"].entries()) {
-      await click(document.querySelectorAll(".shortcut-card")[i]);
-      expect(document.body.textContent).not.toContain(sentence);
-      await type(getByRole("textbox", "Name"), name);
-      await click(getByRole("button", "Speichern"));
-      expect(fakeDeck.profile.shortcuts[i]).toEqual({ ...known[i], label: name });
-    }
+  it("keeps one that was chosen before in sight", async () => {
+    await render(<ActionPicker label="Lang" value={{ kind: "shortcut", id: "own" }} onChange={vi.fn()} />);
+    expect(offered()).toEqual(["Nur im Programm", "Karte"]);
   });
+});
 
-  it("opens in the editor with a start folder and no target, too", async () => {
-    const profile = defaultProfile(), shortcut = { id: "s", label: "Neu", type: "relax", workingDirectory: "C:\\Demo" };
-    profile.shortcuts = [shortcut as unknown as Shortcut];
-    fakeDeck.reset({ profile });
-    await render(<ShortcutSettings />);
-    await click(document.querySelector(".shortcut-card")!);
-    await type(getByRole("textbox", "Name"), "Pause");
-    await click(getByRole("button", "Speichern"));
-    expect(fakeDeck.profile.shortcuts[0]).toEqual({ ...shortcut, label: "Pause" });
+describe("a long press that switches something at home", () => {
+  const home = [{ id: "climate.demo", domain: "climate", state: "heat", name: "Heizung" }, { id: "light.demo", domain: "light", state: "on", name: "Lampe" }] as unknown as Snapshot["haControls"];
+  const offered = () => [...document.querySelectorAll('select[aria-label="Entität"] option')].map((o) => o.textContent), kind = () => document.querySelector<HTMLSelectElement>('select[aria-label="Lang"]')!;
+  beforeEach(() => fakeDeck.reset({ snapshot: { ...emptySnapshot, haStatus: "Verbunden", haControls: home } }));
+  it("offers no thermostat, and begins with something that can be switched", async () => {
+    const chosen = vi.fn();
+    await render(<ActionPicker label="Lang" value={{ kind: "ha", entity: "light.demo" }} onChange={chosen} />);
+    expect(offered()).toEqual(["Lampe"]);
+    await act(async () => { kind().value = "url"; kind().dispatchEvent(new Event("change", { bubbles: true })); kind().value = "ha"; kind().dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(chosen).toHaveBeenLastCalledWith({ kind: "ha", entity: "light.demo" });
   });
-
-  it("becomes an ordinary one when another kind is chosen", async () => {
-    await render(<ShortcutSettings />);
-    await click(document.querySelectorAll(".shortcut-card")[1]);
-    expect(allByRole("radio").filter((r) => r.getAttribute("aria-checked") === "true")).toEqual([]);
-    await click(getByRole("radio", "Webseite"));
-    expect(text()).not.toContain(sentence);
-    await type(getByRole("textbox", "Adresse"), "https://example.com");
-    await click(getByRole("button", "Speichern"));
-    expect(fakeDeck.profile.shortcuts[1]).toMatchObject({ id: "s2", type: "url", target: "https://example.com" });
-  });
-
-  it("does not let a mistyped step pass for one", async () => {
-    await render(<ShortcutSettings />);
-    await click(document.querySelectorAll(".shortcut-card")[2]);
-    const steps = () => document.querySelector(".shortcut-advanced textarea")!;
-    await type(steps(), '[{"type":"wait","target":"time","value":3},{"type":"ulr","target":"https://example.com/"}]');
-    await click(getByRole("button", "Speichern"));
-    expect(getByRole("alert").textContent).toBe("Ungültige Aktionskette.");
-    expect(fakeDeck.profile.shortcuts[2]).toEqual(newer[2]);
-    // The unknown step it already had may stay.
-    await type(steps(), '[{"type":"wait","target":"time","value":3}]');
-    await click(getByRole("button", "Speichern"));
-    expect(fakeDeck.profile.shortcuts[2].steps).toEqual([{ type: "wait", target: "time", value: 3 }]);
+  it("keeps one that was chosen before in sight", async () => {
+    await render(<ActionPicker label="Lang" value={{ kind: "ha", entity: "climate.demo" }} onChange={vi.fn()} />);
+    expect(offered()).toEqual(["Heizung", "Lampe"]);
   });
 });

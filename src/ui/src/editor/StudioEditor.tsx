@@ -18,7 +18,7 @@ import { WidgetEditor } from "./WidgetEditor";
 
 /** The phone's page draws the card a moment after a change (Still.tsx): `data-now` names the picture of this moment, `data-drawn`
  * the one that lies there. */
-const drawn = (root: HTMLElement) => { const still = root.querySelector<HTMLElement>(".still"), now = still?.dataset.now; return now !== undefined && still!.querySelector<HTMLElement>(".still-paper")?.dataset.drawn === now; };
+export const drawn = (root: HTMLElement) => { const still = root.querySelector<HTMLElement>(".still"), now = still?.dataset.now; return now !== undefined && still!.querySelector<HTMLElement>(".still-paper")?.dataset.drawn === now; };
 
 type Size = NonNullable<Block["size"]>;
 /** The sizes that change something for a part on the device's card, asked of the arrangement the device uses, in the room its
@@ -36,6 +36,6 @@ export function StudioEditor({ id, from, onClose }: { id: string; from?: Element
   const { studio, undo, redo, steps } = useStudioRoomContext(), { set, side, device } = studio, page = set.pages[pageOf(set, id)] as Page, widget = widgetOf(set, id) as Widget | undefined;
   const fine = page?.fine === true, cell = useCell(device, side, fine), place = page && boxesOf(page, side).find((box) => box.id === id);
   if (!widget || !place) return null;
-  return <WidgetEditor from={from} onClose={onClose} port={{ widget, undo, redo, steps, slot: () => null, late: true, sizes: sizesOnDevice, hiddenTitle: t("Auf dieser Karte gerade nicht zu sehen:"), write: (change) => studio.changeConfig(id, change),
+  return <WidgetEditor from={from} onClose={onClose} port={{ widget, undo, redo, steps, slot: () => null, late: true, sizes: sizesOnDevice, hiddenTitle: t("Auf dieser Karte gerade nicht zu sehen:"), follows: !studio.own, write: (change, along) => (along && !steps ? studio.changeShortcuts(id, ({ config, profile }) => change(config, profile)) : studio.changeConfig(id, change)),
     face: (shown) => ({ width: place.w * cell.w - stillGap, height: place.h * cell.h - stillGap, drawn, draw: (scale) => <StillWidget device={device} kind={widget.kind} config={shown.config} size={{ w: place.w, h: place.h }} side={side} fine={fine} scale={scale} /> }) }} />;
 }

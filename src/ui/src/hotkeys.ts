@@ -71,6 +71,9 @@ const keyNames: Record<"de" | "en", Record<string, string>> = {
   en: { Space: "Space", Left: "←", Right: "→", Up: "↑", Down: "↓", PageUp: "Page ↑", PageDown: "Page ↓", ScrollLock: "Scroll Lock" },
 };
 export const comboLabel = (v: string) => v.split("+").map((p) => keyNames[language()][p] ?? p).join(" + ");
+/** What the host registers: nothing while they are off. A binding for an action of a later version stays in the profile, but takes no
+ * key from Windows (newer.ts). */
+export const activeBindings = (settings: HotkeySettings | undefined): Record<string, string> => Object.fromEntries(Object.entries(settings?.enabled ? settings.bindings : {}).filter(([action]) => keyInProfile(action)));
 
 /** Last answer of the host per action ("ok", "belegt", "ungültig"); the settings page shows it. */
 export const hotkeyStatusEvent = "emberdeck:hotkey-status";

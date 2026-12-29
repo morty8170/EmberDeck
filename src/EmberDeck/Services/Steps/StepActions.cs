@@ -22,14 +22,15 @@ public interface IStepCapture
     /// <param name="what">"screenshot" or "replay".</param>
     /// <param name="origin">From a device the PC's clipboard stays as it is.</param>
     /// <param name="cancel">Ends the wait for the file.</param>
-    Task CaptureAsync(string what, StepOrigin origin, CancellationToken cancel);
+    /// <param name="screen">"screen:main" or "screen:" and 16 hex; null: the screen the person works on.</param>
+    Task CaptureAsync(string what, string? screen, StepOrigin origin, CancellationToken cancel);
 }
 
 /// <summary>Where there are no captures: said before anything runs.</summary>
 public sealed class StepNotThereYet : IStepCapture
 {
     public string? Unavailable(string target, StepOrigin origin) => StepTable.NotThereYet;
-    public Task CaptureAsync(string what, StepOrigin origin, CancellationToken cancel) => throw new InvalidOperationException(StepTable.NotThereYet);
+    public Task CaptureAsync(string what, string? screen, StepOrigin origin, CancellationToken cancel) => throw new InvalidOperationException(StepTable.NotThereYet);
 }
 
 /// <summary>Every way a step reaches the rest of the host or Windows (MainWindow.Steps.cs; recorded in the tests).</summary>
@@ -169,7 +170,7 @@ internal sealed class StepActions(StepServices host) : IStepActions
             case "focus": await FocusAsync(target); break;
             case "hotkey": await host.Keys(target); break;
             case "text": await host.Type(target); break;
-            case "capture": await host.Capture.CaptureAsync(target, origin, cancel); break;
+            case "capture": await host.Capture.CaptureAsync(target, step.Word, origin, cancel); break;
             case "hdr": await host.Hdr.SetAsync(target, step.Word!, still ?? (() => { }), cancel); break;
             case "media":
                 if (await host.Host("media.control", new() { ["action"] = target }) is JsonValue took && took.TryGetValue<bool>(out var accepted) && !accepted)

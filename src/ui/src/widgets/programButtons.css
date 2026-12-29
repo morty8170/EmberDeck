@@ -1,0 +1,6 @@
+/* A shortcuts card that shows the buttons of the program in front: its name stands small above them where the card is high enough. */
+.program-page { display: contents; }
+.program-page[data-named] { display: flex; flex-direction: column; height: 100%; min-height: 0; container: program / size; }
+.program-page[data-named] > .shortcut-grid { flex: 1; min-height: 0; height: auto; }
+.program-name { display: none; flex: none; padding: 0 12px 2px; overflow: hidden; color: var(--u-dim); font-size: max(12px, calc(12.5px * var(--font-scale, 1))); font-weight: 600; line-height: 18px; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+@container program (height >= 150px) { .program-name { display: block; } }

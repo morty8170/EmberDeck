@@ -1,7 +1,7 @@
 // The ways into the editor of an own widget on the PC's dashboard, and what the dashboard does meanwhile (happy-dom; real
 // GridStack, no layout): a long press or right click opens a small menu, the pencil stands only while the layout is arranged,
 // a card in its editor is drawn once, and a phone knows none of it.
-import { act } from "react";
+import { act, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original<object>()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 const drawn = vi.hoisted(() => ({ mounts: 0, now: 0, renders: {} as Record<string, number> }));
@@ -40,7 +40,7 @@ describe("who may edit", () => {
     const where = { kind: "custom", role: "panel", editing: true } as const;
     expect(showsPencil(where)).toBe(true);
     expect([{ ...where, editing: false }, { ...where, role: "remote" as const }, { ...where, role: "preview" as const }, { ...where, kind: "clock" as const }].map(showsPencil)).toEqual([false, false, false, false]);
-    expect((["custom", "clock", "notes"] as const).map(editorKind)).toEqual(["custom", null, null]);
+    expect((["custom", "shortcuts", "clock", "notes"] as const).map(editorKind)).toEqual(["custom", "shortcuts", null, null]);
   });
 });
 
@@ -93,7 +93,29 @@ describe("a long press on an own widget", () => {
   });
 });
 
+describe("a shortcuts card", () => {
+  it("has the same menu, with words of its own", async () => {
+    await grid(page(widget("shortcuts", "own", 0)));
+    await hold("own");
+    expect(allByRole("button", menu()!).map(nameOf)).toEqual(["Shortcuts bearbeiten", "Einstellungen dieser Karte"]);
+    await click(getByRole("button", "Shortcuts bearbeiten"));
+    expect(asked.map(({ id }) => id)).toEqual(["own"]);
+  });
+});
 describe("while the layout is arranged", () => {
+  it("the first tap on the pencil counts, also after a long press whose own click never came", async () => {
+    const on = page(widget("custom", "own", 0)), draw = (editing: boolean) => <WidgetGrid page={on} editing={editing} gap={12} columns={12} onLayout={vi.fn()} onConfigure={onConfigure} onOpenWidget={vi.fn()} />;
+    let edit: (editing: boolean) => void = () => undefined;
+    const Card = () => { const [editing, set] = useState(false); edit = set; return draw(editing); };
+    await render(<Card />, { strict: false });
+    await hold("own");
+    await act(async () => { edit(true); });
+    await settle();
+    const pencil = allByRole("button").find((b) => b.classList.contains("card-pencil"))!;
+    await act(async () => { pencil.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, pointerType: "touch" })); });
+    await click(pencil);
+    expect(asked.map(({ id }) => id)).toEqual(["own"]);
+  });
   it("own widgets carry a pencil, others do not, and in everyday use there is none", async () => {
     const both = page(widget("custom", "own", 0), widget("clock", "clock", 3));
     await grid(both, { editing: true });

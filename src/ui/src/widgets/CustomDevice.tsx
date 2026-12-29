@@ -5,8 +5,10 @@
 // text's colour unless the block or one of its rules gives them one; the accent is for what is on, running or filled.
 import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
 import { AppWindow, BellOff, Blocks, Globe, HeadphoneOff, Headphones, House, LayoutDashboard, Lock, MicOff, MonitorOff, Play, SkipBack, SkipForward, Timer, Zap, type LucideIcon } from "lucide-react";
-import { signs, useBlockData, usePress } from "../CustomWidget";
-import { applyRules, blockLabels, drawnCustom, formatReading, readSource, type Action, type Block, type Context, type CustomWidget } from "../custom";
+import { useBlockData, usePress } from "../CustomWidget";
+import { useProfile } from "../DeckContext";
+import { signs } from "../editor/lateSigns";
+import { applyRules, blockLabels, drawnCustom, formatReading, readSource, startsPicture, type Action, type Block, type Context, type CustomWidget } from "../custom";
 import { nameWidth } from "../evenRow";
 import { controlState, domainIcons, RateGraph } from "../extraWidgets";
 import { cardTextScale, useCardSize } from "../featureHooks";
@@ -138,10 +140,10 @@ function Picture({ src, label, shape }: { src?: string; label: string; shape?: n
 /** A name in the lines it was planned in, each ending for itself where a word alone is too long. */
 const inLines = (text: string, parts?: string[]) => parts ? parts.map((part, i) => <span key={i} className="cwd-part">{part} </span>) : text;
 
-interface BlockProps { shown: Shown; history: number[]; execute: (action: Action | undefined, block: Block, long: boolean) => void }
+interface BlockProps { shown: Shown; picture?: string; history: number[]; execute: (action: Action | undefined, block: Block, long: boolean) => void }
 /** One block, in its place on the card (`cell`, `height`) or as a row of the sheet. `plain`: the card is the button, so
  * nothing on it is one. `onRead`: opens the sheet, for a text that ends early here. */
-function BlockView({ shown, cell, height = 0, plain, history, execute, onRead }: BlockProps & { cell?: Cell; height?: number; plain?: boolean; onRead?: (el: HTMLElement) => void }) {
+function BlockView({ shown, picture, cell, height = 0, plain, history, execute, onRead }: BlockProps & { cell?: Cell; height?: number; plain?: boolean; onRead?: (el: HTMLElement) => void }) {
   const { block, piece, text, unit, states, on, away, Sign } = shown, { type } = block, { label } = piece;
   const press = usePress(block.action ? () => execute(block.action, block, false) : undefined, block.longAction ? () => execute(block.longAction, block, true) : undefined);
   const control = type === "button" || type === "toggle", story = isStory(piece), whole = cell?.cut ? undefined : "", face = cell?.button;
@@ -155,7 +157,7 @@ function BlockView({ shown, cell, height = 0, plain, history, execute, onRead }:
   if (control && !plain) {
     const state = !face ? states[0] : face.state ? states[face.says] : undefined, said = states[0] && (type === "button" || away) ? `${label}: ${states[0]}` : label;
     return <button type="button" className="cwd-cell cwd-tile" {...props} {...(type === "toggle" ? { role: "switch", "aria-checked": on } : {})} aria-label={said} title={cell?.cut ? label : undefined} {...press} onKeyDown={key}>
-      {signed && (type === "toggle" ? <i className="cwd-switch" aria-hidden="true" /> : Sign && <Sign className="cwd-sign" aria-hidden="true" />)}
+      {signed && (type === "toggle" ? <i className="cwd-switch" aria-hidden="true" /> : picture ? <img className="cwd-sign" src={picture} alt="" draggable={false} /> : Sign && <Sign className="cwd-sign" aria-hidden="true" />)}
       <span className="cwd-names"><strong className="cwd-name" data-whole={whole}>{inLines(label, cell?.parts)}</strong>{state && <small className="cwd-state" data-whole="">{state}</small>}</span>
     </button>;
   }
@@ -181,7 +183,7 @@ function BlockView({ shown, cell, height = 0, plain, history, execute, onRead }:
 function Built({ custom: sent, title }: { custom: CustomWidget; title?: string }) {
   const custom = drawnCustom(sent), root = useRef<HTMLDivElement>(null), opener = useRef<HTMLElement | null>(null), more = useRef<HTMLButtonElement>(null);
   const room = useRoom(root), card = useCardSize(root);
-  const { ctx, history } = useBlockData(custom);
+  const { ctx, history } = useBlockData(custom), { shortcuts } = useProfile();
   const { execute, dialog } = useDeviceBlocks();
   const [open, setOpen] = useState(false);
   const show = (from: HTMLElement | null) => { opener.current = from; setOpen(true); };
@@ -197,7 +199,7 @@ function Built({ custom: sent, title }: { custom: CustomWidget; title?: string }
   const chip = plan.hidden > 0 && !plan.card && !plan.slim ? blocks.length - plan.hidden : -1, plus = <PlusChip ref={more} count={plan.hidden} onOpen={() => show(more.current)} />;
   // The corners of everything with a surface go by its shorter side, as on the other cards of buttons.
   const edge = Math.min(...plan.rows.flatMap((row) => row.cells.filter((cell) => cell.at === chip || cell.button).map((cell) => Math.min(cell.width, row.height))));
-  const view = (shown: Shown, place?: { cell: Cell; height: number }) => <BlockView key={shown.block.id} shown={shown} {...place} plain={!!place && plan.card} history={history[shown.block.id] ?? []} execute={execute} onRead={show} />;
+  const view = (shown: Shown, place?: { cell: Cell; height: number }) => <BlockView key={shown.block.id} shown={shown} picture={startsPicture(shown.block, shortcuts)} {...place} plain={!!place && plan.card} history={history[shown.block.id] ?? []} execute={execute} onRead={show} />;
   return <>
     <div ref={root} className="cw-device" data-named={headed || undefined} data-alone={blocks.length === 1 ? blocks[0].block.type : undefined}
       data-tiles={(blocks.length > 0 && blocks.every(({ block }) => block.type === "button" || block.type === "toggle")) || undefined} data-slim={plan.slim > 0 || undefined} data-aside={plan.aside > 0 || undefined}

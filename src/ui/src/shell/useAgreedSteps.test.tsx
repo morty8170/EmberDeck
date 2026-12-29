@@ -23,7 +23,7 @@ import { useAgreedSteps } from "./useAgreedSteps";
 
 function Probe() { useAgreedSteps(); return null; }
 const target = "https://example.com/";
-const agreed = (yes: Events["agreed"]) => act(async () => { for (const handler of host.handlers) handler(yes); });
+const agreed = async (yes: Events["agreed"]) => { await act(async () => { for (const handler of host.handlers) handler(yes); }); await vi.waitFor(() => expect(fakeDeck.actions.update).toHaveBeenCalled()); };
 /** What the last update makes of this profile. */
 const changed = (profile: Profile) => { (fakeDeck.actions.update.mock.calls.at(-1)![0] as (p: Profile) => void)(profile); return profile; };
 

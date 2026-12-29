@@ -1,11 +1,12 @@
 // What a profile carries that belongs to this PC or to the person, not to the layout. One list for both directions:
 // an import keeps this PC's device settings, and an export "for sharing" leaves them out together with personal content.
-import type { Profile, ShortcutStep } from "./types";
+import type { Profile, Shortcut, ShortcutStep } from "./types";
 import type { AudioDeviceRef } from "./audioProfiles";
 import { isCaptureKey } from "./capture/captureGrammar";
 import { storedPages } from "./deviceLayouts";
 import { sourceNames, type Action, type Block, type CustomWidget, type DataSource, type Rule } from "./custom";
 import { msg, t } from "./i18n";
+import { namedShortcuts } from "./ownEntries";
 import { shareableUrl } from "./widgetShare";
 import { stepProblem } from "./actions/stepCheck";
 
@@ -65,7 +66,7 @@ const openWords: Record<string, string> = { hdr: "all", brightness: "all", oled:
 const staysOpen = ({ type, target }: { type: string; target: string }) => openTargets.has(type) || (Object.hasOwn(openWords, type) && openWords[type] === target)
   || (type === "theme" && target.startsWith("preset:")) || (type === "powerplan" && windowsPlans.includes(target.toLowerCase()));
 /** What a step has, and what only a tile has: free words the person sees and shares knowingly. */
-const stepKeys = ["type", "target", "value", "confirm"], shortcutKeys = [...stepKeys, "id", "label", "icon", "group", "steps"];
+const stepKeys = ["type", "target", "value", "confirm"], shortcutKeys = [...stepKeys, "id", "label", "icon", "sign", "own", "group", "steps"];
 /** The Windows tiles: only tiles, never a step, so the check of steps does not know them. */
 const windowsTiles = ["audio", "display", "discord"];
 function clearTarget(shortcut: Omit<ShortcutStep, "type"> & { type: string }, tile: boolean): void {
@@ -75,8 +76,19 @@ function clearTarget(shortcut: Omit<ShortcutStep, "type"> & { type: string }, ti
   // The steps of a chain are looked at one by one.
   const keeps = tile && shortcut.type === "system" ? windowsTiles.includes(shortcut.target) : staysOpen(shortcut) && !stepProblem({ ...shortcut, steps: undefined });
   if (!keeps) shortcut.target = "";
+  // A chosen screen is one of this PC: elsewhere the main one.
+  if (keeps && shortcut.type === "capture" && all.value !== undefined) all.value = "screen:main";
   // A Windows tile has no value; that of a Discord button is the channel's number (which button it was stays).
   if (!keeps || shortcut.type === "system" || shortcut.type === "discord") delete all.value;
+}
+
+/** What the buttons of an own widget do, for its file (editor/widgetFile.ts): the same rules as in a profile without personal content.
+ * `emptied`: something of it belongs to this PC or to its person, and is missing now. */
+export function shareableShortcuts(shortcuts: readonly Shortcut[]): { shortcuts: Shortcut[]; emptied: boolean } {
+  const targets = (one: Shortcut) => (one.steps ?? [one]).map(({ target }) => !!target);
+  const shared = structuredClone(shortcuts) as Shortcut[];
+  for (const one of shared) { clearTarget(one, true); one.steps?.forEach((step) => clearTarget(step, false)); delete one.group; delete one.own; }
+  return { shortcuts: shared, emptied: shared.some((one, i) => { const now = targets(one); return targets(shortcuts[i]!).some((had, at) => had && !now[at]); }) };
 }
 
 /** An audio device in a profile for sharing: only which one it was, output or microphone. The profile keeps its parts, so
@@ -124,7 +136,7 @@ const offeredPingTargets = ["8.8.8.8", "9.9.9.9"];
 /**
  * A copy for sharing (community, help forum, another person): layouts, appearance, themes and widget settings stay;
  * left out are the device settings above (weather place, monitor id, hotkeys, game processes), an own ping address,
- * program paths, arguments and addresses of shortcuts, the programs a shortcut card follows and the ones a mixer always or
+ * program paths, arguments and addresses of shortcuts, the programs a shortcut card follows with their buttons and the ones a mixer always or
  * never shows, notes, checklists, picture folders (picture frame and the
  * background of Standby), news feed addresses (they can contain access
  * parameters), GitHub repositories, Steam and Discord favourites, the audio devices of audio profiles (their Windows name
@@ -163,7 +175,7 @@ export function shareableProfile(profile: Profile): Profile {
     for (const w of page.widgets) {
       const c = w.config;
       delete c.notes; delete c.lists; delete c.photoSource; delete c.newsFeeds; delete c.githubRepos;
-      delete c.friendFavorites; delete c.haEntities; delete c.monitorId; delete c.pinnedSession; delete c.batteryDevices; delete c.programs;
+      delete c.friendFavorites; delete c.haEntities; delete c.monitorId; delete c.pinnedSession; delete c.batteryDevices; delete c.programs; delete c.programsOff;
       delete c.mixerPinned; delete c.mixerHidden;
       // A screen chosen for screenshots is one of this PC: elsewhere the card begins with the main one.
       if (c.captureKeys) c.captureKeys = [...new Set(c.captureKeys.map((key) => key.startsWith("screen:") && isCaptureKey(key) ? "screen:main" : key))];
@@ -172,5 +184,8 @@ export function shareableProfile(profile: Profile): Profile {
       if (long) c.longPress = long; else delete c.longPress;
     }
   for (const template of s.widgetTemplates ?? []) clearCustom(template.custom);
+  // The buttons of a program stay behind with it: nothing in this copy names them.
+  const named = namedShortcuts(p);
+  p.shortcuts = p.shortcuts.filter(({ id, own }) => !own || named.has(id));
   return p;
 }

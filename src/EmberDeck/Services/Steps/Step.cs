@@ -177,6 +177,8 @@ public sealed partial record Step(StepRow Row, string Target, string? Word, doub
         switch (wanted)
         {
             case StepValue.None: return node is null ? (null, null) : throw Incomplete();
+            // Missing: the screen the person works on. Which screen a key stands for only this PC knows.
+            case StepValue.Screen: return node is null ? (null, null) : word is not null && Capture.CaptureNeeds.IsKey(word) && word.StartsWith("screen:", StringComparison.Ordinal) ? (word, null) : throw Incomplete();
             case StepValue.Switch: return word is not null && Switches.Contains(word) ? (word, null) : throw Incomplete();
             case StepValue.Percent: return Whole(0, 100);
             case StepValue.Change: return Whole(1, 50);

@@ -3,6 +3,7 @@
 import "../../locales/en-editors";
 import { Activity, BatteryMedium, Bell, BellOff, Calculator, CalendarDays, CircuitBoard, Clock, Cpu, Disc3, Download, Fan, Gamepad2, Gauge, Globe, HardDrive, Hourglass, Image, MemoryStick, MessageCircle, MicOff, Music, Percent, Play, ShieldAlert,
   Thermometer, Timer, Type, Upload, UserRound, Users, Volume2, Zap, type LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import type { Action, Block, DataSource } from "../../custom";
 import type { HaControl } from "../../haControls";
 import { defaultSensorIds, graphicsTemperature, processorTemperature } from "../../hardware";
@@ -11,6 +12,7 @@ import { msg, t, tIn } from "../../i18n";
 import { powerActionIds, powerTitles, type PowerAction } from "../../power";
 import { fold } from "../../search";
 import type { Profile, Sensor, Snapshot } from "../../types";
+import type { Ask, Deed } from "../shortcuts/deeds";
 import { signIcon } from "../signs";
 import { warnColor } from "./customDoc";
 
@@ -33,12 +35,22 @@ export interface Thing {
   icon: LucideIcon;
   /** Tells it apart from one with the same name. */
   line?: string;
+  /** The search: what it is called as well, the words that mean this and nothing else, and how much later than others it comes when both fit. */
+  also?: string;
+  meant?: string;
+  later?: number;
   /** Its symbol where it becomes a button. */
   sign?: string;
   /** A button that does what the switch with this id does: the shelf shows one of the two (onShelf). */
   twin?: string;
+  /** Belongs to a button alone: it has a name here, but is not on the shelf. */
+  own?: true;
+  /** Its own picture in place of the symbol. */
+  picture?: ReactNode;
+  /** It becomes a shortcut of the button's own (more.tsx). */
+  deed?: Deed;
   /** Needs something from the person first: a web address, a picture. */
-  asks?: "url" | "image";
+  asks?: Ask | "image";
   /** The part without its id. `input`: the web address. */
   make(input?: string): Omit<Block, "id">;
 }
@@ -159,8 +171,9 @@ const buttons = ({ shortcuts, audioProfiles, ha }: Shop, talks: boolean, home: b
   deck("viewDevelopment", boards.deck, "code", "entwicklung view"),
   deck("viewStandby", boards.deck, "moon", "ruhe view"),
   { ...deck("toggleWindow", boards.deck, "app", "fenster verstecken zeigen einblenden hide show window"), ...called(t("EmberDeck ausblenden"), "app", "toggleWindow") },
-  ...shortcuts.map(({ id, label }) => press(`shortcut:${id}`, boards.shortcuts, label, "app", "shortcut app programm starten öffnen program launch open", { kind: "shortcut", id })),
-  ...(home ? ha.map(({ id, name, domain }) => ({ sign: homeSigns[domain] ?? "home", ...toggle(`ha:${id}`, boards.home, name, signIcon(homeSigns[domain] ?? "home")!, `home assistant zuhause licht lampe schalter light switch ${domain}`, { kind: "ha", entity: id }, { kind: "ha", entity: id }),
+  ...shortcuts.map(({ id, label, own, icon, sign }) => ({ ...(own ? { own } : {}), ...press(`shortcut:${id}`, boards.shortcuts, label, !icon && signIcon(sign) ? sign! : "app", "shortcut app programm starten öffnen program launch open", { kind: "shortcut", id }) })),
+  // A thermostat takes a temperature, no on and off: it is a value to show, never a button.
+  ...(home ? ha.map(({ id, name, domain }) => domain === "climate" ? { ...value(`ha:${id}`, "buttons", boards.home, name, Thermometer, "home assistant zuhause heizung thermostat temperatur heating climate", { kind: "ha", entity: id }) } : ({ sign: homeSigns[domain] ?? "home", ...toggle(`ha:${id}`, boards.home, name, signIcon(homeSigns[domain] ?? "home")!, `home assistant zuhause licht lampe schalter light switch ${domain}`, { kind: "ha", entity: id }, { kind: "ha", entity: id }),
     ...(domain === "scene" || domain === "script" ? { make: () => ({ type: "button" as const, label: name.slice(0, 60), sign: homeSigns[domain], action: { kind: "ha" as const, entity: id } }) } : {}) })) : []),
   { id: "url", area: "buttons", board: boards.more, name: t("Webseite öffnen"), icon: Globe, words: "internet internetseite link adresse browser video website page address", asks: "url",
     make: (url = "https://example.com") => ({ type: "button", label: siteName(url), sign: "globe", action: { kind: "url", url } }) },
@@ -190,7 +203,7 @@ export function thingsOf(shop: Shop): Thing[] {
  * (a button, a tap, a long press) the button. */
 export function onShelf(things: readonly Thing[], acts: boolean): Thing[] {
   const switches = new Set(things.flatMap(({ twin }) => twin ?? []));
-  return things.filter(({ id, twin }) => (acts ? !switches.has(id) : !twin));
+  return things.filter(({ id, twin, own }) => !own && (acts ? !switches.has(id) : !twin));
 }
 
 /* ---------- boards and search ---------- */
@@ -211,14 +224,14 @@ function nearly(a: string, b: string): boolean {
 }
 /** Every word of the query begins a word of the thing, best first. Only when nothing does, one wrong letter is forgiven, never
  * the first one. */
-export function findThings<T extends Pick<Thing, "name" | "words" | "line">>(things: readonly T[], query: string): T[] {
+export function findThings<T extends Pick<Thing, "name" | "words" | "line" | "also" | "meant" | "later">>(things: readonly T[], query: string): T[] {
   const terms = fold(query).split(" ").filter(Boolean);
   if (!terms.length) return [];
   const rank = (hit: (term: string, word: string) => boolean) => things.map((thing, at) => {
-    const name = fold(thing.name), own = name.split(" "), more = fold(`${thing.words} ${thing.line ?? ""}`).split(" ");
-    const each = terms.map((term) => (own.some((word) => word === term) ? 4 : own.some((word) => hit(term, word)) ? 3 : more.some((word) => word === term) ? 2 : more.some((word) => hit(term, word)) ? 1 : 0));
-    return { thing, at, score: Math.min(...each) && each.reduce((a: number, b) => a + b, 0) + (name.startsWith(terms[0]) ? .5 : 0) };
-  }).filter(({ score }) => score > 0).sort((a, b) => b.score - a.score || a.at - b.at).map(({ thing }) => thing);
+    const name = fold(thing.name), own = fold(`${thing.name} ${thing.also ?? ""}`).split(" "), meant = fold(thing.meant ?? "").split(" "), more = fold(`${thing.words} ${thing.line ?? ""}`).split(" ");
+    const each = terms.map((term) => (meant.includes(term) ? 5 : own.some((word) => word === term) ? 4 : own.some((word) => hit(term, word)) ? 3 : more.some((word) => word === term) ? 2 : more.some((word) => hit(term, word)) ? 1 : 0));
+    return { thing, at, fits: Math.min(...each) > 0, score: each.reduce((a: number, b) => a + b, 0) - (thing.later ?? 0) * terms.length + (name.startsWith(terms[0]) ? .1 : 0) };
+  }).filter(({ fits }) => fits).sort((a, b) => b.score - a.score || a.at - b.at).map(({ thing }) => thing);
   const begins = rank((term, word) => word.startsWith(term));
   return begins.length ? begins : rank((term, word) => term.length > 4 && word[0] === term[0] && (nearly(term, word) || nearly(term, word.slice(0, term.length)) || nearly(term, word.slice(0, term.length + 1))));
 }

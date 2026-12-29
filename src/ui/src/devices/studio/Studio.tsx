@@ -5,8 +5,10 @@ import "../../locales/en-remote-pc";
 import "../../locales/en-studio";
 import { useEffect, useEffectEvent, useInsertionEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { editWidgetEvent, type EditRequest } from "../../editor/entrances";
-import { LazyStudioEditor } from "../../editor/lazyEditor";
+import { LazyStudioEditor, LazyStudioShortcuts } from "../../editor/lazyEditor";
+import { useDeckActions } from "../../DeckContext";
 import { useWindowEvent } from "../../shell/useWindowEvents";
+import { widgetOf } from "../layout/model";
 import { t } from "../../i18n";
 import { isTextField } from "../../keyboardFocus";
 import { topOverlay } from "../../overlayStack";
@@ -59,7 +61,7 @@ function usePlaces(window_: RefObject<HTMLElement | null>) {
 
 export function PhoneStudio(props: StudioProps) {
   const room = useStudioRoom(props), { half, studio, status, remote } = room;
-  const root = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null), { toast } = useDeckActions();
   const { openCount } = props;
   useEffect(() => { if (openCount) root.current?.focus({ preventScroll: true }); }, [openCount]);
   usePlaces(root);
@@ -67,7 +69,12 @@ export function PhoneStudio(props: StudioProps) {
   const [work, setWork] = useState<(EditRequest & { on: string }) | null>(null), on = `${half} ${studio.device.info?.id ?? studio.device.form}`;
   // It closes with its device: coming back to that one opens nothing.
   if (work && work.on !== on) setWork(null);
-  useWindowEvent<EditRequest>(editWidgetEvent, (request) => { if (request.device) setWork({ ...request, on }); });
+  const kindOf = (id: string) => widgetOf(studio.set, id)?.kind;
+  useWindowEvent<EditRequest>(editWidgetEvent, (request) => {
+    if (!request.device) return;
+    if (kindOf(request.id) === "shortcuts" && !studio.device.info) { toast(t("Kopple zuerst ein Handy oder Tablet. Dann kannst du seine Shortcuts hier ändern.")); return; }
+    setWork({ ...request, on });
+  });
   // Ctrl+Z and Ctrl+Y (or Ctrl+Shift+Z) count for the device's pages, wherever the focus is, except in a text field or
   // while another window lies over this one.
   const steps = useEffectEvent((event: KeyboardEvent) => {
@@ -90,7 +97,7 @@ export function PhoneStudio(props: StudioProps) {
       <PagesRail />
       <BottomBar />
       <HandLayer />
-      {work && <LazyStudioEditor key={work.id} id={work.id} from={work.from} onClose={() => setWork(null)} />}
+      {work && (kindOf(work.id) === "shortcuts" ? <LazyStudioShortcuts key={work.id} id={work.id} from={work.from} onClose={() => setWork(null)} /> : <LazyStudioEditor key={work.id} id={work.id} from={work.from} onClose={() => setWork(null)} />)}
     </div>
   </StudioContext.Provider></StudioRoomContext.Provider>;
 }

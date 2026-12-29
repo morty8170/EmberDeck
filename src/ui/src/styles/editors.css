@@ -62,11 +62,8 @@
 .shortcut-card-text small { color: var(--muted); font-size: max(12px, calc(12px * var(--font-scale))); }
 .shortcut-preview-tile { width: 48px; height: 48px; flex-shrink: 0; display: grid; place-items: center; border-radius: 14px; background: color-mix(in srgb, var(--accent) 22%, #2a252b); color: var(--accent); overflow: hidden; }
 .shortcut-preview-tile img { width: 70%; height: 70%; object-fit: contain; }
-.shortcut-editor-head h3 { margin: 0; }
 .flip { transform: rotate(180deg); }
 .editor-label { margin: 4px 0 10px; font-size: max(12px, calc(14px * var(--font-scale))); color: #d9ccd4; }
-.shortcut-types > button { min-height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: #2a252b; border: 1px solid #51464e; border-radius: 16px; font-size: max(12px, calc(14px * var(--font-scale))); }
-.shortcut-types > button.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, #2a252b); color: #fff; }
 .disclosure { display: flex; align-items: center; gap: 8px; background: none; border: 0; color: #d9ccd4; margin-top: 14px; }
 .disclosure[aria-expanded=true] svg { transform: rotate(90deg); }
 .app .dialog-content { background: #1a171cf0; }

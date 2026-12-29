@@ -82,9 +82,11 @@ describe("start budget", () => {
     // (0.36, measured JS 2,157,455, CSS 721,805) and for the HDR card (0.36, measured JS
     // 2,171,786, CSS 727,476) and for photos and files to the PC (0.36, measured JS
     // 2,198,825, CSS 734,950) and so that none of them is lost without a word (0.36, measured JS 2,203,794); and for the message about a capture that went wrong, and
-    // for what a phone loads of the card "Vom Handy" (0.36, measured JS 2,211,064),
-    // and for a phone's own capture card (0.36, measured JS 2,231,969); a further raise needs a measurement.
-    expect(remoteBudget.js).toBeLessThanOrEqual(2_233_500);
+    // for what a phone loads of the card "Vom Handy" (0.36, measured JS 2,211,064), and for the
+    // symbols a button can carry (0.36, measured JS 2,218,157), and for names
+    // that are not cut (0.36, measured JS 2,221,139), and for a phone's own capture card
+    // (0.36, measured JS 2,233,793); a further raise needs a measurement.
+    expect(remoteBudget.js).toBeLessThanOrEqual(2_235_500);
     expect(remoteBudget.css).toBeLessThanOrEqual(736_000);
     expect(entryBudgets.remote).toMatchObject(remoteBudget);
   });

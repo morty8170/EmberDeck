@@ -97,6 +97,27 @@ public sealed class ProgramListTests : IDisposable
     }
 
     [Fact]
+    public async Task Reading_anew_holds_up_neither_the_list_nor_an_icon_and_a_picture_that_failed_is_tried_again()
+    {
+        string tool = Exe("tool.exe"), other = Exe("other.exe");
+        using var slow = new ManualResetEventSlim(true);
+        ProgramLink[] links = [new("Tool", tool, "", "")];
+        var tries = 0;
+        var list = new ProgramList(() => { slow.Wait(TimeSpan.FromSeconds(20)); return [.. links]; }, () => Task.FromResult<IReadOnlyList<ProgramPackage>>([]), () => [], _ => ++tries == 1 ? null : [1, 2, 3], _ => Task.FromResult<byte[]?>(null));
+        var id = JsonOptions.Node(await list.ReadAsync())["programs"]![0]!["id"]!.GetValue<string>();
+        slow.Reset();
+        links = [.. links, new("Other", other, "", "")];
+        var anew = list.ReadAsync(renew: true);
+        Assert.Null(await list.IconAsync(id).WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal("data:image/png;base64,AQID", await list.IconAsync(id).WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal(["Tool"], Names(JsonOptions.Node(await list.ReadAsync().WaitAsync(TimeSpan.FromSeconds(10)))));
+        Assert.False(anew.IsCompleted);
+        slow.Set();
+        Assert.Equal(["Other", "Tool"], Names(JsonOptions.Node(await anew)));
+        Assert.Equal(["Other", "Tool"], Names(JsonOptions.Node(await list.ReadAsync())));
+    }
+
+    [Fact]
     public async Task Nothing_is_read_on_the_threads_of_the_window()
     {
         // Reading hundreds of links takes seconds; the panel must go on meanwhile.
@@ -199,7 +220,7 @@ public sealed class ProgramListTests : IDisposable
     {
         var told = new List<string>();
         var front = new ProgramInFront(window => window == 1 ? "Editor" : "Music.exe", told.Add);
-        foreach (var off in new[] { "{}", """{"programs":[]}""", """{"programs":"x"}""" })
+        foreach (var off in new[] { "{}", """{"programs":[]}""", """{"programs":"x"}""", """{"programsOff":true,"programs":[{"exe":"editor","name":"Editor","shortcuts":["s1"]}]}""" })
         {
             front.Show(true);
             front.Follow(Profile(off));

@@ -97,9 +97,15 @@ export interface WidgetConfig {
   limitsAgent?: "codex" | "claude";
   /** Shortcuts: only one group. */
   shortcutGroup?: string;
+  /** Shortcuts: this card's own choice in its order, from the first change in its editor; it counts before the group. */
+  shortcutIds?: string[];
+  /** Not its own choice, but on purpose all shortcuts (also ones that come later) or its group; the choice is kept meanwhile. */
+  shortcutShows?: "all" | "group";
   /** Shortcuts: which ones the card shows while a program is in front (`exe` lower case, without ".exe"); missing or empty = off.
    * Names programs of this PC: never sent to a device, never part of a profile for sharing. */
   programs?: { exe: string; name: string; shortcuts: string[] }[];
+  /** It was switched off: the buttons above are kept, but nothing is shown or looked up. As private as they are. */
+  programsOff?: true;
   /** Home Assistant switches widget: entity ids in display order. */
   haEntities?: string[];
   /** Timer: switch on "Nicht stören" while running. */
@@ -306,12 +312,16 @@ export interface Shortcut {
   /** Came from a file and asks once, before its first start; "always": the switch is on as well. */
   imported?: true | "always";
   icon?: string;
+  /** The line symbol by its name (editor/signs.ts); a picture (`icon`) counts before it. Without one it looks as before 0.36. */
+  sign?: string;
+  /** Belongs to one place only (a button of an own widget, a program's page): cards that show all leave it out. */
+  own?: true;
   group?: string;
   steps?: ShortcutStep[];
 }
 /** One step of an action chain: what a shortcut does, without id and label. "audio" has the id of a saved audio profile
  * (settings.audioProfiles) as target, applied by the host like "audio.profile". */
-export type ShortcutStep = Omit<Shortcut, "id" | "label" | "type"> & { type: StepKind };
+export type ShortcutStep = Omit<Shortcut, "id" | "label" | "type" | "sign" | "own"> & { type: StepKind };
 /** "Bedienung" of a phone or tablet layout (widgets/direct/controlStyle.ts): "auto" follows the device (phones start
  * with the direct controls, tablets with the buttons as on the PC), "direct" always uses them, "buttons" keeps the
  * buttons as long as they fit the card. The card size stays the safety net in every mode. */

@@ -279,6 +279,8 @@ public static partial class RemoteFieldPolicy
         ["showSeconds"] = RemoteScopes.None,
         ["showDate"] = RemoteScopes.None,
         ["shortcutGroup"] = RemoteScopes.None,
+        ["shortcutIds"] = RemoteScopes.None,
+        ["shortcutShows"] = RemoteScopes.None,
         ["haEntities"] = RemoteScopes.HomeAssistant,
         ["timerMode"] = RemoteScopes.None,
         ["idleWeather"] = RemoteScopes.None,
@@ -350,7 +352,7 @@ public static partial class RemoteFieldPolicy
     private static readonly FrozenSet<string> CoreNeverWidgetConfigKeys = new[]
     {
         "pinnedSession", "monitorId", "exitOnInput", "hotkey", "timerDnd", "timerRepeat", "custom", "longPress", "batteryNotify", "friendFavorites",
-        "programs", "phoneShows",
+        "programs", "programsOff", "phoneShows",
     }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>The words a sensor id may keep on its way to a device (ruling R46, E11 relaxed for the data area System):

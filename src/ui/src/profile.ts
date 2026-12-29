@@ -20,16 +20,15 @@ import {styleIds, updateModes} from "./types";
 import {validCombo} from "./hotkeys";
 import {actionKinds, bindingLimit, nameLike, tileLimit, unknownName} from "./newer";
 import {isPowerAction} from "./power";
-import {markImportedAction, markImportedCustom, sampleCustom, validAction, validCustom, validTemplate, type WidgetTemplate} from "./custom";
+import {sampleCustom, validAction, validCustom, validTemplate, type WidgetTemplate} from "./custom";
 import {validOnboarding} from "./onboarding/validate";
 import {validPlacement} from "./portrait";
 import {validMixerList} from "./mixer";
-import {actionsOf, buttonsOf} from "./actions/actionsOf";
-import {markForeign, ownWork} from "./actions/asking";
+import {buttonsOf} from "./actions/actionsOf";
 import {keepAudioProfiles, usualApps, validAudioProfiles} from "./audioProfiles";
 import {validModeTriggers} from "./modeTriggers";
 import {isLanguage, localize, msg, t} from "./i18n";
-import {markImportedFeeds, validFeatureConfig} from "./featureConfig";
+import {validFeatureConfig} from "./featureConfig";
 import { repairClockConfig } from "./clock/clockConfig";
 import { repairStandbyDesign, validStandbyDesign } from "./standby/standbyDesign";
 import {appRepository} from "./appRepository";
@@ -40,6 +39,7 @@ import { everyPageFine } from "./finePages";
 import {validGameSettings} from "./gameLibrary";
 import {compareVersions, withToursOffered} from "./onboarding/newsTour";
 import {newId} from "./ids";
+import { maxOnCard, maxShortcuts } from "./shortcutCards";
 import {visualizerStyles} from "./bars";
 import {coarseUnit, unitOf, toFinePage, type GridUnit} from "./gridUnit";
 
@@ -669,6 +669,9 @@ const configChecks: [field: string, bad: (c: Widget["config"], w: Widget) => boo
   ["showDate", (c) => c.showDate !== undefined && typeof c.showDate !== "boolean"],
   ["limitsAgent", (c) => c.limitsAgent !== undefined && !["codex", "claude"].includes(c.limitsAgent)],
   ["shortcutGroup", (c) => c.shortcutGroup !== undefined && (typeof c.shortcutGroup !== "string" || c.shortcutGroup.length > 60)],
+  ["shortcutIds", (c, w) => c.shortcutIds !== undefined && (w.kind !== "shortcuts" || !Array.isArray(c.shortcutIds) || c.shortcutIds.length > maxOnCard || !c.shortcutIds.every((id) => typeof id === "string" && id.length <= 100))],
+  ["shortcutShows", (c, w) => c.shortcutShows !== undefined && (w.kind !== "shortcuts" || !["all", "group"].includes(c.shortcutShows))],
+  ["programsOff", (c) => c.programsOff !== undefined && c.programsOff !== true],
   ["programs", (c, w) => c.programs !== undefined && (w.kind !== "shortcuts" || !Array.isArray(c.programs) || c.programs.length > 20 || !c.programs.every(validProgram))],
   ["haEntities", (c) => c.haEntities !== undefined && (!Array.isArray(c.haEntities) || c.haEntities.length > 24 || c.haEntities.some((e) => typeof e !== "string" || e.length > 200))],
   ["timerDnd", (c) => c.timerDnd !== undefined && typeof c.timerDnd !== "boolean"],
@@ -920,11 +923,13 @@ function checkProfile(value: unknown, repairs: Repairs | null): Profile {
   where = { setting: "weather" };
   if (!validWeather(s.weather)) fix(msg("Ungültiger Wetterstandort."), "setting:weather", () => reset("weather"));
   where = {};
-  if (p.shortcuts.length > 100) fix(msg("Zu viele Shortcuts."), "shortcuts", () => { p.shortcuts.splice(100); });
+  if (p.shortcuts.length > maxShortcuts) fix(msg("Zu viele Shortcuts."), "shortcuts", () => { p.shortcuts.splice(maxShortcuts); });
   for (let i = 0; i < p.shortcuts.length; i++) {
     const shortcut = p.shortcuts[i];
     where = { shortcut: i };
     if (invalidShortcutBase(shortcut) || invalidShortcutDetails(shortcut)) { fix(msg("Ungültiger Shortcut."), "shortcut", () => { p.shortcuts.splice(i--, 1); }); continue; }
+    if (shortcut.sign !== undefined && !nameLike(shortcut.sign)) fix(msg("Ungültiges Shortcut-Icon."), "shortcut-icon", () => { delete shortcut.sign; });
+    if (shortcut.own !== undefined && shortcut.own !== true) fix(msg("Ungültiger Shortcut."), "shortcut", () => { delete shortcut.own; });
     if (invalidIcon(shortcut)) fix(msg("Ungültiges Shortcut-Icon."), "shortcut-icon", () => { delete shortcut.icon; });
     if (invalidSteps(shortcut)) { fix(msg("Ungültige Aktionskette."), "shortcut", () => { p.shortcuts.splice(i--, 1); }); continue; }
     // A Windows tile with steps: up to 0.35.2 an import did not mark it, and the editor could save one, too. The two cannot
@@ -941,25 +946,6 @@ export function repairProfile(value: unknown): { profile: Profile; repairs: Repa
   const repairs: Repairs = [];
   const profile = checkProfile(structuredClone(value), repairs);
   return { profile: validateProfile(profile), repairs };
-}
-/** A profile file can come from someone else: its shortcuts start programs, scripts and key presses, its widgets do the same with
- * their buttons and long presses. Each gets the marks and asks once, before its first start, unless `current`, the profile the person
- * uses now, has the same already (actions/asking.ts; what is harmless never asks, that is the host's table). News feeds in the home
- * network wait for a confirmation in the widget. System shortcuts without steps only open fixed Windows pages and stay as they are.
- * Games added by hand start an EXE too: the host asks before their first start. */
-export function markImportedActions(profile: Profile, current?: Profile): Profile {
-  const own = ownWork(current?.shortcuts ?? [], current && actionsOf(current));
-  for (const shortcut of profile.shortcuts) if (shortcut.type !== "system" || shortcut.steps) markForeign(shortcut, own);
-  for (const game of profile.settings.games?.manual ?? []) game.confirm = true;
-  // Also the pages of device layouts, shown or not: their actions came with the file too.
-  for (const page of storedPages(profile))
-    for (const w of page.widgets) {
-      if (w.config.custom) markImportedCustom(w.config.custom, own);
-      markImportedAction(w.config.longPress, own);
-      if (w.config.newsFeeds) markImportedFeeds(w.config.newsFeeds);
-    }
-  for (const t of profile.settings.widgetTemplates ?? []) markImportedCustom(t.custom, own);
-  return profile;
 }
 export function overlaps(
   a: Pick<Widget, "x" | "y" | "w" | "h">,

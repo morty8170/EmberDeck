@@ -38,10 +38,12 @@ public sealed class ProgramList(Func<IReadOnlyList<ProgramLink>> links, Func<Tas
     public Task<object> ReadAsync(bool renew = false) => Task.Run(() => ReadNowAsync(renew)); // seconds the first time: never on the window's thread
     private async Task<object> ReadNowAsync(bool renew)
     {
+        // Reading anew takes seconds: outside the gate, so that icons and the list as it was are answered meanwhile.
+        var fresh = renew ? await InstalledAsync() : null;
         await _gate.WaitAsync();
         try
         {
-            if (renew || _installed == null) _installed = await InstalledAsync();
+            _installed = fresh ?? _installed ?? await InstalledAsync();
             var running = Try(open) ?? [];
             var items = _installed.ToList();
             // A program without a link (portable, a tool): offered while it is open, named by its file.
@@ -74,7 +76,8 @@ public sealed class ProgramList(Func<IReadOnlyList<ProgramLink>> links, Func<Tas
             byte[]? png = null;
             try { png = item.Type == "app" ? await Task.Run(() => programIcon(item.Target)) : await appIcon(item.Target); }
             catch (Exception ex) when (Expected(ex)) { Log.Swallow("program-icon", ex); }
-            return _icons[id] = png is { Length: > 0 and < MaxIcon } ? "data:image/png;base64," + Convert.ToBase64String(png) : null;
+            // One that could not be read may be there the next time (an update of the app was running).
+            return png is { Length: > 0 and < MaxIcon } ? _icons[id] = "data:image/png;base64," + Convert.ToBase64String(png) : null;
         }
         finally { _gate.Release(); }
     }

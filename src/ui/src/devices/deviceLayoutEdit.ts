@@ -145,8 +145,8 @@ export function useDeviceEdit(device: RemoteDeviceInfo | null, devices: readonly
   };
 
   /** Changes one layout by its id, on the newest profile (nothing when it is gone). */
-  const editLayout = useCallback((id: string, edit: (layout: DeviceLayout) => void, options?: { history?: boolean }) => {
-    update((p) => { const own = p.deviceLayouts?.find((l) => l.id === id); if (own) edit(own); }, options);
+  const editLayout = useCallback((id: string, edit: (layout: DeviceLayout, profile: Profile) => void, options?: { history?: boolean }) => {
+    update((p) => { const own = p.deviceLayouts?.find((l) => l.id === id); if (own) edit(own, p); }, options);
   }, [update]);
 
   /** Changes the device's layout; a device without one gets its own first, with the change already in it. Returns the id

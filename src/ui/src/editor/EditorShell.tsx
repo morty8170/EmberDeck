@@ -16,6 +16,8 @@ import { quietAt, quietStart } from "./hand";
 import "./editor.css";
 
 export interface EditorShellProps {
+  /** Which of the two editors it is, for what only one of them has (shortcuts/shortcuts.css). */
+  kind?: "shortcuts";
   icon: LucideIcon;
   title: string;
   /** The size of the card on the dashboard: the shelf leaves it as much room as it can. */
@@ -50,7 +52,7 @@ function Saved() {
   return <span className="we-saved" data-failed={failed || undefined} title={t(now)}><span className="sr-only" role="status">{failed ? t(now) : ""}</span><Icon size={17} aria-hidden="true" /><span className="we-saved-words" aria-hidden={failed || undefined}>{["Gespeichert", "Speichert …", "Nicht gespeichert"].map((text) => <span key={text} data-off={text !== now || undefined}>{t(text)}</span>)}</span></span>;
 }
 
-export function EditorShell({ icon: Icon, title, card: { width: cardWidth, height: cardHeight }, changed, saves, canUndo, canRedo, onUndo, onRedo, settings, onDone, onEscape, said, left, right, children }: EditorShellProps) {
+export function EditorShell({ kind, icon: Icon, title, card: { width: cardWidth, height: cardHeight }, changed, saves, canUndo, canRedo, onUndo, onRedo, settings, onDone, onEscape, said, left, right, children }: EditorShellProps) {
   const root = useRef<HTMLDivElement>(null), id = useId(), [head, setHead] = useState<HTMLElement | null>(null);
   const [places, setPlaces] = useState(() => editorPlaces(window.innerWidth, window.innerHeight, { width: cardWidth, height: cardHeight }));
   useLayoutEffect(() => {
@@ -85,7 +87,7 @@ export function EditorShell({ icon: Icon, title, card: { width: cardWidth, heigh
     if (key === "y" || event.shiftKey) onRedo(); else onUndo();
   });
   useEffect(() => { document.addEventListener("keydown", onKey); return () => document.removeEventListener("keydown", onKey); }, []);
-  return createPortal(<div ref={root} className="dialog-backdrop we-layer studio-ui" role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1} data-upright={places.upright || undefined} data-flat={places.flat || undefined}
+  return createPortal(<div ref={root} className="dialog-backdrop we-layer studio-ui" role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1} data-kind={kind} data-upright={places.upright || undefined} data-flat={places.flat || undefined}
     data-calm={places.calm || undefined} data-row={places.row || undefined} style={{ "--we-left": `${places.left}px`, "--we-most": `${places.most}px` } as CSSProperties} onContextMenu={(event) => { if (!isTextField(event.target as HTMLElement)) event.preventDefault(); }}>
     <header className="we-head">
       <Icon className="we-kind" size={26} aria-hidden="true" />

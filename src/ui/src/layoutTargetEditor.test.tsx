@@ -109,7 +109,7 @@ describe("the layout editor over a device target", () => {
     expect(fakeDeck.actions.update).not.toHaveBeenCalled();
     expect(write).toHaveBeenCalledTimes(1);
     const pages = own();
-    const next = write.mock.calls[0][0](pages);
+    const next = write.mock.calls[0][0](pages, fakeDeck.profile);
     expect(next[0].widgets[0].config.title).toBe("Neu");
     // The pages handed in stay as they are (a target may pass its live pages).
     expect(pages[0].widgets[0].config.title).toBeUndefined();

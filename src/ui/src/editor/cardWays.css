@@ -17,3 +17,6 @@
 .app .grid-stack-item > .card-pencil:focus-visible > span { outline: 2px solid var(--u-ink); outline-offset: 2px; }
 /* A card in the hand carries no buttons. */
 .grid-stack-item:is(.ui-draggable-dragging, .ui-resizable-resizing) > .card-pencil { visibility: hidden; }
+/* The free place of a shortcuts card, only while the layout is arranged. */
+.app .grid-stack-item > .card-plus { position: absolute; z-index: 5; display: grid; place-items: center; min-width: 44px; min-height: 44px; margin: 0; padding: 0; border: 2px dashed color-mix(in srgb, var(--u-ink) 50%, transparent); background: color-mix(in srgb, var(--u-base) 55%, transparent); color: var(--u-ink); }
+.app .grid-stack-item > .card-plus[hidden] { display: none; }

@@ -1,6 +1,5 @@
 // Widget builder: blocks (text, value, ring, bar, graph, image, button, switch) bound to live data and actions.
 // Pure logic only (no React), so the profile validation and the tests can use it.
-import { markForeignAction, ownWork, type Own } from "./actions/asking";
 import { hotkeyActions, isHotkeyAction, type HotkeyAction } from "./hotkeys";
 import { isPowerAction, powerTitles, type PowerAction } from "./power";
 import { microphones } from "./mixer";
@@ -327,36 +326,17 @@ export function validCustom(c: unknown): c is CustomWidget {
   return !!x && typeof x === "object" && nameLike(x.layout) && (x.columns === undefined || (Number.isInteger(x.columns) && x.columns >= 1 && x.columns <= 6))
     && Array.isArray(x.blocks) && x.blocks.length >= 1 && x.blocks.length <= 12 && x.blocks.every(validBlock);
 }
-/** Everything with a kind in a further field of a later version, at any depth: which of them are actions is not known here. */
-function markInside(value: unknown): void {
-  if (!value || typeof value !== "object") return;
-  if (nameLike((value as { kind?: unknown }).kind)) Object.assign(value, { confirm: true, imported: true });
-  Object.values(value).forEach(markInside);
-}
-/** Taking over an action of a file, which may come from someone else, labels included: every kind gets the marks and asks before its
- * first run, unless the person has the same already (`own`, actions/asking.ts). Choosing the action again in the builder drops them.
- * One of a later version, or inside a field only that version knows, is marked as well, so that version asks. */
-export function markImportedAction(a: Action | undefined, own: Own): void {
-  if (!a) return;
-  Object.values(a).forEach(markInside);
-  markForeignAction(a, own);
-}
-/** A source has a kind, too, but runs nothing: only what else stands in it is marked. */
-function markInSource(s: DataSource | undefined): void {
-  for (const [key, value] of Object.entries(s ?? {})) if (s!.kind === "formula" && key === "vars") Object.values(value as object).forEach(markInSource); else markInside(value);
-}
-/** The same for a whole widget. Without `own` nothing in it counts as the person's. */
-export function markImportedCustom({ blocks, ...more }: CustomWidget, own: Own = ownWork([])): void {
-  markInside(more);
-  for (const { source, action, longAction, ...rest } of blocks) {
-    markInSource(source); markImportedAction(action, own); markImportedAction(longAction, own);
-    markInside(Object.values(rest));
-  }
-}
 export const validTemplate = (t: unknown): t is WidgetTemplate => {
   const x = t as WidgetTemplate;
   return !!x && typeof x === "object" && str(x.id, 64) && typeof x.name === "string" && x.name.length > 0 && x.name.length <= 60 && validCustom(x.custom);
 };
+/** A button with the symbol of its shortcut (or "app") shows the picture that has, the icon of a program or game. A device gets the picture
+ * with the button (RemoteProjection.Launch.cs): it knows no shortcut of it. */
+export function startsPicture({ type, sign, action, image }: Block, shortcuts: readonly { id: string; icon?: string; sign?: string }[]): string | undefined {
+  if (type !== "button" || !sign || action?.kind !== "shortcut") return undefined;
+  const one = shortcuts.find(({ id }) => id === action.id);
+  return one ? (sign === "app" || sign === one.sign ? one.icon : undefined) : image;
+}
 export const actionLabel = (a: Action | undefined, shortcuts: { id: string; label: string }[], audioProfiles: { id: string; name: string }[] = []) => !a ? t("Keine") : newerAction(a) ? t(needsNewer)
   : a.kind === "deck" ? hotkeyActions[a.action] : a.kind === "shortcut" ? t("Shortcut: {label}", { label: shortcuts.find((s) => s.id === a.id)?.label ?? t("fehlt") })
   : a.kind === "audio" ? t("Audioprofil: {name}", { name: audioProfiles.find((p) => p.id === a.profile)?.name ?? t("fehlt") })
