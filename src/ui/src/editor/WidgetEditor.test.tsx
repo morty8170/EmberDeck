@@ -295,6 +295,63 @@ describe("an empty widget", () => {
     await click(getByRole("button", "Vorlage „Internet“"));
     expect([labels(), own().config.title]).toEqual([["Download", "Upload", "Ping"], "Internet"]);
   });
+  const escape = () => act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+  it("is empty again when what was added is removed, however the editor closes, and without a message", async () => {
+    for (const close of [() => press("Fertig"), escape]) {
+      await bare();
+      await click(tile("Prozessor"));
+      await key(part("Prozessor"), "Delete");
+      // Saved like every other step, not only once the editor closes.
+      expect([own().config, state()]).toEqual([{}, "Gespeichert"]);
+      expect(document.querySelectorAll(".we-empty li")).toHaveLength(3);
+      await close();
+      await pause(400);
+      expect([closed.mock.calls.length, own().config, toasts()]).toEqual([1, {}, []]);
+      cleanup();
+      closed.mockReset();
+    }
+  });
+  it("gets the removed part back with „Rückgängig“, loses it with „Wiederholen“, and takes a new one", async () => {
+    await bare();
+    await click(tile("Prozessor"));
+    await key(part("Prozessor"), "Delete");
+    await back();
+    expect([labels(), !!part("Prozessor")]).toEqual([["Prozessor"], true]);
+    await press("Wiederholen");
+    expect([own().config, !!part("Prozessor")]).toEqual([{}, false]);
+    await click(tile("Grafik") ?? tile("Arbeitsspeicher"));
+    expect(blocks()).toHaveLength(1);
+    await press("Fertig");
+    await pause(400);
+    expect(blocks()).toHaveLength(1);
+  });
+  it("is empty when the first part is taken back and the editor closes", async () => {
+    await bare();
+    await click(tile("Prozessor"));
+    await press("Rückgängig");
+    await escape();
+    await pause(400);
+    expect([closed.mock.calls.length, own().config, toasts()]).toEqual([1, {}, []]);
+  });
+  it("starts anew with nothing, too, and the way back leads to what was there", async () => {
+    await bare();
+    await click(tile("Prozessor"));
+    await area("Vorlagen");
+    await press("Leer anfangen");
+    expect(own().config).toEqual({});
+    await back();
+    expect(labels()).toEqual(["Prozessor"]);
+  });
+  it("keeps the arrangement chosen for it while it is empty", async () => {
+    await bare();
+    await click(tile("Prozessor"));
+    await press("Ganzes Widget einstellen");
+    await click(getByRole("radio", "Untereinander"));
+    await press("Zurück zur Auswahl");
+    await key(part("Prozessor"), "Delete");
+    await click(tile("Prozessor"));
+    expect(own().config.custom!.layout).toBe("column");
+  });
   it("stays as it is when nothing is chosen, without a word", async () => {
     await bare();
     await press("Fertig");
@@ -444,7 +501,7 @@ describe("the whole widget", () => {
     await pause();
     expect(own().config).not.toHaveProperty("title");
   });
-  it("is never saved empty: until something is in it, the one before stays", async () => {
+  it("with content before is never saved empty: until something is in it, the one before stays", async () => {
     await open();
     await area("Vorlagen");
     await press("Leer anfangen");
@@ -461,7 +518,7 @@ describe("the whole widget", () => {
   it("without the last part is empty in the same way", async () => {
     await open({ layout: "row", blocks: [ping] });
     await key(part("Ping"), "Delete");
-    expect(ids()).toEqual(["ping"]);
+    expect([ids(), state()]).toEqual([["ping"], null]);
     await area("Internet");
     await click(tile("Upload"));
     expect(labels()).toEqual(["Upload"]);

@@ -108,8 +108,11 @@ export function WidgetEditor({ port, from, onClose }: WidgetEditorProps) {
   const own = profile.settings.widgetTemplates ?? [], saved = widget.config.custom ?? none, title = widget.config.title ?? "";
 
   /* ---------- the widget and its steps ---------- */
-  // An empty one is never saved: until something is in it again, only the editor knows that it is empty.
-  const [blank, setBlank] = useState<CustomWidget | null>(saved.blocks.length ? null : { ...none, layout: saved.layout }), [trial, setTrial] = useState<Trial | null>(null);
+  // One with content is never saved empty: until something is in it again, only the editor knows that it is empty. One that was empty when
+  // its editor opened may be so again: that is a step like every other, and `blank` only keeps its arrangement.
+  const [mayBeEmpty] = useState(!saved.blocks.length), [blank, setBlank] = useState<CustomWidget | null>(saved.blocks.length ? null : { ...none, layout: saved.layout }), [trial, setTrial] = useState<Trial | null>(null);
+  /** It has content on the dashboard still. */
+  const emptied = !!blank && saved.blocks.length > 0;
   const doc = blank ?? saved, base = trial?.custom ?? doc, latest = useRef(doc);
   useLayoutEffect(() => { latest.current = doc; });
   const [steps, setSteps] = useState({ history, back: 0, forth: 0 });
@@ -169,8 +172,9 @@ export function WidgetEditor({ port, from, onClose }: WidgetEditorProps) {
   const put = (next: CustomWidget, then?: () => void, config?: (config: WidgetConfig) => void, entries?: (profile: Profile) => void) => {
     if (next === latest.current && !config && !entries) return;
     latest.current = next;
-    if (!next.blocks.length) { setNotice(null); setTrial(null); setBlank(next); then?.(); return; }
-    write((c) => { c.custom = structuredClone(next); config?.(c); }, () => { setTrial(null); setBlank(null); then?.(); }, entries);
+    const empty = !next.blocks.length;
+    if (empty && (!mayBeEmpty || (!saved.blocks.length && !waiting.current))) { setNotice(null); setTrial(null); setBlank(next); then?.(); return; }
+    write((c) => { if (empty) delete c.custom; else c.custom = structuredClone(next); config?.(c); }, () => { setTrial(null); setBlank(empty ? next : null); then?.(); }, entries);
     if (begun.current) { gone.current.push({ ...begun.current, at: steps.back + 1 }); begun.current = null; }
   };
   const flush = () => { (document.activeElement as HTMLElement | null)?.blur?.(); };
@@ -179,7 +183,7 @@ export function WidgetEditor({ port, from, onClose }: WidgetEditorProps) {
     setNotice(null);
     if (trial) setTrial(null);
     else if (blank && saved.blocks.length) { begun.current = null; setBlank(null); say(t("Rückgängig gemacht")); }
-    else if (steps.back) { for (let i = 0; i < times; i++) port.undo(); say(t("Rückgängig gemacht")); }
+    else if (steps.back) { setBlank(null); for (let i = 0; i < times; i++) port.undo(); say(t("Rückgängig gemacht")); }
   };
   const undo = (times = 1) => {
     keepFocus();
@@ -187,7 +191,7 @@ export function WidgetEditor({ port, from, onClose }: WidgetEditorProps) {
     writeTyped();
     if (waiting.current) waiting.current.back = times; else stepBack(times);
   };
-  const redo = () => { keepFocus(); setNotice(null); if (steps.forth && !blank) { port.redo(); say(t("Wiederholt")); } };
+  const redo = () => { keepFocus(); setNotice(null); if (steps.forth && !emptied) { setBlank(null); port.redo(); say(t("Wiederholt")); } };
   const leaveTrial = () => { keepFocus(); setTrial(null); };
 
   /* ---------- the left side ---------- */
@@ -430,7 +434,7 @@ export function WidgetEditor({ port, from, onClose }: WidgetEditorProps) {
     // here, unless it is back; else the last one.
     const lately = settle() ?? (waiting.current ? null : notice), lost = goneNow(), now = latest.current;
     const last = lost && now.blocks.length && !sameParts(now, lost.before) ? { text: lost.text, undo: { ...lost, after: now, steps: 0 } } : lately;
-    if (blank && !trial) { if (saved.blocks.length) toast(t("Ohne Inhalt geht es nicht. Dein Widget ist wie vorher.")); }
+    if (blank && !trial) { if (emptied) toast(t("Ohne Inhalt geht es nicht. Dein Widget ist wie vorher.")); }
     else if (last?.undo) toast(last.text, { label: t("Rückgängig"), run: () => putBack(last.undo!) });
     leave();
   };
@@ -461,8 +465,7 @@ export function WidgetEditor({ port, from, onClose }: WidgetEditorProps) {
     return { width: (cw?.clientWidth ?? 0) / scale, height: (cw?.clientHeight ?? 0) / scale, target: (window.matchMedia?.("(any-pointer: coarse)").matches ? 44 : 32) / scale };
   };
   const sizesOf = (id: string) => (ctx: Context) => { if (port.sizes) return port.sizes(doc, ctx, id, bench.current.card); const all = partsOf(doc, ctx, id); return sizesThatCount(all.map(({ part }) => part), doc, partRoom(), all.findIndex((one) => one.id === id)); };
-  const emptied = !!blank && saved.blocks.length > 0;
-  return <EditorShell icon={Blocks} title={t("Eigenes Widget")} card={face} changed={changed || emptied || !!trial} saves={changed && !blank} canUndo={!!trial || emptied || steps.back > 0} canRedo={steps.forth > 0 && !blank} onUndo={() => undo()} onRedo={redo} onDone={done} onEscape={onEscape} said={said}
+  return <EditorShell icon={Blocks} title={t("Eigenes Widget")} card={face} changed={changed || emptied || !!trial} saves={changed && !emptied} canUndo={!!trial || emptied || steps.back > 0} canRedo={steps.forth > 0 && !emptied} onUndo={() => undo()} onRedo={redo} onDone={done} onEscape={onEscape} said={said}
     settings={{ label: t("Ganzes Widget einstellen"), open: left.view === "widget", onToggle: () => { if (left.view === "widget") shelf(); else { settle(); setLeft({ view: "widget" }); } } }}
     left={(places, head) => <>
       {left.view === "widget" ? <WidgetDetail custom={doc} empty={!doc.blocks.length} templates={own.length} onBack={shelf} onKeep={keep} onExport={() => void saveFile()}

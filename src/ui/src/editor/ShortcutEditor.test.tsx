@@ -87,6 +87,27 @@ describe("an empty card", () => {
     await press("Rückgängig");
     expect([own().config.shortcutIds, steps().length]).toEqual([[], 3]);
   });
+  it("is empty again when what was added is removed or taken back, however the editor closes, and without a message", async () => {
+    const escape = () => act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    for (const close of [() => press("Fertig"), escape]) for (const away of [() => key(part("Browser"), "Delete"), () => press("Rückgängig")]) {
+      await open(three(), { shortcutIds: [] });
+      await take("Browser");
+      await away();
+      expect([own().config, list().map(({ id }) => id), steps().length]).toEqual([{ shortcutIds: [] }, ["a", "b", "c"], 3]);
+      await close();
+      await pause(400);
+      expect([closed.mock.calls.length, own().config, fakeDeck.actions.toast.mock.calls]).toEqual([1, { shortcutIds: [] }, []]);
+      cleanup();
+      closed.mockReset();
+    }
+  });
+  it("with buttons before says what was removed last, with the way back", async () => {
+    await open([web("a", "Wetter")], { shortcutIds: ["a"] });
+    await key(part("Wetter"), "Delete");
+    await press("Fertig");
+    await pause(400);
+    expect([own().config.shortcutIds, fakeDeck.actions.toast.mock.calls.map(([text]) => text)]).toEqual([[], ["„Wetter“ entfernt."]]);
+  });
   it("offers the buttons of the other cards, which are not put in by themselves", async () => {
     await open(three(), { shortcutIds: [] }, [{}]);
     expect(document.querySelector(".we-foot")!.textContent).toBe("Du hast schon Knöpfe.Ansehen");
