@@ -293,14 +293,14 @@ const oldKinds: Record<Mode, WidgetKind[]> = {
 };
 const oldStart = [[0,0,4,2], [4,0,8,2], [0,2,6,3], [6,2,6,3], [0,5,12,1]];
 
-export function loadSavedProfile(value: unknown): Profile {
-  return migrateSaved(validateProfile(withMinimumSizes(value)));
+export function loadSavedProfile(value: unknown, running = thisVersion): Profile {
+  return migrateSaved(validateProfile(withMinimumSizes(value)), running);
 }
 /** Loads a saved profile, a backup, another profile or an import tolerantly: invalid elements are left out or reset
  * and listed in `repairs` (see checkProfile), then the same migrations as loadSavedProfile run. */
-export function loadRepairedProfile(value: unknown): { profile: Profile; repairs: Repairs } {
+export function loadRepairedProfile(value: unknown, running = thisVersion): { profile: Profile; repairs: Repairs } {
   const { profile, repairs } = repairProfile(withMinimumSizes(value));
-  return { profile: migrateSaved(profile), repairs };
+  return { profile: migrateSaved(profile, running), repairs };
 }
 /**
  * Widgets saved below a smallest size that was raised later (AI Development) grow to it before the check:
@@ -408,9 +408,17 @@ const migrations: [schema: number, run: (profile: Profile) => void][] = [
   // 0.36: a button or long press of the person's own starts at once. Until then these six PC actions asked every time, by their
   // kind and whoever built the button. The ones that are there go on asking: "Jedes Mal fragen" is on for them, and "Nicht mehr
   // fragen" ends it with one tap. New ones do not ask.
-  [14, (profile) => { for (const { action } of buttonsOf(profile)) if (action.kind === "power" && askedBefore36.has(action.action)) action.confirm = true; }],
+  [14, (profile) => powerAsks(profile)],
 ];
 const askedBefore36: ReadonlySet<string> = new Set(["lock", "sleep", "hibernate", "logoff", "restart", "shutdown"]);
+const powerAsks = (profile: Profile) => { for (const { action } of buttonsOf(profile)) if (action.kind === "power" && askedBefore36.has(action.action)) action.confirm = true; };
+/** An older version was back for a while: it saved last, but left the number of the steps as it was. A button built there, or taken
+ * from somebody's file, asked every time like those of step 14 and goes on doing so. Never while this build itself still carries
+ * a number before 0.36: it would undo "Nicht mehr fragen" at every start. */
+const olderWasBack = ({ savedBy }: Profile["settings"], running: string) =>
+  !!savedBy && compareVersions(savedBy, "0.36.0") < 0 && compareVersions(running, "0.36.0") >= 0;
+/** The version of this build (package.json). */
+const thisVersion = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "";
 /** The one-time card about the Claude limits (migration 4): a profile last saved by 0.26.0 or earlier (or before the
  * version stamp existed), not a setup in progress, with "Claude-Limits automatisch aktualisieren" never chosen. A
  * profile made by a later version has a later stamp and never gets it. */
@@ -422,9 +430,10 @@ export function claudeLimitsNoticeDue(profile: Profile): boolean {
 }
 /** A weather place has been chosen (search or coordinates); 0/0 is the default of a profile that has none. */
 export const placeChosen = (w: { latitude: number; longitude: number }) => w.latitude !== 0 || w.longitude !== 0;
-function migrateSaved(profile: Profile): Profile {
+function migrateSaved(profile: Profile, running: string): Profile {
   const from = profile.settings.schema ?? 0;
   for (const [schema, run] of migrations) if (from < schema) run(profile);
+  if (from >= 14 && olderWasBack(profile.settings, running)) powerAsks(profile);
   if (from < profileSchema) profile.settings.schema = profileSchema;
   return profile;
 }

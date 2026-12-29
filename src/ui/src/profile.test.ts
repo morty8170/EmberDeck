@@ -73,6 +73,20 @@ describe("a PC action on a button from before 0.36", () => {
     old.shortcuts = [{ id: "s", label: "S", type: "app", target: "C:\\Tools\\a.exe" }];
     expect(load(old).shortcuts).toEqual(old.shortcuts);
   });
+  // An older version keeps the number of the steps a profile has been through, so the number alone would let what was built or taken
+  // from somebody's file there start at one tap, though it asked every time.
+  it("also when it was made while an older version was back for a while", () => {
+    const visited = (savedBy: string | undefined, action: Action = { kind: "power", action: "shutdown" }) => { const p = before(action, profileSchema); p.settings.savedBy = savedBy; return p; };
+    const asks = (p: Profile, running?: string) => [loadRepairedProfile(copy(p), running).profile, loadSavedProfile(copy(p), running)].map((loaded) => actionsOf(loaded).filter(({ confirm }) => confirm).length);
+    expect(asks(visited("0.35.3"), "0.36.0")).toEqual([13, 13]);
+    expect(asks(visited("0.31.0"), "0.37.2")).toEqual([13, 13]);
+    expect(asks(visited("0.35.3", { kind: "power", action: "displayoff" }), "0.36.0")).toEqual([0, 0]);
+    // Saved by a version that has the rule, or by nobody knows whom: what does not ask was built that way.
+    for (const savedBy of ["0.36.0", "0.36.1", "0.40.0", undefined]) expect(asks(visited(savedBy), "0.36.1")).toEqual([0, 0]);
+    // A build of 0.36 that still carries the number before it saves as that one: "Nicht mehr fragen" has to stay there, too.
+    expect(asks(visited("0.35.3"), "0.35.3")).toEqual([0, 0]);
+    expect(asks(visited("0.35.3"), "")).toEqual([0, 0]);
+  });
 });
 
 describe("an own widget in a profile for sharing", () => {
