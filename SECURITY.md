@@ -31,17 +31,23 @@ signed address it gives paired devices and the one-tap handover of a browser pag
 `scripts/android/`: its entrance, JavaScript bridge, key storage and cable proof, and how EmberDeck installs it over
 `adb`).
 
+Also in scope: what paired devices may send to the PC, which is files and photos (the one folder they go into, their
+names, the small pictures made of them, a picture frame that shows that folder) and the notifications of an Android phone
+(kept in memory only); captures of the screen (what starts one, where they are saved, that EmberDeck hands none to a
+device); and shortcuts and widgets from somebody else's file, which ask before the first start of anything that could do
+harm.
+
 Out of scope: vulnerabilities in Home Assistant, Discord, Claude Code, Codex, Wallpaper Engine, PawnIO, Google's `adb`,
 Tailscale or Windows itself (please report those to their projects), vulnerabilities in the operating systems or browsers of
 phones and tablets (iOS, iPadOS, Android, Safari, Chrome), and attacks that already require administrator rights or
 control of the signed-in Windows account. Also known and documented, not a vulnerability: the phone display's
 connection over Wi-Fi is unencrypted HTTP in your own network, so someone who can read that traffic sees what the phone
-shows and the session id of a phone on the HTTP fallback, and someone who sees the pairing code and records the pairing
-can work out that device's key; new devices may do everything by default, so someone who can read **and** change that
-traffic can trigger what a device's rights allow (shortcuts, scripts, PC actions, AI approvals …) unless you restrict
-them or use the USB cable with the EmberDeck app ([limits](docs/phone-and-tablet.md#limits), threat model T20, T22,
-T29, T31 and T32). With the remote access, every device in your own Tailscale network can reach the pairing page (a
-pairing still needs your confirmation on the PC, a handover the device paired before), someone who sees a handover's
+shows, the files it sends and the session id of a phone on the HTTP fallback (notifications are encrypted, their time and
+size are not hidden), and someone who sees the pairing code and records the pairing can work out that device's key; new
+devices may do everything by default, so someone who can read **and** change that traffic can trigger what a device's
+rights allow (shortcuts, scripts, PC actions, AI approvals …) unless you restrict them or use the USB cable with the
+EmberDeck app ([limits](docs/phone-and-tablet.md#limits), threat model T20, T22, T29, T31, T32, T45 and T46). With the
+remote access, every device in your own Tailscale network can reach the pairing page (a pairing still needs your confirmation on the PC, a handover the device paired before), someone who sees a handover's
 whole address within its minute and is in your Tailscale network could use it first, and the connection is HTTP inside
 the VPN, which encrypts it (threat model T38).
 

@@ -19,7 +19,7 @@ public sealed class RemoteReceivedTests : IDisposable
     }
 
     /// <summary>A picture whose left half is red and right half blue.</summary>
-    private static byte[] Picture(int width, int height, BitmapEncoder encoder, ushort orientation = 0)
+    internal static byte[] Picture(int width, int height, BitmapEncoder encoder, ushort orientation = 0)
     {
         var pixels = new byte[width * height * 3];
         for (var y = 0; y < height; y++)
@@ -46,14 +46,14 @@ public sealed class RemoteReceivedTests : IDisposable
         return path;
     }
 
-    private static BitmapFrame Read(byte[] jpeg)
+    internal static BitmapFrame Read(byte[] jpeg)
     {
         var decoder = BitmapDecoder.Create(new MemoryStream(jpeg), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
         Assert.IsType<JpegBitmapDecoder>(decoder);
         return decoder.Frames[0];
     }
 
-    private static (byte Red, byte Blue) At(BitmapSource picture, double x, double y)
+    internal static (byte Red, byte Blue) At(BitmapSource picture, double x, double y)
     {
         var pixel = new byte[4];
         new FormatConvertedBitmap(picture, PixelFormats.Bgra32, null, 0).CopyPixels(new System.Windows.Int32Rect((int)(picture.PixelWidth * x), (int)(picture.PixelHeight * y), 1, 1), pixel, 4, 0);
@@ -138,7 +138,7 @@ public sealed class RemoteReceivedTests : IDisposable
         return ~crc;
     }
 
-    private static byte[] Chunk(string type, byte[] content)
+    internal static byte[] Chunk(string type, byte[] content)
     {
         var chunk = new byte[12 + content.Length];
         BinaryPrimitives.WriteInt32BigEndian(chunk, content.Length);
@@ -205,7 +205,7 @@ public sealed class RemoteReceivedTests : IDisposable
     }
 
     /// <summary>A PNG that is really there, of one colour, so small on the drive and large in memory.</summary>
-    private static byte[] Plain(int width, int height, PngInterlaceOption interlace = PngInterlaceOption.Off)
+    internal static byte[] Plain(int width, int height, PngInterlaceOption interlace = PngInterlaceOption.Off)
     {
         var source = BitmapSource.Create(width, height, 96, 96, PixelFormats.BlackWhite, null, new byte[(width + 7) / 8 * height], (width + 7) / 8);
         var encoder = new PngBitmapEncoder { Interlace = interlace };
@@ -226,7 +226,7 @@ public sealed class RemoteReceivedTests : IDisposable
 
     /// <summary>A progressive JPEG, grey, without any content: a few hundred kilobytes that describe a picture of any size.</summary>
     /// <param name="steps">Further scans that say "nothing more" for one band each.</param>
-    private static byte[] Progressive(int width, int height, int steps = 0)
+    internal static byte[] Progressive(int width, int height, int steps = 0)
     {
         var bytes = new List<byte> { 0xFF, 0xD8, 0xFF, 0xDB, 0, 67, 0 };
         bytes.AddRange(Enumerable.Repeat((byte)1, 64));

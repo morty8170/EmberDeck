@@ -44,6 +44,9 @@ function StandbyPhotos({ source, seconds }: { source: PhotoSource; seconds: numb
     const timer = window.setInterval(load, 600_000);
     return () => { live = false; window.clearInterval(timer); };
   }, [source.id, run, reload]);
+  // Other pictures are worth a new try at once: the PC leaves out the ones it refused, as for the picture frame.
+  const offered = listing && `${listing.items.length} ${listing.items[0]?.url}`;
+  useEffect(() => setFailures(0), [offered]);
   const pictures = useMemo(() => listing ? orderPictures(listing.items, "shuffle", seed.current) : [], [listing]);
   const current = pictures.length ? pictures[index % pictures.length] : null;
   const stopped = pictures.length > 0 && failures >= photoFailureLimit(pictures.length);

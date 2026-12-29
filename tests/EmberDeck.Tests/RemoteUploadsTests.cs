@@ -386,6 +386,27 @@ public sealed class RemoteUploadsTests : IDisposable
         Assert.Equal("unknown", Word(await phone.Status(upload)));
     }
 
+    /// <summary>The other way round: files arrive already, and then the person makes a shortcut that sends an AI agent into that
+    /// very folder. The profile on the drive decides, the agent need never have run.</summary>
+    [Theory]
+    [InlineData("claude")]
+    [InlineData("codex")]
+    public async Task An_ai_step_made_on_the_folder_that_receives_stops_it(string kind)
+    {
+        var data = Directory.CreateDirectory(Path.Combine(_root, "data")).FullName;
+        var sources = new RemoteFolderSources(data, data, () => "");
+        using var uploads = Make(() => sources.Read() is { } rules ? rules with { Below = [] } : null);
+        var phone = new Phone(uploads, Device());
+        var content = Content(9);
+        Assert.Null(Word(await phone.Send("photo.jpg", content)));
+        var upload = await phone.Begin("AGENTS.md", 9);
+        await phone.Pieces(upload, content);
+        File.WriteAllText(Path.Combine(data, "profile.json"), new JsonObject { ["version"] = 1, ["shortcuts"] = new JsonArray(new JsonObject { ["type"] = kind, ["target"] = Target, ["arguments"] = "Sort the files from my phone" }) }.ToJsonString());
+        Assert.Equal("folder", Word(await phone.End(upload, content)));
+        foreach (var name in new[] { "AGENTS.md", "CLAUDE.md", ".mcp.json" }) Assert.Equal("folder", Word(await phone.Run("files.begin", new { name, size = 9, once = Once() })));
+        Assert.Equal(["photo.jpg"], Files());
+    }
+
     [Fact]
     public async Task A_host_error_is_a_word_and_never_reads_like_a_missing_right()
     {

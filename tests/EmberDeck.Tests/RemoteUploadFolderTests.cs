@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using EmberDeck.Services;
 using EmberDeck.Services.Remote;
+using EmberDeck.Services.Steps;
 
 namespace EmberDeck.Tests;
 
@@ -636,6 +637,7 @@ public sealed class RemoteUploadFolderTests : IDisposable
     [InlineData("relative names", "profile.json")]
     [InlineData("variables", "profile.json")]
     [InlineData("programs", "profile.json")]
+    [InlineData("projects", "profile.json")]
     [InlineData("broken characters", "profile.json")]
     [InlineData("one name again and again", "profile.json")]
     public void A_foreign_profile_cannot_fill_the_memory(string kind, string name)
@@ -661,6 +663,7 @@ public sealed class RemoteUploadFolderTests : IDisposable
         };
         var steps = arguments.Select(a => new JsonObject { ["type"] = "app", ["target"] = "C:\\Python\\python.exe", ["arguments"] = a });
         if (kind == "programs") steps = Enumerable.Range(0, 40_000).Select(i => new JsonObject { ["type"] = "app", ["target"] = $"C:\\{i}\\a.exe" });
+        if (kind == "projects") steps = Enumerable.Range(0, 40_000).Select(i => new JsonObject { ["type"] = "codex", ["target"] = $"C:\\{i}" });
         Make("profiles");
         var json = new JsonObject { ["version"] = 1, ["layouts"] = new JsonObject(), ["steps"] = new JsonArray([.. steps]) }.ToJsonString();
         if (kind == "broken characters") json = json[..^1] + ",\"x\":[" + Many("\"\\ud83d\",", 1_000_000) + "0]}";
@@ -753,6 +756,87 @@ public sealed class RemoteUploadFolderTests : IDisposable
         Assert.Empty(RemoteFolderSources.Projects(JsonNode.Parse("[]")));
         // They count with the folders above them.
         Assert.Equal(["C:\\Projekte\\Eins", "C:/Projekte/Zwei"], new RemoteFolderSources(_root, _root, () => "", projects: () => RemoteFolderSources.Projects(agent)).Read()!.Above);
+    }
+
+    /// <summary>Whether <paramref name="folder"/> takes files beside a saved profile. Without the folders of Windows: the one of
+    /// the tests lies below one of them.</summary>
+    private RemoteFolderState Beside(string profile, string folder, string file = "profile.json")
+    {
+        var data = Make("data");
+        Make("data/profiles");
+        File.WriteAllText(Path.Combine(data, file), profile);
+        var sources = new RemoteFolderSources(data, data, () => "");
+        return new RemoteUploadFolder(Path.Combine(data, RemoteUploadFolder.FileName), () => folder, () => sources.Read() is { } rules ? rules with { Below = [] } : null).Now();
+    }
+
+    private static string AiStep(string kind, string project) => new JsonObject { ["id"] = "s", ["label"] = "Sort", ["type"] = kind, ["target"] = project, ["arguments"] = "Sort the files from my phone" }.ToJsonString();
+
+    /// <summary>The step names the project itself: an agent reads AGENTS.md or CLAUDE.md there before EmberDeck knows of any
+    /// session, so a device that may only send files would write what the agent is told.</summary>
+    [Theory]
+    [InlineData("a tile", """{"version":1,"layouts":{},"shortcuts":[STEP]}""")]
+    [InlineData("a step of a chain", """{"version":1,"layouts":{},"shortcuts":[{"id":"c","label":"x","type":"url","target":"","steps":[{"type":"wait","target":"time","value":1},STEP]}]}""")]
+    [InlineData("a button of an own widget", """{"version":1,"layouts":{"standard":[{"widgets":[{"kind":"custom","config":{"custom":{"blocks":[{"id":"b","type":"button","action":STEP}]}}}]}]}}""")]
+    [InlineData("a long press", """{"version":1,"layouts":{"standard":[{"widgets":[{"kind":"clock","config":{"longPress":STEP}}]}]}}""")]
+    [InlineData("the page of a device nobody uses", """{"version":1,"layouts":{},"deviceLayouts":[{"id":"d","mode":"auto","pages":[{"widgets":[{"kind":"custom","config":{"custom":{"blocks":[{"action":{"steps":[STEP]}}]}}}]}]}]}""")]
+    [InlineData("a template", """{"version":1,"layouts":{},"settings":{"widgetTemplates":[{"custom":{"blocks":[{"action":STEP}]}}]}}""")]
+    [InlineData("the previous version", """{"version":1,"layouts":{},"shortcuts":[STEP]}""", "profile.backup.json")]
+    [InlineData("another saved profile", """{"version":1,"layouts":{},"shortcuts":[STEP]}""", "profiles/b.json")]
+    public void The_project_folder_of_an_ai_step_takes_no_files_wherever_the_step_stands(string place, string profile, string file = "profile.json")
+    {
+        string inbox = Make("Eingang"), project = Make("Eingang/projekt"), below = Make("Eingang/projekt/Handy");
+        foreach (var kind in new[] { "claude", "codex" })
+        {
+            var saved = profile.Replace("STEP", AiStep(kind, project));
+            Assert.Equal((place, kind, RemoteFolderState.Refused), (place, kind, Beside(saved, project, file)));
+            // An agent reads its instructions in every folder above its project, too, but not in the ones below.
+            Assert.Equal((place, kind, RemoteFolderState.Refused), (place, kind, Beside(saved, inbox, file)));
+            Assert.Equal((place, kind, RemoteFolderState.Fine), (place, kind, Beside(saved, below, file)));
+        }
+    }
+
+    /// <summary>Many start an agent in their own folder. What the phone sends goes below it by default and must go on arriving.</summary>
+    [Fact]
+    public void A_project_in_the_home_folder_leaves_the_standard_folder_alone()
+    {
+        string home = Make("Nutzer"), standard = Make("Nutzer/Downloads/EmberDeck");
+        var profile = "{\"version\":1,\"layouts\":{},\"shortcuts\":[" + AiStep("claude", home) + "]}";
+        Assert.Equal(RemoteFolderState.Fine, Beside(profile, standard));
+        Assert.Equal(RemoteFolderState.Refused, Beside(profile, home));
+    }
+
+    /// <summary>What a kind of step names decides which folders take no files. A new kind that is not decided on here fails this
+    /// test, and until then it counts as a project, the strictest.</summary>
+    [Fact]
+    public void Every_kind_of_step_says_what_its_target_is()
+    {
+        var known = RemoteFolderSources.Targets;
+        Assert.Equal(StepTable.Rows.Select(row => row.Kind).Distinct().Order(StringComparer.Ordinal), known.Keys.Order(StringComparer.Ordinal));
+        foreach (var row in StepTable.Rows.DistinctBy(row => row.Kind))
+        {
+            // The same path in two spellings: only kinds whose target is a folder or a file do the same with both.
+            string? Does(string target)
+            {
+                try { return new Step(row, target, null, null, null, null, default).Content; }
+                catch (InvalidDataException) { return null; }
+            }
+            var path = Does("C:\\Empfang\\Neu\\a.txt") is { } one && one == Does("c:/empfang/neu/a.txt");
+            Assert.Equal((row.Kind, path), (row.Kind, known[row.Kind] != RemoteFolderSources.StepTarget.NoPath));
+
+            string folder = Make("Eingang"), target = row.Kind is "claude" or "codex" ? folder : Path.Combine(folder, "a.egal");
+            var profile = new JsonObject { ["version"] = 1, ["shortcuts"] = new JsonArray(new JsonObject { ["type"] = row.Kind, ["target"] = target }) }.ToJsonString();
+            Assert.Equal((row.Kind, row.Kind is "app" or "script" or "claude" or "codex" ? RemoteFolderState.Refused : RemoteFolderState.Fine), (row.Kind, Beside(profile, folder)));
+        }
+        // A kind of a later version.
+        Assert.Equal(RemoteFolderState.Refused, Beside("{\"version\":1,\"shortcuts\":[" + AiStep("later", Make("Eingang/projekt")) + "]}", Make("Eingang")));
+    }
+
+    /// <summary>A task may name a script as the arguments of a program do; it is looked for from the project.</summary>
+    [Fact]
+    public void A_script_in_a_task_is_read_from_the_project()
+    {
+        File.WriteAllText(Path.Combine(_root, "profile.json"), new JsonObject { ["shortcuts"] = new JsonArray(new JsonObject { ["type"] = "codex", ["target"] = "C:\\Basis\\Projekt", ["arguments"] = "Run tools\\los.py" }) }.ToJsonString());
+        Assert.Contains("C:\\Basis\\Projekt\\tools", Sources().Exactly, StringComparer.OrdinalIgnoreCase);
     }
 
     /* ---------------- helpers ---------------- */
