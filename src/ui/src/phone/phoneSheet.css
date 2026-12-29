@@ -16,7 +16,7 @@
 }
 :root[data-ultra] {
   /* The card's settings (PhoneSettings.tsx). */
-  & .phone-way {display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;& > div {flex:1 1 240px;& > p {margin:0;& + p {margin-top:4px}}}}
+  & .phone-way {margin-bottom:12px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;& > div {flex:1 1 240px;& > p {margin:0;& + p {margin-top:4px}}}}
   & .phone-folder {
     & .phone-folder-path {margin:0;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,currentColor 7%,transparent);font-size:max(13px,calc(14px*var(--font-scale)));line-height:1.35;overflow-wrap:anywhere}
     & .phone-folder-buttons {display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;& > button {justify-content:center;min-height:44px}}
