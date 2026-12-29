@@ -107,7 +107,7 @@ export const startBudget = { js: 1_571_000, css: 531_000 };
  * were in no part a phone loads, about 9.7 kB before shrinking. They come with the first card that has such a button. The marks of
  * an import, importMarks.ts and actions/asking.ts, left the phone page for it, 3.5 kB; measured JS 2,218,157).
  * JS +2,000 (0.36: the shortcuts card gives a name the place it needs instead of cutting it, a card can show all on purpose, and what
- * belongs to one button goes with it; measured JS 2,220,334). */
+ * belongs to one button goes with it; measured JS 2,221,139). */
 export const remoteBudget = { js: 2_222_000, css: 736_000 };
 
 /**
