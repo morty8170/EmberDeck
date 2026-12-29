@@ -89,17 +89,18 @@ export function phoneStates(de: boolean): { name: string; part: Required<Pick<Sn
     { name: "emoji", part: { phone: phone([notice(1, "Chat", "message", "👨‍👩‍👧 Familie", "🎉🎂🥳 Heute Abend! 🍕"), notice(2, "Chat", "message", "🐈", "👍🏽")]), files: files(photos(3)) } },
   ];
 }
-/** The capture card with one screen to five, EmberDeck's own among them, and in every state a key or the last picture can have. */
+/** The capture card with one screen to six, one that EmberDeck fills among them (`deck`: its number), and in every state a key or the last picture can have. */
 function captureEntries({ captures: { state, items } }: DemoBundle): Omit<Entry, "extra">[] {
-  const screens = (...places: CapturePlace[]): CaptureScreen[] => places.map((place, i) => ({ monitor: `demo-${i}`, place, number: i + 1, key: `${i + 1}`.padStart(16, "0"), main: !i }));
+  const screens = (places: CapturePlace[], deck = 0): CaptureScreen[] => places.map((place, i) => ({ monitor: `demo-${i}`, place, number: i + 1, key: `${i + 1}`.padStart(16, "0"), main: !i, ...(i ? {} : { primary: true }), ...(i + 1 === deck ? { deck: true } : {}) }));
+  const numbered = (count: number) => Array.from({ length: count }, (): CapturePlace => "number");
   const keys = (count: number) => ["screen:main", ...Array.from({ length: count - 1 }, (_, i) => `screen:${`${i + 2}`.padStart(16, "0")}`)];
-  const fifth = keys(5)[4], none: Partial<CaptureState> = { last: null, count: 0 }, two = screens("left", "right"), id = items[0].id, later = Date.now() + 3_600_000; // stays "just now" while the bench looks
-  const entry = (name: string, places: CapturePlace[], count: number, more: Partial<CaptureState> = {}, list = more.count === 0 ? [] : items): Omit<Entry, "extra"> => ({ label: `capture:${name}`, kind: "capture", config: { captureKeys: keys(count) },
-    state: () => ({ patch: { capture: { ...state, screens: screens(...places), ...more } }, answers: { "capture.list": { items: list } } }) });
+  const fifth = keys(5)[4], none: Partial<CaptureState> = { last: null, count: 0 }, two = screens(["left", "right"]), id = items[0].id, later = Date.now() + 3_600_000; // stays "just now" while the bench looks
+  const entry = (name: string, places: CapturePlace[], count: number, more: Partial<CaptureState> = {}, list = more.count === 0 ? [] : items, deck = 0): Omit<Entry, "extra"> => ({ label: `capture:${name}`, kind: "capture", config: { captureKeys: keys(count) },
+    state: () => ({ patch: { capture: { ...state, screens: screens(places, deck), ...more } }, answers: { "capture.list": { items: list } } }) });
   const on = (name: string, more: Partial<CaptureState>, list?: typeof items) => entry(name, ["left", "right"], 2, more, list);
   return [
-    entry("first", ["only"], 1, none), entry("one", ["only", "deck"], 1), entry("own", ["only", "deck"], 2), entry("two", ["left", "right"], 2), entry("above", ["top", "bottom"], 2), entry("three", ["left", "middle", "right"], 3),
-    entry("three-own", ["left", "middle", "right", "deck"], 4), entry("five", ["number", "number", "number", "number", "number"], 5), entry("five-own", ["number", "number", "number", "number", "number", "deck"], 6, none),
+    entry("first", ["only"], 1, none), entry("one", ["left", "right"], 1, {}, items, 2), entry("own", ["left", "right"], 2, {}, items, 2), entry("two", ["left", "right"], 2), entry("above", ["top", "bottom"], 2), entry("three", ["left", "middle", "right"], 3),
+    entry("three-own", numbered(4), 4, {}, items, 4), entry("five", numbered(5), 5), entry("five-own", numbered(6), 6, none, [], 6),
     on("locked", { last: null, since: later }), on("picture", { busy: { kind: "shot", key: "screen:main", at: later, id: items[1].id } }), on("saving", { busy: { kind: "shot", key: "screen:main", at: 1, id: items[1].id }, last: null }),
     on("saved", { result: { key: "screen:main", at: later, id, copied: true } }), on("not-copied", { result: { key: "screen:main", at: later, id, copied: false } }), on("black", { result: { key: "screen:main", at: later, id, copied: true }, last: { ...items[0], black: true } }),
     on("failed", { result: { key: "screen:main", at: 1, error: "failed" } }), on("unsaved", { result: { key: "screen:main", at: 1, error: "refused" }, waiting: { kind: "shot", key: "screen:main", until: later, error: "refused" } }),
@@ -134,7 +135,7 @@ export function deviceCaptures(): { name: string; keys?: string[]; read: DeviceC
 export function hdrStates(): { name: string; hdr: NonNullable<Snapshot["hdr"]> | null }[] {
   type Screen = NonNullable<Snapshot["hdr"]>[number];
   const at = (id: number, place: Screen["place"], state: Screen["state"], more: Partial<Screen> = {}): Screen => ({ id: `demo-${id}`, number: id, place, state, ...more });
-  const deck = at(9, "deck", "unsupported"), left = at(1, "left", "off"), many = (count: number, state = (i: number): Screen["state"] => i % 2 ? "off" : "on") => Array.from({ length: count }, (_, i) => at(i + 1, "number", state(i), i === 3 ? { main: true } : {}));
+  const deck = at(9, "right", "unsupported", { deck: true }), left = at(1, "left", "off"), many = (count: number, state = (i: number): Screen["state"] => i % 2 ? "off" : "on") => Array.from({ length: count }, (_, i) => at(i + 1, "number", state(i), i === 3 ? { main: true } : {}));
   return [
     { name: "one", hdr: [at(1, "only", "off", { main: true })] }, { name: "one-on", hdr: [at(1, "only", "on", { main: true })] }, { name: "one-deck", hdr: [at(1, "only", "on", { main: true }), deck] },
     { name: "one-busy", hdr: [at(1, "only", "off", { main: true, busy: true })] }, { name: "one-policy", hdr: [at(1, "only", "blocked", { main: true, reason: "policy" })] },

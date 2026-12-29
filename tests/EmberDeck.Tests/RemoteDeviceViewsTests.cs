@@ -154,7 +154,7 @@ public sealed class RemoteDeviceViewsTests
         Assert.Equal("""{"days":7}""", host.Only("ha.events").Args.ToJsonString());
         // Gaming and Standby: the OLED protection covers the only monitor besides EmberDeck's own, with the usual key.
         var displays = (await table.RunAsync(phone, "display.list", A("""{"widget":"view-oled"}""")))!;
-        Assert.Equal("Display 2", Str(displays["monitors"]!.AsArray().Single(m => Str(m!["id"]) == Str(displays["oledTarget"]))!["label"]));
+        Assert.Equal("Monitor 2", Str(displays["monitors"]!.AsArray().Single(m => Str(m!["id"]) == Str(displays["oledTarget"]))!["label"]));
         await table.RunAsync(phone, "oled.toggle", A("""{"widget":"view-oled"}"""));
         Assert.Equal("""{"id":"MON-B","key":79,"exitOnInput":false}""", host.Only("oled.toggle").Args.ToJsonString());
         // Without a second monitor the list still comes, only without a monitor to cover: the card says so.

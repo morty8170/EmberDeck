@@ -77,7 +77,7 @@ export const enCapturePc: Record<string, string> = {
   // ---- the part about clips (ClipSettings.tsx) ----
   "Clips": "Clips", "Clip": "Clip", "Noch braucht sie niemand: Leg eine Taste dafür auf die Karte „Aufnahme“ oder nimm unten ein Tastenkürzel.": "Nothing needs them yet: put a key for them on the “Capture” card or choose a shortcut below.",
   "Läuft gerade.": "Running.", "Bis du tippst, bleibt alles im Arbeitsspeicher, etwa {n} MB. EmberDeck lädt nichts hoch.": "Until you tap, everything stays in memory, about {n} MB. EmberDeck uploads nothing.",
-  "Bildschirm für Clips": "Screen for clips", "Automatisch: der Bildschirm mit dem Spiel, sonst der Hauptbildschirm.": "Automatic: the screen with the game, otherwise the main screen.",
+  "Bildschirm für Clips": "Screen for clips", "Automatisch: der Bildschirm mit dem Spiel, sonst {name}.": "Automatic: the screen with the game, otherwise {name}.",
   "Auch Stimmen aus Gesprächen: Sag den anderen Bescheid. Dein Mikrofon wird nicht aufgenommen.": "Voices from calls too: let the others know. Your microphone is not recorded.",
   "30 s sind etwa {a} MB, mit „Klein“ etwa {b} MB.": "30 s are about {a} MB, with “Small” about {b} MB.", "Volle Größe": "Full size",
   "Für {length} nimmt EmberDeck „{quality}“, sonst reicht der Speicher nicht.": "For {length} EmberDeck uses “{quality}”, otherwise memory runs short.",

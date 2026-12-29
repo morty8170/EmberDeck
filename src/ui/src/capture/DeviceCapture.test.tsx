@@ -54,13 +54,17 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); asRole("p
 describe("the capture card on a device", () => {
   it("has a tile for every key of the card, the area not among them, and names only its widget to the PC", async () => {
     await show(widget(["clip:30", "area", "screen:main", LEFT]));
-    expect(names()).toEqual(["Links, Screenshot vom linken Bildschirm, Screenshot", "Rechts, Screenshot vom rechten Bildschirm, Screenshot", "Letzte 30 s, Letzte 30 Sekunden speichern, Hebt 30 s auf"]);
+    expect(names()).toEqual(["Screenshot von Monitor 2", "Screenshot von Monitor 1", "Letzte 30 s, Letzte 30 Sekunden speichern, Hebt 30 s auf"]);
     expect(sent("capture.read")[0]).toEqual({ widget: "w-cap" });
     expect(fakeDeck.actions.run.mock.calls.every((call) => ((call as unknown[])[2] as { quiet?: boolean } | undefined)?.quiet)).toBe(true);
     // One screen: where the picture goes instead of what everybody knows.
     cleanup();
     await show(widget(["screen:main"]));
-    expect(text()).toContain("Am PC");
+    expect(text()).toContain("ScreenshotMonitor 1 am PC");
+    cleanup();
+    answers["capture.read"] = () => read({ screens: { "screen:main": { place: "only", number: 1 } } });
+    await show(widget(["screen:main"]));
+    expect(text()).toContain("ScreenshotAm PC");
   });
 
   it("sends exactly the tapped key, one at a time, and says that it was saved at the PC", async () => {
@@ -69,12 +73,12 @@ describe("the capture card on a device", () => {
     const buzz = vi.fn();
     vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { vibrate: buzz }));
     await show(widget(["screen:main", LEFT, "clip:30"]));
-    await click(key("rechten"));
-    await click(key("rechten"));
+    await click(key("Monitor 1"));
+    await click(key("Monitor 1"));
     await click(key("30 Sekunden"));
     expect([sent("capture.shot"), sent("capture.clip"), buzz.mock.calls]).toEqual([[{ widget: "w-cap", key: "screen:main" }], [], []]);
     await act(async () => { done({ ok: true }); });
-    expect(nameOf(key("rechten"))).toContain("Am PC gespeichert");
+    expect(nameOf(key("Monitor 1"))).toContain("Am PC gespeichert");
     expect([status(), buzz.mock.calls]).toEqual(["Am PC gespeichert", [[20]]]);
     answers["capture.clip"] = () => ({ ok: true, seconds: 30 });
     await click(key("30 Sekunden"));

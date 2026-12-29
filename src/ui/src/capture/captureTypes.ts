@@ -2,7 +2,7 @@
 // src/EmberDeck/Services/Capture/CaptureTypes.cs. Types only, but for the reader at the end.
 import type { ScreenPlace } from "../screens/screenNames";
 
-/** Where a screen stands, seen from the others; "deck": the one EmberDeck is shown on. */
+/** Where a screen stands, seen from the others. */
 export type CapturePlace = ScreenPlace;
 export type CaptureMode = "off" | "games" | "always";
 export type CaptureQuality = "small" | "normal" | "full";
@@ -14,13 +14,14 @@ export type ReplayReason = "locked" | "screensOff" | "battery" | "noScreen" | "n
 /** `id`: 32 hex, the only name of a capture here; no path ever comes. `at`: when it was asked for (ms). `bin`: its drive has a
  * recycle bin. `away`: the drive is missing right now. */
 export interface CaptureItem { id: string; kind: "shot" | "clip"; at: number; width: number; height: number; bytes: number; seconds?: number; black?: true; bin: boolean; away?: true }
-/** `number`: as Windows counts. `key`: 16 hex, null while no card has chosen this screen. `main`: what "screen:main" takes. */
-export interface CaptureScreen { monitor: string; place: CapturePlace; number: number; key: string | null; main: boolean }
+/** `number`: as Windows counts. `key`: 16 hex, null while no card has chosen this screen. `main`: what "screen:main" takes: Windows' main
+ * screen (`primary`), or another one while EmberDeck fills that (`deck`). */
+export interface CaptureScreen { monitor: string; place: CapturePlace; number: number; key: string | null; main: boolean; primary?: true; deck?: true }
 
 export interface CaptureState {
   shots: "ok" | "remoteSession" | "testCopy";
   clips: CaptureAbility;
-  /** The connected ones, in the order of the card. */
+  /** The connected ones, in the order of the card: their numbers rising. */
   screens: CaptureScreen[];
   /** Keys this PC knows whose screen is not connected. */
   missing: string[];

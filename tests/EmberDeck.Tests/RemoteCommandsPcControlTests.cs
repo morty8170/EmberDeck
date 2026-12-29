@@ -118,15 +118,15 @@ public sealed class RemoteCommandsPcControlTests
         /// <summary>What the PC says about HDR now (HdrScreens.ReadAsync), and how often it was asked.</summary>
         public string HdrState = $$"""
             [{"id":"MON-B","state":"blocked","reason":"windows","place":"left","number":2},
-             {"id":{{System.Text.Json.JsonSerializer.Serialize(MonitorA)}},"state":"off","busy":true,"place":"right","number":1,"main":true},
-             {"id":"MON-P","state":"unsupported","place":"deck","number":3}]
+             {"id":{{System.Text.Json.JsonSerializer.Serialize(MonitorA)}},"state":"off","busy":true,"place":"middle","number":1,"main":true},
+             {"id":"MON-P","state":"unsupported","place":"right","number":3,"deck":true}]
             """;
         public int HdrReads;
         /// <summary>The PC's HDR service in place of the recorded answers.</summary>
         public HdrService? Hdr;
         public JsonNode? Profile = JsonNode.Parse(ProfileJson);
         public JsonObject State = JsonNode.Parse($$"""
-            {"oledActive":false,"dashboardDeviceName":"\\\\.\\DISPLAY3",
+            {"oledActive":false,"dashboardDeviceName":"\\\\.\\DISPLAY3","deckMonitor":"MON-P",
              "monitors":[{"id":{{System.Text.Json.JsonSerializer.Serialize(MonitorA)}},"deviceName":"\\\\.\\DISPLAY1","primary":true},
                          {"id":"MON-B","deviceName":"\\\\.\\DISPLAY2","primary":false},
                          {"id":"MON-P","deviceName":"\\\\.\\DISPLAY3","primary":false}]}
@@ -194,7 +194,7 @@ public sealed class RemoteCommandsPcControlTests
         Assert.DoesNotContain("MON-B", text);
         Assert.DoesNotContain("DISPLAY3", text);
         var monitors = answer["monitors"]!.AsArray().Select(m => m!.AsObject()).ToList();
-        Assert.Equal(["Display 1", "Display 2", "Display 3"], monitors.Select(m => Str(m["label"])));
+        Assert.Equal(["Monitor 1", "Monitor 2", "Monitor 3"], monitors.Select(m => Str(m["label"])));
         Assert.Equal([true, false, false], monitors.Select(m => m["primary"]!.GetValue<bool>()));
         // The monitor EmberDeck itself is on, and the one this OLED widget covers (its saved monitor).
         Assert.Equal([false, false, true], monitors.Select(m => m["panel"]!.GetValue<bool>()));
@@ -224,9 +224,9 @@ public sealed class RemoteCommandsPcControlTests
         var screens = answer["monitors"]!.AsArray().Select(m => m!.AsObject()).ToList();
         Assert.All(screens, s => Assert.StartsWith("h", Str(s["id"])));
         foreach (var screen in screens) screen.Remove("id");
-        Assert.Equal(["""{"label":"Display 2","primary":false,"panel":false,"hdr":"blocked","reason":"windows","place":"left","number":2}""",
-            """{"label":"Display 1","primary":true,"panel":false,"hdr":"off","busy":true,"place":"right","number":1,"main":true}""",
-            """{"label":"Display 3","primary":false,"panel":true,"hdr":"unsupported","place":"deck","number":3}"""], screens.Select(s => s.ToJsonString()));
+        Assert.Equal(["""{"label":"Monitor 2","primary":false,"panel":false,"hdr":"blocked","reason":"windows","place":"left","number":2}""",
+            """{"label":"Monitor 1","primary":true,"panel":false,"hdr":"off","busy":true,"place":"middle","number":1,"main":true}""",
+            """{"label":"Monitor 3","primary":false,"panel":true,"hdr":"unsupported","place":"right","number":3}"""], screens.Select(s => s.ToJsonString()));
         foreach (var name in new[] { "MON-", "DISPLAY#", "DISPLAY3" }) Assert.DoesNotContain(name, answer.ToJsonString());
         // Asked for every time, never taken from the state.
         await table.RunAsync(phone, "display.list", A(ask));
@@ -268,6 +268,36 @@ public sealed class RemoteCommandsPcControlTests
         Assert.Equal((MonitorA, true), (Str(host.Only("display.hdr").Args["id"]), host.Calls[0].Args["on"]!.GetValue<bool>()));
         await table.RunAsync(phone, "display.hdr", A(Tap(false)));
         Assert.Equal(["d1|hdr on|0", "d1|hdr off|1"], host.Reports);
+    }
+
+    /// <summary>The owner's desk: the large main screen, the panel beside it, the deck in a window or full screen on the large one. The phone's
+    /// "Monitor 1" switches the large screen, "Monitor 2" the panel, and nothing else is ever called the main one.</summary>
+    [Theory] [InlineData(false)] [InlineData(true)]
+    public async Task The_monitor_a_phone_names_is_the_one_that_is_switched(bool fullscreen)
+    {
+        MonitorInfo big = new(@"\\?\DISPLAY#BIG0001#1#{x}", @"\\.\DISPLAY4", true, 0, 0, 3440, 1440, Number: 1), panel = new(@"\\?\DISPLAY#PAN0002#2#{x}", @"\\.\DISPLAY2", false, 3440, 0, 1540, 720);
+        MonitorInfo[] all = [panel, big];
+        var hdr = new HdrService(new Both(all));
+        await hdr.ReadAsync();
+        var deck = DeckScope.TakenScreen(hidden: false, fullscreen, panelMissing: false, windowScreen: big.Id);
+        var host = new Host { HdrState = HdrScreens.View(all, deck, hdr.State)!.ToJsonString(), State = new JsonObject { ["monitors"] = JsonOptions.Node(all), ["dashboardDeviceName"] = big.DeviceName, ["deckMonitor"] = deck } };
+        host.Answers["display.hdr"] = args => new HdrScreen(Str(args["id"])!, HdrState.On).ToJson();
+        var (table, phone) = (host.Table(), new Caller(RemoteTier.Control));
+        var screens = (await table.RunAsync(phone, "display.list", A("""{"widget":"w-hdr","hdr":true}""")))!["monitors"]!.AsArray();
+        Assert.Equal([("Monitor 1", 1, true, fullscreen), ("Monitor 2", 2, false, false)], screens.Select(s => (Str(s!["label"])!, s["number"]!.GetValue<int>(), s["primary"]!.GetValue<bool>(), s["panel"]!.GetValue<bool>())));
+        foreach (var (screen, real) in screens.Zip([big, panel]))
+        {
+            await table.RunAsync(phone, "display.hdr", A($$"""{"widget":"w-hdr","id":"{{Str(screen!["id"])}}","on":true}"""));
+            Assert.Equal(real.Id, Str(host.Calls[^1].Args["id"]));
+        }
+        // The brightness of the PC controls: the same names, and the main monitor first unless the deck fills it.
+        var plain = (await table.RunAsync(phone, "display.list", A("""{"widget":"w-controls"}""")))!["monitors"]!.AsArray();
+        Assert.Equal([("Monitor 1", true, fullscreen), ("Monitor 2", false, false)], plain.Select(s => (Str(s!["label"])!, s["primary"]!.GetValue<bool>(), s["panel"]!.GetValue<bool>())).Order());
+    }
+    private sealed class Both(MonitorInfo[] screens) : IDisplayColor
+    {
+        public DisplayColors Read() => new([.. screens.Select(s => new DisplayColor(s.Id, HdrState.Off))]);
+        public int Set(string id, bool on) => throw new InvalidOperationException("No screen is switched here.");
     }
 
     /// <summary>Two screens with the same picture; never switched.</summary>
@@ -335,7 +365,7 @@ public sealed class RemoteCommandsPcControlTests
         host.Answers["display.brightness"] = args => args["value"] is null ? 40 : args["value"]!.GetValue<uint>();
         var table = host.Table();
         var phone = new Caller(RemoteTier.Control);
-        var main = Str((await Displays(table, phone))["Display 1"]["id"])!;
+        var main = Str((await Displays(table, phone))["Monitor 1"]["id"])!;
         // Without the right, with "Nur ansehen", or the right but "Nur ansehen": not granted, nothing reaches the host.
         foreach (var caller in new[] { new Caller(RemoteTier.Control, pcControl: false), new Caller(RemoteTier.View, pcControl: true), new Caller(RemoteTier.Launch, pcControl: false) })
             Assert.Equal(NotGranted, (await Refused(table, caller, "display.brightness", $$"""{"widget":"w-controls","id":"{{main}}","value":50}""")).Message);
@@ -553,7 +583,7 @@ public sealed class RemoteCommandsPcControlTests
         // The report never names the window (its title is the device's business only with the data area).
         Assert.Equal(["d1|window to front|1"], host.Reports);
         // A window id itself, a handle of another kind, another session's handle: an invalid request.
-        var monitor = Str((await Displays(table, phone))["Display 1"]["id"]);
+        var monitor = Str((await Displays(table, phone))["Monitor 1"]["id"]);
         foreach (var id in new[] { "132456", monitor })
             await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(phone, "windows.focus", A($$"""{"widget":"w-windows","id":"{{id}}"}""")));
         var stranger = new Caller(RemoteTier.Control, RemoteScopes.Default | RemoteScopes.Windows, device: "d2");
@@ -573,7 +603,7 @@ public sealed class RemoteCommandsPcControlTests
         host.Answers["windows.list"] = _ => JsonNode.Parse("""[{"id":"5","title":"Editor","process":"notepad","minimized":false,"icon":null}]""");
         var table = host.Table();
         var phone = new Caller(RemoteTier.Control, RemoteScopes.Default | RemoteScopes.Windows);
-        var monitor = Str((await Displays(table, phone))["Display 1"]["id"]);
+        var monitor = Str((await Displays(table, phone))["Monitor 1"]["id"]);
         var window = Str((await table.RunAsync(phone, "windows.list", A("{}")))![0]!["id"]);
         var plan = phone.Handles.Handle(RemoteHandles.PowerPlan, "custom-plan");
         host.Calls.Clear();
@@ -609,14 +639,14 @@ public sealed class RemoteCommandsPcControlTests
         string Monitor(string label) => Str(displays[label]["id"])!;
         string Set(string label, int value) => $$"""{"widget":"w-controls","id":"{{Monitor(label)}}","value":{{value}}}""";
         // A slider: five values for one monitor are one report; another monitor is a change of its own.
-        for (var i = 0; i < 5; i++) await table.RunAsync(phone, "display.brightness", A(Set("Display 1", i * 10)));
-        await table.RunAsync(phone, "display.brightness", A(Set("Display 2", 30)));
-        await table.RunAsync(phone, "display.brightness", A(Set("Display 1", 60)));
+        for (var i = 0; i < 5; i++) await table.RunAsync(phone, "display.brightness", A(Set("Monitor 1", i * 10)));
+        await table.RunAsync(phone, "display.brightness", A(Set("Monitor 2", 30)));
+        await table.RunAsync(phone, "display.brightness", A(Set("Monitor 1", 60)));
         // "+1 Minute" tapped three times: one report for that timer.
         for (var i = 0; i < 3; i++) await table.RunAsync(phone, "timer.extend", A("""{"widget":"w-timer","minutes":1}"""));
         // Another device has its own.
         var tablet = new Caller(RemoteTier.Control, device: "d2");
-        var other = Str((await Displays(table, tablet))["Display 1"]["id"]);
+        var other = Str((await Displays(table, tablet))["Monitor 1"]["id"]);
         await table.RunAsync(tablet, "display.brightness", A($$"""{"widget":"w-controls","id":"{{other}}","value":10}"""));
         Assert.Equal(["d1|brightness|0", "d1|brightness|5", "d1|timer.extend|7", "d2|brightness|10"], host.Reports);
         Assert.Equal(TimeSpan.FromSeconds(30), RemoteCommandTable.ContinuousQuiet);
@@ -631,7 +661,7 @@ public sealed class RemoteCommandsPcControlTests
         host.Answers["windows.list"] = _ => JsonNode.Parse("""[{"id":"5","title":"Editor","process":"notepad","minimized":false,"icon":null}]""");
         var table = host.Table();
         var phone = new Caller(RemoteTier.Control, RemoteScopes.Default | RemoteScopes.Windows);
-        var monitor = Str((await Displays(table, phone))["Display 1"]["id"]);
+        var monitor = Str((await Displays(table, phone))["Monitor 1"]["id"]);
         // The monitor did not take it: the next value is reported again (only a change that went through counts).
         await Assert.ThrowsAsync<InvalidOperationException>(() => table.RunAsync(phone, "display.brightness", A($$"""{"widget":"w-controls","id":"{{monitor}}","value":20}""")));
         failing = false;

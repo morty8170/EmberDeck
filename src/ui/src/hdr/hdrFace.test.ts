@@ -7,8 +7,8 @@ import { hdrFace, withLine, type HdrFace, type HdrRoom } from "./hdrFace";
 const em = (text: string) => nameWidth(text, 1);
 const words = ["HDR aus", "HDR an"];
 const room = (width: number, height: number, scale = 1): HdrRoom => ({ width, height, scale, gap: 7, em });
-const named = [["Links"], ["Mitte"], ["Rechts"], ["Bildschirm 4", "Nr. 4"], ["Bildschirm 5", "Nr. 5"], ["Bildschirm 6", "Nr. 6"]];
-const places = [1, 2, 3, 4, 5, 6].map((n) => [`Bildschirm ${n}`, `Nr. ${n}`]);
+const named = [1, 2, 3, 4, 5, 6].map((n) => [`Monitor ${n}`, `Nr. ${n}`]);
+const places = [11, 12, 13, 14, 15, 16].map((n) => [`Monitor ${n}`, `Nr. ${n}`]);
 const face = (count: number, width: number, height: number, scale = 1, names = named) => hdrFace(names.slice(0, count), words, room(width, height, scale));
 /** Where every cell and the "+N" lie, in px. */
 function boxes(f: HdrFace, width: number, height: number) {
@@ -38,7 +38,7 @@ describe("the room of the HDR card", () => {
 
   it("makes one screen the whole card", () => {
     for (const [w, h] of sizes) {
-      const f = face(1, w, h, 1, [["Hauptbildschirm", "Bildschirm"]]);
+      const f = face(1, w, h, 1, [["Monitor"]]);
       expect([f.cols, f.rows, f.shown, f.chip, f.width, f.height], `${w}x${h}`).toEqual([1, 1, 1, null, w, h]);
       // The smallest card of the smallest window is about 115 x 85.
       if (w >= 110 && h >= 78) expect(f.toggle, `${w}x${h}`).toBeGreaterThan(0);
@@ -67,7 +67,7 @@ describe("the room of the HDR card", () => {
       expect(f.small, at).toBeGreaterThanOrEqual(12);
       const beside = f.look === "row" ? (f.icon ? f.icon + f.space : 0) + (f.toggle ? f.toggle + f.space : 0) : 0;
       const text = f.width - 2 * f.side - beside;
-      for (const [i, choice] of f.wording.entries()) expect(em(named[i][choice]) * f.name, at).toBeLessThanOrEqual(text + .1);
+      for (const [i, choice] of f.wording.entries()) expect(em(f.chip === "all" ? "HDR" : named[i][choice]) * f.name, at).toBeLessThanOrEqual(text + .1);
       for (const word of ["HDR aus", "HDR an"]) expect(em(word) * f.small, at).toBeLessThanOrEqual(text + .1);
       const lines = (f.name + f.small) * 1.22, toggle = f.toggle * .575;
       const used = f.look === "row" ? Math.max(lines, f.icon, toggle) : f.look === "corner" ? Math.max(f.icon, toggle) + f.space + lines
@@ -110,7 +110,7 @@ describe("the room of the HDR card", () => {
       expect(used.size, `${count - 3} on ${w}x${h}`).toBe(1);
     }
     // One is a little wider than the others: all of them give way.
-    const wide = [["Bildschirm 1", "Nr. 1"], ["Bildschirm 44", "Nr. 44"]], mixed = sizes.filter(([w, h]) => new Set(hdrFace(wide, words, room(w, h)).wording).size > 1);
+    const wide = [["Monitor 1", "Nr. 1"], ["Monitor 44", "Nr. 44"]], mixed = sizes.filter(([w, h]) => new Set(hdrFace(wide, words, room(w, h)).wording).size > 1);
     expect(mixed).toEqual([]);
     expect(sizes.some(([w, h]) => hdrFace(wide, words, room(w, h)).wording.every((i) => i === 1))).toBe(true);
   });
@@ -124,12 +124,6 @@ describe("the room of the HDR card", () => {
       if (f && (f.shown < count || !f.icon || !f.toggle || f.wording.some(Boolean))) lost.push(`${count} on ${w}x${h}`);
     }
     expect(lost).toEqual([]);
-  });
-
-  it("keeps three screens in one line: left, middle and right are places, not numbers", () => {
-    // With "Rechts" centred below "Links" and "Mitte" the card said something wrong about the desk.
-    const split = sizes.filter(([w, h]) => { const f = face(3, w, h); return !f.chip && f.toggle > 0 && f.icon > 0 && f.cols * f.rows !== 3; });
-    expect(split).toEqual([]);
   });
 
   it("puts the symbol above the texts in a tall place and beside them in a flat one", () => {

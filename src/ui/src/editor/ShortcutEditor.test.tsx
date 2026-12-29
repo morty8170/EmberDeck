@@ -262,10 +262,10 @@ describe("a button that is opened", () => {
     await click(part("Bild"));
     await click(getByRole("radio", "Immer derselbe"));
     expect(one("s").value).toBe("screen:main");
-    await press(/Rechts/);
+    await press(/Monitor 2/);
     await settle();
     expect(one("s").value).toBe(`screen:${right}`);
-    expect(document.querySelector(".we-chosen small")!.textContent).toBe("Rechts");
+    expect(document.querySelector(".we-chosen small")!.textContent).toBe("Monitor 2");
     await click(getByRole("radio", "Wo du gerade arbeitest"));
     expect(one("s")).toEqual({ id: "s", label: "Bild", type: "capture", target: "screenshot" });
   });

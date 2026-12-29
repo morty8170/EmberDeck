@@ -12,6 +12,7 @@ import { useControlHint, useMayControl } from "../remote/deviceControl";
 import { PowerPlanTile } from "../SystemWidgets";
 import { FitLabel } from "../FitLabel";
 import { inCard, lazyPart } from "../lazyPart";
+import { monitorName } from "../screens/monitorName";
 import { hostRole } from "../transport";
 import type { ControlTile, Widget, WidgetKind } from "../types";
 import { t, tIn } from "../i18n";
@@ -252,8 +253,8 @@ function PanelOled({ widget, compact }: { widget: Widget; compact: boolean }) {
   const target = widget.config.monitorId ? eligible.find(m => m.id === widget.config.monitorId)
     : snapshot.dashboardDeviceName && eligible.length === 1 ? eligible[0] : undefined;
   const active = snapshot.oledActive;
-  const detail = target?.deviceName.replace(/^.*DISPLAY/i, t("Bildschirm") + " ")
-    ?? (snapshot.monitors.length < 2 ? t("2. Monitor fehlt") : t("Ziel wählen"));
+  const detail = target ? monitorName(target.number)
+    : (snapshot.monitors.length < 2 ? t("2. Monitor fehlt") : t("Ziel wählen"));
   const button = (
     <DeckTile className="oled-toggle" icon={OledIcon} title={active ? t("Wiederherstellen") : t("OLED-Schutz")}
       short={[active ? t("OLED aus") : "OLED"]} state={detail} pressed={active}

@@ -99,7 +99,7 @@ public sealed class CaptureWiringTests
 
     [Fact]
     public void Only_a_deck_in_full_screen_takes_its_screen() =>
-        Assert.Contains("_captureWorld.Deck(DeckScope.TakesScreen(DeckHidden, PanelFullscreen, _panelMissing) ? CaptureMonitor(new WindowInteropHelper(this).Handle) : null);", Window, StringComparison.Ordinal);
+        Assert.Contains("_captureWorld.Deck(DeckScreenId());", Window, StringComparison.Ordinal);
 
     [Fact]
     public void Only_screens_that_no_saved_profile_uses_are_forgotten() =>

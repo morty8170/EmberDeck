@@ -47,7 +47,7 @@ export const captureWords = {
   busy: () => [t("Grafikkarte belegt"), tIn("capture", "Belegt"), t("Pause"), "…"],
   wait: () => [t("Einen Moment …"), "…"],
   // ---- on a phone or tablet ----
-  onPc: () => [t("Am PC"), "PC"],
+  onPc: (monitor?: string[]) => monitor ? [t("{name} am PC", { name: monitor[0] }), ...monitor] : [t("Am PC"), "PC"],
   deviceOff: () => [t("Am PC einschalten"), t("Aus")],
   deviceLocked: () => [t("PC ist gesperrt"), t("Gesperrt"), t("Pause"), "…"],
   savedPc: () => [t("Am PC gespeichert"), t("Gespeichert"), t("Fertig"), ""],

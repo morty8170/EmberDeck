@@ -273,7 +273,7 @@ public sealed class RemoteCommandsStepsTests
         var sent = question!.ToJsonString();
         Assert.All(Private, p => Assert.DoesNotContain(p.Secret, sent));
         var values = RowsOf(question).Select(r => r[(r.IndexOf(": ", StringComparison.Ordinal) + 2)..]).ToList();
-        Assert.All(["Display 1", "Headset (Example USB)", "Leise", "Abend", "Lounge (Demo-Server)", "Lantern Woods"], name => Assert.Contains(name, values));
+        Assert.All(["Monitor 1", "Headset (Example USB)", "Leise", "Abend", "Lounge (Demo-Server)", "Lantern Woods"], name => Assert.Contains(name, values));
         Assert.Contains(Loc.T("Alle Bildschirme", "All screens"), string.Join('\n', RowsOf(await Start("""{"type":"hdr","target":"all","value":"on","confirm":true}"""))));
         // Without the game library's answer the question still comes.
         _library = null; _tables.Clear();

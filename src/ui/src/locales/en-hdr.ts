@@ -10,7 +10,7 @@ export const enHdr: Record<string, string> = {
   "Vom Administrator gesperrt": "Blocked by the administrator", "Gesperrt@hdr": "Blocked",
   "Nicht bei doppeltem Bild": "Not while mirrored", "Gespiegelt": "Mirrored", "Doppelt": "Mirrored",
   "Gerade nicht erkennbar": "Cannot tell right now", "Unklar": "Unclear",
-  "Der EmberDeck-Bildschirm kann kein HDR": "The EmberDeck screen has no HDR", "{names}: kann kein HDR": "{names}: no HDR", "{names}: kein HDR": "{names}: no HDR",
+  "{names}: kann kein HDR": "{names}: no HDR", "{names}: kein HDR": "{names}: no HDR",
   "Kein Bildschirm gefunden": "No screen found",
   "Dein Bildschirm kann kein HDR": "Your screen does not support HDR", "Kein Bildschirm kann HDR": "No screen supports HDR",
   "Geprüft: {names}. Bei manchen Bildschirmen musst du HDR zuerst im Menü des Bildschirms einschalten.": "Checked: {names}. On some screens you have to switch HDR on in the screen's own menu first.",

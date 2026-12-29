@@ -269,8 +269,8 @@ public sealed class StepActionsTests : IDisposable
         Assert.Equal([PortA], lane.Asked);
         Assert.Equal([$"hdr {PortA} on"], lane.Did);
         Assert.Null(actions.NameOf("hdr", PortA));
-        Assert.Equal("Display 1", actions.NameOf("hdr", PortB));
-        Assert.Equal("Display 1", actions.NameOf("brightness", PortA));
+        Assert.Equal("Monitor 1", actions.NameOf("hdr", PortB));
+        Assert.Equal("Monitor 1", actions.NameOf("brightness", PortA));
     }
 
     [Fact]
@@ -349,8 +349,8 @@ public sealed class StepActionsTests : IDisposable
         _state["audio"] = _audio.DeepClone();
         _state["powerPlan"] = JsonNode.Parse("""{"active":"b","plans":[{"id":"381b4222-f694-41f0-9685-ff5bb260df2e","name":"Ausbalanciert"}]}""");
         _profile["settings"]!["discordFavorites"] = JsonNode.Parse("""[{"id":"123456789012345678","name":"Lounge","guildName":"Demo-Server"}]""");
-        Assert.Equal("Display 1", actions.NameOf("brightness", "MON-A"));
-        Assert.Equal("Display 1", actions.NameOf("hdr", "MON-A"));
+        Assert.Equal("Monitor 1", actions.NameOf("brightness", "MON-A"));
+        Assert.Equal("Monitor 1", actions.NameOf("hdr", "MON-A"));
         Assert.Equal(Loc.T("Alle Bildschirme", "All screens"), actions.NameOf("hdr", "all"));
         Assert.Equal(Loc.T("Automatisch gewählt", "Chosen automatically"), actions.NameOf("oled", "auto"));
         Assert.Equal("Headset (Example USB)", actions.NameOf("audiodevice", "out-2"));

@@ -155,8 +155,8 @@ describe("the kitchen timer on a device", () => {
 });
 
 describe("the PC controls on a device", () => {
-  const displays = { monitors: [{ id: "hA", label: "Display 1", primary: true, panel: false }, { id: "hB", label: "Display 2", primary: false, panel: false },
-    { id: "hP", label: "Display 3", primary: false, panel: true }], oledActive: false, oledTarget: "hB" };
+  const displays = { monitors: [{ id: "hA", label: "Monitor 1", primary: true, panel: false }, { id: "hB", label: "Monitor 2", primary: false, panel: false },
+    { id: "hP", label: "Monitor 3", primary: false, panel: true }], oledActive: false, oledTarget: "hB" };
 
   it("asks the PC for “Nicht stören” and shows it until the PC's profile answers", async () => {
     answers["dnd.set"] = () => true;
@@ -215,7 +215,7 @@ describe("the PC controls on a device", () => {
     answers["oled.toggle"] = () => true;
     await show(widget("oled", { hotkey: 75 }, "w-oled"));
     expect(sent("display.list")).toContainEqual({ widget: "w-oled" });
-    expect(document.body.textContent).toContain("Display 2");
+    expect(document.body.textContent).toContain("Monitor 2");
     // The emergency key belongs to the PC's keyboard: not shown on the phone.
     expect(document.body.textContent).not.toContain("Notfalltaste");
     await click(getByRole("button", /OLED-Schutz/));
@@ -231,12 +231,12 @@ describe("the PC controls on a device", () => {
     expect(getByRole("button", /^Helligkeit 40 %/)).toBeTruthy();
     await click(getByRole("button", /^Helligkeit 40 %/));
     // One slider per monitor, the main one first; a monitor without DDC/CI says so.
-    expect(getByRole("slider", "Helligkeit von Display 1 · Hauptmonitor").getAttribute("aria-valuenow")).toBe("40");
-    expect(getByRole("group", "Display 2").textContent).toContain("Dieser Monitor lässt die Helligkeit nicht per DDC/CI einstellen.");
-    expect(queryByRole("slider", "Helligkeit von Display 2")).toBeNull();
-    expect(queryByRole("button", "Display 2 erhöhen")).toBeNull();
-    expect(getByRole("group", "Display 3 · EmberDeck")).toBeTruthy();
-    await click(getByRole("button", "Display 1 · Hauptmonitor erhöhen"));
+    expect(getByRole("slider", "Helligkeit von Monitor 1 · Hauptmonitor").getAttribute("aria-valuenow")).toBe("40");
+    expect(getByRole("group", "Monitor 2").textContent).toContain("Dieser Monitor lässt die Helligkeit nicht per DDC/CI einstellen.");
+    expect(queryByRole("slider", "Helligkeit von Monitor 2")).toBeNull();
+    expect(queryByRole("button", "Monitor 2 erhöhen")).toBeNull();
+    expect(getByRole("group", "Monitor 3 · EmberDeck")).toBeTruthy();
+    await click(getByRole("button", "Monitor 1 · Hauptmonitor erhöhen"));
     expect(sent("display.brightness")).toContainEqual({ widget: "w-controls", id: "hA", value: 50 });
     expect(sent("display.brightness").filter((args) => (args as { id: string }).id === "hB" && "value" in (args as object))).toEqual([]);
   });

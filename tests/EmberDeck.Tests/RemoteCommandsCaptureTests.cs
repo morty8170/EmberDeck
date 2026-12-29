@@ -62,7 +62,7 @@ public sealed class RemoteCommandsCaptureTests
     }
 
     private JsonObject State() => JsonSerializer.SerializeToNode(new CaptureState(CaptureAbility.Ok, CaptureAbility.Ok,
-        [new(@"\\?\DISPLAY#AAA1111#1", CapturePlace.Left, 1, Left, false), new(@"\\?\DISPLAY#BBB2222#2", CapturePlace.Right, 2, null, true), new(@"\\?\DISPLAY#CCC3333#3", CapturePlace.Deck, 3, "00000000000000bb", false)],
+        [new(@"\\?\DISPLAY#AAA1111#1", CapturePlace.Left, 1, Left, false), new(@"\\?\DISPLAY#BBB2222#2", CapturePlace.Middle, 2, null, true, Primary: true), new(@"\\?\DISPLAY#CCC3333#3", CapturePlace.Right, 3, "00000000000000bb", false, Deck: true)],
         [Gone], _replay, Game: true, new CaptureBusy(CaptureKind.Shot, "screen:main", 5, new string('a', 32)), new CaptureResult("screen:main", 5, new string('b', 32), true),
         new CaptureWaiting(CaptureKind.Clip, "clip:30", 9, CaptureError.Full, 1), new CaptureItem(new string('c', 32), CaptureKind.Shot, 5, 10, 10, 99, null, false, true, false), 1, 7), JsonOptions.Default)!.AsObject();
 
@@ -76,7 +76,7 @@ public sealed class RemoteCommandsCaptureTests
     {
         var read = (await Run(new Caller(), "capture.read", new { widget = "w-cap" }))!;
         Assert.Equal($$$"""
-            {"now":{{{_now.ToUnixTimeMilliseconds()}}},"screens":{"screen:{{{Left}}}":{"place":"left","number":1},"screen:main":{"place":"right","number":2},"screen:{{{Gone}}}":{"missing":true}},"shots":"ok","clips":"ok","replay":{"state":"running","holds":60,"since":1000,"place":"right","number":2},"locked":false}
+            {"now":{{{_now.ToUnixTimeMilliseconds()}}},"screens":{"screen:{{{Left}}}":{"place":"left","number":1},"screen:main":{"place":"middle","number":2},"screen:{{{Gone}}}":{"missing":true}},"shots":"ok","clips":"ok","replay":{"state":"running","holds":60,"since":1000,"place":"right","number":2},"locked":false}
             """, read.ToJsonString());
         // One that nobody set up has the usual keys; the screen of the deck is none of this card's.
         Assert.Equal(["screen:main"], (await Run(new Caller(), "capture.read", new { widget = "w-usual" }))!["screens"]!.AsObject().Select(s => s.Key));

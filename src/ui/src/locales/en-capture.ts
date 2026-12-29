@@ -24,7 +24,7 @@ export const enCapture: Record<string, string> = {
   "Letzte Aufnahmen": "Recent captures", "Aufnahmen": "Captures",
   "Noch nichts aufgenommen": "Nothing captured yet", "Noch nichts": "Nothing yet",
   // ---- on a phone or tablet (deviceKeys.ts, DeviceCapture.tsx) ----
-  "Am PC einschalten": "Switch on at the PC", "PC ist gesperrt": "PC is locked", "Gesperrt": "Locked", "Am PC gespeichert": "Saved on the PC", "Später wieder": "Again later", "Später": "Later",
+  "{name} am PC": "{name} on the PC", "Am PC einschalten": "Switch on at the PC", "PC ist gesperrt": "PC is locked", "Gesperrt": "Locked", "Am PC gespeichert": "Saved on the PC", "Später wieder": "Again later", "Später": "Later",
   "Clips schaltest du am PC ein.": "Clips are switched on at the PC.", "Dieser Bildschirm ist am PC nicht angeschlossen.": "This screen is not connected to the PC.",
   "Die letzten Sekunden werden gerade nicht bereitgehalten.": "The last seconds are not being kept right now.", "Nicht gespeichert. Am PC wartet noch eine Aufnahme.": "Not saved. A capture is still waiting at the PC.",
   "Der PC speichert noch.": "The PC is still saving.", "Dieses Gerät hat gerade sehr viel aufgenommen. Später geht es weiter.": "This device has just captured a lot. It can go on later.",
@@ -32,10 +32,7 @@ export const enCapture: Record<string, string> = {
   "Einen Bereich oder ein Fenster wählst du mit der Maus am PC.": "You choose an area or a window with the mouse on the PC.",
   // ---- what a screen reader hears (captureSpoken.ts) ----
   "Screenshot aufnehmen": "Take a screenshot",
-  "Screenshot vom linken Bildschirm": "Screenshot of the left screen", "Screenshot vom mittleren Bildschirm": "Screenshot of the middle screen",
-  "Screenshot vom rechten Bildschirm": "Screenshot of the right screen", "Screenshot vom oberen Bildschirm": "Screenshot of the top screen",
-  "Screenshot vom unteren Bildschirm": "Screenshot of the bottom screen", "Screenshot von Bildschirm {n}": "Screenshot of screen {n}",
-  "Screenshot von EmberDeck": "Screenshot of EmberDeck",
+  "Screenshot von {name}": "Screenshot of {name}",
   "Letzte Minute speichern": "Save the last minute", "Letzte {n} Minuten speichern": "Save the last {n} minutes", "Letzte {n} Sekunden speichern": "Save the last {n} seconds",
 };
 

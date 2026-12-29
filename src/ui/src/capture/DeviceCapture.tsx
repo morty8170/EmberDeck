@@ -13,6 +13,7 @@ import { useWidgetArgs } from "../widgetContext";
 import { DeckTile } from "../widgets/Controls";
 import { EvenTiles, type EvenTile } from "../widgets/direct/EvenTiles";
 import { Nothing } from "../widgets/Nothing";
+import { screenNames } from "../screens/screenNames";
 import { useDirectGuard } from "../widgets/pcDirect";
 import { AREA, shownCaptureKeys } from "./captureGrammar";
 import { cardKeys, keyName, type CaptureKey } from "./captureKeys";
@@ -73,11 +74,12 @@ export function DeviceCapture({ widget }: { widget: Widget }) {
   };
   const single = all.filter(({ seconds }) => !seconds).length === 1;
   const tiles = all.map((key): EvenTile => {
-    const { names, line, symbol } = keyName(key, all, read.state.screens), face = deviceFace(key, read, now, told);
-    const says = (face.words ?? (single && !key.seconds && key.screen?.place !== "deck" ? words.onPc() : line)).filter(Boolean);
+    const { names, line, symbol } = keyName(key, all), face = deviceFace(key, read, now, told), { screen } = key;
+    // One screen: where the picture goes as well, not only of which monitor it is.
+    const says = (face.words ?? (single && !key.seconds ? words.onPc(screen && screen.place !== "only" ? screenNames(screen) : undefined) : line)).filter(Boolean);
     return { names, bar: !!key.seconds, node: <DeckTile key={key.key} icon={face.tone === "wrong" ? TriangleAlert : face.done ? Check : symbol === "clip" ? History : symbol === "camera" || single ? Camera : Monitor}
       title={names[0]} short={names.slice(1)} state={says[0]} shortState={says.slice(1)} level={face.level} refused={face.rests} className={face.tone === "on" ? "on" : ""}
-      label={spokenKey(key, all, read.state.screens, names[0], "", says[0])} onClick={() => { if (!face.rests) void take(key); else if (face.says) toast(face.says); }} /> };
+      label={spokenKey(key, names[0], says[0], face.words?.[0])} onClick={() => { if (!face.rests) void take(key); else if (face.says) toast(face.says); }} /> };
   });
   return <>
     <EvenTiles title={t("Aufnahme")} icon={<Camera size={20} />} live tiles={tiles} />

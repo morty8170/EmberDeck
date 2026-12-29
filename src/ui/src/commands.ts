@@ -327,7 +327,7 @@ export type Commands = {
   "display.viewBrightness": { args: { id: string; value: number | null }; result: number | null };
   /** Whether the black OLED cover is on afterwards. */
   "oled.toggle": { args: { id?: string; key?: number; exitOnInput?: boolean }; result: boolean };
-  /** The PC's monitors for the PC controls ("Display 2", which is the main one, which EmberDeck is on) and the OLED
+  /** The PC's monitors for the PC controls ("Monitor 2", which is the main one, which EmberDeck is on) and the OLED
    * cover; a phone or tablet gets handles as ids and, naming its OLED widget, the monitor that widget would cover. */
   "display.list": { args: { widget?: string; hdr?: boolean } | undefined; result: DisplayList };
   /** HDR of exactly this screen on or off; the answer is what was read afterwards. While it runs the state key "hdr" says `busy`. */

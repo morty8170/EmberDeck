@@ -45,9 +45,9 @@ describe("the keys", () => {
   it("take a screenshot of the screen they name, with one tap and nothing else", async () => {
     start();
     await render(<CaptureCard widget={card(two)} />);
-    expect(names()).toEqual(["Links, Screenshot vom linken Bildschirm", "Rechts, Screenshot vom rechten Bildschirm"]);
-    await click(getByRole("button", /linken/));
-    await click(getByRole("button", /rechten/));
+    expect(names()).toEqual(["Screenshot von Monitor 1", "Screenshot von Monitor 2"]);
+    await click(getByRole("button", /Monitor 1/));
+    await click(getByRole("button", /Monitor 2/));
     expect(asked("capture.shot")).toEqual([{ key: "screen:main" }, { key: `screen:${hex(2)}` }]);
     expect(document.querySelector(".quiet-layer, [role=dialog]")).toBeNull();
   });
@@ -74,15 +74,15 @@ describe("the keys", () => {
     start();
     await render(<CaptureCard widget={card(two)} />);
     await tell({ busy: { kind: "shot", key: "screen:main", at: NOW } });
-    expect(names()[0]).toBe("Links, Screenshot vom linken Bildschirm");
+    expect(names()[0]).toBe("Screenshot von Monitor 1");
     await later(400);
     expect(names()[0]).toContain("Speichert …");
     await tell({ result: { key: "screen:main", at: NOW + 400, id: id(1), copied: true }, last: item(1, { at: NOW }), count: 1 });
-    expect(names()[0]).toBe("Links, Screenshot vom linken Bildschirm, Gespeichert · Kopiert");
+    expect(names()[0]).toBe("Screenshot von Monitor 1, Gespeichert · Kopiert");
     expect(allByRole("status").map((e) => e.textContent)).toEqual(["Screenshot gespeichert und kopiert"]);
-    expect(names()[1]).toBe("Rechts, Screenshot vom rechten Bildschirm");
+    expect(names()[1]).toBe("Screenshot von Monitor 2");
     await later(SAID + 50);
-    expect(names()[0]).toBe("Links, Screenshot vom linken Bildschirm");
+    expect(names()[0]).toBe("Screenshot von Monitor 1");
   });
 
   it("do not repeat what was said before the card came", async () => {
@@ -140,7 +140,7 @@ describe("the keys", () => {
   it("explain in a quiet layer why nothing works here", async () => {
     start({ shots: "remoteSession" });
     await render(<CaptureCard widget={card(two)} />);
-    await click(getByRole("button", /linken/));
+    await click(getByRole("button", /Monitor 1/));
     expect(asked("capture.shot")).toEqual([]);
     expect(getByRole("region", "Nicht über Remotedesktop.").textContent).toContain("Direkt am PC geht es wieder.");
   });
@@ -152,8 +152,8 @@ describe("the keys", () => {
     await render(<CaptureCard widget={card(many.map(({ key }, i) => (i ? `screen:${key}` : "screen:main")))} />);
     await click(getByRole("button", /Alle zeigen/));
     const layer = getByRole("region", "Aufnahme");
-    expect(allByRole("button", layer).map(nameOf).slice(1)).toEqual([1, 2, 3, 4, 5].map((n) => `Screenshot von Bildschirm ${n}`));
-    await click(getByRole("button", "Screenshot von Bildschirm 4", layer));
+    expect(allByRole("button", layer).map(nameOf).slice(1)).toEqual([1, 2, 3, 4, 5].map((n) => `Screenshot von Monitor ${n}`));
+    await click(getByRole("button", "Screenshot von Monitor 4", layer));
     expect(asked("capture.shot")).toEqual([{ key: `screen:${hex(4)}` }]);
     expect(queryByRole("region", "Aufnahme")).toBeNull();
   });
@@ -170,13 +170,13 @@ describe("the keys", () => {
       expect(pictures()).toEqual([url(1)]);
       expect(more().querySelector("img")).not.toBeNull();
       await tell({ screens: many, result: { key: fifth, at: NOW, id: id(1), copied: true }, last: item(1), count: 1 });
-      expect(nameOf(more())).toContain("Bildschirm 5, Gespeichert · Kopiert");
+      expect(nameOf(more())).toContain("Monitor 5, Gespeichert · Kopiert");
       expect(more().querySelector(".cap-strip .lucide-check")).not.toBeNull();
       await later(SAID + 50);
       expect(more().querySelector("img")).toBeNull();
       await tell({ screens: many, result: { key: fifth, at: NOW + 5000, error: "failed" } });
       expect([more().dataset.tone, more().querySelector(".lucide-triangle-alert") !== null]).toEqual(["wrong", true]);
-      expect(nameOf(more())).toContain("Bildschirm 5, Hat nicht geklappt");
+      expect(nameOf(more())).toContain("Monitor 5, Hat nicht geklappt");
       // What only is so (a screen that is not there) is no answer.
       await tell({ screens: many.slice(0, 4), missing: [hex(5)] });
       expect([more().dataset.tone, nameOf(more())]).toEqual([undefined, "Alle zeigen: 5 Tasten, 2 weitere"]);
@@ -186,9 +186,9 @@ describe("the keys", () => {
       await show(86, 61);
       expect(allByRole("button").map(nameOf)).toEqual(["Aufnahme · Alle zeigen"]);
       await click(more());
-      await click(getByRole("button", "Screenshot von Bildschirm 1", getByRole("region", "Aufnahme")));
+      await click(getByRole("button", "Screenshot von Monitor 1", getByRole("region", "Aufnahme")));
       await tell({ screens: many, result: { key: "screen:main", at: NOW, error: "failed" } });
-      expect([more().dataset.tone, nameOf(more())]).toEqual(["wrong", "Aufnahme · Alle zeigen, Bildschirm 1, Hat nicht geklappt"]);
+      expect([more().dataset.tone, nameOf(more())]).toEqual(["wrong", "Aufnahme · Alle zeigen, Monitor 1, Hat nicht geklappt"]);
     });
   });
 
@@ -233,7 +233,7 @@ describe("a clip key", () => {
     await later(600);
     expect(nameOf(key())).toContain("Erst 28 s");
     await later(2100);
-    expect([key().classList.contains("on"), level(), nameOf(key())]).toEqual([true, "", "Letzte 30 s, Letzte 30 Sekunden speichern, Hebt 30 s auf · Links"]);
+    expect([key().classList.contains("on"), level(), nameOf(key())]).toEqual([true, "", "Letzte 30 s, Letzte 30 Sekunden speichern, Hebt 30 s auf · Monitor 1"]);
     const timers = vi.getTimerCount();
     await later(5000);
     expect(vi.getTimerCount()).toBeLessThanOrEqual(timers); // full: nothing ticks any more
@@ -243,7 +243,7 @@ describe("a clip key", () => {
     await tell({ ...replay(), busy: { kind: "clip", key: "clip:30", at: NOW, id: id(1) } });
     expect(pictures()).toEqual([url(1)]);
     await tell({ ...replay(), result: { key: "clip:30", at: Date.now(), id: id(1), seconds: 30 }, last: item(1, { kind: "clip", seconds: 30, at: NOW }), count: 1 });
-    expect([nameOf(key()), names()[0], allByRole("status").at(-1)!.textContent]).toEqual(["Letzte 30 s, Letzte 30 Sekunden speichern, 30 s gespeichert", "Screenshot vom linken Bildschirm, Links", "Clip gespeichert, 30 Sekunden"]);
+    expect([nameOf(key()), names()[0], allByRole("status").at(-1)!.textContent]).toEqual(["Letzte 30 s, Letzte 30 Sekunden speichern, 30 s gespeichert", "Screenshot von Monitor 1", "Clip gespeichert, 30 Sekunden"]);
     expect(names().at(-1)).toBe("Letzte Aufnahme ansehen: Clip · 30 s, 09:00 · 3,4 MB".replace("09:00", new Date(NOW).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })));
   });
 

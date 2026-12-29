@@ -701,7 +701,7 @@ internal sealed class CaptureService : IAsyncDisposable
         var memory = screen == null ? 0 : CaptureSizes.ShownMemory(CaptureSizes.For(screen.Width, screen.Height, CaptureSizes.Used(screen.Width, screen.Height, choices.Quality, seconds, _world.InstalledMemory)), seconds);
         // Where the seconds come from; before anything runs, where they would.
         var from = kept.MonitorId ?? screen?.Id;
-        var place = CaptureScreens.Places(monitors, deck).FirstOrDefault(p => p.Monitor.Id == from);
+        var place = CaptureScreens.Places(monitors).FirstOrDefault(p => p.Monitor.Id == from);
         return new CaptureReplay(choices.Mode, choices.Asked, kept.State, kept.State == ReplayState.Off ? choices.Crashed ? ReplayReason.Crashed : null : kept.Reason, kept.Since, kept.Held, _holds, place?.Place, place?.Number, memory);
     }
 

@@ -156,7 +156,7 @@ public static partial class RemoteFieldPolicy
     /// from a phone, which no device ever gets. Listed for the classification test only; the allowlist above is what counts.</summary>
     private static readonly FrozenSet<string> CoreNeverSnapshotKeys = new[]
     {
-        "activity", "activityStale", "security", "securityError", "monitors", "dashboardDeviceName", "oledActive", "haCheck",
+        "activity", "activityStale", "security", "securityError", "monitors", "dashboardDeviceName", "deckMonitor", "oledActive", "haCheck",
         "update", "resources", "titleBar", "hdr", "capture", "phone", "files",
     }.ToFrozenSet(StringComparer.Ordinal);
 

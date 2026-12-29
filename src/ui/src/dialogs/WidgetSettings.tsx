@@ -22,6 +22,7 @@ import { useFlushOnExit } from "../exitFlush";
 import { withEntriesOf, withOwnEntries } from "../sharedEntries";
 import { defaultControlTiles, WidgetIcon } from "../widgets";
 import { controlState } from "../extraWidgets";
+import { monitorName } from "../screens/monitorName";
 import { cardStyleLabels, cardStyles } from "../themes";
 import { powerActions } from "../PowerWidget";
 import { useRadioGroup } from "../radioGroup";
@@ -276,7 +277,7 @@ function WidgetOptions({ widget, draft, setDraft, preview, place }: {
       <>
         <ChoiceList label={t("Zu schützender Monitor")} value={draft.monitorId ?? ""}
           options={[{ value: "", label: t("Automatisch"), detail: t("Bei genau einem weiteren Monitor") },
-            ...snapshot.monitors.filter(m => m.deviceName !== snapshot.dashboardDeviceName).map((m) => ({ value: m.id, label: m.deviceName.replace(/^.*DISPLAY/i, "Display "), detail: `${m.width} × ${m.height}${m.primary ? t(" · Hauptmonitor") : ""}` }))]}
+            ...snapshot.monitors.filter(m => m.deviceName !== snapshot.dashboardDeviceName).map((m) => ({ value: m.id, label: monitorName(m.number), detail: `${m.width} × ${m.height}${m.primary ? t(" · Hauptmonitor") : ""}` }))]}
           onChange={(monitorId) => setDraft({ ...draft, monitorId: monitorId || undefined })} />
         {widget.kind === "oled" && <><div className="field">
           <span className="field-label">{t("Notfall-Hotkey: Strg + Alt + Umschalt +")}{" "}{String.fromCharCode(draft.hotkey ?? 79)}</span>

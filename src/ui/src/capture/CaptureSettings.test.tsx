@@ -19,7 +19,7 @@ import type { CaptureSettings as Settings, CaptureState } from "./captureTypes";
 
 const hex = (n: number) => `${n}`.padStart(16, "0");
 const state: CaptureState = { shots: "ok", clips: "unchecked", missing: [], game: false, busy: null, result: null, waiting: null, last: null, since: 0, count: 0,
-  screens: [{ monitor: "a", place: "left", number: 1, key: null, main: true }, { monitor: "b", place: "right", number: 2, key: null, main: false }, { monitor: "c", place: "deck", number: 3, key: hex(3), main: false }],
+  screens: [{ monitor: "a", place: "left", number: 1, key: null, main: true, primary: true }, { monitor: "b", place: "middle", number: 2, key: null, main: false }, { monitor: "c", place: "right", number: 3, key: hex(3), main: false, deck: true }],
   replay: { mode: "off", asked: false, state: "off", holds: 0, memory: 0 } };
 const monitor = (id: string, x: number, width: number, height: number, primary = false) => ({ id, deviceName: id, primary, x, y: 0, width, height, scale: 1 });
 const snapshot = { ...emptySnapshot, capture: state, monitors: [monitor("a", 0, 2560, 1440, true), monitor("b", 2560, 1920, 1080), monitor("c", 4480, 1540, 720)] };
@@ -36,41 +36,48 @@ describe("the screens of a card", () => {
   const show = async (keys: string[] | undefined) => { const change = vi.fn(); await render(<CaptureCardSettings keys={keys} onChange={change} />); return change; };
   const screens = () => allByRole("button").filter((b) => b.matches(".screen-tile:not(.screen-area)")).map((b) => [nameOf(b), b.getAttribute("aria-pressed")]);
 
-  it("stand there by place and size, the main one chosen to begin with", async () => {
+  it("stand there with number and size, and what else is true of them, the main one chosen to begin with", async () => {
     await show(undefined);
-    expect(screens()).toEqual([["Links, 2560 × 1440, Hauptbildschirm", "true"], ["Rechts, 1920 × 1080", "false"], ["EmberDeck, 1540 × 720", "false"]]);
+    expect(screens()).toEqual([["Monitor 1, 2560 × 1440, Hauptmonitor", "true"], ["Monitor 2, 1920 × 1080", "false"], ["Monitor 3, 1540 × 720, EmberDeck", "false"]]);
   });
 
-  it("say once that one is the main screen", async () => {
-    fakeDeck.actions.patchSnapshot({ capture: { ...state, screens: [{ ...state.screens[0], place: "only" }, state.screens[2]] } });
-    await render(<CaptureCardSettings keys={["screen:main"]} onChange={() => undefined} />);
-    expect([...document.querySelectorAll(".screen-map > .screen-tile")].map((tile) => [nameOf(tile as HTMLElement), tile.textContent!.split("Hauptbildschirm").length - 1])).toEqual([["Hauptbildschirm, 2560 × 1440", 1], ["EmberDeck, 1540 × 720", 0]]);
+  it("show the one that is taken as chosen, also while EmberDeck fills the main one", async () => {
+    const [big, , panel] = state.screens;
+    fakeDeck.actions.patchSnapshot({ capture: { ...state, screens: [{ ...big, place: "left", main: false, deck: true }, { ...panel, number: 2, main: true, deck: undefined }] } });
+    await show(["screen:main"]);
+    expect(screens()).toEqual([["Monitor 1, 2560 × 1440, Hauptmonitor · EmberDeck", "false"], ["Monitor 2, 1540 × 720", "true"]]);
+  });
+
+  it("need no number and no addition while there is only one", async () => {
+    fakeDeck.actions.patchSnapshot({ capture: { ...state, screens: [{ ...state.screens[0], place: "only" }] } });
+    await show(["screen:main"]);
+    expect(screens()).toEqual([["Monitor, 2560 × 1440", "true"]]);
   });
 
   it("become keys with a tap; one this PC has no key for yet gets one", async () => {
     fakeDeck.actions.run.mockImplementation(async (method) => (method === "capture.screen" ? { key: hex(7) } : undefined));
     const change = await show(["screen:main", "clip:30"]);
-    await click(getByRole("button", /^Rechts/));
+    await click(getByRole("button", /^Monitor 2/));
     expect(asked("capture.screen")).toEqual([{ monitorId: "b" }]);
     expect(change).toHaveBeenLastCalledWith(["screen:main", "clip:30", `screen:${hex(7)}`]);
-    await click(getByRole("button", /^EmberDeck/));
+    await click(getByRole("button", /^Monitor 3/));
     expect(asked("capture.screen")).toHaveLength(1);
     expect(change).toHaveBeenLastCalledWith(["screen:main", "clip:30", `screen:${hex(3)}`]);
   });
 
   it("change nothing when the PC could not give one a key", async () => {
     const change = await show(undefined);
-    await click(getByRole("button", /^Rechts/));
+    await click(getByRole("button", /^Monitor 2/));
     expect(change).not.toHaveBeenCalled();
   });
 
   it("say why the last one stays and a seventh does not come", async () => {
     const change = await show(["screen:main"]);
-    await click(getByRole("button", /^Links/));
+    await click(getByRole("button", /^Monitor 1/));
     expect(said()).toEqual(["Die Karte braucht mindestens eine Taste."]);
     cleanup();
     await show(["screen:main", ...[11, 12, 13, 14, 15].map((n) => `screen:${hex(n)}`)]);
-    await click(getByRole("button", /^EmberDeck/));
+    await click(getByRole("button", /^Monitor 3/));
     expect(said().at(-1)).toBe("Höchstens sechs Tasten. Nimm erst eine weg.");
     expect(change).not.toHaveBeenCalled();
   });
@@ -91,7 +98,7 @@ it("another screen takes the place of one that is gone, straight from the card",
   await click(getByRole("button", /Bildschirm neu wählen/));
   const layer = getByRole("region", "Welcher Bildschirm?");
   expect(layer.textContent).toContain("Diese Karte kommt von einem anderen PC.");
-  await click(getByRole("button", /^EmberDeck/, layer));
+  await click(getByRole("button", /^Monitor 3/, layer));
   expect(fakeDeck.profile.layouts.standard[0].widgets[0].config.captureKeys).toEqual([`screen:${hex(3)}`, "clip:30"]);
   expect(asked("capture.shot")).toEqual([]);
   expect(queryByRole("region")).toBeNull();
@@ -225,8 +232,9 @@ describe("the part about the last seconds", () => {
     await show(on, settings({ quality: "full", used: "normal", seconds: 300 }));
     expect(document.body.textContent).toContain("30 s sind etwa 110 MB, mit „Klein“ etwa 16 MB. Für 5 Min nimmt EmberDeck „Normal“, sonst reicht der Speicher nicht.");
     await click(allByRole("radio").find((b) => b.textContent === "Klein")!);
-    expect(radios("Bildschirm für Clips")).toEqual([["Automatisch", "true"], ["Links", "false"], ["Rechts", "false"]]); // never EmberDeck's own
-    await click(allByRole("radio").find((b) => b.textContent === "Rechts")!);
+    expect(radios("Bildschirm für Clips")).toEqual([["Automatisch", "true"], ["Monitor 1", "false"], ["Monitor 2", "false"]]); // never the one EmberDeck fills
+    expect(document.body.textContent).toContain("Automatisch: der Bildschirm mit dem Spiel, sonst Monitor 1.");
+    await click(allByRole("radio").find((b) => b.textContent === "Monitor 2")!);
     await click(getByRole("switch", "Ton vom PC"));
     expect(asked("capture.screen")).toEqual([{ monitorId: "b" }]);
     expect(asked("capture.configure")).toEqual([{ quality: "small" }, { clipScreen: hex(2) }, { sound: false }]);

@@ -50,9 +50,10 @@ public partial class MainWindow
     private string? FrontMonitor() => CaptureMonitor(_focus?.LastForeign ?? 0);
     private string? CaptureMonitor(nint window) => WinUser.ScreenOf(window) is { } name ? _captureWorld.Monitors.FirstOrDefault(m => m.DeviceName == name)?.Id : null;
 
-    /// <summary>The screen the deck has for itself right now (UI thread).</summary>
-    private void TellCaptureDeck() =>
-        _captureWorld.Deck(DeckScope.TakesScreen(DeckHidden, PanelFullscreen, _panelMissing) ? CaptureMonitor(new WindowInteropHelper(this).Handle) : null);
+    /// <summary>The screen the deck has for itself right now (<see cref="MonitorInfo.Id"/>), or null (UI thread). Everybody who has to know it asks
+    /// here: captures and HDR once had two answers, and HDR called the panel the main screen because the deck stood in a window on that one.</summary>
+    private string? DeckScreenId() => DeckScope.TakenScreen(DeckHidden, PanelFullscreen, _panelMissing, CaptureMonitor(new WindowInteropHelper(this).Handle));
+    private void TellCaptureDeck() => _captureWorld.Deck(DeckScreenId());
 
     /// <summary>The running game, and whether the window in front is one of its (UI thread). The deck itself never counts as in
     /// front: a tap on it takes nothing away from the game.</summary>

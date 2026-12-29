@@ -12,17 +12,16 @@ const hex = (n: number) => n.toString(16).padStart(16, "0");
 const id = (n: number) => n.toString(16).padStart(32, "0");
 const NOW = 1_800_000_000_000;
 
-/** Screens as the PC lists them; the first one (that is not EmberDeck's own) is the main screen. */
-function screens(...places: CapturePlace[]): CaptureScreen[] {
-  const main = places.findIndex((place) => place !== "deck");
-  return places.map((place, i) => ({ monitor: `demo-${i}`, place, number: i + 1, key: hex(i + 1), main: i === Math.max(0, main) }));
-}
+/** Screens as the PC lists them; the first one is the main screen. */
+const screens = (...places: CapturePlace[]): CaptureScreen[] => places.map((place, i) => ({ monitor: `demo-${i}`, place, number: i + 1, key: hex(i + 1), main: !i, ...(i ? {} : { primary: true }) }));
+/** The same while EmberDeck fills one of them (its number): what "screen:main" takes is never that one. */
+const filled = (deck: number, ...places: CapturePlace[]): CaptureScreen[] => screens(...places).map((screen) => ({ ...screen, main: screen.number === (deck === 1 ? 2 : 1), ...(screen.number === deck ? { deck: true } : {}) }));
 function state(more: Partial<CaptureState> = {}): CaptureState {
   return { shots: "ok", clips: "unchecked", screens: screens("only"), missing: [], game: false, busy: null, result: null, waiting: null, last: null, since: 0, count: 0,
     replay: { mode: "off", asked: false, state: "off", holds: 0, memory: 0 }, ...more };
 }
 const keysOf = (keys: string[] | undefined, now: CaptureState) => cardKeys(keys, now);
-const names = (keys: string[] | undefined, now: CaptureState) => { const all = keysOf(keys, now); return all.map((key) => { const name = keyName(key, all, now.screens); return [name.names[0], name.line[0], name.symbol]; }); };
+const names = (keys: string[] | undefined, now: CaptureState) => { const all = keysOf(keys, now); return all.map((key) => { const name = keyName(key, all); return [name.names[0], name.line[0], name.symbol]; }); };
 
 afterEach(() => setLanguage("de"));
 
@@ -34,8 +33,8 @@ describe("the keys that stand on a card", () => {
     expect(keysOf(undefined, now).map((k) => k.key)).toEqual(["screen:main", "clip:30"]);
   });
 
-  it("stand in the order of the desk, EmberDeck's own last, whatever was chosen first", () => {
-    const now = state({ screens: screens("left", "middle", "right", "deck") });
+  it("stand in the order of their numbers, whatever was chosen first", () => {
+    const now = state({ screens: filled(4, "number", "number", "number", "number") });
     expect(keysOf([`screen:${hex(4)}`, `screen:${hex(3)}`, "screen:main", `screen:${hex(2)}`], now).map((k) => k.key)).toEqual(["screen:main", `screen:${hex(2)}`, `screen:${hex(3)}`, `screen:${hex(4)}`]);
   });
 
@@ -53,40 +52,42 @@ describe("the keys that stand on a card", () => {
 });
 
 describe("the name of a key", () => {
-  it("is what it does while there is one of them, with its place where there are several screens", () => {
+  it("is what it does while there is one of them, with its monitor where there are several", () => {
     // A clip beside it changes nothing about that.
     expect(names(undefined, state())).toEqual([["Screenshot", "Ganzer Bildschirm", "camera"], ["Letzte 30 s", "Hebt 30 s auf", "clip"]]);
-    expect(names(["screen:main"], state({ screens: screens("only", "deck") }))).toEqual([["Screenshot", "Ganzer Bildschirm", "camera"]]);
-    expect(names([`screen:${hex(2)}`], state({ screens: screens("left", "right", "deck") }))).toEqual([["Screenshot", "Rechts", "screens"]]);
-    expect(names(["screen:main"], state({ screens: screens("number", "number", "number", "number") }))).toEqual([["Screenshot", "Bildschirm 1", "monitor"]]);
+    expect(names([`screen:${hex(2)}`], state({ screens: screens("left", "middle", "right") }))).toEqual([["Screenshot", "Monitor 2", "screens"]]);
+    expect(names(["screen:main"], state({ screens: screens("number", "number", "number", "number") }))).toEqual([["Screenshot", "Monitor 1", "monitor"]]);
+  });
+
+  it("is the number of the monitor that is really taken, whatever EmberDeck does", () => {
+    // In a window on either of them, full screen on the panel, and full screen on the main one: then the other one is taken.
+    expect(names(["screen:main"], state({ screens: screens("left", "right") }))).toEqual([["Screenshot", "Monitor 1", "screens"]]);
+    expect(names(["screen:main"], state({ screens: filled(2, "left", "right") }))).toEqual([["Screenshot", "Monitor 1", "screens"]]);
+    expect(names(["screen:main"], state({ screens: filled(1, "left", "right") }))).toEqual([["Screenshot", "Monitor 2", "screens"]]);
+    expect(names(["screen:main", `screen:${hex(1)}`], state({ screens: filled(1, "left", "right") }))).toEqual([["Monitor 1", "Screenshot", "screens"], ["Monitor 2", "Screenshot", "screens"]]);
   });
 
   it("is the length for the last seconds", () => {
     const all = keysOf(["clip:15", "clip:60", "clip:120", "clip:300"], state());
-    expect(all.map((key) => keyName(key, all, state().screens).names)).toEqual([["Letzte 15 s", "15 s"], ["Letzte Minute", "1 Min"], ["Letzte 2 Min", "2 Min"], ["Letzte 5 Min", "5 Min"]]);
+    expect(all.map((key) => keyName(key, all).names)).toEqual([["Letzte 15 s", "15 s"], ["Letzte Minute", "1 Min"], ["Letzte 2 Min", "2 Min"], ["Letzte 5 Min", "5 Min"]]);
   });
 
   it("is the same for a length of one's own: seconds up to a minute, then minutes and seconds, in every wording", () => {
-    const named = (language: "de" | "en") => { setLanguage(language); const all = keysOf(["clip:272", "clip:45", "clip:61", "clip:5", "clip:90"], state()); return all.map((key) => keyName(key, all, state().screens).names); };
+    const named = (language: "de" | "en") => { setLanguage(language); const all = keysOf(["clip:272", "clip:45", "clip:61", "clip:5", "clip:90"], state()); return all.map((key) => keyName(key, all).names); };
     expect(named("de")).toEqual([["Letzte 5 s", "5 s"], ["Letzte 45 s", "45 s"], ["Letzte 1:01 Min", "1:01 Min", "1:01"], ["Letzte 1:30 Min", "1:30 Min", "1:30"], ["Letzte 4:32 Min", "4:32 Min", "4:32"]]);
     expect(named("en")).toEqual([["Last 5 s", "5 s"], ["Last 45 s", "45 s"], ["Last 1:01 min", "1:01 min", "1:01"], ["Last 1:30 min", "1:30 min", "1:30"], ["Last 4:32 min", "4:32 min", "4:32"]]);
   });
 
-  it("is the place as soon as there are several", () => {
-    const now = state({ screens: screens("left", "right", "deck") });
-    expect(names(["screen:main", `screen:${hex(2)}`, `screen:${hex(3)}`], now)).toEqual([["Links", "Screenshot", "screens"], ["Rechts", "Screenshot", "screens"], ["EmberDeck", "Screenshot", "monitor"]]);
-    expect(names(["screen:main", `screen:${hex(2)}`], state({ screens: screens("only", "deck") }))).toEqual([["Hauptbildschirm", "Screenshot", "monitor"], ["EmberDeck", "Screenshot", "monitor"]]);
-    expect(names(["screen:main", `screen:${hex(5)}`], state({ screens: screens("number", "number", "number", "number", "number") }))).toEqual([["Bildschirm 1", "Screenshot", "monitor"], ["Bildschirm 5", "Screenshot", "monitor"]]);
+  it("is the monitor as soon as there are several keys for one", () => {
+    const now = state({ screens: screens("left", "middle", "right") });
+    expect(names(["screen:main", `screen:${hex(2)}`, `screen:${hex(3)}`], now)).toEqual([["Monitor 1", "Screenshot", "screens"], ["Monitor 2", "Screenshot", "screens"], ["Monitor 3", "Screenshot", "screens"]]);
+    expect(names(["screen:main", `screen:${hex(5)}`], state({ screens: screens("number", "number", "number", "number", "number") }))).toEqual([["Monitor 1", "Screenshot", "monitor"], ["Monitor 5", "Screenshot", "monitor"]]);
     // Three in an L have no row and no column.
-    expect(names(["screen:main"], state({ screens: screens("number", "number", "number") }))).toEqual([["Screenshot", "Bildschirm 1", "monitor"]]);
-  });
-
-  it("is EmberDeck for its own screen, also alone", () => {
-    expect(names([`screen:${hex(2)}`], state({ screens: screens("only", "deck") }))).toEqual([["EmberDeck", "Screenshot", "monitor"]]);
+    expect(names(["screen:main"], state({ screens: screens("number", "number", "number") }))).toEqual([["Screenshot", "Monitor 1", "monitor"]]);
   });
 
   it("is only what it does where the screen is missing", () => {
-    expect(names(["screen:main", `screen:${hex(9)}`], state({ screens: screens("left", "right"), missing: [hex(9)] }))).toEqual([["Links", "Screenshot", "screens"], ["Screenshot", "Screenshot", "monitor"]]);
+    expect(names(["screen:main", `screen:${hex(9)}`], state({ screens: screens("left", "right"), missing: [hex(9)] }))).toEqual([["Monitor 1", "Screenshot", "screens"], ["Screenshot", "Screenshot", "monitor"]]);
   });
 });
 
@@ -224,8 +225,10 @@ describe("what a clip key says", () => {
 
   it("8 and 9: ready, on which screen where there are several, and before that how many there are, with a level", () => {
     expect(face(replay())).toEqual({ ...calm, tone: "on", says: "Hebt 30 s auf", tap: "save" });
-    expect(face({ ...replay(), screens: screens("left", "right") }).says).toBe("Hebt 30 s auf · Links");
-    expect(face({ ...replay({ place: "number", number: 4 }), screens: screens("number", "number", "number", "number") }).says).toBe("Hebt 30 s auf · Bildschirm 4");
+    expect(face({ ...replay(), screens: screens("left", "right") }).says).toBe("Hebt 30 s auf · Monitor 1");
+    // Clips never come from the one EmberDeck fills: with one other screen there is nothing to say.
+    expect(face({ ...replay(), screens: filled(2, "left", "right") }).says).toBe("Hebt 30 s auf");
+    expect(face({ ...replay({ place: "number", number: 4 }), screens: screens("number", "number", "number", "number") }).says).toBe("Hebt 30 s auf · Monitor 4");
     expect(face(replay({ since: NOW - 12_400 }))).toEqual({ ...calm, says: "Erst 12 s", level: .4, tap: "save" });
     expect(face(replay({ since: NOW - 300 })).says).toBe("Erst 1 s");
     expect(face(replay({ state: "held", held: 9.8, since: undefined }))).toEqual({ ...calm, says: "Erst 9 s", level: .3, tap: "save" });
@@ -255,9 +258,9 @@ describe("what a clip key says", () => {
 
   it("is spoken whole, and said once how it ended", () => {
     const now = state(replay()), all = keysOf(["clip:15", "clip:60", "clip:300"], now);
-    expect(all.map((key) => spokenKey(key, all, now.screens, keyName(key, all, now.screens).names[1], "Bereit", "Bereit"))).toEqual(["15 s, Letzte 15 Sekunden speichern, Bereit", "1 Min, Letzte Minute speichern, Bereit", "5 Min, Letzte 5 Minuten speichern, Bereit"]);
+    expect(all.map((key) => spokenKey(key, keyName(key, all).names[1], "Bereit", "Bereit"))).toEqual(["15 s, Letzte 15 Sekunden speichern, Bereit", "1 Min, Letzte Minute speichern, Bereit", "5 Min, Letzte 5 Minuten speichern, Bereit"]);
     const own = keysOf(["clip:45", "clip:90"], now);
-    expect(own.map((key) => spokenKey(key, own, now.screens, keyName(key, own, now.screens).names[0], "", "Bereit"))).toEqual(["Letzte 45 s, Letzte 45 Sekunden speichern, Bereit", "Letzte 1:30 Min, Letzte 90 Sekunden speichern, Bereit"]);
+    expect(own.map((key) => spokenKey(key, keyName(key, own).names[0], "", "Bereit"))).toEqual(["Letzte 45 s, Letzte 45 Sekunden speichern, Bereit", "Letzte 1:30 Min, Letzte 90 Sekunden speichern, Bereit"]);
     const end = (more: object, rest: Partial<CaptureState> = {}) => said(state({ result: { key: "clip:30", at: NOW, ...more }, ...rest }));
     expect([end({ id: id(1), seconds: 30 }), end({ id: id(1), seconds: 60 }), end({ id: id(1), seconds: 300 }), end({ error: "notReady" }, replay({ state: "starting" })), end({ error: "failed" }), end({ error: "full" }, { waiting: { kind: "clip", key: "clip:30", until: NOW, error: "full" } })])
       .toEqual(["Clip gespeichert, 30 Sekunden", "Clip gespeichert, eine Minute", "Clip gespeichert, 5 Minuten", "Einen Moment …", "Der Clip hat nicht geklappt", "Der Clip ist noch nicht gespeichert"]);
@@ -267,29 +270,27 @@ describe("what a clip key says", () => {
 describe("what a screen reader hears", () => {
   const spoken = (places: CapturePlace[], keys?: string[], more: Partial<CaptureState> = {}) => {
     const now = state({ screens: screens(...places), ...more }), all = keysOf(keys, now);
-    return all.map((key) => { const name = keyName(key, all, now.screens), { words } = captureFace(key, now, NOW); return spokenKey(key, all, now.screens, name.names[0], (words ?? name.line)[0], words?.[0]); });
+    return all.map((key) => { const name = keyName(key, all), { words } = captureFace(key, now, NOW); return spokenKey(key, name.names[0], (words ?? name.line)[0], words?.[0]); });
   };
 
   it("holds the wording on the tile as whole words, however short it is, and the state always in full", () => {
     const now = state({ shots: "remoteSession" }), all = keysOf(undefined, now);
-    expect(spokenKey(all[0], all, now.screens, "Bild", "Nein", "Geht hier nicht")).toBe("Bild, Screenshot aufnehmen, Geht hier nicht, Nein");
-    expect(spokenKey(all[0], all, now.screens, "Screenshot", "!", "Hat nicht geklappt")).toBe("Screenshot aufnehmen, Hat nicht geklappt");
+    expect(spokenKey(all[0], "Bild", "Nein", "Geht hier nicht")).toBe("Bild, Screenshot aufnehmen, Geht hier nicht, Nein");
+    expect(spokenKey(all[0], "Screenshot", "!", "Hat nicht geklappt")).toBe("Screenshot aufnehmen, Hat nicht geklappt");
     const two = state({ screens: screens("number", "number", "number", "number") }), keys = keysOf([`screen:${hex(2)}`], two);
-    expect(spokenKey(keys[0], keys, two.screens, "Bild", "Nr. 2")).toBe("Bild, Screenshot von Bildschirm 2, Nr. 2");
+    expect(spokenKey(keys[0], "Bild", "Nr. 2")).toBe("Bild, Screenshot von Monitor 2, Nr. 2");
   });
 
   it("is always the whole name, with the words that stand on the key", () => {
     expect(spoken(["only"], ["screen:main", "area"])).toEqual(["Screenshot aufnehmen, Ganzer Bildschirm", "Bereich oder Fenster am PC auswählen, oder ein Fenster"]);
-    expect(spoken(["left", "right", "deck"], ["screen:main", `screen:${hex(2)}`, `screen:${hex(3)}`])).toEqual(["Links, Screenshot vom linken Bildschirm", "Rechts, Screenshot vom rechten Bildschirm", "Screenshot von EmberDeck"]);
-    expect(spoken(["left", "middle", "right"], [`screen:${hex(2)}`])).toEqual(["Screenshot vom mittleren Bildschirm, Mitte"]);
-    expect(spoken(["top", "bottom"], ["screen:main", `screen:${hex(2)}`])).toEqual(["Oben, Screenshot vom oberen Bildschirm", "Unten, Screenshot vom unteren Bildschirm"]);
-    expect(spoken(["number", "number", "number", "number"], [`screen:${hex(4)}`])).toEqual(["Screenshot von Bildschirm 4"]);
+    expect(spoken(["left", "right"], ["screen:main", `screen:${hex(2)}`])).toEqual(["Screenshot von Monitor 1", "Screenshot von Monitor 2"]);
+    expect(spoken(["left", "middle", "right"], [`screen:${hex(2)}`])).toEqual(["Screenshot von Monitor 2"]);
   });
 
   it("names the state with it", () => {
     expect(spoken(["only"], undefined, { shots: "remoteSession" })).toEqual(["Screenshot aufnehmen, Geht hier nicht", "Letzte 30 s, Letzte 30 Sekunden speichern, Aus · Einschalten"]);
     setLanguage("en");
-    expect(spoken(["left", "right"], ["screen:main", `screen:${hex(2)}`], { result: { key: "screen:main", at: NOW, error: "failed" } })).toEqual(["Screenshot of the left screen, That did not work", "Screenshot of the right screen"]);
+    expect(spoken(["left", "right"], ["screen:main", `screen:${hex(2)}`], { result: { key: "screen:main", at: NOW, error: "failed" } })).toEqual(["Screenshot of Monitor 1, That did not work", "Screenshot of Monitor 2"]);
   });
 
   it("says once how a capture ended", () => {

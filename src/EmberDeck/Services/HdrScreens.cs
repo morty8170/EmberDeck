@@ -2,25 +2,24 @@ using EmberDeck.Services.Capture;
 
 namespace EmberDeck.Services;
 
-/// <summary>The screens of the HDR card: what <see cref="HdrService"/> says about each, with where it stands (the names of the
-/// capture card, <see cref="CaptureScreens"/>), its number and which one is the main one. For the state key "hdr" and, read
+/// <summary>The screens of the HDR card: what <see cref="HdrService"/> says about each, with its number (its name,
+/// <see cref="ScreenNumbers"/>), where it stands and which one is Windows' main one. For the state key "hdr" and, read
 /// afresh, for a phone or tablet ("display.list"). Pure but for the read.</summary>
 internal static class HdrScreens
 {
-    /// <summary><c>[{ id, state, reason?, busy?, place, number, main? }]</c> in the order the screens stand in, EmberDeck's own
-    /// last; null before the first read.</summary>
-    /// <param name="deckId">The screen the deck is visible on right now, else null.</param>
+    /// <summary><c>[{ id, state, reason?, busy?, place, number, main?, deck? }]</c>, the numbers rising; null before the first read.</summary>
+    /// <param name="deckId">The screen the deck takes (<see cref="DeckScope.TakenScreen"/>), else null.</param>
     /// <param name="states"><see cref="HdrService.State"/>, or <see cref="HdrService.Unreadable"/>.</param>
     public static JsonArray? View(IReadOnlyList<MonitorInfo> monitors, string? deckId, Func<IEnumerable<string>, JsonArray?> states)
     {
-        var places = CaptureScreens.Places(monitors, deckId);
+        var places = CaptureScreens.Places(monitors);
         if (states(places.Select(p => p.Monitor.Id)) is not { } screens) return null;
-        var main = CaptureScreens.MainScreen(monitors, deckId);
         foreach (var (at, screen) in places.Zip(screens))
         {
             screen!["place"] = CaptureWords.Word(at.Place);
             screen["number"] = at.Number;
-            if (at.Monitor == main) screen["main"] = true;
+            if (at.Monitor.Primary) screen["main"] = true;
+            if (monitors.Count > 1 && at.Monitor.Id == deckId) screen["deck"] = true;
         }
         return screens;
     }
@@ -50,7 +49,7 @@ internal sealed class HdrDesk
     internal const int Settling = 4;
     private int _calm, _looks;
     public IReadOnlyList<MonitorInfo> Monitors { get; private set; } = [];
-    /// <summary>The screen the deck is visible on, else null.</summary>
+    /// <summary>The screen the deck takes, else null.</summary>
     public string? DeckId { get; private set; }
 
     /// <summary>A look at the connected monitors.</summary>

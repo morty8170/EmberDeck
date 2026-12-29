@@ -15,8 +15,8 @@ export const SAID = 4000, SLOW = 300, MOMENT = 2000;
  * it. */
 export interface CaptureKey { key: string; screen: CaptureScreen | null; lost?: "missing" | "unknown"; seconds?: number }
 
-/** The keys of a card: screens in the order of the desk, EmberDeck's own last and what is missing behind it, then the area, then the
- * clips, the shortest first. Two that mean the same screen now show once. */
+/** The keys of a card: screens in the order of their numbers and what is missing behind them, then the area, then the clips, the shortest
+ * first. Two that mean the same screen now show once. */
 export function cardKeys(keys: readonly string[] | undefined, { screens, missing }: CaptureState): CaptureKey[] {
   const shown = new Set<string>();
   const place = ({ key, screen, seconds }: CaptureKey) => seconds ? screens.length + seconds : key === AREA ? screens.length + 1 : screen ? screens.indexOf(screen) : screens.length;
@@ -35,18 +35,17 @@ export interface KeyName { names: string[]; line: string[]; symbol: "camera" | "
 /** Whether it is the key of a whole screen. */
 const isScreen = ({ key, seconds }: CaptureKey) => !seconds && key !== AREA;
 
-/** How many screens there are to choose from, besides the one EmberDeck is on. */
-const toChoose = (screens: readonly CaptureScreen[]) => screens.filter(({ place }) => place !== "deck").length;
+/** How many screens clips can be taken from: never the one EmberDeck fills. */
+const forClips = (screens: readonly CaptureScreen[]) => screens.filter(({ deck }) => !deck).length;
 
-/** One key says what it does, and where if there are several screens; several say where each one looks. */
-export function keyName({ key, screen, seconds }: CaptureKey, all: readonly CaptureKey[], screens: readonly CaptureScreen[]): KeyName {
+/** One key says what it does, and of which monitor if there are several; several are called by it. */
+export function keyName({ key, screen, seconds }: CaptureKey, all: readonly CaptureKey[]): KeyName {
   if (seconds) return { names: words.clip(seconds), line: words.ready(lengthText(seconds)), symbol: "clip" };
   if (key === AREA) return { names: words.area(), line: words.orWindow(), symbol: "area" };
-  const count = toChoose(screens), placed = !!screen && screen.place !== "deck" && screen.place !== "number";
-  const symbol = placed && count > 1 ? "screens" : "monitor";
-  if (!screen) return { names: words.shot(), line: words.shot(), symbol };
-  if (screen.place === "deck" || all.filter(isScreen).length > 1) return { names: screenNames(screen), line: words.shot(), symbol };
-  return count > 1 ? { names: words.shot(), line: [...screenNames(screen), ""], symbol } : { names: words.shot(), line: words.whole(), symbol: "camera" };
+  if (!screen) return { names: words.shot(), line: words.shot(), symbol: "monitor" };
+  const alone = screen.place === "only", symbol = alone || screen.place === "number" ? "monitor" : "screens";
+  if (all.filter(isScreen).length > 1) return { names: screenNames(screen), line: words.shot(), symbol };
+  return alone ? { names: words.shot(), line: words.whole(), symbol: "camera" } : { names: words.shot(), line: [...screenNames(screen), ""], symbol };
 }
 
 /** What a layer explains (CaptureLayers.tsx). */
@@ -83,7 +82,7 @@ function clipStands(seconds: number, state: CaptureState, now: number): KeyFace 
   if (replay.mode === "off") return { ...calm, tone: "rest", words: words.off(), tap: replay.asked ? "start" : "ask" };
   switch (replay.state) {
     case "running": case "held": {
-      const have = kept(state, now), place = toChoose(screens) > 1 && replay.place ? screenNames({ place: replay.place, number: replay.number ?? 0 })[0] : null;
+      const have = kept(state, now), place = forClips(screens) > 1 && replay.place ? screenNames({ place: replay.place, number: replay.number ?? 0 })[0] : null;
       return have >= seconds ? { ...calm, tone: "on", words: words.ready(lengthText(seconds), place), tap: "save" } : { ...calm, words: words.filling(Math.max(1, have)), level: have / seconds, tap: "save" };
     }
     case "waiting": return rest(words.waiting(), "waiting");

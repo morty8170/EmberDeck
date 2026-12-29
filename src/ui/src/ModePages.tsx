@@ -191,7 +191,7 @@ function GamingStats({ stats, running, onPermit }: { stats: GamingStat[]; runnin
       {fpsHistory.length > 1 && <StableRateGraph values={fpsHistory} />}
       <span className="stat-label"><Gauge size={18} />FPS</span>
       <strong className={`stat-value ${running && fps?.value != null ? "" : "none"}`}>{running && fps?.value != null ? fps.value : "—"}</strong>
-      <span className="stat-detail">{!running ? t("Startet mit dem Spiel") : fps?.low1 != null ? t("1 %: {low1} · 0,1 %: {low01}", { low1: Math.round(fps.low1), low01: Math.round(fps.low01 ?? 0) }) : fps?.status ? t(fps.status) : t("Hauptbildschirm")}</span>
+      <span className="stat-detail">{!running ? t("Startet mit dem Spiel") : fps?.low1 != null ? t("1 %: {low1} · 0,1 %: {low01}", { low1: Math.round(fps.low1), low01: Math.round(fps.low01 ?? 0) }) : fps?.status ? t(fps.status) : t("Wird gemessen …")}</span>
       {fps?.needsPermission && <button className="secondary-button fps-permit" onClick={onPermit}><ShieldCheck size={18} />{t("FPS freischalten")}</button>}
     </Card>,
     frametime: () => <Stat key="frametime" icon={<Activity size={18} />} label="Frametime" value={running && fps?.frameTime != null ? fps.frameTime.toLocaleString(locale(), { maximumFractionDigits: 1 }) : "—"}

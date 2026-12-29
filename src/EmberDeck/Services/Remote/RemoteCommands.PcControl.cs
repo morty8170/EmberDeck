@@ -76,31 +76,28 @@ public sealed partial class RemoteCommandTable
         return Displays(_hooks.Snapshot(), oled != null ? Text(Config(oled)["monitorId"]) : null, oled != null, real => c.Caller.Handles.Handle(MonitorHandle, real));
     }
 
-    /// <summary>The PC's monitors for the PC controls, from the host's state (monitors, dashboardDeviceName, oledActive):
-    /// <c>{ monitors: [{ id, label, primary, panel }], oledActive, oledTarget }</c>. The label is "Display &lt;n&gt;" as
-    /// Windows numbers them (never the device path), <c>panel</c> marks the monitor EmberDeck itself is on.
+    /// <summary>The PC's monitors for the PC controls, from the host's state (monitors, deckMonitor, dashboardDeviceName, oledActive):
+    /// <c>{ monitors: [{ id, label, primary, panel }], oledActive, oledTarget }</c>. The label is "Monitor &lt;n&gt;" as
+    /// Windows numbers them (<see cref="ScreenNumbers"/>, never the device path), <c>panel</c> marks the monitor EmberDeck fills.
     /// <c>oledTarget</c>, when asked for: the monitor the OLED cover would take – the widget's saved one, or else the only
-    /// one besides EmberDeck's own (as Controls.tsx decides on the panel). <paramref name="idOf"/> gives the id that goes
+    /// one besides the one EmberDeck's window is on, also a small window (as Controls.tsx decides on the panel). <paramref name="idOf"/> gives the id that goes
     /// out (a handle for a device, the monitor's own id on the panel).</summary>
     internal static JsonObject Displays(JsonObject state, string? oledMonitorId, bool withTarget, Func<string, string> idOf)
     {
         var dashboard = Text(state["dashboardDeviceName"]);
         var monitors = new JsonArray();
         var eligible = new List<string>();
-        var index = 0;
         foreach (var monitor in (state["monitors"] as JsonArray ?? []).OfType<JsonObject>())
         {
-            index++;
             if (Text(monitor["id"]) is not { Length: > 0 } id) continue;
             var device = Text(monitor["deviceName"]);
-            var panel = device != null && device == dashboard;
-            if (!panel) eligible.Add(id);
+            if (device == null || device != dashboard) eligible.Add(id);
             monitors.Add(new JsonObject
             {
                 ["id"] = idOf(id),
-                ["label"] = DisplayLabel(device, index),
+                ["label"] = ScreenNumbers.Name((int)(Number(monitor["number"]) ?? ScreenNumbers.Of(device ?? ""))),
                 ["primary"] = Flag(monitor["primary"]) == true,
-                ["panel"] = panel,
+                ["panel"] = id == Text(state["deckMonitor"]),
             });
         }
         var target = !withTarget ? null
@@ -116,7 +113,7 @@ public sealed partial class RemoteCommandTable
 
     /// <summary>"display.list" with "hdr" for a device: how HDR of each screen stands right now, for an HDR card on its
     /// dashboard. Unlike the plain list this needs "PC-Steuerung" with at least "Bedienen", also to look at. It is read for this
-    /// answer (never the state, which has it only while the PC shows it) and names the screens by handles and places.</summary>
+    /// answer (never the state, which has it only while the PC shows it) and names the screens by handles and numbers.</summary>
     private async Task<JsonNode?> HdrList(Call c)
     {
         if (!Permits(c.Caller, RemoteTier.Control, RemoteScopes.None, Grant.PcControl)) throw RemoteRefused.NotGranted();
@@ -125,8 +122,8 @@ public sealed partial class RemoteCommandTable
         return HdrDisplays(screens, _hooks.Snapshot(), real => c.Caller.Handles.Handle(MonitorHandle, real));
     }
 
-    /// <summary>The list with the words of the HDR card (<paramref name="screens"/>: <see cref="HdrScreens"/>), in the order the
-    /// screens stand in: <c>{ id, label, primary, panel, hdr, reason?, busy?, place, number, main? }</c> each.</summary>
+    /// <summary>The list with the words of the HDR card (<paramref name="screens"/>: <see cref="HdrScreens"/>), in the order of
+    /// their numbers: <c>{ id, label, primary, panel, hdr, reason?, busy?, place, number, main? }</c> each.</summary>
     internal static JsonObject HdrDisplays(JsonArray screens, JsonObject state, Func<string, string> idOf)
     {
         var primary = (state["monitors"] as JsonArray ?? []).OfType<JsonObject>().Where(m => Flag(m["primary"]) == true).Select(m => Text(m["id"])).ToHashSet(StringComparer.Ordinal);
@@ -138,9 +135,9 @@ public sealed partial class RemoteCommandTable
                 var shown = new JsonObject
                 {
                     ["id"] = idOf(id),
-                    ["label"] = "Display " + (Number(screen["number"]) ?? 0).ToString("0", System.Globalization.CultureInfo.InvariantCulture),
+                    ["label"] = ScreenNumbers.Name((int)(Number(screen["number"]) ?? 0)),
                     ["primary"] = primary.Contains(id),
-                    ["panel"] = Text(screen["place"]) == "deck",
+                    ["panel"] = Flag(screen["deck"]) == true,
                     ["hdr"] = Text(screen["state"]),
                 };
                 foreach (var (key, value) in Pick(screen, "reason", "busy", "place", "number", "main")!) shown[key] = value?.DeepClone();
@@ -150,12 +147,6 @@ public sealed partial class RemoteCommandTable
             ["oledTarget"] = null,
         };
     }
-
-    /// <summary>"Display 2" for "\\.\DISPLAY2" (how Windows and the OLED tile name it); otherwise by its place.</summary>
-    private static string DisplayLabel(string? deviceName, int index) =>
-        "Display " + (deviceName != null && DisplayNumber().Match(deviceName) is { Success: true } number
-            ? number.Groups[1].Value
-            : index.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
     /// <summary>The kitchen timers of the device's dashboard (timer widgets that are not sleep timers).</summary>
     private IReadOnlySet<string> KitchenTimerIds(Call c) =>
@@ -382,7 +373,4 @@ public sealed partial class RemoteCommandTable
         target[key] = value;
         return target;
     }
-
-    [GeneratedRegex(@"DISPLAY(\d{1,3})$", RegexOptions.IgnoreCase)]
-    private static partial Regex DisplayNumber();
 }

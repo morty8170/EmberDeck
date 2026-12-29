@@ -49,7 +49,7 @@ export const emptySnapshot: Snapshot = {
 type Kind = "array" | "boolean" | "string" | "object" | "number";
 const kinds: Record<string, Kind> = {
   sensors: "array", monitors: "array", oledActive: "boolean", haStatus: "string", codex: "object", claude: "object",
-  game: "object", fps: "object", mediaLast: "object", discord: "object", discordSpeaking: "array", dashboardDeviceName: "string",
+  game: "object", fps: "object", mediaLast: "object", discord: "object", discordSpeaking: "array", dashboardDeviceName: "string", deckMonitor: "string",
   cpuTemperatureIssue: "string", hardwareNames: "object", time: "string", sensorError: "string", audio: "object", audioError: "string",
   media: "object", mediaError: "string", haCheck: "array", haControls: "array", network: "object", activity: "object",
   resources: "object", update: "object", updateOffer: "object", security: "object", sleepTimer: "object", storage: "object", batteries: "object", powerPlan: "object",
