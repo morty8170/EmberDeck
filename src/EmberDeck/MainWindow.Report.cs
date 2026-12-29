@@ -1,4 +1,5 @@
 using EmberDeck.Services;
+using EmberDeck.Services.Remote;
 using EmberDeck.Services.Report;
 
 namespace EmberDeck;
@@ -52,7 +53,8 @@ public partial class MainWindow
         var english = Loc.English;
         try
         {
-            var snapshot = _publisher.Snapshot.DeepClone();
+            // Without anything that came from a phone: neither a report nor its checks ever see it (PhoneState).
+            var snapshot = PhoneState.Without(_publisher.Snapshot);
             var profile = _profile?.DeepClone();
             // The checks and the redactor read their own copies: a part that ran out of time may still be reading another.
             var checksSnapshot = snapshot.DeepClone();

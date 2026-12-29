@@ -843,11 +843,13 @@ public sealed class RemoteCommandsTests
     [Fact]
     public async Task Demand_topics_need_their_data_area_and_are_all_classified()
     {
-        // "hdr" is the panel's alone: a device asks "display.list" for it, with the right "PC-Steuerung".
-        Assert.Equal(DemandService.Topics.Except(["hdr"]).Order(StringComparer.Ordinal), RemoteCommandTable.DemandTopics.Order(StringComparer.Ordinal));
+        // "hdr" and "files" are the panel's alone: a device asks "display.list" for the first, with the right "PC-Steuerung", and
+        // what a phone sent is shown to nobody else.
+        Assert.Equal(DemandService.Topics.Except(["hdr", "files"]).Order(StringComparer.Ordinal), RemoteCommandTable.DemandTopics.Order(StringComparer.Ordinal));
         var host = new Host();
         var table = host.Table();
-        await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(new Caller(RemoteTier.Launch, RemoteScopes.All), "demand.set", A("""{"topic":"hdr","enabled":true}""")));
+        foreach (var topic in new[] { "hdr", "files" })
+            await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(new Caller(RemoteTier.Launch, RemoteScopes.All), "demand.set", A($$"""{"topic":"{{topic}}","enabled":true}""")));
         Assert.Equal(NotGranted, (await Refused(table, new Caller(RemoteTier.View, RemoteScopes.Default & ~RemoteScopes.Agents), "demand.set", """{"topic":"agents","enabled":true}""")).Message);
         Assert.Equal(NotGranted, (await Refused(table, new Caller(RemoteTier.View), "demand.set", """{"topic":"discord","enabled":true}""")).Message);
         Assert.Equal(NotGranted, (await Refused(table, new Caller(RemoteTier.View, RemoteScopes.Default & ~RemoteScopes.System), "demand.set", """{"topic":"sensors","enabled":true}""")).Message);

@@ -17,10 +17,15 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
   const forward = new Set(["init", "profile.save", "profile.preserve", "profiles.list", "profiles.create", "profiles.switch",
     "profiles.confirm", "profiles.rename", "profiles.delete", "backups.list", "backups.read", "fonts.list", ...(demo.forward ?? [])]);
   const listeners: ((event: { data: unknown }) => void)[] = [];
-  // Previews of captures come from a host of their own, which has none here: the page gets the demo's drawn pictures instead.
+  // Previews of captures and small pictures of photos from the phone come from hosts of their own, which have none here: the page
+  // gets the demo's drawn pictures instead (a photo's id is a cover's, with "~" and a number behind it).
   // (React sets a picture's address as an attribute and once more as a property.)
-  const attribute = Element.prototype.setAttribute, address = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src")!, captureHost = "https://captures.emberdeck.local/";
-  const drawn = (value: unknown) => (String(value).startsWith(captureHost) ? demo.captures.art[String(value).slice(captureHost.length).split("/")[0]] : undefined) ?? String(value);
+  const attribute = Element.prototype.setAttribute, address = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src")!, captureHost = "https://captures.emberdeck.local/", phoneHost = "https://phone.emberdeck.local/";
+  const drawn = (value: unknown) => {
+    const text = String(value);
+    return (text.startsWith(captureHost) ? demo.captures.art[text.slice(captureHost.length).split("/")[0]]
+      : text.startsWith(phoneHost) ? (demo.covers as Record<string, string>)[text.slice(phoneHost.length).split("~")[0]] : undefined) ?? text;
+  };
   Element.prototype.setAttribute = function (name: string, value: string) { attribute.call(this, name, name === "src" ? drawn(value) : value); };
   Object.defineProperty(HTMLImageElement.prototype, "src", { ...address, set(this: HTMLImageElement, value: string) { address.set!.call(this, drawn(value)); } });
   const captures = structuredClone(demo.captures);
@@ -309,6 +314,13 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
       case "games.owned": return { ready: false, games: [] };
       // A phone's or tablet's list of messages (remote/deviceInbox.ts); the PC gets them with "init" and events.
       case "notifications.list": return demo.notifications;
+      case "phone.delete": case "phone.read": {
+        const phone = (demo.snapshot as any).phone, items = phone.items.filter((n: any) => method === "phone.read" || (args?.id && n.id !== args.id)).map((n: any) => ({ ...n, read: n.read || method === "phone.read" }));
+        Object.assign(phone, { items, count: items.length });
+        emit({ event: "patch", data: { phone: structuredClone(phone) } });
+        return true;
+      }
+      case "phone.folder": return { path: args?.action === "choose" ? "D:\\Photos\\Phone" : "C:\\Users\\Public\\Downloads\\EmberDeck", standard: args?.action !== "choose", state: "fine", refused: null };
       case "feeds.read": return demo.features.feeds;
       case "feeds.test": return { ok: true, title: "Demo feed", items: 12 };
       case "markets.quotes": return demo.features.quotes;
