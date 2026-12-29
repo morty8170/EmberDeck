@@ -76,6 +76,33 @@ describe("page name", () => {
   });
 });
 
+describe("exporting the profile", () => {
+  const lamp = { id: "one", label: "Leselampe Demo", type: "ha", target: "light.demo", value: "toggle" } as const;
+  const exported = async (answer: unknown) => {
+    fakeDeck.reset({ profile: { ...profile(), shortcuts: [{ ...lamp }, { ...lamp, id: "two", label: "Lesen" }] } });
+    fakeDeck.actions.run.mockImplementation(async (method: string) => (method === "ha.controls" ? answer : undefined));
+    await open();
+    await click(getByRole("button", "Exportieren"));
+    const file = fakeDeck.actions.run.mock.calls.find(([method]) => method === "profile.export")![1] as { shortcuts: { label: string }[] };
+    return file.shortcuts.map(({ label }) => label);
+  };
+
+  it("for sharing asks what the devices are called, and leaves out a name that came from one", async () => {
+    expect(await exported([{ id: "light.demo", domain: "light", state: "on", name: "Leselampe Demo" }])).toEqual(["Home Assistant schalten", "Lesen"]);
+    expect(fakeDeck.actions.run).toHaveBeenCalledWith("ha.controls", {}, { quiet: true });
+    expect(document.body.textContent).toContain("Selbst getippte Namen bleiben.");
+  });
+  it("goes on without an answer, and no device's name is in it", async () => {
+    expect(await exported(undefined)).toEqual(["Home Assistant schalten", "Home Assistant schalten"]);
+  });
+  it("as a backup is the whole profile", async () => {
+    await open();
+    await click(getByRole("switch", "Persönliches weglassen"));
+    await click(getByRole("button", "Exportieren"));
+    expect(fakeDeck.actions.run).toHaveBeenCalledWith("profile.export", fakeDeck.profile);
+  });
+});
+
 describe("restoring the default layouts", () => {
   it("names the widget contents, keeps a copy first and only then replaces the pages", async () => {
     fakeDeck.actions.run.mockImplementation(async (method: string) => method === "profiles.create" ? { active: "main", items: [] } : undefined);

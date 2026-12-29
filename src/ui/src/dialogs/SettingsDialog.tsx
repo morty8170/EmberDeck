@@ -664,13 +664,18 @@ export function SettingsDialog({
               <div data-tour="profile-export">
               <Toggle label={t("Persönliches weglassen")} checked={shareExport} onChange={setShareExport}
                 detail={shareExport
-                  ? t("Zum Teilen: ohne Wetterort, Monitor, Tastenkürzel, Programmpfade und Adressen der Shortcuts, Notizen, Checklisten, Bilderordner, Feed-Adressen, Repositories, Favoriten, Audio- und Home-Assistant-Geräte.")
+                  ? t("Zum Teilen: ohne Wetterort, Monitor, Tastenkürzel, Programmpfade und Adressen der Shortcuts, Notizen, Checklisten, Bilderordner, Feed-Adressen, Repositories, Favoriten, Audio- und Home-Assistant-Geräte. Selbst getippte Namen bleiben.")
                   : t("Vollständige Sicherung mit allen persönlichen Werten. Nur für dich selbst, nicht weitergeben.")} />
               </div>
               <div className="button-row">
                 <button
                   className="secondary-button"
-                  onClick={() => void run("profile.export", shareExport ? shareableProfile(profile) : profile)}
+                  onClick={async () => {
+                    if (!shareExport) { void run("profile.export", profile); return; }
+                    // What the devices are called now, to know a name the editor took from one (profileShare.ts). Without an answer such a name goes.
+                    const homes = await run("ha.controls", {}, { quiet: true });
+                    void run("profile.export", shareableProfile(profile, new Map((Array.isArray(homes) ? homes : []).map((one) => [one.id, one.name]))));
+                  }}
                 >
                   <Download size={16} />
                   {t("Exportieren")}</button>
