@@ -55,7 +55,7 @@ export const remoteSupport: Record<WidgetKind, KindSupport> = {
   // A row opens its detail view (widgets/hardware/): the hour of history, the top programs (demand "processes", with the
   // data area windows as well, else the list says where to share it), the network's speed test ("Bedienen" to start).
   sensors: live(["system"], ["demand.set", "network.ping", "hardware.history", "speedtest.history", "speedtest.start", "speedtest.cancel"],
-    ["sensorIds", "display", "warning", "hardwareNames", "pollSeconds", "showRange"]),
+    ["sensorIds", "display", "warning", "hardwareNames", "pollSeconds", "showRange", "showVram"]),
   network: live(["system"], ["demand.set", "network.ping"], []),
   storage: live(["system"], ["demand.set"], ["storageDrives", "storageWarn", "storageDetails"]),
   batteries: live(["system"], ["demand.set"], ["batteryDevices", "batteryWarn"]),

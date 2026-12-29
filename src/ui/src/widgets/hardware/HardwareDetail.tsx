@@ -12,7 +12,7 @@ import { Dialog, useCompactScreen } from "../../dialogs/Dialog";
 import { createPortal } from "react-dom";
 import { bytes, usedPercent } from "../../featureConfig";
 import { useDemand } from "../../featureHooks";
-import { defaultSensorIds, graphicsTemperature, mainGpuLoad, processorTemperature } from "../../hardware";
+import { defaultSensorIds, graphicsTemperature, mainGpuLoad, memoryInUse, processorTemperature, vramLoad } from "../../hardware";
 import { language, locale, msg, t } from "../../i18n";
 import { rate as netRate, rateUnitLabel } from "../../network";
 import { num, percent, unitText } from "../../numberFormat";
@@ -251,8 +251,7 @@ function GpuView({ adapter, onAdapter }: { adapter?: string; onAdapter: (adapter
   // Two cards of the same model are numbered.
   const names = deviceNames(sensors.filter((s) => adapterOf(s.id)));
   const hotspot = find("Temperature", /hot.?spot/i);
-  const used = find("SmallData", /^(gpu memory used|d3d dedicated memory used)$/i);
-  const total = find("SmallData", /^(gpu memory total|d3d dedicated memory total)$/i);
+  const full = vramLoad(own, load?.id ?? ""), inUse = full && memoryInUse(own, full.id);
   const core = find("Clock", /^gpu core$/i), memory = find("Clock", /^gpu memory$/i);
   const power = find("Power", /package|gpu power|board/i) ?? own.find((s) => s.kind === "Power" && s.value != null);
   const fan = own.find((s) => s.kind === "Fan" && s.value != null), fanShare = own.find((s) => s.kind === "Control" && s.value != null);
@@ -264,7 +263,7 @@ function GpuView({ adapter, onAdapter }: { adapter?: string; onAdapter: (adapter
     {!chosen ? <p className="hw-note" role="status">{t("Keine Grafikkarte mit Sensorwerten gefunden.")}</p> : <>
       <Big value={load?.value == null ? "—" : num(load.value, 0)} unit={load?.value == null ? undefined : "%"} label={(chosen && names.get(chosen)) || null} />
       <Facts rows={[
-        [t("Grafikspeicher"), used?.value == null ? null : total?.value ? `${mb(used.value)} / ${mb(total.value)}` : mb(used.value)],
+        [t("Grafikspeicher"), inUse ? `${inUse.text} (${pct(full.value ?? 0)})` : null],
         [t("Temperatur"), temperature?.value == null ? null : celsius(temperature.value)],
         [t("Hotspot"), hotspot?.value == null || hotspot === temperature ? null : celsius(hotspot.value)],
         [t("Takt"), core?.value == null ? null : `${num(core.value, 0)} MHz`],
@@ -275,7 +274,7 @@ function GpuView({ adapter, onAdapter }: { adapter?: string; onAdapter: (adapter
       <Charts group="gpu" charts={[
         { key: `${chosen}|load`, title: t("Auslastung"), format: pct, range: [0, 100] },
         { key: `${chosen}|temp`, title: t("Temperatur"), format: celsius },
-        { key: `${chosen}|vram`, title: t("Grafikspeicher belegt"), format: mb, range: [0, total?.value ?? null] },
+        { key: `${chosen}|vram`, title: t("Grafikspeicher belegt"), format: mb, range: [0, inUse ? inUse.total * 1024 : null] },
         { key: `${chosen}|clock`, title: t("Takt"), format: (v) => `${num(v, 0)} MHz` },
         { key: `${chosen}|power`, title: t("Leistungsaufnahme"), format: watts },
         { key: `${chosen}|fan`, title: t("Lüfter"), format: rpm },

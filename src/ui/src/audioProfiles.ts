@@ -31,10 +31,12 @@ export type AudioProfileResult = { applied: number; missing: string[]; idle: str
 export const usualApps = /^(discord(ptb|canary)?|teamspeak|ts3client_win(32|64)|mumble|zoom|ms-teams|teams|slack|skype|telegram|whatsapp|signal|spotify|applemusic|music\.ui|deezer|tidal|vlc|foobar2000|musicbee|aimp|itunes|amazon ?music|youtube ?music|qobuz|winamp|mpc-hc(64)?|potplayer(mini)?64|chrome|msedge|firefox|opera|opera_gx|brave|vivaldi|arc|obs(64)?|steam)$/i;
 /** Background tools: never saved, even while they play. */
 const tools = /rgb|wallpaper|lively|nvcontainer|nvidia|radeon|amdrs|steelseries|sonar|razer|synapse|icue|corsair|logi|ghub|armoury|aura|nahimic|realtek|dolby|sonic ?studio|systemklänge|system sounds|audiodg|explorer|shellexperiencehost|searchhost|widgets|gamebar|xboxpcapp/i;
+/** EmberDeck's own sounds, in the web view of this or another copy. */
+const ownSound = (s: AudioSession) => s.owner !== undefined && appKey(s.owner) === "emberdeck";
 /** Every program a profile saves, with its sessions. Not the mixer's rule (mixer.ts), which goes by what is
  * heard at the moment: a profile is meant for later. */
-function savedApps(sessions: readonly AudioSession[]): AudioSession[][] {
-  const playing = new Set(sessions.filter((s) => s.playing).map((s) => appKey(s.name))), groups = new Map<string, AudioSession[]>();
+function savedApps(all: readonly AudioSession[]): AudioSession[][] {
+  const sessions = all.filter((s) => !ownSound(s)), playing = new Set(sessions.filter((s) => s.playing).map((s) => appKey(s.name))), groups = new Map<string, AudioSession[]>();
   for (const s of sessions) {
     const key = appKey(s.name);
     if (usualApps.test(key) || (playing.has(key) && !tools.test(key))) groups.set(key, [...(groups.get(key) ?? []), s]);

@@ -204,16 +204,16 @@ export function newWidget(kind: WidgetKind, x = 0, y = 0, unit: GridUnit = coars
   // A new GitHub widget starts with EmberDeck's own repository (public, works without an account; known from the host,
   // appRepository.ts); any other is a tap away.
   const repository = appRepository();
-  return { id: uid(), kind, x, y, w: spec.w * unit.factor, h: spec.h * unit.factor, config: kind === "custom" ? { custom: sampleCustom() } : kind === "github" && repository ? { githubRepos: [repository] } : {} };
+  return { id: uid(), kind, x, y, w: spec.w * unit.factor, h: spec.h * unit.factor, config: kind === "custom" ? { custom: sampleCustom() } : kind === "github" && repository ? { githubRepos: [repository] } : kind === "sensors" ? { showVram: true } : {} };
 }
 type Slot = [WidgetKind, number, number, number, number, Widget["config"]?];
 const presets: Record<Mode, Slot[]> = {
   standard: [
     ["clock", 0, 0, 4, 3], ["media", 4, 0, 4, 3], ["shortcuts", 8, 0, 4, 3],
-    ["sensors", 0, 3, 6, 3, { display: "graph" }], ["controls", 6, 3, 6, 3],
+    ["sensors", 0, 3, 6, 3, { display: "graph", showVram: true }], ["controls", 6, 3, 6, 3],
   ],
   gaming: [
-    ["game", 0, 0, 6, 6], ["sensors", 6, 0, 6, 3, { display: "graph" }], ["controls", 6, 3, 6, 3],
+    ["game", 0, 0, 6, 6], ["sensors", 6, 0, 6, 3, { display: "graph", showVram: true }], ["controls", 6, 3, 6, 3],
   ],
   development: [
     ["agents", 0, 0, 6, 6], ["agents", 6, 0, 6, 6, { agent: "claude" }],
@@ -666,6 +666,7 @@ const configChecks: [field: string, bad: (c: Widget["config"], w: Widget) => boo
   ["display", (c) => c.display !== undefined && !["numbers", "bars", "graph"].includes(c.display)],
   ["hardwareNames", (c) => c.hardwareNames !== undefined && typeof c.hardwareNames !== "boolean"],
   ["showRange", (c) => c.showRange !== undefined && typeof c.showRange !== "boolean"],
+  ["showVram", (c) => c.showVram !== undefined && typeof c.showVram !== "boolean"],
   ["visualizer", (c) => c.visualizer !== undefined && !(visualizerStyles as readonly string[]).includes(c.visualizer)],
   ["agent", (c) => c.agent !== undefined && !["codex", "claude"].includes(c.agent)],
   ["pollSeconds", (c) => c.pollSeconds !== undefined && !finite(c.pollSeconds, 2, 60)],

@@ -312,11 +312,15 @@
   & .sensor-list.default-sensors:not(.graphs) .sensor-row .sensor-issue {min-height:0;margin:0 0 4px;padding:0;line-height:1.2;font-size:max(12px,calc(clamp(12px,3.4cqw,15px) * var(--card-text)))}
   /* Each row is one button: the rows share the height of the card, so a finger has as much of it as there is. */
   & .sensor-list.default-sensors:not(.graphs) > .sensor-row {flex:1 1 auto;max-height:clamp(44px,26cqh,96px);display:flex;flex-direction:column;justify-content:center;& > :not(.sensor-open) {flex:none}}
-  /* The three rows fit at every text size, so the last one is never cut or scrolled to. */
+  /* The graphics memory is a fourth row where each of the four is as high as a finger. */
+  @container deck-widget (height < 290px) {& .sensor-list.default-sensors:not(.graphs) > .sensor-row[data-part=VRAM] {display:none}}
+  @container deck-widget (height >= 290px) {& .sensor-list:has([data-part=VRAM]) {--row:calc(1.05 - .3 * var(--card-text))}}
+  /* The rows fit at every text size, so the last one is never cut or scrolled to. --row: four of them share the
+     height of three, with larger letters a little less, for they have a least size. */
   @container deck-widget (height >= 200px) {
-    & .sensor-list.default-sensors:not(.graphs) {gap:clamp(4px,3cqh,18px)}
-    & .sensor-list.default-sensors:not(.graphs) .sensor-caption .fit-label {font-size:max(13px,calc(clamp(14px,min(5cqw,6cqh),28px) * var(--card-text)));font-variant:normal;line-height:1.2}
-    & .sensor-list.default-sensors:not(.graphs) .sensor-caption strong {font-size:max(13px,calc(clamp(17px,min(7.5cqw,9cqh),42px) * var(--card-text)));line-height:1.15}
+    & .sensor-list.default-sensors:not(.graphs) {gap:clamp(4px,3cqh * var(--row,1),18px)}
+    & .sensor-list.default-sensors:not(.graphs) .sensor-caption .fit-label {font-size:max(13px,calc(clamp(14px,min(5cqw,6cqh * var(--row,1)),28px) * var(--card-text)));font-variant:normal;line-height:1.2}
+    & .sensor-list.default-sensors:not(.graphs) .sensor-caption strong {font-size:max(13px,calc(clamp(17px,min(7.5cqw,9cqh * var(--row,1)),42px) * var(--card-text)));line-height:1.15}
   }
   @container deck-widget (height < 380px) {
     & .sensor-list.default-sensors:not(.graphs):has(.sensor-issue) {gap:4px;& .sensor-row {padding-block:0}}

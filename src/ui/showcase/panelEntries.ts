@@ -180,6 +180,8 @@ export function panelEntries(bundle: DemoBundle, lang: "de" | "en"): Entry[] {
   const variants: Entry[] = [
     ...(["numbers", "bars", "graph"] as const).map((display): Entry => ({ label: `sensors:${display}`, kind: "sensors", config: { display } })),
     { label: "sensors:range", kind: "sensors", config: { display: "graph", showRange: true } },
+    ...(["numbers", "bars", "graph"] as const).map((display): Entry => ({ label: `sensors:vram-${display}`, kind: "sensors", config: { display, showVram: true } })),
+    { label: "sensors:vram-range", kind: "sensors", config: { display: "graph", showRange: true, showVram: true } },
     ...clockDesigns.filter(({ id }) => id !== "digital").map(({ id }): Entry => ({ label: `clock:${id}`, kind: "clock",
       config: withDesign(id === "world" ? { clockZones: [{ zone: "Asia/Tokyo" }, { zone: "America/New_York" }] } : {}, id) })),
     ...clockDials.map((dial): Entry => ({ label: `clock:${dial}`, kind: "clock", config: withFace(withDesign({}, "analog"), dial) })),

@@ -11,7 +11,7 @@ import { rate } from "../SystemWidgets";
 import type { Sensor } from "../types";
 
 const parts: readonly (readonly [RegExp, string])[] = [
-  [/^(windows\/cpu|\/(intel|amd)cpu)\//, "CPU"], [/^(unavailable)?\/gpu\b/, "GPU"], [/^(windows\/ram|\/(ram|vram|memory))\//, "RAM"],
+  [/^(windows\/cpu|\/(intel|amd)cpu)\//, "CPU"], [/^\/gpu-[^/]+\/[^/]+\/(load\/vram$|vram\/)/, "VRAM"], [/^(unavailable)?\/gpu\b/, "GPU"], [/^(windows\/ram|\/(ram|vram|memory))\//, "RAM"],
   [/^\/(nvme|ssd)\//, "SSD"], [/^\/hdd\//, "HDD"], [/^windows\/network\//, msg("Netz")], [/^drive\//, msg("Laufwerk")],
 ];
 /** The part a sensor belongs to: "CPU", a drive's letter ("C:"); "" for one that is none of these. */
@@ -25,7 +25,7 @@ function ownWords({ id, name, unit }: Sensor, part: string): string {
   const said = t(name);
   // "Takt (Durchschnitt)": the unit says "clock" already. Other brackets only name the source ("Core (Tctl/Tdie)").
   let words = /^Takt \(/.test(name) ? /\((.+)\)$/.exec(said)?.[1] ?? said : said.replace(/\s*\([^)]*\)/g, "");
-  words = words.replace(/^(?:[CG]PU|RAM|Netzwerk|Network|[A-Z]:\\?)(?=\s|$)/, "").replace(/#(?=\d)/g, "").replace(/\bThread (?=\d)/, "T");
+  words = words.replace(/^(?:[CG]PU|V?RAM|Netzwerk|Network|[A-Z]:\\?)(?=\s|$)/, "").replace(/#(?=\d)/g, "").replace(/\bThread (?=\d)/, "T");
   if (part === "RAM") words = words.replace(/\bMemory\b/, "");
   if (unit === "°C") words = words.replace(/\bTemperature (?=\d)/, "Temp ").replace(/\b(?:Composite )?Temperature\b/, "");
   return words.replace(/\s+/g, " ").trim();

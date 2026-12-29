@@ -84,7 +84,44 @@ public sealed class AudioCommandTests : IDisposable
         // Windows counts the loopback as a program that plays: it stands in no list and is no music to fade.
         _windows.Session("loopback", "game", Environment.ProcessId, running: true); _windows.Session("alarm", "game", 25, running: true);
         Assert.Equal(["alarm"], _audio.Read()["sessions"]!.AsArray().Select(s => s!["id"]!.GetValue<string>()));
-        Assert.Equal(["alarm"], _audio.PlayingSessions().Select(s => s.Id));
+        Assert.Empty(_audio.PlayingSessions()); // the alarm neither: it has to be heard while the music fades
+    }
+
+    /// <summary>The installed EmberDeck and a second one (a test version): each one's visualizer listens to the output, and
+    /// Windows lists that as a program that plays.</summary>
+    [Theory]
+    [InlineData("EmberDeck")]
+    [InlineData("emberdeck")]
+    public void No_other_EmberDeck_stands_in_the_mixer_or_is_faded(string process)
+    {
+        _processes.Add(60, process, product: "EmberDeck");
+        _processes.Add(61, "msedgewebview2", parent: 60); // its alarm
+        _windows.Session("loopback", "game", 60, running: true); _windows.Session("alarm", "game", 61, running: true); _windows.Session("m", "game", 11, running: true);
+        Assert.Null(_audio.KeyOf(60, false)); // so its level is never read either
+        Assert.Equal(["alarm", "m"], _audio.Read()["sessions"]!.AsArray().Select(s => s!["id"]!.GetValue<string>()));
+        Assert.Equal(["m"], _audio.PlayingSessions().Select(s => s.Id));
+        // A program that is only called alike is a program like every other one.
+        _processes.Add(62, "EmberDeckRadio", product: "Radio"); _windows.Session("radio", "game", 62, running: true);
+        Assert.Equal(["m", "radio"], _audio.PlayingSessions().Select(s => s.Id));
+    }
+
+    /// <summary>EmberDeck's own sounds (the timer's alarm, in its embedded browser) are marked like a part of Windows: the mixer never
+    /// takes them by itself, and "Alle Apps" still reaches their volume.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EmberDecks_own_sounds_are_marked_and_never_faded_on_any_output(bool own)
+    {
+        var deck = own ? Environment.ProcessId : 60;
+        _processes.Add(deck, own ? "testhost" : "EmberDeck");
+        _processes.Add(61, "msedgewebview2", parent: deck); _processes.Add(63, "msedgewebview2", parent: 61);
+        _windows.Session("alarm", "stream", 63, running: true);
+        var key = _audio.KeyOf(63, false)!;
+        _audio.Listening.Keep([new Kept(key, "stream", "alarm") { Running = true, Sound = true }]);
+        _time.Advance(TimeSpan.FromSeconds(6));
+        var alarm = Session("alarm");
+        Assert.Equal(("now", true), (Text(alarm, "heard"), alarm["helper"]?.GetValue<bool>()));
+        Assert.Empty(_audio.PlayingSessions());
     }
 
     [Fact]

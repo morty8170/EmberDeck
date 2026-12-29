@@ -324,6 +324,8 @@ export const enHost: Record<string, string> = {
   "RAM belegt": "RAM used",
   "{drive} belegt": "{drive} used",
   "RAM gesamt": "RAM total",
+  "VRAM belegt": "VRAM used",
+  "VRAM gesamt": "VRAM total",
   "Netzwerk gesamt": "Network total",
   "5-Stunden-Limit erreicht": "5-hour limit reached",
   "Wochenlimit erreicht": "Weekly limit reached",

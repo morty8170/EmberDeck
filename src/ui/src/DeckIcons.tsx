@@ -40,6 +40,15 @@ export function RamIcon({ size = 24, ...props }: IconProps) {
   </svg>;
 }
 
+/** A memory chip: the graphics card's own memory. */
+export function VramIcon({ size = 24, ...props }: IconProps) {
+  return <svg {...base(size, props)}>
+    <rect x="6" y="3" width="12" height="18" rx="2.2" fill="var(--accent)" fillOpacity=".18" />
+    <path d="M10 7.5h4M10 12h4M10 16.5h4" stroke="var(--accent)" strokeWidth={2.8} />
+    <path d="M3 6.5h3M3 12h3M3 17.5h3M18 6.5h3M18 12h3M18 17.5h3" />
+  </svg>;
+}
+
 /** Monitor with a crescent moon: "darken this display". */
 export function OledIcon({ size = 24, ...props }: IconProps) {
   return <svg {...base(size, props)}>

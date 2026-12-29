@@ -76,6 +76,21 @@ public sealed class AudioProfileTests
         Assert.Equal(["""set {"mute":true,"deviceId":"out-speakers","sessionId":"s3"}"""], fake.Calls);
     }
 
+    /// <summary>A saved "msedgewebview2" means the web view of another program: EmberDeck's own alarm plays in one, too.</summary>
+    [Fact]
+    public void TheSoundsOfAnEmberDeckAreNobodysProfile()
+    {
+        var calls = new List<string>();
+        var state = JsonNode.Parse("""
+            { "devices": [], "sessions": [
+                { "id": "alarm", "deviceId": "out", "name": "msedgewebview2", "owner": "EmberDeck", "pid": 20 },
+                { "id": "call", "deviceId": "out", "name": "msedgewebview2", "owner": "ms-teams", "pid": 21 } ] }
+            """)!;
+        var result = AudioProfile.Apply(JsonNode.Parse("""{ "name": "Quiet", "apps": [ { "name": "msedgewebview2", "volume": 0.2 } ] }""")!, () => state, _ => { }, args => calls.Add(args.ToJsonString()));
+        Assert.Equal(["""{"volume":0.2,"deviceId":"out","sessionId":"call"}"""], calls);
+        Assert.Equal(1, result.Applied);
+    }
+
     [Fact]
     public void ARefusedStepIsReportedAndTheRestStillRuns()
     {

@@ -165,6 +165,7 @@ export const settingIndex: SettingEntry[] = [
   { widget: "sensors", label: msg("Modellnamen zeigen"), words: "CPU GPU RAM Prozessor Grafikkarte Namen Hardware processor graphics card names" },
   { widget: "media", label: msg("Visualizer"), words: "Visualizer Spektrum Säulen Balken Linie Blöcke Welle Equalizer Musik Medien bars line blocks wave" },
   { widget: "sensors", label: msg("Min/Max-Temperatur zeigen"), words: "Temperatur Minimum Maximum Höchstwert Tiefstwert Spitze zurücksetzen Hardware peak reset" },
+  { widget: "sensors", label: msg("Grafikspeicher (VRAM) zeigen"), words: "GPU Speicher Grafikkarte Hardware belegt video memory graphics card" },
   { widget: "sensors", label: msg("Sensoren auswählen"), words: "Sensor Hardware Temperatur Lüfter Auswahl fan" },
   { widget: "sensors", label: msg("Warnschwelle für % und °C"), words: "Temperatur Warnung Sensor Grenze alert" },
   { widget: "sensors", label: msg("Anzeige alle"), words: "Sensor Intervall Sekunden aktualisieren interval seconds refresh" },

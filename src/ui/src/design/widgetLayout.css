@@ -263,6 +263,12 @@
   @container sensor-row (width < 125px) {
     & .widget .default-sensors.graphs .sensor-row .sensor-detail:not(.sensor-range) {font-size:clamp(12px,min(calc(16px * var(--font-scale)),18cqi,14cqh),22px)}
   }
+  /* The graphics memory is the fourth part, where each of the four keeps its room. */
+  & .widget .default-sensors.graphs:has([data-part=VRAM]) {grid-template-columns:repeat(4,minmax(0,1fr))}
+  @container deck-widget (width < 340px) {
+    & .widget .default-sensors.graphs:has([data-part=VRAM]) {grid-template-columns:repeat(3,minmax(0,1fr))}
+    & .widget .default-sensors.graphs [data-part=VRAM] {display:none}
+  }
   /* Its values stay in the row's name. */
   @container sensor-row (width < 60px) {
     & .widget .default-sensors.graphs .sensor-row .sensor-range {display:none}

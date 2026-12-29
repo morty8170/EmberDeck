@@ -1,4 +1,6 @@
 import type {Sensor} from "./types";
+import { t } from "./i18n";
+import { num } from "./numberFormat";
 
 const cpuTemperature = (sensor: Sensor) => sensor.kind === "Temperature" && /^\/(intelcpu|amdcpu)\//.test(sensor.id) && !/distance|tjmax/i.test(sensor.name);
 /** The processor's temperature, best source first: Intel's package; on AMD Ryzen the die temperature, "Core (Tctl/Tdie)"
@@ -38,11 +40,22 @@ export function defaultSensorIds(sensors: Sensor[]) {
   const discrete=graphics.reduce<Sensor|undefined>((best,s)=>!best||rank(s)>rank(best)?s:best,undefined);
   return ["windows/cpu/load", discrete?.id ?? "unavailable/gpu/load", "windows/ram/load"];
 }
+/** How full the memory of the graphics card with the sensor `gpu` is (%), as the host works it out (HardwareService.AddGraphicsMemory).
+ * A chip that uses the PC's memory has none. Not the library's own "GPU Memory" load: on AMD that says how busy the memory is. */
+export const vramLoad = (sensors: Sensor[], gpu: string) => sensors.find((s) => s.id === adapterOf(gpu) + "load/vram");
+export const isVramLoad = (id: string) => id.endsWith("/load/vram");
+/** What stands beside the load of the PC's memory ("windows/ram/load") or of a graphics card's (vramLoad): in use and all of it, in
+ * GB; null for every other sensor and without both values. */
+export function memoryInUse(sensors: Sensor[], load: string) {
+  const at = (what: string) => sensors.find((s) => s.id === load.replace(/load(\/vram)?$/, (_, own) => (own ? "vram/" : "")) + what)?.value ?? null;
+  const used = at("used"), total = at("total");
+  return used === null || total === null ? null : { used, total, text: `${num(used, 1)} / ${Math.round(total)} ${t("GB")}` };
+}
 type CardSensors = { sensors: Sensor[]; hardwareNames?: unknown };
 /** Equality for a sensor card (useSnapshot): true while every value the card shows is unchanged – its sensors (the
- * chosen ones or the defaults), the temperatures and memory figures it adds as details, and the hardware names. Other
- * sensors may change without rendering the card again. */
-export function sameCardSensors(shownIds: string[] | undefined) {
+ * chosen ones or the defaults, with `vram` the graphics memory as well), the temperatures and memory figures it adds as
+ * details, and the hardware names. Other sensors may change without rendering the card again. */
+export function sameCardSensors(shownIds: string[] | undefined, vram = false) {
   return (a: CardSensors, b: CardSensors) => {
     if (a.hardwareNames !== b.hardwareNames || a.sensors.length !== b.sensors.length) return false;
     const defaults = !shownIds?.length;
@@ -52,7 +65,7 @@ export function sameCardSensors(shownIds: string[] | undefined) {
     return b.sensors.every((y, i) => {
       const x = a.sensors[i];
       if (x.id !== y.id) return false;
-      if (!watched.has(y.id) && y.kind !== "Temperature" && y.id !== "windows/ram/used" && y.id !== "windows/ram/total") return true;
+      if (!watched.has(y.id) && y.kind !== "Temperature" && y.id !== "windows/ram/used" && y.id !== "windows/ram/total" && !(vram && /^\/gpu-.*\bvram\b/.test(y.id))) return true;
       return x.value === y.value && x.name === y.name && x.group === y.group && x.unit === y.unit && x.kind === y.kind && x.min === y.min && x.max === y.max;
     });
   };

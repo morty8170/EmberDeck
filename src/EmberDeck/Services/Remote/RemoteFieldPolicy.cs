@@ -274,6 +274,7 @@ public static partial class RemoteFieldPolicy
         ["warning"] = RemoteScopes.None,
         ["pollSeconds"] = RemoteScopes.None,
         ["showRange"] = RemoteScopes.None,
+        ["showVram"] = RemoteScopes.None,
         ["agent"] = RemoteScopes.None,
         ["limitsAgent"] = RemoteScopes.None,
         ["showSeconds"] = RemoteScopes.None,

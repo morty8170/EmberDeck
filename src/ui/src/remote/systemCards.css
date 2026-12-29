@@ -66,6 +66,30 @@
   & .sign {--icon:block;align-self:center}
   & .part-head {--head-fit:var(--head-line);display:flex;& .part-word {font-size:1em;font-weight:640;color:var(--u-ink)}}
 }
+/* The graphics memory is a fourth cell. Every rule here is for three, so they measure a frame (a "deck-widget" of its own) as
+   large as the card whose three cells are as large as these four, and the cells reach beyond it over the whole card: beside
+   each other, two by two or below each other, whichever fits the arrangement the frame's own size gets. Where the four would
+   be smaller than three ever are, there are three. */
+/* The frame may be taller than the card: what looks whether the card's content fits (fitLevel.ts) sees the cells alone. */
+:root[data-ultra] .app .parts-four {height:100%;min-height:0;overflow:hidden;overflow:clip}
+:root[data-ultra] .app .parts-frame {
+  height:100%;container:deck-widget / size;
+  & > .sensor-parts {width:var(--wide,100%);height:var(--tall,100%)}
+  & .part-cells {grid:var(--four,var(--cells))}
+  & [data-part=VRAM] {display:var(--vram,none)}
+}
+@container deck-widget (width >= 288px) or (height >= 248px) {
+  :root[data-ultra] .app .parts-frame {--vram:grid;width:50%;height:150%;--wide:200%;--tall:calc(200% / 3);--four:repeat(2,minmax(0,1fr)) / repeat(2,minmax(0,1fr));
+    & .sensor-row {border-width:var(--edge,1px 0 0 1px)}
+    & .sensor-row:nth-child(2) {border-top-color:var(--corner,#0000)}
+    & .sensor-row:nth-child(3) {border-left-color:var(--corner,#0000)}}
+}
+@container deck-widget (height >= 248px) and ((width < 288px) or (max-aspect-ratio:4/5)) {
+  :root[data-ultra] .app .parts-frame {width:100%;height:75%;--wide:100%;--tall:calc(400% / 3);--four:repeat(4,minmax(0,1fr)) / minmax(0,1fr);--edge:1px 0 0;--corner:var(--u-edge)}
+}
+@container deck-widget ((width >= 288px) and (height < 186px)) or ((width >= 388px) and (min-aspect-ratio:29/15)) {
+  :root[data-ultra] .app .parts-frame {width:75%;height:100%;--wide:calc(400% / 3);--tall:100%;--four:minmax(0,1fr) / repeat(4,minmax(0,1fr));--edge:0 0 0 1px;--corner:var(--u-edge)}
+}
 @container sensor-row (height < 58px) and (width < 96px) {
   /* The smallest columns with a line about a failure below them: the load alone. */
   :root[data-ultra] .app .sensor-parts :is(.sensor-detail,.sensor-issue) {display:none}

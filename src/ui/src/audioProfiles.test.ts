@@ -31,6 +31,13 @@ describe("audio profiles", () => {
     expect(validAudioProfile(p)).toBe(true);
   });
 
+  it("never saves EmberDeck's own sounds, but the web view of another program", () => {
+    const view = (id: string, owner: string, volume: number) => session(id, "msedgewebview2", { owner, volume, playing: true });
+    const apps = (...sessions: AudioSession[]) => captureAudioProfile({ devices: [], sessions }, "Now", { output: false, input: false, volumes: false, apps: true }, "p").apps;
+    expect(apps(view("alarm", "EmberDeck", 1))).toBeUndefined();
+    expect(apps(view("alarm", "emberdeck", 1), view("call", "ms-teams", 0.3))).toEqual([{ name: "msedgewebview2", volume: 0.3, mute: false }]);
+  });
+
   it("leaves out parts that were not chosen and sends neither id nor view to the host", () => {
     const p = captureAudioProfile(audio, "Only output", { output: true, input: false, volumes: false, apps: false }, "p2");
     expect(p).toEqual({ id: "p2", name: "Only output", output: { id: "speakers", name: "speakers (Example)" } });
