@@ -88,8 +88,12 @@ export const startBudget = { js: 1_571_000, css: 530_500 };
  * with its rows, widgets/DeviceAsk.tsx; measured JS 2,157,455, CSS 721,805; the panel's start stays within its budget. The
  * 9 kB can go again once the widget editor has a part of its own: then the marks need no place in shared modules).
  * JS +16,000 and CSS +6,500 (0.36: the HDR card, which a phone loads with the first such card (hdr/), with its sheet and its
- * states; measured JS 2,171,786, CSS 727,476). */
-export const remoteBudget = { js: 2_175_000, css: 729_000 };
+ * states; measured JS 2,171,786, CSS 727,476).
+ * JS +32,000 (0.36, for two lanes that merge one after the other. "Vom Handy" on the PC: its card, sheet, message and settings never
+ * load on a phone, about 1 kB is the option in the shared settings, its place in the search and a banner that leaves a text as it
+ * is; measured alone JS 2,173,743, CSS 720,794. Photos and files to the PC, remote/send: measured on top of it in a trial merge
+ * JS 2,205,282, CSS 728,389). */
+export const remoteBudget = { js: 2_207_000, css: 729_000 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path
