@@ -47,7 +47,10 @@ internal sealed class CaptureService : IAsyncDisposable
     private readonly ReplayKeeper _keeper;
     private readonly IAreaPicker? _area;
     /// <summary>Somebody is choosing an area: since when, on which screens, and how to end it.</summary>
-    private sealed record Choosing(long At, long Breaks, IReadOnlyList<MonitorInfo> Screens, CancellationTokenSource Stop);
+    private sealed record Choosing(long At, long Breaks, IReadOnlyList<MonitorInfo> Screens, CancellationTokenSource Stop)
+    {
+        public void End() { try { Stop.Cancel(); } catch (ObjectDisposedException) { /* it has just ended by itself */ } }
+    }
     private Choosing? _choosing;
     /// <summary>One clip is written at a time; the next one waits with its seconds already cut out.</summary>
     private readonly SemaphoreSlim _writing = new(1);
@@ -207,7 +210,7 @@ internal sealed class CaptureService : IAsyncDisposable
     }
 
     /// <summary>Ends the choosing: the key was tapped again.</summary>
-    public void Cancel() { Choosing? choosing; lock (_gate) choosing = _choosing; choosing?.Stop.Cancel(); }
+    public void Cancel() { Choosing? choosing; lock (_gate) choosing = _choosing; choosing?.End(); }
 
     private async Task<CaptureResult?> ChooseAsync(Choosing choosing, IReadOnlyList<MonitorInfo> screens, DateTimeOffset at)
     {
@@ -215,7 +218,7 @@ internal sealed class CaptureService : IAsyncDisposable
         CaptureError? error = null;
         try
         {
-            using var late = _clock.CreateTimer(_ => choosing.Stop.Cancel(), null, ChooseWithin, Timeout.InfiniteTimeSpan);
+            using var late = _clock.CreateTimer(_ => choosing.End(), null, ChooseWithin, Timeout.InfiniteTimeSpan);
             // The windows in the same moment as the pictures: what is seen is what a click takes.
             var windows = _area!.Windows();
             var taken = await Task.WhenAll(screens.Select(async screen =>
@@ -515,11 +518,13 @@ internal sealed class CaptureService : IAsyncDisposable
 
     private void WorldChanged()
     {
-        var (unlocked, breaks, monitors) = (_world.Unlocked, _world.Breaks, _world.Monitors);
+        // The world has a lock of its own: asked before ours is taken.
+        var (unlocked, breaks, monitors, asleep, gamed) = (_world.Unlocked, _world.Breaks, _world.Monitors, _world.Asleep, _world.Game is { InFront: true });
         lock (_gate)
         {
-            // Nobody is there any more, or the pictures lie on screens that stand elsewhere now.
-            if (_choosing is { } choosing && (!unlocked || breaks != choosing.Breaks || _world.Asleep || !monitors.SequenceEqual(choosing.Screens))) Task.Run(choosing.Stop.Cancel).Forget("capture-area");
+            // Nobody is there any more, the pictures lie on screens that stand elsewhere now, or a game has come to the front: nothing may
+            // lie over that.
+            if (_choosing is { } choosing && (!unlocked || breaks != choosing.Breaks || asleep || gamed || !monitors.SequenceEqual(choosing.Screens))) Task.Run(choosing.End).Forget("capture-area");
             // A picture of a chat must not lie open on the deck after the break, however late the news of it comes.
             var another = breaks > _breaks;
             if (!unlocked || another) (_last, _result) = (null, null);

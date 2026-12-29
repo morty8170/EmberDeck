@@ -244,7 +244,7 @@ public sealed class CaptureAreaTests : IAsyncLifetime
         _service.Cancel(); // nothing is open any more
     }
 
-    [Theory] [InlineData("lock")] [InlineData("late lock")] [InlineData("sleep")] [InlineData("unplugged")] [InlineData("a minute")]
+    [Theory] [InlineData("lock")] [InlineData("a game")] [InlineData("late lock")] [InlineData("sleep")] [InlineData("unplugged")] [InlineData("a minute")]
     public async Task Choosing_ends_by_itself(string how)
     {
         var choosing = _service.AreaAsync();
@@ -253,6 +253,7 @@ public sealed class CaptureAreaTests : IAsyncLifetime
         {
             case "lock": _session = SessionPresence.LockedHere; _world.Session(); break;
             case "late lock": _world.Session(); break; // locked and back before anybody said so
+            case "a game": _world.Playing(("Skyline Drift", Right.Id, true)); break;
             case "sleep": _world.Sleep(); break;
             case "unplugged": _world.Screens([Left, Panel]); break;
             default: _clock.Forward(CaptureService.ChooseWithin); break;
