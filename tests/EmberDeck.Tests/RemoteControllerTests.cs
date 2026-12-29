@@ -2246,6 +2246,7 @@ public sealed partial class RemoteControllerTests : IDisposable
         public Task<bool> AddAsync(int port, string exe, bool testCopy)
         {
             Added.Add((port, exe, testCopy));
+            Ports?.Add(port);
             Rule = true;
             return Task.FromResult(true);
         }

@@ -54,6 +54,26 @@ public sealed partial class RemoteControllerTests
         Assert.Equal(Default, RemoteConfig.Load(ConfigPath).Port);
     }
 
+    /// <summary>Going back must cost nothing: who has allowed the other port already does not have to say yes to Windows again.</summary>
+    [Theory]
+    [InlineData(false, 1)] // allowed for the port in use alone: it stays
+    [InlineData(true, 0)] // for the usual one as well (the installer's rule): back to that
+    public async Task A_port_that_was_allowed_is_not_given_up_for_one_that_was_not(bool usualAllowed, int stays)
+    {
+        var ports = _ports = new FakePorts();
+        _firewall.Ports = usualAllowed ? [Default] : [];
+        ports.Take(Default);
+        var controller = Controller();
+        await controller.Start();
+        await controller.AddFirewallRule();
+        Assert.Equal((true, null, Default + 1), Now());
+        ports.Free(Default);
+        await controller.StopAsync("stopped");
+        await controller.Restart();
+        Assert.Equal((true, null, Default + stays), Now());
+        Assert.Single(_firewall.Added);
+    }
+
     [Fact]
     public async Task A_paired_device_keeps_the_port_it_knows_at_every_start()
     {

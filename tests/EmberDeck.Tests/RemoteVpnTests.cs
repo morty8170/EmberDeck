@@ -400,6 +400,19 @@ public sealed class RemoteVpnTests : IDisposable
         }
     }
 
+    /// <summary>The remote access has a firewall rule of its own, and Windows asked for that one as well.</summary>
+    [Fact]
+    public async Task A_port_allowed_for_the_road_is_not_given_up_at_a_start()
+    {
+        _network.SetTailnet(true, true, Tailnet);
+        _firewall.VpnFor = RemoteConfig.DefaultPort + 1;
+        new RemoteConfig(RemoteUsage.Devices, true, RemoteConfig.DefaultPort + 1, null, true, false) { VpnEnabled = true }.Save(ConfigPath);
+        var controller = _controller = new RemoteController(_server, _hub, _devices, _network, _firewall, Exe, false, ConfigPath, () => T0, checks: FakeProbes.Checks(), ports: new TakenAt(IPAddress.None));
+        await controller.Start();
+        Assert.Equal(RemoteConfig.DefaultPort + 1, controller.Status().Port);
+        Assert.True(controller.Status().Vpn!.Listening);
+    }
+
     /// <summary>A PC on which the port is taken at one address.</summary>
     private sealed class TakenAt(IPAddress address) : IRemotePorts
     {
@@ -808,7 +821,9 @@ public sealed class RemoteVpnTests : IDisposable
         public bool? Check(int port, string exe) => Rule;
         public Task<bool> AddAsync(int port, string exe, bool testCopy) { Rule = true; return Task.FromResult(true); }
         public Task<bool> RemoveAsync(int port, string exe, bool testCopy) { Rule = false; return Task.FromResult(true); }
-        public bool? CheckVpn(int port, string exe) => VpnRule;
+        /// <summary>The one port its rule names; null: <see cref="VpnRule"/> for any port.</summary>
+        public int? VpnFor { get; set; }
+        public bool? CheckVpn(int port, string exe) => VpnFor is { } allowed ? port == allowed : VpnRule;
         public Task<bool> AddVpnAsync(int port, string exe, bool testCopy) { VpnAdded.Add((port, exe, testCopy)); VpnRule = true; return Task.FromResult(true); }
         public Task<bool> RemoveVpnAsync(int port, string exe, bool testCopy) { VpnRule = false; return Task.FromResult(true); }
         public DateTimeOffset? VpnAddDeclinedAt => VpnDeclined;
