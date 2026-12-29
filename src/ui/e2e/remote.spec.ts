@@ -207,15 +207,17 @@ test.describe("setup by device type", () => {
     await expect(kinds.getByRole("radio", { name: /^Android-Handy/ })).toHaveAttribute("aria-checked", "true");
     await next().click();
     // The rights of newly paired devices as one simple choice, everything allowed (the PC's defaults after the one-time
-    // raise); "Selbst wählen" shows the seven rights and the thirteen data areas. Going on without a change saves nothing.
+    // raise); "Selbst wählen" shows the eight rights (since 0.36 also sending files)
+    // and the thirteen data areas. Going on without a change saves nothing.
     await expect(heading("Was darf das Gerät?")).toBeVisible();
     const rights = setup().getByRole("radiogroup", { name: "Was darf ein neues Gerät?" });
     await expect(rights.getByRole("radio")).toHaveCount(3);
     await expect(rights.getByRole("radio", { name: /^Alles erlauben/ })).toHaveAttribute("aria-checked", "true");
     await rights.getByRole("radio", { name: /^Selbst wählen/ }).click();
     const switches = setup().getByRole("group", { name: "Das darf es tun" }).getByRole("switch");
-    await expect(switches).toHaveCount(7);
+    await expect(switches).toHaveCount(8);
     await expect(setup().getByRole("switch", { name: /^Programme und Shortcuts starten/ })).toBeChecked();
+    await expect(setup().getByRole("switch", { name: /^Dateien an den PC senden/ })).toBeChecked();
     await expect(setup().getByRole("group", { name: "Datenbereiche" }).getByRole("switch")).toHaveCount(13);
     await rights.getByRole("radio", { name: /^Alles erlauben/ }).click();
     await expect(switches).toHaveCount(0);
