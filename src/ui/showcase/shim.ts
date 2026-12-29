@@ -440,6 +440,7 @@ export function installShim(demo: DemoBundle & { forward?: string[]; version?: s
         if (typeof args?.port === "number") remote.port = args.port;
         if (args && "interfaceId" in args) remote.interfaceId = args.interfaceId ?? null;
         return remoteChanged();
+      case "remote.port.free": return remoteNow(); // the demo's port is never taken
       case "remote.firewall": remote.firewall = args?.action === "remove" ? "missing" : "ok"; return remoteChanged();
       // "Unterwegs (über Tailscale)": the demo switch, MagicDNS name and VPN rule (the host's own stay untouched).
       case "remote.vpn":

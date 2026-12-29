@@ -96,8 +96,8 @@ export const enTroubleshoot: Record<string, string> = {
   "Gekoppelte Geräte suchen den PC noch unter der alten Adresse. Auf dem iPhone oder iPad das EmberDeck-Symbol löschen und neu koppeln; dauerhaft hilft eine feste Adresse für den PC im Router.":
     "Paired devices still look for the PC at the old address. On the iPhone or iPad, delete the EmberDeck icon and pair again; a fixed address for the PC in the router helps for good.",
   "Port belegt oder reserviert": "Port in use or reserved",
-  "Ein anderes Programm benutzt den Port, oder Windows hat ihn reserviert. Unter „Handy & Tablet → Erweitert“ einen anderen Port wählen, die Firewall erneut freigeben und neu koppeln.":
-    "Another program uses the port, or Windows reserved it. Choose another port under “Phone & tablet → Advanced”, allow the firewall again and pair again.",
+  "Ein anderes Programm benutzt den Port, oder Windows hat ihn reserviert. In den Einstellungen „Freien Port nehmen“ wählen, die Firewall erneut freigeben und neu koppeln.":
+    "Another program uses the port, or Windows reserved it. Choose “Use a free port” in the settings, allow the firewall again and pair again.",
   "Server läuft nicht": "Server not running",
   "Der Server nimmt im Heimnetz gerade nichts an. Den Grund nennt „Handy & Tablet“.": "The server accepts nothing on the home network right now. “Phone & tablet” names the reason.",
   "Server antwortet nicht über die WLAN-Adresse": "Server does not answer at its Wi-Fi address",

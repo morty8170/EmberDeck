@@ -71,12 +71,15 @@ internal sealed partial class CaptureFiles(Func<string, long?>? freeSpace = null
 
     /* ---------------- folders ---------------- */
 
-    /// <summary>The person's own folder, else EmberDeck's below Windows' pictures or videos. A copy with its own data folder
-    /// (tests, showcase, portable) stays inside that.</summary>
+    /// <summary>A portable copy, and one a program drives (tests, showcase): their captures stay in the data folder.</summary>
+    private bool Inside => system == null && (AppPaths.Portable || Agents.AgentStart.DrivenCopy);
+
+    /// <summary>The person's own folder, else EmberDeck's below Windows' pictures or videos (<see cref="Inside"/>: in the data
+    /// folder).</summary>
     public string Folder(CaptureKind kind, string? own)
     {
         if (own != null) return own;
-        if (system == null && AppPaths.Isolated) return Path.Combine(AppPaths.Root, "captures", "files");
+        if (Inside) return Path.Combine(AppPaths.Root, "captures", "files");
         return Path.Combine(SystemFolder(kind) ?? throw new CaptureException(CaptureError.Gone), Own);
     }
     private string? SystemFolder(CaptureKind kind)
@@ -95,8 +98,10 @@ internal sealed partial class CaptureFiles(Func<string, long?>? freeSpace = null
         catch (CaptureException) { folder = ""; /* Windows knows no such folder: named all the same, but not ready */ }
         var local = folder.Length > 0 && !LauncherService.IsNetworkPath(folder);
         // EmberDeck's own folder is made with the first capture; until then the one above it counts.
-        var ok = local && (Directory.Exists(folder) || (own == null && (AppPaths.Isolated && system == null || Directory.Exists(Path.GetDirectoryName(folder)))));
-        var label = own == null ? (kind == CaptureKind.Clip ? "Videos" : Loc.T("Bilder", "Pictures")) + " › " + Own : Short(folder);
+        var ok = local && (Directory.Exists(folder) || (own == null && (Inside || Directory.Exists(Path.GetDirectoryName(folder)))));
+        var label = own != null ? Short(folder)
+            : Inside ? Path.GetRelativePath(Path.GetDirectoryName(AppPaths.Root)!, folder).Replace("\\", " › ", StringComparison.Ordinal)
+            : (kind == CaptureKind.Clip ? "Videos" : Loc.T("Bilder", "Pictures")) + " › " + Own;
         return new CaptureFolder(label, own != null, local && _cloud().Any(root => Below(folder, root)), ok);
     }
     /// <summary>Whether the drive has less room than a capture needs. Nobody knows, or there is no such folder: false.</summary>

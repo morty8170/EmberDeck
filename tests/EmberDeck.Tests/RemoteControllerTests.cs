@@ -62,7 +62,7 @@ public sealed partial class RemoteControllerTests : IDisposable
     {
         new RemoteConfig(usage, enabled, RemoteConfig.DefaultPort, null, true, usbEnabled).Save(ConfigPath);
         _controller = new RemoteController(noServer ? null : server ?? _server, _hub, _devices, _network, _firewall, Exe, isolated, ConfigPath, () => _clock, Bridge, download, _waits.Wait,
-            FakeProbes.Checks()) // the diagnosis probes nothing of the test PC
+            FakeProbes.Checks(), _ports) // the diagnosis probes nothing of the test PC
         { Clients = _clients, ShippedApp = _shipped };
         return _controller;
     }

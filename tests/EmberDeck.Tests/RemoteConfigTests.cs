@@ -61,6 +61,24 @@ public sealed class RemoteConfigTests : IDisposable
         Assert.Contains("\"port\": 47900", text);
     }
 
+    /// <summary>A port the person typed is kept, one EmberDeck took by itself may change again. Before 0.36 nothing but typing
+    /// led to another port than the usual one.</summary>
+    [Theory]
+    [InlineData("""{"port":47900}""", true)]
+    [InlineData("""{"port":47823}""", false)]
+    [InlineData("""{"port":80}""", false)]
+    [InlineData("{}", false)]
+    [InlineData("""{"port":47900,"portChosen":false}""", false)]
+    [InlineData("""{"port":47823,"portChosen":true}""", true)]
+    public void Whether_the_port_is_a_choice(string json, bool chosen)
+    {
+        File.WriteAllText(File_, json);
+        var config = RemoteConfig.Load(File_);
+        Assert.Equal(chosen, config.PortChosen);
+        config.Save(File_);
+        Assert.Equal(config, RemoteConfig.Load(File_));
+    }
+
     private static readonly string Hash = new('a', 64);
 
     [Fact]

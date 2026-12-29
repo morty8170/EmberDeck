@@ -50,7 +50,6 @@ export const enSettings35: Record<string, string> = {
   "Gekoppelte Geräte auch außerhalb deines WLANs nutzen.": "Use paired devices away from your Wi-Fi, too.",
   "Noch nicht bereit": "Not ready yet",
   "Noch nicht eingerichtet": "Not set up yet",
-  "Port ändern": "Change port",
   "Adresse und Verschlüsselung": "Address and encryption",
   "Keine Adresse": "No address",
   "Sobald Geräte sich verbinden können, steht hier die Adresse.": "The address appears here as soon as devices can connect.",

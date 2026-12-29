@@ -147,6 +147,9 @@ export type Commands = {
   "remote.usage": { args: { usage: RemoteUsageName }; result: RemoteStatus };
   /** `interfaceId: null` chooses the adapter automatically; `enabled` is the on/off switch (Notaus). */
   "remote.configure": { args: { port?: number; interfaceId?: string | null; startHidden?: boolean; enabled?: boolean }; result: RemoteStatus };
+  /** "Freien Port nehmen" while the port is taken (`reason` "portInUse" or "portReserved"): another one, unless this one is free again by
+   * now. Paired devices have to be paired again. Host: RemoteController.Port.cs. */
+  "remote.port.free": { args: None; result: RemoteStatus };
   "remote.firewall": { args: { action: "add" | "remove" }; result: RemoteStatus };
   /** The answer carries `pairing`. */
   "remote.pair.start": { args: None; result: RemoteStatus };
@@ -594,6 +597,9 @@ export interface RemoteStatus {
   interfaceId: string | null;
   /** Why the server is not listening: "off" | "publicProfile" | "addressChanged" | "noFirewallRule" | "portInUse" | "portReserved" | "noAddress" | "notAvailable" | null */
   reason: string | null;
+  /** Who has the port while one of the listeners cannot have it: another EmberDeck, or a program by its name (null: Windows does not
+   * say). Null or absent: nobody Windows can name. */
+  portHolder?: { emberDeck: boolean; name: string | null } | null;
   firewall: "ok" | "missing" | "unknown"; category: "private" | "public" | "domain" | "unknown";
   isolated: boolean; startHidden: boolean;
   /** `vpnUrl`: the same pairing over the remote access's VPN listener while it runs (the dialog offers the choice). */

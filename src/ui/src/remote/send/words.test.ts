@@ -37,7 +37,7 @@ describe("when it is over", () => {
   it.each([
     ["refused", "Dieses Gerät darf keine Dateien senden. Am PC unter „Handy & Tablet“ einschalten."],
     ["space", "Am PC ist nicht genug Platz frei."],
-    ["folder", "Der Ordner am PC nimmt gerade keine Dateien an."],
+    ["folder", "Am PC unter Einstellungen → Handy & Tablet einen anderen Ordner wählen."],
     ["size", "„IMG_0001.jpg“ ist größer als 4 GB."],
     ["read", "„IMG_0001.jpg“ lässt sich auf dem Handy nicht lesen."],
     ["failed", "„IMG_0001.jpg“ wurde nicht gesendet."],

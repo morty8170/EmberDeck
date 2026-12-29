@@ -1149,6 +1149,27 @@ public sealed class RemoteUploadsTests : IDisposable
         Assert.Equal(["remote-file|device dev-AAAA: file saved", "remote-file|device dev-AAAA: file refused size", "remote-file|device dev-AAAA: file refused sum"], _log);
     }
 
+    /// <summary>"folder" alone says nothing: the log names what is wrong with it, never which folder it is.</summary>
+    [Fact]
+    public async Task The_log_names_why_the_folder_takes_nothing()
+    {
+        var phone = On(Device());
+        _exactly = [Target];
+        await phone.Run("files.begin", new { name = "a", size = 1, once = Once() });
+        _exactly = [];
+        Directory.CreateDirectory(Target);
+        await File.WriteAllTextAsync(Path.Combine(Target, "Setup.exe"), "x");
+        await phone.Run("files.begin", new { name = "a", size = 1, once = Once() });
+        File.Delete(Path.Combine(Target, "Setup.exe"));
+        // Something starts from there since the file began.
+        var upload = await phone.Begin("a", 9);
+        await phone.Pieces(upload, Content(9));
+        _exactly = [Target];
+        Assert.Equal("folder", Word(await phone.End(upload, Content(9))));
+        const string line = "remote-file|device dev-AAAA: file refused folder ";
+        Assert.Equal([line + "refused", line + "programs", line + "refused"], _log);
+    }
+
     [Fact]
     public async Task What_is_under_way_can_be_shown_on_the_pc()
     {

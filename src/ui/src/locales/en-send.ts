@@ -12,7 +12,7 @@ export const enSend: Record<string, string> = {
   "Dieses Gerät darf keine Dateien senden. Am PC unter „Handy & Tablet“ einschalten.": "This device may not send files. Turn it on at the PC under “Phone & tablet”.",
   "„{name}“ ist größer als 4 GB.": "“{name}” is larger than 4 GB.",
   "Am PC ist nicht genug Platz frei.": "There is not enough free space on the PC.",
-  "Der Ordner am PC nimmt gerade keine Dateien an.": "The folder on the PC cannot take files right now.",
+  "Am PC unter Einstellungen → Handy & Tablet einen anderen Ordner wählen.": "On the PC, choose another folder under Settings → Phone & tablet.",
   "„{name}“ lässt sich auf dem Handy nicht lesen.": "“{name}” cannot be read on the phone.",
   "„{name}“ wurde nicht gesendet.": "“{name}” was not sent.",
   "{saved} von {total} sind angekommen. Wähle die übrigen noch einmal aus.": "{saved} of {total} have arrived. Choose the rest again.",

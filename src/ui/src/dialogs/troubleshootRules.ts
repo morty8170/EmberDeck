@@ -173,7 +173,7 @@ const STEPS = {
   addressChangedAndroid: (r: number) => s("address-changed", r, msg("Adresse des PCs geändert"),
     msg("Die App sucht den PC noch unter der alten Adresse. Stecke das Handy einmal per USB-Kabel an und öffne die App: Dann bekommt sie die neue. Dauerhaft hilft eine feste Adresse für den PC im Router."), { action: "usb-show" }),
   port: (r: number) => s("port", r, msg("Port belegt oder reserviert"),
-    msg("Ein anderes Programm benutzt den Port, oder Windows hat ihn reserviert. Unter „Handy & Tablet → Erweitert“ einen anderen Port wählen, die Firewall erneut freigeben und neu koppeln."), { action: "settings" }),
+    msg("Ein anderes Programm benutzt den Port, oder Windows hat ihn reserviert. In den Einstellungen „Freien Port nehmen“ wählen, die Firewall erneut freigeben und neu koppeln."), { action: "settings" }),
   notListening: (r: number) => s("not-listening", r, msg("Server läuft nicht"),
     msg("Der Server nimmt im Heimnetz gerade nichts an. Den Grund nennt „Handy & Tablet“."), { action: "settings" }),
   selfUnreachable: (r: number) => s("self-unreachable", r, msg("Server antwortet nicht über die WLAN-Adresse"),

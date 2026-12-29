@@ -28,7 +28,7 @@ public static class RemoteLoopbackTest
     }
 
     /// <summary>remote.json of the test copy: devices beside the panel, switched on, the USB mode's listener on the port.</summary>
-    public static RemoteConfig Config(int port) => new(RemoteUsage.Both, true, port, null, false, true);
+    public static RemoteConfig Config(int port) => new(RemoteUsage.Both, true, port, null, false, true) { PortChosen = true };
 
     /// <summary>The answer of the test: "Nur ansehen" with the usual data areas (what remote.spec.ts expects, whatever the
     /// device defaults say) and the first offered layout (none: a new automatic one).</summary>

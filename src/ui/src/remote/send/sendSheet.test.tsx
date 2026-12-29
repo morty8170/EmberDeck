@@ -258,7 +258,7 @@ describe("while the sheet is closed", () => {
     await act(async () => { pc.signIn(); });
     await done();
     const [text, action] = toast.mock.calls[0] as [string, { label: string; run: () => void }];
-    expect(text).toBe("Der Ordner am PC nimmt gerade keine Dateien an.");
+    expect(text).toBe("Am PC unter Einstellungen → Handy & Tablet einen anderen Ordner wählen.");
     expect(action.label).toBe("Ansehen");
     opened.mockClear();
     action.run();

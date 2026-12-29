@@ -1,3 +1,4 @@
+using EmberDeck.Agents;
 using EmberDeck.Services;
 using EmberDeck.Services.Remote;
 using EmberDeck.Services.Report;
@@ -23,10 +24,10 @@ public partial class MainWindow
         _remoteUploads = new(_remoteFolder, _remoteDevices.Find) { Saved = (path, id) => _remoteReceived.AddAsync(path, id).Forget("remote-file") };
     }
 
-    /// <summary>Downloads\EmberDeck. A copy with its own data folder (tests, showcase) has its own beside that, so it never
+    /// <summary>Downloads\EmberDeck. A copy a program drives (tests, showcase) has its own beside its data folder, so it never
     /// touches or shows what the person received.</summary>
-    private static string RemoteFilesStandard() =>
-        AppPaths.TestCopy ? Path.TrimEndingDirectorySeparator(AppPaths.Root) + "-files" : Path.Combine(ReportFiles.Folder(), "EmberDeck");
+    internal static string RemoteFilesStandard() =>
+        AgentStart.DrivenCopy ? Path.TrimEndingDirectorySeparator(AppPaths.Root) + "-files" : Path.Combine(ReportFiles.Folder(), "EmberDeck");
 
     /// <summary>The window runs: what an EmberDeck that was cut off left unfinished goes, and from now on a device that is
     /// removed or loses the right loses its uploads at once.</summary>

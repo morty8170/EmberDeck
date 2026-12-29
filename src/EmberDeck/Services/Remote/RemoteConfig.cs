@@ -60,6 +60,11 @@ public sealed record RemoteConfig(RemoteUsage Usage, bool Enabled, int Port, str
     /// lower case), or null: the VPN listener's Host check accepts it beside the tailnet address.</summary>
     public string? VpnName { get; init; }
 
+    /// <summary>The person typed <see cref="Port"/> ("portChosen"): EmberDeck never replaces it by itself. False: the usual port or
+    /// one EmberDeck took because that was taken (RemoteController.Port.cs). Missing: a port other than the usual one is a choice,
+    /// for before 0.36 only typing led to one.</summary>
+    public bool PortChosen { get; init; }
+
     public const string FileName = "remote.json";
     /// <summary>Not assigned in the IANA registry and outside the dynamic range 49152–65535 (E5).</summary>
     public const int DefaultPort = 47823;
@@ -96,6 +101,7 @@ public sealed record RemoteConfig(RemoteUsage Usage, bool Enabled, int Port, str
             GrantsVersion = Version(json) ?? Default.GrantsVersion,
             GrantsNotice = Number(json, "grantsNotice") is int notice and > 0 and <= RemoteDeviceStore.MaxDevices ? notice : null,
             DefaultsChosen = Flag(json, "defaultsChosen") == true,
+            PortChosen = Flag(json, "portChosen") ?? (Number(json, "port") is { } typed and not DefaultPort && ValidPort(typed)),
             AppAutoUpdate = Flag(json, "appAutoUpdate") ?? Default.AppAutoUpdate,
             VpnEnabled = Flag(json, "vpnEnabled") == true,
             VpnName = RemoteSecurity.NormalizeTailnetName(Text(json, "vpnName")),
@@ -126,6 +132,7 @@ public sealed record RemoteConfig(RemoteUsage Usage, bool Enabled, int Port, str
             ["usage"] = UsageText(Usage),
             ["enabled"] = Enabled,
             ["port"] = Port,
+            ["portChosen"] = PortChosen,
             ["interfaceId"] = InterfaceId != null && ValidInterfaceId(InterfaceId) ? InterfaceId : null,
             ["startHidden"] = StartHidden,
             ["usbEnabled"] = UsbEnabled,

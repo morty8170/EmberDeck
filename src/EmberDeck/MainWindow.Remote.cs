@@ -57,7 +57,7 @@ public partial class MainWindow
         InitPhone();
         _remoteServer = CreateRemoteServer();
         _remote = new RemoteController(_remoteServer, _remoteHub, _remoteDevices, network, new FirewallRule(),
-            Environment.ProcessPath ?? "", AppPaths.Isolated, usb: usb, download: download) { Clients = _remoteClients, ShippedApp = _androidApk };
+            Environment.ProcessPath ?? "", AppPaths.Isolated, usb: usb, download: download, ports: new RemotePorts()) { Clients = _remoteClients, ShippedApp = _androidApk };
         _usage = _remote.Config.Usage;
         _remote.Changed += () => Dispatcher.BeginInvoke(RemoteChanged);
         _remote.Connected += _remoteTrail.Connected;
@@ -204,6 +204,13 @@ public partial class MainWindow
         var interfaceId = Arg.OptStr(args, "interfaceId");
         if (interfaceId != null && !RemoteConfig.ValidInterfaceId(interfaceId)) throw Arg.Invalid("interfaceId");
         await _remote.Configure(port, interfaceGiven, interfaceId, OptBool(args, "startHidden"), OptBool(args, "enabled"));
+        return RemoteStatusNow();
+    }
+
+    /// <summary>"Freien Port nehmen": the port is taken, the person takes another one (paired devices have to be paired again).</summary>
+    private async Task<object> RemotePortFree()
+    {
+        await _remote.TakeFreePort();
         return RemoteStatusNow();
     }
 

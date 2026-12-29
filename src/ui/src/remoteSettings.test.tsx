@@ -25,6 +25,8 @@ import { openDeviceCenterEvent, openPairingEvent } from "./devices/openDeviceCen
 import { useStudioWish, type StudioPlace } from "./devices/studio/openAt";
 import { useRemoteOpen } from "./shell/useHostEvents";
 import type { DeviceDefaults, RemoteDeviceInfo, RemoteScopeName, RemoteStatus, RemoteUsageName } from "./commands";
+import type { PhoneFolder } from "./phone/phoneState";
+import { told } from "./remote/send/words";
 import type { Monitor } from "./types";
 
 const monitor: Monitor = { id: "D1", deviceName: "\\\\.\\DISPLAY1", primary: true, x: 0, y: 0, width: 1280, height: 720 };
@@ -47,6 +49,10 @@ const everything: DeviceDefaults = { tier: "launch", scopes: allScopes, haScript
 let defaults: DeviceDefaults = everything;
 /** The host refuses saving the defaults (the one-time raise is still pending). */
 let refuseDefaults = false;
+/** The program that had the port has just ended. */
+let portFreeAgain = false;
+const fineFolder: PhoneFolder = { path: "C:\\Demo\\Downloads\\EmberDeck", standard: true, state: "fine", refused: null };
+let folder: PhoneFolder = fineFolder;
 function answer(method: string, args: Record<string, unknown> = {}): unknown {
   switch (method) {
     case "settings.read": return { autostartAvailable: true, autostartEnabled: false };
@@ -76,6 +82,12 @@ function answer(method: string, args: Record<string, unknown> = {}): unknown {
       if (set) defaults = set.tier === "view" ? { ...set, haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false, files: false } : set;
       return defaults;
     }
+    // As the host: a free port, everything else as it was (it listens again, or the firewall is asked for the new one).
+    case "remote.port.free":
+      if (portFreeAgain) current = { ...current, listening: true, address: "192.0.2.20", reason: null, portHolder: null };
+      else current = { ...current, port: 47824, firewall: "missing", reason: "noFirewallRule", portHolder: null };
+      return current;
+    case "phone.folder": return folder;
     case "remote.device.remove": current = { ...current, devices: current.devices.filter((d) => d.id !== args.id) }; return current;
     case "remote.device.removeAll": current = { ...current, devices: [] }; return current;
     case "system.open": return true;
@@ -98,6 +110,8 @@ beforeEach(() => {
   current = status();
   defaults = everything;
   refuseDefaults = false;
+  portFreeAgain = false;
+  folder = fineFolder;
 });
 afterEach(() => {
   cleanup();
@@ -397,7 +411,7 @@ describe("Handy & Tablet", () => {
     await open("remote");
     const parts = () => [...pane().querySelectorAll<HTMLDetailsElement>("details.remote-fold")];
     expect(parts().map((p) => [p.querySelector("summary strong")?.textContent, p.querySelector(".remote-fold-state")?.textContent])).toEqual([
-      ["Standardrechte für neue Geräte", "Alles erlaubt"], ["Per USB (Android)", "Aus"], ["Unterwegs (über Tailscale)", "Aus"],
+      ["Standardrechte für neue Geräte", "Alles erlaubt"], ["Ordner für Empfangenes", "EmberDeck"], ["Per USB (Android)", "Aus"], ["Unterwegs (über Tailscale)", "Aus"],
       ["Adresse und Verschlüsselung", "192.0.2.20:47823"], ["Firewall-Freigabe", "Aktiv"], ["Erweitert: Port und Netzwerkadapter", "Port 47823"]]);
     expect(parts().filter((p) => p.open)).toEqual([]);
     for (const p of parts()) expect(p.querySelector("summary small")?.textContent, p.textContent ?? "").toMatch(/[.a-z]$/);
@@ -673,18 +687,110 @@ describe("Handy & Tablet", () => {
     expect(marked()).toEqual([]);
   });
 
-  it("opens Erweitert by itself when the port is the reason", async () => {
-    current = status({ listening: false, address: null, reason: "portInUse" });
-    await open("remote");
-    const advanced = pane().querySelector<HTMLDetailsElement>("details.remote-advanced")!;
-    expect(advanced.open).toBe(true);
-    // It lies further down: the status line has the way there, also after the part was closed again.
-    await act(async () => { advanced.open = false; });
-    await click(getByRole("button", "Port ändern"));
-    expect(advanced.open).toBe(true);
-    expect(document.activeElement).toBe(advanced.querySelector("summary"));
-    await hostSends(status());
-    expect(queryByRole("button", "Port ändern")).toBeNull();
+  describe("a port that is taken", () => {
+    const taken = (over: Partial<RemoteStatus> = {}) => status({ listening: false, address: null, reason: "portInUse", ...over });
+    const line = () => pane().querySelector('.remote-status-row [role="status"]')?.textContent;
+    const hint = () => pane().querySelector<HTMLElement>(".remote-hint");
+
+    it("is said with who has it, as far as Windows knows", async () => {
+      current = taken({ portHolder: { emberDeck: true, name: null } });
+      await open("remote");
+      expect(line()).toBe("Eingeschaltet, aber noch nicht erreichbar: Port 47823 benutzt gerade ein anderes EmberDeck auf diesem PC.");
+      await hostSends(taken({ portHolder: { emberDeck: false, name: "Beispiel {port}" } }));
+      expect(line()).toContain("Port 47823 benutzt gerade „Beispiel {port}“.");
+      await hostSends(taken({ portHolder: { emberDeck: false, name: null } }));
+      expect(line()).toContain("Port 47823 benutzt schon ein anderes Programm.");
+      // Windows also refuses a port somebody holds: whoever has it counts, "reserved" only without anybody.
+      await hostSends(taken({ reason: "portReserved", portHolder: { emberDeck: true, name: null } }));
+      expect(line()).toContain("ein anderes EmberDeck auf diesem PC");
+      await hostSends(taken({ reason: "portReserved" }));
+      expect(line()).toContain("Windows hat Port 47823 reserviert.");
+    });
+
+    it("has one button for a free one, and the port to type is open below", async () => {
+      current = taken();
+      await open("remote");
+      expect(hint()!.textContent).toContain("Port 47823 ist nicht frei");
+      expect(hint()!.textContent).toContain("Wird er frei, geht es von selbst weiter. Du kannst auch einen anderen nehmen.");
+      expect(hint()!.textContent).not.toContain("koppeln");
+      expect(pane().querySelector<HTMLDetailsElement>("details.remote-advanced")!.open).toBe(true);
+      await click(getByRole("button", "Freien Port nehmen", hint()!));
+      expect(calls("remote.port.free")).toHaveLength(1);
+      expect(toast()).toHaveBeenCalledWith("EmberDeck benutzt jetzt Port 47824.");
+      // The next thing in the way is the firewall, for the new port.
+      expect(line()).toContain("Die Firewall-Freigabe fehlt.");
+      expect(hint()).toBeNull();
+    });
+
+    it("says that paired devices have to be paired again, before and after", async () => {
+      current = taken({ devices: [device({ connected: false })] });
+      await open("remote");
+      expect(hint()!.textContent).toContain("Nimmst du einen anderen, musst du deine Geräte neu koppeln.");
+      await click(getByRole("button", "Freien Port nehmen", hint()!));
+      expect(toast()).toHaveBeenCalledWith("EmberDeck benutzt jetzt Port 47824. Kopple deine Geräte neu.");
+    });
+
+    it("keeps the port when it is free again by then", async () => {
+      portFreeAgain = true;
+      current = taken({ devices: [device({ connected: false })] });
+      await open("remote");
+      await click(getByRole("button", "Freien Port nehmen", hint()!));
+      expect(toast()).toHaveBeenCalledWith("Port 47823 ist wieder frei.");
+    });
+
+    it("is said for the cable and the way on the road too, not while they are off or paused", async () => {
+      const usb = { ...status().usb!, enabled: true, listening: false, reason: "portInUse" };
+      current = status({ usb });
+      await open("remote");
+      expect(line()).toContain("Bereit.");
+      expect(hint()!.textContent).toContain("Port 47823 benutzt schon ein anderes Programm.");
+      await hostSends(status({ vpn: { enabled: true, listening: false, reason: "portReserved" } as unknown as RemoteStatus["vpn"] }));
+      expect(hint()!.textContent).toContain("Windows hat Port 47823 reserviert.");
+      await hostSends(status({ usb: { ...usb, enabled: false } }));
+      expect(hint()).toBeNull();
+      await hostSends(taken({ enabled: false, usb }));
+      expect(hint()).toBeNull();
+    });
+
+    it("has the button on the page where phones are switched on, too", async () => {
+      current = taken({ usage: "both", portHolder: { emberDeck: true, name: null } });
+      await open("display");
+      expect(hint()!.textContent).toContain("Port 47823 benutzt gerade ein anderes EmberDeck auf diesem PC.");
+      await click(getByRole("button", "Freien Port nehmen", hint()!));
+      expect(calls("remote.port.free")).toHaveLength(1);
+    });
+  });
+
+  describe("the folder for what comes from the phone", () => {
+    const title = "Ordner für Empfangenes";
+
+    /** The phone sends people here: the way it names has to be there on the PC. */
+    it("stands where the phone says it does", async () => {
+      await open("remote");
+      expect(sectionButton("remote").textContent).toBe("Handy & Tablet");
+      expect([part(title).open, stateOf(title)]).toEqual([false, "EmberDeck"]);
+      expect(part(title).querySelector(".field-label")).toBeNull(); // the part has the name already
+      const lost = { rows: [{ state: "failed", why: "folder", name: "a.jpg", size: 1, sent: 0 }], busy: false, reloaded: null } as unknown as Parameters<typeof told>[0];
+      expect(told(lost).text).toBe(`Am PC unter Einstellungen → ${sectionButton("remote").textContent} einen anderen Ordner wählen.`);
+    });
+
+    it("opens by itself with the reason when it takes nothing, and another one is chosen there", async () => {
+      folder = { ...fineFolder, state: "programs" };
+      await open("remote");
+      expect([part(title).open, stateOf(title)]).toEqual([true, "Nimmt nichts an"]);
+      expect(part(title).querySelector('[role="alert"]')!.textContent).toContain("weil von dort Programme starten können");
+      folder = { path: "D:\\Fotos\\Handy", standard: false, state: "fine", refused: null };
+      await click(getByRole("button", "Ändern", part(title)));
+      expect(calls("phone.folder").at(-1)).toEqual({ action: "choose" });
+      expect([stateOf(title), part(title).querySelector(".phone-folder-path")!.textContent]).toEqual(["Handy", folder.path]);
+      expect(part(title).querySelector('[role="alert"]')).toBeNull();
+    });
+
+    it("is not there while EmberDeck shows on the second screen only", async () => {
+      current = status({ usage: "panel", enabled: false, listening: false, address: null, reason: "off" });
+      await open("remote");
+      expect(part(title)).toBeUndefined();
+    });
   });
 
   it("offers the network adapters the host names and says which one is in use", async () => {

@@ -22,7 +22,7 @@ public static class AppPaths
     /// <summary>Not the normal per-user folder (portable copy or --data-dir for tests and a clean first run).</summary>
     public static bool Isolated => !string.Equals(Path.GetFullPath(Root), Path.GetFullPath(DefaultRoot), StringComparison.OrdinalIgnoreCase);
     /// <summary>A copy started with --data-dir (tests, showcase pictures, trying things out), not a portable copy.
-    /// Driven by a program (--inspect-ui) it sends no requests that use the person's AI subscriptions.</summary>
+    /// Whether a program drives it: AgentStart.DrivenCopy.</summary>
     public static bool TestCopy => Isolated && !Portable;
     public static string FilePath(string name) { Directory.CreateDirectory(Root); return Path.Combine(Root, name); }
     /// <summary>

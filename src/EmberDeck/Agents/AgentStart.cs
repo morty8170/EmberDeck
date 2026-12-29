@@ -1,3 +1,5 @@
+using EmberDeck.Services;
+
 namespace EmberDeck.Agents;
 
 /// <summary>
@@ -14,6 +16,9 @@ public static class AgentStart
     public static bool Off { get; private set; }
     /// <summary>Started for tests and pictures (--inspect-ui, whatever its port).</summary>
     public static bool Inspected { get; private set; }
+    /// <summary>A copy with its own data folder that a program drives (tests, pictures): it keeps away from the person's own
+    /// folders and AI accounts. One a person tries things in, also with its own data folder, is like any other EmberDeck.</summary>
+    public static bool DrivenCopy => AppPaths.TestCopy && Inspected;
     public static void Configure(IEnumerable<string> args) { Off = Requested(args); Inspected = InspectRequested(args); }
     /// <summary>Exactly "--no-agents" (ordinal, like --data-dir); anything else, such as "--no-agents=false", is ignored.</summary>
     internal static bool Requested(IEnumerable<string> args) => args.Contains(Argument, StringComparer.Ordinal);
