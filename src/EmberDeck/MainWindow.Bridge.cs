@@ -94,6 +94,11 @@ public partial class MainWindow
         { "shortcut.run", async args => await RunShortcutAsync(args) },
         // A saved shortcut by its id only (target, arguments and start folder from the saved profile).
         { "shortcut.start", async args => await StartShortcutAsync(args) },
+        { "shortcut.try", async args => await TryShortcutAsync(args) },
+        { "shortcut.cancel", args => Steps.Cancel(Arg.Str(args, "id")) },
+        // The shortcut editor's list (Services/Steps/ProgramList.cs).
+        { "programs.list", async args => await Programs.ReadAsync(Arg.Flag(args, "renew")) },
+        { "programs.icon", async args => await ProgramIconAsync(Arg.Str(args, "id")) },
         // A built widget's block by widget and block id: sent by phones and tablets (MainWindow.DeviceStart.cs).
         { "custom.run", _ => CustomRunOnPanel() },
         { "codex.connect", async _ => await ConnectCodexAsync() },

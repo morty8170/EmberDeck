@@ -409,6 +409,9 @@ public sealed partial class GameService
         catch (Exception ex) when (ex is JsonException or ArgumentException) { return true; }
     }
 
+    /// <summary>The icon of an installed game for a shortcut, as a PNG data URI, or null: from its own executable, nothing is loaded.</summary>
+    public string? ProgramIcon(string id) => Installed().FirstOrDefault(g => g.Id == id) is { } game && MainExecutable(game) is { } exe ? LauncherService.KeptIcon(exe) : null;
+
     /// <summary>The game's own executable: launch executable if known, otherwise the largest EXE near the install root.</summary>
     internal static string? MainExecutable(GameEntry game)
     {

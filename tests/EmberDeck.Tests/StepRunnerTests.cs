@@ -80,6 +80,37 @@ public sealed class StepRunnerTests : IDisposable
         run.ThrowIfFailed();
     }
 
+    /// <summary>"Ausprobieren" in the editor: how each step ended, in place of one message for the whole.</summary>
+    [Fact]
+    public async Task Trying_an_entry_out_says_how_each_step_ended()
+    {
+        static string Said(IReadOnlyList<StepResult> steps) => string.Join(" ", steps.Select(s => $"{s.Index}:{s.State}{(s.Error is null ? "" : "!")}"));
+        Assert.Equal("0:Done 1:Done", Said(await Runner().TryAsync(Chain(Next, Previous))));
+        _fake.FailsAt = "previous";
+        var failed = await Runner().TryAsync(Chain(Next, Previous, Toggle));
+        Assert.Equal("0:Done 1:Failed! 2:Skipped", Said(failed));
+        Assert.Equal(CommandErrors.Describe(_fake.Failure, "shortcut.run"), failed[1].Error);
+        // Known before anything runs: the step that is wrong is named the same way, and nothing ran.
+        _fake.Ran.Clear();
+        _fake.MissingAt = "toggle";
+        Assert.Equal("0:Skipped 1:Skipped 2:Failed!", Said(await Runner().TryAsync(Chain(Next, Previous, Toggle))));
+        Assert.Empty(_fake.Ran);
+        Assert.Equal("0:Failed!", Said(await Runner().TryAsync(J(Toggle))));
+        // An entry that is not complete yet, and one of a later version.
+        Assert.Equal("0:Failed!", Said(await Runner().TryAsync(J("""{"type":"url","target":""}"""))));
+        Assert.Equal("0:Failed!", Said(await Runner().TryAsync(J("""{"type":"hologram","target":"x"}"""))));
+    }
+
+    [Fact]
+    public async Task Trying_out_asks_like_a_start_and_a_no_runs_nothing()
+    {
+        var runner = new StepRunner(_fake, new ForeignSteps(Store), (_, _, _) => new(false), () => false);
+        var tried = await runner.TryAsync(J("""{"id":"s1","label":"Demo","type":"app","target":"","confirm":true,"steps":[{"type":"media","target":"next"},{"type":"media","target":"toggle"}]}"""));
+        Assert.Equal([StepState.Skipped, StepState.Skipped], tried.Select(s => s.State));
+        Assert.All(tried, step => Assert.Null(step.Error));
+        Assert.Empty(_fake.Ran);
+    }
+
     [Fact]
     public async Task The_step_that_fails_is_named_and_nothing_after_it_runs()
     {

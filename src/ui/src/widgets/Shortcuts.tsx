@@ -1,6 +1,6 @@
 // Shortcuts: programs, games, web pages and Windows settings as tiles; as many as fit, the rest behind "Alle" (on a phone
 // or tablet behind "+N", ShortcutsDevice.tsx).
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ExternalLink, Gamepad2, LayoutGrid, Monitor, Settings2 } from "lucide-react";
 import { useDeckActions, useProfile } from "../DeckContext";
 import { t } from "../i18n";
@@ -10,6 +10,7 @@ import { inCard, lazyPart, useModule } from "../lazyPart";
 import { runShortcut } from "../runShortcut";
 import { cardShortcuts } from "../shortcutCards";
 import { hostRole } from "../transport";
+import { emWidth, linesOf } from "../textWidth";
 import type { Shortcut, WidgetConfig } from "../types";
 import { Empty } from "./Basics";
 import { Nothing } from "./Nothing";
@@ -63,6 +64,21 @@ export function shortcutGrid(count: number, width: number, height: number, gapX:
   return { cols, rows: Math.min(Math.ceil(count / cols), maxRows) };
 }
 
+const twoLines: CSSProperties = { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 2, whiteSpace: "normal", textWrap: "balance" };
+/** A name on a tile of this size, whose letters are `font` px (`em` measures it in them): a second line where the tile is high enough,
+ * then smaller letters, never below 12 px, before a word would be cut off. Undefined: it has room as it is. `beside`: it stands
+ * beside the symbol. */
+export function nameFit(label: string, width: number, height: number, font: number, beside: boolean, em: (text: string) => number): CSSProperties | undefined {
+  const room = width - (beside ? 32 : 10), sign = Math.max(20, Math.min(34, width * .18)), text = label.trim();
+  for (let size = font; ; size = Math.max(12, size - .5)) {
+    const lines = linesOf(text, room / size, em), high = !beside && sign + 2.35 * size + 9 <= height, fit = size < font ? { fontSize: size } : undefined;
+    if (lines === 1) return fit;
+    if (high && lines === 2) return { ...fit, ...twoLines };
+    // The least letters, a little closer together.
+    if (size <= 12) return { ...fit, letterSpacing: "-.03em", ...(high && lines < Infinity ? twoLines : {}) };
+  }
+}
+
 /** `config`: which ones this card shows (shortcutCards.ts), also in the dialog its "Alle" opens (`expanded`). */
 export function ShortcutsWidget({ expanded = false, onOpen, config = {} }: { expanded?: boolean; onOpen?: () => void; config?: Pick<WidgetConfig, "shortcutIds" | "shortcutGroup"> }) {
   const { run } = useDeckActions();
@@ -73,7 +89,7 @@ export function ShortcutsWidget({ expanded = false, onOpen, config = {} }: { exp
   const box = useRef<HTMLDivElement>(null);
   const device = hostRole() !== "panel";
   // `beside`: low tiles with the name beside the symbol (design/details.css).
-  const [layout, setLayout] = useState<{ cols: number; rows: number; beside: boolean } | null>(null);
+  const [layout, setLayout] = useState<{ cols: number; rows: number; beside: boolean; w: number; h: number; font: number; weight: number } | null>(null);
   useEffect(() => {
     if (expanded || !box.current || !all.length) return;
     const element = box.current;
@@ -85,8 +101,13 @@ export function ShortcutsWidget({ expanded = false, onOpen, config = {} }: { exp
       if (!(width > 0 && height > 0)) return;
       const gapX = px(style.columnGap), gapY = px(style.rowGap);
       const next = shortcutGrid(all.length, width, height, gapX, gapY);
-      const beside = (height - (next.rows - 1) * gapY) / next.rows < 60 && (width - (next.cols - 1) * gapX) / next.cols >= BESIDE;
-      setLayout((old) => old?.cols === next.cols && old.rows === next.rows && old.beside === beside ? old : { ...next, beside });
+      const w = Math.floor((width - (next.cols - 1) * gapX) / next.cols), h = Math.floor((height - (next.rows - 1) * gapY) / next.rows), beside = h < 60 && w >= BESIDE;
+      // The letters as the card's styles want them (its text size, the person's), without what nameFit made of them.
+      const name = element.querySelector<HTMLElement>(".shortcut-button > span"), own = name?.style.fontSize ?? "";
+      if (name) name.style.fontSize = "";
+      const letters = name && getComputedStyle(name), font = letters ? px(letters.fontSize) : 0, weight = letters ? px(letters.fontWeight) || 500 : 500;
+      if (name) name.style.fontSize = own;
+      setLayout((old) => old && old.cols === next.cols && old.rows === next.rows && old.beside === beside && old.w === w && old.h === h && old.font === font && old.weight === weight ? old : { ...next, beside, w, h, font, weight });
     };
     const observer = new ResizeObserver(measure); observer.observe(element); measure();
     return () => observer.disconnect();
@@ -118,7 +139,7 @@ export function ShortcutsWidget({ expanded = false, onOpen, config = {} }: { exp
           onClick={() => void runShortcut(run, shortcut)}
         >
           <ShortcutIcon shortcut={shortcut} />
-          <span>{shortcut.label}</span>
+          <span style={grid?.font ? nameFit(shortcut.label, grid.w, grid.h, grid.font, grid.beside, emWidth(grid.weight, grid.font)) : undefined}>{shortcut.label}</span>
         </button>
       ))}
       {overflow && <button className="shortcut-all" aria-haspopup="dialog" onClick={onOpen}

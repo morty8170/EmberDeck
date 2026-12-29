@@ -5,7 +5,7 @@ import { call, nativeAvailable } from "./bridge";
 import { preloadEditor, useOrientation, WidgetGrid } from "./Grid";
 import { useEditSession } from "./editSession";
 import { pageColumns } from "./gridUnit";
-import { changePage, panelTarget, withWidgetConfig, type LayoutTarget } from "./layoutTarget";
+import { changePage, panelTarget, withShortcutsCard, withWidgetConfig, type LayoutTarget } from "./layoutTarget";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { widgetCatalog } from "./profile";
 import { defaultFontScale, deviceFontScale, deviceIslandOn, resolveDeviceLayout, shownDeviceLayout } from "./deviceLayouts";
@@ -81,7 +81,7 @@ import { useSetupRerun, useTour } from "./shell/useTour";
 import { useUsagePrompt } from "./usage/useUsagePrompt";
 import { dotInSight, usePages } from "./shell/usePages";
 import { editWidgetEvent, type EditRequest } from "./editor/entrances";
-import { LazyPanelEditor } from "./editor/lazyEditor";
+import { LazyPanelEditor, LazyPanelShortcuts } from "./editor/lazyEditor";
 import { useEdgeSwipe, usePageSwipe } from "./shell/useSwipes";
 import { Dock } from "./shell/Dock";
 import { WindowGrip } from "./shell/WindowGrip";
@@ -691,7 +691,9 @@ export default function App({ sheet, deviceForm, stage = null }: { deviceForm?: 
           focus={widgetFocus}
         />
       )}
-      {work && worked && <LazyPanelEditor key={work.id} widget={worked} at={work.at} from={work.from} raster={{ ...target.raster, columns: pageColumns(page, target.raster.columns) }} gap={target.gap}
+      {work && worked?.kind === "shortcuts" && <LazyPanelShortcuts key={work.id} widget={worked} from={work.from} raster={{ ...target.raster, columns: pageColumns(page, target.raster.columns) }} gap={target.gap}
+        write={(change) => target.write(withShortcutsCard(work.id, change))} onClose={() => setWork(null)} />}
+      {work && worked?.kind === "custom" && <LazyPanelEditor key={work.id} widget={worked} at={work.at} from={work.from} raster={{ ...target.raster, columns: pageColumns(page, target.raster.columns) }} gap={target.gap}
         write={(change) => target.write((all) => withWidgetConfig(all, work.id, change))}
         onClose={() => setWork(null)} />}
       {activeRequest && (

@@ -94,9 +94,9 @@ export function Choices<T extends string | number>({ label, options, value, onCh
   </div>;
 }
 /** What is chosen now; a tap opens the shelf for something else in its place. */
-export function ChosenCard({ icon: Icon, name, line, onChange, action, what }: { icon: LucideIcon; name: string; line?: string; onChange: () => void; action: string; /** What is chosen here: the focus finds its way back by it. */ what: string }) {
+export function ChosenCard({ icon: Icon, picture, name, line, onChange, action, what }: { icon: LucideIcon; /** Its own picture in place of the symbol. */ picture?: ReactNode; name: string; line?: string; onChange: () => void; action: string; /** What is chosen here: the focus finds its way back by it. */ what: string }) {
   return <button type="button" className="we-chosen" data-swap={what} aria-label={`${action}: ${name}`} onClick={onChange}>
-    <Icon size={24} aria-hidden="true" /><span><strong>{name}</strong>{line && <small>{line}</small>}</span><ChevronRight size={20} aria-hidden="true" />
+    {picture ?? <Icon size={24} aria-hidden="true" />}<span><strong>{name}</strong>{line && <small>{line}</small>}</span><ChevronRight size={20} aria-hidden="true" />
   </button>;
 }
 export function Fold({ title, open, children }: { title: string; open?: boolean; children: ReactNode }) {

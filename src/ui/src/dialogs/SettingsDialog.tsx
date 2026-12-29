@@ -9,7 +9,8 @@ import {
   Trash2, Upload, Workflow, Zap, type LucideIcon as LucideIconType,
 } from "lucide-react";
 import { useDeckActions, useProfile, useSnapshotOf } from "../DeckContext";
-import { defaultProfile, loadRepairedProfile, markImportedActions, uid, widgetCatalog } from "../profile";
+import { markImportedActions } from "../importMarks";
+import { defaultProfile, loadRepairedProfile, uid, widgetCatalog } from "../profile";
 import { deviceSettingNames, keepDeviceSettings, shareableProfile } from "../profileShare";
 import { pagesForColumns } from "../layoutEdit";
 import { confirmWindowMs, removalStep } from "../twoStep";

@@ -1504,6 +1504,8 @@ export const en: Record<string, string> = {
   "Mindestens eine Kachel bleibt.": "At least one tile stays.",
   "Kacheln": "Tiles",
   "Antippen fügt eine Kachel hinzu oder entfernt sie; die Reihenfolge folgt dem Antippen. Die Kacheln ordnen sich passend zur Kartengröße an.": "Tap to add or remove a tile; the order follows your taps. The tiles arrange themselves to fit the card.",
+  "Zeigt": "Shows",
+  "Eigene Auswahl": "Your own choice",
   "Apps im Mixer": "Apps in the mixer",
   "Nur Wichtiges": "Essentials only",
   "Alle Apps": "All apps",

@@ -3,9 +3,9 @@
 import type { HostRole } from "../transportTypes";
 import type { WidgetKind } from "../types";
 
-export type EditorKind = "custom";
-/** The kinds with an editor of their own (the shortcuts follow in it, on the same shell). */
-export const editorKind = (kind: WidgetKind): EditorKind | null => (kind === "custom" ? kind : null);
+export type EditorKind = "custom" | "shortcuts";
+/** The kinds with an editor of their own, both on the same shell. */
+export const editorKind = (kind: WidgetKind): EditorKind | null => (kind === "custom" || kind === "shortcuts" ? kind : null);
 /** The pencil on a card: only while the layout is arranged. In everyday use the dashboard stays clean; the ways there are a
  * long press or a right click on the card, and its settings. */
 export const showsPencil = ({ kind, role, editing }: { kind: WidgetKind; role: HostRole; editing: boolean }) => editing && role === "panel" && !!editorKind(kind);

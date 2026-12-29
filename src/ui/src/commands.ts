@@ -50,6 +50,11 @@ type SpotifyLink = { connected?: false };
 
 /** A profile as saved on disk (profile.json, a profile slot, a daily backup, a file). The host only checks that it is
  * JSON with `version: 1` and `layouts`; the interface repairs or checks it (loadRepairedProfile) before it uses it. */
+/** How a step of a shortcut ended (host: StepState): "partial" with devices that were not there, "skipped" because one before it failed
+ * or the person said no. */
+export interface StepOutcome { index: number; state: "running" | "done" | "partial" | "failed" | "skipped"; error?: string | null }
+/** A program or app that can be started, as a step of its own; `process`: the name it is recognised by while it is in front. */
+export interface InstalledProgram { id: string; name: string; type: "app" | "package"; target: string; arguments?: string | null; workingDirectory?: string | null; process?: string | null; open: boolean }
 /** A file the host has read, not checked yet, and its number for "import.dismiss". */
 export interface ReadFile<T = unknown> { file: number; data: T }
 export type SavedProfile = { version: 1; layouts: object; [field: string]: unknown };
@@ -185,7 +190,7 @@ export type Commands = {
   "project.pick": { args: None; result: string | null };
   /** A picture as data URL, scaled to `size` px (default 256). */
   "icon.pick": { args: { size?: number } | undefined; result: string | null };
-  "file.pick": { args: { kind?: Shortcut["type"] } | undefined; result: string | null };
+  "file.pick": { args: { kind?: string } | undefined; result: string | null };
   "icon.fromFile": { args: { path: string }; result: string | null };
   "notification.sound": { args: None; result: true };
   "profile.save": { args: Profile; result: true };
@@ -240,6 +245,15 @@ export type Commands = {
   "weather.search": { args: { name: string }; result: Place[] };
   "weather.read": { args: Profile["settings"]["weather"]; result: Weather };
   "shortcut.run": { args: Shortcut | Pick<Shortcut, "type" | "target"> | (StepFields & { id: string; label: string }); result: true };
+  /** "Ausprobieren" in the shortcut editor: runs an entry like a tap on it, with the same question, and says how each step ended in place
+   * of a message (host: StepRunner.TryAsync). */
+  "shortcut.try": { args: Shortcut | (StepFields & { id: string; label: string }); result: StepOutcome[] };
+  /** Ends a shortcut that runs, by its id: a chain before its next step, a pause at once. False: nothing with this id runs. */
+  "shortcut.cancel": { args: { id: string }; result: boolean };
+  /** What the shortcut editor offers in place of a file dialog: the programs of the Start menu, the apps of Windows and what is open
+   * now, open ones first (host: ProgramList). An icon only for an id of that list, or for a game: "game:" and its id. */
+  "programs.list": { args: { renew?: boolean } | undefined; result: { programs: InstalledProgram[] } };
+  "programs.icon": { args: { id: string }; result: string | null };
   /** A saved shortcut by its id only: the host reads type, target, arguments, start folder, script, keys and steps from
    * the saved profile. The panel may use it; a phone or tablet only with the tier "Programme starten" (over USB and
    * Wi-Fi, R44; widgets/shortcutStart.ts), every kind of tile (lane L8b). A tile with "Jedes Mal fragen"
@@ -648,6 +662,8 @@ export type Events = {
   "timers": KitchenTimers;
   /** A kitchen timer or a phone asks the panel to switch "Nicht stören" on or off (it belongs to the profile). */
   "dnd": { on: boolean };
+  /** A step of a shortcut began or ended, wherever it was started (host: StepRunner.Progress). */
+  "step": { id: string | null; index: number; count: number; state: StepOutcome["state"] };
   /** The step "Theme wechseln" of a shortcut asks the panel for a theme by its id (shell/useThemeStep.ts). */
   "theme": { id: string };
   /** The person said yes to the question before a start, on the PC or on a device. `steps`: everything the question showed, as the

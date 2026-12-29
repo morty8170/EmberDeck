@@ -88,8 +88,11 @@ export const startBudget = { js: 1_571_000, css: 530_500 };
  * with its rows, widgets/DeviceAsk.tsx; measured JS 2,157,455, CSS 721,805; the panel's start stays within its budget. The
  * 9 kB can go again once the widget editor has a part of its own: then the marks need no place in shared modules).
  * JS +16,000 and CSS +6,500 (0.36: the HDR card, which a phone loads with the first such card (hdr/), with its sheet and its
- * states; measured JS 2,171,786, CSS 727,476). */
-export const remoteBudget = { js: 2_175_000, css: 729_000 };
+ * states; measured JS 2,171,786, CSS 727,476). JS +4,500 (0.36: a button carries the symbol of what it does, on a phone as on the
+ * PC; 19 of the 83 symbols, editor/signs.ts, were in no part a phone loads, about 8.5 kB before shrinking. They come with the
+ * first card that has such a button. The marks of an import, importMarks.ts and actions/asking.ts, left the phone page for it,
+ * 3.5 kB; measured JS 2,177,944 before the last texts). */
+export const remoteBudget = { js: 2_179_500, css: 729_000 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path
@@ -124,6 +127,10 @@ export const notOnPhoneParts: readonly { module: string; why: string }[] = [
   { module: "CardTools.tsx", why: "the tools of a card in the layout editor (Grid.tsx): the panel's; a device never edits a layout" },
   { module: "editor/PanelEditor.tsx", why: "the editor of own widgets (editor/): App opens it on the PC only; a device never edits" },
   { module: "editor/StudioEditor.tsx", why: "the same editor over the window \"Handy & Tablet\" (devices/studio/Studio.tsx): the PC's" },
+  { module: "shell/agreeing.ts", why: "what a yes to the question before a start changes in the profile (shell/useAgreedSteps.ts), which only the panel owns" },
+  { module: "onboarding/fileMarks.ts", why: "the marks of a file that is taken over (onboarding/Recovery.tsx): the PC reads files, a device never does" },
+  { module: "editor/PanelShortcuts.tsx", why: "the editor of the shortcuts (editor/ShortcutEditor.tsx): App opens it on the PC only; a device never edits" },
+  { module: "editor/StudioShortcuts.tsx", why: "the same editor over the window \"Handy & Tablet\" (devices/studio/Studio.tsx): the PC's" },
   { module: "editor/CardWays.tsx", why: "the ways into that editor on a card (Grid.tsx): the panel's menu and pencil" },
   { module: "standby/StandbyBackdrop.tsx", why: "the Standby view's own background and photo note (0.34): App shows them in the panel's Standby only; a device shows its views as cards (remote/DeviceViews.tsx)" },
 ];

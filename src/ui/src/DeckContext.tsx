@@ -155,7 +155,8 @@ export type { ToastAction };
 // carried everything, and every 2-second host update rendered the whole interface). The live host data is not React
 // state at all but a store read by selector (useSnapshot).
 const ActionsContext = createContext<DeckActions | null>(null);
-const HistoryContext = createContext<History<Profile> | null>(null);
+/** For a part that shows a card as it would be (editor/ShortcutEditor.tsx); everything else uses the hooks below. */
+export const HistoryContext = createContext<History<Profile> | null>(null);
 const SavingContext = createContext("");
 const StatusContext = createContext<DeckStatus | null>(null);
 const InboxContext = createContext<Inbox | null>(null);

@@ -20,20 +20,18 @@ import {styleIds, updateModes} from "./types";
 import {validCombo} from "./hotkeys";
 import {actionKinds, bindingLimit, nameLike, tileLimit, unknownName} from "./newer";
 import {isPowerAction} from "./power";
-import {markImportedAction, markImportedCustom, sampleCustom, validAction, validCustom, validTemplate, type WidgetTemplate} from "./custom";
+import {sampleCustom, validAction, validCustom, validTemplate, type WidgetTemplate} from "./custom";
 import {validOnboarding} from "./onboarding/validate";
 import {validPlacement} from "./portrait";
 import {validMixerList} from "./mixer";
-import {actionsOf} from "./actions/actionsOf";
-import {markForeign, ownWork} from "./actions/asking";
 import {keepAudioProfiles, usualApps, validAudioProfiles} from "./audioProfiles";
 import {validModeTriggers} from "./modeTriggers";
 import {isLanguage, localize, msg, t} from "./i18n";
-import {markImportedFeeds, validFeatureConfig} from "./featureConfig";
+import {validFeatureConfig} from "./featureConfig";
 import { repairClockConfig } from "./clock/clockConfig";
 import { repairStandbyDesign, validStandbyDesign } from "./standby/standbyDesign";
 import {appRepository} from "./appRepository";
-import {allPages, invalidDeviceLayoutFields, maxDeviceLayouts, storedPages, validDeviceLayoutHead} from "./deviceLayouts";
+import {allPages, invalidDeviceLayoutFields, maxDeviceLayouts, validDeviceLayoutHead} from "./deviceLayouts";
 import {widenOldStrips} from "./oldStrips";
 import { alignDeviceEntries } from "./sharedEntries";
 import { everyPageFine } from "./finePages";
@@ -940,25 +938,6 @@ export function repairProfile(value: unknown): { profile: Profile; repairs: Repa
   const repairs: Repairs = [];
   const profile = checkProfile(structuredClone(value), repairs);
   return { profile: validateProfile(profile), repairs };
-}
-/** A profile file can come from someone else: its shortcuts start programs, scripts and key presses, its widgets do the same with
- * their buttons and long presses. Each gets the marks and asks once, before its first start, unless `current`, the profile the person
- * uses now, has the same already (actions/asking.ts; what is harmless never asks, that is the host's table). News feeds in the home
- * network wait for a confirmation in the widget. System shortcuts without steps only open fixed Windows pages and stay as they are.
- * Games added by hand start an EXE too: the host asks before their first start. */
-export function markImportedActions(profile: Profile, current?: Profile): Profile {
-  const own = ownWork(current?.shortcuts ?? [], current && actionsOf(current));
-  for (const shortcut of profile.shortcuts) if (shortcut.type !== "system" || shortcut.steps) markForeign(shortcut, own);
-  for (const game of profile.settings.games?.manual ?? []) game.confirm = true;
-  // Also the pages of device layouts, shown or not: their actions came with the file too.
-  for (const page of storedPages(profile))
-    for (const w of page.widgets) {
-      if (w.config.custom) markImportedCustom(w.config.custom, own);
-      markImportedAction(w.config.longPress, own);
-      if (w.config.newsFeeds) markImportedFeeds(w.config.newsFeeds);
-    }
-  for (const t of profile.settings.widgetTemplates ?? []) markImportedCustom(t.custom, own);
-  return profile;
 }
 export function overlaps(
   a: Pick<Widget, "x" | "y" | "w" | "h">,

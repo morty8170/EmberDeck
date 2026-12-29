@@ -6,16 +6,17 @@ import { notOnPhone } from "../notOnPhone";
 import { Dialog } from "../dialogs/Dialog";
 import type { CardMenu as CardMenuPart } from "./CardWays";
 import type { PanelEditor } from "./PanelEditor";
+import type { PanelShortcuts } from "./PanelShortcuts";
 
 /** Where a card's menu opens. */
 export interface MenuAt { id: string; name: string; x: number; y: number }
 
 const Close = createContext<() => void>(() => undefined);
-function Frame({ children }: { children: ReactNode }) {
-  return <Dialog title={t("Eigenes Widget")} onClose={useContext(Close)}>{children}</Dialog>;
+function Frame({ children, title = t("Eigenes Widget") }: { children: ReactNode; title?: string }) {
+  return <Dialog title={title} onClose={useContext(Close)}>{children}</Dialog>;
 }
 const Menu = lazyPart(notOnPhone("editor/CardWays.tsx", () => import("./CardWays").then((m) => m.CardMenu)), {
-  frame: (content, state) => (state === "failed" ? <Frame>{content}</Frame> : null),
+  frame: (content, state) => (state === "failed" ? <Frame title={t("Widget bearbeiten")}>{content}</Frame> : null),
 });
 export function CardMenu(props: ComponentProps<typeof CardMenuPart>) {
   return <Close.Provider value={props.onClose}><Menu {...props} /></Close.Provider>;
@@ -28,7 +29,14 @@ const Part = lazyPart(notOnPhone("editor/PanelEditor.tsx", () => import("./Panel
 export function LazyPanelEditor(props: ComponentProps<typeof PanelEditor>) {
   return <Close.Provider value={props.onClose}><Part {...props} /></Close.Provider>;
 }
+const Shortcuts = lazyPart(notOnPhone("editor/PanelShortcuts.tsx", () => import("./PanelShortcuts").then((m) => m.PanelShortcuts)), {
+  frame: (content, state) => (state === "waiting" ? null : <Frame title={t("Shortcuts")}>{content}</Frame>),
+});
+export function LazyPanelShortcuts(props: ComponentProps<typeof PanelShortcuts>) {
+  return <Close.Provider value={props.onClose}><Shortcuts {...props} /></Close.Provider>;
+}
+export const LazyStudioShortcuts = lazyPart(notOnPhone("editor/StudioShortcuts.tsx", () => import("./StudioShortcuts").then((m) => m.StudioShortcuts)), { frame: (content, state) => (state === "waiting" ? null : content) });
 /** The same over the window "Handy & Tablet" (devices/studio/Studio.tsx). */
 export const LazyStudioEditor = lazyPart(notOnPhone("editor/StudioEditor.tsx", () => import("./StudioEditor").then((m) => m.StudioEditor)), { frame: (content, state) => (state === "waiting" ? null : content) });
 /** The editor, ahead of its first use. */
-export const preloadWidgetEditor = () => Part.preload();
+export const preloadWidgetEditor = () => { void Part.preload(); void Shortcuts.preload(); };

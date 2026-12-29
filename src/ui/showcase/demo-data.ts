@@ -61,6 +61,15 @@ export const appIcons = {
   browser: appIcon("#2f7fd1", '<circle cx="32" cy="32" r="16"/><path d="M16 32h32M32 16c9 10 9 22 0 32c-9-10-9-22 0-32"/>'),
   launcher: appIcon("#4a5568", '<path d="M20 44c0-12 6-22 14-26c6 6 8 16 4 24l-8 2z"/><circle cx="33" cy="30" r="3"/>'),
 };
+/** The programs of the demo PC, for the shelf of the shortcut editor: invented names and drawings. `open`: a window is open now. */
+export const demoPrograms = [
+  { id: "browser", de: "Browser", en: "Browser", icon: appIcons.browser, open: true }, { id: "player", de: "Musik", en: "Music", icon: appIcons.player, open: true }, { id: "chat", de: "Chat", en: "Chat", icon: appIcons.chat, open: true },
+  { id: "mail", de: "Mail", en: "Mail", icon: appIcon("#c2562f", '<path d="M14 20h36v24H14z"/><path d="M14 21l18 14l18-14"/>') }, { id: "photos", de: "Fotos", en: "Photos", icon: appIcon("#7a4fc4", '<rect x="15" y="16" width="34" height="32" rx="4"/><path d="M15 42l11-12l9 9l5-5l9 9"/><circle cx="39" cy="26" r="2"/>') },
+  { id: "calendar", de: "Kalender", en: "Calendar", icon: appIcon("#c43d52", '<rect x="15" y="18" width="34" height="30" rx="4"/><path d="M15 28h34M24 13v9M40 13v9"/>') }, { id: "notes", de: "Notizen", en: "Notes", icon: appIcon("#b58a1f", '<path d="M18 14h20l10 10v26H18z"/><path d="M26 30h14M26 39h14"/>') },
+  { id: "editor", de: "Editor", en: "Editor", icon: appIcon("#2b6cb0", '<path d="M24 22L14 32l10 10M40 22l10 10l-10 10"/>') }, { id: "sketch", de: "Zeichnen", en: "Sketch", icon: appIcon("#0f8a8a", '<path d="M16 48l4-13l21-21l9 9l-21 21z"/>') },
+  { id: "sheets", de: "Tabellen", en: "Sheets", icon: appIcon("#2f8a4e", '<rect x="15" y="16" width="34" height="32" rx="3"/><path d="M15 27h34M15 37h34M27 16v32"/>') }, { id: "video", de: "Videoschnitt", en: "Video Editor", icon: appIcon("#8a3fa0", '<rect x="14" y="19" width="26" height="26" rx="4"/><path d="M40 29l11-6v18l-11-6"/>') },
+  { id: "recorder", de: "Aufnahmestudio", en: "Recording Studio", icon: appIcon("#a83232", '<rect x="26" y="13" width="12" height="22" rx="6"/><path d="M19 30c0 17 26 17 26 0M32 43v8"/>') }, { id: "library", de: "Spielesammlung", en: "Game Library", icon: appIcons.launcher },
+] as { id: string; de: string; en: string; icon: string; open?: boolean }[];
 type DemoSession = NonNullable<Snapshot["audio"]>["sessions"][number];
 /** A PC with a headset program: outputs of its own for games, calls and music, every program with sessions on several of them.
  * `playing`: a game, a call and music; else the same programs, silent. The mixer shows three of them, or none. */
@@ -537,6 +546,7 @@ export function demoBundle() {
     heroes: Object.fromEntries(games.map((g) => [g.id, g.hero])),
     calendar: demoCalendar(),
     windows: demoWindows(),
+    programs: demoPrograms,
     hardware: demoHardware(),
   };
 }

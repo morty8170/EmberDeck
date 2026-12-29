@@ -87,6 +87,11 @@ public sealed class LauncherStartTests
         Assert.Equal(["*.exe"], Patterns("app"));
         Assert.Equal(["*.exe"], Patterns(null));
         Assert.Equal(["*.ps1;*.bat;*.cmd;*.vbs;*.ahk", "*.*"], Patterns("script"));
+        // "Datei öffnen": exactly the types that step opens, and nothing that would run.
+        Assert.Equal(EmberDeck.Services.Steps.Step.FileTypes.Order(), Assert.Single(Patterns("file")).Split(';').Select(p => p[1..]).Order());
+        LauncherService.RequireStartable("file", "C:\\Demo\\Plan.PDF");
+        foreach (var other in new[] { ".exe", ".ps1", ".lnk", ".docm", ".html", "" })
+            Assert.Throws<InvalidDataException>(() => LauncherService.RequireStartable("file", "C:\\Demo\\Plan" + other));
         var pick = Repository.ReadMainWindow();
         pick = pick[pick.IndexOf("private object? PickFile(", StringComparison.Ordinal)..];
         pick = pick[..pick.IndexOf("\n    }", StringComparison.Ordinal)];
@@ -98,6 +103,7 @@ public sealed class LauncherStartTests
     [Theory]
     [InlineData("shortcut.run", "programs")]
     [InlineData("shortcut.start", "programs")]
+    [InlineData("shortcut.try", "programs")]
     [InlineData("custom.run", "programs")]
     [InlineData("games.launch", "programs")]
     [InlineData("media.launch", "programs")]

@@ -50,7 +50,7 @@ function useBoxes(card: RefObject<HTMLElement | null>, width: number, height: nu
       const id = (part.dataset.block ?? part.dataset.id)!, r = part.getBoundingClientRect();
       if (seen.has(id) || !r.width) return [];
       seen.add(id);
-      return [{ id, x: Math.round((r.left - own.left) * kx), y: Math.round((r.top - own.top) * ky), w: Math.round(r.width * kx), h: Math.round(r.height * ky), ...(part.querySelector(drawnSign) ? {} : { plain: true }) }];
+      return [{ id, x: Math.round((r.left - own.left) * kx), y: Math.round((r.top - own.top) * ky), w: Math.round(r.width * kx), h: Math.round(r.height * ky), ...(part.querySelector(drawnSign) ? {} : { plain: true }), ...(part.dataset.id === undefined ? {} : { round: Math.round(parseFloat(getComputedStyle(part).borderTopLeftRadius) * r.width / (part.offsetWidth || r.width) * kx) || 0 }) }];
     });
     const now = { boxes: next, ready: asked.current.drawn(root), of: asked.current.parts };
     setView((old) => (JSON.stringify(old) === JSON.stringify(now) ? old : now));
@@ -126,7 +126,7 @@ export function Bench({ face, parts, selected, fresh, guest, line, boxesRef, onT
   };
   const partButton = (part: BenchPart, i: number, box?: Box) => <button key={part.id} type="button" data-part={part.id} className={box ? "we-part" : "we-chip"} aria-label={t("{name}, Teil {n} von {all}", { name: part.name, n: i + 1, all: parts.length })}
     aria-pressed={part.id === selected} data-fresh={part.id === fresh || undefined} data-guest={part.id === guest || undefined} tabIndex={!box || part.id === tabStop ? 0 : -1}
-    style={box ? { left: box.x, top: box.y, width: box.w, height: box.h } as CSSProperties : undefined} onFocus={() => setStop(part.id)} onKeyDown={(event) => onKeyDown(event, part.id)}
+    style={box ? { left: box.x, top: box.y, width: box.w, height: box.h, borderRadius: box.round } as CSSProperties : undefined} onFocus={() => setStop(part.id)} onKeyDown={(event) => onKeyDown(event, part.id)}
     onClick={(event) => { event.stopPropagation(); onTap(part.id); }}>{box ? null : part.name}</button>;
   return <div className="we-plate">
     {above}

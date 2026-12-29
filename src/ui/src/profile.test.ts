@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, it, expect } from "vitest";
 import { actionsOf, buttonRun, buttonsOf } from "./actions/actionsOf";
 import { agree, everyTime } from "./actions/asking";
+import { markImportedActions } from "./importMarks";
 import type { StepFields } from "./actions/stepCheck";
 import type { Action, Block } from "./custom";
 import {
@@ -13,7 +14,6 @@ import {
   newWidget,
   loadRepairedProfile,
   loadSavedProfile,
-  markImportedActions,
   redo,
   undo,
   validateProfile,

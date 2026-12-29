@@ -266,7 +266,7 @@ export function useStudioRoom({ prefer = null, openCount = 0, onSettings }: Stud
   };
   const refused = () => { if (claim()) return false; toast(t("Beende erst das Bearbeiten am PC mit „Fertig“.")); return true; };
   /** Writes new pages of the device shown; false: nothing changed (a message says why). */
-  const apply = (next: PageSet | null, { page: to, select: id, message }: { page?: number; select?: string | null; message?: string } = {}): boolean => {
+  const apply = (next: PageSet | null, { page: to, select: id, message, along }: { page?: number; select?: string | null; message?: string; /** Changes the rest of the profile in the same step. */ along?: (profile: Profile) => void } = {}): boolean => {
     const before = latest.current;
     // Written as they are (settings of a card left as they were): no step, and no copy of the PC's pages for nothing.
     if (!next || next === before.set || JSON.stringify(next.pages) === JSON.stringify(before.set.pages)) return false;
@@ -275,12 +275,12 @@ export function useStudioRoom({ prefer = null, openCount = 0, onSettings }: Stud
       if (!device) return false;
       if (refused()) return false;
       const written = next.pages as Page[];
-      if (before.custom && before.layout) edit.editLayout(before.layout.id, (l) => { if (l.mode === "custom") putPages(l, written, before.set.pages); }, { history: true });
+      if (before.custom && before.layout) edit.editLayout(before.layout.id, (l, p) => { if (l.mode === "custom") { putPages(l, written, before.set.pages); along?.(p); } }, { history: true });
       else {
         const into = edit.layoutForPages();
         if (!into) return false;
         const seen = standardWidgetIds(profile);
-        edit.editLayout(into, (l) => { makeCustom(l, written, seen, profile.settings.columns); putPages(l, written, before.set.pages); }, { history: true });
+        edit.editLayout(into, (l, p) => { makeCustom(l, written, seen, profile.settings.columns); putPages(l, written, before.set.pages); along?.(p); }, { history: true });
         memory.written(copyKey, into);
         hadOwn.current = true;
       }
@@ -302,7 +302,7 @@ export function useStudioRoom({ prefer = null, openCount = 0, onSettings }: Stud
   const raster = { portrait: side === "portrait", columns: boardOf(set.pages[page], "landscape").cols === 24 ? 24 as const : 12 as const };
   const target: LayoutTarget = custom && layout
     ? deviceTarget(profile, record, layout.id, raster, profile.settings.gap, () => toast(t("Das Gerät zeigt wieder die Seiten vom PC. Die Änderung wurde nicht übernommen.")))
-    : { pages: set.pages as Page[], write: (change) => { const { set: from } = latest.current; apply({ ...from, pages: change(structuredClone(from.pages as Page[])) }); }, raster, gap: profile.settings.gap, label: device?.name ?? sampleName(form), form };
+    : { pages: set.pages as Page[], write: (change) => { const { set: from } = latest.current; apply({ ...from, pages: change(structuredClone(from.pages as Page[]), profile) }); }, raster, gap: profile.settings.gap, label: device?.name ?? sampleName(form), form };
 
   const arrangement = useArrangement({ form, layout: sample ? null : layout, pcShows: status?.usage !== "devices",
     edit: { ...edit, editLayout: (id, change, options) => {
@@ -358,6 +358,16 @@ export function useStudioRoom({ prefer = null, openCount = 0, onSettings }: Stud
       const config = structuredClone(widget.config) as WidgetConfig;
       change(config);
       apply(updateConfig(from, id, config));
+    },
+    changeShortcuts: (id, change) => {
+      const { set: from, custom: own, layout: on } = latest.current, widget = widgetOf(from, id);
+      // A typical phone nobody has paired is not part of the profile, the shortcuts are (Studio.tsx says so).
+      if (!widget || sample || refused()) return;
+      if (own && on) { record((p) => { for (const page of p.deviceLayouts?.find((l) => l.id === on.id)?.pages ?? []) for (const w of page.widgets) if (w.id === id) change({ profile: p, config: w.config }); }); return; }
+      // It still shows the PC's pages. Another choice of buttons makes them its own; a button itself is the same one everywhere.
+      const before = widget.config as WidgetConfig, config = structuredClone(before), along = (p: Profile) => change({ profile: p, config: structuredClone(before) });
+      change({ profile: structuredClone(profile), config });
+      if (JSON.stringify(config) === JSON.stringify(before)) record(along); else apply(updateConfig(from, id, config), { along });
     },
   };
 

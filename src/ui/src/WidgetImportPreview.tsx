@@ -1,5 +1,5 @@
 // The editor of own widgets → "Aus Datei laden": what a widget file reads and does, shown before anything is loaded
-// (widgetShare.ts). Nothing runs and nothing is saved here. The widget has its marks already (custom.ts markImportedCustom), so the
+// (widgetShare.ts). Nothing runs and nothing is saved here. The widget has its marks already (importMarks.ts), so the
 // preview says which actions ask, once, before they first run.
 import "./locales/en-editors";
 import { asksOnce } from "./actions/catalogue";

@@ -4,6 +4,7 @@
 import { en } from "./en";
 
 export const enStudio: Record<string, string> = {
+  "Kopple zuerst ein Handy oder Tablet. Dann kannst du seine Shortcuts hier ändern.": "Pair a phone or tablet first. Then you can change its shortcuts here.",
   // ---- Top bar ----
   "Was möchtest du tun?": "What would you like to do?",
   "Gestalten": "Design",

@@ -9,7 +9,7 @@ vi.mock("../DeckContext", async (original) => ({ ...(await original<object>()), 
 import { fakeDeck } from "../test/fakeDeck";
 import { defaultProfile } from "../profile";
 import { useActionRunner } from "../CustomWidget";
-import { fullGrid, shortcutGrid, ShortcutsWidget } from "./Shortcuts";
+import { fullGrid, nameFit, shortcutGrid, ShortcutsWidget } from "./Shortcuts";
 import { allByRole, cleanup, click, getByRole, queryByRole, render } from "../test/dom";
 import { asRole } from "../test/roles";
 import type { Profile } from "../types";
@@ -54,6 +54,32 @@ describe("Panel shortcut sizes", () => {
   });
   it("reserves the only place for All on a tiny card", () => {
     expect(shortcutGrid(10, 106, 52, 8, 8)).toEqual({ cols: 1, rows: 1 });
+  });
+});
+
+describe("A name on a tile", () => {
+  /** As wide as half a letter's height, each one. */
+  const em = (text: string) => text.length * .56;
+  const lines = (style: ReturnType<typeof nameFit>) => style?.WebkitLineClamp ?? 1, letters = (style: ReturnType<typeof nameFit>, usual: number) => parseFloat(String(style?.fontSize ?? usual));
+  it("stays as it is where it has room", () => {
+    expect(nameFit("Mikro stumm", 155, 124, 18, false, em)).toBeUndefined();
+    expect(nameFit("Chat", 68, 60, 12, false, em)).toBeUndefined();
+  });
+  it("takes a second line where the tile is high enough, else smaller letters, never below 12 px", () => {
+    // 800 x 480: tiles of 92 px, where "Mikro stumm" was cut off.
+    expect(lines(nameFit("Mikro stumm", 92, 90, 14, false, em))).toBe(2);
+    expect(letters(nameFit("Mikro stumm", 92, 90, 14, false, em), 14)).toBe(14);
+    expect(lines(nameFit("Mikro stumm", 92, 60, 14, false, em))).toBe(1);
+    for (const [w, h, font] of [[68, 60, 12], [92, 60, 14], [92, 90, 21]] as const) expect(letters(nameFit("Mikro stumm", w, h, font, false, em), font)).toBeGreaterThanOrEqual(12);
+  });
+  it("one long word gets smaller letters before it is cut", () => {
+    const style = nameFit("Spieleabend", 92, 90, 14, false, em);
+    expect([lines(style), letters(style, 14) < 14, letters(style, 14) >= 12, style?.letterSpacing]).toEqual([1, true, true, undefined]);
+    // In the least letters they stand a little closer together.
+    expect(nameFit("Spieleabend", 78, 70, 12, false, em)).toEqual({ letterSpacing: "-.03em" });
+  });
+  it("beside the symbol there is only one line", () => {
+    expect(lines(nameFit("Nicht stören bitte", 110, 46, 14, true, em))).toBe(1);
   });
 });
 

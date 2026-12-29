@@ -18,7 +18,7 @@ import { WidgetEditor } from "./WidgetEditor";
 
 /** The phone's page draws the card a moment after a change (Still.tsx): `data-now` names the picture of this moment, `data-drawn`
  * the one that lies there. */
-const drawn = (root: HTMLElement) => { const still = root.querySelector<HTMLElement>(".still"), now = still?.dataset.now; return now !== undefined && still!.querySelector<HTMLElement>(".still-paper")?.dataset.drawn === now; };
+export const drawn = (root: HTMLElement) => { const still = root.querySelector<HTMLElement>(".still"), now = still?.dataset.now; return now !== undefined && still!.querySelector<HTMLElement>(".still-paper")?.dataset.drawn === now; };
 
 type Size = NonNullable<Block["size"]>;
 /** The sizes that change something for a part on the device's card, asked of the arrangement the device uses, in the room its
