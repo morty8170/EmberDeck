@@ -1,6 +1,9 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using EmberDeck.Services.Remote;
 using Microsoft.Web.WebView2.Core;
 
 namespace EmberDeck.Services;
@@ -9,7 +12,8 @@ namespace EmberDeck.Services;
 /// Picture frame widgets: the person picks a folder or some pictures; EmberDeck remembers only their paths under a
 /// random id (photos.json in the data folder) and serves the pictures read-only from https://photos.emberdeck.local/
 /// &lt;id&gt;/&lt;path&gt;. Nothing outside a chosen folder or the chosen files is reachable, and only the dashboard
-/// itself (referrer https://emberdeck.local/) gets pictures; large pictures are scaled down before they are sent.
+/// itself (referrer https://emberdeck.local/) gets pictures; large pictures are scaled down before they are sent. The folder
+/// may be the one phones send into, so Windows reads a picture only as <see cref="RemoteUploadPreview.ForWindows"/> lets it.
 /// </summary>
 public sealed class PhotoService
 {
@@ -17,6 +21,10 @@ public sealed class PhotoService
     internal static readonly string[] ImageTypes = [".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".avif"];
     private const long MaxFile = 60_000_000, SendAsIs = 6_000_000;
     private const int MaxPictures = 5000, MaxEdge = 2560;
+    /// <summary>Plain text beside a PNG that may hold its date; what picture programs write there has a few kilobytes.</summary>
+    private const int MaxTexts = 1 << 18;
+    /// <summary>Pictures Windows does not get to read (<see cref="Encode"/>), with their file's size and time then.</summary>
+    private static readonly ConcurrentDictionary<string, (long Length, DateTime Written)> Refused = new(StringComparer.OrdinalIgnoreCase);
     private readonly string _path;
     private readonly object _gate = new();
     private Dictionary<string, Source> _sources;
@@ -133,6 +141,9 @@ public sealed class PhotoService
             : source.Files!.Where(File.Exists).ToArray();
         var unsupported = source.Folder != null && exists && files.Length == 0 ? CountUnsupported(source.Folder) : 0;
         var missing = source.Files == null ? 0 : source.Files.Length - files.Length;
+        // A frame stops after a few pictures in a row that do not load, because a drive may be gone. What was refused must not
+        // stop it: it is offered once. Unless nothing else is there, for then "not readable" is true and "no pictures" is not.
+        if (Array.FindAll(files, file => !IsRefused(new FileInfo(file))) is { Length: > 0 } readable) files = readable;
         var root = source.Folder ?? "";
         var shots = Shots();
         var items = files.Select(file =>
@@ -187,20 +198,22 @@ public sealed class PhotoService
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return 0; }
     }
 
-    /// <summary>Date taken (EXIF), size in pixels and file name of one picture, for the optional caption.</summary>
+    /// <summary>Date taken (EXIF), size in pixels and file name of one picture, for the optional caption. Only the name of one
+    /// that Windows does not get to read (GIF among them).</summary>
     public object? Info(string url)
     {
         var file = Resolve(url);
         if (file == null) return null;
         try
         {
-            using var stream = File.OpenRead(file);
-            var frame = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0];
+            using var input = File.OpenRead(file);
+            using var picture = RemoteUploadPreview.ForWindows(input, out _, frame: true, MaxTexts) ?? throw new NotSupportedException();
+            var frame = BitmapDecoder.Create(picture, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0];
             DateTimeOffset? taken = null;
             if (frame.Metadata is BitmapMetadata meta && DateTime.TryParse(meta.DateTaken, System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.AssumeLocal, out var when)) taken = when;
             return new { name = Path.GetFileNameWithoutExtension(file), taken = taken?.ToUnixTimeMilliseconds(), width = frame.PixelWidth, height = frame.PixelHeight };
         }
-        catch (Exception ex) when (ex is IOException or NotSupportedException or FileFormatException or InvalidOperationException or ArgumentException or UnauthorizedAccessException)
+        catch (Exception ex) when (Unreadable(ex))
         { return new { name = Path.GetFileNameWithoutExtension(file), taken = (long?)null, width = 0, height = 0 }; }
     }
 
@@ -341,8 +354,18 @@ public sealed class PhotoService
         }), TaskScheduler.Default);
     }
 
-    /// <summary>The picture as it goes to the dashboard: small files as they are; large ones scaled to at most 2560 px
-    /// (PNG when the source can be transparent, otherwise JPEG).</summary>
+    private static bool IsRefused(FileInfo file) => Refused.TryGetValue(file.FullName, out var then) && file.Exists && then == (file.Length, file.LastWriteTimeUtc);
+
+    private static (byte[]?, string?) Refuse(FileInfo file)
+    {
+        if (Refused.Count >= MaxPictures) Refused.Clear();
+        Refused[file.FullName] = (file.Length, file.LastWriteTimeUtc);
+        return (null, null);
+    }
+
+    /// <summary>The picture as it goes to the dashboard: small files and moving pictures as they are; large ones scaled to at most
+    /// 2560 px (PNG when the source can be transparent, otherwise JPEG) and turned as they were taken. Null: not readable, or
+    /// refused, and then the frame does not offer it again (<see cref="List"/>).</summary>
     internal static (byte[]? Bytes, string? Type) Encode(string file)
     {
         try
@@ -351,37 +374,68 @@ public sealed class PhotoService
             if (!info.Exists || info.Length is <= 0 or > MaxFile) return (null, null);
             var extension = info.Extension.ToLowerInvariant();
             var type = extension switch { ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg", ".webp" => "image/webp", ".gif" => "image/gif", ".bmp" => "image/bmp", ".avif" => "image/avif", _ => null };
-            if (type == null) return (null, null);
-            var bytes = File.ReadAllBytes(file);
-            if (info.Length <= SendAsIs || extension is ".gif" or ".avif") return (bytes, type);
-            // Size first from the header only; a large picture is then decoded straight at the target size (JPEG scales
-            // inside the decoder), instead of holding the full-size image in memory (a 54-megapixel photo: +190 MB).
-            using var probe = new MemoryStream(bytes);
-            var frame = BitmapDecoder.Create(probe, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0];
-            var scale = Math.Min(1.0, (double)MaxEdge / Math.Max(frame.PixelWidth, frame.PixelHeight));
-            BitmapSource bitmap;
-            if (scale < 1)
-            {
-                var image = new BitmapImage();
-                image.BeginInit();
-                image.CacheOption = BitmapCacheOption.OnLoad;
-                image.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
-                image.StreamSource = new MemoryStream(bytes);
-                if (frame.PixelWidth >= frame.PixelHeight) image.DecodePixelWidth = (int)Math.Round(frame.PixelWidth * scale);
-                else image.DecodePixelHeight = (int)Math.Round(frame.PixelHeight * scale);
-                image.EndInit();
-                image.Freeze();
-                bitmap = image;
-            }
-            else bitmap = BitmapDecoder.Create(new MemoryStream(bytes), BitmapCreateOptions.PreservePixelFormat | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad).Frames[0];
-            var alpha = extension is ".png" or ".webp" && frame.Format.Masks.Count == 4;
-            BitmapEncoder encoder = alpha ? new PngBitmapEncoder() : new JpegBitmapEncoder { QualityLevel = 90 };
-            encoder.Frames.Add(BitmapFrame.Create(bitmap));
-            using var output = new MemoryStream();
-            encoder.Save(output);
-            return (output.ToArray(), alpha ? "image/png" : "image/jpeg");
+            if (type == null || IsRefused(info)) return (null, null);
+            // Nobody writes to it while Windows reads what was looked at here.
+            using var input = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16);
+            var start = new byte[24];
+            input.ReadAtLeast(start, start.Length, throwOnEndOfStream: false);
+            bool small = info.Length <= SendAsIs, moves = RemoteUploadPreview.Moves(start);
+            // The browser turns a JPEG and a PNG as they were taken, but takes no notice of the direction beside a WebP.
+            if (!moves && (small ? RemoteUploadPreview.IsWebp(start) && RemoteUploadPreview.Direction(input) != 1 : extension is not (".gif" or ".avif")))
+                try
+                {
+                    if (Smaller(input, extension) is { } made) return made;
+                    if (!small) return Refuse(info);
+                }
+                // Windows may have no reader for WebP: better on its side than not at all.
+                catch (Exception ex) when (small && Unreadable(ex)) { Log.Swallow("photos-encode", ex); }
+            var bytes = new byte[info.Length];
+            input.Position = 0;
+            input.ReadExactly(bytes);
+            return (bytes, !moves || small ? type : start[0] == 'G' ? "image/gif" : "image/webp");
         }
-        catch (Exception ex) when (ex is IOException or NotSupportedException or FileFormatException or InvalidOperationException or ArgumentException or UnauthorizedAccessException or OutOfMemoryException)
-        { Log.Error("photos-encode", ex); return (null, null); }
+        catch (Exception ex) when (Unreadable(ex)) { Log.Error("photos-encode", ex); return (null, null); }
+    }
+
+    private static bool Unreadable(Exception ex) => ex is IOException or NotSupportedException or FileFormatException or InvalidOperationException or ArgumentException or UnauthorizedAccessException
+        or OutOfMemoryException or System.Runtime.InteropServices.COMException;
+
+    /// <summary>At most 2560 px and upright; null: Windows does not get to read it.</summary>
+    private static (byte[] Bytes, string Type)? Smaller(FileStream input, string extension)
+    {
+        var turn = RemoteUploadPreview.Turn(RemoteUploadPreview.Direction(input));
+        using var picture = RemoteUploadPreview.ForWindows(input, out var most, frame: true);
+        if (picture == null) return null;
+        // Size first from the header only; a large picture is then decoded straight at the target size (JPEG scales
+        // inside the decoder), instead of holding the full-size image in memory (a 54-megapixel photo: +190 MB).
+        var frame = BitmapDecoder.Create(picture, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0];
+        // What a device sent carries its mark. The person's own panorama may be as large as any photo, whatever its kind.
+        if ((long)frame.PixelWidth * frame.PixelHeight > (RemoteUploadDisk.Marked(input.Name) ? most : RemoteUploadPreview.MaxPixels)) return null;
+        var scale = Math.Min(1.0, (double)MaxEdge / Math.Max(frame.PixelWidth, frame.PixelHeight));
+        BitmapSource bitmap;
+        picture.Position = 0;
+        if (scale < 1)
+        {
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+            image.StreamSource = picture;
+            if (frame.PixelWidth >= frame.PixelHeight) image.DecodePixelWidth = (int)Math.Round(frame.PixelWidth * scale);
+            else image.DecodePixelHeight = (int)Math.Round(frame.PixelHeight * scale);
+            image.EndInit();
+            image.Freeze();
+            bitmap = image;
+        }
+        else bitmap = BitmapDecoder.Create(picture, BitmapCreateOptions.PreservePixelFormat | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad).Frames[0];
+        var alpha = extension is ".png" or ".webp" && frame.Format.Masks.Count == 4;
+        // The small one, not the large one.
+        if (turn != null) bitmap = new TransformedBitmap(new FormatConvertedBitmap(bitmap, alpha ? PixelFormats.Bgra32 : PixelFormats.Bgr24, null, 0), turn);
+        BitmapEncoder encoder = alpha ? new PngBitmapEncoder() : new JpegBitmapEncoder { QualityLevel = 90 };
+        // Without what the camera wrote beside it: the browser would turn it once more.
+        encoder.Frames.Add(BitmapFrame.Create(bitmap, null, null, null));
+        using var output = new MemoryStream();
+        encoder.Save(output);
+        return (output.ToArray(), alpha ? "image/png" : "image/jpeg");
     }
 }

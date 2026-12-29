@@ -334,6 +334,14 @@ describe("a page that was loaded anew", () => {
     expect(queue.get().reloaded).toBeNull();
     expect(queue.get().rows).toEqual([]);
   });
+  it("asks once more when the PC had no room for it just now", async () => {
+    reload(JSON.stringify({ uploads: [A, B], total: 2, saved: 0, sums: [] }));
+    pc.twist = (_, count) => (count === 1 ? "dropped" : undefined);
+    pc.signIn();
+    await later(1_100);
+    expect(pc.asked("files.cancel").map((s) => s.args!.upload)).toEqual([A, A, B]);
+    expect(kept()!.uploads).toEqual([]);
+  });
   it("keeps what the PC did not hear for the next time the link stands", async () => {
     reload(JSON.stringify({ uploads: [A, B], total: 2, saved: 0, sums: [] }));
     pc.twist = (_, count) => { if (count !== 2) return undefined; pc.goAway(); return "lost"; };

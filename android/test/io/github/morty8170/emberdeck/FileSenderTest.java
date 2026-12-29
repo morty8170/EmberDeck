@@ -228,6 +228,96 @@ final class FileSenderTest {
         }
     }
 
+    private static int count(List<String> list, String what) {
+        synchronized (list) {
+            return (int) list.stream().filter(what::equals).count();
+        }
+    }
+
+    /** Many small files are more commands than the PC takes at once: it drops some, and nothing is broken. */
+    void testADroppedCommandGoesAgainWithoutAWord() throws Exception {
+        for (String status : new String[] {"429", "409"}) {
+            try (Setup s = new Setup()) {
+                s.link.cable = s.pc.base();
+                for (int i = 0; i < 8; i++) {
+                    s.pc.commandFaults.add("files.begin " + status);
+                }
+                for (int i = 0; i < 8; i++) {
+                    s.pc.commandFaults.add("files.end " + status);
+                }
+                List<Boolean> waiting = new ArrayList<>();
+                Bytes f = file("a.jpg", 300_000);
+                arrived(s, new FileSender(s.link, f, s.phone, (sent, size, waits) -> waiting.add(waits)).run(), "a.jpg", f.bytes, status + ": arrives, however often");
+                Expect.that(!waiting.contains(true), status + ": the screen does not speak of a broken link");
+                Expect.that(s.phone.pauses.size() == 16 && s.phone.pauses.stream().allMatch(ms -> ms == 1000), status + ": a second each time, no stumble: " + s.phone.pauses);
+                Expect.equal(0, count(s.pc.commands, "files.status"), status + ": nobody asks where to go on");
+                Expect.equal(1, s.pc.proofs, status + ": and nobody doubts the cable");
+            }
+        }
+    }
+
+    void testDroppedCommandsEndAfterAMinuteAndTryAgainGoesOn() throws Exception {
+        for (String method : new String[] {"files.begin", "files.end"}) {
+            try (Setup s = new Setup()) {
+                for (int i = 0; i < 61; i++) {
+                    s.pc.commandFaults.add(method + " 429");
+                }
+                Bytes f = file("a.jpg", 300_000);
+                FileSender sender = new FileSender(s.link, f, s.phone, (sent, size, waiting) -> { });
+                Expect.equal("failed", sender.run().word(), method + ": never for ever");
+                Expect.equal(60, s.phone.pauses.size(), method + ": sixty times");
+                arrived(s, sender.run(), "a.jpg", f.bytes, method + ": try again");
+                Expect.equal(2, stored(s), method + ": every piece once");
+                Expect.equal(1, f.opened, method + ": from where it was");
+            }
+        }
+    }
+
+    void testAskingWhereToGoOnMayBeDroppedToo() throws Exception {
+        try (Setup s = new Setup()) {
+            s.pc.pieceFaults.add("end-session");
+            s.pc.commandFaults.add("files.status 429");
+            s.pc.commandFaults.add("files.status 429");
+            Bytes f = file("a.jpg", 600_000);
+            arrived(s, s.send(f), "a.jpg", f.bytes, "after a new session");
+            Expect.equal(List.of(1000L, 1000L), s.phone.pauses, "a second each time");
+        }
+    }
+
+    void testCancellingWhileCommandsAreDropped() throws Exception {
+        try (Setup s = new Setup()) {
+            for (int i = 0; i < 61; i++) {
+                s.pc.commandFaults.add("files.end 429");
+            }
+            FileSender sender = new FileSender(s.link, file("a.jpg", 10), s.phone, (sent, size, waiting) -> { });
+            s.phone.onPause = () -> {
+                if (s.phone.pauses.size() == 3) {
+                    synchronized (s.pc.commandFaults) {
+                        s.pc.commandFaults.clear();
+                        s.pc.commandFaults.add("files.cancel 429");
+                    }
+                    sender.cancel();
+                }
+            };
+            Expect.equal("cancelled", sender.run().word(), "at once");
+            Expect.equal(1, count(s.pc.commands, "files.cancel"), "the PC forgets the half file, although it dropped the first word: " + s.pc.commands);
+            Expect.that(s.pc.files.isEmpty(), "nothing arrived");
+        }
+        try (Setup s = new Setup()) {
+            for (int i = 0; i < 99; i++) {
+                s.pc.commandFaults.add("files.cancel 429");
+            }
+            FileSender[] sender = {null};
+            sender[0] = new FileSender(s.link, file("a.jpg", 600_000), s.phone, (sent, size, waiting) -> {
+                if (sent > 0) {
+                    sender[0].cancel();
+                }
+            });
+            Expect.equal("cancelled", sender[0].run().word(), "in the end");
+            Expect.that(s.phone.pauses.size() <= 5, "a few seconds at most: " + s.phone.pauses.size());
+        }
+    }
+
     void testDoneOnlyWithTheRightProof() throws Exception {
         try (Setup s = new Setup()) {
             for (int i = 0; i < 9; i++) {

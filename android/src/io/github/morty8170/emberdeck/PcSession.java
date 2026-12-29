@@ -28,8 +28,12 @@ final class PcSession {
         LOST
     }
 
-    /** What became of a command. LOST: no answer came, whatever the reason; REFUSED: the PC itself said no. */
-    enum Outcome { ANSWERED, REFUSED, LOST }
+    /**
+     * What became of a command. LOST: no answer came, whatever the reason; REFUSED: the PC itself said no; DROPPED: the PC
+     * had too many commands at once and did not look at this one (40, then 20 a second). Nothing is broken: the same again
+     * in a moment.
+     */
+    enum Outcome { ANSWERED, REFUSED, LOST, DROPPED }
 
     /** {@code result} is null when the answer is no object. */
     record Reply(Outcome outcome, Map<String, Object> result) {
@@ -315,6 +319,9 @@ final class PcSession {
             waitingFor = null;
             Reply reply = arrived;
             arrived = null;
+            if (reply == null && (answer.status() == 429 || answer.status() == 409)) {
+                return new Reply(Outcome.DROPPED, null);
+            }
             return reply == null ? lost : reply;
         }
     }

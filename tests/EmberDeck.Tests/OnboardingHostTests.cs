@@ -129,6 +129,9 @@ public sealed class DiagnosticReportTests
              "settings":{"style":"cozy","weather":{"enabled":true,"name":"Secret Town","latitude":52.52,"longitude":13.4},"dockItems":["views","settings"]}}
             """);
         var report = DiagnosticReport.Build(snapshot, profile, ["{\"area\":\"startup\",\"type\":\"IOException\",\"code\":1}"], new { version = "0.14.0" });
+        // The time of the report is no secret, but at second 13.4 it reads like the longitude below: looked at on its own.
+        Assert.True(report["createdAt"]!.GetValue<DateTimeOffset>() <= DateTimeOffset.UtcNow);
+        report.Remove("createdAt");
         var text = report.ToJsonString();
         foreach (var secret in new[] { "secret", "Secret", "52.52", "13.4", "Private page", "Bank", "MONITOR" }) Assert.DoesNotContain(secret, text);
         Assert.Equal("Verbunden", report["integrations"]!["homeAssistant"]!.GetValue<string>());

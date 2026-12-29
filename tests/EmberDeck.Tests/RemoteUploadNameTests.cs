@@ -79,6 +79,38 @@ public sealed class RemoteUploadNameTests
         }
     }
 
+    /// <summary>An AI agent that is sent into the folder later would take these for its instructions or settings: whatever a phone
+    /// sends keeps another name. The one list stands in <see cref="RemoteUploadName.ForAgents"/>.</summary>
+    [Fact]
+    public void What_an_ai_agent_reads_by_name_is_defused()
+    {
+        const string names = "AGENTS.md AGENTS.override.md CLAUDE.md CLAUDE.local.md .mcp.json .git .env .env.local .env.development .env.production .env.test bunfig.toml";
+        Assert.Equal(names.Split(' ').Order(StringComparer.Ordinal), RemoteUploadName.ForAgents.Order(StringComparer.Ordinal));
+        foreach (var name in RemoteUploadName.ForAgents)
+        {
+            Assert.Equal(name + ".download", RemoteUploadName.Clean(name, null));
+            Assert.Equal(name.ToUpperInvariant() + ".download", RemoteUploadName.Clean(name.ToUpperInvariant(), "text/markdown"));
+            Assert.Equal(name.ToLowerInvariant() + ".download", RemoteUploadName.Clean("a\\b/" + name.ToLowerInvariant() + " . ", null));
+            // Only the final name counts, so nothing unseen in it hides one, and a taken name never leads back to it.
+            Assert.Equal(name + ".download", RemoteUploadName.Clean(name.Insert(2, "\u200B"), null));
+            Assert.Equal([name + ".download", name + " (2).download"], RemoteUploadName.Candidates(RemoteUploadName.Clean(name, null)).Take(2));
+        }
+    }
+
+    /// <summary>A name that only resembles one, and every other Markdown file, stays as it is.</summary>
+    [Theory]
+    [InlineData("README.md")]
+    [InlineData("Notizen.md")]
+    [InlineData("AGENTS (2).md")]
+    [InlineData("Meine CLAUDE.md")]
+    [InlineData("CLAUDE.md.txt")]
+    [InlineData("AGENTS.markdown")]
+    [InlineData("mcp.json")]
+    [InlineData(".gitignore")]
+    [InlineData(".env.example")]
+    [InlineData(".nomedia")]
+    public void Other_names_stay(string name) => Assert.Equal(name, RemoteUploadName.Clean(name, null));
+
     /// <summary>Explorer takes a class id for a type of its own and does not show it.</summary>
     [Theory]
     [InlineData("photo.jpg.{3050F4D8-98B5-11CF-BB82-00AA00BDCE0B}", "photo.jpg.{3050F4D8-98B5-11CF-BB82-00AA00BDCE0B}.download")]

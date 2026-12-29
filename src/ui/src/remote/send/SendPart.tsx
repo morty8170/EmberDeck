@@ -163,7 +163,8 @@ const FileRow = memo(function FileRow({ row, queue, allowed }: { row: Row; queue
   const done = size ? sent / size : 0;
   return <li className="send-row" data-state={state}>
     <Icon className="send-kind" size={22} strokeWidth={1.8} aria-hidden="true" />
-    <FileName name={name} />
+    {/* Its name there may be another one: taken already, or one that would do something (RemoteUploadName.cs). */}
+    <FileName name={row.savedAs ?? name} />
     <span className="send-word">{rowWord(row)}</span>
     <span className="send-act">
       {open && <button type="button" aria-label={t("„{name}“ abbrechen", { name })} onClick={() => guard(() => queue.cancel(id))}><X size={20} aria-hidden="true" /><span>{t("Abbrechen")}</span></button>}

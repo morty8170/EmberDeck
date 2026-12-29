@@ -322,6 +322,20 @@ public sealed class RemoteServerUploadTests : IAsyncLifetime
         Assert.Equal(AndroidAppRun.Content(big), File.ReadAllBytes(Path.Combine(Target, $"Bild \u00FC\U0001F4F7 {big}.jpg")));
     }
 
+    /// <summary>Two commands for each small file: more than this server takes of one session at once (CommandBurst, CommandsPerSecond).</summary>
+    [AndroidJdkFact]
+    public async Task A_hundred_small_files_from_the_android_app_do_not_stop()
+    {
+        await Start();
+        using var app = AndroidAppRun.Begin(DeviceId("A"), RemoteCrypto.B64Url(Key("A")), $"http://127.0.0.1:{_server.Binding!.Port}/");
+        var watch = Stopwatch.StartNew();
+        Assert.Equal("done 100 Eingang", await app.Ask("files " + string.Join(' ', Enumerable.Range(5000, 100))));
+        // Nothing was broken, so the screen never says so.
+        Assert.Equal("done 0", await app.Ask("waits"));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), $"100 files of 5 KB took {watch.Elapsed.TotalSeconds:F1} s");
+        Assert.Equal(100, Files().Length);
+    }
+
     [Fact]
     public async Task Two_hundred_megabytes_arrive_whole()
     {
