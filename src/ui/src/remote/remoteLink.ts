@@ -11,6 +11,7 @@ import { phoneReportFrame } from "./diagnostics";
 import { appVpnUrl, HANDOVER_START, handoverUrl, vpnRoute } from "./handover";
 import { CloseCode } from "./protocol";
 import { createDeviceTransport, httpBase, type FetchLike } from "./httpTransport";
+import type { FileLink } from "./send/lane";
 import { applyPreviewInsets, type InsetsRoot } from "./previewInsets";
 import { createPreviewTransport } from "./previewTransport";
 import { parseScopes, type Scope } from "./scopes";
@@ -103,6 +104,8 @@ export interface RemoteLink {
    * for a handover nonce and answers the address to open (handover.ts); null when the PC does not answer there or gives
    * none, and without a key of its own (the app never hands over). */
   handover?(): Promise<string | null>;
+  /** The way of photos and files to the PC (remote/send). Never in the preview. */
+  files?: FileLink;
 }
 
 /** "handover": a handover from the page at home was refused (expired, used, the switch went off). */
@@ -210,6 +213,9 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
   let readySent = false;
   // A new key the app did not take yet (it refuses a key access while the cable is not proven, appBridge.ts): kept for
   // this page load only and saved again at the next sign-in – never in the page's own storage (integration B7).
+  /** Photos and files on their way hear when this device is not paired any more. */
+  const forgotten = new Set<(byPerson: boolean) => void>();
+  const endFiles = (byPerson: boolean) => { for (const fn of [...forgotten]) fn(byPerson); };
   let unsaved: Credentials | null = null;
   // A handover still to be redeemed (it ends with the PC's answer or its refusal).
   let redeeming = !!handover;
@@ -239,6 +245,7 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
       // can come from anything that answers (a program on the cable's port, the network), and must not cost the pairing.
       // Kept, it is tried again on the next load; a new pairing replaces it (integration I1, B13).
       if (forget) clearCredentials();
+      if (removed) endFiles(false);
       // A refused handover is no removed device: the page asks for pairing with the reason "handover".
       const refusedHandover = redeeming;
       redeeming = false;
@@ -294,8 +301,25 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
     else { keyPending = false; s.set({ state: "unpaired", paired: false, awaySince: null }); }
   };
   if (keyPending) setTimeout(askForKey, keyRetryMs);
+  const files: FileLink = {
+    base: httpBase(options.url),
+    onForgotten(fn) { forgotten.add(fn); return () => { forgotten.delete(fn); }; },
+    ask: transport.ask,
+    session: transport.session,
+    open: () => s.get().state === "open",
+    onRoad: () => transport.onRoad,
+    lookHome: transport.lookHome,
+    onChange(fn) {
+      // (A new listener hears the state it finds at once: that is no change.)
+      let listening = false;
+      const stops = [transport.onState(() => { if (listening) fn(); }), transport.onSession?.(fn)];
+      listening = true;
+      return () => { for (const stop of stops) stop?.(); };
+    },
+  };
   return {
     transport,
+    files,
     get: s.get,
     subscribe: s.subscribe,
     setUpdating: (updating) => s.set({ updating }),
@@ -305,6 +329,7 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
       transport.setCredentials({ pairSecret: secret, name });
     },
     forget() {
+      endFiles(true);
       keyPending = false;
       unsaved = null;
       clearCredentials();

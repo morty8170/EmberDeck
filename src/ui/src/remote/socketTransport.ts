@@ -4,8 +4,8 @@
 import type { HostRequest, HostTransport, TransportState } from "../transportTypes";
 import { helloClient } from "./appBridge";
 import { currentDevice } from "./device";
-import { authMac, b64u, commandMac, compareCode, deviceKey, fromB64u, pairProof, randomBytes, readyMac, redeemProof, sameMac, sessionKey, unwrapHandover, vpnMac,
-  CloseCode, PROTOCOL_VERSION } from "./protocol";
+import { authMac, b64u, commandMac, compareCode, deviceKey, fromB64u, linkSession, pairProof, randomBytes, readyMac, redeemProof, sameMac, sessionKey, unwrapHandover, vpnMac,
+  CloseCode, PROTOCOL_VERSION, type KeptSession, type LinkSession } from "./protocol";
 import { pageReport, sizeReporter } from "./screenReport";
 import type { Credentials } from "./credentials";
 
@@ -74,6 +74,8 @@ export type SocketTransport = HostTransport & {
   close(): void; setCredentials(c: SocketCredentials): void;
   /** Sends a control frame without MAC on the signed-in session ("diag"); false while no session is open. */
   control(frame: { t: string }): boolean;
+  /** The signed-in session while it is open (also while the page only checks it), else null. */
+  session(): LinkSession | null;
 };
 
 const PING_MS = 15_000;
@@ -117,6 +119,14 @@ export function socketTransport(url: string, initial: SocketCredentials, options
   let open = false;
   let seq = 0;
   let Ks: Uint8Array | null = null;
+  let session: KeptSession | null = null;
+  /** The session is over (or never came to be): its key goes with it. */
+  function dropKey() {
+    session?.end();
+    session = null;
+    Ks?.fill(0);
+    Ks = null;
+  }
   let outbox: HostRequest[] = [];
   let pairedNow: Credentials | null = null;
   let localCompare = "";
@@ -178,7 +188,7 @@ export function socketTransport(url: string, initial: SocketCredentials, options
   function giveUp(forget: boolean) {
     stopped = true;
     clearLinkTimers(); clearTimeout(retryTimer);
-    open = false; Ks = null; outbox = [];
+    open = false; dropKey(); outbox = [];
     const s = ws; ws = null;
     try { s?.close(1000); } catch { /* already closed */ }
     setState("unpaired");
@@ -194,7 +204,7 @@ export function socketTransport(url: string, initial: SocketCredentials, options
     if (!credentials) { setState("unpaired"); return; }
     const Impl = options.WebSocketImpl ?? (globalThis.WebSocket as unknown as new (u: string) => SocketLike);
     setState("connecting");
-    open = false; seq = 0; Ks = null; picturePath = null; pairedNow = null; pairedFrameSeen = false; redeeming = null; expectedReady = null; hostProven = false;
+    open = false; seq = 0; dropKey(); picturePath = null; pairedNow = null; pairedFrameSeen = false; redeeming = null; expectedReady = null; hostProven = false;
     let socket: SocketLike;
     try { socket = new Impl(url); } catch { scheduleRetry(); return; }
     ws = socket;
@@ -261,7 +271,7 @@ export function socketTransport(url: string, initial: SocketCredentials, options
         Ks = session;
         expectedReady = readyMac(K, nonceS, nonceC);
         sendFrame({ t: "auth", device: credentials.device, nonceC, mac });
-      } catch { Ks = null; expectedReady = null; dropLink(); }
+      } catch { dropKey(); expectedReady = null; dropLink(); }
       return;
     }
     try {
@@ -299,6 +309,7 @@ export function socketTransport(url: string, initial: SocketCredentials, options
       return;
     }
     open = true; attempt = 0;
+    session = linkSession(Ks!);
     const path = options.pictures && typeof info.cap === "string" ? `/m/${info.cap}/` : null;
     picturePath = path ? [`"${path}`, `"${options.pictures}${path}`] : null;
     setState("open");
@@ -339,7 +350,7 @@ export function socketTransport(url: string, initial: SocketCredentials, options
     const proven = hostProven;
     hostProven = false;
     clearLinkTimers();
-    open = false; Ks = null; ws = null; outbox = [];
+    open = false; dropKey(); ws = null; outbox = [];
     if (stopped) return;
     if (code === CloseCode.Paired && pairedFrameSeen) { pairedFrameSeen = false; scheduleRetry(true); return; }
     // A pairing locked after too many wrong tries would only be locked again by trying the same secret.
@@ -380,6 +391,7 @@ export function socketTransport(url: string, initial: SocketCredentials, options
       sendFrame(frame);
       return true;
     },
+    session: () => (open && session ? session.link : null),
     hurry() {
       if (stopped || ws || !credentials) return false;
       clearTimeout(retryTimer);
@@ -400,7 +412,7 @@ export function socketTransport(url: string, initial: SocketCredentials, options
       clearLinkTimers();
       env.document?.removeEventListener?.("visibilitychange", onVisibility);
       size.stop();
-      const s = ws; ws = null; open = false; Ks = null; outbox = [];
+      const s = ws; ws = null; open = false; dropKey(); outbox = [];
       try { s?.close(1000); } catch { /* already closed */ }
       setState("closed");
     },
@@ -410,7 +422,7 @@ export function socketTransport(url: string, initial: SocketCredentials, options
       clearTimeout(retryTimer);
       clearLinkTimers();
       const old = ws;
-      ws = null; open = false; Ks = null; outbox = [];
+      ws = null; open = false; dropKey(); outbox = [];
       try { old?.close(1000); } catch { /* already closed */ }
       setState("closed");
       connect();
