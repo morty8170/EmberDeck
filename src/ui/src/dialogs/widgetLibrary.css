@@ -110,6 +110,9 @@
 .library-stand-in p { margin: 0; max-width: 46ch; color: var(--muted); font-size: max(12px, calc(14px * var(--font-scale))); line-height: 1.45; }
 .library-summary { flex: none; margin: 0; color: var(--muted); font-size: max(12px, calc(14px * var(--font-scale))); text-align: center; }
 
+/* The picture is an example. */
+.library-summary.library-bare { color: inherit; }
+
 /* Sizes and the small map of the page. */
 .library-size-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
 .library-controls .library-size-field { flex: 1 1 100%; min-width: 0; }

@@ -213,7 +213,8 @@ describe("media widget", () => {
 describe("custom widget", () => {
   it("says it is empty until it is put together", async () => {
     await render(<WidgetContent widget={widget("custom")} />);
-    expect(text()).toContain("Noch leer");
+    expect(text()).toContain("Was willst du sehen?");
+    expect(text()).toContain("Wert hinzufügen");
   });
 
   it("makes a value with an action reachable by keyboard and screen reader", async () => {

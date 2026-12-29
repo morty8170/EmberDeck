@@ -26,6 +26,27 @@ it("another choice makes the pages its own; two changes in one moment both count
   await now(() => { room.undo(); });
   expect([card("shortcuts").config.shortcutIds, ids()]).toEqual([undefined, ["a", "b", "c", "e"]]);
 });
+it("a card added empty, by a tap or by hand, opens its editor at once; one that comes filled does not", async () => {
+  const asked: { id: string; device?: boolean }[] = [], hear = (event: Event) => { asked.push((event as CustomEvent<{ id: string; device?: boolean }>).detail); };
+  window.addEventListener("emberdeck:edit-widget", hear);
+  const added = () => room.studio.set.pages.flatMap((page) => page.widgets).find((w) => w.id === room.studio.selected)!, soon = () => now(() => new Promise((done) => setTimeout(done, 20)));
+  try {
+    await open([phone()], { from: pc([], start) });
+    await now(() => { room.studio.add({ kind: "shortcuts", config: { shortcutIds: [] } }); });
+    await soon();
+    expect([added().config, asked.map(({ id, device }) => [id, device])]).toEqual([{ shortcutIds: [] }, [[added().id, true]]]);
+    await now(() => { room.studio.add({ kind: "custom", config: {} }); });
+    await soon();
+    expect(asked.at(-1)).toMatchObject({ id: added().id, device: true });
+    expect([added().kind, asked.length]).toEqual(["custom", 2]);
+    await now(() => { room.studio.add({ kind: "shortcuts", config: { shortcutIds: ["a"] } }); });
+    await now(() => { room.studio.add({ kind: "notes" }); });
+    await soon();
+    expect(asked.length).toBe(2);
+    // The PC's own cards are what they were.
+    expect(profile.layouts.standard[0]!.widgets.map(({ id }) => id)).toEqual(["w-short", "w-own"]);
+  } finally { window.removeEventListener("emberdeck:edit-widget", hear); }
+});
 it("a button itself is the same one everywhere and makes no copy of the pages", async () => {
   await open([phone()], { from: pc([], start) });
   await now(() => { room.studio.changeShortcuts(card("shortcuts").id, (d) => changeShortcut(d.profile, d.profile, "a", (one) => ({ ...one, label: "Neu" }))); });

@@ -26,19 +26,19 @@ const three = (): CustomWidget => ({ layout: "row", blocks: structuredClone([cpu
 const closed = vi.fn();
 const own = () => fakeDeck.profile.layouts.standard[0].widgets.find((w) => w.id === "own")!, blocks = () => own().config.custom!.blocks, block = (id: string) => blocks().find((b) => b.id === id)!;
 const ids = () => blocks().map((b) => b.id), labels = () => blocks().map((b) => b.label);
-function Host({ at }: { at?: "templates" }) {
+function Host() {
   const { update, undo, redo } = useDeckActions(), widget = useProfile().layouts.standard[0].widgets.find((w) => w.id === "own"), [open, setOpen] = useState(true);
-  return open && widget ? <WidgetEditor at={at} onClose={() => { closed(); setOpen(false); }} port={{ widget, undo, redo, slot: () => null, hiddenTitle: "Gerade ausgeblendet:",
+  return open && widget ? <WidgetEditor onClose={() => { closed(); setOpen(false); }} port={{ widget, undo, redo, slot: () => null, hiddenTitle: "Gerade ausgeblendet:",
     write: (change) => update((p) => { for (const page of p.layouts.standard) for (const w of page.widgets) if (w.id === "own") change(w.config); }),
     face: (shown) => ({ width: 800, height: 160, drawn: (root) => !!root.querySelector(".cw"), draw: () => (shown.config.custom ? <CustomWidgetView custom={shown.config.custom} /> : null) }) }} /> : null;
 }
-async function open(custom: CustomWidget | undefined = three(), { title = "Mein PC", at, before = 0 }: { title?: string; at?: "templates"; before?: number } = {}) {
+async function open(custom: CustomWidget | undefined = three(), { title = "Mein PC", before = 0 }: { title?: string; before?: number } = {}) {
   const profile = defaultProfile();
   profile.layouts.standard[0].widgets = [{ ...newWidget("custom"), id: "own", config: { custom, ...(title ? { title } : {}) } }];
   fakeDeck.reset({ profile, snapshot });
   // Steps of the layout editor, taken before this one opened.
   for (let i = 1; i <= before; i++) fakeDeck.actions.update((p) => { p.layouts.standard[0].name = `Seite ${i}`; });
-  await render(<Host at={at} />);
+  await render(<Host />);
 }
 const tile = (name: string) => allByRole("button").find((b) => b.dataset.tile !== undefined && (nameOf(b) === name || nameOf(b).startsWith(`${name}, `)))!, part = (name: string) => allByRole("button").find((b) => b.dataset.part && nameOf(b).startsWith(`${name}, `))!;
 const press = (name: string | RegExp) => click(getByRole("button", name)), area = (name: string) => click(getByRole("radio", name));
@@ -271,9 +271,41 @@ describe("a sum", () => {
   });
 });
 
+describe("an empty widget", () => {
+  // `open` takes no custom as "the usual three".
+  const bare = async () => { await open(three(), { title: "" }); cleanup(); fakeDeck.actions.update((p) => { p.layouts.standard[0].widgets[0]!.config = {}; }); await render(<Host />); };
+  it("begins with what it can show, not with the ready-made ones, and says in three small pictures how it goes", async () => {
+    await bare();
+    expect(getByRole("radio", "PC").getAttribute("aria-checked")).toBe("true");
+    expect([...document.querySelectorAll(".we-empty > :is(p, strong)")].map((one) => one.textContent)).toEqual(["Tippe unten an, was du sehen willst.", "Was willst du sehen?"]);
+    expect([...document.querySelectorAll(".we-empty li")].map((li) => li.textContent)).toEqual(["Unten antippen", "Es steht hier", "Antippen ändert es"]);
+    await click(tile("Prozessor"));
+    expect([labels(), document.querySelector(".we-empty")]).toEqual([["Prozessor"], null]);
+    // Taken back it is empty again, and the shelf fills it anew.
+    await press("Rückgängig");
+    expect([own().config, document.querySelectorAll(".we-empty li").length]).toEqual([{}, 3]);
+    await press("Wiederholen");
+    expect(labels()).toEqual(["Prozessor"]);
+  });
+  it("has the ready-made ones as an offer: two taps and it is one of them", async () => {
+    await bare();
+    expect(foot()).toBe("Keine Idee?Fertige ansehen");
+    await press("Fertige ansehen");
+    expect(getByRole("radio", "Vorlagen").getAttribute("aria-checked")).toBe("true");
+    await click(getByRole("button", "Vorlage „Internet“"));
+    expect([labels(), own().config.title]).toEqual([["Download", "Upload", "Ping"], "Internet"]);
+  });
+  it("stays as it is when nothing is chosen, without a word", async () => {
+    await bare();
+    await press("Fertig");
+    await pause(400);
+    expect([closed.mock.calls.length, own().config, toasts()]).toEqual([1, {}, []]);
+  });
+});
+
 describe("ready-made widgets", () => {
-  it("fill a new widget at once and name it", async () => {
-    await open(sampleCustom(), { title: "", at: "templates" });
+  it("fill a widget nobody changed yet at once and name it", async () => {
+    await open(sampleCustom(), { title: "" });
     await click(getByRole("button", "Vorlage „Internet“"));
     expect(labels()).toEqual(["Download", "Upload", "Ping"]);
     expect(own().config.title).toBe("Internet");

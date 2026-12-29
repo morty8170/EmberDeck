@@ -5,7 +5,7 @@ import "../locales/en-editors";
 import "../locales/en-shortcut-editor";
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Blocks, Clock, LayoutTemplate, Monitor, Music, Plus, Trash2, ToggleRight, Wifi } from "lucide-react";
+import { Blocks, Clock, Gauge, LayoutTemplate, Monitor, Music, Trash2, ToggleRight, Wifi } from "lucide-react";
 import { actionsOf } from "../actions/actionsOf";
 import { ownWork, setEveryTime, withEveryTime } from "../actions/asking";
 import { fromAction } from "../actions/fromAction";
@@ -26,6 +26,7 @@ import { checkWidgetImport, type WidgetImport } from "../widgetShare";
 import { lastReadings } from "../widgets/recentReadings";
 import { WidgetImportPreview } from "../WidgetImportPreview";
 import { fileOf, readWidgetFile, takenOver, type WidgetFile } from "./widgetFile";
+import { Begin } from "./Begin";
 import { Bench, type CardFace } from "./Bench";
 import { createCarry, type Carried } from "./carry";
 import { keepStill } from "./hand";
@@ -74,7 +75,7 @@ export interface EditorPort {
   /** Which sizes change something for a part on this card; without it as the PC arranges it. */
   sizes?: (custom: CustomWidget, ctx: Context, id: string, card: HTMLElement | null) => NonNullable<Block["size"]>[];
 }
-export interface WidgetEditorProps { port: EditorPort; at?: "templates"; from?: Element | null; onClose: () => void }
+export interface WidgetEditorProps { port: EditorPort; from?: Element | null; onClose: () => void }
 
 type Left = { view: "shelf"; instead?: { part: string; what: SwapWhat }; /** A button of several steps: its first one is chosen now. */ gathers?: true } | { view: "part"; id: string; /** What was just chosen for it on the shelf. */ back?: SwapWhat } | { view: "widget" };
 /** A ready-made widget that only shows itself. `of`: the one on the shelf, whose parts have other ids. */
@@ -102,7 +103,7 @@ function useShop() {
   return useMemo(() => { const shop = { snapshot, shortcuts: profile.shortcuts, audioProfiles: audioProfiles ?? [], ha }; return { shop, things: thingsOf(shop), ready: readyMade(shop) }; }, [key]);
 }
 
-export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
+export function WidgetEditor({ port, from, onClose }: WidgetEditorProps) {
   const { widget } = port, { run, toast, fileDone } = useDeckActions(), profile = useProfile(), deck: Kept = useHistory(), history = port.steps ?? deck, { shop, things, ready } = useShop(), removeTemplate = useRemoveTemplate();
   const own = profile.settings.widgetTemplates ?? [], saved = widget.config.custom ?? none, title = widget.config.title ?? "";
 
@@ -191,7 +192,7 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
 
   /* ---------- the left side ---------- */
   const fresh = untouched(doc, [sampleCustom(), ...ready.map((r) => r.custom), ...own.map((o) => o.custom)]);
-  const [left, setLeft] = useState<Left>({ view: "shelf" }), [area, setArea] = useState<AreaId | "templates">(at === "templates" || fresh ? "templates" : "pc"), [query, setQuery] = useState(""), [swapArea, setSwapArea] = useState<AreaId>("pc"), [asking, setAsking] = useState<Asking | null>(null);
+  const [left, setLeft] = useState<Left>({ view: "shelf" }), [area, setArea] = useState<AreaId | "templates">(fresh && doc.blocks.length ? "templates" : "pc"), [query, setQuery] = useState(""), [swapArea, setSwapArea] = useState<AreaId>("pc"), [asking, setAsking] = useState<Asking | null>(null);
   const [glow, setGlow] = useState<string | null>(null);
   const open = left.view === "part" ? doc.blocks.find((b) => b.id === left.id) : undefined, instead = left.view === "shelf" && left.instead && doc.blocks.some((b) => b.id === left.instead!.part) ? left.instead : undefined;
   const gathers = left.view === "shelf" && !instead ? left.gathers : undefined;
@@ -206,6 +207,8 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
   const fullText = () => t("Mehr als {n} Teile passen nicht. Entferne erst eins.", { n: maxParts });
   useEffect(() => { if (!glow) return; const timer = window.setTimeout(() => setGlow(null), 1600); return () => window.clearTimeout(timer); }, [glow]);
 
+  /** The ready-made ones, for whoever looks at an empty widget. */
+  const showReady = () => { setQuery(""); setFolder(null); setArea("templates"); shelf(); focusOn(".we-template"); };
   /** The profile as it is by now: a picture or a dialog of Windows takes its time, and something else may have changed meanwhile. */
   const newest = useRef(profile);
   useLayoutEffect(() => { newest.current = profile; });
@@ -462,7 +465,7 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
   return <EditorShell icon={Blocks} title={t("Eigenes Widget")} card={face} changed={changed || emptied || !!trial} saves={changed && !blank} canUndo={!!trial || emptied || steps.back > 0} canRedo={steps.forth > 0 && !blank} onUndo={() => undo()} onRedo={redo} onDone={done} onEscape={onEscape} said={said}
     settings={{ label: t("Ganzes Widget einstellen"), open: left.view === "widget", onToggle: () => { if (left.view === "widget") shelf(); else { settle(); setLeft({ view: "widget" }); } } }}
     left={(places, head) => <>
-      {left.view === "widget" ? <WidgetDetail custom={doc} empty={!!blank} templates={own.length} onBack={shelf} onKeep={keep} onExport={() => void saveFile()}
+      {left.view === "widget" ? <WidgetDetail custom={doc} empty={!doc.blocks.length} templates={own.length} onBack={shelf} onKeep={keep} onExport={() => void saveFile()}
         onLayout={(layout, columns) => { const { columns: _old, ...rest } = latest.current; put({ ...rest, layout, ...(layout === "grid" ? { columns: columns ?? 2 } : {}) }); }} />
         : open ? <PartDetail key={open.id} block={open} custom={doc} things={things} sizesOf={sizesOf(open.id)} plain={plain.includes(open.id)} full={full} across={drawn.length > 1 ? inOneRow(drawn) : doc.layout !== "column"} curve={lastReadings<Record<string, number[]>>(`custom ${widget.id}`)?.[open.id]} back={left.view === "part" ? left.back : undefined} onBack={() => { shelf(); focusPart(open.id); }} onRemove={() => remove(open.id)} onMove={(by) => move(open.id, by)}
           change={(change) => put(changePart(latest.current, open.id, (block) => { const next = change(structuredClone(block)); for (const key of Object.keys(block)) delete (block as unknown as Record<string, unknown>)[key]; Object.assign(block, next); }))}
@@ -485,9 +488,9 @@ export function WidgetEditor({ port, at, from, onClose }: WidgetEditorProps) {
       onTap={openPart} onLift={liftPart} onMove={(part, by) => move(part, by, settle())} onRemove={(part) => remove(part, settle())} onPlain={setPlain}
       above={trial ? <div className="we-title we-trial"><p>{t("So sähe es aus.")}</p><button type="button" className="we-quiet" onClick={leaveTrial}>{t("Zurück")}</button><button type="button" className="we-quiet we-yes" onClick={settle}>{t("Übernehmen")}</button></div>
         : <div className="we-title"><span aria-hidden="true">{t("Name")}</span><NameInput label={t("Name des Widgets")} value={title} maxLength={60} placeholder={t("Eigenes Widget")} onWrite={(text) => write((config) => { if (text.trim()) config.title = text; else delete config.title; })} /></div>}
-      empty={empty && <div className="we-empty"><Plus size={34} aria-hidden="true" /><strong>{places.upright ? t("Tippe unten an, was du sehen willst.") : t("Tippe links an, was du sehen willst.")}</strong></div>}
+      empty={empty && <Begin icon={Gauge} ask={t("Was willst du sehen?")} say={places.upright ? t("Tippe unten an, was du sehen willst.") : t("Tippe links an, was du sehen willst.")} upright={places.upright} there={t("Es steht hier")} change={t("Antippen ändert es")} />}
       below={!held && notice ? <div className="we-foot we-notice"><span>{notice.text}</span>{notice.undo && <button type="button" className="we-link" onClick={() => undo(notice.undo!.steps)}>{t("Rückgängig")}</button>}</div>
-        : !places.flat && <p className="we-foot we-lead">{held ? (held.bin ? t("Loslassen entfernt es.") : lands !== null ? t("Loslassen legt es hier ab.") : t("Zieh es auf dein Widget.")) : trial ? t("Es gilt, sobald du weitermachst. „Zurück“ lässt alles, wie es war.") : full && left.view === "shelf" && !instead && area !== "templates" ? fullText() : empty ? t("Dein Widget auf dem Dashboard bleibt so lange wie vorher.") : open || instead ? t("Zieh die Teile, um sie zu sortieren.") : places.upright ? t("Unten antippen fügt hinzu. Ein Teil antippen ändert es.") : t("Links antippen fügt hinzu. Ein Teil antippen ändert es.")}</p>} />}>
+        : !places.flat && (empty && !emptied && !held ? <p className="we-foot we-lead">{area !== "templates" && <>{t("Keine Idee?")}<button type="button" className="we-link" onClick={showReady}>{t("Fertige ansehen")}</button></>}</p> : <p className="we-foot we-lead">{held ? (held.bin ? t("Loslassen entfernt es.") : lands !== null ? t("Loslassen legt es hier ab.") : t("Zieh es auf dein Widget.")) : trial ? t("Es gilt, sobald du weitermachst. „Zurück“ lässt alles, wie es war.") : full && left.view === "shelf" && !instead && area !== "templates" ? fullText() : empty ? t("Dein Widget auf dem Dashboard bleibt so lange wie vorher.") : open || instead ? t("Zieh die Teile, um sie zu sortieren.") : places.upright ? t("Unten antippen fügt hinzu. Ein Teil antippen ändert es.") : t("Links antippen fügt hinzu. Ein Teil antippen ändert es.")}</p>)} />}>
     {held && createPortal(<div ref={ghost} className="we-ghost" aria-hidden="true">{held.picture}</div>, layer() ?? document.body)}
     {importing && <WidgetImportPreview widget={importing.widget} onCancel={() => { setImporting(null); importing.file.done(); }} onLoad={() => {
       const { file, widget: loaded, entries } = importing;

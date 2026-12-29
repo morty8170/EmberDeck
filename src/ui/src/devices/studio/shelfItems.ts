@@ -6,6 +6,7 @@ import "../../locales/en-studio-shelf";
 import { sampleCustom } from "../../custom";
 import type { Template } from "../../dialogs/libraryCatalog";
 import { setupState, type Presence } from "../../dialogs/librarySetup";
+import { isBare } from "../../editor/emptyStart";
 import { nameWidth } from "../../evenRow";
 import { labels, msg, t } from "../../i18n";
 import { widgetCatalog } from "../../profile";
@@ -86,10 +87,10 @@ const customConfig = (): WidgetConfig => {
 };
 export type Configs = Readonly<Partial<Record<WidgetKind, WidgetConfig>>>;
 /** How the person has set up each kind already: the first widget of it on `pages` counts. One that was only put there and
- * never changed says nothing. */
+ * never changed says nothing, one that is still to be filled neither. */
 export function ownConfigs(pages: readonly Page[]): Configs {
   const own: Partial<Record<WidgetKind, WidgetConfig>> = {};
-  for (const { kind, config } of pages.flatMap((page) => page.widgets)) if (!own[kind] && Object.keys(config).length) own[kind] = config;
+  for (const { kind, config } of pages.flatMap((page) => page.widgets)) if (!own[kind] && Object.keys(config).length && !isBare(kind, config)) own[kind] = config;
   return own;
 }
 function kindItem(kind: WidgetKind, own: Configs): ShelfItem {

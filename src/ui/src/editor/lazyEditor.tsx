@@ -1,7 +1,7 @@
 // The editors load when they are first needed (lazyPart.tsx), never with the start and never on a phone or tablet.
 import { useContext, createContext, type ComponentProps, type ReactNode } from "react";
 import { t } from "../i18n";
-import { lazyPart } from "../lazyPart";
+import { inCard, lazyPart } from "../lazyPart";
 import { notOnPhone } from "../notOnPhone";
 import { Dialog } from "../dialogs/Dialog";
 import type { CardMenu as CardMenuPart } from "./CardWays";
@@ -25,6 +25,8 @@ export function CardMenu(props: ComponentProps<typeof CardMenuPart>) {
 /** An extra on the card while the layout is arranged; when its file is missing, the menu from the same file says so. */
 export const CardPlus = lazyPart(notOnPhone("editor/CardWays.tsx", () => import("./CardWays").then((m) => m.CardPlus)), { frame: () => null });
 export const CardPencil = lazyPart(notOnPhone("editor/CardWays.tsx", () => import("./CardWays").then((m) => m.CardPencil)), { frame: () => null });
+/** What stands on a card of these two kinds while it is empty, on the PC. */
+export const EmptyCard = lazyPart(notOnPhone("editor/CardWays.tsx", () => import("./CardWays").then((m) => m.EmptyCard)), inCard);
 const Part = lazyPart(notOnPhone("editor/PanelEditor.tsx", () => import("./PanelEditor").then((m) => m.PanelEditor)), {
   frame: (content, state) => (state === "waiting" ? null : <Frame>{content}</Frame>),
 });

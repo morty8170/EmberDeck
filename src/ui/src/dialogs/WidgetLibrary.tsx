@@ -1,6 +1,7 @@
 // The catalog mounts inert miniatures near the viewport; they ask the host for nothing (a widget that would have to is
 // only drawn, CatalogSketch.tsx). The detail pane uses the target raster and real data. Phones and tablets have a shelf of
 // their own (devices/studio/Shelf.tsx).
+import "../locales/en-editors";
 import "../locales/en-remote-pc";
 import "../locales/en-settings35";
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
@@ -14,7 +15,8 @@ import { changePage, type LayoutTarget } from "../layoutTarget";
 import type { Mode, Page, Widget, WidgetConfig } from "../types";
 import { WidgetIcon } from "../widgets";
 import { lastInputWasTouch } from "../inputKind";
-import { editorKind, editWidget } from "../editor/entrances";
+import { emptyStart } from "../editor/emptyStart";
+import { editWidget } from "../editor/entrances";
 import { labels, locale, msg, t } from "../i18n";
 import { openSettingsTab } from "../IntegrationGuide";
 import { evenRow } from "../evenRow";
@@ -214,14 +216,15 @@ export function WidgetLibrary({
   }, [entryKey, settled, split]);
   const live = !!entry && (settled === entryKey || !split);
 
-  // One that is put together by hand opens its editor at once, with the ready-made ones first.
-  const edit = (id: string) => { if (entry && editorKind(entry.kind) && !entry.template && !device) window.setTimeout(() => editWidget({ id, at: "templates" })); };
+  // One that is filled by hand starts empty, whatever the example shows, and its editor opens at once.
+  const bare = entry && !entry.template ? emptyStart(entry.kind) : null, begins = () => bare ?? structuredClone(config);
+  const edit = (id: string) => { if (bare && !device) window.setTimeout(() => editWidget({ id })); };
   // The separate button explicitly opts into changing the other orientation, which is not in view: the message says so
   // and brings every card back to its place.
   const fitHere = () => {
     if (!rearranged || !entry) return;
     const id = uid();
-    const placed = rearranged.map((w) => w.id === previewId ? { ...w, id, config: structuredClone(config) } : w);
+    const placed = rearranged.map((w) => w.id === previewId ? { ...w, id, config: begins() } : w);
     let before: Widget[] = [];
     target.write(changePage(pageId, (pg) => { before = structuredClone(pg.widgets); return { ...pg, widgets: placed }; }), { adding: true });
     const undo = () => {
@@ -243,7 +246,7 @@ export function WidgetLibrary({
   };
   const add = () => {
     if (!entry || !size) return;
-    const widget: Widget = { ...newWidget(entry.kind, 0, 0, unit), config: structuredClone(config) };
+    const widget: Widget = { ...newWidget(entry.kind, 0, 0, unit), config: begins() };
     const placed = placeNew(current.widgets, { ...widget, ...size.land }, size, sizeTarget);
     if (placed) { target.write(changePage(pageId, (pg) => ({ ...pg, widgets: placed })), { adding: true }); onClose(); edit(widget.id); return; }
     if (!canAddPage) { toast(noRoomText); return; }
@@ -408,6 +411,7 @@ export function WidgetLibrary({
         {live ? <LivePreview widget={shownWidget} raster={raster} gap={target.gap} area={mapArea} label={entry.name} />
           : <PreviewStandIn widget={shownWidget} label={entry.name} />}
         <p className="library-summary" id={summaryId}>{summary}</p>
+        {bare && <p className="library-summary library-bare">{t("Startet leer. Was drauf soll, suchst du dir gleich aus.")}</p>}
       </div>
       <div className="library-controls" key={entry.id}>
         <div className="library-size-row">

@@ -75,6 +75,36 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); heard.clear(); vi.restoreAllMocks(); setLanguage("de"); document.documentElement.removeAttribute("data-ring"); });
 
+describe("an empty card", () => {
+  const steps = () => [...document.querySelectorAll(".we-empty li")].map((li) => li.textContent);
+  it("shows in three small pictures how it is filled; the first tap makes a button and they are gone", async () => {
+    await open(three(), { shortcutIds: [] });
+    expect([...document.querySelectorAll(".we-empty > :is(p, strong)")].map((one) => one.textContent)).toEqual(["Tippe unten an, was der erste Knopf tun soll.", "Was soll dein erster Knopf tun?"]);
+    expect(steps()).toEqual(["Unten antippen", "Der Knopf ist da", "Antippen ändert ihn"]);
+    await take("Browser");
+    expect([labels(), document.querySelector(".we-empty")]).toEqual([["Browser"], null]);
+    // Taken back it is empty again and says so again.
+    await press("Rückgängig");
+    expect([own().config.shortcutIds, steps().length]).toEqual([[], 3]);
+  });
+  it("offers the buttons of the other cards, which are not put in by themselves", async () => {
+    await open(three(), { shortcutIds: [] }, [{}]);
+    expect(document.querySelector(".we-foot")!.textContent).toBe("Du hast schon Knöpfe.Ansehen");
+    await area("Tasten");
+    await press("Ansehen");
+    expect(getByRole("radio", "Apps").getAttribute("aria-checked")).toBe("true");
+    // They stand first now, and stay there while more are taken.
+    expect(document.querySelector(".we-board h3")!.textContent).toBe("Von deinen anderen Karten");
+    await take("Karte");
+    expect(labels()).toEqual(["Karte"]);
+    expect(document.querySelector(".we-board h3")!.textContent).toBe("Von deinen anderen Karten");
+  });
+  it("offers nothing where there is nothing", async () => {
+    await open([], { shortcutIds: [] });
+    expect(queryByRole("button", "Ansehen")).toBeNull();
+  });
+});
+
 describe("a new button", () => {
   it("takes one tap: an open program with its Windows icon, and it works at once", async () => {
     await open();

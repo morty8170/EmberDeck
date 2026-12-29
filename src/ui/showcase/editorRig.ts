@@ -57,7 +57,8 @@ async function pictures(browser: Browser): Promise<Record<string, string>> {
   await context.close();
   return made;
 }
-export async function open(browser: Browser, width: number, height: number, look: Look, profile = profileOf(look, height > width)) {
+/** `shown`: what stands on the dashboard once it is there. */
+export async function open(browser: Browser, width: number, height: number, look: Look, profile = profileOf(look, height > width), shown = ':is([gs-id="demo-custom"] .cw-block, [gs-id="demo-shortcuts"] .shortcut-button)') {
   if (profile.shortcuts.some(({ icon }) => icon?.startsWith("demo:"))) { const drawn = await pictures(browser); for (const one of profile.shortcuts) if (one.icon?.startsWith("demo:")) one.icon = drawn[one.icon.slice(5)]!; }
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: look.scale ?? 1, forcedColors: look.contrast ? "active" : "none", ignoreHTTPSErrors: true });
   context.setDefaultTimeout(15_000);
@@ -92,7 +93,7 @@ export async function open(browser: Browser, width: number, height: number, look
     view.postMessage = (request) => { if (request.method === "ui.error") console.log("ui.error " + JSON.stringify(request.args)); post(request); };
   });
   await page.goto("https://emberdeck.local/");
-  await page.waitForSelector(':is([gs-id="demo-custom"] .cw-block, [gs-id="demo-shortcuts"] .shortcut-button)', { state: "attached" });
+  await page.waitForSelector(shown, { state: "attached" });
   await page.waitForTimeout(3600);
   return { page, cdp: await context.newCDPSession(page), errors, close: () => context.close() };
 }

@@ -270,7 +270,7 @@ test("in „Handy & Tablet“ the card is the phone's own picture, and a change 
   await close();
 });
 
-test("a new own widget from the library opens on the ready-made ones and takes one with one tap", async () => {
+test("a new own widget from the library is empty and says how it goes; a ready-made one is two taps away", async () => {
   const { page, close } = await open(browser, 1540, 720, look);
   await page.evaluate(() => { window.dispatchEvent(new CustomEvent("emberdeck:edit-widget", { detail: { id: "nobody" } })); });
   await expect(layer(page)).toHaveCount(0);
@@ -281,7 +281,10 @@ test("a new own widget from the library opens on the ready-made ones and takes o
   await page.locator("[data-entry]").first().click();
   await page.locator('.library-dialog .primary-button').last().click();
   await expect(layer(page)).toBeVisible();
-  await expect(page.locator(".we-template").first()).toBeVisible();
+  await expect(page.locator(".we-empty li")).toHaveCount(3);
+  await expect(page.locator(".we-empty li").first()).toBeVisible();
+  await expect(page.locator(".we-template")).toHaveCount(0);
+  await page.locator(".we-lead .we-link", { hasText: "Fertige ansehen" }).click();
   await page.locator('.we-template[aria-label*="Internet"]').click();
   await expect(page.locator('.we-card [data-block]')).toHaveCount(3);
   await expect(page.locator('.we-title input')).toHaveValue("Internet");

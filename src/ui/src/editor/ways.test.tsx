@@ -10,6 +10,7 @@ vi.mock("../widgets", async (original) => {
   return { ...(await original<object>()), WidgetContent: ({ widget }: { widget: { id: string; config: { custom?: { blocks: { longAction?: unknown }[] } } } }) => {
     drawn.renders[widget.id] = (drawn.renders[widget.id] ?? 0) + 1;
     useEffect(() => { if (widget.id !== "own") return; drawn.mounts++; drawn.now++; return () => { drawn.now--; }; }, [widget.id]);
+    if (widget.id === "bare") return createElement("div", { className: "empty-begin" }, createElement("button", { className: "setup-cta" }, "Los"));
     return createElement("p", { "data-hold": widget.id === "held" ? "" : undefined }, widget.id);
   } };
 });
@@ -115,6 +116,18 @@ describe("while the layout is arranged", () => {
     await act(async () => { pencil.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, pointerType: "touch" })); });
     await click(pencil);
     expect(asked.map(({ id }) => id)).toEqual(["own"]);
+  });
+  it("the large button of an empty card leads into its editor then, too", async () => {
+    for (const kind of ["shortcuts", "custom"] as const) {
+      asked.length = 0;
+      await grid(page(widget(kind, "bare", 0, { custom: undefined })), { editing: true });
+      // The card itself takes no taps meanwhile: it can be moved. A button of its own lies over the one that is seen.
+      const plus = document.querySelector<HTMLElement>('[gs-id="bare"] > .card-plus')!;
+      expect(plus.hidden).toBe(false);
+      await click(plus);
+      expect(asked.map(({ id }) => id)).toEqual(["bare"]);
+      cleanup();
+    }
   });
   it("own widgets carry a pencil, others do not, and in everyday use there is none", async () => {
     const both = page(widget("custom", "own", 0), widget("clock", "clock", 3));

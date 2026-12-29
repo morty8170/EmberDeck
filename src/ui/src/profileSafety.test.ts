@@ -12,6 +12,20 @@ import type { CustomWidget } from "./custom";
 
 const copy = (p: Profile) => JSON.parse(JSON.stringify(p)) as Profile;
 
+describe("an own widget with nothing in it yet", () => {
+  it("is saved and read as it is; one whose content is broken is not", () => {
+    const p = defaultProfile(), bare = { ...newWidget("custom"), id: "bare", config: {} };
+    p.layouts.standard[0].widgets = [bare];
+    expect(() => validateProfile(copy(p))).not.toThrow();
+    expect(loadRepairedProfile(copy(p))).toMatchObject({ repairs: [], profile: { layouts: { standard: [{ widgets: [{ id: "bare", kind: "custom", config: {} }] }] } } });
+    for (const custom of [null, {}, { layout: "row", blocks: [] }]) {
+      p.layouts.standard[0].widgets = [{ ...bare, config: { custom: custom as never } }];
+      expect(() => validateProfile(copy(p)), JSON.stringify(custom)).toThrow();
+      expect(loadRepairedProfile(copy(p)).repairs, JSON.stringify(custom)).toContain("widget:custom");
+    }
+  });
+});
+
 describe("tolerant loading", () => {
   it("keeps a profile with an unknown widget kind and drops only that widget", () => {
     const p = defaultProfile();
