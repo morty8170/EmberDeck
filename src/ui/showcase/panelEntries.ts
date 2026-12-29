@@ -4,8 +4,9 @@
 import { clockDesigns, clockDials, withDesign, withFace } from "../src/clock/clockConfig";
 import { sampleCustom, type Block, type CustomWidget, type DataSource } from "../src/custom";
 import { widgetCatalog } from "../src/profile";
+import type { CapturePlace, CaptureScreen, CaptureState } from "../src/capture/captureTypes";
 import { controlTiles, type Notification, type PendingRequest, type Profile, type Shortcut, type Snapshot, type WidgetConfig, type WidgetKind } from "../src/types";
-import type { DemoBundle } from "./demo-data";
+import { appIcons, demoPhone, headsetSound, type DemoBundle } from "./demo-data";
 
 /** What the page is told instead of the demo data. */
 export interface State {
@@ -34,6 +35,66 @@ export interface Entry {
   settings?: Partial<Profile["settings"]>;
   /** A state beside the usual one: left out by -Quick. */
   extra?: true;
+}
+
+/** "Vom Handy" in every state the host has a word for (phone/phoneState.ts), from nothing set up to more than fits. */
+export function phoneStates(de: boolean): { name: string; part: Required<Pick<Snapshot, "phone" | "files">>; config?: WidgetConfig }[] {
+  type Notices = NonNullable<Snapshot["phone"]>; type Files = NonNullable<Snapshot["files"]>; type Item = NonNullable<Notices["items"]>[number]; type Received = Files["list"][number];
+  const demo = demoPhone(de), at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+  const notice = (id: number, app: string, kind: string, title: string | null, text: string | null, minutes = id * 7): Item => ({ id: `phone:${id}`, app, kind, title, text, at: at(minutes), read: id > 3, alert: 0 });
+  const phone = (items: Item[], more: Partial<Notices> = {}): Notices => ({ way: "ready", locked: false, count: items.length, items, ...more });
+  const file = (id: string, name: string, kind: Received["kind"], picture = kind === "photo"): Received => ({ id, name, kind, size: 2_400_000, at: at(5), picture });
+  const files = (list: Received[], more: Partial<Files> = {}): Files => ({ way: "ready", folder: "fine", running: [], list, count: list.length, photos: list.filter((f) => f.kind === "photo").length, videos: list.filter((f) => f.kind === "video").length, more: false, ...more });
+  const covers = ["demo-lantern", "demo-tide", "demo-orchard", "demo-rally", "demo-skyline", "demo-tower"], photos = (count: number, picture = true) => Array.from({ length: count }, (_, i) => ({ ...file(`${covers[i % covers.length]}~${i}`, `IMG_${2041 - i}.jpg`, "photo"), picture }));
+  const other = [file("d1", de ? "Rechnung Dezember.pdf" : "Invoice December.pdf", "document"), file("d2", "Video 2026-12-28.mp4", "video"), file("d3", de ? "Sprachnotiz.m4a" : "Voice note.m4a", "audio"), file("d4", "Backup.zip", "archive")];
+  const none = files([]), quiet = phone([]);
+  const many = de ? [notice(1, "Chat", "message", "Familie", "Essen um sieben?"), notice(2, "Mail", "mail", "Praxis am Park", "Ihr Termin am Montag um 9 Uhr"), notice(3, "Chat", "message", "Anna", "Bin in zehn Minuten da"), notice(4, "Telefon", "missed", "Werkstatt", "Verpasster Anruf"),
+    notice(5, "Kalender", "calendar", "Zahnarzt", "Heute, 15:30"), notice(6, "Chat", "message", "Ben", "Hast du die Karten?"), notice(7, "Mail", "mail", "Bibliothek", "Zwei Bücher sind bald fällig"), notice(8, "Erinnerungen", "reminder", "Wäsche", "Jetzt aufhängen"), notice(9, "Fotokreis", "social", "Mia", "gefällt dein Bild")]
+    : [notice(1, "Chat", "message", "Family", "Dinner at seven?"), notice(2, "Mail", "mail", "Park Surgery", "Your appointment on Monday at 9"), notice(3, "Chat", "message", "Anna", "There in ten minutes"), notice(4, "Phone", "missed", "Garage", "Missed call"),
+    notice(5, "Calendar", "calendar", "Dentist", "Today, 15:30"), notice(6, "Chat", "message", "Ben", "Do you have the tickets?"), notice(7, "Mail", "mail", "Library", "Two books are due soon"), notice(8, "Reminders", "reminder", "Laundry", "Hang it up now"), notice(9, "Photo circle", "social", "Mia", "likes your picture")];
+  const long = [notice(1, "Eine App mit einem ungewöhnlich langen Namen", "message", "Donaudampfschifffahrtsgesellschaftskapitänsverein Oberammergau e. V.", "Die Jahreshauptversammlung findet am kommenden Donnerstag im großen Saal statt; bitte bringt eure Mitgliedsausweise, die unterschriebenen Vollmachten und gute Laune mit. ".repeat(2).slice(0, 299)),
+    notice(2, "Mail", "mail", "vorname.nachname-mit-sehr-langer-adresse@example.com", "https://example.com/ein/sehr/langer/pfad/ohne/jede/luecke/und/noch/viel/laenger/als/gedacht")];
+  const app = (name: string, count: number) => ({ app: name, count });
+  const way = (which: Notices["way"]) => ({ phone: phone([], { way: which }), files: files([], { way: which }) });
+  return [
+    { name: "none", part: way("none") }, { name: "off", part: way("off") }, { name: "denied", part: way("denied") }, { name: "empty", part: { phone: quiet, files: none } },
+    { name: "empty-denied", part: { phone: phone([], { way: "denied" }), files: none } }, { name: "empty-app", part: { phone: phone([], { way: "app" }), files: none } }, { name: "app", part: { phone: phone([], { way: "app" }), files: none }, config: { phoneShows: "notices" } },
+    { name: "one", part: { phone: phone(many.slice(0, 1)), files: none } }, { name: "one-both", part: { phone: phone(many.slice(0, 1)), files: files(photos(1)) } }, { name: "three", part: { phone: phone(many.slice(0, 3)), files: demo.files } },
+    { name: "many", part: { phone: phone(many), files: files([...photos(20), ...other], { count: 214, photos: 196, videos: 9 }) } }, { name: "notices-many", part: { phone: phone(many), files: files([], { way: "denied" }) } }, { name: "notices-only", part: { phone: phone(many.slice(0, 4)), files: demo.files }, config: { phoneShows: "notices" } },
+    { name: "photo", part: { phone: quiet, files: files(photos(1)) } }, { name: "photos", part: { phone: quiet, files: files(photos(5)) } }, { name: "photos-many", part: { phone: quiet, files: files(photos(24), { count: 500, photos: 500, more: true }) } },
+    { name: "coming-many", part: { phone: quiet, files: files(photos(24), { count: 214, photos: 213, videos: 1, running: [{ id: "u1", name: "Film.mp4", kind: "video", size: 90_000_000, received: 43_000_000 }] }) } },
+    { name: "mixed", part: { phone: phone(many.slice(0, 2)), files: files([...other.slice(0, 2), ...photos(3)]) } }, { name: "others", part: { phone: quiet, files: files(other) } }, { name: "files-only", part: { phone: phone(many), files: files([...photos(3), other[0]]) }, config: { phoneShows: "files" } },
+    { name: "coming", part: { phone: phone(many.slice(0, 2)), files: files(photos(2), { running: [{ id: "u1", name: "IMG_2042.jpg", kind: "photo", size: 4_000_000, received: 1_800_000 }] }) } },
+    { name: "coming-first", part: { phone: quiet, files: files([], { running: [{ id: "u1", name: "IMG_2042.jpg", kind: "photo", size: 4_000_000, received: 1_800_000 }, { id: "u2", name: other[0].name, kind: "document", size: 9_000_000, received: 0 }] }) } },
+    { name: "no-picture", part: { phone: quiet, files: files(photos(4, false)) } },
+    { name: "folder", part: { phone: quiet, files: files([], { folder: "missing" }) } }, { name: "folder-both", part: { phone: phone(many.slice(0, 2)), files: files(photos(3), { folder: "programs" }) } },
+    { name: "locked", part: { phone: { way: "ready", locked: true, count: 6, apps: [app("Chat", 4), app("Mail", 1), app(de ? "Kalender" : "Calendar", 1)] }, files: demo.files } },
+    { name: "name-only", part: { phone: phone([notice(1, "Chat", "message", null, null), notice(2, "Mail", "mail", null, null)]), files: none } },
+    { name: "long", part: { phone: phone(long), files: files([file("d1", "Ein_Dateiname_der_einfach_nicht_mehr_aufhören_will_und_noch_länger_wird_als_alle_anderen.pdf", "document"), ...photos(1)]) } },
+    { name: "rtl", part: { phone: phone([notice(1, "Chat", "message", "عائلة", "هل العشاء في السابعة مساءً اليوم في البيت أم في المطعم؟"), notice(2, "Mail", "mail", "משפחה", "ארוחת ערב בשבע?")]), files: files([file("d1", "فاتورة ديسمبر.pdf", "document"), ...photos(2)]) } },
+    { name: "emoji", part: { phone: phone([notice(1, "Chat", "message", "👨‍👩‍👧 Familie", "🎉🎂🥳 Heute Abend! 🍕"), notice(2, "Chat", "message", "🐈", "👍🏽")]), files: files(photos(3)) } },
+  ];
+}
+/** The capture card with one screen to five, EmberDeck's own among them, and in every state a key or the last picture can have. */
+function captureEntries({ captures: { state, items } }: DemoBundle): Omit<Entry, "extra">[] {
+  const screens = (...places: CapturePlace[]): CaptureScreen[] => places.map((place, i) => ({ monitor: `demo-${i}`, place, number: i + 1, key: `${i + 1}`.padStart(16, "0"), main: !i }));
+  const keys = (count: number) => ["screen:main", ...Array.from({ length: count - 1 }, (_, i) => `screen:${`${i + 2}`.padStart(16, "0")}`)];
+  const fifth = keys(5)[4], none: Partial<CaptureState> = { last: null, count: 0 }, two = screens("left", "right"), id = items[0].id, later = Date.now() + 3_600_000; // stays "just now" while the bench looks
+  const entry = (name: string, places: CapturePlace[], count: number, more: Partial<CaptureState> = {}, list = more.count === 0 ? [] : items): Omit<Entry, "extra"> => ({ label: `capture:${name}`, kind: "capture", config: { captureKeys: keys(count) },
+    state: () => ({ patch: { capture: { ...state, screens: screens(...places), ...more } }, answers: { "capture.list": { items: list } } }) });
+  const on = (name: string, more: Partial<CaptureState>, list?: typeof items) => entry(name, ["left", "right"], 2, more, list);
+  return [
+    entry("first", ["only"], 1, none), entry("one", ["only", "deck"], 1), entry("own", ["only", "deck"], 2), entry("two", ["left", "right"], 2), entry("above", ["top", "bottom"], 2), entry("three", ["left", "middle", "right"], 3),
+    entry("three-own", ["left", "middle", "right", "deck"], 4), entry("five", ["number", "number", "number", "number", "number"], 5), entry("five-own", ["number", "number", "number", "number", "number", "deck"], 6, none),
+    on("locked", { last: null, since: later }), on("picture", { busy: { kind: "shot", key: "screen:main", at: later, id: items[1].id } }), on("saving", { busy: { kind: "shot", key: "screen:main", at: 1, id: items[1].id }, last: null }),
+    on("saved", { result: { key: "screen:main", at: later, id, copied: true } }), on("not-copied", { result: { key: "screen:main", at: later, id, copied: false } }), on("black", { result: { key: "screen:main", at: later, id, copied: true }, last: { ...items[0], black: true } }),
+    on("failed", { result: { key: "screen:main", at: 1, error: "failed" } }), on("unsaved", { result: { key: "screen:main", at: 1, error: "refused" }, waiting: { kind: "shot", key: "screen:main", until: later, error: "refused" } }),
+    on("missing", { screens: [two[0]], missing: [two[1].key!] }), on("unknown", { screens: [two[0]] }), on("impossible", { shots: "remoteSession", ...none }), on("away", { last: { ...items[0], away: true } }, items.map((item) => ({ ...item, away: true as const }))),
+    // The last of five, which small cards show only behind "+2" or their door: that tile answers for it.
+    ...([["five-saved", { result: { key: fifth, at: later, id, copied: true } }], ["five-not-copied", { result: { key: fifth, at: later, id, copied: false } }], ["five-failed", { result: { key: fifth, at: 1, error: "failed" } }]] as [string, Partial<CaptureState>][])
+      .map(([name, more]) => entry(name, ["number", "number", "number", "number", "number"], 5, more)),
+    on("game", { game: true }), { label: "capture:loading", kind: "capture", config: {}, state: () => ({ patch: { capture: null } }) },
+  ];
 }
 
 /** The HDR card with one screen to five, and in every state the host has a word for (HdrService); null: not read yet. */
@@ -148,7 +209,10 @@ export function panelEntries(bundle: DemoBundle, lang: "de" | "en"): Entry[] {
   /** Sound with names as long as Windows' and programs' own: the first output plays, one channel per program. */
   const sound = (outputs: string[], apps: string[]) => patch({ audio: {
     devices: [...outputs.map((name, i) => ({ ...devices[0], id: i ? `long-${i}` : devices[0].id, name, active: !i })), { ...devices[2], name: de ? "Mikrofon (Demo Headset Pro Wireless)" : "Microphone (Demo Headset Pro Wireless)" }],
-    sessions: apps.map((name, i) => ({ ...sessions[0], id: `long-app-${i}`, name, pid: 300 + i, volume: [.8, .65, .4, 1, .05, .3][i % 6], mute: i === 2 })) } });
+    levels: true, sessions: apps.map((name, i) => ({ ...sessions[0], id: `long-app-${i}`, name, title: name, icon: i % 2 ? null : sessions[0].icon, pid: 300 + i, volume: [.8, .65, .4, 1, .05, .3][i % 6], mute: i === 2 })) } });
+  /** Programs of one output, all heard; names of one and two words, one without an icon. */
+  const programs = ([["Skyline Drift", appIcons.game], ["Demo Chat", appIcons.chat], ["Musik", appIcons.player], ["Browser", appIcons.browser], [de ? "Aufnahmestudio" : "Recording Studio", null], ["Podcast", null]] as const)
+    .map(([title, icon], i) => ({ ...sessions[0], id: `app-${i}`, name: title, title: de || title !== "Musik" ? title : "Music", icon, pid: 400 + i, volume: [.65, .8, .5, 1, .35, .05][i], game: i === 0, mic: i === 1 }));
   const longOutputs = de ? ["Digitalausgang mit Raumklang (Demo High Definition Audio)", "Kopfhörer im Wohnzimmer (Demo Headset Pro Wireless)", "Lautsprecher (Demo Audio)"]
     : ["Digital Output with Virtual Surround (Demo High Definition Audio)", "Living Room Headphones (Demo Headset Pro Wireless)", "Speakers (Demo Audio)"];
   const longApps = de ? ["Demo-Aufnahmestudio Professional", "The Long Road Beyond the Northern Mountains", "Bildschirmübertragung", "Musik"] : ["Demo Recording Studio Professional", "The Long Road Beyond the Northern Mountains", "Videoconferencing", "Music"];
@@ -173,7 +237,15 @@ export function panelEntries(bundle: DemoBundle, lang: "de" | "en"): Entry[] {
     ...[1, 2, 4, 8].map((count) => ({ label: `discord:favorites-${count}`, kind: "discord" as const, config: {}, state: patch({ discord: { ...snapshot.discord, voice: null }, discordSpeaking: [] }),
       settings: { discordFavorites: times(count, (i) => ({ id: `22${i}`, name: (de ? ["Allgemein", "Spieleabend", "Musik", "Besprechung Projektgruppe", "Lernen", "Kino", "Ruheraum", "Werkstatt am Samstag"] : ["General", "Game night", "Music", "Project group meeting", "Study", "Cinema", "Quiet room", "Saturday workshop"])[i], guildId: "3001", guildName: "Demo server" })) } })),
     { label: "discord:setup", kind: "discord", config: {}, state: patch({ discord: { ready: false }, discordSpeaking: [] }) },
-    { label: "mixer:many", kind: "mixer", config: { mixerMode: "all" }, state: patch({ audio: { devices, sessions: [...sessions, ...["Videokonferenz", "Browser", "Mail", "Music production suite"].map((name, i) => ({ ...sessions[0], id: `more-${i}`, name, pid: 200 + i, volume: .2 + i * .2 }))] } }) },
+    // The mixer: a headset program with a game, a call and music; the same silent; one, two and six programs; muted; without a
+    // microphone, a title line, any output; every program with "all apps", the system sounds among them.
+    { label: "mixer:headset", kind: "mixer", config: {}, state: patch({ audio: headsetSound(true, de) }) }, { label: "mixer:quiet", kind: "mixer", config: {}, state: patch({ audio: headsetSound(false, de) }) },
+    { label: "mixer:headset-all", kind: "mixer", config: { mixerMode: "all" }, state: patch({ audio: headsetSound(true, de) }) }, { label: "mixer:untitled", kind: "mixer", config: { hideTitle: true }, state: patch({ audio: headsetSound(true, de) }) },
+    ...[1, 2, 6].map((n) => ({ label: `mixer:${n}`, kind: "mixer" as const, config: {}, state: patch({ audio: { levels: true, devices, sessions: programs.slice(0, n) } }) })),
+    { label: "mixer:muted", kind: "mixer", config: {}, state: patch({ audio: { levels: true, devices: devices.map((d) => ({ ...d, mute: true })), sessions: programs.slice(0, 3).map((s, i) => ({ ...s, mute: i !== 1 })) } }) },
+    { label: "mixer:quiet-alone", kind: "mixer", config: {}, state: patch({ audio: { levels: true, devices: devices.filter((d) => d.flow === "Render").slice(0, 1), sessions: [] } }) },
+    { label: "mixer:none", kind: "mixer", config: {}, state: patch({ audio: { levels: true, devices: [], sessions: [] } }) },
+    { label: "mixer:many", kind: "mixer", config: { mixerMode: "all" }, state: patch({ audio: { levels: true, devices, sessions: [...sessions, ...["Videokonferenz", "Mail", "Music production suite"].map((name, i) => ({ ...sessions[0], id: `more-${i}`, name, title: name, icon: null, pid: 200 + i, volume: .2 + i * .2 }))] } }) },
     { label: "mixer:long", kind: "mixer", config: { mixerMode: "all" }, state: sound(longOutputs, longApps) }, { label: "audiodevices:long", kind: "audiodevices", config: {}, state: sound(longOutputs, []) },
     { label: "audiodevices:many", kind: "audiodevices", config: {}, state: patch({ audio: { sessions, devices: [...devices, ...[de ? "Lautsprecher (USB-Audio, 7.1)" : "Speakers (USB audio, 7.1)", "HDMI (Display 1)", "Studio monitor", "Bluetooth headset"]
       .map((name, i) => ({ ...devices[1], id: `more-${i}`, name }))] } }) },
@@ -206,6 +278,7 @@ export function panelEntries(bundle: DemoBundle, lang: "de" | "en"): Entry[] {
     // Windows names its power plans in its own language; a person adds more of them.
     ...[3, 7].map((count) => ({ label: `powerplan:${count}`, kind: "powerplan" as const, config: {}, state: patch({ powerPlan: { active: `plan-${count - 1}`, error: null, plans: (de ? ["Ausbalanciert", "Energiesparmodus", "Höchstleistung", "Ultimative Leistung", "Leise am Abend", "Spielen", "Videoschnitt und Rendern"]
       : ["Balanced", "Power saver", "High performance", "Ultimate Performance", "Quiet evenings", "Gaming", "Video editing and rendering"]).slice(0, count).map((name, i) => ({ id: `plan-${i}`, name, builtIn: i < 4 })) } }) })),
+    ...phoneStates(de).map(({ name, part, config = {} }) => ({ label: `phone:${name}`, kind: "phone" as const, config, state: patch(part) })),
     ...hdrStates().map(({ name, hdr }) => ({ label: `hdr:${name}`, kind: "hdr" as const, config: {}, state: patch({ hdr }) })),
     { label: "limits:manual", kind: "limits", config: {}, settings: { claudeLimitsAuto: false } },
     { label: "agents:idle", kind: "agents", config: { agent: "codex" }, state: patch({ codex: { ...snapshot.codex, sessions: [] } }) },
@@ -214,6 +287,7 @@ export function panelEntries(bundle: DemoBundle, lang: "de" | "en"): Entry[] {
     { label: "agents:none", kind: "agents", config: { agent: "claude" }, state: patch({ claude: { ...snapshot.claude, sessions: [], limits: null, status: "Nicht verbunden", installed: false } }) },
     ...(["agents", "notifications"] as const).map((kind) => ({ label: `${kind}:asking`, kind, config: kind === "agents" ? { agent: "codex" as const } : {}, state: () => ({ requests: [{ key: "request-1", agent: "Codex", connectionId: "demo",
       sessionId: snapshot.codex.sessions[0].id, project: "Demo", method: "item/commandExecution/requestApproval", payload: { command: "npm test" }, choices: ["accept", "decline"], createdAt: new Date().toISOString(), stale: false }] }) })),
+    ...captureEntries(bundle),
     { label: "photos:screenshots", kind: "photos", config: photos, state: answer("photos.list", { found: false, exists: true, unsupported: 0, missing: 0, items: [], kept: true }) },
     { label: "photos:none", kind: "photos", config: {} }, { label: "github:none", kind: "github", config: {} },
     { label: "weather:none", kind: "weather", config: {}, settings: { weather: { enabled: false, name: "", latitude: 0, longitude: 0, unit: "celsius" } } },

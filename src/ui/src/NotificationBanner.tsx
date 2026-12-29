@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { Bell, Bot, ChartCandlestick, Cpu, House, ShieldAlert, Sparkles, Timer as TimerIcon, Trash2, X, type LucideIcon } from "lucide-react";
+import { Bell, Bot, ChartCandlestick, Cpu, House, ShieldAlert, Smartphone, Sparkles, Timer as TimerIcon, Trash2, X, type LucideIcon } from "lucide-react";
 import type { Notification } from "./types";
 import { locale, t } from "./i18n";
 import { toastDuration, type ToastAction } from "./toastQueue";
@@ -14,6 +14,8 @@ const sourceIcons: Record<string, LucideIcon> = {
   Kurse: ChartCandlestick,
   // Parts of EmberDeck that Windows blocks (host SecurityCheck); no pop-up unless this source is switched on.
   Windows: ShieldAlert,
+  // A phone's notification (phone/PhoneDesk.tsx).
+  "Vom Handy": Smartphone,
 };
 export function SourceIcon({ source }: { source: string }) {
   const Icon = sourceIcons[source] ?? Bell;
@@ -90,11 +92,13 @@ type Phase = "enter" | "shown" | "up" | "right";
  * Banner in the style of a phone notification: drops in from the top, swipe up or the X hides it
  * (it stays in the notification list), swipe right deletes it, tap opens the list. It stays while the mouse is
  * over it or it has the keyboard focus. `over`: its occasion has passed (an answered question, no longer in the list): it
- * leaves by itself, once no finger holds it.
+ * leaves by itself, once no finger holds it. `from`: the app on a phone it came from; its texts were written by somebody else
+ * then and are shown as they are, never through t().
  */
-export function NotificationBanner({ item, seconds, over = false, onHide, onDelete, onOpen }: {
-  item: Notification; seconds: number; over?: boolean; onHide: () => void; onDelete: () => void; onOpen: () => void;
+export function NotificationBanner({ item, seconds, over = false, from, onHide, onDelete, onOpen }: {
+  item: Notification; seconds: number; over?: boolean; from?: string; onHide: () => void; onDelete: () => void; onOpen: () => void;
 }) {
+  const say = from === undefined ? t : (text: string) => text;
   const [phase, setPhase] = useState<Phase>("enter");
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -140,16 +144,16 @@ export function NotificationBanner({ item, seconds, over = false, onHide, onDele
         <SourceIcon source={item.source} />
         <div className="banner-text">
           <div className="banner-meta">
-            <span>{t(item.source)}</span>
+            <span>{t(item.source)}{from !== undefined && from !== item.title && <> · <bdi>{from}</bdi></>}</span>
             {item.priority === "high" && <span className="banner-flag">{t("Wichtig")}</span>}
             <time dateTime={item.time}>{relativeTime(item.time)}</time>
           </div>
-          <strong>{t(item.title)}</strong>
-          {item.message && <p>{t(item.message)}</p>}
+          <strong dir="auto">{say(item.title)}</strong>
+          {item.message && <p dir="auto">{say(item.message)}</p>}
         </div>
         <button className="banner-close" data-no-swipe aria-label={t("Ausblenden")} title={t("Ausblenden")} onClick={() => leave("up")}><X size={18} aria-hidden="true" /></button>
         <span className="banner-actions" data-no-swipe>
-          <button className="banner-open" onClick={onOpen}>{t(item.title)} {" "}{t("öffnen")}</button>
+          <button className="banner-open" onClick={onOpen}>{say(item.title)} {" "}{t("öffnen")}</button>
           <button onClick={() => leave("right")}>{t("Löschen")}</button>
         </span>
       </div>

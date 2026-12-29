@@ -21,8 +21,10 @@
  * +4,000 (0.35: the prefixed properties iOS 17 needs, about 2.6 kB, vite.config.ts, and the solid surfaces of the Glass
  * design with less transparency; measured 525,026). CSS +1,500 (0.35.3: every hover and focus rule asks for the last input,
  * inputStates.ts; measured 529,597). Not raised for the three kinds of 0.36 (HDR, capture, "Vom Handy": names, symbols and
- * sizes; their cards load when first shown): measured JS 1,541,568 before and 1,543,850 after, CSS 529,680 and 529,755. */
-export const startBudget = { js: 1_571_000, css: 530_500 };
+ * sizes; their cards load when first shown): measured JS 1,541,568 before and 1,543,850 after, CSS 529,680 and 529,755. CSS
+ * +500 (0.36: the capture card stands in three shared lists, it has no title row and no pane of its own, 66 bytes on top of the
+ * reworked mixer; measured 530,546). */
+export const startBudget = { js: 1_571_000, css: 531_000 };
 /** The phone page: the panel's interface plus pairing, connection screens and the socket protocol (HMAC). About 10 %
  * above its first build (December 2026: JS 1,548,386, CSS 495,080; the panel's start then: JS 1,510,794). It loads
  * over the home network, once per visit. CSS +500 (lane L4's review round: the strip's island slot, cut text kept for
@@ -88,8 +90,20 @@ export const startBudget = { js: 1_571_000, css: 530_500 };
  * with its rows, widgets/DeviceAsk.tsx; measured JS 2,157,455, CSS 721,805; the panel's start stays within its budget. The
  * 9 kB can go again once the widget editor has a part of its own: then the marks need no place in shared modules).
  * JS +16,000 and CSS +6,500 (0.36: the HDR card, which a phone loads with the first such card (hdr/), with its sheet and its
- * states; measured JS 2,171,786, CSS 727,476). */
-export const remoteBudget = { js: 2_175_000, css: 729_000 };
+ * states; measured JS 2,171,786, CSS 727,476).
+ * JS +25,500 and CSS +8,000 (0.36, photos and files to the PC, remote/send: 20.8 kB of script and 6.0 kB of styles in a part that loads when the person opens it, never
+ * ahead for the road, but is counted here like every part a phone loads; the start itself grew by 4.7 kB and 0.9 kB for the
+ * menu row and what the transport tells apart; measured alone JS 2,170,829, CSS 728,297). JS +2,500 (0.36, the menu's way to the
+ * phone's notifications in the Android app, remote/NoticeEntry.tsx with its texts; measured on top of
+ * all above JS 2,198,825, CSS 734,950). JS +5,000 (0.36, files that are waiting are never lost without a word: what is kept for a
+ * page that is loaded anew, what has arrived is recognised, names shortened by measuring; measured JS 2,203,794).
+ * JS +4,500 (0.36, all of these merged with the mixer's words before the first audio state; measured JS 2,206,437).
+ * Not raised for the capture card (0.36): it is the PC's (notOnPhoneParts); a phone loads only its texts of the host, one
+ * action's name and, in App.tsx, the deck's message about a capture that went wrong.
+ * JS +3,000 (0.36, "Vom Handy" on the PC merged on top: its card, sheet, message and settings never load on a phone; what does is
+ * its option in the shared settings, its place in the search and a banner that leaves a text as it is; measured JS 2,211,064,
+ * CSS 728,468). */
+export const remoteBudget = { js: 2_213_000, css: 736_000 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path
@@ -118,8 +132,16 @@ export const notOnPhoneParts: readonly { module: string; why: string }[] = [
   { module: "widgets/DiscordPanel.tsx", why: "the Discord card of a page on the PC (widgets/Discord.tsx): a device has a card of its own (remote/DiscordCard.tsx)" },
   { module: "GuidePage.tsx", why: "the guide pages of the optional integrations (guidePages.tsx): opened from the settings and from cards of the PC only" },
   { module: "widgets/HomePanel.tsx", why: "the home switches of a page on the PC (extraWidgets.tsx): a device has tiles of its own (widgets/direct/EvenTiles.tsx, widgets/HomeDirect.tsx)" },
-  { module: "capture/CaptureCard.tsx", why: "the capture card of a page on the PC (widgets.tsx): a device shows that it stays on the PC (0.36 base)" },
+  { module: "widgets/MixerApps.tsx", why: "the mixer's list of programs (widgets/mixerAppsParts.tsx): programs are chosen at the PC, a device never writes the profile" },
+  { module: "capture/CaptureCard.tsx", why: "the capture card of a page on the PC (widgets.tsx): a device shows that it stays on the PC" },
+  { module: "capture/CaptureLayers.tsx", why: "what the capture card opens (capture/CaptureCard.tsx): the PC's, as the card" },
+  { module: "capture/CaptureCardSettings.tsx", why: "the capture card's own settings (dialogs/WidgetSettings.tsx): a card is set up on the PC" },
+  { module: "capture/CaptureSettings.tsx", why: "the settings area \"Aufnahme\": a device never opens the settings" },
+  { module: "capture/captureAnswer.ts", why: "how a screenshot ended, for a button on the PC (capture/shotAnswer.ts): a device gets the host's answer" },
   { module: "phone/PhoneCard.tsx", why: "\"Vom Handy\" (widgets.tsx): what a phone sent stays on the PC and never goes to a device" },
+  { module: "phone/PhoneDesk.tsx", why: "a phone's notification as a message on the PC's deck (App.tsx): no device ever gets one" },
+  { module: "phone/PhoneSheet.tsx", why: "the whole texts of a phone's notifications (phone/PhoneDesk.tsx): App has it on the PC only" },
+  { module: "phone/PhoneSettings.tsx", why: "the settings of \"Vom Handy\" (FeatureSettings.tsx): a device never shows that card" },
   { module: "CardTools.tsx", why: "the tools of a card in the layout editor (Grid.tsx): the panel's; a device never edits a layout" },
   { module: "editor/PanelEditor.tsx", why: "the editor of own widgets (editor/): App opens it on the PC only; a device never edits" },
   { module: "editor/StudioEditor.tsx", why: "the same editor over the window \"Handy & Tablet\" (devices/studio/Studio.tsx): the PC's" },

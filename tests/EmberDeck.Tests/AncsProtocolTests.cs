@@ -27,7 +27,8 @@ public sealed class AncsProtocolTests
         // One length too many shifts the whole answer.
         Assert.Equal(Hex("00 01000000 00"), AncsRequest.ForApp(1).Command);
         // 4,096 bytes of text: as much as a push message can hold, so its end is hardly ever missing.
-        Assert.Equal(Hex("00 01000000 01 F000 02 F000 03 0010 05"), AncsRequest.ForText(1).Command);
+        // In an order no other program has a reason to choose: what comes in another one is hardly the answer to this.
+        Assert.Equal(Hex("00 01000000 03 0010 05 02 F000 01 F000"), AncsRequest.ForText(1).Command);
         Assert.Equal(Hex("00 01000000 05"), AncsRequest.ForDate(1).Command);
         Assert.Equal([1, .. "com.example.app"u8, 0, 0], AncsRequest.ForName("com.example.app").Command);
         // A name that would end the text early, or none, cannot be asked for.
@@ -35,7 +36,7 @@ public sealed class AncsProtocolTests
         Assert.Throws<ArgumentException>(() => AncsRequest.ForName(""));
     }
 
-    private static readonly (byte Id, string Text)[] Full = [(1, "Familie"), (2, ""), (3, "Grüße 👋 um sieben?"), (5, "20261228T170000")];
+    private static readonly (byte Id, string Text)[] Full = [(3, "Grüße 👋 um sieben?"), (5, "20261228T170000"), (2, ""), (1, "Familie")];
 
     private static byte[] Answer(uint uid, params (byte Id, string Text)[] attributes)
     {
@@ -74,13 +75,34 @@ public sealed class AncsProtocolTests
         }
     }
 
+    /// <summary>In another order, or with characters no text should have, it may be somebody else's or hold a piece of it. The same
+    /// once more, byte for byte, is the phone's own.</summary>
     [Fact]
-    public void The_order_of_the_parts_is_free_and_every_part_must_be_there()
+    public void An_answer_in_doubt_counts_when_it_comes_a_second_time()
     {
-        var answer = new AncsAnswer(AncsRequest.ForText(7));
-        Assert.True(answer.Feed(Answer(7, [.. Full.Reverse()])));
-        IsFull(answer);
-        Assert.False(new AncsAnswer(AncsRequest.ForText(7)).Feed(Answer(7, Full[..3])));
+        foreach (var odd in new[] { Answer(7, [.. Full.Reverse()]), Answer(7, (3, "Hallo \u0001 Welt"), (5, ""), (2, ""), (1, "\u0000")) })
+            foreach (var size in new[] { 1, 20, 185 })
+            {
+                var first = new AncsAnswer(AncsRequest.ForText(7));
+                foreach (var piece in odd.Chunk(size)) first.Feed(piece);
+                Assert.False(first.Complete);
+                Assert.Equal(odd, first.Doubtful);
+                var second = new AncsAnswer(AncsRequest.ForText(7), first.Doubtful);
+                foreach (var piece in odd.Chunk(size)) second.Feed(piece);
+                Assert.True(second.Complete);
+                Assert.Null(second.Doubtful);
+                // Another one in doubt proves nothing; a clean one needs no proof.
+                var other = new AncsAnswer(AncsRequest.ForText(7), first.Doubtful);
+                Assert.True(other.Feed(Answer(7, (3, "Hallo \u0002"), (5, ""), (2, ""), (1, ""))));
+                Assert.False(other.Complete);
+                var clean = new AncsAnswer(AncsRequest.ForText(7), first.Doubtful);
+                Assert.True(clean.Feed(Answer(7, Full)));
+                IsFull(clean);
+            }
+        // Every part must be there.
+        var missing = new AncsAnswer(AncsRequest.ForText(7));
+        Assert.False(missing.Feed(Answer(7, Full[..3])));
+        Assert.Null(missing.Doubtful);
     }
 
     [Fact]
@@ -138,8 +160,9 @@ public sealed class AncsProtocolTests
                         else
                         {
                             // Asked again, the whole answer counts, whatever was held before.
-                            Assert.True(answer.Feed(mine), $"cut at {cut}");
-                            IsFull(answer);
+                            var again = answer.Doubtful == null ? answer : new AncsAnswer(AncsRequest.ForText(7), answer.Doubtful);
+                            Assert.True(again.Feed(mine), $"cut at {cut}");
+                            IsFull(again);
                         }
                     }
     }
@@ -150,7 +173,7 @@ public sealed class AncsProtocolTests
         static bool Cut(string title, string message)
         {
             var answer = new AncsAnswer(AncsRequest.ForText(7));
-            Assert.True(answer.Feed(Answer(7, (1, title), (2, ""), (3, message), (5, "20261228T170000"))));
+            Assert.True(answer.Feed(Answer(7, (3, message), (5, "20261228T170000"), (2, ""), (1, title))));
             return answer.Cut;
         }
         Assert.False(Cut("Familie", "Essen um sieben?"));
@@ -169,8 +192,9 @@ public sealed class AncsProtocolTests
     public void A_part_longer_than_asked_for_is_not_mine()
     {
         var answer = new AncsAnswer(AncsRequest.ForText(7));
-        Assert.False(answer.Feed(Answer(7, (1, new string('a', 241)), (2, ""), (3, ""), (5, ""))));
-        Assert.True(answer.Feed(Answer(7, (1, new string('a', 240)), (2, ""), (3, new string('b', 4096)), (5, "20261228T170000"))));
+        Assert.False(answer.Feed(Answer(7, (3, ""), (5, ""), (2, ""), (1, new string('a', 241)))));
+        Assert.True(answer.Feed(Answer(7, (3, new string('b', 4096)), (5, "20261228T170000"), (2, ""), (1, new string('a', 240)))));
+        Assert.True(answer.Complete);
     }
 
     [Fact]
@@ -187,7 +211,7 @@ public sealed class AncsProtocolTests
                 // Often with my own beginning.
                 if (i % 3 == 0 && noise.Length > 5) (noise[0], noise[1], noise[2], noise[3], noise[4]) = (0, 7, 0, 0, 0);
                 answer.Feed(noise);
-                Assert.True(answer.Held < 6000);
+                Assert.True(answer.Held < 12_000);
             }
         }
     }
@@ -195,11 +219,12 @@ public sealed class AncsProtocolTests
     [Fact]
     public void A_text_cut_inside_a_character_is_still_a_text()
     {
-        var bytes = Answer(7, (1, "Familie"), (2, ""), (3, "👋"), (5, ""));
+        var bytes = Answer(7, (3, "👋"), (5, ""), (2, ""), (1, "Familie"));
         // The phone cut the emoji after two of its four bytes.
-        byte[] cut = [.. bytes[..19], 2, 0, .. bytes[21..23], 5, 0, 0];
+        byte[] cut = [.. bytes[..6], 2, 0, .. bytes[8..10], .. bytes[12..]];
         var answer = new AncsAnswer(AncsRequest.ForText(7));
         Assert.True(answer.Feed(cut));
+        Assert.True(answer.Complete);
         Assert.DoesNotContain(answer[3]!, char.IsSurrogate);
     }
 

@@ -2,6 +2,7 @@
 // or tablet behind "+N", ShortcutsDevice.tsx).
 import { useEffect, useRef, useState } from "react";
 import { ExternalLink, Gamepad2, LayoutGrid, Monitor, Settings2 } from "lucide-react";
+import { useShotAnswer } from "../capture/shotAnswer";
 import { useDeckActions, useProfile } from "../DeckContext";
 import { t } from "../i18n";
 import { openSettingsTab } from "../IntegrationGuide";
@@ -56,7 +57,7 @@ export function shortcutGrid(count: number, width: number, height: number, gapX:
 
 /** `group`: only the shortcuts of this group – on the card and in the dialog its "Alle" opens (`expanded`). */
 export function ShortcutsWidget({ expanded = false, onOpen, group }: { expanded?: boolean; onOpen?: () => void; group?: string }) {
-  const { run } = useDeckActions();
+  const { run } = useDeckActions(), answer = useShotAnswer();
   const profile = useProfile();
   // The widget shows as many shortcuts as fit (at least 44 px high in two short rows, otherwise 60 px); "Alle" only
   // appears when some do not fit.
@@ -106,7 +107,7 @@ export function ShortcutsWidget({ expanded = false, onOpen, group }: { expanded?
           data-id={shortcut.id}
           title={shortcut.label}
           aria-label={shortcut.label}
-          onClick={() => void runShortcut(run, shortcut)}
+          onClick={() => answer(shortcut, runShortcut(run, shortcut))}
         >
           {shortcutIcon(shortcut)}
           <span>{shortcut.label}</span>

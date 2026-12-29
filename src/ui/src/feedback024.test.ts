@@ -73,9 +73,9 @@ describe("bridge timeouts", () => {
     // What a phone just added is on its card already; without an answer it goes again soon.
     for (const method of ["lists.add", "lists.tick", "notes.add"]) expect(timeoutFor(method)).toBe(10_000);
     // File and folder dialogs: until now the dashboard gave up after 90 s while the dialog was still open.
-    for (const method of ["background.pick", "photos.pickFolder", "profile.import", "profile.export", "diagnostics.export", "games.scanFolder", "icon.pick"])
+    for (const method of ["background.pick", "photos.pickFolder", "profile.import", "profile.export", "diagnostics.export", "games.scanFolder", "icon.pick", "capture.folder"])
       expect(timeoutFor(method)).toBe(600_000);
-    expect(timeoutFor("games.library")).toBe(90_000);
+    expect([timeoutFor("games.library"), timeoutFor("capture.openFolder")]).toEqual([90_000, 90_000]);
     // A shortcut asks inside its own call, and its pauses may last a minute after that.
     expect(timeoutFor("shortcut.run")).toBe(600_000);
     // Not from a phone: a call made without a connection waits as long as this and would start something minutes later.

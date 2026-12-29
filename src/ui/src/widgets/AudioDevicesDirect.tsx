@@ -12,7 +12,7 @@ import { useDeckActions, useSnapshot } from "../DeckContext";
 import { t } from "../i18n";
 import { useControlHint, useMayControl } from "../remote/deviceControl";
 import type { AudioDevice } from "../types";
-import { deviceNameParts } from "./Audio";
+import { deviceNameParts } from "../mixer";
 import { LevelName, sends } from "./audioLevel";
 import { deviceShape, HEADING, HEADING_TEXT, type DeviceText } from "./audioShape";
 import { useControlStyle } from "./direct/controlStyle";

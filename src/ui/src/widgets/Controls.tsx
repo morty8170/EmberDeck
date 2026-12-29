@@ -21,6 +21,8 @@ import { useWidgetArgs } from "../widgetContext";
 import { micNormalSize, MixerSheet, VolumeCard } from "./audioDirectParts";
 import { useControlStyle, type CardSize } from "./direct/controlStyle";
 import { Nothing } from "./Nothing";
+import { faint, noAudioState, useFirstAudio } from "./firstAudio";
+import { useTapTarget } from "./tapTarget";
 import { VolumeSlider } from "./VolumeSlider";
 import { controlsNormalSize, pcTileNormalSize, useDirectGuard } from "./pcDirect";
 import "./pcControl.css";
@@ -39,6 +41,8 @@ export interface DeckTileProps {
   shortState?: string[]; busy?: boolean; locked?: boolean;
   /** What a long press does there. */
   onHold?: () => void;
+  /** Which device it switches, where that can change: a tap counts only for the one the finger came down on. */
+  target?: string;
 }
 /** Large touch tile: the single switch widgets and the PC controls use the same look. With a card of its own on a phone or
  * tablet it is drawn for that card (SoloTile.tsx, loaded only there). */
@@ -46,15 +50,15 @@ export function DeckTile(props: DeckTileProps) {
   return props.solo && hostRole() !== "panel" ? <SoloTile {...props} /> : <PlainTile {...props} />;
 }
 const SoloTile = lazyPart(() => import("./SoloTile").then((m) => m.SoloTile), inCard);
-function PlainTile({ icon: Icon, title, short, tight, state, shortState, pressed, disabled = false, refused = false, onClick, solo = false, label, level, className = "" }: DeckTileProps) {
+function PlainTile({ icon: Icon, title, short, tight, state, shortState, pressed, disabled = false, refused = false, onClick, solo = false, label, level, className = "", target }: DeckTileProps) {
   // The name contains what the tile shows (WCAG 2.5.3): the title and the state, and a short wording that is no part of
   // them ("Neustart" for "Neu starten") in front, so voice control finds the tile by the word on it.
-  const [shown, setShown] = useState(title);
+  const [shown, setShown] = useState(title), finger = useTapTarget(target);
   const full = label ?? (short?.length || shown !== title && tight?.length ? `${title}, ${state}` : undefined);
   const name = full && (short ?? tight)?.length && !full.toLowerCase().includes(shown.toLowerCase()) ? `${shown}, ${full}` : full;
   return (
     <button className={`deck-tile${solo ? " solo" : ""}${pressed ? " on" : ""} ${className}`} aria-pressed={pressed} aria-label={name}
-      title={`${title} · ${state}`} disabled={disabled} aria-disabled={refused || undefined} data-refused={refused || undefined} onClick={onClick}>
+      title={`${title} · ${state}`} disabled={disabled} aria-disabled={refused || undefined} data-refused={refused || undefined} onPointerDown={finger.down} onClick={finger.tap(onClick)}>
       <span className="deck-tile-inner">
         <span className="deck-tile-icon"><Icon strokeWidth={1.8} /></span>
         <span className="deck-tile-text"><strong>{short?.length ? <FitLabel options={[title, ...short]} onShown={setShown} /> : tight?.length ? <FitLabel wraps options={[title, ...tight]} onShown={setShown} /> : title}</strong>
@@ -71,8 +75,8 @@ export function VolumeTile({ onOpen, solo = false }: { onOpen?: () => void; solo
 }
 function VolumeOpenTile({ onOpen }: { onOpen?: () => void }) {
   const output = useSnapshot((s) => s.audio?.devices.find((d) => d.active && d.flow === "Render"));
-  const state = !output ? t("Kein Gerät") : output.mute ? t("Stumm") : percent(output.volume * 100, 0);
-  return <DeckTile icon={output?.mute ? VolumeX : Volume2} title={t("Lautstärke")} short={[t("Audio")]} state={state} shortState={output ? undefined : [t("Fehlt")]} disabled={!onOpen}
+  const wait = useFirstAudio(), [first, ...shorter] = noAudioState(wait), state = wait ? first : !output ? t("Kein Gerät") : output.mute ? t("Stumm") : percent(output.volume * 100, 0);
+  return <DeckTile icon={output?.mute ? VolumeX : Volume2} title={t("Lautstärke")} short={[t("Audio")]} state={state} shortState={wait ? shorter : output ? undefined : [t("Fehlt")]} disabled={!onOpen}
     label={t("Lautstärke {state}, Mixer öffnen", { state: state })} level={output && !output.mute ? output.volume : 0} onClick={() => onOpen?.()} />;
 }
 /** The mixer sheet from the volume tile: with the app choice of a mixer widget, as the PC's large mixer does. */
@@ -92,12 +96,14 @@ function VolumeControlTile({ onOpen }: { onOpen?: () => void }) {
   const [draft, setDraft] = useState<number | null>(null);
   const holdUntil = useRef(0);
   const holdTimer = useRef(0);
+  // Another output: what was set on the one before says nothing about it.
+  useEffect(() => { holdUntil.current = 0; setDraft(null); }, [output?.id]);
   useEffect(() => { if (Date.now() >= holdUntil.current) setDraft(null); }, [output?.volume, output?.mute]);
   useEffect(() => () => window.clearTimeout(holdTimer.current), []);
   const volume = draft ?? output?.volume ?? 0;
   const pct = Math.round(volume * 100);
-  const muted = draft === null && !!output?.mute;
-  const state = !output ? t("Kein Gerät") : muted ? t("Stumm") : percent(pct);
+  const muted = draft === null && !!output?.mute, finger = useTapTarget(output?.id), wait = useFirstAudio();
+  const waits = noAudioState(wait), state = wait ? waits[0] : !output ? t("Kein Gerät") : muted ? t("Stumm") : percent(pct);
   const set = (next: number) => {
     if (!output) return;
     setDraft(next);
@@ -112,14 +118,15 @@ function VolumeControlTile({ onOpen }: { onOpen?: () => void }) {
     <button className="volume-tile-open" disabled={!onOpen} onClick={() => onOpen?.()} title={onOpen ? t("Mixer öffnen") : undefined}
       aria-label={t("Lautstärke {state}, Mixer öffnen", { state })}>
       <span className="deck-tile-icon"><Icon strokeWidth={1.8} /></span>
-      <span className="deck-tile-text"><strong>{t("Lautstärke")}</strong><small>{state}</small></span>
+      <span className="deck-tile-text"><strong>{t("Lautstärke")}</strong><small>{waits[1] ? <FitLabel options={waits} /> : state}</small></span>
     </button>
-    {output && <div className="volume-tile-controls">
-      <button className="icon-button volume-step" aria-label={t("{label} verringern", { label: t("Lautstärke") })} disabled={pct <= 0}
-        onClick={() => set(volumeStep(volume, -1))}><Minus size={20} /></button>
-      <VolumeSlider label={t("Lautstärke")} value={volume} muted={muted} onCommit={set} />
-      <button className="icon-button volume-step" aria-label={t("{label} erhöhen", { label: t("Lautstärke") })} disabled={pct >= 100}
-        onClick={() => set(volumeStep(volume, 1))}><Plus size={20} /></button>
+    {/* Before the PC's first word about its sound: the same row, without a level nobody knows. */}
+    {(output || wait) && <div className="volume-tile-controls" style={wait ? faint : undefined} aria-hidden={!!wait || undefined} onPointerDown={finger.down}>
+      <button className="icon-button volume-step" aria-label={t("{label} verringern", { label: t("Lautstärke") })} disabled={!output || pct <= 0}
+        onClick={finger.tap(() => set(volumeStep(volume, -1)))}><Minus size={20} /></button>
+      {output ? <VolumeSlider target={output.id} label={t("Lautstärke")} value={volume} muted={muted} onCommit={set} /> : <div className="volume-slider"><div className="volume-slider-track" /></div>}
+      <button className="icon-button volume-step" aria-label={t("{label} erhöhen", { label: t("Lautstärke") })} disabled={!output || pct >= 100}
+        onClick={finger.tap(() => set(volumeStep(volume, 1)))}><Plus size={20} /></button>
     </div>}
   </div>;
 }
@@ -140,7 +147,7 @@ export function MicTile({ solo = false }: { solo?: boolean }) {
   const own = useOwnCard("micmute", solo, micNormalSize);
   return <>{own.probe}<DeckTile icon={muted ? MicOff : Mic} title={t("Mikrofon")} short={[t("Mikro")]} solo={solo} locked={!!mic && !mayControl}
     state={mic ? muted ? t("Stumm") : tIn("microphone", "Offen") : own.probe ? t("Nicht gefunden") : t("Kein Mikrofon")} shortState={mic ? undefined : [t("Fehlt")]}
-    pressed={muted} disabled={!mic} onClick={() => {
+    pressed={muted} disabled={!mic} target={mics.devices.map((d) => d.id).join("|")} onClick={() => {
       if (!mic) return;
       if (!mayControl) { toast(hint); return; }
       if (hostRole() === "preview") return;

@@ -8,7 +8,9 @@
 import type { AppInfo } from "./DeckContext";
 import type { UiErrorReport } from "./errorReport";
 import type { AudioProfile, AudioProfileResult } from "./audioProfiles";
+import type { CaptureItem, CaptureSettings } from "./capture/captureTypes";
 import type { FeedCheck, SymbolHit } from "./FeatureSettings";
+import type { PhoneFolder } from "./phone/phoneState";
 import type { PowerPlanState, SleepTimerState } from "./featureConfig";
 import type { DemandTopic } from "./featureHooks";
 import type { ReportPreview, ReportRequest, VerboseState } from "./report/types";
@@ -193,8 +195,8 @@ export type Commands = {
   /** False when the save dialog was cancelled. */
   "profile.export": { args: Profile; result: boolean };
   "profile.import": { args: None; result: ReadFile<SavedProfile> | null };
-  /** The file with this number ("profile.import", "json.import") is not taken over: cancelled, refused by the interface's check, or
-   * dropped. What stands in it does not count as foreign then (host: ForeignSteps). */
+  /** The interface is done with the file of this number ("profile.import", "json.import", "theme.import"). What no saved profile holds
+   * of it does not count as foreign any more (host: ForeignSteps). Sent by `fileDone` (DeckContext), after a save. */
   "import.dismiss": { args: { file: number }; result: true };
   // ---- backgrounds, themes, fonts, hotkeys ----
   "background.pick": { args: { kind: "image" | "video" }; result: BackgroundMedia | null };
@@ -207,7 +209,7 @@ export type Commands = {
   "json.export": { args: { kind: "widget"; name: string; data: unknown }; result: boolean };
   /** The file's JSON, checked by the interface; null when the dialog was cancelled. */
   "json.import": { args: { kind: "widget" }; result: ReadFile | null };
-  "theme.import": { args: None; result: unknown };
+  "theme.import": { args: None; result: ReadFile | null };
   /** Per action "ok", "belegt" (taken by another program) or "ungültig". */
   "hotkeys.set": { args: { bindings: Record<string, string> }; result: Record<string, string> };
   "power.action": { args: { action: PowerAction }; result: boolean };
@@ -224,7 +226,9 @@ export type Commands = {
   "backups.read": { args: { day: string }; result: SavedProfile };
   "profiles.read": { args: { id: string }; result: SavedProfile };
   // ---- audio and media ----
-  "audio.set": { args: { deviceId: string; sessionId?: string; volume?: number; mute?: boolean }; result: true };
+  /** A device, one session of it, or all sessions of a program in one command (at most 64; ended ones are skipped, no
+   * error when all are gone). Unmuting: send every session of the program, the host picks those EmberDeck muted. */
+  "audio.set": { args: { deviceId: string; sessionId?: string; volume?: number; mute?: boolean } | { sessions: { deviceId: string; sessionId: string; volume?: number }[]; mute?: boolean }; result: true };
   "cursor.touch": { args: None; result: true };
   "audio.default": { args: { deviceId: string }; result: true };
   /** Applies output, microphone and volumes in this order (audioProfilePayload). */
@@ -271,6 +275,11 @@ export type Commands = {
   "notifications.read": { args: { closed?: boolean } | undefined; result: true };
   /** The notification list for a phone's or tablet's widget (data area "Meldungen"; reduced per device). */
   "notifications.list": { args: None; result: DeviceNotification[] };
+  /** The notifications of phones (state "phone"), on this PC only: one leaves the deck, or all; the phone keeps its own. */
+  "phone.delete": { args: { id?: string } | undefined; result: true };
+  "phone.read": { args: None; result: true };
+  /** Where files of phones go; without `action` only the answer. "choose" asks in a window of Windows. */
+  "phone.folder": { args: { action?: "choose" | "standard" | "open" }; result: PhoneFolder };
   /** The host keeps "Timer" (finished timer) and "Kurse" (price alert of the Markets widget) as source, both with normal
    * priority (NotificationCenter.FromInterface); anything else becomes "Hardware" with high priority. */
   "notification.add": { args: { id: string; source: "Timer" | "Kurse"; title: string; message: string }; result: true };
@@ -407,6 +416,29 @@ export type Commands = {
   "speedtest.history": { args: None; result: SpeedTestHistory };
   "power.plans": { args: None; result: PowerPlanState };
   "power.setPlan": { args: { id: string }; result: PowerPlanState };
+  // ---- captures (capture/, host MainWindow.Capture.cs): pictures and files stay on the PC, only ids travel ----
+  /** Takes a screenshot; answers at once, the state key "capture" says the rest. `key`: "screen:…" of a card, else the screen of
+   * the window in front. */
+  "capture.shot": { args: { key?: string }; result: true };
+  /** Saves the picture that could not be saved; false: still not. */
+  "capture.retry": { args: None; result: boolean };
+  /** The last 24, newest first. */
+  "capture.list": { args: None; result: { items: CaptureItem[] } };
+  /** "open": with the program Windows uses for it; "folder": in Explorer. */
+  "capture.open": { args: { id: string; how: "open" | "folder" }; result: true };
+  /** False: another program holds the clipboard. */
+  "capture.copy": { args: { id: string }; result: boolean };
+  /** Into the recycle bin; false: there is none for it and it is still there. `permanent`: for good, only after a yes to that. */
+  "capture.delete": { args: { id: string; permanent?: boolean }; result: boolean };
+  /** Asks for a folder with Windows' own dialog (or goes back to Windows' folder) and saves what waits; null: cancelled. */
+  "capture.folder": { args: { kind: "shot" | "clip"; reset?: boolean }; result: CaptureSettings | null };
+  /** That folder in Explorer. */
+  "capture.openFolder": { args: { kind: "shot" | "clip" }; result: true };
+  /** The key of a connected screen for a card, a new one when no card has chosen it before. */
+  "capture.screen": { args: { monitorId: string }; result: { key: string } };
+  /** What holds for every capture on this PC (capture.json, never the profile). */
+  "capture.settings": { args: None; result: CaptureSettings };
+  "capture.configure": { args: { copy?: boolean; hotkeys?: { shot: string | null } }; result: CaptureSettings };
   // ---- picture frame and sleep timer ----
   "photos.pickFolder": { args: None; result: { id: string; name: string; kind: "folder" | "files" } | null };
   "photos.pickFiles": { args: None; result: { id: string; name: string; kind: "folder" | "files" } | null };

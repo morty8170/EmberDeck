@@ -17,8 +17,22 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
   const forward = new Set(["init", "profile.save", "profile.preserve", "profiles.list", "profiles.create", "profiles.switch",
     "profiles.confirm", "profiles.rename", "profiles.delete", "backups.list", "backups.read", "fonts.list", ...(demo.forward ?? [])]);
   const listeners: ((event: { data: unknown }) => void)[] = [];
+  // Previews of captures and small pictures of photos from the phone come from hosts of their own, which have none here: the page
+  // gets the demo's drawn pictures instead (a photo's id is a cover's, with "~" and a number behind it).
+  // (React sets a picture's address as an attribute and once more as a property.)
+  const attribute = Element.prototype.setAttribute, address = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src")!, captureHost = "https://captures.emberdeck.local/", phoneHost = "https://phone.emberdeck.local/";
+  const drawn = (value: unknown) => {
+    const text = String(value);
+    return (text.startsWith(captureHost) ? demo.captures.art[text.slice(captureHost.length).split("/")[0]]
+      : text.startsWith(phoneHost) ? (demo.covers as Record<string, string>)[text.slice(phoneHost.length).split("~")[0]] : undefined) ?? text;
+  };
+  Element.prototype.setAttribute = function (name: string, value: string) { attribute.call(this, name, name === "src" ? drawn(value) : value); };
+  Object.defineProperty(HTMLImageElement.prototype, "src", { ...address, set(this: HTMLImageElement, value: string) { address.set!.call(this, drawn(value)); } });
+  const captures = structuredClone(demo.captures);
+  /** Captures change as the host tells it: the state as a patch. */
+  const captureNow = (more: Record<string, unknown>) => { Object.assign(captures.state, more, { count: more.count ?? captures.items.length }); emit({ event: "patch", data: { capture: structuredClone(captures.state) } }); };
   const pendingInit = new Set<string>();
-  const state = { version: "", gaming: false, fresh: false, playing: true, media: true, volume: 0.62, mute: false, mic: false, oled: false, spectrum: 0, dropped: 0, calls: [] as string[], verbose: 0,
+  const state = { version: "", gaming: false, fresh: false, playing: true, media: true, volume: 0.62, mute: false, mic: false, oled: false, spectrum: 0, dropped: 0, calls: [] as string[], verbose: 0, apps: {} as Record<string, { volume?: number; mute?: boolean }>,
     plan: demo.features.powerPlan.active, sleep: null as null | { endsAt: number; total: number; mode: string; fade: number; paused: number | null },
     // The phone pictures: a fuller Discord call, and the kitchen timers by widget id (timer.read, as TimerService.Read).
     crowd: false, timers: {} as Record<string, { duration: number; end: number | null; remaining: number; dndSet: boolean }>,
@@ -93,6 +107,8 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
     else if (base.media) { base.media.playing = state.playing; base.media.position = 96 + (state.playing ? t : 0); base.media.positionAt = Date.now(); }
     const out = base.audio.devices.find((d: any) => d.id === "demo-speakers"); if (out) { out.volume = state.volume; out.mute = state.mute; }
     const mic = base.audio.devices.find((d: any) => d.id === "demo-mic"); if (mic) mic.mute = state.mic;
+    // What was set on the mixer: every session named in a command (state.apps by session id).
+    for (const s of base.audio.sessions) Object.assign(s, state.apps[s.id]);
     if (base.fps) base.fps.value = Math.round(144 + Math.sin(t) * 6);
     base.network.downBytes = Math.round(3_150_000 + Math.sin(t / 2) * 900_000);
     // An installed copy that is up to date (the showcase never asks GitHub).
@@ -106,6 +122,7 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
     if (base.storage.drives[0]) base.storage.drives[0].read = Math.round(14_000_000 + Math.sin(t / 2) * 6_000_000);
     base.batteries = structuredClone(demo.features.batteries);
     base.powerPlan = { ...structuredClone(demo.features.powerPlan), active: state.plan };
+    base.capture = { ...structuredClone(captures.state), game: state.gaming };
     // The hardware detail views: the demo top programs (the host reads them only while a detail view is open) and the
     // speed test's demo run once one was started.
     base.processes = { ...structuredClone(demo.hardware.processes), at: Date.now() };
@@ -167,7 +184,8 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
       case "media.apps": return [{ id: "demo-player", name: "Demo-Player", icon: null, running: true }];
       case "media.control": if (args?.action === "play" || args?.action === "pause" || args?.action === "toggle") state.playing = !state.playing; return true;
       case "audio.set":
-        if (args?.deviceId === "demo-mic" && typeof args.mute === "boolean") state.mic = args.mute;
+        if (Array.isArray(args?.sessions)) for (const { sessionId, volume } of args.sessions) state.apps[sessionId] = { ...state.apps[sessionId], ...(typeof volume === "number" ? { volume } : {}), ...(typeof args.mute === "boolean" ? { mute: args.mute } : {}) };
+        else if (args?.deviceId === "demo-mic" && typeof args.mute === "boolean") state.mic = args.mute;
         else { if (typeof args?.volume === "number") state.volume = args.volume; if (typeof args?.mute === "boolean") state.mute = args.mute; }
         return true;
       case "oled.toggle": state.oled = !state.oled; return true;
@@ -267,6 +285,28 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
       case "security.open": return { opened: true };
       case "project.pick": case "file.pick": case "icon.pick": case "icon.fromFile": case "background.pick": case "background.pickFolder": return null;
       // Newer widgets: demo answers only; nothing reaches the internet, the disk or Windows settings.
+      // Captures: a tap takes one of the demo's own pictures; nothing is captured, copied, opened or deleted on this PC.
+      case "capture.list": return { items: structuredClone(captures.items) };
+      case "capture.shot": {
+        const key = args?.key ?? "shot", at = Date.now(), from = captures.items.length ? captures.items[captures.items.length - 1] : demo.captures.items[0], id = at.toString(16).padStart(32, "0");
+        demo.captures.art[id] = demo.captures.art[from.id];
+        captureNow({ busy: { kind: "shot", key, at }, result: null });
+        setTimeout(() => captureNow({ busy: { kind: "shot", key, at, id } }), 90);
+        setTimeout(() => {
+          const item = { ...from, id, at };
+          captures.items = [item, ...captures.items].slice(0, 24);
+          captureNow({ busy: null, last: item, result: { key, at: Date.now(), id, copied: true } });
+        }, 320);
+        return true;
+      }
+      case "capture.delete": captures.items = captures.items.filter((item) => item.id !== args?.id); captureNow({ last: captures.state.last?.id === args?.id ? null : captures.state.last }); return true;
+      case "capture.copy": case "capture.open": return true;
+      case "capture.retry": return false;
+      case "capture.folder": return null;
+      case "capture.openFolder": return true;
+      case "capture.settings": return structuredClone(captures.settings);
+      case "capture.configure": Object.assign(captures.settings, { copy: args?.copy ?? captures.settings.copy }, args?.hotkeys ? { hotkeys: { shot: args.hotkeys.shot, clip: null }, hotkeyStatus: args.hotkeys.shot ? { shot: "ok" } : {} } : {}); return structuredClone(captures.settings);
+      case "capture.screen": return { key: captures.state.screens.find((screen) => screen.monitor === args?.monitorId)?.key };
       case "photos.list": return demo.features.photos;
       case "photos.info": return { name: demo.features.photos.items.find((p: any) => p.url === args?.url)?.name ?? "", taken: null };
       case "photos.pickFolder": case "photos.pickFiles": case "games.pick": return null;
@@ -274,6 +314,13 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
       case "games.owned": return { ready: false, games: [] };
       // A phone's or tablet's list of messages (remote/deviceInbox.ts); the PC gets them with "init" and events.
       case "notifications.list": return demo.notifications;
+      case "phone.delete": case "phone.read": {
+        const phone = (demo.snapshot as any).phone, items = phone.items.filter((n: any) => method === "phone.read" || (args?.id && n.id !== args.id)).map((n: any) => ({ ...n, read: n.read || method === "phone.read" }));
+        Object.assign(phone, { items, count: items.length });
+        emit({ event: "patch", data: { phone: structuredClone(phone) } });
+        return true;
+      }
+      case "phone.folder": return { path: args?.action === "choose" ? "D:\\Photos\\Phone" : "C:\\Users\\Public\\Downloads\\EmberDeck", standard: args?.action !== "choose", state: "fine", refused: null };
       case "feeds.read": return demo.features.feeds;
       case "feeds.test": return { ok: true, title: "Demo feed", items: 12 };
       case "markets.quotes": return demo.features.quotes;
@@ -418,6 +465,8 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
   w.__showcaseSetGaming = (on: boolean) => { state.gaming = on; emit({ event: "snapshot", data: snapshot() }); };
   /** Pauses or resumes the demo track. */
   w.__showcaseSetPlaying = (on: boolean) => { state.playing = on; emit({ event: "snapshot", data: snapshot() }); };
+  /** Changes the demo's capture state (a running capture, one that is not saved, other screens …), as the host would tell it. */
+  w.__showcaseSetCapture = (more: Record<string, unknown>) => captureNow(more);
   /** Removes or restores the media session (no session: no music island). */
   w.__showcaseSetMedia = (on: boolean) => { state.media = on; emit({ event: "snapshot", data: snapshot() }); };
   /** Shows a copy without Home Assistant and Discord, or the fully connected demo again. */

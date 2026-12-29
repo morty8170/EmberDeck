@@ -31,11 +31,11 @@ public sealed class RemoteUploadsTests : IDisposable
 
     private string Target => Path.Combine(_root, "Eingang");
 
-    private RemoteUploads Make(Func<RemoteFolderRules?>? rules = null, Action<string>? mark = null, TimeSpan? patience = null, RemoteUploadFolder? folder = null) =>
+    private RemoteUploads Make(Func<RemoteFolderRules?>? rules = null, Action<string>? mark = null, TimeSpan? patience = null, RemoteUploadFolder? folder = null, Action<FileStream>? flush = null) =>
         new(folder ?? new RemoteUploadFolder(Path.Combine(_root, RemoteUploadFolder.FileName), () => Target, rules ?? (() => new([], _exactly))), Find)
         {
-            Mark = mark ?? RemoteUploadDisk.Mark, NamePatience = patience ?? TimeSpan.FromSeconds(20),
-            Right = _ => true, Free = _ => _free, Clock = () => _now, Write = (area, line) => { lock (_log) _log.Add(area + "|" + line); }, Saved = path => { lock (_saved) _saved.Add(path); },
+            Mark = mark ?? RemoteUploadDisk.Mark, NamePatience = patience ?? TimeSpan.FromSeconds(20), Flush = flush ?? (file => file.Flush(true)),
+            Right = _ => true, Free = _ => _free, Clock = () => _now, Write = (area, line) => { lock (_log) _log.Add(area + "|" + line); }, Saved = (path, _) => { lock (_saved) _saved.Add(path); },
         };
 
     private RemoteDevice? Find(string id) => !_listReadable ? throw new InvalidOperationException("not readable") : _devices.GetValueOrDefault(id);
@@ -112,12 +112,16 @@ public sealed class RemoteUploadsTests : IDisposable
 
     /* ---------------- the right ---------------- */
 
+    /// <summary>"Dateien an den PC senden" as it is kept with the device: no other right stands in for it.</summary>
     [Fact]
-    public void Nobody_may_send_files_until_the_right_exists()
+    public void Only_the_right_for_files_lets_a_device_send()
     {
         using var uploads = new RemoteUploads(new RemoteUploadFolder(Path.Combine(_root, "x.json"), () => Target, () => new([], [])), Find);
-        var everything = Device(tier: RemoteTier.Launch) with { Scopes = RemoteScopes.All, HaScripts = true, PcActions = true, PcControl = true, DiscordControl = true, AgentApprovals = true };
-        Assert.False(uploads.Allows(everything));
+        var everythingElse = Device(tier: RemoteTier.Launch) with { Scopes = RemoteScopes.All, HaScripts = true, PcActions = true, PcControl = true, DiscordControl = true, AgentApprovals = true, PhoneNotices = true };
+        Assert.False(uploads.Allows(everythingElse));
+        Assert.True(uploads.Allows(everythingElse with { Files = true }));
+        Assert.True(uploads.Allows(Device() with { Files = true }));
+        Assert.False(uploads.Allows(Device(tier: RemoteTier.View) with { Files = true }));
     }
 
     [Theory]
@@ -689,10 +693,10 @@ public sealed class RemoteUploadsTests : IDisposable
     {
         var files = Repository.Read("src/EmberDeck/MainWindow.RemoteFiles.cs").Replace("\r\n", "\n");
         var start = files[files.IndexOf("private void StartRemoteFiles()", StringComparison.Ordinal)..];
-        Assert.Contains("_remote.Changed += () => _remoteUploads.CheckRightsAsync()", start, StringComparison.Ordinal);
+        Assert.Contains("_remoteDevices.RightsChanged += () => _remoteUploads.CheckRightsAsync()", start, StringComparison.Ordinal);
         Assert.Contains("Task.Run(_remoteUploads.CleanLeftovers)", start, StringComparison.Ordinal);
         // What arrived reaches the card's list, and the chosen adb folder the rules.
-        Assert.Contains("Saved = path => _remoteReceived.AddAsync(path).Forget(", files, StringComparison.Ordinal);
+        Assert.Contains("Saved = (path, id) => _remoteReceived.AddAsync(path, id).Forget(", files, StringComparison.Ordinal);
         Assert.Contains("more: () => [_remote.Config.Adb?.Folder ?? \"\"]", files, StringComparison.Ordinal);
         var remote = Repository.Read("src/EmberDeck/MainWindow.Remote.cs");
         Assert.Matches(@"private void StartRemote\(\)\s*\{\s*StartRemoteFiles\(\);", remote);
@@ -744,6 +748,37 @@ public sealed class RemoteUploadsTests : IDisposable
         await phone.Pieces(upload, Content(9));
         Assert.Null(Word(await phone.End(upload, Content(9))));
         Assert.Equal([RemoteUploadName.UnfinishedPrefix + upload + ".part"], then!);
+        Assert.Equal(["a.jpg"], Files());
+    }
+
+    /// <summary>People delete the photo from the phone when it says "done". So the bytes are on the drive before the file gets its
+    /// mark and its name, and the name before the phone hears of it: after a power cut the file would still be called like an
+    /// unfinished one, and the next start deletes those.</summary>
+    [Fact]
+    public async Task Bytes_and_name_are_on_the_drive_before_the_phone_hears_done()
+    {
+        var steps = new List<string>();
+        using var uploads = Make(mark: file => { steps.Add("mark"); RemoteUploadDisk.Mark(file); }, flush: file => { steps.Add("flush " + Files().Single()); file.Flush(true); });
+        var phone = new Phone(uploads, Device());
+        var upload = await phone.Begin("a.jpg", 9);
+        await phone.Pieces(upload, Content(9));
+        Assert.Empty(steps);
+        Assert.Null(Word(await phone.End(upload, Content(9))));
+        Assert.Equal(["flush " + RemoteUploadName.UnfinishedPrefix + upload + ".part", "mark", "flush a.jpg"], steps);
+    }
+
+    /// <summary>A drive that does not take the bytes: no file. One that only fails after the name: the file is there, and the phone
+    /// must not send it a second time.</summary>
+    [Fact]
+    public async Task A_drive_that_cannot_be_flushed_costs_the_file_only_before_it_has_its_name()
+    {
+        var fails = 1;
+        using var uploads = Make(flush: file => { if (--fails == 0) throw Error(112); file.Flush(true); });
+        var phone = new Phone(uploads, Device());
+        Assert.Equal("space", Word(await phone.Send("a.jpg", Content(9))));
+        Assert.Empty(Files());
+        fails = 2;
+        Assert.Equal("a.jpg", (string?)(await phone.Send("a.jpg", Content(9)))["name"]);
         Assert.Equal(["a.jpg"], Files());
     }
 

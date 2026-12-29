@@ -257,14 +257,16 @@ describe("any page", () => {
 
   it("thirty cards are answered while the hand moves", () => {
     const raster = boards[0], times: number[] = [];
+    // What a plan costs, not how long Windows let this worker wait meanwhile: of three times the same plan the shortest counts. A plan
+    // that is really too slow is so all three times.
+    const cost = (plan: () => void) => Math.min(...[0, 0, 0].map(() => { const began = performance.now(); plan(); return performance.now() - began; }));
     for (let seed = 1; seed <= 60; seed++) {
       const next = random(seed), boxes = randomBoxes(next, raster.board, raster.smallest, 30), card = boxes[next(boxes.length)];
       // Every other page: no card may get smaller, so no two of different sizes change places and all others make room.
       const own = new Map(boxes.map(({ id, w, h }) => [id, { w, h }])), start: Start = { board: raster.board, card, others: boxes.filter((one) => one !== card), least: (id) => (seed % 2 ? { w: 2, h: 2 } : own.get(id)!) };
       for (let i = 0; i < 12; i++) {
-        const point = { x: next(480) / 20, y: next(240) / 20 }, corner = { x: point.x - card.w / 2, y: point.y - card.h / 2 }, began = performance.now();
-        planAt(start, aimAt(start, raster.cell, point), point, corner);
-        times.push(performance.now() - began);
+        const point = { x: next(480) / 20, y: next(240) / 20 }, corner = { x: point.x - card.w / 2, y: point.y - card.h / 2 };
+        times.push(cost(() => planAt(start, aimAt(start, raster.cell, point), point, corner)));
       }
     }
     times.sort((a, b) => a - b);

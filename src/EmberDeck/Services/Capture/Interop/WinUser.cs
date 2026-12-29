@@ -51,6 +51,9 @@ internal static unsafe class WinUser
         return monitor != 0 && GetMonitorInfoW(monitor, &info) != 0 ? new string(info.Device) : null;
     }
 
+    /// <summary>GetWindowThreadProcessId: the program a window belongs to; 0 when it is gone.</summary>
+    public static int ProcessOf(nint window) => window != 0 && GetWindowThreadProcessId(window, out var process) != 0 ? (int)process : 0;
+
     /// <summary>GetDC(NULL), ReleaseDC: the whole desktop as something to copy from.</summary>
     internal static void WithScreen(Action<nint> use)
     {
@@ -80,6 +83,7 @@ internal static unsafe class WinUser
     [StructLayout(LayoutKind.Sequential)] private struct MonitorName { public uint Size; public fixed int Areas[8]; public uint Flags; public fixed char Device[32]; }
 
     [DllImport("user32.dll", ExactSpelling = true), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern nint MonitorFromWindow(nint window, uint otherwise);
+    [DllImport("user32.dll", ExactSpelling = true), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern uint GetWindowThreadProcessId(nint window, out uint process);
     [DllImport("user32.dll", ExactSpelling = true), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int GetMonitorInfoW(nint monitor, MonitorName* info);
     [DllImport("user32.dll", ExactSpelling = true), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int GetDisplayConfigBufferSizes(uint flags, out uint paths, out uint modes);
     [DllImport("user32.dll", ExactSpelling = true), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int QueryDisplayConfig(uint flags, ref uint pathCount, [Out] PathInfo[] paths, ref uint modeCount, [Out] ModeInfo[] modes, nint topology);

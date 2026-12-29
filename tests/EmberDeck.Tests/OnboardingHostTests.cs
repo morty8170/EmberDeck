@@ -106,6 +106,7 @@ public sealed class HelpActionTests
         // "In Windows auf Privat stellen" in the setup's network check: a fixed Windows page, never a value from the interface.
         Assert.Equal("ms-settings:network-status", LauncherService.SettingsTarget("network"));
         Assert.Equal("ms-settings:sound", LauncherService.SettingsTarget("audio"));
+        Assert.Equal("ms-settings:apps-volume", LauncherService.SettingsTarget("volumes"));
         Assert.Null(LauncherService.SettingsTarget("ms-settings:privacy"));
     }
 }

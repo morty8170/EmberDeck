@@ -113,7 +113,8 @@ export function lookAtCards(): CardLook[] {
         const before = word[0][at - 1] ?? "";
         if (!at || /[-‐‑–—/\\_.,:;@&+|()]/.test(before)) continue;
         const detail = `"${word[0].slice(0, at)}|${word[0].slice(at, at + 20)}" ${name(el)}`;
-        if (css.hyphens === "auto" || before === "\u00ad") hint("hyphenated", detail); else problem("word broken", detail);
+        // The hyphen drawn at a soft one belongs to the box of the letter behind it, which then seems to stand above.
+        if (css.hyphens === "auto" || before === "\u00ad" || word[0][at - 2] === "\u00ad") hint("hyphenated", detail); else problem("word broken", detail);
       }
       // Something opaque in front of the words (only where the text itself can be hit).
       if (css.pointerEvents !== "none") for (const seen of own) for (const share of [.12, .5, .88]) {
@@ -156,6 +157,11 @@ export function lookAtCards(): CardLook[] {
         // The letters of a line begin below its box and end above it.
         if (wide(both) > 3 && tall(both) > Math.max(4, tall(line.seen) * .3)) problem("symbol on text", `${name(symbol)} on "${line.text.slice(0, 28)}" by ${Math.round(wide(both))}x${Math.round(tall(both))} px`);
       }
+    }
+    // ---- A state is always a word: a symbol alone where the shortest one would fit beside it ----
+    for (const said of card.querySelectorAll<HTMLElement>(".cap-strip")) {
+      const width = said.getBoundingClientRect().width;
+      if (visible(said) && width >= 72 && said.querySelector("svg") && !said.textContent?.trim()) problem("state without a word", `${name(said)} ${Math.round(width)} px wide`);
     }
     // ---- Shortened names and lists ----
     for (const el of card.querySelectorAll<HTMLElement>(".widget-title-bar *, .widget-body, .widget-body *")) {

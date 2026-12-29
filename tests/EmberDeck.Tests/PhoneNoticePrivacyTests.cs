@@ -241,8 +241,8 @@ public sealed class PhoneNoticePrivacyTests : IAsyncLifetime
         // EmberDeck's own entries go on beside it, on disk as always.
         _center.Add("own:1", "Medien", "Eigener Hinweis", "Text");
 
-        // The state the host publishes, as the card will read it: under "phone", and as an event.
-        var state = new JsonObject { ["time"] = "now", ["phone"] = _inbox.View() };
+        // The state the host publishes, as the card reads it: under "phone", and as an event.
+        var state = new JsonObject { ["time"] = "now", ["phone"] = PhoneState.Of(_inbox, PhoneState.Ready) };
         await Devices(state);
         await Report(state);
         var profiles = new ProfileStore(_dir);
@@ -323,7 +323,7 @@ public sealed class PhoneNoticePrivacyTests : IAsyncLifetime
         var host = Path.Combine(Repository.Root, "src", "EmberDeck");
         var knows = Directory.EnumerateFiles(host, "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains(@"\obj\", StringComparison.Ordinal) && !f.Contains(@"\bin\", StringComparison.Ordinal))
             .Where(f => CodeOnly(f).Contains("PhoneInbox", StringComparison.Ordinal)).ToArray();
-        Assert.Equal(["AncsService.cs", "AncsShown.cs", "PhoneInbox.cs", "RemoteNotices.cs"], knows.Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.Equal(["AncsService.cs", "AncsShown.cs", "MainWindow.Phone.cs", "PhoneInbox.cs", "PhoneState.cs", "RemoteNotices.cs"], knows.Select(Path.GetFileName).Order(StringComparer.Ordinal));
         foreach (var file in knows.Concat(Directory.EnumerateFiles(Path.Combine(host, "Services", "Ancs"), "*.cs")).Append(Path.Combine(host, "Services", "PhoneText.cs"))
                      .Concat(new[] { "RemoteNotifyMessage.cs", "RemoteNotifyCrypto.cs", "RemoteServer.Notify.cs" }.Select(f => Path.Combine(host, "Services", "Remote", f))).Distinct())
         {

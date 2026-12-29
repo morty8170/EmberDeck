@@ -52,7 +52,7 @@ describe("the picture frame without a picture", () => {
     cleanup();
     // The PC keeps screenshots to itself: the phone says so, and names nothing it cannot do.
     await show(source, { ...gone, exists: true, kept: true });
-    expect(says()).toEqual(["Keine passenden Bilder", "In „Urlaub“ liegen Bildschirmfotos. EmberDeck zeigt sie nur am PC."]);
+    expect(says()).toEqual(["Keine passenden Bilder", "In „Urlaub“ liegen Screenshots. EmberDeck zeigt sie nur am PC."]);
   });
   it("says while it reads the folder that it does", async () => {
     await show(source, new Promise(() => undefined));

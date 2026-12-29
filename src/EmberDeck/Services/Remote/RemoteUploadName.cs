@@ -20,6 +20,9 @@ internal static class RemoteUploadName
     public const int MaxLength = 120;
     /// <summary>How a file that is not finished yet begins; no received file may.</summary>
     public const string UnfinishedPrefix = ".emberdeck-";
+    /// <summary>UTF-16 units of what a device sends that are looked at, from its end; the contract allows no longer name. Thousands
+    /// of accents in the wrong order cost Windows time with the square of their number (<see cref="OneSpelling"/>).</summary>
+    private const int MaxSent = 1024;
     private const int MaxEnding = 16, Numbers = 999, Draws = 5;
 
     /// <summary>The ending for a name that has none, by the type the device gives.</summary>
@@ -46,7 +49,7 @@ internal static class RemoteUploadName
     /// <param name="type">The MIME type as the device gives it; only used when the name has no ending.</param>
     public static string Clean(string? name, string? type)
     {
-        var text = Trimmed(Legible(name ?? ""));
+        var text = Trimmed(Legible(name is { Length: > MaxSent } ? name[^MaxSent..] : name ?? ""));
         if (text.Length == 0) text = Fallback;
         var (stem, ending) = Split(text);
         if (ending.Length == 0 && type != null && Endings.TryGetValue(type.Split(';')[0].Trim(), out var known)) ending = "." + known;

@@ -33,11 +33,13 @@ Default folder: `%LOCALAPPDATA%\EmberDeck` (test copies: their own folder via `-
 | `remote-grants.json` | Only with the optional phone and tablet display: the default rights for new devices and which state of the rights the data folder has seen (so the one-time raise never runs twice, also after going back to an older version). No secret. Never part of `profile.json`, exports, backups or reports | Your Windows user profile |
 | `remote-devices.bin` | Only with the optional phone and tablet display: the paired devices with name, kind (phone or tablet), key, rights and data areas (and which state of the rights the list has seen), layout assignment, the look you chose for it and the side this PC shows first, the platform (iOS or Android) and the screen the device last reported (its size, the size and the free edges of the page in portrait and in landscape, and whether a browser's bars stand around it), the last client line it sent (for example "app 1.0.0 · WebView 124", display only), the PC's Wi-Fi address last given to the Android app over the cable, and when it was paired and last seen | Windows DPAPI (only this account on this PC) |
 | `tools\` | Only after you asked for it, with **Load the Android tool** (**Android-Werkzeug laden**), with **Download** (**Jetzt laden**) in **Pair a device** (**Gerät koppeln**), or by allowing the USB connection yourself (**Allow the USB connection**, **USB-Verbindung erlauben**) while no `adb` was found: Google's Android SDK Platform-Tools for the USB mode (`tools\platform-tools`: `adb.exe`, its two DLLs and Google's notice file), checked and pinned as described [below](#phone-and-tablet-optional-local-server). Removed when EmberDeck is uninstalled | Your Windows user profile |
+| `remote-files.json` | Only if you chose another folder for files from phones and tablets (**From your phone** → widget settings): that folder. Never part of `profile.json`, exports, backups or reports | Your Windows user profile |
 | `tray-hint.txt` | Only the word "shown": the one-time Windows notification that EmberDeck keeps running in the notification area (its window closed while phones and tablets are served) was shown | Your Windows user profile |
 | `home-assistant.json` | Address, chosen entities, state rules and, if you confirmed one, the SHA-256 fingerprint of your Home Assistant's certificate with its address | Your Windows user profile |
 | `ha-token.bin` | Home Assistant token, bound to its address | Windows DPAPI (only this account on this PC) |
 | Windows Credential Manager entries `EmberDeck/…` | Discord application and access, SteamGridDB key, and only if you set them up: GitHub token, CoinGecko and Twelve Data keys, Steam Web API key, Spotify refresh token | Windows Credential Manager |
 | `steam.json`, `spotify.json`, `photos.json` | SteamID you entered (if not read from Steam), Spotify client ID, folders and pictures chosen for picture frames | Your Windows user profile |
+| `capture.json`, `captures.json`, `captures\` | Only with the **Capture** card (**Aufnahme**) or its keyboard shortcut: your choices (folder, copying, shortcut) and random keys for the screens you chose with Windows' id of each; the last 24 captures with path, time and size; previews of them, up to 1920 pixels wide. The screenshots themselves are ordinary PNG files in the folder you chose (by default `Pictures\EmberDeck`) and stay there when EmberDeck is uninstalled. Each carries the note "EmberDeck screenshot" in the file, nothing else about you or your PC. EmberDeck uploads nothing; a folder that syncs with OneDrive is uploaded by Windows. Paired devices get none of this | Your Windows user profile |
 | `github-history.json` | One point per day with stars and downloads of the repositories in your GitHub widgets | Your Windows user profile |
 | `speedtest-history.json` | Only after a speed test: the last 50 results, each with its time, download, upload, ping, jitter, ping under load, the kind of connection (cable, Wi-Fi or mobile) and the provider (Cloudflare or LibreSpeed). No IP address, no adapter or network name, nothing the provider answers about your location | Your Windows user profile |
 | `notifications.json` | Notification history (title, text, source). With **Discord text channels** on, mentions and direct messages that Discord reports arrive here as notifications with Discord's title (usually the sender) and up to 300 characters of text | Your Windows user profile, plain text |
@@ -57,7 +59,7 @@ Default folder: `%LOCALAPPDATA%\EmberDeck` (test copies: their own folder via `-
 | `discord-moved.json` | Window handle, process id and start time of a Discord window EmberDeck moved, until it is put back (so a crash does not leave it "always on top") | Your Windows user profile |
 | `game-launch-confirmed.json` | Games whose guessed start file you confirmed, with that file's path | Your Windows user profile |
 | `foreign-steps.json` | Only after you took over somebody else's file: which of its actions you have not agreed to yet, so that they ask before their first start. A one-way fingerprint (HMAC-SHA-256) each, no paths, keys or texts; with your yes it says that you agreed, and it goes when no profile or backup holds the action any more. Windows protects the key for it for your user account (DPAPI) | Your Windows user profile |
-| `sleep-volumes.json` | Only while the sleep timer fades the music out: the volume of each playing app, keyed by Windows' audio session identifier (it contains the program's path), so the volumes can be put back. Deleted after the fade; left behind only if EmberDeck ends during the fade, then used and deleted at the next start | Your Windows user profile |
+| `sleep-volumes.json` | Only while the sleep timer fades the music out: the volume of each app that fades and the output it plays on, keyed by Windows' audio session identifier (it contains the program's path), so the volumes can be put back. Deleted after the fade; left behind only if EmberDeck ends during the fade, then used and deleted at the next start | Your Windows user profile |
 | `view-brightness.json` | Only while a view with its own panel brightness is shown (for example a dark Standby): Windows' device id of that monitor, its brightness from before and the one EmberDeck set, so the earlier brightness can come back. Deleted once it is back; left behind only if EmberDeck ends in such a view, then used at the next start | Your Windows user profile |
 | `running.marker` | The process number of the running EmberDeck. Deleted when it ends normally; still there at the next start means the last run did not end normally | Your Windows user profile |
 
@@ -69,6 +71,13 @@ The hardware detail views keep about the last hour of a fixed set of hardware va
 memory, network rates and ping) in memory only, never on disk; they start over with every start of EmberDeck. The top
 programs (program names with their processor share, memory and graphics load) are read only while such a view is open
 and only kept for the next reading; never paths, command lines or window titles.
+
+For the **Audio mixer** EmberDeck looks at how loud each program with a running audio stream is, four times a second. It
+is one number per program that Windows provides, never the sound itself; EmberDeck only notes whether something could be
+heard and when, for a few minutes and in memory only. That you muted a program in EmberDeck it remembers until you unmute
+or close the program, so that it stays in the mixer; also in memory only, and at the latest until EmberDeck ends. To
+recognise a call it also sees whether a program is using a microphone, never what the microphone picks up. Nothing of
+this is saved or logged.
 
 **Battery queries.** While a **Batteries** widget is shown, or one of them warns about low batteries, EmberDeck reads the
 levels Windows knows. Where Windows has none, it may send battery queries to supported wireless receivers and devices on
@@ -175,7 +184,10 @@ for connections from your own home network. It is described in [Phone and tablet
   path, an address or a token, and every picture stay on the PC. **Steam friends** sends who is online and what they
   play, with the favourites; **Windows** sends the titles of open windows for a window switcher on the device's
   dashboard and, only together with **System** and while a hardware detail view is open, the names of the programs with
-  the most processor, memory and graphics load (program names tell what someone does, like window titles). Monitors,
+  the most processor, memory and graphics load (program names tell what someone does, like window titles). **Media**
+  includes the programs in the audio mixer: name, icon, volume and whether they were heard just now, and the names of
+  those you chose to keep in a mixer or away from it, but never that a program uses the microphone, and which one is your
+  game only together with **Games**. Monitors,
   windows, requests and Discord's servers and channels are named only by stand-ins that only that session can use.
   Pictures such as album covers and game art are served through addresses that only that session can use. **By default a
   new device gets every data area** (you can turn off **All data areas** in the installer and the pairing dialog; then
@@ -214,6 +226,12 @@ for connections from your own home network. It is described in [Phone and tablet
   later and went only to devices that were allowed everything. Never from a device:
   settings, anything else in the profile, credentials, updates (apart from installing one the PC has ready), files (apart
   from sending some with that right), pairing and rights; no thermostats, locks, alarms or cameras.
+- **What a phone sends:** files go only into one folder on this PC (`Downloads\EmberDeck` unless you choose another), marked
+  as coming from outside, and stay there until you delete them; EmberDeck opens none. The small pictures the card **From your
+  phone** (**Vom Handy**) shows are made in memory while a card shows them. A phone's notifications are kept in memory only,
+  at most 32 per phone for at most 24 hours: never on disk, in a log, a problem report, an export or on another device. While
+  Windows is locked, or its state is not known, the card shows only app names and numbers. They are gone when you
+  close EmberDeck, take the right away, remove the device or switch the phone and tablet display off.
 - **The device's own rights:** when it connects, a device is told its own name as stored on the PC and what it may
   do (its rights and data areas), so it can show them in its sheet and say where on the PC something refused is
   allowed. Nothing about other devices. Over Wi-Fi the name can be read like everything
@@ -223,7 +241,10 @@ for connections from your own home network. It is described in [Phone and tablet
   arrangement, own pages, text size and standby settings; no secrets) are part of `profile.json` and may appear in a
   profile export. The phone itself keeps the key of its own pairing in the browser storage of that page, or in the
   EmberDeck app's own storage, so that it can reconnect (anyone who uses that phone can use the pairing until you remove
-  the device on the PC); your PC's settings are not stored there. The installer leaves its rights choice in your
+  the device on the PC); your PC's settings are not stored there. While you send files to the PC, the page reads only
+  what you picked. Until everything has arrived, or its tab is closed, it keeps in case it is loaded anew: a random number
+  for the unfinished file, how many files there are and how many have arrived, and of each arrived one its size and a short
+  checksum, never a name or a part of the file. The installer leaves its rights choice in your
   Windows registry (`HKCU\Software\EmberDeck`, value `DeviceRights`, a list of words) until EmberDeck's first start
   takes it over and removes it. Nothing about this is sent to the internet.
 - **The EmberDeck app (Android, optional):** the app collects nothing and talks only to your PC: it loads nothing but
@@ -433,10 +454,10 @@ then, if you like, uninstall with **Also delete settings, dashboards and saved c
   paths, arguments and addresses of shortcuts, notes, checklists, picture folders (picture frame and the background of
   Standby), an own ping address, news feed addresses, GitHub
   repositories, Steam and Discord favourites, names and ids of the audio devices in audio profiles, battery devices
-  chosen for a widget, Home Assistant entities (also in built widgets, widget templates and long-press actions), game
+  chosen for a widget, the apps chosen for an audio mixer, Home Assistant entities (also in built widgets, widget templates and long-press actions), game
   library settings and an own background; web addresses in built widgets, templates and long-press actions keep only
   scheme, host and path. Names you gave yourself (pages, shortcuts, audio profiles) and the app names in audio profiles
-  and mixer widgets stay. Switched off, the export is a complete copy of the profile with all of these.
+  stay. Switched off, the export is a complete copy of the profile with all of these.
 - **Report a problem** (*Problem melden*, Settings, and **Report a problem** in the tray icon's menu): only when you
   ask for it, saved as a text file in your **Downloads** folder and shown in Explorer; nothing is uploaded or sent.
   The preview shows exactly the text of the file. It is built from fixed fields (versions, states, counts, error types

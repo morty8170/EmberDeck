@@ -9,26 +9,30 @@ public sealed class CloseFlushTests
     [Fact]
     public async Task FirstCloseAsksAndTheAnswerLetsTheWindowClose()
     {
-        var flush = new CloseFlush();
+        // The time stands still: only the answer can end the wait.
+        var flush = new CloseFlush(new SteppedTime());
         Assert.True(flush.Begin(canAsk: true, out var wait));
         Assert.NotNull(wait);
         // Closing again while waiting (a second tap, the tray) is cancelled too, without asking twice.
         Assert.True(flush.Begin(canAsk: true, out var again));
         Assert.Null(again);
         flush.Answered();
-        await wait!.WaitAsync(TimeSpan.FromSeconds(1));
+        await wait!.WaitAsync(Hang.Limit);
         Assert.False(flush.Begin(canAsk: true, out _));
     }
 
     [Fact]
     public async Task WithoutAnAnswerTheWindowClosesAfterTheLimit()
     {
-        var flush = new CloseFlush();
-        var started = DateTime.UtcNow;
+        Assert.Equal(TimeSpan.FromSeconds(1.5), CloseFlush.Wait);
+        var time = new SteppedTime();
+        var flush = new CloseFlush(time);
         Assert.True(flush.Begin(canAsk: true, out var wait));
-        await wait!.WaitAsync(TimeSpan.FromSeconds(5));
-        var waited = DateTime.UtcNow - started;
-        Assert.InRange(waited, CloseFlush.Wait - TimeSpan.FromMilliseconds(100), CloseFlush.Wait + TimeSpan.FromSeconds(2));
+        time.Advance(CloseFlush.Wait - TimeSpan.FromMilliseconds(1));
+        Assert.Equal(1, time.Running); // still waiting
+        Assert.True(flush.Begin(canAsk: true, out _));
+        time.Advance(TimeSpan.FromMilliseconds(1));
+        await wait!.WaitAsync(Hang.Limit);
         Assert.False(flush.Begin(canAsk: true, out _));
     }
 

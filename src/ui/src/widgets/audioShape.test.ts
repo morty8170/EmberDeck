@@ -61,6 +61,16 @@ describe("a program's name of one word", () => {
 });
 
 describe("the mixer's channels", () => {
+  it("have the icon beside a button only where it costs neither the number nor the name anything", () => {
+    const shape = (w: number, h: number) => mixerShape(channels.de.slice(0, 5), { ...roomOf(w, h, 1), buttons: "asked" });
+    for (const [w, h] of [[1100, 500], [900, 260], [420, 420], [300, 560], [262, 182]]) if (shape(w, h).icon) expect(shape(w, h).icon, `${w} × ${h}`).toBeGreaterThanOrEqual(18);
+    expect(shape(1100, 500)).toMatchObject({ look: "stack", buttons: true });
+    expect(shape(1100, 500).icon).toBeGreaterThan(24);
+    expect(shape(420, 420)).toMatchObject({ look: "row", buttons: true });
+    expect(shape(420, 420).icon).toBeGreaterThanOrEqual(18);
+    expect(mixerShape(channels.de.slice(0, 5), { ...roomOf(1100, 500, 1), buttons: false }).icon).toBeUndefined();
+  });
+
   /** A channel's surface; the only one of a card has all of it. */
   const surface = (s: ReturnType<typeof mixerShape>, room: TileRoom) => s.more === "under" || s.more === "after" ? [room.width, room.height]
     : [(room.width - 2 * s.gap - (s.more === "beside" ? 44 + s.gap : 0) + s.gap) / s.cols - s.gap, (room.height - s.gap) / s.rows - s.gap];
@@ -91,6 +101,16 @@ describe("the mixer's channels", () => {
   it("have whole names at the normal text size, in both languages", () => {
     for (const names of Object.values(channels)) for (const count of [1, 2, 4, 8]) for (const scale of [1, 1.11]) for (const room of every([...phones, ...tablets], scale)) if (room.width >= 140)
       expect(mixerShape(names.slice(0, count), { ...room, buttons: false }).cut, `${names[0]}: ${count} at ${room.width} × ${room.height}`).toBe(0);
+  });
+
+  it("keep their icons on large rows, also beside long names", () => {
+    const long = ["Ausgabe", "The Long Road Beyond the Northern Mountains", "Bildschirmübertragung", "Demo-Aufnahmestudio Professional", "Mikro"];
+    for (const [w, h] of [[372, 780], [372, 640], [300, 780], [300, 640], [372, 480]]) {
+      const shape = mixerShape(long, { ...roomOf(w, h, 1), titled: true, buttons: false });
+      expect(shape, `${w} × ${h}`).toMatchObject({ look: "row", hidden: 0, cut: 0 });
+      expect(shape.symbol, `${w} × ${h}`).toBeGreaterThanOrEqual(18);
+      expect(shape.name, `${w} × ${h}`).toBeGreaterThanOrEqual(12);
+    }
   });
 
   it("rather go behind “+N” than have their name cut off, also with many and with the long names Windows gives", () => {

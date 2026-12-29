@@ -481,7 +481,7 @@ Was jedes Widget direkt bedient:
 | **Discord** (freiwillig, Recht **Discord bedienen**) | Der Kanal, die Personen im Gespräch und drei Knöpfe, die nie wandern: das Mikrofon des PCs, sein Ton und **Verlassen**. Auf dich tippen: Mikrofon des PCs aus oder an. Auf eine andere Person tippen: für dich am PC stummschalten (Discords lokale Stummschaltung, die anderen hören sie weiter; noch einmal tippen, um sie zu hören). **+N** öffnet alle, mit denselben Tipps. Die Meldung nach dem Verlassen bietet **Wieder beitreten**, und etwa eine Minute lang steht das verlassene Gespräch als Erstes bei den Favoriten. Ohne Gespräch: deine Lieblings-Sprachkanäle als Kacheln zum Beitreten. Der Name oben öffnet das Discord-Menü, in jeder Größe und auch im Gespräch; ebenso **Alle Server** neben den Favoriten und der dritte Knopf, **Beitreten**. Das Menü zeigt das Gespräch, deine Favoriten und alle deine Server (ab 13 mit **Server suchen**). Ein Server führt zu seinen Sprachkanälen: **Beitreten** oder **Wechseln**, und der Stern merkt einen Kanal als Favorit (**Noch keine Favoriten. Öffne einen Server und tippe beim Sprachkanal auf den Stern.**). **Favoriten nicht geladen** heißt: Der PC hat nicht geantwortet, ein Tipp versucht es noch einmal. Ohne das Recht bleiben die Personen sichtbar, ohne die Knöpfe und das Menü, und ein Tipp auf eine sagt, wo es sich freigeben lässt. |
 | **Medien** (Recht **Bedienen**) | Cover antippen: Wiedergabe oder Pause. Über die Karte wischen: nächster oder vorheriger Titel. Titel oder den Knopf **⋯** (**Mehr**) antippen: ein Blatt mit Album und App, Zeitleiste, Zufall und Wiederholen, wo der Player sie anbietet, und mit der freiwilligen Spotify-Anbindung Herz, **Als Nächstes** und **Spotify-Bibliothek**. Lautstärke und Windows-Ausgabegerät bleiben bei den Widgets **Lautstärke**, **Audiomixer** und **Audiogerät**. |
 | **Lautstärke** (Recht **Bedienen**) | Die ganze Karte ist der Regler: darauf ziehen für die Lautstärke (hoch und runter, auf einer breiten Karte seitwärts), antippen zum Stummschalten, halten für den Mixer. Wo Platz ist, hat der Mixer einen eigenen Knopf. Mit **Knöpfe** hat die Karte statt des Tippens die Knöpfe −, Stumm, + und Mixer. |
-| **Audiomixer** (Recht **Bedienen**) | Jeder Kanal ist ein Regler: darauf ziehen für die Lautstärke, antippen zum Stummschalten, halten für alle Kanäle in einem Blatt. Die Ausgabe steht zuerst, das Mikrofon zuletzt; so viele, wie passen, stehen ganz da, **+N** öffnet alle. Mit **Knöpfe** hat jeder Kanal einen eigenen Stumm-Knopf. Windows liefert keine App-Symbole, daher zeigt ein Kanal den Anfangsbuchstaben seiner App. Auch die Ansichten **Medien** und **Discord Stream** haben diesen Mixer. |
+| **Audiomixer** (Recht **Bedienen**) | Jeder Kanal ist ein Regler: darauf ziehen für die Lautstärke, antippen zum Stummschalten, halten für alle Kanäle in einem Blatt. Er zeigt dasselbe wie am PC: die Ausgabe, dein Spiel (mit dem Datenbereich **Spiele**), was du hörst und das Mikrofon. So viele, wie passen, stehen ganz da, **+N** öffnet alle. Mit **Knöpfe** hat jeder Kanal einen eigenen Stumm-Knopf. Welche Apps er zeigt, wählst du am PC in den Einstellungen der Karte unter **Handy & Tablet**. Auch die Ansichten **Medien** und **Discord Stream** haben diesen Mixer. |
 | **Mikro stumm** (Recht **Bedienen**), **Nicht stören** und **OLED-Schutz** (Recht **PC-Steuerung**) | Die ganze Karte ist der Schalter. |
 | **Audiogerät** (Recht **Bedienen**) | Jede Ausgabe ist eine Kachel, die aktive trägt ein Häkchen: eine andere antippen, und sie wird der Windows-Standard. Wo Platz ist, stehen auch die Mikrofone da. Die kleinste Karte wechselt mit einem Tipp zwischen zwei Ausgaben; bei mehr öffnet sie die Liste. Halten oder **+N** zeigt alle Ausgaben und Mikrofone. |
 | **Home-Schalter** (freiwillig Home Assistant; Recht **Bedienen** und Datenbereich **Smart Home**) | Jedes Gerät ist eine Kachel: antippen schaltet, hoch oder runter ziehen dimmt ein Licht, bewegt eine Abdeckung oder stellt die Stufe eines Ventilators bzw. die Lautstärke eines Players, lange drücken zeigt Details. Ein Skript oder eine Szene startet mit einem Tipp (mit **Home-Assistant-Skripte und Szenen**). **+N** öffnet alle Geräte. Thermostate nur zum Ansehen. |
@@ -714,6 +714,34 @@ Karte erscheint nur, solange EmberDeck auf dem Gerät offen ist, im Browser oder
 Update-Modus ändern und die Versionshinweise lesen geht nur am PC. Mehr zu [Updates](user-guide.md#updates) (Anleitung
 auf Englisch).
 
+### Fotos und Dateien an den PC senden
+
+Fotos und Dateien gehen vom Handy oder Tablet direkt an deinen PC, ohne Kabel, Cloud oder Konto. Öffne unten links das
+Menü und tippe auf **An den PC senden**. **Fotos** und **Dateien** öffnen die Auswahl des Geräts, auf iPhone und iPad die
+von Apple; du kannst mehrere auf einmal wählen. EmberDeck liest nur, was du auswählst.
+
+- Jede Datei hat eine Zeile mit Name, Größe, Fortschritt und **Abbrechen**. Sie gehen nacheinander.
+- Du kannst das Blatt schließen, während Dateien unterwegs sind. Ein kleiner Ring unten rechts zeigt den Fortschritt und
+  öffnet das Blatt wieder.
+- **Lass EmberDeck offen und den Bildschirm an**, bis alles da ist; ein iPhone sperrt sich nach einer Weile selbst.
+  Schläft das Handy ein, ist das WLAN weg oder startet EmberDeck am PC neu, macht das Senden Pause und geht von selbst
+  weiter, sobald sich beide wieder sehen.
+- Wurde die Seite selbst neu geladen, zum Beispiel weil das Handy den Speicher brauchte, sind die ausgewählten Dateien dort
+  weg. Sie sagt dann, wie viele angekommen sind, und bittet dich, die übrigen noch einmal auszuwählen. Du kannst einfach
+  alle auswählen: Was schon am PC ist, wird ausgelassen.
+- Am Ende nennt das Blatt den Ordner am PC. Das sagt EmberDeck erst, wenn der PC die ganze Datei bestätigt hat.
+- Was nicht angekommen ist, sagt warum, mit **Noch mal**. Es bleibt stehen, auch wenn du das Blatt schließt, bis du es
+  noch einmal sendest oder auf **Fertig** tippst.
+
+Die Dateien liegen am PC in einem eigenen Ordner, `Downloads\EmberDeck`, wenn du keinen anderen wählst. EmberDeck
+kennzeichnet sie als von außen kommend, öffnet sie nie und überschreibt nie eine, die schon da ist. Eine Datei darf bis zu
+4 GB groß sein, und am PC bleibt immer 1 GB frei. Es geht auch, während Windows gesperrt ist.
+
+Das Gerät braucht das Recht **Dateien an den PC senden**; ohne es sagt das Menü, wo du es am PC einschaltest. Im WLAN sind
+die Dateien **nicht verschlüsselt**, wie alles andere dort. Unterwegs kann ein iPhone oder iPad mit der Seite von zu Hause
+keine Dateien senden: Das sagt es, bevor du etwas auswählst, und Dateien, die schon unterwegs waren, warten, bis du zurück
+bist. In der EmberDeck-App geht es auch unterwegs.
+
 ## Umschalten
 
 **Einstellungen → Anzeige & Geräte** (früher **Windows & Monitor**) hat **EmberDeck zeigen auf**: **Zweiter
@@ -907,7 +935,8 @@ frisch über das Kabel.
 
 Seit App 1.2 kann der PC zeigen, was auf dem Handy ankommt. Das ist aus, bis du dreimal Ja sagst: am PC (das Recht
 **Mitteilungen dieses Handys zeigen** des Geräts), auf dem eigenen Bildschirm der App **Mitteilungen am PC** und auf der
-Seite von Android, die fragt, ob EmberDeck Mitteilungen lesen darf.
+Seite von Android, die fragt, ob EmberDeck Mitteilungen lesen darf. Zum Bildschirm der App kommst du über das Menü unten
+links auf der Seite: **Mitteilungen am PC zeigen**.
 
 - **Du wählst die Apps**; am Anfang ist keine gewählt. Zuerst geht nur der Name der App an den PC; **Absender und Text**
   wählst du selbst. Lautlose Mitteilungen gehen nur, wenn du **Auch lautlose** einschaltest.
@@ -1250,7 +1279,9 @@ Ehrliche Liste dessen, was diese Funktion nicht kann (auch in [BUGS.md](../BUGS.
 - Ein Gerät mit **Programme und Shortcuts starten** startet sofort, was du selbst gebaut hast, auch Skripte, Tastenkürzel und
   mehrere Schritte nacheinander. Nur eine Kachel mit **Jedes Mal fragen** und eine aus einer Datei vor ihrem ersten Start
   fragen, am Gerät. Netzwerkordner starten nie vom Gerät. Beschriftungen, Werte und Datenquellen eines eigenen Widgets (nie
-  seine Ziele) erreichen auch ein Gerät ohne dieses Recht, das das Widget dann nur als Platzhalter zeigt.
+  seine Ziele) erreichen auch ein Gerät ohne dieses Recht, das das Widget dann nur als Platzhalter zeigt. Knöpfe zum Sperren,
+  Energiesparen, Abmelden, Neustarten oder Herunterfahren, die es vor 0.36 schon gab, fragen weiter, bis du am PC **Nicht mehr
+  fragen** wählst.
 - Fenster zwischen Monitoren verschieben, Rückfragen der KI-Agenten, Dateiänderungen und andere Werkzeuge in
   KI-Anfragen, „für diese Sitzung erlauben“ sowie Textkanäle, Nachrichten und Lautstärken von Discord bleiben am PC.
 - **Nicht stören** vom Handy braucht die laufende Oberfläche von EmberDeck am PC, und ein vom Handy gestarteter

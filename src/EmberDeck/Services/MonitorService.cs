@@ -280,10 +280,14 @@ internal sealed class OledSession : IOledSession
 
     /// <summary>Like <see cref="Open"/>, but the caller's thread stays free while the black window starts (up to 5 s
     /// when something goes wrong): the dashboard keeps answering during that time.</summary>
-    public static async Task<OledSession> OpenAsync(string monitorId, uint key, bool exitOnInput)
+    public static Task<OledSession> OpenAsync(string monitorId, uint key, bool exitOnInput) => StartAsync(session => session.Run(monitorId, key, exitOnInput));
+
+    /// <summary>Runs the black-out on its own thread and waits, without holding the caller's, until it has started
+    /// (<paramref name="run"/> says so or ends).</summary>
+    internal static async Task<OledSession> StartAsync(Action<OledSession> run)
     {
         var session = new OledSession();
-        var thread = new Thread(() => session.Run(monitorId, key, exitOnInput)) { IsBackground = true, Name = "EmberDeck OLED overlay" };
+        var thread = new Thread(() => { try { run(session); } finally { session._started.TrySetResult(); } }) { IsBackground = true, Name = "EmberDeck OLED overlay" };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         try { await session._started.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false); }
@@ -392,6 +396,8 @@ internal sealed class OledOverlay : Window
         };
         _stage.Children.Add(_hint);
         Content = _stage;
+        // A screenshot of the protected screen shows what lies below, not this black window (Windows 10 2004 and later).
+        SourceInitialized += (_, _) => SetWindowDisplayAffinity(new WindowInteropHelper(this).Handle, ExcludeFromCapture);
         Loaded += (_, _) => Place();
         MouseMove += (_, e) =>
         {
@@ -475,6 +481,8 @@ internal sealed class OledOverlay : Window
     private static uint LastInputTime() { var input = new LastInput { Size = (uint)Marshal.SizeOf<LastInput>() }; GetLastInputInfo(ref input); return input.Time; }
     [StructLayout(LayoutKind.Sequential)] private struct LastInput { public uint Size, Time; }
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr handle, IntPtr after, int x, int y, int width, int height, uint flags);
+    internal const uint ExcludeFromCapture = 0x11; // WDA_EXCLUDEFROMCAPTURE
+    [DllImport("user32.dll")] private static extern bool SetWindowDisplayAffinity(IntPtr window, uint affinity);
     [DllImport("user32.dll")] private static extern bool GetLastInputInfo(ref LastInput info);
     [DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr hwnd, int id, uint modifiers, uint key);
     [DllImport("user32.dll")] private static extern bool UnregisterHotKey(IntPtr hwnd, int id);

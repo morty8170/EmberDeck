@@ -1,6 +1,6 @@
 // Deleting a single notification can be taken back while its message shows (DESIGN_SYSTEM.md, "Bestätigungen"): it
 // disappears at once, and the host deletes it only when that time is up without "Undo". If EmberDeck ends before,
-// the notification simply stays. The banner's swipe can use the same.
+// the notification simply stays. The banner's swipe can use the same; captures do (capture/CaptureParts.tsx).
 import { useSyncExternalStore } from "react";
 import { toastDuration } from "./toastQueue";
 
@@ -26,6 +26,9 @@ export function deleteLater(id: string, commit: () => void, ms = undoWindowMs): 
     emit();
   };
 }
+
+/** The host could not delete it after all: it shows again. */
+export function bringBack(id: string) { if (done.delete(id)) emit(); }
 
 /** Ids to leave out of lists right now. */
 export function useHiddenDeletes(): ReadonlySet<string> {

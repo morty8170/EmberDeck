@@ -351,6 +351,10 @@ with only `--data-dir` (like "EmberDeck Dev") keeps the agents, so AI features c
 limits included. A copy that a program drives (`--inspect-ui`) never asks for the limits, because each question uses a
 little of your account.
 
+A Debug build never locks, sleeps, ends or darkens Windows: the PC actions say so instead of running, because scripts click in such
+copies. `--pc-actions` allows them for a trial by hand; no script and no test passes it, and a release does not know it
+(`--hdr-switch` does the same for HDR).
+
 ## Security gate
 
 Every commit and push runs `scripts/security/Invoke-SecurityAudit.ps1` through Git hooks; GitHub Actions repeat the

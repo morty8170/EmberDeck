@@ -14,12 +14,13 @@ internal static class PerfSnapshot
 
     /// <param name="environment">The WebView2 environment, to find its processes. Read on the caller's thread (the
     /// interface thread, where the environment lives); everything else runs in the background.</param>
-    public static async Task<PerfFacts> CaptureAsync(CoreWebView2Environment? environment, CancellationToken cancel)
+    /// <param name="time">The clock of <see cref="Window"/> (tests bring their own).</param>
+    public static async Task<PerfFacts> CaptureAsync(CoreWebView2Environment? environment, CancellationToken cancel, TimeProvider? time = null)
     {
         int[] webViews = [];
         try { webViews = environment?.GetProcessInfos().Select(p => p.ProcessId).Where(id => id > 0 && id != Environment.ProcessId).Distinct().ToArray() ?? []; }
         catch (Exception ex) when (ex is InvalidOperationException or COMException or ObjectDisposedException or UnauthorizedAccessException) { Log.Swallow("perf-webview", ex); }
-        try { return await Task.Run(() => MeasureAsync(webViews, cancel), CancellationToken.None).ConfigureAwait(false); }
+        try { return await Task.Run(() => MeasureAsync(webViews, time ?? TimeProvider.System, cancel), CancellationToken.None).ConfigureAwait(false); }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             Log.Warn("perf-snapshot", ex);
@@ -27,17 +28,17 @@ internal static class PerfSnapshot
         }
     }
 
-    private static async Task<PerfFacts> MeasureAsync(int[] webViews, CancellationToken cancel)
+    private static async Task<PerfFacts> MeasureAsync(int[] webViews, TimeProvider time, CancellationToken cancel)
     {
         using var host = Process.GetCurrentProcess();
         var pids = new[] { Environment.ProcessId }.Concat(webViews).ToArray();
         var before = pids.ToDictionary(id => id, Cpu);
-        var clock = Stopwatch.StartNew();
+        var started = time.GetTimestamp();
         double? cpu = null;
         try
         {
-            await Task.Delay(Window, cancel).ConfigureAwait(false);
-            var elapsed = clock.Elapsed.TotalMilliseconds;
+            await Task.Delay(Window, time, cancel).ConfigureAwait(false);
+            var elapsed = time.GetElapsedTime(started).TotalMilliseconds;
             double used = 0;
             foreach (var id in pids)
                 if (before[id] is { } start && Cpu(id) is { } end && end >= start) used += (end - start).TotalMilliseconds;

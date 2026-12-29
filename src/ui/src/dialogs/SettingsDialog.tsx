@@ -4,7 +4,7 @@ import "../locales/en-settings35";
 import { BrandMark } from "../Splash";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  ArrowDown, ArrowUp, Bell, Bot, ChevronRight, CloudSun, Download, House, Image as ImageIcon, Keyboard, LayoutGrid, LifeBuoy,
+  ArrowDown, ArrowUp, Bell, Bot, Camera, ChevronRight, CloudSun, Download, House, Image as ImageIcon, Keyboard, LayoutGrid, LifeBuoy,
   LoaderCircle, MessageSquareWarning, Monitor, PanelBottom, Palette, Plug, Plus, RotateCcw, Search, ShieldCheck, Sparkles, TabletSmartphone,
   Trash2, Upload, Workflow, Zap, type LucideIcon as LucideIconType,
 } from "lucide-react";
@@ -60,6 +60,7 @@ const RemoteUsageSettings = lazyPart(() => remoteSettings().then((m) => m.Remote
 // opened rarely: they load with the settings window as well, which keeps the panel's start within its budget once the
 // phone and tablet parts joined (bundleBudget.ts, integration of user test 1).
 const ProblemReportPanel = lazyPart(notOnPhone("report/ProblemReportPanel.tsx", () => import("../report/ProblemReportPanel").then((m) => m.ProblemReportPanel)));
+const CaptureSettings = lazyPart(notOnPhone("capture/CaptureSettings.tsx", () => import("../capture/CaptureSettings").then((m) => m.CaptureSettings)));
 const SecurityPanel = lazyPart(notOnPhone("SecurityPanel.tsx", () => import("../SecurityPanel").then((m) => m.SecurityPanel)));
 
 /** Page name: typed into a local draft and saved once on leaving the field or Enter (one undo step, not one per key);
@@ -98,7 +99,7 @@ export function SettingsDialog({
    *  to the other sections of this window, so its links work like the tabs: each time, also after going back. */
   help?: React.ReactNode | ((openSection: (tab: string) => void) => React.ReactNode);
 }) {
-  const { update, replace, run, toast } = useDeckActions();
+  const { update, replace, run, toast, fileDone } = useDeckActions();
   const profile = useProfile();
   const snapshot = useSnapshotOf("dashboardDeviceName", "haCheck", "haStatus", "monitors", "security");
   // A target opens its section at the top; without one the window comes back where it was left, scrolled as it was.
@@ -178,7 +179,7 @@ export function SettingsDialog({
   const groups: [string, [string, string][]][] = [
     [t("Aussehen"), [["themes", t("Themes")], ["appearance", t("Darstellung")], ["background", t("Hintergründe")]]],
     [t("Dashboard"), [["layouts", t("Seiten & Profile")], ["pages", t("Feste Seiten")], ["navigation", t("Menüleiste")], ["shortcuts", t("Shortcuts")]]],
-    [t("System"), [["display", t("Anzeige & Geräte")], ["remote", t("Handy & Tablet")], ["hotkeys", t("Tastenkürzel")], ["automation", t("Automatische Modi")]]],
+    [t("System"), [["display", t("Anzeige & Geräte")], ["remote", t("Handy & Tablet")], ["hotkeys", t("Tastenkürzel")], ["capture", t("Aufnahme")], ["automation", t("Automatische Modi")]]],
     [t("Verbindungen"), [["integrations", t("Integrationen")], ["agents", t("KI-Agenten")], ["ha", t("Home Assistant")], ["weather", t("Wetter")], ["notifications", t("Meldungen")]]],
     [t("Hilfe & Sicherheit"), [["security", t("Sicherheit & Kompatibilität")], ["report", t("Problem melden")], ["help", t("Hilfe & Info")]]],
   ];
@@ -187,7 +188,7 @@ export function SettingsDialog({
     themes: [Sparkles, t("Vorlagen, eigene, je Ansicht")], appearance: [Palette, t("Farbe, Schrift, Kartenstil")], background: [ImageIcon, t("Motiv, Bild, Video, Wallpaper Engine")],
     navigation: [PanelBottom, t("Ziele der unteren Leiste")], display: [Monitor, t("Panel, Handy & Tablet, Helligkeit")],
     remote: [TabletSmartphone, t("Geräte, Koppeln, Rechte, USB")],
-    layouts: [LayoutGrid, t("Seiten, Profile, Sicherungen")], shortcuts: [Zap, t("Programme, Ordner, Webseiten")], hotkeys: [Keyboard, t("Globale Tasten, an/aus")], pages: [LayoutGrid, t("Gaming-Werte, Standby, Helligkeit")],
+    layouts: [LayoutGrid, t("Seiten, Profile, Sicherungen")], shortcuts: [Zap, t("Programme, Ordner, Webseiten")], hotkeys: [Keyboard, t("Globale Tasten, an/aus")], capture: [Camera, t("Screenshots, Ordner, Taste")], pages: [LayoutGrid, t("Gaming-Werte, Standby, Helligkeit")],
     weather: [CloudSun, t("Ort und Einheit")], automation: [Workflow, t("Wann welche Ansicht kommt")],
     integrations: [Plug, t("SteamGridDB, Discord, GitHub, Spotify, Steam, Kurse")], agents: [Bot, t("Claude Code: Anbindung, Freigaben, Limits")], ha: [House, t("Meldungen aus dem Haushalt")],
     notifications: [Bell, t("Pop-ups, Ton, Nicht stören")], security: [ShieldCheck, securityHint(snapshot.security)],
@@ -402,6 +403,7 @@ export function SettingsDialog({
           )}
           {current === "themes" && <ThemeSettings mode={mode} />}
           {current === "hotkeys" && <HotkeySettings />}
+          {current === "capture" && <CaptureSettings />}
           {current === "pages" && <PageSettings hidePanelOnly={devicesOnly} devices={!panelUsage} />}
           {current === "navigation" && <DockSettings />}
           {current === "integrations" && <IntegrationSettings />}
@@ -681,14 +683,15 @@ export function SettingsDialog({
                         // Tolerant like loading; this PC keeps its panel, hotkeys, game processes and weather place.
                         const { profile: loaded, repairs } = loadRepairedProfile(imported.data);
                         const { profile: merged, kept } = keepDeviceSettings(loaded, profile);
-                        if (!replace(markImportedActions(merged, profile))) return void run("import.dismiss", { file: imported.file });
+                        if (!replace(markImportedActions(merged, profile))) return;
                         const notes = [t("Profil importiert. Shortcuts daraus fragen beim ersten Start einmal.")];
                         if (kept.length) notes.push(t("Von diesem PC behalten: {list}.", { list: kept.map((key) => t(deviceSettingNames[key])).join(", ") }));
                         if (repairs.length) notes.push(t("{count} ungültige Einträge wurden ausgelassen oder auf den Standard gesetzt.", { count: repairs.length }));
                         toast(notes.join(" "));
                       } catch (error) {
-                        void run("import.dismiss", { file: imported.file });
                         toast(t((error as Error).message));
+                      } finally {
+                        fileDone(imported.file);
                       }
                     }
                   }}

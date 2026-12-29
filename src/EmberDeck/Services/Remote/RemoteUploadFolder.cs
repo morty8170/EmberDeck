@@ -50,11 +50,18 @@ internal sealed class RemoteUploadFolder(string file, Func<string> standard, Fun
     internal static readonly FrozenSet<string> Programs =
         new[] { "exe", "com", "scr", "dll", "ocx", "cpl", "msi", "bat", "cmd", "ps1", "psm1", "vbs", "js", "wsf", "hta", "py", "ahk" }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Files interpreters run or load beyond <see cref="Programs"/>. Not here: ".ts", television recordings are called like that,
+    /// too (a script of that name counts only where a program is told to run it, RemoteFolderSources).</summary>
+    internal static readonly FrozenSet<string> Scripts =
+        new[] { "jar", "pyw", "pyz", "mjs", "cjs", "jse", "vbe", "rb", "pl", "php", "lua", "sh", "r", "tcl" }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>What Windows says about a folder (tests: a drive that keeps no marks).</summary>
     public Func<string, RemoteFolderFacts?> Look { get; init; } = RemoteUploadDisk.Look;
 
     /// <summary>The folder in use: the person's choice, or the standard one (also when the file is damaged).</summary>
     public string Current => Chosen() ?? standard();
+    /// <summary>The person chose none.</summary>
+    public bool IsStandard => Chosen() == null;
 
     private string? Chosen()
     {
@@ -86,15 +93,25 @@ internal sealed class RemoteUploadFolder(string file, Func<string> standard, Fun
         return RemoteFolderState.Fine;
     }
 
-    private static bool IsProgram(string file) => Programs.Contains(Path.GetExtension(file).TrimStart('.'));
+    /// <summary>A program or a script, by the ending of its name.</summary>
+    internal static bool IsProgram(string file) => Path.GetExtension(file).TrimStart('.') is var ending && (Programs.Contains(ending) || Scripts.Contains(ending));
 
     /// <summary>The folder for a new file, or null when it takes none right now; <paramref name="state"/> says why. The standard
     /// folder is made; a chosen one that is gone is not, and nothing goes elsewhere instead.</summary>
-    public RemoteFolderFacts? Open(out RemoteFolderState state)
+    public RemoteFolderFacts? Open(out RemoteFolderState state) => Open(make: true, out state);
+
+    /// <summary>Whether a file could come now, for the card and the settings on the PC. Makes no folder.</summary>
+    public RemoteFolderState Now()
+    {
+        Open(make: false, out var state);
+        return state;
+    }
+
+    private RemoteFolderFacts? Open(bool make, out RemoteFolderState state)
     {
         try
         {
-            state = Chosen() is { } chosen ? Check(chosen, out var facts) : Standard(out facts);
+            state = Chosen() is { } chosen ? Check(chosen, out var facts) : Standard(make, out facts);
             return facts;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
@@ -105,7 +122,7 @@ internal sealed class RemoteUploadFolder(string file, Func<string> standard, Fun
         }
     }
 
-    private RemoteFolderState Standard(out RemoteFolderFacts? facts)
+    private RemoteFolderState Standard(bool make, out RemoteFolderFacts? facts)
     {
         facts = null;
         var folder = standard();
@@ -116,6 +133,7 @@ internal sealed class RemoteUploadFolder(string file, Func<string> standard, Fun
             // Looked at before it is made: no empty folder stays where none is allowed.
             if (Path.GetDirectoryName(folder) is not { } parent || RemoteUploadDisk.Real(parent) is not { } real) return RemoteFolderState.Missing;
             if (Allowed(Path.Combine(real, Path.GetFileName(folder))) is var allowed and not RemoteFolderState.Fine) return allowed;
+            if (!make) return RemoteFolderState.Fine;
             Directory.CreateDirectory(folder);
         }
         var state = Check(folder, out facts);

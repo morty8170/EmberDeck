@@ -5,6 +5,7 @@ import { CircleFadingArrowUp, Plus } from "lucide-react";
 import { useDeckActions, useInbox, useProfile, useSnapshot } from "./DeckContext";
 import type { Snapshot } from "./types";
 import { buttonRun } from "./actions/actionsOf";
+import { useShotAnswer } from "./capture/shotAnswer";
 import { fromAction } from "./actions/fromAction";
 import { RateGraph } from "./extraWidgets";
 import { hotkeyActions, type HotkeyAction } from "./hotkeys";
@@ -31,17 +32,17 @@ import type { LucideIcon } from "lucide-react";
 /** Runs an action of a part, or a card's long press: a shortcut as its tile does, everything else as the step that does the same.
  * The host asks where it has to (actions/asking.ts), nothing asks here. `id`: the button's own (actions/actionsOf.ts). */
 export function useActionRunner() {
-  const { shortcuts } = useProfile(), { run } = useDeckActions();
+  const { shortcuts } = useProfile(), { run } = useDeckActions(), answer = useShotAnswer();
   return (action: Action | undefined, id: string, label: string) => {
     // One of a later version never runs, not even in part (newer.ts).
     if (!action || newerAction(action)) return;
     if (action.kind === "shortcut") {
       const shortcut = shortcuts.find((s) => s.id === action.id);
-      if (shortcut) void runShortcut(run, shortcut);
+      if (shortcut) answer(shortcut, runShortcut(run, shortcut));
       return;
     }
     const step = fromAction(action);
-    if (step) void run("shortcut.run", { ...step, id, label: label || (action.kind === "url" ? t("Webseite") : "") });
+    if (step) answer(step, run("shortcut.run", { ...step, id, label: label || (action.kind === "url" ? t("Webseite") : "") }));
   };
 }
 

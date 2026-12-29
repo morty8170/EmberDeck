@@ -14,7 +14,7 @@ namespace EmberDeck.Tests;
 public sealed class RemoteHubTests : IDisposable
 {
     private static readonly DateTimeOffset T0 = new(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan Patience = Hang.Limit;
     private const string PathCanary = @"C:\Users\<user>\App\x.exe";
 
     private readonly DemandService _demand = new();
@@ -61,22 +61,14 @@ public sealed class RemoteHubTests : IDisposable
         public List<JsonObject> Events(string name) => Frames.Where(f => f["event"]?.GetValue<string>() == name).ToList();
     }
 
-    private RemoteSession Connect(Link link, RemoteDevice? device = null, string? id = null)
+    private RemoteSession Connect(Link link, RemoteDevice? device = null, string? id = null, TimeProvider? time = null)
     {
-        var session = new RemoteSession(id ?? "s" + Guid.NewGuid().ToString("N")[..8], device ?? Device(), link.Send, link.Close);
+        var session = new RemoteSession(id ?? "s" + Guid.NewGuid().ToString("N")[..8], device ?? Device(), link.Send, link.Close, time: time);
         _hub.Add(session);
         return session;
     }
 
-    private static async Task Eventually(Func<bool> condition, string what)
-    {
-        var watch = Stopwatch.StartNew();
-        while (!condition())
-        {
-            if (watch.Elapsed > Patience) Assert.Fail("Timed out waiting for: " + what);
-            await Task.Delay(5);
-        }
-    }
+    private static Task Eventually(Func<bool> condition, string what) => Hang.Until(condition, what);
 
     /// <summary>A frame every device gets (an update: its snapshot or a delta): once it arrived, everything sent before it
     /// has arrived as well (frames keep their order).</summary>
@@ -330,27 +322,30 @@ public sealed class RemoteHubTests : IDisposable
 
     /* ---------------- closing ---------------- */
 
-    /// <summary>A revoke closes even a session stuck in its send. By design within about a second (the close grace plus the
-    /// socket's close wait); measured with room for a busy machine (finding A3-5: the measured 1 s left 100 ms).</summary>
+    /// <summary>A revoke closes even a session stuck in its send: at the end of the close grace, by design within about a
+    /// second together with the socket's close wait. The grace is stepped, not measured (finding A3-5: on a busy machine
+    /// the measured second left 100 ms).</summary>
     [Fact]
     public async Task Revoke_closes_within_about_a_second()
     {
         Assert.True(RemoteSession.CloseGrace + RemoteSession.SocketCloseWait <= TimeSpan.FromSeconds(1));
-        var bound = TimeSpan.FromSeconds(3);
+        var time = new SteppedTime();
         var link = new Link();
         var stuckLink = new Link(hang: true);
         var otherLink = new Link();
-        var session = Connect(link);
-        var stuck = Connect(stuckLink);
-        var other = Connect(otherLink, Device("dev-BBBBBBBBBBBBBBBBBBBB"));
+        var session = Connect(link, time: time);
+        var stuck = Connect(stuckLink, time: time);
+        var other = Connect(otherLink, Device("dev-BBBBBBBBBBBBBBBBBBBB"), time: time);
         _hub.PublishState(new JsonObject { ["time"] = "x" });   // the stuck device hangs in this send
         await Eventually(() => stuckLink.Log.Count == 1, "stuck device in its send");
 
-        var watch = Stopwatch.StartNew();
         Assert.Equal(2, _hub.Revoke("dev-AAAAAAAAAAAAAAAAAAAA"));
-        Assert.Equal(RemoteCloseCodes.Revoked, await session.Closed.WaitAsync(bound));
-        Assert.Equal(RemoteCloseCodes.Revoked, await stuck.Closed.WaitAsync(bound));
-        Assert.True(watch.Elapsed < bound, $"closed after {watch.Elapsed}");
+        // The one that takes its frames needs no time at all, the stuck one the grace.
+        Assert.Equal(RemoteCloseCodes.Revoked, await session.Closed.WaitAsync(Patience));
+        time.Advance(RemoteSession.CloseGrace - TimeSpan.FromMilliseconds(1));
+        Assert.False(stuck.Closed.IsCompleted);
+        time.Advance(TimeSpan.FromMilliseconds(1));
+        Assert.Equal(RemoteCloseCodes.Revoked, await stuck.Closed.WaitAsync(Patience));
 
         Assert.Equal("""{"t":"bye","reason":"revoked"}""", link.Log[^2]);
         Assert.Equal("close:4403", link.Log[^1]);
@@ -390,23 +385,21 @@ public sealed class RemoteHubTests : IDisposable
     [Fact]
     public async Task Close_that_never_completes_still_ends_the_session()
     {
+        var time = new SteppedTime();
         var link = new Link(closeHangs: true);
-        var session = Connect(link, id: "sessionC");
+        var session = Connect(link, id: "sessionC", time: time);
         var holder = Holders.Remote(session.SessionId);
         _ha.Set(holder, ["light.kitchen"]);
         _demand.Set(holder, "batteries", true);
 
-        // The moment the session itself ends (OnEnded runs in its pump), not when this test's thread gets to run again:
-        // on a busy machine (parallel test classes, a second suite beside) that resume can come much later.
-        var ended = new TaskCompletionSource<TimeSpan>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var watch = Stopwatch.StartNew();
-        session.OnEnded(_ => ended.TrySetResult(watch.Elapsed));
         _hub.Revoke("dev-AAAAAAAAAAAAAAAAAAAA");
-        // The peer never answers the close handshake: the session ends anyway, within about a second (the bye went out
-        // at once, so only the socket's own wait remains).
-        Assert.Equal(RemoteCloseCodes.Revoked, await session.Closed.WaitAsync(TimeSpan.FromSeconds(10)));
-        var after = await ended.Task;
-        Assert.True(after < TimeSpan.FromSeconds(1), $"ended after {after}");
+        // The peer never answers the close handshake: the session ends anyway once the socket's own wait is over (the bye went
+        // out at once, so nothing waits for the grace; its timer runs beside).
+        await Eventually(() => link.Log.Count > 0 && link.Log[^1] == "close:4403" && time.Running == 2, "waiting for the peer's close");
+        time.Advance(RemoteSession.SocketCloseWait - TimeSpan.FromMilliseconds(1));
+        Assert.False(session.Closed.IsCompleted);
+        time.Advance(TimeSpan.FromMilliseconds(1));
+        Assert.Equal(RemoteCloseCodes.Revoked, await session.Closed.WaitAsync(Patience));
         Assert.Equal("close:4403", link.Log[^1]);
         Assert.Equal(0, _hub.Count);
         Assert.Empty(_hub.Sessions);
@@ -418,23 +411,13 @@ public sealed class RemoteHubTests : IDisposable
     [Fact]
     public async Task A_bye_that_went_out_closes_the_socket_without_waiting_for_the_grace()
     {
-        // The socket's close follows the bye in the same step of the session's pump: the bye's send finishes at once and
-        // nothing is awaited before the close. Both moments are taken inside that one step, so the gap between them does
-        // not depend on the thread pool (a busy pool only delays when the step starts); only Windows pausing that one
-        // thread for a quarter of a second could stretch it. Before, the pump waited with an empty queue until the grace
-        // (RemoteSession.CloseGrace, 500 ms after the revoke) ran out, so the close came about half a second later.
-        long byeSentAt = 0, closedAt = 0;
-        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var session = new RemoteSession("sessionG", Device(),
-            (frame, _) => { if (frame.Contains("\"bye\"", StringComparison.Ordinal)) byeSentAt = Stopwatch.GetTimestamp(); return Task.CompletedTask; },
-            _ => { closedAt = Stopwatch.GetTimestamp(); closed.TrySetResult(); return Task.CompletedTask; });
-        _hub.Add(session);
+        // The time stands still, so the grace never runs out: the close comes only if it follows the bye by itself. Before, the
+        // pump waited with an empty queue until the grace (RemoteSession.CloseGrace, 500 ms after the revoke) ran out.
+        var link = new Link();
+        var session = Connect(link, id: "sessionG", time: new SteppedTime());
         _hub.Revoke("dev-AAAAAAAAAAAAAAAAAAAA");
-        await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        Assert.NotEqual(0, byeSentAt);
-        var gap = Stopwatch.GetElapsedTime(byeSentAt, closedAt);
-        Assert.True(gap < RemoteSession.CloseGrace / 2, $"the close came {gap} after the bye");
-        Assert.Equal(RemoteCloseCodes.Revoked, await session.Closed.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal(RemoteCloseCodes.Revoked, await session.Closed.WaitAsync(Patience));
+        Assert.Equal(["""{"t":"bye","reason":"revoked"}""", "close:4403"], link.Log);
     }
 
     [Fact]
@@ -502,14 +485,15 @@ public sealed class RemoteHubTests : IDisposable
         await Assert.ThrowsAsync<ArgumentException>(() => _hub.StopAll("revoked"));
 
         // A device asleep in a send still gets closed, without holding up the end.
+        var time = new SteppedTime();
         var stuckLink = new Link(hang: true);
-        var stuck = Connect(stuckLink);
+        var stuck = Connect(stuckLink, time: time);
         _hub.PublishState(new JsonObject { ["time"] = "x" });
         await Eventually(() => stuckLink.Log.Count == 1, "stuck device in its send");
-        var watch = Stopwatch.StartNew();
-        await _hub.StopAll("stopped").WaitAsync(Patience);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"stopped after {watch.Elapsed}");
-        Assert.Equal(RemoteCloseCodes.Shutdown, await stuck.Closed);
+        var stopping = _hub.StopAll("stopped");
+        time.Advance(RemoteSession.CloseGrace);
+        await stopping.WaitAsync(Patience);
+        Assert.Equal(RemoteCloseCodes.Shutdown, await stuck.Closed.WaitAsync(Patience));
         Assert.Equal("close:4503", stuckLink.Log[^1]);
     }
 
@@ -537,10 +521,8 @@ public sealed class RemoteHubTests : IDisposable
         // Only the slow device asked for the spectrum (about 20 frames a second).
         _spectrum.Set(Holders.Remote(slow.SessionId), true);
 
-        var watch = Stopwatch.StartNew();
-        for (var i = 0; i < RemoteSession.QueueLimit + 50; i++) _hub.PublishEvent("spectrum", new float[] { i });
-        // Not blocked by the hanging send (that one never returns); room for a busy machine (finding A3-5).
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(3), $"publishing took {watch.Elapsed}");
+        // The hanging send never returns: publishing that waited for it would not either.
+        await Task.Run(() => { for (var i = 0; i < RemoteSession.QueueLimit + 50; i++) _hub.PublishEvent("spectrum", new float[] { i }); }).WaitAsync(Patience);
 
         Assert.Equal(RemoteSession.TooSlow, await slow.Closed.WaitAsync(Patience));
         Assert.Equal("close:1008", slowLink.Log[^1]);

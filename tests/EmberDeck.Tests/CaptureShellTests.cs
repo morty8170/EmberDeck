@@ -194,6 +194,7 @@ public sealed class CaptureShellTests(Xunit.Abstractions.ITestOutputHelper outpu
         public bool CopyFile(string path) => true;
         public void Open(string path) => throw new NotSupportedException();
         public void Reveal(string path) => throw new NotSupportedException();
+        public void OpenFolder(string path) => throw new NotSupportedException();
     }
 
     [DllImport("user32.dll", ExactSpelling = true)] private static extern nint GetProcessWindowStation();

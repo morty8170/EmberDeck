@@ -150,6 +150,11 @@ public static class LauncherService
         using var key = Registry.CurrentUser.CreateSubKey("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
         if (enabled) key.SetValue("EmberDeck", AutostartCommand); else key.DeleteValue("EmberDeck", false);
     }
+    /// <summary>Opens Explorer (by its full path, never looked up through PATH) in a folder of this PC that the host itself names,
+    /// never one the interface or a device sent.</summary>
+    public static void ShowFolder(string folder) =>
+        Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + Path.TrimEndingDirectorySeparator(folder) + "\"") { UseShellExecute = true })?.Dispose();
+
     /// <summary>Entries written before 0.11 start without the argument: add it to our own entry.</summary>
     public static void MigrateAutostart()
     {
@@ -184,18 +189,19 @@ public static class LauncherService
         {
             var folder = name == "data" ? AppPaths.Root : AppContext.BaseDirectory;
             Directory.CreateDirectory(folder);
-            Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + folder + "\"") { UseShellExecute = true });
+            ShowFolder(folder);
             return;
         }
         // "network": Windows' network page, where the network profile is set to "Private" (Einstellungen → Handy & Tablet).
         var target = WebTarget(name) ?? SettingsTarget(name) ?? throw new InvalidOperationException("Unbekanntes Windows-Ziel.");
         Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
     }
-    /// <summary>Fixed Windows pages and apps: sound, display, the network status (where the network profile is set to
+    /// <summary>Fixed Windows pages and apps: sound, the volume of each program, display, the network status (where the network profile is set to
     /// "Private" for phones and tablets) and Discord.</summary>
     internal static string? SettingsTarget(string name) => name switch
     {
         "audio" => "ms-settings:sound",
+        "volumes" => "ms-settings:apps-volume",
         "display" => "ms-settings:display",
         "network" => "ms-settings:network-status",
         "discord" => "discord://-/",

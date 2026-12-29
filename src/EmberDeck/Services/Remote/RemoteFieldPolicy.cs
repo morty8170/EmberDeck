@@ -157,7 +157,7 @@ public static partial class RemoteFieldPolicy
     private static readonly FrozenSet<string> CoreNeverSnapshotKeys = new[]
     {
         "activity", "activityStale", "security", "securityError", "monitors", "dashboardDeviceName", "oledActive", "haCheck",
-        "update", "resources", "titleBar", "hdr", "capture", "phone",
+        "update", "resources", "titleBar", "hdr", "capture", "phone", "files",
     }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>State keys that depend on a right of the device instead of a data area. The host makes them for each device
@@ -263,8 +263,9 @@ public static partial class RemoteFieldPolicy
         ["accent"] = RemoteScopes.None,
         ["hideTitle"] = RemoteScopes.None,
         ["mixerMode"] = RemoteScopes.None,
-        ["mixerPinned"] = RemoteScopes.None,
-        ["mixerHidden"] = RemoteScopes.None,
+        // Names of programs, also of ones that are not open: like the programs themselves only with "Medien".
+        ["mixerPinned"] = RemoteScopes.Media,
+        ["mixerHidden"] = RemoteScopes.Media,
         ["controlTiles"] = RemoteScopes.None,
         // Structured ids (SensorIdWords): only with System (review U3, I1).
         ["sensorIds"] = RemoteScopes.System,
@@ -342,12 +343,12 @@ public static partial class RemoteFieldPolicy
 
     /// <summary>Widget fields that never go to a device: agent sessions and monitors by id, OLED and hotkey behaviour,
     /// "Nicht stören" of the PC, built widgets and hold actions (addresses, shortcuts, programs), the PC's battery
-    /// notification, Steam friends' ids, the programs a shortcut card follows and the capture card's keys (no device shows that
-    /// card yet).</summary>
+    /// notification, Steam friends' ids, the programs a shortcut card follows, the capture card's keys and the parts of "Vom Handy"
+    /// (no device shows these two cards).</summary>
     private static readonly FrozenSet<string> CoreNeverWidgetConfigKeys = new[]
     {
         "pinnedSession", "monitorId", "exitOnInput", "hotkey", "timerDnd", "timerRepeat", "custom", "longPress", "batteryNotify", "friendFavorites",
-        "captureKeys", "programs",
+        "captureKeys", "programs", "phoneShows",
     }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>The words a sensor id may keep on its way to a device (ruling R46, E11 relaxed for the data area System):

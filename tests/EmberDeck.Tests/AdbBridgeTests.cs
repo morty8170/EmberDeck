@@ -596,12 +596,7 @@ public sealed class AdbBridgeTests
         Assert.False(bridge.Running);
         bridge.Start();
         Assert.True(bridge.Running);
-        var watch = Stopwatch.StartNew();
-        while (adb.Count(Reverse("TEST0001")) == 0)
-        {
-            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), "first round");
-            await Task.Delay(10);
-        }
+        await Hang.Until(() => adb.Count(Reverse("TEST0001")) != 0, "first round");
         await bridge.StopAsync();
         Assert.False(bridge.Running);
         Assert.Equal(1, adb.Count(Remove("TEST0001")));
@@ -791,12 +786,7 @@ public sealed class AdbBridgeTests
         // The USB mode starts again: adb is looked for and pinned afresh.
         env.Vars.Remove("ANDROID_HOME");
         bridge.Start();
-        var watch = Stopwatch.StartNew();
-        while (bridge.Status.Adb != "ok")
-        {
-            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), "restart");
-            await Task.Delay(10);
-        }
+        await Hang.Until(() => bridge.Status.Adb == "ok", "restart");
         await bridge.StopAsync();
     }
 

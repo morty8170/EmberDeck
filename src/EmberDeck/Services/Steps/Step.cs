@@ -155,14 +155,16 @@ public sealed partial record Step(StepRow Row, string Target, string? Word, doub
         && c is not ('\u061C' or '\u200E' or '\u200F' or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069')));
 
     /// <summary>What a Home Assistant entity accepts here.</summary>
-    internal enum HaLevel { Never, OnlyOn, Switch, Level }
-    /// <summary>By domain, as for the home switches: never locks, alarm panels, cameras or thermostats; scripts and scenes can
-    /// only be started.</summary>
+    internal enum HaLevel { Never, OnlyOn, OnlyToggle, Switch, Level }
+    /// <summary>By domain, as for the home switches: never locks, alarm panels or cameras; scripts and scenes can only be started. A
+    /// thermostat has no plain on and off, but buttons of own widgets hold one since long before 0.36: it stays a step, and
+    /// <see cref="HomeAssistantService.SwitchProblem"/> says in its own words why nothing happens.</summary>
     internal static HaLevel HaValue(string entity) => !Entity().IsMatch(entity) ? HaLevel.Never : entity[..entity.IndexOf('.')] switch
     {
         "light" or "fan" or "cover" or "media_player" => HaLevel.Level,
         "switch" or "input_boolean" => HaLevel.Switch,
         "script" or "scene" => HaLevel.OnlyOn,
+        "climate" => HaLevel.OnlyToggle,
         _ => HaLevel.Never,
     };
 
@@ -186,7 +188,7 @@ public sealed partial record Step(StepRow Row, string Target, string? Word, doub
             case StepValue.Terminal: return node is null ? (null, null) : word == "terminal" ? (word, null) : throw Incomplete();
             case StepValue.Home:
                 var level = HaValue(target);
-                if (word is not null) return level == HaLevel.OnlyOn ? word == "on" ? (word, null) : throw Incomplete() : Switches.Contains(word) ? (word, null) : throw Incomplete();
+                if (word is not null) return level switch { HaLevel.OnlyOn => word == "on", HaLevel.OnlyToggle => word == "toggle", _ => Switches.Contains(word) } ? (word, null) : throw Incomplete();
                 return level == HaLevel.Level ? Whole(0, 100) : throw Incomplete();
             default: throw Incomplete();
         }
@@ -196,7 +198,12 @@ public sealed partial record Step(StepRow Row, string Target, string? Word, doub
     /// <summary>Missing or blank: null. Too long or no text: refused.</summary>
     private static string? Optional(JsonNode? node, int max) => node is null ? null
         : Text(node) is not { } text || text.Length > max ? throw Incomplete() : string.IsNullOrWhiteSpace(text) ? null : text;
-    internal static string? Text(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+    /// <summary>The text of a field; null for anything else, and for one with half a character (JsonText), which .NET cannot read.</summary>
+    internal static string? Text(JsonNode? node)
+    {
+        try { return node is JsonValue v && v.TryGetValue<string>(out var s) ? s : null; }
+        catch (InvalidOperationException) { return null; }
+    }
 
     /// <summary>Package family name and app id, as Windows writes them ("Example.Notes_8wekyb3d8bbwe!App").</summary>
     [GeneratedRegex(@"\A[A-Za-z0-9.\-]{3,50}_[a-z0-9]{13}![A-Za-z0-9.\-_]{1,64}\z", RegexOptions.CultureInvariant)] private static partial Regex PackageId();

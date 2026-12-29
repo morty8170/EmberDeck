@@ -45,7 +45,8 @@ public sealed class RemoteSession : IRemoteCaller
     private readonly Queue<string> _queue = new();
     private readonly SemaphoreSlim _signal = new(0);
     // Never disposed: a close may still arm its grace timer while the pump ends.
-    private readonly CancellationTokenSource _cancel = new();
+    private readonly CancellationTokenSource _cancel;
+    private readonly TimeProvider _time;
     private readonly TaskCompletionSource<int> _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int? _closeCode;
     private bool _ended;
@@ -62,12 +63,15 @@ public sealed class RemoteSession : IRemoteCaller
     /// <param name="close">Closes the socket with the code; called once, after the last frame.</param>
     /// <param name="viewport">The size the device reported in hello.</param>
     /// <param name="secure">Loopback (USB mode) or, later, TLS.</param>
-    public RemoteSession(string id, RemoteDevice device, Func<string, CancellationToken, Task> send, Func<int, Task> close, Viewport? viewport = null, bool secure = false)
+    /// <param name="time">The timers of <see cref="CloseGrace"/> and <see cref="SocketCloseWait"/> (tests bring their own).</param>
+    public RemoteSession(string id, RemoteDevice device, Func<string, CancellationToken, Task> send, Func<int, Task> close, Viewport? viewport = null, bool secure = false, TimeProvider? time = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(id);
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(send);
         ArgumentNullException.ThrowIfNull(close);
+        _time = time ?? TimeProvider.System;
+        _cancel = new CancellationTokenSource(Timeout.InfiniteTimeSpan, _time);
         SessionId = id;
         _device = device;
         _send = send;
@@ -370,7 +374,7 @@ public sealed class RemoteSession : IRemoteCaller
             _queue.Clear();
         }
         // The close gets no token (the server's delegate): it is waited for a short time only, so the session always ends.
-        try { await _close(code).WaitAsync(SocketCloseWait).ConfigureAwait(false); }
+        try { await _close(code).WaitAsync(SocketCloseWait, _time).ConfigureAwait(false); }
         catch (TimeoutException) { Log.Info("remote-session", "close: no answer in time"); }
         catch (Exception ex) { Log.Info("remote-session", "close: " + ex.GetType().Name); }
 

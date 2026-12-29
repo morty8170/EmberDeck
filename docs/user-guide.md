@@ -141,13 +141,14 @@ portrait changes and arranges the pages automatically again.
 | **Hardware** | Pick any sensor; numbers, bars or graph; **Warning threshold for % and °C** (clock, fan and other units never warn). Many sensors scroll inside the card; other GPU sensors are named by themselves, for example "GPU Core · Temperature"; when the sensors fail, the card says why. Values and temperatures grow with the size of each CPU, GPU and RAM card. CPU, GPU and RAM show the model, for example "Ryzen 7 7800X3D", "RTX 4070" or "32 GB DDR5-6000", shortened by whole words on smaller cards (**Show model names**, **Modellnamen zeigen**, on by default; read locally). **Show min/max temperature** (**Min/Max-Temperatur zeigen**, off by default) adds the lowest and highest value of each temperature since EmberDeck started, for example "↓ 38 · ↑ 81"; **Reset min/max** (**Min/Max zurücksetzen**) in the same settings starts over. While no card with sensors is on screen, the sensors are read only every 15 seconds, so a short peak in between can be missed; the values are kept in memory only and start over with every start of EmberDeck. **Show every** (**Anzeige alle**) 2, 4, 6 or 10 seconds only thins out the display; while the card is shown the sensors are measured every 2 seconds. Values older than 10 seconds (a sensor reading that hangs) are greyed and dated. A tap on a row opens its [detail view](#hardware-details-and-speed-test) |
 | **Network** | Download, upload, ping and packet loss (the ping only runs while it is on screen; its target is set under **Settings → Appearance → Formats → Ping target**). On the PC the card's title opens the network's [detail view with the speed test](#hardware-details-and-speed-test) |
 | **Media** | Any Windows media session; optionally the weather while nothing plays (**Show weather while nothing plays**, off by default, also offered on the idle card). **Visualizer** (off by default) adds a live spectrum behind the title and buttons while music plays, in the colours of the cover: bars, line, blocks or wave. Like the media page's spectrum and the audio island, it also runs with **Reduce motion** |
-| **Audio mixer** | Output, the apps you adjust and the microphone; **Choose apps in the mixer** on the widget shows or hides apps, **+N** opens the full mixer, the mouse wheel changes the volume |
+| **Audio mixer** | Output, your game, what you hear and the microphone; the button at the top right pins or hides apps, the title opens the full mixer, the mouse wheel changes the volume |
 | **Audio device** | Switch the default output with one tap. A row is never cut off at the card's edge: a small card shows compact one-line rows, and when even those do not all fit, **+N more** (**+N weitere**) pages through the rest |
 | **Volume**, **Mute mic**, **Do not disturb** | Single tiles. **Volume** sets the volume right on the tile: tap or drag the bar, on wider tiles also **−** and **+** (5 % steps); a change unmutes a muted output, and the tile's name opens the mixer. **Mute mic** also mutes the microphone Windows uses for calls (communications device) when it is a different one, and shows **On** only when both are muted |
 | **PC controls** | Your choice of tiles: volume, OLED protection, mute mic, do not disturb, lock, sleep, restart, shut down, power plan, brightness (**Brightness**, **Helligkeit**: one slider per monitor over DDC/CI; a monitor without DDC/CI says so) |
 | **PC actions** | Lock, sleep, screens off, hibernate, sign out, restart, shut down; narrow tiles use a shorter name instead of breaking a word |
 | **Shortcuts** | Your buttons: apps, games, pages, folders, keys, texts, sound, screens, PC and more, also several steps in a row ([shortcuts](#shortcuts-pc-actions-and-hotkeys)). Each card can have its own choice, and on request other buttons while a certain program is in front |
 | **Windows** | Bring open programs to the front or move them to a screen |
+| **Capture** (**Aufnahme**) | A screenshot of a whole screen with one tap. Every screen you choose in the card's settings becomes a key of its own, named by where it stands ([screenshots](#screenshots)) |
 | **Timer** | Countdown with presets (5, 15, 25 and 45 minutes, **+** adds a minute), an [own time](#kitchen-timer-own-time-and-repeating-alarm) down to the second, optionally with do not disturb and a repeating alarm, or the [music sleep timer](#music-sleep-timer). The countdown runs in EmberDeck itself: it reports when it runs out even while another view or page is shown or the interface reloads, and a phone or tablet shows the same timer. No Pomodoro cycle with breaks |
 | **Games** | Installed games, the running game; **Library** opens the [game library](#game-library) |
 | **Notes** | Several notes, saved as you type; a tap on the text or the pencil in the corner opens a large editor over the whole screen. `- [ ]` makes a tick box, `-` a list, `#` a heading; ticks can be set right on the card |
@@ -163,6 +164,7 @@ portrait changes and arranges the pages automatically again.
 | **OLED protection** | Blacks out another monitor |
 | **HDR** | One switch per screen that supports HDR, named by where it stands in the Windows display settings (**Left**, **Links**; **Right**, **Rechts**). One such screen: the whole card is the switch. A screen without HDR, one with a mirrored picture or one whose HDR Windows holds back, for example on battery, says so; some screens report HDR only after it is switched on in their own menu. The screen can go dark for a moment while Windows switches. A [shortcut](#shortcuts-pc-actions-and-hotkeys) can switch HDR as well, and so can a phone or tablet with the right [PC controls](phone-and-tablet.md#rights-and-privacy) |
 | **Notifications** | Recent notifications |
+| **From your phone** (**Vom Handy**) | What your phone sends: its notifications (EmberDeck app for Android) and photos and files. A tap on a notification shows its whole text, a tap on the photos opens their folder; nothing in it is ever opened for you. In its settings you choose which of the two it shows and the folder. Needs a [paired phone](phone-and-tablet.md) with the matching [right](phone-and-tablet.md#rights-and-privacy). It stays on the PC: no phone or tablet shows it, and while Windows is locked it shows only app names and numbers |
 | **Calendar**, **Home switches** | Need [Home Assistant](integrations.md#home-assistant). When not all chosen switches fit, **+N** opens a list of all of them; when the events cannot be fetched, the calendar keeps the last ones marked "not updated" |
 | **Discord** | Needs the [Discord integration](integrations.md#discord) |
 | **AI Center**, **Usage limits** | Need [Codex or Claude Code](integrations.md#ai-coding-agents-codex-and-claude-code) (optional); the limits show whether they last until the reset at the current pace, one row per agent and one column per period (very flat cards show only the numbers). Approvals of Claude sessions in your own terminal can optionally be answered on the panel too. **AI Center** is at least 4 × 2; lower cards leave out the task text and then the limits, the open button always stays |
@@ -172,15 +174,25 @@ If a widget's data source is missing, the widget says so and how to fix it. It n
 that need an optional integration show a large **Guide and setup** (**Anleitung und Einrichtung**) button that opens
 its [guide page](integrations.md).
 
-The **Audio mixer** widget shows what people usually adjust: the output, the running game, voice chat, music players,
-browsers, anything that is playing right now and the microphone. Background programs such as RGB or wallpaper tools
-stay out. **Essentials only** (**Nur Wichtiges**) or **All apps** (**Alle Apps**) is chosen in the widget's settings;
-**Choose apps in the mixer** (**Apps im Mixer wählen**) at the top right of the widget shows or hides single apps.
-Strips that do not fit completely are behind **+N**, which opens the full mixer; the output always stays on the card,
-and the microphone from three strips on. The full mixer shows the same app choice as the widget; **Show all apps**
-(**Alle Apps zeigen**) shows the hidden ones as well. Opened from the menu bar, it uses the choice of the mixer widget
-on the current page. An app that Windows plays on another output (set in the Windows app volume settings, for example
-Discord on a headset) has its own strip with that device below its name. Changes made outside EmberDeck (volume keys,
+The **Audio mixer** widget shows only what counts right now: the output, your running game, every app you hear or have
+heard in the last five minutes (an app in a call counts, too, while nobody speaks) and the microphone. An app that is
+merely open stays out, and so do background programs such as RGB or wallpaper tools. Every app is there once, with its own
+name and icon, however many outputs it plays on; its fader moves all of them together. An app keeps its place until it
+leaves, and while you touch the mixer nothing on it changes places. An app you muted here stays until you unmute it or
+close it, so you find it again.
+
+The button at the top right of the widget (**Choose apps in the mixer**, **Apps im Mixer wählen**) opens the list of
+apps beside the card. Tap an app to keep it there all the time (**Pinned**, **Angeheftet**) or, if it is on the card, to
+keep it away (**Stays hidden**, **Bleibt weg**); the next tap goes back to automatic. **Essentials only**
+(**Nur Wichtiges**) is the choice described above, **All apps** (**Alle Apps**) shows every app that can make sound. The
+same list is in the widget's settings, also for the mixer of a phone or tablet.
+
+The output is always first, the microphone last once there is room for four strips. How many apps have no room says **+N**
+in the title, which opens the full mixer; there **Show all apps** (**Alle Apps zeigen**) shows the hidden ones as well,
+and a second line names the outputs an app plays on if that is not only the usual one. Opened from the menu bar, it uses
+the choice of the mixer widget on the current page. If Windows sends calls to another output, as headset software often
+sets it up, the first fader says which one it moves, for example "Gaming only". On low cards the level moves with your
+finger instead of jumping to it, so a tap by accident changes nothing. Changes made outside EmberDeck (volume keys,
 Windows settings, an app that starts playing) show up right away.
 
 ### Clock designs
@@ -599,6 +611,9 @@ What starts, and when EmberDeck asks:
   What you deleted counts for this until no profile and no daily backup holds it any more.
 - Shortcuts marked before 0.36 (imported ones, and those with the old **Confirm before running**) go on asking every time.
   EmberDeck cannot tell the two apart; **Don't ask again** (**Nicht mehr fragen**) ends it with one tap.
+- Buttons and long presses that lock the PC, sleep, hibernate, sign out, restart or shut down and were there before 0.36 go on
+  asking every time, as they always did. **Don't ask again** (**Nicht mehr fragen**) ends it for that button; new ones start at
+  once. A Discord button (mute, deafen) that came from a file before 0.36 counts as your own: EmberDeck cannot tell the two apart.
 - Games that were added by hand in an imported profile ask before their first start.
 - The question says why it asks and lists what happens, the program with its full path, the complete arguments and the
   start folder. Where only some of the steps came from a file, those are marked **(from the file)** (**(aus der Datei)**).
@@ -637,6 +652,25 @@ global lock hotkey stays immediate, like <kbd>Win</kbd>+<kbd>L</kbd>.
 mute the microphone, toggle do not disturb or OLED protection, control media, mute Discord, switch views, show and
 hide EmberDeck, **Sleep timer 30 minutes on/off** or **Next power plan**. Combinations already used by Windows or other
 programs are flagged. Hotkeys can be turned off completely.
+
+### Screenshots
+
+The **Capture** card (**Aufnahme**) takes a picture of a whole screen, also of the one EmberDeck is on. It is saved as a PNG
+file in full size and copied, so you can paste it right away. The key says what became of it, and larger cards show the
+last picture with **Copy** (**Kopieren**), **Open** (**Öffnen**), **Show in folder** (**Im Ordner zeigen**) and **Delete**
+(**Löschen**). A tap on it leads to the last 24 captures. Locking Windows clears the card: earlier captures are then only
+behind **Recent captures** (**Letzte Aufnahmen**).
+
+If Windows does not let EmberDeck save, for example because the drive is full, the picture is kept for ten minutes. Tap the
+key to try again or to choose another folder; without a capture card on the page EmberDeck shows a message with the same way
+out. If you quit EmberDeck in the meantime, it saves the picture to its own folder in your pictures if it can.
+
+**Settings → Capture** (**Einstellungen → Aufnahme**) holds the folder, **Copy right away** (**Gleich kopieren**) and a
+keyboard shortcut for the screen you are working on, which also works in a game. All three belong to this PC and are never part
+of a profile or an export. Own widgets, the long press of a card and the steps of a shortcut can take a screenshot too.
+
+Protected videos stay black in a screenshot, and there are none over Remote Desktop. On phones and tablets the card stays on
+the PC.
 
 ### An area or a window
 
@@ -684,8 +718,9 @@ Windows games list and games you added yourself.
 
 ## Audio, media and notifications
 
-- **Mixer** in the menu bar: master volume with large one-percent buttons, volume per program, output devices,
-  microphones and [audio profiles](#audio-profiles). With a mouse, the wheel over a fader changes the volume.
+- **Mixer** in the menu bar: a fader for the output, each app and the microphone, below them the output devices,
+  microphones, [audio profiles](#audio-profiles) and a link to the Windows volume mixer. With a mouse, the wheel over a
+  fader changes the volume.
 - **Media:** any app that reports to Windows (music players, browsers, video players) can be controlled. Shuffle,
   repeat and seeking appear when the player supports them. With several players at once (for example Spotify and a
   video in the browser), the Media view shows one button per player; tap one to show and control it instead of the
@@ -825,7 +860,7 @@ screen** or **Both**.
   Export and import a profile as a file; exports never contain tokens or passwords.
   **Leave out personal data** (on by default) makes an export for sharing without weather location, monitor, hotkeys,
   program paths and addresses of shortcuts, notes, checklists, picture folders, feed addresses, repositories,
-  favourites, an own ping address, the names of your audio devices, the battery devices chosen for a widget and Home Assistant devices (also
+  favourites, an own ping address, the names of your audio devices, the battery devices chosen for a widget, the apps chosen for an audio mixer and Home Assistant devices (also
   in built widgets, templates and long-press actions, whose web addresses keep only scheme, host and path); switched
   off, the export is a complete backup for yourself. [Audio profiles](#audio-profiles) stay in the shared file with
   their name, view and volumes; on the other PC, set the devices as wanted and press the refresh button of the profile.
@@ -967,6 +1002,7 @@ The groups and their sections:
 | System | Display & devices | Where EmberDeck shows (second screen, phone & tablet, or both), screen, full screen, brightness, taskbar button, taskbar on the panel, autostart |
 | System | Phone & tablet | Optional, off by default: on/off, status with its reason, the way to the window **Phone & tablet**, paired devices, pairing; under **More settings**: default rights for new devices, **Over USB (Android)** (**Per USB (Android)**, [guide](phone-and-tablet.md#android-over-usb)), on the road, address, firewall rule, port and network adapter, start hidden ([guide](phone-and-tablet.md)) |
 | System | Hotkeys | Global key combinations |
+| System | Capture | [Screenshots](#screenshots): copy right away, folder, keyboard shortcut, recent captures |
 | System | Automatic modes | When which view appears; [audio profiles](#audio-profiles) (the same list as in the mixer) |
 | Connections | Integrations | SteamGridDB key, **Open game library**, Discord application, optional online services. Green is connected, red an error, neutral not set up; connected ones come first |
 | Connections | AI agents | Claude Code (optional): **Connect local Claude**, reporting every answer, approvals of external sessions, refreshing the limits automatically; the same switches as in the AI Center |

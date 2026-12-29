@@ -145,7 +145,7 @@ public sealed partial class RemoteServer
     /// ("Handy &amp; Tablet → &lt;name&gt; → Einstellungen → Rechte", R43) and shows its rights read-only in its sheet; and,
     /// when this EmberDeck ships the app, its version code and the automatic update (<c>appShipped</c>, <c>appAutoUpdate</c>,
     /// <see cref="AppShipped"/>, read by the caller before it takes the session lock: <see cref="AppShippedNow"/>).</summary>
-    private static JsonObject ReadyFrame(RemoteDevice device, RemoteSession session, RemoteShippedApp? appShipped, string? mac)
+    private JsonObject ReadyFrame(RemoteDevice device, RemoteSession session, RemoteShippedApp? appShipped, string? mac)
     {
         var ready = ReadyFields(device, session);
         if (appShipped is { } shipped)
@@ -163,7 +163,7 @@ public sealed partial class RemoteServer
     internal static string CloseMac(byte[] sessionKey, int code) =>
         RemoteCrypto.B64Url(RemoteCrypto.Hmac(sessionKey, "close", code.ToString(System.Globalization.CultureInfo.InvariantCulture)));
 
-    private static JsonObject ReadyFields(RemoteDevice device, RemoteSession session) => new()
+    private JsonObject ReadyFields(RemoteDevice device, RemoteSession session) => new()
     {
         ["t"] = "ready",
         ["tier"] = RemoteStatusView.TierText(device.Tier),
@@ -175,7 +175,7 @@ public sealed partial class RemoteServer
         ["discordControl"] = device.DiscordControl,
         ["agentApprovals"] = device.AgentApprovals,
         // "phoneNotices" is not among them: the page can do nothing with it, the app hears it when it sends.
-        ["files"] = device.Files,
+        ["files"] = Uploads?.Allows(device) == true,
         ["cap"] = session.ImageCap,
         ["secure"] = session.Secure,
         ["layout"] = device.LayoutId,
@@ -399,7 +399,7 @@ public sealed partial class RemoteServer
     /// <summary>Forgets challenges older than the sign-in time (under the gate).</summary>
     private void PurgeLocked(HttpState http)
     {
-        var expired = http.Pending.Where(p => Stopwatch.GetElapsedTime(p.Value.Started) > SignInTimeout).ToList();
+        var expired = http.Pending.Where(p => Time.GetElapsedTime(p.Value.Started) > SignInTimeout).ToList();
         foreach (var (id, pending) in expired)
         {
             pending.Auth.SignOut();
@@ -428,7 +428,7 @@ public sealed partial class RemoteServer
         {
             PurgeLocked(running.Http);
             placed = running.Http.Pending.Count < MaxPendingSignIns;
-            if (placed) running.Http.Pending[id] = new PendingSignIn(auth, viewport, form, Stopwatch.GetTimestamp()) { Client = ReadClient(hello!), Road = KeepsRoad(hello!) };
+            if (placed) running.Http.Pending[id] = new PendingSignIn(auth, viewport, form, Time.GetTimestamp()) { Client = ReadClient(hello!), Road = KeepsRoad(hello!) };
         }
         if (!placed)
         {
@@ -737,7 +737,7 @@ public sealed partial class RemoteServer
         private readonly RateGate _frames = new(FramesPerSecond * server.RateRefill, FrameBurst);
         private TaskCompletionSource _attached = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private Attachment? _stream;
-        private System.Threading.Timer? _grace;
+        private ITimer? _grace;
         private bool _closed;
         private int _streams;
 
@@ -758,9 +758,9 @@ public sealed partial class RemoteServer
         private void StartGraceLocked()
         {
             _grace?.Dispose();
-            System.Threading.Timer? timer = null;
+            ITimer? timer = null;
             // Created under the gate, so the callback sees itself as _grace unless a stream came or a newer timer runs.
-            timer = new System.Threading.Timer(_ =>
+            timer = server.Time.CreateTimer(_ =>
             {
                 lock (_gate)
                 {

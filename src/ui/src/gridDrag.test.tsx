@@ -70,7 +70,7 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) { return this.classList.contains("grid-stack") ? page.width : 0; });
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) { return this.classList.contains("grid-stack") ? page.height : 0; });
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); for (const name of ["x", "y"]) delete (MouseEvent.prototype as unknown as Record<string, unknown>)[name]; });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); for (const name of ["x", "y"]) delete (MouseEvent.prototype as unknown as Record<string, unknown>)[name]; });
 
 describe("letting a card go in the middle of another one", () => {
   it.each([["Uhr", "Tasten"], ["Tasten", "Uhr"], ["Uhr", "Start"]])("%s and %s change places and sizes; the rest of a full page stays", async (held, other) => {
@@ -109,13 +109,16 @@ describe("letting a card go in the middle of another one", () => {
     const widgets = full(), before = placesOf(widgets);
     await editor(widgets);
     const [medien, start, werte] = [over("Medien"), over("Start"), over("Werte")];
+    // Stepped: on a busy PC the hand would really have rested on the way.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
     await take("Uhr");
-    await moveTo(medien); await rest(40);
-    await moveTo(start); await rest(40);
-    await moveTo(werte); await rest(40);
+    await moveTo(medien); await pass(40);
+    await moveTo(start); await pass(40);
+    await moveTo(werte); await pass(40);
     expect(now()).toEqual(before);
     expect(mark()).toBeNull();
-    await rest(100);
+    await pass(100);
     expect(now()).toMatchObject({ Uhr: before.Werte, Werte: before.Uhr });
   });
 

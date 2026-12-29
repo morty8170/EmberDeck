@@ -25,6 +25,16 @@ public sealed class IconStoreTests
     }
 
     [Fact]
+    public void A_program_icon_is_as_large_as_the_store_asks_for()
+    {
+        // Windows' own Explorer: there on every PC. Up to 0.35 every icon came with 16 px and looked blurred.
+        var store = new IconStore();
+        var address = store.Address(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"))!;
+        var png = store.ByKey(address[(address.LastIndexOf('/') + 1)..])!;
+        Assert.Equal((48, 48), (System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16)), System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20))));
+    }
+
+    [Fact]
     public void Too_large_icons_are_left_out_and_the_store_stays_bounded()
     {
         var store = new IconStore(path => path == "big" ? new byte[200_000] : BitConverter.GetBytes(path.GetHashCode()));

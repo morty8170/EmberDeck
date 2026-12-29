@@ -48,6 +48,8 @@ const snapshot = (): Snapshot => ({
   security: {} as Snapshot["security"],
   update: {} as Snapshot["update"],
   haCheck: ["x"],
+  phone: { way: "ready", locked: false, count: 1, items: [{ id: "n1", app: "Chat", kind: "message", title: "Familie", text: "Essen um sieben?", at: "2026-12-28T17:10:00Z", read: false, alert: 1 }] },
+  files: { way: "ready", folder: "fine", running: [], list: [], count: 0, photos: 0, videos: 0, more: false },
 });
 
 function setUp(options: { scopes?: PreviewConfig["scopes"]; rights?: PreviewConfig["rights"]; call?: (method: string, args: unknown) => Promise<unknown> } = {}) {
@@ -141,7 +143,7 @@ describe("preview frame between panel and phone page", () => {
     expect(result.snapshot.time).toBe("09:00");
     expect(result.snapshot.sensors).toHaveLength(1);
     expect(result.snapshot.media).toEqual({ title: "Testlied" });
-    for (const key of ["activity", "security", "update", "monitors", "oledActive", "dashboardDeviceName", "haCheck"]) expect(result.snapshot).not.toHaveProperty(key);
+    for (const key of ["activity", "security", "update", "monitors", "oledActive", "dashboardDeviceName", "haCheck", "phone", "files"]) expect(result.snapshot).not.toHaveProperty(key);
     expect(call).not.toHaveBeenCalled();
 
     // Read commands go to the host through the panel; the leases with the preview's own holder.
@@ -388,6 +390,18 @@ describe("preview frame between panel and phone page", () => {
     expect(previewSnapshot(panel, ["system"]).batteries).toBe(cut.batteries);
     // The panel itself keeps the names.
     expect(panel.batteries?.devices[0].name).toBe("Kopfhörer von Max Muster");
+  });
+
+  it("marks the game in the mixer only with the data area Spiele and never says who uses the microphone", () => {
+    const session = { id: "s1", deviceId: "out", name: "drift", title: "Skyline Drift", pid: 7, volume: 1, mute: false, playing: true, heard: "now", lead: true };
+    const panel = { ...snapshot(), audio: { devices: [], levels: true, sessions: [{ ...session, mic: true, game: true }] } } as unknown as Snapshot;
+    const without = previewSnapshot(panel, ["media"]), withGames = previewSnapshot(panel, ["media", "games"]);
+    expect(without.audio).toEqual({ devices: [], levels: true, sessions: [session] });
+    expect(withGames.audio).toEqual({ devices: [], levels: true, sessions: [{ ...session, game: true }] });
+    // The same values give the same objects, for each choice of data areas.
+    expect(previewSnapshot(panel, ["media"]).audio).toBe(without.audio);
+    expect(previewSnapshot(panel, ["media", "games"]).audio).toBe(withGames.audio);
+    expect(panel.audio?.sessions[0].mic).toBe(true);
   });
 
   it("knows the read allowlist and cuts the state and profile like a device's", () => {

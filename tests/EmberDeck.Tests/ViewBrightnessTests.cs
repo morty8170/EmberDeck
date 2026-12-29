@@ -35,6 +35,8 @@ public sealed class ViewBrightnessTests : IDisposable
         }
         /// <summary>Without asking again later, unless a test gives pauses.</summary>
         public ViewBrightness Views(string file, params TimeSpan[] retries) => new(Read, Set, file, retries);
+        /// <summary>Asks again after the app's own pauses, on the test's clock.</summary>
+        public ViewBrightness Views(string file, TimeProvider time) => new(Read, Set, file, time: time);
     }
 
     [Fact]
@@ -141,14 +143,18 @@ public sealed class ViewBrightnessTests : IDisposable
     [Fact]
     public async Task AMonitorStillWakingUpAfterSleepIsAskedAgainUnlessTheViewChanges()
     {
-        var pause = TimeSpan.FromMilliseconds(20);
+        var time = new SteppedTime();
         var monitors = new FakeMonitors { Brightness = { ["deck"] = 70 } };
-        var views = monitors.Views(Saved, pause, pause, pause);
+        var views = monitors.Views(Saved, time);
         await views.ApplyAsync("deck", 40);
         // The PC wakes up in Standby, a tap switches to Start at once, and the monitor does not answer DDC/CI yet.
         monitors.Silent = true;
         await views.ApplyAsync("deck", null);
+        time.Advance(ViewBrightness.DefaultRetries[0]); // asked again, still no answer
+        await WaitForAsync(() => time.Running == 1);     // the next pause runs
+        Assert.Equal(40u, monitors.Brightness["deck"]);
         monitors.Silent = false;
+        time.Advance(ViewBrightness.DefaultRetries[1]);
         await WaitForAsync(() => views.Remembered.Count == 0);
         Assert.Equal(70u, monitors.Brightness["deck"]);
 
@@ -158,17 +164,16 @@ public sealed class ViewBrightnessTests : IDisposable
         await views.ApplyAsync("deck", null);
         monitors.Silent = false;
         await views.ApplyAsync("deck", 40);
-        await Task.Delay(pause * 6);
+        // The pause ends on this thread and finds the newer view: no other one starts, nothing is asked any more. Asking would take its
+        // turn at the monitors right here, so it is through once the next turn is.
+        time.Advance(TimeSpan.FromHours(1));
+        await views.ForgetAsync("another monitor");
+        Assert.Equal(0, time.Running);
         Assert.Equal(40u, monitors.Brightness["deck"]);
         Assert.Equal(new ViewBrightness.Held(70, 40), views.Remembered["deck"]);
     }
 
-    private static async Task WaitForAsync(Func<bool> done)
-    {
-        var until = DateTime.UtcNow.AddSeconds(5);
-        while (!done() && DateTime.UtcNow < until) await Task.Delay(10);
-        Assert.True(done(), "condition not reached within 5 s");
-    }
+    private static Task WaitForAsync(Func<bool> done) => Hang.Until(done);
 
     [Fact]
     public async Task AMonitorThatRefusesRemembersNothing()

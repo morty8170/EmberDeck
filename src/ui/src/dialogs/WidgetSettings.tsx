@@ -42,7 +42,13 @@ import { usePanelTarget } from "./raster";
 import { highlightLabel } from "./searchHit";
 import { addBreadcrumb } from "../report/breadcrumbs";
 import { hostRole } from "../transport";
+import { choiceOf } from "../mixer";
+import { MixerApps } from "../widgets/mixerAppsParts";
 import { visualizerLabels, visualizerStyles } from "../bars";
+import { lazyPart } from "../lazyPart";
+import { notOnPhone } from "../notOnPhone";
+
+const CaptureCardSettings = lazyPart(notOnPhone("capture/CaptureCardSettings.tsx", () => import("../capture/CaptureCardSettings").then((m) => m.CaptureCardSettings)));
 
 /** Window event: open the settings of one card on the Start pages and mark an option (the settings search, for options
  * each card keeps for itself). Detail: { id, focus }. */
@@ -208,10 +214,8 @@ function WidgetOptions({ widget, draft, setDraft, preview, place }: {
           {tiles.includes(id) && <span className="tile-order">{tiles.indexOf(id) + 1}</span>}{controlTileLabels[id]}</button>)}
       </div>
     </div>}
-    {widget.kind === "mixer" && <ChoiceChips label={t("Apps im Mixer")} value={draft.mixerMode ?? "smart"} columns={2}
-      options={[["smart", t("Nur Wichtiges")], ["all", t("Alle Apps")]] as const}
-      onChange={(mixerMode) => setDraft({ ...draft, mixerMode: mixerMode === "smart" ? undefined : mixerMode })} />}
-    {widget.kind === "mixer" && <p className="muted">{t("Einzelne Apps blendest du direkt am Widget über „Apps im Mixer wählen“ ein oder aus.")}</p>}
+    {widget.kind === "mixer" && <div className="field"><span className="field-label">{t("Apps im Mixer")}</span>
+      <MixerApps card={widget.id} choice={choiceOf(draft)} onChange={({ mode, pinned, hidden }) => setDraft({ ...draft, mixerMode: mode === "all" ? mode : undefined, mixerPinned: pinned?.length ? pinned : undefined, mixerHidden: hidden?.length ? hidden : undefined })} /></div>}
     {widget.kind === "power" && <ChoiceChips label={t("Aktion")} value={draft.powerAction ?? "group"} columns={4}
       options={[["group", t("Alle als Gruppe")], ...Object.entries(powerActions).map(([id, a]) => [id, a.title] as const)] as const}
       onChange={(action) => setDraft({ ...draft, powerAction: action === "group" ? undefined : action as import("../power").PowerAction })} />}
@@ -234,6 +238,8 @@ function WidgetOptions({ widget, draft, setDraft, preview, place }: {
       </>
     )}
     <FeatureSettings widget={widget} draft={draft} setDraft={setDraft} />
+    {/* Only for the PC's own card: on a phone or tablet it stays a calm tile. */}
+    {widget.kind === "capture" && place && <CaptureCardSettings keys={draft.captureKeys} onChange={(captureKeys) => setDraft({ ...draft, captureKeys })} />}
     {widget.kind === "limits" && <ChoiceChips label={t("Anzeigen")} value={draft.limitsAgent ?? "both"}
       options={[["both", t("Codex und Claude")], ["codex", t("Nur Codex")], ["claude", t("Nur Claude")]] as const}
       onChange={(value) => setDraft({ ...draft, limitsAgent: value === "both" ? undefined : value })} />}

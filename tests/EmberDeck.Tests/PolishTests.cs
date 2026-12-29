@@ -71,10 +71,11 @@ public sealed class PolishTests : IDisposable
     }
 
     [Fact]
-    public async Task AReportedEntityNotifiesAtMostOncePerWindowAndSumsUpTheRest()
+    public void AReportedEntityNotifiesAtMostOncePerWindowAndSumsUpTheRest()
     {
         var notes = new NotificationCenter(_directory);
-        using var ha = new HomeAssistantService(notes) { ReportWindow = TimeSpan.FromMilliseconds(300) };
+        var time = new SteppedTime();
+        using var ha = new HomeAssistantService(notes) { Time = time };
         var watched = new Dictionary<string, (string State, string Name)>(StringComparer.Ordinal);
         HashSet<string> entities = ["sensor.power"];
         JsonNode Change(string state) => new JsonObject { ["c"] = new JsonObject { ["sensor.power"] = new JsonObject { ["+"] = new JsonObject { ["s"] = state } } } };
@@ -82,8 +83,17 @@ public sealed class PolishTests : IDisposable
         foreach (var value in new[] { "10", "11", "12", "13" }) ha.ApplyEntities(Change(value), entities, watched);
         Assert.Single(notes.Read());
         Assert.Equal("10", notes.Read()[0].Message);
-        await FakeScope.Until(() => notes.Read().Length == 2);
+        time.Advance(ha.ReportWindow - TimeSpan.FromMilliseconds(1));
+        Assert.Single(notes.Read());
+        time.Advance(TimeSpan.FromMilliseconds(1));
+        Assert.Equal(2, notes.Read().Length);
         Assert.Equal("13 (3 weitere Änderungen)", notes.Read()[0].Message);
+
+        // The PC's clock is set back an hour: the next summary still comes after a minute, not after an hour and a minute.
+        time.SetClock(TimeSpan.FromHours(-1));
+        ha.ApplyEntities(Change("14"), entities, watched);
+        time.Advance(ha.ReportWindow);
+        Assert.Contains(notes.Read(), n => n.Message == "14 (1 weitere Änderungen)");
     }
 
     [Fact]
@@ -121,8 +131,8 @@ public sealed class PolishTests : IDisposable
     {
         var path = Path.Combine(_directory, "sleep-volumes.json");
         Assert.Null(SleepTimerService.LoadVolumes(path));
-        SleepTimerService.SaveVolumes(path, new Dictionary<string, float> { ["spotify"] = 0.8f });
-        Assert.Equal(0.8f, SleepTimerService.LoadVolumes(path)!["spotify"]);
+        SleepTimerService.SaveVolumes(path, [new SleepVolume("speakers", "music", 0.8f)]);
+        Assert.Equal([new SleepVolume("speakers", "music", 0.8f)], SleepTimerService.LoadVolumes(path)!);
         SleepTimerService.SaveVolumes(path, null);
         Assert.False(File.Exists(path));
     }

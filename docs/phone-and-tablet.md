@@ -495,7 +495,7 @@ What each widget does with direct controls:
 | **Discord** (optional, right **Control Discord**) | The channel, the people in the call and three buttons that never move: the PC's microphone, its sound and **Leave** (**Verlassen**). Tap yourself: the PC's microphone off or on. Tap another person: mute them for you on the PC (Discord's local mute, the others still hear them; tap again to hear them). **+N** opens everyone, with the same taps. The notice after leaving offers **Rejoin** (**Wieder beitreten**), and for about a minute the call you left comes first among the favourites. Outside a call: your favourite voice channels as tiles to join. The name at the top opens the Discord menu, on every size and during a call; so do **All servers** (**Alle Server**) beside the favourites and the third button, **Join** (**Beitreten**). The menu shows the call, your favourites and all your servers (**Search servers**, **Server suchen**, from 13 on). A server leads to its voice channels: **Join** or **Switch** (**Wechseln**), and the star keeps a channel as a favourite (**No favourites yet. Open a server and tap the star next to a voice channel.**, **Noch keine Favoriten. Öffne einen Server und tippe beim Sprachkanal auf den Stern.**). **Favourites not loaded** (**Favoriten nicht geladen**) means the PC did not answer, a tap tries again. Without the right, the people stay visible without the buttons and the menu, and a tap on one says where to allow it. |
 | **Media** (right **Control**) | Tap the cover: play or pause. Swipe across the card: next or previous track. Tap the title or the **⋯** button (**Mehr**, "More"): a sheet with album and app, the timeline, shuffle and repeat where the player offers them and, with the optional Spotify connection, the heart, **Up next** (**Als Nächstes**) and the **Spotify library** (**Spotify-Bibliothek**). Volume and the Windows output device stay with the **Volume**, **Audio mixer** and **Audio device** widgets. |
 | **Volume** (right **Control**) | The whole card is the slider: drag on it for the volume (up and down, on a wide card sideways), tap it to mute, hold it for the mixer. Where there is room, the mixer has a button of its own. With **Buttons** (**Knöpfe**) the card has −, mute, + and the mixer as buttons instead of the tap. |
-| **Audio mixer** (right **Control**) | Every channel is a slider: drag on it for the volume, tap it to mute, hold it for all channels in a sheet. The output comes first, the microphone last; as many as fit stand there whole, **+N** opens them all. With **Buttons** (**Knöpfe**) every channel has a mute button of its own. Windows gives no app icons, so a channel shows its app's first letter. The views **Media** (**Medien**) and **Discord Stream** have this mixer too. |
+| **Audio mixer** (right **Control**) | Every channel is a slider: drag on it for the volume, tap it to mute, hold it for all channels in a sheet. It shows the same as on the PC: the output, your game (with the data area **Games**, **Spiele**), what you hear and the microphone. As many as fit stand there whole, **+N** opens them all. With **Buttons** (**Knöpfe**) every channel has a mute button of its own. Which apps it shows is chosen on the PC, in the card's settings under **Phone & tablet** (**Handy & Tablet**). The views **Media** (**Medien**) and **Discord Stream** have this mixer too. |
 | **Mute mic** (right **Control**), **Do not disturb** and **OLED protection** (right **PC controls**) | The whole card is the switch. |
 | **Audio device** (right **Control**) | Every output is a tile, the active one has a check mark: tap another one and it becomes the Windows default. Where there is room, the microphones stand there too. The smallest card switches between two outputs with a tap; with more it opens the list. Hold the card, or tap **+N**, for all outputs and microphones. |
 | **Home switches** (optional Home Assistant; right **Control** and the data area **Smart home**) | Each device is a tile: tap to switch it, drag up or down to dim a light, move a cover or set a fan's speed or a player's volume, hold for details. A script or scene starts with a tap (with **Home Assistant scripts and scenes**). **+N** opens all devices. Thermostats are shown read-only. |
@@ -730,6 +730,35 @@ If it does not work out, the card says why and offers the version again. There i
 while EmberDeck is open on the device, in the browser or in the app. Looking for updates, the update mode and the
 release notes stay on the PC. More about [updates](user-guide.md#updates).
 
+### Sending photos and files to the PC
+
+Photos and files go from the phone or tablet straight to your PC, without a cable, a cloud or an account. Open the menu
+at the bottom left and tap **Send to the PC** (**An den PC senden**). **Photos** (**Fotos**) and **Files** (**Dateien**)
+open the device's own chooser, on an iPhone and iPad Apple's; you can pick several at once. EmberDeck reads nothing but
+what you pick.
+
+- Each file has a row with its name, its size, how far it is and **Cancel** (**Abbrechen**). They go one after the other.
+- You can close the sheet while files are on their way. A small ring at the bottom right shows the progress and opens the
+  sheet again.
+- **Keep EmberDeck open and the screen on** until everything has arrived; an iPhone locks itself after a while. If the
+  phone sleeps, the Wi-Fi drops or EmberDeck on the PC restarts, sending pauses and goes on by itself as soon as both see
+  each other again.
+- If the page itself was loaded anew, for example because the phone needed its memory, the files you picked are gone from
+  it. It then says how many have arrived and asks you to choose the rest again. You can simply choose all of them: what is
+  on the PC already is left out.
+- At the end the sheet names the folder on the PC. EmberDeck says so only when the PC has confirmed the whole file.
+- What did not arrive says why, with **Again** (**Noch mal**). It stays, also when you close the sheet, until you send it
+  again or tap **Done** (**Fertig**).
+
+The files lie in a folder of their own on the PC, `Downloads\EmberDeck` unless you choose another one. EmberDeck marks them
+as coming from outside, never opens them and never overwrites one that is already there. A file may have up to 4 GB, and
+1 GB always stays free on the PC's drive. It also works while Windows is locked.
+
+The device needs the right **Send files to the PC** (**Dateien an den PC senden**); without it, the menu says where to turn
+it on at the PC. On your Wi-Fi the files are **not encrypted**, like everything else there. Away from home, an iPhone or
+iPad cannot send files with the page you use at home: it says so before you pick anything, and files that were on their way
+wait until you are back. In the EmberDeck app it works on the road, too.
+
 ## Switching the mode
 
 **Settings → Display & devices** (**Anzeige & Geräte**, formerly **Windows & monitor**) has **Show EmberDeck on**
@@ -928,7 +957,8 @@ the cable.
 
 Since app 1.2 the PC can show what arrives on the phone. It is off until you say yes three times: on the PC (the
 device's right **Show this phone's notifications**), on the app's own screen **Notifications on the PC** and on
-Android's own page, which asks whether EmberDeck may read notifications.
+Android's own page, which asks whether EmberDeck may read notifications. To get to the app's screen, open the menu at the
+bottom left of the page and tap **Show notifications on the PC** (**Mitteilungen am PC zeigen**).
 
 - **You choose the apps**; none is chosen at first. At the beginning only the name of the app goes to the PC; **Sender
   and text** is a choice of yours. Silent notifications go only if you switch **Silent ones too** on.
@@ -1269,7 +1299,9 @@ Honest list of what this feature cannot do (also in [BUGS.md](../BUGS.md)):
 - A device with **Start programs and shortcuts** starts what you built yourself at once, also scripts, key combinations and
   several steps in a row. Only a tile with **Ask every time** (**Jedes Mal fragen**), and one from a file before its first
   start, ask, on the device. Network folders never start from a device. A built widget's labels, values and data sources
-  (never its targets) also reach a device without that right, which shows the widget only as a placeholder.
+  (never its targets) also reach a device without that right, which shows the widget only as a placeholder. Buttons that lock, sleep,
+  sign out, restart or shut down the PC and were there before 0.36 go on asking until you choose **Don't ask again** (**Nicht mehr
+  fragen**) on the PC.
 - Moving windows between monitors, the questions of AI agents, file changes and other tools of AI requests, "allow for
   this session" and Discord's text channels, messages and volumes stay on the PC.
 - **Do not disturb** from a phone needs EmberDeck's interface on the PC to be running, and a kitchen timer started
