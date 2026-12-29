@@ -268,7 +268,8 @@ public sealed class RemoteDiagnosisTests
         var wideCheck = Run(RemoteCheckIds.UsbReverse, Context(wide));
         Assert.Equal((RemoteCheckStates.Warn, RemoteCheckCodes.ReverseWide), (wideCheck.State, wideCheck.Code));
         var busy = Status(usb: RemoteUsbInfo.Of(true, false, RemoteReasons.PortInUse, UsbStatus.Unknown));
-        Assert.Equal(("loopback", RemoteCheckCodes.PortInUse), (Run(RemoteCheckIds.PortFree, Context(busy)).Params![RemoteCheckParams.Listener], Run(RemoteCheckIds.PortFree, Context(busy)).Code));
+        // Only the cable: a hint, the home network works.
+        Assert.Equal(("loopback", RemoteCheckCodes.PortInUse, RemoteCheckStates.Warn), Run(RemoteCheckIds.PortFree, Context(busy)) is var cable ? (cable.Params![RemoteCheckParams.Listener], cable.Code, cable.State) : default);
     }
 
     [Fact]

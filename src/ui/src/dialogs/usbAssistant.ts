@@ -64,7 +64,7 @@ export function usbLine(s: RemoteStatus): { tone: "ok" | "off" | "warn"; text: s
   if (usb.listening) return { tone: "ok", text: t("Bereit für ein Android-Gerät am USB-Kabel.") };
   if (usb.reason === null) return { tone: "off", text: t("Startet …") };
   const reason = notListeningReason({ ...s, reason: usb.reason });
-  return { tone: "warn", text: reason ? t("Eingeschaltet, aber noch nicht erreichbar: {reason}", { reason }) : t("Eingeschaltet, aber noch nicht erreichbar.") };
+  return { tone: "warn", text: reason ? t("Per USB geht es gerade nicht: {reason}", { reason }) : t("Eingeschaltet, aber noch nicht erreichbar.") };
 }
 
 /** A phone or tablet adb lists (one paired over the network is listed too, but never used: "Nur per USB-Kabel."). */

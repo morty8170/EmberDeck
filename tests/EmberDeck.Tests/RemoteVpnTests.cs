@@ -368,6 +368,48 @@ public sealed class RemoteVpnTests : IDisposable
         Assert.True(controller.Listening);
     }
 
+    /// <summary>Another EmberDeck that is reachable on the road has the port at the tailnet address alone: the home network works and
+    /// nothing of it is given up. Nobody is asked for a firewall rule meanwhile.</summary>
+    [Fact]
+    public async Task A_port_taken_only_at_the_tailnet_address_leaves_the_home_network_alone()
+    {
+        _network.SetTailnet(true, true, Tailnet);
+        _firewall.VpnRule = false;
+        new RemoteConfig(RemoteUsage.Devices, true, RemoteConfig.DefaultPort, null, true, false) { VpnEnabled = true }.Save(ConfigPath);
+        using var looks = new SemaphoreSlim(0);
+        var ports = new TakenAt(Tailnet);
+        var controller = _controller = new RemoteController(_server, _hub, _devices, _network, _firewall, Exe, false, ConfigPath, () => T0, delay: (_, token) => looks.WaitAsync(token), checks: FakeProbes.Checks(), ports: ports);
+        await controller.Start();
+        looks.Release();
+        await Eventually(() => controller.Status().Vpn!.Reason == RemoteReasons.PortInUse);
+        var status = controller.Status();
+        Assert.Equal((true, null, RemoteConfig.DefaultPort, "unknown"), (status.Listening, status.Reason, status.Port, status.Vpn!.Firewall));
+        await Assert.ThrowsAsync<InvalidOperationException>(controller.AddVpnFirewallRule);
+        Assert.Empty(_firewall.VpnAdded);
+        ports.Address = null;
+        looks.Release();
+        await Eventually(() => controller.Status().Vpn!.Reason == RemoteReasons.NoFirewallRule);
+        await controller.AddVpnFirewallRule();
+        Assert.True(controller.Status().Vpn!.Listening);
+        Assert.Single(_server.LanStarts);
+
+        static async Task Eventually(Func<bool> condition)
+        {
+            for (var watch = System.Diagnostics.Stopwatch.StartNew(); !condition(); await Task.Delay(10))
+                if (watch.Elapsed > Hang.Limit) Assert.Fail("Timed out.");
+        }
+    }
+
+    /// <summary>A PC on which the port is taken at one address.</summary>
+    private sealed class TakenAt(IPAddress address) : IRemotePorts
+    {
+        private volatile IPAddress? _address = address;
+        public IPAddress? Address { set => _address = value; }
+        public string? Taken(IPAddress at, int port) => at.Equals(_address) ? RemoteReasons.PortInUse : null;
+        public int Given() => 1;
+        public RemotePortHolder? Holder(int port) => null;
+    }
+
     [Theory]
     [InlineData(false, false, false, RemoteReasons.NoVpnAdapter)]
     [InlineData(true, false, false, RemoteReasons.NoVpnAdapter)]

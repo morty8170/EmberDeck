@@ -66,6 +66,9 @@ public sealed class RemoteNetworkChecksTests
         Assert.Equal((RemoteCheckStates.Fail, RemoteCheckCodes.UacDeclined), (declined.State, declined.Code));
         // Added later (by the installer, another account): the rule counts, not the old refusal.
         Assert.Equal(RemoteCheckStates.Ok, Run(check, Context(Status(), new FakeFirewall { Rule = true, AddDeclinedAt = T0 })).State);
+        // A rule names a port: while that is taken nobody is sent to Windows' question for it.
+        foreach (var reason in new[] { RemoteReasons.PortInUse, RemoteReasons.PortReserved })
+            Assert.Equal((RemoteCheckStates.Unknown, RemoteCheckCodes.NotRun), Run(check, Context(Status(false, reason), new FakeFirewall { Rule = false, AddDeclinedAt = T0 })) is var skipped ? (skipped.State, skipped.Code) : default);
     }
 
     [Fact]

@@ -9,7 +9,7 @@ import { locale, t } from "../../i18n";
 import { HomeStepRows } from "../../remote/homeSteps";
 import { PairingQr } from "../../remote/PairingQr";
 import type { DeviceKind } from "../deviceKind";
-import { firewallHint, notListeningReason, switchedOff } from "../statusLine";
+import { firewallHint, notListeningReason, portTaken, switchedOff } from "../statusLine";
 import { PairScene } from "./PairScene";
 import { offStep, type TurnOn } from "./turnOn";
 import type { PairWindow } from "./usePairWindow";
@@ -56,7 +56,8 @@ function notReadyView(context: AppleContext): StepView {
   const { status, repair, allow, allowing } = context;
   const frame = { title: t("Dein PC ist noch nicht bereit"), picture: <PairScene name="offline" /> };
   if (switchedOff(status)) return { ...frame, ...offStep(context) };
-  const firewall = status.reason === "noFirewallRule" || status.firewall === "missing";
+  // The rule is for one port: nobody is asked to allow one EmberDeck cannot have.
+  const firewall = !portTaken(status) && (status.reason === "noFirewallRule" || status.firewall === "missing");
   // Just switched on, or the PC just started: it goes on by itself.
   if (!firewall && (status.reason === null || status.reason === "off")) return {
     ...frame, id: "starting", lead: t("Der Zugang startet gerade."),

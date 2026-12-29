@@ -56,7 +56,8 @@ public sealed class VpnFirewallCheck : IRemoteCheck
 
     public Task<RemoteDiagnosticCheck> RunAsync(RemoteCheckContext c, CancellationToken cancel)
     {
-        if (c.Status.Vpn is not { Enabled: true }) return VpnChecks.Off(Id);
+        if (c.Status.Vpn is not { Enabled: true } vpn) return VpnChecks.Off(Id);
+        if (vpn.Reason is RemoteReasons.PortInUse or RemoteReasons.PortReserved) return NetworkChecks.Done(Id, Unknown, C.NotRun);
         var rule = c.Firewall.CheckVpn(c.Status.Port, c.Exe);
         if (rule == true) return NetworkChecks.Done(Id, Ok, C.Ok);
         if (c.Firewall.VpnAddDeclinedAt != null) return NetworkChecks.Done(Id, Fail, C.UacDeclined);

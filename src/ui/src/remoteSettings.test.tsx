@@ -738,18 +738,65 @@ describe("Handy & Tablet", () => {
       expect(toast()).toHaveBeenCalledWith("Port 47823 ist wieder frei.");
     });
 
-    it("is said for the cable and the way on the road too, not while they are off or paused", async () => {
-      const usb = { ...status().usb!, enabled: true, listening: false, reason: "portInUse" };
-      current = status({ usb });
+    const cable = { ...status().usb!, enabled: true, listening: false, reason: "portInUse" };
+    const above = () => [...pane().querySelectorAll(".remote-settings > .remote-hint")];
+
+    it("that only the cable cannot have is said at the cable, with what another one would cost", async () => {
+      current = status({ usb: cable, portHolder: { emberDeck: true, name: null }, devices: [device()] });
       await open("remote");
+      // The home network works, so nothing at the top and nothing that opens looks as if the port were lost.
       expect(line()).toContain("Bereit.");
-      expect(hint()!.textContent).toContain("Port 47823 benutzt schon ein anderes Programm.");
-      await hostSends(status({ vpn: { enabled: true, listening: false, reason: "portReserved" } as unknown as RemoteStatus["vpn"] }));
-      expect(hint()!.textContent).toContain("Windows hat Port 47823 reserviert.");
-      await hostSends(status({ usb: { ...usb, enabled: false } }));
+      expect(above()).toEqual([]);
+      expect(["Per USB (Android)", "Erweitert: Port und Netzwerkadapter"].map((title) => part(title).open)).toEqual([false, false]);
+      const usb = part("Per USB (Android)"), box = usb.querySelector(".remote-hint")!;
+      expect(usb.querySelector('[role="status"]')!.textContent).toBe("Per USB geht es gerade nicht: Port 47823 benutzt gerade ein anderes EmberDeck auf diesem PC.");
+      expect(box.querySelector("strong")!.textContent).toBe("Nur das Kabel ist betroffen");
+      expect(box.querySelector("p")!.textContent).toBe("Wird der Port frei, geht es von selbst weiter. Ein anderer Port gilt auch fürs WLAN: Dort geht es erst weiter, wenn du die Firewall neu freigibst. Alle Geräte musst du dann neu koppeln.");
+      await click(getByRole("button", "Freien Port nehmen", box));
+      expect(calls("remote.port.free")).toHaveLength(1);
+      // The page where phones are switched on says nothing of it.
+      cleanup();
+      current = status({ usage: "both", usb: cable });
+      await open("display");
+      expect(pane().querySelector(".remote-hint")).toBeNull();
+    });
+
+    it("that only the way on the road cannot have is said there", async () => {
+      const vpn = { enabled: true, listening: false, reason: "portReserved", firewall: "unknown", category: "private", adapterFound: true, adapterUp: true, address: "192.0.2.30", name: null } as RemoteStatus["vpn"];
+      current = status({ vpn });
+      await open("remote");
+      expect(above()).toEqual([]);
+      const road = part("Unterwegs (über Tailscale)");
+      expect(road.querySelector(".remote-hint")!.textContent).toContain("Nur der Weg unterwegs ist betroffen");
+      // Nobody is asked for a firewall rule for a port EmberDeck cannot have.
+      expect(queryByRole("button", "Firewall für VPN freigeben", road)).toBeNull();
+      expect(road.textContent).toContain("Die Freigabe gilt für einen Port. Erst muss einer frei sein.");
+    });
+
+    it("is said once when the home network cannot have it either, and not at all while phones are off", async () => {
+      current = taken({ usb: cable });
+      await open("remote");
+      expect(pane().querySelectorAll(".remote-hint")).toHaveLength(1);
+      expect(above()).toHaveLength(1);
+      // Without a home network (here: no rule yet) the cable has the plain words, nothing else would stop.
+      await hostSends(status({ listening: false, address: null, reason: "noFirewallRule", firewall: "missing", usb: cable }));
+      expect(above()).toEqual([]);
+      expect(part("Per USB (Android)").querySelector(".remote-hint")!.textContent).toBe("Port 47823 ist nicht freiWird er frei, geht es von selbst weiter. Du kannst auch einen anderen nehmen.Freien Port nehmen");
+      await hostSends(status({ usb: { ...cable, enabled: false } }));
       expect(hint()).toBeNull();
-      await hostSends(taken({ enabled: false, usb }));
+      await hostSends(taken({ enabled: false, usb: cable }));
       expect(hint()).toBeNull();
+    });
+
+    it("comes before the firewall: nobody is asked to allow a port EmberDeck cannot have", async () => {
+      current = taken({ firewall: "unknown", diagnostics: { checks: [{ id: "firewall-rule", state: "fail", code: "uac-declined", params: null }] } as unknown as RemoteStatus["diagnostics"] });
+      await open("remote");
+      expect(allByRole("button", pane()).map((b) => b.textContent).filter((text) => /reigeben/.test(text!))).toEqual([]);
+      expect(part("Firewall-Freigabe").textContent).toContain("Die Freigabe gilt für einen Port. Erst muss einer frei sein.");
+      cleanup();
+      current = taken({ usage: "both", firewall: "unknown" });
+      await open("display");
+      expect(allByRole("button", pane()).map((b) => b.textContent).filter((text) => /reigeben/.test(text!))).toEqual([]);
     });
 
     it("has the button on the page where phones are switched on, too", async () => {

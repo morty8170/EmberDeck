@@ -15,7 +15,8 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import { Check, CircleDashed, ExternalLink, LoaderCircle, ShieldCheck, ShieldOff, Stethoscope, X } from "lucide-react";
 import { useDeckActions } from "../DeckContext";
 import type { RemoteStatus, RemoteVpnStatus } from "../commands";
-import { notListeningReason } from "../devices/statusLine";
+import { notListeningReason, portTaken } from "../devices/statusLine";
+import { PortHint } from "./PortHint";
 import type { useRemoteStatus } from "../devices/useRemoteStatus";
 import { msg, t } from "../i18n";
 import { useOpenLink } from "../InfoWidgets";
@@ -192,7 +193,9 @@ export function RemoteAccessSettings({ status, take }: { status: RemoteStatus; t
   const vpn = status.vpn;
   const line = vpnStatusLine(status);
   const selfTest = status.diagnostics?.checks.find((c) => c.id === "vpn-self-reach");
-  const declined = !!vpn && vpn.firewall !== "ok" && (actions.declined || (status.diagnostics?.checks ?? []).some((c) => c.id === "vpn-firewall" && c.code === "uac-declined"));
+  // The rule is for one port: nobody is asked to allow one EmberDeck cannot have.
+  const noPort = !!portTaken(status, "vpn");
+  const declined = !!vpn && !noPort && vpn.firewall !== "ok" && (actions.declined || (status.diagnostics?.checks ?? []).some((c) => c.id === "vpn-firewall" && c.code === "uac-declined"));
 
   return <section className="remote-access" aria-labelledby={headingId}>
     <h3 id={headingId}>{t("Unterwegs (über Tailscale)")}</h3>
@@ -202,6 +205,7 @@ export function RemoteAccessSettings({ status, take }: { status: RemoteStatus; t
       detail={vpn?.enabled ? t("An: Gekoppelte Geräte nutzen den Weg über Tailscale von selbst – ohne neues Koppeln.")
         : t("Aus: nur im WLAN und per Kabel. Standard.")} />
     <p id={statusId} data-firewall-missing={vpn?.enabled && vpn.firewall === "missing" || undefined} className={`remote-status ${line.tone}`} role="status"><span className="remote-status-dot" aria-hidden="true" />{line.text}</p>
+    <PortHint status={status} take={take} way="vpn" said />
 
     {vpn?.enabled && <ul className="vpn-checks" aria-label={t("Stand für unterwegs")}>
       <Row state={vpn.adapterFound && vpn.adapterUp ? "ok" : "fail"} label={t("Tailscale-Adapter gefunden")}
@@ -210,11 +214,11 @@ export function RemoteAccessSettings({ status, take }: { status: RemoteStatus; t
       <Row state={vpn.address ? "ok" : "fail"} label={t("VPN-Adresse vorhanden")}
         detail={vpn.address ? t("Adresse des PCs im VPN: {address}", { address: vpn.address }) : t("Noch keine Adresse im VPN. Tailscale am PC anmelden.")} />
       <Row state={vpn.firewall === "ok" ? "ok" : vpn.firewall === "missing" ? "fail" : "off"} label={t("Firewall-Freigabe für VPN")}
-        detail={vpn.firewall === "ok" ? t("Angelegt: nur Geräte aus dem VPN, nur Port {port}, nur EmberDeck.", { port: status.port })
+        detail={noPort ? t("Die Freigabe gilt für einen Port. Erst muss einer frei sein.") : vpn.firewall === "ok" ? t("Angelegt: nur Geräte aus dem VPN, nur Port {port}, nur EmberDeck.", { port: status.port })
           : vpn.firewall === "missing" ? t("Fehlt. Windows fragt einmal nach Administratorrechten; die Freigabe gilt nur für Adressen aus dem VPN.")
           : t("Unbekannt: EmberDeck konnte die Regel nicht lesen.")}>
         {declined && <p className="remote-error" role="alert">{t("Windows hat die Freigabe nicht erlaubt. Erneut „Freigeben“ wählen und die Abfrage mit „Ja“ bestätigen.")}</p>}
-        {vpn.firewall === "ok"
+        {noPort ? null : vpn.firewall === "ok"
           ? <button className="text-button" onClick={() => void actions.firewall("remove")}><ShieldOff size={16} aria-hidden="true" />{t("Freigabe für VPN entfernen")}</button>
           : <button className="secondary-button" aria-label={t("Firewall für VPN freigeben")} onClick={() => void actions.firewall("add")}>
             <ShieldCheck size={16} aria-hidden="true" />{t("Freigeben")}</button>}

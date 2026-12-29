@@ -51,6 +51,16 @@ describe("Es klappt nicht?: rules from the PC's checks", () => {
     expect(steps(found([["firewall-rule", "uac-declined"]]), "timeout")[0].action).toBe("firewall");
   });
 
+  it("a taken port counts only for the way that lost it, and says what another one costs", () => {
+    const at = (listener: string, over: Partial<RemoteStatus> = {}) => found([["port-free", "port-in-use", { listener }]], over);
+    expect(ids(at("lan", { listening: false, reason: "portInUse" }), "timeout")).toContain("port");
+    // Only the cable's listener: the Wi-Fi works, so nobody with a phone in the Wi-Fi is sent to give up the port.
+    expect(ids(at("loopback"), "timeout")).not.toContain("port");
+    const cable = { enabled: true, listening: false, reason: "portInUse", adb: "ok", source: "path", devices: [], reverse: false } as RemoteStatus["usb"];
+    const step = steps(at("loopback", { usb: cable }), "usb-not-found", "usb", "android").find((s) => s.id === "port")!;
+    expect(step.detail).toBe("Ein anderes Programm benutzt den Port, oder Windows hat ihn reserviert. Wird er frei, geht es von selbst weiter. Sonst in den Einstellungen „Freien Port nehmen“ wählen, die Firewall erneut freigeben und alle Geräte neu koppeln.");
+  });
+
   it("a blocking Windows rule is named; another program's firewall is only 'bitte prüfen' with the port", () => {
     expect(steps(found([["firewall-blocking", "block-rule"]]), "timeout")[0]).toMatchObject({ id: "block-rule" });
     const third = steps(found([["firewall-blocking", "third-party-firewall"]]), "timeout").find((s) => s.id === "third-party-firewall")!;

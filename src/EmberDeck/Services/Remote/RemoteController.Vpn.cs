@@ -52,6 +52,9 @@ public sealed partial class RemoteController
     public async Task AddVpnFirewallRule()
     {
         var config = Config;
+        string? reason;
+        lock (_gate) reason = _vpnReason;
+        RequirePort(reason);
         // Not on the caller's thread: starting an elevated process waits for the Windows confirmation.
         var added = await Task.Run(() => _firewall.AddVpnAsync(config.Port, _exe, _isolated));
         await Turn(async () =>
@@ -136,9 +139,11 @@ public sealed partial class RemoteController
         if (tailnet.Addresses.Count == 0) { SetVpnReason(RemoteReasons.NoVpnAddress); return; }
         var chosen = tailnet.Addresses[0];
         var category = _network.CategoryFor(chosen.Address);
-        var rule = _firewall.CheckVpn(config.Port, _exe);
+        // The port before the rule, as for the home network.
+        var taken = PortTaken(chosen.Address, config.Port);
+        var rule = taken == null ? _firewall.CheckVpn(config.Port, _exe) : null;
         lock (_gate) { _vpnRule = rule; _vpnCategory = category; }
-        if (PortTaken(chosen.Address, config.Port) is { } taken) { SetVpnReason(taken); return; }
+        if (taken != null) { SetVpnReason(taken); return; }
         if (rule != true) { SetVpnReason(RemoteReasons.NoFirewallRule); return; }
         RemoteStartResult result;
         try { result = await _server!.StartVpnAsync(new RemoteBinding(chosen.Address, config.Port, false) { Vpn = true, DnsName = config.VpnName }).ConfigureAwait(false); }

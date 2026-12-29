@@ -43,13 +43,14 @@ public sealed class NetworkProfileCheck : IRemoteCheck
 
 /// <summary>firewall-rule: EmberDeck's own rule, read again now (FirewallRule.Matches: enabled, inbound TCP on the port,
 /// this program, private profile, local subnet). A declined Windows prompt of the last "Freigeben" says "uac-declined"
-/// while the rule is still missing.</summary>
+/// while the rule is still missing. Not looked at while the port is taken: a rule for it would help nobody.</summary>
 public sealed class FirewallRuleCheck : IRemoteCheck
 {
     public string Id => RemoteCheckIds.FirewallRule;
 
     public Task<RemoteDiagnosticCheck> RunAsync(RemoteCheckContext c, CancellationToken cancel)
     {
+        if (c.Status.Reason is RemoteReasons.PortInUse or RemoteReasons.PortReserved) return NetworkChecks.Done(Id, Unknown, C.NotRun);
         var rule = c.Firewall.Check(c.Status.Port, c.Exe);
         if (rule == true) return NetworkChecks.Done(Id, Ok, C.Ok);
         if (c.Firewall.AddDeclinedAt != null) return NetworkChecks.Done(Id, Fail, C.UacDeclined);
