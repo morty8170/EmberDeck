@@ -83,7 +83,7 @@ export function ShortcutEditor({ port, from, start, onClose }: { port: ShortcutP
   const page = program?.exe, change = (make: (draft: Draft) => void, then?: () => void) => {
     whole((draft) => make(forProgram(draft, page)), then);
   };
-  const closed = useRef(false), shelfPlace = useRef({ key: "", top: 0 });
+  const [wasEmpty] = useState(!all.length), closed = useRef(false), shelfPlace = useRef({ key: "", top: 0 });
   useEffect(() => { closed.current = false; return () => { closed.current = true; }; }, []);
 
   /* ---------- the left side ---------- */
@@ -199,7 +199,8 @@ export function ShortcutEditor({ port, from, start, onClose }: { port: ShortcutP
     carry.cancel();
     (document.activeElement as HTMLElement | null)?.blur?.();
     writeTyped();
-    const last = steps.notice?.undo ? removed.current : null;
+    // One that was empty before and is so again needs no word: its large button says how it goes on.
+    const last = steps.notice?.undo && (all.length || !wasEmpty) ? removed.current : null;
     if (last && steps.notice) toast(steps.notice.text, { label: t("Rückgängig"), run: () => {
       let back = false;
       port.write((draft) => { if (stateOf(draft) !== last.after) return; back = true; draft.profile.shortcuts = structuredClone(last.before.shortcuts); for (const key of Object.keys(draft.config)) delete (draft.config as Record<string, unknown>)[key]; Object.assign(draft.config, structuredClone(last.before.config)); });

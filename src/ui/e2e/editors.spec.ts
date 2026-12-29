@@ -239,7 +239,7 @@ test("in „Handy & Tablet“ the card is the phone's own picture, and a change 
   await expect(layer(page)).toBeVisible();
   // Its parts are found in the picture the phone's page drew.
   await expect(page.locator(".we-card .still[data-ready]")).toHaveCount(1, { timeout: 20_000 });
-  await expect.poll(() => page.locator("[data-part]").count(), { timeout: 20_000 }).toBeGreaterThanOrEqual(5);
+  await expect.poll(() => layer(page).locator("[data-part]").count(), { timeout: 20_000 }).toBeGreaterThanOrEqual(5);
   await page.waitForTimeout(600);
   if (process.env.EMBERDECK_EDITORS_STUDIO) await page.screenshot({ path: process.env.EMBERDECK_EDITORS_STUDIO });
   await area(page, 2);
@@ -251,7 +251,7 @@ test("in „Handy & Tablet“ the card is the phone's own picture, and a change 
     look();
   });
   await page.locator('[data-tile="network:ping"]').click();
-  await expect(page.locator("[data-part]")).toHaveCount(6, { timeout: 8000 });
+  await expect(layer(page).locator("[data-part]")).toHaveCount(6, { timeout: 8000 });
   await page.waitForTimeout(600);
   const seen = await page.evaluate(() => { const { seen } = window as unknown as { seen: { tops: Set<number>; said: Set<string>; on: boolean } }; seen.on = false; return { tops: seen.tops.size, said: [...seen.said] }; });
   // Only what the phone's new picture really has no place for is named, and then it stays.
@@ -284,6 +284,17 @@ test("a new own widget from the library is empty and says how it goes; a ready-m
   await expect(page.locator(".we-empty li")).toHaveCount(3);
   await expect(page.locator(".we-empty li").first()).toBeVisible();
   await expect(page.locator(".we-template")).toHaveCount(0);
+  // A wrong part, removed again: the card is empty again, and its large button leads back here.
+  await page.locator('[data-tile="cpu"]').click();
+  await page.locator(".we-part").first().focus();
+  await page.keyboard.press("Delete");
+  await expect(page.locator(".we-empty li").first()).toBeVisible();
+  await page.locator(".we-done").click();
+  await expect(layer(page)).toHaveCount(0);
+  await expect(page.locator(".toast-stack")).not.toContainText("Dein Widget ist wie vorher");
+  const bare = page.locator(".workspace .empty-begin > button"), box = (await bare.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(layer(page)).toBeVisible();
   await page.locator(".we-lead .we-link", { hasText: "Fertige ansehen" }).click();
   await page.locator('.we-template[aria-label*="Internet"]').click();
   await expect(page.locator('.we-card [data-block]')).toHaveCount(3);
@@ -431,7 +442,7 @@ test("on a phone's card a look without room is said, and only sizes that change 
   await card.dblclick();
   await page.locator('.card-settings button:has-text("Widget bearbeiten")').click();
   await expect(page.locator(".we-card .still[data-ready]")).toHaveCount(1, { timeout: 20_000 });
-  await expect.poll(() => page.locator("[data-part]").count(), { timeout: 20_000 }).toBeGreaterThanOrEqual(5);
+  await expect.poll(() => layer(page).locator("[data-part]").count(), { timeout: 20_000 }).toBeGreaterThanOrEqual(5);
   await page.locator('[data-part="cpu"]').evaluate((el) => { (el as HTMLElement).click(); });
   /** What the phone draws of the part now. */
   const drawn = () => page.evaluate(() => { for (const paper of document.querySelectorAll(".we-card .still-paper")) { const part = paper.shadowRoot?.querySelector<HTMLElement>('[data-block="cpu"]'); if (part) return { sign: !!part.querySelector(".cwd-dial, .cwd-bar, .cwd-plot"), size: [part.offsetWidth, part.offsetHeight, getComputedStyle(part.querySelector(".cwd-value")!).fontSize].join(" ") }; } return null; });
