@@ -36,7 +36,7 @@ import { num, withUnit } from "../numberFormat";
 import { emWidth } from "../textWidth";
 import { colorName, widgetAccents } from "../colorName";
 import { IntegrationGuide } from "../IntegrationGuide";
-import { FeatureSettings } from "../FeatureSettings";
+import { FeatureSettings, type DeviceCard } from "../FeatureSettings";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { Dialog } from "./Dialog";
 import { ChoiceChips, ChoiceList, Stepper, Toggle } from "./controls";
@@ -102,6 +102,10 @@ function LongList<T>({ className, items, short, chosen, children, none }: { clas
 /** A field that is typed into or pulled counts once it rests for a moment; what is chosen counts at once. */
 const fieldInUse = () => !!document.activeElement?.matches("textarea, input:not([type=checkbox], [type=radio])");
 
+/** The keys of a capture card on a phone or tablet: an area is chosen with the mouse at the PC, so none stands there for one, and the next
+ * choice leaves it out. A card with nothing else has none yet. */
+const deviceKeys = (keys: string[] | undefined) => { const own = keys?.filter((key) => key !== "area"); return own?.length ? own : keys; };
+
 /** What the options change: it shows at once and is written shortly after the last change (deferredWrite.ts), at the
  * latest when the settings go away, however that happens. `live`: the settings stand beside the card and stay open, so a
  * choice is written right away, and "Rückgängig" or a change from elsewhere shows up in them. */
@@ -140,10 +144,10 @@ function useConfigDraft(widget: Widget, phone: boolean, write: (config: Config) 
 }
 
 /** The options of one card without a frame around them: what belongs to its kind first, then the look every card has and
- * the long press. `preview` and `place` are what only the dialog adds; without them they stand in a column of their own
- * look (devices/studio/shelf.css). */
-function WidgetOptions({ widget, draft, setDraft, preview, place }: {
-  widget: Widget; draft: Config; setDraft: (next: Config) => void; preview?: ReactNode; place?: ReactNode;
+ * the long press. `preview` and `place` are what only the dialog adds; without them they stand beside the `device`, in a column of
+ * their own look (devices/studio/shelf.css), and what does nothing there is left out: OnlyOnPc.tsx says so in words. */
+function WidgetOptions({ widget, draft, setDraft, preview, place, device }: {
+  widget: Widget; draft: Config; setDraft: (next: Config) => void; preview?: ReactNode; place?: ReactNode; device?: DeviceCard;
 }) {
   const { toast, run } = useDeckActions();
   const resetRange = async () => { if (await run("sensors.resetRange", {})) toast(t("Min/Max beginnt neu mit den aktuellen Werten.")); };
@@ -239,9 +243,8 @@ function WidgetOptions({ widget, draft, setDraft, preview, place }: {
         <p className="muted">{t("Die Anzeige folgt dem gewählten Intervall. Messung bei sichtbarer Sensorkarte etwa alle 2 Sekunden, sonst alle 15 Sekunden. Kurze Spitzen können dann fehlen.")}</p>
       </>
     )}
-    <FeatureSettings widget={widget} draft={draft} setDraft={setDraft} />
-    {/* Only for the PC's own card: on a phone or tablet it stays a calm tile. */}
-    {widget.kind === "capture" && place && <CaptureCardSettings keys={draft.captureKeys} onChange={(captureKeys) => setDraft({ ...draft, captureKeys })} />}
+    <FeatureSettings widget={widget} draft={draft} setDraft={setDraft} device={device} />
+    {widget.kind === "capture" && <CaptureCardSettings keys={device ? deviceKeys(draft.captureKeys) : draft.captureKeys} onChange={(captureKeys) => setDraft({ ...draft, captureKeys })} />}
     {widget.kind === "limits" && <ChoiceChips label={t("Anzeigen")} value={draft.limitsAgent ?? "both"}
       options={[["both", t("Codex und Claude")], ["codex", t("Nur Codex")], ["claude", t("Nur Claude")]] as const}
       onChange={(value) => setDraft({ ...draft, limitsAgent: value === "both" ? undefined : value })} />}
@@ -266,10 +269,10 @@ function WidgetOptions({ widget, draft, setDraft, preview, place }: {
       <>
         <ChoiceChips label={t("Agent")} value={draft.agent ?? "codex"} options={[["codex", "Codex"], ["claude", "Claude Code"]] as const}
           onChange={(agent) => setDraft({ ...draft, agent, pinnedSession: undefined })} />
-        <ChoiceList label={t("Sitzung anheften")} value={draft.pinnedSession ?? ""}
+        {!device && <ChoiceList label={t("Sitzung anheften")} value={draft.pinnedSession ?? ""}
           options={[{ value: "", label: t("Aktive Sitzung automatisch wählen") },
             ...snapshot[draft.agent ?? "codex"].sessions.slice(0, 12).map((session) => ({ value: session.id, label: session.title.slice(0, 100) || t("Ohne Titel"), detail: session.cwd }))]}
-          onChange={(id) => setDraft({ ...draft, pinnedSession: id || undefined })} />
+          onChange={(id) => setDraft({ ...draft, pinnedSession: id || undefined })} />}
       </>
     )}
     {(widget.kind === "oled" || widget.kind === "controls") && (
@@ -327,12 +330,12 @@ function WidgetOptions({ widget, draft, setDraft, preview, place }: {
               <input type="color" aria-label={t("Eigene Akzentfarbe")} value={draft.accent ?? profile.settings.accent} onChange={(e) => setDraft({ ...draft, accent: e.target.value })} />
             </div>
           </div>
-          <Toggle label={t("Titelzeile ausblenden")} detail={place && t("Nur der Inhalt ist zu sehen; im Bearbeiten-Modus bleibt die Zeile zum Verschieben.")}
-            checked={draft.hideTitle ?? false} onChange={(hideTitle) => setDraft({ ...draft, hideTitle: hideTitle || undefined })} />
+          {(!device || device.titled) && <Toggle label={t("Titelzeile ausblenden")} detail={place && t("Nur der Inhalt ist zu sehen; im Bearbeiten-Modus bleibt die Zeile zum Verschieben.")}
+            checked={draft.hideTitle ?? false} onChange={(hideTitle) => setDraft({ ...draft, hideTitle: hideTitle || undefined })} />}
         </details>
-        <Fold icon={<MousePointer2 size={20} />} title={t("Bedienung")}>
+        {!device && <Fold icon={<MousePointer2 size={20} />} title={t("Bedienung")}>
           <ActionPicker label={t("Lang drücken auf die Karte")} value={draft.longPress} onChange={(longPress) => setDraft({ ...draft, longPress })} />
-        </Fold>
+        </Fold>}
         {place}
       </div>
     </div>
@@ -341,15 +344,15 @@ function WidgetOptions({ widget, draft, setDraft, preview, place }: {
 
 /** The same options where no dialog is wanted: beside the card they belong to. Every change goes to `write`, a choice at
  * once, typed text after a short pause or when its field is left (so "Rückgängig" finds it written). One instance belongs
- * to one card: give it a `key` with the card's id. `lead` stands above them and scrolls with them. The class "dialog" gives
- * the controls the look they have in one. */
-export function WidgetOptionsPanel({ widget, phone = false, lead, write }: { widget: Widget; phone?: boolean; lead?: ReactNode; write: (config: Config) => void }) {
+ * to one card: give it a `key` with the card's id. `lead` stands above them, `tail` below, and both scroll with them. The
+ * class "dialog" gives the controls the look they have in one. */
+export function WidgetOptionsPanel({ widget, phone = false, device, lead, tail, write }: { widget: Widget; phone?: boolean; device: DeviceCard; lead?: ReactNode; tail?: ReactNode; write: (config: Config) => void }) {
   useSettingsCrumb(widget.kind);
   const root = useRef<HTMLDivElement>(null);
   // A kind with nothing of its own to set: what every card has is open at once, instead of two closed rows.
   useLayoutEffect(() => { const look = root.current?.querySelector<HTMLDetailsElement>(".card-config-own:empty + .card-config-more > details"); if (look) look.open = true; }, []);
   const { draft, setDraft, flush } = useConfigDraft(widget, phone, write, true);
-  return <div ref={root} className="dialog card-options" onBlur={flush}>{lead}<WidgetOptions widget={widget} draft={draft} setDraft={setDraft} /></div>;
+  return <div ref={root} className="dialog card-options" onBlur={flush}>{lead}<WidgetOptions widget={widget} draft={draft} setDraft={setDraft} device={device} />{tail}</div>;
 }
 
 export function WidgetSettings({

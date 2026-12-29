@@ -8,10 +8,11 @@ import { TriangleAlert, X } from "lucide-react";
 import type { DeviceNav } from "../App";
 import { evenRow } from "../evenRow";
 import { t } from "../i18n";
+import "../locales/en-webapp";
 import { registerOverlay } from "../overlayStack";
 import { modeLabels } from "../types";
 import { browserSupported, currentDevice, type Platform } from "./device";
-import { changeText, grantLabels, scopeLabels, tierLabels } from "./grants";
+import { changeText, deviceLabel, grantLabels, scopeLabels, tierLabels } from "./grants";
 import "./grants.css";
 import { KeepAwakeHelp, type WakeLock } from "./KeepAwakeHelp";
 import { NoticeRow } from "./NoticeEntry";
@@ -59,7 +60,7 @@ export function DeviceSheet({ nav, onClose, onForget, onSend, platform, wake }: 
   wake: WakeLock;
 }) {
   const sheet = useRef<HTMLElement>(null);
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState(false), link = useLinkState();
   // A modal layer of the overlay stack: a dialog opened from it lies above it, and the Android app's back closes the top
   // one (appBack.ts).
   useEffect(() => {
@@ -118,7 +119,8 @@ export function DeviceSheet({ nav, onClose, onForget, onSend, platform, wake }: 
           </div>
         </> : <button className="secondary-button" onClick={() => setAsking(true)}>{t("Gerät vergessen")}</button>}
       </section>}
-      <p className="muted remote-sheet-note">{t("Alles Weitere richtest du am PC ein.")}</p>
+      {/* No card is set up on the device itself, so the menu names the way (devices/studio/CardTools.tsx). */}
+      <p className="muted remote-sheet-note">{t("Karten änderst du am PC unter Handy & Tablet → {device}: Tippe auf eine Karte und dann auf „Einstellen“.", { device: deviceLabel(link?.name) })}</p>
     </section>
   </div>;
 }

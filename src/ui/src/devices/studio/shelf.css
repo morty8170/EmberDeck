@@ -97,15 +97,21 @@
 :root[data-ultra] .app .card-settings > .card-options { position: static; flex: 1; width: auto; max-width: none; height: auto; min-height: 0; max-height: none; margin: 0 2px 0 0; padding: 4px 8px 40px 18px; border: 0 !important; border-radius: 0;
   background: none !important; box-shadow: none !important; backdrop-filter: none !important; animation: none; overflow: hidden auto; overscroll-behavior: contain; scrollbar-gutter: stable;
   scroll-padding-block: 8px 42px; mask: linear-gradient(to bottom, #000 calc(100% - 34px), transparent) /* keep-color */; }
+/* Nothing in it gives way: it rolls. */
+:root[data-ultra] .app .card-settings > .card-options > * { flex: none; }
 :root[data-ultra] .app .card-settings .card-config { display: flex; flex-direction: column; gap: 16px; min-height: 0; padding: 0; overflow: visible; container: none; }
 .card-config-own { container-type: inline-size; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .card-config-own:empty { display: none; }
 .app .card-options input { text-overflow: ellipsis; }
-/* Tasks and notes of a card in a window of their own (WrittenContent.tsx): the card fills it, and only its list rolls. */
+/* Tasks, notes and friends of a card in a window of their own (WrittenContent.tsx): the card fills it, and only its list rolls. */
 .app .dialog.written-content { width: min(720px, calc(100vw - 32px)); height: min(680px, calc(100dvh - 32px)); }
 .app .dialog.written-content > .dialog-content { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; }
-.app .written-content > .dialog-content > :is(.notes-widget, .checklist-widget) { flex: 1; min-height: 0; }
-.app .card-options > .written-open { width: 100%; margin-bottom: 16px; }
+.app .written-content > .dialog-content > :is(.notes-widget, .checklist-widget, .friends-widget) { flex: 1; min-height: 0; }
+.app .card-options > .written-open { width: 100%; margin-bottom: 16px; padding-block: 8px; }
+/* What is there for the PC's cards only, in a line below everything else (OnlyOnPc.tsx). An area is chosen with the mouse at the PC: the
+   capture card of a device has no key for it. */
+.app .card-options > .card-only-pc { margin: 18px 0 0; }
+.app .card-settings .screen-area { display: none; }
 /* Everything stands on the same step of ink as the choices there; the rows of a list are parted by a line. */
 :root[data-ultra] .app .card-settings {
   /* What has to be set up, and the state of an online service: its button goes below where a sentence has no room beside it. */
@@ -122,8 +128,10 @@
   /* The tiles of the PC controls: equally wide, as many beside each other as the longest name lets. 38px: number and edges. */
   .tile-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--tile, 8) * max(14px, 15px * var(--font-scale)) + 38px)), 1fr)); }
   .tile-chips > button { min-width: 0; padding-inline: 6px; }
-  /* A long name takes a second line, in no language it leaves the column. */
+  /* A long name takes a second line, in no language it leaves the column; where its longest word has no room beside the switch, that
+     stands below. */
   .card-options :is(.primary-button, .secondary-button) { max-width: 100%; white-space: normal; }
+  .toggle-row { flex-wrap: wrap; & > span { flex: 1 1 min-content; } & > input { margin-left: auto; } }
   .clock-design-tile { gap: 5px; min-width: 0; padding: 4px 0 6px; border: 1px solid transparent; border-radius: 15px; background: none; color: var(--u-dim); }
   .clock-design-tile.active { border-color: var(--accent); background: var(--s-soft); color: var(--u-ink); }
   .clock-design-tile > .clock-thumb { margin-inline: 4px; border-radius: 11px; }
@@ -163,6 +171,7 @@
   .widget-section[open] > summary > svg:first-child { color: var(--accent); }
   .widget-section > summary > .widget-section-chevron { order: 3; margin: 0; }
   .widget-section > .toggle-row:last-child { padding-bottom: 0; border-bottom: 0; }
+  .widget-section > .field:last-child { margin-bottom: 0; }
 }
 
 /* ---------- a wide column: search and sizes in one line, a kind's own options beside the rest ---------- */

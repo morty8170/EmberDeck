@@ -22,7 +22,10 @@ import { notOnPhone } from "./notOnPhone";
 const PhoneSettings = lazyPart(notOnPhone("phone/PhoneSettings.tsx", () => import("./phone/PhoneSettings").then((m) => m.PhoneSettings)));
 
 type Config = Widget["config"];
-type Props = { widget: Widget; draft: Config; setDraft: (config: Config) => void };
+/** A card of a phone or tablet. `buttons`: it shows the PC's controls where they fit, `titled`: it can have a title line. */
+export interface DeviceCard { buttons: boolean; titled: boolean }
+/** `device`: what does nothing there is left out (devices/studio/OnlyOnPc.tsx says so). */
+type Props = { widget: Widget; draft: Config; setDraft: (config: Config) => void; device?: DeviceCard };
 
 const detailLabels: Record<StorageDetail, string> = labels({ type: msg("Typ (NVMe, SSD, HDD)"), speed: msg("Lesen und Schreiben"), temp: msg("Temperatur"), health: msg("Zustand und Lebensdauer") });
 export const githubPartLabels: Record<GithubPart, string> = labels({ stars: msg("Sterne"), downloads: msg("Downloads"), release: msg("Neueste Version"), issues: msg("Offene Issues"), pulls: msg("Pull Requests"), actions: msg("Builds (Actions)"), commits: msg("Letzte Commits") });
@@ -41,7 +44,7 @@ function MultiChips<T extends string>({ label, value, options, onChange }: { lab
 }
 
 /* ---------------- photos ---------------- */
-function PhotoSettings({ draft, setDraft }: Props) {
+function PhotoSettings({ draft, setDraft, device }: Props) {
   return <>
     <div className="field">
       <span className="field-label">{t("Bilder")}</span>
@@ -56,7 +59,8 @@ function PhotoSettings({ draft, setDraft }: Props) {
       onChange={(photoTransition) => setDraft({ ...draft, photoTransition: photoTransition === "fade" ? undefined : photoTransition })} />
     <ChoiceChips label={t("Bildfüllung")} value={draft.photoFit ?? "cover"} columns={2} options={[["cover", t("Füllen (zuschneiden)")], ["contain", t("Ganzes Bild")]] as const}
       onChange={(photoFit) => setDraft({ ...draft, photoFit: photoFit === "cover" ? undefined : photoFit })} />
-    <Toggle label={t("Abgerundete Ecken")} checked={draft.photoRound ?? true} onChange={(photoRound) => setDraft({ ...draft, photoRound: photoRound ? undefined : false })} />
+    {/* On a device the picture is the whole card and has its corners (remote/photoCard.css). */}
+    {!device && <Toggle label={t("Abgerundete Ecken")} checked={draft.photoRound ?? true} onChange={(photoRound) => setDraft({ ...draft, photoRound: photoRound ? undefined : false })} />}
     <Toggle label={t("Bildinformationen")} detail={t("Name und Aufnahmedatum unten im Bild.")} checked={draft.photoInfo ?? false} onChange={(photoInfo) => setDraft({ ...draft, photoInfo: photoInfo || undefined })} />
   </>;
 }
@@ -176,11 +180,11 @@ export function FeedEditor({ feeds, onChange }: { feeds: NewsFeed[]; onChange: (
     {result?.ok && <p className="info-box">{t("„{title}“ hinzugefügt ({n} Einträge).", { title: result.title ?? "", n: result.items ?? 0 })}</p>}
   </div>;
 }
-function NewsSettings({ draft, setDraft }: Props) {
+function NewsSettings({ draft, setDraft, device }: Props) {
   return <>
     <FeedEditor feeds={draft.newsFeeds ?? []} onChange={(newsFeeds) => setDraft({ ...draft, newsFeeds })} />
-    <ChoiceChips label={t("Darstellung")} value={draft.newsLayout ?? "list"} columns={3} options={[["list", t("Liste")], ["cards", t("Karten")], ["ticker", t("Ticker")]] as const}
-      onChange={(newsLayout) => setDraft({ ...draft, newsLayout: newsLayout === "list" ? undefined : newsLayout })} />
+    {(!device || device.buttons) && <ChoiceChips label={t("Darstellung")} value={draft.newsLayout ?? "list"} columns={3} options={[["list", t("Liste")], ["cards", t("Karten")], ["ticker", t("Ticker")]] as const}
+      onChange={(newsLayout) => setDraft({ ...draft, newsLayout: newsLayout === "list" ? undefined : newsLayout })} />}
     <Toggle label={t("Vorschaubilder")} checked={draft.newsImages ?? true} onChange={(newsImages) => setDraft({ ...draft, newsImages: newsImages ? undefined : false })} />
     <Toggle label={t("Nur Ungelesenes")} checked={draft.newsUnreadOnly ?? false} onChange={(newsUnreadOnly) => setDraft({ ...draft, newsUnreadOnly: newsUnreadOnly || undefined })} />
     <Stepper label={t("Aktualisieren alle")} unit="min" value={draft.newsRefresh ?? 30} min={5} max={1440} step={5} onChange={(newsRefresh) => setDraft({ ...draft, newsRefresh: newsRefresh === 30 ? undefined : newsRefresh })} />
@@ -216,7 +220,8 @@ function usePreviewQuotes(items: { kind: MarketSymbol["kind"]; symbol: string }[
   const find = (kind: string, symbol: string) => quotes.find((q) => q.kind === kind && q.symbol.toLowerCase() === symbol.toLowerCase());
   return { find, loading };
 }
-export function SymbolEditor({ symbols, onChange, currency = "EUR" }: { symbols: MarketSymbol[]; onChange: (symbols: MarketSymbol[]) => void; currency?: string }) {
+/** `alerts`: false for a card on a phone or tablet, whose prices warn nobody (the PC's card does, InfoWidgets.tsx). */
+export function SymbolEditor({ symbols, onChange, currency = "EUR", alerts = true }: { symbols: MarketSymbol[]; onChange: (symbols: MarketSymbol[]) => void; currency?: string; alerts?: boolean }) {
   const { run } = useDeckActions();
   const [kind, setKind] = useState<"crypto" | "stock">("crypto");
   const [query, setQuery] = useState("");
@@ -265,19 +270,19 @@ export function SymbolEditor({ symbols, onChange, currency = "EUR" }: { symbols:
       <span className="market-chosen-name"><strong>{s.name || s.symbol}</strong><small>{s.kind === "crypto" ? t("Krypto") : t("Aktie / ETF / Index")} · {s.symbol}</small></span>
       <PreviewValue quote={chosenPrices.find(s.kind, s.symbol)} loading={chosenPrices.loading} />
       <div className="market-chosen-tools">
-        <label className="alert-field">{t("Über")}<input type="number" inputMode="decimal" value={s.above ?? ""} aria-label={t("{name}: Kurswarnung über", { name: s.name || s.symbol })} onChange={(e) => setAlert(s.id, "above", e.target.value ? Math.max(0, Number(e.target.value)) : undefined)} /></label>
-        <label className="alert-field">{t("Unter")}<input type="number" inputMode="decimal" value={s.below ?? ""} aria-label={t("{name}: Kurswarnung unter", { name: s.name || s.symbol })} onChange={(e) => setAlert(s.id, "below", e.target.value ? Math.max(0, Number(e.target.value)) : undefined)} /></label>
+        {alerts && <><label className="alert-field">{t("Über")}<input type="number" inputMode="decimal" value={s.above ?? ""} aria-label={t("{name}: Kurswarnung über", { name: s.name || s.symbol })} onChange={(e) => setAlert(s.id, "above", e.target.value ? Math.max(0, Number(e.target.value)) : undefined)} /></label>
+        <label className="alert-field">{t("Unter")}<input type="number" inputMode="decimal" value={s.below ?? ""} aria-label={t("{name}: Kurswarnung unter", { name: s.name || s.symbol })} onChange={(e) => setAlert(s.id, "below", e.target.value ? Math.max(0, Number(e.target.value)) : undefined)} /></label></>}
         <button className="icon-button" aria-label={t("{name} nach vorn", { name: s.name || s.symbol })} disabled={i === 0} onClick={() => { const next = [...symbols]; [next[i - 1], next[i]] = [next[i], next[i - 1]]; onChange(next); }}><ArrowUp size={18} /></button>
         <button className="icon-button" aria-label={t("{name} entfernen", { name: s.name || s.symbol })} onClick={() => onChange(symbols.filter((x) => x.id !== s.id))}><Trash2 size={18} /></button>
       </div>
     </div>)}</div> : <p className="muted">{t("Noch nichts beobachtet.")}</p>}
-    {symbols.length > 0 && <small className="muted">{t("Kurswarnungen (Über/Unter) kommen nur, solange das Kurs-Widget angezeigt wird. Auf einer anderen Seite oder Ansicht wird nicht geprüft.")}</small>}
+    {alerts && symbols.length > 0 && <small className="muted">{t("Kurswarnungen (Über/Unter) kommen nur, solange das Kurs-Widget angezeigt wird. Auf einer anderen Seite oder Ansicht wird nicht geprüft.")}</small>}
   </div>;
 }
-function MarketSettings({ draft, setDraft }: Props) {
+function MarketSettings({ draft, setDraft, device }: Props) {
   return <>
     <IntegrationStatusLine topic="markets" />
-    <SymbolEditor symbols={draft.marketSymbols ?? []} currency={draft.marketCurrency ?? "EUR"} onChange={(marketSymbols) => setDraft({ ...draft, marketSymbols })} />
+    <SymbolEditor symbols={draft.marketSymbols ?? []} currency={draft.marketCurrency ?? "EUR"} alerts={!device} onChange={(marketSymbols) => setDraft({ ...draft, marketSymbols })} />
     <ChoiceChips label={t("Währung")} value={draft.marketCurrency ?? "EUR"} columns={4} options={[["EUR", "EUR"], ["USD", "USD"], ["GBP", "GBP"], ["CHF", "CHF"]] as const}
       onChange={(marketCurrency) => setDraft({ ...draft, marketCurrency: marketCurrency === "EUR" ? undefined : marketCurrency })} />
     <ChoiceChips label={t("Zeitraum des Verlaufs")} value={draft.marketRange ?? "7d"} columns={4} options={[["1d", t("1 Tag")], ["7d", t("7 Tage")], ["30d", t("30 Tage")], ["1y", t("1 Jahr")]] as const}
@@ -328,12 +333,12 @@ function GitHubSettings({ draft, setDraft }: Props) {
 }
 
 /* ---------------- Steam friends ---------------- */
-function FriendsSettings({ draft, setDraft }: Props) {
+function FriendsSettings({ draft, setDraft, device }: Props) {
   return <>
     <IntegrationStatusLine topic="steam" />
     <ChoiceChips label={t("Zeigen")} value={draft.friendsFilter ?? "online"} columns={3} options={[["all", t("Alle")], ["online", t("Online")], ["playing", t("Im Spiel")]] as const}
       onChange={(friendsFilter) => setDraft({ ...draft, friendsFilter: friendsFilter === "online" ? undefined : friendsFilter })} />
-    <p className="muted">{t("Favoriten markierst du mit dem Stern direkt in der Freundesliste.")}</p>
+    {!device && <p className="muted">{t("Favoriten markierst du mit dem Stern direkt in der Freundesliste.")}</p>}
   </>;
 }
 

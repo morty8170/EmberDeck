@@ -42,7 +42,7 @@ export const commonConfig: readonly (keyof WidgetConfig)[] = ["title", "cardStyl
 /** The media widget as every device gets it; with "Programme starten" the same plus starting music apps (remoteLaunch:
  * a right's entry replaces the base entry, so it repeats every base command). Its other side while nothing plays is the
  * weather card with that card's own command and data area; without the area the device's settings have no weather. */
-const mediaBase = live(["media"], ["media.control", "media.apps", "audio.spectrum", "spotify.read", "spotify.act"], ["idleWeather"]);
+const mediaBase = live(["media"], ["media.control", "media.apps", "audio.spectrum", "spotify.read", "spotify.act"], ["idleWeather", "visualizer"]);
 
 /** What every device gets, whatever its rights. A kind that only a right makes live is "pc-only" here and has its entry
  * in that right's table (it then shows the way to the right, never a bare "only on the PC"). */
@@ -55,7 +55,7 @@ export const remoteSupport: Record<WidgetKind, KindSupport> = {
   // A row opens its detail view (widgets/hardware/): the hour of history, the top programs (demand "processes", with the
   // data area windows as well, else the list says where to share it), the network's speed test ("Bedienen" to start).
   sensors: live(["system"], ["demand.set", "network.ping", "hardware.history", "speedtest.history", "speedtest.start", "speedtest.cancel"],
-    ["sensorIds", "display", "warning", "hardwareNames", "pollSeconds"]),
+    ["sensorIds", "display", "warning", "hardwareNames", "pollSeconds", "showRange"]),
   network: live(["system"], ["demand.set", "network.ping"], []),
   storage: live(["system"], ["demand.set"], ["storageDrives", "storageWarn", "storageDetails"]),
   batteries: live(["system"], ["demand.set"], ["batteryDevices", "batteryWarn"]),
