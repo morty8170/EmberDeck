@@ -1,0 +1,10 @@
+/* Rows that go on sideways, under a mouse (mouseRows.ts): where more follows the row fades out, and it can be dragged. Only while a mouse
+   is over the page (inputKind.ts); a finger finds every row as it was. */
+:root[data-hover] [data-goes] { mask-image: none; }
+:root[data-hover] [data-goes="on"] { mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); }
+:root[data-hover] [data-goes="back"] { mask-image: linear-gradient(90deg, transparent, #000 40px); }
+:root[data-hover] [data-goes="back on"] { mask-image: linear-gradient(90deg, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
+/* The wheel and the hand stop where they want; coming to rest on a whole entry is for a swipe. */
+:root[data-hover] .app [data-goes]:not([data-goes=""]) { scroll-snap-type: none; }
+:root[data-hover] [data-goes]:not([data-goes=""]) { cursor: grab; }
+:root[data-hover] [data-held], :root[data-hover] [data-held] * { cursor: grabbing; }

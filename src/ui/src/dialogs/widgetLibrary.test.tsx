@@ -94,11 +94,9 @@ describe("the live preview", () => {
 
   it("lists every kind with its category and marks what goes onto a new page", async () => {
     await open(profileWith([at("notes", "n", 0, 0, 12, 6)]));
-    const filter = getByRole("button", "Kategorie");
-    expect(filter.getAttribute("aria-expanded")).toBe("false");
-    await click(filter);
-    expect(filter.getAttribute("aria-expanded")).toBe("true");
-    expect(getByRole("radiogroup", "Kategorie")).not.toBeNull();
+    // The categories are in sight from the start; nothing has to be opened first.
+    expect(queryByRole("button", /^Kategorie/)).toBeNull();
+    expect([...getByRole("radiogroup", "Kategorie").children].map((chip) => chip.textContent)).toEqual(["Alle", "Eigene", "Zeit & Info", "System", "Medien & Audio", "Steuerung", "Smart Home", "Spiele", "KI & Entwicklung"]);
     expect(document.querySelector(".library-full")).not.toBeNull();
     await click(getByRole("radio", "Spiele"));
     expect([...document.querySelectorAll('.library-option-text > strong')].map((s) => s.textContent)).toEqual(["Spiele", "Steam-Freunde"]);

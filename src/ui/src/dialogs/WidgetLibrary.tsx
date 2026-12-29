@@ -4,7 +4,7 @@
 import "../locales/en-remote-pc";
 import "../locales/en-settings35";
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { FilePlus2, ListFilter, Plus, Search, Settings2, Trash2 } from "lucide-react";
+import { FilePlus2, Plus, Search, Settings2, Trash2 } from "lucide-react";
 import { useDeckActions, useProfile, useSnapshot } from "../DeckContext";
 import { CatalogSketch, drawsSketch } from "./CatalogSketch";
 import { newWidget, uid } from "../profile";
@@ -102,7 +102,6 @@ export function WidgetLibrary({
   const raster = { ...target.raster, columns: pageColumns(current, target.raster.columns) };
   const unit = rasterUnit(raster);
   const device = !!target.form;
-  const [filtersOpen, setFiltersOpen] = useState(false);
   const pageCount = target.pages.length;
   // The Standby page is the only page of its target (maxPages 1): a widget without room there needs room made first.
   const singlePage = target.maxPages === 1;
@@ -347,20 +346,13 @@ export function WidgetLibrary({
         <input ref={searchField} type="search" value={query} placeholder={t("Widget suchen …")}
           onChange={(e) => { setQuery(e.target.value); if (list.current) list.current.scrollTop = 0; }} onKeyDown={onSearchKey} />
       </label>
-      <div className="catalog-actions">
-        <span className="catalog-count" role="status">{shown.length} / {entries.length}</span>
-        <button type="button" className="icon-button" aria-expanded={filtersOpen}
-          aria-label={category === "all" ? t("Kategorie") : t("Kategorie") + " · " + categoryLabels[category]}
-          aria-pressed={category !== "all"} onClick={() => setFiltersOpen(!filtersOpen)}>
-          <ListFilter aria-hidden="true" size={20} />
-        </button>
-      </div>
+      <span className="catalog-count" role="status">{shown.length} / {entries.length}</span>
     </div>
-    {filtersOpen && <div className="library-cats" role="radiogroup" aria-label={t("Kategorie")} onKeyDown={categoryRadios.onKeyDown}>
+    <div className="library-cats" role="radiogroup" aria-label={t("Kategorie")} onKeyDown={categoryRadios.onKeyDown}>
       {categories.map((c, index) => <button key={c} role="radio" aria-checked={c === category} tabIndex={categoryRadios.tabIndex(index)}
         className={c === category ? "active" : ""} onFocus={(event) => event.currentTarget.scrollIntoView?.({ block: "nearest", inline: "nearest" })}
         onClick={() => { setCategory(c); if (list.current) list.current.scrollTop = 0; }}>{c === "all" ? t("Alle") : categoryLabels[c]}</button>)}
-    </div>}
+    </div>
     {/* Said once up here; an entry that goes onto a new page only carries the same calm symbol. */}
     {largest ? <p className="library-free">{t("Größte freie Fläche: {w} × {h} Felder", { w: largest.w, h: largest.h })}</p>
       : !canAddPage ? <div className="library-full"><p><strong>{t("Diese Seite ist voll.")}</strong>{" "}{singlePage ? t("Ein Widget verkleinern oder entfernen.") : noRoomText}</p></div>

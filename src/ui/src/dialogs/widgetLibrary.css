@@ -11,14 +11,16 @@
 .library-browse { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 /* Only the list takes the free height (fields grow by default in dialogs.css). */
 .library-browse > * { flex: none; }
-/* Search and categories: one row where the list is wide enough, else one above the other. */
 .library-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .library-filters > .library-search { flex: 1 1 240px; margin: 0; }
-.library-filters > .library-cats { flex: 999 1 340px; min-width: 0; }
-/* Categories: one row that scrolls sideways (the list keeps its height); the edge fades where more chips follow. */
-.library-cats { display: flex; gap: 8px; overflow-x: auto; overflow-y: hidden; padding: 2px 2px 4px; margin: 0 -2px;
-  scrollbar-width: none; touch-action: pan-x; overscroll-behavior-x: contain; scroll-snap-type: x proximity;
-  mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+/* Categories: always in sight, in as many lines as they need, so nothing has to be moved. */
+.library-cats { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px; margin: 0 -2px; }
+/* A low window: one line that goes on sideways, so the list keeps its height; the edge fades where more chips follow. A mouse
+   moves it as well (mouseRows.ts). */
+@media (max-height: 560px) {
+  .library-cats { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; padding-bottom: 4px; scrollbar-width: none; touch-action: pan-x;
+    overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding-inline: 2px; mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+}
 .library-cats::-webkit-scrollbar { display: none; }
 .app .dialog.library-dialog .library-cats > button { flex: none; min-height: 48px; padding: 0 16px; border-radius: 999px; background: #2a252b; border: 1px solid #51464e;
   color: #e9dfe2; font-size: calc(14px * var(--font-scale)); font-weight: 600; white-space: nowrap; scroll-snap-align: start; }
