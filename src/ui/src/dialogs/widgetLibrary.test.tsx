@@ -20,7 +20,7 @@ import { emptySnapshot } from "../snapshotStore";
 import { newDeviceLayout } from "../deviceLayouts";
 import { deviceTarget } from "../layoutTarget";
 import { useDeckActions, useProfile } from "../DeckContext";
-import { defaultProfile, newWidget, validateProfile } from "../profile";
+import { defaultProfile, loadRepairedProfile, newWidget, validateProfile } from "../profile";
 import { sampleCustom } from "../custom";
 import type { Page, Profile, Snapshot, Widget } from "../types";
 import { editWidgetEvent, type EditRequest } from "../editor/entrances";
@@ -94,11 +94,9 @@ describe("the live preview", () => {
 
   it("lists every kind with its category and marks what goes onto a new page", async () => {
     await open(profileWith([at("notes", "n", 0, 0, 12, 6)]));
-    const filter = getByRole("button", "Kategorie");
-    expect(filter.getAttribute("aria-expanded")).toBe("false");
-    await click(filter);
-    expect(filter.getAttribute("aria-expanded")).toBe("true");
-    expect(getByRole("radiogroup", "Kategorie")).not.toBeNull();
+    // The categories are in sight from the start; nothing has to be opened first.
+    expect(queryByRole("button", /^Kategorie/)).toBeNull();
+    expect([...getByRole("radiogroup", "Kategorie").children].map((chip) => chip.textContent)).toEqual(["Alle", "Eigene", "Zeit & Info", "System", "Medien & Audio", "Steuerung", "Smart Home", "Spiele", "KI & Entwicklung"]);
     expect(document.querySelector(".library-full")).not.toBeNull();
     await click(getByRole("radio", "Spiele"));
     expect([...document.querySelectorAll('.library-option-text > strong')].map((s) => s.textContent)).toEqual(["Spiele", "Steam-Freunde"]);
@@ -366,25 +364,59 @@ describe("quick options", () => {
   });
 });
 
-describe("a new own widget", () => {
+describe("a card people fill themselves", () => {
   const asked: EditRequest[] = [], hear = (event: Event) => { asked.push((event as CustomEvent<EditRequest>).detail); };
   beforeEach(() => { asked.length = 0; window.addEventListener(editWidgetEvent, hear); });
   afterEach(() => window.removeEventListener(editWidgetEvent, hear));
-  const add = async (name: RegExp) => {
-    await click(option(/^Eigenes Widget/));
+  const add = async (name: RegExp, card = /^Eigenes Widget/) => {
+    await click(option(card));
     await settleChoice();
     await click(getByRole("button", name));
     await act(async () => { await new Promise((done) => setTimeout(done, 20)); });
   };
-  it("opens its editor at once, with the ready-made ones first", async () => {
+  it("starts empty, and its editor opens at once", async () => {
     await open(profileWith([]));
     await add(/^Hinzufügen/);
-    expect(asked).toMatchObject([{ id: added().id, at: "templates" }]);
+    expect(added()).toMatchObject({ kind: "custom", config: {} });
+    expect(added().config).toEqual({});
+    expect(asked.map(({ id }) => id)).toEqual([added().id]);
+    // As it is stored: read again without a repair.
+    expect(loadRepairedProfile(structuredClone(fakeDeck.profile)).repairs).toEqual([]);
+    expect(() => validateProfile(structuredClone(fakeDeck.profile))).not.toThrow();
   });
-  it("does so on a new page too, when this one has no room", async () => {
+  it("does so with shortcuts: a new card carries its empty choice, and the ones that are there go on showing what they show", async () => {
+    const old = [at("shortcuts", "c", 0, 0, 4, 3), { ...at("shortcuts", "n", 4, 0, 4, 3), config: { shortcutGroup: "Spiele" } }];
+    await open(profileWith(old));
+    const shortcuts = structuredClone(fakeDeck.profile.shortcuts);
+    await add(/^Hinzufügen/, /^Shortcuts/);
+    expect(added()).toMatchObject({ kind: "shortcuts", config: { shortcutIds: [] } });
+    expect(asked.map(({ id }) => id)).toEqual([added().id]);
+    expect(page().widgets.filter(({ id }) => id !== added().id).map(({ config }) => config)).toEqual([{}, { shortcutGroup: "Spiele" }]);
+    expect(fakeDeck.profile.shortcuts).toEqual(shortcuts);
+    expect(loadRepairedProfile(structuredClone(fakeDeck.profile)).repairs).toEqual([]);
+  });
+  it("says so before it is added, and shows an example meanwhile", async () => {
+    await open(profileWith([]));
+    for (const card of [/^Eigenes Widget/, /^Shortcuts/]) {
+      await click(option(card));
+      await settleChoice();
+      expect(document.querySelector(".library-side .library-look")!.textContent).toContain("Startet leer. Was drauf soll, suchst du dir gleich aus.");
+    }
+    expect(document.querySelectorAll(".library-side .shortcut-button").length).toBeGreaterThan(0);
+    await click(option(/^Uhr & Datum/));
+    expect(document.querySelector(".library-side")!.textContent).not.toContain("Startet leer");
+  });
+  it("comes with its parts when it is one of the person's own templates, and opens nothing", async () => {
+    const profile = profileWith([]), custom = sampleCustom();
+    profile.settings.widgetTemplates = [{ id: "t1", name: "Zimmerklima", custom }];
+    await open(profile);
+    await add(/^Hinzufügen/, /^Zimmerklima/);
+    expect([added().config.custom, asked]).toEqual([custom, []]);
+  });
+  it("starts so on a new page too, when this one has no room", async () => {
     await open(profileWith([at("clock", "c", 0, 0, 12, 6)]));
     await add(/^Auf neuer Seite hinzufügen/);
-    expect(asked).toMatchObject([{ id: fakeDeck.profile.layouts.standard[1]!.widgets[0]!.id, at: "templates" }]);
+    expect(asked.map(({ id }) => id)).toEqual([fakeDeck.profile.layouts.standard[1]!.widgets[0]!.id]);
     expect(pageShown).toHaveBeenCalledWith(1);
   });
 });

@@ -119,7 +119,7 @@ export function deedsOf(known: Known, can: Can, others: readonly { id: string; l
 const task = (type: "claude" | "codex", input: string): StepFields => { const [target = "", ...rest] = input.split("\n"); return { type, target, arguments: rest.join("\n"), ...(type === "claude" ? { value: "terminal" } : {}) }; };
 
 export const deedBoards = (deeds: readonly Deed[], area: DeedArea) => Object.values(boards).flatMap((title) => { const own = deeds.filter((deed) => deed.area === area && deed.board === title); return own.length ? [{ id: title, title: t(title), things: own }] : []; });
-export const appsBoard = boards.apps;
+export const appsBoard = boards.apps, othersBoard = boards.others;
 /** The search over everything; each thing once, the open window of a program after the program itself. */
 export const findDeeds = (deeds: readonly Deed[], query: string) => findThings(deeds, query);
 /** A link to a song, album or playlist, as the app or a browser copies it, as the address a step takes. Null: none. */

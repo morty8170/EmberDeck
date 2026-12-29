@@ -12,8 +12,6 @@ export const showsPencil = ({ kind, role, editing }: { kind: WidgetKind; role: H
 
 export interface EditRequest {
   id: string;
-  /** Where it begins: with the ready-made widgets (a new one). */
-  at?: "templates";
   /** A card of a phone or tablet, in the window "Handy & Tablet". */
   device?: boolean;
   /** What had the focus: it gets it back. */

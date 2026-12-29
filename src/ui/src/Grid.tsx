@@ -457,7 +457,7 @@ export function WidgetGrid({
                 <WidgetBoundary><WidgetFrame widget={widget}><WidgetContent widget={widget} onOpen={()=>onOpenWidget(widget)} /></WidgetFrame></WidgetBoundary>
               </div>
             </GlassSurface>}
-            {showsPencil({ kind: widget.kind, role, editing }) && widget.id !== lifted && <>{widget.kind === "shortcuts" && <CardPlus label={label} onEdit={() => editWidget({ id: widget.id })} />}<CardPencil label={label} onEdit={() => editWidget({ id: widget.id })} /></>}
+            {showsPencil({ kind: widget.kind, role, editing }) && widget.id !== lifted && <>{!widget.config.custom && <CardPlus label={label} onEdit={() => editWidget({ id: widget.id })} />}<CardPencil label={label} onEdit={() => editWidget({ id: widget.id })} /></>}
             {widget.id === selected && <CardTools place={place} others={[...places].flatMap(([id, p]) => id === widget.id ? [] : [p])}
               cols={cols} rows={rows} gap={gap} label={label} onConfigure={() => onConfigure(widget.id)} onRemove={onAskRemove ? () => onAskRemove(widget) : undefined} />}
           </div>

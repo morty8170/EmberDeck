@@ -82,6 +82,8 @@ describe("a widget on the shelf", () => {
     const { time } = kindBoards([], own), of = (kind: WidgetKind) => time.find((item) => item.kind === kind)!;
     expect(of("news").config).toBe(feeds);
     expect(of("clock").config).toBeUndefined();
+    // A card somebody has yet to fill says nothing about how they want it.
+    expect(ownConfigs([page(made("shortcuts", "s0", { shortcutIds: [] }), made("shortcuts", "s1", { shortcutIds: ["a"] }))])).toEqual({ shortcuts: { shortcutIds: ["a"] } });
     // The builder's widget always shows its sample.
     expect(kindBoards([], { custom: { title: "Mein" } }).more.find((item) => item.kind === "custom")!.config).not.toHaveProperty("title");
   });

@@ -181,6 +181,53 @@ test("in „Handy & Tablet“ the card is the phone's own picture, and its choic
   await close();
 });
 
+test("a new card from the library is empty: its editor shows how it goes, and left empty the card goes on asking", async () => {
+  const p = profileOf(look, false);
+  // Room for one more, beside the card that is there.
+  p.layouts.standard[0]!.widgets = p.layouts.standard[0]!.widgets.filter((one) => ["demo-clock", card].includes(one.id));
+  const { page, errors, close } = await open(browser, 1540, 720, look, p), others = await profile(page);
+  const added = async () => (await profile(page)).layouts.standard[0]!.widgets.find((one) => one.kind === "shortcuts" && one.id !== card)!;
+  await page.locator('button[aria-label="Einstellungen"]').click();
+  await page.locator(".settings-actions button", { hasText: /^Layout anpassen/ }).click();
+  await page.locator('[data-tour="add-widget"]').click();
+  await page.locator('[data-entry="shortcuts"]').click();
+  await expect(page.locator(".library-side .library-bare")).toBeVisible();
+  await page.locator(".library-add-button").last().click();
+  await expect(layer(page)).toBeVisible();
+  await expect(page.locator(".we-empty li").first()).toBeVisible();
+  await expect.poll(async () => (await added())?.config, { timeout: 5000 }).toEqual({ shortcutIds: [] });
+  // Left as it is: the card asks, and its button works while the layout is still arranged, though the card itself takes no taps then.
+  await page.locator(".we-done").click();
+  await expect(layer(page)).toHaveCount(0);
+  const { id } = await added(), bare = page.locator(`[gs-id="${id}"] .empty-begin > button`), press = async () => { const box = (await bare.boundingBox())!; await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); };
+  await expect(bare).toBeVisible();
+  await press();
+  await expect(layer(page)).toBeVisible();
+  await page.locator(".we-done").click();
+  await expect(layer(page)).toHaveCount(0);
+  await page.locator(".edit-bar .primary-action").click();
+  // In everyday use a tap anywhere on it is enough.
+  await page.waitForTimeout(500);
+  const whole = (await page.locator(`[gs-id="${id}"] .empty-begin`).boundingBox())!;
+  await page.mouse.click(whole.x + 24, whole.y + 24);
+  await expect(layer(page)).toBeVisible();
+  // The buttons there are already, first on the shelf once they are asked for; one tap and it is on this card, too.
+  await page.locator(".we-lead .we-link").click();
+  await expect(page.locator(".we-board h3").first()).toHaveText("Von deinen anderen Karten");
+  await page.locator("[data-tile]", { hasText: "Mikro stumm" }).first().click();
+  await expect(page.locator(".we-card .shortcut-button")).toHaveCount(1);
+  await expect(page.locator(".we-empty")).toHaveCount(0);
+  await page.locator(".we-done").click();
+  await expect(page.locator(`[gs-id="${id}"] .shortcut-button`)).toHaveCount(1);
+  await expect.poll(async () => (await added()).config, { timeout: 5000 }).toEqual({ shortcutIds: ["s-mic"] });
+  // The card that was there is what it was, in the profile and on the page.
+  const now = await profile(page), old = (of: Profile) => of.layouts.standard[0]!.widgets.find((one) => one.id === card)!.config;
+  expect([old(now), now.shortcuts]).toEqual([old(others), others.shortcuts]);
+  await expect(page.locator(`${own} .shortcut-button`)).toHaveCount(9);
+  expect(errors).toEqual([]);
+  await close();
+});
+
 test("a plus stands in a free place only while the layout is arranged, also right after a long press", async () => {
   const p = profileOf(look, false);
   // Seven in two rows of four: one place is free.

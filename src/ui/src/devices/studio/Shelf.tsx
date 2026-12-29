@@ -6,6 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Activity, Clock3, LayoutGrid, Monitor, Music, SlidersHorizontal } from "lucide-react";
 import { useProfile, useSnapshot } from "../../DeckContext";
 import { presenceFrom, presenceKey } from "../../dialogs/librarySetup";
+import { emptyStart } from "../../editor/emptyStart";
 import { t } from "../../i18n";
 import { useRadioGroup } from "../../radioGroup";
 import { emWidth } from "../../textWidth";
@@ -124,12 +125,14 @@ function Shelf({ hidden }: { hidden: boolean }) {
 
   /* ---------- what can be done ---------- */
   const lifted = useRef<string | null>(null);
-  const add = useCallback((item: ShelfItem) => { const { studio: now } = latest.current; now.add({ kind: item.kind, config: item.config, preset: now.preset }); }, []);
+  /** A card people fill themselves starts empty, though its picture shows an example. Not on a typical phone nobody has paired: there its
+   * shortcuts cannot be chosen (Studio.tsx). */
+  const asNew = useCallback(({ kind, config, certain }: ShelfItem) => { const { studio: now } = latest.current; return { kind, config: (!certain && (now.device.info || kind !== "shortcuts") && emptyStart(kind)) || config, preset: now.preset }; }, []);
+  const add = useCallback((item: ShelfItem) => { latest.current.studio.add(asNew(item)); }, [asNew]);
   const lift = useCallback((event: ReactPointerEvent<HTMLElement>, item: ShelfItem, picture: HTMLElement) => {
-    const { studio: now } = latest.current;
     lifted.current = item.id;
-    now.lift(event, { kind: item.kind, config: item.config, preset: now.preset }, picture);
-  }, []);
+    latest.current.studio.lift(event, asNew(item), picture);
+  }, [asNew]);
   const boards = [...(withPc ? ["pc" as const] : []), ...Object.keys(kindsOn) as BoardId[]], choice = useRadioGroup(boards, searching ? undefined : board);
   const show = (id: BoardId) => { lastBoard = id; choose(id); setQuery(""); };
   const inHand = hand && hand.id === null ? lifted.current : null;

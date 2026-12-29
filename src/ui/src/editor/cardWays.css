@@ -23,3 +23,28 @@
 /* The free place of a shortcuts card, only while the layout is arranged. */
 .app .grid-stack-item > .card-plus { position: absolute; z-index: 5; display: grid; place-items: center; min-width: 44px; min-height: 44px; margin: 0; padding: 0; border: 2px dashed color-mix(in srgb, var(--u-ink) 50%, transparent); background: color-mix(in srgb, var(--u-base) 55%, transparent); color: var(--u-ink); }
 .app .grid-stack-item > .card-plus[hidden] { display: none; }
+/* On the large button of an empty card: that one is seen, this one takes the tap. The keyboard has the pencil. */
+.app .grid-stack-item > .card-plus[data-over] { min-width: 0; min-height: 0; opacity: 0; }
+
+/* ---------- an empty card ---------- */
+/* What fits: always the button, then the question, then the symbols, then their words. A larger card never says less. */
+:root[data-ultra] .app:not([data-role=device]) .grid-stack .widget .empty-begin.empty-begin {
+  gap: clamp(8px, 6.6cqh, 28px); cursor: pointer;
+  & > strong { color: var(--u-ink); font-size: max(14px, calc(clamp(15px, min(5cqw, 8cqh), 25px) * var(--card-text))); font-weight: 640; line-height: 1.2; letter-spacing: -.01em; text-wrap: balance; }
+  & > .begin-signs { display: none; justify-content: center; align-items: start; gap: clamp(18px, 6cqw, 40px); }
+  & > .begin-signs > span { display: grid; justify-items: center; gap: 7px; }
+  & > .begin-signs svg { width: clamp(24px, min(7cqw, 11cqh), 42px); height: auto; margin: 0; stroke-width: 1.7; color: var(--accent); }
+  & > .begin-signs small { display: none; color: var(--muted); font-size: max(12px, calc(clamp(12.5px, min(3.4cqw, 5cqh), 17px) * var(--card-text))); line-height: 1.2; }
+  & > .setup-cta.setup-cta svg { display: none; width: 20px; height: 20px; }
+  @container deck-widget (width >= 210px) and (height >= 60px) { & > .setup-cta.setup-cta svg { display: block; } }
+  /* Narrow, the question may need two lines. */
+  @container deck-widget ((width >= 300px) and (height >= 168px)) or ((width >= 190px) and (height >= 214px)) { & > .begin-signs { display: flex; } }
+  /* Without a title line there is a little more room, and the card is only what stands on it: the lowest one is the button. */
+  @container deck-widget ((width >= 300px) and (height >= 150px)) or ((width >= 190px) and (height >= 186px)) { [data-widget-kind=shortcuts] & > .begin-signs { display: flex; } }
+  @container deck-widget (height < 66px) { [data-widget-kind=shortcuts] & > .setup-cta.setup-cta.setup-cta { width: 100%; height: 100%; max-height: none; border-radius: var(--card-radius); } }
+  @container deck-widget (width >= 330px) and (height >= 212px) { & > .begin-signs { gap: clamp(10px, calc(9cqw - 20px), 40px); & small { display: block; } } }
+  @container deck-widget (width >= 230px) and (height >= 126px) {
+    & > strong { display: block; }
+    & > .setup-cta.setup-cta { min-height: clamp(48px, 19cqh, 70px); padding-inline: clamp(16px, 6cqw, 38px); border-radius: 16px; font-size: max(15px, calc(clamp(15px, min(4.6cqw, 7.4cqh), 21px) * var(--card-text))); }
+  }
+}

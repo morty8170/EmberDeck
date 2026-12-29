@@ -1,7 +1,7 @@
 // An own widget as the PC draws it: values, rings, graphs, buttons and switches with data and actions of the person's choice. It
 // is put together in editor/.
 import { useContext, useEffect, useRef, useState, type CSSProperties } from "react";
-import { CircleFadingArrowUp, Plus } from "lucide-react";
+import { CircleFadingArrowUp } from "lucide-react";
 import { useDeckActions, useInbox, useProfile, useSnapshot } from "./DeckContext";
 import type { Snapshot } from "./types";
 import { buttonRun } from "./actions/actionsOf";
@@ -21,13 +21,13 @@ import { needsNewer } from "./newer";
 import { unitText, withUnit } from "./numberFormat";
 import { runShortcut } from "./runShortcut";
 import { hostRole } from "./transport";
-import { Empty } from "./widgets/Basics";
 import { panelPlan, type Face, type Part } from "./widgets/customPanel";
 import { px, usePanelRoom } from "./widgets/panelRoom";
 import { useRecentReadings } from "./widgets/recentReadings";
 import { SketchContext, WidgetIdContext } from "./widgetContext";
 import { editWidget } from "./editor/entrances";
 import { signs } from "./editor/lateSigns";
+import { EmptyCard } from "./editor/lazyEditor";
 import type { LucideIcon } from "lucide-react";
 
 /** Runs an action of a part, or a card's long press: a shortcut as its tile does, everything else as the step that does the same.
@@ -169,7 +169,7 @@ const CustomDevice = lazyPart(() => import("./widgets/CustomDevice").then((m) =>
 export function CustomCard({ custom, title }: { custom?: CustomWidget; title?: string }) {
   const id = useContext(WidgetIdContext);
   if (hostRole() !== "panel") return <CustomDevice custom={custom} title={title} />;
-  return custom ? <CustomWidgetView custom={custom} /> : <Empty title={t("Noch leer")} action={id ? () => editWidget({ id }) : undefined} actionLabel={t("Zusammenstellen")} actionIcon={Plus} />;
+  return custom ? <CustomWidgetView custom={custom} /> : <EmptyCard kind="custom" onEdit={id ? () => editWidget({ id }) : undefined} />;
 }
 
 /** What a long press on a card does (its settings). The parts of an own widget choose theirs on the editor's shelf (editor/). */

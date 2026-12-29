@@ -24,10 +24,10 @@ import { StudioRoomContext, type StudioRoom } from "./store";
 const made = (kind: WidgetKind, id: string, config: WidgetConfig = {}): Widget => ({ ...newWidget(kind), id, config });
 const page = (id: string, ...widgets: Widget[]): Page => ({ id, name: id, widgets: widgets.map((widget, i) => ({ ...widget, x: (i % 3) * 4, y: Math.floor(i / 3) * 3, w: 4, h: 3 })) });
 const calls = { add: vi.fn<Studio["add"]>(), lift: vi.fn<Studio["lift"]>(), setPreset: vi.fn<Studio["setPreset"]>(), editLayout: vi.fn() };
-interface Given { withPc?: boolean; pages?: Page[]; at?: number; layout?: Partial<DeviceLayout> | null; full?: WidgetKind[]; preset?: Studio["preset"]; hand?: StudioRoom["hand"]; ready?: boolean }
+interface Given { withPc?: boolean; pages?: Page[]; at?: number; layout?: Partial<DeviceLayout> | null; full?: WidgetKind[]; preset?: Studio["preset"]; hand?: StudioRoom["hand"]; ready?: boolean; paired?: boolean }
 
-const show = async ({ withPc = true, pages = [page("one")], at = 0, layout = null, full = [], preset = "medium", hand = null, ready = true }: Given = {}) => {
-  const studio = { device: { info: null, name: "Handy", form: "phone", width: 390, height: 844 }, set: { form: "phone", pages }, page: at, side: "portrait", preset, configuring: null, selected: null,
+const show = async ({ withPc = true, pages = [page("one")], at = 0, layout = null, full = [], preset = "medium", hand = null, ready = true, paired = false }: Given = {}) => {
+  const studio = { device: { info: paired ? { id: "dev" } : null, name: "Handy", form: "phone", width: 390, height: 844 }, set: { form: "phone", pages }, page: at, side: "portrait", preset, configuring: null, selected: null,
     hasRoom: (kind: WidgetKind) => !full.includes(kind), add: calls.add, lift: calls.lift, setPreset: calls.setPreset } as unknown as Studio;
   const room = { studio, withPc, layout, hand, status: ready ? { usage: withPc ? "both" : "devices" } : null, remote: { failed: false }, edit: { editLayout: calls.editLayout } } as unknown as StudioRoom;
   return render(<StudioRoomContext.Provider value={room}><StudioContext.Provider value={studio}><div className="app"><ShelfColumn /></div></StudioContext.Provider></StudioRoomContext.Provider>);
@@ -104,6 +104,30 @@ describe("the boards", () => {
     expect(boards().map(nameOf)).toEqual(["My PC", "Time & info", "Media", "System", "Control", "More"]);
     expect(allByRole("radio", getByRole("radiogroup", "Widget size")).map(nameOf)).toEqual(["Small", "Medium", "Large"]);
     expect(nameOf(tile("clock"))).toMatch(/^Add /);
+  });
+});
+
+describe("a card people fill themselves", () => {
+  it("starts empty, though its picture shows an example; one of the PC or a template comes as it is", async () => {
+    const profile = defaultProfile(), choice = { shortcutIds: [profile.shortcuts[0]!.id] };
+    profile.layouts.standard = [page("start", made("shortcuts", "pc-short", choice))];
+    fakeDeck.reset({ profile });
+    await show({ paired: true });
+    await click(board("Steuern"));
+    expect(JSON.parse(tile("shortcuts").querySelector<HTMLElement>("[data-picture]")!.dataset.config!)).toEqual(choice);
+    await click(tile("shortcuts"));
+    await click(board("Mehr"));
+    expect(JSON.parse(tile("custom").querySelector<HTMLElement>("[data-picture]")!.dataset.config!)).toHaveProperty("custom");
+    await click(tile("custom"));
+    await click(board("Mein PC"));
+    await click(tile("shortcuts"));
+    expect(calls.add.mock.calls.map(([{ kind, config }]) => [kind, config])).toEqual([["shortcuts", { shortcutIds: [] }], ["custom", {}], ["shortcuts", choice]]);
+  });
+  it("comes as before on a typical phone nobody has paired: there its shortcuts cannot be chosen", async () => {
+    await show();
+    await click(board("Steuern"));
+    await click(tile("shortcuts"));
+    expect(calls.add.mock.calls[0]![0].config).toBeUndefined();
   });
 });
 

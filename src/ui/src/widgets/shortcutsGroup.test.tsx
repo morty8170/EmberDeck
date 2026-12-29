@@ -243,12 +243,14 @@ describe("Shortcuts widget with a group", () => {
       await click(getByRole("button", "Shortcuts bearbeiten"));
       cleanup();
       await card({ shortcutIds: [] });
-      expect(document.body.textContent).toContain("Platz für deine Favoriten");
-      await click(getByRole("button", "Shortcuts aussuchen"));
+      expect(document.body.textContent).toContain("Was soll dein erster Knopf tun?");
+      // What it could be, as symbols with their word.
+      expect([...document.querySelectorAll(".begin-signs small")].map((one) => one.textContent)).toEqual(["App", "Webseite", "Tasten", "Musik"]);
+      await click(getByRole("button", "Knopf hinzufügen"));
       cleanup();
       fakeDeck.reset({ profile: profileWith([]) });
       await card({});
-      await click(getByRole("button", "Shortcuts aussuchen"));
+      await click(getByRole("button", "Knopf hinzufügen"));
       expect(opened).toEqual(["own", "own", "own"]);
     } finally { window.removeEventListener("emberdeck:edit-widget", listen); }
   });
@@ -276,7 +278,7 @@ describe("Shortcuts widget with a group", () => {
   it("keeps the general empty state when there are no shortcuts at all", async () => {
     fakeDeck.reset({ profile: profileWith([]) });
     await render(<ShortcutsWidget config={{ shortcutGroup: "Leer" }} />);
-    expect(document.body.textContent).toContain("Platz für deine Favoriten");
+    expect(document.body.textContent).toContain("Was soll dein erster Knopf tun?");
     expect(document.body.textContent).not.toContain("Keine Shortcuts in der Gruppe");
   });
 });

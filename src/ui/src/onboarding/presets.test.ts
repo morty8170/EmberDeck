@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { emptyStart, isBare } from "../editor/emptyStart";
 import { defaultProfile, validateProfile, widgetCatalog } from "../profile";
+import { cardShortcuts } from "../shortcutCards";
 import type { Snapshot } from "../types";
 import { allCapabilities, applyPreset, capabilitiesFrom, combinedPreset, presetById, presetPages, presets, recommend, type Capability } from "./presets";
 
@@ -25,6 +27,12 @@ describe("dashboard presets", () => {
             expect(w.h).toBeGreaterThanOrEqual(spec.minH);
           }
       }
+  });
+
+  it("shows filled cards, as the first start does: only a card somebody adds by hand starts empty", () => {
+    const pages = [...Object.values(defaultProfile().layouts).flat(), ...presets.flatMap((preset) => [allCapabilities(), none].flatMap((caps) => presetPages(preset, caps)))], cards = pages.flatMap((page) => page.widgets).filter(({ kind }) => emptyStart(kind));
+    expect(cards.length).toBeGreaterThan(5);
+    for (const { kind, config } of cards) expect([kind, isBare(kind, config), kind === "shortcuts" ? cardShortcuts(defaultProfile().shortcuts, config).length > 0 : !!config.custom]).toEqual([kind, false, true]);
   });
 
   it("replaces widgets that need a missing integration with their fallback", () => {

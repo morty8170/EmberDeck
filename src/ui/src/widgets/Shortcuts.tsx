@@ -1,12 +1,13 @@
 // Shortcuts: programs, games, web pages and Windows settings as tiles; as many as fit, the rest behind "Alle" (on a phone
 // or tablet behind "+N", ShortcutsDevice.tsx).
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { ExternalLink, Gamepad2, LayoutGrid, Monitor, Plus, Settings2 } from "lucide-react";
+import { ExternalLink, Gamepad2, LayoutGrid, Monitor, Settings2 } from "lucide-react";
 import { useShotAnswer } from "../capture/shotAnswer";
 import { useDeckActions, useProfile } from "../DeckContext";
 import { t } from "../i18n";
 import { editWidget } from "../editor/entrances";
 import { signs } from "../editor/lateSigns";
+import { EmptyCard } from "../editor/lazyEditor";
 import { inCard, lazyModule, lazyPart, useModule } from "../lazyPart";
 import { notOnPhone } from "../notOnPhone";
 import { runShortcut } from "../runShortcut";
@@ -157,7 +158,7 @@ function ShortcutTiles({ expanded = false, onOpen, config = {}, fresh }: Shortcu
   useLayoutEffect(() => { again.current?.(); }, [layout?.cols, layout?.rows, layout?.beside]);
   // Nothing to show, or a chosen group without shortcuts (renamed, or its last one deleted): say so.
   const favourites = !profile.shortcuts.length || ownChoice(config), edit = device || !id ? undefined : () => editWidget({ id });
-  const empty = !all.length && favourites ? <Empty icon={Gamepad2} title={t("Platz für deine Favoriten")} action={edit} actionLabel={t("Shortcuts aussuchen")} actionIcon={Plus} />
+  const empty = !all.length && favourites ? !device && <EmptyCard kind="shortcuts" onEdit={edit} />
     : !all.length && <Empty icon={LayoutGrid} title={t("Keine Shortcuts in der Gruppe {name}", { name: group ?? "" })}
       detail={t("Shortcuts einer Gruppe zuordnen oder in den Widget-Einstellungen eine andere Gruppe wählen.")}
       action={edit} actionLabel={t("Shortcuts bearbeiten")} actionIcon={Settings2} />;

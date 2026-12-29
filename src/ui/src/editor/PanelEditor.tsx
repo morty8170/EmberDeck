@@ -8,10 +8,10 @@ import type { Widget } from "../types";
 import { usePanelFace } from "./Bench";
 import { WidgetEditor, type EditorPort } from "./WidgetEditor";
 
-export function PanelEditor({ widget, at, from, raster, gap, write, onClose }: {
-  widget: Widget; at?: "templates"; from?: Element | null; raster: Raster; gap: number; write: EditorPort["write"]; onClose: () => void;
+export function PanelEditor({ widget, from, raster, gap, write, onClose }: {
+  widget: Widget; from?: Element | null; raster: Raster; gap: number; write: EditorPort["write"]; onClose: () => void;
 }) {
   const { undo, redo } = useDeckActions(), slot = () => document.querySelector<HTMLElement>(`.workspace [gs-id="${CSS.escape(widget.id)}"] > .widget-lifted`);
   const { width, height, drawn, of } = usePanelFace(widget, raster, gap, slot);
-  return <WidgetEditor at={at} from={from} onClose={onClose} port={{ widget, write, undo, redo, slot, face: (shown) => ({ width, height, drawn, draw: of(shown) }), hiddenTitle: t("Gerade ausgeblendet:") }} />;
+  return <WidgetEditor from={from} onClose={onClose} port={{ widget, write, undo, redo, slot, face: (shown) => ({ width, height, drawn, draw: of(shown) }), hiddenTitle: t("Gerade ausgeblendet:") }} />;
 }

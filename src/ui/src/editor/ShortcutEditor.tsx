@@ -6,7 +6,7 @@ import "../locales/en-editors";
 import "../locales/en-shortcut-editor";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { AppWindow, LayoutGrid, Plus, Trash2 } from "lucide-react";
+import { AppWindow, LayoutGrid, Trash2 } from "lucide-react";
 import type { StepFields } from "../actions/stepCheck";
 import { HistoryContext, useDeckActions, useHistory, useProfile, useSnapshotStore } from "../DeckContext";
 import { allPages } from "../deviceLayouts";
@@ -16,6 +16,7 @@ import { openSettingsTab } from "../IntegrationGuide";
 import { cardShortcuts, maxOnCard, maxShortcuts } from "../shortcutCards";
 import type { Shortcut, Widget } from "../types";
 import { SketchContext } from "../widgetContext";
+import { Begin } from "./Begin";
 import { Bench, type CardFace } from "./Bench";
 import { createCarry, type Carried } from "./carry";
 import { Choices, writeTyped } from "./controls";
@@ -26,7 +27,7 @@ import { inOneRow, lineAt, type Box } from "./places";
 import { Shelf, type ShelfBoard, type ShelfThing } from "./Shelf";
 import { ButtonDetail } from "./shortcuts/ButtonDetail";
 import { CardDetail } from "./shortcuts/CardDetail";
-import { appsBoard, deedBoards, deedsOf, findDeeds, type Deed, type DeedArea } from "./shortcuts/deeds";
+import { appsBoard, deedBoards, deedsOf, findDeeds, othersBoard, type Deed, type DeedArea } from "./shortcuts/deeds";
 import { ProgramPicture } from "./shortcuts/ProgramPicture";
 import { addProgram, addShortcut, changeShortcut, copyShortcut, forProgram, hasRoom, moveShortcut, placesOf, removeProgram, removeShortcut, showShortcut, type Draft } from "./shortcuts/shortcutDoc";
 import { AskFor, asksHere, asksWindows, Chain, chosenPath, deedAreas, Programs } from "./shortcuts/shelfParts";
@@ -82,7 +83,7 @@ export function ShortcutEditor({ port, from, start, onClose }: { port: ShortcutP
   const page = program?.exe, change = (make: (draft: Draft) => void, then?: () => void) => {
     whole((draft) => make(forProgram(draft, page)), then);
   };
-  const closed = useRef(false);
+  const closed = useRef(false), shelfPlace = useRef({ key: "", top: 0 });
   useEffect(() => { closed.current = false; return () => { closed.current = true; }; }, []);
 
   /* ---------- the left side ---------- */
@@ -92,6 +93,8 @@ export function ShortcutEditor({ port, from, start, onClose }: { port: ShortcutP
   /** Another step in the place of one, or one more for a button; what it was for may be gone since (taken back). */
   const swaps = !!target && wanted!.step !== undefined && wanted!.step < stepsOf(target).length, collects = !!wanted && !swaps && (wanted.id === null || !!target);
   const shelf = (next?: Wanted) => { setLeft({ view: "shelf", wanted: next }); setAsking(null); setQuery(""); };
+  /** The buttons of the other cards, for whoever looks at an empty one: from then on they stand first. */
+  const [othersFirst, setOthersFirst] = useState(false), showOthers = () => { setOthersFirst(true); setArea("apps"); shelf(); shelfPlace.current = { key: "", top: 0 }; focusOn("[data-tile]"); };
   // The programs that are open now: read whenever they come into view.
   const seesApps = left.view === "shelf" && area === "apps";
   useEffect(() => { if (seesApps) read(); }, [seesApps, read]);
@@ -220,10 +223,11 @@ export function ShortcutEditor({ port, from, start, onClose }: { port: ShortcutP
   const offered = deedAreas().filter(({ id }) => fits.some((thing) => thing.area === id)), now = offered.some(({ id }) => id === area) ? area : offered[0]?.id ?? "open";
   const found = query ? findDeeds(fits, query) : [];
   const boards: ShelfBoard<Thing>[] = asking ? [] : query ? (found.length ? [{ title: t("Gefunden"), things: found as Thing[], first: 24 }] : []) : deedBoards(fits, now).map((board) => ({ ...board, things: board.things as Thing[], ...(board.id === appsBoard ? { first: 40 } : board.things.length > 24 ? { first: 18 } : {}) }));
+  if (othersFirst) boards.sort((a, b) => Number(b.id === othersBoard) - Number(a.id === othersBoard));
   if (!query && !asking && now === "pc" && (!can.home || !can.discord) && boards.length) boards[boards.length - 1] = { ...boards.at(-1)!, note: <p className="we-hint">{!can.home && !can.discord ? t("Mit Home Assistant oder Discord kommen hier mehr Knöpfe dazu. Beides ist freiwillig.") : can.home ? t("Mit Discord kommen hier mehr Knöpfe dazu. Das ist freiwillig.") : t("Mit Home Assistant kommen hier mehr Knöpfe dazu. Das ist freiwillig.")}{" "}
     <button type="button" className="we-link" onClick={() => openSettingsTab("integrations")}>{t("Einrichten")}</button></p> };
   const answer = (input: string) => { const { deed, index } = asking!; setAsking(null); void take(deed.id, index, input); }, noAnswer = () => setAsking(null);
-  const others = open ? (({ cards, programs, actions }) => cards + programs + actions - 1)(placesOf(profile, open.id, allPages(profile))) : 0, chainOf = collects ? target && stepsOf(target) : undefined, shelfPlace = useRef({ key: "", top: 0 }), programPlace = useRef({ key: "", top: 0 });
+  const others = open ? (({ cards, programs, actions }) => cards + programs + actions - 1)(placesOf(profile, open.id, allPages(profile))) : 0, chainOf = collects ? target && stepsOf(target) : undefined, programPlace = useRef({ key: "", top: 0 });
   const groups = useMemo(() => [...new Set(profile.shortcuts.flatMap(({ group }) => group || []))].sort(), [profile.shortcuts]);
 
   return <EditorShell kind="shortcuts" icon={LayoutGrid} title={t("Shortcuts")} card={face} changed={steps.changed} saves={steps.changed} canUndo={steps.canUndo} canRedo={steps.canRedo} onUndo={steps.undo} onRedo={steps.redo} onDone={done} onEscape={onEscape} said={steps.said}
@@ -251,9 +255,9 @@ export function ShortcutEditor({ port, from, start, onClose }: { port: ShortcutP
     right={(places) => <Bench face={face} parts={shown.map((id) => ({ id, name: nameOf(id) }))} selected={open?.id ?? target?.id ?? null} fresh={glow} guest={moving?.id ?? null} line={line} boxesRef={bench} hiddenTitle={port.hiddenTitle}
       onTap={openButton} onLift={liftPart} onMove={(id, by) => move(id, all.findIndex((one) => one.id === id) + by)} onRemove={remove} onPlain={() => undefined}
       above={programs.length > 0 && <div className="we-pages"><Choices<string> label={t("Welche Knöpfe")} value={page ?? ""} onChange={(next) => { setPage(next || undefined); if (left.view !== "card") shelf(); }} options={[{ id: "", label: t("Alle anderen Programme") }, ...programs.map(({ exe, name }) => ({ id: exe, label: name }))]} /></div>}
-      empty={!shown.length && <div className="we-empty"><Plus size={34} aria-hidden="true" /><strong>{places.upright ? t("Tippe unten an, was der erste Knopf tun soll.") : t("Tippe links an, was der erste Knopf tun soll.")}</strong></div>}
+      empty={!shown.length && <Begin icon={AppWindow} ask={t("Was soll dein erster Knopf tun?")} say={places.upright ? t("Tippe unten an, was der erste Knopf tun soll.") : t("Tippe links an, was der erste Knopf tun soll.")} upright={places.upright} there={t("Der Knopf ist da")} change={t("Antippen ändert ihn")} />}
       below={!held && steps.notice ? <div className="we-foot we-notice"><span>{steps.notice.text}</span>{steps.notice.undo && <button type="button" className="we-link" onClick={steps.undo}>{t("Rückgängig")}</button>}</div>
-        : !places.flat && <p className="we-foot we-lead">{held ? (held.bin ? t("Loslassen entfernt es.") : lands !== null ? t("Loslassen legt es hier ab.") : t("Zieh es auf deine Karte.")) : port.loose ? t("Diese Knöpfe zeigt gerade keine Karte.") : asking ? t("Danach steht der Knopf auf deiner Karte.") : left.view === "programs" ? t("Ist es vorn, zeigt die Karte seine Knöpfe.") : wanted ? (places.upright ? t("Jedes Antippen unten zählt sofort.") : t("Jedes Antippen links zählt sofort.")) : open || left.view === "card" ? t("Zieh die Knöpfe, um sie zu sortieren.") : !room ? fullText() : places.upright ? t("Unten antippen fügt hinzu. Einen Knopf antippen ändert ihn.") : t("Links antippen fügt hinzu. Einen Knopf antippen ändert ihn.")}</p>} />}>
+        : !places.flat && (!shown.length && !held && left.view === "shelf" && !wanted && !port.loose ? <p className="we-foot we-lead">{!othersFirst && elsewhere !== "[]" && <>{t("Du hast schon Knöpfe.")}<button type="button" className="we-link" onClick={showOthers}>{t("Ansehen")}</button></>}</p> : <p className="we-foot we-lead">{held ? (held.bin ? t("Loslassen entfernt es.") : lands !== null ? t("Loslassen legt es hier ab.") : t("Zieh es auf deine Karte.")) : port.loose ? t("Diese Knöpfe zeigt gerade keine Karte.") : asking ? t("Danach steht der Knopf auf deiner Karte.") : left.view === "programs" ? t("Ist es vorn, zeigt die Karte seine Knöpfe.") : wanted ? (places.upright ? t("Jedes Antippen unten zählt sofort.") : t("Jedes Antippen links zählt sofort.")) : open || left.view === "card" ? t("Zieh die Knöpfe, um sie zu sortieren.") : !room ? fullText() : places.upright ? t("Unten antippen fügt hinzu. Einen Knopf antippen ändert ihn.") : t("Links antippen fügt hinzu. Einen Knopf antippen ändert ihn.")}</p>)} />}>
     {held && createPortal(<div ref={ghost} className="we-ghost" aria-hidden="true">{held.picture}</div>, layer() ?? document.body)}
   </EditorShell>;
 }

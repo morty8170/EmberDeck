@@ -690,7 +690,8 @@ const configChecks: [field: string, bad: (c: Widget["config"], w: Widget) => boo
   ["accent", (c) => c.accent !== undefined && !validColor(c.accent)],
   ["hideTitle", (c) => c.hideTitle !== undefined && typeof c.hideTitle !== "boolean"],
   ["powerAction", (c) => c.powerAction !== undefined && !isPowerAction(c.powerAction)],
-  ["custom", (c, w) => (w.kind === "custom" && !validCustom(c.custom)) || (w.kind !== "custom" && c.custom !== undefined)],
+  // One with nothing in it yet has none.
+  ["custom", (c, w) => c.custom !== undefined && (w.kind !== "custom" || !validCustom(c.custom))],
   ["longPress", (c) => c.longPress !== undefined && !validAction(c.longPress)],
   ["mixerMode", (c) => c.mixerMode !== undefined && !["smart", "all"].includes(c.mixerMode)],
   ["mixerPinned", (c) => !validMixerList(c.mixerPinned)],

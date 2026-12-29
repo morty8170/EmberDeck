@@ -21,6 +21,8 @@ import { deviceSizes, type DeviceSize, type DeviceSizeId } from "../../preview/d
 import { layoutOrientation } from "../../remote/orientation";
 import type { DeviceLayout, Page, Profile, Widget, WidgetConfig } from "../../types";
 import { widgetCatalog } from "../../profile";
+import { isBare } from "../../editor/emptyStart";
+import { editWidget } from "../../editor/entrances";
 import { withoutEntries } from "../../sharedEntries";
 import { makeCustom, standardWidgetIds } from "../customLayout";
 import { devicesUsing, useDeviceEdit } from "../deviceLayoutEdit";
@@ -291,6 +293,9 @@ export function useStudioRoom({ prefer = null, openCount = 0, onSettings }: Stud
     settle();
     if (to !== undefined) changeView({ page: Math.max(0, Math.min(next.pages.length - 1, to)) });
     if (id !== undefined) select(id);
+    // A new card that is still to be filled: its editor opens at once.
+    const made = id && !widgetOf(before.set, id) && widgetOf(next, id);
+    if (made && isBare(made.kind, made.config)) window.setTimeout(() => editWidget({ id, device: true }));
     const handed = takenOver(before.set, next, before.side) >= 0;
     if (!sample && !before.custom && status?.usage !== "devices")
       toast(form === "phone" ? t("Dieses Handy hat jetzt eine eigene Anordnung. Dein PC bleibt, wie er ist.") : t("Dieses Tablet hat jetzt eine eigene Anordnung. Dein PC bleibt, wie er ist."), undoAction());
